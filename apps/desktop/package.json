@@ -13,5 +13,11 @@
   "dependencies": {
     "@aidev/contracts": "workspace:*",
     "@aidev/engine-host": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
   }
 }
