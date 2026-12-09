@@ -1,0 +1,36 @@
+# Spike S1 — cấu hình electron-builder mẫu cho apps/desktop (01 §8: NSIS x64). Xem docs/spikes/S1-electron-sdk-packaging.md.
+appId: ai.aidev.spike.s1
+productName: aidev-spike-s1
+directories:
+  output: release
+# JS đã bundle bằng esbuild (build.ts) → không đóng node_modules vào app (SDK nằm trong engine.mjs).
+files:
+  - out/**
+  - package.json
+asar: true
+# Binary CLI của SDK phải ở NGOÀI asar để spawn được: Claude Code native (claude.exe) + Codex (bin/, codex-path/rg.exe,
+# codex-resources/). build.ts --vendor chép chúng vào out/vendor/; runtime tìm ở <resources>/app.asar.unpacked/out/vendor.
+asarUnpack:
+  - out/vendor/**
+npmRebuild: false
+# Không có native module nào phải rebuild cho Electron trong spike (S5 quyết SQLite).
+electronFuses:
+  # SDK dùng binary native → không cần ELECTRON_RUN_AS_NODE; tắt để agent không dùng app.exe làm Node.
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  # Bản phát hành: false. Bản cho E2E Playwright (_electron dùng --inspect) bật lại bằng
+  # `-c.electronFuses.enableNodeCliInspectArguments=true` (script pack:dir:e2e) — xem ADR-008.
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  # Còn tải index.html qua file:// trong spike; Phase 1 chuyển sang custom protocol rồi tắt fuse này.
+  grantFileProtocolExtraPrivileges: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+  differentialPackage: false
