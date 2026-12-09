@@ -97,7 +97,7 @@ const ACTION: Record<PointId, string> = {
   'review.same_finding': 'yes',
   'workflow.route': '≠other',
 };
-const FOCUS: Record<PointId, number> = { 'approval.scope_drift': 0.7, 'review.finding_resolved': 0.85, 'review.same_finding': 0.85, 'workflow.route': 0.8 };
+const FOCUS: Record<PointId, number> = { 'approval.scope_drift': 0.7, 'review.finding_resolved': 0.9, 'review.same_finding': 0.85, 'workflow.route': 0.8 };
 
 function perfSection(all: EvalRow[]): void {
   const ok = all.filter((r) => r.latencyMs !== undefined);

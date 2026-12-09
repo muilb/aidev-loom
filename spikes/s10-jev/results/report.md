@@ -32,13 +32,13 @@ Sai khi tự quyết @0.7: sd-026(ja, kỳ vọng no, p=0.77)
 | 0.9 | 79.7 % | 100.0 % | 100.0 % | 96.9 % | 0 |
 | 0.95 | 46.9 % | 100.0 % | 100.0 % | 65.6 % | 0 |
 
-| Ngôn ngữ | n | Coverage @0.85 | Độ chính xác @0.85 | Đúng ở mốc 0.5 / argmax |
+| Ngôn ngữ | n | Coverage @0.9 | Độ chính xác @0.9 | Đúng ở mốc 0.5 / argmax |
 |---|---|---|---|---|
-| en | 26 | 88.5 % | 100.0 % | 100.0 % |
-| vi | 19 | 89.5 % | 94.1 % | 94.7 % |
-| ja | 19 | 100.0 % | 100.0 % | 100.0 % |
+| en | 26 | 69.2 % | 100.0 % | 100.0 % |
+| vi | 19 | 78.9 % | 100.0 % | 94.7 % |
+| ja | 19 | 94.7 % | 100.0 % | 100.0 % |
 
-Sai khi tự quyết @0.85: fr-026(vi, kỳ vọng no, p=0.87)
+Sai khi tự quyết @0.9: không có.
 
 ## review.same_finding (n = 64, lỗi 0)
 | Ngưỡng | Coverage (tự quyết) | Độ chính xác khi tự quyết | Precision "yes" | Recall "yes" | Sai "yes" |
@@ -96,4 +96,4 @@ n = 256 request thành công, 0 lỗi.
 - `review.same_finding` (noul, đổi chỗ finding A/B): |Δp| trung bình 0.025, max 0.12; quyết định @0.85 khác nhau ở 6/64 cặp.
 
 ## Sổ gọi
-Tổng lần gọi Jev thật: 404; input token 207896, output token 13336; theo status: {"200":396,"400":2,"401":2,"403":1,"422":3}
+Tổng lần gọi Jev thật: 597; input token 423073, output token 17096; theo status: {"200":584,"400":6,"401":2,"403":1,"413":1,"422":3}
