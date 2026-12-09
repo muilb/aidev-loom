@@ -41,10 +41,21 @@ export interface ContractHarness {
   /** Lượt thường. `expectUsage`: tổng usage đúng (đã khử trùng theo message.id). */
   basic(): { provider: AgentProvider; expectUsage?: Omit<UsageEvent, 'type'>; expectText?: RegExp };
   /** Lượt chỉ kết thúc khi bị abort. `released()`: tài nguyên vendor (process, query) đã đóng. */
-  hanging(): { provider: AgentProvider; input?: Partial<Omit<AgentRunInput, 'signal'>>; released?: () => boolean };
+  hanging(): {
+    provider: AgentProvider;
+    input?: Partial<Omit<AgentRunInput, 'signal'>>;
+    released?: () => boolean;
+    /** Abort sau N ms nếu chưa có event nào (mặc định 1 500; chế độ thật nên lớn hơn thời gian khởi động CLI). */
+    abortAfterMs?: number;
+  };
   errors(): ErrorCase[];
   profile(p: ToolProfile): Promise<ProfileEffect>;
-  structured?(): { provider: AgentProvider; schema: JSONSchema; check(structured: unknown): void };
+  structured?(): {
+    provider: AgentProvider;
+    schema: JSONSchema;
+    input?: Partial<Omit<AgentRunInput, 'signal'>>;
+    check(structured: unknown): void;
+  };
   /** Chế độ thật: thử ghi file dưới profile read-only; trả true nếu file đã bị tạo (vi phạm). */
   writeProbe?(): Promise<boolean>;
   /** Bỏ case timeout (chế độ thật: tốn token). */
@@ -113,8 +124,8 @@ function turnCases(h: ContractHarness): ContractCase[] {
       name: `abort: lượt kết thúc bằng error aborted trong ≤ ${ABORT_BUDGET_MS} ms, tài nguyên vendor được đóng`,
       timeoutMs: 120_000,
       async run() {
-        const { provider, input, released } = h.hanging();
-        const r = await runTurn(provider, h.input(input), { abortOnFirstEvent: true, abortAfterMs: 1_500 });
+        const { provider, input, released, abortAfterMs } = h.hanging();
+        const r = await runTurn(provider, h.input(input), { abortOnFirstEvent: true, abortAfterMs: abortAfterMs ?? 1_500 });
         assertTurnInvariants(r.events);
         assert.deepEqual(pick(terminalOf(r.events)), { type: 'error', code: 'aborted' });
         assert.ok((r.abortToEndMs ?? Infinity) <= ABORT_BUDGET_MS, `abort mất ${r.abortToEndMs} ms`);
@@ -199,7 +210,7 @@ function structuredCases(h: ContractHarness): ContractCase[] {
       name: 'outputSchema → done.structured',
       timeoutMs: 120_000,
       async run() {
-        const { events } = await runTurn(s.provider, h.input({ outputSchema: s.schema }));
+        const { events } = await runTurn(s.provider, h.input({ ...s.input, outputSchema: s.schema }));
         assertTurnInvariants(events);
         const end = terminalOf(events);
         assert.equal(end?.type, 'done', JSON.stringify(end));

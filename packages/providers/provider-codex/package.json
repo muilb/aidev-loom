@@ -11,6 +11,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aidev/contracts": "workspace:*"
+    "@aidev/contracts": "workspace:*",
+    "@openai/codex-sdk": "0.174.0"
+  },
+  "devDependencies": {
+    "@aidev/provider-testkit": "workspace:*"
   }
 }
