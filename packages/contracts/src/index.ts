@@ -22,3 +22,4 @@ export * from './api/workflow.ts';
 export * from './api/app.ts';
 export * from './api/index.ts';
 export * from './session-input.ts';
+export * from './shortcuts.ts';
