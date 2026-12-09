@@ -1,0 +1,96 @@
+# E2E — Playwright `_electron` trên bản ĐÓNG GÓI, runner windows-latest (01 §8, 03 §5, spike S8).
+# Phase 0: chạy app mẫu của spike S1 (spikes/s1-electron-packaging). Phase 1 thay bằng apps/desktop.
+# Không gọi model thật (không có secret trong CI): app chạy mode `smoke` — mở cửa sổ, preload, engine utilityProcess,
+# `--version` của binary Claude Code / Codex trong app.asar.unpacked.
+# Chưa có remote: file viết sẵn, CHƯA chạy trên GitHub. Thay đổi file này là PR mức 2 (03 §11.2).
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      nsis:
+        description: Build thêm bản cài NSIS và upload (đo kích thước)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Cache binary Electron cho electron-builder (ELECTRON_CACHE) và @electron/get (electron_config_cache),
+  # và công cụ NSIS/winCodeSign của electron-builder (ELECTRON_BUILDER_CACHE).
+  ELECTRON_CACHE: ${{ github.workspace }}\.cache\electron
+  electron_config_cache: ${{ github.workspace }}\.cache\electron
+  ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.cache\electron-builder
+
+jobs:
+  e2e-packaged:
+    name: e2e packaged (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - name: Cache Electron + electron-builder
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/electron
+            .cache/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Đóng gói --dir (fuse inspect bật cho Playwright — ADR-008)
+        run: pnpm --filter @aidev/spike-s1 run pack:dir:e2e
+      - name: Playwright _electron trên bản đóng gói
+        run: pnpm --filter @aidev/spike-s1 run e2e
+        env:
+          CI: 'true'
+      - name: Upload trace / screenshot / report khi fail
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            spikes/s1-electron-packaging/test-results/
+            spikes/s1-electron-packaging/playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  nsis:
+    name: bản cài NSIS x64 (thủ công)
+    if: github.event_name == 'workflow_dispatch' && inputs.nsis
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cache/electron
+            .cache/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @aidev/spike-s1 run pack:nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nsis-installer
+          path: spikes/s1-electron-packaging/release/*.exe
+          retention-days: 7

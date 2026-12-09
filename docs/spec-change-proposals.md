@@ -95,4 +95,16 @@ Các mục S10 còn lại (11 mục đầy đủ) ở `docs/spikes/S10-jev.md` �
 
 ## H. Đóng gói, E2E, cache/nén/phiên Claude (S1, S8)
 
-Chờ kết quả S1/S8 (agent còn chạy khi soạn file này) — xem phần cập nhật bên dưới.
+Các mục H4–H8 trả lời phần bổ sung F06 §4.3 (R12–R17) mà session duyệt spec yêu cầu ngày 2026-12-09; phần Codex của F06 §4.3 ở B1, B5, B6.
+
+| # | Spike | Spec | Mục | Đề xuất | Bằng chứng | Trạng thái |
+|---|---|---|---|---|---|---|
+| H1 | S1 | 01, README | 01 §8.1; README §7 | Sửa ước lượng "~150 MB" theo số đo; thêm rủi ro kích thước do hai CLI native (cân nhắc ADR "tải CLI khi bật provider"). | NSIS 311,9 MiB; `claude.exe` 363 MB + Codex 439 MB chưa nén. | mở |
+| H2 | S1 | 01 | §6.4 | Thêm Electron fuses cho bản phát hành: tắt `runAsNode`, `NODE_OPTIONS`, inspect; bật kiểm toàn vẹn asar, chỉ nạp app từ asar. | Bản có fuse vẫn chạy đủ hai SDK (CLI là exe native, không cần `ELECTRON_RUN_AS_NODE`). | mở |
+| H3 | S8 | 02, 03 | 02 §17 tầng E2E; 03 §5 cổng E2E | E2E chạy trên biến thể đóng gói **bật lại fuse inspect** (Playwright cần), thêm smoke test cho bản phát hành thật. | Fuse inspect tắt → `_electron.launch` treo tới timeout 90 s; bật → pass 2,4 s. | mở |
+| H4 | S1 | F06 | R12 (dừng) | Dừng theo thứ tự `interrupt()` → sau ~3 s `close()`; không dùng `abortController` làm đường chính (vượt 5 s của 01 §3.3 / NFR-05). | `interrupt()` 0,92–1,20 s; `close()` 2,0 s; `abort()` 7,0–7,2 s (4 lần mỗi cách). | mở |
+| H5 | S1 | F06 | R12, AC-06-22 | Đếm vòng theo số lần gọi API; lỗi ném sau message `result` coi là cùng kết quả `max_turns`. `taskBudget` dùng được (haiku, sonnet). | `maxTurns: 3` → 3 lần gọi API, `error_max_turns`, nhưng `num_turns` = 4; iterator ném lỗi sau `result`. | mở |
+| H6 | S1 | F06 | R15, AC-06-25 | Ngưỡng `continue_session` tính `totalTokens` so với cửa sổ của model, không dùng `percentage` của `getContextUsage()`. | `maxTokens` đổi 1 000 000 → 400 000 trong một phiên. | mở |
+| H7 | S1 | F06 | R16, AC-06-26 | Chỉ dẫn giữ nội dung truyền qua `systemMessage` của hook `PreCompact` (không qua `additionalContext`); hook phải idempotent; event `agent_compacted` thêm `postTokens`, `durationMs`. | `systemMessage` vào được bản tóm tắt, `additionalContext` không; nén tự động gọi hook 3 lần/lần nén; `compact_boundary` có `trigger, pre_tokens, post_tokens, cumulative_dropped_tokens, duration_ms`. | mở |
+| H8 | S1 | F06 | R17, AC-06-27 | Dùng `CLAUDE_CONFIG_DIR=<AIDEV_HOME>/claude` (+ `CLAUDE_SECURESTORAGE_CONFIG_DIR` trỏ về thư mục đăng nhập của dev) thay `sessionStore`; tắt auto-memory (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); chuẩn hoá `cwd` bằng `realpath.native`; dọn bằng `deleteSession(id, {dir})` rồi xoá thư mục rỗng. | `persistSession:false` vẫn tạo `memory/`; `sessionStore` vẫn ghi bản cục bộ và cấm `persistSession:false`; `cwd` 8.3 → SDK không tìm thấy phiên. Biến `CLAUDE_SECURESTORAGE_CONFIG_DIR` chưa có trong tài liệu SDK — rủi ro đổi. | mở |
+| H9 | S1 | F06 | R13 (cache, chỉ xác nhận) | Giữ R13 cấu hình (a): `systemPrompt` preset + `append` cố định + `excludeDynamicSections: true`, memory/feedback ở message đầu. | Bước 2 ở thư mục khác: (a) đọc cache 4 830 / ghi 1 955; (b) đọc 3 233 / ghi 3 748; chi phí bước 2 của (a) thấp hơn 24 %; trong bước 4 vòng tỉ lệ cache ≈ 0,80. | mở (xác nhận, không đổi) |

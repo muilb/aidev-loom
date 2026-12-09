@@ -1,0 +1,32 @@
+{
+  "name": "@aidev/spike-s1",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike S1/S8 (01 §9): Agent SDK + Codex SDK trong utilityProcess ở bản Electron đóng gói; Playwright _electron. Không phải code sản phẩm.",
+  "main": "out/main.cjs",
+  "author": "aidev",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "bundle": "node build.ts",
+    "start": "node build.ts && electron .",
+    "start:real": "node build.ts && electron . --real --exit-when-done",
+    "pack:dir": "node build.ts --vendor && electron-builder --config electron-builder.yml --win --x64 --dir",
+    "pack:nsis": "node build.ts --vendor && electron-builder --config electron-builder.yml --win nsis --x64",
+    "pack:dir:e2e": "node build.ts --vendor && electron-builder --config electron-builder.yml --win --x64 --dir -c.electronFuses.enableNodeCliInspectArguments=true",
+    "real:packaged": "node scripts/run-packaged.ts --real",
+    "e2e": "playwright test -c playwright.config.ts",
+    "f06:cache": "node f06/cache.ts",
+    "f06:turns": "node f06/turns.ts",
+    "f06:compact": "node f06/compact.ts",
+    "f06:sessions": "node f06/sessions.ts"
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "@openai/codex-sdk": "0.174.0",
+    "@playwright/test": "1.65.2",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
+  }
+}
