@@ -1,2 +1,48 @@
-/** @aidev/adapter-git — Worktree, commit, diff, push, PR, khoá repo (execFile, không shell). */
+/** @aidev/adapter-git — Worktree, commit, diff, push, PR, khoá repo (execFile, không shell). Spike S6 — ADR-006. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ProcessRunner } from '@aidev/contracts';
+import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
+import { createGitClient, type GitClient } from './git.ts';
+import { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
+
 export const PACKAGE_NAME = '@aidev/adapter-git';
+
+export { GitCommandError, LOCAL_TIMEOUT_MS, NETWORK_TIMEOUT_MS, WorkspaceError, createGitClient, safetyConfig } from './git.ts';
+export type { GitClient, GitClientOptions, GitRunOptions } from './git.ts';
+export { LOCK_RETRY_DELAYS_MS, LOCK_WAIT_WARN_MS, RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
+export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
+
+export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {
+  runner?: ProcessRunner;
+  /** Thư mục hook rỗng; mặc định tạo trong TEMP (app thật: trong AIDEV_HOME). */
+  emptyHooksDir?: string;
+  extraConfig?: Readonly<Record<string, string>>;
+  passEnv?: readonly string[];
+}
+
+/** Tạo thư mục hook rỗng (không bao giờ chứa file). */
+export function ensureEmptyHooksDir(dir?: string): string {
+  const d = dir ?? path.join(os.tmpdir(), 'aidev-empty-hooks');
+  fs.mkdirSync(d, { recursive: true });
+  if (fs.readdirSync(d).length > 0) throw new Error(`Thư mục hook rỗng không rỗng: ${d}`);
+  return d;
+}
+
+/** git.exe tuyệt đối theo PATH đã lọc của process con (không theo cwd). */
+export function resolveGit(parentEnv: Readonly<Record<string, string | undefined>> = process.env): string {
+  return resolveExecutable('git', buildChildEnv(parentEnv));
+}
+
+/** Ghép sẵn: ProcessRunner (Job Object, env allowlist) + git tuyệt đối + hook rỗng + mutex. */
+export function createDefaultGit(o: DefaultGitOptions = {}): { git: GitClient; workspace: GitWorkspace } {
+  const git = createGitClient({
+    runner: o.runner ?? createProcessRunner(),
+    gitPath: resolveGit(),
+    emptyHooksDir: ensureEmptyHooksDir(o.emptyHooksDir),
+    ...(o.extraConfig ? { extraConfig: o.extraConfig } : {}),
+    ...(o.passEnv ? { passEnv: o.passEnv } : {}),
+  });
+  return { git, workspace: createGitWorkspace({ ...o, git }) };
+}

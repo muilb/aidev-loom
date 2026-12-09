@@ -8,9 +8,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:slow": "vitest run --config vitest.slow.config.ts",
+    "bench": "node bench/large-repo.ts"
   },
   "dependencies": {
-    "@aidev/contracts": "workspace:*"
+    "@aidev/contracts": "workspace:*",
+    "@aidev/adapter-process": "workspace:*"
   }
 }

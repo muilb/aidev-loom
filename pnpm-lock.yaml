@@ -236,6 +236,9 @@ importers:
 
   packages/adapters/git:
     dependencies:
+      '@aidev/adapter-process':
+        specifier: workspace:*
+        version: link:../process
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts

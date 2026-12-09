@@ -1,0 +1,94 @@
+// Gọi git: execFile qua ProcessRunner (không shell, env allowlist, Job Object), cấu hình an toàn cố định.
+// 02 §14.1, F10 R2/R3, 01 §6.2 (L4). Spike S6 — ADR-006.
+import type { AbortSignalLike, ProcessResult, ProcessRunner, WorkspaceErrorReason } from '@aidev/contracts';
+
+export const LOCAL_TIMEOUT_MS = 120_000;
+export const NETWORK_TIMEOUT_MS = 300_000;
+
+/** Lỗi workspace (F10: `failed: workspace_error`, resumable). */
+export class WorkspaceError extends Error {
+  readonly code = 'workspace_error';
+  readonly reason: WorkspaceErrorReason;
+  constructor(reason: WorkspaceErrorReason, message: string) {
+    super(message);
+    this.name = 'WorkspaceError';
+    this.reason = reason;
+  }
+}
+
+/** Lệnh git trả exit ≠ 0 (hoặc bị kill). */
+export class GitCommandError extends Error {
+  readonly args: readonly string[];
+  readonly result: ProcessResult;
+  constructor(args: readonly string[], result: ProcessResult) {
+    const what = result.outcome === 'exited' ? `exit ${result.exitCode}` : result.outcome;
+    super(`git ${args.slice(0, 3).join(' ')} … thất bại (${what}): ${(result.stderr || result.error || '').trim().slice(0, 500)}`);
+    this.name = 'GitCommandError';
+    this.args = args;
+    this.result = result;
+  }
+}
+
+export interface GitClientOptions {
+  runner: ProcessRunner;
+  /** Đường dẫn tuyệt đối git.exe (đã resolve một lần, không lấy từ cwd). */
+  gitPath: string;
+  /** Thư mục hook rỗng của app → `core.hooksPath` cho **mọi** lệnh git của engine (F10 R2, L4). */
+  emptyHooksDir: string;
+  /** `-c` thêm cho mọi lệnh (vd `protocol.file.allow=always` cho submodule cục bộ trong test). */
+  extraConfig?: Readonly<Record<string, string>>;
+  /** Biến env thêm ngoài allowlist (vd biến xác thực git cần thiết khi push — F10 R5). */
+  passEnv?: readonly string[];
+}
+
+export interface GitRunOptions {
+  signal?: AbortSignalLike | undefined;
+  timeoutMs?: number;
+  /** Exit code được coi là thành công (mặc định chỉ 0). */
+  okCodes?: readonly number[];
+  maxOutputBytes?: number;
+}
+
+export interface GitClient {
+  /** Chạy `git <args>` trong `cwd`, ném {@link GitCommandError} nếu exit không thuộc `okCodes`. */
+  run(cwd: string, args: readonly string[], opts?: GitRunOptions): Promise<ProcessResult>;
+  /** Như `run` nhưng trả stdout đã trim. */
+  out(cwd: string, args: readonly string[], opts?: GitRunOptions): Promise<string>;
+}
+
+/**
+ * Tiền tố cấu hình cho mọi lệnh: không tự gc / maintenance (02 §14.1), hook rỗng (L4), không hỏi gì.
+ * `-c` truyền xuống process git con (submodule, lfs) qua GIT_CONFIG_PARAMETERS.
+ */
+export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<string, string>> = {}): string[] {
+  const pairs: Record<string, string> = {
+    'gc.auto': '0',
+    'maintenance.auto': 'false',
+    'core.hooksPath': emptyHooksDir,
+    'credential.interactive': 'false',
+    ...extra,
+  };
+  return Object.entries(pairs).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
+}
+
+export function createGitClient(o: GitClientOptions): GitClient {
+  const prefix = safetyConfig(o.emptyHooksDir, o.extraConfig);
+  const run = async (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> => {
+    const res = await o.runner.run({
+      command: o.gitPath,
+      args: [...prefix, ...args],
+      cwd,
+      timeoutMs: opts.timeoutMs ?? LOCAL_TIMEOUT_MS,
+      signal: opts.signal,
+      maxOutputBytes: opts.maxOutputBytes,
+      passEnv: o.passEnv,
+    });
+    const ok = opts.okCodes ?? [0];
+    if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res);
+    return res;
+  };
+  return {
+    run,
+    out: async (cwd, args, opts) => (await run(cwd, args, opts)).stdout.trim(),
+  };
+}
