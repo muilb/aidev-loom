@@ -1,16 +1,33 @@
 // Engine giả cho renderer (dev server trong trình duyệt + test component), README phase1 §4 làn 1:
-// C1, C2, D làm trên engine giả tới M2. Chỉ cài `EngineTransport`; KHÔNG khai báo API riêng ở `ui`.
+// C1, C2, D làm trên engine giả tới M2. Cài đúng `EngineApi` của `@aidev/contracts`; KHÔNG khai báo API riêng ở `ui`.
 //
-// TODO(M0 — khi `contracts/api` merge):
-//   - `handle(name, …)` nhận `ApiName`; handler có kiểu `(input: ApiInput<N>) => ApiOutput<N>`.
-//   - Parse `input` và kết quả bằng schema zod của contracts ở cả hai chiều (README phase1 §6: giảm lệch engine
-//     giả / engine thật); lỗi schema → `invalid_input` như engine thật.
-//   - Topic theo `Topic` của contracts.
+// Giảm lệch engine giả / engine thật (README phase1 §6): mọi lời gọi đi qua schema zod của contracts ở cả hai chiều.
+//   - Tên không có trong `EngineApi` → `not_found` (như router engine).
+//   - Input sai schema → `invalid_input` + `fieldErrors`. Handler nhận input ĐÃ parse (có mặc định).
+//   - Chưa có handler → `unsupported` (reason `fake_not_implemented`).
+//   - Output handler sai schema → `internal` (reason `fake_output_schema`): lỗi của engine giả, test phải đỏ.
+//   - `emit` validate từng event theo schema của topic; sai là lỗi lập trình (ném ngay).
 // Luồng UI làn 1 đăng ký handler cho màn của mình trong test / dev (`engine.handle(...)`), không sửa file này
 // trừ khi cần đổi hành vi chung.
-import { EngineCallError, type EngineTransport } from '../engine/transport.ts';
+import {
+  API_VERSION,
+  ApiFailure,
+  TopicSchema,
+  apiEndpoint,
+  apiError,
+  topicEventSchema,
+  zodFieldErrors,
+  type ApiInput,
+  type ApiName,
+  type ApiOutput,
+  type ApiParsedInput,
+  type Topic,
+  type TopicEvent,
+} from '@aidev/contracts';
+import type { EngineTransport } from '../engine/transport.ts';
 
-export type FakeHandler = (input: unknown) => unknown;
+export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
+export type FakeHandlers = { [N in ApiName]?: FakeHandler<N> };
 
 export interface FakeCall {
   name: string;
@@ -18,57 +35,89 @@ export interface FakeCall {
 }
 
 export interface FakeEngineOptions {
-  handlers?: Record<string, FakeHandler>;
+  handlers?: FakeHandlers;
   /** Độ trễ giả lập mỗi lời gọi (ms); 0 = trả ở microtask kế tiếp. */
   latencyMs?: number;
 }
 
 export interface FakeEngine extends EngineTransport {
-  handle(name: string, handler: FakeHandler): void;
-  /** Đẩy event tới mọi subscriber của topic (bất đồng bộ, như engine thật). */
-  emit(topic: string, events: readonly unknown[]): void;
+  handle<N extends ApiName>(name: N, handler: FakeHandler<N>): void;
+  /** Đẩy một batch event tới mọi subscriber của topic (bất đồng bộ, như engine thật). */
+  emit<T extends Topic>(topic: T, events: TopicEvent<T>[]): void;
   readonly calls: readonly FakeCall[];
-  subscriberCount(topic: string): number;
+  subscriberCount(topic: Topic): number;
 }
+
+type AnyHandler = (input: unknown) => unknown;
+type AnyListener = (events: unknown[]) => void;
+
+/** Batch push: 1…1000 event (`PushMessageSchema`). */
+const MAX_PUSH_EVENTS = 1000;
 
 function delay(ms: number): Promise<void> {
   return ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve();
 }
 
+function fail(...args: Parameters<typeof apiError>): never {
+  throw new ApiFailure(apiError(...args));
+}
+
+function checkPush(topic: Topic, events: readonly unknown[]): unknown[] {
+  TopicSchema.parse(topic);
+  if (events.length < 1 || events.length > MAX_PUSH_EVENTS) {
+    throw new Error(`fake engine: push batch phải có 1…${MAX_PUSH_EVENTS} event, nhận ${events.length}`);
+  }
+  const schema = topicEventSchema(topic);
+  return events.map((e) => schema.parse(e));
+}
+
 export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
-  const handlers = new Map<string, FakeHandler>(Object.entries(opts.handlers ?? {}));
-  const subs = new Map<string, Set<(events: readonly unknown[]) => void>>();
+  const handlers = new Map<string, AnyHandler>(Object.entries(opts.handlers ?? {}) as [string, AnyHandler][]);
+  const subs = new Map<string, Set<AnyListener>>();
   const calls: FakeCall[] = [];
   const latency = opts.latencyMs ?? 0;
 
+  async function call<N extends ApiName>(name: N, input: ApiInput<N>): Promise<ApiOutput<N>> {
+    calls.push({ name, input: structuredClone(input) });
+    await delay(latency);
+    const ep = apiEndpoint(name);
+    if (!ep) fail('not_found', `fake engine: unknown API "${name}"`);
+    const parsed = ep.input.safeParse(input);
+    if (!parsed.success) fail('invalid_input', `fake engine: "${name}" input`, { fieldErrors: zodFieldErrors(parsed.error) });
+    const handler = handlers.get(name);
+    // 02 §13: lệnh engine không hỗ trợ → `unsupported`.
+    if (!handler) fail('unsupported', `fake engine: no handler for "${name}"`, { reason: 'fake_not_implemented' });
+    const out = await handler(structuredClone(parsed.data));
+    const checked = ep.output.safeParse(out);
+    if (!checked.success) {
+      fail('internal', `fake engine: "${name}" output`, { reason: 'fake_output_schema', fieldErrors: zodFieldErrors(checked.error) });
+    }
+    return structuredClone(checked.data) as ApiOutput<N>;
+  }
+
   return {
     calls,
+    call,
     handle(name, handler) {
-      handlers.set(name, handler);
+      handlers.set(name, handler as unknown as AnyHandler);
     },
-    async call(name, input) {
-      calls.push({ name, input });
-      await delay(latency);
-      const h = handlers.get(name);
-      // 02 §13: lệnh engine không hỗ trợ → `unsupported`.
-      if (!h) throw new EngineCallError('unsupported', `fake engine: no handler for "${name}"`, 'fake_not_implemented');
-      return h(structuredClone(input));
-    },
-    subscribe(topic, cb) {
+    subscribe(topic, onEvents) {
+      TopicSchema.parse(topic);
       const set = subs.get(topic) ?? new Set();
       subs.set(topic, set);
-      set.add(cb);
+      const listener = onEvents as unknown as AnyListener;
+      set.add(listener);
       return () => {
-        set.delete(cb);
+        set.delete(listener);
         if (set.size === 0) subs.delete(topic);
       };
     },
     emit(topic, events) {
+      const batch = checkPush(topic, events);
       const set = subs.get(topic);
       if (!set) return;
-      const copy = structuredClone([...events]);
       queueMicrotask(() => {
-        for (const cb of set) cb(copy);
+        for (const cb of set) cb(structuredClone(batch));
       });
     },
     subscriberCount(topic) {
@@ -82,8 +131,10 @@ export function createDevEngine(): FakeEngine {
   return createFakeEngine({
     latencyMs: 50,
     handlers: {
-      // Mốc M0: cửa sổ UI trống nói chuyện được với engine (`ping`). TODO(M0): tên theo contracts.
-      ping: () => ({ ok: true }),
+      // Mốc M0: cửa sổ UI trống nói chuyện được với engine.
+      ping: () => ({ pong: true, apiVersion: API_VERSION }),
+      // F16 R6: Phase 1 chưa có approval → luôn trang rỗng.
+      'approvals.pending': () => ({ items: [], nextCursor: null }),
     },
   });
 }
