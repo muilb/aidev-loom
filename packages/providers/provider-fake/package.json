@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "@aidev/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@aidev/provider-testkit": "workspace:*"
   }
 }
