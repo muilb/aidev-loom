@@ -3,6 +3,8 @@
   "compilerOptions": {},
   "include": [
     "src",
-    "test"
+    "test",
+    "bench",
+    "vitest.slow.config.ts"
   ]
 }
