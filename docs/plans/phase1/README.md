@@ -1,7 +1,7 @@
-# Kế hoạch Phase 1 — Walking skeleton (bản nháp)
+# Kế hoạch Phase 1 — Walking skeleton (điều phối)
 
-> Trạng thái: **DRAFT** — chờ Owner duyệt. Soạn ngày 2026-12-09. Sau khi Owner duyệt, phiên spec chép `plan.md` / `tasks.md`
-> của từng feature vào `docs/v2/features/Fxx-*/` (03 §3 bước 3–4). Bản nháp nằm ở đây vì `docs/v2` chỉ phiên spec sửa.
+> Trạng thái: **APPROVED** — Owner duyệt 2026-12-09 (chat phiên spec, "Ok" cho kế hoạch, Q1–Q10). Tài liệu **điều phối**
+> của phiên điều phối (luồng, làn, phần dùng chung). `plan.md` / `tasks.md` và phạm vi AC theo phase nằm trong `docs/v2` (chỉ phiên spec sửa).
 
 ## 1. Mục tiêu và tiêu chí thoát
 
@@ -18,8 +18,7 @@ Trong CI, "Claude trả lời" dùng `provider-fake` phát lại fixture Claude 
 
 ## 2. Phạm vi AC
 
-Spec F16, F01 không chia AC theo phase; F02, F03, F12 có chia theo quy tắc (R) nhưng không theo AC. Bảng AC nào thuộc
-Phase 1, AC nào dời: [`ac-scope.md`](ac-scope.md) — **cần Owner duyệt** (§8 Q2). Tóm tắt:
+AC nào thuộc Phase 1, AC nào dời: dòng **"Theo phase"** ở §7 của từng spec (F06 ở §4) — nguồn chuẩn cho `trace-check --phase 1`. Tóm tắt:
 
 | Feature | AC Phase 1 | AC dời |
 |---|---|---|
@@ -28,7 +27,7 @@ Phase 1, AC nào dời: [`ac-scope.md`](ac-scope.md) — **cần Owner duyệt**
 | F02 | 6 | 8 (workflow ghi code, tham số, Jev, budget trong hộp thoại) |
 | F03 | 7 | 8 (dải bước, vòng, finding, decide, memory, git) |
 | F04 | 10 | 1 (AC-04-06 cần approval) |
-| F06 | 18 (16 theo F06 §4 + 2 đề xuất) | theo F06 §4 |
+| F06 | 18 | theo F06 §4 |
 | F12 | 9 | 25 |
 
 ## 3. Kiến trúc triển khai Phase 1
@@ -131,31 +130,26 @@ Quy tắc merge: rebase lên `main` trước khi mở PR; CI xanh mới merge; x
 | `kernel` vượt 4 000 dòng (01 §3.2) | Phải ADR | Đo trong `size-check` mỗi PR |
 
 ## 7. Việc của Owner trước làn 1
-1. Duyệt kế hoạch này, bảng `ac-scope.md` và các câu hỏi §8.
-2. Điền `.github/CODEOWNERS` (`@muilb`) và bật branch protection cho `main` (03 §5: không bỏ qua cổng).
-3. (Tuỳ chọn) đặt secret cho Approver shadow để đo tỉ lệ trùng ngay từ PR đầu của Phase 1.
+1. Điền `.github/CODEOWNERS` (`@muilb`) và bật branch protection cho `main` (03 §5: không bỏ qua cổng). Phiên điều phối nhắc khi làn 0 xong.
+2. (Tuỳ chọn) đặt secret cho Approver shadow để đo tỉ lệ trùng ngay từ PR đầu của Phase 1.
 
-## 8. Câu hỏi cần Owner / phiên spec quyết
+## 8. Quyết định đã chốt (Owner duyệt 2026-12-09)
 
-| # | Câu hỏi | Đề xuất |
+| # | Câu hỏi | Quyết định |
 |---|---|---|
-| Q1 | 03 §6 giới hạn **WIP ≤ 2 feature** `in_progress`; kế hoạch song song làm 7 feature cùng lúc (F16, F01, F02, F03, F04, F06, F12) | Phase 1 tính WIP theo **nhóm "walking skeleton"** (một mục), coi là change request #1/3 của phase. Phương án khác: giữ WIP 2 và chạy tuần tự F04+F06 → F16+F12 → F01+F02+F03 (chậm hơn khoảng gấp đôi) |
-| Q2 | F16, F01 không chia AC theo phase; F02, F03, F12 chia theo R | Duyệt bảng `ac-scope.md` |
-| Q3 | Package `adapters/store` có trong ADR-005 ("adapter store") nhưng không có trong danh sách package của 01 §3 | Phiên spec thêm `adapters/store/` vào 01 §3 (sửa nhỏ, khớp ADR đã accepted) |
-| Q4 | F04 R9 / AC-04-10 (budget chat, hỏi tăng) là Phase 1, nhưng F12 R9 (đặt budget, trần) là Phase 2 | Phase 1 dùng trần mặc định cấp app (giá trị cố định trong `settings`), chưa có UI sửa; hộp "tăng / kết thúc" có ở Phase 1 |
-| Q5 | Kế hoạch cần vài lệnh API chưa có trong 02 §11 / mục 6 của feature: `project.files` (F04 R4 gợi ý `@`), `chat.setAgent` (F04 R6 đổi provider / model), `agent.testModel` (F12 R6 "Kiểm tra model"), `settings.get` | Phiên spec thêm 4 lệnh này vào 02 §11 và mục 6 của F04 / F12; T-04-24 chờ tới khi có |
-| Q6 | E2E tiêu chí thoát cần agent trả lời trong CI | Bản đóng gói E2E (đã khác bản phát hành ở fuse inspect, ADR-008) nhận biến `AIDEV_E2E_PROVIDER=fake` + đường dẫn fixture; bản phát hành bỏ qua biến này (test kiểm). Cần Owner đồng ý vì là đường test trong binary |
-| Q7 | Chọn thư mục project (F12 R1) cần hộp thoại OS ở main, ngoài `EngineApi` | Bridge riêng của desktop `window.aidev.dialog.pickFolder()` (main xử lý, không qua engine); ghi vào plan F16, không cần đổi 02 |
-| Q8 | Màn Workflows (F16) ở Phase 1: F05 ghi "Phase 1–2: chỉ đọc", README §5 xếp F05 vào Phase 3 | Phase 1: màn Workflows hiện danh sách built-in qua `workflow.list` (dùng chung F02), không nhận AC nào của F05 |
-| Q9 | trace-check `--strict` | Thêm `--scope docs/plans/phase1/ac-scope.md` (T-16-15): strict cho AC Phase 1 + INV áp dụng (01–05, 09–13); bật ở cuối làn 2; strict toàn bộ khi mọi feature `done` |
-| Q10 | Keyring HMAC (ADR-007) và chuỗi hash của `events` thuộc F13 (Phase 2) nhưng event được ghi từ Phase 1 | Làm phần **ghi** (hash + MAC, `key_id`) ở Phase 1 (T-04-06, T-16-12); màn Audit / verify ở Phase 2 |
+| Q1 | WIP ≤ 2 feature (03 §6) | 7 feature Phase 1 tính là **một** mục WIP; change request 1/3 của phase (03 §6 có ngoại lệ) |
+| Q2 | Phạm vi AC theo phase | Dòng "Theo phase" ở §7 của F16, F01, F02, F03, F04, F12 và F06 §4 |
+| Q3 | Package store | `adapters/store/` đã thêm vào 01 §3 |
+| Q4 | Budget chat Phase 1 | Giá trị mặc định cố định ở 02 §14.2 (chat 300 000 token, 40 lượt; trần app 2 000 000 token, 200 lượt, 240 phút); chưa có UI sửa |
+| Q5 | API còn thiếu | 02 §11 đã có `settings.get`, `agent.testModel`, `chat.setAgent`, `project.files`, `chat.list`; T-04-24 làm được |
+| Q6 | Agent giả cho E2E | Được, nhưng **chặn lúc build**: hằng số define khi đóng gói bản E2E; bản phát hành không chứa nhánh test (không kiểm env lúc chạy) |
+| Q7 | Chọn thư mục project | Bridge riêng của desktop `window.aidev.dialog.pickFolder()` |
+| Q8 | Màn Workflows Phase 1 | Danh sách built-in qua `workflow.list`, không nhận AC của F05 |
+| Q9 | trace-check strict | `trace-check --phase 1` đọc dòng "Theo phase" + INV áp dụng ở 03 §2 (T-16-15); strict toàn bộ khi mọi feature `done` |
+| Q10 | Chuỗi hash + HMAC của `events` | Phần ghi làm ở Phase 1 (T-04-06, T-16-12); màn Audit / verify ở Phase 2 |
 
-## 9. File trong thư mục này
+F04 R3 (đã sửa spec): trích đoạn 20 lượt ghép tất định, không gọi model; mỗi lượt ≤ 2 000 ký tự, tổng ≤ 30 000.
 
-| File | Nội dung |
-|---|---|
-| [`ac-scope.md`](ac-scope.md) | AC Phase 1 / AC dời, theo feature |
-| `Fxx/plan.md` | Module, interface, dữ liệu, test, rủi ro (03 §4.3) |
-| `Fxx/tasks.md` | Bảng `T-xx-yy \| mô tả \| AC \| phụ thuộc \| luồng \| trạng thái` |
+## 9. Plan và tasks theo feature (trong `docs/v2`)
 
-Feature: [F04](F04/plan.md) · [F06](F06/plan.md) · [F16](F16/plan.md) · [F01](F01/plan.md) · [F02](F02/plan.md) · [F03](F03/plan.md) · [F12](F12/plan.md).
+[F04](../../v2/features/F04-chat/tasks.md) · [F06](../../v2/features/F06-agent-step/tasks.md) · [F16](../../v2/features/F16-app-shell/tasks.md) · [F01](../../v2/features/F01-session-sidebar/tasks.md) · [F02](../../v2/features/F02-new-session/tasks.md) · [F03](../../v2/features/F03-session-view/tasks.md) · [F12](../../v2/features/F12-projects-settings/tasks.md) — nội dung chỉ phiên spec sửa; cột **Trạng thái** do phiên điều phối cập nhật bằng commit riêng.
