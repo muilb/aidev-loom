@@ -1,0 +1,42 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-latest",
+      "state": "<400000 ký tự văn bản lặp — lược trong fixture>",
+      "questions": {
+        "q": {
+          "type": "noul",
+          "instructions": "Does this text mention a refund?"
+        }
+      }
+    },
+    "note": "header TypeSafe-Danger-Zone-Long-Context: true"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258ef241779c3abe6673419110aa8"
+    },
+    "body": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "q": {
+          "type": "noul",
+          "noul": 0.02
+        }
+      },
+      "usage": {
+        "input_tokens": 73607,
+        "output_tokens": 20
+      }
+    }
+  },
+  "latencyMs": 1112
+}

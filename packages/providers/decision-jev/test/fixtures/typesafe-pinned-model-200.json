@@ -1,0 +1,42 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-1.14.0",
+      "state": "Ticket #4411: I was charged twice for my subscription this month and nobody answers my emails. Fix this today!",
+      "questions": {
+        "q": {
+          "type": "noul",
+          "instructions": "Is this message urgent?"
+        }
+      }
+    },
+    "note": "ghim bản"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dd3cbf72bd9a73ad9cc3454f15"
+    },
+    "body": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "q": {
+          "type": "noul",
+          "noul": 0.9
+        }
+      },
+      "usage": {
+        "input_tokens": 297,
+        "output_tokens": 20
+      }
+    }
+  },
+  "latencyMs": 431
+}

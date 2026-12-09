@@ -1,0 +1,35 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-0.0-nope",
+      "state": "Ticket #4411: I was charged twice for my subscription this month and nobody answers my emails. Fix this today!",
+      "questions": {
+        "q": {
+          "type": "noul",
+          "instructions": "Is it urgent?"
+        }
+      }
+    },
+    "note": "model không tồn tại"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dd0af07f4ea5ac75fa4c9c3136"
+    },
+    "body": {
+      "detail": {
+        "error_type": "api_usage_error",
+        "message": "Unknown model: jev-0.0-nope"
+      }
+    }
+  },
+  "latencyMs": 185
+}
