@@ -3,5 +3,11 @@ packages:
   - packages/providers/*
   - packages/adapters/*
   - apps/*
+  - spikes/*
 minimumReleaseAgeExclude:
   - dependency-cruiser@18.9.1
+# Package được phép chạy script cài đặt (tải binary / build native).
+allowBuilds:
+  electron: true
+  better-sqlite3: true
+  esbuild: true
