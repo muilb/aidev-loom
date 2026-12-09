@@ -56,7 +56,7 @@ Theo 01 §8 và §9, engine chạy trong `utilityProcess` cần SQLite WAL, đ�
 - Đường dẫn có khoảng trắng, Unicode và tên 8.3 mở được.
 - `PRAGMA compile_options` có `ENABLE_FTS5`. Tokenizer `trigram` và tuỳ chọn `remove_diacritics` dùng được (SQLite ≥ 3.45).
 
-### FTS5 trigram với tiếng Việt / tiếng Nhật (ảnh hưởng F15 R7)
+### FTS5 trigram với tiếng Việt / tiếng Nhật (ảnh hưởng F15 R9)
 
 | Truy vấn MATCH | Số mục khớp | Ghi chú |
 |---|---:|---|

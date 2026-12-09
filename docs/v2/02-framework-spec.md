@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -28,7 +28,7 @@
 | **Budget** | Giới hạn token / lượt / thời gian của session |
 | **Decision provider** | Adapter tới một model *quyết định* (v1: Jev của TypeSafe, Fake): chọn trong tập phương án đã khai báo, trả xác suất |
 | **Decision point** | Chỗ engine hoặc workflow hỏi decision provider: điểm built-in (danh sách đóng, F14 §4.4) hoặc step `decide` |
-| **Memory** | Tri thức của dự án (quy ước, quyết định, bẫy, cách làm): kho nhóm `.aidev/memory/` trong repo + memory cá nhân trên máy. Có index; mỗi bước agent chỉ nhận các mục liên quan dạng tóm tắt (F15) |
+| **Memory** | Tri thức của dự án (quy ước, quyết định, bẫy, cách làm): kho nhóm `.aidev/memory/` trong repo + memory cá nhân trên máy. Chia tầng (lõi, episodic, semantic, procedural); chiến lược truy xuất / ghi vào thay được, so sánh bằng `shadow` và eval; mỗi bước agent nhận phần liên quan theo tầng trong trần % context (F15, ADR-011) |
 | **Decision** | Một lần quyết định: câu hỏi, xác suất, ngưỡng, nhãn kết quả, nguồn (`jev` \| `human` \| `default` \| `memo`) |
 
 ## 2. Mô hình session
@@ -210,7 +210,7 @@ Một repo có thể có nhiều dev cùng làm, mỗi người một bản aide
 - `.aidev/project.yaml` có `requires` (dải semver, ví dụ `">=2.1"`); app không thoả → không tạo session cho project, hiện thông báo cập nhật app.
 
 ### 3.10 Snapshot
-Khi tạo session: nội dung workflow đã resolve + prompt file tham chiếu + policy + định nghĩa các vai trò tuỳ chỉnh được dùng + kết quả resolve agent (§7.2) + tree hash của `.aidev/memory` ở base và cấu hình memory (F15 R25) + `teamConfigSha` và bộ ràng buộc nhóm đã áp (§3.9, §12.1) được băm SHA-256 và lưu vào `workflow_snapshots`. Session chạy **chỉ** theo snapshot; sửa file workflow không ảnh hưởng session đang chạy (`INV-04`).
+Khi tạo session: nội dung workflow đã resolve + prompt file tham chiếu + policy + định nghĩa các vai trò tuỳ chỉnh được dùng + kết quả resolve agent (§7.2) + phiên bản các nguồn memory (tree hash `.aidev/memory` ở base, mốc episode, sha vault wiki), cấu hình và chiến lược memory (F15 R54) + `teamConfigSha` và bộ ràng buộc nhóm đã áp (§3.9, §12.1) được băm SHA-256 và lưu vào `workflow_snapshots`. Session chạy **chỉ** theo snapshot; sửa file workflow không ảnh hưởng session đang chạy (`INV-04`).
 
 ## 4. Contract step type
 
@@ -234,7 +234,7 @@ interface StepContext<C> {
   human: HumanGateway;                      // requestApproval / requestInput → treo bước, nhả slot
   decide: DecisionGateway;                  // hỏi decision provider qua Decider (§5b): ngưỡng, dự phòng, memo, audit
   sessions: SessionGateway;                 // chỉ fanout dùng
-  memory: MemoryGateway;                    // select(step) → thẻ memory đã chọn + lý do; ingestProposals(output) (F15). Step type không tự đọc kho memory
+  memory: MemoryGateway;                    // select(step) → khối memory + unit đã chọn + lý do; consolidate(session) → đề xuất (F15). Step type không tự đọc kho memory
   artifacts: ArtifactStore;
   emit(e: StepEvent): void;                 // tiến độ cho UI (không phải event miền)
   signal: AbortSignalLike;
@@ -512,7 +512,7 @@ max_diff_lines: 2000
 - Quy tắc `tests` là heuristic, đánh dấu rõ trên UI là "cảnh báo có thể sai".
 - Policy áp = mặc định built-in ∪ `policy.yaml` của cấu hình nhóm ∪ `policy.yaml` ở commit cấu hình (§3.9).
 - Thay đổi con trỏ submodule (gitlink) luôn là vi phạm `protected_paths`.
-- **Ngoại lệ memory** (ngoại lệ duy nhất của `protected_paths`): thay đổi `.aidev/memory/**` được cho qua khi và chỉ khi nằm trong commit có ở `memory_commits` (do engine tạo sau khi người duyệt đề xuất, F15 R19) **và** nội dung các file đó ở `checkedSha` khớp `contentHash` đã duyệt. Mọi thay đổi khác vào `.aidev/memory/**` → vi phạm (INV-20).
+- **Ngoại lệ memory** (ngoại lệ duy nhất của `protected_paths`): thay đổi `.aidev/memory/**` được cho qua khi và chỉ khi nằm trong commit có ở `memory_commits` (do engine tạo sau khi người duyệt đề xuất, F15 R39) **và** nội dung các file đó ở `checkedSha` khớp `contentHash` đã duyệt. Mọi thay đổi khác vào `.aidev/memory/**` → vi phạm (INV-20).
 
 ## 9. Người tham gia (approval, input)
 - `requestApproval({kind, title, show})` → tạo bản ghi `approvals(state=pending)`, session `waiting(approval)`, nhả slot.
@@ -547,17 +547,20 @@ decisions(id PK, session_id FK?, step_run_id FK?, point, question_key, question_
           state_hash, state_path, truncated, provider, profile, model, option_seed, answer_json,
           label, probability, confidence, threshold, source, error_code, latency_ms,
           input_tokens, output_tokens, subject_type, subject_id, created_at)   -- subject: ví dụ ('finding', <id>)
-workflow_snapshots(hash PK, workflow_json, policy_json, agents_json, memory_tree_hash, memory_config_json, created_at)
-memory_entries(project_id FK, tree_hash, id, path, title, summary, type, status, tags_json, paths_json,
-               source_sha, created, needs_verify, verify_reason, PRIMARY KEY(project_id, tree_hash, id))  -- cache index, dựng lại được
-memory_fts   -- FTS5 (tokenize='trigram remove_diacritics 1'; đ/Đ → d/D ở cả index lẫn truy vấn — F15 R7) trên title, summary, body, tags; rowid ↔ memory_entries
-memory_usage(id PK, step_run_id FK, scope, entry_id, kind, score, reason, decision_id FK?, created_at)
-             -- scope: team|personal; kind: injected|read; reason: engine|jev|default
-memory_proposals(id PK, session_id FK, step_run_id FK, proposal_json, state, action, target_id,
+workflow_snapshots(hash PK, workflow_json, policy_json, agents_json, memory_versions_json, memory_config_json, created_at)
+memory_units(project_id FK, source, version, id, tier, scope, kind, path, title, summary, status, tags_json, paths_json,
+             provenance_json, created, updated, needs_verify, verify_reason, PRIMARY KEY(project_id, source, version, id))  -- cache index, dựng lại được (F15 R7–R9)
+memory_links(project_id FK, source, version, from_id, to_id)   -- related + [[id]], cho index `links` và backlink
+memory_fts   -- FTS5 (tokenize='trigram remove_diacritics 1'; đ/Đ → d/D ở cả index lẫn truy vấn — F15 R9) trên title, summary, body, tags; rowid ↔ memory_units
+memory_usage(id PK, step_run_id FK, scope, tier, unit_id, kind, strategy, mode, level, score, signals_json, reason,
+             tokens_est, bytes_read, decision_id FK?, created_at)
+             -- scope: team|personal|wiki|local; kind: injected|read; mode: active|shadow; reason: engine|jev|default|budget
+memory_proposals(id PK, session_id FK, step_run_id FK?, consolidator, proposal_json, state, action, target_id,
                  hidden, decision_ids_json, approval_id FK?, commit_sha, created_at, decided_at)
              -- state: pending|accepted|edited|rejected; action: new|update|supersede|deprecate
 memory_commits(sha PK, session_id FK, approval_id FK, content_hash, entry_ids_json, created_at)
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
+memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
 settings(key PK, value_json)
 schema_meta(version)
@@ -657,7 +660,7 @@ restrict:                         # chỉ SIẾT, không nới được gì
   providers: [claude]             # chỉ các provider này được resolve (§7.2)
   min_read_scope: worktree        # dev không đặt được readScope rộng hơn
   allow_unscoped_providers: false # khoá cờ allowUnscopedProviders
-  memory_proposals: deny          # không đề xuất memory (vẫn đọc memory)
+  memory_proposals: deny          # không chạy consolidator memory, không đề xuất (vẫn đọc memory)
 ```
 - Là loại ràng buộc: áp hợp của bản nhóm và bản ở commit cấu hình (§3.9); dev không gỡ được trên máy mình.
 - Cài đặt app/project mâu thuẫn với ràng buộc → điều khiển tương ứng ở Settings bị khoá, nhãn "nhóm quy định" (F12 R2c). `resolveAgent` loại mục ngoài `providers` với lý do `team_restricted`.
@@ -697,6 +700,7 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 - Kernel kiểm tra trước mỗi lượt agent và sau mỗi event `usage`; vượt → abort lượt, session `failed: budget_exceeded` (resumable với budget mới do **người** đặt).
 - `fanout` *(F11 R7)*: budget của cha là **budget cây** — token và lượt bằng tổng của cha + mọi con; mặc định = budget của cha + số con × budget của workflow con, không vượt trần cây. Phút không cộng dồn (mỗi session giới hạn phút riêng). Chạm budget cây → huỷ con đang chạy, cha `failed: budget_exceeded` (`INV-09`).
 - Quyết định (Jev) có ngân sách **riêng**: `budget.decisions = {calls, memoryCalls}` (mặc định 50 và 10/session; lần gọi của nhóm điểm `memory.*` tính vào cả hai); token Jev ghi vào `usage.decision`, không cộng vào token agent. Hết → các quyết định sau đi theo `on_uncertain` (F14 R19), session không fail vì lý do này.
+- Memory không có ngân sách riêng: lượt consolidator (F15 R34–R35) tính vào budget session như mọi lượt agent; `usage.memory` (F15 R47) chỉ tách phần memory để báo cáo.
 
 ## 15. Bất biến (mỗi INV có ít nhất một test tên chứa ID)
 
@@ -754,6 +758,6 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 | Eval quyết định | `aidev-cli decide eval` + dataset có nhãn trong repo (`evals/decisions/<point>.jsonl`) | Độ chính xác / coverage theo ngưỡng; chạy tay khi đổi ngưỡng hoặc bản model, báo cáo đính kèm PR (không chạy trong CI vì tốn token) |
 | Song song | Vitest + git thật trong thư mục tạm + `provider-fake` (độ trễ, 429 theo kịch bản) | N session cùng bắt đầu / commit / push trên một repo (INV-19), check `exclusive`, `maxConcurrent` provider, chia lượt theo cây, `fanout` lồng bị từ chối; chạy lặp 20 lần để bắt lỗi thứ tự |
 | Nhiều dev | Vitest + 2 thư mục `AIDEV_HOME` + một bare repo làm remote | Trùng `seq` giữa hai bản app, namespace branch, base `origin/<base>`, ràng buộc nhóm không gỡ được từ branch, tin cậy lại khi lệnh đổi (INV-21), `requires` / major schema lạ, `aidev-cli verify` trên PR mẫu |
-| Memory | Vitest + git thật + kho memory mẫu 1 000 mục (VI/JA/EN) | Chọn mục (điểm, vùng, giới hạn token), cache theo tree hash, ngoại lệ policy (INV-20), khung dữ liệu chống đóng sớm, đo hiệu năng AC-15-19 |
+| Memory | Vitest + git thật + kho memory mẫu 1 000 mục (VI/JA/EN) + dataset eval mẫu | Chọn mục theo từng chiến lược (điểm, vùng, cấp, trần % context), shadow không đổi prompt, cache theo phiên bản nguồn, lint, ngoại lệ policy (INV-20), khung dữ liệu chống đóng sớm, eval, đo hiệu năng AC-15-26 |
 
 Quy tắc: test không phụ thuộc đường dẫn tuyệt đối, tên máy, múi giờ; test cần symlink tự kiểm tra quyền và `skip` có lý do; snapshot test không được chứa hash/đường dẫn phụ thuộc môi trường.

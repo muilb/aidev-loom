@@ -1,0 +1,40 @@
+// Cổng renderer ↔ engine. Kiểu lấy nguyên từ `@aidev/contracts` (01 §3.1: Engine API chỉ nằm trong contracts);
+// file này KHÔNG khai báo tên lệnh, schema hay topic.
+import { ApiErrorSchema, ApiFailure, apiError, type ApiError, type EngineApi } from '@aidev/contracts';
+
+/** Renderer nói chuyện với engine qua đúng `EngineApi` (preload desktop, engine giả, hoặc client headless). */
+export type EngineTransport = EngineApi;
+
+/**
+ * Bridge preload của desktop (`window.aidev`, T-16-02, F16 plan §2): `EngineApi` + hộp thoại chọn thư mục
+ * (README phase1 Q7).
+ *
+ * Chỗ nối: `contracts/client.ts` (T-04-07) chưa có. Khi có, nếu contracts xuất kiểu bridge (ví dụ `AidevBridge`)
+ * thì thay interface này bằng kiểu đó; `dialog` là API riêng của desktop, không thuộc Engine API.
+ */
+export interface AidevBridge extends EngineApi {
+  dialog?: { pickFolder(): Promise<string | null> };
+}
+
+declare global {
+  interface Window {
+    aidev?: AidevBridge;
+  }
+}
+
+/**
+ * `ApiError` (02 §13) từ một lời gọi bị từ chối. UI hiển thị theo `code` / `reason` qua i18n, không hiển thị
+ * `message` (đã che secret, chỉ để log).
+ *
+ * Qua `contextBridge` instance `ApiFailure` mất class, nên chấp nhận cả object `{ error: ApiError }` đúng schema.
+ * Mọi thứ khác (lỗi lập trình, mất kết nối) → `internal`.
+ */
+export function toApiError(err: unknown): ApiError {
+  if (err instanceof ApiFailure) return err.error;
+  if (typeof err === 'object' && err !== null && 'error' in err) {
+    const parsed = ApiErrorSchema.safeParse((err as { error: unknown }).error);
+    if (parsed.success) return parsed.data;
+  }
+  const message = (err instanceof Error ? err.message : String(err)).slice(0, 4000);
+  return apiError('internal', message, { reason: 'client_error' });
+}

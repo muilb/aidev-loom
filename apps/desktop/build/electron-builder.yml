@@ -1,0 +1,40 @@
+# apps/desktop — electron-builder (01 §8: NSIS x64; ADR-001). Đường dẫn tương đối gốc apps/desktop.
+# Bản phát hành:  pnpm --filter @aidev/desktop run pack:dir   → release/prod/win-unpacked
+# Bản E2E:        pnpm --filter @aidev/desktop run pack:dir:e2e → release/e2e/win-unpacked
+#   (bundle với __AIDEV_E2E__ = true + fuse inspect bật cho Playwright — ADR-008, README Phase 1 §8 Q6)
+appId: ai.aidev.desktop
+productName: aidev
+executableName: aidev
+directories:
+  output: release/prod
+  buildResources: build/resources
+# JS đã bundle bằng esbuild (build/build.ts) → không đóng node_modules vào app.
+files:
+  - out/**
+  - package.json
+asar: true
+# Binary CLI của SDK phải ở NGOÀI asar để spawn được. Phase 1 chỉ có out/vendor/claude/claude.exe (ADR-001);
+# runtime tìm ở <resources>/app.asar.unpacked/out/vendor.
+asarUnpack:
+  - out/vendor/**
+npmRebuild: false
+# TODO(ADR-005): better-sqlite3 (adapters/store) là native module → cần rebuild cho Electron + asarUnpack *.node.
+electronFuses:
+  # CLI của SDK là exe native → không cần ELECTRON_RUN_AS_NODE.
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  # Bản phát hành: false. Bản E2E bật lại bằng -c.electronFuses.enableNodeCliInspectArguments=true (ADR-008).
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  # Renderer nạp qua scheme riêng aidev://app (không dùng file://) → không cần đặc quyền file.
+  grantFileProtocolExtraPrivileges: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+  differentialPackage: false

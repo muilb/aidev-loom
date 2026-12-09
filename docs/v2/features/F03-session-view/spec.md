@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -59,7 +59,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - Lọc theo trạng thái. Bấm vào → lịch sử các lần xuất hiện.
   - Nút "Bỏ qua" (bắt buộc lý do, F09 R12). `dismissed` là trạng thái cuối (02 §10.3): finding đã bỏ qua hiện gạch, không có nút mở lại.
 
-- R14. Tab Hội thoại: mỗi lượt agent có dòng "Memory: N mục (a engine, b Jev)", mở ra danh sách mục kèm điểm và lý do; mục agent tự mở đọc có dấu riêng (F15 R14).
+- R14. Tab Hội thoại: mỗi lượt agent có dòng "Memory: N mục · ≈ T token (mức, chiến lược)", mở ra danh sách mục theo cấp kèm điểm và lý do (engine / Jev / mặc định / cắt vì trần); chiến lược shadow chọn khác thì thêm "<chiến lược>: +a / −b mục"; mục agent tự mở đọc có dấu riêng (F15 R31, §5).
 
 ## 5. Giao diện
 ```

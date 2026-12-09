@@ -3,15 +3,28 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Electron main + preload.",
+  "description": "aidev desktop — Electron main + preload.",
+  "author": "aidev",
+  "main": "out/main.cjs",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "bundle": "node build/build.ts",
+    "start": "node build/build.ts && electron .",
+    "pack:dir": "node build/build.ts --vendor && electron-builder --config build/electron-builder.yml --win --x64 --dir",
+    "pack:dir:e2e": "node build/build.ts --e2e --vendor && electron-builder --config build/electron-builder.yml --win --x64 --dir -c.directories.output=release/e2e -c.electronFuses.enableNodeCliInspectArguments=true",
+    "pack:nsis": "node build/build.ts --vendor && electron-builder --config build/electron-builder.yml --win nsis --x64",
+    "e2e": "playwright test -c playwright.config.ts",
+    "smoke:release": "node scripts/smoke-release.ts"
   },
-  "dependencies": {
+  "devDependencies": {
     "@aidev/contracts": "workspace:*",
-    "@aidev/engine-host": "workspace:*"
+    "@aidev/engine-host": "workspace:*",
+    "@playwright/test": "1.65.2",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
   }
 }

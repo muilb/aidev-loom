@@ -94,11 +94,11 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
 | `review.finding_resolved` | 3 | 0.9 · `shadow` | Diff mới đã xử lý finding X chưa? | `noul`, một request cho mọi finding đang mở | Đánh dấu finding, chỉ gửi finding chưa xử lý cho vòng review sau, phát hiện kẹt (F07) | Coi là **chưa** xử lý |
 | `review.same_finding` | 3 | 0.85 · `shadow` | Hai finding này có cùng một vấn đề không? | `noul` | Gộp finding giữa các reviewer khi luật so chữ không chắc (F07 R5) | **Không** gộp |
 | `workflow.route` | 3 | 0.8 · `active` | Yêu cầu này hợp với workflow nào? | `choice` (các workflow của project, kèm mô tả, + `other`) | Chip gợi ý trong hộp thoại Session mới (F02 R10) | Không gợi ý |
-| `memory.relevant` | 3 | chưa đặt · `shadow` | Mục memory này có giúp ích cho task này không? | `noul`, một mục mỗi lần, ≤ 3 lần mỗi bước | Chọn mục ở vùng điểm không chắc (F15 R12) | Theo điểm engine |
-| `memory.worth_keeping` | 3 | chưa đặt · `shadow` | Đề xuất này là bài học chung của dự án hay chỉ là chi tiết của task? | `noul` | Ẩn đề xuất rác trên thẻ duyệt (F15 R17) | **Không** ẩn |
-| `memory.same` | 3 | chưa đặt · `shadow` | Đề xuất này là mục mới, cập nhật mục X, hay trùng mục Y? | `choice` (`new`, `update:<id>`, `duplicate:<id>` từ top 3 FTS, + `other`) | Chọn sẵn hành động trên thẻ duyệt, người đổi được (F15 R17) | `new` |
-| `memory.conflicts` | 3 | chưa đặt · `shadow` | Đề xuất này có mâu thuẫn với mục X không? | `noul` | Cảnh báo trên thẻ duyệt (F15 R17) | Không cảnh báo |
-| `memory.still_valid` | 3 | chưa đặt · `shadow` | Diff này có làm mục X sai đi không? | `noul`, ≤ 3 mục mỗi session | Gắn nhãn "cần xác minh" (F15 R22) | Không gắn nhãn |
+| `memory.relevant` | 3 | chưa đặt · `shadow` | Mục memory này có giúp ích cho task này không? | `noul`, một mục mỗi lần, ≤ 3 lần mỗi bước | Chọn mục ở vùng điểm không chắc (F15 R28) | Theo điểm engine |
+| `memory.worth_keeping` | 3 | chưa đặt · `shadow` | Đề xuất này là bài học chung của dự án hay chỉ là chi tiết của task? | `noul` | Ẩn đề xuất rác trên thẻ duyệt (F15 R37) | **Không** ẩn |
+| `memory.same` | 3 | chưa đặt · `shadow` | Đề xuất này là mục mới, cập nhật mục X, hay trùng mục Y? | `choice` (`new`, `update:<id>`, `duplicate:<id>` từ top 3 FTS, + `other`) | Chọn sẵn hành động trên thẻ duyệt, người đổi được (F15 R37) | `new` |
+| `memory.conflicts` | 3 | chưa đặt · `shadow` | Đề xuất này có mâu thuẫn với mục X không? | `noul` | Cảnh báo trên thẻ duyệt (F15 R37) | Không cảnh báo |
+| `memory.still_valid` | 3 | chưa đặt · `shadow` | Diff này có làm mục X sai đi không? | `noul`, ≤ 3 mục mỗi session | Gắn nhãn "cần xác minh" (F15 R42) | Không gắn nhãn |
 
 - Ngưỡng và chế độ ở bảng trên là hằng số trong code; điểm `memory.*` chưa có ngưỡng vì chưa có dataset (đặt bằng ADR khi chuyển `active`). Chuyển `shadow → active` cho hai điểm review: ADR mới, eval có thêm dữ liệu thật, độ chính xác của nhãn rủi ro ≥ 98 % với coverage ≥ 70 % (ADR-010).
 - R12. `workflow.route`: chỉ **gợi ý**. Hộp thoại Session mới hiện chip "Gợi ý: *Thực hiện một thay đổi* (0.91)".
