@@ -1,0 +1,137 @@
+// ThreadEvent của Codex SDK → AgentEvent (02 §5). Thuần, không I/O — test bằng fixture replay.
+import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk';
+import { agentError, classifyErrorText, redactSecrets, type AgentEvent, type AgentEventOf, type UsageEvent } from '@aidev/contracts';
+
+const SUMMARY_MAX = 300;
+
+export interface CodexTurnState {
+  threadId?: string;
+  finalText: string;
+  usage?: Omit<UsageEvent, 'type'>;
+  completed: boolean;
+  failure?: string;
+  /** Event `error` cấp stream: KHÔNG kết thúc lượt (CLI báo "Reconnecting… n/5"); chỉ dùng làm chi tiết lỗi. */
+  lastStreamError?: string;
+  /** item id đã phát tool_call. */
+  announced: Set<string>;
+  /** Loại event lạ (SDK chuyển nguyên từ CLI) — để phát hiện event mới, ví dụ nén context. */
+  unknownTypes: Set<string>;
+}
+
+export function newCodexState(): CodexTurnState {
+  return { finalText: '', completed: false, announced: new Set(), unknownTypes: new Set() };
+}
+
+function clip(text: string): string {
+  const one = redactSecrets(text.replace(/\s+/g, ' ').trim());
+  return one.length > SUMMARY_MAX ? `${one.slice(0, SUMMARY_MAX - 1)}…` : one;
+}
+
+function toolOf(item: ThreadItem): { name: string; input: unknown } | undefined {
+  switch (item.type) {
+    case 'command_execution':
+      return { name: 'shell', input: { command: item.command } };
+    case 'file_change':
+      return { name: 'apply_patch', input: { changes: item.changes } };
+    case 'mcp_tool_call':
+      return { name: `mcp:${item.server}/${item.tool}`, input: item.arguments };
+    case 'web_search':
+      return { name: 'web_search', input: { query: item.query } };
+    default:
+      return undefined;
+  }
+}
+
+function resultOf(item: ThreadItem): { ok: boolean; summary: string } | undefined {
+  switch (item.type) {
+    case 'command_execution':
+      return { ok: item.status === 'completed' && (item.exit_code ?? 0) === 0, summary: clip(item.aggregated_output) };
+    case 'file_change':
+      return { ok: item.status === 'completed', summary: item.changes.map((c) => `${c.kind} ${c.path}`).join(', ') };
+    case 'mcp_tool_call':
+      return { ok: item.status === 'completed', summary: clip(item.error?.message ?? '') };
+    case 'web_search':
+      return { ok: true, summary: '' };
+    default:
+      return undefined;
+  }
+}
+
+function onItem(item: ThreadItem, completed: boolean, st: CodexTurnState): AgentEvent[] {
+  if (item.type === 'agent_message') {
+    if (!completed) return [];
+    st.finalText = item.text;
+    return item.text.trim() ? [{ type: 'text', text: redactSecrets(item.text) }] : [];
+  }
+  const out: AgentEvent[] = [];
+  const tool = toolOf(item);
+  if (!tool) return out; // reasoning, todo_list, error (cảnh báo không chặn)
+  if (!st.announced.has(item.id)) {
+    st.announced.add(item.id);
+    out.push({ type: 'tool_call', id: item.id, ...tool });
+  }
+  const res = completed ? resultOf(item) : undefined;
+  if (res) out.push({ type: 'tool_result', id: item.id, ...res });
+  return out;
+}
+
+/** Usage Codex → quy ước contract. `input_tokens` của OpenAI đã GỒM `cached_input_tokens` (đo thật, S9). */
+export function codexUsage(u: Partial<Record<string, number>> | null | undefined): Omit<UsageEvent, 'type'> {
+  const n = (k: string) => Math.max(0, Math.round(u?.[k] ?? 0));
+  const input = n('input_tokens');
+  const cacheRead = Math.min(n('cached_input_tokens'), input);
+  const cacheWrite = Math.min(n('cache_write_input_tokens'), input - cacheRead);
+  return { input, output: n('output_tokens'), cacheRead, cacheWrite };
+}
+
+/** Một event → các event không kết thúc; trạng thái kết thúc ghi vào `st`. */
+export function mapThreadEvent(ev: ThreadEvent, st: CodexTurnState): AgentEvent[] {
+  switch (ev.type) {
+    case 'thread.started':
+      st.threadId = ev.thread_id;
+      return [];
+    case 'turn.started':
+      return [];
+    case 'item.started':
+    case 'item.updated':
+      return onItem(ev.item, false, st);
+    case 'item.completed':
+      return onItem(ev.item, true, st);
+    case 'turn.completed':
+      st.completed = true;
+      st.usage = codexUsage(ev.usage as unknown as Record<string, number>);
+      return [];
+    case 'turn.failed':
+      st.failure = `codex: ${ev.error.message}`;
+      return [];
+    case 'error':
+      st.lastStreamError = ev.message;
+      return [];
+    default:
+      st.unknownTypes.add(String((ev as { type?: unknown }).type));
+      return [];
+  }
+}
+
+export function codexTurnUsage(st: CodexTurnState): UsageEvent {
+  return { type: 'usage', ...(st.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }) };
+}
+
+/** Lỗi từ văn bản (Codex không có mã lỗi có cấu trúc). */
+export function codexError(text: string): AgentEventOf<'error'> {
+  return agentError(classifyErrorText(text), text);
+}
+
+/** Event kết thúc khi lượt chạy hết (không abort / timeout). */
+export function codexTerminal(st: CodexTurnState, wantStructured: boolean): AgentEventOf<'done'> | AgentEventOf<'error'> {
+  if (st.failure) return codexError(st.failure);
+  if (!st.completed) return codexError(`codex: lượt kết thúc mà không có turn.completed${st.lastStreamError ? ` (${st.lastStreamError})` : ''}`);
+  const base = { type: 'done' as const, sdkSessionId: st.threadId ?? '', finalText: st.finalText };
+  if (!st.threadId) return agentError('internal', 'codex: không có thread id');
+  if (!wantStructured) return base;
+  try {
+    return { ...base, structured: JSON.parse(st.finalText) as unknown };
+  } catch {
+    return agentError('schema', 'codex: câu trả lời không phải JSON dù đã yêu cầu outputSchema');
+  }
+}

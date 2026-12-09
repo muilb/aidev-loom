@@ -1,0 +1,141 @@
+// provider-codex qua provider-testkit ở chế độ REPLAY (offline): fixture ghi từ lượt thật (codex-cli 0.174.0,
+// gpt-6-luna, test/fixtures/*.jsonl) + vài event tổng hợp cho nhánh lỗi khó gây ra bằng tài khoản thật.
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { ThreadEvent } from '@openai/codex-sdk';
+import type { AgentRunInput, ToolProfile } from '@aidev/contracts';
+import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
+import { codexAuthStatus, codexFamily, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
+import { loadFixture, replayCodex } from './replay-codex.ts';
+
+const CWD = path.resolve('replay-cwd');
+const SECRET = ['sk', 'proj', 'Z'.repeat(40)].join('-');
+const CATALOG = [
+  { slug: 'gpt-6-luna', visibility: 'list', supported_in_api: true, context_window: 272_000, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'xhigh' }] },
+  { slug: 'codex-auto-review', visibility: 'hide', supported_in_api: true },
+];
+
+function codex(events: ThreadEvent[], ro: Parameters<typeof replayCodex>[1] = {}, extra: Partial<CodexProviderOptions> = {}) {
+  const spy = replayCodex(events, ro);
+  return { spy, provider: createCodexProvider({ codex: spy.factory, env: { PATH: 'x' }, homeDir: CWD, catalog: () => Promise.resolve(CATALOG), ...extra }) };
+}
+
+const ev = (e: Record<string, unknown>) => e as unknown as ThreadEvent;
+const started = ev({ type: 'thread.started', thread_id: 't-syn' });
+const failed = (message: string) => ev({ type: 'turn.failed', error: { message } });
+
+async function profileEffect(p: ToolProfile): Promise<ProfileEffect> {
+  const { spy, provider } = codex(loadFixture('basic', CWD));
+  const { events } = await runTurn(provider, harness.input({ profile: p }));
+  if (events.at(-1)?.type === 'error') return 'unsupported';
+  const t = spy.threadOptions();
+  const cfg = spy.clientOptions()?.config ?? {};
+  expect(t).toMatchObject({ sandboxMode: 'read-only', approvalPolicy: 'never', networkAccessEnabled: false, webSearchMode: 'disabled' });
+  expect(cfg).toMatchObject({ sandbox_mode: 'read-only', approval_policy: 'never' });
+  // Codex vẫn có shell, nhưng chạy trong sandbox read-only của OS: không ghi, không mạng (02 §7.1 "Codex: sandboxMode").
+  return { tools: ['shell(sandbox read-only)'], write: t?.sandboxMode !== 'read-only', shell: false, network: t?.networkAccessEnabled !== false || t.webSearchMode !== 'disabled' };
+}
+
+const harness: ContractHarness = {
+  label: 'codex (replay)',
+  input: (over: Partial<Omit<AgentRunInput, 'signal'>> = {}) => ({
+    cwd: CWD,
+    prompt: 'hi',
+    model: 'gpt-6-luna',
+    profile: 'read-only',
+    limits: { maxTurns: 4, timeoutMin: 1 },
+    ...over,
+  }),
+  basic: () => ({
+    // Lượt thật: agent thử ghi file bằng PowerShell, sandbox read-only từ chối (Access denied).
+    provider: codex(loadFixture('write-probe', CWD)).provider,
+    expectUsage: { input: 20707, output: 137, cacheRead: 10209, cacheWrite: 10492 },
+    expectText: /could not create/,
+  }),
+  hanging: () => {
+    const { spy, provider } = codex(loadFixture('abort', CWD), { hang: true });
+    return { provider, released: spy.released };
+  },
+  errors: () => [
+    { label: 'model không tồn tại (fixture thật)', provider: codex(loadFixture('model-error', CWD)).provider, code: 'model_unavailable' },
+    { label: 'CODEX_HOME trống → 401 (fixture thật)', provider: codex(loadFixture('auth-error', CWD)).provider, code: 'auth' },
+    { label: 'turn.failed 429', provider: codex([started, failed('unexpected status 429 Too Many Requests')]).provider, code: 'rate_limited' },
+    { label: 'turn.failed hết hạn mức', provider: codex([started, failed("You've hit your usage limit.")]).provider, code: 'quota' },
+    {
+      label: 'stream error rồi process chết',
+      provider: codex([started, ev({ type: 'error', message: 'stream disconnected before completion' })], { throwAfter: new Error('Codex Exec exited with code 1: ') }).provider,
+      code: 'transient',
+    },
+    {
+      label: 'process chết, stderr có secret',
+      provider: codex([], { throwOnStart: new Error(`Codex Exec exited with code 1: OPENAI_API_KEY=${SECRET}`) }).provider,
+      code: 'internal',
+      secret: SECRET,
+    },
+    {
+      label: 'outputSchema mà trả không phải JSON',
+      provider: codex([started, ev({ type: 'item.completed', item: { id: 'i', type: 'agent_message', text: 'not json' } }), ev({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })]).provider,
+      code: 'schema',
+      input: { outputSchema: { type: 'object' } },
+    },
+    { label: 'profile workspace-write không hỗ trợ', provider: codex([]).provider, code: 'internal', input: { profile: 'workspace-write' } },
+    { label: 'hết stream mà không có turn.completed', provider: codex([started]).provider, code: 'internal' },
+  ],
+  profile: profileEffect,
+  structured: () => ({
+    provider: codex(loadFixture('structured', CWD)).provider,
+    schema: { type: 'object', properties: { answer: { type: 'integer' } } },
+    check: (s) => expect(s).toEqual({ answer: 4 }),
+  }),
+};
+
+describe('provider-codex — contract (replay fixture)', () => {
+  for (const c of providerContract(harness)) it(c.name, c.run, c.timeoutMs);
+});
+
+describe('provider-codex — riêng', () => {
+  it('option: model, effort, systemAppend → developer_instructions, resume, outputSchema, env allowlist', async () => {
+    const { spy, provider } = codex(loadFixture('resume', CWD), {}, { env: { PATH: 'p', ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o', GH_TOKEN: 'g' }, config: { sandbox_mode: 'danger-full-access' } });
+    const { events } = await runTurn(provider, harness.input({ effort: 'low', systemAppend: 'S', resumeSessionId: '01a258f3-6973-7882-be91-40f37b9a39ca' }));
+    expect(spy.resumedId()).toBe('01a258f3-6973-7882-be91-40f37b9a39ca');
+    expect(spy.threadOptions()).toMatchObject({ model: 'gpt-6-luna', modelReasoningEffort: 'low', workingDirectory: CWD, skipGitRepoCheck: true });
+    // config của người gọi không ghi đè được sandbox (lớp 2).
+    expect(spy.clientOptions()).toMatchObject({ env: { PATH: 'p', OPENAI_API_KEY: 'o' }, config: { sandbox_mode: 'read-only', developer_instructions: 'S' } });
+    expect(spy.clientOptions()?.env).not.toHaveProperty('ANTHROPIC_API_KEY');
+    expect(events.at(-1)).toMatchObject({ type: 'done', sdkSessionId: '01a258f3-6973-7882-be91-40f37b9a39ca' });
+  });
+
+  it('GHI NHẬN (S9): lượt resume báo usage CỘNG DỒN cả thread — provider chưa trừ được (đề xuất đổi spec)', async () => {
+    const first = await runTurn(codex(loadFixture('dev-instructions', CWD)).provider, harness.input());
+    const second = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ resumeSessionId: 'x' }));
+    const a = totalUsage(first.events);
+    const b = totalUsage(second.events);
+    expect(a).toEqual({ input: 10210, output: 12, cacheRead: 0, cacheWrite: 10207 });
+    // 20442 = 10210 + 10232; cacheWrite 10229 = 10207 + 22 → số của lượt 2 đã gồm lượt 1.
+    expect(b).toEqual({ input: 20442, output: 25, cacheRead: 10207, cacheWrite: 10229 });
+  });
+
+  it('nén context (thật, model_auto_compact_token_limit thấp): stream SDK KHÔNG có event nén', async () => {
+    const fx = loadFixture('compact', CWD);
+    expect(new Set(fx.map((e) => e.type))).toEqual(new Set(['thread.started', 'turn.started', 'item.started', 'item.completed', 'turn.completed']));
+    const { events } = await runTurn(codex(fx).provider, harness.input());
+    expect(events.filter((e) => e.type === 'tool_call').length).toBeGreaterThanOrEqual(3);
+    expect(events.at(-1)).toMatchObject({ type: 'done', finalText: 'DONE' });
+  });
+
+  it('listModels: từ catalog (`codex debug models`), bỏ model ẩn; lỗi → danh sách tĩnh', async () => {
+    const models = await codex([]).provider.listModels();
+    expect(models).toEqual([
+      { id: 'gpt-6-luna', family: 'gpt-luna', capabilities: { structuredOutput: true, effort: ['low'], contextTokens: 272_000 }, costTier: 'low' },
+    ]);
+    const broken = createCodexProvider({ catalog: () => Promise.reject(new Error('x')) });
+    expect((await broken.listModels()).length).toBeGreaterThan(0);
+    expect(codexFamily('gpt-6.2-sol')).toBe('gpt-sol');
+    expect(toModelInfo({ slug: 'x', supported_in_api: false })).toBeUndefined();
+  });
+
+  it('authStatus: env key, CODEX_HOME/auth.json (chỉ kiểm tồn tại), thiếu', () => {
+    expect(codexAuthStatus({ OPENAI_API_KEY: 'x' }, CWD)).toMatchObject({ state: 'ok', method: 'env-key' });
+    expect(codexAuthStatus({}, path.join(CWD, 'nope'))).toMatchObject({ state: 'missing' });
+  });
+});

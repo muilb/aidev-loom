@@ -7,3 +7,14 @@ export interface AuthStatus {
   /** Thông tin hiển thị (đã che secret), ví dụ gợi ý đăng nhập. */
   detail?: string;
 }
+
+/**
+ * Tập con cấu trúc của `AbortSignal`: `contracts` dùng chung cho UI (DOM) và engine (Node) và không kéo type
+ * của môi trường nào. `AbortSignal` thật gán được vào đây. Dùng chung cho agent provider (02 §5) và decision provider (02 §5b).
+ */
+export interface AbortSignalLike {
+  readonly aborted: boolean;
+  readonly reason?: unknown;
+  addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void;
+  removeEventListener(type: 'abort', listener: () => void): void;
+}

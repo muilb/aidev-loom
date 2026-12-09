@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a258f2-1dbc-7f90-82b8-571ad7a883b7"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `gpt-s9-no-such-model` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}
+{"type":"turn.started"}
+{"type":"error","message":"The model `gpt-s9-no-such-model` does not exist or you do not have access to it."}
+{"type":"turn.failed","error":{"message":"The model `gpt-s9-no-such-model` does not exist or you do not have access to it."}}

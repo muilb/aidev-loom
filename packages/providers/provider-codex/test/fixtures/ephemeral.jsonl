@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a258f4-3271-77b2-9a37-374d55d23d33"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n  session-flags: `ephemeral` is ignored."}}
+{"type":"item.completed","item":{"id":"item_1","type":"error","message":"Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n  session-flags: `ephemeral` is ignored."}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"OK"}}
+{"type":"turn.completed","usage":{"input_tokens":10196,"cached_input_tokens":0,"cache_write_input_tokens":10193,"output_tokens":5,"reasoning_output_tokens":0}}

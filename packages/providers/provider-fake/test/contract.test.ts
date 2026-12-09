@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentEvent } from '@aidev/contracts';
+import { providerContract, runTurn, type ContractHarness } from '@aidev/provider-testkit';
+import { createFakeProvider, FAKE_PROFILE_TOOLS, scriptFromTranscript, type FakeStep } from '../src/index.ts';
+
+const SECRET = ['sk', 'ant', 'api03', 'F'.repeat(28)].join('-');
+
+const TRANSCRIPT: AgentEvent[] = [
+  { type: 'text', text: 'Đọc file' },
+  { type: 'tool_call', id: 't1', name: 'Read', input: { file_path: 'README.md' } },
+  { type: 'tool_result', id: 't1', ok: true, summary: '12 dòng' },
+  { type: 'usage', input: 120, output: 30, cacheRead: 100, cacheWrite: 0 },
+  { type: 'done', sdkSessionId: 'fake-1', finalText: 'OK' },
+];
+
+const fake = (script: FakeStep[]) => createFakeProvider({ script });
+
+const harness: ContractHarness = {
+  label: 'fake',
+  input: (over = {}) => ({
+    cwd: '.',
+    prompt: 'hi',
+    model: 'fake-large',
+    profile: 'read-only',
+    limits: { maxTurns: 5, timeoutMin: 1 },
+    ...over,
+  }),
+  basic: () => ({
+    provider: fake(scriptFromTranscript(TRANSCRIPT)),
+    expectUsage: { input: 120, output: 30, cacheRead: 100, cacheWrite: 0 },
+    expectText: /^OK$/,
+  }),
+  hanging: () => ({ provider: fake([{ kind: 'event', event: { type: 'text', text: '…' } }, { kind: 'hang' }]) }),
+  errors: () => [
+    { label: 'auth', provider: fake([{ kind: 'fail', message: 'Not logged in · Please run /login' }]), code: 'auth' },
+    { label: 'quota', provider: fake([{ kind: 'fail', message: 'You have hit your usage limit' }]), code: 'quota' },
+    {
+      label: 'rate_limited + retryAfterMs',
+      provider: fake([{ kind: 'fail', message: 'HTTP 429', code: 'rate_limited', retryAfterMs: 30_000 }]),
+      code: 'rate_limited',
+      expectRetryAfter: true,
+    },
+    { label: 'model', provider: fake([{ kind: 'fail', message: 'model_not_found' }]), code: 'model_unavailable' },
+    { label: 'transient', provider: fake([{ kind: 'fail', message: 'API Error: 529 overloaded' }]), code: 'transient' },
+    { label: 'secret trong lỗi', provider: fake([{ kind: 'fail', message: `boom key=${SECRET}` }]), code: 'internal', secret: SECRET },
+    { label: 'kịch bản thiếu kết thúc', provider: fake([]), code: 'internal' },
+  ],
+  profile: (p) => {
+    const tools = FAKE_PROFILE_TOOLS[p];
+    return Promise.resolve({
+      tools,
+      write: tools.some((t) => t === 'Write' || t === 'Edit'),
+      shell: tools.some((t) => t === 'Bash' || t === 'PowerShell'),
+      network: false,
+    });
+  },
+  structured: () => ({
+    provider: fake([{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: '{"ok":true}', structured: { ok: true } } }]),
+    schema: { type: 'object' },
+    check: (s) => expect(s).toEqual({ ok: true }),
+  }),
+};
+
+describe('provider-fake — contract (provider-testkit)', () => {
+  for (const c of providerContract(harness)) it(c.name, c.run, c.timeoutMs);
+});
+
+describe('provider-fake — riêng', () => {
+  it('che secret trong text / tool_result, ghi lại input', async () => {
+    const p = createFakeProvider({
+      script: [
+        { kind: 'event', event: { type: 'tool_call', id: 'x', name: 'Bash', input: {} } },
+        { kind: 'event', event: { type: 'tool_result', id: 'x', ok: false, summary: `token=${SECRET}` } },
+        { kind: 'event', event: { type: 'text', text: SECRET } },
+        { kind: 'event', event: { type: 'tool_blocked', id: 'x', name: 'Bash', rule: 'profile', reason: SECRET } },
+        { kind: 'delay', ms: 1 },
+        { kind: 'event', event: { type: 'error', code: 'internal', message: SECRET, retryable: false } },
+      ],
+    });
+    const { events } = await runTurn(p, harness.input());
+    expect(JSON.stringify(events)).not.toContain(SECRET);
+    expect(p.calls).toHaveLength(1);
+  });
+
+  it('script dạng hàm nhận input', async () => {
+    const p = createFakeProvider({ script: (i) => [{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: i.model } }] });
+    const { events } = await runTurn(p, harness.input({ model: 'fake-small' }));
+    expect(events.at(-1)).toMatchObject({ type: 'done', finalText: 'fake-small' });
+  });
+});

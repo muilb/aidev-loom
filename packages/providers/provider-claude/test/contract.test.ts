@@ -1,0 +1,194 @@
+// provider-claude qua provider-testkit ở chế độ REPLAY (offline): fixture ghi từ lượt thật (test/fixtures/*.jsonl,
+// AIDEV_RECORD=1) + vài message tổng hợp cho các nhánh lỗi khó gây ra bằng tài khoản thật.
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { AgentRunInput, ToolProfile } from '@aidev/contracts';
+import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
+import { claudeAuthStatus, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
+import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
+
+const CWD = path.resolve('replay-cwd');
+const SECRET = ['sk', 'ant', 'oat01', 'Q'.repeat(32)].join('-');
+const MODELS = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'models.json'), 'utf8')) as SdkModelInfo[];
+
+function claude(messages: SDKMessage[], ro: ReplayOptions = {}, extra: Partial<ClaudeProviderOptions> = {}) {
+  const spy = replayQuery(messages, { models: MODELS, ...ro });
+  return { spy, provider: createClaudeProvider({ query: spy.query, env: { PATH: 'x' }, homeDir: CWD, ...extra }) };
+}
+
+const msg = (m: Record<string, unknown>) => ({ session_id: 's-syn', uuid: 'u', parent_tool_use_id: null, ...m }) as unknown as SDKMessage;
+const result = (over: Record<string, unknown>) =>
+  msg({ type: 'result', subtype: 'success', is_error: false, result: '', usage: { input_tokens: 1, output_tokens: 1 }, errors: [], ...over });
+const assistantError = (error: string, text: string) =>
+  msg({ type: 'assistant', error, message: { id: 'm-err', content: [{ type: 'text', text }], usage: { input_tokens: 0, output_tokens: 0 } } });
+
+async function profileEffect(p: ToolProfile): Promise<ProfileEffect> {
+  const { spy, provider } = claude(loadFixture('basic', CWD));
+  await runTurn(provider, harness.input({ profile: p }));
+  const o = spy.lastOptions();
+  const tools = Array.isArray(o?.tools) ? o.tools : [];
+  expect(o).toMatchObject({ permissionMode: 'dontAsk', permissionPrompts: 'none', settingSources: [], strictMcpConfig: true, mcpServers: {} });
+  expect(tools).toEqual(o?.allowedTools);
+  return {
+    tools,
+    write: tools.some((t) => ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(t)),
+    shell: tools.some((t) => t === 'Bash' || t === 'PowerShell'),
+    network: tools.some((t) => t === 'WebFetch' || t === 'WebSearch') || Object.keys(o?.mcpServers ?? {}).length > 0,
+  };
+}
+
+const harness: ContractHarness = {
+  label: 'claude (replay)',
+  input: (over: Partial<Omit<AgentRunInput, 'signal'>> = {}) => ({
+    cwd: CWD,
+    prompt: 'hi',
+    model: 'haiku',
+    profile: 'read-only',
+    limits: { maxTurns: 4, timeoutMin: 1 },
+    ...over,
+  }),
+  basic: () => ({
+    provider: claude(loadFixture('tool', CWD)).provider,
+    // 2 message.id (id thứ hai lặp 2 lần — chỉ tính 1); chốt theo result.modelUsage (gồm lời gọi phụ, F06 R4).
+    expectUsage: { input: 7937, output: 180, cacheRead: 6182, cacheWrite: 563 },
+    expectText: /xin chao S9/,
+  }),
+  hanging: () => {
+    const { spy, provider } = claude(loadFixture('abort', CWD), { hang: true });
+    return { provider, released: spy.closed };
+  },
+  errors: () => {
+    const now = Date.now();
+    return [
+      { label: 'model không tồn tại (fixture thật)', provider: claude(loadFixture('model-error', CWD)).provider, code: 'model_unavailable' },
+      {
+        label: 'outputSchema mà không có structured_output (fixture thật)',
+        provider: claude(loadFixture('structured-missing', CWD)).provider,
+        code: 'schema',
+        input: { outputSchema: { type: 'object' } },
+      },
+      {
+        label: 'assistant.error authentication_failed',
+        provider: claude([assistantError('authentication_failed', 'Invalid API key'), result({ is_error: true, result: 'Invalid API key' })]).provider,
+        code: 'auth',
+      },
+      {
+        label: 'rate_limit_event rejected, reset sau 60 s',
+        provider: claude([
+          msg({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: Math.floor(now / 1000) + 60, rateLimitType: 'five_hour' } }),
+          result({ subtype: 'error_during_execution', is_error: true, errors: ['limit'] }),
+        ]).provider,
+        code: 'rate_limited',
+        expectRetryAfter: true,
+      },
+      {
+        label: 'rate_limit_event rejected, reset sau 3 giờ → quota',
+        provider: claude([
+          msg({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: Math.floor(now / 1000) + 3 * 3600 } }),
+          result({ is_error: true, result: "You've hit your limit" }),
+        ]).provider,
+        code: 'quota',
+      },
+      {
+        label: 'api_retry overloaded rồi process chết',
+        provider: claude([msg({ type: 'system', subtype: 'api_retry', attempt: 10, max_retries: 10, retry_delay_ms: 0, error_status: 529, error: 'overloaded' })], {
+          throwAfter: new Error('Claude Code process exited with code 1'),
+        }).provider,
+        code: 'transient',
+      },
+      {
+        label: 'process chết, stderr có secret',
+        provider: claude([], { throwAfter: new Error(`spawn failed: ANTHROPIC_API_KEY=${SECRET}`) }).provider,
+        code: 'internal',
+        secret: SECRET,
+      },
+      { label: 'error_max_turns', provider: claude([result({ subtype: 'error_max_turns', is_error: true })]).provider, code: 'timeout' },
+      { label: 'error_max_structured_output_retries', provider: claude([result({ subtype: 'error_max_structured_output_retries', is_error: true })]).provider, code: 'schema' },
+      { label: 'stream hết mà không có result', provider: claude([]).provider, code: 'internal' },
+    ];
+  },
+  profile: profileEffect,
+  structured: () => ({
+    provider: claude(loadFixture('structured', CWD)).provider,
+    schema: { type: 'object', properties: { answer: { type: 'integer' } } },
+    check: (s) => expect(s).toEqual({ answer: 4 }),
+  }),
+};
+
+describe('provider-claude — contract (replay fixture)', () => {
+  for (const c of providerContract(harness)) it(c.name, c.run, c.timeoutMs);
+});
+
+describe('provider-claude — riêng', () => {
+  it('usage: message.id lặp chỉ tính một lần, lấy usage mới nhất; không có result vẫn phát usage', async () => {
+    const part = (out: number, text: string) => msg({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text }], usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: out } } });
+    const { provider } = claude([part(1, 'a'), part(5, 'b'), part(9, 'c')], { hang: true });
+    const r = await runTurn(provider, harness.input(), { abortAfterMs: 50 });
+    // Phát dần sau mỗi message (F06 R4): tổng = bản mới nhất của id m1, không cộng đôi.
+    expect(r.events.filter((e) => e.type === 'usage')).toHaveLength(3);
+    expect(totalUsage(r.events)).toEqual({ input: 100, output: 9, cacheRead: 90, cacheWrite: 0 });
+    expect(r.events.filter((e) => e.type === 'text').map((e) => (e.type === 'text' ? e.text : ''))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('usage lượt resume: KHÔNG dùng modelUsage (cộng dồn cả phiên cũ), chỉ result.usage', async () => {
+    const fx = loadFixture('tool', CWD);
+    const fresh = await runTurn(claude(fx).provider, harness.input());
+    const resumed = await runTurn(claude(fx).provider, harness.input({ resumeSessionId: 'old' }));
+    expect(totalUsage(fresh.events).input).toBe(7937);
+    expect(totalUsage(resumed.events)).toEqual({ input: 6749, output: 163, cacheRead: 6182, cacheWrite: 563 });
+  });
+
+  it('hook guard của engine chặn → tool_blocked, không phát tool_result cho call đó (fixture thật)', async () => {
+    const guard = () => Promise.resolve({ decision: 'deny' as const, rule: 'test-guard', reason: `S9 ${SECRET}` });
+    const { provider } = claude(loadFixture('guard-blocked', CWD), { runHooks: true }, { guard });
+    const { events } = await runTurn(provider, harness.input());
+    const blocked = events.filter((e) => e.type === 'tool_blocked');
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]).toMatchObject({ name: 'Read', rule: 'test-guard' });
+    expect(JSON.stringify(events)).not.toContain(SECRET);
+    expect(events.some((e) => e.type === 'tool_result')).toBe(false);
+    expect(events.at(-1)?.type).toBe('done');
+  });
+
+  it('hook lớp profile: tool ngoài profile bị chặn; StructuredOutput được phép khi có outputSchema', async () => {
+    const call = (name: string) => msg({ type: 'assistant', message: { id: 'm', content: [{ type: 'tool_use', id: `t-${name}`, name, input: {} }] } });
+    const { provider } = claude([call('Bash'), call('StructuredOutput'), result({ structured_output: { a: 1 } })], { runHooks: true });
+    const { events } = await runTurn(provider, harness.input({ outputSchema: { type: 'object' } }));
+    expect(events.filter((e) => e.type === 'tool_blocked').map((e) => (e.type === 'tool_blocked' ? e.name : ''))).toEqual(['Bash']);
+    expect(events.at(-1)).toMatchObject({ type: 'done', structured: { a: 1 } });
+  });
+
+  it('option: effort, resume, systemAppend, outputFormat, env allowlist', async () => {
+    const { spy, provider } = claude(loadFixture('basic', CWD), {}, { env: { PATH: 'p', OPENAI_API_KEY: 'o', TYPESAFE_API_KEY: 't', ANTHROPIC_API_KEY: 'a' } });
+    await runTurn(provider, harness.input({ effort: 'high', resumeSessionId: 'sess-1', systemAppend: 'X', outputSchema: { type: 'object' }, profile: 'workspace-write' }));
+    const o = spy.lastOptions();
+    expect(o).toMatchObject({ effort: 'high', resume: 'sess-1', maxTurns: 4, model: 'haiku', cwd: CWD });
+    expect(o?.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', excludeDynamicSections: true, append: 'X' });
+    expect(o?.outputFormat).toEqual({ type: 'json_schema', schema: { type: 'object' } });
+    expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' });
+  });
+
+  it('listModels: từ supportedModels (fixture thật), có cache; lỗi → danh sách tĩnh', async () => {
+    const { provider } = claude([]);
+    const models = await provider.listModels();
+    expect(models.find((m) => m.alias === 'haiku')).toMatchObject({ family: 'claude-haiku', costTier: 'low' });
+    expect(await provider.listModels()).toBe(models);
+    const broken = createClaudeProvider({ query: replayQuery([]).query, env: {} });
+    expect((await broken.listModels()).map((m) => m.id)).toEqual(['opus', 'sonnet', 'haiku']);
+  });
+
+  it('authStatus: không tốn token, không đọc nội dung file', async () => {
+    expect(claudeAuthStatus({ ANTHROPIC_API_KEY: 'x' }, CWD)).toMatchObject({ state: 'ok', method: 'env-key' });
+    expect(claudeAuthStatus({}, path.join(CWD, 'nope'))).toMatchObject({ state: 'missing' });
+    const home = fs.mkdtempSync(path.join(FIXTURE_DIR, '..', 'tmp-home-'));
+    try {
+      fs.mkdirSync(path.join(home, '.claude'));
+      fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), '{}');
+      expect(claudeAuthStatus({}, home)).toMatchObject({ state: 'ok', method: 'cli-login' });
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

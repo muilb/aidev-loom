@@ -314,24 +314,46 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+      '@anthropic-ai/claude-agent-sdk':
+        specifier: 0.3.337
+        version: 0.3.337(@anthropic-ai/sdk@1.18.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(zod@4.6.7)
+    devDependencies:
+      '@aidev/provider-testkit':
+        specifier: workspace:*
+        version: link:../provider-testkit
 
   packages/providers/provider-codex:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+      '@openai/codex-sdk':
+        specifier: 0.174.0
+        version: 0.174.0
+    devDependencies:
+      '@aidev/provider-testkit':
+        specifier: workspace:*
+        version: link:../provider-testkit
 
   packages/providers/provider-fake:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+    devDependencies:
+      '@aidev/provider-testkit':
+        specifier: workspace:*
+        version: link:../provider-testkit
 
   packages/providers/provider-testkit:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+    devDependencies:
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/steps:
     dependencies:

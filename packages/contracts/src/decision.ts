@@ -1,6 +1,6 @@
 // Contract decision provider + hàm thuần resolveDecision — 02 §5b, F14 R4/R5/R8, INV-15.
 // Không gọi mạng ở đây: chỉ type + hàm thuần dùng chung cho kernel (Decider), provider và UI.
-import type { AuthStatus } from './common.ts';
+import type { AbortSignalLike, AuthStatus } from './common.ts';
 
 export type QuestionType = 'noul' | 'choice' | 'score';
 
@@ -72,14 +72,6 @@ export interface DecisionManifest {
   endpoints: string[];
 }
 
-/**
- * Tập con cấu trúc của `AbortSignal` (contracts không có lib DOM / @types/node vì dùng chung với UI).
- * Provider cụ thể nhận `AbortSignal` thật.
- */
-export interface AbortSignalLike {
-  readonly aborted: boolean;
-  readonly reason: unknown;
-}
 
 export interface DecisionProvider {
   manifest: DecisionManifest;

@@ -1,0 +1,162 @@
+// Agent giả theo kịch bản + record/replay transcript (01 §3). Offline, xác định — nền cho test kernel / step.
+import {
+  agentError,
+  classifyErrorText,
+  redactSecrets,
+  type AgentErrorCode,
+  type AgentEvent,
+  type AgentProvider,
+  type AgentRunInput,
+  type AuthStatus,
+  type ModelInfo,
+  type ProviderManifest,
+  type ToolProfile,
+} from '@aidev/contracts';
+
+export type FakeStep =
+  | { kind: 'event'; event: AgentEvent }
+  | { kind: 'delay'; ms: number }
+  /** Chờ tới khi bị abort (hoặc hết `limits.timeoutMin`). */
+  | { kind: 'hang' }
+  /** Lỗi kiểu SDK ném ra: không có `code` thì phân loại theo văn bản. */
+  | { kind: 'fail'; message: string; code?: AgentErrorCode; retryAfterMs?: number };
+
+export type FakeScript = readonly FakeStep[] | ((input: AgentRunInput) => readonly FakeStep[]);
+
+export interface FakeProviderOptions {
+  id?: string;
+  manifest?: Partial<Omit<ProviderManifest, 'id'>>;
+  models?: ModelInfo[];
+  auth?: AuthStatus;
+  script: FakeScript;
+}
+
+export const FAKE_MODELS: ModelInfo[] = [
+  { id: 'fake-large', alias: 'large', family: 'fake-large', capabilities: { structuredOutput: true, effort: ['low', 'medium', 'high'], contextTokens: 200_000 }, costTier: 'high' },
+  { id: 'fake-small', alias: 'small', family: 'fake-small', capabilities: { structuredOutput: false, effort: [], contextTokens: 32_000 }, costTier: 'low' },
+];
+
+/** Tool của fake theo profile — cùng cách ánh xạ như provider thật (02 §7.1). */
+export const FAKE_PROFILE_TOOLS: Readonly<Record<ToolProfile, readonly string[]>> = {
+  'read-only': ['Read', 'Glob', 'Grep'],
+  'workspace-write': ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash', 'PowerShell'],
+  chat: ['Read', 'Glob', 'Grep'],
+};
+
+export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, 'id'>> = {}): ProviderManifest {
+  return {
+    id,
+    displayName: `provider.${id}`,
+    roles: ['implementer', 'reviewer', 'planner', 'assistant'],
+    capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, isolationLevels: ['A'] },
+    auth: { methods: ['env-key'], envKeys: [], loginHint: 'fake: không cần đăng nhập' },
+    ...over,
+  };
+}
+
+/** Dựng kịch bản phát lại từ một transcript đã ghi (chuỗi AgentEvent). */
+export function scriptFromTranscript(events: readonly AgentEvent[]): FakeStep[] {
+  return events.map((event) => ({ kind: 'event', event }));
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const t = setTimeout(done, ms);
+    function done() {
+      clearTimeout(t);
+      signal.removeEventListener('abort', done);
+      resolve();
+    }
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+/** Che secret ở mọi chỗ có văn bản tự do của event (02 §5). */
+function redactEvent(e: AgentEvent): AgentEvent {
+  switch (e.type) {
+    case 'text':
+      return { ...e, text: redactSecrets(e.text) };
+    case 'tool_result':
+      return { ...e, summary: redactSecrets(e.summary) };
+    case 'tool_blocked':
+      return { ...e, reason: redactSecrets(e.reason) };
+    case 'error':
+      return { ...e, message: redactSecrets(e.message) };
+    default:
+      return e;
+  }
+}
+
+/** Ghép signal của lượt với timeout `limits.timeoutMin`; `reason()` cho biết vì sao dừng. */
+function turnSignal(input: AgentRunInput): { signal: AbortSignal; reason(): 'aborted' | 'timeout' | undefined; dispose(): void } {
+  const ac = new AbortController();
+  let why: 'aborted' | 'timeout' | undefined;
+  const onAbort = () => {
+    why ??= 'aborted';
+    ac.abort();
+  };
+  if (input.signal.aborted) onAbort();
+  else input.signal.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => {
+    why ??= 'timeout';
+    ac.abort();
+  }, input.limits.timeoutMin * 60_000);
+  return {
+    signal: ac.signal,
+    reason: () => why,
+    dispose() {
+      clearTimeout(timer);
+      input.signal.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+export interface FakeProvider extends AgentProvider {
+  /** Input của các lượt đã chạy (để test kiểm). */
+  readonly calls: readonly AgentRunInput[];
+}
+
+export function createFakeProvider(opts: FakeProviderOptions): FakeProvider {
+  const manifest = fakeManifest(opts.id, opts.manifest);
+  const calls: AgentRunInput[] = [];
+  return {
+    manifest,
+    calls,
+    listModels: () => Promise.resolve(opts.models ?? FAKE_MODELS),
+    authStatus: () => Promise.resolve(opts.auth ?? { state: 'ok', method: 'env-key', detail: 'fake' }),
+    run(input) {
+      calls.push(input);
+      return runScript(typeof opts.script === 'function' ? opts.script(input) : opts.script, input);
+    },
+  };
+}
+
+async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): AsyncGenerator<AgentEvent> {
+  const turn = turnSignal(input);
+  let usageSeen = false;
+  let terminal: AgentEvent | undefined;
+  try {
+    for (const step of steps) {
+      if (turn.signal.aborted) break;
+      if (step.kind === 'delay') await sleep(step.ms, turn.signal);
+      else if (step.kind === 'hang') await sleep(2_147_483_647, turn.signal);
+      else if (step.kind === 'fail') {
+        terminal = agentError(step.code ?? classifyErrorText(step.message), step.message, step.retryAfterMs);
+        break;
+      } else if (step.event.type === 'done' || step.event.type === 'error') {
+        terminal = redactEvent(step.event);
+        break;
+      } else {
+        if (step.event.type === 'usage') usageSeen = true;
+        yield redactEvent(step.event);
+      }
+    }
+    const why = turn.reason();
+    if (why) terminal = agentError(why, why === 'timeout' ? `fake: hết ${input.limits.timeoutMin} phút` : 'fake: aborted');
+    if (!usageSeen) yield { type: 'usage', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    yield terminal ?? agentError('internal', 'fake: kịch bản kết thúc mà không có done/error');
+  } finally {
+    turn.dispose();
+  }
+}
