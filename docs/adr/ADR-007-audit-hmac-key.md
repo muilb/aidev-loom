@@ -1,5 +1,5 @@
 # ADR-007 — Khoá HMAC của audit: keyring mã hoá bằng safeStorage, chuyển cho engine, xoay khoá bằng `key_id`
-Trạng thái: proposed (viết lại 2026-12-09: thêm mặc định cho 3 điểm còn mở, chờ Owner chốt)      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 - Bảng `events` có chuỗi hash + HMAC để phát hiện sửa log (01 §6.2 L5; 02 §10.2; F13 R3, R4; AC-13-01, AC-13-02). 01 §2 giao khoá HMAC cho main process qua `safeStorage`.
@@ -58,7 +58,7 @@ Trạng thái: proposed (viết lại 2026-12-09: thêm mặc định cho 3 đi�
    - `hash = sha256(hash_prev ‖ canonical({id, ts, session_id, type, actor, payload_json, key_id}))`.
    - `mac = HMAC-SHA256(key[key_id], hash)`, ghi dạng hex.
    - Chuỗi bắt đầu từ `hash_prev = 0…0`.
-4. **Xoay khoá chỉ khi người dùng bấm** (lệnh "Xoay khoá audit" trong cài đặt), không xoay định kỳ ở v1 — *mặc định đề xuất, chờ Owner chốt*. Lý do: ở mức A khoá nằm cùng user với agent (xem Hệ quả), nên xoay định kỳ không giảm rủi ro đáng kể mà thêm một luồng chạy ngầm phải test. Định dạng C1 vẫn cho phép thêm lịch xoay sau mà không đổi dữ liệu. Các bước:
+4. **Xoay khoá chỉ khi người dùng bấm** (lệnh "Xoay khoá audit" trong cài đặt), không xoay định kỳ ở v1 — *Owner chốt 2026-12-09*. Lý do: ở mức A khoá nằm cùng user với agent (xem Hệ quả), nên xoay định kỳ không giảm rủi ro đáng kể mà thêm một luồng chạy ngầm phải test. Định dạng C1 vẫn cho phép thêm lịch xoay sau mà không đổi dữ liệu. Các bước:
    - main `addKey`: ghi tệp nguyên tử, khoá cũ được đánh `retiredAt`;
    - main gửi khoá mới cho engine;
    - engine ghi `key_rotated {fromKeyId, toKeyId, proof}` trong một transaction;
@@ -78,11 +78,11 @@ Trạng thái: proposed (viết lại 2026-12-09: thêm mặc định cho 3 đi�
      - đoạn cũ chỉ còn kiểm được hash (`macUnverified`). Đoạn đó vẫn được MAC của `key_reset` bảo vệ gián tiếp.
    - **`degraded`** (khoá cũ hỏng, khoá active còn): chạy bình thường. Verify báo số event không kiểm được MAC.
 7. **Chỉ dùng API async của `safeStorage`.** Khi `decryptStringAsync` trả `shouldReEncrypt: true` thì mã hoá lại blob.
-8. **`aidev-cli` headless** (không có `safeStorage`): dùng `AIDEV_HOME` riêng với khoá lấy từ biến môi trường `AIDEV_AUDIT_KEY_HEX`, **chỉ cho test và CI** — *mặc định đề xuất, chờ Owner chốt*.
+8. **`aidev-cli` headless** (không có `safeStorage`): dùng `AIDEV_HOME` riêng với khoá lấy từ biến môi trường `AIDEV_AUDIT_KEY_HEX`, **chỉ cho test và CI** — *Owner chốt 2026-12-09*.
    - CLI từ chối chạy nếu `AIDEV_HOME` trỏ vào thư mục dữ liệu của app desktop (có `audit-keys.json`). CLI không mở keyring của app desktop.
    - Thiếu biến thì CLI không ghi event (giống `unavailable`). Giá trị biến không bao giờ vào log hay transcript; biến không có trong allowlist env của process con (02 §5).
    - `aidev-cli verify` (01 §6.5) không dùng DB nên không bị ảnh hưởng.
-9. **Neo `logs/audit-anchors.log` chưa ký ở v1** — *mặc định đề xuất, chờ Owner chốt*.
+9. **Neo `logs/audit-anchors.log` chưa ký ở v1** — *Owner chốt 2026-12-09*.
    - Neo vẫn được ghi như 02 §10.2 và dùng để phát hiện cắt đuôi (AC-13-02) khi kẻ cắt đuôi không sửa cả neo.
    - Ở mức A, process cùng user lấy được khoá HMAC (xem Hệ quả), nên ký neo bằng khoá đó không chặn được kẻ đã có khoá; nó chỉ chặn kẻ sửa tệp neo mà không lấy khoá.
    - Nếu cần thì thêm khi làm F13: dòng neo thêm `mac = HMAC(key[activeKeyId], dòng)`, verify chấp nhận dòng cũ không có `mac` (tương thích ngược).
@@ -106,5 +106,5 @@ Trạng thái: proposed (viết lại 2026-12-09: thêm mặc định cho 3 đi�
   - 01 §5.1: `audit-keys.json`, `userData`;
   - F13 R1: `key_rotated`, `key_reset`;
   - F13 R4: `macUnverified`, hành vi khi `active_key_lost`.
-- **Chờ Owner chốt** (đã có mặc định đề xuất): quyết định 4 (chỉ xoay khi người dùng bấm), 8 (`AIDEV_AUDIT_KEY_HEX` chỉ cho test/CI), 9 (v1 chưa ký neo).
+- **Owner đã chốt (2026-12-09):** quyết định 4 (chỉ xoay khi người dùng bấm), 8 (`AIDEV_AUDIT_KEY_HEX` chỉ cho test/CI), 9 (v1 chưa ký neo).
 - **Còn mở:** chưa thử user Windows thứ hai thật.

@@ -1,5 +1,5 @@
 # ADR-010 — Jev: profile mặc định, bản model ghim và ngưỡng ban đầu của điểm built-in
-Trạng thái: proposed (rà lại 2026-12-09: thêm A9, E9)      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 F14 dùng Jev (TypeSafe) làm decision provider. Ngưỡng của điểm quyết định built-in là hằng số trong code, chỉ đổi bằng ADR kèm báo cáo eval (F14 R5, R20). Spike S10 (01 §9) đo profile `typesafe` bằng API thật; ghi chú và số liệu đầy đủ ở [docs/spikes/S10-jev.md](../spikes/S10-jev.md), báo cáo sinh tự động ở `spikes/s10-jev/results/report.md`.
@@ -41,7 +41,7 @@ Số liệu chính (model `jev-1.14.0`, dataset tổng hợp 64 ví dụ/điểm
    - Nhược: coverage 30–75 % → phần lớn quyết định rơi về người / mặc định, mất lợi ích.
 
 ## Quyết định
-(Đề xuất — chờ Owner duyệt cùng lượt ADR Phase 2.)
+(Owner duyệt 2026-12-09.)
 - **Profile mặc định `typesafe`**, model ghim **`jev-1.14.0`** (alias `jev-latest` chỉ dùng trong playground R21). `aimlapi` là dự phòng, `verified: false` cho tới khi có fixture thật.
 - **Ngưỡng ban đầu (phương án B2):**
 

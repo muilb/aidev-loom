@@ -46,13 +46,13 @@ CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 | S1 đóng gói SDK trong utilityProcess (+ đo F06 §4.3) | `docs/spikes/S1-electron-sdk-packaging.md` | ADR-001 (accepted) |
 | S2 hook PreToolUse trên Windows | `docs/spikes/S2-pretooluse-windows.md` | ADR-002 (accepted) |
 | S3 structured output reviewer | `docs/spikes/S3-structured-output.md` | ADR-003 (proposed) |
-| S4 slash command / skill của repo | `docs/spikes/S4-slash-commands-skills.md` | ADR-004 (proposed) |
+| S4 slash command / skill của repo | `docs/spikes/S4-slash-commands-skills.md` | ADR-004 (accepted) |
 | S5 SQLite | `docs/spikes/S5-sqlite.md` | ADR-005 (accepted) |
-| S6 process + git trên Windows | `docs/spikes/S6-windows-process-git.md` | ADR-006 (proposed) |
-| S7 khoá HMAC + safeStorage | `docs/spikes/S7-hmac-safestorage.md` | ADR-007 (proposed) |
+| S6 process + git trên Windows | `docs/spikes/S6-windows-process-git.md` | ADR-006 (accepted) |
+| S7 khoá HMAC + safeStorage | `docs/spikes/S7-hmac-safestorage.md` | ADR-007 (accepted) |
 | S8 Playwright Electron trong CI | `docs/spikes/S8-playwright-electron-ci.md` | ADR-008 (accepted) |
 | S9 provider registry + contract | `docs/spikes/S9-provider-registry.md` | ADR-009 (accepted) |
-| S10 Jev | `docs/spikes/S10-jev.md` | ADR-010 (proposed) |
+| S10 Jev | `docs/spikes/S10-jev.md` | ADR-010 (accepted) |
 
 Đề xuất đổi spec: `docs/spec-change-proposals.md`. Approver shadow: `.approver/`, `scripts/approver/`,
 `.github/workflows/approver-shadow.yml`, `docs/approvals.log.md`. Còn thiếu để thoát Phase 0: CI xanh trên GitHub

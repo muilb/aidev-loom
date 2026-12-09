@@ -1,5 +1,5 @@
 # ADR-006 — Chạy process và git trên Windows: Job Object qua koffi, resolve lệnh tuyệt đối, git qua ProcessRunner
-Trạng thái: proposed (rà lại 2026-12-09: ghi rõ A7, A8)      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 - NFR-05: Stop phải dừng hẳn cả cây tiến trình trong ≤ 10 s. Check và agent sinh process con, cháu (npm → node → esbuild…), có process `detached` hoặc mất cha.

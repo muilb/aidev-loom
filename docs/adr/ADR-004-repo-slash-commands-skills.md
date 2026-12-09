@@ -1,5 +1,5 @@
 # ADR-004 — Slash command / skill của repo: plugin snapshot đã làm sạch, chặn shell nhúng bằng hai lớp luôn bật
-Trạng thái: proposed (viết lại 2026-12-09 theo góp ý của phiên duyệt spec)      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 Spike: [S4](../spikes/S4-slash-commands-skills.md). Liên quan: ADR-002 (chuỗi kiểm tra `PreToolUse`, đã chấp nhận), ADR-009 (quyết định 6: `settingSources: []`, đã chấp nhận). Đề xuất đổi spec: A1, A2, B13, B14.
 
