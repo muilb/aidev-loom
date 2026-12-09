@@ -1,0 +1,53 @@
+/* Khung tối thiểu (T-16-03). C1 thay ở T-16-05. */
+.shell {
+  display: flex;
+  height: 100%;
+}
+
+.shell-nav {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 160px;
+  padding: var(--space-2);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.shell-nav-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.shell-nav button {
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.shell-nav button:hover {
+  background: var(--surface-raised);
+}
+
+.shell-nav button[aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.shell-main {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-4);
+}
+
+.screen-placeholder p {
+  color: var(--fg-muted);
+}

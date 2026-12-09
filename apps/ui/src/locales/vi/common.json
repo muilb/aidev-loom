@@ -1,0 +1,12 @@
+{
+  "app": {
+    "name": "aidev"
+  },
+  "status": {
+    "loading": "Đang tải…"
+  },
+  "placeholder": {
+    "building": "Màn này đang được xây dựng.",
+    "laterPhase": "Tính năng này có ở phase sau."
+  }
+}
