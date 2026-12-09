@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -80,7 +80,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 
 ### 4.3 Settings › Giới hạn
 - R8. `maxParallel` (1–8), `maxPerProject` (1–8), và theo provider `maxConcurrent` (1–8, mặc định 2): số lượt agent của provider đó chạy cùng lúc trên mọi session (02 §5). Hiển thị số lượt đang chạy / đang chờ của từng provider và số lần bị 429 trong 24 giờ để người dùng chỉnh.
-- R9. Budget mặc định + trần cho workflow và cho chat: token, lượt agent, phút. Workflow không đặt được vượt trần. Token tính theo quy tắc 02 §14.2 (cache đọc tính 10 %); màn hình hiện riêng từng loại token.
+- R9. Budget mặc định + trần cho workflow và cho chat: token, lượt agent, phút. Workflow không đặt được vượt trần. Trần áp cho từng session; thêm **trần cây** cho cha `fanout` + mọi con (token, lượt; mặc định 02 §14.2, F11 R7). Token tính theo quy tắc 02 §14.2 (cache đọc tính 10 %); màn hình hiện riêng từng loại token.
 
 ### 4.4 Settings › Bảo mật
 - R10. Hiển thị mức cô lập đang dùng (v1: **Mức A**) với giải thích ngắn: ngăn được gì, không ngăn được gì (README §9), và quy tắc sử dụng. Chưa có lựa chọn mức khác ở v1.

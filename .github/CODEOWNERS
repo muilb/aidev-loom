@@ -1,14 +1,21 @@
-# CODEOWNERS — PR mức 2 cần duyệt của Owner (03 §5, §11.2). Sửa file này = PR mức 2.
-# TODO(Owner): thay OWNER_HANDLE bằng tài khoản GitHub của Owner rồi bỏ dấu `#` khi tạo repo GitHub,
-# và bật branch protection "Require review from Code Owners" cho `main`.
-#
-# /packages/contracts/           @OWNER_HANDLE
-# /packages/kernel/              @OWNER_HANDLE
-# /packages/adapters/isolation/  @OWNER_HANDLE
-# /packages/adapters/process/    @OWNER_HANDLE
-# /packages/providers/           @OWNER_HANDLE
-# /docs/adr/                     @OWNER_HANDLE
-# /.github/                      @OWNER_HANDLE
-# /.approver/                    @OWNER_HANDLE
-# /scripts/risk-level/           @OWNER_HANDLE
-# /scripts/approver/             @OWNER_HANDLE
+# CODEOWNERS — đường dẫn mức 2 (03 §11.2, khớp scripts/risk-level/rules.ts). Sửa file này = PR mức 2.
+# Branch protection của `main` KHÔNG bật "Require review from Code Owners": PR do `gh` mở đứng tên Owner, GitHub không
+# cho tự duyệt; Owner duyệt PR mức 2 bằng thao tác merge (Owner chốt 2026-12-09). File này để GitHub gắn reviewer và
+# để Approver / risk-level đối chiếu.
+
+/packages/contracts/           @muilb
+/packages/kernel/              @muilb
+/packages/adapters/isolation/  @muilb
+/packages/adapters/process/    @muilb
+/packages/adapters/store/      @muilb
+/packages/providers/           @muilb
+/packages/engine-host/         @muilb
+/apps/desktop/                 @muilb
+/apps/cli/                     @muilb
+/docs/v2/                      @muilb
+/docs/adr/                     @muilb
+/README.md                     @muilb
+/.github/                      @muilb
+/.approver/                    @muilb
+/scripts/risk-level/           @muilb
+/scripts/approver/             @muilb
