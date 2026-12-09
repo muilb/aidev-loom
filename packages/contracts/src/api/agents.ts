@@ -1,0 +1,69 @@
+// Provider, resolve agent, cô lập (F12 §6, 01 §3.3, 02 §7.2). Trạng thái đăng nhập KHÔNG bao giờ chứa giá trị khoá (AC-12-06).
+import { z } from 'zod';
+import { AgentErrorCodeSchema, AgentRoleSchema, IsolationLevelSchema, ModelInfoSchema, ProviderManifestSchema } from '../agent.ts';
+import { IdSchema, TimestampSchema } from '../common.ts';
+import { AgentChoiceSchema, EmptyInputSchema, ModelIdSchema, ProviderIdSchema, endpoint } from './endpoint.ts';
+import { ResolveSkipReasonSchema } from './envelope.ts';
+
+const count = z.number().int().nonnegative();
+
+/** Schema của `AuthStatus` (common.ts) — không tốn token khi kiểm. */
+export const AuthStatusSchema = z.strictObject({
+  state: z.enum(['ok', 'missing', 'invalid', 'unknown']),
+  method: z.enum(['cli-login', 'env-key']).optional(),
+  detail: z.string().max(2000).optional(),
+});
+
+/** Một provider trong Settings › Agent và thanh trạng thái (F12 R5, R8; F16 R7). */
+export const ProviderStatusSchema = z.strictObject({
+  manifest: ProviderManifestSchema,
+  sdkVersion: z.string().max(64).nullable(),
+  auth: AuthStatusSchema,
+  /** Từ `listModels()` (có cache); lỗi → mảng rỗng + `modelsError`. */
+  models: z.array(ModelInfoSchema).max(500),
+  modelsError: z.string().max(2000).nullable(),
+  turns: z.strictObject({ running: count, waiting: count, maxConcurrent: z.number().int().min(1).max(8) }),
+  rateLimitedUntil: TimestampSchema.nullable(),
+  rateLimited24h: count,
+});
+export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
+
+/** Kết quả resolve của một vai trò (02 §7.2) — UI hiển thị nguyên văn, không tính lại (AC-02-06, AC-12-08). */
+export const AgentResolutionSchema = z.strictObject({
+  /** Vai trò gốc hoặc vai trò tuỳ chỉnh. */
+  role: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
+  base: AgentRoleSchema,
+  /** null = không mục nào dùng được. */
+  selected: AgentChoiceSchema.nullable(),
+  /** Các mục đứng trước mục được chọn (hoặc cả chuỗi khi không chọn được) và lý do bỏ qua. */
+  skipped: z.array(z.strictObject({ ref: AgentChoiceSchema, reason: ResolveSkipReasonSchema, detail: z.string().max(500).optional() })).max(20),
+  /** Phần còn lại của chuỗi sau mục được chọn (dự phòng lúc chạy). */
+  remaining: z.array(AgentChoiceSchema).max(20),
+});
+export type AgentResolution = z.infer<typeof AgentResolutionSchema>;
+
+export const AgentsResolveOutputSchema = z.strictObject({ roles: z.array(AgentResolutionSchema).max(100) });
+
+/** `agent.testModel` (F12 R6, AC-12-33): gọi thử thật, tốn token — UI hỏi xác nhận trước khi gửi. */
+export const AgentTestModelInputSchema = z.strictObject({ provider: ProviderIdSchema, model: ModelIdSchema });
+export const AgentTestModelOutputSchema = z.strictObject({
+  ok: z.boolean(),
+  /** Id model thật sau khi đổi alias. */
+  model: ModelIdSchema.nullable(),
+  latencyMs: count,
+  error: z.strictObject({ code: AgentErrorCodeSchema, message: z.string().max(2000) }).nullable(),
+  usage: z.strictObject({ input: count, output: count }).nullable(),
+});
+
+/** Mức cô lập đang dùng (F12 R10; v1: A). */
+export const IsolationStatusSchema = z.strictObject({ level: IsolationLevelSchema, supported: z.array(IsolationLevelSchema).min(1).max(3) });
+
+export const agentCommands = {
+  'agent.testModel': endpoint(AgentTestModelInputSchema, AgentTestModelOutputSchema),
+} as const;
+
+export const agentQueries = {
+  'providers.status': endpoint(EmptyInputSchema, z.strictObject({ items: z.array(ProviderStatusSchema).max(50) })),
+  'agents.resolve': endpoint(z.strictObject({ projectId: IdSchema.optional() }), AgentsResolveOutputSchema),
+  'isolation.status': endpoint(EmptyInputSchema, IsolationStatusSchema),
+} as const;
