@@ -1,23 +1,44 @@
 /// <reference lib="dom" />
-// T-16-01 smoke (ADR-008): mở bản đóng gói E2E bằng Playwright `_electron`, cửa sổ hiện, renderer đã hardening
-// (01 §6.4), engine utilityProcess trả `pong` qua MessagePort, claude.exe nằm trong app.asar.unpacked (ADR-001).
+// Smoke bản đóng gói E2E (ADR-008) bằng Playwright `_electron`: cửa sổ hiện, renderer đã hardening (01 §6.4),
+// bridge `window.aidev` (T-16-02) gọi engine-host trong utilityProcess, một kết nối subscribe (NFR-03),
+// claude.exe (ADR-001) và better-sqlite3 (ADR-005) nằm trong app.asar.unpacked.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
-import type { ElectronApplication } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UNPACKED = path.join(ROOT, 'release', 'e2e', 'win-unpacked');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(UNPACKED, 'aidev.exe');
+const SESSION_A = 'session:01J0000000000000000000000A';
+const SESSION_B = 'session:01J0000000000000000000000B';
 
-/** Móc main chỉ có ở bản E2E (`__AIDEV_E2E__`, src/main/e2e-hooks.ts). Hàm evaluate chạy trong main → truy cập trực tiếp. */
-type HookGlobal = { __aidevE2E: { aidevHome: string; pingEngine(): Promise<{ pong: true; ms: number }> } };
+/** Móc main chỉ có ở bản E2E (`__AIDEV_E2E__`, src/main/e2e-hooks.ts). Hàm evaluate chạy trong main. */
+type HookGlobal = {
+  __aidevE2E: {
+    aidevHome: string;
+    engineReady(): Promise<{ pid: number; startupMs: number; audit: string }>;
+    engineState(): string;
+    hubStats(): { engineTopics: number; windowSubscriptions: number };
+  };
+};
+
+/** `window.aidev` như renderer thấy (kiểu tối thiểu cho test). */
+type Bridge = {
+  call(name: string, input: unknown): Promise<unknown>;
+  subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
+  dialog: { pickFolder(): Promise<string | null> };
+};
+type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[] };
 
 let app: ElectronApplication;
 let home: string;
+
+const hubStats = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.hubStats());
+const firstWindow = async (): Promise<Page> => app.firstWindow();
 
 test.beforeAll(async () => {
   expect(fs.existsSync(EXE), `thiếu ${EXE} — chạy pack:dir:e2e trước`).toBe(true);
@@ -31,7 +52,7 @@ test.afterAll(async () => {
 });
 
 test('T-16-01: cửa sổ chính hiện, nạp renderer qua aidev://app', async () => {
-  const win = await app.firstWindow();
+  const win = await firstWindow();
   await expect(win).toHaveTitle('aidev');
   expect(win.url()).toBe('aidev://app/index.html');
   await expect(win.locator('#root')).toBeVisible();
@@ -41,12 +62,16 @@ test('T-16-01: cửa sổ chính hiện, nạp renderer qua aidev://app', async 
   expect(await app.evaluate(({ app: a }) => a.isPackaged)).toBe(true);
 });
 
-test('T-16-01: hardening 01 §6.4 — renderer không có Node, preload chưa phơi API, chặn window.open và mạng', async () => {
-  const win = await app.firstWindow();
+test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ phơi window.aidev tối thiểu, chặn window.open và mạng', async () => {
+  const win = await firstWindow();
   expect(await win.evaluate(() => typeof (globalThis as { require?: unknown }).require)).toBe('undefined');
   expect(await win.evaluate(() => typeof (globalThis as { process?: unknown }).process)).toBe('undefined');
-  // T-16-02 thêm window.aidev; ở T-16-01 preload rỗng.
-  expect(await win.evaluate(() => typeof (window as { aidev?: unknown }).aidev)).toBe('undefined');
+  expect(await win.evaluate(() => typeof (globalThis as { ipcRenderer?: unknown }).ipcRenderer)).toBe('undefined');
+  const shape = await win.evaluate(() => {
+    const a = (window as unknown as BridgeWindow).aidev;
+    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog) };
+  });
+  expect(shape).toEqual({ keys: ['call', 'dialog', 'subscribe'], dialog: ['pickFolder'] });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {
@@ -59,18 +84,70 @@ test('T-16-01: hardening 01 §6.4 — renderer không có Node, preload chưa ph
   expect(prefs).toEqual({ ci: true, sandbox: true, node: false });
 });
 
-test('T-16-01: engine utilityProcess trả pong qua MessagePort, dùng AIDEV_HOME', async () => {
-  const r = await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.pingEngine());
-  expect(r.pong).toBe(true);
+test('T-16-02: renderer gọi ping qua window.aidev → engine-host trả pong; engine dùng AIDEV_HOME', async () => {
+  const win = await firstWindow();
+  const t = Date.now();
+  const out = await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}));
+  test.info().annotations.push({ type: 'timing', description: `ping qua bridge ${Date.now() - t} ms` });
+  expect(out).toEqual({ pong: true, apiVersion: 1 });
+  const ready = await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.engineReady());
+  // Keyring safeStorage là T-16-12: tới đó engine chạy ở `unavailable` (F13 R4b), không ghi event.
+  expect(ready.audit).toBe('unavailable');
   expect(await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.aidevHome)).toBe(path.resolve(home));
-  const logs = fs.readdirSync(path.join(home, 'logs'));
-  expect(logs.some((f) => /^main-\d{8}\.log$/.test(f))).toBe(true);
-  test.info().annotations.push({ type: 'timing', description: `ping ${r.ms} ms` });
+  expect(fs.existsSync(path.join(home, 'aidev.db'))).toBe(true);
+  expect(fs.readdirSync(path.join(home, 'logs')).some((f) => /^main-\d{8}\.log$/.test(f))).toBe(true);
 });
 
-test('T-16-01: ADR-001 — chỉ claude.exe trong app.asar.unpacked (Phase 1), chạy được', () => {
+test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_found, invalid_input)', async () => {
+  const win = await firstWindow();
+  const codes = await win.evaluate(async () => {
+    const a = (window as unknown as BridgeWindow).aidev;
+    const code = (p: Promise<unknown>) =>
+      p.then(() => 'ok', (e: unknown) => (e as { error?: { code?: string } }).error?.code ?? 'không có error.code');
+    return { unknown: await code(a.call('khong.co', {})), bad: await code(a.call('ping', { x: 1 })) };
+  });
+  expect(codes).toEqual({ unknown: 'not_found', bad: 'invalid_input' });
+});
+
+test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối engine', async () => {
+  const win = await firstWindow();
+  await win.evaluate(
+    ([a, b]) => {
+      const w = window as unknown as BridgeWindow;
+      w.__offs = [w.aidev.subscribe(a, () => {}), w.aidev.subscribe(a, () => {}), w.aidev.subscribe(b, () => {})];
+    },
+    [SESSION_A, SESSION_B] as const,
+  );
+  await expect.poll(hubStats).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  // Bỏ một trong hai lượt nghe SESSION_A: cửa sổ vẫn còn nghe → không huỷ với engine.
+  await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.[0]?.());
+  await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}));
+  expect(await hubStats()).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
+  await expect.poll(hubStats).toEqual({ engineTopics: 0, windowSubscriptions: 0 });
+});
+
+test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng trắng) hoặc null khi huỷ', async () => {
+  const win = await firstWindow();
+  const picked = path.join(home, 'repo có dấu');
+  await app.evaluate(({ dialog }, p) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog;
+  }, picked);
+  expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.dialog.pickFolder())).toBe(picked);
+  await app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog;
+  });
+  expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.dialog.pickFolder())).toBeNull();
+});
+
+test('T-16-01: ADR-001 — chỉ claude.exe trong vendor (Phase 1), chạy được', () => {
   const vendor = path.join(path.dirname(EXE), 'resources', 'app.asar.unpacked', 'out', 'vendor');
   expect(fs.readdirSync(vendor)).toEqual(['claude']);
   const version = execFileSync(path.join(vendor, 'claude', 'claude.exe'), ['--version'], { encoding: 'utf8', timeout: 60_000 });
   expect(version).toMatch(/\d+\.\d+\.\d+/);
+});
+
+test('T-16-02: ADR-005 — better-sqlite3 chỉ có prebuild win32-x64 ngoài asar', () => {
+  const prebuilds = path.join(path.dirname(EXE), 'resources', 'app.asar.unpacked', 'out', 'node_modules', 'better-sqlite3', 'prebuilds');
+  expect(fs.readdirSync(prebuilds)).toEqual(['win32-x64.node']);
 });
