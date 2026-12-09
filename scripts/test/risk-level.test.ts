@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { parseModes, parseNameStatus, parseNumstat, parsePatch } from '../risk-level/git-diff.ts';
+import { formatResult } from '../risk-level/index.ts';
+import { classifyPath, riskLevel, type FileChange } from '../risk-level/rules.ts';
+
+const f = (path: string, extra: Partial<FileChange> = {}): FileChange => ({ path, status: 'M', added: 1, deleted: 0, ...extra });
+const T = 'T-06-02: thing';
+
+describe('risk-level — 03 §11.2', () => {
+  it('docs thường là mức 0', () => {
+    expect(riskLevel({ files: [f('docs/notes.md')], title: T }).level).toBe(0);
+  });
+
+  it('README / 01 / 02 / 03 và ADR là mức 2', () => {
+    for (const p of ['docs/v2/README.md', 'docs/v2/01-architecture.md', 'docs/v2/02-framework-spec.md', 'docs/adr/ADR-001-x.md']) {
+      expect(classifyPath(p, 'M').level).toBe(2);
+    }
+    expect(classifyPath('docs/v2/features/F01-x/spec.md', 'M').level).toBe(0);
+  });
+
+  it('chuỗi i18n và chỉ thêm test là mức 0', () => {
+    expect(classifyPath('apps/ui/src/locales/vi.json', 'M').level).toBe(0);
+    expect(classifyPath('packages/steps/test/agent.test.ts', 'A').level).toBe(0);
+  });
+
+  it('steps, ui, adapters/git, workflows là mức 1', () => {
+    for (const p of ['packages/steps/src/agent.ts', 'apps/ui/src/App.tsx', 'packages/adapters/git/src/x.ts', 'workflows/implement.yaml']) {
+      expect(classifyPath(p, 'M').level).toBe(1);
+    }
+  });
+
+  it('contracts, kernel, process, isolation, providers, guard, policy, migration, CI, risk-level, CODEOWNERS, Approver là mức 2', () => {
+    for (const p of [
+      'packages/contracts/src/a.ts', 'packages/kernel/src/a.ts', 'packages/adapters/process/src/a.ts',
+      'packages/adapters/isolation/src/a.ts', 'packages/providers/provider-claude/src/a.ts',
+      'packages/steps/src/guard-runner.ts', 'packages/steps/src/policy/a.ts', 'packages/kernel/migrations/001.sql',
+      '.github/workflows/ci.yml', 'scripts/risk-level/rules.ts', '.github/CODEOWNERS', '.approver/config.yaml',
+    ]) {
+      expect(classifyPath(p, 'M').level, p).toBe(2);
+    }
+  });
+
+  it('đường dẫn chưa phân loại mặc định mức 2', () => {
+    expect(classifyPath('packages/engine-host/src/a.ts', 'M').level).toBe(2);
+    expect(classifyPath('package.json', 'M').level).toBe(2);
+  });
+
+  it('PR chạm nhiều mức lấy mức cao nhất', () => {
+    expect(riskLevel({ files: [f('docs/a.md'), f('apps/ui/src/a.tsx')], title: T }).level).toBe(1);
+  });
+
+  it('tự nâng mức 2: diff > 400 dòng', () => {
+    const r = riskLevel({ files: [f('docs/a.md', { added: 401 })], title: T });
+    expect(r.level).toBe(2);
+    expect(r.reasons.some((x) => x.rule.includes('> 400'))).toBe(true);
+  });
+
+  it('tự nâng mức 2: xoá test, thêm skip, xoá test case', () => {
+    expect(riskLevel({ files: [f('packages/steps/test/a.test.ts', { status: 'D' })], title: T }).level).toBe(2);
+    expect(riskLevel({ files: [f('packages/steps/test/a.test.ts', { addedLines: ["  it.skip('x', () => {})"] })], title: T }).level).toBe(2);
+    expect(riskLevel({ files: [f('packages/steps/test/a.test.ts', { deletedLines: ["  it('x', () => {})"] })], title: T }).level).toBe(2);
+  });
+
+  it('tự nâng mức 2: file thực thi, coverage giảm, finding major, không có task ID', () => {
+    expect(riskLevel({ files: [f('docs/run.cmd', { status: 'A' })], title: T }).level).toBe(2);
+    expect(riskLevel({ files: [f('docs/x', { executable: true })], title: T }).level).toBe(2);
+    expect(riskLevel({ files: [f('docs/a.md')], title: T, coverageDropped: true }).level).toBe(2);
+    expect(riskLevel({ files: [f('docs/a.md')], title: T, majorFinding: true }).level).toBe(2);
+    expect(riskLevel({ files: [f('docs/a.md')], title: 'fix stuff' }).level).toBe(2);
+  });
+
+  it('đổi tên: tính cả đường dẫn cũ', () => {
+    expect(riskLevel({ files: [f('docs/a.md', { status: 'R', oldPath: 'packages/kernel/a.md' })], title: T }).level).toBe(2);
+  });
+
+  it('parse output git', () => {
+    expect(parseNameStatus('M\tdocs/a.md\nR100\told.ts\tnew.ts\n')).toEqual([
+      { status: 'M', path: 'docs/a.md' },
+      { status: 'R', oldPath: 'old.ts', path: 'new.ts' },
+    ]);
+    const num = parseNumstat('3\t1\tdocs/a.md\n-\t-\tbin.png\n2\t0\tsrc/{a => b}/x.ts\n');
+    expect(num.get('docs/a.md')).toEqual({ added: 3, deleted: 1 });
+    expect(num.get('bin.png')).toEqual({ added: 0, deleted: 0 });
+    expect(num.get('src/b/x.ts')).toEqual({ added: 2, deleted: 0 });
+    const patch = parsePatch('diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-old\n+new\n');
+    expect(patch.get('x.ts')).toEqual({ addedLines: ['new'], deletedLines: ['old'] });
+    expect(parseModes(' create mode 100755 run.sh\n mode change 100644 => 100755 b.sh\n create mode 100644 c.ts')).toEqual(new Set(['run.sh', 'b.sh']));
+  });
+
+  it('format md / json', () => {
+    const r = riskLevel({ files: [f('docs/a.md')], title: T });
+    expect(formatResult(r, 'md')).toContain('risk:0');
+    expect(JSON.parse(formatResult(r, 'json')).level).toBe(0);
+  });
+});

@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "aidev-cli headless.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/engine-host": "workspace:*"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/provider-testkit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bộ test contract dùng chung cho mọi agent provider.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

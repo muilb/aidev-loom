@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/decision-jev",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jev qua HTTP (profile typesafe | aimlapi) — package DUY NHẤT biết endpoint/khoá Jev.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

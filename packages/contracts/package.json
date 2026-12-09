@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Schema zod + type + hàm thuần dùng chung (UI và engine). 01 §3.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

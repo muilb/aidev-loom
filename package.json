@@ -1,0 +1,35 @@
+{
+  "name": "aidev-loom",
+  "private": true,
+  "type": "module",
+  "description": "aidev v2 — monorepo (repo aidev-loom, package scope @aidev/*)",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "pnpm run typecheck",
+    "typecheck": "pnpm -r --workspace-concurrency=4 typecheck && tsc -p tsconfig.scripts.json --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "deps": "depcruise packages apps --config .dependency-cruiser.cjs",
+    "size": "node scripts/size-check.ts",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "i18n": "node scripts/i18n-check.ts",
+    "trace": "node scripts/trace-check.ts",
+    "secrets": "node scripts/secret-scan.ts",
+    "audit:prod": "pnpm audit --prod --audit-level high",
+    "risk-level": "node scripts/risk-level/index.ts",
+    "gates": "pnpm typecheck && pnpm lint && pnpm deps && pnpm size && pnpm test:coverage && pnpm i18n && pnpm trace && pnpm secrets"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

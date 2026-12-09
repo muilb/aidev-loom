@@ -1,0 +1,15 @@
+node_modules/
+dist/
+out/
+release/
+coverage/
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.claude/worktrees/
+.claude/settings.local.json
+test-results/
+playwright-report/
+.aidev-tmp/

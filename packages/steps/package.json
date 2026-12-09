@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/steps",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Step type built-in. 01 §3.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

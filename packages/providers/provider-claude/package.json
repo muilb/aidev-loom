@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/provider-claude",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent provider Claude — package DUY NHẤT import @anthropic-ai/claude-agent-sdk.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

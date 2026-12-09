@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/provider-fake",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent giả theo kịch bản + record/replay transcript.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

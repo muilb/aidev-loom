@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/adapter-git",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worktree, commit, diff, push, PR, khoá repo (execFile, không shell).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

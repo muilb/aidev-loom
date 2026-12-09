@@ -1,0 +1,86 @@
+# CI — cổng cứng 03 §5, chạy trên Windows (Q0, NFR-07).
+# Phase 0: chưa có remote; file viết sẵn. Thay đổi file này là PR mức 2 (03 §11.2).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: gates (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck (tsc strict)
+        run: pnpm typecheck
+      - name: Lint (ESLint, max-lines 400/file, 80/hàm)
+        run: pnpm lint
+      - name: Kiến trúc (dependency-cruiser, 01 §3.1)
+        run: pnpm deps
+      - name: Kích thước + chỉ số sức khỏe
+        run: pnpm size
+      - name: Unit + contract (Vitest, coverage kernel ≥ 85 %)
+        run: pnpm test:coverage
+      - name: i18n (vi.json / ja.json)
+        run: pnpm i18n
+      - name: Truy vết (trace-check)
+        run: pnpm trace
+      - name: Bảo mật — quét secret
+        run: pnpm secrets
+      - name: Bảo mật — pnpm audit --prod (high)
+        run: pnpm audit:prod
+
+  risk-level:
+    name: risk-level (03 §11.2)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tính mức rủi ro từ diff
+        id: risk
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          node scripts/risk-level/index.ts --base "origin/${{ github.base_ref }}" --head HEAD --title "$PR_TITLE" --format md > risk.md
+          cat risk.md >> "$GITHUB_STEP_SUMMARY"
+          echo "level=$(head -1 risk.md | grep -o 'risk:[0-2]' | cut -d: -f2)" >> "$GITHUB_OUTPUT"
+      - name: Gắn nhãn risk:N
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          LEVEL: ${{ steps.risk.outputs.level }}
+        run: |
+          for l in 0 1 2; do gh label create "risk:$l" --force --color "$([ $l = 2 ] && echo d73a4a || echo 0e8a16)" >/dev/null; done
+          gh pr edit "$PR" --remove-label risk:0 --remove-label risk:1 --remove-label risk:2 || true
+          gh pr edit "$PR" --add-label "risk:$LEVEL"

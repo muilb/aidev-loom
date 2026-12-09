@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/decision-testkit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bộ test contract cho decision provider.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}
