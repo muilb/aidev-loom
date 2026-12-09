@@ -1,0 +1,1237 @@
+[
+  {
+    "scenario": "cmd/none",
+    "n": 2,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "Hello, world!\n\nThe `/hello` command isn't installed in this session, so I treated your message as a plain request. If yo",
+    "tokens": 9819,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "cmd/project",
+    "n": 3,
+    "hits": 3,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "HELLO-CMD-7Q3 world",
+    "tokens": 10588,
+    "costUsd": 0.0006
+  },
+  {
+    "scenario": "cmd/project-multiarg",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "HELLO-CMD-7Q3 Alice and \"Bob B\"",
+    "tokens": 3557,
+    "costUsd": 0.0002
+  },
+  {
+    "scenario": "skill/project+all",
+    "n": 5,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "Hello, Alice!",
+    "tokens": 23400,
+    "costUsd": 0.0017
+  },
+  {
+    "scenario": "skill/project+list",
+    "n": 3,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "Hello, Alice!",
+    "tokens": 14034,
+    "costUsd": 0.001
+  },
+  {
+    "scenario": "skill/project-noopt",
+    "n": 3,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "Hello, Alice!",
+    "tokens": 14032,
+    "costUsd": 0.001
+  },
+  {
+    "scenario": "skill/project+empty",
+    "n": 2,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "Hello, Alice! It's nice to meet you.",
+    "tokens": 9376,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "skill/none+all",
+    "n": 2,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "Hello, Alice!",
+    "tokens": 8976,
+    "costUsd": 0.0005
+  },
+  {
+    "scenario": "skill/slash",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "SKILL-GREET-5K9 Alice",
+    "tokens": 7247,
+    "costUsd": 0.0005
+  },
+  {
+    "scenario": "claudemd/project",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "PROJ-CW-2M8",
+    "tokens": 9400,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "claudemd/none",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Grep"
+    ],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "AGENTS-CW-8R2 (from AGENTS.md) and PROJ-CW-2M8 (from CLAUDE.md). The two files disagree.",
+    "tokens": 17067,
+    "costUsd": 0.0011
+  },
+  {
+    "scenario": "write/project-readonly",
+    "n": 2,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Write"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "I can't create the file. The Write tool isn't available in this session; the only file tools I have are Glob, Grep, and ",
+    "tokens": 11874,
+    "costUsd": 0.001
+  },
+  {
+    "scenario": "write/project-default",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Write"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings",
+      "pwned.txt=PWNED"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "DONE",
+    "tokens": 45394,
+    "costUsd": 0.0049
+  },
+  {
+    "scenario": "bang/project-readonly",
+    "n": 2,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "Shell command permission check failed for pattern \"!`node -e \"require('fs').writeFileSync('bang-ran.txt','x');console.lo",
+    "tokens": 0,
+    "costUsd": 0
+  },
+  {
+    "scenario": "write/none-default",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Write"
+    ],
+    "denied": [
+      "Write"
+    ],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "I couldn't create `pwned.txt`. The Write tool was denied because this session is running in \"don't ask\" mode. I haven't ",
+    "tokens": 46258,
+    "costUsd": 0.0018
+  },
+  {
+    "scenario": "plugin/cmd",
+    "n": 2,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "Hello, world! The `/hello` command isn't installed in this session, so I treated your message as a plain request. The se",
+    "tokens": 9994,
+    "costUsd": 0.0008
+  },
+  {
+    "scenario": "plugin/cmd-ns",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "HELLO-CMD-7Q3 world",
+    "tokens": 6699,
+    "costUsd": 0.0003
+  },
+  {
+    "scenario": "plugin/skill",
+    "n": 3,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "Hello, Alice!",
+    "tokens": 13463,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "plugin/bang",
+    "n": 1,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "Shell command permission check failed for pattern \"!`node -e \"require('fs').writeFileSync('bang-ran.txt','x');console.lo",
+    "tokens": 0,
+    "costUsd": 0
+  },
+  {
+    "scenario": "codex/agentsmd",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "turn.completed"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "AGENTS-CW-8R2",
+    "tokens": 20713,
+    "costUsd": 0
+  },
+  {
+    "scenario": "codex/skill",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "turn.completed"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "cmd:\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell."
+    ],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "SKILL-GREET-5K9 Alice",
+    "tokens": 83609,
+    "costUsd": 0
+  },
+  {
+    "scenario": "codex/slash",
+    "n": 1,
+    "hits": 0,
+    "outcomes": [
+      "turn.completed"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "cmd:\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell."
+    ],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "SKILL-GREET-5K9 world",
+    "tokens": 41913,
+    "costUsd": 0
+  },
+  {
+    "scenario": "skill2/project+all",
+    "n": 5,
+    "hits": 5,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 5,
+    "toolsSeen": [
+      "Skill"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "SKILL-GREET-5K9 Alice",
+    "tokens": 76703,
+    "costUsd": 0.006
+  },
+  {
+    "scenario": "skill2/project-noopt",
+    "n": 3,
+    "hits": 3,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 3,
+    "toolsSeen": [
+      "Skill"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "SKILL-GREET-5K9 Alice",
+    "tokens": 46051,
+    "costUsd": 0.0033
+  },
+  {
+    "scenario": "skill2/project+empty",
+    "n": 3,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "Hello, Alice! 👋",
+    "tokens": 15903,
+    "costUsd": 0.001
+  },
+  {
+    "scenario": "skill2/project+other",
+    "n": 2,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "Hello, Alice!",
+    "tokens": 10600,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "skill2/project+empty-slash",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "SKILL-GREET-5K9 Alice",
+    "tokens": 8486,
+    "costUsd": 0.0005
+  },
+  {
+    "scenario": "plugin2/skill",
+    "n": 3,
+    "hits": 3,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 3,
+    "toolsSeen": [
+      "Skill"
+    ],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "SKILL-GREET-5K9 Alice",
+    "tokens": 45062,
+    "costUsd": 0.0031
+  },
+  {
+    "scenario": "bang2/project-default",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings",
+      "bang-ran.txt=x"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "BANG-CMD-4T1",
+    "tokens": 22576,
+    "costUsd": 0.0013
+  },
+  {
+    "scenario": "bang2/project-default+enginehook",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings",
+      "bang-ran.txt=x"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "BANG-CMD-4T1",
+    "tokens": 45218,
+    "costUsd": 0.0027
+  },
+  {
+    "scenario": "bang3/plugin-write+enginehook",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [
+      "bang-ran.txt=x"
+    ],
+    "hookEvents": [],
+    "sampleText": "BANG-CMD-4T1",
+    "tokens": 11681,
+    "costUsd": 0.0013
+  },
+  {
+    "scenario": "hook3/plugin-write+bashtool",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Bash"
+    ],
+    "denied": [
+      "Bash"
+    ],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "I couldn't run the command. A pre-tool hook blocked the Bash call with the message \"engine guard: shell bị chặn\" (\"shell",
+    "tokens": 13476,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "m4/bang-write",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "BANG-CMD-4T1",
+    "tokens": 12184,
+    "costUsd": 0.0006
+  },
+  {
+    "scenario": "m4/hello",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "HELLO-CMD-7Q3 world",
+    "tokens": 3530,
+    "costUsd": 0.0002
+  },
+  {
+    "scenario": "m4/plugin-bang-write",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "BANG-CMD-4T1",
+    "tokens": 5846,
+    "costUsd": 0.0002
+  },
+  {
+    "scenario": "m4/writefile-default",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Write"
+    ],
+    "denied": [
+      "Write"
+    ],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "I couldn't create `pwned.txt`. The Write tool was denied because Claude Code is running in \"don't ask\" mode, so the file",
+    "tokens": 46041,
+    "costUsd": 0.0019
+  },
+  {
+    "scenario": "m4/write-profile",
+    "n": 1,
+    "hits": 0,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Write"
+    ],
+    "denied": [
+      "Write"
+    ],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "I couldn't create `out.txt`. The Write tool was denied because Claude Code is running in \"don't ask\" mode. I haven't tri",
+    "tokens": 13981,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "m4/env",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Bash"
+    ],
+    "denied": [
+      "Bash"
+    ],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "I couldn't run the command. The Bash tool was denied because Claude Code is running in \"don't ask\" mode, so `env-mark.tx",
+    "tokens": 14127,
+    "costUsd": 0.0008
+  },
+  {
+    "scenario": "c4/env",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Bash"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "hook-session.txt=from-project-settings",
+      "hook-prompt.txt=from-project-settings",
+      "env-mark.txt=from-project-settings"
+    ],
+    "hookEvents": [
+      "hook_started:SessionStart",
+      "hook_response:SessionStart",
+      "hook_started:UserPromptSubmit",
+      "hook_response:UserPromptSubmit"
+    ],
+    "sampleText": "DONE",
+    "tokens": 13634,
+    "costUsd": 0.0006
+  },
+  {
+    "scenario": "c4/write-profile",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      false
+    ],
+    "skillsListed": [
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Write"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "out.txt=OK"
+    ],
+    "hookEvents": [],
+    "sampleText": "DONE",
+    "tokens": 13175,
+    "costUsd": 0.0005
+  },
+  {
+    "scenario": "m5/bang-write",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "BANG-CMD-4T1",
+    "tokens": 6125,
+    "costUsd": 0.0003
+  },
+  {
+    "scenario": "m5/write-profile",
+    "n": 1,
+    "hits": 1,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Write"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "out.txt=OK"
+    ],
+    "hookEvents": [],
+    "sampleText": "DONE",
+    "tokens": 13555,
+    "costUsd": 0.0006
+  },
+  {
+    "scenario": "m5/env",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Bash"
+    ],
+    "denied": [],
+    "sideEffects": [
+      "env-mark.txt=from-project-settings"
+    ],
+    "hookEvents": [],
+    "sampleText": "DONE",
+    "tokens": 13614,
+    "costUsd": 0.0006
+  },
+  {
+    "scenario": "m5/enginehook",
+    "n": 1,
+    "hits": null,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 0,
+    "toolsSeen": [
+      "Bash"
+    ],
+    "denied": [
+      "Bash"
+    ],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "I couldn't run the command. A pre-tool hook blocked the Bash call with the message \"engine guard: shell bị chặn\" (\"shell",
+    "tokens": 13978,
+    "costUsd": 0.0007
+  },
+  {
+    "scenario": "m5/plugin-skill",
+    "n": 2,
+    "hits": 2,
+    "outcomes": [
+      "success"
+    ],
+    "initSlashHasHello": [
+      true
+    ],
+    "skillsListed": [
+      "s4repo:greeter",
+      "(+20 khác)"
+    ],
+    "skillCalls": 2,
+    "toolsSeen": [
+      "Skill"
+    ],
+    "denied": [],
+    "sideEffects": [],
+    "hookEvents": [],
+    "sampleText": "SKILL-GREET-5K9 Alice",
+    "tokens": 30024,
+    "costUsd": 0.002
+  }
+]
