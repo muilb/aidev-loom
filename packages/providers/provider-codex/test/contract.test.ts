@@ -59,6 +59,7 @@ const harness: ContractHarness = {
     first: { provider: codex(loadFixture('dev-instructions', CWD)).provider },
     second: { provider: codex(loadFixture('resume', CWD)).provider, input: { resumeSessionId: '01a258f3-6973-7882-be91-40f37b9a39ca' } },
     expectSecond: { input: 10232, output: 13, cacheRead: 10207, cacheWrite: 22 },
+    expectSecondCostUsd: undefined, // Codex không báo chi phí (AC-06-24)
   }),
   hanging: () => {
     const { spy, provider } = codex(loadFixture('abort', CWD), { hang: true });

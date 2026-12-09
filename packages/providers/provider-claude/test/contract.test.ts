@@ -117,6 +117,8 @@ const harness: ContractHarness = {
     first: { provider: claude(loadFixture('resume-1', CWD)).provider },
     second: { provider: claude(loadFixture('resume-2', CWD)).provider, input: { resumeSessionId: '288b1e73-10fe-441e-aab4-efa91550dce2' } },
     expectSecond: { input: 6403, output: 4, cacheRead: 5925, cacheWrite: 476 },
+    // total_cost_usd / modelUsage.costUSD cũng cộng dồn: 0.00094269 − 0.00078604.
+    expectSecondCostUsd: 0.00094269 - 0.00078604,
   }),
   structured: () => ({
     provider: claude(loadFixture('structured', CWD)).provider,
@@ -146,7 +148,7 @@ describe('provider-claude — riêng', () => {
     expect(usages.filter((u) => u.scope === 'session_total')).toHaveLength(1);
     const t = turnUsage(events, { input: 1000, output: 10, cacheRead: 500, cacheWrite: 0 });
     expect(t.calls).toEqual({ input: 6749, output: 163, cacheRead: 6182, cacheWrite: 563 });
-    expect(t.nextBaseline).toEqual({ input: 7937, output: 180, cacheRead: 6182, cacheWrite: 563 });
+    expect(t.nextBaseline).toMatchObject({ input: 7937, output: 180, cacheRead: 6182, cacheWrite: 563 });
     expect(t.total).toEqual({ input: 6937, output: 170, cacheRead: 5682, cacheWrite: 563 });
   });
 

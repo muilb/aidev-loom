@@ -155,6 +155,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     output: tokens,
     cacheRead: tokens,
     cacheWrite: tokens,
+    /** Chi phí vendor báo (USD); ở `session_total` là số cộng dồn của phiên. Chỉ để hiển thị (02 §5). */
+    costUsd: z.number().nonnegative().optional(),
   }),
   z.object({
     type: z.literal('compacted'),
@@ -209,8 +211,12 @@ export interface AgentRunInput {
   signal: AbortSignalLike;
 }
 
-export type Usage4 = Omit<UsageEvent, 'type' | 'scope'>;
+/** Bốn trường token của usage (không gồm `costUsd`). */
+export type Usage4 = Pick<UsageEvent, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>;
 export const ZERO_USAGE: Readonly<Usage4> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+/** Mốc của phiên mà kernel lưu sau mỗi lượt: token + chi phí cộng dồn (nếu provider báo). */
+export type UsageBaseline = Usage4 & { costUsd?: number };
 
 function addUsage(a: Usage4, b: Usage4): Usage4 {
   return { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite };
@@ -222,9 +228,9 @@ function addUsage(a: Usage4, b: Usage4): Usage4 {
  */
 export class UsageAccountingError extends Error {
   readonly code = 'internal' as const;
-  readonly sessionTotal: Usage4;
-  readonly baseline: Usage4;
-  constructor(sessionTotal: Usage4, baseline: Usage4) {
+  readonly sessionTotal: UsageBaseline;
+  readonly baseline: UsageBaseline;
+  constructor(sessionTotal: UsageBaseline, baseline: UsageBaseline) {
     super(`usage: session_total nhỏ hơn mốc lượt trước (${JSON.stringify(sessionTotal)} < ${JSON.stringify(baseline)})`);
     this.name = 'UsageAccountingError';
     this.sessionTotal = sessionTotal;
@@ -232,33 +238,48 @@ export class UsageAccountingError extends Error {
   }
 }
 
-function subUsage(a: Usage4, b: Usage4): Usage4 {
+/** Sai số dấu phẩy động cho phép khi trừ chi phí (USD). */
+const COST_EPSILON = 1e-9;
+
+function subUsage(a: UsageBaseline, b: UsageBaseline): { tokens: Usage4; costUsd?: number } {
   const d = { input: a.input - b.input, output: a.output - b.output, cacheRead: a.cacheRead - b.cacheRead, cacheWrite: a.cacheWrite - b.cacheWrite };
   if (d.input < 0 || d.output < 0 || d.cacheRead < 0 || d.cacheWrite < 0) throw new UsageAccountingError(a, b);
-  return d;
+  if (a.costUsd === undefined) return { tokens: d };
+  const cost = a.costUsd - (b.costUsd ?? 0);
+  if (cost < -COST_EPSILON) throw new UsageAccountingError(a, b);
+  return { tokens: d, costUsd: Math.max(0, cost) };
+}
+
+export interface TurnUsage {
+  /** Token của lượt (budget tính theo đây, 02 §14.2). */
+  total: Usage4;
+  /** Chi phí của lượt do vendor báo (`session_total.costUsd` − mốc); không có → để trống, UI hiện "—" (F06 R4). */
+  costUsd?: number;
+  /** Tổng tạm các `call` trong lượt. */
+  calls: Usage4;
+  /** Mốc mới để kernel lưu theo `sdkSessionId`. */
+  nextBaseline: UsageBaseline;
 }
 
 /**
  * Tổng usage của một lượt theo quy tắc 02 §5 (hàm thuần, kernel và testkit dùng chung):
  * - có `session_total` → tổng lượt = `session_total` − `baseline` (mốc = `session_total` của lượt trước cùng
- *   `sdkSessionId`; phiên mới = 0), và `nextBaseline` = `session_total` để kernel lưu;
- * - không có (lượt lỗi) → tổng các `call`, mốc giữ nguyên.
- * Ném `UsageAccountingError` nếu `session_total` nhỏ hơn mốc ở bất kỳ trường nào.
+ *   `sdkSessionId`; phiên mới = 0), cả token lẫn `costUsd`; `nextBaseline` = `session_total` để kernel lưu;
+ * - không có (lượt lỗi) → tổng các `call`, không có chi phí, mốc giữ nguyên.
+ * Ném `UsageAccountingError` nếu `session_total` nhỏ hơn mốc ở bất kỳ trường nào (kể cả chi phí).
  */
-export function turnUsage(
-  events: readonly AgentEvent[],
-  baseline: Usage4 = ZERO_USAGE,
-): { total: Usage4; calls: Usage4; nextBaseline: Usage4 } {
+export function turnUsage(events: readonly AgentEvent[], baseline: UsageBaseline = ZERO_USAGE): TurnUsage {
   let calls: Usage4 = { ...ZERO_USAGE };
-  let session: Usage4 | undefined;
+  let session: UsageBaseline | undefined;
   for (const e of events) {
     if (e.type !== 'usage') continue;
     const u: Usage4 = { input: e.input, output: e.output, cacheRead: e.cacheRead, cacheWrite: e.cacheWrite };
     if (e.scope === 'call') calls = addUsage(calls, u);
-    else session = u;
+    else session = e.costUsd !== undefined ? { ...u, costUsd: e.costUsd } : u;
   }
   if (!session) return { total: calls, calls, nextBaseline: { ...baseline } };
-  return { total: subUsage(session, baseline), calls, nextBaseline: session };
+  const d = subUsage(session, baseline);
+  return { total: d.tokens, ...(d.costUsd !== undefined ? { costUsd: d.costUsd } : {}), calls, nextBaseline: session };
 }
 
 /** Ngân sách token của một lượt (02 §14.2): cache đọc chỉ tính 10 %. */

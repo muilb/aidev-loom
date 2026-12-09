@@ -122,6 +122,16 @@ describe('agent contract — usage và profile (02 §5, §7.1, §14.2)', () => {
     expect(() => turnUsage([total(u(200, 5))], u(100, 10))).toThrow(/session_total nhỏ hơn mốc/);
   });
 
+  it('turnUsage: costUsd của session_total trừ mốc; không báo → trống; chi phí giảm → lỗi (F06 R4)', () => {
+    const withCost = (x: ReturnType<typeof u>, costUsd: number) => ({ ...total(x), costUsd });
+    const r = turnUsage([withCost(u(250, 25), 0.003)], { ...u(100, 10), costUsd: 0.001 });
+    expect(r.costUsd).toBeCloseTo(0.002, 12);
+    expect(r.nextBaseline).toEqual({ ...u(250, 25), costUsd: 0.003 });
+    expect(turnUsage([total(u(250, 25))], u(100, 10)).costUsd).toBeUndefined();
+    expect(turnUsage([call(u(1, 1))]).costUsd).toBeUndefined();
+    expect(() => turnUsage([withCost(u(250, 25), 0.001)], { ...u(100, 10), costUsd: 0.002 })).toThrow(UsageAccountingError);
+  });
+
   it('budgetTokens: input − 0,9 × cacheRead + output', () => {
     expect(budgetTokens(u(1000, 100, 800))).toBe(380);
   });

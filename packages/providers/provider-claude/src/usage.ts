@@ -4,7 +4,7 @@
 // - cuối lượt: đúng một `usage {scope: 'session_total'}` từ `result.modelUsage` = tổng CỘNG DỒN của phiên SDK
 //   (gồm lời gọi phụ như nén). Kernel trừ mốc theo `sdkSessionId` (`turnUsage` trong contracts); provider không giữ
 //   trạng thái giữa các lượt.
-import { ZERO_USAGE, type Usage4, type UsageEvent } from '@aidev/contracts';
+import { ZERO_USAGE, type Usage4, type UsageBaseline, type UsageEvent } from '@aidev/contracts';
 
 export type { Usage4 };
 
@@ -14,8 +14,8 @@ export interface UsageTracker {
   /** Tổng `call` đã phát. */
   sent: Usage4;
   emitted: boolean;
-  /** `result.modelUsage` cộng mọi model (cộng dồn cả phiên). */
-  session?: Usage4;
+  /** `result.modelUsage` cộng mọi model (cộng dồn cả phiên), kèm `costUSD` cộng dồn (đo thật 2026-12-09). */
+  session?: UsageBaseline;
   /** `result.usage` (chỉ vòng chính của lượt) — dùng khi không có modelUsage. */
   resultUsage?: Usage4;
 }
@@ -36,10 +36,11 @@ export function toUsage4(u: unknown): Usage4 {
   return { input: num(r['input_tokens']) + cacheRead + cacheWrite, output: num(r['output_tokens']), cacheRead, cacheWrite };
 }
 
-/** Cộng `result.modelUsage` của mọi model. */
-export function fromModelUsage(mu: unknown): Usage4 | undefined {
+/** Cộng `result.modelUsage` của mọi model; `costUsd` chỉ có khi ít nhất một model báo `costUSD`. */
+export function fromModelUsage(mu: unknown): UsageBaseline | undefined {
   if (!mu || typeof mu !== 'object' || Object.keys(mu).length === 0) return undefined;
-  const sum = { ...ZERO_USAGE };
+  const sum: UsageBaseline = { ...ZERO_USAGE };
+  let cost: number | undefined;
   for (const v of Object.values(mu as Record<string, Record<string, unknown>>)) {
     const cr = num(v['cacheReadInputTokens']);
     const cw = num(v['cacheCreationInputTokens']);
@@ -47,8 +48,10 @@ export function fromModelUsage(mu: unknown): Usage4 | undefined {
     sum.output += num(v['outputTokens']);
     sum.cacheRead += cr;
     sum.cacheWrite += cw;
+    const c = v['costUSD'];
+    if (typeof c === 'number' && Number.isFinite(c) && c >= 0) cost = (cost ?? 0) + c;
   }
-  return sum;
+  return cost !== undefined ? { ...sum, costUsd: cost } : sum;
 }
 
 function add(a: Usage4, b: Usage4): Usage4 {

@@ -61,7 +61,13 @@ export interface ContractHarness {
    * Hai lượt cùng phiên (lượt 2 resume lượt 1) từ fixture thật: tổng lượt 2 do kernel tính (session_total − mốc lượt 1)
    * phải bằng `expectSecond` (02 §5: "test contract kiểm việc cộng dồn khi resume").
    */
-  resume?(): { first: TurnSpec; second: TurnSpec; expectSecond: Usage4 };
+  resume?(): {
+    first: TurnSpec;
+    second: TurnSpec;
+    expectSecond: Usage4;
+    /** Chi phí lượt 2 (session_total.costUsd − mốc); `undefined` = provider không báo chi phí (F06 R4, AC-06-24). */
+    expectSecondCostUsd: number | undefined;
+  };
   /** Lượt có tool call; `toolGuard` chặn → `tool_blocked`. Bắt buộc khi `capabilities.readScope === 'enforced'`. */
   guarded?(guard: ToolGuard): TurnSpec;
   structured?(): {
@@ -292,13 +298,15 @@ function capabilityCases(h: ContractHarness): ContractCase[] {
         // Tổng lượt không được âm: session_total lượt 2 < mốc lượt 1 nghĩa là usage của provider KHÔNG cộng dồn theo phiên
         // → turnUsage ném UsageAccountingError (kernel coi là internal), test fail với lý do rõ.
         const baseline = turnUsage(first.events).nextBaseline;
-        let total;
+        let t;
         try {
-          total = turnUsage(second.events, baseline).total;
+          t = turnUsage(second.events, baseline);
         } catch (e) {
           assert.fail(`usage không cộng dồn theo phiên (02 §5): ${e instanceof Error ? e.message : String(e)}`);
         }
-        assert.deepEqual(total, r.expectSecond);
+        assert.deepEqual(t.total, r.expectSecond);
+        if (r.expectSecondCostUsd === undefined) assert.equal(t.costUsd, undefined, 'provider không báo chi phí thì costUsd phải trống');
+        else assert.ok(Math.abs((t.costUsd ?? NaN) - r.expectSecondCostUsd) < 1e-9, `costUsd lượt 2 = ${t.costUsd}, cần ${r.expectSecondCostUsd}`);
       },
     });
   }

@@ -68,6 +68,7 @@ const harness: ContractHarness = {
     first: { provider: fake(sessionTurn({ input: 100, output: 10, cacheRead: 0, cacheWrite: 80 })) },
     second: { provider: fake(sessionTurn({ input: 250, output: 25, cacheRead: 90, cacheWrite: 80 })), input: { resumeSessionId: 'fake-s' } },
     expectSecond: { input: 150, output: 15, cacheRead: 90, cacheWrite: 0 },
+    expectSecondCostUsd: undefined,
   }),
   structured: () => ({
     provider: fake([{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: '{"ok":true}', structured: { ok: true } } }]),
