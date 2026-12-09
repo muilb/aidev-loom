@@ -1,0 +1,212 @@
+# F14 — Quyết định có kiểm soát bằng Jev (decision provider + step `decide`)
+Trạng thái: draft   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, spike S10
+
+## 1. Mục tiêu
+Tách hai loại việc của AI:
+- **Agent** (Claude, Codex): *làm* việc — đọc, viết code, review. Chậm, đắt, trả text tự do.
+- **Jev** (TypeSafe): *chọn* trong một tập phương án **đã khai báo trước**, trả **xác suất đã hiệu chỉnh**. Nhanh, rẻ, có kiểu.
+
+Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc loại nào? finding đã sửa chưa? hai finding có trùng không? diff có vượt phạm vi task không?) đều đi qua Jev **với ngưỡng, phương án dự phòng và ghi vết** — thay vì nhờ agent trả lời bằng text rồi dò chuỗi, hoặc hỏi người mọi lúc.
+
+Đây là một cơ chế **kiểm soát**: quyết định đo được (xác suất), có ngưỡng do Owner chốt bằng dữ liệu, có đường lên người khi không chắc, và có audit đầy đủ.
+
+## 2. Phạm vi
+- Trong:
+  - Decision provider `jev` (2 endpoint: TypeSafe trực tiếp, AIML API) + `fake`.
+  - Dịch vụ `Decider` trong kernel: ngưỡng, dự phòng, ghi nhớ, ngân sách, ghi vết.
+  - Step type `decide` cho tác giả workflow.
+  - Các điểm quyết định built-in R12–R15b (gồm 5 điểm memory của F15).
+  - Settings, playground "Thử câu hỏi", eval harness (`aidev-cli decide eval`).
+- Ngoài:
+  - Câu hỏi `box` (ảnh).
+  - Agent tự gọi Jev (agent không có đường tới Jev; chỉ engine gọi).
+  - Mọi quyết định thuộc control plane hoặc bảo mật (INV-15).
+  - Tự tinh chỉnh ngưỡng tự động.
+
+## 3. User story
+- Là tác giả workflow, tôi muốn rẽ nhánh theo loại thay đổi (bugfix / feature / docs) mà không viết prompt "trả lời đúng một từ" rồi dò text.
+- Là người duyệt, tôi muốn thẻ duyệt cảnh báo khi diff có vẻ vượt phạm vi task, để tôi xem kỹ chỗ đó.
+- Là Owner, tôi muốn biết mỗi quyết định tự động dựa trên xác suất bao nhiêu, ngưỡng bao nhiêu, và đổi ngưỡng chỉ khi có số liệu.
+- Là người dùng, tôi ghi yêu cầu "sửa lỗi đăng nhập bị lặp" ở hộp thoại Session mới, app gợi ý workflow *Thực hiện một thay đổi* để tôi chọn.
+
+## 4. Hành vi
+
+### 4.1 Decision provider và endpoint
+- R1. Provider `jev` gọi HTTP (chỉ engine gọi, không qua process agent). Endpoint là **profile** cấu hình ở F12:
+
+  | Profile | URL | Model | Khoá (env) |
+  |---|---|---|---|
+  | `typesafe` (mặc định) | `POST https://api.typesafe.ai/v1/systemone` | alias `jev-latest`, ghim bản cụ thể lấy từ `GET /v1/models` | `TYPESAFE_API_KEY` |
+  | `aimlapi` | `POST https://api.aimlapi.com/v1/decisions` | `typesafe/jev`, ghim `typesafe/jev-1.14` | tên biến cấu hình được |
+
+  Hai profile có schema khác nhau ở chi tiết; adapter quy về một contract (02 §5b). Spike S10 xác nhận cả hai bằng fixture thật.
+- R2. Khoá chỉ đọc từ biến môi trường, không lưu trong DB, không hiển thị. `status()` dùng `GET /v1/models` (không tốn token) → `ok` / `chưa có khoá` / `khoá sai` / `không kết nối được`.
+- R3. **Ghim model**: snapshot session ghi model thực tế (response trả `model`, có thể khác alias). Đổi bản model = PR riêng chạy lại eval (R20).
+
+### 4.2 Quy tắc quyết định (một hàm `resolveDecision`, 02 §5b)
+- R4. Mỗi câu hỏi có loại và quy tắc chấp nhận:
+
+  | Loại | Jev trả | Chấp nhận khi | Không chắc khi |
+  |---|---|---|---|
+  | `choice` | `choice`, `probabilities`, `confidence` | `probabilities[choice] ≥ threshold` **và** `choice` không phải `other` | ngược lại |
+  | `noul` | `noul` = P(đúng) | `p ≥ threshold` → `yes`; `p ≤ 1 − threshold` → `no` | ở giữa hai mức |
+  | `score` | `score` (thập phân), `probabilities`, `confidence` | `confidence ≥ min_confidence` | ngược lại |
+
+  Hành động dựa trên **xác suất của phương án được chọn**, không dựa trên `confidence` của `choice` — theo khuyến nghị của tài liệu TypeSafe.
+- R5. Ngưỡng mặc định `0.8`, `min_confidence` mặc định `0.5`. Tác giả workflow đặt được trong `[0.6, 0.99]`; thấp hơn `0.6` → lỗi validate. Ngưỡng của điểm built-in nằm trong code, đổi bằng ADR kèm báo cáo eval (R20).
+- R6. `choice` luôn có phương án `other` ("không khớp phương án nào"), trừ khi tác giả tắt bằng `other: false`. Thứ tự phương án gửi đi được **xáo trộn** (seed ghi vào bản ghi quyết định), vì tài liệu chưa nói gì về thiên lệch theo thứ tự.
+- R7. **Không chắc / lỗi / hết thời gian (mặc định 15 s) / chưa có khoá / project tắt Jev** → áp `on_uncertain` đã khai báo:
+  - `human`: hỏi người. Thẻ input liệt kê các phương án và xác suất Jev làm gợi ý, không chọn sẵn.
+  - `{ default: <nhãn> }`: dùng nhãn mặc định.
+  - `fail`: bước `failed: decision_uncertain`.
+
+  Không bao giờ bỏ qua im lặng. Bản ghi quyết định có `source` ∈ `jev | human | default | memo`.
+- R8. Lỗi HTTP:
+  - `429` và `529` được thử lại tối đa 2 lần, backoff mũ, vẫn nằm trong tổng thời gian 15 s.
+  - `401` → `auth`.
+  - `400/422` → `invalid`.
+  - `413`, hoặc `max_tokens_exceeded` → `too_large`.
+  - **Không lưu nguyên body lỗi** vào bản ghi quyết định, event, transcript hay log: `422` chép lại `input` (có thể là state chứa code). Chỉ lưu HTTP status, `DecisionError.code`, `request-id` và tối đa 200 ký tự đầu của `message` sau khi đã che secret *(spike S10, ADR-010)*.
+
+  Mọi lỗi dẫn tới R7.
+
+### 4.3 State gửi đi (dữ liệu rời máy)
+- R9. Jev là dịch vụ ngoài: state gửi đi chứa mô tả task, diff, finding — **tức là code rời khỏi máy**.
+  - Bật theo project (`decisions: on|off`, mặc định **off**). Bật thì hỏi xác nhận, giải thích dữ liệu nào được gửi và gửi tới host nào.
+  - Chat không bao giờ gửi tới Jev, trừ khi người dùng bật định tuyến lệnh (R12).
+- R10. State do **engine** dựng từ dữ liệu engine đã có (params, output bước, diff đã commit, finding).
+  - Không đọc thêm file ngoài phạm vi đọc (02 §7.3).
+  - State qua bộ che secret (INV-12) trước khi gửi.
+  - Giới hạn mặc định 60 000 ký tự (chỉnh được, ≤ 400 000). Bị cắt → đánh dấu `[đã cắt]` và ghi `truncated: true` vào bản ghi.
+- R11. Câu hỏi built-in viết bằng tiếng Anh (`instructions`, `criteria`). State giữ nguyên ngôn ngữ gốc (VI/JA/EN). Tài liệu Jev chưa nói về tiếng Việt/tiếng Nhật, nên spike S10 đo độ chính xác trên state VI/JA trước khi bật mặc định.
+
+### 4.4 Điểm quyết định built-in (danh sách đóng, thêm qua ADR)
+
+| ID | Phase | Câu hỏi | Loại | Dùng để | Nếu không chắc |
+|---|---|---|---|---|---|
+| `approval.scope_drift` | 2 | Diff có làm việc ngoài phạm vi task không? | `noul` | **Chỉ hiển thị** trên thẻ duyệt (F09) | Không hiện gì |
+| `review.finding_resolved` | 3 | Diff mới đã xử lý finding X chưa? | `noul`, một request cho mọi finding đang mở | Đánh dấu finding, chỉ gửi finding chưa xử lý cho vòng review sau, phát hiện kẹt (F07) | Coi là **chưa** xử lý |
+| `review.same_finding` | 3 | Hai finding này có cùng một vấn đề không? | `noul` | Gộp finding giữa các reviewer khi luật so chữ không chắc (F07 R5) | **Không** gộp |
+| `workflow.route` | 3 | Yêu cầu này hợp với workflow nào? | `choice` (các workflow của project, kèm mô tả, + `other`) | Chip gợi ý trong hộp thoại Session mới (F02 R10) | Không gợi ý |
+| `memory.relevant` | 3 (`shadow`) | Mục memory này có giúp ích cho task này không? | `noul`, một mục mỗi lần, ≤ 3 lần mỗi bước | Chọn mục ở vùng điểm không chắc (F15 R12) | Theo điểm engine |
+| `memory.worth_keeping` | 3 | Đề xuất này là bài học chung của dự án hay chỉ là chi tiết của task? | `noul` | Ẩn đề xuất rác trên thẻ duyệt (F15 R17) | **Không** ẩn |
+| `memory.same` | 3 | Đề xuất này là mục mới, cập nhật mục X, hay trùng mục Y? | `choice` (`new`, `update:<id>`, `duplicate:<id>` từ top 3 FTS, + `other`) | Chọn sẵn hành động trên thẻ duyệt, người đổi được (F15 R17) | `new` |
+| `memory.conflicts` | 3 (`shadow`) | Đề xuất này có mâu thuẫn với mục X không? | `noul` | Cảnh báo trên thẻ duyệt (F15 R17) | Không cảnh báo |
+| `memory.still_valid` | 3 (`shadow`) | Diff này có làm mục X sai đi không? | `noul`, ≤ 3 mục mỗi session | Gắn nhãn "cần xác minh" (F15 R22) | Không gắn nhãn |
+
+- R12. `workflow.route`: chỉ **gợi ý**. Hộp thoại Session mới hiện chip "Gợi ý: *Thực hiện một thay đổi* (0.91)".
+  - Người dùng bấm chip mới đổi workflow đang chọn.
+  - Bấm Bắt đầu mới chạy.
+  - Không bao giờ tự đổi lựa chọn hay tự tạo session.
+- R13. `approval.scope_drift`: badge trên thẻ duyệt.
+  - `p ≥ 0.7` → "Có thể vượt phạm vi task" (màu cam).
+  - `p ≤ 0.3` → "Đúng phạm vi".
+  - Ở giữa → không hiện gì.
+
+  Mốc 0.3 và 0.7 theo dải gợi ý của tài liệu TypeSafe. Badge **không bao giờ** chặn hay tự duyệt.
+- R14. `review.finding_resolved`: state = task + finding + hunk diff của **đúng file** chứa finding (không cắt mù cả diff). Verdict cuối vẫn do reviewer quyết.
+- R15. Mọi điểm built-in chọn hướng **an toàn** khi không chắc: không gộp, chưa xử lý, không gợi ý, không ẩn, không gắn nhãn.
+- R15b. Điểm memory (`memory.*`) chỉ nhận `title`/`summary`/`tags`/`paths` của mục và đề xuất, không nhận thân mục hay code; không bao giờ nhận memory cá nhân. Jev chỉ **chọn trong các mục đã được duyệt**, không thêm được chữ nào vào prompt (INV-15).
+
+### 4.5 Step `decide` (cho tác giả workflow)
+```yaml
+- id: triage
+  uses: decide
+  with:
+    state: |
+      Task: {{session.request}}
+      Plan: {{steps.plan.output.finalText}}
+    question:
+      type: choice                       # choice | noul | score
+      instructions: "What kind of change does this task require?"
+      options:                           # choice: 2–50 phương án; score: levels 2–10
+        bugfix: "Fixes incorrect existing behaviour"
+        feature: "Adds new behaviour"
+        docs: "Documentation only, no code"
+    threshold: 0.85
+    on_uncertain: human                  # human | fail | { default: feature }
+- id: docs-check
+  uses: check
+  when: steps.triage.output.label == docs
+```
+- R16. Output: `{label, probability, probabilities, confidence?, score?, source, decisionId}`. Rẽ nhánh dùng `when` có sẵn (02 §3.6) trên `steps.<id>.output.label` — **không** thêm cú pháp điều khiển mới.
+- R17. Validate khi lưu:
+  - Nhãn phương án khớp `[a-z0-9_-]{1,40}`.
+  - Không trùng nhãn với `other`.
+  - `default` là nhãn hợp lệ.
+  - `when` tham chiếu nhãn có tồn tại (cảnh báo nếu sai chính tả).
+- R18. **Ghi nhớ** (idempotent khi resume): cùng session + bước + hash câu hỏi + hash state + model → dùng lại quyết định cũ (`source: memo`), không gọi lại. Resume không làm quyết định "lật".
+
+### 4.6 Ngân sách, chi phí
+- R19. Token của Jev tính **riêng** (`usage.decision = {calls, inputTokens}`), không cộng vào token agent. Tài liệu ghi output token hiện chưa tính phí.
+  - Mặc định mỗi session ≤ 50 lần gọi.
+  - **Ngân sách con** cho nhóm điểm `memory.*`: ≤ 10 lần gọi mỗi session (tính cả vào tổng 50), để memory không lấn các điểm duyệt / review. Chạm trần con → các điểm memory đi theo R7, các điểm khác không bị ảnh hưởng.
+  - Chạm trần → mọi quyết định sau đi theo R7.
+  - Settings hiện tổng theo ngày/tháng.
+
+### 4.7 Đo lường và đổi ngưỡng
+- R20. `aidev-cli decide eval <dataset.jsonl> --point <id>`: chạy bộ ví dụ đã gán nhãn. Báo cáo:
+  - độ chính xác và tỉ lệ tự quyết (coverage) theo từng ngưỡng;
+  - phân bố xác suất;
+  - độ trễ p50/p95;
+  - token.
+
+  Đổi ngưỡng built-in hoặc bản model = PR kèm báo cáo eval + ADR.
+- R22. **Chế độ theo điểm**: mỗi điểm built-in có chế độ `active | shadow`, là hằng số trong code (cột Phase ở §4.4).
+  - `shadow`: Jev vẫn được hỏi và ghi `decisions`, nhưng kết quả **không** được dùng; luôn đi theo nhánh "Nếu không chắc".
+  - Chuyển `shadow` → `active` = ADR kèm báo cáo eval trên dataset có nhãn (`evals/decisions/<point>.jsonl`) và số liệu dùng thật (ví dụ `memory_usage`: mục Jev chọn có được agent mở đọc không).
+  - Khác với `decisions.shadow` của project (áp cho mọi điểm của project đó).
+- R21. Settings › Jev có **"Thử câu hỏi"**: nhập state + câu hỏi → xem xác suất từng phương án, quyết định theo ngưỡng, độ trễ, token. Request thật, có hỏi xác nhận vì tốn token.
+
+## 5. Giao diện
+Thẻ quyết định trong dải bước / tab Sự kiện (F03):
+```
+┌ triage · decide ─────────────────────────────── jev-1.14 · 0.4 s ┐
+│ What kind of change does this task require?                       │
+│ feature ████████████████░░░░  0.86  ✓ (ngưỡng 0.85)               │
+│ bugfix  ███░░░░░░░░░░░░░░░░░  0.11                                 │
+│ docs    ░░░░░░░░░░░░░░░░░░░░  0.02   other 0.01                    │
+│ Nguồn: jev   [Xem state đã gửi]                                   │
+└───────────────────────────────────────────────────────────────────┘
+```
+Khi không chắc và `on_uncertain: human` → thẻ "Cần bạn" (F09) với các nút phương án + thanh xác suất Jev (không chọn sẵn).
+
+Thẻ duyệt (F09) thêm một dòng: `Jev: Có thể vượt phạm vi task (0.78)` hoặc `Jev: Đúng phạm vi (0.12)`.
+
+## 6. Dữ liệu và API
+- Bảng `decisions` (02 §10.1); event `decision_made`, `decision_escalated` (F13).
+- Query:
+  - `decisions.list({sessionId?, point?, cursor})`
+  - `decisions.status()`: provider, profile, model, trạng thái khoá, usage tháng.
+- Command:
+  - `decision.test({state, question})` (R21, tốn token).
+  - `settings.update` cho nhóm `decisions`.
+- `StepContext.decide: DecisionGateway` (02 §4) — step type gọi `ctx.decide.ask(point, request)`, không gọi provider trực tiếp.
+
+## 7. Tiêu chí chấp nhận
+- AC-14-01: `choice` với `probabilities[choice] = 0.86`, ngưỡng 0.85 → `source: jev`, nhãn đó. Với 0.84 → đi theo `on_uncertain`.
+- AC-14-02: Jev chọn `other` với xác suất 0.95 → coi là không chắc (R4).
+- AC-14-03: `noul` p = 0.5, ngưỡng 0.8 → không chắc; p = 0.15 → `no`.
+- AC-14-04: Không có `TYPESAFE_API_KEY` → mọi `decide` đi theo `on_uncertain`, session không lỗi vì thiếu khoá; Settings hiện "chưa có khoá".
+- AC-14-05: Provider giả trả 429 hai lần rồi 200 → quyết định thành công, tổng thời gian ≤ 15 s. Trả 401 → `auth`, đi theo R7.
+- AC-14-06: Project `decisions: off` → không có request HTTP nào tới Jev (kiểm bằng mock mạng), kể cả từ điểm built-in.
+- AC-14-07: State chứa chuỗi giống token (`ghp_…`, `sk-…`) → bản gửi đi đã che (INV-12).
+- AC-14-08: Resume session sau một bước `decide` đã xong → không gọi lại Jev, `source: memo`, cùng nhãn (R18).
+- AC-14-09: Workflow đặt `threshold: 0.5` → lỗi validate khi lưu.
+- AC-14-10: Không có cấu hình nào để một quyết định Jev làm `approval.decide`, override policy, tăng budget hay đổi `readScope` (kiểm tĩnh: `DecisionGateway` không có tham chiếu tới các API đó — INV-15).
+- AC-14-11: Mỗi quyết định có một dòng `decisions` + event `decision_made` trong cùng transaction với kết quả bước (INV-16).
+- AC-14-12: `review.same_finding` p = 0.7 (ngưỡng 0.85) → hai finding vẫn giữ riêng.
+- AC-14-13: `workflow.route` chọn `implement` p = 0.95 → hộp thoại chỉ hiện chip gợi ý; workflow đang chọn không đổi; không session nào được tạo cho tới khi người dùng bấm Bắt đầu.
+- AC-14-14: Thứ tự phương án trong request khác nhau giữa hai lần gọi (xáo trộn), seed có trong bản ghi.
+- AC-14-15: `aidev-cli decide eval` với dataset 100 dòng → báo cáo có coverage và độ chính xác cho các ngưỡng 0.6…0.95.
+- AC-14-16: Hết 50 lần gọi trong session → lần thứ 51 đi theo R7 với lý do `budget`, có event.
+- AC-14-17: Đã dùng 10 lần gọi cho `memory.*` → lần memory thứ 11 đi theo R7 (`budget`), nhưng `approval.scope_drift` vẫn gọi Jev bình thường.
+- AC-14-18: Điểm `memory.conflicts` ở `shadow`, Jev trả p = 0.95 → có bản ghi `decisions`, thẻ duyệt **không** hiện cảnh báo.
+- AC-14-19: State gửi cho mọi điểm `memory.*` không chứa thân mục memory, không chứa nội dung `personal_memory`, không chứa diff (trừ `memory.still_valid` — chỉ hunk của file thuộc `paths` của mục).
+
+## 8. Câu hỏi mở
+- Dùng endpoint TypeSafe trực tiếp hay qua AIML API làm mặc định? Đề xuất: **TypeSafe trực tiếp**, vì đó là API gốc, có `GET /v1/models` để ghim bản và kiểm khoá không tốn token. AIML là phương án dự phòng.
+- Có cần chế độ "Jev quyết, nhưng người xác nhận mọi lần" cho giai đoạn đầu (shadow mode) không? Đề xuất: **có**, cờ `decisions.shadow` theo project.
+  - Jev vẫn được gọi và ghi lại, nhưng mọi `decide` đi theo `on_uncertain`.
+  - Sau 2–4 tuần dùng dữ liệu thật để chọn ngưỡng.
+- Có thêm điểm built-in "phân loại check fail: lỗi code / môi trường / flaky" không? Đề xuất: để sau, có dữ liệu thật rồi xét qua ADR.

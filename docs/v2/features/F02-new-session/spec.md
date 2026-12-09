@@ -1,0 +1,110 @@
+# F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
+Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+
+## 1. Mục tiêu
+Tạo session nhanh:
+1. Nhập **yêu cầu** (việc cần làm).
+2. **Chọn một workflow có sẵn**.
+3. Bấm Bắt đầu.
+
+Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần người. Không phải gõ lệnh, không phải nhớ cú pháp. Không cần màn hình "New task" nhiều trường như PoC.
+
+## 2. Phạm vi
+- Trong: hộp thoại "Session mới", ô yêu cầu, chọn workflow, form tham số tự sinh, chọn project, xem trước, gợi ý workflow (Jev, phase 3), tạo.
+- Ngoài: lịch hẹn giờ chạy, template lưu sẵn (dùng "Chạy lại" của F01), gõ lệnh dạng `/ten-lenh` để chạy workflow.
+
+## 3. User story
+- Là dev, tôi ghi "Thêm validate email cho form đăng ký", chọn workflow *Thực hiện một thay đổi*, bấm Bắt đầu, rồi đi làm việc khác tới khi app báo cần tôi duyệt.
+- Là dev, tôi chỉ muốn hỏi về code: chọn *Chat* (hoặc để mặc định), ghi câu hỏi, Enter.
+- Là người dùng mới, tôi xem mô tả và các bước của từng workflow trước khi chọn.
+
+## 4. Hành vi
+- R1. Mở hộp thoại **Session mới** bằng `Ctrl+N` hoặc nút `+` ở sidebar. Project mặc định = project đang chọn ở sidebar.
+- R2. **Ô yêu cầu**: văn bản nhiều dòng, là đầu vào chính của session (`session.request`). Workflow dùng nó qua `{{session.request}}`.
+  - Workflow khai báo `input.request: required | optional | none` (02 §3.2). Nếu `none`, ô yêu cầu bị ẩn.
+  - Đính kèm đường dẫn file trong project bằng `@` (chỉ chèn đường dẫn).
+- R3. **Chọn workflow**: danh sách nhóm theo nguồn (built-in / của tôi / project). Mỗi dòng gồm tiêu đề, mô tả ngắn, số bước, nhãn nguồn. Có ô lọc theo tên/mô tả.
+  - Mặc định là workflow dùng lần gần nhất trong project này. Lần đầu: `chat`.
+  - Workflow của project ghi đè workflow cùng id → hiện nhãn "ghi đè".
+- R4. **Form tham số**: nếu workflow khai báo `params`, form tự sinh dưới ô yêu cầu:
+  - string → ô text (kèm pattern);
+  - integer → số;
+  - boolean → công tắc;
+  - enum → chọn;
+  - list → ô nhiều giá trị (dán `A, B, C` hoặc mỗi dòng một giá trị được tách tự động).
+
+  Form hiện `label`, `help`, `default`. Lỗi hiện tại từng trường.
+- R5. Project: đổi được trong hộp thoại. Workflow có `workspace: worktree` mà không chọn project → nút Bắt đầu bị vô hiệu, có lý do.
+- R6. **Xem trước** (mở rộng được):
+  - danh sách bước sẽ chạy (bước có `when` sai bị gạch);
+  - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
+  - budget;
+  - mức cô lập thực tế (v1: "Mức A — agent có quyền như tài khoản của bạn");
+  - Jev bật/tắt cho project;
+  - **base**: `origin/main @ 3f2a1c9 (fetch 2 phút trước)`, ràng buộc nhóm đang áp.
+- R6b. **Budget của session**: đặt được ngay trong phần Xem trước (token, thời gian). Mặc định = giá trị của workflow; chỉ được **thấp hơn hoặc bằng** trần (workflow, project, app — 02 §14.2). Nhập cao hơn trần → lỗi tại trường, nút Bắt đầu vô hiệu. Giá trị đã chọn ghi vào snapshot.
+- R7. **Base và cấu hình**: mặc định `origin/<branch base>` (F10 R1); tuỳ chọn "base local" (chọn branch local). Cảnh báo không chặn:
+  - `.aidev/` ở working tree có thay đổi chưa commit hoặc chưa push — session dùng commit cấu hình, không dùng bản đó (02 §3.9);
+  - chọn base local mà `.aidev/` khác bản nhóm → nhãn "cấu hình khác bản nhóm" (ràng buộc nhóm vẫn áp);
+  - fetch lỗi → "base có thể cũ".
+
+  Chặn (nút Bắt đầu vô hiệu, có lý do): project cần tin cậy lại (F12 R2b), `requires` không thoả, thiếu danh tính git cho workflow có bước ghi file.
+- R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Tạo xong → mở session (F03) và chọn nó trong sidebar. Workflow chạy tự động theo snapshot.
+- R9. **Tiêu đề session** mặc định:
+  - dòng đầu của yêu cầu, cắt 60 ký tự;
+  - không có yêu cầu → tiêu đề workflow + tham số chính.
+
+  Đổi được ngay trong hộp thoại hoặc sau này (F01).
+- R10. **Gợi ý workflow bằng Jev** (phase 3, khi project bật Jev và bật "Gợi ý workflow", F12):
+  - Ngừng gõ yêu cầu 800 ms → hỏi điểm `workflow.route` (F14 §4.4). Câu hỏi là `choice` trên các workflow của project + `other`.
+  - `probabilities[workflow] ≥ 0.8` → hiện chip "Gợi ý: *Thực hiện một thay đổi* (0.91)" cạnh danh sách. Bấm chip mới đổi lựa chọn; **không** tự đổi workflow đang chọn, **không** tự bắt đầu.
+  - Jev không chắc, lỗi hoặc tắt → không hiện chip.
+- R11. Lịch sử: ô yêu cầu có `↑` gọi lại yêu cầu gần đây (lưu cục bộ 50 mục).
+
+## 5. Giao diện
+```
+┌ Session mới ─────────────────────────────────────── [web-shop ▾] ┐
+│ Yêu cầu                                                          │
+│ ┌──────────────────────────────────────────────────────────────┐ │
+│ │ Thêm validate email cho form đăng ký▌                        │ │
+│ └──────────────────────────────────────────────────────────────┘ │
+│ Workflow  [lọc…]                  Gợi ý: Thực hiện một thay đổi (0.91) │
+│  ○ Chat                     Hỏi đáp, chỉ đọc            built-in │
+│  ● Thực hiện một thay đổi   plan → code → test → PR     built-in │
+│  ○ Một yêu cầu, nhiều đối tượng   fanout                built-in │
+│  ○ Sửa lỗi theo ticket      cần mã ticket               project  │
+│ ▸ Tham số: Duyệt plan trước khi code [ ]                         │
+│ ▸ Xem trước: plan → code → commit → test(≤3) → duyệt → policy → PR│
+│   implementer: claude / opus · budget 2M token, 60 phút · Mức A  │
+│                                    [Huỷ]  [Bắt đầu  Ctrl+Enter]  │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+## 6. Dữ liệu và API
+- Query:
+  - `workflow.list({projectId})` → `[{id, title, description, source, stepCount, input, params, overridden}]`
+  - `workflow.get({id, projectId})`
+  - `workflow.preview({id, projectId, params})` → bước, agent đã resolve, budget, mức cô lập.
+- Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}})` → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
+- Validate tham số là hàm thuần trong `contracts` (`validateSessionInput(workflow, {request, params})`), dùng chung UI + engine + CLI.
+- CLI: `aidev-cli run <workflowId> --project <path> --request "…" --param key=value` (cho test, CI).
+
+## 7. Tiêu chí chấp nhận
+- AC-02-01: Nhập yêu cầu "Thêm validate email", chọn `implement`, bấm Bắt đầu → session có `request` đúng, `workflowId = implement`, tiêu đề "Thêm validate email", workflow chạy tới bước đầu tiên mà không cần thao tác thêm.
+- AC-02-02: Workflow test `fix-ticket` có tham số `ticket` (`pattern: ^[A-Z]+-[0-9]+$`), nhập `abc` → lỗi ở trường `ticket`, nút Bắt đầu vô hiệu, không tạo session.
+- AC-02-03: Workflow `implement-each`, tham số `items` dán `auth, billing` + xuống dòng + `report` → `params.items = ["auth","billing","report"]`.
+- AC-02-04: Workflow `input.request: required`, ô yêu cầu trống → không tạo được; workflow `input.request: none` → ô yêu cầu ẩn.
+- AC-02-05: Workflow `workspace: worktree`, không có project → nút Bắt đầu bị vô hiệu, có lý do.
+- AC-02-06: Xem trước hiển thị agent/model **giống hệt** giá trị ghi trong snapshot của session vừa tạo.
+- AC-02-07: `session.create` với key tham số không khai báo → lỗi `invalid_input`, không bỏ qua im lặng.
+- AC-02-08: `validateSessionInput` cho cùng kết quả ở UI và `aidev-cli` (test dùng chung).
+- AC-02-09: Mở lại hộp thoại trong cùng project → workflow mặc định là workflow dùng lần trước.
+- AC-02-10: Bật gợi ý Jev, decision-fake trả `implement` 0.95 → hiện chip gợi ý, workflow đang chọn **không** đổi, không session nào được tạo. Trả 0.6 → không hiện chip.
+- AC-02-11: Toàn bộ hộp thoại thao tác được chỉ bằng bàn phím (NFR-09).
+- AC-02-12: `main` local cũ hơn `origin/main` → Xem trước hiện base `origin/main @ <sha mới>`; chọn "base local" → hiện `main @ <sha cũ>` và nhãn "cấu hình khác bản nhóm" nếu `.aidev/` khác.
+- AC-02-13: Project "cần tin cậy lại" → nút Bắt đầu vô hiệu, lý do có link mở màn tin cậy lại.
+- AC-02-14: Trần token 2M, đặt budget 1M trong Xem trước → snapshot session có budget 1M; đặt 3M → lỗi tại trường budget, nút Bắt đầu vô hiệu, không tạo session.
+
+## 8. Câu hỏi mở
+- (Đã chốt khi duyệt) Đặt budget trong hộp thoại: có, trong phần Xem trước, chỉ được thấp hơn hoặc bằng trần (R6b).
+- (Để sau) "Workflow yêu thích" ghim đầu danh sách: xem lại khi số workflow > 10; ghi trong `ideas.md`.

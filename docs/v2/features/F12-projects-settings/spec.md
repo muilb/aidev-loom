@@ -1,0 +1,175 @@
+# F12 — Màn Projects và màn Settings
+Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+
+## 1. Mục tiêu
+Hai màn tách bạch (F16):
+- **Projects**: mọi thứ thuộc **một project** — đăng ký, tin cậy, sức khoẻ (base, danh tính, ràng buộc nhóm), checks, workflows, memory, agent và bảo mật theo project, repo lớn.
+- **Settings**: chỉ cài đặt **cấp app** — ngôn ngữ, provider và agent mặc định theo vai trò, Jev, giới hạn song song và ngân sách, bảo mật cấp app, mức cô lập.
+
+Quy tắc: giá trị theo project chỉ sửa ở màn Projects; Settings chỉ sửa giá trị mặc định cấp app và hiện chú thích "project X đang ghi đè" khi có.
+
+## 2. Phạm vi
+- Trong: màn **Projects** (danh sách + chi tiết theo tab, §4.1); màn **Settings** › Chung, › Agent, › Jev, › Giới hạn, › Bảo mật (§4.2–4.5).
+- Ngoài: quản lý API key trong app (chỉ đọc từ env / phiên đăng nhập CLI), đồng bộ cài đặt giữa máy.
+
+## 3. User story
+- Là người dùng mới, tôi thêm thư mục repo, app cho biết repo có hợp lệ không và có cấu hình `.aidev/` gì.
+- Là người dùng, tôi đặt reviewer mặc định là Codex và trần 1 triệu token mỗi session.
+
+## 4. Hành vi
+**Theo phase:**
+- Phase 1: R1 (kiểm gốc repo; cảnh báo danh tính, remote), R2, R3 (tên, branch base), R4, R5 (chỉ Claude), R6, R7, R10, R12, R13, R14, R22 (badge "thiếu danh tính"), R23 (tab Tổng quan, tab Agent), R24.
+- Phase 2: R2b, R2c, R3b–R3d, R6b, R6c, R8, R9, R11, R14b, R15–R21 và các tab còn lại của R23.
+
+Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu tới.
+
+### 4.1 Màn Projects
+- R1. Thêm project: chọn thư mục (hộp thoại OS) → kiểm tra: là gốc repo git, có ≥ 1 commit, không trùng. Lỗi hiện rõ lý do.
+  - Kiểm thêm (cảnh báo, sửa được sau): có `user.name` / `user.email` (thiếu → chưa tạo được session ghi code, F10 R4); có remote `origin` và branch mặc định của remote; repo dùng LFS thì có `git lfs`; có submodule; xác định được namespace `<user>` (F10 R1).
+  - Fetch branch mặc định một lần để đọc cấu hình nhóm (02 §3.9).
+- R2. Màn xác nhận khi thêm: liệt kê cấu hình đọc từ commit cấu hình (`checks.yaml`, `policy.yaml`, `guards.yaml`, `project.yaml`, workflows) và **toàn bộ lệnh** sẽ chạy trên máy (check `run` / `setup`, guard `run`), cảnh báo "các lệnh này sẽ chạy trên máy bạn" — người dùng bấm "Tin cậy project này". App lưu `commandsHash` = hash của tập lệnh đã tin cậy.
+- R2b. **Tin cậy lại** (INV-21): mỗi lần đọc commit cấu hình (fetch, tạo session), tập lệnh có hash khác `commandsHash` → project chuyển "cần tin cậy lại".
+  - Không tạo được session mới cho project đó (lỗi `trust_required`); session đang chạy không bị ảnh hưởng (chạy theo snapshot với lệnh đã tin cậy).
+  - Màn tin cậy lại hiện diff lệnh: thêm / đổi / bỏ, kèm file, commit và tác giả commit gần nhất đổi file đó (`git log -1`).
+  - Bấm "Tin cậy" → cập nhật `commandsHash`, event `trust_granted`. Chỉ qua command UI (INV-10).
+- R2c. **Ràng buộc nhóm** (`.aidev/project.yaml`, 02 §12.1): tab Ràng buộc nhóm hiện các ràng buộc đang áp và nguồn (bản nhóm / bản local). Điều khiển bị ràng buộc (bật Jev, chọn provider, `readScope`, `allowUnscopedProviders`) bị khoá, nhãn "nhóm quy định". `requires` không thoả → banner "cần cập nhật aidev", không tạo được session.
+- R3. Chi tiết project: tên hiển thị, branch base mặc định (mặc định: branch mặc định của remote; session dùng `origin/<branch>`, F10 R1), biến env cho phép truyền vào check/agent (chỉ tên biến, không lưu giá trị), override agent theo role (tab Agent), tab Checks (self-test F08), tab Workflows (F05, chỉ đọc).
+- R3b. Tab Memory của project (F15): bật/tắt memory, `k` / `max_tokens` mặc định, mở màn Memory. Cảnh báo khi `CLAUDE.md` / `AGENTS.md` > 8 KB (F15 R1).
+- R3c. **Danh tính trong nhóm**: hiện namespace `<user>` (đổi được, slug ≤ 20 ký tự) và danh tính git đang dùng cho commit (chỉ xem; sửa bằng `git config`). Thiếu danh tính → cảnh báo đỏ.
+- R3d. **Repo lớn**: `sparse` (danh sách thư mục cone mode, F10 R1d); dung lượng worktree của project và thư mục cache dùng chung (F08 R1b); thời gian tạo worktree gần nhất; nút "Dọn worktree" và "Dọn branch trên remote" (F10 R9, chỉ namespace của mình).
+- R4. Xoá project: chỉ gỡ khỏi app; session cũ vẫn xem được (hiện "project đã gỡ"); không xoá repo/worktree.
+- R22. **Danh sách project** (sidebar của màn Projects, F16): tên, đường dẫn, số session đang chạy / chờ, và **badge sức khoẻ** (`projects.health`):
+  - ⚠ cần tin cậy lại (R2b) · ⚠ cần cập nhật aidev (`requires`, R2c) · ⚠ base có thể cũ (fetch lỗi, F10 R1c) · ⚠ thiếu danh tính git (R3c) · ⓘ cấu hình local khác bản nhóm.
+  - Cùng dữ liệu badge dùng cho thư mục project trong cây session (F01 R3b).
+  - Nút "+ Thêm project" (R1).
+- R23. **Chi tiết project theo tab**:
+
+  | Tab | Nội dung |
+  |---|---|
+  | Tổng quan | Đường dẫn, remote, branch base mặc định, lần fetch cuối + nút Fetch lại, danh tính git + namespace `<user>` (R3c), trạng thái tin cậy + nút Tin cậy lại (R2, R2b), `requires`, biến env cho phép (R3) |
+  | Checks | Danh sách check ở commit cấu hình, `shared_cache`, Self-test (F08 R7) |
+  | Workflows | Workflow của project (chỉ đọc, F05) |
+  | Memory | Bật/tắt, `k` / `max_tokens` (R3b), mở màn Memory |
+  | Agent | Ghi đè chuỗi agent theo vai trò và vai trò của project (R6b, R6c), kết quả resolve thực tế (R7), Jev theo project (R19) |
+  | Bảo mật | `readScope` / `readAllow` (R15), `allowUnscopedProviders` (R16), guard và policy của project (R11, R17) |
+  | Ràng buộc nhóm | `.aidev/project.yaml` đang áp và nguồn (R2c) |
+  | Repo lớn | `sparse`, dung lượng, dọn worktree / branch trên remote (R3d) |
+
+- R24. Mở màn Projects từ thanh icon, từ `⚙` / ⚠ trên thư mục project trong cây (F01 R3b) hoặc từ thanh trạng thái (F16 R7) → mở đúng project và đúng tab liên quan.
+
+### 4.2 Settings › Agent và provider
+- R5. Danh sách provider lấy từ **registry** (01 §3.3), không cứng trong UI. Mỗi provider: tên, phiên bản SDK, vai trò hỗ trợ, trạng thái đăng nhập (không tốn token, quy tắc PoC D-60): `ok` / `chưa đăng nhập` / `không rõ`, kèm hướng dẫn đăng nhập bằng CLI (`manifest.auth.loginHint`). Không hiển thị giá trị key. v1: Claude, Codex — phase 1 chỉ có Claude, Codex từ phase 2 (F04 R6, F06).
+- R6. **Agent theo vai trò** (`implementer`, `reviewer`, `planner`, `assistant`): mỗi vai trò là một **danh sách ưu tiên các cặp provider + model** (01 §3.3).
+  - Mỗi dòng gồm provider, model, effort, và biểu tượng trạng thái: dùng được / chưa đăng nhập / model không có / bị chặn bởi `readScope`.
+  - Thêm, xoá, kéo đổi thứ tự được.
+  - Chỉ liệt kê cặp thoả năng lực vai trò (v1: implementer chỉ có model Claude; reviewer chỉ model có `structuredOutput`).
+  - Danh sách model lấy từ `listModels()` của provider. Model ngoài danh sách nhập tay được, kèm nút "Kiểm tra model" (gọi thử, tốn token, hỏi xác nhận).
+  - Mặc định theo bảng 01 §3.3.
+- R6b. Reviewer có thêm `diversity` (`model` mặc định | `provider` | `none`, đặt `none` phải xác nhận) và `onUnavailable` (`fail` mặc định | `next`). Project ghi đè được cả chuỗi — sửa ở màn Projects › tab Agent; Settings hiện chú thích "project X đang ghi đè".
+- R6c. **Vai trò tuỳ chỉnh** (01 §3.3): nút "Thêm vai trò" ở Settings › Agent.
+  - Nhập id (`[a-z][a-z0-9-]{1,30}`, không trùng vai trò gốc hay vai trò khác), nhãn (VI/JA), mô tả, chọn **vai trò gốc** (`base`), chuỗi agent (bỏ trống = dùng chuỗi của base), `diversity` (chỉ khi base là `reviewer`), `onUnavailable`.
+  - Ô chọn agent áp cùng lọc năng lực như vai trò gốc (base `implementer` không có Codex).
+  - Hiển thị lồng dưới vai trò gốc của nó, kèm số workflow đang dùng vai trò.
+  - Đổi `base` sau khi tạo: không cho; phải xoá và tạo lại. Xoá vai trò đang được workflow dùng → cảnh báo kèm danh sách workflow sẽ lỗi validate.
+  - Vai trò của project đọc từ `.aidev/roles.yaml` ở commit cấu hình: chỉ xem, có nhãn "project"; cùng id với vai trò app → nhãn "ghi đè". File có thay đổi chưa commit → cảnh báo "chưa commit".
+- R7. Hiển thị **kết quả resolve thực tế** (`agents.resolve({projectId})`) cho một project được chọn:
+  - mục được chọn cho từng vai trò, gồm cả vai trò tuỳ chỉnh;
+  - lý do bỏ qua từng mục đứng trước nó.
+
+  Nhờ vậy UI không bao giờ hiển thị khác cái chạy thật.
+
+### 4.3 Settings › Giới hạn
+- R8. `maxParallel` (1–8), `maxPerProject` (1–8), và theo provider `maxConcurrent` (1–8, mặc định 2): số lượt agent của provider đó chạy cùng lúc trên mọi session (02 §5). Hiển thị số lượt đang chạy / đang chờ của từng provider và số lần bị 429 trong 24 giờ để người dùng chỉnh.
+- R9. Budget mặc định + trần cho workflow và cho chat: token, lượt agent, phút. Workflow không đặt được vượt trần. Token tính theo quy tắc 02 §14.2 (cache đọc tính 10 %); màn hình hiện riêng từng loại token.
+
+### 4.4 Settings › Bảo mật
+- R10. Hiển thị mức cô lập đang dùng (v1: **Mức A**) với giải thích ngắn: ngăn được gì, không ngăn được gì (README §9), và quy tắc sử dụng. Chưa có lựa chọn mức khác ở v1.
+- R11. Danh sách đường dẫn bảo vệ mặc định (chỉ đọc). Policy của project xem ở màn Projects › tab Bảo mật.
+- R12. Nút "Xuất gói chẩn đoán" (01 §11).
+- R15. **Phạm vi đọc** (02 §7.3): `readScope` cấp app (mặc định `worktree`); project ghi đè ở màn Projects › tab Bảo mật; `readAllow` theo project (chọn thư mục, chỉ đọc). Hiển thị danh sách nhạy cảm built-in (chỉ xem, không tắt). Đổi sang `unrestricted` → hỏi xác nhận, ghi event `settings_changed`.
+- R16. `allowUnscopedProviders` theo project: cho phép dùng provider không ép được phạm vi đọc (v1: Codex) khi `readScope: worktree`. Mặc định tắt; bật → hỏi xác nhận kèm giải thích.
+- R17. **Guard hook**: danh sách guard cấp app (thêm / sửa / xoá / bật-tắt / đổi thứ tự: tên, `match.tools`, lệnh `run`, timeout) + danh sách guard của project (đọc từ `.aidev/guards.yaml` ở commit cấu hình, hợp với bản nhóm, chỉ xem). Nút **"Thử guard"**: chọn tool + nhập input mẫu → hiển thị quyết định của từng tầng (profile → nhạy cảm → readScope → từng guard) và thời gian chạy. Guard chạy chậm > 300 ms → cảnh báo.
+
+### 4.4b Settings › Jev (quyết định — F14)
+- R18. Settings › **Jev**:
+  - profile endpoint (`TypeSafe trực tiếp` | `AIML API`), tên biến env chứa khoá (mặc định `TYPESAFE_API_KEY`);
+  - model ghim (danh sách từ `GET /v1/models` khi có khoá, kèm nhãn alias);
+  - timeout (5–30 s, mặc định 15);
+  - trần số lần gọi mỗi session (mặc định 50).
+
+  Trạng thái kết nối lấy từ `decisions.status()`, không tốn token, không hiện giá trị khoá. Bảng usage Jev theo ngày/tháng (lần gọi, token vào).
+- R19. Theo project (màn Projects › tab Agent):
+  - `decisions: on | off` (mặc định **off**). Bật → hộp xác nhận nêu rõ *dữ liệu gửi đi* (mô tả task, diff, finding, đã che secret) và *host nhận* (theo profile).
+  - `decisions.shadow`: Jev vẫn được hỏi và ghi lại, nhưng mọi quyết định đi theo `on_uncertain`.
+  - "Gợi ý workflow bằng Jev" trong hộp thoại Session mới (F02 R10), mặc định tắt.
+- R20. **"Thử câu hỏi"**: ô state + chọn loại câu hỏi + phương án → gửi thật (hỏi xác nhận vì tốn token).
+  - Hiển thị xác suất từng phương án, quyết định theo ngưỡng đang đặt, model thực tế, độ trễ, token.
+  - Có mẫu sẵn cho từng điểm built-in.
+- R21. Danh sách điểm built-in (F14 §4.4): ngưỡng hiện hành (chỉ xem, đổi bằng ADR), tỉ lệ tự quyết / lên người trong 30 ngày, nút mở danh sách quyết định gần đây (`decisions.list`).
+
+### 4.5 Settings › Chung
+- R13. Ngôn ngữ giao diện: **Tiếng Việt / 日本語** (mặc định theo ngôn ngữ Windows; khác hai ngôn ngữ này → Tiếng Việt), đổi có hiệu lực ngay không cần khởi động lại. Giao diện sáng/tối/theo hệ thống, thông báo OS, "Hiện nhãn dưới icon" của thanh icon (F16 R2, mặc định tắt), "Khi đóng cửa sổ: thu xuống khay / thoát app" (F16 R17, mặc định thu xuống khay).
+- R14. Ngôn ngữ giao diện không đổi ngôn ngữ agent trả lời; prompt của workflow tự quyết định (có thể dùng `{{app.locale}}` trong template nếu muốn agent trả lời theo ngôn ngữ giao diện).
+- R14b. **Dọn dữ liệu**: dung lượng theo loại (transcript, file phiên SDK, worktree, cache check); số ngày nén / xoá (F13 R9); nút "Dọn ngay" có xem trước.
+
+## 5. Giao diện
+Màn **Projects**:
+```
+┌ Projects        [+] ┬─ web-shop ────────────────────────────────────────────┐
+│ ▸ web-shop       ⚠  │ Tổng quan · Checks · Workflows · Memory · Agent ·      │
+│   2 chạy · 1 chờ    │ Bảo mật · Ràng buộc nhóm · Repo lớn                    │
+│ ▸ api-server        │───────────────────────────────────────────────────────│
+│                     │ ⚠ Cần tin cậy lại: lệnh check `unit` đã đổi            │
+│                     │   (commit 3f2a1c9 của an.nguyen)      [Xem và tin cậy] │
+│                     │ Remote   origin · base mặc định main                   │
+│                     │ Base     origin/main @ 9c1e2d4 · fetch 2 phút trước    │
+│                     │ Danh tính  Lê Bá Mùi <…> · namespace aidev/mui/        │
+│                     │ Ràng buộc nhóm  Jev: cấm · provider: claude            │
+└─────────────────────┴───────────────────────────────────────────────────────┘
+```
+Màn **Settings**: danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật), nội dung phải.
+
+Cả hai màn: thay đổi lưu khi bấm "Lưu" của từng nhóm; hiện "áp dụng cho session mới".
+
+## 6. Dữ liệu và API
+- Bảng `projects`, `settings`. Query `projects.list`, `projects.health({projectId?})` (badge R22, dùng chung với F01, F16). Command `project.register / update / remove / trust / fetch`, `settings.update` (schema `.strict()`, giới hạn giá trị); command `role.save / role.remove` (vai trò cấp app); query `roles.list({projectId?})` (app + project, có nhãn nguồn), `providers.status`, `agents.resolve({projectId})`, `isolation.status`, `decisions.status`, `decisions.list`; command `decision.test`.
+
+## 7. Tiêu chí chấp nhận
+- AC-12-01: Thêm thư mục con của repo (không phải gốc) → lỗi "không phải thư mục gốc repo", hiện đường dẫn gốc đúng.
+- AC-12-02: Project chưa bấm "Tin cậy" → không tạo được session có bước `check`.
+- AC-12-03: Đổi reviewer mặc định → session tạo sau dùng giá trị mới; session đang chạy không đổi.
+- AC-12-04: `settings.update` với key lạ → `invalid_input`.
+- AC-12-05: `maxParallel: 0` hoặc `9` → bị từ chối.
+- AC-12-06: Trạng thái đăng nhập không bao giờ trả giá trị key (test với env có key giả).
+- AC-12-07: Workflow đặt budget vượt trần → lỗi validate khi tạo session.
+- AC-12-08: `agents.resolve` cho kết quả giống snapshot của session mới tạo (cùng đầu vào).
+- AC-12-09: Chọn 日本語 → mọi màn hình hiển thị tiếng Nhật ngay; CI kiểm tra `ja.json` và `vi.json` có đủ mọi khoá đang dùng.
+- AC-12-10: Ô chọn implementer không liệt kê Codex (registry: `write: false`).
+- AC-12-11: Đổi `readScope` sang `unrestricted` → có hộp xác nhận, event `settings_changed` ghi giá trị cũ và mới.
+- AC-12-12: "Thử guard" với `Read C:\Users\<user>\.ssh\id_rsa` → tầng "nhạy cảm" deny, các guard sau không chạy.
+- AC-12-13: Guard project trong `.aidev/guards.yaml` chưa commit → không có hiệu lực, Settings hiển thị cảnh báo "chưa commit".
+- AC-12-14: Không có biến `TYPESAFE_API_KEY` → Settings › Jev hiện "chưa có khoá" kèm hướng dẫn; có khoá sai → "khoá sai" (từ 401 của `GET /v1/models`); không lần kiểm tra nào tốn token.
+- AC-12-15: Bật `decisions` cho project → có hộp xác nhận nêu host nhận dữ liệu; event `settings_changed` ghi giá trị cũ/mới.
+- AC-12-16: `decisions.shadow: on` → session gọi Jev (có bản ghi) nhưng mọi `decide` đi theo `on_uncertain`.
+- AC-12-17: Giá trị khoá Jev không xuất hiện trong DB, log, gói chẩn đoán, env của process agent (test với khoá giả).
+- AC-12-18: Không đăng nhập Codex → Settings › Agent hiện `codex` trong chuỗi reviewer với trạng thái "chưa đăng nhập", và `agents.resolve` chọn model Claude kế tiếp khác model của implementer.
+- AC-12-19: Đặt chuỗi reviewer rỗng hoặc toàn mục không dùng được → Settings cảnh báo ngay; tạo session có bước review → lỗi `validation_failed` chỉ rõ vai trò.
+- AC-12-20: Tạo vai trò `tester` (base `implementer`, chuỗi rỗng) → `agents.resolve` cho `tester` cùng kết quả với `implementer`; ô chọn agent của `tester` không có Codex.
+- AC-12-21: `.aidev/roles.yaml` khai báo lại `security-reviewer` của app với `base: implementer` → lỗi cấu hình hiển thị ở Settings và khi tạo session (không đổi được `base`); khai báo `chain` khác, giữ base → dùng chuỗi của project.
+- AC-12-22: Workflow có bước `review` dùng `role: tester` (base `implementer`) → lỗi validate 02 §3.8 quy tắc 8.
+- AC-12-23: Sửa chuỗi của vai trò tuỳ chỉnh khi session đang chạy dùng nó → session đó vẫn theo snapshot cũ.
+- AC-12-24: `maxConcurrent` của claude = 2, 4 session cùng tới bước agent Claude → không lúc nào quá 2 lượt Claude chạy; 2 lượt còn lại hiện "Chờ lượt claude" và chạy theo thứ tự tới. `provider-fake` trả 429 kèm `retryAfterMs: 5000` → bước chờ 5 s rồi chạy lại, không `failed`, có event `agent_rate_limited`.
+- AC-12-25 (INV-21): Đồng đội commit đổi `run` của check `unit` lên `origin/main`; dev fetch → project "cần tin cậy lại", tạo session lỗi `trust_required`, màn tin cậy lại hiện lệnh cũ/mới + tác giả; tin cậy xong → tạo được, có event `trust_granted`.
+- AC-12-26: `origin/main` có `.aidev/project.yaml` với `restrict.decisions: deny` → ô bật Jev bị khoá, nhãn "nhóm quy định"; branch local xoá file đó → ràng buộc vẫn áp (hợp với bản nhóm).
+- AC-12-27: `requires: ">=99.0"` → banner cần cập nhật, không tạo được session cho project; project khác không bị ảnh hưởng.
+- AC-12-28: `restrict.providers: [claude]` → `agents.resolve` bỏ qua `codex/*` với lý do `team_restricted`.
+- AC-12-29: Ghi đè chuỗi reviewer ở Projects › web-shop › Agent → Settings › Agent hiện chú thích "web-shop đang ghi đè"; Settings không có ô sửa giá trị theo project nào.
+- AC-12-30: Bấm ⚠ trên thư mục project trong cây session → màn Projects mở đúng project, đúng tab chứa lý do ⚠ đầu tiên.
+- AC-12-31: Thêm repo không có `user.email` và không có remote `origin` → thêm được, kèm 2 cảnh báo; project có badge "thiếu danh tính"; tạo session workflow có bước ghi file → bị chặn có lý do (F02 R7); tạo chat → được.
+- AC-12-32: Namespace `<user>` nhập `Lê Bá Mùi` → gợi ý slug `le-ba-mui`; nhập chuỗi > 20 ký tự hoặc có `/`, khoảng trắng → lỗi tại trường, không lưu.
+- AC-12-33: "Kiểm tra model" với model nhập tay → hộp xác nhận "lần kiểm tra này tốn token" trước khi gọi; huỷ → không có lượt gọi nào.
+- AC-12-34: Dọn dữ liệu: "Dọn ngay" hiện xem trước số mục và dung lượng theo loại; xác nhận → xoá đúng các mục đó, có event `data_cleanup`; session đã ghim không nằm trong danh sách.
+
+## 8. Câu hỏi mở
+- (Để sau) Mức cô lập theo từng project: phase 5, khi có mức B/C.
+- (Đã chốt khi duyệt) Thuật ngữ tiếng Nhật: chuyển thành việc của phase 1 — tạo `docs/glossary.md` (VI / JA / EN); một người dùng tiếng Nhật do Owner chỉ định duyệt bảng này trước buổi demo phase 1.

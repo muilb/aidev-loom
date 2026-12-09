@@ -1,0 +1,751 @@
+# 02 — Spec khung hệ thống (framework spec)
+
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
+
+## 1. Thuật ngữ
+
+| Thuật ngữ | Định nghĩa |
+|---|---|
+| **Project** | Một thư mục gốc của repo git đã đăng ký |
+| **Session** | Một lần chạy một workflow (kể cả chat) với một yêu cầu. Có thể thuộc project hoặc không; có thể có session cha |
+| **Yêu cầu (request)** | Văn bản tự do người dùng nhập khi tạo session — đầu vào chính, workflow đọc qua `{{session.request}}` |
+| **Chat** | Session của workflow built-in `chat` (một bước agent tương tác) |
+| **Workflow** | Định nghĩa YAML: tiêu đề, mô tả, đầu vào (yêu cầu, tham số), danh sách bước. Người dùng **chọn** workflow khi tạo session (F02); workflow không phải là lệnh gõ |
+| **Step** | Một mục trong workflow, có `id` duy nhất, dùng một step type |
+| **Step type** | Component thực thi một loại bước (`agent`, `check`, …) |
+| **Step run** | Một lần thực thi một step (bước được thử lại → nhiều step run) |
+| **Agent provider** | Adapter tới một SDK agent (Claude, Codex, Fake) |
+| **Role** | Vai trò agent trong workflow. 4 **vai trò gốc** cố định (`implementer`, `reviewer`, `planner`, `assistant`) quyết định quyền và năng lực; **vai trò tuỳ chỉnh** (`tester`, `security-reviewer`, …) khai báo thêm, kế thừa một vai trò gốc qua `base` và chỉ khác chuỗi agent + nhãn (01 §3.3) |
+| **Tool profile** | Tập tool + mức quyền agent được dùng trong một bước |
+| **Check** | Script kiểm tra theo contract exit code + JSON |
+| **Finding** | Một vấn đề do check / review / policy báo ra; có định danh ổn định qua các vòng (`fingerprint`) và vòng đời riêng (§10.3) |
+| **Vòng (iteration)** | Một lượt "làm → kiểm tra" của session; tăng mỗi lần workflow nhảy lùi để sửa (§2.3) |
+| **Policy** | Tập quy tắc hậu kiểm trên diff đã commit |
+| **Approval** | Điểm chờ người quyết định (duyệt / từ chối / trả lời) |
+| **Workspace** | Thư mục làm việc của session: git worktree hoặc không có |
+| **Snapshot** | Bản đóng băng của workflow + policy + cấu hình agent lúc session bắt đầu |
+| **Budget** | Giới hạn token / lượt / thời gian của session |
+| **Decision provider** | Adapter tới một model *quyết định* (v1: Jev của TypeSafe, Fake): chọn trong tập phương án đã khai báo, trả xác suất |
+| **Decision point** | Chỗ engine hoặc workflow hỏi decision provider: điểm built-in (danh sách đóng, F14 §4.4) hoặc step `decide` |
+| **Memory** | Tri thức của dự án (quy ước, quyết định, bẫy, cách làm): kho nhóm `.aidev/memory/` trong repo + memory cá nhân trên máy. Có index; mỗi bước agent chỉ nhận các mục liên quan dạng tóm tắt (F15) |
+| **Decision** | Một lần quyết định: câu hỏi, xác suất, ngưỡng, nhãn kết quả, nguồn (`jev` \| `human` \| `default` \| `memo`) |
+
+## 2. Mô hình session
+
+### 2.1 Trường chính
+`id` (ULID), `seq` (số thứ tự hiển thị, duy nhất toàn app), `title`, `projectId?`, `parentId?`, `workflowRef` (id + hash snapshot), `request?` (yêu cầu, ≤ 20 000 ký tự), `params` (JSON đã validate), `state`, `stateReason?`, `resumable`, `currentStepId?`, `iteration` (vòng hiện tại, bắt đầu 1), `budget`, `usage`, `pinned`, `archived`, `createdAt`, `updatedAt`, `endedAt?`.
+
+### 2.2 Trạng thái session (cố định, 7 state)
+
+```
+ create ──▶ queued ──(slot + lease)──▶ running ──▶ succeeded
+              ▲                          │  │  │
+              │                          │  │  └──▶ failed ──(resume, nếu resumable)──┐
+              │                          │  └─────▶ paused ──(resume)────────────────┤
+              │                          └────────▶ waiting ──(đã trả lời / con xong)─┤
+              └──────────────────────────────────────────────────────────────────────┘
+ cancel: queued | running | waiting | paused ──▶ cancelled
+```
+
+| Từ \ Tới | queued | running | waiting | paused | succeeded | failed | cancelled |
+|---|---|---|---|---|---|---|---|
+| (mới) | ✔ create | | | | | | |
+| queued | | ✔ scheduler | | | | ✔ lỗi chuẩn bị | ✔ |
+| running | | | ✔ | ✔ | ✔ | ✔ | ✔ |
+| waiting | ✔ đã trả lời / con xong | | | | | ✔ hết hạn / từ chối | ✔ |
+| paused | ✔ resume | | | | | | ✔ |
+| failed | ✔ resume (nếu `resumable`) | | | | | | |
+| succeeded, cancelled | | | | | | | |
+
+- Bảng trên là **toàn bộ** chuyển trạng thái hợp lệ (`INV-01`). Kernel kiểm tra bằng một hàm duy nhất `assertTransition`.
+- `waiting` có `waitingFor`: `approval` | `input` | `children`. Hết chờ → session về `queued` và đi qua scheduler như mọi session (không có đường tắt giữ chỗ — tránh deadlock của PoC).
+- `failed` có `stateReason` thuộc danh sách đóng (§13).
+
+### 2.3 Trạng thái step run
+`pending → running → passed | failed | skipped | cancelled`. Step run không quay lại; thử lại = step run mới (`attempt + 1`).
+
+Mỗi step run ghi **vì sao nó chạy** (`cause`):
+- `start`: lần đầu theo thứ tự;
+- `goto`: do `on_fail.goto` từ một bước trượt;
+- `request_changes`: người bấm "Yêu cầu sửa";
+- `resume`;
+- `retry_transient`: lỗi tạm thời.
+
+Kèm `cause_step_run_id` = step run gây ra lần chạy này. **Vòng** (`iteration`) của session bắt đầu từ 1 và tăng mỗi lần có `goto` lùi hoặc `request_changes`. Mọi step run chạy sau đó mang số vòng mới. UI nhóm lịch sử theo vòng (F03 R12).
+
+### 2.4 Quan hệ cha – con
+- Session con được tạo **chỉ** bởi step `fanout` (F11) hoặc thao tác "Fork" của người dùng (F03).
+- Cha ở `waiting(children)` **không** giữ slot thực thi (`INV-05`).
+- Huỷ cha → huỷ mọi con chưa kết thúc (hỏi xác nhận ở UI).
+
+### 2.5 Resume
+- Chỉ session `failed` có `resumable = true` hoặc `paused`.
+- Input: `fromStepId?` (mặc định = bước đang dở; chỉ được chọn bước đó hoặc một bước **đứng trước** nó), `note?` (đưa vào prompt của bước agent kế tiếp), `budget?` (chỉ tăng).
+- Worktree giữ nguyên; HEAD phải trùng commit cuối engine đã ghi nhận, nếu không → `conflict` (người dùng chọn "chạy lại từ đầu" = session mới).
+- Resume = session về `queued` (đi qua scheduler như mọi session); không có đường chạy tắt.
+
+## 3. Workflow DSL
+
+### 3.1 Ví dụ
+```yaml
+# workflows/implement.yaml   (workflow built-in — workflow mẫu của phase 2)
+schema: aidev/workflow@1
+id: implement
+title: Thực hiện một thay đổi
+description: Lập plan, sửa code, kiểm tra, chờ duyệt, tạo PR
+input:
+  request: required               # người dùng nhập yêu cầu, ví dụ "Thêm validate email cho form đăng ký"
+params:
+  approvePlan:
+    type: boolean
+    default: false
+    label: Duyệt plan trước khi code
+workspace: worktree               # none | worktree
+budget: { tokens: 2_000_000, minutes: 60 }
+steps:
+  - id: plan
+    uses: agent
+    with: { role: planner, profile: read-only, prompt_file: prompts/plan.md }
+  - id: approve-plan
+    uses: approval
+    when: params.approvePlan
+    with: { title: "Duyệt plan", show: [plan], on_changes: plan }
+  - id: code
+    uses: agent
+    with:
+      role: implementer
+      profile: workspace-write
+      prompt_file: prompts/implement.md   # dùng {{session.request}}, {{steps.plan.output.finalText}}
+  - id: commit
+    uses: git.commit
+    with: { message: "{{session.title}}" }
+  - id: test
+    uses: check
+    with: { checks: [unit] }
+    on_fail: { goto: code, max_attempts: 3, feedback: findings }
+  - id: approve
+    uses: approval
+    with: { title: "Duyệt thay đổi", show: [diff, checks, memory] }
+  - id: pr
+    uses: git.pr
+```
+
+### 3.2 Trường cấp workflow
+
+| Trường | Bắt buộc | Mô tả |
+|---|---|---|
+| `schema` | ✔ | `aidev/workflow@1` |
+| `id` | ✔ | `[a-z0-9-]{2,40}`, duy nhất trong phạm vi nạp |
+| `title`, `description` | `title` ✔ | Hiển thị |
+| `input.request` | — | `required` \| `optional` (mặc định) \| `none` — có cần yêu cầu tự do không; `label`, `help` tuỳ chọn cho ô nhập |
+| `params` | — | Map tên → khai báo tham số bổ sung (§3.4) |
+| `workspace` | — | `worktree` (mặc định nếu có bước ghi) / `none` |
+| `budget` | — | Ghi đè ngân sách mặc định, không vượt trần của app (§14) |
+| `policy` | — | Tên policy bổ sung (chỉ được **thêm** quy tắc, không bớt) |
+| `steps` | ✔ | 1–30 bước |
+
+### 3.3 Trường cấp bước
+
+| Trường | Mô tả |
+|---|---|
+| `id` | Duy nhất trong workflow |
+| `uses` | Tên step type đã đăng ký |
+| `with` | Cấu hình, validate theo `configSchema` của step type |
+| `when` | Điều kiện chạy (§3.6). Sai → bước `skipped` |
+| `on_fail` | `stop` (mặc định) \| `continue` \| `{ goto: <id trước đó>, max_attempts: n, feedback: findings\|none }` |
+| `timeout` | Phút; mặc định theo step type |
+
+### 3.4 Tham số
+Kiểu: `string`, `integer`, `boolean`, `enum` (`values`), `list` (`items: string`, nhập tách bằng dấu phẩy hoặc xuống dòng). Thuộc tính: `required`, `default`, `pattern`, `label`, `help`. Form ở F02 sinh tự động từ khai báo này. Tham số dành cho dữ liệu có cấu trúc (mã ticket, danh sách đối tượng, cờ); mô tả việc cần làm luôn nằm ở yêu cầu (`session.request`).
+
+### 3.5 Template
+- Cú pháp **duy nhất**: `{{ đường.dẫn }}` — chỉ tra cứu, không biểu thức, không gọi hàm.
+- Gốc được phép: `params.*`, `steps.<id>.output.*`, `steps.<id>.status`, `session.request|title|seq|id|iteration`, `project.name`, `app.locale` (`vi` | `ja`), `item` / `index` (trong `fanout`).
+- Tra cứu không tồn tại → lỗi validate lúc lưu (nếu tĩnh) hoặc step `failed` với `template_error` (nếu động).
+
+### 3.6 Điều kiện `when`
+Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>` | `<đường.dẫn> == <literal>` | `<đường.dẫn> != <literal>`. Không có `and/or` ở v1 (dùng tham số boolean thay thế).
+
+### 3.7 Luồng điều khiển
+- Chạy tuần tự theo thứ tự khai báo.
+- `on_fail.goto` chỉ được nhảy **lùi** tới bước trước đó (không tạo vòng tiến).
+- Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
+- `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
+  - Danh sách finding đã đưa ghi vào `step_run_feedback`.
+  - Finding bị người bỏ qua (`dismissed`) không bao giờ được đưa lại.
+- Vòng đời finding (§10.3) do kernel quản lý. Step type `check`/`review`/`policy` chỉ **báo** finding; không step type nào tự đổi trạng thái finding.
+- Không có `parallel`/`join` tổng quát ở v1; song song chỉ qua `fanout`.
+
+### 3.8 Validate (PHẢI chạy ở cả editor, lúc lưu, lúc tạo session)
+1. Đúng JSON Schema (sinh từ zod trong `contracts`).
+2. `uses` tồn tại; `with` đúng `configSchema` của step type.
+3. `goto` trỏ tới bước đứng trước.
+4. Template tĩnh tham chiếu tham số/bước tồn tại; `steps.<id>` chỉ tham chiếu bước đứng trước.
+5. Có bước ghi file (`profile: workspace-write`) ⇒ `workspace: worktree`.
+6. Có `git.pr` ⇒ trước nó có ít nhất một `check` hoặc `review`, và kernel **tự chèn** bước `policy` ngay trước `git.pr` (không tắt được — `INV-08`).
+7. Giới hạn: ≤ 30 bước, ≤ 20 tham số, file ≤ 64 KB. Workflow được gọi trong `fanout.workflow` không chứa bước `fanout` (độ sâu 1, §14.1).
+8. `role` của mỗi bước phải là vai trò gốc hoặc vai trò tuỳ chỉnh đã khai báo (app hoặc `.aidev/roles.yaml` ở commit cấu hình, §3.9); vai trò gốc (`base`) phải hợp với bước: `profile: workspace-write` cần base `implementer`, `review` cần base `reviewer`, `chat` cần base `assistant`. Vai trò chưa khai báo → lỗi, không âm thầm dùng vai trò gốc.
+9. `output_schema` của step `agent` và schema output của `review` thuộc **tập con strict**: mọi khoá bắt buộc, khoá tuỳ chọn viết thành nullable, `additionalProperties: false` (ADR-003). Mục tĩnh trong `context.files` của `review` không khớp danh sách nhạy cảm (§7.3).
+
+### 3.9 Nguồn nạp, commit cấu hình và thứ tự ưu tiên
+Một repo có thể có nhiều dev cùng làm, mỗi người một bản aidev trên máy mình. Phần dùng chung của nhóm chỉ là remote git và thư mục `.aidev/` được commit.
+
+- **Commit cấu hình** của session = commit base của session (F10 R1): mặc định `origin/<baseBranch>` ngay sau khi fetch; HEAD của branch base local khi dev chọn base local hoặc repo không có remote; commit nguồn khi fork. **Mọi** cấu hình `.aidev/` (workflows, `checks.yaml`, `policy.yaml`, `guards.yaml`, `roles.yaml`, `project.yaml`, kho memory) đọc từ commit này, không bao giờ đọc working tree. Ngoài session (danh sách workflow, Settings) dùng commit cấu hình của branch base mặc định ở lần fetch gần nhất. Trong mọi tài liệu, "đọc từ HEAD" đối với `.aidev/` nghĩa là commit cấu hình.
+- **Cấu hình nhóm** = bản `.aidev/` ở `origin/<baseBranch>`. Khi commit cấu hình khác bản nhóm (base local, fork, branch tính năng):
+  - Loại **ràng buộc** (`policy.yaml`, `guards.yaml`, `project.yaml`) áp **hợp** của bản nhóm và bản ở commit cấu hình: bản local chỉ **thêm** được, không bớt được quy tắc của nhóm. Mục tiêu là dev không vô tình (hay cố ý, trên máy mình) tắt quy tắc nhóm chỉ bằng cách sửa file trên branch của mình.
+  - Loại **chức năng** (workflows, checks, roles, memory) theo commit cấu hình; UI hiện nhãn "cấu hình khác bản nhóm".
+  - Không có remote → không có cấu hình nhóm; chỉ dùng commit cấu hình.
+  - `teamConfigSha` được ghi vào snapshot (§3.10).
+- Thứ tự nạp workflow: `built-in` < `user` (`<AIDEV_HOME>/workflows/`) < `project` (`.aidev/workflows/`). Trùng `id` → nguồn sau ghi đè, UI hiển thị nhãn nguồn và cảnh báo ghi đè.
+- Kiểm soát trên máy dev bảo vệ **chính dev đó**; nhóm không dựa vào nó để tin một PR. Cổng của nhóm là CI + branch protection, có `aidev-cli verify` chạy lại policy trên PR (01 §6.5).
+
+### 3.9b Phiên bản schema
+- Mọi file `.aidev/*` có `schema: aidev/<loại>@<major>`. App khai báo danh sách major hỗ trợ cho từng loại.
+- Major app không hỗ trợ:
+  - loại chức năng (workflow, checks, roles, memory) → file đó bị bỏ qua, UI hiện "cần aidev hỗ trợ `<loại>@<major>`";
+  - loại ràng buộc (`policy`, `guards`, `project`) → **không tạo được session** cho project đó (không bao giờ âm thầm bỏ một ràng buộc mình không hiểu).
+- Trường lạ trong major đã biết → lỗi validate (schema `.strict()`), không đoán nghĩa.
+- `.aidev/project.yaml` có `requires` (dải semver, ví dụ `">=2.1"`); app không thoả → không tạo session cho project, hiện thông báo cập nhật app.
+
+### 3.10 Snapshot
+Khi tạo session: nội dung workflow đã resolve + prompt file tham chiếu + policy + định nghĩa các vai trò tuỳ chỉnh được dùng + kết quả resolve agent (§7.2) + tree hash của `.aidev/memory` ở base và cấu hình memory (F15 R25) + `teamConfigSha` và bộ ràng buộc nhóm đã áp (§3.9, §12.1) được băm SHA-256 và lưu vào `workflow_snapshots`. Session chạy **chỉ** theo snapshot; sửa file workflow không ảnh hưởng session đang chạy (`INV-04`).
+
+## 4. Contract step type
+
+```ts
+interface StepType<Config, Output> {
+  id: string;                               // 'agent', 'check', ...
+  configSchema: ZodType<Config>;
+  outputSchema: ZodType<Output>;
+  defaults: { timeoutMin: number; resumable: boolean; writes: boolean };
+  run(ctx: StepContext<Config>): Promise<StepResult<Output>>;
+}
+
+interface StepContext<C> {
+  config: C;                                // đã render template
+  session: SessionView; stepRunId: string; attempt: number; iteration: number;
+  cause: StepRunCause;                      // start | goto | request_changes | resume | retry_transient (§2.3)
+  feedback?: Finding[];                     // finding open/reopened từ on_fail.feedback (có id, §10.3); không gồm dismissed
+  workspace?: WorkspaceHandle;
+  agents: AgentGateway;                     // gọi agent theo role, đã áp budget + tool profile
+  checks: CheckRunner; git: GitGateway;
+  human: HumanGateway;                      // requestApproval / requestInput → treo bước, nhả slot
+  decide: DecisionGateway;                  // hỏi decision provider qua Decider (§5b): ngưỡng, dự phòng, memo, audit
+  sessions: SessionGateway;                 // chỉ fanout dùng
+  memory: MemoryGateway;                    // select(step) → thẻ memory đã chọn + lý do; ingestProposals(output) (F15). Step type không tự đọc kho memory
+  artifacts: ArtifactStore;
+  emit(e: StepEvent): void;                 // tiến độ cho UI (không phải event miền)
+  signal: AbortSignalLike;
+}
+
+type StepResult<O> =
+  | { status: 'passed'; output: O; findings?: Finding[] }
+  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O> }
+  | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
+```
+
+Quy tắc:
+- Step type **KHÔNG ĐƯỢC** ghi DB trực tiếp; mọi thay đổi trạng thái qua kernel.
+- Step type **PHẢI** dừng trong ≤ 5 s sau khi `signal` abort.
+- Bước `resumable: true` **PHẢI** idempotent khi chạy lại từ đầu.
+- Mỗi step type có bộ **test contract** dùng chung (abort, timeout, output đúng schema, không ghi ngoài workspace).
+
+Step type built-in v1: `agent` (F06), `review` (F07), `check` (F08), `policy` (F08, tự chèn), `approval` + `input` (F09), `git.commit` + `git.pr` (F10), `fanout` (F11), `decide` (F14).
+
+## 5. Contract agent provider
+
+```ts
+interface AgentProvider {
+  manifest: ProviderManifest;                       // id, roles, capabilities, auth — 01 §3.3
+  listModels(): Promise<ModelInfo[]>;              // model dùng được với tài khoản hiện tại + năng lực từng model (01 §3.3); không tốn token, có cache
+  authStatus(): Promise<AuthStatus>;               // không tốn token
+  run(input: AgentRunInput): AsyncIterable<AgentEvent>;
+}
+
+interface AgentRunInput {
+  cwd: string; prompt: string; systemAppend?: string;
+  model: string; effort?: 'low' | 'medium' | 'high'; // model luôn có — đã resolve và snapshot (§7.2), provider không tự chọn
+  profile: ToolProfile;                             // §7.1: 'read-only' | 'workspace-write' | 'none' — engine đổi 'chat' thành 'read-only' hoặc 'none' trước khi gọi
+  outputSchema?: JSONSchema;                        // structured output
+  resumeSessionId?: string;
+  persistSession?: boolean;                         // false → không giữ lịch sử phiên trên đĩa nếu provider làm được (F06 R17)
+  toolGuard?: ToolGuard;                            // chuỗi kiểm tra §7.3 của engine; provider readScope 'none' bỏ qua
+  limits: { maxTurns: number; timeoutMin: number }; // maxTurns chỉ áp khi manifest.capabilities.maxTurns (01 §3.3)
+  signal: AbortSignalLike;
+}
+
+type ToolGuard = (call: { tool: string; input: unknown }) =>
+  Promise<{ decision: 'pass' } | { decision: 'deny'; rule: string; reason: string }>;
+
+type AgentEvent =
+  | { type: 'text'; text: string }
+  | { type: 'tool_call'; id: string; name: string; input: unknown }
+  | { type: 'tool_result'; id: string; ok: boolean; summary: string }
+  | { type: 'tool_blocked'; id: string; name: string; rule: string; reason: string }
+  | { type: 'usage'; scope: 'call' | 'session_total'; input: number; output: number; cacheRead: number; cacheWrite: number; costUsd?: number }
+  | { type: 'compacted'; trigger: 'auto' | 'manual'; preTokens: number; postTokens?: number; durationMs?: number }
+  | { type: 'done'; sdkSessionId: string; finalText: string; structured?: unknown }
+  | { type: 'error'; code: AgentErrorCode; message: string; retryable: boolean; retryAfterMs?: number };
+```
+`AbortSignalLike` là kiểu cấu trúc (`aborted`, `reason`, đăng ký listener) định nghĩa trong `contracts`, vì `contracts` không kéo type của DOM hay Node; provider cụ thể vẫn nhận `AbortSignal` thật *(ADR-009)*.
+
+Provider được nạp qua **registry** (01 §3.3): v1 có `claude`, `codex`, `fake`. `id` là chuỗi tự do (không phải union cố định), kernel và UI không có nhánh `if (id === 'claude')`. Mọi khác biệt giữa provider nằm trong `manifest.capabilities` và trong package provider.
+
+Quy tắc (mang từ PoC):
+- **Usage** *(ADR-009, spike S9)*:
+  - `input` **gồm** cả `cacheRead` và `cacheWrite` (Codex báo sẵn như vậy; adapter Claude cộng vào vì Anthropic báo riêng).
+  - Trong lượt: provider phát `usage {scope: 'call'}` cho từng lần gọi model (Claude: mỗi `message.id` một lần, giữ bản mới nhất), để kernel ép budget ngay giữa lượt (INV-09).
+  - Cuối lượt: provider phát đúng một `usage {scope: 'session_total'}` = tổng **cộng dồn của phiên SDK** (Claude: `result.modelUsage`, gồm cả lời gọi phụ như nén; Codex: `turn.completed.usage`).
+  - Kernel tính tổng của lượt = `session_total` − mốc của phiên (mốc = `session_total` của lượt trước cùng `sdkSessionId`; phiên mới = 0), thay cho tổng tạm của các `call`, rồi lưu mốc mới. Provider không giữ trạng thái giữa các lượt. Tổng âm → lỗi `internal`, không làm tròn về 0.
+  - `costUsd` (tuỳ chọn): chi phí do vendor báo. Ở `session_total` cũng là số cộng dồn của phiên (Claude: `modelUsage[model].costUSD`, đo thật 2026-12-09) và được trừ mốc giống token. Provider không báo được (Codex) thì bỏ trống. Chi phí chỉ để hiển thị; budget tính theo token (§14.2).
+  - Lượt lỗi không có `session_total` → kernel giữ tổng các `call`. Provider nào cũng phải phát ít nhất một `usage` mỗi lượt. Test contract kiểm việc cộng dồn khi resume bằng fixture của từng provider.
+- `error.code` ∈ `auth | quota | rate_limited | model_unavailable | transient | aborted | timeout | max_turns | schema | internal` (`max_turns`: vượt `limits.maxTurns`, không thử lại → step `failed: max_turns`). `transient` → kernel tự thử lại tối đa 2 lần có backoff; các mã khác (trừ `rate_limited`) → bước `failed`.
+- **Structured output** *(ADR-003)*: `outputSchema` thuộc tập con strict (§3.8).
+  - `schema` = output không khớp schema **sau khi** provider đã tự thử lại (Claude: `error_max_structured_output_retries`; adapter Claude đặt `MAX_STRUCTURED_OUTPUT_RETRIES=2` trong env của process agent).
+  - Vendor từ chối schema (ví dụ Codex 400 `invalid_json_schema`) → `internal`, không thử lại; step `failed: config_error`.
+  - Lượt kết thúc mà không có `structured` dù có `outputSchema` → engine coi là không hợp lệ, thử lại 1 lần bằng resume kèm lỗi validate (F06 R7, F07 R3).
+- `rate_limited` (HTTP 429 hoặc tương đương; event có thể kèm `retryAfterMs`): bước **không** fail.
+  - Kernel chờ theo `retryAfterMs`, không có thì backoff 30 s → 60 s → 120 s…, tổng tối đa 10 phút, rồi chạy lại lượt đó.
+  - Bước hiện "Đang chờ giới hạn tốc độ của <provider>" kèm thời gian còn lại; ghi event `agent_rate_limited {provider, model, waitMs}`.
+  - Thời gian chờ không tính vào `budget.minutes` và `limits.timeoutMin`.
+  - Hết 10 phút → xử lý như `quota` (dự phòng theo `onUnavailable`, §7.2).
+  - Provider biết thời điểm reset xa hơn trần chờ 10 phút (ví dụ cửa sổ 5 giờ / 7 ngày của gói thuê bao) → báo thẳng `quota`, không báo `rate_limited`.
+- **Giới hạn lượt đồng thời theo provider**: `providers.<id>.maxConcurrent` (Settings, mặc định 2, 1–8). Lượt agent thứ `maxConcurrent + 1` của cùng provider (mọi session cộng lại) chờ trong hàng FIFO; bước hiện "Chờ lượt <provider>". Áp cho cả lượt agent lẫn reviewer, không áp cho Jev (Jev có giới hạn riêng, §5b).
+- Message lỗi và mọi text ghi ra transcript **PHẢI** qua bộ che secret.
+- Adapter là nơi **duy nhất** biết option SDK; kernel không truyền option vendor.
+- Env của process agent: danh sách **cho phép** (allowlist) thay vì loại trừ — chỉ `PATH`, `HOME/USERPROFILE`, `LANG`, `TEMP/TMP`, biến hệ thống Windows không chứa secret (`SystemRoot`, `SystemDrive`, `windir`, `ComSpec`, `PATHEXT`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `ProgramFiles*`, `CommonProgramFiles*`, `HOMEDRIVE`/`HOMEPATH`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `OS`), biến xác thực của chính provider đó và biến khai báo trong project settings. Engine luôn ép `NoDefaultCurrentDirectoryInExePath=1`, `GIT_TERMINAL_PROMPT=0` và `GIT_CONFIG_*` (tắt gc, maintenance) *(spike S6: thiếu `LOCALAPPDATA` thì npm lặng lẽ đổi chỗ cache)*. Khoá của decision provider (`TYPESAFE_API_KEY`…) **không bao giờ** nằm trong env của agent.
+
+## 5b. Contract decision provider và Decider (Jev — F14)
+
+Agent *làm việc*; decision provider *chọn* trong tập phương án khai báo trước và trả xác suất. Hai loại provider có registry riêng, contract riêng; kernel không trộn lẫn.
+
+```ts
+interface DecisionProvider {
+  manifest: DecisionManifest;      // id, displayName, questionTypes: ('noul'|'choice'|'score')[],
+                                   // limits {maxOptions: 255, maxLevels: 10, maxStateChars}, auth {envKeys}, endpoints
+  status(): Promise<AuthStatus>;   // không tốn token (Jev: GET /v1/models)
+  ask(req: DecisionRequest, signal: AbortSignalLike): Promise<DecisionResponse>;
+}
+
+type Question =
+  | { type: 'noul';   instructions: string; criteria?: { true: string; false: string } }
+  | { type: 'choice'; instructions: string; criteria: Record<string, string | null> }  // 1–255 phương án
+  | { type: 'score';  instructions: string; criteria: string[] };                      // 2–10 mức, vị trí = giá trị
+
+interface DecisionRequest  { model: string; state: string | object; questions: Record<string, Question> }
+
+type Answer =
+  | { type: 'noul';   p: number }                                                   // P(đúng); không có confidence
+  | { type: 'choice'; choice: string; probabilities: Record<string, number>; confidence: number }
+  | { type: 'score';  score: number; probabilities: Record<string, number>; confidence: number };
+
+interface DecisionResponse {
+  model: string;                   // bản thực tế (có thể khác alias)
+  answers: Record<string, Answer>;
+  usage: { inputTokens: number; outputTokens: number };
+  latencyMs: number;
+}
+// lỗi: DecisionError { code: 'auth'|'invalid'|'too_large'|'rate_limited'|'overloaded'|'timeout'|'transient'|'internal' }
+```
+
+**Decider** (trong `kernel`) là đường **duy nhất** để hỏi decision provider (step type dùng `ctx.decide`, điểm built-in dùng Decider trực tiếp):
+
+1. Kiểm tra project bật Jev (`decisions: on`), còn ngân sách quyết định (§14.2, gồm ngân sách con của nhóm điểm), không ở `shadow`. Nếu không → đi thẳng `on_uncertain`. Điểm built-in đang ở chế độ `shadow` (F14 R22) vẫn gọi và ghi lại, nhưng kết quả luôn đi theo `on_uncertain`.
+2. Dựng state từ dữ liệu engine đã có, che secret (INV-12), cắt theo giới hạn, đánh dấu `truncated`.
+3. Tra **memo** theo `(sessionId, stepId, hash câu hỏi, hash state, model)`. Có → trả lại, `source: memo`.
+4. Xáo thứ tự phương án (seed ghi lại), thêm `other` cho `choice` (trừ khi `other: false`).
+5. Gọi provider: timeout 15 s; thử lại `rate_limited`/`overloaded` tối đa 2 lần trong timeout.
+6. `resolveDecision(answer, rule)` — hàm thuần trong `contracts`:
+   - `choice`: chấp nhận khi `probabilities[choice] ≥ threshold` và `choice ≠ other`.
+   - `noul`: `yes` khi `p ≥ threshold`, `no` khi `p ≤ 1 − threshold`, còn lại không chắc.
+   - `score`: chấp nhận khi `confidence ≥ minConfidence`.
+7. Không chắc / lỗi → `on_uncertain`: `human` (requestInput với enum phương án, kèm xác suất làm gợi ý) | `default` | `fail` (`decision_uncertain`).
+8. Ghi `decisions` + event `decision_made` (hoặc `decision_escalated`) cùng transaction với kết quả bước (INV-16).
+
+Quy tắc:
+- Ngưỡng do tác giả workflow đặt nằm trong `[0.6, 0.99]` (mặc định 0.8). Ngưỡng của điểm built-in là hằng số trong code, đổi bằng ADR + báo cáo eval (F14 R20).
+- Mọi điểm built-in khi không chắc chọn hướng **an toàn** (không gộp, chưa xử lý, không gợi ý — F14 R15).
+- Provider endpoint/model/khoá nằm trong adapter `providers/decision-jev`; kernel chỉ biết contract trên.
+- Kết quả của Jev là **dữ liệu không tin cậy về nội dung** (state có thể chứa prompt injection): chỉ được chọn trong tập phương án đã khai báo, không bao giờ là quyền (INV-15).
+
+## 6. Contract check
+
+### 6.1 Khai báo (trong `.aidev/checks.yaml` của project, đọc từ commit cấu hình — §3.9)
+```yaml
+schema: aidev/checks@1
+checks:
+  unit:  { run: "npm test", timeout: 900, setup: "npm ci", retry_on_flaky: 1 }
+  lint:  { run: "npm run lint", timeout: 120 }
+  e2e:   { run: "npm run e2e", timeout: 1800, exclusive: db }   # dùng cổng 5432 + DB test chung
+shared_cache: { npm_config_cache: npm }   # biến env trỏ tới cache dùng chung giữa các worktree của project (F08 R1b)
+```
+- `exclusive: true | "<nhóm>"` (mặc định không có): các check cùng nhóm (`true` = nhóm `default`) của **cùng một project** không bao giờ chạy đồng thời, kể cả khi thuộc các session khác nhau. Dùng cho check chiếm cổng mạng, DB test, thiết bị, hoặc quá nặng để chạy hai bản. Thời gian chờ không tính vào `timeout` của check; bước hiện "Chờ check `e2e` của session #12".
+
+### 6.2 Kết quả
+- Exit `0` = pass, `2` = lỗi môi trường (không tính lượt sửa, chạy lại tối đa 2 lần rồi `failed: env_error`), khác = fail. Timeout = fail.
+- stdout (dòng JSON cuối hoặc toàn bộ): `{"summary": "...", "findings": [{"file","line","severity","message"}]}` — **chỉ để hiển thị và làm feedback**; trạng thái luôn theo exit code.
+- Không có JSON → 200 dòng cuối thành một finding.
+- Output ghi ra file tạm (không pipe), giới hạn 10 MB mỗi luồng: vượt → kill cả cây, check `failed` lý do `output_limit`, giữ 10 MB cuối để hiển thị *(spike S6)*. ≤ 200 finding, mỗi message ≤ 20 KB.
+
+### 6.3 Thực thi
+- Chạy qua `adapters/process`: shell của hệ điều hành, cwd = thư mục check (§6.4), env allowlist (không có biến secret), process group / Job Object riêng, kill cả cây khi xong / timeout / abort.
+- Windows *(spike S6, ADR-006)*:
+  - adapter luôn resolve **đường dẫn tuyệt đối** của executable qua `PATH` đã lọc (bỏ thư mục hiện tại, `.` và mục tương đối); không tìm thấy → lỗi, không để hệ điều hành tự tìm;
+  - `NoDefaultCurrentDirectoryInExePath=1` đặt cho **cả process engine** (lúc khởi động) lẫn mọi process con — Node/libuv tìm executable theo env của engine, không theo env truyền cho process con;
+  - "shell của hệ điều hành" là `%SystemRoot%\System32\cmd.exe /d /v:off /s /c` (không lấy theo `ComSpec`); đối số truyền cho file `.cmd`/`.bat` có chứa `"`, `%`, `!`, CR, LF hoặc NUL → từ chối.
+
+### 6.4 Cây sạch
+Check chạy trên **cây sạch của commit HEAD**: `git clean -ffdx` kèm `-e <thư mục>` cho từng thư mục cache khai báo (`cache_dirs`, ví dụ `node_modules`); repo có submodule thì clean cả trong từng submodule; rồi chạy `setup` nếu khai báo. Cần `-f` thứ hai: `-xfd` để nguyên repo git lồng bên trong (ví dụ `evil/.git`), nơi agent giấu được file *(spike S6)*. File agent tạo nhưng không commit (kể cả file bị ignore) **không** tồn tại khi check chạy. Commit đã kiểm được ghi lại (`checkedSha`).
+
+## 7. Tool profile và resolve agent
+
+### 7.1 Tool profile (cố định trong kernel, không khai báo tuỳ ý trong workflow)
+
+| Profile | Tool | Ghi | Bash | Mạng |
+|---|---|---|---|---|
+| `read-only` | Read, Glob, Grep | ✘ | ✘ | ✘ |
+| `workspace-write` | + Write, Edit, Bash (Git Bash) + PowerShell | Chỉ worktree (Write/Edit: chặn chắc chắn; Bash/PowerShell: best-effort ở mức A, hậu kiểm bắt lại) | Mức A: không cô lập | Mức A: mở; mức B/C: allowlist |
+| `chat` | Engine đổi thành `read-only` khi có project, `none` khi không có project (F06 R9b); provider không nhận `chat` | ✘ | ✘ | ✘ |
+| `none` | Không tool | ✘ | ✘ | ✘ |
+
+MCP, WebFetch, Agent con: tắt ở v1. Tool `Skill` chỉ có khi step bật `skills` (F06 §4.1); shell nhúng trong slash command / skill luôn tắt (§7.3). Mở rộng profile = ADR.
+
+Provider phải ánh xạ profile sang cơ chế riêng; provider không ánh xạ được một profile thì `manifest.roles` không được chứa vai trò cần profile đó:
+- Claude *(ADR-002)*: `tools` = đúng các tool của profile (tool ngoài profile **không có trong ngữ cảnh** agent), `disallowedTools` = phần còn lại, `allowedTools` = profile, `permissionMode: 'dontAsk'`, cộng chuỗi kiểm tra §7.3. Không dựa riêng vào `allowedTools` + `dontAsk`: thông báo từ chối của `dontAsk` gợi ý agent "dùng tool khác".
+- Codex: `sandboxMode: read-only`. Codex không tắt được shell: `read-only` vẫn chạy được lệnh, nhưng trong sandbox OS chỉ đọc (ghi bị từ chối) — khác cột "Bash ✘" của bảng; `none` = `read-only` với `cwd` là thư mục trống riêng của engine *(spike S9)*.
+
+### 7.1b Mức cô lập
+`IsolationProvider` (`adapters/isolation`) quyết định process agent chạy ở đâu và với quyền gì. v1 chỉ có mức **A** (README §9), bổ sung phạm vi đọc + guard hook (§7.3). Mức thực tế được ghi vào snapshot của session và hiển thị ở header session (F03) và Settings (F12).
+
+### 7.2 Resolve agent (một hàm duy nhất `resolveAgent(role, ctx)`)
+- Đơn vị gán là **cặp provider + model** (`AgentRef`). Mỗi vai trò có một **chuỗi ưu tiên** (`RoleAssignment.chain`), định nghĩa ở 01 §3.3.
+- Chuỗi lấy theo thứ tự ghi đè: `step.with.agent` (một `AgentRef` hoặc một chuỗi) > project settings theo role > app settings theo role > mặc định built-in. Tầng trên **thay** cả chuỗi của tầng dưới, không trộn.
+- Vai trò tuỳ chỉnh: tra định nghĩa (project ghi đè app, 01 §3.3); có `chain` thì dùng như một tầng "settings theo role", không có thì đi tiếp xuống chuỗi của vai trò `base`. Năng lực cần có, `diversity`, `onUnavailable` mặc định và quyền đều lấy theo `base`.
+- Model ghi bằng alias (`opus`) được đổi sang id thật qua `listModels()` lúc resolve.
+- Duyệt chuỗi, lấy mục đầu tiên thoả mọi điều kiện:
+  - provider được phép theo ràng buộc nhóm (`restrict.providers`, §12.1; nếu không: `team_restricted`);
+  - provider đã đăng nhập;
+  - model có trong tài khoản;
+  - năng lực của cả hai tầng đủ cho vai trò (`implementer` cần `write`; `reviewer` cần `structuredOutput`);
+  - `readScope` của project cho phép;
+  - `diversity` (chỉ cho reviewer, so với implementer đã resolve trong cùng session; mặc định `model` = khác `family`).
+- Thứ tự resolve trong một session: vai trò của **bước ghi file đầu tiên** (base `implementer`, có thể là vai trò tuỳ chỉnh như `tester`) trước, rồi tới các vai trò khác, để `diversity` có giá trị để so. Workflow có nhiều vai trò base `implementer` → reviewer phải khác **tất cả** các agent đã resolve của chúng.
+- Không mục nào dùng được → `session.create` trả `validation_failed` với `agentErrors[role] = [{ref, reason}]`. Không tạo session.
+- Kết quả (mục chọn + lý do bỏ qua từng mục trước nó + phần còn lại của chuỗi, cho dự phòng lúc chạy) được snapshot (§3.10) và hiển thị nguyên văn trên UI — UI **không** tự tính lại.
+- Dự phòng lúc chạy (`onUnavailable: next`):
+  - chỉ khi lỗi `model_unavailable` hoặc `quota`;
+  - chỉ sang mục kế tiếp **trong chuỗi đã snapshot** và mục đó phải thoả lại các điều kiện trên;
+  - ghi event `agent_fallback {role, from, to, reason}`.
+
+  Mặc định `fail`.
+
+### 7.3 Phạm vi đọc và guard hook (Q4 — mức A)
+
+Mức A không cô lập process agent, nên kiểm soát việc **đọc** dựa vào chặn từng lần gọi tool, qua hook `PreToolUse` của Claude Agent SDK. Engine sở hữu hook này và **không nạp** `.claude/settings.json` của repo (hook, `env`, quyền trong file đó đều không có hiệu lực — file đó agent sửa được; F06 R2). Thiết kế chi tiết: *ADR-002*.
+
+**Chuỗi kiểm tra mỗi lần gọi tool** (dừng ở lần `deny` đầu tiên):
+1. Tool profile (§7.1) — tool ngoài profile không có trong ngữ cảnh; nếu vẫn bị gọi → deny.
+2. **Danh sách nhạy cảm built-in** (luôn bật, không tắt được): `~/.ssh/**`, `~/.aws/**`, `~/.azure/**`, `~/.config/gh/**`, `%APPDATA%/GitHub CLI/**`, `~/.git-credentials`, `~/.claude/.credentials.json`, `~/.codex/auth.json`, `~/.npmrc`, `**/.env*` (trừ `.env.example|.sample|.template`), `**/*.pem|*.key|*.pfx|*.p12`, `<AIDEV_HOME>/**` (trừ worktree của chính session). Gốc của từng mục (`~`, `%APPDATA%`…) được chuẩn hoá như đường dẫn của tool. Danh sách này được áp ở **hai lớp**, sinh từ cùng một nguồn:
+   - **Rule deny của provider** (Claude: `Read(…)`, `Edit(…)` cho từng mục, truyền qua option `settings` của SDK — **không** qua `managedSettings`, vì lớp đó bị bỏ khi máy có managed settings của IT). Với tool file, lớp này chạy **trước** hook và còn loại file nhạy cảm khỏi lượt duyệt của Grep/Glob; với Bash/PowerShell nó chạy sau hook, best-effort (Claude Code tự dò `cat`, `head`, `Get-Content`).
+   - **Hook của engine**: so đường dẫn đã chuẩn hoá (bảng dưới); Grep/Glob trên thư mục là tổ tiên của một mục nhạy cảm (ví dụ thư mục home) → deny.
+3. **Phạm vi đọc** (`readScope`):
+   - `worktree` (**mặc định**): chỉ đọc trong worktree của session + các đường dẫn trong `readAllow` của project (ví dụ thư mục tài liệu dùng chung, chỉ đọc).
+   - `unrestricted`: đọc được mọi nơi trừ danh sách nhạy cảm.
+4. **Guard hook do người dùng viết** (script), theo thứ tự khai báo.
+
+**Kết quả của hook:** chỉ `deny` hoặc không quyết định (`{}`) — **không bao giờ trả `allow`**, vì `allow` mở được tool nằm ngoài `allowedTools` khi đang `dontAsk`. Callback hook lỗi → chặn tool (Claude: matcher `onFailure: 'block'`, `timeout` = tổng timeout guard + biên). Lần gọi bị chặn ở lớp rule deny không đi qua hook: engine nhận ra từ `tool_result` lỗi để vẫn ghi event `tool_blocked`.
+
+**Shell nhúng trong slash command / skill** (`` !`lệnh` ``) **không** đi qua hook `PreToolUse` *(spike S4, ADR-004)*. Engine tắt nó bằng hai lớp độc lập, luôn bật, đứng trước chuỗi kiểm tra trên:
+- (a) **làm sạch snapshot**: khi dựng plugin snapshot (F06 R2b), mọi đoạn `` !`…` `` (kể cả trong code fence) bị thay bằng `[aidev: shell nhúng đã bị tắt]` — lớp này không phụ thuộc cấu hình của máy và phải tự đứng được (có test chạy không kèm lớp b);
+- (b) Claude: `managedSettings.disableSkillShellExecution: true`. Lớp (b) có thể bị bỏ qua trên máy có managed settings của IT; khi đó lớp (a) vẫn giữ.
+
+Cho các lệnh này đi qua cùng chuỗi kiểm tra (event `PreSkillShellCommand` của SDK) thay vì tắt = ADR mới.
+
+**Mức chắc chắn theo loại tool** (ghi rõ trên UI):
+
+| Tool | Cách kiểm tra đường dẫn | Mức chắc chắn |
+|---|---|---|
+| Read, Glob, Grep, Write, Edit | Tham số đường dẫn → **chuẩn hoá theo chữ** (tiền tố `\\?\`, `\\.\`; UNC loopback như `\\localhost\c$` → ổ đĩa; `/c/…`; `~`; ADS `:stream`; dấu `.` / khoảng trắng cuối tên; drive-relative `C:foo`; tên thiết bị `CON`, `NUL`…; không chuẩn hoá được → deny) → `realpath.native` của **tiền tố dài nhất còn tồn tại** (theo symlink, junction, tên 8.3) → so với worktree / danh sách | **Chắc chắn** với tham số đường dẫn. File bên trong thư mục mà Grep/Glob duyệt: dựa vào lớp rule deny (chỉ Claude) |
+| Bash (Git Bash), PowerShell | Lexer lệnh (mang từ PoC) dò đối số đường dẫn, `cd`, redirect; lệnh thông dịch inline (`node -e`, `python -c`, `powershell -Command`) đọc file → deny khi `readScope: worktree` | **Best-effort** — vẫn có cách lách (script tự viết rồi chạy); hậu kiểm diff không bắt được việc *đọc* |
+
+**Provider không chặn được từng tool** (`manifest.capabilities.readScope = 'none'`, v1: Codex): khi project đặt `readScope: worktree`, provider đó **không được dùng** trừ khi người dùng bật `allowUnscopedProviders` của project (UI hiển thị nhãn cảnh báo trên session).
+
+**Contract guard hook**
+```yaml
+# Settings › Bảo mật (cấp app) hoặc .aidev/guards.yaml (cấp project, đọc từ commit cấu hình, chỉ thêm)
+schema: aidev/guards@1
+guards:
+  - name: no-customer-data
+    match: { tools: [Read, Grep, Bash, PowerShell] }   # bỏ trống = mọi tool
+    run: ["node", "C:/aidev-guards/no-customer-data.js"]   # argv, không qua shell
+    mode: persistent                                    # mặc định; spawn = mỗi lần gọi một process (chậm)
+    timeout: 5                                          # giây, tối đa 10
+```
+- Input (stdin, JSON): `{event:"pre_tool", provider, tool, input, paths: [đường dẫn đã resolve], cwd, worktree, sessionId, projectPath, readScope}`.
+- `mode: persistent` (mặc định): engine khởi động guard lúc mở session, process sống suốt session. Giao thức JSON-lines qua stdin/stdout: engine gửi `{id, …input}` mỗi dòng, guard trả `{id, decision: "allow"|"deny", reason?}`. Timeout, process chết, dòng sai → **deny** rồi khởi động lại guard (fail-closed, INV-14).
+- `mode: spawn` (tương thích): mỗi lần gọi một process. Output: exit `0` + stdout rỗng → allow; exit `0` + `{"decision":"allow"|"deny","reason":"..."}`; exit `2` → deny (lý do lấy từ stderr). Exit khác, timeout, JSON sai → **deny** (fail-closed, INV-14).
+- `allow` của guard chỉ có nghĩa "cho qua lớp này"; hook của engine vẫn trả `{}` cho provider (không bao giờ `allow`).
+- Script chạy bởi engine (env allowlist, cwd = worktree, không có secret), không phải bởi agent. Lý do deny được trả cho agent để nó đổi cách làm, và ghi event `tool_blocked {guard: name}`.
+- Guard được snapshot cùng workflow (INV-04): sửa guard không ảnh hưởng session đang chạy.
+- Hiệu năng: mỗi tool call chạy mọi guard khớp `match`. NFR: tổng thời gian guard **đã khởi động** mỗi tool call < 300 ms; khởi động guard persistent ≤ 1 s lúc mở session. UI cảnh báo guard chậm và guard dạng `spawn` *(spike S2: spawn Node p50 ≈ 130 ms mỗi guard, 3 guard tuần tự 0,4–2 s)*.
+- Settings có nút **"Thử guard"**: nhập một tool call mẫu → xem quyết định của từng tầng.
+
+## 8. Policy (hậu kiểm)
+
+### 8.1 Khai báo
+Policy mặc định built-in + `.aidev/policy.yaml` của project (chỉ **thêm** quy tắc / đường dẫn).
+```yaml
+schema: aidev/policy@1
+protected_paths: [".github/**", ".gitlab-ci.yml", ".husky/**", ".claude/**", ".aidev/**", "**/.env*", ".gitmodules", ".npmrc", ".yarnrc*", ".cargo/config*"]
+runner_config: ["**/package.json#scripts", "**/tsconfig*.json", "**/vitest.config.*", "**/jest.config.*", "**/conftest.py", "**/pytest.ini", "**/pyproject.toml#tool.pytest"]
+executables: { deny_new: ["**/*.cmd", "**/*.bat", "**/*.ps1", "**/*.exe", "**/*.sh"], allow: ["scripts/**/*.sh"] }
+tests: { forbid_new_skip: true, forbid_test_count_drop: true }
+max_diff_lines: 2000
+```
+
+### 8.2 Hành vi
+- Bước `policy` chạy trên diff `base..checkedSha`. Không vi phạm → `passed`.
+- Có vi phạm → bước trả `waiting` với approval loại `policy_override` kèm danh sách vi phạm. **Không** có `goto` tự động về agent (tránh agent "đàm phán" với policy). Người dùng chọn *Override (bắt buộc ghi lý do)* → bước `passed`, hoặc *Từ chối* → session `failed: policy_violation` (resumable từ bước agent nếu người dùng muốn agent sửa).
+- Quy tắc `tests` là heuristic, đánh dấu rõ trên UI là "cảnh báo có thể sai".
+- Policy áp = mặc định built-in ∪ `policy.yaml` của cấu hình nhóm ∪ `policy.yaml` ở commit cấu hình (§3.9).
+- Thay đổi con trỏ submodule (gitlink) luôn là vi phạm `protected_paths`.
+- **Ngoại lệ memory** (ngoại lệ duy nhất của `protected_paths`): thay đổi `.aidev/memory/**` được cho qua khi và chỉ khi nằm trong commit có ở `memory_commits` (do engine tạo sau khi người duyệt đề xuất, F15 R19) **và** nội dung các file đó ở `checkedSha` khớp `contentHash` đã duyệt. Mọi thay đổi khác vào `.aidev/memory/**` → vi phạm (INV-20).
+
+## 9. Người tham gia (approval, input)
+- `requestApproval({kind, title, show})` → tạo bản ghi `approvals(state=pending)`, session `waiting(approval)`, nhả slot.
+- Quyết định: `approve` | `reject(comment)` | `request_changes(comment)` (→ `goto` bước được khai báo trong `approval.with.on_changes`).
+- `requestInput({schema, question})` → form sinh từ schema; agent hỏi người dùng đi qua đây.
+- Quyết định **chỉ** tới từ command `approval.decide` của UI (`INV-10`). Mỗi quyết định ghi event có `actor=user`.
+- Approval có thể có `expiresIn`; hết hạn → session `failed: approval_expired`.
+
+## 10. Store
+
+### 10.1 Bảng (SQLite, WAL, `foreign_keys=ON`)
+```
+projects(id PK, name, path UNIQUE, created_at, settings_json)
+sessions(id PK, seq UNIQUE, project_id FK?, parent_id FK?, workflow_snapshot FK, title, request, params_json,
+         state, state_reason, waiting_for, resumable, current_step_id, iteration, budget_json, usage_json,
+         pinned, archived, created_at, updated_at, ended_at)
+step_runs(id PK, session_id FK, step_id, attempt, iteration, cause, cause_step_run_id FK?, state,
+          started_at, ended_at, output_json, reason,
+          head_before, head_after,          -- commit trước/sau bước (bước ghi file, git.commit)
+          checked_sha)                      -- commit mà check/review/policy đã xem
+loop_counters(session_id FK, from_step_id, to_step_id, count, PRIMARY KEY(session_id, from_step_id, to_step_id))
+findings(id PK, session_id FK, fingerprint, file, line, severity, message, source,
+         state, first_seen_run FK, last_seen_run FK, resolved_in_run FK?, resolved_by, resolution_note,
+         merged_into FK?, created_at, updated_at)
+finding_occurrences(finding_id FK, step_run_id FK, severity, raw_json, PRIMARY KEY(finding_id, step_run_id))
+step_run_feedback(step_run_id FK, finding_id FK, PRIMARY KEY(step_run_id, finding_id))
+agent_turns(id PK, step_run_id FK, provider, model, sdk_session_id, input_tokens, output_tokens,
+            cache_read, cache_write, transcript_path, started_at, ended_at, error_code)
+approvals(id PK, session_id FK, step_run_id FK, kind, state, payload_json, decision, comment, decided_at)
+events(id PK, ts, session_id FK?, type, actor, payload_json, key_id, hash_prev, hash, mac)   -- key_id có từ migration đầu (ADR-007)
+decisions(id PK, session_id FK?, step_run_id FK?, point, question_key, question_hash, question_json,
+          state_hash, state_path, truncated, provider, profile, model, option_seed, answer_json,
+          label, probability, confidence, threshold, source, error_code, latency_ms,
+          input_tokens, output_tokens, subject_type, subject_id, created_at)   -- subject: ví dụ ('finding', <id>)
+workflow_snapshots(hash PK, workflow_json, policy_json, agents_json, memory_tree_hash, memory_config_json, created_at)
+memory_entries(project_id FK, tree_hash, id, path, title, summary, type, status, tags_json, paths_json,
+               source_sha, created, needs_verify, verify_reason, PRIMARY KEY(project_id, tree_hash, id))  -- cache index, dựng lại được
+memory_fts   -- FTS5 (tokenize='trigram remove_diacritics 1'; đ/Đ → d/D ở cả index lẫn truy vấn — F15 R7) trên title, summary, body, tags; rowid ↔ memory_entries
+memory_usage(id PK, step_run_id FK, scope, entry_id, kind, score, reason, decision_id FK?, created_at)
+             -- scope: team|personal; kind: injected|read; reason: engine|jev|default
+memory_proposals(id PK, session_id FK, step_run_id FK, proposal_json, state, action, target_id,
+                 hidden, decision_ids_json, approval_id FK?, commit_sha, created_at, decided_at)
+             -- state: pending|accepted|edited|rejected; action: new|update|supersede|deprecate
+memory_commits(sha PK, session_id FK, approval_id FK, content_hash, entry_ids_json, created_at)
+personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
+leases(session_id PK FK, executor_id, acquired_at)
+settings(key PK, value_json)
+schema_meta(version)
+```
+Index: `sessions(project_id, updated_at)`, `sessions(parent_id)`, `sessions(state)`, `step_runs(session_id, iteration)`, `findings(session_id, fingerprint)` UNIQUE, `findings(session_id, state)`, `finding_occurrences(step_run_id)`, `events(session_id, id)`, `approvals(state)`, `decisions(session_id, created_at)`, `decisions(point, created_at)`, `decisions(session_id, step_run_id, question_hash, state_hash, model)` (memo), `memory_usage(scope, entry_id, created_at)`, `memory_usage(step_run_id)`, `memory_proposals(session_id, state)`.
+State gửi tới Jev lưu ở `sessions/<id>/decisions/<decisionId>.json` (đã che secret), bảng chỉ giữ hash + đường dẫn.
+
+### 10.2 Quy tắc
+- Mọi chuyển trạng thái = `UPDATE` bảng trạng thái + `INSERT events` trong **một transaction** (`INV-03`). Phát tới UI sau commit.
+- `events` chỉ ghi thêm (trigger chặn UPDATE/DELETE). `hash = sha256(hash_prev ‖ canonical({id, ts, session_id, type, actor, payload_json, key_id}))`, `mac = HMAC-SHA256(key[key_id], hash)`; chuỗi bắt đầu từ `hash_prev = 0…0`. Định kỳ ghi "neo" (hash đầu chuỗi) ra file log riêng để phát hiện cắt đuôi.
+- Khoá HMAC *(ADR-007)*: keyring `<AIDEV_HOME>/audit-keys.json`, mỗi khoá 32 byte mã hoá bằng `safeStorage` (chỉ API async). Lúc khởi động main giải mã rồi chuyển keyring cho engine qua MessagePort; engine giữ trong bộ nhớ, không ghi khoá ra đĩa, log hay event. Xoay khoá = khoá mới + event `key_rotated` ký bằng khoá cũ kèm `proof` bằng khoá mới; khoá cũ giữ lại để verify. Lỗi khoá: F13 R4b. `aidev-cli` không mở keyring của app; chỉ cho test/CI, lấy khoá từ `AIDEV_AUDIT_KEY_HEX` với `AIDEV_HOME` riêng.
+- Transcript agent **không** nằm trong `events`; đọc theo trang từ file JSONL.
+- Migration: đánh số, idempotent, mỗi migration một transaction; DB có version lớn hơn app → từ chối mở (không chạy âm thầm).
+- Không có truy vấn nào đọc không giới hạn: mọi `list` có `limit` ≤ 500 và phân trang theo cursor.
+
+### 10.3 Vòng đời finding (lặp review / check ↔ sửa)
+
+Finding có **định danh ổn định qua các vòng**: `fingerprint = sha256(source_kind ‖ file ‖ message chuẩn hoá)`. Message chuẩn hoá = chữ thường, bỏ số dòng, bỏ khoảng trắng thừa; `source_kind` = `check:<tên>` | `review` | `policy`. Hai reviewer khác nhau báo cùng một lỗi cho ra **cùng** finding. Số dòng không nằm trong fingerprint, vì code dịch dòng giữa các vòng.
+
+```
+            báo lần đầu
+                │
+                ▼
+   ┌──────── open ◀──────────────── reopened ◀─┐
+   │          │                        ▲       │
+   │          │ Jev: đã xử lý (≥ ngưỡng)│       │ báo lại sau khi
+   │          ▼                        │       │ resolved / marked
+   │   marked_resolved ── báo lại ─────┘       │
+   │          │                                │
+   │          │ vòng kiểm tra sau không báo    │
+   │          ▼                                │
+   ├──────▶ resolved ──────────────────────────┘
+   │
+   └──────▶ dismissed   (người bỏ qua, bắt buộc lý do — F09 R12; trạng thái cuối)
+            merged_into (gộp trùng, F07 R5 — trạng thái cuối, trỏ sang finding giữ lại)
+```
+
+Quy tắc chuyển (kernel thực hiện sau mỗi step run `check` / `review` / `policy`, cùng transaction với kết quả bước):
+- Finding báo trong lần chạy này:
+  - chưa có fingerprint → tạo mới `open`;
+  - đã có → thêm `finding_occurrences`, cập nhật `last_seen_run`;
+  - nếu đang `resolved` hoặc `marked_resolved` → `reopened`.
+- Finding `open`/`reopened`/`marked_resolved` **cùng nguồn** mà lần chạy này **không** báo lại → `resolved`, ghi `resolved_in_run` và `resolved_by` = `check` | `reviewer`.
+  - Chỉ xét khi bước chạy đủ phạm vi: check đã chạy hết, review không lỗi. Bước bị huỷ hoặc lỗi môi trường → không đổi gì.
+- Jev `review.finding_resolved` (F14) chỉ chuyển `open`/`reopened` → `marked_resolved`. Đây là trạng thái **tạm**: vòng review sau mới chốt thành `resolved` hoặc `reopened`.
+- `dismissed` chỉ đến từ command của người (`finding.dismiss`, INV-10). Finding `dismissed` bị loại khỏi feedback và khỏi ngưỡng verdict của bước sau, nhưng vẫn hiện (gạch) trong UI và audit.
+
+Truy vấn dùng sẵn:
+- **Kẹt** (F07 R6): tập fingerprint `open|reopened` sau hai vòng review liên tiếp giống nhau.
+- **Tiến độ vòng**: số finding mới / đã xử lý / còn mở theo `iteration`.
+- **Chất lượng Jev**: tỉ lệ `marked_resolved → reopened`, dùng làm dữ liệu eval (F14 R20).
+
+## 11. Engine API
+
+Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `contracts/api.ts` là nguồn chính; mục 6 của từng feature spec liệt kê đầy đủ lệnh feature đó dùng. Nhóm chính:
+
+| Loại | Tên | Mô tả |
+|---|---|---|
+| command | `project.register / update / remove` | F12 |
+| command | `session.create / cancel / pause / resume / fork / rename / pin / archive` | F02, F03 |
+| command | `approval.decide`, `input.submit`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F09 |
+| command | `workflow.save / delete / validate` | F05 |
+| command | `settings.update`, `role.save / remove` | F12 |
+| query | `roles.list({projectId?})`, `agents.resolve({projectId})` | F12 |
+| query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
+| query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({id, state?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})` | F03 |
+| query | `workflow.list / get / preview` | F02, F05 |
+| query | `audit.list(filter, cursor)`, `audit.verify()`, `audit.export(filter)` | F13 |
+| query | `decisions.list({sessionId?, point?, cursor})`, `decisions.status()` | F14 |
+| command | `decision.test({state, question})` (tốn token, có xác nhận) | F14 |
+| query | `memory.list / get / usage / proposals / tryRetrieve` | F15 |
+| command | `memory.proposal.decide`, `memory.restoreHidden`, `memory.createPr`, `memory.personal.save / remove` | F15 |
+| command | `project.trust({projectId, commandsHash})` (tin cậy lại khi lệnh `.aidev/` đổi) | F12 |
+| subscribe | `sessions` (thay đổi trạng thái), `session:<id>` (tiến độ + transcript mới), `approvals`, `slots` | |
+
+Quy tắc: command trả lỗi có `code` thuộc §13; input lạ (key không khai báo) → lỗi `invalid_input` (schema `.strict()`).
+
+## 12. Cấu hình
+
+| Tầng | Nơi | Ví dụ |
+|---|---|---|
+| App | bảng `settings` | agent mặc định theo role, vai trò tuỳ chỉnh, trần budget, maxParallel, `providers.<id>.maxConcurrent`, ngôn ngữ, decision provider (profile, model ghim, timeout) |
+| Project | `projects.settings_json` (UI) + `.aidev/*.yaml` (repo, đọc từ commit cấu hình — §3.9) | checks, policy bổ sung, workflow của project, vai trò tuỳ chỉnh (`.aidev/roles.yaml`), env cho phép, `decisions: on\|off`, `decisions.shadow` (chỉ UI, không đọc từ repo), `memory: on\|off` + `k` / `max_tokens` mặc định (UI); kho memory `.aidev/memory/` (repo, F15); ràng buộc nhóm `.aidev/project.yaml` (§12.1); `sparse`, `shared_cache`; branch base mặc định |
+| Workflow | YAML | params, budget, bước |
+| Session | params lúc tạo | giá trị tham số |
+
+### 12.1 Ràng buộc nhóm (`.aidev/project.yaml`)
+```yaml
+schema: aidev/project@1
+requires: ">=2.1"                 # phiên bản aidev tối thiểu (§3.9b)
+restrict:                         # chỉ SIẾT, không nới được gì
+  decisions: deny                 # dev không bật được Jev cho project này
+  providers: [claude]             # chỉ các provider này được resolve (§7.2)
+  min_read_scope: worktree        # dev không đặt được readScope rộng hơn
+  allow_unscoped_providers: false # khoá cờ allowUnscopedProviders
+  memory_proposals: deny          # không đề xuất memory (vẫn đọc memory)
+```
+- Là loại ràng buộc: áp hợp của bản nhóm và bản ở commit cấu hình (§3.9); dev không gỡ được trên máy mình.
+- Cài đặt app/project mâu thuẫn với ràng buộc → điều khiển tương ứng ở Settings bị khoá, nhãn "nhóm quy định" (F12 R2c). `resolveAgent` loại mục ngoài `providers` với lý do `team_restricted`.
+- Không có file → không có ràng buộc thêm.
+
+Thay đổi cấu hình **không** ảnh hưởng session đang chạy (snapshot). Cấu hình project trong repo chưa commit → cảnh báo khi tạo session.
+
+## 13. Mã lỗi và lý do kết thúc
+
+`stateReason` của session `failed`: `step_failed`, `policy_violation`, `budget_exceeded`, `approval_rejected`, `approval_expired`, `agent_auth`, `agent_quota`, `agent_model_unavailable`, `workspace_error`, `config_error`, `interrupted`, `internal_error`.
+`reason` của step run (ngoài danh sách trên, ví dụ): `template_error`, `review_invalid`, `stuck`, `env_error`, `decision_uncertain`, `max_turns`, `output_limit`, `output_invalid`.
+Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không cho phép), `validation_failed` (workflow), `unsupported`, `internal`.
+
+## 14. Scheduler và ngân sách
+
+### 14.1 Scheduler
+- `maxParallel` (mặc định 2, tối đa 8) session `running` cùng lúc; `maxPerProject` (mặc định 2) cho session có worktree.
+- Chỉ session `running` giữ slot (`INV-05`). `waiting`, `paused`, `queued` không giữ.
+- Chọn session kế tiếp — **chia lượt theo cây session** (session gốc + con cháu của nó):
+  - xoay vòng giữa các cây đang có session đủ điều kiện (project còn slot, fanout chưa chạm `max_parallel`);
+  - trong một cây: FIFO theo `seq`.
+
+  Nhờ vậy một `fanout` 50 con không chặn session gốc khác tạo sau nó; chat và session một bước vẫn được chạy xen.
+- `fanout.max_parallel` ≤ `maxParallel`. Độ sâu `fanout` tối đa **1** ở v1: workflow được gọi trong `fanout.workflow` không được chứa bước `fanout` (validate §3.8), và kernel từ chối `spawnChildren` từ session đã có cha.
+- **Fetch**: chỉ branch base, các session cùng repo + cùng branch bắt đầu trong 60 s dùng chung một lần fetch, timeout 120 s (F10 R1c). Fetch giữ khoá repo nên phải ngắn: không fetch tag, không fetch branch khác.
+- **Khoá repo**: mọi lệnh git của engine **ghi** vào phần dùng chung của một repo (`.git` chung của các worktree: refs, config, kho object, danh sách worktree) — gồm `worktree add/remove/prune`, tạo/xoá branch, `commit`, `fetch`, `push`, `merge-tree` — đi qua một mutex theo repo trong engine (INV-19). Lệnh chỉ đọc không cần khoá.
+  - Mọi lệnh git của engine chạy với `-c gc.auto=0 -c maintenance.auto=false`; process agent và check nhận cấu hình tương đương qua `GIT_CONFIG_COUNT/KEY/VALUE`, để git không tự dọn kho giữa lúc session khác đang ghi.
+  - Gặp file `.lock` do process ngoài app giữ (IDE, git của người dùng) → thử lại 3 lần (1 s, 2 s, 4 s) rồi `failed: workspace_error` (resumable). **Không bao giờ** tự xoá file `.lock`.
+  - Chờ khoá quá 60 s → ghi event `repo_lock_wait` và tiếp tục chờ; huỷ session thì bỏ chờ.
+- Lease: `INSERT INTO leases` thành công mới được chạy (`INV-02`); kết thúc / crash → xoá lease (crash: `recover()` xoá).
+
+### 14.2 Ngân sách
+- Mỗi session có `budget = {tokens, turns, minutes}`; mặc định app, workflow có thể đặt thấp hơn hoặc bằng trần app.
+- **Token tính budget** = `input − 0,9 × cacheRead + output`, tức phần input không cache + cache ghi + output + 10 % cache đọc (`input` đã gồm cả cache, §5; cache đọc được gửi lại mỗi vòng gọi model nhưng giá chỉ khoảng 1/10). `agent_turns` vẫn lưu riêng từng loại (F06 R4); UI hiện riêng từng loại.
+- Kernel kiểm tra trước mỗi lượt agent và sau mỗi event `usage`; vượt → abort lượt, session `failed: budget_exceeded` (resumable với budget mới do **người** đặt).
+- `fanout`: ngân sách của cha bao gồm tổng của con (`INV-09`).
+- Quyết định (Jev) có ngân sách **riêng**: `budget.decisions = {calls, memoryCalls}` (mặc định 50 và 10/session; lần gọi của nhóm điểm `memory.*` tính vào cả hai); token Jev ghi vào `usage.decision`, không cộng vào token agent. Hết → các quyết định sau đi theo `on_uncertain` (F14 R19), session không fail vì lý do này.
+
+## 15. Bất biến (mỗi INV có ít nhất một test tên chứa ID)
+
+| ID | Bất biến |
+|---|---|
+| INV-01 | Mọi thay đổi `sessions.state` đi qua `assertTransition` theo bảng §2.2 |
+| INV-02 | Tại mọi thời điểm, mỗi session có tối đa một executor (lease) |
+| INV-03 | Thay đổi trạng thái và event miền tương ứng nằm trong cùng một transaction; UI chỉ nhận event đã commit |
+| INV-04 | Session chạy theo snapshot; workflow/policy/agent không đổi trong lúc chạy |
+| INV-05 | Chỉ session `running` giữ slot thực thi |
+| INV-06 | Commit được push đúng bằng `checkedSha` của check/policy cuối cùng đã pass |
+| INV-07 | Check chạy trên cây sạch của commit (không có file chưa commit) |
+| INV-08 | Không có PR nào được tạo khi bước `policy` chưa pass hoặc chưa được người override |
+| INV-09 | Tổng usage của session (gồm con) không vượt budget quá một lượt agent |
+| INV-10 | Approval, override, bỏ qua finding, thay đổi cấu hình chỉ đến từ command của UI (IPC); không có đường nào từ process agent |
+| INV-11 | Không truy vấn nào đọc quá 500 bản ghi mỗi lần |
+| INV-12 | Mọi text từ agent/check ghi ra đĩa đã qua bộ che secret |
+| INV-13 | Với provider chặn được từng tool: không lần gọi Read/Glob/Grep/Write/Edit nào được thực thi trên đường dẫn thuộc danh sách nhạy cảm, hoặc ngoài worktree + `readAllow` khi `readScope: worktree` — **kể cả file được đọc gián tiếp khi Grep/Glob duyệt một thư mục**. Phần đọc gián tiếp chỉ kiểm được bằng test chạy provider thật (`AIDEV_REAL=1`); nâng phiên bản SDK phải chạy lại bộ test này |
+| INV-14 | Guard hook lỗi, timeout hoặc trả sai định dạng → deny (fail-closed) |
+| INV-15 | Quyết định của decision provider **không bao giờ** là quyền: không tạo/quyết approval, override policy, tăng budget, đổi cấu hình, phạm vi đọc hay guard; nhãn kết quả luôn thuộc tập phương án đã khai báo (hoặc nhãn dự phòng) |
+| INV-16 | Mọi quyết định (kể cả `human`, `default`, `memo`, lỗi) có một bản ghi `decisions` + event, ghi cùng transaction với kết quả bước nó dẫn tới |
+| INV-17 | Project `decisions: off` → không có byte nào của project được gửi tới decision provider; state gửi đi luôn đã qua bộ che secret |
+| INV-18 | Bộ đếm vòng lặp (`loop_counters`), trạng thái finding và `step_run_feedback` được ghi cùng transaction với kết quả bước gây ra chúng; resume / crash không reset bộ đếm; finding `dismissed` không bao giờ được đưa lại vào feedback |
+| INV-19 | Không có hai lệnh git của engine cùng ghi vào phần dùng chung của một repo tại cùng một thời điểm; engine không bao giờ xoá file `.lock` của git |
+| INV-20 | Kho memory nhóm chỉ thay đổi qua commit memory do engine tạo, khớp đúng nội dung người đã duyệt; process agent không ghi được memory nhóm và không quyết được đề xuất. Nội dung memory đưa vào prompt chỉ lấy từ mục ở commit base của session (hoặc memory cá nhân) và luôn nằm trong khung dữ liệu |
+| INV-21 | Không lệnh nào khai báo trong `.aidev/` (check `run` / `setup`, guard `run`) được chạy khi đúng nội dung lệnh đó chưa được dev tin cậy trên máy này; lệnh đổi (do commit của bất kỳ ai) → phải tin cậy lại trước khi chạy |
+
+## 16. Yêu cầu phi chức năng
+
+| Mã | Yêu cầu |
+|---|---|
+| NFR-01 | Mở màn hình session có 10 000 event: < 500 ms tới khi hiển thị nội dung đầu |
+| NFR-02 | Sidebar 1 000 session: cuộn mượt, lọc < 100 ms |
+| NFR-03 | UI nhận cập nhật gộp tối đa 10 lần/giây; một kết nối subscribe cho cả app |
+| NFR-04 | Engine bận không làm UI đơ (engine là process riêng) |
+| NFR-05 | Stop: session dừng hẳn (kể cả cây tiến trình) trong ≤ 10 s |
+| NFR-06 | Crash engine / tắt máy: khởi động lại không mất session đã kết thúc; session đang chạy thành `interrupted` |
+| NFR-07 | v1: Windows 10 (22H2) và Windows 11, x64. Yêu cầu sẵn có: Git for Windows (git + Git Bash cho tool Bash của Claude Code). macOS/Linux ngoài phạm vi v1 |
+| NFR-08 | Đường dẫn: hỗ trợ khoảng trắng, Unicode, tên 8.3 (Windows), symlink cần quyền được kiểm tra trước |
+| NFR-09 | Accessibility: điều khiển hoàn toàn bằng bàn phím; tương phản WCAG AA |
+| NFR-10 | i18n: không có chuỗi cứng trong component; **tiếng Việt + tiếng Nhật** ở bản đầu (khóa chuỗi tiếng Anh làm mã nguồn); ngày giờ, số theo locale |
+| NFR-11 | Quyết định: timeout cứng 15 s/lần (gồm thử lại); UI hiển thị độ trễ từng quyết định; quyết định không giữ slot lâu hơn bước chứa nó |
+
+## 17. Chiến lược test
+
+| Tầng | Công cụ | Nội dung |
+|---|---|---|
+| Unit | Vitest | Hàm thuần trong `contracts`, `kernel` (state machine, template, validate, resolve) |
+| Contract | Vitest | Mỗi step type / agent provider / workspace chạy bộ test contract chung |
+| Adapter | Vitest + fixture record/replay | Transcript SDK thật (ghi một lần bằng `aidev-cli record`), phát lại không cần mạng |
+| Kịch bản engine | Vitest + `provider-fake` + git thật trong thư mục tạm | Mọi nhánh workflow, mọi INV, crash/recover |
+| E2E | Playwright `_electron` | Luồng chính mỗi feature, chạy trên bản đóng gói dạng thư mục (`--dir`) bật lại fuse inspect (Playwright cần), Windows; bản phát hành thật (đủ fuse) có smoke test riêng: khởi động, đọc log *(ADR-008)* |
+| Thực tế | `aidev-cli smoke --real` | Người dùng tự chạy với tài khoản thật; không chạy trong CI |
+| Quyết định | `decision-testkit` + `decision-fake` (xác suất theo kịch bản) + fixture HTTP ghi lại từ Jev thật | Contract provider (map lỗi 401/413/422/429/529, timeout), `resolveDecision` (biên ngưỡng), memo, INV-15..17 |
+| Eval quyết định | `aidev-cli decide eval` + dataset có nhãn trong repo (`evals/decisions/<point>.jsonl`) | Độ chính xác / coverage theo ngưỡng; chạy tay khi đổi ngưỡng hoặc bản model, báo cáo đính kèm PR (không chạy trong CI vì tốn token) |
+| Song song | Vitest + git thật trong thư mục tạm + `provider-fake` (độ trễ, 429 theo kịch bản) | N session cùng bắt đầu / commit / push trên một repo (INV-19), check `exclusive`, `maxConcurrent` provider, chia lượt theo cây, `fanout` lồng bị từ chối; chạy lặp 20 lần để bắt lỗi thứ tự |
+| Nhiều dev | Vitest + 2 thư mục `AIDEV_HOME` + một bare repo làm remote | Trùng `seq` giữa hai bản app, namespace branch, base `origin/<base>`, ràng buộc nhóm không gỡ được từ branch, tin cậy lại khi lệnh đổi (INV-21), `requires` / major schema lạ, `aidev-cli verify` trên PR mẫu |
+| Memory | Vitest + git thật + kho memory mẫu 1 000 mục (VI/JA/EN) | Chọn mục (điểm, vùng, giới hạn token), cache theo tree hash, ngoại lệ policy (INV-20), khung dữ liệu chống đóng sớm, đo hiệu năng AC-15-19 |
+
+Quy tắc: test không phụ thuộc đường dẫn tuyệt đối, tên máy, múi giờ; test cần symlink tự kiểm tra quyền và `skip` có lý do; snapshot test không được chứa hash/đường dẫn phụ thuộc môi trường.

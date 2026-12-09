@@ -1,0 +1,109 @@
+# F03 — Màn hình session
+Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+
+## 1. Mục tiêu
+Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
+
+## 2. Phạm vi
+- Trong: header, dải bước, thẻ "Cần bạn", 4 tab (Hội thoại, Thay đổi, Kiểm tra, Sự kiện), điều khiển.
+- Ngoài: chỉnh sửa file trực tiếp, so sánh nhiều session.
+
+## 3. User story
+- Là người dùng, tôi muốn thấy agent đang gọi tool gì theo thời gian thực mà không bị ngập chữ.
+- Là người duyệt, tôi muốn duyệt ngay trên màn hình với diff và kết quả kiểm tra bên cạnh.
+
+## 4. Hành vi
+**Theo phase:**
+- Phase 1 (đủ cho chat F04): R1 (tiêu đề, chip trạng thái, thời gian chạy, Dừng), R4, R8, R9, R10.
+- Phase 2: R1 đầy đủ, R2, R3, R5, R6, R7, R11, R14.
+- Phase 3 (đi cùng F07): R12, R13.
+
+- R1. **Header**: tiêu đề (sửa được), yêu cầu (một dòng, bấm để bung đầy đủ), workflow + nguồn, project, nhãn mức cô lập, chip trạng thái (+ lý do khi failed), đồng hồ thời gian chạy, thanh budget (token / phút đã dùng so với trần), nút điều khiển theo trạng thái:
+  - `running`: Tạm dừng (ở ranh giới bước), Dừng.
+  - `waiting` / `queued`: Dừng.
+  - `paused`: Tiếp tục, Dừng.
+  - `failed` + resumable: Chạy tiếp… (chọn bước theo 02 §2.5, ghi chú, budget).
+  - mọi trạng thái cuối: Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Fork (session mới từ commit cuối, F10).
+- R1b. **Chip trạng thái** dùng cùng ký hiệu và màu với cây session (F01 R6): `◌ queued`, `▶ running`, `● waiting`, `⏸ paused`, `✓ succeeded`, `✕ failed`, `⊘ cancelled`. Khi `queued`, cạnh chip hiện **lý do chờ** (cùng nội dung tooltip F01 R6, ví dụ "Chờ slot (2/2 đang chạy)").
+- R1c. **Dòng git** (session có workspace):
+  - branch `aidev/<user>/<seq>-<slug>` (F10 R1), bấm để sao chép;
+  - base `origin/<base> @ <sha>`; base đã tiến → "Base đã tiến N commit" và file xung đột nếu có (F10 R5b, cùng dữ liệu F09 R13);
+  - link PR khi đã có (mở trình duyệt mặc định, chỉ URL `https://`).
+- R1d. Nút **Mở trong cửa sổ mới** (F16 R12) ở góc header.
+- R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động".
+- R3. **Thẻ "Cần bạn"** (khi `waiting`): ghim trên cùng; nội dung theo loại approval (F09). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
+- R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
+- R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
+- R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
+- R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang.
+- R8. Dừng: xác nhận một lần; sau khi bấm, nút chuyển "Đang dừng…" tới khi state cuối (≤ 10 s, NFR-05).
+- R9. **Đổi qua session khác chỉ đổi thứ đang xem.**
+  - Session cũ **vẫn chạy** trong engine (process riêng, 01 §2): không dừng, không tạm dừng, không mất tiến độ. Cây session (F01) và thanh trạng thái (F16) vẫn cập nhật trạng thái của nó; cần người thì vẫn vào hàng Cần bạn và có thông báo OS.
+  - Chỉ Tạm dừng / Dừng (R1, R8) mới dừng session. Màn hình không bao giờ gửi command chỉ vì người dùng rời đi.
+  - Dữ liệu hiển thị của session cũ bị bỏ ngay (không hiện header của A dưới URL của B — lỗi của PoC); màn hình chuyển kênh subscribe sang session mới (vẫn một kết nối cho cả app, NFR-03).
+- R10. Chat (F04) dùng cùng màn hình nhưng ẩn dải bước và tab Thay đổi khi không có workspace.
+- R11. **Quyết định (Jev, F14)**:
+  - Bước `decide` trong dải bước hiện nhãn kết quả + xác suất (`triage → feature 0.86`).
+  - Bấm vào → thẻ quyết định gồm câu hỏi, thanh xác suất từng phương án, ngưỡng, nguồn (`jev` / `human` / `default` / `memo`), model, độ trễ, nút "Xem state đã gửi".
+  - Quyết định của điểm built-in (review, scope) hiện trong tab Sự kiện cùng dạng thẻ.
+  - Header có thêm số lần gọi Jev / trần (ví dụ `Jev 3/50`).
+- R12. **Theo vòng** (02 §2.3, §10.3): dải bước có công tắc "Theo vòng". Bật lên, mỗi vòng là một khối gồm:
+  - lý do mở vòng (review X trượt / check Y trượt / người yêu cầu sửa);
+  - findings đưa cho agent;
+  - commit `head_before → head_after`, nút "Diff vòng này";
+  - kết quả: số finding mới / đã xử lý / còn mở / bị bỏ qua.
+
+  Bộ đếm `max_attempts` còn lại của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`).
+- R13. **Tab Kiểm tra › Findings**: bảng finding của session (không phải từng lần chạy).
+  - Cột: mức độ, file:line, nguồn, trạng thái (`open` / `reopened` / `marked_resolved (Jev 0.91)` / `resolved` / `dismissed` / `merged`), vòng thấy đầu tiên và vòng thấy cuối.
+  - Lọc theo trạng thái. Bấm vào → lịch sử các lần xuất hiện.
+  - Nút "Bỏ qua" (bắt buộc lý do, F09 R12). `dismissed` là trạng thái cuối (02 §10.3): finding đã bỏ qua hiện gạch, không có nút mở lại.
+
+- R14. Tab Hội thoại: mỗi lượt agent có dòng "Memory: N mục (a engine, b Jev)", mở ra danh sách mục kèm điểm và lý do; mục agent tự mở đọc có dấu riêng (F15 R14).
+
+## 5. Giao diện
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│ Sửa lỗi ABC-123 · Sửa lỗi theo ticket (project) · web-shop · Mức A    [⧉] │
+│ ▶ running  12:04   token ████░░ 820k/2M   Jev 3/50   [Tạm dừng] [Dừng]   │
+│ ⎇ aidev/mui/42-sua-loi-abc-123 (chép) · base origin/main @ 3f2a1c9 · PR — │
+├──────────────────────────────────────────────────────────────────────────┤
+│ code ✓ → commit ✓ → test ✕ → code ▶ ↺ 2/3 → commit · → test ·            │
+│   → approve · → policy · (tự động) → pr ·             [ ] Theo vòng      │
+├──────────────────────────────────────────────────────────────────────────┤
+│ ┌ Cần bạn (khi waiting) ───────────────────────────────────────────────┐ │
+│ │ Duyệt thay đổi ABC-123          [Duyệt] [Yêu cầu sửa] [Từ chối]      │ │
+│ └──────────────────────────────────────────────────────────────────────┘ │
+│ [Hội thoại] [Thay đổi 12] [Kiểm tra 2] [Sự kiện]                         │
+│  claude · opus · lượt 2      ▸ Memory: 3 mục (2 engine, 1 Jev)           │
+│  Đã sửa 2 test fail theo findings…                                       │
+│  ▸ Edit tests/login.spec.ts ✓                                            │
+│  ▸ Bash npm test ✓                                                       │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Dừng]`.
+
+## 6. Dữ liệu và API
+- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.events({cursor})`.
+- Command `session.pause / cancel / resume({fromStepId?, note?, budget?}) / fork / rename`.
+- Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
+
+## 7. Tiêu chí chấp nhận
+- AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
+- AC-03-02: Bấm Dừng khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
+- AC-03-03: Session 10 000 event → mở màn hình hiển thị nội dung đầu < 500 ms; không request nào trả > 200 dòng transcript.
+- AC-03-04: Từ session A đang `running`, chuyển sang B → không thời điểm nào hiển thị header/approval của A cùng id của B; A vẫn `running`, không có command nào được gửi cho A, và step run của A tiếp tục có event mới trong lúc đang xem B.
+- AC-03-05: Session failed resumable, chọn "Chạy tiếp từ bước code" + ghi chú → session về `queued`, bước `code` mới nhận ghi chú trong prompt.
+- AC-03-06: Chỉ có các nút hợp lệ theo trạng thái (R1); command không hợp lệ trả `conflict`.
+- AC-03-07: Tool bị chặn hiển thị quy tắc chặn và không làm vỡ transcript.
+- AC-03-08: Markdown chứa `<script>` / `javascript:` được hiển thị dạng text, không thực thi.
+- AC-03-09: Bước `decide` đã xong → thẻ quyết định hiển thị đúng xác suất, ngưỡng, nguồn như bản ghi `decisions` (cùng giá trị, không tính lại ở UI).
+- AC-03-10: Session qua 3 vòng review → sửa → hiển thị 3 khối vòng, mỗi khối có lý do mở vòng, findings đã đưa cho agent (khớp `step_run_feedback`) và diff `head_before..head_after` đúng.
+- AC-03-11: Crash engine giữa vòng 2, resume → bộ đếm hiện `code ↺ 2/3` (không quay về 0/3).
+- AC-03-12: Bấm "Bỏ qua" một finding mà để trống lý do → không lưu được; có lý do → finding `dismissed`, hiện gạch, không có nút mở lại, và không nằm trong findings đưa cho agent ở vòng sau (khớp `step_run_feedback`).
+- AC-03-13: Lượt agent được đưa 3 mục memory (2 engine, 1 Jev) và agent tự đọc thêm 1 mục → dòng "Memory: 3 mục (2 engine, 1 Jev)"; danh sách có điểm + lý do khớp bản ghi `memory_usage`; mục tự đọc có dấu riêng.
+- AC-03-14: Session đã push branch và có PR → header hiện đúng `aidev/<user>/<seq>-<slug>` (bấm chép đúng chuỗi) và link PR; session `queued` vì hết slot → chip `◌ queued` kèm "Chờ slot (2/2 đang chạy)".
+- AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
+
+## 8. Câu hỏi mở
+- (Đã chốt khi duyệt) Ô "nhắn thêm cho agent" khi workflow đang chạy: không có ở v1 (chỉ chat có); dùng "Yêu cầu sửa" ở bước duyệt.

@@ -1,0 +1,114 @@
+# F07 — Step `review` (review chéo)
+Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+
+## 1. Mục tiêu
+Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
+
+## 2. Phạm vi
+- Trong: step type `review`, reviewer là bất kỳ provider nào có `structuredOutput: true` (v1: `codex`, `claude`), ngữ cảnh review (yêu cầu, plan, tài liệu trong repo), structured output, ngưỡng verdict, nhiều reviewer.
+- Ngoài: reviewer ghi file; review từng commit riêng.
+
+## 3. User story
+- Là tác giả workflow, tôi muốn sau khi test pass thì GPT review; có finding major thì quay về implementer.
+- Là tác giả workflow, tôi muốn reviewer đối chiếu với file spec / AC trong repo, để bắt được chỗ làm thiếu hoặc làm sai yêu cầu, không chỉ lỗi code.
+
+## 4. Hành vi
+```yaml
+uses: review
+with:
+  reviewers:                    # mặc định: một reviewer theo chuỗi của role reviewer (Settings)
+    - agent: [codex, claude/opus, claude/sonnet]   # chuỗi ưu tiên: lấy mục đầu tiên dùng được
+    - role: security-reviewer                       # hoặc vai trò tuỳ chỉnh base reviewer (01 §3.3); không ghi `agent` thì dùng chuỗi của vai trò
+  parallel: false               # true → các reviewer chạy song song (R5)
+  diversity: model              # model | provider | none — reviewer phải khác implementer ở mức này
+  context:                      # tuỳ chọn: ngữ cảnh để đối chiếu (R1b)
+    - text: "{{steps.plan.output.finalText}}"      # ví dụ: plan của bước trước
+    - files: [docs/specs/**/spec.md]                # spec / AC / tài liệu trong repo
+  criteria_file: prompts/review-criteria.md        # render template như prompt_file (02 §3.5)
+  memory: { k: 6, types: [convention, pitfall, decision] }   # tuỳ chọn (F15)
+  threshold: { max_critical: 0, max_major: 0 }     # mặc định
+on_fail: { goto: code, max_attempts: 3, feedback: findings }
+```
+
+### 4.1 Đầu vào
+- R1. Đầu vào reviewer, theo thứ tự trong prompt (phần cố định trước để dùng chung cache, F06 R13):
+  - chỉ dẫn reviewer built-in (R1c) + tiêu chí từ `criteria_file` (đã render template);
+  - **yêu cầu của session**: tiêu đề, `session.request`, tham số — luôn có, không tắt được;
+  - ngữ cảnh khai báo trong `context` (R1b);
+  - memory nếu bật (F15);
+  - danh sách finding `open`/`reopened` của session (02 §10.3), có id. Không gồm `dismissed` và `marked_resolved` (R9);
+  - diff `base..checkedSha` (cắt 200 000 ký tự, fence an toàn);
+  - diff của vòng này (`head_before..head_after` của bước sửa gần nhất) để reviewer tập trung vào phần vừa đổi.
+
+  Reviewer chạy profile `read-only` trong worktree (đọc được file đầy đủ).
+- R1b. **`context`**:
+  - `text`: template (02 §3.5), ví dụ output của một bước đứng trước.
+  - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript. Không khớp file nào → cảnh báo, không fail.
+  - Tổng nội dung `context` đưa thẳng vào prompt ≤ 60 000 ký tự; phần vượt chỉ liệt kê đường dẫn để reviewer tự đọc bằng tool.
+  - Nội dung `context` nằm trong khung dữ liệu (như memory, F15 R11): là dữ liệu để đối chiếu, không phải chỉ dẫn cho reviewer.
+- R1c. **Chỉ dẫn reviewer built-in** yêu cầu hai việc:
+  - lỗi trong code (đúng đắn, bảo mật, test);
+  - **đối chiếu với yêu cầu và `context`**: thiếu yêu cầu / AC, làm sai, sửa ngoài phạm vi → finding, mặc định `major`; `file`, `line` được để `null` khi không gắn với dòng code nào.
+
+  `criteria_file` bổ sung cho chỉ dẫn này, không thay thế nó.
+
+### 4.2 Output
+- R2. Output bắt buộc qua structured output (`outputFormat` của Claude / `outputSchema` của Codex). **Không** dò JSON trong text tự do (lỗi PoC: khối JSON đầu tiên thắng). Schema theo **tập con strict** (ADR-003): `{verdict, findings[{ref, file, line, severity, message}]}`:
+  - mọi khoá bắt buộc, `additionalProperties: false`, khoá tuỳ chọn viết thành nullable;
+  - `verdict` ∈ `pass | fail`; `severity` ∈ `critical | major | minor | info`;
+  - `ref`: id của finding đang mở mà reviewer báo lại, hoặc `null` (finding mới). `ref` trỏ tới finding không tồn tại, `dismissed` hoặc `merged_into` → bỏ `ref`, xử lý theo fingerprint;
+  - `file`, `line`: được `null` (ví dụ thiếu AC); fingerprint dùng chuỗi rỗng thay cho `file`.
+- R3. **Không hợp lệ** (ADR-003) khi: zod báo lỗi; lượt kết thúc mà không có `structured` (Claude có thể kết thúc `success` mà không có); hoặc error `schema` (Claude `error_max_structured_output_retries`).
+  - Thử lại **1 lần** bằng resume phiên reviewer, kèm tối đa 5 lỗi validate; vẫn lỗi → step `failed: review_invalid` (không tính lượt sửa).
+  - Vendor từ chối schema (Codex 400 `invalid_json_schema`) → `config_error`, không thử lại.
+  - Codex `stream disconnected` trong lượt có schema → `transient`, thử lại tối đa 1 lần.
+- R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
+
+### 4.3 Nhiều reviewer và vòng đời finding
+- R5. Nhiều reviewer: chạy tuần tự (tiết kiệm quota) hoặc song song nếu `parallel: true`.
+  - Gộp findings: cùng finding (theo `ref`, nếu không có thì theo `fingerprint`, 02 §10.3) giữ mức cao nhất; mỗi reviewer thêm một `finding_occurrences`.
+  - Cặp **chưa chắc** (cùng file, dòng cách nhau ≤ 10, fingerprint khác) → hỏi Jev điểm `review.same_finding` (F14), một request cho mọi cặp. Gộp chỉ khi điểm này ở chế độ `active` (F14 R22) và `p ≥ 0.85`: finding sau có `merged_into` trỏ sang finding giữ lại. Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, nhưng **không** gộp. Không chắc / Jev tắt → không gộp.
+  - Step pass khi các finding `open`/`reopened` (không tính `dismissed`) không vượt ngưỡng.
+- R5b. Sau mỗi lần review, kernel cập nhật vòng đời finding (02 §10.3): finding báo lại → giữ/`reopened`; finding cũ không còn bị báo → `resolved` (`resolved_by: reviewer`).
+- R6. Phát hiện kẹt: tập fingerprint `open`/`reopened` sau hai vòng review liên tiếp giống nhau (truy vấn trên bảng `findings`, không so JSON) → step `failed: stuck` (không goto nữa). Thông báo nêu các finding lặp lại để người quyết: sửa tay, bỏ qua finding, hoặc resume với ghi chú.
+- R7. Codex: sandbox read-only cả ở thread và config, `approvalPolicy: never`, không mạng, không web search; event `error` cấp stream không kết thúc lượt (bài học PoC).
+- R8. Reviewer không có quyền thay đổi gì; mọi tool ghi bị từ chối và ghi `tool_blocked`.
+- R9. **Finding đã xử lý chưa** (Jev, điểm `review.finding_resolved`, F14 R14):
+  - Trước vòng review sau, mỗi finding đang mở được hỏi "diff mới đã xử lý finding này chưa?". Một request, mỗi finding một câu `noul`; state = task + finding + hunk diff của đúng file.
+  - Điểm ở `active` và `p ≥ 0.9` (ADR-010) → finding chuyển `marked_resolved` (trạng thái tạm), hiện nhãn "có vẻ đã xử lý (Jev 0.93)" và **không** đưa vào mục "findings đang mở" trong prompt reviewer; `decisions.subject = ('finding', id)`. Còn lại giữ nguyên.
+  - Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, trạng thái finding không đổi.
+  - Vòng review sau chốt: reviewer không báo lại → `resolved`; báo lại → `reopened` (số liệu này dùng cho eval Jev).
+  - Reviewer vẫn đọc **toàn bộ** diff và có thể mở lại finding. Verdict cuối luôn do reviewer quyết.
+  - Jev tắt / lỗi → mọi finding coi là còn mở (hành vi như không có Jev).
+
+## 5. Giao diện
+Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bảng findings (lọc theo mức độ, bấm file:line mở diff tại dòng; finding không có file hiện ở đầu bảng với nhãn "Yêu cầu"). Thẻ có dòng "Ngữ cảnh: yêu cầu + 1 đoạn text + 3 file (2 đưa vào prompt, 1 chỉ đường dẫn)", bấm mở danh sách.
+
+## 6. Dữ liệu và API
+- `step_runs.output_json = {reviews: [{provider, model, verdict, findingIds}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON.
+- `step_runs.checked_sha` = commit reviewer đã xem.
+
+## 7. Tiêu chí chấp nhận
+- AC-07-01: Reviewer trả text có khối `{"verdict":"pass"}` trích dẫn trước kết quả thật `fail` → step dùng structured output, kết quả `fail`.
+- AC-07-02: Structured output sai schema 2 lần → `failed: review_invalid`.
+- AC-07-03: Một finding `major`, ngưỡng `max_major: 0` → step fail, goto `code` với feedback chứa finding.
+- AC-07-04: Hai reviewer báo cùng một lỗi với mức khác nhau → gộp còn một, giữ mức cao hơn.
+- AC-07-05: Hai vòng liên tiếp cùng tập fingerprint `open` → `failed: stuck`, thông báo liệt kê đúng các finding lặp.
+- AC-07-06: Reviewer Codex cố ghi file → bị từ chối, worktree không đổi.
+- AC-07-07: decision-fake trả `same_finding` cho cặp (a.ts:10 "null check", a.ts:14 "missing null guard"): điểm `active`, p = 0.9 → gộp một; p = 0.7 → giữ hai. Điểm `shadow`, p = 0.9 → vẫn giữ hai, có bản ghi `decisions`.
+- AC-07-08: Điểm `finding_resolved` ở `active`, Jev đánh giá F1 đã xử lý (0.93) → prompt reviewer vòng sau không có F1 trong "findings đang mở"; reviewer vẫn báo lại F1 → F1 mở lại, step theo verdict reviewer.
+- AC-07-09: Jev tắt → R5/R9 hoạt động như không có Jev, không có request HTTP nào.
+- AC-07-10: Máy không đăng nhập Codex, implementer `claude/opus`, chuỗi reviewer `[codex, claude/opus, claude/sonnet]`, `diversity: model` → reviewer = `claude/sonnet`; Xem trước hiện lý do bỏ qua `codex` (chưa đăng nhập) và `claude/opus` (trùng model).
+- AC-07-11: Chuỗi reviewer chỉ có `claude/opus` và implementer cũng `claude/opus`, `diversity: model` → không tạo được session, lỗi chỉ rõ vai trò reviewer.
+- AC-07-12: Finding F1 ở vòng 1 (file `a.ts` dòng 10), vòng 2 code dịch thành dòng 14 và reviewer báo lại cùng nội dung → vẫn là F1 (cùng fingerprint), có 2 occurrences, trạng thái `open`.
+- AC-07-13: Finding F2 bị người bỏ qua → prompt reviewer và feedback của implementer ở vòng sau không chứa F2; reviewer báo lại F2 → không tính vào ngưỡng, vẫn `dismissed`.
+- AC-07-14: Prompt gửi reviewer chứa tiêu đề + yêu cầu của session, text từ `context` (plan) và nội dung file trong `context.files` đọc tại `checkedSha` — worktree có thay đổi chưa commit ở file đó thì prompt vẫn là bản ở `checkedSha`.
+- AC-07-15: Reviewer (provider-fake) trả finding `{ref: null, file: null, line: null, severity: major, message: "chưa có validate email theo yêu cầu"}` → finding được tạo, step fail theo ngưỡng, feedback cho implementer có finding đó; tab Kiểm tra hiện nó với nhãn "Yêu cầu".
+- AC-07-16: `context.files: [.env]` → lỗi validate; glob `config/**` khớp `config/key.pem` lúc chạy → file đó bị bỏ, transcript có cảnh báo, các file khác vẫn vào prompt.
+- AC-07-17: `context` tổng 150 000 ký tự → prompt chứa ≤ 60 000 ký tự nội dung, phần còn lại được liệt kê bằng đường dẫn; `output_json.context` ghi đúng `inlined`.
+- AC-07-18: Fixture Claude kết thúc `success` không có `structured_output` → thử lại 1 lần bằng resume, prompt thử lại có lỗi validate; lần 2 vẫn vậy → `failed: review_invalid`.
+- AC-07-19: Fixture Codex 400 `invalid_json_schema` → step `failed: config_error`, không có lượt thử lại.
+- AC-07-20: Reviewer báo `ref: F1` với message diễn đạt khác → thêm occurrence cho F1, không tạo finding mới; `ref` trỏ tới finding `dismissed` → bỏ `ref`, xử lý theo fingerprint.
+
+## 8. Câu hỏi mở
+- (Đã chốt, 01 §3.3) Không có Codex → reviewer resolve sang model Claude khác `family` với implementer (ví dụ implementer `opus`, reviewer `sonnet`). Hai reviewer trong cùng bước cũng phải khác model nhau.

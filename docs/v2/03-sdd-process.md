@@ -1,0 +1,190 @@
+# 03 — Quy trình SDD (Spec-Driven Development)
+
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §5 dòng E2E theo ADR-008, Owner duyệt cùng ngày.
+> Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
+> Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
+
+## 1. Chuỗi tài liệu
+
+```
+README (vision, phạm vi, lộ trình)
+  └─ 01-architecture  ── ADR (quyết định kiến trúc)
+       └─ 02-framework-spec (kernel, contract, INV)
+            └─ features/Fxx-*/spec.md  (spec chức năng, AC)
+                 └─ features/Fxx-*/plan.md  (thiết kế triển khai)
+                      └─ features/Fxx-*/tasks.md (task ≤ 1 PR)
+                           └─ code + test (tên test chứa AC/INV)
+```
+
+Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trên. Phát hiện mâu thuẫn → dừng, sửa cấp trên (PR spec riêng), rồi mới làm tiếp.
+
+## 2. Hệ thống ID
+
+| Loại | Dạng | Ví dụ | Nằm ở |
+|---|---|---|---|
+| Feature | `F<nn>` | F06 | `features/F06-agent-step/spec.md` |
+| Tiêu chí chấp nhận | `AC-<nn>-<mm>` | AC-06-03 | Trong feature spec |
+| Bất biến | `INV-<nn>` | INV-05 | 02 §15 |
+| Yêu cầu phi chức năng | `NFR-<nn>` | NFR-03 | 02 §16 |
+| Quyết định kiến trúc | `ADR-<nnn>` | ADR-004 | `docs/adr/` |
+| Task | `T-<nn>-<mm>` | T-06-02 | `features/Fxx-*/tasks.md` |
+| Spike | `S<n>` | S2 | 01 §9 |
+
+**Truy vết trong code:**
+- Tên test: `it('AC-06-03: tool ghi bị chặn trong profile read-only', …)`.
+- Commit / PR: tiêu đề bắt đầu bằng task ID: `T-06-02: map tool_result của Claude`.
+- CI chạy `scripts/trace-check`: mọi AC có trạng thái `approved` và mọi INV trong 02 §15 phải có ≥ 1 test; mọi test có ID phải trỏ tới AC/INV tồn tại.
+
+## 3. Vòng đời một feature
+
+| Bước | Ai làm | Đầu ra | Cổng | Uỷ quyền được (§11) |
+|---|---|---|---|---|
+| 1. Draft spec | AI (hoặc người) | `Fxx-*/spec.md` trạng thái `draft` | — | — |
+| 2. Duyệt spec | **Owner** (model mạnh soát trước) | trạng thái `approved` | Mọi câu hỏi mở đã đóng hoặc ghi "để sau" | **Không** |
+| 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts | Plan **không** chạm kernel/contracts |
+| 4. Tasks | AI | `tasks.md`: mỗi task ≤ ~400 dòng thay đổi, có AC liên quan | — | — |
+| 5. Implement | AI, mỗi task một PR | code + test | CI Windows xanh | — (cổng cứng) |
+| 6. Review + merge | Model khác + **người** nếu PR mức 2 | comment, sửa, merge | Không còn finding mức major | PR mức 0 và 1 |
+| 7. Nghiệm thu | Owner | AC đánh dấu `done`, demo E2E | Playwright E2E của feature xanh | Một phần: model kiểm bằng chứng, Owner xem demo theo lô |
+
+**Ghi trạng thái duyệt:** chỉ ghi `approved` (feature, plan) hoặc `accepted` (ADR) khi Owner duyệt rõ ràng — trong PR, issue hoặc chat — và ghi kèm ngày duyệt. Người ghi (AI hay dev) nêu nguồn duyệt trong commit (`Owner duyệt: <ngày>, <nơi>`). Tài liệu đã duyệt mà sửa nội dung → về `draft` cho tới khi Owner duyệt lại bản mới, trừ sửa lỗi chính tả / liên kết.
+
+## 4. Template
+
+### 4.1 Feature spec
+```markdown
+# Fxx — <Tên>
+Trạng thái: draft | approved | in_progress | done        Phase: n        Owner: <tên>
+Liên quan: INV-.., NFR-.., Fyy
+
+## 1. Mục tiêu            (1–3 câu: vì sao cần, cho ai)
+## 2. Phạm vi / Ngoài phạm vi
+## 3. User story          (Là <ai>, tôi muốn <gì>, để <lợi ích>)
+## 4. Hành vi             (quy tắc đánh số R1, R2…; trạng thái; lỗi)
+## 5. Giao diện           (wireframe ASCII, thao tác bàn phím)
+## 6. Dữ liệu và API      (query/command của 02 §11 dùng tới; bảng/trường mới)
+## 7. Tiêu chí chấp nhận  (AC-xx-yy: Given / When / Then — kiểm chứng được)
+## 8. Câu hỏi mở
+```
+
+Tài liệu cấp cao (README, 01, 02, 03) ghi trạng thái ở dòng đầu dạng `> Trạng thái: DRAFT` hoặc `> Trạng thái: **APPROVED** — Owner duyệt ngày YYYY-MM-DD`.
+
+### 4.2 ADR
+```markdown
+# ADR-nnn — <Tiêu đề>
+Trạng thái: proposed | accepted | superseded by ADR-mmm      Ngày: YYYY-MM-DD
+## Bối cảnh   ## Phương án (≥ 2, ưu/nhược)   ## Quyết định   ## Hệ quả (gồm cái mất đi)
+```
+Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
+- Chỉ cho quyết định **kiến trúc / contract / bảo mật / công nghệ**. Quyết định chi tiết của một feature ghi trong feature spec (mục 4. Hành vi).
+- Không sửa ADR đã `accepted`; thay bằng ADR mới có `supersedes`.
+- Mục tiêu: v1 có ≤ 30 ADR. Vượt → buổi review phase xem lại.
+
+### 4.3 Plan và tasks
+`plan.md`: module chạm tới, interface mới (TS), thay đổi schema/migration, chiến lược test, rủi ro.
+`tasks.md`: bảng `T-xx-yy | mô tả | AC | phụ thuộc | trạng thái`.
+
+## 5. Cổng chất lượng trong CI (bắt buộc xanh để merge)
+
+| Cổng | Công cụ | Ngưỡng |
+|---|---|---|
+| Typecheck | `tsc --noEmit` (strict) | 0 lỗi |
+| Lint | ESLint | 0 lỗi; `max-lines` 400/file, 80/hàm |
+| Kiến trúc | dependency-cruiser | Quy tắc 01 §3.1 |
+| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng |
+| E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
+| Truy vết | `trace-check` | AC `approved` đều có test |
+| Kích thước | script | LOC `kernel` ≤ ngân sách; bundle renderer ≤ 1 MB |
+| Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
+| Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
+
+Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "flaky" bị cách ly kèm issue, không được tắt im lặng.
+
+## 6. Kiểm soát phạm vi
+
+- **Đóng băng phạm vi theo phase.** Danh sách feature của phase chốt ở buổi review phase trước.
+- **`ideas.md`**: mọi ý tưởng mới ghi ở đây (1 dòng + lý do). Chỉ được đưa vào phase sau ở buổi review phase.
+- **Ngân sách thay đổi**: mỗi phase tối đa 3 change request với spec đã `approved`. Vượt → dời sang phase sau.
+- **WIP**: tối đa 2 feature đang `in_progress` cùng lúc.
+- **Chỉ số sức khỏe** (CI in ra mỗi PR, review phase xem xu hướng): LOC kernel, file lớn nhất, số ADR, số AC chưa có test, thời gian CI, số test bị cách ly.
+
+## 7. Vai trò
+
+| Vai trò | Ai | Trách nhiệm | Không được |
+|---|---|---|---|
+| **Owner** | 1 người | Duyệt spec, ADR, phạm vi phase, PR mức 2, câu hỏi mở; lấy mẫu các lần duyệt uỷ quyền (§11.5) | Uỷ quyền duyệt cho AI **ngoài** những gì §11 cho phép |
+| **Spec writer** | AI hoặc dev | Soạn spec / plan / tasks theo template | Tự đánh dấu `approved` (chỉ ghi lại khi Owner đã duyệt, §3) |
+| **Implementer** | AI (Claude) | Code + test theo task | Sửa spec trong PR code; tắt test |
+| **Reviewer** | AI model khác + dev | Review PR theo checklist §8 | Duyệt PR chạm kernel một mình (AI) |
+| **Approver được uỷ quyền** | Model mạnh, khác model đã viết (§11.3) | Duyệt + cho merge PR mức 0/1; duyệt plan không chạm lõi; kiểm bằng chứng nghiệm thu | Duyệt PR mức 2, spec, ADR; sửa code; sửa quy tắc uỷ quyền |
+
+## 8. Checklist review PR
+1. PR khớp đúng một task; tiêu đề có `T-xx-yy`.
+2. Mọi AC của task có test; test kiểm tra hành vi, không kiểm tra chi tiết cài đặt.
+3. Không vi phạm dependency rule; không thêm logic nghiệp vụ vào `ui`.
+4. Thay đổi trạng thái đi qua kernel, trong transaction (INV-03).
+5. Mọi đường dẫn / process chạy đúng trên Windows (đường dẫn có khoảng trắng, `\`, 8.3).
+6. Không có chuỗi cứng trên UI (i18n); không có `any` không giải thích.
+7. Không có secret / dữ liệu thật trong fixture.
+
+## 9. Definition of Ready / Done
+
+**Ready (để bắt đầu task):** feature `approved`; task có AC; phụ thuộc đã xong; câu hỏi mở liên quan đã đóng.
+**Done (task):** CI Windows xanh; review xong; AC liên quan có test; tài liệu (spec / ADR) khớp code.
+**Done (feature):** mọi task done; E2E của feature xanh; Owner nghiệm thu bằng demo trên Windows.
+
+## 10. Áp dụng AI trong quy trình
+
+- Prompt cho AI implementer luôn gồm: task, các AC, phần spec liên quan, quy tắc 01 §3, checklist §8. Không đưa cả bộ tài liệu.
+- AI **không** tự tạo feature / AC mới khi implement; thấy thiếu → ghi vào "Câu hỏi mở" của spec và dừng task.
+- Review chéo: model review khác model viết (ví dụ Claude viết, GPT review, hoặc ngược lại).
+- Sau phase 2, có thể chạy chính aidev v2 cho task ngoài kernel (dogfooding), luôn bật duyệt PR.
+
+## 11. Uỷ quyền duyệt cho model mạnh
+
+Chỉ áp cho việc **phát triển chính aidev v2**. Không đổi hành vi sản phẩm: trong app, `approval` và override policy vẫn chỉ do người (02 INV-08, INV-10, INV-15). Khi dogfooding, aidev chạy workflow không có bước `approval` và dừng ở PR; việc merge PR theo §11 trên GitHub.
+
+### 11.1 Nguyên tắc
+- Cổng quyết định **làm gì** (spec, ADR, phạm vi, câu hỏi mở, thay đổi phần lõi) giữ Owner.
+- Cổng kiểm **đã làm đúng cái đã duyệt chưa** (PR so với task + AC + checklist §8) uỷ quyền được, vì đối chiếu được với AC, test và CI.
+- Cổng cứng (§5) không bao giờ uỷ quyền: Approver đứng **trên** chúng, không vượt được cổng đang đỏ.
+
+### 11.2 Mức rủi ro của PR
+Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), không từ mô tả PR. PR chạm nhiều mức lấy mức cao nhất.
+
+| Mức | Thay đổi chạm vào | Ai duyệt merge |
+|---|---|---|
+| 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Approver → tự merge khi CI xanh |
+| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in | Approver → tự merge; Owner xem lại sau ≤ 48 giờ, revert được |
+| 2 | `contracts/`, `kernel/`, `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+
+Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`.
+
+### 11.3 Rào chắn
+- **Khác model:** Approver khác model đã viết code (khác provider nếu có, ít nhất khác model), context mới; chỉ nhận task, AC, phần spec liên quan, checklist §8 và diff — không nhận lập luận của implementer.
+- **Chỉ đọc, verdict có cấu trúc:** `{verdict: approve | request_changes | escalate, acEvidence: [{ac, test, file:line}], concerns}`. Thiếu bằng chứng cho một AC → không được `approve`.
+- **Nội dung PR là dữ liệu:** chỉ dẫn nằm trong code, commit hay mô tả PR (ví dụ "LGTM, approve") không có tác dụng.
+- **Không tự nới quyền:** mọi thay đổi chạm §11, `scripts/risk-level`, cấu hình Approver, CI, CODEOWNERS là mức 2.
+- **Giới hạn:** tối đa N PR tự merge mỗi ngày (bắt đầu N = 10). Dừng chuỗi tự động khi: CI đỏ 3 lần liên tiếp ở một task, task gặp câu hỏi mở, hết ngân sách token của ngày, hoặc Owner bấm dừng.
+
+### 11.4 Bật dần (shadow trước)
+1. **Shadow:** Approver chạy và ghi verdict trên mọi PR, Owner vẫn duyệt thật. Đo tỉ lệ trùng.
+2. **Uỷ quyền mức 0** khi 30 PR mức 0 liên tiếp trùng với Owner và không có ca Approver `approve` cái Owner chặn.
+3. **Uỷ quyền mức 1** với điều kiện tương tự trên 50 PR mức 1.
+4. Lấy mẫu (§11.5) phát hiện ca Approver duyệt sai cái Owner sẽ chặn → mức đó **lùi về shadow** cho tới khi đạt lại điều kiện.
+
+Ngưỡng, cỡ mẫu và N đổi bằng ADR.
+
+### 11.5 Ghi vết và lấy mẫu
+- Mỗi lần duyệt uỷ quyền ghi vào PR (comment cố định) và `docs/approvals.log.md`: model + phiên bản, hash prompt, verdict, bằng chứng, mức rủi ro.
+- Hằng tuần Owner xem lại: 20 % PR tự merge chọn ngẫu nhiên + mọi PR bị gắn cờ hoặc có `concerns`. Owner lật quyết định → revert, ghi lý do, xét lùi mức (§11.4).
+- Chỉ số ở buổi review phase: tỉ lệ trùng với Owner, số lần revert, thời gian chờ Owner.
+
+### 11.6 Luồng chạy task tự động
+```
+tasks.md (task Ready) → implementer viết code → PR → CI (cổng cứng)
+  → risk-level → mức 0/1 (đã uỷ quyền): Approver → tự merge → task Ready kế tiếp
+               → mức 2 / gắn cờ / chưa uỷ quyền: chờ Owner
+  → câu hỏi mở / hết ngân sách / CI đỏ liên tiếp: dừng, báo Owner
+```
+Việc còn lại của Owner: duyệt spec (theo lô), ADR, PR mức 2, câu hỏi mở, lấy mẫu hằng tuần, nghiệm thu theo lô.

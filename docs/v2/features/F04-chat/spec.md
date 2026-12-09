@@ -1,0 +1,70 @@
+# F04 — Chat
+Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+
+## 1. Mục tiêu
+Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
+
+## 2. Phạm vi
+- Trong: workflow built-in `chat`, nhiều lượt hội thoại, tiếp tục phiên SDK, chọn provider + model, đính kèm đường dẫn file trong project, memory dự án (phase 2).
+- Ngoài: chat ghi file (muốn sửa code → chạy workflow), hình ảnh, giọng nói.
+
+## 3. User story
+- Là người dùng, tôi muốn hỏi Claude về code của project mà không lo nó sửa gì.
+- Là người dùng, tôi muốn biến một cuộc chat thành workflow khi đã rõ việc cần làm.
+
+## 4. Hành vi
+- R1. `chat` là workflow built-in một bước `agent` với `role: assistant`, `profile: chat` (đọc được project nếu có, không ghi, không Bash, không mạng).
+  - Chat có project đọc **working tree hiện tại** của project (kể cả thay đổi chưa commit); không tạo worktree, không fetch.
+  - Phạm vi đọc giới hạn trong thư mục project, cộng `readAllow` của project (02 §7.3).
+- R2. Session chat ở trạng thái `waiting(input)` giữa các lượt; **không** giữ slot khi chờ.
+- R2b. **Chat chờ lượt sau là "rảnh", không phải "cần bạn":**
+  - ký hiệu `○` màu xám trong cây session và header (ngoại lệ của F01 R6);
+  - không tính vào hàng Cần bạn, badge trên thanh icon, số trên taskbar (F16 R6), không làm session cha hiện chấm cam;
+  - không gửi thông báo OS;
+  - không giữ app ở khay khi đóng cửa sổ (F16 R17 chỉ tính `running` / `queued`).
+  Khi agent đang trả lời, chat là `running` (`▶`) như mọi session.
+- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn → mở phiên mới, đưa tóm tắt 20 lượt gần nhất vào prompt, ghi event `chat_context_reset`.
+- R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc).
+- R5. Đang trả lời: nút Dừng lượt (abort lượt, session quay về `waiting(input)`).
+- R6. **Chọn provider + model** ở header (danh sách theo kết quả resolve, 02 §7.2; phase 1 chỉ có Claude, Codex có từ phase 2). Đổi giữa cuộc chat áp dụng từ lượt sau, ghi event `chat_agent_changed`:
+  - cùng provider, khác model → tiếp tục phiên SDK đang có;
+  - khác provider (Claude ↔ Codex) → mở phiên mới của provider mới, đưa tóm tắt 20 lượt gần nhất vào prompt (như R3), ghi thêm `chat_context_reset`.
+  Provider bị ràng buộc nhóm loại (`team_restricted`) hoặc chưa đăng nhập → không chọn được, có lý do.
+- R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow.
+- R8. Danh sách chat (mục **Chats** ở F01): tìm theo tiêu đề/nội dung tin nhắn đầu, tiêu đề mặc định = 60 ký tự đầu của tin nhắn đầu.
+- R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12); chạm trần → hỏi tăng (không vượt trần project / app, như F02 R6b) hay kết thúc.
+- R10. **Memory dự án** (phase 2, F15): chat có project nhận tối đa `k: 4` mục memory liên quan đến tin nhắn của lượt đó, trong khung dữ liệu; mỗi lượt hiện dòng "Memory: N mục" như F03 R14. Project tắt memory → không có. Chat không có project → không có memory dự án.
+
+## 5. Giao diện
+Dùng khung F03 không có dải bước:
+```
+┌ Giải thích module auth · web-shop     [claude · sonnet ▾] [Chạy workflow…] ┐
+│ ▶ đang trả lời                                          [Dừng lượt]        │
+│ Bạn: giải thích luồng đăng nhập                                            │
+│ Claude: Luồng bắt đầu ở src/auth/login.ts …    ▸ Memory: 2 mục             │
+│   ▸ Read src/auth/login.ts ✓                                               │
+├────────────────────────────────────────────────────────────────────────────┤
+│ Nhắn tin… (@ để chèn file, Enter gửi, Shift+Enter xuống dòng)     [Gửi]    │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút Dừng lượt.
+
+## 6. Dữ liệu và API
+- Command `session.create({workflowId:'chat', projectId?, request})` (yêu cầu = tin nhắn đầu), `input.submit({sessionId, text})`, `session.cancelTurn`.
+- Query `chat.list({query, cursor})`.
+
+## 7. Tiêu chí chấp nhận
+- AC-04-01: Chat trong project → agent dùng được Read/Glob/Grep; yêu cầu "hãy sửa file X" → không có tool ghi nào được thực thi (tool bị từ chối, hiển thị).
+- AC-04-02: Giữa hai lượt, session ở `waiting(input)` và số slot đang dùng không tính chat này.
+- AC-04-03: Khởi động lại app rồi gửi tin nhắn tiếp → agent còn ngữ cảnh (cùng phiên SDK) hoặc có event `chat_context_reset` nếu phiên mất.
+- AC-04-04: Bấm Dừng lượt → lượt bị abort ≤ 5 s, có thể gửi tin tiếp ngay.
+- AC-04-05: Chat không có project → agent không có tool nào truy cập file.
+- AC-04-06: Có 3 chat đang chờ lượt sau và 1 approval → badge Cần bạn = 1, số trên taskbar = 1; 3 chat hiện `○`; không có thông báo OS nào cho chat.
+- AC-04-07: Đổi `claude/sonnet` → `claude/opus` giữa chat → lượt sau chạy opus, cùng phiên SDK, có event `chat_agent_changed`, không có `chat_context_reset`. Đổi sang `codex` (phase 2) → phiên mới, prompt có tóm tắt, có cả hai event.
+- AC-04-08: "Chạy workflow…" từ chat trong `web-shop` → hộp thoại Session mới có project `web-shop`, ô yêu cầu là tin nhắn cuối của agent; chat vẫn còn nguyên, không đổi trạng thái.
+- AC-04-09: 200 chat, tìm một từ chỉ có trong tin nhắn đầu của 1 chat → danh sách Chats chỉ còn chat đó.
+- AC-04-10: Chat chạm trần budget → hỏi "tăng / kết thúc"; ô tăng không cho vượt trần project / app; chọn kết thúc → session `succeeded`, lịch sử còn nguyên.
+- AC-04-11: Sửa file `a.ts` trong project mà chưa commit, hỏi chat về `a.ts` → agent đọc được nội dung đã sửa; hỏi file ngoài thư mục project (không có trong `readAllow`) → bị từ chối, hiển thị.
+
+## 8. Câu hỏi mở
+- (Đã chốt khi duyệt) Thời hạn giữ chat: giữ vô thời hạn; người dùng tự lưu trữ (F01 R8).
