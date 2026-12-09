@@ -19,7 +19,10 @@ describe('risk-level — 03 §11.2', () => {
   });
 
   it('chuỗi i18n và chỉ thêm test là mức 0', () => {
-    expect(classifyPath('apps/ui/src/locales/vi.json', 'M').level).toBe(0);
+    expect(classifyPath('apps/ui/src/locales/vi/common.json', 'M').level).toBe(0);
+    expect(classifyPath('apps/ui/src/locales/ja/f04.json', 'A').level).toBe(0);
+    // Đường dẫn cũ (một file / ngôn ngữ) không còn được dùng → không còn là mức 0.
+    expect(classifyPath('apps/ui/src/locales/vi.json', 'M').level).toBe(1);
     expect(classifyPath('packages/steps/test/agent.test.ts', 'A').level).toBe(0);
   });
 
