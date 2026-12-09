@@ -1,42 +1,40 @@
-// Cổng renderer ↔ engine. Renderer KHÔNG tự khai báo tên lệnh, schema hay topic (01 §3.1: Engine API chỉ nằm
-// trong `@aidev/contracts`). File này chỉ giữ chỗ cho kiểu, tới khi `contracts/api` merge.
-//
-// TODO(M0 — phiên điều phối nối khi N-a merge T-04-01 / T-04-07):
-//   - `call` → `call<N extends ApiName>(name: N, input: ApiInput<N>): Promise<ApiOutput<N>>`
-//   - `subscribe` → `subscribe(topic: Topic, cb: (events: TopicEvent[]) => void): () => void`
-//   - `EngineCallError` → dựng từ `ApiError` của contracts (02 §13: `code`, `reason`, `fieldErrors`, …)
-//   - Kiểu `window.aidev` → `AidevBridge` (F16 plan §2) từ nơi phiên điều phối chọn (contracts).
+// Cổng renderer ↔ engine. Kiểu lấy nguyên từ `@aidev/contracts` (01 §3.1: Engine API chỉ nằm trong contracts);
+// file này KHÔNG khai báo tên lệnh, schema hay topic.
+import { ApiErrorSchema, ApiFailure, apiError, type ApiError, type EngineApi } from '@aidev/contracts';
 
-/** Tối thiểu mà renderer cần từ engine: gọi command / query và nhận push theo topic. */
-export interface EngineTransport {
-  call(name: string, input: unknown): Promise<unknown>;
-  /** Trả hàm huỷ đăng ký. Engine gộp event (≤ 10 lần/s, NFR-03) nên `cb` nhận một mảng. */
-  subscribe(topic: string, cb: (events: readonly unknown[]) => void): () => void;
-}
+/** Renderer nói chuyện với engine qua đúng `EngineApi` (preload desktop, engine giả, hoặc client headless). */
+export type EngineTransport = EngineApi;
 
 /**
- * Lỗi engine trả về. UI hiển thị theo `code` / `reason` qua i18n, không hiển thị `message` (đã che secret,
- * chỉ để log).
+ * Bridge preload của desktop (`window.aidev`, T-16-02, F16 plan §2): `EngineApi` + hộp thoại chọn thư mục
+ * (README phase1 Q7).
+ *
+ * Chỗ nối: `contracts/client.ts` (T-04-07) chưa có. Khi có, nếu contracts xuất kiểu bridge (ví dụ `AidevBridge`)
+ * thì thay interface này bằng kiểu đó; `dialog` là API riêng của desktop, không thuộc Engine API.
  */
-export class EngineCallError extends Error {
-  readonly code: string;
-  readonly reason: string | undefined;
-
-  constructor(code: string, message: string, reason?: string) {
-    super(message);
-    this.name = 'EngineCallError';
-    this.code = code;
-    this.reason = reason;
-  }
-}
-
-/** Bridge preload của desktop (T-16-02). TODO(M0): thay bằng kiểu `AidevBridge` thật. */
-export interface AidevBridgeLike extends EngineTransport {
+export interface AidevBridge extends EngineApi {
   dialog?: { pickFolder(): Promise<string | null> };
 }
 
 declare global {
   interface Window {
-    aidev?: AidevBridgeLike;
+    aidev?: AidevBridge;
   }
+}
+
+/**
+ * `ApiError` (02 §13) từ một lời gọi bị từ chối. UI hiển thị theo `code` / `reason` qua i18n, không hiển thị
+ * `message` (đã che secret, chỉ để log).
+ *
+ * Qua `contextBridge` instance `ApiFailure` mất class, nên chấp nhận cả object `{ error: ApiError }` đúng schema.
+ * Mọi thứ khác (lỗi lập trình, mất kết nối) → `internal`.
+ */
+export function toApiError(err: unknown): ApiError {
+  if (err instanceof ApiFailure) return err.error;
+  if (typeof err === 'object' && err !== null && 'error' in err) {
+    const parsed = ApiErrorSchema.safeParse((err as { error: unknown }).error);
+    if (parsed.success) return parsed.data;
+  }
+  const message = (err instanceof Error ? err.message : String(err)).slice(0, 4000);
+  return apiError('internal', message, { reason: 'client_error' });
 }
