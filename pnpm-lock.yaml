@@ -261,6 +261,16 @@ importers:
         specifier: ^3.4.1
         version: 3.4.1
 
+  packages/adapters/store:
+    dependencies:
+      better-sqlite3:
+        specifier: 13.2.0
+        version: 13.2.0
+    devDependencies:
+      '@types/better-sqlite3':
+        specifier: 9.6.0
+        version: 9.6.0
+
   packages/contracts:
     dependencies:
       zod:
