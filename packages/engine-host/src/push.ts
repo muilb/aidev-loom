@@ -1,5 +1,6 @@
 // Gộp push theo kết nối (NFR-03, 01 §4): event của mọi topic dồn trong cửa sổ ≥ 100 ms rồi gửi một đợt,
-// nên mỗi kết nối có tối đa MAX_PUSH_PER_SECOND đợt push mỗi giây. Đợt đầu tiên gửi ngay (không trễ).
+// nên mỗi kết nối có tối đa MAX_PUSH_PER_SECOND đợt flush mỗi giây; mỗi đợt gửi một push cho mỗi topic đang có event
+// (không giới hạn chung theo số message, để topic `sessions` không làm đói `session:<id>`). Đợt đầu tiên gửi ngay.
 import { API_VERSION, MAX_PUSH_PER_SECOND, type PushMessage, type Topic } from '@aidev/contracts';
 
 export const PUSH_WINDOW_MS = Math.ceil(1000 / MAX_PUSH_PER_SECOND);
