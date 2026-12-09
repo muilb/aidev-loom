@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ApproverVerdict (03 §11.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "acEvidence", "concerns"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["approve", "request_changes", "escalate"] },
+    "acEvidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ac", "test", "location"],
+        "properties": {
+          "ac": { "type": "string", "pattern": "^(AC-\d{2}-\d{2}|INV-\d{2})$" },
+          "test": { "type": "string" },
+          "location": { "type": "string", "description": "file:line" }
+        }
+      }
+    },
+    "concerns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "message"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["major", "minor", "nit"] },
+          "message": { "type": "string" },
+          "location": { "type": "string" }
+        }
+      }
+    }
+  }
+}

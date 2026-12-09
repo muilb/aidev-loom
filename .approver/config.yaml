@@ -1,0 +1,35 @@
+# Cấu hình Approver được uỷ quyền — 03 §11. Sửa file này = PR mức 2 (03 §11.3: không tự nới quyền).
+# Phase 0: CHỈ shadow (03 §11.4 bước 1). Owner vẫn duyệt thật mọi PR.
+schema: aidev/approver@1
+mode: shadow                 # shadow | delegated
+delegated_levels: []         # mức đã uỷ quyền; chỉ Owner thêm 0 / 1 khi đạt điều kiện bên dưới (bằng ADR)
+
+approver:
+  # Khác model đã viết code (implementer: Claude), context mới, chỉ đọc (03 §11.3).
+  provider: codex
+  model: gpt-5-codex          # Owner chốt model + phiên bản; ghi vào log mỗi lần chạy
+  # Lệnh chạy Approver: prompt qua stdin, verdict JSON theo .approver/verdict.schema.json ra stdout (dòng JSON cuối).
+  command: ["codex", "exec", "--sandbox", "read-only", "--output-schema", ".approver/verdict.schema.json", "-"]
+  timeout_sec: 900
+
+inputs:                      # Approver CHỈ nhận các phần này — không nhận lập luận của implementer (03 §11.3)
+  - task                     # dòng T-xx-yy trong features/Fxx-*/tasks.md
+  - acceptance_criteria      # AC của task
+  - spec_excerpt             # phần spec liên quan
+  - review_checklist         # 03 §8
+  - diff                     # git diff base...head
+
+limits:
+  max_auto_merge_per_day: 10           # N (03 §11.3)
+  stop_after_consecutive_ci_red: 3
+  stop_on_open_question: true
+
+graduation:                            # 03 §11.4 — đổi bằng ADR
+  level0: { consecutive_agree: 30, allow_approve_of_owner_blocked: 0 }
+  level1: { consecutive_agree: 50, allow_approve_of_owner_blocked: 0 }
+
+sampling:                              # 03 §11.5
+  weekly_random_fraction: 0.2
+  always_review: [flagged, has_concerns]
+
+log: docs/approvals.log.md

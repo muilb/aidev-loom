@@ -1,0 +1,53 @@
+# Approver chạy shadow — 03 §11.4 bước 1. Ghi verdict lên PR (comment cố định), KHÔNG merge, Owner vẫn duyệt thật.
+# Phase 0: viết sẵn, chưa có remote. Cần secret OPENAI_API_KEY (Approver khác model với implementer Claude).
+# Sửa file này = PR mức 2 (03 §11.3).
+name: approver-shadow
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: approver-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  shadow:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    # Không chạy cho PR từ fork (không có secret, và nội dung PR là dữ liệu không tin cậy).
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Cài Codex CLI (Approver)
+        run: npm install -g @openai/codex
+      - name: Chạy Approver (shadow)
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          node scripts/approver/index.ts run \
+            --base "origin/${{ github.base_ref }}" --head HEAD \
+            --title "$PR_TITLE" --pr "#${{ github.event.pull_request.number }}" --no-log > approver.md
+          cat approver.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Đăng comment cố định
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --body-file approver.md --edit-last --create-if-none
+      # Ghi vào docs/approvals.log.md: Owner chạy `approver run` (không --no-log) hoặc thêm dòng từ comment
+      # khi quyết định PR; workflow không commit vào nhánh của PR.

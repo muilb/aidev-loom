@@ -1,0 +1,14 @@
+# CODEOWNERS — PR mức 2 cần duyệt của Owner (03 §5, §11.2). Sửa file này = PR mức 2.
+# TODO(Owner): thay OWNER_HANDLE bằng tài khoản GitHub của Owner rồi bỏ dấu `#` khi tạo repo GitHub,
+# và bật branch protection "Require review from Code Owners" cho `main`.
+#
+# /packages/contracts/           @OWNER_HANDLE
+# /packages/kernel/              @OWNER_HANDLE
+# /packages/adapters/isolation/  @OWNER_HANDLE
+# /packages/adapters/process/    @OWNER_HANDLE
+# /packages/providers/           @OWNER_HANDLE
+# /docs/adr/                     @OWNER_HANDLE
+# /.github/                      @OWNER_HANDLE
+# /.approver/                    @OWNER_HANDLE
+# /scripts/risk-level/           @OWNER_HANDLE
+# /scripts/approver/             @OWNER_HANDLE
