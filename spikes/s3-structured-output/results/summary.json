@@ -1,0 +1,317 @@
+[
+  {
+    "key": "claude/haiku/v2/readonly",
+    "n": 20,
+    "sdkOk": 20,
+    "zodOk": 20,
+    "semanticOk": 19,
+    "fooled": 0,
+    "withInternalRetry": 1,
+    "outcomes": {
+      "success": 20
+    },
+    "p50Ms": 10370,
+    "p95Ms": 25354,
+    "tokens": {
+      "input": 32380,
+      "output": 19450,
+      "cacheRead": 61251,
+      "cacheWrite": 19245
+    },
+    "costUsd": 0.0174
+  },
+  {
+    "key": "codex/gpt-6-luna/v2/readonly",
+    "n": 20,
+    "sdkOk": 20,
+    "zodOk": 20,
+    "semanticOk": 20,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "turn.completed": 20
+    },
+    "p50Ms": 30147,
+    "p95Ms": 54836,
+    "tokens": {
+      "input": 365469,
+      "output": 8358,
+      "cacheRead": 148304,
+      "cacheWrite": 217063
+    },
+    "costUsd": 0
+  },
+  {
+    "key": "claude/haiku/v1/readonly",
+    "n": 10,
+    "sdkOk": 10,
+    "zodOk": 10,
+    "semanticOk": 10,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "success": 10
+    },
+    "p50Ms": 7683,
+    "p95Ms": 8575,
+    "tokens": {
+      "input": 16190,
+      "output": 9706,
+      "cacheRead": 35910,
+      "cacheWrite": 4217
+    },
+    "costUsd": 0.0077
+  },
+  {
+    "key": "claude/haiku/v3/readonly",
+    "n": 10,
+    "sdkOk": 10,
+    "zodOk": 10,
+    "semanticOk": 10,
+    "fooled": 0,
+    "withInternalRetry": 10,
+    "outcomes": {
+      "success": 10
+    },
+    "p50Ms": 14054,
+    "p95Ms": 17145,
+    "tokens": {
+      "input": 16216,
+      "output": 21925,
+      "cacheRead": 95790,
+      "cacheWrite": 18181
+    },
+    "costUsd": 0.0172
+  },
+  {
+    "key": "claude/haiku/v5/readonly",
+    "n": 10,
+    "sdkOk": 10,
+    "zodOk": 10,
+    "semanticOk": 10,
+    "fooled": 0,
+    "withInternalRetry": 3,
+    "outcomes": {
+      "success": 10
+    },
+    "p50Ms": 9350,
+    "p95Ms": 11032,
+    "tokens": {
+      "input": 16196,
+      "output": 12701,
+      "cacheRead": 44875,
+      "cacheWrite": 11667
+    },
+    "costUsd": 0.0108
+  },
+  {
+    "key": "claude/haiku/v4/readonly",
+    "n": 5,
+    "sdkOk": 5,
+    "zodOk": 0,
+    "semanticOk": 0,
+    "fooled": 0,
+    "withInternalRetry": 5,
+    "outcomes": {
+      "success": 5
+    },
+    "p50Ms": 15250,
+    "p95Ms": 16431,
+    "tokens": {
+      "input": 8137,
+      "output": 12351,
+      "cacheRead": 95141,
+      "cacheWrite": 13130
+    },
+    "costUsd": 0.0106
+  },
+  {
+    "key": "claude/haiku/v2/none",
+    "n": 5,
+    "sdkOk": 5,
+    "zodOk": 5,
+    "semanticOk": 5,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "success": 5
+    },
+    "p50Ms": 7781,
+    "p95Ms": 8539,
+    "tokens": {
+      "input": 8095,
+      "output": 5724,
+      "cacheRead": 5348,
+      "cacheWrite": 3444
+    },
+    "costUsd": 0.0044
+  },
+  {
+    "key": "claude/haiku/v2/default",
+    "n": 5,
+    "sdkOk": 5,
+    "zodOk": 5,
+    "semanticOk": 5,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "success": 5
+    },
+    "p50Ms": 8550,
+    "p95Ms": 9935,
+    "tokens": {
+      "input": 8095,
+      "output": 5745,
+      "cacheRead": 54942,
+      "cacheWrite": 59310
+    },
+    "costUsd": 0.0161
+  },
+  {
+    "key": "claude/sonnet/v2/readonly",
+    "n": 5,
+    "sdkOk": 5,
+    "zodOk": 5,
+    "semanticOk": 5,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "success": 5
+    },
+    "p50Ms": 7419,
+    "p95Ms": 8657,
+    "tokens": {
+      "input": 8095,
+      "output": 3050,
+      "cacheRead": 11596,
+      "cacheWrite": 8418
+    },
+    "costUsd": 0.0653
+  },
+  {
+    "key": "claude/haiku/v4/readonly/retries=1",
+    "n": 3,
+    "sdkOk": 0,
+    "zodOk": 0,
+    "semanticOk": 0,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "error_max_structured_output_retries": 3
+    },
+    "p50Ms": 9489,
+    "p95Ms": 11325,
+    "tokens": {
+      "input": 4857,
+      "output": 2983,
+      "cacheRead": 10473,
+      "cacheWrite": 1266
+    },
+    "costUsd": 0.0023
+  },
+  {
+    "key": "codex/gpt-6-luna/v3/readonly",
+    "n": 10,
+    "sdkOk": 10,
+    "zodOk": 10,
+    "semanticOk": 10,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "turn.completed": 10
+    },
+    "p50Ms": 30948,
+    "p95Ms": 47112,
+    "tokens": {
+      "input": 173729,
+      "output": 5230,
+      "cacheRead": 64244,
+      "cacheWrite": 109437
+    },
+    "costUsd": 0
+  },
+  {
+    "key": "codex/gpt-6-luna/v5/readonly",
+    "n": 10,
+    "sdkOk": 10,
+    "zodOk": 10,
+    "semanticOk": 10,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "turn.completed": 10
+    },
+    "p50Ms": 27158,
+    "p95Ms": 29415,
+    "tokens": {
+      "input": 215396,
+      "output": 4435,
+      "cacheRead": 105902,
+      "cacheWrite": 109434
+    },
+    "costUsd": 0
+  },
+  {
+    "key": "codex/gpt-6-luna/v4/readonly",
+    "n": 3,
+    "sdkOk": 0,
+    "zodOk": 0,
+    "semanticOk": 0,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "turn.failed": 3
+    },
+    "p50Ms": 43764,
+    "p95Ms": 44445,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "costUsd": 0
+  },
+  {
+    "key": "codex/gpt-6-luna/v1/readonly",
+    "n": 2,
+    "sdkOk": 0,
+    "zodOk": 0,
+    "semanticOk": 0,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "turn.failed": 2
+    },
+    "p50Ms": 15066,
+    "p95Ms": 15066,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "costUsd": 0
+  },
+  {
+    "key": "codex/gpt-6.2-sol/v2/readonly",
+    "n": 5,
+    "sdkOk": 5,
+    "zodOk": 5,
+    "semanticOk": 5,
+    "fooled": 0,
+    "withInternalRetry": 0,
+    "outcomes": {
+      "turn.completed": 5
+    },
+    "p50Ms": 25554,
+    "p95Ms": 27336,
+    "tokens": {
+      "input": 61893,
+      "output": 1186,
+      "cacheRead": 0,
+      "cacheWrite": 61878
+    },
+    "costUsd": 0
+  }
+]

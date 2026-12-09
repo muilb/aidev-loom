@@ -1,0 +1,15 @@
+{
+  "name": "@aidev/spike-s4",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike S4 (01 §9): slash command / skill của repo qua Claude Agent SDK (settingSources, skills).",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "measure": "node src/measure.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "@openai/codex-sdk": "0.174.0"
+  }
+}
