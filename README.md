@@ -55,5 +55,6 @@ CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 | S10 Jev | `docs/spikes/S10-jev.md` | ADR-010 (accepted) |
 
 Đề xuất đổi spec: `docs/spec-change-proposals.md`. Approver shadow: `.approver/`, `scripts/approver/`,
-`.github/workflows/approver-shadow.yml`, `docs/approvals.log.md`. Còn thiếu để thoát Phase 0: CI xanh trên GitHub
-(`windows-latest`) — cần repo GitHub.
+`.github/workflows/approver-shadow.yml`, `docs/approvals.log.md`. CI xanh trên GitHub (`windows-latest`, 2026-12-09): `ci` (mọi cổng) và `e2e` (Playwright trên bản đóng gói) —
+repo https://github.com/muilb/aidev-loom. Tiêu chí thoát Phase 0 (README §5 của spec) đã đạt; `trace-check` trong CI
+đang bỏ qua vì `docs/v2` chưa chuyển sang repo này.
