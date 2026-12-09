@@ -55,6 +55,29 @@ PoC `D:\Work\Projects\000.BRC-AI\aidev` chỉ để tham khảo ("ghi chú SDK t
    - Sau đó S1, S3, S4, dùng CLI Claude / Codex nếu máy đã đăng nhập.
    - S8: chạy Playwright `_electron` local và soạn sẵn job CI.
    - S10 cần khoá Jev lấy từ biến môi trường.
+
+   **Mục bổ sung cho S1 (Claude) và S9 (Codex)** — đến từ F06 §4.3 (R12–R17), duyệt 2026-12-09:
+   - **Cache:**
+     - Đo tỉ lệ cache trong một bước nhiều vòng.
+     - Đo cache ở lần gọi đầu của bước thứ hai khi chạy ở **worktree khác**, so 2 cấu hình:
+       - (a) `systemPrompt` preset + `append` cố định + `excludeDynamicSections: true`, memory/feedback ở message đầu;
+       - (b) memory nằm trong `append`, không có `excludeDynamicSections`.
+     - Ghi `cache_read_input_tokens`, `cache_creation_input_tokens`, `modelUsage`, `total_cost_usd`.
+   - **Điều khiển lượt:** `maxTurns` → kết quả `error_max_turns`; `taskBudget` (alpha) có dùng được không; `interrupt()` / `abortController` dừng trong ≤ 5 s.
+   - **Nén:**
+     - Khi nào SDK phát `compact_boundary` và các trường của nó.
+     - Hook `PreCompact` có nhận / truyền được chỉ dẫn giữ nội dung khi nén không.
+     - `getContextUsage()` trả những gì.
+   - **File phiên:**
+     - SDK ghi file phiên ở đâu với `persistSession` true/false.
+     - `sessionStore` có cho lưu trong `<AIDEV_HOME>` không.
+     - Cách xoá an toàn chỉ các `sdkSessionId` do aidev tạo.
+   - **Codex (S9):**
+     - Trường usage, gồm `cached_input_tokens`.
+     - Cơ chế tự nén.
+     - Nơi lưu rollout / session.
+     - Có tương đương `systemAppend` không.
+   - Kết quả ghi vào ADR của S1/S9; chỗ nào khác F06 §4.3 thì ghi vào `docs/spec-change-proposals.md`.
 3. **Approver shadow (03 §11.4):** chỉ chuẩn bị config / script, vì cần PR trên GitHub.
 
 ## Quy tắc
