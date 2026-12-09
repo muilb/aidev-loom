@@ -48,8 +48,8 @@ Lệnh / truy vấn Phase 1 của F04: `session.create({workflowId:'chat', proje
 
 ## 3. Dữ liệu
 Migration 001 (02 §10.1, chỉ bảng Phase 1). Transcript: `<AIDEV_HOME>/sessions/<id>/transcript/<stepRunId>-<turn>.jsonl`
-(đã che secret). Event mới: `session_created`, `state_changed`, `chat_agent_changed`, `chat_context_reset`, `budget_ask`,
-`session_ended`, `tool_blocked`, `agent_compacted`, `agent_rate_limited`.
+(đã che secret). Event mới (tên theo F13 R1): `session_created`, `session_state`, `step_started`, `step_finished`, `agent_turn`,
+`chat_agent_changed`, `chat_context_reset`, `budget_exceeded` (`action: ask`), `budget_changed`, `tool_blocked`, `agent_compacted`, `agent_rate_limited`.
 
 ## 4. Test
 - Unit: `assertTransition` (INV-01, đủ 49 ô của bảng §2.2), envelope, `validateSessionInput`, budget.
