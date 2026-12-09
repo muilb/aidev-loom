@@ -10,11 +10,9 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "dependencies": {
-    "@aidev/contracts": "workspace:*",
-    "@aidev/engine-host": "workspace:*"
-  },
   "devDependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/engine-host": "workspace:*",
     "@playwright/test": "1.65.2",
     "electron": "45.6.1",
     "electron-builder": "26.18.0",
