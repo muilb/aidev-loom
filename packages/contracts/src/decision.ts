@@ -108,8 +108,13 @@ export function isDecisionError(e: unknown): e is DecisionError {
 export const DEFAULT_THRESHOLD = 0.8;
 export const DEFAULT_MIN_CONFIDENCE = 0.5;
 export const OTHER_LABEL = 'other';
-/** Xác suất Jev trả về làm tròn 0.01 (S10) → so sánh với dung sai để 1 − 0.8 không thành 0.19999…. */
-const EPS = 1e-9;
+/**
+ * Làm tròn tới 0,01, nửa lên (F14 R4, E8) trước khi so ngưỡng: tránh lỗi số thực (`1 − 0.8` ≠ `0.2`,
+ * `0.795 × 100` = 79.4999…). Bản ghi quyết định lưu giá trị gốc; chỉ phép so dùng giá trị đã làm tròn.
+ */
+export function round2(x: number): number {
+  return Math.floor(Number((x * 100).toFixed(6)) + 0.5) / 100;
+}
 
 export interface DecisionRule {
   /** `choice` / `noul`; mặc định 0.8. */
@@ -137,14 +142,14 @@ function resolveChoice(a: ChoiceAnswer, rule: DecisionRule, threshold: number): 
   if (rule.labels && !rule.labels.includes(a.choice)) return { outcome: 'uncertain', reason: 'unknown_label' };
   if (!isProb(p)) return { outcome: 'uncertain', reason: 'malformed', label: a.choice };
   if (a.choice === (rule.otherLabel ?? OTHER_LABEL)) return { outcome: 'uncertain', reason: 'other', label: a.choice, probability: p };
-  if (p + EPS < threshold) return { outcome: 'uncertain', reason: 'below_threshold', label: a.choice, probability: p };
+  if (round2(p) < round2(threshold)) return { outcome: 'uncertain', reason: 'below_threshold', label: a.choice, probability: p };
   return { outcome: 'accept', label: a.choice, probability: p };
 }
 
 function resolveNoul(a: NoulAnswer, threshold: number): Resolution {
   if (!isProb(a.p)) return { outcome: 'uncertain', reason: 'malformed' };
-  if (a.p + EPS >= threshold) return { outcome: 'accept', label: 'yes', probability: a.p };
-  if (a.p <= 1 - threshold + EPS) return { outcome: 'accept', label: 'no', probability: 1 - a.p };
+  if (round2(a.p) >= round2(threshold)) return { outcome: 'accept', label: 'yes', probability: a.p };
+  if (round2(a.p) <= round2(1 - threshold)) return { outcome: 'accept', label: 'no', probability: 1 - a.p };
   return { outcome: 'uncertain', reason: 'below_threshold', probability: a.p };
 }
 
@@ -152,7 +157,7 @@ function resolveScore(a: ScoreAnswer, minConfidence: number): Resolution {
   if (!isProb(a.confidence) || !Number.isFinite(a.score)) return { outcome: 'uncertain', reason: 'malformed' };
   const label = String(Math.round(a.score));
   const p = a.probabilities[label];
-  if (a.confidence + EPS < minConfidence) return { outcome: 'uncertain', reason: 'below_threshold', label, probability: p ?? 0 };
+  if (round2(a.confidence) < round2(minConfidence)) return { outcome: 'uncertain', reason: 'below_threshold', label, probability: p ?? 0 };
   return { outcome: 'accept', label, probability: p ?? a.confidence };
 }
 
@@ -161,7 +166,8 @@ function resolveScore(a: ScoreAnswer, minConfidence: number): Resolution {
  * - `choice`: `probabilities[choice] ≥ threshold` và `choice ≠ other` (và thuộc `labels` nếu có).
  * - `noul`: `yes` khi `p ≥ threshold`, `no` khi `p ≤ 1 − threshold`, còn lại không chắc.
  * - `score`: chấp nhận khi `confidence ≥ minConfidence`; nhãn = mức làm tròn.
- * `probability` của `no` là `1 − p` (xác suất của nhãn được chọn).
+ * Xác suất, `confidence` và ngưỡng làm tròn 0,01 trước khi so (`round2`); mức dưới của `noul` là `round2(1 − threshold)`.
+ * `probability` trả về là giá trị gốc; của `no` là `1 − p` (xác suất của nhãn được chọn).
  */
 export function resolveDecision(answer: Answer, rule: DecisionRule = {}): Resolution {
   const threshold = rule.threshold ?? DEFAULT_THRESHOLD;
