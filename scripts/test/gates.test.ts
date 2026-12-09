@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
-import { KERNEL_LOC_BUDGET, measure } from '../size-check.ts';
+import { KERNEL_LOC_BUDGET, RENDERER_BUNDLE_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
 import { loadSpec, parseFeatureSpec, parseInvs, testIds, trace } from '../trace-check.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-gates-'));
@@ -38,6 +38,23 @@ describe('size-check', () => {
     expect(r.adrCount).toBe(1);
     expect(r.errors).toEqual([]);
     expect(KERNEL_LOC_BUDGET).toBe(4000);
+  });
+
+  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1 MB là lỗi (01 §3.2)', () => {
+    const r0 = path.join(tmp, 'ui-budget');
+    expect(measure(r0).rendererBundleBytes).toBeNull();
+    expect(hasRendererBuild(r0)).toBe(false);
+    write('ui-budget/apps/ui/vite.config.ts', 'export default {}');
+    write('ui-budget/apps/ui/dist/index.html', 'x'.repeat(2_000_000));
+    write('ui-budget/apps/ui/dist/assets/logo.png', 'x'.repeat(2_000_000));
+    write('ui-budget/apps/ui/dist/assets/index.js', 'x'.repeat(600_000));
+    write('ui-budget/apps/ui/dist/assets/index.css', 'x'.repeat(400_000));
+    expect(hasRendererBuild(r0)).toBe(true);
+    const ok = measure(r0);
+    expect(ok.rendererBundleBytes).toBe(1_000_000);
+    expect(ok.errors).toEqual([]);
+    write('ui-budget/apps/ui/dist/assets/screen.js', 'x'.repeat(RENDERER_BUNDLE_BUDGET - 1_000_000 + 1));
+    expect(measure(r0).errors).toEqual([`Bundle renderer ${RENDERER_BUNDLE_BUDGET + 1} B > ${RENDERER_BUNDLE_BUDGET} B`]);
   });
 
   it('tiện ích đếm dòng và nhận diện test', () => {
