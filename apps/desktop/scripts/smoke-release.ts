@@ -1,0 +1,57 @@
+// Smoke test BẢN PHÁT HÀNH (fuse đầy đủ, không Playwright — ADR-008): khởi động exe với AIDEV_HOME tạm
+// (đường dẫn có khoảng trắng), đợi log JSON của main có `engine:pong`, rồi tắt cây process.
+// `node scripts/smoke-release.ts [--exe <path>]` — mặc định release/prod/win-unpacked/aidev.exe (chạy pack:dir trước).
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findMainLog, readLogEvents, verdict } from './smoke-log.ts';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const exeIdx = argv.indexOf('--exe');
+const exe = (exeIdx >= 0 ? argv[exeIdx + 1] : undefined) ?? path.join(ROOT, 'release', 'prod', 'win-unpacked', 'aidev.exe');
+const TIMEOUT_MS = 60_000;
+
+if (!fs.existsSync(exe)) {
+  console.error(`Không thấy ${exe} — chạy \`pnpm --filter @aidev/desktop run pack:dir\` trước.`);
+  process.exit(2);
+}
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev smoke '));
+const t0 = performance.now();
+const child = spawn(exe, [], { env: { ...process.env, AIDEV_HOME: home }, stdio: 'ignore' });
+
+function killTree(): void {
+  if (child.pid !== undefined && child.exitCode === null) {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  }
+}
+
+function finish(code: number, msg: string): never {
+  killTree();
+  console.log(msg);
+  process.exit(code);
+}
+
+child.on('exit', (code) => {
+  const log = findMainLog(home);
+  const events = log ? readLogEvents(log) : [];
+  finish(1, `exe thoát sớm (code ${code}) sau ${Math.round(performance.now() - t0)} ms\n${JSON.stringify(events, null, 1)}`);
+});
+
+const poll = setInterval(() => {
+  const log = findMainLog(home);
+  const v = verdict(log ? readLogEvents(log) : []);
+  const ms = Math.round(performance.now() - t0);
+  if (v.status === 'pass') {
+    clearInterval(poll);
+    child.removeAllListeners('exit');
+    finish(0, `smoke bản phát hành: OK sau ${ms} ms (${v.detail})`);
+  } else if (v.status === 'fail' || ms > TIMEOUT_MS) {
+    clearInterval(poll);
+    child.removeAllListeners('exit');
+    finish(1, `smoke bản phát hành: FAIL sau ${ms} ms — ${v.detail}`);
+  }
+}, 250);

@@ -1,8 +1,9 @@
 # E2E — Playwright `_electron` trên bản ĐÓNG GÓI, runner windows-latest (01 §8, 03 §5, spike S8).
-# Phase 0: chạy app mẫu của spike S1 (spikes/s1-electron-packaging). Phase 1 thay bằng apps/desktop.
-# Không gọi model thật (không có secret trong CI): app chạy mode `smoke` — mở cửa sổ, preload, engine utilityProcess,
-# `--version` của binary Claude Code / Codex trong app.asar.unpacked.
-# Chưa có remote: file viết sẵn, CHƯA chạy trên GitHub. Thay đổi file này là PR mức 2 (03 §11.2).
+# Phase 1: apps/desktop (T-16-01, chuyển từ spike S1/S8). Không gọi model thật (không có secret trong CI).
+# - Bản E2E (`pack:dir:e2e`): bundle với hằng số build __AIDEV_E2E__ = true (README Phase 1 §8 Q6) + fuse inspect bật
+#   cho Playwright (ADR-008) → `e2e`: cửa sổ, hardening, engine utilityProcess trả pong, claude.exe trong app.asar.unpacked.
+# - Bản phát hành (`pack:dir`, fuse đầy đủ) → `smoke:release`: khởi động exe, đọc log JSON của main (ADR-008).
+# Thay đổi file này là PR mức 2 (03 §11.2).
 name: e2e
 
 on:
@@ -52,19 +53,23 @@ jobs:
           restore-keys: electron-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       - name: Đóng gói --dir (fuse inspect bật cho Playwright — ADR-008)
-        run: pnpm --filter @aidev/spike-s1 run pack:dir:e2e
-      - name: Playwright _electron trên bản đóng gói
-        run: pnpm --filter @aidev/spike-s1 run e2e
+        run: pnpm --filter @aidev/desktop run pack:dir:e2e
+      - name: Playwright _electron trên bản đóng gói E2E
+        run: pnpm --filter @aidev/desktop run e2e
         env:
           CI: 'true'
+      - name: Đóng gói --dir bản phát hành (fuse đầy đủ — ADR-001)
+        run: pnpm --filter @aidev/desktop run pack:dir
+      - name: Smoke bản phát hành (không Playwright — ADR-008)
+        run: pnpm --filter @aidev/desktop run smoke:release
       - name: Upload trace / screenshot / report khi fail
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-artifacts
           path: |
-            spikes/s1-electron-packaging/test-results/
-            spikes/s1-electron-packaging/playwright-report/
+            apps/desktop/test-results/
+            apps/desktop/playwright-report/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -88,9 +93,9 @@ jobs:
           key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: electron-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @aidev/spike-s1 run pack:nsis
+      - run: pnpm --filter @aidev/desktop run pack:nsis
       - uses: actions/upload-artifact@v4
         with:
           name: nsis-installer
-          path: spikes/s1-electron-packaging/release/*.exe
+          path: apps/desktop/release/prod/*.exe
           retention-days: 7

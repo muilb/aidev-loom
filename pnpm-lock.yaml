@@ -223,13 +223,25 @@ importers:
         version: link:../../packages/engine-host
 
   apps/desktop:
-    dependencies:
+    devDependencies:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       '@aidev/engine-host':
         specifier: workspace:*
         version: link:../../packages/engine-host
+      '@playwright/test':
+        specifier: 1.65.2
+        version: 1.65.2
+      electron:
+        specifier: 45.6.1
+        version: 45.6.1(supports-color@7.2.0)
+      electron-builder:
+        specifier: 26.18.0
+        version: 26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0)
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   apps/ui:
     dependencies:
@@ -4161,6 +4173,23 @@ snapshots:
       electron-winstaller: 5.4.0(supports-color@7.2.0)
     transitivePeerDependencies:
       - dmg-builder
+      - supports-color
+
+  electron-builder@26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0):
+    dependencies:
+      app-builder-lib: 26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0)
+      builder-util: 26.16.0(supports-color@7.2.0)
+      builder-util-runtime: 9.7.0(supports-color@7.2.0)
+      chalk: 4.1.2
+      ci-info: 4.5.0
+      dmg-builder: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0)
+      fs-extra: 10.1.0
+      lazy-val: 1.0.5
+      simple-update-notifier: 2.0.0
+      yargs: 17.7.3
+    transitivePeerDependencies:
+      - dmg-builder
+      - electron-builder-squirrel-windows
       - supports-color
 
   electron-builder@26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0):
