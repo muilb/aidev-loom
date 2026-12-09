@@ -1,5 +1,5 @@
 # ADR-010 — Jev: profile mặc định, bản model ghim và ngưỡng ban đầu của điểm built-in
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: proposed (rà lại 2026-12-09: thêm A9, E9)      Ngày: 2026-12-09
 
 ## Bối cảnh
 F14 dùng Jev (TypeSafe) làm decision provider. Ngưỡng của điểm quyết định built-in là hằng số trong code, chỉ đổi bằng ADR kèm báo cáo eval (F14 R5, R20). Spike S10 (01 §9) đo profile `typesafe` bằng API thật; ghi chú và số liệu đầy đủ ở [docs/spikes/S10-jev.md](../spikes/S10-jev.md), báo cáo sinh tự động ở `spikes/s10-jev/results/report.md`.
@@ -41,7 +41,7 @@ Số liệu chính (model `jev-1.14.0`, dataset tổng hợp 64 ví dụ/điểm
    - Nhược: coverage 30–75 % → phần lớn quyết định rơi về người / mặc định, mất lợi ích.
 
 ## Quyết định
-(Đề xuất — chờ Owner duyệt.)
+(Đề xuất — chờ Owner duyệt cùng lượt ADR Phase 2.)
 - **Profile mặc định `typesafe`**, model ghim **`jev-1.14.0`** (alias `jev-latest` chỉ dùng trong playground R21). `aimlapi` là dự phòng, `verified: false` cho tới khi có fixture thật.
 - **Ngưỡng ban đầu (phương án B2):**
 
@@ -54,6 +54,8 @@ Số liệu chính (model `jev-1.14.0`, dataset tổng hợp 64 ví dụ/điểm
 | `memory.*` (5 điểm) | — | chưa đặt | `shadow` (theo F14 §4.4) | Chưa có dataset (F15 chưa duyệt). |
 
 - Chuyển `shadow → active` cho 2 điểm review: ADR mới, kèm eval trên dataset có thêm ví dụ từ dữ liệu thật (2–4 tuần shadow) và đạt: độ chính xác của nhãn rủi ro ≥ 98 % với coverage ≥ 70 %.
+- **Ghi vết lỗi Jev (đề xuất A9):** không lưu nguyên body lỗi vào event, transcript hay log — 422 của TypeSafe chép lại `input`, tức có thể chứa state của project. Chỉ lưu `status`, `DecisionError.code`, `request-id` và tối đa 200 ký tự đầu của `message` sau khi đã che secret. Fixture lỗi trong repo (`decision-jev/test/fixtures/typesafe-422-*.json`) giữ body đầy đủ vì chỉ chứa input tổng hợp; fixture ghi từ dữ liệu thật phải làm sạch theo quy tắc này.
+- **`scope_drift` chỉ hiển thị (E9):** không chặn hay tự duyệt dựa trên điểm này, vì injection trong diff lái được 2/4 ca thử.
 
 ## Hệ quả
 - Có hằng số ngưỡng theo điểm trong code (kernel, phase 2–3) thay vì một ngưỡng chung; mỗi lần đổi bản model (`jev-1.14.0` → bản sau) phải chạy lại `evals/decisions/*.jsonl` (R20).

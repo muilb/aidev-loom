@@ -41,18 +41,18 @@ CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 
 ## Trạng thái Phase 0
 
-| Spike | Ghi chú | ADR (`proposed`, chờ Owner) |
+| Spike | Ghi chú | ADR |
 |---|---|---|
-| S1 đóng gói SDK trong utilityProcess (+ đo F06 §4.3) | `docs/spikes/S1-electron-sdk-packaging.md` | ADR-001 |
-| S2 hook PreToolUse trên Windows | `docs/spikes/S2-pretooluse-windows.md` | ADR-002 |
-| S3 structured output reviewer | `docs/spikes/S3-structured-output.md` | ADR-003 |
-| S4 slash command / skill của repo | `docs/spikes/S4-slash-commands-skills.md` | ADR-004 |
-| S5 SQLite | `docs/spikes/S5-sqlite.md` | ADR-005 |
-| S6 process + git trên Windows | `docs/spikes/S6-windows-process-git.md` | ADR-006 |
-| S7 khoá HMAC + safeStorage | `docs/spikes/S7-hmac-safestorage.md` | ADR-007 |
-| S8 Playwright Electron trong CI | `docs/spikes/S8-playwright-electron-ci.md` | ADR-008 |
-| S9 provider registry + contract | `docs/spikes/S9-provider-registry.md` | ADR-009 |
-| S10 Jev | `docs/spikes/S10-jev.md` | ADR-010 |
+| S1 đóng gói SDK trong utilityProcess (+ đo F06 §4.3) | `docs/spikes/S1-electron-sdk-packaging.md` | ADR-001 (accepted) |
+| S2 hook PreToolUse trên Windows | `docs/spikes/S2-pretooluse-windows.md` | ADR-002 (accepted) |
+| S3 structured output reviewer | `docs/spikes/S3-structured-output.md` | ADR-003 (proposed) |
+| S4 slash command / skill của repo | `docs/spikes/S4-slash-commands-skills.md` | ADR-004 (proposed) |
+| S5 SQLite | `docs/spikes/S5-sqlite.md` | ADR-005 (accepted) |
+| S6 process + git trên Windows | `docs/spikes/S6-windows-process-git.md` | ADR-006 (proposed) |
+| S7 khoá HMAC + safeStorage | `docs/spikes/S7-hmac-safestorage.md` | ADR-007 (proposed) |
+| S8 Playwright Electron trong CI | `docs/spikes/S8-playwright-electron-ci.md` | ADR-008 (accepted) |
+| S9 provider registry + contract | `docs/spikes/S9-provider-registry.md` | ADR-009 (accepted) |
+| S10 Jev | `docs/spikes/S10-jev.md` | ADR-010 (proposed) |
 
 Đề xuất đổi spec: `docs/spec-change-proposals.md`. Approver shadow: `.approver/`, `scripts/approver/`,
 `.github/workflows/approver-shadow.yml`, `docs/approvals.log.md`. Còn thiếu để thoát Phase 0: CI xanh trên GitHub

@@ -1,5 +1,5 @@
 # ADR-006 — Chạy process và git trên Windows: Job Object qua koffi, resolve lệnh tuyệt đối, git qua ProcessRunner
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: proposed (rà lại 2026-12-09: ghi rõ A7, A8)      Ngày: 2026-12-09
 
 ## Bối cảnh
 - NFR-05: Stop phải dừng hẳn cả cây tiến trình trong ≤ 10 s. Check và agent sinh process con, cháu (npm → node → esbuild…), có process `detached` hoặc mất cha.
@@ -37,8 +37,8 @@ Trạng thái: proposed      Ngày: 2026-12-09
    - Nạp koffi lỗi thì tự rơi về `taskkill`. Kết quả ghi `treeKill: 'taskkill'` để engine cảnh báo.
    - A3 (shim) giữ làm phương án dự phòng nếu khe hở của A2 thành vấn đề thật.
 2. Executable luôn được resolve tuyệt đối. Không bao giờ tìm theo cwd.
-   - Process con luôn nhận `NoDefaultCurrentDirectoryInExePath=1`. Engine cũng đặt biến này cho chính nó lúc khởi động. Phần này là việc của `engine-host`, chưa làm trong S6.
-   - `.cmd/.bat` chạy qua `%SystemRoot%\System32\cmd.exe /d /v:off /s /c` với đối số đã quote. Từ chối `" % !`, CR, LF và NUL.
+   - `NoDefaultCurrentDirectoryInExePath=1` đặt cho **cả engine** (lúc khởi động, trước khi spawn bất cứ gì — việc của `engine-host`, chưa làm trong S6) lẫn mọi process con (đề xuất A8). Chỉ đặt cho process con thì libuv của engine vẫn chạy `hostname.exe` trong cwd (đo được ở S6).
+   - `.cmd/.bat` chạy qua `%SystemRoot%\System32\cmd.exe /d /v:off /s /c` với đối số đã quote. **Không** lấy đường dẫn shell từ `ComSpec` (biến env, agent đổi được). Từ chối `" % !`, CR, LF và NUL.
    - Check `run` (đã được tin cậy, INV-21) chạy qua cùng dòng cmd.exe đó.
 3. Env là allowlist: allowlist cơ bản (02 §5 cộng biến hệ thống Windows không chứa secret, xem đề xuất đổi spec), cộng `passEnv`, cộng `setEnv`.
    - `neverPassEnv` thắng tất cả.
@@ -49,7 +49,7 @@ Trạng thái: proposed      Ngày: 2026-12-09
    - `RepoMutex` theo đường dẫn chuẩn của `.git` chung (INV-19).
    - Gặp lỗi `.lock` thì thử lại từng lệnh ghi sau 1, 2, 4 s, không bao giờ xoá `.lock`.
    - Push chỉ khi `HEAD == checkedSha`, thứ tự: `git lfs push <remote> <sha>` → `push --no-verify <sha>:refs/heads/<b>` (không `+`) → kiểm `ls-remote`.
-   - Cây sạch: `clean -ffdx -e <cache_dir>`.
+   - Cây sạch (đề xuất A7, INV-07): `clean -ffdx -e <cache_dir>` cho từng `cache_dirs`, và chạy tương tự trong mọi submodule. `-f` kép là bắt buộc: `clean -xfd` để nguyên repo lồng (`evil/.git`), nên agent giấu được file khỏi cây sạch (test S6 ở `adapters/git`).
 7. Interface `ProcessRunner` và `Workspace` (tối thiểu) nằm ở `contracts/src/process.ts`. Dùng `AbortSignalLike` vì `contracts` không có lib DOM hay @types/node.
 
 ## Hệ quả
