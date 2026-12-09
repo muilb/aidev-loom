@@ -1,5 +1,5 @@
 # ADR-001 — Đóng gói Electron cùng Claude Agent SDK / Codex SDK: esbuild + vendor binary `asarUnpack`, engine `utilityProcess`
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 - 01 §2: engine (kernel, adapter, provider) chạy trong `utilityProcess`, nói chuyện với main qua MessagePort; main không gọi SDK.
@@ -84,6 +84,11 @@ Chọn **A**. Cấu hình mẫu: `spikes/s1-electron-packaging/electron-builder.
   - `cwd` chuẩn hoá `realpath.native`;
   - dọn bằng `deleteSession(id, { dir })` chỉ với `sdkSessionId` aidev ghi.
   - Không dùng `sessionStore` (alpha, vẫn ghi bản cục bộ, cấm `persistSession: false`).
+
+**Quyết định bổ sung của Owner (2026-12-09)**
+- Phase 1 chỉ đóng gói `claude.exe`. `out/vendor/codex/**` và `codexPathOverride` vào gói từ Phase 2, khi có `provider-codex`.
+  Cấu hình Codex ở trên giữ làm mẫu cho Phase 2.
+- "Tải CLI khi bật provider" (để giảm kích thước bản cài) là một ADR riêng, làm sau. ADR này không quyết điểm đó.
 
 ## Hệ quả
 - Bản đóng gói chạy được cả hai provider trong `utilityProcess`. Engine khởi động (`fork` → `ready`) 0,45 – 0,9 s.

@@ -1,5 +1,5 @@
 # ADR-009 — Contract agent provider, provider-testkit và registry hai tầng năng lực
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 Spike: [S9](../spikes/S9-provider-registry.md). Spec: 01 §3.1, §3.3; 02 §5, §7.1, §17; F06 §4.3.
 

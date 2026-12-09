@@ -1,5 +1,5 @@
 # ADR-002 — Chuỗi kiểm tra `PreToolUse` cho mức A trên Windows
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 - Mức A (README §9) không cô lập process agent. Việc chặn *đọc* dựa vào hook `PreToolUse` do engine sở hữu.

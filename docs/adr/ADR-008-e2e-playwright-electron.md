@@ -1,5 +1,5 @@
 # ADR-008 — E2E: Playwright `_electron` trên biến thể đóng gói `--dir`, CI `windows-latest`
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 - 03 §5: cổng E2E là Playwright `_electron`, phải pass trên runner `windows-latest`.

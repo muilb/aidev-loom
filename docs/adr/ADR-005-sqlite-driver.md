@@ -1,5 +1,5 @@
 # ADR-005 — Driver SQLite của engine: `better-sqlite3` 13.x (N-API prebuild)
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 - Store của engine là SQLite WAL với `foreign_keys=ON` (01 §5, 02 §10).
@@ -56,7 +56,7 @@ Hiệu năng không phân định được A và B: cùng bậc, nhiễu lớn h
 2. Kernel gọi DB qua một interface hẹp: `exec`, `prepare` → `run/get/all/iterate`, `tx(fn)` dạng `BEGIN IMMEDIATE`. Chỉ adapter store import `better-sqlite3`, để sau này đổi sang `node:sqlite` chỉ chạm adapter.
 3. Mở DB với các PRAGMA sau:
    - `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`;
-   - **`synchronous=FULL`**: giữ NFR-06 (tắt máy hay mất điện không mất session đã kết thúc). Chi phí đo được là 1,5–6 ms mỗi transaction, chấp nhận được vì event miền nhỏ và thưa (02 §10.2).
+   - **`synchronous=FULL`** (Owner chốt 2026-12-09): giữ NFR-06 (tắt máy hay mất điện không mất session đã kết thúc). Chi phí đo được là 1,5–6 ms mỗi transaction, chấp nhận được vì event miền nhỏ và thưa (02 §10.2).
 4. `memory_fts` dùng `tokenize="trigram remove_diacritics 1"`. Các giới hạn `đ` và token < 3 ký tự xem ghi chú S5 và đề xuất đổi spec F15.
 5. Đóng gói (S1 xác nhận):
    - `asarUnpack: **/*.node`;
