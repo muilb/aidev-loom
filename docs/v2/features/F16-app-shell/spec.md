@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -24,7 +24,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | Sessions (mặc định) | Sessions | Cây session (F01) | Session đang mở (F03), danh sách chat (F04), trang trống có nút "Session mới" |
   | Workflows | Workflows | Danh sách workflow theo nguồn (F05 R1) | Editor + xem trước + dry-run (F05) |
   | Projects | Projects | Danh sách project kèm badge (F12 R22) | Chi tiết project theo tab (F12 R23) |
-  | Memory | Memory | Bộ lọc: loại, tag, trạng thái, "cần xác minh", "có thể bỏ" (F15 R26) | Danh sách mục / đề xuất / thử truy xuất (F15) |
+  | Memory | Memory | Bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Danh sách mục / đề xuất / thử truy xuất / chất lượng & chi phí (F15) |
   | Audit | Audit | Bộ lọc: project, session, loại event, actor, thời gian (F13 R5) | Event, usage, xác minh chuỗi (F13) |
   | *(dưới cùng)* **Cần bạn** + badge số | Cần bạn | — (ẩn sidebar) | Hàng approval / input / quyết định chờ người, cũ nhất trước (R6) |
   | *(dưới cùng)* Settings | Settings | Danh mục: Chung · Agent · Jev · Giới hạn · Bảo mật | Cài đặt **cấp app** (F12 §4.2–4.5) |
