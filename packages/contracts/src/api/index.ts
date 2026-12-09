@@ -1,0 +1,67 @@
+// `EngineApi` (01 §4, 02 §11): gộp mọi command / query / topic của Phase 1. Đây là nguồn chính của Engine API;
+// sau M0 chỉ đổi bằng PR contracts riêng (Owner duyệt).
+import type { z } from 'zod';
+import { agentCommands, agentQueries } from './agents.ts';
+import { appCommands, appQueries } from './app.ts';
+import { chatCommands, chatQueries } from './chat.ts';
+import type { Endpoint } from './endpoint.ts';
+import type { Topic } from './envelope.ts';
+import { projectCommands, projectQueries } from './project.ts';
+import { sessionCommands, sessionQueries } from './session.ts';
+import type { TopicEvent } from './topics.ts';
+import { workflowQueries } from './workflow.ts';
+
+/** Command: đổi trạng thái (đi qua kernel, trong transaction — INV-03). */
+export const ENGINE_COMMANDS = {
+  ...sessionCommands,
+  ...chatCommands,
+  ...projectCommands,
+  ...agentCommands,
+  ...appCommands,
+} as const;
+
+/** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
+export const ENGINE_QUERIES = {
+  ...sessionQueries,
+  ...chatQueries,
+  ...projectQueries,
+  ...agentQueries,
+  ...workflowQueries,
+  ...appQueries,
+} as const;
+
+export type CommandName = keyof typeof ENGINE_COMMANDS;
+export type QueryName = keyof typeof ENGINE_QUERIES;
+export type ApiName = CommandName | QueryName;
+
+type AllEndpoints = typeof ENGINE_COMMANDS & typeof ENGINE_QUERIES;
+/** Input như client gửi (trước khi áp mặc định). */
+export type ApiInput<N extends ApiName> = z.input<AllEndpoints[N]['input']>;
+/** Input sau khi parse (handler nhận). */
+export type ApiParsedInput<N extends ApiName> = z.output<AllEndpoints[N]['input']>;
+export type ApiOutput<N extends ApiName> = z.output<AllEndpoints[N]['output']>;
+
+/** Loại của một tên API; `undefined` = không có (router trả `not_found`). */
+export function apiKind(name: string): 'command' | 'query' | undefined {
+  if (Object.hasOwn(ENGINE_COMMANDS, name)) return 'command';
+  if (Object.hasOwn(ENGINE_QUERIES, name)) return 'query';
+  return undefined;
+}
+
+/** Cặp schema của một tên API; `undefined` = không có. */
+export function apiEndpoint(name: string): Endpoint | undefined {
+  const kind = apiKind(name);
+  if (kind === 'command') return (ENGINE_COMMANDS as Record<string, Endpoint>)[name];
+  if (kind === 'query') return (ENGINE_QUERIES as Record<string, Endpoint>)[name];
+  return undefined;
+}
+
+/**
+ * API engine như renderer thấy qua preload (`window.aidev`) hoặc `createEngineClient` (headless). Input / output
+ * validate bằng zod ở cả hai đầu. Lỗi: Promise reject với `ApiFailure` (mã 02 §13).
+ */
+export interface EngineApi {
+  call<N extends ApiName>(name: N, input: ApiInput<N>): Promise<ApiOutput<N>>;
+  /** Một kết nối cho cả app (NFR-03); trả hàm huỷ đăng ký. Event tới theo batch đã gộp ≤ 10 lần/s. */
+  subscribe<T extends Topic>(topic: T, onEvents: (events: TopicEvent<T>[]) => void): () => void;
+}
