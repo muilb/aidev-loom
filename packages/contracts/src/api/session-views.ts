@@ -1,0 +1,163 @@
+// Dữ liệu session trả qua Engine API (02 §2.1, F01 §6, F03 §6, F04 §6). Chỉ đọc: UI hiển thị nguyên văn, không tự tính lại.
+import { z } from 'zod';
+import { AgentEventSchema, IsolationLevelSchema } from '../agent.ts';
+import { IdSchema, TimestampSchema } from '../common.ts';
+import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
+import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
+
+const count = z.number().int().nonnegative();
+
+/** Ngân sách của session (02 §14.2). `minutes: null` = không giới hạn phút (chat). */
+export const BudgetSchema = z.strictObject({ tokens: count, turns: count, minutes: count.nullable() });
+export type Budget = z.infer<typeof BudgetSchema>;
+
+/**
+ * Usage cộng dồn của session (gồm con, INV-09). `tokens` = token tính budget (`budgetTokens`, 02 §14.2);
+ * bốn loại token để hiển thị riêng (F06 R4). `costUsd` vắng = provider không báo (UI hiện "—").
+ */
+export const SessionUsageSchema = z.strictObject({
+  tokens: count,
+  turns: count,
+  minutes: z.number().nonnegative(),
+  inputTokens: count,
+  outputTokens: count,
+  cacheReadTokens: count,
+  cacheWriteTokens: count,
+  costUsd: z.number().nonnegative().optional(),
+});
+export type SessionUsage = z.infer<typeof SessionUsageSchema>;
+
+/** Lý do một session đang `queued` (F01 R6, F03 R1b; 02 §5, §6.1, §14.1). */
+export const QueueReasonSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('slots'), running: count, max: count }),
+  z.strictObject({ kind: z.literal('project_slots'), running: count, max: count }),
+  z.strictObject({ kind: z.literal('fanout'), running: count, max: count }),
+  z.strictObject({ kind: z.literal('provider'), provider: ProviderIdSchema, running: count, max: count }),
+  z.strictObject({ kind: z.literal('exclusive_check'), check: z.string().min(1).max(100) }),
+  z.strictObject({ kind: z.literal('rate_limited'), provider: ProviderIdSchema, retryAt: TimestampSchema }),
+]);
+export type QueueReason = z.infer<typeof QueueReasonSchema>;
+
+export const WorkflowRefSchema = z.strictObject({
+  id: WorkflowIdSchema,
+  title: z.string().min(1).max(200),
+  source: WorkflowSourceSchema,
+  /** SHA-256 hex của snapshot (02 §3.10). */
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+export const SessionTitleSchema = z.string().trim().min(1).max(200);
+
+/** `session.get` (F03 §6) — một session đầy đủ cho header + điều khiển. */
+export const SessionDetailSchema = z.strictObject({
+  id: IdSchema,
+  seq: z.number().int().positive(),
+  title: SessionTitleSchema,
+  projectId: IdSchema.nullable(),
+  parentId: IdSchema.nullable(),
+  workflow: WorkflowRefSchema,
+  request: z.string().nullable(),
+  params: ParamsSchema,
+  state: SessionStateSchema,
+  stateReason: SessionFailReasonSchema.nullable(),
+  waitingFor: WaitingForSchema.nullable(),
+  queueReason: QueueReasonSchema.nullable(),
+  resumable: z.boolean(),
+  currentStepId: StepIdSchema.nullable(),
+  iteration: z.number().int().positive(),
+  budget: BudgetSchema,
+  usage: SessionUsageSchema,
+  /** Agent hiện tại của bước đang chạy / của chat (F04 R6); null khi chưa resolve. */
+  agent: AgentChoiceSchema.nullable(),
+  isolationLevel: IsolationLevelSchema,
+  pinned: z.boolean(),
+  archived: z.boolean(),
+  createdAt: TimestampSchema,
+  updatedAt: TimestampSchema,
+  endedAt: TimestampSchema.nullable(),
+});
+export type SessionDetail = z.infer<typeof SessionDetailSchema>;
+
+/** Một dòng trong cây sidebar (F01 §6). Con chỉ sâu một mức (fanout độ sâu 1, 02 §14.1). */
+const sessionNodeShape = {
+  id: IdSchema,
+  seq: z.number().int().positive(),
+  title: SessionTitleSchema,
+  workflowId: WorkflowIdSchema,
+  workflowTitle: z.string().min(1).max(200),
+  state: SessionStateSchema,
+  waitingFor: WaitingForSchema.nullable(),
+  queueReason: QueueReasonSchema.nullable(),
+  childCount: count,
+  /** Có con cháu đang cần người (chấm cam ở cha, F01 R6). */
+  needsYouDescendant: z.boolean(),
+  pinned: z.boolean(),
+  archived: z.boolean(),
+  updatedAt: TimestampSchema,
+  branch: z.string().max(255).nullable(),
+  prUrl: z.url({ protocol: /^https$/ }).nullable(),
+};
+export const SessionNodeChildSchema = z.strictObject(sessionNodeShape);
+export const SessionNodeSchema = z.strictObject({ ...sessionNodeShape, children: z.array(SessionNodeChildSchema).max(500).optional() });
+export type SessionNode = z.infer<typeof SessionNodeSchema>;
+
+/** Badge sức khoẻ project (F12 R22, F01 R3b). Phase 1 chỉ `identityMissing` có thể `true`. */
+export const ProjectHealthSchema = z.strictObject({
+  trustRequired: z.boolean(),
+  requiresUpdate: z.boolean(),
+  fetchStale: z.boolean(),
+  identityMissing: z.boolean(),
+});
+export type ProjectHealth = z.infer<typeof ProjectHealthSchema>;
+
+/** Phần dữ liệu tối thiểu của project trong cây session. */
+export const ProjectBriefSchema = z.strictObject({ id: IdSchema, name: z.string().min(1).max(200), path: z.string().min(1).max(4096) });
+export type ProjectBrief = z.infer<typeof ProjectBriefSchema>;
+
+/** Một mục transcript (F03 R4). `agent` = event provider đã che secret (INV-12); `user` = tin nhắn người dùng; `turn` = mở lượt. */
+export const TranscriptItemSchema = z.union([
+  z.strictObject({ type: z.literal('user'), text: z.string() }),
+  z.strictObject({ type: z.literal('turn'), agent: AgentChoiceSchema }),
+  AgentEventSchema,
+]);
+export const TranscriptEntrySchema = z.strictObject({
+  /** Vị trí ổn định trong transcript của session (dùng làm key, so thứ tự). */
+  id: z.string().min(1).max(128),
+  stepRunId: IdSchema,
+  turn: z.number().int().positive(),
+  ts: TimestampSchema,
+  item: TranscriptItemSchema,
+});
+export type TranscriptEntry = z.infer<typeof TranscriptEntrySchema>;
+
+/** Actor của event miền: chỉ người (command UI, INV-10) hoặc engine. */
+export const EventActorSchema = z.enum(['user', 'engine']);
+
+/** Event miền đã commit (02 §10.1 `events`), không gồm hash/mac. */
+export const DomainEventViewSchema = z.strictObject({
+  id: IdSchema,
+  ts: TimestampSchema,
+  sessionId: IdSchema.nullable(),
+  type: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+  actor: EventActorSchema,
+  payload: z.unknown(),
+});
+export type DomainEventView = z.infer<typeof DomainEventViewSchema>;
+
+/** Event miền có tên trong spec tới Phase 1 (F04 plan §3, F12 R2b/R15, 02 §7.2, §10.2). Kernel có thể thêm loại khác; `type` không bị giới hạn ở đây. */
+export const KNOWN_EVENT_TYPES = [
+  'session_created',
+  'state_changed',
+  'session_ended',
+  'chat_agent_changed',
+  'chat_context_reset',
+  'budget_ask',
+  'tool_blocked',
+  'agent_compacted',
+  'agent_rate_limited',
+  'agent_fallback',
+  'settings_changed',
+  'trust_granted',
+  'key_rotated',
+] as const;

@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import {
+  SessionDetailSchema,
+  SessionTreeOutputSchema,
+  TRANSCRIPT_PAGE_MAX,
+  chatCommands,
+  chatQueries,
+  sessionCommands,
+  sessionQueries,
+  topicEventSchema,
+  zodFieldErrors,
+  type SessionDetail,
+  type SessionNode,
+} from '../src/index.ts';
+
+const SID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D3';
+const PID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D4';
+const RID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D5';
+const HASH = 'a'.repeat(64);
+
+const sampleSession = (over: Partial<SessionDetail> = {}): SessionDetail => ({
+  id: SID,
+  seq: 1,
+  title: 'Hỏi về cấu trúc repo',
+  projectId: null,
+  parentId: null,
+  workflow: { id: 'chat', title: 'Chat', source: 'built-in', hash: HASH },
+  request: 'Hỏi về cấu trúc repo',
+  params: {},
+  state: 'waiting',
+  stateReason: null,
+  waitingFor: 'input',
+  queueReason: null,
+  resumable: false,
+  currentStepId: 'chat',
+  iteration: 1,
+  budget: { tokens: 300_000, turns: 40, minutes: null },
+  usage: { tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  agent: { provider: 'claude', model: 'sonnet' },
+  isolationLevel: 'A',
+  pinned: false,
+  archived: false,
+  createdAt: 1,
+  updatedAt: 2,
+  endedAt: null,
+  ...over,
+});
+
+const node: SessionNode = {
+  id: SID,
+  seq: 1,
+  title: 't',
+  workflowId: 'chat',
+  workflowTitle: 'Chat',
+  state: 'queued',
+  waitingFor: null,
+  queueReason: { kind: 'slots', running: 2, max: 2 },
+  childCount: 0,
+  needsYouDescendant: false,
+  pinned: false,
+  archived: false,
+  updatedAt: 1,
+  branch: null,
+  prUrl: null,
+};
+
+describe('api session / chat (02 §11, F01–F04 §6)', () => {
+  it('AC-02-07: session.create với key lạ → lỗi invalid_input (strict), không bỏ qua im lặng', () => {
+    const s = sessionCommands['session.create'].input;
+    const ok = s.parse({ workflowId: 'chat', request: 'xin chào' });
+    expect(ok.params).toEqual({});
+    const r = s.safeParse({ workflowId: 'chat', request: 'x', budgetTokens: 5 });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(zodFieldErrors(r.error)).toEqual({ budgetTokens: 'unknown' });
+    expect(s.safeParse({ workflowId: 'Chat' }).success).toBe(false);
+    expect(s.safeParse({ workflowId: 'chat', request: 'x'.repeat(20_001) }).success).toBe(false);
+    expect(s.safeParse({ workflowId: 'chat', params: { 'bad key': 1 } }).success).toBe(false);
+  });
+
+  it('input.submit: text rỗng / chỉ khoảng trắng bị từ chối', () => {
+    const s = sessionCommands['input.submit'].input;
+    expect(s.safeParse({ sessionId: SID, text: '   ' }).success).toBe(false);
+    expect(s.safeParse({ sessionId: SID, text: 'tiếp' }).success).toBe(true);
+  });
+
+  it('chat.setAgent nhận {sessionId, provider, model} (F04 R6)', () => {
+    const s = chatCommands['chat.setAgent'].input;
+    expect(s.safeParse({ sessionId: SID, provider: 'claude', model: 'opus' }).success).toBe(true);
+    expect(s.safeParse({ sessionId: SID, provider: 'Claude', model: 'opus' }).success).toBe(false);
+    expect(s.safeParse({ sessionId: SID, provider: 'claude' }).success).toBe(false);
+  });
+
+  it('INV-11: transcript ≤ 200 mục / trang, events ≤ 500, chat.list ≤ 100', () => {
+    expect(TRANSCRIPT_PAGE_MAX).toBe(200);
+    const t = sessionQueries['session.transcript'].input;
+    expect(t.parse({ sessionId: SID }).limit).toBe(100);
+    expect(t.safeParse({ sessionId: SID, limit: 201 }).success).toBe(false);
+    expect(sessionQueries['session.events'].input.safeParse({ sessionId: SID, limit: 501 }).success).toBe(false);
+    expect(chatQueries['chat.list'].input.safeParse({ limit: 101 }).success).toBe(false);
+  });
+
+  it('AC-01-05: mỗi thư mục của session.tree trả tối đa 50 gốc', () => {
+    const tree = (n: number) => ({
+      chats: 0,
+      loose: { roots: [], nextCursor: null },
+      projects: [
+        {
+          project: { id: PID, name: 'web-shop', path: 'D:\\repos\\web shop' },
+          health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: true },
+          roots: Array.from({ length: n }, () => node),
+          nextCursor: 'c2',
+        },
+      ],
+    });
+    expect(SessionTreeOutputSchema.safeParse(tree(50)).success).toBe(true);
+    expect(SessionTreeOutputSchema.safeParse(tree(51)).success).toBe(false);
+    expect(sessionQueries['session.tree'].input.parse({}).filter).toBe('all');
+  });
+
+  it('SessionDetail: waiting(input) của chat; prUrl chỉ https', () => {
+    expect(SessionDetailSchema.safeParse(sampleSession()).success).toBe(true);
+    expect(SessionDetailSchema.safeParse({ ...sampleSession(), extra: 1 }).success).toBe(false);
+    expect(SessionDetailSchema.safeParse(sampleSession({ stateReason: 'interrupted', state: 'failed', waitingFor: null })).success).toBe(true);
+    const prOk = { ...node, prUrl: 'https://github.com/o/r/pull/1' };
+    const prBad = { ...node, prUrl: 'javascript:alert(1)' };
+    const tree = (n: SessionNode) => ({ chats: 1, loose: { roots: [n], nextCursor: null }, projects: [] });
+    expect(SessionTreeOutputSchema.safeParse(tree(prOk)).success).toBe(true);
+    expect(SessionTreeOutputSchema.safeParse(tree(prBad)).success).toBe(false);
+  });
+
+  it('topic event: sessions, session:<id>, slots, approvals', () => {
+    expect(topicEventSchema('sessions').safeParse({ type: 'session_upsert', projectId: null, parentId: null, node }).success).toBe(true);
+    const tr = { type: 'transcript', entries: [{ id: 'e1', stepRunId: RID, turn: 1, ts: 1, item: { type: 'text', text: 'hi' } }] };
+    expect(topicEventSchema(`session:${SID}`).safeParse(tr).success).toBe(true);
+    expect(topicEventSchema(`session:${SID}`).safeParse({ type: 'session', session: sampleSession() }).success).toBe(true);
+    const user = { ...tr, entries: [{ ...tr.entries[0], item: { type: 'user', text: 'câu hỏi' } }] };
+    expect(topicEventSchema(`session:${SID}`).safeParse(user).success).toBe(true);
+    expect(topicEventSchema('slots').safeParse({ type: 'slots', running: 2, maxParallel: 2, queued: 1, providers: [] }).success).toBe(true);
+    expect(topicEventSchema('slots').safeParse({ type: 'slots', running: 2, maxParallel: 9, queued: 1, providers: [] }).success).toBe(false);
+    expect(topicEventSchema('approvals').safeParse({ type: 'approvals', pending: 0 }).success).toBe(true);
+  });
+});
