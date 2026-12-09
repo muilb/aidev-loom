@@ -101,7 +101,7 @@ Code:
   | `cleanTree`, xoá 2 000 file, giữ 2 000 file `node_modules` | 19 s | 40 s |
   | `worktree remove --force` | 50 s | 39 s |
 
-- INV-19 lặp 20 lần (4 session × 5 commit + push): _(điền sau khi chạy xong)_
+- INV-19 lặp 20 lần (`AIDEV_S6_REPEAT=20`, 4 session × 5 commit + push, không thử lại khi gặp `.lock`): **20/20 đạt**, không lỗi `.lock`, `fsck` sạch. Tổng 212 s, khoảng 10,6 s mỗi vòng.
 
 ## Kết luận
 1. **Job Object qua koffi, gán ngay sau spawn** (ADR-006):
