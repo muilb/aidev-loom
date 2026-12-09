@@ -11,3 +11,5 @@ allowBuilds:
   electron: true
   better-sqlite3: true
   esbuild: true
+  # koffi (S6): KHÔNG chạy script cài đặt — binary dựng sẵn đến từ @koromix/koffi-win32-x64 (optional dep).
+  koffi: false
