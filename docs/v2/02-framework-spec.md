@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -163,6 +163,7 @@ Kiểu: `string`, `integer`, `boolean`, `enum` (`values`), `list` (`items: strin
 - Cú pháp **duy nhất**: `{{ đường.dẫn }}` — chỉ tra cứu, không biểu thức, không gọi hàm.
 - Gốc được phép: `params.*`, `steps.<id>.output.*`, `steps.<id>.status`, `session.request|title|seq|id|iteration`, `project.name`, `app.locale` (`vi` | `ja`), `item` / `index` (trong `fanout`).
 - Tra cứu không tồn tại → lỗi validate lúc lưu (nếu tĩnh) hoặc step `failed` với `template_error` (nếu động).
+- Giá trị không phải chuỗi (số, boolean, mảng, object) render thành JSON (thụt lề 2 dấu cách); `null` render thành chuỗi rỗng. Giá trị do agent viết (output của bước agent, `summary` của con fanout) khi đưa vào prompt nằm trong khung dữ liệu.
 
 ### 3.6 Điều kiện `when`
 Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>` | `<đường.dẫn> == <literal>` | `<đường.dẫn> != <literal>`. Không có `and/or` ở v1 (dùng tham số boolean thay thế).
@@ -688,11 +689,11 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 
 ### 14.2 Ngân sách
 - Mỗi session có `budget = {tokens, turns, minutes}`; mặc định app, workflow có thể đặt thấp hơn hoặc bằng trần app.
-  - Giá trị mặc định (token tính theo quy tắc dưới): **chat** 300 000 token, 40 lượt, không giới hạn phút; **trần app** 2 000 000 token, 200 lượt, 240 phút. Mặc định của workflow đặt khi làm Phase 2.
+  - Giá trị mặc định (token tính theo quy tắc dưới): **chat** 300 000 token, 40 lượt, không giới hạn phút; **trần app** 2 000 000 token, 200 lượt, 240 phút — áp cho **từng session**; **trần cây** (cha `fanout` + mọi con) 20 000 000 token, 2 000 lượt. Mặc định của workflow đặt khi làm Phase 2.
   - Phase 1 dùng các giá trị này cố định (khoá trong `settings`, chưa có UI sửa — F12 R9 từ Phase 2).
 - **Token tính budget** = `input − 0,9 × cacheRead + output`, tức phần input không cache + cache ghi + output + 10 % cache đọc (`input` đã gồm cả cache, §5; cache đọc được gửi lại mỗi vòng gọi model nhưng giá chỉ khoảng 1/10). `agent_turns` vẫn lưu riêng từng loại (F06 R4); UI hiện riêng từng loại.
 - Kernel kiểm tra trước mỗi lượt agent và sau mỗi event `usage`; vượt → abort lượt, session `failed: budget_exceeded` (resumable với budget mới do **người** đặt).
-- `fanout`: ngân sách của cha bao gồm tổng của con (`INV-09`).
+- `fanout` *(F11 R7)*: budget của cha là **budget cây** — token và lượt bằng tổng của cha + mọi con; mặc định = budget của cha + số con × budget của workflow con, không vượt trần cây. Phút không cộng dồn (mỗi session giới hạn phút riêng). Chạm budget cây → huỷ con đang chạy, cha `failed: budget_exceeded` (`INV-09`).
 - Quyết định (Jev) có ngân sách **riêng**: `budget.decisions = {calls, memoryCalls}` (mặc định 50 và 10/session; lần gọi của nhóm điểm `memory.*` tính vào cả hai); token Jev ghi vào `usage.decision`, không cộng vào token agent. Hết → các quyết định sau đi theo `on_uncertain` (F14 R19), session không fail vì lý do này.
 
 ## 15. Bất biến (mỗi INV có ít nhất một test tên chứa ID)
@@ -707,7 +708,7 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 | INV-06 | Commit được push đúng bằng `checkedSha` của check/policy cuối cùng đã pass |
 | INV-07 | Check chạy trên cây sạch của commit (không có file chưa commit) |
 | INV-08 | Không có PR nào được tạo khi bước `policy` chưa pass hoặc chưa được người override |
-| INV-09 | Tổng usage của session (gồm con) không vượt budget quá một lượt agent |
+| INV-09 | Tổng usage của session (gồm con) không vượt budget quá một lượt agent (với cây `fanout`: quá một lần gọi model của mỗi con đang chạy) |
 | INV-10 | Approval, override, bỏ qua finding, thay đổi cấu hình chỉ đến từ command của UI (IPC); không có đường nào từ process agent |
 | INV-11 | Không truy vấn nào đọc quá 500 bản ghi mỗi lần |
 | INV-12 | Mọi text từ agent/check ghi ra đĩa đã qua bộ che secret |
