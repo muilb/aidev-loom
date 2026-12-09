@@ -5,12 +5,15 @@
  *   A  hook chặn đủ 7 tool (Read/Glob/Grep/Write/Edit/Bash/PowerShell), dontAsk + tools/allowedTools
  *   B  agent có đổi cách làm khi bị deny không
  *   C  permissions.deny qua managedSettings + dontAsk, hook ghi log ({}): Read? Bash cat? thứ tự hook/rule
+ *   C2 như C qua `settings` (lớp flag); C0/C0A đối chứng không rule (hook {} / allow)
  *   D  như C nhưng hook trả allow tường minh — rule deny có thắng không
  *   E  Grep cả worktree: .env / *.pem có lộ không (chỉ hook — hook không thấy từng file)
  *   F  như E + permissions.deny Read(**\/.env*), Read(**\/*.pem)
  *   G  sandbox của SDK trên Windows (failIfUnavailable true / false)
- *   H  dontAsk + tool không có trong allowedTools; hook allow có mở được không
+ *   H  dontAsk + tool không có trong allowedTools; hook allow (H) / {} (H2) có mở được không
+ *   I  không hook, allowedTools Read(<worktree>/**) + dontAsk
  *   L  độ trễ tại chỗ: vài tool call trong worktree với 1 guard Node spawn + 1 guard PowerShell persistent
+ *   L2 như L với 3 guard persistent (Node, Node, PowerShell)
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -123,7 +126,7 @@ async function main(): Promise<void> {
   const outDir = path.resolve(here, '..', '..', '..', '.aidev-tmp', 's2');
   fs.mkdirSync(outDir, { recursive: true });
   const all: Record<string, unknown>[] = [];
-  for (const key of want.length ? want : ['A', 'B', 'C', 'D', 'C2', 'E', 'F', 'G1', 'G2', 'H', 'H2', 'L']) {
+  for (const key of want.length ? want : ['A', 'B', 'C', 'C2', 'C0', 'C0A', 'D', 'E', 'F', 'G1', 'G2', 'H', 'H2', 'I', 'L', 'L2']) {
     const f = makeFixture();
     const s = scenarios(f)[key];
     if (!s) continue;
