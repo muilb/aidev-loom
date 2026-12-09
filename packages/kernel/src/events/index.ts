@@ -1,0 +1,9 @@
+// kernel/events — event bus, chuỗi hash + HMAC, transaction + outbox (02 §10.2, F13 R1–R4b, ADR-007, INV-03).
+export { createEventBus } from './bus.ts';
+export type { EventBus, EventListener } from './bus.ts';
+export { canonical, computeHash, computeMac, rotationProof, toKeyring } from './chain.ts';
+export type { EventRow, Keyring } from './chain.ts';
+export { AuditError, createEventLog, encodeEvent } from './event-log.ts';
+export type { AuditAnchor, AuditErrorCode, Emit, EventInput, EventLog, EventLogOptions } from './event-log.ts';
+export { createVerifier, readEventRows, verifyEvents } from './verify.ts';
+export type { BreakReason, Verifier, VerifyResult } from './verify.ts';

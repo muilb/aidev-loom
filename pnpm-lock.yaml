@@ -346,6 +346,9 @@ importers:
 
   packages/engine-host:
     dependencies:
+      '@aidev/adapter-store':
+        specifier: workspace:*
+        version: link:../adapters/store
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -355,6 +358,10 @@ importers:
       '@aidev/steps':
         specifier: workspace:*
         version: link:../steps
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   packages/kernel:
     dependencies:

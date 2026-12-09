@@ -5,14 +5,20 @@
   "type": "module",
   "description": "Khởi động engine (utilityProcess / headless); RPC server; registry provider.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./utility-entry": "./src/entry/utility.ts",
+    "./stdio-entry": "./src/entry/stdio.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@aidev/adapter-store": "workspace:*",
     "@aidev/contracts": "workspace:*",
     "@aidev/kernel": "workspace:*",
     "@aidev/steps": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

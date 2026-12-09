@@ -143,12 +143,17 @@ export const DOMAIN_EVENT_TYPES = [
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
-/** Actor của event miền: chỉ người (command UI, INV-10) hoặc engine. */
-export const EventActorSchema = z.enum(['user', 'engine']);
+/** Actor của event miền (F13 R2): `user | agent:<role> | system | check`. */
+export const EVENT_ACTOR_PATTERN = /^(user|system|check|agent:[a-z][a-z0-9_-]{0,63})$/;
+export type EventActor = 'user' | 'system' | 'check' | `agent:${string}`;
+export const EventActorSchema = z.custom<EventActor>(
+  (v) => typeof v === 'string' && EVENT_ACTOR_PATTERN.test(v),
+  { message: 'actor phải là user | agent:<role> | system | check' },
+);
 
-/** Event miền đã commit (02 §10.1 `events`), không gồm hash/mac. */
+/** Event miền đã commit (02 §10.1 `events`), không gồm hash/mac. `id` = `events.id` (số nguyên tăng dần). */
 export const DomainEventViewSchema = z.strictObject({
-  id: IdSchema,
+  id: z.number().int().positive(),
   ts: TimestampSchema,
   sessionId: IdSchema.nullable(),
   type: z.enum(DOMAIN_EVENT_TYPES),
