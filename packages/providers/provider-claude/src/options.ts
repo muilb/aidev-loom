@@ -7,6 +7,9 @@ import { CLAUDE_AUTH_ENV, claudeToolSet } from './manifest.ts';
 /** Tool nội bộ mà Claude Code thêm khi có `outputFormat` (thấy trong `system/init.tools`). */
 export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
 
+/** Số lần CLI tự thử lại structured output (02 §5, ADR-003). */
+export const MAX_STRUCTURED_OUTPUT_RETRIES = 2;
+
 export interface ClaudeOptionsContext {
   abortController: AbortController;
   /** Hook chặn một tool call → provider phát `tool_blocked`. */
@@ -73,7 +76,12 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     ...(input.outputSchema ? { outputFormat: { type: 'json_schema', schema: input.outputSchema } } : {}),
     ...(input.resumeSessionId ? { resume: input.resumeSessionId } : {}),
     ...(input.persistSession !== undefined ? { persistSession: input.persistSession } : {}),
-    env: { ...pickAgentEnv(ctx.env, [...CLAUDE_AUTH_ENV, ...ctx.envAllow]), CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' },
+    env: {
+      ...pickAgentEnv(ctx.env, [...CLAUDE_AUTH_ENV, ...ctx.envAllow]),
+      CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev',
+      // 02 §5, ADR-003: CLI tự thử lại structured output tối đa 2 lần (mặc định 5); engine thử thêm 1 lần bằng resume.
+      MAX_STRUCTURED_OUTPUT_RETRIES: String(MAX_STRUCTURED_OUTPUT_RETRIES),
+    },
     stderr: ctx.stderr,
     ...(ctx.pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable: ctx.pathToClaudeCodeExecutable } : {}),
   };

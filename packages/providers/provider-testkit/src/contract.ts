@@ -281,7 +281,7 @@ function capabilityCases(h: ContractHarness): ContractCase[] {
   const resume = h.resume?.bind(h);
   if (resume) {
     cases.push({
-      name: 'usage cộng dồn khi resume: tổng lượt 2 = session_total − mốc lượt 1 (02 §5)',
+      name: 'usage cộng dồn khi resume: tổng lượt 2 = session_total − mốc lượt 1, không âm (02 §5)',
       timeoutMs: 120_000,
       async run() {
         const r = resume();
@@ -289,7 +289,16 @@ function capabilityCases(h: ContractHarness): ContractCase[] {
         assertTurnInvariants(first.events);
         const second = await runTurn(r.second.provider, h.input(r.second.input));
         assertTurnInvariants(second.events);
-        assert.deepEqual(turnUsage(second.events, turnUsage(first.events).nextBaseline).total, r.expectSecond);
+        // Tổng lượt không được âm: session_total lượt 2 < mốc lượt 1 nghĩa là usage của provider KHÔNG cộng dồn theo phiên
+        // → turnUsage ném UsageAccountingError (kernel coi là internal), test fail với lý do rõ.
+        const baseline = turnUsage(first.events).nextBaseline;
+        let total;
+        try {
+          total = turnUsage(second.events, baseline).total;
+        } catch (e) {
+          assert.fail(`usage không cộng dồn theo phiên (02 §5): ${e instanceof Error ? e.message : String(e)}`);
+        }
+        assert.deepEqual(total, r.expectSecond);
       },
     });
   }

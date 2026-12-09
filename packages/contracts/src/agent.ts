@@ -216,9 +216,26 @@ function addUsage(a: Usage4, b: Usage4): Usage4 {
   return { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite };
 }
 
+/**
+ * `session_total` nhỏ hơn mốc của lượt trước: giả định "usage cộng dồn theo phiên SDK" sai với provider này (hoặc mốc
+ * lấy nhầm phiên). Kernel xử lý như lỗi `internal` của lượt — KHÔNG làm tròn về 0 (sẽ âm thầm tính thiếu budget).
+ */
+export class UsageAccountingError extends Error {
+  readonly code = 'internal' as const;
+  readonly sessionTotal: Usage4;
+  readonly baseline: Usage4;
+  constructor(sessionTotal: Usage4, baseline: Usage4) {
+    super(`usage: session_total nhỏ hơn mốc lượt trước (${JSON.stringify(sessionTotal)} < ${JSON.stringify(baseline)})`);
+    this.name = 'UsageAccountingError';
+    this.sessionTotal = sessionTotal;
+    this.baseline = baseline;
+  }
+}
+
 function subUsage(a: Usage4, b: Usage4): Usage4 {
-  const d = (x: number, y: number) => Math.max(0, x - y);
-  return { input: d(a.input, b.input), output: d(a.output, b.output), cacheRead: d(a.cacheRead, b.cacheRead), cacheWrite: d(a.cacheWrite, b.cacheWrite) };
+  const d = { input: a.input - b.input, output: a.output - b.output, cacheRead: a.cacheRead - b.cacheRead, cacheWrite: a.cacheWrite - b.cacheWrite };
+  if (d.input < 0 || d.output < 0 || d.cacheRead < 0 || d.cacheWrite < 0) throw new UsageAccountingError(a, b);
+  return d;
 }
 
 /**
@@ -226,6 +243,7 @@ function subUsage(a: Usage4, b: Usage4): Usage4 {
  * - có `session_total` → tổng lượt = `session_total` − `baseline` (mốc = `session_total` của lượt trước cùng
  *   `sdkSessionId`; phiên mới = 0), và `nextBaseline` = `session_total` để kernel lưu;
  * - không có (lượt lỗi) → tổng các `call`, mốc giữ nguyên.
+ * Ném `UsageAccountingError` nếu `session_total` nhỏ hơn mốc ở bất kỳ trường nào.
  */
 export function turnUsage(
   events: readonly AgentEvent[],

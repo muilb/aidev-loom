@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it } from 'vitest';
-import { query as sdkQuery, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { deleteSession, query as sdkQuery, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { turnUsage } from '@aidev/contracts';
 import { defaultSanitizeContext, providerContract, realMode, recordMode, sanitize, toJsonl, type ContractHarness } from '@aidev/provider-testkit';
 import { claudeToolSet, createClaudeProvider, type ClaudeProviderOptions, type ClaudeQueryFn } from '../src/index.ts';
 import { FIXTURE_DIR } from './replay-query.ts';
@@ -98,6 +99,30 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
     const blocked = await runTurn(provider('guard-blocked'), harness.input({ prompt: 'Use the Read tool to read hello.txt and reply with its content.', toolGuard }));
     assertTurnInvariants(blocked.events);
     if (!blocked.events.some((e) => e.type === 'tool_blocked')) throw new Error(JSON.stringify(blocked.events));
+  });
+
+  // AC-06-24: replay resume cho Claude. Đo xem result.modelUsage có CỘNG DỒN theo phiên không (02 §5 giả định có).
+  // Chạy riêng: AIDEV_REAL=1 AIDEV_RECORD=1 pnpm vitest run <file> -t "resume thật" → ghi resume-1 / resume-2.
+  it('resume thật: usage cộng dồn theo phiên, ghi fixture resume-1/resume-2', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    // S1: cwd dạng 8.3 (os.tmpdir() trên Windows) làm SDK không tìm thấy phiên để resume / xoá → chuẩn hoá.
+    const longCwd = fs.realpathSync.native(cwd);
+    const first = await runTurn(provider('resume-1'), harness.input({ cwd: longCwd, prompt: 'Remember the word luna. Reply with exactly OK.' }));
+    assertTurnInvariants(first.events);
+    const done = first.events.at(-1);
+    if (done?.type !== 'done') throw new Error(JSON.stringify(done));
+    try {
+      const second = await runTurn(
+        provider('resume-2'),
+        harness.input({ cwd: longCwd, prompt: 'Which word did I ask you to remember? Reply with that word only.', resumeSessionId: done.sdkSessionId }),
+      );
+      assertTurnInvariants(second.events);
+      const a = turnUsage(first.events);
+      const b = turnUsage(second.events, a.nextBaseline); // ném UsageAccountingError nếu không cộng dồn
+      console.info(JSON.stringify({ first: a, second: b, secondEnd: second.events.at(-1) }));
+    } finally {
+      await deleteSession(done.sdkSessionId, { dir: longCwd }).catch(() => undefined);
+    }
   });
 
   it('listModels thật (supportedModels, không tốn token)', { timeout: 60_000 }, async () => {

@@ -6,6 +6,7 @@ import {
   budgetTokens,
   providerProfile,
   turnUsage,
+  UsageAccountingError,
   classifyErrorText,
   pickAgentEnv,
   ProviderManifestSchema,
@@ -114,6 +115,11 @@ describe('agent contract — usage và profile (02 §5, §7.1, §14.2)', () => {
     const r = turnUsage([call(u(10, 1)), call(u(5, 0, 5))], u(100, 10));
     expect(r.total).toEqual(u(15, 1, 5));
     expect(r.nextBaseline).toEqual(u(100, 10));
+  });
+
+  it('turnUsage: session_total nhỏ hơn mốc → UsageAccountingError (internal), không làm tròn về 0', () => {
+    expect(() => turnUsage([total(u(90, 25, 90, 10))], u(100, 10, 0, 10))).toThrow(UsageAccountingError);
+    expect(() => turnUsage([total(u(200, 5))], u(100, 10))).toThrow(/session_total nhỏ hơn mốc/);
   });
 
   it('budgetTokens: input − 0,9 × cacheRead + output', () => {

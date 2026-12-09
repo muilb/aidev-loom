@@ -111,6 +111,13 @@ const harness: ContractHarness = {
   profile: profileEffect,
   maxTurns: () => ({ provider: claude([result({ subtype: 'error_max_turns', is_error: true })], { throwAfter: new Error('Reached maximum number of turns (4)') }).provider }),
   guarded: () => ({ provider: claude(loadFixture('guard-blocked', CWD), { runHooks: true }).provider }),
+  // AC-06-24, fixture thật (haiku, 2026-12-09): result.modelUsage CỘNG DỒN theo phiên — phần tăng của lượt 2 khớp đúng
+  // result.usage của lượt 2. session_total lượt 1 = 7535/20/3224/3127, lượt 2 = 13938/24/9149/3603.
+  resume: () => ({
+    first: { provider: claude(loadFixture('resume-1', CWD)).provider },
+    second: { provider: claude(loadFixture('resume-2', CWD)).provider, input: { resumeSessionId: '288b1e73-10fe-441e-aab4-efa91550dce2' } },
+    expectSecond: { input: 6403, output: 4, cacheRead: 5925, cacheWrite: 476 },
+  }),
   structured: () => ({
     provider: claude(loadFixture('structured', CWD)).provider,
     schema: { type: 'object', properties: { answer: { type: 'integer' } } },
@@ -187,7 +194,7 @@ describe('provider-claude — riêng', () => {
     expect(o).toMatchObject({ effort: 'high', resume: 'sess-1', persistSession: false, maxTurns: 4, model: 'haiku', cwd: CWD });
     expect(o?.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', excludeDynamicSections: true, append: 'X' });
     expect(o?.outputFormat).toEqual({ type: 'json_schema', schema: { type: 'object' } });
-    expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' });
+    expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev', MAX_STRUCTURED_OUTPUT_RETRIES: '2' });
     await runTurn(provider, harness.input({ profile: 'none' }));
     expect(spy.lastOptions()?.tools).toEqual([]);
   });
