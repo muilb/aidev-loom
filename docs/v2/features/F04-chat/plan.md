@@ -43,8 +43,8 @@ function createEngine(deps: EngineDeps): { router: Router; scheduler: Scheduler;
 ```
 
 Lệnh / truy vấn Phase 1 của F04: `session.create({workflowId:'chat', projectId?, request})`, `input.submit({sessionId, text})`,
-`session.cancelTurn({sessionId})`, `session.cancel`, `chat.list`, `chat.setAgent({sessionId, agent})` (F04 R6 — **chưa có
-trong 02 §11**, đề xuất thêm cùng README §8 Q5), topic `sessions`, `session:<id>`.
+`session.cancelTurn({sessionId})`, `session.cancel`, `chat.list`, `chat.setAgent({sessionId, provider, model})` (F04 R6), `project.files({projectId, prefix, limit})` (F04 R4)
+— cả hai đã có trong 02 §11 và F04 §6 (Q5 duyệt 2026-12-09), topic `sessions`, `session:<id>`.
 
 ## 3. Dữ liệu
 Migration 001 (02 §10.1, chỉ bảng Phase 1). Transcript: `<AIDEV_HOME>/sessions/<id>/transcript/<stepRunId>-<turn>.jsonl`

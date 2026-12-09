@@ -19,7 +19,7 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Lu�
 | T-04-13 | `session.cancelTurn` (≤ 5 s, về `waiting(input)`) và `session.cancel` (≤ 10 s, cả cây tiến trình) | AC-04-04, NFR-05 | T-04-10 | A | todo |
 | T-04-14 | `kernel/recover`: `running` có lease cũ → `failed: interrupted`, `resumable`; xoá lease | NFR-06 | T-04-09 | A | todo |
 | T-04-15 | `chat.setAgent`: đổi model cùng provider → cùng phiên SDK, event `chat_agent_changed`; provider không dùng được → lỗi có lý do | AC-04-07 (P1 một phần) | T-04-11, T-12-05 | A | todo |
-| T-04-16 | `engine-host`: đăng ký `provider-claude` (đường dẫn `claude.exe` theo ADR-001), `provider-fake` khi `AIDEV_E2E_PROVIDER=fake` chỉ ở bản E2E (README §8 Q6) | AC-06-10 | T-04-07 | A | todo |
+| T-04-16 | `engine-host`: đăng ký `provider-claude` (đường dẫn `claude.exe` theo ADR-001), `provider-fake` chỉ khi hằng số build của bản đóng gói E2E bật (define lúc build, không đọc env lúc chạy; bản phát hành không chứa nhánh này — test kiểm bundle, Q6) | AC-06-10 | T-04-07 | A | todo |
 | T-04-17 | `apps/cli`: `aidev-cli run <workflowId> --project --request --param`, headless engine với `AIDEV_HOME` riêng | AC-02-08 | T-04-10, T-02-01 | A | todo |
 | T-04-18 | Profile `chat` / `none` ở engine: cwd = thư mục project (working tree hiện tại, không worktree), `readAllow`; không project → `none` | AC-04-01, AC-04-05, AC-04-11, AC-06-32 | T-06-04 | A | todo |
 | T-04-19 | `kernel/views/chat.ts`: `chat.list` tìm theo tiêu đề / tin nhắn đầu, phân trang | AC-04-09 | T-04-08 | A | todo |
@@ -27,4 +27,4 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Lu�
 | T-04-21 | UI chọn provider + model ở header (theo `agents.resolve`), lý do khi không chọn được | AC-04-07 (UI) | T-04-20 | C2 | todo |
 | T-04-22 | UI danh sách Chats (mục Chats của F01): tìm, tiêu đề mặc định 60 ký tự | AC-04-09 (UI) | T-04-20 | C2 | todo |
 | T-04-23 | UI "Chạy workflow…" → hộp thoại Session mới điền sẵn project + tin nhắn cuối; hộp "tăng / kết thúc" budget | AC-04-08, AC-04-10 (UI) | T-02-03, T-04-20 | C2 | todo |
-| T-04-24 | `@` gợi ý đường dẫn file (cần query `project.files`, README §8 Q5) | F04 R4 | Q5 được duyệt | A + C2 | chờ quyết định |
+| T-04-24 | `@` gợi ý đường dẫn file: query `project.files` (chỉ trong `readScope`, bỏ file nhạy cảm và `.gitignore`, `limit ≤ 50`; F04 §6) + UI gợi ý | F04 R4 | T-04-02, T-04-20 | A + C2 | todo |
