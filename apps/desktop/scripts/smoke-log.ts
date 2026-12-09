@@ -45,7 +45,7 @@ export function verdict(events: LogEvent[]): Verdict {
   const ready = events.find((e) => e.event === 'app:ready');
   if (ready && ready.data['e2e'] !== false) return { status: 'fail', detail: 'bản đang chạy là bản E2E, không phải bản phát hành' };
   if (ready && ready.data['isPackaged'] !== true) return { status: 'fail', detail: 'app.isPackaged = false' };
-  const bad = events.find((e) => ['engine:error', 'engine:exit', 'window:did-fail-load'].includes(e.event));
+  const bad = events.find((e) => ['engine:error', 'engine:fatal', 'engine:exit', 'window:did-fail-load'].includes(e.event));
   if (bad) return { status: 'fail', detail: `${bad.event} ${JSON.stringify(bad.data)}` };
   const engine = events.find((e) => e.event === 'engine:ready');
   const pong = events.find((e) => e.event === 'engine:pong');

@@ -23,6 +23,19 @@ describe('Q6 — hằng số build __AIDEV_E2E__', () => {
     expect(text).not.toContain('__AIDEV_E2E__');
   });
 
+  it('ADR-005: engine.mjs là entry engine-host, better-sqlite3 để external (không bundle phần JS của gói)', async () => {
+    const text = await bundleText('engine', { e2e: false });
+    expect(text).toMatch(/from ["']better-sqlite3["']/);
+    expect(text).not.toContain('function Database(filenameGiven');
+    expect(text).toContain('process.parentPort');
+  });
+
+  it('T-16-02: preload không kéo contracts / zod vào (chỉ chuyển tiếp IPC)', async () => {
+    const text = await bundleText('preload', { e2e: false });
+    expect(text).toContain('exposeInMainWorld');
+    expect(text.length).toBeLessThan(8 * 1024);
+  });
+
   it('Q6: main không đọc biến env nào để bật chế độ test', async () => {
     const text = await bundleText('main', { e2e: false });
     const envReads = [...text.matchAll(/process\.env\[?\.?["']?([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]);

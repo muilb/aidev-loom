@@ -1,11 +1,18 @@
 // Cấu hình esbuild của apps/desktop (ADR-001): main.cjs + preload.cjs (CJS, `external: electron`),
-// engine.mjs (ESM). Dùng chung cho build.ts và test bundle-release (README Phase 1 §8 Q6).
+// engine.mjs (ESM, entry `@aidev/engine-host/utility-entry`, `better-sqlite3` external — ADR-005).
+// Dùng chung cho build.ts và test bundle-release (README Phase 1 §8 Q6).
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BuildOptions } from 'esbuild';
 
 export const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_DIR = path.join(DESKTOP_ROOT, 'out');
+
+/** Entry engine trong utilityProcess do engine-host xuất (T-04-07); bundle thành out/engine.mjs. */
+export const ENGINE_ENTRY = createRequire(import.meta.url).resolve('@aidev/engine-host/utility-entry');
+/** Native (ADR-005): để ngoài bundle, nạp từ out/node_modules (build/native.ts). */
+export const ENGINE_EXTERNAL = ['electron', 'better-sqlite3'];
 
 export interface Variant {
   /** Bản đóng gói E2E: `__AIDEV_E2E__ = true` (móc Playwright). Bản phát hành: `false`, nhánh test bị loại. */
@@ -43,9 +50,10 @@ export function bundleOptions(target: TargetName, v: Variant): BuildOptions {
     case 'engine':
       return {
         ...common(v),
-        entryPoints: [src('engine/stub.ts')],
+        entryPoints: [ENGINE_ENTRY],
         outfile: path.join(OUT_DIR, 'engine.mjs'),
         format: 'esm',
+        external: ENGINE_EXTERNAL,
         // Phòng khi dependency CJS trong bundle gọi require() động (SDK — ADR-001).
         banner: {
           js: "import { createRequire as __aidevCreateRequire } from 'node:module'; const require = __aidevCreateRequire(import.meta.url);",

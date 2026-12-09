@@ -68,6 +68,7 @@ describe('ADR-008 — log JSON + smoke bản phát hành', () => {
     expect(verdict([ev('app:ready', { isPackaged: false, e2e: false })]).status).toBe('fail');
     expect(verdict([...OK, ev('engine:exit', { code: 1 })]).status).toBe('fail');
     expect(verdict([ev('engine:error', { message: 'x' })]).status).toBe('fail');
+    expect(verdict([ev('engine:fatal', { code: 'store_schema_too_new', message: 'x' })]).status).toBe('fail');
     expect(verdict([ev('window:did-fail-load', { code: -6 })]).status).toBe('fail');
   });
 });

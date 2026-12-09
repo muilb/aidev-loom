@@ -6,14 +6,13 @@ import { ApiErrorSchema, ApiFailure, apiError, type ApiError, type EngineApi } f
 export type EngineTransport = EngineApi;
 
 /**
- * Bridge preload của desktop (`window.aidev`, T-16-02, F16 plan §2): `EngineApi` + hộp thoại chọn thư mục
- * (README phase1 Q7).
- *
- * Chỗ nối: `contracts/client.ts` (T-04-07) chưa có. Khi có, nếu contracts xuất kiểu bridge (ví dụ `AidevBridge`)
- * thì thay interface này bằng kiểu đó; `dialog` là API riêng của desktop, không thuộc Engine API.
+ * Bridge preload của desktop (`window.aidev`, apps/desktop/src/preload, T-16-02, F16 plan §2): `EngineApi` + hộp
+ * thoại chọn thư mục (README phase1 Q7). `dialog` là API riêng của desktop, không thuộc Engine API nên không nằm
+ * trong contracts. Lỗi của `call` tới dạng `{ error: ApiError }` (xem `toApiError`).
  */
 export interface AidevBridge extends EngineApi {
-  dialog?: { pickFolder(): Promise<string | null> };
+  /** Hộp thoại chọn thư mục của hệ điều hành; `null` khi người dùng huỷ. */
+  dialog: { pickFolder(): Promise<string | null> };
 }
 
 declare global {

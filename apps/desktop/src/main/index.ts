@@ -1,8 +1,9 @@
-// Main của aidev desktop — shell mỏng (01 §2): cửa sổ đã hardening (01 §6.4), engine trong utilityProcess nối
-// MessagePort (ADR-001), log kỹ thuật JSON. Không chạy workflow, không gọi SDK.
+// Main của aidev desktop — shell mỏng (01 §2): cửa sổ đã hardening (01 §6.4), engine-host trong utilityProcess nối
+// MessagePort (ADR-001), bridge `window.aidev` (T-16-02), log kỹ thuật JSON. Không chạy workflow, không gọi SDK.
 // Bundle esbuild → out/main.cjs; preload → out/preload.cjs; engine → out/engine.mjs; renderer (static/renderer) → out/renderer/.
 import path from 'node:path';
-import { app, protocol, session } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, protocol, session } from 'electron';
+import { installBridge } from './bridge.ts';
 import { installE2eHooks } from './e2e-hooks.ts';
 import { startEngine } from './engine.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
@@ -25,6 +26,14 @@ hardenWebContents(app);
 
 const log = createLog(mainLogFile(home.aidevHome), T0);
 
+/** `dialog.pickFolder` của bridge (README Phase 1 §8 Q7): hộp thoại hệ thống, gắn vào cửa sổ gọi. */
+async function pickFolder(sender: Electron.WebContents): Promise<string | null> {
+  const owner = BrowserWindow.fromWebContents(sender);
+  const opts: Electron.OpenDialogOptions = { properties: ['openDirectory'] };
+  const res = owner ? await dialog.showOpenDialog(owner, opts) : await dialog.showOpenDialog(opts);
+  return res.canceled ? null : (res.filePaths[0] ?? null);
+}
+
 async function onReady(): Promise<void> {
   log('app:ready', { isPackaged: app.isPackaged, electron: process.versions.electron, e2e: __AIDEV_E2E__ });
   hardenSession(session.defaultSession);
@@ -33,15 +42,35 @@ async function onReady(): Promise<void> {
 
   const engine = startEngine({
     entry: path.join(OUT_DIR, 'engine.mjs'),
-    init: { aidevHome: home.aidevHome, isPackaged: app.isPackaged, resourcesPath: process.resourcesPath },
+    aidevHome: home.aidevHome,
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    // TODO(T-16-12, ADR-007): giải mã keyring `audit-keys.json` bằng safeStorage. Tới khi đó engine ở `unavailable`.
+    keyring: null,
     log,
   });
-  app.on('will-quit', () => engine.kill());
-  if (__AIDEV_E2E__) installE2eHooks(engine, home.aidevHome);
+  const hub = installBridge({ ipcMain, engine, pickFolder, log });
+  if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome);
+
+  // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
+  let engineDone = false;
+  let stopping: Promise<void> | null = null;
+  app.on('before-quit', (e) => {
+    if (engineDone) return;
+    e.preventDefault();
+    stopping ??= engine.stop().finally(() => {
+      engineDone = true;
+      app.quit();
+    });
+  });
+
   // Kiểm sức khoẻ engine lúc khởi động: smoke test bản phát hành đọc sự kiện `engine:pong` trong log.
   engine.ready
-    .then(() => engine.ping())
-    .then((ms) => log('engine:pong', { ms }))
+    .then(async () => {
+      const t = Date.now();
+      await engine.call('ping', {});
+      log('engine:pong', { ms: Date.now() - t });
+    })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
   createMainWindow(path.join(OUT_DIR, 'preload.cjs'), app.isPackaged, log);

@@ -38,6 +38,16 @@ export function contentTypeOf(file: string): string {
   return CONTENT_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
 }
 
+/** URL thuộc renderer của app (`aidev://app/…`) — dùng để kiểm IPC sender. */
+export function isAppUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === `${APP_SCHEME}:` && u.host === APP_HOST;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Đổi URL `aidev://app/<đường dẫn>` thành file trong `root`; `null` nếu URL không thuộc app hoặc thoát ra khỏi
  * `root` (`..`, đường dẫn tuyệt đối, `\`, ký tự NUL, mã hoá hỏng).
