@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ProjectHealthSchema } from './session-views.ts';
+import { TrustCommandSchema } from './trust.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -33,16 +34,7 @@ export type Project = z.infer<typeof ProjectSchema>;
 
 export const ProjectListItemSchema = z.strictObject({ project: ProjectSchema, running: count, waiting: count });
 
-/** Cảnh báo khi thêm project (F12 R1): thêm được, sửa sau. */
 export const REGISTER_WARNINGS = ['identity_missing', 'no_remote', 'no_remote_default_branch', 'lfs_missing', 'submodules', 'fetch_failed'] as const;
-
-/** Lệnh khai báo trong `.aidev/` sẽ chạy trên máy (F12 R2, INV-21). */
-export const TrustCommandSchema = z.strictObject({
-  kind: z.enum(['check.run', 'check.setup', 'guard.run']),
-  name: z.string().min(1).max(100),
-  run: z.string().max(8000),
-  file: z.string().max(260),
-});
 
 /** Màn xác nhận khi thêm / tin cậy (F12 R2): cấu hình đọc từ commit cấu hình + toàn bộ lệnh + hash của tập lệnh. */
 export const TrustReviewSchema = z.strictObject({

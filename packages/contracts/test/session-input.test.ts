@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorkflowSchema, defaultSessionTitle, splitList, validateSessionInput, type Workflow } from '../src/index.ts';
+import { WorkflowSchema, defaultSessionTitle, mainParamText, splitList, validateSessionInput, type Workflow } from '../src/index.ts';
 import { CHAT_LIKE_WORKFLOW, NO_REQUEST_WORKFLOW, PARAMS_WORKFLOW, SESSION_INPUT_CASES } from '@aidev/contracts/testing';
 
 describe('validateSessionInput — bộ case dùng chung (AC-02-08)', () => {
@@ -37,16 +37,35 @@ describe('validateSessionInput — bộ case dùng chung (AC-02-08)', () => {
 });
 
 describe('tiêu đề mặc định (F02 R9, F04 R8)', () => {
+  const chat = { title: 'Chat' };
   it('dòng đầu không trống của yêu cầu, cắt 60 ký tự', () => {
-    expect(defaultSessionTitle('Chat', '\n  Thêm validate email  \nchi tiết')).toBe('Thêm validate email');
+    expect(defaultSessionTitle(chat, '\n  Thêm validate email  \nchi tiết')).toBe('Thêm validate email');
     const long = 'Giải thích '.repeat(10);
-    expect(Array.from(defaultSessionTitle('Chat', long))).toHaveLength(Array.from(long.slice(0, 60).trim()).length);
-    expect(Array.from(defaultSessionTitle('Chat', '日本語'.repeat(30))).length).toBe(60);
+    expect(Array.from(defaultSessionTitle(chat, long))).toHaveLength(Array.from(long.slice(0, 60).trim()).length);
+    expect(Array.from(defaultSessionTitle(chat, '日本語'.repeat(30))).length).toBe(60);
+    expect(defaultSessionTitle(PARAMS_WORKFLOW, 'Sửa ngay', { ticket: 'ABC-1' })).toBe('Sửa ngay');
   });
 
-  it('không có yêu cầu → tiêu đề workflow', () => {
-    expect(defaultSessionTitle('Báo cáo hằng ngày', null)).toBe('Báo cáo hằng ngày');
-    expect(defaultSessionTitle('Báo cáo', '   \n ')).toBe('Báo cáo');
+  it('không có yêu cầu → "<tiêu đề workflow> — <tham số chính>" (tham số required đầu tiên)', () => {
+    expect(defaultSessionTitle(PARAMS_WORKFLOW, null, { items: ['a'], ticket: 'ABC-123' })).toBe('Sửa lỗi theo ticket — ABC-123');
+  });
+
+  it('không có tham số required có giá trị → tham số đầu tiên đang có giá trị; list nối ", "', () => {
+    const wf: Workflow = {
+      ...PARAMS_WORKFLOW,
+      params: { note: { type: 'string' }, items: { type: 'list' }, flag: { type: 'boolean' } },
+    };
+    expect(defaultSessionTitle(wf, '', { items: ['auth', 'billing', 'report'], flag: true })).toBe('Sửa lỗi theo ticket — auth, billing, report');
+    expect(defaultSessionTitle(wf, '', { note: '  ', flag: false })).toBe('Sửa lỗi theo ticket — false');
+    expect(mainParamText(wf.params, { items: ['  '] })).toBeNull();
+  });
+
+  it('không tham số nào có giá trị → chỉ tiêu đề workflow; kết quả cắt 60 ký tự', () => {
+    expect(defaultSessionTitle({ title: 'Báo cáo hằng ngày' }, null)).toBe('Báo cáo hằng ngày');
+    expect(defaultSessionTitle(PARAMS_WORKFLOW, '   \n ', { ticket: '' })).toBe('Sửa lỗi theo ticket');
+    const t = defaultSessionTitle(PARAMS_WORKFLOW, null, { ticket: `ABC-${'9'.repeat(80)}` });
+    expect(Array.from(t)).toHaveLength(60);
+    expect(t.startsWith('Sửa lỗi theo ticket — ABC-')).toBe(true);
   });
 });
 

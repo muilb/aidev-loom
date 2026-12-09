@@ -2,12 +2,13 @@
 // Mọi message mang `apiVersion`; engine từ chối version không khớp (mã `unsupported`).
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
+import { TrustDiffSchema } from './trust.ts';
 
 /** Phiên bản contract Engine API. Tăng khi đổi không tương thích (sau M0: PR contracts riêng, Owner duyệt). */
 export const API_VERSION = 1;
 
 /** Mã lỗi API — danh sách đóng (02 §13). */
-export const API_ERROR_CODES = ['invalid_input', 'not_found', 'conflict', 'validation_failed', 'unsupported', 'internal'] as const;
+export const API_ERROR_CODES = ['invalid_input', 'not_found', 'conflict', 'validation_failed', 'trust_required', 'unsupported', 'internal'] as const;
 export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
@@ -28,7 +29,8 @@ export type ResolveSkipReason = z.infer<typeof ResolveSkipReasonSchema>;
 
 const AgentRefLite = z.strictObject({ provider: z.string().min(1), model: z.string().min(1) });
 
-export const ApiErrorSchema = z.strictObject({
+export const ApiErrorSchema = z
+  .strictObject({
   code: ApiErrorCodeSchema,
   /** Đã che secret; chỉ để log / chẩn đoán. UI hiển thị theo `code` / `reason` qua i18n. */
   message: z.string().max(4000),
@@ -40,7 +42,10 @@ export const ApiErrorSchema = z.strictObject({
   agentErrors: z.record(z.string(), z.array(z.strictObject({ ref: AgentRefLite, reason: ResolveSkipReasonSchema }))).optional(),
   /** Dữ liệu phụ để hiển thị (ví dụ `{ repoRoot: 'D:\\repo' }` cho AC-12-01). */
   details: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
-});
+  /** Bắt buộc với `trust_required` (02 §13, F12 R2b): diff lệnh so với tập đã tin cậy. */
+  trust: TrustDiffSchema.optional(),
+})
+  .refine((e) => (e.code === 'trust_required') === (e.trust !== undefined), { message: 'trust_iff_trust_required', path: ['trust'] });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
 /** Id của một request (client sinh, duy nhất trong một kết nối). */
