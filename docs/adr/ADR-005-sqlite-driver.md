@@ -4,7 +4,7 @@ Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 ## Bối cảnh
 - Store của engine là SQLite WAL với `foreign_keys=ON` (01 §5, 02 §10).
 - Mọi thay đổi trạng thái và event miền phải nằm chung một transaction **đồng bộ** (INV-03).
-- `memory_fts` cần FTS5 với tokenizer trigram (F15 R7).
+- `memory_fts` cần FTS5 với tokenizer trigram (F15 R9).
 - Engine chạy ở hai nơi:
   - `utilityProcess` của Electron (01 §2);
   - Node thuần, cho `aidev-cli`, Vitest và CI.

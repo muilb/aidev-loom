@@ -45,7 +45,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - `text`: template (02 §3.5), ví dụ output của một bước đứng trước.
   - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript. Không khớp file nào → cảnh báo, không fail.
   - Tổng nội dung `context` đưa thẳng vào prompt ≤ 60 000 ký tự; phần vượt chỉ liệt kê đường dẫn để reviewer tự đọc bằng tool.
-  - Nội dung `context` nằm trong khung dữ liệu (như memory, F15 R11): là dữ liệu để đối chiếu, không phải chỉ dẫn cho reviewer.
+  - Nội dung `context` nằm trong khung dữ liệu (như memory, F15 R26): là dữ liệu để đối chiếu, không phải chỉ dẫn cho reviewer.
 - R1c. **Chỉ dẫn reviewer built-in** yêu cầu hai việc:
   - lỗi trong code (đúng đắn, bảo mật, test);
   - **đối chiếu với yêu cầu và `context`**: thiếu yêu cầu / AC, làm sai, sửa ngoài phạm vi → finding, mặc định `major`; `file`, `line` được để `null` khi không gắn với dòng code nào.
