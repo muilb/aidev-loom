@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -34,7 +34,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - Bấm "Tin cậy" → cập nhật `commandsHash`, event `trust_granted`. Chỉ qua command UI (INV-10).
 - R2c. **Ràng buộc nhóm** (`.aidev/project.yaml`, 02 §12.1): tab Ràng buộc nhóm hiện các ràng buộc đang áp và nguồn (bản nhóm / bản local). Điều khiển bị ràng buộc (bật Jev, chọn provider, `readScope`, `allowUnscopedProviders`) bị khoá, nhãn "nhóm quy định". `requires` không thoả → banner "cần cập nhật aidev", không tạo được session.
 - R3. Chi tiết project: tên hiển thị, branch base mặc định (mặc định: branch mặc định của remote; session dùng `origin/<branch>`, F10 R1), biến env cho phép truyền vào check/agent (chỉ tên biến, không lưu giá trị), override agent theo role (tab Agent), tab Checks (self-test F08), tab Workflows (F05, chỉ đọc).
-- R3b. Tab Memory của project (F15): bật/tắt memory, `k` / `max_tokens` mặc định, mở màn Memory. Cảnh báo khi `CLAUDE.md` / `AGENTS.md` > 8 KB (F15 R1).
+- R3b. Tab Memory của project (F15): bật/tắt memory; mức mặc định (`lean` / `standard` / `deep`), chiến lược `active` / `shadow`, consolidator, holdout (ghi đè `.aidev/memory.yaml`, F15 R14); nguồn `wiki` trên máy (F15 R6); chi phí memory 30 ngày (F15 R49); mở màn Memory. Cảnh báo khi `CLAUDE.md` / `AGENTS.md` > 8 KB (F15 R1).
 - R3c. **Danh tính trong nhóm**: hiện namespace `<user>` (đổi được, slug ≤ 20 ký tự) và danh tính git đang dùng cho commit (chỉ xem; sửa bằng `git config`). Thiếu danh tính → cảnh báo đỏ.
 - R3d. **Repo lớn**: `sparse` (danh sách thư mục cone mode, F10 R1d); dung lượng worktree của project và thư mục cache dùng chung (F08 R1b); thời gian tạo worktree gần nhất; nút "Dọn worktree" và "Dọn branch trên remote" (F10 R9, chỉ namespace của mình).
 - R4. Xoá project: chỉ gỡ khỏi app; session cũ vẫn xem được (hiện "project đã gỡ"); không xoá repo/worktree.
@@ -49,7 +49,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   | Tổng quan | Đường dẫn, remote, branch base mặc định, lần fetch cuối + nút Fetch lại, danh tính git + namespace `<user>` (R3c), trạng thái tin cậy + nút Tin cậy lại (R2, R2b), `requires`, biến env cho phép (R3) |
   | Checks | Danh sách check ở commit cấu hình, `shared_cache`, Self-test (F08 R7) |
   | Workflows | Workflow của project (chỉ đọc, F05) |
-  | Memory | Bật/tắt, `k` / `max_tokens` (R3b), mở màn Memory |
+  | Memory | Bật/tắt, mức, chiến lược, nguồn wiki, holdout, chi phí (R3b), mở màn Memory |
   | Agent | Ghi đè chuỗi agent theo vai trò và vai trò của project (R6b, R6c), kết quả resolve thực tế (R7), Jev theo project (R19) |
   | Bảo mật | `readScope` / `readAllow` (R15), `allowUnscopedProviders` (R16), guard và policy của project (R11, R17) |
   | Ràng buộc nhóm | `.aidev/project.yaml` đang áp và nguồn (R2c) |

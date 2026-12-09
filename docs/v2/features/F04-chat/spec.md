@@ -1,5 +1,5 @@
 # F04 — Chat
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
 
 ## 1. Mục tiêu
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
@@ -35,7 +35,7 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
 - R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12; giá trị mặc định ở 02 §14.2 — Phase 1 dùng cố định, chưa có UI sửa); chạm trần → lượt đang chạy dừng, session `failed: budget_exceeded` (resume được, 02 §14.2); khung chat hỏi:
   - "Tăng budget và tiếp tục" → `session.resume({id, budget})` (chỉ tăng, không vượt trần project / app, như F02 R6b), ghi `budget_changed {reason: 'ask'}` (F13 R1); lượt bị dừng không chạy lại, người dùng gửi tin nhắn tiếp.
   - "Kết thúc" → không làm gì thêm; chat giữ `failed: budget_exceeded`, mở lại được bằng cách tăng budget sau.
-- R10. **Memory dự án** (phase 2, F15): chat có project nhận tối đa `k: 4` mục memory liên quan đến tin nhắn của lượt đó, trong khung dữ liệu; mỗi lượt hiện dòng "Memory: N mục" như F03 R14. Project tắt memory → không có. Chat không có project → không có memory dự án.
+- R10. **Memory dự án** (phase 2, F15): chat có project nhận memory mức `lean` (F15 R33: chỉ kho nhóm + cá nhân, chỉ điểm engine) liên quan đến tin nhắn của lượt đó, trong khung dữ liệu; mỗi lượt hiện dòng "Memory: N mục" như F03 R14. Project tắt memory → không có. Chat không có project → không có memory dự án.
 
 ## 5. Giao diện
 Dùng khung F03 không có dải bước:

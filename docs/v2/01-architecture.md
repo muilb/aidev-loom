@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -60,7 +60,7 @@
 ```
 packages/
   contracts/        schema zod + type + hàm thuần dùng chung (UI và engine)
-  kernel/           session, scheduler, workflow runner, store, event bus, policy, budget, decider, memory (index FTS5, chọn mục, đề xuất — F15)
+  kernel/           session, scheduler, workflow runner, store, event bus, policy, budget, decider, memory (tầng, nguồn, index, chiến lược truy xuất / ghi vào, eval — F15, ADR-011)
   steps/            step type built-in: agent, review, check, approval, input, git-commit, git-pr, fanout, decide
   providers/
     provider-claude/  Claude Agent SDK  (package DUY NHẤT import @anthropic-ai/claude-agent-sdk)
@@ -93,7 +93,7 @@ contracts  ◀── kernel ◀── steps ◀── engine-host ◀── apps
 ```
 
 - `contracts` không phụ thuộc gì (ngoài zod).
-- `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemoryIndex`) khai báo trong `contracts`/`kernel`.
+- `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`.
 - `ui` **chỉ** import `contracts`. Cấm import `kernel`, `steps`, `adapters`, `providers` (chặn bệnh "web chép logic core" của PoC).
 - Chỉ `providers/provider-*` được import SDK vendor. Provider không import lẫn nhau.
 - Chỉ `engine-host` biết danh sách provider cụ thể (nơi đăng ký vào registry).
@@ -313,9 +313,10 @@ Chi tiết ở F14 §4.4.
 | `approvals` | Điểm chờ người: loại, quyết định, ai, khi nào |
 | `events` | Event miền (nhỏ), chuỗi hash + HMAC; **không** chứa token stream |
 | `decisions` | Mỗi quyết định Jev / người / mặc định / memo: câu hỏi, xác suất, ngưỡng, nhãn, nguồn, model, độ trễ, token |
-| `workflow_snapshots` | Nội dung workflow + policy đã băm, bất biến (gồm tree hash của kho memory ở base) |
-| `memory_entries` + `memory_fts` | Cache index của kho memory theo tree hash (dựng lại được, không phải nguồn sự thật) |
-| `memory_usage` | Mục memory nào được đưa vào / được đọc ở step run nào, vì sao (engine / Jev / mặc định) |
+| `workflow_snapshots` | Nội dung workflow + policy đã băm, bất biến (gồm phiên bản các nguồn memory và chiến lược memory) |
+| `memory_units` + `memory_fts` + `memory_links` | Cache index của các nguồn memory theo phiên bản (dựng lại được, không phải nguồn sự thật) |
+| `memory_usage` | Mục memory nào được chèn / được đọc ở step run nào, theo chiến lược nào (`active` / `shadow`), vì sao, ≈ bao nhiêu token |
+| `memory_eval_runs` | Kết quả eval chiến lược memory trên dataset của project |
 | `memory_proposals` + `memory_commits` | Đề xuất memory từ agent, quyết định của người, commit memory do engine tạo (căn cứ cho ngoại lệ policy) |
 | `personal_memory` | Ghi chú cá nhân, chỉ trên máy này |
 | `leases` | Khóa "một executor mỗi session" |
@@ -380,7 +381,7 @@ Mỗi dev cài và dùng aidev riêng; không có server chung (README §4). Ph�
 - **Ranh giới tin cậy:** mọi kiểm soát trong app (policy, override có lý do, bỏ qua finding, Jev, guard) bảo vệ **dev đang dùng app**. Nhóm không có lý do để tin kết quả do app trên máy người khác báo lên; nhóm tin **CI + branch protection**.
 - **`aidev-cli verify --base <sha> --head <sha> [--format md|json]`** cho CI của nhóm (không cần DB, không gọi agent, không gọi Jev, không mạng):
   1. Chạy policy = mặc định + `policy.yaml` ở **base** của PR (không dùng bản ở head, để PR không tự nới policy của chính nó) trên diff `base..head`.
-  2. Thay đổi `.aidev/memory/**`: kiểm định dạng mục (F15 R4); báo "cần người review memory" (cảnh báo; `--strict-memory` để fail). CI không có `memory_commits` của máy dev nên không kiểm được ngoại lệ INV-20.
+  2. Thay đổi `.aidev/memory/**`: kiểm định dạng mục và lint (F15 R15, R21); báo "cần người review memory" (cảnh báo; `--strict-memory` để fail). CI không có `memory_commits` của máy dev nên không kiểm được ngoại lệ INV-20.
   3. Thay đổi `.aidev/**` khác (`policy`, `guards`, `checks`, `project`, `roles`, workflows): **fail** mặc định với thông báo "PR thay đổi cấu hình nhóm", trừ khi CI cho phép (`--allow-config-change`) — nhóm nên gán CODEOWNERS cho `.aidev/`.
   4. Đọc trailer `Aidev-*` và mục nguồn gốc trong PR (F10 R6) để in báo cáo; không dựa vào chúng để quyết định pass/fail.
 

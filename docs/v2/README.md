@@ -1,6 +1,6 @@
 # aidev v2 — Kế hoạch làm lại từ đầu
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
 > Owner: **Lê Bá Mùi**.
 > Hệ thống hiện tại (`apps/`, `packages/`) được coi là **PoC kiểm chứng gọi SDK**. Không mang code kiến trúc sang; chỉ mang kiến thức (mục 2).
 
@@ -30,7 +30,7 @@
 | [F12](features/F12-projects-settings/spec.md) | Màn **Projects** (theo project) và màn **Settings** (cấp app): provider, giới hạn, mức cô lập | 1–2 |
 | [F13](features/F13-audit-history/spec.md) | Audit, xác minh chuỗi, xuất, báo cáo usage | 2 |
 | [F14](features/F14-jev-decisions/spec.md) | **Jev**: decision provider, step `decide`, quyết định có ngưỡng + dự phòng + audit | 2–3 |
-| [F15](features/F15-project-memory/spec.md) | **Memory dự án**: kho tri thức có index trong repo, chỉ đưa phần liên quan vào prompt, agent đề xuất → người duyệt | 2–3 |
+| [F15](features/F15-project-memory/spec.md) | **Memory dự án**: kiến trúc mở theo tầng, chiến lược truy xuất / ghi vào thay được và so sánh bằng `shadow` + eval, trần theo % context, đề xuất → người duyệt | 2–3 |
 | [F16](features/F16-app-shell/spec.md) | Khung ứng dụng: thanh icon, 6 màn + hàng Cần bạn, thanh trạng thái, project đang chọn, phím tắt toàn cục | 1 |
 
 ---
@@ -121,7 +121,7 @@ Thêm workflow mới = thêm một file YAML. Thêm loại bước mới = thêm
   - gợi ý workflow phù hợp với yêu cầu vừa nhập.
 
   Jev tắt mặc định và bật theo project, vì code được gửi ra dịch vụ ngoài.
-- **Memory dự án** (F15): kho `.aidev/memory/` trong repo, index FTS5 + `paths` + `tags`, mỗi bước agent chỉ nhận các mục liên quan dạng tóm tắt trong giới hạn token; agent đề xuất memory, người duyệt, thay đổi đi vào PR; memory cá nhân trên máy.
+- **Memory dự án** (F15, ADR-011): tầng lõi / episodic / semantic / procedural; kho `.aidev/memory/` trong repo có trang mục lục và liên kết (xem được bằng Obsidian), nguồn trích dẫn bắt buộc; chiến lược truy xuất và ghi vào thay được, chạy `shadow` để so sánh, chọn mặc định bằng eval; chèn theo tầng trong trần % context; chi phí memory đo riêng; consolidator đề xuất, người duyệt, thay đổi đi vào PR; memory cá nhân trên máy; vault project-wiki là nguồn chỉ đọc tuỳ chọn.
 - Giao diện tiếng Việt + tiếng Nhật.
 - Workspace: git worktree riêng mỗi session (hoặc `none` cho workflow chỉ đọc).
 - Policy hậu kiểm, ngân sách, audit có chuỗi hash (F12, F13).
@@ -156,8 +156,8 @@ Mỗi phase kết thúc bằng: demo trên Windows, CI Windows xanh, review spec
 |---|---|---|---|---|
 | **0. Chuẩn bị** | Owner duyệt spec; spike S1–S10 (01 §9; S10 = Jev: contract thật, độ trễ, độ chính xác trên state VI/JA, dataset eval đầu tiên); ghi chú SDK từ PoC; dựng repo, CI Windows, lint, dependency rule, `risk-level` + Approver chạy shadow (03 §11) | — | Mỗi spike có kết luận + ADR; repo trống có CI xanh trên Windows | **Đạt 2026-12-09**: 10/10 ADR accepted; CI `ci` + `e2e` xanh trên `windows-latest` (aidev-loom `9001b32`) |
 | **1. Walking skeleton** | Electron shell, engine process, store, event bus, **provider registry** + provider Claude, sidebar, chat trong 1 project, giao diện VI/JA | F16, F01, F02 (tối thiểu), F03 (tối thiểu), F04, F12 (project + provider + ngôn ngữ) | Tạo project → mở chat → Claude trả lời, stop được; khởi động lại app thấy lịch sử; đổi VI ↔ JA; Playwright E2E chạy trong CI | Đang làm (spec F16, F01–F04, F12 approved) |
-| **2. Vòng lõi** | Workflow engine, worktree, `agent`, `check`, `approval`, `input`, `git.commit`, `git.pr`, policy hậu kiểm, ngân sách; **provider Codex** (vai trò chỉ đọc); **Jev: decision provider + Decider + step `decide` + gợi ý "vượt phạm vi" trên thẻ duyệt**; **memory: lấy ra** (index, chọn mục, đưa vào prompt, đo sử dụng) | F06, F08, F09, F10, F13, F12 (policy, budget, Jev), F14 (nền tảng), F15 (lấy ra); nhiều dev: base `origin/<base>`, namespace branch, danh tính + trailer, LFS/submodule, tin cậy lại, ràng buộc nhóm, phiên bản schema | **Workflow built-in `implement`** chạy tới PR; chat/agent chọn được Claude hoặc Codex; mọi INV có test; fake agent + fake decision chạy được mọi nhánh; một workflow có `decide` rẽ nhánh đúng với Jev thật, và đi đúng nhánh dự phòng khi tắt Jev / thiếu khoá | — |
-| **3. Review + tùy biến** | `review` (Codex + Claude) dùng Jev cho finding đã xử lý / trùng; thư viện + editor workflow; workflow theo project; gợi ý workflow bằng Jev; **memory: đề xuất → duyệt → commit memory**, 5 điểm Jev cho memory (một phần ở `shadow`) | F05, F07, F14 (điểm review, định tuyến, memory), F15 (ghi vào); `aidev-cli verify` cho CI của nhóm; sparse-checkout + cache dùng chung | Người dùng tạo workflow mới chỉ bằng YAML trong editor, không sửa code | — |
+| **2. Vòng lõi** | Workflow engine, worktree, `agent`, `check`, `approval`, `input`, `git.commit`, `git.pr`, policy hậu kiểm, ngân sách; **provider Codex** (vai trò chỉ đọc); **Jev: decision provider + Decider + step `decide` + gợi ý "vượt phạm vi" trên thẻ duyệt**; **memory: lấy ra** (contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo sử dụng và chi phí, lint, eval) | F06, F08, F09, F10, F13, F12 (policy, budget, Jev), F14 (nền tảng), F15 (lấy ra); nhiều dev: base `origin/<base>`, namespace branch, danh tính + trailer, LFS/submodule, tin cậy lại, ràng buộc nhóm, phiên bản schema | **Workflow built-in `implement`** chạy tới PR; chat/agent chọn được Claude hoặc Codex; mọi INV có test; fake agent + fake decision chạy được mọi nhánh; một workflow có `decide` rẽ nhánh đúng với Jev thật, và đi đúng nhánh dự phòng khi tắt Jev / thiếu khoá | — |
+| **3. Review + tùy biến** | `review` (Codex + Claude) dùng Jev cho finding đã xử lý / trùng; thư viện + editor workflow; workflow theo project; gợi ý workflow bằng Jev; **memory: consolidator đề xuất → duyệt → commit memory**, nguồn wiki, 5 điểm Jev cho memory (một phần ở `shadow`) | F05, F07, F14 (điểm review, định tuyến, memory), F15 (ghi vào); `aidev-cli verify` cho CI của nhóm; sparse-checkout + cache dùng chung | Người dùng tạo workflow mới chỉ bằng YAML trong editor, không sửa code | — |
 | **4. Điều phối** | `fanout`, session con, tổng hợp | F11 | Workflow `implement-each` với 3 đối tượng A, B, C sinh 3 session con, giới hạn song song, cha tổng hợp kết quả | — |
 | **5. Cứng hóa** | Đánh giá mức cô lập B/C (mục 9), bản cài đặt Windows (NSIS), ký code, auto-update | — | Bản cài đặt ký số; checklist bảo mật (01 §6) đạt | — |
 

@@ -49,7 +49,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
   - Cả hai chỉ qua command UI (INV-10) và ghi event `finding_dismissed` / `finding_reopened` với `actor=user`.
   - Session đang `failed: stuck` có thể resume ngay sau khi bỏ qua.
 - R13. **Trạng thái base** (F10 R5b): thẻ duyệt có `show: [diff]` hiện một dòng khi base đã tiến: "Base đã tiến N commit" và, nếu có, "xung đột: <file>…" (tối đa 5 file, còn lại "và K file khác"). Chỉ để người duyệt biết; không chặn, không đổi nút.
-- R14. **Memory đề xuất** (F15 R17–R18, phase 3): thẻ có `show: [memory]` hiện các đề xuất memory của session.
+- R14. **Memory đề xuất** (F15 R37–R38, phase 3): thẻ có `show: [memory]` hiện các đề xuất memory của session.
   - Mỗi đề xuất: Chấp nhận / Sửa / Bỏ, và hành động (mục mới / cập nhật / thay thế / đánh dấu deprecated) — chọn sẵn theo `memory.same` nếu Jev chắc, người đổi được.
   - Đề xuất bị `memory.worth_keeping` ẩn nằm trong dòng "N đề xuất đã ẩn", mở ra được.
   - Quyết định memory độc lập với quyết định Duyệt / Từ chối thay đổi code; chỉ qua command UI (INV-10, INV-20).

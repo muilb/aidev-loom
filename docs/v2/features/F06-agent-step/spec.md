@@ -1,5 +1,5 @@
 # F06 — Step `agent`, provider Claude và Codex
-Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
+Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
 > Spike S1, S2, S4, S9 đã xong: option SDK ở R2, R8, R12–R17 theo ADR-001, ADR-002, ADR-004, ADR-009 (đã chấp nhận). Nâng SDK phải chạy lại test contract và ghi lại fixture.
 
 ## 1. Mục tiêu
@@ -26,7 +26,7 @@ with:
   profile: workspace-write     # 02 §7.1
   prompt: "..."                # hoặc prompt_file
   agent: claude/opus           # tuỳ chọn: một provider/model, hoặc chuỗi [claude/opus, claude/sonnet] — thay chuỗi của Settings (02 §7.2)
-  memory: { k: 8, max_tokens: 1500, propose: true }   # tuỳ chọn; mặc định bật, `memory: off` để tắt (F15 R15, R16)
+  memory: { level: standard }  # tuỳ chọn: lean | standard | deep; mặc định theo project, `memory: off` để tắt (F15 R14, R46)
   effort: high                 # tuỳ chọn
   max_turns: 80                # → `maxTurns` của SDK; vượt → step failed `max_turns` (R12)
   task_budget: 200000          # tuỳ chọn: model được biết ngân sách token còn lại để tự điều tiết (R12, chờ S1)
@@ -37,7 +37,7 @@ with:
 ```
 
 ### 4.2 Quy tắc
-- R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R11), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [prompt đã render]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
+- R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R26), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [prompt đã render]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
   - `systemAppend` chỉ chứa chỉ dẫn **cố định theo vai trò + profile**, cộng CLAUDE.md khi bật `project_instructions` (cố định theo commit cấu hình) — không memory, không feedback, không thời gian, không id, không đường dẫn — để phần đầu prompt giống hệt nhau giữa các bước và session (R13).
 - R2. Adapter Claude ánh xạ profile → option SDK *(ADR-002, ADR-004)*:
   - `tools` = đúng tool của profile, `disallowedTools` = phần còn lại, `allowedTools` = profile, `permissionMode: 'dontAsk'` (02 §7.1);
@@ -69,7 +69,7 @@ with:
 - R5. Lỗi: phân loại theo `AgentErrorCode`; `transient` thử lại tối đa 2 lần (backoff 10 s, 30 s); `rate_limited` chờ rồi chạy lại theo 02 §5; các mã khác → step `failed` với reason tương ứng.
   - `auth` (provider chưa đăng nhập hoặc hết phiên) → reason `provider_auth`; thẻ lỗi ở F03 có nút "Đăng nhập <provider>" mở Settings › Agent; thanh trạng thái (F16 R7) hiện cùng cảnh báo.
 - R6. Transcript: mọi event ghi JSONL theo lượt (đã che secret, INV-12); `agent_turns` lưu tổng hợp.
-- R7. Kết thúc lượt: `output = {finalText, structured?, sdkSessionId, filesChanged, memoryProposals?}`. `memory.propose: true` → schema output có thêm `memoryProposals` (F15 R16); engine chuyển cho `ctx.memory.ingestProposals`, agent không ghi file memory. Profile ghi mà không có thay đổi file nào → step `failed` reason `no_changes` (để `on_fail.goto` xử lý).
+- R7. Kết thúc lượt: `output = {finalText, structured?, sdkSessionId, filesChanged}`. Đề xuất memory **không** nằm trong output của bước: engine tạo bằng consolidator riêng (F15 R34–R35); agent không ghi file memory. Profile ghi mà không có thay đổi file nào → step `failed` reason `no_changes` (để `on_fail.goto` xử lý).
   - Có `output_schema` *(ADR-003)*: engine validate lại `structured` bằng zod. Không hợp lệ (zod lỗi, lượt không có `structured`, error `schema`) → thử lại 1 lần bằng resume kèm tối đa 5 lỗi validate; vẫn lỗi → step `failed: output_invalid`. Vendor từ chối schema → `failed: config_error`, không thử lại.
 - R8. Abort (Dừng / budget / timeout): đóng query SDK, kill cây tiến trình, step `cancelled`/`failed` trong ≤ 5 s. Claude: `interrupt()` (≈ 1 s) → quá 3 s thì `close()` (≈ 2 s); `abortController.abort()` (≈ 7 s) chỉ là đường cuối *(spike S1)*.
 - R9. Phase plan / read-only: không có tool ghi, không Bash; bị từ chối nếu agent cố gọi.
