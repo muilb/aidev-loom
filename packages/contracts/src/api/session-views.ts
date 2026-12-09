@@ -131,6 +131,18 @@ export const TranscriptEntrySchema = z.strictObject({
 });
 export type TranscriptEntry = z.infer<typeof TranscriptEntrySchema>;
 
+/** Event miền — danh sách đóng của F13 R1 (mở rộng qua ADR + PR contracts). Kernel chỉ ghi các tên này. */
+export const DOMAIN_EVENT_TYPES = [
+  'session_created', 'session_state', 'step_started', 'step_finished', 'agent_turn', 'tool_blocked', 'check_result',
+  'policy_result', 'approval_requested', 'approval_decided', 'policy_override', 'budget_exceeded', 'workspace_created',
+  'pushed', 'pr_created', 'settings_changed', 'project_registered', 'workflow_saved', 'agent_fallback', 'loop_iteration',
+  'finding_dismissed', 'finding_reopened', 'decision_made', 'decision_escalated', 'agent_rate_limited', 'repo_lock_wait',
+  'base_conflict', 'memory_proposed', 'memory_proposal_decided', 'memory_committed', 'trust_required', 'trust_granted',
+  'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
+  'key_reset', 'budget_changed', 'project_updated', 'project_removed', 'workflow_deleted', 'audit_exported',
+] as const;
+export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
+
 /** Actor của event miền: chỉ người (command UI, INV-10) hoặc engine. */
 export const EventActorSchema = z.enum(['user', 'engine']);
 
@@ -139,25 +151,8 @@ export const DomainEventViewSchema = z.strictObject({
   id: IdSchema,
   ts: TimestampSchema,
   sessionId: IdSchema.nullable(),
-  type: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+  type: z.enum(DOMAIN_EVENT_TYPES),
   actor: EventActorSchema,
   payload: z.unknown(),
 });
 export type DomainEventView = z.infer<typeof DomainEventViewSchema>;
-
-/** Event miền có tên trong spec tới Phase 1 (F04 plan §3, F12 R2b/R15, 02 §7.2, §10.2). Kernel có thể thêm loại khác; `type` không bị giới hạn ở đây. */
-export const KNOWN_EVENT_TYPES = [
-  'session_created',
-  'state_changed',
-  'session_ended',
-  'chat_agent_changed',
-  'chat_context_reset',
-  'budget_ask',
-  'tool_blocked',
-  'agent_compacted',
-  'agent_rate_limited',
-  'agent_fallback',
-  'settings_changed',
-  'trust_granted',
-  'key_rotated',
-] as const;

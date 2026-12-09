@@ -4,7 +4,6 @@ import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema } from '../workflow.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
 import {
-  BudgetSchema,
   DomainEventViewSchema,
   ProjectBriefSchema,
   ProjectHealthSchema,
@@ -16,6 +15,13 @@ import {
 
 /** Output chung của command đổi một session: trạng thái mới đã commit. */
 export const SessionOutputSchema = z.strictObject({ session: SessionDetailSchema });
+
+const positive = z.number().int().positive();
+/** Budget người đặt (`session.create`, `session.resume`): mỗi trường tuỳ chọn; giới hạn trần do engine kiểm. */
+export const BudgetInputSchema = z
+  .strictObject({ tokens: positive.optional(), turns: positive.optional(), minutes: positive.optional() })
+  .refine((b) => b.tokens !== undefined || b.turns !== undefined || b.minutes !== undefined, { message: 'empty_budget' });
+export type BudgetInput = z.infer<typeof BudgetInputSchema>;
 
 /** Base khi tạo session có workspace (F02 R7, F10 R1). Phase 1 (chat) không dùng. */
 export const SessionBaseSchema = z.strictObject({ kind: z.enum(['remote', 'local']), branch: z.string().min(1).max(255) });
@@ -31,18 +37,23 @@ export const SessionCreateInputSchema = z.strictObject({
   params: ParamsSchema.default({}),
   title: SessionTitleSchema.optional(),
   base: SessionBaseSchema.optional(),
+  /** Budget của session (F02 §6, R6b): engine validate ≤ trần app (từng session, 02 §14.2); vắng = mặc định. */
+  budget: BudgetInputSchema.optional(),
 });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 
 /** Tin nhắn chat / câu trả lời input (F04 R3). */
 export const InputSubmitSchema = z.strictObject({ sessionId: IdSchema, text: z.string().trim().min(1).max(MAX_REQUEST_CHARS) });
 
-/** Resume (02 §2.5): `budget` chỉ tăng; `fromStepId` là bước đang dở hoặc bước đứng trước. */
+/**
+ * Resume (02 §2.5). `budget` chỉ tăng, không vượt trần — cũng là câu trả lời "Tăng budget và tiếp tục" khi chat
+ * chạm trần (F04 R9: session `failed: budget_exceeded`, engine ghi `budget_changed {reason: 'ask'}`; "Kết thúc" không gọi lệnh).
+ */
 export const SessionResumeInputSchema = z.strictObject({
   sessionId: IdSchema,
   fromStepId: StepIdSchema.optional(),
   note: z.string().max(4000).optional(),
-  budget: BudgetSchema.partial().optional(),
+  budget: BudgetInputSchema.optional(),
 });
 
 /** Bộ lọc cây (F01 R7). */

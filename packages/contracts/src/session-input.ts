@@ -144,15 +144,43 @@ export function validateSessionInput(workflow: Pick<Workflow, 'input' | 'params'
 /** Độ dài tiêu đề mặc định (F02 R9, F04 R8). */
 export const DEFAULT_TITLE_CHARS = 60;
 
+function paramText(v: ParamValue | undefined): string {
+  if (v === undefined) return '';
+  if (Array.isArray(v)) return v.map((s) => s.trim()).filter((s) => s !== '').join(', ');
+  return String(v).trim();
+}
+
 /**
- * Tiêu đề mặc định (F02 R9, F04 R8): dòng đầu không trống của yêu cầu, cắt 60 ký tự (theo code point);
- * không có yêu cầu → tiêu đề workflow.
+ * Giá trị của tham số chính (F02 R9): tham số `required` đầu tiên theo thứ tự khai báo; không có (hoặc nó trống) →
+ * tham số đầu tiên đang có giá trị. `list` nối bằng ", ". Không có giá trị nào → null.
  */
-export function defaultSessionTitle(workflowTitle: string, request: string | null | undefined): string {
+export function mainParamText(decls: Workflow['params'], params: Params): string | null {
+  const names = Object.keys(decls ?? {});
+  const required = names.find((n) => decls?.[n]?.required === true);
+  const fromRequired = required === undefined ? '' : paramText(params[required]);
+  if (fromRequired !== '') return fromRequired;
+  for (const n of names) {
+    const t = paramText(params[n]);
+    if (t !== '') return t;
+  }
+  return null;
+}
+
+function cut(s: string): string {
+  return Array.from(s).slice(0, DEFAULT_TITLE_CHARS).join('').trim();
+}
+
+/**
+ * Tiêu đề mặc định (F02 R9, F04 R8), cắt 60 ký tự (theo code point):
+ * - có yêu cầu → dòng đầu không trống của yêu cầu;
+ * - không có → `<tiêu đề workflow> — <tham số chính>`; không tham số nào có giá trị → chỉ tiêu đề workflow.
+ */
+export function defaultSessionTitle(workflow: Pick<Workflow, 'title' | 'params'>, request: string | null | undefined, params: Params = {}): string {
   const line = (request ?? '')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .find((l) => l !== '');
-  const base = line ?? workflowTitle.trim();
-  return Array.from(base).slice(0, DEFAULT_TITLE_CHARS).join('').trim();
+  if (line !== undefined) return cut(line);
+  const main = mainParamText(workflow.params, params);
+  return cut(main === null ? workflow.title.trim() : `${workflow.title.trim()} — ${main}`);
 }

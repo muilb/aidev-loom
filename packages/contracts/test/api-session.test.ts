@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ApiErrorSchema,
   SessionDetailSchema,
   SessionTreeOutputSchema,
   TRANSCRIPT_PAGE_MAX,
@@ -138,5 +139,31 @@ describe('api session / chat (02 §11, F01–F04 §6)', () => {
     expect(topicEventSchema('slots').safeParse({ type: 'slots', running: 2, maxParallel: 2, queued: 1, providers: [] }).success).toBe(true);
     expect(topicEventSchema('slots').safeParse({ type: 'slots', running: 2, maxParallel: 9, queued: 1, providers: [] }).success).toBe(false);
     expect(topicEventSchema('approvals').safeParse({ type: 'approvals', pending: 0 }).success).toBe(true);
+  });
+});
+
+describe('budget do người đặt (F02 §6, F04 R9)', () => {
+  it('AC-04-10: tăng budget khi chat chạm trần đi qua session.resume({sessionId, budget})', () => {
+    const s = sessionCommands['session.resume'].input;
+    expect(s.safeParse({ sessionId: SID, budget: { tokens: 600_000 } }).success).toBe(true);
+    expect(s.safeParse({ sessionId: SID, budget: {} }).success).toBe(false);
+    expect(s.safeParse({ sessionId: SID, budget: { tokens: 0 } }).success).toBe(false);
+    expect(s.safeParse({ sessionId: SID, budget: { tokens: 1, cost: 1 } }).success).toBe(false);
+  });
+
+  it('session.create nhận budget? {tokens?, turns?, minutes?}', () => {
+    const s = sessionCommands['session.create'].input;
+    expect(s.safeParse({ workflowId: 'chat', request: 'x', budget: { tokens: 100_000, minutes: 30 } }).success).toBe(true);
+    expect(s.safeParse({ workflowId: 'chat', request: 'x', budget: { minutes: null } }).success).toBe(false);
+  });
+});
+
+describe('lỗi trust_required (02 §13, F12 R2b)', () => {
+  const cmd = { kind: 'check.run' as const, name: 'unit', run: 'pnpm test', file: '.aidev/checks.yaml' };
+  const trust = { projectId: PID, added: [], changed: [{ before: cmd, after: { ...cmd, run: 'pnpm test --all' } }], removed: [] };
+  it('F12 R2b: trust_required kèm {projectId, added, changed, removed}; mã khác không có trust', () => {
+    expect(ApiErrorSchema.safeParse({ code: 'trust_required', message: 'm', trust }).success).toBe(true);
+    expect(ApiErrorSchema.safeParse({ code: 'trust_required', message: 'm' }).success).toBe(false);
+    expect(ApiErrorSchema.safeParse({ code: 'conflict', message: 'm', trust }).success).toBe(false);
   });
 });
