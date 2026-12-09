@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "GET",
+    "url": "https://api.typesafe.ai/v1/models",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dcf02971bbb8c5bbfe560a793f"
+    },
+    "body": {
+      "models": [
+        {
+          "name": "jev-latest",
+          "description": "The latest iteration of TypeSafe's System One Model: Jev",
+          "release_date": "2026-10-22T02:00:00+00:00"
+        },
+        {
+          "name": "jev-preview",
+          "description": "Preview the next version of Jev before it gets promoted to jev-latest. Most of the time this is the same as jev-latest",
+          "release_date": "2026-10-14T20:14:00+00:00"
+        }
+      ]
+    }
+  },
+  "latencyMs": 425
+}

@@ -1,0 +1,36 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-latest",
+      "state": "Ticket #4411: I was charged twice for my subscription this month and nobody answers my emails. Fix this today!"
+    },
+    "note": "thiếu trường bắt buộc questions"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dd08307e429424d4d70964835a"
+    },
+    "body": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body",
+            "questions"
+          ],
+          "msg": "Field required",
+          "input": "{\"model\":\"jev-latest\",\"state\":\"Ticket #4411: I was charged twice for my subscription this month and nobody answers my emails. Fix this today!\"}"
+        }
+      ]
+    }
+  },
+  "latencyMs": 185
+}

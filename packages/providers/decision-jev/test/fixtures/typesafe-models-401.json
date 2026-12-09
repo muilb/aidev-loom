@@ -1,0 +1,25 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "GET",
+    "url": "https://api.typesafe.ai/v1/models",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "note": "khoá giả"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dcf1217a01bf6898bed49fc7d9"
+    },
+    "body": {
+      "detail": {
+        "error_type": "authentication_error",
+        "message": "Cannot authenticate with the server. Please check your API key and try again."
+      }
+    }
+  },
+  "latencyMs": 220
+}

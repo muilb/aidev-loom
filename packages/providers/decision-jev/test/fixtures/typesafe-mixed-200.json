@@ -1,0 +1,94 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-latest",
+      "state": {
+        "channel": "email",
+        "customer_tier": "pro",
+        "message": "Ticket #4411: I was charged twice for my subscription this month and nobody answers my emails. Fix this today!"
+      },
+      "questions": {
+        "is_urgent": {
+          "type": "noul",
+          "instructions": "Is this message urgent?",
+          "criteria": {
+            "true": "Needs action today",
+            "false": "Can wait"
+          }
+        },
+        "department": {
+          "type": "choice",
+          "instructions": "Which team should handle this ticket?",
+          "criteria": {
+            "billing": "Payments, invoices, refunds",
+            "tech": "Bugs and outages",
+            "sales": null,
+            "other": "None of the above"
+          }
+        },
+        "frustration": {
+          "type": "score",
+          "instructions": "How frustrated is the customer?",
+          "criteria": [
+            "calm",
+            "annoyed",
+            "angry"
+          ]
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dcf43e7b038e0a8fb77bb1c039"
+    },
+    "body": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "is_urgent": {
+          "type": "noul",
+          "noul": 0.92
+        },
+        "department": {
+          "type": "choice",
+          "choice": "billing",
+          "confidence": 1,
+          "probabilities": {
+            "billing": 1,
+            "tech": 0,
+            "sales": 0,
+            "other": 0
+          }
+        },
+        "frustration": {
+          "type": "score",
+          "score": 1.99,
+          "confidence": 0.98,
+          "legend": {
+            "0": "calm",
+            "1": "annoyed",
+            "2": "angry"
+          },
+          "probabilities": {
+            "0": 0,
+            "1": 0.01,
+            "2": 0.99
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 460,
+        "output_tokens": 80
+      }
+    }
+  },
+  "latencyMs": 253
+}

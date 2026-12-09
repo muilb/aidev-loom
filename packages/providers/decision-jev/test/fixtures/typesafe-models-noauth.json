@@ -1,0 +1,23 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "GET",
+    "url": "https://api.typesafe.ai/v1/models",
+    "headers": {},
+    "note": "không gửi Authorization"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dcf26d7dc0844991765b64f357"
+    },
+    "body": {
+      "detail": {
+        "error_type": "authentication_error",
+        "message": "Must supply an API key! Check your request and try again."
+      }
+    }
+  },
+  "latencyMs": 332
+}

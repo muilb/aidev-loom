@@ -1,0 +1,35 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-latest",
+      "state": "Ticket #4411: I was charged twice for my subscription this month and nobody answers my emails. Fix this today!",
+      "questions": {
+        "q": {
+          "type": "noul",
+          "instructions": "Is it urgent?"
+        }
+      }
+    },
+    "note": "khoá giả"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dd0ba77a66b6dd8c5bfd7470df"
+    },
+    "body": {
+      "detail": {
+        "error_type": "authentication_error",
+        "message": "Cannot authenticate with the server. Please check your API key and try again."
+      }
+    }
+  },
+  "latencyMs": 180
+}

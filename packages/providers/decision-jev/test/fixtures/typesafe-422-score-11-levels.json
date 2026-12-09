@@ -1,0 +1,63 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-latest",
+      "state": "Ticket #4411: I was charged twice for my subscription this month and nobody answers my emails. Fix this today!",
+      "questions": {
+        "q": {
+          "type": "score",
+          "instructions": "Rate",
+          "criteria": [
+            "level 0",
+            "level 1",
+            "level 2",
+            "level 3",
+            "level 4",
+            "level 5",
+            "level 6",
+            "level 7",
+            "level 8",
+            "level 9",
+            "level 10"
+          ]
+        }
+      }
+    },
+    "note": "11 mức > 10"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dd0a3575ffb87163a597ce079a"
+    },
+    "body": {
+      "detail": [
+        {
+          "type": "too_long",
+          "loc": [
+            "body",
+            "questions",
+            "q",
+            "score",
+            "criteria"
+          ],
+          "msg": "List should have at most 10 items after validation, not 11",
+          "input": "[\"level 0\",\"level 1\",\"level 2\",\"level 3\",\"level 4\",\"level 5\",\"level 6\",\"level 7\",\"level 8\",\"level 9\",\"level 10\"]",
+          "ctx": {
+            "field_type": "List",
+            "max_length": 10,
+            "actual_length": 11
+          }
+        }
+      ]
+    }
+  },
+  "latencyMs": 189
+}

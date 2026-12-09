@@ -1,0 +1,44 @@
+{
+  "recordedAt": "2026-12-09",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": {
+      "model": "jev-latest",
+      "state": [
+        "Finding: missing null check in parseUser()",
+        "Diff: + if (!user) return null;"
+      ],
+      "questions": {
+        "resolved": {
+          "type": "noul",
+          "instructions": "Does the diff fix the finding?"
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_01a258dd068971848f37d22abad40196"
+    },
+    "body": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "resolved": {
+          "type": "noul",
+          "noul": 0.91
+        }
+      },
+      "usage": {
+        "input_tokens": 297,
+        "output_tokens": 20
+      }
+    }
+  },
+  "latencyMs": 367
+}

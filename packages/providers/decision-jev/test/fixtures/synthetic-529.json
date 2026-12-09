@@ -1,0 +1,25 @@
+{
+  "recordedAt": "2026-12-09",
+  "source": "TỔNG HỢP — S10 không tái tạo được 529 (lỗi phía TypeSafe khi quá tải). Status theo docs.typesafe.ai/api/errors; body theo dạng lỗi đã ghi thật (detail.error_type). Thay bằng bản ghi thật khi gặp.",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 529,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "detail": {
+        "error_type": "overloaded_error",
+        "message": "TypeSafe is temporarily overloaded."
+      }
+    }
+  },
+  "latencyMs": 0
+}

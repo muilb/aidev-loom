@@ -12,5 +12,11 @@
   },
   "dependencies": {
     "@aidev/contracts": "workspace:*"
+  },
+  "peerDependencies": {
+    "vitest": "^5.1.2"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }
