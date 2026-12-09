@@ -1,0 +1,7 @@
+// Danh sách migration theo thứ tự. Thêm migration mới = thêm file `NNN_ten.ts` + một dòng ở đây.
+// Không sửa migration đã phát hành; đổi schema bằng migration mới (02 §10.2).
+// SQL nằm trong module TS (không phải file .sql) để bundle engine không phải chép file kèm.
+import type { Migration } from '../migrate.ts';
+import { migration001 } from './001_phase1.ts';
+
+export const MIGRATIONS: readonly Migration[] = [migration001];

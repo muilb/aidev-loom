@@ -115,6 +115,13 @@ module.exports = {
       to: { path: '@openai[/+]codex-sdk' },
     },
     {
+      name: 'only-store-imports-better-sqlite3',
+      comment: 'ADR-005 §2: chỉ adapters/store import better-sqlite3 (đổi driver chỉ chạm adapter).',
+      severity: 'error',
+      from: { pathNot: '^(packages/adapters/store/|spikes/)' },
+      to: { path: '(^|/)better-sqlite3(/|$)' },
+    },
+    {
       name: 'no-http-outside-decision-jev',
       comment: '01 §3.1: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/steps/contracts không dùng http(s).',
       severity: 'error',
