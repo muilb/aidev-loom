@@ -43,10 +43,10 @@ Trạng thái: `mở` = chưa xử lý; session duyệt spec cập nhật cột 
 
 | # | Spike | Spec | Mục | Đề xuất | Bằng chứng | Trạng thái |
 |---|---|---|---|---|---|---|
-| C1 | S3 | F07 | §4 R2 | Schema strict `{verdict, findings[{ref: string\|null, file, line, severity, message}]}`, mọi khoá `required` (tuỳ chọn = nullable); `ref` thay `id`. | Codex 400 `invalid_json_schema` khi có khoá tuỳ chọn (2/2); strict: Claude 35/35, Codex 25/25. | mở |
-| C2 | S3 | F07 | §4 R3 + §7 | "Không hợp lệ" gồm cả `success` không có structured và `error_max_structured_output_retries`; thử lại = resume phiên reviewer kèm lỗi validate (1 lần) rồi `review_invalid`; vendor từ chối schema → `config_error`, không thử lại; thêm AC. | Claude 5/5 `success` rỗng với schema không thoả; 3/3 subtype lỗi khi retries=1. | mở |
-| C3 | S3 | 02 | §5 `outputSchema`, `error.code` | `outputSchema` thuộc tập con strict (kiểm lúc validate workflow); `schema` = output sai sau khi provider đã tự thử lại; schema bị vendor từ chối → `internal`, không thử lại; adapter Claude đặt `MAX_STRUCTURED_OUTPUT_RETRIES=2`. | Codex mất ~43 s/lượt với lỗi luôn lặp lại (`stream disconnected`); retry nội bộ Claude mặc định 5. | mở |
-| C4 | S3 | F06 | §4.1 `output_schema`, R7 | Áp cùng tập con strict và quy tắc thử lại cho step `agent`. | Cùng cơ chế SDK. | mở |
+| C1 | S3 | F07 | §4 R2 | Schema strict `{verdict, findings[{ref: string\|null, file, line, severity, message}]}`, mọi khoá `required` (tuỳ chọn = nullable); `ref` thay `id`. | Codex 400 `invalid_json_schema` khi có khoá tuỳ chọn (2/2); strict: Claude 35/35, Codex 25/25. | đã sửa vào docs/v2 (2026-12-09) |
+| C2 | S3 | F07 | §4 R3 + §7 | "Không hợp lệ" gồm cả `success` không có structured và `error_max_structured_output_retries`; thử lại = resume phiên reviewer kèm lỗi validate (1 lần) rồi `review_invalid`; vendor từ chối schema → `config_error`, không thử lại; thêm AC. | Claude 5/5 `success` rỗng với schema không thoả; 3/3 subtype lỗi khi retries=1. | đã sửa vào docs/v2 (2026-12-09) |
+| C3 | S3 | 02 | §5 `outputSchema`, `error.code` | `outputSchema` thuộc tập con strict (kiểm lúc validate workflow); `schema` = output sai sau khi provider đã tự thử lại; schema bị vendor từ chối → `internal`, không thử lại; adapter Claude đặt `MAX_STRUCTURED_OUTPUT_RETRIES=2`. | Codex mất ~43 s/lượt với lỗi luôn lặp lại (`stream disconnected`); retry nội bộ Claude mặc định 5. | đã sửa vào docs/v2 (2026-12-09) |
+| C4 | S3 | F06 | §4.1 `output_schema`, R7 | Áp cùng tập con strict và quy tắc thử lại cho step `agent`. | Cùng cơ chế SDK. | đã sửa vào docs/v2 (2026-12-09) |
 
 ## D. Hook guard (S2) — hiệu năng, contract
 
