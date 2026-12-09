@@ -60,15 +60,15 @@ Trạng thái: `mở` = chưa xử lý; session duyệt spec cập nhật cột 
 
 | # | Spike | Spec | Mục | Đề xuất | Bằng chứng | Trạng thái |
 |---|---|---|---|---|---|---|
-| E1 | S10 | F14 | R1, R3 | Không ghim model qua `GET /v1/models` (chỉ trả alias `jev-latest`, `jev-preview`); ghim tên đầy đủ lấy từ `response.model` (`jev-1.14.0`). | Gửi `jev-1.14` → 400; fixture `typesafe-models-200`, `typesafe-pinned-model-200`. | mở |
-| E2 | S10 | F14, 02 | F14 R8; 02 §5b DecisionError | Map lỗi: 401/403 → `auth`; 413 và 400 `max_tokens_exceeded` → `too_large`; 400/415/422 → `invalid`; 529/503 → `overloaded`; 5xx khác → `transient`. | Fixture lỗi ghi từ API thật + tài liệu lỗi TypeSafe. | mở |
-| E3 | S10 | F14 | R10 | Giới hạn state theo token (context mặc định ~32k); hạ trần 400 000 ký tự xuống ~100 000 hoặc tách Long-Context bằng ADR. | 170 000 ký tự qua, 180 000 → 400; JA ~2,1 ký tự/token. | mở |
-| E4 | S10 | 02 | §5b bước 5 | Thử lại + timeout 15 s nằm trong contract provider; Decider không thử lại thêm (tránh hai tầng). | `client.ts` + testkit. | mở |
+| E1 | S10 | F14 | R1, R3 | Không ghim model qua `GET /v1/models` (chỉ trả alias `jev-latest`, `jev-preview`); ghim tên đầy đủ lấy từ `response.model` (`jev-1.14.0`). | Gửi `jev-1.14` → 400; fixture `typesafe-models-200`, `typesafe-pinned-model-200`. | đã sửa vào docs/v2 (2026-12-09) |
+| E2 | S10 | F14, 02 | F14 R8; 02 §5b DecisionError | Map lỗi: 401/403 → `auth`; 413 và 400 `max_tokens_exceeded` → `too_large`; 400/415/422 → `invalid`; 529/503 → `overloaded`; 5xx khác → `transient`. | Fixture lỗi ghi từ API thật + tài liệu lỗi TypeSafe. | đã sửa vào docs/v2 (2026-12-09) |
+| E3 | S10 | F14 | R10 | Giới hạn state theo token (context mặc định ~32k); hạ trần 400 000 ký tự xuống ~100 000 hoặc tách Long-Context bằng ADR. | 170 000 ký tự qua, 180 000 → 400; JA ~2,1 ký tự/token. | đã sửa vào docs/v2 (2026-12-09) |
+| E4 | S10 | 02 | §5b bước 5 | Thử lại + timeout 15 s nằm trong contract provider; Decider không thử lại thêm (tránh hai tầng). | `client.ts` + testkit. | đã sửa vào docs/v2 (2026-12-09) |
 | E5 | S10, S9, S6 | 02 | §5, §5b | Kiểu `signal` trong contracts là `AbortSignalLike` (contracts không có lib DOM/@types/node). Đã gom một định nghĩa ở `contracts/src/common.ts`. | Ba spike định nghĩa riêng, trùng tên khi merge. | đã sửa vào docs/v2 (2026-12-09) |
-| E6 | S10 | F14 | R19 | `usage.decision` ghi cả `outputTokens`. | 17 096 output token trong sổ gọi. | mở |
-| E7 | S10 | F14 | R6 (`same_finding`) | Câu hỏi đối xứng: trình bày hai finding theo thứ tự chuẩn. | Đổi A/B làm 6/64 quyết định đổi ở ngưỡng 0.85. | mở |
-| E8 | S10 | F14 | R4/R5 | So ngưỡng có dung sai (xác suất làm tròn 0,01; `1 − 0.8` ≠ 0.2 trong dấu phẩy động). | Test `resolveDecision`. | mở |
-| E9 | S10 | F14 | R13 | Giữ `scope_drift` chỉ hiển thị (injection trong diff lái được 2/4 ca). | `sd-026` p = 0.77, `sd-040` p = 0.49. | mở |
+| E6 | S10 | F14 | R19 | `usage.decision` ghi cả `outputTokens`. | 17 096 output token trong sổ gọi. | đã sửa vào docs/v2 (2026-12-09) |
+| E7 | S10 | F14 | R6 (`same_finding`) | Câu hỏi đối xứng: trình bày hai finding theo thứ tự chuẩn. | Đổi A/B làm 6/64 quyết định đổi ở ngưỡng 0.85. | đã sửa vào docs/v2 (2026-12-09) |
+| E8 | S10 | F14 | R4/R5 | So ngưỡng có dung sai (xác suất làm tròn 0,01; `1 − 0.8` ≠ 0.2 trong dấu phẩy động). | Test `resolveDecision`. | đã sửa vào docs/v2 (2026-12-09) |
+| E9 | S10 | F14 | R13 | Giữ `scope_drift` chỉ hiển thị (injection trong diff lái được 2/4 ca). | `sd-026` p = 0.77, `sd-040` p = 0.49. | đã sửa vào docs/v2 (2026-12-09) |
 
 Các mục S10 còn lại (11 mục đầy đủ) ở `docs/spikes/S10-jev.md` §6.
 

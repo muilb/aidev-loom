@@ -1,5 +1,5 @@
 # F04 — Chat
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
 
 ## 1. Mục tiêu
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
@@ -32,7 +32,9 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
   Provider bị ràng buộc nhóm loại (`team_restricted`) hoặc chưa đăng nhập → không chọn được, có lý do.
 - R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow.
 - R8. Danh sách chat (mục **Chats** ở F01): tìm theo tiêu đề/nội dung tin nhắn đầu, tiêu đề mặc định = 60 ký tự đầu của tin nhắn đầu.
-- R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12; giá trị mặc định ở 02 §14.2 — Phase 1 dùng cố định, chưa có UI sửa); chạm trần → hỏi tăng (không vượt trần project / app, như F02 R6b) hay kết thúc.
+- R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12; giá trị mặc định ở 02 §14.2 — Phase 1 dùng cố định, chưa có UI sửa); chạm trần → lượt đang chạy dừng, session `failed: budget_exceeded` (resume được, 02 §14.2); khung chat hỏi:
+  - "Tăng budget và tiếp tục" → `session.resume({id, budget})` (chỉ tăng, không vượt trần project / app, như F02 R6b), ghi `budget_changed {reason: 'ask'}` (F13 R1); lượt bị dừng không chạy lại, người dùng gửi tin nhắn tiếp.
+  - "Kết thúc" → không làm gì thêm; chat giữ `failed: budget_exceeded`, mở lại được bằng cách tăng budget sau.
 - R10. **Memory dự án** (phase 2, F15): chat có project nhận tối đa `k: 4` mục memory liên quan đến tin nhắn của lượt đó, trong khung dữ liệu; mỗi lượt hiện dòng "Memory: N mục" như F03 R14. Project tắt memory → không có. Chat không có project → không có memory dự án.
 
 ## 5. Giao diện
@@ -50,7 +52,7 @@ Dùng khung F03 không có dải bước:
 Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút Dừng lượt.
 
 ## 6. Dữ liệu và API
-- Command `session.create({workflowId:'chat', projectId?, request})` (yêu cầu = tin nhắn đầu), `input.submit({sessionId, text})`, `session.cancelTurn`, `chat.setAgent({sessionId, provider, model})` (R6, có hiệu lực từ lượt sau).
+- Command `session.create({workflowId:'chat', projectId?, request})` (yêu cầu = tin nhắn đầu), `input.submit({sessionId, text})`, `session.cancelTurn`, `chat.setAgent({sessionId, provider, model})` (R6, có hiệu lực từ lượt sau), `session.resume({id, budget})` (R9).
 - Query `chat.list({query, cursor})`, `project.files({projectId, prefix, limit≤50})` (gợi ý `@`, R4: chỉ đường dẫn trong `readScope`, bỏ file nhạy cảm 02 §7.3 và file bị `.gitignore`).
 
 ## 7. Tiêu chí chấp nhận
