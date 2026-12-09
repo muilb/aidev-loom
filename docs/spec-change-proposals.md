@@ -91,7 +91,7 @@ Các mục S10 còn lại (11 mục đầy đủ) ở `docs/spikes/S10-jev.md` �
 | # | Spike | Spec | Mục | Đề xuất | Bằng chứng | Trạng thái |
 |---|---|---|---|---|---|---|
 | G1 | S6 | 02 | §6.2 | Output vượt 10 MB: kill cả cây, fail lý do `output_limit`. | Spec chưa nói vượt thì làm gì. | đã sửa vào docs/v2 (2026-12-09) |
-| G2 | S6 | F10 | R2, R5, R1d | R2: `-c core.hooksPath=` trên mọi lệnh, không ghi vào config. R5: `git lfs push <sha>` **trước** push ref (ngược lại exit 0 nhưng không đẩy object); cách khôi phục `--object-id`. R1d: sparse trong worktree bật `extensions.worktreeConfig` ở config chung của repo người dùng. | `submodule-sparse.test.ts`, `slow/lfs.slow.ts` (S6). | mở |
+| G2 | S6 | F10 | R2, R5, R1d | R2: `-c core.hooksPath=` trên mọi lệnh, không ghi vào config. R5: `git lfs push <sha>` **trước** push ref (ngược lại exit 0 nhưng không đẩy object); cách khôi phục `--object-id`. R1d: sparse trong worktree bật `extensions.worktreeConfig` ở config chung của repo người dùng. | `submodule-sparse.test.ts`, `slow/lfs.slow.ts` (S6). | đã sửa vào docs/v2 (2026-12-09) |
 
 ## H. Đóng gói, E2E, cache/nén/phiên Claude (S1, S8)
 
