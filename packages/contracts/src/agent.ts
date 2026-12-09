@@ -79,15 +79,15 @@ export const ModelInfoSchema = z.object({
 });
 export type ModelInfo = z.infer<typeof ModelInfoSchema>;
 
-/** Đơn vị gán cho một vai trò: cặp provider + model (01 §3.3). */
-export const AgentRefSchema = z.object({
+/** Đơn vị gán cho một vai trò: cặp provider + model (01 §3.3). Strict: dùng trong cấu hình (settings, workflow — 02 §3.9b). */
+export const AgentRefSchema = z.strictObject({
   provider: z.string().min(1),
   model: z.string().min(1),
   effort: EffortSchema.optional(),
 });
 export type AgentRef = z.infer<typeof AgentRefSchema>;
 
-export const RoleAssignmentSchema = z.object({
+export const RoleAssignmentSchema = z.strictObject({
   chain: z.array(AgentRefSchema).min(1),
   diversity: z.enum(['model', 'provider', 'none']).optional(),
   onUnavailable: z.enum(['fail', 'next']).optional(),

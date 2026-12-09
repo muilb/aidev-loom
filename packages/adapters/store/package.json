@@ -1,0 +1,20 @@
+{
+  "name": "@aidev/adapter-store",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Store SQLite của engine (better-sqlite3, WAL, foreign_keys) + migration runner — ADR-005, 02 §10.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "better-sqlite3": "13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0"
+  }
+}
