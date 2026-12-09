@@ -1,6 +1,6 @@
 # 03 — Quy trình SDD (Spec-Driven Development)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §5 dòng E2E theo ADR-008, Owner duyệt cùng ngày.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §5 dòng E2E theo ADR-008, Owner duyệt cùng ngày; sửa §2 (trace strict theo phase) và §6 (WIP Phase 1) theo kế hoạch Phase 1, Owner duyệt cùng ngày.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -33,7 +33,10 @@ Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trê
 **Truy vết trong code:**
 - Tên test: `it('AC-06-03: tool ghi bị chặn trong profile read-only', …)`.
 - Commit / PR: tiêu đề bắt đầu bằng task ID: `T-06-02: map tool_result của Claude`.
-- CI chạy `scripts/trace-check`: mọi AC có trạng thái `approved` và mọi INV trong 02 §15 phải có ≥ 1 test; mọi test có ID phải trỏ tới AC/INV tồn tại.
+- CI chạy `scripts/trace-check`: mọi test có ID phải trỏ tới AC/INV tồn tại (luôn bắt buộc).
+  - **Strict theo phase**: mọi AC thuộc các phase đã làm (dòng "Theo phase" ở §7 của feature, hoặc §4 với F06) và mọi INV áp dụng cho phase đó phải có ≥ 1 test. Strict của một phase bật ở cuối phase (trước khi thoát phase); AC "một phần" có test phần của phase đó.
+  - INV áp dụng theo phase: Phase 1 = INV-01…05, INV-09 (chỉ budget chat), INV-10…13; phase sau ghi thêm vào đây khi duyệt kế hoạch phase.
+  - Khi mọi feature `done`: strict toàn bộ — mọi AC `approved` và mọi INV trong 02 §15 phải có ≥ 1 test.
 
 ## 3. Vòng đời một feature
 
@@ -105,7 +108,7 @@ Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "fl
 - **Đóng băng phạm vi theo phase.** Danh sách feature của phase chốt ở buổi review phase trước.
 - **`ideas.md`**: mọi ý tưởng mới ghi ở đây (1 dòng + lý do). Chỉ được đưa vào phase sau ở buổi review phase.
 - **Ngân sách thay đổi**: mỗi phase tối đa 3 change request với spec đã `approved`. Vượt → dời sang phase sau.
-- **WIP**: tối đa 2 feature đang `in_progress` cùng lúc.
+- **WIP**: tối đa 2 feature đang `in_progress` cùng lúc. Ngoại lệ Phase 1: 7 feature của walking skeleton (F16, F01, F02, F03, F04, F06 phần Phase 1, F12) tính là **một** mục WIP, chạy song song theo kế hoạch Phase 1; ghi là change request 1/3 của Phase 1.
 - **Chỉ số sức khỏe** (CI in ra mỗi PR, review phase xem xu hướng): LOC kernel, file lớn nhất, số ADR, số AC chưa có test, thời gian CI, số test bị cách ly.
 
 ## 7. Vai trò

@@ -1,5 +1,5 @@
 # F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
 
 ## 1. Mục tiêu
 Tạo session nhanh:
@@ -90,6 +90,8 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - CLI: `aidev-cli run <workflowId> --project <path> --request "…" --param key=value` (cho test, CI).
 
 ## 7. Tiêu chí chấp nhận
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 04, 06, 07, 08, 09, 11. Phase 2: AC 01, 02, 05, 12, 13, 14. Phase 3: AC 10. Phase 4: AC 03.
+
 - AC-02-01: Nhập yêu cầu "Thêm validate email", chọn `implement`, bấm Bắt đầu → session có `request` đúng, `workflowId = implement`, tiêu đề "Thêm validate email", workflow chạy tới bước đầu tiên mà không cần thao tác thêm.
 - AC-02-02: Workflow test `fix-ticket` có tham số `ticket` (`pattern: ^[A-Z]+-[0-9]+$`), nhập `abc` → lỗi ở trường `ticket`, nút Bắt đầu vô hiệu, không tạo session.
 - AC-02-03: Workflow `implement-each`, tham số `items` dán `auth, billing` + xuống dòng + `report` → `params.items = ["auth","billing","report"]`.

@@ -1,5 +1,5 @@
 # F04 — Chat
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
 
 ## 1. Mục tiêu
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
@@ -23,16 +23,16 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
   - không gửi thông báo OS;
   - không giữ app ở khay khi đóng cửa sổ (F16 R17 chỉ tính `running` / `queued`).
   Khi agent đang trả lời, chat là `running` (`▶`) như mọi session.
-- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn → mở phiên mới, đưa tóm tắt 20 lượt gần nhất vào prompt, ghi event `chat_context_reset`.
+- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu.
 - R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc).
 - R5. Đang trả lời: nút Dừng lượt (abort lượt, session quay về `waiting(input)`).
 - R6. **Chọn provider + model** ở header (danh sách theo kết quả resolve, 02 §7.2; phase 1 chỉ có Claude, Codex có từ phase 2). Đổi giữa cuộc chat áp dụng từ lượt sau, ghi event `chat_agent_changed`:
   - cùng provider, khác model → tiếp tục phiên SDK đang có;
-  - khác provider (Claude ↔ Codex) → mở phiên mới của provider mới, đưa tóm tắt 20 lượt gần nhất vào prompt (như R3), ghi thêm `chat_context_reset`.
+  - khác provider (Claude ↔ Codex) → mở phiên mới của provider mới, đưa trích đoạn 20 lượt gần nhất vào prompt (như R3), ghi thêm `chat_context_reset`.
   Provider bị ràng buộc nhóm loại (`team_restricted`) hoặc chưa đăng nhập → không chọn được, có lý do.
 - R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow.
 - R8. Danh sách chat (mục **Chats** ở F01): tìm theo tiêu đề/nội dung tin nhắn đầu, tiêu đề mặc định = 60 ký tự đầu của tin nhắn đầu.
-- R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12); chạm trần → hỏi tăng (không vượt trần project / app, như F02 R6b) hay kết thúc.
+- R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12; giá trị mặc định ở 02 §14.2 — Phase 1 dùng cố định, chưa có UI sửa); chạm trần → hỏi tăng (không vượt trần project / app, như F02 R6b) hay kết thúc.
 - R10. **Memory dự án** (phase 2, F15): chat có project nhận tối đa `k: 4` mục memory liên quan đến tin nhắn của lượt đó, trong khung dữ liệu; mỗi lượt hiện dòng "Memory: N mục" như F03 R14. Project tắt memory → không có. Chat không có project → không có memory dự án.
 
 ## 5. Giao diện
@@ -50,10 +50,12 @@ Dùng khung F03 không có dải bước:
 Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút Dừng lượt.
 
 ## 6. Dữ liệu và API
-- Command `session.create({workflowId:'chat', projectId?, request})` (yêu cầu = tin nhắn đầu), `input.submit({sessionId, text})`, `session.cancelTurn`.
-- Query `chat.list({query, cursor})`.
+- Command `session.create({workflowId:'chat', projectId?, request})` (yêu cầu = tin nhắn đầu), `input.submit({sessionId, text})`, `session.cancelTurn`, `chat.setAgent({sessionId, provider, model})` (R6, có hiệu lực từ lượt sau).
+- Query `chat.list({query, cursor})`, `project.files({projectId, prefix, limit≤50})` (gợi ý `@`, R4: chỉ đường dẫn trong `readScope`, bỏ file nhạy cảm 02 §7.3 và file bị `.gitignore`).
 
 ## 7. Tiêu chí chấp nhận
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01–05, 08–11; một phần AC 07 (đổi model trong Claude — phần Codex Phase 2). Phase 2: AC 06, 07 (đủ).
+
 - AC-04-01: Chat trong project → agent dùng được Read/Glob/Grep; yêu cầu "hãy sửa file X" → không có tool ghi nào được thực thi (tool bị từ chối, hiển thị).
 - AC-04-02: Giữa hai lượt, session ở `waiting(input)` và số slot đang dùng không tính chat này.
 - AC-04-03: Khởi động lại app rồi gửi tin nhắn tiếp → agent còn ngữ cảnh (cùng phiên SDK) hoặc có event `chat_context_reset` nếu phiên mất.

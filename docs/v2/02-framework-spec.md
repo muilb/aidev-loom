@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -618,7 +618,10 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `session.create / cancel / pause / resume / fork / rename / pin / archive` | F02, F03 |
 | command | `approval.decide`, `input.submit`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F09 |
 | command | `workflow.save / delete / validate` | F05 |
-| command | `settings.update`, `role.save / remove` | F12 |
+| command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
+| query | `settings.get` | F12 |
+| command | `chat.setAgent({sessionId, provider, model})` | F04 |
+| query | `chat.list({query, cursor})`, `project.files({projectId, prefix, limit})` (gợi ý `@`, chỉ trong `readScope`, bỏ file nhạy cảm §7.3) | F04 |
 | query | `roles.list({projectId?})`, `agents.resolve({projectId})` | F12 |
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
 | query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({id, state?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})` | F03 |
@@ -685,6 +688,8 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 
 ### 14.2 Ngân sách
 - Mỗi session có `budget = {tokens, turns, minutes}`; mặc định app, workflow có thể đặt thấp hơn hoặc bằng trần app.
+  - Giá trị mặc định (token tính theo quy tắc dưới): **chat** 300 000 token, 40 lượt, không giới hạn phút; **trần app** 2 000 000 token, 200 lượt, 240 phút. Mặc định của workflow đặt khi làm Phase 2.
+  - Phase 1 dùng các giá trị này cố định (khoá trong `settings`, chưa có UI sửa — F12 R9 từ Phase 2).
 - **Token tính budget** = `input − 0,9 × cacheRead + output`, tức phần input không cache + cache ghi + output + 10 % cache đọc (`input` đã gồm cả cache, §5; cache đọc được gửi lại mỗi vòng gọi model nhưng giá chỉ khoảng 1/10). `agent_turns` vẫn lưu riêng từng loại (F06 R4); UI hiện riêng từng loại.
 - Kernel kiểm tra trước mỗi lượt agent và sau mỗi event `usage`; vượt → abort lượt, session `failed: budget_exceeded` (resumable với budget mới do **người** đặt).
 - `fanout`: ngân sách của cha bao gồm tổng của con (`INV-09`).

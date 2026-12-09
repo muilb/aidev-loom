@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -72,6 +72,7 @@ packages/
     decision-testkit/ bộ test contract cho decision provider
   adapters/
     git/            worktree, commit, diff, push, PR, khoá repo (execFile, không shell; 02 §14.1)
+    store/          SQLite (better-sqlite3), migration, interface hẹp cho kernel (ADR-005)
     process/        spawn có timeout, kill cây tiến trình (Windows Job Object), env sạch
     isolation/      IsolationProvider: mức A (mặc định); chỗ cắm cho mức B/C sau (README §9)
   engine-host/      khởi động engine trong utilityProcess hoặc headless; RPC server trên MessagePort/stdio

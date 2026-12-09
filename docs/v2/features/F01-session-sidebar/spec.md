@@ -1,5 +1,5 @@
 # F01 — Sidebar session dạng cây
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
 
 ## 1. Mục tiêu
 Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con lồng nhau, biết ngay session nào cần mình. Bố cục theo ảnh tham khảo. Đây là sidebar của màn **Sessions** trong khung ứng dụng (F16).
@@ -72,6 +72,8 @@ Bàn phím trong cây (khi cây có focus): `↑/↓` di chuyển, `←/→` thu
 - Subscribe `sessions`.
 
 ## 7. Tiêu chí chấp nhận
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 05, 06, 08, 09, 11, 12, 14; một phần AC 07 (Đổi tên, Ghim, Lưu trữ, Dừng, Mở trong cửa sổ mới, Sao chép yêu cầu — các mục còn lại Phase 2). Phase 2: AC 03, 04, 07 (đủ), 10, 13. Phase 4: AC 02.
+
 - AC-01-01: Given 2 project và 1 session không có project, When mở app, Then sidebar hiển thị đúng thứ tự R1.
 - AC-01-02: Given session cha có 3 con, Then 3 con hiện thụt một mức dưới cha theo `seq` tăng dần.
 - AC-01-03: Given một con chuyển `waiting`, When không reload, Then trong ≤ 1 s chấm của con và chấm phụ của cha chuyển cam.

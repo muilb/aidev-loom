@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -132,9 +132,11 @@ Màn **Settings**: danh mục trái (Chung · Agent · Jev · Giới hạn · B�
 Cả hai màn: thay đổi lưu khi bấm "Lưu" của từng nhóm; hiện "áp dụng cho session mới".
 
 ## 6. Dữ liệu và API
-- Bảng `projects`, `settings`. Query `projects.list`, `projects.health({projectId?})` (badge R22, dùng chung với F01, F16). Command `project.register / update / remove / trust / fetch`, `settings.update` (schema `.strict()`, giới hạn giá trị); command `role.save / role.remove` (vai trò cấp app); query `roles.list({projectId?})` (app + project, có nhãn nguồn), `providers.status`, `agents.resolve({projectId})`, `isolation.status`, `decisions.status`, `decisions.list`; command `decision.test`.
+- Bảng `projects`, `settings`. Query `projects.list`, `projects.health({projectId?})` (badge R22, dùng chung với F01, F16). Command `project.register / update / remove / trust / fetch`, `settings.update` (schema `.strict()`, giới hạn giá trị); query `settings.get` (toàn bộ cài đặt app, đã bỏ giá trị bí mật); command `agent.testModel({provider, model})` (R6 "Kiểm tra model", tốn token — UI hỏi xác nhận trước, AC-12-33); command `role.save / role.remove` (vai trò cấp app); query `roles.list({projectId?})` (app + project, có nhãn nguồn), `providers.status`, `agents.resolve({projectId})`, `isolation.status`, `decisions.status`, `decisions.list`; command `decision.test`.
 
 ## 7. Tiêu chí chấp nhận
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 04, 06, 08, 09, 10, 30, 33; một phần AC 31 (thêm được, 2 cảnh báo, badge, tạo chat được — chặn workflow ghi file Phase 2). Phase 2–3: AC 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34.
+
 - AC-12-01: Thêm thư mục con của repo (không phải gốc) → lỗi "không phải thư mục gốc repo", hiện đường dẫn gốc đúng.
 - AC-12-02: Project chưa bấm "Tin cậy" → không tạo được session có bước `check`.
 - AC-12-03: Đổi reviewer mặc định → session tạo sau dùng giá trị mới; session đang chạy không đổi.
