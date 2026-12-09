@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   APP_BUDGET_CAP,
+  AppSettingsSchema,
+  TREE_BUDGET_CAP,
   DEFAULT_CHAT_BUDGET,
   ENGINE_COMMANDS,
   ENGINE_QUERIES,
@@ -101,6 +103,10 @@ describe('EngineApi (02 §11)', () => {
     expect(SettingsPatchSchema.safeParse({ budget: { chat: DEFAULT_CHAT_BUDGET } }).success).toBe(false);
     expect(DEFAULT_CHAT_BUDGET).toEqual({ tokens: 300_000, turns: 40, minutes: null });
     expect(APP_BUDGET_CAP).toEqual({ tokens: 2_000_000, turns: 200, minutes: 240 });
+    expect(TREE_BUDGET_CAP).toEqual({ tokens: 20_000_000, turns: 2_000 });
+    const budget = { chat: DEFAULT_CHAT_BUDGET, session: APP_BUDGET_CAP, tree: TREE_BUDGET_CAP };
+    expect(AppSettingsSchema.shape.budget.safeParse(budget).success).toBe(true);
+    expect(AppSettingsSchema.shape.budget.safeParse({ ...budget, tree: { ...TREE_BUDGET_CAP, minutes: 10 } }).success).toBe(false);
   });
 
   it('AC-12-01: project.register lỗi gốc repo trả được đường dẫn gốc trong details', () => {

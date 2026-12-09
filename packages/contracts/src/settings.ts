@@ -26,15 +26,19 @@ export const SettingsCategorySchema = z.enum(SETTINGS_CATEGORIES);
 export const SCHEDULER_LIMITS = { min: 1, max: 8, defaultMaxParallel: 2, defaultMaxPerProject: 2, defaultMaxConcurrent: 2 } as const;
 const slots = z.number().int().min(SCHEDULER_LIMITS.min).max(SCHEDULER_LIMITS.max);
 
-/** Budget mặc định cố định ở Phase 1 (02 §14.2, Q4): chat và trần app. `minutes: null` = không giới hạn. */
+/** Budget mặc định cố định ở Phase 1 (02 §14.2, Q4). `minutes: null` = không giới hạn. */
 export const DEFAULT_CHAT_BUDGET = { tokens: 300_000, turns: 40, minutes: null } as const;
+/** Trần app — áp cho TỪNG session (02 §14.2). */
 export const APP_BUDGET_CAP = { tokens: 2_000_000, turns: 200, minutes: 240 } as const;
+/** Trần cây: cha `fanout` + mọi con (02 §14.2, F11 R7; Phase 4). Phút không cộng dồn nên không có ở đây. */
+export const TREE_BUDGET_CAP = { tokens: 20_000_000, turns: 2_000 } as const;
 
 const budget = z.strictObject({
   tokens: z.number().int().positive(),
   turns: z.number().int().positive(),
   minutes: z.number().int().positive().nullable(),
 });
+const treeBudget = z.strictObject({ tokens: z.number().int().positive(), turns: z.number().int().positive() });
 
 export const GeneralSettingsSchema = z.strictObject({
   language: LocaleSchema,
@@ -80,7 +84,8 @@ export const AppSettingsSchema = z.strictObject({
   general: GeneralSettingsSchema,
   limits: LimitsSettingsSchema,
   /** Phase 1: chỉ đọc (khoá, chưa có UI sửa — 02 §14.2). */
-  budget: z.strictObject({ chat: budget, cap: budget }),
+  /** `chat` = mặc định của chat; `session` = trần từng session; `tree` = trần cây fanout (F12 R9). */
+  budget: z.strictObject({ chat: budget, session: budget, tree: treeBudget }),
   agents: AgentSettingsSchema,
   security: SecuritySettingsSchema,
   ui: UiSettingsSchema,
