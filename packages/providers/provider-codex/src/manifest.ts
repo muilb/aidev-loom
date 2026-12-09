@@ -1,0 +1,74 @@
+// Manifest, model và ánh xạ tool profile của Codex (01 §3.3, 02 §7.1). v1: chỉ đọc (sandbox read-only).
+import type { Effort, ModelInfo, ProviderManifest, ToolProfile } from '@aidev/contracts';
+
+/** Biến xác thực của Codex CLI (02 §5). `CODEX_HOME` quyết định nơi đọc auth.json VÀ nơi ghi phiên (S9). */
+export const CODEX_AUTH_ENV: readonly string[] = ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_HOME'];
+
+export const CODEX_MANIFEST: ProviderManifest = {
+  id: 'codex',
+  displayName: 'provider.codex',
+  // 01 §3.3: codex không làm implementer ở v1 (không có lớp tương đương hook PreToolUse).
+  roles: ['reviewer', 'planner', 'assistant'],
+  capabilities: { write: false, readScope: 'none', resume: true, slashCommands: false, isolationLevels: ['A'] },
+  auth: {
+    methods: ['cli-login', 'env-key'],
+    envKeys: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
+    loginHint: 'Chạy `codex login`, hoặc đặt OPENAI_API_KEY.',
+  },
+};
+
+/** Option sandbox cố định cho mọi profile Codex hỗ trợ — cả ở thread lẫn config (2 lớp, PoC D-68). */
+export const CODEX_SANDBOX = {
+  sandboxMode: 'read-only',
+  approvalPolicy: 'never',
+  networkAccessEnabled: false,
+  webSearchMode: 'disabled',
+} as const;
+
+/** `workspace-write` không ánh xạ được (không chặn được từng tool) → không hỗ trợ (02 §7.1). */
+export function codexSupportsProfile(profile: ToolProfile): boolean {
+  return profile !== 'workspace-write';
+}
+
+/** Một mục của `codex debug models` (catalog thô, không tốn token). */
+export interface CodexCatalogModel {
+  slug: string;
+  visibility?: string;
+  supported_in_api?: boolean;
+  context_window?: number;
+  supported_reasoning_levels?: { effort?: string }[];
+  description?: string;
+}
+
+/** 'gpt-6.2-sol' → 'gpt-sol': cùng dòng model khác phiên bản coi là một family (diversity `model`). */
+export function codexFamily(slug: string): string {
+  const parts = slug.split('-').filter((p) => !/^\d+(\.\d+)*$/.test(p));
+  return parts.join('-') || slug;
+}
+
+function costTier(slug: string): ModelInfo['costTier'] {
+  // Catalog không có giá: suy theo tên dòng (luna = rẻ, astra = mạnh nhất) — chỉ để hiển thị / cảnh báo budget.
+  if (/luna|mini|nano/.test(slug)) return 'low';
+  if (/astra|pro/.test(slug)) return 'high';
+  return 'mid';
+}
+
+export function toModelInfo(m: CodexCatalogModel): ModelInfo | undefined {
+  if (m.visibility === 'hide' || m.supported_in_api === false || !m.slug) return undefined;
+  const effort = (m.supported_reasoning_levels ?? [])
+    .map((l) => l.effort)
+    .filter((e): e is Effort => e === 'low' || e === 'medium' || e === 'high');
+  return {
+    id: m.slug,
+    family: codexFamily(m.slug),
+    capabilities: { structuredOutput: true, effort, contextTokens: m.context_window ?? 0 },
+    costTier: costTier(m.slug),
+  };
+}
+
+/** Dự phòng khi không chạy được `codex debug models` — lấy từ catalog ghi ngày 2026-12-09 (codex-cli 0.174.0). */
+export const CODEX_STATIC_MODELS: ModelInfo[] = [
+  { slug: 'gpt-6.2-sol', context_window: 500_000 },
+  { slug: 'gpt-6.2-astra', context_window: 272_000 },
+  { slug: 'gpt-6-luna', context_window: 272_000 },
+].map((m) => toModelInfo({ ...m, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }) as ModelInfo);

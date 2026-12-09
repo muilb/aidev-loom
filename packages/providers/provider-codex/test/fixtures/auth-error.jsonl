@@ -1,0 +1,14 @@
+{"type":"thread.started","thread_id":"01a258f2-4ec5-75a0-bebe-a84b5aea54c3"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 2/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: wss://api.openai.com/v1/responses, cf-ray: a67114f05c37578d-HKG)"}
+{"type":"error","message":"Reconnecting... 3/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: wss://api.openai.com/v1/responses, cf-ray: a67114f61daf8f82-SIN)"}
+{"type":"error","message":"Reconnecting... 4/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: wss://api.openai.com/v1/responses, cf-ray: a67114fc1cbd75cb-HKG)"}
+{"type":"error","message":"Reconnecting... 5/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: wss://api.openai.com/v1/responses, cf-ray: a67115073845fd1a-SIN)"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Falling back from WebSockets to HTTPS transport. unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: wss://api.openai.com/v1/responses, cf-ray: a671151bcc9db4cd-SIN"}}
+{"type":"error","message":"Reconnecting... 1/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: https://api.openai.com/v1/responses, cf-ray: a671151e0b483dbc-SIN, request id: req_8e73a764014f43c8bb8c9adab4f9c198)"}
+{"type":"error","message":"Reconnecting... 2/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: https://api.openai.com/v1/responses, cf-ray: a6711522e8cc03ad-HKG, request id: req_0bcb5f3d4b064ac8a74110ec9f85acaa)"}
+{"type":"error","message":"Reconnecting... 3/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: https://api.openai.com/v1/responses, cf-ray: a6711528999bcf92-HKG, request id: req_b3f4d72da72e4f1db3a7963e80aade98)"}
+{"type":"error","message":"Reconnecting... 4/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: https://api.openai.com/v1/responses, cf-ray: a67115317b575880-SIN, request id: req_57062c1e4fbd492d99d39748990b0780)"}
+{"type":"error","message":"Reconnecting... 5/5 (unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: https://api.openai.com/v1/responses, cf-ray: a67115459c11ac79-SIN, request id: req_66a0ac9b6f364f578e9c33f0070ea381)"}
+{"type":"error","message":"unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: https://api.openai.com/v1/responses, cf-ray: a671155ddcf0c3da-SIN, request id: req_66a9579ee9b743a3bd6910e319c7cc9a"}
+{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized: Missing bearer or basic [REDACTED] in header, url: https://api.openai.com/v1/responses, cf-ray: a671155ddcf0c3da-SIN, request id: req_66a9579ee9b743a3bd6910e319c7cc9a"}}

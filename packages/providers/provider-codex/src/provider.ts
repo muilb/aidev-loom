@@ -1,0 +1,160 @@
+// Agent provider Codex trên `@openai/codex-sdk` (Codex → Thread.runStreamed), chỉ đọc ở v1 (02 §5, 02 §7.1).
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { Codex, type CodexOptions, type ThreadEvent, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
+import {
+  agentError,
+  pickAgentEnv,
+  type AgentEvent,
+  type AgentProvider,
+  type AgentRunInput,
+  type AuthStatus,
+  type ModelInfo,
+} from '@aidev/contracts';
+import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexSupportsProfile, toModelInfo, type CodexCatalogModel } from './manifest.ts';
+import { codexError, codexTerminal, codexTurnUsage, mapThreadEvent, newCodexState } from './map.ts';
+import { turnControl, untilStopped } from './turn-control.ts';
+
+/** Phần của Thread / Codex mà provider dùng — chỗ cắm cho fixture replay. */
+export interface CodexThreadLike {
+  runStreamed(input: string, turnOptions?: TurnOptions): Promise<{ events: AsyncGenerator<ThreadEvent> }>;
+}
+export interface CodexClientLike {
+  startThread(options?: ThreadOptions): CodexThreadLike;
+  resumeThread(id: string, options?: ThreadOptions): CodexThreadLike;
+}
+export type CodexFactory = (options: CodexOptions) => CodexClientLike;
+
+export interface CodexProviderOptions {
+  codex?: CodexFactory;
+  env?: Readonly<Record<string, string | undefined>>;
+  envAllow?: readonly string[];
+  /** Thêm `--config` (ví dụ `model_auto_compact_token_limit`). Không ghi đè được sandbox / approval. */
+  config?: CodexOptions['config'];
+  codexPathOverride?: string;
+  homeDir?: string;
+  /** Catalog model (mặc định `codex debug models`, không tốn token). */
+  catalog?: () => Promise<CodexCatalogModel[]>;
+}
+
+export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvider {
+  const env = opts.env ?? process.env;
+  let models: Promise<ModelInfo[]> | undefined;
+  return {
+    manifest: CODEX_MANIFEST,
+    listModels() {
+      models ??= (opts.catalog ?? (() => codexCatalog(env)))()
+        .then((list) => list.map(toModelInfo).filter((m): m is ModelInfo => m !== undefined))
+        .then((list) => (list.length ? list : CODEX_STATIC_MODELS))
+        .catch(() => CODEX_STATIC_MODELS);
+      return models;
+    },
+    authStatus: () => Promise.resolve(codexAuthStatus(env, opts.homeDir ?? os.homedir())),
+    run: (input) => runCodex(input, opts, env),
+  };
+}
+
+/** Không tốn token: biến môi trường có mặt, hoặc file đăng nhập tồn tại (không đọc nội dung). */
+export function codexAuthStatus(env: Readonly<Record<string, string | undefined>>, home: string): AuthStatus {
+  const key = ['OPENAI_API_KEY', 'CODEX_API_KEY'].find((k) => (env[k] ?? '').trim() !== '');
+  if (key) return { state: 'ok', method: 'env-key', detail: `${key} đã đặt (không hiển thị giá trị)` };
+  const dir = env['CODEX_HOME']?.trim() || path.join(home, '.codex');
+  if (fs.existsSync(path.join(dir, 'auth.json'))) return { state: 'ok', method: 'cli-login', detail: 'Có đăng nhập Codex CLI' };
+  return { state: 'missing', detail: CODEX_MANIFEST.auth.loginHint };
+}
+
+/** Launcher `codex.js` đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). */
+export function codexLauncher(): string | undefined {
+  try {
+    const sdk = createRequire(import.meta.url).resolve('@openai/codex-sdk');
+    const pkg = createRequire(sdk).resolve('@openai/codex/package.json');
+    const js = path.join(path.dirname(pkg), 'bin', 'codex.js');
+    return fs.existsSync(js) ? js : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `codex debug models`: catalog model thô (JSON), không gửi lượt nào. */
+export function codexCatalog(env: Readonly<Record<string, string | undefined>>, timeoutMs = 30_000): Promise<CodexCatalogModel[]> {
+  const js = codexLauncher();
+  if (!js) return Promise.reject(new Error('không tìm thấy launcher codex'));
+  return new Promise((resolve, reject) => {
+    execFile(
+      process.execPath,
+      [js, 'debug', 'models'],
+      { env: pickAgentEnv(env, CODEX_AUTH_ENV), timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) return reject(err);
+        try {
+          resolve((JSON.parse(stdout) as { models?: CodexCatalogModel[] }).models ?? []);
+        } catch (e) {
+          reject(e instanceof Error ? e : new Error(String(e)));
+        }
+      },
+    );
+  });
+}
+
+export function buildCodexClientOptions(input: AgentRunInput, opts: CodexProviderOptions, env: Readonly<Record<string, string | undefined>>): CodexOptions {
+  return {
+    env: pickAgentEnv(env, [...CODEX_AUTH_ENV, ...(opts.envAllow ?? [])]),
+    config: {
+      ...opts.config,
+      // Lớp 2 của sandbox (config), giữ cả khi resume; đặt SAU opts.config để không bị ghi đè.
+      sandbox_mode: CODEX_SANDBOX.sandboxMode,
+      approval_policy: CODEX_SANDBOX.approvalPolicy,
+      // Tương đương systemAppend: chỉ dẫn developer, đứng trước message của người dùng (F06 R13).
+      ...(input.systemAppend ? { developer_instructions: input.systemAppend } : {}),
+    },
+    ...(opts.codexPathOverride ? { codexPathOverride: opts.codexPathOverride } : {}),
+  };
+}
+
+export function buildThreadOptions(input: AgentRunInput): ThreadOptions {
+  return {
+    ...CODEX_SANDBOX,
+    workingDirectory: input.cwd,
+    // Engine quyết định cwd (worktree hoặc thư mục project / tạm cho chat) — không cần Codex kiểm git.
+    skipGitRepoCheck: true,
+    model: input.model,
+    ...(input.effort ? { modelReasoningEffort: input.effort } : {}),
+  };
+}
+
+async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: Readonly<Record<string, string | undefined>>): AsyncGenerator<AgentEvent> {
+  const st = newCodexState();
+  if (!codexSupportsProfile(input.profile)) {
+    yield codexTurnUsage(st);
+    yield agentError('internal', `codex: profile ${input.profile} không được hỗ trợ (chỉ đọc, 01 §3.3)`);
+    return;
+  }
+  const ctl = turnControl(input);
+  let thrown: string | undefined;
+  try {
+    if (!ctl.reason()) {
+      const client = (opts.codex ?? ((o: CodexOptions) => new Codex(o)))(buildCodexClientOptions(input, opts, env));
+      const thread = input.resumeSessionId ? client.resumeThread(input.resumeSessionId, buildThreadOptions(input)) : client.startThread(buildThreadOptions(input));
+      const { events } = await thread.runStreamed(input.prompt, {
+        signal: ctl.controller.signal,
+        ...(input.outputSchema ? { outputSchema: input.outputSchema } : {}),
+      });
+      for await (const ev of untilStopped(events, ctl)) {
+        yield* mapThreadEvent(ev, st);
+        if (st.failure) break;
+      }
+    }
+  } catch (e) {
+    if (!ctl.reason()) thrown = `codex: ${e instanceof Error ? e.message : String(e)}${st.lastStreamError ? ` (stream: ${st.lastStreamError})` : ''}`;
+  } finally {
+    ctl.dispose();
+  }
+  yield codexTurnUsage(st);
+  const why = ctl.reason();
+  if (why) yield agentError(why, why === 'timeout' ? `codex: hết ${input.limits.timeoutMin} phút` : 'codex: aborted');
+  else if (thrown !== undefined && !st.failure) yield codexError(thrown);
+  else yield codexTerminal(st, input.outputSchema !== undefined);
+}
