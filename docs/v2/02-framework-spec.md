@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -347,6 +347,7 @@ interface DecisionResponse {
   usage: { inputTokens: number; outputTokens: number };
   latencyMs: number;
 }
+// so ngưỡng trong resolveDecision: làm tròn xác suất / confidence / ngưỡng tới 0,01 (F14 R4)
 // lỗi: DecisionError { code: 'auth'|'invalid'|'too_large'|'rate_limited'|'overloaded'|'timeout'|'transient'|'internal' }
 ```
 
@@ -356,7 +357,7 @@ interface DecisionResponse {
 2. Dựng state từ dữ liệu engine đã có, che secret (INV-12), cắt theo giới hạn, đánh dấu `truncated`.
 3. Tra **memo** theo `(sessionId, stepId, hash câu hỏi, hash state, model)`. Có → trả lại, `source: memo`.
 4. Xáo thứ tự phương án (seed ghi lại), thêm `other` cho `choice` (trừ khi `other: false`).
-5. Gọi provider: timeout 15 s; thử lại `rate_limited`/`overloaded` tối đa 2 lần trong timeout.
+5. Gọi provider. Timeout 15 s và thử lại `rate_limited` / `overloaded` / `transient` (tối đa 2 lần trong timeout) nằm **trong provider** (F14 R8); Decider không thử lại thêm.
 6. `resolveDecision(answer, rule)` — hàm thuần trong `contracts`:
    - `choice`: chấp nhận khi `probabilities[choice] ≥ threshold` và `choice ≠ other`.
    - `noul`: `yes` khi `p ≥ threshold`, `no` khi `p ≤ 1 − threshold`, còn lại không chắc.
@@ -627,7 +628,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
 | query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({id, state?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})` | F03 |
 | query | `workflow.list / get / preview` | F02, F05 |
-| query | `audit.list(filter, cursor)`, `audit.verify()`, `audit.export(filter)` | F13 |
+| query | `audit.list(filter, cursor)`, `usage.report({groupBy, range})` | F13 |
+| command | `audit.verify()` (chạy nền, huỷ được), `audit.export({filter, path, includeTranscripts})` | F13 |
 | query | `decisions.list({sessionId?, point?, cursor})`, `decisions.status()` | F14 |
 | command | `decision.test({state, question})` (tốn token, có xác nhận) | F14 |
 | query | `memory.list / get / usage / proposals / tryRetrieve` | F15 |
@@ -667,7 +669,7 @@ Thay đổi cấu hình **không** ảnh hưởng session đang chạy (snapshot
 
 `stateReason` của session `failed`: `step_failed`, `policy_violation`, `budget_exceeded`, `approval_rejected`, `approval_expired`, `agent_auth`, `agent_quota`, `agent_model_unavailable`, `workspace_error`, `config_error`, `interrupted`, `internal_error`.
 `reason` của step run (ngoài danh sách trên, ví dụ): `template_error`, `review_invalid`, `stuck`, `env_error`, `decision_uncertain`, `max_turns`, `output_limit`, `output_invalid`.
-Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không cho phép), `validation_failed` (workflow), `unsupported`, `internal`.
+Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không cho phép), `validation_failed` (workflow), `trust_required` (project cần tin cậy lại trước khi tạo session, kèm `{projectId, added, changed, removed}` — F12 R2b), `unsupported`, `internal`.
 
 ## 14. Scheduler và ngân sách
 
