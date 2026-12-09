@@ -1,0 +1,15 @@
+{
+  "name": "@aidev/spike-s7",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike S7 (01 §9): khoá HMAC audit trong safeStorage (DPAPI), xoay khoá, chuỗi hash + HMAC. Không phải code sản phẩm.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "measure": "electron src/electron/main.ts -- --mode normal",
+    "measure:rotate": "electron src/electron/main.ts -- --mode rotate"
+  },
+  "devDependencies": {
+    "electron": "45.6.1"
+  }
+}
