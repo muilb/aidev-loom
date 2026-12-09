@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/spike-s3",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike S3 (01 §9): structured output cho reviewer — Claude outputFormat json_schema vs Codex outputSchema.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "measure": "node src/measure.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "@openai/codex-sdk": "0.174.0",
+    "zod": "4.6.7"
+  }
+}
