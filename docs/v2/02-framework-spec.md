@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -627,7 +627,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
 | query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({id, state?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})` | F03 |
 | query | `workflow.list / get / preview` | F02, F05 |
-| query | `audit.list(filter, cursor)`, `audit.verify()`, `audit.export(filter)` | F13 |
+| query | `audit.list(filter, cursor)`, `usage.report({groupBy, range})` | F13 |
+| command | `audit.verify()` (chạy nền, huỷ được), `audit.export({filter, path, includeTranscripts})` | F13 |
 | query | `decisions.list({sessionId?, point?, cursor})`, `decisions.status()` | F14 |
 | command | `decision.test({state, question})` (tốn token, có xác nhận) | F14 |
 | query | `memory.list / get / usage / proposals / tryRetrieve` | F15 |

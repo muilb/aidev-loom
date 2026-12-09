@@ -1,5 +1,5 @@
 # F13 — Audit và lịch sử
-Trạng thái: draft   Phase: 2   Liên quan: 02 §10, INV-03, INV-11, INV-12, spike S7
+Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
 
 ## 1. Mục tiêu
 Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong session nào; phát hiện được log bị sửa; xuất được để báo cáo.
@@ -13,10 +13,16 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 - Là người dùng, tôi muốn biết mỗi project tốn bao nhiêu token tuần này.
 
 ## 4. Hành vi
-- R1. Event miền được ghi (danh sách đóng, mở rộng qua ADR): `session_created`, `session_state`, `step_started`, `step_finished`, `agent_turn` (tổng hợp, không có text), `tool_blocked`, `check_result`, `policy_result`, `approval_requested`, `approval_decided`, `policy_override`, `budget_exceeded`, `workspace_created`, `pushed`, `pr_created`, `settings_changed`, `project_registered`, `workflow_saved`, `agent_fallback` `{role, from, to, reason}`, `loop_iteration` `{iteration, cause, fromStep, toStep, count, max}`, `finding_dismissed` `{findingId, reason}`, `finding_reopened`, `decision_made` `{decisionId, point, label, probability, threshold, source, model}`, `decision_escalated` `{decisionId, point, cause: uncertain|error|timeout|disabled|budget|shadow}`, `agent_rate_limited` `{provider, model, waitMs}`, `repo_lock_wait` `{projectId, waitedMs, holder}`, `base_conflict` `{aheadBy, files}`, `memory_proposed` `{count, hidden}`, `memory_proposal_decided` `{proposalId, decision, action}`, `memory_committed` `{sha, entryIds}`, `trust_required` `{projectId, added, changed, removed}`, `trust_granted` `{projectId, commandsHash}`, `chat_context_reset` `{reason}`, `chat_agent_changed` `{from, to}`, `agent_compacted` `{trigger, preTokens, postTokens, durationMs}`, `agent_handoff` `{fromSdkSession, reason}`, `data_cleanup` `{kind, items, bytes}`, `key_rotated` `{fromKeyId, toKeyId, proof}`, `key_reset` `{lostKeyId, toKeyId, reason}` (ADR-007).
+**Theo phase:**
+- Phase 1 (kế hoạch Phase 1, Q10): R1 cho các event Phase 1 dùng, R2, R3, R4b — mọi event ghi từ Phase 1 đã có hash + HMAC + `key_id`.
+- Phase 2: R1 đủ, R4 (xác minh), R5–R9 (màn Audit, xuất, báo cáo usage, dọn dữ liệu).
+
+- R1. Event miền được ghi (danh sách đóng, mở rộng qua ADR): `session_created`, `session_state`, `step_started`, `step_finished`, `agent_turn` (tổng hợp, không có text), `tool_blocked`, `check_result`, `policy_result`, `approval_requested`, `approval_decided`, `policy_override`, `budget_exceeded`, `workspace_created`, `pushed`, `pr_created`, `settings_changed`, `project_registered`, `workflow_saved`, `agent_fallback` `{role, from, to, reason}`, `loop_iteration` `{iteration, cause, fromStep, toStep, count, max}`, `finding_dismissed` `{findingId, reason}`, `finding_reopened`, `decision_made` `{decisionId, point, label, probability, threshold, source, model}`, `decision_escalated` `{decisionId, point, cause: uncertain|error|timeout|disabled|budget|shadow}`, `agent_rate_limited` `{provider, model, waitMs}`, `repo_lock_wait` `{projectId, waitedMs, holder}`, `base_conflict` `{aheadBy, files}`, `memory_proposed` `{count, hidden}`, `memory_proposal_decided` `{proposalId, decision, action}`, `memory_committed` `{sha, entryIds}`, `trust_required` `{projectId, added, changed, removed}`, `trust_granted` `{projectId, commandsHash}`, `chat_context_reset` `{reason}`, `chat_agent_changed` `{from, to}`, `agent_compacted` `{trigger, preTokens, postTokens, durationMs}`, `agent_handoff` `{fromSdkSession, reason}`, `data_cleanup` `{kind, items, bytes}`, `key_rotated` `{fromKeyId, toKeyId, proof}`, `key_reset` `{lostKeyId, toKeyId, reason}` (ADR-007), `budget_changed` `{from, to, reason: ask|resume}` (người tăng budget ở F04 R9 hoặc khi resume F03; `budget_exceeded` ghi lúc chạm trần, kèm `action: ask|fail`), `project_updated` `{fields}`, `project_removed`, `workflow_deleted`, `audit_exported` `{filter, count, includeTranscripts}`.
+  - Không có event riêng: `role.save` / `role.remove` ghi bằng `settings_changed` `{keys}`; step `input` (F09) ghi bằng `approval_requested` / `approval_decided` có `kind`; kết thúc session ghi bằng `session_state`.
 - R2. Mỗi event: `actor` ∈ `user | agent:<role> | system | check`, `sessionId?`, payload nhỏ (≤ 8 KB; nội dung lớn nằm ở artifact/transcript, event chỉ giữ đường dẫn + hash). Lỗi từ dịch vụ ngoài (provider, Jev) chỉ ghi mã + thông điệp ngắn đã che secret, không lưu nguyên body response (F14 R8).
 - R3. Chuỗi hash + HMAC (02 §10.2); "neo" hash đầu chuỗi ghi ra `logs/audit-anchors.log` mỗi 100 event và khi tắt app.
-- R4. Xác minh: kiểm tra toàn chuỗi theo lô (không tải hết vào bộ nhớ) qua mọi khoá trong keyring, kiểm tra neo; kết quả `ok` (kèm số event `macUnverified` khi khoá cũ không còn giải mã được) / `broken at <id>` kèm lý do (`hash_mismatch`, `mac_mismatch`, `key_mismatch`, `rotation_invalid`, `unknown_key`) / `truncated after <id>`.
+  - Giới hạn đã biết (mức A): app crash rồi có người xoá đuôi chuỗi → các event sau neo cuối (tối đa 99) không phát hiện được bị cắt.
+- R4. Xác minh: chạy nền, có tiến độ, huỷ được; kiểm tra toàn chuỗi theo lô (không tải hết vào bộ nhớ) qua mọi khoá trong keyring, kiểm tra neo; kết quả `ok` (kèm số event `macUnverified` khi khoá cũ không còn giải mã được) / `broken at <id>` kèm lý do (`hash_mismatch`, `mac_mismatch`, `key_mismatch`, `rotation_invalid`, `unknown_key`) / `truncated after <id>`.
 - R4b. Khoá audit (ADR-007):
   - `safeStorage` không khả dụng → không bao giờ lưu khoá rõ; engine không ghi event nên không chạy session; UI báo lỗi.
   - Khoá đang dùng không giải mã được (`active_key_lost`: blob hỏng, mất `Local State`, đổi user/máy) → không ghi đè tệp khoá; engine ngừng ghi event tới khi người dùng xác nhận "Tạo khoá mới"; sau đó ghi `key_reset` ký bằng khoá mới, đoạn cũ chỉ còn kiểm được hash.
@@ -24,7 +30,7 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
   - File neo `logs/audit-anchors.log` chưa ký ở v1 (mức A: process cùng user lấy được khoá).
 - R5. Màn Audit: lọc theo project, session, loại event, actor, khoảng thời gian; phân trang cursor (INV-11); bấm event mở session tại vị trí tương ứng.
 - R6. Xuất JSONL theo bộ lọc, **ghi luồng** ra file người dùng chọn (không dựng cả chuỗi trong bộ nhớ — lỗi PoC); có tuỳ chọn kèm transcript (đã che secret).
-- R7. Báo cáo usage: tổng token theo project / workflow / provider / ngày, từ `agent_turns` (truy vấn tổng hợp SQL, không quét event). Thêm phần **Jev** từ bảng `decisions`: số lần gọi, token vào, tỉ lệ `jev` / `human` / `default` / `memo` theo điểm quyết định, độ trễ p50/p95.
+- R7. Báo cáo usage: tổng theo project / workflow / provider / ngày, từ `agent_turns` (truy vấn tổng hợp SQL, không quét event). Cột: token tính budget (02 §14.2), token thô từng loại (input, output, cache đọc, cache ghi), chi phí `costUsdEstimate` (F06 R4; provider không báo → "—", tổng chỉ cộng phần có số và ghi rõ "chưa gồm N lượt không có chi phí"). Thêm phần **Jev** từ bảng `decisions`: số lần gọi, token vào, tỉ lệ `jev` / `human` / `default` / `memo` theo điểm quyết định, độ trễ p50/p95.
 - R8. Lọc Audit theo `decision_*` → mở được thẻ quyết định (F03 R11) kèm state đã gửi (đã che secret).
 - R9. **Giữ và dọn dữ liệu** (chạy nền khi app rảnh, và nút "Dọn ngay" ở Settings › Chung, F12 R14b):
   - Transcript của session đã kết thúc > 7 ngày → nén gzip (vẫn xem và xuất được).
@@ -47,9 +53,11 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 ```
 
 ## 6. Dữ liệu và API
-- Bảng `events`, `agent_turns`. Query `audit.list({filter, cursor, limit≤200})`, `usage.report({groupBy, range})`; command `audit.verify`, `audit.export({filter, path, includeTranscripts})`.
+- Bảng `events`, `agent_turns`. Query `audit.list({filter, cursor, limit≤200})`, `usage.report({groupBy, range})`; command `audit.verify` (chạy nền, tiến độ qua subscribe, huỷ được), `audit.export({filter, path, includeTranscripts})` (02 §11).
 
 ## 7. Tiêu chí chấp nhận
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 06, 07, 09, 10, 11. Phase 2: AC 01–05, 08, 12, 13, 14.
+
 - AC-13-01: Sửa payload một event trong DB (bỏ trigger) và tính lại toàn chuỗi hash nhưng không có khoá HMAC → verify báo `broken`.
 - AC-13-02: Xoá 5 event cuối → verify báo `truncated` (nhờ neo).
 - AC-13-03: Xuất 100 000 event → bộ nhớ engine tăng < 50 MB trong khi xuất.
@@ -58,6 +66,12 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 - AC-13-06: Không event nào có payload > 8 KB; transcript không nằm trong `events`.
 - AC-13-07: State session và event tương ứng luôn cùng commit (test giả lập lỗi giữa chừng: cả hai cùng rollback — INV-03).
 - AC-13-08: Mỗi bản ghi `decisions` có đúng một event `decision_made` hoặc `decision_escalated` tương ứng (INV-16); báo cáo usage Jev khớp tổng bảng `decisions`.
+- AC-13-09: Máy không có `safeStorage` (giả lập) → không session nào chạy được, UI báo lỗi khoá audit, không có tệp khoá ở dạng rõ trên đĩa.
+- AC-13-10: Xoay khoá giữa 2 đoạn event → có event `key_rotated` (ký bằng khoá cũ, `proof` bằng khoá mới); verify `ok` qua cả hai khoá.
+- AC-13-11: Khoá đang dùng không giải mã được → engine ngừng ghi event, không ghi đè tệp khoá; người dùng xác nhận "Tạo khoá mới" → có `key_reset`; verify `ok` kèm số event `macUnverified` đúng bằng số event của đoạn cũ.
+- AC-13-12: Verify 1 000 000 event chạy nền, có tiến độ, huỷ được giữa chừng; bộ nhớ engine tăng < 100 MB.
+- AC-13-13: Tăng budget khi chat chạm trần (F04 R9) và khi resume với budget mới → mỗi lần một event `budget_changed` `actor=user` đúng `from` / `to`; xuất JSONL kèm transcript → có event `audit_exported` `includeTranscripts: true`.
+- AC-13-14: Báo cáo usage có lượt Claude và Codex → cột chi phí của Codex hiện "—", tổng chi phí ghi "chưa gồm N lượt".
 
 ## 8. Câu hỏi mở
-- Có cần ký số bản xuất (để nộp kiểm toán) không? Đề xuất: phase 5 nếu có nhu cầu.
+- (Đã chốt khi duyệt) Ký số bản xuất: để Phase 5 nếu có nhu cầu.

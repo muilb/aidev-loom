@@ -15,7 +15,7 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Lu�
 | T-04-09 | `kernel/scheduler`: slot `maxParallel`, lease, chia lượt theo cây (FIFO theo `seq` ở Phase 1), topic `slots`, lý do chờ | INV-02, INV-05, AC-01-11 (engine) | T-04-08 | A | todo |
 | T-04-10 | `kernel/runner` tối thiểu + `workflows/chat.yaml`: chạy bước `agent`, `waiting(input)` giữa lượt (nhả slot), `input.submit` → `queued` | AC-04-02 | T-04-09, T-06-01 | A | todo |
 | T-04-11 | Tiếp tục phiên SDK giữa lượt (`resumeSessionId`), mất phiên → phiên mới + tóm tắt 20 lượt + `chat_context_reset` | AC-04-03 | T-04-10 | A | todo |
-| T-04-12 | `kernel/budget`: kiểm trước lượt và sau `usage`, trần chat mặc định, event `budget_ask`, lệnh trả lời "tăng (≤ trần) / kết thúc" | AC-04-10, AC-06-04, INV-09 | T-04-10 | A | todo |
+| T-04-12 | `kernel/budget`: kiểm trước lượt và sau `usage`, trần chat mặc định, event `budget_exceeded` (`action: ask`) và `budget_changed` (F13 R1), lệnh trả lời "tăng (≤ trần) / kết thúc" | AC-04-10, AC-06-04, INV-09 | T-04-10 | A | todo |
 | T-04-13 | `session.cancelTurn` (≤ 5 s, về `waiting(input)`) và `session.cancel` (≤ 10 s, cả cây tiến trình) | AC-04-04, NFR-05 | T-04-10 | A | todo |
 | T-04-14 | `kernel/recover`: `running` có lease cũ → `failed: interrupted`, `resumable`; xoá lease | NFR-06 | T-04-09 | A | todo |
 | T-04-15 | `chat.setAgent`: đổi model cùng provider → cùng phiên SDK, event `chat_agent_changed`; provider không dùng được → lỗi có lý do | AC-04-07 (P1 một phần) | T-04-11, T-12-05 | A | todo |
