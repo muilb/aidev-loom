@@ -3,22 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import type { Db, DbStatement } from '@aidev/contracts';
 
-// tạm: thay bằng import từ @aidev/contracts khi N-a merge
-export interface DbStatement {
-  run(...params: unknown[]): { changes: number; lastInsertRowid: number | bigint };
-  get<T = unknown>(...params: unknown[]): T | undefined;
-  all<T = unknown>(...params: unknown[]): T[];
-  iterate<T = unknown>(...params: unknown[]): IterableIterator<T>;
-}
-
-// tạm: thay bằng import từ @aidev/contracts khi N-a merge
-export interface Db {
-  exec(sql: string): void;
-  prepare(sql: string): DbStatement;
-  tx<T>(fn: () => T): T;
-  close(): void;
-}
+export type { Db, DbStatement } from '@aidev/contracts';
 
 /** DB trong bộ nhớ (không WAL) — chỉ dùng cho test nhanh, không dùng ở app. */
 export const MEMORY_DB = ':memory:';

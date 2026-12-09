@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@aidev/contracts": "workspace:*",
     "better-sqlite3": "13.2.0"
   },
   "devDependencies": {
