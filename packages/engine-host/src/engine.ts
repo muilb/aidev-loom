@@ -1,0 +1,116 @@
+// Dựng engine: store (ADR-005) → event log + bus (02 §10.2) → router → handler của module kernel (README §5).
+// Dùng chung cho utilityProcess (Electron) và headless (aidev-cli / stdio).
+import fs from 'node:fs';
+import path from 'node:path';
+import { openStore } from '@aidev/adapter-store';
+import { API_VERSION, type AuditKeyState, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
+import {
+  type AuditAnchor, createEventBus, createEventLog, type HandlerRegistrar, type KernelRouter, type KernelServices,
+  registerAgentsHandlers, registerBudgetHandlers, registerChatViewHandlers, registerDiagnosticsHandlers,
+  registerGuardHandlers, registerProjectHandlers, registerRecoverHandlers, registerRunnerHandlers,
+  registerSchedulerHandlers, registerSessionHandlers, registerSettingsHandlers, registerTreeViewHandlers,
+  registerWorkflowCatalogHandlers,
+} from '@aidev/kernel';
+import type { PushTimers } from './push.ts';
+import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
+
+/** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
+export function registerAppHandlers(router: KernelRouter): void {
+  router.handle('ping', () => ({ pong: true, apiVersion: API_VERSION }));
+}
+
+/** Danh sách đăng ký handler tạo sẵn ở làn 0 (README §5); luồng A / B điền handler trong module của mình. */
+export const HANDLER_REGISTRARS: readonly HandlerRegistrar[] = [
+  registerAppHandlers,
+  registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
+  registerRecoverHandlers, registerGuardHandlers, registerChatViewHandlers,
+  registerProjectHandlers, registerSettingsHandlers, registerAgentsHandlers, registerDiagnosticsHandlers,
+  registerTreeViewHandlers, registerWorkflowCatalogHandlers,
+];
+
+export const DB_FILE = 'aidev.db';
+export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
+
+export interface EngineOptions {
+  /** `<AIDEV_HOME>` (01 §5.1). */
+  aidevHome: string;
+  /** `null` = không có khoá audit → không ghi event (F13 R4b). */
+  keyring: AuditKeyring | null;
+  /** Mặc định `<aidevHome>/aidev.db`; test dùng `':memory:'`. */
+  dbFile?: string;
+  registrars?: readonly HandlerRegistrar[];
+  now?: () => number;
+  timers?: PushTimers;
+  onError?: (err: unknown) => void;
+}
+
+export interface Engine {
+  readonly router: KernelRouter;
+  readonly services: KernelServices;
+  connect(transport: ServerTransport): () => void;
+  dispatch: RouterHost['dispatch'];
+  drain: RouterHost['drain'];
+  audit(): AuditKeyState;
+  setKeyring(keyring: AuditKeyring | null, confirmReset?: string): AuditKeyState;
+  /** Ghi neo cuối, ngắt kết nối, đóng DB. Gọi nhiều lần an toàn. */
+  close(): void;
+}
+
+/** Neo F13 R3: mỗi dòng một JSON `{id, hash, ts}`, ghi nối (append) và đồng bộ. */
+export function anchorFileSink(file: string): (a: AuditAnchor) => void {
+  return (a) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `${JSON.stringify({ id: a.id, hash: a.hash, ts: a.ts })}\n`, 'utf8');
+  };
+}
+
+/** Event miền đã commit có sessionId → push `session:<id>` dạng `{type: 'event'}` (F03 §6). */
+function forwardSessionEvents(router: KernelRouter, events: readonly DomainEventView[]): void {
+  const bySession = new Map<string, DomainEventView[]>();
+  for (const e of events) {
+    if (e.sessionId === null) continue;
+    const list = bySession.get(e.sessionId);
+    if (list) list.push(e);
+    else bySession.set(e.sessionId, [e]);
+  }
+  for (const [sid, list] of bySession) {
+    const topic = sessionTopic(sid);
+    if (topic) router.publish(topic, list.map((event) => ({ type: 'event' as const, event })));
+  }
+}
+
+export function startEngine(opts: EngineOptions): Engine {
+  const onError = opts.onError ?? (() => {});
+  const now = opts.now ?? Date.now;
+  fs.mkdirSync(opts.aidevHome, { recursive: true });
+  const db = openStore(opts.dbFile ?? path.join(opts.aidevHome, DB_FILE));
+  try {
+    const bus = createEventBus(onError);
+    const anchor = anchorFileSink(path.join(opts.aidevHome, ANCHORS_FILE));
+    const events = createEventLog({ db, keyring: opts.keyring, bus, anchor, now, onError });
+    const services: KernelServices = { db, events, bus, now };
+    const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
+    for (const register of opts.registrars ?? HANDLER_REGISTRARS) register(host.router);
+    bus.subscribe((evs) => forwardSessionEvents(host.router, evs));
+    let closed = false;
+    return {
+      router: host.router,
+      services,
+      connect: host.connect,
+      dispatch: host.dispatch,
+      drain: host.drain,
+      audit: () => events.status().state,
+      setKeyring: (k, confirmReset) => events.setKeyring(k, confirmReset ? { confirmReset } : {}),
+      close() {
+        if (closed) return;
+        closed = true;
+        host.close();
+        events.close();
+        db.close();
+      },
+    };
+  } catch (err) {
+    db.close();
+    throw err;
+  }
+}

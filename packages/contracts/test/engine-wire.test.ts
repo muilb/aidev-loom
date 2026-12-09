@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { EngineInitSchema, EngineStatusSchema, MainControlSchema } from '../src/index.ts';
+
+const KEYRING = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: '0f'.repeat(32) }] };
+
+describe('engine-wire (main ⇄ engine)', () => {
+  it('init: đường dẫn Windows có khoảng trắng; keyring null = safeStorage không khả dụng (AC-13-09)', () => {
+    const base = { type: 'init', aidevHome: 'C:\\Users\\Lê Bá\\AppData\\Roaming\\aidev', isPackaged: true, resourcesPath: 'C:\\Program Files\\aidev\\resources', forkedAt: 1 };
+    expect(EngineInitSchema.safeParse({ ...base, keyring: KEYRING }).success).toBe(true);
+    expect(EngineInitSchema.safeParse({ ...base, keyring: null }).success).toBe(true);
+    expect(EngineInitSchema.safeParse({ ...base }).success).toBe(false);
+    expect(EngineInitSchema.safeParse({ ...base, keyring: null, extra: 1 }).success).toBe(false);
+  });
+
+  it('điều khiển và trạng thái: confirmReset dạng mã, ready mang trạng thái khoá audit (AC-13-11)', () => {
+    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'decrypt_failed' }).success).toBe(true);
+    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'Tạo khoá' }).success).toBe(false);
+    expect(MainControlSchema.safeParse({ type: 'shutdown' }).success).toBe(true);
+    expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 1, pid: 1, startupMs: 5, audit: 'active_key_lost' }).success).toBe(true);
+    expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 2, pid: 1, startupMs: 5, audit: 'ready' }).success).toBe(false);
+    expect(EngineStatusSchema.safeParse({ type: 'fatal', code: 'schema_too_new', message: 'x' }).success).toBe(true);
+  });
+});

@@ -1,0 +1,127 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { createEngineClient, type EngineStatus, EngineStatusSchema } from '@aidev/contracts';
+import { describe, expect, it } from 'vitest';
+import {
+  type ElectronPortLike, electronPortTransport, headlessKeyring, HeadlessError, type ParentPortLike, runUtilityProcess,
+  startHeadless,
+} from '../src/index.ts';
+import { flush, tempHome } from './helpers.ts';
+
+const KEY = 'cd'.repeat(32);
+
+/** Cặp MessagePortMain giả: message tới dạng `{ data }`, bất đồng bộ. */
+function electronPair(): [ElectronPortLike, ElectronPortLike] {
+  const make = () => {
+    const ls = new Set<(e: { data: unknown }) => void>();
+    let peer: typeof ls;
+    const port: ElectronPortLike & { bind(p: typeof ls): void; ls: typeof ls } = {
+      ls,
+      bind: (p) => (peer = p),
+      postMessage: (m) => queueMicrotask(() => peer.forEach((l) => l({ data: structuredClone(m) }))),
+      on: (_e, l) => ls.add(l),
+      off: (_e, l) => ls.delete(l),
+      start: () => {},
+    };
+    return port;
+  };
+  const a = make();
+  const b = make();
+  a.bind(b.ls);
+  b.bind(a.ls);
+  return [a, b];
+}
+
+function fakeParent() {
+  let listener: ((e: { data: unknown; ports?: readonly ElectronPortLike[] }) => void) | null = null;
+  const statuses: EngineStatus[] = [];
+  const parent: ParentPortLike = {
+    on: (_e, l) => (listener = l),
+    postMessage: (m) => statuses.push(EngineStatusSchema.parse(m)),
+  };
+  return { parent, statuses, send: (data: unknown, ports?: ElectronPortLike[]) => listener?.({ data, ports }) };
+}
+
+const init = (aidevHome: string, keyring: unknown = null) => ({
+  type: 'init', aidevHome, isPackaged: false, resourcesPath: 'C:\\Program Files\\aidev\\resources', forkedAt: Date.now(), keyring,
+});
+
+describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
+  it('M0: init + MessagePort → ready; ping qua port; xoay khoá → audit; shutdown → stopped', async () => {
+    const { parent, statuses, send } = fakeParent();
+    const exits: number[] = [];
+    runUtilityProcess(parent, { exit: (c) => exits.push(c), engine: { dbFile: ':memory:' } });
+    const [enginePort, mainPort] = electronPair();
+    const ring1 = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: KEY }] };
+    send(init(tempHome(), ring1), [enginePort]);
+    expect(statuses[0]).toMatchObject({ type: 'ready', apiVersion: 1, audit: 'ready', pid: process.pid });
+    const client = createEngineClient(electronPortTransport(mainPort) as never);
+    await expect(client.call('ping', {})).resolves.toEqual({ pong: true, apiVersion: 1 });
+    send({ type: 'keyring', keyring: null });
+    expect(statuses[1]).toEqual({ type: 'audit', audit: 'unavailable' });
+    send({ type: 'bogus' });
+    send({ type: 'shutdown' });
+    expect(statuses.at(-1)).toEqual({ type: 'stopped' });
+    expect(exits).toEqual([0]);
+  });
+
+  it('AC-13-09: init không có keyring → ready kèm audit unavailable (UI báo lỗi khoá audit)', () => {
+    const { parent, statuses, send } = fakeParent();
+    runUtilityProcess(parent, { engine: { dbFile: ':memory:' } });
+    send(init(tempHome()), [electronPair()[0]]);
+    expect(statuses).toEqual([expect.objectContaining({ type: 'ready', audit: 'unavailable' })]);
+  });
+
+  it('init sai / thiếu port / store lỗi → fatal có mã, không lộ secret', () => {
+    const a = fakeParent();
+    runUtilityProcess(a.parent);
+    a.send({ type: 'init' }, []);
+    expect(a.statuses).toEqual([{ type: 'fatal', code: 'invalid_init', message: expect.any(String) }]);
+    const b = fakeParent();
+    runUtilityProcess(b.parent);
+    const home = tempHome();
+    fs.mkdirSync(path.join(home, 'aidev.db'));
+    b.send(init(home), [electronPair()[0]]);
+    expect(b.statuses[0]).toMatchObject({ type: 'fatal', code: 'store_open_failed' });
+  });
+});
+
+describe('engine-host headless (stdio, ADR-007 Quyết định 8)', () => {
+  it('AC-13-09: thiếu AIDEV_AUDIT_KEY_HEX → không ghi event; khoá sai / thư mục app desktop → từ chối, không lộ giá trị', () => {
+    const home = tempHome();
+    expect(headlessKeyring(home, {})).toBeNull();
+    const ring = headlessKeyring(home, { AIDEV_AUDIT_KEY_HEX: KEY.toUpperCase() });
+    expect(ring?.activeKeyId).toMatch(/^env-[0-9a-f]{12}$/);
+    expect(ring?.keys).toEqual([{ id: ring?.activeKeyId, keyHex: KEY }]);
+    const bad = 'zz-secret-value';
+    expect(() => headlessKeyring(home, { AIDEV_AUDIT_KEY_HEX: bad })).toThrow(HeadlessError);
+    try {
+      headlessKeyring(home, { AIDEV_AUDIT_KEY_HEX: bad });
+    } catch (e) {
+      expect((e as Error).message).not.toContain(bad);
+    }
+    fs.writeFileSync(path.join(home, 'audit-keys.json'), '{}');
+    expect(() => headlessKeyring(home, { AIDEV_AUDIT_KEY_HEX: KEY })).toThrow(/desktop|audit-keys/);
+  });
+
+  it('M0: NDJSON trên stdio (CRLF, dòng rỗng, dòng rác), đóng stdin → engine đóng', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const errors: unknown[] = [];
+    const { done } = startHeadless({
+      aidevHome: tempHome(), env: { AIDEV_AUDIT_KEY_HEX: KEY }, input, output, onError: (e) => errors.push(e),
+      engine: { dbFile: ':memory:' },
+    });
+    let text = '';
+    output.on('data', (c: Buffer) => (text += c.toString('utf8')));
+    input.write('{"apiVersion":1,"id":"a","kind":"query","na');
+    input.write('me":"ping","input":{}}\r\n\n không-json\n');
+    input.end('{"apiVersion":1,"id":"b","kind":"query","name":"ping","input":{}}');
+    await done;
+    await flush();
+    const lines = text.trim().split('\n').map((l) => JSON.parse(l) as { id: string; ok: boolean });
+    expect(lines.map((l) => [l.id, l.ok])).toEqual([['a', true], ['b', true]]);
+    expect(errors).toHaveLength(1);
+  });
+});
