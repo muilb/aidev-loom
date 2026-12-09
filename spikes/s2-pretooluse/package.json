@@ -1,0 +1,15 @@
+{
+  "name": "@aidev/spike-s2",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike S2 (01 §9): hook PreToolUse trên Windows — chuỗi kiểm tra 02 §7.3, chuẩn hoá đường dẫn, độ trễ guard.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "bench": "node src/bench-guards.ts",
+    "measure": "node src/measure-real.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.337"
+  }
+}
