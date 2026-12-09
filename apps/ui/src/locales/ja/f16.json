@@ -1,0 +1,14 @@
+{
+  "iconBar": {
+    "label": "メインナビゲーション"
+  },
+  "screen": {
+    "sessions": "セッション",
+    "workflows": "ワークフロー",
+    "projects": "プロジェクト",
+    "memory": "メモリ",
+    "audit": "監査",
+    "needsYou": "要対応",
+    "settings": "設定"
+  }
+}

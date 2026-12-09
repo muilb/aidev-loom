@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { check, flatten, usedKeys } from '../i18n-check.ts';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
 import { KERNEL_LOC_BUDGET, measure } from '../size-check.ts';
@@ -15,22 +14,7 @@ const write = (rel: string, text: string): void => {
   fs.writeFileSync(path.join(tmp, rel), text);
 };
 
-describe('i18n-check', () => {
-  it('phát hiện khoá thiếu, rỗng và khoá dùng nhưng không khai báo', () => {
-    const vi = flatten({ app: { name: 'aidev', stop: 'Dừng' }, x_one: 'một' });
-    const ja = flatten({ app: { name: 'aidev', stop: '' }, x_one: 'ひとつ', extra: 'e' });
-    const used = new Map([['app.name', 'a.tsx'], ['x', 'b.tsx'], ['missing', 'c.tsx']]);
-    const errs = check({ vi, ja }, used);
-    expect(errs).toContain('Thiếu khoá "extra" trong vi.json');
-    expect(errs).toContain('Khoá "app.stop" rỗng trong ja.json');
-    expect(errs).toContain('Khoá "missing" dùng ở c.tsx nhưng không có trong tệp ngôn ngữ');
-    expect(errs).toHaveLength(3);
-  });
-
-  it('tìm khoá trong mã nguồn', () => {
-    expect(usedKeys(`t('a.b'); t("c"); <Trans i18nKey="d" />; format('x')`)).toEqual(['a.b', 'c', 'd']);
-  });
-});
+// i18n-check theo namespace: scripts/test/i18n-check.test.ts (T-12-11).
 
 describe('secret-scan', () => {
   it('bắt các dạng secret phổ biến và cho phép dòng đánh dấu', () => {
