@@ -1,0 +1,84 @@
+/* Kiểu nền dùng chung. Màu chỉ lấy từ CSS variables (src/theme/tokens.ts áp lúc chạy).
+   Font hệ thống Windows có glyph Việt + Nhật (01 §8): Segoe UI cho chữ Latin/Việt,
+   Yu Gothic UI / Meiryo cho tiếng Nhật — không đóng gói font. */
+:root {
+  --font-ui: 'Segoe UI', 'Yu Gothic UI', Meiryo, system-ui, sans-serif;
+  --font-ui-ja: 'Yu Gothic UI', Meiryo, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'BIZ UDGothic', 'MS Gothic', monospace;
+  --font-size: 14px;
+  --line-height: 1.5;
+  --radius: 6px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --icon-bar-width: 48px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+html:lang(ja) body {
+  font-family: var(--font-ui-ja);
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
+}
+
+a {
+  color: var(--accent);
+}
+
+/* NFR-09: focus luôn nhìn thấy khi điều khiển bằng bàn phím. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
