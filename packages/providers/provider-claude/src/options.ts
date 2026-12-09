@@ -69,7 +69,13 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     // 02 §7.3: engine sở hữu hook; không nạp settings/hook của repo hay của user. Slash command / CLAUDE.md: S4.
     settingSources: [],
     hooks: { PreToolUse: [preToolUseHook(input, ctx)] },
-    ...(input.systemAppend ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: input.systemAppend } } : {}),
+    // F06 R13: preset + append cố định; phần động (cwd, git status, ngày) chuyển xuống message đầu để giữ cache.
+    systemPrompt: {
+      type: 'preset',
+      preset: 'claude_code',
+      excludeDynamicSections: true,
+      ...(input.systemAppend ? { append: input.systemAppend } : {}),
+    },
     ...(input.outputSchema ? { outputFormat: { type: 'json_schema', schema: input.outputSchema } } : {}),
     ...(input.resumeSessionId ? { resume: input.resumeSessionId } : {}),
     env: { ...pickAgentEnv(ctx.env, [...CLAUDE_AUTH_ENV, ...ctx.envAllow]), CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' },

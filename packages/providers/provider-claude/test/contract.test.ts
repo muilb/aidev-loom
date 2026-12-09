@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentRunInput, ToolProfile } from '@aidev/contracts';
-import { providerContract, runTurn, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
+import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { claudeAuthStatus, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
 
@@ -51,8 +51,8 @@ const harness: ContractHarness = {
   }),
   basic: () => ({
     provider: claude(loadFixture('tool', CWD)).provider,
-    // 2 message.id (id thứ hai lặp 2 lần — chỉ tính 1); output chốt theo result.usage.
-    expectUsage: { input: 6749, output: 163, cacheRead: 6182, cacheWrite: 563 },
+    // 2 message.id (id thứ hai lặp 2 lần — chỉ tính 1); chốt theo result.modelUsage (gồm lời gọi phụ, F06 R4).
+    expectUsage: { input: 7937, output: 180, cacheRead: 6182, cacheWrite: 563 },
     expectText: /xin chao S9/,
   }),
   hanging: () => {
@@ -126,8 +126,18 @@ describe('provider-claude — riêng', () => {
     const part = (out: number, text: string) => msg({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text }], usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: out } } });
     const { provider } = claude([part(1, 'a'), part(5, 'b'), part(9, 'c')], { hang: true });
     const r = await runTurn(provider, harness.input(), { abortAfterMs: 50 });
-    expect(r.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', input: 100, output: 9, cacheRead: 90, cacheWrite: 0 }]);
+    // Phát dần sau mỗi message (F06 R4): tổng = bản mới nhất của id m1, không cộng đôi.
+    expect(r.events.filter((e) => e.type === 'usage')).toHaveLength(3);
+    expect(totalUsage(r.events)).toEqual({ input: 100, output: 9, cacheRead: 90, cacheWrite: 0 });
     expect(r.events.filter((e) => e.type === 'text').map((e) => (e.type === 'text' ? e.text : ''))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('usage lượt resume: KHÔNG dùng modelUsage (cộng dồn cả phiên cũ), chỉ result.usage', async () => {
+    const fx = loadFixture('tool', CWD);
+    const fresh = await runTurn(claude(fx).provider, harness.input());
+    const resumed = await runTurn(claude(fx).provider, harness.input({ resumeSessionId: 'old' }));
+    expect(totalUsage(fresh.events).input).toBe(7937);
+    expect(totalUsage(resumed.events)).toEqual({ input: 6749, output: 163, cacheRead: 6182, cacheWrite: 563 });
   });
 
   it('hook guard của engine chặn → tool_blocked, không phát tool_result cho call đó (fixture thật)', async () => {
@@ -155,7 +165,7 @@ describe('provider-claude — riêng', () => {
     await runTurn(provider, harness.input({ effort: 'high', resumeSessionId: 'sess-1', systemAppend: 'X', outputSchema: { type: 'object' }, profile: 'workspace-write' }));
     const o = spy.lastOptions();
     expect(o).toMatchObject({ effort: 'high', resume: 'sess-1', maxTurns: 4, model: 'haiku', cwd: CWD });
-    expect(o?.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: 'X' });
+    expect(o?.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', excludeDynamicSections: true, append: 'X' });
     expect(o?.outputFormat).toEqual({ type: 'json_schema', schema: { type: 'object' } });
     expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' });
   });

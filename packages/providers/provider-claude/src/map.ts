@@ -9,6 +9,7 @@ import {
   type AgentEventOf,
   type UsageEvent,
 } from '@aidev/contracts';
+import { finalUsage, fromModelUsage, newUsageTracker, progressUsage, toUsage4, type UsageTracker } from './usage.ts';
 
 /** Lỗi gắn trên assistant message → mã contract. `unknown` → phân loại theo văn bản. */
 const ASSISTANT_ERROR: Readonly<Partial<Record<SDKAssistantMessageError, AgentErrorCode>>> = {
@@ -31,18 +32,8 @@ export const RATE_LIMIT_WAIT_CAP_MS = 10 * 60_000;
 
 const SUMMARY_MAX = 300;
 
-interface Usage4 {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
-
 export interface ClaudeTurnState {
-  /** message.id → usage mới nhất của message đó (message stream lặp id; usage cuối cùng mới đủ). */
-  usageById: Map<string, Usage4>;
-  /** Output thật của lượt (result.usage) — message stream chỉ có output lúc bắt đầu message. */
-  resultUsage?: Usage4;
+  usage: UsageTracker;
   blocked: Set<string>;
   hint?: { code: AgentErrorCode; retryAfterMs?: number; text?: string };
   terminal?: AgentEventOf<'done'> | AgentEventOf<'error'>;
@@ -51,37 +42,13 @@ export interface ClaudeTurnState {
   now: () => number;
 }
 
-export function newTurnState(wantStructured: boolean, now: () => number = Date.now): ClaudeTurnState {
-  return { usageById: new Map(), blocked: new Set(), wantStructured, now };
+export function newTurnState(wantStructured: boolean, opts: { resumed?: boolean; now?: () => number } = {}): ClaudeTurnState {
+  return { usage: newUsageTracker(opts.resumed ?? false), blocked: new Set(), wantStructured, now: opts.now ?? Date.now };
 }
 
-function num(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
-}
-
-/** Usage Anthropic → quy ước contract: `input` gồm cả phần cache đọc / ghi. */
-export function toUsage4(u: unknown): Usage4 {
-  const r = (u ?? {}) as Record<string, unknown>;
-  const cacheRead = num(r['cache_read_input_tokens']);
-  const cacheWrite = num(r['cache_creation_input_tokens']);
-  return { input: num(r['input_tokens']) + cacheRead + cacheWrite, output: num(r['output_tokens']), cacheRead, cacheWrite };
-}
-
-/** Một event usage cho cả lượt: cộng theo message.id (mỗi id một lần), output chốt theo result nếu lớn hơn. */
-export function turnUsage(st: ClaudeTurnState): UsageEvent {
-  const sum: Usage4 = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  for (const u of st.usageById.values()) {
-    sum.input += u.input;
-    sum.output += u.output;
-    sum.cacheRead += u.cacheRead;
-    sum.cacheWrite += u.cacheWrite;
-  }
-  const r = st.resultUsage;
-  if (r) {
-    if (st.usageById.size === 0) Object.assign(sum, r);
-    else sum.output = Math.max(sum.output, r.output);
-  }
-  return { type: 'usage', ...sum };
+/** Event usage chốt cuối lượt (có thể undefined nếu đã phát đủ). */
+export function turnUsage(st: ClaudeTurnState): UsageEvent | undefined {
+  return finalUsage(st.usage);
 }
 
 interface Block {
@@ -114,11 +81,15 @@ function onAssistant(msg: Extract<SDKMessage, { type: 'assistant' }>, st: Claude
   const out: AgentEvent[] = [];
   if (msg.error) st.hint = { code: ASSISTANT_ERROR[msg.error] ?? 'internal', text: msg.error };
   const m = msg.message as { id?: string; usage?: unknown; content?: unknown } | undefined;
-  if (m?.usage && msg.parent_tool_use_id === null) st.usageById.set(m.id ?? msg.uuid, toUsage4(m.usage));
   if (msg.parent_tool_use_id !== null) return out; // agent con: tắt ở v1, không đưa ra transcript chính
   for (const b of blocks(m?.content)) {
     if (b.type === 'text' && b.text?.trim()) out.push({ type: 'text', text: redactSecrets(b.text) });
     else if (b.type === 'tool_use' && b.id && b.name) out.push({ type: 'tool_call', id: b.id, name: b.name, input: b.input ?? {} });
+  }
+  if (m?.usage) {
+    st.usage.byId.set(m.id ?? msg.uuid, toUsage4(m.usage));
+    const u = progressUsage(st.usage);
+    if (u) out.push(u); // sau event của chính message: dòng thời gian đọc "làm gì rồi tốn bao nhiêu"
   }
   return out;
 }
@@ -148,7 +119,9 @@ function onRateLimit(msg: Extract<SDKMessage, { type: 'rate_limit_event' }>, st:
 }
 
 function onResult(msg: Extract<SDKMessage, { type: 'result' }>, st: ClaudeTurnState): void {
-  st.resultUsage = toUsage4(msg.usage);
+  st.usage.resultUsage = toUsage4(msg.usage);
+  const mu = fromModelUsage(msg.modelUsage);
+  if (mu) st.usage.modelUsage = mu;
   if (msg.subtype === 'success' && !msg.is_error) {
     const structured = msg.structured_output;
     if (st.wantStructured && structured === undefined) {

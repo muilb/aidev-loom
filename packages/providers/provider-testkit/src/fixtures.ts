@@ -1,4 +1,5 @@
 // Fixture record/replay cho test adapter (02 §17): transcript SDK thật → JSONL đã làm sạch → phát lại không cần mạng.
+import fs from 'node:fs';
 import os from 'node:os';
 import { redactSecrets, type AbortSignalLike } from '@aidev/contracts';
 
@@ -27,10 +28,20 @@ function variants(s: string): string[] {
 /** Ngữ cảnh mặc định: cwd của lượt, thư mục home, thư mục tạm, tên user của máy. */
 export function defaultSanitizeContext(cwd: string): SanitizeContext {
   const user = os.userInfo().username;
+  // Windows: os.tmpdir() có thể là tên 8.3 (LB_MUI~1.BRY) còn agent in tên dài → thay cả hai dạng.
+  const long = (p: string) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return p;
+    }
+  };
   return {
     replace: [
       [cwd, '<CWD>'],
+      [long(cwd), '<CWD>'],
       [os.tmpdir(), '<TMP>'],
+      [long(os.tmpdir()), '<TMP>'],
       [os.homedir(), '<HOME>'],
       [user, '<USER>'],
       [os.hostname(), '<HOST>'],

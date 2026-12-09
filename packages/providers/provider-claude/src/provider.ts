@@ -109,7 +109,7 @@ async function* runClaude(
   env: Readonly<Record<string, string | undefined>>,
   opts: ClaudeProviderOptions,
 ): AsyncGenerator<AgentEvent> {
-  const st = newTurnState(input.outputSchema !== undefined);
+  const st = newTurnState(input.outputSchema !== undefined, { resumed: input.resumeSessionId !== undefined });
   const pending: AgentEvent[] = [];
   let stderr = '';
   let handle: ClaudeQueryHandle | undefined;
@@ -148,7 +148,8 @@ async function* runClaude(
     }
   }
   yield* pending.splice(0);
-  yield turnUsage(st);
+  const usage = turnUsage(st);
+  if (usage) yield usage;
   const why = ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `claude: hết ${input.limits.timeoutMin} phút` : 'claude: aborted');
   else if (failure !== undefined) yield classified(failure, st);
