@@ -11,8 +11,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@aidev/adapter-store": "workspace:*",
     "@aidev/contracts": "workspace:*",
     "@aidev/kernel": "workspace:*",
     "@aidev/steps": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
