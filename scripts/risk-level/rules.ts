@@ -58,7 +58,7 @@ const LEVEL2: [RegExp, string][] = [
 
 const LEVEL0: [RegExp, string][] = [
   [/^docs\//, 'docs'],
-  [/^apps\/ui\/src\/locales\/[^/]+\.json$/, 'chuỗi i18n'],
+  [/^apps\/ui\/src\/locales\/[^/]+\/[^/]+\.json$/, 'chuỗi i18n (locales/<lang>/<ns>.json, T-12-11)'],
 ];
 
 const LEVEL1: [RegExp, string][] = [

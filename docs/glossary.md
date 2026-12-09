@@ -1,0 +1,155 @@
+# Bảng thuật ngữ VI / JA / EN
+
+> Trạng thái: **draft** (T-12-11, 2026-12-09). **Một người dùng tiếng Nhật do Owner chỉ định duyệt bảng này trước buổi
+> demo Phase 1** (F12 §8; README phase1 §4 làn 2). Sau khi duyệt, đổi trạng thái thành `approved` kèm tên người duyệt
+> và ngày.
+
+Bảng này là nguồn chuẩn cho chuỗi giao diện trong `apps/ui/src/locales/<lang>/<ns>.json`. Viết chuỗi mới thì tra
+bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
+
+## Quy ước
+
+- **EN** = cách gọi trong spec / mã nguồn và đoạn khoá i18n (khoá chuỗi tiếng Anh, camelCase — 01 §8, NFR-10).
+  Ví dụ `f16:screen.needsYou`.
+- **VI** giữ từ mượn như spec đang dùng (session, workflow, project, provider, model, token, slot, branch, commit…);
+  chỉ dịch khi spec đã dùng từ Việt (bước, lượt, cần bạn, tin cậy, thanh trạng thái…).
+- **JA** dùng katakana cho từ mượn quen thuộc với lập trình viên Nhật, kanji cho khái niệm có từ chuẩn (承認, 予算,
+  信頼, 監査); thuật ngữ Windows theo bản Windows tiếng Nhật (ví dụ khay hệ thống = 通知領域).
+- Tên riêng giữ nguyên ở mọi ngôn ngữ: **aidev**, **Claude**, **Codex**, **Jev**, **Git**, **GitHub**.
+- Ngày giờ, số: định dạng theo locale bằng `Intl` (`vi-VN`, `ja-JP`), không ghép chuỗi tay (NFR-10).
+- Một khái niệm một từ: không dùng "phiên" ở chỗ này, "session" ở chỗ khác.
+
+## 1. Khái niệm chung
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| session | session | セッション | Một lần chạy workflow (02 §2) |
+| workflow | workflow | ワークフロー | |
+| step | bước | ステップ | `step` trong DSL; "dải bước" = step strip (F03) |
+| step run | lần chạy bước | ステップ実行 | |
+| iteration / round | vòng | ラウンド | Vòng review / sửa (F03) |
+| chat | chat | チャット | Session dùng workflow `chat` (F04) |
+| turn | lượt | ターン | Một lượt hỏi–đáp với agent |
+| stop turn | Dừng lượt | ターンを停止 | Nút ở F04 |
+| project | project | プロジェクト | Thư mục repo đã đăng ký (F12) |
+| needs you | Cần bạn | 要対応 | Màn + badge việc chờ người (F16 R6) |
+| trust (project) | tin cậy | 信頼 | "Tin cậy project" → プロジェクトを信頼する (F12 R2) |
+| agent | agent | エージェント | |
+| provider | provider | プロバイダー | Claude, Codex (01 §3.3) |
+| model | model | モデル | |
+| role | vai trò | ロール | |
+| implementer | người thực hiện | 実装担当 | Vai trò agent ghi code |
+| reviewer | người review | レビュー担当 | Vai trò agent review |
+| budget | budget | 予算 | "budget token" → トークン予算 |
+| token | token | トークン | |
+| usage | lượng dùng | 使用量 | |
+| slot | slot | スロット | Số session chạy song song (02 §14) |
+| request (ô yêu cầu) | yêu cầu | 依頼内容 | Ô nhập của Session mới (F02) |
+| transcript | hội thoại | 会話 | Tab "Hội thoại" (F03) |
+| approval | duyệt | 承認 | F09 (Phase 2) |
+| input (chờ nhập) | nhập liệu | 入力 | F09 (Phase 2) |
+| memory | Memory | メモリ | F15 (phase sau) |
+| audit | Audit | 監査 | F13 (phase sau) |
+| isolation level | mức cô lập | 分離レベル | "Mức A" → 分離レベル A (F12 R10) |
+| read scope | phạm vi đọc | 読み取り範囲 | `readScope` |
+| diagnostic bundle | gói chẩn đoán | 診断パッケージ | F12 R12 |
+| repository / repo | repo | リポジトリ | |
+| branch / base branch | branch / branch base | ブランチ / ベースブランチ | |
+| worktree | worktree | ワークツリー | |
+| commit | commit | コミット | |
+
+## 2. Khung ứng dụng (F16)
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Sessions (màn) | Sessions | セッション | Khoá `f16:screen.sessions` |
+| Workflows (màn) | Workflows | ワークフロー | |
+| Projects (màn) | Projects | プロジェクト | |
+| Memory (màn) | Memory | メモリ | |
+| Audit (màn) | Audit | 監査 | |
+| Needs you (màn) | Cần bạn | 要対応 | |
+| Settings (màn) | Settings | 設定 | Xem câu hỏi mở 1 |
+| main navigation | Điều hướng chính | メインナビゲーション | Nhãn a11y của thanh icon |
+| icon bar | thanh icon | アイコンバー | |
+| sidebar | sidebar | サイドバー | |
+| main area | khung chính | メイン領域 | |
+| status bar | thanh trạng thái | ステータスバー | |
+| system tray | khay hệ thống | 通知領域 | Thuật ngữ Windows tiếng Nhật |
+| new window | Mở trong cửa sổ mới | 新しいウィンドウで開く | F16 R12 |
+| back / forward | Lùi / Tiến | 戻る / 進む | F16 R9 |
+| quit | Thoát | 終了 | |
+| quit now | Thoát ngay | 今すぐ終了 | F16 T-16-10 |
+| interrupted banner | N session bị gián đoạn | N 件のセッションが中断されました | F16 R20 |
+| loading | Đang tải… | 読み込み中… | `common:status.loading` |
+| coming in a later phase | Tính năng này có ở phase sau. | この機能は今後のフェーズで提供されます。 | `common:placeholder.laterPhase` |
+
+## 3. Trạng thái session (02 §2.2)
+
+| EN (`state`) | VI | JA | Ghi chú |
+|---|---|---|---|
+| queued | Đang xếp hàng | キュー待ち | Chờ slot: "Chờ slot (2/2 đang chạy)" → スロット待ち (2/2 実行中) |
+| running | Đang chạy | 実行中 | |
+| waiting | Đang chờ | 待機中 | Theo `waitingFor`: chờ duyệt 承認待ち · chờ nhập 入力待ち · chờ session con 子セッション待ち |
+| paused | Tạm dừng | 一時停止中 | |
+| succeeded | Hoàn thành | 完了 | |
+| failed | Thất bại | 失敗 | Lý do (`stateReason`) dịch theo mã |
+| cancelled | Đã huỷ | キャンセル済み | |
+| interrupted (lý do) | Bị gián đoạn | 中断 | `stateReason: interrupted` |
+| idle (chat chờ lượt sau) | rảnh | アイドル | F04: không tính là "cần bạn" |
+
+## 4. Thao tác
+
+| EN | VI | JA |
+|---|---|---|
+| New session | Session mới | 新しいセッション |
+| Start | Bắt đầu | 開始 |
+| Cancel (session) | Huỷ | キャンセル |
+| Pause / Resume | Tạm dừng / Chạy tiếp | 一時停止 / 再開 |
+| Rename | Đổi tên | 名前を変更 |
+| Pin | Ghim | ピン留め |
+| Archive | Lưu trữ | アーカイブ |
+| Fork | Fork | フォーク |
+| Add project | Thêm project | プロジェクトを追加 |
+| Test model | Kiểm tra model | モデルをテスト |
+| Preview | Xem trước | プレビュー |
+| View | Xem | 表示 |
+| Copy branch name | Sao chép tên branch | ブランチ名をコピー |
+| Send | Gửi | 送信 |
+| Export diagnostic bundle | Xuất gói chẩn đoán | 診断パッケージをエクスポート |
+
+## 5. Settings (F12 R13)
+
+| EN | VI | JA |
+|---|---|---|
+| General | Chung | 一般 |
+| Agent | Agent | エージェント |
+| Limits | Giới hạn | 制限 |
+| Security | Bảo mật | セキュリティ |
+| Language | Ngôn ngữ | 言語 |
+| Vietnamese / Japanese (tên ngôn ngữ) | Tiếng Việt / 日本語 | Tiếng Việt / 日本語 |
+| Theme: light / dark / system | Giao diện: Sáng / Tối / Theo hệ thống | テーマ: ライト / ダーク / システム設定に従う |
+| Show labels under icons | Hiện nhãn dưới icon | アイコンの下にラベルを表示 |
+| On window close: minimize to tray / quit app | Khi đóng cửa sổ: thu xuống khay / thoát app | ウィンドウを閉じたとき: 通知領域に格納 / アプリを終了 |
+| logged in / not logged in | đã đăng nhập / chưa đăng nhập | ログイン済み / 未ログイン |
+
+Tên ngôn ngữ luôn hiển thị bằng chính ngôn ngữ đó ở mọi giao diện (người không đọc được ngôn ngữ hiện tại vẫn tìm
+được ngôn ngữ của mình).
+
+## 6. Mã lỗi API (02 §13)
+
+| `code` | VI | JA |
+|---|---|---|
+| invalid_input | Dữ liệu không hợp lệ | 入力内容が正しくありません |
+| not_found | Không tìm thấy | 見つかりません |
+| conflict | Trạng thái hiện tại không cho phép thao tác này | 現在の状態ではこの操作はできません |
+| validation_failed | Kiểm tra không đạt | 検証に失敗しました |
+| unsupported | Chưa hỗ trợ | サポートされていません |
+| internal | Lỗi nội bộ | 内部エラー |
+
+## 7. Câu hỏi mở (cho Owner / người duyệt tiếng Nhật)
+
+1. Giao diện **VI** giữ tên màn bằng tiếng Anh như spec (Sessions, Workflows, Projects, Memory, Audit, Settings) hay
+   dịch (Cài đặt, Bộ nhớ, Nhật ký kiểm tra…)? Bản hiện tại theo spec (F16 R2, F12 "Settings › Chung").
+2. "Cần bạn" trong JA: 要対応 (đã chọn — ngắn, vừa thanh icon) hay 対応待ち / あなたの対応が必要?
+3. `queued` vs `waiting` trong JA: キュー待ち / 待機中 có đủ phân biệt với người dùng không?
+4. Màn Audit trong JA: 監査 hay 監査ログ?
