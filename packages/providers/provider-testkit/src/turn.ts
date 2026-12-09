@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   AgentEventSchema,
   RETRYABLE_ERROR_CODES,
+  turnUsage,
   type AgentEvent,
   type AgentProvider,
   type AgentRunInput,
+  type Usage4,
   type UsageEvent,
 } from '@aidev/contracts';
 
@@ -63,17 +65,12 @@ export async function runTurn(
   return { events, ...(abortedAt !== undefined ? { abortToEndMs: Date.now() - abortedAt } : {}) };
 }
 
-/** Tổng usage của lượt (cộng mọi event `usage`). */
-export function totalUsage(events: readonly AgentEvent[]): Omit<UsageEvent, 'type'> {
-  const sum = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  for (const e of events) {
-    if (e.type !== 'usage') continue;
-    sum.input += e.input;
-    sum.output += e.output;
-    sum.cacheRead += e.cacheRead;
-    sum.cacheWrite += e.cacheWrite;
-  }
-  return sum;
+/**
+ * Tổng usage của lượt theo quy tắc kernel (02 §5, `turnUsage` của contracts): có `session_total` → trừ `baseline`
+ * (mốc của lượt trước cùng phiên; phiên mới = 0); không có → tổng các `call`.
+ */
+export function totalUsage(events: readonly AgentEvent[], baseline?: Usage4): Usage4 {
+  return turnUsage(events, baseline).total;
 }
 
 export function terminalOf(events: readonly AgentEvent[]): AgentEvent | undefined {
@@ -85,6 +82,7 @@ export function terminalOf(events: readonly AgentEvent[]): AgentEvent | undefine
  * Bất biến của một lượt (02 §5, 01 §3.3):
  * - mọi event đúng schema; đúng MỘT event kết thúc (`done` | `error`) và nó đứng cuối;
  * - ít nhất một `usage`; `cacheRead + cacheWrite ≤ input` (quy ước: `input` gồm phần cache);
+ * - tối đa MỘT `usage {scope: 'session_total'}`, sau mọi `call` (cuối lượt, 02 §5);
  * - `tool_result` / `tool_blocked` trỏ tới một `tool_call` đã phát;
  * - `retryable` khớp mã lỗi; không event nào chứa `secret` (nếu có).
  */
@@ -100,6 +98,9 @@ export function assertTurnInvariants(events: readonly AgentEvent[], secret?: str
   const usages = events.filter((e): e is UsageEvent => e.type === 'usage');
   assert.ok(usages.length >= 1, 'provider phải phát usage ít nhất một lần mỗi lượt');
   for (const u of usages) assert.ok(u.cacheRead + u.cacheWrite <= u.input, `usage: cache vượt input ${JSON.stringify(u)}`);
+  const totals = usages.filter((u) => u.scope === 'session_total');
+  assert.ok(totals.length <= 1, `cần tối đa 1 usage session_total, có ${totals.length}`);
+  if (totals.length === 1) assert.equal(usages.at(-1)?.scope, 'session_total', 'usage session_total phải đứng sau mọi usage call');
   const calls = new Set<string>();
   for (const e of events) {
     if (e.type === 'tool_call') calls.add(e.id);

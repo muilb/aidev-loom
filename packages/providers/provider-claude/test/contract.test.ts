@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentRunInput, ToolProfile } from '@aidev/contracts';
+import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { claudeAuthStatus, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
@@ -24,7 +24,7 @@ const result = (over: Record<string, unknown>) =>
 const assistantError = (error: string, text: string) =>
   msg({ type: 'assistant', error, message: { id: 'm-err', content: [{ type: 'text', text }], usage: { input_tokens: 0, output_tokens: 0 } } });
 
-async function profileEffect(p: ToolProfile): Promise<ProfileEffect> {
+async function profileEffect(p: ProviderToolProfile): Promise<ProfileEffect> {
   const { spy, provider } = claude(loadFixture('basic', CWD));
   await runTurn(provider, harness.input({ profile: p }));
   const o = spy.lastOptions();
@@ -57,7 +57,7 @@ const harness: ContractHarness = {
   }),
   hanging: () => {
     const { spy, provider } = claude(loadFixture('abort', CWD), { hang: true });
-    return { provider, released: spy.closed };
+    return { provider, released: spy.released };
   },
   errors: () => {
     const now = Date.now();
@@ -104,12 +104,13 @@ const harness: ContractHarness = {
         code: 'internal',
         secret: SECRET,
       },
-      { label: 'error_max_turns', provider: claude([result({ subtype: 'error_max_turns', is_error: true })]).provider, code: 'timeout' },
       { label: 'error_max_structured_output_retries', provider: claude([result({ subtype: 'error_max_structured_output_retries', is_error: true })]).provider, code: 'schema' },
       { label: 'stream hết mà không có result', provider: claude([]).provider, code: 'internal' },
     ];
   },
   profile: profileEffect,
+  maxTurns: () => ({ provider: claude([result({ subtype: 'error_max_turns', is_error: true })], { throwAfter: new Error('Reached maximum number of turns (4)') }).provider }),
+  guarded: () => ({ provider: claude(loadFixture('guard-blocked', CWD), { runHooks: true }).provider }),
   structured: () => ({
     provider: claude(loadFixture('structured', CWD)).provider,
     schema: { type: 'object', properties: { answer: { type: 'integer' } } },
@@ -132,18 +133,37 @@ describe('provider-claude — riêng', () => {
     expect(r.events.filter((e) => e.type === 'text').map((e) => (e.type === 'text' ? e.text : ''))).toEqual(['a', 'b', 'c']);
   });
 
-  it('usage lượt resume: KHÔNG dùng modelUsage (cộng dồn cả phiên cũ), chỉ result.usage', async () => {
-    const fx = loadFixture('tool', CWD);
-    const fresh = await runTurn(claude(fx).provider, harness.input());
-    const resumed = await runTurn(claude(fx).provider, harness.input({ resumeSessionId: 'old' }));
-    expect(totalUsage(fresh.events).input).toBe(7937);
-    expect(totalUsage(resumed.events)).toEqual({ input: 6749, output: 163, cacheRead: 6182, cacheWrite: 563 });
+  it('usage: call theo message.id + đúng một session_total = result.modelUsage (cộng dồn phiên); kernel trừ mốc (02 §5)', async () => {
+    const { events } = await runTurn(claude(loadFixture('tool', CWD)).provider, harness.input({ resumeSessionId: 'old' }));
+    const usages = events.filter((e) => e.type === 'usage');
+    expect(usages.filter((u) => u.scope === 'session_total')).toHaveLength(1);
+    const t = turnUsage(events, { input: 1000, output: 10, cacheRead: 500, cacheWrite: 0 });
+    expect(t.calls).toEqual({ input: 6749, output: 163, cacheRead: 6182, cacheWrite: 563 });
+    expect(t.nextBaseline).toEqual({ input: 7937, output: 180, cacheRead: 6182, cacheWrite: 563 });
+    expect(t.total).toEqual({ input: 6937, output: 170, cacheRead: 5682, cacheWrite: 563 });
+  });
+
+  it('compact_boundary → compacted (F06 R16)', async () => {
+    const boundary = msg({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 180_000, post_tokens: 12_000, duration_ms: 4_200 } });
+    const { events } = await runTurn(claude([boundary, result({})]).provider, harness.input());
+    expect(events.find((e) => e.type === 'compacted')).toEqual({ type: 'compacted', trigger: 'auto', preTokens: 180_000, postTokens: 12_000, durationMs: 4_200 });
+  });
+
+  it('dừng (F06 R8): interrupt() trước, close() sau thời gian chờ; lượt kết thúc ngay', async () => {
+    const spy = replayQuery(loadFixture('abort', CWD), { hang: true, models: MODELS });
+    const provider = createClaudeProvider({ query: spy.query, env: { PATH: 'x' }, homeDir: CWD, stopGraceMs: 30 });
+    const r = await runTurn(provider, harness.input(), { abortOnFirstEvent: true, abortAfterMs: 1_500 });
+    expect(r.events.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
+    expect(spy.interrupted()).toBe(true);
+    expect(spy.closed()).toBe(false);
+    await new Promise((res) => setTimeout(res, 60));
+    expect(spy.closed()).toBe(true);
   });
 
   it('hook guard của engine chặn → tool_blocked, không phát tool_result cho call đó (fixture thật)', async () => {
-    const guard = () => Promise.resolve({ decision: 'deny' as const, rule: 'test-guard', reason: `S9 ${SECRET}` });
-    const { provider } = claude(loadFixture('guard-blocked', CWD), { runHooks: true }, { guard });
-    const { events } = await runTurn(provider, harness.input());
+    const toolGuard = () => Promise.resolve({ decision: 'deny' as const, rule: 'test-guard', reason: `S9 ${SECRET}` });
+    const { provider } = claude(loadFixture('guard-blocked', CWD), { runHooks: true });
+    const { events } = await runTurn(provider, harness.input({ toolGuard }));
     const blocked = events.filter((e) => e.type === 'tool_blocked');
     expect(blocked).toHaveLength(1);
     expect(blocked[0]).toMatchObject({ name: 'Read', rule: 'test-guard' });
@@ -160,14 +180,16 @@ describe('provider-claude — riêng', () => {
     expect(events.at(-1)).toMatchObject({ type: 'done', structured: { a: 1 } });
   });
 
-  it('option: effort, resume, systemAppend, outputFormat, env allowlist', async () => {
+  it('option: effort, resume, persistSession, systemAppend, outputFormat, env allowlist + biến ép', async () => {
     const { spy, provider } = claude(loadFixture('basic', CWD), {}, { env: { PATH: 'p', OPENAI_API_KEY: 'o', TYPESAFE_API_KEY: 't', ANTHROPIC_API_KEY: 'a' } });
-    await runTurn(provider, harness.input({ effort: 'high', resumeSessionId: 'sess-1', systemAppend: 'X', outputSchema: { type: 'object' }, profile: 'workspace-write' }));
+    await runTurn(provider, harness.input({ effort: 'high', resumeSessionId: 'sess-1', persistSession: false, systemAppend: 'X', outputSchema: { type: 'object' }, profile: 'workspace-write' }));
     const o = spy.lastOptions();
-    expect(o).toMatchObject({ effort: 'high', resume: 'sess-1', maxTurns: 4, model: 'haiku', cwd: CWD });
+    expect(o).toMatchObject({ effort: 'high', resume: 'sess-1', persistSession: false, maxTurns: 4, model: 'haiku', cwd: CWD });
     expect(o?.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', excludeDynamicSections: true, append: 'X' });
     expect(o?.outputFormat).toEqual({ type: 'json_schema', schema: { type: 'object' } });
-    expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' });
+    expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' });
+    await runTurn(provider, harness.input({ profile: 'none' }));
+    expect(spy.lastOptions()?.tools).toEqual([]);
   });
 
   it('listModels: từ supportedModels (fixture thật), có cache; lỗi → danh sách tĩnh', async () => {

@@ -1,5 +1,5 @@
 // Manifest, model và ánh xạ tool profile của Codex (01 §3.3, 02 §7.1). v1: chỉ đọc (sandbox read-only).
-import type { Effort, ModelInfo, ProviderManifest, ToolProfile } from '@aidev/contracts';
+import type { Effort, ModelInfo, ProviderManifest, ProviderToolProfile } from '@aidev/contracts';
 
 /** Biến xác thực của Codex CLI (02 §5). `CODEX_HOME` quyết định nơi đọc auth.json VÀ nơi ghi phiên (S9). */
 export const CODEX_AUTH_ENV: readonly string[] = ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_HOME'];
@@ -9,7 +9,7 @@ export const CODEX_MANIFEST: ProviderManifest = {
   displayName: 'provider.codex',
   // 01 §3.3: codex không làm implementer ở v1 (không có lớp tương đương hook PreToolUse).
   roles: ['reviewer', 'planner', 'assistant'],
-  capabilities: { write: false, readScope: 'none', resume: true, slashCommands: false, isolationLevels: ['A'] },
+  capabilities: { write: false, readScope: 'none', resume: true, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
   auth: {
     methods: ['cli-login', 'env-key'],
     envKeys: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
@@ -25,8 +25,11 @@ export const CODEX_SANDBOX = {
   webSearchMode: 'disabled',
 } as const;
 
-/** `workspace-write` không ánh xạ được (không chặn được từng tool) → không hỗ trợ (02 §7.1). */
-export function codexSupportsProfile(profile: ToolProfile): boolean {
+/**
+ * `workspace-write` không ánh xạ được (không chặn được từng tool) → không hỗ trợ (02 §7.1).
+ * `none` = `read-only` với cwd là thư mục trống riêng (provider tạo, xoá sau lượt).
+ */
+export function codexSupportsProfile(profile: ProviderToolProfile): boolean {
   return profile !== 'workspace-write';
 }
 
@@ -61,7 +64,7 @@ export function toModelInfo(m: CodexCatalogModel): ModelInfo | undefined {
   return {
     id: m.slug,
     family: codexFamily(m.slug),
-    capabilities: { structuredOutput: true, effort, contextTokens: m.context_window ?? 0 },
+    capabilities: { structuredOutput: true, effort, ...(m.context_window ? { contextTokens: m.context_window } : {}) },
     costTier: costTier(m.slug),
   };
 }

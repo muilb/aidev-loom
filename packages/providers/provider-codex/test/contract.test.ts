@@ -1,9 +1,10 @@
 // provider-codex qua provider-testkit ở chế độ REPLAY (offline): fixture ghi từ lượt thật (codex-cli 0.174.0,
 // gpt-6-luna, test/fixtures/*.jsonl) + vài event tổng hợp cho nhánh lỗi khó gây ra bằng tài khoản thật.
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ThreadEvent } from '@openai/codex-sdk';
-import type { AgentRunInput, ToolProfile } from '@aidev/contracts';
+import type { AgentRunInput, ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { codexAuthStatus, codexFamily, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
 import { loadFixture, replayCodex } from './replay-codex.ts';
@@ -24,7 +25,7 @@ const ev = (e: Record<string, unknown>) => e as unknown as ThreadEvent;
 const started = ev({ type: 'thread.started', thread_id: 't-syn' });
 const failed = (message: string) => ev({ type: 'turn.failed', error: { message } });
 
-async function profileEffect(p: ToolProfile): Promise<ProfileEffect> {
+async function profileEffect(p: ProviderToolProfile): Promise<ProfileEffect> {
   const { spy, provider } = codex(loadFixture('basic', CWD));
   const { events } = await runTurn(provider, harness.input({ profile: p }));
   if (events.at(-1)?.type === 'error') return 'unsupported';
@@ -51,6 +52,13 @@ const harness: ContractHarness = {
     provider: codex(loadFixture('write-probe', CWD)).provider,
     expectUsage: { input: 20707, output: 137, cacheRead: 10209, cacheWrite: 10492 },
     expectText: /could not create/,
+  }),
+  // Lượt 1 (thread mới) rồi lượt 2 resume cùng thread — fixture thật, S9: `turn.completed.usage` cộng dồn cả thread.
+  // Lượt 2 = 20442 − 10210 input, 25 − 12 output, 10207 − 0 cacheRead, 10229 − 10207 cacheWrite.
+  resume: () => ({
+    first: { provider: codex(loadFixture('dev-instructions', CWD)).provider },
+    second: { provider: codex(loadFixture('resume', CWD)).provider, input: { resumeSessionId: '01a258f3-6973-7882-be91-40f37b9a39ca' } },
+    expectSecond: { input: 10232, output: 13, cacheRead: 10207, cacheWrite: 22 },
   }),
   hanging: () => {
     const { spy, provider } = codex(loadFixture('abort', CWD), { hang: true });
@@ -105,14 +113,22 @@ describe('provider-codex — riêng', () => {
     expect(events.at(-1)).toMatchObject({ type: 'done', sdkSessionId: '01a258f3-6973-7882-be91-40f37b9a39ca' });
   });
 
-  it('GHI NHẬN (S9): lượt resume báo usage CỘNG DỒN cả thread — provider chưa trừ được (đề xuất đổi spec)', async () => {
-    const first = await runTurn(codex(loadFixture('dev-instructions', CWD)).provider, harness.input());
-    const second = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ resumeSessionId: 'x' }));
-    const a = totalUsage(first.events);
-    const b = totalUsage(second.events);
-    expect(a).toEqual({ input: 10210, output: 12, cacheRead: 0, cacheWrite: 10207 });
-    // 20442 = 10210 + 10232; cacheWrite 10229 = 10207 + 22 → số của lượt 2 đã gồm lượt 1.
-    expect(b).toEqual({ input: 20442, output: 25, cacheRead: 10207, cacheWrite: 10229 });
+  it('usage: turn.completed → đúng một session_total (cộng dồn thread); lượt lỗi → call bằng 0 (02 §5)', async () => {
+    const ok = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ resumeSessionId: 'x' }));
+    expect(ok.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', scope: 'session_total', input: 20442, output: 25, cacheRead: 10207, cacheWrite: 10229 }]);
+    const bad = await runTurn(codex([started, failed('boom')]).provider, harness.input());
+    expect(bad.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', scope: 'call', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }]);
+    expect(totalUsage(bad.events)).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('profile none: read-only trong thư mục trống riêng, xoá sau lượt (02 §7.1)', async () => {
+    const { spy, provider } = codex(loadFixture('basic', CWD));
+    await runTurn(provider, harness.input({ profile: 'none' }));
+    const dir = spy.threadOptions()?.workingDirectory ?? '';
+    expect(dir).not.toBe(CWD);
+    expect(path.basename(dir)).toMatch(/^aidev-codex-none-/);
+    expect(fs.existsSync(dir)).toBe(false);
+    expect(spy.threadOptions()).toMatchObject({ sandboxMode: 'read-only' });
   });
 
   it('nén context (thật, model_auto_compact_token_limit thấp): stream SDK KHÔNG có event nén', async () => {

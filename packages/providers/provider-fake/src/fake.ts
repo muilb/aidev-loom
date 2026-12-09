@@ -10,7 +10,7 @@ import {
   type AuthStatus,
   type ModelInfo,
   type ProviderManifest,
-  type ToolProfile,
+  type ProviderToolProfile,
 } from '@aidev/contracts';
 
 export type FakeStep =
@@ -37,10 +37,10 @@ export const FAKE_MODELS: ModelInfo[] = [
 ];
 
 /** Tool của fake theo profile — cùng cách ánh xạ như provider thật (02 §7.1). */
-export const FAKE_PROFILE_TOOLS: Readonly<Record<ToolProfile, readonly string[]>> = {
+export const FAKE_PROFILE_TOOLS: Readonly<Record<ProviderToolProfile, readonly string[]>> = {
   'read-only': ['Read', 'Glob', 'Grep'],
   'workspace-write': ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash', 'PowerShell'],
-  chat: ['Read', 'Glob', 'Grep'],
+  none: [],
 };
 
 export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, 'id'>> = {}): ProviderManifest {
@@ -48,7 +48,7 @@ export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, '
     id,
     displayName: `provider.${id}`,
     roles: ['implementer', 'reviewer', 'planner', 'assistant'],
-    capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, isolationLevels: ['A'] },
+    capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'] },
     auth: { methods: ['env-key'], envKeys: [], loginHint: 'fake: không cần đăng nhập' },
     ...over,
   };
@@ -136,6 +136,8 @@ async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): Asy
   const turn = turnSignal(input);
   let usageSeen = false;
   let terminal: AgentEvent | undefined;
+  /** tool_call bị `toolGuard` chặn → bỏ tool_result của nó (như provider thật). */
+  const blocked = new Set<string>();
   try {
     for (const step of steps) {
       if (turn.signal.aborted) break;
@@ -148,13 +150,22 @@ async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): Asy
         terminal = redactEvent(step.event);
         break;
       } else {
-        if (step.event.type === 'usage') usageSeen = true;
-        yield redactEvent(step.event);
+        const e = step.event;
+        if (e.type === 'usage') usageSeen = true;
+        if (e.type === 'tool_result' && blocked.has(e.id)) continue;
+        yield redactEvent(e);
+        if (e.type === 'tool_call' && input.toolGuard) {
+          const d = await input.toolGuard({ tool: e.name, input: e.input });
+          if (d.decision === 'deny') {
+            blocked.add(e.id);
+            yield redactEvent({ type: 'tool_blocked', id: e.id, name: e.name, rule: d.rule, reason: d.reason });
+          }
+        }
       }
     }
     const why = turn.reason();
     if (why) terminal = agentError(why, why === 'timeout' ? `fake: hết ${input.limits.timeoutMin} phút` : 'fake: aborted');
-    if (!usageSeen) yield { type: 'usage', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    if (!usageSeen) yield { type: 'usage', scope: 'call', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     yield terminal ?? agentError('internal', 'fake: kịch bản kết thúc mà không có done/error');
   } finally {
     turn.dispose();

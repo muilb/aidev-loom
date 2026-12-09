@@ -5,12 +5,15 @@ import {
   ModelInfoSchema,
   ProviderManifestSchema,
   ROLE_REQUIREMENTS,
+  turnUsage,
   type AgentErrorCode,
   type AgentProvider,
   type AgentRunInput,
   type JSONSchema,
+  type ProviderToolProfile,
+  type ToolGuard,
   type ToolProfile,
-  type UsageEvent,
+  type Usage4,
 } from '@aidev/contracts';
 import { assertTurnInvariants, runTurn, terminalOf, totalUsage } from './turn.ts';
 
@@ -33,13 +36,15 @@ export interface ErrorCase {
   input?: Partial<Omit<AgentRunInput, 'signal'>>;
 }
 
+type TurnSpec = { provider: AgentProvider; input?: Partial<Omit<AgentRunInput, 'signal'>> };
+
 export interface ContractHarness {
   /** Tên hiển thị, ví dụ 'claude (replay)'. */
   label: string;
   /** Input cơ bản (cwd, model, profile, limits) — không có signal. */
   input(over?: Partial<Omit<AgentRunInput, 'signal'>>): Omit<AgentRunInput, 'signal'>;
   /** Lượt thường. `expectUsage`: tổng usage đúng (đã khử trùng theo message.id). */
-  basic(): { provider: AgentProvider; expectUsage?: Omit<UsageEvent, 'type'>; expectText?: RegExp };
+  basic(): { provider: AgentProvider; expectUsage?: Usage4; expectText?: RegExp };
   /** Lượt chỉ kết thúc khi bị abort. `released()`: tài nguyên vendor (process, query) đã đóng. */
   hanging(): {
     provider: AgentProvider;
@@ -49,7 +54,16 @@ export interface ContractHarness {
     abortAfterMs?: number;
   };
   errors(): ErrorCase[];
-  profile(p: ToolProfile): Promise<ProfileEffect>;
+  profile(p: ProviderToolProfile): Promise<ProfileEffect>;
+  /** Lượt vượt `limits.maxTurns` → `error max_turns`. Bắt buộc khi `capabilities.maxTurns`. */
+  maxTurns?(): TurnSpec;
+  /**
+   * Hai lượt cùng phiên (lượt 2 resume lượt 1) từ fixture thật: tổng lượt 2 do kernel tính (session_total − mốc lượt 1)
+   * phải bằng `expectSecond` (02 §5: "test contract kiểm việc cộng dồn khi resume").
+   */
+  resume?(): { first: TurnSpec; second: TurnSpec; expectSecond: Usage4 };
+  /** Lượt có tool call; `toolGuard` chặn → `tool_blocked`. Bắt buộc khi `capabilities.readScope === 'enforced'`. */
+  guarded?(guard: ToolGuard): TurnSpec;
   structured?(): {
     provider: AgentProvider;
     schema: JSONSchema;
@@ -77,11 +91,13 @@ function manifestCases(h: ContractHarness): ContractCase[] {
         const m = ProviderManifestSchema.parse(provider.manifest);
         for (const role of m.roles) {
           const req = ROLE_REQUIREMENTS[role];
-          const eff = await h.profile(req.profile);
-          assert.notEqual(eff, 'unsupported', `roles có ${role} nhưng provider không ánh xạ được profile ${req.profile}`);
-          if (req.providerWrite) {
-            assert.ok(m.capabilities.write, `roles có ${role} nhưng capabilities.write = false`);
-            assert.ok(eff !== 'unsupported' && eff.write, `${role}: profile ${req.profile} phải cho ghi`);
+          for (const p of providerProfiles(req.profile)) {
+            const eff = await h.profile(p);
+            assert.notEqual(eff, 'unsupported', `roles có ${role} nhưng provider không ánh xạ được profile ${p}`);
+            if (req.providerWrite) {
+              assert.ok(m.capabilities.write, `roles có ${role} nhưng capabilities.write = false`);
+              assert.ok(eff !== 'unsupported' && eff.write, `${role}: profile ${p} phải cho ghi`);
+            }
           }
         }
       },
@@ -176,9 +192,9 @@ function errorCases(h: ContractHarness): ContractCase[] {
 function profileCases(h: ContractHarness): ContractCase[] {
   const cases: ContractCase[] = [
     {
-      name: 'tool profile được tôn trọng: read-only/chat không ghi, không shell, không mạng (02 §7.1)',
+      name: 'tool profile được tôn trọng: read-only/none không ghi, không shell, không mạng (02 §7.1)',
       async run() {
-        for (const p of ['read-only', 'chat'] as const) {
+        for (const p of ['read-only', 'none'] as const) {
           const eff = await h.profile(p);
           if (eff === 'unsupported') continue;
           assert.deepEqual({ write: eff.write, shell: eff.shell, network: eff.network }, { write: false, shell: false, network: false }, p);
@@ -220,6 +236,66 @@ function structuredCases(h: ContractHarness): ContractCase[] {
   ];
 }
 
+/** Profile tầng vai trò → các profile provider phải ánh xạ được (`chat` → `read-only` hoặc `none`, 02 §7.1). */
+function providerProfiles(p: ToolProfile): ProviderToolProfile[] {
+  return p === 'chat' ? ['read-only', 'none'] : [p];
+}
+
+function capabilityCases(h: ContractHarness): ContractCase[] {
+  const m = h.basic().provider.manifest;
+  const cases: ContractCase[] = [];
+  const maxTurns = h.maxTurns?.bind(h);
+  if (m.capabilities.maxTurns) {
+    cases.push({
+      name: 'capabilities.maxTurns: vượt limits.maxTurns → error max_turns, không thử lại (02 §5)',
+      timeoutMs: 120_000,
+      async run() {
+        assert.ok(maxTurns, 'manifest có capabilities.maxTurns nhưng harness thiếu case maxTurns()');
+        const s = maxTurns();
+        const { events } = await runTurn(s.provider, h.input(s.input));
+        assertTurnInvariants(events);
+        assert.deepEqual(pick(terminalOf(events)), { type: 'error', code: 'max_turns' });
+      },
+    });
+  }
+  const guarded = h.guarded?.bind(h);
+  if (m.capabilities.readScope === 'enforced') {
+    cases.push({
+      name: 'toolGuard của engine chặn → tool_blocked, không có tool_result cho call đó (02 §7.3)',
+      timeoutMs: 120_000,
+      async run() {
+        assert.ok(guarded, 'readScope enforced nhưng harness thiếu case guarded()');
+        const guard: ToolGuard = () => Promise.resolve({ decision: 'deny', rule: 'contract-guard', reason: 'testkit' });
+        const s = guarded(guard);
+        const { events } = await runTurn(s.provider, h.input({ ...s.input, toolGuard: guard }));
+        assertTurnInvariants(events);
+        const blocked = events.filter((e) => e.type === 'tool_blocked');
+        assert.ok(blocked.length > 0, 'không có tool_blocked');
+        for (const b of blocked) {
+          assert.equal(b.rule, 'contract-guard');
+          assert.ok(!events.some((e) => e.type === 'tool_result' && e.id === b.id), `tool_result cho call bị chặn ${b.id}`);
+        }
+      },
+    });
+  }
+  const resume = h.resume?.bind(h);
+  if (resume) {
+    cases.push({
+      name: 'usage cộng dồn khi resume: tổng lượt 2 = session_total − mốc lượt 1 (02 §5)',
+      timeoutMs: 120_000,
+      async run() {
+        const r = resume();
+        const first = await runTurn(r.first.provider, h.input(r.first.input));
+        assertTurnInvariants(first.events);
+        const second = await runTurn(r.second.provider, h.input(r.second.input));
+        assertTurnInvariants(second.events);
+        assert.deepEqual(turnUsage(second.events, turnUsage(first.events).nextBaseline).total, r.expectSecond);
+      },
+    });
+  }
+  return cases;
+}
+
 function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string } | undefined {
   if (!e) return undefined;
   return e.type === 'error' ? { type: e.type, code: e.code } : { type: e.type };
@@ -227,5 +303,5 @@ function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string }
 
 /** Toàn bộ case contract cho một provider. */
 export function providerContract(h: ContractHarness): ContractCase[] {
-  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...profileCases(h), ...structuredCases(h)];
+  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h)];
 }

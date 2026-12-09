@@ -2,6 +2,7 @@
 // Schema zod là nguồn; type suy ra từ schema. `AgentProvider` / `AgentRunInput` là interface (có hàm, AbortSignal).
 import { z } from 'zod';
 import type { AbortSignalLike, AuthStatus } from './common.ts';
+import { redactSecrets } from './redact.ts';
 
 /** 4 vai trò gốc cố định trong kernel (01 §3.3). Vai trò tuỳ chỉnh luôn quy về một vai trò gốc qua `base`. */
 export const AGENT_ROLES = ['implementer', 'reviewer', 'planner', 'assistant'] as const;
@@ -15,10 +16,24 @@ export type IsolationLevel = z.infer<typeof IsolationLevelSchema>;
 export const EffortSchema = z.enum(['low', 'medium', 'high']);
 export type Effort = z.infer<typeof EffortSchema>;
 
-/** Tool profile cố định trong kernel (02 §7.1). */
-export const TOOL_PROFILES = ['read-only', 'workspace-write', 'chat'] as const;
+/**
+ * Tool profile cố định trong kernel (02 §7.1). `chat` chỉ có ở tầng workflow/vai trò: engine đổi thành `read-only`
+ * (có project) hoặc `none` (không có project) trước khi gọi provider — provider không bao giờ nhận `chat`.
+ */
+export const TOOL_PROFILES = ['read-only', 'workspace-write', 'chat', 'none'] as const;
 export const ToolProfileSchema = z.enum(TOOL_PROFILES);
 export type ToolProfile = z.infer<typeof ToolProfileSchema>;
+
+/** Profile mà provider nhận trong `AgentRunInput` (02 §5). */
+export const PROVIDER_TOOL_PROFILES = ['read-only', 'workspace-write', 'none'] as const;
+export const ProviderToolProfileSchema = z.enum(PROVIDER_TOOL_PROFILES);
+export type ProviderToolProfile = z.infer<typeof ProviderToolProfileSchema>;
+
+/** Đổi profile tầng vai trò sang profile gửi provider (02 §7.1, F06 R9b). */
+export function providerProfile(profile: ToolProfile, hasProject: boolean): ProviderToolProfile {
+  if (profile === 'chat') return hasProject ? 'read-only' : 'none';
+  return profile;
+}
 
 export const AuthMethodSchema = z.enum(['cli-login', 'env-key']);
 
@@ -34,6 +49,8 @@ export const ProviderManifestSchema = z.object({
     readScope: z.enum(['enforced', 'none']),
     resume: z.boolean(),
     slashCommands: z.boolean(),
+    /** Áp được `limits.maxTurns` (codex false: SDK không có option tương đương) — 01 §3.3. */
+    maxTurns: z.boolean(),
     isolationLevels: z.array(IsolationLevelSchema).min(1),
   }),
   auth: z.object({
@@ -55,7 +72,8 @@ export const ModelInfoSchema = z.object({
   capabilities: z.object({
     structuredOutput: z.boolean(),
     effort: z.array(EffortSchema),
-    contextTokens: z.number().int().nonnegative(),
+    /** Có thể thiếu ở `listModels()` (Claude không trả); cập nhật sau lượt đầu (`modelUsage.contextWindow`). */
+    contextTokens: z.number().int().positive().optional(),
   }),
   costTier: z.enum(['low', 'mid', 'high']),
 });
@@ -98,6 +116,8 @@ export const AGENT_ERROR_CODES = [
   'transient',
   'aborted',
   'timeout',
+  /** Vượt `limits.maxTurns`; không thử lại → step `failed: max_turns`. */
+  'max_turns',
   'schema',
   'internal',
 ] as const;
@@ -109,9 +129,13 @@ export const RETRYABLE_ERROR_CODES: readonly AgentErrorCode[] = ['transient', 'r
 
 const tokens = z.number().int().nonnegative();
 
+/** Phạm vi của một event `usage` (02 §5). */
+export const USAGE_SCOPES = ['call', 'session_total'] as const;
+
 /**
- * Sự kiện của một lượt (02 §5). Quy ước usage (S9, chờ chốt ở 02 §5): `input` là TỔNG token đầu vào của lượt,
- * đã gồm `cacheRead` và `cacheWrite` (hai trường sau là phần của `input`).
+ * Sự kiện của một lượt (02 §5). Usage: `input` GỒM cả `cacheRead` và `cacheWrite`.
+ * - `scope: 'call'`: một lần gọi model trong lượt (kernel ép budget giữa lượt, INV-09).
+ * - `scope: 'session_total'`: cuối lượt, đúng một event = tổng CỘNG DỒN của phiên SDK; kernel trừ mốc (`turnUsage`).
  */
 export const AgentEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string() }),
@@ -124,7 +148,21 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     rule: z.string(),
     reason: z.string(),
   }),
-  z.object({ type: z.literal('usage'), input: tokens, output: tokens, cacheRead: tokens, cacheWrite: tokens }),
+  z.object({
+    type: z.literal('usage'),
+    scope: z.enum(USAGE_SCOPES),
+    input: tokens,
+    output: tokens,
+    cacheRead: tokens,
+    cacheWrite: tokens,
+  }),
+  z.object({
+    type: z.literal('compacted'),
+    trigger: z.enum(['auto', 'manual']),
+    preTokens: tokens,
+    postTokens: tokens.optional(),
+    durationMs: tokens.optional(),
+  }),
   z.object({
     type: z.literal('done'),
     sdkSessionId: z.string().min(1),
@@ -136,7 +174,7 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     code: AgentErrorCodeSchema,
     message: z.string(),
     retryable: z.boolean(),
-    /** Chỉ cho `rate_limited` — 02 §5 (văn xuôi) nói "event có thể kèm retryAfterMs" nhưng type 02 §5 chưa có. */
+    /** Chỉ cho `rate_limited` (02 §5). */
     retryAfterMs: tokens.optional(),
   }),
 ]);
@@ -147,6 +185,10 @@ export type UsageEvent = AgentEventOf<'usage'>;
 /** JSON Schema cho structured output (`outputFormat` của Claude, `outputSchema` của Codex). */
 export type JSONSchema = Record<string, unknown>;
 
+/** Kết quả của chuỗi kiểm tra 02 §7.3 cho một lần gọi tool. Không có `allow`: hook không bao giờ mở thêm quyền. */
+export type ToolGuardDecision = { decision: 'pass' } | { decision: 'deny'; rule: string; reason: string };
+/** Chuỗi kiểm tra của engine (02 §5, §7.3); provider `readScope: 'none'` bỏ qua. */
+export type ToolGuard = (call: { tool: string; input: unknown }) => Promise<ToolGuardDecision>;
 
 export interface AgentRunInput {
   cwd: string;
@@ -155,11 +197,55 @@ export interface AgentRunInput {
   /** Luôn có — đã resolve và snapshot (02 §7.2); provider không tự chọn. */
   model: string;
   effort?: Effort;
-  profile: ToolProfile;
+  /** Engine đã đổi `chat` thành `read-only` hoặc `none` (`providerProfile`). */
+  profile: ProviderToolProfile;
   outputSchema?: JSONSchema;
   resumeSessionId?: string;
+  /** false → không giữ lịch sử phiên trên đĩa nếu provider làm được (F06 R17). */
+  persistSession?: boolean;
+  toolGuard?: ToolGuard;
+  /** `maxTurns` chỉ áp khi `manifest.capabilities.maxTurns` (01 §3.3). */
   limits: { maxTurns: number; timeoutMin: number };
   signal: AbortSignalLike;
+}
+
+export type Usage4 = Omit<UsageEvent, 'type' | 'scope'>;
+export const ZERO_USAGE: Readonly<Usage4> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+function addUsage(a: Usage4, b: Usage4): Usage4 {
+  return { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite };
+}
+
+function subUsage(a: Usage4, b: Usage4): Usage4 {
+  const d = (x: number, y: number) => Math.max(0, x - y);
+  return { input: d(a.input, b.input), output: d(a.output, b.output), cacheRead: d(a.cacheRead, b.cacheRead), cacheWrite: d(a.cacheWrite, b.cacheWrite) };
+}
+
+/**
+ * Tổng usage của một lượt theo quy tắc 02 §5 (hàm thuần, kernel và testkit dùng chung):
+ * - có `session_total` → tổng lượt = `session_total` − `baseline` (mốc = `session_total` của lượt trước cùng
+ *   `sdkSessionId`; phiên mới = 0), và `nextBaseline` = `session_total` để kernel lưu;
+ * - không có (lượt lỗi) → tổng các `call`, mốc giữ nguyên.
+ */
+export function turnUsage(
+  events: readonly AgentEvent[],
+  baseline: Usage4 = ZERO_USAGE,
+): { total: Usage4; calls: Usage4; nextBaseline: Usage4 } {
+  let calls: Usage4 = { ...ZERO_USAGE };
+  let session: Usage4 | undefined;
+  for (const e of events) {
+    if (e.type !== 'usage') continue;
+    const u: Usage4 = { input: e.input, output: e.output, cacheRead: e.cacheRead, cacheWrite: e.cacheWrite };
+    if (e.scope === 'call') calls = addUsage(calls, u);
+    else session = u;
+  }
+  if (!session) return { total: calls, calls, nextBaseline: { ...baseline } };
+  return { total: subUsage(session, baseline), calls, nextBaseline: session };
+}
+
+/** Ngân sách token của một lượt (02 §14.2): cache đọc chỉ tính 10 %. */
+export function budgetTokens(u: Usage4): number {
+  return Math.round(u.input - 0.9 * u.cacheRead + u.output);
 }
 
 /** Contract agent provider (02 §5). Mọi khác biệt giữa provider nằm trong `manifest` và package provider. */
@@ -181,82 +267,4 @@ export function agentError(code: AgentErrorCode, message: string, retryAfterMs?:
     retryable: RETRYABLE_ERROR_CODES.includes(code),
     ...(retryAfterMs !== undefined && code === 'rate_limited' ? { retryAfterMs: Math.max(0, Math.round(retryAfterMs)) } : {}),
   };
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Che secret (02 §5: "Message lỗi và mọi text ghi ra transcript PHẢI qua bộ che secret") — mang từ PoC errors.ts.
-
-const SECRET_TOKEN_PATTERNS: readonly RegExp[] = [
-  /\bsk-[A-Za-z0-9_-]{12,}/g,
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
-  /\bAKIA[0-9A-Z]{16}\b/g,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g,
-];
-const BEARER_PATTERN = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
-const ASSIGNMENT_PATTERN =
-  /\b((?:[A-Z0-9_]*API[_-]?KEY|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}/gi;
-
-export const REDACTED = '[REDACTED]';
-
-/** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
-export function redactSecrets(text: string): string {
-  let out = text;
-  for (const re of SECRET_TOKEN_PATTERNS) out = out.replace(re, REDACTED);
-  out = out.replace(BEARER_PATTERN, (_m, kind: string) => `${kind} ${REDACTED}`);
-  return out.replace(ASSIGNMENT_PATTERN, (m, key: string) => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`));
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Phân loại lỗi từ văn bản (PoC: tiền tố quota:/auth:/model:) → AgentErrorCode. Provider dùng khi SDK không có mã.
-
-const HTTP = String.raw`\b(?:status|http|error|code)[ :=]{1,3}`;
-const RULES: readonly { code: AgentErrorCode; re: RegExp }[] = [
-  {
-    code: 'quota',
-    re: /\bquota\b|\busage limit|\bhit your (?:usage )?limit|\binsufficient_quota\b|\bcredit balance\b|\bout of credits\b|\bbilling[ _]error\b/i,
-  },
-  { code: 'rate_limited', re: new RegExp(String.raw`\brate[ _-]?limit|\btoo many requests\b|${HTTP}429\b|\b429 too many\b`, 'i') },
-  {
-    code: 'auth',
-    re: new RegExp(
-      String.raw`\bnot logged in\b|\blog ?in required\b|\bplease (?:run )?\/?login\b|\bunauthori[sz]ed\b|\bauthentication(?:_failed| failed| error)\b|\binvalid (?:x-)?api[ -]?key\b|${HTTP}401\b|\bnot authenticated\b|\btoken (?:has )?expired\b`,
-      'i',
-    ),
-  },
-  {
-    code: 'model_unavailable',
-    re: /\bdoes not have access to (?:the )?model\b|\bmodel_not_found\b|\bmodel\b[^.\n]{0,80}\b(?:does not exist|not found|is not supported)\b|\bnot supported\b[^.\n]{0,60}\bmodel\b|\binvalid model\b/i,
-  },
-  {
-    code: 'transient',
-    re: new RegExp(
-      String.raw`\boverloaded\b|\bserver[ _]error\b|${HTTP}5\d\d\b|\b(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\b|\bstream disconnected\b|\bconnection (?:reset|closed|error)\b|\breconnecting\b`,
-      'i',
-    ),
-  },
-];
-
-/** Phân loại một message lỗi tự do. Không khớp gì → `internal` (bước fail, không thử lại). */
-export function classifyErrorText(message: string): AgentErrorCode {
-  for (const r of RULES) if (r.re.test(message)) return r.code;
-  return 'internal';
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Env allowlist của process agent (02 §5).
-
-/** Biến luôn được giữ (02 §5). So khớp không phân biệt hoa thường (Windows: `Path`). */
-export const AGENT_ENV_BASE: readonly string[] = ['PATH', 'HOME', 'USERPROFILE', 'LANG', 'TEMP', 'TMP'];
-
-/** Chỉ giữ biến trong allowlist: base + biến xác thực của chính provider + biến project khai báo. */
-export function pickAgentEnv(
-  source: Readonly<Record<string, string | undefined>>,
-  allow: readonly string[],
-): Record<string, string> {
-  const keep = new Set([...AGENT_ENV_BASE, ...allow].map((k) => k.toUpperCase()));
-  const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(source)) if (v !== undefined && keep.has(k.toUpperCase())) out[k] = v;
-  return out;
 }

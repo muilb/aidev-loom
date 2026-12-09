@@ -7,43 +7,37 @@ import { CLAUDE_AUTH_ENV, claudeToolSet } from './manifest.ts';
 /** Tool nội bộ mà Claude Code thêm khi có `outputFormat` (thấy trong `system/init.tools`). */
 export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
 
-/** Quyết định của lớp guard do engine sở hữu (02 §7.3). Provider chỉ là nơi cắm vào hook `PreToolUse`. */
-export interface ToolGuardDecision {
-  decision: 'allow' | 'deny';
-  rule?: string;
-  reason?: string;
-}
-export type ToolGuard = (call: { tool: string; input: unknown; id: string; cwd: string }) => Promise<ToolGuardDecision>;
-
 export interface ClaudeOptionsContext {
   abortController: AbortController;
   /** Hook chặn một tool call → provider phát `tool_blocked`. */
-  onBlocked(b: { id: string; name: string; rule: string; reason: string }): void;
+  onBlocked(b: { id: string; name: string; rule: string; reason: string; input: unknown }): void;
   stderr(chunk: string): void;
   /** Env nguồn (mặc định process.env) — chỉ giữ allowlist. */
   env: Readonly<Record<string, string | undefined>>;
   /** Biến thêm được phép (project settings, hoặc biến hệ thống mà Claude Code trên Windows cần — xem S9). */
   envAllow: readonly string[];
-  guard?: ToolGuard;
   pathToClaudeCodeExecutable?: string;
 }
 
-/** Hook PreToolUse: lớp 1 của chuỗi 02 §7.3 (tool profile), rồi guard của engine nếu có. Fail-closed. */
+/**
+ * Hook PreToolUse (02 §7.3, ADR-002): kiểm profile, rồi `input.toolGuard` của engine nếu có. Fail-closed
+ * (`onFailure: 'block'`). Không bao giờ trả `allow`: qua hết → `{}` để Claude Code áp tiếp rule deny.
+ */
 export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext): HookCallbackMatcher {
   // `outputFormat` của SDK chạy qua tool nội bộ `StructuredOutput` — chặn nó là mất structured output (S9, đo thật).
   const allowed = new Set([...claudeToolSet(input.profile).tools, ...(input.outputSchema ? [STRUCTURED_OUTPUT_TOOL] : [])]);
-  const deny = (id: string, name: string, rule: string, reason: string): HookJSONOutput => {
+  const deny = (h: PreToolUseHookInput, id: string, rule: string, reason: string): HookJSONOutput => {
     const r = redactSecrets(reason);
-    ctx.onBlocked({ id, name, rule, reason: r });
+    ctx.onBlocked({ id, name: h.tool_name, rule, reason: r, input: h.tool_input });
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: r } };
   };
   const hook = async (raw: unknown, toolUseId: string | undefined): Promise<HookJSONOutput> => {
     const h = raw as PreToolUseHookInput;
     const id = h.tool_use_id || toolUseId || '';
-    if (!allowed.has(h.tool_name)) return deny(id, h.tool_name, 'profile', `tool ${h.tool_name} không thuộc profile ${input.profile}`);
-    if (ctx.guard) {
-      const d = await ctx.guard({ tool: h.tool_name, input: h.tool_input, id, cwd: input.cwd });
-      if (d.decision === 'deny') return deny(id, h.tool_name, d.rule ?? 'guard', d.reason ?? 'guard deny');
+    if (!allowed.has(h.tool_name)) return deny(h, id, 'profile', `tool ${h.tool_name} không thuộc profile ${input.profile}`);
+    if (input.toolGuard) {
+      const d = await input.toolGuard({ tool: h.tool_name, input: h.tool_input });
+      if (d.decision === 'deny') return deny(h, id, d.rule, d.reason);
     }
     return {};
   };
@@ -78,6 +72,7 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     },
     ...(input.outputSchema ? { outputFormat: { type: 'json_schema', schema: input.outputSchema } } : {}),
     ...(input.resumeSessionId ? { resume: input.resumeSessionId } : {}),
+    ...(input.persistSession !== undefined ? { persistSession: input.persistSession } : {}),
     env: { ...pickAgentEnv(ctx.env, [...CLAUDE_AUTH_ENV, ...ctx.envAllow]), CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' },
     stderr: ctx.stderr,
     ...(ctx.pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable: ctx.pathToClaudeCodeExecutable } : {}),

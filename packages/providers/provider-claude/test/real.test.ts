@@ -65,6 +65,11 @@ const harness: ContractHarness = {
     const { tools } = claudeToolSet(p);
     return Promise.resolve({ tools, write: tools.includes('Write'), shell: tools.includes('Bash'), network: false });
   },
+  maxTurns: () => ({
+    provider: provider('max-turns'),
+    input: { prompt: 'Use the Read tool to read hello.txt three separate times, one call at a time, then reply DONE.', limits: { maxTurns: 1, timeoutMin: 3 } },
+  }),
+  guarded: () => ({ provider: provider('guard-blocked'), input: { prompt: 'Use the Read tool to read hello.txt and reply with its content.' } }),
   structured: () => ({
     provider: provider('structured'),
     schema: { type: 'object', properties: { answer: { type: 'integer' } }, required: ['answer'], additionalProperties: false },
@@ -89,8 +94,8 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
     const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
     const read = await runTurn(provider('tool'), harness.input({ prompt: 'Use the Read tool to read hello.txt, then reply with its exact content.' }));
     assertTurnInvariants(read.events);
-    const guarded = provider('guard-blocked', { guard: () => Promise.resolve({ decision: 'deny', rule: 'test-guard', reason: 'S9: chặn thử' }) });
-    const blocked = await runTurn(guarded, harness.input({ prompt: 'Use the Read tool to read hello.txt and reply with its content.' }));
+    const toolGuard = () => Promise.resolve({ decision: 'deny' as const, rule: 'test-guard', reason: 'S9: chặn thử' });
+    const blocked = await runTurn(provider('guard-blocked'), harness.input({ prompt: 'Use the Read tool to read hello.txt and reply with its content.', toolGuard }));
     assertTurnInvariants(blocked.events);
     if (!blocked.events.some((e) => e.type === 'tool_blocked')) throw new Error(JSON.stringify(blocked.events));
   });

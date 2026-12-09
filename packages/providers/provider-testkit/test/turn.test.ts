@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentEvent, AgentProvider } from '@aidev/contracts';
 import { assertTurnInvariants, defaultSanitizeContext, hydrate, parseJsonl, realMode, recordMode, replay, runTurn, sanitize, toJsonl, totalUsage } from '../src/index.ts';
 
-const usage: AgentEvent = { type: 'usage', input: 10, output: 2, cacheRead: 5, cacheWrite: 0 };
+const usage: AgentEvent = { type: 'usage', scope: 'call', input: 10, output: 2, cacheRead: 5, cacheWrite: 0 };
 const done: AgentEvent = { type: 'done', sdkSessionId: 's', finalText: '' };
 
 describe('provider-testkit — assertTurnInvariants', () => {
@@ -44,7 +44,7 @@ describe('provider-testkit — runTurn', () => {
         await new Promise(() => undefined);
       },
     };
-    await expect(runTurn(stuck, { cwd: '.', prompt: '', model: 'm', profile: 'chat', limits: { maxTurns: 1, timeoutMin: 1 } }, { guardMs: 50 })).rejects.toThrow(/không kết thúc/);
+    await expect(runTurn(stuck, { cwd: '.', prompt: '', model: 'm', profile: 'none', limits: { maxTurns: 1, timeoutMin: 1 } }, { guardMs: 50 })).rejects.toThrow(/không kết thúc/);
   });
 });
 

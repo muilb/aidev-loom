@@ -18,6 +18,9 @@ export interface ReplaySpy {
   /** Option mà provider đã truyền cho SDK ở lần gọi cuối. */
   lastOptions(): Options | undefined;
   closed(): boolean;
+  interrupted(): boolean;
+  /** Lượt vendor đã dừng: `interrupt()` hoặc `close()` (F06 R8). */
+  released(): boolean;
 }
 
 export interface ReplayOptions {
@@ -33,11 +36,14 @@ export interface ReplayOptions {
 export function replayQuery(messages: readonly SDKMessage[], ro: ReplayOptions = {}): ReplaySpy {
   let last: Options | undefined;
   let closed = false;
+  let interrupted = false;
   const query: ClaudeQueryFn = ({ options }) => {
     last = options;
-    const signal = options?.abortController?.signal;
+    // Lượt dừng khi interrupt(), close() hoặc abortController (giống CLI thật).
+    const stop = new AbortController();
+    options?.abortController?.signal.addEventListener('abort', () => stop.abort(), { once: true });
     const stream = async function* () {
-      for await (const m of replay(messages, { ...(signal ? { signal } : {}), hang: ro.hang ?? false })) {
+      for await (const m of replay(messages, { signal: stop.signal, hang: ro.hang ?? false })) {
         if (ro.runHooks) await runPreToolUse(m, options);
         yield m;
       }
@@ -47,12 +53,17 @@ export function replayQuery(messages: readonly SDKMessage[], ro: ReplayOptions =
       [Symbol.asyncIterator]: () => stream(),
       close() {
         closed = true;
-        options?.abortController?.abort();
+        stop.abort();
+      },
+      interrupt() {
+        interrupted = true;
+        stop.abort();
+        return Promise.resolve(undefined);
       },
       supportedModels: () => (ro.models ? Promise.resolve(ro.models) : Promise.reject(new Error('no models'))),
     };
   };
-  return { query, lastOptions: () => last, closed: () => closed };
+  return { query, lastOptions: () => last, closed: () => closed, interrupted: () => interrupted, released: () => closed || interrupted };
 }
 
 async function runPreToolUse(m: SDKMessage, options: Options | undefined): Promise<void> {

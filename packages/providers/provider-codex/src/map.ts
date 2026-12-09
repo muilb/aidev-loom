@@ -1,13 +1,13 @@
 // ThreadEvent của Codex SDK → AgentEvent (02 §5). Thuần, không I/O — test bằng fixture replay.
 import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk';
-import { agentError, classifyErrorText, redactSecrets, type AgentEvent, type AgentEventOf, type UsageEvent } from '@aidev/contracts';
+import { agentError, classifyErrorText, redactSecrets, ZERO_USAGE, type AgentEvent, type AgentEventOf, type Usage4, type UsageEvent } from '@aidev/contracts';
 
 const SUMMARY_MAX = 300;
 
 export interface CodexTurnState {
   threadId?: string;
   finalText: string;
-  usage?: Omit<UsageEvent, 'type'>;
+  usage?: Usage4;
   completed: boolean;
   failure?: string;
   /** Event `error` cấp stream: KHÔNG kết thúc lượt (CLI báo "Reconnecting… n/5"); chỉ dùng làm chi tiết lỗi. */
@@ -76,7 +76,7 @@ function onItem(item: ThreadItem, completed: boolean, st: CodexTurnState): Agent
 }
 
 /** Usage Codex → quy ước contract. `input_tokens` của OpenAI đã GỒM `cached_input_tokens` (đo thật, S9). */
-export function codexUsage(u: Partial<Record<string, number>> | null | undefined): Omit<UsageEvent, 'type'> {
+export function codexUsage(u: Partial<Record<string, number>> | null | undefined): Usage4 {
   const n = (k: string) => Math.max(0, Math.round(u?.[k] ?? 0));
   const input = n('input_tokens');
   const cacheRead = Math.min(n('cached_input_tokens'), input);
@@ -113,8 +113,13 @@ export function mapThreadEvent(ev: ThreadEvent, st: CodexTurnState): AgentEvent[
   }
 }
 
+/**
+ * Usage cuối lượt (02 §5). `turn.completed.usage` là tổng CỘNG DỒN của thread (S9: lượt resume gồm cả lượt trước)
+ * → `session_total`; kernel trừ mốc. Codex không báo usage theo từng lần gọi model, nên không có `call` khi lượt
+ * xong; lượt lỗi / bị dừng → một `call` bằng 0 (provider phải phát ít nhất một usage).
+ */
 export function codexTurnUsage(st: CodexTurnState): UsageEvent {
-  return { type: 'usage', ...(st.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }) };
+  return st.usage ? { type: 'usage', scope: 'session_total', ...st.usage } : { type: 'usage', scope: 'call', ...ZERO_USAGE };
 }
 
 /** Lỗi từ văn bản (Codex không có mã lỗi có cấu trúc). */

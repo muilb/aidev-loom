@@ -1,5 +1,6 @@
 // Điều khiển một lượt: ghép signal của kernel + `limits.timeoutMin`, và đua `next()` của stream SDK với abort
-// để lượt luôn kết thúc ≤ 5 s sau abort dù SDK chậm đóng (01 §3.3).
+// để lượt luôn kết thúc ≤ 5 s sau abort dù SDK chậm đóng (01 §3.3). Dừng vendor (interrupt → close) do `onStop`
+// của provider làm (F06 R8); `controller` chỉ là đường cuối, không abort ở đây (S1: abort() mất ≈ 7 s).
 import type { AgentRunInput } from '@aidev/contracts';
 
 export interface TurnControl {
@@ -19,7 +20,6 @@ export function turnControl(input: AgentRunInput, onStop?: () => void): TurnCont
   const stop = (w: 'aborted' | 'timeout') => {
     if (why) return;
     why = w;
-    controller.abort(new Error(w));
     resolveStopped();
     try {
       onStop?.();

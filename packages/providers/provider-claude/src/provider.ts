@@ -5,6 +5,7 @@ import path from 'node:path';
 import { query as sdkQuery, type ModelInfo as SdkModelInfo, type Options, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
   agentError,
+  pickAgentEnv,
   type AgentEvent,
   type AgentProvider,
   type AgentRunInput,
@@ -13,13 +14,15 @@ import {
   type ModelInfo,
 } from '@aidev/contracts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
-import { classified, mapMessage, newTurnState, turnUsage } from './map.ts';
-import { buildClaudeOptions, type ToolGuard } from './options.ts';
+import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
+import { buildClaudeOptions } from './options.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
 
 /** Phần của `Query` mà provider dùng — chỗ cắm cho fixture replay. */
 export interface ClaudeQueryHandle extends AsyncIterable<SDKMessage> {
   close(): void;
+  /** Dừng lượt đang chạy, giữ process (≈ 1 s, S1). */
+  interrupt?(): Promise<unknown>;
   supportedModels?(): Promise<SdkModelInfo[]>;
 }
 export type ClaudeQueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => ClaudeQueryHandle;
@@ -30,7 +33,8 @@ export interface ClaudeProviderOptions {
   env?: Readonly<Record<string, string | undefined>>;
   /** Biến env thêm vào allowlist (project settings, biến hệ thống Windows — xem ghi chú S9). */
   envAllow?: readonly string[];
-  guard?: ToolGuard;
+  /** Sau `interrupt()` chờ bao lâu thì `close()` (F06 R8; mặc định 3 000 ms). */
+  stopGraceMs?: number;
   pathToClaudeCodeExecutable?: string;
   homeDir?: string;
   /** Hạn chờ `supportedModels()` (ms). */
@@ -38,6 +42,58 @@ export interface ClaudeProviderOptions {
 }
 
 const STDERR_TAIL = 2_000;
+/** F06 R8: `interrupt()` trước, quá ~3 s thì `close()`. */
+export const STOP_GRACE_MS = 3_000;
+
+type Blocked = { id: string; name: string; rule: string; reason: string; input: unknown };
+
+/** Giữ `tool_blocked` cho tới khi `tool_call` cùng id đã phát (bất biến testkit: blocked trỏ tới call đã có). */
+class BlockedQueue {
+  #waiting: Blocked[] = [];
+  readonly #announced = new Set<string>();
+  push(b: Blocked): void {
+    this.#waiting.push(b);
+  }
+  /** Phát `events` của một message, chèn tool_blocked ngay sau tool_call của nó. */
+  *after(events: readonly AgentEvent[]): Generator<AgentEvent> {
+    yield* this.#ready();
+    for (const e of events) {
+      yield e;
+      if (e.type === 'tool_call') {
+        this.#announced.add(e.id);
+        yield* this.#ready();
+      }
+    }
+  }
+  /** Cuối lượt: call chưa từng xuất hiện (process chết giữa chừng) → phát tool_call tổng hợp trước. */
+  *flush(): Generator<AgentEvent> {
+    for (const b of this.#waiting.splice(0)) {
+      if (!this.#announced.has(b.id)) yield { type: 'tool_call', id: b.id, name: b.name, input: b.input };
+      yield blockedEvent(b);
+    }
+  }
+  *#ready(): Generator<AgentEvent> {
+    const keep: Blocked[] = [];
+    for (const b of this.#waiting.splice(0)) {
+      if (this.#announced.has(b.id)) yield blockedEvent(b);
+      else keep.push(b);
+    }
+    this.#waiting = keep;
+  }
+}
+
+function blockedEvent(b: Blocked): AgentEvent {
+  return { type: 'tool_blocked', id: b.id, name: b.name, rule: b.rule, reason: b.reason };
+}
+
+function safeClose(h: ClaudeQueryHandle | undefined, ac?: AbortController): void {
+  try {
+    h?.close();
+  } catch {
+    // đã đóng — đường cuối: abortController
+    ac?.abort();
+  }
+}
 
 export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentProvider {
   const query: ClaudeQueryFn = opts.query ?? (sdkQuery as ClaudeQueryFn);
@@ -77,8 +133,7 @@ async function fetchModels(query: ClaudeQueryFn, env: Readonly<Record<string, st
 }
 
 function pickEnv(env: Readonly<Record<string, string | undefined>>, opts: ClaudeProviderOptions): Record<string, string> {
-  const keep = new Set(['PATH', 'HOME', 'USERPROFILE', 'LANG', 'TEMP', 'TMP', ...CLAUDE_AUTH_ENV, ...(opts.envAllow ?? [])].map((k) => k.toUpperCase()));
-  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && keep.has(e[0].toUpperCase())));
+  return pickAgentEnv(env, [...CLAUDE_AUTH_ENV, ...(opts.envAllow ?? [])]);
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -109,11 +164,22 @@ async function* runClaude(
   env: Readonly<Record<string, string | undefined>>,
   opts: ClaudeProviderOptions,
 ): AsyncGenerator<AgentEvent> {
-  const st = newTurnState(input.outputSchema !== undefined, { resumed: input.resumeSessionId !== undefined });
-  const pending: AgentEvent[] = [];
+  const st = newTurnState(input.outputSchema !== undefined);
+  // tool_blocked từ hook có thể tới TRƯỚC assistant message chứa tool_call của nó → giữ lại tới khi call đã phát.
+  const blockedQueue = new BlockedQueue();
   let stderr = '';
   let handle: ClaudeQueryHandle | undefined;
-  const ctl = turnControl(input, () => handle?.close());
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  // Dừng vendor (F06 R8): interrupt() ngay, close() sau thời gian chờ. Lượt vẫn kết thúc ngay cho kernel (untilStopped).
+  const ctl = turnControl(input, () => {
+    const h = handle;
+    if (!h) return;
+    void Promise.resolve()
+      .then(() => h.interrupt?.())
+      .catch(() => undefined);
+    closeTimer = setTimeout(() => safeClose(h, ctl.controller), opts.stopGraceMs ?? STOP_GRACE_MS);
+    closeTimer.unref?.();
+  });
   let failure: string | undefined;
   try {
     if (!ctl.reason()) {
@@ -121,19 +187,17 @@ async function* runClaude(
         abortController: ctl.controller,
         onBlocked: (b) => {
           st.blocked.add(b.id);
-          pending.push({ type: 'tool_blocked', ...b });
+          blockedQueue.push(b);
         },
         stderr: (s) => (stderr = (stderr + s).slice(-STDERR_TAIL)),
         env,
         envAllow: opts.envAllow ?? [],
-        ...(opts.guard ? { guard: opts.guard } : {}),
         ...(opts.pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable: opts.pathToClaudeCodeExecutable } : {}),
       });
       handle = query({ prompt: input.prompt, options });
       for await (const msg of untilStopped(handle, ctl)) {
         const events = mapMessage(msg, st);
-        yield* pending.splice(0);
-        yield* events;
+        yield* blockedQueue.after(events);
         if (st.terminal) break;
       }
     }
@@ -141,15 +205,13 @@ async function* runClaude(
     if (!ctl.reason()) failure = `claude: ${e instanceof Error ? e.message : String(e)}${stderr ? `\n${stderr.trim()}` : ''}`;
   } finally {
     ctl.dispose();
-    try {
-      handle?.close();
-    } catch {
-      // đã đóng
+    if (!ctl.reason()) {
+      clearTimeout(closeTimer);
+      safeClose(handle, ctl.controller);
     }
   }
-  yield* pending.splice(0);
-  const usage = turnUsage(st);
-  if (usage) yield usage;
+  yield* blockedQueue.flush();
+  yield* finalUsageEvents(st);
   const why = ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `claude: hết ${input.limits.timeoutMin} phút` : 'claude: aborted');
   else if (failure !== undefined) yield classified(failure, st);

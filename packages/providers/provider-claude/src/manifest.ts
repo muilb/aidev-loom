@@ -1,5 +1,5 @@
 // Manifest, model tĩnh dự phòng và ánh xạ tool profile của Claude (01 §3.3, 02 §7.1).
-import type { Effort, ModelInfo, ProviderManifest, ToolProfile } from '@aidev/contracts';
+import type { Effort, ModelInfo, ProviderManifest, ProviderToolProfile } from '@aidev/contracts';
 
 /** Biến xác thực của Claude Code (02 §5: được vào env của process agent). Chỉ đọc sự có mặt, không đọc giá trị. */
 export const CLAUDE_AUTH_ENV: readonly string[] = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'];
@@ -8,7 +8,7 @@ export const CLAUDE_MANIFEST: ProviderManifest = {
   id: 'claude',
   displayName: 'provider.claude',
   roles: ['implementer', 'reviewer', 'planner', 'assistant'],
-  capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, isolationLevels: ['A'] },
+  capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, maxTurns: true, isolationLevels: ['A'] },
   auth: {
     methods: ['cli-login', 'env-key'],
     envKeys: [...CLAUDE_AUTH_ENV],
@@ -28,12 +28,13 @@ export interface ClaudeToolSet {
   disallowedTools: string[];
 }
 
-/** Ánh xạ profile → tập tool Claude. `chat` = như `read-only` (02 §7.1 khi có project). */
-export function claudeToolSet(profile: ToolProfile, platform: NodeJS.Platform = process.platform): ClaudeToolSet {
+/** Ánh xạ profile → tập tool Claude (02 §7.1, ADR-002). `none`: không tool nào trong ngữ cảnh. */
+export function claudeToolSet(profile: ProviderToolProfile, platform: NodeJS.Platform = process.platform): ClaudeToolSet {
   const shell = SHELL_TOOLS.filter((t) => t !== 'PowerShell' || platform === 'win32');
   if (profile === 'workspace-write') {
     return { tools: [...READ_TOOLS, 'Write', 'Edit', ...shell], disallowedTools: [...ALWAYS_OFF] };
   }
+  if (profile === 'none') return { tools: [], disallowedTools: [...READ_TOOLS, ...WRITE_TOOLS, ...SHELL_TOOLS, ...ALWAYS_OFF] };
   return { tools: [...READ_TOOLS], disallowedTools: [...WRITE_TOOLS, ...SHELL_TOOLS, ...ALWAYS_OFF] };
 }
 
@@ -49,14 +50,15 @@ const TIER: Readonly<Record<string, ModelInfo['costTier']>> = {
   'claude-haiku': 'low',
 };
 
-export function claudeModel(id: string, alias: string | undefined, effort: readonly Effort[], contextTokens = 200_000): ModelInfo {
+/** `contextTokens` để trống khi không biết (supportedModels() không trả) — 01 §3.3. */
+export function claudeModel(id: string, alias: string | undefined, effort: readonly Effort[], contextTokens?: number): ModelInfo {
   const family = familyOf(alias ?? id);
   return {
     id,
     ...(alias ? { alias } : {}),
     family,
     // outputFormat json_schema của Claude Code dùng được với mọi model (S3 đo độ tin cậy).
-    capabilities: { structuredOutput: true, effort: [...effort], contextTokens },
+    capabilities: { structuredOutput: true, effort: [...effort], ...(contextTokens ? { contextTokens } : {}) },
     costTier: TIER[family] ?? 'mid',
   };
 }

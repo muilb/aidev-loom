@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AGENT_ENV_FORCED,
   agentError,
   AgentEventSchema,
+  budgetTokens,
+  providerProfile,
+  turnUsage,
   classifyErrorText,
   pickAgentEnv,
   ProviderManifestSchema,
@@ -60,7 +64,11 @@ describe('agent contract — agentError', () => {
 describe('agent contract — pickAgentEnv (02 §5 allowlist)', () => {
   it('chỉ giữ base + biến cho phép, không phân biệt hoa thường', () => {
     const env = { Path: 'p', USERPROFILE: 'u', OPENAI_API_KEY: 'o', ANTHROPIC_API_KEY: 'a', TYPESAFE_API_KEY: 't', X: undefined };
-    expect(pickAgentEnv(env, ['ANTHROPIC_API_KEY'])).toEqual({ Path: 'p', USERPROFILE: 'u', ANTHROPIC_API_KEY: 'a' });
+    expect(pickAgentEnv(env, ['ANTHROPIC_API_KEY'])).toEqual({ Path: 'p', USERPROFILE: 'u', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED });
+    // Biến ép thắng giá trị nguồn (kể cả khác hoa thường).
+    expect(pickAgentEnv({ nodefaultcurrentdirectoryinexepath: '0' }, ['NoDefaultCurrentDirectoryInExePath'])).toEqual({ ...AGENT_ENV_FORCED });
+    // Biến hệ thống Windows không chứa secret (B12).
+    expect(pickAgentEnv({ LOCALAPPDATA: 'l', SystemRoot: 'C:/Windows' }, [])).toMatchObject({ LOCALAPPDATA: 'l', SystemRoot: 'C:/Windows' });
   });
 });
 
@@ -70,7 +78,7 @@ describe('agent contract — schema', () => {
       id: 'gemini-cli',
       displayName: 'provider.gemini',
       roles: ['planner'],
-      capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, isolationLevels: ['A'] },
+      capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
       auth: { methods: ['env-key'], envKeys: ['GEMINI_API_KEY'], loginHint: 'x' },
     };
     expect(ProviderManifestSchema.parse(m).id).toBe('gemini-cli');
@@ -80,12 +88,47 @@ describe('agent contract — schema', () => {
 
   it('event: từ chối mã lỗi lạ và token âm', () => {
     expect(AgentEventSchema.safeParse({ type: 'error', code: 'oops', message: '', retryable: false }).success).toBe(false);
-    expect(AgentEventSchema.safeParse({ type: 'usage', input: -1, output: 0, cacheRead: 0, cacheWrite: 0 }).success).toBe(false);
+    expect(AgentEventSchema.safeParse({ type: 'usage', scope: 'call', input: -1, output: 0, cacheRead: 0, cacheWrite: 0 }).success).toBe(false);
     expect(AgentEventSchema.safeParse({ type: 'done', sdkSessionId: 's', finalText: 'ok', structured: { a: 1 } }).success).toBe(true);
   });
 
   it('bảng yêu cầu vai trò: implementer cần ghi, reviewer cần structured output', () => {
     expect(ROLE_REQUIREMENTS.implementer).toMatchObject({ profile: 'workspace-write', providerWrite: true });
     expect(ROLE_REQUIREMENTS.reviewer.structuredOutput).toBe(true);
+  });
+});
+
+describe('agent contract — usage và profile (02 §5, §7.1, §14.2)', () => {
+  const u = (input: number, output: number, cacheRead = 0, cacheWrite = 0) => ({ input, output, cacheRead, cacheWrite });
+  const call = (x: ReturnType<typeof u>) => ({ type: 'usage' as const, scope: 'call' as const, ...x });
+  const total = (x: ReturnType<typeof u>) => ({ type: 'usage' as const, scope: 'session_total' as const, ...x });
+
+  it('turnUsage: có session_total → trừ mốc, thay tổng tạm các call; mốc mới = session_total', () => {
+    const r = turnUsage([call(u(10, 1)), call(u(20, 2)), total(u(250, 25, 90, 10))], u(100, 10, 0, 10));
+    expect(r.calls).toEqual(u(30, 3));
+    expect(r.total).toEqual(u(150, 15, 90, 0));
+    expect(r.nextBaseline).toEqual(u(250, 25, 90, 10));
+  });
+
+  it('turnUsage: lượt lỗi không có session_total → tổng các call, giữ mốc', () => {
+    const r = turnUsage([call(u(10, 1)), call(u(5, 0, 5))], u(100, 10));
+    expect(r.total).toEqual(u(15, 1, 5));
+    expect(r.nextBaseline).toEqual(u(100, 10));
+  });
+
+  it('budgetTokens: input − 0,9 × cacheRead + output', () => {
+    expect(budgetTokens(u(1000, 100, 800))).toBe(380);
+  });
+
+  it('providerProfile: chat → read-only (có project) / none (không project); profile khác giữ nguyên', () => {
+    expect(providerProfile('chat', true)).toBe('read-only');
+    expect(providerProfile('chat', false)).toBe('none');
+    expect(providerProfile('workspace-write', false)).toBe('workspace-write');
+  });
+
+  it('schema: usage cần scope; compacted; mã max_turns không thử lại', () => {
+    expect(AgentEventSchema.safeParse({ type: 'usage', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }).success).toBe(false);
+    expect(AgentEventSchema.safeParse({ type: 'compacted', trigger: 'auto', preTokens: 10, postTokens: 2 }).success).toBe(true);
+    expect(agentError('max_turns', 'x').retryable).toBe(false);
   });
 });

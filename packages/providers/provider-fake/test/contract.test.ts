@@ -9,11 +9,19 @@ const TRANSCRIPT: AgentEvent[] = [
   { type: 'text', text: 'Đọc file' },
   { type: 'tool_call', id: 't1', name: 'Read', input: { file_path: 'README.md' } },
   { type: 'tool_result', id: 't1', ok: true, summary: '12 dòng' },
-  { type: 'usage', input: 120, output: 30, cacheRead: 100, cacheWrite: 0 },
+  { type: 'usage', scope: 'call', input: 120, output: 30, cacheRead: 100, cacheWrite: 0 },
   { type: 'done', sdkSessionId: 'fake-1', finalText: 'OK' },
 ];
 
 const fake = (script: FakeStep[]) => createFakeProvider({ script });
+
+/** Lượt có session_total cộng dồn (như provider thật). */
+const sessionTurn = (u: { input: number; output: number; cacheRead: number; cacheWrite: number }): FakeStep[] =>
+  scriptFromTranscript([
+    { type: 'usage', scope: 'call', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+    { type: 'usage', scope: 'session_total', ...u },
+    { type: 'done', sdkSessionId: 'fake-s', finalText: 'OK' },
+  ]);
 
 const harness: ContractHarness = {
   label: 'fake',
@@ -54,6 +62,13 @@ const harness: ContractHarness = {
       network: false,
     });
   },
+  maxTurns: () => ({ provider: fake([{ kind: 'fail', message: 'max turns', code: 'max_turns' }]) }),
+  guarded: () => ({ provider: fake(scriptFromTranscript(TRANSCRIPT)) }),
+  resume: () => ({
+    first: { provider: fake(sessionTurn({ input: 100, output: 10, cacheRead: 0, cacheWrite: 80 })) },
+    second: { provider: fake(sessionTurn({ input: 250, output: 25, cacheRead: 90, cacheWrite: 80 })), input: { resumeSessionId: 'fake-s' } },
+    expectSecond: { input: 150, output: 15, cacheRead: 90, cacheWrite: 0 },
+  }),
   structured: () => ({
     provider: fake([{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: '{"ok":true}', structured: { ok: true } } }]),
     schema: { type: 'object' },

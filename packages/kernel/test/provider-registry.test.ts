@@ -18,7 +18,7 @@ function stub(id: string, over: Partial<ProviderManifest> = {}, models: ModelInf
       id,
       displayName: `provider.${id}`,
       roles: ['implementer', 'reviewer', 'planner', 'assistant'],
-      capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, isolationLevels: ['A'] },
+      capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
       auth: { methods: ['env-key'], envKeys: [], loginHint: '' },
       ...over,
     } satisfies ProviderManifest,
@@ -37,7 +37,7 @@ function stub(id: string, over: Partial<ProviderManifest> = {}, models: ModelInf
 
 const writer = () => stub('alpha', {}, [model('alpha-big', 'big', true), model('alpha-small', 'small', false)]);
 const reader = () =>
-  stub('beta', { roles: ['reviewer', 'planner', 'assistant'], capabilities: { write: false, readScope: 'none', resume: true, slashCommands: false, isolationLevels: ['A'] } }, [
+  stub('beta', { roles: ['reviewer', 'planner', 'assistant'], capabilities: { write: false, readScope: 'none', resume: true, slashCommands: false, maxTurns: false, isolationLevels: ['A'] } }, [
     model('beta-1', 'one', true),
   ]);
 
@@ -54,7 +54,7 @@ describe('kernel — ProviderRegistry (01 §3.3, S9)', () => {
 
   it('từ chối manifest tự mâu thuẫn: nhận implementer mà write = false', () => {
     const r = createProviderRegistry();
-    const bad = stub('gamma', { capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, isolationLevels: ['A'] } });
+    const bad = stub('gamma', { capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, maxTurns: false, isolationLevels: ['A'] } });
     expect(() => r.register(bad)).toThrow(/write = false/);
   });
 

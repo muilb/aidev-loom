@@ -15,7 +15,7 @@ export const ECHO_MANIFEST: ProviderManifest = {
   id: 'echo',
   displayName: 'provider.echo',
   roles: ['planner', 'assistant'],
-  capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, isolationLevels: ['A'] },
+  capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
   auth: { methods: ['env-key'], envKeys: ['ECHO_API_KEY'], loginHint: 'Đặt ECHO_API_KEY' },
 };
 
@@ -55,7 +55,7 @@ async function* echoTurn(input: AgentRunInput, delayMs: number): AsyncGenerator<
   const timer = setTimeout(() => ((why ??= 'timeout'), ac.abort()), input.limits.timeoutMin * 60_000);
   if (input.profile === 'workspace-write') {
     clearTimeout(timer);
-    yield { type: 'usage', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    yield { type: 'usage', scope: 'call', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     yield agentError('internal', 'echo: profile workspace-write không được hỗ trợ');
     return;
   }
@@ -69,10 +69,10 @@ async function* echoTurn(input: AgentRunInput, delayMs: number): AsyncGenerator<
       out++;
       yield { type: 'text', text: w };
     }
-    yield { type: 'usage', input: words.length, output: out, cacheRead: 0, cacheWrite: 0 };
+    yield { type: 'usage', scope: 'call', input: words.length, output: out, cacheRead: 0, cacheWrite: 0 };
     yield why ? agentError(why, `echo: ${why}`) : { type: 'done', sdkSessionId: 'echo-session', finalText: words.join(' ') };
   } catch (e) {
-    yield { type: 'usage', input: words.length, output: out, cacheRead: 0, cacheWrite: 0 };
+    yield { type: 'usage', scope: 'call', input: words.length, output: out, cacheRead: 0, cacheWrite: 0 };
     const msg = e instanceof Error ? e.message : String(e);
     yield agentError(classifyErrorText(msg), `echo: ${msg}`);
   } finally {

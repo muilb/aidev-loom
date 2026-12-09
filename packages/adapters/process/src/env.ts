@@ -1,53 +1,15 @@
 // Env của process con: allowlist (02 §5, 02 §6.3), không phải loại trừ. Spike S6 — ADR-006.
 
-/**
- * Allowlist cơ bản. 02 §5 chỉ liệt kê PATH, HOME/USERPROFILE, LANG, TEMP/TMP; phần còn lại là biến hệ thống
- * Windows không chứa secret mà công cụ thường cần (SystemRoot, PATHEXT, APPDATA…) — xem "Đề xuất đổi spec" S6.
- */
-export const BASE_ENV_ALLOWLIST: readonly string[] = [
-  'PATH',
-  'PATHEXT',
-  'HOME',
-  'USERPROFILE',
-  'HOMEDRIVE',
-  'HOMEPATH',
-  'LANG',
-  'TEMP',
-  'TMP',
-  'SystemRoot',
-  'SystemDrive',
-  'windir',
-  'ComSpec',
-  'APPDATA',
-  'LOCALAPPDATA',
-  'ProgramData',
-  'ProgramFiles',
-  'ProgramFiles(x86)',
-  'ProgramW6432',
-  'CommonProgramFiles',
-  'CommonProgramFiles(x86)',
-  'CommonProgramW6432',
-  'NUMBER_OF_PROCESSORS',
-  'PROCESSOR_ARCHITECTURE',
-  'OS',
-];
+import { AGENT_ENV_BASE, AGENT_ENV_FORCED } from '@aidev/contracts';
+
+/** Allowlist cơ bản (02 §5) — một nguồn duy nhất ở contracts. */
+export const BASE_ENV_ALLOWLIST: readonly string[] = AGENT_ENV_BASE;
 
 /**
- * Luôn đặt cho process con:
- * - `NoDefaultCurrentDirectoryInExePath=1`: cmd.exe (và mọi process gọi `NeedCurrentDirectoryForExePathW`)
- *   không tìm lệnh trong thư mục hiện tại (01 §6.3).
- * - `GIT_CONFIG_COUNT/KEY/VALUE`: git trong process agent / check không tự gc giữa lúc engine ghi (02 §14.1).
- * - `GIT_TERMINAL_PROMPT=0`: không bao giờ chờ nhập mật khẩu.
+ * Luôn đặt cho process con (02 §5, ADR-006): `NoDefaultCurrentDirectoryInExePath=1` (01 §6.3), git không tự gc
+ * (02 §14.1), `GIT_TERMINAL_PROMPT=0`.
  */
-export const FORCED_ENV: Readonly<Record<string, string>> = {
-  NoDefaultCurrentDirectoryInExePath: '1',
-  GIT_TERMINAL_PROMPT: '0',
-  GIT_CONFIG_COUNT: '2',
-  GIT_CONFIG_KEY_0: 'gc.auto',
-  GIT_CONFIG_VALUE_0: '0',
-  GIT_CONFIG_KEY_1: 'maintenance.auto',
-  GIT_CONFIG_VALUE_1: 'false',
-};
+export const FORCED_ENV: Readonly<Record<string, string>> = AGENT_ENV_FORCED;
 
 export interface ChildEnvOptions {
   passEnv?: readonly string[] | undefined;

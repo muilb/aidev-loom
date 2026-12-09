@@ -9,7 +9,7 @@ const SECRET = ['sk', 'proj', 'E'.repeat(40)].join('-');
 
 const harness: ContractHarness = {
   label: 'echo (provider thứ ba)',
-  input: (over = {}) => ({ cwd: '.', prompt: 'xin chào bạn', model: 'echo-1', profile: 'chat', limits: { maxTurns: 1, timeoutMin: 1 }, ...over }),
+  input: (over = {}) => ({ cwd: '.', prompt: 'xin chào bạn', model: 'echo-1', profile: 'none', limits: { maxTurns: 1, timeoutMin: 1 }, ...over }),
   basic: () => ({ provider: createEchoProvider(), expectUsage: { input: 3, output: 3, cacheRead: 0, cacheWrite: 0 }, expectText: /^xin chào bạn$/ }),
   hanging: () => ({ provider: createEchoProvider({ delayMs: 60_000 }) }),
   errors: () => [

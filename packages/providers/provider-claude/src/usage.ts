@@ -1,40 +1,34 @@
-// Usage của một lượt Claude (02 §5, F06 R4) — đo thật ở S9:
+// Usage của một lượt Claude (02 §5) — đo thật ở S9:
 // - message stream lặp `message.id`, `usage` trên các bản lặp chưa chốt → mỗi id giữ bản MỚI NHẤT, cộng một lần;
-// - `result.usage` chỉ có vòng chính; `result.modelUsage` gồm cả lời gọi phụ (~1,2k token input mỗi lượt ở 0.3.337)
-//   nhưng CỘNG DỒN qua resume → chỉ dùng khi lượt không resume (xem đề xuất đổi spec S9).
-// Phát dần: một event `usage` mỗi khi tổng tăng (F06 R4 "gửi usage sau mỗi message"), event cuối chốt phần còn lại.
-import type { UsageEvent } from '@aidev/contracts';
+//   phát dần phần tăng dưới dạng `usage {scope: 'call'}` để kernel ép budget giữa lượt (INV-09);
+// - cuối lượt: đúng một `usage {scope: 'session_total'}` từ `result.modelUsage` = tổng CỘNG DỒN của phiên SDK
+//   (gồm lời gọi phụ như nén). Kernel trừ mốc theo `sdkSessionId` (`turnUsage` trong contracts); provider không giữ
+//   trạng thái giữa các lượt.
+import { ZERO_USAGE, type Usage4, type UsageEvent } from '@aidev/contracts';
 
-export interface Usage4 {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
-
-const ZERO: Usage4 = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+export type { Usage4 };
 
 export interface UsageTracker {
   /** message.id → usage mới nhất của message đó. */
   byId: Map<string, Usage4>;
-  /** Tổng đã phát ra qua các event `usage`. */
+  /** Tổng `call` đã phát. */
   sent: Usage4;
   emitted: boolean;
+  /** `result.modelUsage` cộng mọi model (cộng dồn cả phiên). */
+  session?: Usage4;
+  /** `result.usage` (chỉ vòng chính của lượt) — dùng khi không có modelUsage. */
   resultUsage?: Usage4;
-  modelUsage?: Usage4;
-  /** Lượt resume: modelUsage cộng dồn cả phiên cũ → không dùng. */
-  resumed: boolean;
 }
 
-export function newUsageTracker(resumed: boolean): UsageTracker {
-  return { byId: new Map(), sent: { ...ZERO }, emitted: false, resumed };
+export function newUsageTracker(): UsageTracker {
+  return { byId: new Map(), sent: { ...ZERO_USAGE }, emitted: false };
 }
 
 function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
 }
 
-/** Usage Anthropic → quy ước contract: `input` gồm cả phần cache đọc / ghi. */
+/** Usage Anthropic → quy ước contract: `input` gồm cả phần cache đọc / ghi (Anthropic báo riêng). */
 export function toUsage4(u: unknown): Usage4 {
   const r = (u ?? {}) as Record<string, unknown>;
   const cacheRead = num(r['cache_read_input_tokens']);
@@ -44,8 +38,8 @@ export function toUsage4(u: unknown): Usage4 {
 
 /** Cộng `result.modelUsage` của mọi model. */
 export function fromModelUsage(mu: unknown): Usage4 | undefined {
-  if (!mu || typeof mu !== 'object') return undefined;
-  const sum = { ...ZERO };
+  if (!mu || typeof mu !== 'object' || Object.keys(mu).length === 0) return undefined;
+  const sum = { ...ZERO_USAGE };
   for (const v of Object.values(mu as Record<string, Record<string, unknown>>)) {
     const cr = num(v['cacheReadInputTokens']);
     const cw = num(v['cacheCreationInputTokens']);
@@ -62,13 +56,13 @@ function add(a: Usage4, b: Usage4): Usage4 {
 }
 
 function dedupTotal(t: UsageTracker): Usage4 {
-  let sum = { ...ZERO };
+  let sum = { ...ZERO_USAGE };
   for (const u of t.byId.values()) sum = add(sum, u);
   return sum;
 }
 
-/** Phần tăng so với đã phát; undefined nếu không tăng. */
-function delta(t: UsageTracker, target: Usage4, force: boolean): UsageEvent | undefined {
+/** Phần tăng so với đã phát (scope `call`); undefined nếu không tăng và không bắt buộc. */
+function callDelta(t: UsageTracker, target: Usage4, force: boolean): UsageEvent | undefined {
   const d = {
     input: Math.max(0, target.input - t.sent.input),
     output: Math.max(0, target.output - t.sent.output),
@@ -80,20 +74,29 @@ function delta(t: UsageTracker, target: Usage4, force: boolean): UsageEvent | un
   if (!force && d.input + d.output === 0) return undefined;
   t.sent = add(t.sent, d);
   t.emitted = true;
-  return { type: 'usage', ...d };
+  return { type: 'usage', scope: 'call', ...d };
 }
 
 /** Sau mỗi assistant message: phát phần tăng (nếu có). */
 export function progressUsage(t: UsageTracker): UsageEvent | undefined {
-  return delta(t, dedupTotal(t), false);
+  return callDelta(t, dedupTotal(t), false);
 }
 
-/** Cuối lượt: chốt theo modelUsage (lượt mới) hoặc result.usage; luôn phát ít nhất một event mỗi lượt. */
-export function finalUsage(t: UsageTracker): UsageEvent | undefined {
+/**
+ * Cuối lượt:
+ * - có `modelUsage` → chốt phần `call` còn thiếu theo `result.usage`, rồi phát `session_total`;
+ * - không có (lượt lỗi, không có result) → chỉ phát `call` (ít nhất một event mỗi lượt, 02 §5).
+ */
+export function finalUsage(t: UsageTracker): UsageEvent[] {
   const dedup = dedupTotal(t);
-  let target = dedup;
-  if (t.resultUsage) target = t.byId.size === 0 ? t.resultUsage : { ...dedup, output: Math.max(dedup.output, t.resultUsage.output) };
-  const mu = t.modelUsage;
-  if (mu && !t.resumed && mu.input + mu.output >= target.input + target.output) target = mu;
-  return delta(t, target, !t.emitted);
+  const target = t.resultUsage
+    ? t.byId.size === 0
+      ? t.resultUsage
+      : { ...dedup, output: Math.max(dedup.output, t.resultUsage.output) }
+    : dedup;
+  const out: UsageEvent[] = [];
+  const call = callDelta(t, target, !t.emitted && !t.session);
+  if (call) out.push(call);
+  if (t.session) out.push({ type: 'usage', scope: 'session_total', ...t.session });
+  return out;
 }

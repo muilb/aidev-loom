@@ -42,12 +42,12 @@ export interface ClaudeTurnState {
   now: () => number;
 }
 
-export function newTurnState(wantStructured: boolean, opts: { resumed?: boolean; now?: () => number } = {}): ClaudeTurnState {
-  return { usage: newUsageTracker(opts.resumed ?? false), blocked: new Set(), wantStructured, now: opts.now ?? Date.now };
+export function newTurnState(wantStructured: boolean, opts: { now?: () => number } = {}): ClaudeTurnState {
+  return { usage: newUsageTracker(), blocked: new Set(), wantStructured, now: opts.now ?? Date.now };
 }
 
-/** Event usage chốt cuối lượt (có thể undefined nếu đã phát đủ). */
-export function turnUsage(st: ClaudeTurnState): UsageEvent | undefined {
+/** Event usage chốt cuối lượt: phần `call` còn thiếu (nếu có) + `session_total` (nếu có result.modelUsage). */
+export function finalUsageEvents(st: ClaudeTurnState): UsageEvent[] {
   return finalUsage(st.usage);
 }
 
@@ -121,7 +121,7 @@ function onRateLimit(msg: Extract<SDKMessage, { type: 'rate_limit_event' }>, st:
 function onResult(msg: Extract<SDKMessage, { type: 'result' }>, st: ClaudeTurnState): void {
   st.usage.resultUsage = toUsage4(msg.usage);
   const mu = fromModelUsage(msg.modelUsage);
-  if (mu) st.usage.modelUsage = mu;
+  if (mu) st.usage.session = mu;
   if (msg.subtype === 'success' && !msg.is_error) {
     const structured = msg.structured_output;
     if (st.wantStructured && structured === undefined) {
@@ -142,8 +142,8 @@ function onResult(msg: Extract<SDKMessage, { type: 'result' }>, st: ClaudeTurnSt
 
 function resultError(subtype: string, text: string, st: ClaudeTurnState, startup?: string): AgentEventOf<'error'> {
   if (subtype === 'error_max_structured_output_retries') return agentError('schema', text);
-  // 02 §5 chưa có mã cho "hết maxTurns": tạm dùng `timeout` (hết giới hạn của lượt) — xem đề xuất đổi spec S9.
-  if (subtype === 'error_max_turns') return agentError('timeout', text);
+  // F06 R12: `error_max_turns` → `max_turns` (không thử lại). SDK còn ném lỗi sau message result — runClaude bỏ qua.
+  if (subtype === 'error_max_turns') return agentError('max_turns', text);
   if (startup && /^(org_|gateway_|consumer_terms|oauth)/.test(startup)) return agentError('auth', `${text} (${startup})`);
   return classified(text, st);
 }
@@ -153,6 +153,17 @@ export function classified(text: string, st: ClaudeTurnState): AgentEventOf<'err
   const byText = classifyErrorText(text);
   const code = st.hint && st.hint.code !== 'internal' ? st.hint.code : byText;
   return agentError(code, text, code === 'rate_limited' ? st.hint?.retryAfterMs : undefined);
+}
+
+/** `compact_boundary` → `compacted` (02 §5, F06 R16). */
+function compacted(m: { trigger: 'manual' | 'auto'; pre_tokens: number; post_tokens?: number; duration_ms?: number }): AgentEvent {
+  return {
+    type: 'compacted',
+    trigger: m.trigger,
+    preTokens: Math.max(0, Math.round(m.pre_tokens)),
+    ...(m.post_tokens !== undefined ? { postTokens: Math.max(0, Math.round(m.post_tokens)) } : {}),
+    ...(m.duration_ms !== undefined ? { durationMs: Math.max(0, Math.round(m.duration_ms)) } : {}),
+  };
 }
 
 /** Một message → các event không kết thúc. Event kết thúc được giữ trong `st.terminal`. */
@@ -172,6 +183,7 @@ export function mapMessage(msg: SDKMessage, st: ClaudeTurnState): AgentEvent[] {
       onResult(msg, st);
       return [];
     case 'system':
+      if (msg.subtype === 'compact_boundary') return [compacted(msg.compact_metadata)];
       if (msg.subtype === 'api_retry' && msg.error) st.hint = { code: ASSISTANT_ERROR[msg.error] ?? 'transient', text: msg.error };
       if (msg.subtype === 'permission_denied') {
         if (st.blocked.has(msg.tool_use_id)) return []; // đã báo từ hook PreToolUse

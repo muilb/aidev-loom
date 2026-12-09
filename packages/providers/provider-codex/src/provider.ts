@@ -114,10 +114,10 @@ export function buildCodexClientOptions(input: AgentRunInput, opts: CodexProvide
   };
 }
 
-export function buildThreadOptions(input: AgentRunInput): ThreadOptions {
+export function buildThreadOptions(input: AgentRunInput, cwd: string = input.cwd): ThreadOptions {
   return {
     ...CODEX_SANDBOX,
-    workingDirectory: input.cwd,
+    workingDirectory: cwd,
     // Engine quyết định cwd (worktree hoặc thư mục project / tạm cho chat) — không cần Codex kiểm git.
     skipGitRepoCheck: true,
     model: input.model,
@@ -134,10 +134,13 @@ async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: 
   }
   const ctl = turnControl(input);
   let thrown: string | undefined;
+  // Profile `none` (02 §7.1): read-only trong thư mục trống riêng — không thấy file nào của project.
+  const emptyDir = input.profile === 'none' ? fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-codex-none-')) : undefined;
+  // persistSession: Codex SDK không tắt được ghi phiên (S9) — kernel dọn bằng `codex delete --force <threadId>` (F06 R17).
   try {
     if (!ctl.reason()) {
       const client = (opts.codex ?? ((o: CodexOptions) => new Codex(o)))(buildCodexClientOptions(input, opts, env));
-      const thread = input.resumeSessionId ? client.resumeThread(input.resumeSessionId, buildThreadOptions(input)) : client.startThread(buildThreadOptions(input));
+      const thread = input.resumeSessionId ? client.resumeThread(input.resumeSessionId, buildThreadOptions(input, emptyDir)) : client.startThread(buildThreadOptions(input, emptyDir));
       const { events } = await thread.runStreamed(input.prompt, {
         signal: ctl.controller.signal,
         ...(input.outputSchema ? { outputSchema: input.outputSchema } : {}),
@@ -151,6 +154,7 @@ async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: 
     if (!ctl.reason()) thrown = `codex: ${e instanceof Error ? e.message : String(e)}${st.lastStreamError ? ` (stream: ${st.lastStreamError})` : ''}`;
   } finally {
     ctl.dispose();
+    if (emptyDir) fs.rmSync(emptyDir, { recursive: true, force: true });
   }
   yield codexTurnUsage(st);
   const why = ctl.reason();
