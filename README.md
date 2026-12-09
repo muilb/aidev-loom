@@ -56,5 +56,7 @@ CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 
 Đề xuất đổi spec: `docs/spec-change-proposals.md`. Approver shadow: `.approver/`, `scripts/approver/`,
 `.github/workflows/approver-shadow.yml`, `docs/approvals.log.md`. CI xanh trên GitHub (`windows-latest`, 2026-12-09): `ci` (mọi cổng) và `e2e` (Playwright trên bản đóng gói) —
-repo https://github.com/muilb/aidev-loom. Tiêu chí thoát Phase 0 (README §5 của spec) đã đạt; `trace-check` trong CI
-đang bỏ qua vì `docs/v2` chưa chuyển sang repo này.
+repo https://github.com/muilb/aidev-loom. Tiêu chí thoát Phase 0 (README §5 của spec) đã đạt.
+
+Spec v2 nằm trong repo này: `docs/v2` (chuyển từ repo `aidev` ngày 2026-12-09). Nội dung `docs/v2` chỉ phiên spec sửa,
+Owner duyệt; `trace-check` đọc spec ở đây và fail nếu thiếu thư mục.

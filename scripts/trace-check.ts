@@ -1,9 +1,9 @@
-// scripts/trace-check — 03 §2 (khung Phase 0).
+// scripts/trace-check — 03 §2.
 // - Mọi AC của feature `approved` và mọi INV trong 02 §15 phải có ≥ 1 test có tên chứa ID.
 // - Mọi ID trong tên test phải trỏ tới AC / INV tồn tại.
-// Phase 0 (chưa có code feature): mặc định chỉ BÁO thiếu test, chỉ FAIL khi test trỏ tới ID không tồn tại.
-// Bật `--strict` (từ Phase 1) để fail cả khi thiếu test.
-// Nguồn spec: `--spec-dir <dir>` | env AIDEV_SPEC_DIR | `docs/v2`. Không tìm thấy → bỏ qua có thông báo.
+// Mặc định: FAIL khi test trỏ tới ID không tồn tại; chỉ BÁO AC/INV thiếu test (code feature chưa xong).
+// Bật `--strict` để fail cả khi thiếu test (lộ trình bật: kế hoạch Phase 1).
+// Nguồn spec: `--spec-dir <dir>` | env AIDEV_SPEC_DIR | `docs/v2` (spec nằm trong repo từ 2026-12-09). Không tìm thấy → FAIL.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,8 +80,8 @@ function main(argv: string[]): void {
   const strict = argv.includes('--strict');
   const specDir = path.resolve(root, argValue(argv, '--spec-dir') ?? process.env.AIDEV_SPEC_DIR ?? 'docs/v2');
   if (!fs.existsSync(specDir)) {
-    console.log(`⚠ trace-check: không thấy thư mục spec ${specDir} — bỏ qua (Phase 0: docs/v2 chưa chuyển sang repo này).`);
-    return;
+    console.error(`✘ trace-check: không thấy thư mục spec ${specDir} (spec phải nằm trong repo, mặc định docs/v2).`);
+    process.exit(1);
   }
   const spec = loadSpec(specDir);
   const tests = new Map<string, string[]>();
@@ -98,7 +98,7 @@ function main(argv: string[]): void {
     (strict ? console.error : console.log)(msg);
   }
   if (r.dangling.length || (strict && missing.length)) process.exit(1);
-  console.log(strict ? '✔ trace-check xanh (strict)' : '✔ trace-check xanh (chế độ Phase 0: chỉ báo thiếu)');
+  console.log(strict ? '✔ trace-check xanh (strict)' : '✔ trace-check xanh (chỉ báo thiếu test, chưa strict)');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
