@@ -45,7 +45,7 @@ CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 |---|---|---|
 | S1 đóng gói SDK trong utilityProcess (+ đo F06 §4.3) | `docs/spikes/S1-electron-sdk-packaging.md` | ADR-001 (accepted) |
 | S2 hook PreToolUse trên Windows | `docs/spikes/S2-pretooluse-windows.md` | ADR-002 (accepted) |
-| S3 structured output reviewer | `docs/spikes/S3-structured-output.md` | ADR-003 (proposed) |
+| S3 structured output reviewer | `docs/spikes/S3-structured-output.md` | ADR-003 (accepted) |
 | S4 slash command / skill của repo | `docs/spikes/S4-slash-commands-skills.md` | ADR-004 (accepted) |
 | S5 SQLite | `docs/spikes/S5-sqlite.md` | ADR-005 (accepted) |
 | S6 process + git trên Windows | `docs/spikes/S6-windows-process-git.md` | ADR-006 (accepted) |

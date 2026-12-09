@@ -1,5 +1,5 @@
 # ADR-003 — Structured output của reviewer: schema tập con strict, engine validate lại, thử lại 1 lần
-Trạng thái: proposed      Ngày: 2026-12-09
+Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
 
 ## Bối cảnh
 F07 R2 bắt reviewer trả kết quả qua structured output: `outputFormat` của Claude Agent SDK và `outputSchema` của Codex SDK. Lý do là PoC từng dò JSON trong text và bị "khối JSON đầu tiên thắng". Spike S3 ([ghi chú](../spikes/S3-structured-output.md), 123 lượt thật) cho thấy hai SDK xử lý structured output rất khác nhau:
