@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/spike-s10",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike S10 — đo Jev thật (contract, độ trễ, token, độ chính xác, thiên lệch thứ tự, lỗi). Gọi mạng thật, tốn token.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "probe": "node src/probe.ts",
+    "eval": "node src/eval.ts",
+    "errors": "node src/errors.ts"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/decision-jev": "workspace:*"
+  }
+}
