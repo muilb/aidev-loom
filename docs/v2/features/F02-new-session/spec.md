@@ -1,5 +1,5 @@
 # F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
 
 ## 1. Mục tiêu
 Tạo session nhanh:
@@ -52,7 +52,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Tạo xong → mở session (F03) và chọn nó trong sidebar. Workflow chạy tự động theo snapshot.
 - R9. **Tiêu đề session** mặc định:
   - dòng đầu của yêu cầu, cắt 60 ký tự;
-  - không có yêu cầu → tiêu đề workflow + tham số chính.
+  - không có yêu cầu → `<tiêu đề workflow> — <tham số chính>`, cắt 60 ký tự. **Tham số chính** = tham số `required` đầu tiên theo thứ tự khai báo; không có → tham số đầu tiên đang có giá trị; giá trị `list` nối bằng ", "; không có tham số nào có giá trị → chỉ tiêu đề workflow.
 
   Đổi được ngay trong hộp thoại hoặc sau này (F01).
 - R10. **Gợi ý workflow bằng Jev** (phase 3, khi project bật Jev và bật "Gợi ý workflow", F12):
@@ -85,7 +85,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   - `workflow.list({projectId})` → `[{id, title, description, source, stepCount, input, params, overridden}]`
   - `workflow.get({id, projectId})`
   - `workflow.preview({id, projectId, params})` → bước, agent đã resolve, budget, mức cô lập.
-- Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}})` → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
+- Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}, budget?: {tokens?, turns?, minutes?}})` (`budget` có trong contract từ Phase 1, engine validate ≤ trần app; ô nhập ở R6b từ Phase 2) → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
 - Validate tham số là hàm thuần trong `contracts` (`validateSessionInput(workflow, {request, params})`), dùng chung UI + engine + CLI.
 - CLI: `aidev-cli run <workflowId> --project <path> --request "…" --param key=value` (cho test, CI).
 
