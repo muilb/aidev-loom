@@ -25,3 +25,4 @@ export * from './session-input.ts';
 export * from './shortcuts.ts';
 export * from './api/trust.ts';
 export * from './audit.ts';
+export * from './client.ts';
