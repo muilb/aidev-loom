@@ -226,14 +226,16 @@ describe('provider-claude — riêng', () => {
     expect((await broken.listModels()).map((m) => m.id)).toEqual(['opus', 'sonnet', 'haiku']);
   });
 
-  it('authStatus: không tốn token, không đọc nội dung file', async () => {
-    expect(claudeAuthStatus({ ANTHROPIC_API_KEY: 'x' }, CWD)).toMatchObject({ state: 'ok', method: 'env-key' });
-    expect(claudeAuthStatus({}, path.join(CWD, 'nope'))).toMatchObject({ state: 'missing' });
+  it('AC-12-41: authStatus không tốn token, không đọc nội dung file, không có câu chữ cứng', async () => {
+    expect(claudeAuthStatus({ ANTHROPIC_API_KEY: 'x' }, CWD)).toEqual({ state: 'ok', method: 'env-key', detail: 'ANTHROPIC_API_KEY' });
+    // AC-12-41: không câu chữ cứng — hướng dẫn đăng nhập do UI dịch từ manifest.auth.loginHintKey + loginCommand.
+    expect(claudeAuthStatus({}, path.join(CWD, 'nope'))).toEqual({ state: 'missing' });
+    expect(createClaudeProvider().manifest.auth).toMatchObject({ loginHintKey: 'provider.claude.loginHint', loginCommand: 'claude' });
     const home = fs.mkdtempSync(path.join(FIXTURE_DIR, '..', 'tmp-home-'));
     try {
       fs.mkdirSync(path.join(home, '.claude'));
       fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), '{}');
-      expect(claudeAuthStatus({}, home)).toMatchObject({ state: 'ok', method: 'cli-login' });
+      expect(claudeAuthStatus({}, home)).toEqual({ state: 'ok', method: 'cli-login' });
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }

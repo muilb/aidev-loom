@@ -149,13 +149,17 @@ export function toModelInfo(m: SdkModelInfo): ModelInfo | undefined {
   return claudeModel(id, m.value !== id ? m.value : undefined, effort);
 }
 
-/** Không tốn token: chỉ xem biến môi trường có mặt và file đăng nhập có tồn tại (không đọc nội dung). */
+/**
+ * Không tốn token: chỉ xem biến môi trường có mặt và file đăng nhập có tồn tại (không đọc nội dung). Không có câu chữ
+ * cứng (NFR-10, 01 §3.3): `detail` chỉ là tên biến env (nguyên văn); hướng dẫn đăng nhập do UI dịch từ
+ * `manifest.auth.loginHintKey` kèm `loginCommand` (AC-12-41).
+ */
 export function claudeAuthStatus(env: Readonly<Record<string, string | undefined>>, home: string): AuthStatus {
   const key = CLAUDE_AUTH_ENV.find((k) => (env[k] ?? '').trim() !== '');
-  if (key) return { state: 'ok', method: 'env-key', detail: `${key} đã đặt (không hiển thị giá trị)` };
+  if (key) return { state: 'ok', method: 'env-key', detail: key };
   const dir = env['CLAUDE_CONFIG_DIR']?.trim() || path.join(home, '.claude');
-  if (fs.existsSync(path.join(dir, '.credentials.json'))) return { state: 'ok', method: 'cli-login', detail: 'Có đăng nhập Claude Code' };
-  return { state: 'missing', detail: 'Chạy `claude` rồi đăng nhập, hoặc đặt ANTHROPIC_API_KEY.' };
+  if (fs.existsSync(path.join(dir, '.credentials.json'))) return { state: 'ok', method: 'cli-login' };
+  return { state: 'missing' };
 }
 
 async function* runClaude(

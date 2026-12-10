@@ -170,8 +170,9 @@ describe('provider-codex — riêng', () => {
     expect(toModelInfo({ slug: 'x', supported_in_api: false })).toBeUndefined();
   });
 
-  it('authStatus: env key, CODEX_HOME/auth.json (chỉ kiểm tồn tại), thiếu', () => {
-    expect(codexAuthStatus({ OPENAI_API_KEY: 'x' }, CWD)).toMatchObject({ state: 'ok', method: 'env-key' });
-    expect(codexAuthStatus({}, path.join(CWD, 'nope'))).toMatchObject({ state: 'missing' });
+  it('AC-12-41: authStatus env key, CODEX_HOME/auth.json (chỉ kiểm tồn tại), thiếu — không có câu chữ cứng', () => {
+    expect(codexAuthStatus({ OPENAI_API_KEY: 'x' }, CWD)).toEqual({ state: 'ok', method: 'env-key', detail: 'OPENAI_API_KEY' });
+    expect(codexAuthStatus({}, path.join(CWD, 'nope'))).toEqual({ state: 'missing' });
+    expect(createCodexProvider().manifest.auth).toMatchObject({ loginHintKey: 'provider.codex.loginHint', loginCommand: 'codex login' });
   });
 });
