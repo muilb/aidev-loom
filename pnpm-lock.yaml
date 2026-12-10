@@ -346,6 +346,9 @@ importers:
 
   packages/engine-host:
     dependencies:
+      '@aidev/adapter-git':
+        specifier: workspace:*
+        version: link:../adapters/git
       '@aidev/adapter-store':
         specifier: workspace:*
         version: link:../adapters/store

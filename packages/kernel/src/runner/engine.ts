@@ -33,8 +33,11 @@ function currentAgent(services: KernelServices, sessionId: string, stepId: strin
 function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publish): SessionEngine {
   const onError = rt.onError ?? (() => {});
   const runner = createRunner({ services, rt, publish, onError });
+  // Tick hoãn (lần đầu + sau event) bị bỏ khi engine đã đóng: DB có thể đã đóng ngay sau `onClose`.
+  let closed = false;
+  const defer = (fn: () => void) => void setImmediate(() => closed || fn());
   const scheduler: Scheduler = createScheduler({
-    services, publish, executorId: rt.executorId, maxParallel: () => rt.settings.maxParallel(), start: (id) => runner.start(id),
+    services, publish, executorId: rt.executorId, maxParallel: () => rt.settings.maxParallel(), start: (id) => runner.start(id), defer,
   });
   const extras = (id: string, stepId: string | null) => {
     const agent = currentAgent(services, id, stepId);
@@ -64,11 +67,12 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
         }
       });
       rt.onClose(() => {
+        closed = true;
         off();
         offRefresh();
         runner.abortAll('shutdown');
       });
-      setImmediate(() => scheduler.tick());
+      defer(() => scheduler.tick());
     },
   };
   return engine;

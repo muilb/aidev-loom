@@ -55,6 +55,27 @@ let app: ElectronApplication;
 let home: string;
 
 const hubStats = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.hubStats());
+type HubStats = Awaited<ReturnType<typeof hubStats>>;
+
+/**
+ * Mốc hub khi UI thật đã ổn định: UI tự subscribe (`sessions`, `slots`…) lúc nạp, nên test chỉ assert theo chênh lệch.
+ * Đứng yên = cùng số liệu qua 3 lần đọc liên tiếp cách nhau 250 ms (tối đa ~15 s).
+ */
+async function stableHubStats(): Promise<HubStats> {
+  let last = await hubStats();
+  let same = 0;
+  for (let i = 0; i < 60 && same < 2; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const now = await hubStats();
+    same = now.engineTopics === last.engineTopics && now.windowSubscriptions === last.windowSubscriptions ? same + 1 : 0;
+    last = now;
+  }
+  return last;
+}
+const plus = (base: HubStats, engineTopics: number, windowSubscriptions: number): HubStats => ({
+  engineTopics: base.engineTopics + engineTopics,
+  windowSubscriptions: base.windowSubscriptions + windowSubscriptions,
+});
 const firstWindow = async (): Promise<Page> => app.firstWindow();
 
 test.beforeAll(async () => {
@@ -174,9 +195,8 @@ test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_f
 
 test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối engine', async () => {
   const win = await firstWindow();
-  // Mốc nền: main tự nghe `slots` / `approvals` cho khay (T-16-10), UI có thể nghe sẵn vài topic.
-  const base = await hubStats();
-  const plus = (t: number, w: number) => ({ engineTopics: base.engineTopics + t, windowSubscriptions: base.windowSubscriptions + w });
+  // Mốc nền: main tự nghe `slots` / `approvals` cho khay (T-16-10), UI nghe sẵn vài topic.
+  const base = await stableHubStats();
   await win.evaluate(
     ([a, b]) => {
       const w = window as unknown as BridgeWindow;
@@ -184,11 +204,12 @@ test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối 
     },
     [SESSION_A, SESSION_B] as const,
   );
-  await expect.poll(hubStats).toEqual(plus(2, 2));
+  // Hai topic mới; SESSION_A nghe hai lần trong cùng cửa sổ vẫn là MỘT đăng ký với hub và MỘT subscribe tới engine.
+  await expect.poll(hubStats).toEqual(plus(base, 2, 2));
   // Bỏ một trong hai lượt nghe SESSION_A: cửa sổ vẫn còn nghe → không huỷ với engine.
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.[0]?.());
   await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}));
-  expect(await hubStats()).toEqual(plus(2, 2));
+  expect(await hubStats()).toEqual(plus(base, 2, 2));
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
   await expect.poll(hubStats).toEqual(base);
 });
@@ -207,8 +228,13 @@ test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng tr�
 });
 
 test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {
+  // UI thật tự subscribe (`sessions`, `slots`, `session:<id>` của cửa sổ phụ…): chỉ assert chênh lệch so với mốc.
+  // Topic thử là một session KHÁC session của cửa sổ phụ, để UI không tự nghe nó.
+  const topic = SESSION_B;
   const main = await firstWindow();
-  const base = await hubStats();
+  const base = await stableHubStats();
+  await main.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  await expect.poll(hubStats).toEqual(plus(base, 1, 1));
   const pagePromise = app.waitForEvent('window');
   await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
   const second = await pagePromise;
@@ -220,13 +246,13 @@ test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; 
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(2);
   // Cửa sổ phụ có bridge đầy đủ, gọi engine qua cùng kết nối.
   expect(await second.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}))).toEqual({ pong: true, apiVersion: 1 });
-  const topic = `session:${SESSION_ID}`;
-  await main.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  // Mốc khi cửa sổ phụ đã nạp xong UI của nó; cửa sổ phụ nghe CÙNG topic → engine không thêm subscribe (NFR-03).
+  const withSecond = await stableHubStats();
   await second.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
-  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 2 });
-  // Đóng cửa sổ phụ chỉ đóng nó (R17); đăng ký của nó được bỏ, cửa sổ chính vẫn nghe.
+  await expect.poll(hubStats).toEqual(plus(withSecond, 0, 1));
+  // Đóng cửa sổ phụ chỉ đóng nó (R17); mọi đăng ký của nó được bỏ, cửa sổ chính vẫn nghe topic.
   await second.close();
-  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 1 });
+  await expect.poll(hubStats).toEqual(plus(base, 1, 1));
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([true]);
   await main.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
   await expect.poll(hubStats).toEqual(base);

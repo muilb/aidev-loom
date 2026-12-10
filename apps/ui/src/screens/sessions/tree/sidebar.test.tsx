@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { TREE_PAGE_ROOTS } from '@aidev/contracts';
+import { cleanup, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { fakeSettings, registerFakeSessions, type FakeTreeStore } from '../fake/engine.ts';
+import { fakeNode, fakeProject } from '../fake/tree.ts';
+import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
+import { SessionSidebar } from './SessionSidebar.tsx';
+
+beforeAll(() => installFakeLayout(8000));
+afterEach(cleanup);
+
+const P = fakeProject(1, 'web-shop');
+
+function setup(store: FakeTreeStore, settings = fakeSettings()) {
+  const engine = createFakeEngine();
+  registerFakeSessions(engine, store, settings);
+  const noop = vi.fn();
+  renderWithEngine(
+    <SessionSidebar
+      selectedSessionId={null}
+      onOpenSession={noop}
+      onOpenChats={noop}
+      onSelectProject={noop}
+      onNewSession={noop}
+      onAddProject={noop}
+      onOpenProjectSettings={noop}
+    />,
+    { engine },
+  );
+  const treeCalls = () => engine.calls.filter((c) => c.name === 'session.tree');
+  return { engine, treeCalls, user: userEvent.setup() };
+}
+
+describe('sidebar: lọc, tìm, Xem thêm (T-01-04)', () => {
+  it('AC-01-05: thư mục 120 session gốc → tải 50, "Xem thêm" tải 50 tiếp; không request nào quá 50 gốc', async () => {
+    const roots = Array.from({ length: 120 }, (_, i) => fakeNode(i + 1, { title: `S${i + 1}` }));
+    const { engine, user } = setup({ chats: 0, loose: [], projects: [{ project: P, roots }] });
+    await screen.findByRole('treeitem', { name: /web-shop/ });
+    const count = () => screen.getAllByRole('treeitem').filter((e) => e.getAttribute('aria-level') === '2' && /S\d+/.test(e.textContent ?? '')).length;
+    expect(count()).toBe(50);
+    await user.click(screen.getByRole('treeitem', { name: 'Xem thêm' }));
+    await waitFor(() => expect(count()).toBe(100));
+    await user.click(screen.getByRole('treeitem', { name: 'Xem thêm' }));
+    await waitFor(() => expect(count()).toBe(120));
+    expect(screen.queryByRole('treeitem', { name: 'Xem thêm' })).toBeNull();
+    const outputs = engine.calls.filter((c) => c.name === 'session.tree');
+    expect(outputs).toHaveLength(3);
+    expect(outputs[1]?.input).toMatchObject({ projectId: P.id, cursor: expect.any(String) });
+    expect(TREE_PAGE_ROOTS).toBe(50);
+  });
+
+  it('F01 R7: nút lọc + ô tìm gửi `filter` / `query` cho engine (engine lọc), kết quả thay cây', async () => {
+    const { treeCalls, user } = setup({
+      chats: 1,
+      loose: [fakeNode(1, { title: 'Sửa lỗi đăng nhập', state: 'failed' }), fakeNode(2, { title: 'Thêm validate email', state: 'running' })],
+      projects: [],
+    });
+    await screen.findByRole('treeitem', { name: /Sửa lỗi đăng nhập/ });
+    await user.click(screen.getByRole('radio', { name: 'Lỗi' }));
+    await waitFor(() => expect(screen.queryByRole('treeitem', { name: /Thêm validate email/ })).toBeNull());
+    expect(treeCalls().at(-1)?.input).toMatchObject({ filter: 'failed' });
+    await user.click(screen.getByRole('radio', { name: 'Tất cả' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm session' }), 'validate');
+    await waitFor(() => expect(screen.queryByRole('treeitem', { name: /Sửa lỗi đăng nhập/ })).toBeNull());
+    expect(screen.getByRole('treeitem', { name: /Thêm validate email/ })).toBeTruthy();
+    expect(treeCalls().at(-1)?.input).toMatchObject({ filter: 'all', query: 'validate' });
+    // Gõ liên tục chỉ hỏi engine sau khi ngừng gõ (không mỗi phím một request).
+    expect(treeCalls().filter((c) => (c.input as { query?: string }).query !== undefined).length).toBeLessThanOrEqual(2);
+  });
+
+  it('AC-01-08: thu gọn thư mục ghi `ui.collapsedProjects`; dựng lại sidebar (khởi động lại) vẫn thu gọn', async () => {
+    const store = { chats: 0, loose: [], projects: [{ project: P, roots: [fakeNode(1, { title: 'Bên trong' })] }] };
+    const { engine, user } = setup(store);
+    await user.click(await screen.findByRole('treeitem', { name: /web-shop/ }));
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'settings.update')).toBe(true));
+    expect(engine.calls.find((c) => c.name === 'settings.update')?.input).toEqual({ ui: { collapsedProjects: [P.id] } });
+    expect(screen.queryByText('Bên trong')).toBeNull();
+    cleanup();
+    const saved = { ...fakeSettings(), ui: { ...fakeSettings().ui, collapsedProjects: [P.id] } };
+    setup(store, saved);
+    const folder = await screen.findByRole('treeitem', { name: /web-shop/ });
+    await waitFor(() => expect(folder.getAttribute('aria-expanded')).toBe('false'));
+    expect(screen.queryByText('Bên trong')).toBeNull();
+  });
+});

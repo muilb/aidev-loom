@@ -65,10 +65,11 @@ describe('engine-host bundle ESM', () => {
     const res = await runStdio(stdio, { AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: 'ef'.repeat(32) }, ping);
     expect(res.err).not.toContain('ef'.repeat(32));
     expect(res.code).toBe(0);
-    // NDJSON: trả lời ping + push ban đầu của slots / approvals (02 §11), thứ tự tuỳ đợt flush
+    // NDJSON: trả lời ping + push ban đầu slots / approvals (02 §11) + push slots của scheduler; thứ tự tuỳ đợt flush
     const lines = res.out.trim().split('\n').map((l) => JSON.parse(l) as unknown);
     expect(lines).toContainEqual({ apiVersion: 1, id: 'p', ok: true, output: { pong: true, apiVersion: 1 } });
-    expect(lines.filter((l) => (l as { kind?: string }).kind === 'push').map((l) => (l as { topic: string }).topic)).toEqual(['slots', 'approvals']);
+    const topics = lines.filter((l) => (l as { kind?: string }).kind === 'push').map((l) => (l as { topic: string }).topic);
+    expect(new Set(topics)).toEqual(new Set(['slots', 'approvals']));
     expect(fs.existsSync(path.join(home, 'aidev.db'))).toBe(true);
     // ngoài utilityProcess thì entry utility từ chối chạy
     const bad = await runStdio(utility, {}, '');
