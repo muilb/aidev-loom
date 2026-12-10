@@ -1,5 +1,5 @@
 // Khung chat (F04 §5, T-04-20): dùng khung F03 không có dải bước — header, dòng trạng thái `○ rảnh` /
-// `▶ đang trả lời` + "Dừng lượt" (F04 R5), transcript (component T-03-02), ô nhập.
+// `▶ đang trả lời` + "Dừng lượt" (F04 R5), transcript (component T-03-02), hỏi tăng / kết thúc budget (R9), ô nhập.
 import { type ApiError, type Id, type SessionDetail } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,10 @@ import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
+import { needsBudgetAnswer } from './budget.ts';
+import { BudgetPrompt } from './BudgetPrompt.tsx';
 import { Composer } from './Composer.tsx';
+import { RunWorkflowButton } from './RunWorkflowButton.tsx';
 import './chat.css';
 
 /** Chat đang rảnh nhận tin mới (F04 R2). */
@@ -60,11 +63,17 @@ function TurnStatus({ session }: { session: SessionDetail }) {
 export function ChatView({ session }: { session: SessionDetail }) {
   return (
     <div className="ch">
-      <SessionHeader session={session} extra={<AgentPicker session={session} />} />
+      <SessionHeader session={session} extra={
+          <>
+            <AgentPicker session={session} />
+            <RunWorkflowButton session={session} />
+          </>
+        } />
       <TurnStatus session={session} />
       <div className="ch-transcript">
         <ConversationTab sessionId={session.id} />
       </div>
+      {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
       <Composer sessionId={session.id} canSend={chatCanSend(session)} projectId={session.projectId} />
     </div>
   );
