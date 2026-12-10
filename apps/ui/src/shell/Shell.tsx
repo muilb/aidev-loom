@@ -14,6 +14,7 @@ import { SidebarResizer } from './SidebarResizer.tsx';
 import { StatusBar } from './status/StatusBar.tsx';
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
 import { useShellApi } from './useShellApi.ts';
+import { useMainWindowNavigation } from './window-bridge.ts';
 import './shell.css';
 
 export interface ShellProps {
@@ -36,6 +37,8 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
   const api = useShellApi(state, dispatch, layout);
   const rootRef = useRef<HTMLDivElement>(null);
   useGlobalShortcuts(rootRef, api);
+  // Cửa sổ chính nhận điều hướng từ cửa sổ phụ (focusMain → onNavigate, R12).
+  useMainWindowNavigation(api.navigate);
   const onChange = useRef(onStateChange);
   onChange.current = onStateChange;
   useEffect(() => onChange.current?.(state), [state]);
