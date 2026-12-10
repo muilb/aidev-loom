@@ -1,12 +1,20 @@
 /** @aidev/engine-host — Khởi động engine (utilityProcess / headless); RPC server; registry provider. */
 export const PACKAGE_NAME = '@aidev/engine-host';
-export { ANCHORS_FILE, DB_FILE, HANDLER_REGISTRARS, anchorFileSink, registerAppHandlers, startEngine } from './engine.ts';
+export {
+  ANCHORS_FILE, DB_FILE, HANDLER_REGISTRARS, anchorFileSink, handlerRegistrars, registerAppHandlers, startEngine,
+} from './engine.ts';
+export { CLAUDE_EXE_PACKAGED, claudeExecutable, createProviders, echoScript } from './providers.ts';
+export type { CreateProvidersOptions } from './providers.ts';
+export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtime.ts';
+export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export type { Engine, EngineOptions } from './engine.ts';
 export { AUDIT_KEY_ENV, DESKTOP_KEYRING_FILE, HeadlessError, headlessKeyring, startHeadless } from './headless.ts';
 export type { Headless, HeadlessOptions } from './headless.ts';
 export { MAX_EVENTS_PER_PUSH, PUSH_WINDOW_MS, REAL_TIMERS, createPushBatcher } from './push.ts';
 export type { PushBatcher, PushTimers } from './push.ts';
 export { createRouter, safeMessage, sessionTopic } from './router.ts';
+export { IDLE_SLOTS, NO_APPROVALS, initialPushes } from './snapshots.ts';
+export type { SnapshotServices, TopicSnapshotSource } from './snapshots.ts';
 export type { RouterHost, RouterOptions, ServerTransport } from './router.ts';
 export { electronPortTransport, stdioTransport } from './transports.ts';
 export type { ElectronPortLike, StdioTransport } from './transports.ts';

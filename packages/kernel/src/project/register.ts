@@ -4,7 +4,7 @@ import { ApiFailure, apiError, type ApiOutput, type ApiErrorCode, type REGISTER_
 import type { KernelServices } from '../services.ts';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
 import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, toProject } from './store.ts';
-import { commandsHash } from './trust.ts';
+import { type ConfigReader, configRef, reviewOf } from './trust-config.ts';
 
 type RegisterWarning = (typeof REGISTER_WARNINGS)[number];
 type OkInspection = Extract<RepoInspection, { kind: 'ok' }>;
@@ -36,6 +36,7 @@ export async function registerProject(
   services: Pick<KernelServices, 'events' | 'now'>,
   store: ProjectStore,
   repo: RepoInspector,
+  config: ConfigReader | undefined,
   input: { path: string; name?: string | undefined },
 ): Promise<ApiOutput<'project.register'>> {
   const dir = path.resolve(input.path);
@@ -53,18 +54,22 @@ export async function registerProject(
     else warnings.push('fetch_failed');
   }
 
-  // Tập lệnh cần tin cậy: T-12-12 đọc `.aidev/` ở commit cấu hình; tới lúc đó là tập rỗng.
-  const trust = { configSha: null, files: [], commands: [], commandsHash: commandsHash([]) };
   const name = input.name ?? (path.basename(info.root) || info.root);
-  const meta: ProjectMeta = {
+  const base: ProjectMeta = {
     remote: redactRemote(info.remote),
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
     identity: info.identity,
     trustedCommandsHash: null,
-    currentCommandsHash: trust.commandsHash,
+    currentCommandsHash: null,
+    trustedCommands: [],
+    currentCommands: [],
+    configSha: null,
     removedAt: null,
   };
+  // Màn xác nhận R2: cấu hình + toàn bộ lệnh ở commit cấu hình (không có cổng đọc cấu hình → tập rỗng).
+  const trust = reviewOf(config ? await config.read(info.root, configRef(base)) : null);
+  const meta: ProjectMeta = { ...base, currentCommandsHash: trust.commandsHash, currentCommands: trust.commands, configSha: trust.configSha };
 
   const row = services.events.transact((emit): ProjectRow => {
     // Đăng ký lại project đã gỡ (F12 R4): giữ id cũ để session cũ gắn lại đúng thư mục.

@@ -1,17 +1,25 @@
-// kernel/project — đăng ký và quản lý project (F12 R1–R4, R22). Kiểm repo qua cổng `RepoInspector` (adapters/git).
+// kernel/project — đăng ký và quản lý project (F12 R1–R4, R22). Kiểm repo qua cổng `RepoInspector` (adapters/git),
+// đọc `.aidev/` ở commit cấu hình qua cổng `ConfigReader` (engine-host ghép `readConfigTree` + parse YAML).
 import type { ApiOutput, Project } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { listProjects, projectsHealth, removeProject, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, toProject } from './store.ts';
+import type { ConfigReader } from './trust-config.ts';
+import { grantTrust, refreshTrust } from './trust-flow.ts';
 
 export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts';
+export type { ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
+export { extractCommands, trustDiff } from './trust-config.ts';
+export { assertTrusted } from './trust-flow.ts';
 export { commandsHash, sortCommands } from './trust.ts';
 
 export interface ProjectDeps {
   /** Vắng = engine chưa nối adapters/git → command cần git trả `unsupported` reason `not_configured`. */
   repo?: RepoInspector;
+  /** Vắng = chưa nối đọc `.aidev/` → tập lệnh cần tin cậy là tập rỗng. */
+  config?: ConfigReader;
 }
 
 function requireRepo(deps: ProjectDeps): RepoInspector {
@@ -22,6 +30,10 @@ function requireRepo(deps: ProjectDeps): RepoInspector {
 export interface ProjectService {
   register(input: { path: string; name?: string | undefined }): Promise<ApiOutput<'project.register'>>;
   fetch(projectId: string): Promise<Project>;
+  /** `project.trust` (F12 R2 / R2b). */
+  trust(projectId: string, commandsHash: string): Promise<Project>;
+  /** Đọc lại commit cấu hình (F12 R2b: "mỗi lần đọc commit cấu hình … tạo session"); luồng tạo session gọi trước `assertTrusted`. */
+  refreshTrust(projectId: string): Promise<Project>;
   /** Project còn trong app; vắng → `not_found`. Luồng khác dùng khi tạo session (F02). */
   require(projectId: string): Project;
   get(projectId: string): Project | undefined;
@@ -46,12 +58,14 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     const identity = await repo.identity(row.path);
     const next: ProjectRow = { ...row, meta: { ...row.meta, lastFetchAt: services.now(), identity } };
     services.db.tx(() => store.save(next));
-    return toProject(next);
+    return toProject(await refreshTrust(services, store, deps.config, next));
   }
 
   return {
-    register: (input) => registerProject(services, store, requireRepo(deps), input),
+    register: (input) => registerProject(services, store, requireRepo(deps), deps.config, input),
     fetch,
+    trust: (projectId, hash) => grantTrust(services, store, deps.config, requireRow(projectId), hash),
+    refreshTrust: async (projectId) => toProject(await refreshTrust(services, store, deps.config, requireRow(projectId))),
     require: (id) => toProject(requireRow(id)),
     get: (id) => {
       const r = store.getActive(id);
@@ -60,11 +74,12 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
   };
 }
 
-/** Đăng ký command / query project (README §5). `deps.repo` do engine-host nối từ adapters/git. */
+/** Đăng ký command / query project (README §5). `deps.repo` / `deps.config` do engine-host nối từ adapters/git. */
 export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps = {}): void {
   const svc = createProjectService(router.services, deps);
   router.handle('project.register', (input) => svc.register(input));
   router.handle('project.fetch', async ({ projectId }) => ({ project: await svc.fetch(projectId) }));
+  router.handle('project.trust', async ({ projectId, commandsHash }) => ({ project: await svc.trust(projectId, commandsHash) }));
   const store = createProjectStore(router.services.db);
   router.handle('project.update', (input) => ({ project: updateProject(router.services, store, input) }));
   router.handle('project.remove', ({ projectId }) => {

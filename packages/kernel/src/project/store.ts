@@ -2,7 +2,7 @@
 // danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import type { Db, Project, ProjectHealth } from '@aidev/contracts';
+import type { Db, Project, ProjectHealth, TrustCommand } from '@aidev/contracts';
 import type { GitIdentity } from './repo-port.ts';
 
 export interface ProjectMeta {
@@ -14,6 +14,11 @@ export interface ProjectMeta {
   trustedCommandsHash: string | null;
   /** Hash tập lệnh ở commit cấu hình lần đọc gần nhất. */
   currentCommandsHash: string | null;
+  /** Tập lệnh đã tin cậy (để tính diff "tin cậy lại", F12 R2b). */
+  trustedCommands: TrustCommand[];
+  /** Tập lệnh + commit cấu hình lần đọc gần nhất. */
+  currentCommands: TrustCommand[];
+  configSha: string | null;
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
 }
@@ -27,7 +32,8 @@ export interface ProjectRow {
 }
 
 const EMPTY_META: ProjectMeta = {
-  remote: null, baseBranch: null, lastFetchAt: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null, removedAt: null,
+  remote: null, baseBranch: null, lastFetchAt: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
+  trustedCommands: [], currentCommands: [], configSha: null, removedAt: null,
 };
 
 const COLS = 'id, name, path, created_at AS createdAt, settings_json AS settingsJson';

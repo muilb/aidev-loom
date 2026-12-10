@@ -26,7 +26,7 @@ const lex = (p: string, e: PathEnv = env) => {
   return r.ok ? r.path : `ERR ${r.reason}`;
 };
 
-describe('INV-13: lexicalWin — chuẩn hoá theo chữ', () => {
+describe('AC-06-13, INV-13: lexicalWin — chuẩn hoá theo chữ', () => {
   it('dấu / và \\, khác hoa thường, tương đối với cwd, ..', () => {
     expect(lex('src/a.ts')).toBe('C:\\wt\\repo\\src\\a.ts');
     expect(lex('C:/wt/repo/src/../x.ts')).toBe('C:\\wt\\repo\\x.ts');

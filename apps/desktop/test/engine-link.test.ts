@@ -111,8 +111,13 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     const subs = sent.filter((m) => (m as { kind?: string }).kind === 'subscribe');
     expect(subs).toHaveLength(1);
     // Push đi qua client của contracts (validate schema topic) rồi phát cho từng cửa sổ.
-    engine()?.router.publish('approvals', [{ type: 'approvals', pending: 0 }]);
-    await vi.waitFor(() => expect(got.sort()).toEqual([[1, [{ type: 'approvals', pending: 0 }]], [2, [{ type: 'approvals', pending: 0 }]]]));
+    // Engine đã đẩy trạng thái ban đầu `{pending: 0}` khi kết nối (02 §11), có thể cùng đợt flush với event dưới đây.
+    engine()?.router.publish('approvals', [{ type: 'approvals', pending: 1 }]);
+    const last = (id: number) => got.filter(([w]) => w === id).flatMap(([, events]) => events).at(-1);
+    await vi.waitFor(() => {
+      expect(last(1)).toEqual({ type: 'approvals', pending: 1 });
+      expect(last(2)).toEqual({ type: 'approvals', pending: 1 });
+    });
     hub.removeAll(1);
     hub.removeAll(2);
     await link.call('ping', {});
@@ -143,6 +148,29 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     expect(b.link.state()).toBe('failed');
     await expect(b.link.call('ping', {})).rejects.toMatchObject({ error: { reason: ENGINE_UNAVAILABLE } });
     b.engine()?.close();
+  });
+
+  it('T-16-12: setKeyring → MainControl keyring tới engine, resolve với trạng thái audit engine báo lại', async () => {
+    const { link, events } = start();
+    await link.ready;
+    const keyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: 'ab'.repeat(32) }] };
+    await expect(link.setKeyring(keyring)).resolves.toBe('ready');
+    expect(link.audit()).toBe('ready');
+    await expect(link.setKeyring(null)).resolves.toBe('unavailable');
+    // Log không chứa vật liệu khoá.
+    expect(JSON.stringify(events)).not.toContain('ab'.repeat(32));
+    await link.stop();
+    await expect(link.setKeyring(keyring)).rejects.toThrow(/không chạy/);
+  });
+
+  it('T-16-12: engine thoát khi đang chờ setKeyring → reject', async () => {
+    const proc = processPair();
+    const link = linkEngine(proc.child, portPair([]).main, () => {});
+    proc.parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: 1, startupMs: 0, audit: 'unavailable' });
+    await link.ready;
+    const pending = link.setKeyring(null);
+    proc.child.exit(1);
+    await expect(pending).rejects.toThrow(/thoát/);
   });
 
   it('T-16-02: engine không trả stopped trong hạn → kill', async () => {

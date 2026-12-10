@@ -41,7 +41,7 @@ describe('screens/registry (T-16-03)', () => {
 describe('App với engine giả', () => {
   it('mở màn mặc định Sessions, điều hướng được sang mọi màn bằng bàn phím (NFR-09)', async () => {
     renderApp('vi');
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
     expect(nav).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sessions' }).getAttribute('aria-current')).toBe('page');
@@ -64,6 +64,8 @@ describe('App với engine giả', () => {
     expect(screen.getByRole('navigation', { name: 'メインナビゲーション' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'セッション' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '要対応' })).toBeTruthy();
-    expect(screen.getByText('この画面は準備中です。')).toBeTruthy();
+    // Sessions đã là màn thật (C2): kiểm chuỗi giữ chỗ tiếng Nhật ở Workflows (vẫn giữ chỗ ở Phase 1).
+    await act(async () => screen.getByRole('button', { name: 'ワークフロー' }).click());
+    expect(await screen.findByText('この画面は準備中です。')).toBeTruthy();
   });
 });

@@ -1,1 +1,46 @@
-{}
+{
+  "status": {
+    "idle": "アイドル",
+    "answering": "応答中"
+  },
+  "stopTurn": "ターンを停止",
+  "loadFailed": "チャットを読み込めませんでした（{{code}}）。",
+  "composer": {
+    "label": "メッセージ",
+    "placeholder": "メッセージを入力…（@ でファイルを挿入、Enter で送信、Shift+Enter で改行）",
+    "send": "送信",
+    "failed": "送信できませんでした（{{code}}）。"
+  },
+  "agent": {
+    "label": "チャットのプロバイダーとモデル",
+    "none": "未選択",
+    "option": "{{provider}} · {{model}}",
+    "optionDisabled": "{{provider}} · {{model}} — {{reason}}",
+    "nextTurn": "次のターンから適用されます。",
+    "failed": "モデルを変更できませんでした（{{code}}）。",
+    "reason": {
+      "not_logged_in": "未ログイン",
+      "model_not_found": "モデルが見つかりません",
+      "role_not_supported": "チャットの役割に非対応",
+      "provider_capability": "プロバイダーの機能不足",
+      "model_capability": "モデルの機能不足",
+      "read_scope": "読み取り範囲を強制できません",
+      "team_restricted": "チームにより制限",
+      "diversity": "他のエージェントと重複",
+      "unknown_provider": "不明なプロバイダー"
+    }
+  },
+  "list": {
+    "title": "チャット",
+    "search": "チャットを検索",
+    "searchPlaceholder": "タイトルまたは最初のメッセージで検索…",
+    "empty": "チャットはまだありません。",
+    "noMatch": "「{{query}}」に一致するチャットはありません。",
+    "more": "さらに読み込む",
+    "archived": "アーカイブ済み",
+    "loadFailed": "チャット一覧を読み込めませんでした（{{code}}）。"
+  },
+  "mention": {
+    "label": "ファイル候補"
+  }
+}
