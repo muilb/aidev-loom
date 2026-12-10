@@ -1,1 +1,57 @@
-{}
+{
+  "transcript": {
+    "label": "会話",
+    "you": "あなた",
+    "turn": "{{provider}} · {{model}} · ターン {{turn}}",
+    "empty": "まだ内容がありません。",
+    "loadOlder": "以前のメッセージを読み込む",
+    "loadFailed": "会話を読み込めませんでした（{{code}}）。",
+    "compacted": "エージェントのコンテキストが圧縮されました。",
+    "error": "エージェントのターンでエラーが発生しました（{{code}}）。",
+    "tool": {
+      "unknown": "ツール",
+      "input": "入力",
+      "result": "結果",
+      "blockedBy": "ルール {{rule}} によりブロックされました",
+      "status": {
+        "pending": "実行中",
+        "ok": "成功",
+        "failed": "失敗",
+        "blocked": "ブロック"
+      }
+    }
+  },
+  "header": {
+    "label": "セッション情報",
+    "rename": "名前を変更",
+    "titleInput": "セッションのタイトル",
+    "renameFailed": "名前を変更できませんでした（{{code}}）。",
+    "elapsed": "実行時間",
+    "stop": "停止",
+    "stopping": "停止中…",
+    "actionFailed": "実行できませんでした（{{code}}）。",
+    "stopConfirm": {
+      "title": "セッションを停止しますか？",
+      "body": "セッション「{{title}}」を停止します。再開はできません。",
+      "cancel": "停止しない",
+      "confirm": "セッションを停止"
+    }
+  },
+  "failReason": {
+    "step_failed": "ステップ失敗",
+    "policy_violation": "ポリシー違反",
+    "budget_exceeded": "予算超過",
+    "approval_rejected": "承認で却下",
+    "approval_expired": "承認期限切れ",
+    "agent_auth": "エージェント未ログイン",
+    "agent_quota": "エージェントの利用上限",
+    "agent_model_unavailable": "モデル利用不可",
+    "workspace_error": "ワークスペースエラー",
+    "config_error": "設定エラー",
+    "interrupted": "中断",
+    "internal_error": "内部エラー"
+  },
+  "view": {
+    "loadFailed": "セッションを読み込めませんでした（{{code}}）。"
+  }
+}

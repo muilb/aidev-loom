@@ -1,0 +1,49 @@
+/* Nút + hộp thoại dùng chung của màn Sessions (header, cây, chat). Màu chỉ từ CSS variables. */
+.sh-btn {
+  padding: 2px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.sh-btn:disabled {
+  cursor: default;
+  color: var(--fg-muted);
+}
+
+.sh-btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.dlg-overlay {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+.dlg-content {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 320px;
+  max-width: 480px;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.dlg-title {
+  margin: 0 0 var(--space-2);
+  font-size: 16px;
+}
+
+.dlg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}

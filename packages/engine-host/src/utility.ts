@@ -4,7 +4,9 @@ import {
   API_VERSION, EngineInitSchema, type EngineStatus, MainControlSchema, redactSecrets,
 } from '@aidev/contracts';
 import { type Engine, type EngineOptions, startEngine } from './engine.ts';
+import { createProviders } from './providers.ts';
 import { safeMessage } from './router.ts';
+import { defaultEngineGit } from './runtime.ts';
 import { type ElectronPortLike, electronPortTransport } from './transports.ts';
 
 /** `process.parentPort` của utilityProcess (kiểu tối thiểu, không phụ thuộc gói electron). */
@@ -26,15 +28,29 @@ function errorCode(err: unknown): string {
   return typeof code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? code : 'engine_start_failed';
 }
 
+/** Phụ thuộc runtime theo init: provider (`createProviders`, T-04-16) + git của máy; test ghi đè qua `opts.engine`. */
+async function runtimeDeps(
+  init: { aidevHome: string; resourcesPath: string; isPackaged: boolean },
+  override: UtilityOptions['engine'],
+  onError: (err: unknown) => void,
+): Promise<Pick<EngineOptions, 'providers' | 'git'>> {
+  // `e2e: true`: provider giả chỉ thật sự có ở bản đóng gói E2E — bản phát hành gấp `__AIDEV_E2E__` thành false.
+  const providers = override?.providers ?? (await createProviders({ e2e: true, resourcesPath: init.resourcesPath, isPackaged: init.isPackaged }));
+  const git = override?.git !== undefined ? override.git : defaultEngineGit(init.aidevHome, onError);
+  return { providers, git };
+}
+
 /** Chạy engine theo giao thức parentPort. Trả về hàm lấy engine hiện tại (test). */
 export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions = {}): () => Engine | null {
   const onError = opts.onError ?? (() => {});
   const now = opts.now ?? Date.now;
   let engine: Engine | null = null;
-  let started = false;
+  let startup: Promise<void> | null = null;
 
-  function init(data: unknown, ports: readonly ElectronPortLike[] | undefined): void {
-    started = true;
+  const fatal = (err: unknown) =>
+    parent.postMessage({ type: 'fatal', code: errorCode(err), message: redactSecrets(safeMessage(err)).slice(0, 4000) });
+
+  async function init(data: unknown, ports: readonly ElectronPortLike[] | undefined): Promise<void> {
     const parsed = EngineInitSchema.safeParse(data);
     const port = ports?.[0];
     if (!parsed.success || !port) {
@@ -43,10 +59,10 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
     }
     const { aidevHome, keyring, forkedAt } = parsed.data;
     try {
-      engine = startEngine({ ...opts.engine, aidevHome, keyring, onError });
+      const deps = await runtimeDeps(parsed.data, opts.engine, onError);
+      engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, onError });
     } catch (err) {
-      parent.postMessage({ type: 'fatal', code: errorCode(err), message: redactSecrets(safeMessage(err)).slice(0, 4000) });
-      return;
+      return fatal(err);
     }
     engine.connect(electronPortTransport(port));
     const startupMs = Math.max(0, Math.round(now() - forkedAt));
@@ -70,6 +86,10 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
     parent.postMessage({ type: 'audit', audit: engine.audit() });
   }
 
-  parent.on('message', (e) => (started ? control(e.data) : init(e.data, e.ports)));
+  parent.on('message', (e) => {
+    // Thông điệp điều khiển tới trong lúc đang khởi động → xử lý sau khi init xong (giữ thứ tự).
+    if (startup) void startup.then(() => control(e.data));
+    else startup = init(e.data, e.ports).catch(fatal);
+  });
   return () => engine;
 }

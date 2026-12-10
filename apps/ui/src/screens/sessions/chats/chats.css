@@ -1,0 +1,24 @@
+/* Danh sách Chats (F04 R8). Màu chỉ từ CSS variables. */
+.chats { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; height: 100%; padding: var(--space-3); }
+.chats-title { margin: 0; font-size: 1.1rem; }
+.chats-search {
+  padding: var(--space-1) var(--space-2); font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.chats-scroll { flex: 1; min-height: 0; overflow: auto; }
+.chats-row { position: absolute; top: 0; left: 0; width: 100%; }
+.chats-item {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: baseline; column-gap: var(--space-2);
+  width: 100%; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius);
+  background: none; text-align: start; font: inherit; color: inherit; cursor: pointer;
+}
+.chats-item:hover { background: var(--surface); }
+.chats-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chats-item-project, .chats-item-tag { font-size: 0.85em; color: var(--fg-muted); }
+.chats-item-first {
+  grid-column: 2 / -1; font-size: 0.85em; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chats-more {
+  align-self: center; padding: var(--space-1) var(--space-3); font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
+}
