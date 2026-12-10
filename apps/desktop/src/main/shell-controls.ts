@@ -11,6 +11,7 @@ import type { SubscriptionHub } from './bridge.ts';
 import { type ActiveSessions, type CloseAction, type Lifecycle, type QuitChoice, createLifecycle, keyEventsFor, titlesOf } from './lifecycle.ts';
 import type { Log } from './log.ts';
 import { type MainStrings, TRAY_ICON_PNG_BASE64, mainStrings } from './strings.ts';
+import { TRAY_REFRESH_MS, createCoalescer } from './tray-status.ts';
 
 /** id sink của main trong hub (webContents id luôn dương). */
 export const MAIN_SINK_ID = -1;
@@ -33,6 +34,32 @@ export interface ShellControls {
   showMainWindow(): void;
   /** Số lần nhận push `slots` thật từ engine (engine-host đẩy trạng thái đầu khi subscribe). */
   slotsPushes(): number;
+  /** Tooltip (= dòng đầu menu) đang hiện trên khay và lúc vẽ (ms epoch); `null` khi không có khay. */
+  trayStatus(): { text: string; at: number } | null;
+  /**
+   * CHỈ bản E2E: số session giả lập, "dính" — push `slots` thật sau đó (engine báo 0) không ghi đè. Bản phát hành bỏ qua.
+   */
+  simulateSlots(running: number, queued: number): void;
+}
+
+interface TrayActions {
+  open(): void;
+  needsYou(): void;
+  newSession(): void;
+  quit(): void;
+}
+
+/** Menu khay (R17, R21): dòng đầu = tooltip, không bấm được; rồi Mở / Cần bạn / Session mới / Thoát. */
+function trayMenu(strings: MainStrings, status: string, pendingApprovals: number, act: TrayActions): Menu {
+  return Menu.buildFromTemplate([
+    { label: status, enabled: false },
+    { type: 'separator' },
+    { label: strings.trayOpen, click: act.open },
+    { label: strings.trayNeedsYou(pendingApprovals), click: act.needsYou },
+    { label: strings.trayNewSession, click: act.newSession },
+    { type: 'separator' },
+    { label: strings.trayQuit, click: act.quit },
+  ]);
 }
 
 /** Thông báo OS một lần (R17): dấu `<userData>/tray-notice-shown`. */
@@ -66,6 +93,40 @@ async function askQuit(win: BrowserWindow | null, strings: MainStrings, active: 
   return res.response === 0 ? 'quit_now' : 'cancel';
 }
 
+/**
+ * Main nghe `slots` (số session cho lifecycle + khay) và `approvals` (dòng "Cần bạn") qua hub như một cửa sổ (NFR-03).
+ * `simulateSlots` chỉ có tác dụng ở bản E2E và "dính": push thật sau đó không ghi đè số giả lập.
+ */
+function listenTopics(
+  hub: SubscriptionHub,
+  lifecycle: Lifecycle,
+  refresh: () => void,
+  setApprovals: (n: number) => void,
+): Pick<ShellControls, 'slotsPushes' | 'simulateSlots'> {
+  let pushes = 0;
+  let simulated: SlotsTopicEvent | null = null;
+  hub.add({ id: MAIN_SINK_ID, send: (_t, events) => {
+    pushes++;
+    lifecycle.onSlots(__AIDEV_E2E__ && simulated ? [simulated] : (events as SlotsTopicEvent[]));
+    refresh();
+  } }, 'slots');
+  let pending = 0;
+  hub.add({ id: MAIN_SINK_ID, send: (_t, events) => {
+    pending = (events as ApprovalsTopicEvent[]).at(-1)?.pending ?? pending;
+    setApprovals(pending);
+    refresh();
+  } }, 'approvals');
+  return {
+    slotsPushes: () => pushes,
+    simulateSlots(running, queued) {
+      if (!__AIDEV_E2E__) return;
+      simulated = { type: 'slots', running, queued, maxParallel: 4, providers: [] } as SlotsTopicEvent;
+      lifecycle.onSlots([simulated]);
+      refresh();
+    },
+  };
+}
+
 export function installShellControls(opts: ShellControlsOptions): ShellControls {
   let tray: Tray | null = null;
   let pendingApprovals = 0;
@@ -86,20 +147,22 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
     wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
   }
 
-  function refreshTray(): void {
+  let trayStatus: { text: string; at: number } | null = null;
+  const actions: TrayActions = {
+    open: () => showMainWindow(),
+    needsYou: () => (showMainWindow(), sendShortcut('screen.needsYou')),
+    newSession: () => (showMainWindow(), sendShortcut('session.new')),
+    quit: () => void lifecycle.requestQuit(),
+  };
+  // R17: vẽ lại khay khi số đổi, gộp tối đa 1 lần/giây.
+  const traySync = createCoalescer(() => {
     if (!tray) return;
     const a = lifecycle.active();
-    tray.setToolTip(strings.trayTooltip(a.running, a.queued));
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: strings.trayOpen, click: () => showMainWindow() },
-        { label: strings.trayNeedsYou(pendingApprovals), click: () => (showMainWindow(), sendShortcut('screen.needsYou')) },
-        { label: strings.trayNewSession, click: () => (showMainWindow(), sendShortcut('session.new')) },
-        { type: 'separator' },
-        { label: strings.trayQuit, click: () => void lifecycle.requestQuit() },
-      ]),
-    );
-  }
+    trayStatus = { text: strings.trayTooltip(a.running, a.queued), at: Date.now() };
+    tray.setToolTip(trayStatus.text);
+    tray.setContextMenu(trayMenu(strings, trayStatus.text, pendingApprovals, actions));
+  }, TRAY_REFRESH_MS);
+  const refreshTray = (): void => traySync.request();
 
   function showMainWindow(): void {
     const win = opts.mainWindow();
@@ -110,6 +173,7 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
     }
     tray?.destroy();
     tray = null;
+    trayStatus = null;
   }
 
   const lifecycle = createLifecycle({
@@ -128,21 +192,13 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
         tray = new Tray(nativeImage.createFromDataURL(`data:image/png;base64,${TRAY_ICON_PNG_BASE64}`));
         tray.on('click', () => showMainWindow());
       }
-      refreshTray();
+      traySync.now();
       noticeOnce(opts.userData, strings, active);
     },
     quit: () => app.quit(),
     log: opts.log,
   });
 
-  let slotsPushes = 0;
-  const onSlots = (events: unknown[]): void => (slotsPushes++, lifecycle.onSlots(events as SlotsTopicEvent[]), refreshTray());
-  opts.hub.add({ id: MAIN_SINK_ID, send: (_t, events) => onSlots(events) }, 'slots');
-  const onApprovals = (events: unknown[]): void => {
-    pendingApprovals = (events as ApprovalsTopicEvent[]).at(-1)?.pending ?? pendingApprovals;
-    refreshTray();
-  };
-  opts.hub.add({ id: MAIN_SINK_ID, send: (_t, events) => onApprovals(events) }, 'approvals');
-
-  return { lifecycle, tray: () => tray, showMainWindow, slotsPushes: () => slotsPushes };
+  const topics = listenTopics(opts.hub, lifecycle, refreshTray, (n) => (pendingApprovals = n));
+  return { lifecycle, tray: () => tray, showMainWindow, trayStatus: () => trayStatus, ...topics };
 }
