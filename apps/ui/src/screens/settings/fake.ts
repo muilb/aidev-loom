@@ -9,7 +9,10 @@ import {
   type AppSettings,
   type SettingsPatch,
 } from '@aidev/contracts';
-import type { FakeHandlers } from '../../dev/fake-engine.ts';
+import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
+
+/** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
+type FakeHandlers = { [N in ApiName]: (input: ApiParsedInput<N>) => ApiOutput<N> };
 
 export function defaultFakeSettings(language: AppSettings['general']['language'] = 'vi'): AppSettings {
   return AppSettingsSchema.parse({

@@ -11,7 +11,10 @@ import {
   type WorkflowPreview,
   type WorkflowSummary,
 } from '@aidev/contracts';
-import type { FakeHandlers } from '../../dev/fake-engine.ts';
+import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
+
+/** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
+type FakeHandlers = { [N in ApiName]: (input: ApiParsedInput<N>) => ApiOutput<N> };
 
 /** Workflow built-in `chat` (F04): yêu cầu bắt buộc, không workspace, một bước agent `assistant`. */
 export const FAKE_CHAT_WORKFLOW: WorkflowSummary = {
