@@ -98,7 +98,7 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
   it('hiện Slot, Provider, Jev tắt, Mức A, project đang chọn kèm ⚠', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     const engine = engineWithStatus();
-    renderShellApp('vi', { engine });
+    await renderShellApp('vi', { engine });
     expect(await bar().findByText('claude ok · codex chưa đăng nhập')).toBeTruthy();
     expect(bar().getByText('▶ —')).toBeTruthy();
     expect(bar().getByText('Jev tắt')).toBeTruthy();
@@ -111,7 +111,7 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
 
   it('R8: gộp cập nhật slots tối đa 10 lần/giây, giữ giá trị mới nhất', async () => {
     const engine = engineWithStatus();
-    renderShellApp('vi', { engine });
+    await renderShellApp('vi', { engine });
     await bar().findByText('▶ —');
     await act(async () => {
       for (let i = 0; i < 30; i++) engine.emit('slots', [slotsEvent(i % 3, i)]);
@@ -132,7 +132,7 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
       return null;
     };
     try {
-      renderShellApp('vi', { engine });
+      await renderShellApp('vi', { engine });
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: 'Settings' }));
       await user.click(await bar().findByText('claude ok · codex chưa đăng nhập'));
@@ -164,7 +164,7 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
       );
     };
     try {
-      renderShellApp('ja', { engine });
+      await renderShellApp('ja', { engine });
       const user = userEvent.setup();
       await bar().findByText('claude OK · codex 未ログイン');
       expect(bar().getByText('Jev オフ')).toBeTruthy();

@@ -41,7 +41,7 @@ describe('screens/registry (T-16-03)', () => {
 describe('App với engine giả', () => {
   it('mở màn mặc định Sessions, điều hướng được sang mọi màn bằng bàn phím (NFR-09)', async () => {
     renderApp('vi');
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
     expect(nav).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sessions' }).getAttribute('aria-current')).toBe('page');

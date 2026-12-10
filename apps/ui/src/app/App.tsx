@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { EngineProvider } from '../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../engine/transport.ts';
 import type { ScreenId } from '../screens/registry.ts';
-import { Shell } from '../shell/Shell.tsx';
+import { PersistedShell } from '../shell/PersistedShell.tsx';
 
 export interface AppProps {
   engine: EngineTransport;
@@ -19,7 +19,7 @@ export function App({ engine, i18n, queryClient, initialScreen }: AppProps) {
     <EngineProvider transport={engine}>
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
-          <Shell initialScreen={initialScreen} />
+          <PersistedShell initialScreen={initialScreen} />
         </I18nextProvider>
       </QueryClientProvider>
     </EngineProvider>

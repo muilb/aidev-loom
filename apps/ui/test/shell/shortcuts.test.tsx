@@ -49,7 +49,7 @@ describe('R9: lịch sử lùi / tiến', () => {
 
 describe('AC-16-02: phím tắt toàn cục', () => {
   it('Ctrl+1…Ctrl+5, Ctrl+, và Ctrl+Shift+U mở đúng màn', async () => {
-    renderShellApp('vi');
+    await renderShellApp('vi');
     const user = userEvent.setup();
     const cases: Array<[string, string]> = [
       ['{Control>}2{/Control}', 'Workflows'],
@@ -67,7 +67,7 @@ describe('AC-16-02: phím tắt toàn cục', () => {
   });
 
   it('Alt+← / Alt+→ lùi / tiến; Ctrl+B ẩn / hiện sidebar', async () => {
-    renderShellApp('vi');
+    await renderShellApp('vi');
     const user = userEvent.setup();
     await user.keyboard('{Control>}3{/Control}{Control>}5{/Control}');
     await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
@@ -84,7 +84,7 @@ describe('AC-16-02: phím tắt toàn cục', () => {
   });
 
   it('F6 đi vòng qua 4 vùng; Shift+F6 đi ngược; sidebar ẩn thì bỏ qua', async () => {
-    renderShellApp('vi');
+    await renderShellApp('vi');
     const user = userEvent.setup();
     const region = () => document.activeElement?.closest('[data-region]')?.getAttribute('data-region');
     const order: string[] = [];
@@ -103,7 +103,7 @@ describe('AC-16-02: phím tắt toàn cục', () => {
   });
 
   it('phím trong vùng có phím riêng không bị khung bắt; mọi phím toàn cục có hành động', async () => {
-    renderShellApp('vi');
+    await renderShellApp('vi');
     const root = document.querySelector<HTMLElement>('.shell');
     expect(root).toBeTruthy();
     // Mọi id toàn cục trong contracts đều được khung xử lý (không rơi vào `default`).
@@ -158,7 +158,7 @@ describe('Màn đăng ký lệnh, Ctrl+F (R13)', () => {
     const original = sessions.component;
     (sessions as { component: unknown }).component = ProbeScreen;
     try {
-      renderShellApp('vi');
+      await renderShellApp('vi');
       const user = userEvent.setup();
       await user.keyboard('{Control>}n{/Control}');
       expect(screen.getByRole('status', { name: 'location' }).textContent).toBe('NEW');

@@ -1,6 +1,6 @@
 // Khung ứng dụng (F16 R1): thanh icon (48 px) · sidebar · khung chính · thanh trạng thái.
 // Cách một màn gắn vào khung: xem `context.tsx`. Cửa sổ hẹp (R15): xem `layout-mode.ts`.
-import { Suspense, useCallback, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { getScreen, type ScreenId } from '../screens/registry.ts';
@@ -20,11 +20,13 @@ export interface ShellProps {
   initialState?: ShellState;
   /** "Hiện nhãn dưới icon" (F16 R2). */
   showIconLabels?: boolean;
+  /** Gọi mỗi khi trạng thái khung đổi (lưu bố cục `ui.*`, T-16-09). */
+  onStateChange?(state: ShellState): void;
 }
 
 const SIDEBAR_ID = 'shell-sidebar';
 
-export function Shell({ initialScreen, initialState, showIconLabels = false }: ShellProps) {
+export function Shell({ initialScreen, initialState, showIconLabels = false, onStateChange }: ShellProps) {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(shellReducer, initialState ?? initialShellState(initialScreen));
   const targets = useSidebarTargets();
@@ -32,6 +34,9 @@ export function Shell({ initialScreen, initialState, showIconLabels = false }: S
   const api = useShellApi(state, dispatch, layout);
   const rootRef = useRef<HTMLDivElement>(null);
   useGlobalShortcuts(rootRef, api);
+  const onChange = useRef(onStateChange);
+  onChange.current = onStateChange;
+  useEffect(() => onChange.current?.(state), [state]);
 
   const active = getScreen(state.active);
   const shown = api.sidebarShown;

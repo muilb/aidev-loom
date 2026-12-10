@@ -1,5 +1,5 @@
 // Dựng App với engine giả cho test khung (C1).
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { App, type AppProps } from '../../src/app/App.tsx';
 import { createFakeEngine, type FakeEngine } from '../../src/dev/fake-engine.ts';
 import { createQueryClient } from '../../src/engine/query-client.ts';
@@ -29,9 +29,11 @@ export function setWindowWidth(width: number, notify = true): void {
   if (notify) window.dispatchEvent(new Event('resize'));
 }
 
-export function renderShellApp(lng: 'vi' | 'ja' = 'vi', opts: { engine?: FakeEngine } & Partial<Omit<AppProps, 'engine' | 'i18n' | 'queryClient'>> = {}) {
+/** Dựng App rồi chờ khung hiện (bố cục khôi phục từ `settings.get` là bất đồng bộ — T-16-09). */
+export async function renderShellApp(lng: 'vi' | 'ja' = 'vi', opts: { engine?: FakeEngine } & Partial<Omit<AppProps, 'engine' | 'i18n' | 'queryClient'>> = {}) {
   const { engine = createFakeEngine(), ...rest } = opts;
   const i18n = createI18n(lng);
   const utils = render(<App engine={engine} i18n={i18n} queryClient={createQueryClient()} {...rest} />);
+  await screen.findByRole('navigation');
   return { ...utils, i18n, engine };
 }

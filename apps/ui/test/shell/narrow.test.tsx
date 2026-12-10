@@ -29,7 +29,7 @@ describe('layoutFor (F16 R15)', () => {
 describe('AC-16-09: cửa sổ hẹp', () => {
   it('1 000 px → sidebar là lớp phủ: đóng mặc định, mở bằng Ctrl+B / icon, Esc và bấm khung chính đóng', async () => {
     setWindowWidth(1000, false);
-    renderShellApp('vi');
+    await renderShellApp('vi');
     const user = userEvent.setup();
     expect(shellEl()?.dataset.layout).toBe('overlay');
     expect(screen.queryByRole('complementary')).toBeNull();
@@ -58,7 +58,7 @@ describe('AC-16-09: cửa sổ hẹp', () => {
 
   it('nới rộng lại ≥ 1 100 px → sidebar về cạnh khung chính theo trạng thái đã nhớ của màn', async () => {
     setWindowWidth(1000, false);
-    renderShellApp('vi');
+    await renderShellApp('vi');
     expect(screen.queryByRole('complementary')).toBeNull();
     act(() => setWindowWidth(1280));
     expect(shellEl()?.dataset.layout).toBe('wide');
@@ -69,7 +69,7 @@ describe('AC-16-09: cửa sổ hẹp', () => {
   it('760 px → thanh trạng thái chỉ còn Slot, Cần bạn, ⚠', async () => {
     const engine = createFakeEngine();
     engine.handle('isolation.status', () => ({ level: 'A', supported: ['A'] }));
-    renderShellApp('vi', { engine });
+    await renderShellApp('vi', { engine });
     expect(await bar().findByText('Mức A')).toBeTruthy();
     expect(bar().getByText('Jev tắt')).toBeTruthy();
 

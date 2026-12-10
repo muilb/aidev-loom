@@ -60,7 +60,7 @@ describe('layout-state (F16 R3, R4, R5)', () => {
 
 describe('AC-16-01: mở app lần đầu', () => {
   it('màn Sessions, thanh icon đủ 5 màn trên + Cần bạn + Settings, 4 vùng', async () => {
-    renderShellApp('vi');
+    await renderShellApp('vi');
     const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     const buttons = within(nav).getAllByRole('button');
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Sessions', 'Workflows', 'Projects', 'Memory', 'Audit', 'Cần bạn', 'Settings']);
@@ -74,7 +74,7 @@ describe('AC-16-01: mở app lần đầu', () => {
 
   for (const lng of ['vi', 'ja'] as const) {
     it(`mỗi icon có tooltip ${lng.toUpperCase()}`, async () => {
-      const { i18n } = renderShellApp(lng);
+      const { i18n } = await renderShellApp(lng);
       const user = userEvent.setup();
       for (const s of SCREENS) {
         const label = i18n.t(s.labelKey);
@@ -92,7 +92,7 @@ describe('AC-16-01: mở app lần đầu', () => {
 
 describe('Sidebar (F16 R3)', () => {
   it('kéo rộng bằng phím, nhớ độ rộng theo màn; bấm icon màn đang mở ẩn / hiện', async () => {
-    renderShellApp('vi');
+    await renderShellApp('vi');
     const user = userEvent.setup();
     const sep = screen.getByRole('separator');
     sep.focus();
@@ -118,8 +118,8 @@ describe('Sidebar (F16 R3)', () => {
     expect(screen.queryByRole('complementary')).toBeNull();
   });
 
-  it('kéo chuột đổi độ rộng, kẹp 200–480', () => {
-    renderShellApp('vi');
+  it('kéo chuột đổi độ rộng, kẹp 200–480', async () => {
+    await renderShellApp('vi');
     const sep = screen.getByRole('separator');
     fireEvent.pointerDown(sep, { button: 0, clientX: 300, pointerId: 1 });
     fireEvent.pointerMove(sep, { clientX: 350, pointerId: 1 });
@@ -132,7 +132,7 @@ describe('Sidebar (F16 R3)', () => {
   });
 
   it('Cần bạn ẩn sidebar (R2)', async () => {
-    renderShellApp('vi');
+    await renderShellApp('vi');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Cần bạn' }));
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(screen.getByRole('button', { name: 'Cần bạn' }).getAttribute('aria-expanded')).toBeNull();
@@ -168,7 +168,7 @@ describe('Gắn màn vào khung (F16 R4, R5)', () => {
     // Thay component màn Sessions bằng màn thử trong phạm vi test này.
     (sessions as { component: unknown }).component = ProbeScreen;
     try {
-      renderShellApp('vi');
+      await renderShellApp('vi');
       const user = userEvent.setup();
       const aside = screen.getByRole('complementary', { name: 'Sessions' });
       await user.click(within(aside).getByRole('button', { name: 'open-S42' }));
