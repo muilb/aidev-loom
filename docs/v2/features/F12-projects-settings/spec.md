@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -18,7 +18,7 @@ Quy tắc: giá trị theo project chỉ sửa ở màn Projects; Settings chỉ
 
 ## 4. Hành vi
 **Theo phase:**
-- Phase 1: R1 (kiểm gốc repo; cảnh báo danh tính, remote), R2, R3 (tên, branch base), R4, R5 (chỉ Claude), R6, R7, R10, R12, R13, R14, R22 (badge "thiếu danh tính"), R23 (tab Tổng quan, tab Agent), R24.
+- Phase 1: R1 (kiểm gốc repo; cảnh báo danh tính, remote), R2, R3 (tên, branch base), R4, R5 (chỉ Claude), R6, R7, R10, R12, R12b, R13, R14, R22 (badge "thiếu danh tính"), R23 (tab Tổng quan, tab Agent), R24.
 - Phase 2: R2b, R2c, R3b–R3d, R6b, R6c, R8, R9, R11, R14b, R15–R21 và các tab còn lại của R23.
 
 Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu tới.
@@ -86,6 +86,12 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 - R10. Hiển thị mức cô lập đang dùng (v1: **Mức A**) với giải thích ngắn: ngăn được gì, không ngăn được gì (README §9), và quy tắc sử dụng. Chưa có lựa chọn mức khác ở v1.
 - R11. Danh sách đường dẫn bảo vệ mặc định (chỉ đọc). Policy của project xem ở màn Projects › tab Bảo mật.
 - R12. Nút "Xuất gói chẩn đoán" (01 §11).
+- R12b. **Khoá audit** (ADR-007, F13 R4b), qua bridge desktop `window.aidev.audit` (01 §4), không qua `EngineApi`:
+  - Hiện trạng thái (`ok` / `no_safe_storage` / `active_key_lost`), mã khoá đang dùng, ngày tạo, số khoá trong keyring. Không bao giờ hiện vật liệu khoá.
+  - Nút **"Xoay khoá audit"** (hộp xác nhận) → `rotateKey()`; xong đọc lại `state()`.
+  - `active_key_lost`: banner trên toàn app (mọi màn) + nút **"Tạo khoá mới"**; hộp xác nhận nói rõ hậu quả (đoạn event cũ chỉ còn kiểm được hash, không kiểm được MAC) và nhận lý do → `resetKey(reason)`.
+  - `no_safe_storage`: chỉ báo lỗi kèm hướng xử lý (không có nút tạo khoá, vì không lưu khoá rõ).
+  - Command trả `audit_unavailable` (02 §13) → UI mở thẳng mục này.
 - R15. **Phạm vi đọc** (02 §7.3): `readScope` cấp app (mặc định `worktree`); project ghi đè ở màn Projects › tab Bảo mật; `readAllow` theo project (chọn thư mục, chỉ đọc). Hiển thị danh sách nhạy cảm built-in (chỉ xem, không tắt). Đổi sang `unrestricted` → hỏi xác nhận, ghi event `settings_changed`.
 - R16. `allowUnscopedProviders` theo project: cho phép dùng provider không ép được phạm vi đọc (v1: Codex) khi `readScope: worktree`. Mặc định tắt; bật → hỏi xác nhận kèm giải thích.
 - R17. **Guard hook**: danh sách guard cấp app (thêm / sửa / xoá / bật-tắt / đổi thứ tự: tên, `match.tools`, lệnh `run`, timeout) + danh sách guard của project (đọc từ `.aidev/guards.yaml` ở commit cấu hình, hợp với bản nhóm, chỉ xem). Nút **"Thử guard"**: chọn tool + nhập input mẫu → hiển thị quyết định của từng tầng (profile → nhạy cảm → readScope → từng guard) và thời gian chạy. Guard chạy chậm > 300 ms → cảnh báo.
@@ -135,7 +141,7 @@ Cả hai màn: thay đổi lưu khi bấm "Lưu" của từng nhóm; hiện "áp
 - Bảng `projects`, `settings`. Query `projects.list`, `projects.health({projectId?})` (badge R22, dùng chung với F01, F16). Command `project.register / update / remove / trust / fetch`, `settings.update` (schema `.strict()`, giới hạn giá trị); query `settings.get` (toàn bộ cài đặt app, đã bỏ giá trị bí mật); command `agent.testModel({provider, model})` (R6 "Kiểm tra model", tốn token — UI hỏi xác nhận trước, AC-12-33); command `role.save / role.remove` (vai trò cấp app); query `roles.list({projectId?})` (app + project, có nhãn nguồn), `providers.status`, `agents.resolve({projectId})`, `isolation.status`, `decisions.status`, `decisions.list`; command `decision.test`.
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 04, 06, 08, 09, 10, 30, 33; một phần AC 31 (thêm được, 2 cảnh báo, badge, tạo chat được — chặn workflow ghi file Phase 2). Phase 2–3: AC 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 04, 06, 08, 09, 10, 30, 33, 35, 36; một phần AC 31 (thêm được, 2 cảnh báo, badge, tạo chat được — chặn workflow ghi file Phase 2). Phase 2–3: AC 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34.
 
 - AC-12-01: Thêm thư mục con của repo (không phải gốc) → lỗi "không phải thư mục gốc repo", hiện đường dẫn gốc đúng.
 - AC-12-02: Project chưa bấm "Tin cậy" → không tạo được session có bước `check`.
@@ -171,6 +177,8 @@ Cả hai màn: thay đổi lưu khi bấm "Lưu" của từng nhóm; hiện "áp
 - AC-12-32: Namespace `<user>` nhập `Lê Bá Mùi` → gợi ý slug `le-ba-mui`; nhập chuỗi > 20 ký tự hoặc có `/`, khoảng trắng → lỗi tại trường, không lưu.
 - AC-12-33: "Kiểm tra model" với model nhập tay → hộp xác nhận "lần kiểm tra này tốn token" trước khi gọi; huỷ → không có lượt gọi nào.
 - AC-12-34: Dọn dữ liệu: "Dọn ngay" hiện xem trước số mục và dung lượng theo loại; xác nhận → xoá đúng các mục đó, có event `data_cleanup`; session đã ghim không nằm trong danh sách.
+- AC-12-35: Settings › Bảo mật › "Xoay khoá audit" → xác nhận → có event `key_rotated`; `state()` hiện mã khoá mới, `keyCount` tăng 1.
+- AC-12-36: Với khoá thử nghiệm đã biết (`AIDEV_AUDIT_KEY_HEX`, chỉ test), kết quả `window.aidev.audit.state()` và mọi message main → renderer trong cả phiên test không chứa vật liệu khoá (quét dạng hex và base64).
 
 ## 8. Câu hỏi mở
 - (Để sau) Mức cô lập theo từng project: phase 5, khi có mức B/C.
