@@ -128,7 +128,7 @@ describe('phím trong cây + menu (T-01-03)', () => {
     await waitFor(() => expect(calls).toContain('session.cancel'));
   });
 
-  it('AC-01-06: Lưu trữ session đang chạy hỏi xác nhận; đồng ý → huỷ rồi lưu trữ', async () => {
+  it('AC-01-06: Lưu trữ session đang chạy hỏi xác nhận; đồng ý → một lệnh session.archive (engine tự huỷ trước)', async () => {
     const { user, calls } = setup();
     screen.getByRole('treeitem', { name: /Đang chạy A/ }).focus();
     await user.keyboard('{ContextMenu}');
@@ -136,7 +136,7 @@ describe('phím trong cây + menu (T-01-03)', () => {
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     expect(calls).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Dừng và lưu trữ' }));
-    await waitFor(() => expect(calls).toEqual(['session.cancel', 'session.archive']));
+    await waitFor(() => expect(calls).toEqual(['session.archive']));
   });
 
   it('AC-01-06: session đã kết thúc lưu trữ ngay, không hỏi', async () => {
