@@ -14,6 +14,7 @@ export function fakeNode(n: number, patch: Partial<SessionNode> = {}): SessionNo
     state: 'succeeded',
     waitingFor: null,
     queueReason: null,
+    resumable: false,
     childCount: 0,
     needsYouDescendant: false,
     pinned: false,
