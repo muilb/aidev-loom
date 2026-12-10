@@ -1,6 +1,6 @@
 // Cổng renderer ↔ engine. Kiểu lấy nguyên từ `@aidev/contracts` (01 §3.1: Engine API chỉ nằm trong contracts);
 // file này KHÔNG khai báo tên lệnh, schema hay topic.
-import { ApiErrorSchema, ApiFailure, apiError, type ApiError, type EngineApi } from '@aidev/contracts';
+import { ApiErrorSchema, ApiFailure, apiError, type ApiError, type AuditKeyStatus, type EngineApi } from '@aidev/contracts';
 
 /** Renderer nói chuyện với engine qua đúng `EngineApi` (preload desktop, engine giả, hoặc client headless). */
 export type EngineTransport = EngineApi;
@@ -41,9 +41,9 @@ export interface AidevBridge extends EngineApi {
   };
 }
 
-/** Kết quả `window.aidev.audit.state()` (01 §4). */
+/** Kết quả `window.aidev.audit.state()` (01 §4). `status` dùng chung bộ tên `AuditKeyStatus` với kênh main ⇄ engine. */
 export interface AuditBridgeState {
-  status: 'ok' | 'no_safe_storage' | 'active_key_lost';
+  status: AuditKeyStatus;
   activeKeyId?: string;
   /** ISO-8601. */
   createdAt?: string;
