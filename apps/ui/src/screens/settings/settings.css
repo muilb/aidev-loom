@@ -1,0 +1,89 @@
+/* Màn Settings (F12 §5). Màu chỉ từ CSS variables. */
+.st-title {
+  margin: 0 0 var(--space-3);
+}
+
+.st-layout {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.st-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 160px;
+}
+
+.st-nav button {
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.st-nav button:hover {
+  background: var(--surface);
+}
+
+.st-nav button[aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.st-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.st-content h2 {
+  margin-top: 0;
+}
+
+.st-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 640px;
+}
+
+.st-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.st-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.st-hint,
+.st-status {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
+
+.st-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.st-screen :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

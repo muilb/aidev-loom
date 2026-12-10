@@ -1,1 +1,37 @@
-{}
+{
+  "settings": {
+    "categories": "設定カテゴリー",
+    "category": {
+      "general": "一般",
+      "agent": "エージェント",
+      "jev": "Jev",
+      "limits": "制限",
+      "security": "セキュリティ"
+    },
+    "saved": "保存しました。",
+    "saveError": "保存できませんでした（コード {{code}}）。",
+    "loadError": "設定を読み込めませんでした（コード {{code}}）。",
+    "general": {
+      "language": "表示言語",
+      "languageName": {
+        "vi": "Tiếng Việt",
+        "ja": "日本語"
+      },
+      "languageHint": "すぐに反映されます。表示言語を変えてもエージェントの回答言語は変わりません。",
+      "theme": "テーマ",
+      "themeMode": {
+        "light": "ライト",
+        "dark": "ダーク",
+        "system": "システム設定に合わせる"
+      },
+      "window": "ウィンドウと通知",
+      "notifications": "Windows の通知を表示する",
+      "iconLabels": "アイコンの下にラベルを表示する",
+      "closeAction": "ウィンドウを閉じたとき",
+      "closeActionValue": {
+        "tray": "タスクトレイに格納する",
+        "quit": "アプリを終了する"
+      }
+    }
+  }
+}

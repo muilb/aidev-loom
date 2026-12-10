@@ -1,1 +1,37 @@
-{}
+{
+  "settings": {
+    "categories": "Danh mục cài đặt",
+    "category": {
+      "general": "Chung",
+      "agent": "Agent",
+      "jev": "Jev",
+      "limits": "Giới hạn",
+      "security": "Bảo mật"
+    },
+    "saved": "Đã lưu.",
+    "saveError": "Không lưu được (mã {{code}}).",
+    "loadError": "Không đọc được cài đặt (mã {{code}}).",
+    "general": {
+      "language": "Ngôn ngữ giao diện",
+      "languageName": {
+        "vi": "Tiếng Việt",
+        "ja": "日本語"
+      },
+      "languageHint": "Đổi có hiệu lực ngay. Ngôn ngữ giao diện không đổi ngôn ngữ agent trả lời.",
+      "theme": "Giao diện",
+      "themeMode": {
+        "light": "Sáng",
+        "dark": "Tối",
+        "system": "Theo hệ thống"
+      },
+      "window": "Cửa sổ và thông báo",
+      "notifications": "Hiện thông báo của Windows",
+      "iconLabels": "Hiện nhãn dưới icon",
+      "closeAction": "Khi đóng cửa sổ",
+      "closeActionValue": {
+        "tray": "Thu xuống khay",
+        "quit": "Thoát app"
+      }
+    }
+  }
+}
