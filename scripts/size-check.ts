@@ -1,5 +1,5 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
-// - LOC `kernel` (không tính test) ≤ 4 000 (01 §3.2; vượt phải có ADR).
+// - LOC `kernel` (không tính test) ≤ 6 000 cho Phase 1 (01 §3.2, ADR-012; Phase 2 phải tách package trước).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 1 MB (01 §3.2). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -12,7 +12,7 @@ import { countLines, isTestFile, walk } from './lib/files.ts';
 
 export const UI_DIR = 'apps/ui';
 
-export const KERNEL_LOC_BUDGET = 4000;
+export const KERNEL_LOC_BUDGET = 6000; // ADR-012: chỉ cho Phase 1
 export const RENDERER_BUNDLE_BUDGET = 1024 * 1024;
 const CODE = /\.(ts|tsx)$/;
 
@@ -34,7 +34,7 @@ export function measure(root: string): SizeReport {
     if (f.startsWith('packages/kernel/src/')) kernelLoc += lines;
     if (!largestFile || lines > largestFile.lines) largestFile = { file: f, lines };
   }
-  if (kernelLoc > KERNEL_LOC_BUDGET) errors.push(`LOC kernel ${kernelLoc} > ${KERNEL_LOC_BUDGET} (01 §3.2 — cần ADR)`);
+  if (kernelLoc > KERNEL_LOC_BUDGET) errors.push(`LOC kernel ${kernelLoc} > ${KERNEL_LOC_BUDGET} (01 §3.2, ADR-012 — tách package trước khi nâng tiếp)`);
 
   const adrCount = walk(root, 'docs/adr').filter((f) => /\/ADR-\d{3}[^/]*\.md$/.test(f)).length;
 

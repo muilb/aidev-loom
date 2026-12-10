@@ -8,6 +8,7 @@ import {
 } from '@aidev/contracts';
 import { createEventBus, createEventLog } from '../../src/events/index.ts';
 import type { ApiHandler, KernelRouter, KernelServices } from '../../src/services.ts';
+import type { ProviderRegistry } from '../../src/provider-registry.ts';
 
 const DDL = `
 CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, settings_json TEXT);
@@ -25,6 +26,16 @@ CREATE TABLE sessions (
 CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, session_id TEXT REFERENCES sessions(id), type TEXT NOT NULL,
   actor TEXT NOT NULL, payload_json TEXT NOT NULL, key_id TEXT NOT NULL, hash_prev TEXT NOT NULL, hash TEXT NOT NULL, mac TEXT NOT NULL
+);
+CREATE TABLE step_runs (
+  id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), step_id TEXT NOT NULL, attempt INTEGER NOT NULL,
+  iteration INTEGER NOT NULL, cause TEXT, cause_step_run_id TEXT REFERENCES step_runs(id), state TEXT NOT NULL, started_at INTEGER,
+  ended_at INTEGER, output_json TEXT, reason TEXT, head_before TEXT, head_after TEXT, checked_sha TEXT
+);
+CREATE TABLE agent_turns (
+  id TEXT PRIMARY KEY, step_run_id TEXT NOT NULL REFERENCES step_runs(id), provider TEXT NOT NULL, model TEXT, sdk_session_id TEXT,
+  input_tokens INTEGER, output_tokens INTEGER, cache_read INTEGER, cache_write INTEGER, transcript_path TEXT, started_at INTEGER,
+  ended_at INTEGER, error_code TEXT
 );
 CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
 CREATE INDEX sessions_project_updated ON sessions(project_id, updated_at);
@@ -79,7 +90,7 @@ export interface KernelEnv {
   close(): void;
 }
 
-export function kernelEnv(opts: { keyring?: AuditKeyring | null } = {}): KernelEnv {
+export function kernelEnv(opts: { keyring?: AuditKeyring | null; providers?: ProviderRegistry } = {}): KernelEnv {
   const db = openKernelDb();
   const bus = createEventBus();
   const events: DomainEventView[] = [];
@@ -87,7 +98,8 @@ export function kernelEnv(opts: { keyring?: AuditKeyring | null } = {}): KernelE
   let t = 1_700_000_000_000;
   const now = () => t;
   const log = createEventLog({ db, keyring: opts.keyring === undefined ? TEST_KEYRING : opts.keyring, bus, now });
-  const services: KernelServices = { db, events: log, bus, now };
+  // `providers`: trường engine-host sẽ thêm vào KernelServices (PR nối dây luồng A).
+  const services = { db, events: log, bus, now, ...(opts.providers ? { providers: opts.providers } : {}) } as KernelServices;
   const handlers = new Map<string, ApiHandler<ApiName>>();
   const published: { topic: string; events: unknown[] }[] = [];
   const router: KernelRouter = {
