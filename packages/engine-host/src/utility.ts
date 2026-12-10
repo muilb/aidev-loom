@@ -37,12 +37,12 @@ async function runtimeDeps(
   init: EngineInitParsed,
   override: UtilityOptions['engine'],
   onError: (err: unknown) => void,
-): Promise<Pick<EngineOptions, 'providers' | 'git' | 'workflowsDir' | 'systemLanguages'>> {
+): Promise<Pick<EngineOptions, 'providers' | 'git' | 'workflowsDir' | 'systemLanguages' | 'appVersion'>> {
   // `e2e: true`: provider giả chỉ thật sự có ở bản đóng gói E2E — bản phát hành gấp `__AIDEV_E2E__` thành false.
   const providers = override?.providers ?? (await createProviders({ e2e: true, resourcesPath: init.resourcesPath, isPackaged: init.isPackaged }));
   const git = override?.git !== undefined ? override.git : defaultEngineGit(init.aidevHome, onError);
   const workflowsDir = override?.workflowsDir !== undefined ? override.workflowsDir : builtInWorkflowsDir(init);
-  return { providers, git, workflowsDir, systemLanguages: init.systemLanguages };
+  return { providers, git, workflowsDir, systemLanguages: init.systemLanguages, ...(init.appVersion ? { appVersion: init.appVersion } : {}) };
 }
 
 /** Chạy engine theo giao thức parentPort. Trả về hàm lấy engine hiện tại (test). */

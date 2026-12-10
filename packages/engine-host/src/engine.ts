@@ -6,7 +6,7 @@ import { createRepoInspector } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
 import {
-  attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
+  attachRuntime, type AuditAnchor, createEventBus, type DiagnosticsOptions, createEventLog, createProviderRegistry, type HandlerRegistrar,
   type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine, type WorkflowSourcePort,
   registerAgentsHandlers, registerBudgetHandlers, registerChatViewHandlers, registerDiagnosticsHandlers,
   registerGuardHandlers, registerProjectHandlers, registerRecoverHandlers, registerRunnerHandlers,
@@ -34,12 +34,14 @@ export interface RegistrarDeps {
   /** Vắng → `workflow.*` trả `unsupported` reason `not_configured`. */
   workflows?: WorkflowSourcePort;
   systemLocales?: readonly string[];
+  /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
+  diagnostics?: DiagnosticsOptions;
   onError?: (err: unknown) => void;
 }
 
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
-  const { git, workflows, systemLocales, onError, dispatch } = deps;
+  const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
   const project: HandlerRegistrar = git
     ? (r) => registerProjectHandlers(r, {
       repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
@@ -51,6 +53,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerTreeViewHandlers(r, sessions ? { sessions } : {});
   };
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, systemLocales ? { systemLocales } : {});
+  const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       ...(workflows ? { source: workflows } : {}),
@@ -60,13 +63,31 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatViewHandlers,
-    project, settings, registerAgentsHandlers, registerDiagnosticsHandlers,
+    project, settings, registerAgentsHandlers, diag,
     tree, catalog,
   ];
 }
 
 /** Danh sách đăng ký khi chưa nối cổng nào (test). */
 export const HANDLER_REGISTRARS: readonly HandlerRegistrar[] = handlerRegistrars({ git: null });
+
+/**
+ * Tuỳ chọn gói chẩn đoán (F12 R12, AC-12-39): log lấy từ `<aidevHome>/logs`, không phụ thuộc `AIDEV_HOME` của tiến trình;
+ * khoá env cần che = hợp `manifest.auth.envKeys` của mọi provider đã đăng ký (đọc lúc xuất, nên provider đăng ký sau
+ * vẫn được che).
+ */
+export function diagnosticsOptions(aidevHome: string, appVersion: string | undefined, providers: ProviderRegistry): DiagnosticsOptions {
+  const versions: Record<string, string> = { app: appVersion ?? 'unknown', engineApi: String(API_VERSION), node: process.versions.node };
+  const electron = process.versions['electron'];
+  if (electron) versions['electron'] = electron;
+  return {
+    home: { root: aidevHome },
+    versions,
+    get secretEnvKeys() {
+      return [...new Set(providers.manifests().flatMap((m) => m.auth.envKeys))].sort();
+    },
+  };
+}
 
 export const DB_FILE = 'aidev.db';
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
@@ -84,6 +105,8 @@ export interface EngineOptions {
   workflowsDir?: string | null;
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`); vắng = ICU của tiến trình. */
   systemLanguages?: readonly string[];
+  /** Phiên bản app (init `appVersion`, `app.getVersion()` của main); vắng = `unknown`. Đi vào gói chẩn đoán. */
+  appVersion?: string;
   /** git dùng chung (`defaultEngineGit`). Vắng / null = chưa nối git. */
   git?: EngineGit | null;
   /** Ghi đè danh sách đăng ký (test); mặc định `handlerRegistrars` với các cổng ở trên. */
@@ -146,10 +169,11 @@ export function startEngine(opts: EngineOptions): Engine {
     const workflows = dir ? yamlWorkflowSource(dir, onError) : undefined;
     const systemLocales = opts.systemLanguages;
     const ports = { git, ...(workflows ? { workflows } : {}), ...(systemLocales ? { systemLocales } : {}) };
+    const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, ...ports });
     attachRuntime(services, runtime);
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, onError, dispatch: host.dispatch })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
     if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };

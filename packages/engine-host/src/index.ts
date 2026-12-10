@@ -1,7 +1,7 @@
 /** @aidev/engine-host — Khởi động engine (utilityProcess / headless); RPC server; registry provider. */
 export const PACKAGE_NAME = '@aidev/engine-host';
 export {
-  ANCHORS_FILE, DB_FILE, HANDLER_REGISTRARS, anchorFileSink, handlerRegistrars, registerAppHandlers, startEngine,
+  ANCHORS_FILE, DB_FILE, HANDLER_REGISTRARS, anchorFileSink, diagnosticsOptions, handlerRegistrars, registerAppHandlers, startEngine,
   type RegistrarDeps,
 } from './engine.ts';
 export { CLAUDE_EXE_PACKAGED, claudeExecutable, createProviders, echoScript } from './providers.ts';
