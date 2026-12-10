@@ -25,6 +25,20 @@ export interface AidevBridge extends EngineApi {
     /** Chỉ khi `status === 'active_key_lost'`; `reason` là mã ngắn `^[a-z][a-z0-9_]{0,63}$` (vd. `user_confirmed`). */
     resetKey(reason: string): Promise<AuditBridgeState>;
   };
+  /**
+   * Cửa sổ phụ (F16 R12, T-16-11): "Mở trong cửa sổ mới" của một session. Main mở `index.html?window=session&sessionId=<id>`;
+   * renderer ở chế độ đó chỉ vẽ khung chính của session + thanh trạng thái. Đã mở → đưa cửa sổ đó lên trước.
+   */
+  window: {
+    openSession(sessionId: string): void;
+    /**
+     * Từ cửa sổ phụ (F16 R7/R8): đưa cửa sổ chính lên trước (kể cả đang ẩn / thu nhỏ); có `target` thì cửa sổ chính
+     * nhận nó qua `onNavigate`. Target sai dạng → main bỏ qua cả lệnh.
+     */
+    focusMain(target?: NavigateTarget): void;
+    /** Cửa sổ chính nghe điều hướng từ main (target đã kiểm) rồi gọi `navigate(screen, location)`. Trả hàm huỷ. */
+    onNavigate(cb: (target: NavigateTarget) => void): () => void;
+  };
 }
 
 /** Kết quả `window.aidev.audit.state()` (01 §4). */
@@ -34,6 +48,16 @@ export interface AuditBridgeState {
   /** ISO-8601. */
   createdAt?: string;
   keyCount: number;
+}
+
+/**
+ * Đích điều hướng giữa cửa sổ (`focusMain` / `onNavigate`). `screen`: id màn trong `screens/registry.ts`
+ * (`^[a-z][A-Za-z0-9]{0,31}$`). `location`: chuỗi như `navigate(screen, location?)` / `useScreenLocation()` hiểu
+ * (sessionId, projectId, danh mục Settings…), khớp `^[A-Za-z0-9_-]{1,64}$` — vd. `{ screen: 'sessions', location: sessionId }`.
+ */
+export interface NavigateTarget {
+  screen: string;
+  location?: string;
 }
 
 declare global {

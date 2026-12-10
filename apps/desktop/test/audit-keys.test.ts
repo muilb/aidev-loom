@@ -226,6 +226,8 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
       ipcMain: { handle: (ch: string, h: never) => void handlers.set(ch, h), on: () => undefined } as never,
       engine: { call: (async () => ({})) as never, subscribe: () => () => undefined },
       pickFolder: async () => null,
+      openSession: () => true,
+      focusMain: () => true,
       audit: keys,
       log: (e, d) => void logs.push([e, d]),
     });
@@ -258,6 +260,8 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
       ipcMain: { handle: (ch: string, h: never) => void handlers.set(ch, h), on: () => undefined } as never,
       engine: { call: (async () => ({})) as never, subscribe: () => () => undefined },
       pickFolder: async () => null,
+      openSession: () => true,
+      focusMain: () => true,
       audit,
       log: noLog,
     });
