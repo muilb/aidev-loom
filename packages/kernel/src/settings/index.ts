@@ -20,7 +20,11 @@ export function defaultLocale(systemLocales: readonly string[]): Locale {
   return first === 'ja' ? 'ja' : 'vi';
 }
 
-/** Ngôn ngữ hệ thống mà tiến trình engine thấy (ICU); main có thể truyền danh sách chính xác hơn (plan F12 §3). */
+/**
+ * Ngôn ngữ hệ thống mà tiến trình engine thấy (ICU) — fallback.
+ * TODO(T-12-03): dùng `EngineInitSchema.systemLanguages` (main truyền `app.getPreferredSystemLanguages()`, plan F12 §3)
+ * khi PR contract của N-a merge; engine-host truyền vào `registerSettingsHandlers(router, {systemLocales})`.
+ */
 export function processLocales(): string[] {
   try {
     return [Intl.DateTimeFormat().resolvedOptions().locale];
