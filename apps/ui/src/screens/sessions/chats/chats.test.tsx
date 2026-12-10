@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import type { ChatListItem } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import type { ChatListItem, SessionNode } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { fakeChat, registerFakeChatList } from '../fake/chats.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { ChatsList } from './ChatsList.tsx';
+import { CHAT_REFETCH_DEBOUNCE_MS } from './useChatList.ts';
 import { CHAT_TITLE_MAX, defaultChatTitle } from './model.ts';
 
 beforeAll(() => installFakeLayout(8000));
@@ -84,5 +85,29 @@ describe('Danh sách Chats (F04 R8)', () => {
     await waitFor(() => expect(items()).toHaveLength(1));
     await user.type(screen.getByRole('searchbox', { name: 'チャットを検索' }), 'xyz');
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('「xyz」に一致するチャットはありません。'));
+  });
+
+  it('F04 R8, F01 R12: session_upsert của chat trên topic sessions → danh sách làm mới (gộp); upsert session thường → không', async () => {
+    const chats = [fakeChat(1, 'Hỏi A')];
+    const { engine } = setup(chats);
+    await waitFor(() => expect(items()).toHaveLength(1));
+    const node = (id: string, workflowId: string, title: string): SessionNode => ({
+      id, seq: 9, title, workflowId, workflowTitle: workflowId, state: 'running', waitingFor: null, queueReason: null,
+      childCount: 0, needsYouDescendant: false, pinned: false, archived: false, updatedAt: 1, branch: null, prUrl: null,
+    });
+    const listCalls = () => engine.calls.filter((c) => c.name === 'chat.list').length;
+    const before = listCalls();
+
+    act(() => engine.emit('sessions', [{ type: 'session_upsert', projectId: null, parentId: null, node: node(fakeChat(50, '').id, 'feature', 'S') }]));
+    await new Promise((r) => setTimeout(r, CHAT_REFETCH_DEBOUNCE_MS + 50));
+    expect(listCalls()).toBe(before);
+
+    chats.unshift(fakeChat(2, 'Hỏi B mới'));
+    act(() => {
+      for (let i = 0; i < 5; i++) engine.emit('sessions', [{ type: 'session_upsert', projectId: null, parentId: null, node: node(fakeChat(2, '').id, 'chat', 'Hỏi B mới') }]);
+    });
+    await waitFor(() => expect(items()).toHaveLength(2));
+    expect(listCalls()).toBe(before + 1);
+    expect(engine.subscriberCount('sessions')).toBe(1);
   });
 });
