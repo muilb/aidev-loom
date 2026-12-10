@@ -107,7 +107,10 @@ export const ROLE_REQUIREMENTS: Readonly<
   assistant: { profile: 'chat', providerWrite: false, structuredOutput: false },
 };
 
-/** 02 §5. `transient` → kernel thử lại; `rate_limited` → kernel chờ rồi chạy lại lượt; còn lại → bước `failed`. */
+/**
+ * 02 §5. `transient` → kernel thử lại; `rate_limited` → kernel chờ rồi chạy lại lượt; `session_not_found` → kernel mở
+ * phiên mới (F04 R3, F06 R15); còn lại → bước `failed`.
+ */
 export const AGENT_ERROR_CODES = [
   'auth',
   'quota',
@@ -119,6 +122,11 @@ export const AGENT_ERROR_CODES = [
   /** Vượt `limits.maxTurns`; không thử lại → step `failed: max_turns`. */
   'max_turns',
   'schema',
+  /**
+   * `resumeSessionId` không còn ở phía provider (`retryable: false`). CHỈ khi SDK / CLI báo rõ phiên không tồn tại;
+   * lỗi không rõ vẫn là `internal` — map nhầm làm kernel lặng lẽ mở phiên mới, mất ngữ cảnh (AC-06-36).
+   */
+  'session_not_found',
   'internal',
 ] as const;
 export const AgentErrorCodeSchema = z.enum(AGENT_ERROR_CODES);

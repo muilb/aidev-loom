@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ProjectHealthSchema } from './session-views.ts';
-import { TrustCommandSchema } from './trust.ts';
+import { TrustCommandSchema, TrustInfoSchema } from './trust.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -90,4 +90,6 @@ export const projectQueries = {
     z.strictObject({ items: z.array(z.strictObject({ projectId: IdSchema, health: ProjectHealthSchema })).max(500) }),
   ),
   'project.files': endpoint(ProjectFilesInputSchema, ProjectFilesOutputSchema),
+  /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */
+  'project.trustInfo': endpoint(ProjectRefSchema, TrustInfoSchema),
 } as const;

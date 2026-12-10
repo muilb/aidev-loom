@@ -59,6 +59,13 @@ async function* echoTurn(input: AgentRunInput, delayMs: number): AsyncGenerator<
     yield agentError('internal', 'echo: profile workspace-write không được hỗ trợ');
     return;
   }
+  // "Vendor" chỉ nhớ phiên `echo-session`; resume phiên khác → báo rõ phiên không tồn tại (AC-06-36).
+  if (input.resumeSessionId !== undefined && input.resumeSessionId !== 'echo-session') {
+    clearTimeout(timer);
+    yield { type: 'usage', scope: 'call', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    yield agentError('session_not_found', `echo: không có phiên ${input.resumeSessionId}`);
+    return;
+  }
   const words = input.prompt.split(/\s+/).filter(Boolean);
   let out = 0;
   try {
