@@ -12,6 +12,15 @@ describe('engine-wire (main ⇄ engine)', () => {
     expect(EngineInitSchema.safeParse({ ...base, keyring: null, extra: 1 }).success).toBe(false);
   });
 
+  it('init: systemLanguages từ main, thiếu → [] (F12 R13, plan §3; chưa có AC riêng)', () => {
+    const base = { type: 'init', aidevHome: 'C:\\aidev', isPackaged: false, resourcesPath: 'C:\\r', forkedAt: 1, keyring: null };
+    expect(EngineInitSchema.parse(base).systemLanguages).toEqual([]);
+    expect(EngineInitSchema.parse({ ...base, systemLanguages: ['ja-JP', 'en-US'] }).systemLanguages).toEqual(['ja-JP', 'en-US']);
+    expect(EngineInitSchema.safeParse({ ...base, systemLanguages: Array.from({ length: 33 }, () => 'vi-VN') }).success).toBe(false);
+    expect(EngineInitSchema.safeParse({ ...base, systemLanguages: [1] }).success).toBe(false);
+    expect(EngineInitSchema.safeParse({ ...base, systemLanguages: 'vi-VN' }).success).toBe(false);
+  });
+
   it('điều khiển và trạng thái: confirmReset dạng mã, ready mang trạng thái khoá audit (AC-13-11)', () => {
     expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'decrypt_failed' }).success).toBe(true);
     expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'Tạo khoá' }).success).toBe(false);

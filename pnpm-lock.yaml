@@ -346,6 +346,9 @@ importers:
 
   packages/engine-host:
     dependencies:
+      '@aidev/adapter-git':
+        specifier: workspace:*
+        version: link:../adapters/git
       '@aidev/adapter-store':
         specifier: workspace:*
         version: link:../adapters/store
@@ -355,6 +358,12 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@aidev/provider-claude':
+        specifier: workspace:*
+        version: link:../providers/provider-claude
+      '@aidev/provider-fake':
+        specifier: workspace:*
+        version: link:../providers/provider-fake
       '@aidev/steps':
         specifier: workspace:*
         version: link:../steps

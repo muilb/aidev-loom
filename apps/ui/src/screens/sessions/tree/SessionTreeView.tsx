@@ -1,0 +1,100 @@
+// Cây session (F01 §5) — component nhận props: dữ liệu `session.tree` + thư mục đang thu gọn + hành động + lệnh menu.
+// Ảo hoá bằng TanStack Virtual (AC-01-09). ARIA tree phẳng: mỗi dòng `treeitem` có `aria-level` / `aria-setsize`
+// / `aria-posinset`; một dòng giữ `tabIndex=0` (roving focus). Phím trong cây + menu chuột phải (AC-01-07): `keys.ts`.
+import type { Id, SessionNode, SessionTree } from '@aidev/contracts';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { flattenTree, type TreeRow } from './model.ts';
+import { TreeOverlays } from './TreeOverlays.tsx';
+import { TreeRowView, activateRow, type TreeActions } from './TreeRowView.tsx';
+import type { TreeCommands } from './useTreeCommands.ts';
+import { useTreeInteraction } from './useTreeInteraction.ts';
+import './tree.css';
+
+export const TREE_ROW_PX = 28;
+
+export interface SessionTreeViewProps extends TreeActions {
+  tree: SessionTree;
+  /** Thư mục project đang thu gọn (`ui.collapsedProjects`, AC-01-08). */
+  collapsed: ReadonlySet<Id>;
+  /** Session / project đang mở (đánh dấu `aria-selected`). */
+  selectedSessionId: Id | null;
+  chatsSelected?: boolean;
+  /** Lệnh của menu chuột phải (`useTreeCommands`). */
+  commands: TreeCommands;
+  /** Mở trong cửa sổ mới (F16 R12) — chỉ hiện mục menu khi khung hỗ trợ. */
+  onOpenInNewWindow?: (node: SessionNode) => void;
+}
+
+function rowLevel(row: TreeRow): number {
+  if (row.kind === 'session') return row.level;
+  if (row.kind === 'more') return row.level;
+  return 1;
+}
+
+function isSelected(row: TreeRow, p: SessionTreeViewProps): boolean {
+  if (row.kind === 'session') return row.node.id === p.selectedSessionId;
+  if (row.kind === 'chats') return p.chatsSelected === true;
+  return false;
+}
+
+export function SessionTreeView(props: SessionTreeViewProps) {
+  const { t, i18n } = useTranslation('f01');
+  const rows = useMemo(() => flattenTree(props.tree, props.collapsed, i18n.language), [props.tree, props.collapsed, i18n.language]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => TREE_ROW_PX,
+    getItemKey: (i) => rows[i]?.key ?? i,
+    overscan: 10,
+  });
+  const ui = useTreeInteraction(rows, scrollRef, virtualizer, props);
+
+  return (
+    <div ref={scrollRef} className="st-scroll vscroll">
+      <div role="tree" aria-label={t('tree.label')} className="st-canvas" style={{ height: virtualizer.getTotalSize() }} onKeyDown={ui.onKeyDown}>
+        {virtualizer.getVirtualItems().map((v) => {
+          const row = rows[v.index];
+          if (!row) return null;
+          const level = rowLevel(row);
+          return (
+            <div
+              key={v.key}
+              role="treeitem"
+              data-key={row.key}
+              data-index={v.index}
+              ref={virtualizer.measureElement}
+              tabIndex={row.key === ui.activeKey ? 0 : -1}
+              aria-level={level}
+              aria-selected={isSelected(row, props)}
+              aria-expanded={row.kind === 'project' ? row.expanded : undefined}
+              aria-setsize={row.kind === 'session' || row.kind === 'project' ? row.setSize : undefined}
+              aria-posinset={row.kind === 'session' || row.kind === 'project' ? row.posInSet : undefined}
+              className={`st-row st-${row.kind}-row st-level-${level}`}
+              style={{ transform: `translateY(${v.start}px)` }}
+              onFocus={() => ui.setFocusKey(row.key)}
+              onClick={() => activateRow(row, props)}
+              onContextMenu={ui.onContextMenu(row)}
+            >
+              <TreeRowView row={row} actions={props} />
+            </div>
+          );
+        })}
+      </div>
+      <TreeOverlays
+        overlay={ui.overlay}
+        setOverlay={ui.setOverlay}
+        commands={props.commands}
+        onOpenInNewWindow={props.onOpenInNewWindow}
+        refocus={ui.focusActive}
+      />
+      {props.commands.error && (
+        <p className="st-error" role="alert">
+          {t('actionFailed', { code: props.commands.error.code })}
+        </p>
+      )}
+    </div>
+  );
+}

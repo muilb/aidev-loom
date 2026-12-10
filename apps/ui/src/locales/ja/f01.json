@@ -1,1 +1,87 @@
-{}
+{
+  "state": {
+    "queued": "キュー待ち",
+    "running": "実行中",
+    "waiting": "待機中",
+    "paused": "一時停止中",
+    "succeeded": "完了",
+    "failed": "失敗",
+    "cancelled": "キャンセル済み",
+    "idle": "アイドル"
+  },
+  "queue": {
+    "slots": "スロット待ち ({{running}}/{{max}} 実行中)",
+    "projectSlots": "プロジェクトのスロット待ち ({{running}}/{{max}} 実行中)",
+    "fanout": "ファンアウトの並列上限待ち ({{running}}/{{max}} 実行中)",
+    "provider": "{{provider}} の順番待ち ({{running}}/{{max}} 実行中)",
+    "exclusiveCheck": "排他チェック {{check}} の完了待ち",
+    "rateLimited": "{{provider}} のレート制限中、{{time}} に再試行"
+  },
+  "health": {
+    "trustRequired": "プロジェクトの再信頼が必要",
+    "requiresUpdate": "aidev の更新が必要",
+    "fetchStale": "ベースが古い可能性 (fetch 失敗)",
+    "identityMissing": "git の ID が未設定"
+  },
+  "tree": {
+    "label": "セッションツリー",
+    "chats": "チャット",
+    "more": "さらに表示",
+    "addProject": "+ プロジェクトを追加",
+    "childNeedsYou": "要対応の子セッションがあります",
+    "projectSettings": "プロジェクト {{name}} の設定",
+    "newSessionIn": "{{name}} で新しいセッション"
+  },
+  "actionFailed": "実行できませんでした（{{code}}）。",
+  "menu": {
+    "label": "{{title}} の操作",
+    "rename": "名前を変更",
+    "pin": "ピン留め",
+    "unpin": "ピン留めを解除",
+    "archive": "アーカイブ",
+    "stop": "停止",
+    "openWindow": "新しいウィンドウで開く",
+    "copyRequest": "依頼内容をコピー"
+  },
+  "dialog": {
+    "cancel": "やめる"
+  },
+  "rename": {
+    "title": "セッション名を変更",
+    "description": "「{{title}}」の新しい名前を入力します。",
+    "input": "新しい名前",
+    "save": "保存"
+  },
+  "confirm": {
+    "stop": {
+      "title": "セッションを停止しますか？",
+      "body": "セッション「{{title}}」を停止します。再開はできません。",
+      "confirm": "セッションを停止"
+    },
+    "archiveRunning": {
+      "title": "実行中のセッション",
+      "body": "セッション「{{title}}」を停止してからアーカイブします。",
+      "confirm": "停止してアーカイブ"
+    }
+  },
+  "loadFailed": "セッション一覧を読み込めませんでした（{{code}}）。",
+  "sidebar": {
+    "title": "セッション",
+    "new": "新しいセッション"
+  },
+  "filter": {
+    "label": "セッションを絞り込む",
+    "all": "すべて",
+    "needsMe": "要対応",
+    "running": "実行中",
+    "failed": "エラー",
+    "archived": "アーカイブ済み"
+  },
+  "search": {
+    "label": "セッションを検索",
+    "placeholder": "タイトル・依頼内容・ワークフローで検索…"
+  },
+  "screen": {
+    "empty": "サイドバーでセッションまたはチャットを選択してください。"
+  }
+}

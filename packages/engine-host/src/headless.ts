@@ -6,6 +6,8 @@ import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { AuditKeyHexSchema, type AuditKeyring } from '@aidev/contracts';
 import { type Engine, type EngineOptions, startEngine } from './engine.ts';
+import { createProviders } from './providers.ts';
+import { defaultEngineGit } from './runtime.ts';
 import { stdioTransport } from './transports.ts';
 
 export const AUDIT_KEY_ENV = 'AIDEV_AUDIT_KEY_HEX';
@@ -43,6 +45,8 @@ export interface HeadlessOptions {
   input: Readable;
   output: Writable;
   onError?: (err: unknown) => void;
+  /** Bật provider giả (test / CI qua mã nguồn; bản bundle phát hành bỏ hẳn, xem `createProviders`). Mặc định tắt. */
+  e2e?: boolean;
   engine?: Partial<Omit<EngineOptions, 'aidevHome' | 'keyring'>>;
 }
 
@@ -52,11 +56,13 @@ export interface Headless {
   done: Promise<void>;
 }
 
-/** Engine nói NDJSON trên stdio; đóng khi stdin kết thúc. */
-export function startHeadless(opts: HeadlessOptions): Headless {
+/** Engine nói NDJSON trên stdio; đóng khi stdin kết thúc. Provider + git của máy nối như bản Electron. */
+export async function startHeadless(opts: HeadlessOptions): Promise<Headless> {
   const onError = opts.onError ?? (() => {});
   const keyring = headlessKeyring(opts.aidevHome, opts.env);
-  const engine = startEngine({ ...opts.engine, aidevHome: opts.aidevHome, keyring, onError });
+  const providers = opts.engine?.providers ?? (await createProviders({ e2e: opts.e2e ?? false, resourcesPath: '', isPackaged: false }));
+  const git = opts.engine?.git !== undefined ? opts.engine.git : defaultEngineGit(opts.aidevHome, onError);
+  const engine = startEngine({ ...opts.engine, providers, git, aidevHome: opts.aidevHome, keyring, onError });
   const transport = stdioTransport(opts.input, opts.output, onError);
   engine.connect(transport);
   const done = transport.ended.then(() => engine.drain()).then(() => engine.close());

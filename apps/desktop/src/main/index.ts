@@ -2,15 +2,19 @@
 // MessagePort (ADR-001), bridge `window.aidev` (T-16-02), log kỹ thuật JSON. Không chạy workflow, không gọi SDK.
 // Bundle esbuild → out/main.cjs; preload → out/preload.cjs; engine → out/engine.mjs; renderer (static/renderer) → out/renderer/.
 import path from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, protocol, session } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session } from 'electron';
+import { openAuditKeys } from './audit.ts';
 import { installBridge } from './bridge.ts';
-import { installE2eHooks } from './e2e-hooks.ts';
+import { e2eCipher, e2eFirstKey, installE2eHooks } from './e2e-hooks.ts';
 import { startEngine } from './engine.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
-import { createMainWindow } from './window.ts';
+import { IPC } from '../shared/ipc.ts';
+import { focusMainWindow } from './focus-main.ts';
+import { createSessionWindows } from './session-window.ts';
+import { createMainWindow, createSessionWindow } from './window.ts';
 
 const T0 = Date.now();
 const OUT_DIR = __dirname;
@@ -40,16 +44,37 @@ async function onReady(): Promise<void> {
   const rendererRoot = path.join(OUT_DIR, 'renderer');
   protocol.handle(APP_SCHEME, (req) => serveRendererRequest(rendererRoot, req.url));
 
+  // Keyring HMAC (ADR-007 Quyết định 2): mở / tạo bằng safeStorage TRƯỚC khi fork engine, gửi kèm init.
+  const firstKey = __AIDEV_E2E__ ? e2eFirstKey(process.env) : undefined;
+  const auditKeys = await openAuditKeys({
+    home: home.aidevHome,
+    cipher: __AIDEV_E2E__ ? e2eCipher(safeStorage, process.env) : safeStorage,
+    log,
+    ...(firstKey ? { firstKey } : {}),
+  });
   const engine = startEngine({
     entry: path.join(OUT_DIR, 'engine.mjs'),
     aidevHome: home.aidevHome,
     isPackaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
-    // TODO(T-16-12, ADR-007): giải mã keyring `audit-keys.json` bằng safeStorage. Tới khi đó engine ở `unavailable`.
-    keyring: null,
+    keyring: auditKeys.initialKeyring,
     log,
   });
-  const hub = installBridge({ ipcMain, engine, pickFolder, log });
+  auditKeys.connect(engine);
+  const preload = path.join(OUT_DIR, 'preload.cjs');
+  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
+  const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
+  let mainWindow: BrowserWindow | null = null;
+  const hub = installBridge({
+    ipcMain,
+    engine,
+    pickFolder,
+    audit: auditKeys,
+    openSession: (id) => sessionWindows.open(id),
+    // Cửa sổ phụ → cửa sổ chính + điều hướng (F16 R7/R8).
+    focusMain: (target) => focusMainWindow(mainWindow, target, IPC.navigate),
+    log,
+  });
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
@@ -73,7 +98,8 @@ async function onReady(): Promise<void> {
     })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
-  createMainWindow(path.join(OUT_DIR, 'preload.cjs'), app.isPackaged, log);
+  mainWindow = createMainWindow(preload, app.isPackaged, log);
+  mainWindow.on('closed', () => (mainWindow = null));
 }
 
 void app.whenReady().then(onReady);

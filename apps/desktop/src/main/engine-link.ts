@@ -2,7 +2,7 @@
 // utilityProcess (`ready` / `audit` / `fatal` / `stopped`), Engine API qua MỘT MessagePort với MỘT `EngineClient`
 // cho cả app (NFR-03). Không import electron (test chạy với engine-host thật trong tiến trình).
 import {
-  type ApiInput, type ApiName, type ApiOutput, type AuditKeyState, type EngineApi, type EngineClient, type EngineStatus,
+  type ApiInput, type ApiName, type ApiOutput, type AuditKeyState, type AuditKeyring, type EngineApi, type EngineClient, type EngineStatus,
   type EngineTransport,
   EngineStatusSchema, type MainControl, type Topic, type TopicEvent, ApiFailure, apiError, createEngineClient,
   redactSecrets,
@@ -40,6 +40,11 @@ export interface EngineLink extends EngineApi {
   state(): EngineState;
   /** Trạng thái khoá audit mới nhất (`null` = chưa `ready`). */
   audit(): AuditKeyState | null;
+  /**
+   * Gửi keyring mới (`MainControl keyring`, ADR-007): engine ghi `key_rotated` / `key_reset` nếu cần rồi báo `audit`.
+   * Resolve với trạng thái đó; reject khi engine dừng / lỗi hoặc quá `timeoutMs`.
+   */
+  setKeyring(keyring: AuditKeyring | null, confirmReset?: string, timeoutMs?: number): Promise<AuditKeyState>;
   /** Gửi `shutdown`, chờ `stopped` / thoát tối đa `timeoutMs` rồi kill. */
   stop(timeoutMs?: number): Promise<void>;
 }
@@ -69,6 +74,8 @@ class EngineLinkImpl implements EngineLink {
   private auditState: AuditKeyState | null = null;
   private settle: { resolve(r: EngineReady): void; reject(e: Error): void } | null = null;
   private readonly stopWaiters: (() => void)[] = [];
+  /** Lượt `setKeyring` chờ `audit` (FIFO: engine xử lý thông điệp điều khiển theo thứ tự). */
+  private readonly auditWaiters: { resolve(s: AuditKeyState): void; reject(e: Error): void }[] = [];
   private stopRequested = false;
   private readonly client: EngineClient;
   private readonly child: EngineChildLike;
@@ -113,6 +120,31 @@ class EngineLinkImpl implements EngineLink {
     return this.down() ? () => undefined : this.client.subscribe(topic, onEvents);
   }
 
+  async setKeyring(keyring: AuditKeyring | null, confirmReset?: string, timeoutMs = 10_000): Promise<AuditKeyState> {
+    if (this.current === 'starting') await this.ready;
+    if (this.down()) throw new Error('engine không chạy');
+    return new Promise<AuditKeyState>((resolve, reject) => {
+      const waiter = {
+        resolve: (s: AuditKeyState): void => {
+          clearTimeout(timer);
+          resolve(s);
+        },
+        reject: (e: Error): void => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      };
+      const timer = setTimeout(() => {
+        const i = this.auditWaiters.indexOf(waiter);
+        if (i >= 0) this.auditWaiters.splice(i, 1);
+        reject(new Error('engine không trả trạng thái khoá audit'));
+      }, timeoutMs);
+      this.auditWaiters.push(waiter);
+      // Không log thông điệp này: có vật liệu khoá.
+      this.child.postMessage({ type: 'keyring', keyring, ...(confirmReset ? { confirmReset } : {}) });
+    });
+  }
+
   stop(timeoutMs = 3000): Promise<void> {
     if (this.down()) return Promise.resolve();
     return new Promise<void>((resolve) => {
@@ -142,6 +174,7 @@ class EngineLinkImpl implements EngineLink {
     this.client.dispose();
     this.port.close();
     for (const w of this.stopWaiters.splice(0)) w();
+    for (const w of this.auditWaiters.splice(0)) w.reject(why);
   }
 
   private onStatus(msg: EngineStatus): void {
@@ -156,6 +189,7 @@ class EngineLinkImpl implements EngineLink {
       case 'audit':
         this.auditState = msg.audit;
         this.log('engine:audit', { audit: msg.audit });
+        this.auditWaiters.shift()?.resolve(msg.audit);
         return;
       case 'fatal':
         this.log('engine:fatal', { code: msg.code, message: redactSecrets(msg.message) });
