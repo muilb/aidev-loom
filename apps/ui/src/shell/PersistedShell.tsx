@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../engine/transport.ts';
-import type { ScreenId } from '../screens/registry.ts';
+import type { ScreenId } from '../screens/ids.ts';
 import { initialShellState, type ShellState } from './layout-state.ts';
 import { stateFromSettings, uiPatchFromState } from './persist.ts';
 import { Shell } from './Shell.tsx';
