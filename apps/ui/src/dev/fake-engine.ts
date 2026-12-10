@@ -25,6 +25,7 @@ import {
   type TopicEvent,
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
+import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
 export type FakeHandlers = { [N in ApiName]?: FakeHandler<N> };
@@ -128,7 +129,7 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
 
 /** Engine giả cho `vite dev` (không có `window.aidev`). Handler mẫu thêm dần theo màn ở làn 1. */
 export function createDevEngine(): FakeEngine {
-  return createFakeEngine({
+  const engine = createFakeEngine({
     latencyMs: 50,
     handlers: {
       // Mốc M0: cửa sổ UI trống nói chuyện được với engine.
@@ -137,4 +138,6 @@ export function createDevEngine(): FakeEngine {
       'approvals.pending': () => ({ items: [], nextCursor: null }),
     },
   });
+  registerFakeTranscript(engine, new Map()); // C2: tab Hội thoại / khung chat (F03, F04).
+  return engine;
 }

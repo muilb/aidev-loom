@@ -1,0 +1,99 @@
+// Thân màn Sessions (F01 sidebar cây, F03 khung một session, F04 chat + danh sách Chats) gắn vào khung F16 (C1).
+// Nạp lười từ index.tsx (tiêu đề màn có ngay, phần nặng — cây, transcript, markdown — tải sau):
+// - sidebar: `<ScreenSidebar>` chứa `SessionSidebar` (ô tìm có `data-sidebar-search` cho Ctrl+F);
+// - session đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.sessions.openSessionId`);
+// - đang xem danh sách Chats = `useScreenExtra('sessions').view === 'chats'` (khung lưu `ui.sessions.view`);
+// - lệnh khung: `sessions.showRunning` (bấm Slot, F16 R7) → lọc Đang chạy; `sessions.showFailed` (banner gián đoạn,
+//   F16 R20) → lọc Lỗi;
+// - cửa sổ phụ (`windowKind === 'session'`, F16 R12): không sidebar, chỉ vẽ khung session đang mở; không có
+//   "Mở trong cửa sổ mới".
+import type { Id, SessionNode, TreeFilter } from '@aidev/contracts';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScreenSidebar, useScreenExtra, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
+import { ChatsList } from './chats/ChatsList.tsx';
+import { SessionSidebar } from './tree/SessionSidebar.tsx';
+import { SessionView } from './view/SessionView.tsx';
+
+// Id lệnh khung (StatusBar / InterruptedBanner của C1); viết lại ở đây để màn không import component của khung.
+const CMD_SESSIONS_SHOW_RUNNING = 'sessions.showRunning';
+const CMD_SESSIONS_SHOW_FAILED = 'sessions.showFailed';
+
+interface WindowBridge {
+  aidev?: { window?: { openSession?: (sessionId: string) => unknown } };
+}
+
+/** "Mở trong cửa sổ mới" (F01 R8, F16 R12): chỉ ở cửa sổ chính và khi bridge Electron có `window.openSession`. */
+function openInWindowFn(windowKind: 'main' | 'session'): ((node: SessionNode) => void) | undefined {
+  if (windowKind !== 'main') return undefined;
+  const open = (globalThis as WindowBridge).aidev?.window?.openSession;
+  return open ? (node) => void open(node.id) : undefined;
+}
+
+/** Trang trống (tiêu đề màn là `<h1>` của index.tsx). */
+function EmptyState() {
+  const { t } = useTranslation('f01');
+  return <p className="ss-empty">{t('screen.empty')}</p>;
+}
+
+export default function SessionsBody() {
+  const shell = useShell();
+  const [sessionId, setSessionId] = useScreenLocation();
+  const [extra, setExtra] = useScreenExtra('sessions');
+  const chatsView = extra.view === 'chats';
+  const [filter, setFilter] = useState<TreeFilter>('all');
+
+  const showFilter = (f: TreeFilter) => {
+    setFilter(f);
+    shell.navigate('sessions');
+  };
+  useShortcutCommand(CMD_SESSIONS_SHOW_RUNNING, () => showFilter('running'));
+  useShortcutCommand(CMD_SESSIONS_SHOW_FAILED, () => showFilter('failed'));
+
+  const openSession = (id: Id) => {
+    setExtra({ view: 'session' });
+    setSessionId(id);
+  };
+
+  if (shell.windowKind === 'session') {
+    return sessionId !== null ? <SessionView sessionId={sessionId} /> : <EmptyState />;
+  }
+
+  return (
+    <>
+      <ScreenSidebar>
+        <SessionSidebar
+          filter={filter}
+          onFilterChange={setFilter}
+          selectedSessionId={sessionId}
+          chatsSelected={sessionId === null && chatsView}
+          onOpenSession={(node, projectId) => {
+            if (projectId !== null) shell.selectProject(projectId);
+            openSession(node.id);
+          }}
+          onOpenChats={() => {
+            setSessionId(null);
+            setExtra({ view: 'chats' });
+          }}
+          onSelectProject={(projectId) => shell.selectProject(projectId)}
+          // Hộp thoại Session mới (F02) do luồng D đăng ký lệnh `session.new` (Ctrl+N).
+          onNewSession={(projectId) => {
+            if (projectId !== null) shell.selectProject(projectId);
+            shell.runCommand('session.new');
+          }}
+          // Luồng thêm project (F12 R1, T-01-06) chưa có: mở màn Projects.
+          onAddProject={() => shell.navigate('projects', null)}
+          onOpenProjectSettings={(projectId) => shell.navigate('projects', projectId)}
+          onOpenInNewWindow={openInWindowFn(shell.windowKind)}
+        />
+      </ScreenSidebar>
+      {sessionId !== null ? (
+        <SessionView sessionId={sessionId} />
+      ) : chatsView ? (
+        <ChatsList onOpen={openSession} />
+      ) : (
+        <EmptyState />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,88 @@
+// Dữ liệu tab Hội thoại (F03 R4, §6): trang mới nhất qua `session.transcript`, mục mới qua topic `session:<id>`
+// (không poll, không tải lại toàn bộ — AC-03-01), cuộn lên tải trang cũ hơn bằng `nextCursor`.
+// Đổi session → dữ liệu của session cũ bị bỏ ngay, không bao giờ trả về cho session mới (F03 R9, AC-03-04).
+import type { ApiError, Id, SessionTopicEvent, TranscriptEntry } from '@aidev/contracts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { toApiError } from '../../../engine/transport.ts';
+import { appendEntries, prependEntries } from './model.ts';
+
+/** Số mục mỗi trang (≤ `TRANSCRIPT_PAGE_MAX` = 200, AC-03-03). */
+export const TRANSCRIPT_PAGE_SIZE = 100;
+
+export interface TranscriptState {
+  sessionId: Id;
+  entries: TranscriptEntry[];
+  /** Đã có trang đầu (mới nhất). */
+  loaded: boolean;
+  /** Cursor trang cũ hơn; `null` = đã tải hết. */
+  olderCursor: string | null;
+  loadingOlder: boolean;
+  error: ApiError | null;
+}
+
+export interface UseTranscript extends TranscriptState {
+  loadOlder(): void;
+}
+
+const initial = (sessionId: Id): TranscriptState => ({ sessionId, entries: [], loaded: false, olderCursor: null, loadingOlder: false, error: null });
+
+/** Mục transcript trong một đợt push của `session:<id>`. */
+export function transcriptEntriesOf(events: readonly SessionTopicEvent[]): TranscriptEntry[] {
+  return events.flatMap((e) => (e.type === 'transcript' ? e.entries : []));
+}
+
+export function useTranscript(sessionId: Id): UseTranscript {
+  const engine = useEngine();
+  const [state, setState] = useState<TranscriptState>(() => initial(sessionId));
+  // Chỉ cập nhật khi kết quả thuộc đúng session đang xem.
+  const update = useCallback(
+    (fn: (s: TranscriptState) => TranscriptState) => setState((s) => (s.sessionId === sessionId ? fn(s) : s)),
+    [sessionId],
+  );
+
+  const busy = useRef(false);
+  useEffect(() => {
+    setState(initial(sessionId));
+    busy.current = false;
+    let alive = true;
+    const unsubscribe = engine.subscribe(`session:${sessionId}`, (events) => {
+      const entries = transcriptEntriesOf(events);
+      if (alive && entries.length > 0) update((s) => ({ ...s, entries: appendEntries(s.entries, entries) }));
+    });
+    engine.call('session.transcript', { sessionId, limit: TRANSCRIPT_PAGE_SIZE }).then(
+      (page) => {
+        if (!alive) return;
+        // Push có thể tới trước trang đầu: giữ mục push không có trong trang.
+        update((s) => ({ ...s, loaded: true, olderCursor: page.nextCursor, entries: appendEntries(page.items, s.entries) }));
+      },
+      (err: unknown) => {
+        if (alive) update((s) => ({ ...s, loaded: true, error: toApiError(err) }));
+      },
+    );
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, [engine, sessionId, update]);
+
+  const loadOlder = useCallback(() => {
+    const cursor = state.sessionId === sessionId ? state.olderCursor : null;
+    if (cursor === null || busy.current) return;
+    busy.current = true;
+    update((s) => ({ ...s, loadingOlder: true }));
+    engine
+      .call('session.transcript', { sessionId, cursor, limit: TRANSCRIPT_PAGE_SIZE })
+      .then(
+        (page) => update((s) => ({ ...s, olderCursor: page.nextCursor, entries: prependEntries(s.entries, page.items), loadingOlder: false })),
+        (err: unknown) => update((s) => ({ ...s, loadingOlder: false, error: toApiError(err) })),
+      )
+      .finally(() => {
+        busy.current = false;
+      });
+  }, [engine, sessionId, state.sessionId, state.olderCursor, update]);
+
+  // Lần render đầu sau khi đổi session: chưa chạy effect, không trả dữ liệu của session cũ.
+  const view = state.sessionId === sessionId ? state : initial(sessionId);
+  return { ...view, loadOlder };
+}
