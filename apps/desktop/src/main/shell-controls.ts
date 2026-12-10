@@ -31,6 +31,8 @@ export interface ShellControls {
   tray(): Tray | null;
   /** Hiện lại cửa sổ chính (bấm icon khay), bỏ khay. */
   showMainWindow(): void;
+  /** Số lần nhận push `slots` thật từ engine (engine-host đẩy trạng thái đầu khi subscribe). */
+  slotsPushes(): number;
 }
 
 /** Thông báo OS một lần (R17): dấu `<userData>/tray-notice-shown`. */
@@ -133,12 +135,14 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
     log: opts.log,
   });
 
-  opts.hub.add({ id: MAIN_SINK_ID, send: (_t, events) => (lifecycle.onSlots(events as SlotsTopicEvent[]), refreshTray()) }, 'slots');
+  let slotsPushes = 0;
+  const onSlots = (events: unknown[]): void => (slotsPushes++, lifecycle.onSlots(events as SlotsTopicEvent[]), refreshTray());
+  opts.hub.add({ id: MAIN_SINK_ID, send: (_t, events) => onSlots(events) }, 'slots');
   const onApprovals = (events: unknown[]): void => {
     pendingApprovals = (events as ApprovalsTopicEvent[]).at(-1)?.pending ?? pendingApprovals;
     refreshTray();
   };
   opts.hub.add({ id: MAIN_SINK_ID, send: (_t, events) => onApprovals(events) }, 'approvals');
 
-  return { lifecycle, tray: () => tray, showMainWindow };
+  return { lifecycle, tray: () => tray, showMainWindow, slotsPushes: () => slotsPushes };
 }

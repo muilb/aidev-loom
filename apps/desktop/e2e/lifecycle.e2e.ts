@@ -17,6 +17,7 @@ type Hooks = {
   engineReady(): Promise<unknown>;
   engineState(): string;
   simulateSlots(running: number, queued: number): void;
+  slotsPushes(): number;
   trayVisible(): boolean;
   trayClick(): void;
   trayQuit(): Promise<void>;
@@ -56,8 +57,11 @@ test.describe.configure({ timeout: 180_000 });
 const visible = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()));
 const closeMain = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows()[0]?.close());
 const exited = (app: ElectronApplication) => new Promise<void>((resolve) => app.process().once('exit', () => resolve()));
-const slots = (app: ElectronApplication, running: number, queued: number) =>
-  app.evaluate((_e, [r, q]) => (globalThis as unknown as G).__aidevE2E.simulateSlots(r, q), [running, queued] as const);
+/** Chờ push `slots` đầu của engine (trạng thái rỗng) rồi mới giả lập, để push đầu không ghi đè số giả lập. */
+const slots = async (app: ElectronApplication, running: number, queued: number) => {
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as G).__aidevE2E.slotsPushes())).toBeGreaterThan(0);
+  await app.evaluate((_e, [r, q]) => (globalThis as unknown as G).__aidevE2E.simulateSlots(r, q), [running, queued] as const);
+};
 
 test('AC-16-12: còn session running → đóng cửa sổ chính thu xuống khay, engine chạy tiếp; bấm icon khay mở lại', async () => {
   const { app } = await launch();

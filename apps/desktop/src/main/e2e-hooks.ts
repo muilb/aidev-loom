@@ -18,6 +18,8 @@ export interface E2eHooks {
    * Đi đúng đường của push engine (lifecycle.onSlots).
    */
   simulateSlots(running: number, queued: number): void;
+  /** Số push `slots` thật đã tới main; giả lập sau push đầu để push đầu (running 0) không ghi đè. */
+  slotsPushes(): number;
   trayVisible(): boolean;
   /** Bấm icon khay (R21). */
   trayClick(): void;
@@ -56,6 +58,7 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     hubStats: () => hub.stats(),
     simulateSlots: (running, queued) =>
       controls.lifecycle.onSlots([{ type: 'slots', running, queued, maxParallel: 4, providers: [] }]),
+    slotsPushes: () => controls.slotsPushes(),
     trayVisible: () => controls.tray() !== null,
     trayClick: () => void controls.tray()?.emit('click'),
     trayQuit: () => controls.lifecycle.requestQuit(),
