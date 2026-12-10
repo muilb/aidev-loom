@@ -1,7 +1,7 @@
 // Bridge khoá audit của desktop (01 §4, F12 R12b, ADR-007, T-16-12): `window.aidev.audit.{state, rotateKey, resetKey}`.
 // Main làm việc với safeStorage (audit-keys.ts) rồi gửi keyring mới cho engine qua kênh điều khiển; engine ghi
 // `key_rotated` / `key_reset`. `state()` KHÔNG BAO GIỜ chứa vật liệu khoá (AC-12-36). Không import electron.
-import { type AuditKeyStatus, type AuditKeyring, ApiFailure, apiError } from '@aidev/contracts';
+import { type AuditKeyStatus, type AuditKeyring, ApiFailure, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError } from '@aidev/contracts';
 import { type Cipher, type KeyFile, type KeyringLoad, addKey, loadKeyring } from './audit-keys.ts';
 import type { Log } from './log.ts';
 
@@ -33,15 +33,16 @@ export interface AuditKeys {
   resetKey(reason: unknown): Promise<AuditState>;
 }
 
-/** Độ dài tối đa của lý do `key_reset` (AC-12-42). */
-export const RESET_REASON_MAX = 500;
+/** Độ dài tối đa của lý do `key_reset` (AC-12-42) — lấy từ contracts. */
+export const RESET_REASON_MAX = KEY_RESET_REASON_MAX;
 
 /**
- * Lý do `key_reset` (AC-12-42): văn bản tự do người dùng nhập, không rỗng sau khi bỏ khoảng trắng, tối đa
- * {@link RESET_REASON_MAX} ký tự. Đi nguyên văn qua `MainControl.confirmReset` vào `key_reset.reason`.
+ * Lý do `key_reset` (AC-12-42): văn bản tự do người dùng nhập, kiểm bằng đúng `KeyResetReasonSchema` mà engine dùng cho
+ * `MainControl.confirmReset` (không rỗng sau khi bỏ khoảng trắng, ≤ 500 ký tự). Main gửi nguyên văn; engine ghi bản
+ * đã trim vào `key_reset.reason`.
  */
 export function isResetReason(x: unknown): x is string {
-  return typeof x === 'string' && x.length <= RESET_REASON_MAX && x.trim().length > 0;
+  return KeyResetReasonSchema.safeParse(x).success;
 }
 
 /**
