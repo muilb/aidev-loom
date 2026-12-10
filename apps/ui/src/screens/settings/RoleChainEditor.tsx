@@ -5,6 +5,7 @@ import { EffortSchema, type AgentRef, type AgentRole, type ProviderStatus } from
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { eligibleModels, eligibleProviders, move, rowStatus } from './agent-model.ts';
+import { useProviderText } from './ProviderList.tsx';
 import { TestModelButton } from './TestModelButton.tsx';
 
 export interface RoleChainEditorProps {
@@ -20,6 +21,7 @@ export interface RoleChainEditorProps {
 
 function Row({ role, index, row, count, providers, onChange, onMove, onRemove }: { role: AgentRole; index: number; row: AgentRef; count: number; providers: readonly ProviderStatus[]; onChange(r: AgentRef): void; onMove(to: number): void; onRemove(): void }) {
   const { t } = useTranslation('f12');
+  const text = useProviderText();
   const id = useId();
   const eligible = eligibleProviders(role, providers);
   const models = eligibleModels(role, providers.find((p) => p.manifest.id === row.provider));
@@ -30,7 +32,7 @@ function Row({ role, index, row, count, providers, onChange, onMove, onRemove }:
       <select aria-label={t('agentSettings.provider', { n })} value={row.provider} onChange={(e) => onChange({ ...row, provider: e.target.value })}>
         {eligible.map((p) => (
           <option key={p.manifest.id} value={p.manifest.id}>
-            {t(p.manifest.displayName, { defaultValue: p.manifest.id })}
+            {text(p.manifest.displayName, p.manifest.id)}
           </option>
         ))}
       </select>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-12-08: Settings › Agent trên engine giả.
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeProjects } from '../src/screens/projects/fake.ts';
@@ -17,8 +17,8 @@ const CODEX = fakeProvider('codex', { auth: { state: 'missing', detail: 'không 
 async function setup() {
   const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'agent' } });
   const agents = createFakeAgents({ providers: [CLAUDE, CODEX], resolutions: [fakeResolution('implementer'), fakeResolution('reviewer')] });
-  const { engine } = await renderInShell({ ...settings.handlers, ...agents.handlers, ...createFakeProjects().handlers });
-  return { settings, agents, engine, user: userEvent.setup() };
+  const { engine, i18n } = await renderInShell({ ...settings.handlers, ...agents.handlers, ...createFakeProjects().handlers });
+  return { settings, agents, engine, i18n, user: userEvent.setup() };
 }
 
 const group = (name: string) => screen.findByRole('group', { name });
@@ -42,8 +42,30 @@ describe('Settings › Agent (T-12-08)', () => {
     await setup();
     expect(await screen.findByText('Codex')).toBeTruthy();
     expect(screen.getByText('Chưa đăng nhập')).toBeTruthy();
-    expect(screen.getByText('Cách đăng nhập: codex login')).toBeTruthy();
+    expect(screen.getByText(/Cách đăng nhập: Mở terminal và chạy lệnh dưới đây để đăng nhập Codex/)).toBeTruthy();
     expect(screen.queryByText(/không có khoá/)).toBeNull();
+  });
+
+  it('F12 R5: loginCommand hiện nguyên văn + nút sao chép → clipboard đúng lệnh; không có điều khiển nào chạy lệnh', async () => {
+    const env = await setup();
+    expect(await screen.findByText('codex login')).toBeTruthy();
+    await env.user.click(screen.getByRole('button', { name: 'Sao chép lệnh codex login' }));
+    expect(await navigator.clipboard.readText()).toBe('codex login');
+    expect(await screen.findByText('Đã sao chép — dán vào terminal của bạn.')).toBeTruthy();
+    // Provider đã đăng nhập (Claude) không hiện hướng dẫn; màn Settings không có nút "chạy" / "đăng nhập" (thanh trạng thái của khung chỉ hiện trạng thái).
+    expect(screen.queryByText('claude login')).toBeNull();
+    expect(within(screen.getByRole('main')).queryAllByRole('button', { name: /chạy|đăng nhập|run|login/i }).filter((b) => b.textContent !== 'Sao chép').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([]);
+    expect(env.engine.calls.some((c) => /login|exec|run/i.test(c.name))).toBe(false);
+  });
+
+  it('AC-12-41: giao diện 日本語 → hướng dẫn đăng nhập tiếng Nhật (từ loginHintKey), lệnh nguyên văn + nút sao chép', async () => {
+    const env = await setup();
+    await screen.findByText('codex login');
+    await act(() => env.i18n.changeLanguage('ja'));
+    expect(await screen.findByText(/ログイン方法： ターミナルを開き、下のコマンドを実行して Codex にログイン/)).toBeTruthy();
+    expect(screen.getByText('codex login')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'コマンド codex login をコピー' })).toBeTruthy();
+    expect(screen.getAllByText('Codex').length).toBeGreaterThan(0);
   });
 
   it('AC-12-10 (UI): ô chọn provider của implementer không có Codex, của reviewer có', async () => {

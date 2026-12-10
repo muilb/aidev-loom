@@ -140,6 +140,10 @@
   color: var(--success);
 }
 
+.st-command {
+  user-select: all;
+}
+
 .st-warn {
   color: var(--warning);
 }
