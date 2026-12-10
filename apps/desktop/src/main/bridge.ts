@@ -102,6 +102,10 @@ export interface BridgeOptions {
   ipcMain: Pick<IpcMain, 'handle' | 'on'>;
   engine: Pick<EngineApi, 'call' | 'subscribe'>;
   pickFolder(sender: WebContents): Promise<string | null>;
+  /** Cửa sổ phụ của session (F16 R12); `false` = id không hợp lệ. */
+  openSession(sessionId: unknown): boolean;
+  /** Đưa cửa sổ chính lên trước + điều hướng (focus-main.ts); `false` = target sai dạng. */
+  focusMain(target: unknown): boolean;
   /** Bridge khoá audit (01 §4, T-16-12). */
   audit: Pick<AuditKeys, 'state' | 'rotateKey' | 'resetKey'>;
   log: Log;
@@ -166,6 +170,12 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
       return null;
     }
     return opts.pickFolder(e.sender);
+  });
+  opts.ipcMain.on(IPC.openSession, (e, sessionId: unknown) => {
+    if (!isTrustedSender(e) || !opts.openSession(sessionId)) rejected(IPC.openSession);
+  });
+  opts.ipcMain.on(IPC.focusMain, (e, target: unknown) => {
+    if (!isTrustedSender(e) || !opts.focusMain(target)) rejected(IPC.focusMain);
   });
   const untrusted = (channel: string): BridgeResult<never> => {
     rejected(channel);
