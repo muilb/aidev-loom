@@ -1,0 +1,36 @@
+/* Màu bổ trợ cho ký hiệu trạng thái (F01 R6, F03 R1b) — dùng chung cây + chip header. Ký hiệu mới là chính (NFR-09).
+   running xanh, waiting cam, succeeded xanh lá, failed đỏ, còn lại xám. */
+.state-running .state-symbol {
+  color: var(--accent);
+}
+
+.state-succeeded .state-symbol {
+  color: var(--success);
+}
+
+.state-waiting .state-symbol {
+  color: var(--warning);
+}
+
+.state-failed .state-symbol {
+  color: var(--danger);
+}
+
+.state-queued .state-symbol,
+.state-paused .state-symbol,
+.state-cancelled .state-symbol,
+.state-idle .state-symbol {
+  color: var(--fg-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .state-running .state-symbol {
+    animation: state-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes state-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}

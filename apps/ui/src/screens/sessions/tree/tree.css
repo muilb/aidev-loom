@@ -1,0 +1,209 @@
+/* Cây session (F01 §5). Màu chỉ từ CSS variables; trạng thái phân biệt bằng ký hiệu (NFR-09, AC-01-12). */
+.st-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+.st-canvas {
+  position: relative;
+  width: 100%;
+}
+
+.st-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding-right: var(--space-2);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.st-level-1 {
+  padding-left: var(--space-2);
+}
+
+.st-level-2 {
+  padding-left: calc(var(--space-2) + 14px);
+}
+
+.st-level-3 {
+  padding-left: calc(var(--space-2) + 28px);
+  font-size: 13px;
+}
+
+.st-row:hover {
+  background: var(--surface);
+}
+
+.st-row[aria-selected='true'] {
+  background: var(--surface-raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.st-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.st-session,
+.st-project {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.st-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.st-project-row {
+  font-weight: 600;
+}
+
+.st-child-dot {
+  margin-left: auto;
+  color: var(--warning);
+  font-size: 10px;
+}
+
+.st-badge {
+  color: var(--warning);
+}
+
+.st-count {
+  color: var(--fg-muted);
+}
+
+.st-more,
+.st-add {
+  color: var(--accent);
+}
+
+.st-hover-actions {
+  margin-left: auto;
+  display: none;
+  gap: 2px;
+}
+
+.st-row:hover .st-hover-actions,
+.st-row:focus-within .st-hover-actions,
+.st-row:focus .st-hover-actions {
+  display: inline-flex;
+}
+
+.st-hover-actions button {
+  background: none;
+  border: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.st-hover-actions button:hover {
+  color: var(--fg);
+  background: var(--surface-raised);
+}
+
+
+.st-menu-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+}
+
+.st-menu {
+  min-width: 200px;
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.st-menu-item {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+  outline: none;
+}
+
+.st-menu-item[data-highlighted] {
+  background: var(--surface);
+}
+
+.st-menu-danger {
+  color: var(--danger);
+}
+
+.st-input {
+  width: 100%;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+
+.st-error {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--danger);
+}
+
+.ss {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: var(--space-1);
+}
+
+.ss-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.ss-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 var(--space-2);
+}
+
+.ss-filter {
+  padding: 0 var(--space-2);
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.ss-filter[data-state='on'] {
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ss-search {
+  margin: 0 var(--space-2);
+  width: auto;
+}
+
+.ss-tree {
+  flex: 1;
+  min-height: 0;
+}

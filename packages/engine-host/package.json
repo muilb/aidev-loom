@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@aidev/adapter-git": "workspace:*",
     "@aidev/adapter-store": "workspace:*",
     "@aidev/contracts": "workspace:*",
     "@aidev/kernel": "workspace:*",

@@ -227,8 +227,13 @@ test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng tr�
 });
 
 test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {
+  // UI thật tự subscribe (`sessions`, `slots`, `session:<id>` của cửa sổ phụ…): chỉ assert chênh lệch so với mốc.
+  // Topic thử là một session KHÁC session của cửa sổ phụ, để UI không tự nghe nó.
+  const topic = SESSION_B;
   const main = await firstWindow();
-  const base = await hubStats();
+  const base = await stableHubStats();
+  await main.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  await expect.poll(hubStats).toEqual(plus(base, 1, 1));
   const pagePromise = app.waitForEvent('window');
   await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
   const second = await pagePromise;
@@ -240,13 +245,13 @@ test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; 
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(2);
   // Cửa sổ phụ có bridge đầy đủ, gọi engine qua cùng kết nối.
   expect(await second.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}))).toEqual({ pong: true, apiVersion: 1 });
-  const topic = `session:${SESSION_ID}`;
-  await main.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  // Mốc khi cửa sổ phụ đã nạp xong UI của nó; cửa sổ phụ nghe CÙNG topic → engine không thêm subscribe (NFR-03).
+  const withSecond = await stableHubStats();
   await second.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
-  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 2 });
-  // Đóng cửa sổ phụ chỉ đóng nó (R17); đăng ký của nó được bỏ, cửa sổ chính vẫn nghe.
+  await expect.poll(hubStats).toEqual(plus(withSecond, 0, 1));
+  // Đóng cửa sổ phụ chỉ đóng nó (R17); mọi đăng ký của nó được bỏ, cửa sổ chính vẫn nghe topic.
   await second.close();
-  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 1 });
+  await expect.poll(hubStats).toEqual(plus(base, 1, 1));
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([true]);
   await main.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
   await expect.poll(hubStats).toEqual(base);

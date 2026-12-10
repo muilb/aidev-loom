@@ -1,0 +1,163 @@
+/* Tab Hội thoại (F03 R4). Màu chỉ lấy từ CSS variables (src/theme/tokens.ts). */
+.tr-tab {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.tr-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  /* Neo trình duyệt tắt: tự giữ vị trí khi chèn trang cũ (TranscriptView). */
+  overflow-anchor: none;
+}
+
+.tr-canvas {
+  position: relative;
+  width: 100%;
+}
+
+.tr-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.tr-row {
+  padding: var(--space-1) 0;
+}
+
+.tr-older {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2);
+}
+
+.tr-label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.tr-user {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+}
+
+.tr-user-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tr-turn,
+.tr-note {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.tr-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.tr-empty {
+  color: var(--fg-muted);
+  padding: var(--space-3);
+}
+
+.tr-tool-line {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.tr-tool-line:hover {
+  background: var(--surface);
+}
+
+.tr-tool-name {
+  font-weight: 600;
+}
+
+.tr-tool-failed .tr-tool-line {
+  color: var(--danger);
+}
+
+.tr-tool-blocked .tr-tool-line,
+.tr-tool-blocked-note,
+.tr-tool-blocked {
+  color: var(--warning);
+}
+
+p.tr-tool-blocked {
+  margin: 0 0 0 var(--space-4);
+  font-size: 13px;
+  border-left: 3px solid var(--warning);
+  padding-left: var(--space-2);
+}
+
+.tr-tool-detail {
+  margin-left: var(--space-4);
+}
+
+.tr-tool-detail pre,
+.md pre {
+  margin: var(--space-1) 0;
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  max-height: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md {
+  overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md code {
+  background: var(--surface);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.md table {
+  border-collapse: collapse;
+}
+
+.md th,
+.md td {
+  border: 1px solid var(--border);
+  padding: 2px var(--space-2);
+}
+
+.md-image-alt {
+  color: var(--fg-muted);
+}
