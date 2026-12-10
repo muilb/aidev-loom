@@ -92,11 +92,10 @@ const sessionNodeShape = {
   /**
    * F01 §6 (Owner duyệt 2026-12-10): `stateReason?`, `resumable`. Cùng tên và kiểu với `SessionDetail`: lý do của
    * `failed` (02 §13) và cờ chạy tiếp, để banner "session bị gián đoạn" (F16 R20) đọc từ cây mà không gọi `session.get`.
-   * `resumable` tạm optional tới khi kernel/views/tree (B) và topic `sessions` (A) điền; sau đó bỏ `.optional()`.
-   * Vắng = engine chưa điền: client tự gọi `session.get`.
+   * Engine luôn điền `resumable` (`failInfo(row)` ở `session.get`, topic `sessions`, `session.tree`; #117).
    */
   stateReason: SessionFailReasonSchema.nullable().optional(),
-  resumable: z.boolean().optional(),
+  resumable: z.boolean(),
   childCount: count,
   /** Có con cháu đang cần người (chấm cam ở cha, F01 R6). */
   needsYouDescendant: z.boolean(),
