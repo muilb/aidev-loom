@@ -39,7 +39,7 @@
     "pin": "Ghim",
     "unpin": "Bỏ ghim",
     "archive": "Lưu trữ",
-    "stop": "Dừng",
+    "stop": "Huỷ",
     "openWindow": "Mở trong cửa sổ mới",
     "copyRequest": "Sao chép yêu cầu"
   },
@@ -54,14 +54,16 @@
   },
   "confirm": {
     "stop": {
-      "title": "Dừng session?",
-      "body": "Session \"{{title}}\" sẽ bị dừng và không chạy tiếp được.",
-      "confirm": "Dừng session"
+      "title": "Huỷ session này?",
+      "body": "Tiến trình đang chạy của \"{{title}}\" sẽ dừng, session không chạy tiếp được.",
+      "cancel": "Không huỷ",
+      "confirm": "Huỷ session"
     },
     "archiveRunning": {
       "title": "Session đang chạy",
-      "body": "Lưu trữ sẽ dừng session \"{{title}}\" trước, rồi lưu trữ.",
-      "confirm": "Dừng và lưu trữ"
+      "body": "Lưu trữ sẽ huỷ session \"{{title}}\" trước (tiến trình đang chạy sẽ dừng), rồi lưu trữ.",
+      "cancel": "Quay lại",
+      "confirm": "Huỷ và lưu trữ"
     }
   },
   "loadFailed": "Không tải được danh sách session ({{code}}).",
