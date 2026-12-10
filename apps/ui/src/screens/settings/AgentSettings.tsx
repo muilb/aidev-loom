@@ -1,7 +1,8 @@
 // Settings › Agent (F12 R5–R7; T-12-08): provider từ registry + trạng thái đăng nhập (không tốn token, không hiện
 // giá trị key) + hướng dẫn; chuỗi agent theo vai trò gốc; kết quả resolve thực tế cho một project.
-// Phase 1: chưa có diversity / onUnavailable (R6b), vai trò tuỳ chỉnh (R6c).
-import { AGENT_ROLES, type AgentRef, type AgentRole, type AppSettings, type ProviderStatus } from '@aidev/contracts';
+// Nhãn "mặc định" / "đã sửa" theo `agentRoleSources`; "Về mặc định" → `settings.update({agents:{roles:{<role>:null}}})`
+// (AC-12-40). Phase 1: chưa có diversity / onUnavailable (R6b), vai trò tuỳ chỉnh (R6c).
+import { AGENT_ROLES, type AgentRef, type AgentRole, type ProviderStatus, type SettingsView } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -53,18 +54,18 @@ function ResolveSection() {
   );
 }
 
-export function AgentSettings({ agents }: { agents: AppSettings['agents'] }) {
+export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'agentDefaults' | 'agentRoleSources'> }) {
+  const { agents } = view;
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const providers = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}) });
   const update = useUpdateSettings();
   const qc = useQueryClient();
 
+  /** Merge-patch theo vai trò: chỉ gửi vai trò vừa đổi; `null` = về mặc định. Chuỗi đổi → kết quả resolve đổi (R7). */
   function save(role: AgentRole, chain: AgentRef[] | null) {
-    const others = Object.fromEntries(Object.entries(agents.roles).filter(([r]) => r !== role));
-    const roles = chain === null ? others : { ...others, [role]: { ...agents.roles[role], chain } };
-    // Chuỗi đổi → kết quả resolve đổi (R7).
-    update.mutate({ agents: { roles } }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ['agents.resolve'] }) });
+    const assignment = chain === null ? null : { ...agents.roles[role], chain };
+    update.mutate({ agents: { roles: { [role]: assignment } } }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ['agents.resolve'] }) });
   }
 
   if (providers.isPending) return <p role="status">{t('common:status.loading')}</p>;
@@ -75,7 +76,15 @@ export function AgentSettings({ agents }: { agents: AppSettings['agents'] }) {
       <Providers items={providers.data.items} />
       <h3>{t('agentSettings.rolesTitle')}</h3>
       {AGENT_ROLES.map((role) => (
-        <RoleChainEditor key={role} role={role} chain={agents.roles[role]?.chain ?? null} providers={providers.data.items} saving={update.isPending} onSave={(c) => save(role, c)} />
+        <RoleChainEditor
+          key={`${role}:${view.agentRoleSources[role]}`}
+          role={role}
+          chain={view.agentRoleSources[role] === 'custom' ? (agents.roles[role]?.chain ?? null) : null}
+          defaultChain={view.agentDefaults.roles[role].chain}
+          providers={providers.data.items}
+          saving={update.isPending}
+          onSave={(c) => save(role, c)}
+        />
       ))}
       <p className="st-status" role="status" aria-live="polite">
         {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('agentSettings.savedForNew') : ''}
