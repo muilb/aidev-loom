@@ -30,7 +30,8 @@
     "addProject": "+ Thêm project",
     "childNeedsYou": "Có session con đang cần bạn",
     "projectSettings": "Cài đặt project {{name}}",
-    "newSessionIn": "Session mới trong {{name}}"
+    "newSessionIn": "Session mới trong {{name}}",
+    "resumable": "chạy tiếp được"
   },
   "actionFailed": "Không thực hiện được ({{code}}).",
   "menu": {
