@@ -127,6 +127,17 @@ export function codexError(text: string): AgentEventOf<'error'> {
   return agentError(classifyErrorText(text), text);
 }
 
+/**
+ * 02 §5, AC-06-36: Codex exec báo rõ thread resume không còn bằng lỗi JSON-RPC của `thread/resume` (ghi từ CLI thật
+ * 0.174: "thread/resume failed: no rollout found for thread id <id> (code -32600)"). Chỉ nhận khi id trong lỗi đúng là
+ * `resumeSessionId` của lượt — lỗi khác (mạng, HTTP 500, thông điệp lạ) đi qua `codexError` như cũ.
+ */
+export function isResumeMissing(text: string, resumeSessionId: string | undefined): boolean {
+  if (!resumeSessionId) return false;
+  const m = /thread\/resume failed: no rollout found for thread id (\S+)/.exec(text);
+  return m?.[1] === resumeSessionId;
+}
+
 /** Event kết thúc khi lượt chạy hết (không abort / timeout). */
 export function codexTerminal(st: CodexTurnState, wantStructured: boolean): AgentEventOf<'done'> | AgentEventOf<'error'> {
   if (st.failure) return codexError(st.failure);
