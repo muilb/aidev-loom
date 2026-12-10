@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { AgentEvent, AgentRunInput } from '@aidev/contracts';
 import { createProviderRegistry, type ProviderRegistry } from '@aidev/kernel';
-import { createClaudeProvider } from '@aidev/provider-claude';
+import { type ClaudeProviderOptions, createClaudeProvider } from '@aidev/provider-claude';
 
 /** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
 declare const __AIDEV_E2E__: boolean;
@@ -25,6 +25,11 @@ export interface CreateProvidersOptions {
   isPackaged: boolean;
   /** Kịch bản của provider giả; mặc định trả lời lặp lại tin nhắn (`fake: <prompt>`). */
   fakeScript?: (input: AgentRunInput) => readonly { kind: 'event'; event: AgentEvent }[];
+  /**
+   * Tuỳ chọn thêm cho provider-claude (test tiêm `query` / `env`; project settings sau này: `envAllow`). Env của
+   * process agent luôn qua allowlist 02 §5 (`pickAgentEnv`): `GH_TOKEN`, khoá decision… không bao giờ lọt (AC-06-06).
+   */
+  claude?: ClaudeProviderOptions;
 }
 
 /** `claude.exe` theo ADR-001; dev không tìm thấy (máy không phải win32-x64) → `undefined`, SDK tự tìm. */
@@ -54,7 +59,7 @@ export function echoScript(input: AgentRunInput): { kind: 'event'; event: AgentE
 export async function createProviders(o: CreateProvidersOptions): Promise<ProviderRegistry> {
   const registry = createProviderRegistry();
   const exe = claudeExecutable(o);
-  registry.register(createClaudeProvider(exe ? { pathToClaudeCodeExecutable: exe } : {}));
+  registry.register(createClaudeProvider({ ...(exe ? { pathToClaudeCodeExecutable: exe } : {}), ...o.claude }));
   if (typeof __AIDEV_E2E__ === 'undefined' || __AIDEV_E2E__) {
     if (o.e2e) {
       const { createFakeProvider } = await import('@aidev/provider-fake');
