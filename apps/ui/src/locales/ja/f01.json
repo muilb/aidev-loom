@@ -30,7 +30,8 @@
     "addProject": "+ プロジェクトを追加",
     "childNeedsYou": "要対応の子セッションがあります",
     "projectSettings": "プロジェクト {{name}} の設定",
-    "newSessionIn": "{{name}} で新しいセッション"
+    "newSessionIn": "{{name}} で新しいセッション",
+    "resumable": "再開できます"
   },
   "actionFailed": "実行できませんでした（{{code}}）。",
   "menu": {
