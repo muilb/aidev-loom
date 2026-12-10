@@ -38,7 +38,14 @@ export interface FakeEngineOptions {
   handlers?: FakeHandlers;
   /** Độ trễ giả lập mỗi lời gọi (ms); 0 = trả ở microtask kế tiếp. */
   latencyMs?: number;
+  /**
+   * Trạng thái hiện tại đẩy ngay cho subscriber mới của topic (như engine-host: khi kết nối đẩy một event `slots` +
+   * một `approvals`, F16 R7). Chỉ subscriber mới nhận, subscriber cũ không.
+   */
+  snapshots?: FakeSnapshots;
 }
+
+export type FakeSnapshots = { [T in 'sessions' | 'slots' | 'approvals']?: () => TopicEvent<T>[] };
 
 export interface FakeEngine extends EngineTransport {
   handle<N extends ApiName>(name: N, handler: FakeHandler<N>): void;
@@ -107,6 +114,13 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
       subs.set(topic, set);
       const listener = onEvents as unknown as AnyListener;
       set.add(listener);
+      const snapshot = (opts.snapshots as Record<string, (() => unknown[]) | undefined> | undefined)?.[topic];
+      if (snapshot) {
+        const batch = checkPush(topic, snapshot());
+        queueMicrotask(() => {
+          if (set.has(listener)) listener(structuredClone(batch));
+        });
+      }
       return () => {
         set.delete(listener);
         if (set.size === 0) subs.delete(topic);
@@ -130,6 +144,11 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
 export function createDevEngine(): FakeEngine {
   return createFakeEngine({
     latencyMs: 50,
+    // C1 (F16 R7): như engine-host, đẩy trạng thái Slot / Cần bạn ngay khi subscribe.
+    snapshots: {
+      slots: () => [{ type: 'slots', running: 0, maxParallel: 2, queued: 0, providers: [] }],
+      approvals: () => [{ type: 'approvals', pending: 0 }],
+    },
     handlers: {
       // Mốc M0: cửa sổ UI trống nói chuyện được với engine.
       ping: () => ({ pong: true, apiVersion: API_VERSION }),

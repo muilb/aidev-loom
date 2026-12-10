@@ -10,6 +10,7 @@ import type { ScreenId } from '../../screens/ids.ts';
 import { useShell, type ShellApi } from '../context.tsx';
 import { navigateTarget, windowNavBridge } from '../window-bridge.ts';
 import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
+import { SlotItem } from './SlotItem.tsx';
 import { useCoalescedTopic, useNow } from './useCoalescedTopic.ts';
 
 /** Lệnh màn Sessions đăng ký (`useShortcutCommand`) để lọc "Đang chạy" khi bấm Slot. */
@@ -83,15 +84,13 @@ export function StatusBar() {
     openFrom(shell, 'projects', project ? project.id : undefined);
   };
   const slotItem = (
-    <StatusItem
-      title={t('statusBar.slotsTitle')}
+    <SlotItem
+      slots={slots}
       onClick={() => {
         // Lọc "Đang chạy" là lệnh của màn trong khung này; sang cửa sổ chính thì chỉ mở màn Sessions.
         if (!openFrom(shell, 'sessions')) shell.runCommand(CMD_SESSIONS_SHOW_RUNNING);
       }}
-    >
-      {slots ? t('statusBar.slots', { running: slots.running, max: slots.maxParallel, queued: slots.queued }) : t('statusBar.slotsUnknown')}
-    </StatusItem>
+    />
   );
 
   if (compact) {

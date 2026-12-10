@@ -139,7 +139,7 @@ describe('F16 R7/R12: điều hướng giữa cửa sổ phụ và cửa sổ ch
       expect(bridge.listeners.size).toBe(0);
       const user = userEvent.setup();
       await user.click(screen.getByTitle('Jev — mở Settings › Jev'));
-      await user.click(screen.getByTitle(/lọc Đang chạy/));
+      await user.click(screen.getByRole('button', { name: /^▶/ }));
       await user.click(screen.getByRole('button', { name: 'go-settings' }));
       expect(bridge.focused).toEqual([{ screen: 'settings', location: 'jev' }, { screen: 'sessions' }, { screen: 'settings' }]);
       expect(screen.getByRole('status', { name: 'open-session' }).textContent).toBe(S1);
