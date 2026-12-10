@@ -12,7 +12,8 @@ export interface FakeAudit {
   readonly resets: string[];
 }
 
-const REASON_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/** F12 R12b / AC-12-42 (#89): lý do viết tự do, không rỗng sau khi bỏ khoảng trắng, tối đa 500 ký tự. */
+const validReason = (r: string): boolean => r.trim() !== '' && r.length <= 500;
 
 function keyId(n: number, now: Date): string {
   return `k${now.toISOString().slice(0, 10).replaceAll('-', '')}-${n.toString(16).padStart(6, '0')}`;
@@ -42,7 +43,7 @@ export function createFakeAudit(initial: Partial<AuditBridgeState> = {}, now: ()
         return Promise.resolve({ ...state });
       },
       resetKey: (reason) => {
-        if (!REASON_RE.test(reason)) return fail(apiError('invalid_input', 'fake: reason'));
+        if (!validReason(reason)) return fail(apiError('invalid_input', 'fake: reason'));
         if (state.status !== 'active_key_lost') return fail(apiError('conflict', 'fake: audit state', { reason: 'audit_state' }));
         resets.push(reason);
         state = fresh(state.keyCount + 1);

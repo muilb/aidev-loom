@@ -224,13 +224,6 @@
         "confirm": "Xoay khoá",
         "done": "Đã xoay khoá audit."
       },
-      "reset": {
-        "action": "Tạo khoá mới",
-        "title": "Tạo khoá audit mới?",
-        "body": "Khoá cũ đã mất: đoạn event cũ chỉ còn kiểm được hash, không kiểm được MAC. Việc tạo khoá mới được ghi vào nhật ký audit.",
-        "confirm": "Tạo khoá mới",
-        "done": "Đã tạo khoá audit mới."
-      },
       "error": "Không thực hiện được (mã {{code}}).",
       "desktopOnly": "Khoá audit chỉ quản lý được trong app desktop."
     }

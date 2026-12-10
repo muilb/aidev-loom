@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-12-13: Settings › Bảo mật › Khoá audit (F12 R12b) với bridge `audit.*` giả, trong khung thật.
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AuditBridgeState } from '../src/engine/transport.ts';
@@ -45,17 +45,13 @@ describe('Settings › Bảo mật › Khoá audit (T-12-13)', () => {
     expect(env.section.getByText('Đã xoay khoá audit.')).toBeTruthy();
   });
 
-  it('F12 R12b: active_key_lost → báo lỗi + "Tạo khoá mới" (xác nhận nêu hậu quả) → resetKey(user_confirmed)', async () => {
+  it('F12 R12b: active_key_lost → báo lỗi + mã khoá / số khoá; không xoay được, Settings không tự gọi resetKey (T-16-17)', async () => {
     const env = await setup({ status: 'active_key_lost', keyCount: 2 });
     expect(await env.section.findByRole('alert')).toBeTruthy();
-    expect(env.section.queryByRole('button', { name: 'Xoay khoá audit' })).toBeNull();
-    await env.user.click(env.section.getByRole('button', { name: 'Tạo khoá mới' }));
-    const dialog = within(screen.getByRole('alertdialog'));
-    expect(dialog.getByText(/chỉ còn kiểm được hash, không kiểm được MAC/)).toBeTruthy();
-    await env.user.click(dialog.getByRole('button', { name: 'Tạo khoá mới' }));
-    await waitFor(() => expect(env.audit.resets).toEqual(['user_confirmed']));
-    expect(await env.section.findByText('Đang hoạt động')).toBeTruthy();
-    expect(env.section.getByText('3')).toBeTruthy();
+    expect(env.section.getByText('Chưa ghi được nhật ký audit cho tới khi tạo khoá mới.')).toBeTruthy();
+    expect(env.section.getByText('2')).toBeTruthy();
+    expect(env.section.queryAllByRole('button')).toHaveLength(0);
+    expect(env.audit.resets).toEqual([]);
   });
 
   it('F12 R12b: no_safe_storage → chỉ báo lỗi + hướng xử lý, không có nút tạo / xoay khoá; NFR-10 JA', async () => {
