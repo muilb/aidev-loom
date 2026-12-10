@@ -1,5 +1,62 @@
-// kernel/guard — chặn tool / đường dẫn. Luồng A điền (docs/plans/phase1 README §4); làn 0 chỉ tạo sẵn để export và đăng ký.
+// kernel/guard — `toolGuard` Phase 1 (F06 T-06-04, 02 §7.3, ADR-002): profile → danh sách nhạy cảm → readScope.
+// Engine truyền hàm này qua `AgentRunInput.toolGuard`; provider chặn được từng tool (`readScope: 'enforced'`) gọi nó
+// trước mỗi lần gọi tool và phát `tool_blocked` khi bị deny. Guard script của người dùng là Phase 2.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ProviderToolProfile, ToolGuard } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
+import { evaluateStatic, type ReadScope } from './chain.ts';
+import type { PathEnv } from './paths.ts';
+import { buildSensitiveSet } from './sensitive.ts';
 
-/** Đăng ký handler command / query của module (README §5). Chưa có handler nào ở làn 0. */
+/** Đăng ký handler command / query của module (README §5). Guard Phase 1 không có handler (nút "Thử guard" là Phase 2). */
 export function registerGuardHandlers(_router: KernelRouter): void {}
+
+/** Môi trường máy cho guard; test tiêm `realpath` giả. */
+export interface GuardHost {
+  home: string;
+  appData: string;
+  computerName?: string;
+  realpath(p: string): string;
+}
+
+export function hostGuardEnv(): GuardHost {
+  const home = os.homedir();
+  const computerName = process.env['COMPUTERNAME'];
+  return {
+    home,
+    appData: process.env['APPDATA'] ?? path.join(home, 'AppData', 'Roaming'),
+    ...(computerName ? { computerName } : {}),
+    realpath: (p) => fs.realpathSync.native(p),
+  };
+}
+
+export interface ToolGuardOptions {
+  profile: ProviderToolProfile;
+  /** Worktree của session; chat = thư mục project (F06 R9b). */
+  worktree: string;
+  readScope?: ReadScope;
+  readAllow?: readonly string[];
+  /** `<AIDEV_HOME>` — nhạy cảm trừ worktree của chính session. */
+  aidevHome: string;
+  host?: GuardHost;
+}
+
+/** Dựng `ToolGuard` cho một lượt. Lỗi bất ngờ khi kiểm → deny (fail-closed, INV-14). */
+export function createToolGuard(o: ToolGuardOptions): ToolGuard {
+  const host = o.host ?? hostGuardEnv();
+  const env: PathEnv = {
+    cwd: o.worktree, home: host.home, realpath: (p) => host.realpath(p), ...(host.computerName ? { computerName: host.computerName } : {}),
+  };
+  const sensitive = buildSensitiveSet({ home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree }, env);
+  const cfg = { profile: o.profile, worktree: o.worktree, readScope: o.readScope ?? 'worktree', readAllow: o.readAllow ?? [], sensitive };
+  return (call) => {
+    try {
+      const v = evaluateStatic(cfg, call.tool, call.input, env);
+      return Promise.resolve(v.decision === 'allow' ? { decision: 'pass' } : { decision: 'deny', rule: v.layer, reason: v.reason });
+    } catch (err) {
+      return Promise.resolve({ decision: 'deny', rule: 'parse', reason: `guard lỗi: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  };
+}
