@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10; §5 thêm mã `session_not_found`, §10.1 thêm 2 cột `agent_turns`, §11 thêm `projects.list / health`, `project.trustInfo`, `diagnostics.export`, `project.trust` kiểm hash, `settings.get` kèm `agentDefaults`, Owner duyệt cùng ngày. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -301,7 +301,11 @@ Quy tắc (mang từ PoC):
   - Kernel tính tổng của lượt = `session_total` − mốc của phiên (mốc = `session_total` của lượt trước cùng `sdkSessionId`; phiên mới = 0), thay cho tổng tạm của các `call`, rồi lưu mốc mới. Provider không giữ trạng thái giữa các lượt. Tổng âm → lỗi `internal`, không làm tròn về 0.
   - `costUsd` (tuỳ chọn): chi phí do vendor báo. Ở `session_total` cũng là số cộng dồn của phiên (Claude: `modelUsage[model].costUSD`, đo thật 2026-12-09) và được trừ mốc giống token. Provider không báo được (Codex) thì bỏ trống. Chi phí chỉ để hiển thị; budget tính theo token (§14.2).
   - Lượt lỗi không có `session_total` → kernel giữ tổng các `call`. Provider nào cũng phải phát ít nhất một `usage` mỗi lượt. Test contract kiểm việc cộng dồn khi resume bằng fixture của từng provider.
-- `error.code` ∈ `auth | quota | rate_limited | model_unavailable | transient | aborted | timeout | max_turns | schema | internal` (`max_turns`: vượt `limits.maxTurns`, không thử lại → step `failed: max_turns`). `transient` → kernel tự thử lại tối đa 2 lần có backoff; các mã khác (trừ `rate_limited`) → bước `failed`.
+- `error.code` ∈ `auth | quota | rate_limited | model_unavailable | transient | aborted | timeout | max_turns | schema | session_not_found | internal` (`max_turns`: vượt `limits.maxTurns`, không thử lại → step `failed: max_turns`). `transient` → kernel tự thử lại tối đa 2 lần có backoff; các mã khác (trừ `rate_limited`, `session_not_found`) → bước `failed`.
+- `session_not_found` (`retryable: false`): `resumeSessionId` không còn ở phía provider.
+  - Provider **chỉ** trả mã này khi SDK / CLI báo rõ phiên không tồn tại. Lỗi không rõ nguyên nhân vẫn là `internal`: map nhầm sẽ làm kernel lặng lẽ mở phiên mới và mất ngữ cảnh. `provider-testkit` có case cho cả hai chiều.
+  - Kernel không fail bước: chat → phiên mới kèm trích đoạn, event `chat_context_reset` (F04 R3); bước workflow `continue_session` → phiên mới kèm gói bàn giao, event `agent_handoff` reason `session_not_found` (F06 R15).
+  - Mỗi lượt chỉ mở phiên mới một lần; phiên mới cũng trả `session_not_found` → xử lý như `internal`.
 - **Structured output** *(ADR-003)*: `outputSchema` thuộc tập con strict (§3.8).
   - `schema` = output không khớp schema **sau khi** provider đã tự thử lại (Claude: `error_max_structured_output_retries`; adapter Claude đặt `MAX_STRUCTURED_OUTPUT_RETRIES=2` trong env của process agent).
   - Vendor từ chối schema (ví dụ Codex 400 `invalid_json_schema`) → `internal`, không thử lại; step `failed: config_error`.
@@ -540,7 +544,9 @@ findings(id PK, session_id FK, fingerprint, file, line, severity, message, sourc
 finding_occurrences(finding_id FK, step_run_id FK, severity, raw_json, PRIMARY KEY(finding_id, step_run_id))
 step_run_feedback(step_run_id FK, finding_id FK, PRIMARY KEY(step_run_id, finding_id))
 agent_turns(id PK, step_run_id FK, provider, model, sdk_session_id, input_tokens, output_tokens,
-            cache_read, cache_write, transcript_path, started_at, ended_at, error_code)
+            cache_read, cache_write, cost_usd_estimate?, compactions, transcript_path, started_at, ended_at, error_code)
+            -- cost_usd_estimate REAL NULL: chi phí ước tính của lượt (`costUsd` đã trừ mốc, §5), NULL khi provider không báo; chỉ để hiển thị, budget tính theo token (§14.2)
+            -- compactions INTEGER NOT NULL DEFAULT 0: số lần nén context trong lượt (F06 R16)
 approvals(id PK, session_id FK, step_run_id FK, kind, state, payload_json, decision, comment, decided_at)
 events(id PK, ts, session_id FK?, type, actor, payload_json, key_id, hash_prev, hash, mac)   -- key_id có từ migration đầu (ADR-007)
 decisions(id PK, session_id FK?, step_run_id FK?, point, question_key, question_hash, question_json,
@@ -624,7 +630,9 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `approval.decide`, `input.submit`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F09 |
 | command | `workflow.save / delete / validate` | F05 |
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
-| query | `settings.get` | F12 |
+| query | `settings.get` (kèm `agentDefaults` chỉ đọc + cờ mặc định / đã sửa theo vai trò) | F12 |
+| query | `projects.list`, `projects.health({projectId?})` (cả hai kèm `trust.state`), `project.trustInfo({projectId})` | F12 |
+| command | `diagnostics.export({targetDir, includeTranscripts?})` → `{path, bytes}` | F12 |
 | command | `chat.setAgent({sessionId, provider, model})` | F04 |
 | query | `chat.list({query, cursor})`, `project.files({projectId, prefix, limit})` (gợi ý `@`, chỉ trong `readScope`, bỏ file nhạy cảm §7.3) | F04 |
 | query | `roles.list({projectId?})`, `agents.resolve({projectId})` | F12 |
@@ -637,7 +645,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `decision.test({state, question})` (tốn token, có xác nhận) | F14 |
 | query | `memory.list / get / usage / proposals / tryRetrieve` | F15 |
 | command | `memory.proposal.decide`, `memory.restoreHidden`, `memory.createPr`, `memory.personal.save / remove` | F15 |
-| command | `project.trust({projectId, commandsHash})` (tin cậy lại khi lệnh `.aidev/` đổi) | F12 |
+| command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
 | subscribe | `sessions` (thay đổi trạng thái), `session:<id>` (tiến độ + transcript mới), `approvals`, `slots` | |
 
 Quy tắc: command trả lỗi có `code` thuộc §13; input lạ (key không khai báo) → lỗi `invalid_input` (schema `.strict()`).
