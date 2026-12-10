@@ -16,7 +16,7 @@ export function fakeProvider(id: string, opts: { loggedIn?: boolean; models?: Mo
       displayName: `provider.${id}`,
       roles: ['implementer', 'reviewer', 'planner', 'assistant'],
       capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, maxTurns: true, isolationLevels: ['A'] },
-      auth: { methods: ['cli-login'], envKeys: [], loginHint: `${id} login` },
+      auth: { methods: ['cli-login'], envKeys: [], loginHintKey: `provider.${id}.loginHint`, loginCommand: `${id} login` },
     },
     sdkVersion: '1.0.0',
     auth: { state: opts.loggedIn === false ? 'missing' : 'ok' },

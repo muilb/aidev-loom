@@ -3,7 +3,7 @@
 // `budget` không lưu (Phase 1 khoá, Q4) — luôn là hằng số 02 §14.2.
 import {
   APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
-  type AppSettings, type Locale, type SettingsPatch,
+  type AppSettings, type Locale, type SettingsPatch, settingsView,
 } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 
@@ -152,6 +152,6 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
 /** Đăng ký `settings.get` / `settings.update` (README §5). */
 export function registerSettingsHandlers(router: KernelRouter, opts: SettingsStoreOptions = {}): void {
   const store = createSettingsStore(router.services, opts);
-  router.handle('settings.get', () => store.get());
+  router.handle('settings.get', () => settingsView(store.get()));
   router.handle('settings.update', (patch) => store.update(patch));
 }

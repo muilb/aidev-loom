@@ -55,5 +55,20 @@
     "message": "{{count}} session bị gián đoạn khi thoát app",
     "view": "Xem",
     "dismiss": "Đóng thông báo"
+  },
+  "auditKey": {
+    "lost": "Không đọc được khoá audit đang dùng — app tạm ngừng ghi lịch sử audit, không tạo hay tiếp tục session được.",
+    "noSafeStorage": "Máy này không có kho khoá an toàn của hệ điều hành — app không ghi được lịch sử audit. Đăng nhập Windows bằng tài khoản có hồ sơ người dùng đầy đủ rồi mở lại app.",
+    "reset": "Tạo khoá mới",
+    "openSettings": "Mở Settings › Bảo mật",
+    "dialog": {
+      "title": "Tạo khoá audit mới?",
+      "body": "Lịch sử audit cũ vẫn giữ nguyên, nhưng phần ghi bằng khoá đã mất chỉ còn kiểm được chuỗi hash, không kiểm được chữ ký (MAC). Việc tạo khoá mới được ghi vào lịch sử kèm lý do bạn nhập.",
+      "reason": "Lý do (bắt buộc)",
+      "reasonHint": "Viết tự do, tối đa {{max}} ký tự.",
+      "failed": "Không tạo được khoá mới. Thử lại, hoặc mở Settings › Bảo mật.",
+      "cancel": "Huỷ",
+      "confirm": "Tạo khoá mới"
+    }
   }
 }

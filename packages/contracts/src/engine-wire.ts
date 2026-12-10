@@ -4,7 +4,7 @@
 // Keyring đi kèm init (cùng lần chuyển MessagePort), engine chỉ giữ trong bộ nhớ (ADR-007 Quyết định 2).
 import { z } from 'zod';
 import { API_VERSION } from './api/envelope.ts';
-import { AUDIT_KEY_STATES, AuditKeyringSchema } from './audit.ts';
+import { AUDIT_KEY_STATUSES, AuditKeyringSchema } from './audit.ts';
 
 export const EngineInitSchema = z.strictObject({
   type: z.literal('init'),
@@ -15,7 +15,7 @@ export const EngineInitSchema = z.strictObject({
   resourcesPath: z.string(),
   /** `Date.now()` lúc main gọi `utilityProcess.fork`, để đo khởi động. */
   forkedAt: z.number().int().nonnegative(),
-  /** `null` = `safeStorage` không khả dụng (`unavailable`): engine không ghi event (F13 R4b). */
+  /** `null` = `safeStorage` không khả dụng (`no_safe_storage`): engine không ghi event (F13 R4b). */
   keyring: AuditKeyringSchema.nullable(),
   /**
    * `app.getPreferredSystemLanguages()` của main, theo thứ tự ưu tiên (F12 plan §3, R13): settings chọn ngôn ngữ
@@ -48,7 +48,7 @@ export const MainControlSchema = z.discriminatedUnion('type', [
 ]);
 export type MainControl = z.infer<typeof MainControlSchema>;
 
-export const AuditKeyStateSchema = z.enum(AUDIT_KEY_STATES);
+export const AuditKeyStatusSchema = z.enum(AUDIT_KEY_STATUSES);
 
 /** engine → main qua parentPort. */
 export const EngineStatusSchema = z.discriminatedUnion('type', [
@@ -57,10 +57,10 @@ export const EngineStatusSchema = z.discriminatedUnion('type', [
     apiVersion: z.literal(API_VERSION),
     pid: z.number().int(),
     startupMs: z.number().int().nonnegative(),
-    /** Trạng thái khoá audit; khác `ready` → UI báo lỗi khoá audit (AC-13-09, AC-13-11). */
-    audit: AuditKeyStateSchema,
+    /** Trạng thái khoá audit; khác `ok` → UI báo lỗi khoá audit (AC-13-09, AC-13-11). */
+    audit: AuditKeyStatusSchema,
   }),
-  z.strictObject({ type: z.literal('audit'), audit: AuditKeyStateSchema }),
+  z.strictObject({ type: z.literal('audit'), audit: AuditKeyStatusSchema }),
   /** Engine không khởi động được (DB hỏng, schema mới hơn app…); `message` đã che secret. */
   z.strictObject({ type: z.literal('fatal'), code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), message: z.string().max(4000) }),
   z.strictObject({ type: z.literal('stopped') }),

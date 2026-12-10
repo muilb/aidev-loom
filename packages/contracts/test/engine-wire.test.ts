@@ -30,7 +30,7 @@ describe('engine-wire (main ⇄ engine)', () => {
     expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: ' \t\n ' }).success).toBe(false);
     expect(MainControlSchema.safeParse({ type: 'shutdown' }).success).toBe(true);
     expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 1, pid: 1, startupMs: 5, audit: 'active_key_lost' }).success).toBe(true);
-    expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 2, pid: 1, startupMs: 5, audit: 'ready' }).success).toBe(false);
+    expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 2, pid: 1, startupMs: 5, audit: 'ok' }).success).toBe(false);
     expect(EngineStatusSchema.safeParse({ type: 'fatal', code: 'schema_too_new', message: 'x' }).success).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import {
   type AppSettings,
   type SessionDetail,
   type SettingsPatch,
+  settingsView,
 } from '@aidev/contracts';
 import { act, cleanup, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -80,7 +81,7 @@ function engineWithStore() {
   const sessions = new Set([S1]);
   const updates: SettingsPatch[] = [];
   const engine: FakeEngine = createFakeEngine();
-  engine.handle('settings.get', () => settings);
+  engine.handle('settings.get', () => settingsView(settings));
   engine.handle('settings.update', (patch) => {
     updates.push(patch);
     settings = AppSettingsSchema.parse({

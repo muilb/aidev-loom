@@ -2,7 +2,7 @@
 // Khoá chỉ nhận qua tham số (main gửi qua MessagePort / CLI lấy từ env); kernel không sinh, không ghi khoá ra đâu.
 import {
   AUDIT_ANCHOR_EVERY, AuditKeyringSchema, DOMAIN_EVENT_TYPES, EVENT_ACTOR_PATTERN, EVENT_PAYLOAD_MAX_BYTES, GENESIS_HASH,
-  type ApiError, apiError, type AuditKeyState, type AuditKeyring, type AuditUnavailableReason, auditUnavailableReason, type Db,
+  type ApiError, apiError, type AuditKeyStatus, type AuditKeyring, type AuditUnavailableReason, auditUnavailableReason, type Db,
   type DbStatement, type DomainEventType, type DomainEventView, type EventActor,
 } from '@aidev/contracts';
 import type { EventBus } from './bus.ts';
@@ -72,7 +72,7 @@ export interface EventLogOptions {
 
 export interface EventLog {
   /** Trạng thái ghi theo chuỗi + keyring hiện có (F13 R4b). */
-  status(): { state: AuditKeyState; chainKeyId: string | null };
+  status(): { state: AuditKeyStatus; chainKeyId: string | null };
   /**
    * Ném `AuditError('audit_unavailable', reason)` nếu hiện không ghi được event. Command gọi trước khi làm việc có
    * tác dụng ngoài DB (tạo worktree, spawn agent…) để từ chối sớm; `emit` vẫn tự kiểm lại trong transaction.
@@ -88,7 +88,7 @@ export interface EventLog {
    * Nhận keyring mới từ main. Chuỗi đang dùng khoá khác `activeKeyId` và còn vật liệu → ghi `key_rotated`.
    * Khoá của chuỗi đã mất → chỉ ghi `key_reset` khi người dùng đã xác nhận (`confirmReset` = lý do).
    */
-  setKeyring(keyring: AuditKeyring | null, opts?: { confirmReset?: string }): AuditKeyState;
+  setKeyring(keyring: AuditKeyring | null, opts?: { confirmReset?: string }): AuditKeyStatus;
   /** Ghi neo cuối khi tắt (F13 R3). */
   close(): void;
 }
@@ -169,10 +169,10 @@ class EventLogImpl implements EventLog {
     this.insertStmt = opts.db.prepare(INSERT_SQL);
   }
 
-  status(): { state: AuditKeyState; chainKeyId: string | null } {
-    if (this.ring === null) return { state: 'unavailable', chainKeyId: null };
+  status(): { state: AuditKeyStatus; chainKeyId: string | null } {
+    if (this.ring === null) return { state: 'no_safe_storage', chainKeyId: null };
     const chainKeyId = this.chainKeyOf(this.readHead(), this.ring);
-    return { state: this.ring.keys.get(chainKeyId) ? 'ready' : 'active_key_lost', chainKeyId };
+    return { state: this.ring.keys.get(chainKeyId) ? 'ok' : 'active_key_lost', chainKeyId };
   }
 
   assertWritable(): void {
@@ -196,7 +196,7 @@ class EventLogImpl implements EventLog {
     return result;
   }
 
-  setKeyring(msg: AuditKeyring | null, o: { confirmReset?: string } = {}): AuditKeyState {
+  setKeyring(msg: AuditKeyring | null, o: { confirmReset?: string } = {}): AuditKeyStatus {
     const prev = this.ring;
     const next = parseKeyring(msg);
     this.ring = next;
