@@ -43,5 +43,23 @@
   "mention": {
     "label": "ファイル候補"
   },
-  "runWorkflow": "ワークフローを実行…"
+  "runWorkflow": "ワークフローを実行…",
+  "budget": {
+    "title": "チャットが予算の上限に達しました",
+    "reached": "{{tokens}} / {{maxTokens}} トークン、{{turns}} / {{maxTurns}} ターンを使用しました。直前のターンは停止しました。",
+    "field": {
+      "tokens": "最大トークン数",
+      "turns": "最大ターン数"
+    },
+    "cap": "上限: {{cap}}",
+    "error": {
+      "not_number": "正の整数を入力してください。",
+      "not_higher": "増やすことのみできます（現在 {{current}}）。",
+      "over_cap": "上限 {{cap}} を超えています。"
+    },
+    "raise": "予算を増やして続行",
+    "end": "終了",
+    "reopen": "予算を増やす…",
+    "failed": "予算を増やせませんでした（{{code}}）。"
+  }
 }
