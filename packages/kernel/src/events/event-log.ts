@@ -197,9 +197,12 @@ class EventLogImpl implements EventLog {
   }
 
   setKeyring(msg: AuditKeyring | null, o: { confirmReset?: string } = {}): AuditKeyStatus {
+    const prev = this.ring;
     const next = parseKeyring(msg);
     this.ring = next;
-    if (next !== null) this.transact(() => this.applyKeyChange(next, o.confirmReset));
+    // AC-12-42: lý do ghi nguyên văn sau khi bỏ khoảng trắng đầu cuối; chỉ khoảng trắng = chưa xác nhận.
+    const reason = o.confirmReset?.trim() || undefined;
+    if (next !== null) this.transact(() => this.applyKeyChange(prev, next, reason));
     return this.status().state;
   }
 
@@ -238,24 +241,28 @@ class EventLogImpl implements EventLog {
     return row;
   }
 
-  /** Ghi `key_rotated` / `key_reset` nếu keyring mới đòi hỏi (ADR-007 Quyết định 4, 6). Chạy trong transaction. */
-  private applyKeyChange(next: Keyring, confirmReset: string | undefined): void {
+  /**
+   * Ghi `key_rotated` / `key_reset` nếu keyring mới đòi hỏi (ADR-007 Quyết định 4, 6). Chạy trong transaction.
+   * Chuỗi rỗng (F13 R3, AC-13-15): khoá cũ = `activeKeyId` của keyring trước; `key_rotated` là event đầu tiên,
+   * `hash_prev = 0…0`, `proof` tính trên chính `hash_prev` đó. Chưa có event nào để mất nên không ghi `key_reset`.
+   */
+  private applyKeyChange(prev: Keyring | null, next: Keyring, confirmReset: string | undefined): void {
     const head = this.readHead();
-    if (!head) return;
-    const from = nextChainKey(head);
+    const from = head ? nextChainKey(head) : prev?.activeKeyId;
+    if (from === undefined) return;
     const to = next.activeKeyId;
     const newKey = next.keys.get(to);
     if (from === to || !newKey) return;
     const oldKey = next.keys.get(from);
     if (oldKey) {
-      const proof = rotationProof(newKey, from, to, head.hash);
+      const proof = rotationProof(newKey, from, to, head?.hash ?? GENESIS_HASH);
       this.keyEvent('key_rotated', { fromKeyId: from, toKeyId: to, proof }, from, oldKey, head);
-    } else if (confirmReset) {
+    } else if (head && confirmReset) {
       this.keyEvent('key_reset', { lostKeyId: from, toKeyId: to, reason: confirmReset }, to, newKey, head);
     }
   }
 
-  private keyEvent(type: 'key_rotated' | 'key_reset', payload: Record<string, unknown>, keyId: string, key: Buffer, head: Head): void {
+  private keyEvent(type: 'key_rotated' | 'key_reset', payload: Record<string, unknown>, keyId: string, key: Buffer, head: Head | undefined): void {
     this.insert({ ts: this.now(), sessionId: null, type, actor: 'user', payloadJson: canonical(payload) }, keyId, key, head);
   }
 
