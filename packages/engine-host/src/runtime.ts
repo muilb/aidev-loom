@@ -4,9 +4,10 @@
 // - workflows: catalog built-in đọc `<resources>/workflows/*.yaml` (#36) → tạm rỗng: session báo không có workflow;
 // - agents: `resolveAgent` theo cài đặt (F12 T-12-05) → tạm không resolve được vai trò nào;
 // - settings: đọc bảng `settings` (F12) → tạm giá trị mặc định 02 §14.1, ngôn ngữ `vi`.
+// Đã nối: provider (createProviders), project (RepoInspector), `gitIgnored` (adapter-git checkIgnored, chung `git`).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { createDefaultGit, type GitClient, RepoMutex } from '@aidev/adapter-git';
+import { checkIgnored, createDefaultGit, type GitClient, RepoMutex } from '@aidev/adapter-git';
 import { SCHEDULER_LIMITS } from '@aidev/contracts';
 import {
   createProjectService, type KernelRuntime, type KernelServices, type ProviderRegistry, stepRegistry,
@@ -38,6 +39,8 @@ export interface EngineRuntimeOptions {
   services: KernelServices;
   home: string;
   providers: ProviderRegistry;
+  /** git dùng chung; có → `gitIgnored` lọc `.gitignore` cho `project.files` (adapter-git `checkIgnored`). */
+  git: EngineGit | null;
   onError: (err: unknown) => void;
 }
 
@@ -48,6 +51,7 @@ export interface EngineRuntime extends KernelRuntime {
 
 export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
   const projects = createProjectService(o.services);
+  const git = o.git;
   const closers: (() => void)[] = [];
   return {
     home: o.home,
@@ -65,6 +69,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     settings: { maxParallel: () => SCHEDULER_LIMITS.defaultMaxParallel, locale: () => 'vi' },
     onClose: (fn) => void closers.push(fn),
     onError: o.onError,
+    ...(git ? { gitIgnored: (root: string, paths: readonly string[]) => checkIgnored(git.git, root, paths) } : {}),
     close() {
       for (const fn of closers.splice(0).reverse()) {
         try {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { runtimeOf } from '@aidev/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createProviders } from '../src/providers.ts';
-import { defaultEngineGit, EMPTY_HOOKS_DIR, type Engine, startEngine } from '../src/index.ts';
+import { defaultEngineGit, EMPTY_HOOKS_DIR, type Engine, type SnapshotServices, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -46,6 +46,22 @@ describe('engine-host nối runtime (T-04-07)', () => {
     const bare = boot({ git: null }).engine;
     await expect(register(bare, sub)).resolves.toMatchObject({ ok: false, error: { code: 'unsupported', reason: 'not_configured' } });
     expect(errors).toEqual([]);
+  });
+
+  it('F12 project.files: gitIgnored dùng checkIgnored với git chung; không git → không có gitIgnored', async () => {
+    const repo = tempHome('aidev ignore ');
+    execFileSync('git', ['init', '-q', repo]);
+    fs.writeFileSync(path.join(repo, '.gitignore'), 'build/\n*.log\n');
+    const { engine } = boot({ git: defaultEngineGit(tempHome(), () => {}) });
+    const ignored = await runtimeOf(engine.services)?.gitIgnored?.(repo, ['src/a.ts', 'build/out.js', 'nhật ký.log']);
+    expect([...(ignored ?? [])].sort()).toEqual(['build/out.js', 'nhật ký.log']);
+    expect(runtimeOf(boot({ git: null }).engine.services)?.gitIgnored).toBeUndefined();
+  });
+
+  it('AC-01-11: push ban đầu slots lấy số liệu của scheduler khi bộ máy session đã bật', () => {
+    const { engine } = boot();
+    const slots = (engine.services as typeof engine.services & SnapshotServices).slots?.snapshot();
+    expect(slots).toEqual({ type: 'slots', running: 0, maxParallel: 2, queued: 0, providers: [] });
   });
 
   it('defaultEngineGit: hook rỗng trong AIDEV_HOME (đường dẫn có khoảng trắng / Unicode)', () => {

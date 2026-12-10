@@ -105,7 +105,8 @@ describe('engine-host router', () => {
 
   it('F16 R6, R7 (AC-01-11): kết nối mới nhận ngay slots + approvals hiện tại trong đợt flush đầu, rồi chỉ khi đổi', async () => {
     const timers = manualTimers();
-    const { engine, errors } = boot({ timers });
+    // Không bật scheduler (registrar mặc định) để kiểm riêng cơ chế push ban đầu; nguồn scheduler: runtime.test.ts.
+    const { engine, errors } = boot({ timers, registrars: [registerAppHandlers] });
     const pair = transportPair();
     engine.connect(pair.server);
     timers.advance(0);

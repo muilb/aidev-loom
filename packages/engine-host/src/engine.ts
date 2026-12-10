@@ -7,7 +7,7 @@ import { openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyState, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
 import {
   attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
-  type KernelRouter, type KernelServices, type ProviderRegistry,
+  type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine,
   registerAgentsHandlers, registerBudgetHandlers, registerChatViewHandlers, registerDiagnosticsHandlers,
   registerGuardHandlers, registerProjectHandlers, registerRecoverHandlers, registerRunnerHandlers,
   registerSchedulerHandlers, registerSessionHandlers, registerSettingsHandlers, registerTreeViewHandlers,
@@ -16,6 +16,7 @@ import {
 import type { PushTimers } from './push.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
+import type { SnapshotServices } from './snapshots.ts';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
 export function registerAppHandlers(router: KernelRouter): void {
@@ -105,12 +106,17 @@ export function startEngine(opts: EngineOptions): Engine {
     const bus = createEventBus(onError);
     const anchor = anchorFileSink(path.join(opts.aidevHome, ANCHORS_FILE));
     const events = createEventLog({ db, keyring: opts.keyring, bus, anchor, now, onError });
-    const services: KernelServices = { db, events, bus, now };
+    const services: KernelServices & SnapshotServices = { db, events, bus, now };
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers: opts.providers ?? createProviderRegistry(), onError });
+    const git = opts.git ?? null;
+    const providers = opts.providers ?? createProviderRegistry();
+    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, git, onError });
     attachRuntime(services, runtime);
-    for (const register of opts.registrars ?? handlerRegistrars(opts.git ?? null)) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars(git)) register(host.router);
+    // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
+    const sessions = sessionEngine(host.router);
+    if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };
     bus.subscribe((evs) => forwardSessionEvents(host.router, evs));
     let closed = false;
     return {
