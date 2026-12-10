@@ -37,7 +37,19 @@
     "projectTitle": "Project đang chọn — mở Projects",
     "projectWarning": "Project cần chú ý",
     "needsYou": "Cần bạn {{count}}",
-    "needsYouTitle": "Việc đang chờ bạn — mở Cần bạn"
+    "needsYouTitle": "Việc đang chờ bạn — mở Cần bạn",
+    "queuedHeading": "Đang chờ:",
+    "queuedItem": "#{{seq}} {{title}} — {{reason}}",
+    "queuedMore": "+{{count}} session nữa",
+    "queueReason": {
+      "slots": "chờ slot ({{running}}/{{max}})",
+      "project_slots": "chờ slot của project ({{running}}/{{max}})",
+      "fanout": "chờ lượt chạy song song của session cha ({{running}}/{{max}})",
+      "provider": "chờ {{provider}} ({{running}}/{{max}})",
+      "exclusive_check": "chờ kiểm tra độc quyền \"{{check}}\"",
+      "rate_limited": "{{provider}} bị giới hạn tốc độ, thử lại lúc {{time}}",
+      "unknown": "chưa rõ lý do"
+    }
   },
   "interrupted": {
     "message": "{{count}} session bị gián đoạn khi thoát app",
