@@ -5,6 +5,7 @@ import { Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { getScreen, type ScreenId } from '../screens/registry.ts';
 import { ScreenScope, ShellContext } from './context.tsx';
+import { AuditKeyBanner } from './audit/AuditKeyBanner.tsx';
 import { IconBar } from './IconBar.tsx';
 import { InterruptedBanner } from './InterruptedBanner.tsx';
 import { useLayoutMode } from './layout-mode.ts';
@@ -84,6 +85,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
             <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
           ) : null}
           <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={closeOverlay}>
+            <AuditKeyBanner />
             <InterruptedBanner />
             {state.visited.map((id) => (
               <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
