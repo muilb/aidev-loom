@@ -7,6 +7,7 @@ import {
 } from '@aidev/contracts';
 import { type ApiHandler, auditApiError, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createPushBatcher, type PushBatcher, type PushTimers, REAL_TIMERS } from './push.ts';
+import { initialPushes } from './snapshots.ts';
 
 /** Kênh của một client (MessagePort tới main, stdio của CLI…). */
 export interface ServerTransport {
@@ -158,6 +159,8 @@ export function createRouter(services: KernelServices, opts: RouterOptions = {})
       },
     };
     connections.add(conn);
+    // Trạng thái hiện tại của `slots` / `approvals` đi trong đợt flush đầu tiên của kết nối (02 §11).
+    for (const [topic, event] of initialPushes(services, onError)) batcher.add(topic, [event]);
     return conn.off;
   }
 

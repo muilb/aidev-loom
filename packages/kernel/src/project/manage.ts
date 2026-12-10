@@ -1,0 +1,91 @@
+// `project.update / remove`, `projects.list`, `projects.health` (F12 R3, R4, R22; F01 R3b).
+import type { ApiOutput, Project } from '@aidev/contracts';
+import type { KernelServices } from '../services.ts';
+import { projectFail } from './register.ts';
+import type { RepoInspector } from './repo-port.ts';
+import { healthOf, type ProjectRow, type ProjectStore, toProject } from './store.ts';
+
+/** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
+const COUNTS_SQL = `SELECT project_id AS projectId,
+  SUM(CASE WHEN state = 'running' THEN 1 ELSE 0 END) AS running,
+  SUM(CASE WHEN state = 'waiting' THEN 1 ELSE 0 END) AS waiting
+FROM sessions WHERE project_id IS NOT NULL AND archived = 0 GROUP BY project_id`;
+
+export function requireActive(store: ProjectStore, projectId: string): ProjectRow {
+  const row = store.getActive(projectId);
+  if (!row) throw projectFail('not_found', 'Không có project', { reason: 'project_not_found' });
+  return row;
+}
+
+export function listProjects(services: Pick<KernelServices, 'db'>, store: ProjectStore): ApiOutput<'projects.list'> {
+  const counts = new Map<string, { running: number; waiting: number }>();
+  for (const c of services.db.prepare(COUNTS_SQL).all<{ projectId: string; running: number; waiting: number }>()) {
+    counts.set(c.projectId, { running: Number(c.running), waiting: Number(c.waiting) });
+  }
+  return {
+    items: store.active().slice(0, 500).map((row) => ({ project: toProject(row), ...(counts.get(row.id) ?? { running: 0, waiting: 0 }) })),
+  };
+}
+
+export function updateProject(
+  services: Pick<KernelServices, 'events'>,
+  store: ProjectStore,
+  input: { projectId: string; name?: string | undefined; baseBranch?: string | undefined },
+): Project {
+  const row = requireActive(store, input.projectId);
+  const changes: Record<string, { before: string | null; after: string }> = {};
+  if (input.name !== undefined && input.name !== row.name) changes.name = { before: row.name, after: input.name };
+  if (input.baseBranch !== undefined && input.baseBranch !== row.meta.baseBranch) {
+    changes.baseBranch = { before: row.meta.baseBranch, after: input.baseBranch };
+  }
+  if (Object.keys(changes).length === 0) return toProject(row);
+  const next: ProjectRow = {
+    ...row,
+    name: input.name ?? row.name,
+    meta: { ...row.meta, baseBranch: input.baseBranch ?? row.meta.baseBranch },
+  };
+  services.events.transact((emit) => {
+    store.save(next);
+    emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes } });
+  });
+  return toProject(next);
+}
+
+/** Chỉ gỡ khỏi app (F12 R4): giữ dòng để session cũ vẫn xem được; không đụng repo / worktree. */
+export function removeProject(services: Pick<KernelServices, 'events' | 'now'>, store: ProjectStore, projectId: string): void {
+  const row = requireActive(store, projectId);
+  services.events.transact((emit) => {
+    store.save({ ...row, meta: { ...row.meta, removedAt: services.now() } });
+    emit({ type: 'project_removed', actor: 'user', payload: { projectId: row.id, name: row.name, path: row.path } });
+  });
+}
+
+/**
+ * Badge sức khoẻ (F12 R22). Có cổng git → đọc lại danh tính (Phase 1: `identityMissing`) và lưu nếu đổi;
+ * không có cổng → dùng giá trị đã lưu. Repo không đọc được (đã xoá / di chuyển) → giữ giá trị cũ.
+ */
+export async function projectsHealth(
+  services: Pick<KernelServices, 'db'>,
+  store: ProjectStore,
+  repo: RepoInspector | undefined,
+  projectId: string | undefined,
+): Promise<ApiOutput<'projects.health'>> {
+  const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
+  const items: ApiOutput<'projects.health'>['items'] = [];
+  for (const row of rows) {
+    let current = row;
+    if (repo) {
+      try {
+        const identity = await repo.identity(row.path);
+        if (JSON.stringify(identity) !== JSON.stringify(row.meta.identity)) {
+          current = { ...row, meta: { ...row.meta, identity } };
+          services.db.tx(() => store.save(current));
+        }
+      } catch {
+        // giữ danh tính đã lưu
+      }
+    }
+    items.push({ projectId: row.id, health: healthOf(current) });
+  }
+  return { items };
+}

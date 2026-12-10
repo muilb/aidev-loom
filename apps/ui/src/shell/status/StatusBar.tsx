@@ -1,0 +1,124 @@
+// Thanh trạng thái Phase 1 (F16 R7, R8): Slot · Provider · Giới hạn tốc độ (khi có) · Jev · Mức cô lập · Project
+// đang chọn. Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
+// theo event (không poll). Cửa sổ < 800 px: chỉ Slot, Cần bạn và ⚠ (R15).
+import type { ApprovalsTopicEvent, Project, SlotsTopicEvent } from '@aidev/contracts';
+import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useEngine } from '../../engine/EngineProvider.tsx';
+import { useShell } from '../context.tsx';
+import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
+import { useCoalescedTopic, useNow } from './useCoalescedTopic.ts';
+
+/** Lệnh màn Sessions đăng ký (`useShortcutCommand`) để lọc "Đang chạy" khi bấm Slot. */
+export const CMD_SESSIONS_SHOW_RUNNING = 'sessions.showRunning';
+
+const keepLatest = (_s: SlotsTopicEvent | null, e: SlotsTopicEvent): SlotsTopicEvent => e;
+const pendingCount = (_s: number, e: ApprovalsTopicEvent): number => e.pending;
+
+function StatusItem({ label, onClick, title, children }: { label?: string; title?: string; onClick(): void; children: ReactNode }) {
+  return (
+    <li className="statusbar-item">
+      <button type="button" className="statusbar-button" aria-label={label} title={title} onClick={onClick}>
+        {children}
+      </button>
+    </li>
+  );
+}
+
+function WarnMark({ label }: { label: string }) {
+  return (
+    <span className="statusbar-warn" role="img" aria-label={label}>
+      {' ⚠'}
+    </span>
+  );
+}
+
+/** `web-shop · origin/main 2 phút trước ⚠` (F16 R7). */
+function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean; now: number }) {
+  const { t, i18n } = useTranslation('f16');
+  return (
+    <>
+      {project.name}
+      {project.baseBranch ? ` · ${project.baseBranch} ` : ' · '}
+      {project.lastFetchAt ? relativeAgo(project.lastFetchAt, now, i18n.language) : t('statusBar.neverFetched')}
+      {warn ? <WarnMark label={t('statusBar.projectWarning')} /> : null}
+    </>
+  );
+}
+
+export function StatusBar() {
+  const { t } = useTranslation('f16');
+  const engine = useEngine();
+  const shell = useShell();
+  const slots = useCoalescedTopic('slots', null, keepLatest);
+  const pending = useCoalescedTopic('approvals', 0, pendingCount);
+  const providers = useQuery({ queryKey: ['providers.status'], queryFn: () => engine.call('providers.status', {}) });
+  const isolation = useQuery({ queryKey: ['isolation.status'], queryFn: () => engine.call('isolation.status', {}) });
+  const projects = useQuery({ queryKey: ['projects.list'], queryFn: () => engine.call('projects.list', {}) });
+
+  const compact = shell.layout === 'compact';
+  const providerItems = providers.data?.items ?? [];
+  // Đồng hồ chỉ chạy khi có gì cần đếm (429, "x phút trước").
+  const now = useNow(1000, !compact && (hasRateLimit(slots, providerItems) || shell.selectedProjectId !== null));
+  const limited = rateLimited(slots, providerItems, now);
+  const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
+  const warn = project ? Object.values(project.health).some(Boolean) : false;
+
+  const openSettings = (category: string) => () => shell.navigate('settings', category);
+  const openProject = (): void => shell.navigate('projects', project ? project.id : undefined);
+  const slotItem = (
+    <StatusItem
+      title={t('statusBar.slotsTitle')}
+      onClick={() => {
+        shell.navigate('sessions');
+        shell.runCommand(CMD_SESSIONS_SHOW_RUNNING);
+      }}
+    >
+      {slots ? t('statusBar.slots', { running: slots.running, max: slots.maxParallel, queued: slots.queued }) : t('statusBar.slotsUnknown')}
+    </StatusItem>
+  );
+
+  if (compact) {
+    return (
+      <ul className="statusbar-list" data-compact="">
+        {slotItem}
+        <StatusItem title={t('statusBar.needsYouTitle')} onClick={() => shell.navigate('needsYou')}>
+          {t('statusBar.needsYou', { count: pending })}
+        </StatusItem>
+        {warn ? (
+          <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>
+            <WarnMark label={t('statusBar.projectWarning')} />
+          </StatusItem>
+        ) : null}
+      </ul>
+    );
+  }
+
+  return (
+    <ul className="statusbar-list">
+      {slotItem}
+      {providerItems.length > 0 ? (
+        <StatusItem title={t('statusBar.providersTitle')} onClick={openSettings('agent')}>
+          {providerItems.map((p) => t(`statusBar.auth.${p.auth.state}`, { id: p.manifest.id })).join(' · ')}
+        </StatusItem>
+      ) : null}
+      {limited.length > 0 ? (
+        <StatusItem title={t('statusBar.rateLimitTitle')} onClick={openSettings('limits')}>
+          {limited.map((r) => t('statusBar.rateLimited', { id: r.provider, seconds: r.seconds })).join(' · ')}
+        </StatusItem>
+      ) : null}
+      <StatusItem title={t('statusBar.jevTitle')} onClick={openSettings('jev')}>
+        {t('statusBar.jevOff')}
+      </StatusItem>
+      {isolation.data ? (
+        <StatusItem title={t('statusBar.isolationTitle')} onClick={openSettings('security')}>
+          {t('statusBar.isolation', { level: isolation.data.level })}
+        </StatusItem>
+      ) : null}
+      <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>
+        {project ? <ProjectLabel project={project} warn={warn} now={now} /> : t('statusBar.noProject')}
+      </StatusItem>
+    </ul>
+  );
+}

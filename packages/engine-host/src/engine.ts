@@ -2,10 +2,12 @@
 // Dùng chung cho utilityProcess (Electron) và headless (aidev-cli / stdio).
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRepoInspector } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyState, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
 import {
-  type AuditAnchor, createEventBus, createEventLog, type HandlerRegistrar, type KernelRouter, type KernelServices,
+  attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
+  type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine,
   registerAgentsHandlers, registerBudgetHandlers, registerChatViewHandlers, registerDiagnosticsHandlers,
   registerGuardHandlers, registerProjectHandlers, registerRecoverHandlers, registerRunnerHandlers,
   registerSchedulerHandlers, registerSessionHandlers, registerSettingsHandlers, registerTreeViewHandlers,
@@ -13,6 +15,8 @@ import {
 } from '@aidev/kernel';
 import type { PushTimers } from './push.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
+import { createEngineRuntime, type EngineGit } from './runtime.ts';
+import type { SnapshotServices } from './snapshots.ts';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
 export function registerAppHandlers(router: KernelRouter): void {
@@ -20,13 +24,22 @@ export function registerAppHandlers(router: KernelRouter): void {
 }
 
 /** Danh sách đăng ký handler tạo sẵn ở làn 0 (README §5); luồng A / B điền handler trong module của mình. */
-export const HANDLER_REGISTRARS: readonly HandlerRegistrar[] = [
-  registerAppHandlers,
-  registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
-  registerRecoverHandlers, registerGuardHandlers, registerChatViewHandlers,
-  registerProjectHandlers, registerSettingsHandlers, registerAgentsHandlers, registerDiagnosticsHandlers,
-  registerTreeViewHandlers, registerWorkflowCatalogHandlers,
-];
+/** `git` = null → command project cần git trả `unsupported` reason `not_configured` (kernel/project). */
+export function handlerRegistrars(git: EngineGit | null): readonly HandlerRegistrar[] {
+  const project: HandlerRegistrar = git
+    ? (r) => registerProjectHandlers(r, { repo: createRepoInspector({ git: git.git, mutex: git.mutex }) })
+    : (r) => registerProjectHandlers(r);
+  return [
+    registerAppHandlers,
+    registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
+    registerRecoverHandlers, registerGuardHandlers, registerChatViewHandlers,
+    project, registerSettingsHandlers, registerAgentsHandlers, registerDiagnosticsHandlers,
+    registerTreeViewHandlers, registerWorkflowCatalogHandlers,
+  ];
+}
+
+/** Danh sách đăng ký handler khi chưa nối git (README §5); luồng A / B điền handler trong module của mình. */
+export const HANDLER_REGISTRARS: readonly HandlerRegistrar[] = handlerRegistrars(null);
 
 export const DB_FILE = 'aidev.db';
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
@@ -38,6 +51,11 @@ export interface EngineOptions {
   keyring: AuditKeyring | null;
   /** Mặc định `<aidevHome>/aidev.db`; test dùng `':memory:'`. */
   dbFile?: string;
+  /** Registry provider (`createProviders`, T-04-16). Vắng = rỗng (test không chạy agent). */
+  providers?: ProviderRegistry;
+  /** git dùng chung (`defaultEngineGit`). Vắng / null = chưa nối git. */
+  git?: EngineGit | null;
+  /** Ghi đè danh sách đăng ký (test); mặc định `handlerRegistrars(git)`. */
   registrars?: readonly HandlerRegistrar[];
   now?: () => number;
   timers?: PushTimers;
@@ -88,9 +106,17 @@ export function startEngine(opts: EngineOptions): Engine {
     const bus = createEventBus(onError);
     const anchor = anchorFileSink(path.join(opts.aidevHome, ANCHORS_FILE));
     const events = createEventLog({ db, keyring: opts.keyring, bus, anchor, now, onError });
-    const services: KernelServices = { db, events, bus, now };
+    const services: KernelServices & SnapshotServices = { db, events, bus, now };
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
-    for (const register of opts.registrars ?? HANDLER_REGISTRARS) register(host.router);
+    // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
+    const git = opts.git ?? null;
+    const providers = opts.providers ?? createProviderRegistry();
+    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, git, onError });
+    attachRuntime(services, runtime);
+    for (const register of opts.registrars ?? handlerRegistrars(git)) register(host.router);
+    // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
+    const sessions = sessionEngine(host.router);
+    if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };
     bus.subscribe((evs) => forwardSessionEvents(host.router, evs));
     let closed = false;
     return {
@@ -104,6 +130,7 @@ export function startEngine(opts: EngineOptions): Engine {
       close() {
         if (closed) return;
         closed = true;
+        runtime.close();
         host.close();
         events.close();
         db.close();

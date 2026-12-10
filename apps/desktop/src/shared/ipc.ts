@@ -12,6 +12,12 @@ export const IPC = {
   push: 'aidev:push',
   /** invoke() → string | null (README Phase 1 §8 Q7). */
   pickFolder: 'aidev:dialog.pickFolder',
+  /** send(sessionId): mở cửa sổ phụ cho session (F16 R12, T-16-11). */
+  openSession: 'aidev:window.openSession',
+  /** send(target?): đưa cửa sổ chính lên trước, rồi điều hướng (F16 R7/R8 từ cửa sổ phụ). */
+  focusMain: 'aidev:window.focusMain',
+  /** main → renderer cửa sổ chính: (target `{screen, location?}`). */
+  navigate: 'aidev:navigate',
   /** invoke() → BridgeResult<AuditState> (01 §4, F12 R12b, T-16-12). Không bao giờ chứa vật liệu khoá. */
   auditState: 'aidev:audit.state',
   /** invoke() → BridgeResult<AuditState>. */

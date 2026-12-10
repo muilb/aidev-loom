@@ -2,6 +2,7 @@ import { ApiFailure, type SessionDetail, type SlotsTopicEvent } from '@aidev/con
 import { afterEach, describe, expect, it } from 'vitest';
 import { createScheduler, type Scheduler } from '../src/scheduler/index.ts';
 import { attachRuntime, registerSessionHandlers, transition } from '../src/session/index.ts';
+import { registerRunnerHandlers } from '../src/runner/index.ts';
 import { harness, type Harness } from './helpers/phase1-db.ts';
 import { stubRuntime } from './helpers/runtime-stub.ts';
 
@@ -100,5 +101,20 @@ describe('kernel/scheduler (T-04-09)', () => {
     const a = await chat('a');
     expect(() => transition(h.services, a, 'succeeded')).toThrow(ApiFailure);
     expect(stateOf(a)).toBe('queued');
+  });
+});
+
+describe('kernel/runner: engine đóng thì không tick nữa (T-04-10)', () => {
+  it('mở rồi đóng ngay: tick lần đầu và tick hoãn sau event đều bị bỏ, không lỗi DB đã đóng', async () => {
+    h = harness();
+    const rt = stubRuntime();
+    attachRuntime(h.services, rt);
+    registerSessionHandlers(h.router);
+    registerRunnerHandlers(h.router); // begin(): hẹn tick lần đầu
+    await chat('a'); // event làm đổi slot → scheduler hoãn thêm một tick
+    rt.close();
+    h.db.close();
+    await new Promise((r) => setImmediate(r));
+    expect(h.published.filter((p) => p.topic === 'slots')).toEqual([]);
   });
 });
