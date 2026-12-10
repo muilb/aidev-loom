@@ -1,4 +1,4 @@
-// Hộp thoại của cây: đổi tên (F2 / menu) và xác nhận Dừng / Lưu trữ session đang chạy (F01 R8, AC-01-06).
+// Hộp thoại của cây: đổi tên (F2 / menu) và xác nhận Huỷ / Lưu trữ session đang chạy (F01 R8, AC-01-06).
 import { SessionTitleSchema, type SessionNode } from '@aidev/contracts';
 import { AlertDialog, Dialog } from 'radix-ui';
 import { useState } from 'react';
@@ -54,7 +54,7 @@ export function ConfirmDialog({ kind, node, onConfirm, onClose }: { kind: Confir
           <div className="dlg-actions">
             <AlertDialog.Cancel asChild>
               <button type="button" className="sh-btn">
-                {t('dialog.cancel')}
+                {t(`confirm.${kind}.cancel`)}
               </button>
             </AlertDialog.Cancel>
             <AlertDialog.Action asChild>

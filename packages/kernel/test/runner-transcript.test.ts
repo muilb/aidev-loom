@@ -70,7 +70,7 @@ describe('kernel/runner — transcript & agent_turns (T-06-02)', () => {
     expect(turnRows()).toEqual([{ i: 100, o: 5, cr: 10, cw: 5 }]);
   });
 
-  it('AC-06-24: cacheRead lưu đúng, thẻ lượt có cache %; resume cùng sdkSessionId → lượt 2 = tổng lượt 2 − tổng lượt 1 (gồm chi phí)', async () => {
+  it('AC-06-24: cacheRead lưu đúng, thẻ lượt có cache %; resume cùng sdkSessionId → lượt 2 = tổng lượt 2 − tổng lượt 1 (gồm chi phí, ghi cả agent_turns.cost_usd_estimate)', async () => {
     ch = chatHarness();
     ch.fake.push(() => reply('một', { sdk: 'sdk-R', total: { input: 1000, output: 50, cacheRead: 0, cacheWrite: 600, costUsd: 0.00079 } }));
     ch.fake.push(() => reply('hai', { sdk: 'sdk-R', total: { input: 2600, output: 90, cacheRead: 1200, cacheWrite: 600, costUsd: 0.00094 } }));
@@ -85,15 +85,19 @@ describe('kernel/runner — transcript & agent_turns (T-06-02)', () => {
     expect(p1?.['costUsd']).toBeCloseTo(0.00079, 10);
     expect(p2?.['costUsd']).toBeCloseTo(0.00015, 10);
     expect(ch.row(s.id).usage.costUsd).toBeCloseTo(0.00094, 10);
+    const cost = ch.services.db.prepare('SELECT cost_usd_estimate AS c FROM agent_turns ORDER BY started_at, id').all<{ c: number }>().map((r) => r.c);
+    expect(cost[0]).toBeCloseTo(0.00079, 10);
+    expect(cost[1]).toBeCloseTo(0.00015, 10);
   });
 
-  it('AC-06-24: provider không báo chi phí (kiểu Codex) → không có costUsd ở lượt lẫn session', async () => {
+  it('AC-06-24: provider không báo chi phí (kiểu Codex) → không có costUsd ở lượt lẫn session, agent_turns.cost_usd_estimate NULL', async () => {
     ch = chatHarness();
     ch.fake.push(() => reply('một', { sdk: 'sdk-C', total: { input: 500, output: 20, cacheRead: 100 } }));
     const s = await ch.create('a');
     await ch.settle();
     expect(agentTurnPayloads()[0]).not.toHaveProperty('costUsd');
     expect(ch.row(s.id).usage).not.toHaveProperty('costUsd');
+    expect(ch.services.db.prepare('SELECT cost_usd_estimate AS c FROM agent_turns').all()).toEqual([{ c: null }]);
   });
 
   it('F06 R14: cache % = cacheRead / input (input đã gồm cache), lượt không input → null', () => {

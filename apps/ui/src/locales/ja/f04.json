@@ -43,6 +43,7 @@
   "mention": {
     "label": "ファイル候補"
   },
+  "runWorkflow": "ワークフローを実行…",
   "budget": {
     "title": "チャットが予算の上限に達しました",
     "reached": "{{tokens}} / {{maxTokens}} トークン、{{turns}} / {{maxTurns}} ターンを使用しました。直前のターンは停止しました。",

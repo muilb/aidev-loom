@@ -1,4 +1,4 @@
-// Menu chuột phải của session trong cây (F01 R8 — mục Phase 1: Đổi tên, Ghim, Lưu trữ, Dừng khi chạy, Mở trong cửa
+// Menu chuột phải của session trong cây (F01 R8 — mục Phase 1: Đổi tên, Ghim, Lưu trữ, Huỷ khi chạy, Mở trong cửa
 // sổ mới, Sao chép yêu cầu). Mở bằng chuột phải hoặc `Shift+F10` / phím Menu (AC-01-07): Radix DropdownMenu có điều
 // khiển, neo tại điểm bấm / dòng đang focus; mũi tên + Enter chọn mục, Escape đóng và trả focus về cây.
 import { TERMINAL_STATES, type SessionNode } from '@aidev/contracts';
@@ -19,7 +19,7 @@ const LABEL: Record<SessionMenuAction, string> = {
   copyRequest: tKey('f01:menu.copyRequest'),
 };
 
-/** Mục hiện cho một session. Dừng chỉ khi chưa kết thúc và không phải chat đang rảnh; cửa sổ mới khi khung hỗ trợ. */
+/** Mục hiện cho một session. Huỷ chỉ khi chưa kết thúc và không phải chat đang rảnh; cửa sổ mới khi khung hỗ trợ. */
 export function sessionMenuActions(node: SessionNode, opts: { canOpenWindow: boolean }): SessionMenuAction[] {
   const out: SessionMenuAction[] = ['rename', node.pinned ? 'unpin' : 'pin'];
   if (!node.archived) out.push('archive');
