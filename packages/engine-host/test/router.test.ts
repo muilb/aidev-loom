@@ -124,7 +124,8 @@ describe('engine-host router', () => {
 
   it('INV-03: event đã commit của session → push session:<id> sau commit; rollback → không push gì', async () => {
     const timers = manualTimers();
-    const { engine } = boot({ timers });
+    // Session giả (snapshot rỗng): không bật scheduler / runner — test chỉ kiểm push sau commit.
+    const { engine } = boot({ timers, registrars: [registerAppHandlers] });
     insertSession(engine);
     const pair = transportPair();
     engine.connect(pair.server);
