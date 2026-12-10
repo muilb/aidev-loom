@@ -135,7 +135,8 @@ describe('connectEngine', () => {
   it('dùng bridge preload `window.aidev` khi có', async () => {
     const st = { status: 'ok' as const, keyCount: 1 };
     const audit = { state: async () => st, rotateKey: async () => st, resetKey: async () => st };
-    const bridge: AidevBridge = Object.assign(createFakeEngine(), { dialog: { pickFolder: async () => null }, audit });
+    const window = { openSession: () => undefined, focusMain: () => undefined, onNavigate: () => () => undefined };
+    const bridge: AidevBridge = Object.assign(createFakeEngine(), { dialog: { pickFolder: async () => null }, audit, window });
     await expect(connectEngine({ aidev: bridge })).resolves.toBe(bridge);
   });
 

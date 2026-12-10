@@ -16,6 +16,7 @@ const UNPACKED = path.join(ROOT, 'release', 'e2e', 'win-unpacked');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(UNPACKED, 'aidev.exe');
 const SESSION_A = 'session:01J0000000000000000000000A';
 const SESSION_B = 'session:01J0000000000000000000000B';
+const SESSION_ID = '01J0000000000000000000000C';
 
 /** Móc main chỉ có ở bản E2E (`__AIDEV_E2E__`, src/main/e2e-hooks.ts). Hàm evaluate chạy trong main. */
 type HookGlobal = {
@@ -37,18 +38,44 @@ type Bridge = {
     rotateKey(): Promise<AuditState>;
     resetKey(reason: string): Promise<AuditState>;
   };
+  window: {
+    openSession(sessionId: string): void;
+    focusMain(target?: unknown): void;
+    onNavigate(cb: (target: unknown) => void): () => void;
+  };
 };
 type AuditState = { status: string; activeKeyId?: string; createdAt?: string; keyCount: number };
 
 /** Khoá thử nghiệm đã biết (AC-12-36): bản E2E dùng làm vật liệu khoá đầu tiên. Chỉ test. */
 const KNOWN_KEY = '5e'.repeat(16) + 'c0de'.repeat(8);
 const KNOWN_FORMS = [KNOWN_KEY, KNOWN_KEY.toUpperCase(), Buffer.from(KNOWN_KEY, 'hex').toString('base64'), Buffer.from(KNOWN_KEY).toString('base64')];
-type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[] };
+type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[]; __nav?: unknown[] };
 
 let app: ElectronApplication;
 let home: string;
 
 const hubStats = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.hubStats());
+type HubStats = Awaited<ReturnType<typeof hubStats>>;
+
+/**
+ * Mốc hub khi UI thật đã ổn định: UI tự subscribe (`sessions`, `slots`…) lúc nạp, nên test chỉ assert theo chênh lệch.
+ * Đứng yên = cùng số liệu qua 3 lần đọc liên tiếp cách nhau 250 ms (tối đa ~15 s).
+ */
+async function stableHubStats(): Promise<HubStats> {
+  let last = await hubStats();
+  let same = 0;
+  for (let i = 0; i < 60 && same < 2; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const now = await hubStats();
+    same = now.engineTopics === last.engineTopics && now.windowSubscriptions === last.windowSubscriptions ? same + 1 : 0;
+    last = now;
+  }
+  return last;
+}
+const plus = (base: HubStats, engineTopics: number, windowSubscriptions: number): HubStats => ({
+  engineTopics: base.engineTopics + engineTopics,
+  windowSubscriptions: base.windowSubscriptions + windowSubscriptions,
+});
 const firstWindow = async (): Promise<Page> => app.firstWindow();
 
 test.beforeAll(async () => {
@@ -126,9 +153,9 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
   expect(await win.evaluate(() => typeof (globalThis as { ipcRenderer?: unknown }).ipcRenderer)).toBe('undefined');
   const shape = await win.evaluate(() => {
     const a = (window as unknown as BridgeWindow).aidev;
-    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog) };
+    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog), window: Object.keys(a.window).sort() };
   });
-  expect(shape).toEqual({ keys: ['audit', 'call', 'dialog', 'subscribe'], dialog: ['pickFolder'] });
+  expect(shape).toEqual({ keys: ['audit', 'call', 'dialog', 'subscribe', 'window'], dialog: ['pickFolder'], window: ['focusMain', 'onNavigate', 'openSession'] });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {
@@ -168,6 +195,7 @@ test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_f
 
 test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối engine', async () => {
   const win = await firstWindow();
+  const base = await stableHubStats();
   await win.evaluate(
     ([a, b]) => {
       const w = window as unknown as BridgeWindow;
@@ -175,13 +203,14 @@ test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối 
     },
     [SESSION_A, SESSION_B] as const,
   );
-  await expect.poll(hubStats).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  // Hai topic mới; SESSION_A nghe hai lần trong cùng cửa sổ vẫn là MỘT đăng ký với hub và MỘT subscribe tới engine.
+  await expect.poll(hubStats).toEqual(plus(base, 2, 2));
   // Bỏ một trong hai lượt nghe SESSION_A: cửa sổ vẫn còn nghe → không huỷ với engine.
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.[0]?.());
   await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}));
-  expect(await hubStats()).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  expect(await hubStats()).toEqual(plus(base, 2, 2));
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
-  await expect.poll(hubStats).toEqual({ engineTopics: 0, windowSubscriptions: 0 });
+  await expect.poll(hubStats).toEqual(base);
 });
 
 test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng trắng) hoặc null khi huỷ', async () => {
@@ -195,6 +224,60 @@ test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng tr�
     dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog;
   });
   expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.dialog.pickFolder())).toBeNull();
+});
+
+test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {
+  const main = await firstWindow();
+  const base = await hubStats();
+  const pagePromise = app.waitForEvent('window');
+  await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
+  const second = await pagePromise;
+  await second.waitForLoadState('domcontentloaded');
+  expect(second.url()).toBe(`aidev://app/index.html?window=session&sessionId=${SESSION_ID}`);
+  // Mở lại cùng session → không thêm cửa sổ; id sai → bỏ qua.
+  await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
+  await main.evaluate(() => (window as unknown as BridgeWindow).aidev.window.openSession('../khong-hop-le'));
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(2);
+  // Cửa sổ phụ có bridge đầy đủ, gọi engine qua cùng kết nối.
+  expect(await second.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}))).toEqual({ pong: true, apiVersion: 1 });
+  const topic = `session:${SESSION_ID}`;
+  await main.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  await second.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 2 });
+  // Đóng cửa sổ phụ chỉ đóng nó (R17); đăng ký của nó được bỏ, cửa sổ chính vẫn nghe.
+  await second.close();
+  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 1 });
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([true]);
+  await main.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
+  await expect.poll(hubStats).toEqual(base);
+});
+
+test('AC-16-11: cửa sổ phụ gọi focusMain → cửa sổ chính hiện lại và nhận điều hướng; target sai bị bỏ qua (F16 R7/R8)', async () => {
+  const main = await firstWindow();
+  await main.evaluate(() => {
+    const w = window as unknown as BridgeWindow;
+    w.__nav = [];
+    w.__offs = [w.aidev.window.onNavigate((t) => w.__nav?.push(t))];
+  });
+  const pagePromise = app.waitForEvent('window');
+  await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
+  const second = await pagePromise;
+  await second.waitForLoadState('domcontentloaded');
+  // Cửa sổ chính bị thu nhỏ (giống người dùng làm việc ở cửa sổ phụ).
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('window=session'))?.minimize());
+  await second.evaluate(() => (window as unknown as BridgeWindow).aidev.window.focusMain({ screen: '../x' }));
+  const target = { screen: 'sessions', location: SESSION_ID };
+  await second.evaluate((t) => (window as unknown as BridgeWindow).aidev.window.focusMain(t), target);
+  await expect.poll(() => main.evaluate(() => (window as unknown as BridgeWindow).__nav)).toEqual([target]);
+  const state = await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('window=session'));
+    return { visible: w?.isVisible(), minimized: w?.isMinimized() };
+  });
+  expect(state).toEqual({ visible: true, minimized: false });
+  // Cửa sổ phụ không nhận điều hướng (chỉ gửi tới cửa sổ chính).
+  expect(await second.evaluate(() => (window as unknown as BridgeWindow).__nav)).toBeUndefined();
+  await second.close();
+  await main.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
 });
 
 test('T-16-12: keyring audit-keys.json tạo lần đầu bằng safeStorage — không có khoá rõ trên đĩa', async () => {
