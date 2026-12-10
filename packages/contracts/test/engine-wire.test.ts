@@ -21,9 +21,13 @@ describe('engine-wire (main ⇄ engine)', () => {
     expect(EngineInitSchema.safeParse({ ...base, systemLanguages: 'vi-VN' }).success).toBe(false);
   });
 
-  it('điều khiển và trạng thái: confirmReset dạng mã, ready mang trạng thái khoá audit (AC-13-11)', () => {
+  it('điều khiển và trạng thái: confirmReset là lý do tự do (AC-12-42), ready mang trạng thái khoá audit (AC-13-11)', () => {
     expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'decrypt_failed' }).success).toBe(true);
-    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'Tạo khoá' }).success).toBe(false);
+    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: '  Máy cũ hỏng ổ, mất khoá  ' }).success).toBe(true);
+    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'x'.repeat(500) }).success).toBe(true);
+    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: 'x'.repeat(501) }).success).toBe(false);
+    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: '' }).success).toBe(false);
+    expect(MainControlSchema.safeParse({ type: 'keyring', keyring: KEYRING, confirmReset: ' \t\n ' }).success).toBe(false);
     expect(MainControlSchema.safeParse({ type: 'shutdown' }).success).toBe(true);
     expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 1, pid: 1, startupMs: 5, audit: 'active_key_lost' }).success).toBe(true);
     expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 2, pid: 1, startupMs: 5, audit: 'ready' }).success).toBe(false);

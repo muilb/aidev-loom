@@ -200,7 +200,9 @@ class EventLogImpl implements EventLog {
     const prev = this.ring;
     const next = parseKeyring(msg);
     this.ring = next;
-    if (next !== null) this.transact(() => this.applyKeyChange(prev, next, o.confirmReset));
+    // AC-12-42: lý do ghi nguyên văn sau khi bỏ khoảng trắng đầu cuối; chỉ khoảng trắng = chưa xác nhận.
+    const reason = o.confirmReset?.trim() || undefined;
+    if (next !== null) this.transact(() => this.applyKeyChange(prev, next, reason));
     return this.status().state;
   }
 
