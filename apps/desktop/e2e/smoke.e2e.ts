@@ -113,6 +113,44 @@ test('T-16-01: cửa sổ chính hiện, nạp renderer qua aidev://app', async 
   expect(await app.evaluate(({ app: a }) => a.isPackaged)).toBe(true);
 });
 
+/** Ghi vi phạm CSP từ TRƯỚC khi script của trang chạy (kể cả lúc nạp đầu); đọc qua `window.__csp`. */
+const CSP_WATCH = () => {
+  const w = window as unknown as { __csp?: string[] };
+  w.__csp = [];
+  document.addEventListener('securitypolicyviolation', (e) => w.__csp?.push(`${e.violatedDirective} ${e.blockedURI}`));
+};
+const cspViolations = (p: Page) => p.evaluate(() => (window as unknown as { __csp?: string[] }).__csp);
+
+test('T-16-18: bản build apps/ui mở màn đầu Sessions dưới CSP header chặt — không vi phạm từ lúc nạp, cả cửa sổ phụ', async () => {
+  const win = await firstWindow();
+  await win.addInitScript(CSP_WATCH);
+  const res = await win.reload();
+  const csp = (await res?.headerValue('content-security-policy')) ?? '';
+  expect(csp).toContain("script-src 'self'");
+  expect(csp).toContain("style-src 'self'");
+  expect(csp).not.toMatch(/unsafe-(inline|eval)|https?:/);
+  // Màn đầu (mặc định) là Sessions; CSS của UI đã áp (stylesheet từ aidev://app có luật).
+  await expect(win.getByRole('heading', { name: 'Sessions' })).toBeVisible();
+  await expect(win.getByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-current', 'page');
+  const sheets = await win.evaluate(() => [...document.styleSheets].map((s) => ({ href: s.href, rules: s.cssRules.length })));
+  expect(sheets.length).toBeGreaterThan(0);
+  for (const s of sheets) {
+    expect(s.href ?? '').toMatch(/^aidev:\/\/app\//);
+    expect(s.rules).toBeGreaterThan(0);
+  }
+  expect(await cspViolations(win)).toEqual([]);
+
+  // Cửa sổ phụ dùng cùng bản build và cùng CSP.
+  const pagePromise = app.waitForEvent('window');
+  await win.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
+  const second = await pagePromise;
+  await second.addInitScript(CSP_WATCH);
+  await second.reload();
+  await expect(second.locator('#root')).not.toBeEmpty();
+  expect(await cspViolations(second)).toEqual([]);
+  await second.close();
+});
+
 test('T-16-02: renderer là bản build apps/ui — khung hiện, đi qua mọi màn (chunk lazy), không vi phạm CSP, gọi ping', async () => {
   const win = await firstWindow();
   // Nghe console / lỗi trang từ lần nạp đầu: nạp lại trang sau khi gắn listener.

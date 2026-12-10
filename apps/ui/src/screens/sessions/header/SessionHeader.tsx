@@ -17,8 +17,8 @@ import './header.css';
 export type HeaderAction = 'stop';
 
 /**
- * Nút hợp lệ theo trạng thái (AC-03-06): `queued` / `running` / `waiting` / `paused` → Dừng. Chat dừng bằng
- * "Dừng lượt" ở khung chat (F04 R5), không có Dừng cả session ở header (F04 §5).
+ * Nút hợp lệ theo trạng thái (AC-03-06): `queued` / `running` / `waiting` / `paused` → Huỷ. Chat dừng bằng
+ * "Dừng lượt" ở khung chat (F04 R5), header chat chỉ có nút đó, không có Huỷ (F04 R5).
  */
 export function headerActions(s: Pick<SessionDetail, 'state' | 'workflow'>): HeaderAction[] {
   if (s.workflow.id === CHAT_WORKFLOW_ID) return [];

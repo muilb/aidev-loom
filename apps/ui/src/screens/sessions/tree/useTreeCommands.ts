@@ -1,4 +1,4 @@
-// Lệnh engine cho menu cây (F01 R8): đổi tên, ghim, lưu trữ, dừng, sao chép yêu cầu. Kết quả trạng thái về qua topic
+// Lệnh engine cho menu cây (F01 R8): đổi tên, ghim, lưu trữ, huỷ (`session.cancel`), sao chép yêu cầu. Kết quả trạng thái về qua topic
 // `sessions` (T-01-05), nên ở đây chỉ gọi lệnh + báo lỗi theo mã. Lưu trữ session đang chạy: UI hỏi xác nhận rồi gọi một lệnh `session.archive` — engine tự huỷ
 // trước rồi lưu trữ (AC-01-06, T-01-01), không có trạng thái nửa vời khi một trong hai lệnh lỗi.
 import { type ApiError, type SessionNode } from '@aidev/contracts';
