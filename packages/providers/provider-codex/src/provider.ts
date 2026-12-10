@@ -15,7 +15,7 @@ import {
   type ModelInfo,
 } from '@aidev/contracts';
 import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexSupportsProfile, toModelInfo, type CodexCatalogModel } from './manifest.ts';
-import { codexError, codexTerminal, codexTurnUsage, mapThreadEvent, newCodexState } from './map.ts';
+import { codexError, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
 
 /** Phần của Thread / Codex mà provider dùng — chỗ cắm cho fixture replay. */
@@ -162,6 +162,8 @@ async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: 
   yield codexTurnUsage(st);
   const why = ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `codex: hết ${input.limits.timeoutMin} phút` : 'codex: aborted');
-  else if (thrown !== undefined && !st.failure) yield codexError(thrown);
+  else if (thrown !== undefined && !st.failure) {
+    yield isResumeMissing(thrown, input.resumeSessionId) ? agentError('session_not_found', thrown) : codexError(thrown);
+  }
   else yield codexTerminal(st, input.outputSchema !== undefined);
 }

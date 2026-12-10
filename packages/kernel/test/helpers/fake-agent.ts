@@ -102,7 +102,8 @@ export const TEST_AGENT_STEP: StepType = {
       role: cfg.role, profile: cfg.profile, prompt, maxTurns: 10, timeoutMin: 1, continueSession: loop, ...(loop ? { userText: prompt } : {}),
     });
     if (r.ok) return { status: 'passed', output: { finalText: r.finalText } };
-    const reason = r.code === 'budget_exceeded' ? 'budget_exceeded' : r.code === 'auth' ? 'provider_auth' : 'step_failed';
+    // Như `failReason` của steps/agent cho các mã test kernel cần phân biệt.
+    const reason = r.code === 'budget_exceeded' ? 'budget_exceeded' : r.code === 'auth' ? 'provider_auth' : r.code === 'internal' ? 'internal_error' : 'step_failed';
     return { status: 'failed', reason, message: r.message };
   },
 };
