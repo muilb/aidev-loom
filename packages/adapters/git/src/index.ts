@@ -16,6 +16,8 @@ export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from 
 export { checkIgnored } from './ignore.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
+export { AIDEV_DIR, TRUST_FILES, readConfigTree } from './config-read.ts';
+export type { ConfigTree } from './config-read.ts';
 
 export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {
   runner?: ProcessRunner;
