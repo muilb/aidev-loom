@@ -3,6 +3,7 @@
 export type MainLocale = 'vi' | 'ja';
 
 export interface MainStrings {
+  /** R17: tooltip và dòng đầu menu khay (không bấm được), luôn đủ hai số. */
   trayTooltip(running: number, queued: number): string;
   trayOpen: string;
   trayNeedsYou(n: number): string;
@@ -18,7 +19,7 @@ export interface MainStrings {
 }
 
 const VI: MainStrings = {
-  trayTooltip: (r, q) => `aidev — ${r} session đang chạy${q > 0 ? `, ${q} đang chờ` : ''}`,
+  trayTooltip: (r, q) => `aidev — ${r} đang chạy · ${q} đang chờ`,
   trayOpen: 'Mở aidev',
   trayNeedsYou: (n) => `Cần bạn (${n})`,
   trayNewSession: 'Session mới',
@@ -33,7 +34,7 @@ const VI: MainStrings = {
 };
 
 const JA: MainStrings = {
-  trayTooltip: (r, q) => `aidev — 実行中のセッション ${r} 件${q > 0 ? `、待機中 ${q} 件` : ''}`,
+  trayTooltip: (r, q) => `aidev — 実行中 ${r} 件 · 待機中 ${q} 件`,
   trayOpen: 'aidev を開く',
   trayNeedsYou: (n) => `対応待ち (${n})`,
   trayNewSession: '新しいセッション',
