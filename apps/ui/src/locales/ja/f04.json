@@ -10,5 +10,15 @@
     "placeholder": "メッセージを入力…（@ でファイルを挿入、Enter で送信、Shift+Enter で改行）",
     "send": "送信",
     "failed": "送信できませんでした（{{code}}）。"
+  },
+  "list": {
+    "title": "チャット",
+    "search": "チャットを検索",
+    "searchPlaceholder": "タイトルまたは最初のメッセージで検索…",
+    "empty": "チャットはまだありません。",
+    "noMatch": "「{{query}}」に一致するチャットはありません。",
+    "more": "さらに読み込む",
+    "archived": "アーカイブ済み",
+    "loadFailed": "チャット一覧を読み込めませんでした（{{code}}）。"
   }
 }

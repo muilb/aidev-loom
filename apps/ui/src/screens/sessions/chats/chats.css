@@ -1,0 +1,17 @@
+.chats { display: flex; flex-direction: column; gap: 8px; min-height: 0; height: 100%; padding: 12px; }
+.chats-title { margin: 0; font-size: 1.1rem; }
+.chats-search { padding: 6px 8px; border: 1px solid var(--border, #ccc); border-radius: 6px; font: inherit; }
+.chats-scroll { flex: 1; min-height: 0; overflow: auto; }
+.chats-row { position: absolute; top: 0; left: 0; width: 100%; }
+.chats-item {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: baseline; column-gap: 8px;
+  width: 100%; padding: 6px 8px; border: 0; background: none; text-align: start; font: inherit; color: inherit; cursor: pointer;
+}
+.chats-item:hover, .chats-item:focus-visible { background: var(--hover, rgba(0, 0, 0, 0.06)); }
+.chats-item:focus-visible { outline: 2px solid var(--focus, #2563eb); outline-offset: -2px; }
+.chats-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chats-item-project, .chats-item-tag { font-size: 0.85em; opacity: 0.75; }
+.chats-item-first {
+  grid-column: 2 / -1; font-size: 0.85em; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chats-more { align-self: center; padding: 4px 12px; font: inherit; }
