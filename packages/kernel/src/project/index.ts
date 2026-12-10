@@ -1,6 +1,7 @@
 // kernel/project — đăng ký và quản lý project (F12 R1–R4, R22). Kiểm repo qua cổng `RepoInspector` (adapters/git).
 import type { ApiOutput, Project } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '../services.ts';
+import { listProjects, projectsHealth, removeProject, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, toProject } from './store.ts';
@@ -64,4 +65,12 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   const svc = createProjectService(router.services, deps);
   router.handle('project.register', (input) => svc.register(input));
   router.handle('project.fetch', async ({ projectId }) => ({ project: await svc.fetch(projectId) }));
+  const store = createProjectStore(router.services.db);
+  router.handle('project.update', (input) => ({ project: updateProject(router.services, store, input) }));
+  router.handle('project.remove', ({ projectId }) => {
+    removeProject(router.services, store, projectId);
+    return { ok: true as const };
+  });
+  router.handle('projects.list', () => listProjects(router.services, store));
+  router.handle('projects.health', ({ projectId }) => projectsHealth(router.services, store, deps.repo, projectId));
 }

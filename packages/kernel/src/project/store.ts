@@ -86,7 +86,7 @@ export function createProjectStore(db: Db) {
       return p && p.meta.removedAt === null ? p : undefined;
     },
     all(): ProjectRow[] {
-      return db.prepare(`SELECT ${COLS} FROM projects ORDER BY created_at, id`).all<RawRow>().map(toRow);
+      return db.prepare(`SELECT ${COLS} FROM projects ORDER BY created_at, rowid`).all<RawRow>().map(toRow);
     },
     active(): ProjectRow[] {
       return this.all().filter((p) => p.meta.removedAt === null);
