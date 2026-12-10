@@ -111,8 +111,13 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     const subs = sent.filter((m) => (m as { kind?: string }).kind === 'subscribe');
     expect(subs).toHaveLength(1);
     // Push đi qua client của contracts (validate schema topic) rồi phát cho từng cửa sổ.
-    engine()?.router.publish('approvals', [{ type: 'approvals', pending: 0 }]);
-    await vi.waitFor(() => expect(got.sort()).toEqual([[1, [{ type: 'approvals', pending: 0 }]], [2, [{ type: 'approvals', pending: 0 }]]]));
+    // Engine đã đẩy trạng thái ban đầu `{pending: 0}` khi kết nối (02 §11), có thể cùng đợt flush với event dưới đây.
+    engine()?.router.publish('approvals', [{ type: 'approvals', pending: 1 }]);
+    const last = (id: number) => got.filter(([w]) => w === id).flatMap(([, events]) => events).at(-1);
+    await vi.waitFor(() => {
+      expect(last(1)).toEqual({ type: 'approvals', pending: 1 });
+      expect(last(2)).toEqual({ type: 'approvals', pending: 1 });
+    });
     hub.removeAll(1);
     hub.removeAll(2);
     await link.call('ping', {});
