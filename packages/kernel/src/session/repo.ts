@@ -84,6 +84,18 @@ export interface DetailExtras {
   agent?: AgentChoice | null;
 }
 
+/**
+ * `stateReason` + `resumable` của một session (F01 §6, 02 §13) — MỘT cách suy ra cho `SessionDetail`, node của topic
+ * `sessions` và node của `session.tree`. Lý do chỉ có nghĩa khi `failed`; `resumable` theo cột đã ghi lúc chuyển trạng
+ * thái (`transitionIn`: `failed` theo lần chạy, `paused` luôn chạy tiếp được, còn lại false).
+ */
+export function failInfo(row: { state: SessionState; stateReason: SessionFailReason | null; resumable: number }): {
+  stateReason: SessionFailReason | null;
+  resumable: boolean;
+} {
+  return { stateReason: row.state === 'failed' ? row.stateReason : null, resumable: row.resumable === 1 };
+}
+
 export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {
   const fallbackAgent = snap.firstRole ? (snap.agents[snap.firstRole] ?? null) : null;
   return {
@@ -96,10 +108,9 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     request: row.request,
     params: JSON.parse(row.paramsJson) as SessionDetail['params'],
     state: row.state,
-    stateReason: row.stateReason,
+    ...failInfo(row),
     waitingFor: row.waitingFor,
     queueReason: row.state === 'queued' ? (extras.queueReason ?? null) : null,
-    resumable: row.resumable === 1,
     currentStepId: row.currentStepId,
     iteration: row.iteration,
     budget: (row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget,
@@ -122,6 +133,7 @@ export function toNode(row: SessionRow, snap: SnapshotBrief, queueReason: QueueR
     workflowId: snap.workflowId,
     workflowTitle: snap.workflowTitle,
     state: row.state,
+    ...failInfo(row),
     waitingFor: row.waitingFor,
     queueReason: row.state === 'queued' ? queueReason : null,
     childCount: 0,
