@@ -1,11 +1,12 @@
 // Settings › Bảo mật — Phase 1 (F12 R10; T-12-09): mức cô lập đang dùng (`isolation.status`, v1: Mức A) với giải thích
 // ngắn: ngăn được gì, không ngăn được gì, quy tắc sử dụng (README §9). Chưa có lựa chọn mức khác ở v1.
-// Khoá audit (R12b, T-12-13): `AuditKeySection`. Còn thiếu: "Xuất gói chẩn đoán" (R12, chờ contracts `diagnostics.export`).
+// Khoá audit (R12b, T-12-13): `AuditKeySection`. "Xuất gói chẩn đoán" (R12): `DiagnosticsSection`.
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { AuditKeySection } from './AuditKeySection.tsx';
+import { DiagnosticsSection } from './DiagnosticsSection.tsx';
 
 /** Số mục của từng danh sách giải thích (khoá `security.isolation.<danh sách>.<i>`). */
 const ITEMS = { prevents: 4, notPrevented: 2, rules: 3 } as const;
@@ -48,6 +49,7 @@ export function SecuritySettings() {
         )}
       </section>
       <AuditKeySection />
+      <DiagnosticsSection />
     </div>
   );
 }
