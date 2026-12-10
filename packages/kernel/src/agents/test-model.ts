@@ -1,0 +1,53 @@
+// `agent.testModel` (F12 R6, AC-12-33): gọi thử MỘT lượt thật, tốn token — UI hỏi xác nhận trước khi gửi.
+// Không công cụ (`profile: none`), không lưu phiên, 1 lượt, có hạn giờ.
+import os from 'node:os';
+import { type AgentErrorCode, type ApiOutput, redactSecrets } from '@aidev/contracts';
+import type { ProviderRegistry } from '../provider-registry.ts';
+import type { KernelServices } from '../services.ts';
+
+export const TEST_MODEL_PROMPT = 'Reply with exactly: OK';
+export const TEST_MODEL_TIMEOUT_MS = 60_000;
+
+type Out = ApiOutput<'agent.testModel'>;
+
+function failed(code: AgentErrorCode, message: string, latencyMs = 0, model: string | null = null): Out {
+  return { ok: false, model, latencyMs, error: { code, message: redactSecrets(message).slice(0, 2000) }, usage: null };
+}
+
+export async function testModel(
+  services: Pick<KernelServices, 'now'> & { providers?: ProviderRegistry },
+  input: { provider: string; model: string },
+  timeoutMs = TEST_MODEL_TIMEOUT_MS,
+): Promise<Out> {
+  const registry = services.providers;
+  const provider = registry?.get(input.provider);
+  if (!registry || !provider) return failed('model_unavailable', `chưa có provider ${input.provider}`);
+  // Model nhập tay có thể không có trong listModels(): vẫn gọi thử với id như đã nhập (đó là mục đích của nút này).
+  const known = await registry.findModel(input.provider, input.model);
+  const model = known?.id ?? input.model;
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(new Error('timeout')), timeoutMs);
+  const started = services.now();
+  let usage: Out['usage'] = null;
+  try {
+    for await (const e of provider.run({
+      cwd: os.tmpdir(),
+      prompt: TEST_MODEL_PROMPT,
+      model,
+      profile: 'none',
+      persistSession: false,
+      limits: { maxTurns: 1, timeoutMin: 1 },
+      signal: ac.signal,
+    })) {
+      if (e.type === 'usage') usage = { input: e.input, output: e.output };
+      if (e.type === 'error') return { ...failed(e.code, e.message, services.now() - started, model), usage };
+      if (e.type === 'done') return { ok: true, model, latencyMs: Math.max(0, services.now() - started), error: null, usage };
+    }
+    return { ...failed('internal', 'provider kết thúc lượt mà không có done / error', services.now() - started, model), usage };
+  } catch (err) {
+    const code: AgentErrorCode = ac.signal.aborted ? 'timeout' : 'internal';
+    return { ...failed(code, err instanceof Error ? err.message : String(err), services.now() - started, model), usage };
+  } finally {
+    clearTimeout(timer);
+  }
+}

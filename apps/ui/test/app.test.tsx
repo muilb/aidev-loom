@@ -10,6 +10,9 @@ import { DEFAULT_SCREEN, SCREENS, SCREEN_IDS, getScreen, isScreenId } from '../s
 
 afterEach(cleanup);
 
+// Màn nạp lười (mỗi màn một chunk): máy quá tải có thể mất > 1 s (mặc định của findBy*). Không phải ngưỡng NFR.
+const LAZY = { timeout: 5000 };
+
 function renderApp(lng: 'vi' | 'ja' = 'vi') {
   const i18n = createI18n(lng);
   render(<App engine={createFakeEngine()} i18n={i18n} queryClient={createQueryClient()} />);
@@ -39,31 +42,33 @@ describe('screens/registry (T-16-03)', () => {
 });
 
 describe('App với engine giả', () => {
-  it('mở màn mặc định Sessions, điều hướng được sang mọi màn bằng bàn phím (NFR-09)', async () => {
+  it('mở màn mặc định Sessions, điều hướng được sang mọi màn bằng bàn phím (NFR-09)', { timeout: 20_000 }, async () => {
     renderApp('vi');
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' }, LAZY);
     expect(nav).toBeTruthy();
-    expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sessions' }, LAZY)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sessions' }).getAttribute('aria-current')).toBe('page');
 
     const user = userEvent.setup();
     await user.tab();
     await user.tab();
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('heading', { name: 'Workflows' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Workflows' }, LAZY)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Workflows' }).getAttribute('aria-current')).toBe('page');
 
     await user.click(screen.getByRole('button', { name: 'Memory' }));
-    expect(await screen.findByText('Tính năng này có ở phase sau.')).toBeTruthy();
+    expect(await screen.findByText('Tính năng này có ở phase sau.', undefined, LAZY)).toBeTruthy();
   });
 
-  it('AC-12-09: đổi VI → JA thì giao diện đổi ngay, không dựng lại App', async () => {
+  it('AC-12-09: đổi VI → JA thì giao diện đổi ngay, không dựng lại App', { timeout: 20_000 }, async () => {
     const i18n = renderApp('vi');
-    expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sessions' }, LAZY)).toBeTruthy();
     await act(() => setLanguage(i18n, 'ja'));
     expect(screen.getByRole('navigation', { name: 'メインナビゲーション' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'セッション' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '要対応' })).toBeTruthy();
-    expect(screen.getByText('この画面は準備中です。')).toBeTruthy();
+    // Sessions đã là màn thật (C2): kiểm chuỗi giữ chỗ tiếng Nhật ở Workflows (vẫn giữ chỗ ở Phase 1).
+    await act(async () => screen.getByRole('button', { name: 'ワークフロー' }).click());
+    expect(await screen.findByText('この画面は準備中です。', undefined, LAZY)).toBeTruthy();
   });
 });

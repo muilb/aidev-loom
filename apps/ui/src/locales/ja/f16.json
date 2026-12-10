@@ -10,5 +10,50 @@
     "audit": "監査",
     "needsYou": "要対応",
     "settings": "設定"
+  },
+  "sidebar": {
+    "resize": "ドラッグしてサイドバーの幅を変更"
+  },
+  "statusBar": {
+    "label": "ステータスバー",
+    "slots": "▶ {{running}}/{{max}} 実行中 · {{queued}} 待機",
+    "slotsUnknown": "▶ —",
+    "slotsTitle": "使用中のスロット — セッションを開き、実行中で絞り込み",
+    "providersTitle": "プロバイダーのログイン状態 — 設定 › エージェントを開く",
+    "auth": {
+      "ok": "{{id}} OK",
+      "missing": "{{id}} 未ログイン",
+      "invalid": "{{id}} ログインエラー",
+      "unknown": "{{id}} 不明"
+    },
+    "rateLimited": "{{id}} 429 待機 ({{seconds}} 秒)",
+    "rateLimitTitle": "レート制限中のプロバイダー — 設定 › 制限を開く",
+    "jevOff": "Jev オフ",
+    "jevTitle": "Jev — 設定 › Jev を開く",
+    "isolation": "レベル {{level}}",
+    "isolationTitle": "分離レベル — 設定 › セキュリティを開く",
+    "noProject": "プロジェクト未選択",
+    "neverFetched": "未フェッチ",
+    "projectTitle": "選択中のプロジェクト — プロジェクトを開く",
+    "projectWarning": "要確認のプロジェクト",
+    "needsYou": "要対応 {{count}}",
+    "needsYouTitle": "対応待ちの項目 — 要対応を開く",
+    "queuedHeading": "待機中:",
+    "queuedItem": "#{{seq}} {{title}} — {{reason}}",
+    "queuedMore": "ほか {{count}} 件",
+    "queueReason": {
+      "slots": "スロット待ち ({{running}}/{{max}})",
+      "project_slots": "プロジェクトのスロット待ち ({{running}}/{{max}})",
+      "fanout": "親セッションの並列実行枠待ち ({{running}}/{{max}})",
+      "provider": "{{provider}} 待ち ({{running}}/{{max}})",
+      "exclusive_check": "排他チェック「{{check}}」待ち",
+      "rate_limited": "{{provider}} がレート制限中、{{time}} に再試行",
+      "unknown": "理由不明"
+    }
+  },
+  "interrupted": {
+    "message": "アプリ終了時に {{count}} 件のセッションが中断されました",
+    "view": "表示",
+    "dismiss": "通知を閉じる"
   }
 }

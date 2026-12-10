@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -18,7 +18,7 @@ Quy tắc: giá trị theo project chỉ sửa ở màn Projects; Settings chỉ
 
 ## 4. Hành vi
 **Theo phase:**
-- Phase 1: R1 (kiểm gốc repo; cảnh báo danh tính, remote), R2, R3 (tên, branch base), R4, R5 (chỉ Claude), R6, R7, R10, R12, R12b, R13, R14, R22 (badge "thiếu danh tính"), R23 (tab Tổng quan, tab Agent), R24.
+- Phase 1: R1 (kiểm gốc repo; cảnh báo danh tính, remote), R2 (gồm trạng thái tin cậy, `project.trustInfo` không có `diff`), R3 (tên, branch base), R4, R5 (chỉ Claude), R6, R7, R10, R12, R12b, R13, R14, R22 (badge "thiếu danh tính", "chưa tin cậy"), R23 (tab Tổng quan, tab Agent), R24.
 - Phase 2: R2b, R2c, R3b–R3d, R6b, R6c, R8, R9, R11, R14b, R15–R21 và các tab còn lại của R23.
 
 Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu tới.
@@ -28,9 +28,12 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - Kiểm thêm (cảnh báo, sửa được sau): có `user.name` / `user.email` (thiếu → chưa tạo được session ghi code, F10 R4); có remote `origin` và branch mặc định của remote; repo dùng LFS thì có `git lfs`; có submodule; xác định được namespace `<user>` (F10 R1).
   - Fetch branch mặc định một lần để đọc cấu hình nhóm (02 §3.9).
 - R2. Màn xác nhận khi thêm: liệt kê cấu hình đọc từ commit cấu hình (`checks.yaml`, `policy.yaml`, `guards.yaml`, `project.yaml`, workflows) và **toàn bộ lệnh** sẽ chạy trên máy (check `run` / `setup`, guard `run`), cảnh báo "các lệnh này sẽ chạy trên máy bạn" — người dùng bấm "Tin cậy project này". App lưu `commandsHash` = hash của tập lệnh đã tin cậy.
+  - Trạng thái tin cậy: `untrusted` (đã thêm nhưng chưa tin cậy, ví dụ bấm "Để sau"), `trusted`, `needs_retrust` (R2b). `untrusted` không tạo được session có bước `check` (AC-12-02).
+  - Màn này (lúc thêm, và về sau từ tab Tổng quan) đọc query `project.trustInfo({projectId})` → `{state, configSha, commandsHash, files, commands: [{file, kind: 'check.run' | 'check.setup' | 'guard.run', id, run}], diff?}`. Chỉ đọc commit cấu hình bằng git cục bộ, không fetch; chỉ gọi khi mở màn này.
+  - Bấm Tin cậy → `project.trust({projectId, configSha, commandsHash})` gửi lại đúng hai hash đã hiện. Lệch với commit cấu hình hiện tại (lệnh đổi trong lúc xem) → lỗi `conflict`, không ghi đè `commandsHash`; UI tải lại `trustInfo`.
 - R2b. **Tin cậy lại** (INV-21): mỗi lần đọc commit cấu hình (fetch, tạo session), tập lệnh có hash khác `commandsHash` → project chuyển "cần tin cậy lại".
   - Không tạo được session mới cho project đó (lỗi `trust_required`); session đang chạy không bị ảnh hưởng (chạy theo snapshot với lệnh đã tin cậy).
-  - Màn tin cậy lại hiện diff lệnh: thêm / đổi / bỏ, kèm file, commit và tác giả commit gần nhất đổi file đó (`git log -1`).
+  - Màn tin cậy lại hiện diff lệnh: thêm / đổi / bỏ, kèm file, commit và tác giả commit gần nhất đổi file đó (`git log -1`) — trường `diff: {added, changed, removed}` của `project.trustInfo`, mỗi mục kèm `{file, lastCommit: {sha, author}}`.
   - Bấm "Tin cậy" → cập nhật `commandsHash`, event `trust_granted`. Chỉ qua command UI (INV-10).
 - R2c. **Ràng buộc nhóm** (`.aidev/project.yaml`, 02 §12.1): tab Ràng buộc nhóm hiện các ràng buộc đang áp và nguồn (bản nhóm / bản local). Điều khiển bị ràng buộc (bật Jev, chọn provider, `readScope`, `allowUnscopedProviders`) bị khoá, nhãn "nhóm quy định". `requires` không thoả → banner "cần cập nhật aidev", không tạo được session.
 - R3. Chi tiết project: tên hiển thị, branch base mặc định (mặc định: branch mặc định của remote; session dùng `origin/<branch>`, F10 R1), biến env cho phép truyền vào check/agent (chỉ tên biến, không lưu giá trị), override agent theo role (tab Agent), tab Checks (self-test F08), tab Workflows (F05, chỉ đọc).
@@ -38,8 +41,8 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 - R3c. **Danh tính trong nhóm**: hiện namespace `<user>` (đổi được, slug ≤ 20 ký tự) và danh tính git đang dùng cho commit (chỉ xem; sửa bằng `git config`). Thiếu danh tính → cảnh báo đỏ.
 - R3d. **Repo lớn**: `sparse` (danh sách thư mục cone mode, F10 R1d); dung lượng worktree của project và thư mục cache dùng chung (F08 R1b); thời gian tạo worktree gần nhất; nút "Dọn worktree" và "Dọn branch trên remote" (F10 R9, chỉ namespace của mình).
 - R4. Xoá project: chỉ gỡ khỏi app; session cũ vẫn xem được (hiện "project đã gỡ"); không xoá repo/worktree.
-- R22. **Danh sách project** (sidebar của màn Projects, F16): tên, đường dẫn, số session đang chạy / chờ, và **badge sức khoẻ** (`projects.health`):
-  - ⚠ cần tin cậy lại (R2b) · ⚠ cần cập nhật aidev (`requires`, R2c) · ⚠ base có thể cũ (fetch lỗi, F10 R1c) · ⚠ thiếu danh tính git (R3c) · ⓘ cấu hình local khác bản nhóm.
+- R22. **Danh sách project** (sidebar của màn Projects, F16): tên, đường dẫn, số session đang chạy / chờ, và **badge sức khoẻ** (`projects.health`; `projects.list` và `projects.health` trả `trust.state`):
+  - ⚠ chưa tin cậy (`untrusted`, R2; bấm mở tab Tổng quan) · ⚠ cần tin cậy lại (R2b) · ⚠ cần cập nhật aidev (`requires`, R2c) · ⚠ base có thể cũ (fetch lỗi, F10 R1c) · ⚠ thiếu danh tính git (R3c) · ⓘ cấu hình local khác bản nhóm.
   - Cùng dữ liệu badge dùng cho thư mục project trong cây session (F01 R3b).
   - Nút "+ Thêm project" (R1).
 - R23. **Chi tiết project theo tab**:
@@ -58,13 +61,13 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 - R24. Mở màn Projects từ thanh icon, từ `⚙` / ⚠ trên thư mục project trong cây (F01 R3b) hoặc từ thanh trạng thái (F16 R7) → mở đúng project và đúng tab liên quan.
 
 ### 4.2 Settings › Agent và provider
-- R5. Danh sách provider lấy từ **registry** (01 §3.3), không cứng trong UI. Mỗi provider: tên, phiên bản SDK, vai trò hỗ trợ, trạng thái đăng nhập (không tốn token, quy tắc PoC D-60): `ok` / `chưa đăng nhập` / `không rõ`, kèm hướng dẫn đăng nhập bằng CLI (`manifest.auth.loginHint`). Không hiển thị giá trị key. v1: Claude, Codex — phase 1 chỉ có Claude, Codex từ phase 2 (F04 R6, F06).
+- R5. Danh sách provider lấy từ **registry** (01 §3.3), không cứng trong UI. Mỗi provider: tên, phiên bản SDK, vai trò hỗ trợ, trạng thái đăng nhập (không tốn token, quy tắc PoC D-60): `ok` / `chưa đăng nhập` / `không rõ`, kèm hướng dẫn đăng nhập bằng CLI: câu hướng dẫn dịch từ `manifest.auth.loginHintKey` (NFR-10) và lệnh `manifest.auth.loginCommand` nguyên văn, có nút sao chép; UI không bao giờ tự chạy lệnh này. Không hiển thị giá trị key. v1: Claude, Codex — phase 1 chỉ có Claude, Codex từ phase 2 (F04 R6, F06).
 - R6. **Agent theo vai trò** (`implementer`, `reviewer`, `planner`, `assistant`): mỗi vai trò là một **danh sách ưu tiên các cặp provider + model** (01 §3.3).
   - Mỗi dòng gồm provider, model, effort, và biểu tượng trạng thái: dùng được / chưa đăng nhập / model không có / bị chặn bởi `readScope`.
   - Thêm, xoá, kéo đổi thứ tự được.
   - Chỉ liệt kê cặp thoả năng lực vai trò (v1: implementer chỉ có model Claude; reviewer chỉ model có `structuredOutput`).
   - Danh sách model lấy từ `listModels()` của provider. Model ngoài danh sách nhập tay được, kèm nút "Kiểm tra model" (gọi thử, tốn token, hỏi xác nhận).
-  - Mặc định theo bảng 01 §3.3.
+  - Mặc định theo bảng 01 §3.3: `settings.get` trả `agentDefaults` (chỉ đọc) và đánh dấu từng vai trò đang dùng mặc định hay đã sửa. Vai trò đã sửa có nút "Về mặc định" → bỏ phần đã sửa của vai trò đó qua `settings.update`.
 - R6b. Reviewer có thêm `diversity` (`model` mặc định | `provider` | `none`, đặt `none` phải xác nhận) và `onUnavailable` (`fail` mặc định | `next`). Project ghi đè được cả chuỗi — sửa ở màn Projects › tab Agent; Settings hiện chú thích "project X đang ghi đè".
 - R6c. **Vai trò tuỳ chỉnh** (01 §3.3): nút "Thêm vai trò" ở Settings › Agent.
   - Nhập id (`[a-z][a-z0-9-]{1,30}`, không trùng vai trò gốc hay vai trò khác), nhãn (VI/JA), mô tả, chọn **vai trò gốc** (`base`), chuỗi agent (bỏ trống = dùng chuỗi của base), `diversity` (chỉ khi base là `reviewer`), `onUnavailable`.
@@ -85,7 +88,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 ### 4.4 Settings › Bảo mật
 - R10. Hiển thị mức cô lập đang dùng (v1: **Mức A**) với giải thích ngắn: ngăn được gì, không ngăn được gì (README §9), và quy tắc sử dụng. Chưa có lựa chọn mức khác ở v1.
 - R11. Danh sách đường dẫn bảo vệ mặc định (chỉ đọc). Policy của project xem ở màn Projects › tab Bảo mật.
-- R12. Nút "Xuất gói chẩn đoán" (01 §11).
+- R12. Nút "Xuất gói chẩn đoán" (01 §11): chọn thư mục (`window.aidev.dialog.pickFolder()`), ô "Kèm transcript" (mặc định tắt; bật → hộp xác nhận) → `diagnostics.export({targetDir, includeTranscripts})`; xong hiện đường dẫn file và dung lượng.
 - R12b. **Khoá audit** (ADR-007, F13 R4b), qua bridge desktop `window.aidev.audit` (01 §4), không qua `EngineApi`:
   - Hiện trạng thái (`ok` / `no_safe_storage` / `active_key_lost`), mã khoá đang dùng, ngày tạo, số khoá trong keyring. Không bao giờ hiện vật liệu khoá.
   - Nút **"Xoay khoá audit"** (hộp xác nhận) → `rotateKey()`; xong đọc lại `state()`.
@@ -135,13 +138,13 @@ Màn **Projects**:
 ```
 Màn **Settings**: danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật), nội dung phải.
 
-Cả hai màn: thay đổi lưu khi bấm "Lưu" của từng nhóm; hiện "áp dụng cho session mới".
+Nhóm **Chung** của Settings (ngôn ngữ, theme, nhãn icon, hành vi đóng cửa sổ, thông báo — R13) lưu ngay khi đổi: chỉ là tuỳ chọn giao diện, không ảnh hưởng session. Các nhóm còn lại (cả hai màn): lưu khi bấm "Lưu" của từng nhóm; hiện "áp dụng cho session mới".
 
 ## 6. Dữ liệu và API
-- Bảng `projects`, `settings`. Query `projects.list`, `projects.health({projectId?})` (badge R22, dùng chung với F01, F16). Command `project.register / update / remove / trust / fetch`, `settings.update` (schema `.strict()`, giới hạn giá trị); query `settings.get` (toàn bộ cài đặt app, đã bỏ giá trị bí mật); command `agent.testModel({provider, model})` (R6 "Kiểm tra model", tốn token — UI hỏi xác nhận trước, AC-12-33); command `role.save / role.remove` (vai trò cấp app); query `roles.list({projectId?})` (app + project, có nhãn nguồn), `providers.status`, `agents.resolve({projectId})`, `isolation.status`, `decisions.status`, `decisions.list`; command `decision.test`.
+- Bảng `projects`, `settings`. Query `projects.list`, `projects.health({projectId?})` (badge R22, dùng chung với F01, F16; cả hai trả `trust.state`), `project.trustInfo({projectId})` (R2, R2b). Command `project.register / update / remove / fetch`, `project.trust({projectId, configSha, commandsHash})` (lệch → `conflict`, R2), `diagnostics.export({targetDir, includeTranscripts?: false})` → `{path, bytes}` (R12; thư mục không ghi được → `invalid_input`), `settings.update` (schema `.strict()`, giới hạn giá trị); query `settings.get` (toàn bộ cài đặt app, đã bỏ giá trị bí mật; kèm `agentDefaults` chỉ đọc và cờ mặc định / đã sửa theo vai trò, R6); command `agent.testModel({provider, model})` (R6 "Kiểm tra model", tốn token — UI hỏi xác nhận trước, AC-12-33); command `role.save / role.remove` (vai trò cấp app); query `roles.list({projectId?})` (app + project, có nhãn nguồn), `providers.status`, `agents.resolve({projectId})`, `isolation.status`, `decisions.status`, `decisions.list`; command `decision.test`.
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 04, 06, 08, 09, 10, 30, 33, 35, 36; một phần AC 31 (thêm được, 2 cảnh báo, badge, tạo chat được — chặn workflow ghi file Phase 2). Phase 2–3: AC 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 04, 06, 08, 09, 10, 30, 33, 35–41; một phần AC 31 (thêm được, 2 cảnh báo, badge, tạo chat được — chặn workflow ghi file Phase 2). Phase 2–3: AC 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34.
 
 - AC-12-01: Thêm thư mục con của repo (không phải gốc) → lỗi "không phải thư mục gốc repo", hiện đường dẫn gốc đúng.
 - AC-12-02: Project chưa bấm "Tin cậy" → không tạo được session có bước `check`.
@@ -179,6 +182,11 @@ Cả hai màn: thay đổi lưu khi bấm "Lưu" của từng nhóm; hiện "áp
 - AC-12-34: Dọn dữ liệu: "Dọn ngay" hiện xem trước số mục và dung lượng theo loại; xác nhận → xoá đúng các mục đó, có event `data_cleanup`; session đã ghim không nằm trong danh sách.
 - AC-12-35: Settings › Bảo mật › "Xoay khoá audit" → xác nhận → có event `key_rotated`; `state()` hiện mã khoá mới, `keyCount` tăng 1.
 - AC-12-36: Với khoá thử nghiệm đã biết (`AIDEV_AUDIT_KEY_HEX`, chỉ test), kết quả `window.aidev.audit.state()` và mọi message main → renderer trong cả phiên test không chứa vật liệu khoá (quét dạng hex và base64).
+- AC-12-37: Thêm project, bấm "Để sau" → project có badge "chưa tin cậy" (`trust.state = untrusted`); tab Tổng quan › "Tin cậy" mở lại màn R2 với đúng danh sách lệnh của `project.trustInfo`; bấm Tin cậy → `trusted`, có event `trust_granted`.
+- AC-12-38: Lệnh trong `.aidev/` đổi giữa lúc mở màn tin cậy và lúc bấm → `project.trust` trả `conflict`, `commandsHash` cũ không bị ghi đè, UI tải lại danh sách lệnh mới.
+- AC-12-39: Với secret thử nghiệm đã biết (API key trong env, file `.env` trong project, khoá audit `AIDEV_AUDIT_KEY_HEX`, token trong cấu hình) → `diagnostics.export` có và không có transcript đều cho file zip không chứa các giá trị đó (quét nguyên văn, hex, base64) và không chứa file mã nguồn nào của project; thư mục đích không ghi được → `invalid_input`.
+- AC-12-40: Settings › Agent: vai trò đã sửa hiện nhãn "đã sửa" và nút "Về mặc định"; bấm → chuỗi của vai trò đó trùng `agentDefaults`, nhãn chuyển "mặc định"; vai trò khác không đổi.
+- AC-12-41: Giao diện 日本語 → hướng dẫn đăng nhập provider hiện bằng tiếng Nhật (từ `loginHintKey`), lệnh `loginCommand` hiện nguyên văn kèm nút sao chép; không có điều khiển nào chạy lệnh đó.
 
 ## 8. Câu hỏi mở
 - (Để sau) Mức cô lập theo từng project: phase 5, khi có mức B/C.

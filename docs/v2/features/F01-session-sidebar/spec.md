@@ -1,5 +1,5 @@
 # F01 — Sidebar session dạng cây
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R8 nhãn Huỷ, §6 `SessionNode` thêm `stateReason`, `resumable`, Owner duyệt 2026-12-10)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
 
 ## 1. Mục tiêu
 Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con lồng nhau, biết ngay session nào cần mình. Bố cục theo ảnh tham khảo. Đây là sidebar của màn **Sessions** trong khung ứng dụng (F16).
@@ -42,7 +42,7 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
   - `queued`: tooltip hiện **lý do chờ** — hết slot (`maxParallel` / `maxPerProject`), giới hạn `max_parallel` của fanout, chờ lượt provider, chờ check `exclusive`, chờ giới hạn tốc độ 429 (02 §5, §6.1, §14.1).
   - Trình đọc màn hình đọc tên trạng thái, không đọc ký hiệu.
 - R7. Nút lọc: `Tất cả` | `Cần tôi` | `Đang chạy` | `Lỗi` | `Đã lưu trữ`; ô tìm theo tiêu đề / yêu cầu / tên workflow (lọc phía engine, `session.tree({filter})`).
-- R8. Menu chuột phải: Đổi tên, Ghim, Lưu trữ, Dừng (khi chạy), Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Mở trong cửa sổ mới (F16 R12), Mở thư mục worktree, **Mở PR** (khi đã có PR), **Sao chép tên branch** (`aidev/<user>/…`, F10 R1), Sao chép yêu cầu. Thao tác huỷ/lưu trữ có xác nhận nếu session đang chạy.
+- R8. Menu chuột phải: Đổi tên, Ghim, Lưu trữ, Huỷ (khi chạy — `session.cancel`, hộp xác nhận như F03 R8), Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Mở trong cửa sổ mới (F16 R12), Mở thư mục worktree, **Mở PR** (khi đã có PR), **Sao chép tên branch** (`aidev/<user>/…`, F10 R1), Sao chép yêu cầu. Thao tác huỷ/lưu trữ có xác nhận nếu session đang chạy.
 - R9. Session ghim: hiện đầu thư mục của nó.
 - R10. Nút `+`: mở hộp thoại Session mới (F02) với project đang chọn.
 - R11. Cây phân trang: mỗi thư mục tải tối đa 50 session gốc, "Xem thêm" ở cuối.
@@ -67,12 +67,12 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
 Bàn phím trong cây (khi cây có focus): `↑/↓` di chuyển, `←/→` thu gọn/bung, `Enter` mở, `F2` đổi tên, `Shift+F10` hoặc phím Menu mở menu chuột phải. Phím toàn cục (`Ctrl+N`, `Ctrl+Shift+N`, `Ctrl+F`…) theo F16 R13.
 
 ## 6. Dữ liệu và API
-- Query `session.tree({filter, projectId?, cursor})` → `{chats: count, loose: SessionNode[], projects: [{project, roots: SessionNode[], nextCursor}]}`. `SessionNode = {id, title, workflowTitle, state, waitingFor, queueReason?, childCount, needsYouDescendant, pinned, updatedAt, branch?, prUrl?, children?}`; mỗi project kèm `health = {trustRequired, requiresUpdate, fetchStale, identityMissing}` (F12 R22).
+- Query `session.tree({filter, projectId?, cursor})` → `{chats: count, loose: SessionNode[], projects: [{project, roots: SessionNode[], nextCursor}]}`. `SessionNode = {id, title, workflowTitle, state, stateReason?, resumable, waitingFor, queueReason?, childCount, needsYouDescendant, pinned, updatedAt, branch?, prUrl?, children?}`; mỗi project kèm `health = {trustRequired, requiresUpdate, fetchStale, identityMissing}` (F12 R22).
 - Command: `session.rename / pin / archive / cancel`, `session.create` (chạy lại).
 - Subscribe `sessions`.
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 05, 06, 08, 09, 11, 12, 14; một phần AC 07 (Đổi tên, Ghim, Lưu trữ, Dừng, Mở trong cửa sổ mới, Sao chép yêu cầu — các mục còn lại Phase 2). Phase 2: AC 03, 04, 07 (đủ), 10, 13. Phase 4: AC 02.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 05, 06, 08, 09, 11, 12, 14; một phần AC 07 (Đổi tên, Ghim, Lưu trữ, Huỷ, Mở trong cửa sổ mới, Sao chép yêu cầu — các mục còn lại Phase 2). Phase 2: AC 03, 04, 07 (đủ), 10, 13. Phase 4: AC 02.
 
 - AC-01-01: Given 2 project và 1 session không có project, When mở app, Then sidebar hiển thị đúng thứ tự R1.
 - AC-01-02: Given session cha có 3 con, Then 3 con hiện thụt một mức dưới cha theo `seq` tăng dần.
