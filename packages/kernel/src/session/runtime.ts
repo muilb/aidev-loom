@@ -2,6 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type { AgentRef, AgentStep, Locale, ResolveSkipReason, Workflow, WorkflowSource } from '@aidev/contracts';
+import type { GuardHost } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
@@ -23,6 +24,8 @@ export interface ProjectInfo {
   path: string;
   /** Đường dẫn được đọc thêm ngoài thư mục project (02 §7.3). */
   readAllow: readonly string[];
+  /** Phạm vi đọc của project (02 §7.3); bỏ trống = `worktree` (mặc định). */
+  readScope?: 'worktree' | 'unrestricted';
 }
 
 export interface ProjectLookup {
@@ -63,6 +66,8 @@ export interface KernelRuntime {
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;
+  /** Môi trường máy cho `toolGuard` (home, %APPDATA%, realpath); bỏ trống = máy thật. Test tiêm bản giả. */
+  guardHost?: GuardHost;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

@@ -5,8 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type SessionUsage, type TranscriptEntry, type TurnUsage, type UsageBaseline,
+  type AgentRunInput, type ProviderToolProfile, type SessionUsage, type ToolGuard, type TranscriptEntry, type TurnUsage,
+  type UsageBaseline,
 } from '@aidev/contracts';
+import { createToolGuard } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 import { type Publish, requireSessionRow, ZERO_SESSION_USAGE } from '../session/repo.ts';
@@ -101,15 +103,28 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest): TurnRun | Failed {
   return { req, agent, provider, chat, resume, turn, startedAt, writer, push };
 }
 
+/** `toolGuard` của lượt (02 §7.3): chỉ khi provider chặn được từng tool và profile có tool truy cập file. */
+function guardFor(d: GatewayDeps, t: TurnRun, profile: ProviderToolProfile): ToolGuard | undefined {
+  if (t.provider.manifest.capabilities.readScope !== 'enforced') return undefined;
+  if (!d.project) return () => Promise.resolve({ decision: 'deny', rule: 'profile', reason: 'không có project → không có tool truy cập file (F06 R9b)' });
+  return createToolGuard({
+    profile, worktree: d.project.path, readScope: d.project.readScope ?? 'worktree', readAllow: d.project.readAllow, aidevHome: d.rt.home,
+    ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}),
+  });
+}
+
 function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInput {
   const { req } = t;
+  const profile = providerProfile(req.profile, d.project !== null);
+  const toolGuard = guardFor(d, t, profile);
   return {
     cwd: d.project?.path ?? emptyDir(d.rt.home),
     prompt: req.prompt,
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
     ...(req.effort ? { effort: req.effort } : {}),
-    profile: providerProfile(req.profile, d.project !== null),
+    profile,
+    ...(toolGuard ? { toolGuard } : {}),
     ...(t.resume ? { resumeSessionId: t.resume.sessionId } : {}),
     persistSession: req.continueSession,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },

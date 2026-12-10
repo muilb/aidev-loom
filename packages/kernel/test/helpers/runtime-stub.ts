@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WorkflowSchema, type AgentProvider, type Workflow } from '@aidev/contracts';
+import type { GuardHost } from '../../src/guard/index.ts';
 import { createProviderRegistry } from '../../src/provider-registry.ts';
 import { stepRegistry } from '../../src/runner/index.ts';
 import type { AgentResolution, KernelRuntime, ProjectInfo } from '../../src/session/index.ts';
@@ -39,6 +40,7 @@ export interface StubOptions {
   providers?: AgentProvider[];
   maxParallel?: number;
   home?: string;
+  guardHost?: GuardHost;
 }
 
 export interface StubRuntime extends KernelRuntime {
@@ -73,6 +75,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     steps: stepRegistry([TEST_AGENT_STEP]),
     settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
     onClose: (fn) => closers.push(fn),
+    ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
     close: () => {
       for (const fn of closers.splice(0)) fn();
     },
