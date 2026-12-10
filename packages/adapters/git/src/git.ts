@@ -47,6 +47,8 @@ export interface GitRunOptions {
   /** Exit code được coi là thành công (mặc định chỉ 0). */
   okCodes?: readonly number[];
   maxOutputBytes?: number;
+  /** Ghi vào stdin của git rồi đóng (ví dụ `check-ignore --stdin`). */
+  stdin?: string;
 }
 
 export interface GitClient {
@@ -81,6 +83,7 @@ export function createGitClient(o: GitClientOptions): GitClient {
       timeoutMs: opts.timeoutMs ?? LOCAL_TIMEOUT_MS,
       signal: opts.signal,
       maxOutputBytes: opts.maxOutputBytes,
+      ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
       passEnv: o.passEnv,
     });
     const ok = opts.okCodes ?? [0];
