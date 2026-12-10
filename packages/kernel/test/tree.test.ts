@@ -188,10 +188,10 @@ describe('kernel/views/tree — rename / pin / archive (F01 R8)', () => {
     return self;
   }
 
-  it('đổi tên / ghim → lưu và đẩy topic sessions; không nối module session → unsupported not_configured', async () => {
+  it('đổi tên / ghim → lưu và đẩy topic sessions; không nối module session → không đăng ký (router: not_implemented)', async () => {
     setup();
     const id = addSession({ project: P1 });
-    expect(await env.callError('session.rename', { sessionId: id, title: 'Mới' })).toMatchObject({ code: 'unsupported', reason: 'not_configured' });
+    await expect(env.callError('session.rename', { sessionId: id, title: 'Mới' })).rejects.toThrow(/chưa đăng ký/);
     env.close();
     const p = port();
     setup(p);

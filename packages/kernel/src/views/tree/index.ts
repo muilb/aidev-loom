@@ -179,7 +179,7 @@ export interface SessionPort {
 }
 
 export interface TreeViewDeps {
-  /** Vắng = chưa nối module session → `rename / pin / archive` trả `unsupported` reason `not_configured`. */
+  /** Vắng = chưa nối module session → `rename / pin / archive` không được đăng ký (`unsupported` `not_implemented`). */
   sessions?: SessionPort;
 }
 
@@ -195,11 +195,11 @@ function upsertEvent(services: Pick<KernelServices, 'db'>, sessionId: string): S
 export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDeps = {}): void {
   const { services } = router;
   router.handle('session.tree', (input) => sessionTree(services, input));
+  // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
+  // engine-host đang kiểm cho `session.rename`).
+  const p = deps.sessions;
+  if (!p) return;
 
-  const port = (): SessionPort => {
-    if (!deps.sessions) throw new ApiFailure(apiError('unsupported', 'Engine chưa nối module session', { reason: 'not_configured' }));
-    return deps.sessions;
-  };
   const exists = (id: string) => {
     const row = services.db.prepare('SELECT state, project_id AS projectId, parent_id AS parentId FROM sessions WHERE id = ?')
       .get<{ state: SessionState; projectId: string | null; parentId: string | null }>(id);
@@ -208,7 +208,6 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   };
   /** Ghi một cột rồi đẩy `sessions` (R12) và trả `session.get` của luồng A. */
   const update = (id: string, column: 'title' | 'pinned' | 'archived', value: string | number) => {
-    const p = port();
     const row = exists(id);
     services.db.tx(() => services.db.prepare(`UPDATE sessions SET ${column} = ? WHERE id = ?`).run(value, id));
     const node = upsertEvent(services, id);
@@ -221,7 +220,6 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   router.handle('session.rename', ({ sessionId, title }) => update(sessionId, 'title', title));
   router.handle('session.pin', ({ sessionId, pinned }) => update(sessionId, 'pinned', pinned ? 1 : 0));
   router.handle('session.archive', async ({ sessionId, archived }) => {
-    const p = port();
     // AC-01-06: lưu trữ session đang chạy = huỷ (luồng A) rồi lưu trữ, trong cùng một lệnh. UI đã hỏi xác nhận.
     if (archived && ACTIVE.includes(exists(sessionId).state)) await p.cancel(sessionId);
     return update(sessionId, 'archived', archived ? 1 : 0);
