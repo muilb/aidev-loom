@@ -1,6 +1,7 @@
 // Lệnh engine cho menu cây (F01 R8): đổi tên, ghim, lưu trữ, dừng, sao chép yêu cầu. Kết quả trạng thái về qua topic
-// `sessions` (T-01-05), nên ở đây chỉ gọi lệnh + báo lỗi theo mã. Lưu trữ session đang chạy: huỷ rồi lưu trữ (AC-01-06).
-import { TERMINAL_STATES, type ApiError, type SessionNode } from '@aidev/contracts';
+// `sessions` (T-01-05), nên ở đây chỉ gọi lệnh + báo lỗi theo mã. Lưu trữ session đang chạy: UI hỏi xác nhận rồi gọi một lệnh `session.archive` — engine tự huỷ
+// trước rồi lưu trữ (AC-01-06, T-01-01), không có trạng thái nửa vời khi một trong hai lệnh lỗi.
+import { type ApiError, type SessionNode } from '@aidev/contracts';
 import { useCallback, useState } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -8,7 +9,7 @@ import { toApiError } from '../../../engine/transport.ts';
 export interface TreeCommands {
   rename(node: SessionNode, title: string): Promise<void>;
   setPinned(node: SessionNode, pinned: boolean): Promise<void>;
-  /** Huỷ trước nếu session chưa kết thúc, rồi lưu trữ. */
+  /** Lưu trữ (engine huỷ trước nếu session chưa kết thúc). */
   archive(node: SessionNode): Promise<void>;
   stop(node: SessionNode): Promise<void>;
   copyRequest(node: SessionNode): Promise<void>;
@@ -37,11 +38,7 @@ export function useTreeCommands(clipboard: ClipboardLike | undefined = globalThi
     clearError: () => setError(null),
     rename: (node, title) => run(() => engine.call('session.rename', { sessionId: node.id, title })),
     setPinned: (node, pinned) => run(() => engine.call('session.pin', { sessionId: node.id, pinned })),
-    archive: (node) =>
-      run(async () => {
-        if (!TERMINAL_STATES.includes(node.state)) await engine.call('session.cancel', { sessionId: node.id });
-        await engine.call('session.archive', { sessionId: node.id, archived: true });
-      }),
+    archive: (node) => run(() => engine.call('session.archive', { sessionId: node.id, archived: true })),
     stop: (node) => run(() => engine.call('session.cancel', { sessionId: node.id })),
     copyRequest: (node) =>
       run(async () => {
