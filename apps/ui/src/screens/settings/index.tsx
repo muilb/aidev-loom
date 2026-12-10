@@ -1,13 +1,15 @@
 // Màn Settings (F12 §4.2–4.5, §5): danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật), nội dung phải.
 // Chỉ cài đặt cấp app. Phase 1: Chung (T-12-07), Agent (T-12-08), Bảo mật (T-12-09); Jev, Giới hạn: "có ở phase sau".
+// Gắn khung (F16): danh mục đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.settings`); danh mục
+// vào sidebar của màn (F16 R2). Mở từ chỗ khác: `navigate('settings', 'security')` (ví dụ lỗi `audit_unavailable`).
 import { SETTINGS_CATEGORIES, type AppSettings } from '@aidev/contracts';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
+import { ScreenSidebar, useScreenLocation } from '../../shell/context.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { GeneralSettings } from './GeneralSettings.tsx';
 import { SecuritySettings } from './SecuritySettings.tsx';
-import { useSettings, useUpdateSettings } from './hooks.ts';
+import { useSettings } from './hooks.ts';
 import './settings.css';
 
 export type SettingsCategory = AppSettings['ui']['settings']['category'];
@@ -15,23 +17,15 @@ export type SettingsCategory = AppSettings['ui']['settings']['category'];
 /** Danh mục chưa có ở Phase 1 (F12 plan §1). */
 const LATER_PHASE: ReadonlySet<SettingsCategory> = new Set(['jev', 'limits']);
 
-export interface SettingsScreenProps {
-  /** Mở thẳng một danh mục (ví dụ lỗi `audit_unavailable` → Bảo mật, F12 R12b); vắng → danh mục lần trước. */
-  category?: SettingsCategory;
+function isCategory(x: string | null): x is SettingsCategory {
+  return x !== null && (SETTINGS_CATEGORIES as readonly string[]).includes(x);
 }
 
-export default function SettingsScreen({ category: forced }: SettingsScreenProps = {}) {
+export default function SettingsScreen() {
   const { t } = useTranslation('f12');
   const settings = useSettings();
-  const update = useUpdateSettings();
-  const [chosen, setChosen] = useState<SettingsCategory | undefined>(forced);
-  const category: SettingsCategory = chosen ?? settings.data?.ui.settings.category ?? 'general';
-
-  function select(c: SettingsCategory) {
-    setChosen(c);
-    // Nhớ danh mục cho lần mở sau (F16 §6 `ui.settings`); lỗi lưu không chặn điều hướng.
-    update.mutate({ ui: { settings: { category: c } } });
-  }
+  const [location, select] = useScreenLocation();
+  const category: SettingsCategory = isCategory(location) ? location : 'general';
 
   return (
     <section className="st-screen" aria-labelledby="settings-title">
@@ -39,17 +33,19 @@ export default function SettingsScreen({ category: forced }: SettingsScreenProps
         {t('f16:screen.settings')}
       </h1>
       <div className="st-layout">
-        <section className="st-nav" aria-label={t('settings.categories')}>
-          <ul>
-            {SETTINGS_CATEGORIES.map((c) => (
-              <li key={c}>
-                <button type="button" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
-                  {t(`settings.category.${c}`)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <ScreenSidebar>
+          <section className="st-nav" aria-label={t('settings.categories')}>
+            <ul>
+              {SETTINGS_CATEGORIES.map((c) => (
+                <li key={c}>
+                  <button type="button" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
+                    {t(`settings.category.${c}`)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </ScreenSidebar>
         <div className="st-content">
           <h2>{t(`settings.category.${category}`)}</h2>
           {settings.isPending ? (

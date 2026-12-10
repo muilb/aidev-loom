@@ -106,3 +106,63 @@
   background: var(--accent);
   color: var(--accent-fg);
 }
+
+/* Hỏi tăng / kết thúc budget (F04 R9). */
+.ch-budget {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.ch-budget-closed {
+  flex-direction: row;
+}
+
+.ch-budget-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.ch-budget p {
+  margin: 0;
+}
+
+.ch-budget-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.ch-budget-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ch-budget-field input {
+  width: 12ch;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+
+.ch-hint {
+  color: var(--fg-muted);
+  font-size: 0.85em;
+}
+
+.ch-budget-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-self: flex-end;
+}
