@@ -68,7 +68,7 @@ describe('Settings › Chung (T-12-07)', () => {
   it('NFR-09: danh mục điều hướng bằng bàn phím, nhớ danh mục; Jev / Giới hạn hiện "có ở phase sau"', async () => {
     const env = setup();
     await screen.findByRole('heading', { name: 'Chung' });
-    const nav = screen.getByRole('navigation', { name: 'Danh mục cài đặt' });
+    const nav = screen.getByRole('region', { name: 'Danh mục cài đặt' });
     expect(nav).toBeTruthy();
     screen.getByRole('button', { name: 'Jev' }).focus();
     await env.user.keyboard('{Enter}');

@@ -39,7 +39,7 @@ export default function SettingsScreen({ category: forced }: SettingsScreenProps
         {t('f16:screen.settings')}
       </h1>
       <div className="st-layout">
-        <nav className="st-nav" aria-label={t('settings.categories')}>
+        <section className="st-nav" aria-label={t('settings.categories')}>
           <ul>
             {SETTINGS_CATEGORIES.map((c) => (
               <li key={c}>
@@ -49,7 +49,7 @@ export default function SettingsScreen({ category: forced }: SettingsScreenProps
               </li>
             ))}
           </ul>
-        </nav>
+        </section>
         <div className="st-content">
           <h2>{t(`settings.category.${category}`)}</h2>
           {settings.isPending ? (

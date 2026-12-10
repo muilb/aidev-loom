@@ -15,7 +15,7 @@ export interface ProjectListProps {
 export function ProjectList({ items, selectedId, onSelect, onAdd }: ProjectListProps) {
   const { t } = useTranslation('f12');
   return (
-    <nav className="pj-list" aria-label={t('projects.listLabel')}>
+    <section className="pj-list" aria-label={t('projects.listLabel')}>
       <button type="button" className="pj-add" onClick={onAdd}>
         {t('projects.add')}
       </button>
@@ -42,6 +42,6 @@ export function ProjectList({ items, selectedId, onSelect, onAdd }: ProjectListP
           </li>
         ))}
       </ul>
-    </nav>
+    </section>
   );
 }
