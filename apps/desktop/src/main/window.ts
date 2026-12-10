@@ -26,3 +26,21 @@ export function createMainWindow(preload: string, isPackaged: boolean, log: Log)
   void win.loadURL(APP_ENTRY_URL);
   return win;
 }
+
+/** Cửa sổ phụ của một session (F16 R12): cùng hardening, cùng preload; nhỏ hơn cửa sổ chính. */
+export function createSessionWindow(preload: string, isPackaged: boolean, url: string, log: Log): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 960,
+    height: 720,
+    minWidth: 720,
+    minHeight: 480,
+    show: false,
+    title: MAIN_WINDOW_TITLE,
+    webPreferences: secureWebPreferences(preload, isPackaged),
+  });
+  win.on('page-title-updated', (ev) => ev.preventDefault());
+  win.once('ready-to-show', () => win.show());
+  win.webContents.on('did-fail-load', (_e, code, desc) => log('window:did-fail-load', { code, desc, secondary: true }));
+  void win.loadURL(url);
+  return win;
+}
