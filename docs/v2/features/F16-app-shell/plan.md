@@ -7,7 +7,7 @@ AC Phase 1: AC-16-01, 02, 07, 08, 09, 10, 11, 12, 16 ([Theo phase, spec §7](spe
 | Module | Việc |
 |---|---|
 | `apps/desktop/src/main/` | chuyển từ spike S1: hardening (01 §6.4), mở engine bằng `utilityProcess`, nối MessagePort; cửa sổ chính + cửa sổ phụ (R12); khay (R21); đóng / thoát (R17–R19); overlay badge taskbar (R6, Phase 1 luôn 0); `session-end`; giải mã keyring HMAC bằng `safeStorage` rồi chuyển cho engine (ADR-007, spike S7) |
-| `apps/desktop/src/preload/` | `window.aidev = {call, subscribe, dialog.pickFolder, shell.openPath}` qua `contextBridge`; **một** kết nối subscribe cho mọi cửa sổ (main gộp, NFR-03) |
+| `apps/desktop/src/preload/` | `window.aidev = {call, subscribe, dialog.pickFolder, shell.openPath, audit.{state, rotateKey, resetKey}}` qua `contextBridge`; **một** kết nối subscribe cho mọi cửa sổ (main gộp, NFR-03) |
 | `apps/desktop/build/` | electron-builder (ADR-001: chỉ `claude.exe` ở Phase 1), bản E2E bật fuse inspect (ADR-008) |
 | `apps/desktop/e2e/` | chuyển `spikes/s1-electron-packaging/e2e` sang; `.github/workflows/e2e.yml` trỏ về đây |
 | `contracts/shortcuts.ts` | bảng phím toàn cục R13 + phím theo vùng của F01 / F02 / F04 / F03; test trùng (R14) |
@@ -21,6 +21,11 @@ interface AidevBridge {
   call<N extends ApiName>(name: N, input: ApiInput<N>): Promise<ApiOutput<N>>;
   subscribe(topic: Topic, cb: (events: TopicEvent[]) => void): () => void;
   dialog: { pickFolder(): Promise<string | null> };   // README §8 Q7
+  audit: {                                           // 01 §4, F12 R12b; main xử lý safeStorage (T-16-12)
+    state(): Promise<AuditKeyState>;                  // không chứa vật liệu khoá
+    rotateKey(): Promise<AuditKeyState>;
+    resetKey(reason: string): Promise<AuditKeyState>; // chỉ hợp lệ khi status = 'active_key_lost'
+  };
   window: { openSession(sessionId: string): void };    // R12
 }
 ```

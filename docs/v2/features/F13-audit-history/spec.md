@@ -25,7 +25,7 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 - R4. Xác minh: chạy nền, có tiến độ, huỷ được; kiểm tra toàn chuỗi theo lô (không tải hết vào bộ nhớ) qua mọi khoá trong keyring, kiểm tra neo; kết quả `ok` (kèm số event `macUnverified` khi khoá cũ không còn giải mã được) / `broken at <id>` kèm lý do (`hash_mismatch`, `mac_mismatch`, `key_mismatch`, `rotation_invalid`, `unknown_key`) / `truncated after <id>`.
 - R4b. Khoá audit (ADR-007):
   - `safeStorage` không khả dụng → không bao giờ lưu khoá rõ; engine không ghi event nên không chạy session; UI báo lỗi.
-  - Trong trường hợp trên và trường hợp `active_key_lost` dưới đây, mọi command cần ghi event (tạo / tiếp tục session, quyết định duyệt…) trả lỗi API `audit_unavailable` với `reason: 'no_safe_storage'` hoặc `'active_key_lost'` (02 §13); UI dẫn tới Settings › Bảo mật (với `active_key_lost`: nút "Tạo khoá mới"). Query (xem Audit, verify, xuất) vẫn chạy.
+  - Trong trường hợp trên và trường hợp `active_key_lost` dưới đây, mọi command cần ghi event (tạo / tiếp tục session, quyết định duyệt…) trả lỗi API `audit_unavailable` với `reason: 'no_safe_storage'` hoặc `'active_key_lost'` (02 §13); UI dẫn tới Settings › Bảo mật (F12 R12b; với `active_key_lost`: nút "Tạo khoá mới"). Query (xem Audit, verify, xuất) vẫn chạy.
   - Khoá đang dùng không giải mã được (`active_key_lost`: blob hỏng, mất `Local State`, đổi user/máy) → không ghi đè tệp khoá; engine ngừng ghi event tới khi người dùng xác nhận "Tạo khoá mới"; sau đó ghi `key_reset` ký bằng khoá mới, đoạn cũ chỉ còn kiểm được hash.
   - Xoay khoá chỉ khi người dùng bấm "Xoay khoá audit" (Settings › Bảo mật); không xoay định kỳ ở v1.
   - File neo `logs/audit-anchors.log` chưa ký ở v1 (mức A: process cùng user lấy được khoá).
