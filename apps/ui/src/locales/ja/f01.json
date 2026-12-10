@@ -1,1 +1,35 @@
-{}
+{
+  "state": {
+    "queued": "キュー待ち",
+    "running": "実行中",
+    "waiting": "待機中",
+    "paused": "一時停止中",
+    "succeeded": "完了",
+    "failed": "失敗",
+    "cancelled": "キャンセル済み",
+    "idle": "アイドル"
+  },
+  "queue": {
+    "slots": "スロット待ち ({{running}}/{{max}} 実行中)",
+    "projectSlots": "プロジェクトのスロット待ち ({{running}}/{{max}} 実行中)",
+    "fanout": "ファンアウトの並列上限待ち ({{running}}/{{max}} 実行中)",
+    "provider": "{{provider}} の順番待ち ({{running}}/{{max}} 実行中)",
+    "exclusiveCheck": "排他チェック {{check}} の完了待ち",
+    "rateLimited": "{{provider}} のレート制限中、{{time}} に再試行"
+  },
+  "health": {
+    "trustRequired": "プロジェクトの再信頼が必要",
+    "requiresUpdate": "aidev の更新が必要",
+    "fetchStale": "ベースが古い可能性 (fetch 失敗)",
+    "identityMissing": "git の ID が未設定"
+  },
+  "tree": {
+    "label": "セッションツリー",
+    "chats": "チャット",
+    "more": "さらに表示",
+    "addProject": "+ プロジェクトを追加",
+    "childNeedsYou": "要対応の子セッションがあります",
+    "projectSettings": "プロジェクト {{name}} の設定",
+    "newSessionIn": "{{name}} で新しいセッション"
+  }
+}

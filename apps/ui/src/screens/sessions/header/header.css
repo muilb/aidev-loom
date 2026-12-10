@@ -1,0 +1,129 @@
+/* Header màn session (F03 R1). Màu chỉ lấy từ CSS variables; trạng thái phân biệt bằng ký hiệu (NFR-09). */
+.sh {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.sh-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sh-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sh-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sh-title-input {
+  font: inherit;
+  font-size: 16px;
+  min-width: 24ch;
+  padding: 2px var(--space-1);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sh-meta,
+.sh-elapsed,
+.sh-chip-reason {
+  color: var(--fg-muted);
+}
+
+.sh-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+.sh-spacer {
+  flex: 1;
+}
+
+.sh-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.sh-icon-btn {
+  background: none;
+  border: 0;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.sh-btn {
+  padding: 2px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.sh-btn:disabled {
+  cursor: default;
+  color: var(--fg-muted);
+}
+
+.sh-btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.sh-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.dlg-overlay {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+.dlg-content {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 320px;
+  max-width: 480px;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.dlg-title {
+  margin: 0 0 var(--space-2);
+  font-size: 16px;
+}
+
+.dlg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}

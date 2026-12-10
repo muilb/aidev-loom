@@ -1,1 +1,35 @@
-{}
+{
+  "state": {
+    "queued": "Đang xếp hàng",
+    "running": "Đang chạy",
+    "waiting": "Đang chờ",
+    "paused": "Tạm dừng",
+    "succeeded": "Hoàn thành",
+    "failed": "Thất bại",
+    "cancelled": "Đã huỷ",
+    "idle": "rảnh"
+  },
+  "queue": {
+    "slots": "Chờ slot ({{running}}/{{max}} đang chạy)",
+    "projectSlots": "Chờ slot của project ({{running}}/{{max}} đang chạy)",
+    "fanout": "Chờ giới hạn song song của fanout ({{running}}/{{max}} đang chạy)",
+    "provider": "Chờ lượt {{provider}} ({{running}}/{{max}} đang chạy)",
+    "exclusiveCheck": "Chờ check độc quyền {{check}}",
+    "rateLimited": "{{provider}} giới hạn tốc độ, thử lại lúc {{time}}"
+  },
+  "health": {
+    "trustRequired": "Cần tin cậy lại project",
+    "requiresUpdate": "Cần cập nhật aidev",
+    "fetchStale": "Base có thể đã cũ (fetch lỗi)",
+    "identityMissing": "Thiếu danh tính git"
+  },
+  "tree": {
+    "label": "Cây session",
+    "chats": "Chats",
+    "more": "Xem thêm",
+    "addProject": "+ Thêm project",
+    "childNeedsYou": "Có session con đang cần bạn",
+    "projectSettings": "Cài đặt project {{name}}",
+    "newSessionIn": "Session mới trong {{name}}"
+  }
+}
