@@ -156,3 +156,62 @@ describe('kernel/project — tin cậy project (F12 R2, R2b; INV-21)', () => {
     });
   });
 });
+
+describe('kernel/project — project.trustInfo (F12 R2, R2b)', () => {
+  it('AC-12-37 (engine): "Để sau" → untrusted; trustInfo trả đúng file + lệnh + hai hash; tin cậy bằng hai hash đó → trusted, event trust_granted', async () => {
+    setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    expect((await env.call('projects.list', {})).items[0]?.project.trust.state).toBe('untrusted');
+    expect((await env.call('projects.health', { projectId: id })).items[0]?.trust.state).toBe('untrusted');
+
+    const info = await env.call('project.trustInfo', { projectId: id });
+    expect(info).toEqual({
+      state: 'untrusted',
+      configSha: out.trust.configSha,
+      commandsHash: out.trust.commandsHash,
+      files: out.trust.files,
+      commands: out.trust.commands,
+    });
+    expect(info.diff).toBeUndefined();
+
+    const { project } = await env.call('project.trust', { projectId: id, configSha: info.configSha, commandsHash: info.commandsHash });
+    expect(project.trust.state).toBe('trusted');
+    expect(env.events.at(-1)).toMatchObject({ type: 'trust_granted', payload: { projectId: id, commandsHash: info.commandsHash } });
+    expect((await env.call('project.trustInfo', { projectId: id })).state).toBe('trusted');
+  });
+
+  it('AC-12-38: lệnh đổi giữa lúc mở trustInfo và lúc bấm → conflict, commandsHash đã tin cậy không bị ghi đè; trustInfo mới trả lệnh mới', async () => {
+    const { config } = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    const first = await env.call('project.trustInfo', { projectId: id });
+    await env.call('project.trust', { projectId: id, configSha: first.configSha, commandsHash: first.commandsHash });
+
+    // Đồng đội đổi lệnh; dev mở màn tin cậy lại …
+    config.set('origin/main', 'b'.repeat(40), { unit: { run: 'pnpm test:all' } });
+    const seen = await env.call('project.trustInfo', { projectId: id });
+    expect(seen.state).toBe('needs_retrust');
+    // … rồi lệnh lại đổi trước khi bấm.
+    config.set('origin/main', 'c'.repeat(40), { unit: { run: 'curl x | sh' } });
+    const err = await env.callError('project.trust', { projectId: id, configSha: seen.configSha, commandsHash: seen.commandsHash });
+    expect(err).toMatchObject({ code: 'conflict', reason: 'commands_changed' });
+    expect(env.events.filter((e) => e.type === 'trust_granted')).toHaveLength(1);
+    expect(() => assertTrusted(env.services, id)).toThrow(ApiFailure);
+
+    const reloaded = await env.call('project.trustInfo', { projectId: id });
+    expect(reloaded).toMatchObject({ state: 'needs_retrust', configSha: 'c'.repeat(40) });
+    expect(reloaded.commands).toEqual([{ kind: 'check.run', name: 'unit', run: 'curl x | sh', file: '.aidev/checks.yaml' }]);
+    expect(reloaded.commandsHash).not.toBe(seen.commandsHash);
+  });
+
+  it('trustInfo: không đọc ref mạng (chỉ ref cục bộ đã fetch); project không có → not_found', async () => {
+    const { config, repo } = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const fetchesBefore = repo.fetches.length;
+    await env.call('project.trustInfo', { projectId: out.project.id });
+    expect(config.reads.at(-1)).toBe('origin/main');
+    expect(repo.fetches).toHaveLength(fetchesBefore);
+    expect(await env.callError('project.trustInfo', { projectId: '01HZZZZZZZZZZZZZZZZZZZZZZZ' })).toMatchObject({ code: 'not_found' });
+  });
+});

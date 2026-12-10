@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // AC-13-09 (phần desktop, T-16-12): máy không có safeStorage (giả lập bằng `AIDEV_E2E_NO_SAFE_STORAGE=1`, chỉ bản E2E)
-// → không tạo tệp khoá (không bao giờ lưu khoá rõ), engine ở `unavailable`, `audit.state()` báo `no_safe_storage`,
+// → không tạo tệp khoá (không bao giờ lưu khoá rõ), engine và `audit.state()` cùng báo `no_safe_storage` (AuditKeyStatus),
 // không xoay / tạo khoá được.
 import fs from 'node:fs';
 import os from 'node:os';

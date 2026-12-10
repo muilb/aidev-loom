@@ -47,7 +47,7 @@ export function isResetReason(x: unknown): x is string {
 
 /**
  * Tệp khoá hỏng hẳn (không biết id khoá nào): engine nhận keyring giữ chỗ không có vật liệu → báo `active_key_lost`
- * (không phải `unavailable`), nên command trả `audit_unavailable` với `reason: 'active_key_lost'` và UI dẫn tới
+ * (không phải `no_safe_storage`), nên command trả `audit_unavailable` với `reason: 'active_key_lost'` và UI dẫn tới
  * "Tạo khoá mới" (F13 R4b). Keyring này chỉ ở bộ nhớ, không ghi ra tệp.
  */
 export const UNREADABLE_RING: AuditKeyring = { activeKeyId: 'unreadable', keys: [{ id: 'unreadable', keyHex: null }] };

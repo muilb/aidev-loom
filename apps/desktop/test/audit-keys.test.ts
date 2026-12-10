@@ -116,7 +116,7 @@ describe('T-16-12 — keyring audit-keys.json (ADR-007, INV-03 phần MAC)', () 
     fs.writeFileSync(path.join(home, KEY_FILE), '{ hỏng');
     const keys = await openAuditKeys({ home, cipher: fakeCipher().cipher, log: noLog });
     expect(keys.initialKeyring).toEqual(UNREADABLE_RING);
-    // Engine thật nhận keyring giữ chỗ → active_key_lost (không phải unavailable): reason đúng cho audit_unavailable.
+    // Engine thật nhận keyring giữ chỗ → active_key_lost (không phải no_safe_storage): reason đúng cho audit_unavailable.
     const real = startEngine({ aidevHome: home, dbFile: ':memory:', keyring: keys.initialKeyring });
     expect(real.audit()).toBe('active_key_lost');
     real.close();
