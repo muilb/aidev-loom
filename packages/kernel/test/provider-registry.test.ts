@@ -19,7 +19,7 @@ function stub(id: string, over: Partial<ProviderManifest> = {}, models: ModelInf
       displayName: `provider.${id}`,
       roles: ['implementer', 'reviewer', 'planner', 'assistant'],
       capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
-      auth: { methods: ['env-key'], envKeys: [], loginHint: '' },
+      auth: { methods: ['env-key'], envKeys: [], loginHintKey: 'provider.x.loginHint' },
       ...over,
     } satisfies ProviderManifest,
     listModels() {

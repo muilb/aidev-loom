@@ -28,7 +28,7 @@ function provider(id: string, state: ProviderStatus['auth']['state'], rateLimite
       displayName: id,
       roles: ['implementer'],
       capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'] },
-      auth: { methods: ['cli-login'], envKeys: [], loginHint: '' },
+      auth: { methods: ['cli-login'], envKeys: [], loginHintKey: 'provider.claude.loginHint' },
     },
     sdkVersion: null,
     auth: { state },

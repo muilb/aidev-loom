@@ -20,7 +20,7 @@ export function fakeProvider(id: string, over: Partial<ProviderStatus> = {}, wri
       displayName: `provider.${id}`,
       roles: write ? ['implementer', 'reviewer', 'planner', 'assistant'] : ['reviewer', 'planner', 'assistant'],
       capabilities: { write, readScope: write ? 'enforced' : 'none', resume: true, slashCommands: write, maxTurns: write, isolationLevels: ['A'] },
-      auth: { methods: ['cli-login', 'env-key'], envKeys: [], loginHint: `${id} login` },
+      auth: { methods: ['cli-login', 'env-key'], envKeys: [], loginHintKey: `provider.${id}.loginHint`, loginCommand: `${id} login` },
     },
     sdkVersion: '1.0.0',
     auth: { state: 'ok', method: 'cli-login' },

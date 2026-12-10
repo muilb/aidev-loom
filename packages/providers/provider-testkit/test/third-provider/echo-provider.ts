@@ -16,7 +16,7 @@ export const ECHO_MANIFEST: ProviderManifest = {
   displayName: 'provider.echo',
   roles: ['planner', 'assistant'],
   capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
-  auth: { methods: ['env-key'], envKeys: ['ECHO_API_KEY'], loginHint: 'Đặt ECHO_API_KEY' },
+  auth: { methods: ['env-key'], envKeys: ['ECHO_API_KEY'], loginHintKey: 'provider.echo.loginHint' },
 };
 
 export const ECHO_MODELS: ModelInfo[] = [
@@ -41,7 +41,7 @@ export function createEchoProvider(opts: EchoOptions = {}): AgentProvider {
     manifest: ECHO_MANIFEST,
     listModels: () => Promise.resolve(ECHO_MODELS),
     authStatus: () =>
-      Promise.resolve(opts.env?.['ECHO_API_KEY'] ? { state: 'ok', method: 'env-key' } : { state: 'missing', detail: ECHO_MANIFEST.auth.loginHint }),
+      Promise.resolve(opts.env?.['ECHO_API_KEY'] ? { state: 'ok', method: 'env-key' } : { state: 'missing', detail: 'Đặt ECHO_API_KEY' }),
     run: (input) => echoTurn(input, opts.delayMs ?? 0),
   };
 }

@@ -56,7 +56,10 @@ export const ProviderManifestSchema = z.object({
   auth: z.object({
     methods: z.array(AuthMethodSchema),
     envKeys: z.array(z.string()),
-    loginHint: z.string(),
+    /** Khoá i18n trong namespace của provider (NFR-10): câu hướng dẫn đăng nhập, không chứa câu chữ cứng. */
+    loginHintKey: z.string().min(1).max(200),
+    /** Lệnh CLI nguyên văn (không dịch); UI chỉ hiện / sao chép, KHÔNG BAO GIỜ chạy. Vắng khi chỉ dùng env-key. */
+    loginCommand: z.string().min(1).max(200).optional(),
   }),
 });
 export type ProviderManifest = z.infer<typeof ProviderManifestSchema>;
