@@ -8,6 +8,8 @@ export { createSession, sessionBudget, snapshotHash } from './create.ts';
 export { publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, toDetail, toNode, ZERO_SESSION_USAGE } from './repo.ts';
 export type { DetailExtras, Publish, SessionRow, SnapshotBrief } from './repo.ts';
 export { attachRuntime, runtimeOf } from './runtime.ts';
+export { conflict, transition, transitionIn } from './transition.ts';
+export type { TransitionOptions } from './transition.ts';
 export type {
   AgentResolution, AgentResolver, KernelRuntime, ProjectInfo, ProjectLookup, ResolveSkip, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
