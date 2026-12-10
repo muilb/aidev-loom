@@ -29,5 +29,15 @@
       "diversity": "他のエージェントと重複",
       "unknown_provider": "不明なプロバイダー"
     }
+  },
+  "list": {
+    "title": "チャット",
+    "search": "チャットを検索",
+    "searchPlaceholder": "タイトルまたは最初のメッセージで検索…",
+    "empty": "チャットはまだありません。",
+    "noMatch": "「{{query}}」に一致するチャットはありません。",
+    "more": "さらに読み込む",
+    "archived": "アーカイブ済み",
+    "loadFailed": "チャット一覧を読み込めませんでした（{{code}}）。"
   }
 }

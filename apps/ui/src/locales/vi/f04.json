@@ -29,5 +29,15 @@
       "diversity": "trùng với agent khác",
       "unknown_provider": "provider không xác định"
     }
+  },
+  "list": {
+    "title": "Chats",
+    "search": "Tìm chat",
+    "searchPlaceholder": "Tìm theo tiêu đề hoặc tin nhắn đầu…",
+    "empty": "Chưa có chat nào.",
+    "noMatch": "Không có chat nào khớp \"{{query}}\".",
+    "more": "Tải thêm",
+    "archived": "Đã lưu trữ",
+    "loadFailed": "Không tải được danh sách chat ({{code}})."
   }
 }
