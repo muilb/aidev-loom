@@ -35,6 +35,8 @@
     "noProject": "プロジェクト未選択",
     "neverFetched": "未フェッチ",
     "projectTitle": "選択中のプロジェクト — プロジェクトを開く",
-    "projectWarning": "要確認のプロジェクト"
+    "projectWarning": "要確認のプロジェクト",
+    "needsYou": "要対応 {{count}}",
+    "needsYouTitle": "対応待ちの項目 — 要対応を開く"
   }
 }

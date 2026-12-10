@@ -19,6 +19,14 @@ export function installDomStubs(): void {
   proto.setPointerCapture ??= () => {};
   proto.releasePointerCapture ??= () => {};
   proto.hasPointerCapture ??= () => false;
+  // Mặc định cửa sổ rộng (jsdom 1024 px sẽ là bố cục lớp phủ, F16 R15).
+  setWindowWidth(1280, false);
+}
+
+/** Đổi độ rộng cửa sổ (F16 R15) và phát `resize`. */
+export function setWindowWidth(width: number, notify = true): void {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+  if (notify) window.dispatchEvent(new Event('resize'));
 }
 
 export function renderShellApp(lng: 'vi' | 'ja' = 'vi', opts: { engine?: FakeEngine } & Partial<Omit<AppProps, 'engine' | 'i18n' | 'queryClient'>> = {}) {

@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { SCREENS, type ScreenDef } from '../screens/registry.ts';
 import { useShell } from './context.tsx';
 import { ScreenIcon } from './icons.tsx';
-import { isSidebarVisible } from './layout-state.ts';
 
 export interface IconBarProps {
   /** "Hiện nhãn dưới icon" (F16 R2, F12 R13). */
@@ -35,8 +34,13 @@ function IconButton({ screen, showLabel }: { screen: ScreenDef; showLabel: boole
   const active = shell.activeScreen === screen.id;
   const label = t(screen.labelKey);
   const onClick = (): void => {
-    if (active) shell.toggleSidebar();
-    else shell.navigate(screen.id);
+    if (active) {
+      shell.toggleSidebar();
+      return;
+    }
+    shell.navigate(screen.id);
+    // Cửa sổ hẹp: icon màn mở luôn sidebar lớp phủ của màn đó (R15).
+    if (shell.layout !== 'wide' && screen.hasSidebar) shell.toggleSidebar(false);
   };
   return (
     <Tooltip.Root>
@@ -46,7 +50,7 @@ function IconButton({ screen, showLabel }: { screen: ScreenDef; showLabel: boole
           className="shell-iconbar-button"
           aria-label={label}
           aria-current={active ? 'page' : undefined}
-          aria-expanded={active && screen.hasSidebar ? isSidebarVisible(shell.state) : undefined}
+          aria-expanded={active && screen.hasSidebar ? shell.sidebarShown : undefined}
           data-screen={screen.id}
           data-region-focus={active ? '' : undefined}
           onClick={onClick}

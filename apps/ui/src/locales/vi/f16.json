@@ -35,6 +35,8 @@
     "noProject": "Chưa chọn project",
     "neverFetched": "chưa fetch",
     "projectTitle": "Project đang chọn — mở Projects",
-    "projectWarning": "Project cần chú ý"
+    "projectWarning": "Project cần chú ý",
+    "needsYou": "Cần bạn {{count}}",
+    "needsYouTitle": "Việc đang chờ bạn — mở Cần bạn"
   }
 }

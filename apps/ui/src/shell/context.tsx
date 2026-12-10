@@ -11,10 +11,15 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ScreenId } from '../screens/registry.ts';
+import type { LayoutMode } from './layout-mode.ts';
 import type { ShellState } from './layout-state.ts';
 
 export interface ShellApi {
   readonly state: ShellState;
+  /** Bố cục theo độ rộng cửa sổ (R15). */
+  readonly layout: LayoutMode;
+  /** Sidebar đang hiện (cạnh khung chính, hoặc lớp phủ đang mở khi cửa sổ hẹp). */
+  readonly sidebarShown: boolean;
   /** Màn đang mở. */
   readonly activeScreen: ScreenId;
   readonly selectedProjectId: string | null;
