@@ -144,6 +144,10 @@
   user-select: all;
 }
 
+.st-warn {
+  color: var(--warning);
+}
+
 .st-overlay {
   position: fixed;
   inset: 0;

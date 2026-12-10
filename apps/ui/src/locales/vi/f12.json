@@ -132,7 +132,7 @@
       "planner": "Planner (lập kế hoạch)",
       "assistant": "Assistant (chat)"
     },
-    "usingDefault": "Đang dùng chuỗi mặc định built-in (xem kết quả resolve bên dưới).",
+    "usingDefault": "Đang dùng chuỗi mặc định built-in. Thêm dòng để sửa.",
     "emptyChain": "Chuỗi trống — thêm ít nhất một dòng hoặc dùng mặc định.",
     "provider": "Provider dòng {{n}}",
     "model": "Model dòng {{n}}",
@@ -157,7 +157,7 @@
     "removeRow": "Xoá dòng {{n}}",
     "addRow": "Thêm dòng",
     "save": "Lưu",
-    "useDefault": "Dùng mặc định",
+    "useDefault": "Về mặc định",
     "cancel": "Huỷ",
     "savedForNew": "Đã lưu — áp dụng cho session mới.",
     "resolveTitle": "Kết quả resolve thực tế",
@@ -176,7 +176,12 @@
     "copy": "Sao chép",
     "copyCommand": "Sao chép lệnh {{command}}",
     "copied": "Đã sao chép — dán vào terminal của bạn.",
-    "copyFailed": "Không sao chép được; chọn và sao chép lệnh thủ công."
+    "copyFailed": "Không sao chép được; chọn và sao chép lệnh thủ công.",
+    "defaultChain": "Chuỗi mặc định",
+    "source": {
+      "default": "Mặc định",
+      "custom": "Đã sửa"
+    }
   },
   "security": {
     "isolation": {

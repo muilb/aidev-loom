@@ -1,5 +1,6 @@
 // Chuỗi agent của một vai trò (F12 R6): danh sách ưu tiên provider + model + effort; thêm, xoá, đổi thứ tự;
 // chỉ liệt kê cặp thoả năng lực vai trò (AC-12-10); model nhập tay được + "Kiểm tra model" (AC-12-33).
+// Nhãn "mặc định" (hiện chuỗi `agentDefaults`) / "đã sửa" + "Về mặc định" (AC-12-40).
 import { EffortSchema, type AgentRef, type AgentRole, type ProviderStatus } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,8 +10,10 @@ import { TestModelButton } from './TestModelButton.tsx';
 
 export interface RoleChainEditorProps {
   role: AgentRole;
-  /** Chuỗi đang lưu; null = dùng mặc định built-in (01 §3.3). */
+  /** Chuỗi đã sửa; null = vai trò đang dùng mặc định built-in (`agentRoleSources` = `default`, 01 §3.3). */
   chain: readonly AgentRef[] | null;
+  /** Chuỗi mặc định của vai trò (`agentDefaults`, chỉ đọc). */
+  defaultChain: readonly AgentRef[];
   providers: readonly ProviderStatus[];
   saving: boolean;
   onSave(chain: AgentRef[] | null): void;
@@ -62,7 +65,25 @@ function Row({ role, index, row, count, providers, onChange, onMove, onRemove }:
   );
 }
 
-export function RoleChainEditor({ role, chain, providers, saving, onSave }: RoleChainEditorProps) {
+function DefaultChain({ chain }: { chain: readonly AgentRef[] }) {
+  const { t } = useTranslation('f12');
+  return (
+    <>
+      <p className="st-hint">{t('agentSettings.usingDefault')}</p>
+      <ol className="st-chain" aria-label={t('agentSettings.defaultChain')}>
+        {chain.map((r, i) => (
+          <li key={i}>
+            <code>
+              {r.provider} / {r.model}
+            </code>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+export function RoleChainEditor({ role, chain, defaultChain, providers, saving, onSave }: RoleChainEditorProps) {
   const { t } = useTranslation('f12');
   const [rows, setRows] = useState<AgentRef[]>(() => [...(chain ?? [])]);
   const first = eligibleProviders(role, providers)[0];
@@ -71,7 +92,10 @@ export function RoleChainEditor({ role, chain, providers, saving, onSave }: Role
   return (
     <fieldset className="st-group">
       <legend>{t(`agentSettings.role.${role}`)}</legend>
-      {chain === null && rows.length === 0 && <p className="st-hint">{t('agentSettings.usingDefault')}</p>}
+      <p>
+        <span className={chain === null ? 'st-ok' : 'st-warn'}>{t(chain === null ? 'agentSettings.source.default' : 'agentSettings.source.custom')}</span>
+      </p>
+      {chain === null && rows.length === 0 && <DefaultChain chain={defaultChain} />}
       <ol className="st-chain">
         {rows.map((r, i) => (
           <Row
