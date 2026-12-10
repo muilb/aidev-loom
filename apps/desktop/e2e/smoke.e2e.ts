@@ -85,6 +85,39 @@ test('T-16-01: cửa sổ chính hiện, nạp renderer qua aidev://app', async 
   expect(await app.evaluate(({ app: a }) => a.isPackaged)).toBe(true);
 });
 
+test('T-16-02: renderer là bản build apps/ui — khung hiện, đi qua mọi màn (chunk lazy), không vi phạm CSP, gọi ping', async () => {
+  const win = await firstWindow();
+  // Nghe console / lỗi trang từ lần nạp đầu: nạp lại trang sau khi gắn listener.
+  const problems: string[] = [];
+  win.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text()}`);
+  });
+  win.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  await win.reload();
+  await win.evaluate(() => {
+    const w = window as unknown as { __csp: string[] };
+    w.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => w.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  const nav = win.getByRole('navigation').first();
+  await expect(nav).toBeVisible();
+  const buttons = nav.getByRole('button');
+  const count = await buttons.count();
+  expect(count).toBeGreaterThanOrEqual(7);
+  for (let i = 0; i < count; i++) {
+    await buttons.nth(i).click();
+    await expect(win.getByRole('main')).not.toBeEmpty();
+  }
+  // Ping từ chính trang UI thật (bridge preload → engine-host).
+  expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}))).toEqual({ pong: true, apiVersion: 1 });
+  expect(await win.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
+  // Mọi tài nguyên tải từ aidev://app (CSP header của main: style-src 'self', không inline).
+  const resources = await win.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name));
+  expect(resources.length).toBeGreaterThan(0);
+  expect(resources.filter((u) => !u.startsWith('aidev://app/'))).toEqual([]);
+  expect(problems.filter((p) => /Content Security Policy|Refused to|pageerror/i.test(p))).toEqual([]);
+});
+
 test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ phơi window.aidev tối thiểu, chặn window.open và mạng', async () => {
   const win = await firstWindow();
   expect(await win.evaluate(() => typeof (globalThis as { require?: unknown }).require)).toBe('undefined');
