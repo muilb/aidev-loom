@@ -31,7 +31,17 @@ type Bridge = {
   call(name: string, input: unknown): Promise<unknown>;
   subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
   dialog: { pickFolder(): Promise<string | null> };
+  audit: {
+    state(): Promise<AuditState>;
+    rotateKey(): Promise<AuditState>;
+    resetKey(reason: string): Promise<AuditState>;
+  };
 };
+type AuditState = { status: string; activeKeyId?: string; createdAt?: string; keyCount: number };
+
+/** Khoá thử nghiệm đã biết (AC-12-36): bản E2E dùng làm vật liệu khoá đầu tiên. Chỉ test. */
+const KNOWN_KEY = '5e'.repeat(16) + 'c0de'.repeat(8);
+const KNOWN_FORMS = [KNOWN_KEY, KNOWN_KEY.toUpperCase(), Buffer.from(KNOWN_KEY, 'hex').toString('base64'), Buffer.from(KNOWN_KEY).toString('base64')];
 type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[] };
 
 let app: ElectronApplication;
@@ -44,7 +54,20 @@ test.beforeAll(async () => {
   expect(fs.existsSync(EXE), `thiếu ${EXE} — chạy pack:dir:e2e trước`).toBe(true);
   // AIDEV_HOME có khoảng trắng; os.tmpdir() trên Windows thường là đường dẫn 8.3.
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev e2e '));
-  app = await electron.launch({ executablePath: EXE, env: { ...process.env, AIDEV_HOME: home } });
+  app = await electron.launch({ executablePath: EXE, env: { ...process.env, AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: KNOWN_KEY } });
+  // AC-12-36: ghi lại mọi message main → renderer (webContents.send) suốt phiên test.
+  await app.evaluate(({ webContents }) => {
+    const g = globalThis as unknown as { __sent?: string[] };
+    g.__sent = [];
+    const proto = Object.getPrototypeOf(webContents.getAllWebContents()[0] ?? {}) as { send?: (...a: unknown[]) => void } | null;
+    const orig = proto?.send;
+    if (proto && orig) {
+      proto.send = function (this: unknown, ...a: unknown[]) {
+        g.__sent?.push(JSON.stringify(a));
+        return orig.apply(this, a);
+      };
+    }
+  });
 });
 
 test.afterAll(async () => {
@@ -71,7 +94,7 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
     const a = (window as unknown as BridgeWindow).aidev;
     return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog) };
   });
-  expect(shape).toEqual({ keys: ['call', 'dialog', 'subscribe'], dialog: ['pickFolder'] });
+  expect(shape).toEqual({ keys: ['audit', 'call', 'dialog', 'subscribe'], dialog: ['pickFolder'] });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {
@@ -91,8 +114,8 @@ test('T-16-02: renderer gọi ping qua window.aidev → engine-host trả pong; 
   test.info().annotations.push({ type: 'timing', description: `ping qua bridge ${Date.now() - t} ms` });
   expect(out).toEqual({ pong: true, apiVersion: 1 });
   const ready = await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.engineReady());
-  // Keyring safeStorage là T-16-12: tới đó engine chạy ở `unavailable` (F13 R4b), không ghi event.
-  expect(ready.audit).toBe('unavailable');
+  // T-16-12: main mở / tạo keyring bằng safeStorage rồi gửi kèm init → engine ghi được event.
+  expect(ready.audit).toBe('ready');
   expect(await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.aidevHome)).toBe(path.resolve(home));
   expect(fs.existsSync(path.join(home, 'aidev.db'))).toBe(true);
   expect(fs.readdirSync(path.join(home, 'logs')).some((f) => /^main-\d{8}\.log$/.test(f))).toBe(true);
@@ -138,6 +161,49 @@ test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng tr�
     dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog;
   });
   expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.dialog.pickFolder())).toBeNull();
+});
+
+test('T-16-12: keyring audit-keys.json tạo lần đầu bằng safeStorage — không có khoá rõ trên đĩa', async () => {
+  const file = path.join(home, 'audit-keys.json');
+  expect(fs.existsSync(file)).toBe(true);
+  const text = fs.readFileSync(file, 'utf8');
+  const parsed = JSON.parse(text) as { version: number; activeKeyId: string; keys: { id: string; blob: string }[] };
+  expect(parsed.version).toBe(1);
+  expect(parsed.keys).toHaveLength(1);
+  expect(Buffer.from(parsed.keys[0]?.blob ?? '', 'base64').subarray(0, 3).toString()).toBe('v10');
+  for (const form of KNOWN_FORMS) expect(text).not.toContain(form);
+});
+
+test('AC-12-35: audit.rotateKey → mã khoá mới, keyCount tăng 1; engine vẫn ghi được event', async () => {
+  const win = await firstWindow();
+  const before = await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.state());
+  expect(before).toMatchObject({ status: 'ok', keyCount: 1 });
+  const after = await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.rotateKey());
+  expect(after.status).toBe('ok');
+  expect(after.keyCount).toBe(before.keyCount + 1);
+  expect(after.activeKeyId).not.toBe(before.activeKeyId);
+  expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.state())).toEqual(after);
+  expect(await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.engineState())).toBe('ready');
+  // resetKey chỉ hợp lệ khi active_key_lost.
+  const reset = await win.evaluate(() =>
+    (window as unknown as BridgeWindow).aidev.audit.resetKey('user_confirmed').then(
+      () => 'ok',
+      (e: unknown) => (e as { error?: { code?: string } }).error?.code,
+    ));
+  expect(reset).toBe('conflict');
+});
+
+test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong state() và mọi message main → renderer', async () => {
+  const win = await firstWindow();
+  const state = await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.state());
+  expect(Object.keys(state).sort()).toEqual(['activeKeyId', 'createdAt', 'keyCount', 'status']);
+  const sent = await app.evaluate(() => (globalThis as unknown as { __sent?: string[] }).__sent ?? []);
+  const seen = JSON.stringify(state) + sent.join('\n');
+  for (const form of KNOWN_FORMS) expect(seen).not.toContain(form);
+  // Log kỹ thuật của main cũng không chứa khoá.
+  const logs = fs.readdirSync(path.join(home, 'logs')).map((f) => fs.readFileSync(path.join(home, 'logs', f), 'utf8')).join('\n');
+  for (const form of KNOWN_FORMS) expect(logs).not.toContain(form);
+  expect(logs).toContain('"audit:keyring"');
 });
 
 test('T-16-01: ADR-001 — chỉ claude.exe trong vendor (Phase 1), chạy được', () => {
