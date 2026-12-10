@@ -10,5 +10,8 @@
     "placeholder": "Nhắn tin… (@ để chèn file, Enter gửi, Shift+Enter xuống dòng)",
     "send": "Gửi",
     "failed": "Không gửi được ({{code}})."
+  },
+  "mention": {
+    "label": "Gợi ý file"
   }
 }

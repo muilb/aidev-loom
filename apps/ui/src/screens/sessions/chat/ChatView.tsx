@@ -64,7 +64,7 @@ export function ChatView({ session }: { session: SessionDetail }) {
       <div className="ch-transcript">
         <ConversationTab sessionId={session.id} />
       </div>
-      <Composer sessionId={session.id} canSend={chatCanSend(session)} />
+      <Composer sessionId={session.id} canSend={chatCanSend(session)} projectId={session.projectId} />
     </div>
   );
 }

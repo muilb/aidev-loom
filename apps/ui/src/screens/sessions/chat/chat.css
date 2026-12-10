@@ -61,3 +61,28 @@
   width: 100%;
   color: var(--danger);
 }
+
+/* Gợi ý `@` (F04 R4). */
+.ch-mention {
+  flex-basis: 100%;
+  order: -1;
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ch-mention-item {
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+.ch-mention-item[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
