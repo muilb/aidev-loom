@@ -110,8 +110,35 @@ async function withProbe(run: () => Promise<void>): Promise<void> {
   }
 }
 
+/** Engine điền `stateReason` / `resumable` vào node của cây (F16 R20): không cần `session.get`. */
+function engineWithTreeFields() {
+  const engine = createFakeEngine();
+  const withFields = (n: SessionNode, stateReason: SessionNode['stateReason'], resumable: boolean): SessionNode => ({ ...n, stateReason, resumable });
+  engine.handle('session.tree', () => ({
+    chats: 0,
+    loose: {
+      roots: [
+        withFields(node(ID(1), 'failed'), 'interrupted', true),
+        { ...node(ID(9), 'running'), childCount: 1, children: [{ ...node(ID(2), 'failed'), stateReason: 'interrupted', resumable: true }] },
+        withFields(node(ID(3), 'failed'), 'step_failed', true),
+        withFields(node(ID(4), 'failed'), 'interrupted', false),
+      ],
+      nextCursor: null,
+    },
+    projects: [],
+  }));
+  return engine;
+}
+
 describe('F16 R20: banner session gián đoạn', () => {
-  it('chỉ đếm session failed + interrupted + resumable (cả session con)', async () => {
+  it('đếm từ cây đã tải (SessionNode.stateReason + resumable), không gọi session.get từng session', async () => {
+    const engine = engineWithTreeFields();
+    expect(await findInterrupted(engine)).toEqual([ID(1), ID(2)]);
+    expect(engine.calls.map((c) => c.name)).toEqual(['session.tree']);
+  });
+
+
+  it('node chưa có stateReason / resumable (engine cũ) → dự phòng session.get; chỉ đếm failed + interrupted + resumable (cả con)', async () => {
     expect(await findInterrupted(engineWith([1, 2]))).toEqual([ID(1), ID(2)]);
     expect(await findInterrupted(engineWith([]))).toEqual([]);
     expect(await findInterrupted(createFakeEngine())).toEqual([]);

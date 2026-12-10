@@ -1,8 +1,9 @@
 // Banner "N session bị gián đoạn khi thoát app" khi mở app (F16 R20). Không tự chạy lại (01 §7.2).
 // Phase 1 chỉ có nút Xem; "Chạy tiếp tất cả" / "Tiếp tục tất cả" (R18 paused) từ Phase 2 cùng F03 R1.
 //
-// Contract hiện chưa có query riêng: lấy session `failed` từ `session.tree({filter: 'failed'})` (trang đầu) rồi
-// `session.get` từng cái để đọc `stateReason = interrupted` + `resumable` (SessionNode không có hai trường này).
+// Đếm từ cây session đã tải (`session.tree({filter: 'failed'})`, trang đầu): `SessionNode.stateReason = interrupted` +
+// `resumable`, không gọi `session.get` từng session. Cây phân trang 50 gốc mỗi thư mục (F01 R11) nên N có thể thiếu.
+// Node chưa có hai trường đó (engine cũ, contract: "vắng = client tự gọi session.get") → mới gọi `session.get` cho node đó.
 import type { SessionNode, SessionTree } from '@aidev/contracts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,27 +11,34 @@ import { useEngine } from '../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../engine/transport.ts';
 import { useShell } from './context.tsx';
 
+type FailedNode = Pick<SessionNode, 'id' | 'state' | 'stateReason' | 'resumable'>;
+
 /** Lệnh màn Sessions đăng ký (`useShortcutCommand`) để lọc "Lỗi" khi bấm Xem với nhiều session. */
 export const CMD_SESSIONS_SHOW_FAILED = 'sessions.showFailed';
-/** Giới hạn số `session.get` lúc mở app. */
+/** Số session `failed` xét tối đa lúc mở app (giới hạn cả lần gọi `session.get` dự phòng). */
 export const INTERRUPTED_SCAN_MAX = 100;
 
-function failedIds(tree: SessionTree): string[] {
-  const nodes: SessionNode[] = [...tree.loose.roots, ...tree.projects.flatMap((p) => p.roots)];
-  const ids: string[] = [];
-  for (const n of nodes) {
-    if (n.state === 'failed') ids.push(n.id);
-    for (const c of n.children ?? []) if (c.state === 'failed') ids.push(c.id);
+function failedNodes(tree: SessionTree): FailedNode[] {
+  const nodes: FailedNode[] = [];
+  for (const n of [...tree.loose.roots, ...tree.projects.flatMap((p) => p.roots)]) {
+    if (n.state === 'failed') nodes.push(n);
+    for (const c of n.children ?? []) if (c.state === 'failed') nodes.push(c);
   }
-  return ids.slice(0, INTERRUPTED_SCAN_MAX);
+  return nodes.slice(0, INTERRUPTED_SCAN_MAX);
 }
 
 /** Id các session `interrupted` còn chạy tiếp được. Lỗi đọc → không có banner (không chặn mở app). */
 export async function findInterrupted(engine: EngineTransport): Promise<string[]> {
   try {
-    const ids = failedIds(await engine.call('session.tree', { filter: 'failed' }));
-    const details = await Promise.all(ids.map((sessionId) => engine.call('session.get', { sessionId }).catch(() => null)));
-    return details.flatMap((d) => (d && d.state === 'failed' && d.stateReason === 'interrupted' && d.resumable ? [d.id] : []));
+    const nodes = failedNodes(await engine.call('session.tree', { filter: 'failed' }));
+    const checked = await Promise.all(
+      nodes.map((n) =>
+        n.stateReason !== undefined && n.resumable !== undefined
+          ? n
+          : engine.call('session.get', { sessionId: n.id }).catch(() => null),
+      ),
+    );
+    return checked.flatMap((d) => (d && d.state === 'failed' && d.stateReason === 'interrupted' && d.resumable ? [d.id] : []));
   } catch {
     return [];
   }
