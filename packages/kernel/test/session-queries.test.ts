@@ -1,8 +1,10 @@
 // T-03-04: `session.get`, `session.transcript` (trang ≤ 200, mới nhất trước, cursor đi lùi), `session.events` (INV-11).
+import fs from 'node:fs';
+import path from 'node:path';
 import type { DomainEventView, SessionDetail, TranscriptEntry } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { latestStepRun } from '../src/runner/index.ts';
-import { openTranscript } from '../src/runner/transcript.ts';
+import { transcriptFile } from '../src/runner/transcript.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 
 let ch: ChatHarness;
@@ -18,9 +20,12 @@ async function chatWithTranscript(turns: number, per: number): Promise<{ id: str
   await ch.settle();
   const sr = latestStepRun(ch.db, s.id, 'chat');
   if (!sr) throw new Error('không có step run');
+  // Một lần ghi mỗi tệp lượt (đúng định dạng dòng `{ts, item}` của writer): 10 000 lần append riêng chậm trên Windows.
   for (let t = 2; t <= turns + 1; t++) {
-    const w = openTranscript(ch.rt.home, s.id, sr.id, t);
-    for (let i = 0; i < per; i++) w.append({ type: 'text', text: `t${t}-${i}` }, 1000 * t + i);
+    const file = transcriptFile(ch.rt.home, s.id, sr.id, t);
+    const lines = Array.from({ length: per }, (_, i) => JSON.stringify({ ts: 1000 * t + i, item: { type: 'text', text: `t${t}-${i}` } }));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${lines.join('\n')}\n`, 'utf8');
   }
   return { id: s.id, stepRunId: sr.id };
 }
@@ -96,5 +101,5 @@ describe('kernel — query xem session (T-03-04)', () => {
     const next = await events({ sessionId: id, limit: 500, cursor: ev.nextCursor });
     expect(next.items[0]?.id).toBeGreaterThan(ev.items.at(-1)?.id ?? Infinity);
     await expect(events({ sessionId: id, cursor: 'abc' })).rejects.toMatchObject({ error: { code: 'invalid_input' } });
-  });
+  }, 30_000); // dựng 10 000 event + 10 000 mục transcript tốn vài giây trên máy tải nặng; ngưỡng đo NFR-01 vẫn 500 ms
 });
