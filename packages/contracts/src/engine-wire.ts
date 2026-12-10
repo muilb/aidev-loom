@@ -17,8 +17,15 @@ export const EngineInitSchema = z.strictObject({
   forkedAt: z.number().int().nonnegative(),
   /** `null` = `safeStorage` không khả dụng (`unavailable`): engine không ghi event (F13 R4b). */
   keyring: AuditKeyringSchema.nullable(),
+  /**
+   * `app.getPreferredSystemLanguages()` của main, theo thứ tự ưu tiên (F12 plan §3, R13): settings chọn ngôn ngữ
+   * mặc định (vi / ja, khác → vi). Thiếu → `[]` (main cũ, headless).
+   */
+  systemLanguages: z.array(z.string()).max(32).default([]),
 });
-export type EngineInit = z.infer<typeof EngineInitSchema>;
+/** Thông điệp main gửi (`systemLanguages` có thể bỏ). Engine parse ra `EngineInitParsed`, luôn có mảng. */
+export type EngineInit = z.input<typeof EngineInitSchema>;
+export type EngineInitParsed = z.output<typeof EngineInitSchema>;
 
 /** main → engine sau init. `confirmReset` = người dùng đã bấm "Tạo khoá mới" (lý do ghi vào `key_reset`). */
 export const MainControlSchema = z.discriminatedUnion('type', [

@@ -12,7 +12,10 @@ import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
-import { createMainWindow } from './window.ts';
+import { IPC } from '../shared/ipc.ts';
+import { focusMainWindow } from './focus-main.ts';
+import { createSessionWindows } from './session-window.ts';
+import { createMainWindow, createSessionWindow } from './window.ts';
 
 const T0 = Date.now();
 const OUT_DIR = __dirname;
@@ -59,8 +62,20 @@ async function onReady(): Promise<void> {
     log,
   });
   auditKeys.connect(engine);
-  const hub = installBridge({ ipcMain, engine, pickFolder, audit: auditKeys, log });
+  const preload = path.join(OUT_DIR, 'preload.cjs');
+  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
+  const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
   let mainWindow: BrowserWindow | null = null;
+  const hub = installBridge({
+    ipcMain,
+    engine,
+    pickFolder,
+    audit: auditKeys,
+    openSession: (id) => sessionWindows.open(id),
+    // Cửa sổ phụ → cửa sổ chính + điều hướng (F16 R7/R8).
+    focusMain: (target) => focusMainWindow(mainWindow, target, IPC.navigate),
+    log,
+  });
   // Đóng / thoát / khay (F16 R17–R21, T-16-10).
   const controls = installShellControls({ engine, hub, mainWindow: () => mainWindow, userData: app.getPath('userData'), log });
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome, controls);
@@ -87,7 +102,7 @@ async function onReady(): Promise<void> {
     })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
-  const win = createMainWindow(path.join(OUT_DIR, 'preload.cjs'), app.isPackaged, log);
+  const win = createMainWindow(preload, app.isPackaged, log);
   mainWindow = win;
   // R17: ✕ / Alt+F4 → khay khi còn session chạy; lifecycle tự quyết (async) nên luôn chặn trước khi chưa thoát.
   win.on('close', (e) => {
