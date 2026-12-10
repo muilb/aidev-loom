@@ -57,9 +57,8 @@ export async function restoreLayout(engine: EngineTransport, fallback?: ScreenId
 }
 
 function useLayoutSaver(engine: EngineTransport, saved: UiSettings | null, initial: ShellState) {
-  const prev = useRef(saved);
   // Bố cục vừa khôi phục coi như đã lưu: không ghi lại khi chưa đổi gì.
-  const lastJson = useRef<string | null>(saved ? JSON.stringify(uiPatchFromState(initial, saved)) : null);
+  const lastJson = useRef<string | null>(saved ? JSON.stringify(uiPatchFromState(initial)) : null);
   const pending = useRef<ShellState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -68,14 +67,12 @@ function useLayoutSaver(engine: EngineTransport, saved: UiSettings | null, initi
     const state = pending.current;
     pending.current = null;
     if (!state) return;
-    const ui = uiPatchFromState(state, prev.current);
+    const ui = uiPatchFromState(state);
     const json = JSON.stringify(ui);
     if (json === lastJson.current) return;
     lastJson.current = json;
     engine.call('settings.update', { ui }).then(
-      (s) => {
-        prev.current = s.ui;
-      },
+      () => undefined,
       () => {
         // Engine chưa hỗ trợ / lỗi ghi: lần đổi sau ghi lại.
         lastJson.current = null;

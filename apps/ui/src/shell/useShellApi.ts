@@ -42,6 +42,7 @@ export function useShellApi(state: ShellState, dispatch: (action: ShellAction) =
         dispatch({ type: 'navigate', screen, objectId });
       },
       selectProject: (projectId) => dispatch({ type: 'selectProject', projectId }),
+      setExtra: (patch) => dispatch({ type: 'setExtra', patch }),
       toggleSidebar: (hidden) => {
         if (overlay) setOverlayOpen((open) => (hidden === undefined ? !open : !hidden));
         else dispatch({ type: 'toggleSidebar', hidden });

@@ -1,6 +1,6 @@
 // Lưu / khôi phục bố cục (F16 §6, R3, R4, R10; AC-16-07): trạng thái khung ↔ nhóm `ui.*` của `settings`.
-// Khung chỉ ghi phần của mình: `lastScreen`, `selectedProjectId`, `sidebar`, `sessions`, `projects`, `settings`.
-// `collapsedProjects`, `lastWorkflow` do màn khác ghi — không gửi (patch theo khoá cấp một của `ui`).
+// Khung là nơi duy nhất ghi `lastScreen`, `selectedProjectId`, `sidebar` và object `ui.<màn>` (`sessions`, `projects`,
+// `settings`). `collapsedProjects`, `lastWorkflow` là khoá riêng của màn khác — khung không gửi.
 import { ScreenSchema, SettingsCategorySchema, type Screen, type UiSettings } from '@aidev/contracts';
 import { SCREEN_IDS, type ScreenId } from '../screens/registry.ts';
 import { clampSidebarWidth, initialShellState, type ShellState, type SidebarState } from './layout-state.ts';
@@ -27,14 +27,16 @@ export function stateFromSettings(ui: UiSettings): ShellState {
   if (ui.sessions.openSessionId) locations.sessions = ui.sessions.openSessionId;
   if (ui.projects.projectId) locations.projects = ui.projects.projectId;
   locations.settings = ui.settings.category;
-  return initialShellState(fromSettingsScreen(ui.lastScreen), { sidebar, locations, selectedProjectId: ui.selectedProjectId });
+  const extras = { sessions: { view: ui.sessions.view }, projects: { tab: ui.projects.tab } };
+  return initialShellState(fromSettingsScreen(ui.lastScreen), { sidebar, locations, selectedProjectId: ui.selectedProjectId, extras });
 }
 
 /**
- * Patch `ui.*` từ trạng thái khung. `prev` (giá trị đã lưu) giữ phần thuộc màn khác trong cùng object:
- * `sessions.view = 'chats'` (danh sách chat, F04) và `projects.tab` (F12 R23).
+ * Patch `ui.*` từ trạng thái khung — khung là nơi DUY NHẤT ghi `ui.<màn>`: id đối tượng (`useScreenLocation`) gộp
+ * với phần riêng của màn (`useScreenExtra`). `sessions.view` luôn khớp session đang mở: `chats` giữ nguyên, còn lại
+ * có session → `session`, không có → `empty`.
  */
-export function uiPatchFromState(state: ShellState, prev: UiSettings | null): UiPatch {
+export function uiPatchFromState(state: ShellState): UiPatch {
   const sidebar: UiPatch['sidebar'] = {};
   for (const id of SCREEN_IDS) {
     const s = state.sidebar[id];
@@ -46,8 +48,13 @@ export function uiPatchFromState(state: ShellState, prev: UiSettings | null): Ui
     lastScreen: toSettingsScreen(state.active),
     selectedProjectId: state.selectedProjectId,
     sidebar,
-    sessions: { view: openSessionId ? 'session' : prev?.sessions.view === 'chats' ? 'chats' : 'empty', openSessionId },
-    projects: { projectId: state.locations.projects ?? null, tab: prev?.projects.tab ?? 'overview' },
-    settings: { category: category.success ? category.data : (prev?.settings.category ?? 'general') },
+    sessions: { view: sessionsView(state.extras.sessions?.view, openSessionId), openSessionId },
+    projects: { projectId: state.locations.projects ?? null, tab: state.extras.projects?.tab ?? 'overview' },
+    settings: { category: category.success ? category.data : 'general' },
   };
+}
+
+function sessionsView(view: UiSettings['sessions']['view'] | undefined, openSessionId: string | null): UiSettings['sessions']['view'] {
+  if (view === 'chats') return 'chats';
+  return openSessionId ? 'session' : 'empty';
 }

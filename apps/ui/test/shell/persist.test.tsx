@@ -13,7 +13,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine, type FakeEngine } from '../../src/dev/fake-engine.ts';
 import { getScreen } from '../../src/screens/registry.ts';
-import { useScreenLocation, useShell } from '../../src/shell/context.tsx';
+import { useScreenExtra, useScreenLocation, useShell } from '../../src/shell/context.tsx';
 import { initialShellState, shellReducer } from '../../src/shell/layout-state.ts';
 import { SAVE_DEBOUNCE_MS } from '../../src/shell/PersistedShell.tsx';
 import { fromSettingsScreen, stateFromSettings, toSettingsScreen, uiPatchFromState } from '../../src/shell/persist.ts';
@@ -102,6 +102,7 @@ function engineWithStore() {
 function SessionsProbe() {
   const [loc, setLoc] = useScreenLocation();
   const shell = useShell();
+  const [tabs, setTab] = useScreenExtra('projects');
   return (
     <section>
       <output aria-label="open-session">{loc ?? 'empty'}</output>
@@ -110,6 +111,10 @@ function SessionsProbe() {
       </button>
       <button type="button" onClick={() => shell.toggleSidebar()}>
         toggle
+      </button>
+      <output aria-label="projects-tab">{tabs.tab ?? 'none'}</output>
+      <button type="button" onClick={() => setTab({ tab: 'agent' })}>
+        tab-agent
       </button>
     </section>
   );
@@ -143,8 +148,8 @@ describe('persist: ánh xạ khung ↔ ui.*', () => {
     s = shellReducer(s, { type: 'toggleSidebar', screen: 'projects', hidden: true });
     s = shellReducer(s, { type: 'navigate', screen: 'needsYou' });
     s = shellReducer(s, { type: 'selectProject', projectId: P1 });
-    const prev = { ...DEFAULTS.ui, projects: { projectId: null, tab: 'agent' as const } };
-    const patch = uiPatchFromState(s, prev);
+    s = shellReducer(s, { type: 'setExtra', patch: { projects: { tab: 'agent' } } });
+    const patch = uiPatchFromState(s);
     expect(patch).toEqual({
       lastScreen: 'needs-you',
       selectedProjectId: P1,
@@ -158,11 +163,17 @@ describe('persist: ánh xạ khung ↔ ui.*', () => {
     expect(back.selectedProjectId).toBe(P1);
     expect(back.locations).toMatchObject({ sessions: S1, settings: 'jev' });
     expect(back.sidebar.projects).toEqual({ width: 280, hidden: true });
+    expect(back.extras).toEqual({ sessions: { view: 'session' }, projects: { tab: 'agent' } });
   });
 
-  it('danh sách chat (view chats) của Sessions được giữ khi không mở session nào', () => {
-    const patch = uiPatchFromState(initialShellState(), { ...DEFAULTS.ui, sessions: { view: 'chats', openSessionId: null } });
-    expect(patch.sessions).toEqual({ view: 'chats', openSessionId: null });
+  it('sessions.view khớp session đang mở; chats giữ nguyên; setExtra không đổi gì thì giữ state', () => {
+    const chats = shellReducer(initialShellState(), { type: 'setExtra', patch: { sessions: { view: 'chats' } } });
+    expect(uiPatchFromState(chats).sessions).toEqual({ view: 'chats', openSessionId: null });
+    expect(shellReducer(chats, { type: 'setExtra', patch: { sessions: { view: 'chats' } } })).toBe(chats);
+    const stale = initialShellState('sessions', { extras: { sessions: { view: 'session' } } });
+    expect(uiPatchFromState(stale).sessions).toEqual({ view: 'empty', openSessionId: null });
+    const opened = shellReducer(initialShellState('sessions', { extras: { sessions: { view: 'empty' } } }), { type: 'navigate', screen: 'sessions', objectId: S1 });
+    expect(uiPatchFromState(opened).sessions).toEqual({ view: 'session', openSessionId: S1 });
   });
 });
 
@@ -195,6 +206,23 @@ describe('AC-16-07: đóng app khi đang mở session X → mở lại thấy X'
       store.sessions.delete(S1);
       await renderShellApp('vi', { engine: store.engine });
       expect(screen.getByRole('status', { name: 'open-session' }).textContent).toBe('empty');
+    });
+  });
+
+  it('R3: useScreenExtra — khung là nơi duy nhất ghi ui.projects, gộp tab với project đang mở', async () => {
+    const store = engineWithStore();
+    await store.engine.call('settings.update', { ui: { projects: { projectId: P1, tab: 'overview' } } });
+    // Không đọc được danh sách project → khung giữ nguyên P1.
+    store.engine.handle('projects.list', () => {
+      throw new ApiFailure(apiError('internal', 'projects'));
+    });
+    await withSessionsProbe(async () => {
+      await renderShellApp('vi', { engine: store.engine });
+      expect(screen.getByRole('status', { name: 'projects-tab' }).textContent).toBe('overview');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'tab-agent' }));
+      expect(screen.getByRole('status', { name: 'projects-tab' }).textContent).toBe('agent');
+      await waitSave();
+      expect(store.settings().ui.projects).toEqual({ projectId: P1, tab: 'agent' });
     });
   });
 
