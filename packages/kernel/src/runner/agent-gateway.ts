@@ -39,7 +39,19 @@ function failed(code: Failed['code'], message: string, agent: AgentChoice | null
 export function emptyDir(home: string): string {
   const dir = path.join(home, 'empty');
   fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  return realCwd(dir);
+}
+
+/**
+ * cwd thật của agent (F06 R17): `realpath.native` — tên 8.3 / junction làm SDK không tìm lại được phiên khi resume.
+ * Không tồn tại / không đọc được → giữ nguyên (provider báo lỗi cwd).
+ */
+export function realCwd(p: string): string {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return p;
+  }
 }
 
 /** Agent của lượt: chat đã đổi bằng `chat.setAgent` → agent đó; không thì kết quả resolve trong snapshot. */
@@ -118,7 +130,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   const profile = providerProfile(req.profile, d.project !== null);
   const toolGuard = guardFor(d, t, profile);
   return {
-    cwd: d.project?.path ?? emptyDir(d.rt.home),
+    cwd: d.project ? realCwd(d.project.path) : emptyDir(d.rt.home),
     prompt: req.prompt,
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
