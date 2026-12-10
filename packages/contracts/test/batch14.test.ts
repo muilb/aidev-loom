@@ -1,13 +1,28 @@
 // Contract đợt 14 (spec #88): 02 §5 `session_not_found`, F12 R2 / R2b `project.trustInfo`, 01 §11 `diagnostics.export`.
 import { describe, expect, it } from 'vitest';
 import {
-  AGENT_ERROR_CODES, agentError, ENGINE_COMMANDS, ENGINE_QUERIES, RETRYABLE_ERROR_CODES, classifyErrorText, TRUST_STATES,
+  AGENT_ERROR_CODES, agentError, APP_BUDGET_CAP, DEFAULT_CHAT_BUDGET, DEFAULT_ROLE_ASSIGNMENTS, ENGINE_COMMANDS, ENGINE_QUERIES,
+  RETRYABLE_ERROR_CODES, SCHEDULER_LIMITS, TREE_BUDGET_CAP, classifyErrorText, settingsView, TRUST_STATES, type AppSettings,
 } from '../src/index.ts';
 
 const PID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D4';
 const SHA = 'a'.repeat(40);
 const HASH = 'b'.repeat(64);
 const cmd = { kind: 'check.run', name: 'test', run: 'pnpm test', file: '.aidev/checks.yaml' } as const;
+
+/** Cài đặt hợp lệ tối thiểu (cùng giá trị mặc định 02 §14.1–14.2). */
+const defaults = (): AppSettings => ({
+  general: { language: 'vi', theme: 'system', notifications: true, iconLabels: false, closeAction: 'tray' },
+  limits: { maxParallel: SCHEDULER_LIMITS.defaultMaxParallel, maxPerProject: SCHEDULER_LIMITS.defaultMaxPerProject, providers: {} },
+  budget: { chat: { ...DEFAULT_CHAT_BUDGET }, session: { ...APP_BUDGET_CAP }, tree: { ...TREE_BUDGET_CAP } },
+  agents: { roles: {} },
+  security: { readScope: 'worktree' },
+  ui: {
+    lastScreen: 'sessions', selectedProjectId: null, sidebar: {}, collapsedProjects: [],
+    sessions: { view: 'empty', openSessionId: null }, projects: { projectId: null, tab: 'overview' },
+    settings: { category: 'general' }, lastWorkflow: {},
+  },
+});
 
 describe('contracts đợt 14', () => {
   it('AC-06-36: session_not_found là mã lỗi agent, không retryable; phân loại văn bản không bao giờ ra mã này', () => {
@@ -41,5 +56,18 @@ describe('contracts đợt 14', () => {
     expect(c.input.safeParse({ targetDir: dir, extra: 1 }).success).toBe(false);
     expect(c.output.safeParse({ path: `${dir}\\aidev-diagnostics-20261210T101500.zip`, bytes: 1024 }).success).toBe(true);
     expect(c.output.safeParse({ path: `${dir}\\a.zip`, bytes: -1 }).success).toBe(false);
+  });
+
+  it('AC-12-40: settings.update vá agents.roles theo vai trò (null = về mặc định); settings.get kèm agentDefaults + nguồn', () => {
+    const patch = ENGINE_COMMANDS['settings.update'].input;
+    const custom = { chain: [{ provider: 'fake', model: 'fake-large' }] };
+    expect(patch.parse({ agents: { roles: { assistant: null } } })).toEqual({ agents: { roles: { assistant: null } } });
+    expect(patch.safeParse({ agents: { roles: { reviewer: custom, assistant: null } } }).success).toBe(true);
+    expect(patch.safeParse({ agents: { roles: { lạ: null } } }).success).toBe(false);
+    const view = settingsView({ ...defaults(), agents: { roles: { assistant: custom } } });
+    expect(view.agentDefaults.roles).toEqual(DEFAULT_ROLE_ASSIGNMENTS);
+    expect(view.agentRoleSources).toEqual({ implementer: 'default', reviewer: 'default', planner: 'default', assistant: 'custom' });
+    expect(ENGINE_QUERIES['settings.get'].output.safeParse(view).success).toBe(true);
+    expect(ENGINE_QUERIES['settings.get'].output.safeParse({ ...view, agentRoleSources: { assistant: 'custom' } }).success).toBe(false);
   });
 });

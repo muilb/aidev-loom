@@ -1,7 +1,7 @@
 // Cài đặt app, hàng "Cần bạn", kiểm kết nối (F12 §6, F16 §6, T-04-07).
 import { z } from 'zod';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
-import { AppSettingsSchema, SettingsPatchSchema } from '../settings.ts';
+import { AppSettingsSchema, SettingsPatchSchema, SettingsViewSchema } from '../settings.ts';
 import { API_VERSION } from './envelope.ts';
 import { EmptyInputSchema, endpoint } from './endpoint.ts';
 
@@ -43,7 +43,8 @@ export const appCommands = {
 export const appQueries = {
   /** Kiểm kết nối renderer ↔ main ↔ engine (M0). */
   ping: endpoint(EmptyInputSchema, z.strictObject({ pong: z.literal(true), apiVersion: z.literal(API_VERSION) })),
-  'settings.get': endpoint(EmptyInputSchema, AppSettingsSchema),
+  /** F12 R6: kèm `agentDefaults` chỉ đọc + cờ mặc định / đã sửa theo vai trò. */
+  'settings.get': endpoint(EmptyInputSchema, SettingsViewSchema),
   /** Phase 1 luôn trả trang rỗng (chưa có approval). */
   'approvals.pending': endpoint(
     z.strictObject({ cursor: CursorSchema.optional(), limit: limitSchema(APPROVALS_PAGE_MAX, 50) }),
