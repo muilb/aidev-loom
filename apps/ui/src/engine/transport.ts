@@ -17,7 +17,26 @@ export interface AidevBridge extends EngineApi {
    * Cửa sổ phụ (F16 R12, T-16-11): "Mở trong cửa sổ mới" của một session. Main mở `index.html?window=session&sessionId=<id>`;
    * renderer ở chế độ đó chỉ vẽ khung chính của session + thanh trạng thái. Đã mở → đưa cửa sổ đó lên trước.
    */
-  window: { openSession(sessionId: string): void };
+  window: {
+    openSession(sessionId: string): void;
+    /**
+     * Từ cửa sổ phụ (F16 R7/R8): đưa cửa sổ chính lên trước (kể cả đang ẩn / thu nhỏ); có `target` thì cửa sổ chính
+     * nhận nó qua `onNavigate`. Target sai dạng → main bỏ qua cả lệnh.
+     */
+    focusMain(target?: NavigateTarget): void;
+    /** Cửa sổ chính nghe điều hướng từ main (target đã kiểm) rồi gọi `navigate(screen, location)`. Trả hàm huỷ. */
+    onNavigate(cb: (target: NavigateTarget) => void): () => void;
+  };
+}
+
+/**
+ * Đích điều hướng giữa cửa sổ (`focusMain` / `onNavigate`). `screen`: id màn trong `screens/registry.ts`
+ * (`^[a-z][A-Za-z0-9]{0,31}$`). `location`: tối đa 20 khoá `^[A-Za-z][A-Za-z0-9_]{0,31}$`, giá trị chuỗi (≤ 500 ký tự),
+ * số hữu hạn, boolean hoặc null — vd. `{ screen: 'sessions', location: { sessionId } }`.
+ */
+export interface NavigateTarget {
+  screen: string;
+  location?: Record<string, string | number | boolean | null>;
 }
 
 declare global {

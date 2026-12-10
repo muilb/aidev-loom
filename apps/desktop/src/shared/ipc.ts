@@ -14,6 +14,10 @@ export const IPC = {
   pickFolder: 'aidev:dialog.pickFolder',
   /** send(sessionId): mở cửa sổ phụ cho session (F16 R12, T-16-11). */
   openSession: 'aidev:window.openSession',
+  /** send(target?): đưa cửa sổ chính lên trước, rồi điều hướng (F16 R7/R8 từ cửa sổ phụ). */
+  focusMain: 'aidev:window.focusMain',
+  /** main → renderer cửa sổ chính: (target `{screen, location?}`). */
+  navigate: 'aidev:navigate',
 } as const;
 
 /** Kết quả `call` qua IPC: lỗi đi dạng dữ liệu vì instance `ApiFailure` mất class khi qua IPC / contextBridge. */

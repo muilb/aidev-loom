@@ -10,6 +10,8 @@ import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
+import { IPC } from '../shared/ipc.ts';
+import { focusMainWindow } from './focus-main.ts';
 import { createSessionWindows } from './session-window.ts';
 import { createMainWindow, createSessionWindow } from './window.ts';
 
@@ -53,7 +55,16 @@ async function onReady(): Promise<void> {
   const preload = path.join(OUT_DIR, 'preload.cjs');
   // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
   const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
-  const hub = installBridge({ ipcMain, engine, pickFolder, openSession: (id) => sessionWindows.open(id), log });
+  let mainWindow: BrowserWindow | null = null;
+  const hub = installBridge({
+    ipcMain,
+    engine,
+    pickFolder,
+    openSession: (id) => sessionWindows.open(id),
+    // Cửa sổ phụ → cửa sổ chính + điều hướng (F16 R7/R8).
+    focusMain: (target) => focusMainWindow(mainWindow, target, IPC.navigate),
+    log,
+  });
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
@@ -77,7 +88,8 @@ async function onReady(): Promise<void> {
     })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
-  createMainWindow(preload, app.isPackaged, log);
+  mainWindow = createMainWindow(preload, app.isPackaged, log);
+  mainWindow.on('closed', () => (mainWindow = null));
 }
 
 void app.whenReady().then(onReady);

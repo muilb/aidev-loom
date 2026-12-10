@@ -54,7 +54,37 @@ function openSession(sessionId: string): void {
   if (typeof sessionId === 'string') ipcRenderer.send(IPC.openSession, sessionId);
 }
 
+/** Từ cửa sổ phụ: đưa cửa sổ chính lên trước, rồi (nếu có `target`) cửa sổ chính nhận `onNavigate` (F16 R7/R8). */
+function focusMain(target?: unknown): void {
+  ipcRenderer.send(IPC.focusMain, target);
+}
+
+type NavigateListener = (target: unknown) => void;
+const navigateListeners = new Set<{ cb: NavigateListener }>();
+ipcRenderer.on(IPC.navigate, (_e, target: unknown) => {
+  for (const entry of [...navigateListeners]) {
+    try {
+      entry.cb(target);
+    } catch {
+      // Lỗi của một listener không chặn listener khác.
+    }
+  }
+});
+
+/** Cửa sổ chính nghe điều hướng do main gửi (target đã được main kiểm). Trả hàm huỷ. */
+function onNavigate(cb: NavigateListener): () => void {
+  if (typeof cb !== 'function') throw new TypeError('onNavigate(cb)');
+  const entry = { cb };
+  navigateListeners.add(entry);
+  return () => void navigateListeners.delete(entry);
+}
+
 contextBridge.exposeInMainWorld(
   'aidev',
-  Object.freeze({ call, subscribe, dialog: Object.freeze({ pickFolder }), window: Object.freeze({ openSession }) }),
+  Object.freeze({
+    call,
+    subscribe,
+    dialog: Object.freeze({ pickFolder }),
+    window: Object.freeze({ openSession, focusMain, onNavigate }),
+  }),
 );

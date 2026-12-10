@@ -32,9 +32,13 @@ type Bridge = {
   call(name: string, input: unknown): Promise<unknown>;
   subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
   dialog: { pickFolder(): Promise<string | null> };
-  window: { openSession(sessionId: string): void };
+  window: {
+    openSession(sessionId: string): void;
+    focusMain(target?: unknown): void;
+    onNavigate(cb: (target: unknown) => void): () => void;
+  };
 };
-type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[] };
+type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[]; __nav?: unknown[] };
 
 let app: ElectronApplication;
 let home: string;
@@ -71,9 +75,9 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
   expect(await win.evaluate(() => typeof (globalThis as { ipcRenderer?: unknown }).ipcRenderer)).toBe('undefined');
   const shape = await win.evaluate(() => {
     const a = (window as unknown as BridgeWindow).aidev;
-    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog) };
+    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog), window: Object.keys(a.window).sort() };
   });
-  expect(shape).toEqual({ keys: ['call', 'dialog', 'subscribe', 'window'], dialog: ['pickFolder'] });
+  expect(shape).toEqual({ keys: ['call', 'dialog', 'subscribe', 'window'], dialog: ['pickFolder'], window: ['focusMain', 'onNavigate', 'openSession'] });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {
@@ -166,6 +170,34 @@ test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; 
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([true]);
   await main.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
   await expect.poll(hubStats).toEqual(base);
+});
+
+test('AC-16-11: cửa sổ phụ gọi focusMain → cửa sổ chính hiện lại và nhận điều hướng; target sai bị bỏ qua (F16 R7/R8)', async () => {
+  const main = await firstWindow();
+  await main.evaluate(() => {
+    const w = window as unknown as BridgeWindow;
+    w.__nav = [];
+    w.__offs = [w.aidev.window.onNavigate((t) => w.__nav?.push(t))];
+  });
+  const pagePromise = app.waitForEvent('window');
+  await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
+  const second = await pagePromise;
+  await second.waitForLoadState('domcontentloaded');
+  // Cửa sổ chính bị thu nhỏ (giống người dùng làm việc ở cửa sổ phụ).
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('window=session'))?.minimize());
+  await second.evaluate(() => (window as unknown as BridgeWindow).aidev.window.focusMain({ screen: '../x' }));
+  const target = { screen: 'sessions', location: { sessionId: SESSION_ID } };
+  await second.evaluate((t) => (window as unknown as BridgeWindow).aidev.window.focusMain(t), target);
+  await expect.poll(() => main.evaluate(() => (window as unknown as BridgeWindow).__nav)).toEqual([target]);
+  const state = await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find((x) => !x.webContents.getURL().includes('window=session'));
+    return { visible: w?.isVisible(), minimized: w?.isMinimized() };
+  });
+  expect(state).toEqual({ visible: true, minimized: false });
+  // Cửa sổ phụ không nhận điều hướng (chỉ gửi tới cửa sổ chính).
+  expect(await second.evaluate(() => (window as unknown as BridgeWindow).__nav)).toBeUndefined();
+  await second.close();
+  await main.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
 });
 
 test('T-16-01: ADR-001 — chỉ claude.exe trong vendor (Phase 1), chạy được', () => {

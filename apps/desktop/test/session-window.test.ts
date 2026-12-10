@@ -75,6 +75,7 @@ describe('T-16-11 — cửa sổ phụ của session (F16 R12)', () => {
       engine: { call: vi.fn(), subscribe: () => () => undefined },
       pickFolder: async () => null,
       openSession,
+      focusMain: () => true,
       log,
     });
     ons.get(IPC.openSession)?.({ sender: { id: 1 }, senderFrame: { url: 'https://evil.example/' } }, S1);

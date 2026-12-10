@@ -103,6 +103,8 @@ export interface BridgeOptions {
   pickFolder(sender: WebContents): Promise<string | null>;
   /** Cửa sổ phụ của session (F16 R12); `false` = id không hợp lệ. */
   openSession(sessionId: unknown): boolean;
+  /** Đưa cửa sổ chính lên trước + điều hướng (focus-main.ts); `false` = target sai dạng. */
+  focusMain(target: unknown): boolean;
   log: Log;
 }
 
@@ -159,6 +161,9 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
   });
   opts.ipcMain.on(IPC.openSession, (e, sessionId: unknown) => {
     if (!isTrustedSender(e) || !opts.openSession(sessionId)) rejected(IPC.openSession);
+  });
+  opts.ipcMain.on(IPC.focusMain, (e, target: unknown) => {
+    if (!isTrustedSender(e) || !opts.focusMain(target)) rejected(IPC.focusMain);
   });
   return hub;
 }
