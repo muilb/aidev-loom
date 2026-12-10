@@ -32,8 +32,16 @@ export interface AuditKeys {
   resetKey(reason: unknown): Promise<AuditState>;
 }
 
-/** Lý do `key_reset` đi vào `MainControl.confirmReset` (contracts/engine-wire.ts): mã ngắn, không phải văn bản tự do. */
-export const RESET_REASON_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/** Độ dài tối đa của lý do `key_reset` (AC-12-42). */
+export const RESET_REASON_MAX = 500;
+
+/**
+ * Lý do `key_reset` (AC-12-42): văn bản tự do người dùng nhập, không rỗng sau khi bỏ khoảng trắng, tối đa
+ * {@link RESET_REASON_MAX} ký tự. Đi nguyên văn qua `MainControl.confirmReset` vào `key_reset.reason`.
+ */
+export function isResetReason(x: unknown): x is string {
+  return typeof x === 'string' && x.length <= RESET_REASON_MAX && x.trim().length > 0;
+}
 
 /**
  * Tệp khoá hỏng hẳn (không biết id khoá nào): engine nhận keyring giữ chỗ không có vật liệu → báo `active_key_lost`
@@ -117,7 +125,7 @@ class AuditKeysImpl implements AuditKeys {
 
   resetKey(reason: unknown): Promise<AuditState> {
     return this.serial(async () => {
-      if (typeof reason !== 'string' || !RESET_REASON_RE.test(reason)) {
+      if (!isResetReason(reason)) {
         throw new ApiFailure(apiError('invalid_input', 'Lý do tạo khoá mới không hợp lệ', { reason: 'reset_reason' }));
       }
       if (this.state().status !== 'active_key_lost') throw conflict('Chỉ tạo khoá mới khi khoá đang dùng đã mất', 'audit_state');

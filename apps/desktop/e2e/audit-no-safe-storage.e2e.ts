@@ -40,7 +40,7 @@ test('AC-13-09: không có safeStorage → no_safe_storage, engine unavailable, 
   const codes = await win.evaluate(async () => {
     const a = (window as unknown as { aidev: { audit: AuditBridge } }).aidev.audit;
     const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { error?: { code?: string } }).error?.code);
-    return [await code(a.rotateKey()), await code(a.resetKey('user_confirmed'))];
+    return [await code(a.rotateKey()), await code(a.resetKey('Máy không có safeStorage'))];
   });
   expect(codes).toEqual(['conflict', 'conflict']);
   expect(fs.existsSync(path.join(home, 'audit-keys.json'))).toBe(false);

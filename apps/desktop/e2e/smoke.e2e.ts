@@ -345,13 +345,18 @@ test('AC-12-35: audit.rotateKey → mã khoá mới, keyCount tăng 1; engine v�
   expect(after.activeKeyId).not.toBe(before.activeKeyId);
   expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.state())).toEqual(after);
   expect(await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.engineState())).toBe('ready');
-  // resetKey chỉ hợp lệ khi active_key_lost.
-  const reset = await win.evaluate(() =>
-    (window as unknown as BridgeWindow).aidev.audit.resetKey('user_confirmed').then(
-      () => 'ok',
-      (e: unknown) => (e as { error?: { code?: string } }).error?.code,
-    ));
-  expect(reset).toBe('conflict');
+  // AC-12-42: lý do là văn bản tự do qua bridge; rỗng sau trim / > 500 → invalid_input. resetKey chỉ hợp lệ khi
+  // active_key_lost → lý do hợp lệ ở trạng thái ok bị conflict.
+  const resets = await win.evaluate(async (long) => {
+    const a = (window as unknown as BridgeWindow).aidev.audit;
+    const code = (p: Promise<unknown>) =>
+      p.then(() => 'ok', (e: unknown) => {
+        const err = (e as { error?: { code?: string; reason?: string } }).error;
+        return `${err?.code}${err?.reason ? `/${err.reason}` : ''}`;
+      });
+    return [await code(a.resetKey('   ')), await code(a.resetKey(long)), await code(a.resetKey('Cài lại máy — tôi đồng ý tạo khoá mới'))];
+  }, 'x'.repeat(501));
+  expect(resets).toEqual(['invalid_input/reset_reason', 'invalid_input/reset_reason', 'conflict/audit_state']);
 });
 
 test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong state() và mọi message main → renderer', async () => {
