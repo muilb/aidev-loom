@@ -1,5 +1,21 @@
-// kernel/views/chat — view chat. Luồng A điền (docs/plans/phase1 README §4); làn 0 chỉ tạo sẵn để export và đăng ký.
+// kernel/views/chat — command / query riêng của chat (F04 §6): `chat.setAgent`, `chat.list`, `project.files` (gợi ý `@`).
+import { sessionEngine } from '../../runner/engine.ts';
 import type { KernelRouter } from '../../services.ts';
+import { runtimeOf } from '../../session/runtime.ts';
+import { projectFiles } from './files.ts';
+import { listChats } from './list.ts';
+import { setChatAgent } from './set-agent.ts';
 
-/** Đăng ký handler command / query của module (README §5). Chưa có handler nào ở làn 0. */
-export function registerChatViewHandlers(_router: KernelRouter): void {}
+export { projectFiles, splitPrefix } from './files.ts';
+export { CHAT_WORKFLOW_ID, listChats } from './list.ts';
+export { setChatAgent } from './set-agent.ts';
+
+/** Đăng ký handler command / query của module (README §5). `chat.list` chỉ cần DB; `chat.setAgent` cần runtime. */
+export function registerChatViewHandlers(router: KernelRouter): void {
+  router.handle('chat.list', (input) => listChats(router.services, input));
+  const rt = runtimeOf(router.services);
+  const engine = sessionEngine(router);
+  if (!rt || !engine) return;
+  router.handle('chat.setAgent', (input) => setChatAgent(engine, router.services, rt, input));
+  router.handle('project.files', (input) => projectFiles(rt, input));
+}
