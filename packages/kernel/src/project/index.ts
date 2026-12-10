@@ -1,13 +1,13 @@
 // kernel/project — đăng ký và quản lý project (F12 R1–R4, R22). Kiểm repo qua cổng `RepoInspector` (adapters/git),
 // đọc `.aidev/` ở commit cấu hình qua cổng `ConfigReader` (engine-host ghép `readConfigTree` + parse YAML).
-import type { ApiOutput, Project } from '@aidev/contracts';
+import type { ApiOutput, Project, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { listProjects, projectsHealth, removeProject, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, toProject } from './store.ts';
 import type { ConfigReader } from './trust-config.ts';
-import { grantTrust, refreshTrust } from './trust-flow.ts';
+import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
 
 export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts';
 export type { ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
@@ -34,6 +34,8 @@ export interface ProjectService {
   trust(projectId: string, configSha: string | null, commandsHash: string): Promise<Project>;
   /** Đọc lại commit cấu hình (F12 R2b: "mỗi lần đọc commit cấu hình … tạo session"); luồng tạo session gọi trước `assertTrusted`. */
   refreshTrust(projectId: string): Promise<Project>;
+  /** `project.trustInfo` (F12 R2, R2b): lệnh + hai hash ở commit cấu hình, chỉ git cục bộ. */
+  trustInfo(projectId: string): Promise<TrustInfo>;
   /** Project còn trong app; vắng → `not_found`. Luồng khác dùng khi tạo session (F02). */
   require(projectId: string): Project;
   get(projectId: string): Project | undefined;
@@ -66,6 +68,7 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     fetch,
     trust: (projectId, sha, hash) => grantTrust(services, store, deps.config, requireRow(projectId), sha, hash),
     refreshTrust: async (projectId) => toProject(await refreshTrust(services, store, deps.config, requireRow(projectId))),
+    trustInfo: (projectId) => trustInfo(services, store, deps.config, requireRow(projectId)),
     require: (id) => toProject(requireRow(id)),
     get: (id) => {
       const r = store.getActive(id);
@@ -88,4 +91,5 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   });
   router.handle('projects.list', () => listProjects(router.services, store));
   router.handle('projects.health', ({ projectId }) => projectsHealth(router.services, store, deps.repo, projectId));
+  router.handle('project.trustInfo', ({ projectId }) => svc.trustInfo(projectId));
 }
