@@ -39,5 +39,8 @@
     "more": "Tải thêm",
     "archived": "Đã lưu trữ",
     "loadFailed": "Không tải được danh sách chat ({{code}})."
+  },
+  "mention": {
+    "label": "Gợi ý file"
   }
 }
