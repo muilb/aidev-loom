@@ -1,5 +1,5 @@
 # F13 — Audit và lịch sử
-Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
+Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R4b, AC-13-09, AC-13-11 thêm mã lỗi `audit_unavailable`, Owner duyệt 2026-12-10)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
 
 ## 1. Mục tiêu
 Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong session nào; phát hiện được log bị sửa; xuất được để báo cáo.
@@ -25,6 +25,7 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 - R4. Xác minh: chạy nền, có tiến độ, huỷ được; kiểm tra toàn chuỗi theo lô (không tải hết vào bộ nhớ) qua mọi khoá trong keyring, kiểm tra neo; kết quả `ok` (kèm số event `macUnverified` khi khoá cũ không còn giải mã được) / `broken at <id>` kèm lý do (`hash_mismatch`, `mac_mismatch`, `key_mismatch`, `rotation_invalid`, `unknown_key`) / `truncated after <id>`.
 - R4b. Khoá audit (ADR-007):
   - `safeStorage` không khả dụng → không bao giờ lưu khoá rõ; engine không ghi event nên không chạy session; UI báo lỗi.
+  - Trong trường hợp trên và trường hợp `active_key_lost` dưới đây, mọi command cần ghi event (tạo / tiếp tục session, quyết định duyệt…) trả lỗi API `audit_unavailable` với `reason: 'no_safe_storage'` hoặc `'active_key_lost'` (02 §13); UI dẫn tới Settings › Bảo mật (với `active_key_lost`: nút "Tạo khoá mới"). Query (xem Audit, verify, xuất) vẫn chạy.
   - Khoá đang dùng không giải mã được (`active_key_lost`: blob hỏng, mất `Local State`, đổi user/máy) → không ghi đè tệp khoá; engine ngừng ghi event tới khi người dùng xác nhận "Tạo khoá mới"; sau đó ghi `key_reset` ký bằng khoá mới, đoạn cũ chỉ còn kiểm được hash.
   - Xoay khoá chỉ khi người dùng bấm "Xoay khoá audit" (Settings › Bảo mật); không xoay định kỳ ở v1.
   - File neo `logs/audit-anchors.log` chưa ký ở v1 (mức A: process cùng user lấy được khoá).
@@ -66,9 +67,9 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 - AC-13-06: Không event nào có payload > 8 KB; transcript không nằm trong `events`.
 - AC-13-07: State session và event tương ứng luôn cùng commit (test giả lập lỗi giữa chừng: cả hai cùng rollback — INV-03).
 - AC-13-08: Mỗi bản ghi `decisions` có đúng một event `decision_made` hoặc `decision_escalated` tương ứng (INV-16); báo cáo usage Jev khớp tổng bảng `decisions`.
-- AC-13-09: Máy không có `safeStorage` (giả lập) → không session nào chạy được, UI báo lỗi khoá audit, không có tệp khoá ở dạng rõ trên đĩa.
+- AC-13-09: Máy không có `safeStorage` (giả lập) → không session nào chạy được (`session.create` trả `audit_unavailable`, `reason: 'no_safe_storage'`), UI báo lỗi khoá audit, không có tệp khoá ở dạng rõ trên đĩa.
 - AC-13-10: Xoay khoá giữa 2 đoạn event → có event `key_rotated` (ký bằng khoá cũ, `proof` bằng khoá mới); verify `ok` qua cả hai khoá.
-- AC-13-11: Khoá đang dùng không giải mã được → engine ngừng ghi event, không ghi đè tệp khoá; người dùng xác nhận "Tạo khoá mới" → có `key_reset`; verify `ok` kèm số event `macUnverified` đúng bằng số event của đoạn cũ.
+- AC-13-11: Khoá đang dùng không giải mã được → engine ngừng ghi event (`session.create` trả `audit_unavailable`, `reason: 'active_key_lost'`; `audit.list` vẫn chạy), không ghi đè tệp khoá; người dùng xác nhận "Tạo khoá mới" → có `key_reset`; verify `ok` kèm số event `macUnverified` đúng bằng số event của đoạn cũ.
 - AC-13-12: Verify 1 000 000 event chạy nền, có tiến độ, huỷ được giữa chừng; bộ nhớ engine tăng < 100 MB.
 - AC-13-13: Tăng budget khi chat chạm trần (F04 R9) và khi resume với budget mới → mỗi lần một event `budget_changed` `actor=user` đúng `from` / `to`; xuất JSONL kèm transcript → có event `audit_exported` `includeTranscripts: true`.
 - AC-13-14: Báo cáo usage có lượt Claude và Codex → cột chi phí của Codex hiện "—", tổng chi phí ghi "chưa gồm N lượt".
