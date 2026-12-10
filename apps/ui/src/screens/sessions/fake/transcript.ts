@@ -1,7 +1,6 @@
 // Dữ liệu giả cho màn Sessions (engine giả, dev + test). Chỉ sinh dữ liệu đúng schema `@aidev/contracts`;
 // handler phân trang theo đúng hợp đồng `session.transcript` (không cursor = trang mới nhất, `nextCursor` = cũ hơn).
-import type { FakeEngine } from '../../../dev/fake-engine.ts';
-import type { AgentChoice, Id, TranscriptEntry } from '@aidev/contracts';
+import type { AgentChoice, ApiOutput, ApiParsedInput, Id, TranscriptEntry } from '@aidev/contracts';
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -47,7 +46,12 @@ export function fakeTranscript(sessionId: Id, turns: number): TranscriptEntry[] 
  * Handler `session.transcript` trên một kho mục theo session. Cursor = chỉ số (mờ với client) của mục đầu trang
  * vừa trả; trang tiếp là các mục trước đó.
  */
-export function registerFakeTranscript(engine: FakeEngine, store: Map<Id, TranscriptEntry[]>): void {
+/** Phần của engine giả cần ở đây (không import `dev/fake-engine.ts`: file đó gọi hàm này cho `createDevEngine`). */
+export interface TranscriptHandlerHost {
+  handle(name: 'session.transcript', fn: (input: ApiParsedInput<'session.transcript'>) => ApiOutput<'session.transcript'>): void;
+}
+
+export function registerFakeTranscript(engine: TranscriptHandlerHost, store: Map<Id, TranscriptEntry[]>): void {
   engine.handle('session.transcript', ({ sessionId, cursor, limit }) => {
     const all = store.get(sessionId) ?? [];
     const end = cursor === undefined ? all.length : Number(cursor.slice(2));

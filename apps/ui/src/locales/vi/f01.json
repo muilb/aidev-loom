@@ -80,5 +80,8 @@
   "search": {
     "label": "Tìm session",
     "placeholder": "Tìm theo tiêu đề, yêu cầu, workflow…"
+  },
+  "screen": {
+    "empty": "Chọn một session hoặc Chats ở sidebar."
   }
 }

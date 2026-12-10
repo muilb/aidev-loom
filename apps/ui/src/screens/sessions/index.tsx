@@ -1,7 +1,88 @@
-// Màn Sessions — giữ chỗ (T-16-03). Luồng C2 điền (F01, F03, F04).
-import { ScreenPlaceholder } from '../../components/ScreenPlaceholder.tsx';
-import { tKey } from '../../i18n/keys.ts';
+// Màn Sessions (F01 sidebar cây, F03 khung một session, F04 chat + danh sách Chats) gắn vào khung F16 (C1):
+// - sidebar: `<ScreenSidebar>` chứa `SessionSidebar` (ô tìm có `data-sidebar-search` cho Ctrl+F);
+// - session đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.sessions.openSessionId`);
+// - lệnh khung: `sessions.showRunning` (bấm Slot, F16 R7) → lọc Đang chạy; `sessions.showFailed` (banner gián đoạn,
+//   F16 R20) → lọc Thất bại.
+import type { Id, SessionNode, TreeFilter } from '@aidev/contracts';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScreenSidebar, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
+import { ChatsList } from './chats/ChatsList.tsx';
+import { SessionSidebar } from './tree/SessionSidebar.tsx';
+import { useChatsView } from './useChatsView.ts';
+import { SessionView } from './view/SessionView.tsx';
+
+// Id lệnh khung (StatusBar / InterruptedBanner của C1); viết lại ở đây để màn không import component của khung.
+const CMD_SESSIONS_SHOW_RUNNING = 'sessions.showRunning';
+const CMD_SESSIONS_SHOW_FAILED = 'sessions.showFailed';
+
+interface WindowBridge {
+  aidev?: { window?: { openSession?: (sessionId: string) => unknown } };
+}
+
+/** "Mở trong cửa sổ mới" (F01 R8, F16 R12): chỉ khi bridge Electron có `window.openSession` (engine giả thì không). */
+function openInWindowFn(): ((node: SessionNode) => void) | undefined {
+  const open = (globalThis as WindowBridge).aidev?.window?.openSession;
+  return open ? (node) => void open(node.id) : undefined;
+}
 
 export default function SessionsScreen() {
-  return <ScreenPlaceholder titleKey={tKey('f16:screen.sessions')} kind="building" />;
+  const { t } = useTranslation('f01');
+  const shell = useShell();
+  const [sessionId, setSessionId] = useScreenLocation();
+  const [chatsView, setChatsView] = useChatsView();
+  const [filter, setFilter] = useState<TreeFilter>('all');
+
+  const showFilter = (f: TreeFilter) => {
+    setFilter(f);
+    shell.navigate('sessions');
+  };
+  useShortcutCommand(CMD_SESSIONS_SHOW_RUNNING, () => showFilter('running'));
+  useShortcutCommand(CMD_SESSIONS_SHOW_FAILED, () => showFilter('failed'));
+
+  const openSession = (id: Id) => {
+    setChatsView(false);
+    setSessionId(id);
+  };
+
+  return (
+    <>
+      <ScreenSidebar>
+        <SessionSidebar
+          filter={filter}
+          onFilterChange={setFilter}
+          selectedSessionId={sessionId}
+          chatsSelected={sessionId === null && chatsView}
+          onOpenSession={(node, projectId) => {
+            if (projectId !== null) shell.selectProject(projectId);
+            openSession(node.id);
+          }}
+          onOpenChats={() => {
+            setSessionId(null);
+            setChatsView(true);
+          }}
+          onSelectProject={(projectId) => shell.selectProject(projectId)}
+          // Hộp thoại Session mới (F02) do luồng D đăng ký lệnh `session.new` (Ctrl+N).
+          onNewSession={(projectId) => {
+            if (projectId !== null) shell.selectProject(projectId);
+            shell.runCommand('session.new');
+          }}
+          // Luồng thêm project (F12 R1, T-01-06) chưa có: mở màn Projects.
+          onAddProject={() => shell.navigate('projects', null)}
+          onOpenProjectSettings={(projectId) => shell.navigate('projects', projectId)}
+          onOpenInNewWindow={openInWindowFn()}
+        />
+      </ScreenSidebar>
+      {sessionId !== null ? (
+        <SessionView sessionId={sessionId} />
+      ) : chatsView ? (
+        <ChatsList onOpen={openSession} />
+      ) : (
+        <section className="ss-empty" aria-labelledby="sessions-empty-title">
+          <h1 id="sessions-empty-title">{t('f16:screen.sessions')}</h1>
+          <p>{t('screen.empty')}</p>
+        </section>
+      )}
+    </>
+  );
 }

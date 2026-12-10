@@ -1,5 +1,5 @@
 // Sidebar màn Sessions (F01 R1, R7, R10, R11): tiêu đề "Sessions" + nút lọc + nút `+`, ô tìm (engine lọc), cây.
-// Khung (C1) đặt component này vào vùng sidebar và truyền hành động điều hướng.
+// Màn Sessions (index.tsx) đặt component này vào sidebar của khung (`<ScreenSidebar>`) và truyền hành động điều hướng.
 import { TreeFilterSchema, type Id, type SessionNode, type TreeFilter } from '@aidev/contracts';
 import { ToggleGroup } from 'radix-ui';
 import { useId, useState } from 'react';
@@ -19,7 +19,7 @@ const FILTER_LABEL: Record<TreeFilter, string> = {
   archived: tKey('f01:filter.archived'),
 };
 
-/** Id ô tìm — khung đặt focus vào đây khi bấm `Ctrl+F` (F16 R13 `sidebar.find`). */
+/** Id ô tìm; khung tìm ô này qua thuộc tính `data-sidebar-search` khi bấm `Ctrl+F` (F16 R13 `sidebar.find`). */
 export const SESSION_SEARCH_ID = 'session-search';
 
 export interface SessionSidebarProps {
@@ -33,11 +33,16 @@ export interface SessionSidebarProps {
   onAddProject(): void;
   onOpenProjectSettings(projectId: Id): void;
   onOpenInNewWindow?: (node: SessionNode) => void;
+  /** Bộ lọc do màn điều khiển (lệnh khung `sessions.showRunning` / `showFailed`); vắng = sidebar tự giữ. */
+  filter?: TreeFilter;
+  onFilterChange?: (f: TreeFilter) => void;
 }
 
 export function SessionSidebar(props: SessionSidebarProps) {
   const { t } = useTranslation('f01');
-  const [filter, setFilter] = useState<TreeFilter>('all');
+  const [ownFilter, setOwnFilter] = useState<TreeFilter>('all');
+  const filter = props.filter ?? ownFilter;
+  const setFilter = props.onFilterChange ?? setOwnFilter;
   const [query, setQuery] = useState('');
   const data = useSessionTree(filter, query);
   const { collapsed, toggle } = useCollapsedProjects();
@@ -69,6 +74,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
       </ToggleGroup.Root>
       <input
         id={SESSION_SEARCH_ID}
+        data-sidebar-search
         type="search"
         className="st-input ss-search"
         aria-label={t('search.label')}
