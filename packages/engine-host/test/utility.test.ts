@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { createEngineClient, type EngineStatus, EngineStatusSchema } from '@aidev/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   type ElectronPortLike, electronPortTransport, headlessKeyring, HeadlessError, type ParentPortLike, runUtilityProcess,
   startHeadless,
@@ -55,35 +55,45 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     const [enginePort, mainPort] = electronPair();
     const ring1 = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: KEY }] };
     send({ ...init(tempHome(), ring1), systemLanguages: ['ja-JP', 'vi-VN'] }, [enginePort]);
-    expect(statuses[0]).toMatchObject({ type: 'ready', apiVersion: 1, audit: 'ready', pid: process.pid });
+    await vi.waitFor(() => expect(statuses[0]).toMatchObject({ type: 'ready', apiVersion: 1, audit: 'ready', pid: process.pid }));
     const client = createEngineClient(electronPortTransport(mainPort) as never);
     await expect(client.call('ping', {})).resolves.toEqual({ pong: true, apiVersion: 1 });
     send({ type: 'keyring', keyring: null });
-    expect(statuses[1]).toEqual({ type: 'audit', audit: 'unavailable' });
+    await vi.waitFor(() => expect(statuses[1]).toEqual({ type: 'audit', audit: 'unavailable' }));
     send({ type: 'bogus' });
     send({ type: 'shutdown' });
-    expect(statuses.at(-1)).toEqual({ type: 'stopped' });
+    await vi.waitFor(() => expect(statuses.at(-1)).toEqual({ type: 'stopped' }));
     expect(exits).toEqual([0]);
   });
 
-  it('AC-13-09: init không có keyring → ready kèm audit unavailable (UI báo lỗi khoá audit)', () => {
+  it('T-04-07: init chờ tạo provider; shutdown tới trong lúc khởi động → xử lý sau ready, đúng thứ tự', async () => {
+    const { parent, statuses, send } = fakeParent();
+    const exits: number[] = [];
+    runUtilityProcess(parent, { exit: (c) => exits.push(c), engine: { dbFile: ':memory:', git: null } });
+    send(init(tempHome()), [electronPair()[0]]);
+    send({ type: 'shutdown' });
+    await vi.waitFor(() => expect(statuses.map((s) => s.type)).toEqual(['ready', 'stopped']));
+    expect(exits).toEqual([0]);
+  });
+
+  it('AC-13-09: init không có keyring → ready kèm audit unavailable (UI báo lỗi khoá audit)', async () => {
     const { parent, statuses, send } = fakeParent();
     runUtilityProcess(parent, { engine: { dbFile: ':memory:' } });
     send(init(tempHome()), [electronPair()[0]]);
-    expect(statuses).toEqual([expect.objectContaining({ type: 'ready', audit: 'unavailable' })]);
+    await vi.waitFor(() => expect(statuses).toEqual([expect.objectContaining({ type: 'ready', audit: 'unavailable' })]));
   });
 
-  it('init sai / thiếu port / store lỗi → fatal có mã, không lộ secret', () => {
+  it('init sai / thiếu port / store lỗi → fatal có mã, không lộ secret', async () => {
     const a = fakeParent();
     runUtilityProcess(a.parent);
     a.send({ type: 'init' }, []);
-    expect(a.statuses).toEqual([{ type: 'fatal', code: 'invalid_init', message: expect.any(String) }]);
+    await vi.waitFor(() => expect(a.statuses).toEqual([{ type: 'fatal', code: 'invalid_init', message: expect.any(String) }]));
     const b = fakeParent();
     runUtilityProcess(b.parent);
     const home = tempHome();
     fs.mkdirSync(path.join(home, 'aidev.db'));
     b.send(init(home), [electronPair()[0]]);
-    expect(b.statuses[0]).toMatchObject({ type: 'fatal', code: 'store_open_failed' });
+    await vi.waitFor(() => expect(b.statuses[0]).toMatchObject({ type: 'fatal', code: 'store_open_failed' }));
   });
 });
 
@@ -109,7 +119,7 @@ describe('engine-host headless (stdio, ADR-007 Quyết định 8)', () => {
     const input = new PassThrough();
     const output = new PassThrough();
     const errors: unknown[] = [];
-    const { done } = startHeadless({
+    const { done } = await startHeadless({
       aidevHome: tempHome(), env: { AIDEV_AUDIT_KEY_HEX: KEY }, input, output, onError: (e) => errors.push(e),
       engine: { dbFile: ':memory:' },
     });
