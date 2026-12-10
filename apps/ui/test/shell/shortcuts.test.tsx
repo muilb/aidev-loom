@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 // T-16-06: phím tắt toàn cục (F16 R13), vòng focus F6 / Shift+F6, lùi / tiến 50 mục (R9).
 import { GLOBAL_SHORTCUTS } from '@aidev/contracts';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createI18n } from '../../src/i18n/i18n.ts';
 import { getScreen } from '../../src/screens/registry.ts';
 import { ScreenSidebar, useScreenLocation, useShortcutCommand } from '../../src/shell/context.tsx';
 import { HISTORY_LIMIT, canGoBack, canGoForward, initialShellState, shellReducer } from '../../src/shell/layout-state.ts';
-import { Shell } from '../../src/shell/Shell.tsx';
 import { runGlobalAction } from '../../src/shell/useGlobalShortcuts.ts';
 import { installDomStubs, renderShellApp } from './helpers.tsx';
 
@@ -159,11 +156,7 @@ describe('Màn đăng ký lệnh, Ctrl+F (R13)', () => {
     const original = sessions.component;
     (sessions as { component: unknown }).component = ProbeScreen;
     try {
-      render(
-        <I18nextProvider i18n={createI18n('vi')}>
-          <Shell />
-        </I18nextProvider>,
-      );
+      renderShellApp('vi');
       const user = userEvent.setup();
       await user.keyboard('{Control>}n{/Control}');
       expect(screen.getByRole('status', { name: 'location' }).textContent).toBe('NEW');

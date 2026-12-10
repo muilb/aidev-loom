@@ -15,6 +15,26 @@
     "resize": "ドラッグしてサイドバーの幅を変更"
   },
   "statusBar": {
-    "label": "ステータスバー"
+    "label": "ステータスバー",
+    "slots": "▶ {{running}}/{{max}} 実行中 · {{queued}} 待機",
+    "slotsUnknown": "▶ —",
+    "slotsTitle": "使用中のスロット — セッションを開き、実行中で絞り込み",
+    "providersTitle": "プロバイダーのログイン状態 — 設定 › エージェントを開く",
+    "auth": {
+      "ok": "{{id}} OK",
+      "missing": "{{id}} 未ログイン",
+      "invalid": "{{id}} ログインエラー",
+      "unknown": "{{id}} 不明"
+    },
+    "rateLimited": "{{id}} 429 待機 ({{seconds}} 秒)",
+    "rateLimitTitle": "レート制限中のプロバイダー — 設定 › 制限を開く",
+    "jevOff": "Jev オフ",
+    "jevTitle": "Jev — 設定 › Jev を開く",
+    "isolation": "レベル {{level}}",
+    "isolationTitle": "分離レベル — 設定 › セキュリティを開く",
+    "noProject": "プロジェクト未選択",
+    "neverFetched": "未フェッチ",
+    "projectTitle": "選択中のプロジェクト — プロジェクトを開く",
+    "projectWarning": "要確認のプロジェクト"
   }
 }

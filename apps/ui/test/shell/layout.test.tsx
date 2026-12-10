@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 // T-16-05: bố cục 4 vùng, thanh icon + tooltip VI/JA, sidebar kéo rộng / ẩn nhớ theo màn, nhớ vị trí từng màn.
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { useState } from 'react';
-import { createI18n } from '../../src/i18n/i18n.ts';
 import { SCREENS, getScreen } from '../../src/screens/registry.ts';
 import { ScreenSidebar, useScreenLocation, useShell } from '../../src/shell/context.tsx';
 import {
@@ -18,7 +16,6 @@ import {
   shellReducer,
   sidebarOf,
 } from '../../src/shell/layout-state.ts';
-import { Shell } from '../../src/shell/Shell.tsx';
 import { installDomStubs, renderShellApp } from './helpers.tsx';
 
 beforeAll(installDomStubs);
@@ -166,17 +163,12 @@ function ProbeScreen() {
 
 describe('Gắn màn vào khung (F16 R4, R5)', () => {
   it('ScreenSidebar vào vùng sidebar; chuyển màn rồi quay lại còn nguyên vị trí và state cục bộ', async () => {
-    const i18n = createI18n('vi');
     const sessions = getScreen('sessions');
     const original = sessions.component;
     // Thay component màn Sessions bằng màn thử trong phạm vi test này.
     (sessions as { component: unknown }).component = ProbeScreen;
     try {
-      render(
-        <I18nextProvider i18n={i18n}>
-          <Shell />
-        </I18nextProvider>,
-      );
+      renderShellApp('vi');
       const user = userEvent.setup();
       const aside = screen.getByRole('complementary', { name: 'Sessions' });
       await user.click(within(aside).getByRole('button', { name: 'open-S42' }));

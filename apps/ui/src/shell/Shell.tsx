@@ -17,6 +17,7 @@ import {
   type ShellState,
 } from './layout-state.ts';
 import { SidebarResizer } from './SidebarResizer.tsx';
+import { StatusBar } from './status/StatusBar.tsx';
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
 import './shell.css';
 
@@ -71,7 +72,9 @@ export function Shell({ initialScreen, initialState, showIconLabels = false }: S
               <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
             ))}
           </main>
-          <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1} />
+          <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
+            <StatusBar />
+          </footer>
         </div>
       </Tooltip.Provider>
     </ShellContext.Provider>

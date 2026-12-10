@@ -181,3 +181,46 @@
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
+
+/* --- Mục thanh trạng thái (F16 R7) --- */
+.statusbar-list {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statusbar-item + .statusbar-item::before {
+  content: '│';
+  padding: 0 var(--space-1);
+  color: var(--border);
+}
+
+.statusbar-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.statusbar-button {
+  min-width: 0;
+  padding: 2px var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar-button:hover {
+  background: var(--surface-raised);
+}
+
+.statusbar-warn {
+  color: var(--warning);
+}
