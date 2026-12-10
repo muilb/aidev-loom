@@ -145,6 +145,29 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     b.engine()?.close();
   });
 
+  it('T-16-12: setKeyring → MainControl keyring tới engine, resolve với trạng thái audit engine báo lại', async () => {
+    const { link, events } = start();
+    await link.ready;
+    const keyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: 'ab'.repeat(32) }] };
+    await expect(link.setKeyring(keyring)).resolves.toBe('ready');
+    expect(link.audit()).toBe('ready');
+    await expect(link.setKeyring(null)).resolves.toBe('unavailable');
+    // Log không chứa vật liệu khoá.
+    expect(JSON.stringify(events)).not.toContain('ab'.repeat(32));
+    await link.stop();
+    await expect(link.setKeyring(keyring)).rejects.toThrow(/không chạy/);
+  });
+
+  it('T-16-12: engine thoát khi đang chờ setKeyring → reject', async () => {
+    const proc = processPair();
+    const link = linkEngine(proc.child, portPair([]).main, () => {});
+    proc.parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: 1, startupMs: 0, audit: 'unavailable' });
+    await link.ready;
+    const pending = link.setKeyring(null);
+    proc.child.exit(1);
+    await expect(pending).rejects.toThrow(/thoát/);
+  });
+
   it('T-16-02: engine không trả stopped trong hạn → kill', async () => {
     vi.useFakeTimers();
     try {
