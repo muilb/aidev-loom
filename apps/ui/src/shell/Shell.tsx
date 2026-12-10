@@ -6,8 +6,18 @@ import { useTranslation } from 'react-i18next';
 import { getScreen, type ScreenId } from '../screens/registry.ts';
 import { ScreenScope, ShellContext, type ShellApi } from './context.tsx';
 import { IconBar } from './IconBar.tsx';
-import { initialShellState, isSidebarVisible, shellReducer, sidebarOf, type ShellState } from './layout-state.ts';
+import {
+  canGoBack,
+  canGoForward,
+  initialShellState,
+  isSidebarVisible,
+  shellReducer,
+  sidebarOf,
+  type ShellAction,
+  type ShellState,
+} from './layout-state.ts';
 import { SidebarResizer } from './SidebarResizer.tsx';
+import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
 import './shell.css';
 
 export interface ShellProps {
@@ -24,18 +34,9 @@ export function Shell({ initialScreen, initialState, showIconLabels = false }: S
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(shellReducer, initialState ?? initialShellState(initialScreen));
   const targets = useSidebarTargets();
-
-  const api = useMemo<ShellApi>(
-    () => ({
-      state,
-      activeScreen: state.active,
-      selectedProjectId: state.selectedProjectId,
-      navigate: (screen, objectId) => dispatch({ type: 'navigate', screen, objectId }),
-      selectProject: (projectId) => dispatch({ type: 'selectProject', projectId }),
-      toggleSidebar: (hidden) => dispatch({ type: 'toggleSidebar', hidden }),
-    }),
-    [state],
-  );
+  const api = useShellApi(state, dispatch);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useGlobalShortcuts(rootRef, api);
 
   const active = getScreen(state.active);
   const sidebarVisible = isSidebarVisible(state);
@@ -44,13 +45,14 @@ export function Shell({ initialScreen, initialState, showIconLabels = false }: S
   return (
     <ShellContext.Provider value={api}>
       <Tooltip.Provider delayDuration={400}>
-        <div className="shell" data-sidebar={sidebarVisible ? 'visible' : 'hidden'}>
+        <div ref={rootRef} className="shell" data-sidebar={sidebarVisible ? 'visible' : 'hidden'}>
           <IconBar showLabels={showIconLabels} />
           <aside
             id={SIDEBAR_ID}
             className="shell-sidebar"
             aria-label={t(active.labelKey)}
             data-region="sidebar"
+            tabIndex={-1}
             hidden={!sidebarVisible}
             style={{ width: sidebar.width }}
           >
@@ -64,15 +66,55 @@ export function Shell({ initialScreen, initialState, showIconLabels = false }: S
           {sidebarVisible ? (
             <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
           ) : null}
-          <main className="shell-main" data-region="main">
+          <main className="shell-main" data-region="main" tabIndex={-1}>
             {state.visited.map((id) => (
               <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
             ))}
           </main>
-          <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" />
+          <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1} />
         </div>
       </Tooltip.Provider>
     </ShellContext.Provider>
+  );
+}
+
+type Dispatch = (action: ShellAction) => void;
+
+/** `ShellApi` cho context: hàm ổn định, đổi object khi state đổi. */
+function useShellApi(state: ShellState, dispatch: Dispatch): ShellApi {
+  const commands = useRef(new Map<string, Array<() => void>>());
+  const registerCommand = useCallback((id: string, run: () => void) => {
+    const list = commands.current.get(id) ?? [];
+    commands.current.set(id, [...list, run]);
+    return () => {
+      const cur = commands.current.get(id) ?? [];
+      commands.current.set(
+        id,
+        cur.filter((f) => f !== run),
+      );
+    };
+  }, []);
+  const runCommand = useCallback((id: string) => {
+    const run = commands.current.get(id)?.at(-1);
+    run?.();
+    return run !== undefined;
+  }, []);
+  return useMemo<ShellApi>(
+    () => ({
+      state,
+      activeScreen: state.active,
+      selectedProjectId: state.selectedProjectId,
+      canGoBack: canGoBack(state),
+      canGoForward: canGoForward(state),
+      navigate: (screen, objectId) => dispatch({ type: 'navigate', screen, objectId }),
+      selectProject: (projectId) => dispatch({ type: 'selectProject', projectId }),
+      toggleSidebar: (hidden) => dispatch({ type: 'toggleSidebar', hidden }),
+      back: () => dispatch({ type: 'back' }),
+      forward: () => dispatch({ type: 'forward' }),
+      registerCommand,
+      runCommand,
+    }),
+    [state, dispatch, registerCommand, runCommand],
   );
 }
 

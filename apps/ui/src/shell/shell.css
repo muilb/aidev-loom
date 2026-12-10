@@ -175,3 +175,9 @@
 .screen-placeholder p {
   color: var(--fg-muted);
 }
+
+/* Vùng nhận focus bằng F6 (NFR-09: thấy rõ). */
+[data-region]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

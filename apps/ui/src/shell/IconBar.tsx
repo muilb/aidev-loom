@@ -48,6 +48,7 @@ function IconButton({ screen, showLabel }: { screen: ScreenDef; showLabel: boole
           aria-current={active ? 'page' : undefined}
           aria-expanded={active && screen.hasSidebar ? isSidebarVisible(shell.state) : undefined}
           data-screen={screen.id}
+          data-region-focus={active ? '' : undefined}
           onClick={onClick}
         >
           <ScreenIcon screen={screen.id} />

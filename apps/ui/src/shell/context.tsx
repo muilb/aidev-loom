@@ -3,9 +3,12 @@
 //   - `<ScreenSidebar>…</ScreenSidebar>` (render ở bất kỳ đâu trong màn) → nội dung sidebar của màn đó;
 //   - `useScreenLocation()` / `useShell().navigate(màn, id)` → đối tượng đang mở (session, project…), khung nhớ theo
 //     màn (R4), ghi lịch sử lùi / tiến (R9) và lưu bố cục (R10);
-//   - `useShell().selectProject(id)` → project đang chọn (R5).
+//   - `useShell().selectProject(id)` → project đang chọn (R5);
+//   - `useShortcutCommand('session.new', fn)` → xử lý một phím toàn cục mà khung không tự làm (R13);
+//   - ô tìm trong sidebar gắn `data-sidebar-search` → `Ctrl+F` focus vào đó; vùng có phím riêng gắn
+//     `data-shortcut-scope="<scope>"` (scope trong `contracts/shortcuts.ts`).
 // Màn được giữ sống (ẩn) khi chuyển màn khác, nên state cục bộ của màn (cuộn, ô nhập, bộ lọc) còn nguyên (R4).
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ScreenId } from '../screens/registry.ts';
 import type { ShellState } from './layout-state.ts';
@@ -21,6 +24,18 @@ export interface ShellApi {
   selectProject(projectId: string | null): void;
   /** Ẩn / hiện sidebar của màn đang mở (R3); `hidden` vắng = đảo. */
   toggleSidebar(hidden?: boolean): void;
+  /** Lùi / tiến giữa các vị trí đã mở (R9). */
+  back(): void;
+  forward(): void;
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+  /**
+   * Đăng ký xử lý cho một hành động toàn cục mà khung không tự làm (vd. `session.new` → hộp thoại F02,
+   * `needsYou.openOldest`). Trả hàm huỷ. Đăng ký sau thắng đăng ký trước.
+   */
+  registerCommand(id: string, run: () => void): () => void;
+  /** Chạy hành động đã đăng ký; `false` nếu chưa ai đăng ký. */
+  runCommand(id: string): boolean;
 }
 
 export const ShellContext = createContext<ShellApi | null>(null);
@@ -62,6 +77,19 @@ export function useScreenLocation(): [string | null, (objectId: string | null) =
   const { screen } = useScreenScope('useScreenLocation()');
   const shell = useShell();
   return [shell.state.locations[screen] ?? null, (id) => shell.navigate(screen, id)];
+}
+
+/**
+ * Gắn xử lý cho một hành động toàn cục (id trong `contracts/shortcuts.ts`, vd. `session.new`) trong lúc component
+ * còn mount. Phím do khung bắt; component không tự nghe `keydown` cho phím toàn cục.
+ */
+export function useShortcutCommand(id: string, run: () => void): void {
+  const { registerCommand } = useShell();
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  useEffect(() => registerCommand(id, () => runRef.current()), [id, registerCommand]);
 }
 
 /** Nội dung sidebar của màn (R2 cột "Sidebar"). Render qua portal vào vùng sidebar của khung. */
