@@ -1,5 +1,6 @@
 // Trạng thái khung (F16 R1–R5, R9): màn đang mở, màn đã mở (giữ sống để nhớ vị trí, R4), sidebar theo màn (R3),
 // đối tượng đang mở của từng màn (R4), project đang chọn (R5) và lịch sử lùi / tiến (R9). Reducer thuần.
+import type { UiSettings } from '@aidev/contracts';
 import { DEFAULT_SCREEN, getScreen, type ScreenId } from '../screens/registry.ts';
 
 /** F16 R3: sidebar kéo rộng 200–480 px. */
@@ -22,6 +23,19 @@ export interface ShellLocation {
   objectId: string | null;
 }
 
+/**
+ * Phần vị trí riêng của từng màn, lưu trong `ui.<màn>` cùng id đối tượng (F16 §6). Khung là nơi DUY NHẤT ghi
+ * `ui.<màn>`; màn chỉ đặt phần này qua `useScreenExtra`. Thêm màn = thêm khoá ở đây + ánh xạ ở `persist.ts`.
+ */
+export interface ScreenExtraMap {
+  /** `chats` = danh sách chat (F04); `session` / `empty` khung tự suy từ session đang mở khi màn chưa đặt. */
+  sessions: { view: UiSettings['sessions']['view'] };
+  /** Tab chi tiết project (F12 R23). */
+  projects: { tab: UiSettings['projects']['tab'] };
+}
+export type ExtraScreen = keyof ScreenExtraMap;
+export type ScreenExtras = { [S in ExtraScreen]?: Partial<ScreenExtraMap[S]> };
+
 export interface ShellHistory {
   entries: ShellLocation[];
   index: number;
@@ -38,6 +52,8 @@ export interface ShellState {
   /** Project đang chọn (R5). */
   selectedProjectId: string | null;
   history: ShellHistory;
+  /** Phần vị trí riêng của màn ngoài đối tượng đang mở (lưu cùng `ui.<màn>`, R4) — màn đặt qua `useScreenExtra`. */
+  extras: ScreenExtras;
 }
 
 export type ShellAction =
@@ -48,7 +64,8 @@ export type ShellAction =
   | { type: 'setSidebarWidth'; screen: ScreenId; width: number }
   /** Ẩn / hiện sidebar của màn (mặc định màn đang mở); `hidden` vắng = đảo. */
   | { type: 'toggleSidebar'; screen?: ScreenId; hidden?: boolean }
-  | { type: 'selectProject'; projectId: string | null };
+  | { type: 'selectProject'; projectId: string | null }
+  | { type: 'setExtra'; patch: ScreenExtras };
 
 export function clampSidebarWidth(width: number): number {
   if (!Number.isFinite(width)) return SIDEBAR_DEFAULT_WIDTH;
@@ -57,7 +74,7 @@ export function clampSidebarWidth(width: number): number {
 
 export function initialShellState(
   screen: ScreenId = DEFAULT_SCREEN,
-  init: Partial<Pick<ShellState, 'sidebar' | 'locations' | 'selectedProjectId'>> = {},
+  init: Partial<Pick<ShellState, 'sidebar' | 'locations' | 'selectedProjectId' | 'extras'>> = {},
 ): ShellState {
   const locations = init.locations ?? {};
   return {
@@ -66,6 +83,7 @@ export function initialShellState(
     sidebar: init.sidebar ?? {},
     locations,
     selectedProjectId: init.selectedProjectId ?? null,
+    extras: init.extras ?? {},
     history: { entries: [{ screen, objectId: locations[screen] ?? null }], index: 0 },
   };
 }
@@ -139,5 +157,15 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
     }
     case 'selectProject':
       return state.selectedProjectId === action.projectId ? state : { ...state, selectedProjectId: action.projectId };
+    case 'setExtra': {
+      let extras = state.extras;
+      for (const [screen, patch] of Object.entries(action.patch) as [ExtraScreen, object | undefined][]) {
+        if (!patch) continue;
+        const cur = extras[screen] ?? {};
+        if (Object.entries(patch).every(([k, v]) => (cur as Record<string, unknown>)[k] === v)) continue;
+        extras = { ...extras, [screen]: { ...cur, ...patch } };
+      }
+      return extras === state.extras ? state : { ...state, extras };
+    }
   }
 }

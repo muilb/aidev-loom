@@ -3,6 +3,7 @@
 //   - `<ScreenSidebar>…</ScreenSidebar>` (render ở bất kỳ đâu trong màn) → nội dung sidebar của màn đó;
 //   - `useScreenLocation()` / `useShell().navigate(màn, id)` → đối tượng đang mở (session, project…), khung nhớ theo
 //     màn (R4), ghi lịch sử lùi / tiến (R9) và lưu bố cục (R10);
+//   - `useScreenExtra('projects')` → phần vị trí riêng của màn (tab, view…) lưu cùng `ui.<màn>`;
 //   - `useShell().selectProject(id)` → project đang chọn (R5);
 //   - `useShortcutCommand('session.new', fn)` → xử lý một phím toàn cục mà khung không tự làm (R13);
 //   - ô tìm trong sidebar gắn `data-sidebar-search` → `Ctrl+F` focus vào đó; vùng có phím riêng gắn
@@ -12,7 +13,7 @@ import { createContext, useContext, useEffect, useRef, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import type { ScreenId } from '../screens/registry.ts';
 import type { LayoutMode } from './layout-mode.ts';
-import type { ShellState } from './layout-state.ts';
+import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './layout-state.ts';
 
 export interface ShellApi {
   readonly state: ShellState;
@@ -25,6 +26,8 @@ export interface ShellApi {
   readonly selectedProjectId: string | null;
   /** Mở một màn; `objectId` (session, project…) vắng = giữ đối tượng đang mở của màn đó, `null` = trang trống. */
   navigate(screen: ScreenId, objectId?: string | null): void;
+  /** Đặt phần vị trí riêng của màn (lưu cùng `ui.<màn>`); dùng `useScreenExtra`. */
+  setExtra(patch: ScreenExtras): void;
   /** Đổi project đang chọn (R5). */
   selectProject(projectId: string | null): void;
   /** Ẩn / hiện sidebar của màn đang mở (R3); `hidden` vắng = đảo. */
@@ -82,6 +85,16 @@ export function useScreenLocation(): [string | null, (objectId: string | null) =
   const { screen } = useScreenScope('useScreenLocation()');
   const shell = useShell();
   return [shell.state.locations[screen] ?? null, (id) => shell.navigate(screen, id)];
+}
+
+/**
+ * Phần vị trí riêng của màn ngoài đối tượng đang mở (F16 R4, §6): `sessions: {view}`, `projects: {tab}`. Khung là
+ * nơi duy nhất ghi `ui.<màn>` — màn gọi `setExtra({ tab: 'agent' })`, khung gộp với id đang mở rồi lưu (gộp 300 ms).
+ */
+export function useScreenExtra<S extends ExtraScreen>(screen: S): [Partial<ScreenExtraMap[S]>, (patch: Partial<ScreenExtraMap[S]>) => void] {
+  const shell = useShell();
+  const extra = (shell.state.extras[screen] ?? {}) as Partial<ScreenExtraMap[S]>;
+  return [extra, (patch) => shell.setExtra({ [screen]: patch } as ScreenExtras)];
 }
 
 /**
