@@ -64,6 +64,11 @@ export function addUsage(u: SessionUsage, t: TurnUsage['total'], costUsd: number
   };
 }
 
+/** "cache N %" của thẻ lượt (F06 R14): `cacheRead / input` (`input` đã gồm cache, 02 §5); lượt không có input → null. */
+export function cachePercent(u: Pick<TurnUsage['total'], 'input' | 'cacheRead'>): number | null {
+  return u.input > 0 ? Math.round((u.cacheRead / u.input) * 100) : null;
+}
+
 /** Một lượt đang chạy. */
 interface TurnRun {
   req: AgentTurnRequest;
@@ -180,6 +185,7 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
         stepRunId: stepRun.id, turn: t.turn, provider: t.agent.provider, model: t.agent.model, ok: result.ok,
         ...(result.ok ? {} : { errorCode: result.code }),
         inputTokens: u.input, outputTokens: u.output, cacheReadTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite,
+        cachePercent: cachePercent(u),
         ...(usage.costUsd !== undefined ? { costUsd: usage.costUsd } : {}),
       },
     });
