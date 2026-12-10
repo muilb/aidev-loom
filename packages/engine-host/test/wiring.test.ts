@@ -1,4 +1,5 @@
 // Nối dây đợt 2 (T-04-07): workflow built-in từ YAML, settings / resolveAgent / providers.status thật của kernel.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +7,7 @@ import type { AuditKeyring } from '@aidev/contracts';
 import { createProviderRegistry, runtimeOf } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { builtInWorkflowsDir, echoScript, type Engine, startEngine, WORKFLOWS_DIR, yamlWorkflowSource } from '../src/index.ts';
+import { builtInWorkflowsDir, defaultEngineGit, echoScript, type Engine, startEngine, WORKFLOWS_DIR, yamlWorkflowSource } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -58,12 +59,12 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
     expect((list.output as unknown as { items: { id: string }[] }).items.map((w) => w.id)).toContain('chat');
     const got = await call('query', 'workflow.get', { id: 'chat' });
     expect(got).toMatchObject({ ok: true, output: { source: 'built-in', workflow: { id: 'chat' } } });
-    expect(runtimeOf(engine.services)?.workflows.get('chat')).toMatchObject({ source: 'built-in', workflow: { id: 'chat' } });
-    expect(runtimeOf(engine.services)?.workflows.get('không-có')).toBeUndefined();
+    expect(runtimeOf(engine.services)?.workflows.get('chat', null)).toMatchObject({ source: 'built-in', workflow: { id: 'chat' } });
+    expect(runtimeOf(engine.services)?.workflows.get('không-có', null)).toBeUndefined();
     expect(errors).toEqual([]);
     const bare = boot({ workflowsDir: null });
     await expect(bare.call('query', 'workflow.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'unsupported', reason: 'not_configured' } });
-    expect(runtimeOf(bare.engine.services)?.workflows.get('chat')).toBeUndefined();
+    expect(runtimeOf(bare.engine.services)?.workflows.get('chat', null)).toBeUndefined();
   });
 
   it('F02 R3: file sai schema bị bỏ qua, báo onError, file khác vẫn nạp', async () => {
@@ -110,6 +111,42 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
       const s = await call('query', 'session.get', { sessionId });
       expect(s).toMatchObject({ ok: true, output: { state: 'waiting', waitingFor: 'input' } });
     }, { timeout: 10_000, interval: 50 });
+    expect(errors).toEqual([]);
+  });
+
+  it('F12 R2 / INV-21: project.register đọc .aidev ở commit cấu hình (không đọc working tree); YAML lỗi bị bỏ qua', async () => {
+    const repo = tempHome('aidev trust ');
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo });
+    git('init', '-q');
+    fs.mkdirSync(path.join(repo, '.aidev'));
+    fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'checks:\n  kiểm thử:\n    run: pnpm test\n');
+    fs.writeFileSync(path.join(repo, '.aidev', 'guards.yaml'), 'guards: [\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'cấu hình');
+    fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'checks:\n  lén:\n    run: rm -rf .\n');
+    const { call, errors } = boot({ git: defaultEngineGit(tempHome(), () => {}) });
+    const res = await call('command', 'project.register', { path: repo });
+    expect(res).toMatchObject({ ok: true });
+    const trust = (res.output as unknown as { trust: { files: string[]; commands: { name: string; run: string }[] } }).trust;
+    expect(trust.files.sort()).toEqual(['.aidev/checks.yaml', '.aidev/guards.yaml']);
+    expect(trust.commands).toMatchObject([{ kind: 'check.run', name: 'kiểm thử', run: 'pnpm test', file: '.aidev/checks.yaml' }]);
+    expect(errors).toEqual([]);
+  });
+
+  it('AC-01-06: SessionPort nối module session — rename / pin trả session.get; archive session đang chờ = huỷ rồi lưu trữ', async () => {
+    const { call, errors } = boot();
+    await call('command', 'settings.update', FAKE_CHAIN);
+    const created = await call('command', 'session.create', { workflowId: 'chat', request: 'đổi tên tôi' });
+    const sessionId = (created.output as unknown as { session: { id: string } }).session.id;
+    await vi.waitFor(async () => {
+      expect(await call('query', 'session.get', { sessionId })).toMatchObject({ output: { state: 'waiting' } });
+    }, { timeout: 10_000, interval: 50 });
+    expect(await call('command', 'session.rename', { sessionId, title: 'Tên mới' })).toMatchObject({ ok: true, output: { session: { title: 'Tên mới' } } });
+    expect(await call('command', 'session.pin', { sessionId, pinned: true })).toMatchObject({ ok: true, output: { session: { pinned: true } } });
+    expect(await call('command', 'session.archive', { sessionId, archived: true }))
+      .toMatchObject({ ok: true, output: { session: { state: 'cancelled', archived: true } } });
+    const missing = await call('command', 'session.rename', { sessionId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', title: 'x' });
+    expect(missing).toMatchObject({ ok: false, error: { code: 'not_found' } });
     expect(errors).toEqual([]);
   });
 });

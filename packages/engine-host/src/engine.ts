@@ -14,6 +14,8 @@ import {
   registerWorkflowCatalogHandlers,
 } from '@aidev/kernel';
 import type { PushTimers } from './push.ts';
+import { gitConfigReader } from './config.ts';
+import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
@@ -27,6 +29,8 @@ export function registerAppHandlers(router: KernelRouter): void {
 export interface RegistrarDeps {
   /** null → command project cần git trả `unsupported` reason `not_configured` (kernel/project). */
   git: EngineGit | null;
+  /** Dispatch của router (để `SessionPort.cancel` đi qua `session.cancel`); vắng → rename / pin / archive không đăng ký. */
+  dispatch?: RouterHost['dispatch'];
   /** Vắng → `workflow.*` trả `unsupported` reason `not_configured`. */
   workflows?: WorkflowSourcePort;
   systemLocales?: readonly string[];
@@ -35,10 +39,17 @@ export interface RegistrarDeps {
 
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
-  const { git, workflows, systemLocales, onError } = deps;
+  const { git, workflows, systemLocales, onError, dispatch } = deps;
   const project: HandlerRegistrar = git
-    ? (r) => registerProjectHandlers(r, { repo: createRepoInspector({ git: git.git, mutex: git.mutex }) })
+    ? (r) => registerProjectHandlers(r, {
+      repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
+      config: gitConfigReader(git, onError ?? (() => {})),
+    })
     : (r) => registerProjectHandlers(r);
+  const tree: HandlerRegistrar = (r) => {
+    const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
+    registerTreeViewHandlers(r, sessions ? { sessions } : {});
+  };
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, systemLocales ? { systemLocales } : {});
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
@@ -50,7 +61,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatViewHandlers,
     project, settings, registerAgentsHandlers, registerDiagnosticsHandlers,
-    registerTreeViewHandlers, catalog,
+    tree, catalog,
   ];
 }
 
@@ -138,7 +149,7 @@ export function startEngine(opts: EngineOptions): Engine {
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, ...ports });
     attachRuntime(services, runtime);
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, onError })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, onError, dispatch: host.dispatch })) register(host.router);
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
     if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };

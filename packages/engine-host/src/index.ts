@@ -9,6 +9,8 @@ export type { CreateProvidersOptions } from './providers.ts';
 export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtime.ts';
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export { WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
+export { gitConfigReader } from './config.ts';
+export { createSessionPort } from './session-port.ts';
 export type { Engine, EngineOptions } from './engine.ts';
 export { AUDIT_KEY_ENV, DESKTOP_KEYRING_FILE, HeadlessError, headlessKeyring, startHeadless } from './headless.ts';
 export type { Headless, HeadlessOptions } from './headless.ts';
