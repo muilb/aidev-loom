@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type ProviderToolProfile, type SessionUsage, type ToolGuard, type TranscriptEntry, type TurnUsage,
+  type AgentRunInput, type Budget, type ProviderToolProfile, type SessionUsage, type ToolGuard, type TranscriptEntry, type TurnUsage,
   type UsageBaseline,
 } from '@aidev/contracts';
+import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
 import { createToolGuard } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
@@ -95,6 +96,11 @@ interface TurnRun {
   prompt: string;
   turn: number;
   startedAt: number;
+  /** Budget + usage của session lúc mở lượt; token `call` của lượt; vượt trần giữa lượt (02 §14.2, INV-09). */
+  budget: Budget;
+  usage0: SessionUsage;
+  callTokens: number;
+  breach: BudgetBreach | null;
   writer: TranscriptWriter;
   push(entries: TranscriptEntry[]): void;
 }
@@ -123,6 +129,11 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, lostBefore: number | nu
   const provider = d.rt.providers.get(agent.provider);
   if (!provider) return failed('model_unavailable', `provider ${agent.provider} chưa đăng ký`, agent);
   const db = d.services.db;
+  const row = requireSessionRow(db, d.sessionId);
+  const budget = rowBudget(row);
+  const usage0 = rowUsage(row);
+  const spent = exhausted(budget, usage0);
+  if (spent) return failed('budget_exceeded', breachMessage(spent), agent);
   const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
   const turn = (db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE step_run_id = ?').get<{ n: number }>(d.stepRun.id)?.n ?? 0) + 1;
   const { resume, prompt } = chatContext(d, req, chat, agent, turn, lostBefore);
@@ -133,7 +144,7 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, lostBefore: number | nu
   const opening = [writer.append({ type: 'turn', agent }, startedAt)];
   if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
   push(opening);
-  return { req, agent, provider, chat, resume, prompt, turn, startedAt, writer, push };
+  return { req, agent, provider, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, push };
 }
 
 /** `toolGuard` của lượt (02 §7.3): chỉ khi provider chặn được từng tool và profile có tool truy cập file. */
@@ -163,6 +174,14 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
     signal,
   };
+}
+
+/** Sau mỗi `usage {call}`: lượt đang chạy đẩy session vượt trần → dừng lượt (02 §14.2). */
+function budgetHit(d: GatewayDeps, t: TurnRun, e: AgentEvent): boolean {
+  if (t.breach || e.type !== 'usage' || e.scope !== 'call') return false;
+  t.callTokens += budgetTokens(e);
+  t.breach = overrun(t.budget, t.usage0, t.callTokens, (d.services.now() - t.startedAt) / 60_000);
+  return t.breach !== null;
 }
 
 /** Engine không chờ provider quá lâu sau khi Dừng (F06 R8, AC-04-04: lượt dừng ≤ 5 s). */
@@ -226,6 +245,7 @@ async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promis
       if (r.done) break;
       events.push(r.value);
       onEvent(d, t, r.value, emitEvent);
+      if (budgetHit(d, t, r.value)) ac.abort('budget');
       if (r.value.type === 'done' || r.value.type === 'error') {
         await it.return?.(undefined);
         break;
@@ -315,7 +335,9 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     const t = openTurn(d, req, lostBefore);
     if ('ok' in t) return t;
     const events = await stream(d, t, emitEvent);
-    const { result, usage } = conclude(events, t.resume?.baseline, t.agent);
+    const concluded = conclude(events, t.resume?.baseline, t.agent);
+    const { usage } = concluded;
+    const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
     record(d, t, result, usage);
     return { t, result, lost: sessionLost(d, t, events, result) };
   };

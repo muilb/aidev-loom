@@ -1,6 +1,7 @@
 // kernel/runner — chạy workflow, step run (luồng A, docs/plans/phase1 README §4).
 import type { KernelRouter } from '../services.ts';
 import { sessionEngine } from './engine.ts';
+import { resumeSession } from '../session/resume.ts';
 import { submitInput } from './input.ts';
 
 export { ABORT_GRACE_MS, cachePercent, emptyDir } from './agent-gateway.ts';
@@ -21,10 +22,14 @@ export { renderTemplate, TemplateError } from './template.ts';
 export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
-/** Đăng ký `input.submit` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
+/** Đăng ký `input.submit`, `session.resume` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
 export function registerRunnerHandlers(router: KernelRouter): void {
   const engine = sessionEngine(router);
   if (!engine) return;
   router.handle('input.submit', (input) => submitInput(engine, router.services, input));
+  router.handle('session.resume', (input) => {
+    resumeSession(router.services, input);
+    return { session: engine.detail(input.sessionId) };
+  });
   engine.begin();
 }

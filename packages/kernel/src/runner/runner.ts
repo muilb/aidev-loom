@@ -1,6 +1,7 @@
 // Runner tối thiểu (F04 plan §1): chạy tuần tự các bước theo snapshot (INV-04). Bước `loop: input` (chat):
 // mỗi lượt xong → session `waiting(input)` (nhả slot, F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
 import type { AgentStep, SessionFailReason, StepRunReason } from '@aidev/contracts';
+import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
 import { type Publish, readSessionRow, requireSessionRow, type SessionRow } from '../session/repo.ts';
@@ -119,6 +120,7 @@ function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: S
   });
   if (result.status === 'failed' && !stopped) {
     transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(result.reason), resumable: true, from: ['running'], detail: { stepReason: result.reason } });
+    if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'ask');
     return;
   }
   transitionIn(services, emit, row.id, 'waiting', { waitingFor: 'input', from: ['running'], ...(stopped ? { detail: { cause: 'cancel_turn' } } : {}) });
@@ -144,6 +146,7 @@ function settleStep(services: KernelServices, emit: Emit, row: SessionRow, step:
   finishStepRun(services, emit, sr, 'failed', { reason: result.reason });
   const resumable = type.defaults.resumable || result.reason === 'budget_exceeded';
   transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(result.reason), resumable, from: ['running'], detail: { stepReason: result.reason } });
+  if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');
   return false;
 }
 
