@@ -1,15 +1,14 @@
 // Settings › Bảo mật › Khoá audit (F12 R12b, T-12-13; AC-12-35, AC-12-36 UI) qua bridge `window.aidev.audit`:
 // trạng thái, mã khoá đang dùng, ngày tạo, số khoá — không bao giờ có vật liệu khoá (bridge không trả).
-// `ok` → "Xoay khoá audit" (xác nhận) → `rotateKey()`, xong hiện `state()` trả về; `active_key_lost`, `no_safe_storage` →
-// báo lỗi + hướng xử lý. TODO(T-16-17): nút "Tạo khoá mới" ở `active_key_lost` mở hộp chung của khung (C1: lý do viết
-// tự do, AC-12-42) — nối khi hộp đó được export; Settings không tự gọi `resetKey`.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+// Trạng thái dùng chung với banner của khung (`useAuditKeyState`, T-16-17). `ok` → "Xoay khoá audit" (xác nhận) →
+// `rotateKey()` rồi `useAuditKeyRefresh()` (khung + Settings cùng thấy khoá mới); `active_key_lost` → "Tạo khoá mới"
+// mở hộp chung của khung (`useAuditKeyReset().open()`: lý do viết tự do, AC-12-42); `no_safe_storage` → chỉ báo lỗi.
+import { useMutation } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { toApiError, type AuditBridgeState } from '../../engine/transport.ts';
-import { getAuditBridge, type AuditApi } from './audit-bridge.ts';
-
-export const AUDIT_STATE_KEY = ['audit.state', {}] as const;
+import { useAuditKeyRefresh, useAuditKeyReset, useAuditKeyState } from '../../shell/audit/AuditKeyProvider.tsx';
+import { auditBridge, type AuditBridge } from '../../shell/audit/useAuditKey.ts';
 function RotateAction({ disabled, onConfirm }: { disabled: boolean; onConfirm(): void }) {
   const { t } = useTranslation('f12');
   return (
@@ -57,17 +56,13 @@ function KeyFacts({ state }: { state: AuditBridgeState }) {
   );
 }
 
-function AuditKeyBody({ bridge }: { bridge: AuditApi }) {
+function AuditKeyBody({ bridge }: { bridge: AuditBridge }) {
   const { t } = useTranslation('f12');
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: AUDIT_STATE_KEY, queryFn: () => bridge.state() });
-  const op = useMutation({
-    mutationFn: () => bridge.rotateKey(),
-    onSuccess: (state) => qc.setQueryData(AUDIT_STATE_KEY, state),
-  });
-  if (q.isPending) return <p role="status">{t('common:status.loading')}</p>;
-  if (q.isError) return <p className="st-error">{t('settings.loadError', { code: toApiError(q.error).code })}</p>;
-  const s = q.data;
+  const s = useAuditKeyState();
+  const refresh = useAuditKeyRefresh();
+  const reset = useAuditKeyReset();
+  const op = useMutation({ mutationFn: () => bridge.rotateKey(), onSuccess: () => refresh() });
+  if (!s) return <p role="status">{t('common:status.loading')}</p>;
   return (
     <>
       <p className={s.status === 'ok' ? undefined : 'st-error'} role={s.status === 'ok' ? undefined : 'alert'}>
@@ -77,6 +72,11 @@ function AuditKeyBody({ bridge }: { bridge: AuditApi }) {
       {s.status === 'no_safe_storage' ? null : <KeyFacts state={s} />}
       <p className="st-hint">{t('security.auditKey.noMaterial')}</p>
       {s.status === 'ok' && <RotateAction disabled={op.isPending} onConfirm={() => op.mutate()} />}
+      {s.status === 'active_key_lost' && (
+        <button type="button" onClick={() => reset.open()}>
+          {t('f16:auditKey.reset')}
+        </button>
+      )}
       <span className="st-hint" role="status">
         {op.isPending
           ? t('common:status.loading')
@@ -92,7 +92,7 @@ function AuditKeyBody({ bridge }: { bridge: AuditApi }) {
 
 export function AuditKeySection() {
   const { t } = useTranslation('f12');
-  const bridge = getAuditBridge();
+  const bridge = auditBridge();
   return (
     <section className="st-group" aria-labelledby="st-audit-key-title">
       <h3 id="st-audit-key-title">{t('security.auditKey.title')}</h3>
