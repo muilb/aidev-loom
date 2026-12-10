@@ -10,7 +10,7 @@ khối feedback / memory), R3–R6, R8, R9, R9b, R10, R11, R12–R14, R16, R17. 
 |---|---|
 | `steps/agent/` | `run(ctx)`: dựng message đầu (R1), gọi `provider.run(input)`, chuyển event provider → event miền + transcript, kết thúc lượt (R7) |
 | `steps/agent/transcript.ts` | ghi JSONL theo lượt qua `redactSecrets` (INV-12), `agent_turns` (usage tách 4 loại + `costUsd`, R4) |
-| `steps/agent/errors.ts` | `AgentErrorCode` → `reason` của step / `stateReason` của session (§13); `transient` thử lại 2 lần (10 s, 30 s); `rate_limited` chờ `retryAfterMs` |
+| `steps/agent/errors.ts` | `AgentErrorCode` → `reason` của step / `stateReason` của session (§13); `transient` thử lại 2 lần (10 s, 30 s); `rate_limited` chờ `retryAfterMs`; `session_not_found` → mở phiên mới (R15), không fail |
 | `kernel/guard/` | `toolGuard` Phase 1: profile → danh sách nhạy cảm → `readScope` (worktree = thư mục project cho chat, R9b). Guard script là Phase 2 |
 | `kernel/agents/` | `resolveAgent` Phase 1 (xem F12 T-12-05) |
 

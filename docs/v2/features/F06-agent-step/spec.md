@@ -1,5 +1,5 @@
 # F06 — Step `agent`, provider Claude và Codex
-Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
+Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
 > Spike S1, S2, S4, S9 đã xong: option SDK ở R2, R8, R12–R17 theo ADR-001, ADR-002, ADR-004, ADR-009 (đã chấp nhận). Nâng SDK phải chạy lại test contract và ghi lại fixture.
 
 ## 1. Mục tiêu
@@ -15,8 +15,8 @@ Chạy một lượt agent có kiểm soát: đúng vai trò, đúng tool, trong
 
 ## 4. Hành vi
 **Theo phase:**
-- Phase 1 (đủ cho chat F04): registry, `provider-claude`, `provider-fake`, `provider-testkit`, profile `chat`; R1 (chưa có khối feedback, khối memory), R3–R6, R8, R9, R9b, R10, R11, R12–R14, R16, R17. AC 01, 04–08, 10, 13, 14, 19, 21–24, 26, 27, 32, 33.
-- Phase 2: `provider-codex`, khối feedback, memory, `output_schema`, slash command / skill (S4), `continue_session`, `no_changes`, guard script, R15. AC 02, 03, 09, 11, 12, 15–18, 20, 25, 28–31, 34, 35.
+- Phase 1 (đủ cho chat F04): registry, `provider-claude`, `provider-fake`, `provider-testkit`, profile `chat`; R1 (chưa có khối feedback, khối memory), R3–R6, R8, R9, R9b, R10, R11, R12–R14, R16, R17. AC 01, 04–08, 10, 13, 14, 19, 21–24, 26, 27, 32, 33, 36.
+- Phase 2: `provider-codex`, khối feedback, memory, `output_schema`, slash command / skill (S4), `continue_session`, `no_changes`, guard script, R15. AC 02, 03, 09, 11, 12, 15–18, 20, 25, 28–31, 34, 35, 37.
 
 ### 4.1 Cấu hình step
 ```yaml
@@ -66,7 +66,7 @@ with:
   - adapter Claude cộng `cacheRead + cacheWrite` vào `input` (Anthropic báo riêng).
 
   Mỗi bản ghi `agent_turns` tách `inputTokens` (đã gồm cache), `cacheReadTokens`, `cacheWriteTokens`, `outputTokens`, `costUsdEstimate` = `costUsd` của `session_total` trừ mốc của phiên (02 §5; `modelUsage.costUSD` cộng dồn khi resume). Provider không báo chi phí (Codex) → để trống, UI hiện "—", không tự ước lượng từ bảng giá.
-- R5. Lỗi: phân loại theo `AgentErrorCode`; `transient` thử lại tối đa 2 lần (backoff 10 s, 30 s); `rate_limited` chờ rồi chạy lại theo 02 §5; các mã khác → step `failed` với reason tương ứng.
+- R5. Lỗi: phân loại theo `AgentErrorCode`; `transient` thử lại tối đa 2 lần (backoff 10 s, 30 s); `rate_limited` chờ rồi chạy lại theo 02 §5; `session_not_found` không làm step fail mà mở phiên mới theo R15 (chat: F04 R3); các mã khác → step `failed` với reason tương ứng.
   - `auth` (provider chưa đăng nhập hoặc hết phiên) → reason `provider_auth`; thẻ lỗi ở F03 có nút "Đăng nhập <provider>" mở Settings › Agent; thanh trạng thái (F16 R7) hiện cùng cảnh báo.
 - R6. Transcript: mọi event ghi JSONL theo lượt (đã che secret, INV-12); `agent_turns` lưu tổng hợp.
 - R7. Kết thúc lượt: `output = {finalText, structured?, sdkSessionId, filesChanged}`. Đề xuất memory **không** nằm trong output của bước: engine tạo bằng consolidator riêng (F15 R34–R35); agent không ghi file memory. Profile ghi mà không có thay đổi file nào → step `failed` reason `no_changes` (để `on_fail.goto` xử lý).
@@ -92,7 +92,7 @@ with:
 - R14. **Đo cache**: thẻ lượt ở F03 hiện "cache N %" = `cacheReadTokens / inputTokens` (`inputTokens` đã gồm cache, 02 §5); báo cáo usage F13 R7 có cột cache. Không đặt cổng theo tỉ lệ này; chỉ đo.
 - R15. **Nén ở ranh giới bước** (cách nén chính):
   - Mặc định mỗi bước mở **phiên SDK mới**, chỉ nhận message đầu theo R1 (gói bàn giao gọn), không kéo transcript của bước trước.
-  - `continue_session: true` chỉ tiếp tục phiên cũ khi context của phiên đó (`getContextUsage().totalTokens`) ≤ 50 % cửa sổ của model (`ModelInfo.contextTokens`) — không dùng trường `percentage`, vì mẫu số của nó đổi trong phiên *(S1)*; vượt → mở phiên mới với gói bàn giao + tóm tắt ngắn do engine dựng từ `agent_turns` (file đã đổi, findings đang mở), ghi event `agent_handoff {fromSdkSession, reason: context_full}`.
+  - `continue_session: true` chỉ tiếp tục phiên cũ khi context của phiên đó (`getContextUsage().totalTokens`) ≤ 50 % cửa sổ của model (`ModelInfo.contextTokens`) — không dùng trường `percentage`, vì mẫu số của nó đổi trong phiên *(S1)*; vượt → mở phiên mới với gói bàn giao + tóm tắt ngắn do engine dựng từ `agent_turns` (file đã đổi, findings đang mở), ghi event `agent_handoff {fromSdkSession, reason: context_full}`. Phiên cũ không còn ở provider (lỗi `session_not_found`, 02 §5) → cũng mở phiên mới với gói bàn giao như trên, `reason: session_not_found`; mỗi lượt chỉ mở phiên mới một lần.
 - R16. **Nén tự động trong bước**:
   - SDK tự nén khi gần đầy context và phát `compact_boundary` → provider phát `compacted {trigger, preTokens, postTokens, durationMs}` → event miền `agent_compacted` cùng các trường đó; transcript (F03) hiện vạch "Đã nén từ N xuống M token".
   - Chỉ dẫn giữ nội dung truyền qua `systemMessage` của hook `PreCompact` (không qua `additionalContext`, *S1*): nhiệm vụ của bước, AC liên quan, findings đang sửa, danh sách file đã đổi. Hook phải idempotent (SDK gọi nhiều lần cho một lần nén).
@@ -147,6 +147,8 @@ Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, ro
 - AC-06-33: Fixture `rate_limit_event` có `resetsAt` sau 3 giờ → error `quota` (không chờ); `resetsAt` sau 2 phút → `rate_limited` kèm `retryAfterMs`.
 - AC-06-34: Workflow có `max_turns` gán cho Codex → validate cảnh báo "Codex không áp được max_turns"; vẫn tạo được session.
 - AC-06-35: `output_schema` có khoá không bắt buộc → lỗi validate workflow; fixture trả `structured` sai schema hai lần → `failed: output_invalid`, có đúng một lượt thử lại bằng resume.
+- AC-06-36: `provider-testkit`, với fixture của từng provider: SDK báo phiên không tồn tại khi resume → error `session_not_found`, `retryable: false`; các lỗi khác (mạng, HTTP 500, thông điệp lạ) → không bao giờ là `session_not_found`.
+- AC-06-37: Bước `continue_session: true`, provider giả trả `session_not_found` → mở phiên SDK mới, message đầu có gói bàn giao, event `agent_handoff` reason `session_not_found`, bước chạy tiếp; phiên mới cũng trả `session_not_found` → step `failed` như `internal`, không mở phiên lần thứ ba.
 
 ## 8. Câu hỏi mở
 - (Để sau) Allowlist mạng: phase 5, cùng mức cô lập B/C.
