@@ -57,6 +57,12 @@ describe('steps/agent (T-06-01)', () => {
     expect(calls[0]).toMatchObject({ prompt: 'còn logout?', userText: 'còn logout?' });
   });
 
+  it('AC-04-04: lượt đầu bị Dừng trước khi xong, người dùng gửi tin mới → prompt = tin mới (không lặp request gốc)', async () => {
+    const { c, calls } = ctx(CHAT_STEP, { turn: { index: 1, input: 'thôi, làm cách khác' } });
+    await agentStep.run(c);
+    expect(calls[0]).toMatchObject({ prompt: 'thôi, làm cách khác', userText: 'thôi, làm cách khác' });
+  });
+
   it('bước thường: effort, max_turns, timeout; không tiếp tục phiên, không có userText', async () => {
     const { c, calls } = ctx(PLAN_STEP);
     await agentStep.run(c);

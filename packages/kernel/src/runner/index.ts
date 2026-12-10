@@ -3,7 +3,7 @@ import type { KernelRouter } from '../services.ts';
 import { sessionEngine } from './engine.ts';
 import { submitInput } from './input.ts';
 
-export { cachePercent, emptyDir } from './agent-gateway.ts';
+export { ABORT_GRACE_MS, cachePercent, emptyDir } from './agent-gateway.ts';
 export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
 export { createRunner, realSleep, sessionReason } from './runner.ts';

@@ -97,7 +97,7 @@ export const TEST_AGENT_STEP: StepType = {
   async run(ctx) {
     const cfg = ctx.config as { role: string; profile: 'chat'; prompt: string };
     const loop = ctx.step.loop === 'input';
-    const prompt = loop && ctx.turn.index > 1 ? (ctx.turn.input ?? '') : cfg.prompt;
+    const prompt = loop && ctx.turn.input !== null ? ctx.turn.input : cfg.prompt;
     const r = await ctx.agents.run({
       role: cfg.role, profile: cfg.profile, prompt, maxTurns: 10, timeoutMin: 1, continueSession: loop, ...(loop ? { userText: prompt } : {}),
     });

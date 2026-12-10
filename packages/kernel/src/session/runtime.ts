@@ -68,6 +68,8 @@ export interface KernelRuntime {
   onError?(err: unknown): void;
   /** Môi trường máy cho `toolGuard` (home, %APPDATA%, realpath); bỏ trống = máy thật. Test tiêm bản giả. */
   guardHost?: GuardHost;
+  /** Thời gian chờ provider tự dừng sau khi huỷ lượt (mặc định `ABORT_GRACE_MS`); test đặt ngắn. */
+  abortGraceMs?: number;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

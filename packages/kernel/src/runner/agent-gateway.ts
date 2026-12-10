@@ -144,26 +144,76 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   };
 }
 
-/** Chạy provider, ghi transcript từng event, phát event miền `tool_blocked` / `agent_compacted`. */
-async function stream(d: GatewayDeps, t: TurnRun, emitEvent: (type: 'tool_blocked' | 'agent_compacted', p: Record<string, unknown>) => void): Promise<AgentEvent[]> {
+/** Engine không chờ provider quá lâu sau khi Dừng (F06 R8, AC-04-04: lượt dừng ≤ 5 s). */
+export const ABORT_GRACE_MS = 4000;
+
+const GAVE_UP = Symbol('gave-up');
+
+/** Promise thành `GAVE_UP` khi `signal` đã abort quá `graceMs`; `dispose` gỡ timer + listener. */
+function abortDeadline(signal: AbortSignal, graceMs: number): { promise: Promise<typeof GAVE_UP>; dispose(): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort = (): void => {};
+  const promise = new Promise<typeof GAVE_UP>((resolve) => {
+    onAbort = () => {
+      timer = setTimeout(() => resolve(GAVE_UP), graceMs);
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  return {
+    promise,
+    dispose() {
+      if (timer) clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+type EmitDomain = (type: 'tool_blocked' | 'agent_compacted', p: Record<string, unknown>) => void;
+
+function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomain): void {
+  t.push([t.writer.append(e, d.services.now())]);
+  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason });
+  if (e.type === 'compacted') {
+    emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
+  }
+}
+
+/**
+ * Chạy provider, ghi transcript từng event, phát event miền `tool_blocked` / `agent_compacted`. Sau khi Dừng, provider
+ * có `abortGraceMs` để kết thúc (interrupt → close → kill cây tiến trình là việc của adapter); quá hạn → engine bỏ
+ * iterator, lượt kết thúc `aborted` để step dừng đúng hạn.
+ */
+async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promise<AgentEvent[]> {
   const ac = new AbortController();
   const onAbort = () => ac.abort(d.signal.reason);
   if (d.signal.aborted) ac.abort(d.signal.reason);
   else d.signal.addEventListener('abort', onAbort, { once: true });
+  const deadline = abortDeadline(ac.signal, d.rt.abortGraceMs ?? ABORT_GRACE_MS);
   const events: AgentEvent[] = [];
+  const it = t.provider.run(runInput(d, t, ac.signal))[Symbol.asyncIterator]();
   try {
-    for await (const e of t.provider.run(runInput(d, t, ac.signal))) {
-      events.push(e);
-      t.push([t.writer.append(e, d.services.now())]);
-      if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason });
-      if (e.type === 'compacted') {
-        emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
+    for (;;) {
+      const r = await Promise.race([it.next(), deadline.promise]);
+      if (r === GAVE_UP) {
+        void it.return?.(undefined).catch(() => undefined);
+        const e: AgentEvent = { type: 'error', code: 'aborted', message: 'provider không dừng kịp sau khi huỷ — engine bỏ lượt', retryable: false };
+        events.push(e);
+        t.push([t.writer.append(e, d.services.now())]);
+        break;
       }
-      if (e.type === 'done' || e.type === 'error') break;
+      if (r.done) break;
+      events.push(r.value);
+      onEvent(d, t, r.value, emitEvent);
+      if (r.value.type === 'done' || r.value.type === 'error') {
+        await it.return?.(undefined);
+        break;
+      }
     }
   } catch (err) {
     events.push({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false });
   } finally {
+    deadline.dispose();
     d.signal.removeEventListener('abort', onAbort);
   }
   return events;

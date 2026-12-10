@@ -41,6 +41,7 @@ export interface StubOptions {
   maxParallel?: number;
   home?: string;
   guardHost?: GuardHost;
+  abortGraceMs?: number;
 }
 
 export interface StubRuntime extends KernelRuntime {
@@ -76,6 +77,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
     onClose: (fn) => closers.push(fn),
     ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
+    ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
     close: () => {
       for (const fn of closers.splice(0)) fn();
     },
