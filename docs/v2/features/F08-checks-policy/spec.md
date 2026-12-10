@@ -1,5 +1,5 @@
 # F08 — Step `check` và `policy`
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
 
 ## 1. Mục tiêu
 Kiểm tra tự động **không thể bị agent làm giả**: check chạy trên cây sạch của commit; policy hậu kiểm diff quyết định có được tạo PR hay không.
@@ -57,7 +57,7 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
 - AC-08-04: Check exit 2 ba lần → `failed: env_error`, bộ đếm `max_attempts` không tăng.
 - AC-08-05: Check fail với JSON findings → feedback vào bước agent đúng các findings đó (khớp `step_run_feedback`); vòng sau check pass → các finding đó `resolved`.
 - AC-08-06: Sau khi check pass, có commit mới (không qua check) trước `git.pr` → `failed: unchecked_commit`.
-- AC-08-07: Dừng session khi check đang chạy → toàn bộ cây tiến trình bị kill (Windows: Job Object).
+- AC-08-07: Huỷ session khi check đang chạy → toàn bộ cây tiến trình bị kill (Windows: Job Object).
 - AC-08-08: Stdout của check in `{"summary":"412 passed"}` nhưng exit 1 → trạng thái fail.
 - AC-08-09: Không có bước nào bỏ được `policy` trước `git.pr` (validate workflow + test kernel).
 - AC-08-10: Hai session cùng project tới check `e2e` (`exclusive: db`) cùng lúc → hai lần chạy không chồng thời gian; check `unit` (không `exclusive`) của hai session vẫn chạy song song; `timeout` của lần chạy sau tính từ lúc bắt đầu chạy thật.
