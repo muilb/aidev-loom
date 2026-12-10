@@ -1,1 +1,57 @@
-{}
+{
+  "transcript": {
+    "label": "Hội thoại",
+    "you": "Bạn",
+    "turn": "{{provider}} · {{model}} · lượt {{turn}}",
+    "empty": "Chưa có nội dung.",
+    "loadOlder": "Tải tin cũ hơn",
+    "loadFailed": "Không tải được hội thoại ({{code}}).",
+    "compacted": "Ngữ cảnh của agent đã được nén.",
+    "error": "Lượt agent gặp lỗi ({{code}}).",
+    "tool": {
+      "unknown": "tool",
+      "input": "Đầu vào",
+      "result": "Kết quả",
+      "blockedBy": "Bị chặn bởi quy tắc {{rule}}",
+      "status": {
+        "pending": "đang chạy",
+        "ok": "thành công",
+        "failed": "thất bại",
+        "blocked": "bị chặn"
+      }
+    }
+  },
+  "header": {
+    "label": "Thông tin session",
+    "rename": "Đổi tên",
+    "titleInput": "Tiêu đề session",
+    "renameFailed": "Không đổi được tên ({{code}}).",
+    "elapsed": "Thời gian chạy",
+    "stop": "Dừng",
+    "stopping": "Đang dừng…",
+    "actionFailed": "Không thực hiện được ({{code}}).",
+    "stopConfirm": {
+      "title": "Dừng session?",
+      "body": "Session \"{{title}}\" sẽ bị dừng và không chạy tiếp được.",
+      "cancel": "Không dừng",
+      "confirm": "Dừng session"
+    }
+  },
+  "failReason": {
+    "step_failed": "bước thất bại",
+    "policy_violation": "vi phạm policy",
+    "budget_exceeded": "hết budget",
+    "approval_rejected": "bị từ chối khi duyệt",
+    "approval_expired": "quá hạn duyệt",
+    "agent_auth": "agent chưa đăng nhập",
+    "agent_quota": "agent hết hạn mức",
+    "agent_model_unavailable": "model không dùng được",
+    "workspace_error": "lỗi workspace",
+    "config_error": "lỗi cấu hình",
+    "interrupted": "bị gián đoạn",
+    "internal_error": "lỗi nội bộ"
+  },
+  "view": {
+    "loadFailed": "Không tải được session ({{code}})."
+  }
+}

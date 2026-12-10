@@ -1,0 +1,80 @@
+// Khung chat (F04 §5, T-04-20): dùng khung F03 không có dải bước — header, dòng trạng thái `○ rảnh` /
+// `▶ đang trả lời` + "Dừng lượt" (F04 R5), transcript (component T-03-02), ô nhập.
+import { type ApiError, type Id, type SessionDetail } from '@aidev/contracts';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { toApiError } from '../../../engine/transport.ts';
+import { STATE_SYMBOL, displayState } from '../common/status.ts';
+import { SessionHeader } from '../header/SessionHeader.tsx';
+import { useSessionDetail } from '../header/useSessionDetail.ts';
+import { ConversationTab } from '../transcript/ConversationTab.tsx';
+import { AgentPicker } from './AgentPicker.tsx';
+import { Composer } from './Composer.tsx';
+import './chat.css';
+
+/** Chat đang rảnh nhận tin mới (F04 R2). */
+export function chatCanSend(s: Pick<SessionDetail, 'state' | 'waitingFor'>): boolean {
+  return s.state === 'waiting' && s.waitingFor === 'input';
+}
+
+function TurnStatus({ session }: { session: SessionDetail }) {
+  const { t } = useTranslation('f04');
+  const engine = useEngine();
+  const [aborting, setAborting] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const ds = displayState({ ...session, workflowId: session.workflow.id });
+  const answering = session.state === 'running';
+
+  const cancelTurn = async () => {
+    setAborting(true);
+    setError(null);
+    try {
+      await engine.call('session.cancelTurn', { sessionId: session.id });
+    } catch (err) {
+      setError(toApiError(err));
+    } finally {
+      setAborting(false);
+    }
+  };
+
+  if (ds !== 'idle' && !answering) return null;
+  return (
+    <div className="ch-status" role="status">
+      <span className={`state-${ds}`}>
+        <span className="state-symbol" aria-hidden="true">
+          {STATE_SYMBOL[ds]}
+        </span>{' '}
+        {answering ? t('status.answering') : t('status.idle')}
+      </span>
+      {answering && (
+        <button type="button" className="sh-btn" disabled={aborting} onClick={() => void cancelTurn()}>
+          {t('stopTurn')}
+        </button>
+      )}
+      {error && <span className="ch-error">{t('composer.failed', { code: error.code })}</span>}
+    </div>
+  );
+}
+
+export function ChatView({ session }: { session: SessionDetail }) {
+  return (
+    <div className="ch">
+      <SessionHeader session={session} extra={<AgentPicker session={session} />} />
+      <TurnStatus session={session} />
+      <div className="ch-transcript">
+        <ConversationTab sessionId={session.id} />
+      </div>
+      <Composer sessionId={session.id} canSend={chatCanSend(session)} projectId={session.projectId} />
+    </div>
+  );
+}
+
+/** Khung chat nối engine: `session.get` + realtime `session:<id>`. */
+export function ChatPane({ sessionId }: { sessionId: Id }) {
+  const { t } = useTranslation('f04');
+  const q = useSessionDetail(sessionId);
+  if (q.data && q.data.id === sessionId) return <ChatView session={q.data} />;
+  if (q.error) return <p role="alert">{t('loadFailed', { code: toApiError(q.error).code })}</p>;
+  return <p role="status">{t('common:status.loading')}</p>;
+}

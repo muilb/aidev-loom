@@ -1,5 +1,157 @@
-// kernel/settings — cài đặt app. Luồng B điền (docs/plans/phase1 README §4); làn 0 chỉ tạo sẵn để export và đăng ký.
-import type { KernelRouter } from '../services.ts';
+// kernel/settings — cài đặt cấp app (02 §12, F12 R8, R9, R13, R15; F16 §6). Bảng `settings(key, value_json)`:
+// mỗi nhóm của `AppSettings` một dòng (`general`, `limits`, `agents`, `security`, `ui`). Giá trị không lưu = mặc định.
+// `budget` không lưu (Phase 1 khoá, Q4) — luôn là hằng số 02 §14.2.
+import {
+  APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
+  type AppSettings, type Locale, type SettingsPatch,
+} from '@aidev/contracts';
+import type { KernelRouter, KernelServices } from '../services.ts';
 
-/** Đăng ký handler command / query của module (README §5). Chưa có handler nào ở làn 0. */
-export function registerSettingsHandlers(_router: KernelRouter): void {}
+/** Nhóm cài đặt được lưu (budget không lưu — Phase 1 khoá). */
+export const STORED_SETTINGS_GROUPS = ['general', 'limits', 'agents', 'security', 'ui'] as const;
+type StoredGroup = (typeof STORED_SETTINGS_GROUPS)[number];
+
+/**
+ * Ngôn ngữ mặc định theo ngôn ngữ Windows (F12 R13): `ja*` → `ja`, `vi*` → `vi`, khác → `vi`.
+ * Chỉ xét ngôn ngữ ưu tiên đầu tiên của hệ thống.
+ */
+export function defaultLocale(systemLocales: readonly string[]): Locale {
+  const first = (systemLocales[0] ?? '').toLowerCase().split(/[-_]/)[0];
+  return first === 'ja' ? 'ja' : 'vi';
+}
+
+/**
+ * Ngôn ngữ hệ thống mà tiến trình engine thấy (ICU) — fallback.
+ * TODO(T-12-03): dùng `EngineInitSchema.systemLanguages` (main truyền `app.getPreferredSystemLanguages()`, plan F12 §3)
+ * khi PR contract của N-a merge; engine-host truyền vào `registerSettingsHandlers(router, {systemLocales})`.
+ */
+export function processLocales(): string[] {
+  try {
+    return [Intl.DateTimeFormat().resolvedOptions().locale];
+  } catch {
+    return [];
+  }
+}
+
+/** Cài đặt mặc định khi chưa lưu gì (F12 R13, F16 R2 / R17, 02 §14.1–14.2). */
+export function defaultSettings(systemLocales: readonly string[] = processLocales()): AppSettings {
+  return {
+    general: { language: defaultLocale(systemLocales), theme: 'system', notifications: true, iconLabels: false, closeAction: 'tray' },
+    limits: { maxParallel: SCHEDULER_LIMITS.defaultMaxParallel, maxPerProject: SCHEDULER_LIMITS.defaultMaxPerProject, providers: {} },
+    budget: { chat: { ...DEFAULT_CHAT_BUDGET }, session: { ...APP_BUDGET_CAP }, tree: { ...TREE_BUDGET_CAP } },
+    agents: { roles: {} },
+    security: { readScope: 'worktree' },
+    ui: {
+      lastScreen: 'sessions',
+      selectedProjectId: null,
+      sidebar: {},
+      collapsedProjects: [],
+      sessions: { view: 'empty', openSessionId: null },
+      projects: { projectId: null, tab: 'overview' },
+      settings: { category: 'general' },
+      lastWorkflow: {},
+    },
+  };
+}
+
+/** Số lượt agent tối đa chạy cùng lúc của một provider (F12 R8; mặc định 2). */
+export function providerMaxConcurrent(settings: AppSettings, provider: string): number {
+  return settings.limits.providers[provider]?.maxConcurrent ?? SCHEDULER_LIMITS.defaultMaxConcurrent;
+}
+
+export interface SettingsStoreOptions {
+  /** Ngôn ngữ ưu tiên của hệ thống (đầu = ưu tiên nhất); vắng = ICU của tiến trình. */
+  systemLocales?: readonly string[];
+}
+
+export interface SettingsStore {
+  get(): AppSettings;
+  /** Áp patch (đã parse bằng `SettingsPatchSchema`); kết quả không hợp lệ → ném `ApiFailure` `invalid_input`. */
+  update(patch: SettingsPatch, actor?: 'user' | 'system'): AppSettings;
+}
+
+const SELECT_SQL = 'SELECT key, value_json AS valueJson FROM settings';
+const UPSERT_SQL = 'INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json';
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+export function createSettingsStore(services: Pick<KernelServices, 'db' | 'events'>, opts: SettingsStoreOptions = {}): SettingsStore {
+  const { db, events } = services;
+  const defaults = () => defaultSettings(opts.systemLocales ?? processLocales());
+
+  /** Dòng đã lưu theo nhóm; nhóm hỏng (JSON lỗi / sai schema sau khi nâng cấp) → bỏ, dùng mặc định. */
+  function readStored(): Partial<Record<StoredGroup, Record<string, unknown>>> {
+    const out: Partial<Record<StoredGroup, Record<string, unknown>>> = {};
+    for (const row of db.prepare(SELECT_SQL).all<{ key: string; valueJson: string }>()) {
+      if (!(STORED_SETTINGS_GROUPS as readonly string[]).includes(row.key)) continue;
+      try {
+        const v: unknown = JSON.parse(row.valueJson);
+        if (isRecord(v)) out[row.key as StoredGroup] = v;
+      } catch {
+        // bỏ qua dòng hỏng
+      }
+    }
+    return out;
+  }
+
+  function merge(base: AppSettings, stored: Partial<Record<StoredGroup, Record<string, unknown>>>): AppSettings {
+    const merged: AppSettings = { ...base };
+    for (const g of STORED_SETTINGS_GROUPS) {
+      const s = stored[g];
+      if (!s) continue;
+      const candidate = { ...merged, [g]: { ...base[g], ...s } };
+      const parsed = AppSettingsSchema.safeParse(candidate);
+      // Nhóm không hợp lệ (ví dụ khoá cũ đã bỏ) → giữ mặc định của nhóm đó, không làm hỏng cả settings.
+      if (parsed.success) Object.assign(merged, { [g]: parsed.data[g] });
+    }
+    return merged;
+  }
+
+  function get(): AppSettings {
+    return merge(defaults(), readStored());
+  }
+
+  function update(patch: SettingsPatch, actor: 'user' | 'system' = 'user'): AppSettings {
+    const apply = (): { before: AppSettings; after: AppSettings } => {
+      const before = get();
+      const next: AppSettings = { ...before };
+      for (const g of STORED_SETTINGS_GROUPS) {
+        const p = patch[g];
+        if (p) Object.assign(next, { [g]: { ...before[g], ...p } });
+      }
+      const parsed = AppSettingsSchema.safeParse(next);
+      if (!parsed.success) throw new ApiFailure(apiError('invalid_input', 'Cài đặt không hợp lệ', { reason: 'settings_invalid' }));
+      const after = parsed.data;
+      const stmt = db.prepare(UPSERT_SQL);
+      for (const g of STORED_SETTINGS_GROUPS) {
+        if (patch[g]) stmt.run(g, JSON.stringify(after[g]));
+      }
+      return { before, after };
+    };
+    // Đổi phạm vi đọc là thay đổi bảo mật → ghi `settings_changed` cùng transaction (F12 R15, AC-12-11, INV-03).
+    const scope = patch.security?.readScope;
+    if (scope !== undefined && scope !== get().security.readScope) {
+      return events.transact((emit) => {
+        const { before, after } = apply();
+        emit({
+          type: 'settings_changed',
+          actor,
+          payload: { key: 'security.readScope', before: before.security.readScope, after: after.security.readScope },
+        });
+        return after;
+      });
+    }
+    return db.tx(() => apply().after);
+  }
+
+  return { get, update };
+}
+
+/** Đăng ký `settings.get` / `settings.update` (README §5). */
+export function registerSettingsHandlers(router: KernelRouter, opts: SettingsStoreOptions = {}): void {
+  const store = createSettingsStore(router.services, opts);
+  router.handle('settings.get', () => store.get());
+  router.handle('settings.update', (patch) => store.update(patch));
+}

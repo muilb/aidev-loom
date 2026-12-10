@@ -77,6 +77,11 @@ export type ApiRequest = z.infer<typeof ApiRequestSchema>;
 /**
  * Topic push (02 §11): `sessions`, `session:<id>`, `slots`, `approvals`. Một kết nối cho cả app (NFR-03);
  * `sessions`, `slots`, `approvals` luôn được đẩy, `session:<id>` chỉ khi client đã đăng ký topic đó.
+ *
+ * Trạng thái ban đầu: ngay khi một client kết nối (sau `ready`), engine đẩy một event `slots` và một event
+ * `approvals` mang trạng thái hiện tại (Phase 1: `approvals.pending = 0`; chưa có scheduler → `slots` nhàn rỗi với
+ * `maxParallel` mặc định). Sau đó mỗi topic chỉ được đẩy khi có thay đổi, gộp theo NFR-03. Client không cần query để
+ * vẽ thanh trạng thái lần đầu. `sessions` và `session:<id>` không có push ban đầu: client gọi query rồi nghe thay đổi.
  */
 export const TopicSchema = z.union([
   z.enum(['sessions', 'slots', 'approvals']),

@@ -1,20 +1,40 @@
-/* Khung tối thiểu (T-16-03). C1 thay ở T-16-05. */
+/* Khung 4 vùng (F16 R1). Màu chỉ từ CSS variables (src/theme/tokens.ts). */
 .shell {
-  display: flex;
+  --statusbar-height: 25px;
+  display: grid;
+  grid-template-columns: var(--icon-bar-width) auto auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'iconbar sidebar resizer main'
+    'status status status status';
   height: 100%;
+  min-width: 720px;
+  min-height: 480px;
+  overflow: hidden;
+  position: relative;
 }
 
-.shell-nav {
+/* Cửa sổ phụ (R12): chỉ khung chính + thanh trạng thái. */
+.shell[data-window='session'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'main'
+    'status';
+}
+
+/* --- Thanh icon --- */
+.shell-iconbar {
+  grid-area: iconbar;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-width: 160px;
-  padding: var(--space-2);
+  width: var(--icon-bar-width);
+  padding: var(--space-1) 0;
   background: var(--surface);
   border-right: 1px solid var(--border);
 }
 
-.shell-nav-group {
+.shell-iconbar-group {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -23,31 +43,240 @@
   gap: var(--space-1);
 }
 
-.shell-nav button {
+.shell-iconbar-button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  text-align: start;
-  padding: var(--space-1) var(--space-2);
+  min-height: 40px;
+  padding: var(--space-1) 0;
   border: 0;
-  border-radius: var(--radius);
   background: transparent;
+  color: var(--fg-muted);
   cursor: pointer;
 }
 
-.shell-nav button:hover {
+.shell-iconbar-button:hover {
+  color: var(--fg);
   background: var(--surface-raised);
 }
 
-.shell-nav button[aria-current='page'] {
-  background: var(--accent);
-  color: var(--accent-fg);
+/* Dấu màn đang mở: vạch trái + màu chữ (không chỉ màu, NFR-09). */
+.shell-iconbar-button[aria-current='page'] {
+  color: var(--fg);
 }
 
-.shell-main {
+.shell-iconbar-button[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.shell-iconbar-button:focus-visible {
+  outline-offset: -2px;
+}
+
+.shell-iconbar-label {
+  max-width: 100%;
+  padding: 0 2px;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.shell-tooltip {
+  z-index: 100;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+}
+
+/* --- Sidebar --- */
+.shell-sidebar {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.shell-sidebar[hidden] {
+  display: none;
+}
+
+.shell-sidebar-title {
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-sidebar-content {
   flex: 1;
+  min-height: 0;
   overflow: auto;
+}
+
+.shell-sidebar-content[hidden] {
+  display: none;
+}
+
+.shell-resizer {
+  grid-area: resizer;
+  width: 5px;
+  cursor: col-resize;
+  background: var(--border);
+  background-clip: content-box;
+  padding-inline: 2px 2px;
+  touch-action: none;
+}
+
+.shell-resizer:hover,
+.shell-resizer:focus-visible {
+  background: var(--accent);
+  background-clip: border-box;
+}
+
+/* --- Khung chính --- */
+.shell-main {
+  grid-area: main;
+  min-width: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.shell-screen {
+  height: 100%;
   padding: var(--space-4);
+}
+
+.shell-screen[hidden] {
+  display: none;
+}
+
+/* --- Thanh trạng thái --- */
+.shell-statusbar {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--statusbar-height);
+  padding: 0 var(--space-2);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .screen-placeholder p {
   color: var(--fg-muted);
+}
+
+/* Vùng nhận focus bằng F6 (NFR-09: thấy rõ). */
+[data-region]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* --- Mục thanh trạng thái (F16 R7) --- */
+.statusbar-list {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statusbar-item + .statusbar-item::before {
+  content: '│';
+  padding: 0 var(--space-1);
+  color: var(--border);
+}
+
+.statusbar-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.statusbar-button {
+  min-width: 0;
+  padding: 2px var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar-button:hover {
+  background: var(--surface-raised);
+}
+
+.statusbar-warn {
+  color: var(--warning);
+}
+
+/* --- Cửa sổ hẹp (F16 R15) --- */
+/* < 1100 px: sidebar thành lớp phủ trên khung chính, không chiếm cột. */
+.shell[data-layout='overlay'] .shell-sidebar,
+.shell[data-layout='compact'] .shell-sidebar {
+  /* Ra khỏi lưới: khối chứa là cả khung, không phải cột sidebar (rộng 0). */
+  grid-area: auto;
+  position: absolute;
+  z-index: 20;
+  inset-block: 0 var(--statusbar-height);
+  inset-inline-start: var(--icon-bar-width);
+  max-width: calc(100% - var(--icon-bar-width) - 48px);
+  border-inline-end: 1px solid var(--border);
+  box-shadow: 4px 0 16px rgb(0 0 0 / 25%);
+}
+
+/* --- Banner trên khung chính (F16 R20) --- */
+.shell-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.shell-banner-mark {
+  color: var(--warning);
+}
+
+.shell-banner-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.shell-banner-action,
+.shell-banner-close {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  cursor: pointer;
 }

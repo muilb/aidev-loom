@@ -13,6 +13,7 @@ export { GitCommandError, LOCAL_TIMEOUT_MS, NETWORK_TIMEOUT_MS, WorkspaceError, 
 export type { GitClient, GitClientOptions, GitRunOptions } from './git.ts';
 export { LOCK_RETRY_DELAYS_MS, LOCK_WAIT_WARN_MS, RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
+export { checkIgnored } from './ignore.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { AIDEV_DIR, TRUST_FILES, readConfigTree } from './config-read.ts';

@@ -6,7 +6,8 @@ import {
   type ApiError, type ApiName, type EngineApi, type Topic, ApiFailure, ApiErrorSchema, TopicSchema, apiError,
   redactSecrets,
 } from '@aidev/contracts';
-import { type CallResult, IPC } from '../shared/ipc.ts';
+import { type BridgeResult, type CallResult, IPC } from '../shared/ipc.ts';
+import type { AuditKeys } from './audit.ts';
 import type { Log } from './log.ts';
 import { isAppUrl } from './renderer-protocol.ts';
 
@@ -101,7 +102,22 @@ export interface BridgeOptions {
   ipcMain: Pick<IpcMain, 'handle' | 'on'>;
   engine: Pick<EngineApi, 'call' | 'subscribe'>;
   pickFolder(sender: WebContents): Promise<string | null>;
+  /** Cửa sổ phụ của session (F16 R12); `false` = id không hợp lệ. */
+  openSession(sessionId: unknown): boolean;
+  /** Đưa cửa sổ chính lên trước + điều hướng (focus-main.ts); `false` = target sai dạng. */
+  focusMain(target: unknown): boolean;
+  /** Bridge khoá audit (01 §4, T-16-12). */
+  audit: Pick<AuditKeys, 'state' | 'rotateKey' | 'resetKey'>;
   log: Log;
+}
+
+/** Chạy một thao tác bridge, lỗi → dữ liệu `{ok:false, error}` như `call`. */
+export async function handleBridge<T>(fn: () => T | Promise<T>): Promise<BridgeResult<T>> {
+  try {
+    return { ok: true, output: await fn() };
+  } catch (err) {
+    return { ok: false, error: toWireError(err) };
+  }
 }
 
 type SenderLike = Pick<WebContents, 'id' | 'send' | 'isDestroyed' | 'once' | 'on'>;
@@ -155,5 +171,21 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
     }
     return opts.pickFolder(e.sender);
   });
+  opts.ipcMain.on(IPC.openSession, (e, sessionId: unknown) => {
+    if (!isTrustedSender(e) || !opts.openSession(sessionId)) rejected(IPC.openSession);
+  });
+  opts.ipcMain.on(IPC.focusMain, (e, target: unknown) => {
+    if (!isTrustedSender(e) || !opts.focusMain(target)) rejected(IPC.focusMain);
+  });
+  const untrusted = (channel: string): BridgeResult<never> => {
+    rejected(channel);
+    return { ok: false, error: apiError('unsupported', 'Sender không hợp lệ', { reason: 'untrusted_sender' }) };
+  };
+  opts.ipcMain.handle(IPC.auditState, (e) =>
+    isTrustedSender(e) ? handleBridge(() => opts.audit.state()) : untrusted(IPC.auditState));
+  opts.ipcMain.handle(IPC.auditRotateKey, (e) =>
+    isTrustedSender(e) ? handleBridge(() => opts.audit.rotateKey()) : untrusted(IPC.auditRotateKey));
+  opts.ipcMain.handle(IPC.auditResetKey, (e, reason: unknown) =>
+    isTrustedSender(e) ? handleBridge(() => opts.audit.resetKey(reason)) : untrusted(IPC.auditResetKey));
   return hub;
 }

@@ -11,7 +11,7 @@ if (!home) {
 }
 const log = (err: unknown) => process.stderr.write(`engine-host: ${safeMessage(err)}\n`);
 try {
-  const { done } = startHeadless({ aidevHome: path.resolve(home), env: process.env, input: process.stdin, output: process.stdout, onError: log });
+  const { done } = await startHeadless({ aidevHome: path.resolve(home), env: process.env, input: process.stdin, output: process.stdout, onError: log });
   await done;
 } catch (err) {
   log(err);
