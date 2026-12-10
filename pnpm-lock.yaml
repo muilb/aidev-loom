@@ -355,6 +355,12 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@aidev/provider-claude':
+        specifier: workspace:*
+        version: link:../providers/provider-claude
+      '@aidev/provider-fake':
+        specifier: workspace:*
+        version: link:../providers/provider-fake
       '@aidev/steps':
         specifier: workspace:*
         version: link:../steps

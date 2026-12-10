@@ -14,7 +14,7 @@ function pathEnvFor(cwd: string): PathEnv {
   return { cwd, home: h.home, realpath: h.realpath, ...(h.computerName ? { computerName: h.computerName } : {}) };
 }
 
-describe.skipIf(process.platform !== 'win32')('INV-13: canonicalize trên NTFS thật', () => {
+describe.skipIf(process.platform !== 'win32')('AC-06-13, INV-13: canonicalize trên NTFS thật', () => {
   let root = '';
   let outside = '';
   let wt = '';
