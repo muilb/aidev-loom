@@ -31,7 +31,7 @@ export interface ProjectService {
   register(input: { path: string; name?: string | undefined }): Promise<ApiOutput<'project.register'>>;
   fetch(projectId: string): Promise<Project>;
   /** `project.trust` (F12 R2 / R2b). */
-  trust(projectId: string, commandsHash: string): Promise<Project>;
+  trust(projectId: string, configSha: string | null, commandsHash: string): Promise<Project>;
   /** Đọc lại commit cấu hình (F12 R2b: "mỗi lần đọc commit cấu hình … tạo session"); luồng tạo session gọi trước `assertTrusted`. */
   refreshTrust(projectId: string): Promise<Project>;
   /** Project còn trong app; vắng → `not_found`. Luồng khác dùng khi tạo session (F02). */
@@ -64,7 +64,7 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
   return {
     register: (input) => registerProject(services, store, requireRepo(deps), deps.config, input),
     fetch,
-    trust: (projectId, hash) => grantTrust(services, store, deps.config, requireRow(projectId), hash),
+    trust: (projectId, sha, hash) => grantTrust(services, store, deps.config, requireRow(projectId), sha, hash),
     refreshTrust: async (projectId) => toProject(await refreshTrust(services, store, deps.config, requireRow(projectId))),
     require: (id) => toProject(requireRow(id)),
     get: (id) => {
@@ -79,7 +79,7 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   const svc = createProjectService(router.services, deps);
   router.handle('project.register', (input) => svc.register(input));
   router.handle('project.fetch', async ({ projectId }) => ({ project: await svc.fetch(projectId) }));
-  router.handle('project.trust', async ({ projectId, commandsHash }) => ({ project: await svc.trust(projectId, commandsHash) }));
+  router.handle('project.trust', async ({ projectId, configSha, commandsHash }) => ({ project: await svc.trust(projectId, configSha, commandsHash) }));
   const store = createProjectStore(router.services.db);
   router.handle('project.update', (input) => ({ project: updateProject(router.services, store, input) }));
   router.handle('project.remove', ({ projectId }) => {

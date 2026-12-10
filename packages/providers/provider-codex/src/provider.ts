@@ -63,7 +63,7 @@ export function codexAuthStatus(env: Readonly<Record<string, string | undefined>
   if (key) return { state: 'ok', method: 'env-key', detail: `${key} đã đặt (không hiển thị giá trị)` };
   const dir = env['CODEX_HOME']?.trim() || path.join(home, '.codex');
   if (fs.existsSync(path.join(dir, 'auth.json'))) return { state: 'ok', method: 'cli-login', detail: 'Có đăng nhập Codex CLI' };
-  return { state: 'missing', detail: CODEX_MANIFEST.auth.loginHint };
+  return { state: 'missing', detail: 'Chạy `codex login`, hoặc đặt OPENAI_API_KEY.' };
 }
 
 /** Launcher `codex.js` đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). */

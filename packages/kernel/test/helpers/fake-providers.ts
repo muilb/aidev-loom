@@ -28,7 +28,7 @@ export function fakeProvider(id: string, over: Partial<ProviderManifest> = {}, m
       displayName: `provider.${id}`,
       roles: ['implementer', 'reviewer', 'planner', 'assistant'],
       capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, maxTurns: true, isolationLevels: ['A'] },
-      auth: { methods: ['cli-login', 'env-key'], envKeys: [], loginHint: `${id} login` },
+      auth: { methods: ['cli-login', 'env-key'], envKeys: [], loginHintKey: `provider.${id}.loginHint`, loginCommand: `${id} login` },
       ...over,
     },
     listModels: () => (self.models instanceof Error ? Promise.reject(self.models) : Promise.resolve(self.models)),
@@ -55,7 +55,7 @@ export const codexLike = () =>
     {
       roles: ['reviewer', 'planner', 'assistant'],
       capabilities: { write: false, readScope: 'none', resume: true, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
-      auth: { methods: ['env-key'], envKeys: ['OPENAI_API_KEY'], loginHint: 'codex login' },
+      auth: { methods: ['env-key'], envKeys: ['OPENAI_API_KEY'], loginHintKey: 'provider.codex.loginHint', loginCommand: 'codex login' },
     },
     [fakeModel('gpt-x', 'default', { family: 'gpt' })],
   );

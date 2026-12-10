@@ -43,7 +43,7 @@ describe('kernel/project — project.register (F12 R1)', () => {
     const out = await env.call('project.register', { path: ROOT });
     expect(out.warnings).toEqual([]);
     expect(out.project).toMatchObject({
-      name: 'web shop dự án', path: ROOT, remote: 'https://example.com/r.git', baseBranch: 'main', trusted: false,
+      name: 'web shop dự án', path: ROOT, remote: 'https://example.com/r.git', baseBranch: 'main', trust: { state: 'untrusted' },
       lastFetchAt: 1_700_000_000_000, identity: { name: 'Dev', email: 'dev@example.invalid' },
       health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false },
     });

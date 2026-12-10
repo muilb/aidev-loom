@@ -16,7 +16,7 @@ export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
 /**
  * `reason` bắt buộc của `audit_unavailable` (02 §13, F13 R4b): engine không ghi được event audit nên từ chối
- * command cần ghi event; query vẫn chạy. `no_safe_storage` ↔ trạng thái khoá `unavailable`.
+ * command cần ghi event; query vẫn chạy. Cùng tên với `AuditKeyStatus` (trừ `ok`).
  */
 export const AUDIT_UNAVAILABLE_REASONS = ['no_safe_storage', 'active_key_lost'] as const;
 export type AuditUnavailableReason = (typeof AUDIT_UNAVAILABLE_REASONS)[number];

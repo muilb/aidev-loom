@@ -58,6 +58,12 @@ export interface ContractHarness {
   /** Lượt vượt `limits.maxTurns` → `error max_turns`. Bắt buộc khi `capabilities.maxTurns`. */
   maxTurns?(): TurnSpec;
   /**
+   * AC-06-36 (02 §5): `missing` = fixture SDK báo phiên `resumeSessionId` không tồn tại → `session_not_found`,
+   * `retryable: false`; `others` = lỗi khác lúc resume (mạng, HTTP 500, thông điệp lạ) → không bao giờ `session_not_found`.
+   * Provider có `capabilities.resume` nên khai (fixture của từng provider do luồng provider thêm).
+   */
+  sessionNotFound?(): { missing: TurnSpec; others: (TurnSpec & { label: string })[] };
+  /**
    * Hai lượt cùng phiên (lượt 2 resume lượt 1) từ fixture thật: tổng lượt 2 do kernel tính (session_total − mốc lượt 1)
    * phải bằng `expectSecond` (02 §5: "test contract kiểm việc cộng dồn khi resume").
    */
@@ -195,6 +201,37 @@ function errorCases(h: ContractHarness): ContractCase[] {
   }));
 }
 
+function sessionNotFoundCases(h: ContractHarness): ContractCase[] {
+  if (!h.sessionNotFound) return [];
+  const spec = h.sessionNotFound.bind(h);
+  return [
+    {
+      name: 'AC-06-36: resume phiên không còn ở provider → session_not_found, retryable: false',
+      timeoutMs: 60_000,
+      async run() {
+        const { missing } = spec();
+        const { events } = await runTurn(missing.provider, h.input(missing.input));
+        assertTurnInvariants(events);
+        const end = terminalOf(events);
+        assert.ok(end?.type === 'error' && end.code === 'session_not_found' && !end.retryable, JSON.stringify(end));
+      },
+    },
+    {
+      name: 'AC-06-36: lỗi khác lúc resume (mạng, HTTP 500, thông điệp lạ) không bao giờ là session_not_found',
+      timeoutMs: 60_000,
+      async run() {
+        const { others } = spec();
+        assert.ok(others.length > 0, 'cần ít nhất một lỗi khác');
+        for (const o of others) {
+          const { events } = await runTurn(o.provider, h.input(o.input));
+          const end = terminalOf(events);
+          assert.ok(!(end?.type === 'error' && end.code === 'session_not_found'), `${o.label}: ${JSON.stringify(end)}`);
+        }
+      },
+    },
+  ];
+}
+
 function profileCases(h: ContractHarness): ContractCase[] {
   const cases: ContractCase[] = [
     {
@@ -320,5 +357,5 @@ function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string }
 
 /** Toàn bộ case contract cho một provider. */
 export function providerContract(h: ContractHarness): ContractCase[] {
-  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h)];
+  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h)];
 }

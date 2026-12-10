@@ -22,7 +22,7 @@ function Providers({ items }: { items: readonly ProviderStatus[] }) {
           <span className="st-hint">{t('agentSettings.sdk', { version: p.sdkVersion ?? '—' })}</span>
           <div>{t('agentSettings.roles', { roles: p.manifest.roles.join(', ') })}</div>
           <div className={p.auth.state === 'ok' ? 'st-ok' : 'st-error'}>{t(`agentSettings.auth.${p.auth.state}`)}</div>
-          {p.auth.state !== 'ok' && <p className="st-hint">{t('agentSettings.loginHint', { hint: p.manifest.auth.loginHint })}</p>}
+          {p.auth.state !== 'ok' && <p className="st-hint">{t('agentSettings.loginHint', { hint: t(p.manifest.auth.loginHintKey, { defaultValue: p.manifest.auth.loginCommand ?? '' }) })}</p>}
           {p.modelsError !== null && <p className="st-hint">{t('agentSettings.modelsError')}</p>}
         </li>
       ))}

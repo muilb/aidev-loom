@@ -83,7 +83,7 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
         <dt>{t('projects.overview.identity')}</dt>
         <dd>{project.identity ? `${project.identity.name} <${project.identity.email}>` : <span className="pj-error">{t('projects.overview.identityMissing')}</span>}</dd>
         <dt>{t('projects.overview.trust')}</dt>
-        <dd>{project.trusted ? t('projects.overview.trusted') : t('projects.overview.untrusted')}</dd>
+        <dd>{project.trust.state === 'trusted' ? t('projects.overview.trusted') : t('projects.overview.untrusted')}</dd>
       </dl>
       <EditForm key={project.id} project={project} />
       <RemoveProject key={`rm-${project.id}`} project={project} onRemoved={onRemoved} />

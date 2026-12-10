@@ -8,6 +8,7 @@ import {
   TREE_BUDGET_CAP,
   type AppSettings,
   type SettingsPatch,
+  settingsView,
 } from '@aidev/contracts';
 import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
 
@@ -54,7 +55,7 @@ export function createFakeSettings(initial: AppSettings = defaultFakeSettings())
   return {
     current: () => state,
     handlers: {
-      'settings.get': () => state,
+      'settings.get': () => settingsView(state),
       'settings.update': (patch) => {
         state = applySettingsPatch(state, patch);
         return state;
