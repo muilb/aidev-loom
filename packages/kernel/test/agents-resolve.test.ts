@@ -1,0 +1,152 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { registerAgentsHandlers } from '../src/agents/index.ts';
+import { DEFAULT_ROLE_ASSIGNMENTS, resolveAgent, resolveAllRoles } from '../src/agents/resolve.ts';
+import { testModel } from '../src/agents/test-model.ts';
+import { createProviderRegistry } from '../src/provider-registry.ts';
+import { defaultSettings, registerSettingsHandlers } from '../src/settings/index.ts';
+import { claudeLike, codexLike } from './helpers/fake-providers.ts';
+import { kernelEnv, type KernelEnv } from './helpers/kernel-env.ts';
+
+let env: KernelEnv;
+afterEach(() => {
+  env?.close();
+  env = undefined as never;
+});
+
+function registry(opts: { codex?: boolean } = {}) {
+  const r = createProviderRegistry();
+  const claude = claudeLike();
+  const codex = codexLike();
+  r.register(claude);
+  if (opts.codex !== false) r.register(codex);
+  return { r, claude, codex };
+}
+
+function setup(opts: { codex?: boolean; withRegistry?: boolean } = {}) {
+  const reg = registry(opts);
+  env = kernelEnv(opts.withRegistry === false ? {} : { providers: reg.r });
+  registerSettingsHandlers(env.router, { systemLocales: ['vi-VN'] });
+  registerAgentsHandlers(env.router);
+  return reg;
+}
+
+describe('kernel/agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
+  it('ví dụ 01 §3.3: máy chỉ có Claude → implementer opus; reviewer bỏ codex (chưa có), bỏ opus (trùng model), chọn sonnet', async () => {
+    const { r } = registry({ codex: false });
+    const roles = await resolveAllRoles({ registry: r, settings: defaultSettings(['vi-VN']) });
+    const by = Object.fromEntries(roles.map((x) => [x.role, x]));
+    expect(by.implementer).toMatchObject({ selected: { provider: 'claude', model: 'claude-opus-x' }, skipped: [], remaining: [{ provider: 'claude', model: 'sonnet' }] });
+    expect(by.reviewer?.selected).toEqual({ provider: 'claude', model: 'claude-sonnet-x' });
+    expect(by.reviewer?.skipped.map((s) => [s.ref.provider, s.ref.model, s.reason])).toEqual([
+      ['codex', 'default', 'unknown_provider'],
+      ['claude', 'opus', 'diversity'],
+    ]);
+    expect(by.assistant?.selected).toEqual({ provider: 'claude', model: 'claude-sonnet-x' });
+    expect(roles.map((x) => x.role)).toEqual(['implementer', 'reviewer', 'planner', 'assistant']);
+  });
+
+  it('AC-12-10: implementer không bao giờ chọn codex (write: false) — chuỗi chỉ có codex → không chọn được', async () => {
+    const { r } = registry();
+    const s = defaultSettings(['vi-VN']);
+    const res = await resolveAgent('implementer', { registry: r, settings: s, chain: [{ provider: 'codex', model: 'default' }] });
+    expect(res.resolution.selected).toBeNull();
+    expect(res.resolution.skipped).toEqual([expect.objectContaining({ ref: { provider: 'codex', model: 'default' }, reason: 'role_not_supported' })]);
+  });
+
+  it('chưa đăng nhập → not_logged_in; readScope worktree + provider không ép phạm vi → read_scope; unrestricted → được', async () => {
+    const { r, claude } = registry();
+    let s = defaultSettings(['vi-VN']);
+    const rev = await resolveAgent('reviewer', { registry: r, settings: s });
+    expect(rev.resolution.skipped[0]).toMatchObject({ ref: { provider: 'codex' }, reason: 'read_scope' });
+    s = { ...s, security: { readScope: 'unrestricted' } };
+    expect((await resolveAgent('reviewer', { registry: r, settings: s })).resolution.selected).toEqual({ provider: 'codex', model: 'gpt-x' });
+    claude.auth = { state: 'missing' };
+    const impl = await resolveAgent('implementer', { registry: r, settings: s });
+    expect(impl.resolution.selected).toBeNull();
+    expect(impl.resolution.skipped.map((x) => x.reason)).toEqual(['not_logged_in', 'not_logged_in']);
+  });
+
+  it('model không có / effort không hỗ trợ / diversity provider; authStatus ném → coi như không rõ (không chặn)', async () => {
+    const { r, claude } = registry();
+    const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const } };
+    claude.auth = new Error('mạng');
+    const res = await resolveAgent('planner', {
+      registry: r, settings: s, chain: [{ provider: 'claude', model: 'haiku' }, { provider: 'claude', model: 'opus', effort: 'high' }],
+    });
+    expect(res.resolution.skipped).toEqual([expect.objectContaining({ reason: 'model_not_found' })]);
+    expect(res.agent).toMatchObject({ provider: 'claude', model: 'claude-opus-x', effort: 'high' });
+    const div = await resolveAgent('reviewer', {
+      registry: r, settings: { ...s, agents: { roles: { reviewer: { chain: [{ provider: 'claude', model: 'opus' }, { provider: 'codex', model: 'default' }], diversity: 'provider' } } } },
+      implementers: [{ provider: 'claude', model: 'claude-sonnet-x', family: 'claude-sonnet' }],
+    });
+    expect(div.resolution.skipped[0]).toMatchObject({ reason: 'diversity' });
+    expect(div.resolution.selected).toEqual({ provider: 'codex', model: 'gpt-x' });
+  });
+
+  it('chuỗi từ Settings thay hẳn chuỗi built-in; chuỗi mặc định theo bảng 01 §3.3', async () => {
+    const { r } = registry();
+    const s = { ...defaultSettings(['vi-VN']), agents: { roles: { assistant: { chain: [{ provider: 'claude', model: 'opus' }] } } } };
+    expect((await resolveAgent('assistant', { registry: r, settings: s })).resolution).toMatchObject({
+      selected: { provider: 'claude', model: 'claude-opus-x' }, remaining: [],
+    });
+    expect(DEFAULT_ROLE_ASSIGNMENTS.assistant.chain.map((c) => `${c.provider}/${c.model}`)).toEqual(['claude/sonnet', 'claude/opus', 'codex/default']);
+  });
+});
+
+describe('kernel/agents — agents.resolve', () => {
+  it('AC-12-08: agents.resolve = kết quả resolveAgent cùng đầu vào (hàm dùng chung với session.create)', async () => {
+    const { r } = setup();
+    await env.call('settings.update', { agents: { roles: { reviewer: { chain: [{ provider: 'claude', model: 'sonnet' }] } } } });
+    const out = await env.call('agents.resolve', {});
+    const settings = await env.call('settings.get', {});
+    expect(out.roles).toEqual(await resolveAllRoles({ registry: r, settings }));
+    expect(out.roles.find((x) => x.role === 'reviewer')?.selected).toEqual({ provider: 'claude', model: 'claude-sonnet-x' });
+  });
+
+  it('projectId lạ → not_found; engine chưa nối registry → unsupported not_configured', async () => {
+    setup();
+    expect((await env.callError('agents.resolve', { projectId: '01JF0000000000000000000000' })).code).toBe('not_found');
+    env.db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES ('01JF0000000000000000000001', 'p', 'D:/p', 1)").run();
+    expect((await env.call('agents.resolve', { projectId: '01JF0000000000000000000001' })).roles).toHaveLength(4);
+    env.close();
+    setup({ withRegistry: false });
+    expect(await env.callError('agents.resolve', {})).toMatchObject({ code: 'unsupported', reason: 'not_configured' });
+  });
+});
+
+describe('kernel/agents — agent.testModel (AC-12-33 phía engine)', () => {
+  it('gọi thử một lượt: không tool, không lưu phiên, đổi alias → id thật; trả usage', async () => {
+    const { claude } = setup();
+    claude.script = [
+      { type: 'usage', scope: 'call', input: 12, output: 2, cacheRead: 0, cacheWrite: 0 },
+      { type: 'done', sdkSessionId: 's', finalText: 'OK' },
+    ];
+    const out = await env.call('agent.testModel', { provider: 'claude', model: 'opus' });
+    expect(out).toEqual({ ok: true, model: 'claude-opus-x', latencyMs: 0, error: null, usage: { input: 12, output: 2 } });
+    expect(claude.runs).toHaveLength(1);
+    expect(claude.runs[0]).toMatchObject({ model: 'claude-opus-x', profile: 'none', persistSession: false, limits: { maxTurns: 1 } });
+  });
+
+  it('lỗi provider / model nhập tay / không có provider / không done / ném / quá giờ', async () => {
+    const { claude } = setup();
+    claude.script = [{ type: 'error', code: 'model_unavailable', message: 'no model x-1', retryable: false }];
+    expect(await env.call('agent.testModel', { provider: 'claude', model: 'x-1' })).toMatchObject({
+      ok: false, model: 'x-1', error: { code: 'model_unavailable' },
+    });
+    expect(await env.call('agent.testModel', { provider: 'gemini', model: 'g' })).toMatchObject({ ok: false, model: null, error: { code: 'model_unavailable' } });
+    claude.script = [];
+    expect((await env.call('agent.testModel', { provider: 'claude', model: 'opus' })).error?.code).toBe('internal');
+    // eslint-disable-next-line require-yield
+    claude.run = async function* () {
+      throw new Error('boom');
+    };
+    expect((await env.call('agent.testModel', { provider: 'claude', model: 'opus' })).error?.code).toBe('internal');
+    claude.run = (input) => ({
+      // eslint-disable-next-line require-yield
+      async *[Symbol.asyncIterator]() {
+        await new Promise<void>((_, rej) => input.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+      },
+    });
+    expect((await testModel(env.services as never, { provider: 'claude', model: 'opus' }, 10)).error?.code).toBe('timeout');
+  });
+});
