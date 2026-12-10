@@ -186,7 +186,7 @@ test('AC-16-11: cửa sổ phụ gọi focusMain → cửa sổ chính hiện l�
   // Cửa sổ chính bị thu nhỏ (giống người dùng làm việc ở cửa sổ phụ).
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('window=session'))?.minimize());
   await second.evaluate(() => (window as unknown as BridgeWindow).aidev.window.focusMain({ screen: '../x' }));
-  const target = { screen: 'sessions', location: { sessionId: SESSION_ID } };
+  const target = { screen: 'sessions', location: SESSION_ID };
   await second.evaluate((t) => (window as unknown as BridgeWindow).aidev.window.focusMain(t), target);
   await expect.poll(() => main.evaluate(() => (window as unknown as BridgeWindow).__nav)).toEqual([target]);
   const state = await app.evaluate(({ BrowserWindow }) => {

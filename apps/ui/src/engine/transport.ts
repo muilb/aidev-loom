@@ -31,12 +31,12 @@ export interface AidevBridge extends EngineApi {
 
 /**
  * Đích điều hướng giữa cửa sổ (`focusMain` / `onNavigate`). `screen`: id màn trong `screens/registry.ts`
- * (`^[a-z][A-Za-z0-9]{0,31}$`). `location`: tối đa 20 khoá `^[A-Za-z][A-Za-z0-9_]{0,31}$`, giá trị chuỗi (≤ 500 ký tự),
- * số hữu hạn, boolean hoặc null — vd. `{ screen: 'sessions', location: { sessionId } }`.
+ * (`^[a-z][A-Za-z0-9]{0,31}$`). `location`: chuỗi như `navigate(screen, location?)` / `useScreenLocation()` hiểu
+ * (sessionId, projectId, danh mục Settings…), khớp `^[A-Za-z0-9_-]{1,64}$` — vd. `{ screen: 'sessions', location: sessionId }`.
  */
 export interface NavigateTarget {
   screen: string;
-  location?: Record<string, string | number | boolean | null>;
+  location?: string;
 }
 
 declare global {

@@ -26,8 +26,9 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
     expect(parseNavigateTarget(undefined)).toBeUndefined();
     expect(parseNavigateTarget(null)).toBeUndefined();
     expect(parseNavigateTarget({ screen: 'sessions' })).toEqual({ screen: 'sessions' });
-    const t = { screen: 'sessions', location: { sessionId: S1, tab: 'log', n: 3, open: true, x: null } };
-    expect(parseNavigateTarget(t)).toEqual(t);
+    for (const location of [S1, 'security', 'proj_1-a', 'x'.repeat(64)]) {
+      expect(parseNavigateTarget({ screen: 'sessions', location })).toEqual({ screen: 'sessions', location });
+    }
   });
 
   it('T-16-11: target sai dạng → null (main bỏ qua cả lệnh)', () => {
@@ -39,19 +40,20 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
       { screen: 'a'.repeat(40) },
       { screen: 'sessions', extra: 1 },
       { screen: 'sessions', location: [] },
-      { screen: 'sessions', location: 'x' },
-      { screen: 'sessions', location: { 'bad-key': 1 } },
-      { screen: 'sessions', location: { k: {} } },
-      { screen: 'sessions', location: { k: Number.NaN } },
-      { screen: 'sessions', location: { k: 'x'.repeat(501) } },
-      { screen: 'sessions', location: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`k${i}`, i])) },
+      { screen: 'sessions', location: { sessionId: S1 } },
+      { screen: 'sessions', location: 42 },
+      { screen: 'sessions', location: null },
+      { screen: 'sessions', location: '' },
+      { screen: 'sessions', location: '../x' },
+      { screen: 'sessions', location: `${S1}?x=1` },
+      { screen: 'sessions', location: 'x'.repeat(65) },
     ];
     for (const b of bad) expect(parseNavigateTarget(b)).toBeNull();
   });
 
   it('AC-16-11: cửa sổ chính thu nhỏ → restore, show, focus rồi gửi aidev:navigate', () => {
     const { w, calls, sent } = fakeMain(true);
-    const target = { screen: 'sessions', location: { sessionId: S1 } };
+    const target = { screen: 'sessions', location: S1 };
     expect(focusMainWindow(w, target, IPC.navigate)).toBe(true);
     expect(calls).toEqual(['restore', 'show', 'focus']);
     expect(sent).toEqual([[IPC.navigate, target]]);
