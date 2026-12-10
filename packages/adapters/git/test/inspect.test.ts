@@ -1,0 +1,84 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDefaultGit, createRepoInspector, stripCredentials } from '../src/index.ts';
+import { initRepo, tmp } from './helpers.ts';
+
+// Cô lập cấu hình git toàn cục của máy để kiểm "thiếu danh tính" (AC-12-31).
+const prevGlobal = process.env.GIT_CONFIG_GLOBAL;
+const prevNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+let globalCfg: string;
+
+function kit() {
+  const { git } = createDefaultGit({
+    emptyHooksDir: path.join(tmp('f12 hooks '), 'empty'),
+    extraConfig: { 'commit.gpgsign': 'false', 'core.autocrlf': 'false', 'protocol.file.allow': 'always' },
+    passEnv: ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'],
+  });
+  return { git, repo: createRepoInspector({ git }) };
+}
+
+beforeAll(() => {
+  globalCfg = path.join(tmp('f12 global '), 'gitconfig');
+  fs.writeFileSync(globalCfg, '');
+  process.env.GIT_CONFIG_GLOBAL = globalCfg;
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
+});
+afterAll(() => {
+  if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+  else process.env.GIT_CONFIG_GLOBAL = prevGlobal;
+  if (prevNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+  else process.env.GIT_CONFIG_NOSYSTEM = prevNoSystem;
+});
+
+describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
+  it('AC-12-01: thư mục con của repo → not_root kèm gốc đúng; thư mục thường → not_repo', async () => {
+    const { git, repo } = kit();
+    const root = path.join(tmp(), 'repo dự án');
+    await initRepo(git, root, { 'src/a.ts': 'x\n' });
+    const res = await repo.inspect(path.join(root, 'src'));
+    expect(res.kind).toBe('not_root');
+    if (res.kind === 'not_root') expect(fs.realpathSync.native(res.root)).toBe(fs.realpathSync.native(root));
+    expect((await repo.inspect(tmp('không repo '))).kind).toBe('not_repo');
+    expect((await repo.inspect(path.join(root, 'không có'))).kind).toBe('not_repo');
+  }, 60_000);
+
+  it('gốc repo có commit, danh tính, branch đang checkout; chưa có remote', async () => {
+    const { git, repo } = kit();
+    const root = path.join(tmp(), 'repo');
+    await initRepo(git, root);
+    const res = await repo.inspect(root);
+    expect(res).toMatchObject({
+      kind: 'ok', hasCommit: true, identity: { name: 'S6 Test', email: 's6@example.invalid' }, remote: null,
+      remoteDefaultBranch: null, headBranch: 'main', usesLfs: false, hasSubmodules: false,
+    });
+  }, 60_000);
+
+  it('AC-12-31 (adapter): repo chưa commit, thiếu user.email → hasCommit false, identity null', async () => {
+    const { git, repo } = kit();
+    const root = path.join(tmp(), 'repo trống');
+    fs.mkdirSync(root, { recursive: true });
+    await git.run(root, ['init', '-q', '-b', 'main']);
+    await git.run(root, ['config', 'user.name', 'Chỉ Tên']);
+    expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', hasCommit: false, identity: null });
+  }, 60_000);
+
+  it('remote origin: branch mặc định qua ls-remote, fetch được; URL bỏ thông tin đăng nhập; LFS + submodule', async () => {
+    const { git, repo } = kit();
+    const base = tmp();
+    const remote = path.join(base, 'remote.git');
+    await git.run(base, ['init', '-q', '--bare', '-b', 'trunk', remote]);
+    const seed = path.join(base, 'seed');
+    await initRepo(git, seed, { '.gitattributes': '*.bin filter=lfs diff=lfs merge=lfs -text\n', '.gitmodules': '' });
+    await git.run(seed, ['push', '-q', remote, 'main:trunk']);
+    const root = path.join(base, 'clone');
+    await git.run(base, ['clone', '-q', remote, root]);
+    const res = await repo.inspect(root);
+    expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', usesLfs: true, hasSubmodules: true });
+    expect(await repo.fetchBranch(root, 'trunk')).toEqual({ ok: true });
+    expect(await repo.fetchBranch(root, 'không-có')).toEqual({ ok: false });
+    expect(await repo.fetchBranch(root, '--upload-pack=x')).toEqual({ ok: false });
+    expect(stripCredentials('https://user:tok3n@example.com/a.git')).toBe('https://example.com/a.git');
+    expect(stripCredentials('git@example.com:a/b.git')).toBe('git@example.com:a/b.git');
+  }, 120_000);
+});

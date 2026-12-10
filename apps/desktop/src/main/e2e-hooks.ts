@@ -1,5 +1,6 @@
 // CHỈ có trong bản đóng gói E2E (`__AIDEV_E2E__`, README Phase 1 §8 Q6): móc để Playwright
 // (`electronApp.evaluate`) hỏi main về engine và bridge. Bản phát hành không chứa file này (test bundle-release kiểm).
+import type { Cipher } from './audit-keys.ts';
 import type { HubStats, SubscriptionHub } from './bridge.ts';
 import type { EngineLink, EngineReady, EngineState } from './engine-link.ts';
 
@@ -11,6 +12,29 @@ export interface E2eHooks {
   engineState(): EngineState;
   /** NFR-03: số topic trên kết nối engine và số cặp (cửa sổ, topic). */
   hubStats(): HubStats;
+}
+
+/**
+ * Giả lập máy không có safeStorage (AC-13-09): `AIDEV_E2E_NO_SAFE_STORAGE=1` → `isAsyncEncryptionAvailable()` false.
+ * Chỉ bản E2E đọc biến này.
+ */
+export function e2eCipher(real: Cipher, env: NodeJS.ProcessEnv): Cipher {
+  if (env['AIDEV_E2E_NO_SAFE_STORAGE'] !== '1') return real;
+  return {
+    isAsyncEncryptionAvailable: async () => false,
+    encryptStringAsync: () => Promise.reject(new Error('safeStorage tắt (E2E)')),
+    decryptStringAsync: () => Promise.reject(new Error('safeStorage tắt (E2E)')),
+  };
+}
+
+/**
+ * Khoá thử nghiệm đã biết cho AC-12-36 (`AIDEV_AUDIT_KEY_HEX`, chỉ test): vật liệu của khoá ĐẦU TIÊN khi tạo keyring.
+ * Khoá vẫn được mã hoá bằng safeStorage như thường. Xoá biến khỏi env của main ngay sau khi đọc.
+ */
+export function e2eFirstKey(env: NodeJS.ProcessEnv): Buffer | undefined {
+  const hex = env['AIDEV_AUDIT_KEY_HEX'];
+  delete env['AIDEV_AUDIT_KEY_HEX'];
+  return hex && /^[0-9a-fA-F]{64}$/.test(hex) ? Buffer.from(hex, 'hex') : undefined;
 }
 
 export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevHome: string): void {

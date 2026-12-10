@@ -1,0 +1,17 @@
+# Workflow built-in `chat` (F04 R1): một bước `agent`, vai trò `assistant`, profile `chat` (đọc project nếu có, không
+# ghi, không Bash, không mạng). `loop: input`: giữa các lượt session ở `waiting(input)`, không giữ slot (F04 R2).
+# Lượt 1 = yêu cầu của session (tin nhắn đầu); lượt sau = `input.submit`.
+schema: aidev/workflow@1
+id: chat
+title: Chat
+description: Hỏi đáp tự do với agent, có hoặc không có project.
+input:
+  request: required
+steps:
+  - id: chat
+    uses: agent
+    loop: input
+    with:
+      role: assistant
+      profile: chat
+      prompt: "{{ session.request }}"
