@@ -37,7 +37,7 @@ describe('size-check', () => {
     expect(r.largestFile).toEqual({ file: 'packages/steps/src/b.ts', lines: 10 });
     expect(r.adrCount).toBe(1);
     expect(r.errors).toEqual([]);
-    expect(KERNEL_LOC_BUDGET).toBe(4000);
+    expect(KERNEL_LOC_BUDGET).toBe(6000); // ADR-012
   });
 
   it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1 MB là lỗi (01 §3.2)', () => {
