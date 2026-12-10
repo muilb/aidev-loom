@@ -1,0 +1,85 @@
+// Runtime giả cho test kernel: workflow `chat` (bản test, khớp `workflows/chat.yaml`), project, resolve agent cố định,
+// provider giả, step type tối giản. Thay phần của luồng B (workflow-catalog, project, resolveAgent) cho tới khi B merge.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { WorkflowSchema, type AgentProvider, type Workflow } from '@aidev/contracts';
+import type { GuardHost } from '../../src/guard/index.ts';
+import { createProviderRegistry } from '../../src/provider-registry.ts';
+import { stepRegistry } from '../../src/runner/index.ts';
+import type { AgentResolution, KernelRuntime, ProjectInfo } from '../../src/session/index.ts';
+import { TEST_AGENT_STEP, scriptedProvider } from './fake-agent.ts';
+
+export const CHAT_WORKFLOW: Workflow = WorkflowSchema.parse({
+  schema: 'aidev/workflow@1',
+  id: 'chat',
+  title: 'Chat',
+  input: { request: 'required' },
+  steps: [{ id: 'chat', uses: 'agent', loop: 'input', with: { role: 'assistant', profile: 'chat', prompt: '{{ session.request }}' } }],
+});
+
+export const TICKET_WORKFLOW: Workflow = WorkflowSchema.parse({
+  schema: 'aidev/workflow@1',
+  id: 'ticket',
+  title: 'Ticket',
+  input: { request: 'optional' },
+  params: { ticket: { type: 'string', required: true, pattern: '^[A-Z]+-\\d+$' } },
+  budget: { tokens: 50_000 },
+  steps: [
+    { id: 'plan', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt: 'plan {{ params.ticket }}' } },
+    { id: 'answer', uses: 'agent', with: { role: 'assistant', profile: 'chat', prompt: 'x' } },
+  ],
+});
+
+export const PROJECT_ID = '01JF0000000000000000000P01';
+
+export interface StubOptions {
+  workflows?: Workflow[];
+  projects?: ProjectInfo[];
+  resolve?: (role: string, ctx: Parameters<KernelRuntime['agents']['resolve']>[1]) => AgentResolution;
+  providers?: AgentProvider[];
+  maxParallel?: number;
+  home?: string;
+  guardHost?: GuardHost;
+  abortGraceMs?: number;
+}
+
+export interface StubRuntime extends KernelRuntime {
+  close(): void;
+}
+
+export function tempHome(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-kernel-'));
+}
+
+export function stubRuntime(opts: StubOptions = {}): StubRuntime {
+  const workflows = new Map((opts.workflows ?? [CHAT_WORKFLOW, TICKET_WORKFLOW]).map((w) => [w.id, w]));
+  const projects = new Map((opts.projects ?? [{ id: PROJECT_ID, name: 'web-shop', path: 'C:/repo/web-shop', readAllow: [] }]).map((p) => [p.id, p]));
+  const providers = createProviderRegistry();
+  for (const p of opts.providers ?? [scriptedProvider()]) providers.register(p);
+  const closers: (() => void)[] = [];
+  return {
+    home: opts.home ?? tempHome(),
+    executorId: 'exec-test',
+    workflows: {
+      get: (id) => {
+        const workflow = workflows.get(id);
+        return workflow ? { workflow, source: 'built-in' } : undefined;
+      },
+    },
+    projects: { get: (id) => projects.get(id) },
+    agents: {
+      resolve: (role, ctx) =>
+        Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
+    },
+    providers,
+    steps: stepRegistry([TEST_AGENT_STEP]),
+    settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
+    onClose: (fn) => closers.push(fn),
+    ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
+    ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
+    close: () => {
+      for (const fn of closers.splice(0)) fn();
+    },
+  };
+}

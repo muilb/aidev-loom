@@ -1,0 +1,103 @@
+// `session.create` (02 §2, §3.10; F02 §6, F04 §6): resolve workflow, `validateSessionInput`, resolve agent,
+// snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
+import { createHash } from 'node:crypto';
+import {
+  APP_BUDGET_CAP, ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_CHAT_BUDGET, apiError, assertTransition, defaultSessionTitle,
+  validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type SessionDetail, type Workflow,
+} from '@aidev/contracts';
+import { canonical } from '../events/index.ts';
+import type { KernelServices } from '../services.ts';
+import { newId } from './ids.ts';
+import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
+import type { AgentResolution, KernelRuntime, ResolveSkip } from './runtime.ts';
+
+type CreateInput = ApiParsedInput<'session.create'>;
+
+function fail(code: ApiError['code'], message: string, extra: Omit<ApiError, 'code' | 'message'> = {}): never {
+  throw new ApiFailure(apiError(code, message, extra));
+}
+
+/**
+ * Budget của session (02 §14.2): chat = mặc định chat; workflow khác = budget workflow, thiếu trường thì trần app.
+ * `budget` người đặt thay từng trường, không được vượt trần app (F02 R6b) → `validation_failed`.
+ */
+export function sessionBudget(workflow: Workflow, input: BudgetInput | undefined): Budget {
+  const base: Budget = workflow.id === CHAT_WORKFLOW_ID
+    ? { ...DEFAULT_CHAT_BUDGET }
+    : {
+        tokens: workflow.budget?.tokens ?? APP_BUDGET_CAP.tokens,
+        turns: workflow.budget?.turns ?? APP_BUDGET_CAP.turns,
+        minutes: workflow.budget?.minutes ?? APP_BUDGET_CAP.minutes,
+      };
+  if (!input) return base;
+  const fieldErrors: Record<string, string> = {};
+  for (const k of ['tokens', 'turns', 'minutes'] as const) {
+    const v = input[k];
+    if (v !== undefined && v > APP_BUDGET_CAP[k]) fieldErrors[`budget.${k}`] = 'over_cap';
+  }
+  if (Object.keys(fieldErrors).length) fail('validation_failed', 'Budget vượt trần app (02 §14.2)', { fieldErrors });
+  return { tokens: input.tokens ?? base.tokens, turns: input.turns ?? base.turns, minutes: input.minutes ?? base.minutes };
+}
+
+/** Resolve agent cho mọi vai trò của workflow (02 §7.2); không mục nào dùng được → `validation_failed` + `agentErrors`. */
+async function resolveAgents(rt: KernelRuntime, workflow: Workflow, projectId: string | null): Promise<Record<string, AgentResolution & { ok: true }>> {
+  const out: Record<string, AgentResolution & { ok: true }> = {};
+  const errors: Record<string, ResolveSkip[]> = {};
+  for (const step of workflow.steps) {
+    const role = step.with.role;
+    if (out[role] || errors[role]) continue;
+    const r = await rt.agents.resolve(role, { projectId, ...(step.with.agent !== undefined ? { spec: step.with.agent } : {}) });
+    if (r.ok) out[role] = r;
+    else errors[role] = r.skipped;
+  }
+  if (Object.keys(errors).length) fail('validation_failed', 'Không có agent dùng được cho vai trò', { reason: 'agent_unavailable', agentErrors: errors });
+  return out;
+}
+
+export function snapshotHash(content: unknown): string {
+  return createHash('sha256').update(canonical(content)).digest('hex');
+}
+
+export async function createSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput): Promise<SessionDetail> {
+  const projectId = input.projectId ?? null;
+  const project = projectId === null ? null : rt.projects.get(projectId);
+  if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
+  const entry = rt.workflows.get(input.workflowId, projectId);
+  if (!entry) fail('not_found', `Không có workflow ${input.workflowId}`);
+  const { workflow, source } = entry;
+  if (workflow.workspace === 'worktree' && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
+
+  const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
+  if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });
+  const budget = sessionBudget(workflow, input.budget);
+  const agents = await resolveAgents(rt, workflow, projectId);
+
+  const snapshot = { workflow, source, agents, isolationLevel: 'A' };
+  const hash = snapshotHash(snapshot);
+  const now = services.now();
+  const id = newId(now);
+  const { request, params } = checked.value;
+  const title = input.title ?? defaultSessionTitle(workflow, request, params);
+
+  services.events.transact((emit) => {
+    assertTransition(null, 'queued');
+    services.db
+      .prepare('INSERT OR IGNORE INTO workflow_snapshots (hash, workflow_json, agents_json, created_at) VALUES (?, ?, ?, ?)')
+      .run(hash, canonical({ workflow, source, isolationLevel: 'A' }), canonical(agents), now);
+    const seq = services.db.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM sessions').get<{ n: number }>()?.n ?? 1;
+    services.db
+      .prepare(
+        `INSERT INTO sessions (id, seq, project_id, parent_id, workflow_snapshot, title, request, params_json, state, resumable,
+           iteration, budget_json, usage_json, pinned, archived, created_at, updated_at)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 'queued', 0, 1, ?, ?, 0, 0, ?, ?)`,
+      )
+      .run(id, seq, projectId, hash, title, request, JSON.stringify(params), JSON.stringify(budget), JSON.stringify(ZERO_SESSION_USAGE), now, now);
+    emit({
+      type: 'session_created', actor: 'user', sessionId: id,
+      payload: { seq, workflowId: workflow.id, workflowHash: hash, projectId, state: 'queued', budget },
+    });
+  });
+  const row = readSessionRow(services.db, id);
+  if (!row) throw new Error('kernel: session vừa tạo không đọc lại được');
+  return publishSession(publish, row, readSnapshotBrief(services.db, hash));
+}
