@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_ERROR_CODES, agentError, APP_BUDGET_CAP, DEFAULT_CHAT_BUDGET, DEFAULT_ROLE_ASSIGNMENTS, ENGINE_COMMANDS, ENGINE_QUERIES,
-  RETRYABLE_ERROR_CODES, SCHEDULER_LIMITS, TREE_BUDGET_CAP, classifyErrorText, settingsView, TRUST_STATES, type AppSettings,
+  AUDIT_KEY_STATUSES, EngineStatusSchema, ProjectSchema, ProviderManifestSchema, RETRYABLE_ERROR_CODES, SCHEDULER_LIMITS,
+  TREE_BUDGET_CAP, classifyErrorText, settingsView, TRUST_STATES, type AppSettings,
 } from '../src/index.ts';
 
 const PID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D4';
@@ -69,5 +70,32 @@ describe('contracts đợt 14', () => {
     expect(view.agentRoleSources).toEqual({ implementer: 'default', reviewer: 'default', planner: 'default', assistant: 'custom' });
     expect(ENGINE_QUERIES['settings.get'].output.safeParse(view).success).toBe(true);
     expect(ENGINE_QUERIES['settings.get'].output.safeParse({ ...view, agentRoleSources: { assistant: 'custom' } }).success).toBe(false);
+  });
+
+  it('AC-12-37 / AC-12-38: project.trust nhận {projectId, configSha, commandsHash}; Project và projects.health có trust.state', () => {
+    const trust = ENGINE_COMMANDS['project.trust'].input;
+    expect(trust.safeParse({ projectId: PID, configSha: SHA, commandsHash: HASH }).success).toBe(true);
+    expect(trust.safeParse({ projectId: PID, configSha: null, commandsHash: HASH }).success).toBe(true);
+    expect(trust.safeParse({ projectId: PID, commandsHash: HASH }).success).toBe(false);
+    const health = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false };
+    const item = ENGINE_QUERIES['projects.health'].output;
+    expect(item.safeParse({ items: [{ projectId: PID, health, trust: { state: 'needs_retrust' } }] }).success).toBe(true);
+    expect(item.safeParse({ items: [{ projectId: PID, health }] }).success).toBe(false);
+    expect(ProjectSchema.shape.trust.safeParse({ state: 'untrusted' }).success).toBe(true);
+    expect('trusted' in ProjectSchema.shape).toBe(false);
+  });
+
+  it('01 §3.3: manifest auth có loginHintKey (khoá i18n) + loginCommand tuỳ chọn; không còn loginHint', () => {
+    const auth = ProviderManifestSchema.shape.auth;
+    expect(auth.safeParse({ methods: ['cli-login'], envKeys: [], loginHintKey: 'provider.claude.loginHint', loginCommand: 'claude' }).success).toBe(true);
+    expect(auth.safeParse({ methods: ['env-key'], envKeys: ['X'], loginHintKey: 'provider.x.loginHint' }).success).toBe(true);
+    expect(auth.safeParse({ methods: ['env-key'], envKeys: [], loginHint: 'Đặt X' }).success).toBe(false);
+  });
+
+  it('01 §4: một bộ tên trạng thái khoá audit cho kênh main ⇄ engine', () => {
+    expect(AUDIT_KEY_STATUSES).toEqual(['ok', 'no_safe_storage', 'active_key_lost']);
+    expect(EngineStatusSchema.safeParse({ type: 'audit', audit: 'no_safe_storage' }).success).toBe(true);
+    expect(EngineStatusSchema.safeParse({ type: 'audit', audit: 'unavailable' }).success).toBe(false);
+    expect(EngineStatusSchema.safeParse({ type: 'audit', audit: 'ready' }).success).toBe(false);
   });
 });

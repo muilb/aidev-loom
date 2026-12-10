@@ -64,7 +64,7 @@ function engineWithStatus(opts: { lastFetchAt?: number | null; fetchStale?: bool
           baseBranch: 'origin/main',
           lastFetchAt: opts.lastFetchAt === undefined ? NOW - 2 * 60_000 : opts.lastFetchAt,
           identity: null,
-          trusted: true,
+          trust: { state: 'trusted' },
           health: { trustRequired: false, requiresUpdate: false, fetchStale: opts.fetchStale ?? false, identityMissing: false },
         },
         running: 0,

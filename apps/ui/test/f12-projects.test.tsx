@@ -75,7 +75,7 @@ describe('Projects (T-12-06)', () => {
     expect(await screen.findByText('Các lệnh này sẽ chạy trên máy bạn với quyền của tài khoản bạn.')).toBeTruthy();
     expect(screen.getByText('pnpm test')).toBeTruthy();
     await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
-    await waitFor(() => expect(env.store.list().find((p) => p.name === 'with checks')?.trusted).toBe(true));
+    await waitFor(() => expect(env.store.list().find((p) => p.name === 'with checks')?.trust.state).toBe('trusted'));
     expect(env.engine.calls.find((c) => c.name === 'project.trust')?.input).toMatchObject({ commandsHash: FAKE_COMMANDS_HASH });
     expect(await screen.findByText('Đã tin cậy')).toBeTruthy();
   });
