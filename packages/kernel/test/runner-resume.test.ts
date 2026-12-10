@@ -107,7 +107,7 @@ describe('topic sessions — stateReason / resumable (F01 §6)', () => {
     ch = chatHarness();
     ch.fake.push(
       () => reply('một', { sdk: 'sdk-A' }),
-      () => [{ type: 'text', text: 'đang…' }, { type: 'usage', scope: 'call', input: 5, output: 1, cacheRead: 0, cacheWrite: 0 }, { type: 'error', code: 'internal', message: 'hỏng', retryable: false }],
+      () => [{ type: 'text', text: 'đang…' }, { type: 'usage', scope: 'call', input: 5, output: 1, cacheRead: 0, cacheWrite: 0 }, { type: 'error', code: 'schema', message: 'hỏng', retryable: false }],
     );
     const id = await chatTurns('a', 'b');
     type Upsert = { type: string; node: { id: string; stateReason?: unknown; resumable?: unknown } };
