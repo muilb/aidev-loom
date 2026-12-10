@@ -159,3 +159,57 @@
   padding: var(--space-1) var(--space-2);
   color: var(--danger);
 }
+
+.ss {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: var(--space-1);
+}
+
+.ss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.ss-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ss-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 var(--space-2);
+}
+
+.ss-filter {
+  padding: 0 var(--space-2);
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.ss-filter[data-state='on'] {
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ss-search {
+  margin: 0 var(--space-2);
+  width: auto;
+}
+
+.ss-tree {
+  flex: 1;
+  min-height: 0;
+}

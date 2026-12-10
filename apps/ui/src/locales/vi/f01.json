@@ -63,5 +63,22 @@
       "body": "Lưu trữ sẽ dừng session \"{{title}}\" trước, rồi lưu trữ.",
       "confirm": "Dừng và lưu trữ"
     }
+  },
+  "loadFailed": "Không tải được danh sách session ({{code}}).",
+  "sidebar": {
+    "title": "Sessions",
+    "new": "Session mới"
+  },
+  "filter": {
+    "label": "Lọc session",
+    "all": "Tất cả",
+    "needsMe": "Cần tôi",
+    "running": "Đang chạy",
+    "failed": "Lỗi",
+    "archived": "Đã lưu trữ"
+  },
+  "search": {
+    "label": "Tìm session",
+    "placeholder": "Tìm theo tiêu đề, yêu cầu, workflow…"
   }
 }
