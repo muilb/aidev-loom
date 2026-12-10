@@ -96,7 +96,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
 }
 
 /** Một màn trong khung chính; màn không mở thì ẩn nhưng vẫn sống (R4). */
-function ScreenHost({ screen, active, sidebarTarget }: { screen: ScreenId; active: boolean; sidebarTarget: HTMLElement | null }): ReactNode {
+export function ScreenHost({ screen, active, sidebarTarget }: { screen: ScreenId; active: boolean; sidebarTarget: HTMLElement | null }): ReactNode {
   const { t } = useTranslation();
   const Screen = getScreen(screen).component;
   return (

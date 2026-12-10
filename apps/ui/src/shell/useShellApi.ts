@@ -6,7 +6,7 @@ import type { LayoutMode } from './layout-mode.ts';
 import { canGoBack, canGoForward, isSidebarVisible, type ShellAction, type ShellState } from './layout-state.ts';
 import { getScreen } from '../screens/registry.ts';
 
-export function useShellApi(state: ShellState, dispatch: (action: ShellAction) => void, layout: LayoutMode): ShellApi {
+export function useShellApi(state: ShellState, dispatch: (action: ShellAction) => void, layout: LayoutMode, windowKind: ShellApi['windowKind'] = 'main'): ShellApi {
   const commands = useRef(new Map<string, Array<() => void>>());
   const [overlayOpen, setOverlayOpen] = useState(false);
   const registerCommand = useCallback((id: string, run: () => void) => {
@@ -30,6 +30,7 @@ export function useShellApi(state: ShellState, dispatch: (action: ShellAction) =
   return useMemo<ShellApi>(
     () => ({
       state,
+      windowKind,
       layout,
       sidebarShown,
       activeScreen: state.active,
@@ -52,6 +53,6 @@ export function useShellApi(state: ShellState, dispatch: (action: ShellAction) =
       registerCommand,
       runCommand,
     }),
-    [state, layout, sidebarShown, overlay, dispatch, registerCommand, runCommand],
+    [state, windowKind, layout, sidebarShown, overlay, dispatch, registerCommand, runCommand],
   );
 }

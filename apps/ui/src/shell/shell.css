@@ -14,6 +14,14 @@
   position: relative;
 }
 
+/* Cửa sổ phụ (R12): chỉ khung chính + thanh trạng thái. */
+.shell[data-window='session'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'main'
+    'status';
+}
+
 /* --- Thanh icon --- */
 .shell-iconbar {
   grid-area: iconbar;

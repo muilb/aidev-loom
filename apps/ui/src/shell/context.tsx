@@ -17,6 +17,11 @@ import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './la
 
 export interface ShellApi {
   readonly state: ShellState;
+  /**
+   * `main`: cửa sổ chính. `session`: cửa sổ phụ "Mở trong cửa sổ mới" (R12) — chỉ khung chính của màn Sessions + thanh
+   * trạng thái; không sidebar, không chuyển màn khác, không lưu bố cục. Màn ẩn mục "Mở trong cửa sổ mới" khi ở đây.
+   */
+  readonly windowKind: 'main' | 'session';
   /** Bố cục theo độ rộng cửa sổ (R15). */
   readonly layout: LayoutMode;
   /** Sidebar đang hiện (cạnh khung chính, hoặc lớp phủ đang mở khi cửa sổ hẹp). */
