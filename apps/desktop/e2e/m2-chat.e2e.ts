@@ -41,6 +41,10 @@ async function launch(): Promise<{ app: ElectronApplication; win: Page }> {
   });
   const win = await app.firstWindow();
   await app.evaluate(() => (globalThis as unknown as { __aidevE2E: Hooks }).__aidevE2E.engineReady());
+  // Bố cục `wide` (≥ 1 100 px, F16 R4) để sidebar (danh mục Settings, cây session) luôn hiện: cửa sổ mặc định trên
+  // runner CI hẹp hơn (~1 008 px) → bố cục `overlay` ẩn sidebar.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
+  await expect(win.locator('.shell')).toHaveAttribute('data-layout', 'wide');
   return { app, win };
 }
 
