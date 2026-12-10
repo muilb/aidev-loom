@@ -1,0 +1,30 @@
+// Gắn hộp thoại Session mới (F02) vào khung (F16): lệnh toàn cục `session.new` (Ctrl+N, nút `+` của sidebar Sessions)
+// mở hộp thoại với project đang chọn (F02 R1); tạo xong → chọn project + mở session ở màn Sessions (R8);
+// lỗi `audit_unavailable` → Settings › Bảo mật (F12 R12b). Khung render component này bên trong `ShellContext`.
+// `children` (tuỳ chọn) dùng được `useNewSessionDialog()` để mở với workflow chọn sẵn.
+import type { ReactNode } from 'react';
+import { useShell, useShortcutCommand } from '../../shell/context.tsx';
+import { NewSessionDialogProvider, useNewSessionDialog } from './NewSessionProvider.tsx';
+
+function SessionNewCommand() {
+  const { open } = useNewSessionDialog();
+  const shell = useShell();
+  useShortcutCommand('session.new', () => open({ projectId: shell.selectedProjectId }));
+  return null;
+}
+
+export function NewSessionShellBinding({ children }: { children?: ReactNode }) {
+  const shell = useShell();
+  return (
+    <NewSessionDialogProvider
+      onCreated={(s) => {
+        if (s.projectId !== null) shell.selectProject(s.projectId);
+        shell.navigate('sessions', s.id);
+      }}
+      onOpenSecurity={() => shell.navigate('settings', 'security')}
+    >
+      <SessionNewCommand />
+      {children}
+    </NewSessionDialogProvider>
+  );
+}

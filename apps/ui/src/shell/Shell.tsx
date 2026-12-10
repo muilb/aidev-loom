@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { NewSessionShellBinding } from '../dialogs/new-session/ShellBinding.tsx';
 import { getScreen, type ScreenId } from '../screens/registry.ts';
 import { ScreenScope, ShellContext } from './context.tsx';
 import { IconBar } from './IconBar.tsx';
@@ -60,40 +61,43 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
 
   return (
     <ShellContext.Provider value={api}>
-      <Tooltip.Provider delayDuration={400}>
-        <div ref={rootRef} className="shell" data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'}>
-          <IconBar showLabels={showIconLabels} />
-          <aside
-            id={SIDEBAR_ID}
-            className="shell-sidebar"
-            aria-label={t(active.labelKey)}
-            data-region="sidebar"
-            tabIndex={-1}
-            hidden={!shown}
-            style={{ width: sidebar.width }}
-            onKeyDown={onSidebarKey}
-          >
-            <div className="shell-sidebar-title" aria-hidden="true">
-              {t(active.labelKey)}
-            </div>
-            {state.visited.map((id) => (
-              <div key={id} ref={targets.ref(id)} className="shell-sidebar-content" hidden={id !== state.active} data-screen={id} />
-            ))}
-          </aside>
-          {shown && !overlay ? (
-            <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
-          ) : null}
-          <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={closeOverlay}>
-            <InterruptedBanner />
-            {state.visited.map((id) => (
-              <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
-            ))}
-          </main>
-          <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
-            <StatusBar />
-          </footer>
-        </div>
-      </Tooltip.Provider>
+      {/* Hộp thoại Session mới (F02, luồng D): lệnh `session.new` (Ctrl+N, nút + của sidebar); màn mở bằng `useNewSessionDialog()`. */}
+      <NewSessionShellBinding>
+        <Tooltip.Provider delayDuration={400}>
+          <div ref={rootRef} className="shell" data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'}>
+            <IconBar showLabels={showIconLabels} />
+            <aside
+              id={SIDEBAR_ID}
+              className="shell-sidebar"
+              aria-label={t(active.labelKey)}
+              data-region="sidebar"
+              tabIndex={-1}
+              hidden={!shown}
+              style={{ width: sidebar.width }}
+              onKeyDown={onSidebarKey}
+            >
+              <div className="shell-sidebar-title" aria-hidden="true">
+                {t(active.labelKey)}
+              </div>
+              {state.visited.map((id) => (
+                <div key={id} ref={targets.ref(id)} className="shell-sidebar-content" hidden={id !== state.active} data-screen={id} />
+              ))}
+            </aside>
+            {shown && !overlay ? (
+              <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
+            ) : null}
+            <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={closeOverlay}>
+              <InterruptedBanner />
+              {state.visited.map((id) => (
+                <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
+              ))}
+            </main>
+            <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
+              <StatusBar />
+            </footer>
+          </div>
+        </Tooltip.Provider>
+      </NewSessionShellBinding>
     </ShellContext.Provider>
   );
 }
