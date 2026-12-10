@@ -1,6 +1,7 @@
 // Một dòng của cây session (F01 R1–R6, R11). Trạng thái = ký hiệu + tên đọc cho trình đọc màn hình (NFR-09);
 // màu chỉ bổ trợ. Session cha có con cần người → chấm cam phụ ở cuối dòng (F01 R6).
 import type { Id, SessionNode } from '@aidev/contracts';
+import type { TFunction } from 'i18next';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../../i18n/keys.ts';
@@ -25,11 +26,21 @@ const HEALTH_LABEL = {
   identityMissing: tKey('f01:health.identityMissing'),
 } as const;
 
+/**
+ * Lý do `failed` (F01 §6 `stateReason?`, `resumable`; cùng nhãn với chip của header F03 R1). Trường vắng = engine
+ * chưa điền → không hiện gì, không đoán (`resumable` còn optional tới khi B / A điền).
+ */
+function failText(t: TFunction, node: SessionNode): string | null {
+  const parts = [node.stateReason ? t(`f03:failReason.${node.stateReason}`) : null, node.resumable === true ? t('tree.resumable') : null];
+  const text = parts.filter(Boolean).join(' · ');
+  return text === '' ? null : text;
+}
+
 function SessionLabel({ node }: { node: SessionNode }) {
   const { t } = useTranslation('f01');
   const ds = displayState(node);
   const time = (ts: number) => new Date(ts).toLocaleTimeString();
-  const reason = node.state === 'queued' && node.queueReason ? queueReasonText(t, node.queueReason, time) : null;
+  const reason = node.state === 'queued' && node.queueReason ? queueReasonText(t, node.queueReason, time) : node.state === 'failed' ? failText(t, node) : null;
   const tip = [node.title, node.workflowTitle, reason].filter(Boolean).join('\n');
   return (
     <span className={`st-session state-${ds}`} title={tip}>
