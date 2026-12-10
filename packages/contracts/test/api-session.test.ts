@@ -129,6 +129,18 @@ describe('api session / chat (02 §11, F01–F04 §6)', () => {
     expect(SessionTreeOutputSchema.safeParse(tree(prBad)).success).toBe(false);
   });
 
+  it('AC-16-14 (F16 R20): node cây mang stateReason / resumable như SessionDetail; vắng = chưa điền (đề xuất)', () => {
+    const tree = (n: SessionNode) => ({ chats: 0, loose: { roots: [n], nextCursor: null }, projects: [] });
+    const interrupted = { ...node, state: 'failed' as const, waitingFor: null, stateReason: 'interrupted' as const, resumable: true };
+    expect(SessionTreeOutputSchema.safeParse(tree(interrupted)).success).toBe(true);
+    expect(SessionTreeOutputSchema.safeParse(tree({ ...node, children: [{ ...interrupted, stateReason: null, resumable: false }] })).success).toBe(true);
+    expect(SessionTreeOutputSchema.safeParse(tree(node)).success).toBe(true);
+    expect(SessionTreeOutputSchema.safeParse(tree({ ...interrupted, stateReason: 'bị gián đoạn' as never })).success).toBe(false);
+    expect(SessionTreeOutputSchema.safeParse(tree({ ...interrupted, resumable: 'true' as never })).success).toBe(false);
+    // cùng tên, cùng kiểu với SessionDetail để banner và màn chi tiết khớp nhau
+    expect(SessionDetailSchema.shape.stateReason.safeParse('interrupted').success).toBe(true);
+  });
+
   it('topic event: sessions, session:<id>, slots, approvals', () => {
     expect(topicEventSchema('sessions').safeParse({ type: 'session_upsert', projectId: null, parentId: null, node }).success).toBe(true);
     const tr = { type: 'transcript', entries: [{ id: 'e1', stepRunId: RID, turn: 1, ts: 1, item: { type: 'text', text: 'hi' } }] };
