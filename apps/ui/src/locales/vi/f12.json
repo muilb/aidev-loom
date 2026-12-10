@@ -1,4 +1,114 @@
 {
+  "projects": {
+    "listLabel": "Danh sách project",
+    "add": "+ Thêm project",
+    "empty": "Chưa có project nào.",
+    "none": "Chọn hoặc thêm một project.",
+    "counts": "{{running}} chạy · {{waiting}} chờ",
+    "warnIcon": "⚠",
+    "badgeAction": "{{name}}: {{issue}} — mở để xử lý",
+    "health": {
+      "trustRequired": "Cần tin cậy lại",
+      "requiresUpdate": "Cần cập nhật aidev",
+      "fetchStale": "Base có thể cũ",
+      "identityMissing": "Thiếu danh tính git"
+    },
+    "tabsLabel": "Chi tiết project",
+    "tab": {
+      "overview": "Tổng quan",
+      "checks": "Checks",
+      "workflows": "Workflows",
+      "memory": "Memory",
+      "agent": "Agent",
+      "security": "Bảo mật",
+      "team": "Ràng buộc nhóm",
+      "large-repo": "Repo lớn"
+    },
+    "cancel": "Huỷ",
+    "save": "Lưu",
+    "savedForNew": "Đã lưu — áp dụng cho session mới.",
+    "saveError": "Không thực hiện được (mã {{code}}).",
+    "loadError": "Không đọc được dữ liệu (mã {{code}}).",
+    "register": {
+      "title": "Thêm project",
+      "pick": "Chọn thư mục…",
+      "pathLabel": "Đường dẫn thư mục repo",
+      "submit": "Thêm",
+      "not_repo_root": "Thư mục này không phải thư mục gốc repo git.",
+      "no_commits": "Repo chưa có commit nào.",
+      "duplicate": "Project này đã có trong app.",
+      "failed": "Không thêm được project (mã {{code}}).",
+      "repoRoot": "Thư mục gốc repo:",
+      "useRoot": "Dùng thư mục gốc"
+    },
+    "warning": {
+      "identity_missing": "Thiếu user.name / user.email của git — chưa tạo được session ghi code (chat vẫn dùng được).",
+      "no_remote": "Không có remote origin.",
+      "no_remote_default_branch": "Không xác định được branch mặc định của remote.",
+      "lfs_missing": "Repo dùng LFS nhưng máy chưa có git lfs.",
+      "submodules": "Repo có submodule.",
+      "fetch_failed": "Fetch branch mặc định lỗi — cấu hình nhóm có thể cũ."
+    },
+    "review": {
+      "title": "Xác nhận project {{name}}",
+      "config": "Cấu hình đọc từ commit cấu hình",
+      "noConfig": "Không có cấu hình .aidev/.",
+      "commands": "Lệnh sẽ chạy trên máy",
+      "noCommands": "Không có lệnh nào được khai báo.",
+      "commandsWarn": "Các lệnh này sẽ chạy trên máy bạn với quyền của tài khoản bạn.",
+      "kind": {
+        "check.run": "check {{name}}:",
+        "check.setup": "check {{name}} (setup):",
+        "guard.run": "guard {{name}}:"
+      },
+      "trust": "Tin cậy project này",
+      "later": "Để sau"
+    },
+    "overview": {
+      "name": "Tên hiển thị",
+      "baseBranch": "Branch base mặc định",
+      "path": "Đường dẫn",
+      "remote": "Remote",
+      "noRemote": "Không có remote origin",
+      "lastFetch": "Fetch lần cuối",
+      "never": "Chưa fetch",
+      "fetch": "Fetch lại",
+      "identity": "Danh tính git",
+      "identityMissing": "Thiếu danh tính git — đặt bằng git config user.name / user.email.",
+      "trust": "Tin cậy",
+      "trusted": "Đã tin cậy",
+      "untrusted": "Chưa tin cậy"
+    },
+    "remove": {
+      "action": "Gỡ khỏi app",
+      "confirm": "Gỡ {{name}} khỏi app? Repo và worktree không bị xoá; session cũ vẫn xem được.",
+      "yes": "Gỡ"
+    },
+    "agent": {
+      "intro": "Agent thực tế cho từng vai trò khi tạo session trong project này.",
+      "overrideLater": "Ghi đè chuỗi agent theo project có ở phase sau."
+    }
+  },
+  "agents": {
+    "role": "Vai trò",
+    "selected": "Được chọn",
+    "skipped": "Bỏ qua",
+    "baseOf": "(gốc: {{base}})",
+    "none": "Không có agent dùng được",
+    "noSkipped": "—",
+    "skip": "{{provider}} / {{model}}: {{reason}}",
+    "reason": {
+      "not_logged_in": "chưa đăng nhập",
+      "model_not_found": "không tìm thấy model",
+      "role_not_supported": "provider không hỗ trợ vai trò này",
+      "provider_capability": "provider thiếu năng lực cần thiết",
+      "model_capability": "model thiếu năng lực cần thiết",
+      "read_scope": "không giới hạn được phạm vi đọc",
+      "team_restricted": "bị ràng buộc nhóm chặn",
+      "diversity": "trùng với agent khác (đa dạng)",
+      "unknown_provider": "provider không có trong registry"
+    }
+  },
   "settings": {
     "categories": "Danh mục cài đặt",
     "category": {

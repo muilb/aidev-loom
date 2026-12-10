@@ -1,4 +1,114 @@
 {
+  "projects": {
+    "listLabel": "プロジェクト一覧",
+    "add": "+ プロジェクトを追加",
+    "empty": "プロジェクトはまだありません。",
+    "none": "プロジェクトを選択または追加してください。",
+    "counts": "実行中 {{running}} · 待機 {{waiting}}",
+    "warnIcon": "⚠",
+    "badgeAction": "{{name}}：{{issue}} — 開いて対応する",
+    "health": {
+      "trustRequired": "再信頼が必要",
+      "requiresUpdate": "aidev の更新が必要",
+      "fetchStale": "ベースが古い可能性",
+      "identityMissing": "git の ID がありません"
+    },
+    "tabsLabel": "プロジェクトの詳細",
+    "tab": {
+      "overview": "概要",
+      "checks": "チェック",
+      "workflows": "ワークフロー",
+      "memory": "メモリー",
+      "agent": "エージェント",
+      "security": "セキュリティ",
+      "team": "チームの制約",
+      "large-repo": "大規模リポジトリ"
+    },
+    "cancel": "キャンセル",
+    "save": "保存",
+    "savedForNew": "保存しました — 新しいセッションに適用されます。",
+    "saveError": "実行できませんでした（コード {{code}}）。",
+    "loadError": "データを読み込めませんでした（コード {{code}}）。",
+    "register": {
+      "title": "プロジェクトを追加",
+      "pick": "フォルダーを選択…",
+      "pathLabel": "リポジトリのフォルダーのパス",
+      "submit": "追加",
+      "not_repo_root": "このフォルダーは git リポジトリのルートではありません。",
+      "no_commits": "リポジトリにコミットがありません。",
+      "duplicate": "このプロジェクトは既にアプリにあります。",
+      "failed": "プロジェクトを追加できませんでした（コード {{code}}）。",
+      "repoRoot": "リポジトリのルート：",
+      "useRoot": "ルートを使う"
+    },
+    "warning": {
+      "identity_missing": "git の user.name / user.email がありません — コードを書き込むセッションはまだ作成できません（チャットは使えます）。",
+      "no_remote": "リモート origin がありません。",
+      "no_remote_default_branch": "リモートの既定ブランチを特定できません。",
+      "lfs_missing": "リポジトリは LFS を使っていますが、git lfs がインストールされていません。",
+      "submodules": "リポジトリにサブモジュールがあります。",
+      "fetch_failed": "既定ブランチの fetch に失敗しました — チームの設定が古い可能性があります。"
+    },
+    "review": {
+      "title": "プロジェクト {{name}} の確認",
+      "config": "設定コミットから読み込んだ設定",
+      "noConfig": ".aidev/ の設定はありません。",
+      "commands": "このマシンで実行されるコマンド",
+      "noCommands": "宣言されたコマンドはありません。",
+      "commandsWarn": "これらのコマンドはあなたのアカウントの権限でこのマシン上で実行されます。",
+      "kind": {
+        "check.run": "チェック {{name}}：",
+        "check.setup": "チェック {{name}}（セットアップ）：",
+        "guard.run": "ガード {{name}}："
+      },
+      "trust": "このプロジェクトを信頼する",
+      "later": "後で"
+    },
+    "overview": {
+      "name": "表示名",
+      "baseBranch": "既定のベースブランチ",
+      "path": "パス",
+      "remote": "リモート",
+      "noRemote": "リモート origin がありません",
+      "lastFetch": "最終 fetch",
+      "never": "未 fetch",
+      "fetch": "再 fetch",
+      "identity": "git の ID",
+      "identityMissing": "git の ID がありません — git config user.name / user.email で設定してください。",
+      "trust": "信頼",
+      "trusted": "信頼済み",
+      "untrusted": "未信頼"
+    },
+    "remove": {
+      "action": "アプリから外す",
+      "confirm": "{{name}} をアプリから外しますか？リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
+      "yes": "外す"
+    },
+    "agent": {
+      "intro": "このプロジェクトでセッションを作成したときに各役割で実際に使われるエージェント。",
+      "overrideLater": "プロジェクトごとのエージェントチェーンの上書きは後のフェーズで提供されます。"
+    }
+  },
+  "agents": {
+    "role": "役割",
+    "selected": "選択",
+    "skipped": "スキップ",
+    "baseOf": "（基本：{{base}}）",
+    "none": "使用できるエージェントがありません",
+    "noSkipped": "—",
+    "skip": "{{provider}} / {{model}}：{{reason}}",
+    "reason": {
+      "not_logged_in": "未ログイン",
+      "model_not_found": "モデルが見つかりません",
+      "role_not_supported": "プロバイダーがこの役割に対応していません",
+      "provider_capability": "プロバイダーに必要な機能がありません",
+      "model_capability": "モデルに必要な機能がありません",
+      "read_scope": "読み取り範囲を制限できません",
+      "team_restricted": "チームの制約によりブロックされています",
+      "diversity": "他のエージェントと重複しています（多様性）",
+      "unknown_provider": "レジストリにないプロバイダーです"
+    }
+  },
   "settings": {
     "categories": "設定カテゴリー",
     "category": {

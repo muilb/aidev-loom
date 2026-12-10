@@ -27,6 +27,7 @@ import {
 import type { EngineTransport } from '../engine/transport.ts';
 import { createFakeNewSession } from '../dialogs/new-session/fake.ts';
 import { createFakeProjects } from '../screens/projects/fake.ts';
+import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
@@ -142,6 +143,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeSettings().handlers,
       ...createFakeProjects().handlers,
       ...createFakeNewSession().handlers,
+      ...createFakeAgents().handlers,
     },
   });
 }
