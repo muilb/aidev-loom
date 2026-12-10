@@ -15,7 +15,8 @@ export interface SpecIds {
   invs: Set<string>;
 }
 
-const AC_DEF = /^\s*[-*]\s*\**(AC-\d{2}-\d{2})\**\s*:/gm;
+// Cho phép chú thích trong ngoặc sau ID, ví dụ `- AC-06-13 (INV-13): …`, `- AC-01-09 (NFR-02): …`.
+const AC_DEF = /^\s*[-*]\s*\**(AC-\d{2}-\d{2})\**(?:\s*\([^)\n]*\))?\s*:/gm;
 const STATUS = /^Trạng thái:\s*([a-z_]+)/m;
 const INV_DEF = /^\|\s*(INV-\d{2})\s*\|/gm;
 

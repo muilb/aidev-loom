@@ -1,4 +1,4 @@
-// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, window.openSession}` qua contextBridge (F16 plan §2,
+// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, audit, window}` qua contextBridge (F16 plan §2,
 // README Phase 1 §8 Q7). Không lộ ipcRenderer, không import contracts: validate ở main (client của contracts) và engine.
 // Push của mọi cửa sổ đi chung MỘT kết nối main ⇄ engine (NFR-03); preload chỉ gộp lượt nghe trong cửa sổ này.
 import { contextBridge, ipcRenderer } from 'electron';
@@ -79,12 +79,26 @@ function onNavigate(cb: NavigateListener): () => void {
   return () => void navigateListeners.delete(entry);
 }
 
+/** Bridge khoá audit (01 §4, F12 R12b): main xử lý safeStorage; kết quả không chứa vật liệu khoá. */
+async function auditInvoke(channel: string, ...args: unknown[]): Promise<unknown> {
+  const res = (await ipcRenderer.invoke(channel, ...args)) as CallResult;
+  if (res.ok) return res.output;
+  throw { error: res.error };
+}
+
+const audit = Object.freeze({
+  state: () => auditInvoke(IPC.auditState),
+  rotateKey: () => auditInvoke(IPC.auditRotateKey),
+  resetKey: (reason: string) => auditInvoke(IPC.auditResetKey, reason),
+});
+
 contextBridge.exposeInMainWorld(
   'aidev',
   Object.freeze({
     call,
     subscribe,
     dialog: Object.freeze({ pickFolder }),
+    audit,
     window: Object.freeze({ openSession, focusMain, onNavigate }),
   }),
 );

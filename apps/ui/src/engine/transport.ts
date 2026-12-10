@@ -14,6 +14,18 @@ export interface AidevBridge extends EngineApi {
   /** Hộp thoại chọn thư mục của hệ điều hành; `null` khi người dùng huỷ. */
   dialog: { pickFolder(): Promise<string | null> };
   /**
+   * Khoá audit (01 §4, F12 R12b, T-16-12): main xử lý safeStorage. Lỗi tới dạng `{ error: ApiError }`
+   * (`conflict` + `reason: 'audit_state'` khi trạng thái không cho phép; `invalid_input` khi lý do sai dạng).
+   */
+  audit: {
+    /** Không bao giờ chứa vật liệu khoá. Đọc khi mở app và sau mỗi thao tác (không có topic riêng). */
+    state(): Promise<AuditBridgeState>;
+    /** Chỉ khi `status === 'ok'`: thêm khoá mới, engine ghi `key_rotated`. */
+    rotateKey(): Promise<AuditBridgeState>;
+    /** Chỉ khi `status === 'active_key_lost'`; `reason` là mã ngắn `^[a-z][a-z0-9_]{0,63}$` (vd. `user_confirmed`). */
+    resetKey(reason: string): Promise<AuditBridgeState>;
+  };
+  /**
    * Cửa sổ phụ (F16 R12, T-16-11): "Mở trong cửa sổ mới" của một session. Main mở `index.html?window=session&sessionId=<id>`;
    * renderer ở chế độ đó chỉ vẽ khung chính của session + thanh trạng thái. Đã mở → đưa cửa sổ đó lên trước.
    */
@@ -27,6 +39,15 @@ export interface AidevBridge extends EngineApi {
     /** Cửa sổ chính nghe điều hướng từ main (target đã kiểm) rồi gọi `navigate(screen, location)`. Trả hàm huỷ. */
     onNavigate(cb: (target: NavigateTarget) => void): () => void;
   };
+}
+
+/** Kết quả `window.aidev.audit.state()` (01 §4). */
+export interface AuditBridgeState {
+  status: 'ok' | 'no_safe_storage' | 'active_key_lost';
+  activeKeyId?: string;
+  /** ISO-8601. */
+  createdAt?: string;
+  keyCount: number;
 }
 
 /**

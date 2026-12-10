@@ -74,6 +74,7 @@ describe('T-16-11 — cửa sổ phụ của session (F16 R12)', () => {
       ipcMain: { handle: () => undefined, on: (ch: string, h: never) => void ons.set(ch, h) } as never,
       engine: { call: vi.fn(), subscribe: () => () => undefined },
       pickFolder: async () => null,
+      audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession,
       focusMain: () => true,
       log,

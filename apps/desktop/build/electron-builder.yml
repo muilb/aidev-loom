@@ -20,6 +20,15 @@ asar: true
 asarUnpack:
   - out/vendor/**
   - "**/*.node"
+# Workflow built-in (thư mục `workflows/` ở gốc repo) → <resources>/workflows/: engine-host đọc
+# `<resourcesPath>/workflows/*.yaml` (dev: đọc từ gốc repo). README giữ thư mục luôn có mặt kể cả khi chưa có YAML.
+extraResources:
+  - from: ../../workflows
+    to: workflows
+    filter:
+      - "**/*.yaml"
+      - "**/*.yml"
+      - README.md
 # better-sqlite3 13.x là prebuild N-API: một file `.node` chạy ở cả Node lẫn Electron, không rebuild (ADR-005).
 npmRebuild: false
 electronFuses:

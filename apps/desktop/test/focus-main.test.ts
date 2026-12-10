@@ -80,6 +80,7 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
       ipcMain: { handle: () => undefined, on: (ch: string, h: never) => void ons.set(ch, h) } as never,
       engine: { call: vi.fn(), subscribe: () => () => undefined },
       pickFolder: async () => null,
+      audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession: () => true,
       focusMain,
       log,

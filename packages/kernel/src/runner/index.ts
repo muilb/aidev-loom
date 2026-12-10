@@ -1,5 +1,44 @@
-// kernel/runner — chạy workflow, step run. Luồng A điền (docs/plans/phase1 README §4); làn 0 chỉ tạo sẵn để export và đăng ký.
+// kernel/runner — chạy workflow, step run (luồng A, docs/plans/phase1 README §4).
 import type { KernelRouter } from '../services.ts';
+import { sessionEngine } from './engine.ts';
+import { resumeSession } from '../session/resume.ts';
+import { cancelSession, cancelTurn } from './cancel.ts';
+import { submitInput } from './input.ts';
+import { sessionEvents, sessionTranscript } from './queries.ts';
+import { runtimeOf } from '../session/runtime.ts';
 
-/** Đăng ký handler command / query của module (README §5). Chưa có handler nào ở làn 0. */
-export function registerRunnerHandlers(_router: KernelRouter): void {}
+export { ABORT_GRACE_MS, cachePercent, emptyDir } from './agent-gateway.ts';
+export { sessionEngine } from './engine.ts';
+export type { SessionEngine } from './engine.ts';
+export { createRunner, realSleep, sessionReason } from './runner.ts';
+export type { AbortWhy, Runner, RunnerDeps } from './runner.ts';
+export { readSnapshot } from './snapshot.ts';
+export type { ResolvedRole, Snapshot } from './snapshot.ts';
+export { chatState, EMPTY_CHAT, latestStepRun } from './step-runs.ts';
+export type { ChatState, StepRunRow } from './step-runs.ts';
+export { stepRegistry } from './step-type.ts';
+export type {
+  AgentGateway, AgentTurnRequest, AgentTurnResult, StepContext, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
+  StepType,
+} from './step-type.ts';
+export { renderTemplate, TemplateError } from './template.ts';
+export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
+export type { TurnFile } from './transcript.ts';
+
+/** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
+export function registerRunnerHandlers(router: KernelRouter): void {
+  const engine = sessionEngine(router);
+  const rt = runtimeOf(router.services);
+  if (!engine || !rt) return;
+  router.handle('session.get', (input) => engine.detail(input.sessionId));
+  router.handle('session.transcript', (input) => sessionTranscript(router.services, rt.home, input));
+  router.handle('session.events', (input) => sessionEvents(router.services, input));
+  router.handle('input.submit', (input) => submitInput(engine, router.services, input));
+  router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));
+  router.handle('session.cancel', (input) => cancelSession(engine, router.services, input.sessionId));
+  router.handle('session.resume', (input) => {
+    resumeSession(router.services, input);
+    return { session: engine.detail(input.sessionId) };
+  });
+  engine.begin();
+}
