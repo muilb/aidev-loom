@@ -4,9 +4,9 @@
 // Component nạp lười (mỗi màn một chunk); thứ tự trong mảng = thứ tự trên thanh icon.
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import { tKey } from '../i18n/keys.ts';
+import { screenHasSidebar, type ScreenId } from './ids.ts';
 
-export const SCREEN_IDS = ['sessions', 'workflows', 'projects', 'memory', 'audit', 'needsYou', 'settings'] as const;
-export type ScreenId = (typeof SCREEN_IDS)[number];
+export { DEFAULT_SCREEN, isScreenId, SCREEN_IDS, type ScreenId } from './ids.ts';
 
 export interface ScreenDef {
   id: ScreenId;
@@ -24,59 +24,52 @@ export const SCREENS: readonly ScreenDef[] = [
     id: 'sessions',
     labelKey: tKey('f16:screen.sessions'),
     placement: 'top',
-    hasSidebar: true,
+    hasSidebar: screenHasSidebar('sessions'),
     component: lazy(() => import('./sessions/index.tsx')),
   },
   {
     id: 'workflows',
     labelKey: tKey('f16:screen.workflows'),
     placement: 'top',
-    hasSidebar: true,
+    hasSidebar: screenHasSidebar('workflows'),
     component: lazy(() => import('./workflows/index.tsx')),
   },
   {
     id: 'projects',
     labelKey: tKey('f16:screen.projects'),
     placement: 'top',
-    hasSidebar: true,
+    hasSidebar: screenHasSidebar('projects'),
     component: lazy(() => import('./projects/index.tsx')),
   },
   {
     id: 'memory',
     labelKey: tKey('f16:screen.memory'),
     placement: 'top',
-    hasSidebar: true,
+    hasSidebar: screenHasSidebar('memory'),
     component: lazy(() => import('./memory/index.tsx')),
   },
   {
     id: 'audit',
     labelKey: tKey('f16:screen.audit'),
     placement: 'top',
-    hasSidebar: true,
+    hasSidebar: screenHasSidebar('audit'),
     component: lazy(() => import('./audit/index.tsx')),
   },
   {
     id: 'needsYou',
     labelKey: tKey('f16:screen.needsYou'),
     placement: 'bottom',
-    hasSidebar: false,
+    hasSidebar: screenHasSidebar('needsYou'),
     component: lazy(() => import('./needs-you/index.tsx')),
   },
   {
     id: 'settings',
     labelKey: tKey('f16:screen.settings'),
     placement: 'bottom',
-    hasSidebar: true,
+    hasSidebar: screenHasSidebar('settings'),
     component: lazy(() => import('./settings/index.tsx')),
   },
 ];
-
-/** Màn mặc định khi chưa có bố cục đã lưu (F16 R2: Sessions). */
-export const DEFAULT_SCREEN: ScreenId = 'sessions';
-
-export function isScreenId(x: unknown): x is ScreenId {
-  return typeof x === 'string' && (SCREEN_IDS as readonly string[]).includes(x);
-}
 
 export function getScreen(id: ScreenId): ScreenDef {
   const s = SCREENS.find((x) => x.id === id);
