@@ -27,12 +27,22 @@ export const EngineInitSchema = z.strictObject({
 export type EngineInit = z.input<typeof EngineInitSchema>;
 export type EngineInitParsed = z.output<typeof EngineInitSchema>;
 
-/** main → engine sau init. `confirmReset` = người dùng đã bấm "Tạo khoá mới" (lý do ghi vào `key_reset`). */
+/** Lý do người dùng gõ khi "Tạo khoá mới" (F12 R12b, AC-12-42): văn bản tự do, ≤ 500 ký tự, không rỗng sau khi bỏ khoảng trắng. */
+export const KEY_RESET_REASON_MAX = 500;
+export const KeyResetReasonSchema = z
+  .string()
+  .max(KEY_RESET_REASON_MAX)
+  .refine((s) => s.trim().length > 0, { message: 'lý do không được rỗng' });
+
+/**
+ * main → engine sau init. `confirmReset` = người dùng đã bấm "Tạo khoá mới" kèm lý do; engine ghi chuỗi đã trim vào
+ * `key_reset.reason`.
+ */
 export const MainControlSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('keyring'),
     keyring: AuditKeyringSchema.nullable(),
-    confirmReset: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
+    confirmReset: KeyResetReasonSchema.optional(),
   }),
   z.strictObject({ type: z.literal('shutdown') }),
 ]);
