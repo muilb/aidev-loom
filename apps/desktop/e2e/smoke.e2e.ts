@@ -111,6 +111,9 @@ test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_f
 
 test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối engine', async () => {
   const win = await firstWindow();
+  // Mốc nền: main tự nghe `slots` / `approvals` cho khay (T-16-10), UI có thể nghe sẵn vài topic.
+  const base = await hubStats();
+  const plus = (t: number, w: number) => ({ engineTopics: base.engineTopics + t, windowSubscriptions: base.windowSubscriptions + w });
   await win.evaluate(
     ([a, b]) => {
       const w = window as unknown as BridgeWindow;
@@ -118,13 +121,13 @@ test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối 
     },
     [SESSION_A, SESSION_B] as const,
   );
-  await expect.poll(hubStats).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  await expect.poll(hubStats).toEqual(plus(2, 2));
   // Bỏ một trong hai lượt nghe SESSION_A: cửa sổ vẫn còn nghe → không huỷ với engine.
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.[0]?.());
   await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}));
-  expect(await hubStats()).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  expect(await hubStats()).toEqual(plus(2, 2));
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
-  await expect.poll(hubStats).toEqual({ engineTopics: 0, windowSubscriptions: 0 });
+  await expect.poll(hubStats).toEqual(base);
 });
 
 test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng trắng) hoặc null khi huỷ', async () => {

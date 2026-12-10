@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BrowserWindow, app, dialog, ipcMain, protocol, session } from 'electron';
 import { installBridge } from './bridge.ts';
 import { installE2eHooks } from './e2e-hooks.ts';
+import { installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
@@ -50,12 +51,16 @@ async function onReady(): Promise<void> {
     log,
   });
   const hub = installBridge({ ipcMain, engine, pickFolder, log });
-  if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome);
+  let mainWindow: BrowserWindow | null = null;
+  // Đóng / thoát / khay (F16 R17–R21, T-16-10).
+  const controls = installShellControls({ engine, hub, mainWindow: () => mainWindow, userData: app.getPath('userData'), log });
+  if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome, controls);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
   let engineDone = false;
   let stopping: Promise<void> | null = null;
   app.on('before-quit', (e) => {
+    controls.lifecycle.markQuitting();
     if (engineDone) return;
     e.preventDefault();
     stopping ??= engine.stop().finally(() => {
@@ -73,7 +78,15 @@ async function onReady(): Promise<void> {
     })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
-  createMainWindow(path.join(OUT_DIR, 'preload.cjs'), app.isPackaged, log);
+  const win = createMainWindow(path.join(OUT_DIR, 'preload.cjs'), app.isPackaged, log);
+  mainWindow = win;
+  // R17: ✕ / Alt+F4 → khay khi còn session chạy; lifecycle tự quyết (async) nên luôn chặn trước khi chưa thoát.
+  win.on('close', (e) => {
+    if (!controls.lifecycle.onMainWindowClose()) e.preventDefault();
+  });
+  // R19: tắt máy / đăng xuất Windows → Thoát ngay, không hỏi.
+  win.on('session-end', () => controls.lifecycle.onSessionEnd());
+  win.on('closed', () => (mainWindow = null));
 }
 
 void app.whenReady().then(onReady);
