@@ -68,6 +68,23 @@ function setup(port?: SessionPort) {
 }
 
 describe('kernel/views/tree — session.tree (F01 R1, R4, R9)', () => {
+  it('F01 §6: node có stateReason + resumable cùng cách suy ra với SessionDetail (failInfo), cả gốc lẫn con', async () => {
+    setup();
+    const root = addSession({ project: P1, state: 'failed' });
+    const child = addSession({ project: P1, parent: root, state: 'failed' });
+    const paused = addSession({ project: P1, state: 'paused' });
+    const done = addSession({ project: P1 });
+    env.db.prepare("UPDATE sessions SET state_reason = 'interrupted', resumable = 1 WHERE id = ?").run(root);
+    env.db.prepare("UPDATE sessions SET state_reason = 'budget_exceeded', resumable = 0 WHERE id = ?").run(child);
+    env.db.prepare('UPDATE sessions SET resumable = 1 WHERE id = ?').run(paused);
+    const t = (await env.call('session.tree', {})) as { projects: { roots: { id: string; stateReason?: unknown; resumable?: unknown; children?: { id: string }[] }[] }[] };
+    const roots = t.projects.flatMap((p) => p.roots);
+    const node = (id: string) => roots.find((r) => r.id === id);
+    expect(node(root)).toMatchObject({ stateReason: 'interrupted', resumable: true, children: [{ id: child, stateReason: 'budget_exceeded', resumable: false }] });
+    expect(node(paused)).toMatchObject({ stateReason: null, resumable: true });
+    expect(node(done)).toMatchObject({ stateReason: null, resumable: false });
+  });
+
   it('thư mục theo tên, chat ở mục Chats, gốc ghim trước rồi mới nhất; con theo seq; badge thiếu danh tính', async () => {
     setup();
     addSession({ workflow: 'chat', state: 'waiting', waitingFor: 'input' });
