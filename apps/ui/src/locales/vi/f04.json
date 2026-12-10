@@ -43,6 +43,7 @@
   "mention": {
     "label": "Gợi ý file"
   },
+  "runWorkflow": "Chạy workflow…",
   "budget": {
     "title": "Chat đã chạm trần budget",
     "reached": "Đã dùng {{tokens}} / {{maxTokens}} token, {{turns}} / {{maxTurns}} lượt. Lượt vừa rồi đã dừng.",

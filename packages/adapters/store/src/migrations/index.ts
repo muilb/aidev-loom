@@ -3,5 +3,6 @@
 // SQL nằm trong module TS (không phải file .sql) để bundle engine không phải chép file kèm.
 import type { Migration } from '../migrate.ts';
 import { migration001 } from './001_phase1.ts';
+import { migration002 } from './002_agent_turns_cost.ts';
 
-export const MIGRATIONS: readonly Migration[] = [migration001];
+export const MIGRATIONS: readonly Migration[] = [migration001, migration002];

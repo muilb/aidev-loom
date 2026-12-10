@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { LATEST_SCHEMA_VERSION, SchemaTooNewError, openStore, schemaVersion, type Db } from '../src/index.ts';
+import { SchemaTooNewError, openStore, schemaVersion, type Db } from '../src/index.ts';
+import { migration001 } from '../src/migrations/001_phase1.ts';
 import { tempDbPath } from './helpers.ts';
 
 const cleanups: (() => void)[] = [];
@@ -14,7 +15,7 @@ function store(file?: string): { db: Db; file: string } {
     cleanups.push(t.cleanup);
     f = t.file;
   }
-  const db = openStore(f);
+  const db = openStore(f, [migration001]);
   cleanups.push(() => db.close());
   return { db, file: f };
 }
@@ -69,7 +70,6 @@ const insertEvent = (db: Db, type: string, sessionId: string | null = 's1') =>
 describe('migration 001 — bảng Phase 1 (02 §10.1)', () => {
   it('migrate DB rỗng (đường dẫn khoảng trắng + Unicode) → version 1, đủ bảng + cột đúng 02 §10.1', () => {
     const { db } = store();
-    expect(LATEST_SCHEMA_VERSION).toBe(1);
     expect(schemaVersion(db)).toBe(1);
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
