@@ -86,14 +86,14 @@ function start(opts: { init?: Partial<EngineInit> | 'bad'; } = {}) {
 }
 
 describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
-  it('T-16-02: init keyring null → ready với audit unavailable; ping qua kết nối duy nhất', async () => {
+  it('T-16-02: init keyring null → ready với audit no_safe_storage; ping qua kết nối duy nhất', async () => {
     const { link, events } = start();
     const ready = await link.ready;
-    expect(ready.audit).toBe('unavailable');
+    expect(ready.audit).toBe('no_safe_storage');
     expect(link.state()).toBe('ready');
-    expect(link.audit()).toBe('unavailable');
+    expect(link.audit()).toBe('no_safe_storage');
     await expect(link.call('ping', {})).resolves.toEqual({ pong: true, apiVersion: API_VERSION });
-    expect(events.find(([e]) => e === 'engine:ready')?.[1]).toMatchObject({ audit: 'unavailable', apiVersion: API_VERSION });
+    expect(events.find(([e]) => e === 'engine:ready')?.[1]).toMatchObject({ audit: 'no_safe_storage', apiVersion: API_VERSION });
     await link.stop();
   });
 
@@ -154,9 +154,9 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     const { link, events } = start();
     await link.ready;
     const keyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: 'ab'.repeat(32) }] };
-    await expect(link.setKeyring(keyring)).resolves.toBe('ready');
-    expect(link.audit()).toBe('ready');
-    await expect(link.setKeyring(null)).resolves.toBe('unavailable');
+    await expect(link.setKeyring(keyring)).resolves.toBe('ok');
+    expect(link.audit()).toBe('ok');
+    await expect(link.setKeyring(null)).resolves.toBe('no_safe_storage');
     // Log không chứa vật liệu khoá.
     expect(JSON.stringify(events)).not.toContain('ab'.repeat(32));
     await link.stop();
@@ -166,7 +166,7 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
   it('T-16-12: engine thoát khi đang chờ setKeyring → reject', async () => {
     const proc = processPair();
     const link = linkEngine(proc.child, portPair([]).main, () => {});
-    proc.parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: 1, startupMs: 0, audit: 'unavailable' });
+    proc.parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: 1, startupMs: 0, audit: 'no_safe_storage' });
     await link.ready;
     const pending = link.setKeyring(null);
     proc.child.exit(1);

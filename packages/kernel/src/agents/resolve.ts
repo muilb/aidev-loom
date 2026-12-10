@@ -2,24 +2,13 @@
 // (F02) và `session.create` (luồng A) — nên kết quả luôn giống snapshot (AC-12-08, AC-02-06).
 // Phase 1 chưa có: vai trò tuỳ chỉnh, ghi đè theo project, `team_restricted`, `allowUnscopedProviders` (Phase 2).
 import {
-  AGENT_ROLES, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
+  AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ResolveSkipReason, type RoleAssignment,
 } from '@aidev/contracts';
 import type { CapabilityRejection, ProviderRegistry } from '../provider-registry.ts';
 
-/**
- * Chuỗi mặc định built-in (01 §3.3). "codex/(model mặc định của Codex)" ghi là alias `default`
- * (spec chưa nêu id; provider-codex cần trả alias này trong `listModels()`).
- */
-export const DEFAULT_ROLE_ASSIGNMENTS: Readonly<Record<AgentRole, RoleAssignment>> = {
-  implementer: { chain: [{ provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }] },
-  reviewer: {
-    chain: [{ provider: 'codex', model: 'default' }, { provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }],
-    diversity: 'model',
-  },
-  planner: { chain: [{ provider: 'claude', model: 'opus' }, { provider: 'codex', model: 'default' }, { provider: 'claude', model: 'sonnet' }] },
-  assistant: { chain: [{ provider: 'claude', model: 'sonnet' }, { provider: 'claude', model: 'opus' }, { provider: 'codex', model: 'default' }] },
-};
+/** Chuỗi mặc định built-in (01 §3.3) — nay ở contracts để UI / engine dùng chung (`settings.get` `agentDefaults`). */
+export { DEFAULT_ROLE_ASSIGNMENTS };
 
 /** Thứ tự resolve: implementer trước để reviewer có giá trị so `diversity` (02 §7.2). */
 export const RESOLVE_ORDER: readonly AgentRole[] = ['implementer', 'reviewer', 'planner', 'assistant'];

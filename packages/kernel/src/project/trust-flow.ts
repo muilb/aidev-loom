@@ -34,14 +34,16 @@ export async function grantTrust(
   store: ProjectStore,
   config: ConfigReader | undefined,
   row: ProjectRow,
+  configSha: string | null,
   commandsHash: string,
 ): Promise<Project> {
   const fresh = await refreshTrust(services, store, config, row);
-  if (fresh.meta.currentCommandsHash !== commandsHash) {
+  // Hai hash phải khớp bản dev đã xem (`project.trustInfo`); lệch → `conflict`, không ghi đè (AC-12-38).
+  if (fresh.meta.currentCommandsHash !== commandsHash || fresh.meta.configSha !== configSha) {
     throw new ApiFailure(
       apiError('conflict', 'Tập lệnh đã đổi từ lúc xem — xem lại trước khi tin cậy', {
         reason: 'commands_changed',
-        details: { commandsHash: fresh.meta.currentCommandsHash },
+        details: { commandsHash: fresh.meta.currentCommandsHash, configSha: fresh.meta.configSha },
       }),
     );
   }

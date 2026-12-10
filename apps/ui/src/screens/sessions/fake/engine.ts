@@ -11,6 +11,7 @@ import {
   type SessionNode,
   type SessionTree,
   type TreeFilter,
+  settingsView,
 } from '@aidev/contracts';
 import type { FakeEngine } from '../../../dev/fake-engine.ts';
 import { HEALTHY } from './tree.ts';
@@ -69,7 +70,7 @@ export function registerFakeSessions(engine: FakeEngine, store: FakeTreeStore, s
     };
   });
   let current = settings;
-  engine.handle('settings.get', () => current);
+  engine.handle('settings.get', () => settingsView(current));
   engine.handle('settings.update', (patch) => {
     current = { ...current, ui: { ...current.ui, ...patch.ui } };
     return current;

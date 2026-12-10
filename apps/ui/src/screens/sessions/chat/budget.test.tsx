@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { SessionDetail } from '@aidev/contracts';
+import { type SessionDetail, settingsView } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ function setup(patch: Partial<SessionDetail> = EXCEEDED) {
   let current = fakeSession({ chat: true, ...patch });
   const settings = fakeSettings();
   settings.budget.session = { tokens: 1_000_000, turns: 100, minutes: 240 };
-  engine.handle('settings.get', () => settings);
+  engine.handle('settings.get', () => settingsView(settings));
   engine.handle('session.get', () => current);
   registerFakeTranscript(engine, new Map());
   engine.handle('session.resume', ({ budget }) => {

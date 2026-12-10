@@ -49,7 +49,7 @@ export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, '
     displayName: `provider.${id}`,
     roles: ['implementer', 'reviewer', 'planner', 'assistant'],
     capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'] },
-    auth: { methods: ['env-key'], envKeys: [], loginHint: 'fake: không cần đăng nhập' },
+    auth: { methods: ['env-key'], envKeys: [], loginHintKey: 'provider.fake.loginHint' },
     ...over,
   };
 }

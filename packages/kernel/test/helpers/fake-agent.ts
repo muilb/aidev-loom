@@ -15,7 +15,7 @@ export function manifest(id: string): ProviderManifest {
   return {
     id, displayName: `provider.${id}`, roles: ['implementer', 'reviewer', 'planner', 'assistant'],
     capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'] },
-    auth: { methods: ['env-key'], envKeys: [], loginHint: '' },
+    auth: { methods: ['env-key'], envKeys: [], loginHintKey: 'provider.fake.loginHint' },
   };
 }
 

@@ -1,7 +1,7 @@
 // Cài đặt cấp app (02 §12, F12 §4.2–4.5, F16 §6): schema `.strict()` — key lạ → `invalid_input` (AC-12-04).
 // Không chứa giá trị bí mật (khoá API, khoá HMAC): `settings.get` trả nguyên object này.
 import { z } from 'zod';
-import { AGENT_ROLES, RoleAssignmentSchema } from './agent.ts';
+import { AGENT_ROLES, type AgentRole, type RoleAssignment, RoleAssignmentSchema } from './agent.ts';
 import { IdSchema } from './common.ts';
 import { WorkflowIdSchema } from './workflow.ts';
 
@@ -63,6 +63,14 @@ export const AgentSettingsSchema = z.strictObject({
 
 export const SecuritySettingsSchema = z.strictObject({ readScope: z.enum(['worktree', 'unrestricted']) });
 
+/**
+ * `settings.update` nhóm `agents` (F12 R6): merge-patch theo vai trò — có `RoleAssignment` = đặt vai trò đó, `null` =
+ * xoá phần đã sửa (về mặc định, nút "Về mặc định"), vai trò vắng = giữ nguyên. UI không cần gửi cả map.
+ */
+export const AgentSettingsPatchSchema = z.strictObject({
+  roles: z.partialRecord(z.enum(AGENT_ROLES), RoleAssignmentSchema.nullable()).optional(),
+});
+
 const sidebar = z.strictObject({ width: z.number().int().min(200).max(480), hidden: z.boolean() });
 
 /** Trạng thái bố cục (F16 §6, R3, R4, R10; F01 R3; F02 R3). Chỉ UI đọc / ghi. */
@@ -100,9 +108,43 @@ export const SettingsPatchSchema = z
   .strictObject({
     general: GeneralSettingsSchema.partial().optional(),
     limits: LimitsSettingsSchema.partial().optional(),
-    agents: AgentSettingsSchema.partial().optional(),
+    agents: AgentSettingsPatchSchema.optional(),
     security: SecuritySettingsSchema.partial().optional(),
     ui: UiSettingsSchema.partial().optional(),
   })
   .refine((p) => Object.values(p).some((g) => g !== undefined && Object.keys(g).length > 0), { message: 'empty_patch' });
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
+
+/**
+ * Chuỗi agent mặc định built-in theo vai trò (01 §3.3). "codex/(model mặc định của Codex)" ghi là alias `default`
+ * (spec chưa nêu id; provider-codex cần trả alias này trong `listModels()`). kernel/agents resolve theo bảng này.
+ */
+export const DEFAULT_ROLE_ASSIGNMENTS: Readonly<Record<AgentRole, RoleAssignment>> = {
+  implementer: { chain: [{ provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }] },
+  reviewer: {
+    chain: [{ provider: 'codex', model: 'default' }, { provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }],
+    diversity: 'model',
+  },
+  planner: { chain: [{ provider: 'claude', model: 'opus' }, { provider: 'codex', model: 'default' }, { provider: 'claude', model: 'sonnet' }] },
+  assistant: { chain: [{ provider: 'claude', model: 'sonnet' }, { provider: 'claude', model: 'opus' }, { provider: 'codex', model: 'default' }] },
+};
+
+/** Vai trò đang dùng mặc định built-in hay đã sửa ở Settings (F12 R6, AC-12-40). */
+export const ROLE_SOURCES = ['default', 'custom'] as const;
+
+/**
+ * Output `settings.get` (02 §11, F12 R6): `AppSettings` + `agentDefaults` chỉ đọc (đủ mọi vai trò) + cờ mặc định / đã
+ * sửa theo vai trò. `settings.update` vẫn trả `AppSettings`.
+ */
+export const SettingsViewSchema = AppSettingsSchema.extend({
+  agentDefaults: z.strictObject({ roles: z.record(z.enum(AGENT_ROLES), RoleAssignmentSchema) }),
+  agentRoleSources: z.record(z.enum(AGENT_ROLES), z.enum(ROLE_SOURCES)),
+});
+export type SettingsView = z.infer<typeof SettingsViewSchema>;
+
+/** Dựng output `settings.get` từ cài đặt đã lưu: vai trò có trong `agents.roles` = `custom`. */
+export function settingsView(settings: AppSettings): SettingsView {
+  const roles = { ...DEFAULT_ROLE_ASSIGNMENTS };
+  const sources = Object.fromEntries(AGENT_ROLES.map((r) => [r, settings.agents.roles[r] ? 'custom' : 'default'])) as SettingsView['agentRoleSources'];
+  return { ...settings, agentDefaults: { roles }, agentRoleSources: sources };
+}

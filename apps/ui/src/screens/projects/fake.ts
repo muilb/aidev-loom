@@ -25,7 +25,7 @@ export function fakeProject(over: Partial<FakeProject> & Pick<FakeProject, 'id' 
     baseBranch: 'main',
     lastFetchAt: null,
     identity: { name: 'Dev', email: 'dev@example.test' },
-    trusted: true,
+    trust: { state: 'trusted' },
     health: { ...HEALTH_OK },
     ...over,
   };
@@ -64,7 +64,7 @@ function registerFake(items: FakeProject[], { path, name }: ApiParsedInput<'proj
     createdAt: Date.now(),
     remote: noIdent ? null : 'https://example.test/repo.git',
     identity: noIdent ? null : { name: 'Dev', email: 'dev@example.test' },
-    trusted: false,
+    trust: { state: 'untrusted' },
     health: { ...HEALTH_OK, identityMissing: noIdent },
   });
   items.push(project);
@@ -87,12 +87,12 @@ export function createFakeProjects(initial: FakeProject[] = defaultFakeProjects(
     handlers: {
       'projects.list': () => ({ items: items.map((project) => ({ project, running: 0, waiting: 0 })) }),
       'projects.health': ({ projectId }) => ({
-        items: (projectId === undefined ? items : [find(projectId)]).map((p) => ({ projectId: p.id, health: p.health })),
+        items: (projectId === undefined ? items : [find(projectId)]).map((p) => ({ projectId: p.id, health: p.health, trust: p.trust })),
       }),
       'project.register': (input) => registerFake(items, input),
       'project.update': ({ projectId, ...over }) => patch(projectId, over),
       'project.trust': ({ projectId, commandsHash }) =>
-        commandsHash === FAKE_COMMANDS_HASH ? patch(projectId, { trusted: true, health: { ...find(projectId).health, trustRequired: false } }) : fail('conflict', 'fake: stale hash', { reason: 'commands_changed' }),
+        commandsHash === FAKE_COMMANDS_HASH ? patch(projectId, { trust: { state: 'trusted' }, health: { ...find(projectId).health, trustRequired: false } }) : fail('conflict', 'fake: stale hash', { reason: 'commands_changed' }),
       'project.fetch': ({ projectId }) => patch(projectId, { lastFetchAt: Date.now(), health: { ...find(projectId).health, fetchStale: false } }),
       'project.remove': ({ projectId }) => {
         items.splice(items.indexOf(find(projectId)), 1);

@@ -17,6 +17,14 @@ const harness: ContractHarness = {
     { label: 'secret', provider: createEchoProvider(), code: 'internal', secret: SECRET, input: { prompt: `!fail leaked ${SECRET}` } },
     { label: 'profile không hỗ trợ', provider: createEchoProvider(), code: 'internal', input: { profile: 'workspace-write' } },
   ],
+  sessionNotFound: () => ({
+    missing: { provider: createEchoProvider(), input: { resumeSessionId: 'phiên-đã-mất' } },
+    others: [
+      { label: 'mạng', provider: createEchoProvider(), input: { resumeSessionId: 'echo-session', prompt: '!fail ECONNRESET socket hang up' } },
+      { label: 'HTTP 500', provider: createEchoProvider(), input: { resumeSessionId: 'echo-session', prompt: '!fail HTTP 500 internal server error' } },
+      { label: 'thông điệp lạ', provider: createEchoProvider(), input: { resumeSessionId: 'echo-session', prompt: '!fail session gì đó không ổn' } },
+    ],
+  }),
   profile: (p) => Promise.resolve(p === 'workspace-write' ? 'unsupported' : { tools: [], write: false, shell: false, network: false }),
 };
 
