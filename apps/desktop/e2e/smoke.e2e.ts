@@ -195,6 +195,7 @@ test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_f
 
 test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối engine', async () => {
   const win = await firstWindow();
+  // Mốc nền: main tự nghe `slots` / `approvals` cho khay (T-16-10), UI nghe sẵn vài topic.
   const base = await stableHubStats();
   await win.evaluate(
     ([a, b]) => {
