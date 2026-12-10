@@ -1,5 +1,10 @@
-// kernel/runner — chạy workflow, step run. Luồng A điền (docs/plans/phase1 README §4); làn 0 chỉ tạo sẵn để export và đăng ký.
+// kernel/runner — chạy workflow, step run (luồng A, docs/plans/phase1 README §4).
 import type { KernelRouter } from '../services.ts';
 
-/** Đăng ký handler command / query của module (README §5). Chưa có handler nào ở làn 0. */
+export { stepRegistry } from './step-type.ts';
+export type {
+  AgentGateway, AgentTurnRequest, AgentTurnResult, StepContext, StepRegistry, StepResult, StepRunCause, StepSession, StepType,
+} from './step-type.ts';
+
+/** Đăng ký handler command / query của module (README §5). */
 export function registerRunnerHandlers(_router: KernelRouter): void {}
