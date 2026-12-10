@@ -144,6 +144,9 @@ function resultError(subtype: string, text: string, st: ClaudeTurnState, startup
   if (subtype === 'error_max_structured_output_retries') return agentError('schema', text);
   // F06 R12: `error_max_turns` → `max_turns` (không thử lại). SDK còn ném lỗi sau message result — runClaude bỏ qua.
   if (subtype === 'error_max_turns') return agentError('max_turns', text);
+  // 02 §5, AC-06-36: SDK báo rõ phiên resume không còn (`startup_failure_reason`, ghi từ CLI thật: test/fixtures/resume-missing).
+  // Chỉ tín hiệu này mới ra `session_not_found` — không suy từ văn bản lỗi.
+  if (startup === 'resume_target_not_found') return agentError('session_not_found', text);
   if (startup && /^(org_|gateway_|consumer_terms|oauth)/.test(startup)) return agentError('auth', `${text} (${startup})`);
   return classified(text, st);
 }
