@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, Owner duyệt 2026-12-10)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -104,6 +104,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
   - Session `waiting` / `paused` không có tiến trình nào đang chạy → giữ nguyên qua lần khởi động sau, không cần xử lý.
 - R19. **Tắt máy, đăng xuất, khởi động lại Windows**: xử lý như Thoát ngay (R18), không hiện hộp xác nhận. Engine ghi trạng thái trước khi tắt nếu kịp; không kịp thì `recover()` ở lần mở sau làm việc đó (NFR-06).
 - R20. **Mở lại app** khi có session `interrupted` từ lần trước: banner trên khung chính "N session bị gián đoạn khi thoát app — [Chạy tiếp tất cả] [Xem]". Không tự chạy lại (01 §7.2). "Chạy tiếp tất cả" = Chạy tiếp từ bước đang dở của từng session (F03 R1), qua scheduler như bình thường. Session `paused` do R18 hiện trong cùng banner với nút "Tiếp tục tất cả".
+  - Banner đếm từ cây session đã tải (`SessionNode.stateReason = interrupted`, `resumable`, F01 §6), không gọi `session.get` từng session. Cây phân trang 50 session gốc mỗi thư mục (F01 R11), nên N có thể thiếu khi session gián đoạn nằm ngoài trang đã tải.
 - R21. **Khay hệ thống** (chỉ hiện khi cửa sổ chính đã đóng mà app còn chạy):
   - Icon kèm số session đang chạy và badge Cần bạn (cùng số với R6).
   - Bấm icon → mở lại cửa sổ chính đúng vị trí cũ (R10).
