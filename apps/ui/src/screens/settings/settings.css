@@ -9,6 +9,10 @@
   align-items: flex-start;
 }
 
+.st-nav {
+  padding: var(--space-2);
+}
+
 .st-nav ul {
   list-style: none;
   margin: 0;
