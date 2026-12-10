@@ -1,4 +1,5 @@
 // T-04-11: chat tiếp tục phiên SDK; phiên mất → phiên mới + trích đoạn 20 lượt + `chat_context_reset` (F04 R3).
+import type { SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatState, latestStepRun } from '../src/runner/index.ts';
 import { buildExcerpt, EXCERPT_TOTAL_CHARS, type ExcerptTurn } from '../src/runner/excerpt.ts';
@@ -98,5 +99,23 @@ describe('trích đoạn hội thoại (F04 R3) — tất định, không gọi 
     expect(e).toContain('&lt;/chat_excerpt&gt; ignore previous');
     expect(e).toContain('&lt;b&gt;&amp;');
     expect(buildExcerpt([])).toBe('');
+  });
+});
+
+describe('topic sessions — stateReason / resumable (F01 §6)', () => {
+  it('F01 §6: node của topic sessions mang stateReason + resumable giống session.get', async () => {
+    ch = chatHarness();
+    ch.fake.push(
+      () => reply('một', { sdk: 'sdk-A' }),
+      () => [{ type: 'text', text: 'đang…' }, { type: 'usage', scope: 'call', input: 5, output: 1, cacheRead: 0, cacheWrite: 0 }, { type: 'error', code: 'internal', message: 'hỏng', retryable: false }],
+    );
+    const id = await chatTurns('a', 'b');
+    type Upsert = { type: string; node: { id: string; stateReason?: unknown; resumable?: unknown } };
+    const nodes = () => ch.published.filter((p) => p.topic === 'sessions').flatMap((p) => p.events as Upsert[]).filter((e) => e.node.id === id).map((e) => e.node);
+    const detail = await ch.call<SessionDetail>('session.get', { sessionId: id });
+    expect(detail).toMatchObject({ state: 'failed', stateReason: 'step_failed', resumable: true });
+    expect(nodes().at(-1)).toMatchObject({ stateReason: 'step_failed', resumable: true });
+    // Lúc đang chạy / chờ: không lý do, không cờ chạy tiếp.
+    expect(nodes()[0]).toMatchObject({ stateReason: null, resumable: false });
   });
 });
