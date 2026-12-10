@@ -10,5 +10,11 @@
     "audit": "監査",
     "needsYou": "要対応",
     "settings": "設定"
+  },
+  "sidebar": {
+    "resize": "ドラッグしてサイドバーの幅を変更"
+  },
+  "statusBar": {
+    "label": "ステータスバー"
   }
 }

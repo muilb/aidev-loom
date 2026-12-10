@@ -10,5 +10,11 @@
     "audit": "Audit",
     "needsYou": "Cần bạn",
     "settings": "Settings"
+  },
+  "sidebar": {
+    "resize": "Kéo để đổi độ rộng sidebar"
+  },
+  "statusBar": {
+    "label": "Thanh trạng thái"
   }
 }
