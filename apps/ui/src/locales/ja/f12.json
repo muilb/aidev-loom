@@ -140,7 +140,7 @@
       "planner": "Planner（計画）",
       "assistant": "Assistant（チャット）"
     },
-    "usingDefault": "組み込みの既定チェーンを使用中（下の解決結果を参照）。",
+    "usingDefault": "組み込みの既定チェーンを使用中です。行を追加すると変更できます。",
     "emptyChain": "チェーンが空です — 1 行以上追加するか、既定を使ってください。",
     "provider": "{{n}} 行目のプロバイダー",
     "model": "{{n}} 行目のモデル",
@@ -165,7 +165,7 @@
     "removeRow": "{{n}} 行目を削除",
     "addRow": "行を追加",
     "save": "保存",
-    "useDefault": "既定を使う",
+    "useDefault": "既定に戻す",
     "cancel": "キャンセル",
     "savedForNew": "保存しました — 新しいセッションに適用されます。",
     "resolveTitle": "実際の解決結果",
@@ -179,6 +179,11 @@
       "ok": "使用可能：{{model}}（{{ms}} ms）",
       "error": "使用できません（コード {{code}}）",
       "failed": "テストできませんでした（コード {{code}}）"
+    },
+    "defaultChain": "既定チェーン",
+    "source": {
+      "default": "既定",
+      "custom": "変更済み"
     }
   },
   "security": {
