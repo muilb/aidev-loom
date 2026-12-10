@@ -3,7 +3,7 @@
 // trúng phím theo vùng thì khung để component tự xử lý.
 import { findShortcut, SHORTCUT_SCOPES, type ShortcutScope } from '@aidev/contracts';
 import { useEffect, useRef, type RefObject } from 'react';
-import type { ScreenId } from '../screens/registry.ts';
+import type { ScreenId } from '../screens/ids.ts';
 import { currentRegion, focusRegion, nextRegion } from './focus-regions.ts';
 import type { ShellApi } from './context.tsx';
 
