@@ -1,0 +1,138 @@
+// Kiểm repo khi thêm project (F12 R1, plan F12 §1): chỉ đọc, trừ `fetchBranch` (fetch một branch, giữ khoá repo — INV-19).
+// Hình dạng kết quả khớp cổng `RepoInspector` của kernel/project (kiểu cấu trúc; adapter không cần import kernel).
+import fs from 'node:fs';
+import path from 'node:path';
+import { type GitClient, NETWORK_TIMEOUT_MS } from './git.ts';
+import { RepoMutex } from './lock.ts';
+
+export interface GitIdentityInfo {
+  name: string;
+  email: string;
+}
+
+export type RepoInspectionResult =
+  | { kind: 'not_repo' }
+  | { kind: 'not_root'; root: string }
+  | {
+      kind: 'ok';
+      root: string;
+      hasCommit: boolean;
+      identity: GitIdentityInfo | null;
+      remote: string | null;
+      remoteDefaultBranch: string | null;
+      headBranch: string | null;
+      usesLfs: boolean;
+      lfsAvailable: boolean;
+      hasSubmodules: boolean;
+    };
+
+export interface RepoInspectorOptions {
+  git: GitClient;
+  /** Dùng chung với GitWorkspace để fetch không chạy song song lệnh ghi khác trên cùng repo. */
+  mutex?: RepoMutex;
+}
+
+/** Đường dẫn thật (giải 8.3 / symlink) để so gốc repo; không tồn tại → resolve thường. */
+function real(p: string): string {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+function sameDir(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    const r = real(p).replace(/[\\/]+$/, '');
+    return process.platform === 'win32' ? r.toLowerCase() : r;
+  };
+  return norm(a) === norm(b);
+}
+
+/** Bỏ `user:pass@` khỏi URL remote (INV-12). */
+export function stripCredentials(url: string): string {
+  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
+}
+
+const SAFE_BRANCH = /^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/;
+
+export function createRepoInspector(o: RepoInspectorOptions) {
+  const { git } = o;
+  const mutex = o.mutex ?? new RepoMutex();
+
+  /** stdout đã trim nếu exit 0, ngược lại null (không ném). */
+  const tryOut = async (cwd: string, args: readonly string[], timeoutMs?: number): Promise<string | null> => {
+    try {
+      const res = await git.run(cwd, args, { okCodes: [0, 1, 2, 128, 129], ...(timeoutMs ? { timeoutMs } : {}) });
+      return res.exitCode === 0 ? res.stdout.trim() : null;
+    } catch {
+      return null;
+    }
+  };
+
+  async function identity(root: string): Promise<GitIdentityInfo | null> {
+    const name = await tryOut(root, ['config', '--get', 'user.name']);
+    const email = await tryOut(root, ['config', '--get', 'user.email']);
+    return name && email ? { name, email } : null;
+  }
+
+  async function remoteDefaultBranch(root: string): Promise<string | null> {
+    const local = await tryOut(root, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD']);
+    if (local?.startsWith('origin/')) return local.slice('origin/'.length);
+    const ls = await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], NETWORK_TIMEOUT_MS);
+    const m = ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m);
+    return m?.[1] ?? null;
+  }
+
+  function usesLfs(root: string): boolean {
+    try {
+      return /filter=lfs/.test(fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'));
+    } catch {
+      return false;
+    }
+  }
+
+  async function inspect(dir: string): Promise<RepoInspectionResult> {
+    const abs = path.resolve(dir);
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) return { kind: 'not_repo' };
+    const top = await tryOut(abs, ['rev-parse', '--show-toplevel']);
+    if (!top) return { kind: 'not_repo' };
+    const root = path.resolve(real(top));
+    if (!sameDir(root, abs)) return { kind: 'not_root', root };
+    const hasCommit = (await tryOut(root, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'])) !== null;
+    const url = await tryOut(root, ['config', '--get', 'remote.origin.url']);
+    const remote = url ? stripCredentials(url) : null;
+    const lfs = usesLfs(root);
+    return {
+      kind: 'ok',
+      root,
+      hasCommit,
+      identity: await identity(root),
+      remote,
+      remoteDefaultBranch: remote ? await remoteDefaultBranch(root) : null,
+      headBranch: await tryOut(root, ['symbolic-ref', '-q', '--short', 'HEAD']),
+      usesLfs: lfs,
+      lfsAvailable: lfs ? (await tryOut(root, ['lfs', 'version'])) !== null : false,
+      hasSubmodules: fs.existsSync(path.join(root, '.gitmodules')),
+    };
+  }
+
+  async function fetchBranch(root: string, branch: string): Promise<{ ok: boolean }> {
+    if (!SAFE_BRANCH.test(branch)) return { ok: false };
+    try {
+      const common = await git.out(root, ['rev-parse', '--git-common-dir']);
+      const key = real(path.resolve(root, common)).toLowerCase();
+      await mutex.run(key, () =>
+        git.run(root, ['fetch', '--no-tags', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], {
+          timeoutMs: NETWORK_TIMEOUT_MS,
+        }),
+      );
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  return { inspect, fetchBranch, identity };
+}
+export type RepoInspectorImpl = ReturnType<typeof createRepoInspector>;

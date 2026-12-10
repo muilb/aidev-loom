@@ -1,7 +1,8 @@
 import type { AuditKeyring } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AuditError, createEventLog, type EventLog, readEventRows, rotationProof, toKeyring, verifyEvents,
+  AuditError, auditApiError, auditUnavailable, createEventLog, type EventLog, readEventRows, rotationProof, toKeyring,
+  verifyEvents,
 } from '../src/events/index.ts';
 import { openTestDb, type TestDb } from './helpers/sqlite-db.ts';
 
@@ -25,7 +26,7 @@ function codeOf(fn: () => unknown): string | null {
   try {
     fn();
   } catch (e) {
-    return e instanceof AuditError ? e.code : 'other';
+    return e instanceof AuditError ? [e.code, e.reason].filter(Boolean).join(':') : 'other';
   }
   return null;
 }
@@ -37,13 +38,13 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
   it('AC-13-09: không có keyring (safeStorage không khả dụng) → unavailable, không ghi được event nào', () => {
     const log = open(null);
     expect(log.status()).toEqual({ state: 'unavailable', chainKeyId: null });
-    expect(codeOf(() => write(log, 1))).toBe('audit_unavailable');
+    expect(codeOf(() => write(log, 1))).toBe('audit_unavailable:no_safe_storage');
     expect(count()).toBe(0);
     // keyring rời đi (main báo mất safeStorage) → cũng ngừng ghi
     expect(log.setKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] })).toBe('ready');
     write(log, 1);
     expect(log.setKeyring(null)).toBe('unavailable');
-    expect(codeOf(() => write(log, 1))).toBe('audit_unavailable');
+    expect(codeOf(() => write(log, 1))).toBe('audit_unavailable:no_safe_storage');
     expect(count()).toBe(1);
   });
 
@@ -93,7 +94,7 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
     write(log, 4);
     const lost: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: null }] };
     expect(log.setKeyring(lost)).toBe('active_key_lost');
-    expect(codeOf(() => write(log, 1))).toBe('audit_key_lost');
+    expect(codeOf(() => write(log, 1))).toBe('audit_unavailable:active_key_lost');
     // main đã thêm khoá mới nhưng người dùng chưa bấm "Tạo khoá mới" → vẫn ngừng
     const fresh: AuditKeyring = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: null }, { id: 'k2', keyHex: K2 }] };
     expect(log.setKeyring(fresh)).toBe('active_key_lost');
@@ -127,5 +128,26 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
     expect(rogue.status()).toEqual({ state: 'active_key_lost', chainKeyId: 'k1' });
     const ring = toKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }, { id: 'k2', keyHex: K2 }] });
     expect(verifyEvents(db, ring)).toMatchObject({ status: 'ok', count: 2 });
+  });
+
+  it('AC-13-09 / AC-13-11: assertWritable từ chối sớm; auditApiError đổi sang lỗi API audit_unavailable kèm reason', () => {
+    const log = open(null);
+    expect(codeOf(() => log.assertWritable())).toBe('audit_unavailable:no_safe_storage');
+    let caught: unknown;
+    try {
+      log.assertWritable();
+    } catch (e) {
+      caught = e;
+    }
+    expect(auditApiError(caught)).toEqual({ code: 'audit_unavailable', message: expect.any(String), reason: 'no_safe_storage' });
+    log.setKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] });
+    expect(() => log.assertWritable()).not.toThrow();
+    write(log, 1);
+    log.setKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: null }] });
+    expect(codeOf(() => log.assertWritable())).toBe('audit_unavailable:active_key_lost');
+    expect(auditApiError(auditUnavailable('active_key_lost'))).toMatchObject({ code: 'audit_unavailable', reason: 'active_key_lost' });
+    // lỗi khác (lập trình) không thành audit_unavailable
+    expect(auditApiError(new AuditError('payload_too_large', 'x'))).toBeNull();
+    expect(auditApiError(new Error('x'))).toBeNull();
   });
 });
