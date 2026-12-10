@@ -42,5 +42,23 @@
   },
   "mention": {
     "label": "Gợi ý file"
+  },
+  "budget": {
+    "title": "Chat đã chạm trần budget",
+    "reached": "Đã dùng {{tokens}} / {{maxTokens}} token, {{turns}} / {{maxTurns}} lượt. Lượt vừa rồi đã dừng.",
+    "field": {
+      "tokens": "Token tối đa",
+      "turns": "Số lượt tối đa"
+    },
+    "cap": "Trần: {{cap}}",
+    "error": {
+      "not_number": "Nhập số nguyên dương.",
+      "not_higher": "Chỉ được tăng (hiện tại {{current}}).",
+      "over_cap": "Vượt trần {{cap}}."
+    },
+    "raise": "Tăng budget và tiếp tục",
+    "end": "Kết thúc",
+    "reopen": "Tăng budget…",
+    "failed": "Không tăng được budget ({{code}})."
   }
 }
