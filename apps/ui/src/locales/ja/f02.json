@@ -1,1 +1,87 @@
-{}
+{
+  "dialog": {
+    "title": "新しいセッション"
+  },
+  "project": {
+    "label": "プロジェクト",
+    "none": "プロジェクトなし"
+  },
+  "request": {
+    "label": "依頼内容",
+    "hint": "Ctrl+Enter で開始 · 先頭で ↑ を押すと最近の依頼を呼び出せます",
+    "hintChat": "Enter で送信、Shift+Enter で改行 · 先頭で ↑ を押すと最近の依頼を呼び出せます"
+  },
+  "workflow": {
+    "label": "ワークフロー",
+    "filter": "ワークフローを絞り込む",
+    "empty": "一致するワークフローはありません。",
+    "steps": "{{count}} ステップ",
+    "overridden": "上書き"
+  },
+  "source": {
+    "built-in": "組み込み",
+    "user": "マイ",
+    "project": "プロジェクト"
+  },
+  "title": {
+    "label": "タイトル"
+  },
+  "field": {
+    "requiredMark": "（必須）",
+    "required": "依頼内容を入力してください。",
+    "unknown": "ワークフローで宣言されていない項目です。",
+    "type": "値の型が正しくありません。",
+    "pattern": "値の形式が正しくありません。",
+    "enum": "値が選択肢にありません。",
+    "too_long": "長すぎます（最大 20 000 文字）。",
+    "not_allowed": "このワークフローは依頼内容を受け付けません。",
+    "invalid": "値が正しくありません。",
+    "param": "パラメーター {{name}}：{{error}}"
+  },
+  "preview": {
+    "summary": "プレビュー",
+    "steps": "ステップ",
+    "agents": "エージェント",
+    "agent": "{{role}}：{{provider}} / {{model}}",
+    "agentNone": "{{role}}：使用できるエージェントがありません",
+    "skipped": "{{provider}} / {{model}} をスキップ：{{reason}}",
+    "budget": "予算",
+    "budgetValue": "{{tokens}} トークン、{{turns}} ターン",
+    "budgetValueMinutes": "{{tokens}} トークン、{{turns}} ターン、{{minutes}} 分",
+    "isolation": "分離"
+  },
+  "isolation": {
+    "A": "レベル A — エージェントはあなたのアカウントと同じ権限を持ちます",
+    "B": "レベル B",
+    "C": "レベル C"
+  },
+  "skipReason": {
+    "not_logged_in": "未ログイン",
+    "model_not_found": "モデルが見つかりません",
+    "role_not_supported": "プロバイダーがこの役割に対応していません",
+    "provider_capability": "プロバイダーに必要な機能がありません",
+    "model_capability": "モデルに必要な機能がありません",
+    "read_scope": "読み取り範囲を制限できません",
+    "team_restricted": "チームの制約によりブロックされています",
+    "diversity": "他のエージェントと重複しています（多様性）",
+    "unknown_provider": "レジストリにないプロバイダーです"
+  },
+  "blocked": {
+    "noWorkflow": "ワークフローが選択されていません。",
+    "trustRequired": "実行する前にプロジェクトを再度信頼する必要があります。",
+    "needsProject": "このワークフローにはプロジェクトが必要です。",
+    "invalid": "入力が不足しています。",
+    "agentUnresolved": "次の役割に使用できるエージェントがありません：{{roles}}。"
+  },
+  "actions": {
+    "cancel": "キャンセル",
+    "start": "開始",
+    "startKey": "Ctrl+Enter",
+    "startKeyChat": "Enter"
+  },
+  "error": {
+    "load": "データを読み込めませんでした（コード {{code}}）。",
+    "create": "セッションを作成できませんでした（コード {{code}}）。",
+    "openSecurity": "設定 › セキュリティを開く"
+  }
+}

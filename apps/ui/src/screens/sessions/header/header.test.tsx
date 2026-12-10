@@ -38,7 +38,7 @@ function setup(initial: SessionDetail) {
 }
 
 describe('header session (T-03-01)', () => {
-  it('AC-03-06: chỉ có nút hợp lệ theo trạng thái (Phase 1: Dừng khi chưa kết thúc; chat không có Dừng ở header)', () => {
+  it('AC-03-06: chỉ có nút hợp lệ theo trạng thái (Phase 1: Huỷ khi chưa kết thúc; header chat chỉ có Dừng lượt — F04 R5)', () => {
     const expected: Record<SessionState, string[]> = {
       queued: ['stop'],
       running: ['stop'],
@@ -54,33 +54,33 @@ describe('header session (T-03-01)', () => {
     }
   });
 
-  it('AC-03-06: session kết thúc không hiện nút Dừng; đang chạy thì có', async () => {
+  it('AC-03-06: session kết thúc không hiện nút Huỷ; đang chạy thì có', async () => {
     const { push } = setup(fakeSession({ state: 'running' }));
-    expect(await screen.findByRole('button', { name: 'Dừng' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Huỷ' })).toBeTruthy();
     push({ state: 'succeeded', endedAt: Date.now() });
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Huỷ' })).toBeNull());
   });
 
-  it('F03 R8: Dừng hỏi xác nhận một lần, rồi "Đang dừng…" tới khi state cuối', async () => {
+  it('F03 R8: Huỷ hỏi xác nhận một lần, rồi "Đang huỷ…" tới khi state cuối', async () => {
     const { engine, push } = setup(fakeSession({ state: 'running' }));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Dừng' }));
+    await user.click(await screen.findByRole('button', { name: 'Huỷ' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(engine.calls.some((c) => c.name === 'session.cancel')).toBe(false);
-    await user.click(screen.getByRole('button', { name: 'Dừng session' }));
+    await user.click(screen.getByRole('button', { name: 'Huỷ session' }));
     expect(dialog.isConnected).toBe(false);
     expect(engine.calls.filter((c) => c.name === 'session.cancel')).toHaveLength(1);
-    const stopping = await screen.findByRole('button', { name: 'Đang dừng…' });
+    const stopping = await screen.findByRole('button', { name: 'Đang huỷ…' });
     expect((stopping as HTMLButtonElement).disabled).toBe(true);
     push({ state: 'cancelled', endedAt: Date.now() });
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Đang dừng…' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Đang huỷ…' })).toBeNull());
   });
 
   it('F03 R8: huỷ hộp xác nhận thì không gửi command', async () => {
     const { engine } = setup(fakeSession({ state: 'waiting', waitingFor: 'approval' }));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Dừng' }));
-    await user.click(await screen.findByRole('button', { name: 'Không dừng' }));
+    await user.click(await screen.findByRole('button', { name: 'Huỷ' }));
+    await user.click(await screen.findByRole('button', { name: 'Không huỷ' }));
     expect(engine.calls.some((c) => c.name === 'session.cancel')).toBe(false);
   });
 

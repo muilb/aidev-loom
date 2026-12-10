@@ -1,16 +1,15 @@
 // Runtime của kernel do engine-host gắn một lần lúc khởi động (`attachRuntime`, TRƯỚC vòng `register` vì
 // `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký). Kernel chỉ biết interface (01 §3.1).
-// Phần luồng B chưa nối (nối ở các đợt sau, mỗi đợt một PR `T-04-07: engine-host nối …`):
-// - workflows: catalog built-in đọc `<resources>/workflows/*.yaml` (#36) → tạm rỗng: session báo không có workflow;
-// - agents: `resolveAgent` theo cài đặt (F12 T-12-05) → tạm không resolve được vai trò nào;
-// - settings: đọc bảng `settings` (F12) → tạm giá trị mặc định 02 §14.1, ngôn ngữ `vi`.
-// Đã nối: provider (createProviders), project (RepoInspector), `gitIgnored` (adapter-git checkIgnored, chung `git`).
+// Nối: provider (`createProviders`), project (RepoInspector + `gitIgnored`, chung `git`), workflow built-in (catalog
+// của kernel trên YAML do engine-host đọc), `resolveAgent` + settings của kernel/agents, kernel/settings (luồng B).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkIgnored, createDefaultGit, type GitClient, RepoMutex } from '@aidev/adapter-git';
-import { SCHEDULER_LIMITS } from '@aidev/contracts';
+import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
 import {
-  createProjectService, type KernelRuntime, type KernelServices, type ProviderRegistry, stepRegistry,
+  type AgentResolver, createProjectService, createSettingsStore, createWorkflowCatalog, type KernelRuntime,
+  type KernelServices, type ProviderRegistry, resolveAgent, type SettingsStore, stepChain, stepRegistry,
+  type WorkflowSourcePort,
 } from '@aidev/kernel';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 
@@ -41,6 +40,10 @@ export interface EngineRuntimeOptions {
   providers: ProviderRegistry;
   /** git dùng chung; có → `gitIgnored` lọc `.gitignore` cho `project.files` (adapter-git `checkIgnored`). */
   git: EngineGit | null;
+  /** Workflow built-in (`yamlWorkflowSource`); vắng → session không tìm thấy workflow nào. */
+  workflows?: WorkflowSourcePort;
+  /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`) → ngôn ngữ mặc định của settings (F12 R13). */
+  systemLocales?: readonly string[];
   onError: (err: unknown) => void;
 }
 
@@ -49,24 +52,51 @@ export interface EngineRuntime extends KernelRuntime {
   close(): void;
 }
 
+/** `resolveAgent` của kernel/agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. */
+function agentResolver(registry: ProviderRegistry, settings: SettingsStore): AgentResolver {
+  return {
+    async resolve(role, ctx) {
+      if (!(AGENT_ROLES as readonly string[]).includes(role)) return { ok: false, skipped: [] };
+      const chain = stepChain(ctx.spec);
+      const r = await resolveAgent(role as AgentRole, { registry, settings: settings.get(), ...(chain ? { chain } : {}) });
+      const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
+      if (!r.agent) return { ok: false, skipped };
+      const { provider, model, effort } = r.agent;
+      return { ok: true, ref: { provider, model, ...(effort ? { effort } : {}) }, skipped, rest: [...r.resolution.remaining] };
+    },
+  };
+}
+
 export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
   const projects = createProjectService(o.services);
+  const settings = createSettingsStore(o.services, o.systemLocales ? { systemLocales: o.systemLocales } : {});
+  const catalog = createWorkflowCatalog(o.workflows ? { source: o.workflows } : {});
   const git = o.git;
   const closers: (() => void)[] = [];
   return {
     home: o.home,
     executorId: randomUUID(),
-    workflows: { get: () => undefined },
+    workflows: {
+      get(id) {
+        if (!o.workflows) return undefined;
+        try {
+          const e = catalog.get(id);
+          return { workflow: e.workflow, source: e.source };
+        } catch {
+          return undefined;
+        }
+      },
+    },
     projects: {
       get(id) {
         const p = projects.get(id);
-        return p ? { id: p.id, name: p.name, path: p.path, readAllow: [] } : undefined;
+        return p ? { id: p.id, name: p.name, path: p.path, readAllow: [], readScope: settings.get().security.readScope } : undefined;
       },
     },
-    agents: { resolve: () => Promise.resolve({ ok: false, skipped: [] }) },
+    agents: agentResolver(o.providers, settings),
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
-    settings: { maxParallel: () => SCHEDULER_LIMITS.defaultMaxParallel, locale: () => 'vi' },
+    settings: { maxParallel: () => settings.get().limits.maxParallel, locale: () => settings.get().general.language },
     onClose: (fn) => void closers.push(fn),
     onError: o.onError,
     ...(git ? { gitIgnored: (root: string, paths: readonly string[]) => checkIgnored(git.git, root, paths) } : {}),

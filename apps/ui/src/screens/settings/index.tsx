@@ -1,7 +1,72 @@
-// Màn Settings — giữ chỗ (T-16-03). Luồng D điền (F12 §4.2–4.5).
-import { ScreenPlaceholder } from '../../components/ScreenPlaceholder.tsx';
-import { tKey } from '../../i18n/keys.ts';
+// Màn Settings (F12 §4.2–4.5, §5): danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật), nội dung phải.
+// Chỉ cài đặt cấp app. Phase 1: Chung (T-12-07), Agent (T-12-08), Bảo mật (T-12-09); Jev, Giới hạn: "có ở phase sau".
+// Gắn khung (F16): danh mục đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.settings`); danh mục
+// vào sidebar của màn (F16 R2). Mở từ chỗ khác: `navigate('settings', 'security')` (ví dụ lỗi `audit_unavailable`).
+import { SETTINGS_CATEGORIES, type AppSettings } from '@aidev/contracts';
+import { useTranslation } from 'react-i18next';
+import { toApiError } from '../../engine/transport.ts';
+import { ScreenSidebar, useScreenLocation } from '../../shell/context.tsx';
+import { AgentSettings } from './AgentSettings.tsx';
+import { GeneralSettings } from './GeneralSettings.tsx';
+import { SecuritySettings } from './SecuritySettings.tsx';
+import { useSettings } from './hooks.ts';
+import './settings.css';
+
+export type SettingsCategory = AppSettings['ui']['settings']['category'];
+
+/** Danh mục chưa có ở Phase 1 (F12 plan §1). */
+const LATER_PHASE: ReadonlySet<SettingsCategory> = new Set(['jev', 'limits']);
+
+function isCategory(x: string | null): x is SettingsCategory {
+  return x !== null && (SETTINGS_CATEGORIES as readonly string[]).includes(x);
+}
 
 export default function SettingsScreen() {
-  return <ScreenPlaceholder titleKey={tKey('f16:screen.settings')} kind="building" />;
+  const { t } = useTranslation('f12');
+  const settings = useSettings();
+  const [location, select] = useScreenLocation();
+  const category: SettingsCategory = isCategory(location) ? location : 'general';
+
+  return (
+    <section className="st-screen" aria-labelledby="settings-title">
+      <h1 id="settings-title" className="st-title">
+        {t('f16:screen.settings')}
+      </h1>
+      <div className="st-layout">
+        <ScreenSidebar>
+          <section className="st-nav" aria-label={t('settings.categories')}>
+            <ul>
+              {SETTINGS_CATEGORIES.map((c) => (
+                <li key={c}>
+                  <button type="button" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
+                    {t(`settings.category.${c}`)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </ScreenSidebar>
+        <div className="st-content">
+          <h2>{t(`settings.category.${category}`)}</h2>
+          {settings.isPending ? (
+            <p role="status">{t('common:status.loading')}</p>
+          ) : settings.isError ? (
+            <p className="st-error" role="alert">
+              {t('settings.loadError', { code: toApiError(settings.error).code })}
+            </p>
+          ) : LATER_PHASE.has(category) ? (
+            <p className="st-hint">{t('common:placeholder.laterPhase')}</p>
+          ) : category === 'agent' ? (
+            <AgentSettings agents={settings.data.agents} />
+          ) : category === 'security' ? (
+            <SecuritySettings />
+          ) : category === 'general' ? (
+            <GeneralSettings general={settings.data.general} />
+          ) : (
+            <p className="st-hint">{t('common:placeholder.building')}</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
 }

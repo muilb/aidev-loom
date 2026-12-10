@@ -1,0 +1,253 @@
+// @vitest-environment jsdom
+// T-02-03: hộp thoại Session mới (Phase 1) trên engine giả.
+import type { SessionDetail, WorkflowSummary } from '@aidev/contracts';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeEngine } from '../src/dev/fake-engine.ts';
+import { HISTORY_KEY, HISTORY_MAX, loadHistory, pushHistory } from '../src/dialogs/new-session/history.ts';
+import { FAKE_CHAT_WORKFLOW, createFakeNewSession, type FakeNewSessionOptions } from '../src/dialogs/new-session/fake.ts';
+import { NewSessionDialog, NewSessionDialogProvider, useNewSessionDialog } from '../src/dialogs/new-session/index.ts';
+import { EngineProvider } from '../src/engine/EngineProvider.tsx';
+import { createQueryClient } from '../src/engine/query-client.ts';
+import { createI18n } from '../src/i18n/i18n.ts';
+import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
+import { createFakeSettings } from '../src/screens/settings/fake.ts';
+
+const EXPLAIN: WorkflowSummary = {
+  id: 'explain',
+  title: 'Giải thích code',
+  description: 'Đọc và giải thích',
+  source: 'built-in',
+  stepCount: 2,
+  input: { request: 'optional' },
+  params: {},
+  workspace: 'none',
+  overridden: false,
+};
+/** Workflow test `input.request: none` — chỉ có trong fixture test (F02 plan §3). */
+const NO_REQUEST: WorkflowSummary = { ...EXPLAIN, id: 'report', title: 'Báo cáo tuần', input: { request: 'none' }, stepCount: 1 };
+
+afterEach(cleanup);
+beforeEach(() => localStorage.clear());
+
+function setup(opts: FakeNewSessionOptions & { projects?: ReturnType<typeof defaultFakeProjects>; lng?: 'vi' | 'ja' } = {}) {
+  const settings = createFakeSettings();
+  const projects = createFakeProjects(opts.projects);
+  const ns = createFakeNewSession({ workflows: opts.workflows ?? [FAKE_CHAT_WORKFLOW, EXPLAIN, NO_REQUEST], ...(opts.unresolvedRoles ? { unresolvedRoles: opts.unresolvedRoles } : {}) });
+  const engine = createFakeEngine({ handlers: { ...settings.handlers, ...projects.handlers, ...ns.handlers } });
+  const i18n = createI18n(opts.lng ?? 'vi');
+  const queryClient = createQueryClient();
+  const wrap = (ui: React.ReactNode) => (
+    <EngineProvider transport={engine}>
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>{ui}</I18nextProvider>
+      </QueryClientProvider>
+    </EngineProvider>
+  );
+  return { engine, settings, ns, i18n, wrap, user: userEvent.setup() };
+}
+
+function Opener({ projectId, workflowId, request }: { projectId?: string | null; workflowId?: string; request?: string }) {
+  const { open } = useNewSessionDialog();
+  return (
+    <button type="button" onClick={() => open({ ...(projectId === undefined ? {} : { projectId }), ...(workflowId ? { workflowId } : {}), ...(request === undefined ? {} : { request }) })}>
+      open
+    </button>
+  );
+}
+
+async function openDialog(env: ReturnType<typeof setup>, props: { projectId?: string | null; workflowId?: string; request?: string } = {}, onCreated = vi.fn()) {
+  render(
+    env.wrap(
+      <NewSessionDialogProvider onCreated={onCreated}>
+        <Opener {...props} />
+      </NewSessionDialogProvider>,
+    ),
+  );
+  await env.user.click(screen.getByRole('button', { name: 'open' }));
+  await screen.findByRole('dialog', { name: 'Session mới' });
+  // Đợi danh sách workflow + Xem trước nạp xong.
+  await screen.findByRole('radio', { name: /Chat/ });
+  return onCreated;
+}
+
+const startButton = () => screen.getByRole('button', { name: /Bắt đầu/ });
+const requestBox = () => screen.getByRole('textbox', { name: /Yêu cầu/ });
+const createCalls = (env: ReturnType<typeof setup>) => env.engine.calls.filter((c) => c.name === 'session.create');
+
+describe('history (F02 R11)', () => {
+  it('↑ lưu cục bộ tối đa 50 mục, mới nhất trước, không trùng', () => {
+    for (let i = 0; i < HISTORY_MAX + 5; i++) pushHistory(`req ${i}`);
+    pushHistory('req 10');
+    const h = loadHistory();
+    expect(h).toHaveLength(HISTORY_MAX);
+    expect(h[0]).toBe('req 10');
+    expect(h.filter((x) => x === 'req 10')).toHaveLength(1);
+    localStorage.setItem(HISTORY_KEY, '{hỏng');
+    expect(loadHistory()).toEqual([]);
+    expect(loadHistory(null)).toEqual([]);
+  });
+});
+
+describe('NewSessionDialog (T-02-03)', () => {
+  it('AC-02-04 (UI): workflow `input.request: required` mà ô trống → không tạo được', async () => {
+    const env = setup();
+    await openDialog(env);
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Chat/ })).toHaveProperty('checked', true));
+    expect(startButton().getAttribute('aria-disabled')).toBe('true');
+    await env.user.click(startButton());
+    await env.user.keyboard('{Control>}{Enter}{/Control}');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Chưa nhập đủ thông tin.')).toBeTruthy();
+    expect(createCalls(env)).toHaveLength(0);
+  });
+
+  it('AC-02-04 (UI): workflow `input.request: none` → ô yêu cầu ẩn, tiêu đề mặc định = tiêu đề workflow (R9)', async () => {
+    const env = setup();
+    const onCreated = await openDialog(env, { workflowId: 'report' });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /Yêu cầu/ })).toBeNull());
+    expect(screen.getByRole('textbox', { name: 'Tiêu đề' }).getAttribute('placeholder')).toBe('Báo cáo tuần');
+    await waitFor(() => expect(startButton().getAttribute('aria-disabled')).toBe('false'));
+    await env.user.click(startButton());
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    const session = onCreated.mock.calls[0]?.[0] as SessionDetail;
+    expect(session.workflow.id).toBe('report');
+    expect(session.request).toBeNull();
+    expect(session.title).toBe('Báo cáo tuần');
+  });
+
+  it('AC-02-11: thao tác toàn hộp thoại bằng bàn phím — gõ, chọn workflow bằng phím mũi tên, Ctrl+Enter tạo', async () => {
+    const env = setup();
+    const onCreated = await openDialog(env, { projectId: FAKE_PROJECT_IDS.webShop });
+    // Focus đầu tiên: ô yêu cầu.
+    await waitFor(() => expect(document.activeElement).toBe(requestBox()));
+    await env.user.keyboard('Giải thích module auth');
+    // Tab tới ô lọc rồi danh sách workflow (radio group): mũi tên xuống chọn workflow kế tiếp.
+    await env.user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Lọc workflow' }));
+    await env.user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: /Chat/ }));
+    await env.user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('radio', { name: /Giải thích code/ })).toHaveProperty('checked', true);
+    await waitFor(() => expect(startButton().getAttribute('aria-disabled')).toBe('false'));
+    await env.user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(createCalls(env)[0]?.input).toEqual({ workflowId: 'explain', projectId: FAKE_PROJECT_IDS.webShop, request: 'Giải thích module auth', params: {} });
+    // Tạo xong → hộp thoại đóng.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('AC-02-11: Escape đóng hộp thoại, không tạo session; nút Huỷ cũng vậy', async () => {
+    const env = setup();
+    await openDialog(env);
+    await env.user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await env.user.click(screen.getByRole('button', { name: 'open' }));
+    await env.user.click(await screen.findByRole('button', { name: 'Huỷ' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(createCalls(env)).toHaveLength(0);
+  });
+
+  it('F02 R8: workflow chat — Shift+Enter xuống dòng, Enter gửi; tiêu đề mặc định = dòng đầu (R9)', async () => {
+    const env = setup();
+    const onCreated = await openDialog(env);
+    await waitFor(() => expect(document.activeElement).toBe(requestBox()));
+    await env.user.keyboard('Dòng đầu tiên{Shift>}{Enter}{/Shift}dòng hai');
+    expect((requestBox() as HTMLTextAreaElement).value).toBe('Dòng đầu tiên\ndòng hai');
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Tiêu đề' }).getAttribute('placeholder')).toBe('Dòng đầu tiên');
+    await waitFor(() => expect(startButton().getAttribute('aria-disabled')).toBe('false'));
+    await env.user.keyboard('{Enter}');
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect((onCreated.mock.calls[0]?.[0] as SessionDetail).title).toBe('Dòng đầu tiên');
+  });
+
+  it('AC-02-09: mở lại trong cùng project → workflow mặc định là workflow dùng lần trước', async () => {
+    const env = setup();
+    await openDialog(env, { projectId: FAKE_PROJECT_IDS.api });
+    await env.user.click(screen.getByRole('radio', { name: /Giải thích code/ }));
+    await env.user.click(startButton());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(env.settings.current().ui.lastWorkflow).toEqual({ [FAKE_PROJECT_IDS.api]: 'explain' });
+
+    await env.user.click(screen.getByRole('button', { name: 'open' }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Giải thích code/ })).toHaveProperty('checked', true));
+    // Project khác chưa dùng → lần đầu: chat.
+    await env.user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'web-shop');
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Chat/ })).toHaveProperty('checked', true));
+  });
+
+  it('F02 R11: ↑ ở đầu ô yêu cầu gọi lại yêu cầu gần đây, ↓ quay lại bản đang gõ', async () => {
+    pushHistory('cũ hơn');
+    pushHistory('gần nhất');
+    const env = setup();
+    await openDialog(env);
+    await waitFor(() => expect(document.activeElement).toBe(requestBox()));
+    await env.user.keyboard('{ArrowUp}');
+    expect((requestBox() as HTMLTextAreaElement).value).toBe('gần nhất');
+    (requestBox() as HTMLTextAreaElement).setSelectionRange(0, 0);
+    await env.user.keyboard('{ArrowUp}');
+    expect((requestBox() as HTMLTextAreaElement).value).toBe('cũ hơn');
+    const el = requestBox() as HTMLTextAreaElement;
+    el.setSelectionRange(el.value.length, el.value.length);
+    await env.user.keyboard('{ArrowDown}');
+    expect((requestBox() as HTMLTextAreaElement).value).toBe('gần nhất');
+  });
+
+  it('F04 R7: open({ request }) điền sẵn ô yêu cầu; sửa được trước khi tạo', async () => {
+    const env = setup();
+    await openDialog(env, { projectId: FAKE_PROJECT_IDS.webShop, workflowId: 'explain', request: 'Giải thích module auth' });
+    expect((requestBox() as HTMLTextAreaElement).value).toBe('Giải thích module auth');
+    await env.user.type(requestBox(), ' kỹ hơn');
+    await env.user.click(startButton());
+    await waitFor(() => expect(createCalls(env)[0]?.input).toMatchObject({ workflowId: 'explain', request: 'Giải thích module auth kỹ hơn' }));
+  });
+
+  it('F02 R6: vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do', async () => {
+    const env = setup({ unresolvedRoles: ['assistant'] });
+    await openDialog(env);
+    await env.user.type(requestBox(), 'hỏi');
+    expect(await screen.findByText('Không có agent dùng được cho vai trò: assistant.')).toBeTruthy();
+    expect(startButton().getAttribute('aria-disabled')).toBe('true');
+    await env.user.click(screen.getByText('Xem trước'));
+    expect(screen.getByText(/bỏ qua claude \/ sonnet: chưa đăng nhập/)).toBeTruthy();
+    expect(screen.getByText('Mức A — agent có quyền như tài khoản của bạn')).toBeTruthy();
+  });
+
+  it('F02 R7 (chặn): project cần tin cậy lại → nút Bắt đầu vô hiệu, có lý do', async () => {
+    const projects = defaultFakeProjects();
+    projects[0] = fakeProject({ id: FAKE_PROJECT_IDS.webShop, name: 'web-shop', path: 'D:\\repos\\web shop', health: { trustRequired: true, requiresUpdate: false, fetchStale: false, identityMissing: false } });
+    const env = setup({ projects });
+    await openDialog(env, { projectId: FAKE_PROJECT_IDS.webShop });
+    await env.user.type(requestBox(), 'hỏi');
+    expect(await screen.findByText('Project cần tin cậy lại trước khi chạy.')).toBeTruthy();
+    expect(startButton().getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('lỗi engine theo trường (`validation_failed`) hiện tại trường, hộp thoại vẫn mở', async () => {
+    const env = setup();
+    env.engine.handle('session.create', () => {
+      throw { error: { code: 'validation_failed', message: 'x', fieldErrors: { request: 'too_long' } } };
+    });
+    const onCreated = await openDialog(env);
+    await env.user.type(requestBox(), 'hỏi');
+    await waitFor(() => expect(startButton().getAttribute('aria-disabled')).toBe('false'));
+    await env.user.click(startButton());
+    expect(await screen.findByText('Quá dài (tối đa 20 000 ký tự).')).toBeTruthy();
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('NFR-10: đổi sang JA → toàn bộ nhãn hộp thoại đổi ngay', async () => {
+    const env = setup();
+    render(env.wrap(<NewSessionDialog open onOpenChange={() => undefined} />));
+    await screen.findByRole('dialog', { name: 'Session mới' });
+    await act(() => env.i18n.changeLanguage('ja'));
+    expect(screen.getByRole('dialog', { name: '新しいセッション' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /開始/ })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'ワークフロー' })).toBeTruthy();
+  });
+});

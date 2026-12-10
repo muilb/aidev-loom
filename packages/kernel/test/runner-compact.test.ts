@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('kernel/runner — nén & file phiên SDK (T-06-05)', () => {
-  it('AC-06-26: compacted {auto, 180000, 20000, 9000} → event agent_compacted đủ 4 trường; transcript giữ mục nén', async () => {
+  it('AC-06-26: compacted {auto, 180000, 20000, 9000} → event agent_compacted đủ 4 trường; transcript giữ mục nén; agent_turns.compactions = 1', async () => {
     ch = chatHarness();
     ch.fake.push(() => reply('xong', { before: [{ type: 'compacted', trigger: 'auto', preTokens: 180_000, postTokens: 20_000, durationMs: 9000 }] }));
     const s = await ch.create('a');
@@ -27,6 +27,7 @@ describe('kernel/runner — nén & file phiên SDK (T-06-05)', () => {
     expect(ev[0]).toMatchObject({ actor: 'system', sessionId: s.id, payload: { trigger: 'auto', preTokens: 180_000, postTokens: 20_000, durationMs: 9000 } });
     const items = readTurn(listTurnFiles(ch.rt.home, s.id)[0] ?? { stepRunId: '', turn: 0, file: '' }).map((e) => e.item);
     expect(items).toContainEqual({ type: 'compacted', trigger: 'auto', preTokens: 180_000, postTokens: 20_000, durationMs: 9000 });
+    expect(ch.services.db.prepare('SELECT compactions AS n FROM agent_turns').all()).toEqual([{ n: 1 }]);
   });
 
   it('AC-06-26: compacted thiếu postTokens / durationMs → trường đó là null (vẫn đủ 4 khoá)', async () => {

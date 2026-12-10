@@ -37,7 +37,19 @@
     "projectTitle": "選択中のプロジェクト — プロジェクトを開く",
     "projectWarning": "要確認のプロジェクト",
     "needsYou": "要対応 {{count}}",
-    "needsYouTitle": "対応待ちの項目 — 要対応を開く"
+    "needsYouTitle": "対応待ちの項目 — 要対応を開く",
+    "queuedHeading": "待機中:",
+    "queuedItem": "#{{seq}} {{title}} — {{reason}}",
+    "queuedMore": "ほか {{count}} 件",
+    "queueReason": {
+      "slots": "スロット待ち ({{running}}/{{max}})",
+      "project_slots": "プロジェクトのスロット待ち ({{running}}/{{max}})",
+      "fanout": "親セッションの並列実行枠待ち ({{running}}/{{max}})",
+      "provider": "{{provider}} 待ち ({{running}}/{{max}})",
+      "exclusive_check": "排他チェック「{{check}}」待ち",
+      "rate_limited": "{{provider}} がレート制限中、{{time}} に再試行",
+      "unknown": "理由不明"
+    }
   },
   "interrupted": {
     "message": "アプリ終了時に {{count}} 件のセッションが中断されました",

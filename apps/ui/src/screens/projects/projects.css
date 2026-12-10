@@ -1,0 +1,156 @@
+/* Màn Projects (F12 §5). Màu chỉ từ CSS variables. */
+.pj-title {
+  margin: 0 0 var(--space-3);
+}
+
+.pj-layout {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.pj-list {
+  padding: var(--space-2);
+}
+
+.pj-list ul {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pj-item-main {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.pj-item-main:hover {
+  background: var(--surface);
+}
+
+.pj-item-main[aria-current='true'] {
+  background: var(--surface-raised);
+  outline: 1px solid var(--accent);
+}
+
+.pj-name {
+  font-weight: 600;
+}
+
+.pj-path,
+.pj-hint {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.pj-badge {
+  margin: 2px 0 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--warning);
+  cursor: pointer;
+  text-align: start;
+}
+
+.pj-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pj-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-3);
+}
+
+.pj-tab {
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+
+.pj-tab[data-state='active'] {
+  border-bottom: 2px solid var(--accent);
+  color: var(--accent);
+}
+
+.pj-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+}
+
+.pj-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pj-edit,
+.pj-row,
+.pj-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.pj-error {
+  color: var(--danger);
+}
+
+.pj-warn,
+.pj-warnings {
+  color: var(--warning);
+}
+
+.pj-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 0;
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-3);
+}
+
+.pj-danger {
+  color: var(--danger);
+}
+
+.pj-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.pj-table th,
+.pj-table td {
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.pj-skip {
+  display: block;
+  color: var(--fg-muted);
+}
+
+.pj-screen :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
