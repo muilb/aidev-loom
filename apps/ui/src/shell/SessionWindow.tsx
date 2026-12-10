@@ -11,6 +11,7 @@ import { ScreenHost } from './Shell.tsx';
 import { StatusBar } from './status/StatusBar.tsx';
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
 import { useShellApi } from './useShellApi.ts';
+import { navigateTarget, windowNavBridge } from './window-bridge.ts';
 import './shell.css';
 
 export interface SessionWindowProps {
@@ -29,9 +30,10 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
     () => ({
       ...base,
       sidebarShown: false,
-      // Chỉ màn Sessions sống ở đây: chuyển sang màn khác bị bỏ qua (mở bằng cửa sổ chính).
+      // Chỉ màn Sessions sống ở đây; màn khác (phím tắt, liên kết) mở ở cửa sổ chính qua bridge, không có bridge thì bỏ qua.
       navigate: (screen, objectId) => {
         if (screen === 'sessions') base.navigate(screen, objectId);
+        else windowNavBridge()?.focusMain(navigateTarget(screen, objectId));
       },
       toggleSidebar: () => {},
     }),

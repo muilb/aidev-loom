@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+// T-12-08: Settings › Agent trên engine giả.
+import { QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createFakeEngine } from '../src/dev/fake-engine.ts';
+import { EngineProvider } from '../src/engine/EngineProvider.tsx';
+import { createQueryClient } from '../src/engine/query-client.ts';
+import { createI18n } from '../src/i18n/i18n.ts';
+import { createFakeProjects } from '../src/screens/projects/fake.ts';
+import { eligibleModels, eligibleProviders, move, rowStatus } from '../src/screens/settings/agent-model.ts';
+import { createFakeAgents, fakeProvider, fakeResolution } from '../src/screens/settings/fake-agents.ts';
+import { createFakeSettings, defaultFakeSettings } from '../src/screens/settings/fake.ts';
+import SettingsScreen from '../src/screens/settings/index.tsx';
+
+afterEach(cleanup);
+
+const CLAUDE = fakeProvider('claude');
+/** Provider giả `write: false`, chưa đăng nhập (AC-12-10, R5). */
+const CODEX = fakeProvider('codex', { auth: { state: 'missing', detail: 'không có khoá' } }, false);
+
+function setup() {
+  const base = defaultFakeSettings();
+  base.ui.settings.category = 'agent';
+  const settings = createFakeSettings(base);
+  const agents = createFakeAgents({ providers: [CLAUDE, CODEX], resolutions: [fakeResolution('implementer'), fakeResolution('reviewer')] });
+  const engine = createFakeEngine({ handlers: { ...settings.handlers, ...agents.handlers, ...createFakeProjects().handlers } });
+  render(
+    <EngineProvider transport={engine}>
+      <QueryClientProvider client={createQueryClient()}>
+        <I18nextProvider i18n={createI18n('vi')}>
+          <SettingsScreen />
+        </I18nextProvider>
+      </QueryClientProvider>
+    </EngineProvider>,
+  );
+  return { settings, agents, engine, user: userEvent.setup() };
+}
+
+const group = (name: string) => screen.findByRole('group', { name });
+
+describe('agent-model (T-12-08)', () => {
+  it('AC-12-10: implementer không liệt kê provider `write: false`; reviewer chỉ model có structuredOutput', () => {
+    expect(eligibleProviders('implementer', [CLAUDE, CODEX]).map((p) => p.manifest.id)).toEqual(['claude']);
+    expect(eligibleProviders('reviewer', [CLAUDE, CODEX]).map((p) => p.manifest.id)).toEqual(['claude', 'codex']);
+    expect(eligibleModels('reviewer', CLAUDE).map((m) => m.alias)).toEqual(['opus', 'sonnet']);
+    expect(eligibleModels('implementer', CLAUDE)).toHaveLength(3);
+    expect(rowStatus({ provider: 'codex', model: 'x' }, [CLAUDE, CODEX])).toBe('not_logged_in');
+    expect(rowStatus({ provider: 'claude', model: 'opus' }, [CLAUDE])).toBe('ok');
+    expect(rowStatus({ provider: 'claude', model: 'nope' }, [CLAUDE])).toBe('model_not_found');
+    expect(rowStatus({ provider: 'x', model: 'y' }, [CLAUDE])).toBe('unknown_provider');
+    expect(move(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('Settings › Agent (T-12-08)', () => {
+  it('F12 R5: provider từ registry + trạng thái đăng nhập + hướng dẫn, không hiện chi tiết khoá', async () => {
+    setup();
+    expect(await screen.findByText('Codex')).toBeTruthy();
+    expect(screen.getByText('Chưa đăng nhập')).toBeTruthy();
+    expect(screen.getByText('Cách đăng nhập: codex login')).toBeTruthy();
+    expect(screen.queryByText(/không có khoá/)).toBeNull();
+  });
+
+  it('AC-12-10 (UI): ô chọn provider của implementer không có Codex, của reviewer có', async () => {
+    const env = setup();
+    const impl = await group('Implementer (viết code)');
+    await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
+    const opts = within(within(impl).getByRole('combobox', { name: 'Provider dòng 1' })).getAllByRole('option');
+    expect(opts.map((o) => o.textContent)).toEqual(['Claude']);
+    const rev = await group('Reviewer (review)');
+    await env.user.click(within(rev).getByRole('button', { name: 'Thêm dòng' }));
+    expect(within(within(rev).getByRole('combobox', { name: 'Provider dòng 1' })).getAllByRole('option')).toHaveLength(2);
+  });
+
+  it('F12 R6: thêm dòng, nhập model tay, đổi thứ tự, lưu → settings.agents.roles; "Dùng mặc định" xoá chuỗi', async () => {
+    const env = setup();
+    const impl = await group('Implementer (viết code)');
+    await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
+    await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
+    const m2 = within(impl).getByRole('combobox', { name: 'Model dòng 2' });
+    await env.user.clear(m2);
+    await env.user.type(m2, 'claude-sonnet-5-5');
+    await env.user.click(within(impl).getByRole('button', { name: 'Đưa dòng 2 lên' }));
+    await env.user.click(within(impl).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() =>
+      expect(env.settings.current().agents.roles.implementer?.chain).toEqual([
+        { provider: 'claude', model: 'claude-sonnet-5-5' },
+        { provider: 'claude', model: 'claude-opus-5-5' },
+      ]),
+    );
+    await env.user.click(within(impl).getByRole('button', { name: 'Dùng mặc định' }));
+    await waitFor(() => expect(env.settings.current().agents.roles.implementer).toBeUndefined());
+  });
+
+  it('AC-12-33: "Kiểm tra model" có hộp xác nhận tốn token; huỷ → không có lượt gọi nào; đồng ý → gọi đúng 1 lần', async () => {
+    const env = setup();
+    const impl = await group('Implementer (viết code)');
+    await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
+    const m1 = within(impl).getByRole('combobox', { name: 'Model dòng 1' });
+    await env.user.clear(m1);
+    await env.user.type(m1, 'claude-tay-5');
+    await env.user.click(within(impl).getByRole('button', { name: 'Kiểm tra model' }));
+    const dlg = await screen.findByRole('alertdialog');
+    expect(within(dlg).getByText('Lần kiểm tra này gọi model thật và tốn token.')).toBeTruthy();
+    await env.user.click(within(dlg).getByRole('button', { name: 'Huỷ' }));
+    expect(env.agents.testCalls).toHaveLength(0);
+    expect(env.engine.calls.some((c) => c.name === 'agent.testModel')).toBe(false);
+
+    await env.user.click(within(impl).getByRole('button', { name: 'Kiểm tra model' }));
+    await env.user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Kiểm tra' }));
+    expect(await within(impl).findByText('Không dùng được (mã model_unavailable)')).toBeTruthy();
+    expect(env.agents.testCalls).toEqual([{ provider: 'claude', model: 'claude-tay-5' }]);
+  });
+
+  it('F12 R7: kết quả resolve thực tế theo project được chọn', async () => {
+    const env = setup();
+    const section = await screen.findByRole('region', { name: 'Kết quả resolve thực tế' });
+    expect(await within(section).findByText('implementer')).toBeTruthy();
+    await env.user.selectOptions(within(section).getByRole('combobox', { name: 'Project' }), 'web-shop');
+    await waitFor(() => expect(env.engine.calls.some((c) => c.name === 'agents.resolve' && (c.input as { projectId?: string }).projectId !== undefined)).toBe(true));
+  });
+});

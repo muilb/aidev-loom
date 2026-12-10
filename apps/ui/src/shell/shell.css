@@ -280,3 +280,22 @@
   background: var(--surface-raised);
   cursor: pointer;
 }
+
+/* Tooltip Slot (F16 R7): danh sách session đang chờ + lý do. */
+.statusbar-tooltip {
+  max-width: 420px;
+  white-space: normal;
+}
+
+.statusbar-tooltip p {
+  margin: 0;
+}
+
+.statusbar-tooltip-title + .statusbar-tooltip-title {
+  margin-top: var(--space-1);
+}
+
+.statusbar-queued {
+  margin: 0;
+  padding-left: var(--space-3);
+}
