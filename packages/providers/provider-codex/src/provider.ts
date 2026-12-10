@@ -57,13 +57,16 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
   };
 }
 
-/** Không tốn token: biến môi trường có mặt, hoặc file đăng nhập tồn tại (không đọc nội dung). */
+/**
+ * Không tốn token: biến môi trường có mặt, hoặc file đăng nhập tồn tại (không đọc nội dung). `detail` chỉ là tên biến env
+ * (nguyên văn); hướng dẫn đăng nhập do UI dịch từ `manifest.auth.loginHintKey` kèm `loginCommand` (NFR-10, AC-12-41).
+ */
 export function codexAuthStatus(env: Readonly<Record<string, string | undefined>>, home: string): AuthStatus {
   const key = ['OPENAI_API_KEY', 'CODEX_API_KEY'].find((k) => (env[k] ?? '').trim() !== '');
-  if (key) return { state: 'ok', method: 'env-key', detail: `${key} đã đặt (không hiển thị giá trị)` };
+  if (key) return { state: 'ok', method: 'env-key', detail: key };
   const dir = env['CODEX_HOME']?.trim() || path.join(home, '.codex');
-  if (fs.existsSync(path.join(dir, 'auth.json'))) return { state: 'ok', method: 'cli-login', detail: 'Có đăng nhập Codex CLI' };
-  return { state: 'missing', detail: 'Chạy `codex login`, hoặc đặt OPENAI_API_KEY.' };
+  if (fs.existsSync(path.join(dir, 'auth.json'))) return { state: 'ok', method: 'cli-login' };
+  return { state: 'missing' };
 }
 
 /** Launcher `codex.js` đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). */
