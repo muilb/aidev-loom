@@ -58,7 +58,7 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
     expect(layer(ev('Read', { file_path: 'src\\a.ts' }))).toBe('allow');
   });
 
-  it('INV-13 / AC-06-19: readScope worktree — tuyệt đối, `..`, thư mục cha → deny; readAllow đọc được, không ghi được', () => {
+  it('AC-06-13, INV-13, AC-06-19: readScope worktree — tuyệt đối, `..`, thư mục cha → deny; readAllow đọc được, không ghi được', () => {
     expect(layer(ev('Read', { file_path: 'C:\\other\\x' }))).toBe('readScope');
     expect(layer(ev('Read', { file_path: '..\\..\\..\\other\\x' }))).toBe('readScope');
     expect(layer(ev('Read', { file_path: 'C:\\aidev\\wt\\notes.md' }, { sensitive: { ...sensitive, trees: [] } }))).toBe('readScope');
@@ -69,7 +69,7 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
     expect(layer(ev('Edit', { file_path: 'src\\new\\file.ts', old_string: '', new_string: '' }))).toBe('allow');
   });
 
-  it('INV-13: Glob / Grep — gốc duyệt ngoài worktree hoặc chứa mục nhạy cảm → deny', () => {
+  it('AC-06-13, INV-13: Glob / Grep — gốc duyệt ngoài worktree hoặc chứa mục nhạy cảm → deny', () => {
     expect(layer(ev('Glob', { pattern: 'src/**/*.ts' }))).toBe('allow');
     expect(layer(ev('Glob', { pattern: '../../../**/*' }))).toBe('readScope');
     expect(layer(ev('Glob', { pattern: 'C:/Users/dev/.ssh/*' }, { readScope: 'unrestricted' }))).toBe('sensitive');

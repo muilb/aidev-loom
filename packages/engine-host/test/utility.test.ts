@@ -48,13 +48,13 @@ const init = (aidevHome: string, keyring: unknown = null) => ({
 });
 
 describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
-  it('M0: init + MessagePort → ready; ping qua port; xoay khoá → audit; shutdown → stopped', async () => {
+  it('M0: init (kèm systemLanguages) + MessagePort → ready; ping qua port; xoay khoá → audit; shutdown → stopped', async () => {
     const { parent, statuses, send } = fakeParent();
     const exits: number[] = [];
     runUtilityProcess(parent, { exit: (c) => exits.push(c), engine: { dbFile: ':memory:' } });
     const [enginePort, mainPort] = electronPair();
     const ring1 = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: KEY }] };
-    send(init(tempHome(), ring1), [enginePort]);
+    send({ ...init(tempHome(), ring1), systemLanguages: ['ja-JP', 'vi-VN'] }, [enginePort]);
     expect(statuses[0]).toMatchObject({ type: 'ready', apiVersion: 1, audit: 'ready', pid: process.pid });
     const client = createEngineClient(electronPortTransport(mainPort) as never);
     await expect(client.call('ping', {})).resolves.toEqual({ pong: true, apiVersion: 1 });
