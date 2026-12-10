@@ -1,0 +1,86 @@
+// Bộ máy chạy session của một engine: scheduler + runner + đẩy trạng thái session (02 §11 topic `sessions`,
+// `session:<id>`). Tạo một lần theo `KernelServices` khi runtime đã gắn; module session / runner / recover dùng chung.
+import type { DomainEventView, SessionDetail } from '@aidev/contracts';
+import { createScheduler, type Scheduler } from '../scheduler/index.ts';
+import type { KernelRouter, KernelServices } from '../services.ts';
+import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, toDetail } from '../session/repo.ts';
+import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
+import { createRunner, type Runner } from './runner.ts';
+import { chatState, latestStepRun } from './step-runs.ts';
+
+export interface SessionEngine {
+  readonly rt: KernelRuntime;
+  readonly scheduler: Scheduler;
+  readonly runner: Runner;
+  /** `SessionDetail` hiện tại (agent của chat, lý do chờ). Không có → `not_found`. */
+  detail(sessionId: string): SessionDetail;
+  /** Đẩy trạng thái hiện tại của session lên `sessions` + `session:<id>`. */
+  refresh(sessionId: string): SessionDetail | null;
+  /** Bắt đầu nhận việc: nghe bus, tick lần đầu (sau recover). Gọi một lần. */
+  begin(): void;
+}
+
+/** Event làm đổi dữ liệu hiển thị của session → đẩy lại `SessionDetail`. */
+const REFRESH_ON = new Set(['session_state', 'agent_turn', 'chat_agent_changed', 'budget_changed']);
+
+const engines = new WeakMap<KernelServices, SessionEngine>();
+
+function currentAgent(services: KernelServices, sessionId: string, stepId: string | null) {
+  if (!stepId) return undefined;
+  return chatState(latestStepRun(services.db, sessionId, stepId)).agent ?? undefined;
+}
+
+function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publish): SessionEngine {
+  const onError = rt.onError ?? (() => {});
+  const runner = createRunner({ services, rt, publish, onError });
+  const scheduler: Scheduler = createScheduler({
+    services, publish, executorId: rt.executorId, maxParallel: () => rt.settings.maxParallel(), start: (id) => runner.start(id),
+  });
+  const extras = (id: string, stepId: string | null) => {
+    const agent = currentAgent(services, id, stepId);
+    return { queueReason: scheduler.queueReason(id), ...(agent ? { agent } : {}) };
+  };
+  const engine: SessionEngine = {
+    rt, scheduler, runner,
+    detail(id) {
+      const row = requireSessionRow(services.db, id);
+      return toDetail(row, readSnapshotBrief(services.db, row.snapshot), extras(id, row.currentStepId));
+    },
+    refresh(id) {
+      const row = readSessionRow(services.db, id);
+      if (!row) return null;
+      return publishSession(publish, row, readSnapshotBrief(services.db, row.snapshot), extras(id, row.currentStepId));
+    },
+    begin() {
+      const off = scheduler.attach();
+      const offRefresh = services.bus.subscribe((events: readonly DomainEventView[]) => {
+        const ids = new Set(events.filter((e) => e.sessionId !== null && REFRESH_ON.has(e.type)).map((e) => e.sessionId as string));
+        for (const id of ids) {
+          try {
+            engine.refresh(id);
+          } catch (err) {
+            onError(err);
+          }
+        }
+      });
+      rt.onClose(() => {
+        off();
+        offRefresh();
+        runner.abortAll('shutdown');
+      });
+      setImmediate(() => scheduler.tick());
+    },
+  };
+  return engine;
+}
+
+/** Bộ máy của engine này; tạo lần đầu từ router. Chưa gắn runtime → `undefined`. */
+export function sessionEngine(router: KernelRouter): SessionEngine | undefined {
+  const existing = engines.get(router.services);
+  if (existing) return existing;
+  const rt = runtimeOf(router.services);
+  if (!rt) return undefined;
+  const engine = createEngine(router.services, rt, router.publish.bind(router));
+  engines.set(router.services, engine);
+  return engine;
+}

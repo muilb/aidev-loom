@@ -1,5 +1,23 @@
-// kernel/session — vòng đời session, state machine 02 §2.2. Luồng A điền (docs/plans/phase1 README §4); làn 0 chỉ tạo sẵn để export và đăng ký.
+// kernel/session — vòng đời session, state machine 02 §2.2 (luồng A, docs/plans/phase1 README §4).
 import type { KernelRouter } from '../services.ts';
+import { createSession } from './create.ts';
+import { runtimeOf } from './runtime.ts';
 
-/** Đăng ký handler command / query của module (README §5). Chưa có handler nào ở làn 0. */
-export function registerSessionHandlers(_router: KernelRouter): void {}
+export { newId } from './ids.ts';
+export { createSession, sessionBudget, snapshotHash } from './create.ts';
+export { publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, toDetail, toNode, ZERO_SESSION_USAGE } from './repo.ts';
+export type { DetailExtras, Publish, SessionRow, SnapshotBrief } from './repo.ts';
+export { attachRuntime, runtimeOf } from './runtime.ts';
+export { conflict, transition, transitionIn } from './transition.ts';
+export type { TransitionOptions } from './transition.ts';
+export type {
+  AgentResolution, AgentResolver, KernelRuntime, ProjectInfo, ProjectLookup, ResolveSkip, WorkflowEntry, WorkflowLookup,
+} from './runtime.ts';
+
+/** Đăng ký handler command / query của module (README §5). Chưa gắn runtime → không đăng ký gì. */
+export function registerSessionHandlers(router: KernelRouter): void {
+  const rt = runtimeOf(router.services);
+  if (!rt) return;
+  const publish = router.publish.bind(router);
+  router.handle('session.create', async (input) => ({ session: await createSession(router.services, rt, publish, input) }));
+}
