@@ -1,1 +1,33 @@
-{}
+{
+  "status": {
+    "idle": "rảnh",
+    "answering": "đang trả lời"
+  },
+  "stopTurn": "Dừng lượt",
+  "loadFailed": "Không tải được chat ({{code}}).",
+  "composer": {
+    "label": "Tin nhắn",
+    "placeholder": "Nhắn tin… (@ để chèn file, Enter gửi, Shift+Enter xuống dòng)",
+    "send": "Gửi",
+    "failed": "Không gửi được ({{code}})."
+  },
+  "agent": {
+    "label": "Provider và model của chat",
+    "none": "Chưa chọn",
+    "option": "{{provider}} · {{model}}",
+    "optionDisabled": "{{provider}} · {{model}} — {{reason}}",
+    "nextTurn": "Áp dụng từ lượt sau.",
+    "failed": "Không đổi được model ({{code}}).",
+    "reason": {
+      "not_logged_in": "chưa đăng nhập",
+      "model_not_found": "không tìm thấy model",
+      "role_not_supported": "không hỗ trợ vai trò chat",
+      "provider_capability": "provider thiếu năng lực cần",
+      "model_capability": "model thiếu năng lực cần",
+      "read_scope": "không ép được phạm vi đọc",
+      "team_restricted": "bị nhóm giới hạn",
+      "diversity": "trùng với agent khác",
+      "unknown_provider": "provider không xác định"
+    }
+  }
+}
