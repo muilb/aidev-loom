@@ -14,7 +14,7 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Lu�
 | T-04-08 | `kernel/session`: `session.create` (resolve workflow built-in, `validateSessionInput`, snapshot `workflow_snapshots`, `queued` + event cùng transaction) | INV-04, AC-02-07 | M0 | A | todo |
 | T-04-09 | `kernel/scheduler`: slot `maxParallel`, lease, chia lượt theo cây (FIFO theo `seq` ở Phase 1), topic `slots`, lý do chờ | INV-02, INV-05, AC-01-11 (engine) | T-04-08 | A | todo |
 | T-04-10 | `kernel/runner` tối thiểu + `workflows/chat.yaml`: chạy bước `agent`, `waiting(input)` giữa lượt (nhả slot), `input.submit` → `queued` | AC-04-02 | T-04-09, T-06-01 | A | todo |
-| T-04-11 | Tiếp tục phiên SDK giữa lượt (`resumeSessionId`), mất phiên → phiên mới + tóm tắt 20 lượt + `chat_context_reset` | AC-04-03 | T-04-10 | A | todo |
+| T-04-11 | Tiếp tục phiên SDK giữa lượt (`resumeSessionId`), mất phiên (`session_not_found`, 02 §5) → phiên mới + trích đoạn 20 lượt (R3) + `chat_context_reset` | AC-04-03, AC-04-12 | T-04-10 | A | todo |
 | T-04-12 | `kernel/budget`: kiểm trước lượt và sau `usage`, trần chat mặc định, event `budget_exceeded` (`action: ask`) và `budget_changed` (F13 R1), trả lời qua `session.resume({id, budget})` (F04 R9: chỉ tăng, ≤ trần; "Kết thúc" không gọi lệnh nào) | AC-04-10, AC-06-04, INV-09 | T-04-10 | A | todo |
 | T-04-13 | `session.cancelTurn` (≤ 5 s, về `waiting(input)`) và `session.cancel` (≤ 10 s, cả cây tiến trình) | AC-04-04, NFR-05 | T-04-10 | A | todo |
 | T-04-14 | `kernel/recover`: `running` có lease cũ → `failed: interrupted`, `resumable`; xoá lease | NFR-06 | T-04-09 | A | todo |

@@ -13,7 +13,9 @@
 | T-16-09 | Lưu / khôi phục bố cục `ui.*` (màn, project đang chọn, session đang mở); session đã xoá → trang trống | AC-16-07 | T-16-05, T-12-03 | C1 | todo |
 | T-16-10 | Desktop: đóng cửa sổ khi còn `running`/`queued` → khay + thông báo một lần; menu khay; Thoát (hộp xác nhận: Thoát ngay / Huỷ; "Dừng ở ranh giới bước" từ Phase 2); `session-end` = Thoát ngay | AC-16-12, AC-16-16 | T-16-02, T-04-13 | E | todo |
 | T-16-11 | Desktop + UI: "Mở trong cửa sổ mới" cho một session (chỉ khung chính + thanh trạng thái), dùng chung kết nối subscribe | AC-16-11 | T-16-02, T-03-01 | E | todo |
-| T-16-12 | Desktop: keyring HMAC `audit-keys.json` bằng `safeStorage` (API async), chuyển cho engine lúc khởi động; lần đầu tạo khoá (ADR-007, spike S7) | INV-03 (phần MAC) | T-16-02, T-04-06 | E | todo |
-| T-16-13 | Banner "N session bị gián đoạn" khi mở app (R20); Phase 1 chỉ có nút Xem (Chạy tiếp từ Phase 2 cùng F03 R1) | F16 R20 | T-04-14, T-16-05 | C1 | todo |
+| T-16-12 | Desktop: keyring HMAC `audit-keys.json` bằng `safeStorage` (API async), chuyển cho engine lúc khởi động; lần đầu tạo khoá (ADR-007, spike S7); bridge `window.aidev.audit` (`state` / `rotateKey` / `resetKey`, 01 §4); kênh điều khiển main ⇄ engine dùng bộ tên `AuditKeyStatus` | INV-03 (phần MAC), AC-12-35, AC-12-36 | T-16-02, T-04-06 | E | todo |
+| T-16-13 | Banner "N session bị gián đoạn" khi mở app (R20), đếm từ `session.tree` (`SessionNode.stateReason`, `resumable`), không gọi `session.get` từng session; Phase 1 chỉ có nút Xem (Chạy tiếp từ Phase 2 cùng F03 R1) | F16 R20 | T-04-14, T-16-05 | C1 | todo |
 | T-16-14 | E2E tiêu chí thoát Phase 1 + ảnh chụp 6 màn VI/JA | AC-16-10, README §1 | M2 | Làn 2 | todo |
 | T-16-15 | `trace-check --phase 1`: strict cho AC Phase 1 (dòng "Theo phase" ở §7 của spec, F06 ở §4) + INV áp dụng (03 §2); bật trong CI | 03 §2 | M2 | Làn 2 | todo |
+| T-16-17 | Banner toàn app khi khoá audit `active_key_lost` + nút "Tạo khoá mới" (hộp xác nhận nói rõ hậu quả, nhận lý do → `resetKey`); `no_safe_storage` chỉ báo lỗi; lỗi `audit_unavailable` mở Settings › Bảo mật. Dùng bridge giả khi T-16-12 chưa xong | AC-13-11 (UI), F12 R12b | T-16-05 | C1 | todo |
+| T-16-18 | Desktop nạp bản build `apps/ui` thay trang giữ chỗ; kiểm CSP (`style-src` đủ cho UI, không nới `script-src`); E2E mở được màn đầu | NFR-03 | T-16-02, T-16-03 | E | todo |

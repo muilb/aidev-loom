@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -14,14 +14,14 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 
 ## 4. Hành vi
 **Theo phase:**
-- Phase 1 (đủ cho chat F04): R1 (tiêu đề, chip trạng thái, thời gian chạy, Dừng), R4, R8, R9, R10.
+- Phase 1 (đủ cho chat F04): R1 (tiêu đề, chip trạng thái, thời gian chạy, Huỷ), R4, R8, R9, R10.
 - Phase 2: R1 đầy đủ, R2, R3, R5, R6, R7, R11, R14.
 - Phase 3 (đi cùng F07): R12, R13.
 
 - R1. **Header**: tiêu đề (sửa được), yêu cầu (một dòng, bấm để bung đầy đủ), workflow + nguồn, project, nhãn mức cô lập, chip trạng thái (+ lý do khi failed), đồng hồ thời gian chạy, thanh budget (token / phút đã dùng so với trần), nút điều khiển theo trạng thái:
-  - `running`: Tạm dừng (ở ranh giới bước), Dừng.
-  - `waiting` / `queued`: Dừng.
-  - `paused`: Tiếp tục, Dừng.
+  - `running`: Tạm dừng (ở ranh giới bước), Huỷ.
+  - `waiting` / `queued`: Huỷ.
+  - `paused`: Tiếp tục, Huỷ.
   - `failed` + resumable: Chạy tiếp… (chọn bước theo 02 §2.5, ghi chú, budget).
   - mọi trạng thái cuối: Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Fork (session mới từ commit cuối, F10).
 - R1b. **Chip trạng thái** dùng cùng ký hiệu và màu với cây session (F01 R6): `◌ queued`, `▶ running`, `● waiting`, `⏸ paused`, `✓ succeeded`, `✕ failed`, `⊘ cancelled`. Khi `queued`, cạnh chip hiện **lý do chờ** (cùng nội dung tooltip F01 R6, ví dụ "Chờ slot (2/2 đang chạy)").
@@ -36,10 +36,10 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
 - R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
 - R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang.
-- R8. Dừng: xác nhận một lần; sau khi bấm, nút chuyển "Đang dừng…" tới khi state cuối (≤ 10 s, NFR-05).
+- R8. **Huỷ** (`session.cancel`): xác nhận một lần — "Huỷ session này? Tiến trình đang chạy sẽ dừng, session không chạy tiếp được."; sau khi bấm, nút chuyển "Đang huỷ…" tới khi state cuối `cancelled` (≤ 10 s, NFR-05). Khác "Dừng lượt" của chat (`cancelTurn`, F04 R5) và "Tạm dừng" (R1); thuật ngữ theo `docs/glossary.md` (VI "Huỷ", JA "キャンセル").
 - R9. **Đổi qua session khác chỉ đổi thứ đang xem.**
   - Session cũ **vẫn chạy** trong engine (process riêng, 01 §2): không dừng, không tạm dừng, không mất tiến độ. Cây session (F01) và thanh trạng thái (F16) vẫn cập nhật trạng thái của nó; cần người thì vẫn vào hàng Cần bạn và có thông báo OS.
-  - Chỉ Tạm dừng / Dừng (R1, R8) mới dừng session. Màn hình không bao giờ gửi command chỉ vì người dùng rời đi.
+  - Chỉ Tạm dừng / Huỷ (R1, R8) mới dừng session. Màn hình không bao giờ gửi command chỉ vì người dùng rời đi.
   - Dữ liệu hiển thị của session cũ bị bỏ ngay (không hiện header của A dưới URL của B — lỗi của PoC); màn hình chuyển kênh subscribe sang session mới (vẫn một kết nối cho cả app, NFR-03).
 - R10. Chat (F04) dùng cùng màn hình nhưng ẩn dải bước và tab Thay đổi khi không có workspace.
 - R11. **Quyết định (Jev, F14)**:
@@ -65,7 +65,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ Sửa lỗi ABC-123 · Sửa lỗi theo ticket (project) · web-shop · Mức A    [⧉] │
-│ ▶ running  12:04   token ████░░ 820k/2M   Jev 3/50   [Tạm dừng] [Dừng]   │
+│ ▶ running  12:04   token ████░░ 820k/2M   Jev 3/50   [Tạm dừng] [Huỷ]    │
 │ ⎇ aidev/mui/42-sua-loi-abc-123 (chép) · base origin/main @ 3f2a1c9 · PR — │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ code ✓ → commit ✓ → test ✕ → code ▶ ↺ 2/3 → commit · → test ·            │
@@ -81,7 +81,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 │  ▸ Bash npm test ✓                                                       │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
-Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Dừng]`.
+Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
 
 ## 6. Dữ liệu và API
 - Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.events({cursor})`.
@@ -92,7 +92,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 **Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 13, 14, 15 (đủ). Phase 3: AC 10, 11, 12.
 
 - AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
-- AC-03-02: Bấm Dừng khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
+- AC-03-02: Bấm Huỷ (và xác nhận) khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
 - AC-03-03: Session 10 000 event → mở màn hình hiển thị nội dung đầu < 500 ms; không request nào trả > 200 dòng transcript.
 - AC-03-04: Từ session A đang `running`, chuyển sang B → không thời điểm nào hiển thị header/approval của A cùng id của B; A vẫn `running`, không có command nào được gửi cho A, và step run của A tiếp tục có event mới trong lúc đang xem B.
 - AC-03-05: Session failed resumable, chọn "Chạy tiếp từ bước code" + ghi chú → session về `queued`, bước `code` mới nhận ghi chú trong prompt.

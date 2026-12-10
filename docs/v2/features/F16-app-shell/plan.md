@@ -22,9 +22,11 @@ interface AidevBridge {
   subscribe(topic: Topic, cb: (events: TopicEvent[]) => void): () => void;
   dialog: { pickFolder(): Promise<string | null> };   // README §8 Q7
   audit: {                                           // 01 §4, F12 R12b; main xử lý safeStorage (T-16-12)
-    state(): Promise<AuditKeyState>;                  // không chứa vật liệu khoá
-    rotateKey(): Promise<AuditKeyState>;
-    resetKey(reason: string): Promise<AuditKeyState>; // chỉ hợp lệ khi status = 'active_key_lost'
+    // AuditKeyStatus = {status: 'ok' | 'no_safe_storage' | 'active_key_lost', activeKeyId?, createdAt?, keyCount};
+    // kênh điều khiển main ⇄ engine dùng cùng bộ tên status này (01 §4), không ánh xạ.
+    state(): Promise<AuditKeyStatus>;                  // không chứa vật liệu khoá
+    rotateKey(): Promise<AuditKeyStatus>;
+    resetKey(reason: string): Promise<AuditKeyStatus>; // chỉ hợp lệ khi status = 'active_key_lost'
   };
   window: { openSession(sessionId: string): void };    // R12
 }

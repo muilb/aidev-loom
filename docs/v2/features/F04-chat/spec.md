@@ -1,5 +1,5 @@
 # F04 — Chat
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R3 mã `session_not_found`, R5 header chỉ có Dừng lượt, AC-04-10 sửa khớp R9, thêm AC-04-12, Owner duyệt 2026-12-10)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
 
 ## 1. Mục tiêu
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
@@ -23,9 +23,9 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
   - không gửi thông báo OS;
   - không giữ app ở khay khi đóng cửa sổ (F16 R17 chỉ tính `running` / `queued`).
   Khi agent đang trả lời, chat là `running` (`▶`) như mọi session.
-- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu.
+- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn (provider trả lỗi `session_not_found`, 02 §5) → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu.
 - R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc).
-- R5. Đang trả lời: nút Dừng lượt (abort lượt, session quay về `waiting(input)`).
+- R5. Đang trả lời: nút **Dừng lượt** (`cancelTurn`; abort lượt, session quay về `waiting(input)`). Header của chat chỉ có nút này: giữa hai lượt không có tiến trình nào chạy nên không có gì để dừng. Muốn cất chat thì lưu trữ từ sidebar (F01 R8).
 - R6. **Chọn provider + model** ở header (danh sách theo kết quả resolve, 02 §7.2; phase 1 chỉ có Claude, Codex có từ phase 2). Đổi giữa cuộc chat áp dụng từ lượt sau, ghi event `chat_agent_changed`:
   - cùng provider, khác model → tiếp tục phiên SDK đang có;
   - khác provider (Claude ↔ Codex) → mở phiên mới của provider mới, đưa trích đoạn 20 lượt gần nhất vào prompt (như R3), ghi thêm `chat_context_reset`.
@@ -56,7 +56,7 @@ Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút D�
 - Query `chat.list({query, cursor})`, `project.files({projectId, prefix, limit≤50})` (gợi ý `@`, R4: chỉ đường dẫn trong `readScope`, bỏ file nhạy cảm 02 §7.3 và file bị `.gitignore`).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01–05, 08–11; một phần AC 07 (đổi model trong Claude — phần Codex Phase 2). Phase 2: AC 06, 07 (đủ).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01–05, 08–12; một phần AC 07 (đổi model trong Claude — phần Codex Phase 2). Phase 2: AC 06, 07 (đủ).
 
 - AC-04-01: Chat trong project → agent dùng được Read/Glob/Grep; yêu cầu "hãy sửa file X" → không có tool ghi nào được thực thi (tool bị từ chối, hiển thị).
 - AC-04-02: Giữa hai lượt, session ở `waiting(input)` và số slot đang dùng không tính chat này.
@@ -67,8 +67,9 @@ Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút D�
 - AC-04-07: Đổi `claude/sonnet` → `claude/opus` giữa chat → lượt sau chạy opus, cùng phiên SDK, có event `chat_agent_changed`, không có `chat_context_reset`. Đổi sang `codex` (phase 2) → phiên mới, prompt có tóm tắt, có cả hai event.
 - AC-04-08: "Chạy workflow…" từ chat trong `web-shop` → hộp thoại Session mới có project `web-shop`, ô yêu cầu là tin nhắn cuối của agent; chat vẫn còn nguyên, không đổi trạng thái.
 - AC-04-09: 200 chat, tìm một từ chỉ có trong tin nhắn đầu của 1 chat → danh sách Chats chỉ còn chat đó.
-- AC-04-10: Chat chạm trần budget → hỏi "tăng / kết thúc"; ô tăng không cho vượt trần project / app; chọn kết thúc → session `succeeded`, lịch sử còn nguyên.
+- AC-04-10: Chat chạm trần budget → session `failed: budget_exceeded`, khung chat hỏi "tăng / kết thúc"; ô tăng không cho vượt trần project / app; chọn tăng → `session.resume` với budget mới, gửi tin tiếp được; chọn kết thúc → không gọi lệnh nào, session giữ `failed: budget_exceeded`, lịch sử còn nguyên, sau này tăng budget vẫn mở lại được.
 - AC-04-11: Sửa file `a.ts` trong project mà chưa commit, hỏi chat về `a.ts` → agent đọc được nội dung đã sửa; hỏi file ngoài thư mục project (không có trong `readAllow`) → bị từ chối, hiển thị.
+- AC-04-12: Provider giả trả `session_not_found` khi resume → engine mở phiên SDK mới, prompt có trích đoạn ≤ 20 lượt gần nhất, có event `chat_context_reset`, lượt đó trả lời bình thường; phiên mới cũng trả `session_not_found` → lượt báo lỗi, không mở phiên lần thứ ba.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Thời hạn giữ chat: giữ vô thời hạn; người dùng tự lưu trữ (F01 R8).
