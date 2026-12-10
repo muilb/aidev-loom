@@ -3,7 +3,13 @@
 import type {
   AgentChoice, AgentErrorCode, AgentStep, Effort, Params, StepRunReason, ToolProfile,
 } from '@aidev/contracts';
-import type { ProjectInfo } from '../session/runtime.ts';
+/** Project của session (cùng hình dạng `ProjectInfo` của session/runtime.ts). */
+export interface StepProject {
+  id: string;
+  name: string;
+  path: string;
+  readAllow: readonly string[];
+}
 
 export type StepRunCause = 'start' | 'goto' | 'request_changes' | 'resume' | 'retry_transient';
 
@@ -55,7 +61,7 @@ export interface StepContext<C = unknown> {
   config: C;
   step: AgentStep;
   session: StepSession;
-  project: ProjectInfo | null;
+  project: StepProject | null;
   stepRunId: string;
   attempt: number;
   iteration: number;

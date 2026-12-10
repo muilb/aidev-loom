@@ -1,7 +1,13 @@
-// Runtime giả cho test kernel: workflow `chat` (bản test, khớp `workflows/chat.yaml`), project, resolve agent cố định.
-// Thay phần của luồng B (workflow-catalog, project, resolveAgent) cho tới khi B merge.
-import { WorkflowSchema, type Workflow } from '@aidev/contracts';
+// Runtime giả cho test kernel: workflow `chat` (bản test, khớp `workflows/chat.yaml`), project, resolve agent cố định,
+// provider giả, step type tối giản. Thay phần của luồng B (workflow-catalog, project, resolveAgent) cho tới khi B merge.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { WorkflowSchema, type AgentProvider, type Workflow } from '@aidev/contracts';
+import { createProviderRegistry } from '../../src/provider-registry.ts';
+import { stepRegistry } from '../../src/runner/index.ts';
 import type { AgentResolution, KernelRuntime, ProjectInfo } from '../../src/session/index.ts';
+import { TEST_AGENT_STEP, scriptedProvider } from './fake-agent.ts';
 
 export const CHAT_WORKFLOW: Workflow = WorkflowSchema.parse({
   schema: 'aidev/workflow@1',
@@ -30,12 +36,28 @@ export interface StubOptions {
   workflows?: Workflow[];
   projects?: ProjectInfo[];
   resolve?: (role: string) => AgentResolution;
+  providers?: AgentProvider[];
+  maxParallel?: number;
+  home?: string;
 }
 
-export function stubRuntime(opts: StubOptions = {}): KernelRuntime {
+export interface StubRuntime extends KernelRuntime {
+  close(): void;
+}
+
+export function tempHome(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-kernel-'));
+}
+
+export function stubRuntime(opts: StubOptions = {}): StubRuntime {
   const workflows = new Map((opts.workflows ?? [CHAT_WORKFLOW, TICKET_WORKFLOW]).map((w) => [w.id, w]));
   const projects = new Map((opts.projects ?? [{ id: PROJECT_ID, name: 'web-shop', path: 'C:/repo/web-shop', readAllow: [] }]).map((p) => [p.id, p]));
+  const providers = createProviderRegistry();
+  for (const p of opts.providers ?? [scriptedProvider()]) providers.register(p);
+  const closers: (() => void)[] = [];
   return {
+    home: opts.home ?? tempHome(),
+    executorId: 'exec-test',
     workflows: {
       get: (id) => {
         const workflow = workflows.get(id);
@@ -46,6 +68,13 @@ export function stubRuntime(opts: StubOptions = {}): KernelRuntime {
     agents: {
       resolve: (role) =>
         Promise.resolve(opts.resolve ? opts.resolve(role) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
+    },
+    providers,
+    steps: stepRegistry([TEST_AGENT_STEP]),
+    settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
+    onClose: (fn) => closers.push(fn),
+    close: () => {
+      for (const fn of closers.splice(0)) fn();
     },
   };
 }

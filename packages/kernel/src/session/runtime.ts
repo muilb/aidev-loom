@@ -1,7 +1,9 @@
 // Phụ thuộc của luồng phiên + chat mà `KernelServices` (db, events, bus, now) chưa có: workflow built-in, project,
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
-import type { AgentRef, AgentStep, ResolveSkipReason, Workflow, WorkflowSource } from '@aidev/contracts';
+import type { AgentRef, AgentStep, Locale, ResolveSkipReason, Workflow, WorkflowSource } from '@aidev/contracts';
+import type { ProviderRegistry } from '../provider-registry.ts';
+import type { StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
 
 export interface WorkflowEntry {
@@ -41,10 +43,26 @@ export interface AgentResolver {
   resolve(role: string, ctx: { projectId: string | null; spec?: AgentStep['with']['agent'] }): Promise<AgentResolution>;
 }
 
+/** Cài đặt app mà luồng phiên đọc (F12; Phase 1 do luồng B giữ). Đọc mỗi lần dùng để đổi có hiệu lực ngay. */
+export interface RuntimeSettings {
+  maxParallel(): number;
+  locale(): Locale;
+}
+
 export interface KernelRuntime {
+  /** `<AIDEV_HOME>` (01 §5.1): transcript ở `sessions/<id>/transcript/`. */
+  home: string;
+  /** Id executor của engine này (lease, 02 §14.1). */
+  executorId: string;
   workflows: WorkflowLookup;
   projects: ProjectLookup;
   agents: AgentResolver;
+  providers: ProviderRegistry;
+  steps: StepRegistry;
+  settings: RuntimeSettings;
+  /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
+  onClose(fn: () => void): void;
+  onError?(err: unknown): void;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

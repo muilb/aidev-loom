@@ -1,10 +1,30 @@
 // kernel/runner — chạy workflow, step run (luồng A, docs/plans/phase1 README §4).
 import type { KernelRouter } from '../services.ts';
+import { sessionEngine } from './engine.ts';
+import { submitInput } from './input.ts';
 
+export { emptyDir } from './agent-gateway.ts';
+export { sessionEngine } from './engine.ts';
+export type { SessionEngine } from './engine.ts';
+export { createRunner, realSleep, sessionReason } from './runner.ts';
+export type { AbortWhy, Runner, RunnerDeps } from './runner.ts';
+export { readSnapshot } from './snapshot.ts';
+export type { ResolvedRole, Snapshot } from './snapshot.ts';
+export { chatState, EMPTY_CHAT, latestStepRun } from './step-runs.ts';
+export type { ChatState, StepRunRow } from './step-runs.ts';
 export { stepRegistry } from './step-type.ts';
 export type {
-  AgentGateway, AgentTurnRequest, AgentTurnResult, StepContext, StepRegistry, StepResult, StepRunCause, StepSession, StepType,
+  AgentGateway, AgentTurnRequest, AgentTurnResult, StepContext, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
+  StepType,
 } from './step-type.ts';
+export { renderTemplate, TemplateError } from './template.ts';
+export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
+export type { TurnFile } from './transcript.ts';
 
-/** Đăng ký handler command / query của module (README §5). */
-export function registerRunnerHandlers(_router: KernelRouter): void {}
+/** Đăng ký `input.submit` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
+export function registerRunnerHandlers(router: KernelRouter): void {
+  const engine = sessionEngine(router);
+  if (!engine) return;
+  router.handle('input.submit', (input) => submitInput(engine, router.services, input));
+  engine.begin();
+}

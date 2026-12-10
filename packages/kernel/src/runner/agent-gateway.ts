@@ -1,0 +1,205 @@
+// AgentGateway (F06 §6): một lượt agent — chọn agent theo snapshot (hoặc `chat.setAgent`), đổi profile `chat`
+// (F06 R9b), tiếp tục phiên SDK của chat (F04 R3), ghi transcript (INV-12) + `agent_turns` + usage của session
+// (02 §5: trừ mốc phiên) trong một transaction, phát event miền của lượt.
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
+  type AgentRunInput, type SessionUsage, type TranscriptEntry, type TurnUsage, type UsageBaseline,
+} from '@aidev/contracts';
+import type { KernelServices } from '../services.ts';
+import { newId } from '../session/ids.ts';
+import { type Publish, requireSessionRow, ZERO_SESSION_USAGE } from '../session/repo.ts';
+import type { KernelRuntime, ProjectInfo } from '../session/runtime.ts';
+import type { Snapshot } from './snapshot.ts';
+import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
+import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
+import { openTranscript, type TranscriptWriter } from './transcript.ts';
+
+export interface GatewayDeps {
+  services: KernelServices;
+  rt: KernelRuntime;
+  publish: Publish;
+  snapshot: Snapshot;
+  project: ProjectInfo | null;
+  sessionId: string;
+  stepRun: StepRunRow;
+  signal: AbortSignal;
+}
+
+type Failed = Extract<AgentTurnResult, { ok: false }>;
+
+function failed(code: Failed['code'], message: string, agent: AgentChoice | null, retryAfterMs?: number): Failed {
+  return { ok: false, code, message, agent, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) };
+}
+
+/** Thư mục trống riêng của engine: cwd cho agent không có project (profile `none`, F06 R9b). */
+export function emptyDir(home: string): string {
+  const dir = path.join(home, 'empty');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** Agent của lượt: chat đã đổi bằng `chat.setAgent` → agent đó; không thì kết quả resolve trong snapshot. */
+export function turnAgent(d: Pick<GatewayDeps, 'snapshot' | 'services' | 'stepRun'>, role: string, loop: boolean): AgentChoice | null {
+  if (loop) {
+    const chosen = chatState(readStepRun(d.services.db, d.stepRun.id)).agent;
+    if (chosen) return chosen;
+  }
+  const r = d.snapshot.agents[role];
+  return r ? { provider: r.ref.provider, model: r.ref.model } : null;
+}
+
+export function addUsage(u: SessionUsage, t: TurnUsage['total'], costUsd: number | undefined, ms: number): SessionUsage {
+  const cost = u.costUsd === undefined && costUsd === undefined ? undefined : (u.costUsd ?? 0) + (costUsd ?? 0);
+  return {
+    tokens: u.tokens + budgetTokens(t),
+    turns: u.turns + 1,
+    minutes: u.minutes + ms / 60_000,
+    inputTokens: u.inputTokens + t.input,
+    outputTokens: u.outputTokens + t.output,
+    cacheReadTokens: u.cacheReadTokens + t.cacheRead,
+    cacheWriteTokens: u.cacheWriteTokens + t.cacheWrite,
+    ...(cost !== undefined ? { costUsd: cost } : {}),
+  };
+}
+
+/** Một lượt đang chạy. */
+interface TurnRun {
+  req: AgentTurnRequest;
+  agent: AgentChoice;
+  provider: AgentProvider;
+  chat: ChatState | null;
+  resume: ChatState['sdk'];
+  turn: number;
+  startedAt: number;
+  writer: TranscriptWriter;
+  push(entries: TranscriptEntry[]): void;
+}
+
+function openTurn(d: GatewayDeps, req: AgentTurnRequest): TurnRun | Failed {
+  const agent = turnAgent(d, req.role, req.continueSession);
+  if (!agent) return failed('internal', `snapshot không có agent cho vai trò ${req.role}`, null);
+  const provider = d.rt.providers.get(agent.provider);
+  if (!provider) return failed('model_unavailable', `provider ${agent.provider} chưa đăng ký`, agent);
+  const db = d.services.db;
+  const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
+  const resume = chat?.sdk && chat.sdk.provider === agent.provider ? chat.sdk : null;
+  const turn = (db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE step_run_id = ?').get<{ n: number }>(d.stepRun.id)?.n ?? 0) + 1;
+  const startedAt = d.services.now();
+  const writer = openTranscript(d.rt.home, d.sessionId, d.stepRun.id, turn);
+  const topic = `session:${d.sessionId}` as const;
+  const push = (entries: TranscriptEntry[]) => d.publish(topic, [{ type: 'transcript', entries }]);
+  const opening = [writer.append({ type: 'turn', agent }, startedAt)];
+  if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
+  push(opening);
+  return { req, agent, provider, chat, resume, turn, startedAt, writer, push };
+}
+
+function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInput {
+  const { req } = t;
+  return {
+    cwd: d.project?.path ?? emptyDir(d.rt.home),
+    prompt: req.prompt,
+    ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
+    model: t.agent.model,
+    ...(req.effort ? { effort: req.effort } : {}),
+    profile: providerProfile(req.profile, d.project !== null),
+    ...(t.resume ? { resumeSessionId: t.resume.sessionId } : {}),
+    persistSession: req.continueSession,
+    limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
+    signal,
+  };
+}
+
+/** Chạy provider, ghi transcript từng event, phát event miền `tool_blocked` / `agent_compacted`. */
+async function stream(d: GatewayDeps, t: TurnRun, emitEvent: (type: 'tool_blocked' | 'agent_compacted', p: Record<string, unknown>) => void): Promise<AgentEvent[]> {
+  const ac = new AbortController();
+  const onAbort = () => ac.abort(d.signal.reason);
+  if (d.signal.aborted) ac.abort(d.signal.reason);
+  else d.signal.addEventListener('abort', onAbort, { once: true });
+  const events: AgentEvent[] = [];
+  try {
+    for await (const e of t.provider.run(runInput(d, t, ac.signal))) {
+      events.push(e);
+      t.push([t.writer.append(e, d.services.now())]);
+      if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason });
+      if (e.type === 'compacted') {
+        emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
+      }
+      if (e.type === 'done' || e.type === 'error') break;
+    }
+  } catch (err) {
+    events.push({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false });
+  } finally {
+    d.signal.removeEventListener('abort', onAbort);
+  }
+  return events;
+}
+
+/** Kết quả + usage của lượt (02 §5). `session_total` nhỏ hơn mốc → lỗi `internal`, giữ tổng các `call`. */
+function conclude(events: AgentEvent[], baseline: UsageBaseline | undefined, agent: AgentChoice): { result: AgentTurnResult; usage: TurnUsage } {
+  try {
+    const usage = turnUsage(events, baseline);
+    const last = events.findLast((e) => e.type === 'done' || e.type === 'error');
+    if (last?.type === 'done') {
+      return { usage, result: { ok: true, finalText: last.finalText, sdkSessionId: last.sdkSessionId, agent, ...(last.structured !== undefined ? { structured: last.structured } : {}) } };
+    }
+    if (last?.type === 'error') return { usage, result: failed(last.code, last.message, agent, last.retryAfterMs) };
+    return { usage, result: failed('internal', 'lượt kết thúc mà không có done / error', agent) };
+  } catch (err) {
+    if (!(err instanceof UsageAccountingError)) throw err;
+    return { usage: turnUsage(events.filter((e) => !(e.type === 'usage' && e.scope === 'session_total'))), result: failed('internal', err.message, agent) };
+  }
+}
+
+/** `agent_turns` + usage session + mốc phiên SDK của chat + event `agent_turn` — một transaction (INV-03). */
+function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage): void {
+  const { services, stepRun } = d;
+  const db = services.db;
+  const endedAt = services.now();
+  const u = usage.total;
+  services.events.transact((emit) => {
+    db.prepare(
+      `INSERT INTO agent_turns (id, step_run_id, provider, model, sdk_session_id, input_tokens, output_tokens, cache_read, cache_write,
+         transcript_path, started_at, ended_at, error_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      newId(endedAt), stepRun.id, t.agent.provider, t.agent.model, result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null),
+      u.input, u.output, u.cacheRead, u.cacheWrite, path.relative(d.rt.home, t.writer.file), t.startedAt, endedAt, result.ok ? null : result.code,
+    );
+    const row = requireSessionRow(db, d.sessionId);
+    const next = addUsage(row.usageJson ? (JSON.parse(row.usageJson) as SessionUsage) : ZERO_SESSION_USAGE, u, usage.costUsd, endedAt - t.startedAt);
+    db.prepare('UPDATE sessions SET usage_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), endedAt, d.sessionId);
+    if (t.req.continueSession && result.ok) {
+      const cur = chatState(readStepRun(db, stepRun.id));
+      writeChatState(db, stepRun.id, { ...cur, sdk: { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline } });
+    }
+    emit({
+      type: 'agent_turn', actor: `agent:${t.req.role}`, sessionId: d.sessionId,
+      payload: {
+        stepRunId: stepRun.id, turn: t.turn, provider: t.agent.provider, model: t.agent.model, ok: result.ok,
+        ...(result.ok ? {} : { errorCode: result.code }),
+        inputTokens: u.input, outputTokens: u.output, cacheReadTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite,
+        ...(usage.costUsd !== undefined ? { costUsd: usage.costUsd } : {}),
+      },
+    });
+  });
+}
+
+export function createAgentGateway(d: GatewayDeps): AgentGateway {
+  const emitEvent = (type: 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited', payload: Record<string, unknown>) =>
+    d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload }));
+  return {
+    async run(req) {
+      const t = openTurn(d, req);
+      if ('ok' in t) return t;
+      const events = await stream(d, t, emitEvent);
+      const { result, usage } = conclude(events, t.resume?.baseline, t.agent);
+      record(d, t, result, usage);
+      return result;
+    },
+    noteRateLimited(agent, waitMs) {
+      emitEvent('agent_rate_limited', { provider: agent.provider, model: agent.model, waitMs });
+    },
+  };
+}
