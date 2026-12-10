@@ -161,7 +161,7 @@ describe('kernel/views/tree — lọc + tìm (F01 R7)', () => {
     expect(normalizeText('Đường')).toBe('duong');
   });
 
-  it('NFR-02 (F01 AC 09 — trace-check chưa nhận AC có ngoặc sau ID): 1 000 session, lọc theo từ khoá < 100 ms', async () => {
+  it('AC-01-09 (NFR-02): 1 000 session, lọc theo từ khoá < 100 ms', async () => {
     setup();
     env.db.tx(() => {
       for (let i = 0; i < 1000; i++) addSession({ project: i % 2 ? P1 : P2, title: `Phiên số ${i} tính năng ${i % 7}`, request: 'yêu cầu dài '.repeat(20) });
