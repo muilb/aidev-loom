@@ -4,6 +4,7 @@ import { SETTINGS_CATEGORIES, type AppSettings } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
+import { AgentSettings } from './AgentSettings.tsx';
 import { GeneralSettings } from './GeneralSettings.tsx';
 import { useSettings, useUpdateSettings } from './hooks.ts';
 import './settings.css';
@@ -58,6 +59,8 @@ export default function SettingsScreen({ category: forced }: SettingsScreenProps
             </p>
           ) : LATER_PHASE.has(category) ? (
             <p className="st-hint">{t('common:placeholder.laterPhase')}</p>
+          ) : category === 'agent' ? (
+            <AgentSettings agents={settings.data.agents} />
           ) : category === 'general' ? (
             <GeneralSettings general={settings.data.general} />
           ) : (

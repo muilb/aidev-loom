@@ -109,6 +109,70 @@
       "unknown_provider": "provider không có trong registry"
     }
   },
+  "provider": {
+    "claude": "Claude",
+    "codex": "Codex"
+  },
+  "agentSettings": {
+    "providersTitle": "Provider",
+    "sdk": "SDK {{version}}",
+    "roles": "Vai trò hỗ trợ: {{roles}}",
+    "auth": {
+      "ok": "Đã đăng nhập",
+      "missing": "Chưa đăng nhập",
+      "invalid": "Khoá / phiên đăng nhập không hợp lệ",
+      "unknown": "Không rõ trạng thái đăng nhập"
+    },
+    "loginHint": "Cách đăng nhập: {{hint}}",
+    "modelsError": "Không đọc được danh sách model; vẫn nhập tay được.",
+    "rolesTitle": "Agent theo vai trò",
+    "role": {
+      "implementer": "Implementer (viết code)",
+      "reviewer": "Reviewer (review)",
+      "planner": "Planner (lập kế hoạch)",
+      "assistant": "Assistant (chat)"
+    },
+    "usingDefault": "Đang dùng chuỗi mặc định built-in (xem kết quả resolve bên dưới).",
+    "emptyChain": "Chuỗi trống — thêm ít nhất một dòng hoặc dùng mặc định.",
+    "provider": "Provider dòng {{n}}",
+    "model": "Model dòng {{n}}",
+    "effort": "Effort dòng {{n}}",
+    "effortDefault": "Effort mặc định",
+    "effortValue": {
+      "low": "Thấp",
+      "medium": "Vừa",
+      "high": "Cao"
+    },
+    "status": {
+      "ok": "Dùng được",
+      "not_logged_in": "Chưa đăng nhập",
+      "model_not_found": "Model không có trong danh sách",
+      "unknown_provider": "Provider không có"
+    },
+    "up": "↑",
+    "down": "↓",
+    "moveUp": "Đưa dòng {{n}} lên",
+    "moveDown": "Đưa dòng {{n}} xuống",
+    "remove": "Xoá",
+    "removeRow": "Xoá dòng {{n}}",
+    "addRow": "Thêm dòng",
+    "save": "Lưu",
+    "useDefault": "Dùng mặc định",
+    "cancel": "Huỷ",
+    "savedForNew": "Đã lưu — áp dụng cho session mới.",
+    "resolveTitle": "Kết quả resolve thực tế",
+    "resolveProject": "Project",
+    "noProject": "Không có project (cấp app)",
+    "test": {
+      "action": "Kiểm tra model",
+      "title": "Kiểm tra {{provider}} / {{model}}?",
+      "costWarning": "Lần kiểm tra này gọi model thật và tốn token.",
+      "confirm": "Kiểm tra",
+      "ok": "Dùng được: {{model}} ({{ms}} ms)",
+      "error": "Không dùng được (mã {{code}})",
+      "failed": "Không kiểm tra được (mã {{code}})"
+    }
+  },
   "settings": {
     "categories": "Danh mục cài đặt",
     "category": {

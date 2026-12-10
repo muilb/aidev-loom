@@ -109,6 +109,70 @@
       "unknown_provider": "レジストリにないプロバイダーです"
     }
   },
+  "provider": {
+    "claude": "Claude",
+    "codex": "Codex"
+  },
+  "agentSettings": {
+    "providersTitle": "プロバイダー",
+    "sdk": "SDK {{version}}",
+    "roles": "対応する役割：{{roles}}",
+    "auth": {
+      "ok": "ログイン済み",
+      "missing": "未ログイン",
+      "invalid": "キー / ログインセッションが無効です",
+      "unknown": "ログイン状態が不明です"
+    },
+    "loginHint": "ログイン方法：{{hint}}",
+    "modelsError": "モデル一覧を読み込めませんでした。手入力は可能です。",
+    "rolesTitle": "役割ごとのエージェント",
+    "role": {
+      "implementer": "Implementer（コード作成）",
+      "reviewer": "Reviewer（レビュー）",
+      "planner": "Planner（計画）",
+      "assistant": "Assistant（チャット）"
+    },
+    "usingDefault": "組み込みの既定チェーンを使用中（下の解決結果を参照）。",
+    "emptyChain": "チェーンが空です — 1 行以上追加するか、既定を使ってください。",
+    "provider": "{{n}} 行目のプロバイダー",
+    "model": "{{n}} 行目のモデル",
+    "effort": "{{n}} 行目の effort",
+    "effortDefault": "既定の effort",
+    "effortValue": {
+      "low": "低",
+      "medium": "中",
+      "high": "高"
+    },
+    "status": {
+      "ok": "使用可能",
+      "not_logged_in": "未ログイン",
+      "model_not_found": "一覧にないモデル",
+      "unknown_provider": "プロバイダーがありません"
+    },
+    "up": "↑",
+    "down": "↓",
+    "moveUp": "{{n}} 行目を上へ",
+    "moveDown": "{{n}} 行目を下へ",
+    "remove": "削除",
+    "removeRow": "{{n}} 行目を削除",
+    "addRow": "行を追加",
+    "save": "保存",
+    "useDefault": "既定を使う",
+    "cancel": "キャンセル",
+    "savedForNew": "保存しました — 新しいセッションに適用されます。",
+    "resolveTitle": "実際の解決結果",
+    "resolveProject": "プロジェクト",
+    "noProject": "プロジェクトなし（アプリ全体）",
+    "test": {
+      "action": "モデルをテスト",
+      "title": "{{provider}} / {{model}} をテストしますか？",
+      "costWarning": "このテストは実際にモデルを呼び出し、トークンを消費します。",
+      "confirm": "テストする",
+      "ok": "使用可能：{{model}}（{{ms}} ms）",
+      "error": "使用できません（コード {{code}}）",
+      "failed": "テストできませんでした（コード {{code}}）"
+    }
+  },
   "settings": {
     "categories": "設定カテゴリー",
     "category": {
