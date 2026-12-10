@@ -61,3 +61,24 @@
   width: 100%;
   color: var(--danger);
 }
+
+.ch-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.ch-agent-select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1px var(--space-1);
+}
+
+.ch-hint {
+  color: var(--fg-muted);
+  font-size: 12px;
+}

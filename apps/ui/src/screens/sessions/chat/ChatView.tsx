@@ -9,6 +9,7 @@ import { STATE_SYMBOL, displayState } from '../common/status.ts';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
+import { AgentPicker } from './AgentPicker.tsx';
 import { Composer } from './Composer.tsx';
 import './chat.css';
 
@@ -59,7 +60,7 @@ function TurnStatus({ session }: { session: SessionDetail }) {
 export function ChatView({ session }: { session: SessionDetail }) {
   return (
     <div className="ch">
-      <SessionHeader session={session} />
+      <SessionHeader session={session} extra={<AgentPicker session={session} />} />
       <TurnStatus session={session} />
       <div className="ch-transcript">
         <ConversationTab sessionId={session.id} />
