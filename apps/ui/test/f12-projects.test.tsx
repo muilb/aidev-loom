@@ -4,7 +4,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_COMMANDS_HASH, FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
-import { tabForHealth, type ProjectTab } from '../src/screens/projects/model.ts';
+import { healthIssues, tabForHealth, type ProjectTab } from '../src/screens/projects/model.ts';
 import { createFakeAgents, fakeResolution } from '../src/screens/settings/fake-agents.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
@@ -73,8 +73,55 @@ describe('Projects (T-12-06)', () => {
     expect(screen.getByText('pnpm test')).toBeTruthy();
     await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
     await waitFor(() => expect(env.store.list().find((p) => p.name === 'with checks')?.trust.state).toBe('trusted'));
-    expect(env.engine.calls.find((c) => c.name === 'project.trust')?.input).toMatchObject({ commandsHash: FAKE_COMMANDS_HASH });
+    expect(env.engine.calls.find((c) => c.name === 'project.trust')?.input).toMatchObject({ configSha: 'd'.repeat(40), commandsHash: FAKE_COMMANDS_HASH });
+    expect(env.engine.calls.some((c) => c.name === 'project.trustInfo')).toBe(true);
     expect(await screen.findByText('Đã tin cậy')).toBeTruthy();
+  });
+
+  it('AC-12-37: "Để sau" → badge "chưa tin cậy"; tab Tổng quan › "Xem và tin cậy" mở lại đúng danh sách lệnh của trustInfo → trusted', async () => {
+    const env = await setup();
+    await addByPath(env.user, 'D:\\repos\\later checks');
+    await env.user.click(await screen.findByRole('button', { name: 'Để sau' }));
+    const badge = await screen.findByRole('button', { name: 'later checks: Chưa tin cậy — mở để xử lý' });
+    expect(env.store.list().find((p) => p.name === 'later checks')?.trust.state).toBe('untrusted');
+    await env.user.click(badge);
+    const trustRow = await screen.findByRole('region', { name: 'Tin cậy' });
+    expect(within(trustRow).getByText('Chưa tin cậy')).toBeTruthy();
+    await env.user.click(within(trustRow).getByRole('button', { name: 'Xem và tin cậy' }));
+    expect(await screen.findByText('pnpm test')).toBeTruthy();
+    await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
+    await waitFor(() => expect(env.store.list().find((p) => p.name === 'later checks')?.trust.state).toBe('trusted'));
+    expect(await within(trustRow).findByText('Đã tin cậy')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /later checks: Chưa tin cậy/ })).toBeNull();
+  });
+
+  it('AC-12-38: lệnh đổi giữa lúc xem và lúc bấm → conflict, không tin cậy; UI tải lại lệnh mới, bấm lại thì gửi hash mới', async () => {
+    const env = await setup();
+    await addByPath(env.user, 'D:\\repos\\race checks');
+    expect(await screen.findByText('pnpm test')).toBeTruthy();
+    const id = env.store.list().find((p) => p.name === 'race checks')?.id ?? '';
+    env.store.changeCommands(id, [{ kind: 'check.run', name: 'unit', run: 'pnpm test:ci', file: '.aidev/checks.yaml' }]);
+    await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
+    expect(await screen.findByText(/Lệnh trong .aidev\/ vừa đổi/)).toBeTruthy();
+    expect(env.store.list().find((p) => p.id === id)?.trust.state).toBe('untrusted');
+    expect(await screen.findByText('pnpm test:ci')).toBeTruthy();
+    await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
+    await waitFor(() => expect(env.store.list().find((p) => p.id === id)?.trust.state).toBe('trusted'));
+    const trusts = env.engine.calls.filter((c) => c.name === 'project.trust').map((c) => c.input);
+    expect(trusts).toEqual([
+      { projectId: id, configSha: 'd'.repeat(40), commandsHash: FAKE_COMMANDS_HASH },
+      { projectId: id, configSha: 'e'.repeat(40), commandsHash: 'e'.repeat(64) },
+    ]);
+  });
+
+  it('F12 R2b, R22: needs_retrust → badge "Cần tin cậy lại" (một badge, không trùng health.trustRequired), tab Tổng quan', async () => {
+    const projects = defaultFakeProjects();
+    projects[1] = fakeProject({ id: FAKE_PROJECT_IDS.api, name: 'api', path: 'D:\\repos\\api', trust: { state: 'needs_retrust' }, health: { ...OK, trustRequired: true } });
+    expect(healthIssues(projects[1].health, projects[1].trust).map((i) => i.key)).toEqual(['needsRetrust']);
+    const env = await setup({}, projects);
+    await env.user.click(await screen.findByRole('button', { name: 'api: Cần tin cậy lại — mở để xử lý' }));
+    expect(await screen.findByText('Cần tin cậy lại (lệnh đã đổi)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Xem và tin cậy' })).toBeTruthy();
   });
 
   it('README Q7: chọn thư mục qua bridge desktop; huỷ hộp thoại → không gọi project.register', async () => {

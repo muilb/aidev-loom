@@ -28,7 +28,7 @@ export function ProjectList({ items, selectedId, onSelect, onAdd }: ProjectListP
               <span className="pj-path">{p.path}</span>
               <span className="pj-hint">{t('projects.counts', { running, waiting })}</span>
             </button>
-            {healthIssues(p.health).map((i) => (
+            {healthIssues(p.health, p.trust).map((i) => (
               <button
                 key={i.key}
                 type="button"
