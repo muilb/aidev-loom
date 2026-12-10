@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildDiagnosticsBundle, exportDiagnostics, scrubJson, scrubText } from '../src/diagnostics/index.ts';
+import {
+  buildDiagnosticsBundle, envFileValues, exportDiagnostics, registerDiagnosticsHandlers, scrubJson, scrubText, secretForms,
+} from '../src/diagnostics/index.ts';
+import { unzip } from './helpers/unzip.ts';
 import { kernelEnv, type KernelEnv } from './helpers/kernel-env.ts';
 
 let env: KernelEnv;
@@ -60,27 +63,120 @@ describe('kernel/diagnostics — gói chẩn đoán (F12 R12, 01 §11)', () => {
     expect(JSON.parse(files[1]?.text ?? '{}')).toHaveProperty('security.readScope', 'worktree');
   });
 
-  it('F12 R12: không có thư mục log → gói vẫn tạo được; exportDiagnostics ghi ra thư mục mới, trả {path, bytes}', () => {
-    env = kernelEnv();
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag trống '));
-    const o = { home: { root }, versions: {} };
-    const files = buildDiagnosticsBundle(env.services, o);
-    expect(files.map((f) => f.name)).toEqual(['manifest.json', 'settings.json', 'projects.json', 'sessions.json']);
-    const target = path.join(root, 'nơi lưu');
-    const out = exportDiagnostics(env.services, { targetDir: target }, o);
-    expect(path.dirname(out.path)).toBe(target);
-    const names = fs.readdirSync(out.path).sort();
-    expect(names).toEqual(['manifest.json', 'projects.json', 'sessions.json', 'settings.json']);
-    expect(out.bytes).toBe(names.reduce((n, f) => n + fs.statSync(path.join(out.path, f)).size, 0));
-    expect(() => exportDiagnostics(env.services, { targetDir: target, includeTranscripts: true }, o)).toThrow(
-      expect.objectContaining({ error: expect.objectContaining({ code: 'unsupported', reason: 'transcripts_not_supported' }) }),
-    );
-  });
-
   it('INV-12: che sâu JSON — khoá dạng secret mang chuỗi bị che, số đếm token giữ nguyên', () => {
     expect(scrubJson({ apiKey: 'abc', nested: [{ password: 'x', maxTokens: 5 }], note: `Bearer ${FAKE_GH}` }, [])).toEqual({
       apiKey: '[REDACTED]', nested: [{ password: '[REDACTED]', maxTokens: 5 }], note: 'Bearer [REDACTED]',
     });
     expect(scrubText('ngắn abc', ['abc'])).toBe('ngắn abc');
+  });
+});
+
+// Secret thử nghiệm đã biết (AC-12-39), dựng lúc chạy.
+const ENV_KEY = ['sk', 'test', 'Z'.repeat(28)].join('-');
+const AUDIT_HEX = 'ab12'.repeat(16);
+const DOTENV_PW = ['db', 'pass', 'w0rd', 'xyz'].join('-');
+const CONFIG_TOKEN = ['tok', 'cfg', '9'.repeat(20)].join('_');
+const SID = '01JF0000000000000000000009';
+const STEP = '01JF0000000000000000000010';
+
+function forms(v: string): string[] {
+  const b = Buffer.from(v, 'utf8');
+  const out = [v, b.toString('hex'), b.toString('base64').replace(/=+$/, '')];
+  if (/^[0-9a-f]+$/.test(v)) out.push(Buffer.from(v, 'hex').toString('base64').replace(/=+$/, ''));
+  return out;
+}
+
+function ac39Fixture() {
+  env = kernelEnv();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag 39 '));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev dự án '));
+  fs.writeFileSync(path.join(project, '.env'), `# cấu hình\nexport DB_PASSWORD="${DOTENV_PW}"\nPORT=3000\n`);
+  fs.writeFileSync(path.join(project, 'index.ts'), 'export const SOURCE_MARKER_42 = 1;\n');
+  env.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run('01JF0000000000000000000001', 'web', project);
+  env.db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 1)").run();
+  env.db.prepare("INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, created_at, updated_at) VALUES (?, 1, 'h', 't', '{}', 'done', 1, 1)").run(SID);
+  fs.mkdirSync(path.join(root, 'logs'));
+  const enc = (v: string) => Buffer.from(v, 'utf8');
+  fs.writeFileSync(
+    path.join(root, 'logs', 'engine-20261210.log'),
+    [
+      JSON.stringify({ level: 'info', msg: `gọi provider với ${ENV_KEY}`, hex: enc(ENV_KEY).toString('hex'), b64: enc(ENV_KEY).toString('base64') }),
+      JSON.stringify({ level: 'info', msg: 'audit', key: AUDIT_HEX, raw64: Buffer.from(AUDIT_HEX, 'hex').toString('base64') }),
+      JSON.stringify({ level: 'debug', config: { providers: { x: { accessToken: CONFIG_TOKEN } }, note: `cfg ${CONFIG_TOKEN}` } }),
+      `env file đọc được: ${DOTENV_PW} / ${enc(DOTENV_PW).toString('base64url')}`,
+      '',
+    ].join('\n'),
+  );
+  const tdir = path.join(root, 'sessions', SID, 'transcript');
+  fs.mkdirSync(tdir, { recursive: true });
+  fs.writeFileSync(
+    path.join(tdir, `${STEP}-1.jsonl`),
+    `${JSON.stringify({ ts: 1, item: { kind: 'text', text: `agent thấy ${DOTENV_PW} và ${enc(AUDIT_HEX).toString('hex').toUpperCase()}` } })}\n`,
+  );
+  const o = {
+    home: { root },
+    versions: { app: '0.1.0' },
+    secretEnvKeys: ['ANTHROPIC_API_KEY'],
+    env: { ANTHROPIC_API_KEY: ENV_KEY, AIDEV_AUDIT_KEY_HEX: AUDIT_HEX, MY_SERVICE_TOKEN: CONFIG_TOKEN, PATH: 'C:/Windows' },
+  };
+  return { root, project, o };
+}
+
+describe('kernel/diagnostics — diagnostics.export dạng zip (01 §11, F12 R12)', () => {
+  it('AC-12-39: có và không có transcript → zip không chứa secret đã biết (nguyên văn, hex, base64), không có .env / mã nguồn', () => {
+    const { root, o } = ac39Fixture();
+    const targets = [fs.mkdtempSync(path.join(os.tmpdir(), 'aidev nơi lưu ')), fs.mkdtempSync(path.join(os.tmpdir(), 'aidev nơi lưu '))];
+    for (const includeTranscripts of [false, true]) {
+      const target = targets[includeTranscripts ? 1 : 0] ?? '';
+      const out = exportDiagnostics(env.services, { targetDir: target, includeTranscripts }, o);
+      expect(path.dirname(out.path)).toBe(target);
+      expect(path.basename(out.path)).toMatch(/^aidev-diagnostics-.+\.zip$/);
+      const raw = fs.readFileSync(out.path);
+      expect(out.bytes).toBe(raw.length);
+      const files = unzip(raw);
+      const names = [...files.keys()];
+      expect(names).toContain('logs/engine-20261210.log');
+      expect(names.some((n) => n.startsWith('transcripts/'))).toBe(includeTranscripts);
+      expect(names.some((n) => /(^|\/)\.env/.test(n) || n.endsWith('.ts') || n.endsWith('.db'))).toBe(false);
+      // Quét cả byte zip thô lẫn nội dung đã giải nén.
+      const text = [...files.values()].map((b) => b.toString('utf8')).join('\n');
+      for (const s of [ENV_KEY, AUDIT_HEX, DOTENV_PW, CONFIG_TOKEN]) {
+        for (const f of forms(s)) {
+          expect(text, 'giải nén').not.toContain(f);
+          expect(text.toLowerCase(), 'không phân biệt hoa thường').not.toContain(f.toLowerCase());
+          expect(raw.includes(Buffer.from(f)), 'zip thô').toBe(false);
+        }
+      }
+      expect(text).not.toContain('SOURCE_MARKER_42');
+      expect(text).toContain('[REDACTED]');
+      if (includeTranscripts) expect(files.get(`transcripts/${SID}/${STEP}-1.jsonl`)?.toString('utf8')).toContain('agent thấy [REDACTED]');
+      expect(JSON.parse(files.get('manifest.json')?.toString('utf8') ?? '{}')).toMatchObject({ includeTranscripts });
+    }
+    expect(targets).not.toContain(root);
+  });
+
+  it('F12 R12: handler diagnostics.export — thư mục không có / không phải thư mục / đường dẫn tương đối → invalid_input', async () => {
+    const { root, o } = ac39Fixture();
+    registerDiagnosticsHandlers(env.router, o);
+    const out = await env.call('diagnostics.export', { targetDir: root });
+    expect(fs.existsSync(out.path)).toBe(true);
+    for (const targetDir of [path.join(root, 'không có'), path.join(root, 'logs', 'engine-20261210.log'), 'tương đối']) {
+      expect(await env.callError('diagnostics.export', { targetDir })).toMatchObject({ code: 'invalid_input', reason: 'target_not_writable' });
+    }
+  });
+
+  it('F12 R12: không có home / log → gói vẫn tạo được với manifest + cấu hình', () => {
+    env = kernelEnv();
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag trống '));
+    const out = exportDiagnostics(env.services, { targetDir: target }, { env: {} });
+    expect([...unzip(fs.readFileSync(out.path)).keys()]).toEqual(['manifest.json', 'settings.json', 'projects.json', 'sessions.json']);
+  });
+
+  it('INV-12: đọc giá trị .env (export, nháy, comment); dạng mã hoá gồm hex hoa / thường, base64, base64url, byte thô của khoá hex', () => {
+    expect(envFileValues('# x\nexport A="1 2"\nB=\'q\'\nC=v # chú thích\nbad line\n')).toEqual(['1 2', 'q', 'v']);
+    const f = secretForms(AUDIT_HEX);
+    expect(f).toContain(Buffer.from(AUDIT_HEX, 'hex').toString('base64'));
+    expect(f).toContain(Buffer.from(AUDIT_HEX).toString('hex').toUpperCase());
+    expect(f).toContain(Buffer.from(AUDIT_HEX).toString('base64url'));
   });
 });
