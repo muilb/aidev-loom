@@ -77,6 +77,19 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+/**
+ * Vá nhóm `agents` theo từng vai trò (F12 R6, merge-patch): `RoleAssignment` = đặt, `null` = xoá phần đã sửa
+ * (về mặc định 01 §3.3), vai trò vắng = giữ nguyên.
+ */
+export function patchAgents(current: AppSettings['agents'], patch: NonNullable<SettingsPatch['agents']>): AppSettings['agents'] {
+  const roles = new Map<string, unknown>(Object.entries(current.roles));
+  for (const [role, value] of Object.entries(patch.roles ?? {})) {
+    if (value === null) roles.delete(role);
+    else if (value !== undefined) roles.set(role, value);
+  }
+  return { ...current, roles: Object.fromEntries(roles) as AppSettings['agents']['roles'] };
+}
+
 export function createSettingsStore(services: Pick<KernelServices, 'db' | 'events'>, opts: SettingsStoreOptions = {}): SettingsStore {
   const { db, events } = services;
   const defaults = () => defaultSettings(opts.systemLocales ?? processLocales());
@@ -119,7 +132,7 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
       const next: AppSettings = { ...before };
       for (const g of STORED_SETTINGS_GROUPS) {
         const p = patch[g];
-        if (p) Object.assign(next, { [g]: { ...before[g], ...p } });
+        if (p) Object.assign(next, { [g]: g === 'agents' ? patchAgents(before.agents, patch.agents ?? {}) : { ...before[g], ...p } });
       }
       const parsed = AppSettingsSchema.safeParse(next);
       if (!parsed.success) throw new ApiFailure(apiError('invalid_input', 'Cài đặt không hợp lệ', { reason: 'settings_invalid' }));

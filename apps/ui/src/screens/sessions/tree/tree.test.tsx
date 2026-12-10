@@ -115,6 +115,24 @@ describe('cây session (T-01-02)', () => {
     expect(el.querySelector('[title]')?.getAttribute('title')).toContain('Chờ slot (2/2 đang chạy)');
   });
 
+  it('F01 §6: session failed hiện lý do (stateReason) và "chạy tiếp được" khi resumable; trường vắng → không đoán', () => {
+    renderTree(
+      fakeTree({
+        loose: [
+          fakeNode(1, { title: 'Gián đoạn', state: 'failed', stateReason: 'interrupted', resumable: true }),
+          fakeNode(2, { title: 'Hết hạn', state: 'failed', stateReason: 'approval_expired', resumable: false }),
+          fakeNode(3, { title: 'Chưa rõ', state: 'failed' }),
+        ],
+      }),
+    );
+    const tip = (name: string) => screen.getByRole('treeitem', { name: new RegExp(name) }).querySelector('[title]')?.getAttribute('title') ?? '';
+    expect(tip('Gián đoạn')).toContain('bị gián đoạn · chạy tiếp được');
+    expect(screen.getByRole('treeitem', { name: /Gián đoạn\s?\(bị gián đoạn · chạy tiếp được\)/ })).toBeTruthy();
+    expect(tip('Hết hạn')).toContain('quá hạn duyệt');
+    expect(tip('Hết hạn')).not.toContain('chạy tiếp được');
+    expect(tip('Chưa rõ')).toBe('Chưa rõ\nTính năng mới');
+  });
+
   it('AC-01-09 (NFR-02, phần UI): 1 000 session chỉ dựng phần đang thấy (ảo hoá)', () => {
     const loose = Array.from({ length: 50 }, (_, i) => fakeNode(i + 1, { childCount: 19, children: Array.from({ length: 19 }, (_, j) => fakeNode(1000 + i * 20 + j, { seq: j + 1 })) }));
     renderTree(fakeTree({ loose }));
