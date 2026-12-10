@@ -1,1 +1,24 @@
-{}
+{
+  "transcript": {
+    "label": "会話",
+    "you": "あなた",
+    "turn": "{{provider}} · {{model}} · ターン {{turn}}",
+    "empty": "まだ内容がありません。",
+    "loadOlder": "以前のメッセージを読み込む",
+    "loadFailed": "会話を読み込めませんでした（{{code}}）。",
+    "compacted": "エージェントのコンテキストが圧縮されました。",
+    "error": "エージェントのターンでエラーが発生しました（{{code}}）。",
+    "tool": {
+      "unknown": "ツール",
+      "input": "入力",
+      "result": "結果",
+      "blockedBy": "ルール {{rule}} によりブロックされました",
+      "status": {
+        "pending": "実行中",
+        "ok": "成功",
+        "failed": "失敗",
+        "blocked": "ブロック"
+      }
+    }
+  }
+}

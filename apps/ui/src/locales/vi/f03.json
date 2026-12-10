@@ -1,1 +1,24 @@
-{}
+{
+  "transcript": {
+    "label": "Hội thoại",
+    "you": "Bạn",
+    "turn": "{{provider}} · {{model}} · lượt {{turn}}",
+    "empty": "Chưa có nội dung.",
+    "loadOlder": "Tải tin cũ hơn",
+    "loadFailed": "Không tải được hội thoại ({{code}}).",
+    "compacted": "Ngữ cảnh của agent đã được nén.",
+    "error": "Lượt agent gặp lỗi ({{code}}).",
+    "tool": {
+      "unknown": "tool",
+      "input": "Đầu vào",
+      "result": "Kết quả",
+      "blockedBy": "Bị chặn bởi quy tắc {{rule}}",
+      "status": {
+        "pending": "đang chạy",
+        "ok": "thành công",
+        "failed": "thất bại",
+        "blocked": "bị chặn"
+      }
+    }
+  }
+}
