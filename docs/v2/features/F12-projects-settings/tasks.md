@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | T-12-01 | `adapters/git` hàm kiểm repo + `kernel/project`: `project.register` (gốc repo, ≥ 1 commit, không trùng; cảnh báo danh tính / remote / LFS / submodule; fetch branch mặc định) | AC-12-01, AC-12-31 (P1) | M0 | B | todo |
 | T-12-02 | `project.update/remove`, `projects.list`, `projects.health` (Phase 1: `identityMissing`) | AC-12-30 (engine) | T-12-01 | B | todo |
-| T-12-03 | `kernel/settings`: `settings.get/update` `.strict()`, mặc định (ngôn ngữ theo Windows, theme, nhãn icon, đóng cửa sổ, trần chat); `settings.get` kèm `agentDefaults` + cờ mặc định / đã sửa theo vai trò | AC-12-04, AC-12-09 (engine), AC-12-40 (engine) | M0 | B | todo |
+| T-12-03 | `kernel/settings`: `settings.get/update` `.strict()`, mặc định (ngôn ngữ theo Windows, theme, nhãn icon, đóng cửa sổ, trần chat); `settings.get` kèm `agentDefaults` + `agentRoleSources` | AC-12-04, AC-12-09 (engine), AC-12-40 (engine) | M0 | B | todo |
 | T-12-04 | `providers.status` (không tốn token, không giá trị key), `isolation.status` (Mức A) | AC-12-06 | M0 | B | todo |
 | T-12-05 | `kernel/agents`: `resolveAgent` Phase 1, `agents.resolve({projectId})`, `agent.testModel` | AC-12-08, AC-12-10, AC-12-33 (engine) | T-12-04 | B | todo |
 | T-12-06 | UI màn Projects: danh sách + badge (gồm "chưa tin cậy"), thêm project (chọn thư mục, màn xác nhận + tin cậy R2 đọc `project.trustInfo`, `conflict` → tải lại), tab Tổng quan + Agent, mở đúng tab từ ⚠ / ⚙ | AC-12-01 (UI), AC-12-30, AC-12-31 (UI), AC-12-37 (UI) | T-16-05, T-12-02, T-16-02 | D | todo |
