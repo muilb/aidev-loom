@@ -1,1 +1,84 @@
-{}
+{
+  "state": {
+    "queued": "Đang xếp hàng",
+    "running": "Đang chạy",
+    "waiting": "Đang chờ",
+    "paused": "Tạm dừng",
+    "succeeded": "Hoàn thành",
+    "failed": "Thất bại",
+    "cancelled": "Đã huỷ",
+    "idle": "rảnh"
+  },
+  "queue": {
+    "slots": "Chờ slot ({{running}}/{{max}} đang chạy)",
+    "projectSlots": "Chờ slot của project ({{running}}/{{max}} đang chạy)",
+    "fanout": "Chờ giới hạn song song của fanout ({{running}}/{{max}} đang chạy)",
+    "provider": "Chờ lượt {{provider}} ({{running}}/{{max}} đang chạy)",
+    "exclusiveCheck": "Chờ check độc quyền {{check}}",
+    "rateLimited": "{{provider}} giới hạn tốc độ, thử lại lúc {{time}}"
+  },
+  "health": {
+    "trustRequired": "Cần tin cậy lại project",
+    "requiresUpdate": "Cần cập nhật aidev",
+    "fetchStale": "Base có thể đã cũ (fetch lỗi)",
+    "identityMissing": "Thiếu danh tính git"
+  },
+  "tree": {
+    "label": "Cây session",
+    "chats": "Chats",
+    "more": "Xem thêm",
+    "addProject": "+ Thêm project",
+    "childNeedsYou": "Có session con đang cần bạn",
+    "projectSettings": "Cài đặt project {{name}}",
+    "newSessionIn": "Session mới trong {{name}}"
+  },
+  "actionFailed": "Không thực hiện được ({{code}}).",
+  "menu": {
+    "label": "Thao tác cho {{title}}",
+    "rename": "Đổi tên",
+    "pin": "Ghim",
+    "unpin": "Bỏ ghim",
+    "archive": "Lưu trữ",
+    "stop": "Dừng",
+    "openWindow": "Mở trong cửa sổ mới",
+    "copyRequest": "Sao chép yêu cầu"
+  },
+  "dialog": {
+    "cancel": "Huỷ bỏ"
+  },
+  "rename": {
+    "title": "Đổi tên session",
+    "description": "Đặt tên mới cho \"{{title}}\".",
+    "input": "Tên mới",
+    "save": "Lưu"
+  },
+  "confirm": {
+    "stop": {
+      "title": "Dừng session?",
+      "body": "Session \"{{title}}\" sẽ bị dừng và không chạy tiếp được.",
+      "confirm": "Dừng session"
+    },
+    "archiveRunning": {
+      "title": "Session đang chạy",
+      "body": "Lưu trữ sẽ dừng session \"{{title}}\" trước, rồi lưu trữ.",
+      "confirm": "Dừng và lưu trữ"
+    }
+  },
+  "loadFailed": "Không tải được danh sách session ({{code}}).",
+  "sidebar": {
+    "title": "Sessions",
+    "new": "Session mới"
+  },
+  "filter": {
+    "label": "Lọc session",
+    "all": "Tất cả",
+    "needsMe": "Cần tôi",
+    "running": "Đang chạy",
+    "failed": "Lỗi",
+    "archived": "Đã lưu trữ"
+  },
+  "search": {
+    "label": "Tìm session",
+    "placeholder": "Tìm theo tiêu đề, yêu cầu, workflow…"
+  }
+}
