@@ -82,7 +82,7 @@ export function hang(onStart?: () => void): Turn {
   };
 }
 
-export function fail(code: Extract<AgentEvent, { type: 'error' }>['code'], message = code, retryAfterMs?: number): Turn {
+export function fail(code: Extract<AgentEvent, { type: 'error' }>['code'], message: string = code, retryAfterMs?: number): Turn {
   return () => [
     { type: 'usage', scope: 'call', input: 10, output: 0, cacheRead: 0, cacheWrite: 0 },
     { type: 'error', code, message, retryable: code === 'transient' || code === 'rate_limited', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) },

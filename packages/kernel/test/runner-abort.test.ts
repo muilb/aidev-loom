@@ -46,7 +46,9 @@ describe('kernel/runner — huỷ lượt agent (T-06-07)', () => {
     expect(lastItems(s.id).at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
     await ch.submit(s.id, 'tiếp nhé');
     await ch.settle();
-    expect(ch.fake.inputs[1]?.prompt).toBe('tiếp nhé');
+    // Lượt đầu bị Dừng trước khi có phiên SDK → lượt sau mở phiên mới kèm trích đoạn có request gốc (F04 R3).
+    expect(ch.fake.inputs[1]?.prompt).toMatch(/<user>việc dài<\/user>[\s\S]*tiếp nhé$/);
+    expect(ch.committed.find((e) => e.type === 'chat_context_reset')?.payload).toMatchObject({ reason: 'no_sdk_session' });
     expect(ch.row(s.id)).toMatchObject({ state: 'waiting', waitingFor: 'input' });
   });
 

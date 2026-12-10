@@ -16,6 +16,7 @@ import type { KernelRuntime, ProjectInfo } from '../session/runtime.ts';
 import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
+import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 
 export interface GatewayDeps {
@@ -90,21 +91,41 @@ interface TurnRun {
   provider: AgentProvider;
   chat: ChatState | null;
   resume: ChatState['sdk'];
+  /** Prompt gửi provider: prompt của bước, kèm trích đoạn khi mở phiên SDK mới giữa chat (F04 R3). */
+  prompt: string;
   turn: number;
   startedAt: number;
   writer: TranscriptWriter;
   push(entries: TranscriptEntry[]): void;
 }
 
-function openTurn(d: GatewayDeps, req: AgentTurnRequest): TurnRun | Failed {
+/**
+ * Phiên SDK cho lượt chat (F04 R3, R6): tiếp tục phiên cùng provider; không có phiên dùng được mà chat đã có lượt
+ * trước → phiên mới + trích đoạn 20 lượt + event `chat_context_reset {reason}`. `lostBefore` = phiên vừa mất ở lượt đó.
+ */
+function chatContext(
+  d: GatewayDeps, req: AgentTurnRequest, chat: ChatState | null, agent: AgentChoice, turn: number, lostBefore: number | null,
+): { resume: ChatState['sdk']; prompt: string } {
+  const resume = lostBefore === null && chat?.sdk && chat.sdk.provider === agent.provider ? chat.sdk : null;
+  if (!chat || resume) return { resume, prompt: req.prompt };
+  const excerpt = buildExcerpt(chatTurns(d.rt.home, d.sessionId, d.stepRun.id, lostBefore ?? turn));
+  if (!excerpt) return { resume: null, prompt: req.prompt };
+  const reason: ContextResetReason = lostBefore !== null ? 'sdk_session_lost' : chat.sdk ? 'provider_changed' : 'no_sdk_session';
+  d.services.events.transact((emit) =>
+    emit({ type: 'chat_context_reset', actor: 'system', sessionId: d.sessionId, payload: { stepRunId: d.stepRun.id, reason } }),
+  );
+  return { resume: null, prompt: `${excerpt}\n\n${req.prompt}` };
+}
+
+function openTurn(d: GatewayDeps, req: AgentTurnRequest, lostBefore: number | null = null): TurnRun | Failed {
   const agent = turnAgent(d, req.role, req.continueSession);
   if (!agent) return failed('internal', `snapshot không có agent cho vai trò ${req.role}`, null);
   const provider = d.rt.providers.get(agent.provider);
   if (!provider) return failed('model_unavailable', `provider ${agent.provider} chưa đăng ký`, agent);
   const db = d.services.db;
   const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
-  const resume = chat?.sdk && chat.sdk.provider === agent.provider ? chat.sdk : null;
   const turn = (db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE step_run_id = ?').get<{ n: number }>(d.stepRun.id)?.n ?? 0) + 1;
+  const { resume, prompt } = chatContext(d, req, chat, agent, turn, lostBefore);
   const startedAt = d.services.now();
   const writer = openTranscript(d.rt.home, d.sessionId, d.stepRun.id, turn);
   const topic = `session:${d.sessionId}` as const;
@@ -112,7 +133,7 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest): TurnRun | Failed {
   const opening = [writer.append({ type: 'turn', agent }, startedAt)];
   if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
   push(opening);
-  return { req, agent, provider, chat, resume, turn, startedAt, writer, push };
+  return { req, agent, provider, chat, resume, prompt, turn, startedAt, writer, push };
 }
 
 /** `toolGuard` của lượt (02 §7.3): chỉ khi provider chặn được từng tool và profile có tool truy cập file. */
@@ -131,7 +152,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   const toolGuard = guardFor(d, t, profile);
   return {
     cwd: d.project ? realCwd(d.project.path) : emptyDir(d.rt.home),
-    prompt: req.prompt,
+    prompt: t.prompt,
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
     ...(req.effort ? { effort: req.effort } : {}),
@@ -269,17 +290,46 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
   });
 }
 
+/**
+ * Phiên SDK đã mất (F04 R3)? Contract chưa có mã lỗi riêng cho "không tìm thấy phiên", nên engine coi lượt resume
+ * kết thúc `internal` mà agent chưa nói / gọi tool gì là mất phiên → chạy lại ở phiên mới. Provider tự mở phiên khác
+ * (`sdkSessionId` khác phiên đã resume) → ngữ cảnh đã mất ở lượt này: chỉ ghi `chat_context_reset`.
+ */
+function sessionLost(d: GatewayDeps, t: TurnRun, events: readonly AgentEvent[], result: AgentTurnResult): boolean {
+  if (!t.resume) return false;
+  if (result.ok) {
+    if (result.sdkSessionId !== t.resume.sessionId) {
+      d.services.events.transact((emit) =>
+        emit({ type: 'chat_context_reset', actor: 'system', sessionId: d.sessionId, payload: { stepRunId: d.stepRun.id, reason: 'sdk_session_lost' } }),
+      );
+    }
+    return false;
+  }
+  return result.code === 'internal' && !events.some((e) => e.type === 'text' || e.type === 'tool_call');
+}
+
 export function createAgentGateway(d: GatewayDeps): AgentGateway {
   const emitEvent = (type: 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited', payload: Record<string, unknown>) =>
     d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload }));
+  const once = async (req: AgentTurnRequest, lostBefore: number | null): Promise<{ t: TurnRun; result: AgentTurnResult; lost: boolean } | Failed> => {
+    const t = openTurn(d, req, lostBefore);
+    if ('ok' in t) return t;
+    const events = await stream(d, t, emitEvent);
+    const { result, usage } = conclude(events, t.resume?.baseline, t.agent);
+    record(d, t, result, usage);
+    return { t, result, lost: sessionLost(d, t, events, result) };
+  };
   return {
     async run(req) {
-      const t = openTurn(d, req);
-      if ('ok' in t) return t;
-      const events = await stream(d, t, emitEvent);
-      const { result, usage } = conclude(events, t.resume?.baseline, t.agent);
-      record(d, t, result, usage);
-      return result;
+      const first = await once(req, null);
+      if ('ok' in first) return first;
+      if (!first.lost || d.signal.aborted) return first.result;
+      // Phiên SDK của chat không còn (F04 R3): bỏ mốc cũ, chạy lại tin này ở phiên mới kèm trích đoạn.
+      const cur = chatState(readStepRun(d.services.db, d.stepRun.id));
+      writeChatState(d.services.db, d.stepRun.id, { ...cur, sdk: null });
+      const { userText: _shown, ...again } = req;
+      const second = await once(again, first.t.turn);
+      return 'ok' in second ? second : second.result;
     },
     noteRateLimited(agent, waitMs) {
       emitEvent('agent_rate_limited', { provider: agent.provider, model: agent.model, waitMs });
