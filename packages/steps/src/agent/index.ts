@@ -2,6 +2,7 @@
 // ghi transcript). Bước `loop: input` (chat): lượt 1 = prompt đã render, lượt sau = tin nhắn người dùng (F04 R3).
 import { AgentStepWithSchema, type AgentStep, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
+import { runTurnWithRetry } from './errors.ts';
 import { firstMessage, systemAppendFor } from './prompt.ts';
 
 export type AgentStepConfig = AgentStep['with'];
@@ -45,7 +46,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   const userTurn = loop && ctx.turn.index > 1;
   if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', message: 'prompt_file chưa hỗ trợ ở Phase 1' };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
-  const res = await ctx.agents.run({
+  const res = await runTurnWithRetry(ctx, {
     role: cfg.role,
     profile: cfg.profile,
     prompt: firstMessage({ prompt }),
