@@ -1,6 +1,6 @@
 // Icon thanh icon (F16 R2): SVG nội tuyến, nét theo `currentColor` (theo theme), luôn `aria-hidden` — tên cho trình
 // đọc màn hình nằm ở nút (NFR-09).
-import type { ScreenId } from '../screens/registry.ts';
+import type { ScreenId } from '../screens/ids.ts';
 
 const PATHS: Record<ScreenId, string> = {
   // khung hội thoại
