@@ -1,0 +1,145 @@
+// Đọc bảng `sessions` (02 §10.1) thành dữ liệu của Engine API (`SessionDetail`, `SessionNode`) và đẩy topic.
+import {
+  ApiFailure, apiError, type AgentChoice, type Budget, type Db, type QueueReason, type SessionDetail,
+  type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource,
+} from '@aidev/contracts';
+import type { KernelRouter } from '../services.ts';
+
+export interface SessionRow {
+  id: string;
+  seq: number;
+  projectId: string | null;
+  parentId: string | null;
+  snapshot: string;
+  title: string;
+  request: string | null;
+  paramsJson: string;
+  state: SessionState;
+  stateReason: SessionFailReason | null;
+  waitingFor: WaitingFor | null;
+  resumable: number;
+  currentStepId: string | null;
+  iteration: number;
+  budgetJson: string | null;
+  usageJson: string | null;
+  pinned: number;
+  archived: number;
+  createdAt: number;
+  updatedAt: number;
+  endedAt: number | null;
+}
+
+/** Phần snapshot (02 §3.10) cần để hiển thị: tiêu đề workflow, nguồn, agent đã resolve theo vai trò. */
+export interface SnapshotBrief {
+  workflowId: string;
+  workflowTitle: string;
+  source: WorkflowSource;
+  agents: Record<string, AgentChoice>;
+  firstRole: string | null;
+}
+
+const SESSION_COLS = `id, seq, project_id AS projectId, parent_id AS parentId, workflow_snapshot AS snapshot, title, request,
+  params_json AS paramsJson, state, state_reason AS stateReason, waiting_for AS waitingFor, resumable,
+  current_step_id AS currentStepId, iteration, budget_json AS budgetJson, usage_json AS usageJson, pinned, archived,
+  created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt`;
+
+export const ZERO_SESSION_USAGE: SessionUsage = {
+  tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
+};
+
+export function readSessionRow(db: Db, id: string): SessionRow | undefined {
+  return db.prepare(`SELECT ${SESSION_COLS} FROM sessions WHERE id = ?`).get<SessionRow>(id);
+}
+
+export function requireSessionRow(db: Db, id: string): SessionRow {
+  const row = readSessionRow(db, id);
+  if (!row) throw new ApiFailure(apiError('not_found', `Không có session ${id}`));
+  return row;
+}
+
+interface SnapshotRow {
+  workflowJson: string;
+  agentsJson: string | null;
+}
+
+export function readSnapshotBrief(db: Db, hash: string): SnapshotBrief {
+  const row = db
+    .prepare('SELECT workflow_json AS workflowJson, agents_json AS agentsJson FROM workflow_snapshots WHERE hash = ?')
+    .get<SnapshotRow>(hash);
+  if (!row) throw new Error(`kernel: thiếu snapshot ${hash}`);
+  const wf = JSON.parse(row.workflowJson) as { workflow: { id: string; title: string; steps: { with: { role: string } }[] }; source: WorkflowSource };
+  const agents = row.agentsJson ? (JSON.parse(row.agentsJson) as Record<string, { ref: AgentChoice }>) : {};
+  return {
+    workflowId: wf.workflow.id,
+    workflowTitle: wf.workflow.title,
+    source: wf.source,
+    agents: Object.fromEntries(Object.entries(agents).map(([role, a]) => [role, { provider: a.ref.provider, model: a.ref.model }])),
+    firstRole: wf.workflow.steps[0]?.with.role ?? null,
+  };
+}
+
+export interface DetailExtras {
+  queueReason?: QueueReason | null;
+  /** Agent hiện tại (chat đổi bằng `chat.setAgent`); vắng = agent của vai trò bước đầu trong snapshot. */
+  agent?: AgentChoice | null;
+}
+
+export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {
+  const fallbackAgent = snap.firstRole ? (snap.agents[snap.firstRole] ?? null) : null;
+  return {
+    id: row.id,
+    seq: row.seq,
+    title: row.title,
+    projectId: row.projectId,
+    parentId: row.parentId,
+    workflow: { id: snap.workflowId, title: snap.workflowTitle, source: snap.source, hash: row.snapshot },
+    request: row.request,
+    params: JSON.parse(row.paramsJson) as SessionDetail['params'],
+    state: row.state,
+    stateReason: row.stateReason,
+    waitingFor: row.waitingFor,
+    queueReason: row.state === 'queued' ? (extras.queueReason ?? null) : null,
+    resumable: row.resumable === 1,
+    currentStepId: row.currentStepId,
+    iteration: row.iteration,
+    budget: (row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget,
+    usage: (row.usageJson ? JSON.parse(row.usageJson) : ZERO_SESSION_USAGE) as SessionUsage,
+    agent: extras.agent === undefined ? fallbackAgent : extras.agent,
+    isolationLevel: 'A',
+    pinned: row.pinned === 1,
+    archived: row.archived === 1,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    endedAt: row.endedAt,
+  };
+}
+
+export function toNode(row: SessionRow, snap: SnapshotBrief, queueReason: QueueReason | null = null): SessionNode {
+  return {
+    id: row.id,
+    seq: row.seq,
+    title: row.title,
+    workflowId: snap.workflowId,
+    workflowTitle: snap.workflowTitle,
+    state: row.state,
+    waitingFor: row.waitingFor,
+    queueReason: row.state === 'queued' ? queueReason : null,
+    childCount: 0,
+    needsYouDescendant: false,
+    pinned: row.pinned === 1,
+    archived: row.archived === 1,
+    updatedAt: row.updatedAt,
+    branch: null,
+    prUrl: null,
+  };
+}
+
+/** Đẩy trạng thái đã commit của một session: `sessions` (cây) + `session:<id>` (màn session). */
+export function publishSession(publish: Publish, row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {
+  const detail = toDetail(row, snap, extras);
+  publish('sessions', [{ type: 'session_upsert', projectId: row.projectId, parentId: row.parentId, node: toNode(row, snap, extras.queueReason ?? null) }]);
+  publish(`session:${row.id}`, [{ type: 'session', session: detail }]);
+  return detail;
+}
+
+export type Publish = KernelRouter['publish'];

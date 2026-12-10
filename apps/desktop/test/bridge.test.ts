@@ -152,7 +152,8 @@ describe('T-16-02 — installBridge', () => {
     const call = vi.fn().mockResolvedValue({ pong: true, apiVersion: 1 });
     const pickFolder = vi.fn().mockResolvedValue('D:\\thư mục có dấu');
     const log = vi.fn();
-    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe }, pickFolder, log });
+    const audit = { state: () => ({ status: 'ok' as const, keyCount: 1 }), rotateKey: vi.fn(), resetKey: vi.fn() };
+    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe }, pickFolder, audit, log });
     return { ipc, f, call, pickFolder, log, hub };
   }
 

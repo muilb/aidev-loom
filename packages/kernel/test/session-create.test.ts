@@ -1,0 +1,109 @@
+import { ApiFailure, type SessionDetail } from '@aidev/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { attachRuntime, newId, registerSessionHandlers } from '../src/session/index.ts';
+import { harness, type Harness } from './helpers/phase1-db.ts';
+import { PROJECT_ID, stubRuntime, type StubOptions } from './helpers/runtime-stub.ts';
+
+let h: Harness;
+afterEach(() => h?.db.close());
+
+function setup(opts: StubOptions & { keyring?: null } = {}): Harness {
+  h = harness(opts.keyring === null ? { keyring: null } : {});
+  h.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(PROJECT_ID, 'web-shop', 'C:/repo/web-shop');
+  attachRuntime(h.services, stubRuntime(opts));
+  registerSessionHandlers(h.router);
+  return h;
+}
+
+async function failure(p: Promise<unknown>): Promise<ApiFailure['error']> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof ApiFailure) return e.error;
+    throw e;
+  }
+  throw new Error('không ném lỗi');
+}
+
+const count = (sql: string) => h.db.prepare(sql).get<{ n: number }>()?.n;
+
+describe('kernel/session — session.create (T-04-08)', () => {
+  it('chưa gắn runtime → không đăng ký handler', () => {
+    h = harness();
+    registerSessionHandlers(h.router);
+    expect(h.handlers.size).toBe(0);
+  });
+
+  it('INV-04: chat queued + snapshot; INV-03: session_created cùng transaction, phát sau commit', async () => {
+    setup();
+    const { session: s } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'chat', projectId: PROJECT_ID, request: 'giải thích luồng đăng nhập\nchi tiết' });
+    expect(s).toMatchObject({
+      seq: 1, state: 'queued', title: 'giải thích luồng đăng nhập', projectId: PROJECT_ID, waitingFor: null,
+      workflow: { id: 'chat', source: 'built-in' }, budget: { tokens: 300_000, turns: 40, minutes: null },
+      agent: { provider: 'fake', model: 'fake-large' }, usage: { tokens: 0, turns: 0 }, isolationLevel: 'A',
+    });
+    const snap = h.db.prepare('SELECT workflow_json AS w, agents_json AS a FROM workflow_snapshots WHERE hash = ?').get<{ w: string; a: string }>(s.workflow.hash);
+    expect(JSON.parse(snap?.w ?? "{}").workflow.steps[0].with.profile).toBe('chat');
+    expect(JSON.parse(snap?.a ?? "{}").assistant.ref).toEqual({ provider: 'fake', model: 'fake-large' });
+    expect(h.committed.map((e) => [e.type, e.sessionId])).toEqual([['session_created', s.id]]);
+    expect(h.published.map((p) => p.topic)).toEqual(['sessions', `session:${s.id}`]);
+  });
+
+  it('seq tăng dần; cùng workflow + agent dùng chung một snapshot', async () => {
+    setup();
+    const { session: a } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'chat', request: 'a' });
+    const { session: b } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'chat', request: 'b' });
+    expect([a.seq, b.seq]).toEqual([1, 2]);
+    expect(a.workflow.hash).toBe(b.workflow.hash);
+    expect(count('SELECT COUNT(*) AS n FROM workflow_snapshots')).toBe(1);
+  });
+
+  it('AC-02-07: tham số không khai báo → invalid_input; sai pattern → validation_failed; không tạo gì', async () => {
+    setup();
+    const unknown = await failure(h.call('session.create', { workflowId: 'ticket', params: { ticket: 'AB-1', foo: 'x' } }));
+    expect(unknown).toMatchObject({ code: 'invalid_input', fieldErrors: { 'params.foo': 'unknown' } });
+    const bad = await failure(h.call('session.create', { workflowId: 'ticket', params: { ticket: 'ab' } }));
+    expect(bad).toMatchObject({ code: 'validation_failed', fieldErrors: { 'params.ticket': 'pattern' } });
+    const noRequest = await failure(h.call('session.create', { workflowId: 'chat' }));
+    expect(noRequest).toMatchObject({ code: 'validation_failed', fieldErrors: { request: 'required' } });
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+    expect(h.committed).toEqual([]);
+  });
+
+  it('tiêu đề mặc định theo tham số chính; budget workflow, budget người đặt ≤ trần app', async () => {
+    setup();
+    const { session: s } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'ticket', params: { ticket: 'AB-12' }, budget: { turns: 7 } });
+    expect(s.title).toBe('Ticket — AB-12');
+    expect(s.budget).toEqual({ tokens: 50_000, turns: 7, minutes: 240 });
+    const over = await failure(h.call('session.create', { workflowId: 'chat', request: 'x', budget: { tokens: 2_000_001 } }));
+    expect(over).toMatchObject({ code: 'validation_failed', fieldErrors: { 'budget.tokens': 'over_cap' } });
+  });
+
+  it('workflow / project lạ → not_found', async () => {
+    setup();
+    expect(await failure(h.call('session.create', { workflowId: 'khong-co', request: 'x' }))).toMatchObject({ code: 'not_found' });
+    expect(await failure(h.call('session.create', { workflowId: 'chat', projectId: newId(), request: 'x' }))).toMatchObject({ code: 'not_found' });
+  });
+
+  it('02 §7.2: không agent nào dùng được → validation_failed + agentErrors, không tạo session', async () => {
+    setup({ resolve: () => ({ ok: false, skipped: [{ ref: { provider: 'claude', model: 'opus' }, reason: 'not_logged_in' }] }) });
+    const err = await failure(h.call('session.create', { workflowId: 'chat', request: 'x' }));
+    expect(err).toMatchObject({ code: 'validation_failed', agentErrors: { assistant: [{ reason: 'not_logged_in' }] } });
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+  });
+
+  it('INV-03: không có khoá audit → lỗi, không có dòng session nào (rollback)', async () => {
+    setup({ keyring: null });
+    await expect(h.call('session.create', { workflowId: 'chat', request: 'x' })).rejects.toThrow();
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+  });
+});
+
+describe('kernel/session — newId', () => {
+  it('ULID hợp lệ, tăng dần trong cùng mili giây', () => {
+    const ids = Array.from({ length: 50 }, () => newId(1_700_000_000_000));
+    for (const id of ids) expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect([...ids].sort()).toEqual(ids);
+    expect(new Set(ids).size).toBe(50);
+  });
+});
