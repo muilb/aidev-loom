@@ -11,7 +11,7 @@ import { createI18n } from '../../src/i18n/i18n.ts';
 import { getScreen } from '../../src/screens/registry.ts';
 import { useScreenLocation, useShell } from '../../src/shell/context.tsx';
 import { SAVE_DEBOUNCE_MS } from '../../src/shell/PersistedShell.tsx';
-import { installDomStubs } from './helpers.tsx';
+import { installDomStubs, renderShellApp } from './helpers.tsx';
 
 beforeAll(installDomStubs);
 afterEach(cleanup);
@@ -91,6 +91,58 @@ describe('AC-16-11: cửa sổ phụ chỉ có khung chính của session + than
         <App engine={createFakeEngine()} i18n={createI18n('ja')} queryClient={createQueryClient()} windowMode={{ kind: 'session', sessionId: null }} />,
       );
       expect((await screen.findByRole('status', { name: 'open-session' })).textContent).toBe('empty');
+    });
+  });
+});
+
+describe('F16 R7/R12: điều hướng giữa cửa sổ phụ và cửa sổ chính qua bridge', () => {
+  type Target = { screen: string; location?: string };
+  const g = globalThis as { aidev?: unknown };
+  function stubBridge() {
+    const focused: Array<Target | undefined> = [];
+    const listeners = new Set<(t: Target) => void>();
+    g.aidev = {
+      window: {
+        focusMain: (t?: Target) => focused.push(t),
+        onNavigate: (cb: (t: Target) => void) => {
+          listeners.add(cb);
+          return () => listeners.delete(cb);
+        },
+      },
+    };
+    return { focused, listeners, emit: (t: Target) => act(() => listeners.forEach((cb) => cb(t))) };
+  }
+  afterEach(() => {
+    delete g.aidev;
+  });
+
+  it('AC-16-11: cửa sổ chính nghe onNavigate → mở đúng màn + vị trí; màn lạ bị bỏ qua; unmount huỷ đăng ký', async () => {
+    const bridge = stubBridge();
+    const { unmount } = await renderShellApp('vi');
+    expect(bridge.listeners.size).toBe(1);
+    await bridge.emit({ screen: 'settings', location: 'jev' });
+    expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+    await bridge.emit({ screen: 'không-có' });
+    expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+    unmount();
+    expect(bridge.listeners.size).toBe(0);
+  });
+
+  it('AC-16-11: cửa sổ phụ — bấm mục thanh trạng thái / phím sang màn khác → focusMain, cửa sổ phụ đứng yên', async () => {
+    const bridge = stubBridge();
+    await withSessionsProbe(async () => {
+      render(
+        <App engine={createFakeEngine()} i18n={createI18n('vi')} queryClient={createQueryClient()} windowMode={{ kind: 'session', sessionId: S1 }} />,
+      );
+      await screen.findByRole('status', { name: 'open-session' });
+      // Cửa sổ phụ không nghe onNavigate (chỉ cửa sổ chính).
+      expect(bridge.listeners.size).toBe(0);
+      const user = userEvent.setup();
+      await user.click(screen.getByTitle('Jev — mở Settings › Jev'));
+      await user.click(screen.getByRole('button', { name: /^▶/ }));
+      await user.click(screen.getByRole('button', { name: 'go-settings' }));
+      expect(bridge.focused).toEqual([{ screen: 'settings', location: 'jev' }, { screen: 'sessions' }, { screen: 'settings' }]);
+      expect(screen.getByRole('status', { name: 'open-session' }).textContent).toBe(S1);
     });
   });
 });
