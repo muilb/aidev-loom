@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
+import { unzip } from './unzip.ts';
 import { checkPackagedWorkflows } from '../scripts/package-check.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -228,12 +229,10 @@ test('T-16-02: diagnostics.export ghi versions.app = app.getVersion() (main gử
       path: string;
     };
     expect(path.dirname(out.path)).toBe(dir);
-    const unzipped = path.join(dir, 'x');
-    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST'], {
-      env: { ...process.env, ZIP: out.path, DEST: unzipped },
-      timeout: 60_000,
-    });
-    const manifest = JSON.parse(fs.readFileSync(path.join(unzipped, 'manifest.json'), 'utf8')) as { versions: Record<string, string> };
+    // Đọc zip bằng Node (e2e/unzip.ts) — không phụ thuộc phiên bản PowerShell (Expand-Archive của PS 7 hỏng trên runner CI).
+    const manifestRaw = unzip(fs.readFileSync(out.path)).get('manifest.json');
+    expect(manifestRaw).toBeDefined();
+    const manifest = JSON.parse(manifestRaw?.toString('utf8') ?? '{}') as { versions: Record<string, string> };
     const appVersion = await app.evaluate(({ app: a }) => a.getVersion());
     expect(manifest.versions['app']).toBe(appVersion);
     expect(manifest.versions['app']).not.toBe('unknown');
