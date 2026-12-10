@@ -1,7 +1,8 @@
 // Luồng tin cậy (F12 R2b, INV-21): đọc lại commit cấu hình, chuyển "cần tin cậy lại", `project.trust`, chặn tạo session.
-import { ApiFailure, apiError, type Project } from '@aidev/contracts';
+import { ApiFailure, apiError, type Project, type TrustInfo } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
-import { type ProjectRow, type ProjectStore, createProjectStore, toProject } from './store.ts';
+import { type ProjectRow, type ProjectStore, createProjectStore, toProject, trustOf } from './store.ts';
+import { commandsHash as hashCommands } from './trust.ts';
 import { type ConfigReader, configRef, reviewOf, trustDiff } from './trust-config.ts';
 
 type Services = Pick<KernelServices, 'events' | 'now'>;
@@ -11,7 +12,16 @@ type Services = Pick<KernelServices, 'events' | 'now'>;
  * → ghi event `trust_required` kèm diff cùng transaction với state (INV-03). Không có cổng đọc cấu hình → giữ nguyên.
  */
 export async function refreshTrust(services: Services, store: ProjectStore, config: ConfigReader | undefined, row: ProjectRow): Promise<ProjectRow> {
-  if (!config) return row;
+  return (await refreshReview(services, store, config, row)).row;
+}
+
+async function refreshReview(
+  services: Services,
+  store: ProjectStore,
+  config: ConfigReader | undefined,
+  row: ProjectRow,
+): Promise<{ row: ProjectRow; files: string[] }> {
+  if (!config) return { row, files: [] };
   const review = reviewOf(await config.read(row.path, configRef(row.meta)));
   const next: ProjectRow = {
     ...row,
@@ -25,7 +35,22 @@ export async function refreshTrust(services: Services, store: ProjectStore, conf
       emit({ type: 'trust_required', actor: 'system', payload: trustDiff(row.id, row.meta.trustedCommands, review.commands) });
     }
   });
-  return next;
+  return { row: next, files: review.files };
+}
+
+/**
+ * `project.trustInfo` (F12 R2, R2b): đọc commit cấu hình bằng git cục bộ (không fetch), cập nhật trạng thái như mọi lần
+ * đọc (INV-21), trả toàn bộ lệnh + hai hash mà `project.trust` phải gửi lại. Phase 1 chưa có `diff`.
+ */
+export async function trustInfo(services: Services, store: ProjectStore, config: ConfigReader | undefined, row: ProjectRow): Promise<TrustInfo> {
+  const { row: fresh, files } = await refreshReview(services, store, config, row);
+  return {
+    state: trustOf(fresh).state,
+    configSha: fresh.meta.configSha,
+    commandsHash: fresh.meta.currentCommandsHash ?? hashCommands([]),
+    files,
+    commands: fresh.meta.currentCommands,
+  };
 }
 
 /** `project.trust` (F12 R2 / R2b): chỉ tin cậy đúng tập dev đã xem — hash gửi lên phải khớp tập lệnh hiện tại. */
