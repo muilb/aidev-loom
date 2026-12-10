@@ -31,10 +31,10 @@ test.afterAll(async () => {
   await app?.close();
 });
 
-test('AC-13-09: không có safeStorage → no_safe_storage, engine unavailable, không có tệp khoá trên đĩa', async () => {
+test('AC-13-09: không có safeStorage → no_safe_storage (main lẫn engine), không có tệp khoá trên đĩa', async () => {
   const win = await app.firstWindow();
   const ready = await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.engineReady());
-  expect(ready.audit).toBe('unavailable');
+  expect(ready.audit).toBe('no_safe_storage');
   expect(await win.evaluate(() => (window as unknown as { aidev: { audit: AuditBridge } }).aidev.audit.state()))
     .toEqual({ status: 'no_safe_storage', keyCount: 0 });
   const codes = await win.evaluate(async () => {

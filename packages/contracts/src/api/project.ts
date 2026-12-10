@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ProjectHealthSchema } from './session-views.ts';
-import { TrustCommandSchema } from './trust.ts';
+import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -11,6 +11,9 @@ const PathSchema = z.string().min(1).max(4096);
 
 export const ProjectNameSchema = z.string().trim().min(1).max(200);
 export const BranchNameSchema = z.string().min(1).max(255);
+
+/** `trust` của project (`projects.list`, `projects.health` — F12 R22). */
+export const ProjectTrustSchema = z.strictObject({ state: TrustStateSchema });
 
 /** Project như màn Projects hiển thị (F12 R22, R23 tab Tổng quan). */
 export const ProjectSchema = z.strictObject({
@@ -26,8 +29,8 @@ export const ProjectSchema = z.strictObject({
   lastFetchAt: TimestampSchema.nullable(),
   /** Danh tính git dùng cho commit (F12 R3c); null = thiếu. */
   identity: z.strictObject({ name: z.string().max(200), email: z.string().max(320) }).nullable(),
-  /** Đã bấm "Tin cậy" với tập lệnh hiện tại (F12 R2). */
-  trusted: z.boolean(),
+  /** Trạng thái tin cậy (F12 R2, R2b, R22): `untrusted` / `trusted` / `needs_retrust`. */
+  trust: ProjectTrustSchema,
   health: ProjectHealthSchema,
 });
 export type Project = z.infer<typeof ProjectSchema>;
@@ -56,7 +59,12 @@ export const ProjectRegisterOutputSchema = z.strictObject({
 });
 
 export const ProjectUpdateInputSchema = z.strictObject({ projectId: IdSchema, name: ProjectNameSchema.optional(), baseBranch: BranchNameSchema.optional() });
-export const ProjectTrustInputSchema = z.strictObject({ projectId: IdSchema, commandsHash: sha256 });
+/**
+ * `project.trust` (F12 R2): gửi lại đúng `configSha` + `commandsHash` đã hiện trong `project.trustInfo`; lệch với commit
+ * cấu hình hiện tại (lệnh đổi trong lúc xem) → `conflict`, không ghi đè `commandsHash` đã tin cậy.
+ */
+/** `configSha` null = `project.trustInfo` không đọc được commit cấu hình (gửi lại đúng giá trị đã nhận). */
+export const ProjectTrustInputSchema = z.strictObject({ projectId: IdSchema, configSha: CommitShaSchema.nullable(), commandsHash: sha256 });
 const ProjectOutputSchema = z.strictObject({ project: ProjectSchema });
 
 /** Gợi ý `@` tối đa 50 mục (F04 §6). */
@@ -87,7 +95,9 @@ export const projectQueries = {
   'projects.list': endpoint(EmptyInputSchema, z.strictObject({ items: z.array(ProjectListItemSchema).max(500) })),
   'projects.health': endpoint(
     z.strictObject({ projectId: IdSchema.optional() }),
-    z.strictObject({ items: z.array(z.strictObject({ projectId: IdSchema, health: ProjectHealthSchema })).max(500) }),
+    z.strictObject({ items: z.array(z.strictObject({ projectId: IdSchema, health: ProjectHealthSchema, trust: ProjectTrustSchema })).max(500) }),
   ),
   'project.files': endpoint(ProjectFilesInputSchema, ProjectFilesOutputSchema),
+  /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */
+  'project.trustInfo': endpoint(ProjectRefSchema, TrustInfoSchema),
 } as const;

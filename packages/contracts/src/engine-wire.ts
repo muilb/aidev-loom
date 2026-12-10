@@ -4,7 +4,7 @@
 // Keyring đi kèm init (cùng lần chuyển MessagePort), engine chỉ giữ trong bộ nhớ (ADR-007 Quyết định 2).
 import { z } from 'zod';
 import { API_VERSION } from './api/envelope.ts';
-import { AUDIT_KEY_STATES, AuditKeyringSchema } from './audit.ts';
+import { AUDIT_KEY_STATUSES, AuditKeyringSchema } from './audit.ts';
 
 export const EngineInitSchema = z.strictObject({
   type: z.literal('init'),
@@ -15,7 +15,7 @@ export const EngineInitSchema = z.strictObject({
   resourcesPath: z.string(),
   /** `Date.now()` lúc main gọi `utilityProcess.fork`, để đo khởi động. */
   forkedAt: z.number().int().nonnegative(),
-  /** `null` = `safeStorage` không khả dụng (`unavailable`): engine không ghi event (F13 R4b). */
+  /** `null` = `safeStorage` không khả dụng (`no_safe_storage`): engine không ghi event (F13 R4b). */
   keyring: AuditKeyringSchema.nullable(),
   /**
    * `app.getPreferredSystemLanguages()` của main, theo thứ tự ưu tiên (F12 plan §3, R13): settings chọn ngôn ngữ
@@ -27,18 +27,28 @@ export const EngineInitSchema = z.strictObject({
 export type EngineInit = z.input<typeof EngineInitSchema>;
 export type EngineInitParsed = z.output<typeof EngineInitSchema>;
 
-/** main → engine sau init. `confirmReset` = người dùng đã bấm "Tạo khoá mới" (lý do ghi vào `key_reset`). */
+/** Lý do người dùng gõ khi "Tạo khoá mới" (F12 R12b, AC-12-42): văn bản tự do, ≤ 500 ký tự, không rỗng sau khi bỏ khoảng trắng. */
+export const KEY_RESET_REASON_MAX = 500;
+export const KeyResetReasonSchema = z
+  .string()
+  .max(KEY_RESET_REASON_MAX)
+  .refine((s) => s.trim().length > 0, { message: 'lý do không được rỗng' });
+
+/**
+ * main → engine sau init. `confirmReset` = người dùng đã bấm "Tạo khoá mới" kèm lý do; engine ghi chuỗi đã trim vào
+ * `key_reset.reason`.
+ */
 export const MainControlSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('keyring'),
     keyring: AuditKeyringSchema.nullable(),
-    confirmReset: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
+    confirmReset: KeyResetReasonSchema.optional(),
   }),
   z.strictObject({ type: z.literal('shutdown') }),
 ]);
 export type MainControl = z.infer<typeof MainControlSchema>;
 
-export const AuditKeyStateSchema = z.enum(AUDIT_KEY_STATES);
+export const AuditKeyStatusSchema = z.enum(AUDIT_KEY_STATUSES);
 
 /** engine → main qua parentPort. */
 export const EngineStatusSchema = z.discriminatedUnion('type', [
@@ -47,10 +57,10 @@ export const EngineStatusSchema = z.discriminatedUnion('type', [
     apiVersion: z.literal(API_VERSION),
     pid: z.number().int(),
     startupMs: z.number().int().nonnegative(),
-    /** Trạng thái khoá audit; khác `ready` → UI báo lỗi khoá audit (AC-13-09, AC-13-11). */
-    audit: AuditKeyStateSchema,
+    /** Trạng thái khoá audit; khác `ok` → UI báo lỗi khoá audit (AC-13-09, AC-13-11). */
+    audit: AuditKeyStatusSchema,
   }),
-  z.strictObject({ type: z.literal('audit'), audit: AuditKeyStateSchema }),
+  z.strictObject({ type: z.literal('audit'), audit: AuditKeyStatusSchema }),
   /** Engine không khởi động được (DB hỏng, schema mới hơn app…); `message` đã che secret. */
   z.strictObject({ type: z.literal('fatal'), code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), message: z.string().max(4000) }),
   z.strictObject({ type: z.literal('stopped') }),

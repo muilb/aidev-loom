@@ -55,11 +55,11 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     const [enginePort, mainPort] = electronPair();
     const ring1 = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: KEY }] };
     send({ ...init(tempHome(), ring1), systemLanguages: ['ja-JP', 'vi-VN'] }, [enginePort]);
-    await vi.waitFor(() => expect(statuses[0]).toMatchObject({ type: 'ready', apiVersion: 1, audit: 'ready', pid: process.pid }));
+    await vi.waitFor(() => expect(statuses[0]).toMatchObject({ type: 'ready', apiVersion: 1, audit: 'ok', pid: process.pid }));
     const client = createEngineClient(electronPortTransport(mainPort) as never);
     await expect(client.call('ping', {})).resolves.toEqual({ pong: true, apiVersion: 1 });
     send({ type: 'keyring', keyring: null });
-    await vi.waitFor(() => expect(statuses[1]).toEqual({ type: 'audit', audit: 'unavailable' }));
+    await vi.waitFor(() => expect(statuses[1]).toEqual({ type: 'audit', audit: 'no_safe_storage' }));
     send({ type: 'bogus' });
     send({ type: 'shutdown' });
     await vi.waitFor(() => expect(statuses.at(-1)).toEqual({ type: 'stopped' }));
@@ -80,7 +80,7 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     const { parent, statuses, send } = fakeParent();
     runUtilityProcess(parent, { engine: { dbFile: ':memory:' } });
     send(init(tempHome()), [electronPair()[0]]);
-    await vi.waitFor(() => expect(statuses).toEqual([expect.objectContaining({ type: 'ready', audit: 'unavailable' })]));
+    await vi.waitFor(() => expect(statuses).toEqual([expect.objectContaining({ type: 'ready', audit: 'no_safe_storage' })]));
   });
 
   it('init sai / thiếu port / store lỗi → fatal có mã, không lộ secret', async () => {

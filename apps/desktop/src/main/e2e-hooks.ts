@@ -17,10 +17,13 @@ export interface E2eHooks {
    * T-16-10: giả lập push `slots` (số session đang chạy / chờ) khi Phase 1 chưa có session chạy thật trong E2E.
    * Đi đúng đường của push engine (lifecycle.onSlots).
    */
-  simulateSlots(running: number, queued: number): void;
+  /** Trả thời điểm giả lập (ms epoch, đồng hồ của main) để đo nhịp cập nhật khay. */
+  simulateSlots(running: number, queued: number): number;
   /** Số push `slots` thật đã tới main; giả lập sau push đầu để push đầu (running 0) không ghi đè. */
   slotsPushes(): number;
   trayVisible(): boolean;
+  /** Tooltip = dòng đầu menu khay (R17) và lúc vẽ; `null` khi không có khay. */
+  trayStatus(): { text: string; at: number } | null;
   /** Bấm icon khay (R21). */
   trayClick(): void;
   /** Menu khay › Thoát (R18). */
@@ -56,10 +59,10 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     engineReady: () => engine.ready,
     engineState: () => engine.state(),
     hubStats: () => hub.stats(),
-    simulateSlots: (running, queued) =>
-      controls.lifecycle.onSlots([{ type: 'slots', running, queued, maxParallel: 4, providers: [] }]),
+    simulateSlots: (running, queued) => (controls.simulateSlots(running, queued), Date.now()),
     slotsPushes: () => controls.slotsPushes(),
     trayVisible: () => controls.tray() !== null,
+    trayStatus: () => controls.trayStatus(),
     trayClick: () => void controls.tray()?.emit('click'),
     trayQuit: () => controls.lifecycle.requestQuit(),
   };

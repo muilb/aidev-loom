@@ -86,12 +86,12 @@ describe('kernel/project — projects.health (F12 R22, F01 R3b)', () => {
     const b = (await env.call('project.register', { path: B })).project;
     let h = await env.call('projects.health', {});
     expect(h.items).toEqual([
-      { projectId: a.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false } },
-      { projectId: b.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: true } },
+      { projectId: a.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false }, trust: { state: 'untrusted' } },
+      { projectId: b.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: true }, trust: { state: 'untrusted' } },
     ]);
     repo.add(B, { identity: { name: 'Mùi', email: 'm@example.invalid' } });
     h = await env.call('projects.health', { projectId: b.id });
-    expect(h.items).toEqual([{ projectId: b.id, health: expect.objectContaining({ identityMissing: false }) }]);
+    expect(h.items).toEqual([{ projectId: b.id, health: expect.objectContaining({ identityMissing: false }), trust: { state: 'untrusted' } }]);
     expect((await env.call('projects.list', {})).items[1]?.project.identity).toEqual({ name: 'Mùi', email: 'm@example.invalid' });
     expect((await env.callError('projects.health', { projectId: MISSING })).code).toBe('not_found');
   });

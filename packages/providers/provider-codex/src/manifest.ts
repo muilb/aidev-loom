@@ -13,7 +13,8 @@ export const CODEX_MANIFEST: ProviderManifest = {
   auth: {
     methods: ['cli-login', 'env-key'],
     envKeys: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
-    loginHint: 'Chạy `codex login`, hoặc đặt OPENAI_API_KEY.',
+    loginHintKey: 'provider.codex.loginHint',
+    loginCommand: 'codex login',
   },
 };
 

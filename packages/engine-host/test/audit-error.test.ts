@@ -67,7 +67,7 @@ describe('engine-host — audit_unavailable qua API', () => {
     expect(viaEmit).toMatchObject({ ok: false, error: { code: 'audit_unavailable', reason: 'active_key_lost' } });
     expect(await engine.dispatch({ apiVersion: 1, id: 'p', kind: 'query', name: 'ping', input: {} })).toMatchObject({ ok: true });
     const fresh = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: null }, { id: 'k2', keyHex: '6b'.repeat(32) }] };
-    expect(engine.setKeyring(fresh, 'decrypt_failed')).toBe('ready');
+    expect(engine.setKeyring(fresh, 'decrypt_failed')).toBe('ok');
     expect(await write()).toMatchObject({ ok: false, error: { code: 'internal' } });
   });
 });

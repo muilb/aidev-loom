@@ -1,11 +1,12 @@
 // Bridge khoá audit của desktop (01 §4, F12 R12b, ADR-007, T-16-12): `window.aidev.audit.{state, rotateKey, resetKey}`.
 // Main làm việc với safeStorage (audit-keys.ts) rồi gửi keyring mới cho engine qua kênh điều khiển; engine ghi
 // `key_rotated` / `key_reset`. `state()` KHÔNG BAO GIỜ chứa vật liệu khoá (AC-12-36). Không import electron.
-import { type AuditKeyState, type AuditKeyring, ApiFailure, apiError } from '@aidev/contracts';
+import { type AuditKeyStatus, type AuditKeyring, ApiFailure, apiError } from '@aidev/contracts';
 import { type Cipher, type KeyFile, type KeyringLoad, addKey, loadKeyring } from './audit-keys.ts';
 import type { Log } from './log.ts';
 
-export type AuditStatus = 'ok' | 'no_safe_storage' | 'active_key_lost';
+/** Cùng bộ tên với kênh main ⇄ engine (01 §4). */
+export type AuditStatus = AuditKeyStatus;
 
 /** Kết quả `window.aidev.audit.state()` (01 §4). */
 export interface AuditState {
@@ -18,9 +19,9 @@ export interface AuditState {
 /** Phía engine mà bridge audit cần (EngineLink). */
 export interface EngineKeyPort {
   /** Trạng thái khoá engine báo gần nhất (`null` = chưa `ready`). */
-  audit(): AuditKeyState | null;
+  audit(): AuditKeyStatus | null;
   /** Gửi `MainControl keyring`, resolve với trạng thái engine báo lại. */
-  setKeyring(keyring: AuditKeyring | null, confirmReset?: string): Promise<AuditKeyState>;
+  setKeyring(keyring: AuditKeyring | null, confirmReset?: string): Promise<AuditKeyStatus>;
 }
 
 export interface AuditKeys {

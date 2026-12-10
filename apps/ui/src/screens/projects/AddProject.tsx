@@ -97,7 +97,7 @@ function TrustReview({ reg, onDone }: { reg: Registered; onDone(): void }) {
         </p>
       )}
       <div className="pj-row">
-        <button type="button" className="pj-primary" disabled={trust.isPending} onClick={() => trust.mutate({ projectId: reg.project.id, commandsHash: reg.trust.commandsHash }, { onSuccess: onDone })}>
+        <button type="button" className="pj-primary" disabled={trust.isPending} onClick={() => trust.mutate({ projectId: reg.project.id, configSha: reg.trust.configSha, commandsHash: reg.trust.commandsHash }, { onSuccess: onDone })}>
           {t('projects.review.trust')}
         </button>
         <button type="button" onClick={onDone}>

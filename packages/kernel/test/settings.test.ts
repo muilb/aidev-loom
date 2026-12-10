@@ -1,4 +1,4 @@
-import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, TREE_BUDGET_CAP } from '@aidev/contracts';
+import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, settingsView, TREE_BUDGET_CAP } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createSettingsStore, defaultLocale, defaultSettings, providerMaxConcurrent, registerSettingsHandlers,
@@ -34,7 +34,7 @@ describe('kernel/settings — mặc định (F12 R13, 02 §14.2)', () => {
 
   it('settings.get khi chưa lưu gì = mặc định theo ngôn ngữ hệ thống', async () => {
     setup(['ja-JP']);
-    expect(await env.call('settings.get', {})).toEqual(defaultSettings(['ja-JP']));
+    expect(await env.call('settings.get', {})).toEqual(settingsView(defaultSettings(['ja-JP'])));
   });
 });
 
@@ -102,5 +102,43 @@ describe('kernel/settings — settings.update', () => {
     expect(s.general.language).toBe('vi');
     expect(s.limits.maxParallel).toBe(2);
     expect(s.ui.lastScreen).toBe('memory');
+  });
+});
+
+describe('kernel/settings — agentDefaults và "Về mặc định" (F12 R6)', () => {
+  const custom = { chain: [{ provider: 'claude', model: 'haiku' }] };
+
+  it('AC-12-40 (engine): settings.get trả agentDefaults đủ vai trò; vai trò đã sửa = custom, còn lại = default', async () => {
+    setup();
+    const before = await env.call('settings.get', {});
+    expect(Object.values(before.agentRoleSources).every((s) => s === 'default')).toBe(true);
+    await env.call('settings.update', { agents: { roles: { reviewer: custom, planner: custom } } });
+    const s = await env.call('settings.get', {});
+    expect(s.agentRoleSources.reviewer).toBe('custom');
+    expect(s.agentRoleSources.planner).toBe('custom');
+    expect(s.agentRoleSources.implementer).toBe('default');
+    expect(s.agentDefaults.roles.reviewer).toEqual(before.agentDefaults.roles.reviewer);
+  });
+
+  it('AC-12-40 (engine): roles {reviewer: null} → reviewer về mặc định (trùng agentDefaults), planner giữ nguyên', async () => {
+    setup();
+    await env.call('settings.update', { agents: { roles: { reviewer: custom, planner: custom } } });
+    await env.call('settings.update', { agents: { roles: { reviewer: null } } });
+    const s = await env.call('settings.get', {});
+    expect(s.agentRoleSources.reviewer).toBe('default');
+    expect(s.agents.roles.reviewer).toBeUndefined();
+    expect(s.agents.roles.planner).toEqual(custom);
+    // khởi động lại vẫn giữ
+    const stored = createSettingsStore(env.services, { systemLocales: ['vi-VN'] }).get();
+    expect(settingsView(stored).agentRoleSources).toMatchObject({ reviewer: 'default', planner: 'custom' });
+  });
+
+  it('vai trò vắng trong patch → giữ nguyên; null cho vai trò chưa sửa → không lỗi; chuỗi rỗng → invalid_input', async () => {
+    setup();
+    await env.call('settings.update', { agents: { roles: { assistant: custom } } });
+    await env.call('settings.update', { agents: { roles: { implementer: null } } });
+    expect((await env.call('settings.get', {})).agents.roles).toEqual({ assistant: custom });
+    expect((await env.callError('settings.update', { agents: { roles: { assistant: { chain: [] } } } })).code).toBe('invalid_input');
+    expect((await env.call('settings.get', {})).agents.roles).toEqual({ assistant: custom });
   });
 });
