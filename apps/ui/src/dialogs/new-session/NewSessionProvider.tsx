@@ -2,7 +2,7 @@
 // màn Sessions / Workflows: "Chạy workflow…" chọn sẵn workflow). Một hộp thoại cho cả cửa sổ.
 //
 //   <NewSessionDialogProvider onCreated={(s) => openSession(s.id)}> … </NewSessionDialogProvider>
-//   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat' });
+//   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat', request: 'điền sẵn' });
 import type { SessionDetail } from '@aidev/contracts';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
@@ -12,6 +12,8 @@ export interface OpenNewSessionOptions {
   projectId?: string | null;
   /** Chọn sẵn workflow; vắng → workflow dùng lần trước trong project (AC-02-09). */
   workflowId?: string;
+  /** Điền sẵn ô yêu cầu (F04 R7: chuyển tin chat thành session). */
+  request?: string;
 }
 
 export interface NewSessionDialogApi {
@@ -22,7 +24,14 @@ export interface NewSessionDialogApi {
 
 const Ctx = createContext<NewSessionDialogApi | null>(null);
 
-export function NewSessionDialogProvider({ children, onCreated }: { children: ReactNode; onCreated?(session: SessionDetail): void }) {
+export interface NewSessionDialogProviderProps {
+  children: ReactNode;
+  onCreated?(session: SessionDetail): void;
+  /** Lỗi `audit_unavailable` → mở Settings › Bảo mật (F12 R12b). */
+  onOpenSecurity?(): void;
+}
+
+export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity }: NewSessionDialogProviderProps) {
   const [state, setState] = useState<{ open: boolean; opts: OpenNewSessionOptions; n: number }>({ open: false, opts: {}, n: 0 });
   const open = useCallback((opts: OpenNewSessionOptions = {}) => setState((s) => ({ open: true, opts, n: s.n + 1 })), []);
   const close = useCallback(() => setState((s) => ({ ...s, open: false })), []);
@@ -37,7 +46,9 @@ export function NewSessionDialogProvider({ children, onCreated }: { children: Re
         onOpenChange={(o) => (o ? undefined : close())}
         {...(state.opts.projectId === undefined ? {} : { projectId: state.opts.projectId })}
         {...(state.opts.workflowId === undefined ? {} : { workflowId: state.opts.workflowId })}
+        {...(state.opts.request === undefined ? {} : { request: state.opts.request })}
         {...(onCreated ? { onCreated } : {})}
+        {...(onOpenSecurity ? { onOpenSecurity } : {})}
       />
     </Ctx.Provider>
   );
