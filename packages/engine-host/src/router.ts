@@ -5,7 +5,7 @@ import {
   RequestIdSchema, type Topic, TopicSchema, apiEndpoint, apiError, apiKind, hasForeignApiVersion, redactSecrets,
   topicEventSchema, zodFieldErrors,
 } from '@aidev/contracts';
-import type { ApiHandler, KernelRouter, KernelServices } from '@aidev/kernel';
+import { type ApiHandler, auditApiError, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createPushBatcher, type PushBatcher, type PushTimers, REAL_TIMERS } from './push.ts';
 
 /** Kênh của một client (MessagePort tới main, stdio của CLI…). */
@@ -68,6 +68,9 @@ async function callHandler(handlers: Map<string, AnyHandler>, onError: (e: unkno
     out = await handler(input.data as never, { requestId: req.id });
   } catch (err) {
     if (err instanceof ApiFailure) return { ok: false, error: err.error };
+    // Không ghi được event audit (F13 R4b) → audit_unavailable kèm reason (02 §13).
+    const audit = auditApiError(err);
+    if (audit) return { ok: false, error: audit };
     onError(err);
     return fail('internal', 'Lỗi nội bộ của engine');
   }
