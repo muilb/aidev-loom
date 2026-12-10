@@ -1,0 +1,116 @@
+/* Cây session (F01 §5). Màu chỉ từ CSS variables; trạng thái phân biệt bằng ký hiệu (NFR-09, AC-01-12). */
+.st-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+.st-canvas {
+  position: relative;
+  width: 100%;
+}
+
+.st-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding-right: var(--space-2);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.st-level-1 {
+  padding-left: var(--space-2);
+}
+
+.st-level-2 {
+  padding-left: calc(var(--space-2) + 14px);
+}
+
+.st-level-3 {
+  padding-left: calc(var(--space-2) + 28px);
+  font-size: 13px;
+}
+
+.st-row:hover {
+  background: var(--surface);
+}
+
+.st-row[aria-selected='true'] {
+  background: var(--surface-raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.st-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.st-session,
+.st-project {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.st-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.st-project-row {
+  font-weight: 600;
+}
+
+.st-child-dot {
+  margin-left: auto;
+  color: var(--warning);
+  font-size: 10px;
+}
+
+.st-badge {
+  color: var(--warning);
+}
+
+.st-count {
+  color: var(--fg-muted);
+}
+
+.st-more,
+.st-add {
+  color: var(--accent);
+}
+
+.st-hover-actions {
+  margin-left: auto;
+  display: none;
+  gap: 2px;
+}
+
+.st-row:hover .st-hover-actions,
+.st-row:focus-within .st-hover-actions,
+.st-row:focus .st-hover-actions {
+  display: inline-flex;
+}
+
+.st-hover-actions button {
+  background: none;
+  border: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.st-hover-actions button:hover {
+  color: var(--fg);
+  background: var(--surface-raised);
+}
+
