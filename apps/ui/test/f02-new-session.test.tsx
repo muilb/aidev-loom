@@ -50,16 +50,16 @@ function setup(opts: FakeNewSessionOptions & { projects?: ReturnType<typeof defa
   return { engine, settings, ns, i18n, wrap, user: userEvent.setup() };
 }
 
-function Opener({ projectId, workflowId }: { projectId?: string | null; workflowId?: string }) {
+function Opener({ projectId, workflowId, request }: { projectId?: string | null; workflowId?: string; request?: string }) {
   const { open } = useNewSessionDialog();
   return (
-    <button type="button" onClick={() => open({ ...(projectId === undefined ? {} : { projectId }), ...(workflowId ? { workflowId } : {}) })}>
+    <button type="button" onClick={() => open({ ...(projectId === undefined ? {} : { projectId }), ...(workflowId ? { workflowId } : {}), ...(request === undefined ? {} : { request }) })}>
       open
     </button>
   );
 }
 
-async function openDialog(env: ReturnType<typeof setup>, props: { projectId?: string | null; workflowId?: string } = {}, onCreated = vi.fn()) {
+async function openDialog(env: ReturnType<typeof setup>, props: { projectId?: string | null; workflowId?: string; request?: string } = {}, onCreated = vi.fn()) {
   render(
     env.wrap(
       <NewSessionDialogProvider onCreated={onCreated}>
@@ -195,6 +195,15 @@ describe('NewSessionDialog (T-02-03)', () => {
     el.setSelectionRange(el.value.length, el.value.length);
     await env.user.keyboard('{ArrowDown}');
     expect((requestBox() as HTMLTextAreaElement).value).toBe('gần nhất');
+  });
+
+  it('F04 R7: open({ request }) điền sẵn ô yêu cầu; sửa được trước khi tạo', async () => {
+    const env = setup();
+    await openDialog(env, { projectId: FAKE_PROJECT_IDS.webShop, workflowId: 'explain', request: 'Giải thích module auth' });
+    expect((requestBox() as HTMLTextAreaElement).value).toBe('Giải thích module auth');
+    await env.user.type(requestBox(), ' kỹ hơn');
+    await env.user.click(startButton());
+    await waitFor(() => expect(createCalls(env)[0]?.input).toMatchObject({ workflowId: 'explain', request: 'Giải thích module auth kỹ hơn' }));
   });
 
   it('F02 R6: vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do', async () => {

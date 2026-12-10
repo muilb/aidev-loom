@@ -1,10 +1,11 @@
 // Màn Projects (F12 §4.1, §5; T-12-06): danh sách + badge (R22), thêm project (R1, R2), chi tiết theo tab (R23).
-// Mở từ chỗ khác (R24: ⚠ / ⚙ trên thư mục project trong cây, thanh trạng thái) bằng prop `projectId` + `tab`;
-// khi không truyền, mở project / tab lần trước (`settings.ui.projects`).
+// Gắn khung (F16): project đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.projects`); tab =
+// `useScreenExtra('projects')`; danh sách vào sidebar của màn (F16 R2). Mở từ chỗ khác (R24: ⚠ / ⚙ trong cây,
+// thanh trạng thái) bằng `navigate('projects', projectId)`. Màn KHÔNG tự ghi `ui.projects`.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
-import { useSettings, useUpdateSettings } from '../settings/hooks.ts';
+import { ScreenSidebar, useScreenExtra, useScreenLocation } from '../../shell/context.tsx';
 import { AddProject } from './AddProject.tsx';
 import { useProjects } from './hooks.ts';
 import type { ProjectTab } from './model.ts';
@@ -13,8 +14,6 @@ import { ProjectList } from './ProjectList.tsx';
 import './projects.css';
 
 export interface ProjectsScreenProps {
-  projectId?: string;
-  tab?: ProjectTab;
   /** Hộp thoại chọn thư mục; mặc định bridge desktop `window.aidev.dialog.pickFolder` (README phase1 Q7). */
   pickFolder?: () => Promise<string | null>;
 }
@@ -24,24 +23,21 @@ function defaultPicker(): (() => Promise<string | null>) | undefined {
   return dialog ? () => dialog.pickFolder() : undefined;
 }
 
-export default function ProjectsScreen({ projectId: openId, tab: openTab, pickFolder = defaultPicker() }: ProjectsScreenProps = {}) {
+export default function ProjectsScreen({ pickFolder = defaultPicker() }: ProjectsScreenProps = {}) {
   const { t } = useTranslation('f12');
   const projects = useProjects();
-  const settings = useSettings();
-  const update = useUpdateSettings();
-  const [sel, setSel] = useState<{ projectId: string | null; tab: ProjectTab } | null>(openId ? { projectId: openId, tab: openTab ?? 'overview' } : null);
+  const [projectId, setProjectId] = useScreenLocation();
+  const [extra, setExtra] = useScreenExtra('projects');
   const [adding, setAdding] = useState(false);
 
   const items = projects.data?.items ?? [];
-  const saved = settings.data?.ui.projects;
-  const current = sel ?? (saved ? { projectId: saved.projectId, tab: saved.tab } : { projectId: null, tab: 'overview' as ProjectTab });
-  const project = items.find((i) => i.project.id === current.projectId)?.project ?? items[0]?.project ?? null;
+  const tab: ProjectTab = extra.tab ?? 'overview';
+  const project = items.find((i) => i.project.id === projectId)?.project ?? items[0]?.project ?? null;
 
-  function select(projectId: string | null, tab: ProjectTab = 'overview') {
-    setSel({ projectId, tab });
+  function select(id: string | null, next: ProjectTab = 'overview') {
     setAdding(false);
-    // Nhớ project / tab cho lần mở sau (F16 §6 `ui.projects`); lỗi lưu không chặn điều hướng.
-    update.mutate({ ui: { projects: { projectId, tab } } });
+    setProjectId(id);
+    setExtra({ tab: next });
   }
 
   return (
@@ -50,7 +46,9 @@ export default function ProjectsScreen({ projectId: openId, tab: openTab, pickFo
         {t('f16:screen.projects')}
       </h1>
       <div className="pj-layout">
-        <ProjectList items={items} selectedId={adding ? null : (project?.id ?? null)} onSelect={(id, tab) => select(id, tab)} onAdd={() => setAdding(true)} />
+        <ScreenSidebar>
+          <ProjectList items={items} selectedId={adding ? null : (project?.id ?? null)} onSelect={(id, next) => select(id, next)} onAdd={() => setAdding(true)} />
+        </ScreenSidebar>
         <div className="pj-main">
           {projects.isError ? (
             <p className="pj-error" role="alert">
@@ -61,7 +59,7 @@ export default function ProjectsScreen({ projectId: openId, tab: openTab, pickFo
           ) : projects.isPending ? (
             <p role="status">{t('common:status.loading')}</p>
           ) : project ? (
-            <ProjectDetail project={project} tab={current.tab} onTabChange={(tab) => select(project.id, tab)} onRemoved={() => select(null)} />
+            <ProjectDetail project={project} tab={tab} onTabChange={(next) => setExtra({ tab: next })} onRemoved={() => select(null)} />
           ) : (
             <p className="pj-hint">{t('projects.none')}</p>
           )}
