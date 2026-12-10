@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AuditKeyringSchema, DomainEventViewSchema, EventActorSchema } from '../src/index.ts';
+import {
+  API_ERROR_CODES, ApiErrorSchema, AuditKeyringSchema, auditUnavailableReason, DomainEventViewSchema, EventActorSchema,
+} from '../src/index.ts';
 
 const KEY = 'ab'.repeat(32);
 
@@ -29,5 +31,22 @@ describe('keyring audit (ADR-007)', () => {
     expect(AuditKeyringSchema.safeParse({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: KEY }, { id: 'k1', keyHex: KEY }] }).success).toBe(false);
     expect(AuditKeyringSchema.safeParse({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: 'zz' }] }).success).toBe(false);
     expect(AuditKeyringSchema.safeParse({ activeKeyId: 'k1', keys: [] }).success).toBe(false);
+  });
+});
+
+describe('lỗi API audit_unavailable (02 §13, F13 R4b)', () => {
+  it('AC-13-09: audit_unavailable bắt buộc reason no_safe_storage | active_key_lost; trạng thái khoá ánh xạ sang reason', () => {
+    const base = { code: 'audit_unavailable', message: 'x' };
+    expect(ApiErrorSchema.safeParse({ ...base, reason: 'no_safe_storage' }).success).toBe(true);
+    expect(ApiErrorSchema.safeParse({ ...base, reason: 'active_key_lost' }).success).toBe(true);
+    expect(ApiErrorSchema.safeParse(base).success).toBe(false);
+    expect(ApiErrorSchema.safeParse({ ...base, reason: 'api_version' }).success).toBe(false);
+    expect(auditUnavailableReason('unavailable')).toBe('no_safe_storage');
+  });
+
+  it('AC-13-11: active_key_lost → reason active_key_lost; ready → null', () => {
+    expect(auditUnavailableReason('active_key_lost')).toBe('active_key_lost');
+    expect(auditUnavailableReason('ready')).toBeNull();
+    expect(API_ERROR_CODES).toContain('audit_unavailable');
   });
 });
