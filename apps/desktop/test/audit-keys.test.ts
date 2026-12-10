@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { AuditKeyStatus, AuditKeyring } from '@aidev/contracts';
 import { DESKTOP_KEYRING_FILE, startEngine } from '@aidev/engine-host';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type AuditState, type EngineKeyPort, UNREADABLE_RING, openAuditKeys } from '../src/main/audit.ts';
+import { type AuditState, type EngineKeyPort, RESET_REASON_MAX, UNREADABLE_RING, openAuditKeys } from '../src/main/audit.ts';
 import { type Cipher, KEY_FILE, loadKeyring, readKeyFile } from '../src/main/audit-keys.ts';
 import { handleBridge, installBridge } from '../src/main/bridge.ts';
 import { engineEnv } from '../src/main/engine-env.ts';
@@ -189,7 +189,7 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
     expect(file !== null && file !== 'unreadable' && file.keys[0]?.retiredAt).toBeTruthy();
   });
 
-  it('T-16-12: resetKey chỉ khi active_key_lost; lý do phải là mã ngắn; rotateKey bị từ chối khi mất khoá', async () => {
+  it('AC-12-42: resetKey chỉ khi active_key_lost; lý do là văn bản tự do (không rỗng sau trim, ≤ 500), gửi nguyên văn; rotateKey bị từ chối khi mất khoá', async () => {
     const home = tmpHome();
     await loadKeyring(home, fakeCipher('u1').cipher);
     const keys = await openAuditKeys({ home, cipher: fakeCipher('u2').cipher, log: noLog });
@@ -197,11 +197,15 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
     keys.connect(eng.port);
     expect(keys.state().status).toBe('active_key_lost');
     await expect(keys.rotateKey()).rejects.toMatchObject({ error: { code: 'conflict', reason: 'audit_state' } });
-    await expect(keys.resetKey('Tôi đồng ý')).rejects.toMatchObject({ error: { code: 'invalid_input' } });
-    const st = await keys.resetKey('machine_changed');
+    for (const bad of ['', '   \n\t ', 'x'.repeat(RESET_REASON_MAX + 1), 42, null, undefined, { reason: 'x' }]) {
+      await expect(keys.resetKey(bad)).rejects.toMatchObject({ error: { code: 'invalid_input', reason: 'reset_reason' } });
+    }
+    expect(eng.got).toHaveLength(0);
+    const reason = '  Cài lại Windows, mất khoá cũ — tôi đồng ý tạo khoá mới.\n';
+    const st = await keys.resetKey(reason);
     expect(st).toMatchObject({ status: 'ok', keyCount: 2 });
     expect(eng.got).toHaveLength(1);
-    expect(eng.got[0]?.confirmReset).toBe('machine_changed');
+    expect(eng.got[0]?.confirmReset).toBe(reason);
     expect(eng.got[0]?.keyring?.keys[0]?.keyHex).toBeNull();
     await expect(keys.resetKey('again')).rejects.toMatchObject({ error: { code: 'conflict' } });
   });
@@ -284,6 +288,32 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
 });
 
 describe('T-16-12 — keyring tới engine-host thật: key_rotated / key_reset trong chuỗi', () => {
+  it('AC-13-15: chưa có event nào, audit.rotateKey → không lỗi; key_rotated là event đầu tiên (hash_prev = 0…0)', async () => {
+    const home = tmpHome();
+    const keys = await openAuditKeys({ home, cipher: fakeCipher('u1').cipher, log: noLog });
+    const engine = startEngine({ aidevHome: home, dbFile: ':memory:', keyring: keys.initialKeyring });
+    try {
+      keys.connect({ audit: () => engine.audit(), setKeyring: async (k, r) => engine.setKeyring(k, r) });
+      const k1 = keys.state().activeKeyId;
+      const count = () => engine.services.db.prepare('SELECT COUNT(*) AS n FROM events').get<{ n: number }>()?.n;
+      expect(count()).toBe(0);
+      const st = await keys.rotateKey();
+      expect(st).toMatchObject({ status: 'ok', keyCount: 2 });
+      expect(engine.audit()).toBe('ok');
+      const rows = engine.services.db
+        .prepare('SELECT id, type, key_id AS keyId, hash_prev AS hashPrev, payload_json AS payload FROM events ORDER BY id')
+        .all<{ id: number; type: string; keyId: string; hashPrev: string; payload: string }>();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ id: 1, type: 'key_rotated', keyId: k1, hashPrev: '0'.repeat(64) });
+      expect(JSON.parse(rows[0]?.payload ?? '{}')).toMatchObject({ fromKeyId: k1, toKeyId: st.activeKeyId });
+      // Event sau đó ký bằng khoá mới.
+      engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user' }));
+      expect(engine.services.db.prepare('SELECT key_id AS keyId FROM events WHERE id = 2').get<{ keyId: string }>()?.keyId).toBe(st.activeKeyId);
+    } finally {
+      engine.close();
+    }
+  });
+
   it('INV-03: keyring lúc khởi động → engine ready, ghi event có MAC; xoay → key_rotated; mất khoá + reset → key_reset', async () => {
     const home = tmpHome();
     const keys = await openAuditKeys({ home, cipher: fakeCipher('u1').cipher, log: noLog });
@@ -310,11 +340,17 @@ describe('T-16-12 — keyring tới engine-host thật: key_rotated / key_reset 
       lostKeys.connect({ audit: () => engine2.audit(), setKeyring: async (k, r) => engine2.setKeyring(k, r) });
       expect(engine2.audit()).toBe('active_key_lost');
       expect(lostKeys.state().status).toBe('active_key_lost');
-      const st = await lostKeys.resetKey('user_confirmed');
+      // AC-12-42: lý do tự do (500 ký tự, có dấu) ghi nguyên văn vào key_reset.reason.
+      const reason = `Máy mới — ${'á'.repeat(RESET_REASON_MAX - 10)}`;
+      expect(reason).toHaveLength(RESET_REASON_MAX);
+      const st = await lostKeys.resetKey(reason);
       expect(st.status).toBe('ok');
       expect(engine2.audit()).toBe('ok');
-      const last = engine2.services.db.prepare('SELECT type, key_id AS keyId FROM events ORDER BY id DESC LIMIT 1').get<{ type: string; keyId: string }>();
-      expect(last).toEqual({ type: 'key_reset', keyId: st.activeKeyId });
+      const last = engine2.services.db
+        .prepare('SELECT type, key_id AS keyId, payload_json AS payload FROM events ORDER BY id DESC LIMIT 1')
+        .get<{ type: string; keyId: string; payload: string }>();
+      expect(last).toMatchObject({ type: 'key_reset', keyId: st.activeKeyId });
+      expect((JSON.parse(last?.payload ?? '{}') as { reason?: string }).reason).toBe(reason);
     } finally {
       engine2.close();
     }

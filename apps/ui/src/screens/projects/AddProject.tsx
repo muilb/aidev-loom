@@ -1,10 +1,11 @@
 // Thêm project (F12 R1, R2): chọn thư mục (hộp thoại OS qua bridge desktop, README phase1 Q7) → `project.register`
-// → màn xác nhận: cảnh báo, cấu hình đọc từ commit cấu hình, toàn bộ lệnh sẽ chạy trên máy → "Tin cậy project này".
+// → màn xác nhận: cảnh báo + màn tin cậy (`TrustPanel`: `project.trustInfo`, toàn bộ lệnh) → "Tin cậy" hoặc "Để sau".
 import type { ApiError, ApiOutput } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { useProjectCommand } from './hooks.ts';
+import { TrustPanel } from './TrustPanel.tsx';
 
 type Registered = ApiOutput<'project.register'>;
 
@@ -60,10 +61,9 @@ function PickStep({ pickFolder, onPath, onCancel, busy }: { pickFolder: AddProje
   );
 }
 
+/** Bước tin cậy lúc thêm (R2): cảnh báo đăng ký (R1) + màn tin cậy đọc `project.trustInfo`; "Để sau" → `untrusted`. */
 function TrustReview({ reg, onDone }: { reg: Registered; onDone(): void }) {
   const { t } = useTranslation('f12');
-  const trust = useProjectCommand('project.trust');
-  const { commands, files } = reg.trust;
   return (
     <div className="pj-review">
       <h3>{t('projects.review.title', { name: reg.project.name })}</h3>
@@ -74,36 +74,7 @@ function TrustReview({ reg, onDone }: { reg: Registered; onDone(): void }) {
           ))}
         </ul>
       )}
-      <h4>{t('projects.review.config')}</h4>
-      {files.length === 0 ? <p className="pj-hint">{t('projects.review.noConfig')}</p> : <ul>{files.map((f) => <li key={f}><code>{f}</code></li>)}</ul>}
-      <h4>{t('projects.review.commands')}</h4>
-      {commands.length === 0 ? (
-        <p className="pj-hint">{t('projects.review.noCommands')}</p>
-      ) : (
-        <>
-          <p className="pj-warn">{t('projects.review.commandsWarn')}</p>
-          <ul className="pj-commands">
-            {commands.map((c) => (
-              <li key={`${c.kind}:${c.name}`}>
-                {t(`projects.review.kind.${c.kind}`, { name: c.name })} <code>{c.run}</code> <span className="pj-hint">{c.file}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {trust.isError && (
-        <p className="pj-error" role="alert">
-          {t('projects.register.failed', { code: toApiError(trust.error).code })}
-        </p>
-      )}
-      <div className="pj-row">
-        <button type="button" className="pj-primary" disabled={trust.isPending} onClick={() => trust.mutate({ projectId: reg.project.id, configSha: reg.trust.configSha, commandsHash: reg.trust.commandsHash }, { onSuccess: onDone })}>
-          {t('projects.review.trust')}
-        </button>
-        <button type="button" onClick={onDone}>
-          {t('projects.review.later')}
-        </button>
-      </div>
+      <TrustPanel projectId={reg.project.id} onDone={onDone} secondary={{ label: t('projects.review.later'), onClick: onDone }} />
     </div>
   );
 }
