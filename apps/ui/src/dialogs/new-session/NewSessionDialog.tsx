@@ -1,0 +1,122 @@
+// Hộp thoại Session mới — Phase 1 (F02 R1–R3, R5, R6, R8, R9, R11; T-02-03).
+// Phase 1: ô yêu cầu, chọn workflow (lọc), project, Xem trước, phím (Ctrl+Enter / Enter với chat), tiêu đề mặc định,
+// lịch sử `↑`, workflow mặc định theo project (AC-02-09). Form tham số (R4), base (R7), budget (R6b), Jev (R10): Phase 2+.
+// Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
+import { defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type SessionDetail } from '@aidev/contracts';
+import { Dialog } from 'radix-ui';
+import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toApiError } from '../../engine/transport.ts';
+import { DIALOG_SCOPES, ProjectSelect, RequestField, WorkflowPicker } from './fields.tsx';
+import { useCreateSession, useNewSessionData, useRequestHistory } from './hooks.ts';
+import { CHAT_WORKFLOW_ID, blockReason, isExplained, type BlockReason } from './model.ts';
+import { PreviewPanel } from './PreviewPanel.tsx';
+import './new-session.css';
+
+export interface NewSessionDialogProps {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** Project mặc định = project đang chọn ở sidebar (F02 R1); vắng → `settings.ui.selectedProjectId`. */
+  projectId?: string | null;
+  /** Chọn sẵn workflow (ví dụ "Chạy workflow…"); vắng → workflow dùng lần trước trong project (R3). */
+  workflowId?: string;
+  /** Tạo xong (R8): nơi gọi mở session (F03) và chọn trong sidebar. */
+  onCreated?(session: SessionDetail): void;
+}
+
+export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDialogProps) {
+  const { t } = useTranslation('f02');
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="ns-overlay" />
+        <Dialog.Content className="ns-dialog" aria-describedby={undefined}>
+          <Dialog.Title className="ns-title">{t('dialog.title')}</Dialog.Title>
+          <NewSessionForm {...rest} onClose={() => onOpenChange(false)} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Actions({ id, blocked, roles, isChat, serverError, onCancel }: { id: string; blocked: BlockReason | null; roles: string; isChat: boolean; serverError: ApiError | null; onCancel(): void }) {
+  const { t } = useTranslation('f02');
+  const explained = isExplained(blocked);
+  const params = Object.entries(serverError?.fieldErrors ?? {}).filter(([k]) => k.startsWith('params'));
+  return (
+    <div className="ns-actions">
+      {serverError && (!serverError.fieldErrors || params.length > 0) && (
+        <p className="ns-error ns-blocked" role="alert">
+          {params.length > 0
+            ? params.map(([k, code]) => t('field.param', { name: k.replace(/^params\.?/, ''), error: t(`field.${code}`, { defaultValue: t('field.invalid') }) })).join(' ')
+            : t('error.create', { code: serverError.code })}
+        </p>
+      )}
+      {explained && (
+        <p id={id} className="ns-hint ns-blocked">
+          {t(`blocked.${blocked}`, { roles })}
+        </p>
+      )}
+      <button type="button" onClick={onCancel}>
+        {t('actions.cancel')}
+      </button>
+      {/* aria-disabled thay cho disabled: nút vẫn nhận focus và đọc được lý do (NFR-09). */}
+      <button type="submit" className="ns-start" aria-disabled={blocked !== null} aria-describedby={explained ? id : undefined} aria-keyshortcuts={isChat ? 'Enter Control+Enter' : 'Control+Enter'}>
+        {t('actions.start')} <kbd>{isChat ? t('actions.startKeyChat') : t('actions.startKey')}</kbd>
+      </button>
+    </div>
+  );
+}
+
+type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange'> & { onClose(): void };
+
+function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, onCreated, onClose }: FormProps) {
+  const ids = useId();
+  const d = useNewSessionData(projectProp, workflowProp);
+  const history = useRequestHistory();
+  const [request, setRequest] = useState('');
+  const [title, setTitle] = useState('');
+  const [attempted, setAttempted] = useState(false);
+  const { t } = useTranslation('f02');
+  const { create, pending, error } = useCreateSession((session, a) => {
+    if (a.request) history.remember(a.request);
+    onCreated?.(session);
+    onClose();
+  });
+
+  const wf = d.workflow;
+  const mode = wf?.input.request ?? 'optional';
+  const v = wf ? validateSessionInput(wf, { request: mode === 'none' ? null : request, params: {} }) : null;
+  const unresolved = d.preview.data?.agents.filter((a) => a.selected === null) ?? [];
+  const blocked = blockReason({ loading: d.loading, workflow: wf, project: d.project, projectId: d.projectId, valid: v?.ok === true, previewPending: d.preview.isPending, unresolved, creating: pending });
+  // Lỗi "bắt buộc" chỉ hiện sau khi người dùng đã gõ hoặc bấm gửi, tránh đỏ ngay khi mở.
+  const localErr = v && !v.ok ? v.fieldErrors['request'] : undefined;
+  const requestError = error?.fieldErrors?.['request'] ?? (localErr && (attempted || request !== '' || localErr !== 'required') ? localErr : undefined);
+
+  function submit() {
+    setAttempted(true);
+    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, lastWorkflow: d.settings.data?.ui.lastWorkflow ?? {} });
+  }
+  function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    if (!e.nativeEvent.isComposing && findShortcut(e, DIALOG_SCOPES)?.id === 'newSession.start') {
+      e.preventDefault();
+      submit();
+    }
+  }
+
+  return (
+    <form className="ns-form" noValidate onKeyDown={onKeyDown} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
+      <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} onChange={d.setProjectId} />
+      {mode !== 'none' && (
+        <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={wf?.id === CHAT_WORKFLOW_ID} error={requestError} history={history} onSubmit={submit} />
+      )}
+      <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} />
+      <div className="ns-field">
+        <label htmlFor={`${ids}-title`}>{t('title.label')}</label>
+        <input id={`${ids}-title`} type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, {}) : ''} onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      <PreviewPanel preview={d.preview.data} pending={d.preview.isPending} errorCode={d.preview.isError ? toApiError(d.preview.error).code : undefined} />
+      <Actions id={`${ids}-blocked`} blocked={blocked} roles={unresolved.map((a) => a.role).join(', ')} isChat={wf?.id === CHAT_WORKFLOW_ID} serverError={error?.fieldErrors?.['request'] ? null : error} onCancel={onClose} />
+    </form>
+  );
+}

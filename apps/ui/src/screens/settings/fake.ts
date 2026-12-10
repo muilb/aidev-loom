@@ -1,0 +1,64 @@
+// Dữ liệu giả cho `settings.get` / `settings.update` (engine giả, README phase1 §4: UI làm trên engine giả tới M2).
+// Giá trị mặc định theo 02 §12, §14.2 (Q4). Engine thật (T-12-03) là nguồn chuẩn; đây chỉ để dev / test UI.
+import {
+  APP_BUDGET_CAP,
+  AppSettingsSchema,
+  DEFAULT_CHAT_BUDGET,
+  SCHEDULER_LIMITS,
+  TREE_BUDGET_CAP,
+  type AppSettings,
+  type SettingsPatch,
+} from '@aidev/contracts';
+import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
+
+/** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
+type FakeHandlers = { [N in ApiName]: (input: ApiParsedInput<N>) => ApiOutput<N> };
+
+export function defaultFakeSettings(language: AppSettings['general']['language'] = 'vi'): AppSettings {
+  return AppSettingsSchema.parse({
+    general: { language, theme: 'system', notifications: true, iconLabels: false, closeAction: 'tray' },
+    limits: { maxParallel: SCHEDULER_LIMITS.defaultMaxParallel, maxPerProject: SCHEDULER_LIMITS.defaultMaxPerProject, providers: {} },
+    budget: { chat: { ...DEFAULT_CHAT_BUDGET }, session: { ...APP_BUDGET_CAP }, tree: { ...TREE_BUDGET_CAP } },
+    agents: { roles: {} },
+    security: { readScope: 'worktree' },
+    ui: {
+      lastScreen: 'sessions',
+      selectedProjectId: null,
+      sidebar: {},
+      collapsedProjects: [],
+      sessions: { view: 'empty', openSessionId: null },
+      projects: { projectId: null, tab: 'overview' },
+      settings: { category: 'general' },
+      lastWorkflow: {},
+    },
+  });
+}
+
+/** Gộp patch như engine: mỗi nhóm gộp nông theo khoá (khoá vắng giữ nguyên). */
+export function applySettingsPatch(cur: AppSettings, patch: SettingsPatch): AppSettings {
+  const next = structuredClone(cur);
+  for (const group of ['general', 'limits', 'agents', 'security', 'ui'] as const) {
+    const p = patch[group];
+    if (p) Object.assign(next[group], p);
+  }
+  return AppSettingsSchema.parse(next);
+}
+
+export interface FakeSettingsStore {
+  current(): AppSettings;
+  handlers: Pick<FakeHandlers, 'settings.get' | 'settings.update'>;
+}
+
+export function createFakeSettings(initial: AppSettings = defaultFakeSettings()): FakeSettingsStore {
+  let state = initial;
+  return {
+    current: () => state,
+    handlers: {
+      'settings.get': () => state,
+      'settings.update': (patch) => {
+        state = applySettingsPatch(state, patch);
+        return state;
+      },
+    },
+  };
+}
