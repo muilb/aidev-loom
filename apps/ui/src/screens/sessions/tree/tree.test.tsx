@@ -114,7 +114,7 @@ describe('cây session (T-01-02)', () => {
     expect(el.querySelector('[title]')?.getAttribute('title')).toContain('Chờ slot (2/2 đang chạy)');
   });
 
-  it('AC-01-09 (UI): 1 000 session chỉ dựng phần đang thấy (ảo hoá)', () => {
+  it('NFR-02 (F01 ảo hoá cây): 1 000 session chỉ dựng phần đang thấy (ảo hoá)', () => {
     const loose = Array.from({ length: 50 }, (_, i) => fakeNode(i + 1, { childCount: 19, children: Array.from({ length: 19 }, (_, j) => fakeNode(1000 + i * 20 + j, { seq: j + 1 })) }));
     renderTree(fakeTree({ loose }));
     expect(screen.getAllByRole('treeitem').length).toBeLessThan(80);
