@@ -7,6 +7,7 @@ import { NewSessionShellBinding } from '../dialogs/new-session/ShellBinding.tsx'
 import { getScreen, type ScreenId } from '../screens/registry.ts';
 import { ScreenScope, ShellContext } from './context.tsx';
 import { AuditKeyBanner } from './audit/AuditKeyBanner.tsx';
+import { AuditKeyProvider } from './audit/AuditKeyProvider.tsx';
 import { IconBar } from './IconBar.tsx';
 import { InterruptedBanner } from './InterruptedBanner.tsx';
 import { useLayoutMode } from './layout-mode.ts';
@@ -62,44 +63,47 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
 
   return (
     <ShellContext.Provider value={api}>
-      {/* Hộp thoại Session mới (F02, luồng D): lệnh `session.new` (Ctrl+N, nút + của sidebar); màn mở bằng `useNewSessionDialog()`. */}
-      <NewSessionShellBinding>
-        <Tooltip.Provider delayDuration={400}>
-          <div ref={rootRef} className="shell" data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'}>
-            <IconBar showLabels={showIconLabels} />
-            <aside
-              id={SIDEBAR_ID}
-              className="shell-sidebar"
-              aria-label={t(active.labelKey)}
-              data-region="sidebar"
-              tabIndex={-1}
-              hidden={!shown}
-              style={{ width: sidebar.width }}
-              onKeyDown={onSidebarKey}
-            >
-              <div className="shell-sidebar-title" aria-hidden="true">
-                {t(active.labelKey)}
-              </div>
-              {state.visited.map((id) => (
-                <div key={id} ref={targets.ref(id)} className="shell-sidebar-content" hidden={id !== state.active} data-screen={id} />
-              ))}
-            </aside>
-            {shown && !overlay ? (
-              <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
-            ) : null}
-            <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={closeOverlay}>
-              <AuditKeyBanner />
-              <InterruptedBanner />
-              {state.visited.map((id) => (
-                <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
-              ))}
-            </main>
-            <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
-              <StatusBar />
-            </footer>
-          </div>
-        </Tooltip.Provider>
-      </NewSessionShellBinding>
+      {/* Khoá audit (F12 R12b): banner + Settings › Bảo mật dùng chung một hộp "Tạo khoá mới" (useAuditKeyReset). */}
+      <AuditKeyProvider>
+        {/* Hộp thoại Session mới (F02, luồng D): lệnh `session.new` (Ctrl+N, nút + của sidebar); màn mở bằng `useNewSessionDialog()`. */}
+        <NewSessionShellBinding>
+          <Tooltip.Provider delayDuration={400}>
+            <div ref={rootRef} className="shell" data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'}>
+              <IconBar showLabels={showIconLabels} />
+              <aside
+                id={SIDEBAR_ID}
+                className="shell-sidebar"
+                aria-label={t(active.labelKey)}
+                data-region="sidebar"
+                tabIndex={-1}
+                hidden={!shown}
+                style={{ width: sidebar.width }}
+                onKeyDown={onSidebarKey}
+              >
+                <div className="shell-sidebar-title" aria-hidden="true">
+                  {t(active.labelKey)}
+                </div>
+                {state.visited.map((id) => (
+                  <div key={id} ref={targets.ref(id)} className="shell-sidebar-content" hidden={id !== state.active} data-screen={id} />
+                ))}
+              </aside>
+              {shown && !overlay ? (
+                <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
+              ) : null}
+              <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={closeOverlay}>
+                <AuditKeyBanner />
+                <InterruptedBanner />
+                {state.visited.map((id) => (
+                  <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
+                ))}
+              </main>
+              <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
+                <StatusBar />
+              </footer>
+            </div>
+          </Tooltip.Provider>
+        </NewSessionShellBinding>
+      </AuditKeyProvider>
     </ShellContext.Provider>
   );
 }

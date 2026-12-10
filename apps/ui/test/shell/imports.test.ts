@@ -26,7 +26,7 @@ function reachable(entry: string): Set<string> {
 }
 
 describe('AC-16-01: khung không kéo registry màn vào (không vòng import)', () => {
-  it.each(['shell/context.tsx', 'shell/layout-state.ts', 'screens/ids.ts'])('%s không với tới screens/registry.ts', (file) => {
+  it.each(['shell/context.tsx', 'shell/layout-state.ts', 'screens/ids.ts', 'shell/audit/AuditKeyProvider.tsx'])('%s không với tới screens/registry.ts', (file) => {
     const files = reachable(resolve(SRC, file));
     expect(files.has(REGISTRY)).toBe(false);
   });

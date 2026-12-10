@@ -10,6 +10,8 @@ import { createFakeEngine } from '../../src/dev/fake-engine.ts';
 import type { AuditBridgeState } from '../../src/engine/transport.ts';
 import { createQueryClient } from '../../src/engine/query-client.ts';
 import { createI18n } from '../../src/i18n/i18n.ts';
+import { getScreen } from '../../src/screens/registry.ts';
+import { useAuditKeyReset, useAuditKeyState } from '../../src/shell/audit/AuditKeyProvider.tsx';
 import { RESET_REASON_MAX, resetReason } from '../../src/shell/audit/useAuditKey.ts';
 import { installDomStubs, renderShellApp } from './helpers.tsx';
 
@@ -134,5 +136,45 @@ describe('AC-13-11 (UI): khoá audit active_key_lost → banner toàn app + "T�
     expect(activeScreen()).toBe('Settings');
     expect(audit.reads()).toBeGreaterThan(readsBefore);
     expect(await screen.findByText(LOST_TEXT)).toBeTruthy();
+  });
+});
+
+/** Màn Settings thử (như Settings › Bảo mật của D): đọc trạng thái + mở hộp reset dùng chung. */
+function SecurityProbe() {
+  const state = useAuditKeyState();
+  const reset = useAuditKeyReset();
+  return (
+    <section>
+      <output aria-label="audit-status">{state?.status ?? 'none'}</output>
+      <button type="button" onClick={reset.open}>
+        settings-reset
+      </button>
+    </section>
+  );
+}
+
+describe('AC-12-42: một hộp "Tạo khoá mới" dùng chung (banner + Settings › Bảo mật)', () => {
+  it('useAuditKeyReset().open() từ màn khác mở cùng hộp; reset xong mọi nơi thấy trạng thái mới', async () => {
+    const audit = stubAudit(LOST);
+    const def = getScreen('settings');
+    const original = def.component;
+    (def as { component: unknown }).component = SecurityProbe;
+    try {
+      await renderShellApp('vi', { initialScreen: 'settings' });
+      expect((await screen.findByRole('status', { name: 'audit-status' })).textContent).toBe('active_key_lost');
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'settings-reset' }));
+      expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+      await user.type(screen.getByRole('textbox', { name: 'Lý do (bắt buộc)' }), 'đổi máy');
+      await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Tạo khoá mới' }));
+      expect(audit.resets).toEqual(['đổi máy']);
+      expect(screen.getByRole('status', { name: 'audit-status' }).textContent).toBe('ok');
+      expect(screen.queryByText(LOST_TEXT)).toBeNull();
+      // Khoá không mất → open() không mở hộp.
+      await user.click(screen.getByRole('button', { name: 'settings-reset' }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    } finally {
+      (def as { component: unknown }).component = original;
+    }
   });
 });
