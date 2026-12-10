@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WorkflowSchema, type AgentProvider, type Workflow } from '@aidev/contracts';
+import type { GuardHost } from '../../src/guard/index.ts';
 import { createProviderRegistry } from '../../src/provider-registry.ts';
 import { stepRegistry } from '../../src/runner/index.ts';
 import type { AgentResolution, KernelRuntime, ProjectInfo } from '../../src/session/index.ts';
@@ -35,10 +36,12 @@ export const PROJECT_ID = '01JF0000000000000000000P01';
 export interface StubOptions {
   workflows?: Workflow[];
   projects?: ProjectInfo[];
-  resolve?: (role: string) => AgentResolution;
+  resolve?: (role: string, ctx: Parameters<KernelRuntime['agents']['resolve']>[1]) => AgentResolution;
   providers?: AgentProvider[];
   maxParallel?: number;
   home?: string;
+  guardHost?: GuardHost;
+  abortGraceMs?: number;
 }
 
 export interface StubRuntime extends KernelRuntime {
@@ -66,13 +69,15 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     },
     projects: { get: (id) => projects.get(id) },
     agents: {
-      resolve: (role) =>
-        Promise.resolve(opts.resolve ? opts.resolve(role) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
+      resolve: (role, ctx) =>
+        Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
     },
     providers,
     steps: stepRegistry([TEST_AGENT_STEP]),
     settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
     onClose: (fn) => closers.push(fn),
+    ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
+    ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
     close: () => {
       for (const fn of closers.splice(0)) fn();
     },

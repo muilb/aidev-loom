@@ -1,9 +1,13 @@
 // kernel/runner — chạy workflow, step run (luồng A, docs/plans/phase1 README §4).
 import type { KernelRouter } from '../services.ts';
 import { sessionEngine } from './engine.ts';
+import { resumeSession } from '../session/resume.ts';
+import { cancelSession, cancelTurn } from './cancel.ts';
 import { submitInput } from './input.ts';
+import { sessionEvents, sessionTranscript } from './queries.ts';
+import { runtimeOf } from '../session/runtime.ts';
 
-export { cachePercent, emptyDir } from './agent-gateway.ts';
+export { ABORT_GRACE_MS, cachePercent, emptyDir } from './agent-gateway.ts';
 export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
 export { createRunner, realSleep, sessionReason } from './runner.ts';
@@ -21,10 +25,20 @@ export { renderTemplate, TemplateError } from './template.ts';
 export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
-/** Đăng ký `input.submit` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
+/** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
 export function registerRunnerHandlers(router: KernelRouter): void {
   const engine = sessionEngine(router);
-  if (!engine) return;
+  const rt = runtimeOf(router.services);
+  if (!engine || !rt) return;
+  router.handle('session.get', (input) => engine.detail(input.sessionId));
+  router.handle('session.transcript', (input) => sessionTranscript(router.services, rt.home, input));
+  router.handle('session.events', (input) => sessionEvents(router.services, input));
   router.handle('input.submit', (input) => submitInput(engine, router.services, input));
+  router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));
+  router.handle('session.cancel', (input) => cancelSession(engine, router.services, input.sessionId));
+  router.handle('session.resume', (input) => {
+    resumeSession(router.services, input);
+    return { session: engine.detail(input.sessionId) };
+  });
   engine.begin();
 }

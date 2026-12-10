@@ -43,7 +43,8 @@ export function failReason(code: Exclude<AgentTurnResult, { ok: true }>['code'])
 export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<StepResult<AgentStepOutput>> {
   const cfg = ctx.config;
   const loop = ctx.step.loop === 'input';
-  const userTurn = loop && ctx.turn.index > 1;
+  // Lượt của người dùng = có tin nhắn đang chờ (kể cả khi lượt đầu đã bị Dừng trước khi xong, F04 R5).
+  const userTurn = loop && ctx.turn.input !== null;
   if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', message: 'prompt_file chưa hỗ trợ ở Phase 1' };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
   const res = await runTurnWithRetry(ctx, {

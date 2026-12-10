@@ -82,7 +82,7 @@ export function hang(onStart?: () => void): Turn {
   };
 }
 
-export function fail(code: Extract<AgentEvent, { type: 'error' }>['code'], message = code, retryAfterMs?: number): Turn {
+export function fail(code: Extract<AgentEvent, { type: 'error' }>['code'], message: string = code, retryAfterMs?: number): Turn {
   return () => [
     { type: 'usage', scope: 'call', input: 10, output: 0, cacheRead: 0, cacheWrite: 0 },
     { type: 'error', code, message, retryable: code === 'transient' || code === 'rate_limited', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) },
@@ -97,7 +97,7 @@ export const TEST_AGENT_STEP: StepType = {
   async run(ctx) {
     const cfg = ctx.config as { role: string; profile: 'chat'; prompt: string };
     const loop = ctx.step.loop === 'input';
-    const prompt = loop && ctx.turn.index > 1 ? (ctx.turn.input ?? '') : cfg.prompt;
+    const prompt = loop && ctx.turn.input !== null ? ctx.turn.input : cfg.prompt;
     const r = await ctx.agents.run({
       role: cfg.role, profile: cfg.profile, prompt, maxTurns: 10, timeoutMin: 1, continueSession: loop, ...(loop ? { userText: prompt } : {}),
     });

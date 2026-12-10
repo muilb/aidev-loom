@@ -1,6 +1,7 @@
 // Khoá audit và giới hạn event (02 §10.2, F13 R2/R3/R4b, ADR-007).
 // Keyring do main giải mã rồi gửi cho engine qua MessagePort; engine chỉ giữ trong bộ nhớ.
 import { z } from 'zod';
+import type { AuditUnavailableReason } from './api/envelope.ts';
 
 /** Payload event tối đa 8 KB (F13 R2, AC-13-06), đo trên JSON chuẩn hoá (UTF-8). */
 export const EVENT_PAYLOAD_MAX_BYTES = 8 * 1024;
@@ -31,3 +32,10 @@ export type AuditKeyring = z.infer<typeof AuditKeyringSchema>;
  */
 export const AUDIT_KEY_STATES = ['ready', 'unavailable', 'active_key_lost'] as const;
 export type AuditKeyState = (typeof AUDIT_KEY_STATES)[number];
+
+/** Trạng thái khoá → `reason` của lỗi API `audit_unavailable` (02 §13); `ready` → null (ghi được). */
+export function auditUnavailableReason(state: AuditKeyState): AuditUnavailableReason | null {
+  if (state === 'unavailable') return 'no_safe_storage';
+  if (state === 'active_key_lost') return 'active_key_lost';
+  return null;
+}
