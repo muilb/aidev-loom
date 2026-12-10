@@ -2,7 +2,7 @@
 // màn Sessions / Workflows: "Chạy workflow…" chọn sẵn workflow). Một hộp thoại cho cả cửa sổ.
 //
 //   <NewSessionDialogProvider onCreated={(s) => openSession(s.id)}> … </NewSessionDialogProvider>
-//   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat' });
+//   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat', request: 'điền sẵn' });
 import type { SessionDetail } from '@aidev/contracts';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
@@ -12,6 +12,8 @@ export interface OpenNewSessionOptions {
   projectId?: string | null;
   /** Chọn sẵn workflow; vắng → workflow dùng lần trước trong project (AC-02-09). */
   workflowId?: string;
+  /** Điền sẵn ô yêu cầu (F04 R7: chuyển tin chat thành session). */
+  request?: string;
 }
 
 export interface NewSessionDialogApi {
@@ -44,6 +46,7 @@ export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity }
         onOpenChange={(o) => (o ? undefined : close())}
         {...(state.opts.projectId === undefined ? {} : { projectId: state.opts.projectId })}
         {...(state.opts.workflowId === undefined ? {} : { workflowId: state.opts.workflowId })}
+        {...(state.opts.request === undefined ? {} : { request: state.opts.request })}
         {...(onCreated ? { onCreated } : {})}
         {...(onOpenSecurity ? { onOpenSecurity } : {})}
       />

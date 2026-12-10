@@ -20,6 +20,8 @@ export interface NewSessionDialogProps {
   projectId?: string | null;
   /** Chọn sẵn workflow (ví dụ "Chạy workflow…"); vắng → workflow dùng lần trước trong project (R3). */
   workflowId?: string;
+  /** Điền sẵn ô yêu cầu (F04 R7); người dùng vẫn sửa được trước khi bắt đầu. */
+  request?: string;
   /** Tạo xong (R8): nơi gọi mở session (F03) và chọn trong sidebar. */
   onCreated?(session: SessionDetail): void;
   /** Lỗi `audit_unavailable` (F12 R12b): nút mở Settings › Bảo mật; hộp thoại đóng trước khi gọi. */
@@ -87,11 +89,11 @@ function Actions({ id, blocked, roles, isChat, serverError, onCancel, onOpenSecu
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange'> & { onClose(): void };
 
-function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, onCreated, onOpenSecurity, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, onCreated, onOpenSecurity, onClose }: FormProps) {
   const ids = useId();
   const d = useNewSessionData(projectProp, workflowProp);
   const history = useRequestHistory();
-  const [request, setRequest] = useState('');
+  const [request, setRequest] = useState(requestProp ?? '');
   const [title, setTitle] = useState('');
   const [attempted, setAttempted] = useState(false);
   const { t } = useTranslation('f02');
