@@ -109,10 +109,10 @@
       "unknown_provider": "provider không có trong registry"
     }
   },
-  "provider": {
-    "claude": "Claude",
-    "codex": "Codex"
-  },
+  "provider.claude": "Claude",
+  "provider.codex": "Codex",
+  "provider.claude.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY.",
+  "provider.codex.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Codex, hoặc đặt biến môi trường OPENAI_API_KEY.",
   "agentSettings": {
     "providersTitle": "Provider",
     "sdk": "SDK {{version}}",
@@ -123,7 +123,7 @@
       "invalid": "Khoá / phiên đăng nhập không hợp lệ",
       "unknown": "Không rõ trạng thái đăng nhập"
     },
-    "loginHint": "Cách đăng nhập: {{hint}}",
+    "loginHint": "Cách đăng nhập:",
     "modelsError": "Không đọc được danh sách model; vẫn nhập tay được.",
     "rolesTitle": "Agent theo vai trò",
     "role": {
@@ -171,7 +171,12 @@
       "ok": "Dùng được: {{model}} ({{ms}} ms)",
       "error": "Không dùng được (mã {{code}})",
       "failed": "Không kiểm tra được (mã {{code}})"
-    }
+    },
+    "loginHintFallback": "Đăng nhập bằng CLI của provider rồi mở lại màn này.",
+    "copy": "Sao chép",
+    "copyCommand": "Sao chép lệnh {{command}}",
+    "copied": "Đã sao chép — dán vào terminal của bạn.",
+    "copyFailed": "Không sao chép được; chọn và sao chép lệnh thủ công."
   },
   "security": {
     "isolation": {

@@ -109,10 +109,10 @@
       "unknown_provider": "レジストリにないプロバイダーです"
     }
   },
-  "provider": {
-    "claude": "Claude",
-    "codex": "Codex"
-  },
+  "provider.claude": "Claude",
+  "provider.codex": "Codex",
+  "provider.claude.loginHint": "ターミナルを開き、下のコマンドを実行して Claude Code にログインするか、環境変数 ANTHROPIC_API_KEY を設定してください。",
+  "provider.codex.loginHint": "ターミナルを開き、下のコマンドを実行して Codex にログインするか、環境変数 OPENAI_API_KEY を設定してください。",
   "agentSettings": {
     "providersTitle": "プロバイダー",
     "sdk": "SDK {{version}}",
@@ -123,7 +123,7 @@
       "invalid": "キー / ログインセッションが無効です",
       "unknown": "ログイン状態が不明です"
     },
-    "loginHint": "ログイン方法：{{hint}}",
+    "loginHint": "ログイン方法：",
     "modelsError": "モデル一覧を読み込めませんでした。手入力は可能です。",
     "rolesTitle": "役割ごとのエージェント",
     "role": {
@@ -171,7 +171,12 @@
       "ok": "使用可能：{{model}}（{{ms}} ms）",
       "error": "使用できません（コード {{code}}）",
       "failed": "テストできませんでした（コード {{code}}）"
-    }
+    },
+    "loginHintFallback": "プロバイダーの CLI でログインしてから、この画面を開き直してください。",
+    "copy": "コピー",
+    "copyCommand": "コマンド {{command}} をコピー",
+    "copied": "コピーしました。ターミナルに貼り付けてください。",
+    "copyFailed": "コピーできませんでした。コマンドを選択して手動でコピーしてください。"
   },
   "security": {
     "isolation": {

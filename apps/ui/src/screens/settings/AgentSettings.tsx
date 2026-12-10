@@ -1,7 +1,7 @@
 // Settings › Agent (F12 R5–R7; T-12-08): provider từ registry + trạng thái đăng nhập (không tốn token, không hiện
 // giá trị key) + hướng dẫn; chuỗi agent theo vai trò gốc; kết quả resolve thực tế cho một project.
 // Phase 1: chưa có diversity / onUnavailable (R6b), vai trò tuỳ chỉnh (R6c).
-import { AGENT_ROLES, type AgentRef, type AgentRole, type AppSettings, type ProviderStatus } from '@aidev/contracts';
+import { AGENT_ROLES, type AgentRef, type AgentRole, type AppSettings } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,25 +10,8 @@ import { toApiError } from '../../engine/transport.ts';
 import { useProjects, useResolve } from '../projects/hooks.ts';
 import { ResolveList } from '../projects/ResolveList.tsx';
 import { useUpdateSettings } from './hooks.ts';
+import { ProviderList } from './ProviderList.tsx';
 import { RoleChainEditor } from './RoleChainEditor.tsx';
-
-function Providers({ items }: { items: readonly ProviderStatus[] }) {
-  const { t } = useTranslation('f12');
-  return (
-    <ul className="st-providers">
-      {items.map((p) => (
-        <li key={p.manifest.id} className="st-group">
-          <strong>{t(p.manifest.displayName, { defaultValue: p.manifest.id })}</strong>{' '}
-          <span className="st-hint">{t('agentSettings.sdk', { version: p.sdkVersion ?? '—' })}</span>
-          <div>{t('agentSettings.roles', { roles: p.manifest.roles.join(', ') })}</div>
-          <div className={p.auth.state === 'ok' ? 'st-ok' : 'st-error'}>{t(`agentSettings.auth.${p.auth.state}`)}</div>
-          {p.auth.state !== 'ok' && <p className="st-hint">{t('agentSettings.loginHint', { hint: t(p.manifest.auth.loginHintKey, { defaultValue: p.manifest.auth.loginCommand ?? '' }) })}</p>}
-          {p.modelsError !== null && <p className="st-hint">{t('agentSettings.modelsError')}</p>}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function ResolveSection() {
   const { t } = useTranslation('f12');
@@ -72,7 +55,7 @@ export function AgentSettings({ agents }: { agents: AppSettings['agents'] }) {
   return (
     <div className="st-form st-wide">
       <h3>{t('agentSettings.providersTitle')}</h3>
-      <Providers items={providers.data.items} />
+      <ProviderList items={providers.data.items} />
       <h3>{t('agentSettings.rolesTitle')}</h3>
       {AGENT_ROLES.map((role) => (
         <RoleChainEditor key={role} role={role} chain={agents.roles[role]?.chain ?? null} providers={providers.data.items} saving={update.isPending} onSave={(c) => save(role, c)} />
