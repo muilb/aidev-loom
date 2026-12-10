@@ -81,6 +81,7 @@
   },
   "error": {
     "load": "Không tải được dữ liệu (mã {{code}}).",
-    "create": "Không tạo được session (mã {{code}})."
+    "create": "Không tạo được session (mã {{code}}).",
+    "openSecurity": "Mở Settings › Bảo mật"
   }
 }

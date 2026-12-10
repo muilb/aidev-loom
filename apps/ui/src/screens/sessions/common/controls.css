@@ -47,3 +47,12 @@
   gap: var(--space-2);
   margin-top: var(--space-3);
 }
+
+/* Hộp thoại nội dung dài (thêm project, F12 R2): rộng hơn, cuộn trong khung. */
+.dlg-wide {
+  top: 10%;
+  width: min(720px, 90vw);
+  max-width: none;
+  max-height: 80vh;
+  overflow: auto;
+}

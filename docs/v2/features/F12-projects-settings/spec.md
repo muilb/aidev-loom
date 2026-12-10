@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày; R12b lý do bắt buộc khi tạo khoá mới, AC-12-42, Owner duyệt cùng ngày)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -92,7 +92,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 - R12b. **Khoá audit** (ADR-007, F13 R4b), qua bridge desktop `window.aidev.audit` (01 §4), không qua `EngineApi`:
   - Hiện trạng thái (`ok` / `no_safe_storage` / `active_key_lost`), mã khoá đang dùng, ngày tạo, số khoá trong keyring. Không bao giờ hiện vật liệu khoá.
   - Nút **"Xoay khoá audit"** (hộp xác nhận) → `rotateKey()`; xong đọc lại `state()`.
-  - `active_key_lost`: banner trên toàn app (mọi màn) + nút **"Tạo khoá mới"**; hộp xác nhận nói rõ hậu quả (đoạn event cũ chỉ còn kiểm được hash, không kiểm được MAC) và nhận lý do → `resetKey(reason)`.
+  - `active_key_lost`: banner trên toàn app (mọi màn) + nút **"Tạo khoá mới"**; hộp xác nhận nói rõ hậu quả (đoạn event cũ chỉ còn kiểm được hash, không kiểm được MAC) và nhận **lý do bắt buộc** (viết tự do, không rỗng sau khi bỏ khoảng trắng, tối đa 500 ký tự; nút xác nhận chỉ bật khi đã nhập) → `resetKey(reason)`. Lý do ghi vào `key_reset.reason` (ADR-007). Không có mã gõ lại; `confirmReset` trên kênh main ⇄ engine chỉ là cờ nội bộ mang lý do này.
   - `no_safe_storage`: chỉ báo lỗi kèm hướng xử lý (không có nút tạo khoá, vì không lưu khoá rõ).
   - Command trả `audit_unavailable` (02 §13) → UI mở thẳng mục này.
 - R15. **Phạm vi đọc** (02 §7.3): `readScope` cấp app (mặc định `worktree`); project ghi đè ở màn Projects › tab Bảo mật; `readAllow` theo project (chọn thư mục, chỉ đọc). Hiển thị danh sách nhạy cảm built-in (chỉ xem, không tắt). Đổi sang `unrestricted` → hỏi xác nhận, ghi event `settings_changed`.
@@ -144,7 +144,7 @@ Nhóm **Chung** của Settings (ngôn ngữ, theme, nhãn icon, hành vi đóng 
 - Bảng `projects`, `settings`. Query `projects.list`, `projects.health({projectId?})` (badge R22, dùng chung với F01, F16; cả hai trả `trust.state`), `project.trustInfo({projectId})` (R2, R2b). Command `project.register / update / remove / fetch`, `project.trust({projectId, configSha, commandsHash})` (lệch → `conflict`, R2), `diagnostics.export({targetDir, includeTranscripts?: false})` → `{path, bytes}` (R12; thư mục không ghi được → `invalid_input`), `settings.update` (schema `.strict()`, giới hạn giá trị); query `settings.get` (toàn bộ cài đặt app, đã bỏ giá trị bí mật; kèm `agentDefaults` chỉ đọc và cờ mặc định / đã sửa theo vai trò, R6); command `agent.testModel({provider, model})` (R6 "Kiểm tra model", tốn token — UI hỏi xác nhận trước, AC-12-33); command `role.save / role.remove` (vai trò cấp app); query `roles.list({projectId?})` (app + project, có nhãn nguồn), `providers.status`, `agents.resolve({projectId})`, `isolation.status`, `decisions.status`, `decisions.list`; command `decision.test`.
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 04, 06, 08, 09, 10, 30, 33, 35–41; một phần AC 31 (thêm được, 2 cảnh báo, badge, tạo chat được — chặn workflow ghi file Phase 2). Phase 2–3: AC 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 04, 06, 08, 09, 10, 30, 33, 35–42; một phần AC 31 (thêm được, 2 cảnh báo, badge, tạo chat được — chặn workflow ghi file Phase 2). Phase 2–3: AC 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34.
 
 - AC-12-01: Thêm thư mục con của repo (không phải gốc) → lỗi "không phải thư mục gốc repo", hiện đường dẫn gốc đúng.
 - AC-12-02: Project chưa bấm "Tin cậy" → không tạo được session có bước `check`.
@@ -187,6 +187,7 @@ Nhóm **Chung** của Settings (ngôn ngữ, theme, nhãn icon, hành vi đóng 
 - AC-12-39: Với secret thử nghiệm đã biết (API key trong env, file `.env` trong project, khoá audit `AIDEV_AUDIT_KEY_HEX`, token trong cấu hình) → `diagnostics.export` có và không có transcript đều cho file zip không chứa các giá trị đó (quét nguyên văn, hex, base64) và không chứa file mã nguồn nào của project; thư mục đích không ghi được → `invalid_input`.
 - AC-12-40: Settings › Agent: vai trò đã sửa hiện nhãn "đã sửa" và nút "Về mặc định"; bấm → chuỗi của vai trò đó trùng `agentDefaults`, nhãn chuyển "mặc định"; vai trò khác không đổi.
 - AC-12-41: Giao diện 日本語 → hướng dẫn đăng nhập provider hiện bằng tiếng Nhật (từ `loginHintKey`), lệnh `loginCommand` hiện nguyên văn kèm nút sao chép; không có điều khiển nào chạy lệnh đó.
+- AC-12-42: Khoá `active_key_lost`, mở hộp "Tạo khoá mới": lý do rỗng hoặc chỉ có khoảng trắng → nút xác nhận tắt; ô lý do không nhận quá 500 ký tự; nhập lý do rồi xác nhận → event `key_reset` có `reason` đúng chuỗi đã nhập (bỏ khoảng trắng đầu cuối).
 
 ## 8. Câu hỏi mở
 - (Để sau) Mức cô lập theo từng project: phase 5, khi có mức B/C.
