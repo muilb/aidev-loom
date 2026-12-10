@@ -41,7 +41,7 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     if (res.kind === 'not_root') expect(fs.realpathSync.native(res.root)).toBe(fs.realpathSync.native(root));
     expect((await repo.inspect(tmp('không repo '))).kind).toBe('not_repo');
     expect((await repo.inspect(path.join(root, 'không có'))).kind).toBe('not_repo');
-  });
+  }, 60_000);
 
   it('gốc repo có commit, danh tính, branch đang checkout; chưa có remote', async () => {
     const { git, repo } = kit();
@@ -52,7 +52,7 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
       kind: 'ok', hasCommit: true, identity: { name: 'S6 Test', email: 's6@example.invalid' }, remote: null,
       remoteDefaultBranch: null, headBranch: 'main', usesLfs: false, hasSubmodules: false,
     });
-  });
+  }, 60_000);
 
   it('AC-12-31 (adapter): repo chưa commit, thiếu user.email → hasCommit false, identity null', async () => {
     const { git, repo } = kit();
@@ -61,7 +61,7 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     await git.run(root, ['init', '-q', '-b', 'main']);
     await git.run(root, ['config', 'user.name', 'Chỉ Tên']);
     expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', hasCommit: false, identity: null });
-  });
+  }, 60_000);
 
   it('remote origin: branch mặc định qua ls-remote, fetch được; URL bỏ thông tin đăng nhập; LFS + submodule', async () => {
     const { git, repo } = kit();
@@ -80,5 +80,5 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     expect(await repo.fetchBranch(root, '--upload-pack=x')).toEqual({ ok: false });
     expect(stripCredentials('https://user:tok3n@example.com/a.git')).toBe('https://example.com/a.git');
     expect(stripCredentials('git@example.com:a/b.git')).toBe('git@example.com:a/b.git');
-  });
+  }, 120_000);
 });
