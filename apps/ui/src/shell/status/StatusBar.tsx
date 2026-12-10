@@ -6,7 +6,9 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
-import { useShell } from '../context.tsx';
+import type { ScreenId } from '../../screens/ids.ts';
+import { useShell, type ShellApi } from '../context.tsx';
+import { navigateTarget, windowNavBridge } from '../window-bridge.ts';
 import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
 import { useCoalescedTopic, useNow } from './useCoalescedTopic.ts';
 
@@ -47,6 +49,17 @@ function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean;
   );
 }
 
+/**
+ * Mở đúng nơi khi bấm một mục. Cửa sổ phụ (R12) có bridge → đưa cửa sổ chính lên và mở ở đó (`focusMain`), trả `true`;
+ * không thì điều hướng trong khung này.
+ */
+function openFrom(shell: ShellApi, screen: ScreenId, location?: string): boolean {
+  const bridge = shell.windowKind === 'session' ? windowNavBridge() : null;
+  if (bridge) bridge.focusMain(navigateTarget(screen, location));
+  else shell.navigate(screen, location);
+  return bridge !== null;
+}
+
 export function StatusBar() {
   const { t } = useTranslation('f16');
   const engine = useEngine();
@@ -65,14 +78,16 @@ export function StatusBar() {
   const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
   const warn = project ? Object.values(project.health).some(Boolean) : false;
 
-  const openSettings = (category: string) => () => shell.navigate('settings', category);
-  const openProject = (): void => shell.navigate('projects', project ? project.id : undefined);
+  const openSettings = (category: string) => () => openFrom(shell, 'settings', category);
+  const openProject = (): void => {
+    openFrom(shell, 'projects', project ? project.id : undefined);
+  };
   const slotItem = (
     <StatusItem
       title={t('statusBar.slotsTitle')}
       onClick={() => {
-        shell.navigate('sessions');
-        shell.runCommand(CMD_SESSIONS_SHOW_RUNNING);
+        // Lọc "Đang chạy" là lệnh của màn trong khung này; sang cửa sổ chính thì chỉ mở màn Sessions.
+        if (!openFrom(shell, 'sessions')) shell.runCommand(CMD_SESSIONS_SHOW_RUNNING);
       }}
     >
       {slots ? t('statusBar.slots', { running: slots.running, max: slots.maxParallel, queued: slots.queued }) : t('statusBar.slotsUnknown')}
@@ -83,7 +98,7 @@ export function StatusBar() {
     return (
       <ul className="statusbar-list" data-compact="">
         {slotItem}
-        <StatusItem title={t('statusBar.needsYouTitle')} onClick={() => shell.navigate('needsYou')}>
+        <StatusItem title={t('statusBar.needsYouTitle')} onClick={() => openFrom(shell, 'needsYou')}>
           {t('statusBar.needsYou', { count: pending })}
         </StatusItem>
         {warn ? (
