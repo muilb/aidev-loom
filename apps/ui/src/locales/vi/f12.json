@@ -8,7 +8,8 @@
     "warnIcon": "⚠",
     "badgeAction": "{{name}}: {{issue}} — mở để xử lý",
     "health": {
-      "trustRequired": "Cần tin cậy lại",
+      "untrusted": "Chưa tin cậy",
+      "needsRetrust": "Cần tin cậy lại",
       "requiresUpdate": "Cần cập nhật aidev",
       "fetchStale": "Base có thể cũ",
       "identityMissing": "Thiếu danh tính git"
@@ -62,7 +63,10 @@
         "guard.run": "guard {{name}}:"
       },
       "trust": "Tin cậy project này",
-      "later": "Để sau"
+      "later": "Để sau",
+      "open": "Xem và tin cậy",
+      "close": "Đóng",
+      "conflict": "Lệnh trong .aidev/ vừa đổi — đã tải lại danh sách lệnh mới. Xem lại rồi bấm Tin cậy."
     },
     "overview": {
       "name": "Tên hiển thị",
@@ -76,8 +80,12 @@
       "identity": "Danh tính git",
       "identityMissing": "Thiếu danh tính git — đặt bằng git config user.name / user.email.",
       "trust": "Tin cậy",
-      "trusted": "Đã tin cậy",
-      "untrusted": "Chưa tin cậy"
+      "trustIs": "Trạng thái tin cậy:",
+      "trustState": {
+        "untrusted": "Chưa tin cậy",
+        "trusted": "Đã tin cậy",
+        "needs_retrust": "Cần tin cậy lại (lệnh đã đổi)"
+      }
     },
     "remove": {
       "action": "Gỡ khỏi app",
