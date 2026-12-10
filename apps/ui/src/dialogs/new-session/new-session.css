@@ -1,0 +1,169 @@
+/* Hộp thoại Session mới (F02 §5). Màu chỉ từ CSS variables (theme/tokens.ts). */
+.ns-overlay {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+.ns-dialog {
+  position: fixed;
+  top: 8vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(720px, calc(100vw - 32px));
+  max-height: 84vh;
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ns-title {
+  margin: 0 0 var(--space-3);
+  font-size: 1.15em;
+}
+
+.ns-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ns-row,
+.ns-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ns-project {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.ns-request {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+.ns-required {
+  color: var(--danger);
+  margin-inline-start: var(--space-1);
+}
+
+.ns-hint {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
+
+.ns-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.ns-workflows {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  margin: 0;
+}
+
+.ns-filter {
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+
+.ns-workflow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.ns-workflow {
+  display: grid;
+  grid-template-columns: auto minmax(8em, 1fr) 2fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.ns-workflow:hover,
+.ns-workflow:focus-within {
+  background: var(--surface);
+}
+
+.ns-workflow-desc,
+.ns-workflow-meta {
+  color: var(--fg-muted);
+}
+
+.ns-workflow-meta > span + span::before {
+  content: ' · ';
+}
+
+.ns-preview dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+
+.ns-preview dd {
+  margin: 0;
+}
+
+.ns-steps,
+.ns-preview ul {
+  margin: 0;
+  padding-inline-start: 1.2em;
+}
+
+.ns-skip {
+  display: block;
+}
+
+.ns-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.ns-blocked {
+  flex: 1 1 100%;
+  text-align: end;
+}
+
+.ns-start {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 0;
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-3);
+}
+
+.ns-start[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ns-start kbd {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.ns-dialog :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
