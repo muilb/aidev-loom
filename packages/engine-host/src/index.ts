@@ -11,6 +11,8 @@ export type { Headless, HeadlessOptions } from './headless.ts';
 export { MAX_EVENTS_PER_PUSH, PUSH_WINDOW_MS, REAL_TIMERS, createPushBatcher } from './push.ts';
 export type { PushBatcher, PushTimers } from './push.ts';
 export { createRouter, safeMessage, sessionTopic } from './router.ts';
+export { IDLE_SLOTS, NO_APPROVALS, initialPushes } from './snapshots.ts';
+export type { SnapshotServices, TopicSnapshotSource } from './snapshots.ts';
 export type { RouterHost, RouterOptions, ServerTransport } from './router.ts';
 export { electronPortTransport, stdioTransport } from './transports.ts';
 export type { ElectronPortLike, StdioTransport } from './transports.ts';

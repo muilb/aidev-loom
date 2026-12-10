@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ApiFailure, type AuditKeyring, createEngineClient, type PushMessage } from '@aidev/contracts';
 import { AuditError } from '@aidev/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Engine, registerAppHandlers, startEngine } from '../src/index.ts';
+import { type Engine, IDLE_SLOTS, NO_APPROVALS, registerAppHandlers, type SnapshotServices, startEngine } from '../src/index.ts';
 import { flush, manualTimers, tempHome, transportPair } from './helpers.ts';
 
 const KEY = 'ab'.repeat(32);
@@ -93,12 +93,45 @@ describe('engine-host router', () => {
     }
     timers.advance(200);
     await flush();
-    const pushes = pair.sentToClient as PushMessage[];
-    // mọi cửa sổ 1 giây chứa tối đa 10 đợt: đợt thứ i và i+10 cách nhau ≥ 1000 ms
-    for (let i = 0; i + 10 < at.length; i++) expect((at[i + 10] ?? 0) - (at[i] ?? 0)).toBeGreaterThanOrEqual(1000);
+    const pushes = (pair.sentToClient as PushMessage[]).filter((p) => p.topic === 'approvals');
+    // mọi cửa sổ 1 giây chứa tối đa 10 đợt flush: đợt thứ i và i+10 cách nhau ≥ 1000 ms
+    const flushes = [...new Set(at)];
+    for (let i = 0; i + 10 < flushes.length; i++) expect((flushes[i + 10] ?? 0) - (flushes[i] ?? 0)).toBeGreaterThanOrEqual(1000);
     expect(pushes.length).toBeLessThanOrEqual(31);
     expect(pushes.length).toBeGreaterThanOrEqual(29);
-    expect(pushes.flatMap((p) => p.events).map((e) => (e as { pending: number }).pending)).toEqual([...Array(300).keys()]);
+    // event đầu là trạng thái ban đầu khi kết nối (pending 0), sau đó đủ 300 event theo thứ tự
+    expect(pushes.flatMap((p) => p.events).map((e) => (e as { pending: number }).pending)).toEqual([0, ...Array(300).keys()]);
+  });
+
+  it('F16 R6, R7 (AC-01-11): kết nối mới nhận ngay slots + approvals hiện tại trong đợt flush đầu, rồi chỉ khi đổi', async () => {
+    const timers = manualTimers();
+    const { engine, errors } = boot({ timers });
+    const pair = transportPair();
+    engine.connect(pair.server);
+    timers.advance(0);
+    await flush();
+    expect(pair.sentToClient).toEqual([
+      { apiVersion: 1, kind: 'push', topic: 'slots', events: [{ type: 'slots', running: 0, maxParallel: 2, queued: 0, providers: [] }] },
+      { apiVersion: 1, kind: 'push', topic: 'approvals', events: [{ type: 'approvals', pending: 0 }] },
+    ]);
+    timers.advance(1000);
+    expect(pair.sentToClient).toHaveLength(2);
+    // nguồn trạng thái của scheduler (services.slots) được dùng khi có; snapshot sai schema / ném lỗi → mặc định + onError
+    const slots = { type: 'slots' as const, running: 1, maxParallel: 3, queued: 2, providers: [] };
+    const services = engine.services as typeof engine.services & SnapshotServices;
+    services.slots = { snapshot: () => slots };
+    services.approvals = { snapshot: () => ({ type: 'approvals', pending: -1 }) };
+    const second = transportPair();
+    engine.connect(second.server);
+    timers.advance(0);
+    await flush();
+    expect((second.sentToClient as PushMessage[]).map((p) => p.events[0])).toEqual([slots, NO_APPROVALS]);
+    services.slots = { snapshot: () => { throw new Error('scheduler chưa sẵn sàng'); } };
+    const third = transportPair();
+    engine.connect(third.server);
+    timers.advance(0);
+    expect((third.sentToClient as PushMessage[]).map((p) => p.events[0])).toEqual([IDLE_SLOTS, NO_APPROVALS]);
+    expect(errors.map((e) => (e as Error).message)).toEqual([expect.stringMatching(/approvals sai schema/), 'scheduler chưa sẵn sàng', expect.stringMatching(/approvals sai schema/)]);
   });
 
   it('topic: sessions / slots / approvals luôn đẩy; session:<id> chỉ khi đã subscribe; event sai schema bị bỏ', async () => {
@@ -116,7 +149,7 @@ describe('engine-host router', () => {
     engine.router.publish('approvals', [{ type: 'approvals', pending: 1 }]);
     timers.advance(100);
     await flush();
-    expect(got).toEqual([{ type: 'approvals', pending: 1 }]);
+    expect(got).toEqual([{ type: 'approvals', pending: 0 }, { type: 'approvals', pending: 1 }]);
     off();
     const res = await engine.dispatch({ apiVersion: 1, id: 's', kind: 'subscribe', topic: 'slots' });
     expect(res).toEqual({ apiVersion: 1, id: 's', ok: true, output: null });
