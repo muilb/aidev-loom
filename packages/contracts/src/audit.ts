@@ -25,17 +25,19 @@ export const AuditKeyringSchema = z
 export type AuditKeyring = z.infer<typeof AuditKeyringSchema>;
 
 /**
- * Trạng thái ghi event (F13 R4b):
- * - `ready`: ghi được;
- * - `unavailable`: không có keyring (không có safeStorage / thiếu `AIDEV_AUDIT_KEY_HEX`) → không ghi event;
+ * Trạng thái khoá audit (01 §4, F13 R4b): MỘT bộ tên cho cả bridge `window.aidev.audit` lẫn kênh điều khiển
+ * main ⇄ engine — không có bộ tên nội bộ thứ hai cần ánh xạ.
+ * - `ok`: ghi được event;
+ * - `no_safe_storage`: không có keyring (không có safeStorage / thiếu `AIDEV_AUDIT_KEY_HEX`; ADR-007 gọi là
+ *   `unavailable`) → không ghi event;
  * - `active_key_lost`: khoá đang hiệu lực của chuỗi không còn vật liệu → ngừng ghi tới khi có `key_reset`.
  */
-export const AUDIT_KEY_STATES = ['ready', 'unavailable', 'active_key_lost'] as const;
-export type AuditKeyState = (typeof AUDIT_KEY_STATES)[number];
+export const AUDIT_KEY_STATUSES = ['ok', 'no_safe_storage', 'active_key_lost'] as const;
+export type AuditKeyStatus = (typeof AUDIT_KEY_STATUSES)[number];
 
-/** Trạng thái khoá → `reason` của lỗi API `audit_unavailable` (02 §13); `ready` → null (ghi được). */
-export function auditUnavailableReason(state: AuditKeyState): AuditUnavailableReason | null {
-  if (state === 'unavailable') return 'no_safe_storage';
+/** Trạng thái khoá → `reason` của lỗi API `audit_unavailable` (02 §13); `ok` → null (ghi được). */
+export function auditUnavailableReason(state: AuditKeyStatus): AuditUnavailableReason | null {
+  if (state === 'no_safe_storage') return 'no_safe_storage';
   if (state === 'active_key_lost') return 'active_key_lost';
   return null;
 }

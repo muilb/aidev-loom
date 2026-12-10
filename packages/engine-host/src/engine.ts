@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRepoInspector } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
-import { API_VERSION, type AuditKeyState, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
+import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
 import {
   attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
   type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine,
@@ -68,8 +68,8 @@ export interface Engine {
   connect(transport: ServerTransport): () => void;
   dispatch: RouterHost['dispatch'];
   drain: RouterHost['drain'];
-  audit(): AuditKeyState;
-  setKeyring(keyring: AuditKeyring | null, confirmReset?: string): AuditKeyState;
+  audit(): AuditKeyStatus;
+  setKeyring(keyring: AuditKeyring | null, confirmReset?: string): AuditKeyStatus;
   /** Ghi neo cuối, ngắt kết nối, đóng DB. Gọi nhiều lần an toàn. */
   close(): void;
 }

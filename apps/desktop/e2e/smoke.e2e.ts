@@ -176,7 +176,7 @@ test('T-16-02: renderer gọi ping qua window.aidev → engine-host trả pong; 
   expect(out).toEqual({ pong: true, apiVersion: 1 });
   const ready = await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.engineReady());
   // T-16-12: main mở / tạo keyring bằng safeStorage rồi gửi kèm init → engine ghi được event.
-  expect(ready.audit).toBe('ready');
+  expect(ready.audit).toBe('ok');
   expect(await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.aidevHome)).toBe(path.resolve(home));
   expect(fs.existsSync(path.join(home, 'aidev.db'))).toBe(true);
   expect(fs.readdirSync(path.join(home, 'logs')).some((f) => /^main-\d{8}\.log$/.test(f))).toBe(true);

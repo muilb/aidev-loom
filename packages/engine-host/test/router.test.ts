@@ -187,7 +187,7 @@ describe('engine-host router', () => {
   it('AC-13-09: không có khoá → engine chạy nhưng không ghi event, không có tệp khoá rõ; có khoá → neo khi đóng', () => {
     const home = tempHome();
     const { engine } = boot({ aidevHome: home, keyring: null, dbFile: undefined });
-    expect(engine.audit()).toBe('unavailable');
+    expect(engine.audit()).toBe('no_safe_storage');
     expect(() => engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user' }))).toThrow(AuditError);
     engine.close();
     expect(fs.readdirSync(home).sort()).toEqual(['aidev.db', 'logs'].filter((f) => fs.existsSync(path.join(home, f))));

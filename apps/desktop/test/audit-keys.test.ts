@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AuditKeyState, AuditKeyring } from '@aidev/contracts';
+import type { AuditKeyStatus, AuditKeyring } from '@aidev/contracts';
 import { DESKTOP_KEYRING_FILE, startEngine } from '@aidev/engine-host';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type AuditState, type EngineKeyPort, UNREADABLE_RING, openAuditKeys } from '../src/main/audit.ts';
@@ -47,15 +47,15 @@ function tmpHome(): string {
 }
 
 /** Engine giả cho bridge audit: ghi lại keyring nhận được, trả trạng thái cấu hình được. */
-function fakeEngine(audit: AuditKeyState = 'ready') {
+function fakeEngine(audit: AuditKeyStatus = 'ok') {
   const got: { keyring: AuditKeyring | null; confirmReset?: string }[] = [];
-  const port: EngineKeyPort & { state: AuditKeyState } = {
+  const port: EngineKeyPort & { state: AuditKeyStatus } = {
     state: audit,
     audit: () => port.state,
     async setKeyring(keyring, confirmReset) {
       got.push({ keyring, ...(confirmReset ? { confirmReset } : {}) });
-      port.state = 'ready';
-      return 'ready';
+      port.state = 'ok';
+      return 'ok';
     },
   };
   return { port, got };
@@ -95,7 +95,7 @@ describe('T-16-12 — keyring audit-keys.json (ADR-007, INV-03 phần MAC)', () 
     expect(keys.initialKeyring).toBeNull();
     expect(keys.state()).toEqual({ status: 'no_safe_storage', keyCount: 0 });
     expect(fs.existsSync(path.join(home, KEY_FILE))).toBe(false);
-    keys.connect(fakeEngine('unavailable').port);
+    keys.connect(fakeEngine('no_safe_storage').port);
     await expect(keys.rotateKey()).rejects.toMatchObject({ error: { code: 'conflict', reason: 'audit_state' } });
     await expect(keys.resetKey('user_confirmed')).rejects.toMatchObject({ error: { code: 'conflict' } });
   });
@@ -122,7 +122,7 @@ describe('T-16-12 — keyring audit-keys.json (ADR-007, INV-03 phần MAC)', () 
     real.close();
     expect(keys.state()).toEqual({ status: 'active_key_lost', keyCount: 0 });
     expect(fs.readFileSync(path.join(home, KEY_FILE), 'utf8')).toBe('{ hỏng');
-    const eng = fakeEngine('unavailable');
+    const eng = fakeEngine('no_safe_storage');
     keys.connect(eng.port);
     const st = await keys.resetKey('user_confirmed');
     expect(st).toMatchObject({ status: 'ok', keyCount: 1 });
@@ -291,7 +291,7 @@ describe('T-16-12 — keyring tới engine-host thật: key_rotated / key_reset 
     try {
       const port: EngineKeyPort = { audit: () => engine.audit(), setKeyring: async (k, r) => engine.setKeyring(k, r) };
       keys.connect(port);
-      expect(engine.audit()).toBe('ready');
+      expect(engine.audit()).toBe('ok');
       engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user' }));
       const k1 = keys.state().activeKeyId;
       await keys.rotateKey();
@@ -312,7 +312,7 @@ describe('T-16-12 — keyring tới engine-host thật: key_rotated / key_reset 
       expect(lostKeys.state().status).toBe('active_key_lost');
       const st = await lostKeys.resetKey('user_confirmed');
       expect(st.status).toBe('ok');
-      expect(engine2.audit()).toBe('ready');
+      expect(engine2.audit()).toBe('ok');
       const last = engine2.services.db.prepare('SELECT type, key_id AS keyId FROM events ORDER BY id DESC LIMIT 1').get<{ type: string; keyId: string }>();
       expect(last).toEqual({ type: 'key_reset', keyId: st.activeKeyId });
     } finally {

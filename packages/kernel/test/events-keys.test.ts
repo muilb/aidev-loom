@@ -37,13 +37,13 @@ const dump = () => JSON.stringify(db.prepare('SELECT * FROM events').all());
 describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
   it('AC-13-09: không có keyring (safeStorage không khả dụng) → unavailable, không ghi được event nào', () => {
     const log = open(null);
-    expect(log.status()).toEqual({ state: 'unavailable', chainKeyId: null });
+    expect(log.status()).toEqual({ state: 'no_safe_storage', chainKeyId: null });
     expect(codeOf(() => write(log, 1))).toBe('audit_unavailable:no_safe_storage');
     expect(count()).toBe(0);
     // keyring rời đi (main báo mất safeStorage) → cũng ngừng ghi
-    expect(log.setKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] })).toBe('ready');
+    expect(log.setKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] })).toBe('ok');
     write(log, 1);
-    expect(log.setKeyring(null)).toBe('unavailable');
+    expect(log.setKeyring(null)).toBe('no_safe_storage');
     expect(codeOf(() => write(log, 1))).toBe('audit_unavailable:no_safe_storage');
     expect(count()).toBe(1);
   });
@@ -61,14 +61,14 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
       expect((e as AuditError).code).toBe('audit_key_invalid');
     }
     expect(msg).not.toContain(K2);
-    expect(log.status().state).toBe('ready');
+    expect(log.status().state).toBe('ok');
   });
 
   it('AC-13-10: xoay khoá giữa 2 đoạn → key_rotated ký khoá cũ, proof khoá mới; verify ok qua cả hai khoá', () => {
     const log = open({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] });
     write(log, 3);
     const ring2: AuditKeyring = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: K1 }, { id: 'k2', keyHex: K2 }] };
-    expect(log.setKeyring(ring2)).toBe('ready');
+    expect(log.setKeyring(ring2)).toBe('ok');
     expect(log.status().chainKeyId).toBe('k2');
     write(log, 2);
     const rows = readEventRows(db, 0);
@@ -99,7 +99,7 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
     const fresh: AuditKeyring = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: null }, { id: 'k2', keyHex: K2 }] };
     expect(log.setKeyring(fresh)).toBe('active_key_lost');
     expect(count()).toBe(4);
-    expect(log.setKeyring(fresh, { confirmReset: 'decrypt_failed' })).toBe('ready');
+    expect(log.setKeyring(fresh, { confirmReset: 'decrypt_failed' })).toBe('ok');
     write(log, 2);
     const rows = readEventRows(db, 0);
     expect(rows[4]).toMatchObject({ type: 'key_reset', keyId: 'k2' });
@@ -113,7 +113,7 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
   it('AC-13-11: chuỗi rỗng dùng activeKeyId; khoá active mất mà chưa có event → chờ khoá mới, không ghi key_reset', () => {
     const log = open({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: null }] });
     expect(log.status()).toEqual({ state: 'active_key_lost', chainKeyId: 'k1' });
-    expect(log.setKeyring({ activeKeyId: 'k3', keys: [{ id: 'k1', keyHex: null }, { id: 'k3', keyHex: K3 }] }, { confirmReset: 'x' })).toBe('ready');
+    expect(log.setKeyring({ activeKeyId: 'k3', keys: [{ id: 'k1', keyHex: null }, { id: 'k3', keyHex: K3 }] }, { confirmReset: 'x' })).toBe('ok');
     write(log, 1);
     expect(readEventRows(db, 0).map((r) => [r.type, r.keyId])).toEqual([['settings_changed', 'k3']]);
   });
