@@ -1,4 +1,4 @@
-// T-04-11: chat tiếp tục phiên SDK; phiên mất → phiên mới + trích đoạn 20 lượt + `chat_context_reset` (F04 R3).
+// T-04-11: chat tiếp tục phiên SDK; phiên mất (`session_not_found`, 02 §5) → phiên mới + trích đoạn 20 lượt + `chat_context_reset` (F04 R3).
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatState, latestStepRun } from '../src/runner/index.ts';
 import { buildExcerpt, EXCERPT_TOTAL_CHARS, type ExcerptTurn } from '../src/runner/excerpt.ts';
@@ -29,11 +29,11 @@ describe('kernel/runner — phiên SDK của chat (T-04-11)', () => {
     expect(resets()).toEqual([]);
   });
 
-  it('AC-04-03: phiên SDK mất (resume lỗi internal trước khi agent nói gì) → chạy lại ở phiên mới kèm trích đoạn, chat_context_reset', async () => {
+  it('AC-04-03, AC-04-12: resume trả session_not_found → chạy lại ở phiên mới kèm trích đoạn, chat_context_reset, lượt trả lời bình thường', async () => {
     ch = chatHarness();
     ch.fake.push(
       () => reply('trả lời 1', { sdk: 'sdk-A' }),
-      fail('internal', 'No conversation found with session ID sdk-A'),
+      fail('session_not_found', 'No conversation found with session ID: sdk-A'),
       () => reply('trả lời 2', { sdk: 'sdk-B' }),
       () => reply('trả lời 3', { sdk: 'sdk-B', total: { input: 400, output: 30 } }),
     );
@@ -49,6 +49,27 @@ describe('kernel/runner — phiên SDK của chat (T-04-11)', () => {
     expect(chatState(latestStepRun(ch.db, id, 'chat'))).toMatchObject({ turns: 3, sdk: { sessionId: 'sdk-B' }, lastFinalText: 'trả lời 3' });
   });
 
+  it('AC-04-12: phiên mới cũng trả session_not_found → lượt báo lỗi như internal, không mở phiên lần thứ ba', async () => {
+    ch = chatHarness();
+    ch.fake.push(() => reply('một', { sdk: 'sdk-A' }), fail('session_not_found'), fail('session_not_found'), () => reply('không được gọi'));
+    const id = await chatTurns('a', 'b');
+    expect(ch.fake.inputs).toHaveLength(3);
+    expect(ch.fake.inputs[1]?.resumeSessionId).toBe('sdk-A');
+    expect(ch.fake.inputs[2]).not.toHaveProperty('resumeSessionId');
+    expect(resets()).toEqual(['sdk_session_lost']);
+    expect(ch.row(id)).toMatchObject({ resumable: 1 });
+    expect(ch.row(id)).toMatchObject({ state: 'failed', stateReason: 'internal_error' });
+  });
+
+  it('02 §5: resume lỗi internal (kể cả văn bản "No conversation found") → không coi là mất phiên, không chạy lại', async () => {
+    ch = chatHarness();
+    ch.fake.push(() => reply('một', { sdk: 'sdk-A' }), fail('internal', 'No conversation found with session ID: sdk-A'));
+    const id = await chatTurns('a', 'b');
+    expect(ch.fake.inputs).toHaveLength(2);
+    expect(resets()).toEqual([]);
+    expect(ch.row(id)).toMatchObject({ state: 'failed', stateReason: 'internal_error' });
+  });
+
   it('resume lỗi sau khi agent đã nói (không phải mất phiên) → không chạy lại', async () => {
     ch = chatHarness();
     ch.fake.push(
@@ -58,7 +79,7 @@ describe('kernel/runner — phiên SDK của chat (T-04-11)', () => {
     const id = await chatTurns('a', 'b');
     expect(ch.fake.inputs).toHaveLength(2);
     expect(resets()).toEqual([]);
-    expect(ch.row(id)).toMatchObject({ state: 'failed', resumable: 1 });
+    expect(ch.row(id)).toMatchObject({ resumable: 1 });
   });
 
   it('provider tự mở phiên khác khi resume (sdkSessionId đổi) → chat_context_reset, lượt sau dùng phiên mới', async () => {

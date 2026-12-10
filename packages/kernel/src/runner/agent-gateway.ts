@@ -312,11 +312,11 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
 }
 
 /**
- * Phiên SDK đã mất (F04 R3)? Contract chưa có mã lỗi riêng cho "không tìm thấy phiên", nên engine coi lượt resume
- * kết thúc `internal` mà agent chưa nói / gọi tool gì là mất phiên → chạy lại ở phiên mới. Provider tự mở phiên khác
- * (`sdkSessionId` khác phiên đã resume) → ngữ cảnh đã mất ở lượt này: chỉ ghi `chat_context_reset`.
+ * Phiên SDK đã mất (F04 R3, 02 §5)? Chỉ khi provider trả `session_not_found` cho lượt resume (provider chỉ trả mã này khi
+ * SDK báo rõ) → chạy lại ở phiên mới. Provider tự mở phiên khác (`sdkSessionId` khác phiên đã resume) → ngữ cảnh đã mất ở
+ * lượt này: chỉ ghi `chat_context_reset`.
  */
-function sessionLost(d: GatewayDeps, t: TurnRun, events: readonly AgentEvent[], result: AgentTurnResult): boolean {
+function sessionLost(d: GatewayDeps, t: TurnRun, result: AgentTurnResult): boolean {
   if (!t.resume) return false;
   if (result.ok) {
     if (result.sdkSessionId !== t.resume.sessionId) {
@@ -326,7 +326,12 @@ function sessionLost(d: GatewayDeps, t: TurnRun, events: readonly AgentEvent[], 
     }
     return false;
   }
-  return result.code === 'internal' && !events.some((e) => e.type === 'text' || e.type === 'tool_call');
+  return result.code === 'session_not_found';
+}
+
+/** `session_not_found` không được mở phiên mới (đã mở một lần, lượt không resume, bị dừng) → như `internal` (02 §5). */
+function notFoundAsInternal(r: AgentTurnResult): AgentTurnResult {
+  return !r.ok && r.code === 'session_not_found' ? failed('internal', r.message, r.agent) : r;
 }
 
 export function createAgentGateway(d: GatewayDeps): AgentGateway {
@@ -340,19 +345,21 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     const { usage } = concluded;
     const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
     record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
-    return { t, result, lost: sessionLost(d, t, events, result) };
+    return { t, result, lost: sessionLost(d, t, result) };
   };
   return {
     async run(req) {
       const first = await once(req, null);
       if ('ok' in first) return first;
-      if (!first.lost || d.signal.aborted) return first.result;
+      if (!first.lost || d.signal.aborted) return notFoundAsInternal(first.result);
       // Phiên SDK của chat không còn (F04 R3): bỏ mốc cũ, chạy lại tin này ở phiên mới kèm trích đoạn.
       const cur = chatState(readStepRun(d.services.db, d.stepRun.id));
       writeChatState(d.services.db, d.stepRun.id, { ...cur, sdk: null });
       const { userText: _shown, ...again } = req;
       const second = await once(again, first.t.turn);
-      return 'ok' in second ? second : second.result;
+      if ('ok' in second) return second;
+      // Mỗi lượt chỉ mở phiên mới một lần (02 §5): phiên mới cũng `session_not_found` → xử lý như `internal`.
+      return notFoundAsInternal(second.result);
     },
     noteRateLimited(agent, waitMs) {
       emitEvent('agent_rate_limited', { provider: agent.provider, model: agent.model, waitMs, retryAt: d.services.now() + waitMs });

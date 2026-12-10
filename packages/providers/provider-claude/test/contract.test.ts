@@ -108,6 +108,22 @@ const harness: ContractHarness = {
       { label: 'stream hết mà không có result', provider: claude([]).provider, code: 'internal' },
     ];
   },
+  // AC-06-36: fixture thật (CLI 2026-12, resume id không tồn tại) → result error_during_execution +
+  // startup_failure_reason `resume_target_not_found`. Lỗi khác lúc resume, kể cả văn bản "No conversation found" mà không
+  // có tín hiệu đó, không bao giờ là session_not_found.
+  sessionNotFound: () => {
+    const resume = { resumeSessionId: '5e55105e-0000-4000-8000-00000000dead' };
+    const fail = (over: Record<string, unknown>) => result({ subtype: 'error_during_execution', is_error: true, num_turns: 0, ...over });
+    return {
+      missing: { provider: claude(loadFixture('resume-missing', CWD), { throwAfter: new Error('Claude Code returned an error result') }).provider, input: resume },
+      others: [
+        { label: 'mạng', provider: claude([], { throwAfter: new Error('fetch failed: ECONNRESET') }).provider, input: resume },
+        { label: 'HTTP 500', provider: claude([fail({ errors: ['API Error: 500 Internal Server Error'] })]).provider, input: resume },
+        { label: 'văn bản giống nhưng không có tín hiệu', provider: claude([fail({ errors: ['No conversation found with session ID: x'] })]).provider, input: resume },
+        { label: 'startup lạ', provider: claude([fail({ errors: ['?'], startup_failure_reason: 'something_else' })]).provider, input: resume },
+      ],
+    };
+  },
   profile: profileEffect,
   maxTurns: () => ({ provider: claude([result({ subtype: 'error_max_turns', is_error: true })], { throwAfter: new Error('Reached maximum number of turns (4)') }).provider }),
   guarded: () => ({ provider: claude(loadFixture('guard-blocked', CWD), { runHooks: true }).provider }),

@@ -90,6 +90,25 @@ const harness: ContractHarness = {
     { label: 'profile workspace-write không hỗ trợ', provider: codex([]).provider, code: 'internal', input: { profile: 'workspace-write' } },
     { label: 'hết stream mà không có turn.completed', provider: codex([started]).provider, code: 'internal' },
   ],
+  // AC-06-36: thông điệp ghi từ codex CLI thật 0.174 khi resume thread id không tồn tại (Codex không có mã lỗi có cấu trúc).
+  sessionNotFound: () => {
+    const id = '019a0000-0000-7000-8000-00000000dead';
+    const exit = (tail: string) => new Error(`Codex Exec exited with code 1: Reading prompt from stdin...\n${tail}`);
+    const onStart = (e: Error) => codex([], { throwOnStart: e }).provider;
+    return {
+      missing: { provider: onStart(exit(`Error: thread/resume: thread/resume failed: no rollout found for thread id ${id} (code -32600)`)), input: { resumeSessionId: id } },
+      others: [
+        { label: 'mạng', provider: onStart(exit('Error: stream disconnected before completion: error sending request')), input: { resumeSessionId: id } },
+        { label: 'HTTP 500', provider: codex([started, failed('unexpected status 500 Internal Server Error')]).provider, input: { resumeSessionId: id } },
+        { label: 'thông điệp lạ', provider: onStart(exit('Error: thread not found')), input: { resumeSessionId: id } },
+        {
+          label: 'no rollout của thread id khác',
+          provider: onStart(exit('Error: thread/resume: thread/resume failed: no rollout found for thread id 019a-other (code -32600)')),
+          input: { resumeSessionId: id },
+        },
+      ],
+    };
+  },
   profile: profileEffect,
   structured: () => ({
     provider: codex(loadFixture('structured', CWD)).provider,
