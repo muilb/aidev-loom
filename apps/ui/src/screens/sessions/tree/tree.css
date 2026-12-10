@@ -114,3 +114,48 @@
   background: var(--surface-raised);
 }
 
+
+.st-menu-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+}
+
+.st-menu {
+  min-width: 200px;
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.st-menu-item {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+  outline: none;
+}
+
+.st-menu-item[data-highlighted] {
+  background: var(--surface);
+}
+
+.st-menu-danger {
+  color: var(--danger);
+}
+
+.st-input {
+  width: 100%;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+
+.st-error {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--danger);
+}

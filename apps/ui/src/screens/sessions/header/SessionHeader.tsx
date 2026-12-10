@@ -10,6 +10,7 @@ import { formatElapsed, useNow } from '../common/useNow.ts';
 import { StopButton } from './StopButton.tsx';
 import { TitleEditor } from './TitleEditor.tsx';
 import { sessionKey } from './useSessionDetail.ts';
+import '../common/controls.css';
 import './header.css';
 
 /** Nút điều khiển Phase 1 (F03 R1). Tạm dừng / Chạy tiếp / Chạy lại / Fork có từ Phase 2 (chưa có command). */

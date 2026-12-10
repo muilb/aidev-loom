@@ -21,6 +21,7 @@ function actions() {
     onAddProject: vi.fn(),
     onNewSession: vi.fn(),
     onOpenProjectSettings: vi.fn(),
+    commands: { rename: vi.fn(), setPinned: vi.fn(), archive: vi.fn(), stop: vi.fn(), copyRequest: vi.fn(), error: null, clearError: vi.fn() },
   };
 }
 

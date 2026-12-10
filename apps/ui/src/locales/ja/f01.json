@@ -31,5 +31,37 @@
     "childNeedsYou": "要対応の子セッションがあります",
     "projectSettings": "プロジェクト {{name}} の設定",
     "newSessionIn": "{{name}} で新しいセッション"
+  },
+  "actionFailed": "実行できませんでした（{{code}}）。",
+  "menu": {
+    "label": "{{title}} の操作",
+    "rename": "名前を変更",
+    "pin": "ピン留め",
+    "unpin": "ピン留めを解除",
+    "archive": "アーカイブ",
+    "stop": "停止",
+    "openWindow": "新しいウィンドウで開く",
+    "copyRequest": "依頼内容をコピー"
+  },
+  "dialog": {
+    "cancel": "やめる"
+  },
+  "rename": {
+    "title": "セッション名を変更",
+    "description": "「{{title}}」の新しい名前を入力します。",
+    "input": "新しい名前",
+    "save": "保存"
+  },
+  "confirm": {
+    "stop": {
+      "title": "セッションを停止しますか？",
+      "body": "セッション「{{title}}」を停止します。再開はできません。",
+      "confirm": "セッションを停止"
+    },
+    "archiveRunning": {
+      "title": "実行中のセッション",
+      "body": "セッション「{{title}}」を停止してからアーカイブします。",
+      "confirm": "停止してアーカイブ"
+    }
   }
 }
