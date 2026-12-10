@@ -10,5 +10,38 @@
     "audit": "Audit",
     "needsYou": "Cần bạn",
     "settings": "Settings"
+  },
+  "sidebar": {
+    "resize": "Kéo để đổi độ rộng sidebar"
+  },
+  "statusBar": {
+    "label": "Thanh trạng thái",
+    "slots": "▶ {{running}}/{{max}} chạy · {{queued}} chờ",
+    "slotsUnknown": "▶ —",
+    "slotsTitle": "Slot đang dùng — mở Sessions, lọc Đang chạy",
+    "providersTitle": "Trạng thái đăng nhập provider — mở Settings › Agent",
+    "auth": {
+      "ok": "{{id}} ok",
+      "missing": "{{id}} chưa đăng nhập",
+      "invalid": "{{id}} đăng nhập lỗi",
+      "unknown": "{{id}} chưa rõ"
+    },
+    "rateLimited": "{{id}} chờ 429 ({{seconds}} s)",
+    "rateLimitTitle": "Provider bị giới hạn tốc độ — mở Settings › Giới hạn",
+    "jevOff": "Jev tắt",
+    "jevTitle": "Jev — mở Settings › Jev",
+    "isolation": "Mức {{level}}",
+    "isolationTitle": "Mức cô lập — mở Settings › Bảo mật",
+    "noProject": "Chưa chọn project",
+    "neverFetched": "chưa fetch",
+    "projectTitle": "Project đang chọn — mở Projects",
+    "projectWarning": "Project cần chú ý",
+    "needsYou": "Cần bạn {{count}}",
+    "needsYouTitle": "Việc đang chờ bạn — mở Cần bạn"
+  },
+  "interrupted": {
+    "message": "{{count}} session bị gián đoạn khi thoát app",
+    "view": "Xem",
+    "dismiss": "Đóng thông báo"
   }
 }

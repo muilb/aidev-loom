@@ -1,0 +1,98 @@
+// Danh sách transcript ảo hoá (F03 R4, AC-03-03: transcript lớn chỉ dựng phần đang nhìn thấy — TanStack Virtual).
+// - Tự cuộn xuống cuối khi có dòng mới, chỉ khi người dùng đang ở cuối.
+// - Cuộn gần đầu → tải trang cũ hơn; giữ nguyên vị trí đang đọc khi chèn trang cũ vào đầu.
+// - Nút "Tải tin cũ hơn" cho bàn phím / trình đọc màn hình (NFR-09).
+// Component thuần: nhận dòng đã dựng (`buildRows`), dùng chung cho tab Hội thoại (F03) và khung chat (F04).
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TranscriptRow } from './model.ts';
+import { TranscriptRowView } from './TranscriptRowView.tsx';
+
+/** Cách đáy ≤ ngưỡng này (px) coi như "đang ở cuối". */
+export const AT_BOTTOM_PX = 48;
+/** Cách đỉnh ≤ ngưỡng này (px) thì tải trang cũ hơn. */
+export const LOAD_OLDER_PX = 240;
+const ESTIMATED_ROW_PX = 56;
+
+export interface TranscriptViewProps {
+  rows: readonly TranscriptRow[];
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  onLoadOlder(): void;
+  /** Nhãn vùng cho trình đọc màn hình (đã dịch). */
+  label: string;
+}
+
+interface Snapshot {
+  first: string | undefined;
+  last: string | undefined;
+  scrollHeight: number;
+  scrollTop: number;
+}
+
+export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label }: TranscriptViewProps) {
+  const { t } = useTranslation('f03');
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const prev = useRef<Snapshot>({ first: undefined, last: undefined, scrollHeight: 0, scrollTop: 0 });
+
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ESTIMATED_ROW_PX,
+    getItemKey: (i) => rows[i]?.key ?? i,
+    overscan: 6,
+  });
+
+  // Sau mỗi lần đổi dòng: chèn đầu → giữ chỗ đang đọc; thêm cuối khi đang ở cuối → cuộn theo.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const first = rows[0]?.key;
+    const last = rows[rows.length - 1]?.key;
+    const p = prev.current;
+    if (el && p.first !== undefined && first !== p.first && rows.some((r) => r.key === p.first)) {
+      el.scrollTop = p.scrollTop + (el.scrollHeight - p.scrollHeight);
+    } else if (rows.length > 0 && last !== p.last && atBottom.current) {
+      virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
+    }
+    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0 };
+  }, [rows, virtualizer]);
+
+  const onScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX;
+    prev.current = { ...prev.current, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop };
+    if (el.scrollTop <= LOAD_OLDER_PX && hasOlder && !loadingOlder) onLoadOlder();
+  }, [hasOlder, loadingOlder, onLoadOlder]);
+
+  const items = virtualizer.getVirtualItems();
+  return (
+    <div ref={scrollRef} className="tr-scroll" role="log" aria-label={label} tabIndex={0} onScroll={onScroll}>
+      {(hasOlder || loadingOlder) && (
+        <div className="tr-older">
+          {loadingOlder ? (
+            <p role="status">{t('common:status.loading')}</p>
+          ) : (
+            <button type="button" onClick={onLoadOlder}>
+              {t('transcript.loadOlder')}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="tr-canvas" style={{ height: virtualizer.getTotalSize() }}>
+        <div className="tr-window" style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}>
+          {items.map((v) => {
+            const row = rows[v.index];
+            return row ? (
+              <div key={v.key} ref={virtualizer.measureElement} data-index={v.index} className="tr-row">
+                <TranscriptRowView row={row} />
+              </div>
+            ) : null;
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
