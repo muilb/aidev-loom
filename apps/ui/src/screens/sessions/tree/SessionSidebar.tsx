@@ -2,7 +2,7 @@
 // Màn Sessions (index.tsx) đặt component này vào sidebar của khung (`<ScreenSidebar>`) và truyền hành động điều hướng.
 import { TreeFilterSchema, type Id, type SessionNode, type TreeFilter } from '@aidev/contracts';
 import { ToggleGroup } from 'radix-ui';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../../i18n/keys.ts';
 import '../common/controls.css';
@@ -47,14 +47,11 @@ export function SessionSidebar(props: SessionSidebarProps) {
   const data = useSessionTree(filter, query);
   const { collapsed, toggle } = useCollapsedProjects();
   const commands = useTreeCommands();
-  const headingId = useId();
 
   return (
-    <section className="ss" aria-labelledby={headingId}>
+    // Dòng tiêu đề "Sessions" do khung vẽ (F16 R2); ở đây chỉ còn nhãn vùng + nút `+` (F01 R1).
+    <section className="ss" aria-label={t('sidebar.title')}>
       <div className="ss-head">
-        <h2 id={headingId} className="ss-title">
-          {t('sidebar.title')}
-        </h2>
         <button type="button" className="sh-icon-btn" aria-label={t('sidebar.new')} title={t('sidebar.new')} onClick={() => props.onNewSession(null)}>
           <span aria-hidden="true">+</span>
         </button>

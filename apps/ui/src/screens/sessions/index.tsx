@@ -1,15 +1,15 @@
 // Màn Sessions (F01 sidebar cây, F03 khung một session, F04 chat + danh sách Chats) gắn vào khung F16 (C1):
 // - sidebar: `<ScreenSidebar>` chứa `SessionSidebar` (ô tìm có `data-sidebar-search` cho Ctrl+F);
 // - session đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.sessions.openSessionId`);
+// - đang xem danh sách Chats = `useScreenExtra('sessions').view === 'chats'` (khung lưu `ui.sessions.view`);
 // - lệnh khung: `sessions.showRunning` (bấm Slot, F16 R7) → lọc Đang chạy; `sessions.showFailed` (banner gián đoạn,
 //   F16 R20) → lọc Thất bại.
 import type { Id, SessionNode, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScreenSidebar, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
+import { ScreenSidebar, useScreenExtra, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
 import { ChatsList } from './chats/ChatsList.tsx';
 import { SessionSidebar } from './tree/SessionSidebar.tsx';
-import { useChatsView } from './useChatsView.ts';
 import { SessionView } from './view/SessionView.tsx';
 
 // Id lệnh khung (StatusBar / InterruptedBanner của C1); viết lại ở đây để màn không import component của khung.
@@ -30,7 +30,8 @@ export default function SessionsScreen() {
   const { t } = useTranslation('f01');
   const shell = useShell();
   const [sessionId, setSessionId] = useScreenLocation();
-  const [chatsView, setChatsView] = useChatsView();
+  const [extra, setExtra] = useScreenExtra('sessions');
+  const chatsView = extra.view === 'chats';
   const [filter, setFilter] = useState<TreeFilter>('all');
 
   const showFilter = (f: TreeFilter) => {
@@ -41,7 +42,7 @@ export default function SessionsScreen() {
   useShortcutCommand(CMD_SESSIONS_SHOW_FAILED, () => showFilter('failed'));
 
   const openSession = (id: Id) => {
-    setChatsView(false);
+    setExtra({ view: 'session' });
     setSessionId(id);
   };
 
@@ -59,7 +60,7 @@ export default function SessionsScreen() {
           }}
           onOpenChats={() => {
             setSessionId(null);
-            setChatsView(true);
+            setExtra({ view: 'chats' });
           }}
           onSelectProject={(projectId) => shell.selectProject(projectId)}
           // Hộp thoại Session mới (F02) do luồng D đăng ký lệnh `session.new` (Ctrl+N).
