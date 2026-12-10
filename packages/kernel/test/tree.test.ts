@@ -58,8 +58,8 @@ function setup(port?: SessionPort) {
   seq = 0;
   env = kernelEnv();
   const db = env.db;
-  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('chat', ?, 1)").run(JSON.stringify({ id: 'chat', title: 'Chat' }));
-  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('fix', ?, 1)").run(JSON.stringify({ id: 'fix', title: 'Sửa lỗi' }));
+  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('chat', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'chat', title: 'Chat' } }));
+  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('fix', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'fix', title: 'Sửa lỗi' } }));
   db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'web-shop', 'D:/w', 1, ?)")
     .run(P1, JSON.stringify({ identity: null }));
   db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'api', 'D:/a', 2, ?)")

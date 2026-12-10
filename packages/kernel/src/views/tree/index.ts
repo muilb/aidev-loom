@@ -7,7 +7,7 @@ import {
 import { createProjectStore, healthOf } from '../../project/store.ts';
 import type { KernelRouter, KernelServices } from '../../services.ts';
 
-/** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot (`workflow_snapshots.workflow_json`). */
+/** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
 interface Row {
   id: string;
   seq: number;
@@ -26,7 +26,7 @@ interface Row {
 
 const ROWS_SQL = `SELECT s.id, s.seq, s.project_id AS projectId, s.parent_id AS parentId, s.title, s.request, s.state,
   s.waiting_for AS waitingFor, s.pinned, s.archived, s.updated_at AS updatedAt,
-  json_extract(w.workflow_json, '$.id') AS workflowId, json_extract(w.workflow_json, '$.title') AS workflowTitle
+  json_extract(w.workflow_json, '$.workflow.id') AS workflowId, json_extract(w.workflow_json, '$.workflow.title') AS workflowTitle
 FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot`;
 
 const wfId = (r: Row) => r.workflowId ?? 'unknown';
