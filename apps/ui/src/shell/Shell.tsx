@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { NewSessionShellBinding } from '../dialogs/new-session/ShellBinding.tsx';
 import { getScreen, type ScreenId } from '../screens/registry.ts';
 import { ScreenScope, ShellContext } from './context.tsx';
 import { IconBar } from './IconBar.tsx';
@@ -91,6 +92,8 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
           </footer>
         </div>
       </Tooltip.Provider>
+      {/* Hộp thoại Session mới (F02, luồng D): xử lý lệnh `session.new` (Ctrl+N, nút + của sidebar). */}
+      <NewSessionShellBinding />
     </ShellContext.Provider>
   );
 }

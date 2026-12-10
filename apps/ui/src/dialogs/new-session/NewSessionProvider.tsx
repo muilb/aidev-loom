@@ -22,7 +22,14 @@ export interface NewSessionDialogApi {
 
 const Ctx = createContext<NewSessionDialogApi | null>(null);
 
-export function NewSessionDialogProvider({ children, onCreated }: { children: ReactNode; onCreated?(session: SessionDetail): void }) {
+export interface NewSessionDialogProviderProps {
+  children: ReactNode;
+  onCreated?(session: SessionDetail): void;
+  /** Lỗi `audit_unavailable` → mở Settings › Bảo mật (F12 R12b). */
+  onOpenSecurity?(): void;
+}
+
+export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity }: NewSessionDialogProviderProps) {
   const [state, setState] = useState<{ open: boolean; opts: OpenNewSessionOptions; n: number }>({ open: false, opts: {}, n: 0 });
   const open = useCallback((opts: OpenNewSessionOptions = {}) => setState((s) => ({ open: true, opts, n: s.n + 1 })), []);
   const close = useCallback(() => setState((s) => ({ ...s, open: false })), []);
@@ -38,6 +45,7 @@ export function NewSessionDialogProvider({ children, onCreated }: { children: Re
         {...(state.opts.projectId === undefined ? {} : { projectId: state.opts.projectId })}
         {...(state.opts.workflowId === undefined ? {} : { workflowId: state.opts.workflowId })}
         {...(onCreated ? { onCreated } : {})}
+        {...(onOpenSecurity ? { onOpenSecurity } : {})}
       />
     </Ctx.Provider>
   );

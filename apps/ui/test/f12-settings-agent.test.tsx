@@ -1,19 +1,12 @@
 // @vitest-environment jsdom
 // T-12-08: Settings › Agent trên engine giả.
-import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createFakeEngine } from '../src/dev/fake-engine.ts';
-import { EngineProvider } from '../src/engine/EngineProvider.tsx';
-import { createQueryClient } from '../src/engine/query-client.ts';
-import { createI18n } from '../src/i18n/i18n.ts';
 import { createFakeProjects } from '../src/screens/projects/fake.ts';
 import { eligibleModels, eligibleProviders, move, rowStatus } from '../src/screens/settings/agent-model.ts';
 import { createFakeAgents, fakeProvider, fakeResolution } from '../src/screens/settings/fake-agents.ts';
-import { createFakeSettings, defaultFakeSettings } from '../src/screens/settings/fake.ts';
-import SettingsScreen from '../src/screens/settings/index.tsx';
+import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
 
@@ -21,21 +14,10 @@ const CLAUDE = fakeProvider('claude');
 /** Provider giả `write: false`, chưa đăng nhập (AC-12-10, R5). */
 const CODEX = fakeProvider('codex', { auth: { state: 'missing', detail: 'không có khoá' } }, false);
 
-function setup() {
-  const base = defaultFakeSettings();
-  base.ui.settings.category = 'agent';
-  const settings = createFakeSettings(base);
+async function setup() {
+  const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'agent' } });
   const agents = createFakeAgents({ providers: [CLAUDE, CODEX], resolutions: [fakeResolution('implementer'), fakeResolution('reviewer')] });
-  const engine = createFakeEngine({ handlers: { ...settings.handlers, ...agents.handlers, ...createFakeProjects().handlers } });
-  render(
-    <EngineProvider transport={engine}>
-      <QueryClientProvider client={createQueryClient()}>
-        <I18nextProvider i18n={createI18n('vi')}>
-          <SettingsScreen />
-        </I18nextProvider>
-      </QueryClientProvider>
-    </EngineProvider>,
-  );
+  const { engine } = await renderInShell({ ...settings.handlers, ...agents.handlers, ...createFakeProjects().handlers });
   return { settings, agents, engine, user: userEvent.setup() };
 }
 
@@ -57,7 +39,7 @@ describe('agent-model (T-12-08)', () => {
 
 describe('Settings › Agent (T-12-08)', () => {
   it('F12 R5: provider từ registry + trạng thái đăng nhập + hướng dẫn, không hiện chi tiết khoá', async () => {
-    setup();
+    await setup();
     expect(await screen.findByText('Codex')).toBeTruthy();
     expect(screen.getByText('Chưa đăng nhập')).toBeTruthy();
     expect(screen.getByText('Cách đăng nhập: codex login')).toBeTruthy();
@@ -65,7 +47,7 @@ describe('Settings › Agent (T-12-08)', () => {
   });
 
   it('AC-12-10 (UI): ô chọn provider của implementer không có Codex, của reviewer có', async () => {
-    const env = setup();
+    const env = await setup();
     const impl = await group('Implementer (viết code)');
     await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
     const opts = within(within(impl).getByRole('combobox', { name: 'Provider dòng 1' })).getAllByRole('option');
@@ -76,7 +58,7 @@ describe('Settings › Agent (T-12-08)', () => {
   });
 
   it('F12 R6: thêm dòng, nhập model tay, đổi thứ tự, lưu → settings.agents.roles; "Dùng mặc định" xoá chuỗi', async () => {
-    const env = setup();
+    const env = await setup();
     const impl = await group('Implementer (viết code)');
     await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
     await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
@@ -96,7 +78,7 @@ describe('Settings › Agent (T-12-08)', () => {
   });
 
   it('AC-12-33: "Kiểm tra model" có hộp xác nhận tốn token; huỷ → không có lượt gọi nào; đồng ý → gọi đúng 1 lần', async () => {
-    const env = setup();
+    const env = await setup();
     const impl = await group('Implementer (viết code)');
     await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
     const m1 = within(impl).getByRole('combobox', { name: 'Model dòng 1' });
@@ -116,7 +98,7 @@ describe('Settings › Agent (T-12-08)', () => {
   });
 
   it('F12 R7: kết quả resolve thực tế theo project được chọn', async () => {
-    const env = setup();
+    const env = await setup();
     const section = await screen.findByRole('region', { name: 'Kết quả resolve thực tế' });
     expect(await within(section).findByText('implementer')).toBeTruthy();
     await env.user.selectOptions(within(section).getByRole('combobox', { name: 'Project' }), 'web-shop');

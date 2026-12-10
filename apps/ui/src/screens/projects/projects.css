@@ -10,8 +10,7 @@
 }
 
 .pj-list {
-  min-width: 220px;
-  max-width: 300px;
+  padding: var(--space-2);
 }
 
 .pj-list ul {
