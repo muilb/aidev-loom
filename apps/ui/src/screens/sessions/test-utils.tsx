@@ -5,6 +5,7 @@ import { render } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { createFakeEngine, type FakeEngine } from '../../dev/fake-engine.ts';
+import { NewSessionDialogProvider } from '../../dialogs/new-session/index.ts';
 import { EngineProvider } from '../../engine/EngineProvider.tsx';
 import { createQueryClient } from '../../engine/query-client.ts';
 import { createI18n, type Language } from '../../i18n/i18n.ts';
@@ -37,7 +38,9 @@ export function renderWithEngine(ui: ReactElement, opts: { engine?: FakeEngine; 
   const wrapper = ({ children }: { children: ReactNode }) => (
     <EngineProvider transport={engine}>
       <QueryClientProvider client={queryClient}>
-        <I18nextProvider i18n={i18n}>{children}</I18nextProvider>
+        <I18nextProvider i18n={i18n}>
+          <NewSessionDialogProvider>{children}</NewSessionDialogProvider>
+        </I18nextProvider>
       </QueryClientProvider>
     </EngineProvider>
   );
