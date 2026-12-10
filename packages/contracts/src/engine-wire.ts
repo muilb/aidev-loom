@@ -22,6 +22,8 @@ export const EngineInitSchema = z.strictObject({
    * mặc định (vi / ja, khác → vi). Thiếu → `[]` (main cũ, headless).
    */
   systemLanguages: z.array(z.string()).max(32).default([]),
+  /** `app.getVersion()` của main, ghi vào gói chẩn đoán (01 §11). Thiếu → `unknown` (main cũ, headless). */
+  appVersion: z.string().min(1).max(64).optional(),
 });
 /** Thông điệp main gửi (`systemLanguages` có thể bỏ). Engine parse ra `EngineInitParsed`, luôn có mảng. */
 export type EngineInit = z.input<typeof EngineInitSchema>;
