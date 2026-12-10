@@ -27,14 +27,14 @@
     "titleInput": "Tiêu đề session",
     "renameFailed": "Không đổi được tên ({{code}}).",
     "elapsed": "Thời gian chạy",
-    "stop": "Dừng",
-    "stopping": "Đang dừng…",
+    "stop": "Huỷ",
+    "stopping": "Đang huỷ…",
     "actionFailed": "Không thực hiện được ({{code}}).",
     "stopConfirm": {
-      "title": "Dừng session?",
-      "body": "Session \"{{title}}\" sẽ bị dừng và không chạy tiếp được.",
-      "cancel": "Không dừng",
-      "confirm": "Dừng session"
+      "title": "Huỷ session này?",
+      "body": "Tiến trình đang chạy của \"{{title}}\" sẽ dừng, session không chạy tiếp được.",
+      "cancel": "Không huỷ",
+      "confirm": "Huỷ session"
     }
   },
   "failReason": {

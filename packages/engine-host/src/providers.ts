@@ -7,7 +7,7 @@
 //   `__AIDEV_E2E__ = false` → điều kiện gấp thành `false`, esbuild bỏ cả nhánh lẫn `import()` của provider-fake.
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput } from '@aidev/contracts';
+import type { AgentEvent, AgentProvider, AgentRunInput } from '@aidev/contracts';
 import { createProviderRegistry, type ProviderRegistry } from '@aidev/kernel';
 import { type ClaudeProviderOptions, createClaudeProvider } from '@aidev/provider-claude';
 
@@ -30,6 +30,8 @@ export interface CreateProvidersOptions {
    * process agent luôn qua allowlist 02 §5 (`pickAgentEnv`): `GH_TOKEN`, khoá decision… không bao giờ lọt (AC-06-06).
    */
   claude?: ClaudeProviderOptions;
+  /** Cùng `e2e`: CHỈ đăng ký provider giả (aidev-cli `--fake-agent`, test headless) để chuỗi agent không chọn Claude thật. */
+  fakeOnly?: boolean;
 }
 
 /** `claude.exe` theo ADR-001; dev không tìm thấy (máy không phải win32-x64) → `undefined`, SDK tự tìm. */
@@ -58,13 +60,18 @@ export function echoScript(input: AgentRunInput): { kind: 'event'; event: AgentE
 
 export async function createProviders(o: CreateProvidersOptions): Promise<ProviderRegistry> {
   const registry = createProviderRegistry();
-  const exe = claudeExecutable(o);
-  registry.register(createClaudeProvider({ ...(exe ? { pathToClaudeCodeExecutable: exe } : {}), ...o.claude }));
+  let fake: AgentProvider | undefined;
   if (typeof __AIDEV_E2E__ === 'undefined' || __AIDEV_E2E__) {
     if (o.e2e) {
       const { createFakeProvider } = await import('@aidev/provider-fake');
-      registry.register(createFakeProvider({ script: o.fakeScript ?? echoScript }));
+      fake = createFakeProvider({ script: o.fakeScript ?? echoScript });
     }
   }
+  // `fakeOnly` chỉ có tác dụng khi provider giả đã được bật (bản phát hành không bao giờ bỏ Claude).
+  if (!(fake && o.fakeOnly)) {
+    const exe = claudeExecutable(o);
+    registry.register(createClaudeProvider({ ...(exe ? { pathToClaudeCodeExecutable: exe } : {}), ...o.claude }));
+  }
+  if (fake) registry.register(fake);
   return registry;
 }

@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, Owner duyệt 2026-12-10)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -93,6 +93,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - R17. **Đóng cửa sổ chính** (nút ✕, `Alt+F4`):
   - Không còn session `running` / `queued` → thoát app như bình thường.
   - Còn session `running` / `queued` → mặc định **thu xuống khay hệ thống**; engine chạy tiếp. Lần đầu xảy ra, hiện thông báo OS một lần: "aidev vẫn chạy N session ở khay hệ thống".
+  - Icon khay không có badge hay overlay số (Windows không hỗ trợ). Tooltip: "aidev — N đang chạy · M đang chờ" (N = `running`, M = `queued`); dòng đầu menu khay hiện cùng nội dung, không bấm được. Cập nhật khi số đổi, gộp tối đa 1 lần/giây. Session cần người dùng xử lý đã có thông báo OS (F09).
   - Settings › Chung có tuỳ chọn "Khi đóng cửa sổ: thu xuống khay (mặc định) / thoát app" (F12 R13). Chọn "thoát app" thì đi theo R18.
   - Đóng cửa sổ phụ (R12) chỉ đóng cửa sổ đó.
 - R18. **Thoát hẳn** (menu khay › Thoát, hoặc R17 khi chọn "thoát app"):
@@ -152,7 +153,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - AC-16-09: Cửa sổ rộng 1 000 px → sidebar là lớp phủ; 760 px → thanh trạng thái chỉ còn Slot, Cần bạn, ⚠.
 - AC-16-10: Ảnh chụp màn hình ở VI và JA cho 6 màn: không có chữ tràn hay bị cắt mất ý (so sánh ảnh trong E2E).
 - AC-16-11: "Mở trong cửa sổ mới" một session → cửa sổ phụ cập nhật realtime; app chỉ có một kết nối subscribe tới engine.
-- AC-16-12: Có 1 session `running`, đóng cửa sổ chính → app ở khay, session vẫn `running` và tiếp tục có event; bấm icon khay → cửa sổ mở lại đúng session đang xem.
+- AC-16-12: Có 1 session `running`, đóng cửa sổ chính → app ở khay, session vẫn `running` và tiếp tục có event; bấm icon khay → cửa sổ mở lại đúng session đang xem. Tooltip và dòng đầu menu khay hiện "1 đang chạy · 0 đang chờ"; session kết thúc → cập nhật trong ≤ 1 s.
 - AC-16-13: Có 2 session `running`, Thoát › Dừng ở ranh giới bước → mỗi session chuyển `paused` sau khi bước hiện tại xong, rồi app thoát; mở lại app → 2 session `paused`, banner có "Tiếp tục tất cả".
 - AC-16-14: Có 1 session `running` với check đang chạy, Thoát › Thoát ngay → app thoát trong ≤ 10 s, không còn tiến trình con; mở lại → session `failed` reason `interrupted`, `resumable`; banner "1 session bị gián đoạn"; "Chạy tiếp tất cả" chạy lại từ đầu bước đang dở.
 - AC-16-15: Chỉ có session `waiting` → đóng cửa sổ chính thoát app không hỏi (theo R17); mở lại → session vẫn `waiting`, approval còn nguyên.

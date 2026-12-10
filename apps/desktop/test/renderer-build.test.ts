@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { stageRenderer } from '../build/renderer.ts';
+import { inlineCspViolations, stageRenderer } from '../build/renderer.ts';
 import { RENDERER_CSP, resolveRendererFile } from '../src/main/renderer-protocol.ts';
 
 const dirs: string[] = [];
@@ -32,6 +32,24 @@ describe('T-16-02 — renderer = bản build apps/ui', () => {
 
   it('T-16-02: dist thiếu index.html → lỗi build (không đóng gói renderer rỗng)', () => {
     expect(() => stageRenderer(tmp(), path.join(tmp(), 'renderer'))).toThrow(/index\.html/);
+  });
+
+  it('T-16-18: index.html của UI có script / style inline → dừng build (CSP header không nới)', () => {
+    const ok = '<html><head><meta http-equiv="x" content="y" /><script type="module" crossorigin src="./assets/a.js"></script><link rel="stylesheet" href="./assets/a.css"></head><body><div id="root"></div></body></html>';
+    expect(inlineCspViolations(ok)).toEqual([]);
+    expect(inlineCspViolations('<script>alert(1)</script>')).toEqual(['script inline']);
+    expect(inlineCspViolations('<script src="a.js">x()</script>')).toEqual(['script inline']);
+    expect(inlineCspViolations('<style>body{}</style>')).toEqual(['<style> inline']);
+    expect(inlineCspViolations('<div onclick="x()"></div>')).toEqual(['thuộc tính on*=']);
+    expect(inlineCspViolations('<div style="color:red"></div>')).toEqual(['thuộc tính style=']);
+    const dist = tmp();
+    fs.writeFileSync(path.join(dist, 'index.html'), '<div id="root"></div><script>boot()</script>');
+    expect(() => stageRenderer(dist, path.join(tmp(), 'renderer'))).toThrow(/vi phạm CSP/);
+  });
+
+  it('T-16-18: index.html thật của apps/ui (nếu đã build) không inline', () => {
+    const real = path.join(import.meta.dirname, '..', '..', 'ui', 'dist', 'index.html');
+    if (fs.existsSync(real)) expect(inlineCspViolations(fs.readFileSync(real, 'utf8'))).toEqual([]);
   });
 
   it('01 §6.4: CSP header không nới cho UI thật (không unsafe-inline / unsafe-eval, không kết nối mạng)', () => {
