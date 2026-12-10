@@ -1,4 +1,5 @@
 // Điểm vào renderer (Vite). Desktop nạp `dist/index.html`; `vite dev` chạy trong trình duyệt với engine giả.
+import './zod-jitless.ts'; // phải đứng đầu: tắt JIT của zod trước khi contracts nạp (CSP không cho eval)
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App.tsx';
