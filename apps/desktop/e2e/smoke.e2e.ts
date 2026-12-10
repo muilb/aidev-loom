@@ -220,6 +220,28 @@ test('T-16-02: renderer gọi ping qua window.aidev → engine-host trả pong; 
   expect(fs.readdirSync(path.join(home, 'logs')).some((f) => /^main-\d{8}\.log$/.test(f))).toBe(true);
 });
 
+test('T-16-02: diagnostics.export ghi versions.app = app.getVersion() (main gửi appVersion trong init), không phải unknown', async () => {
+  const win = await firstWindow();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag '));
+  try {
+    const out = (await win.evaluate((targetDir) => (window as unknown as BridgeWindow).aidev.call('diagnostics.export', { targetDir }), dir)) as {
+      path: string;
+    };
+    expect(path.dirname(out.path)).toBe(dir);
+    const unzipped = path.join(dir, 'x');
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST'], {
+      env: { ...process.env, ZIP: out.path, DEST: unzipped },
+      timeout: 60_000,
+    });
+    const manifest = JSON.parse(fs.readFileSync(path.join(unzipped, 'manifest.json'), 'utf8')) as { versions: Record<string, string> };
+    const appVersion = await app.evaluate(({ app: a }) => a.getVersion());
+    expect(manifest.versions['app']).toBe(appVersion);
+    expect(manifest.versions['app']).not.toBe('unknown');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_found, invalid_input)', async () => {
   const win = await firstWindow();
   const codes = await win.evaluate(async () => {

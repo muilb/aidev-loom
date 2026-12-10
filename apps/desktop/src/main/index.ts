@@ -59,6 +59,8 @@ async function onReady(): Promise<void> {
     isPackaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
     keyring: auditKeys.initialKeyring,
+    // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
+    appVersion: app.getVersion(),
     log,
   });
   auditKeys.connect(engine);
