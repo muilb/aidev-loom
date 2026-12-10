@@ -8,7 +8,8 @@
     "warnIcon": "⚠",
     "badgeAction": "{{name}}：{{issue}} — 開いて対応する",
     "health": {
-      "trustRequired": "再信頼が必要",
+      "untrusted": "未信頼",
+      "needsRetrust": "再信頼が必要",
       "requiresUpdate": "aidev の更新が必要",
       "fetchStale": "ベースが古い可能性",
       "identityMissing": "git の ID がありません"
@@ -62,7 +63,10 @@
         "guard.run": "ガード {{name}}："
       },
       "trust": "このプロジェクトを信頼する",
-      "later": "後で"
+      "later": "後で",
+      "open": "確認して信頼",
+      "close": "閉じる",
+      "conflict": ".aidev/ のコマンドが変更されました。新しいコマンド一覧を読み込み直しました。確認してから「信頼」を押してください。"
     },
     "overview": {
       "name": "表示名",
@@ -76,8 +80,12 @@
       "identity": "git の ID",
       "identityMissing": "git の ID がありません — git config user.name / user.email で設定してください。",
       "trust": "信頼",
-      "trusted": "信頼済み",
-      "untrusted": "未信頼"
+      "trustIs": "信頼状態：",
+      "trustState": {
+        "untrusted": "未信頼",
+        "trusted": "信頼済み",
+        "needs_retrust": "再信頼が必要（コマンドが変更されました）"
+      }
     },
     "remove": {
       "action": "アプリから外す",
