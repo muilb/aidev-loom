@@ -1,0 +1,65 @@
+// Registry provider của engine (T-04-16, 01 §3.3). Engine-host gọi `createProviders` một lần lúc nối runtime.
+// - `provider-claude` luôn có; đường dẫn `claude.exe` theo ADR-001:
+//   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/claude/claude.exe`;
+//   dev → gói nền tảng `@anthropic-ai/claude-agent-sdk-win32-x64` resolve đi từ `@aidev/provider-claude`.
+// - `provider-fake` CHỈ ở bản đóng gói E2E (`__AIDEV_E2E__` define lúc build, README Phase 1 §8 Q6) hoặc khi chạy
+//   từ mã nguồn (headless / test, không qua esbuild), và chỉ khi người gọi bật `e2e`. Bản phát hành define
+//   `__AIDEV_E2E__ = false` → điều kiện gấp thành `false`, esbuild bỏ cả nhánh lẫn `import()` của provider-fake.
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import type { AgentEvent, AgentRunInput } from '@aidev/contracts';
+import { createProviderRegistry, type ProviderRegistry } from '@aidev/kernel';
+import { createClaudeProvider } from '@aidev/provider-claude';
+
+/** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
+declare const __AIDEV_E2E__: boolean;
+
+/** Đường dẫn tương đối của `claude.exe` trong app (khớp `apps/desktop/build/vendor.ts`). */
+export const CLAUDE_EXE_PACKAGED = ['app.asar.unpacked', 'out', 'vendor', 'claude', 'claude.exe'] as const;
+
+export interface CreateProvidersOptions {
+  /** Bật provider giả. Chỉ có tác dụng ở bản đóng gói E2E hoặc khi chạy từ mã nguồn (headless test). */
+  e2e: boolean;
+  /** `process.resourcesPath` của Electron (init `resourcesPath`). */
+  resourcesPath: string;
+  isPackaged: boolean;
+  /** Kịch bản của provider giả; mặc định trả lời lặp lại tin nhắn (`fake: <prompt>`). */
+  fakeScript?: (input: AgentRunInput) => readonly { kind: 'event'; event: AgentEvent }[];
+}
+
+/** `claude.exe` theo ADR-001; dev không tìm thấy (máy không phải win32-x64) → `undefined`, SDK tự tìm. */
+export function claudeExecutable(o: Pick<CreateProvidersOptions, 'resourcesPath' | 'isPackaged'>): string | undefined {
+  if (o.isPackaged) return path.join(o.resourcesPath, ...CLAUDE_EXE_PACKAGED);
+  try {
+    const providerEntry = createRequire(import.meta.url).resolve('@aidev/provider-claude');
+    const sdkEntry = createRequire(providerEntry).resolve('@anthropic-ai/claude-agent-sdk');
+    return createRequire(sdkEntry).resolve('@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Kịch bản mặc định của provider giả: một lượt trả lời ngắn, usage cộng dồn theo phiên. */
+export function echoScript(input: AgentRunInput): { kind: 'event'; event: AgentEvent }[] {
+  const text = `fake: ${input.prompt.slice(-200)}`;
+  const events: AgentEvent[] = [
+    { type: 'text', text },
+    { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+    { type: 'usage', scope: 'session_total', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text },
+  ];
+  return events.map((event) => ({ kind: 'event', event }));
+}
+
+export async function createProviders(o: CreateProvidersOptions): Promise<ProviderRegistry> {
+  const registry = createProviderRegistry();
+  const exe = claudeExecutable(o);
+  registry.register(createClaudeProvider(exe ? { pathToClaudeCodeExecutable: exe } : {}));
+  if (typeof __AIDEV_E2E__ === 'undefined' || __AIDEV_E2E__) {
+    if (o.e2e) {
+      const { createFakeProvider } = await import('@aidev/provider-fake');
+      registry.register(createFakeProvider({ script: o.fakeScript ?? echoScript }));
+    }
+  }
+  return registry;
+}
