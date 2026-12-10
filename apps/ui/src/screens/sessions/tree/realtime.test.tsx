@@ -76,11 +76,17 @@ describe('cây realtime qua topic sessions (T-01-05)', () => {
     await waitFor(() => expect(treeCalls()).toBe(3));
   });
 
-  it('applyUpsert: thư mục chưa có trong cây → null (gọi lại); chat mới tăng số Chats', () => {
+  it('applyUpsert: thư mục chưa có trong cây → null (gọi lại)', () => {
     const tree = fakeTree({ chats: 1 });
     expect(applyUpsert(tree, { type: 'session_upsert', projectId: P.id, parentId: null, node: fakeNode(1) })).toBeNull();
-    const next = applyUpsert(tree, { type: 'session_upsert', projectId: null, parentId: null, node: fakeNode(2, { workflowId: 'chat' }) });
-    expect(next?.chats).toBe(2);
-    expect(next?.loose.roots).toHaveLength(1);
+  });
+
+  it('F01 §6, F04 R8: chat không vào thư mục của cây — mọi event chat → null, số Chats lấy lại từ session.tree', () => {
+    const tree = fakeTree({ chats: 1, projects: [{ project: P, roots: [] }] });
+    for (const archived of [false, true]) {
+      const node = fakeNode(2, { workflowId: 'chat', archived });
+      expect(applyUpsert(tree, { type: 'session_upsert', projectId: P.id, parentId: null, node })).toBeNull();
+      expect(applyUpsert(tree, { type: 'session_upsert', projectId: null, parentId: null, node })).toBeNull();
+    }
   });
 });
