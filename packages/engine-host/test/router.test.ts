@@ -55,7 +55,8 @@ describe('engine-host router', () => {
     });
     expect(await req('nope.call', {})).toMatchObject({ error: { code: 'not_found' } });
     expect(await req('ping', {}, 'command')).toMatchObject({ error: { code: 'invalid_input', reason: 'kind' } });
-    expect(await req('session.rename', { sessionId: SID, title: 'x' })).toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
+    // `approvals.pending` (approval Phase 2) chưa có handler ở bản này.
+    expect(await req('approvals.pending', {}, 'query')).toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
     expect(await req('ping', { a: 1 }, 'query')).toMatchObject({ error: { code: 'invalid_input', fieldErrors: { a: 'unknown' } } });
   });
 
