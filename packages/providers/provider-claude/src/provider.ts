@@ -155,7 +155,7 @@ export function claudeAuthStatus(env: Readonly<Record<string, string | undefined
   if (key) return { state: 'ok', method: 'env-key', detail: `${key} đã đặt (không hiển thị giá trị)` };
   const dir = env['CLAUDE_CONFIG_DIR']?.trim() || path.join(home, '.claude');
   if (fs.existsSync(path.join(dir, '.credentials.json'))) return { state: 'ok', method: 'cli-login', detail: 'Có đăng nhập Claude Code' };
-  return { state: 'missing', detail: CLAUDE_MANIFEST.auth.loginHint };
+  return { state: 'missing', detail: 'Chạy `claude` rồi đăng nhập, hoặc đặt ANTHROPIC_API_KEY.' };
 }
 
 async function* runClaude(

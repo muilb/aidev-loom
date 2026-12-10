@@ -41,12 +41,12 @@ describe('lỗi API audit_unavailable (02 §13, F13 R4b)', () => {
     expect(ApiErrorSchema.safeParse({ ...base, reason: 'active_key_lost' }).success).toBe(true);
     expect(ApiErrorSchema.safeParse(base).success).toBe(false);
     expect(ApiErrorSchema.safeParse({ ...base, reason: 'api_version' }).success).toBe(false);
-    expect(auditUnavailableReason('unavailable')).toBe('no_safe_storage');
+    expect(auditUnavailableReason('no_safe_storage')).toBe('no_safe_storage');
   });
 
   it('AC-13-11: active_key_lost → reason active_key_lost; ready → null', () => {
     expect(auditUnavailableReason('active_key_lost')).toBe('active_key_lost');
-    expect(auditUnavailableReason('ready')).toBeNull();
+    expect(auditUnavailableReason('ok')).toBeNull();
     expect(API_ERROR_CODES).toContain('audit_unavailable');
   });
 });

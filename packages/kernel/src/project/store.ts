@@ -124,6 +124,13 @@ export function healthOf(row: ProjectRow): ProjectHealth {
   };
 }
 
+/** Trạng thái tin cậy (F12 R2, R2b): chưa tin cậy lần nào / khớp tập lệnh hiện tại / tập lệnh đã đổi. */
+export function trustOf(row: ProjectRow): Project['trust'] {
+  const { trustedCommandsHash: trusted, currentCommandsHash: current } = row.meta;
+  if (trusted === null) return { state: 'untrusted' };
+  return { state: trusted === current ? 'trusted' : 'needs_retrust' };
+}
+
 export function toProject(row: ProjectRow): Project {
   const m = row.meta;
   return {
@@ -135,7 +142,7 @@ export function toProject(row: ProjectRow): Project {
     baseBranch: m.baseBranch,
     lastFetchAt: m.lastFetchAt,
     identity: m.identity,
-    trusted: m.trustedCommandsHash !== null && m.trustedCommandsHash === m.currentCommandsHash,
+    trust: trustOf(row),
     health: healthOf(row),
   };
 }

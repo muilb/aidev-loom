@@ -55,11 +55,11 @@ describe('EngineApi (02 §11)', () => {
     const commands = [
       'session.create', 'session.cancel', 'session.cancelTurn', 'session.rename', 'session.pin', 'session.archive',
       'input.submit', 'chat.setAgent', 'project.register', 'project.update', 'project.remove', 'project.trust',
-      'settings.update', 'agent.testModel',
+      'settings.update', 'agent.testModel', 'diagnostics.export',
     ];
     const queries = [
       'session.get', 'session.transcript', 'session.events', 'session.tree', 'chat.list', 'project.files',
-      'projects.list', 'projects.health', 'settings.get', 'providers.status', 'agents.resolve', 'isolation.status',
+      'projects.list', 'projects.health', 'project.trustInfo', 'settings.get', 'providers.status', 'agents.resolve', 'isolation.status',
       'workflow.list', 'workflow.get', 'workflow.preview', 'approvals.pending', 'ping',
     ];
     for (const c of commands) expect(apiKind(c), c).toBe('command');

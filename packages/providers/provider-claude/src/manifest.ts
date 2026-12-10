@@ -12,7 +12,8 @@ export const CLAUDE_MANIFEST: ProviderManifest = {
   auth: {
     methods: ['cli-login', 'env-key'],
     envKeys: [...CLAUDE_AUTH_ENV],
-    loginHint: 'Chạy `claude` rồi đăng nhập, hoặc đặt ANTHROPIC_API_KEY.',
+    loginHintKey: 'provider.claude.loginHint',
+    loginCommand: 'claude',
   },
 };
 

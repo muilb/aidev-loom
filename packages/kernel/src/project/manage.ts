@@ -3,7 +3,7 @@ import type { ApiOutput, Project } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
 import { projectFail } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
-import { healthOf, type ProjectRow, type ProjectStore, toProject } from './store.ts';
+import { healthOf, type ProjectRow, type ProjectStore, toProject, trustOf } from './store.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
 const COUNTS_SQL = `SELECT project_id AS projectId,
@@ -85,7 +85,7 @@ export async function projectsHealth(
         // giữ danh tính đã lưu
       }
     }
-    items.push({ projectId: row.id, health: healthOf(current) });
+    items.push({ projectId: row.id, health: healthOf(current), trust: trustOf(current) });
   }
   return { items };
 }

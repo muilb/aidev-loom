@@ -80,7 +80,7 @@ describe('agent contract — schema', () => {
       displayName: 'provider.gemini',
       roles: ['planner'],
       capabilities: { write: false, readScope: 'none', resume: false, slashCommands: false, maxTurns: false, isolationLevels: ['A'] },
-      auth: { methods: ['env-key'], envKeys: ['GEMINI_API_KEY'], loginHint: 'x' },
+      auth: { methods: ['env-key'], envKeys: ['GEMINI_API_KEY'], loginHintKey: 'provider.gemini.loginHint' },
     };
     expect(ProviderManifestSchema.parse(m).id).toBe('gemini-cli');
     expect(() => ProviderManifestSchema.parse({ ...m, id: 'Bad Id' })).toThrow();

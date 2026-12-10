@@ -1,4 +1,4 @@
-import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, TREE_BUDGET_CAP } from '@aidev/contracts';
+import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, settingsView, TREE_BUDGET_CAP } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createSettingsStore, defaultLocale, defaultSettings, providerMaxConcurrent, registerSettingsHandlers,
@@ -34,7 +34,7 @@ describe('kernel/settings — mặc định (F12 R13, 02 §14.2)', () => {
 
   it('settings.get khi chưa lưu gì = mặc định theo ngôn ngữ hệ thống', async () => {
     setup(['ja-JP']);
-    expect(await env.call('settings.get', {})).toEqual(defaultSettings(['ja-JP']));
+    expect(await env.call('settings.get', {})).toEqual(settingsView(defaultSettings(['ja-JP'])));
   });
 });
 

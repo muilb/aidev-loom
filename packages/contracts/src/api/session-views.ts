@@ -90,9 +90,10 @@ const sessionNodeShape = {
   waitingFor: WaitingForSchema.nullable(),
   queueReason: QueueReasonSchema.nullable(),
   /**
-   * Đề xuất, chờ Owner (F01 §6 chưa có). Cùng tên và kiểu với `SessionDetail`: lý do của `failed` (02 §13) và cờ
-   * chạy tiếp, để banner "session bị gián đoạn" (F16 R20) đọc từ cây mà không gọi `session.get` cho từng session.
-   * Tạm optional vì nhiều nơi đang dựng node. Vắng = engine chưa điền: client tự gọi `session.get`.
+   * F01 §6 (Owner duyệt 2026-12-10): `stateReason?`, `resumable`. Cùng tên và kiểu với `SessionDetail`: lý do của
+   * `failed` (02 §13) và cờ chạy tiếp, để banner "session bị gián đoạn" (F16 R20) đọc từ cây mà không gọi `session.get`.
+   * `resumable` tạm optional tới khi kernel/views/tree (B) và topic `sessions` (A) điền; sau đó bỏ `.optional()`.
+   * Vắng = engine chưa điền: client tự gọi `session.get`.
    */
   stateReason: SessionFailReasonSchema.nullable().optional(),
   resumable: z.boolean().optional(),
