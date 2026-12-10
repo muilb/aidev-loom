@@ -6,7 +6,9 @@ import {
   DEFAULT_CHAT_BUDGET,
   SCHEDULER_LIMITS,
   TREE_BUDGET_CAP,
+  type AgentRole,
   type AppSettings,
+  type RoleAssignment,
   type SettingsPatch,
   settingsView,
 } from '@aidev/contracts';
@@ -35,13 +37,19 @@ export function defaultFakeSettings(language: AppSettings['general']['language']
   });
 }
 
-/** Gộp patch như engine: mỗi nhóm gộp nông theo khoá (khoá vắng giữ nguyên). */
+/**
+ * Gộp patch như engine: mỗi nhóm gộp nông theo khoá (khoá vắng giữ nguyên); `agents.roles` gộp theo vai trò,
+ * `null` = xoá phần đã sửa (về mặc định, F12 R6).
+ */
 export function applySettingsPatch(cur: AppSettings, patch: SettingsPatch): AppSettings {
   const next = structuredClone(cur);
-  for (const group of ['general', 'limits', 'agents', 'security', 'ui'] as const) {
+  for (const group of ['general', 'limits', 'security', 'ui'] as const) {
     const p = patch[group];
     if (p) Object.assign(next[group], p);
   }
+  const rolePatch = (patch.agents?.roles ?? {}) as Partial<Record<AgentRole, RoleAssignment | null>>;
+  const merged = { ...next.agents.roles, ...rolePatch };
+  next.agents.roles = Object.fromEntries(Object.entries(merged).filter(([, a]) => a !== null)) as AppSettings['agents']['roles'];
   return AppSettingsSchema.parse(next);
 }
 

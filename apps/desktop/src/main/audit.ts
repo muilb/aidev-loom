@@ -1,7 +1,7 @@
 // Bridge khoá audit của desktop (01 §4, F12 R12b, ADR-007, T-16-12): `window.aidev.audit.{state, rotateKey, resetKey}`.
 // Main làm việc với safeStorage (audit-keys.ts) rồi gửi keyring mới cho engine qua kênh điều khiển; engine ghi
 // `key_rotated` / `key_reset`. `state()` KHÔNG BAO GIỜ chứa vật liệu khoá (AC-12-36). Không import electron.
-import { type AuditKeyStatus, type AuditKeyring, ApiFailure, apiError } from '@aidev/contracts';
+import { type AuditKeyStatus, type AuditKeyring, ApiFailure, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError } from '@aidev/contracts';
 import { type Cipher, type KeyFile, type KeyringLoad, addKey, loadKeyring } from './audit-keys.ts';
 import type { Log } from './log.ts';
 
@@ -33,8 +33,17 @@ export interface AuditKeys {
   resetKey(reason: unknown): Promise<AuditState>;
 }
 
-/** Lý do `key_reset` đi vào `MainControl.confirmReset` (contracts/engine-wire.ts): mã ngắn, không phải văn bản tự do. */
-export const RESET_REASON_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/** Độ dài tối đa của lý do `key_reset` (AC-12-42) — lấy từ contracts. */
+export const RESET_REASON_MAX = KEY_RESET_REASON_MAX;
+
+/**
+ * Lý do `key_reset` (AC-12-42): văn bản tự do người dùng nhập, kiểm bằng đúng `KeyResetReasonSchema` mà engine dùng cho
+ * `MainControl.confirmReset` (không rỗng sau khi bỏ khoảng trắng, ≤ 500 ký tự). Main gửi nguyên văn; engine ghi bản
+ * đã trim vào `key_reset.reason`.
+ */
+export function isResetReason(x: unknown): x is string {
+  return KeyResetReasonSchema.safeParse(x).success;
+}
 
 /**
  * Tệp khoá hỏng hẳn (không biết id khoá nào): engine nhận keyring giữ chỗ không có vật liệu → báo `active_key_lost`
@@ -118,7 +127,7 @@ class AuditKeysImpl implements AuditKeys {
 
   resetKey(reason: unknown): Promise<AuditState> {
     return this.serial(async () => {
-      if (typeof reason !== 'string' || !RESET_REASON_RE.test(reason)) {
+      if (!isResetReason(reason)) {
         throw new ApiFailure(apiError('invalid_input', 'Lý do tạo khoá mới không hợp lệ', { reason: 'reset_reason' }));
       }
       if (this.state().status !== 'active_key_lost') throw conflict('Chỉ tạo khoá mới khi khoá đang dùng đã mất', 'audit_state');
