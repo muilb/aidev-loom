@@ -1,12 +1,12 @@
-// Bridge giả `audit.*` (T-12-13) cho `vite dev` và test, theo hợp đồng 01 §4 / `apps/desktop/src/main/audit.ts`:
+// Bridge giả `audit.*` (T-12-13) cho test (gắn vào `window.aidev.audit`), theo hợp đồng 01 §4 / `apps/desktop/src/main/audit.ts`:
 // `rotateKey` chỉ khi `ok`, `resetKey` chỉ khi `active_key_lost`, sai trạng thái → `{ error: conflict, reason: audit_state }`.
 // Không có vật liệu khoá: chỉ id khoá, ngày tạo, số khoá.
 import { apiError, type ApiError } from '@aidev/contracts';
 import type { AuditBridgeState } from '../../engine/transport.ts';
-import type { AuditApi } from './audit-bridge.ts';
+import type { AuditBridge } from '../../shell/audit/useAuditKey.ts';
 
 export interface FakeAudit {
-  bridge: AuditApi;
+  bridge: AuditBridge;
   current(): AuditBridgeState;
   /** Lý do của các lần `resetKey`. */
   readonly resets: string[];
