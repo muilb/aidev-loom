@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -105,7 +105,7 @@ contracts  ◀── kernel ◀── steps ◀── engine-host ◀── apps
 |---|---|
 | Một file `.ts/.tsx` | 400 dòng (không tính test) |
 | Một hàm | 80 dòng |
-| Package `kernel` | 4 000 dòng ở v1; vượt phải có ADR |
+| Package `kernel` | 4 000 dòng ở v1; vượt phải có ADR. **Phase 1: 6 000 dòng (ADR-012).** Không nâng thêm khi chưa có ADR-013 (tách `kernel` thành lõi + package dịch vụ); ADR-013 phải được duyệt và PR tách phải merge trước khi code Phase 2 (README §5) |
 | Một step type | 300 dòng |
 | Component React | 250 dòng |
 
@@ -136,7 +136,9 @@ interface ProviderManifest {
     maxTurns: boolean;                 // áp được limits.maxTurns (codex false: SDK không có option tương đương)
     isolationLevels: IsolationLevel[];
   };
-  auth: { methods: ('cli-login' | 'env-key')[]; envKeys: string[]; loginHint: string };
+  auth: { methods: ('cli-login' | 'env-key')[]; envKeys: string[]; loginHintKey: string; loginCommand?: string };
+  // loginHintKey: khoá i18n trong namespace của provider (NFR-10), không chứa câu chữ cứng.
+  // loginCommand: lệnh CLI nguyên văn, không dịch; UI chỉ hiện / sao chép, KHÔNG BAO GIỜ chạy. Bỏ trống khi provider chỉ dùng env-key.
 }
 
 interface ModelInfo {                  // provider trả qua listModels(); có danh sách tĩnh dự phòng
@@ -283,6 +285,7 @@ Chi tiết ở F14 §4.4.
   - `state()` → `{status: 'ok' | 'no_safe_storage' | 'active_key_lost', activeKeyId?, createdAt?, keyCount}`; **không bao giờ** trả vật liệu khoá;
   - `rotateKey()`, `resetKey(reason)`: main làm việc với `safeStorage` rồi gửi keyring mới cho engine qua kênh điều khiển main ⇄ engine; engine ghi `key_rotated` / `key_reset`.
   - Trạng thái khoá chỉ đổi lúc khởi động hoặc khi người dùng thao tác, nên UI đọc `state()` khi mở app và sau mỗi thao tác; không có topic riêng.
+  - **Một bộ tên duy nhất** `ok | no_safe_storage | active_key_lost` (kiểu `AuditKeyStatus` trong `contracts`) cho cả bridge lẫn kênh điều khiển main ⇄ engine; không có bộ tên nội bộ thứ hai cần ánh xạ. Trường hợp ADR-007 gọi là `unavailable` mang tên `no_safe_storage`.
 - Một kết nối subscribe cho cả app; UI lọc theo topic (bài học PoC: mỗi panel tự mở SSE).
 - Event tới UI được gộp (batch) tối đa 10 lần/giây; transcript dài được đọc theo trang.
 
@@ -471,5 +474,9 @@ Kết luận đề xuất: **Electron**. Engine tách package nên vẫn có th�
 
 ## 11. Quan sát và chẩn đoán
 - Log kỹ thuật có cấu trúc (JSON lines) theo ngày, mức `info` mặc định.
-- Nút "Xuất gói chẩn đoán": log + phiên bản + cấu hình (đã che secret), không gồm mã nguồn hay transcript trừ khi người dùng chọn.
+- Nút "Xuất gói chẩn đoán" (F12 R12): UI chọn thư mục bằng `window.aidev.dialog.pickFolder()` rồi gọi command `diagnostics.export({targetDir, includeTranscripts?: false})` → `{path, bytes}`.
+  - Engine ghi `aidev-diagnostics-<thời điểm>.zip`: log + phiên bản + cấu hình (đã che secret). **Không bao giờ** gồm mã nguồn.
+  - Transcript chỉ có khi người dùng đánh dấu và xác nhận, vẫn qua bộ che secret.
+  - Luôn che: token / API key, giá trị biến môi trường, nội dung `.env` và file nhạy cảm (02 §7.3), khoá audit (ADR-007).
+  - Thư mục không ghi được → lỗi `invalid_input`.
 - Màn hình Settings hiển thị: phiên bản SDK, mức isolation thực tế, trạng thái đăng nhập provider, trạng thái khoá + model Jev.

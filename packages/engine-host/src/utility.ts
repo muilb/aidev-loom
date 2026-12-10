@@ -1,12 +1,13 @@
 // Engine trong Electron utilityProcess (01 §2, ADR-001): main gửi `init` + MessagePort qua `process.parentPort`,
 // engine trả `ready` / `audit` / `fatal` / `stopped` (contracts/engine-wire.ts). Engine API đi trên MessagePort.
 import {
-  API_VERSION, EngineInitSchema, type EngineStatus, MainControlSchema, redactSecrets,
+  API_VERSION, type EngineInitParsed, EngineInitSchema, type EngineStatus, MainControlSchema, redactSecrets,
 } from '@aidev/contracts';
 import { type Engine, type EngineOptions, startEngine } from './engine.ts';
 import { createProviders } from './providers.ts';
 import { safeMessage } from './router.ts';
 import { defaultEngineGit } from './runtime.ts';
+import { builtInWorkflowsDir } from './workflows.ts';
 import { type ElectronPortLike, electronPortTransport } from './transports.ts';
 
 /** `process.parentPort` của utilityProcess (kiểu tối thiểu, không phụ thuộc gói electron). */
@@ -28,16 +29,20 @@ function errorCode(err: unknown): string {
   return typeof code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? code : 'engine_start_failed';
 }
 
-/** Phụ thuộc runtime theo init: provider (`createProviders`, T-04-16) + git của máy; test ghi đè qua `opts.engine`. */
+/**
+ * Phụ thuộc runtime theo init: provider (`createProviders`, T-04-16), git của máy, workflow built-in
+ * (`<resources>/workflows` khi đóng gói), ngôn ngữ hệ thống (F12 R13). Test ghi đè qua `opts.engine`.
+ */
 async function runtimeDeps(
-  init: { aidevHome: string; resourcesPath: string; isPackaged: boolean },
+  init: EngineInitParsed,
   override: UtilityOptions['engine'],
   onError: (err: unknown) => void,
-): Promise<Pick<EngineOptions, 'providers' | 'git'>> {
+): Promise<Pick<EngineOptions, 'providers' | 'git' | 'workflowsDir' | 'systemLanguages'>> {
   // `e2e: true`: provider giả chỉ thật sự có ở bản đóng gói E2E — bản phát hành gấp `__AIDEV_E2E__` thành false.
   const providers = override?.providers ?? (await createProviders({ e2e: true, resourcesPath: init.resourcesPath, isPackaged: init.isPackaged }));
   const git = override?.git !== undefined ? override.git : defaultEngineGit(init.aidevHome, onError);
-  return { providers, git };
+  const workflowsDir = override?.workflowsDir !== undefined ? override.workflowsDir : builtInWorkflowsDir(init);
+  return { providers, git, workflowsDir, systemLanguages: init.systemLanguages };
 }
 
 /** Chạy engine theo giao thức parentPort. Trả về hàm lấy engine hiện tại (test). */
