@@ -2,9 +2,10 @@
 // MessagePort (ADR-001), bridge `window.aidev` (T-16-02), log kỹ thuật JSON. Không chạy workflow, không gọi SDK.
 // Bundle esbuild → out/main.cjs; preload → out/preload.cjs; engine → out/engine.mjs; renderer (static/renderer) → out/renderer/.
 import path from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, protocol, session } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session } from 'electron';
+import { openAuditKeys } from './audit.ts';
 import { installBridge } from './bridge.ts';
-import { installE2eHooks } from './e2e-hooks.ts';
+import { e2eCipher, e2eFirstKey, installE2eHooks } from './e2e-hooks.ts';
 import { startEngine } from './engine.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
@@ -40,16 +41,24 @@ async function onReady(): Promise<void> {
   const rendererRoot = path.join(OUT_DIR, 'renderer');
   protocol.handle(APP_SCHEME, (req) => serveRendererRequest(rendererRoot, req.url));
 
+  // Keyring HMAC (ADR-007 Quyết định 2): mở / tạo bằng safeStorage TRƯỚC khi fork engine, gửi kèm init.
+  const firstKey = __AIDEV_E2E__ ? e2eFirstKey(process.env) : undefined;
+  const auditKeys = await openAuditKeys({
+    home: home.aidevHome,
+    cipher: __AIDEV_E2E__ ? e2eCipher(safeStorage, process.env) : safeStorage,
+    log,
+    ...(firstKey ? { firstKey } : {}),
+  });
   const engine = startEngine({
     entry: path.join(OUT_DIR, 'engine.mjs'),
     aidevHome: home.aidevHome,
     isPackaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
-    // TODO(T-16-12, ADR-007): giải mã keyring `audit-keys.json` bằng safeStorage. Tới khi đó engine ở `unavailable`.
-    keyring: null,
+    keyring: auditKeys.initialKeyring,
     log,
   });
-  const hub = installBridge({ ipcMain, engine, pickFolder, log });
+  auditKeys.connect(engine);
+  const hub = installBridge({ ipcMain, engine, pickFolder, audit: auditKeys, log });
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.

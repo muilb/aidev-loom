@@ -77,6 +77,11 @@ describe('trace-check', () => {
     expect(parseInvs('| ID | x |\n|---|---|\n| INV-01 | a |\n| INV-02 | b |')).toEqual(['INV-01', 'INV-02']);
   });
 
+  it('nhận AC có chú thích trong ngoặc trước dấu hai chấm', () => {
+    const withNote = ['Trạng thái: approved', '- AC-06-13 (INV-13): Given a', '- AC-01-09 (NFR-02): Given b', '- AC-01-10 (x) y: không phải định nghĩa'].join('\n');
+    expect(parseFeatureSpec(withNote).acs).toEqual(['AC-06-13', 'AC-01-09']);
+  });
+
   it('lấy ID từ tên test', () => {
     expect(testIds(`it('AC-01-01: x', () => {}); describe("INV-02 và AC-01-02", () => {}); it.each([1])('y')`)).toEqual([
       'AC-01-01', 'INV-02', 'AC-01-02',
