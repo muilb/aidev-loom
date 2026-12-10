@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
+import { unzip } from './unzip.ts';
 import { checkPackagedWorkflows } from '../scripts/package-check.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -218,6 +219,26 @@ test('T-16-02: renderer gọi ping qua window.aidev → engine-host trả pong; 
   expect(await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.aidevHome)).toBe(path.resolve(home));
   expect(fs.existsSync(path.join(home, 'aidev.db'))).toBe(true);
   expect(fs.readdirSync(path.join(home, 'logs')).some((f) => /^main-\d{8}\.log$/.test(f))).toBe(true);
+});
+
+test('T-16-02: diagnostics.export ghi versions.app = app.getVersion() (main gửi appVersion trong init), không phải unknown', async () => {
+  const win = await firstWindow();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag '));
+  try {
+    const out = (await win.evaluate((targetDir) => (window as unknown as BridgeWindow).aidev.call('diagnostics.export', { targetDir }), dir)) as {
+      path: string;
+    };
+    expect(path.dirname(out.path)).toBe(dir);
+    // Đọc zip bằng Node (e2e/unzip.ts) — không phụ thuộc phiên bản PowerShell (Expand-Archive của PS 7 hỏng trên runner CI).
+    const manifestRaw = unzip(fs.readFileSync(out.path)).get('manifest.json');
+    expect(manifestRaw).toBeDefined();
+    const manifest = JSON.parse(manifestRaw?.toString('utf8') ?? '{}') as { versions: Record<string, string> };
+    const appVersion = await app.evaluate(({ app: a }) => a.getVersion());
+    expect(manifest.versions['app']).toBe(appVersion);
+    expect(manifest.versions['app']).not.toBe('unknown');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_found, invalid_input)', async () => {
