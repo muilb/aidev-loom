@@ -38,5 +38,10 @@
     "projectWarning": "Project cần chú ý",
     "needsYou": "Cần bạn {{count}}",
     "needsYouTitle": "Việc đang chờ bạn — mở Cần bạn"
+  },
+  "interrupted": {
+    "message": "{{count}} session bị gián đoạn khi thoát app",
+    "view": "Xem",
+    "dismiss": "Đóng thông báo"
   }
 }

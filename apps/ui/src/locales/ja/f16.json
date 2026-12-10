@@ -38,5 +38,10 @@
     "projectWarning": "要確認のプロジェクト",
     "needsYou": "要対応 {{count}}",
     "needsYouTitle": "対応待ちの項目 — 要対応を開く"
+  },
+  "interrupted": {
+    "message": "アプリ終了時に {{count}} 件のセッションが中断されました",
+    "view": "表示",
+    "dismiss": "通知を閉じる"
   }
 }
