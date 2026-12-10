@@ -22,7 +22,10 @@ export interface AidevBridge extends EngineApi {
     state(): Promise<AuditBridgeState>;
     /** Chỉ khi `status === 'ok'`: thêm khoá mới, engine ghi `key_rotated`. */
     rotateKey(): Promise<AuditBridgeState>;
-    /** Chỉ khi `status === 'active_key_lost'`; `reason` là mã ngắn `^[a-z][a-z0-9_]{0,63}$` (vd. `user_confirmed`). */
+    /**
+     * Chỉ khi `status === 'active_key_lost'` (AC-12-42). `reason`: văn bản tự do người dùng nhập, không rỗng sau khi bỏ
+     * khoảng trắng, tối đa 500 ký tự; ghi nguyên văn vào `key_reset.reason`. Sai dạng → `invalid_input` + `reason: 'reset_reason'`.
+     */
     resetKey(reason: string): Promise<AuditBridgeState>;
   };
   /**
