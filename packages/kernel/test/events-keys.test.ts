@@ -118,6 +118,31 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
     expect(readEventRows(db, 0).map((r) => [r.type, r.keyId])).toEqual([['settings_changed', 'k3']]);
   });
 
+  it('AC-13-15: chưa có event, xoay khoá → không lỗi; key_rotated là event đầu tiên (hash_prev = 0…0); verify ok', () => {
+    const log = open({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] });
+    const ring2: AuditKeyring = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: K1 }, { id: 'k2', keyHex: K2 }] };
+    expect(log.setKeyring(ring2)).toBe('ready');
+    expect(log.status().chainKeyId).toBe('k2');
+    const [rot, ...rest] = readEventRows(db, 0);
+    expect(rest).toEqual([]);
+    expect(rot).toMatchObject({ id: 1, type: 'key_rotated', keyId: 'k1', actor: 'user', sessionId: null, hashPrev: '0'.repeat(64) });
+    const p = JSON.parse(rot?.payloadJson ?? 'null') as Record<string, unknown>;
+    expect(p).toEqual({ fromKeyId: 'k1', toKeyId: 'k2', proof: rotationProof(Buffer.from(K2, 'hex'), 'k1', 'k2', '0'.repeat(64)) });
+    expect(verifyEvents(db, toKeyring(ring2))).toMatchObject({ status: 'ok', count: 1, keysSeen: ['k1'] });
+    write(log, 2);
+    expect(readEventRows(db, 0).slice(1).every((r) => r.keyId === 'k2')).toBe(true);
+    expect(verifyEvents(db, toKeyring(ring2))).toMatchObject({ status: 'ok', count: 3, macUnverified: 0, keysSeen: ['k1', 'k2'] });
+    // gửi lại cùng keyring → không xoay lần nữa
+    log.setKeyring(ring2);
+    expect(count()).toBe(3);
+  });
+
+  it('AC-13-15: chuỗi rỗng mà chưa từng có keyring (safeStorage vừa khả dụng) → không có gì để xoay, không ghi event', () => {
+    const log = open(null);
+    expect(log.setKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] })).toBe('ready');
+    expect(count()).toBe(0);
+  });
+
   it('verify: khoá lạ và MAC sai bị phát hiện; keyring khác khoá của chuỗi → không ký bằng khoá lạ', () => {
     const log = open({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] });
     write(log, 2);
