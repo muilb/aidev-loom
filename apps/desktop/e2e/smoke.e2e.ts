@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
+import { checkPackagedWorkflows } from '../scripts/package-check.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UNPACKED = path.join(ROOT, 'release', 'e2e', 'win-unpacked');
@@ -150,4 +151,10 @@ test('T-16-01: ADR-001 — chỉ claude.exe trong vendor (Phase 1), chạy đư�
 test('T-16-02: ADR-005 — better-sqlite3 chỉ có prebuild win32-x64 ngoài asar', () => {
   const prebuilds = path.join(path.dirname(EXE), 'resources', 'app.asar.unpacked', 'out', 'node_modules', 'better-sqlite3', 'prebuilds');
   expect(fs.readdirSync(prebuilds)).toEqual(['win32-x64.node']);
+});
+
+test('T-16-01: workflows/ của repo đóng vào <resources>/workflows (extraResources), mọi *.yaml giống byte', () => {
+  const wf = checkPackagedWorkflows(path.resolve(ROOT, '..', '..', 'workflows'), path.join(path.dirname(EXE), 'resources'));
+  test.info().annotations.push({ type: 'workflows', description: wf.packaged.join(', ') || '(chưa có YAML)' });
+  expect(wf.problems).toEqual([]);
 });

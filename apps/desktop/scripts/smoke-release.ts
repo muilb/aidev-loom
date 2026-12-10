@@ -1,11 +1,12 @@
 // Smoke test BẢN PHÁT HÀNH (fuse đầy đủ, không Playwright — ADR-008): khởi động exe với AIDEV_HOME tạm
-// (đường dẫn có khoảng trắng), đợi log JSON của main có `engine:pong`, rồi tắt cây process.
+// (đường dẫn có khoảng trắng), kiểm <resources>/workflows có trong gói, đợi log JSON của main có `engine:pong`, rồi tắt cây process.
 // `node scripts/smoke-release.ts [--exe <path>]` — mặc định release/prod/win-unpacked/aidev.exe (chạy pack:dir trước).
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPackagedWorkflows } from './package-check.ts';
 import { findMainLog, readLogEvents, verdict } from './smoke-log.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,6 +19,14 @@ if (!fs.existsSync(exe)) {
   console.error(`Không thấy ${exe} — chạy \`pnpm --filter @aidev/desktop run pack:dir\` trước.`);
   process.exit(2);
 }
+
+// Gói phải có <resources>/workflows/ (extraResources) với mọi *.yaml của `workflows/` ở gốc repo.
+const wf = checkPackagedWorkflows(path.resolve(ROOT, '..', '..', 'workflows'), path.join(path.dirname(exe), 'resources'));
+if (!wf.ok) {
+  console.error(`smoke bản phát hành: FAIL — workflows trong gói: ${wf.problems.join('; ')}`);
+  process.exit(1);
+}
+console.log(`workflows trong gói: ${wf.packaged.length} file YAML${wf.packaged.length ? ` (${wf.packaged.join(', ')})` : ''}`);
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev smoke '));
 const t0 = performance.now();
