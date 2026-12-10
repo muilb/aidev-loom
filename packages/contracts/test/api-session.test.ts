@@ -56,6 +56,7 @@ const node: SessionNode = {
   state: 'queued',
   waitingFor: null,
   queueReason: { kind: 'slots', running: 2, max: 2 },
+  resumable: false,
   childCount: 0,
   needsYouDescendant: false,
   pinned: false,
@@ -129,12 +130,14 @@ describe('api session / chat (02 §11, F01–F04 §6)', () => {
     expect(SessionTreeOutputSchema.safeParse(tree(prBad)).success).toBe(false);
   });
 
-  it('AC-16-14 (F16 R20): node cây mang stateReason / resumable như SessionDetail; vắng = chưa điền (đề xuất)', () => {
+  it('AC-16-14 (F16 R20): node cây mang stateReason / resumable như SessionDetail; resumable bắt buộc (F01 §6)', () => {
     const tree = (n: SessionNode) => ({ chats: 0, loose: { roots: [n], nextCursor: null }, projects: [] });
     const interrupted = { ...node, state: 'failed' as const, waitingFor: null, stateReason: 'interrupted' as const, resumable: true };
     expect(SessionTreeOutputSchema.safeParse(tree(interrupted)).success).toBe(true);
     expect(SessionTreeOutputSchema.safeParse(tree({ ...node, children: [{ ...interrupted, stateReason: null, resumable: false }] })).success).toBe(true);
     expect(SessionTreeOutputSchema.safeParse(tree(node)).success).toBe(true);
+    const { resumable: _r, ...noFlag } = node;
+    expect(SessionTreeOutputSchema.safeParse(tree(noFlag as never)).success).toBe(false);
     expect(SessionTreeOutputSchema.safeParse(tree({ ...interrupted, stateReason: 'bị gián đoạn' as never })).success).toBe(false);
     expect(SessionTreeOutputSchema.safeParse(tree({ ...interrupted, resumable: 'true' as never })).success).toBe(false);
     // cùng tên, cùng kiểu với SessionDetail để banner và màn chi tiết khớp nhau
