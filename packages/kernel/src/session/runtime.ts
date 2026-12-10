@@ -68,6 +68,11 @@ export interface KernelRuntime {
   onError?(err: unknown): void;
   /** Môi trường máy cho `toolGuard` (home, %APPDATA%, realpath); bỏ trống = máy thật. Test tiêm bản giả. */
   guardHost?: GuardHost;
+  /**
+   * Lọc đường dẫn bị `.gitignore` (tương đối, dấu `/`) cho `project.files` — engine-host gắn bằng adapter git
+   * (`git check-ignore`). Bỏ trống → không lọc (chỉ bỏ `.git`).
+   */
+  gitIgnored?(root: string, paths: readonly string[]): Promise<ReadonlySet<string>>;
   /** Thời gian chờ provider tự dừng sau khi huỷ lượt (mặc định `ABORT_GRACE_MS`); test đặt ngắn. */
   abortGraceMs?: number;
 }
