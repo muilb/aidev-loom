@@ -1,0 +1,221 @@
+import type { SessionDetail } from '@aidev/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { newUlid } from '../src/project/store.ts';
+import { matchesFilter, normalizeText, registerTreeViewHandlers, type SessionPort } from '../src/views/tree/index.ts';
+import { kernelEnv, type KernelEnv } from './helpers/kernel-env.ts';
+
+let env: KernelEnv;
+afterEach(() => {
+  env?.close();
+  env = undefined as never;
+});
+
+const P1 = '01JF00000000000000000000P1';
+const P2 = '01JF00000000000000000000P2';
+let seq = 0;
+
+interface Opts {
+  project?: string | null;
+  parent?: string | null;
+  state?: string;
+  waitingFor?: string | null;
+  workflow?: 'chat' | 'fix';
+  title?: string;
+  request?: string;
+  updatedAt?: number;
+  pinned?: boolean;
+  archived?: boolean;
+}
+
+function addSession(o: Opts = {}): string {
+  const id = newUlid(1_700_000_000_000 + seq);
+  seq++;
+  env.db.prepare(`INSERT INTO sessions (id, seq, project_id, parent_id, workflow_snapshot, title, request, params_json, state, waiting_for,
+    pinned, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, ?, 1, ?)`).run(
+    id, seq, o.project ?? null, o.parent ?? null, o.workflow ?? 'fix', o.title ?? `phiên ${seq}`, o.request ?? null, o.state ?? 'succeeded',
+    o.waitingFor ?? null, o.pinned ? 1 : 0, o.archived ? 1 : 0, o.updatedAt ?? seq,
+  );
+  return id;
+}
+
+/** `session.get` giả của luồng A: đọc lại dòng sessions, đủ trường của SessionDetail. */
+function detailOf(id: string): SessionDetail | undefined {
+  const r = env.db
+    .prepare('SELECT seq, title, project_id AS projectId, state, pinned, archived FROM sessions WHERE id = ?')
+    .get<{ seq: number; title: string; projectId: string | null; state: SessionDetail['state']; pinned: number; archived: number }>(id);
+  if (!r) return undefined;
+  return {
+    id, seq: r.seq, title: r.title, projectId: r.projectId, parentId: null,
+    workflow: { id: 'fix', title: 'Sửa lỗi', source: 'built-in', hash: 'a'.repeat(64) },
+    request: null, params: {}, state: r.state, stateReason: null, waitingFor: null, queueReason: null, resumable: false,
+    currentStepId: null, iteration: 1, budget: { tokens: 1, turns: 1, minutes: null },
+    usage: { tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    agent: null, isolationLevel: 'A', pinned: r.pinned === 1, archived: r.archived === 1, createdAt: 1, updatedAt: 1, endedAt: null,
+  };
+}
+
+function setup(port?: SessionPort) {
+  seq = 0;
+  env = kernelEnv();
+  const db = env.db;
+  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('chat', ?, 1)").run(JSON.stringify({ id: 'chat', title: 'Chat' }));
+  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('fix', ?, 1)").run(JSON.stringify({ id: 'fix', title: 'Sửa lỗi' }));
+  db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'web-shop', 'D:/w', 1, ?)")
+    .run(P1, JSON.stringify({ identity: null }));
+  db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'api', 'D:/a', 2, ?)")
+    .run(P2, JSON.stringify({ identity: { name: 'a', email: 'a@x' } }));
+  registerTreeViewHandlers(env.router, port ? { sessions: port } : {});
+}
+
+describe('kernel/views/tree — session.tree (F01 R1, R4, R9)', () => {
+  it('thư mục theo tên, chat ở mục Chats, gốc ghim trước rồi mới nhất; con theo seq; badge thiếu danh tính', async () => {
+    setup();
+    addSession({ workflow: 'chat', state: 'waiting', waitingFor: 'input' });
+    const loose = addSession({ updatedAt: 50 });
+    const old = addSession({ project: P1, updatedAt: 10 });
+    const pinned = addSession({ project: P1, updatedAt: 5, pinned: true });
+    const recent = addSession({ project: P1, updatedAt: 30 });
+    const c2 = addSession({ project: P1, parent: recent });
+    const c1 = addSession({ project: P1, parent: recent, state: 'waiting', waitingFor: 'approval' });
+    env.db.prepare('UPDATE sessions SET seq = 100 WHERE id = ?').run(c2);
+    const t = await env.call('session.tree', {});
+    expect(t.chats).toBe(1);
+    expect(t.loose.roots.map((r) => r.id)).toEqual([loose]);
+    expect(t.projects.map((p) => [p.project.name, p.health.identityMissing])).toEqual([['api', false], ['web-shop', true]]);
+    const shop = t.projects[1];
+    expect(shop?.roots.map((r) => r.id)).toEqual([pinned, recent, old]);
+    expect(shop?.roots[1]).toMatchObject({ childCount: 2, needsYouDescendant: true, workflowId: 'fix', workflowTitle: 'Sửa lỗi' });
+    expect(shop?.roots[1]?.children?.map((c) => c.id)).toEqual([c1, c2]);
+    expect(t.projects[0]?.roots).toEqual([]);
+  });
+
+  it('AC-01-05: 120 gốc → trang 50 + "Xem thêm" 50 + 20; không trang nào quá 50', async () => {
+    setup();
+    for (let i = 0; i < 120; i++) addSession({ project: P1, updatedAt: 1000 - i });
+    const first = await env.call('session.tree', {});
+    const shop = first.projects.find((p) => p.project.id === P1);
+    expect(shop?.roots).toHaveLength(50);
+    const ids = new Set(shop?.roots.map((r) => r.id));
+    let cursor = shop?.nextCursor ?? undefined;
+    const sizes = [50];
+    while (cursor) {
+      // phiên mới chen vào giữa lúc tải không làm lệch trang (keyset)
+      addSession({ project: P1, updatedAt: 5000 });
+      const next = await env.call('session.tree', { projectId: P1, cursor });
+      const f = next.projects[0];
+      sizes.push(f?.roots.length ?? 0);
+      for (const r of f?.roots ?? []) ids.add(r.id);
+      cursor = f?.nextCursor ?? undefined;
+    }
+    expect(sizes).toEqual([50, 50, 20]);
+    expect(ids.size).toBe(120);
+  });
+
+  it('nhóm không thuộc project phân trang riêng; session của project đã gỡ nằm ở nhóm này; cursor hỏng / thiếu projectId → invalid_input', async () => {
+    setup();
+    for (let i = 0; i < 55; i++) addSession({ updatedAt: i });
+    env.db.prepare('UPDATE projects SET settings_json = ? WHERE id = ?').run(JSON.stringify({ removedAt: 1 }), P2);
+    addSession({ project: P2, updatedAt: 1 });
+    const t = await env.call('session.tree', {});
+    expect(t.projects.map((p) => p.project.id)).toEqual([P1]);
+    const next = await env.call('session.tree', { projectId: null, cursor: t.loose.nextCursor ?? '' });
+    expect(next.loose.roots).toHaveLength(6);
+    expect(next.projects).toEqual([]);
+    expect((await env.callError('session.tree', { projectId: P1, cursor: 'xx' })).code).toBe('invalid_input');
+    expect((await env.callError('session.tree', { cursor: t.loose.nextCursor })).code).toBe('invalid_input');
+    expect((await env.callError('session.tree', { projectId: P2 })).code).toBe('not_found');
+  });
+});
+
+describe('kernel/views/tree — lọc + tìm (F01 R7)', () => {
+  it('bộ lọc: cần tôi (trừ chat rảnh), đang chạy, lỗi, đã lưu trữ; có lọc → chỉ thư mục có kết quả', async () => {
+    setup();
+    const need = addSession({ project: P1, state: 'waiting', waitingFor: 'input' });
+    const run = addSession({ project: P1, state: 'running' });
+    const queued = addSession({ state: 'queued' });
+    const fail = addSession({ project: P2, state: 'failed' });
+    const arch = addSession({ project: P2, state: 'failed', archived: true });
+    addSession({ workflow: 'chat', state: 'waiting', waitingFor: 'input' });
+    const ids = async (filter: 'needs_me' | 'running' | 'failed' | 'archived') => {
+      const t = await env.call('session.tree', { filter });
+      return [...t.loose.roots, ...t.projects.flatMap((p) => p.roots)].map((r) => r.id).sort();
+    };
+    expect(await ids('needs_me')).toEqual([need]);
+    expect(await ids('running')).toEqual([queued, run].sort());
+    expect(await ids('failed')).toEqual([fail]);
+    expect(await ids('archived')).toEqual([arch]);
+    expect((await env.call('session.tree', { filter: 'failed' })).projects.map((p) => p.project.id)).toEqual([P2]);
+    expect((await env.call('session.tree', { filter: 'needs_me' })).chats).toBe(0);
+    expect(matchesFilter({ state: 'running', waitingFor: null, archived: 1, workflowId: 'fix' }, 'all')).toBe(false);
+  });
+
+  it('tìm theo tiêu đề / yêu cầu / tên workflow, không phân biệt hoa thường và dấu', async () => {
+    setup();
+    const a = addSession({ project: P1, title: 'Thêm validate email' });
+    const b = addSession({ project: P1, title: 'x', request: 'Sửa ĐĂNG NHẬP' });
+    addSession({ project: P1, title: 'khác' });
+    const t = await env.call('session.tree', { query: 'VALIDATE' });
+    expect(t.projects[0]?.roots.map((r) => r.id)).toEqual([a]);
+    expect((await env.call('session.tree', { query: 'dang nhap' })).projects[0]?.roots.map((r) => r.id)).toEqual([b]);
+    expect((await env.call('session.tree', { query: 'sua loi' })).projects[0]?.roots).toHaveLength(3);
+    expect(normalizeText('Đường')).toBe('duong');
+  });
+
+  it('AC-01-09 (NFR-02): 1 000 session, lọc theo từ khoá < 100 ms', async () => {
+    setup();
+    env.db.tx(() => {
+      for (let i = 0; i < 1000; i++) addSession({ project: i % 2 ? P1 : P2, title: `Phiên số ${i} tính năng ${i % 7}`, request: 'yêu cầu dài '.repeat(20) });
+    });
+    await env.call('session.tree', { query: 'tính năng 3' });
+    const t0 = performance.now();
+    const t = await env.call('session.tree', { query: 'tính năng 3' });
+    const ms = performance.now() - t0;
+    expect(t.projects.reduce((n, p) => n + p.roots.length, 0)).toBe(100);
+    expect(ms).toBeLessThan(100);
+  });
+});
+
+describe('kernel/views/tree — rename / pin / archive (F01 R8)', () => {
+  function port(): SessionPort & { cancelled: string[] } {
+    const self = {
+      cancelled: [] as string[],
+      detail: (id: string) => detailOf(id),
+      cancel: async (id: string) => {
+        self.cancelled.push(id);
+        env.db.prepare("UPDATE sessions SET state = 'cancelled' WHERE id = ?").run(id);
+      },
+    };
+    return self;
+  }
+
+  it('đổi tên / ghim → lưu và đẩy topic sessions; không nối module session → unsupported not_configured', async () => {
+    setup();
+    const id = addSession({ project: P1 });
+    expect(await env.callError('session.rename', { sessionId: id, title: 'Mới' })).toMatchObject({ code: 'unsupported', reason: 'not_configured' });
+    env.close();
+    const p = port();
+    setup(p);
+    const sid = addSession({ project: P1 });
+    await env.call('session.rename', { sessionId: sid, title: 'Tên mới' });
+    await env.call('session.pin', { sessionId: sid, pinned: true });
+    const row = env.db.prepare('SELECT title, pinned FROM sessions WHERE id = ?').get<{ title: string; pinned: number }>(sid);
+    expect(row).toEqual({ title: 'Tên mới', pinned: 1 });
+    expect(env.published.map((x) => x.topic)).toEqual(['sessions', 'sessions']);
+    expect(env.published[1]?.events[0]).toMatchObject({ type: 'session_upsert', projectId: P1, parentId: null, node: { id: sid, pinned: true, title: 'Tên mới' } });
+    expect(await env.callError('session.pin', { sessionId: '01JF0000000000000000000000', pinned: true })).toMatchObject({ code: 'not_found' });
+  });
+
+  it('AC-01-06: lưu trữ session đang chạy → huỷ (luồng A) rồi lưu trữ trong một lệnh; session đã xong → chỉ lưu trữ', async () => {
+    const p = port();
+    setup(p);
+    const running = addSession({ project: P1, state: 'running' });
+    const done = addSession({ project: P1, state: 'succeeded' });
+    await env.call('session.archive', { sessionId: running, archived: true });
+    await env.call('session.archive', { sessionId: done, archived: true });
+    expect(p.cancelled).toEqual([running]);
+    const rows = env.db.prepare('SELECT id, state, archived FROM sessions ORDER BY seq').all<{ id: string; state: string; archived: number }>();
+    expect(rows).toEqual([{ id: running, state: 'cancelled', archived: 1 }, { id: done, state: 'succeeded', archived: 1 }]);
+    await env.call('session.archive', { sessionId: done, archived: false });
+    expect((await env.call('session.tree', {})).projects.find((x) => x.project.id === P1)?.roots.map((r) => r.id)).toEqual([done]);
+  });
+});
