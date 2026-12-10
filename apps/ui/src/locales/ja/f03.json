@@ -27,14 +27,14 @@
     "titleInput": "セッションのタイトル",
     "renameFailed": "名前を変更できませんでした（{{code}}）。",
     "elapsed": "実行時間",
-    "stop": "停止",
-    "stopping": "停止中…",
+    "stop": "キャンセル",
+    "stopping": "キャンセル中…",
     "actionFailed": "実行できませんでした（{{code}}）。",
     "stopConfirm": {
-      "title": "セッションを停止しますか？",
-      "body": "セッション「{{title}}」を停止します。再開はできません。",
-      "cancel": "停止しない",
-      "confirm": "セッションを停止"
+      "title": "このセッションをキャンセルしますか？",
+      "body": "「{{title}}」の実行中のプロセスは停止し、セッションは再開できなくなります。",
+      "cancel": "キャンセルしない",
+      "confirm": "セッションをキャンセル"
     }
   },
   "failReason": {
