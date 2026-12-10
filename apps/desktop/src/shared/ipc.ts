@@ -12,6 +12,8 @@ export const IPC = {
   push: 'aidev:push',
   /** invoke() → string | null (README Phase 1 §8 Q7). */
   pickFolder: 'aidev:dialog.pickFolder',
+  /** send(sessionId): mở cửa sổ phụ cho session (F16 R12, T-16-11). */
+  openSession: 'aidev:window.openSession',
 } as const;
 
 /** Kết quả `call` qua IPC: lỗi đi dạng dữ liệu vì instance `ApiFailure` mất class khi qua IPC / contextBridge. */

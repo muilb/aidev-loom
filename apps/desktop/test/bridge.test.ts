@@ -152,8 +152,9 @@ describe('T-16-02 — installBridge', () => {
     const call = vi.fn().mockResolvedValue({ pong: true, apiVersion: 1 });
     const pickFolder = vi.fn().mockResolvedValue('D:\\thư mục có dấu');
     const log = vi.fn();
-    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe }, pickFolder, log });
-    return { ipc, f, call, pickFolder, log, hub };
+    const openSession = vi.fn((id: unknown) => typeof id === 'string');
+    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe }, pickFolder, openSession, log });
+    return { ipc, f, call, pickFolder, openSession, log, hub };
   }
 
   it('NFR-03: hai cửa sổ subscribe cùng topic qua IPC → một subscribe tới engine; push tới đúng cửa sổ', () => {

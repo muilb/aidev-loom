@@ -10,7 +10,8 @@ import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
-import { createMainWindow } from './window.ts';
+import { createSessionWindows } from './session-window.ts';
+import { createMainWindow, createSessionWindow } from './window.ts';
 
 const T0 = Date.now();
 const OUT_DIR = __dirname;
@@ -49,7 +50,10 @@ async function onReady(): Promise<void> {
     keyring: null,
     log,
   });
-  const hub = installBridge({ ipcMain, engine, pickFolder, log });
+  const preload = path.join(OUT_DIR, 'preload.cjs');
+  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
+  const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
+  const hub = installBridge({ ipcMain, engine, pickFolder, openSession: (id) => sessionWindows.open(id), log });
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
@@ -73,7 +77,7 @@ async function onReady(): Promise<void> {
     })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
-  createMainWindow(path.join(OUT_DIR, 'preload.cjs'), app.isPackaged, log);
+  createMainWindow(preload, app.isPackaged, log);
 }
 
 void app.whenReady().then(onReady);

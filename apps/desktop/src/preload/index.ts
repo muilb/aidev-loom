@@ -1,4 +1,4 @@
-// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder}` qua contextBridge (F16 plan §2,
+// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, window.openSession}` qua contextBridge (F16 plan §2,
 // README Phase 1 §8 Q7). Không lộ ipcRenderer, không import contracts: validate ở main (client của contracts) và engine.
 // Push của mọi cửa sổ đi chung MỘT kết nối main ⇄ engine (NFR-03); preload chỉ gộp lượt nghe trong cửa sổ này.
 import { contextBridge, ipcRenderer } from 'electron';
@@ -49,4 +49,12 @@ async function pickFolder(): Promise<string | null> {
   return typeof res === 'string' ? res : null;
 }
 
-contextBridge.exposeInMainWorld('aidev', Object.freeze({ call, subscribe, dialog: Object.freeze({ pickFolder }) }));
+/** "Mở trong cửa sổ mới" (F16 R12): main kiểm `sessionId`, đã có cửa sổ cho session đó thì đưa lên trước. */
+function openSession(sessionId: string): void {
+  if (typeof sessionId === 'string') ipcRenderer.send(IPC.openSession, sessionId);
+}
+
+contextBridge.exposeInMainWorld(
+  'aidev',
+  Object.freeze({ call, subscribe, dialog: Object.freeze({ pickFolder }), window: Object.freeze({ openSession }) }),
+);

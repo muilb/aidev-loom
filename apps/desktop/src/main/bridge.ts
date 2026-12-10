@@ -101,6 +101,8 @@ export interface BridgeOptions {
   ipcMain: Pick<IpcMain, 'handle' | 'on'>;
   engine: Pick<EngineApi, 'call' | 'subscribe'>;
   pickFolder(sender: WebContents): Promise<string | null>;
+  /** Cửa sổ phụ của session (F16 R12); `false` = id không hợp lệ. */
+  openSession(sessionId: unknown): boolean;
   log: Log;
 }
 
@@ -154,6 +156,9 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
       return null;
     }
     return opts.pickFolder(e.sender);
+  });
+  opts.ipcMain.on(IPC.openSession, (e, sessionId: unknown) => {
+    if (!isTrustedSender(e) || !opts.openSession(sessionId)) rejected(IPC.openSession);
   });
   return hub;
 }

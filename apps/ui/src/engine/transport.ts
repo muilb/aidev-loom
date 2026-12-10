@@ -13,6 +13,11 @@ export type EngineTransport = EngineApi;
 export interface AidevBridge extends EngineApi {
   /** Hộp thoại chọn thư mục của hệ điều hành; `null` khi người dùng huỷ. */
   dialog: { pickFolder(): Promise<string | null> };
+  /**
+   * Cửa sổ phụ (F16 R12, T-16-11): "Mở trong cửa sổ mới" của một session. Main mở `index.html?window=session&sessionId=<id>`;
+   * renderer ở chế độ đó chỉ vẽ khung chính của session + thanh trạng thái. Đã mở → đưa cửa sổ đó lên trước.
+   */
+  window: { openSession(sessionId: string): void };
 }
 
 declare global {

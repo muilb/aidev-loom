@@ -15,6 +15,7 @@ const UNPACKED = path.join(ROOT, 'release', 'e2e', 'win-unpacked');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(UNPACKED, 'aidev.exe');
 const SESSION_A = 'session:01J0000000000000000000000A';
 const SESSION_B = 'session:01J0000000000000000000000B';
+const SESSION_ID = '01J0000000000000000000000C';
 
 /** Móc main chỉ có ở bản E2E (`__AIDEV_E2E__`, src/main/e2e-hooks.ts). Hàm evaluate chạy trong main. */
 type HookGlobal = {
@@ -31,6 +32,7 @@ type Bridge = {
   call(name: string, input: unknown): Promise<unknown>;
   subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
   dialog: { pickFolder(): Promise<string | null> };
+  window: { openSession(sessionId: string): void };
 };
 type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[] };
 
@@ -71,7 +73,7 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
     const a = (window as unknown as BridgeWindow).aidev;
     return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog) };
   });
-  expect(shape).toEqual({ keys: ['call', 'dialog', 'subscribe'], dialog: ['pickFolder'] });
+  expect(shape).toEqual({ keys: ['call', 'dialog', 'subscribe', 'window'], dialog: ['pickFolder'] });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {
@@ -138,6 +140,32 @@ test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng tr�
     dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog;
   });
   expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.dialog.pickFolder())).toBeNull();
+});
+
+test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {
+  const main = await firstWindow();
+  const base = await hubStats();
+  const pagePromise = app.waitForEvent('window');
+  await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
+  const second = await pagePromise;
+  await second.waitForLoadState('domcontentloaded');
+  expect(second.url()).toBe(`aidev://app/index.html?window=session&sessionId=${SESSION_ID}`);
+  // Mở lại cùng session → không thêm cửa sổ; id sai → bỏ qua.
+  await main.evaluate((id) => (window as unknown as BridgeWindow).aidev.window.openSession(id), SESSION_ID);
+  await main.evaluate(() => (window as unknown as BridgeWindow).aidev.window.openSession('../khong-hop-le'));
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(2);
+  // Cửa sổ phụ có bridge đầy đủ, gọi engine qua cùng kết nối.
+  expect(await second.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}))).toEqual({ pong: true, apiVersion: 1 });
+  const topic = `session:${SESSION_ID}`;
+  await main.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  await second.evaluate((t) => ((window as unknown as BridgeWindow).__offs = [(window as unknown as BridgeWindow).aidev.subscribe(t, () => {})]), topic);
+  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 2 });
+  // Đóng cửa sổ phụ chỉ đóng nó (R17); đăng ký của nó được bỏ, cửa sổ chính vẫn nghe.
+  await second.close();
+  await expect.poll(hubStats).toEqual({ engineTopics: base.engineTopics + 1, windowSubscriptions: base.windowSubscriptions + 1 });
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([true]);
+  await main.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
+  await expect.poll(hubStats).toEqual(base);
 });
 
 test('T-16-01: ADR-001 — chỉ claude.exe trong vendor (Phase 1), chạy được', () => {
