@@ -50,5 +50,8 @@
     "config_error": "設定エラー",
     "interrupted": "中断",
     "internal_error": "内部エラー"
+  },
+  "view": {
+    "loadFailed": "セッションを読み込めませんでした（{{code}}）。"
   }
 }

@@ -50,5 +50,8 @@
     "config_error": "lỗi cấu hình",
     "interrupted": "bị gián đoạn",
     "internal_error": "lỗi nội bộ"
+  },
+  "view": {
+    "loadFailed": "Không tải được session ({{code}})."
   }
 }
