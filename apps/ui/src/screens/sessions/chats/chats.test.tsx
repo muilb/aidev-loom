@@ -92,7 +92,7 @@ describe('Danh sách Chats (F04 R8)', () => {
     const { engine } = setup(chats);
     await waitFor(() => expect(items()).toHaveLength(1));
     const node = (id: string, workflowId: string, title: string): SessionNode => ({
-      id, seq: 9, title, workflowId, workflowTitle: workflowId, state: 'running', waitingFor: null, queueReason: null,
+      id, seq: 9, title, workflowId, workflowTitle: workflowId, state: 'running', waitingFor: null, queueReason: null, resumable: false,
       childCount: 0, needsYouDescendant: false, pinned: false, archived: false, updatedAt: 1, branch: null, prUrl: null,
     });
     const listCalls = () => engine.calls.filter((c) => c.name === 'chat.list').length;

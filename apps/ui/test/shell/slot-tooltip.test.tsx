@@ -24,6 +24,7 @@ function node(n: number, state: SessionNode['state'], queueReason: SessionNode['
     state,
     waitingFor: null,
     queueReason,
+    resumable: false,
     childCount: 0,
     needsYouDescendant: false,
     pinned: false,

@@ -25,6 +25,7 @@ function node(id: string, state: SessionState, children: SessionNode[] = []): Se
     state,
     waitingFor: null,
     queueReason: null,
+    resumable: false,
     childCount: children.length,
     needsYouDescendant: false,
     pinned: false,
