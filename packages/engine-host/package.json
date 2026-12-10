@@ -19,7 +19,8 @@
     "@aidev/kernel": "workspace:*",
     "@aidev/provider-claude": "workspace:*",
     "@aidev/provider-fake": "workspace:*",
-    "@aidev/steps": "workspace:*"
+    "@aidev/steps": "workspace:*",
+    "yaml": "2.8.1"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

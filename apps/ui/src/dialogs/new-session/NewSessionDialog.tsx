@@ -20,8 +20,12 @@ export interface NewSessionDialogProps {
   projectId?: string | null;
   /** Chọn sẵn workflow (ví dụ "Chạy workflow…"); vắng → workflow dùng lần trước trong project (R3). */
   workflowId?: string;
+  /** Điền sẵn ô yêu cầu (F04 R7); người dùng vẫn sửa được trước khi bắt đầu. */
+  request?: string;
   /** Tạo xong (R8): nơi gọi mở session (F03) và chọn trong sidebar. */
   onCreated?(session: SessionDetail): void;
+  /** Lỗi `audit_unavailable` (F12 R12b): nút mở Settings › Bảo mật; hộp thoại đóng trước khi gọi. */
+  onOpenSecurity?(): void;
 }
 
 export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDialogProps) {
@@ -39,7 +43,17 @@ export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDial
   );
 }
 
-function Actions({ id, blocked, roles, isChat, serverError, onCancel }: { id: string; blocked: BlockReason | null; roles: string; isChat: boolean; serverError: ApiError | null; onCancel(): void }) {
+interface ActionsProps {
+  id: string;
+  blocked: BlockReason | null;
+  roles: string;
+  isChat: boolean;
+  serverError: ApiError | null;
+  onCancel(): void;
+  onOpenSecurity?: (() => void) | undefined;
+}
+
+function Actions({ id, blocked, roles, isChat, serverError, onCancel, onOpenSecurity }: ActionsProps) {
   const { t } = useTranslation('f02');
   const explained = isExplained(blocked);
   const params = Object.entries(serverError?.fieldErrors ?? {}).filter(([k]) => k.startsWith('params'));
@@ -51,6 +65,11 @@ function Actions({ id, blocked, roles, isChat, serverError, onCancel }: { id: st
             ? params.map(([k, code]) => t('field.param', { name: k.replace(/^params\.?/, ''), error: t(`field.${code}`, { defaultValue: t('field.invalid') }) })).join(' ')
             : t('error.create', { code: serverError.code })}
         </p>
+      )}
+      {serverError?.code === 'audit_unavailable' && onOpenSecurity && (
+        <button type="button" onClick={onOpenSecurity}>
+          {t('error.openSecurity')}
+        </button>
       )}
       {explained && (
         <p id={id} className="ns-hint ns-blocked">
@@ -70,11 +89,11 @@ function Actions({ id, blocked, roles, isChat, serverError, onCancel }: { id: st
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange'> & { onClose(): void };
 
-function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, onCreated, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, onCreated, onOpenSecurity, onClose }: FormProps) {
   const ids = useId();
   const d = useNewSessionData(projectProp, workflowProp);
   const history = useRequestHistory();
-  const [request, setRequest] = useState('');
+  const [request, setRequest] = useState(requestProp ?? '');
   const [title, setTitle] = useState('');
   const [attempted, setAttempted] = useState(false);
   const { t } = useTranslation('f02');
@@ -116,7 +135,21 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, onCr
         <input id={`${ids}-title`} type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, {}) : ''} onChange={(e) => setTitle(e.target.value)} />
       </div>
       <PreviewPanel preview={d.preview.data} pending={d.preview.isPending} errorCode={d.preview.isError ? toApiError(d.preview.error).code : undefined} />
-      <Actions id={`${ids}-blocked`} blocked={blocked} roles={unresolved.map((a) => a.role).join(', ')} isChat={wf?.id === CHAT_WORKFLOW_ID} serverError={error?.fieldErrors?.['request'] ? null : error} onCancel={onClose} />
+      <Actions
+        id={`${ids}-blocked`}
+        blocked={blocked}
+        roles={unresolved.map((a) => a.role).join(', ')}
+        isChat={wf?.id === CHAT_WORKFLOW_ID}
+        serverError={error?.fieldErrors?.['request'] ? null : error}
+        onCancel={onClose}
+        onOpenSecurity={
+          onOpenSecurity &&
+          (() => {
+            onClose();
+            onOpenSecurity();
+          })
+        }
+      />
     </form>
   );
 }

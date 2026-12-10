@@ -2,3 +2,4 @@
 export { NewSessionDialog, type NewSessionDialogProps } from './NewSessionDialog.tsx';
 export { NewSessionDialogProvider, useNewSessionDialog, type NewSessionDialogApi, type OpenNewSessionOptions } from './NewSessionProvider.tsx';
 export { CHAT_WORKFLOW_ID } from './model.ts';
+export { NewSessionShellBinding } from './ShellBinding.tsx';

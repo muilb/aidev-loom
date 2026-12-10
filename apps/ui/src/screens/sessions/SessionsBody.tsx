@@ -3,6 +3,7 @@
 // - sidebar: `<ScreenSidebar>` chứa `SessionSidebar` (ô tìm có `data-sidebar-search` cho Ctrl+F);
 // - session đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.sessions.openSessionId`);
 // - đang xem danh sách Chats = `useScreenExtra('sessions').view === 'chats'` (khung lưu `ui.sessions.view`);
+// - "+ Thêm project" (AC-01-14): hộp thoại thêm project của F12 → project mới thành project đang chọn, cây đọc lại;
 // - lệnh khung: `sessions.showRunning` (bấm Slot, F16 R7) → lọc Đang chạy; `sessions.showFailed` (banner gián đoạn,
 //   F16 R20) → lọc Lỗi;
 // - cửa sổ phụ (`windowKind === 'session'`, F16 R12): không sidebar, chỉ vẽ khung session đang mở; không có
@@ -12,6 +13,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenSidebar, useScreenExtra, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
 import { ChatsList } from './chats/ChatsList.tsx';
+import { AddProjectDialog } from './tree/AddProjectDialog.tsx';
 import { SessionSidebar } from './tree/SessionSidebar.tsx';
 import { SessionView } from './view/SessionView.tsx';
 
@@ -42,6 +44,8 @@ export default function SessionsBody() {
   const [extra, setExtra] = useScreenExtra('sessions');
   const chatsView = extra.view === 'chats';
   const [filter, setFilter] = useState<TreeFilter>('all');
+  const [addingProject, setAddingProject] = useState(false);
+  const [treeReload, setTreeReload] = useState(0);
 
   const showFilter = (f: TreeFilter) => {
     setFilter(f);
@@ -81,12 +85,22 @@ export default function SessionsBody() {
             if (projectId !== null) shell.selectProject(projectId);
             shell.runCommand('session.new');
           }}
-          // Luồng thêm project (F12 R1, T-01-06) chưa có: mở màn Projects.
-          onAddProject={() => shell.navigate('projects', null)}
+          onAddProject={() => setAddingProject(true)}
+          reloadKey={treeReload}
           onOpenProjectSettings={(projectId) => shell.navigate('projects', projectId)}
           onOpenInNewWindow={openInWindowFn(shell.windowKind)}
         />
       </ScreenSidebar>
+      {addingProject && (
+        <AddProjectDialog
+          onClose={() => setAddingProject(false)}
+          onAdded={(projectId) => {
+            setAddingProject(false);
+            shell.selectProject(projectId);
+            setTreeReload((n) => n + 1);
+          }}
+        />
+      )}
       {sessionId !== null ? (
         <SessionView sessionId={sessionId} />
       ) : chatsView ? (
