@@ -3,7 +3,7 @@ export { createEventBus } from './bus.ts';
 export type { EventBus, EventListener } from './bus.ts';
 export { canonical, computeHash, computeMac, rotationProof, toKeyring } from './chain.ts';
 export type { EventRow, Keyring } from './chain.ts';
-export { AuditError, createEventLog, encodeEvent } from './event-log.ts';
+export { AuditError, auditApiError, auditUnavailable, createEventLog, encodeEvent } from './event-log.ts';
 export type { AuditAnchor, AuditErrorCode, Emit, EventInput, EventLog, EventLogOptions } from './event-log.ts';
 export { createVerifier, readEventRows, verifyEvents } from './verify.ts';
 export type { BreakReason, Verifier, VerifyResult } from './verify.ts';
