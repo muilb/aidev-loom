@@ -1,1 +1,240 @@
-{}
+{
+  "projects": {
+    "listLabel": "プロジェクト一覧",
+    "add": "+ プロジェクトを追加",
+    "empty": "プロジェクトはまだありません。",
+    "none": "プロジェクトを選択または追加してください。",
+    "counts": "実行中 {{running}} · 待機 {{waiting}}",
+    "warnIcon": "⚠",
+    "badgeAction": "{{name}}：{{issue}} — 開いて対応する",
+    "health": {
+      "trustRequired": "再信頼が必要",
+      "requiresUpdate": "aidev の更新が必要",
+      "fetchStale": "ベースが古い可能性",
+      "identityMissing": "git の ID がありません"
+    },
+    "tabsLabel": "プロジェクトの詳細",
+    "tab": {
+      "overview": "概要",
+      "checks": "チェック",
+      "workflows": "ワークフロー",
+      "memory": "メモリー",
+      "agent": "エージェント",
+      "security": "セキュリティ",
+      "team": "チームの制約",
+      "large-repo": "大規模リポジトリ"
+    },
+    "cancel": "キャンセル",
+    "save": "保存",
+    "savedForNew": "保存しました — 新しいセッションに適用されます。",
+    "saveError": "実行できませんでした（コード {{code}}）。",
+    "loadError": "データを読み込めませんでした（コード {{code}}）。",
+    "register": {
+      "title": "プロジェクトを追加",
+      "pick": "フォルダーを選択…",
+      "pathLabel": "リポジトリのフォルダーのパス",
+      "submit": "追加",
+      "not_repo_root": "このフォルダーは git リポジトリのルートではありません。",
+      "no_commits": "リポジトリにコミットがありません。",
+      "duplicate": "このプロジェクトは既にアプリにあります。",
+      "failed": "プロジェクトを追加できませんでした（コード {{code}}）。",
+      "repoRoot": "リポジトリのルート：",
+      "useRoot": "ルートを使う"
+    },
+    "warning": {
+      "identity_missing": "git の user.name / user.email がありません — コードを書き込むセッションはまだ作成できません（チャットは使えます）。",
+      "no_remote": "リモート origin がありません。",
+      "no_remote_default_branch": "リモートの既定ブランチを特定できません。",
+      "lfs_missing": "リポジトリは LFS を使っていますが、git lfs がインストールされていません。",
+      "submodules": "リポジトリにサブモジュールがあります。",
+      "fetch_failed": "既定ブランチの fetch に失敗しました — チームの設定が古い可能性があります。"
+    },
+    "review": {
+      "title": "プロジェクト {{name}} の確認",
+      "config": "設定コミットから読み込んだ設定",
+      "noConfig": ".aidev/ の設定はありません。",
+      "commands": "このマシンで実行されるコマンド",
+      "noCommands": "宣言されたコマンドはありません。",
+      "commandsWarn": "これらのコマンドはあなたのアカウントの権限でこのマシン上で実行されます。",
+      "kind": {
+        "check.run": "チェック {{name}}：",
+        "check.setup": "チェック {{name}}（セットアップ）：",
+        "guard.run": "ガード {{name}}："
+      },
+      "trust": "このプロジェクトを信頼する",
+      "later": "後で"
+    },
+    "overview": {
+      "name": "表示名",
+      "baseBranch": "既定のベースブランチ",
+      "path": "パス",
+      "remote": "リモート",
+      "noRemote": "リモート origin がありません",
+      "lastFetch": "最終 fetch",
+      "never": "未 fetch",
+      "fetch": "再 fetch",
+      "identity": "git の ID",
+      "identityMissing": "git の ID がありません — git config user.name / user.email で設定してください。",
+      "trust": "信頼",
+      "trusted": "信頼済み",
+      "untrusted": "未信頼"
+    },
+    "remove": {
+      "action": "アプリから外す",
+      "confirm": "{{name}} をアプリから外しますか？リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
+      "yes": "外す"
+    },
+    "agent": {
+      "intro": "このプロジェクトでセッションを作成したときに各役割で実際に使われるエージェント。",
+      "overrideLater": "プロジェクトごとのエージェントチェーンの上書きは後のフェーズで提供されます。"
+    }
+  },
+  "agents": {
+    "role": "役割",
+    "selected": "選択",
+    "skipped": "スキップ",
+    "baseOf": "（基本：{{base}}）",
+    "none": "使用できるエージェントがありません",
+    "noSkipped": "—",
+    "skip": "{{provider}} / {{model}}：{{reason}}",
+    "reason": {
+      "not_logged_in": "未ログイン",
+      "model_not_found": "モデルが見つかりません",
+      "role_not_supported": "プロバイダーがこの役割に対応していません",
+      "provider_capability": "プロバイダーに必要な機能がありません",
+      "model_capability": "モデルに必要な機能がありません",
+      "read_scope": "読み取り範囲を制限できません",
+      "team_restricted": "チームの制約によりブロックされています",
+      "diversity": "他のエージェントと重複しています（多様性）",
+      "unknown_provider": "レジストリにないプロバイダーです"
+    }
+  },
+  "provider": {
+    "claude": "Claude",
+    "codex": "Codex"
+  },
+  "agentSettings": {
+    "providersTitle": "プロバイダー",
+    "sdk": "SDK {{version}}",
+    "roles": "対応する役割：{{roles}}",
+    "auth": {
+      "ok": "ログイン済み",
+      "missing": "未ログイン",
+      "invalid": "キー / ログインセッションが無効です",
+      "unknown": "ログイン状態が不明です"
+    },
+    "loginHint": "ログイン方法：{{hint}}",
+    "modelsError": "モデル一覧を読み込めませんでした。手入力は可能です。",
+    "rolesTitle": "役割ごとのエージェント",
+    "role": {
+      "implementer": "Implementer（コード作成）",
+      "reviewer": "Reviewer（レビュー）",
+      "planner": "Planner（計画）",
+      "assistant": "Assistant（チャット）"
+    },
+    "usingDefault": "組み込みの既定チェーンを使用中（下の解決結果を参照）。",
+    "emptyChain": "チェーンが空です — 1 行以上追加するか、既定を使ってください。",
+    "provider": "{{n}} 行目のプロバイダー",
+    "model": "{{n}} 行目のモデル",
+    "effort": "{{n}} 行目の effort",
+    "effortDefault": "既定の effort",
+    "effortValue": {
+      "low": "低",
+      "medium": "中",
+      "high": "高"
+    },
+    "status": {
+      "ok": "使用可能",
+      "not_logged_in": "未ログイン",
+      "model_not_found": "一覧にないモデル",
+      "unknown_provider": "プロバイダーがありません"
+    },
+    "up": "↑",
+    "down": "↓",
+    "moveUp": "{{n}} 行目を上へ",
+    "moveDown": "{{n}} 行目を下へ",
+    "remove": "削除",
+    "removeRow": "{{n}} 行目を削除",
+    "addRow": "行を追加",
+    "save": "保存",
+    "useDefault": "既定を使う",
+    "cancel": "キャンセル",
+    "savedForNew": "保存しました — 新しいセッションに適用されます。",
+    "resolveTitle": "実際の解決結果",
+    "resolveProject": "プロジェクト",
+    "noProject": "プロジェクトなし（アプリ全体）",
+    "test": {
+      "action": "モデルをテスト",
+      "title": "{{provider}} / {{model}} をテストしますか？",
+      "costWarning": "このテストは実際にモデルを呼び出し、トークンを消費します。",
+      "confirm": "テストする",
+      "ok": "使用可能：{{model}}（{{ms}} ms）",
+      "error": "使用できません（コード {{code}}）",
+      "failed": "テストできませんでした（コード {{code}}）"
+    }
+  },
+  "security": {
+    "isolation": {
+      "title": "エージェントの分離レベル",
+      "level": {
+        "A": "レベル A — 事後検査：エージェントはあなたの Windows アカウントと同じ権限を持ちます",
+        "B": "レベル B — 専用の Windows アカウント",
+        "C": "レベル C — WSL2 / コンテナー"
+      },
+      "onlyA": "このバージョンではレベル A のみです。他のレベルはまだ選べません。",
+      "prevents": {
+        "title": "防げること",
+        "1": "エージェントが自分で承認したり、承認ステップを無効にしたりすること。",
+        "2": "危険なファイル（CI ワークフロー、コマンドのシム、テスト設定の変更）を PR にこっそり入れること — PR 前にポリシーが差分を検査します。",
+        "3": "テスト結果の偽装 — チェックはコミットのクリーンなツリーで実行されます。",
+        "4": "push コマンドへのフックの仕込み — アプリが検査済みのコミットだけを push し、フックは実行しません。"
+      },
+      "notPrevented": {
+        "title": "防げないこと",
+        "1": "マシン上の秘密ファイル（SSH キー、トークン、他のリポジトリ）を読んでネットワークに送ること — 読み取り範囲とガードで軽減するだけです。",
+        "2": "worktree 外のファイルの変更 — 一部しか検出できません。"
+      },
+      "rules": {
+        "title": "利用ルール",
+        "1": "よく知っているプロジェクトだけを信頼し、「信頼」を押す前にコマンド一覧をよく読んでください。",
+        "2": "読み取り範囲は既定で worktree のみで、組み込みの機密ファイル一覧が常に適用されます — ファイル読み書きツールでは確実にブロックされます。",
+        "3": "Bash / PowerShell コマンドは明らかな形だけをブロックします（ベストエフォート）。エージェントがコマンドで到達できる場所に重要な秘密を置かないでください。"
+      }
+    }
+  },
+  "settings": {
+    "categories": "設定カテゴリー",
+    "category": {
+      "general": "一般",
+      "agent": "エージェント",
+      "jev": "Jev",
+      "limits": "制限",
+      "security": "セキュリティ"
+    },
+    "saved": "保存しました。",
+    "saveError": "保存できませんでした（コード {{code}}）。",
+    "loadError": "設定を読み込めませんでした（コード {{code}}）。",
+    "general": {
+      "language": "表示言語",
+      "languageName": {
+        "vi": "Tiếng Việt",
+        "ja": "日本語"
+      },
+      "languageHint": "すぐに反映されます。表示言語を変えてもエージェントの回答言語は変わりません。",
+      "theme": "テーマ",
+      "themeMode": {
+        "light": "ライト",
+        "dark": "ダーク",
+        "system": "システム設定に合わせる"
+      },
+      "window": "ウィンドウと通知",
+      "notifications": "Windows の通知を表示する",
+      "iconLabels": "アイコンの下にラベルを表示する",
+      "closeAction": "ウィンドウを閉じたとき",
+      "closeActionValue": {
+        "tray": "タスクトレイに格納する",
+        "quit": "アプリを終了する"
+      }
+    }
+  }
+}
