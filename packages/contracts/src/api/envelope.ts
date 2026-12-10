@@ -8,9 +8,18 @@ import { TrustDiffSchema } from './trust.ts';
 export const API_VERSION = 1;
 
 /** Mã lỗi API — danh sách đóng (02 §13). */
-export const API_ERROR_CODES = ['invalid_input', 'not_found', 'conflict', 'validation_failed', 'trust_required', 'unsupported', 'internal'] as const;
+export const API_ERROR_CODES = [
+  'invalid_input', 'not_found', 'conflict', 'validation_failed', 'trust_required', 'audit_unavailable', 'unsupported', 'internal',
+] as const;
 export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
+
+/**
+ * `reason` bắt buộc của `audit_unavailable` (02 §13, F13 R4b): engine không ghi được event audit nên từ chối
+ * command cần ghi event; query vẫn chạy. `no_safe_storage` ↔ trạng thái khoá `unavailable`.
+ */
+export const AUDIT_UNAVAILABLE_REASONS = ['no_safe_storage', 'active_key_lost'] as const;
+export type AuditUnavailableReason = (typeof AUDIT_UNAVAILABLE_REASONS)[number];
 
 /** Lý do một mục `AgentRef` trong chuỗi bị bỏ qua khi resolve (02 §7.2, 01 §3.3). */
 export const RESOLVE_SKIP_REASONS = [
@@ -45,7 +54,11 @@ export const ApiErrorSchema = z
   /** Bắt buộc với `trust_required` (02 §13, F12 R2b): diff lệnh so với tập đã tin cậy. */
   trust: TrustDiffSchema.optional(),
 })
-  .refine((e) => (e.code === 'trust_required') === (e.trust !== undefined), { message: 'trust_iff_trust_required', path: ['trust'] });
+  .refine((e) => (e.code === 'trust_required') === (e.trust !== undefined), { message: 'trust_iff_trust_required', path: ['trust'] })
+  .refine((e) => e.code !== 'audit_unavailable' || AUDIT_UNAVAILABLE_REASONS.some((r) => r === e.reason), {
+    message: 'audit_unavailable_needs_reason',
+    path: ['reason'],
+  });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
 /** Id của một request (client sinh, duy nhất trong một kết nối). */

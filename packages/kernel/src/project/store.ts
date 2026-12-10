@@ -1,0 +1,135 @@
+// Bảng `projects` (02 §10.1: id, name, path, created_at, settings_json). Phần còn lại của project (remote, base,
+// danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import type { Db, Project, ProjectHealth } from '@aidev/contracts';
+import type { GitIdentity } from './repo-port.ts';
+
+export interface ProjectMeta {
+  remote: string | null;
+  baseBranch: string | null;
+  lastFetchAt: number | null;
+  identity: GitIdentity | null;
+  /** Hash tập lệnh người dùng đã bấm "Tin cậy" (F12 R2); null = chưa tin cậy. */
+  trustedCommandsHash: string | null;
+  /** Hash tập lệnh ở commit cấu hình lần đọc gần nhất. */
+  currentCommandsHash: string | null;
+  /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
+  removedAt: number | null;
+}
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+  path: string;
+  createdAt: number;
+  meta: ProjectMeta;
+}
+
+const EMPTY_META: ProjectMeta = {
+  remote: null, baseBranch: null, lastFetchAt: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null, removedAt: null,
+};
+
+const COLS = 'id, name, path, created_at AS createdAt, settings_json AS settingsJson';
+interface RawRow { id: string; name: string; path: string; createdAt: number; settingsJson: string | null }
+
+function parseMeta(json: string | null): ProjectMeta {
+  if (!json) return { ...EMPTY_META };
+  try {
+    const v = JSON.parse(json) as Partial<ProjectMeta>;
+    return { ...EMPTY_META, ...v };
+  } catch {
+    return { ...EMPTY_META };
+  }
+}
+
+const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });
+
+/** Khoá so trùng đường dẫn: tuyệt đối, bỏ `\` cuối; Windows không phân biệt hoa thường. */
+export function pathKey(p: string, platform: NodeJS.Platform = process.platform): string {
+  const abs = platform === 'win32' ? path.win32.resolve(p) : path.posix.resolve(p);
+  const trimmed = abs.length > 3 ? abs.replace(/[\\/]+$/, '') : abs;
+  return platform === 'win32' ? trimmed.toLowerCase() : trimmed;
+}
+
+/** URL remote không bao giờ mang thông tin đăng nhập (INV-12). */
+export function redactRemote(url: string | null): string | null {
+  if (url === null) return null;
+  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
+}
+
+const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** ULID (02 §3): 10 ký tự thời gian + 16 ký tự ngẫu nhiên. */
+export function newUlid(now: number): string {
+  let t = now;
+  let time = '';
+  for (let i = 0; i < 10; i++) {
+    time = ULID_ALPHABET[t % 32] + time;
+    t = Math.floor(t / 32);
+  }
+  const bytes = randomBytes(16);
+  let rand = '';
+  for (const b of bytes) rand += ULID_ALPHABET[b % 32];
+  return time + rand;
+}
+
+export function createProjectStore(db: Db) {
+  return {
+    get(id: string): ProjectRow | undefined {
+      const r = db.prepare(`SELECT ${COLS} FROM projects WHERE id = ?`).get<RawRow>(id);
+      return r ? toRow(r) : undefined;
+    },
+    /** Project còn trong app (chưa gỡ). */
+    getActive(id: string): ProjectRow | undefined {
+      const p = this.get(id);
+      return p && p.meta.removedAt === null ? p : undefined;
+    },
+    all(): ProjectRow[] {
+      return db.prepare(`SELECT ${COLS} FROM projects ORDER BY created_at, id`).all<RawRow>().map(toRow);
+    },
+    active(): ProjectRow[] {
+      return this.all().filter((p) => p.meta.removedAt === null);
+    },
+    findByPath(p: string): ProjectRow | undefined {
+      const key = pathKey(p);
+      return this.all().find((r) => pathKey(r.path) === key);
+    },
+    insert(row: ProjectRow): void {
+      db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, ?, ?)')
+        .run(row.id, row.name, row.path, row.createdAt, JSON.stringify(row.meta));
+    },
+    save(row: ProjectRow): void {
+      db.prepare('UPDATE projects SET name = ?, path = ?, settings_json = ? WHERE id = ?')
+        .run(row.name, row.path, JSON.stringify(row.meta), row.id);
+    },
+  };
+}
+export type ProjectStore = ReturnType<typeof createProjectStore>;
+
+/** Badge sức khoẻ (F12 R22). Phase 1: chỉ `identityMissing` và `trustRequired` (tập lệnh đổi sau khi đã tin cậy). */
+export function healthOf(row: ProjectRow): ProjectHealth {
+  const m = row.meta;
+  return {
+    trustRequired: m.trustedCommandsHash !== null && m.currentCommandsHash !== null && m.trustedCommandsHash !== m.currentCommandsHash,
+    requiresUpdate: false,
+    fetchStale: false,
+    identityMissing: m.identity === null,
+  };
+}
+
+export function toProject(row: ProjectRow): Project {
+  const m = row.meta;
+  return {
+    id: row.id,
+    name: row.name,
+    path: row.path,
+    createdAt: row.createdAt,
+    remote: m.remote,
+    baseBranch: m.baseBranch,
+    lastFetchAt: m.lastFetchAt,
+    identity: m.identity,
+    trusted: m.trustedCommandsHash !== null && m.trustedCommandsHash === m.currentCommandsHash,
+    health: healthOf(row),
+  };
+}

@@ -2,21 +2,45 @@
 // Khoá chỉ nhận qua tham số (main gửi qua MessagePort / CLI lấy từ env); kernel không sinh, không ghi khoá ra đâu.
 import {
   AUDIT_ANCHOR_EVERY, AuditKeyringSchema, DOMAIN_EVENT_TYPES, EVENT_ACTOR_PATTERN, EVENT_PAYLOAD_MAX_BYTES, GENESIS_HASH,
-  type AuditKeyState, type AuditKeyring, type Db, type DbStatement, type DomainEventType, type DomainEventView, type EventActor,
+  type ApiError, apiError, type AuditKeyState, type AuditKeyring, type AuditUnavailableReason, auditUnavailableReason, type Db,
+  type DbStatement, type DomainEventType, type DomainEventView, type EventActor,
 } from '@aidev/contracts';
 import type { EventBus } from './bus.ts';
 import { canonical, type EventRow, type Keyring, nextChainKey, rotationProof, sealRow, toKeyring } from './chain.ts';
 
-export type AuditErrorCode = 'audit_unavailable' | 'audit_key_lost' | 'audit_key_invalid' | 'event_invalid' | 'payload_too_large';
+export type AuditErrorCode = 'audit_unavailable' | 'audit_key_invalid' | 'event_invalid' | 'payload_too_large';
 
-/** Lỗi ghi event. Thông điệp không bao giờ chứa payload hay khoá. */
+/**
+ * Lỗi ghi event. Thông điệp không bao giờ chứa payload hay khoá.
+ * `audit_unavailable` luôn có `reason` (02 §13): không có khoá (`no_safe_storage`) hoặc khoá của chuỗi mất (`active_key_lost`).
+ */
 export class AuditError extends Error {
   readonly code: AuditErrorCode;
-  constructor(code: AuditErrorCode, message: string) {
+  readonly reason: AuditUnavailableReason | undefined;
+  constructor(code: AuditErrorCode, message: string, reason?: AuditUnavailableReason) {
     super(message);
     this.code = code;
+    this.reason = reason;
     this.name = 'AuditError';
   }
+}
+
+const UNAVAILABLE_MESSAGE: Record<AuditUnavailableReason, string> = {
+  no_safe_storage: 'Không có khoá audit: engine không ghi event (F13 R4b)',
+  active_key_lost: 'Khoá audit của chuỗi không giải mã được: ngừng ghi event tới khi tạo khoá mới (F13 R4b)',
+};
+
+export function auditUnavailable(reason: AuditUnavailableReason): AuditError {
+  return new AuditError('audit_unavailable', UNAVAILABLE_MESSAGE[reason], reason);
+}
+
+/**
+ * Lỗi API cho lỗi ghi event (02 §13): `audit_unavailable` kèm `reason`; lỗi khác của AuditError là lỗi lập trình → null
+ * (router trả `internal`). Router của engine-host gọi hàm này cho mọi lỗi handler ném ra.
+ */
+export function auditApiError(err: unknown): ApiError | null {
+  if (!(err instanceof AuditError) || err.code !== 'audit_unavailable' || !err.reason) return null;
+  return apiError('audit_unavailable', err.message, { reason: err.reason });
 }
 
 export interface EventInput {
@@ -49,6 +73,11 @@ export interface EventLogOptions {
 export interface EventLog {
   /** Trạng thái ghi theo chuỗi + keyring hiện có (F13 R4b). */
   status(): { state: AuditKeyState; chainKeyId: string | null };
+  /**
+   * Ném `AuditError('audit_unavailable', reason)` nếu hiện không ghi được event. Command gọi trước khi làm việc có
+   * tác dụng ngoài DB (tạo worktree, spawn agent…) để từ chối sớm; `emit` vẫn tự kiểm lại trong transaction.
+   */
+  assertWritable(): void;
   /**
    * Chạy `fn` trong một transaction (INV-03): thay đổi trạng thái và event cùng commit hoặc cùng rollback.
    * Event chỉ được phát lên bus sau khi transaction ngoài cùng commit. Gọi lồng → savepoint, dùng chung outbox.
@@ -146,6 +175,11 @@ class EventLogImpl implements EventLog {
     return { state: this.ring.keys.get(chainKeyId) ? 'ready' : 'active_key_lost', chainKeyId };
   }
 
+  assertWritable(): void {
+    const reason = auditUnavailableReason(this.status().state);
+    if (reason) throw auditUnavailable(reason);
+  }
+
   transact<T>(fn: (emit: Emit) => T): T {
     const mark = this.outbox.length;
     this.depth++;
@@ -181,11 +215,11 @@ class EventLogImpl implements EventLog {
     if (KEY_EVENTS.has(event.type)) throw invalid(`${event.type} chỉ ghi qua setKeyring`);
     const fields = { ...encodeEvent(event), ts: this.now() };
     const ring = this.ring;
-    if (ring === null) throw new AuditError('audit_unavailable', 'Không có khoá audit: engine không ghi event (F13 R4b)');
+    if (ring === null) throw auditUnavailable('no_safe_storage');
     const head = this.readHead();
     const keyId = this.chainKeyOf(head, ring);
     const key = ring.keys.get(keyId);
-    if (!key) throw new AuditError('audit_key_lost', `Khoá audit ${keyId} không giải mã được: ngừng ghi event (F13 R4b)`);
+    if (!key) throw auditUnavailable('active_key_lost');
     return toView(this.insert(fields, keyId, key, head));
   };
 
