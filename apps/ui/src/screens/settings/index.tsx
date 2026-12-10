@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { AgentSettings } from './AgentSettings.tsx';
 import { GeneralSettings } from './GeneralSettings.tsx';
+import { SecuritySettings } from './SecuritySettings.tsx';
 import { useSettings, useUpdateSettings } from './hooks.ts';
 import './settings.css';
 
@@ -61,6 +62,8 @@ export default function SettingsScreen({ category: forced }: SettingsScreenProps
             <p className="st-hint">{t('common:placeholder.laterPhase')}</p>
           ) : category === 'agent' ? (
             <AgentSettings agents={settings.data.agents} />
+          ) : category === 'security' ? (
+            <SecuritySettings />
           ) : category === 'general' ? (
             <GeneralSettings general={settings.data.general} />
           ) : (
