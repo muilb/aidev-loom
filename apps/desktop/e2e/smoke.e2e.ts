@@ -55,6 +55,27 @@ let app: ElectronApplication;
 let home: string;
 
 const hubStats = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.hubStats());
+type HubStats = Awaited<ReturnType<typeof hubStats>>;
+
+/**
+ * Mốc hub khi UI thật đã ổn định: UI tự subscribe (`sessions`, `slots`…) lúc nạp, nên test chỉ assert theo chênh lệch.
+ * Đứng yên = cùng số liệu qua 3 lần đọc liên tiếp cách nhau 250 ms (tối đa ~15 s).
+ */
+async function stableHubStats(): Promise<HubStats> {
+  let last = await hubStats();
+  let same = 0;
+  for (let i = 0; i < 60 && same < 2; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const now = await hubStats();
+    same = now.engineTopics === last.engineTopics && now.windowSubscriptions === last.windowSubscriptions ? same + 1 : 0;
+    last = now;
+  }
+  return last;
+}
+const plus = (base: HubStats, engineTopics: number, windowSubscriptions: number): HubStats => ({
+  engineTopics: base.engineTopics + engineTopics,
+  windowSubscriptions: base.windowSubscriptions + windowSubscriptions,
+});
 const firstWindow = async (): Promise<Page> => app.firstWindow();
 
 test.beforeAll(async () => {
@@ -174,6 +195,7 @@ test('T-16-02: lỗi Engine API qua contextBridge là { error: ApiError } (not_f
 
 test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối engine', async () => {
   const win = await firstWindow();
+  const base = await stableHubStats();
   await win.evaluate(
     ([a, b]) => {
       const w = window as unknown as BridgeWindow;
@@ -181,13 +203,14 @@ test('NFR-03: subscribe của renderer gộp theo topic trên MỘT kết nối 
     },
     [SESSION_A, SESSION_B] as const,
   );
-  await expect.poll(hubStats).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  // Hai topic mới; SESSION_A nghe hai lần trong cùng cửa sổ vẫn là MỘT đăng ký với hub và MỘT subscribe tới engine.
+  await expect.poll(hubStats).toEqual(plus(base, 2, 2));
   // Bỏ một trong hai lượt nghe SESSION_A: cửa sổ vẫn còn nghe → không huỷ với engine.
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.[0]?.());
   await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('ping', {}));
-  expect(await hubStats()).toEqual({ engineTopics: 2, windowSubscriptions: 2 });
+  expect(await hubStats()).toEqual(plus(base, 2, 2));
   await win.evaluate(() => (window as unknown as BridgeWindow).__offs?.forEach((off) => off()));
-  await expect.poll(hubStats).toEqual({ engineTopics: 0, windowSubscriptions: 0 });
+  await expect.poll(hubStats).toEqual(base);
 });
 
 test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng trắng) hoặc null khi huỷ', async () => {
