@@ -1,5 +1,15 @@
-// kernel/views/chat — view chat. Luồng A điền (docs/plans/phase1 README §4); làn 0 chỉ tạo sẵn để export và đăng ký.
+// kernel/views/chat — command / query riêng của chat (F04 §6): `chat.setAgent`.
+import { sessionEngine } from '../../runner/engine.ts';
 import type { KernelRouter } from '../../services.ts';
+import { runtimeOf } from '../../session/runtime.ts';
+import { setChatAgent } from './set-agent.ts';
 
-/** Đăng ký handler command / query của module (README §5). Chưa có handler nào ở làn 0. */
-export function registerChatViewHandlers(_router: KernelRouter): void {}
+export { setChatAgent } from './set-agent.ts';
+
+/** Đăng ký handler command / query của module (README §5). Chưa gắn runtime → không đăng ký gì. */
+export function registerChatViewHandlers(router: KernelRouter): void {
+  const rt = runtimeOf(router.services);
+  const engine = sessionEngine(router);
+  if (!rt || !engine) return;
+  router.handle('chat.setAgent', (input) => setChatAgent(engine, router.services, rt, input));
+}

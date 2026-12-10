@@ -36,7 +36,7 @@ export const PROJECT_ID = '01JF0000000000000000000P01';
 export interface StubOptions {
   workflows?: Workflow[];
   projects?: ProjectInfo[];
-  resolve?: (role: string) => AgentResolution;
+  resolve?: (role: string, ctx: Parameters<KernelRuntime['agents']['resolve']>[1]) => AgentResolution;
   providers?: AgentProvider[];
   maxParallel?: number;
   home?: string;
@@ -69,8 +69,8 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     },
     projects: { get: (id) => projects.get(id) },
     agents: {
-      resolve: (role) =>
-        Promise.resolve(opts.resolve ? opts.resolve(role) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
+      resolve: (role, ctx) =>
+        Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
     },
     providers,
     steps: stepRegistry([TEST_AGENT_STEP]),
