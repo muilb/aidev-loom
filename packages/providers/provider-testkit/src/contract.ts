@@ -123,6 +123,17 @@ function manifestCases(h: ContractHarness): ContractCase[] {
       },
     },
     {
+      name: 'AC-12-41: auth.loginHintKey là khoá i18n trong namespace provider.<id>.; cli-login có loginCommand nguyên văn (01 §3.3)',
+      async run() {
+        const m = ProviderManifestSchema.parse(h.basic().provider.manifest);
+        assert.ok(m.auth.loginHintKey.startsWith(`provider.${m.id}.`), `loginHintKey ${m.auth.loginHintKey} phải thuộc provider.${m.id}.`);
+        assert.match(m.auth.loginHintKey, /^[A-Za-z0-9_.-]+$/, 'loginHintKey là khoá, không phải câu chữ');
+        if (m.auth.methods.includes('cli-login')) {
+          assert.ok(m.auth.loginCommand !== undefined && m.auth.loginCommand.trim() === m.auth.loginCommand, 'cli-login cần loginCommand không có khoảng trắng thừa');
+        }
+      },
+    },
+    {
       name: 'authStatus: trả AuthStatus hợp lệ, không chứa secret',
       async run() {
         const s = await h.basic().provider.authStatus();
