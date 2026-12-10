@@ -1,6 +1,7 @@
-// DB Phase 1 cho test kernel bằng `node:sqlite`, dùng ĐÚNG SQL của migration 001: đọc văn bản tệp migration (không
-// import — kernel không được phụ thuộc adapters/store, 01 §3.1) để bảng trong test không lệch bảng thật.
+// DB Phase 1 cho test kernel bằng `node:sqlite`, dùng ĐÚNG SQL của các migration (001, 002…): đọc văn bản tệp migration
+// (không import — kernel không được phụ thuộc adapters/store, 01 §3.1) để bảng trong test không lệch bảng thật.
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type { AuditKeyring, DbStatement, DomainEventView } from '@aidev/contracts';
@@ -8,13 +9,18 @@ import { createEventBus, createEventLog } from '../../src/events/index.ts';
 import type { KernelRouter, KernelServices } from '../../src/services.ts';
 import type { TestDb } from './sqlite-db.ts';
 
-const MIGRATION = fileURLToPath(new URL('../../../adapters/store/src/migrations/001_phase1.ts', import.meta.url));
+const MIGRATIONS_DIR = fileURLToPath(new URL('../../../adapters/store/src/migrations/', import.meta.url));
 
+/** SQL của mọi tệp `NNN_*.ts` theo thứ tự số (mỗi tệp đúng một khối `/* sql *\/ \`…\``). */
 function migrationSql(): string {
-  const text = fs.readFileSync(MIGRATION, 'utf8');
-  const m = /const sql = \/\* sql \*\/ `([\s\S]*?)`;/.exec(text);
-  if (!m?.[1]) throw new Error('không đọc được SQL migration 001');
-  return m[1];
+  const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => /^\d{3}_.*\.ts$/.test(f)).sort();
+  return files
+    .map((f) => {
+      const m = /\/\* sql \*\/ `([\s\S]*?)`/.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8'));
+      if (!m?.[1]) throw new Error(`không đọc được SQL migration ${f}`);
+      return m[1];
+    })
+    .join('\n');
 }
 
 export function openPhase1Db(): TestDb {

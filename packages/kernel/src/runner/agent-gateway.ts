@@ -277,7 +277,7 @@ function conclude(events: AgentEvent[], baseline: UsageBaseline | undefined, age
 }
 
 /** `agent_turns` + usage session + mốc phiên SDK của chat + event `agent_turn` — một transaction (INV-03). */
-function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage): void {
+function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage, compactions: number): void {
   const { services, stepRun } = d;
   const db = services.db;
   const endedAt = services.now();
@@ -285,10 +285,11 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
   services.events.transact((emit) => {
     db.prepare(
       `INSERT INTO agent_turns (id, step_run_id, provider, model, sdk_session_id, input_tokens, output_tokens, cache_read, cache_write,
-         transcript_path, started_at, ended_at, error_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         cost_usd_estimate, compactions, transcript_path, started_at, ended_at, error_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       newId(endedAt), stepRun.id, t.agent.provider, t.agent.model, result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null),
-      u.input, u.output, u.cacheRead, u.cacheWrite, path.relative(d.rt.home, t.writer.file), t.startedAt, endedAt, result.ok ? null : result.code,
+      u.input, u.output, u.cacheRead, u.cacheWrite, usage.costUsd ?? null, compactions, path.relative(d.rt.home, t.writer.file),
+      t.startedAt, endedAt, result.ok ? null : result.code,
     );
     const row = requireSessionRow(db, d.sessionId);
     const next = addUsage(row.usageJson ? (JSON.parse(row.usageJson) as SessionUsage) : ZERO_SESSION_USAGE, u, usage.costUsd, endedAt - t.startedAt);
@@ -338,7 +339,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     const concluded = conclude(events, t.resume?.baseline, t.agent);
     const { usage } = concluded;
     const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
-    record(d, t, result, usage);
+    record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
     return { t, result, lost: sessionLost(d, t, events, result) };
   };
   return {
