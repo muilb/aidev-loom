@@ -16,9 +16,10 @@ const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'w
 type Hooks = {
   engineReady(): Promise<unknown>;
   engineState(): string;
-  simulateSlots(running: number, queued: number): void;
+  simulateSlots(running: number, queued: number): number;
   slotsPushes(): number;
   trayVisible(): boolean;
+  trayStatus(): { text: string; at: number } | null;
   trayClick(): void;
   trayQuit(): Promise<void>;
 };
@@ -58,10 +59,13 @@ const visible = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) =
 const closeMain = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows()[0]?.close());
 const exited = (app: ElectronApplication) => new Promise<void>((resolve) => app.process().once('exit', () => resolve()));
 /** Chờ push `slots` đầu của engine (trạng thái rỗng) rồi mới giả lập, để push đầu không ghi đè số giả lập. */
-const slots = async (app: ElectronApplication, running: number, queued: number) => {
+const slots = async (app: ElectronApplication, running: number, queued: number): Promise<number> => {
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as G).__aidevE2E.slotsPushes())).toBeGreaterThan(0);
-  await app.evaluate((_e, [r, q]) => (globalThis as unknown as G).__aidevE2E.simulateSlots(r, q), [running, queued] as const);
+  return app.evaluate((_e, [r, q]) => (globalThis as unknown as G).__aidevE2E.simulateSlots(r, q), [running, queued] as const);
 };
+
+const trayText = async (app: ElectronApplication) => (await trayStatus(app))?.text;
+const trayStatus = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayStatus());
 
 test('AC-16-12: còn session running → đóng cửa sổ chính thu xuống khay, engine chạy tiếp; bấm icon khay mở lại', async () => {
   const { app } = await launch();
@@ -71,6 +75,12 @@ test('AC-16-12: còn session running → đóng cửa sổ chính thu xuống kh
     await expect.poll(() => visible(app)).toEqual([false]);
     expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayVisible())).toBe(true);
     expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.engineState())).toBe('ready');
+    // R17: tooltip = dòng đầu menu "aidev — N đang chạy · M đang chờ" (VI hoặc JA theo Settings), không badge.
+    expect(await trayText(app)).toMatch(/^aidev — (1 đang chạy · 0 đang chờ|実行中 1 件 · 待機中 0 件)$/);
+    // Session kết thúc → khay cập nhật trong ≤ 1 s (gộp tối đa 1 lần/giây), đo bằng đồng hồ của main.
+    const changedAt = await slots(app, 0, 1);
+    await expect.poll(() => trayText(app)).toMatch(/^aidev — (0 đang chạy · 1 đang chờ|実行中 0 件 · 待機中 1 件)$/);
+    expect(((await trayStatus(app))?.at ?? Infinity) - changedAt).toBeLessThanOrEqual(1_000);
     await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayClick());
     await expect.poll(() => visible(app)).toEqual([true]);
     expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayVisible())).toBe(false);

@@ -27,7 +27,9 @@ import {
 import type { EngineTransport } from '../engine/transport.ts';
 import { createFakeNewSession } from '../dialogs/new-session/fake.ts';
 import { createFakeProjects } from '../screens/projects/fake.ts';
+import { setFallbackAuditBridge } from '../screens/settings/audit-bridge.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
+import { createFakeAudit } from '../screens/settings/fake-audit.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
 import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
 
@@ -147,6 +149,8 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
 
 /** Engine giả cho `vite dev` (không có `window.aidev`). Handler mẫu thêm dần theo màn ở làn 1. */
 export function createDevEngine(): FakeEngine {
+  // F12 R12b (T-12-13): bridge `audit.*` giả khi không có `window.aidev`.
+  setFallbackAuditBridge(createFakeAudit().bridge);
   const engine = createFakeEngine({
     latencyMs: 50,
     // C1 (F16 R7): như engine-host, đẩy trạng thái Slot / Cần bạn ngay khi subscribe.
