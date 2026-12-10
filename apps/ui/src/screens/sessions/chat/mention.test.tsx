@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { SessionDetail } from '@aidev/contracts';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
@@ -35,7 +35,9 @@ async function setup(patch: Partial<SessionDetail> = {}) {
 }
 
 const box = () => screen.getByRole('textbox', { name: 'Tin nhắn' }) as HTMLTextAreaElement;
-const options = () => screen.getAllByRole('option').map((o) => o.textContent);
+// Chỉ option của danh sách gợi ý (header chat còn có <select> provider + model).
+const list = () => within(screen.getByRole('listbox', { name: 'Gợi ý file' }));
+const options = () => list().getAllByRole('option').map((o) => o.textContent);
 
 describe('Gợi ý @ đường dẫn file (F04 R4)', () => {
   it('F04 R4: activeMention / insertPath — chỉ `@` đầu từ, file chèn đường dẫn, thư mục giữ @ để gợi ý tiếp', () => {
@@ -61,8 +63,8 @@ describe('Gợi ý @ đường dẫn file (F04 R4)', () => {
     expect(box().getAttribute('aria-controls')).toBe(screen.getByRole('listbox', { name: 'Gợi ý file' }).id);
 
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('option', { selected: true }).textContent).toBe('src/auth/session.ts');
-    expect(box().getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { selected: true }).id);
+    expect(list().getByRole('option', { selected: true }).textContent).toBe('src/auth/session.ts');
+    expect(box().getAttribute('aria-activedescendant')).toBe(list().getByRole('option', { selected: true }).id);
     await user.keyboard('{Enter}');
     expect(box().value).toBe('giải thích src/auth/session.ts ');
     expect(screen.queryByRole('listbox')).toBeNull();
@@ -84,7 +86,7 @@ describe('Gợi ý @ đường dẫn file (F04 R4)', () => {
     await user.clear(box());
     await user.type(box(), '@s');
     await waitFor(() => expect(options()[0]).toBe('src/'));
-    await user.click(screen.getByRole('option', { name: 'src/' }));
+    await user.click(list().getByRole('option', { name: 'src/' }));
     expect(box().value).toBe('@src/');
     await waitFor(() => expect(options()).toEqual(['src/auth/login.ts', 'src/auth/session.ts']));
   });
