@@ -2,7 +2,7 @@
 // Màn Sessions (index.tsx) đặt component này vào sidebar của khung (`<ScreenSidebar>`) và truyền hành động điều hướng.
 import { TreeFilterSchema, type Id, type SessionNode, type TreeFilter } from '@aidev/contracts';
 import { ToggleGroup } from 'radix-ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../../i18n/keys.ts';
 import '../common/controls.css';
@@ -36,6 +36,8 @@ export interface SessionSidebarProps {
   /** Bộ lọc do màn điều khiển (lệnh khung `sessions.showRunning` / `showFailed`); vắng = sidebar tự giữ. */
   filter?: TreeFilter;
   onFilterChange?: (f: TreeFilter) => void;
+  /** Đổi giá trị → đọc lại cây (vd. vừa thêm project, F01 AC-01-14: chưa có event `sessions` cho project mới). */
+  reloadKey?: number;
 }
 
 export function SessionSidebar(props: SessionSidebarProps) {
@@ -45,6 +47,11 @@ export function SessionSidebar(props: SessionSidebarProps) {
   const setFilter = props.onFilterChange ?? setOwnFilter;
   const [query, setQuery] = useState('');
   const data = useSessionTree(filter, query);
+  const { reload } = data;
+  const { reloadKey } = props;
+  useEffect(() => {
+    if (reloadKey) reload();
+  }, [reloadKey, reload]);
   const { collapsed, toggle } = useCollapsedProjects();
   const commands = useTreeCommands();
 
