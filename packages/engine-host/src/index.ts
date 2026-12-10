@@ -3,6 +3,8 @@ export const PACKAGE_NAME = '@aidev/engine-host';
 export {
   ANCHORS_FILE, DB_FILE, HANDLER_REGISTRARS, anchorFileSink, handlerRegistrars, registerAppHandlers, startEngine,
 } from './engine.ts';
+export { CLAUDE_EXE_PACKAGED, claudeExecutable, createProviders, echoScript } from './providers.ts';
+export type { CreateProvidersOptions } from './providers.ts';
 export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtime.ts';
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export type { Engine, EngineOptions } from './engine.ts';
