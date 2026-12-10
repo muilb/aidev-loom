@@ -42,7 +42,7 @@ export type AgentTurnResult =
 
 export interface AgentGateway {
   run(req: AgentTurnRequest): Promise<AgentTurnResult>;
-  /** Ghi event `agent_rate_limited {provider, model, waitMs}` (02 §5) trước khi bước chờ. */
+  /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
   noteRateLimited(agent: AgentChoice, waitMs: number): void;
 }
 

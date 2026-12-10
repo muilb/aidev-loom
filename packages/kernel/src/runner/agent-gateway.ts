@@ -205,7 +205,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       return result;
     },
     noteRateLimited(agent, waitMs) {
-      emitEvent('agent_rate_limited', { provider: agent.provider, model: agent.model, waitMs });
+      emitEvent('agent_rate_limited', { provider: agent.provider, model: agent.model, waitMs, retryAt: d.services.now() + waitMs });
     },
   };
 }
