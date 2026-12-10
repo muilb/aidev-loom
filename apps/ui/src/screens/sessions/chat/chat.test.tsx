@@ -40,7 +40,7 @@ describe('khung chat (T-04-20)', () => {
     expect(container.querySelector('.ch-status')?.textContent).toBe('○ rảnh');
 
     expect(screen.queryByRole('button', { name: 'Dừng lượt' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Huỷ' })).toBeNull();
   });
 
   it('F04 R4: Enter gửi, Shift+Enter xuống dòng (phím từ contracts/shortcuts.ts)', async () => {

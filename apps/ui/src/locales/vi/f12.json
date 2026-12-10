@@ -183,23 +183,49 @@
       },
       "onlyA": "Phiên bản này chỉ có Mức A; chưa chọn được mức khác.",
       "prevents": {
-        "title": "Ngăn được",
         "1": "Agent tự duyệt hoặc tắt bước duyệt.",
         "2": "Lén đưa file nguy hiểm vào PR (workflow CI, shim lệnh, sửa cấu hình test) — policy soát diff trước PR.",
         "3": "Làm giả kết quả test — check chạy trên cây sạch của commit.",
-        "4": "Cài hook vào lệnh push — app tự push đúng commit đã kiểm, không chạy hook."
+        "4": "Cài hook vào lệnh push — app tự push đúng commit đã kiểm, không chạy hook.",
+        "title": "Ngăn được"
       },
       "notPrevented": {
-        "title": "Không ngăn được",
         "1": "Đọc file bí mật trên máy (khoá SSH, token, repo khác) rồi gửi ra mạng — chỉ giảm bằng phạm vi đọc và guard.",
-        "2": "Sửa file ngoài worktree — chỉ phát hiện được một phần."
+        "2": "Sửa file ngoài worktree — chỉ phát hiện được một phần.",
+        "title": "Không ngăn được"
       },
       "rules": {
-        "title": "Quy tắc sử dụng",
         "1": "Chỉ tin cậy project bạn biết rõ; đọc kỹ danh sách lệnh trước khi bấm Tin cậy.",
         "2": "Phạm vi đọc mặc định chỉ worktree, luôn kèm danh sách file nhạy cảm built-in — chặn chắc chắn với tool đọc / ghi file.",
-        "3": "Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort); không để bí mật quan trọng ở nơi agent chạy lệnh tới được."
+        "3": "Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort); không để bí mật quan trọng ở nơi agent chạy lệnh tới được.",
+        "title": "Quy tắc sử dụng"
       }
+    },
+    "auditKey": {
+      "title": "Khoá audit",
+      "status": {
+        "ok": "Đang hoạt động",
+        "no_safe_storage": "Không dùng được kho khoá an toàn của hệ điều hành",
+        "active_key_lost": "Mất khoá audit đang dùng"
+      },
+      "hint": {
+        "no_safe_storage": "App không lưu khoá dạng rõ nên chưa ghi được nhật ký audit. Đăng nhập lại tài khoản Windows rồi mở lại app.",
+        "active_key_lost": "Chưa ghi được nhật ký audit cho tới khi tạo khoá mới."
+      },
+      "keyId": "Mã khoá đang dùng",
+      "createdAt": "Ngày tạo",
+      "keyCount": "Số khoá trong keyring",
+      "noMaterial": "Vật liệu khoá không bao giờ được hiển thị.",
+      "cancel": "Huỷ",
+      "rotate": {
+        "action": "Xoay khoá audit",
+        "title": "Xoay khoá audit?",
+        "body": "App tạo khoá mới cho các event từ giờ trở đi; khoá cũ vẫn được giữ để kiểm các event cũ.",
+        "confirm": "Xoay khoá",
+        "done": "Đã xoay khoá audit."
+      },
+      "error": "Không thực hiện được (mã {{code}}).",
+      "desktopOnly": "Khoá audit chỉ quản lý được trong app desktop."
     }
   },
   "settings": {

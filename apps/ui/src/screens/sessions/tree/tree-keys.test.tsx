@@ -99,7 +99,7 @@ describe('phím trong cây + menu (T-01-03)', () => {
     expect(screen.getByRole('treeitem', { name: /web-shop/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('AC-01-07: F2 đổi tên; Shift+F10 mở menu → Ghim, Sao chép yêu cầu, Dừng (xác nhận) bằng bàn phím', async () => {
+  it('AC-01-07: F2 đổi tên; Shift+F10 mở menu → Ghim, Sao chép yêu cầu, Huỷ (xác nhận) bằng bàn phím', async () => {
     const { user, calls, clipboard } = setup();
     await user.click(screen.getByRole('treeitem', { name: /Xong B/ }));
     await user.keyboard('{F2}');
@@ -111,7 +111,7 @@ describe('phím trong cây + menu (T-01-03)', () => {
     screen.getByRole('treeitem', { name: /Đang chạy A/ }).focus();
     await user.keyboard('{Shift>}{F10}{/Shift}');
     const menu = await screen.findByRole('menu');
-    expect([...menu.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent)).toEqual(['Đổi tên', 'Ghim', 'Lưu trữ', 'Dừng', 'Sao chép yêu cầu']);
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent)).toEqual(['Đổi tên', 'Ghim', 'Lưu trữ', 'Huỷ', 'Sao chép yêu cầu']);
     await user.click(screen.getByRole('menuitem', { name: 'Ghim' }));
     await waitFor(() => expect(calls).toContain('session.pin'));
 
@@ -122,9 +122,9 @@ describe('phím trong cây + menu (T-01-03)', () => {
 
     screen.getByRole('treeitem', { name: /Đang chạy A/ }).focus();
     await user.keyboard('{Shift>}{F10}{/Shift}');
-    await user.click(await screen.findByRole('menuitem', { name: 'Dừng' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Huỷ' }));
     expect(calls).not.toContain('session.cancel');
-    await user.click(await screen.findByRole('button', { name: 'Dừng session' }));
+    await user.click(await screen.findByRole('button', { name: 'Huỷ session' }));
     await waitFor(() => expect(calls).toContain('session.cancel'));
   });
 
@@ -135,7 +135,7 @@ describe('phím trong cây + menu (T-01-03)', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     expect(calls).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Dừng và lưu trữ' }));
+    await user.click(screen.getByRole('button', { name: 'Huỷ và lưu trữ' }));
     await waitFor(() => expect(calls).toEqual(['session.archive']));
   });
 
@@ -148,7 +148,7 @@ describe('phím trong cây + menu (T-01-03)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('F01 R8: mục menu theo trạng thái — không có Dừng khi đã kết thúc hoặc chat rảnh; cửa sổ mới khi khung hỗ trợ', () => {
+  it('F01 R8: mục menu theo trạng thái — không có Huỷ khi đã kết thúc hoặc chat rảnh; cửa sổ mới khi khung hỗ trợ', () => {
     expect(sessionMenuActions(DONE, { canOpenWindow: false })).not.toContain('stop');
     expect(sessionMenuActions(fakeNode(3, { workflowId: 'chat', state: 'waiting', waitingFor: 'input' }), { canOpenWindow: false })).not.toContain('stop');
     expect(sessionMenuActions(fakeNode(4, { pinned: true }), { canOpenWindow: true })).toEqual(['rename', 'unpin', 'archive', 'openWindow', 'copyRequest']);
