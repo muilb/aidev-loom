@@ -1,0 +1,63 @@
+/* Khung chat (F04 §5). Màu chỉ từ CSS variables. */
+.ch {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.ch-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  color: var(--fg-muted);
+}
+
+.ch-transcript {
+  flex: 1;
+  min-height: 0;
+}
+
+.ch-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.ch-input {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+}
+
+.ch-send {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+
+.ch-send:disabled {
+  background: var(--surface);
+  color: var(--fg-muted);
+  border-color: var(--border);
+  cursor: default;
+}
+
+.ch-error {
+  margin: 0;
+  width: 100%;
+  color: var(--danger);
+}

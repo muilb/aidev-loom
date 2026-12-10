@@ -1,1 +1,14 @@
-{}
+{
+  "status": {
+    "idle": "rảnh",
+    "answering": "đang trả lời"
+  },
+  "stopTurn": "Dừng lượt",
+  "loadFailed": "Không tải được chat ({{code}}).",
+  "composer": {
+    "label": "Tin nhắn",
+    "placeholder": "Nhắn tin… (@ để chèn file, Enter gửi, Shift+Enter xuống dòng)",
+    "send": "Gửi",
+    "failed": "Không gửi được ({{code}})."
+  }
+}
