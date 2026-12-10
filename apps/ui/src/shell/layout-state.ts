@@ -1,7 +1,7 @@
 // Trạng thái khung (F16 R1–R5, R9): màn đang mở, màn đã mở (giữ sống để nhớ vị trí, R4), sidebar theo màn (R3),
 // đối tượng đang mở của từng màn (R4), project đang chọn (R5) và lịch sử lùi / tiến (R9). Reducer thuần.
 import type { UiSettings } from '@aidev/contracts';
-import { DEFAULT_SCREEN, getScreen, type ScreenId } from '../screens/registry.ts';
+import { DEFAULT_SCREEN, screenHasSidebar, type ScreenId } from '../screens/ids.ts';
 
 /** F16 R3: sidebar kéo rộng 200–480 px. */
 export const SIDEBAR_MIN_WIDTH = 200;
@@ -94,7 +94,7 @@ export function sidebarOf(state: ShellState, screen: ScreenId): SidebarState {
 
 /** Màn có sidebar (R2: Cần bạn không có) và sidebar đang hiện. */
 export function isSidebarVisible(state: ShellState, screen: ScreenId = state.active): boolean {
-  return getScreen(screen).hasSidebar && !sidebarOf(state, screen).hidden;
+  return screenHasSidebar(screen) && !sidebarOf(state, screen).hidden;
 }
 
 export function canGoBack(state: ShellState): boolean {
@@ -149,7 +149,7 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
     }
     case 'toggleSidebar': {
       const screen = action.screen ?? state.active;
-      if (!getScreen(screen).hasSidebar) return state;
+      if (!screenHasSidebar(screen)) return state;
       const cur = sidebarOf(state, screen);
       const hidden = action.hidden ?? !cur.hidden;
       if (hidden === cur.hidden) return state;
