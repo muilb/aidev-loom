@@ -2,6 +2,7 @@
 // Quy ước đường dẫn cho `project.register` (để dev / test chạm được mọi nhánh lỗi, AC-12-01, AC-12-31):
 //   kết thúc bằng `\src` → không phải gốc repo (gốc = thư mục cha) · chứa `empty` → chưa có commit ·
 //   chứa `noident` → thiếu danh tính + không có remote · chứa `checks` → có lệnh check cần tin cậy (R2).
+// `changeCommands` mô phỏng lệnh `.aidev/` đổi (AC-12-38 conflict, R2b cần tin cậy lại).
 import { ApiFailure, apiError, type Project, type TrustCommand } from '@aidev/contracts';
 import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
 
@@ -38,10 +39,27 @@ export function defaultFakeProjects(): FakeProject[] {
   ];
 }
 
-type ProjectHandlerName = 'projects.list' | 'projects.health' | 'project.register' | 'project.update' | 'project.remove' | 'project.trust' | 'project.fetch';
+type ProjectHandlerName =
+  | 'projects.list'
+  | 'projects.health'
+  | 'project.register'
+  | 'project.update'
+  | 'project.remove'
+  | 'project.trust'
+  | 'project.trustInfo'
+  | 'project.fetch';
+
+/** Cấu hình lệnh của một project ở commit cấu hình (F12 R2): lệnh + hai hash mà `project.trust` phải gửi lại. */
+interface FakeConfig {
+  configSha: string | null;
+  commands: TrustCommand[];
+  commandsHash: string;
+}
 
 export interface FakeProjectsStore {
   list(): FakeProject[];
+  /** Mô phỏng lệnh trong `.aidev/` đổi (commit cấu hình mới) — AC-12-38: `project.trust` với hash cũ → `conflict`. */
+  changeCommands(projectId: string, commands: TrustCommand[]): void;
   handlers: Pick<FakeHandlers, ProjectHandlerName>;
 }
 
@@ -51,10 +69,16 @@ const fail = (...a: Parameters<typeof apiError>): never => {
 
 const baseName = (p: string): string => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? p;
 
-function registerFake(items: FakeProject[], { path, name }: ApiParsedInput<'project.register'>): ApiOutput<'project.register'> {
+const NO_CONFIG: FakeConfig = { configSha: null, commands: [], commandsHash: FAKE_COMMANDS_HASH };
+
+function checkRegisterPath(items: FakeProject[], path: string): void {
   if (/[\\/]src[\\/]?$/i.test(path)) fail('invalid_input', 'fake: not repo root', { reason: 'not_repo_root', details: { repoRoot: path.replace(/[\\/]src[\\/]?$/i, '') } });
   if (/empty/i.test(path)) fail('invalid_input', 'fake: no commits', { reason: 'no_commits' });
   if (items.some((p) => p.path.toLowerCase() === path.toLowerCase())) fail('conflict', 'fake: duplicate', { reason: 'duplicate' });
+}
+
+function registerFake(items: FakeProject[], configs: Map<string, FakeConfig>, { path, name }: ApiParsedInput<'project.register'>): ApiOutput<'project.register'> {
+  checkRegisterPath(items, path);
   const noIdent = /noident/i.test(path);
   const commands: TrustCommand[] = /checks/i.test(path) ? [{ kind: 'check.run', name: 'unit', run: 'pnpm test', file: '.aidev/checks.yaml' }] : [];
   const project = fakeProject({
@@ -68,31 +92,44 @@ function registerFake(items: FakeProject[], { path, name }: ApiParsedInput<'proj
     health: { ...HEALTH_OK, identityMissing: noIdent },
   });
   items.push(project);
-  return {
-    project,
-    warnings: noIdent ? ['identity_missing', 'no_remote'] : [],
-    trust: { configSha: commands.length > 0 ? 'd'.repeat(40) : null, files: commands.map((c) => c.file), commands, commandsHash: FAKE_COMMANDS_HASH },
-  };
+  const config: FakeConfig = { configSha: commands.length > 0 ? 'd'.repeat(40) : null, commands, commandsHash: FAKE_COMMANDS_HASH };
+  configs.set(project.id, config);
+  return { project, warnings: noIdent ? ['identity_missing', 'no_remote'] : [], trust: { ...config, files: [...new Set(commands.map((c) => c.file))] } };
 }
 
 export function createFakeProjects(initial: FakeProject[] = defaultFakeProjects()): FakeProjectsStore {
   const items = [...initial];
+  const configs = new Map<string, FakeConfig>();
   const find = (id: string): FakeProject => items.find((x) => x.id === id) ?? fail('not_found', `fake: project ${id}`);
+  const config = (id: string): FakeConfig => configs.get(find(id).id) ?? NO_CONFIG;
   const patch = (id: string, over: Partial<FakeProject>) => {
     const p = Object.assign(find(id), over);
     return { project: p };
   };
   return {
     list: () => items,
+    changeCommands: (projectId, commands) => {
+      const prev = config(projectId);
+      configs.set(projectId, { configSha: 'e'.repeat(40), commands, commandsHash: prev.commandsHash === 'e'.repeat(64) ? 'f'.repeat(64) : 'e'.repeat(64) });
+      // Đã tin cậy mà lệnh đổi → cần tin cậy lại (R2b); chưa tin cậy thì vẫn `untrusted`.
+      if (find(projectId).trust.state === 'trusted') patch(projectId, { trust: { state: 'needs_retrust' }, health: { ...find(projectId).health, trustRequired: true } });
+    },
     handlers: {
       'projects.list': () => ({ items: items.map((project) => ({ project, running: 0, waiting: 0 })) }),
       'projects.health': ({ projectId }) => ({
         items: (projectId === undefined ? items : [find(projectId)]).map((p) => ({ projectId: p.id, health: p.health, trust: p.trust })),
       }),
-      'project.register': (input) => registerFake(items, input),
+      'project.register': (input) => registerFake(items, configs, input),
       'project.update': ({ projectId, ...over }) => patch(projectId, over),
-      'project.trust': ({ projectId, commandsHash }) =>
-        commandsHash === FAKE_COMMANDS_HASH ? patch(projectId, { trust: { state: 'trusted' }, health: { ...find(projectId).health, trustRequired: false } }) : fail('conflict', 'fake: stale hash', { reason: 'commands_changed' }),
+      'project.trustInfo': ({ projectId }) => {
+        const c = config(projectId);
+        return { state: find(projectId).trust.state, configSha: c.configSha, commandsHash: c.commandsHash, files: [...new Set(c.commands.map((x) => x.file))], commands: c.commands };
+      },
+      'project.trust': ({ projectId, configSha, commandsHash }) => {
+        const c = config(projectId);
+        if (c.commandsHash !== commandsHash || c.configSha !== configSha) fail('conflict', 'fake: commands changed', { reason: 'commands_changed' });
+        return patch(projectId, { trust: { state: 'trusted' }, health: { ...find(projectId).health, trustRequired: false } });
+      },
       'project.fetch': ({ projectId }) => patch(projectId, { lastFetchAt: Date.now(), health: { ...find(projectId).health, fetchStale: false } }),
       'project.remove': ({ projectId }) => {
         items.splice(items.indexOf(find(projectId)), 1);

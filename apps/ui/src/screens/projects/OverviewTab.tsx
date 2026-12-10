@@ -1,11 +1,13 @@
 // Tab Tổng quan (F12 R3, R3c, R4, R23 — phần Phase 1): tên, đường dẫn, remote, branch base, fetch, danh tính git,
-// trạng thái tin cậy; gỡ project khỏi app (không xoá repo / worktree).
+// trạng thái tin cậy (R2, R2b: `untrusted` / `trusted` / `needs_retrust`; chưa tin cậy → "Xem và tin cậy" mở màn tin cậy,
+// AC-12-37); gỡ project khỏi app (không xoá repo / worktree).
 import type { Project } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { useProjectCommand } from './hooks.ts';
+import { TrustPanel } from './TrustPanel.tsx';
 
 function EditForm({ project }: { project: Project }) {
   const { t } = useTranslation('f12');
@@ -32,6 +34,25 @@ function EditForm({ project }: { project: Project }) {
         {update.isError ? t('projects.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('projects.savedForNew') : ''}
       </span>
     </form>
+  );
+}
+
+function TrustRow({ project }: { project: Project }) {
+  const { t } = useTranslation('f12');
+  const [open, setOpen] = useState(false);
+  const state = project.trust.state;
+  return (
+    <section className="pj-trust-row" aria-label={t('projects.overview.trust')}>
+      <p className={state === 'trusted' ? undefined : 'pj-warn'}>
+        {t('projects.overview.trustIs')} <strong>{t(`projects.overview.trustState.${state}`)}</strong>{' '}
+        {state !== 'trusted' && !open && (
+          <button type="button" onClick={() => setOpen(true)}>
+            {t('projects.review.open')}
+          </button>
+        )}
+      </p>
+      {open && <TrustPanel projectId={project.id} onDone={() => setOpen(false)} secondary={{ label: t('projects.review.close'), onClick: () => setOpen(false) }} />}
+    </section>
   );
 }
 
@@ -64,7 +85,7 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
   const df = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <div className="pj-overview">
-      {project.health.trustRequired && <p className="pj-warn">{t('projects.health.trustRequired')}</p>}
+      <TrustRow key={`trust-${project.id}`} project={project} />
       <dl className="pj-dl">
         <dt>{t('projects.overview.path')}</dt>
         <dd>
@@ -82,8 +103,6 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
         </dd>
         <dt>{t('projects.overview.identity')}</dt>
         <dd>{project.identity ? `${project.identity.name} <${project.identity.email}>` : <span className="pj-error">{t('projects.overview.identityMissing')}</span>}</dd>
-        <dt>{t('projects.overview.trust')}</dt>
-        <dd>{project.trust.state === 'trusted' ? t('projects.overview.trusted') : t('projects.overview.untrusted')}</dd>
       </dl>
       <EditForm key={project.id} project={project} />
       <RemoveProject key={`rm-${project.id}`} project={project} onRemoved={onRemoved} />
