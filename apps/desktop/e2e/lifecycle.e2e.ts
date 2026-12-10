@@ -1,0 +1,118 @@
+/// <reference lib="dom" />
+// T-16-10 trên bản đóng gói E2E: đóng cửa sổ chính → khay khi còn session chạy (AC-16-12, phần desktop), không còn →
+// thoát (R17); menu khay › Thoát hỏi Thoát ngay / Huỷ (R18); `session-end` của Windows thoát không hỏi (AC-16-16).
+// Phase 1 chưa có session chạy thật trong E2E: số session đi qua móc `simulateSlots` (cùng đường với push `slots`).
+// Phần "session vẫn running / interrupted khi mở lại" cần engine T-04-13 + provider giả — làm ở E2E làn 2 (T-16-14).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron, expect, test } from '@playwright/test';
+import type { ElectronApplication } from '@playwright/test';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
+
+type Hooks = {
+  engineReady(): Promise<unknown>;
+  engineState(): string;
+  simulateSlots(running: number, queued: number): void;
+  slotsPushes(): number;
+  trayVisible(): boolean;
+  trayClick(): void;
+  trayQuit(): Promise<void>;
+};
+type G = { __aidevE2E: Hooks };
+
+async function launch(): Promise<{ app: ElectronApplication; home: string }> {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev e2e life '));
+  const app = await electron.launch({ executablePath: EXE, env: { ...process.env, AIDEV_HOME: home } });
+  await app.firstWindow();
+  await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.engineReady());
+  return { app, home };
+}
+
+/** Thay hộp thoại xác nhận bằng câu trả lời cố định (0 = Thoát ngay, 1 = Huỷ). */
+async function stubDialog(app: ElectronApplication, response: number): Promise<void> {
+  await app.evaluate(({ dialog }, r) => {
+    dialog.showMessageBox = (async () => ({ response: r, checkboxChecked: false })) as typeof dialog.showMessageBox;
+  }, response);
+}
+
+/** Log JSON của main: mỗi dòng một `{ event, data }` (đọc được cả sau khi app thoát). */
+function mainLog(home: string): { event: string; data: Record<string, unknown> }[] {
+  const dir = path.join(home, 'logs');
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.startsWith('main-'))
+    .flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean))
+    .map((l) => JSON.parse(l) as { event: string; data: Record<string, unknown> });
+}
+const confirms = (home: string) => mainLog(home).filter((e) => e.event === 'lifecycle:confirm').map((e) => e.data['choice']);
+const quitReasons = (home: string) => mainLog(home).filter((e) => e.event === 'lifecycle:quit').map((e) => e.data['reason']);
+
+// Mỗi test tự khởi động app (khởi động exe dưới Playwright mất tới ~30 s trên máy dev).
+test.describe.configure({ timeout: 180_000 });
+
+const visible = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()));
+const closeMain = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows()[0]?.close());
+const exited = (app: ElectronApplication) => new Promise<void>((resolve) => app.process().once('exit', () => resolve()));
+/** Chờ push `slots` đầu của engine (trạng thái rỗng) rồi mới giả lập, để push đầu không ghi đè số giả lập. */
+const slots = async (app: ElectronApplication, running: number, queued: number) => {
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as G).__aidevE2E.slotsPushes())).toBeGreaterThan(0);
+  await app.evaluate((_e, [r, q]) => (globalThis as unknown as G).__aidevE2E.simulateSlots(r, q), [running, queued] as const);
+};
+
+test('AC-16-12: còn session running → đóng cửa sổ chính thu xuống khay, engine chạy tiếp; bấm icon khay mở lại', async () => {
+  const { app } = await launch();
+  try {
+    await slots(app, 1, 0);
+    await closeMain(app);
+    await expect.poll(() => visible(app)).toEqual([false]);
+    expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayVisible())).toBe(true);
+    expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.engineState())).toBe('ready');
+    await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayClick());
+    await expect.poll(() => visible(app)).toEqual([true]);
+    expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayVisible())).toBe(false);
+  } finally {
+    await app.close();
+  }
+});
+
+test('T-16-10: menu khay › Thoát khi còn session → hỏi; Huỷ giữ app; Thoát ngay → app thoát gọn', async () => {
+  const { app, home } = await launch();
+  await slots(app, 1, 1);
+  await stubDialog(app, 1);
+  await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayQuit());
+  expect(confirms(home)).toEqual(['cancel']);
+  expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.engineState())).toBe('ready');
+  await stubDialog(app, 0);
+  const done = exited(app);
+  await app.evaluate(() => void (globalThis as unknown as G).__aidevE2E.trayQuit());
+  await done;
+  expect(confirms(home)).toEqual(['cancel', 'quit_now']);
+  expect(quitReasons(home)).toEqual(['quit_now']);
+  expect(mainLog(home).some((e) => e.event === 'engine:stopped')).toBe(true);
+});
+
+test('AC-16-16: session-end của Windows khi có session running → thoát, không hiện hộp xác nhận', async () => {
+  const { app, home } = await launch();
+  await slots(app, 2, 0);
+  await stubDialog(app, 1);
+  const done = exited(app);
+  await app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows()[0]?.emit('session-end', {}));
+  await done;
+  expect(confirms(home)).toEqual([]);
+  expect(quitReasons(home)).toEqual(['session_end']);
+  expect(mainLog(home).some((e) => e.event === 'engine:stopped')).toBe(true);
+});
+
+test('T-16-10 (R17): không còn session running / queued → đóng cửa sổ chính thoát app', async () => {
+  const { app, home } = await launch();
+  await stubDialog(app, 1);
+  const done = exited(app);
+  await closeMain(app);
+  await done;
+  expect(confirms(home)).toEqual([]);
+  expect(quitReasons(home)).toEqual(['window_closed_idle']);
+});
