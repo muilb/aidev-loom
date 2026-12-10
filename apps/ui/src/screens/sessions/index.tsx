@@ -3,7 +3,9 @@
 // - session đang mở = `useScreenLocation()` (khung nhớ, lùi / tiến, lưu `ui.sessions.openSessionId`);
 // - đang xem danh sách Chats = `useScreenExtra('sessions').view === 'chats'` (khung lưu `ui.sessions.view`);
 // - lệnh khung: `sessions.showRunning` (bấm Slot, F16 R7) → lọc Đang chạy; `sessions.showFailed` (banner gián đoạn,
-//   F16 R20) → lọc Thất bại.
+//   F16 R20) → lọc Lỗi;
+// - cửa sổ phụ (`windowKind === 'session'`, F16 R12): không sidebar, chỉ vẽ khung session đang mở; không có
+//   "Mở trong cửa sổ mới".
 import type { Id, SessionNode, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,14 +22,24 @@ interface WindowBridge {
   aidev?: { window?: { openSession?: (sessionId: string) => unknown } };
 }
 
-/** "Mở trong cửa sổ mới" (F01 R8, F16 R12): chỉ khi bridge Electron có `window.openSession` (engine giả thì không). */
-function openInWindowFn(): ((node: SessionNode) => void) | undefined {
+/** "Mở trong cửa sổ mới" (F01 R8, F16 R12): chỉ ở cửa sổ chính và khi bridge Electron có `window.openSession`. */
+function openInWindowFn(windowKind: 'main' | 'session'): ((node: SessionNode) => void) | undefined {
+  if (windowKind !== 'main') return undefined;
   const open = (globalThis as WindowBridge).aidev?.window?.openSession;
   return open ? (node) => void open(node.id) : undefined;
 }
 
-export default function SessionsScreen() {
+function EmptyState() {
   const { t } = useTranslation('f01');
+  return (
+    <section className="ss-empty" aria-labelledby="sessions-empty-title">
+      <h1 id="sessions-empty-title">{t('f16:screen.sessions')}</h1>
+      <p>{t('screen.empty')}</p>
+    </section>
+  );
+}
+
+export default function SessionsScreen() {
   const shell = useShell();
   const [sessionId, setSessionId] = useScreenLocation();
   const [extra, setExtra] = useScreenExtra('sessions');
@@ -45,6 +57,10 @@ export default function SessionsScreen() {
     setExtra({ view: 'session' });
     setSessionId(id);
   };
+
+  if (shell.windowKind === 'session') {
+    return sessionId !== null ? <SessionView sessionId={sessionId} /> : <EmptyState />;
+  }
 
   return (
     <>
@@ -71,7 +87,7 @@ export default function SessionsScreen() {
           // Luồng thêm project (F12 R1, T-01-06) chưa có: mở màn Projects.
           onAddProject={() => shell.navigate('projects', null)}
           onOpenProjectSettings={(projectId) => shell.navigate('projects', projectId)}
-          onOpenInNewWindow={openInWindowFn()}
+          onOpenInNewWindow={openInWindowFn(shell.windowKind)}
         />
       </ScreenSidebar>
       {sessionId !== null ? (
@@ -79,10 +95,7 @@ export default function SessionsScreen() {
       ) : chatsView ? (
         <ChatsList onOpen={openSession} />
       ) : (
-        <section className="ss-empty" aria-labelledby="sessions-empty-title">
-          <h1 id="sessions-empty-title">{t('f16:screen.sessions')}</h1>
-          <p>{t('screen.empty')}</p>
-        </section>
+        <EmptyState />
       )}
     </>
   );

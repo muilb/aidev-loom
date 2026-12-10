@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 // Màn Sessions gắn vào khung F16 (C1): sidebar cây, session đang mở theo `useScreenLocation`, lệnh khung, Ctrl+F.
 import type { Id, SessionDetail } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { installDomStubs, renderShellApp } from '../../../test/shell/helpers.tsx';
+import { App } from '../../app/App.tsx';
 import { createFakeEngine } from '../../dev/fake-engine.ts';
+import { createQueryClient } from '../../engine/query-client.ts';
+import { createI18n } from '../../i18n/i18n.ts';
 import { registerFakeSessions } from './fake/engine.ts';
 import { fakeSession } from './fake/sessions.ts';
 import { registerFakeTranscript } from './fake/transcript.ts';
@@ -67,5 +70,46 @@ describe('Màn Sessions trong khung F16', () => {
     expect(tree().getByRole('treeitem', { name: /Sửa lỗi đăng nhập/ })).toBeTruthy();
     expect(tree().getByRole('treeitem', { name: /Viết test giỏ hàng/ })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Lỗi' }).getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('Màn Sessions trong cửa sổ phụ (F16 R12, T-16-11 phần UI)', () => {
+  it('F01 R8: cửa sổ chính có bridge window.openSession → menu có "Mở trong cửa sổ mới", bấm gọi bridge', async () => {
+    const opened: string[] = [];
+    const g = globalThis as { aidev?: unknown };
+    g.aidev = { window: { openSession: (id: string) => void opened.push(id) } };
+    try {
+      const user = userEvent.setup();
+      await renderShellApp('vi', { engine: engineWith() });
+      (await treeReady()).focus();
+      await user.keyboard('{Shift>}{F10}{/Shift}');
+      await user.click(await screen.findByRole('menuitem', { name: 'Mở trong cửa sổ mới' }));
+      expect(opened).toEqual([RUN.id]);
+    } finally {
+      delete g.aidev;
+    }
+  });
+
+  it('F01 R8: không có bridge (engine giả) → không có mục "Mở trong cửa sổ mới"', async () => {
+    const user = userEvent.setup();
+    await renderShellApp('vi', { engine: engineWith() });
+    (await treeReady()).focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    expect(await screen.findByRole('menuitem', { name: 'Đổi tên' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Mở trong cửa sổ mới' })).toBeNull();
+  });
+
+  it('F16 R12: cửa sổ phụ chỉ vẽ khung session đang mở — không cây, không menu mở cửa sổ', async () => {
+    const g = globalThis as { aidev?: unknown };
+    g.aidev = { window: { openSession: () => {} } };
+    try {
+      // Cửa sổ phụ không có thanh icon (renderShellApp chờ navigation) → dựng App trực tiếp.
+      render(<App engine={engineWith()} i18n={createI18n('vi')} queryClient={createQueryClient()} windowMode={{ kind: 'session', sessionId: RUN.id }} />);
+      expect(await screen.findByRole('heading', { name: 'Thêm validate email' }, { timeout: 5000 })).toBeTruthy();
+      expect(screen.queryByRole('tree')).toBeNull();
+      expect(screen.queryByRole('searchbox', { name: 'Tìm session' })).toBeNull();
+    } finally {
+      delete g.aidev;
+    }
   });
 });
