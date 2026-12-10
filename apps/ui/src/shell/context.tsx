@@ -7,7 +7,7 @@
 // Màn được giữ sống (ẩn) khi chuyển màn khác, nên state cục bộ của màn (cuộn, ô nhập, bộ lọc) còn nguyên (R4).
 import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { ScreenId } from '../screens/registry.ts';
+import type { ScreenId } from '../screens/ids.ts';
 import type { ShellState } from './layout-state.ts';
 
 export interface ShellApi {
