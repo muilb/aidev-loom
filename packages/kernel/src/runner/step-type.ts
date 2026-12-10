@@ -1,0 +1,102 @@
+// Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
+// Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
+import type {
+  AgentChoice, AgentErrorCode, AgentStep, Effort, Params, StepRunReason, ToolProfile,
+} from '@aidev/contracts';
+/** Project của session (cùng hình dạng `ProjectInfo` của session/runtime.ts). */
+export interface StepProject {
+  id: string;
+  name: string;
+  path: string;
+  readAllow: readonly string[];
+}
+
+export type StepRunCause = 'start' | 'goto' | 'request_changes' | 'resume' | 'retry_transient';
+
+/** Yêu cầu một lượt agent (F06 §6 `AgentGateway.run(role, input)`): kernel resolve agent, áp budget, guard, ghi transcript. */
+export interface AgentTurnRequest {
+  role: string;
+  /** Profile tầng vai trò; kernel đổi `chat` thành `read-only` / `none` (F06 R9b). */
+  profile: ToolProfile;
+  prompt: string;
+  systemAppend?: string;
+  effort?: Effort;
+  maxTurns: number;
+  timeoutMin: number;
+  /** Bước nhiều lượt (chat): tiếp tục phiên SDK của lượt trước (F04 R3). */
+  continueSession: boolean;
+  /** Tin nhắn người dùng của lượt (ghi transcript dạng `user`). */
+  userText?: string;
+}
+
+export type AgentTurnResult =
+  | { ok: true; finalText: string; sdkSessionId: string; structured?: unknown; agent: AgentChoice }
+  | {
+      ok: false;
+      /** `budget_exceeded`: kernel dừng lượt vì chạm trần (02 §14.2); `aborted`: Dừng lượt / huỷ. */
+      code: AgentErrorCode | 'budget_exceeded';
+      message: string;
+      retryAfterMs?: number;
+      agent: AgentChoice | null;
+    };
+
+export interface AgentGateway {
+  run(req: AgentTurnRequest): Promise<AgentTurnResult>;
+  /** Ghi event `agent_rate_limited {provider, model, waitMs}` (02 §5) trước khi bước chờ. */
+  noteRateLimited(agent: AgentChoice, waitMs: number): void;
+}
+
+export interface StepSession {
+  id: string;
+  seq: number;
+  title: string;
+  request: string | null;
+  params: Params;
+  iteration: number;
+  projectId: string | null;
+}
+
+export interface StepContext<C = unknown> {
+  /** `with` đã render template (02 §3.5). */
+  config: C;
+  step: AgentStep;
+  session: StepSession;
+  project: StepProject | null;
+  stepRunId: string;
+  attempt: number;
+  iteration: number;
+  cause: StepRunCause;
+  /** Bước `loop: input`: lượt thứ mấy của hội thoại và tin nhắn người dùng (lượt 1 = yêu cầu của session). */
+  turn: { index: number; input: string | null };
+  agents: AgentGateway;
+  signal: AbortSignal;
+  /** Chờ có huỷ (thử lại, rate limit) — test thay bằng đồng hồ giả. */
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
+}
+
+export type StepResult<O = unknown> =
+  | { status: 'passed'; output: O }
+  | { status: 'failed'; reason: StepRunReason; message?: string; output?: Partial<O> }
+  | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
+
+export interface StepType<C = unknown, O = unknown> {
+  id: string;
+  /** Kiểm `with` (02 §3.8 quy tắc 2). */
+  parseConfig(raw: unknown): C;
+  defaults: { timeoutMin: number; resumable: boolean; writes: boolean };
+  run(ctx: StepContext<C>): Promise<StepResult<O>>;
+}
+
+export interface StepRegistry {
+  get(id: string): StepType | undefined;
+}
+
+/** Registry từ danh sách step type (engine-host dựng từ `@aidev/steps`). */
+export function stepRegistry(types: readonly StepType[]): StepRegistry {
+  const map = new Map<string, StepType>();
+  for (const t of types) {
+    if (map.has(t.id)) throw new Error(`step type ${t.id} đã đăng ký`);
+    map.set(t.id, t);
+  }
+  return { get: (id) => map.get(id) };
+}
