@@ -1,23 +1,16 @@
 // Điều hướng giữa cửa sổ phụ và cửa sổ chính (F16 R7/R8/R12, T-16-11) qua bridge preload `window.aidev.window`
 // (#67: `focusMain(target?)`, `onNavigate(cb)`). Không có bridge (vite dev, engine giả) → `null`, khung giữ hành vi cũ.
 import { useEffect, useRef } from 'react';
+import type { AidevBridge, NavigateTarget } from '../engine/transport.ts';
 import { isScreenId, type ScreenId } from '../screens/ids.ts';
 
-/** Cùng hình `NavigateTarget` của `engine/transport.ts` (#67). */
-export interface NavigateTarget {
-  screen: string;
-  location?: string;
-}
-
-export interface WindowNavBridge {
-  focusMain(target?: NavigateTarget): void;
-  onNavigate(cb: (target: NavigateTarget) => void): () => void;
-}
+export type WindowNavBridge = Pick<AidevBridge['window'], 'focusMain' | 'onNavigate'>;
 
 /** `location` main chấp nhận (#67); sai dạng thì cả lệnh bị bỏ qua, nên khung bỏ `location` trước khi gửi. */
 const LOCATION_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function windowNavBridge(): WindowNavBridge | null {
+  // Bridge thiếu phần `window` (bản preload cũ, stub test) → coi như không có.
   const w = (globalThis as { aidev?: { window?: Partial<WindowNavBridge> } }).aidev?.window;
   return w && typeof w.focusMain === 'function' && typeof w.onNavigate === 'function' ? (w as WindowNavBridge) : null;
 }
