@@ -1,24 +1,26 @@
 // @vitest-environment jsdom
-// T-12-13: Settings › Bảo mật › Khoá audit (F12 R12b) với bridge `audit.*` giả, trong khung thật.
-import { act, cleanup, screen, within } from '@testing-library/react';
+// T-12-13: Settings › Bảo mật › Khoá audit (F12 R12b) với bridge `audit.*` giả gắn vào `window.aidev.audit`, trong
+// khung thật — trạng thái + hộp "Tạo khoá mới" dùng chung với banner của khung (T-16-17).
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AuditBridgeState } from '../src/engine/transport.ts';
-import { setFallbackAuditBridge } from '../src/screens/settings/audit-bridge.ts';
 import { createFakeAgents } from '../src/screens/settings/fake-agents.ts';
 import { createFakeAudit } from '../src/screens/settings/fake-audit.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
+type BridgeHolder = { aidev?: unknown };
+
 afterEach(() => {
   cleanup();
-  setFallbackAuditBridge(null);
+  delete (window as BridgeHolder).aidev;
 });
 
 const NOW = new Date('2026-12-10T03:00:00Z');
 
 async function setup(initial: Partial<AuditBridgeState> = {}) {
   const audit = createFakeAudit(initial, () => NOW);
-  setFallbackAuditBridge(audit.bridge);
+  (window as BridgeHolder).aidev = { audit: audit.bridge };
   const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'security' } });
   const env = await renderInShell({ ...settings.handlers, ...createFakeAgents().handlers });
   const section = within(await screen.findByRole('region', { name: 'Khoá audit' }));
@@ -45,13 +47,18 @@ describe('Settings › Bảo mật › Khoá audit (T-12-13)', () => {
     expect(env.section.getByText('Đã xoay khoá audit.')).toBeTruthy();
   });
 
-  it('F12 R12b: active_key_lost → báo lỗi + mã khoá / số khoá; không xoay được, Settings không tự gọi resetKey (T-16-17)', async () => {
+  it('F12 R12b, AC-12-42: active_key_lost → "Tạo khoá mới" mở hộp chung của khung (lý do tự do) → resetKey(lý do)', async () => {
     const env = await setup({ status: 'active_key_lost', keyCount: 2 });
     expect(await env.section.findByRole('alert')).toBeTruthy();
-    expect(env.section.getByText('Chưa ghi được nhật ký audit cho tới khi tạo khoá mới.')).toBeTruthy();
     expect(env.section.getByText('2')).toBeTruthy();
-    expect(env.section.queryAllByRole('button')).toHaveLength(0);
-    expect(env.audit.resets).toEqual([]);
+    expect(env.section.queryByRole('button', { name: 'Xoay khoá audit' })).toBeNull();
+    await env.user.click(env.section.getByRole('button', { name: 'Tạo khoá mới' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Tạo khoá audit mới?' }));
+    await env.user.type(dialog.getByRole('textbox', { name: /Lý do/ }), '  Cài lại Windows  ');
+    await env.user.click(dialog.getByRole('button', { name: 'Tạo khoá mới' }));
+    await waitFor(() => expect(env.audit.resets).toEqual(['Cài lại Windows']));
+    expect(await env.section.findByText('Đang hoạt động')).toBeTruthy();
+    expect(env.section.getByText('3')).toBeTruthy();
   });
 
   it('F12 R12b: no_safe_storage → chỉ báo lỗi + hướng xử lý, không có nút tạo / xoay khoá; NFR-10 JA', async () => {
@@ -72,7 +79,6 @@ describe('Settings › Bảo mật › Khoá audit (T-12-13)', () => {
   });
 
   it('F12 R12b: không có bridge (trình duyệt) → báo chỉ quản lý được trong app desktop', async () => {
-    setFallbackAuditBridge(null);
     const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'security' } });
     await renderInShell({ ...settings.handlers, ...createFakeAgents().handlers });
     expect(await screen.findByText('Khoá audit chỉ quản lý được trong app desktop.')).toBeTruthy();
