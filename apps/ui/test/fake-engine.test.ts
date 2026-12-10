@@ -133,7 +133,9 @@ describe('toApiError (02 §13)', () => {
 
 describe('connectEngine', () => {
   it('dùng bridge preload `window.aidev` khi có', async () => {
-    const bridge: AidevBridge = Object.assign(createFakeEngine(), { dialog: { pickFolder: async () => null } });
+    const st = { status: 'ok' as const, keyCount: 1 };
+    const audit = { state: async () => st, rotateKey: async () => st, resetKey: async () => st };
+    const bridge: AidevBridge = Object.assign(createFakeEngine(), { dialog: { pickFolder: async () => null }, audit });
     await expect(connectEngine({ aidev: bridge })).resolves.toBe(bridge);
   });
 
