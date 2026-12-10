@@ -57,7 +57,7 @@ export default function SettingsScreen() {
           ) : LATER_PHASE.has(category) ? (
             <p className="st-hint">{t('common:placeholder.laterPhase')}</p>
           ) : category === 'agent' ? (
-            <AgentSettings agents={settings.data.agents} />
+            <AgentSettings view={settings.data} />
           ) : category === 'security' ? (
             <SecuritySettings />
           ) : category === 'general' ? (
