@@ -132,7 +132,7 @@
       "planner": "Planner (lập kế hoạch)",
       "assistant": "Assistant (chat)"
     },
-    "usingDefault": "Đang dùng chuỗi mặc định built-in (xem kết quả resolve bên dưới).",
+    "usingDefault": "Đang dùng chuỗi mặc định built-in. Thêm dòng để sửa.",
     "emptyChain": "Chuỗi trống — thêm ít nhất một dòng hoặc dùng mặc định.",
     "provider": "Provider dòng {{n}}",
     "model": "Model dòng {{n}}",
@@ -157,7 +157,7 @@
     "removeRow": "Xoá dòng {{n}}",
     "addRow": "Thêm dòng",
     "save": "Lưu",
-    "useDefault": "Dùng mặc định",
+    "useDefault": "Về mặc định",
     "cancel": "Huỷ",
     "savedForNew": "Đã lưu — áp dụng cho session mới.",
     "resolveTitle": "Kết quả resolve thực tế",
@@ -171,6 +171,11 @@
       "ok": "Dùng được: {{model}} ({{ms}} ms)",
       "error": "Không dùng được (mã {{code}})",
       "failed": "Không kiểm tra được (mã {{code}})"
+    },
+    "defaultChain": "Chuỗi mặc định",
+    "source": {
+      "default": "Mặc định",
+      "custom": "Đã sửa"
     }
   },
   "security": {
@@ -226,6 +231,21 @@
       },
       "error": "Không thực hiện được (mã {{code}}).",
       "desktopOnly": "Khoá audit chỉ quản lý được trong app desktop."
+    },
+    "diagnostics": {
+      "title": "Gói chẩn đoán",
+      "hint": "Log, phiên bản và cấu hình đã che secret — không bao giờ gồm mã nguồn. Gửi file này khi báo lỗi.",
+      "transcripts": "Kèm transcript",
+      "dirLabel": "Thư mục lưu",
+      "action": "Xuất gói chẩn đoán",
+      "done": "Đã xuất ({{size}}):",
+      "notWritable": "Không ghi được vào thư mục đã chọn. Chọn thư mục khác.",
+      "error": "Không xuất được gói chẩn đoán (mã {{code}}).",
+      "confirm": {
+        "title": "Kèm transcript vào gói chẩn đoán?",
+        "body": "Transcript có thể chứa đoạn mã, đường dẫn và nội dung bạn đã trao đổi với agent. Chỉ bật khi bạn chấp nhận gửi các nội dung này.",
+        "yes": "Kèm transcript"
+      }
     }
   },
   "settings": {
