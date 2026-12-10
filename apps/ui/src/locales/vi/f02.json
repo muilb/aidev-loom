@@ -1,1 +1,86 @@
-{}
+{
+  "dialog": {
+    "title": "Session mới"
+  },
+  "project": {
+    "label": "Project",
+    "none": "Không có project"
+  },
+  "request": {
+    "label": "Yêu cầu",
+    "hint": "Ctrl+Enter để bắt đầu · ↑ ở đầu ô để gọi lại yêu cầu gần đây",
+    "hintChat": "Enter để gửi, Shift+Enter xuống dòng · ↑ ở đầu ô để gọi lại yêu cầu gần đây"
+  },
+  "workflow": {
+    "label": "Workflow",
+    "filter": "Lọc workflow",
+    "empty": "Không có workflow khớp.",
+    "steps": "{{count}} bước",
+    "overridden": "ghi đè"
+  },
+  "source": {
+    "built-in": "built-in",
+    "user": "của tôi",
+    "project": "project"
+  },
+  "title": {
+    "label": "Tiêu đề"
+  },
+  "field": {
+    "requiredMark": "(bắt buộc)",
+    "required": "Cần nhập yêu cầu.",
+    "unknown": "Trường không được khai báo trong workflow.",
+    "type": "Sai kiểu giá trị.",
+    "pattern": "Giá trị không đúng mẫu.",
+    "enum": "Giá trị không nằm trong danh sách.",
+    "too_long": "Quá dài (tối đa 20 000 ký tự).",
+    "not_allowed": "Workflow này không nhận yêu cầu.",
+    "invalid": "Giá trị không hợp lệ.",
+    "param": "Tham số {{name}}: {{error}}"
+  },
+  "preview": {
+    "summary": "Xem trước",
+    "steps": "Các bước",
+    "agents": "Agent",
+    "agent": "{{role}}: {{provider}} / {{model}}",
+    "agentNone": "{{role}}: không có agent dùng được",
+    "skipped": "bỏ qua {{provider}} / {{model}}: {{reason}}",
+    "budget": "Budget",
+    "budgetValue": "{{tokens}} token, {{turns}} lượt",
+    "budgetValueMinutes": "{{tokens}} token, {{turns}} lượt, {{minutes}} phút",
+    "isolation": "Cô lập"
+  },
+  "isolation": {
+    "A": "Mức A — agent có quyền như tài khoản của bạn",
+    "B": "Mức B",
+    "C": "Mức C"
+  },
+  "skipReason": {
+    "not_logged_in": "chưa đăng nhập",
+    "model_not_found": "không tìm thấy model",
+    "role_not_supported": "provider không hỗ trợ vai trò này",
+    "provider_capability": "provider thiếu năng lực cần thiết",
+    "model_capability": "model thiếu năng lực cần thiết",
+    "read_scope": "không giới hạn được phạm vi đọc",
+    "team_restricted": "bị ràng buộc nhóm chặn",
+    "diversity": "trùng với agent khác (đa dạng)",
+    "unknown_provider": "provider không có trong registry"
+  },
+  "blocked": {
+    "noWorkflow": "Chưa chọn workflow.",
+    "trustRequired": "Project cần tin cậy lại trước khi chạy.",
+    "needsProject": "Workflow này cần một project.",
+    "invalid": "Chưa nhập đủ thông tin.",
+    "agentUnresolved": "Không có agent dùng được cho vai trò: {{roles}}."
+  },
+  "actions": {
+    "cancel": "Huỷ",
+    "start": "Bắt đầu",
+    "startKey": "Ctrl+Enter",
+    "startKeyChat": "Enter"
+  },
+  "error": {
+    "load": "Không tải được dữ liệu (mã {{code}}).",
+    "create": "Không tạo được session (mã {{code}})."
+  }
+}

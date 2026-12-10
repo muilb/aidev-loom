@@ -25,6 +25,9 @@ import {
   type TopicEvent,
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
+import { createFakeNewSession } from '../dialogs/new-session/fake.ts';
+import { createFakeProjects } from '../screens/projects/fake.ts';
+import { createFakeSettings } from '../screens/settings/fake.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
 export type FakeHandlers = { [N in ApiName]?: FakeHandler<N> };
@@ -135,6 +138,10 @@ export function createDevEngine(): FakeEngine {
       ping: () => ({ pong: true, apiVersion: API_VERSION }),
       // F16 R6: Phase 1 chưa có approval → luôn trang rỗng.
       'approvals.pending': () => ({ items: [], nextCursor: null }),
+      // Luồng D (F12, F02): dữ liệu giả của Settings, Projects, hộp thoại Session mới.
+      ...createFakeSettings().handlers,
+      ...createFakeProjects().handlers,
+      ...createFakeNewSession().handlers,
     },
   });
 }
