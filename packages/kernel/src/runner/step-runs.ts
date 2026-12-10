@@ -1,0 +1,88 @@
+// Bảng `step_runs` (02 §2.3, §10.1) + trạng thái của bước nhiều lượt (chat, F04 R2–R6) lưu trong `output_json`.
+// Bước `loop: input` dùng MỘT step run cho cả hội thoại: step run ở `running` trong khi session `waiting(input)`.
+import type { AgentChoice, Db, StepRunReason, StepRunState, UsageBaseline } from '@aidev/contracts';
+import type { Emit } from '../events/index.ts';
+import type { KernelServices } from '../services.ts';
+import { newId } from '../session/ids.ts';
+import type { StepRunCause } from './step-type.ts';
+
+export interface StepRunRow {
+  id: string;
+  sessionId: string;
+  stepId: string;
+  attempt: number;
+  iteration: number;
+  cause: StepRunCause | null;
+  state: StepRunState;
+  outputJson: string | null;
+  reason: StepRunReason | null;
+}
+
+/** Trạng thái hội thoại của bước `loop: input`. */
+export interface ChatState {
+  /** Số lượt hội thoại đã xong (lượt 1 = yêu cầu của session). */
+  turns: number;
+  /** Tin nhắn `input.submit` chờ lượt sau. */
+  pendingInput: string | null;
+  /** Agent do `chat.setAgent` chọn (F04 R6); null = theo snapshot. */
+  agent: AgentChoice | null;
+  /** Phiên SDK đang dùng + mốc usage cộng dồn (02 §5): lượt sau trừ mốc. */
+  sdk: { provider: string; sessionId: string; baseline: UsageBaseline } | null;
+  lastFinalText: string | null;
+}
+
+export const EMPTY_CHAT: ChatState = { turns: 0, pendingInput: null, agent: null, sdk: null, lastFinalText: null };
+
+const COLS = `id, session_id AS sessionId, step_id AS stepId, attempt, iteration, cause, state, output_json AS outputJson, reason`;
+
+export function readStepRun(db: Db, id: string): StepRunRow | undefined {
+  return db.prepare(`SELECT ${COLS} FROM step_runs WHERE id = ?`).get<StepRunRow>(id);
+}
+
+/** Step run mới nhất của một bước trong session. */
+export function latestStepRun(db: Db, sessionId: string, stepId: string): StepRunRow | undefined {
+  return db.prepare(`SELECT ${COLS} FROM step_runs WHERE session_id = ? AND step_id = ? ORDER BY id DESC LIMIT 1`).get<StepRunRow>(sessionId, stepId);
+}
+
+export function chatState(row: StepRunRow | undefined): ChatState {
+  if (!row?.outputJson) return { ...EMPTY_CHAT };
+  const v = JSON.parse(row.outputJson) as Partial<ChatState>;
+  return { ...EMPTY_CHAT, ...v };
+}
+
+export function writeChatState(db: Db, stepRunId: string, s: ChatState): void {
+  db.prepare('UPDATE step_runs SET output_json = ? WHERE id = ?').run(JSON.stringify(s), stepRunId);
+}
+
+/** Tạo step run `running` + event `step_started` (trong transaction của người gọi). */
+export function startStepRun(
+  services: KernelServices, emit: Emit,
+  r: { sessionId: string; stepId: string; iteration: number; cause: StepRunCause; causeStepRunId?: string | null; output?: unknown },
+): StepRunRow {
+  const db = services.db;
+  const prev = db.prepare('SELECT COUNT(*) AS n FROM step_runs WHERE session_id = ? AND step_id = ?').get<{ n: number }>(r.sessionId, r.stepId)?.n ?? 0;
+  const id = newId(services.now());
+  db.prepare(
+    `INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, cause, cause_step_run_id, state, started_at, output_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`,
+  ).run(id, r.sessionId, r.stepId, prev + 1, r.iteration, r.cause, r.causeStepRunId ?? null, services.now(), r.output === undefined ? null : JSON.stringify(r.output));
+  db.prepare('UPDATE sessions SET current_step_id = ?, updated_at = ? WHERE id = ?').run(r.stepId, services.now(), r.sessionId);
+  emit({ type: 'step_started', actor: 'system', sessionId: r.sessionId, payload: { stepRunId: id, stepId: r.stepId, attempt: prev + 1, cause: r.cause } });
+  const row = readStepRun(db, id);
+  if (!row) throw new Error('kernel: step run vừa tạo không đọc lại được');
+  return row;
+}
+
+/** Kết thúc step run (không quay lại, 02 §2.3) + event `step_finished`. */
+export function finishStepRun(
+  services: KernelServices, emit: Emit, row: StepRunRow, state: 'passed' | 'failed' | 'cancelled' | 'skipped',
+  o: { reason?: StepRunReason; output?: unknown } = {},
+): void {
+  services.db
+    .prepare(`UPDATE step_runs SET state = ?, reason = ?, ended_at = ?, output_json = COALESCE(?, output_json) WHERE id = ? AND state IN ('pending', 'running')`)
+    .run(state, o.reason ?? null, services.now(), o.output === undefined ? null : JSON.stringify(o.output), row.id);
+  emit({
+    type: 'step_finished', actor: 'system', sessionId: row.sessionId,
+    payload: { stepRunId: row.id, stepId: row.stepId, state, ...(o.reason ? { reason: o.reason } : {}) },
+  });
+}
