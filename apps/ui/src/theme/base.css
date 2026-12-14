@@ -41,6 +41,16 @@ html:lang(ja) body {
   font-family: var(--font-ui-ja);
 }
 
+/* Chữ gắn ngôn ngữ riêng trong giao diện ngôn ngữ kia (vd. tên "Tiếng Việt" ở Settings › Chung khi giao diện JA):
+   Yu Gothic UI thiếu glyph ế / ệ nên dấu bị tách rời ("Tiê´ng Viêt") — ảnh chụp AC-16-10 bắt được (T-16-14). */
+body [lang|='vi'] {
+  font-family: var(--font-ui);
+}
+
+body [lang|='ja'] {
+  font-family: var(--font-ui-ja);
+}
+
 code,
 pre,
 kbd {

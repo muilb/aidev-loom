@@ -1,0 +1,39 @@
+# E2E bản đóng gói (Playwright `_electron`)
+
+Chạy trên bản đóng gói E2E (`pack:dir:e2e`, ADR-008):
+
+```powershell
+pnpm --filter @aidev/desktop run pack:dir:e2e
+pnpm --filter @aidev/desktop run e2e
+```
+
+## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
+
+6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
+cửa sổ 1280×800 (`data-layout=wide`), `--force-device-scale-factor=1`.
+
+Mỗi lần chạy, test:
+
+1. ghi 12 ảnh vào `apps/desktop/test-results/screens/<vi|ja>/<n>-<màn>.png` — CI upload thành artifact **`e2e-screens`**
+   (kể cả khi xanh) để xem khi demo;
+2. kiểm bằng DOM: không có phần tử chữ nào bị cắt (`overflow: hidden/clip` mà nội dung rộng / cao hơn khung, gồm cả
+   `text-overflow: ellipsis`) hay lấn ra ngoài cửa sổ — kiểm này chạy ở mọi máy;
+3. so với ảnh chuẩn `e2e/__screenshots__/phase1-exit.e2e.ts/<vi|ja>-<màn>.png` bằng `toHaveScreenshot` — **chỉ trên CI**
+   (`CI=true`) hoặc khi đặt `AIDEV_E2E_SHOTS=compare`. Font / ClearType của máy dev khác runner nên máy dev mặc định
+   không so ảnh. Khi lệch, ảnh `-actual` / `-diff` nằm trong artifact `e2e-artifacts`.
+
+Ngưỡng (`playwright.config.ts`): `threshold: 0.2` (độ lệch màu mỗi điểm ảnh, bỏ qua antialias) và
+`maxDiffPixelRatio: 0.001` (≤ ~1 000 điểm ảnh khác trên 1 024 000). Vùng đổi theo lần chạy được che: phần tử `<time>`
+và phần tử có thuộc tính `data-volatile`.
+
+### Cập nhật ảnh chuẩn (khi đổi giao diện / chữ có chủ đích)
+
+Ảnh chuẩn **chỉ sinh trên runner `windows-latest`**, không sinh ở máy dev:
+
+1. GitHub › Actions › workflow **e2e** › *Run workflow*, chọn nhánh của PR, tick **update_screenshots**.
+   Hoặc: `gh workflow run e2e.yml --ref <nhánh> -f update_screenshots=true`.
+2. Job sinh lại ảnh (`pnpm --filter @aidev/desktop run e2e:update-screenshots`) rồi upload artifact
+   **`e2e-screenshot-baselines`**.
+3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/phase1-exit.e2e.ts/` (ghi đè), **xem từng ảnh**
+   (không chữ tràn / cắt, JA không ra ô vuông), rồi commit vào PR.
+   Hoặc: `gh run download <run-id> -n e2e-screenshot-baselines -D apps/desktop/e2e/__screenshots__`.

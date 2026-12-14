@@ -17,6 +17,7 @@
     "pack:dir:e2e": "node build/build.ts --e2e --vendor && electron-builder --config build/electron-builder.yml --win --x64 --dir -c.directories.output=release/e2e -c.electronFuses.enableNodeCliInspectArguments=true",
     "pack:nsis": "node build/build.ts --vendor && electron-builder --config build/electron-builder.yml --win nsis --x64",
     "e2e": "playwright test -c playwright.config.ts",
+    "e2e:update-screenshots": "playwright test -c playwright.config.ts --update-snapshots=all --grep AC-16-10",
     "smoke:release": "node scripts/smoke-release.ts"
   },
   "devDependencies": {
