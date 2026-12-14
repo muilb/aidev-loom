@@ -1,18 +1,25 @@
 // scripts/trace-check — 03 §2.
 // - Mọi AC của feature `approved` và mọi INV trong 02 §15 phải có ≥ 1 test có tên chứa ID.
 // - Mọi ID trong tên test phải trỏ tới AC / INV tồn tại.
-// Mặc định: FAIL khi test trỏ tới ID không tồn tại; chỉ BÁO AC/INV thiếu test (code feature chưa xong).
-// Bật `--strict` để fail cả khi thiếu test (lộ trình bật: kế hoạch Phase 1).
+// Luôn FAIL khi test trỏ tới ID không tồn tại.
+// `--phase N` (CI chạy `--phase 1`, cổng thoát phase): strict theo phase — AC của các phase ≤ N (dòng "Theo phase"
+//   ở §7 của feature, §4 với F06; AC "một phần" vẫn cần ≥ 1 test) và INV áp dụng (PHASE_INVS, sao từ 03 §2)
+//   thiếu test → FAIL; dòng "Theo phase" không phân tích được hoặc trỏ AC không có → FAIL. ID ngoài tập: chỉ BÁO.
+// `--strict`: strict toàn bộ (mọi AC approved + mọi INV) — bật khi mọi feature `done`.
+// Không cờ: chỉ BÁO thiếu test.
 // Nguồn spec: `--spec-dir <dir>` | env AIDEV_SPEC_DIR | `docs/v2` (spec nằm trong repo từ 2026-12-09). Không tìm thấy → FAIL.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argValue, isTestFile, walk } from './lib/files.ts';
+import { PhaseParseError, acsUpToPhase, invsForPhase, parseFeaturePhases } from './lib/trace-phase.ts';
 
 export interface SpecIds {
   approvedAcs: Set<string>;
   allAcs: Set<string>;
   invs: Set<string>;
+  /** Feature (F01…) → nội dung spec.md, dùng cho `--phase`. */
+  featureTexts: Map<string, string>;
 }
 
 // Cho phép chú thích trong ngoặc sau ID, ví dụ `- AC-06-13 (INV-13): …`, `- AC-01-09 (NFR-02): …`.
@@ -30,9 +37,12 @@ export function parseInvs(frameworkSpec: string): string[] {
 }
 
 export function loadSpec(specDir: string): SpecIds {
-  const ids: SpecIds = { approvedAcs: new Set(), allAcs: new Set(), invs: new Set() };
+  const ids: SpecIds = { approvedAcs: new Set(), allAcs: new Set(), invs: new Set(), featureTexts: new Map() };
   for (const f of walk(specDir, 'features').filter((x) => x.endsWith('/spec.md'))) {
-    const { status, acs } = parseFeatureSpec(fs.readFileSync(path.join(specDir, f), 'utf8'));
+    const text = fs.readFileSync(path.join(specDir, f), 'utf8');
+    const feature = /(?:^|\/)(F\d{2})-[^/]*\/spec\.md$/.exec(f)?.[1];
+    if (feature) ids.featureTexts.set(feature, text);
+    const { status, acs } = parseFeatureSpec(text);
     for (const a of acs) {
       ids.allAcs.add(a);
       if (['approved', 'in_progress', 'done'].includes(status)) ids.approvedAcs.add(a);
@@ -76,9 +86,51 @@ export function trace(spec: SpecIds, tests: Map<string, string[]>): TraceReport 
   };
 }
 
+export interface PhaseSet {
+  ids: Set<string>;
+  errors: string[];
+}
+
+/** Tập ID bắt buộc có test khi `--phase N`: AC theo "Theo phase" của mọi feature + INV áp dụng (03 §2). */
+export function phaseRequiredIds(spec: SpecIds, phase: number): PhaseSet {
+  const ids = new Set<string>();
+  const errors: string[] = [];
+  for (const [feature, text] of [...spec.featureTexts].sort(([a], [b]) => a.localeCompare(b))) {
+    try {
+      const p = parseFeaturePhases(feature, text);
+      if (!p) continue;
+      for (const ac of acsUpToPhase(feature, p, phase)) {
+        if (spec.allAcs.has(ac)) ids.add(ac);
+        else errors.push(`${feature} "Theo phase": ${ac} không có trong danh sách AC của spec`);
+      }
+    } catch (e) {
+      if (!(e instanceof PhaseParseError)) throw e;
+      errors.push(e.message);
+    }
+  }
+  const invs = invsForPhase(phase);
+  if (!invs.length) errors.push(`Phase ${phase}: chưa khai báo INV áp dụng (PHASE_INVS, 03 §2)`);
+  for (const inv of invs) {
+    if (spec.invs.has(inv)) ids.add(inv);
+    else errors.push(`${inv} (INV áp dụng Phase ${phase}, 03 §2) không có trong 02 §15`);
+  }
+  return { ids, errors };
+}
+
+function parsePhaseArg(argv: string[]): number | null {
+  if (!argv.includes('--phase')) return null;
+  const v = argValue(argv, '--phase');
+  if (!v || !/^\d+$/.test(v) || Number(v) < 1) {
+    console.error(`✘ trace-check: --phase cần số phase ≥ 1 (nhận "${v ?? ''}")`);
+    process.exit(1);
+  }
+  return Number(v);
+}
+
 function main(argv: string[]): void {
   const root = process.cwd();
   const strict = argv.includes('--strict');
+  const phase = parsePhaseArg(argv);
   const specDir = path.resolve(root, argValue(argv, '--spec-dir') ?? process.env.AIDEV_SPEC_DIR ?? 'docs/v2');
   if (!fs.existsSync(specDir)) {
     console.error(`✘ trace-check: không thấy thư mục spec ${specDir} (spec phải nằm trong repo, mặc định docs/v2).`);
@@ -94,12 +146,24 @@ function main(argv: string[]): void {
   console.log(`trace-check: ${spec.approvedAcs.size} AC approved, ${spec.invs.size} INV, ${tests.size} file test có ID`);
   for (const d of r.dangling) console.error(`✘ ${d.file}: ${d.id} không tồn tại trong spec`);
   const missing = [...r.missingAc, ...r.missingInv];
-  if (missing.length) {
+  const covered = new Set([...tests.values()].flat());
+  let phaseFail = false;
+  if (phase !== null && !strict) {
+    const req = phaseRequiredIds(spec, phase);
+    for (const e of req.errors) console.error(`✘ ${e}`);
+    const miss = [...req.ids].filter((id) => !covered.has(id)).sort();
+    console.log(`trace-check --phase ${phase}: ${req.ids.size} ID bắt buộc, ${req.ids.size - miss.length} có test`);
+    if (miss.length) console.error(`✘ Phase ${phase} chưa có test: ${miss.length} ID (${miss.join(', ')})`);
+    const outside = missing.filter((id) => !req.ids.has(id));
+    if (outside.length) console.log(`⚠ Ngoài Phase ≤ ${phase}, chưa có test: ${outside.length} ID (chỉ báo)`);
+    phaseFail = req.errors.length > 0 || miss.length > 0;
+  } else if (missing.length) {
     const msg = `${strict ? '✘' : '⚠'} Chưa có test: ${missing.length} ID (${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''})`;
     (strict ? console.error : console.log)(msg);
   }
-  if (r.dangling.length || (strict && missing.length)) process.exit(1);
-  console.log(strict ? '✔ trace-check xanh (strict)' : '✔ trace-check xanh (chỉ báo thiếu test, chưa strict)');
+  if (r.dangling.length || phaseFail || (strict && missing.length)) process.exit(1);
+  const mode = strict ? 'strict' : phase !== null ? `strict theo Phase ≤ ${phase}` : 'chỉ báo thiếu test, chưa strict';
+  console.log(`✔ trace-check xanh (${mode})`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
