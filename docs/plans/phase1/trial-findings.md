@@ -1,0 +1,54 @@
+# Phase 1: lỗi ghi nhận khi Owner chạy thử trên Windows
+
+Owner chạy thử bản `main` sau làn 2 (#126, #127) trên Windows 10 (10.0.19045), Claude thật (`claude · sonnet`),
+project `project-wiki`. Đợt chạy thử ngày 2026-12-14. Danh sách này chỉ ghi nhận, **chưa xử lý**; mỗi mục sẽ thành
+task sửa khi Owner quyết.
+
+| # | Mức | Tóm tắt | Trạng thái |
+|---|---|---|---|
+| B1 | cao | Sidebar: nhóm project không hiện chat của nó | ghi nhận, cần chốt spec trước |
+| B2 | trung bình | Gói chẩn đoán thiếu log | ghi nhận |
+| B3 | thấp | Phiên bản app là `0.0.0` | ghi nhận |
+
+Đã thử và đúng: khay hệ thống (F16 R17, R21) — chỉ hiện khi đóng cửa sổ lúc còn session `running` / `queued`;
+Owner thử lại theo điều kiện này và khay hoạt động.
+
+## B1. Sidebar: nhóm project không hiện chat
+
+- **Hiện tượng:** sidebar Sessions ghi "Chats 2"; nhóm `project-wiki` mở (▾) nhưng bên dưới trống. Chat đang mở
+  ("thêm chat mới để kiểm tra khung chat", trạng thái rảnh) không có trong cây. Bộ lọc là "Tất cả".
+- **Đóng app mở lại:** vẫn trống. Vậy lỗi không chỉ ở cập nhật realtime (upsert) mà cả lúc dựng cây ban đầu.
+- **Màn Chats (bấm "Chats 2"):** liệt kê đủ 2 chat ("thêm chat mới để kiểm tra khung chat", "kiểm tra trạng thái
+  của repo"), cả hai gắn nhãn `project-wiki`. Vậy dữ liệu chat và liên kết project trong engine đúng; lỗi khoanh
+  vùng ở cây sidebar.
+- **Gói chẩn đoán:** `sessions.json` = `{"waiting": 2}` (2 chat ở `waiting(input)`); lần chụp đầu nhóm mở mà vẫn
+  trống, nên không phải do `collapsedProjects`. Nghi cây lọc bỏ chat `waiting`, hoặc bỏ mọi session `kind=chat`
+  khỏi nhóm project (chưa đọc code UI để xác nhận).
+- **Cần chốt spec trước khi sửa:** F04 R5 và F01 R8 chưa thống nhất chat có nằm trong cây project hay chỉ ở mục
+  Chats.
+  - Có → lỗi UI của cây, sửa ở `apps/ui`.
+  - Không → nhóm project trống là đúng spec nhưng gây hiểu nhầm; spec nên ghi rõ.
+- **Liên quan:** #124 đã sửa `applyUpsert` cho chat trong cây.
+
+## B2. Gói chẩn đoán thiếu log
+
+- **Hiện tượng:** `aidev-diagnostics-2026-12-14T04-50-08-460Z.zip` (1,2 KB) chỉ có `manifest.json`,
+  `settings.json`, `projects.json`, `sessions.json`; không có `main-*.log`, `engine-*.log`.
+- **Spec:** 01 §11 — zip gồm "log + phiên bản + cấu hình (đã che secret)", không bao giờ gồm mã nguồn (F12 R12).
+- **Phần đạt:** không thấy secret, mã nguồn hay đường dẫn repo trong gói (khớp AC-12-39 theo quan sát).
+- **Hệ quả:** gói hiện tại không đủ để chẩn đoán lỗi như B1.
+
+## B3. Phiên bản app là `0.0.0`
+
+- **Hiện tượng:** `manifest.json` → `versions.app: "0.0.0"` (lấy từ version của package chưa đặt).
+- **Đề xuất:** đặt version thật (ví dụ `0.1.0`) trước khi demo hoặc phát hành, để gói chẩn đoán phân biệt được
+  bản build.
+
+## Môi trường
+
+| Mục | Giá trị |
+|---|---|
+| OS | Windows 10 Pro 10.0.19045 x64 |
+| Electron / Node (trong app) | 45.6.1 / 24.23.0 |
+| engineApi | 1 |
+| Provider | Claude (`claude · sonnet`), đăng nhập sẵn |
