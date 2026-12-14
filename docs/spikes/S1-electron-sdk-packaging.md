@@ -1,6 +1,6 @@
 # Spike S1 — Claude Agent SDK + Codex SDK trong `utilityProcess` ở bản Electron đóng gói (Windows)
 
-Ngày: 2026-12-09 · Code: `spikes/s1-electron-packaging/` · ADR: `docs/adr/ADR-001-electron-packaging-sdk.md`
+Ngày: 2026-12-09 · Code: `spikes/s1-electron-packaging/` (đã xoá sau khi chuyển sang `apps/desktop` (T-16-01); bản cuối ở commit `1f8302d`) · ADR: `docs/adr/ADR-001-electron-packaging-sdk.md`
 
 ## Câu hỏi
 01 §9 S1:

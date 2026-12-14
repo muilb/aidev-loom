@@ -1,6 +1,6 @@
 # Spike S8 — Playwright điều khiển Electron đóng gói trong GitHub Actions `windows-latest`
 
-Ngày: 2026-12-09 · Code: `spikes/s1-electron-packaging/` (`e2e/`, `playwright.config.ts`) · Workflow: `.github/workflows/e2e.yml` · ADR: `docs/adr/ADR-008-e2e-playwright-electron.md`
+Ngày: 2026-12-09 · Code: `spikes/s1-electron-packaging/` (`e2e/`, `playwright.config.ts`) (đã xoá sau khi chuyển sang `apps/desktop` (T-16-01); bản cuối ở commit `1f8302d`) · Workflow: `.github/workflows/e2e.yml` · ADR: `docs/adr/ADR-008-e2e-playwright-electron.md`
 
 ## Câu hỏi
 01 §9 S8, 03 §5 (cổng E2E "Pass trên Windows, runner `windows-latest`"), 02 §17 (E2E chạy trên bản đóng gói):
