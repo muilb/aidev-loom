@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -303,7 +303,8 @@ Chi tiết ở F14 §4.4.
      artifacts/…                   output của step (diff, báo cáo check, findings)
      decisions/<decisionId>.json   state đã gửi tới Jev (đã che secret)
   worktrees/<sessionId>/           git worktree của session
-  logs/engine-YYYYMMDD.log         log kỹ thuật (xoay vòng)
+  logs/main-YYYYMMDD.log           log kỹ thuật của main (JSON lines); Phase 1 gồm cả stdout / stderr của engine
+  logs/engine-YYYYMMDD.log         log kỹ thuật của engine (xoay vòng)
 ```
 
 ### 5.2 Mô hình bảng (rút gọn — đầy đủ ở 02 §10)

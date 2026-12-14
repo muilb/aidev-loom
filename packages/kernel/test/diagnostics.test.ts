@@ -63,6 +63,31 @@ describe('kernel/diagnostics — gói chẩn đoán (F12 R12, 01 §11)', () => {
     expect(JSON.parse(files[1]?.text ?? '{}')).toHaveProperty('security.readScope', 'worktree');
   });
 
+  it('AC-12-39 (B2 chạy thử Phase 1): gói có cả main-YYYYMMDD.log (main + stdout / stderr engine) lẫn engine-YYYYMMDD.log, lấy theo 7 ngày gần nhất; secret trong log main bị che', () => {
+    env = kernelEnv();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag main '));
+    fs.mkdirSync(path.join(root, 'logs'));
+    const line = (event: string, data: Record<string, unknown>) => `${JSON.stringify({ t: 1, event, data })}\n`;
+    // Chỉ có log main ở ngày 01–07, ngày 08 có cả hai, ngày 09–10 chỉ có log main (như bản chạy thật trên Windows).
+    for (let d = 1; d <= 10; d++) {
+      const day = `202612${String(d).padStart(2, '0')}`;
+      fs.writeFileSync(path.join(root, 'logs', `main-${day}.log`), line('app:ready', { day }));
+    }
+    fs.writeFileSync(path.join(root, 'logs', 'engine-20261208.log'), '{"level":"info","msg":"engine ngày 8"}\n');
+    fs.appendFileSync(path.join(root, 'logs', 'main-20261210.log'), line('engine:stderr', { text: `provider lỗi key=${FAKE_SK}` }));
+    fs.writeFileSync(path.join(root, 'logs', 'audit-anchors.log'), '{"id":"x","hash":"h","ts":1}\n');
+    fs.writeFileSync(path.join(root, 'logs', 'main-2026121.log'), 'tên sai ngày');
+    const files = buildDiagnosticsBundle(env.services, { home: { root }, env: {} });
+    expect(files.filter((f) => f.name.startsWith('logs/')).map((f) => f.name)).toEqual([
+      'logs/main-20261204.log', 'logs/main-20261205.log', 'logs/main-20261206.log', 'logs/main-20261207.log',
+      'logs/engine-20261208.log', 'logs/main-20261208.log', 'logs/main-20261209.log', 'logs/main-20261210.log',
+    ]);
+    const main10 = files.find((f) => f.name === 'logs/main-20261210.log')?.text ?? '';
+    expect(main10).toContain('engine:stderr');
+    expect(main10).not.toContain(FAKE_SK);
+    expect(main10).toContain('[REDACTED]');
+  });
+
   it('INV-12: che sâu JSON — khoá dạng secret mang chuỗi bị che, số đếm token giữ nguyên', () => {
     expect(scrubJson({ apiKey: 'abc', nested: [{ password: 'x', maxTokens: 5 }], note: `Bearer ${FAKE_GH}` }, [])).toEqual({
       apiKey: '[REDACTED]', nested: [{ password: '[REDACTED]', maxTokens: 5 }], note: 'Bearer [REDACTED]',
@@ -107,6 +132,14 @@ function ac39Fixture() {
       '',
     ].join('\n'),
   );
+  fs.writeFileSync(
+    path.join(root, 'logs', 'main-20261210.log'),
+    [
+      JSON.stringify({ t: 5, event: 'engine:stderr', data: { text: `lỗi SDK: ${ENV_KEY} ${enc(DOTENV_PW).toString('hex')}` } }),
+      JSON.stringify({ t: 6, event: 'engine:stdout', data: { text: `token ${CONFIG_TOKEN}, khoá ${AUDIT_HEX}` } }),
+      '',
+    ].join('\n'),
+  );
   const tdir = path.join(root, 'sessions', SID, 'transcript');
   fs.mkdirSync(tdir, { recursive: true });
   fs.writeFileSync(
@@ -136,6 +169,7 @@ describe('kernel/diagnostics — diagnostics.export dạng zip (01 §11, F12 R12
       const files = unzip(raw);
       const names = [...files.keys()];
       expect(names).toContain('logs/engine-20261210.log');
+      expect(names).toContain('logs/main-20261210.log');
       expect(names.some((n) => n.startsWith('transcripts/'))).toBe(includeTranscripts);
       expect(names.some((n) => /(^|\/)\.env/.test(n) || n.endsWith('.ts') || n.endsWith('.db'))).toBe(false);
       // Quét cả byte zip thô lẫn nội dung đã giải nén.

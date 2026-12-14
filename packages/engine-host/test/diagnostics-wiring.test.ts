@@ -30,7 +30,7 @@ function logLine(home: string, text: string): void {
 }
 
 describe('engine-host nối dây diagnostics.export (AC-12-39)', () => {
-  it('AC-12-39: gói zip có log thật của <aidevHome> (không phải AIDEV_HOME của tiến trình), phiên bản app / engine / node; giá trị khoá env của provider bị che', async () => {
+  it('AC-12-39: gói zip có log thật (main-*.log và engine-*.log) của <aidevHome> (không phải AIDEV_HOME của tiến trình), phiên bản app / engine / node; giá trị khoá env của provider bị che', async () => {
     const home = tempHome();
     const other = tempHome('aidev home khác ');
     logLine(home, `khởi động engine; giá trị ${SECRET}\nlỗi thật ở đây\n`);
@@ -45,6 +45,8 @@ describe('engine-host nối dây diagnostics.export (AC-12-39)', () => {
     // Provider đăng ký sau khi engine đã chạy vẫn được che (danh sách khoá đọc lúc xuất).
     providers.register(keyed('late', ['AIDEV_DIAG_LATE_KEY']));
     fs.appendFileSync(path.join(home, 'logs', 'engine-20261210.log'), `provider sau: ${LATE_SECRET}\n`);
+    // Log main thật (apps/desktop `mainLogFile`): stdout / stderr của engine nằm ở đây (B2 chạy thử Phase 1).
+    fs.writeFileSync(path.join(home, 'logs', 'main-20261210.log'), `${JSON.stringify({ t: 1, event: 'engine:stderr', data: { text: `lỗi main ${SECRET}` } })}\n`);
 
     const target = tempHome('aidev xuất chẩn đoán ');
     const res = (await engine.dispatch({ apiVersion: 1, id: 'd1', kind: 'command', name: 'diagnostics.export', input: { targetDir: target } } as never)) as {
@@ -58,6 +60,8 @@ describe('engine-host nối dây diagnostics.export (AC-12-39)', () => {
     const log = files.get('logs/engine-20261210.log')?.toString('utf8') ?? '';
     expect(log).toContain('lỗi thật ở đây');
     expect(log).not.toContain('log của thư mục khác');
+    const mainLog = files.get('logs/main-20261210.log')?.toString('utf8') ?? '';
+    expect(mainLog).toContain('engine:stderr');
     const all = [...files.values()].map((b) => b.toString('utf8')).join('\n');
     expect(all).not.toContain(SECRET);
     expect(all).not.toContain(LATE_SECRET);
