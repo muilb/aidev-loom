@@ -34,7 +34,7 @@ Package nội bộ xuất thẳng mã nguồn TS (`exports: ./src/index.ts`); im
 | `pnpm size` | LOC `kernel` ≤ 4 000, bundle renderer ≤ 1 MB, chỉ số sức khỏe |
 | `pnpm test:coverage` | Vitest; coverage `kernel` ≥ 85 % dòng |
 | `pnpm i18n` | `apps/ui/src/locales/{vi,ja}.json` đủ khoá |
-| `pnpm trace` | `trace-check` (Phase 0: chỉ báo thiếu; `--strict` từ Phase 1; spec qua `AIDEV_SPEC_DIR`) |
+| `pnpm trace` | `trace-check --phase 1`: strict cho AC / INV của Phase 1 (03 §2, T-16-15); spec ở `docs/v2` hoặc `AIDEV_SPEC_DIR` |
 | `pnpm secrets` / `pnpm audit:prod` | quét secret / `pnpm audit --prod --audit-level high` |
 | `pnpm risk-level -- --base <ref>` | mức rủi ro PR 0/1/2 (03 §11.2) |
 | `pnpm gates` | chạy tất cả (trừ audit) |
@@ -43,8 +43,8 @@ CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 
 ## Trạng thái Phase 1 (2026-12-14)
 
-Mọi task Phase 1 đã merge, trừ T-16-15 (`trace-check --phase 1` strict, bật trong CI). Việc làn 2 còn lại trước khi thoát
-Phase 1 (kế hoạch §4, làn 2): Owner duyệt `docs/glossary.md` với người dùng tiếng Nhật (F12 §8), demo trên Windows với
+Mọi task trong `docs/v2/features/*/tasks.md` đã merge (T-16-15 ở PR #127, CI chạy `trace-check --phase 1`). Việc làn 2
+còn lại trước khi thoát Phase 1 (kế hoạch §4, làn 2): Owner duyệt `docs/glossary.md` với người dùng tiếng Nhật (F12 §8), demo trên Windows với
 Claude thật. Tiêu chí thoát được kiểm bằng E2E `apps/desktop/e2e/phase1-exit.e2e.ts` (T-16-14).
 
 ## Phase 0 (đã xong)
