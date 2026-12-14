@@ -15,6 +15,7 @@ import { riskLevel } from '../risk-level/rules.ts';
 import { formatResult } from '../risk-level/index.ts';
 import { acExcerpt, fillTemplate, findTask, promptHash, taskIdFromTitle } from './input.ts';
 import { formatRow, graduation, parseRows } from './log.ts';
+import { spawnSpec } from './spawn.ts';
 import { checkVerdict, extractJson, parseVerdict, type CheckedVerdict } from './verdict.ts';
 
 interface ApproverConfig {
@@ -49,14 +50,15 @@ function buildPrompt(root: string, argv: string[]): { prompt: string; acs: strin
 }
 
 function invoke(cfg: ApproverConfig, prompt: string, verdictFile: string | undefined): CheckedVerdict['raw'] {
-  const stdout = verdictFile
-    ? fs.readFileSync(verdictFile, 'utf8')
-    : execFileSync(cfg.approver.command[0] as string, cfg.approver.command.slice(1), {
-        input: prompt,
-        encoding: 'utf8',
-        timeout: cfg.approver.timeout_sec * 1000,
-        maxBuffer: 32 * 1024 * 1024,
-      });
+  if (verdictFile) return parseVerdict(extractJson(fs.readFileSync(verdictFile, 'utf8')));
+  const spec = spawnSpec(cfg.approver.command);
+  const stdout = execFileSync(spec.file, spec.args, {
+    input: prompt,
+    encoding: 'utf8',
+    timeout: cfg.approver.timeout_sec * 1000,
+    maxBuffer: 32 * 1024 * 1024,
+    windowsVerbatimArguments: spec.windowsVerbatimArguments,
+  });
   return parseVerdict(extractJson(stdout));
 }
 
