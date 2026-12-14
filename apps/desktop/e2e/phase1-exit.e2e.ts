@@ -198,6 +198,16 @@ test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động l
     await expect(dlg).toBeHidden();
     await expect(win.getByText(`fake: ${MESSAGE}`).first()).toBeVisible({ timeout: 60_000 });
     await expect(win.getByRole('status').filter({ hasText: 'rảnh' })).toBeVisible();
+    // Project đang chọn (F16 R5) được khung lưu trễ qua `settings.update`: chờ lưu xong rồi mới đóng, để lần mở sau
+    // (R10) và thanh trạng thái trên ảnh luôn là `web-shop`.
+    await expect
+      .poll(() =>
+        win.evaluate(async () => {
+          const aidev = (window as unknown as { aidev: { call(m: string, p: unknown): Promise<{ ui: { selectedProjectId: string | null } }> } }).aidev;
+          return (await aidev.call('settings.get', {})).ui.selectedProjectId;
+        }),
+      )
+      .not.toBeNull();
   } finally {
     await app.close();
   }
@@ -208,6 +218,7 @@ test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động l
     await win.keyboard.press('Control+1');
     await win.locator('.shell-sidebar').getByRole('treeitem', { name: /^Chats\s*1$/ }).click();
     await expect(win.getByRole('list', { name: 'Chats' }).getByRole('listitem').filter({ hasText: MESSAGE })).toBeVisible();
+    await expect(win.locator('.shell-statusbar')).toContainText(PROJECT);
 
     const problems: string[] = [];
     for (const lang of LANGS) {
