@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PhaseParseError,
+  type PhaseAcs,
   acsUpToPhase,
   invsForPhase,
   parseAcList,
@@ -10,6 +11,11 @@ import {
 } from '../lib/trace-phase.ts';
 import { phaseRequiredIds, type SpecIds } from '../trace-check.ts';
 
+const must = (feature: string, text: string): PhaseAcs => {
+  const p = parseFeaturePhases(feature, text);
+  if (!p) throw new Error('không có Theo phase');
+  return p;
+};
 const sec7 = (body: string): string => `# F99\n## 7\n**Theo phase** (trace-check strict theo phase, 03 §2): ${body}\n`;
 
 describe('trace-phase: danh sách AC', () => {
@@ -37,14 +43,13 @@ describe('trace-phase: danh sách AC', () => {
 
 describe('trace-phase: dòng §7', () => {
   it('nhiều phase, "Phase a–b" xếp vào phase b, câu ghi chú cuối dòng không bị đọc', () => {
-    const p = parseFeaturePhases(
+    const p = must(
       'F12',
       sec7('Phase 1: AC 01, 35–37; một phần AC 31 (badge — chặn ghi Phase 2). Phase 2–3: AC 02, 31 (đủ). Ở Phase 1, AC-12-10 ghi chú.'),
     );
-    expect(p).not.toBeNull();
-    expect(acsUpToPhase('F12', p!, 1)).toEqual(['AC-12-01', 'AC-12-31', 'AC-12-35', 'AC-12-36', 'AC-12-37']);
-    expect(acsUpToPhase('F12', p!, 2)).toHaveLength(5);
-    expect(acsUpToPhase('F12', p!, 3)).toEqual([
+    expect(acsUpToPhase('F12', p, 1)).toEqual(['AC-12-01', 'AC-12-31', 'AC-12-35', 'AC-12-36', 'AC-12-37']);
+    expect(acsUpToPhase('F12', p, 2)).toHaveLength(5);
+    expect(acsUpToPhase('F12', p, 3)).toEqual([
       'AC-12-01', 'AC-12-02', 'AC-12-31', 'AC-12-35', 'AC-12-36', 'AC-12-37',
     ]);
   });
@@ -55,8 +60,8 @@ describe('trace-phase: dòng §7', () => {
   });
 
   it('feature chỉ có phase sau → tập Phase 1 rỗng (không phải lỗi)', () => {
-    const p = parseFeaturePhases('F14', sec7('Phase 2: AC 01–03. Phase 3: AC 12.'));
-    expect(acsUpToPhase('F14', p!, 1)).toEqual([]);
+    const p = must('F14', sec7('Phase 2: AC 01–03. Phase 3: AC 12.'));
+    expect(acsUpToPhase('F14', p, 1)).toEqual([]);
   });
 
   it('dòng không phân tích được → PhaseParseError, không im lặng bỏ qua', () => {
@@ -79,7 +84,7 @@ describe('trace-phase: F06 §4', () => {
   ].join('\n');
 
   it('lấy câu "AC …" cuối mỗi gạch đầu dòng, dừng ở hết khối', () => {
-    const p = parseFeaturePhases('F06', f06)!;
+    const p = must('F06', f06);
     expect(acsUpToPhase('F06', p, 1)).toEqual(['AC-06-01', 'AC-06-04', 'AC-06-05', 'AC-06-06', 'AC-06-36']);
     expect(acsUpToPhase('F06', p, 9)).toHaveLength(7);
   });
