@@ -41,7 +41,7 @@ jobs:
         run: pnpm test:coverage
       - name: i18n (vi.json / ja.json)
         run: pnpm i18n
-      - name: Truy vết (trace-check)
+      - name: Truy vết (trace-check --phase 1, strict theo phase — 03 §2)
         run: pnpm trace
       - name: Bảo mật — quét secret
         run: pnpm secrets
