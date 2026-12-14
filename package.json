@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "i18n": "node scripts/i18n-check.ts",
-    "trace": "node scripts/trace-check.ts",
+    "trace": "node scripts/trace-check.ts --phase 1",
     "secrets": "node scripts/secret-scan.ts",
     "audit:prod": "pnpm audit --prod --audit-level high",
     "risk-level": "node scripts/risk-level/index.ts",
