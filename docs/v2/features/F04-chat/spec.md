@@ -1,5 +1,5 @@
 # F04 — Chat
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R3 mã `session_not_found`, R5 header chỉ có Dừng lượt, AC-04-10 sửa khớp R9, thêm AC-04-12, Owner duyệt 2026-12-10)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R3 mã `session_not_found`, R5 header chỉ có Dừng lượt, AC-04-10 sửa khớp R9, thêm AC-04-12, Owner duyệt 2026-12-10; R2b, R5, R8 chat chỉ ở mục Chats, lưu trữ / đổi tên từ danh sách Chats (B1 chạy thử Phase 1), Owner chốt 2026-12-14)   Phase: 1 (R10: phase 2)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
 
 ## 1. Mục tiêu
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
@@ -18,20 +18,24 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
   - Phạm vi đọc giới hạn trong thư mục project, cộng `readAllow` của project (02 §7.3).
 - R2. Session chat ở trạng thái `waiting(input)` giữa các lượt; **không** giữ slot khi chờ.
 - R2b. **Chat chờ lượt sau là "rảnh", không phải "cần bạn":**
-  - ký hiệu `○` màu xám trong cây session và header (ngoại lệ của F01 R6);
+  - ký hiệu `○` màu xám trong danh sách Chats (R8) và header (ngoại lệ của F01 R6);
   - không tính vào hàng Cần bạn, badge trên thanh icon, số trên taskbar (F16 R6), không làm session cha hiện chấm cam;
   - không gửi thông báo OS;
   - không giữ app ở khay khi đóng cửa sổ (F16 R17 chỉ tính `running` / `queued`).
   Khi agent đang trả lời, chat là `running` (`▶`) như mọi session.
 - R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn (provider trả lỗi `session_not_found`, 02 §5) → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu.
 - R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc).
-- R5. Đang trả lời: nút **Dừng lượt** (`cancelTurn`; abort lượt, session quay về `waiting(input)`). Header của chat chỉ có nút này: giữa hai lượt không có tiến trình nào chạy nên không có gì để dừng. Muốn cất chat thì lưu trữ từ sidebar (F01 R8).
+- R5. Đang trả lời: nút **Dừng lượt** (`cancelTurn`; abort lượt, session quay về `waiting(input)`). Header của chat chỉ có nút này: giữa hai lượt không có tiến trình nào chạy nên không có gì để dừng. Muốn cất chat thì lưu trữ từ danh sách Chats (R8).
 - R6. **Chọn provider + model** ở header (danh sách theo kết quả resolve, 02 §7.2; phase 1 chỉ có Claude, Codex có từ phase 2). Đổi giữa cuộc chat áp dụng từ lượt sau, ghi event `chat_agent_changed`:
   - cùng provider, khác model → tiếp tục phiên SDK đang có;
   - khác provider (Claude ↔ Codex) → mở phiên mới của provider mới, đưa trích đoạn 20 lượt gần nhất vào prompt (như R3), ghi thêm `chat_context_reset`.
   Provider bị ràng buộc nhóm loại (`team_restricted`) hoặc chưa đăng nhập → không chọn được, có lý do.
 - R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow.
-- R8. Danh sách chat (mục **Chats** ở F01): tìm theo tiêu đề/nội dung tin nhắn đầu, tiêu đề mặc định = 60 ký tự đầu của tin nhắn đầu.
+- R8. Danh sách chat (mục **Chats** ở F01 R2): tìm theo tiêu đề/nội dung tin nhắn đầu, tiêu đề mặc định = 60 ký tự đầu của tin nhắn đầu.
+  - Đây là **chỗ duy nhất** liệt kê chat; chat không nằm trong cây session, kể cả chat gắn project (F01 R2). Mỗi mục ghi
+    tên project của chat (nếu có).
+  - Menu chuột phải của một chat: Đổi tên, Lưu trữ (`session.rename / archive`, có xác nhận nếu chat đang `running`
+    như F01 R8).
 - R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12; giá trị mặc định ở 02 §14.2 — Phase 1 dùng cố định, chưa có UI sửa); chạm trần → lượt đang chạy dừng, session `failed: budget_exceeded` (resume được, 02 §14.2); khung chat hỏi:
   - "Tăng budget và tiếp tục" → `session.resume({id, budget})` (chỉ tăng, không vượt trần project / app, như F02 R6b), ghi `budget_changed {reason: 'ask'}` (F13 R1); lượt bị dừng không chạy lại, người dùng gửi tin nhắn tiếp.
   - "Kết thúc" → không làm gì thêm; chat giữ `failed: budget_exceeded`, mở lại được bằng cách tăng budget sau.
@@ -72,4 +76,5 @@ Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút D�
 - AC-04-12: Provider giả trả `session_not_found` khi resume → engine mở phiên SDK mới, prompt có trích đoạn ≤ 20 lượt gần nhất, có event `chat_context_reset`, lượt đó trả lời bình thường; phiên mới cũng trả `session_not_found` → lượt báo lỗi, không mở phiên lần thứ ba.
 
 ## 8. Câu hỏi mở
-- (Đã chốt khi duyệt) Thời hạn giữ chat: giữ vô thời hạn; người dùng tự lưu trữ (F01 R8).
+- (Đã chốt khi duyệt) Thời hạn giữ chat: giữ vô thời hạn; người dùng tự lưu trữ (R8).
+- (Đã chốt 2026-12-14, B1 chạy thử Phase 1) Chat chỉ có ở mục Chats, không nằm trong cây project (F01 R2).

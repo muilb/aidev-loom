@@ -6,9 +6,9 @@ task sửa khi Owner quyết.
 
 | # | Mức | Tóm tắt | Trạng thái |
 |---|---|---|---|
-| B1 | cao | Sidebar: nhóm project không hiện chat của nó | ghi nhận, cần chốt spec trước |
-| B2 | trung bình | Gói chẩn đoán thiếu log | ghi nhận |
-| B3 | thấp | Phiên bản app là `0.0.0` | ghi nhận |
+| B1 | cao | Sidebar: nhóm project không hiện chat của nó | Owner chốt: chat chỉ ở mục Chats → đúng spec; spec ghi rõ (F01 R2, F04 R2b, R5, R8); còn 2 việc UI (mục B1) |
+| B2 | trung bình | Gói chẩn đoán thiếu log | sửa ở #133 |
+| B3 | thấp | Phiên bản app là `0.0.0` | sửa ở PR riêng, theo số phiên bản Owner chọn |
 
 Đã thử và đúng: khay hệ thống (F16 R17, R21) — chỉ hiện khi đóng cửa sổ lúc còn session `running` / `queued`;
 Owner thử lại theo điều kiện này và khay hoạt động.
@@ -29,6 +29,16 @@ Owner thử lại theo điều kiện này và khay hoạt động.
   - Có → lỗi UI của cây, sửa ở `apps/ui`.
   - Không → nhóm project trống là đúng spec nhưng gây hiểu nhầm; spec nên ghi rõ.
 - **Liên quan:** #124 đã sửa `applyUpsert` cho chat trong cây.
+- **Quyết định (Owner, 2026-12-14):** chat chỉ cần hiện ở mục Chats, không nằm trong cây project. Vậy nhóm project
+  không có chat là **đúng spec**, không phải lỗi engine hay cây (engine trả `chats: count`, #124 cũng đã bỏ chat khỏi cây).
+- **Spec đã ghi rõ:** F01 R2 (chat không bao giờ nằm trong cây, kể cả chat gắn project; thư mục project chỉ chứa session
+  workflow), F04 R2b (ký hiệu `○` ở danh sách Chats thay vì cây), R5 và R8 (lưu trữ / đổi tên chat từ danh sách Chats,
+  thay cho "từ sidebar (F01 R8)" vốn không làm được vì chat không có trong cây).
+- **Còn lại, làm thành task UI riêng:**
+  - Danh sách Chats chưa có menu Đổi tên / Lưu trữ theo F04 R8 mới; hiện chưa có chỗ nào lưu trữ được chat.
+  - Thư mục project chỉ có chat vẫn bung ra trống, dễ tưởng là lỗi. Đề xuất hiện một dòng mờ dưới thư mục trống (ví dụ
+    "Chưa có session · chat ở mục Chats"). Cần chuỗi VI/JA, cập nhật phím trong cây và có thể phải sinh lại ảnh chuẩn
+    E2E (màn Sessions trong `phase1-exit`), nên không gộp vào PR sửa spec.
 
 ## B2. Gói chẩn đoán thiếu log
 
