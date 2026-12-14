@@ -4,7 +4,7 @@
 //        [--spec-dir docs/v2] [--dry-run] [--verdict-file f.json] [--no-log]
 //   node scripts/approver/index.ts status        # tỉ lệ trùng + điều kiện uỷ quyền mức 0 / 1
 // Ở mode shadow script KHÔNG bao giờ merge; chỉ in verdict (để đăng comment cố định) và ghi log.
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,14 +52,17 @@ function buildPrompt(root: string, argv: string[]): { prompt: string; acs: strin
 function invoke(cfg: ApproverConfig, prompt: string, verdictFile: string | undefined): CheckedVerdict['raw'] {
   if (verdictFile) return parseVerdict(extractJson(fs.readFileSync(verdictFile, 'utf8')));
   const spec = spawnSpec(cfg.approver.command);
-  const stdout = execFileSync(spec.file, spec.args, {
+  // spawnSync (không phải execFileSync): chỉ kiểu của spawnSync có windowsVerbatimArguments; lỗi / mã khác 0 vẫn ném như cũ.
+  const res = spawnSync(spec.file, spec.args, {
     input: prompt,
     encoding: 'utf8',
     timeout: cfg.approver.timeout_sec * 1000,
     maxBuffer: 32 * 1024 * 1024,
     windowsVerbatimArguments: spec.windowsVerbatimArguments,
   });
-  return parseVerdict(extractJson(stdout));
+  if (res.error) throw res.error;
+  if (res.status !== 0) throw new Error(`Approver thoát mã ${String(res.status ?? res.signal)}: ${res.stderr.trim()}`);
+  return parseVerdict(extractJson(res.stdout));
 }
 
 function runCmd(root: string, argv: string[]): void {
