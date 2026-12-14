@@ -6,6 +6,7 @@ import { acExcerpt, fillTemplate, findTask, promptHash, taskIdFromTitle } from '
 import { agrees, formatRow, graduation, parseRows, type LogRow } from '../approver/log.ts';
 import { checkVerdict, extractJson, parseVerdict, type ApproverVerdict } from '../approver/verdict.ts';
 import { loadConfig } from '../approver/index.ts';
+import { spawnSpec } from '../approver/spawn.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-approver-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -95,5 +96,38 @@ describe('Approver input', () => {
     const cfg = loadConfig(process.cwd()) as unknown as { mode: string; delegated_levels: number[] };
     expect(cfg.mode).toBe('shadow');
     expect(cfg.delegated_levels).toEqual([]);
+  });
+});
+
+describe('Approver gọi lệnh trên Windows — shim npm .cmd', () => {
+  const cmd = ['codex', 'exec', '--sandbox', 'read-only', '--output-schema', '.approver/verdict.schema.json', '-'];
+
+  it('ngoài Windows gọi thẳng lệnh', () => {
+    expect(spawnSpec(cmd, 'linux')).toEqual({ file: 'codex', args: cmd.slice(1) });
+  });
+
+  it('Windows: lệnh tên trần chạy qua cmd.exe /d /s /c, đối số có khoảng trắng được bọc ngoặc kép', () => {
+    const s = spawnSpec(['codex', 'exec', 'a b', '-'], 'win32', 'C:\\Windows\\system32\\cmd.exe');
+    expect(s).toEqual({
+      file: 'C:\\Windows\\system32\\cmd.exe',
+      args: ['/d', '/s', '/c', '"codex exec "a b" -"'],
+      windowsVerbatimArguments: true,
+    });
+  });
+
+  it('Windows: lệnh có đường dẫn hoặc .exe gọi thẳng', () => {
+    expect(spawnSpec(['C:\\tools\\codex.cmd', 'exec'], 'win32').file).toBe('C:\\tools\\codex.cmd');
+    expect(spawnSpec(['codex.exe', 'exec'], 'win32')).toEqual({ file: 'codex.exe', args: ['exec'] });
+  });
+
+  it('Windows: từ chối đối số cmd vẫn diễn giải trong ngoặc kép; lệnh rỗng báo lỗi', () => {
+    expect(() => spawnSpec(['codex', '%PATH%'], 'win32')).toThrow();
+    expect(() => spawnSpec(['codex', 'a"b'], 'win32')).toThrow();
+    expect(() => spawnSpec([], 'linux')).toThrow();
+  });
+
+  it('cấu hình thật dùng được trên Windows', () => {
+    const real = loadConfig(process.cwd()).approver.command;
+    expect(spawnSpec(real, 'win32').args.at(-1)).toBe(`"${real.join(' ')}"`);
   });
 });

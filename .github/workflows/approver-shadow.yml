@@ -1,5 +1,6 @@
 # Approver chạy shadow — 03 §11.4 bước 1. Ghi verdict lên PR (comment cố định), KHÔNG merge, Owner vẫn duyệt thật.
-# Phase 0: viết sẵn, chưa có remote. Cần secret OPENAI_API_KEY (Approver khác model với implementer Claude).
+# Cần secret OPENAI_API_KEY (Approver khác model với implementer Claude); chưa đặt thì job bỏ qua, ghi notice + summary
+# (đặt secret là việc tuỳ chọn của Owner — docs/plans/phase1/README.md). `codex exec` đọc khoá từ CODEX_API_KEY.
 # Sửa file này = PR mức 2 (03 §11.3).
 name: approver-shadow
 
@@ -22,21 +23,38 @@ jobs:
     # Không chạy cho PR từ fork (không có secret, và nội dung PR là dữ liệu không tin cậy).
     if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
+      - name: Kiểm secret OPENAI_API_KEY
+        id: key
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: |
+          echo "present=$HAS_KEY" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::notice::Approver shadow bỏ qua — repo chưa có secret OPENAI_API_KEY"
+            echo "## Approver (shadow) — bỏ qua: repo chưa có secret \`OPENAI_API_KEY\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
         with:
           fetch-depth: 0
       - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
       - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
         with:
           node-version: 22.x
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: steps.key.outputs.present == 'true'
       - name: Cài Codex CLI (Approver)
+        if: steps.key.outputs.present == 'true'
         run: npm install -g @openai/codex
       - name: Chạy Approver (shadow)
+        if: steps.key.outputs.present == 'true'
         shell: bash
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CODEX_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           node scripts/approver/index.ts run \
@@ -44,6 +62,7 @@ jobs:
             --title "$PR_TITLE" --pr "#${{ github.event.pull_request.number }}" --no-log > approver.md
           cat approver.md >> "$GITHUB_STEP_SUMMARY"
       - name: Đăng comment cố định
+        if: steps.key.outputs.present == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
