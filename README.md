@@ -2,7 +2,8 @@
 
 Repo của **aidev v2** (sản phẩm và package vẫn tên aidev, scope `@aidev/*`). Ứng dụng desktop Electron, chỉ Windows 10/11 x64.
 
-Spec (SDD) nằm ở `docs/v2/` của repo PoC `aidev` (chưa chuyển sang đây). Repo này đang ở **Phase 0 — Chuẩn bị**: chưa có code feature.
+Spec (SDD) nằm ở `docs/v2/` (xem cuối file). Repo đang ở **Phase 1 — Walking skeleton**: kế hoạch và tiến độ ở
+[`docs/plans/phase1/README.md`](docs/plans/phase1/README.md), bảng task ở `docs/v2/features/*/tasks.md`.
 
 ## Bố cục (01 §3)
 
@@ -11,10 +12,11 @@ packages/
   contracts/  kernel/  steps/  engine-host/
   providers/  provider-claude  provider-codex  provider-fake  provider-testkit
               decision-jev  decision-fake  decision-testkit
-  adapters/   git  process  isolation
+  adapters/   git  process  isolation  store
 apps/         desktop  ui  cli
 workflows/    workflow built-in (YAML)
-docs/         adr/  spikes/  spec-change-proposals.md
+docs/         v2/ (spec)  plans/  adr/  spikes/  glossary.md  spec-change-proposals.md
+spikes/       code spike Phase 0 (không phải code sản phẩm, xem spikes/README.md)
 scripts/      cổng CI: size-check, i18n-check, trace-check, secret-scan, risk-level/
 ```
 
@@ -32,14 +34,20 @@ Package nội bộ xuất thẳng mã nguồn TS (`exports: ./src/index.ts`); im
 | `pnpm size` | LOC `kernel` ≤ 4 000, bundle renderer ≤ 1 MB, chỉ số sức khỏe |
 | `pnpm test:coverage` | Vitest; coverage `kernel` ≥ 85 % dòng |
 | `pnpm i18n` | `apps/ui/src/locales/{vi,ja}.json` đủ khoá |
-| `pnpm trace` | `trace-check` (Phase 0: chỉ báo thiếu; `--strict` từ Phase 1; spec qua `AIDEV_SPEC_DIR`) |
+| `pnpm trace` | `trace-check --phase 1`: strict cho AC / INV của Phase 1 (03 §2, T-16-15); spec ở `docs/v2` hoặc `AIDEV_SPEC_DIR` |
 | `pnpm secrets` / `pnpm audit:prod` | quét secret / `pnpm audit --prod --audit-level high` |
 | `pnpm risk-level -- --base <ref>` | mức rủi ro PR 0/1/2 (03 §11.2) |
 | `pnpm gates` | chạy tất cả (trừ audit) |
 
 CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 
-## Trạng thái Phase 0
+## Trạng thái Phase 1 (2026-12-14)
+
+Mọi task trong `docs/v2/features/*/tasks.md` đã merge (T-16-15 ở PR #127, CI chạy `trace-check --phase 1`). Việc làn 2
+còn lại trước khi thoát Phase 1 (kế hoạch §4, làn 2): Owner duyệt `docs/glossary.md` với người dùng tiếng Nhật (F12 §8), demo trên Windows với
+Claude thật. Tiêu chí thoát được kiểm bằng E2E `apps/desktop/e2e/phase1-exit.e2e.ts` (T-16-14).
+
+## Phase 0 (đã xong)
 
 | Spike | Ghi chú | ADR |
 |---|---|---|
