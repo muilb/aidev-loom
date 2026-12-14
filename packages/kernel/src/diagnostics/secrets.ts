@@ -66,12 +66,19 @@ export function collectSecrets(s: SecretSources): string[] {
   return [...new Set(values.map((v) => v.trim()).filter((v) => v.length >= MIN_SECRET_LENGTH))];
 }
 
-/** Các dạng mã hoá cần che của một giá trị: nguyên văn, hex (thường / hoa), base64 (chuẩn / url, có / không padding). */
+/**
+ * Các dạng mã hoá cần che của một giá trị: nguyên văn, escape JSON (một / hai lớp), hex (thường / hoa), base64 (chuẩn / url,
+ * có / không padding).
+ */
 export function secretForms(value: string): string[] {
   const bufs = [Buffer.from(value, 'utf8')];
   // Khoá dạng hex (ví dụ khoá audit) → che cả base64 của byte thô.
   if (/^(?:[0-9a-f]{2}){8,}$/i.test(value)) bufs.push(Buffer.from(value, 'hex'));
   const forms = new Set<string>([value]);
+  // Log kỹ thuật là JSON lines (log main bọc stdout / stderr của engine, có khi chính là một dòng JSON) → giá trị có `"`,
+  // `\` hay ký tự điều khiển nằm trong file ở dạng đã escape JSON một hoặc hai lớp.
+  const once = JSON.stringify(value).slice(1, -1);
+  forms.add(once).add(JSON.stringify(once).slice(1, -1));
   for (const b of bufs) {
     const hex = b.toString('hex');
     const b64 = b.toString('base64');

@@ -88,6 +88,28 @@ describe('kernel/diagnostics — gói chẩn đoán (F12 R12, 01 §11)', () => {
     expect(main10).toContain('[REDACTED]');
   });
 
+  it('AC-12-39 (B2): secret có `"` / `\\` vẫn bị che trong log main JSON lines, kể cả khi stdout engine là một dòng JSON bị bọc lần nữa', () => {
+    env = kernelEnv();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag escape '));
+    fs.mkdirSync(path.join(root, 'logs'));
+    const pw = ['p4ss', 'w"rd', '\\x9', 'end'].join('');
+    const engineLine = JSON.stringify({ level: 'error', msg: `kết nối lỗi ${pw}` });
+    fs.writeFileSync(
+      path.join(root, 'logs', 'main-20261210.log'),
+      [
+        JSON.stringify({ t: 1, event: 'engine:stderr', data: { text: `lỗi ${pw}` } }),
+        JSON.stringify({ t: 2, event: 'engine:stdout', data: { text: engineLine } }),
+        '',
+      ].join('\n'),
+    );
+    const files = buildDiagnosticsBundle(env.services, { home: { root }, env: { DB_PASSWORD: pw } });
+    const log = files.find((f) => f.name === 'logs/main-20261210.log')?.text ?? '';
+    expect(log).toContain('engine:stdout');
+    expect(log).not.toContain('p4ss');
+    expect(log).not.toContain('x9end');
+    expect(log).toContain('[REDACTED]');
+  });
+
   it('INV-12: che sâu JSON — khoá dạng secret mang chuỗi bị che, số đếm token giữ nguyên', () => {
     expect(scrubJson({ apiKey: 'abc', nested: [{ password: 'x', maxTokens: 5 }], note: `Bearer ${FAKE_GH}` }, [])).toEqual({
       apiKey: '[REDACTED]', nested: [{ password: '[REDACTED]', maxTokens: 5 }], note: 'Bearer [REDACTED]',
