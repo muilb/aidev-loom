@@ -76,12 +76,13 @@ nhưng không xoá: plan Phase 3 chạm lõi vẫn phải ghi số dòng dự ki
 ### 4. Trần package dịch vụ — ĐỀ XUẤT, chờ Owner duyệt
 Owner mới chốt trần lõi. Các trần dưới đây là đề xuất của ADR này. Cách đặt: trần ≈ số dự kiến cuối Phase 2 chia 0,7, làm
 tròn lên 100, để cuối Phase 2 mỗi package dùng khoảng 70 % trần và còn chỗ cho Phase 3 dưới mức cảnh báo 90 %. Số dự kiến
-là suy luận từ plan, chưa có code; phần tách giữa `service-project` và `service-config` là ước lượng của ADR này.
+là suy luận từ plan, chưa có code. Phần F12 chia theo PR #147 sau khi chuyển task (service-config ~420: T-12-15, T-12-16,
+T-12-17, phần đọc `requires` của T-12-44; service-project ~180); phần F08 / F10 là ước lượng của ADR này.
 
 | Package | Trần ADR-013 | Dự kiến cuối Phase 2 | Trần đề xuất | Ghi chú |
 |---|---|---|---|---|
 | `kernel` (lõi) | 4 000 | ~5 100 | **6 000** | Owner đã chốt (§1) |
-| `service-project` | 1 200 | ~1 130 (1 660 trừ ~530 sang `service-config`) | **1 600** | Giữ 1 200 thì ở mức ~94 %, quá ngưỡng cảnh báo |
+| `service-project` | 1 200 | ~1 060 (661 + F08 ~80 + F10 ~140 + F12 ~180) | **1 600** | Giữ 1 200 thì ở mức ~88 %, sát ngưỡng cảnh báo ngay cuối Phase 2 |
 | `service-views` | 1 000 | ~950 | **1 400** | F03 ~300, F09 ~60, F13 read model ~280 |
 | `service-agents` | 700 | ~710 | **1 000** | F12 ~290, F06 ~120 |
 | `service-workflow-catalog` | 600 | ~670 (890 trừ plugin snapshot ~220) | **1 000** | Plan F05 nói Phase 3 (editor, validate, lưu) cần thêm |
@@ -91,7 +92,7 @@ là suy luận từ plan, chưa có code; phần tách giữa `service-project` 
 | `service-decisions` (mới) | — | ~615 (380 + 235 điều phối) | **900** | Plan F14 đề xuất 800 cho phương án B |
 | `service-audit` (mới) | — | ~740 | **1 000** | Theo plan F13 |
 | `service-review` (mới) | — | ~420 (approval ~240, finding ~160, port) | **600** | |
-| `service-config` (mới) | — | ~750 (~530 từ `service-project`, plugin snapshot ~220) | **1 100** | |
+| `service-config` (mới) | — | ~820 (F12 ~420, F08 ~170, F10 ~10, plugin snapshot ~220) | **1 200** | |
 
 Quy tắc của ADR-013 §4 giữ nguyên: thư mục dưới `packages/services/` không có trong bảng → fail; package mới thêm trần
 trong cùng PR tạo nó (trần theo bảng này); không nâng trần nào khi chưa có ADR.
