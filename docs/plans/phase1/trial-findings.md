@@ -53,6 +53,9 @@ Owner thử lại theo điều kiện này và khay hoạt động.
 - **Hiện tượng:** `manifest.json` → `versions.app: "0.0.0"` (lấy từ version của package chưa đặt).
 - **Đề xuất:** đặt version thật (ví dụ `0.1.0`) trước khi demo hoặc phát hành, để gói chẩn đoán phân biệt được
   bản build.
+- **Sửa:** Owner chọn `2.0.0-alpha.1` (2026-12-14): khớp tên aidev v2 và dải semver `requires` của 02 §3.9b; `alpha`
+  đánh dấu bản thử. Đặt ở `apps/desktop/package.json` (nguồn của `app.getVersion()`); E2E T-16-02 kiểm
+  `versions.app` khác `0.0.0`. Các package `@aidev/*` khác là private trong workspace, giữ `0.0.0`.
 
 ## Môi trường
 
