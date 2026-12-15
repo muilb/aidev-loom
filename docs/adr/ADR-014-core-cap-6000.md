@@ -128,8 +128,9 @@ Chọn: **6 000 cố định + tách 4 package** (Owner, 2026-12-15).
   snapshot và đọc `.aidev/` sang `service-config`).
 - 02 ghi Decider và vòng đời finding theo vị trí mới (§5b, §3.7, §10.3): lõi giữ cổng và phần ghi trong transaction, phần
   tính ở `service-decisions` / `service-review`.
-- Sau khi PR tách (#151) cùng PR tài liệu bước 7 (#146) merge, PR của ADR này cập nhật: `scripts/size-check.ts`
-  (`PACKAGE_LOC_BUDGETS`, thông báo trỏ ADR-014) và `scripts/test/gates.test.ts`; `README.md` (dòng `pnpm size`);
+- Code: `scripts/size-check.ts` (`PACKAGE_LOC_BUDGETS`, thông báo trỏ ADR-014) và `scripts/test/gates.test.ts` sửa trong
+  một PR code riêng (03 §7: không trộn code với sửa spec), merge ngay sau PR của ADR này.
+- Sau khi PR tách (#151) cùng PR tài liệu bước 7 (#146) merge, PR của ADR này cập nhật: `README.md` (dòng `pnpm size`);
   01 §3 (cây package), §3.1 (cạnh phụ thuộc của bốn package mới), §3.2 (bảng trần); kế hoạch Phase 2 (dòng trần lõi,
   bảng package, §6: Decider / approval không còn trọn trong lõi, hàng N-b thêm `packages/services/*`, `size-check`,
   `.dependency-cruiser.cjs`, `CODEOWNERS` cho T-06-44). ADR-013 không đổi trạng thái (03 §4.2).
