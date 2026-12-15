@@ -55,8 +55,9 @@ lên 6k, nhưng vẫn làm 2 đó". Tức là **trần lõi 6 000** và **vẫn 
 
 Tên port theo PR #148 (gợi ý, plan có thể đổi): `service-decisions` cài `DecisionGateway`, lõi giữ
 `DecisionProviderRegistry` và `DecisionLedger`; `service-review` cài `ReviewPort`, `FindingsPort`, lõi giữ `applyHuman` +
-`ReviewWrite`; `service-config` cài `PluginSnapshotPort` và đọc git qua `ConfigGitPort`. Task đầu tiên chạm một package
-mới tạo khung của nó (`package.json`, `tsconfig.json`, trần trong `size-check`, `CODEOWNERS`, `services-dag`).
+`ReviewWrite`; `service-config` cài `PluginSnapshotPort` và đọc git qua `ConfigGitPort`. Khung của cả bốn package
+(`package.json`, `tsconfig.json`, trần trong `size-check`, `CODEOWNERS`, `services-dag`) do một task sớm của luồng N-b tạo
+trong một PR (T-06-44, plan F06); các task sau chỉ thêm code.
 
 Hệ quả cho package có sẵn: `service-project` phụ thuộc thêm `service-config` (cổng tạo session dùng tin cậy và ràng buộc
 nhóm). `service-workflow-catalog` không phụ thuộc `service-config`; nguồn workflow `project` và plugin snapshot đi qua
@@ -115,7 +116,7 @@ Chọn: **6 000 cố định + tách 4 package** (Owner, 2026-12-15).
 - Lõi có chỗ cho toàn bộ phần lõi của Phase 2 mà không phải dời guard hay lùi AC; phần cài đặt không cần transaction của
   lõi ra package dịch vụ, mỗi package có chủ và trần riêng.
 - Repo thêm 4 package (tổng 10 package dịch vụ cùng `service-memory`), thêm `package.json` / `tsconfig.json`, quy tắc
-  `services-dag` và `CODEOWNERS` cho từng package. Mỗi package tạo trong PR đầu tiên của luồng dùng nó.
+  `services-dag` và `CODEOWNERS` cho từng package. Cả bốn khung tạo trong một PR của luồng N-b (T-06-44).
 - Hai PR plan G3 (#147, #148) sửa khoảng 20 task theo vị trí mới (phương án C của F14, b của F09, B của F13, plugin
   snapshot và đọc `.aidev/` sang `service-config`).
 - Sau khi PR tách (#151) cùng PR tài liệu bước 7 (#146) merge, PR của ADR này cập nhật:
