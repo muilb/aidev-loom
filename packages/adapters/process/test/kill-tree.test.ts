@@ -18,6 +18,12 @@ async function runChain(mode: string, treeKill: 'job-object' | 'taskkill', deadW
   const done = runner.run({ command: process.execPath, args: [CHAIN, '3', pidfile, mode], cwd: dir, timeoutMs: 60_000, signal: ac.signal });
   const pids = await waitPids(pidfile, 4);
   leftovers.push(...pids);
+  // mode `orphan`: tầng giữa (pid thứ hai trong file) tự thoát sau 200 ms. Chờ nó chết rồi mới abort: abort sớm hơn thì
+  // cây còn nguyên, `taskkill /T` giết hết và trường hợp "cháu mất cha" không được kiểm (test đỏ trên máy chạy nhanh).
+  if (mode === 'orphan') {
+    const mid = pids[1];
+    if (mid === undefined || (await waitDead([mid], 5_000)) < 0) throw new Error(`tầng giữa chưa thoát: ${pids.join(',')}`);
+  }
   const t0 = Date.now();
   ac.abort();
   const result = await done;
