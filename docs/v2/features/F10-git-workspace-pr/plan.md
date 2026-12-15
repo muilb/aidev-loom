@@ -1,0 +1,118 @@
+# F10 — Workspace git, commit, PR: plan Phase 2
+
+> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+
+F10 thuộc trọn Phase 2 (spec không có dòng "Theo phase"): R1–R10 và AC-10-01 … AC-10-19
+([spec §7](spec.md#7-tiêu-chí-chấp-nhận)). Luồng **B** (kế hoạch Phase 2 §6): worktree, fetch `origin/<base>`, namespace
+branch, danh tính + trailer, push đúng `checkedSha`, `git.commit`, `git.pr`, LFS / submodule, khoá repo INV-19. INV giao
+cho F10: INV-19; INV-06 và INV-08 phần push / PR (phần policy / `checkedSha` ở F08). E2E `git.pr` dùng remote bare cục bộ +
+`gh` giả, không cần mạng (Q8).
+
+Nhiều dev trên một repo (README §5, kế hoạch §3), phần thuộc F10: base `origin/<base>` sau fetch (gộp fetch), namespace
+`aidev/<user>/…` và chống trùng `seq` giữa hai bản app, danh tính dev + trailer, LFS / submodule, chỉ push / dọn trong
+namespace của mình. Phần F12: hiện / đổi namespace (R3c), badge base cũ / thiếu danh tính (R22), tab Repo lớn (R3d), ràng
+buộc nhóm (R2c); phần F02: tuỳ chọn "base local" (R7); phần F03: header branch / "base có thể cũ", nút Fork.
+
+## 1. Module chạm tới
+
+| Module | Việc | Mức dự kiến |
+|---|---|---|
+| `contracts` (N-b) | `WorkspaceInfo` (= `sessions.workspace_json`, F10 §6), `BaseStatus`, mở rộng `Workspace` (fetch / resolve base, tên branch, commit có danh tính + trailer, base status, PR, dọn dẹp), lý do `WorkspaceErrorReason` mới; `with` của `git.commit` (`message`) và `git.pr` (rỗng, `.strict()`); output `git.commit` (`{sha, empty}`) / `git.pr` (`{kind, url?, pushedSha, baseStatus?}`); payload event `workspace_created`, `pushed`, `pr_created`, `base_conflict`; `session.fork` (nếu chưa có); API dọn dẹp (Q-F10-2) | 2 |
+| `adapters/git` | tên branch + namespace + chống trùng (R1); fetch base có gộp 60 s, timeout 120 s, trong khoá repo (R1c); worktree đủ (R1, R1d, R1e: LFS bắt buộc, submodule có timeout, `realpath.native` R10); commit (R4: danh tính, trailer, `--no-verify`, `baseSha` là tổ tiên HEAD); push + PR (R5, R6, R7: chỉ `refs/heads/aidev/<user>/`, không force, non-ff → lỗi kèm gợi ý, `gh` / compare / local); `merge-tree` base status (R5b); dọn worktree / branch remote trong namespace (R9) | 1 |
+| `kernel` (lõi) | vòng đời workspace: tạo worktree khi session `running` lần đầu, ghi `workspace_json` + event `workspace_created` cùng transaction; gọi cổng tiền kiểm khi tạo session; `GitGateway` trong `StepContext` (commit kèm agent đã ghi file, dữ liệu mục nguồn gốc PR, base status); `session.fork` (R8) | 2 |
+| `services/project` | tiền kiểm F10 khi tạo session, bổ sung cho cổng tạo session của F12 (danh tính do cổng đó kiểm): namespace, `git lfs`, base / fetch → `config_error` / `workspace_error`; gọi lại tin cậy (F12 R2b) sau mỗi lần fetch; lệnh dọn worktree / branch remote (R9) | 2 |
+| `steps/git-commit`, `steps/git-pr` | message theo template, `head_before` / `head_after`; `git.pr`: HEAD == `checkedSha` (INV-06), base status + event `base_conflict` + mục "Xung đột với base", mục nguồn gốc (R6), push đúng sha + PR | 1 |
+| `engine-host` | nối adapter (`RepoMutex` dùng chung, `gh` resolve tuyệt đối, thư mục `<AIDEV_HOME>/worktrees/`) vào runtime | 2 |
+
+Dùng chung: migration 003 (T-06-08) thêm cột `sessions.workspace_json`; snapshot (T-06-13) ghi `teamConfigSha`; runner
+(T-06-11). Cổng INV-08 (`git.pr` chỉ nhận `checkedSha` từ `policy` passed ngay trước) ở T-08-08. Namespace do dev đổi lưu ở
+project (T-12-14); trường base của `session.create` (T-02-05, T-02-06).
+
+## 2. Interface (rút gọn)
+
+```ts
+// contracts — sessions.workspace_json (F10 §6)
+interface WorkspaceInfo {
+  path: string; branch: string; baseSha: string; baseBranch: string; baseRef: string;   // 'origin/<b>' | '<b>'
+  fetchedAt?: number; fetchStale?: boolean; teamConfigSha?: string; sparse?: string[]; lfs: boolean; submodules: boolean;
+}
+interface BaseStatus { aheadBy: number; conflicts: string[] }
+
+// contracts/process.ts — mở rộng Workspace (cài đặt ở adapters/git)
+interface Workspace /* phần thêm */ {
+  resolveBase(req: { repo: string; baseBranch: string; mode: 'remote' | 'local' | { forkSha: string } }):
+    Promise<{ baseSha: string; baseRef: string; fetchedAt?: number; stale: boolean }>;      // gộp fetch 60 s (R1c)
+  branchName(req: { repo: string; user: string; seq: number; title: string; workflowId: string }): Promise<string>;  // R1, -2, -3…
+  commit(req: { worktree: string; message: string; identity: GitIdentity; trailers: Trailer[]; baseSha: string;
+                sign: boolean; signal?: AbortSignalLike }): Promise<{ sha: string | null }>;   // R4
+  baseStatus(req: { worktree: string; baseRef: string; baseSha: string; sha: string }): Promise<BaseStatus | null>;  // R5b
+  createPr(req: { worktree: string; branch: string; baseBranch: string; body: string; user: string }):
+    Promise<{ kind: 'pr' | 'compare' | 'local'; url?: string }>;                              // R6
+}
+// pushChecked (đã có từ S6) thêm: chỉ refs/heads/aidev/<user>/…, non-ff → `non_fast_forward` (R5, R7)
+
+// kernel — StepContext.git (02 §4)
+interface GitGateway {
+  commit(message: string): Promise<{ sha: string | null }>;  // danh tính + trailer Aidev-Session / Aidev-Workflow / AI-Agent
+  baseStatus(): Promise<BaseStatus | null>;
+  pushAndPr(): Promise<GitPrOutput>;                          // checkedSha chỉ từ policy passed ngay trước (T-08-08)
+}
+```
+
+## 3. Dữ liệu / migration
+
+- Không migration riêng. Cột `sessions.workspace_json` (F10 §6) xin đưa vào migration 003 (T-06-08, "cột mới của bảng cũ").
+- `step_runs.head_before` / `head_after` (đã có) cho `git.commit`; `step_runs.output_json` của `git.pr` theo F10 §6.
+- Trailer `AI-Agent` lấy từ `agent_turns` của các step run có ghi file kể từ commit trước (provider / model); `Aidev-Workflow`
+  dùng 8 ký tự đầu hash snapshot.
+- Mục nguồn gốc PR đọc từ dữ liệu sẵn có: `step_runs` (check, `checkedSha`), `approvals` / event `policy_override`, `findings`
+  `dismissed` kèm lý do, `decisions`, snapshot (provider / model từng vai trò); verdict review và commit memory thêm vào khi
+  F07 / F15 có (Phase 3).
+
+## 4. Ngân sách LOC
+
+- **Lõi `kernel`: khoảng 230 dòng** — vòng đời workspace + gọi tiền kiểm (≈ 90), `GitGateway` (commit, nguồn gốc PR, base
+  status; ≈ 90), `session.fork` (≈ 50). Tiền kiểm và dọn dẹp đặt ở `service-project`, fetch / gộp fetch ở adapter để giảm phần
+  lõi. Tổng của F08 + F09 + F10 xem Q-F09-1.
+- `service-project`: khoảng 150 dòng (tiền kiểm 60, gọi lại tin cậy sau fetch 10, dọn dẹp 80) — cộng phần F08 và F12 Phase 2,
+  xem rủi ro trần 1 200.
+- `adapters/git`: khoảng 900 dòng mới, chia file ≤ 400 dòng (`branch.ts`, `fetch.ts`, `commit.ts`, `push.ts`, `pr.ts`,
+  `base-status.ts`, `cleanup.ts`).
+- `steps`: `git.commit` ≈ 60, `git.pr` ≈ 200.
+
+## 5. Test
+
+- Adapter (git thật trong thư mục tạm + remote bare cục bộ): slug / namespace / hậu tố (AC-10-10, 13, 14), fetch gộp và fetch
+  lỗi (AC-10-18), base `origin` / local (AC-10-15), danh tính + trailer (AC-10-16), `reset --hard` (AC-10-04), `.lock` giả
+  (AC-10-11), push tới `main` / namespace khác bị từ chối kể cả gọi trực tiếp (AC-10-07, 14), hook `pre-push` giả (AC-10-01),
+  không remote → `local` (AC-10-06), LFS (AC-10-17), `merge-tree` (AC-10-12), dọn chỉ trong namespace (AC-10-19).
+- `gh` giả (Q8): script Node trong fixture (kèm `.cmd` trên Windows) ghi lại đối số + stdin, trả URL PR; có / không có label
+  `aidev`, chưa đăng nhập → compare.
+- Kịch bản engine (`engine-host/test`, `provider-fake`): `commit → check → policy → pr` tới remote bare (AC-10-02, 03, 12),
+  fork (AC-10-08); song song + nhiều dev theo 02 §17: 4 session × 5 commit + push, chạy lặp 20 lần, `git fsck` sạch
+  (AC-10-09, INV-19), hai `AIDEV_HOME` cùng `seq` (AC-10-13).
+- Windows: AC-10-05 (khoảng trắng + Unicode + TEMP 8.3) chạy trong CI `windows-latest`; ổ đĩa của runner có thể tắt tên 8.3
+  (test tự `skip` có lý do như `paths.test.ts`), nên thêm một task `local` chạy trên máy Windows của Owner và ghi kết quả.
+
+## 6. Rủi ro
+
+| Rủi ro | Giảm thiểu |
+|---|---|
+| Bộ test song song chậm / chập chờn (20 lần) | Cấu hình `vitest.slow` sẵn có của `adapters/git`; chạy trong CI riêng, cách ly kèm issue nếu chập chờn (03 §5) |
+| Fetch giữ khoá repo lâu | Chỉ branch base, `--no-tags`, timeout 120 s, gộp 60 s (02 §14.1) |
+| `gh` khác phiên bản / chưa đăng nhập | Chỉ dùng `gh pr create`, `gh label list`, `gh api user`; lỗi → compare link, không fail PR |
+| Push nhầm branch người khác | Kiểm namespace trong adapter (R7), test gọi trực tiếp (AC-10-07, 14); không bao giờ force |
+| LFS im lặng không đẩy | Thứ tự `lfs push` trước ref (ADR-006), test clone mới lấy nội dung thật (AC-10-17) |
+| `service-project` chạm trần 1 200 cùng F08, F12 | Phiên điều phối cộng dự kiến; dọn dẹp có thể dời sang `engine-host` nếu vượt |
+
+## 7. Câu hỏi mở cho Owner
+
+- **Q-F10-1** — Thời điểm fetch và chốt base: F10 R1 ghi "tạo worktree khi session chuyển `running` lần đầu … base mặc
+  định `origin/<baseBranch>` ngay sau khi fetch", còn 02 §3.9 / §3.10 coi commit base là commit cấu hình và snapshot được băm
+  **lúc tạo session**. Đề xuất: fetch (có gộp 60 s) và chốt `baseSha` lúc tạo session, snapshot đọc `.aidev/` từ `baseSha`;
+  worktree tạo khi `running` lần đầu từ `baseSha` đã chốt. T-10-08 chờ câu trả lời.
+- **Q-F10-2** — Dọn worktree và dọn branch trên remote (F10 R9, F12 R3d) chưa có tên lệnh ở 02 §11 / F12 §6. Đề xuất
+  `project.cleanupWorktrees({projectId, olderThanDays, dryRun})`, `project.remoteBranches({projectId})`,
+  `project.deleteRemoteBranches({projectId, branches})`; hoặc để plan F12 đặt tên (T-12-32).
+- **Q-F10-3** — R4 "không gpg trừ khi project bật" nhưng F12 chưa có cài đặt nào bật ký commit. Đề xuất Phase 2 luôn
+  `--no-gpg-sign`, thêm cài đặt khi có yêu cầu (ghi `ideas.md`).
