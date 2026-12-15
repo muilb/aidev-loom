@@ -47,29 +47,29 @@ describe('size-check', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('bảng trần theo ADR-013 §4', () => {
+  it('bảng trần theo ADR-014 §4', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
-      'packages/kernel': 4000,
-      'packages/services/project': 1200,
-      'packages/services/views': 1000,
-      'packages/services/agents': 700,
-      'packages/services/workflow-catalog': 600,
+      'packages/kernel': 6000,
+      'packages/services/project': 1600,
+      'packages/services/views': 1400,
+      'packages/services/agents': 1000,
+      'packages/services/workflow-catalog': 1000,
       'packages/services/diagnostics': 600,
       'packages/services/settings': 500,
       'packages/services/memory': 2000,
     });
   });
 
-  it('vượt trần một package là lỗi, thông báo trỏ tới ADR-013', () => {
+  it('vượt trần một package là lỗi, thông báo trỏ tới ADR-014', () => {
     const r0 = path.join(tmp, 'over-cap');
     write('over-cap/packages/services/settings/src/a.ts', 'x\n'.repeat(501));
-    write('over-cap/packages/kernel/src/a.ts', 'x\n'.repeat(4000));
+    write('over-cap/packages/kernel/src/a.ts', 'x\n'.repeat(6000));
     const r = measure(r0);
     expect(r.errors).toHaveLength(1);
     expect(r.errors[0]).toContain('packages/services/settings 501 > 500');
-    expect(r.errors[0]).toContain('ADR-013');
+    expect(r.errors[0]).toContain('ADR-014');
     write('over-cap/packages/kernel/src/b.ts', 'x\n');
-    expect(measure(r0).errors.some((e) => e.includes('packages/kernel 4001 > 4000') && e.includes('ADR-013'))).toBe(true);
+    expect(measure(r0).errors.some((e) => e.includes('packages/kernel 6001 > 6000') && e.includes('ADR-014'))).toBe(true);
   });
 
   it('thư mục dưới packages/services/ không có trong bảng là lỗi', () => {
@@ -83,13 +83,13 @@ describe('size-check', () => {
 
   it('đạt 90 % trần thì cảnh báo, không fail', () => {
     const r0 = path.join(tmp, 'warn-cap');
-    write('warn-cap/packages/services/agents/src/a.ts', 'x\n'.repeat(629));
+    write('warn-cap/packages/services/agents/src/a.ts', 'x\n'.repeat(899));
     expect(measure(r0).warnings).toEqual([]);
-    write('warn-cap/packages/services/agents/src/b.ts', 'x\n'); // 630 = 90 % của 700
+    write('warn-cap/packages/services/agents/src/b.ts', 'x\n'); // 900 = 90 % của 1 000
     const r = measure(r0);
     expect(r.errors).toEqual([]);
     expect(r.warnings).toHaveLength(1);
-    expect(r.warnings[0]).toContain('packages/services/agents 630 / 700');
+    expect(r.warnings[0]).toContain('packages/services/agents 900 / 1000');
   });
 
   it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1 MB là lỗi (01 §3.2)', () => {
