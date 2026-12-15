@@ -105,7 +105,9 @@ Luồng N-b làm trong `contracts` Phase 2; F16 không tạo task contracts riê
 
 - `UiSettingsSchema` thêm `memory: { projectId: Id | null }`, `audit: { projectId: Id | null }` và khoá `projectId` trong
   `workflows` (khuôn chung với F05: `null` = theo project đang chọn). Khoá khác của từng màn do plan F05, F13, F15 bổ sung.
-- `session.pause({sessionId, reason?: 'user' | 'app_quit'})` (02 §11 đã ghi `session.pause`; F03 R1). `SessionNode` và
+- `session.pause({sessionId, reason?: 'user' | 'app_quit'})` (02 §11 đã ghi `session.pause`; F03 R1): `running` → `paused`
+  ở ranh giới bước; `queued` → `paused` ngay (F16 R18), rời hàng đợi scheduler. Bảng chuyển trạng thái 02 §1 hiện chưa có
+  `queued → paused`, nên cần sửa 02 §1 (câu hỏi mở 4 của PR #147). Engine làm ở T-03-06 (PR #148), cùng một hợp đồng. `SessionNode` và
   `SessionDetail` thêm `pauseReason: 'user' | 'app_quit' | null` để banner R20 nhận ra session `paused` do thoát app mà
   không gọi `session.get` từng session. Câu hỏi mở 3.
 - `ApprovalSummarySchema` thêm `projectId: Id | null` và `sessionTitle` (dòng của màn Cần bạn, R6); `approvals.pending`
@@ -126,8 +128,9 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
 - Desktop (`apps/desktop/src/main/**`, mức 2): đề xuất cũng thuộc `U1` vì bảng §6 không có luồng desktop (câu hỏi mở 1).
 - Code và E2E chạy trên CI `windows-latest` là `duet`. Hành vi chỉ kiểm được thật trên Windows (overlay taskbar, khay,
   thoát app với tiến trình con thật, Codex chưa đăng nhập trên máy thật) thành task `local`, phụ thuộc task code.
-- AC-16-12 (khay, `lifecycle.e2e.ts`) đang chập chờn trên CI (kế hoạch §10.3). Các E2E mới của AC-16-13, 15 sửa cùng file,
-  nên thêm task `local` ổn định test khay và cho hai task E2E đó phụ thuộc vào nó.
+- AC-16-12 (khay, `lifecycle.e2e.ts`) đang chập chờn trên CI (kế hoạch §10.3). Các E2E mới của AC-16-13, 15 sửa cùng file.
+  Agent local đã sửa test này ở PR #150 (gắn T-16-10, chưa merge), nên không thêm task; T-16-28, T-16-29 ghi phụ thuộc
+  "PR #150" và chỉ bắt đầu khi PR đó merge (xem §10).
 
 ### 8. Chiến lược test
 
@@ -148,7 +151,7 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| AC-16-12 (khay) chập chờn trên CI, cùng file với E2E mới | Agent local đã sửa test ở PR #150 (gắn T-16-10, ngoài bảng Phase 2), nên không có task riêng; mã T-16-27 bỏ trống. T-16-28, T-16-29 bắt đầu sau khi PR #150 merge |
+| AC-16-12 (khay) chập chờn trên CI, cùng file với E2E mới | Agent local đã sửa test ở PR #150 (gắn T-16-10, ngoài bảng Phase 2), nên không có task riêng; mã T-16-27 bỏ trống. T-16-28, T-16-29 ghi phụ thuộc "PR #150" và bắt đầu sau khi PR #150 merge |
 | Test huỷ cây tiến trình ở `adapters/process` từng đỏ trên CI (kế hoạch §10.3); AC-16-14 dựa vào nó | AC-16-14 E2E chỉ chạy sau khi task của F08 về huỷ cây tiến trình xanh ổn định; chạy lại trên máy Owner (T-16-31) |
 | Hộp thoại gốc của Windows không cập nhật được số "Đang chờ N bước" | Hiện số lúc bắt đầu, đóng hộp bằng `AbortSignal` khi xong; Owner chọn phương án (câu hỏi mở 4) |
 | U1 chạy trên engine giả trong khi engine pause / approval chưa có | Hợp đồng chốt ở M0; E2E với engine thật để ở làn 2 |

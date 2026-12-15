@@ -148,14 +148,14 @@ Cần thêm:
     vệ mặc định (02 §8): hằng số trong `contracts` hoặc trường của `isolation.status`.
 
 ### 6. Số dòng dự kiến thêm vào lõi `kernel`
-Khoảng **200 dòng** (ước lượng 150–250, không tính test):
+Khoảng **185 dòng** (ước lượng 140–235, không tính test). Decider đọc `decisions.shadow` tính ở T-14-05 (plan F14), không
+tính lại ở đây:
 
 | Việc | Task | Dòng |
 |---|---|---|
 | Port `ProjectGate`, gọi trong `session.create`, map lỗi | T-12-18 | ~30 |
 | Snapshot ràng buộc nhóm đã áp + `teamConfigSha` | T-12-16 | ~15 |
 | Snapshot định nghĩa vai trò tuỳ chỉnh | T-12-20 | ~15 |
-| Decider đọc `decisions.shadow` của project | T-12-23 | ~15 |
 | Hàng FIFO theo provider `maxConcurrent`, đếm `waiting` | T-12-24 | ~80 |
 | Budget workflow so với trần đang đặt | T-12-25 | ~15 |
 | `dryRunToolGuard` (dùng lại chuỗi guard, export) | T-12-26 | ~35 |
@@ -168,7 +168,7 @@ khoảng 200, dưới trần 500.
 
 | Luồng | Task | Lý do |
 |---|---|---|
-| `C` (sóng 2a) | T-12-14 … T-12-18 | Kế hoạch §6: tin cậy lại INV-21 phía engine, package `project`; ràng buộc nhóm và `guards.yaml` là loại ràng buộc như `policy.yaml` của F08; cổng tạo session cần check của F08 |
+| `C` (sóng 2a) | T-12-14 … T-12-18, T-12-44 | Kế hoạch §6: tin cậy lại INV-21 phía engine, package `project`; ràng buộc nhóm và `guards.yaml` là loại ràng buộc như `policy.yaml` của F08; cổng tạo session cần check của F08 |
 | `A` (sóng 2a) | T-12-24, T-12-25, T-12-26 | Hàng theo provider, budget, chuỗi guard nằm trong lõi (runner, scheduler, guard); guard script là F06 Phase 2 của luồng A |
 | `F` (sóng 2b) | T-12-19, T-12-20, T-12-21 | Package `agents`, Codex |
 | `E` (sóng 2b) | T-12-22, T-12-23, T-12-43 | Jev: cài đặt, khoá, shadow theo project |
@@ -195,7 +195,7 @@ không có hai luồng cùng sửa một package một lúc.
 
 ### 9. Rủi ro
 - `service-project` có thể vượt trần 1 200 dòng (ADR-013 §4) vì F12 thêm khoảng 600 dòng và F08 / F10 có thể thêm nữa.
-  Giảm thiểu: đo `pnpm size` sau T-12-16; chạm 90 % thì trình Owner trước khi viết tiếp (Q5).
+  Giảm thiểu: đo `pnpm size` sau T-12-16 và T-12-44; chạm 90 % thì trình Owner trước khi viết tiếp (Q5).
 - Nhiều phụ thuộc chéo (F06, F08, F10, F13, F14, F15, F05): task UI dễ chờ. Giảm thiểu: UI chạy trên engine giả của
   `apps/ui` khi contract M0 đã có (Q6).
 - File UI có `guard` / `policy` trong đường dẫn lên mức 2 (`scripts/risk-level/rules.ts`): T-12-30, T-12-38 tính mức 2.

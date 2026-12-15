@@ -73,8 +73,8 @@ Luồng N-b làm trong `contracts` Phase 2; F05 không tạo task contracts riê
 
 - DSL Phase 2 trong `WorkflowSchema` (02 §3): bước `check`, `approval`, `input`, `git.commit`, `git.pr`, `policy`…, trường
   `when`, `on_fail` (`stop` | `continue` | `{goto, max_attempts, feedback}`), `policy` cấp workflow.
-- Hàm thuần chèn bước tự động (đề xuất tên `expandAutoSteps(workflow)`): chèn `policy` ngay trước `git.pr`, đánh dấu bước
-  tự chèn. Runner (luồng A) và `workflow.preview` cùng dùng. Câu hỏi mở 3.
+- Hàm chèn bước tự động (chèn `policy` ngay trước `git.pr`, đánh dấu bước tự chèn) do T-08-08 (PR #148) viết trong lõi
+  khi dựng snapshot; lõi export qua API công khai `@aidev/kernel`, `workflow.preview` gọi cùng hàm đó, không viết lại.
 - `WorkflowPreviewSchema.steps[]` thêm `when: string | null` (chuỗi điều kiện như trong YAML) và
   `onFail: 'stop' | 'continue' | { goto: StepId; maxAttempts: number; feedback: 'findings' | 'none' }`. `auto` (đã có) =
   bước tự chèn.
@@ -91,19 +91,19 @@ Luồng N-b làm trong `contracts` Phase 2; F05 không tạo task contracts riê
 
 **0.** Phần engine của F05 nằm ở `service-workflow-catalog` (hiện 221 dòng, trần 600 theo ADR-013 §4): dự kiến thêm
 khoảng 250 dòng, còn khoảng 130 dòng cho Phase 3 (editor, validate, lưu cần plan lại hoặc ADR). Hàm chèn bước tự động
-tính vào `contracts` (hoặc vào lõi nếu luồng A đặt ở đó, khi đó số dòng thuộc plan của luồng A).
+nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 
 ## 7. Luồng và môi trường
 
 - **UI** (`screens/workflows/**`, `f05.json`): luồng `U2`, sóng 2b, viết trên engine giả trước, nối engine thật ở M2.
-- **Engine** (`service-workflow-catalog`, nối ở `engine-host`): luồng `U2`. Lý do: F05 thuộc sóng 2b theo bảng §6 (dòng
+- **Engine** (`service-workflow-catalog`, nối ở `engine-host`): luồng `U2`, bắt đầu sau khi các task của luồng A trong cùng
+  package merge (T-02-07, T-06-26, T-06-33 của PR #148), để hai luồng không sửa package này cùng lúc (câu hỏi mở 6 của PR #147). Lý do: F05 thuộc sóng 2b theo bảng §6 (dòng
   `U2` ghi "F05 R1, R5"); `service-workflow-catalog` là package riêng, không nằm trong thư mục của luồng A; luồng A đang
   là đường găng tới M1 (runner, F06, `implement.yaml`), thêm việc F05 làm chậm M1. F05 chỉ cần từ luồng A hai thứ có
-  sau M0 / M1: hàm chèn bước tự động và `implement.yaml`.
+  sau M0 / M1: hàm chèn bước tự động (T-08-08, luồng C) và `implement.yaml` (T-06-35).
 - **Adapter git** (`config-read.ts`): luồng `B` (chủ `packages/adapters/git/**`), việc nhỏ, không phụ thuộc phần khác của
   F05, làm được ngay trong sóng 2a.
-- **Ảnh chuẩn E2E**: Duet chạy `e2e.yml` với `update_screenshots` trên nhánh của PR; agent local tải artifact
-  `e2e-screenshot-baselines` và commit ảnh (kế hoạch §10.3).
+- **Ảnh chuẩn E2E**: Ảnh chuẩn đổi thì thread Duet của chính task chạy `e2e.yml` với `update_screenshots` trên nhánh PR của task, tải artifact `e2e-screenshot-baselines`, xem từng ảnh VI/JA (không chữ tràn / cắt, JA không ra ô vuông) rồi commit vào cùng PR (cách làm ảnh chuẩn chung, câu hỏi mở 10 của PR #147). Không có task `local` riêng.
 - Không task nào cần tài khoản Claude / Codex / Jev thật.
 
 ## 8. Chiến lược test
@@ -124,7 +124,7 @@ tính vào `contracts` (hoặc vào lõi nếu luồng A đặt ở đó, khi đ
 | Rủi ro | Giảm thiểu |
 |---|---|
 | Preview lệch runner (hai nơi tự chèn `policy`) | Một hàm chèn dùng chung (mục 5), test so preview với bước runner tạo ra |
-| PR UI đổi màn Workflows làm `phase1-exit.e2e.ts` đỏ (ảnh chuẩn cũ là trang giữ chỗ) | Chỉ T-05-04 đổi giao diện mặc định của màn (chưa chọn workflow); ảnh chuẩn sinh lại và commit **vào PR đó** trước khi merge (T-05-07). T-05-05 không đổi giao diện lúc chưa chọn workflow |
+| PR UI đổi màn Workflows làm `phase1-exit.e2e.ts` đỏ (ảnh chuẩn cũ là trang giữ chỗ) | Chỉ T-05-04 đổi giao diện mặc định của màn (chưa chọn workflow); ảnh chuẩn sinh lại và commit **vào PR đó** trước khi merge (cách chung ở mục 7). T-05-05 không đổi giao diện lúc chưa chọn workflow |
 | `scripts/risk-level` xếp mọi đường dẫn có chữ `policy` vào mức 2 (`rules.ts`) | Không đặt tên file / thư mục UI có chữ `policy` (ví dụ dùng `auto-step`) |
 | Project chưa fetch hoặc không có remote | Dùng commit cấu hình theo 02 §3.9 (HEAD base local khi không có remote); đọc lỗi → nhóm project báo lỗi, built-in vẫn hiện |
 | Ngân sách `service-workflow-catalog` (600) chật cho Phase 3 | Ghi số dự kiến (mục 6); `size-check` cảnh báo ở 90 %, plan Phase 3 xử lý |
@@ -136,13 +136,12 @@ tính vào `contracts` (hoặc vào lõi nếu luồng A đặt ở đó, khi đ
    nguồn `user` chỉ đọc (`<AIDEV_HOME>/workflows/`, khoảng 80 dòng) và dòng "Theo phase" đổi thành `Phase 2: AC 08, 09, 15`.
 2. **Màn Workflows khi chưa có project nào**: F16 R5 ghi "các màn theo project hiện trang trống có nút Thêm project", còn
    AC-05-15 cần danh sách built-in. Đề xuất: vẫn hiện nhóm built-in, nhóm project thay bằng dòng có nút "Thêm project".
-3. **Nơi đặt hàm chèn bước tự động**: đề xuất hàm thuần trong `contracts` (như hàm validate dùng chung của AC-05-06), luồng
-   N-b làm ở M0; phương án khác: luồng A viết trong lõi và export qua `@aidev/kernel`.
+3. **Nơi đặt hàm chèn bước tự động** (đã đóng): theo T-08-08 của PR #148, hàm nằm trong lõi; F05 chỉ gọi qua API công khai.
 4. **`workflow.list` trả cả dòng bị che** bằng `includeShadowed` (đề xuất), để F02 không đổi; phương án khác: luôn trả cả hai
    dòng và F02 lọc theo `effective`.
 5. **File workflow project bị bỏ qua** (sai schema, major lạ; 02 §3.9b ghi UI hiện "cần aidev hỗ trợ …"): đề xuất hiện một
    dòng cảnh báo trong nhóm project ở Phase 2 (`skipped`); không có AC Phase 2 riêng. Hoặc để Phase 3 cùng validate.
 6. **Nhãn "ghi đè" project – built-in** thuộc R1 nhưng AC-05-15 không nhắc; test gắn với AC-05-15. Owner đồng ý?
 7. **Luồng của phần engine**: đề xuất `U2` (lý do ở mục 7); phương án khác: luồng A.
-8. **Ảnh chuẩn**: agent local commit ảnh chuẩn vào nhánh PR của Duet (T-05-04) trước khi merge, hay mở PR riêng merge ngay
-   sau (e2e trên `main` đỏ trong khoảng giữa)? Đề xuất: commit vào nhánh PR.
+8. **Ảnh chuẩn**: theo cách chung của PR #147 (câu hỏi mở 10): thread Duet của T-05-04 tự sinh và commit ảnh chuẩn vào
+   cùng PR.

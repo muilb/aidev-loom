@@ -93,7 +93,8 @@ interface ShellBridge {
 
 ### 7. Số dòng dự kiến thêm vào lõi `kernel`
 **0 dòng.** Phần engine của F01 nằm ở `service-views` (mức 1) và UI. Nếu Owner chọn phương án (a) ở Q2 (topic
-`sessions` mang `branch` / `prUrl` từ lõi), khoảng 20 dòng lõi được tính vào plan F10 (luồng B), không vào F01.
+`sessions` mang `branch` / `prUrl` từ lõi), khoảng 20 dòng lõi tính vào F01: làm trong T-01-09 (luồng B), task đó lên mức 2. Plan F10 (PR #148) không tính
+phần này.
 
 ### 8. Chiến lược test
 - `service-views` (Vitest, DB tạm, dữ liệu `parent_id` dựng sẵn): cha có 3 con, 1 con `waiting(approval)` →
@@ -135,7 +136,7 @@ interface ShellBridge {
   test này. E2E với fanout thật thêm khi làm F11.
 - **Q2. `branch` / `prUrl` trên topic `sessions`.** Event `session_upsert` của lõi không mang hai trường này, nên cây đang
   mở không biết khi session vừa có branch hay PR. Phương án: (a) `publishSession` của lõi điền hai trường từ cùng nguồn
-  với `session.tree` (khoảng 20 dòng lõi, làm trong task F10 của luồng B); (b) UI giữ giá trị cũ và gọi lại `session.tree`
+  với `session.tree` (khoảng 20 dòng lõi, làm trong T-01-09 của luồng B, tính vào F01); (b) UI giữ giá trị cũ và gọi lại `session.tree`
   khi một session chuyển sang trạng thái cuối; (c) UI hỏi `session.get` khi mở menu. Đề xuất (a): một nguồn sự thật,
   không thêm lượt gọi.
 - **Q3. Badge ⚠ cập nhật realtime.** Không có topic mang `health`. Đề xuất: Phase 2 chưa thêm topic; cây tải lại sau

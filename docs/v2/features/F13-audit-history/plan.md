@@ -92,7 +92,7 @@ AC-13-11, AC-13-15 khỏi lõi. Không làm mặc định.
 | `scripts/size-check.ts`, `.dependency-cruiser.cjs`, `CODEOWNERS` | trần `service-audit`, quy tắc `services-dag` cho `service-audit` (T-13-01, theo ADR mới) |
 | `apps/ui/src/screens/audit/**` | màn Audit: lọc + danh sách, xác minh, xuất, báo cáo usage, điều hướng tới session và thẻ quyết định |
 | `apps/ui/src/locales/{vi,ja}/f13.json`, `docs/glossary.md` | namespace riêng của F13; thuật ngữ mới thêm vào bảng thuật ngữ trong cùng PR |
-| `apps/desktop/e2e/` | E2E màn Audit; ảnh chuẩn `vi-audit.png`, `ja-audit.png` sinh lại trên runner Windows (T-13-20, `local`) |
+| `apps/desktop/e2e/` | E2E màn Audit; ảnh chuẩn `vi-audit.png`, `ja-audit.png` sinh lại trên runner Windows trong PR của T-13-15 (cách chung, câu hỏi mở 10 của PR #147) |
 
 ## 4. Interface mới (rút gọn)
 
@@ -201,7 +201,7 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 | Read model `service-views` | AC-13-04: lọc `policy_override` trong tháng → đúng các lần, kèm lý do; phân trang không trùng, không sót. AC-13-05: tổng theo project khớp `SUM` trên `agent_turns`. AC-13-14: lượt Codex có `cost_usd_estimate = NULL` → `costUsd` không cộng lượt đó, `turnsWithoutCost` đúng. Jev và Memory chạy trên dữ liệu giả (không cần tài khoản thật) |
 | Hồi quy R1 | T-13-12 (danh sách đóng, payload, 8 KB), T-13-13 (INV-16) |
 | UI (Vitest + Testing Library, engine giả) | lọc, "Tải thêm", tiến độ và Huỷ, ba dạng kết quả verify, "—" và "chưa gồm N lượt", nhãn "ước lượng"; `i18n-check` cho `f13` |
-| E2E bản đóng gói | T-13-19 trên runner `windows-latest`; ảnh chuẩn màn Audit của `phase1-exit.e2e.ts` sinh lại (T-13-20) |
+| E2E bản đóng gói | T-13-19 trên runner `windows-latest`; ảnh chuẩn màn Audit của `phase1-exit.e2e.ts` sinh lại trong PR của T-13-15 |
 
 **Đo bộ nhớ (AC-13-03, AC-13-12).** Test chạy trong suite Vitest thường: ở job `gates` của CI (`windows-latest`,
 `pnpm test:coverage`) và trên Linux khi luồng chạy ở Duet. Không sửa cấu hình Vitest hay CI:
