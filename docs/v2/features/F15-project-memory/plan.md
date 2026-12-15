@@ -128,9 +128,8 @@ interface MemoryTreeReader {
   ngoài `@aidev/contracts`, `@aidev/kernel`: **không** package dịch vụ nào (thông tin project và cấu hình đọc qua cổng của
   lõi); npm: `yaml` (đã có trong repo, cùng bản `2.8.1`, để parse frontmatter và `.aidev/memory.yaml`) — thêm vào danh
   sách dependency của T-06-09. Glob cho `paths` tự cài (tập con `*`, `**`, `?`), không thêm thư viện.
-- **Q1-F15-2** — Chat có project nhận memory `lean` (R14, R33) ngay Phase 2? Không có AC Phase 2 nào cho chat và F04 Phase 2
-  chỉ có AC-04-06, 07. Đề xuất: Phase 2 chỉ bật cho bước `agent` của workflow; chat bật ở Phase 3, để không đổi hành vi chat
-  đã nghiệm thu ở Phase 1.
+- **Q1-F15-2 (đã chốt)** — Chat có project nhận memory `lean` (R14, R33) ngay Phase 2? **Owner chốt 2026-12-15:** Phase 2
+  chỉ bật memory cho bước `agent` của workflow; memory cho chat dời sang Phase 3 (phiên spec sửa dòng R10 của F04 cho khớp).
 - **Q1-F15-3** — AC-15-28 (`verify` fail khi lint lỗi) và AC-15-29 (CI chạy `aidev-cli verify` trên PR có commit memory)
   thuộc Phase 2, nhưng `aidev-cli verify` nằm ở Phase 3 trong README §6 và commit memory là R39 (Phase 3). Chọn: (a) Phase 2
   làm `aidev-cli verify --base --head` tối thiểu, chỉ phần memory (lint + "cần người review memory" khi diff chạm

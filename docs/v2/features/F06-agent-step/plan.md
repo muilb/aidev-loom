@@ -74,7 +74,7 @@ việc làn 2 phía runner. Phần engine của F02 / F03 (luồng A) do plan c�
 | `engine-host` | Khung đăng ký step type Phase 2; nối port (guard host, shell inspector, plugin snapshot của `service-config`, finding của `service-review`, gateway); đăng ký Codex | host | 2 |
 | `apps/desktop/build/vendor.ts` | Đóng gói vendor Codex (ADR-001 §89) | app | 2 |
 | `workflows/implement.yaml`, `workflows/prompts/` | Workflow built-in `implement` (02 §3.1) | workflows | 1 |
-| `apps/cli` | `run implement` headless tới PR: kịch bản `provider-fake`, in tiến độ bước, mã thoát khi chờ duyệt (không có lệnh duyệt / tin cậy, Q5-F06-5) | app | 2 |
+| `apps/cli` | `run implement` headless tới PR: kịch bản `provider-fake`, in tiến độ bước, mã thoát khi chờ duyệt (không có lệnh duyệt / tin cậy, Q5-F06-5 Owner đã chốt) | app | 2 |
 | `scripts/trace-check` (+ `lib/trace-phase.ts`) | `--phase 2`: `PHASE_INVS[2]`, feature thuộc trọn Phase 2 (Q9-F06-9) | scripts | 2 |
 
 ### 2. Interface (rút gọn)
@@ -217,7 +217,7 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
 | Fixture plugin snapshot chỉ ghi được bằng Claude thật | Task `local` T-06-29 ghi fixture + test replay; trước đó test unit ánh xạ option ở T-06-27 |
 | FTS5 trigram `remove_diacritics` cần SQLite ≥ 3.45 trong driver của ADR-005 | T-06-08 kiểm phiên bản SQLite lúc migrate, thiếu → lỗi rõ ràng, không âm thầm bỏ index |
 | Codex: vendor ~439 MB (ADR-001), `apps/desktop/build/vendor.ts` cũng là file của luồng app shell | Một PR riêng (T-06-31), phiên điều phối xếp thứ tự với luồng đang sửa `apps/desktop` |
-| CLI headless phải trả lời approval trong khi INV-10 chỉ cho command của UI | Không có cờ tự duyệt và (đề xuất mới) không có lệnh duyệt / tin cậy trong CLI; chờ Owner chốt Q5-F06-5 |
+| CLI headless phải trả lời approval trong khi INV-10 chỉ cho command của UI | Không có cờ tự duyệt và không có lệnh duyệt / tin cậy trong CLI; Owner chốt Q5-F06-5 ngày 2026-12-15 |
 
 ### 7. Câu hỏi mở cho Owner
 
@@ -232,15 +232,11 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
 - **Q4-F06-4 — "Một step type 300 dòng" (01 §3.2).** `steps/agent` dự kiến ~390 dòng (chia nhiều file ≤ 400). Giới hạn
   tính cho cả step type hay cho từng file? Nếu cả step type: chuyển phần dựng gói bàn giao (R15, ~60) vào lõi (thêm LOC
   lõi) hay nâng giới hạn bằng ADR?
-- **Q5-F06-5 — CLI headless và INV-10 / INV-21.** M1 cần `aidev-cli` đi qua bước `approval` của `implement` và tin cậy lệnh
-  check của repo fixture. Đề xuất: lệnh `aidev-cli approve|reject <sessionId> [--comment]` và `aidev-cli trust
-  <project> --config-sha <sha> --commands-hash <hash>` gọi đúng `approval.decide` / `project.trust` qua Engine API như UI
-  (người gõ lệnh là người dùng, `actor=user`), không có cờ tự duyệt. Review từ máy local (PR #148) chỉ ra xung đột: ở
-  Phase 2 agent có shell (T-06-25) gọi được chính lệnh đó, còn T-09-10 phải chứng minh mọi đường kể cả `aidev-cli` đều
-  không đổi được approval (INV-10). **Đề xuất mới:** CLI không có lệnh duyệt / tin cậy; `aidev-cli run` dừng với mã thoát
-  khi chờ duyệt, người dùng duyệt / tin cậy trong app desktop rồi `aidev-cli resume`; kịch bản M1 tự động (T-06-37) gọi
-  router IPC trong tiến trình test như UI (chỉ có trong test). Owner chọn đề xuất mới, đề xuất cũ, hay chỉ cho CLI chạy
-  workflow không có `approval`?
+- **Q5-F06-5 (đã chốt) — CLI headless và INV-10 / INV-21.** M1 cần đi qua bước `approval` của `implement` và tin cậy lệnh
+  check của repo fixture. Đề xuất cũ (lệnh `aidev-cli approve|reject|trust`) bị bỏ vì ở Phase 2 agent có shell (T-06-25) gọi
+  được chính lệnh đó, phá INV-10. **Owner chốt 2026-12-15:** CLI không có lệnh duyệt / tin cậy; `aidev-cli run` dừng với mã
+  thoát khi chờ duyệt, người dùng duyệt / tin cậy trong app desktop rồi `aidev-cli resume`; kịch bản M1 tự động (T-06-37)
+  gọi router IPC trong tiến trình test như UI (chỉ có trong test).
 - **Q6-F06-6 — `continue_session` khi provider không báo `contextTokens`** (Codex: SDK không có `getContextUsage`). R15
   không nói. Đề xuất: không biết mức context → mở phiên mới kèm gói bàn giao (`reason: context_full`), vì an toàn hơn
   tiếp phiên có thể đã đầy. Hay tiếp phiên cũ?

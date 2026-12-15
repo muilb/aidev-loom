@@ -99,8 +99,8 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 90 dòng lõi của F02 đã
   `configDiffersFromTeam` (AC-02-12); Xem trước = snapshot (giữ AC-02-06).
 - UI (Vitest + engine giả): lỗi tại trường, nút Bắt đầu vô hiệu kèm lý do, link mở màn tin cậy lại, bàn phím toàn hộp
   thoại (giữ AC-02-11).
-- E2E Playwright trên bản đóng gói sau M2 (engine thật, provider-fake) + ảnh chuẩn VI/JA; tải và commit ảnh chuẩn là task
-  `local` (kế hoạch §10.3). Không test nào cần `AIDEV_REAL=1`.
+- E2E Playwright trên bản đóng gói sau M2 (engine thật, provider-fake) + ảnh chuẩn VI/JA; thread Duet của T-02-12 tự tạo,
+  xem và commit ảnh chuẩn vào cùng PR (câu hỏi 10 của PR #147, Owner chốt 2026-12-15). Không test nào cần `AIDEV_REAL=1`.
 
 ### 6. Rủi ro
 

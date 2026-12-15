@@ -111,8 +111,8 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đ�
 - UI (Vitest + engine giả): nút theo trạng thái (AC-03-06 mở rộng), chép branch đúng chuỗi, link PR chỉ `https://`
   (AC-03-14), hộp thoại Chạy tiếp (AC-03-05), dải bước ở thang xám phân biệt mọi trạng thái bằng ký hiệu (AC-03-15), thẻ
   quyết định hiện nguyên giá trị (AC-03-09), dòng Memory khớp `memory_usage` (AC-03-13).
-- E2E Playwright trên bản đóng gói sau M2 (provider-fake, decision-fake, remote bare + `gh` giả) + ảnh chuẩn VI/JA; tải và
-  commit ảnh chuẩn là task `local` (kế hoạch §10.3). Không test nào cần `AIDEV_REAL=1`.
+- E2E Playwright trên bản đóng gói sau M2 (provider-fake, decision-fake, remote bare + `gh` giả) + ảnh chuẩn VI/JA; thread Duet
+  của T-03-23 tự tạo, xem và commit ảnh chuẩn vào cùng PR (câu hỏi 10 của PR #147, Owner chốt 2026-12-15). Không test nào cần `AIDEV_REAL=1`.
 
 ### 6. Rủi ro
 
@@ -138,7 +138,7 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đ�
   "Tiếp tục" (từ `paused`) với "Chạy tiếp…" (từ `failed` resumable). Đề xuất giữ hai nhãn theo spec; glossary thêm dòng
   "Continue (paused) = Tiếp tục / 再開" và đổi dòng Resume thành "Resume… (failed) = Chạy tiếp… / 続きから実行…" — chữ JA
   cần Owner chốt.
-- **Q4-F03-4** — AC-03-13 đòi dòng Memory "3 mục (2 engine, 1 Jev)", nhưng F15 Phase 2 không hỏi Jev khi chọn memory
-  (T-15-06; T-15-18 kiểm 0 request từ memory), nên E2E của T-03-24 chỉ đạt được bằng dữ liệu giả. Đề xuất: Phase 2 kiểm
-  phần không cần Jev (mục engine + mục tự đọc, khớp `memory_usage`); phần "1 Jev" chuyển sang Phase 3 cùng các điểm
-  `memory.*` của F14 (sửa AC-03-13 hoặc ghi "Theo phase"). Owner chốt; T-03-24 chờ câu này.
+- **Q4-F03-4 (đã chốt)** — AC-03-13 đòi dòng Memory "3 mục (2 engine, 1 Jev)", nhưng F15 Phase 2 không hỏi Jev khi chọn
+  memory (T-15-06; T-15-18 kiểm 0 request từ memory). **Owner chốt 2026-12-15:** Phase 2 kiểm phần không cần Jev (mục
+  engine + mục tự đọc, khớp `memory_usage`, T-03-24); phần "1 Jev" dời sang Phase 3 cùng các điểm `memory.*` của F14. Dòng
+  "Theo phase" ở §7 của spec F03 đã sửa theo (AC-03-13 một phần ở Phase 2, đủ ở Phase 3).
