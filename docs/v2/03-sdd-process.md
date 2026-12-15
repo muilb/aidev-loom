@@ -2,6 +2,7 @@
 
 > Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §5 dòng E2E theo ADR-008, Owner duyệt cùng ngày; sửa §2 (trace strict theo phase) và §6 (WIP Phase 1) theo kế hoạch Phase 1, Owner duyệt cùng ngày.
 > **Sửa đổi 2026-12-15:** §7, §11.2–§11.6 ghi luồng merge PR mức 0/1 đang dùng (Owner đặt ngày 2026-12-14 trong chat Claude Duet, đồng ý ghi vào 03 ngày 2026-12-15). Sửa đổi có hiệu lực khi Owner merge PR #145 (duyệt trong PR, §3); trước đó bản APPROVED vẫn ghi uỷ quyền ở chế độ shadow.
+> **Sửa đổi 2026-12-15 (2):** §5, §11.2 theo ADR-013 (tách `kernel` thành lõi + package dịch vụ `packages/services/*`; coverage và LOC theo từng package; `packages/services/views/` mức 1, package dịch vụ khác mức 2), Owner duyệt ADR 2026-12-15 trong chat Claude Duet. Sửa đổi có hiệu lực khi Owner merge PR #146 (cùng PR tách `kernel`).
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -95,10 +96,10 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Typecheck | `tsc --noEmit` (strict) | 0 lỗi |
 | Lint | ESLint | 0 lỗi; `max-lines` 400/file, 80/hàm |
 | Kiến trúc | dependency-cruiser | Quy tắc 01 §3.1 |
-| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng |
+| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` và từng package `packages/services/*` ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test |
-| Kích thước | script | LOC `kernel` ≤ ngân sách; bundle renderer ≤ 1 MB |
+| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1 MB |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
 | Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
 
@@ -159,10 +160,10 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 | Mức | Thay đổi chạm vào | Ai duyệt merge |
 |---|---|---|
 | 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Task review (§11.4) → merge khi CI xanh |
-| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
-| 2 | `contracts/`, `kernel/`, `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` (read model, ADR-013) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
+| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
 
-Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`.
+Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`.
 
 Job `risk-level` trong `ci.yml` tính mức trên mỗi PR và gắn nhãn `risk:0` / `risk:1` / `risk:2`. PR có tiêu đề không chứa mã `T-xx-yy`, như PR của việc ngoài `tasks.md` (ảnh chuẩn, kết quả demo — kế hoạch Phase 2 §10.2), vì vậy luôn là mức 2.
 

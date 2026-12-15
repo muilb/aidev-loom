@@ -8,6 +8,10 @@
 > **Sửa đổi 2026-12-15** (Owner yêu cầu trong chat Claude Duet, sau khi duyệt): thêm [§10](#10-hai-môi-trường-claude-duet-và-máy-local) — Phase 2 làm
 > bằng hai agent ở hai môi trường (Claude Duet và máy local của Owner); thêm cột **Môi trường** cho `tasks.md` Phase 2 (G3).
 > Sửa đổi có hiệu lực khi Owner merge PR #144 (duyệt trong PR, 03 §3); trước đó bản APPROVED không có §10.
+>
+> **Sửa đổi 2026-12-15 (2)** (theo ADR-013, Owner duyệt ADR 2026-12-15 trong chat Claude Duet): §5 dùng tên package đã chốt
+> (lõi `@aidev/kernel` + `@aidev/service-*`), §6 cập nhật thư mục của N-a và các luồng sửa package dịch vụ. Sửa đổi có hiệu
+> lực khi Owner merge PR #146 (cùng PR tách `kernel`).
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14.
 
@@ -79,12 +83,14 @@ Phase 2 nên không có dòng này. Tổng khoảng **165 AC** (Phase 1: khoản
 
 ## 5. Kiến trúc triển khai Phase 2 (dự kiến)
 
-Tên package dịch vụ chốt ở ADR-013; bảng dưới dùng tên ứng viên của ADR-012.
+Tên package theo ADR-013: lõi `@aidev/kernel` (`packages/kernel`) và package dịch vụ `@aidev/service-<tên>`
+(`packages/services/<tên>`). Lõi còn khoảng 550 dòng trống cho Phase 2 (trần 4 000); mỗi `plan.md` Phase 2 chạm lõi ghi số
+dòng dự kiến thêm vào lõi, phiên điều phối giữ tổng dự kiến và ghi vào plan khi trình Owner (ADR-013 §4).
 
 | Package | Phase 2 làm gì | Hiện có |
 |---|---|---|
-| `kernel` (lõi) | runner đầy đủ (DSL, `when`, vòng lặp, `loop_counters`, finding, resume), budget workflow, Decider, approval, guard script | lõi Phase 1 (5 465 dòng gồm cả phần sẽ tách ra) |
-| package dịch vụ (ADR-013) | `views`, `diagnostics`, `settings`, `project` (tin cậy lại INV-21, ràng buộc nhóm), `agents` (resolve theo vai trò, Codex), `workflow-catalog` (workflow project), memory (F15) | nằm trong `kernel` |
+| `kernel` (lõi) | runner đầy đủ (DSL, `when`, vòng lặp, `loop_counters`, finding, resume), budget workflow, Decider, approval, guard script | lõi Phase 1 khoảng 3 452 dòng sau tách (5 490 trước tách, đo ở `26a4671`) |
+| package dịch vụ `packages/services/*` (ADR-013) | `service-project` (tin cậy lại INV-21, ràng buộc nhóm); `service-agents` (resolve theo vai trò, Codex, `readScope`, `allowUnscopedProviders`); `service-workflow-catalog` (workflow project, F05 R1 / R5); `service-settings` (cài đặt policy, budget, Jev); `service-views` (read model màn Audit — chỉ query, thay đổi / kiểm tra F03); `service-diagnostics` (ít thay đổi); `service-memory` mới (F15) | tách khỏi `kernel` ở luồng N-a (trừ `service-memory`) |
 | `contracts` | DSL đủ cho các step Phase 2, API command / query / topic Phase 2 (02 §11), mã lỗi | bản Phase 1 |
 | `steps` | `check`, `policy`, `approval`, `input`, `git.commit`, `git.pr`, `decide`; `agent` thêm feedback, `output_schema`, `continue_session`, `no_changes`, slash command / skill | `agent` (P1) |
 | `adapters/git` | worktree, fetch `origin/<base>`, namespace branch, trailer, push đúng `checkedSha`, PR, LFS / submodule, khoá INV-19 | hàm kiểm repo (P1) |
@@ -105,7 +111,7 @@ viết code cùng lúc** (Q9), tính chung cả hai môi trường, vì phần l
 
 | Luồng | Việc | Thư mục được sửa |
 |---|---|---|
-| **N-a** tách kernel | PR tách theo ADR-013 (G2), ngân sách mới trong `size-check`, quy tắc dependency-cruiser | `packages/kernel/**`, package dịch vụ mới, `scripts/size-check.ts`, `.dependency-cruiser.cjs` |
+| **N-a** tách kernel | PR tách theo ADR-013 (G2), ngân sách mới trong `size-check`, quy tắc dependency-cruiser | `packages/kernel/**`, `packages/services/*/**`, `packages/engine-host/**` (nối package dịch vụ), `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `scripts/size-check.ts`, `.dependency-cruiser.cjs`, cấu hình ESLint / Vitest, `scripts/risk-level/**`, `CODEOWNERS` (ADR-013 §Các bước chuyển); không sửa spec — PR tài liệu #146 merge cùng lúc |
 | **N-b** contract v2 | `contracts` Phase 2, migration 003, **toàn bộ dependency** Phase 2; sau khi N-a merge: khung rỗng đăng ký đủ step type trong `engine-host` | `packages/contracts/**`, `packages/adapters/store/src/migrations/**`, `pnpm-lock.yaml`, `packages/engine-host/**` |
 
 **M0 (đóng băng contract v2):** kernel đã tách, `size-check` xanh theo ngân sách mới; `contracts` có đủ API Phase 2;
@@ -117,7 +123,7 @@ migration 003; engine-host đăng ký đủ step type Phase 2.
 |---|---|---|
 | **A** runner + agent | workflow engine, F06 Phase 2, phía engine của F02 / F03, `implement.yaml` | `kernel` runner / budget / recover, `packages/steps/agent/**`, `workflows/**`, `apps/cli/**` |
 | **B** git + nhiều dev | F10, base `origin/<base>`, namespace, danh tính + trailer, LFS / submodule | `packages/adapters/git/**`, `packages/steps/git-*/**` |
-| **C** check + policy | F08, tin cậy lại (INV-21, F12 R2b phía engine) | `packages/adapters/process/**`, `packages/steps/{check,policy}/**`, package `project` |
+| **C** check + policy | F08, tin cậy lại (INV-21, F12 R2b phía engine) | `packages/adapters/process/**`, `packages/steps/{check,policy}/**`, `packages/services/project/**` |
 | **D** approval + input | F09, phía engine của hàng Cần bạn (F16) | `packages/steps/{approval,input}/**`, phần approval của lõi |
 | **U1** UI Sessions | F01, F02, F03, F16 phần dời từ Phase 1, trên engine giả | `apps/ui/src/screens/sessions/**`, `apps/ui/src/dialogs/new-session/**`, `apps/ui/src/shell/**`, `locales/*/{f01,f02,f03,f16}.json` |
 
@@ -131,9 +137,9 @@ thật trên máy Owner (Q6).
 | Luồng | Feature | Thư mục được sửa (dự kiến) |
 |---|---|---|
 | **E** Jev | F14 Phase 2: Decider, step `decide`, gợi ý vượt phạm vi, chế độ shadow, cài đặt Jev theo project | Decider trong lõi, `packages/steps/decide/**`, `packages/providers/decision-*/**` |
-| **F** Codex | provider Codex, đổi agent trong chat (F04 AC-06, AC-07), `readScope` + `allowUnscopedProviders` | `packages/providers/provider-codex/**`, package `agents` |
-| **G** Audit | F13 Phase 2: xác minh chuỗi, màn Audit, xuất, báo cáo usage, dọn dữ liệu | package `views` / audit, `apps/ui/src/screens/audit/**` |
-| **H** Memory | F15 Phase 2: contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo, lint, eval | package memory mới (ADR-013) |
+| **F** Codex | provider Codex, đổi agent trong chat (F04 AC-06, AC-07), `readScope` + `allowUnscopedProviders` | `packages/providers/provider-codex/**`, `packages/services/agents/**` |
+| **G** Audit | F13 Phase 2: xác minh chuỗi, màn Audit, xuất, báo cáo usage, dọn dữ liệu | `packages/services/views/**` (read model màn Audit, chỉ query); xác minh chuỗi, xuất, dọn dữ liệu ở lõi hoặc package dịch vụ mức 2 do plan F13 chốt (ADR-013 §2); `apps/ui/src/screens/audit/**` |
+| **H** Memory | F15 Phase 2: contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo, lint, eval | `packages/services/memory/**` (`@aidev/service-memory`, ADR-013) |
 | **U2** UI Projects / Settings / Workflows | F12 Phase 2 (policy, budget, Jev, giới hạn), F05 R1, R5 (Q5) | `apps/ui/src/screens/{projects,settings,workflows}/**`, `locales/*/{f12,f05}.json` |
 
 **M2:** UI nối engine thật (chạy lại test UI với engine thật, như M2 của Phase 1); chat chọn được Claude hoặc Codex;
