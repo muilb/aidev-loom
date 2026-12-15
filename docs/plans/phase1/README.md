@@ -144,7 +144,7 @@ Quy tắc merge: rebase lên `main` trước khi mở PR; CI xanh mới merge; x
 | Q5 | API còn thiếu | 02 §11 đã có `settings.get`, `agent.testModel`, `chat.setAgent`, `project.files`, `chat.list`; T-04-24 làm được |
 | Q6 | Agent giả cho E2E | Được, nhưng **chặn lúc build**: hằng số define khi đóng gói bản E2E; bản phát hành không chứa nhánh test (không kiểm env lúc chạy) |
 | Q7 | Chọn thư mục project | Bridge riêng của desktop `window.aidev.dialog.pickFolder()` |
-| Q8 | Màn Workflows Phase 1 | Danh sách built-in qua `workflow.list`, không nhận AC của F05 |
+| Q8 | Màn Workflows Phase 1 | Danh sách built-in qua `workflow.list`, không nhận AC của F05. Thực tế Phase 1 chỉ làm trang giữ chỗ "có ở phase sau" (T-16-03); màn chỉ đọc (F05 R1, R5) dời sang Phase 2 theo quyết định của Owner 2026-12-15 ([kế hoạch Phase 2](../phase2/README.md) Q5, F05 §4) |
 | Q9 | trace-check strict | `trace-check --phase 1` đọc dòng "Theo phase" + INV áp dụng ở 03 §2 (T-16-15); strict toàn bộ khi mọi feature `done` |
 | Q10 | Chuỗi hash + HMAC của `events` | Phần ghi làm ở Phase 1 (T-04-06, T-16-12); màn Audit / verify ở Phase 2 |
 
