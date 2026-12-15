@@ -23,7 +23,7 @@ prompt Claude trong lúc chạy shadow là task `local` (kế hoạch Phase 2 Q7
 | Module / package | Việc | Mức |
 |---|---|---|
 | `contracts` (N-b) | type `MemoryUnit`, `SourceRef`, `Selection`, `MemoryLevel`; interface `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `MemoryEval`, `Consolidator` (chỉ type, cài ở Phase 3); schema frontmatter (R15), `.aidev/memory.yaml` (R14); `usage.memory` (R47); API Phase 2 `memory.list / get / usage / tryRetrieve / metrics / lint`, `memory.eval.run`; khoá ghi đè memory của project (F12 R3b) | 2 |
-| `kernel` (lõi) | cổng `MemorySnapshotPort` để snapshot (T-06-13 của F06 ghi) có `memory_versions_json`, `memory_config_json`, chiến lược + phiên bản, `memoryHoldout: false` (02 §3.10, R54); nối `MemoryGateway` thật vào `StepContext.memory` (khung rỗng do T-06-16 tạo, chữ ký từ T-15-01); báo tool call đã thực thi cho bộ đo đọc (R31) | 2 |
+| `kernel` (lõi) | cổng `MemorySnapshotPort` để snapshot (T-06-45 của F06 ghi qua khe tuỳ chọn) có `memory_versions_json`, `memory_config_json`, chiến lược + phiên bản, `memoryHoldout: false` (02 §3.10, R54); nối `MemoryGateway` thật vào `StepContext.memory` (khung rỗng do T-06-16 tạo, chữ ký từ T-15-01); báo tool call đã thực thi cho bộ đo đọc (R31) | 2 |
 | `services/memory` (mới) | nguồn `team` (đọc `.aidev/memory/` ở commit cấu hình qua cổng), `episodes`, `personal`; index + cache `(project, source, version)`; `score@1`, `navigate@1`, `Packer`, `MemoryService.select`; nhãn cần xác minh (R42 tất định); `memory_usage`; lint; eval; handler query | 2 |
 | `adapters/git` | cài cổng `MemoryTreeReader`: `ls-tree` + `cat-file --batch` trên `.aidev/memory/**` ở một sha, tree hash; `diff --numstat` giữa hai sha cho R42 | 1 |
 | `engine-host` | tạo package, nối cổng (`MemoryTreeReader`, DB, `ProjectLookup`), registrar `registerMemoryHandlers`, gắn `ctx.memory` vào runtime | 2 |
@@ -79,7 +79,7 @@ interface MemoryTreeReader {
 
 | Package | Dòng dự kiến | Lý do |
 |---|---|---|
-| **lõi `kernel`** | **≈ 50** | `MemorySnapshotPort` + nối `MemoryGateway` vào `StepContext` (~30), báo tool call cho bộ đo đọc (~20). Phần ghi phiên bản memory vào snapshot tính ở plan F06 (T-06-13); phần cài đặt nằm hết ở `service-memory` |
+| **lõi `kernel`** | **≈ 50** | `MemorySnapshotPort` + nối `MemoryGateway` vào `StepContext` (~30), báo tool call cho bộ đo đọc (~20). Phần ghi phiên bản memory vào snapshot tính ở plan F06 (T-06-45); phần cài đặt nằm hết ở `service-memory` |
 | `service-memory` | ≈ 1 720 / trần 2 000 | nguồn `team` + parser frontmatter / wiki link (~250), `episodes` + `personal` (~170), index + cache (~250), `score@1` (~180), `navigate@1` + shadow (~120), R42 (~80), `Packer` (~150), `select` + memo khối + `memory_usage` (~170), lint (~150), eval (~100), handler query (~100) |
 | `adapters/git` | ≈ 80 | `MemoryTreeReader` |
 | `engine-host` | ≈ 50 | nối cổng, registrar |

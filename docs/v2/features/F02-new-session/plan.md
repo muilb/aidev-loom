@@ -122,5 +122,5 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 90 dòng lõi của F02 đã
 - **Q2-F02-3** — R6b ghi trần "(workflow, project, app — 02 §14.2)", nhưng 02 §12 / §14.2 và F12 R9 không có trần budget
   theo project. Đề xuất: Phase 2 trần = min(budget workflow, trần app của F12 R9); trần theo project ghi vào `ideas.md`.
 - **Q2-F02-4** — Xem trước có fetch không? Đề xuất: không fetch khi mở hộp thoại; dùng `origin/<base>` hiện có +
-  `fetchedAt` (fetch lúc đăng ký project và khi session tạo worktree, F10 R1c); `baseSha` thật của session có thể mới hơn
-  Xem trước và snapshot ghi sha thật. AC-02-12 dựng ref `origin/main` sẵn trong test.
+  `fetchedAt`; session fetch (gộp 60 s) và chốt `baseSha` lúc tạo session theo đề xuất Q-F10-1, nên `baseSha` thật có thể
+  mới hơn Xem trước và snapshot ghi sha thật. Trả lời cùng lúc với Q-F10-1. AC-02-12 dựng ref `origin/main` sẵn trong test.

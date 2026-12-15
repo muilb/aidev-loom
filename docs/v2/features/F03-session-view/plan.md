@@ -138,3 +138,7 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đ�
   "Tiếp tục" (từ `paused`) với "Chạy tiếp…" (từ `failed` resumable). Đề xuất giữ hai nhãn theo spec; glossary thêm dòng
   "Continue (paused) = Tiếp tục / 再開" và đổi dòng Resume thành "Resume… (failed) = Chạy tiếp… / 続きから実行…" — chữ JA
   cần Owner chốt.
+- **Q4-F03-4** — AC-03-13 đòi dòng Memory "3 mục (2 engine, 1 Jev)", nhưng F15 Phase 2 không hỏi Jev khi chọn memory
+  (T-15-06; T-15-18 kiểm 0 request từ memory), nên E2E của T-03-24 chỉ đạt được bằng dữ liệu giả. Đề xuất: Phase 2 kiểm
+  phần không cần Jev (mục engine + mục tự đọc, khớp `memory_usage`); phần "1 Jev" chuyển sang Phase 3 cùng các điểm
+  `memory.*` của F14 (sửa AC-03-13 hoặc ghi "Theo phase"). Owner chốt; T-03-24 chờ câu này.

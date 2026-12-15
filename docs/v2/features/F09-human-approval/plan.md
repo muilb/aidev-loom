@@ -4,7 +4,9 @@
 
 F09 thuộc trọn Phase 2 (spec không có dòng "Theo phase"): R1–R14 và AC-09-01 … AC-09-13
 ([spec §7](spec.md#7-tiêu-chí-chấp-nhận)); riêng AC-09-13 / R14 phụ thuộc phần ghi memory của F15 vốn ở Phase 3 (Q-F09-3).
-Luồng **D** (kế hoạch Phase 2 §6): step `approval`, `input`, cổng approval của lõi, package `@aidev/service-review`
+Luồng **D** (kế hoạch Phase 2 §6), trừ ba task nằm trên đường găng M1 chuyển sang luồng **C** (T-09-02 cổng lõi, T-09-03
+khung `service-review`, T-09-06 step `approval` / `input`; T-08-08, T-06-36, T-06-37 cần chúng, mà §6 cho D bắt đầu sau khi
+một luồng xong): step `approval`, `input`, cổng approval của lõi, package `@aidev/service-review`
 (ADR-014 §2, phương án b của Q-F09-1), phía engine của hàng "Cần bạn". UI màn
 Cần bạn, badge, phím `Ctrl+Shift+N` là F16 (T-16-20, T-16-23); lọc "Cần tôi" là F01 R7. Thẻ duyệt và form `input` (component dùng
 chung cho F03 và màn Cần bạn) đặt trong F09, luồng U1 (trên engine giả). INV giao cho F09: INV-10; liên quan INV-05,
@@ -18,7 +20,7 @@ INV-15, INV-18.
 | `kernel/human/` (lõi) | Chỉ cổng: `HumanGateway` (`requestApproval` / `requestInput` / `outcome`, gọi port `ReviewPort` của `service-review`); một hàm áp `applyHuman` chạy phần ghi do dịch vụ đưa vào (`approvals`, `findings`) + event + chuyển state session (`waiting(approval\|input)` nhả slot — INV-05; `waiting → queued`; `failed`) trong **một** transaction (INV-03, INV-18), phần ghi báo `conflict` → rollback; áp quyết định vào step run đang chờ khi session chạy lại (passed / `goto on_changes` cause `request_changes` / `failed`); đẩy topic `approvals` | 2 |
 | `services/review` (`@aidev/service-review`, mới — ADR-014 §2) | Tạo / đọc bản ghi `approvals` (`expiresAt` trong payload, cờ thông báo OS — R1); `approval.decide`, `input.submit` (approval) với kiểm theo loại (comment, lý do override, `validateInputValues`, loại `decision` chuyển Decider); hết hạn (hẹn giờ + quét sau `recover()`); `finding.dismiss` / `reopen` (dùng vòng đời finding của F06 ở cùng package, T-06-12); `registerReviewHandlers(router)` chỉ đăng ký ở router IPC (INV-10). Mọi phần ghi đi qua hàm áp của lõi | 2 |
 | `engine-host` | Nối `ReviewPort` vào `HumanGateway`; gọi quét hết hạn của `service-review` sau `recover()` của lõi và lúc khởi động | 2 |
-| `steps/approval`, `steps/input` | dựng payload theo `show`, chỗ gọi tuỳ chọn `scope_drift` khi có `diff` (R10, chỉ hiển thị — INV-15); chưa có Decider thì bỏ qua, nên luồng D không chờ sóng 2b, lấy trạng thái base qua `ctx.git.baseStatus` (R13, F10 R5b), `expires_in`; `input`: form từ `schema`; output sau khi trả lời | 1 |
+| `steps/approval`, `steps/input` | dựng payload theo `show`, chỗ gọi tuỳ chọn `scope_drift` khi có `diff` (R10, chỉ hiển thị — INV-15); chưa có Decider thì bỏ qua, nên luồng C không chờ sóng 2b, lấy trạng thái base qua `ctx.git.baseStatus` (R13, F10 R5b), `expires_in`; `input`: form từ `schema`; output sau khi trả lời | 1 |
 | `services/views` | query `approvals.pending({cursor})`: cũ nhất trước (F16 R13), tên session, thời điểm tạo, hết hạn (R7) | 1 |
 | `apps/ui` (component chung) | thẻ duyệt (§5 của spec): khối plan / diff / checks / memory, dòng Jev, dòng base, bảng vi phạm policy, nhận xét, Duyệt / Yêu cầu sửa / Từ chối / Override, phím `A` / `C` / `R` chỉ khi thẻ đang focus; form `input`; thẻ quyết định lên người (R11); hộp Bỏ qua / Mở lại finding (R12); namespace i18n `f09` | 1 |
 

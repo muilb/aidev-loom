@@ -25,7 +25,7 @@ buộc nhóm (R2c); phần F02: tuỳ chọn "base local" (R7); phần F03: head
 | `steps/git-commit`, `steps/git-pr` | message theo template, `head_before` / `head_after`; `git.pr`: HEAD == `checkedSha` (INV-06), base status + event `base_conflict` + mục "Xung đột với base", mục nguồn gốc (R6), push đúng sha + PR | 1 |
 | `engine-host` | nối adapter (`RepoMutex` dùng chung, `gh` resolve tuyệt đối, thư mục `<AIDEV_HOME>/worktrees/`) vào runtime | 2 |
 
-Dùng chung: migration 003 (T-06-08) thêm cột `sessions.workspace_json`; snapshot (T-06-13) ghi `teamConfigSha`; runner
+Dùng chung: migration 003 (T-06-08) thêm cột `sessions.workspace_json`; snapshot (T-06-45, khe do T-08-12 điền) ghi `teamConfigSha`; runner
 (T-06-11). Cổng INV-08 (`git.pr` chỉ nhận `checkedSha` từ `policy` passed ngay trước) ở T-08-08. Namespace do dev đổi lưu ở
 project (T-12-14); trường base của `session.create` (T-02-05, T-02-06).
 
@@ -88,7 +88,7 @@ interface GitGateway {
   lỗi (AC-10-18), base `origin` / local (AC-10-15), danh tính + trailer (AC-10-16), `reset --hard` (AC-10-04), `.lock` giả
   (AC-10-11), push tới `main` / namespace khác bị từ chối kể cả gọi trực tiếp (AC-10-07, 14), hook `pre-push` giả (AC-10-01),
   không remote → `local` (AC-10-06), LFS (AC-10-17), `merge-tree` (AC-10-12), dọn chỉ trong namespace (AC-10-19).
-- `gh` giả (Q8): script Node trong fixture (kèm `.cmd` trên Windows) ghi lại đối số + stdin, trả URL PR; có / không có label
+- `gh` giả (Q8): script `.ts` trong testkit; shim `.cmd` / `.sh` sinh vào thư mục tạm lúc chạy test, không commit (file `.cmd` / `.sh` mới vào repo là mức 2 theo `scripts/risk-level`) ghi lại đối số + stdin, trả URL PR; có / không có label
   `aidev`, chưa đăng nhập → compare.
 - Kịch bản engine (`engine-host/test`, `provider-fake`): `commit → check → policy → pr` tới remote bare (AC-10-02, 03, 12),
   fork (AC-10-08); song song + nhiều dev theo 02 §17: 4 session × 5 commit + push, chạy lặp 20 lần, `git fsck` sạch

@@ -27,7 +27,7 @@ cấu hình (02 §3.9, §8.2); phiên bản schema của `checks.yaml` / `policy
 | `engine-host` | nối `CheckRunner` (cache dùng chung `<AIDEV_HOME>/cache/<projectId>/`), port đọc git của `service-config` (cài bằng `adapters/git`, T-10-03), cổng cấu hình / tin cậy của `service-config` vào runtime | 2 |
 
 Dùng chung của luồng A (F06): vòng đời finding + `step_run_feedback` (T-06-12), `goto` / `loop_counters` / `on_fail.feedback`
-(T-06-11), snapshot (T-06-13), khung đăng ký step type (T-06-09), validate khung chung (T-06-10). Cổng tin cậy cũng dùng cho cổng tạo session của F12 (T-12-18).
+(T-06-11), snapshot (T-06-45), khung đăng ký step type (T-06-09), validate khung chung (T-06-10). Cổng tin cậy cũng dùng cho cổng tạo session của F12 (T-12-18).
 Feedback vào prompt agent là F06 R1 (T-06-18). Guard script (`guards.yaml` `run`) dùng cùng cổng tin
 cậy (T-06-23). UI tab Kiểm tra là F03, tab Checks + nút Self-test là F12 R23.
 
@@ -58,7 +58,8 @@ interface ConfigGitPort { show(projectId: string, sha: string, path: string): Pr
 interface ProjectConfigPort {
   checks(projectId: string, configSha: string): Promise<ChecksFile | null>;                  // major lạ → null + lý do (02 §3.9b)
   policy(projectId: string, configSha: string, teamSha: string | null): Promise<PolicyFile>;  // major lạ → config_error
-  assertCommandsTrusted(projectId: string, commands: readonly TrustCommand[]): void;         // lệch → trust_required + diff
+  assertCommandsTrusted(projectId: string, commands: readonly TrustCommand[]): void;         // cổng tạo session: lệch → trust_required + diff
+  isTrusted(snapshotHash: string, command: TrustCommand): boolean;                           // lúc chạy (T-08-12): lệch → bước failed: config_error + diff
 }
 ```
 

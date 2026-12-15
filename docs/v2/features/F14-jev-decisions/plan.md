@@ -68,7 +68,8 @@ type DecisionOutcome =
 
 // cổng trong StepContext — chữ ký ở T-14-01, nơi khai theo Q2-F06-2 của F06 (khung rỗng T-06-16). Lõi giữ khe
 // `StepContext.decide`; bản cài là điều phối của `service-decisions`, `engine-host` nối. Chưa nối → `escalate` cause
-// `disabled`. Phần approval của F09 gọi cùng cổng (tuỳ chọn) cho điểm `approval.scope_drift`.
+// `disabled`. Điểm `approval.scope_drift` chỉ được gọi từ `steps/approval` (T-09-06) qua cổng này; `service-review`
+// chỉ gọi `recordHuman` (tuỳ chọn) cho approval loại `decision`, đó là nơi duy nhất ghi `source: human`.
 interface DecisionGateway {
   ask(req: DecisionAsk): Promise<DecisionOutcome>;
   /** Người chọn ở thẻ "Cần bạn" → bản ghi `source: human`, cùng transaction với kết quả input (INV-16). */
@@ -78,10 +79,12 @@ interface DecisionGateway {
 // lõi (kernel/decider + kernel/budget) — port lõi cấp cho `service-decisions`; chỉ phần cần transaction
 interface DecisionProviderRegistry { register(p: DecisionProvider): void; get(id: string): DecisionProvider | undefined }
 interface DecisionLedger {
-  /** Ghi một dòng `decisions` + event `decision_made` / `decision_escalated {cause}` vào transaction đang mở của kết quả
-   *  bước / tạo approval / `input.submit` (INV-16); không có transaction đang mở → lỗi lập trình. */
+  /** Gom bản ghi vào bộ đệm của step run đang chạy (gọi được trong `run()` của step, lúc chưa có transaction). Runner ghi
+   *  dòng `decisions` + event `decision_made` / `decision_escalated {cause}` trong transaction kết quả bước, hoặc trong
+   *  transaction `applyHuman` khi bước trả `waiting` / khi `input.submit` (INV-16). Không có step run đang chạy → lỗi lập trình. */
   stage(rec: DecisionRecord): void;
-  /** Tăng `budget.decisions.calls` trước khi gọi provider (memo không tính); vượt → 'exhausted', không tăng (R19). */
+  /** Tăng `budget.decisions.calls` ngay trước khi gọi provider, sau khi tra memo trượt (02 §5b bước 1 chỉ kiểm còn ngân
+   *  sách; lần trúng memo không tính); vượt → 'exhausted', không tăng (R19). */
   reserve(sessionId: string): 'ok' | 'exhausted';
 }
 // DecisionRecord (contracts): id, sessionId, stepRunId?, point, questionHash, stateHash, statePath, model, source,
@@ -179,9 +182,12 @@ interface DecisionLedger {
 - **Q1-F14-2** — Đã chốt (Owner, 2026-12-15, ADR-014): `decisions.list` đặt cùng `service-decisions` (một chỗ biết bảng
   `decisions`, mức 2), không ở `service-views`.
 - **Q1-F14-3** — Đã chốt theo ranh giới ADR-014 §2 (phần approval của F09 sang `service-review`): F14 cung cấp định nghĩa
-  điểm `approval.scope_drift` + hàm hỏi trong `service-decisions`; phần approval của F09 gọi qua cổng `DecisionGateway`
-  tuỳ chọn (chỗ gọi tuỳ chọn đã có ở T-09-06, chưa nối thì bỏ qua) và đưa kết quả vào payload thẻ; T-14-10 nối, phụ thuộc
-  T-09-06.
+  điểm `approval.scope_drift` + hàm hỏi trong `service-decisions`; chỗ gọi duy nhất là `steps/approval` (T-09-06) qua
+  `ctx.decide` (chưa nối thì bỏ qua), kết quả vào payload thẻ, bản ghi gom vào step run và ghi trong transaction tạo
+  approval; T-14-10 nối và kiểm AC-09-08 / AC-09-09, phụ thuộc T-09-06.
+- **Q1-F14-4** — 02 §5b còn ghi "Decider (trong `kernel`)", trong khi ADR-014 §2 dời phần điều phối sang
+  `service-decisions` (lõi giữ registry, cổng, `DecisionLedger`). Việc của phiên spec: sửa câu đó trong 02 (cùng Q10-F06-10
+  cho vòng đời finding).
 
 Không còn câu hỏi mở của F14 về ngân sách lõi hay nơi đặt. Trần `service-decisions` (900) theo ADR-014 §4 đã được Owner
 duyệt cùng ADR.

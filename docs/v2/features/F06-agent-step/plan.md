@@ -74,7 +74,7 @@ việc làn 2 phía runner. Phần engine của F02 / F03 (luồng A) do plan c�
 | `engine-host` | Khung đăng ký step type Phase 2; nối port (guard host, shell inspector, plugin snapshot của `service-config`, finding của `service-review`, gateway); đăng ký Codex | host | 2 |
 | `apps/desktop/build/vendor.ts` | Đóng gói vendor Codex (ADR-001 §89) | app | 2 |
 | `workflows/implement.yaml`, `workflows/prompts/` | Workflow built-in `implement` (02 §3.1) | workflows | 1 |
-| `apps/cli` | `run implement` headless tới PR: kịch bản `provider-fake`, in tiến độ bước, lệnh duyệt / tin cậy (Q5-F06-5) | app | 2 |
+| `apps/cli` | `run implement` headless tới PR: kịch bản `provider-fake`, in tiến độ bước, mã thoát khi chờ duyệt (không có lệnh duyệt / tin cậy, Q5-F06-5) | app | 2 |
 | `scripts/trace-check` (+ `lib/trace-phase.ts`) | `--phase 2`: `PHASE_INVS[2]`, feature thuộc trọn Phase 2 (Q9-F06-9) | scripts | 2 |
 
 ### 2. Interface (rút gọn)
@@ -139,10 +139,13 @@ type DoneEvent = { type: 'done'; sdkSessionId: string; finalText: string; struct
 - Migration **003** (số đã cấp cho làn 0, kế hoạch §7): `loop_counters`, `findings`, `finding_occurrences`,
   `step_run_feedback`, `approvals`, `decisions`, `memory_units`, `memory_links`, `memory_fts`, `memory_usage`,
   `memory_proposals`, `memory_commits`, `personal_memory`, `memory_eval_runs` và mọi index 02 §10.1. Bảng cũ:
-  `workflow_snapshots` thêm `memory_versions_json` (02 §10.1; 001 có `memory_tree_hash`, giữ nguyên); `sessions` thêm `workspace_json` (F10) và
+  `workflow_snapshots`: đổi tên `memory_tree_hash` (001) → `memory_versions_json`, giữ `memory_config_json` (001), để
+  schema đúng 02 §10.1 (plan F15 cũng ghi đổi tên); `sessions` thêm `workspace_json` (F10) và
   `pause_reason` (F03 R1 / F16 R18, `'user' | 'app_quit' | null`; phiên spec ghi thêm vào 02 §10.1). `step_runs` đã có
   `head_before`, `head_after`, `checked_sha` (001); `agent_turns` đã có chi phí và `compactions` (002). Index
   `memory_usage(scope, entry_id, …)` của 02 §10.1 ghi cột `entry_id` không có trong bảng (bảng có `unit_id`) — Q8-F06-8.
+- Snapshot (02 §3.10) tách thành T-06-45, không chờ worktree; resume / recover (T-06-13) chạy theo snapshot đã lưu.
+  Fixture Claude thật do T-06-29 (`local`) ghi và làm sạch, test replay do T-06-46 (`duet`) viết (kế hoạch §10.2).
 - Không tạo migration riêng cho F06. Đầu ra `structured`, `filesChanged`, `contextTokens` của bước nằm trong
   `step_runs.output_json`.
 - Snapshot (02 §3.10) thêm vào `workflow_json` / `policy_json` hiện có: nội dung prompt file, guard đã áp, vai trò tuỳ
@@ -214,7 +217,7 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
 | Fixture plugin snapshot chỉ ghi được bằng Claude thật | Task `local` T-06-29 ghi fixture + test replay; trước đó test unit ánh xạ option ở T-06-27 |
 | FTS5 trigram `remove_diacritics` cần SQLite ≥ 3.45 trong driver của ADR-005 | T-06-08 kiểm phiên bản SQLite lúc migrate, thiếu → lỗi rõ ràng, không âm thầm bỏ index |
 | Codex: vendor ~439 MB (ADR-001), `apps/desktop/build/vendor.ts` cũng là file của luồng app shell | Một PR riêng (T-06-31), phiên điều phối xếp thứ tự với luồng đang sửa `apps/desktop` |
-| CLI headless phải trả lời approval trong khi INV-10 chỉ cho command của UI | Không có cờ tự duyệt; chờ Owner chốt Q5-F06-5 |
+| CLI headless phải trả lời approval trong khi INV-10 chỉ cho command của UI | Không có cờ tự duyệt và (đề xuất mới) không có lệnh duyệt / tin cậy trong CLI; chờ Owner chốt Q5-F06-5 |
 
 ### 7. Câu hỏi mở cho Owner
 
@@ -222,7 +225,8 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
   finding (~160) sang `@aidev/service-review` (cùng approval của F09), lõi chỉ gọi port và chạy phần ghi trong transaction
   kết quả bước; dựng snapshot giữ trong lõi. Lõi của plan này ~640.
 - **Q2-F06-2 — Nơi khai type gateway của `StepContext`.** Đề xuất khai ở `contracts/step.ts` (chỉ type; ADR-013 §2 cho
-  phép "contracts / kernel") để tiết kiệm ~60 dòng lõi, lõi re-export. Owner xác nhận, hay giữ ở `kernel/runner/step-type.ts`?
+  phép "contracts / kernel") để tiết kiệm ~60 dòng lõi, lõi re-export. Thêm trường `humanFeedback?: {approvalId; comment}`
+  để comment "Yêu cầu sửa" vào prompt (F09 AC-09-02; `feedback` của 02 §4 chỉ nhận `Finding[]`); phiên spec sửa 02 §4. Owner xác nhận, hay giữ ở `kernel/runner/step-type.ts`?
 - **Q3-F06-3 — Nơi đặt plugin snapshot** (~220 dòng). Đã chốt (Owner, 2026-12-15, ADR-014 §2): `@aidev/service-config`
   (cùng chỗ đọc `.aidev/` ở commit cấu hình); `service-workflow-catalog` chỉ validate `/lệnh` theo snapshot qua port.
 - **Q4-F06-4 — "Một step type 300 dòng" (01 §3.2).** `steps/agent` dự kiến ~390 dòng (chia nhiều file ≤ 400). Giới hạn
@@ -231,8 +235,12 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
 - **Q5-F06-5 — CLI headless và INV-10 / INV-21.** M1 cần `aidev-cli` đi qua bước `approval` của `implement` và tin cậy lệnh
   check của repo fixture. Đề xuất: lệnh `aidev-cli approve|reject <sessionId> [--comment]` và `aidev-cli trust
   <project> --config-sha <sha> --commands-hash <hash>` gọi đúng `approval.decide` / `project.trust` qua Engine API như UI
-  (người gõ lệnh là người dùng, `actor=user`), không có cờ tự duyệt. Owner xác nhận cách này thoả INV-10 ("chỉ từ
-  command của UI"), hay chỉ cho CLI chạy workflow không có `approval` (như dogfooding, 03 §11)?
+  (người gõ lệnh là người dùng, `actor=user`), không có cờ tự duyệt. Review từ máy local (PR #148) chỉ ra xung đột: ở
+  Phase 2 agent có shell (T-06-25) gọi được chính lệnh đó, còn T-09-10 phải chứng minh mọi đường kể cả `aidev-cli` đều
+  không đổi được approval (INV-10). **Đề xuất mới:** CLI không có lệnh duyệt / tin cậy; `aidev-cli run` dừng với mã thoát
+  khi chờ duyệt, người dùng duyệt / tin cậy trong app desktop rồi `aidev-cli resume`; kịch bản M1 tự động (T-06-37) gọi
+  router IPC trong tiến trình test như UI (chỉ có trong test). Owner chọn đề xuất mới, đề xuất cũ, hay chỉ cho CLI chạy
+  workflow không có `approval`?
 - **Q6-F06-6 — `continue_session` khi provider không báo `contextTokens`** (Codex: SDK không có `getContextUsage`). R15
   không nói. Đề xuất: không biết mức context → mở phiên mới kèm gói bàn giao (`reason: context_full`), vì an toàn hơn
   tiếp phiên có thể đã đầy. Hay tiếp phiên cũ?
@@ -240,7 +248,11 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
   Phase 2 có thêm trường vào schema `with` không (schema `.strict()` nên workflow có trường này sẽ lỗi validate)?
   Đề xuất: chưa thêm.
 - **Q8-F06-8 — Index `memory_usage(scope, entry_id, created_at)`** của 02 §10.1 trỏ cột `entry_id`, bảng có `unit_id`. Phiên
-  spec sửa 02 trước khi T-06-08 viết migration (đề xuất đổi thành `unit_id`).
+  spec sửa 02 trước khi T-06-08 viết migration (đề xuất đổi thành `unit_id`). Cột `sessions.pause_reason` (F03) cũng cần
+  thêm vào 02 §10.1.
+- **Q10-F06-10 — 02 còn ghi vòng đời finding "do kernel quản lý"** (§3.7, §10.3), trong khi ADR-014 §2 dời sang
+  `service-review` (T-06-12; lõi giữ `applyHuman`). Việc của phiên spec: sửa câu đó trong 02 (cùng đợt sửa Decider ở
+  Q1-F14-4).
 - **Q9-F06-9 — Strict `trace-check --phase 2` cần 03 §2.** 03 §2 chưa có danh sách INV áp dụng cho Phase 2 (tiêu chí thoát
   3 của kế hoạch: mọi INV-01…INV-21), và F08 / F09 / F10 thuộc trọn Phase 2 nên không có dòng "Theo phase" (script hiện
   bỏ qua feature không có dòng này). Việc của phiên spec: thêm danh sách INV Phase 2 vào 03 §2 và quy tắc cho feature
