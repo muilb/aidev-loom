@@ -9,7 +9,7 @@
 > bằng hai agent ở hai môi trường (Claude Duet và máy local của Owner); thêm cột **Môi trường** cho `tasks.md` Phase 2 (G3).
 > Sửa đổi có hiệu lực khi Owner merge PR #144 (duyệt trong PR, 03 §3); trước đó bản APPROVED không có §10.
 >
-> **Sửa đổi 2026-12-15 (2)** (theo ADR-013, Owner duyệt ADR 2026-12-15 trong chat Claude Duet): §5 dùng tên package đã chốt
+> **Sửa đổi 2026-12-15 (2)** (theo ADR-013, Owner duyệt ADR 2026-12-15 trong chat Claude Duet): §2 (G1, G2, số LOC), §5 dùng tên package đã chốt
 > (lõi `@aidev/kernel` + `@aidev/service-*`), §6 cập nhật thư mục của N-a và các luồng sửa package dịch vụ. Sửa đổi có hiệu
 > lực khi Owner merge PR #146 (cùng PR tách `kernel`).
 
@@ -33,13 +33,14 @@ danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riên
 
 | # | Cổng | Ai làm | Nguồn |
 |---|---|---|---|
-| G1 | ADR-013 tách `kernel` thành lõi + package dịch vụ (`views`, `diagnostics`, `settings`, `project`, `agents`, `workflow-catalog`, sau này memory), ngân sách LOC mới cho lõi (mục tiêu ≤ 4 000) và từng package | Phiên spec soạn, Owner duyệt | ADR-012 §Quyết định 2, README §5, 01 §3.2 |
-| G2 | PR thực hiện việc tách merge (task đầu tiên của Phase 2) | Luồng N-a (§6) | ADR-012 |
-| G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F05, F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16; dòng "Theo phase" cho F05 và chia lại AC "Phase 2–3" của F12 (Q5); mỗi task ghi cột **Môi trường** (§10.2) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts | 03 §3 bước 3–4 |
+| G1 | ADR-013 tách `kernel` thành lõi `@aidev/kernel` + package dịch vụ `@aidev/service-*` (`settings`, `project`, `agents`, `workflow-catalog`, `diagnostics`, `views`, sau này `memory`), trần LOC lõi 4 000 và từng package. **Đạt:** accepted 2026-12-15 (PR #143) | Phiên spec soạn, Owner duyệt | ADR-012 §Quyết định 2, README §5, 01 §3.2 |
+| G2 | PR thực hiện việc tách merge (task đầu tiên của Phase 2), cùng PR tài liệu #146 | Luồng N-a (§6) | ADR-012, ADR-013 §Các bước chuyển |
+| G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F05, F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16; dòng "Theo phase" cho F05 và chia lại AC "Phase 2–3" của F12 (Q5); mỗi task ghi cột **Môi trường** (§10.2) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts hoặc package dịch vụ mức 2 | 03 §3 bước 3–4 |
 | G4 | Phạm vi Phase 2 chốt ở buổi review phase (P1-3): một phase chạy theo sóng (Q3); ngoại lệ WIP như Phase 1, các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 (Q4) | Owner | 03 §6 |
 
-LOC `kernel` hiện **5 465** / 6 000 (đo bằng `measure()` của `size-check`), nên G1–G2 là điều kiện cứng: code Phase 2
-(decider, approval, phần runner cho check / git) không vừa trong trần hiện tại.
+LOC `kernel` trước khi tách là **5 490** / 6 000 (ADR-012, đo bằng `measure()` của `size-check` ở `26a4671`), nên G1–G2 là
+điều kiện cứng: code Phase 2 (decider, approval, phần runner cho check / git) không vừa trong trần đó. Sau khi tách (ADR-013),
+lõi còn khoảng **3 452** / 4 000 dòng; phần còn lại nằm ở 6 package `packages/services/*` với trần riêng (01 §3.2).
 
 G1 và G3 chạy song song với §1. G2 cần G1 được duyệt.
 
@@ -121,7 +122,7 @@ migration 003; engine-host đăng ký đủ step type Phase 2.
 
 | Luồng | Feature | Thư mục được sửa (dự kiến) |
 |---|---|---|
-| **A** runner + agent | workflow engine, F06 Phase 2, phía engine của F02 / F03, `implement.yaml` | `kernel` runner / budget / recover, `packages/steps/agent/**`, `workflows/**`, `apps/cli/**` |
+| **A** runner + agent | workflow engine, F06 Phase 2, phía engine của F02 / F03, `implement.yaml` | `kernel` runner / budget / recover, `packages/services/workflow-catalog/**` (tham số workflow F02, workflow project), `packages/services/views/**` (thay đổi / kiểm tra F03), `packages/steps/agent/**`, `workflows/**`, `apps/cli/**` |
 | **B** git + nhiều dev | F10, base `origin/<base>`, namespace, danh tính + trailer, LFS / submodule | `packages/adapters/git/**`, `packages/steps/git-*/**` |
 | **C** check + policy | F08, tin cậy lại (INV-21, F12 R2b phía engine) | `packages/adapters/process/**`, `packages/steps/{check,policy}/**`, `packages/services/project/**` |
 | **D** approval + input | F09, phía engine của hàng Cần bạn (F16) | `packages/steps/{approval,input}/**`, phần approval của lõi |
@@ -136,11 +137,11 @@ thật trên máy Owner (Q6).
 
 | Luồng | Feature | Thư mục được sửa (dự kiến) |
 |---|---|---|
-| **E** Jev | F14 Phase 2: Decider, step `decide`, gợi ý vượt phạm vi, chế độ shadow, cài đặt Jev theo project | Decider trong lõi, `packages/steps/decide/**`, `packages/providers/decision-*/**` |
+| **E** Jev | F14 Phase 2: Decider, step `decide`, gợi ý vượt phạm vi, chế độ shadow, cài đặt Jev theo project | Decider trong lõi, `packages/services/settings/**` (phần cài đặt Jev), `packages/steps/decide/**`, `packages/providers/decision-*/**` |
 | **F** Codex | provider Codex, đổi agent trong chat (F04 AC-06, AC-07), `readScope` + `allowUnscopedProviders` | `packages/providers/provider-codex/**`, `packages/services/agents/**` |
 | **G** Audit | F13 Phase 2: xác minh chuỗi, màn Audit, xuất, báo cáo usage, dọn dữ liệu | `packages/services/views/**` (read model màn Audit, chỉ query); xác minh chuỗi, xuất, dọn dữ liệu ở lõi hoặc package dịch vụ mức 2 do plan F13 chốt (ADR-013 §2); `apps/ui/src/screens/audit/**` |
 | **H** Memory | F15 Phase 2: contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo, lint, eval | `packages/services/memory/**` (`@aidev/service-memory`, ADR-013) |
-| **U2** UI Projects / Settings / Workflows | F12 Phase 2 (policy, budget, Jev, giới hạn), F05 R1, R5 (Q5) | `apps/ui/src/screens/{projects,settings,workflows}/**`, `locales/*/{f12,f05}.json` |
+| **U2** UI Projects / Settings / Workflows | F12 Phase 2 (policy, budget, Jev, giới hạn), F05 R1, R5 (Q5) | `apps/ui/src/screens/{projects,settings,workflows}/**`, `locales/*/{f12,f05}.json`; phía engine: `packages/services/settings/**` (policy, budget, giới hạn; phần Jev thuộc E), `packages/services/workflow-catalog/**` (F05 R1, R5; sau A) |
 
 **M2:** UI nối engine thật (chạy lại test UI với engine thật, như M2 của Phase 1); chat chọn được Claude hoặc Codex;
 `decide` chạy với Jev thật.
