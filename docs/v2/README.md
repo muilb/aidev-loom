@@ -1,6 +1,6 @@
 # aidev v2 — Kế hoạch làm lại từ đầu
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §3 (P6), §5, §6.2, §7 theo ADR-013 (accepted 2026-12-15), hiệu lực khi Owner merge PR #146. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §3 (P6), §5, §6.2, §6.3, §7 theo ADR-013 (accepted 2026-12-15), hiệu lực khi Owner merge PR #146. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
 > Owner: **Lê Bá Mùi**.
 > Hệ thống hiện tại (`apps/`, `packages/`) được coi là **PoC kiểm chứng gọi SDK**. Không mang code kiến trúc sang; chỉ mang kiến thức (mục 2).
 
@@ -187,8 +187,8 @@ Chi tiết ở [03-sdd-process.md](03-sdd-process.md). Tóm tắt:
 
 ### 6.3 Đề xuất thêm
 - **Dogfooding có kiểm soát:** từ cuối phase 2, dùng chính v2 để làm task của v2 — nhưng chỉ cho task ngoài `kernel`/`policy`, và luôn bật duyệt PR.
-- **Nhịp review phase:** mỗi phase một buổi review 60 phút: demo trên Windows, xem số liệu (LOC kernel, số ADR, test, thời gian CI), quyết định phase sau.
-- **Chỉ số sức khỏe hiển thị trong CI:** LOC kernel, file lớn nhất, số ADR mới, tỉ lệ AC có test, thời gian E2E. Tăng đột biến = dừng lại xem xét.
+- **Nhịp review phase:** mỗi phase một buổi review 60 phút: demo trên Windows, xem số liệu (LOC lõi `kernel` và từng package dịch vụ, số ADR, test, thời gian CI), quyết định phase sau.
+- **Chỉ số sức khỏe hiển thị trong CI:** LOC lõi `kernel` và từng package dịch vụ, file lớn nhất, số ADR mới, tỉ lệ AC có test, thời gian E2E. Tăng đột biến = dừng lại xem xét.
 - **Workflow mẫu làm tiêu chí thoát phase:** `implement` (phase 2), `implement-each` (phase 4) — mục 10.
 
 ## 7. Rủi ro chính

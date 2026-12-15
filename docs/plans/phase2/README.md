@@ -13,7 +13,8 @@
 > (lõi `@aidev/kernel` + `@aidev/service-*`), §6 cập nhật thư mục của N-a và các luồng sửa package dịch vụ. Sửa đổi có hiệu
 > lực khi Owner merge PR #146 (cùng PR tách `kernel`).
 
-Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14.
+Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14; riêng số dòng của lõi và package dịch vụ ở §2, §5 đo trên nhánh tách
+`kernel` (PR #151), 2026-12-15.
 
 ## 1. Việc còn lại để thoát Phase 1
 

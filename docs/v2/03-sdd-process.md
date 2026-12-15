@@ -96,7 +96,7 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Typecheck | `tsc --noEmit` (strict) | 0 lỗi |
 | Lint | ESLint | 0 lỗi; `max-lines` 400/file, 80/hàm |
 | Kiến trúc | dependency-cruiser | Quy tắc 01 §3.1 |
-| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` và từng package `packages/services/*` ≥ 85 % dòng |
+| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test |
 | Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1 MB |
@@ -121,7 +121,7 @@ Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "fl
 | **Spec writer** | AI hoặc dev | Soạn spec / plan / tasks theo template | Tự đánh dấu `approved` (chỉ ghi lại khi Owner đã duyệt, §3) |
 | **Implementer** | AI (Claude) | Code + test theo task | Sửa spec trong PR code; tắt test |
 | **Reviewer** | AI model khác + dev | Review PR theo checklist §8 | Duyệt PR chạm kernel hoặc package dịch vụ mức 2 một mình (AI) |
-| **Approver được uỷ quyền** | Model mạnh, khác model đã viết (§11.3); hiện do task review ở Claude Duet đảm nhận (§11.4) | Duyệt + cho merge PR mức 0/1; duyệt plan không chạm lõi; kiểm bằng chứng nghiệm thu | Duyệt PR mức 2, spec, ADR; sửa code; sửa quy tắc uỷ quyền |
+| **Approver được uỷ quyền** | Model mạnh, khác model đã viết (§11.3); hiện do task review ở Claude Duet đảm nhận (§11.4) | Duyệt + cho merge PR mức 0/1; duyệt plan không chạm kernel/contracts hoặc package dịch vụ mức 2 (§3 bước 3); kiểm bằng chứng nghiệm thu | Duyệt PR mức 2, spec, ADR; sửa code; sửa quy tắc uỷ quyền |
 
 ## 8. Checklist review PR
 1. PR khớp đúng một task; tiêu đề có `T-xx-yy`.
