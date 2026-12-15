@@ -10,6 +10,7 @@ Spec (SDD) nằm ở `docs/v2/` (xem cuối file). Repo đang ở **Phase 1 — 
 ```
 packages/
   contracts/  kernel/  steps/  engine-host/
+  services/   settings  project  agents  workflow-catalog  diagnostics  views   (ADR-013)
   providers/  provider-claude  provider-codex  provider-fake  provider-testkit
               decision-jev  decision-fake  decision-testkit
   adapters/   git  process  isolation  store
@@ -31,8 +32,8 @@ Package nội bộ xuất thẳng mã nguồn TS (`exports: ./src/index.ts`); im
 | `pnpm typecheck` | `tsc --noEmit` strict, từng package + scripts |
 | `pnpm lint` | ESLint; `max-lines` 400/file, 300/step, 250/component; 80/hàm (01 §3.2) |
 | `pnpm deps` | dependency-cruiser, quy tắc 01 §3.1 (`.dependency-cruiser.cjs`) |
-| `pnpm size` | LOC `kernel` ≤ 4 000, bundle renderer ≤ 1 MB, chỉ số sức khỏe |
-| `pnpm test:coverage` | Vitest; coverage `kernel` ≥ 85 % dòng |
+| `pnpm size` | LOC lõi `kernel` ≤ 6 000 và từng package dịch vụ ≤ trần ADR-014 (01 §3.2), bundle renderer ≤ 1 MB, chỉ số sức khỏe |
+| `pnpm test:coverage` | Vitest; coverage `kernel` và `packages/services/*` ≥ 85 % dòng |
 | `pnpm i18n` | `apps/ui/src/locales/{vi,ja}.json` đủ khoá |
 | `pnpm trace` | `trace-check --phase 1`: strict cho AC / INV của Phase 1 (03 §2, T-16-15); spec ở `docs/v2` hoặc `AIDEV_SPEC_DIR` |
 | `pnpm secrets` / `pnpm audit:prod` | quét secret / `pnpm audit --prod --audit-level high` |

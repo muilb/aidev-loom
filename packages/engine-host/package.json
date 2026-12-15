@@ -19,6 +19,12 @@
     "@aidev/kernel": "workspace:*",
     "@aidev/provider-claude": "workspace:*",
     "@aidev/provider-fake": "workspace:*",
+    "@aidev/service-agents": "workspace:*",
+    "@aidev/service-diagnostics": "workspace:*",
+    "@aidev/service-project": "workspace:*",
+    "@aidev/service-settings": "workspace:*",
+    "@aidev/service-views": "workspace:*",
+    "@aidev/service-workflow-catalog": "workspace:*",
     "@aidev/steps": "workspace:*",
     "yaml": "2.8.1"
   },
