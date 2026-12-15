@@ -96,7 +96,7 @@ interface ProjectGate {
   // trust_required (needs_retrust), untrusted + bước check, requires không thoả, loại ràng buộc major không hỗ trợ,
   // thiếu danh tính + bước ghi file (F02 R7) → ApiFailure; null = cho tạo
   check(projectId: string, workflow: Workflow): ApiFailure | null;
-  constraints(projectId: string): TeamConstraints;   // vào snapshot (02 §3.10)
+  constraints(projectId: string): TeamConstraints;   // vào snapshot (02 §3.10), ghi ở T-08-12
 }
 interface RuntimeSettings { /* Phase 1 */ maxParallel(): number; locale(): Locale;
   budgetCaps(): { session: Budget; chat: Budget }; maxConcurrent(provider: string): number; }
@@ -152,13 +152,14 @@ Cần thêm:
     vệ mặc định (02 §8): hằng số trong `contracts` hoặc trường của `isolation.status`.
 
 ### 6. Số dòng dự kiến thêm vào lõi `kernel`
-Khoảng **185 dòng** (ước lượng 140–235, không tính test). Decider đọc `decisions.shadow` tính ở T-14-05 (plan F14), không
+Khoảng **170 dòng** (ước lượng 130–220, không tính test). Ghi ràng buộc nhóm đã áp và `teamConfigSha` vào snapshot nằm ở
+T-08-12 (plan F08, PR #148, cùng chỗ với snapshot policy của T-06-13), không tính lại ở đây; T-12-16 chỉ trả
+`constraints(projectId)` cho cổng. Decider đọc `decisions.shadow` tính ở T-14-05 (plan F14), không
 tính lại ở đây:
 
 | Việc | Task | Dòng |
 |---|---|---|
 | Port `ProjectGate`, gọi trong `session.create`, map lỗi | T-12-18 | ~30 |
-| Snapshot ràng buộc nhóm đã áp + `teamConfigSha` | T-12-16 | ~15 |
 | Snapshot định nghĩa vai trò tuỳ chỉnh | T-12-20 | ~15 |
 | Hàng FIFO theo provider `maxConcurrent`, đếm `waiting` | T-12-24 | ~80 |
 | Budget workflow so với trần đang đặt | T-12-25 | ~15 |
