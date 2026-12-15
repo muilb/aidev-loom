@@ -16,7 +16,10 @@ export { buildZip, type ZipEntry } from './zip.ts';
 
 /** Thư mục `<AIDEV_HOME>` (01 §5.1). */
 export interface DiagnosticsHome {
-  /** `<AIDEV_HOME>`; log ở `logs/engine-YYYYMMDD.log`, transcript ở `sessions/<id>/transcript/`. */
+  /**
+   * `<AIDEV_HOME>`; log ở `logs/main-YYYYMMDD.log` (main, gồm stdout / stderr của engine) và `logs/engine-YYYYMMDD.log`
+   * (01 §5.1), transcript ở `sessions/<id>/transcript/`.
+   */
   root: string;
 }
 
@@ -25,7 +28,7 @@ export interface DiagnosticsOptions {
   home?: DiagnosticsHome | undefined;
   /** Phiên bản app / engine / SDK… do engine-host điền. */
   versions?: Readonly<Record<string, string>>;
-  /** Số ngày log gần nhất đưa vào gói (mặc định 7). */
+  /** Số ngày log gần nhất đưa vào gói (mặc định 7); mỗi ngày lấy mọi file log của ngày đó. */
   logDays?: number;
   /** Tên biến env chứa khoá (provider `envKeys`): giá trị của chúng bị che. */
   secretEnvKeys?: readonly string[];
@@ -38,7 +41,12 @@ export interface DiagnosticsFile {
   text: string;
 }
 
-const LOG_RE = /^engine-\d{8}\.log$/;
+/**
+ * Log kỹ thuật (01 §5.1, §11): `main-YYYYMMDD.log` do main ghi — Phase 1 engine không có file riêng, stdout / stderr của
+ * engine vào log main (`engine:stdout`, `engine:stderr`) — và `engine-YYYYMMDD.log`. `audit-anchors.log` không phải log
+ * kỹ thuật nên không vào gói. Trước đây chỉ nhận `engine-*` nên gói chạy thật không có log nào (B2, trial-findings).
+ */
+const LOG_RE = /^(?:main|engine)-(\d{8})\.log$/;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
 const MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024;
 const SECRET_KEY_RE = /(?:api[_-]?key|token|secret|password|passwd|credential|authorization|cookie)/i;
@@ -64,15 +72,25 @@ export function scrubJson(value: unknown, secretValues: readonly string[]): unkn
   return scrubJsonWith(value, makeScrubber(secretValues));
 }
 
+function logDate(name: string): string | null {
+  return LOG_RE.exec(name)?.[1] ?? null;
+}
+
+/** File log của `days` ngày gần nhất (theo ngày trong tên file), sắp theo ngày rồi theo tên. */
 function recentLogs(root: string, days: number): string[] {
   const dir = path.join(root, 'logs');
   let names: string[];
   try {
-    names = fs.readdirSync(dir).filter((n) => LOG_RE.test(n));
+    names = fs.readdirSync(dir).filter((n) => logDate(n) !== null);
   } catch {
     return [];
   }
-  return names.sort().slice(-days).map((n) => path.join(dir, n));
+  const keep = new Set([...new Set(names.map(logDate))].sort().slice(-days));
+  return names
+    .filter((n) => keep.has(logDate(n)))
+    .map((n) => `${logDate(n) ?? ''}/${n}`)
+    .sort()
+    .map((k) => path.join(dir, k.slice(k.indexOf('/') + 1)));
 }
 
 function readTail(file: string, max: number): string {

@@ -37,6 +37,12 @@ Owner thử lại theo điều kiện này và khay hoạt động.
 - **Spec:** 01 §11 — zip gồm "log + phiên bản + cấu hình (đã che secret)", không bao giờ gồm mã nguồn (F12 R12).
 - **Phần đạt:** không thấy secret, mã nguồn hay đường dẫn repo trong gói (khớp AC-12-39 theo quan sát).
 - **Hệ quả:** gói hiện tại không đủ để chẩn đoán lỗi như B1.
+- **Nguyên nhân:** `kernel/diagnostics` chỉ nhận file `engine-YYYYMMDD.log`, nhưng Phase 1 không tiến trình nào ghi file
+  đó: main ghi `main-YYYYMMDD.log` và stdout / stderr của engine cũng vào file này (`engine:stdout`, `engine:stderr`).
+  Không riêng Windows.
+- **Sửa:** gói nhận cả `main-*` và `engine-*`, lấy mọi file của 7 ngày gần nhất, vẫn qua bộ che secret; 01 §5.1 ghi thêm
+  `logs/main-YYYYMMDD.log`. Test: `kernel/test/diagnostics.test.ts`, `engine-host/test/diagnostics-wiring.test.ts`
+  (AC-12-39).
 
 ## B3. Phiên bản app là `0.0.0`
 
