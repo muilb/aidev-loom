@@ -53,6 +53,11 @@ lên 6k, nhưng vẫn làm 2 đó". Tức là **trần lõi 6 000** và **vẫn 
 | `@aidev/service-review` | F09 (phương án b của Q-F09-1): bảng `approvals`, kiểm theo loại, hết hạn, `finding.dismiss` / `reopen`; F06: vòng đời finding 02 §10.3 | Cổng `HumanGateway` + một hàm áp quyết định (ghi state + event + phần ghi do dịch vụ đưa vào trong **một** transaction, INV-03, INV-18), ~180 | — |
 | `@aidev/service-config` | Đọc `.aidev/` ở commit cấu hình: ràng buộc nhóm `project.yaml`, `guards.yaml`, vai trò tuỳ chỉnh (F12 R2c), `checks.yaml` / `policy.yaml` + kiểm major + hợp policy (F08), tin cậy lệnh INV-21 và tin cậy lại sau fetch (F08, F10, F12 R2b), plugin snapshot (F06 Q3-F06-3) | Snapshot đã áp (`teamConfigSha`, vai trò) như plan F12 | `service-settings` (guard và vai trò cấp app). Đọc git qua port do `engine-host` nối (`services-no-upper` cấm `adapters`) |
 
+Tên port theo PR #148 (gợi ý, plan có thể đổi): `service-decisions` cài `DecisionGateway`, lõi giữ
+`DecisionProviderRegistry` và `DecisionLedger`; `service-review` cài `ReviewPort`, `FindingsPort`, lõi giữ `applyHuman` +
+`ReviewWrite`; `service-config` cài `PluginSnapshotPort` và đọc git qua `ConfigGitPort`. Task đầu tiên chạm một package
+mới tạo khung của nó (`package.json`, `tsconfig.json`, trần trong `size-check`, `CODEOWNERS`, `services-dag`).
+
 Hệ quả cho package có sẵn: `service-project` phụ thuộc thêm `service-config` (cổng tạo session dùng tin cậy và ràng buộc
 nhóm). `service-workflow-catalog` không phụ thuộc `service-config`; nguồn workflow `project` và plugin snapshot đi qua
 port như plan F02 / F05 đã viết. Ranh giới chính xác giữa `service-project` và `service-config` do hai PR plan chốt khi
@@ -77,22 +82,22 @@ nhưng không xoá: plan Phase 3 chạm lõi vẫn phải ghi số dòng dự ki
 Owner mới chốt trần lõi. Các trần dưới đây là đề xuất của ADR này. Cách đặt: trần ≈ số dự kiến cuối Phase 2 chia 0,7, làm
 tròn lên 100, để cuối Phase 2 mỗi package dùng khoảng 70 % trần và còn chỗ cho Phase 3 dưới mức cảnh báo 90 %. Số dự kiến
 là suy luận từ plan, chưa có code. Phần F12 chia theo PR #147 sau khi chuyển task (service-config ~420: T-12-15, T-12-16,
-T-12-17, phần đọc `requires` của T-12-44; service-project ~180); phần F08 / F10 là ước lượng của ADR này.
+T-12-17, phần đọc `requires` của T-12-44; service-project ~180); phần engine theo PR #148 sau khi chuyển task.
 
 | Package | Trần ADR-013 | Dự kiến cuối Phase 2 | Trần đề xuất | Ghi chú |
 |---|---|---|---|---|
 | `kernel` (lõi) | 4 000 | ~5 100 | **6 000** | Owner đã chốt (§1) |
-| `service-project` | 1 200 | ~1 060 (661 + F08 ~80 + F10 ~140 + F12 ~180) | **1 600** | Giữ 1 200 thì ở mức ~88 %, sát ngưỡng cảnh báo ngay cuối Phase 2 |
+| `service-project` | 1 200 | ~1 040 (661 + F08 self-test ~50 + F10 ~150 + F12 ~180) | **1 600** | Giữ 1 200 thì ở mức ~87 %, sát ngưỡng cảnh báo ngay cuối Phase 2 |
 | `service-views` | 1 000 | ~950 | **1 400** | F03 ~300, F09 ~60, F13 read model ~280 |
 | `service-agents` | 700 | ~710 | **1 000** | F12 ~290, F06 ~120 |
-| `service-workflow-catalog` | 600 | ~670 (890 trừ plugin snapshot ~220) | **1 000** | Plan F05 nói Phase 3 (editor, validate, lưu) cần thêm |
+| `service-workflow-catalog` | 600 | ~670 (221 + F02 ~120 + F06 ~80 + F05 ~250) | **1 000** | Plan F05 nói Phase 3 (editor, validate, lưu) cần thêm |
 | `service-diagnostics` | 600 | ~373 | 600 | Giữ |
 | `service-settings` | 500 | ~370 | 500 | Giữ (~74 %) |
 | `service-memory` | 2 000 | ~1 720 | 2 000 | Giữ theo plan F15 (đề xuất lại bằng ADR khi plan Phase 3); đã ~86 %, gần cảnh báo. Phương án khác: 2 500 |
 | `service-decisions` (mới) | — | ~615 (380 + 235 điều phối) | **900** | Plan F14 đề xuất 800 cho phương án B |
 | `service-audit` (mới) | — | ~740 | **1 000** | Theo plan F13 |
 | `service-review` (mới) | — | ~420 (approval ~240, finding ~160, port) | **600** | |
-| `service-config` (mới) | — | ~820 (F12 ~420, F08 ~170, F10 ~10, plugin snapshot ~220) | **1 200** | |
+| `service-config` (mới) | — | ~840 (F12 ~420, F08 ~200, plugin snapshot ~220) | **1 200** | |
 
 Quy tắc của ADR-013 §4 giữ nguyên: thư mục dưới `packages/services/` không có trong bảng → fail; package mới thêm trần
 trong cùng PR tạo nó (trần theo bảng này); không nâng trần nào khi chưa có ADR.
