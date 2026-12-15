@@ -1,5 +1,5 @@
 # F01 — Sidebar session dạng cây
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R8 nhãn Huỷ, §6 `SessionNode` thêm `stateReason`, `resumable`, Owner duyệt 2026-12-10; R2 chat chỉ ở mục Chats, không trong cây project (B1 chạy thử Phase 1), Owner chốt 2026-12-14)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R8 nhãn Huỷ, §6 `SessionNode` thêm `stateReason`, `resumable`, Owner duyệt 2026-12-10; R2 chat chỉ ở mục Chats, không trong cây project (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R2 dòng gợi ý dưới thư mục project trống, Owner chốt chữ 2026-12-15)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
 
 ## 1. Mục tiêu
 Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con lồng nhau, biết ngay session nào cần mình. Bố cục theo ảnh tham khảo. Đây là sidebar của màn **Sessions** trong khung ứng dụng (F16).
@@ -18,6 +18,9 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
   - **Chat chỉ có ở mục Chats**, không bao giờ nằm trong cây: kể cả chat gắn project cũng không hiện dưới thư mục
     project hay trong nhóm session không thuộc project. `session.tree` chỉ trả số chat (`chats: count`, §6).
   - Thư mục project (R3, R4) chỉ chứa session workflow. Project chỉ có chat thì thư mục không có session con.
+  - Thư mục project bung mà không có session nào (và không còn trang "Xem thêm") hiện một dòng mờ ngay dưới:
+    "Chưa có session · chat ở mục Chats" (JA: "セッションはまだありません · チャットは「チャット」にあります"). Dòng này
+    không bấm được, không có menu; `→` từ thư mục xuống dòng này, `←` quay về thư mục.
   - Thao tác trên chat (đổi tên, lưu trữ) làm ở danh sách Chats (F04 R8), không qua menu R8 của cây.
 - R3. Thư mục project: bung/thu gọn, nhớ trạng thái giữa các lần mở app. Icon thư mục mở/đóng. Chọn thư mục → project đó thành project đang chọn (F16 R5).
 - R3b. **Thao tác trên thư mục project**:
