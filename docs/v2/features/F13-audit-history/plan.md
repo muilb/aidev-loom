@@ -218,17 +218,17 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
   bị xoá), và engine vẫn trả lời một query khác trong lúc job chạy.
 - Timeout riêng cho hai file này: dựng 1 000 000 event mất cỡ chục giây, coverage làm chậm thêm.
 
-## 9. Phụ thuộc chéo (ghi tạm)
+## 9. Phụ thuộc chéo (mã task nhóm engine, PR #148)
 
-- `F14 (Decider + bảng decisions + event decision_*)`: AC-13-08, phần Jev của R7.
-- `F15 (usage.memory R47–R48, bảng memory_usage)`: cột Memory của R7.
-- `F03 (resume với budget mới, engine)`: AC-13-13 phần resume.
-- `F03 (tab Sự kiện R7 nhận vị trí event; thẻ quyết định R11)`: R5 bấm event mở session, R8.
-- `F14 (decisions.list, state đã gửi)`: R8 "Xem state đã gửi".
-- `F06 (dọn file phiên SDK của provider, R17)`: R9.
-- `F12 (Settings › Chung R14b, nút "Dọn ngay", AC-12-34 phần UI)`: F12 dùng `data.cleanupPreview` / `data.cleanup` và
+- T-14-06, T-14-11 (Decider ghi `decisions` + event `decision_*`, `decisions.list`): AC-13-08, phần Jev của R7, R8 "Xem state đã gửi".
+- T-15-12 (`memory_usage`, R47): cột Memory của R7.
+- T-06-13, T-06-14 (resume, budget workflow): AC-13-13 phần resume.
+- T-03-17, T-03-20 (thẻ quyết định R11, tab Sự kiện R7): R5 bấm event mở session, R8.
+- T-06-05 (file phiên SDK, F06 R17): R9. Cổng xoá file phiên SDK của provider chưa có task riêng bên engine; hỏi nhóm engine.
+- T-12-41 (Settings › Chung R14b, nút "Dọn ngay", AC-12-34 phần UI): F12 dùng `data.cleanupPreview` / `data.cleanup` và
   khoá `retention.purgeTranscripts`; F13 làm engine + test.
-- `F09 (event approval)`, `F08 (event check / policy)`, `F10 (event git)`: nguồn event cho test hồi quy R1.
+- T-09-02, T-09-03 (event approval), T-08-05, T-08-08 (event check / policy), T-14-08 (step `decide`): nguồn event cho
+  test hồi quy R1.
 
 ## 10. Rủi ro
 
