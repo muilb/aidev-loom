@@ -68,7 +68,7 @@ AC-16-03, 04, 05, 13, 14, 15 ([Theo phase, spec §7](spec.md#7-tiêu-chí-chấp
 | `apps/ui/src/shell/` | hook `useScreenProject()` + ô đổi project của màn (R5), lưu `ui.<màn>.projectId`; badge Cần bạn trên `IconBar` từ topic `approvals` (gộp như thanh trạng thái); lệnh `needsYou.openOldest` (thay mặc định Phase 1 "mở màn Cần bạn"); đích tạm khi điều hướng (`useScreenTarget()`, không lưu `ui.*`); thanh trạng thái tách mục từng provider (R7); `InterruptedBanner` thêm "Chạy tiếp tất cả" và nhóm `paused` do thoát app với "Tiếp tục tất cả" (R20) |
 | `apps/ui/src/screens/needs-you/` | màn Cần bạn (R6): danh sách `approvals.pending` cũ nhất trước, bấm → mở session cuộn tới thẻ (thay trang giữ chỗ) |
 | `apps/ui/src/locales/{vi,ja}/f16.json` | chuỗi mới của các phần trên |
-| `apps/desktop/src/main/` | overlay icon taskbar cùng số Cần bạn (`setOverlayIcon`, số 0 → bỏ overlay; R6); hộp Thoát 3 nút và luồng "Dừng ở ranh giới bước" trong `lifecycle.ts` (logic thuần) + `shell-controls.ts` (nối Electron), chuỗi VI / JA trong `strings.ts` (R18); móc E2E mới trong `e2e-hooks.ts` (overlay, tiến độ chờ) |
+| `apps/desktop/src/main/` | thông báo OS cho approval / input của workflow, bấm → mở đúng session và thẻ (F09 R1, R11, T-16-33); overlay icon taskbar cùng số Cần bạn (`setOverlayIcon`, số 0 → bỏ overlay; R6); hộp Thoát 3 nút và luồng "Dừng ở ranh giới bước" trong `lifecycle.ts` (logic thuần) + `shell-controls.ts` (nối Electron), chuỗi VI / JA trong `strings.ts` (R18); móc E2E mới trong `e2e-hooks.ts` (overlay, tiến độ chờ) |
 | `apps/desktop/e2e/` | `lifecycle.e2e.ts`: AC-16-13, 14, 15, ổn định AC-16-12; E2E AC-16-04 |
 
 Không chạm `kernel`, package dịch vụ hay `steps`.
@@ -130,9 +130,11 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
 - Desktop (`apps/desktop/src/main/**`, mức 2): đề xuất cũng thuộc `U1` vì bảng §6 không có luồng desktop (câu hỏi mở 1).
 - Code và E2E chạy trên CI `windows-latest` là `duet`. Hành vi chỉ kiểm được thật trên Windows (overlay taskbar, khay,
   thoát app với tiến trình con thật, Codex chưa đăng nhập trên máy thật) thành task `local`, phụ thuộc task code.
-- AC-16-12 (khay, `lifecycle.e2e.ts`) đang chập chờn trên CI (kế hoạch §10.3). Các E2E mới của AC-16-13, 15 sửa cùng file.
-  Agent local đã sửa test này ở PR #150 (gắn T-16-10, đã merge 2026-12-15), nên không thêm task; T-16-28, T-16-29 ghi
-  phụ thuộc "PR #150", phụ thuộc này đã đủ (xem §9).
+- AC-16-12 (khay, `lifecycle.e2e.ts`) từng chập chờn trên CI (kế hoạch §10.3); agent local đã sửa ở PR #150 (gắn T-16-10,
+  đã merge 2026-12-15), nên không thêm task. Các E2E mới của AC-16-13, 15 sửa cùng file, viết trên bản đã sửa.
+- Ngoài AC Phase 2, hai việc của spec chưa có ai làm: thông báo OS cho approval (F09 R1) và bấm thông báo mở đúng thẻ
+  (R11) thành T-16-33 (desktop, `U1`); mục Jev ba trạng thái trên thanh trạng thái (R7, thay bản tĩnh của T-16-07) thành
+  T-16-34 (`U2`, cần `decisions.status` của T-14-11).
 
 ### 8. Chiến lược test
 
@@ -153,8 +155,8 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| AC-16-12 (khay) chập chờn trên CI, cùng file với E2E mới | Agent local đã sửa test ở PR #150 (gắn T-16-10, ngoài bảng Phase 2), nên không có task riêng; mã T-16-27 bỏ trống. T-16-28, T-16-29 ghi phụ thuộc "PR #150"; PR #150 đã merge 2026-12-15 nên phụ thuộc đã đủ |
-| Test huỷ cây tiến trình ở `adapters/process` từng đỏ trên CI (kế hoạch §10.3); AC-16-14 dựa vào nó | AC-16-14 E2E chỉ chạy sau khi task của F08 về huỷ cây tiến trình xanh ổn định; chạy lại trên máy Owner (T-16-31) |
+| AC-16-12 (khay) từng chập chờn trên CI, cùng file với E2E mới | Agent local đã sửa test ở PR #150 (gắn T-16-10, ngoài bảng Phase 2, đã merge 2026-12-15), nên không có task riêng; mã T-16-27 bỏ trống |
+| Test huỷ cây tiến trình ở `adapters/process` từng đỏ trên CI (kế hoạch §10.3, đã sửa ở PR #149, merge 2026-12-15); AC-16-14 dựa vào nó | AC-16-14 E2E chỉ chạy sau khi task của F08 về huỷ cây tiến trình xanh ổn định; chạy lại trên máy Owner (T-16-31) |
 | Hộp thoại gốc của Windows không cập nhật được số "Đang chờ N bước" | Hiện số lúc bắt đầu, đóng hộp bằng `AbortSignal` khi xong; Owner chọn phương án (câu hỏi mở 4) |
 | U1 chạy trên engine giả trong khi engine pause / approval chưa có | Hợp đồng chốt ở M0; E2E với engine thật để ở làn 2 |
 | Bước đang chạy rất lâu khi "Dừng ở ranh giới bước" | Hộp chờ luôn có Thoát ngay (R18); không thêm hạn chờ ngoài spec |

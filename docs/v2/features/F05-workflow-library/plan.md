@@ -89,8 +89,9 @@ Luồng N-b làm: T-05-08 (phần API workflow dưới đây), T-16-32 (khoá `u
 
 ## 6. Số dòng dự kiến thêm vào lõi `kernel`
 
-**0.** Phần engine của F05 nằm ở `service-workflow-catalog` (hiện 221 dòng, trần 600 theo ADR-013 §4): dự kiến thêm
-khoảng 250 dòng, còn khoảng 130 dòng cho Phase 3 (editor, validate, lưu cần plan lại hoặc ADR). Hàm chèn bước tự động
+**0.** Phần engine của F05 nằm ở `service-workflow-catalog` (hiện 221 dòng, trần 1 000 theo ADR-014 §4, đã tính
+phần F02 / F06 Phase 2 trong cùng package): F05 thêm khoảng 250 dòng; phần còn lại cho Phase 3 (editor, validate, lưu)
+xem lại khi lập plan Phase 3. Hàm chèn bước tự động
 nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 
 ## 7. Luồng và môi trường
@@ -127,7 +128,7 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 | PR UI đổi màn Workflows làm `phase1-exit.e2e.ts` đỏ (ảnh chuẩn cũ là trang giữ chỗ) | Chỉ T-05-04 đổi giao diện mặc định của màn (chưa chọn workflow); ảnh chuẩn sinh lại và commit **vào PR đó** trước khi merge (cách chung ở mục 7). T-05-05 không đổi giao diện lúc chưa chọn workflow |
 | `scripts/risk-level` xếp mọi đường dẫn có chữ `policy` vào mức 2 (`rules.ts`) | Không đặt tên file / thư mục UI có chữ `policy` (ví dụ dùng `auto-step`) |
 | Project chưa fetch hoặc không có remote | Dùng commit cấu hình theo 02 §3.9 (HEAD base local khi không có remote); đọc lỗi → nhóm project báo lỗi, built-in vẫn hiện |
-| Ngân sách `service-workflow-catalog` (600) chật cho Phase 3 | Ghi số dự kiến (mục 6); `size-check` cảnh báo ở 90 %, plan Phase 3 xử lý |
+| Ngân sách `service-workflow-catalog` (1 000, ADR-014, chung với F02 / F06) chật cho Phase 3 | Ghi số dự kiến (mục 6); `size-check` cảnh báo ở 90 %, plan Phase 3 xử lý |
 | Hai luồng cùng sửa `engine-host` | Phần nối port nhỏ, phiên điều phối xếp thứ tự merge |
 
 ## 10. Câu hỏi mở cho Owner

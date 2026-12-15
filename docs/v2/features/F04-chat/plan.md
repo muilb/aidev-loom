@@ -142,8 +142,8 @@ lưu / tiếp tục `threadId` hay ở lỗi resume (Codex phải trả `session
 ### 10. Phân việc với F16, F09 (AC-04-06)
 - F16 (AC-16-04) làm badge Cần bạn, overlay taskbar và hook E2E đọc overlay; F09 làm approval, `approvals.pending`,
   topic `approvals`, thông báo OS (R1: chat không gửi). F04 không viết lại phần nào trong đó.
-- F04 chỉ thêm kịch bản kết hợp "chat rảnh + approval" ở hai tầng (engine, E2E) để giữ R2b khi các phần trên đổi. Nếu
-  hook E2E đếm thông báo OS chưa có ở F09 / F16 thì đề xuất thêm vào task của F09 (Q4), không thêm ở F04.
+- F04 chỉ thêm kịch bản kết hợp "chat rảnh + approval" ở hai tầng (engine, E2E) để giữ R2b khi các phần trên đổi. Thông báo
+  OS và hook E2E đếm thông báo nằm ở T-16-33 (desktop, F16 R11 + F09 R1); T-04-27 phụ thuộc task đó.
 - Kiểm mắt overlay trên taskbar Windows thật: gộp vào việc `local` của F16 (AC-16-04) hoặc demo M3, không có task `local`
   riêng cho F04 (Q4).
 
@@ -164,5 +164,9 @@ lưu / tiếp tục `threadId` hay ở lỗi resume (Codex phải trả `session
 - **Q3. Dạng `input.submit` cho chat và bước `input`.** F04 §6 và F09 §6 ghi hai dạng khác nhau cho cùng tên lệnh (02 §11
   chỉ ghi tên). Đề xuất: giữ một lệnh, input là union `{sessionId, text}` | `{approvalId, values}`; N-b chốt ở M0, phiên
   spec ghi lại 02 §11.
-- **Q4. Hook E2E và kiểm taskbar thật cho AC-04-06.** Đề xuất: hook đếm thông báo OS làm trong task của F09, hook overlay
-  trong task của F16 (AC-16-04); kiểm mắt taskbar thật gộp vào việc `local` của F16 hoặc demo M3.
+- **Q4. Hook E2E và kiểm taskbar thật cho AC-04-06.** Đã xếp: thông báo OS và hook đếm làm ở T-16-33 (desktop), hook
+  overlay trong task của F16 (AC-16-04); còn hỏi: kiểm mắt taskbar thật gộp vào việc `local` của F16 hoặc demo M3.
+- **Q5. F04 R10 (memory dự án cho chat).** Spec F04 ghi R10 là "phase 2, F15", nhưng §7 của spec (Theo phase) không có AC
+  cho R10 và plan F04 Phase 2 không có task. Plan F15 (PR #148, Q1-F15-2) đề xuất dời phần memory cho chat. Đề xuất: theo
+  Q1-F15-2; nếu Owner giữ R10 ở Phase 2 thì phần engine là task của F15 (mức `lean`), F04 chỉ thêm kịch bản test chat có
+  project nhận memory; phiên spec sửa dòng R10 trong PR spec riêng cho khớp quyết định.

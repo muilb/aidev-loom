@@ -57,7 +57,7 @@ AC-01-03, 04, 07 (đủ), 10, 13 ([Theo phase, spec §7](spec.md#7-tiêu-chí-ch
 ### 4. Interface mới (rút gọn)
 
 ```ts
-// packages/services/views/src/tree/ (hàm thuần, test riêng)
+// packages/services/views/src/tree/ (hàm thuần, test riêng); riêng `nodeLinks` đặt ở lõi nếu Owner chọn Q2-(a), xem dưới
 /** Con hiện dưới cha: không lọc → mọi con; có lọc / từ khoá → chỉ con khớp. `childCount` vẫn đếm đủ con. */
 function visibleChildren(children: Row[], hit: (r: Row) => boolean, filtered: boolean): Row[];
 /** `branch` từ `workspace_json.branch`; `prUrl` từ output `git.pr` mới nhất có `kind: 'pr'` và URL `https://`, còn lại null. */
@@ -117,16 +117,17 @@ chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (P
 ### 9. Ảnh chuẩn E2E màn Sessions
 - Giao diện mặc định của cây không đổi khi không có ⚠ hay session con. Ảnh `vi-sessions.png`, `ja-sessions.png` chỉ đổi
   nếu kịch bản chụp có project mang ⚠ (nút ⚠ có thể khác kiểu chữ / viền so với `span` Phase 1).
-- Nếu đổi: task gây đổi (T-01-11 hoặc T-01-15) ghi rõ trong PR; Duet chạy `e2e.yml` với `update_screenshots` trên runner
-  Windows; agent local tải artifact `e2e-screenshot-baselines` và commit ảnh chuẩn (kế hoạch §10.3, như T-01-07). Việc
-  này nằm ngoài `tasks.md`.
+- Nếu đổi: thread Duet của chính task gây đổi (T-01-11 hoặc T-01-15) chạy `e2e.yml` với `update_screenshots` trên nhánh
+  PR, tải artifact `e2e-screenshot-baselines`, xem từng ảnh VI / JA rồi commit vào cùng PR, như cột Mô tả của hai task
+  (cách làm chung, câu hỏi mở 10 của PR #147).
 
 ### 10. Rủi ro
 - Topic `sessions` do lõi phát (`publishSession`) luôn gửi `needsYouDescendant: false`, `childCount: 0`,
   `branch: null`, `prUrl: null`. UI áp event tại chỗ ở bộ lọc "Tất cả" nên phải giữ hoặc tính lại các trường này, nếu
   không chấm cam phụ và mục "Mở PR" mất sau mỗi event. T-01-10 xử lý phần chấm cam; phần `branch` / `prUrl` theo Q2.
 - Badge sức khoẻ không có topic realtime: tin cậy lại xảy ra khi engine đọc commit cấu hình (fetch, tạo session), cây chỉ
-  biết khi tải lại. T-01-11 tải lại cây sau các lệnh đổi tin cậy từ UI; phần còn lại theo Q3.
+  biết khi tải lại. T-01-11 tải lại cây sau mọi lệnh `project.*` từ UI (gồm thêm, gỡ, đổi tên: lỗi B4 của chạy thử Phase 1); phần còn lại
+  (đổi từ CLI, tin cậy lại khi engine tự fetch) theo Q3.
 - Bridge mở URL / thư mục là bề mặt tấn công: main kiểm lại mọi đầu vào, renderer không bao giờ gửi đường dẫn.
 - `workspace_json` và output `git.pr` là của F10, chưa có code: T-01-09 và T-01-15 chờ F10 và M1.
 - Bridge dùng chung với F03 (link PR ở header, AC-03-14) và F10 §5 ("Mở thư mục"): chỉ một task làm (Q4).
@@ -137,11 +138,14 @@ chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (P
   test này. E2E với fanout thật thêm khi làm F11.
 - **Q2. `branch` / `prUrl` trên topic `sessions`.** Event `session_upsert` của lõi không mang hai trường này, nên cây đang
   mở không biết khi session vừa có branch hay PR. Phương án: (a) `publishSession` của lõi điền hai trường từ cùng nguồn
-  với `session.tree` (khoảng 20 dòng lõi, làm trong T-01-09 của luồng B, tính vào F01); (b) UI giữ giá trị cũ và gọi lại `session.tree`
+  với `session.tree` (khoảng 20 dòng lõi, làm trong T-01-09 của luồng B, tính vào F01). Lõi không được import
+  `packages/services/` (ADR-013 `kernel-no-services`), nên khi chọn (a) hàm thuần `nodeLinks` đặt ở lõi và export,
+  `service-views` import từ lõi; (b) và (c) giữ `nodeLinks` ở `service-views`; (b) UI giữ giá trị cũ và gọi lại `session.tree`
   khi một session chuyển sang trạng thái cuối; (c) UI hỏi `session.get` khi mở menu. Đề xuất (a): một nguồn sự thật,
   không thêm lượt gọi.
 - **Q3. Badge ⚠ cập nhật realtime.** Không có topic mang `health`. Đề xuất: Phase 2 chưa thêm topic; cây tải lại sau
-  `project.trust`, `project.fetch` và khi tạo session bị lỗi `trust_required`. Nếu Owner muốn realtime đủ (ví dụ tin
+  mọi lệnh `project.*` từ UI (thêm, gỡ, đổi tên, cập nhật, tin cậy, fetch; B4 của chạy thử Phase 1) và khi tạo session bị
+  lỗi `trust_required`. Nếu Owner muốn realtime đủ (ví dụ tin
   cậy lại do CLI), cần thêm topic `projects` vào contracts ở M0.
 - **Q4. Ai làm bridge `openExternal` / `openSessionFolder`.** Dùng chung cho F01 (AC-01-13), F03 (AC-03-14), F10 §5. Đề
   xuất: F01 làm (T-01-12, luồng U1), F03 và F10 phụ thuộc task này.
