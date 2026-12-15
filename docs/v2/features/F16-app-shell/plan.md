@@ -148,7 +148,7 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| AC-16-12 (khay) chập chờn trên CI, cùng file với E2E mới | T-16-27 (`local`) ổn định trước; T-16-28, T-16-29 phụ thuộc nó |
+| AC-16-12 (khay) chập chờn trên CI, cùng file với E2E mới | Agent local đã sửa test ở PR #150 (gắn T-16-10, ngoài bảng Phase 2), nên không có task riêng; mã T-16-27 bỏ trống. T-16-28, T-16-29 bắt đầu sau khi PR #150 merge |
 | Test huỷ cây tiến trình ở `adapters/process` từng đỏ trên CI (kế hoạch §10.3); AC-16-14 dựa vào nó | AC-16-14 E2E chỉ chạy sau khi task của F08 về huỷ cây tiến trình xanh ổn định; chạy lại trên máy Owner (T-16-31) |
 | Hộp thoại gốc của Windows không cập nhật được số "Đang chờ N bước" | Hiện số lúc bắt đầu, đóng hộp bằng `AbortSignal` khi xong; Owner chọn phương án (câu hỏi mở 4) |
 | U1 chạy trên engine giả trong khi engine pause / approval chưa có | Hợp đồng chốt ở M0; E2E với engine thật để ở làn 2 |
