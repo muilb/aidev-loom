@@ -256,8 +256,8 @@ Demo và nghiệm thu vẫn do Owner quyết (03 §7, §9); agent local chuẩn 
 4. **Không hai agent sửa cùng một file cùng lúc.** Task `local` chạm thư mục của một luồng Duet đang chạy (bảng §6) thì
    chờ PR của luồng đó merge, hoặc đề xuất qua phiên điều phối. Bảng phần dùng chung §7 áp cho cả hai môi trường.
 5. **Cùng một luồng PR:** rebase lên `main`, CI xanh (gồm `windows-latest`), rồi một task review ở Duet đối chiếu diff
-   với spec / AC; mức 0/1: task review merge theo luồng PR Owner đặt ngày 2026-12-14 (chưa ghi vào 03 §11, nơi uỷ
-   quyền vẫn ở chế độ shadow); mức 2: Owner merge. Agent local không tự merge và không duyệt
+   với spec / AC; mức 0/1: task review merge theo luồng PR Owner đặt ngày 2026-12-14 (ghi ở 03 §11.4);
+   mức 2: Owner merge. Agent local không tự merge và không duyệt
    (approve) PR.
 6. **Trao đổi qua repo và PR**, vì hai agent không đọc được chat của nhau: kết quả test thật và demo ghi vào mô tả PR
    hoặc một file trong `docs/plans/phase2/` (như `trial-findings.md` của Phase 1). Khoá, token và log có dữ liệu thật
