@@ -1,7 +1,7 @@
 // T-04-15: `chat.setAgent` (F04 R6) — đổi model cùng provider giữ phiên SDK; khác provider → phiên mới + trích đoạn.
 import type { AgentRef, SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerChatViewHandlers } from '../src/views/chat/index.ts';
+import { registerChatHandlers } from '../src/chat/index.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { reply, scriptedProvider } from './helpers/fake-agent.ts';
 import type { AgentResolution } from '../src/session/index.ts';
@@ -23,11 +23,11 @@ const setAgent = (sessionId: string, provider: string, model: string) =>
 const events = (type: string) => ch.committed.filter((e) => e.type === type);
 
 function harness() {
-  ch = chatHarness({ resolve, providers: [scriptedProvider('fake'), other], register: (h) => registerChatViewHandlers(h.router) });
+  ch = chatHarness({ resolve, providers: [scriptedProvider('fake'), other], register: (h) => registerChatHandlers(h.router) });
   return ch;
 }
 
-describe('kernel/views/chat — chat.setAgent (T-04-15)', () => {
+describe('kernel/chat — chat.setAgent (T-04-15)', () => {
   it('AC-04-07: đổi model cùng provider → lượt sau chạy model mới, cùng phiên SDK, có chat_agent_changed, không có chat_context_reset', async () => {
     harness();
     const fake = ch.rt.providers.get('fake') as ReturnType<typeof scriptedProvider>;

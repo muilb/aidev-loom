@@ -1,5 +1,5 @@
 # ADR-012 — Nâng ngân sách LOC `kernel` cho Phase 1, bắt buộc tách package trước Phase 2
-Trạng thái: accepted (Owner chọn phương án 2 trong phiên điều phối, 2026-12-10; Owner yêu cầu xem xét tách package sau này để dễ bảo trì)      Ngày: 2026-12-10
+Trạng thái: superseded by [ADR-013](ADR-013-kernel-split.md) (ADR-013 Owner duyệt 2026-12-15; hiệu lực khi PR tách `kernel` merge). Trước đó: accepted (Owner chọn phương án 2 trong phiên điều phối, 2026-12-10; Owner yêu cầu xem xét tách package sau này để dễ bảo trì)      Ngày: 2026-12-10
 
 ## Bối cảnh
 01 §3.2 đặt ngân sách cho package `kernel`: tối đa **4 000 dòng ở v1** (không tính test); vượt thì phải có ADR. `scripts/size-check.ts` (cổng CI) fail khi vượt.

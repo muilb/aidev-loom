@@ -43,6 +43,7 @@ const TEST = /(^|\/)(test|tests|e2e)\/|\.test\.tsx?$/;
 const LEVEL2: [RegExp, string][] = [
   [/^packages\/contracts\//, 'contracts'],
   [/^packages\/kernel\//, 'kernel'],
+  [/^packages\/services\/(?!views\/)/, 'services/* (trừ views, ADR-013 §5)'],
   [/^packages\/adapters\/(isolation|process)\//, 'adapters/isolation|process'],
   [/^packages\/providers\//, 'providers/*'],
   [/(^|\/)[^/]*guard[^/]*(\/|$)/i, 'guard'],
@@ -62,6 +63,7 @@ const LEVEL0: [RegExp, string][] = [
 ];
 
 const LEVEL1: [RegExp, string][] = [
+  [/^packages\/services\/views\//, 'services/views (read model, ADR-013 §5)'],
   [/^packages\/steps\//, 'steps'],
   [/^apps\/ui\//, 'ui'],
   [/^packages\/adapters\//, 'adapters (ngoài danh sách mức 2)'],

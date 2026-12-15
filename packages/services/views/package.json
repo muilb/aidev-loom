@@ -1,0 +1,18 @@
+{
+  "name": "@aidev/service-views",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read model UI: cây session (session.tree / rename / pin / archive) và chat.list. Tách từ kernel theo ADR-013.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*",
+    "@aidev/service-project": "workspace:*"
+  }
+}

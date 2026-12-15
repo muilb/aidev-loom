@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { WorkflowFile, WorkflowSourcePort } from '@aidev/kernel';
+import type { WorkflowFile, WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { parse } from 'yaml';
 
 export const WORKFLOWS_DIR = 'workflows';

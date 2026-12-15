@@ -1,5 +1,5 @@
 # ADR-013 — Tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package
-Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 4 000, `service-views` mức 1)      Ngày: 2026-12-15
+Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 4 000, `service-views` mức 1); §4 (bảng trần và đoạn "Phase 2 trong lõi") superseded by [ADR-014](ADR-014-core-cap-6000.md) (Owner duyệt 2026-12-15; hiệu lực khi PR #152 merge)      Ngày: 2026-12-15
 
 Nguồn: ADR-012 §Quyết định 2–3; 01 §3, §3.1, §3.2; README §5; [kế hoạch Phase 2](../plans/phase2/README.md) §2 (G1, G2), §5, §6 (luồng N-a), §7.
 
