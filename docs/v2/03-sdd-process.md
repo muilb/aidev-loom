@@ -2,6 +2,7 @@
 
 > Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §5 dòng E2E theo ADR-008, Owner duyệt cùng ngày; sửa §2 (trace strict theo phase) và §6 (WIP Phase 1) theo kế hoạch Phase 1, Owner duyệt cùng ngày.
 > **Sửa đổi 2026-12-15:** §7, §11.2–§11.6 ghi luồng merge PR mức 0/1 đang dùng (Owner đặt ngày 2026-12-14 trong chat Claude Duet, đồng ý ghi vào 03 ngày 2026-12-15). Sửa đổi có hiệu lực khi Owner merge PR #145 (duyệt trong PR, §3); trước đó bản APPROVED vẫn ghi uỷ quyền ở chế độ shadow.
+> **Sửa đổi 2026-12-15 (2):** §3 (bước 3), §5, §6 (chỉ số sức khỏe), §7, §11.2 theo ADR-013 (tách `kernel` thành lõi + package dịch vụ `packages/services/*`; coverage và LOC theo từng package; `packages/services/views/` mức 1, package dịch vụ khác mức 2), Owner duyệt ADR 2026-12-15 trong chat Claude Duet. Sửa đổi có hiệu lực khi Owner merge PR #146 (cùng PR tách `kernel`).
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -45,7 +46,7 @@ Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trê
 |---|---|---|---|---|
 | 1. Draft spec | AI (hoặc người) | `Fxx-*/spec.md` trạng thái `draft` | — | — |
 | 2. Duyệt spec | **Owner** (model mạnh soát trước) | trạng thái `approved` | Mọi câu hỏi mở đã đóng hoặc ghi "để sau" | **Không** |
-| 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts | Plan **không** chạm kernel/contracts |
+| 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts hoặc package dịch vụ mức 2 (`packages/services/*` trừ `views/`, ADR-013) | Plan **không** chạm kernel/contracts hoặc package dịch vụ mức 2 |
 | 4. Tasks | AI | `tasks.md`: mỗi task ≤ ~400 dòng thay đổi, có AC liên quan | — | — |
 | 5. Implement | AI, mỗi task một PR | code + test | CI Windows xanh | — (cổng cứng) |
 | 6. Review + merge | Model khác + **người** nếu PR mức 2 | comment, sửa, merge | Không còn finding mức major | PR mức 0 và 1 |
@@ -95,10 +96,10 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Typecheck | `tsc --noEmit` (strict) | 0 lỗi |
 | Lint | ESLint | 0 lỗi; `max-lines` 400/file, 80/hàm |
 | Kiến trúc | dependency-cruiser | Quy tắc 01 §3.1 |
-| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng |
+| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test |
-| Kích thước | script | LOC `kernel` ≤ ngân sách; bundle renderer ≤ 1 MB |
+| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1 MB |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
 | Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
 
@@ -110,7 +111,7 @@ Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "fl
 - **`ideas.md`**: mọi ý tưởng mới ghi ở đây (1 dòng + lý do). Chỉ được đưa vào phase sau ở buổi review phase.
 - **Ngân sách thay đổi**: mỗi phase tối đa 3 change request với spec đã `approved`. Vượt → dời sang phase sau.
 - **WIP**: tối đa 2 feature đang `in_progress` cùng lúc. Ngoại lệ Phase 1: 7 feature của walking skeleton (F16, F01, F02, F03, F04, F06 phần Phase 1, F12) tính là **một** mục WIP, chạy song song theo kế hoạch Phase 1; ghi là change request 1/3 của Phase 1.
-- **Chỉ số sức khỏe** (CI in ra mỗi PR, review phase xem xu hướng): LOC kernel, file lớn nhất, số ADR, số AC chưa có test, thời gian CI, số test bị cách ly.
+- **Chỉ số sức khỏe** (CI in ra mỗi PR, review phase xem xu hướng): LOC lõi `kernel` và từng package dịch vụ, file lớn nhất, số ADR, số AC chưa có test, thời gian CI, số test bị cách ly.
 
 ## 7. Vai trò
 
@@ -119,8 +120,8 @@ Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "fl
 | **Owner** | 1 người | Duyệt spec, ADR, phạm vi phase, PR mức 2, câu hỏi mở; lấy mẫu các lần duyệt uỷ quyền (§11.5) | Uỷ quyền duyệt cho AI **ngoài** những gì §11 cho phép |
 | **Spec writer** | AI hoặc dev | Soạn spec / plan / tasks theo template | Tự đánh dấu `approved` (chỉ ghi lại khi Owner đã duyệt, §3) |
 | **Implementer** | AI (Claude) | Code + test theo task | Sửa spec trong PR code; tắt test |
-| **Reviewer** | AI model khác + dev | Review PR theo checklist §8 | Duyệt PR chạm kernel một mình (AI) |
-| **Approver được uỷ quyền** | Model mạnh, khác model đã viết (§11.3); hiện do task review ở Claude Duet đảm nhận (§11.4) | Duyệt + cho merge PR mức 0/1; duyệt plan không chạm lõi; kiểm bằng chứng nghiệm thu | Duyệt PR mức 2, spec, ADR; sửa code; sửa quy tắc uỷ quyền |
+| **Reviewer** | AI model khác + dev | Review PR theo checklist §8 | Duyệt PR chạm kernel hoặc package dịch vụ mức 2 một mình (AI) |
+| **Approver được uỷ quyền** | Model mạnh, khác model đã viết (§11.3); hiện do task review ở Claude Duet đảm nhận (§11.4) | Duyệt + cho merge PR mức 0/1; duyệt plan không chạm kernel/contracts hoặc package dịch vụ mức 2 (§3 bước 3); kiểm bằng chứng nghiệm thu | Duyệt PR mức 2, spec, ADR; sửa code; sửa quy tắc uỷ quyền |
 
 ## 8. Checklist review PR
 1. PR khớp đúng một task; tiêu đề có `T-xx-yy`.
@@ -159,10 +160,10 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 | Mức | Thay đổi chạm vào | Ai duyệt merge |
 |---|---|---|
 | 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Task review (§11.4) → merge khi CI xanh |
-| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
-| 2 | `contracts/`, `kernel/`, `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` (read model, ADR-013) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
+| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
 
-Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`.
+Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`.
 
 Job `risk-level` trong `ci.yml` tính mức trên mỗi PR và gắn nhãn `risk:0` / `risk:1` / `risk:2`. PR có tiêu đề không chứa mã `T-xx-yy`, như PR của việc ngoài `tasks.md` (ảnh chuẩn, kết quả demo — kế hoạch Phase 2 §10.2), vì vậy luôn là mức 2.
 

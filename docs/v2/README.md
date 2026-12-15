@@ -1,6 +1,6 @@
 # aidev v2 — Kế hoạch làm lại từ đầu
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §3 (P6), §5, §6.2, §6.3, §7 theo ADR-013 (accepted 2026-12-15), hiệu lực khi Owner merge PR #146. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
 > Owner: **Lê Bá Mùi**.
 > Hệ thống hiện tại (`apps/`, `packages/`) được coi là **PoC kiểm chứng gọi SDK**. Không mang code kiến trúc sang; chỉ mang kiến thức (mục 2).
 
@@ -99,7 +99,7 @@ Thêm workflow mới = thêm một file YAML. Thêm loại bước mới = thêm
 | P3 | **Workflow là dữ liệu** | YAML + JSON Schema; validate ở editor, lúc lưu, lúc chạy; snapshot bất biến khi session bắt đầu |
 | P4 | **Agent là không tin cậy** | Agent không có kênh tới control plane; không đổi được cấu hình đang chạy; không tự duyệt |
 | P5 | **Hậu kiểm thắng chặn trước** | Quyết định cuối dựa trên commit/diff thật, không dựa trên việc đoán lệnh shell |
-| P6 | **Một nguồn sự thật** | Schema, type, hàm resolve (agent, workflow) nằm ở `contracts`/`kernel`, UI chỉ gọi |
+| P6 | **Một nguồn sự thật** | Schema, type, hàm resolve (agent, workflow) nằm ở `contracts`/`kernel` và package dịch vụ của engine (`service-agents`, `service-workflow-catalog`, ADR-013), UI chỉ gọi |
 | P7 | **Mọi thứ có ngân sách** | Token, lượt, thời gian, số event mỗi lần đọc, kích thước file code, số kết nối |
 | P8 | **Windows trước, không khoá cửa nền tảng khác** | v1 chỉ hỗ trợ Windows 10/11 x64. Mọi thứ đặc thù OS nằm trong `adapters/process`, `adapters/isolation`; `kernel`/`contracts` không gọi API riêng của Windows |
 | P9 | **Đơn giản trước, mở rộng sau** | v1: 6 màn hình (Sessions, Workflows, Projects, Memory, Audit, Settings) + hàng Cần bạn (F16), 9 step type, 2 agent provider + 1 decision provider. Thêm bất cứ gì cần spec + lý do |
@@ -156,7 +156,7 @@ Mỗi phase kết thúc bằng: demo trên Windows, CI Windows xanh, review spec
 |---|---|---|---|---|
 | **0. Chuẩn bị** | Owner duyệt spec; spike S1–S10 (01 §9; S10 = Jev: contract thật, độ trễ, độ chính xác trên state VI/JA, dataset eval đầu tiên); ghi chú SDK từ PoC; dựng repo, CI Windows, lint, dependency rule, `risk-level` + Approver chạy shadow (03 §11) | — | Mỗi spike có kết luận + ADR; repo trống có CI xanh trên Windows | **Đạt 2026-12-09**: 10/10 ADR accepted; CI `ci` + `e2e` xanh trên `windows-latest` (aidev-loom `9001b32`) |
 | **1. Walking skeleton** | Electron shell, engine process, store, event bus, **provider registry** + provider Claude, sidebar, chat trong 1 project, giao diện VI/JA | F16, F01, F02 (tối thiểu), F03 (tối thiểu), F04, F12 (project + provider + ngôn ngữ) | Tạo project → mở chat → Claude trả lời, stop được; khởi động lại app thấy lịch sử; đổi VI ↔ JA; Playwright E2E chạy trong CI | Đang làm (spec F16, F01–F04, F12 approved) |
-| **2. Vòng lõi** | **Trước khi code:** ADR-013 (tách `kernel` thành lõi + package dịch vụ `views`, `diagnostics`, `settings`, `project`, `agents`, `workflow-catalog`, sau này memory — theo ADR-012) được duyệt và PR tách đã merge; task đầu tiên của Phase 2 là tách `kernel`. Workflow engine, worktree, `agent`, `check`, `approval`, `input`, `git.commit`, `git.pr`, policy hậu kiểm, ngân sách; **provider Codex** (vai trò chỉ đọc); **Jev: decision provider + Decider + step `decide` + gợi ý "vượt phạm vi" trên thẻ duyệt**; **memory: lấy ra** (contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo sử dụng và chi phí, lint, eval) | F05 (màn Workflows chỉ đọc), F06, F08, F09, F10, F13, F12 (policy, budget, Jev), F14 (nền tảng), F15 (lấy ra); nhiều dev: base `origin/<base>`, namespace branch, danh tính + trailer, LFS/submodule, tin cậy lại, ràng buộc nhóm, phiên bản schema | **Workflow built-in `implement`** chạy tới PR; chat/agent chọn được Claude hoặc Codex; mọi INV có test; fake agent + fake decision chạy được mọi nhánh; một workflow có `decide` rẽ nhánh đúng với Jev thật, và đi đúng nhánh dự phòng khi tắt Jev / thiếu khoá | — |
+| **2. Vòng lõi** | **Trước khi code:** PR tách `kernel` theo ADR-013 (accepted 2026-12-15: lõi `@aidev/kernel` + 6 package `packages/services/*` — `settings`, `project`, `agents`, `workflow-catalog`, `diagnostics`, `views`; sau này `service-memory`) đã merge; PR này (luồng N-a) là task đầu tiên của Phase 2. Workflow engine, worktree, `agent`, `check`, `approval`, `input`, `git.commit`, `git.pr`, policy hậu kiểm, ngân sách; **provider Codex** (vai trò chỉ đọc); **Jev: decision provider + Decider + step `decide` + gợi ý "vượt phạm vi" trên thẻ duyệt**; **memory: lấy ra** (contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo sử dụng và chi phí, lint, eval) | F05 (màn Workflows chỉ đọc), F06, F08, F09, F10, F13, F12 (policy, budget, Jev), F14 (nền tảng), F15 (lấy ra); nhiều dev: base `origin/<base>`, namespace branch, danh tính + trailer, LFS/submodule, tin cậy lại, ràng buộc nhóm, phiên bản schema | **Workflow built-in `implement`** chạy tới PR; chat/agent chọn được Claude hoặc Codex; mọi INV có test; fake agent + fake decision chạy được mọi nhánh; một workflow có `decide` rẽ nhánh đúng với Jev thật, và đi đúng nhánh dự phòng khi tắt Jev / thiếu khoá | — |
 | **3. Review + tùy biến** | `review` (Codex + Claude) dùng Jev cho finding đã xử lý / trùng; thư viện + editor workflow; workflow theo project; gợi ý workflow bằng Jev; **memory: consolidator đề xuất → duyệt → commit memory**, nguồn wiki, 5 điểm Jev cho memory (một phần ở `shadow`) | F05 (editor, nhân bản, dry-run), F07, F14 (điểm review, định tuyến, memory), F15 (ghi vào); `aidev-cli verify` cho CI của nhóm; sparse-checkout + cache dùng chung | Người dùng tạo workflow mới chỉ bằng YAML trong editor, không sửa code | — |
 | **4. Điều phối** | `fanout`, session con, tổng hợp | F11 | Workflow `implement-each` với 3 đối tượng A, B, C sinh 3 session con, giới hạn song song, cha tổng hợp kết quả | — |
 | **5. Cứng hóa** | Đánh giá mức cô lập B/C (mục 9), bản cài đặt Windows (NSIS), ký code, auto-update | — | Bản cài đặt ký số; checklist bảo mật (01 §6) đạt | — |
@@ -181,14 +181,14 @@ Chi tiết ở [03-sdd-process.md](03-sdd-process.md). Tóm tắt:
 1. **Người (Owner)** chốt vision, phạm vi phase, duyệt spec và ADR. Không ai khác duyệt thay.
 2. **AI soạn** feature spec theo template → Owner duyệt → AI soạn plan + task list → Owner duyệt.
 3. **AI implement theo từng task**, mỗi task một PR nhỏ (≤ ~400 dòng thay đổi), test ghi ID `AC-xx-yy`.
-4. **Review chéo**: model khác review PR; **người** review bắt buộc với PR chạm `kernel`, `contracts`, `policy`, adapter agent.
+4. **Review chéo**: model khác review PR; **người** review bắt buộc với PR chạm `kernel`, package dịch vụ mức 2 (`packages/services/*` trừ `views`, ADR-013), `contracts`, `policy`, adapter agent.
 5. **CI là cổng cứng**: typecheck, lint (kích thước, dependency rule), unit, contract, E2E Electron trên Windows, kiểm tra truy vết AC.
 6. **Đóng băng phạm vi mỗi phase**: ý tưởng mới vào `ideas.md`, chỉ được kéo vào phase sau ở buổi review phase. Mỗi phase có ngân sách thay đổi spec (ví dụ ≤ 3 change request).
 
 ### 6.3 Đề xuất thêm
 - **Dogfooding có kiểm soát:** từ cuối phase 2, dùng chính v2 để làm task của v2 — nhưng chỉ cho task ngoài `kernel`/`policy`, và luôn bật duyệt PR.
-- **Nhịp review phase:** mỗi phase một buổi review 60 phút: demo trên Windows, xem số liệu (LOC kernel, số ADR, test, thời gian CI), quyết định phase sau.
-- **Chỉ số sức khỏe hiển thị trong CI:** LOC kernel, file lớn nhất, số ADR mới, tỉ lệ AC có test, thời gian E2E. Tăng đột biến = dừng lại xem xét.
+- **Nhịp review phase:** mỗi phase một buổi review 60 phút: demo trên Windows, xem số liệu (LOC lõi `kernel` và từng package dịch vụ, số ADR, test, thời gian CI), quyết định phase sau.
+- **Chỉ số sức khỏe hiển thị trong CI:** LOC lõi `kernel` và từng package dịch vụ, file lớn nhất, số ADR mới, tỉ lệ AC có test, thời gian E2E. Tăng đột biến = dừng lại xem xét.
 - **Workflow mẫu làm tiêu chí thoát phase:** `implement` (phase 2), `implement-each` (phase 4) — mục 10.
 
 ## 7. Rủi ro chính
@@ -202,7 +202,7 @@ Chi tiết ở [03-sdd-process.md](03-sdd-process.md). Tóm tắt:
 | Electron + SDK đóng gói (binary Claude Code, native module) | Bản cài chạy sai | Spike S1, S5 (đã chạy được, ADR-001, ADR-005); E2E chạy trên bản đóng gói trong CI từ phase 1 (ADR-008) |
 | Bản cài lớn: hai CLI native (`claude.exe` 363 MB, Codex 439 MB chưa nén; bản cài đủ cả hai 312 MiB) | Tải, cài chậm; lần chạy đầu Defender quét ~17 s | Phase 1 chỉ kèm `claude.exe`, Codex từ Phase 2; cân nhắc tải CLI khi bật provider (ADR riêng) — ADR-001 |
 | Trôi phạm vi như PoC | Kiến trúc mục nát lại | Đóng băng phạm vi; ngân sách kích thước; chỉ số sức khỏe |
-| Người duyệt thành nút thắt | Chậm | Duyệt bắt buộc chỉ cho kernel/contracts/policy; phần còn lại review chéo AI + CI |
+| Người duyệt thành nút thắt | Chậm | Duyệt bắt buộc chỉ cho kernel / package dịch vụ mức 2 / contracts / policy; phần còn lại review chéo AI + CI |
 
 ## 8. Quyết định
 
