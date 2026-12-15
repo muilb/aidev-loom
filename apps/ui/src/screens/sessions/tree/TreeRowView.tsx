@@ -121,6 +121,8 @@ export const TreeRowView = memo(function TreeRowView({ row, actions }: { row: Tr
       return <ProjectLabel row={row} actions={actions} />;
     case 'more':
       return <span className="st-more">{t('tree.more')}</span>;
+    case 'emptyProject':
+      return <span className="st-empty">{t('tree.emptyProject')}</span>;
     case 'addProject':
       return <span className="st-add">{t('tree.addProject')}</span>;
   }
@@ -140,5 +142,7 @@ export function activateRow(row: TreeRow, a: TreeActions): void {
       return a.onLoadMore(row.projectId);
     case 'addProject':
       return a.onAddProject();
+    case 'emptyProject':
+      return;
   }
 }

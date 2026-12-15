@@ -3,7 +3,7 @@ import { SESSION_STATES, type Id, type SessionTree } from '@aidev/contracts';
 import { cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { fakeNode, fakeProject, fakeTree } from '../fake/tree.ts';
+import { fakeNode, fakeProject, fakeTree, type FakeTreeInput } from '../fake/tree.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { flattenTree } from './model.ts';
 import { SessionTreeView, type SessionTreeViewProps } from './SessionTreeView.tsx';
@@ -47,10 +47,33 @@ describe('cây session (T-01-02)', () => {
     expect(l[0]).toMatch(/^Chats/);
     expect(l[1]).toContain('Hỏi về cấu trúc repo');
     expect(l[2]).toContain('api-server');
-    expect(l[3]).toContain('web-shop');
-    expect(l[4]).toContain('Thêm validate email');
-    expect(l[5]).toContain('Thêm project');
-    expect(l).toHaveLength(6);
+    expect(l[3]).toBe('Chưa có session · chat ở mục Chats');
+    expect(l[4]).toContain('web-shop');
+    expect(l[5]).toContain('Thêm validate email');
+    expect(l[6]).toContain('Thêm project');
+    expect(l).toHaveLength(7);
+  });
+
+  it('F01 R2 (B1 chạy thử Phase 1): thư mục bung không có session → dòng gợi ý mờ level 2, không thao tác; thu gọn / còn trang / có session → không có', async () => {
+    const empty = fakeProject(1, 'api-server');
+    const { a } = renderTree(fakeTree({ chats: 2, projects: [{ project: empty, roots: [] }] }));
+    const hint = screen.getByRole('treeitem', { name: 'Chưa có session · chat ở mục Chats' });
+    expect(hint.getAttribute('aria-level')).toBe('2');
+    expect(hint.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.setup().click(hint);
+    expect(a.onOpenChats).not.toHaveBeenCalled();
+    expect(a.onSelectProject).not.toHaveBeenCalled();
+
+    const kinds = (projects: NonNullable<FakeTreeInput['projects']>, collapsed: Id[] = []) =>
+      flattenTree(fakeTree({ projects }), new Set(collapsed), 'vi').map((r) => r.kind);
+    expect(kinds([{ project: empty, roots: [] }], [empty.id])).not.toContain('emptyProject');
+    expect(kinds([{ project: empty, roots: [fakeNode(3)] }])).not.toContain('emptyProject');
+    expect(kinds([{ project: empty, roots: [], nextCursor: 'c' }])).not.toContain('emptyProject');
+  });
+
+  it('NFR-10: dòng gợi ý thư mục trống theo ngôn ngữ (ja)', () => {
+    renderTree(fakeTree({ projects: [{ project: fakeProject(1, 'api-server'), roots: [] }] }), {}, 'ja');
+    expect(screen.getByRole('treeitem', { name: 'セッションはまだありません · チャットは「チャット」にあります' })).toBeTruthy();
   });
 
   it('F01 R4, R9: gốc ghim trước rồi updatedAt giảm dần; con thụt một mức theo seq tăng dần', () => {

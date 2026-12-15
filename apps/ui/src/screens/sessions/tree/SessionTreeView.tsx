@@ -30,6 +30,7 @@ export interface SessionTreeViewProps extends TreeActions {
 function rowLevel(row: TreeRow): number {
   if (row.kind === 'session') return row.level;
   if (row.kind === 'more') return row.level;
+  if (row.kind === 'emptyProject') return 2;
   return 1;
 }
 
@@ -70,6 +71,7 @@ export function SessionTreeView(props: SessionTreeViewProps) {
               aria-level={level}
               aria-selected={isSelected(row, props)}
               aria-expanded={row.kind === 'project' ? row.expanded : undefined}
+              aria-disabled={row.kind === 'emptyProject' ? true : undefined}
               aria-setsize={row.kind === 'session' || row.kind === 'project' ? row.setSize : undefined}
               aria-posinset={row.kind === 'session' || row.kind === 'project' ? row.posInSet : undefined}
               className={`st-row st-${row.kind}-row st-level-${level}`}
