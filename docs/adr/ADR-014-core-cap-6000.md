@@ -1,0 +1,117 @@
+# ADR-014 — Trần lõi `kernel` 6 000 dòng (cố định) và 4 package dịch vụ mới cho Phase 2
+Trạng thái: proposed (Owner chốt trần lõi 6 000 và phương án 2 trong chat Claude Duet ngày 2026-12-15; trần các package dịch vụ ở §4 là **đề xuất, chờ Owner duyệt**)      Ngày: 2026-12-15
+
+Nguồn: ADR-013 §2, §4; 01 §3.2; [kế hoạch Phase 2](../plans/phase2/README.md) §5, §6; plan G3 nhóm UI (PR #147) và nhóm
+engine (PR #148), mục "Số dòng dự kiến thêm vào lõi `kernel`" của từng feature.
+
+## Bối cảnh
+ADR-013 §4 đặt trần lõi `@aidev/kernel` **4 000** dòng và bắt mỗi plan Phase 2 chạm lõi ghi số dòng dự kiến; nếu tổng
+vượt 4 000 thì quyết định tách tiếp hoặc ADR nâng trần ở bước plan (Q1 của ADR-013).
+
+"Lõi" là cả package `@aidev/kernel`: tổng số dòng của mọi file `.ts/.tsx` trong `packages/kernel/src`, không tính test,
+đếm bằng `measure()` của `scripts/size-check.ts`. Giới hạn từng file (400 dòng) và từng hàm (80 dòng) do ESLint kiểm riêng.
+Mỗi package dịch vụ có trần tổng riêng, đếm cùng cách.
+
+Phiên điều phối cộng số dòng dự kiến của hai PR plan G3 (suy luận từ plan, chưa có code):
+
+| Nguồn | Thêm vào lõi |
+|---|---|
+| Lõi sau PR tách (ADR-013 §1) | ~3 452 |
+| PR #148: F02 90, F03 110, F06 800, F08 90, F09 420, F10 230, F14 355 (phương án B của Q1-F14-1), F15 50 | ~2 145 |
+| PR #147: F12 ~200, F13 35 (phương án B), F04 ≤ 30, F01 20 | ~265 |
+| Trừ phần trùng (cổng `session.create` F02 / F08 / F12, trần budget F02 / F12, shadow F12, snapshot F08 / F12 trong F06) | ~ −105 |
+| **Tổng lõi nếu giữ plan như viết** | **~5 750** |
+
+Package dịch vụ cũng vượt trần ADR-013 §4: `service-project` ~1 660 / 1 200 (F08 250, F10 150, F12 600),
+`service-workflow-catalog` ~890 / 600 (F02 120, plugin snapshot F06 ~300, F05 250), `service-agents` ~710 / 700,
+`service-views` ~950 / 1 000 (F03 300, F09 60, F13 280).
+
+Phiên điều phối đưa Owner ba phương án: (1) nâng trần lõi lên 6 000, giữ plan như viết; (2) tách thêm 4 package dịch
+vụ, trần lõi 5 500; (3) giữ 4 000, dời cả guard ra khỏi lõi và lùi AC sang Phase 3 (vẫn ~4 350).
+
+## Quyết định
+Owner (Lê Bá Mùi) trả lời trong chat Claude Duet ngày 2026-12-15: "vậy tăng trần lõi lên 6000 đi", rồi sửa lại: "trần lõi
+lên 6k, nhưng vẫn làm 2 đó". Tức là **trần lõi 6 000** và **vẫn tách 4 package dịch vụ của phương án 2**.
+
+### 1. Trần lõi `@aidev/kernel`: 6 000, cố định
+- Trần lõi là **6 000** dòng. Trần này **không gắn với phase**: không tự hết hạn ở cuối Phase 2 như trần 6 000 "chỉ cho
+  Phase 1" của ADR-012. Nâng tiếp vẫn cần ADR (ADR-013 §4).
+- Cảnh báo 90 % của `size-check` (ADR-013 §4) bật ở **5 400** dòng.
+- Thay dòng `kernel` (lõi) **4 000** trong bảng ADR-013 §4 và đoạn "Phase 2 trong lõi" ngay dưới bảng. Quy tắc mỗi plan
+  chạm lõi ghi số dòng dự kiến, phiên điều phối giữ tổng dự kiến vẫn giữ, với ngưỡng là 6 000 thay cho 4 000.
+- Phần còn lại của ADR-013 (§1–§3, §5, các bước chuyển) giữ nguyên.
+
+### 2. Bốn package dịch vụ mới (mức rủi ro 2)
+Đặt dưới `packages/services/<tên>`, tên npm `@aidev/service-<tên>`, cùng quy ước với ADR-013 §2: xuất
+`register<Module>Handlers(router)` và factory; `engine-host` nối với lõi qua port. Cả bốn ở **mức 2**: quy tắc
+`^packages/services/(?!views/)` của `scripts/risk-level/rules.ts` đã áp, `CODEOWNERS` thêm từng package.
+
+| Package | Nội dung (từ plan) | Lõi giữ lại | Phụ thuộc được phép (ngoài `contracts`, `kernel`) — đề xuất |
+|---|---|---|---|
+| `@aidev/service-decisions` | F14: dựng state (che, ước token, cắt, xáo, hash), bảng điểm built-in + `scope_drift`, điều phối 02 §5b (bật / shadow / ngân sách / memo / gọi / resolve / `on_uncertain`), handler `decisions.list` / `decisions.status` / `decision.test`, lõi eval | Phương án C của Q1-F14-1: registry decision provider, cổng `DecisionGateway`, lời gọi ghi `decisions` + event + state trong transaction, đếm `budget.decisions` (~120) | — (theo đề xuất Q1-F14-1). `decisions.list` ở đây, không ở `service-views` (Q1-F14-2) |
+| `@aidev/service-audit` | F13 R4 xác minh chuỗi (`audit.verify`), R6 xuất JSONL kèm transcript đã che secret, R9 giữ và dọn dữ liệu; bộ chạy job | Ghi event `audit_exported`, `data_cleanup` qua port (~35, phương án B của plan F13). `events/verify.ts` ở lại lõi | `service-views`, `service-settings`, `service-diagnostics` (theo plan F13) |
+| `@aidev/service-review` | F09 (phương án b của Q-F09-1): bảng `approvals`, kiểm theo loại, hết hạn, `finding.dismiss` / `reopen`; F06: vòng đời finding 02 §10.3 | Cổng `HumanGateway` + một hàm áp quyết định (ghi state + event + phần ghi do dịch vụ đưa vào trong **một** transaction, INV-03, INV-18), ~180 | — |
+| `@aidev/service-config` | Đọc `.aidev/` ở commit cấu hình: ràng buộc nhóm `project.yaml`, `guards.yaml`, vai trò tuỳ chỉnh (F12 R2c), `checks.yaml` / `policy.yaml` + kiểm major + hợp policy (F08), tin cậy lệnh INV-21 và tin cậy lại sau fetch (F08, F10, F12 R2b), plugin snapshot (F06 Q3-F06-3) | Snapshot đã áp (`teamConfigSha`, vai trò) như plan F12 | `service-settings` (guard và vai trò cấp app). Đọc git qua port do `engine-host` nối (`services-no-upper` cấm `adapters`) |
+
+Hệ quả cho package có sẵn: `service-project` phụ thuộc thêm `service-config` (cổng tạo session dùng tin cậy và ràng buộc
+nhóm). `service-workflow-catalog` không phụ thuộc `service-config`; nguồn workflow `project` và plugin snapshot đi qua
+port như plan F02 / F05 đã viết. Ranh giới chính xác giữa `service-project` và `service-config` do hai PR plan chốt khi
+chuyển task (khoảng 20 task của #147 / #148); bảng trên là hướng, không phải danh sách file.
+
+### 3. Tổng lõi dự kiến sau phương án 2
+
+| | Dòng |
+|---|---|
+| Tổng nếu giữ plan như viết | ~5 750 |
+| F14 phương án C thay B (sang `service-decisions`) | ~ −235 |
+| F09 phương án b (sang `service-review`) | ~ −240 |
+| Vòng đời finding F06 (sang `service-review`) | ~ −160 |
+| **Lõi cuối Phase 2 (dự kiến)** | **~5 100** (≈ 85 % trần 6 000) |
+
+Còn khoảng **900** dòng cho Phase 3 trước trần (khoảng 300 trước mức cảnh báo 5 400). Review PR #148 đã cảnh báo: với
+phương án 1 đơn thuần (lõi ~5 750), lõi gần đầy ngay đầu Phase 3 và phải tách thêm lần nữa. Phương án 2 giảm rủi ro đó
+nhưng không xoá: plan Phase 3 chạm lõi vẫn phải ghi số dòng dự kiến, và nếu tổng vượt 5 400 thì quyết định ở bước plan.
+Đòn bẩy dự phòng: dời `events/verify.ts` (116 dòng) sang `service-audit` (plan F13).
+
+### 4. Trần package dịch vụ — ĐỀ XUẤT, chờ Owner duyệt
+Owner mới chốt trần lõi. Các trần dưới đây là đề xuất của ADR này. Cách đặt: trần ≈ số dự kiến cuối Phase 2 chia 0,7, làm
+tròn lên 100, để cuối Phase 2 mỗi package dùng khoảng 70 % trần và còn chỗ cho Phase 3 dưới mức cảnh báo 90 %. Số dự kiến
+là suy luận từ plan, chưa có code; phần tách giữa `service-project` và `service-config` là ước lượng của ADR này.
+
+| Package | Trần ADR-013 | Dự kiến cuối Phase 2 | Trần đề xuất | Ghi chú |
+|---|---|---|---|---|
+| `kernel` (lõi) | 4 000 | ~5 100 | **6 000** | Owner đã chốt (§1) |
+| `service-project` | 1 200 | ~1 130 (1 660 trừ ~530 sang `service-config`) | **1 600** | Giữ 1 200 thì ở mức ~94 %, quá ngưỡng cảnh báo |
+| `service-views` | 1 000 | ~950 | **1 400** | F03 ~300, F09 ~60, F13 read model ~280 |
+| `service-agents` | 700 | ~710 | **1 000** | F12 ~290, F06 ~120 |
+| `service-workflow-catalog` | 600 | ~670 (890 trừ plugin snapshot ~220) | **1 000** | Plan F05 nói Phase 3 (editor, validate, lưu) cần thêm |
+| `service-diagnostics` | 600 | ~373 | 600 | Giữ |
+| `service-settings` | 500 | ~370 | 500 | Giữ (~74 %) |
+| `service-memory` | 2 000 | ~1 720 | 2 000 | Giữ theo plan F15 (đề xuất lại bằng ADR khi plan Phase 3); đã ~86 %, gần cảnh báo. Phương án khác: 2 500 |
+| `service-decisions` (mới) | — | ~615 (380 + 235 điều phối) | **900** | Plan F14 đề xuất 800 cho phương án B |
+| `service-audit` (mới) | — | ~740 | **1 000** | Theo plan F13 |
+| `service-review` (mới) | — | ~420 (approval ~240, finding ~160, port) | **600** | |
+| `service-config` (mới) | — | ~750 (~530 từ `service-project`, plugin snapshot ~220) | **1 100** | |
+
+Quy tắc của ADR-013 §4 giữ nguyên: thư mục dưới `packages/services/` không có trong bảng → fail; package mới thêm trần
+trong cùng PR tạo nó (trần theo bảng này); không nâng trần nào khi chưa có ADR.
+
+## Phương án đã cân nhắc
+1. **Chỉ nâng trần lõi lên 6 000, giữ plan như viết.** Ít sửa nhất; lõi ~5 750 (96 %) ngay cuối Phase 2, vượt mức
+   cảnh báo, phải tách tiếp đầu Phase 3. Không chọn riêng lẻ.
+2. **Tách 4 package, trần lõi 5 500 cố định** (đề xuất của phiên điều phối). Lõi ~5 100. Owner giữ phần tách nhưng chọn
+   trần 6 000 để có thêm chỗ.
+3. **Giữ 4 000.** Phải dời guard (code bảo mật đã có) khỏi lõi và lùi AC sang Phase 3, vẫn ~4 350. Không chọn.
+
+Chọn: **6 000 cố định + tách 4 package** (Owner, 2026-12-15).
+
+## Hệ quả
+- Lõi có chỗ cho toàn bộ phần lõi của Phase 2 mà không phải dời guard hay lùi AC; phần cài đặt không cần transaction của
+  lõi ra package dịch vụ, mỗi package có chủ và trần riêng.
+- Repo thêm 4 package (tổng 10 package dịch vụ cùng `service-memory`), thêm `package.json` / `tsconfig.json`, quy tắc
+  `services-dag` và `CODEOWNERS` cho từng package. Mỗi package tạo trong PR đầu tiên của luồng dùng nó.
+- Hai PR plan G3 (#147, #148) sửa khoảng 20 task theo vị trí mới (phương án C của F14, b của F09, B của F13, plugin
+  snapshot và đọc `.aidev/` sang `service-config`).
+- Khi ADR này được duyệt và PR tách (#151) cùng PR tài liệu bước 7 (#146) đã merge, PR này cập nhật:
+  `scripts/size-check.ts` (`PACKAGE_LOC_BUDGETS`, thông báo trỏ ADR-014), 01 §3.2, kế hoạch Phase 2 (dòng trần lõi và
+  bảng package), ADR-013 trạng thái `amended by ADR-014` (§4).
