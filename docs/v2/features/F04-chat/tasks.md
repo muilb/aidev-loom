@@ -29,3 +29,17 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Lu�
 | T-04-23 | UI "Chạy workflow…" → hộp thoại Session mới điền sẵn project + tin nhắn cuối; hộp "tăng / kết thúc" budget | AC-04-08, AC-04-10 (UI) | T-02-03, T-04-20 | C2 | done |
 | T-04-24 | `@` gợi ý đường dẫn file: query `project.files` (chỉ trong `readScope`, bỏ file nhạy cảm và `.gitignore`, `limit ≤ 50`; F04 §6) + UI gợi ý | F04 R4 | T-04-02, T-04-20 | A + C2 | done |
 | T-04-25 | UI menu chuột phải (hoặc `Shift+F10` / phím Menu) của danh sách Chats: Đổi tên, Lưu trữ (`session.rename / archive`), xác nhận khi chat đang trả lời (B1 chạy thử Phase 1) | F04 R8 | T-04-22 | C2 | done |
+
+## Phase 2 — tasks (draft, chờ Owner duyệt)
+
+Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Luồng, môi trường: [kế hoạch Phase 2](../../../plans/phase2/README.md)
+§6, §10. Phụ thuộc chéo ghi bằng mã task của nhóm engine (PR #148); nếu PR #148 đổi mã, sửa theo. Plan: [Phase 2](plan.md#phase-2--plan-draft-chờ-owner-duyệt).
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-04-26 | Test kết hợp ở `engine-host` (đủ registrar): 3 chat `waiting(input)` + 1 session có bước `approval` đang chờ → `approvals.pending` đúng 1 mục, topic `approvals` `pending = 1`, `session.tree({filter: 'needs_me'})` không có chat, nguồn thông báo OS (F09 R1) chỉ nhận approval. Chỉ thêm test; lỗi tìm thấy sửa ở task của F09 | AC-04-06 (engine) | M0, T-09-02, T-09-06, T-09-07 | D | duet | 0 | todo |
+| T-04-27 | UI (engine giả) + E2E bản đóng gói (`provider-fake`): 3 chat chờ lượt sau + 1 approval → badge Cần bạn = 1, overlay taskbar = 1 (hook E2E của F16), 3 chat `○` ở danh sách Chats, hook thông báo OS ghi đúng 1 thông báo (của approval). Không viết lại badge / overlay / thông báo (plan Phase 2 §10) | AC-04-06 (UI) | T-04-26, T-16-20, T-16-21, T-16-33, T-09-02 | Làn 2 | duet | 1 | todo |
+| T-04-28 | `kernel/src/chat/` (+ gateway nếu cần): chat đổi sang `codex` → lượt sau mở thread Codex mới (không resume), prompt có trích đoạn ≤ 20 lượt theo R3, event `chat_agent_changed` + `chat_context_reset {reason: provider_changed}`; Codex đổi model → tiếp tục thread; Codex → Claude → phiên mới; Codex không dùng được (`not_logged_in`, `team_restricted`, `read_scope`) → `validation_failed` kèm lý do, agent giữ nguyên; test bằng fixture replay Codex. Lõi thêm ≤ ~30 dòng | AC-04-07 (engine) | M0, T-06-30, T-06-32 | F | duet | 2 | todo |
+| T-04-29 | UI header chat: danh sách provider + model có Codex theo `agents.resolve`; mục không chọn được hiện lý do (`not_logged_in`, `team_restricted`, `read_scope`); chọn Codex → `chat.setAgent`, báo áp dụng từ lượt sau như Phase 1 | AC-04-07 (UI) | M0, T-06-32 | F | duet | 1 | todo |
+
+Mã T-04-30 bỏ trống: chạy thật Codex trên máy Owner (AC-04-07, phần đổi sang `codex`) gộp vào T-06-34 của nhóm engine (PR #148), chạy một lần chung với AC-06-12.

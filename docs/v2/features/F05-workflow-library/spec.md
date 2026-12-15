@@ -1,5 +1,5 @@
 # F05 — Thư viện và editor workflow
-Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §7 thêm dòng Theo phase theo kế hoạch Phase 2 (G3), chờ Owner duyệt trong PR #147)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
 
 ## 1. Mục tiêu
 Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản, sửa YAML có gợi ý + kiểm tra lỗi tức thì, chạy thử với agent giả.
@@ -52,6 +52,8 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - Command `workflow.validate({yaml})` → `{issues: [{path, line, message}]}`, `workflow.save`, `workflow.delete`, `workflow.dryRun({yaml, scenario})`.
 
 ## 7. Tiêu chí chấp nhận
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 09, 15. Phase 3: AC 01–08, 10–14.
+
 - AC-05-01: Nhân bản built-in `implement`, thêm bước check `lint`, lưu → workflow mới xuất hiện trong danh sách chọn workflow của hộp thoại Session mới (nhóm "của tôi"), chạy được.
 - AC-05-02: `uses: chek` → lỗi tại đúng dòng kèm gợi ý `check`; không lưu được.
 - AC-05-03: `goto` trỏ tới bước đứng sau → lỗi validate.
