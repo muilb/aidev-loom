@@ -57,10 +57,11 @@ Tên package theo ADR-013 (sau PR tách G2).
 
 | Module | Việc |
 |---|---|
-| `packages/services/project` (`@aidev/service-project`) | Cấu hình project Phase 2 trong `projects.settings_json`: namespace `<user>` (R3c), `sparse` (R3d), `readScope` / `readAllow` (R15), `allowUnscopedProviders` (R16), ghi đè chuỗi agent theo vai trò (R6b), `decisions`, `decisions.shadow`, gợi ý workflow (R19); tin cậy lại INV-21 (R2b): so `commandsHash` mỗi lần đọc commit cấu hình, `diff` + `git log -1`, event `trust_required` / `trust_granted`; ràng buộc nhóm `.aidev/project.yaml` (R2c, 02 §12.1): đọc ở `origin/<base>` và commit cấu hình, áp hợp, `requires` semver, nguồn từng mục; `projects.health` Phase 2 (R22); đọc `.aidev/guards.yaml` (hợp với bản nhóm) và `.aidev/roles.yaml`, cờ "chưa commit"; cổng tạo session theo project (port của lõi) |
+| `packages/services/project` (`@aidev/service-project`) | Cấu hình project Phase 2 trong `projects.settings_json`: namespace `<user>` (R3c), `sparse` (R3d), `readScope` / `readAllow` (R15), `allowUnscopedProviders` (R16), ghi đè chuỗi agent theo vai trò (R6b), `decisions`, `decisions.shadow`, gợi ý workflow (R19); `projects.health` Phase 2 (R22, gộp kết quả của `service-config`); cổng tạo session theo project (port của lõi, dùng `service-config`) |
+| `packages/services/config` (`@aidev/service-config`, mới theo ADR-014, mức 2, tạo trong task đầu tiên của luồng C dùng nó) | Đọc `.aidev/` ở commit cấu hình: tin cậy lại INV-21 (R2b): so `commandsHash` mỗi lần đọc commit cấu hình, `diff` + `git log -1`, event `trust_required` / `trust_granted`; ràng buộc nhóm `.aidev/project.yaml` (R2c, 02 §12.1): đọc ở `origin/<base>` và commit cấu hình, áp hợp, `requires` semver, nguồn từng mục; `.aidev/guards.yaml` (hợp với bản nhóm) và `.aidev/roles.yaml`, cờ "chưa commit". Đọc git qua port do `engine-host` nối; `checks.yaml` / `policy.yaml` của F08 và plugin snapshot của F06 cũng ở đây (PR #148) |
 | `packages/services/agents` (`@aidev/service-agents`) | `role.save / role.remove`, `roles.list` (R6c); `resolveAgent` Phase 2 phần F12: tầng project (R6b), vai trò tuỳ chỉnh theo `base`, `diversity` / `onUnavailable`, `team_restricted` (02 §7.2); Codex trong chuỗi reviewer (AC-12-18). Ràng buộc nhóm và ghi đè của project lấy qua port do `engine-host` nối (ADR-013 §3: `service-agents` chỉ được phụ thuộc `service-settings`) |
 | `packages/services/settings` (`@aidev/service-settings`) | Nhóm `decisions` (R18), nhóm `budget` sửa được (R9), guard cấp app `security.guards` (R17), vai trò tuỳ chỉnh cấp app (lưu, `service-agents` kiểm) |
-| `packages/kernel` (lõi) | Cổng tạo session theo project (port `ProjectGate`) trong `session.create`; budget workflow so với trần đang đặt (`RuntimeSettings`); hàng FIFO theo provider `maxConcurrent` cho lượt agent (02 §5); snapshot ràng buộc nhóm đã áp và định nghĩa vai trò tuỳ chỉnh (02 §3.10); chạy thử chuỗi guard không cần session ("Thử guard"); Decider đọc `decisions.shadow` của project (phần shadow của F14) |
+| `packages/kernel` (lõi) | Cổng tạo session theo project (port `ProjectGate`) trong `session.create`; budget workflow so với trần đang đặt (`RuntimeSettings`); hàng FIFO theo provider `maxConcurrent` cho lượt agent (02 §5); snapshot ràng buộc nhóm đã áp và định nghĩa vai trò tuỳ chỉnh (02 §3.10); chạy thử chuỗi guard không cần session ("Thử guard"). Decider đọc `decisions.shadow` ở `service-decisions` (T-14-05, ADR-014) |
 | `packages/engine-host` | Nối port mới (`ProjectGate`, cấu hình project cho `service-agents`, cài đặt Jev cho decision provider); đăng ký handler mới |
 | `apps/ui/src/screens/projects/` | Tab Tổng quan Phase 2 (tin cậy lại có diff, namespace, badge Phase 2), Ràng buộc nhóm, Agent (ghi đè, vai trò project, Jev theo project), Bảo mật, Checks, Workflows, Repo lớn, Memory |
 | `apps/ui/src/screens/settings/` | Agent Phase 2 (Codex, `diversity`, `onUnavailable`, vai trò tuỳ chỉnh, chú thích "project X đang ghi đè"), Giới hạn (R8, R9), Bảo mật Phase 2 (R11, R15, R17), Jev (R18, R20, R21), Chung › Dọn dữ liệu (R14b) |
@@ -81,6 +82,7 @@ interface ProjectSettingsV2 {
   agents: { roles: Partial<Record<string, RoleAssignment>> };   // ghi đè theo vai trò (R6b)
   decisions: 'on' | 'off'; decisionsShadow: boolean; workflowSuggest: boolean;   // R19
 }
+// service-config: ràng buộc nhóm đã hợp (ADR-014)
 interface TeamConstraints {
   requires: { range: string; satisfied: boolean } | null;
   restrict: { decisions?: 'deny'; providers?: string[]; minReadScope?: 'worktree';
@@ -89,7 +91,7 @@ interface TeamConstraints {
   teamConfigSha: string | null;
 }
 
-// lõi: port do engine-host nối bằng service-project
+// lõi: port do engine-host nối bằng service-project (dùng service-config)
 interface ProjectGate {
   // trust_required (needs_retrust), untrusted + bước check, requires không thoả, loại ràng buộc major không hỗ trợ,
   // thiếu danh tính + bước ghi file (F02 R7) → ApiFailure; null = cho tạo
@@ -162,7 +164,9 @@ tính lại ở đây:
 | Budget workflow so với trần đang đặt | T-12-25 | ~15 |
 | `dryRunToolGuard` (dùng lại chuỗi guard, export) | T-12-26 | ~35 |
 
-Package dịch vụ (ước lượng, ADR-013 §4): `service-project` 661 + khoảng 600 → có thể vượt trần 1 200 (xem rủi ro, Q5);
+Package dịch vụ (ước lượng; trần theo ADR-014, PR #152, trần dịch vụ còn chờ Owner duyệt): F12 thêm khoảng 180 dòng vào
+`service-project` (T-12-14, T-12-23, `projects.health`; trần đề xuất 1 600) và khoảng 420 dòng vào `service-config` (T-12-15,
+T-12-16, T-12-17, phần đọc của T-12-44; trần đề xuất 1 100, chung với F08 và plugin snapshot của F06);
 `service-agents` 301 + khoảng 290 (chưa tính phần F06) → gần mức cảnh báo 90 % của trần 700; `service-settings` 170 +
 khoảng 200, dưới trần 500.
 
@@ -178,7 +182,7 @@ khoảng 200, dưới trần 500.
 | `U2` (sóng 2b) | T-12-27 … T-12-41 | Màn Projects / Settings Phase 2 |
 | `Làn 2` | T-12-42 | E2E trên bản đóng gói sau M2 |
 
-`service-project` chỉ do luồng C sửa (T-12-23 của luồng E sửa phần `decisions` sau khi T-12-14, T-12-16 merge), nên
+`service-project` và `service-config` chỉ do luồng C sửa (T-12-23 của luồng E sửa phần `decisions` của `service-project` sau khi T-12-14, T-12-16 merge), nên
 không có hai luồng cùng sửa một package một lúc.
 
 ### 8. Chiến lược test
@@ -197,8 +201,8 @@ không có hai luồng cùng sửa một package một lúc.
 - E2E (bản đóng gói, CI `windows-latest`): tin cậy lại và ràng buộc nhóm (T-12-42). Jev thật trên máy Owner gộp vào T-14-14 (PR #148).
 
 ### 9. Rủi ro
-- `service-project` có thể vượt trần 1 200 dòng (ADR-013 §4) vì F12 thêm khoảng 600 dòng và F08 / F10 có thể thêm nữa.
-  Giảm thiểu: đo `pnpm size` sau T-12-16 và T-12-44; chạm 90 % thì trình Owner trước khi viết tiếp (Q5).
+- Ước lượng chia dòng giữa `service-project` và `service-config` chưa có code. Giảm thiểu: đo `pnpm size` sau T-12-16 và
+  T-12-44; chạm 90 % trần của ADR-014 thì trình Owner trước khi viết tiếp.
 - Nhiều phụ thuộc chéo (F06, F08, F10, F13, F14, F15, F05): task UI dễ chờ. Giảm thiểu: UI chạy trên engine giả của
   `apps/ui` khi contract M0 đã có (Q6).
 - File UI có `guard` / `policy` trong đường dẫn lên mức 2 (`scripts/risk-level/rules.ts`): T-12-30, T-12-38 tính mức 2.
@@ -216,8 +220,8 @@ không có hai luồng cùng sửa một package một lúc.
   `guard.test({projectId?, tool, input})` vào F12 §6 và 02 §11 (PR spec riêng, mức 2) trước M0.
 - **Q4 (R21):** Tỉ lệ tự quyết / lên người 30 ngày của từng điểm built-in chưa có API. Đề xuất: thêm `points[]` vào
   output `decisions.status` (plan F14 chốt cùng).
-- **Q5 (trần `service-project`):** Nếu đo thấy sẽ vượt 1 200: ADR nâng trần, hay tách phần đọc `.aidev/` (ràng buộc
-  nhóm, guard, vai trò) thành package dịch vụ mới (cần trần theo ADR-013 §4)? Đề xuất: tách khi chạm 90 %.
+- **Q5 (trần `service-project`, đã đóng):** Owner chọn tách 4 package dịch vụ (2026-12-15, ADR-014): phần đọc `.aidev/` và
+  tin cậy lại sang `service-config`.
 - **Q6 (thứ tự UI):** Task U2 ghi phụ thuộc vào task engine (như Phase 1). Có cho U2 bắt đầu trên engine giả ngay khi
   M0 xong (như U1) để chạy song song không? Đề xuất: có, giữ phụ thuộc engine cho bước chuyển draft sang Ready for review.
 - **Q7 (nhãn vai trò):** F12 R6c ghi nhãn VI/JA, 01 §3.3 ghi `label: string`. Đề xuất: `label: {vi, ja}` trong

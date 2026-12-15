@@ -10,7 +10,7 @@ cách A ghi ở §2.
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
 | T-13-21 | `contracts` F13: `contracts/api/audit.ts` schema `.strict()` cho `audit.list`, `usage.report`, `audit.verify`, `audit.export`, `audit.cancel`, `data.cleanupPreview`, `data.cleanup`; `BreakReason`, `VerifyResult`, `CleanupKind`, `UsageReport`; topic `audit` (`AuditJobEventSchema`); `DOMAIN_EVENT_TYPES` thêm `memory_consolidate_skipped`; `DomainEventPayloads` (`data_cleanup`, `audit_exported`, `budget_changed`…); khoá settings `retention.purgeTranscripts`; thêm ba index của plan §5 vào migration 003 (cùng file của T-06-08, trước khi phát hành). Cổng file phiên SDK dùng của T-06-15 | AC-13-04 (một phần: index), AC-12-34 (một phần: contract) | G2, T-06-08, T-06-15 | N-b | duet | 2 | todo |
-| T-13-01 | Tạo `@aidev/service-audit` (`packages/services/audit`: `package.json`, `tsconfig.json`, trần trong `size-check`, `services-dag` trong `.dependency-cruiser.cjs`, `CODEOWNERS`); `registerAuditHandlers` nối ở `engine-host`; bộ chạy job nền dùng chung: một job mỗi loại, tiến độ gộp ≤ 10 lần/s qua topic `audit`, `audit.cancel`, job dở khi tắt engine thì bỏ | F13 R4, R6, R9 (nền job) | M0, ADR trần `service-audit` (plan Q1) | G | duet | 2 | todo |
+| T-13-01 | Tạo `@aidev/service-audit` (`packages/services/audit`: `package.json`, `tsconfig.json`, trần trong `size-check`, `services-dag` trong `.dependency-cruiser.cjs`, `CODEOWNERS`); `registerAuditHandlers` nối ở `engine-host`; bộ chạy job nền dùng chung: một job mỗi loại, tiến độ gộp ≤ 10 lần/s qua topic `audit`, `audit.cancel`, job dở khi tắt engine thì bỏ | F13 R4, R6, R9 (nền job) | M0, ADR-014 (PR #152, trần `service-audit`) | G | duet | 2 | todo |
 | T-13-02 | Lõi (~35 dòng): `EventLog.verifier(anchors)` dựng `Verifier` bằng keyring trong lõi, khoá không ra ngoài lõi; `EventInput` gõ payload theo `DomainEventPayloads`; `listTurnFiles` / `readTurn` đọc cả `.jsonl.gz`; gói chẩn đoán (`service-diagnostics`) đọc được transcript đã nén | F13 R1, R4, R9 (phần lõi), INV-12 | M0 | G | duet | 2 | todo |
 | T-13-03 | `audit.verify`: đọc theo lô 500 dòng tới `maxId` chốt lúc bắt đầu, nhường event loop giữa các lô, tiến độ `{done, total}`, huỷ; đọc neo `logs/audit-anchors.log` một lần lúc bắt đầu qua port của `engine-host` (bỏ dòng hỏng, file thiếu = không neo); kết quả `ok` + `macUnverified` / `broken` + lý do / `truncated` | AC-13-01, AC-13-02, AC-13-12 (engine) | T-13-01, T-13-02 | G | duet | 2 | todo |
 | T-13-04 | Test hiệu năng verify: helper dựng nhanh chuỗi 1 000 000 event đã niêm phong (lô 10 000 dòng mỗi transaction, khoá test, DB file trong thư mục tạm); đo đỉnh bộ nhớ (lấy mẫu `process.memoryUsage()` sau GC, plan §8) < 100 MB; tiến độ tăng dần, huỷ giữa chừng, engine vẫn trả lời query trong lúc chạy | AC-13-12 | T-13-03 | G | duet | 2 | todo |
@@ -32,15 +32,10 @@ cách A ghi ở §2.
 
 Mã T-13-20 bỏ trống: ảnh chuẩn màn Audit sinh lại trong PR của T-13-15 (cách chung, câu hỏi mở 10 của PR #147).
 
-## 2. Chỗ đổi nếu Owner chọn cách A (đặt R4, R6, R9 trong lõi)
+## 2. Vị trí R4, R6, R9
 
-- T-13-01: không tạo package; bộ chạy job ở `packages/kernel/src/audit/`; phụ thuộc "ADR nâng trần lõi" thay cho
-  "ADR trần `service-audit`".
-- T-13-03, T-13-06, T-13-10, T-13-11: code ở `packages/kernel/src/audit/**`, test ở `packages/kernel/test/` (T-13-04,
-  T-13-07 cũng vậy). Mức không đổi (2).
-- T-13-05: hàm dựng truy vấn lọc `auditEventQuery` đặt trong lõi; `service-views` import từ `@aidev/kernel`; task lên
-  mức 2 vì chạm lõi.
-- Số dòng thêm vào lõi: khoảng 775 thay vì khoảng 35.
+Owner chọn tách package dịch vụ (2026-12-15, ADR-014): R4, R6, R9 ở `@aidev/service-audit` (cách B của plan), bảng task
+giữ như trên.
 
 ## 3. AC Phase 2 → task
 

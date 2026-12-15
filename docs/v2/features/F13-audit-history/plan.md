@@ -69,10 +69,7 @@ Read model ở `service-views` (không tính vào bảng trên): `audit.list` + 
 | Ranh giới | Lõi phình thêm phần không phải điều phối | Khớp mô hình ADR-013: lõi giữ khoá và chuỗi, package giữ job xác minh, xuất, dọn; khoá audit không rời lõi |
 | Phụ thuộc | Lõi không import được `service-views` (`kernel-no-services`), nên hàm dựng truy vấn lọc phải nằm trong lõi | `service-audit` dùng `service-views` (truy vấn lọc), `service-settings` (khoá giữ dữ liệu), `service-diagnostics` (che secret như gói chẩn đoán); ADR mới ghi cột "Phụ thuộc được phép" |
 
-**Đề xuất: B**, package `@aidev/service-audit`, trần **1 000** dòng (dự kiến ~740, cảnh báo 90 % ở 900). Bảng task viết
-theo B. Nếu Owner chọn A: T-13-01 bỏ phần tạo package, bộ chạy job đặt ở `kernel/src/audit/`; T-13-03, T-13-06, T-13-10,
-T-13-11 đặt code ở `kernel/src/audit/**`, test ở `packages/kernel/test/`; hàm dựng truy vấn lọc của T-13-05 dời vào lõi và
-`service-views` import từ `@aidev/kernel`; trần 6 000 của ADR-014 không đủ, cần ADR nâng thêm trước T-13-01.
+**Đã chốt: B** (Owner 2026-12-15, ADR-014, PR #152), package `@aidev/service-audit`, trần **1 000** dòng (dự kiến ~740, cảnh báo 90 % ở 900). Bảng task viết theo B.
 
 Đòn bẩy dự phòng khi tổng lõi Phase 2 vượt 6 000 (trần Owner chốt 2026-12-15, ADR-014): dời `events/verify.ts` (116 dòng) sang `service-audit`, lõi chỉ export
 thêm `computeHash`, `computeMac`, `rotationProof`, `parsePayload`, `safeEqualHex`. Đổi lại phải dời test AC-13-10,
@@ -246,10 +243,8 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 
 ## 11. Câu hỏi mở cho Owner
 
-1. **Vị trí R4, R6, R9.** Đề xuất B: package mới `@aidev/service-audit` (mức 2), trần 1 000 dòng, phụ thuộc được phép
-   `service-views`, `service-settings`, `service-diagnostics`. Hệ quả: cần một ADR mới đặt trần (ADR-013 §4) trước
-   T-13-01; lõi chỉ thêm khoảng 35 dòng. Cách A (đặt trong lõi) thêm khoảng 775 dòng vào lõi; dù Owner đã nâng trần lõi
-   lên 6 000 (2026-12-15), lõi sẽ vượt trần đó, nên B vẫn là đề xuất.
+1. **Vị trí R4, R6, R9 (đã đóng).** Owner chọn tách package dịch vụ (2026-12-15): `@aidev/service-audit` mức 2, trần 1 000,
+   phụ thuộc được phép `service-views`, `service-settings`, `service-diagnostics` (ADR-014, PR #152). Lõi chỉ thêm khoảng 35 dòng.
 2. **Huỷ job và báo tiến độ.** 02 §11 ghi `audit.verify()` "chạy nền, huỷ được" nhưng không có lệnh huỷ hay topic tiến
    độ. Đề xuất thêm command `audit.cancel({jobId})` và topic `audit` (dùng chung cho verify, xuất, dọn); sửa 02 §11.
 3. **API dọn dữ liệu chưa có trong 02 §11.** Đề xuất query `data.cleanupPreview()` → `{planId, expiresAt, kinds}` và
