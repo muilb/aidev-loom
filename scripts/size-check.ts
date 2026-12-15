@@ -1,6 +1,6 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
-// - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (ADR-013 §4, thay trần `kernel` 6 000 của
-//   ADR-012). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
+// - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
+//   lõi `kernel` 6 000 cố định). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 1 MB (01 §3.2). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -14,21 +14,21 @@ import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
 export const UI_DIR = 'apps/ui';
 
 /**
- * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo ADR-013 §4. Không nâng trần nào khi chưa có ADR.
- * Package dịch vụ mới phải thêm trần ở đây trong cùng PR tạo nó.
+ * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo bảng ADR-014 §4. Không nâng trần nào khi chưa có ADR.
+ * Package dịch vụ mới phải thêm trần ở đây trong cùng PR tạo nó (bốn package của ADR-014 §2: T-06-44).
  */
 export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
-  'packages/kernel': 4000,
-  'packages/services/project': 1200,
-  'packages/services/views': 1000,
-  'packages/services/agents': 700,
-  'packages/services/workflow-catalog': 600,
+  'packages/kernel': 6000,
+  'packages/services/project': 1600,
+  'packages/services/views': 1400,
+  'packages/services/agents': 1000,
+  'packages/services/workflow-catalog': 1000,
   'packages/services/diagnostics': 600,
   'packages/services/settings': 500,
   'packages/services/memory': 2000,
 };
 export const SERVICES_DIR = 'packages/services';
-/** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4). */
+/** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 5 400, ADR-014 §1). */
 export const LOC_WARN_PERCENT = 90;
 export const RENDERER_BUNDLE_BUDGET = 1024 * 1024;
 const CODE = /\.(ts|tsx)$/;
@@ -66,9 +66,9 @@ function checkBudgets(root: string, locOf: Map<string, number>, errors: string[]
     const loc = fs.existsSync(path.join(root, pkg)) ? (locOf.get(pkg) ?? 0) : null;
     packages.push({ pkg, loc, budget });
     if (loc === null) continue;
-    if (loc > budget) errors.push(`LOC ${pkg} ${loc} > ${budget} (ADR-013 §4 — không nâng trần khi chưa có ADR)`);
+    if (loc > budget) errors.push(`LOC ${pkg} ${loc} > ${budget} (ADR-014 §4 — không nâng trần khi chưa có ADR)`);
     else if (loc * 100 >= budget * LOC_WARN_PERCENT) {
-      warnings.push(`LOC ${pkg} ${loc} / ${budget} (≥ ${LOC_WARN_PERCENT} % trần, ADR-013 §4 — đưa vào plan kế tiếp)`);
+      warnings.push(`LOC ${pkg} ${loc} / ${budget} (≥ ${LOC_WARN_PERCENT} % trần, ADR-014 §4 — đưa vào plan kế tiếp)`);
     }
   }
   for (const dir of serviceDirs(root)) {
@@ -140,7 +140,7 @@ function main(): void {
   const r = measure(root);
   if (build && r.rendererBundleBytes === null) r.errors.push('vite build xong nhưng không thấy apps/ui/dist');
   console.log('Chỉ số sức khỏe (03 §6):');
-  console.log('  LOC theo package (ADR-013 §4):');
+  console.log('  LOC theo package (ADR-014 §4):');
   for (const p of r.packages) console.log(`    ${p.pkg}: ${p.loc === null ? 'chưa có' : p.loc} / ${p.budget}`);
   console.log(`  File lớn nhất: ${r.largestFile ? `${r.largestFile.file} (${r.largestFile.lines} dòng)` : '—'}`);
   console.log(`  Số ADR: ${r.adrCount}`);
