@@ -1,9 +1,9 @@
 # Kế hoạch Phase 2 — Vòng lõi (điều phối)
 
-> Trạng thái: **DRAFT** — Owner đồng ý ghi bản nháp ngày 2026-12-14 (chat Claude Duet), **chưa duyệt**. Các câu hỏi ở §9
-> còn mở; bản này sửa theo câu trả lời rồi mới xin duyệt. Tài liệu **điều phối** của phiên điều phối (luồng, làn, phần
-> dùng chung), cùng khuôn với [kế hoạch Phase 1](../phase1/README.md). `plan.md` / `tasks.md`, phạm vi AC theo phase và
-> ADR-013 nằm trong `docs/v2` / `docs/adr` (chỉ phiên spec sửa); bản này không đặt mã task `T-xx-yy`.
+> Trạng thái: **DRAFT** — Owner đồng ý ghi bản nháp ngày 2026-12-14 (chat Claude Duet); Owner trả lời đủ 9 câu ở §9 ngày
+> 2026-12-15 (chat Claude Duet) và bản này đã sửa theo; **chờ Owner duyệt cả bản**. Tài liệu **điều phối** của phiên
+> điều phối (luồng, làn, phần dùng chung), cùng khuôn với [kế hoạch Phase 1](../phase1/README.md). `plan.md` /
+> `tasks.md`, phạm vi AC theo phase và ADR-013 nằm trong `docs/v2` / `docs/adr` (chỉ phiên spec sửa); bản này không đặt mã task `T-xx-yy`.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14.
 
@@ -14,11 +14,12 @@ strict (T-16-15). Còn ba việc ở làn 2 của kế hoạch Phase 1:
 
 | # | Việc | Ai làm | Ghi chú |
 |---|---|---|---|
-| P1-1 | Người dùng tiếng Nhật duyệt `docs/glossary.md` (F12 §8) | Owner chọn người duyệt | Duyệt xong, phiên điều phối đổi trạng thái thành `approved` kèm tên + ngày (PR mức 0) |
-| P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (`apps/desktop`: `pack:dir`) | Môi trường thread chạy Linux, không chạy được bản Windows; phiên điều phối soạn checklist 4 tiêu chí thoát (README §5) |
+| P1-1 | Người dùng tiếng Nhật duyệt `docs/glossary.md` (F12 §8) | Owner tự duyệt (Q1) | **Xong 2026-12-15**: `docs/glossary.md` ghi `approved`; sai sót sửa sau |
+| P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (Q2) | Chạy lại theo [checklist demo](../phase1/demo-checklist.md) (4 tiêu chí thoát, README §5); đợt chạy thử 2026-12-14 ở [trial-findings](../phase1/trial-findings.md) |
 | P1-3 | Buổi review phase (README §6.3, 03 §6) | Owner | Xem chỉ số sức khỏe, chốt danh sách feature Phase 2 (đóng băng phạm vi) |
 
-**M-P1 (thoát Phase 1)** = P1-1, P1-2, P1-3 xong.
+**M-P1 (thoát Phase 1)** = P1-1, P1-2, P1-3 xong. Hai việc UI còn lại của B1 trong trial-findings (menu Đổi tên / Lưu trữ ở
+danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riêng, không phải tiêu chí thoát.
 
 ## 2. Cổng trước khi viết code Phase 2
 
@@ -26,8 +27,8 @@ strict (T-16-15). Còn ba việc ở làn 2 của kế hoạch Phase 1:
 |---|---|---|---|
 | G1 | ADR-013 tách `kernel` thành lõi + package dịch vụ (`views`, `diagnostics`, `settings`, `project`, `agents`, `workflow-catalog`, sau này memory), ngân sách LOC mới cho lõi (mục tiêu ≤ 4 000) và từng package | Phiên spec soạn, Owner duyệt | ADR-012 §Quyết định 2, README §5, 01 §3.2 |
 | G2 | PR thực hiện việc tách merge (task đầu tiên của Phase 2) | Luồng N-a (§6) | ADR-012 |
-| G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16 (và F05 nếu Q5 nhận) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts | 03 §3 bước 3–4 |
-| G4 | Phạm vi Phase 2 chốt ở buổi review phase (P1-3) | Owner | 03 §6 |
+| G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F05, F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16; dòng "Theo phase" cho F05 và chia lại AC "Phase 2–3" của F12 (Q5) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts | 03 §3 bước 3–4 |
+| G4 | Phạm vi Phase 2 chốt ở buổi review phase (P1-3): một phase chạy theo sóng (Q3); ngoại lệ WIP như Phase 1, các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 (Q4) | Owner | 03 §6 |
 
 LOC `kernel` hiện **5 465** / 6 000 (đo bằng `measure()` của `size-check`), nên G1–G2 là điều kiện cứng: code Phase 2
 (decider, approval, phần runner cho check / git) không vừa trong trần hiện tại.
@@ -67,8 +68,8 @@ Phase 2 nên không có dòng này. Tổng khoảng **165 AC** (Phase 1: khoản
 | F03 (dời từ P1) | 6 | 02, 05, 09, 13, 14, 15 (đủ) |
 | F04 (dời từ P1) | 2 | 06, 07 (đủ) |
 | F16 (dời từ P1) | 6 | 03, 04, 05, 13, 14, 15 |
-| F12 (dời từ P1) | tối đa 26 | spec ghi chung "Phase 2–3": 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34 — cần chia (Q5) |
-| F05 | ? | R1, R5 chỉ đọc ghi "Phase 1–2", không có dòng AC theo phase (Q5) |
+| F12 (dời từ P1) | tối đa 26 | spec ghi chung "Phase 2–3": 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34 — phiên spec chia lại (Q5) |
+| F05 | do phiên spec ghi | Owner chọn đưa F05 vào Phase 2 (Q5): phần R1, R5 (màn Workflows chỉ đọc, gồm workflow của project); phiên spec ghi dòng "Theo phase" |
 
 `trace-check` cần chế độ `--phase 2` đọc các dòng trên (tương tự T-16-15).
 
@@ -92,8 +93,8 @@ Tên package dịch vụ chốt ở ADR-013; bảng dưới dùng tên ứng vi�
 ## 6. Luồng việc và làn sóng
 
 Giữ quy ước Phase 1: mỗi luồng = một session (ở đây là một thread Claude Duet), một branch `p2/<luồng>/<T-id>-<slug>`,
-**mỗi task một PR** (03 §3 bước 5). Phiên điều phối giữ thứ tự merge, cấp số migration, gỡ xung đột. Đề xuất **tối đa
-4 luồng viết code cùng lúc** (Q9), vì phần lớn PR Phase 2 là mức 2 và chỉ Owner duyệt.
+**mỗi task một PR** (03 §3 bước 5). Phiên điều phối giữ thứ tự merge, cấp số migration, gỡ xung đột. **Tối đa 4 luồng
+viết code cùng lúc** (Q9), vì phần lớn PR Phase 2 là mức 2 và chỉ Owner duyệt.
 
 ### Làn 0 — Nền (sau G1–G4)
 
@@ -117,7 +118,8 @@ migration 003; engine-host đăng ký đủ step type Phase 2.
 
 A, B, C và U1 (mức 1) chạy trước; D bắt đầu khi một luồng xong (giữ giới hạn 4).
 
-**M1:** `implement` chạy headless bằng `aidev-cli` với `provider-fake` tới PR trên remote thử (Q8), rồi với Claude thật.
+**M1:** `implement` chạy headless bằng `aidev-cli` với `provider-fake` tới PR trên remote bare cục bộ + `gh` giả (Q8), rồi với Claude
+thật trên máy Owner (Q6).
 
 ### Sóng 2b — Jev, Codex, audit, memory, UI nối engine thật
 
@@ -127,15 +129,17 @@ A, B, C và U1 (mức 1) chạy trước; D bắt đầu khi một luồng xong 
 | **F** Codex | provider Codex, đổi agent trong chat (F04 AC-06, AC-07), `readScope` + `allowUnscopedProviders` | `packages/providers/provider-codex/**`, package `agents` |
 | **G** Audit | F13 Phase 2: xác minh chuỗi, màn Audit, xuất, báo cáo usage, dọn dữ liệu | package `views` / audit, `apps/ui/src/screens/audit/**` |
 | **H** Memory | F15 Phase 2: contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo, lint, eval | package memory mới (ADR-013) |
-| **U2** UI Projects / Settings | F12 Phase 2 (policy, budget, Jev, giới hạn), F05 chỉ đọc nếu Q5 nhận | `apps/ui/src/screens/{projects,settings,workflows}/**`, `locales/*/{f12,f05}.json` |
+| **U2** UI Projects / Settings / Workflows | F12 Phase 2 (policy, budget, Jev, giới hạn), F05 R1, R5 (Q5) | `apps/ui/src/screens/{projects,settings,workflows}/**`, `locales/*/{f12,f05}.json` |
 
 **M2:** UI nối engine thật (chạy lại test UI với engine thật, như M2 của Phase 1); chat chọn được Claude hoặc Codex;
 `decide` chạy với Jev thật.
 
 ### Làn 2 — Tích hợp và nghiệm thu
 
-E2E `implement` trên bản đóng gói; `trace-check --phase 2` strict; mọi INV có test; fake agent + fake decision đi mọi
-nhánh; Jev thật và nhánh dự phòng; demo trên Windows với Claude thật → **M3: thoát Phase 2**.
+E2E `implement` trên bản đóng gói (remote bare cục bộ + `gh` giả, không cần mạng — Q8); `trace-check --phase 2` strict;
+mọi INV có test; fake agent + fake decision đi mọi nhánh. Phần cần tài khoản thật (Claude, Codex, Jev, INV-13 với
+`AIDEV_REAL=1`) chạy trên máy Owner, chưa đặt secret trên CI (Q6). Demo
+trên Windows với Claude thật → **M3: thoát Phase 2**.
 
 ```
 Trước:  P1-1 glossary · P1-2 demo · P1-3 review phase ─────────── M-P1
@@ -164,24 +168,26 @@ Giữ quy tắc §5 của kế hoạch Phase 1, thêm:
 
 | Rủi ro | Ảnh hưởng | Giảm thiểu |
 |---|---|---|
-| Phần lớn PR là mức 2, chỉ Owner duyệt | Nghẽn ở khâu duyệt | Tối đa 4 luồng code cùng lúc; luồng UI (mức 1) chạy trong lúc chờ; Approver shadow cần secret `OPENAI_API_KEY` để có số liệu uỷ quyền mức 0/1 (hiện job bỏ qua vì thiếu secret) |
-| Phạm vi gấp khoảng hai lần Phase 1 | Phase kéo dài, trôi phạm vi | Hai sóng có mốc riêng; Q3 cân nhắc tách phase; ngân sách 3 change request (03 §6) |
-| Test thật (Claude, Codex, Jev, INV-13 với `AIDEV_REAL=1`) cần tài khoản / khoá; repo public | Không kiểm được tiêu chí 2, 5 trong CI hoặc lộ khoá | Khoá chỉ đặt bằng secret, hoặc chạy test thật trên máy Owner (Q6) |
+| Phần lớn PR là mức 2, chỉ Owner duyệt | Nghẽn ở khâu duyệt | Tối đa 4 luồng code cùng lúc (Q9); luồng UI (mức 1) chạy trong lúc chờ; Approver shadow cần secret `OPENAI_API_KEY` để có số liệu uỷ quyền mức 0/1 (hiện job bỏ qua vì thiếu secret) |
+| Phạm vi gấp khoảng hai lần Phase 1 | Phase kéo dài, trôi phạm vi | Một phase, hai sóng có mốc riêng (Q3); ngân sách 3 change request (03 §6) |
+| Test thật (Claude, Codex, Jev, INV-13 với `AIDEV_REAL=1`) cần tài khoản / khoá; repo public | Không kiểm được tiêu chí 2, 5 trong CI hoặc lộ khoá | Lúc đầu test thật chỉ chạy trên máy Owner, khoá không lên CI (Q6) |
 | Thread chạy Linux | Lỗi riêng Windows chỉ lộ ở CI | CI `windows-latest` là cổng cứng; demo cuối phase trên Windows |
-| E2E bước `git.pr` cần remote | Không kiểm được tiêu chí 1 tự động | Remote bare cục bộ + `gh` giả, hoặc repo GitHub thử (Q8) |
+| E2E bước `git.pr` cần remote | Không kiểm được tiêu chí 1 tự động | Remote bare cục bộ + `gh` giả, không cần mạng (Q8) |
 | Tách kernel đụng import của mọi luồng | Xung đột lớn nếu chạy song song | Làm trước, một mình (làn 0) |
-| Trần memory F15 chưa có số liệu (F15 §8) | Chọn sai trần mặc định | Đo phần cố định của prompt Claude trước hoặc trong lúc chạy shadow (Q7) |
+| Trần memory F15 chưa có số liệu (F15 §8) | Chọn sai trần mặc định | Dùng giá trị khởi đầu của F15, đo phần cố định của prompt Claude trong lúc chạy shadow, chốt bằng ADR (Q7) |
 
-## 9. Câu hỏi cho Owner (mở)
+## 9. Quyết định của Owner (2026-12-15)
 
-| # | Câu hỏi | Đề xuất |
+Owner trả lời trong chat Claude Duet ngày 2026-12-15: Q1 bằng lời, Q2–Q9 "đồng ý với đề xuất", F05 ở Q5 "Có, đưa F05 vào".
+
+| # | Câu hỏi | Quyết định |
 |---|---|---|
-| Q1 | Ai là người dùng tiếng Nhật duyệt `docs/glossary.md`? | — |
-| Q2 | Owner tự chạy demo Windows với Claude thật (P1-2)? | Phiên điều phối soạn checklist trước |
-| Q3 | Giữ Phase 2 một phase chạy theo sóng, hay tách thành hai phase? | Một phase (không phải sửa README §5) |
-| Q4 | Phase 2 có ngoại lệ WIP như Phase 1 (các feature tính một mục WIP, ghi change request 1/3)? | Có |
-| Q5 | Phiên spec chia lại 26 AC "Phase 2–3" của F12? F05 (R1, R5 chỉ đọc, workflow project) có nhận AC ở Phase 2? | Chia lại F12; F05 do Owner chọn |
-| Q6 | Khoá OpenAI, Jev, Claude đặt làm secret trên CI, hay chỉ chạy test thật trên máy Owner? | — |
-| Q7 | Phần cố định của prompt Claude (F15 §8): đo trên máy Owner trước Phase 2, hay dùng giá trị khởi đầu rồi đo trong lúc chạy shadow? | — |
-| Q8 | E2E bước `git.pr`: remote bare cục bộ + `gh` giả, hay repo GitHub thử? | — |
-| Q9 | Tối đa 4 luồng viết code cùng lúc có hợp với nhịp duyệt của Owner? | 4 |
+| Q1 | Ai là người dùng tiếng Nhật duyệt `docs/glossary.md`? | Owner tự duyệt, sai sót sửa sau |
+| Q2 | Owner tự chạy demo Windows với Claude thật (P1-2)? | Có; chạy lại theo [checklist demo](../phase1/demo-checklist.md) |
+| Q3 | Giữ Phase 2 một phase chạy theo sóng, hay tách thành hai phase? | Một phase, chạy theo sóng (không sửa README §5) |
+| Q4 | Phase 2 có ngoại lệ WIP như Phase 1? | Có: các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 |
+| Q5 | Chia lại 26 AC "Phase 2–3" của F12? F05 có nhận AC ở Phase 2? | Phiên spec chia lại F12; đưa F05 (R1, R5 chỉ đọc) vào Phase 2 |
+| Q6 | Khoá OpenAI, Jev, Claude đặt làm secret trên CI, hay chỉ chạy test thật trên máy Owner? | Lúc đầu chỉ chạy trên máy Owner |
+| Q7 | Phần cố định của prompt Claude (F15 §8): đo trước, hay dùng giá trị khởi đầu rồi đo trong shadow? | Dùng giá trị khởi đầu, đo trong lúc chạy shadow |
+| Q8 | E2E bước `git.pr`: remote bare cục bộ + `gh` giả, hay repo GitHub thử? | Remote bare cục bộ + `gh` giả |
+| Q9 | Tối đa 4 luồng viết code cùng lúc? | 4 |
