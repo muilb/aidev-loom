@@ -32,8 +32,9 @@ Phụ thuộc thật giữa các thư mục (đọc import):
   `provider-registry`.
 - Module dịch vụ import nhau: `agents` → `settings`; `workflow-catalog` → `agents`, `settings`; `diagnostics` →
   `settings`; `views/tree` → `project` (`createProjectStore`, `healthOf`).
-- Ngoài `kernel`, chỉ `engine-host` (composition root) và `steps` dùng `@aidev/kernel`. `steps` chỉ dùng type của lõi
-  (`StepType`, `StepContext`, `AgentTurnRequest`…). `engine-host` gọi mọi `register*Handlers` và
+- Ngoài `kernel`, chỉ `engine-host` (composition root), `steps` và `providers/provider-testkit` dùng `@aidev/kernel`.
+  `steps` chỉ dùng type của lõi (`StepType`, `StepContext`, `AgentTurnRequest`…); `provider-testkit` dùng
+  `createProviderRegistry` (ở lại lõi). `engine-host` gọi mọi `register*Handlers` và
   `createProjectService`, `createSettingsStore`, `createWorkflowCatalog`, `resolveAgent`.
 
 Phần lớn `views/chat` không phải read model: `chat.setAgent` ghi trạng thái step run và event `chat_agent_changed` trong
@@ -60,7 +61,7 @@ một transaction (INV-03); `project.files` dùng guard đường dẫn và runt
 ### 1. Lõi `@aidev/kernel` (`packages/kernel`)
 Giữ: `events`, `session`, `runner`, `scheduler`, `guard`, `budget`, `recover`, file gốc (`services.ts`,
 `provider-registry.ts`, `index.ts`), và phần chat ghi trạng thái của `views/chat` chuyển thành thư mục `chat/`
-(`chat.setAgent`, `project.files`, handler đăng ký bằng `registerChatHandlers`). Phase 2 thêm vào lõi theo ADR-012:
+(`chat.setAgent`, `project.files`, handler đăng ký bằng `registerChatHandlers`, đổi tên từ `registerChatViewHandlers`; `chat.list` đăng ký ở `service-views`). Phase 2 thêm vào lõi theo ADR-012:
 decider, approval, phần runner đầy đủ, cùng các **port** mà package dịch vụ cài đặt.
 
 Sau khi tách: khoảng **3 452** dòng (runner 1 321, events 538, session 506, guard 499, file gốc 170, scheduler 141,
@@ -90,6 +91,12 @@ hành vi.
 Bảng `sessions` vẫn do lõi sở hữu. `service-views` chỉ được ghi các cột hiển thị (`title`, `pinned`, `archived`) như
 `session.rename / pin / archive` hiện nay, và gọi lõi qua `SessionPort` khi cần huỷ session. Trạng thái và event miền
 chỉ lõi ghi.
+
+Phạm vi của `service-views` (điều kiện để nó ở mức 1, §5): chỉ query / read model và ba cột hiển thị ở trên. Không đặt
+vào `service-views` phần nào ghi file, đọc hay che secret, xoá dữ liệu hoặc ghi event, ví dụ các phần Phase 2 của F13:
+xác minh chuỗi (R4), xuất JSONL kèm transcript đã che secret (R6), giữ và dọn dữ liệu (R9). Plan F13 (G3) đặt các phần
+đó ở lõi hoặc ở một package dịch vụ mức 2; package mới cần trần theo §4 (ADR mới). Phần read model của màn Audit (lọc,
+liệt kê, báo cáo usage) vẫn ở `service-views`.
 
 ### 3. Hướng phụ thuộc (dependency-cruiser ép)
 
@@ -121,7 +128,7 @@ Quy tắc mới trong `.dependency-cruiser.cjs` (áp cho cả test, như `kernel
 |---|---|---|
 | `kernel` (lõi) | **4 000** | Mục tiêu ADR-012; còn khoảng 550 dòng cho Phase 2 |
 | `service-project` | 1 200 | Phase 2: tin cậy lại INV-21, ràng buộc nhóm |
-| `service-views` | 1 000 | Phase 2: read model audit (F13), thay đổi / kiểm tra (F03) |
+| `service-views` | 1 000 | Phase 2: read model màn Audit (F13, chỉ query), thay đổi / kiểm tra (F03) |
 | `service-agents` | 700 | Phase 2: Codex, `readScope`, `allowUnscopedProviders` |
 | `service-workflow-catalog` | 600 | Phase 2: workflow project, F05 R1 / R5 |
 | `service-diagnostics` | 600 | Ít thay đổi ở Phase 2 |
@@ -137,7 +144,8 @@ Quy tắc:
 - Không nâng trần nào nếu chưa có ADR (giữ ADR-012 §Quyết định 3, áp cho mọi package trong bảng).
 - **Phase 2 trong lõi:** chỗ trống khoảng 550 dòng là ít so với phần lõi của Phase 2 (runner đầy đủ, decider, approval,
   guard script). Ước lượng thô (suy luận, chưa có plan): phần này có thể cần hơn 1 000 dòng. Vì vậy mỗi `plan.md` Phase 2
-  chạm lõi (G3, Owner duyệt) phải ghi số dòng dự kiến thêm vào lõi. Nếu tổng vượt 4 000, plan đó đề xuất tách tiếp (ví
+  chạm lõi (G3, Owner duyệt) phải ghi số dòng dự kiến thêm vào lõi. Phiên điều phối giữ tổng dự kiến (số `pnpm size`
+  trên `main` cộng số dòng của các plan đã duyệt mà chưa merge) và ghi tổng đó vào plan khi trình Owner. Nếu tổng vượt 4 000, plan đó đề xuất tách tiếp (ví
   dụ: lõi chỉ giữ port + điều phối của approval / decider, phần cài đặt sang package dịch vụ) hoặc ADR nâng trần, và
   quyết định ở bước plan, không ở PR feature (Owner chốt Q1, xem §Quyết định của Owner).
 
@@ -148,13 +156,16 @@ Code dời ra khỏi `packages/kernel/` không được mất cổng đang có, 
   Các quy tắc chung vẫn áp cho `service-views`: file có `guard` / `policy` trong đường dẫn, migration, diff > 400 dòng,
   xoá test… vẫn lên mức 2. PR tách (G2) vẫn là mức 2 vì đường dẫn cũ nằm trong `packages/kernel/`.
 - **Coverage:** `vitest.config.ts` thêm ngưỡng 85 % dòng cho `packages/services/*/src/**` như `packages/kernel/src/**`
-  (03 §5).
+  (03 §5). Quy tắc tự nâng lên mức 2 khi "coverage `kernel` giảm" (03 §11.2) áp cho cả package dịch vụ (hiện
+  `risk-level` nhận cờ `--coverage-dropped`, CI chưa tự tính; việc nối cờ này không thuộc PR tách).
 - Giới hạn file 400 dòng / hàm 80 dòng của ESLint áp như cũ.
 
 ## Các bước chuyển (PR của luồng N-a, G2)
-Một PR, không đổi hành vi (cùng API, cùng event, cùng DB). PR này sửa nhiều file hơn bảng luồng N-a ở kế hoạch Phase 2
-§6 (`engine-host`, `pnpm-lock.yaml`, cấu hình ESLint / Vitest, `risk-level`, `CODEOWNERS`, tài liệu `docs/v2`); không
-đụng luồng nào vì N-b và các luồng code Phase 2 chỉ bắt đầu sau khi N-a merge (§6, §8 kế hoạch). Thứ tự:
+Một PR code, không đổi hành vi (cùng API, cùng event, cùng DB). PR này sửa nhiều file hơn bảng luồng N-a ở kế hoạch
+Phase 2 §6 (`pnpm-workspace.yaml`, `engine-host`, `pnpm-lock.yaml`, cấu hình ESLint / Vitest, `risk-level`,
+`CODEOWNERS`); không đụng luồng nào vì N-b và các luồng code Phase 2 chỉ bắt đầu sau khi N-a merge (§6, §8 kế hoạch).
+PR tách **không sửa spec** (`docs/v2`, `docs/adr`, kế hoạch), theo 03 §7; phần tài liệu ở bước 7 là PR riêng của phiên
+spec. Thứ tự:
 1. `pnpm-workspace.yaml` thêm `packages/services/*`. Tạo 6 package: `package.json` (`private`, `type: module`,
    `exports["."]` → `./src/index.ts`, `dependencies` gồm `@aidev/contracts`, `@aidev/kernel` và package dịch vụ được
    phép), `tsconfig.json` như `packages/kernel`.
@@ -173,8 +184,10 @@ Một PR, không đổi hành vi (cùng API, cùng event, cùng DB). PR này s�
    không phải test import entry này.
 6. Cổng: `size-check` (bảng trần, cảnh báo 90 %) + test cổng; `.dependency-cruiser.cjs` (§3); ESLint (`fetch`);
    `vitest.config.ts` (coverage); `risk-level` + test; `CODEOWNERS`; `pnpm-lock.yaml`.
-7. Tài liệu (Owner duyệt cùng PR): 01 §3 cây package, §3.1 sơ đồ phụ thuộc, §3.2 bảng ngân sách; `docs/v2/README.md` §5
-   và kế hoạch Phase 2 §5 dùng tên package chốt ở đây.
+7. Tài liệu, PR riêng của phiên spec (mức 2, Owner duyệt), merge cùng lúc với PR tách: 01 §3 cây package, §3.1 sơ đồ
+   phụ thuộc, §3.2 bảng ngân sách; 03 §5 (coverage và LOC theo package) và §11.2 (`services/*` mức 2, riêng
+   `services/views` mức 1; quy tắc "coverage giảm" áp cho package dịch vụ); `docs/v2/README.md` §5; kế hoạch Phase 2 §5
+   (tên package) và §6 (danh sách file của N-a); ADR-012 chuyển trạng thái sang `superseded by ADR-013`.
 8. Kiểm: `typecheck`, `lint`, `test` (gồm `engine-host` wiring, E2E Phase 1 trong CI), `pnpm deps`, `pnpm size` xanh;
    kết quả `pnpm size` in trần mới của từng package.
 
@@ -183,11 +196,11 @@ Một PR, không đổi hành vi (cùng API, cùng event, cùng DB). PR này s�
 - PR tách chạm import của gần như mọi luồng, nên làm một mình ở làn 0 (kế hoạch Phase 2 §8).
 - 01 §3.1 có thêm một tầng (`services/*`) giữa lõi và `engine-host`; ranh giới "chỉ `engine-host` biết cài đặt cụ thể"
   giữ nguyên.
-- ADR-012 hết hiệu lực về con số 6 000 khi PR tách merge; quy tắc "không nâng trần khi chưa có ADR" chuyển sang ADR này.
+- ADR-012 hết hiệu lực về con số 6 000 khi PR tách merge (trạng thái `superseded by ADR-013`, bước 7); quy tắc "không nâng trần khi chưa có ADR" chuyển sang ADR này.
 
 ## Quyết định của Owner (2026-12-15)
 Owner (Lê Bá Mùi) trả lời trong chat Claude Duet: "4000, giảm xuống 1".
 - **Q1 — Trần lõi cho Phase 2:** giữ **4 000**. Mỗi plan Phase 2 chạm lõi ghi số dòng dự kiến; nếu tổng vượt 4 000 thì
   quyết định tách tiếp hoặc ADR nâng trần ở bước plan. Không chọn đặt ngay 5 000.
-- **Q2 — Mức rủi ro của package dịch vụ:** `service-views` (read model, không có guard / secret) xuống **mức 1** để giảm
-  hàng chờ duyệt của Owner. Các package dịch vụ còn lại giữ **mức 2** như khi còn trong `kernel`.
+- **Q2 — Mức rủi ro của package dịch vụ:** `service-views` (read model, không có guard / secret; phạm vi giới hạn ở §2)
+  xuống **mức 1** để giảm hàng chờ duyệt của Owner. Các package dịch vụ còn lại giữ **mức 2** như khi còn trong `kernel`.
