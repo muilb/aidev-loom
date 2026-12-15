@@ -16,7 +16,7 @@
 > **Sửa đổi 2026-12-15 (3)** (theo ADR-014, Owner duyệt ADR 2026-12-15 trong chat Claude Duet: trần lõi 6 000 cố định, thêm 4
 > package dịch vụ `service-decisions`, `service-audit`, `service-review`, `service-config`): §2 (số LOC), §5 (dòng trần lõi, bảng
 > package), §6 (Decider / approval / finding / tin cậy / F13 không còn trọn trong lõi hoặc `service-project`; hàng N-b thêm khung
-> 4 package, T-06-44), §7. Sửa đổi có hiệu lực khi Owner merge PR #152.
+> 4 package, T-06-44; thư mục luồng A, C, D khớp bảng task của PR #148: nền approval F09 ở luồng C), §7. Sửa đổi có hiệu lực khi Owner merge PR #152.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14; riêng số dòng của lõi và package dịch vụ ở §2, §5 đo trên nhánh tách
 `kernel` (PR #151), 2026-12-15.
@@ -131,13 +131,18 @@ migration 003; engine-host đăng ký đủ step type Phase 2.
 
 | Luồng | Feature | Thư mục được sửa (dự kiến) |
 |---|---|---|
-| **A** runner + agent | workflow engine, F06 Phase 2, phía engine của F02 / F03, `implement.yaml` | `kernel` runner / budget / recover, `packages/services/workflow-catalog/**` (tham số workflow F02, workflow project), `packages/services/views/**` (thay đổi / kiểm tra F03), `packages/services/review/**` (vòng đời finding F06, ADR-014), `packages/steps/agent/**`, `workflows/**`, `apps/cli/**` |
+| **A** runner + agent | workflow engine, F06 Phase 2, phía engine của F02 / F03, `implement.yaml` | `kernel` runner / budget / recover, `packages/services/workflow-catalog/**` (tham số workflow F02, workflow project), `packages/services/views/**` (thay đổi / kiểm tra F03), `packages/services/review/**` (vòng đời finding F06, T-06-12), `packages/services/config/**` (plugin snapshot, T-06-26), `packages/steps/agent/**`, `workflows/**`, `apps/cli/**` |
 | **B** git + nhiều dev | F10, base `origin/<base>`, namespace, danh tính + trailer, LFS / submodule | `packages/adapters/git/**`, `packages/steps/git-*/**` |
-| **C** check + policy | F08, tin cậy lại (INV-21, F12 R2b phía engine) | `packages/adapters/process/**`, `packages/steps/{check,policy}/**`, `packages/services/config/**` (`checks.yaml` / `policy.yaml`, tin cậy lệnh, ADR-014), `packages/services/project/**` |
-| **D** approval + input | F09, phía engine của hàng Cần bạn (F16) | `packages/steps/{approval,input}/**`, `packages/services/review/**` (bảng `approvals`, kiểm theo loại, hết hạn, ADR-014), cổng approval của lõi |
+| **C** check + policy | F08, tin cậy lại (INV-21, F12 R2b phía engine); nền approval F09 (cổng, bản ghi, step `approval` / `input`) để M1 không chờ D | `packages/adapters/process/**`, `packages/steps/{check,policy,approval,input}/**`, `packages/services/config/**` (`checks.yaml` / `policy.yaml`, tin cậy lệnh, T-08-06, T-08-12), `packages/services/project/**`, cổng approval của lõi (`kernel/human`, T-09-02), `packages/services/review/**` (bản ghi `approvals`, T-09-03) |
+| **D** approval + input | F09 phần còn lại (hết hạn, `finding.dismiss` / `reopen`, hàng chờ duyệt), phía engine của hàng Cần bạn (F16) | `packages/services/review/**` (hết hạn, `finding.dismiss` / `reopen`; T-09-04, T-09-05, sau T-09-03 của C và T-06-12 của A), `packages/services/views/**` (`approvals.pending`, T-09-07) |
 | **U1** UI Sessions | F01, F02, F03, F16 phần dời từ Phase 1, trên engine giả | `apps/ui/src/screens/sessions/**`, `apps/ui/src/dialogs/new-session/**`, `apps/ui/src/shell/**`, `locales/*/{f01,f02,f03,f16}.json` |
 
 A, B, C và U1 (mức 1) chạy trước; D bắt đầu khi một luồng xong (giữ giới hạn 4).
+
+Hai package dịch vụ của ADR-014 có nhiều luồng cùng viết: `service-review` (A: vòng đời finding; C: bản ghi `approvals`; D: hết
+hạn, dismiss / reopen) và `service-config` (A: plugin snapshot; C: `checks.yaml` / `policy.yaml`, INV-21). Mỗi phần ở file riêng
+trong package; khung và `index.ts` do T-06-44 tạo sẵn. Phiên điều phối giữ thứ tự merge và không để hai luồng mở PR sửa cùng một
+file cùng lúc (§10); chỗ đăng ký chung (`index.ts`, registrar) sửa theo thứ tự merge, luồng sau rebase.
 
 **M1:** `implement` chạy headless bằng `aidev-cli` với `provider-fake` tới PR trên remote bare cục bộ + `gh` giả (Q8), rồi với Claude
 thật trên máy Owner (Q6).
