@@ -29,7 +29,7 @@ package do T-06-44 tạo ở N-b), migration 003 bảng `approvals`
 (T-06-08); Decider + điểm `approval.scope_drift` (T-14-10, nối vào chỗ gọi tuỳ chọn của T-09-06 ở sóng 2b, kèm test AC-09-09); bước `decide` với
 `on_uncertain: human` tạo approval loại `decision` và ghi `decisions` `source: human` khi trả lời
 (T-14-06, T-14-08); thông báo OS ở main process từ event
-`approval_requested` (T-16-20, T-16-23). Approval `policy_override` do bước `policy` của F08 tạo (T-08-08).
+`approval_requested` (T-16-33 của nhóm UI; bấm thông báo mở đúng session và thẻ). Approval `policy_override` do bước `policy` của F08 tạo (T-08-08).
 
 ## 2. Interface (rút gọn)
 

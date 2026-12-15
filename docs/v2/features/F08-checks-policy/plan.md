@@ -61,6 +61,8 @@ interface ProjectConfigPort {
   assertCommandsTrusted(projectId: string, commands: readonly TrustCommand[]): void;         // cổng tạo session: lệch → trust_required + diff
   isTrusted(snapshotHash: string, command: TrustCommand): boolean;                           // lúc chạy (T-08-12): lệch → bước failed: config_error + diff
 }
+// kernel — port do T-08-12 khai cùng chỗ ghi snapshot; engine-host nối tới teamConstraints(projectId) của T-12-16 (service-config)
+interface TeamConstraintsPort { constraints(projectId: string): Promise<TeamConstraints> }
 ```
 
 Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfigPort` theo session), `lastChecked` (step run
@@ -71,8 +73,8 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
 - Không migration riêng. Dùng bảng của migration 003 (T-06-08): `findings`, `finding_occurrences`, `step_run_feedback`,
   `approvals` (loại `policy_override`), `loop_counters`, `memory_commits`; cột `step_runs.checked_sha` đã có từ 001.
 - `step_runs.output_json` của `check` theo F08 §6; của `policy` = `PolicyStepOutput`.
-- Snapshot (`workflow_snapshots.policy_json`): policy đã hợp + ràng buộc nhóm đã áp (`restrict.*`, nguồn từng mục, từ
-  `ProjectGate.constraints` của T-12-16) + `teamConfigSha`, chỉ T-08-12 ghi phần lõi này; tập lệnh đã tin cậy của session nằm trong
+- Snapshot (`workflow_snapshots.policy_json`): policy đã hợp + ràng buộc nhóm đã áp (`restrict.*`, nguồn từng mục, đọc qua port lõi
+  `TeamConstraintsPort` do T-08-12 khai; `engine-host` nối tới `teamConstraints(projectId)` mà T-12-16 export ở `service-config`) + `teamConfigSha`, chỉ T-08-12 ghi phần lõi này; tập lệnh đã tin cậy của session nằm trong
   `workflow_json` đã resolve (INV-04: tin cậy lại giữa chừng không làm hỏng session đang chạy, F12 R2b).
 - Cache kết quả check (R5) giữ trong bộ nhớ engine (LRU theo `projectId + checkedSha + hash định nghĩa + hash lockfile`), mất
   khi engine khởi động lại (chỉ làm chạy lại check, không sai). Không thêm bảng.
