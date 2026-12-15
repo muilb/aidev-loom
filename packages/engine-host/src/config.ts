@@ -1,7 +1,7 @@
-// Cổng `ConfigReader` của kernel/project (F12 R2, R2b; INV-21): adapter-git `readConfigTree` đọc `.aidev/` ở commit
+// Cổng `ConfigReader` của service-project (F12 R2, R2b; INV-21): adapter-git `readConfigTree` đọc `.aidev/` ở commit
 // cấu hình (không đọc working tree), engine-host parse YAML. Parse lỗi → `data: undefined` (kernel bỏ qua tài liệu).
 import { readConfigTree } from '@aidev/adapter-git';
-import type { ConfigReader } from '@aidev/kernel';
+import type { ConfigReader } from '@aidev/service-project';
 import { parse } from 'yaml';
 import type { EngineGit } from './runtime.ts';
 

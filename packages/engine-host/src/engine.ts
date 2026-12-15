@@ -1,4 +1,4 @@
-// Dựng engine: store (ADR-005) → event log + bus (02 §10.2) → router → handler của module kernel (README §5).
+// Dựng engine: store (ADR-005) → event log + bus (02 §10.2) → router → handler của kernel + package dịch vụ (README §5, ADR-013).
 // Dùng chung cho utilityProcess (Electron) và headless (aidev-cli / stdio).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,13 +6,17 @@ import { createRepoInspector } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
 import {
-  attachRuntime, type AuditAnchor, createEventBus, type DiagnosticsOptions, createEventLog, createProviderRegistry, type HandlerRegistrar,
-  type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine, type WorkflowSourcePort,
-  registerAgentsHandlers, registerBudgetHandlers, registerChatViewHandlers, registerDiagnosticsHandlers,
-  registerGuardHandlers, registerProjectHandlers, registerRecoverHandlers, registerRunnerHandlers,
-  registerSchedulerHandlers, registerSessionHandlers, registerSettingsHandlers, registerTreeViewHandlers,
-  registerWorkflowCatalogHandlers,
+  attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
+  type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine,
+  registerBudgetHandlers, registerChatHandlers, registerGuardHandlers, registerRecoverHandlers, registerRunnerHandlers,
+  registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
+import { registerAgentsHandlers } from '@aidev/service-agents';
+import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
+import { registerProjectHandlers } from '@aidev/service-project';
+import { registerSettingsHandlers } from '@aidev/service-settings';
+import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
+import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import type { PushTimers } from './push.ts';
 import { gitConfigReader } from './config.ts';
 import { createSessionPort } from './session-port.ts';
@@ -27,7 +31,7 @@ export function registerAppHandlers(router: KernelRouter): void {
 }
 
 export interface RegistrarDeps {
-  /** null → command project cần git trả `unsupported` reason `not_configured` (kernel/project). */
+  /** null → command project cần git trả `unsupported` reason `not_configured` (service-project). */
   git: EngineGit | null;
   /** Dispatch của router (để `SessionPort.cancel` đi qua `session.cancel`); vắng → rename / pin / archive không đăng ký. */
   dispatch?: RouterHost['dispatch'];
@@ -62,7 +66,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
-    registerRecoverHandlers, registerGuardHandlers, registerChatViewHandlers,
+    registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, registerAgentsHandlers, diag,
     tree, catalog,
   ];
@@ -160,7 +164,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const bus = createEventBus(onError);
     const anchor = anchorFileSink(path.join(opts.aidevHome, ANCHORS_FILE));
     const events = createEventLog({ db, keyring: opts.keyring, bus, anchor, now, onError });
-    // `providers` trên services: kernel/agents, workflow-catalog đọc registry từ đây (`AgentServices`).
+    // `providers` trên services: service-agents, service-workflow-catalog đọc registry từ đây (`AgentServices`).
     const providers = opts.providers ?? createProviderRegistry();
     const services: KernelServices & SnapshotServices & { providers: ProviderRegistry } = { db, events, bus, now, providers };
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });

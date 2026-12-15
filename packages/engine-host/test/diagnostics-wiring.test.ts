@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { API_VERSION, type AuditKeyring, EngineInitSchema } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
+import { unzip } from '@aidev/kernel/testing';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { unzip } from '../../kernel/test/helpers/unzip.ts';
 import { diagnosticsOptions, echoScript, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerChatViewHandlers, splitPrefix } from '../src/views/chat/index.ts';
+import { registerChatHandlers, splitPrefix } from '../src/chat/index.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';
 
@@ -31,13 +31,13 @@ function project(): string {
 function harness(dir: string, ignored: string[] = ['dist', 'node_modules']) {
   ch = chatHarness({
     projects: [{ id: PROJECT_ID, name: 'web-shop', path: dir, readAllow: [] }],
-    register: (h) => registerChatViewHandlers(h.router),
+    register: (h) => registerChatHandlers(h.router),
   });
   ch.rt.gitIgnored = (_root, paths) => Promise.resolve(new Set(paths.filter((p) => ignored.includes(p.split('/')[0] ?? ''))));
   return ch;
 }
 
-describe('kernel/views/chat — project.files (T-04-24)', () => {
+describe('kernel/chat — project.files (T-04-24)', () => {
   it('F04 R4: gốc project → thư mục trước, bỏ .git, file nhạy cảm (.env, *.pem) và file bị .gitignore', async () => {
     harness(project());
     expect((await files()).items).toEqual([

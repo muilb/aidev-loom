@@ -3,19 +3,25 @@
 # cho tự duyệt; Owner duyệt PR mức 2 bằng thao tác merge (Owner chốt 2026-12-09). File này để GitHub gắn reviewer và
 # để Approver / risk-level đối chiếu.
 
-/packages/contracts/           @muilb
-/packages/kernel/              @muilb
-/packages/adapters/isolation/  @muilb
-/packages/adapters/process/    @muilb
-/packages/adapters/store/      @muilb
-/packages/providers/           @muilb
-/packages/engine-host/         @muilb
-/apps/desktop/                 @muilb
-/apps/cli/                     @muilb
-/docs/v2/                      @muilb
-/docs/adr/                     @muilb
-/README.md                     @muilb
-/.github/                      @muilb
-/.approver/                    @muilb
-/scripts/risk-level/           @muilb
-/scripts/approver/             @muilb
+/packages/contracts/                  @muilb
+/packages/kernel/                     @muilb
+# ADR-013 §5: mọi package dịch vụ trừ /packages/services/views/ (mức 1).
+/packages/services/settings/          @muilb
+/packages/services/project/           @muilb
+/packages/services/agents/            @muilb
+/packages/services/workflow-catalog/  @muilb
+/packages/services/diagnostics/       @muilb
+/packages/adapters/isolation/         @muilb
+/packages/adapters/process/           @muilb
+/packages/adapters/store/             @muilb
+/packages/providers/                  @muilb
+/packages/engine-host/                @muilb
+/apps/desktop/                        @muilb
+/apps/cli/                            @muilb
+/docs/v2/                             @muilb
+/docs/adr/                            @muilb
+/README.md                            @muilb
+/.github/                             @muilb
+/.approver/                           @muilb
+/scripts/risk-level/                  @muilb
+/scripts/approver/                    @muilb

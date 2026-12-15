@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - packages/services/*
   - packages/providers/*
   - packages/adapters/*
   - apps/*

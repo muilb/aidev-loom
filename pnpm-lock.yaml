@@ -364,6 +364,24 @@ importers:
       '@aidev/provider-fake':
         specifier: workspace:*
         version: link:../providers/provider-fake
+      '@aidev/service-agents':
+        specifier: workspace:*
+        version: link:../services/agents
+      '@aidev/service-diagnostics':
+        specifier: workspace:*
+        version: link:../services/diagnostics
+      '@aidev/service-project':
+        specifier: workspace:*
+        version: link:../services/project
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../services/settings
+      '@aidev/service-views':
+        specifier: workspace:*
+        version: link:../services/views
+      '@aidev/service-workflow-catalog':
+        specifier: workspace:*
+        version: link:../services/workflow-catalog
       '@aidev/steps':
         specifier: workspace:*
         version: link:../steps
@@ -456,6 +474,75 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+
+  packages/services/agents:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
+
+  packages/services/diagnostics:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
+
+  packages/services/project:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/services/settings:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/services/views:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-project':
+        specifier: workspace:*
+        version: link:../project
+
+  packages/services/workflow-catalog:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
 
   packages/steps:
     dependencies:
