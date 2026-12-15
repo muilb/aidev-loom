@@ -15,12 +15,12 @@ INV-15, INV-18.
 |---|---|---|
 | `contracts` (N-b) | `with` của `approval` (`title`, `show: [plan, diff, checks, memory]`, `on_changes?`, `expires_in?`) và `input` (`question`, `schema`); `when` của bước `approval` chỉ tham chiếu `params.*` (R5); schema form + `validateInputValues` thuần; payload theo loại approval (`plan`, `changes`, `policy_override`, `input`, `decision`, `memory_proposal`); command `approval.decide`, `input.submit` (dạng approval, Q-F09-2), `finding.dismiss` (lý do ≥ 10), `finding.reopen`; `approvals.pending` đủ trường; payload event `approval_requested`, `approval_decided`, `policy_override`, `finding_dismissed`, `finding_reopened` | 2 |
 | `kernel/human/` (lõi) | `HumanGateway`: `requestApproval` / `requestInput` (bản ghi `approvals(pending)` + event + session `waiting(approval\|input)` cùng transaction, nhả slot — INV-05); `approval.decide`, `input.submit` (approval), `finding.dismiss` / `reopen` (chỉ đăng ký ở router IPC — INV-10); áp quyết định vào step run đang chờ khi session chạy lại (passed / `goto on_changes` cause `request_changes` / `failed`); hết hạn (hẹn giờ + quét lúc `recover()`); đẩy topic `approvals` | 2 |
-| `steps/approval`, `steps/input` | dựng payload theo `show`, hỏi `ctx.decide('approval.scope_drift')` khi có `diff` và project bật Jev (R10, chỉ hiển thị — INV-15), lấy trạng thái base qua `ctx.git.baseStatus` (R13, F10 R5b), `expires_in`; `input`: form từ `schema`; output sau khi trả lời | 1 |
+| `steps/approval`, `steps/input` | dựng payload theo `show`, chỗ gọi tuỳ chọn `scope_drift` khi có `diff` (R10, chỉ hiển thị — INV-15); chưa có Decider thì bỏ qua, nên luồng D không chờ sóng 2b, lấy trạng thái base qua `ctx.git.baseStatus` (R13, F10 R5b), `expires_in`; `input`: form từ `schema`; output sau khi trả lời | 1 |
 | `services/views` | query `approvals.pending({cursor})`: cũ nhất trước (F16 R13), tên session, thời điểm tạo, hết hạn (R7) | 1 |
 | `apps/ui` (component chung) | thẻ duyệt (§5 của spec): khối plan / diff / checks / memory, dòng Jev, dòng base, bảng vi phạm policy, nhận xét, Duyệt / Yêu cầu sửa / Từ chối / Override, phím `A` / `C` / `R` chỉ khi thẻ đang focus; form `input`; thẻ quyết định lên người (R11); hộp Bỏ qua / Mở lại finding (R12); namespace i18n `f09` | 1 |
 
 Phụ thuộc: runner `when` / `goto` / `loop_counters` (T-06-11), vòng đời finding (T-06-12), migration 003 bảng `approvals`
-(T-06-08); Decider + điểm `approval.scope_drift` (T-14-10); bước `decide` với
+(T-06-08); Decider + điểm `approval.scope_drift` (T-14-10, nối vào chỗ gọi tuỳ chọn của T-09-06 ở sóng 2b, kèm test AC-09-09); bước `decide` với
 `on_uncertain: human` tạo approval loại `decision` và ghi `decisions` `source: human` khi trả lời
 (T-14-06, T-14-08); thông báo OS ở main process từ event
 `approval_requested` (T-16-20, T-16-23). Approval `policy_override` do bước `policy` của F08 tạo (T-08-08).

@@ -120,6 +120,7 @@ interface PluginSnapshotPort {     // services/workflow-catalog cài đặt, g�
 
 // contracts/agent.ts
 interface AgentRunInput { plugin?: { path: string }; skills: 'off' | 'all' | string[]; denyRules: string[] /* + Phase 1 */ }
+interface ProviderSessionFiles { deleteSessionFiles(sdkSessionIds: string[]): Promise<{ deleted: number }> } // R17, F13 R9 (T-06-15, T-06-43)
 type DoneEvent = { type: 'done'; sdkSessionId: string; finalText: string; structured?: unknown; contextTokens?: number };
 ```
 
