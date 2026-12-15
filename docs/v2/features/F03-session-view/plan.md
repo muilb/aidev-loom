@@ -127,7 +127,8 @@ base / PR của F10 (cột do T-06-08 tạo).
   xuất (a). Contract `session.fork` thuộc T-10-01 cần nhận `workflowId` / `request` / `params` nếu chọn (a).
 - **Q2-F03-2** — F16 R18 ghi khi thoát "session `queued` → `paused` ngay", nhưng bảng 02 §2.2 (INV-01) không có chuyển
   `queued → paused`; `session.pause` (T-03-06) theo F03 R1 chỉ nhận `running`. Cần chọn: thêm `queued → paused` vào 02
-  §2.2, hay F16 R18 giữ session `queued` (scheduler không chạy khi app đã thoát). Việc này liên quan nhóm F16.
+  §2.2, hay F16 R18 giữ session `queued` (scheduler không chạy khi app đã thoát). Việc này liên quan nhóm F16 (câu 4 PR #147). Hợp đồng thống
+  nhất với nhóm UI: `session.pause({sessionId, reason?: 'user' | 'app_quit'})`, lưu `pauseReason`; đề xuất thêm `queued → paused`.
 - **Q2-F03-3** — `docs/glossary.md` §4 ghi "Pause / Resume = Tạm dừng / Chạy tiếp", còn F03 R1 (và F16 R20) phân biệt
   "Tiếp tục" (từ `paused`) với "Chạy tiếp…" (từ `failed` resumable). Đề xuất giữ hai nhãn theo spec; glossary thêm dòng
   "Continue (paused) = Tiếp tục / 再開" và đổi dòng Resume thành "Resume… (failed) = Chạy tiếp… / 続きから実行…" — chữ JA
