@@ -14,7 +14,7 @@ strict (T-16-15). Còn ba việc ở làn 2 của kế hoạch Phase 1:
 
 | # | Việc | Ai làm | Ghi chú |
 |---|---|---|---|
-| P1-1 | Người dùng tiếng Nhật duyệt `docs/glossary.md` (F12 §8) | Owner chọn người duyệt | Duyệt xong, phiên điều phối đổi trạng thái thành `approved` kèm tên + ngày (PR mức 0) |
+| P1-1 | Người dùng tiếng Nhật duyệt `docs/glossary.md` (F12 §8) | Owner tự duyệt (Q1) | **Xong 2026-12-15**: `docs/glossary.md` ghi `approved`; sai sót sửa sau |
 | P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (`apps/desktop`: `pack:dir`) | Môi trường thread chạy Linux, không chạy được bản Windows; phiên điều phối soạn checklist 4 tiêu chí thoát (README §5) |
 | P1-3 | Buổi review phase (README §6.3, 03 §6) | Owner | Xem chỉ số sức khỏe, chốt danh sách feature Phase 2 (đóng băng phạm vi) |
 
@@ -176,7 +176,7 @@ Giữ quy tắc §5 của kế hoạch Phase 1, thêm:
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
-| Q1 | Ai là người dùng tiếng Nhật duyệt `docs/glossary.md`? | — |
+| Q1 | Ai là người dùng tiếng Nhật duyệt `docs/glossary.md`? | **Đã chốt 2026-12-15:** Owner tự duyệt, sai sót sửa sau |
 | Q2 | Owner tự chạy demo Windows với Claude thật (P1-2)? | Phiên điều phối soạn checklist trước |
 | Q3 | Giữ Phase 2 một phase chạy theo sóng, hay tách thành hai phase? | Một phase (không phải sửa README §5) |
 | Q4 | Phase 2 có ngoại lệ WIP như Phase 1 (các feature tính một mục WIP, ghi change request 1/3)? | Có |

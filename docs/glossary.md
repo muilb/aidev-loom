@@ -1,8 +1,8 @@
 # Bảng thuật ngữ VI / JA / EN
 
-> Trạng thái: **draft** (T-12-11, 2026-12-09). **Một người dùng tiếng Nhật do Owner chỉ định duyệt bảng này trước buổi
-> demo Phase 1** (F12 §8; README phase1 §4 làn 2). Sau khi duyệt, đổi trạng thái thành `approved` kèm tên người duyệt
-> và ngày.
+> Trạng thái: **approved** — Owner (Lê Bá Mùi) tự duyệt phần tiếng Nhật ngày 2026-12-15 (chat Claude Duet), thay cho
+> người dùng tiếng Nhật do Owner chỉ định (F12 §8; README phase1 §4 làn 2). Sai sót phát hiện sau sửa bằng PR thường.
+> Bản nháp: T-12-11, 2026-12-09.
 
 Bảng này là nguồn chuẩn cho chuỗi giao diện trong `apps/ui/src/locales/<lang>/<ns>.json`. Viết chuỗi mới thì tra
 bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
