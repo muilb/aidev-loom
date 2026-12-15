@@ -71,6 +71,9 @@ test('AC-16-12: còn session running → đóng cửa sổ chính thu xuống kh
   const { app } = await launch();
   try {
     await slots(app, 1, 0);
+    // Cửa sổ chính tạo với `show: false`, chỉ hiện ở `ready-to-show`; engine có thể sẵn sàng trước renderer. Đóng cửa sổ
+    // chưa hiện thì `visible` là [false] ngay, trước khi main hỏi xong `settings.get` và tạo khay → chờ cửa sổ hiện đã.
+    await expect.poll(() => visible(app), { timeout: 60_000 }).toEqual([true]);
     await closeMain(app);
     await expect.poll(() => visible(app)).toEqual([false]);
     expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayVisible())).toBe(true);
