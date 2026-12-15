@@ -1,5 +1,5 @@
 # ADR-013 — Tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package
-Trạng thái: proposed (chờ Owner duyệt)      Ngày: 2026-12-15
+Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 4 000, `service-views` mức 1)      Ngày: 2026-12-15
 
 Nguồn: ADR-012 §Quyết định 2–3; 01 §3, §3.1, §3.2; README §5; [kế hoạch Phase 2](../plans/phase2/README.md) §2 (G1, G2), §5, §6 (luồng N-a), §7.
 
@@ -52,8 +52,8 @@ một transaction (INV-03); `project.files` dùng guard đường dẫn và runt
    - Nhược: gom các phần không liên quan (`diagnostics` che secret đi cùng read model UI); luồng F và luồng U2 / F05 cùng
      sửa một package; trần mỗi package khó giải thích.
 
-## Quyết định (đề xuất)
-Chọn **phương án 2**.
+## Quyết định
+(Owner duyệt 2026-12-15.) Chọn **phương án 2**.
 
 ### 1. Lõi `@aidev/kernel` (`packages/kernel`)
 Giữ: `events`, `session`, `runner`, `scheduler`, `guard`, `budget`, `recover`, file gốc (`services.ts`,
@@ -133,12 +133,14 @@ Quy tắc:
   guard script). Ước lượng thô (suy luận, chưa có plan): phần này có thể cần hơn 1 000 dòng. Vì vậy mỗi `plan.md` Phase 2
   chạm lõi (G3, Owner duyệt) phải ghi số dòng dự kiến thêm vào lõi. Nếu tổng vượt 4 000, plan đó đề xuất tách tiếp (ví
   dụ: lõi chỉ giữ port + điều phối của approval / decider, phần cài đặt sang package dịch vụ) hoặc ADR nâng trần, và
-  quyết định ở bước plan, không ở PR feature. Xem câu hỏi Q1 cho Owner.
+  quyết định ở bước plan, không ở PR feature (Owner chốt Q1, xem §Quyết định của Owner).
 
 ### 5. Không nới các cổng khác khi dời code
-Code dời ra khỏi `packages/kernel/` không được mất cổng đang có:
-- **Mức rủi ro:** `scripts/risk-level/rules.ts` thêm `packages/services/` vào mức 2; `CODEOWNERS` thêm
-  `/packages/services/`. (03 §11.3: không tự nới quyền. Xem Q2.)
+Code dời ra khỏi `packages/kernel/` không được mất cổng đang có, trừ một ngoại lệ Owner chốt (Q2):
+- **Mức rủi ro:** `scripts/risk-level/rules.ts` thêm `^packages/services/(?!views/)` vào mức 2 và
+  `^packages/services/views/` vào mức 1; `CODEOWNERS` thêm từng package dịch vụ trừ `/packages/services/views/`.
+  Các quy tắc chung vẫn áp cho `service-views`: file có `guard` / `policy` trong đường dẫn, migration, diff > 400 dòng,
+  xoá test… vẫn lên mức 2. PR tách (G2) vẫn là mức 2 vì đường dẫn cũ nằm trong `packages/kernel/`.
 - **Coverage:** `vitest.config.ts` thêm ngưỡng 85 % dòng cho `packages/services/*/src/**` như `packages/kernel/src/**`
   (03 §5).
 - Giới hạn file 400 dòng / hàm 80 dòng của ESLint áp như cũ.
@@ -171,10 +173,9 @@ Một PR, không đổi hành vi (cùng API, cùng event, cùng DB). Thứ tự:
   giữ nguyên.
 - ADR-012 hết hiệu lực về con số 6 000 khi PR tách merge; quy tắc "không nâng trần khi chưa có ADR" chuyển sang ADR này.
 
-## Câu hỏi cho Owner
-- **Q1 — Trần lõi cho Phase 2.** Đề xuất: giữ **4 000**, để mỗi plan Phase 2 chạm lõi ghi số dòng dự kiến và quyết định
-  tách tiếp hoặc nâng trần ở bước plan. Cách khác: đặt ngay 5 000 cho Phase 2 (ít việc hơn, nhưng lặp lại tình huống
-  ADR-012).
-- **Q2 — Mức rủi ro của package dịch vụ.** Đề xuất: mọi `packages/services/**` là **mức 2** như khi còn trong `kernel`.
-  Cách khác: `service-views` (read model, không có guard / secret) xuống mức 1 để giảm hàng chờ duyệt của Owner; các
-  package còn lại vẫn mức 2.
+## Quyết định của Owner (2026-12-15)
+Owner (Lê Bá Mùi) trả lời trong chat Claude Duet: "4000, giảm xuống 1".
+- **Q1 — Trần lõi cho Phase 2:** giữ **4 000**. Mỗi plan Phase 2 chạm lõi ghi số dòng dự kiến; nếu tổng vượt 4 000 thì
+  quyết định tách tiếp hoặc ADR nâng trần ở bước plan. Không chọn đặt ngay 5 000.
+- **Q2 — Mức rủi ro của package dịch vụ:** `service-views` (read model, không có guard / secret) xuống **mức 1** để giảm
+  hàng chờ duyệt của Owner. Các package dịch vụ còn lại giữ **mức 2** như khi còn trong `kernel`.
