@@ -1,5 +1,8 @@
 # ADR-014 — Trần lõi `kernel` 6 000 dòng (cố định) và 4 package dịch vụ mới cho Phase 2
-Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 6 000 cố định, tách 4 package dịch vụ mới, trần package dịch vụ ở §4)      Ngày: 2026-12-15
+Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 6 000, vẫn làm phương án 2 gồm trần cố định không theo phase và 4 package dịch vụ mới, trần package dịch vụ ở §4)      Ngày: 2026-12-15
+
+Thay thế (supersedes): ADR-013 §4 (bảng trần và đoạn "Phase 2 trong lõi"). Bổ sung ADR-013 §2 (bốn hàng package mới, cạnh
+`service-project` → `service-config`). ADR-013 vẫn `accepted` cho phần còn lại; theo 03 §4.2, ADR-013 không bị sửa.
 
 Nguồn: ADR-013 §2, §4; 01 §3.2; [kế hoạch Phase 2](../plans/phase2/README.md) §5, §6; plan G3 nhóm UI (PR #147) và nhóm
 engine (PR #148), mục "Số dòng dự kiến thêm vào lõi `kernel`" của từng feature.
@@ -18,7 +21,7 @@ Phiên điều phối cộng số dòng dự kiến của hai PR plan G3 (suy lu
 |---|---|
 | Lõi sau PR tách (ADR-013 §1) | ~3 452 |
 | PR #148: F02 90, F03 110, F06 800, F08 90, F09 420, F10 230, F14 355 (phương án B của Q1-F14-1), F15 50 | ~2 145 |
-| PR #147: F12 ~200, F13 35 (phương án B), F04 ≤ 30, F01 20 | ~265 |
+| PR #147: F12 ~185, F13 35 (phương án B), F04 ≤ 30, F01 20 | ~270 |
 | Trừ phần trùng (cổng `session.create` F02 / F08 / F12, trần budget F02 / F12, shadow F12, snapshot F08 / F12 trong F06) | ~ −105 |
 | **Tổng lõi nếu giữ plan như viết** | **~5 750** |
 
@@ -37,19 +40,22 @@ lên 6k, nhưng vẫn làm 2 đó". Tức là **trần lõi 6 000** và **vẫn 
 - Trần lõi là **6 000** dòng. Trần này **không gắn với phase**: không tự hết hạn ở cuối Phase 2 như trần 6 000 "chỉ cho
   Phase 1" của ADR-012. Nâng tiếp vẫn cần ADR (ADR-013 §4).
 - Cảnh báo 90 % của `size-check` (ADR-013 §4) bật ở **5 400** dòng.
-- Thay dòng `kernel` (lõi) **4 000** trong bảng ADR-013 §4 và đoạn "Phase 2 trong lõi" ngay dưới bảng. Quy tắc mỗi plan
-  chạm lõi ghi số dòng dự kiến, phiên điều phối giữ tổng dự kiến vẫn giữ, với ngưỡng là 6 000 thay cho 4 000.
-- Phần còn lại của ADR-013 (§1–§3, §5, các bước chuyển) giữ nguyên.
+- Thay đoạn "Phase 2 trong lõi" của ADR-013 §4: mỗi plan chạm lõi vẫn ghi số dòng dự kiến, phiên điều phối vẫn giữ tổng
+  dự kiến (số `pnpm size` trên `main` cộng các plan đã duyệt chưa merge). Nếu tổng vượt **5 400** (mức cảnh báo), plan đó
+  phải đề xuất tách tiếp hoặc ADR nâng trần, quyết ở bước plan. Trần 6 000 là giới hạn cứng của `size-check`.
+- Bảng trần ADR-013 §4 thay bằng bảng §4 của ADR này. ADR-013 §1, §3, §5 và các bước chuyển giữ nguyên; bảng §2 của
+  ADR-013 có thêm bốn hàng ở §2 dưới đây.
 
 ### 2. Bốn package dịch vụ mới (mức rủi ro 2)
 Đặt dưới `packages/services/<tên>`, tên npm `@aidev/service-<tên>`, cùng quy ước với ADR-013 §2: xuất
 `register<Module>Handlers(router)` và factory; `engine-host` nối với lõi qua port. Cả bốn ở **mức 2**: quy tắc
-`^packages/services/(?!views/)` của `scripts/risk-level/rules.ts` đã áp, `CODEOWNERS` thêm từng package.
+`^packages/services/(?!views/)` của `scripts/risk-level/rules.ts` (có từ PR tách #151) áp sẵn, `CODEOWNERS` thêm từng
+package.
 
-| Package | Nội dung (từ plan) | Lõi giữ lại | Phụ thuộc được phép (ngoài `contracts`, `kernel`): theo plan, chốt khi Owner duyệt plan G3 |
+| Package | Nội dung (từ plan) | Lõi giữ lại | Phụ thuộc được phép (ngoài `contracts`, `kernel`) |
 |---|---|---|---|
-| `@aidev/service-decisions` | F14: dựng state (che, ước token, cắt, xáo, hash), bảng điểm built-in + `scope_drift`, điều phối 02 §5b (bật / shadow / ngân sách / memo / gọi / resolve / `on_uncertain`), handler `decisions.list` / `decisions.status` / `decision.test`, lõi eval | Phương án C của Q1-F14-1: registry decision provider, cổng `DecisionGateway`, lời gọi ghi `decisions` + event + state trong transaction, đếm `budget.decisions` (~120) | — (theo đề xuất Q1-F14-1). `decisions.list` ở đây, không ở `service-views` (Q1-F14-2) |
-| `@aidev/service-audit` | F13 R4 xác minh chuỗi (`audit.verify`), R6 xuất JSONL kèm transcript đã che secret, R9 giữ và dọn dữ liệu; bộ chạy job | Ghi event `audit_exported`, `data_cleanup` qua port (~35, phương án B của plan F13). `events/verify.ts` ở lại lõi | `service-views`, `service-settings`, `service-diagnostics` (theo plan F13) |
+| `@aidev/service-decisions` | F14: dựng state (che, ước token, cắt, xáo, hash), bảng điểm built-in + `scope_drift`, điều phối 02 §5b (bật / shadow / ngân sách / memo / gọi / resolve / `on_uncertain`), handler `decisions.list` / `decisions.status` / `decision.test`, lõi eval | Phương án C của Q1-F14-1: registry decision provider, cổng `DecisionGateway`, lời gọi ghi `decisions` + event + state trong transaction, đếm `budget.decisions` (~120) | — (Q1-F14-1). `decisions.list` ở đây, không ở `service-views` (Q1-F14-2) |
+| `@aidev/service-audit` | F13 R4 xác minh chuỗi (`audit.verify`), R6 xuất JSONL kèm transcript đã che secret, R9 giữ và dọn dữ liệu; bộ chạy job | Ghi event `audit_exported`, `data_cleanup` qua port (~35, phương án B của plan F13). `events/verify.ts` ở lại lõi | `service-views`, `service-settings`, `service-diagnostics` (plan F13) |
 | `@aidev/service-review` | F09 (phương án b của Q-F09-1): bảng `approvals`, kiểm theo loại, hết hạn, `finding.dismiss` / `reopen`; F06: vòng đời finding 02 §10.3 | Cổng `HumanGateway` + một hàm áp quyết định (ghi state + event + phần ghi do dịch vụ đưa vào trong **một** transaction, INV-03, INV-18), ~180 | — |
 | `@aidev/service-config` | Đọc `.aidev/` ở commit cấu hình: ràng buộc nhóm `project.yaml`, `guards.yaml`, vai trò tuỳ chỉnh (F12 R2c), `checks.yaml` / `policy.yaml` + kiểm major + hợp policy (F08), tin cậy lệnh INV-21 và tin cậy lại sau fetch (F08, F10, F12 R2b), plugin snapshot (F06 Q3-F06-3) | Snapshot đã áp (`teamConfigSha`, vai trò) như plan F12 | `service-settings` (guard và vai trò cấp app). Đọc git qua port do `engine-host` nối (`services-no-upper` cấm `adapters`) |
 
@@ -61,8 +67,9 @@ trong một PR (T-06-44, plan F06); các task sau chỉ thêm code.
 
 Hệ quả cho package có sẵn: `service-project` phụ thuộc thêm `service-config` (cổng tạo session dùng tin cậy và ràng buộc
 nhóm). `service-workflow-catalog` không phụ thuộc `service-config`; nguồn workflow `project` và plugin snapshot đi qua
-port như plan F02 / F05 đã viết. Ranh giới chính xác giữa `service-project` và `service-config` do hai PR plan chốt khi
-chuyển task (khoảng 20 task của #147 / #148); bảng trên là hướng, không phải danh sách file.
+port như plan F02 / F05 đã viết. Cột "Phụ thuộc được phép" và cạnh `service-project` → `service-config` là danh sách
+cạnh `services-dag` (ADR-013 §3) cho bốn package mới; T-06-44 cài đúng các cạnh này. Cột "Nội dung" ghi phần việc, không
+phải danh sách file; task cụ thể nằm ở `tasks.md` của hai PR plan (#147, #148).
 
 ### 3. Tổng lõi dự kiến sau phương án 2
 
@@ -80,8 +87,8 @@ nhưng không xoá: plan Phase 3 chạm lõi vẫn phải ghi số dòng dự ki
 Đòn bẩy dự phòng: dời `events/verify.ts` (116 dòng) sang `service-audit` (plan F13).
 
 ### 4. Trần package dịch vụ
-Owner duyệt bảng này ngày 2026-12-15 (trả lời "Duyệt" trong chat Claude Duet). Cách đặt: trần ≈ số dự kiến cuối Phase 2 chia 0,7, làm
-tròn lên 100, để cuối Phase 2 mỗi package dùng khoảng 70 % trần và còn chỗ cho Phase 3 dưới mức cảnh báo 90 %. Số dự kiến
+Owner duyệt bảng này ngày 2026-12-15 (trả lời "Duyệt" trong chat Claude Duet). Cách đặt: chọn số tròn sao cho cuối Phase 2
+mỗi package dùng khoảng 65–75 % trần, còn chỗ cho Phase 3 dưới mức cảnh báo 90 %. Số dự kiến
 là suy luận từ plan, chưa có code. Phần F12 chia theo PR #147 sau khi chuyển task (service-config ~420: T-12-15, T-12-16,
 T-12-17, phần đọc `requires` của T-12-44; service-project ~180); phần engine theo PR #148 sau khi chuyển task.
 
@@ -115,10 +122,14 @@ Chọn: **6 000 cố định + tách 4 package** (Owner, 2026-12-15).
 ## Hệ quả
 - Lõi có chỗ cho toàn bộ phần lõi của Phase 2 mà không phải dời guard hay lùi AC; phần cài đặt không cần transaction của
   lõi ra package dịch vụ, mỗi package có chủ và trần riêng.
-- Repo thêm 4 package (tổng 10 package dịch vụ cùng `service-memory`), thêm `package.json` / `tsconfig.json`, quy tắc
+- Repo thêm 4 package (tổng 11 package dịch vụ, gồm `service-memory`), thêm `package.json` / `tsconfig.json`, quy tắc
   `services-dag` và `CODEOWNERS` cho từng package. Cả bốn khung tạo trong một PR của luồng N-b (T-06-44).
 - Hai PR plan G3 (#147, #148) sửa khoảng 20 task theo vị trí mới (phương án C của F14, b của F09, B của F13, plugin
   snapshot và đọc `.aidev/` sang `service-config`).
-- Sau khi PR tách (#151) cùng PR tài liệu bước 7 (#146) merge, PR của ADR này cập nhật:
-  `scripts/size-check.ts` (`PACKAGE_LOC_BUDGETS`, thông báo trỏ ADR-014), 01 §3.2, kế hoạch Phase 2 (dòng trần lõi và
-  bảng package), ADR-013 trạng thái `amended by ADR-014` (§4).
+- 02 ghi Decider và vòng đời finding theo vị trí mới (§5b, §3.7, §10.3): lõi giữ cổng và phần ghi trong transaction, phần
+  tính ở `service-decisions` / `service-review`.
+- Sau khi PR tách (#151) cùng PR tài liệu bước 7 (#146) merge, PR của ADR này cập nhật: `scripts/size-check.ts`
+  (`PACKAGE_LOC_BUDGETS`, thông báo trỏ ADR-014) và `scripts/test/gates.test.ts`; `README.md` (dòng `pnpm size`);
+  01 §3 (cây package), §3.1 (cạnh phụ thuộc của bốn package mới), §3.2 (bảng trần); kế hoạch Phase 2 (dòng trần lõi,
+  bảng package, §6: Decider / approval không còn trọn trong lõi, hàng N-b thêm `packages/services/*`, `size-check`,
+  `.dependency-cruiser.cjs`, `CODEOWNERS` cho T-06-44). ADR-013 không đổi trạng thái (03 §4.2).

@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10; §5 thêm mã `session_not_found`, §10.1 thêm 2 cột `agent_turns`, §11 thêm `projects.list / health`, `project.trustInfo`, `diagnostics.export`, `project.trust` kiểm hash, `settings.get` kèm `agentDefaults` + `agentRoleSources`, Owner duyệt cùng ngày; §10.1 thêm cột `sessions.workspace_json` (F10 §6) và `sessions.pause_reason` (F03 R1, F16 R18), index `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (F13 §5), sửa index `memory_usage` dùng `unit_id` thay `entry_id` (F06 Q8-F06-8), chờ Owner duyệt trong PR #152. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10; §5 thêm mã `session_not_found`, §10.1 thêm 2 cột `agent_turns`, §11 thêm `projects.list / health`, `project.trustInfo`, `diagnostics.export`, `project.trust` kiểm hash, `settings.get` kèm `agentDefaults` + `agentRoleSources`, Owner duyệt cùng ngày; §10.1 thêm cột `sessions.workspace_json` (F10 §6) và `sessions.pause_reason` (F03 R1, F16 R18), index `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (F13 §5), sửa index `memory_usage` dùng `unit_id` thay `entry_id` (F06 Q8-F06-8); §3.7, §5b, §10.3 ghi vị trí Decider và vòng đời finding theo ADR-014; Owner duyệt khi merge PR #152. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -175,7 +175,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
   - Finding bị người bỏ qua (`dismissed`) không bao giờ được đưa lại.
-- Vòng đời finding (§10.3) do kernel quản lý. Step type `check`/`review`/`policy` chỉ **báo** finding; không step type nào tự đổi trạng thái finding.
+- Vòng đời finding (§10.3): `service-review` tính chuyển trạng thái, lõi `kernel` ghi trong transaction kết quả bước (ADR-014 §2). Step type `check`/`review`/`policy` chỉ **báo** finding; không step type nào tự đổi trạng thái finding.
 - Không có `parallel`/`join` tổng quát ở v1; song song chỉ qua `fanout`.
 
 ### 3.8 Validate (PHẢI chạy ở cả editor, lúc lưu, lúc tạo session)
@@ -355,7 +355,7 @@ interface DecisionResponse {
 // lỗi: DecisionError { code: 'auth'|'invalid'|'too_large'|'rate_limited'|'overloaded'|'timeout'|'transient'|'internal' }
 ```
 
-**Decider** (trong `kernel`) là đường **duy nhất** để hỏi decision provider (step type dùng `ctx.decide`, điểm built-in dùng Decider trực tiếp):
+**Decider** (lõi `kernel` giữ registry, cổng `DecisionGateway` và phần ghi trong transaction; điều phối, dựng state và điểm built-in ở `service-decisions`, ADR-014 §2) là đường **duy nhất** để hỏi decision provider (step type dùng `ctx.decide`, điểm built-in dùng Decider trực tiếp):
 
 1. Kiểm tra project bật Jev (`decisions: on`), còn ngân sách quyết định (§14.2, gồm ngân sách con của nhóm điểm), không ở `shadow`. Nếu không → đi thẳng `on_uncertain`. Điểm built-in đang ở chế độ `shadow` (F14 R22) vẫn gọi và ghi lại, nhưng kết quả luôn đi theo `on_uncertain`.
 2. Dựng state từ dữ liệu engine đã có, che secret (INV-12), cắt theo giới hạn, đánh dấu `truncated`.
@@ -606,7 +606,7 @@ Finding có **định danh ổn định qua các vòng**: `fingerprint = sha256(
             merged_into (gộp trùng, F07 R5 — trạng thái cuối, trỏ sang finding giữ lại)
 ```
 
-Quy tắc chuyển (kernel thực hiện sau mỗi step run `check` / `review` / `policy`, cùng transaction với kết quả bước):
+Quy tắc chuyển (`service-review` tính sau mỗi step run `check` / `review` / `policy`, lõi ghi cùng transaction với kết quả bước, ADR-014 §2):
 - Finding báo trong lần chạy này:
   - chưa có fingerprint → tạo mới `open`;
   - đã có → thêm `finding_occurrences`, cập nhật `last_seen_run`;
