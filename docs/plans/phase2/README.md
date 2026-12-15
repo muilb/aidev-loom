@@ -7,6 +7,7 @@
 >
 > **Sửa đổi 2026-12-15** (Owner yêu cầu trong chat Claude Duet, sau khi duyệt): thêm [§10](#10-hai-môi-trường-claude-duet-và-máy-local) — Phase 2 làm
 > bằng hai agent ở hai môi trường (Claude Duet và máy local của Owner); thêm cột **Môi trường** cho `tasks.md` Phase 2 (G3).
+> Sửa đổi có hiệu lực khi Owner merge PR #144 (duyệt trong PR, 03 §3); trước đó bản APPROVED không có §10.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14.
 
@@ -214,8 +215,8 @@ Sửa đổi 2026-12-15 theo yêu cầu của Owner. Phase 2 làm bằng **hai a
 
 ### 10.2 Ghi môi trường cho task
 
-- `tasks.md` Phase 2 thêm cột **Môi trường** ngay sau cột **Luồng**, giá trị `duet` hoặc `local`. Phiên spec ghi cột này
-  khi soạn tasks (G3); phiên điều phối không tự đổi.
+- Bảng task Phase 2 trong `tasks.md` thêm cột **Môi trường** ngay sau cột **Luồng** (bảng Phase 1 giữ nguyên), giá trị
+  `duet` hoặc `local`. Phiên spec ghi cột này khi soạn tasks (G3); phiên điều phối không tự đổi.
 - Mặc định `duet`. Ghi `local` khi task cần ít nhất một thứ chỉ máy local có (§10.1).
 - Việc cần cả hai thì tách làm hai task: phần code ở `duet`, phần chạy thật ở `local` và phụ thuộc task code. Ví dụ provider
   Codex: code + test contract ở `duet`, chat chọn Codex với tài khoản thật ở `local`.
@@ -240,17 +241,20 @@ Demo và nghiệm thu vẫn do Owner quyết (03 §7, §9); agent local chuẩn 
 
 ### 10.4 Phối hợp
 
-Không thêm quy tắc mới ngoài §6, §7; chỉ áp chúng cho cả hai môi trường:
+Áp §6, §7 cho cả hai môi trường, thêm hai quy tắc mới: nhận task bằng draft PR (mục 3) và trao đổi qua repo (mục 6).
 
 1. **Một phiên điều phối** (ở Duet) cho cả hai môi trường: giữ thứ tự merge, cấp số migration, cập nhật cột Trạng thái.
    Giới hạn 4 luồng viết code (Q9) **tính chung**: agent local đang làm task có code cũng là một luồng.
 2. **Mỗi agent chỉ nhận task của môi trường mình**, đã Ready (03 §9: phụ thuộc xong, câu hỏi mở đã đóng).
-3. **Nhận task = mở draft PR** tiêu đề `T-xx-yy: …` ngay khi bắt đầu, branch `p2/<luồng>/<T-id>-<slug>`. Danh sách PR mở
-   là khoá: task đã có PR mở thì agent kia không nhận. Phiên điều phối xem danh sách này trước khi mở thread mới.
+3. **Nhận task = mở draft PR** tiêu đề `T-xx-yy: …` ngay khi bắt đầu, branch `p2/<luồng>/<T-id>-<slug>`, với commit đầu tiên
+   của task (GitHub không mở PR khi branch chưa có commit). Quy tắc "rebase lên `main` trước khi mở PR" (§5 Phase 1) áp lúc
+   chuyển draft sang Ready for review. Danh sách PR mở là khoá: task đã có PR mở thì agent kia không nhận. Phiên điều
+   phối xem danh sách này trước khi mở thread mới.
 4. **Không hai agent sửa cùng một file cùng lúc.** Task `local` chạm thư mục của một luồng Duet đang chạy (bảng §6) thì
    chờ PR của luồng đó merge, hoặc đề xuất qua phiên điều phối. Bảng phần dùng chung §7 áp cho cả hai môi trường.
 5. **Cùng một luồng PR:** rebase lên `main`, CI xanh (gồm `windows-latest`), rồi một task review ở Duet đối chiếu diff
-   với spec / AC; mức 0/1 task review merge, mức 2 Owner merge (03 §11). Agent local không tự merge.
+   với spec / AC; mức 0/1 task review merge, mức 2 Owner merge (03 §11). Agent local không tự merge và không duyệt
+   (approve) PR.
 6. **Trao đổi qua repo và PR**, vì hai agent không đọc được chat của nhau: kết quả test thật và demo ghi vào mô tả PR
    hoặc một file trong `docs/plans/phase2/` (như `trial-findings.md` của Phase 1). Khoá, token và log có dữ liệu thật
    không commit (repo public, Q6). Việc gấp cần agent kia biết thì Owner chuyển lời.
