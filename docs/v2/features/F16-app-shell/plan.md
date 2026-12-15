@@ -97,7 +97,8 @@ export interface LifecycleDeps {
 
 ### 4. Dữ liệu và migration
 
-Không có bảng hay migration. Trạng thái bố cục mới (project riêng của màn) lưu bằng `settings.update` nhóm `ui.*`.
+Không có bảng hay migration của F16. Cột `sessions.pause_reason` cho `pauseReason` nằm trong migration 003 của T-06-08
+(N-b, PR #148). Trạng thái bố cục mới (project riêng của màn) lưu bằng `settings.update` nhóm `ui.*`.
 
 ### 5. Contract cần ở M0
 

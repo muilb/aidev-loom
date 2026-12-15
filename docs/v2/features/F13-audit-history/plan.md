@@ -2,7 +2,7 @@
 
 Liên quan: [kế hoạch Phase 2](../../../plans/phase2/README.md) (§4 phạm vi AC, §6 luồng `G` sóng 2b, §10 hai môi trường),
 [ADR-013](../../../adr/ADR-013-kernel-split.md) (§2 phạm vi `service-views`, §4 ngân sách LOC), [spec F13](spec.md).
-Chạm `contracts`, `kernel`, `engine-host` và tạo package dịch vụ mức 2 → Owner duyệt (03 §3).
+Chạm `contracts`, `kernel`, `engine-host` và viết vào package dịch vụ mức 2 `service-audit` (khung do T-06-44 tạo) → Owner duyệt (03 §3).
 
 ## 1. Phạm vi Phase 2
 
@@ -86,7 +86,7 @@ AC-13-11, AC-13-15 khỏi lõi. Không làm mặc định.
 | `packages/services/views` | `audit.list`, `auditEventQuery(filter)` (export cho `service-audit`), `usage.report` (agent_turns, Jev, Memory) |
 | `packages/services/diagnostics` | gói chẩn đoán đọc được transcript đã nén (T-13-02) |
 | `engine-host` | nối `registerAuditHandlers`; port đọc neo `logs/audit-anchors.log` (bỏ dòng hỏng); port slot để biết app rảnh |
-| `scripts/size-check.ts`, `.dependency-cruiser.cjs`, `CODEOWNERS` | trần `service-audit`, quy tắc `services-dag` cho `service-audit` (T-13-01, theo ADR mới) |
+| `scripts/size-check.ts`, `.dependency-cruiser.cjs`, `CODEOWNERS` | trần `service-audit` (1 000), quy tắc `services-dag` cho `service-audit`: do T-06-44 (N-b, PR #148) tạo cùng khung package; F13 chỉ thêm cạnh phụ thuộc tới `service-views`, `service-settings`, `service-diagnostics` nếu khung chưa có (T-13-01) |
 | `apps/ui/src/screens/audit/**` | màn Audit: lọc + danh sách, xác minh, xuất, báo cáo usage, điều hướng tới session và thẻ quyết định |
 | `apps/ui/src/locales/{vi,ja}/f13.json`, `docs/glossary.md` | namespace riêng của F13; thuật ngữ mới thêm vào bảng thuật ngữ trong cùng PR |
 | `apps/desktop/e2e/` | E2E màn Audit; ảnh chuẩn `vi-audit.png`, `ja-audit.png` sinh lại trên runner Windows trong PR của T-13-15 (cách chung, câu hỏi mở 10 của PR #147) |
