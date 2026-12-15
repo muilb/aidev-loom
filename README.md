@@ -41,11 +41,13 @@ Package nội bộ xuất thẳng mã nguồn TS (`exports: ./src/index.ts`); im
 
 CI: `.github/workflows/ci.yml` (runner `windows-latest`).
 
-## Trạng thái Phase 1 (2026-12-14)
+## Trạng thái Phase 1 (2026-12-15)
 
-Mọi task trong `docs/v2/features/*/tasks.md` đã merge (T-16-15 ở PR #127, CI chạy `trace-check --phase 1`). Việc làn 2
-còn lại trước khi thoát Phase 1 (kế hoạch §4, làn 2): Owner duyệt `docs/glossary.md` với người dùng tiếng Nhật (F12 §8), demo trên Windows với
-Claude thật. Tiêu chí thoát được kiểm bằng E2E `apps/desktop/e2e/phase1-exit.e2e.ts` (T-16-14).
+Mọi task trong `docs/v2/features/*/tasks.md` đã merge (T-16-15 ở PR #127, CI chạy `trace-check --phase 1`).
+`docs/glossary.md` đã duyệt (Owner, 2026-12-15, PR #136). Còn lại trước khi thoát Phase 1: demo trên Windows với Claude
+thật theo [checklist demo](docs/plans/phase1/demo-checklist.md), rồi buổi review phase. Tiêu chí thoát được kiểm bằng E2E
+`apps/desktop/e2e/phase1-exit.e2e.ts` (T-16-14). Kế hoạch Phase 2 (đã duyệt 2026-12-15):
+[`docs/plans/phase2/README.md`](docs/plans/phase2/README.md).
 
 ## Phase 0 (đã xong)
 
