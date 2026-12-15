@@ -96,8 +96,9 @@ interface ProjectGate {
   // trust_required (needs_retrust), untrusted + bước check, requires không thoả, loại ràng buộc major không hỗ trợ,
   // thiếu danh tính + bước ghi file (F02 R7) → ApiFailure; null = cho tạo
   check(projectId: string, workflow: Workflow): ApiFailure | null;
-  constraints(projectId: string): TeamConstraints;   // vào snapshot (02 §3.10), ghi ở T-08-12
 }
+// lõi, do T-08-12 khai (PR #148), engine-host nối tới `teamConstraints` của service-config (T-12-16)
+interface TeamConstraintsPort { constraints(projectId: string): TeamConstraints; }   // vào snapshot (02 §3.10)
 interface RuntimeSettings { /* Phase 1 */ maxParallel(): number; locale(): Locale;
   budgetCaps(): { session: Budget; chat: Budget }; maxConcurrent(provider: string): number; }
 
@@ -153,8 +154,9 @@ Cần thêm:
 
 ### 6. Số dòng dự kiến thêm vào lõi `kernel`
 Khoảng **170 dòng** (ước lượng 130–220, không tính test). Ghi ràng buộc nhóm đã áp và `teamConfigSha` vào snapshot nằm ở
-T-08-12 (plan F08, PR #148, cùng chỗ với snapshot policy của T-06-13), không tính lại ở đây; T-12-16 chỉ trả
-`constraints(projectId)` cho cổng. Decider đọc `decisions.shadow` tính ở T-14-05 (plan F14), không
+T-08-12 (plan F08, PR #148, cùng chỗ snapshot của T-06-45), không tính lại ở đây; T-12-16 chỉ export
+`teamConstraints(projectId)`, T-08-12 đọc qua port lõi `TeamConstraintsPort` do chính T-08-12 khai (không qua `ProjectGate`
+của T-12-18, tránh vòng T-12-18 → T-08-05 → T-08-12). Decider đọc `decisions.shadow` tính ở T-14-05 (plan F14), không
 tính lại ở đây:
 
 | Việc | Task | Dòng |
