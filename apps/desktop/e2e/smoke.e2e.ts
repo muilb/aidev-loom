@@ -236,6 +236,8 @@ test('T-16-02: diagnostics.export ghi versions.app = app.getVersion() (main gử
     const appVersion = await app.evaluate(({ app: a }) => a.getVersion());
     expect(manifest.versions['app']).toBe(appVersion);
     expect(manifest.versions['app']).not.toBe('unknown');
+    // B3 chạy thử Phase 1: version của apps/desktop/package.json đã đặt (không còn mặc định 0.0.0) để gói phân biệt bản build.
+    expect(manifest.versions['app']).not.toBe('0.0.0');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
