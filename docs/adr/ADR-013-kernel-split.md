@@ -21,7 +21,9 @@ Số liệu đo trên `main` @ `26a4671` (2026-12-15), đếm như `measure()` c
 | `diagnostics` | 373 | `recover` | 52 |
 
 Phụ thuộc thật giữa các thư mục (đọc import):
-- Lõi không import module dịch vụ nào. `session/runtime.ts` đã dùng **port**: `WorkflowLookup`, `ProjectLookup`,
+- Code lõi (`src`) không import module dịch vụ nào. Test của lõi có hai chỗ import: `test/helpers/fake-repo.ts` dùng
+  type của `project` (`GitIdentity`, `RepoInspection`, `RepoInspector`), `test/inv10-ui-only.test.ts` dùng
+  `registerSettingsHandlers`; bước 5 dời cả hai ra khỏi lõi. `session/runtime.ts` đã dùng **port**: `WorkflowLookup`, `ProjectLookup`,
   `AgentResolver`, `RuntimeSettings`; `engine-host` nối bản cài đặt lúc khởi động (`attachRuntime`). `ProviderRegistry`
   nằm ở file gốc và được lõi dùng.
 - Module dịch vụ import lõi: `views/tree` → `session/repo` (`failInfo`); `views/chat` → `runner` (`sessionEngine`,
@@ -98,7 +100,11 @@ contracts ◀── kernel (lõi) ◀── services/* ◀── engine-host ◀
                   └── adapters/*, providers/* ─────┘
 ```
 
-Quy tắc mới trong `.dependency-cruiser.cjs`:
+ADR-012 §Quyết định 2 ghi "package dịch vụ phụ thuộc lõi qua port". ADR này hiểu là: package dịch vụ chỉ dùng API
+công khai `@aidev/kernel` (port, type và vài hàm thuần như `failInfo`, `listTurnFiles`); lõi gọi tới phần dịch vụ chỉ
+qua port do `engine-host` nối.
+
+Quy tắc mới trong `.dependency-cruiser.cjs` (áp cho cả test, như `kernel-only-contracts` hiện nay):
 - `kernel-no-services`: `packages/kernel/` không import `packages/services/`.
 - `services-no-upper`: `packages/services/` không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
 - `services-kernel-public-only`: `packages/services/` chỉ tới `packages/kernel/src/index.ts` (không import sâu vào
@@ -146,7 +152,9 @@ Code dời ra khỏi `packages/kernel/` không được mất cổng đang có, 
 - Giới hạn file 400 dòng / hàm 80 dòng của ESLint áp như cũ.
 
 ## Các bước chuyển (PR của luồng N-a, G2)
-Một PR, không đổi hành vi (cùng API, cùng event, cùng DB). Thứ tự:
+Một PR, không đổi hành vi (cùng API, cùng event, cùng DB). PR này sửa nhiều file hơn bảng luồng N-a ở kế hoạch Phase 2
+§6 (`engine-host`, `pnpm-lock.yaml`, cấu hình ESLint / Vitest, `risk-level`, `CODEOWNERS`, tài liệu `docs/v2`); không
+đụng luồng nào vì N-b và các luồng code Phase 2 chỉ bắt đầu sau khi N-a merge (§6, §8 kế hoạch). Thứ tự:
 1. `pnpm-workspace.yaml` thêm `packages/services/*`. Tạo 6 package: `package.json` (`private`, `type: module`,
    `exports["."]` → `./src/index.ts`, `dependencies` gồm `@aidev/contracts`, `@aidev/kernel` và package dịch vụ được
    phép), `tsconfig.json` như `packages/kernel`.
@@ -156,8 +164,12 @@ Một PR, không đổi hành vi (cùng API, cùng event, cùng DB). Thứ tự:
 3. `kernel/src/index.ts` bỏ export của module đã dời; mô tả trong `package.json` của `kernel` cập nhật.
 4. `engine-host`: import registrar và factory từ package dịch vụ, thêm dependency. Danh sách registrar giữ thứ tự hiện
    nay (runtime gắn trước, `registerRecoverHandlers` chạy `recover()` lúc đăng ký).
-5. Test: dời test của từng module sang `packages/services/<tên>/test/`. Helper dùng chung giữ ở
-   `packages/kernel/test/helpers/`, xuất qua `exports["./testing"]` của `@aidev/kernel`; dependency-cruiser cấm file
+5. Test: dời test của từng module sang `packages/services/<tên>/test/` (`chat-list.test.ts` sang `service-views`;
+   `chat-set-agent.test.ts`, `project-files.test.ts` ở lại lõi). `helpers/fake-repo.ts` (dùng type của `project`) dời
+   sang test của `service-project`; `inv10-ui-only.test.ts` (dùng `registerSettingsHandlers`) dời sang test của
+   `service-settings`, để `kernel-no-services` cũng đúng cho test của lõi. `package.test.ts` của lõi cập nhật danh sách
+   export. Helper dùng chung còn lại giữ ở `packages/kernel/test/helpers/` (thêm `index.ts`), xuất qua
+   `exports["./testing"]` của `@aidev/kernel`; dependency-cruiser cấm file
    không phải test import entry này.
 6. Cổng: `size-check` (bảng trần, cảnh báo 90 %) + test cổng; `.dependency-cruiser.cjs` (§3); ESLint (`fetch`);
    `vitest.config.ts` (coverage); `risk-level` + test; `CODEOWNERS`; `pnpm-lock.yaml`.
