@@ -63,8 +63,8 @@ Read model ở `service-views` (không tính vào bảng trên): `audit.list` + 
 | | A. Lõi `kernel` (`kernel/src/audit/`) | B. Package mới `@aidev/service-audit` (`packages/services/audit`) |
 |---|---|---|
 | Dòng thêm vào lõi | ~775 (740 + 35) | ~35 |
-| Vừa trần lõi 4 000? | Không: lõi còn khoảng 550 dòng cho cả Phase 2 (runner đầy đủ, decider, approval, guard script). Một mình F13 đã vượt chỗ trống | Có; để lại gần hết 550 dòng cho runner, decider, approval |
-| Cần ADR | ADR nâng trần lõi (ADR-013 §4) | ADR mới đặt trần cho package (ADR-013 §4: package mới phải có trần trong cùng PR tạo nó, trần ngoài bảng §4 cần ADR) |
+| Vừa trần lõi? | Owner nâng trần lõi lên 6 000 (2026-12-15, ADR-014), lõi Phase 2 dự kiến khoảng 5 750 kể cả F13 theo B; thêm ~740 dòng của A sẽ vượt 6 000 | Có; lõi chỉ thêm ~35 dòng |
+| Cần ADR | Trần 6 000 của ADR-014 không đủ cho A, cần nâng thêm | ADR mới đặt trần cho package (ADR-013 §4: package mới phải có trần trong cùng PR tạo nó, trần ngoài bảng §4 cần ADR) |
 | Mức rủi ro | 2 | 2 (`packages/services/*` trừ `views`) |
 | Ranh giới | Lõi phình thêm phần không phải điều phối | Khớp mô hình ADR-013: lõi giữ khoá và chuỗi, package giữ job xác minh, xuất, dọn; khoá audit không rời lõi |
 | Phụ thuộc | Lõi không import được `service-views` (`kernel-no-services`), nên hàm dựng truy vấn lọc phải nằm trong lõi | `service-audit` dùng `service-views` (truy vấn lọc), `service-settings` (khoá giữ dữ liệu), `service-diagnostics` (che secret như gói chẩn đoán); ADR mới ghi cột "Phụ thuộc được phép" |
@@ -72,9 +72,9 @@ Read model ở `service-views` (không tính vào bảng trên): `audit.list` + 
 **Đề xuất: B**, package `@aidev/service-audit`, trần **1 000** dòng (dự kiến ~740, cảnh báo 90 % ở 900). Bảng task viết
 theo B. Nếu Owner chọn A: T-13-01 bỏ phần tạo package, bộ chạy job đặt ở `kernel/src/audit/`; T-13-03, T-13-06, T-13-10,
 T-13-11 đặt code ở `kernel/src/audit/**`, test ở `packages/kernel/test/`; hàm dựng truy vấn lọc của T-13-05 dời vào lõi và
-`service-views` import từ `@aidev/kernel`; cần ADR nâng trần lõi trước T-13-01.
+`service-views` import từ `@aidev/kernel`; trần 6 000 của ADR-014 không đủ, cần ADR nâng thêm trước T-13-01.
 
-Đòn bẩy dự phòng khi tổng lõi Phase 2 vượt 4 000: dời `events/verify.ts` (116 dòng) sang `service-audit`, lõi chỉ export
+Đòn bẩy dự phòng khi tổng lõi Phase 2 vượt 6 000 (trần Owner chốt 2026-12-15, ADR-014): dời `events/verify.ts` (116 dòng) sang `service-audit`, lõi chỉ export
 thêm `computeHash`, `computeMac`, `rotationProof`, `parsePayload`, `safeEqualHex`. Đổi lại phải dời test AC-13-10,
 AC-13-11, AC-13-15 khỏi lõi. Không làm mặc định.
 
@@ -190,7 +190,7 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 ## 7. Số dòng dự kiến thêm vào lõi `kernel`
 
 **Khoảng 35 dòng** theo đề xuất B (dải 30–45): `EventLog.verifier()` ~10, đọc `.jsonl.gz` ~15, `EventInput` gõ payload
-~5, export ~5. Theo cách A: khoảng 775 dòng (vượt chỗ trống ~550 của lõi).
+~5, export ~5. Theo cách A: khoảng 775 dòng (lõi sẽ vượt trần 6 000 Owner chốt 2026-12-15).
 
 ## 8. Chiến lược test
 
@@ -248,8 +248,8 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 
 1. **Vị trí R4, R6, R9.** Đề xuất B: package mới `@aidev/service-audit` (mức 2), trần 1 000 dòng, phụ thuộc được phép
    `service-views`, `service-settings`, `service-diagnostics`. Hệ quả: cần một ADR mới đặt trần (ADR-013 §4) trước
-   T-13-01; lõi chỉ thêm khoảng 35 dòng. Cách A (đặt trong lõi) thêm khoảng 775 dòng vào lõi, vượt chỗ trống ~550, nên
-   cần ADR nâng trần lõi.
+   T-13-01; lõi chỉ thêm khoảng 35 dòng. Cách A (đặt trong lõi) thêm khoảng 775 dòng vào lõi; dù Owner đã nâng trần lõi
+   lên 6 000 (2026-12-15), lõi sẽ vượt trần đó, nên B vẫn là đề xuất.
 2. **Huỷ job và báo tiến độ.** 02 §11 ghi `audit.verify()` "chạy nền, huỷ được" nhưng không có lệnh huỷ hay topic tiến
    độ. Đề xuất thêm command `audit.cancel({jobId})` và topic `audit` (dùng chung cho verify, xuất, dọn); sửa 02 §11.
 3. **API dọn dữ liệu chưa có trong 02 §11.** Đề xuất query `data.cleanupPreview()` → `{planId, expiresAt, kinds}` và
