@@ -94,8 +94,8 @@ interface ShellBridge {
 
 ### 7. Số dòng dự kiến thêm vào lõi `kernel`
 **0 dòng.** Phần engine của F01 nằm ở `service-views` (mức 1) và UI. Nếu Owner chọn phương án (a) ở Q2 (topic
-`sessions` mang `branch` / `prUrl` từ lõi), khoảng 20 dòng lõi tính vào F01: làm trong T-01-09 (luồng B), task đó lên mức 2. Plan F10 (PR #148) không tính
-phần này.
+`sessions` mang `branch` / `prUrl` từ lõi), khoảng 20 dòng lõi tính vào F01: làm trong T-01-09 (luồng B). Bảng task đặt T-01-09 ở mức 2 theo phương án đề xuất (a); nếu Owner
+chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (PR #148) không tính phần này.
 
 ### 8. Chiến lược test
 - `service-views` (Vitest, DB tạm, dữ liệu `parent_id` dựng sẵn): cha có 3 con, 1 con `waiting(approval)` →

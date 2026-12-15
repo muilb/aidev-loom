@@ -182,8 +182,11 @@ khoảng 200, dưới trần 500.
 | `U2` (sóng 2b) | T-12-27 … T-12-41 | Màn Projects / Settings Phase 2 |
 | `Làn 2` | T-12-42 | E2E trên bản đóng gói sau M2 |
 
-`service-project` và `service-config` chỉ do luồng C sửa (T-12-23 của luồng E sửa phần `decisions` của `service-project` sau khi T-12-14, T-12-16 merge), nên
-không có hai luồng cùng sửa một package một lúc.
+`service-project` chỉ do luồng C sửa (T-12-23 của luồng E sửa phần `decisions` của `service-project` sau khi T-12-14,
+T-12-16 merge). `service-config` có hai luồng sửa: luồng C (T-12-15, T-12-16, T-12-17, phần đọc của T-12-44; cùng luồng với T-08-06,
+T-08-12 của F08) và luồng A (T-06-26 plugin snapshot, plan F06). Hai bên sửa thư mục con khác nhau
+(`src/project/`, `src/guards/` của F12; phần plugin và check của F06, F08), mỗi task mở draft PR làm khoá theo kế hoạch
+Phase 2 §10; file chung (`index.ts`, `register*.ts`) chỉ thêm dòng export / đăng ký, xung đột nhỏ giải khi rebase.
 
 ### 8. Chiến lược test
 - Engine + git thật trong thư mục tạm, remote bare cục bộ (Q8 kế hoạch): đồng đội commit đổi `run` của check lên

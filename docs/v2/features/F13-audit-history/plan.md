@@ -63,8 +63,8 @@ Read model ở `service-views` (không tính vào bảng trên): `audit.list` + 
 | | A. Lõi `kernel` (`kernel/src/audit/`) | B. Package mới `@aidev/service-audit` (`packages/services/audit`) |
 |---|---|---|
 | Dòng thêm vào lõi | ~775 (740 + 35) | ~35 |
-| Vừa trần lõi? | Owner nâng trần lõi lên 6 000 (2026-12-15, ADR-014), lõi Phase 2 dự kiến khoảng 5 750 kể cả F13 theo B; thêm ~740 dòng của A sẽ vượt 6 000 | Có; lõi chỉ thêm ~35 dòng |
-| Cần ADR | Trần 6 000 của ADR-014 không đủ cho A, cần nâng thêm | ADR mới đặt trần cho package (ADR-013 §4: package mới phải có trần trong cùng PR tạo nó, trần ngoài bảng §4 cần ADR) |
+| Vừa trần lõi? | Owner nâng trần lõi lên 6 000 (2026-12-15, ADR-014), lõi Phase 2 dự kiến khoảng 5 100 kể cả F13 theo B (ADR-014 §3); thêm ~740 dòng của A đưa lõi lên khoảng 5 840, quá ngưỡng cảnh báo 90 % (5 400) và gần sát trần | Có; lõi chỉ thêm ~35 dòng |
+| Cần ADR | ADR-014 đã đặt R4, R6, R9 ở `service-audit`; chọn A phải sửa ADR-014 | ADR-014 đã đặt trần `service-audit` 1 000 (ADR-013 §4: trần ngoài bảng §4 cần ADR) |
 | Mức rủi ro | 2 | 2 (`packages/services/*` trừ `views`) |
 | Ranh giới | Lõi phình thêm phần không phải điều phối | Khớp mô hình ADR-013: lõi giữ khoá và chuỗi, package giữ job xác minh, xuất, dọn; khoá audit không rời lõi |
 | Phụ thuộc | Lõi không import được `service-views` (`kernel-no-services`), nên hàm dựng truy vấn lọc phải nằm trong lõi | `service-audit` dùng `service-views` (truy vấn lọc), `service-settings` (khoá giữ dữ liệu), `service-diagnostics` (che secret như gói chẩn đoán); ADR mới ghi cột "Phụ thuộc được phép" |
