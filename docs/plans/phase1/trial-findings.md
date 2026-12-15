@@ -9,6 +9,8 @@ project `project-wiki`. Đợt chạy thử ngày 2026-12-14. Ban đầu chỉ g
 | B1 | cao | Sidebar: nhóm project không hiện chat của nó | Owner chốt: chat chỉ ở mục Chats → đúng spec; spec ghi rõ (F01 R2, F04 R2b, R5, R8); còn 2 việc UI (mục B1) |
 | B2 | trung bình | Gói chẩn đoán thiếu log | đã sửa (#133) |
 | B3 | thấp | Phiên bản app là `0.0.0` | đã sửa (#135, phiên bản `2.0.0-alpha.1`) |
+| B4 | thấp | Thêm project ở màn Projects: cây ở màn Sessions chưa hiện thư mục project | ghi nhận ở demo P1-2 (2026-12-15); chưa có task |
+| B5 | thấp | Câu trả lời của agent hiện cả khối một lượt, không hiện dần | Owner chấp nhận cho Phase 1 (2026-12-15); spec không yêu cầu hiện dần, checklist demo đã sửa câu chữ |
 
 Đã thử và đúng: khay hệ thống (F16 R17, R21) — chỉ hiện khi đóng cửa sổ lúc còn session `running` / `queued`;
 Owner thử lại theo điều kiện này và khay hoạt động.
@@ -62,6 +64,55 @@ Owner thử lại theo điều kiện này và khay hoạt động.
 - **Sửa:** Owner chọn `2.0.0-alpha.1` (2026-12-14): khớp tên aidev v2 và dải semver `requires` của 02 §3.9b; `alpha`
   đánh dấu bản thử. Đặt ở `apps/desktop/package.json` (nguồn của `app.getVersion()`); E2E T-16-02 kiểm
   `versions.app` khác `0.0.0`. Các package `@aidev/*` khác là private trong workspace, giữ `0.0.0`.
+
+## B4. Thêm project ở màn Projects: cây ở màn Sessions chưa hiện thư mục project
+
+- **Hiện tượng (Owner, demo P1-2 ngày 2026-12-15):** thêm project ở màn Projects, chuyển sang màn Sessions thì cây chưa có
+  thư mục của project đó. Sau một lượt chat, thư mục mới hiện. Dữ liệu đúng (màn Projects và danh sách Chats hiện đủ).
+- **Nguyên nhân (agent local đọc code, chưa tự tái hiện):** các màn được giữ sẵn và chỉ ẩn đi (`Shell.tsx`), nên cây không
+  tải lại khi chuyển màn. `useSessionTree` giữ cây trong state riêng và chỉ gọi lại `session.tree` khi có event topic
+  `sessions` hoặc khi `reloadKey` đổi. `useProjectCommand` (`apps/ui/src/screens/projects/hooks.ts`) có
+  `invalidateQueries(['session.tree'])`, nhưng cây không đọc qua TanStack Query nên lệnh đó không tới được cây.
+- **Không ảnh hưởng:** "+ Thêm project" trong sidebar (AC-01-14) có đường tải lại riêng (`treeReload` ở `SessionsBody.tsx`).
+- **Spec:** F01 R1 (cây liệt kê các thư mục project theo tên). Gỡ project, đổi tên hiển thị ở màn Projects đi cùng đường
+  này nên nhiều khả năng cũng chậm như vậy (chưa thử).
+- **Đề xuất sửa (cần task, code UI):** cho cây tải lại khi lệnh `project.*` thành công (đọc `session.tree` qua TanStack
+  Query, hoặc engine phát event khi danh sách project đổi), kèm test.
+
+## B5. Câu trả lời của agent hiện cả khối một lượt, không hiện dần
+
+- **Hiện tượng (Owner, demo P1-2 ngày 2026-12-15):** trong lúc agent làm việc, các dòng hiện lần lượt; câu trả lời cuối thì
+  hiện đủ cả khối một lượt. Checklist demo mục 1 ghi "text hiện dần".
+- **Đối chiếu transcript của lần demo (chỉ loại mục, thời điểm, độ dài):** phần "hiện lần lượt" là các mục `tool_call` /
+  `tool_result` và một câu mở đầu ngắn, mỗi mục tới nguyên khối. Câu trả lời cuối là một mục `text` duy nhất: lượt 1 có
+  1 932 ký tự tới ở giây 17,9, sau 7 giây không có mục nào; lượt 3 có 4 200 ký tự tới ở giây 21,5, sau 16 giây không có mục
+  nào.
+- **Nguyên nhân:** theo đúng thiết kế hiện tại, không phải lỗi hiển thị. `provider-claude` (`map.ts`) chỉ đổi message
+  `assistant` đã hoàn chỉnh thành event `text`, không bật message từng phần của SDK; `AgentEventSchema` (`contracts`, 02 §5)
+  chỉ có `text` nguyên khối, không có event delta.
+- **Spec:** không spec nào (F03, F04, F06, 02) yêu cầu hiện dần; cụm "text hiện dần" chỉ có ở checklist demo.
+- **Quyết định (Owner, 2026-12-15):** chấp nhận cho Phase 1; không đổi code. Checklist demo mục 1 sửa câu chữ cho khớp.
+- **Nếu sau này muốn hiện dần:** thêm yêu cầu vào spec; đổi `contracts` (event delta, mức 2), `provider-claude`, cách lưu
+  transcript và UI.
+
+## Demo P1-2 ngày 2026-12-15: đạt
+
+**Kết quả: Owner chấp nhận P1-2 đạt (2026-12-15). 4 tiêu chí thoát đều chạy được; hai ghi nhận B4 (chưa có task) và B5
+(chấp nhận cho Phase 1).**
+
+Owner chạy theo [checklist demo](demo-checklist.md) trên máy Windows; agent local chuẩn bị và ghi kết quả (kế hoạch Phase 2
+§10.3). Owner báo đạt từng mục; agent local đối chiếu với log `main-*.log` và DB trong `AIDEV_HOME` của lần demo (chỉ đọc
+số liệu, không đọc nội dung chat).
+
+| Mục | Kết quả | Đối chiếu |
+|---|---|---|
+| 0. Chuẩn bị | đủ | Bản thường `pack:dir` từ `main` @ `e5621e2`, phiên bản `2.0.0-alpha.1`; `AIDEV_HOME` trống; Claude Code đăng nhập sẵn; project `project-wiki`. Từ `e5621e2` tới `9b15715` chỉ đổi hai file test (#149, #150) |
+| 1. Tạo project → chat → Claude trả lời, Dừng lượt | đạt; câu trả lời hiện nguyên khối, Owner chấp nhận (B5); ghi nhận thêm B4 | 1 project (đã tin cậy), 1 chat, 4 lượt `claude · sonnet`; lượt 2 kết thúc với `aborted` sau 4,9 s (Dừng lượt), các lượt sau chạy bình thường; event chỉ gồm đăng ký project, cấp tin cậy, tạo session, đổi trạng thái, lượt agent |
+| 2. Khởi động lại → thấy lịch sử | đạt | Log: thoát `window_closed_idle`, engine dừng mã 0; mở lại cùng `AIDEV_HOME`, keyring audit dùng lại khoá cũ; sau đó có lượt thứ 5 trong cùng chat |
+| 3. Đổi VI ↔ JA | đạt | Owner đi qua 6 màn; cuối demo `settings` ghi lại `language: vi` |
+| 4. E2E trong CI | đạt | `e2e` xanh trên `e5621e2` (run 49477462799) và trên `main` @ `9b15715` (run 49482991789); cả hai có artifact `e2e-screens` |
+
+Còn lại cho phiên điều phối: ghi P1-2 xong ở kế hoạch Phase 2 §1, và quyết B4 có thành task hay không.
 
 ## Môi trường
 
