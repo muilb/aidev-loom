@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-project",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Đăng ký / quản lý / tin cậy project (project.*). Tách từ kernel theo ADR-013.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

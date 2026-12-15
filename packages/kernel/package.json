@@ -3,9 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Session, scheduler, workflow runner, store, event bus, policy, budget, decider, memory. 01 §3.",
+  "description": "Lõi: session, scheduler, workflow runner, event bus, guard, budget, recover, chat ghi trạng thái; port cho package dịch vụ. 01 §3, ADR-013.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./test/helpers/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"

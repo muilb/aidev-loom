@@ -1,16 +1,16 @@
 // Runtime của kernel do engine-host gắn một lần lúc khởi động (`attachRuntime`, TRƯỚC vòng `register` vì
 // `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký). Kernel chỉ biết interface (01 §3.1).
 // Nối: provider (`createProviders`), project (RepoInspector + `gitIgnored`, chung `git`), workflow built-in (catalog
-// của kernel trên YAML do engine-host đọc), `resolveAgent` + settings của kernel/agents, kernel/settings (luồng B).
+// `service-workflow-catalog` trên YAML do engine-host đọc), `resolveAgent` của `service-agents`, `service-settings` (ADR-013).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkIgnored, createDefaultGit, type GitClient, RepoMutex } from '@aidev/adapter-git';
 import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
-import {
-  type AgentResolver, createProjectService, createSettingsStore, createWorkflowCatalog, type KernelRuntime,
-  type KernelServices, type ProviderRegistry, resolveAgent, type SettingsStore, stepChain, stepRegistry,
-  type WorkflowSourcePort,
-} from '@aidev/kernel';
+import { type AgentResolver, type KernelRuntime, type KernelServices, type ProviderRegistry, stepRegistry } from '@aidev/kernel';
+import { resolveAgent } from '@aidev/service-agents';
+import { createProjectService } from '@aidev/service-project';
+import { createSettingsStore, type SettingsStore } from '@aidev/service-settings';
+import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 
 /** git dùng chung trong engine: một `GitClient` + một `RepoMutex` cho mọi repo (INV-19). */
@@ -52,7 +52,7 @@ export interface EngineRuntime extends KernelRuntime {
   close(): void;
 }
 
-/** `resolveAgent` của kernel/agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. */
+/** `resolveAgent` của service-agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. */
 function agentResolver(registry: ProviderRegistry, settings: SettingsStore): AgentResolver {
   return {
     async resolve(role, ctx) {

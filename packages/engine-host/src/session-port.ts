@@ -1,8 +1,9 @@
-// Cổng `SessionPort` của kernel/views/tree (#46: `session.rename / pin / archive`) nối vào module session của luồng A:
+// Cổng `SessionPort` của service-views (tree) (#46: `session.rename / pin / archive`) nối vào module session của luồng A:
 // `detail` = `session.get` (bộ máy session), `cancel` = chính command `session.cancel` qua router (cùng kiểm input,
 // cùng chuyển trạng thái + huỷ lượt đang chạy — AC-01-06 lưu trữ session đang chạy = huỷ rồi lưu trữ).
 import { API_VERSION, ApiFailure, type SessionDetail } from '@aidev/contracts';
-import { type KernelRouter, sessionEngine, type SessionPort } from '@aidev/kernel';
+import { type KernelRouter, sessionEngine } from '@aidev/kernel';
+import type { SessionPort } from '@aidev/service-views';
 import type { RouterHost } from './router.ts';
 
 /** Chưa gắn runtime (không có bộ máy session) → `undefined`: rename / pin / archive không được đăng ký. */

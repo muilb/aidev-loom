@@ -3,6 +3,35 @@
 const TEST = '(^|/)(test|tests|e2e)/|\\.test\\.tsx?$';
 const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 
+// ADR-013 §2–3: package dịch vụ (packages/services/<tên>) được import package dịch vụ nào. Package chưa có trong bảng
+// (ví dụ memory trước khi plan F15 chốt) không được import package dịch vụ nào.
+const SERVICE_DEPS = {
+  settings: [],
+  project: [],
+  agents: ['settings'],
+  'workflow-catalog': ['agents', 'settings'],
+  diagnostics: ['settings'],
+  views: ['project'],
+};
+const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
+
+/** `services-dag`: một luật cho mỗi package dịch vụ trong bảng + một luật cho package chưa có trong bảng. */
+const serviceDagRules = Object.entries(SERVICE_DEPS)
+  .map(([name, deps]) => ({
+    name: 'services-dag',
+    comment: `ADR-013 §3: service-${name} ${deps.length ? `chỉ import ${deps.map((d) => `service-${d}`).join(', ')}` : 'không import package dịch vụ nào'}.`,
+    severity: 'error',
+    from: { path: `^packages/services/${name}/` },
+    to: { path: '^packages/services/', pathNot: [name, ...deps].map((d) => `^packages/services/${d}/`) },
+  }))
+  .concat({
+    name: 'services-dag',
+    comment: 'ADR-013 §3: package dịch vụ chưa có trong bảng phụ thuộc không import package dịch vụ khác.',
+    severity: 'error',
+    from: { path: `^packages/services/(?!(?:${KNOWN_SERVICES})/)([^/]+)/` },
+    to: { path: '^packages/services/', pathNot: '^packages/services/$1/' },
+  });
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -32,25 +61,56 @@ module.exports = {
       to: { path: '^(packages/(steps|engine-host|providers|adapters)/|apps/)' },
     },
     {
+      name: 'kernel-no-services',
+      comment: 'ADR-013 §3: lõi không import package dịch vụ (gọi tới chúng chỉ qua port do engine-host nối), kể cả test.',
+      severity: 'error',
+      from: { path: '^packages/kernel/' },
+      to: { path: '^packages/services/' },
+    },
+    {
+      name: 'services-no-upper',
+      comment: 'ADR-013 §3: package dịch vụ không import steps / engine-host / adapter / provider / app.',
+      severity: 'error',
+      from: { path: '^packages/services/' },
+      to: { path: '^(packages/(steps|engine-host|adapters|providers)/|apps/)' },
+    },
+    {
+      name: 'services-kernel-public-only',
+      comment:
+        'ADR-013 §3: package dịch vụ chỉ dùng API công khai @aidev/kernel (src/index.ts); test được dùng thêm ' +
+        '@aidev/kernel/testing (test/helpers/). File không phải test bị chặn bởi kernel-testing-only-in-tests.',
+      severity: 'error',
+      from: { path: '^packages/services/' },
+      to: { path: '^packages/kernel/', pathNot: ['^packages/kernel/src/index\\.ts$', '^packages/kernel/test/helpers/'] },
+    },
+    ...serviceDagRules,
+    {
+      name: 'kernel-testing-only-in-tests',
+      comment: 'ADR-013 bước 5: chỉ file test được import @aidev/kernel/testing (packages/kernel/test/).',
+      severity: 'error',
+      from: { pathNot: TEST },
+      to: { path: '^packages/kernel/test/' },
+    },
+    {
       name: 'steps-no-concrete',
-      comment: '01 §3.1: steps chỉ dựa vào kernel + contracts.',
+      comment: '01 §3.1, ADR-013 §3: steps chỉ dựa vào kernel + contracts.',
       severity: 'error',
       from: { path: '^packages/steps/' },
-      to: { path: '^(packages/(engine-host|providers|adapters)/|apps/)' },
+      to: { path: '^(packages/(engine-host|providers|adapters|services)/|apps/)' },
     },
     {
       name: 'adapters-no-upper',
-      comment: '01 §3.1: adapter chỉ dựa vào kernel + contracts (và adapter khác).',
+      comment: '01 §3.1, ADR-013 §3: adapter chỉ dựa vào kernel + contracts (và adapter khác).',
       severity: 'error',
       from: { path: '^packages/adapters/' },
-      to: { path: '^(packages/(steps|engine-host|providers)/|apps/)' },
+      to: { path: '^(packages/(steps|engine-host|providers|services)/|apps/)' },
     },
     {
       name: 'providers-no-upper',
-      comment: '01 §3.1: provider chỉ dựa vào kernel + contracts.',
+      comment: '01 §3.1, ADR-013 §3: provider chỉ dựa vào kernel + contracts.',
       severity: 'error',
       from: { path: '^packages/providers/' },
-      to: { path: '^(packages/(steps|engine-host|adapters)/|apps/)' },
+      to: { path: '^(packages/(steps|engine-host|adapters|services)/|apps/)' },
     },
     {
       name: 'providers-not-each-other',
@@ -123,9 +183,9 @@ module.exports = {
     },
     {
       name: 'no-http-outside-decision-jev',
-      comment: '01 §3.1: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/steps/contracts không dùng http(s).',
+      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|steps)/' },
+      from: { path: '^packages/(contracts|kernel|services|steps)/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
   ],

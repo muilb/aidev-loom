@@ -1,0 +1,13 @@
+// @aidev/service-views — read model UI (ADR-013 §2): cây session (`session.tree / rename / pin / archive`) và `chat.list`.
+// Chỉ query và ba cột hiển thị (`title`, `pinned`, `archived`); trạng thái / event miền do lõi ghi.
+import type { KernelRouter } from '@aidev/kernel';
+import { listChats } from './chat-list.ts';
+
+export { CHAT_WORKFLOW_ID, listChats } from './chat-list.ts';
+export { encodeCursor, matchesFilter, normalizeText, registerTreeViewHandlers, sessionTree } from './tree.ts';
+export type { SessionPort, TreeViewDeps } from './tree.ts';
+
+/** Đăng ký query `chat.list` (F04 R8): chỉ cần DB, không cần runtime. `chat.setAgent` / `project.files` ở lõi (`registerChatHandlers`). */
+export function registerChatListHandlers(router: KernelRouter): void {
+  router.handle('chat.list', (input) => listChats(router.services, input));
+}

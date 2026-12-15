@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// 03 §5: 100 % pass, coverage `kernel` ≥ 85 % dòng.
+// 03 §5: 100 % pass, coverage `kernel` và package dịch vụ ≥ 85 % dòng (ADR-013 §5).
 export default defineConfig({
   test: {
     include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'apps/**/*.test.tsx', 'scripts/**/*.test.ts', 'spikes/**/*.test.ts'],
@@ -14,6 +14,7 @@ export default defineConfig({
       reporter: ['text-summary', 'json-summary'],
       thresholds: {
         'packages/kernel/src/**': { lines: 85 },
+        'packages/services/*/src/**': { lines: 85 },
       },
     },
   },
