@@ -82,6 +82,16 @@ describe('phím trong cây + menu (T-01-03)', () => {
     expect(treeKey(key('n', { ctrlKey: true }), rows, 0)).toEqual({ kind: 'none' });
   });
 
+  it('F01 §5: dòng gợi ý thư mục trống — → từ thư mục xuống gợi ý, ← từ gợi ý về thư mục, không mở menu / đổi tên', () => {
+    const rows = flattenTree(fakeTree({ projects: [{ project: P, roots: [] }] }), new Set(), 'vi');
+    const folder = rows.findIndex((r) => r.kind === 'project');
+    expect(rows[folder + 1]?.kind).toBe('emptyProject');
+    expect(treeKey(key('ArrowRight'), rows, folder)).toEqual({ kind: 'focus', index: folder + 1 });
+    expect(treeKey(key('ArrowLeft'), rows, folder + 1)).toEqual({ kind: 'focus', index: folder });
+    expect(treeKey(key('F10', { shiftKey: true }), rows, folder + 1)).toEqual({ kind: 'none' });
+    expect(treeKey(key('F2'), rows, folder + 1)).toEqual({ kind: 'none' });
+  });
+
   it('AC-01-07: ↑↓ di chuyển focus, Enter mở session, ← thu gọn thư mục — chỉ bằng bàn phím', async () => {
     const { user, onOpen } = setup();
     await user.tab();

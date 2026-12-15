@@ -14,14 +14,14 @@ export type TreeKeyResult =
 
 const NONE: TreeKeyResult = { kind: 'none' };
 
-/** Dòng cha gần nhất phía trên (session con → session cha; session gốc trong project → thư mục). */
+/** Dòng cha gần nhất phía trên (session con → session cha; session gốc / dòng gợi ý thư mục trống → thư mục). */
 export function parentIndex(rows: readonly TreeRow[], index: number): number {
   const row = rows[index];
-  if (!row || row.kind !== 'session') return -1;
+  if (!row || (row.kind !== 'session' && row.kind !== 'emptyProject')) return -1;
   for (let i = index - 1; i >= 0; i--) {
     const r = rows[i];
     if (!r) continue;
-    if (row.parentId !== null) {
+    if (row.kind === 'session' && row.parentId !== null) {
       if (r.kind === 'session' && r.node.id === row.parentId) return i;
     } else if (row.projectId !== null && r.kind === 'project' && r.project.id === row.projectId) {
       return i;
@@ -33,9 +33,9 @@ export function parentIndex(rows: readonly TreeRow[], index: number): number {
 function hasChildAfter(rows: readonly TreeRow[], index: number): boolean {
   const row = rows[index];
   const next = rows[index + 1];
-  if (!row || !next || next.kind !== 'session') return false;
-  if (row.kind === 'project') return next.projectId === row.project.id;
-  return row.kind === 'session' && next.parentId === row.node.id;
+  if (!row || !next) return false;
+  if (row.kind === 'project') return (next.kind === 'session' || next.kind === 'emptyProject') && next.projectId === row.project.id;
+  return row.kind === 'session' && next.kind === 'session' && next.parentId === row.node.id;
 }
 
 export function treeKey(e: KeyEventLike, rows: readonly TreeRow[], index: number): TreeKeyResult {

@@ -27,6 +27,7 @@
     "label": "Cây session",
     "chats": "Chats",
     "more": "Xem thêm",
+    "emptyProject": "Chưa có session · chat ở mục Chats",
     "addProject": "+ Thêm project",
     "childNeedsYou": "Có session con đang cần bạn",
     "projectSettings": "Cài đặt project {{name}}",
