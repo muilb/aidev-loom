@@ -105,7 +105,7 @@ interface GitGateway {
 | `gh` khác phiên bản / chưa đăng nhập | Chỉ dùng `gh pr create`, `gh label list`, `gh api user`; lỗi → compare link, không fail PR |
 | Push nhầm branch người khác | Kiểm namespace trong adapter (R7), test gọi trực tiếp (AC-10-07, 14); không bao giờ force |
 | LFS im lặng không đẩy | Thứ tự `lfs push` trước ref (ADR-006), test clone mới lấy nội dung thật (AC-10-17) |
-| `service-project` gần trần cùng F12 | Đọc `.aidev/` đã sang `service-config` (ADR-014 §2); `service-project` dự kiến ~1 130 / trần đề xuất 1 600 (ADR-014 §4, chờ Owner duyệt). Phiên điều phối cộng dự kiến; dọn dẹp có thể dời sang `engine-host` nếu vượt |
+| `service-project` gần trần cùng F12 | Đọc `.aidev/` đã sang `service-config` (ADR-014 §2); `service-project` dự kiến ≈ 1 040 / trần 1 600 (ADR-014 §4, đã duyệt). Phiên điều phối cộng dự kiến; dọn dẹp có thể dời sang `engine-host` nếu vượt |
 
 ## 7. Câu hỏi mở cho Owner
 

@@ -29,7 +29,7 @@ dịch vụ mới `@aidev/service-decisions` (`packages/services/decisions`, m�
 | điểm `approval.scope_drift` (`service-decisions`) | định nghĩa điểm + hàm hỏi; phần approval của F09 (`service-review`, chỗ gọi tuỳ chọn ở T-09-06) gọi qua cổng tuỳ chọn khi tạo approval có `show: [diff]` và project bật Jev (F09 R10), chưa nối → bỏ qua; kết quả chỉ vào payload hiển thị của thẻ duyệt (T-09-08) (R13, E9) | 2 |
 | `engine-host` | tạo `JevDecisionProvider` theo settings (profile, model ghim, tên biến khoá), đăng ký `decision-fake` cho test / dry-run vào registry lõi; nối bản cài `service-decisions` vào cổng `DecisionGateway` và các port (`DecisionLedger`, cài đặt, đọc bảng `decisions`, file state); gọi `registerDecisionsHandlers(router)` | 2 |
 | `apps/cli` | `aidev-cli decide eval <dataset.jsonl> --point <id>` (R20); chọn provider quyết định giả cho kịch bản headless | 2 |
-| `.dependency-cruiser.cjs`, `scripts/size-check.ts`, `CODEOWNERS` | khung package `service-decisions` (quy tắc `services-dag`, trần theo ADR-014 §4, chủ) ở task đầu tiên chạm package; kiểm tĩnh INV-15 (AC-14-10) và "chỉ thẻ duyệt đọc `scope_drift`" (AC-14-25) | 2 |
+| `.dependency-cruiser.cjs`, `scripts/size-check.ts`, `CODEOWNERS` | khung package `service-decisions` (quy tắc `services-dag`, trần theo ADR-014 §4, chủ) do T-06-44 tạo cùng 3 package mới khác; kiểm tĩnh INV-15 (AC-14-10) và "chỉ thẻ duyệt đọc `scope_drift`" (AC-14-25) | 2 |
 
 Ngoài phạm vi file này: thẻ quyết định trong dải bước / tab Sự kiện (F03 R11, AC-03-09); thẻ "Cần bạn" có thanh xác suất
 và dòng Jev trên thẻ duyệt (F09 R10, R11, AC-09-08, AC-09-09); Settings › Jev và bật Jev theo project (F12 R18–R21,
@@ -126,8 +126,8 @@ interface DecisionLedger {
 - **Lõi**: trần `@aidev/kernel` là **6 000** dòng, cố định (Owner, 2026-12-15, ADR-014 §1); tổng lõi dự kiến cuối
   Phase 2 của mọi plan ≈ 5 100 (ADR-014 §3). F14 thêm ≈ 120 (T-14-15 ≈ 100, T-14-07 ≈ 20).
 - **`service-decisions`**: ≈ 615 dòng (T-14-04 ≈ 190, T-14-05 ≈ 150, T-14-06 ≈ 85, T-14-10 ≈ 30, T-14-11 ≈ 160 gồm lõi
-  eval). Trần đề xuất **900** theo ADR-014 §4 (≈ 68 %; trần package dịch vụ chờ Owner duyệt), thêm vào
-  `scripts/size-check.ts` trong PR tạo package (T-14-04).
+  eval). Trần **900** theo ADR-014 §4 (≈ 68 %, đã duyệt); khung package và trần trong
+  `scripts/size-check.ts` do T-06-44 (N-b) tạo.
 - Ngoài lõi và package mới: `steps/decide` ≈ 220 dòng (trần một step type 300, 01 §3.2); `decision-jev` +≈ 60;
   `decision-testkit` +≈ 80; `apps/cli` (eval) ≈ 150; `engine-host` ≈ 60.
 
@@ -174,7 +174,7 @@ interface DecisionLedger {
 
 - **Q1-F14-1** — Đã chốt (Owner, 2026-12-15, ADR-014): phương án C. Lõi chỉ giữ registry decision provider, cổng
   `DecisionGateway`, lời gọi ghi `decisions` + event + state trong transaction và đếm `budget.decisions` (≈ 120 dòng); điều
-  phối 02 §5b và mọi phần không cần transaction ở package mới `@aidev/service-decisions` (mức 2, ≈ 615 dòng, trần đề xuất
+  phối 02 §5b và mọi phần không cần transaction ở package mới `@aidev/service-decisions` (mức 2, ≈ 615 dòng, trần
   900 ở ADR-014 §4). Phụ thuộc được phép: chỉ `contracts`, `kernel`.
 - **Q1-F14-2** — Đã chốt (Owner, 2026-12-15, ADR-014): `decisions.list` đặt cùng `service-decisions` (một chỗ biết bảng
   `decisions`, mức 2), không ở `service-views`.
@@ -183,5 +183,5 @@ interface DecisionLedger {
   tuỳ chọn (chỗ gọi tuỳ chọn đã có ở T-09-06, chưa nối thì bỏ qua) và đưa kết quả vào payload thẻ; T-14-10 nối, phụ thuộc
   T-09-06.
 
-Không còn câu hỏi mở của F14 về ngân sách lõi hay nơi đặt. Trần `service-decisions` (900) theo ADR-014 §4 còn chờ Owner
+Không còn câu hỏi mở của F14 về ngân sách lõi hay nơi đặt. Trần `service-decisions` (900) theo ADR-014 §4 đã được Owner
 duyệt cùng ADR.

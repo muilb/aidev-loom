@@ -22,8 +22,8 @@ INV-15, INV-18.
 | `services/views` | query `approvals.pending({cursor})`: cũ nhất trước (F16 R13), tên session, thời điểm tạo, hết hạn (R7) | 1 |
 | `apps/ui` (component chung) | thẻ duyệt (§5 của spec): khối plan / diff / checks / memory, dòng Jev, dòng base, bảng vi phạm policy, nhận xét, Duyệt / Yêu cầu sửa / Từ chối / Override, phím `A` / `C` / `R` chỉ khi thẻ đang focus; form `input`; thẻ quyết định lên người (R11); hộp Bỏ qua / Mở lại finding (R12); namespace i18n `f09` | 1 |
 
-Phụ thuộc: runner `when` / `goto` / `loop_counters` (T-06-11), vòng đời finding ở `service-review` (T-06-12; task nào
-đến trước theo luồng tạo khung package), migration 003 bảng `approvals`
+Phụ thuộc: runner `when` / `goto` / `loop_counters` (T-06-11), vòng đời finding ở `service-review` (T-06-12; khung
+package do T-06-44 tạo ở N-b), migration 003 bảng `approvals`
 (T-06-08); Decider + điểm `approval.scope_drift` (T-14-10, nối vào chỗ gọi tuỳ chọn của T-09-06 ở sóng 2b, kèm test AC-09-09); bước `decide` với
 `on_uncertain: human` tạo approval loại `decision` và ghi `decisions` `source: human` khi trả lời
 (T-14-06, T-14-08); thông báo OS ở main process từ event
@@ -83,7 +83,7 @@ Quyết định đồng thời: `service-review` dựng `UPDATE approvals … WH
   ≈ 5 100 (ADR-014 §3, đã tính F09 ≈ 180).
 - **`service-review` (mới): khoảng 240 dòng của F09** — tạo / đọc approval (≈ 60), `approval.decide` / `input.submit` +
   kiểm theo loại (≈ 90), hết hạn (≈ 50), `finding.dismiss` / `reopen` (≈ 40). Cả package ≈ 420 cùng vòng đời finding của
-  F06 (≈ 160) và khung / port (≈ 20); trần đề xuất 600 (ADR-014 §4, chờ Owner duyệt).
+  F06 (≈ 160) và khung / port (≈ 20); trần 600 (ADR-014 §4, đã duyệt); khung package do T-06-44 tạo.
 - Ngoài lõi và `service-review`: dựng payload, gọi Jev, trạng thái base (`steps`), kiểm giá trị form (`contracts`), truy
   vấn `approvals.pending` (`service-views`).
 - `steps`: `approval` ≈ 180, `input` ≈ 80. `service-views`: ≈ 60. `apps/ui`: thẻ duyệt và form tách component ≤ 250 dòng.

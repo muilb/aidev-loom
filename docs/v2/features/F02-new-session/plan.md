@@ -83,7 +83,7 @@ nghĩa). Budget đã chọn ghi `sessions.budget_json` và payload `session_crea
 | Package | Dự kiến thêm | Lý do |
 |---|---|---|
 | `kernel` (lõi) | **≈ 90 dòng** | `create.ts` thêm cổng `gate` + mã lỗi (~45), trần budget từ settings (~15), nhận `base` (~15); `runtime.ts` thêm `gate`, `budgetCap` (~15) |
-| `service-workflow-catalog` | ≈ 120 | `when` + tham số (~25, dùng hàm `when` của contracts — T-06-10), `PreviewPorts` + `base` / `warnings` / `teamRestrictions` (~60), `budgetCap`, `decisions` (~35); 221 → ≈ 340 / 600, chưa tính phần F05 |
+| `service-workflow-catalog` | ≈ 120 | `when` + tham số (~25, dùng hàm `when` của contracts — T-06-10), `PreviewPorts` + `base` / `warnings` / `teamRestrictions` (~60), `budgetCap`, `decisions` (~35); 221 → ≈ 340 / 1 000 (trần ADR-014 §4), chưa tính phần F05 |
 | `engine-host` | ≈ 40 | Nối hai port |
 | `contracts` | ≈ 90 (+ test) | Schema preview, mã `reason`, fixture |
 

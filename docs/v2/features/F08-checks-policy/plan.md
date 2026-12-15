@@ -83,10 +83,9 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
   `checked_sha` + trường snapshot (≈ 15), móc kiểm cấu hình / tin cậy khi tạo session (≈ 20; nếu gộp vào luồng tạo session của F02 thì tính ở plan F02).
   Trần lõi 6 000 dòng cố định (ADR-014 §1); 90 dòng này đã nằm trong tổng lõi cuối Phase 2 dự kiến ~5 100 (ADR-014 §3).
 - `service-config` (package mới): khoảng 200 dòng (cổng tin cậy lúc chạy 60, đọc + kiểm major + hợp policy 110, `project.checks`
-  30), chưa tính khung package (`index.ts`, `register…Handlers`) nếu T-08-06 tạo. Trần đề xuất 1 100 (ADR-014 §4, chờ Owner
-  duyệt), cùng phần F12 (R2b, R2c, vai trò) và plugin snapshot (F06).
+  30), khung package do T-06-44 tạo. Trần 1 200 (ADR-014 §4, đã duyệt), cùng phần F12 (R2b, R2c, vai trò) và plugin snapshot (F06).
 - `service-project`: khoảng 50 dòng (self-test). Phần đọc `.aidev/` không còn ở đây (ADR-014 §4: `service-project` dự kiến
-  ~1 130, trần đề xuất 1 600).
+  ≈ 1 040, trần 1 600).
 - `adapters/process`: khoảng 380 dòng (check runner 300, khoá `exclusive` 80). `adapters/git`: khoảng 120 dòng.
 - `steps`: `check` ≈ 230, `policy` ≈ 280 (quy tắc 200 + bước 80) — dưới trần 300 dòng / step type (01 §3.2) nhờ tách
   `rules.ts`.

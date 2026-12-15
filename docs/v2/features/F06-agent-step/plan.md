@@ -45,7 +45,7 @@ AC-06-34, AC-06-35, AC-06-37 (18 AC). Quy tắc: R1 (khối feedback, khối mem
 (02 §7.3 bước 4).
 
 Ngoài AC của F06, phần này giữ việc chung đã phân ở kế hoạch Phase 2 (§6, §7): làn 0 (migration 003, dependency + khung
-step type ở `engine-host`, contracts DSL), runner đầy đủ (02 §3.6–3.7, §10.3, §2.5, §3.10, §14.2; INV-04, INV-09,
+step type ở `engine-host`, contracts DSL, khung 4 package dịch vụ mới của ADR-014 — T-06-44), runner đầy đủ (02 §3.6–3.7, §10.3, §2.5, §3.10, §14.2; INV-04, INV-09,
 INV-14, INV-18), `workflows/implement.yaml`, `apps/cli` chạy `implement` headless tới PR (M1), luồng F (Codex) và các
 việc làn 2 phía runner. Phần engine của F02 / F03 (luồng A) do plan của F02 / F03 ghi.
 
@@ -139,7 +139,8 @@ type DoneEvent = { type: 'done'; sdkSessionId: string; finalText: string; struct
 - Migration **003** (số đã cấp cho làn 0, kế hoạch §7): `loop_counters`, `findings`, `finding_occurrences`,
   `step_run_feedback`, `approvals`, `decisions`, `memory_units`, `memory_links`, `memory_fts`, `memory_usage`,
   `memory_proposals`, `memory_commits`, `personal_memory`, `memory_eval_runs` và mọi index 02 §10.1. Bảng cũ:
-  `workflow_snapshots` thêm `memory_versions_json` (02 §10.1; 001 có `memory_tree_hash`, giữ nguyên). `step_runs` đã có
+  `workflow_snapshots` thêm `memory_versions_json` (02 §10.1; 001 có `memory_tree_hash`, giữ nguyên); `sessions` thêm `workspace_json` (F10) và
+  `pause_reason` (F03 R1 / F16 R18, `'user' | 'app_quit' | null`; phiên spec ghi thêm vào 02 §10.1). `step_runs` đã có
   `head_before`, `head_after`, `checked_sha` (001); `agent_turns` đã có chi phí và `compactions` (002). Index
   `memory_usage(scope, entry_id, …)` của 02 §10.1 ghi cột `entry_id` không có trong bảng (bảng có `unit_id`) — Q8-F06-8.
 - Không tạo migration riêng cho F06. Đầu ra `structured`, `filesChanged`, `contextTokens` của bước nằm trong
@@ -174,8 +175,8 @@ type DoneEvent = { type: 'done'; sdkSessionId: string; finalText: string; struct
 lời gọi ghi finding, resume, budget) phải chạy trong transaction của lõi (INV-03, INV-18).
 
 `steps/agent` dự kiến ~390 dòng, quá "một step type 300 dòng" (01 §3.2) nếu tính cả step type (Q4-F06-4).
-`service-workflow-catalog` 221 + ~80 = ~300 trước phần của F05. Trần đề xuất của ADR-014 §4 (chờ Owner duyệt):
-`service-review` 600, `service-config` 1 100, `service-workflow-catalog` 1 000.
+`service-workflow-catalog` 221 + ~80 = ~300 trước phần của F05. Trần theo ADR-014 §4 (đã duyệt):
+`service-review` 600, `service-config` 1 200, `service-workflow-catalog` 1 000. Khung 4 package mới do một task N-b tạo (T-06-44).
 
 ### 5. Test
 

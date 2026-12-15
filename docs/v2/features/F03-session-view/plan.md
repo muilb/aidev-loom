@@ -58,7 +58,9 @@ interface StepView {                        // một dòng của dải bước (
 'session.diff':   ({ sessionId, file?, from?, to? }) =>
   | { files: { path; oldPath?; status; added; deleted; protected: boolean; runnerConfig: boolean; binary: boolean }[] }
   | { file: { path; hunks: string; truncated: boolean } };                          // from/to dùng cho R12 (Phase 3)
-'session.pause':  ({ sessionId }) => { session: SessionDetail }                     // chỉ `running`; khác → conflict
+'session.pause':  ({ sessionId, reason?: 'user' | 'app_quit' }) => { session: SessionDetail }
+                  // `running` → dừng ở ranh giới bước; `queued` → `paused` ngay; `waiting` / trạng thái cuối → conflict
+                  // SessionDetail.pauseReason: 'user' | 'app_quit' | null (cột sessions.pause_reason, T-06-08)
 
 interface SessionDetail {                   // thêm
   git: null | { branch: string; baseRef: string; baseSha: string; fetchedAt: Timestamp | null; stale: boolean;
@@ -92,7 +94,7 @@ base / PR của F10 (cột do T-06-08 tạo).
 | Package | Dự kiến thêm | Lý do |
 |---|---|---|
 | `kernel` (lõi) | **≈ 110 dòng** | `session.pause` + chuyển `paused` ở ranh giới bước (~55); huỷ bước không phải agent, chờ ≤ 10 s (~20); `session.get` điền `git`, `decisions` (~35) |
-| `service-views` | ≈ 300 | `session.steps` (~110), `session.checks` (~90), `session.diff` (~100); 312 → ≈ 610 / 1 000, chưa tính read model Audit (F13) |
+| `service-views` | ≈ 300 | `session.steps` (~110), `session.checks` (~90), `session.diff` (~100); 312 → ≈ 610 / 1 400 (trần ADR-014 §4), chưa tính read model Audit (F13) |
 | `engine-host` | ≈ 60 | Hai port |
 | `contracts` | ≈ 250 (+ test) | Schema 3 query, 1 command, `SessionDetail` mở rộng |
 
@@ -100,8 +102,8 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đ�
 
 ### 5. Test
 
-- Kịch bản engine (provider-fake, repo git tạm): `session.pause` chỉ ở ranh giới bước, nhả slot (INV-05), `queued` /
-  `waiting` → `conflict` (AC-03-06); check chạy lâu, Huỷ → `cancelled` ≤ 10 s và không còn tiến trình con (AC-03-02, kiểm
+- Kịch bản engine (provider-fake, repo git tạm): `session.pause` với `running` dừng ở ranh giới bước, nhả slot (INV-05),
+  `queued` → `paused` ngay và rời hàng đợi, `waiting` / trạng thái cuối → `conflict`, `pauseReason` lưu và đọc lại đúng (AC-03-06); check chạy lâu, Huỷ → `cancelled` ≤ 10 s và không còn tiến trình con (AC-03-02, kiểm
   danh sách process, chạy cả trên CI `windows-latest`); `session.get` có branch / PR đúng (AC-03-14); `session.steps` trả
   nhãn + xác suất `decide` bằng đúng bản ghi `decisions` (AC-03-09); mọi query ≤ 500 bản ghi (INV-11).
 - Unit `service-views` với port giả: `session.diff` đánh dấu đường dẫn bảo vệ, file nhị phân / lớn; `session.checks` lọc
@@ -128,9 +130,9 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đ�
   workflow + yêu cầu + tham số, base khoá "fork từ #seq @ sha", đổi được workflow; (b) tạo ngay session cùng workflow. Đề
   xuất (a). Contract `session.fork` thuộc T-10-01 cần nhận `workflowId` / `request` / `params` nếu chọn (a).
 - **Q2-F03-2** — F16 R18 ghi khi thoát "session `queued` → `paused` ngay", nhưng bảng 02 §2.2 (INV-01) không có chuyển
-  `queued → paused`; `session.pause` (T-03-06) theo F03 R1 chỉ nhận `running`. Cần chọn: thêm `queued → paused` vào 02
+  `queued → paused`; `session.pause` theo F03 R1 ban đầu chỉ nhận `running`. Cần chọn: thêm `queued → paused` vào 02
   §2.2, hay F16 R18 giữ session `queued` (scheduler không chạy khi app đã thoát). Việc này liên quan nhóm F16 (câu 4 PR #147). Hợp đồng thống
-  nhất với nhóm UI (T-16-25): `session.pause({sessionId, reason?: 'user' | 'app_quit'})`, lưu `pauseReason`, `queued → paused`
+  nhất với nhóm UI (T-16-25): `session.pause({sessionId, reason?: 'user' | 'app_quit'})`, lưu `pauseReason` (cột `sessions.pause_reason` trong migration 003, T-06-08), `queued → paused`
   ngay; T-03-06 viết theo đó, Owner chỉ cần xác nhận thêm chuyển này vào 02 §2.2.
 - **Q2-F03-3** — `docs/glossary.md` §4 ghi "Pause / Resume = Tạm dừng / Chạy tiếp", còn F03 R1 (và F16 R20) phân biệt
   "Tiếp tục" (từ `paused`) với "Chạy tiếp…" (từ `failed` resumable). Đề xuất giữ hai nhãn theo spec; glossary thêm dòng
