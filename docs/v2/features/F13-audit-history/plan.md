@@ -56,7 +56,7 @@ Code `src`, không tính test; suy luận từ code Phase 1 cùng loại (`event
 | Phần bắt buộc ở lõi dù chọn cách nào | `EventLog.verifier()` (khoá không ra khỏi lõi), đọc transcript `.jsonl.gz`, gõ `EventInput` theo payload, vài export | ~35 |
 
 Read model ở `service-views` (không tính vào bảng trên): `audit.list` + hàm dựng truy vấn lọc ~110, `usage.report` ~170.
-`service-views` từ 312 lên khoảng 590 dòng (trần 1 000, còn phần F03 Phase 2).
+`service-views` từ 312 lên khoảng 590 dòng (trần 1 400 theo ADR-014, còn phần F03 Phase 2).
 
 ### 2.2 So sánh
 

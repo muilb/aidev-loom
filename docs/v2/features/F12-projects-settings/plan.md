@@ -164,10 +164,10 @@ tính lại ở đây:
 | Budget workflow so với trần đang đặt | T-12-25 | ~15 |
 | `dryRunToolGuard` (dùng lại chuỗi guard, export) | T-12-26 | ~35 |
 
-Package dịch vụ (ước lượng; trần theo ADR-014, PR #152, trần dịch vụ còn chờ Owner duyệt): F12 thêm khoảng 180 dòng vào
-`service-project` (T-12-14, T-12-23, `projects.health`; trần đề xuất 1 600) và khoảng 420 dòng vào `service-config` (T-12-15,
-T-12-16, T-12-17, phần đọc của T-12-44; trần đề xuất 1 100, chung với F08 và plugin snapshot của F06);
-`service-agents` 301 + khoảng 290 (chưa tính phần F06) → gần mức cảnh báo 90 % của trần 700; `service-settings` 170 +
+Package dịch vụ (ước lượng; trần theo ADR-014, Owner duyệt 2026-12-15): F12 thêm khoảng 180 dòng vào `service-project`
+(T-12-14, T-12-23, `projects.health`; trần 1 600) và khoảng 420 dòng vào `service-config` (T-12-15, T-12-16, T-12-17, phần
+đọc của T-12-44; trần 1 200, chung với F08 và plugin snapshot của F06);
+`service-agents` 301 + khoảng 290 (chưa tính phần F06) → khoảng 60 % trần 1 000 (ADR-014); `service-settings` 170 +
 khoảng 200, dưới trần 500.
 
 ### 7. Luồng và thứ tự
