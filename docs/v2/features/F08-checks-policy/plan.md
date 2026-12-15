@@ -1,0 +1,134 @@
+# F08 — Step `check` và `policy`: plan Phase 2
+
+> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+
+F08 thuộc trọn Phase 2 (spec không có dòng "Theo phase"): R1–R11 và AC-08-01 … AC-08-11
+([spec §7](spec.md#7-tiêu-chí-chấp-nhận)). Luồng **C** (kế hoạch Phase 2 §6), gồm phía engine của INV-21 (không chạy lệnh
+`.aidev/` chưa tin cậy). Phần lệnh / UI tin cậy lại (F12 R2b: diff lệnh kèm tác giả, màn tin cậy lại) là của F12,
+ghi mã task F12 (T-12-15, T-12-27). INV giao cho F08: INV-07, INV-21 (engine), INV-06 và INV-08 (phần policy / `checkedSha`; phần push / PR
+ở F10); thêm test INV-12 cho output check.
+
+Nhiều dev trên một repo (kế hoạch §3), phần thuộc F08: policy áp **hợp** của bản nhóm (`origin/<base>`) và bản ở commit
+cấu hình (02 §3.9, §8.2); phiên bản schema của `checks.yaml` / `policy.yaml` (02 §3.9b); tin cậy theo **nội dung** lệnh
+ở commit cấu hình của từng session (base local, fork). `project.yaml` (`requires`, `restrict`) là F12 R2c.
+
+## 1. Module chạm tới
+
+| Module | Việc | Mức dự kiến |
+|---|---|---|
+| `contracts` (N-b) | schema `aidev/checks@1`, `aidev/policy@1` (`.strict()`), `DEFAULT_POLICY` + `mergePolicy` (hàm thuần, chỉ thêm), `with` của `check`, output `check` / `policy`, interface `CheckRunner`, query `project.checks`, command `project.selfTestChecks`, lý do step `dirty_tree`, `unchecked_commit` | 2 |
+| `adapters/process` | `createCheckRunner`: cmd.exe theo ADR-006, env allowlist + `shared_cache` (R1b), `setup` theo hash lockfile, exit 0 / 2 / khác, JSON dòng cuối, 200 dòng cuối, output 10 MB → `output_limit`, exit 2 chạy lại ≤ 2 (R4), kill cả cây khi huỷ; khoá `exclusive` theo (project, nhóm) trong engine (R2b) | 2 |
+| `adapters/git` | cây sạch đủ (02 §6.4: `clean -ffdx -e` cả trong submodule, `dirty_tree`); đọc diff cho policy (`diff --raw -z` có mode / rename / gitlink, numstat, `show <sha>:<path>`, commit trong `checkedSha..HEAD`) | 1 |
+| `steps/check` | R1, R1c (cổng tin cậy từng lệnh), R2, R3, R3b (chỉ báo finding; kernel đổi trạng thái — 02 §3.7), R4, R5 (cache trong engine) | 1 |
+| `steps/policy` | quy tắc v1 (R9) thuần trên dữ liệu diff; bước `policy`: R8, R10, R11, approval `policy_override` qua `ctx.human` (F09) | 2 (đường dẫn có `policy`) |
+| `kernel` (lõi) | tự chèn `policy` ngay trước mỗi `git.pr` khi dựng snapshot (INV-08, AC-08-09); `git.pr` chỉ nhận `checkedSha` từ step run `policy` passed / override ngay trước (INV-08); ghi `step_runs.checked_sha`; snapshot mang policy đã hợp + tập lệnh đã tin cậy (INV-04, INV-21); tạo session gọi cổng cấu hình (R6) | 2 |
+| `services/config` (`@aidev/service-config`, mới theo ADR-014 §2) | đọc `checks.yaml` / `policy.yaml` ở commit cấu hình + bản nhóm `origin/<base>` (đọc git qua port do `engine-host` nối — `service-config` không import `adapters`), kiểm major (02 §3.9b), hợp policy; R6; query `project.checks`; INV-21 phía engine lúc chạy: `assertCommandsTrusted(projectId, commands)` theo nội dung từng lệnh, dùng phép so tin cậy của F12 (T-12-15) | 2 |
+| `services/project` (`@aidev/service-project`) | `project.selfTestChecks` (R7): điều phối worktree tạm + `CheckRunner`; đọc `checks.yaml` và kiểm tin cậy ở HEAD qua `service-config` (`service-project` phụ thuộc `service-config`, ADR-014 §2). Self-test ở lại đây vì nó chạy lệnh trong worktree, không chỉ đọc cấu hình | 2 |
+| `engine-host` | nối `CheckRunner` (cache dùng chung `<AIDEV_HOME>/cache/<projectId>/`), port đọc git của `service-config` (cài bằng `adapters/git`, T-10-03), cổng cấu hình / tin cậy của `service-config` vào runtime | 2 |
+
+Dùng chung của luồng A (F06): vòng đời finding + `step_run_feedback` (T-06-12), `goto` / `loop_counters` / `on_fail.feedback`
+(T-06-11), snapshot (T-06-45), khung đăng ký step type (T-06-09), validate khung chung (T-06-10). Cổng tin cậy cũng dùng cho cổng tạo session của F12 (T-12-18).
+Feedback vào prompt agent là F06 R1 (T-06-18). Guard script (`guards.yaml` `run`) dùng cùng cổng tin
+cậy (T-06-23). UI tab Kiểm tra là F03, tab Checks + nút Self-test là F12 R23.
+
+## 2. Interface (rút gọn)
+
+```ts
+// contracts/process.ts — kernel / steps chỉ biết interface (01 §3.1)
+interface CheckDef { name: string; run: string; setup?: string; timeoutSec: number; exclusive?: string; continueOnFail: boolean }
+interface CheckRunRequest {
+  projectId: string; sessionSeq: number; worktree: string; def: CheckDef;
+  cacheDirs: readonly string[]; sharedCache: Readonly<Record<string, string>>;   // tên biến env → tên thư mục cache dùng chung
+  signal: AbortSignalLike; onWait?(holder: { sessionSeq: number; check: string }): void;   // R2b
+}
+interface CheckRunResult {
+  name: string; status: 'passed' | 'failed' | 'env_error' | 'cancelled'; exitCode: number | null; durationMs: number;
+  summary: string | null; findings: CheckFinding[]; outputPath: string; reason?: 'output_limit' | 'timeout'; cached: boolean;
+}
+interface CheckRunner { run(req: CheckRunRequest): Promise<CheckRunResult> }   // cây sạch + setup + chạy + chạy lại exit 2
+
+// contracts — output bước (F08 §6) và policy
+interface CheckStepOutput { checkedSha: string; results: CheckRunResult[] }
+interface PolicyViolation { rule: PolicyRule; file: string | null; detail: string; heuristic: boolean }  // heuristic → "có thể sai"
+interface PolicyStepOutput { checkedSha: string; violations: PolicyViolation[]; overridden: boolean }
+function mergePolicy(base: PolicyFile, ...adds: PolicyFile[]): PolicyFile   // mặc định ∪ nhóm ∪ commit cấu hình
+
+// service-config — cổng do engine-host nối vào runtime (ADR-014 §2)
+interface ConfigGitPort { show(projectId: string, sha: string, path: string): Promise<string | null>; teamSha(projectId: string): Promise<string | null> }  // engine-host cài bằng adapters/git
+interface ProjectConfigPort {
+  checks(projectId: string, configSha: string): Promise<ChecksFile | null>;                  // major lạ → null + lý do (02 §3.9b)
+  policy(projectId: string, configSha: string, teamSha: string | null): Promise<PolicyFile>;  // major lạ → config_error
+  assertCommandsTrusted(projectId: string, commands: readonly TrustCommand[]): void;         // cổng tạo session: lệch → trust_required + diff
+  isTrusted(snapshotHash: string, command: TrustCommand): boolean;                           // lúc chạy (T-08-12): lệch → bước failed: config_error + diff
+}
+// kernel — port do T-08-12 khai cùng chỗ ghi snapshot; engine-host nối tới teamConstraints(projectId) của T-12-16 (service-config)
+interface TeamConstraintsPort { constraints(projectId: string): Promise<TeamConstraints> }
+```
+
+Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfigPort` theo session), `lastChecked` (step run
+`check` passed gần nhất: `checkedSha`) và `human` (F09). Không step type nào ghi DB hay đổi trạng thái finding (02 §3.7).
+
+## 3. Dữ liệu / migration
+
+- Không migration riêng. Dùng bảng của migration 003 (T-06-08): `findings`, `finding_occurrences`, `step_run_feedback`,
+  `approvals` (loại `policy_override`), `loop_counters`, `memory_commits`; cột `step_runs.checked_sha` đã có từ 001.
+- `step_runs.output_json` của `check` theo F08 §6; của `policy` = `PolicyStepOutput`.
+- Snapshot (`workflow_snapshots.policy_json`): policy đã hợp + ràng buộc nhóm đã áp (`restrict.*`, nguồn từng mục, đọc qua port lõi
+  `TeamConstraintsPort` do T-08-12 khai; `engine-host` nối tới `teamConstraints(projectId)` mà T-12-16 export ở `service-config`) + `teamConfigSha`, chỉ T-08-12 ghi phần lõi này; tập lệnh đã tin cậy của session nằm trong
+  `workflow_json` đã resolve (INV-04: tin cậy lại giữa chừng không làm hỏng session đang chạy, F12 R2b).
+- Cache kết quả check (R5) giữ trong bộ nhớ engine (LRU theo `projectId + checkedSha + hash định nghĩa + hash lockfile`), mất
+  khi engine khởi động lại (chỉ làm chạy lại check, không sai). Không thêm bảng.
+- Ngoại lệ memory của `protected_paths` (02 §8.2) đọc `memory_commits`; ở Phase 2 bảng này rỗng (commit memory là F15
+  Phase 3) nên mọi thay đổi `.aidev/memory/**` là vi phạm.
+
+## 4. Ngân sách LOC
+
+- **Lõi `kernel`: khoảng 90 dòng** — chèn `policy` trước `git.pr` khi resolve (≈ 25), cổng INV-08 cho `git.pr` (≈ 30), ghi
+  `checked_sha` + trường snapshot (≈ 15), móc kiểm cấu hình / tin cậy khi tạo session (≈ 20; nếu gộp vào luồng tạo session của F02 thì tính ở plan F02).
+  Trần lõi 6 000 dòng cố định (ADR-014 §1); 90 dòng này đã nằm trong tổng lõi cuối Phase 2 dự kiến ~5 100 (ADR-014 §3).
+- `service-config` (package mới): khoảng 200 dòng (cổng tin cậy lúc chạy 60, đọc + kiểm major + hợp policy 110, `project.checks`
+  30), khung package do T-06-44 tạo. Trần 1 200 (ADR-014 §4, đã duyệt), cùng phần F12 (R2b, R2c, vai trò) và plugin snapshot (F06).
+- `service-project`: khoảng 50 dòng (self-test). Phần đọc `.aidev/` không còn ở đây (ADR-014 §4: `service-project` dự kiến
+  ≈ 1 040, trần 1 600).
+- `adapters/process`: khoảng 380 dòng (check runner 300, khoá `exclusive` 80). `adapters/git`: khoảng 120 dòng.
+- `steps`: `check` ≈ 230, `policy` ≈ 280 (quy tắc 200 + bước 80) — dưới trần 300 dòng / step type (01 §3.2) nhờ tách
+  `rules.ts`.
+
+## 5. Test
+
+- Unit / contract: `CheckRunner` (exit 0 / 2 / 1, timeout, JSON dòng cuối vs exit 1 — AC-08-08, 10 MB → `output_limit`,
+  chạy lại exit 2 — AC-08-04, bộ che secret trên output và finding — INV-12); quy tắc policy trên diff mẫu (mỗi quy tắc
+  một nhóm, gitlink, rename, `package.json#scripts`, `pyproject.toml#tool.pytest`); `mergePolicy` chỉ thêm; schema major lạ.
+- Bộ test contract step type (02 §4: abort ≤ 5 s, timeout, output đúng schema, không ghi ngoài workspace) cho `check`,
+  `policy`.
+- Kịch bản engine (`engine-host/test`, `provider-fake` + git thật trong thư mục tạm): AC-08-01 (`npm.cmd` bị ignore,
+  CI `windows-latest`), AC-08-02, 03, 04, 05 (findings ↔ `step_run_feedback`, vòng sau `resolved`), 06, 07 (Job Object, CI
+  Windows), 09, 10 (hai session, `exclusive: db`), 11 (`npm ci` với gói tarball cục bộ, không cần mạng); INV-06, INV-07,
+  INV-08, INV-21 (tên test chứa ID).
+- Không có task `local`: mọi AC chạy được trong CI `windows-latest`. Test kill-tree chập chờn trên CI (kế hoạch §10.3)
+  thì agent local tái hiện theo quy trình chung, không cần task riêng.
+
+## 6. Rủi ro
+
+| Rủi ro | Giảm thiểu |
+|---|---|
+| Heuristic `tests.*` báo sai | Nhãn "có thể sai" trên vi phạm (`heuristic: true`); chỉ dẫn tới approval, không tự fail |
+| `pyproject.toml#tool.pytest` cần parse TOML | So văn bản các bảng `[tool.pytest…]` (không thêm dependency); ghi rõ giới hạn trong code |
+| Glob cho `protected_paths` / `executables` | Dùng `picomatch` (đã có trong lockfile qua dependency gián tiếp) — xin thêm dependency trực tiếp ở T-06-09 |
+| Lõi vượt trần 6 000 (ADR-014) | F08 chỉ thêm ~90 dòng lõi (chèn bước, cổng INV-08, trường snapshot); phần cài đặt ở `steps` / `service-config` / adapter. Phiên điều phối giữ tổng dự kiến (~5 100, ADR-014 §3) |
+| Ranh giới `service-config` / `service-project` lệch với task F12 (nhóm UI) | Theo bảng ADR-014 §2: đọc `.aidev/` và tin cậy lệnh ở `service-config`, self-test và cổng tạo session (T-12-18) ở `service-project`; phiên điều phối đối chiếu khi chuyển task (T-12-15, T-12-16, T-12-17) |
+| Khoá `exclusive` chỉ trong bộ nhớ | Đúng spec (R2b: crash engine mất cùng lease); test huỷ khi đang chờ |
+| Check chạy lệnh tuỳ ý trên máy dev | INV-21 kiểm ở ba chỗ: tạo session, trước từng `run` / `setup`, self-test |
+
+## 7. Câu hỏi mở cho Owner
+
+- **Q-F08-1** — Chi tiết `checks.yaml` mà 02 §6.1 / F08 chưa nêu: (a) vị trí `cache_dirs` — đề xuất cấp file (cạnh
+  `shared_cache`); (b) `continue_on_fail` — đề xuất cấp từng check; (c) nghĩa của `retry_on_flaky` (có trong ví dụ 02 §6.1)
+  — đề xuất: exit khác 0 / 2 thì chạy lại tối đa n lần, pass ở lần sau → pass kèm nhãn "flaky"; (d) "hash lockfile" của
+  `setup` — đề xuất SHA-256 các lockfile đã biết ở gốc worktree (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
+  `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`), hoặc thêm trường `lockfiles`. T-08-01 chờ
+  câu trả lời này.
+- **Q-F08-2** — Diễn giải R11: làm trong bước `policy` (luôn đứng ngay trước `git.pr`). Commit sau `checkedSha` của check
+  cuối mà chỉ gồm commit memory đã duyệt (`memory_commits`) → policy chạy trên HEAD mới; có commit khác → `failed:
+  unchecked_commit`. HEAD đổi giữa `policy` và `git.pr` → `git.pr` không push, `failed: workspace_error` (`head_mismatch`,
+  INV-06), không tự chạy lại policy. Owner xác nhận cách hiểu này? T-08-08 chờ câu trả lời.
