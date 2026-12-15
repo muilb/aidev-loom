@@ -30,9 +30,9 @@ Phía engine thuộc luồng A, UI thuộc luồng U1 (chạy trên engine giả
 | Module / package | Việc | Mức dự kiến |
 |---|---|---|
 | `contracts/api/workflow.ts`, `contracts/testing/` | `workflow.preview` nhận `base?`; output `base` mở rộng (`kind`, `stale`, `configDiffersFromTeam`), `warnings`, `teamRestrictions`; mã `reason` của cổng tạo session; fixture workflow test `fix-ticket` | 2 (N-b) |
-| `kernel/session/create.ts`, `kernel/session/runtime.ts` (lõi) | Cổng tạo session Phase 2 (R5, R7): đọc lại commit cấu hình rồi kiểm tin cậy (F12 R2b), `requires` (02 §3.9b), danh tính git với workflow có bước ghi file (F10 R4), project cho `workspace: worktree`; budget ≤ min(workflow, trần app) (R6b, 02 §14.2); nhận `base` và chuyển cho F10. `ProjectLookup` thêm `gate()` (port, cài đặt ở `service-project`) | 2 |
-| `@aidev/service-workflow-catalog` | `workflow.preview` Phase 2: `skipped` theo `when` + tham số đang nhập, `decisions` theo cài đặt Jev của project, `budgetCap` theo trần app (F12 R9), `base` / `warnings` / `teamRestrictions` qua `PreviewPorts` (catalog không phụ thuộc `service-project` hay `adapters`, ADR-013 §3) | 2 |
-| `engine-host` | Nối `PreviewPorts` (adapters/git của F10, `service-project`) và `ProjectLookup.gate` | 2 |
+| `kernel/session/create.ts`, `kernel/session/runtime.ts` (lõi) | Cổng tạo session Phase 2 (R5, R7): đọc lại commit cấu hình rồi kiểm tin cậy (F12 R2b), `requires` (02 §3.9b), danh tính git với workflow có bước ghi file (F10 R4), project cho `workspace: worktree`; budget ≤ min(workflow, trần app) (R6b, 02 §14.2); nhận `base` và chuyển cho F10. `ProjectLookup` thêm `gate()` (port, cài đặt ở `service-project` — cổng của F12 T-12-18; `.aidev/` ở commit cấu hình đọc qua `service-config`, ADR-014 §2) | 2 |
+| `@aidev/service-workflow-catalog` | `workflow.preview` Phase 2: `skipped` theo `when` + tham số đang nhập, `decisions` theo cài đặt Jev của project, `budgetCap` theo trần app (F12 R9), `base` / `warnings` / `teamRestrictions` qua `PreviewPorts` (catalog không phụ thuộc `service-project`, `service-config` hay `adapters`, ADR-013 §3, ADR-014 §2) | 2 |
+| `engine-host` | Nối `PreviewPorts` (adapters/git của F10, `service-project`; `teamRestrictions`, `configDiffersFromTeam`, `.aidev/` chưa commit từ `service-config`) và `ProjectLookup.gate` | 2 |
 | `apps/ui/src/dialogs/new-session/` | Form tham số; Xem trước Phase 2 (base, base local, cảnh báo, chặn có lý do, budget, Jev, bước `when`); `@` đính kèm đường dẫn; nhóm theo nguồn; mở hộp thoại điền sẵn (cho "Chạy lại" của F01 R8, F03 R1) | 1 |
 | `apps/ui/src/locales/*/f02.json`, `docs/glossary.md` | Chuỗi VI/JA; thuật ngữ mới (base local, cấu hình khác bản nhóm, base có thể cũ, ràng buộc nhóm, tham số) thêm trong cùng PR (kế hoạch §7) | 0 |
 | `apps/desktop/e2e/` | E2E hộp thoại với engine thật + ảnh chuẩn VI/JA | 1 |
@@ -54,7 +54,7 @@ interface WorkflowPreview {               // các trường Phase 1 giữ nguyê
 // lỗi session.create (02 §13): trust_required (+ diff), validation_failed + reason
 type CreateBlockReason = 'project_required' | 'requires_unmet' | 'identity_missing';
 
-// kernel (lõi) — port, service-project cài đặt, engine-host nối
+// kernel (lõi) — port, service-project cài đặt (đọc .aidev/ qua service-config), engine-host nối
 interface ProjectGate {
   trust: 'trusted' | 'untrusted' | 'needs_retrust'; trustDiff?: TrustDiff;
   requiresOk: boolean; identityOk: boolean;
@@ -78,7 +78,7 @@ Không thêm bảng. Lựa chọn `base` của session cần chỗ lưu cho F10 
 nghĩa). Budget đã chọn ghi `sessions.budget_json` và payload `session_created` (đã có); có đưa vào hash
 `workflow_snapshots` hay không chờ Q2-F02-2. Không tạo migration riêng.
 
-### 4. Ngân sách LOC (ADR-013 §4)
+### 4. Ngân sách LOC (ADR-013 §4, trần lõi theo ADR-014)
 
 | Package | Dự kiến thêm | Lý do |
 |---|---|---|
@@ -86,6 +86,8 @@ nghĩa). Budget đã chọn ghi `sessions.budget_json` và payload `session_crea
 | `service-workflow-catalog` | ≈ 120 | `when` + tham số (~25, dùng hàm `when` của contracts — T-06-10), `PreviewPorts` + `base` / `warnings` / `teamRestrictions` (~60), `budgetCap`, `decisions` (~35); 221 → ≈ 340 / 600, chưa tính phần F05 |
 | `engine-host` | ≈ 40 | Nối hai port |
 | `contracts` | ≈ 90 (+ test) | Schema preview, mã `reason`, fixture |
+
+Trần lõi 6 000 dòng cố định (ADR-014 §1); 90 dòng lõi của F02 đã nằm trong tổng lõi cuối Phase 2 dự kiến ~5 100 (ADR-014 §3).
 
 ### 5. Test
 
@@ -103,7 +105,7 @@ nghĩa). Budget đã chọn ghi `sessions.budget_json` và payload `session_crea
 ### 6. Rủi ro
 
 - Cổng tạo session dùng chung với F12 (AC-12-02, AC-12-31) và F10 (danh tính, AC-10-16): cài một chỗ (lõi `create.ts` +
-  `gate` của `service-project`), các feature kia chỉ thêm test, tránh hai bản kiểm.
+  `gate` của `service-project`, đọc `.aidev/` qua `service-config`), các feature kia chỉ thêm test, tránh hai bản kiểm.
 - Xem trước phụ thuộc nhiều nguồn (F10 base, F12 ràng buộc nhóm, F14 cài đặt Jev): UI làm trên engine giả theo contract
   T-02-05; contract đổi sau M0 → làm lại UI. Giữ phần preview của các nguồn đó trong `PreviewPorts` để test giả được.
 - Đọc commit cấu hình mỗi lần mở Xem trước có thể chậm trên repo lớn: chỉ dùng git cục bộ, không fetch (Q2-F02-4),

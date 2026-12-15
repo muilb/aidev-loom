@@ -87,7 +87,7 @@ Không thêm bảng, không migration riêng. Chỉ đọc bảng của 02 §10.
 `workflow_snapshots.policy_json` (đường dẫn bảo vệ / runner config cho tab Thay đổi). Dòng git đọc từ chỗ lưu branch /
 base / PR của F10 (cột do T-06-08 tạo).
 
-### 4. Ngân sách LOC (ADR-013 §4)
+### 4. Ngân sách LOC (ADR-013 §4, trần lõi theo ADR-014)
 
 | Package | Dự kiến thêm | Lý do |
 |---|---|---|
@@ -95,6 +95,8 @@ base / PR của F10 (cột do T-06-08 tạo).
 | `service-views` | ≈ 300 | `session.steps` (~110), `session.checks` (~90), `session.diff` (~100); 312 → ≈ 610 / 1 000, chưa tính read model Audit (F13) |
 | `engine-host` | ≈ 60 | Hai port |
 | `contracts` | ≈ 250 (+ test) | Schema 3 query, 1 command, `SessionDetail` mở rộng |
+
+Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đã nằm trong tổng lõi cuối Phase 2 dự kiến ~5 100 (ADR-014 §3).
 
 ### 5. Test
 

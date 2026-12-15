@@ -2,32 +2,34 @@
 
 > Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
 
-Phase 2 theo F14 (header + §7): decision provider `jev` / `fake` / `testkit` lên mức sản phẩm, Decider trong lõi, step
-`decide`, điểm built-in `approval.scope_drift` (gợi ý "vượt phạm vi" trên thẻ duyệt), chế độ shadow (theo project
+Phase 2 theo F14 (header + §7): decision provider `jev` / `fake` / `testkit` lên mức sản phẩm, Decider, step `decide`,
+điểm built-in `approval.scope_drift` (gợi ý "vượt phạm vi" trên thẻ duyệt), chế độ shadow (theo project
 `decisions.shadow` và theo điểm R22), ngân sách quyết định, eval harness. Quy tắc: R1–R11, R13, R15, R16–R20, R22; R21
 (playground) chỉ phần engine. AC Phase 2: AC-14-01…11, 14, 15, 16, 20–25
 ([Theo phase, spec §7](spec.md#7-tiêu-chí-chấp-nhận)). Phase 3 (không làm): AC-14-12, 13, 17, 18, 19 — điểm review,
 `workflow.route`, ngân sách con và điểm `memory.*`. INV: INV-15, INV-16, INV-17. Tiêu chí thoát 5 (kế hoạch Phase 2 §3):
 workflow có `decide` rẽ đúng nhánh với Jev thật, và đi nhánh dự phòng khi tắt Jev / thiếu khoá → task `local`.
 
-Vị trí phần cài đặt (dựng state, bảng điểm built-in, handler) theo **phương án B** ở §4, chờ Q1-F14-1. Nếu Owner chọn A,
-các task giữ nguyên, chỉ đổi thư mục từ `service-decisions` sang `kernel/decider`.
+Vị trí theo **phương án C** của Q1-F14-1 (Owner, 2026-12-15, ADR-014 §2): lõi `kernel/decider` chỉ giữ registry decision
+provider, cổng `DecisionGateway`, lời gọi ghi `decisions` + event + state trong transaction và đếm `budget.decisions`; mọi
+phần không cần transaction (dựng state, bảng điểm built-in + `scope_drift`, điều phối 02 §5b, handler, lõi eval) ở package
+dịch vụ mới `@aidev/service-decisions` (`packages/services/decisions`, mức 2).
 
 ## 1. Module chạm tới
 
 | Module / package | Việc | Mức |
 |---|---|---|
-| `contracts` (N-b) | `with` / output của step `decide` (R16, R17), câu hỏi `choice` / `noul` / `score`, `on_uncertain`; chữ ký `DecisionGateway` (cho khung `StepContext` của T-06-16), `DecisionOutcome`; `DecisionError.retryable` thêm `transient` (R8, E4); API `decisions.list`, `decisions.status`, `decision.test` (§6 spec); khoá settings `decisions.*` cấp app (profile, model ghim, timeout, `maxStateChars`) và cấp project (`decisions: on\|off`, `decisions.shadow`); `budget.decisions {calls, memoryCalls}`, `usage.decision`; payload `decision_made` / `decision_escalated` (F13 R1) | 2 |
+| `contracts` (N-b) | `with` / output của step `decide` (R16, R17), câu hỏi `choice` / `noul` / `score`, `on_uncertain`; chữ ký `DecisionGateway` (cho khung `StepContext` của T-06-16), `DecisionOutcome`, `DecisionRecord` (bản ghi `service-decisions` giao lõi ghi); `DecisionError.retryable` thêm `transient` (R8, E4); API `decisions.list`, `decisions.status`, `decision.test` (§6 spec); khoá settings `decisions.*` cấp app (profile, model ghim, timeout, `maxStateChars`) và cấp project (`decisions: on\|off`, `decisions.shadow`); `budget.decisions {calls, memoryCalls}`, `usage.decision`; payload `decision_made` / `decision_escalated` (F13 R1) | 2 |
 | `providers/decision-testkit` | thêm case 415, 502, 503, `transient` được thử lại, timeout gồm thử lại, message ≤ 200 ký tự không chứa body, `request-id` | 2 |
 | `providers/decision-jev` | thử lại `transient` (E4); map 502 / 503 / 415 (R8); lỗi chỉ giữ status + mã + `request-id` + 200 ký tự đầu đã che (ADR-010); model ghim `jev-1.14.0`, tên rút gọn → lỗi cấu hình trước khi gửi (R3, AC-14-20); `status()` bốn trạng thái (R2) | 2 |
 | `providers/decision-fake` | chạy đủ bộ testkit mới; kịch bản dùng cho Decider và kịch bản CLI (đếm lần gọi, mock mạng) | 2 |
-| `kernel` (lõi) `decider/` | registry decision provider (registry thứ hai, 02 §5b); nối `DecisionGateway` thật vào `StepContext.decide` (khung rỗng do T-06-16 tạo); điều phối 02 §5b bước 1, 3, 5–8: bật? ràng buộc nhóm? shadow? ngân sách? → memo → gọi provider (không thử lại) → `resolveDecision` → `on_uncertain`; ghi `decisions` + event cùng transaction với kết quả bước (INV-16); đếm `budget.decisions` | 2 |
-| `services/decisions` (đề xuất, Q1-F14-1) | dựng state (che secret INV-12, ước token theo chữ viết, cắt theo token + ký tự, `truncated`), xáo phương án có seed + `other`, thứ tự chuẩn cho câu hỏi cặp (E7), hash câu hỏi / state; bảng điểm built-in (hằng số ngưỡng + chế độ, ADR-010); handler `decisions.list`, `decisions.status`, `decision.test`; lõi eval dùng chung với CLI | 2 |
+| `kernel` (lõi) `decider/` | chỉ phần cần transaction / registry (ADR-014 §2): registry decision provider (registry thứ hai, 02 §5b); cổng `DecisionGateway` — khe `StepContext.decide` thay bản rỗng của T-06-16, nhận bản cài của `service-decisions` do `engine-host` nối; `DecisionLedger.stage` ghi một dòng `decisions` + event vào transaction đang mở của kết quả bước / tạo approval / `input.submit` (INV-16); đếm `budget.decisions`, `usage.decision` trong `kernel/budget` | 2 |
+| `services/decisions` (mới, `@aidev/service-decisions`) | dựng state (che secret INV-12, ước token theo chữ viết, cắt theo token + ký tự, `truncated`), xáo phương án có seed + `other`, thứ tự chuẩn cho câu hỏi cặp (E7), hash câu hỏi / state; bảng điểm built-in (hằng số ngưỡng + chế độ, ADR-010) + điểm `scope_drift`; điều phối 02 §5b bước 1, 3, 5–8: bật? ràng buộc nhóm? shadow? ngân sách? → memo → gọi provider (không thử lại) → `resolveDecision` → `on_uncertain`; dựng bản ghi + file state + `recordHuman`, giao lõi ghi qua `DecisionLedger`; handler `decisions.list` (Q1-F14-2), `decisions.status`, `decision.test`; lõi eval dùng chung với CLI. Chỉ phụ thuộc `contracts`, `kernel`; đọc cài đặt / ràng buộc nhóm / bảng `decisions` và ghi file state qua port do `engine-host` nối | 2 |
 | `steps/decide/` | step type `decide`: `parseConfig` (R17), dựng câu hỏi từ `with`, gọi `ctx.decide`, output R16; `on_uncertain: human` → `ctx.human.requestInput` (enum phương án + xác suất gợi ý, không chọn sẵn), `fail` → `failed: decision_uncertain`, `default` | 1 |
-| điểm `approval.scope_drift` | hỏi khi tạo approval có `show: [diff]` và project bật Jev (F09 R10); kết quả chỉ vào payload hiển thị của thẻ duyệt (T-09-08) (R13, E9) | 2 |
-| `engine-host` | tạo `JevDecisionProvider` theo settings (profile, model ghim, tên biến khoá), đăng ký `decision-fake` cho test / dry-run, nối Decider vào runtime, đăng ký registrar handler | 2 |
+| điểm `approval.scope_drift` (`service-decisions`) | định nghĩa điểm + hàm hỏi; phần approval của F09 (`service-review`, chỗ gọi tuỳ chọn ở T-09-06) gọi qua cổng tuỳ chọn khi tạo approval có `show: [diff]` và project bật Jev (F09 R10), chưa nối → bỏ qua; kết quả chỉ vào payload hiển thị của thẻ duyệt (T-09-08) (R13, E9) | 2 |
+| `engine-host` | tạo `JevDecisionProvider` theo settings (profile, model ghim, tên biến khoá), đăng ký `decision-fake` cho test / dry-run vào registry lõi; nối bản cài `service-decisions` vào cổng `DecisionGateway` và các port (`DecisionLedger`, cài đặt, đọc bảng `decisions`, file state); gọi `registerDecisionsHandlers(router)` | 2 |
 | `apps/cli` | `aidev-cli decide eval <dataset.jsonl> --point <id>` (R20); chọn provider quyết định giả cho kịch bản headless | 2 |
-| `.dependency-cruiser.cjs` | kiểm tĩnh INV-15 (AC-14-10) và "chỉ thẻ duyệt đọc `scope_drift`" (AC-14-25) | 2 |
+| `.dependency-cruiser.cjs`, `scripts/size-check.ts`, `CODEOWNERS` | khung package `service-decisions` (quy tắc `services-dag`, trần theo ADR-014 §4, chủ) ở task đầu tiên chạm package; kiểm tĩnh INV-15 (AC-14-10) và "chỉ thẻ duyệt đọc `scope_drift`" (AC-14-25) | 2 |
 
 Ngoài phạm vi file này: thẻ quyết định trong dải bước / tab Sự kiện (F03 R11, AC-03-09); thẻ "Cần bạn" có thanh xác suất
 và dòng Jev trên thẻ duyệt (F09 R10, R11, AC-09-08, AC-09-09); Settings › Jev và bật Jev theo project (F12 R18–R21,
@@ -64,18 +66,32 @@ type DecisionOutcome =
   | { kind: 'escalate_human'; cause: EscalateCause; hints?: Record<string, number>; pendingId: string }
   | { kind: 'failed'; reason: 'decision_uncertain'; decisionId: string };
 
-// cổng trong StepContext — chữ ký ở T-14-01, nơi khai theo Q2-F06-2 của F06 (khung rỗng T-06-16); lõi nối bản thật
+// cổng trong StepContext — chữ ký ở T-14-01, nơi khai theo Q2-F06-2 của F06 (khung rỗng T-06-16). Lõi giữ khe
+// `StepContext.decide`; bản cài là điều phối của `service-decisions`, `engine-host` nối. Chưa nối → `escalate` cause
+// `disabled`. Phần approval của F09 gọi cùng cổng (tuỳ chọn) cho điểm `approval.scope_drift`.
 interface DecisionGateway {
   ask(req: DecisionAsk): Promise<DecisionOutcome>;
   /** Người chọn ở thẻ "Cần bạn" → bản ghi `source: human`, cùng transaction với kết quả input (INV-16). */
   recordHuman(pendingId: string, label: string): string;
 }
-// lõi gọi phần cài đặt qua cổng do engine-host nối (phương án B)
-interface DecisionSupport {
-  buildState(parts: StateParts, limits: StateLimits): { text: string; hash: string; truncated: boolean };
-  prepare(q: Question, pair?: [string, string]): { question: Question; questionHash: string; seed: number | null };
-  builtin(point: string): BuiltinPoint | undefined;   // { threshold, mode: 'active' | 'shadow', safeLabel }
+
+// lõi (kernel/decider + kernel/budget) — port lõi cấp cho `service-decisions`; chỉ phần cần transaction
+interface DecisionProviderRegistry { register(p: DecisionProvider): void; get(id: string): DecisionProvider | undefined }
+interface DecisionLedger {
+  /** Ghi một dòng `decisions` + event `decision_made` / `decision_escalated {cause}` vào transaction đang mở của kết quả
+   *  bước / tạo approval / `input.submit` (INV-16); không có transaction đang mở → lỗi lập trình. */
+  stage(rec: DecisionRecord): void;
+  /** Tăng `budget.decisions.calls` trước khi gọi provider (memo không tính); vượt → 'exhausted', không tăng (R19). */
+  reserve(sessionId: string): 'ok' | 'exhausted';
 }
+// DecisionRecord (contracts): id, sessionId, stepRunId?, point, questionHash, stateHash, statePath, model, source,
+// label, probabilities, cause?, error {code, status, requestId, message ≤ 200}?, usage {inputTokens, outputTokens}?
+// — `service-decisions` dựng, lõi chỉ ghi (`stage` cộng `usage.decision`).
+
+// service-decisions — phần cài đặt không cần transaction (nội bộ package)
+//   buildState(parts, limits) → { text, hash, truncated }; prepare(q, pair?) → { question, questionHash, seed };
+//   builtin(point) → { threshold, mode: 'active' | 'shadow', safeLabel }; createDecisionGateway(ports) → DecisionGateway;
+//   registerDecisionsHandlers(router) — `decisions.list`, `decisions.status`, `decision.test`.
 ```
 
 ## 3. Dữ liệu / migration
@@ -91,27 +107,29 @@ interface DecisionSupport {
 ## 4. Ngân sách LOC
 
 Ước lượng theo kích thước code Phase 0 / Phase 1 tương tự (`provider-registry.ts` 111 dòng, `budget` 88 dòng,
-`decision-jev/client.ts` 158 dòng):
+`decision-jev/client.ts` 158 dòng). Chia theo phương án C (ADR-014 §2):
 
-| Phần | Dòng | Phương án A (tất cả ở lõi) | Phương án B (đề xuất) |
-|---|---|---|---|
-| registry decision provider | ~50 | lõi | lõi |
-| cổng `DecisionGateway` + nối `StepContext.decide` | ~40 | lõi | lõi |
-| điều phối 02 §5b (bật / shadow / ngân sách / memo / gọi / resolve / `on_uncertain`) | ~150 | lõi | lõi |
-| ghi `decisions` + event + state file cùng transaction, memo, `recordHuman` | ~90 | lõi | lõi |
-| đếm `budget.decisions`, `usage.decision` | ~25 | lõi | lõi |
-| dựng state (che, ước token, cắt), xáo + `other`, thứ tự chuẩn, hash | ~150 | lõi | `service-decisions` |
-| bảng điểm built-in + điểm `scope_drift` | ~70 | lõi | `service-decisions` |
-| handler `decisions.list / status`, `decision.test`, lõi eval | ~160 | lõi | `service-decisions` |
-| **Thêm vào lõi `kernel`** | | **≈ 735** | **≈ 355** |
+| Phần | Dòng | Nơi |
+|---|---|---|
+| registry decision provider | ~40 | lõi `kernel/decider` |
+| cổng `DecisionGateway`: khe `StepContext.decide`, bản `disabled` khi chưa nối | ~20 | lõi `kernel/decider` |
+| `DecisionLedger.stage`: ghi `decisions` + event vào transaction đang mở | ~40 | lõi `kernel/decider` |
+| đếm `budget.decisions` (`reserve`), cộng `usage.decision` | ~20 | lõi `kernel/budget` |
+| dựng state (che, ước token, cắt), xáo + `other`, thứ tự chuẩn, hash | ~150 | `service-decisions` |
+| bảng điểm built-in + điểm `scope_drift` | ~70 | `service-decisions` |
+| điều phối 02 §5b (bật / ràng buộc nhóm / shadow / ngân sách / memo / gọi / resolve / `on_uncertain`) | ~150 | `service-decisions` |
+| dựng bản ghi, file state qua port, memo, `recordHuman` | ~85 | `service-decisions` |
+| handler `decisions.list / status`, `decision.test`, lõi eval | ~160 | `service-decisions` |
+| **Thêm vào lõi `kernel`** | **≈ 120** | |
+| **`@aidev/service-decisions` (mới)** | **≈ 615** | |
 
-- Lõi sau tách ≈ 3 452 / 4 000 (ADR-013 §4), chỗ trống ≈ 550 cho **mọi** feature Phase 2 (runner đầy đủ, approval,
-  guard script…). Phương án A một mình đã vượt chỗ trống; phương án B vẫn dùng khoảng 2/3. Vì vậy plan đề xuất "lõi chỉ
-  giữ port + điều phối" (ADR-013 §4) và ghi Q1-F14-1. Phương án C (lõi chỉ giữ cổng và lời gọi ghi trong transaction,
-  ≈ 120 dòng; điều phối cũng sang `service-decisions`) ghi trong câu hỏi để Owner so.
-- `service-decisions` (phương án B): ≈ 380 dòng; package mới cần trần bằng ADR (ADR-013 §4). Đề xuất trần 800.
-- `steps/decide`: ≈ 220 dòng (trần một step type 300, 01 §3.2). `decision-jev`: +≈ 60. `decision-testkit`: +≈ 80.
-  `apps/cli` (eval): ≈ 150. `engine-host`: ≈ 60.
+- **Lõi**: trần `@aidev/kernel` là **6 000** dòng, cố định (Owner, 2026-12-15, ADR-014 §1); tổng lõi dự kiến cuối
+  Phase 2 của mọi plan ≈ 5 100 (ADR-014 §3). F14 thêm ≈ 120 (T-14-15 ≈ 100, T-14-07 ≈ 20).
+- **`service-decisions`**: ≈ 615 dòng (T-14-04 ≈ 190, T-14-05 ≈ 150, T-14-06 ≈ 85, T-14-10 ≈ 30, T-14-11 ≈ 160 gồm lõi
+  eval). Trần đề xuất **900** theo ADR-014 §4 (≈ 68 %; trần package dịch vụ chờ Owner duyệt), thêm vào
+  `scripts/size-check.ts` trong PR tạo package (T-14-04).
+- Ngoài lõi và package mới: `steps/decide` ≈ 220 dòng (trần một step type 300, 01 §3.2); `decision-jev` +≈ 60;
+  `decision-testkit` +≈ 80; `apps/cli` (eval) ≈ 150; `engine-host` ≈ 60.
 
 ## 5. Test
 
@@ -120,10 +138,11 @@ interface DecisionSupport {
   (INV-15).
 - **Unit** dựng state: chuỗi `ghp_…`, `sk-…` đã che (AC-14-07); JA 70 000 ký tự cắt còn ≤ 28 000 token, EN 60 000 ký tự
   chỉ cắt theo ký tự (AC-14-22); xáo có seed (AC-14-14); cặp (A, B) / (B, A) cùng request (AC-14-23).
-- **Lõi** (Decider + store tạm + `decision-fake`): ngưỡng, `other`, `noul` (AC-14-01…03, AC-14-24), thiếu khoá
-  (AC-14-04), Decider không gọi lại (AC-14-05), `decisions: off` → 0 lần gọi provider (AC-14-06), memo khi resume
-  (AC-14-08), một dòng `decisions` + event cùng transaction (AC-14-11), lần gọi thứ 51 (AC-14-16). Tên test chứa
-  `INV-16`, `INV-17`.
+- **Điều phối** (`service-decisions` + lõi thật + store tạm + `decision-fake`): ngưỡng, `other`, `noul` (AC-14-01…03,
+  AC-14-24), thiếu khoá (AC-14-04), Decider không gọi lại (AC-14-05), `decisions: off` → 0 lần gọi provider (AC-14-06),
+  memo khi resume (AC-14-08), lần gọi thứ 51 (AC-14-16). Tên test chứa `INV-17`.
+- **Lõi** (`kernel/decider`, store tạm): `stage` ghi một dòng `decisions` + event cùng transaction với kết quả bước, rollback
+  thì không còn dòng nào, gọi ngoài transaction → lỗi (AC-14-11); cổng chưa nối → `disabled`. Tên test chứa `INV-16`.
 - **Step** `decide`: bộ test contract step type (abort, timeout, output đúng schema); `threshold: 0.5` → lỗi validate
   (AC-14-09).
 - **Kiểm tĩnh**: luật dependency-cruiser + test quét tham chiếu (AC-14-10, AC-14-25), tên test chứa `INV-15`.
@@ -136,11 +155,15 @@ interface DecisionSupport {
 
 ## 6. Rủi ro
 
-- Lõi chật (§4): nếu Owner chọn A, tổng dự kiến của các plan Phase 2 gần như chắc vượt 4 000.
+- Lõi vượt trần: F14 chỉ thêm ≈ 120 dòng vào lõi; tổng dự kiến cuối Phase 2 ≈ 5 100 / 6 000 (ADR-014 §3), dưới mức cảnh
+  báo 5 400. Phần còn lại nằm ở `service-decisions` (≈ 615 / 900 đề xuất).
+- Ranh giới lõi / dịch vụ: điều phối ở `service-decisions` mà INV-16 cần ghi cùng transaction với kết quả bước. Cách giữ:
+  dịch vụ không ghi store, chỉ đưa `DecisionRecord` cho `DecisionLedger.stage` của lõi; test lõi ép gọi ngoài transaction
+  → lỗi. Đọc cài đặt / ràng buộc nhóm / bảng `decisions` qua port của `engine-host` (dịch vụ không import `adapters`).
 - `scope_drift` bị injection lái (E9): kiểm tĩnh AC-14-25 là cổng; kết quả chỉ vào payload hiển thị, không vào `when`,
   policy hay điểm khác.
 - Dữ liệu rời máy (INV-17): mặc định off; thứ tự kiểm "bật? → ràng buộc nhóm → shadow → ngân sách" đặt trước mọi lần dựng
-  state, test bằng mock mạng ở cả lõi lẫn kịch bản CLI.
+  state, test bằng mock mạng ở cả `service-decisions` lẫn kịch bản CLI.
 - `aimlapi` vẫn `verified: false` (ADR-010): Phase 2 chỉ chạy thật với `typesafe`; `aimlapi` chỉ có test fixture tài liệu.
 - AC-14-23 nêu `review.same_finding` (điểm Phase 3): Phase 2 cài thứ tự chuẩn chung cho mọi câu hỏi cặp và khai bảng
   điểm built-in đủ hằng số (gồm `review.same_finding`, `shadow`, chưa có nơi gọi) để test; nơi gọi thật do F07 Phase 3.
@@ -149,13 +172,16 @@ interface DecisionSupport {
 
 ## 7. Câu hỏi mở cho Owner
 
-- **Q1-F14-1** — Đặt Decider thế nào trong lõi (ADR-013 §4)? A: tất cả ở lõi (≈ 735 dòng thêm vào lõi). B (đề xuất): lõi
-  giữ registry + cổng + điều phối + ghi transaction (≈ 355), phần cài đặt sang package mới `@aidev/service-decisions`
-  (≈ 380, trần đề xuất 800, cần ADR). C: lõi chỉ giữ cổng + lời gọi ghi trong transaction (≈ 120), điều phối cũng sang
-  `service-decisions`. B và C cần phiên spec soạn ADR thêm trần package mới; phụ thuộc được phép của `service-decisions`
-  đề xuất: chỉ `contracts`, `kernel`.
-- **Q1-F14-2** — `decisions.list` là read model: đặt handler ở `service-views` (mức 1, ADR-013 §2) hay cùng
-  `service-decisions` (mức 2)? Đề xuất: cùng `service-decisions` để một chỗ biết bảng `decisions`, chấp nhận mức 2.
-- **Q1-F14-3** — Chỗ gọi `approval.scope_drift` lúc tạo approval nằm trong phần approval của lõi (F09, luồng D). F14 chỉ
-  cung cấp định nghĩa điểm + hàm hỏi; F09 gọi và đưa kết quả vào payload thẻ. Owner xác nhận cách chia này (task F14
-  phụ thuộc T-09-02, T-09-08)?
+- **Q1-F14-1** — Đã chốt (Owner, 2026-12-15, ADR-014): phương án C. Lõi chỉ giữ registry decision provider, cổng
+  `DecisionGateway`, lời gọi ghi `decisions` + event + state trong transaction và đếm `budget.decisions` (≈ 120 dòng); điều
+  phối 02 §5b và mọi phần không cần transaction ở package mới `@aidev/service-decisions` (mức 2, ≈ 615 dòng, trần đề xuất
+  900 ở ADR-014 §4). Phụ thuộc được phép: chỉ `contracts`, `kernel`.
+- **Q1-F14-2** — Đã chốt (Owner, 2026-12-15, ADR-014): `decisions.list` đặt cùng `service-decisions` (một chỗ biết bảng
+  `decisions`, mức 2), không ở `service-views`.
+- **Q1-F14-3** — Đã chốt theo ranh giới ADR-014 §2 (phần approval của F09 sang `service-review`): F14 cung cấp định nghĩa
+  điểm `approval.scope_drift` + hàm hỏi trong `service-decisions`; phần approval của F09 gọi qua cổng `DecisionGateway`
+  tuỳ chọn (chỗ gọi tuỳ chọn đã có ở T-09-06, chưa nối thì bỏ qua) và đưa kết quả vào payload thẻ; T-14-10 nối, phụ thuộc
+  T-09-06.
+
+Không còn câu hỏi mở của F14 về ngân sách lõi hay nơi đặt. Trần `service-decisions` (900) theo ADR-014 §4 còn chờ Owner
+duyệt cùng ADR.

@@ -4,7 +4,8 @@
 
 F09 thuộc trọn Phase 2 (spec không có dòng "Theo phase"): R1–R14 và AC-09-01 … AC-09-13
 ([spec §7](spec.md#7-tiêu-chí-chấp-nhận)); riêng AC-09-13 / R14 phụ thuộc phần ghi memory của F15 vốn ở Phase 3 (Q-F09-3).
-Luồng **D** (kế hoạch Phase 2 §6): step `approval`, `input`, phần approval của lõi, phía engine của hàng "Cần bạn". UI màn
+Luồng **D** (kế hoạch Phase 2 §6): step `approval`, `input`, cổng approval của lõi, package `@aidev/service-review`
+(ADR-014 §2, phương án b của Q-F09-1), phía engine của hàng "Cần bạn". UI màn
 Cần bạn, badge, phím `Ctrl+Shift+N` là F16 (T-16-20, T-16-23); lọc "Cần tôi" là F01 R7. Thẻ duyệt và form `input` (component dùng
 chung cho F03 và màn Cần bạn) đặt trong F09, luồng U1 (trên engine giả). INV giao cho F09: INV-10; liên quan INV-05,
 INV-15, INV-18.
@@ -14,12 +15,15 @@ INV-15, INV-18.
 | Module | Việc | Mức dự kiến |
 |---|---|---|
 | `contracts` (N-b) | `with` của `approval` (`title`, `show: [plan, diff, checks, memory]`, `on_changes?`, `expires_in?`) và `input` (`question`, `schema`); `when` của bước `approval` chỉ tham chiếu `params.*` (R5); schema form + `validateInputValues` thuần; payload theo loại approval (`plan`, `changes`, `policy_override`, `input`, `decision`, `memory_proposal`); command `approval.decide`, `input.submit` (dạng approval, Q-F09-2), `finding.dismiss` (lý do ≥ 10), `finding.reopen`; `approvals.pending` đủ trường; payload event `approval_requested`, `approval_decided`, `policy_override`, `finding_dismissed`, `finding_reopened` | 2 |
-| `kernel/human/` (lõi) | `HumanGateway`: `requestApproval` / `requestInput` (bản ghi `approvals(pending)` + event + session `waiting(approval\|input)` cùng transaction, nhả slot — INV-05); `approval.decide`, `input.submit` (approval), `finding.dismiss` / `reopen` (chỉ đăng ký ở router IPC — INV-10); áp quyết định vào step run đang chờ khi session chạy lại (passed / `goto on_changes` cause `request_changes` / `failed`); hết hạn (hẹn giờ + quét lúc `recover()`); đẩy topic `approvals` | 2 |
+| `kernel/human/` (lõi) | Chỉ cổng: `HumanGateway` (`requestApproval` / `requestInput` / `outcome`, gọi port `ReviewPort` của `service-review`); một hàm áp `applyHuman` chạy phần ghi do dịch vụ đưa vào (`approvals`, `findings`) + event + chuyển state session (`waiting(approval\|input)` nhả slot — INV-05; `waiting → queued`; `failed`) trong **một** transaction (INV-03, INV-18), phần ghi báo `conflict` → rollback; áp quyết định vào step run đang chờ khi session chạy lại (passed / `goto on_changes` cause `request_changes` / `failed`); đẩy topic `approvals` | 2 |
+| `services/review` (`@aidev/service-review`, mới — ADR-014 §2) | Tạo / đọc bản ghi `approvals` (`expiresAt` trong payload, cờ thông báo OS — R1); `approval.decide`, `input.submit` (approval) với kiểm theo loại (comment, lý do override, `validateInputValues`, loại `decision` chuyển Decider); hết hạn (hẹn giờ + quét sau `recover()`); `finding.dismiss` / `reopen` (dùng vòng đời finding của F06 ở cùng package, T-06-12); `registerReviewHandlers(router)` chỉ đăng ký ở router IPC (INV-10). Mọi phần ghi đi qua hàm áp của lõi | 2 |
+| `engine-host` | Nối `ReviewPort` vào `HumanGateway`; gọi quét hết hạn của `service-review` sau `recover()` của lõi và lúc khởi động | 2 |
 | `steps/approval`, `steps/input` | dựng payload theo `show`, chỗ gọi tuỳ chọn `scope_drift` khi có `diff` (R10, chỉ hiển thị — INV-15); chưa có Decider thì bỏ qua, nên luồng D không chờ sóng 2b, lấy trạng thái base qua `ctx.git.baseStatus` (R13, F10 R5b), `expires_in`; `input`: form từ `schema`; output sau khi trả lời | 1 |
 | `services/views` | query `approvals.pending({cursor})`: cũ nhất trước (F16 R13), tên session, thời điểm tạo, hết hạn (R7) | 1 |
 | `apps/ui` (component chung) | thẻ duyệt (§5 của spec): khối plan / diff / checks / memory, dòng Jev, dòng base, bảng vi phạm policy, nhận xét, Duyệt / Yêu cầu sửa / Từ chối / Override, phím `A` / `C` / `R` chỉ khi thẻ đang focus; form `input`; thẻ quyết định lên người (R11); hộp Bỏ qua / Mở lại finding (R12); namespace i18n `f09` | 1 |
 
-Phụ thuộc: runner `when` / `goto` / `loop_counters` (T-06-11), vòng đời finding (T-06-12), migration 003 bảng `approvals`
+Phụ thuộc: runner `when` / `goto` / `loop_counters` (T-06-11), vòng đời finding ở `service-review` (T-06-12; task nào
+đến trước theo luồng tạo khung package), migration 003 bảng `approvals`
 (T-06-08); Decider + điểm `approval.scope_drift` (T-14-10, nối vào chỗ gọi tuỳ chọn của T-09-06 ở sóng 2b, kèm test AC-09-09); bước `decide` với
 `on_uncertain: human` tạo approval loại `decision` và ghi `decisions` `source: human` khi trả lời
 (T-14-06, T-14-08); thông báo OS ở main process từ event
@@ -36,6 +40,17 @@ interface HumanGateway {
   /** Khi step chạy lại sau waiting: quyết định đã ghi (hoặc null nếu chưa có). */
   outcome(token: string): HumanOutcome | null;
 }
+/** Phần ghi do service-review dựng; chạy trong transaction của lõi. 'conflict' → rollback, lỗi `conflict` (R9). */
+type ReviewWrite = (db: Db, emit: Emit) => 'ok' | 'conflict';
+// kernel/human (lõi) — hàm áp duy nhất cho quyết định / finding của người dùng: một transaction (INV-03, INV-18)
+function applyHuman(req: { sessionId: string; write: ReviewWrite;
+                           session?: 'waiting_approval' | 'waiting_input' | 'queued' | { failed: StepRunReason } }): void;
+
+// services/review — engine-host nối vào HumanGateway (lõi không import package dịch vụ)
+interface ReviewPort {
+  newApproval(at: { sessionId: string; stepRunId: string }, req: ApprovalRequest): { approvalId: string; write: ReviewWrite };
+  outcome(approvalId: string): HumanOutcome | null;
+}
 type HumanOutcome =
   | { decision: 'approve' } | { decision: 'override'; reason: string }
   | { decision: 'request_changes'; comment: string } | { decision: 'reject'; comment: string }
@@ -47,8 +62,8 @@ type HumanOutcome =
 'finding.dismiss': { findingId; reason: string /* ≥ 10 ký tự */ }   'finding.reopen': { findingId }
 ```
 
-Quyết định đồng thời: kernel kiểm `approvals.state = 'pending'` trong cùng transaction với `UPDATE`; bản ghi đã quyết định →
-`conflict` (R9, AC-09-05). `request_changes` → runner nhảy về `on_changes` với cause `request_changes`, comment vào
+Quyết định đồng thời: `service-review` dựng `UPDATE approvals … WHERE state = 'pending'`, chạy trong transaction của
+`applyHuman`; không dòng nào đổi → `conflict`, rollback cả event lẫn chuyển state (R9, AC-09-05). `request_changes` → runner nhảy về `on_changes` với cause `request_changes`, comment vào
 `ctx.feedback` của bước đích, đếm `max_attempts` (mặc định 3) trong `loop_counters`, tăng `iteration` (02 §2.3).
 
 ## 3. Dữ liệu / migration
@@ -60,21 +75,25 @@ Quyết định đồng thời: kernel kiểm `approvals.state = 'pending'` tron
   `{kind, decision, comment, actor: 'user'}`, `policy_override`, `finding_dismissed`, `finding_reopened`; hết hạn ghi qua
   `session_state` với `stateReason = approval_expired`.
 
-## 4. Ngân sách LOC
+## 4. Ngân sách LOC (ADR-013 §4, ADR-014)
 
-- **Lõi `kernel`: khoảng 420 dòng** — `HumanGateway` + bản ghi approval (≈ 90), `approval.decide` / `input.submit` + kiểm
-  theo loại + transaction (≈ 160), áp quyết định khi session chạy lại (≈ 60), hết hạn (≈ 50), `finding.dismiss` / `reopen`
-  (≈ 50, dùng hàm vòng đời của T-06-12), topic `approvals` (≈ 10). Đã dời ra ngoài lõi: dựng payload, gọi Jev, trạng thái
-  base (vào `steps`), kiểm giá trị form (`contracts`), truy vấn `approvals.pending` (`service-views`).
-- **Tổng dự kiến vào lõi của ba plan luồng B / C / D: khoảng 740 dòng** (F08 ≈ 90, F09 ≈ 420, F10 ≈ 230), chưa tính
-  runner Phase 2 (F06) và Decider (F14). Chỗ trống theo ADR-013 §4 khoảng 550 dòng → cần quyết định ở bước plan (Q-F09-1).
+- **Lõi `kernel`: khoảng 180 dòng** (trước ADR-014 là ≈ 420) — `HumanGateway` + port `ReviewPort` + topic `approvals`
+  (≈ 60), hàm áp `applyHuman` một transaction (phần ghi, event, chuyển state, nhả slot, rollback khi `conflict`) (≈ 70),
+  áp quyết định khi session chạy lại (≈ 50). Trần lõi 6 000 cố định (ADR-014 §1); tổng dự kiến cuối Phase 2 của mọi plan
+  ≈ 5 100 (ADR-014 §3, đã tính F09 ≈ 180).
+- **`service-review` (mới): khoảng 240 dòng của F09** — tạo / đọc approval (≈ 60), `approval.decide` / `input.submit` +
+  kiểm theo loại (≈ 90), hết hạn (≈ 50), `finding.dismiss` / `reopen` (≈ 40). Cả package ≈ 420 cùng vòng đời finding của
+  F06 (≈ 160) và khung / port (≈ 20); trần đề xuất 600 (ADR-014 §4, chờ Owner duyệt).
+- Ngoài lõi và `service-review`: dựng payload, gọi Jev, trạng thái base (`steps`), kiểm giá trị form (`contracts`), truy
+  vấn `approvals.pending` (`service-views`).
 - `steps`: `approval` ≈ 180, `input` ≈ 80. `service-views`: ≈ 60. `apps/ui`: thẻ duyệt và form tách component ≤ 250 dòng.
 
 ## 5. Test
 
-- Unit lõi: chuyển `waiting → queued` khi quyết định, `conflict` khi quyết định lần hai, comment bắt buộc, lý do
-  override / bỏ qua ≥ 10 ký tự, hết hạn (đồng hồ giả) → `failed: approval_expired` resumable từ bước approval, quét khi
-  `recover()`.
+- Unit lõi (`ReviewPort` giả): `applyHuman` chuyển `waiting → queued`, phần ghi báo `conflict` → rollback cả event và
+  state, nhả slot khi `waiting`, áp `request_changes` / `reject` / `submit` khi session chạy lại.
+- Unit `service-review`: `conflict` khi quyết định lần hai, comment bắt buộc, lý do override / bỏ qua ≥ 10 ký tự, hết hạn
+  (đồng hồ giả) → `failed: approval_expired` resumable từ bước approval, quét sau `recover()`.
 - Kịch bản engine (`provider-fake`): AC-09-01 (slot giảm, session trong hàng đợi chạy), AC-09-02 (prompt bước `on_changes`
   chứa comment), AC-09-03 (worktree giữ nguyên), AC-09-05, AC-09-06 (`{{steps.ask.output.scope}}`), AC-09-08 / 09 với
   `decision-fake` (đếm request: không có khi tắt Jev), AC-09-10, AC-09-12 (base tiến 2 commit, xung đột `a.ts`).
@@ -89,7 +108,8 @@ Quyết định đồng thời: kernel kiểm `approvals.state = 'pending'` tron
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| Lõi vượt trần 4 000 | Q-F09-1; phần không cần transaction với state đã dời ra `steps` / `contracts` / `service-views` |
+| Lõi gần trần 6 000 (≈ 5 100 cuối Phase 2, ADR-014 §3) | Q-F09-1 đã chốt: lõi chỉ giữ cổng + hàm áp (≈ 180); cài đặt ở `service-review`, phần không cần transaction ở `steps` / `contracts` / `service-views` |
+| Phần ghi của `service-review` chạy ngoài transaction của lõi | Mọi ghi `approvals` / `findings` đi qua `applyHuman` (kiểu `ReviewWrite`); test lõi kiểm rollback khi phần ghi báo `conflict` hoặc ném lỗi |
 | Agent đổi được quyết định qua `when` dùng output bước trước | Validate: `when` của `approval` chỉ `params.*` (R5); `policy` không có `when` |
 | Kết quả Jev lái quyết định (INV-15) | `scope_drift` chỉ nằm trong payload hiển thị; test tĩnh F14 AC-14-25 cấm module khác đọc |
 | Hai cửa sổ cùng quyết định | Kiểm `pending` trong transaction, test song song (AC-09-05) |
@@ -97,12 +117,10 @@ Quyết định đồng thời: kernel kiểm `approvals.state = 'pending'` tron
 
 ## 7. Câu hỏi mở cho Owner
 
-- **Q-F09-1** — Ngân sách lõi: ba plan F08 / F09 / F10 dự kiến thêm khoảng 740 dòng vào lõi (F09 ≈ 420), vượt chỗ trống
-  ≈ 550 của ADR-013 §4 trước cả runner F06 và Decider F14. Phương án: (a) ADR nâng trần lõi; (b) package dịch vụ mới
-  (ví dụ `@aidev/service-human`, cần trần theo ADR-013 §4 — ADR mới) giữ bảng `approvals`, kiểm theo loại, hết hạn,
-  `finding.dismiss` / `reopen`; lõi chỉ giữ cổng `HumanGateway` + một hàm áp quyết định (ghi state + event + phần ghi do dịch
-  vụ đưa vào trong **một** transaction, INV-03), còn khoảng 180 dòng; (c) giữ approval trong lõi như kế hoạch §5 và cắt chỗ
-  khác. Plan này viết theo (c); các task lõi (T-09-02 … T-09-05) chờ câu trả lời.
+- **Q-F09-1** — Đã chốt (Owner, 2026-12-15, ADR-014): trần lõi 6 000 cố định **và** phương án (b) — package
+  `@aidev/service-review` (mức 2, dùng chung với vòng đời finding của F06) giữ bảng `approvals` (tạo / đọc), kiểm theo loại,
+  hết hạn, `finding.dismiss` / `reopen`; lõi chỉ giữ cổng `HumanGateway` + hàm áp `applyHuman` (≈ 180 dòng). Task lõi:
+  T-09-02; task `service-review`: T-09-03, T-09-04, T-09-05.
 - **Q-F09-2** — `input.submit` Phase 1 là `{sessionId, text}` (chat, F04, đã có trong `contracts`); F09 §6 và 02 §11 ghi
   `input.submit({approvalId, values})`. Đề xuất: hợp (union) hai dạng `.strict()`, giữ nguyên dạng chat. Hay tách command
   riêng cho approval?

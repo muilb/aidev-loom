@@ -20,7 +20,8 @@ buộc nhóm (R2c); phần F02: tuỳ chọn "base local" (R7); phần F03: head
 | `contracts` (N-b) | `WorkspaceInfo` (= `sessions.workspace_json`, F10 §6), `BaseStatus`, mở rộng `Workspace` (fetch / resolve base, tên branch, commit có danh tính + trailer, base status, PR, dọn dẹp), lý do `WorkspaceErrorReason` mới; `with` của `git.commit` (`message`) và `git.pr` (rỗng, `.strict()`); output `git.commit` (`{sha, empty}`) / `git.pr` (`{kind, url?, pushedSha, baseStatus?}`); payload event `workspace_created`, `pushed`, `pr_created`, `base_conflict`; `session.fork` (nếu chưa có); API dọn dẹp (Q-F10-2) | 2 |
 | `adapters/git` | tên branch + namespace + chống trùng (R1); fetch base có gộp 60 s, timeout 120 s, trong khoá repo (R1c); worktree đủ (R1, R1d, R1e: LFS bắt buộc, submodule có timeout, `realpath.native` R10); commit (R4: danh tính, trailer, `--no-verify`, `baseSha` là tổ tiên HEAD); push + PR (R5, R6, R7: chỉ `refs/heads/aidev/<user>/`, không force, non-ff → lỗi kèm gợi ý, `gh` / compare / local); `merge-tree` base status (R5b); dọn worktree / branch remote trong namespace (R9) | 1 |
 | `kernel` (lõi) | vòng đời workspace: tạo worktree khi session `running` lần đầu, ghi `workspace_json` + event `workspace_created` cùng transaction; gọi cổng tiền kiểm khi tạo session; `GitGateway` trong `StepContext` (commit kèm agent đã ghi file, dữ liệu mục nguồn gốc PR, base status); `session.fork` (R8) | 2 |
-| `services/project` | tiền kiểm F10 khi tạo session, bổ sung cho cổng tạo session của F12 (danh tính do cổng đó kiểm): namespace, `git lfs`, base / fetch → `config_error` / `workspace_error`; gọi lại tin cậy (F12 R2b) sau mỗi lần fetch; lệnh dọn worktree / branch remote (R9) | 2 |
+| `services/project` | tiền kiểm F10 khi tạo session, bổ sung cho cổng tạo session của F12 (danh tính do cổng đó kiểm): namespace, `git lfs`, base / fetch → `config_error` / `workspace_error`; cấu hình `.aidev/` (nếu cần) đọc qua `service-config`; sau mỗi lần fetch gọi tin cậy lại của `service-config`; lệnh dọn worktree / branch remote (R9) | 2 |
+| `services/config` (`@aidev/service-config`, ADR-014 §2) | tin cậy lại sau fetch (F12 R2b): so lại tập lệnh `.aidev/` của bản nhóm mới bằng phép so của T-12-15 → `needs_retrust`. F10 không thêm code ở đây, chỉ gọi; `service-project` phụ thuộc `service-config` | — (chỉ gọi) |
 | `steps/git-commit`, `steps/git-pr` | message theo template, `head_before` / `head_after`; `git.pr`: HEAD == `checkedSha` (INV-06), base status + event `base_conflict` + mục "Xung đột với base", mục nguồn gốc (R6), push đúng sha + PR | 1 |
 | `engine-host` | nối adapter (`RepoMutex` dùng chung, `gh` resolve tuyệt đối, thư mục `<AIDEV_HOME>/worktrees/`) vào runtime | 2 |
 
@@ -72,10 +73,11 @@ interface GitGateway {
 ## 4. Ngân sách LOC
 
 - **Lõi `kernel`: khoảng 230 dòng** — vòng đời workspace + gọi tiền kiểm (≈ 90), `GitGateway` (commit, nguồn gốc PR, base
-  status; ≈ 90), `session.fork` (≈ 50). Tiền kiểm và dọn dẹp đặt ở `service-project`, fetch / gộp fetch ở adapter để giảm phần
-  lõi. Tổng của F08 + F09 + F10 xem Q-F09-1.
-- `service-project`: khoảng 150 dòng (tiền kiểm 60, gọi lại tin cậy sau fetch 10, dọn dẹp 80) — cộng phần F08 và F12 Phase 2,
-  xem rủi ro trần 1 200.
+  status; ≈ 90), `session.fork` (≈ 50). Lõi chỉ giữ phần cần transaction / `StepContext`; tiền kiểm và dọn dẹp ở `service-project`,
+  fetch / gộp fetch ở adapter. Trần lõi 6 000 dòng cố định (ADR-014 §1); 230 dòng này đã nằm trong tổng lõi cuối Phase 2 dự kiến
+  ~5 100 (ADR-014 §3).
+- `service-project`: khoảng 150 dòng (tiền kiểm 60, gọi tin cậy lại của `service-config` sau fetch 10, dọn dẹp 80).
+- `service-config`: 0 dòng của F10 (phép so tin cậy lại là của F12 T-12-15 / F08 T-08-12).
 - `adapters/git`: khoảng 900 dòng mới, chia file ≤ 400 dòng (`branch.ts`, `fetch.ts`, `commit.ts`, `push.ts`, `pr.ts`,
   `base-status.ts`, `cleanup.ts`).
 - `steps`: `git.commit` ≈ 60, `git.pr` ≈ 200.
@@ -103,7 +105,7 @@ interface GitGateway {
 | `gh` khác phiên bản / chưa đăng nhập | Chỉ dùng `gh pr create`, `gh label list`, `gh api user`; lỗi → compare link, không fail PR |
 | Push nhầm branch người khác | Kiểm namespace trong adapter (R7), test gọi trực tiếp (AC-10-07, 14); không bao giờ force |
 | LFS im lặng không đẩy | Thứ tự `lfs push` trước ref (ADR-006), test clone mới lấy nội dung thật (AC-10-17) |
-| `service-project` chạm trần 1 200 cùng F08, F12 | Phiên điều phối cộng dự kiến; dọn dẹp có thể dời sang `engine-host` nếu vượt |
+| `service-project` gần trần cùng F12 | Đọc `.aidev/` đã sang `service-config` (ADR-014 §2); `service-project` dự kiến ~1 130 / trần đề xuất 1 600 (ADR-014 §4, chờ Owner duyệt). Phiên điều phối cộng dự kiến; dọn dẹp có thể dời sang `engine-host` nếu vượt |
 
 ## 7. Câu hỏi mở cho Owner
 

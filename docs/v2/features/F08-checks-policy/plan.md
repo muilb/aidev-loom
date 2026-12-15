@@ -22,8 +22,9 @@ cấu hình (02 §3.9, §8.2); phiên bản schema của `checks.yaml` / `policy
 | `steps/check` | R1, R1c (cổng tin cậy từng lệnh), R2, R3, R3b (chỉ báo finding; kernel đổi trạng thái — 02 §3.7), R4, R5 (cache trong engine) | 1 |
 | `steps/policy` | quy tắc v1 (R9) thuần trên dữ liệu diff; bước `policy`: R8, R10, R11, approval `policy_override` qua `ctx.human` (F09) | 2 (đường dẫn có `policy`) |
 | `kernel` (lõi) | tự chèn `policy` ngay trước mỗi `git.pr` khi dựng snapshot (INV-08, AC-08-09); `git.pr` chỉ nhận `checkedSha` từ step run `policy` passed / override ngay trước (INV-08); ghi `step_runs.checked_sha`; snapshot mang policy đã hợp + tập lệnh đã tin cậy (INV-04, INV-21); tạo session gọi cổng cấu hình (R6) | 2 |
-| `services/project` (`@aidev/service-project`) | INV-21 phía engine: `assertCommandsTrusted(projectId, commands)` theo nội dung từng lệnh; đọc `checks.yaml` / `policy.yaml` ở commit cấu hình + bản nhóm, kiểm major (02 §3.9b), hợp policy; `project.checks`; `project.selfTestChecks` (R7) | 2 |
-| `engine-host` | nối `CheckRunner` (cache dùng chung `<AIDEV_HOME>/cache/<projectId>/`), cổng cấu hình / tin cậy của `service-project` vào runtime | 2 |
+| `services/config` (`@aidev/service-config`, mới theo ADR-014 §2) | đọc `checks.yaml` / `policy.yaml` ở commit cấu hình + bản nhóm `origin/<base>` (đọc git qua port do `engine-host` nối — `service-config` không import `adapters`), kiểm major (02 §3.9b), hợp policy; R6; query `project.checks`; INV-21 phía engine lúc chạy: `assertCommandsTrusted(projectId, commands)` theo nội dung từng lệnh, dùng phép so tin cậy của F12 (T-12-15) | 2 |
+| `services/project` (`@aidev/service-project`) | `project.selfTestChecks` (R7): điều phối worktree tạm + `CheckRunner`; đọc `checks.yaml` và kiểm tin cậy ở HEAD qua `service-config` (`service-project` phụ thuộc `service-config`, ADR-014 §2). Self-test ở lại đây vì nó chạy lệnh trong worktree, không chỉ đọc cấu hình | 2 |
+| `engine-host` | nối `CheckRunner` (cache dùng chung `<AIDEV_HOME>/cache/<projectId>/`), port đọc git của `service-config` (cài bằng `adapters/git`, T-10-03), cổng cấu hình / tin cậy của `service-config` vào runtime | 2 |
 
 Dùng chung của luồng A (F06): vòng đời finding + `step_run_feedback` (T-06-12), `goto` / `loop_counters` / `on_fail.feedback`
 (T-06-11), snapshot (T-06-13), khung đăng ký step type (T-06-09), validate khung chung (T-06-10). Cổng tin cậy cũng dùng cho cổng tạo session của F12 (T-12-18).
@@ -52,7 +53,8 @@ interface PolicyViolation { rule: PolicyRule; file: string | null; detail: strin
 interface PolicyStepOutput { checkedSha: string; violations: PolicyViolation[]; overridden: boolean }
 function mergePolicy(base: PolicyFile, ...adds: PolicyFile[]): PolicyFile   // mặc định ∪ nhóm ∪ commit cấu hình
 
-// service-project — cổng do engine-host nối vào runtime
+// service-config — cổng do engine-host nối vào runtime (ADR-014 §2)
+interface ConfigGitPort { show(projectId: string, sha: string, path: string): Promise<string | null>; teamSha(projectId: string): Promise<string | null> }  // engine-host cài bằng adapters/git
 interface ProjectConfigPort {
   checks(projectId: string, configSha: string): Promise<ChecksFile | null>;                  // major lạ → null + lý do (02 §3.9b)
   policy(projectId: string, configSha: string, teamSha: string | null): Promise<PolicyFile>;  // major lạ → config_error
@@ -78,10 +80,13 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
 ## 4. Ngân sách LOC
 
 - **Lõi `kernel`: khoảng 90 dòng** — chèn `policy` trước `git.pr` khi resolve (≈ 25), cổng INV-08 cho `git.pr` (≈ 30), ghi
-  `checked_sha` + trường snapshot (≈ 15), móc kiểm cấu hình / tin cậy khi tạo session (≈ 20; nếu gộp vào luồng tạo session của F02 thì tính ở plan F02). Tổng của F08 + F09 + F10 xem
-  Q-F09-1.
-- `service-project`: khoảng 250 dòng (cổng tin cậy 60, đọc + kiểm major + hợp policy 110, `project.checks` 30, self-test 50).
-  Cộng phần F12 Phase 2 (R2b, R2c) và F10 (dọn dẹp) có thể chạm trần 1 200 (§6).
+  `checked_sha` + trường snapshot (≈ 15), móc kiểm cấu hình / tin cậy khi tạo session (≈ 20; nếu gộp vào luồng tạo session của F02 thì tính ở plan F02).
+  Trần lõi 6 000 dòng cố định (ADR-014 §1); 90 dòng này đã nằm trong tổng lõi cuối Phase 2 dự kiến ~5 100 (ADR-014 §3).
+- `service-config` (package mới): khoảng 200 dòng (cổng tin cậy lúc chạy 60, đọc + kiểm major + hợp policy 110, `project.checks`
+  30), chưa tính khung package (`index.ts`, `register…Handlers`) nếu T-08-06 tạo. Trần đề xuất 1 100 (ADR-014 §4, chờ Owner
+  duyệt), cùng phần F12 (R2b, R2c, vai trò) và plugin snapshot (F06).
+- `service-project`: khoảng 50 dòng (self-test). Phần đọc `.aidev/` không còn ở đây (ADR-014 §4: `service-project` dự kiến
+  ~1 130, trần đề xuất 1 600).
 - `adapters/process`: khoảng 380 dòng (check runner 300, khoá `exclusive` 80). `adapters/git`: khoảng 120 dòng.
 - `steps`: `check` ≈ 230, `policy` ≈ 280 (quy tắc 200 + bước 80) — dưới trần 300 dòng / step type (01 §3.2) nhờ tách
   `rules.ts`.
@@ -107,8 +112,8 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
 | Heuristic `tests.*` báo sai | Nhãn "có thể sai" trên vi phạm (`heuristic: true`); chỉ dẫn tới approval, không tự fail |
 | `pyproject.toml#tool.pytest` cần parse TOML | So văn bản các bảng `[tool.pytest…]` (không thêm dependency); ghi rõ giới hạn trong code |
 | Glob cho `protected_paths` / `executables` | Dùng `picomatch` (đã có trong lockfile qua dependency gián tiếp) — xin thêm dependency trực tiếp ở T-06-09 |
-| Lõi không còn chỗ (ADR-013 §4) | Phần cài đặt ở `steps` / `service-project` / adapter; lõi chỉ giữ chèn bước + cổng INV-08 (Q-F09-1) |
-| `service-project` chạm trần 1 200 cùng F12 Phase 2 | Phiên điều phối cộng dự kiến của F08 + F10 + F12; nếu vượt thì dời self-test sang `engine-host` hoặc ADR |
+| Lõi vượt trần 6 000 (ADR-014) | F08 chỉ thêm ~90 dòng lõi (chèn bước, cổng INV-08, trường snapshot); phần cài đặt ở `steps` / `service-config` / adapter. Phiên điều phối giữ tổng dự kiến (~5 100, ADR-014 §3) |
+| Ranh giới `service-config` / `service-project` lệch với task F12 (nhóm UI) | Theo bảng ADR-014 §2: đọc `.aidev/` và tin cậy lệnh ở `service-config`, self-test và cổng tạo session (T-12-18) ở `service-project`; phiên điều phối đối chiếu khi chuyển task (T-12-15, T-12-16, T-12-17) |
 | Khoá `exclusive` chỉ trong bộ nhớ | Đúng spec (R2b: crash engine mất cùng lease); test huỷ khi đang chờ |
 | Check chạy lệnh tuỳ ý trên máy dev | INV-21 kiểm ở ba chỗ: tạo session, trước từng `run` / `setup`, self-test |
 

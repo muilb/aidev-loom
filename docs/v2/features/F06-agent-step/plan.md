@@ -35,7 +35,8 @@ interface StepType { id: 'agent'; run(ctx: StepContext): Promise<StepResult> }
 
 > Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3). Vị trí module ghi theo **sau** PR tách
 > kernel (G2, ADR-013): lõi `packages/kernel` giữ `events`, `session`, `runner`, `scheduler`, `guard`, `budget`, `recover`,
-> `chat/`; dịch vụ ở `packages/services/<tên>` (`@aidev/service-<tên>`).
+> `chat/`; dịch vụ ở `packages/services/<tên>` (`@aidev/service-<tên>`), thêm 4 package của ADR-014 (F06 dùng
+> `service-review` và `service-config`).
 
 AC Phase 2 (F06 [§4 "Theo phase"](spec.md#4-hành-vi), AC ở [§7](spec.md#7-tiêu-chí-chấp-nhận)): AC-06-02, AC-06-03, AC-06-09,
 AC-06-11, AC-06-12, AC-06-15, AC-06-16, AC-06-17, AC-06-18, AC-06-20, AC-06-25, AC-06-28, AC-06-29, AC-06-30, AC-06-31,
@@ -55,21 +56,22 @@ việc làn 2 phía runner. Phần engine của F02 / F03 (luồng A) do plan c�
 | `adapters/store/src/migrations/003_*` | Mọi bảng Phase 2 của 02 §10.1 + index; `workflow_snapshots.memory_versions_json` | adapter | 2 |
 | `contracts/workflow.ts` | DSL Phase 2: phong bì bước chung (`uses` bất kỳ, `with` validate theo `configSchema` của step type), `when`, `on_fail` (`stop` / `continue` / `{goto, max_attempts, feedback}`), `timeout`, template, phiên bản schema §3.9b; `with` đủ của `agent` (§4.1) | contracts | 2 |
 | `contracts/agent.ts`, `contracts/step.ts` (mới), `api/*`, `settings.ts` | `AgentRunInput` thêm `plugin`, `skills`, `denyRules`; `done.contextTokens`; kiểm JSON Schema tập con strict + đổi sang zod (ADR-003); interface các gateway của `StepContext` (02 §4) chỉ là type; payload event `agent_handoff`, `tool_blocked.guard`; khoá settings guard cấp app | contracts | 2 |
-| `kernel/runner/` (lõi) | `when`, `goto` lùi + `loop_counters` cùng transaction, `iteration`, `cause`, output / template giữa bước, chạy mọi step type đã đăng ký, `StepContext` đủ trường, `previous` cho `continue_session` | lõi | 2 |
-| `kernel/runner/findings.ts` (lõi) | Vòng đời finding 02 §10.3 (fingerprint, `finding_occurrences`, `resolved` / `reopened`), chọn `ctx.feedback`, ghi `step_run_feedback` (INV-18) | lõi | 2 |
+| `kernel/runner/` (lõi) | `when`, `goto` lùi + `loop_counters` cùng transaction, `iteration`, `cause`, output / template giữa bước, chạy mọi step type đã đăng ký, `StepContext` đủ trường, `previous` cho `continue_session`; gọi port `FindingsPort` và chạy phần ghi finding / `step_run_feedback` do dịch vụ đưa vào trong transaction kết quả bước / tạo step run (INV-18) | lõi | 2 |
+| `services/review` (`@aidev/service-review`, mới — ADR-014 §2) | Vòng đời finding 02 §10.3 (fingerprint, `finding_occurrences`, `resolved` / `reopened`), `selectFeedback` → `ctx.feedback`, dựng phần ghi `step_run_feedback`; cùng package với approval của F09 (Q-F09-1) | dịch vụ | 2 |
 | `kernel/session/resume.ts`, `kernel/recover/`, `kernel/runner/snapshot.ts` (lõi) | Resume `fromStepId` / `note` / HEAD (02 §2.5), `paused`; recover Phase 2; snapshot đủ 02 §3.10 (prompt file, guard, vai trò tuỳ chỉnh, plugin snapshot, `teamConfigSha`, phiên bản memory) | lõi | 2 |
 | `kernel/budget/` (lõi) | Budget workflow (≤ trần app), phút không tính lúc chờ rate limit (02 §14.2, INV-09 không-fanout) | lõi | 2 |
 | `kernel/scheduler/` (lõi) | `maxPerProject` cho session có worktree (02 §14.1); `waiting(approval)` không giữ slot | lõi | 2 |
 | `kernel/guard/` (lõi) | Bước 4 của chuỗi: guard script theo thứ tự, `match`, fail-closed (INV-14), lý do deny trả agent; gọi port `GuardScriptHost`, `ShellInspector` | lõi | 2 |
 | `adapters/process/` | Cài đặt `GuardScriptHost`: `persistent` (JSON-lines, khởi động lại khi lỗi) và `spawn`; timeout ≤ 10 s | adapter | 2 |
-| `adapters/isolation/` | Cài đặt `ShellInspector`: lexer Bash / PowerShell mang từ PoC (AC-06-17) — đặt ngoài lõi để giữ LOC, xem Q1-F06-1 | adapter | 2 |
+| `adapters/isolation/` | Cài đặt `ShellInspector`: lexer Bash / PowerShell mang từ PoC (AC-06-17) — cùng lớp cô lập theo profile; lõi chỉ quyết định deny qua port (01 §3.1) | adapter | 2 |
 | `steps/agent/` | Khối feedback (20 KB), ghi chú resume, `prompt_file`, khối memory T-15-10; `no_changes`; `output_schema` (validate lại, thử lại 1 lần bằng resume); `continue_session` + gói bàn giao (R15); viết lại `/<lệnh>` | steps | 1 |
-| `services/workflow-catalog` | Plugin snapshot: chép `.claude/commands/**`, `.claude/skills/**`, CLAUDE.md từ commit cấu hình, làm sạch (ADR-004), manifest; validate phần F06 (`/lệnh`, tập con strict, cảnh báo Codex `max_turns`, cảnh báo làm sạch) | dịch vụ | 2 |
+| `services/config` (`@aidev/service-config`, mới — ADR-014 §2, Q3-F06-3) | Plugin snapshot: chép `.claude/commands/**`, `.claude/skills/**`, CLAUDE.md từ commit cấu hình, làm sạch (ADR-004), manifest; đọc git qua port do `engine-host` nối | dịch vụ | 2 |
+| `services/workflow-catalog` | Validate phần F06 (`/lệnh` theo danh sách lệnh của plugin snapshot qua port, tập con strict, cảnh báo Codex `max_turns`, cảnh báo làm sạch) | dịch vụ | 2 |
 | `services/agents` | `allowUnscopedProviders`, từ chối Codex cho vai trò base `implementer` (gốc và tuỳ chỉnh) khi lưu / validate | dịch vụ | 2 |
 | `providers/provider-claude` | `plugins` + `managedSettings` (ADR-004), tool `Skill` khi `skills` khác `off`, `settings` deny từ danh sách nhạy cảm (02 §7.3), `contextTokens` cuối lượt | provider | 2 |
 | `providers/provider-codex` | Lên mức sản phẩm: đăng ký trong registry, `codexPathOverride` + PATH (ADR-001), profile `none` | provider | 2 |
 | `providers/provider-fake` | Kịch bản theo bước + attempt cho `implement` (R10): file ghi, `structured`, `contextTokens`, `session_not_found` | provider | 2 |
-| `engine-host` | Khung đăng ký step type Phase 2; nối port (guard host, shell inspector, plugin snapshot, gateway); đăng ký Codex | host | 2 |
+| `engine-host` | Khung đăng ký step type Phase 2; nối port (guard host, shell inspector, plugin snapshot của `service-config`, finding của `service-review`, gateway); đăng ký Codex | host | 2 |
 | `apps/desktop/build/vendor.ts` | Đóng gói vendor Codex (ADR-001 §89) | app | 2 |
 | `workflows/implement.yaml`, `workflows/prompts/` | Workflow built-in `implement` (02 §3.1) | workflows | 1 |
 | `apps/cli` | `run implement` headless tới PR: kịch bản `provider-fake`, in tiến độ bước, lệnh duyệt / tin cậy (Q5-F06-5) | app | 2 |
@@ -104,8 +106,13 @@ interface AgentTurnRequest {        // thêm vào bản Phase 1
 interface PreviousRun { sdkSessionId: string; contextTokens?: number; contextWindow?: number; filesChanged: string[] }
 interface StepContext { previous?: PreviousRun; resumeNote?: string; /* + StepContextPorts */ }
 interface AgentGateway { noteHandoff(e: { fromSdkSession: string; reason: 'context_full' | 'session_not_found' }): void }
-function applyFindings(emit: Emit, stepRun: StepRunRow, reported: Finding[], scope: 'full' | 'partial'): void; // cùng tx với kết quả bước
-function selectFeedback(sessionId: string, fromStepId: string): Finding[];
+
+// services/review cài đặt, engine-host nối; lõi chỉ gọi và chạy `write` trong transaction của mình (INV-03, INV-18).
+// `ReviewWrite = (db, emit) => 'ok' | 'conflict'` — kiểu chung với hàm áp của F09 (plan F09 §2).
+interface FindingsPort {
+  applyFindings(stepRun: StepRunRow, reported: Finding[], scope: 'full' | 'partial'): ReviewWrite; // cùng tx với kết quả bước
+  selectFeedback(sessionId: string, fromStepId: string, stepRunId: string): { feedback: Finding[]; write: ReviewWrite }; // write ghi step_run_feedback
+}
 
 // port do engine-host nối (lõi không import adapter, 01 §3.1)
 interface GuardScriptHost {
@@ -114,7 +121,7 @@ interface GuardScriptHost {
   close(sessionId: string): Promise<void>;
 }
 interface ShellInspector { paths(cmd: string, shell: 'bash' | 'powershell'): { paths: string[]; inlineRead: boolean } | { unparsable: true } }
-interface PluginSnapshotPort {     // services/workflow-catalog cài đặt, gọi lúc tạo session
+interface PluginSnapshotPort {     // services/config cài đặt, gọi lúc tạo session
   build(projectId: string, configSha: string): Promise<{ dir: string; hash: string; commands: string[]; skills: string[]; changes: SanitizeChange[] }>;
 }
 
@@ -141,16 +148,18 @@ type DoneEvent = { type: 'done'; sdkSessionId: string; finalText: string; struct
   chỉnh dùng tới, hash + danh sách của plugin snapshot, `teamConfigSha`; thư mục plugin ở
   `<AIDEV_HOME>/sessions/<id>/plugin/`.
 
-### 4. Ngân sách LOC (ADR-013 §4)
+### 4. Ngân sách LOC (ADR-013 §4, ADR-014)
 
 Ước lượng theo kích thước code Phase 1 cùng loại (runner 251, guard/chain 122, budget 88, steps/agent 162).
 
 | Package | Dự kiến thêm | Gồm |
 |---|---|---|
-| **`kernel` (lõi)** | **~800** (750–900) | runner `when` / `goto` / `loop_counters` / template / dispatch ~240; finding 02 §10.3 ~160; resume + recover + snapshot ~130; gateway (`previous`, handoff, chuyển `plugin` / `skills` / `denyRules`) ~90; guard bước 4 + port ~90; budget workflow ~45; scheduler `maxPerProject` ~30; port `ShellInspector` ~15 |
+| **`kernel` (lõi)** | **~640** (600–740) | runner `when` / `goto` / `loop_counters` / template / dispatch + lời gọi `FindingsPort` trong transaction ~240; resume + recover + snapshot ~130; gateway (`previous`, handoff, chuyển `plugin` / `skills` / `denyRules`) ~90; guard bước 4 + port ~90; budget workflow ~45; scheduler `maxPerProject` ~30; port `ShellInspector` ~15 |
 | `contracts` | ~450 | DSL Phase 2 ~250; agent / step / API / settings ~200 (gồm kiểm tập con strict + đổi sang zod ~80) |
 | `steps` | ~230 (`agent`) + khung 7 step type ~70 | feedback ~50, `output_schema` ~60, handoff ~60, `no_changes` ~20, `/lệnh` ~25, memory ~15 |
-| `service-workflow-catalog` | ~300 | plugin snapshot + làm sạch ~220, validate F06 ~80 |
+| `service-review` (mới) | ~160 | vòng đời finding 02 §10.3 + `selectFeedback` (cùng package với F09 ≈ 240) |
+| `service-config` (mới) | ~220 | plugin snapshot + làm sạch |
+| `service-workflow-catalog` | ~80 | validate F06 |
 | `service-agents` | ~120 | `allowUnscopedProviders`, từ chối Codex theo base |
 | `adapters/process` | ~180 | `GuardScriptHost` |
 | `adapters/isolation` | ~280 | lexer shell (PoC) |
@@ -158,20 +167,21 @@ type DoneEvent = { type: 'done'; sdkSessionId: string; finalText: string; struct
 | `engine-host` | ~120 | khung đăng ký + nối port + Codex |
 | `apps/cli` | ~150 | kịch bản fake, tiến độ, lệnh duyệt / tin cậy |
 
-**Lõi:** sau tách ~3 452 + ~800 của plan này = ~4 250, **vượt trần 4 000** dù chưa tính decider (F14), approval (F09) và
-phần lõi của plan khác. Plan này đã đặt sẵn ngoài lõi: lexer shell (`adapters/isolation`), process guard
-(`adapters/process`), plugin snapshot (`service-workflow-catalog`), quyết định handoff và `output_schema` (`steps`),
-type gateway (`contracts`). Phần còn lại (runner, finding, resume, budget) phải ghi trong transaction của lõi
-(INV-03, INV-18). Lựa chọn tiếp theo là của Owner (Q1-F06-1), không tự nâng trần.
+**Lõi:** trần 6 000 cố định (ADR-014 §1). Plan này thêm ~640 (trước ADR-014 là ~800; vòng đời finding ~160 sang
+`service-review`); tổng dự kiến cuối Phase 2 của mọi plan ~5 100 (ADR-014 §3). Ngoài lõi: vòng đời finding
+(`service-review`), plugin snapshot (`service-config`), lexer shell (`adapters/isolation`), process guard
+(`adapters/process`), quyết định handoff và `output_schema` (`steps`), type gateway (`contracts`). Phần còn lại (runner,
+lời gọi ghi finding, resume, budget) phải chạy trong transaction của lõi (INV-03, INV-18).
 
 `steps/agent` dự kiến ~390 dòng, quá "một step type 300 dòng" (01 §3.2) nếu tính cả step type (Q4-F06-4).
-`service-workflow-catalog` 221 + ~300 = ~520 / 600 (87 %) trước phần của F05 (Q3-F06-3).
+`service-workflow-catalog` 221 + ~80 = ~300 trước phần của F05. Trần đề xuất của ADR-014 §4 (chờ Owner duyệt):
+`service-review` 600, `service-config` 1 100, `service-workflow-catalog` 1 000.
 
 ### 5. Test
 
 - **Unit (Vitest):** `when` (4 dạng ngữ pháp); goto chỉ lùi, `max_attempts` hết → `stop`; template `steps.<id>.output` /
-  `status`, tra cứu thiếu → `template_error`; fingerprint (bỏ số dòng, chữ thường, khoảng trắng); chuyển trạng thái
-  finding; feedback 20 KB cắt theo severity; kiểm tập con strict + đổi sang zod; bộ làm sạch plugin (đủ ca ADR-004 §8);
+  `status`, tra cứu thiếu → `template_error`; fingerprint (bỏ số dòng, chữ thường, khoảng trắng) và chuyển trạng thái
+  finding (`service-review`); lõi chạy phần ghi của `FindingsPort` trong transaction (port giả); feedback 20 KB cắt theo severity; kiểm tập con strict + đổi sang zod; bộ làm sạch plugin (đủ ca ADR-004 §8);
   lexer shell (`cat ~/.ssh/id_rsa`, `node -e`, `python -c`, `powershell -Command`, redirect, `cd`, chuỗi `&&` / `|`).
 - **Contract:** step type `agent` qua bộ contract chung (02 §4: abort, timeout, output đúng schema); `provider-testkit`
   thêm `contextTokens`; adapter Claude: hook không nhánh nào trả `allow` (AC-06-30 phần unit), `settings` deny sinh
@@ -195,7 +205,8 @@ type gateway (`contracts`). Phần còn lại (runner, finding, resume, budget) 
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| Lõi vượt trần 4 000 (§4) | Đặt sẵn phần thuần / process ngoài lõi; Owner chọn ở Q1-F06-1 trước khi viết T-06-11 |
+| Lõi gần trần 6 000 (~5 100 cuối Phase 2, ADR-014 §3) | Vòng đời finding ở `service-review`, plugin snapshot ở `service-config`, phần thuần / process ngoài lõi; plan Phase 3 chạm lõi ghi số dòng dự kiến |
+| Phần ghi finding của `service-review` chạy ngoài transaction kết quả bước (vỡ INV-18) | `FindingsPort` chỉ trả `ReviewWrite`, lõi chạy trong transaction của mình; kịch bản crash giữa bước kiểm finding và `loop_counters` cùng commit |
 | Phase 1 chặn mọi Bash / PowerShell (`guard/chain.ts` fail-closed) → `workspace-write` với Claude thật gần như chỉ có Write / Edit | T-06-25 (lexer) phải merge trước task `local` chạy `implement` thật (T-06-38) |
 | T-06-11 (runner) sát giới hạn ~400 dòng / task | Type gateway tách sang T-06-16, scheduler sang T-06-17; nếu vẫn lớn thì phiên spec thêm task mới (không đánh số lại) |
 | `StepContext` là điểm chung của F08 / F09 / F10 / F14 / F15 | T-06-16 khai type một lần ở làn 0 theo 02 §4; sau M0 đổi bằng PR contracts riêng mức 2 |
@@ -206,15 +217,13 @@ type gateway (`contracts`). Phần còn lại (runner, finding, resume, budget) 
 
 ### 7. Câu hỏi mở cho Owner
 
-- **Q1-F06-1 — Lõi vượt trần.** Plan này thêm ~800 dòng vào lõi (sau tách ~3 452, còn ~550), tức ~4 250 trước khi tính
-  plan F09 / F14 và phần lõi của plan khác. Phương án: (a) tách tiếp: vòng đời finding (~160) và dựng snapshot (~60)
-  sang package dịch vụ mới (ví dụ `@aidev/service-findings`, gọi trong transaction của lõi qua port; cần ADR trần mới) —
-  lõi còn ~600; (b) ADR nâng trần lõi; (c) phương án khác do phiên điều phối tổng hợp từ mọi plan. Chưa chọn.
+- **Q1-F06-1 — Lõi vượt trần.** Đã chốt (Owner, 2026-12-15, ADR-014): trần 6 000 cố định + tách package. Vòng đời
+  finding (~160) sang `@aidev/service-review` (cùng approval của F09), lõi chỉ gọi port và chạy phần ghi trong transaction
+  kết quả bước; dựng snapshot giữ trong lõi. Lõi của plan này ~640.
 - **Q2-F06-2 — Nơi khai type gateway của `StepContext`.** Đề xuất khai ở `contracts/step.ts` (chỉ type; ADR-013 §2 cho
   phép "contracts / kernel") để tiết kiệm ~60 dòng lõi, lõi re-export. Owner xác nhận, hay giữ ở `kernel/runner/step-type.ts`?
-- **Q3-F06-3 — Nơi đặt plugin snapshot** (~220 dòng). Đề xuất `service-workflow-catalog` (cùng chỗ nạp cấu hình từ commit
-  cấu hình và validate); sau F05 có thể chạm cảnh báo 90 % của trần 600. Phương án khác: `service-agents` (301 + ~120 +
-  ~220 = ~640 / 700), hoặc package mới (cần ADR trần).
+- **Q3-F06-3 — Nơi đặt plugin snapshot** (~220 dòng). Đã chốt (Owner, 2026-12-15, ADR-014 §2): `@aidev/service-config`
+  (cùng chỗ đọc `.aidev/` ở commit cấu hình); `service-workflow-catalog` chỉ validate `/lệnh` theo snapshot qua port.
 - **Q4-F06-4 — "Một step type 300 dòng" (01 §3.2).** `steps/agent` dự kiến ~390 dòng (chia nhiều file ≤ 400). Giới hạn
   tính cho cả step type hay cho từng file? Nếu cả step type: chuyển phần dựng gói bàn giao (R15, ~60) vào lõi (thêm LOC
   lõi) hay nâng giới hạn bằng ADR?
