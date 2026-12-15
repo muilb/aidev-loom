@@ -178,8 +178,7 @@ Luồng N-b làm trong T-13-21 (mục 1, 2, 3, 4, 6); mục 5 thuộc T-06-15 (P
    nêu trường, gồm `data_cleanup {kind, items, bytes}`, `audit_exported {filter, count, includeTranscripts}`,
    `budget_changed {from, to, reason}`).
 4. Khoá settings `retention.purgeTranscripts`.
-5. Provider contract (phần F06 R17): port `deleteSessionFiles(sdkSessionIds)` của T-06-15. Xem trước R9 cần thêm dung lượng
-   file (ví dụ `stat(id) → { bytes } | null`); đã đề nghị nhóm engine thêm vào T-06-15 / T-06-43, nếu không có thì xem trước chỉ đếm số file.
+5. Provider contract (phần F06 R17): port đo và xoá file phiên SDK, khai báo ở T-06-15, provider cài ở T-06-43 (PR #148).
 6. Migration 003: ba index ở §5, T-13-21 thêm vào cùng file của T-06-08 trước khi phát hành.
 
 Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 02 trước M0.
