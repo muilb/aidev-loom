@@ -38,7 +38,14 @@
     "noMatch": "「{{query}}」に一致するチャットはありません。",
     "more": "さらに読み込む",
     "archived": "アーカイブ済み",
-    "loadFailed": "チャット一覧を読み込めませんでした（{{code}}）。"
+    "loadFailed": "チャット一覧を読み込めませんでした（{{code}}）。",
+    "renameTitle": "チャット名を変更",
+    "confirmArchive": {
+      "title": "応答中のチャット",
+      "body": "チャット「{{title}}」の応答を停止して終了してから、アーカイブします。",
+      "cancel": "戻る",
+      "confirm": "停止してアーカイブ"
+    }
   },
   "mention": {
     "label": "ファイル候補"

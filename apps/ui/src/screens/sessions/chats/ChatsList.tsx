@@ -1,12 +1,14 @@
 // Danh sách Chats ở khung chính (F01 R2, F04 R8): ô tìm (engine lọc theo tiêu đề / tin nhắn đầu, AC-04-09),
 // mỗi mục: ký hiệu trạng thái (chat chờ lượt sau là ○ rảnh — F04 R2b), tiêu đề, project, đoạn tin nhắn đầu.
 // Danh sách ảo hoá (TanStack Virtual) + nút "Tải thêm" theo cursor.
+// Menu chuột phải (hoặc `Shift+F10` / phím Menu) của một mục: Đổi tên, Lưu trữ (F04 R8, ChatOverlays).
 import type { ChatListItem, Id } from '@aidev/contracts';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { STATE_LABEL, STATE_SYMBOL } from '../common/status.ts';
+import { ChatOverlays, useChatMenu, type OpenChatMenu } from './ChatOverlays.tsx';
 import { chatItemState } from './model.ts';
 import { useChatList } from './useChatList.ts';
 import './chats.css';
@@ -18,11 +20,25 @@ export interface ChatsListProps {
   onOpen(id: Id): void;
 }
 
-function ChatItemView({ chat, onOpen }: { chat: ChatListItem; onOpen(id: Id): void }) {
+function isMenuKey(e: KeyboardEvent): boolean {
+  return e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey);
+}
+
+function ChatItemView({ chat, onOpen, onMenu }: { chat: ChatListItem; onOpen(id: Id): void; onMenu: OpenChatMenu }) {
   const { t } = useTranslation(['f04', 'f01']);
   const s = chatItemState(chat);
+  const onContextMenu = (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    onMenu(chat, { x: e.clientX, y: e.clientY });
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (!isMenuKey(e)) return;
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    onMenu(chat, { x: r.left, y: r.bottom });
+  };
   return (
-    <button type="button" className="chats-item" onClick={() => onOpen(chat.id)}>
+    <button type="button" className="chats-item" data-chat-id={chat.id} onClick={() => onOpen(chat.id)} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
       <span className={`st st-${s}`} aria-hidden="true">
         {STATE_SYMBOL[s]}
       </span>
@@ -40,6 +56,7 @@ export function ChatsList({ onOpen }: ChatsListProps) {
   const [raw, setRaw] = useState('');
   const { items, query, query$ } = useChatList(raw);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const menu = useChatMenu(scrollRef);
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
@@ -80,18 +97,24 @@ export function ChatsList({ onOpen }: ChatsListProps) {
                   className="chats-row"
                   style={{ transform: `translateY(${v.start}px)` }}
                 >
-                  <ChatItemView chat={chat} onOpen={onOpen} />
+                  <ChatItemView chat={chat} onOpen={onOpen} onMenu={menu.open} />
                 </div>
               );
             })}
           </div>
         </div>
       )}
+      {menu.commands.error && (
+        <p className="chats-error" role="alert">
+          {t('f01:actionFailed', { code: menu.commands.error.code })}
+        </p>
+      )}
       {query$.hasNextPage && (
         <button type="button" className="chats-more" disabled={query$.isFetchingNextPage} onClick={() => void query$.fetchNextPage()}>
           {t('list.more')}
         </button>
       )}
+      <ChatOverlays {...menu.overlays} />
     </section>
   );
 }

@@ -38,7 +38,14 @@
     "noMatch": "Không có chat nào khớp \"{{query}}\".",
     "more": "Tải thêm",
     "archived": "Đã lưu trữ",
-    "loadFailed": "Không tải được danh sách chat ({{code}})."
+    "loadFailed": "Không tải được danh sách chat ({{code}}).",
+    "renameTitle": "Đổi tên chat",
+    "confirmArchive": {
+      "title": "Chat đang trả lời",
+      "body": "Lưu trữ sẽ dừng lượt đang chạy và kết thúc chat \"{{title}}\", rồi lưu trữ.",
+      "cancel": "Quay lại",
+      "confirm": "Dừng và lưu trữ"
+    }
   },
   "mention": {
     "label": "Gợi ý file"
