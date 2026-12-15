@@ -28,3 +28,4 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Lu�
 | T-04-22 | UI danh sách Chats (mục Chats của F01): tìm, tiêu đề mặc định 60 ký tự | AC-04-09 (UI) | T-04-20 | C2 | done |
 | T-04-23 | UI "Chạy workflow…" → hộp thoại Session mới điền sẵn project + tin nhắn cuối; hộp "tăng / kết thúc" budget | AC-04-08, AC-04-10 (UI) | T-02-03, T-04-20 | C2 | done |
 | T-04-24 | `@` gợi ý đường dẫn file: query `project.files` (chỉ trong `readScope`, bỏ file nhạy cảm và `.gitignore`, `limit ≤ 50`; F04 §6) + UI gợi ý | F04 R4 | T-04-02, T-04-20 | A + C2 | done |
+| T-04-25 | UI menu chuột phải (hoặc `Shift+F10` / phím Menu) của danh sách Chats: Đổi tên, Lưu trữ (`session.rename / archive`), xác nhận khi chat đang trả lời (B1 chạy thử Phase 1) | F04 R8 | T-04-22 | C2 | done |
