@@ -27,6 +27,7 @@
     "label": "セッションツリー",
     "chats": "チャット",
     "more": "さらに表示",
+    "emptyProject": "セッションはまだありません · チャットは「チャット」にあります",
     "addProject": "+ プロジェクトを追加",
     "childNeedsYou": "要対応の子セッションがあります",
     "projectSettings": "プロジェクト {{name}} の設定",

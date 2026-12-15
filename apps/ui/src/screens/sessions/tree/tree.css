@@ -207,3 +207,15 @@
   flex: 1;
   min-height: 0;
 }
+
+/* Dòng gợi ý dưới thư mục project không có session (chat ở mục Chats, F01 R2): mờ, xuống dòng được, không bấm. */
+.st-emptyProject-row {
+  color: var(--fg-muted);
+  font-size: 13px;
+  white-space: normal;
+  cursor: default;
+}
+
+.st-emptyProject-row:hover {
+  background: none;
+}

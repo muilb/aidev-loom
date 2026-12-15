@@ -7,6 +7,8 @@ export type TreeRow =
   | { kind: 'session'; key: string; node: SessionNode; level: 1 | 2 | 3; projectId: Id | null; parentId: Id | null; setSize: number; posInSet: number }
   | { kind: 'project'; key: string; project: ProjectBrief; health: ProjectHealth; expanded: boolean; posInSet: number; setSize: number }
   | { kind: 'more'; key: string; projectId: Id | null; level: 1 | 2 }
+  /** Thư mục project không có session (chat không nằm trong cây, F01 R2): một dòng mờ gợi ý, không thao tác được. */
+  | { kind: 'emptyProject'; key: string; projectId: Id }
   | { kind: 'addProject'; key: string };
 
 /** Ghim lên đầu (R9), rồi `updatedAt` giảm dần (R4). */
@@ -49,7 +51,8 @@ function sessionRows(roots: readonly SessionNode[], projectId: Id | null, rootLe
 
 /**
  * Dòng theo thứ tự R1: Chats → session không thuộc project → thư mục project (theo tên; thu gọn thì ẩn con)
- * → "+ Thêm project". "Xem thêm" (R11) cuối nhóm còn trang tiếp.
+ * → "+ Thêm project". "Xem thêm" (R11) cuối nhóm còn trang tiếp. Thư mục bung mà không có session → dòng gợi ý
+ * `emptyProject` (B1 chạy thử Phase 1: thư mục chỉ có chat trông như lỗi).
  */
 export function flattenTree(tree: SessionTree, collapsed: ReadonlySet<Id>, locale: string): TreeRow[] {
   const rows: TreeRow[] = [{ kind: 'chats', key: 'chats', count: tree.chats }];
@@ -60,6 +63,7 @@ export function flattenTree(tree: SessionTree, collapsed: ReadonlySet<Id>, local
     const expanded = !collapsed.has(p.project.id);
     rows.push({ kind: 'project', key: `p:${p.project.id}`, project: p.project, health: p.health, expanded, posInSet: i + 1, setSize: projects.length });
     if (!expanded) return;
+    if (p.roots.length === 0 && p.nextCursor === null) rows.push({ kind: 'emptyProject', key: `empty:${p.project.id}`, projectId: p.project.id });
     rows.push(...sessionRows(p.roots, p.project.id, 2));
     if (p.nextCursor !== null) rows.push({ kind: 'more', key: `more:${p.project.id}`, projectId: p.project.id, level: 2 });
   });
