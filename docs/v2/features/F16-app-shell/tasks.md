@@ -19,3 +19,34 @@
 | T-16-15 | `trace-check --phase 1`: strict cho AC Phase 1 (dòng "Theo phase" ở §7 của spec, F06 ở §4) + INV áp dụng (03 §2); bật trong CI | 03 §2 | M2 | Làn 2 | done |
 | T-16-17 | Banner toàn app khi khoá audit `active_key_lost` + nút "Tạo khoá mới" (hộp xác nhận nói rõ hậu quả, nhận lý do → `resetKey`); `no_safe_storage` chỉ báo lỗi; lỗi `audit_unavailable` mở Settings › Bảo mật. Dùng bridge giả khi T-16-12 chưa xong | AC-13-11 (UI), F12 R12b, AC-12-42 | T-16-05 | C1 | done |
 | T-16-18 | Desktop nạp bản build `apps/ui` thay trang giữ chỗ; kiểm CSP (`style-src` đủ cho UI, không nới `script-src`); E2E mở được màn đầu | NFR-03 | T-16-02, T-16-03 | E | done |
+
+## Phase 2 — tasks (draft, chờ Owner duyệt)
+
+Plan: [plan.md, phần Phase 2](plan.md#phase-2--plan-draft-chờ-owner-duyệt). AC Phase 2: AC-16-03, 04, 05, 13, 14, 15
+([Theo phase, spec §7](spec.md#7-tiêu-chí-chấp-nhận)). Bảng Phase 1 ở trên giữ nguyên; mã nối tiếp từ T-16-19 (T-16-16 bỏ
+trống, không dùng lại).
+
+### 1. Bảng task
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-16-19 | Khung: project riêng của màn (`useScreenProject`, ô đổi project) cho Workflows, Memory, Audit; mặc định theo project đang chọn, đổi ở màn không đổi project đang chọn và thanh trạng thái; lưu `ui.<màn>.projectId`; không có project → trang trống có nút "Thêm project" (R5); test component với một màn giả | AC-16-03 (khung) | M0 | U1 | duet | 1 | todo |
+| T-16-20 | Badge Cần bạn trên icon của thanh icon từ topic `approvals`, cập nhật ≤ 1 s (gộp như thanh trạng thái), có nhãn cho trình đọc màn hình; số 0 → không hiện badge | AC-16-04 (badge) | M0 | U1 | duet | 1 | todo |
+| T-16-21 | Desktop: overlay icon taskbar cùng số Cần bạn (`setOverlayIcon`, ảnh số tạo trong main, không thêm dependency; số 0 → bỏ overlay; mô tả overlay VI / JA); móc E2E đọc số overlay đang đặt; chuỗi JA menu khay theo glossary nếu Owner chọn (câu hỏi mở 7) | AC-16-04 (overlay) | M0 | U1 | duet | 2 | todo |
+| T-16-22 | `Ctrl+Shift+N` (lệnh `needsYou.openOldest`): lấy approval cũ nhất từ `approvals.pending`, mở session ở màn Sessions kèm đích `approval` để thẻ cuộn tới và nhận focus; không có việc chờ → mở màn Cần bạn; đích tạm của khung `useScreenTarget()` (không lưu `ui.*`, không vào lịch sử R9) | AC-16-04 (phím) | M0, F09 (thẻ duyệt nhận đích cuộn tới, UI) | U1 | duet | 1 | todo |
+| T-16-23 | Màn Cần bạn (thay trang giữ chỗ): danh sách `approvals.pending` cũ nhất trước, phân trang bằng cursor; mỗi dòng loại, session, project, thời gian chờ, hạn; bấm → mở session kèm đích approval; cập nhật theo topic `approvals`; trống → "Không có việc chờ bạn" | F16 R6 | T-16-22, M0 | U1 | duet | 1 | todo |
+| T-16-24 | Thanh trạng thái: mỗi provider một mục bấm riêng (`claude ok`, `codex chưa đăng nhập`); bấm → Settings › Agent kèm đích `provider:<id>`; chế độ rút gọn < 800 px giữ nguyên (R15) | AC-16-05 (UI) | T-16-22, F12 (Settings › Agent cuộn tới provider theo đích) | U1 | duet | 1 | todo |
+| T-16-25 | Desktop: hộp Thoát 3 nút (Dừng ở ranh giới bước rồi thoát / Thoát ngay / Huỷ, R18); chọn Dừng → `session.pause({reason: 'app_quit'})` cho mọi session `running` / `queued`, hộp chờ "Đang chờ N bước kết thúc…" vẫn có Thoát ngay, push `slots` báo hết bước đang chạy → `shutdown`; logic thuần trong `lifecycle.ts` + unit test; chuỗi VI / JA; móc E2E tiến độ chờ | AC-16-13 (desktop) | M0, F03 (`session.pause` dừng ở ranh giới bước, engine) | U1 | duet | 2 | todo |
+| T-16-26 | Banner R20 Phase 2: "Chạy tiếp tất cả" (`session.resume` từng session `interrupted` từ bước đang dở, qua scheduler); session `paused` do thoát app (`pauseReason = app_quit`) hiện trong cùng banner với "Tiếp tục tất cả"; lỗi của một session hiện tại dòng, không chặn session khác | AC-16-13 (UI), AC-16-14 (UI) | M0, F03 (resume từ bước đang dở, engine) | U1 | duet | 1 | todo |
+| T-16-27 | Ổn định test khay AC-16-12 (`apps/desktop/e2e/lifecycle.e2e.ts`) đang chập chờn trên CI: tái hiện trên Windows thật, tìm nguyên nhân (thời điểm push `slots`, chờ tooltip), sửa test hoặc móc; chạy lặp 20 lần liền xanh trên máy Owner rồi trên CI (mức 2 nếu phải sửa `apps/desktop/src`) | AC-16-12 | — | U1 | local | 1 | todo |
+| T-16-28 | E2E bản đóng gói: session có bước `approval` → badge Cần bạn tăng 1 trong ≤ 1 s, overlay cùng số (qua móc), `Ctrl+Shift+N` mở đúng thẻ của approval cũ nhất; chỉ còn session `waiting` → đóng cửa sổ chính thoát app không hỏi, mở lại session vẫn `waiting`, approval còn nguyên | AC-16-04, AC-16-15 | T-16-20, T-16-21, T-16-22, T-16-27, F09 (step approval engine) | Làn 2 | duet | 1 | todo |
+| T-16-29 | E2E bản đóng gói trong `lifecycle.e2e.ts`: hai session `running` (`provider-fake` chậm) → Thoát › Dừng ở ranh giới bước → mỗi session `paused` sau bước hiện tại, app thoát; mở lại → banner "Tiếp tục tất cả". Session có check đang chạy (check giả chạy lâu) → Thoát ngay → app thoát ≤ 10 s, không còn tiến trình con; mở lại → `failed` reason `interrupted`, `resumable`, banner "1 session bị gián đoạn", "Chạy tiếp tất cả" chạy lại từ đầu bước đang dở | AC-16-13, AC-16-14 | T-16-25, T-16-26, T-16-27, F03 (pause / resume engine), F08 (check chạy và huỷ cây tiến trình) | Làn 2 | duet | 1 | todo |
+| T-16-30 | Test tích hợp với màn Memory thật (engine giả): chọn session của `web-shop` rồi mở Memory → hiện kho của `web-shop`; đổi project trong màn Memory → thanh trạng thái vẫn là `web-shop` | AC-16-03 | T-16-19, F15 (màn Memory) | Làn 2 | duet | 0 | todo |
+| T-16-31 | Kiểm trên Windows thật với bản đóng gói: overlay taskbar cùng số Cần bạn (AC-16-04); bấm `codex chưa đăng nhập` khi máy có Codex chưa đăng nhập (AC-16-05); Thoát › Dừng ở ranh giới bước với session thật (AC-16-13); Thoát ngay khi check thật đang chạy, kiểm tiến trình con bằng công cụ của Windows (AC-16-14); chỉ session `waiting` (AC-16-15); ghi kết quả vào `docs/plans/phase2/` | AC-16-04, AC-16-05, AC-16-13, AC-16-14, AC-16-15 | T-16-24, T-16-28, T-16-29, F04 (provider Codex, luồng F) | Làn 2 | local | 0 | todo |
+
+### 2. Ghi chú
+
+- Ready (03 §9) cần đóng câu hỏi mở của [plan](plan.md#10-câu-hỏi-mở-cho-owner) liên quan: T-16-21, T-16-25 (câu 1),
+  T-16-23 (câu 2), T-16-26 (câu 3), T-16-25 (câu 4), T-16-24 (câu 5), T-16-21 (câu 6, 7), T-16-19 (câu 8).
+- Task `U1` chạy trên engine giả ở sóng 2a; task làn 2 chạy với engine thật sau khi các phụ thuộc engine xong (M1 / M2).
+- Phụ thuộc vào feature khác ghi tạm dạng `Fxx (…)`; phiên spec đổi sang mã task thật khi các plan Phase 2 được duyệt.
