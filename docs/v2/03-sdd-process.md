@@ -164,7 +164,7 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 
 Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`.
 
-Job `risk-level` trong `ci.yml` tính mức trên mỗi PR và gắn nhãn `risk:0` / `risk:1` / `risk:2`. Việc không có mã task (demo, ảnh chuẩn, xoá branch… — kế hoạch Phase 2 §10.2) vì vậy luôn là mức 2.
+Job `risk-level` trong `ci.yml` tính mức trên mỗi PR và gắn nhãn `risk:0` / `risk:1` / `risk:2`. PR có tiêu đề không chứa mã `T-xx-yy`, như PR của việc ngoài `tasks.md` (ảnh chuẩn, kết quả demo — kế hoạch Phase 2 §10.2), vì vậy luôn là mức 2.
 
 ### 11.3 Rào chắn
 - **Khác model:** Approver khác model đã viết code (khác provider nếu có, ít nhất khác model), context mới; chỉ nhận task, AC, phần spec liên quan, checklist §8 và diff — không nhận lập luận của implementer. Luồng đang dùng (§11.4) chưa đạt điều này: task review là một phiên Claude mới (context mới, không phải phiên đã viết code), cùng model với implementer.
@@ -183,7 +183,7 @@ Job `risk-level` trong `ci.yml` tính mức trên mỗi PR và gắn nhãn `risk
 
 Merge chạy bằng quyền GitHub Owner cấp cho Claude Duet, nên GitHub ghi người merge là Owner. Giới hạn và điều kiện dừng ở §11.3 áp cho luồng này.
 
-**Approver shadow** (`.approver/config.yaml`: `mode: shadow`, `delegated_levels: []`): job `approver-shadow` chạy Approver khác model (Codex) trên mọi PR, ghi verdict lên PR (comment cố định), không merge. Job bỏ qua khi repo chưa có secret `OPENAI_API_KEY`. Nếu sau này Approver này nhận quyền merge thay task review, áp các bước:
+**Approver shadow** (`.approver/config.yaml`: `mode: shadow`, `delegated_levels: []`): workflow `approver-shadow` (job `shadow`) chạy Approver khác model (Codex) trên mọi PR, ghi verdict lên PR (comment cố định), không merge. Job bỏ qua khi repo chưa có secret `OPENAI_API_KEY`. Nếu sau này Approver này nhận quyền merge thay task review, áp các bước:
 1. **Shadow:** đo tỉ lệ trùng giữa verdict Approver và quyết định thật (task review hoặc Owner).
 2. **Uỷ quyền mức 0** khi 30 PR mức 0 liên tiếp trùng và không có ca Approver `approve` cái Owner chặn.
 3. **Uỷ quyền mức 1** với điều kiện tương tự trên 50 PR mức 1.
