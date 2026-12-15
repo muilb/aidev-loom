@@ -1,14 +1,14 @@
 # Phase 1: lỗi ghi nhận khi Owner chạy thử trên Windows
 
 Owner chạy thử bản `main` sau làn 2 (#126, #127) trên Windows 10 (10.0.19045), Claude thật (`claude · sonnet`),
-project `project-wiki`. Đợt chạy thử ngày 2026-12-14. Danh sách này chỉ ghi nhận, **chưa xử lý**; mỗi mục sẽ thành
-task sửa khi Owner quyết.
+project `project-wiki`. Đợt chạy thử ngày 2026-12-14. Ban đầu chỉ ghi nhận; Owner quyết ngày 2026-12-14, cả ba mục đã xử lý
+(trạng thái ở bảng dưới).
 
 | # | Mức | Tóm tắt | Trạng thái |
 |---|---|---|---|
 | B1 | cao | Sidebar: nhóm project không hiện chat của nó | Owner chốt: chat chỉ ở mục Chats → đúng spec; spec ghi rõ (F01 R2, F04 R2b, R5, R8); còn 2 việc UI (mục B1) |
-| B2 | trung bình | Gói chẩn đoán thiếu log | sửa ở #133 |
-| B3 | thấp | Phiên bản app là `0.0.0` | sửa ở PR riêng, theo số phiên bản Owner chọn |
+| B2 | trung bình | Gói chẩn đoán thiếu log | đã sửa (#133) |
+| B3 | thấp | Phiên bản app là `0.0.0` | đã sửa (#135, phiên bản `2.0.0-alpha.1`) |
 
 Đã thử và đúng: khay hệ thống (F16 R17, R21) — chỉ hiện khi đóng cửa sổ lúc còn session `running` / `queued`;
 Owner thử lại theo điều kiện này và khay hoạt động.
