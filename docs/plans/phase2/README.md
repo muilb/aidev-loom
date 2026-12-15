@@ -4,6 +4,9 @@
 > ở §9 cùng ngày; bản nháp ghi ngày 2026-12-14. Tài liệu **điều phối** của phiên
 > điều phối (luồng, làn, phần dùng chung), cùng khuôn với [kế hoạch Phase 1](../phase1/README.md). `plan.md` /
 > `tasks.md`, phạm vi AC theo phase và ADR-013 nằm trong `docs/v2` / `docs/adr` (chỉ phiên spec sửa); bản này không đặt mã task `T-xx-yy`.
+>
+> **Sửa đổi 2026-12-15** (Owner yêu cầu trong chat Claude Duet, sau khi duyệt): thêm [§10](#10-hai-môi-trường-claude-duet-và-máy-local) — Phase 2 làm
+> bằng hai agent ở hai môi trường (Claude Duet và máy local của Owner); thêm cột **Môi trường** cho `tasks.md` Phase 2 (G3).
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14.
 
@@ -15,7 +18,7 @@ strict (T-16-15). Còn ba việc ở làn 2 của kế hoạch Phase 1:
 | # | Việc | Ai làm | Ghi chú |
 |---|---|---|---|
 | P1-1 | Người dùng tiếng Nhật duyệt `docs/glossary.md` (F12 §8) | Owner tự duyệt (Q1) | **Xong 2026-12-15**: `docs/glossary.md` ghi `approved`; sai sót sửa sau |
-| P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (Q2) | Chạy lại theo [checklist demo](../phase1/demo-checklist.md) (4 tiêu chí thoát, README §5); đợt chạy thử 2026-12-14 ở [trial-findings](../phase1/trial-findings.md) |
+| P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (Q2), cùng agent local (§10) | Chạy lại theo [checklist demo](../phase1/demo-checklist.md) (4 tiêu chí thoát, README §5); đợt chạy thử 2026-12-14 ở [trial-findings](../phase1/trial-findings.md) |
 | P1-3 | Buổi review phase (README §6.3, 03 §6) | Owner | Xem chỉ số sức khỏe, chốt danh sách feature Phase 2 (đóng băng phạm vi) |
 
 **M-P1 (thoát Phase 1)** = P1-1, P1-2, P1-3 xong. Hai việc UI còn lại của B1 trong trial-findings (menu Đổi tên / Lưu trữ ở
@@ -27,7 +30,7 @@ danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riên
 |---|---|---|---|
 | G1 | ADR-013 tách `kernel` thành lõi + package dịch vụ (`views`, `diagnostics`, `settings`, `project`, `agents`, `workflow-catalog`, sau này memory), ngân sách LOC mới cho lõi (mục tiêu ≤ 4 000) và từng package | Phiên spec soạn, Owner duyệt | ADR-012 §Quyết định 2, README §5, 01 §3.2 |
 | G2 | PR thực hiện việc tách merge (task đầu tiên của Phase 2) | Luồng N-a (§6) | ADR-012 |
-| G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F05, F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16; dòng "Theo phase" cho F05 và chia lại AC "Phase 2–3" của F12 (Q5) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts | 03 §3 bước 3–4 |
+| G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F05, F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16; dòng "Theo phase" cho F05 và chia lại AC "Phase 2–3" của F12 (Q5); mỗi task ghi cột **Môi trường** (§10.2) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts | 03 §3 bước 3–4 |
 | G4 | Phạm vi Phase 2 chốt ở buổi review phase (P1-3): một phase chạy theo sóng (Q3); ngoại lệ WIP như Phase 1, các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 (Q4) | Owner | 03 §6 |
 
 LOC `kernel` hiện **5 465** / 6 000 (đo bằng `measure()` của `size-check`), nên G1–G2 là điều kiện cứng: code Phase 2
@@ -92,9 +95,10 @@ Tên package dịch vụ chốt ở ADR-013; bảng dưới dùng tên ứng vi�
 
 ## 6. Luồng việc và làn sóng
 
-Giữ quy ước Phase 1: mỗi luồng = một session (ở đây là một thread Claude Duet), một branch `p2/<luồng>/<T-id>-<slug>`,
+Giữ quy ước Phase 1: mỗi luồng = một session (một thread Claude Duet, hoặc agent local — §10), một branch `p2/<luồng>/<T-id>-<slug>`,
 **mỗi task một PR** (03 §3 bước 5). Phiên điều phối giữ thứ tự merge, cấp số migration, gỡ xung đột. **Tối đa 4 luồng
-viết code cùng lúc** (Q9), vì phần lớn PR Phase 2 là mức 2 và chỉ Owner duyệt.
+viết code cùng lúc** (Q9), tính chung cả hai môi trường, vì phần lớn PR Phase 2 là mức 2 và chỉ Owner duyệt. Các luồng dưới
+đây làm ở Duet; phần cần Windows hoặc tài khoản thật của từng luồng tách thành task `local` (§10.3).
 
 ### Làn 0 — Nền (sau G1–G4)
 
@@ -171,7 +175,8 @@ Giữ quy tắc §5 của kế hoạch Phase 1, thêm:
 | Phần lớn PR là mức 2, chỉ Owner duyệt | Nghẽn ở khâu duyệt | Tối đa 4 luồng code cùng lúc (Q9); luồng UI (mức 1) chạy trong lúc chờ; Approver shadow cần secret `OPENAI_API_KEY` để có số liệu uỷ quyền mức 0/1 (hiện job bỏ qua vì thiếu secret) |
 | Phạm vi gấp khoảng hai lần Phase 1 | Phase kéo dài, trôi phạm vi | Một phase, hai sóng có mốc riêng (Q3); ngân sách 3 change request (03 §6) |
 | Test thật (Claude, Codex, Jev, INV-13 với `AIDEV_REAL=1`) cần tài khoản / khoá; repo public | Không kiểm được tiêu chí 2, 5 trong CI hoặc lộ khoá | Lúc đầu test thật chỉ chạy trên máy Owner, khoá không lên CI (Q6) |
-| Thread chạy Linux | Lỗi riêng Windows chỉ lộ ở CI | CI `windows-latest` là cổng cứng; demo cuối phase trên Windows |
+| Thread Duet chạy Linux | Lỗi riêng Windows chỉ lộ ở CI | CI `windows-latest` là cổng cứng; agent local tái hiện và sửa lỗi riêng Windows (§10.3); demo cuối phase trên Windows |
+| Hai agent ở hai môi trường cùng sửa repo | Trùng task, xung đột file, agent này không biết agent kia đang làm gì | Cột Môi trường, draft PR làm khoá, một phiên điều phối, trao đổi qua repo / PR (§10.4) |
 | E2E bước `git.pr` cần remote | Không kiểm được tiêu chí 1 tự động | Remote bare cục bộ + `gh` giả, không cần mạng (Q8) |
 | Tách kernel đụng import của mọi luồng | Xung đột lớn nếu chạy song song | Làm trước, một mình (làn 0) |
 | Trần memory F15 chưa có số liệu (F15 §8) | Chọn sai trần mặc định | Dùng giá trị khởi đầu của F15, đo phần cố định của prompt Claude trong lúc chạy shadow, chốt bằng ADR (Q7) |
@@ -192,3 +197,60 @@ sau đó xác nhận F05 ở Phase 2 là làm màn Workflows chỉ đọc từ �
 | Q7 | Phần cố định của prompt Claude (F15 §8): đo trước, hay dùng giá trị khởi đầu rồi đo trong shadow? | Dùng giá trị khởi đầu, đo trong lúc chạy shadow |
 | Q8 | E2E bước `git.pr`: remote bare cục bộ + `gh` giả, hay repo GitHub thử? | Remote bare cục bộ + `gh` giả |
 | Q9 | Tối đa 4 luồng viết code cùng lúc? | 4 |
+
+## 10. Hai môi trường: Claude Duet và máy local
+
+Sửa đổi 2026-12-15 theo yêu cầu của Owner. Phase 2 làm bằng **hai agent ở hai môi trường**, cùng trên repo
+`muilb/aidev-loom`. Đây là cách tổ chức việc phát triển, không phải tính năng của app.
+
+### 10.1 Mỗi môi trường làm gì
+
+| | Claude Duet | Máy local của Owner |
+|---|---|---|
+| Agent | Phiên điều phối + các thread (mỗi thread một luồng, §6) | Một agent Claude chạy trên máy Windows của Owner |
+| Có | Linux; đọc / ghi repo, mở PR; chạy typecheck, lint, unit; gọi workflow GitHub Actions (`e2e.yml`…) | Windows 10/11 x64, bản đóng gói app; tài khoản Claude, ChatGPT (Codex), khoá Jev thật; quyền GitHub đầy đủ của Owner |
+| Không có | Windows; tài khoản / khoá thật; xoá branch; tải artifact của Actions | Vai trò điều phối (không giữ thứ tự merge, không tự merge) |
+| Làm | Code + test theo task, tài liệu, review PR và merge theo §10.4 | Việc cần Windows hoặc tài khoản thật (§10.3) |
+
+### 10.2 Ghi môi trường cho task
+
+- `tasks.md` Phase 2 thêm cột **Môi trường** ngay sau cột **Luồng**, giá trị `duet` hoặc `local`. Phiên spec ghi cột này
+  khi soạn tasks (G3); phiên điều phối không tự đổi.
+- Mặc định `duet`. Ghi `local` khi task cần ít nhất một thứ chỉ máy local có (§10.1).
+- Việc cần cả hai thì tách làm hai task: phần code ở `duet`, phần chạy thật ở `local` và phụ thuộc task code. Ví dụ provider
+  Codex: code + test contract ở `duet`, chat chọn Codex với tài khoản thật ở `local`.
+- Việc nằm ngoài `tasks.md` (P1-x, cổng G, xoá branch) ghi môi trường ở bảng §10.3.
+
+### 10.3 Việc `local` đã biết
+
+| Việc | Khi nào | Nguồn |
+|---|---|---|
+| Demo Windows với Claude thật theo [checklist](../phase1/demo-checklist.md) (P1-2) | Trước M-P1 | §1, Q2 |
+| `implement` qua `aidev-cli` với Claude thật (nửa sau của M1) | Sau khi bản `provider-fake` tới PR | §6 sóng 2a, Q6 |
+| Chat chọn Codex với tài khoản thật (tiêu chí thoát 2) | Sau luồng F | §3 |
+| `decide` rẽ nhánh với Jev thật, và nhánh dự phòng khi tắt Jev / thiếu khoá (tiêu chí thoát 5) | Sau luồng E | §3 |
+| Test thật còn lại (INV-13 với `AIDEV_REAL=1`…) | Làn 2 | Q6 |
+| Đo phần cố định của prompt Claude khi chạy shadow F15 | Trong luồng H | Q7 |
+| Demo cuối phase trên Windows (M3) | Làn 2 | §6 |
+| Tái hiện và sửa lỗi chỉ xảy ra trên Windows, ví dụ test kill-tree ở `adapters/process` chập chờn trên `main` | Khi CI Windows báo | §8 |
+| Tải artifact `e2e-screenshot-baselines` sau khi Duet chạy `e2e.yml` với `update_screenshots`, rồi commit ảnh chuẩn | Khi UI đổi ảnh chuẩn | T-01-07 |
+| Xoá branch đã merge | Định kỳ | — |
+
+Demo và nghiệm thu vẫn do Owner quyết (03 §7, §9); agent local chuẩn bị, chạy và ghi kết quả.
+
+### 10.4 Phối hợp
+
+Không thêm quy tắc mới ngoài §6, §7; chỉ áp chúng cho cả hai môi trường:
+
+1. **Một phiên điều phối** (ở Duet) cho cả hai môi trường: giữ thứ tự merge, cấp số migration, cập nhật cột Trạng thái.
+   Giới hạn 4 luồng viết code (Q9) **tính chung**: agent local đang làm task có code cũng là một luồng.
+2. **Mỗi agent chỉ nhận task của môi trường mình**, đã Ready (03 §9: phụ thuộc xong, câu hỏi mở đã đóng).
+3. **Nhận task = mở draft PR** tiêu đề `T-xx-yy: …` ngay khi bắt đầu, branch `p2/<luồng>/<T-id>-<slug>`. Danh sách PR mở
+   là khoá: task đã có PR mở thì agent kia không nhận. Phiên điều phối xem danh sách này trước khi mở thread mới.
+4. **Không hai agent sửa cùng một file cùng lúc.** Task `local` chạm thư mục của một luồng Duet đang chạy (bảng §6) thì
+   chờ PR của luồng đó merge, hoặc đề xuất qua phiên điều phối. Bảng phần dùng chung §7 áp cho cả hai môi trường.
+5. **Cùng một luồng PR:** rebase lên `main`, CI xanh (gồm `windows-latest`), rồi một task review ở Duet đối chiếu diff
+   với spec / AC; mức 0/1 task review merge, mức 2 Owner merge (03 §11). Agent local không tự merge.
+6. **Trao đổi qua repo và PR**, vì hai agent không đọc được chat của nhau: kết quả test thật và demo ghi vào mô tả PR
+   hoặc một file trong `docs/plans/phase2/` (như `trial-findings.md` của Phase 1). Khoá, token và log có dữ liệu thật
+   không commit (repo public, Q6). Việc gấp cần agent kia biết thì Owner chuyển lời.
