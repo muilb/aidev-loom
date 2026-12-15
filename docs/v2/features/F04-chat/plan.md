@@ -117,7 +117,7 @@ Không thêm bảng, không cần migration 003. Event dùng lại `chat_agent_c
 ### 7. Contract cần ở M0
 - `input.submit`: F04 §6 dùng `{sessionId, text}` (chat, contracts Phase 1); F09 §6 dùng `{approvalId, values}` (bước
   `input`). Contract v2 phải giữ dạng chat chạy được khi thêm dạng của F09 (ví dụ union theo trường, hoặc tên lệnh riêng).
-  N-b chốt; xem Q3.
+  N-b chốt trong T-09-01 (PR #148, theo Q-F09-2); F04 không có task contracts riêng; xem Q3.
 - `RESOLVE_SKIP_REASONS` đã có `not_logged_in`, `team_restricted`, `read_scope`; `ProviderIdSchema` nhận `codex`: không đổi.
 
 ### 8. Số dòng dự kiến thêm vào lõi `kernel`

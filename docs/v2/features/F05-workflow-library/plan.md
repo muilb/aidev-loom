@@ -69,7 +69,7 @@ Không có bảng hay migration mới. Danh mục project giữ trong bộ nhớ
 
 ## 5. Contract cần ở M0
 
-Luồng N-b làm trong `contracts` Phase 2; F05 không tạo task contracts riêng.
+Luồng N-b làm: T-05-08 (phần API workflow dưới đây), T-16-32 (khoá `ui.workflows`); DSL Phase 2 thuộc T-06-10 (PR #148).
 
 - DSL Phase 2 trong `WorkflowSchema` (02 §3): bước `check`, `approval`, `input`, `git.commit`, `git.pr`, `policy`…, trường
   `when`, `on_fail` (`stop` | `continue` | `{goto, max_attempts, feedback}`), `policy` cấp workflow.

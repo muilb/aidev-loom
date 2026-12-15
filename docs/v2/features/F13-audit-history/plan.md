@@ -173,7 +173,7 @@ days: 90}`. Ngưỡng nén 7 ngày cố định theo R9.
 
 ## 6. Contract cần ở M0
 
-Luồng N-b làm, không có task contracts riêng của F13:
+Luồng N-b làm trong T-13-21 (mục 1, 2, 3, 4, 6); mục 5 thuộc T-06-15 (PR #148):
 1. `contracts/api/audit.ts`: schema `.strict()` cho `audit.list`, `usage.report`, `audit.verify`, `audit.export`,
    `audit.cancel`, `data.cleanupPreview`, `data.cleanup` (§4); `BreakReason`, `VerifyResult`, `CleanupKind`, `UsageReport`.
 2. Topic `audit` (`AuditJobEventSchema`) trong `topics.ts`.
@@ -181,9 +181,9 @@ Luồng N-b làm, không có task contracts riêng của F13:
    nêu trường, gồm `data_cleanup {kind, items, bytes}`, `audit_exported {filter, count, includeTranscripts}`,
    `budget_changed {from, to, reason}`).
 4. Khoá settings `retention.purgeTranscripts`.
-5. Provider contract (phần F06 R17): cổng tuỳ chọn cho file phiên SDK, ví dụ
-   `sdkSessions?: { stat(id): Promise<{ bytes: number } | null>; remove(id): Promise<void> }`. F06 chốt tên.
-6. Migration 003: ba index ở §5.
+5. Provider contract (phần F06 R17): port `deleteSessionFiles(sdkSessionIds)` của T-06-15. Xem trước R9 cần thêm dung lượng
+   file (ví dụ `stat(id) → { bytes } | null`); đã đề nghị nhóm engine thêm vào T-06-15, nếu không có thì xem trước chỉ đếm số file.
+6. Migration 003: ba index ở §5, T-13-21 thêm vào cùng file của T-06-08 trước khi phát hành.
 
 Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 02 trước M0.
 
@@ -224,7 +224,7 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 - T-15-12 (`memory_usage`, R47): cột Memory của R7.
 - T-06-13, T-06-14 (resume, budget workflow): AC-13-13 phần resume.
 - T-03-17, T-03-20 (thẻ quyết định R11, tab Sự kiện R7): R5 bấm event mở session, R8.
-- T-06-05 (file phiên SDK, F06 R17): R9. Cổng xoá file phiên SDK của provider chưa có task riêng bên engine; hỏi nhóm engine.
+- T-06-05 (file phiên SDK, F06 R17): R9. Port xoá file phiên SDK do T-06-15 định nghĩa (xem §6 mục 5).
 - T-12-41 (Settings › Chung R14b, nút "Dọn ngay", AC-12-34 phần UI): F12 dùng `data.cleanupPreview` / `data.cleanup` và
   khoá `retention.purgeTranscripts`; F13 làm engine + test.
 - T-09-02, T-09-03 (event approval), T-08-05, T-08-08 (event check / policy), T-14-08 (step `decide`): nguồn event cho

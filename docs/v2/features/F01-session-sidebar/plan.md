@@ -89,7 +89,8 @@ interface ShellBridge {
 - `session.get` cần trả đường dẫn worktree của session (F10 §6 `workspace_json.path`), để main mở thư mục theo
   `sessionId`. Header F03 (AC-03-14) và F10 §5 cũng cần `branch`, base của session; N-b chốt tên trường (ví dụ
   `SessionDetail.workspace: {path, branch, baseRef, baseSha, fetchedAt} | null`). T-01-12 dùng đúng tên N-b chốt.
-- Migration 003 có cột `sessions.workspace_json` (F10).
+- Migration 003 có cột `sessions.workspace_json` (F10, T-06-08).
+- F01 không có task contracts riêng: phần workspace của `SessionDetail` thuộc T-03-05 / T-10-01 (PR #148).
 
 ### 7. Số dòng dự kiến thêm vào lõi `kernel`
 **0 dòng.** Phần engine của F01 nằm ở `service-views` (mức 1) và UI. Nếu Owner chọn phương án (a) ở Q2 (topic

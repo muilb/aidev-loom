@@ -101,7 +101,8 @@ Không có bảng hay migration. Trạng thái bố cục mới (project riêng 
 
 ### 5. Contract cần ở M0
 
-Luồng N-b làm trong `contracts` Phase 2; F16 không tạo task contracts riêng.
+Luồng N-b làm: T-16-32 (khoá `ui.*`, `SessionNode.pauseReason`); `session.pause({reason})` và `SessionDetail.pauseReason` thuộc
+T-03-05, các trường của `approvals.pending` thuộc T-09-01 (PR #148).
 
 - `UiSettingsSchema` thêm `memory: { projectId: Id | null }`, `audit: { projectId: Id | null }` và khoá `projectId` trong
   `workflows` (khuôn chung với F05: `null` = theo project đang chọn). Khoá khác của từng màn do plan F05, F13, F15 bổ sung.

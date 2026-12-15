@@ -120,7 +120,9 @@ Số lần 429 trong 24 giờ đọc từ event `agent_rate_limited`. Snapshot r
 vào cột JSON có sẵn của `workflow_snapshots`, trừ khi luồng N-b thêm cột trong migration 003; F12 không tạo migration.
 
 ### 5. Contract cần ở M0
-Luồng N-b làm, không có task contracts riêng. Đã có trong contracts Phase 1: `providers.status` (`turns.waiting`,
+Luồng N-b làm trong T-12-45 (mục 3, 4, 5 và schema `aidev/project@1`, `.aidev/guards.yaml`, `.aidev/roles.yaml`) và T-12-46
+(mục 1, 2, 6 phần F12, 10). Nhóm `decisions` gốc và `decisions.status` do T-14-01 viết, khoá guard cấp app do T-06-15 viết
+(PR #148); T-12-46 chỉ thêm phần F12. Mục 7 thuộc T-08-01, mục 8 T-10-01, mục 9 T-13-21. Đã có trong contracts Phase 1: `providers.status` (`turns.waiting`,
 `rateLimited24h`), `project.trustInfo.diff`, lỗi `trust_required` + `TrustDiff`, lý do resolve `team_restricted` /
 `read_scope`, event `settings_changed`, `trust_required`, `trust_granted`, `data_cleanup`, `PROJECT_TABS`.
 
@@ -168,6 +170,7 @@ khoảng 200, dưới trần 500.
 
 | Luồng | Task | Lý do |
 |---|---|---|
+| `N-b` (sóng 0, M0) | T-12-45, T-12-46 | Contract F12 trong `packages/contracts` (§5), mức 2; T-02-05 phụ thuộc T-12-45 |
 | `C` (sóng 2a) | T-12-14 … T-12-18, T-12-44 | Kế hoạch §6: tin cậy lại INV-21 phía engine, package `project`; ràng buộc nhóm và `guards.yaml` là loại ràng buộc như `policy.yaml` của F08; cổng tạo session cần check của F08 |
 | `A` (sóng 2a) | T-12-24, T-12-25, T-12-26 | Hàng theo provider, budget, chuỗi guard nằm trong lõi (runner, scheduler, guard); guard script là F06 Phase 2 của luồng A |
 | `F` (sóng 2b) | T-12-19, T-12-20, T-12-21 | Package `agents`, Codex |
