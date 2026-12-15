@@ -220,7 +220,10 @@ Sửa đổi 2026-12-15 theo yêu cầu của Owner. Phase 2 làm bằng **hai a
 - Mặc định `duet`. Ghi `local` khi task cần ít nhất một thứ chỉ máy local có (§10.1).
 - Việc cần cả hai thì tách làm hai task: phần code ở `duet`, phần chạy thật ở `local` và phụ thuộc task code. Ví dụ provider
   Codex: code + test contract ở `duet`, chat chọn Codex với tài khoản thật ở `local`.
-- Việc nằm ngoài `tasks.md` (P1-x, cổng G, xoá branch) ghi môi trường ở bảng §10.3.
+- Việc nằm ngoài `tasks.md` (P1-x, cổng G, xoá branch) ghi môi trường ở bảng §10.3. Việc này không có mã `T-xx-yy` nên
+  không nhận bằng draft PR (§10.4 mục 3): Owner hoặc phiên điều phối (qua Owner) giao trực tiếp cho agent. PR của chúng
+  (ví dụ ảnh chuẩn, kết quả demo) tự lên mức 2 vì tiêu đề không có mã task, Owner merge. Sửa lỗi có code thì phiên spec
+  thêm task vào `tasks.md` trước, rồi nhận như task thường.
 
 ### 10.3 Việc `local` đã biết
 
@@ -233,7 +236,7 @@ Sửa đổi 2026-12-15 theo yêu cầu của Owner. Phase 2 làm bằng **hai a
 | Test thật còn lại (INV-13 với `AIDEV_REAL=1`…) | Làn 2 | Q6 |
 | Đo phần cố định của prompt Claude khi chạy shadow F15 | Trong luồng H | Q7 |
 | Demo cuối phase trên Windows (M3) | Làn 2 | §6 |
-| Tái hiện và sửa lỗi chỉ xảy ra trên Windows, ví dụ test kill-tree ở `adapters/process` chập chờn trên `main` | Khi CI Windows báo | §8 |
+| Tái hiện và sửa lỗi chỉ xảy ra trên Windows. Đã thấy chập chờn: AC-16-12 (`apps/desktop/e2e/lifecycle.e2e.ts`, khay) đỏ ở `e2e` trên `main` @ `c8e8bcb` và PR #143; test kill-tree ở `adapters/process` đỏ ở `ci` trên `main` ngày 2026-12-10 và vài PR | Khi CI Windows báo | §8 |
 | Tải artifact `e2e-screenshot-baselines` sau khi Duet chạy `e2e.yml` với `update_screenshots`, rồi commit ảnh chuẩn | Khi UI đổi ảnh chuẩn | T-01-07 |
 | Xoá branch đã merge | Định kỳ | — |
 
@@ -253,7 +256,8 @@ Demo và nghiệm thu vẫn do Owner quyết (03 §7, §9); agent local chuẩn 
 4. **Không hai agent sửa cùng một file cùng lúc.** Task `local` chạm thư mục của một luồng Duet đang chạy (bảng §6) thì
    chờ PR của luồng đó merge, hoặc đề xuất qua phiên điều phối. Bảng phần dùng chung §7 áp cho cả hai môi trường.
 5. **Cùng một luồng PR:** rebase lên `main`, CI xanh (gồm `windows-latest`), rồi một task review ở Duet đối chiếu diff
-   với spec / AC; mức 0/1 task review merge, mức 2 Owner merge (03 §11). Agent local không tự merge và không duyệt
+   với spec / AC; mức 0/1: task review merge theo luồng PR Owner đặt ngày 2026-12-14 (chưa ghi vào 03 §11, nơi uỷ
+   quyền vẫn ở chế độ shadow); mức 2: Owner merge. Agent local không tự merge và không duyệt
    (approve) PR.
 6. **Trao đổi qua repo và PR**, vì hai agent không đọc được chat của nhau: kết quả test thật và demo ghi vào mô tả PR
    hoặc một file trong `docs/plans/phase2/` (như `trial-findings.md` của Phase 1). Khoá, token và log có dữ liệu thật
