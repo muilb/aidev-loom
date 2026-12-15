@@ -34,7 +34,7 @@ danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riên
 | # | Cổng | Ai làm | Nguồn |
 |---|---|---|---|
 | G1 | ADR-013 tách `kernel` thành lõi `@aidev/kernel` + package dịch vụ `@aidev/service-*` (`settings`, `project`, `agents`, `workflow-catalog`, `diagnostics`, `views`, sau này `memory`), trần LOC lõi 4 000 và từng package. **Đạt:** accepted 2026-12-15 (PR #143) | Phiên spec soạn, Owner duyệt | ADR-012 §Quyết định 2, README §5, 01 §3.2 |
-| G2 | PR thực hiện việc tách merge (task đầu tiên của Phase 2), cùng PR tài liệu #146 | Luồng N-a (§6) | ADR-012, ADR-013 §Các bước chuyển |
+| G2 | PR thực hiện việc tách merge (task đầu tiên của Phase 2): PR #151, merge cùng PR tài liệu #146 | Luồng N-a (§6) | ADR-012, ADR-013 §Các bước chuyển |
 | G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F05, F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16; dòng "Theo phase" cho F05 và chia lại AC "Phase 2–3" của F12 (Q5); mỗi task ghi cột **Môi trường** (§10.2) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts hoặc package dịch vụ mức 2 | 03 §3 bước 3–4 |
 | G4 | Phạm vi Phase 2 chốt ở buổi review phase (P1-3): một phase chạy theo sóng (Q3); ngoại lệ WIP như Phase 1, các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 (Q4) | Owner | 03 §6 |
 
