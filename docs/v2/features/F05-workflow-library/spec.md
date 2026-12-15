@@ -1,5 +1,5 @@
 # F05 — Thư viện và editor workflow
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 1–2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
 
 ## 1. Mục tiêu
 Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản, sửa YAML có gợi ý + kiểm tra lỗi tức thì, chạy thử với agent giả.
@@ -14,7 +14,8 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 
 ## 4. Hành vi
 **Theo phase:**
-- Phase 1–2: màn Workflows (icon của F16) **chỉ đọc** — R1 (danh sách) và R5 (xem trước), dùng chung query `workflow.preview` với F02. Workflow project có từ phase 2.
+- Phase 1: màn Workflows (icon của F16) chỉ là placeholder ("có ở phase sau"); chỉ hộp thoại Session mới (F02) dùng `workflow.list`.
+- Phase 2: màn Workflows **chỉ đọc** — R1 (danh sách built-in và project, nhãn "ghi đè") và R5 (xem trước), dùng chung query `workflow.list`, `workflow.preview` với F02.
 - Phase 3: R2–R4, R6–R11 (nhân bản, editor, file prompt, dry-run, lưu, xoá, theo dõi thư mục, validate theo project).
 
 - R1. Danh sách: nhóm theo nguồn (built-in / user / project:<tên>), mỗi dòng: tiêu đề, id, mô tả, số bước, nhãn "ghi đè" nếu bị nguồn sau che.
@@ -65,7 +66,7 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - AC-05-12: Xoá workflow user → hỏi xác nhận; session đã chạy theo nó vẫn mở được (R9).
 - AC-05-13: Sửa file workflow bằng editor ngoài → app validate lại trong ≤ 2 s; nếu editor đang có thay đổi chưa lưu → hiện hộp hỏi, không ghi đè (R10).
 - AC-05-14: Cùng một workflow có bước check `lint`: chọn project A (có `lint` trong `checks.yaml`) → hợp lệ; project B (không có) → lỗi; không chọn project → chỉ cảnh báo, vẫn lưu được (R11).
-- AC-05-15: Phase 1: màn Workflows hiện danh sách và xem trước của workflow built-in; không có nút Lưu, Nhân bản, Dry-run.
+- AC-05-15: Phase 2: màn Workflows hiện danh sách và xem trước của workflow built-in và workflow project; không có nút Lưu, Nhân bản, Dry-run.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Form editor (không YAML): để sau, khi YAML ổn định — ghi ở `ideas.md`.

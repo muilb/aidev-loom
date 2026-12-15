@@ -1,7 +1,7 @@
 # Kế hoạch Phase 2 — Vòng lõi (điều phối)
 
-> Trạng thái: **DRAFT** — Owner đồng ý ghi bản nháp ngày 2026-12-14 (chat Claude Duet); Owner trả lời đủ 9 câu ở §9 ngày
-> 2026-12-15 (chat Claude Duet) và bản này đã sửa theo; **chờ Owner duyệt cả bản**. Tài liệu **điều phối** của phiên
+> Trạng thái: **APPROVED** — Owner (Lê Bá Mùi) duyệt cả bản ngày 2026-12-15 (chat Claude Duet), sau khi trả lời đủ 9 câu
+> ở §9 cùng ngày; bản nháp ghi ngày 2026-12-14. Tài liệu **điều phối** của phiên
 > điều phối (luồng, làn, phần dùng chung), cùng khuôn với [kế hoạch Phase 1](../phase1/README.md). `plan.md` /
 > `tasks.md`, phạm vi AC theo phase và ADR-013 nằm trong `docs/v2` / `docs/adr` (chỉ phiên spec sửa); bản này không đặt mã task `T-xx-yy`.
 
@@ -69,7 +69,7 @@ Phase 2 nên không có dòng này. Tổng khoảng **165 AC** (Phase 1: khoản
 | F04 (dời từ P1) | 2 | 06, 07 (đủ) |
 | F16 (dời từ P1) | 6 | 03, 04, 05, 13, 14, 15 |
 | F12 (dời từ P1) | tối đa 26 | spec ghi chung "Phase 2–3": 02, 03, 05, 07, 11–29, 31 (đủ), 32, 34 — phiên spec chia lại (Q5) |
-| F05 | do phiên spec ghi | Owner chọn đưa F05 vào Phase 2 (Q5): phần R1, R5 (màn Workflows chỉ đọc, gồm workflow của project); phiên spec ghi dòng "Theo phase" |
+| F05 | do phiên spec ghi | Owner chọn đưa F05 vào Phase 2 (Q5): R1, R5 chỉ đọc. Phase 1 màn Workflows chỉ là placeholder, nên Phase 2 **làm màn từ đầu**: danh sách workflow built-in và của project, nhãn "ghi đè", khung xem trước các bước; dùng lại query `workflow.list`, `workflow.preview`. Spec F05 §4 và AC-05-15 đã sửa theo (2026-12-15); phiên spec ghi dòng "Theo phase" §7 |
 
 `trace-check` cần chế độ `--phase 2` đọc các dòng trên (tương tự T-16-15).
 
@@ -178,7 +178,8 @@ Giữ quy tắc §5 của kế hoạch Phase 1, thêm:
 
 ## 9. Quyết định của Owner (2026-12-15)
 
-Owner trả lời trong chat Claude Duet ngày 2026-12-15: Q1 bằng lời, Q2–Q9 "đồng ý với đề xuất", F05 ở Q5 "Có, đưa F05 vào".
+Owner trả lời trong chat Claude Duet ngày 2026-12-15: Q1 bằng lời, Q2–Q9 "đồng ý với đề xuất", F05 ở Q5 "Có, đưa F05 vào";
+sau đó xác nhận F05 ở Phase 2 là làm màn Workflows chỉ đọc từ đầu và duyệt cả bản kế hoạch ("Đúng, duyệt kế hoạch").
 
 | # | Câu hỏi | Quyết định |
 |---|---|---|
@@ -186,7 +187,7 @@ Owner trả lời trong chat Claude Duet ngày 2026-12-15: Q1 bằng lời, Q2�
 | Q2 | Owner tự chạy demo Windows với Claude thật (P1-2)? | Có; chạy lại theo [checklist demo](../phase1/demo-checklist.md) |
 | Q3 | Giữ Phase 2 một phase chạy theo sóng, hay tách thành hai phase? | Một phase, chạy theo sóng (không sửa README §5) |
 | Q4 | Phase 2 có ngoại lệ WIP như Phase 1? | Có: các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 |
-| Q5 | Chia lại 26 AC "Phase 2–3" của F12? F05 có nhận AC ở Phase 2? | Phiên spec chia lại F12; đưa F05 (R1, R5 chỉ đọc) vào Phase 2 |
+| Q5 | Chia lại 26 AC "Phase 2–3" của F12? F05 có nhận AC ở Phase 2? | Phiên spec chia lại F12; đưa F05 (R1, R5 chỉ đọc, làm màn từ đầu) vào Phase 2 |
 | Q6 | Khoá OpenAI, Jev, Claude đặt làm secret trên CI, hay chỉ chạy test thật trên máy Owner? | Lúc đầu chỉ chạy trên máy Owner |
 | Q7 | Phần cố định của prompt Claude (F15 §8): đo trước, hay dùng giá trị khởi đầu rồi đo trong shadow? | Dùng giá trị khởi đầu, đo trong lúc chạy shadow |
 | Q8 | E2E bước `git.pr`: remote bare cục bộ + `gh` giả, hay repo GitHub thử? | Remote bare cục bộ + `gh` giả |
