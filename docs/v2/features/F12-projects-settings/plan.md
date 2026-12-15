@@ -98,7 +98,7 @@ interface ProjectGate {
   check(projectId: string, workflow: Workflow): ApiFailure | null;
 }
 // lõi, do T-08-12 khai (PR #148), engine-host nối tới `teamConstraints` của service-config (T-12-16)
-interface TeamConstraintsPort { constraints(projectId: string): TeamConstraints; }   // vào snapshot (02 §3.10)
+interface TeamConstraintsPort { constraints(projectId: string): Promise<TeamConstraints>; }   // vào snapshot (02 §3.10)
 interface RuntimeSettings { /* Phase 1 */ maxParallel(): number; locale(): Locale;
   budgetCaps(): { session: Budget; chat: Budget }; maxConcurrent(provider: string): number; }
 
