@@ -67,7 +67,7 @@ packages/
     agents/           resolve agent theo vai trò (§3.3)
     workflow-catalog/ danh mục workflow built-in / project
     diagnostics/      gói chẩn đoán, che secret (§11)
-    views/            read model cho UI: cây session (`views/tree`), `chat.list` (đăng ký bằng `registerChatListHandlers`), phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`
+    views/            read model cho UI: cây session (`views/tree`), `chat.list` (đăng ký bằng `registerChatListHandlers`), phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`. Không ghi file, không đọc / che secret, không xoá dữ liệu, không ghi event (F13 R4, R6, R9 ở lõi hoặc package dịch vụ mức 2) — điều kiện để ở mức 1 (ADR-013 §2, §5)
     memory/           (sau này, F15) tầng, nguồn, index, chiến lược truy xuất / ghi vào, eval — cài đặt interface memory của ADR-011
   steps/            step type built-in: agent, review, check, approval, input, git-commit, git-pr, fanout, decide
   providers/
@@ -105,7 +105,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 - `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`. Interface memory khai báo ở đây; bản cài đặt nằm ở `services/memory` (`@aidev/service-memory`, ADR-013 §2).
 - `kernel` không import `services/*` (cả test). Lõi gọi tới phần dịch vụ chỉ qua port do `engine-host` nối lúc khởi động.
 - `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` do plan F15 chốt (ADR-013 §2). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
-- Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`).
+- Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
 - `steps`, `adapters/*`, `providers/*` chỉ biết lõi, không import `services/*`.
 - `ui` **chỉ** import `contracts`. Cấm import `kernel`, `steps`, `adapters`, `providers` (chặn bệnh "web chép logic core" của PoC).
 - Chỉ `providers/provider-*` được import SDK vendor. Provider không import lẫn nhau.
