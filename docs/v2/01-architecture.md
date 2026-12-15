@@ -60,14 +60,14 @@
 ```
 packages/
   contracts/        schema zod + type + hàm thuần dùng chung (UI và engine)
-  kernel/           lõi `@aidev/kernel` (ADR-013): event bus + store events, session, workflow runner, scheduler, guard / policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`); Phase 2 thêm decider, approval, runner đầy đủ, port cho package dịch vụ
+  kernel/           lõi `@aidev/kernel` (ADR-013): event bus + store events, session, workflow runner, scheduler, guard / policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`, đăng ký bằng `registerChatHandlers`); API công khai chỉ qua `@aidev/kernel` (gồm hàm thuần `failInfo`), helper test qua `@aidev/kernel/testing`; Phase 2 thêm decider, approval, runner đầy đủ, port cho package dịch vụ
   services/         package dịch vụ `@aidev/service-<tên>` (ADR-013), chỉ dùng API công khai của lõi
     settings/         cài đặt app (Phase 2: policy, budget, Jev)
     project/          project, kiểm repo, sức khoẻ (Phase 2: tin cậy lại INV-21, ràng buộc nhóm)
     agents/           resolve agent theo vai trò (§3.3)
     workflow-catalog/ danh mục workflow built-in / project
     diagnostics/      gói chẩn đoán, che secret (§11)
-    views/            read model cho UI: cây session (`views/tree`), `chat.list`, phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`
+    views/            read model cho UI: cây session (`views/tree`), `chat.list` (đăng ký bằng `registerChatListHandlers`), phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`
     memory/           (sau này, F15) tầng, nguồn, index, chiến lược truy xuất / ghi vào, eval — cài đặt interface memory của ADR-011
   steps/            step type built-in: agent, review, check, approval, input, git-commit, git-pr, fanout, decide
   providers/
@@ -105,6 +105,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 - `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`. Interface memory khai báo ở đây; bản cài đặt nằm ở `services/memory` (`@aidev/service-memory`, ADR-013 §2).
 - `kernel` không import `services/*` (cả test). Lõi gọi tới phần dịch vụ chỉ qua port do `engine-host` nối lúc khởi động.
 - `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` do plan F15 chốt (ADR-013 §2). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
+- Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`).
 - `steps`, `adapters/*`, `providers/*` chỉ biết lõi, không import `services/*`.
 - `ui` **chỉ** import `contracts`. Cấm import `kernel`, `steps`, `adapters`, `providers` (chặn bệnh "web chép logic core" của PoC).
 - Chỉ `providers/provider-*` được import SDK vendor. Provider không import lẫn nhau.

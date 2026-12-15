@@ -40,7 +40,8 @@ danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riên
 
 LOC `kernel` trước khi tách là **5 490** / 6 000 (ADR-012, đo bằng `measure()` của `size-check` ở `26a4671`), nên G1–G2 là
 điều kiện cứng: code Phase 2 (decider, approval, phần runner cho check / git) không vừa trong trần đó. Sau khi tách (ADR-013),
-lõi còn khoảng **3 452** / 4 000 dòng; phần còn lại nằm ở 6 package `packages/services/*` với trần riêng (01 §3.2).
+lõi còn khoảng **3 446** / 4 000 dòng (đo trên nhánh tách của luồng N-a, ADR-013 ước 3 452); phần còn lại nằm ở 6 package
+`packages/services/*` với trần riêng (01 §3.2).
 
 G1 và G3 chạy song song với §1. G2 cần G1 được duyệt.
 
@@ -90,8 +91,8 @@ dòng dự kiến thêm vào lõi, phiên điều phối giữ tổng dự kiế
 
 | Package | Phase 2 làm gì | Hiện có |
 |---|---|---|
-| `kernel` (lõi) | runner đầy đủ (DSL, `when`, vòng lặp, `loop_counters`, finding, resume), budget workflow, Decider, approval, guard script | lõi Phase 1 khoảng 3 452 dòng sau tách (5 490 trước tách, đo ở `26a4671`) |
-| package dịch vụ `packages/services/*` (ADR-013) | `service-project` (tin cậy lại INV-21, ràng buộc nhóm); `service-agents` (resolve theo vai trò, Codex, `readScope`, `allowUnscopedProviders`); `service-workflow-catalog` (workflow project, F05 R1 / R5); `service-settings` (cài đặt policy, budget, Jev); `service-views` (read model màn Audit — chỉ query, thay đổi / kiểm tra F03); `service-diagnostics` (ít thay đổi); `service-memory` mới (F15) | tách khỏi `kernel` ở luồng N-a (trừ `service-memory`) |
+| `kernel` (lõi) | runner đầy đủ (DSL, `when`, vòng lặp, `loop_counters`, finding, resume), budget workflow, Decider, approval, guard script | lõi Phase 1 khoảng 3 446 dòng sau tách (5 490 trước tách, đo ở `26a4671`) |
+| package dịch vụ `packages/services/*` (ADR-013) | `service-project` (tin cậy lại INV-21, ràng buộc nhóm); `service-agents` (resolve theo vai trò, Codex, `readScope`, `allowUnscopedProviders`); `service-workflow-catalog` (workflow project, F05 R1 / R5); `service-settings` (cài đặt policy, budget, Jev); `service-views` (read model màn Audit — chỉ query, thay đổi / kiểm tra F03); `service-diagnostics` (ít thay đổi); `service-memory` mới (F15) | tách khỏi `kernel` ở luồng N-a (trừ `service-memory`); số dòng sau tách: `project` 663, `diagnostics` 372, `views` 324, `agents` 298, `workflow-catalog` 220, `settings` 170 |
 | `contracts` | DSL đủ cho các step Phase 2, API command / query / topic Phase 2 (02 §11), mã lỗi | bản Phase 1 |
 | `steps` | `check`, `policy`, `approval`, `input`, `git.commit`, `git.pr`, `decide`; `agent` thêm feedback, `output_schema`, `continue_session`, `no_changes`, slash command / skill | `agent` (P1) |
 | `adapters/git` | worktree, fetch `origin/<base>`, namespace branch, trailer, push đúng `checkedSha`, PR, LFS / submodule, khoá INV-19 | hàm kiểm repo (P1) |
