@@ -73,4 +73,5 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-12-xx: …`. Lu�
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
 | T-12-42 | E2E bản đóng gói (remote bare cục bộ, CI `windows-latest`): đồng đội đổi lệnh check → badge, tạo session lỗi, màn tin cậy lại, tin cậy → tạo được; `restrict.decisions: deny` → ô Jev khoá | AC-12-25, AC-12-26, INV-21 | M2, T-12-18, T-12-28, T-12-29 | Làn 2 | duet | 1 | todo |
-| T-12-43 | Jev thật trên máy Owner: Settings › Jev với khoá thật ("ok", model ghim) và khoá sai (401 thật); "Thử câu hỏi" thật; một session `decisions.shadow: on` gọi Jev thật nhưng đi theo `on_uncertain`; ghi kết quả vào một file trong `docs/plans/phase2/` (kế hoạch §10.4), không commit khoá hay log có dữ liệu thật | AC-12-14, AC-12-16 | T-12-23, T-12-40 | E | local | 0 | todo |
+
+Mã T-12-43 bỏ trống: Jev thật trên máy Owner (AC-12-14, AC-12-16 thật) gộp vào T-14-14 của nhóm engine (PR #148).

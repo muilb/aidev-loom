@@ -174,7 +174,7 @@ khoảng 200, dưới trần 500.
 | `C` (sóng 2a) | T-12-14 … T-12-18, T-12-44 | Kế hoạch §6: tin cậy lại INV-21 phía engine, package `project`; ràng buộc nhóm và `guards.yaml` là loại ràng buộc như `policy.yaml` của F08; cổng tạo session cần check của F08 |
 | `A` (sóng 2a) | T-12-24, T-12-25, T-12-26 | Hàng theo provider, budget, chuỗi guard nằm trong lõi (runner, scheduler, guard); guard script là F06 Phase 2 của luồng A |
 | `F` (sóng 2b) | T-12-19, T-12-20, T-12-21 | Package `agents`, Codex |
-| `E` (sóng 2b) | T-12-22, T-12-23, T-12-43 | Jev: cài đặt, khoá, shadow theo project |
+| `E` (sóng 2b) | T-12-22, T-12-23 | Jev: cài đặt, khoá, shadow theo project |
 | `U2` (sóng 2b) | T-12-27 … T-12-41 | Màn Projects / Settings Phase 2 |
 | `Làn 2` | T-12-42 | E2E trên bản đóng gói sau M2 |
 
@@ -194,7 +194,7 @@ không có hai luồng cùng sửa một package một lúc.
   AC-12-23), dùng workflow thử có bước `agent` `role: reviewer` / `role: tester`.
 - UI: Vitest + Testing Library trên engine giả của `apps/ui` (như Phase 1), chạy lại với engine thật ở M2; hộp xác nhận
   (AC-12-11, AC-12-15, `diversity: none`, `allowUnscopedProviders`); i18n-check cho `f12.json`.
-- E2E (bản đóng gói, CI `windows-latest`): tin cậy lại và ràng buộc nhóm (T-12-42). Jev thật trên máy Owner (T-12-43).
+- E2E (bản đóng gói, CI `windows-latest`): tin cậy lại và ràng buộc nhóm (T-12-42). Jev thật trên máy Owner gộp vào T-14-14 (PR #148).
 
 ### 9. Rủi ro
 - `service-project` có thể vượt trần 1 200 dòng (ADR-013 §4) vì F12 thêm khoảng 600 dòng và F08 / F10 có thể thêm nữa.

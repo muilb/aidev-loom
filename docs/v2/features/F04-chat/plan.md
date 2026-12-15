@@ -131,7 +131,7 @@ lưu / tiếp tục `threadId` hay ở lỗi resume (Codex phải trả `session
   `chat_context_reset {reason: provider_changed}`; Codex đổi model → cùng thread, không có `chat_context_reset`; Codex →
   Claude → phiên mới. Codex không dùng được → `validation_failed`, agent giữ nguyên (AC-04-07 engine).
 - UI (engine giả): header liệt kê Codex, mục bị khoá có lý do, chọn Codex gọi `chat.setAgent` (AC-04-07 UI).
-- Thật (`local`, máy Windows của Owner, tài khoản Claude + ChatGPT): đổi sang Codex giữa chat trong project, lượt sau trả
+- Thật (`local`, máy Windows của Owner, tài khoản Claude + ChatGPT; làm trong T-06-34 của PR #148): đổi sang Codex giữa chat trong project, lượt sau trả
   lời đúng ngữ cảnh, có hai event; ghi kết quả vào PR hoặc `docs/plans/phase2/`, không commit khoá, token, log có dữ liệu
   thật (kế hoạch §10.4 mục 6).
 - AC-04-06 engine (`engine-host`): 3 chat `waiting(input)` + 1 approval đang chờ → `approvals.pending` 1 mục, topic
