@@ -17,7 +17,8 @@
 ## 1. Tạo project → mở chat → Claude trả lời, bấm Dừng lượt được
 
 - [ ] Màn Projects: thêm thư mục gốc repo; project hiện trong danh sách (không báo lỗi gốc repo).
-- [ ] Tạo chat trong project, gửi một câu hỏi về repo (ví dụ "Repo này làm gì?") → Claude thật trả lời, text hiện dần.
+- [ ] Tạo chat trong project, gửi một câu hỏi về repo (ví dụ "Repo này làm gì?") → Claude thật trả lời. Các dòng gọi tool hiện
+      lần lượt; câu trả lời cuối hiện nguyên khối khi xong (Owner chấp nhận cho Phase 1, trial-findings B5).
 - [ ] Gửi câu hỏi dài hơn, bấm **Dừng lượt** khi đang trả lời → lượt dừng, chat về trạng thái chờ nhập, gửi tiếp được.
 - [ ] Nhờ "sửa file X" → không có tool ghi nào được thực thi (chat chỉ đọc, F04 AC-04-01).
 - [ ] Chat hiện ở mục **Chats** (không nằm trong cây project — đúng spec F01 R2 sau B1).
