@@ -43,6 +43,33 @@ describe('risk-level — 03 §11.2', () => {
     }
   });
 
+  it('ADR-013 §5: package dịch vụ là mức 2, riêng services/views là mức 1', () => {
+    for (const p of [
+      'packages/services/settings/src/a.ts', 'packages/services/project/src/a.ts', 'packages/services/agents/package.json',
+      'packages/services/workflow-catalog/src/a.ts', 'packages/services/diagnostics/src/a.ts', 'packages/services/memory/src/a.ts',
+      'packages/services/viewsx/src/a.ts',
+    ]) {
+      expect(classifyPath(p, 'M').level, p).toBe(2);
+    }
+    expect(classifyPath('packages/services/views/src/tree.ts', 'M')).toMatchObject({ level: 1, rule: expect.stringContaining('services/views') });
+    expect(classifyPath('packages/services/views/package.json', 'M').level).toBe(1);
+    expect(classifyPath('packages/services/views/test/tree.test.ts', 'M').level).toBe(1);
+    expect(classifyPath('packages/services/views/test/tree.test.ts', 'A').level).toBe(0);
+  });
+
+  it('ADR-013 §5: quy tắc chung vẫn nâng services/views lên mức 2', () => {
+    for (const p of ['packages/services/views/src/guard.ts', 'packages/services/views/src/policy/a.ts', 'packages/services/views/migrations/001.sql']) {
+      expect(classifyPath(p, 'M').level, p).toBe(2);
+    }
+    const views = 'packages/services/views/src/tree.ts';
+    expect(riskLevel({ files: [f(views)], title: T }).level).toBe(1);
+    expect(riskLevel({ files: [f(views, { added: 401 })], title: T }).level).toBe(2);
+    expect(riskLevel({ files: [f('packages/services/views/test/a.test.ts', { status: 'D' })], title: T }).level).toBe(2);
+    expect(riskLevel({ files: [f(views)], title: T, coverageDropped: true }).level).toBe(2);
+    // Dời từ kernel sang services/views (PR tách) vẫn mức 2 vì đường dẫn cũ.
+    expect(riskLevel({ files: [f(views, { status: 'R', oldPath: 'packages/kernel/src/views/tree.ts' })], title: T }).level).toBe(2);
+  });
+
   it('đường dẫn chưa phân loại mặc định mức 2', () => {
     expect(classifyPath('packages/engine-host/src/a.ts', 'M').level).toBe(2);
     expect(classifyPath('package.json', 'M').level).toBe(2);

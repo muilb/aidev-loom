@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
-import { KERNEL_LOC_BUDGET, RENDERER_BUNDLE_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
+import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
 import { loadSpec, parseFeatureSpec, parseInvs, testIds, trace } from '../trace-check.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-gates-'));
@@ -27,17 +27,69 @@ describe('secret-scan', () => {
 });
 
 describe('size-check', () => {
-  it('đếm LOC kernel (không tính test), ADR và file lớn nhất', () => {
+  const locOf = (r: ReturnType<typeof measure>, pkg: string): number | null | undefined =>
+    r.packages.find((p) => p.pkg === pkg)?.loc;
+
+  it('đếm LOC từng package (không tính test), ADR và file lớn nhất', () => {
     write('packages/kernel/src/a.ts', 'a\nb\nc\n');
     write('packages/kernel/test/a.test.ts', 'x\n'.repeat(50));
+    write('packages/services/settings/src/s.ts', 'x\n'.repeat(4));
+    write('packages/services/settings/test/s.test.ts', 'x\n'.repeat(40));
     write('packages/steps/src/b.ts', 'x\n'.repeat(10));
     write('docs/adr/ADR-001-x.md', '#');
     const r = measure(tmp);
-    expect(r.kernelLoc).toBe(3);
+    expect(locOf(r, 'packages/kernel')).toBe(3);
+    expect(locOf(r, 'packages/services/settings')).toBe(4);
+    expect(locOf(r, 'packages/services/memory')).toBeNull(); // chưa có thư mục
     expect(r.largestFile).toEqual({ file: 'packages/steps/src/b.ts', lines: 10 });
     expect(r.adrCount).toBe(1);
     expect(r.errors).toEqual([]);
-    expect(KERNEL_LOC_BUDGET).toBe(6000); // ADR-012
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('bảng trần theo ADR-013 §4', () => {
+    expect(PACKAGE_LOC_BUDGETS).toEqual({
+      'packages/kernel': 4000,
+      'packages/services/project': 1200,
+      'packages/services/views': 1000,
+      'packages/services/agents': 700,
+      'packages/services/workflow-catalog': 600,
+      'packages/services/diagnostics': 600,
+      'packages/services/settings': 500,
+      'packages/services/memory': 2000,
+    });
+  });
+
+  it('vượt trần một package là lỗi, thông báo trỏ tới ADR-013', () => {
+    const r0 = path.join(tmp, 'over-cap');
+    write('over-cap/packages/services/settings/src/a.ts', 'x\n'.repeat(501));
+    write('over-cap/packages/kernel/src/a.ts', 'x\n'.repeat(4000));
+    const r = measure(r0);
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toContain('packages/services/settings 501 > 500');
+    expect(r.errors[0]).toContain('ADR-013');
+    write('over-cap/packages/kernel/src/b.ts', 'x\n');
+    expect(measure(r0).errors.some((e) => e.includes('packages/kernel 4001 > 4000') && e.includes('ADR-013'))).toBe(true);
+  });
+
+  it('thư mục dưới packages/services/ không có trong bảng là lỗi', () => {
+    const r0 = path.join(tmp, 'unknown-service');
+    write('unknown-service/packages/services/billing/package.json', '{}');
+    const r = measure(r0);
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toContain('packages/services/billing');
+    expect(r.errors[0]).toContain('ADR-013');
+  });
+
+  it('đạt 90 % trần thì cảnh báo, không fail', () => {
+    const r0 = path.join(tmp, 'warn-cap');
+    write('warn-cap/packages/services/agents/src/a.ts', 'x\n'.repeat(629));
+    expect(measure(r0).warnings).toEqual([]);
+    write('warn-cap/packages/services/agents/src/b.ts', 'x\n'); // 630 = 90 % của 700
+    const r = measure(r0);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain('packages/services/agents 630 / 700');
   });
 
   it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1 MB là lỗi (01 §3.2)', () => {

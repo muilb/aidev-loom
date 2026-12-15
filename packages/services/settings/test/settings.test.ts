@@ -1,0 +1,144 @@
+import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, settingsView, TREE_BUDGET_CAP } from '@aidev/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
+import {
+  createSettingsStore, defaultLocale, defaultSettings, providerMaxConcurrent, registerSettingsHandlers,
+} from '../src/index.ts';
+
+let env: KernelEnv;
+afterEach(() => env?.close());
+
+function setup(systemLocales: string[] = ['vi-VN'], keyring?: null) {
+  env = kernelEnv(keyring === null ? { keyring: null } : {});
+  registerSettingsHandlers(env.router, { systemLocales });
+  return env;
+}
+
+describe('service-settings — mặc định (F12 R13, 02 §14.2)', () => {
+  it('AC-12-09: ngôn ngữ mặc định theo Windows — ja-JP → ja, vi-VN → vi, en-US → vi', () => {
+    expect(defaultLocale(['ja-JP'])).toBe('ja');
+    expect(defaultLocale(['ja'])).toBe('ja');
+    expect(defaultLocale(['vi-VN'])).toBe('vi');
+    expect(defaultLocale(['en-US', 'ja-JP'])).toBe('vi');
+    expect(defaultLocale([])).toBe('vi');
+  });
+
+  it('mặc định hợp lệ theo schema; theme hệ thống, nhãn icon tắt, đóng = khay, budget theo 02 §14.2', () => {
+    const s = defaultSettings(['ja-JP']);
+    expect(AppSettingsSchema.parse(s)).toEqual(s);
+    expect(s.general).toEqual({ language: 'ja', theme: 'system', notifications: true, iconLabels: false, closeAction: 'tray' });
+    expect(s.budget).toEqual({ chat: DEFAULT_CHAT_BUDGET, session: APP_BUDGET_CAP, tree: TREE_BUDGET_CAP });
+    expect(s.limits).toMatchObject({ maxParallel: 2, maxPerProject: 2 });
+    expect(providerMaxConcurrent(s, 'claude')).toBe(2);
+  });
+
+  it('settings.get khi chưa lưu gì = mặc định theo ngôn ngữ hệ thống', async () => {
+    setup(['ja-JP']);
+    expect(await env.call('settings.get', {})).toEqual(settingsView(defaultSettings(['ja-JP'])));
+  });
+});
+
+describe('service-settings — settings.update', () => {
+  it('AC-12-09: đổi ngôn ngữ → lưu, get trả giá trị mới (sau khởi động lại vẫn giữ)', async () => {
+    setup(['vi-VN']);
+    const out = await env.call('settings.update', { general: { language: 'ja' } });
+    expect(out.general.language).toBe('ja');
+    expect(out.general.theme).toBe('system');
+    // store mới trên cùng DB (giả lập khởi động lại)
+    expect(createSettingsStore(env.services, { systemLocales: ['vi-VN'] }).get().general.language).toBe('ja');
+  });
+
+  it('AC-12-04: key lạ → invalid_input, không lưu gì', async () => {
+    setup();
+    expect((await env.callError('settings.update', { general: { foo: 1 } })).code).toBe('invalid_input');
+    expect((await env.callError('settings.update', { bar: {} })).code).toBe('invalid_input');
+    expect((await env.callError('settings.update', {})).code).toBe('invalid_input');
+    expect(env.db.prepare('SELECT COUNT(*) AS n FROM settings').get<{ n: number }>()?.n).toBe(0);
+  });
+
+  it('AC-12-05: maxParallel 0 / 9 bị từ chối; budget không sửa được (Phase 1 khoá)', async () => {
+    setup();
+    expect((await env.callError('settings.update', { limits: { maxParallel: 0 } })).code).toBe('invalid_input');
+    expect((await env.callError('settings.update', { limits: { maxParallel: 9 } })).code).toBe('invalid_input');
+    expect((await env.callError('settings.update', { budget: { chat: { tokens: 1 } } })).code).toBe('invalid_input');
+    const ok = await env.call('settings.update', { limits: { maxParallel: 4, providers: { claude: { maxConcurrent: 3 } } } });
+    expect(ok.limits).toEqual({ maxParallel: 4, maxPerProject: 2, providers: { claude: { maxConcurrent: 3 } } });
+    expect(providerMaxConcurrent(ok, 'claude')).toBe(3);
+  });
+
+  it('ui.* lưu theo khoá, không đụng khoá khác của nhóm; không ghi event', async () => {
+    setup();
+    await env.call('settings.update', { ui: { lastScreen: 'projects' } });
+    const out = await env.call('settings.update', { ui: { collapsedProjects: ['01JF0000000000000000000000'] } });
+    expect(out.ui.lastScreen).toBe('projects');
+    expect(out.ui.collapsedProjects).toEqual(['01JF0000000000000000000000']);
+    expect(env.events).toEqual([]);
+  });
+
+  it('ui.* vẫn lưu được khi không có khoá audit (không ghi event)', async () => {
+    setup(['vi-VN'], null);
+    expect((await env.call('settings.update', { general: { theme: 'dark' } })).general.theme).toBe('dark');
+  });
+
+  it('AC-12-11 (engine): đổi readScope → event settings_changed ghi giá trị cũ và mới; đặt lại cùng giá trị → không ghi', async () => {
+    setup();
+    await env.call('settings.update', { security: { readScope: 'unrestricted' } });
+    expect(env.events).toHaveLength(1);
+    expect(env.events[0]).toMatchObject({
+      type: 'settings_changed', actor: 'user', sessionId: null,
+      payload: { key: 'security.readScope', before: 'worktree', after: 'unrestricted' },
+    });
+    await env.call('settings.update', { security: { readScope: 'unrestricted' } });
+    expect(env.events).toHaveLength(1);
+  });
+
+  it('dòng lưu hỏng (JSON lỗi / khoá cũ) → nhóm đó về mặc định, nhóm khác giữ nguyên', async () => {
+    setup();
+    env.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)').run('general', '{"language":"ja","old":1}');
+    env.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)').run('limits', 'not json');
+    env.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)').run('ui', '{"lastScreen":"memory"}');
+    env.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)').run('unknown', '{}');
+    const s = await env.call('settings.get', {});
+    expect(s.general.language).toBe('vi');
+    expect(s.limits.maxParallel).toBe(2);
+    expect(s.ui.lastScreen).toBe('memory');
+  });
+});
+
+describe('service-settings — agentDefaults và "Về mặc định" (F12 R6)', () => {
+  const custom = { chain: [{ provider: 'claude', model: 'haiku' }] };
+
+  it('AC-12-40 (engine): settings.get trả agentDefaults đủ vai trò; vai trò đã sửa = custom, còn lại = default', async () => {
+    setup();
+    const before = await env.call('settings.get', {});
+    expect(Object.values(before.agentRoleSources).every((s) => s === 'default')).toBe(true);
+    await env.call('settings.update', { agents: { roles: { reviewer: custom, planner: custom } } });
+    const s = await env.call('settings.get', {});
+    expect(s.agentRoleSources.reviewer).toBe('custom');
+    expect(s.agentRoleSources.planner).toBe('custom');
+    expect(s.agentRoleSources.implementer).toBe('default');
+    expect(s.agentDefaults.roles.reviewer).toEqual(before.agentDefaults.roles.reviewer);
+  });
+
+  it('AC-12-40 (engine): roles {reviewer: null} → reviewer về mặc định (trùng agentDefaults), planner giữ nguyên', async () => {
+    setup();
+    await env.call('settings.update', { agents: { roles: { reviewer: custom, planner: custom } } });
+    await env.call('settings.update', { agents: { roles: { reviewer: null } } });
+    const s = await env.call('settings.get', {});
+    expect(s.agentRoleSources.reviewer).toBe('default');
+    expect(s.agents.roles.reviewer).toBeUndefined();
+    expect(s.agents.roles.planner).toEqual(custom);
+    // khởi động lại vẫn giữ
+    const stored = createSettingsStore(env.services, { systemLocales: ['vi-VN'] }).get();
+    expect(settingsView(stored).agentRoleSources).toMatchObject({ reviewer: 'default', planner: 'custom' });
+  });
+
+  it('vai trò vắng trong patch → giữ nguyên; null cho vai trò chưa sửa → không lỗi; chuỗi rỗng → invalid_input', async () => {
+    setup();
+    await env.call('settings.update', { agents: { roles: { assistant: custom } } });
+    await env.call('settings.update', { agents: { roles: { implementer: null } } });
+    expect((await env.call('settings.get', {})).agents.roles).toEqual({ assistant: custom });
+    expect((await env.callError('settings.update', { agents: { roles: { assistant: { chain: [] } } } })).code).toBe('invalid_input');
+    expect((await env.call('settings.get', {})).agents.roles).toEqual({ assistant: custom });
+  });
+});

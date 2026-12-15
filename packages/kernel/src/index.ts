@@ -1,5 +1,6 @@
-/** @aidev/kernel — Session, scheduler, workflow runner, store, event bus, policy, budget, decider, memory. 01 §3. */
-// File do N-a giữ (docs/plans/phase1 README §5): mọi module Phase 1 đã được export sẵn; luồng sau không sửa file này.
+/** @aidev/kernel — lõi: session, scheduler, workflow runner, event bus, guard, budget, recover, chat ghi trạng thái. 01 §3, ADR-013. */
+// File do N-a giữ (docs/plans/phase1 README §5). Module dịch vụ (settings, project, agents, workflow-catalog, diagnostics,
+// views) ở `packages/services/*` (ADR-013); chúng chỉ dùng API công khai export ở đây.
 export const PACKAGE_NAME = '@aidev/kernel';
 export { createProviderRegistry } from './provider-registry.ts';
 export type { CapabilityCheck, CapabilityRejection, ProviderRegistry } from './provider-registry.ts';
@@ -12,11 +13,4 @@ export * from './runner/index.ts';
 export * from './budget/index.ts';
 export * from './recover/index.ts';
 export * from './guard/index.ts';
-export * from './views/chat/index.ts';
-// Luồng B
-export * from './project/index.ts';
-export * from './settings/index.ts';
-export * from './agents/index.ts';
-export * from './diagnostics/index.ts';
-export * from './views/tree/index.ts';
-export * from './workflow-catalog/index.ts';
+export * from './chat/index.ts';
