@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2 theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -60,15 +60,19 @@
 ```
 packages/
   contracts/        schema zod + type + hàm thuần dùng chung (UI và engine)
-  kernel/           lõi `@aidev/kernel` (ADR-013): event bus + store events, session, workflow runner, scheduler, guard / policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`, đăng ký bằng `registerChatHandlers`); API công khai chỉ qua `@aidev/kernel` (gồm hàm thuần `failInfo`), helper test qua `@aidev/kernel/testing`; Phase 2 thêm decider, approval, runner đầy đủ, port cho package dịch vụ
-  services/         package dịch vụ `@aidev/service-<tên>` (ADR-013), chỉ dùng API công khai của lõi
+  kernel/           lõi `@aidev/kernel` (ADR-013): event bus + store events, session, workflow runner, scheduler, guard / policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`, đăng ký bằng `registerChatHandlers`); API công khai chỉ qua `@aidev/kernel` (gồm hàm thuần `failInfo`), helper test qua `@aidev/kernel/testing`; Phase 2 thêm runner đầy đủ, phần lõi của Decider (registry decision provider, cổng `DecisionGateway`, ghi `decisions` + event trong transaction) và của approval (cổng `HumanGateway`, áp quyết định trong một transaction), port cho package dịch vụ (ADR-014 §2)
+  services/         package dịch vụ `@aidev/service-<tên>` (ADR-013, ADR-014), chỉ dùng API công khai của lõi
     settings/         cài đặt app (Phase 2: policy, budget, Jev)
-    project/          project, kiểm repo, sức khoẻ (Phase 2: tin cậy lại INV-21, ràng buộc nhóm)
+    project/          project, kiểm repo, sức khoẻ (Phase 2: cổng tạo session dùng tin cậy và ràng buộc nhóm của `service-config`)
     agents/           resolve agent theo vai trò (§3.3)
     workflow-catalog/ danh mục workflow built-in / project
     diagnostics/      gói chẩn đoán, che secret (§11)
-    views/            read model cho UI: cây session (`views/tree`), `chat.list` (đăng ký bằng `registerChatListHandlers`), phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`. Không ghi file, không đọc / che secret, không xoá dữ liệu, không ghi event (F13 R4, R6, R9 ở lõi hoặc package dịch vụ mức 2) — điều kiện để ở mức 1 (ADR-013 §2, §5)
+    views/            read model cho UI: cây session (`views/tree`), `chat.list` (đăng ký bằng `registerChatListHandlers`), phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`. Không ghi file, không đọc / che secret, không xoá dữ liệu, không ghi event (F13 R4, R6, R9 ở `service-audit`, ADR-014) — điều kiện để ở mức 1 (ADR-013 §2, §5)
     memory/           (sau này, F15) tầng, nguồn, index, chiến lược truy xuất / ghi vào, eval — cài đặt interface memory của ADR-011
+    decisions/        (Phase 2, F14) dựng state, bảng điểm built-in, điều phối Decider 02 §5b, `decisions.list` / `decisions.status` (ADR-014)
+    audit/            (Phase 2, F13) xác minh chuỗi, xuất JSONL đã che secret, giữ và dọn dữ liệu (ADR-014)
+    review/           (Phase 2, F09, F06) approval theo loại, hết hạn, vòng đời finding 02 §10.3 (ADR-014)
+    config/           (Phase 2, F08, F10, F12) đọc `.aidev/` ở commit cấu hình, ràng buộc nhóm, tin cậy lệnh INV-21, plugin snapshot; đọc git qua port (ADR-014)
   steps/            step type built-in: agent, review, check, approval, input, git-commit, git-pr, fanout, decide
   providers/
     provider-claude/  Claude Agent SDK  (package DUY NHẤT import @anthropic-ai/claude-agent-sdk)
@@ -104,7 +108,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 - `contracts` không phụ thuộc gì (ngoài zod).
 - `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`. Interface memory khai báo ở đây; bản cài đặt nằm ở `services/memory` (`@aidev/service-memory`, ADR-013 §2).
 - `kernel` không import `services/*` (cả test). Lõi gọi tới phần dịch vụ chỉ qua port do `engine-host` nối lúc khởi động.
-- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` do plan F15 chốt (ADR-013 §2). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
+- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` do plan F15 chốt (ADR-013 §2); `service-project` → `service-config`; `service-audit` → `service-views`, `service-settings`, `service-diagnostics`; `service-config` → `service-settings` (đọc git qua port do `engine-host` nối); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
 - Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
 - `steps`, `adapters/*`, `providers/*` chỉ biết lõi, không import `services/*`.
 - `ui` **chỉ** import `contracts`. Cấm import `kernel`, `steps`, `adapters`, `providers` (chặn bệnh "web chép logic core" của PoC).
@@ -118,12 +122,12 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 |---|---|
 | Một file `.ts/.tsx` | 400 dòng (không tính test) |
 | Một hàm | 80 dòng |
-| Package `kernel` (lõi) | 4 000 dòng (ADR-013 §4) |
-| Package dịch vụ `services/*` | `project` 1 200, `views` 1 000, `agents` 700, `workflow-catalog` 600, `diagnostics` 600, `settings` 500, `memory` 2 000 (giá trị khởi đầu, F15) |
+| Package `kernel` (lõi) | 6 000 dòng, cố định, không gắn với phase (ADR-014 §1) |
+| Package dịch vụ `services/*` | `project` 1 600, `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 2 000 (giá trị khởi đầu, F15), `decisions` 900, `audit` 1 000, `review` 600, `config` 1 200 (ADR-014 §4) |
 | Một step type | 300 dòng |
 | Component React | 250 dòng |
 
-Ngân sách package (ADR-013 §4): `scripts/size-check.ts` đếm từng package theo bảng `PACKAGE_LOC_BUDGETS`; vượt trần → fail. Thư mục dưới `packages/services/` không có trong bảng → fail (package mới thêm trần trong cùng PR tạo nó). Đạt 90 % trần → cảnh báo, không fail. Không nâng trần nào khi chưa có ADR. Mỗi `plan.md` Phase 2 chạm lõi ghi số dòng dự kiến thêm vào lõi.
+Ngân sách package (ADR-013 §4, bảng trần theo ADR-014 §4): `scripts/size-check.ts` đếm từng package theo bảng `PACKAGE_LOC_BUDGETS`; vượt trần → fail. Thư mục dưới `packages/services/` không có trong bảng → fail (package mới thêm trần trong cùng PR tạo nó). Đạt 90 % trần → cảnh báo, không fail. Không nâng trần nào khi chưa có ADR. Mỗi `plan.md` chạm lõi ghi số dòng dự kiến thêm vào lõi; nếu tổng dự kiến của lõi vượt 5 400 (mức cảnh báo 90 %), plan đó đề xuất tách tiếp hoặc ADR nâng trần, quyết ở bước plan (ADR-014 §1).
 
 ### 3.3 Kiến trúc provider và model (Q3)
 

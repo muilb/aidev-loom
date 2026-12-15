@@ -2,7 +2,7 @@
 Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 6 000, vẫn làm phương án 2 gồm trần cố định không theo phase và 4 package dịch vụ mới, trần package dịch vụ ở §4)      Ngày: 2026-12-15
 
 Thay thế (supersedes): ADR-013 §4 (bảng trần và đoạn "Phase 2 trong lõi"). Bổ sung ADR-013 §2 (bốn hàng package mới, cạnh
-`service-project` → `service-config`). ADR-013 vẫn `accepted` cho phần còn lại; theo 03 §4.2, ADR-013 không bị sửa.
+`service-project` → `service-config`). ADR-013 vẫn `accepted` cho phần còn lại; theo 03 §4.2, nội dung ADR-013 không bị sửa (chỉ dòng trạng thái ghi phần bị thay).
 
 Nguồn: ADR-013 §2, §4; 01 §3.2; [kế hoạch Phase 2](../plans/phase2/README.md) §5, §6; plan G3 nhóm UI (PR #147) và nhóm
 engine (PR #148), mục "Số dòng dự kiến thêm vào lõi `kernel`" của từng feature.
@@ -133,4 +133,4 @@ Chọn: **6 000 cố định + tách 4 package** (Owner, 2026-12-15).
 - Sau khi PR tách (#151) cùng PR tài liệu bước 7 (#146) merge, PR của ADR này cập nhật: `README.md` (dòng `pnpm size`);
   01 §3 (cây package), §3.1 (cạnh phụ thuộc của bốn package mới), §3.2 (bảng trần); kế hoạch Phase 2 (dòng trần lõi,
   bảng package, §6: Decider / approval không còn trọn trong lõi, hàng N-b thêm `packages/services/*`, `size-check`,
-  `.dependency-cruiser.cjs`, `CODEOWNERS` cho T-06-44). ADR-013 không đổi trạng thái (03 §4.2).
+  `.dependency-cruiser.cjs`, `CODEOWNERS` cho T-06-44). Dòng trạng thái của ADR-013 ghi §4 superseded by ADR-014, như ADR-012 đã ghi khi bị ADR-013 thay; nội dung ADR-013 không sửa (03 §4.2).
