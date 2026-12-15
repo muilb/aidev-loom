@@ -89,7 +89,7 @@ AC-13-11, AC-13-15 khỏi lõi. Không làm mặc định.
 | `scripts/size-check.ts`, `.dependency-cruiser.cjs`, `CODEOWNERS` | trần `service-audit` (1 000), quy tắc `services-dag` cho `service-audit`: do T-06-44 (N-b, PR #148) tạo cùng khung package, gồm cạnh tới `service-views`, `service-settings`, `service-diagnostics` (ADR-014 §2) |
 | `apps/ui/src/screens/audit/**` | màn Audit: lọc + danh sách, xác minh, xuất, báo cáo usage, điều hướng tới session và thẻ quyết định |
 | `apps/ui/src/locales/{vi,ja}/f13.json`, `docs/glossary.md` | namespace riêng của F13; thuật ngữ mới thêm vào bảng thuật ngữ trong cùng PR |
-| `apps/desktop/e2e/` | E2E màn Audit; ảnh chuẩn `vi-audit.png`, `ja-audit.png` sinh lại trên runner Windows trong PR của T-13-15 (cách chung, câu hỏi mở 10 của PR #147) |
+| `apps/desktop/e2e/` | E2E màn Audit; ảnh chuẩn `vi-audit.png`, `ja-audit.png` sinh lại trên runner Windows trong PR của T-13-15 (cách chung, Owner chốt 2026-12-15) |
 
 ## 4. Interface mới (rút gọn)
 

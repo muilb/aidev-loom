@@ -166,7 +166,6 @@ lưu / tiếp tục `threadId` hay ở lỗi resume (Codex phải trả `session
   spec ghi lại 02 §11.
 - **Q4. Hook E2E và kiểm taskbar thật cho AC-04-06.** Đã xếp: thông báo OS và hook đếm làm ở T-16-33 (desktop), hook
   overlay trong task của F16 (AC-16-04); còn hỏi: kiểm mắt taskbar thật gộp vào việc `local` của F16 hoặc demo M3.
-- **Q5. F04 R10 (memory dự án cho chat).** Spec F04 ghi R10 là "phase 2, F15", nhưng §7 của spec (Theo phase) không có AC
-  cho R10 và plan F04 Phase 2 không có task. Plan F15 (PR #148, Q1-F15-2) đề xuất dời phần memory cho chat. Đề xuất: theo
-  Q1-F15-2; nếu Owner giữ R10 ở Phase 2 thì phần engine là task của F15 (mức `lean`), F04 chỉ thêm kịch bản test chat có
-  project nhận memory; phiên spec sửa dòng R10 trong PR spec riêng cho khớp quyết định.
+- **Q5. F04 R10 (memory dự án cho chat). Đã chốt (Owner 2026-12-15):** dời sang Phase 3 theo Q1-F15-2 (plan F15, PR #148).
+  Phase 2 chỉ bật memory cho bước `agent` của workflow; chat giữ hành vi Phase 1. Spec F04 (dòng Trạng thái, §1, R10) đã sửa
+  ngay trong PR này cho khớp; plan F04 Phase 2 không có task cho R10.

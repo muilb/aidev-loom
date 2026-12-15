@@ -104,7 +104,7 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
   sau M0 / M1: hàm chèn bước tự động (T-08-08, luồng C) và `implement.yaml` (T-06-35).
 - **Adapter git** (`config-read.ts`): luồng `B` (chủ `packages/adapters/git/**`), việc nhỏ, không phụ thuộc phần khác của
   F05, làm được ngay trong sóng 2a.
-- **Ảnh chuẩn E2E**: Ảnh chuẩn đổi thì thread Duet của chính task chạy `e2e.yml` với `update_screenshots` trên nhánh PR của task, tải artifact `e2e-screenshot-baselines`, xem từng ảnh VI/JA (không chữ tràn / cắt, JA không ra ô vuông) rồi commit vào cùng PR (cách làm ảnh chuẩn chung, câu hỏi mở 10 của PR #147). Không có task `local` riêng.
+- **Ảnh chuẩn E2E**: Ảnh chuẩn đổi thì thread Duet của chính task chạy `e2e.yml` với `update_screenshots` trên nhánh PR của task, tải artifact `e2e-screenshot-baselines`, xem từng ảnh VI/JA (không chữ tràn / cắt, JA không ra ô vuông) rồi commit vào cùng PR (cách làm ảnh chuẩn chung, Owner chốt 2026-12-15). Không có task `local` riêng.
 - Không task nào cần tài khoản Claude / Codex / Jev thật.
 
 ## 8. Chiến lược test
@@ -144,5 +144,5 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
    dòng cảnh báo trong nhóm project ở Phase 2 (`skipped`); không có AC Phase 2 riêng. Hoặc để Phase 3 cùng validate.
 6. **Nhãn "ghi đè" project – built-in** thuộc R1 nhưng AC-05-15 không nhắc; test gắn với AC-05-15. Owner đồng ý?
 7. **Luồng của phần engine**: đề xuất `U2` (lý do ở mục 7); phương án khác: luồng A.
-8. **Ảnh chuẩn**: theo cách chung của PR #147 (câu hỏi mở 10): thread Duet của T-05-04 tự sinh và commit ảnh chuẩn vào
+8. **Ảnh chuẩn. Đã chốt (Owner 2026-12-15):** theo cách chung: thread Duet của T-05-04 tự sinh và commit ảnh chuẩn vào
    cùng PR.

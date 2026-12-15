@@ -119,7 +119,7 @@ chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (P
   nếu kịch bản chụp có project mang ⚠ (nút ⚠ có thể khác kiểu chữ / viền so với `span` Phase 1).
 - Nếu đổi: thread Duet của chính task gây đổi (T-01-11 hoặc T-01-15) chạy `e2e.yml` với `update_screenshots` trên nhánh
   PR, tải artifact `e2e-screenshot-baselines`, xem từng ảnh VI / JA rồi commit vào cùng PR, như cột Mô tả của hai task
-  (cách làm chung, câu hỏi mở 10 của PR #147).
+  (cách làm chung cho mọi feature, Owner chốt 2026-12-15).
 
 ### 10. Rủi ro
 - Topic `sessions` do lõi phát (`publishSession`) luôn gửi `needsYouDescendant: false`, `childCount: 0`,
