@@ -1,9 +1,9 @@
 # Kế hoạch Phase 2 — Vòng lõi (điều phối)
 
 > Trạng thái: **DRAFT** — Owner đồng ý ghi bản nháp ngày 2026-12-14 (chat Claude Duet); Owner trả lời đủ 9 câu ở §9 ngày
-> 2026-12-15 (chat Claude Duet) và bản này đã sửa theo; **chờ Owner duyệt cả bản**. Tài liệu **điều phối** của phiên điều phối (luồng, làn, phần
-> dùng chung), cùng khuôn với [kế hoạch Phase 1](../phase1/README.md). `plan.md` / `tasks.md`, phạm vi AC theo phase và
-> ADR-013 nằm trong `docs/v2` / `docs/adr` (chỉ phiên spec sửa); bản này không đặt mã task `T-xx-yy`.
+> 2026-12-15 (chat Claude Duet) và bản này đã sửa theo; **chờ Owner duyệt cả bản**. Tài liệu **điều phối** của phiên
+> điều phối (luồng, làn, phần dùng chung), cùng khuôn với [kế hoạch Phase 1](../phase1/README.md). `plan.md` /
+> `tasks.md`, phạm vi AC theo phase và ADR-013 nằm trong `docs/v2` / `docs/adr` (chỉ phiên spec sửa); bản này không đặt mã task `T-xx-yy`.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14.
 
@@ -138,7 +138,7 @@ thật trên máy Owner (Q6).
 
 E2E `implement` trên bản đóng gói (remote bare cục bộ + `gh` giả, không cần mạng — Q8); `trace-check --phase 2` strict;
 mọi INV có test; fake agent + fake decision đi mọi nhánh. Phần cần tài khoản thật (Claude, Codex, Jev, INV-13 với
-`AIDEV_REAL=1`) chạy trên máy Owner, chưa đặt secret trên CI (Q6); kết quả ghi vào checklist nghiệm thu Phase 2. Demo
+`AIDEV_REAL=1`) chạy trên máy Owner, chưa đặt secret trên CI (Q6). Demo
 trên Windows với Claude thật → **M3: thoát Phase 2**.
 
 ```
@@ -170,9 +170,9 @@ Giữ quy tắc §5 của kế hoạch Phase 1, thêm:
 |---|---|---|
 | Phần lớn PR là mức 2, chỉ Owner duyệt | Nghẽn ở khâu duyệt | Tối đa 4 luồng code cùng lúc (Q9); luồng UI (mức 1) chạy trong lúc chờ; Approver shadow cần secret `OPENAI_API_KEY` để có số liệu uỷ quyền mức 0/1 (hiện job bỏ qua vì thiếu secret) |
 | Phạm vi gấp khoảng hai lần Phase 1 | Phase kéo dài, trôi phạm vi | Một phase, hai sóng có mốc riêng (Q3); ngân sách 3 change request (03 §6) |
-| Test thật (Claude, Codex, Jev, INV-13 với `AIDEV_REAL=1`) cần tài khoản / khoá; repo public | Không kiểm được tiêu chí 2, 5 trong CI hoặc lộ khoá | Lúc đầu test thật chỉ chạy trên máy Owner, khoá không lên CI (Q6); test thật phải chạy được bằng một lệnh với khoá từ biến môi trường. |
+| Test thật (Claude, Codex, Jev, INV-13 với `AIDEV_REAL=1`) cần tài khoản / khoá; repo public | Không kiểm được tiêu chí 2, 5 trong CI hoặc lộ khoá | Lúc đầu test thật chỉ chạy trên máy Owner, khoá không lên CI (Q6) |
 | Thread chạy Linux | Lỗi riêng Windows chỉ lộ ở CI | CI `windows-latest` là cổng cứng; demo cuối phase trên Windows |
-| E2E bước `git.pr` cần remote | Không kiểm được tiêu chí 1 tự động | Remote bare cục bộ + `gh` giả, không cần mạng (Q8); PR GitHub thật chỉ thử tay trên máy Owner |
+| E2E bước `git.pr` cần remote | Không kiểm được tiêu chí 1 tự động | Remote bare cục bộ + `gh` giả, không cần mạng (Q8) |
 | Tách kernel đụng import của mọi luồng | Xung đột lớn nếu chạy song song | Làm trước, một mình (làn 0) |
 | Trần memory F15 chưa có số liệu (F15 §8) | Chọn sai trần mặc định | Dùng giá trị khởi đầu của F15, đo phần cố định của prompt Claude trong lúc chạy shadow, chốt bằng ADR (Q7) |
 

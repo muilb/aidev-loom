@@ -29,7 +29,7 @@
 
 ## 3. Đổi VI ↔ JA có hiệu lực ngay
 
-- [ ] Settings › Ngôn ngữ giao diện: đổi sang 日本語 → toàn bộ giao diện đổi ngay, không cần khởi động lại.
+- [ ] Settings › Chung › Ngôn ngữ giao diện: đổi sang 日本語 → toàn bộ giao diện đổi ngay, không cần khởi động lại.
 - [ ] Đi qua 6 màn (Sessions, Workflows, Projects, Memory, Audit, Settings): không còn chuỗi tiếng Việt, không chữ bị cắt.
       Thuật ngữ khớp `docs/glossary.md` (đã duyệt 2026-12-15).
 - [ ] Đổi lại Tiếng Việt → đổi ngay.
