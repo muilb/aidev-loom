@@ -132,7 +132,8 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đ�
 - **Q2-F03-2 (đã chốt)** — F16 R18 ghi khi thoát "session `queued` → `paused` ngay", nhưng bảng 02 §2.2 (INV-01) chưa có chuyển
   `queued → paused`. **Owner chốt 2026-12-15: thêm `queued → paused` vào 02 §2.2** (phiên ADR-014 sửa 02 trong PR #152). Hợp
   đồng chung với nhóm UI (T-16-25): `session.pause({sessionId, reason?: 'user' | 'app_quit'})`, lưu `pauseReason` (cột
-  `sessions.pause_reason`, migration 003, T-06-08); T-03-06 không còn chờ câu này.
+  `sessions.pause_reason`, migration 003, T-06-08). Trên session `queued`, chỉ `reason: 'app_quit'` được chuyển sang `paused`;
+  `reason: 'user'` hoặc không có lý do trả `conflict` (F03 R1). T-03-06 không còn chờ câu này.
 - **Q2-F03-3** — `docs/glossary.md` §4 ghi "Pause / Resume = Tạm dừng / Chạy tiếp", còn F03 R1 (và F16 R20) phân biệt
   "Tiếp tục" (từ `paused`) với "Chạy tiếp…" (từ `failed` resumable). Đề xuất giữ hai nhãn theo spec; glossary thêm dòng
   "Continue (paused) = Tiếp tục / 再開" và đổi dòng Resume thành "Resume… (failed) = Chạy tiếp… / 続きから実行…" — chữ JA
