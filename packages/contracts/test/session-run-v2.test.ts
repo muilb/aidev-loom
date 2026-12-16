@@ -7,7 +7,9 @@ import {
   ENGINE_QUERIES,
   MAX_PAGE_LIMIT,
   SESSION_GIT_CONFLICTS_SHOWN,
+  SESSION_CHECKS_PAGE_MAX,
   SESSION_STEPS_MAX,
+  WORKFLOW_LIMITS,
   SessionDetailSchema,
   SessionDiffOutputSchema,
   SessionGitViewSchema,
@@ -96,14 +98,17 @@ describe('T-03-05 contracts màn session Phase 2 (F03 §6)', () => {
     expect(StepViewSchema.safeParse(step({ stepId: 'policy', uses: 'policy', auto: true, decision: null, loop: { count: 2, max: 3 } })).success).toBe(true);
   });
 
-  it('INV-11: session.steps ≤ 31 dòng, session.checks limit ≤ 500 (mặc định 20), diff ≤ 500 file', () => {
+  it('INV-11: session.steps ≤ 60 dòng (30 bước + policy trước mỗi git.pr), session.checks limit ≤ 50 (mặc định 20), diff ≤ 500 file', () => {
     const steps = ENGINE_QUERIES['session.steps'].output;
     expect(steps.safeParse({ items: Array.from({ length: SESSION_STEPS_MAX }, () => step()) }).success).toBe(true);
     expect(steps.safeParse({ items: Array.from({ length: SESSION_STEPS_MAX + 1 }, () => step()) }).success).toBe(false);
 
     const checks = ENGINE_QUERIES['session.checks'].input;
     expect(checks.parse({ sessionId: SID }).limit).toBe(20);
-    expect(checks.safeParse({ sessionId: SID, limit: MAX_PAGE_LIMIT + 1 }).success).toBe(false);
+    expect(checks.safeParse({ sessionId: SID, limit: SESSION_CHECKS_PAGE_MAX }).success).toBe(true);
+    expect(checks.safeParse({ sessionId: SID, limit: SESSION_CHECKS_PAGE_MAX + 1 }).success).toBe(false);
+    expect(SESSION_CHECKS_PAGE_MAX).toBeLessThanOrEqual(MAX_PAGE_LIMIT);
+    expect(SESSION_STEPS_MAX).toBe(2 * WORKFLOW_LIMITS.maxSteps);
 
     const file = { path: 'a.ts', status: 'modified', added: 1, deleted: 0, protected: false, runnerConfig: false, binary: false };
     expect(SessionDiffOutputSchema.safeParse({ files: Array.from({ length: DIFF_FILES_MAX }, () => file), moreFiles: 3 }).success).toBe(true);
