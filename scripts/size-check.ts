@@ -26,6 +26,11 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/diagnostics': 600,
   'packages/services/settings': 500,
   'packages/services/memory': 2000,
+  // ADR-014 §2, §4: bốn package dịch vụ mới, khung do T-06-44 tạo.
+  'packages/services/decisions': 900,
+  'packages/services/audit': 1000,
+  'packages/services/review': 600,
+  'packages/services/config': 1200,
 };
 export const SERVICES_DIR = 'packages/services';
 /** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 5 400, ADR-014 §1). */

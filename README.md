@@ -11,6 +11,7 @@ Spec (SDD) nằm ở `docs/v2/` (xem cuối file). Repo đang ở **Phase 1 — 
 packages/
   contracts/  kernel/  steps/  engine-host/
   services/   settings  project  agents  workflow-catalog  diagnostics  views   (ADR-013)
+              decisions  audit  review  config   (ADR-014)
   providers/  provider-claude  provider-codex  provider-fake  provider-testkit
               decision-jev  decision-fake  decision-testkit
   adapters/   git  process  isolation  store
