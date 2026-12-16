@@ -104,6 +104,6 @@ export const TEST_AGENT_STEP: StepType = {
     if (r.ok) return { status: 'passed', output: { finalText: r.finalText } };
     // Như `failReason` của steps/agent cho các mã test kernel cần phân biệt.
     const reason = r.code === 'budget_exceeded' ? 'budget_exceeded' : r.code === 'auth' ? 'provider_auth' : r.code === 'internal' ? 'internal_error' : 'step_failed';
-    return { status: 'failed', reason, message: r.message };
+    return { status: 'failed', reason, findings: [], message: r.message };
   },
 };
