@@ -1,6 +1,9 @@
 /** @aidev/contracts — Schema zod + type + hàm thuần dùng chung (UI và engine). 01 §3. */
 export const PACKAGE_NAME = '@aidev/contracts';
 export * from './agent.ts';
+export * from './json-schema-strict.ts';
+export * from './event-payloads.ts';
+export * from './guard.ts';
 export * from './agent-text.ts';
 export * from './redact.ts';
 export * from './decision.ts';
