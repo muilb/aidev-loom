@@ -39,7 +39,7 @@ function ctx(step: AgentStep, over: Partial<Omit<StepContext<AgentStepConfig>, '
 
 describe('steps/agent (T-06-01)', () => {
   it('đăng ký: id agent, parseConfig theo AgentStepWithSchema', () => {
-    expect(BUILTIN_STEP_TYPES.map((t) => t.id)).toEqual(['agent']);
+    expect(BUILTIN_STEP_TYPES.find((t) => t.id === 'agent')).toBe(agentStep); // đủ danh sách Phase 2: skeleton.test.ts
     expect(() => agentStep.parseConfig({ role: 'assistant', profile: 'chat' })).toThrow();
     expect(agentStep.parseConfig({ role: 'assistant', profile: 'chat', prompt: 'p' })).toMatchObject({ prompt: 'p' });
   });
