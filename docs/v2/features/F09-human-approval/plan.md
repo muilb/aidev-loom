@@ -60,13 +60,13 @@ type HumanOutcome =
 
 // contracts — command (02 §11)
 'approval.decide': { approvalId; decision: 'approve' | 'request_changes' | 'reject' | 'override'; comment?: string }  // comment bắt buộc với request_changes / reject; override ≥ 10 ký tự
-'input.submit':    { sessionId; text } | { approvalId; values }                     // Q-F09-2
+'input.submit':    { sessionId; text } | { approvalId; values }                     // Q-F09-2, Owner chốt 2026-12-16
 'finding.dismiss': { findingId; reason: string /* ≥ 10 ký tự */ }   'finding.reopen': { findingId }
 ```
 
 Quyết định đồng thời: `service-review` dựng `UPDATE approvals … WHERE state = 'pending'`, chạy trong transaction của
 `applyHuman`; không dòng nào đổi → `conflict`, rollback cả event lẫn chuyển state (R9, AC-09-05). `request_changes` → runner nhảy về `on_changes` với cause `request_changes`, comment vào
-`ctx.feedback` của bước đích, đếm `max_attempts` (mặc định 3) trong `loop_counters`, tăng `iteration` (02 §2.3).
+`ctx.humanFeedback` của bước đích (Q2-F06-2), đếm `max_attempts` (mặc định 3) trong `loop_counters`, tăng `iteration` (02 §2.3).
 
 ## 3. Dữ liệu / migration
 
@@ -123,9 +123,9 @@ Quyết định đồng thời: `service-review` dựng `UPDATE approvals … WH
   `@aidev/service-review` (mức 2, dùng chung với vòng đời finding của F06) giữ bảng `approvals` (tạo / đọc), kiểm theo loại,
   hết hạn, `finding.dismiss` / `reopen`; lõi chỉ giữ cổng `HumanGateway` + hàm áp `applyHuman` (≈ 180 dòng). Task lõi:
   T-09-02; task `service-review`: T-09-03, T-09-04, T-09-05.
-- **Q-F09-2** — `input.submit` Phase 1 là `{sessionId, text}` (chat, F04, đã có trong `contracts`); F09 §6 và 02 §11 ghi
-  `input.submit({approvalId, values})`. Đề xuất: hợp (union) hai dạng `.strict()`, giữ nguyên dạng chat. Hay tách command
-  riêng cho approval?
+- **Q-F09-2 (đã chốt)** — `input.submit` Phase 1 là `{sessionId, text}` (chat, F04, đã có trong `contracts`); F09 §6 ghi
+  `input.submit({approvalId, values})`. **Owner chốt 2026-12-16** theo đề xuất: một command, input là hợp (union) hai dạng
+  `.strict()`, giữ nguyên dạng chat; không tách command riêng cho approval. 02 §11 đã ghi theo. T-09-01 không còn chờ câu này.
 - **Q-F09-3** — AC-09-13 (và R14) cần đề xuất + commit memory (F15 R37–R39, AC-15-17) mà F15 xếp ở Phase 3. Đề xuất thêm
   dòng "Theo phase" cho F09: AC-09-13 → Phase 3 (change request, Owner duyệt). Trước khi có quyết định, T-09-11 giữ ở bảng
   nhưng bị chặn bởi phụ thuộc F15.
