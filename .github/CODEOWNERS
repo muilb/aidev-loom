@@ -11,6 +11,11 @@
 /packages/services/agents/            @muilb
 /packages/services/workflow-catalog/  @muilb
 /packages/services/diagnostics/       @muilb
+# ADR-014 §2: bốn package dịch vụ mới (T-06-44).
+/packages/services/decisions/         @muilb
+/packages/services/audit/             @muilb
+/packages/services/review/            @muilb
+/packages/services/config/            @muilb
 /packages/adapters/isolation/         @muilb
 /packages/adapters/process/           @muilb
 /packages/adapters/store/             @muilb

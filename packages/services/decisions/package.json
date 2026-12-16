@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-decisions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Decider F14: dựng state, bảng điểm, điều phối 02 §5b, decisions.list / status / decision.test (ADR-014 §2). Khung do T-06-44 tạo.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}
