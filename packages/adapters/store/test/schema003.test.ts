@@ -192,12 +192,14 @@ describe('migration 003 — bảng Phase 2 (02 §10.1, T-06-08)', () => {
       INSERT INTO approvals (id, session_id, step_run_id, kind, state, payload_json) VALUES ('a1', 's1', 'r1', 'plan', 'pending', '{}');
       INSERT INTO decisions (id, session_id, step_run_id, point, question_hash, question_json, source, created_at)
         VALUES ('d1', 's1', 'r1', 'finding.resolved', 'qh', '{}', 'default', 1);
-      INSERT INTO decisions (id, point, question_hash, option_seed, source, created_at)
-        VALUES ('d2', 'finding.resolved', 'qh', 42, 'default', 1);
+      INSERT INTO decisions (id, point, question_hash, question_json, option_seed, source, created_at)
+        VALUES ('d2', 'finding.resolved', 'qh', '{}', 42, 'default', 1);
     `);
-    // DecisionRecord (F14) không mang nội dung câu hỏi; option_seed là số nguyên.
-    expect(db.prepare("SELECT typeof(option_seed) AS t, question_json AS q FROM decisions WHERE id = 'd2'").get())
-      .toEqual({ t: 'integer', q: null });
+    // option_seed là số nguyên (DecisionRecord.optionSeed); question_json bắt buộc.
+    expect(db.prepare("SELECT typeof(option_seed) AS t FROM decisions WHERE id = 'd2'").get()).toEqual({ t: 'integer' });
+    expect(() =>
+      db.exec("INSERT INTO decisions (id, point, question_hash, source, created_at) VALUES ('d3', 'finding.resolved', 'qh', 'default', 1)"),
+    ).toThrow(/NOT NULL/);
     expect(() =>
       db.exec(`INSERT INTO findings (id, session_id, fingerprint, severity, message, source, state, first_seen_run, last_seen_run,
         created_at, updated_at) VALUES ('f2', 's1', 'fp2', 'low', 'm', 'review', 'open', 'không-có', 'r1', 1, 1)`),

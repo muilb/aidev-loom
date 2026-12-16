@@ -80,7 +80,7 @@ CREATE TABLE decisions (
   point         TEXT NOT NULL,
   question_key  TEXT,
   question_hash TEXT NOT NULL,
-  question_json TEXT,
+  question_json TEXT NOT NULL,
   state_hash    TEXT,
   state_path    TEXT,
   truncated     INTEGER NOT NULL DEFAULT 0,
