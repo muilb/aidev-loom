@@ -7,6 +7,7 @@ import {
   ApprovalPayloadSchema,
   ApprovalSummarySchema,
   ApprovalWithSchema,
+  DECIDE_LIMITS,
   ENGINE_COMMANDS,
   FindingDismissInputSchema,
   FindingDismissedPayloadSchema,
@@ -137,6 +138,18 @@ describe('payload approval theo loại', () => {
     expect(ApprovalPayloadSchema.safeParse({ ...ok[0], approve: true }).success).toBe(false);
     expect(ApprovalPayloadSchema.safeParse({ ...ok[2], violations: [] }).success).toBe(false);
     expect(ApprovalPayloadSchema.safeParse({ ...ok[4], options: [{ label: 'a', probability: 0.4 }] }).success).toBe(false);
+  });
+
+  it('thẻ decision dựng được cho mọi bước decide hợp lệ (DECIDE_LIMITS)', () => {
+    const dec = { kind: 'decision', ...common, decisionId: ID, point: 'step:route', question: 'Đi đâu?' };
+    const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `o${String(i)}`, probability: null }));
+    const p = (o: Record<string, unknown>) => ApprovalPayloadSchema.safeParse({ ...dec, ...o }).success;
+    // 50 phương án + other; instructions tới 2000 ký tự.
+    expect(p({ options: [...opts(DECIDE_LIMITS.maxOptions), { label: 'other', probability: 0.1 }], question: 'q'.repeat(DECIDE_LIMITS.maxInstructions) })).toBe(true);
+    expect(p({ options: opts(DECIDE_LIMITS.maxOptions + 2) })).toBe(false);
+    expect(p({ options: opts(2), question: 'q'.repeat(DECIDE_LIMITS.maxInstructions + 1) })).toBe(false);
+    expect(p({ options: [{ label: 'a', probability: null }, { label: 'a', probability: null }] })).toBe(false);
+    expect(p({ options: [{ label: 'A b', probability: null }, { label: 'b', probability: null }] })).toBe(false);
   });
 });
 

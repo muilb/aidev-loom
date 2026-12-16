@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
 import { IdSchema, TimestampSchema } from './common.ts';
-import { DecisionPointSchema } from './decide.ts';
+import { DECIDE_LIMITS, DecisionLabelSchema, DecisionPointSchema } from './decide.ts';
 import { StepIdSchema } from './workflow.ts';
 
 /** Loại việc chờ người (F16 R6) — cũng là `approvals.kind`. */
@@ -184,11 +184,14 @@ export const DecisionApprovalPayloadSchema = z.strictObject({
   ...common,
   decisionId: IdSchema,
   point: DecisionPointSchema,
-  question: z.string().min(1).max(INPUT_LIMITS.maxQuestion),
+  /** = `instructions` của câu hỏi `decide` (F14 §4.5), cùng giới hạn. */
+  question: z.string().min(1).max(DECIDE_LIMITS.maxInstructions),
+  /** Nhãn kết quả có thể có (`choice` + `other`, `noul` = yes/no, `score` = "0"…): tối đa `maxOptions` + 1. */
   options: z
-    .array(z.strictObject({ label: z.string().min(1).max(255), probability: prob.nullable() }))
-    .min(2)
-    .max(20),
+    .array(z.strictObject({ label: DecisionLabelSchema, probability: prob.nullable() }))
+    .min(DECIDE_LIMITS.minOptions)
+    .max(DECIDE_LIMITS.maxOptions + 1)
+    .refine((o) => new Set(o.map((x) => x.label)).size === o.length, { message: 'duplicate_label' }),
 });
 /** R14 (Phase 3, F15 R37–R38): danh sách đề xuất memory của session. */
 export const MemoryProposalApprovalPayloadSchema = z.strictObject({
