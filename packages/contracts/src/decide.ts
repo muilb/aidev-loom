@@ -224,6 +224,8 @@ export const DecisionRecordSchema = z.strictObject({
   point: DecisionPointSchema,
   questionKey: z.string().min(1).max(100),
   questionHash: sha256,
+  /** Câu hỏi đã gửi đi (sau khi xáo phương án theo `optionSeed`), cột `question_json` (02 §10.1). */
+  question: DecideQuestionSchema,
   stateHash: sha256,
   /** `sessions/<id>/decisions/<decisionId>.json`; null khi không gửi state (tắt Jev, ngân sách, `human`, `default`). */
   statePath: z.string().max(260).nullable(),

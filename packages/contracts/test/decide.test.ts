@@ -118,6 +118,7 @@ describe('validate §3.8: when tham chiếu nhãn decide (F14 R17)', () => {
 describe('bản ghi decisions + event (02 §10.1, F13 R1, INV-16)', () => {
   const rec = {
     id: ID, sessionId: ID, stepRunId: ID, point: 'step:triage', questionKey: 'q', questionHash: 'a'.repeat(64), stateHash: 'b'.repeat(64),
+    question: { type: 'choice', instructions: 'Loại task?', options: { feature: 'Tính năng', bugfix: 'Sửa lỗi' } },
     statePath: `sessions/${ID}/decisions/${ID}.json`, truncated: false, provider: 'jev', profile: 'typesafe', model: 'jev-1.14.0',
     optionSeed: 42, answer: { type: 'choice', choice: 'feature', probabilities: { feature: 0.86, other: 0.14 }, confidence: 0.86 },
     label: 'feature', probability: 0.86, confidence: 0.86, threshold: 0.85, source: 'jev', cause: null, error: null, latencyMs: 400,
@@ -129,6 +130,11 @@ describe('bản ghi decisions + event (02 §10.1, F13 R1, INV-16)', () => {
     expect(DecisionRecordSchema.safeParse({ ...rec, source: 'default', cause: 'error', error: err }).success).toBe(true);
     expect(DecisionRecordSchema.safeParse({ ...rec, error: { ...err, message: 'x'.repeat(201) } }).success).toBe(false);
     expect(DecisionRecordSchema.safeParse({ ...rec, error: { ...err, body: '{}' } }).success).toBe(false);
+  });
+  it('02 §10.1: bản ghi giữ câu hỏi đã gửi (`question_json` NOT NULL)', () => {
+    const { question: _q, ...noQuestion } = rec;
+    expect(DecisionRecordSchema.safeParse(noQuestion).success).toBe(false);
+    expect(DecisionRecordSchema.safeParse({ ...rec, question: { type: 'noul', instructions: 'Có cần review lại?' } }).success).toBe(true);
   });
   it('point: step:<id> hoặc điểm built-in', () => {
     for (const p of ['step:triage', 'approval.scope_drift', 'memory.same']) expect(DecisionPointSchema.safeParse(p).success).toBe(true);
@@ -158,6 +164,11 @@ describe('cài đặt decisions (02 §12, F14 R1–R3, R10)', () => {
     for (const model of ['jev-1.14', 'jev-latest', 'jev-preview']) expect(DecisionsAppSettingsSchema.safeParse({ ...DEFAULT_DECISIONS_APP_SETTINGS, model }).success).toBe(false);
     expect(DecisionsAppSettingsSchema.safeParse({ ...DEFAULT_DECISIONS_APP_SETTINGS, profile: 'aimlapi', model: 'typesafe/jev-1.14' }).success).toBe(true);
     expect(DecisionsAppSettingsSchema.safeParse({ ...DEFAULT_DECISIONS_APP_SETTINGS, profile: 'aimlapi', model: 'jev-1.14.0' }).success).toBe(false);
+  });
+  it('F12 R18: timeout 5–30 s, mặc định 15 s', () => {
+    expect(DEFAULT_DECISIONS_APP_SETTINGS.timeoutMs).toBe(15_000);
+    for (const timeoutMs of [5000, 30_000]) expect(DecisionsAppSettingsSchema.safeParse({ ...DEFAULT_DECISIONS_APP_SETTINGS, timeoutMs }).success).toBe(true);
+    for (const timeoutMs of [4999, 30_001, 60_000]) expect(DecisionsAppSettingsSchema.safeParse({ ...DEFAULT_DECISIONS_APP_SETTINGS, timeoutMs }).success).toBe(false);
   });
   it('maxStateChars ≤ 100 000; không có trường khoá', () => {
     expect(DecisionsAppSettingsSchema.safeParse({ ...DEFAULT_DECISIONS_APP_SETTINGS, maxStateChars: 100_001 }).success).toBe(false);

@@ -27,8 +27,8 @@ export const PINNED_MODEL_PATTERNS: Readonly<Record<DecisionProfile, RegExp>> = 
 };
 /** Giới hạn ký tự của state (R10): mặc định 60 000, chỉnh được ≤ 100 000. */
 export const DECISION_STATE_CHARS = { min: 1000, max: 100_000, default: 60_000 } as const;
-/** Timeout tổng của một lần hỏi, gồm thử lại trong provider (R7, R8). */
-export const DECISION_TIMEOUT_MS = { min: 1000, max: 60_000, default: 15_000 } as const;
+/** Timeout tổng của một lần hỏi, gồm thử lại trong provider (R7, R8): 5–30 s, mặc định 15 (F12 R18). */
+export const DECISION_TIMEOUT_MS = { min: 5000, max: 30_000, default: 15_000 } as const;
 
 /** Nhóm `decisions` của cài đặt app (02 §12). Không chứa khoá: khoá chỉ đọc từ biến môi trường (R2). */
 const decisionsAppSettingsShape = {
