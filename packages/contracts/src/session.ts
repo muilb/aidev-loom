@@ -48,6 +48,10 @@ export const STEP_RUN_REASONS = [
   'output_invalid',
   'provider_auth',
   'no_changes',
+  /** F08 R1: worktree bẩn so với HEAD khi tới `check` (thiếu bước `git.commit`). */
+  'dirty_tree',
+  /** F08 R11: HEAD lúc `git.pr` có commit chưa qua check. */
+  'unchecked_commit',
 ] as const;
 export const StepRunReasonSchema = z.enum(STEP_RUN_REASONS);
 export type StepRunReason = z.infer<typeof StepRunReasonSchema>;

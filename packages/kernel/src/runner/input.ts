@@ -11,7 +11,10 @@ function conflict(message: string, reason: string): never {
   throw new ApiFailure(apiError('conflict', message, { reason }));
 }
 
-export function submitInput(engine: SessionEngine, services: Parameters<typeof transitionIn>[0], input: ApiParsedInput<'input.submit'>) {
+export function submitInput(engine: SessionEngine, services: Parameters<typeof transitionIn>[0], parsed: ApiParsedInput<'input.submit'>) {
+  // Dạng approval `{approvalId, values}` (Q-F09-2) do cổng người tham gia xử lý (T-09-02 / T-09-03); tới lúc đó báo chưa hỗ trợ.
+  if (!('sessionId' in parsed)) throw new ApiFailure(apiError('unsupported', 'input.submit dạng approval chưa được hỗ trợ', { reason: 'not_implemented' }));
+  const input = parsed;
   const db = services.db;
   services.events.transact((emit) => {
     const row = requireSessionRow(db, input.sessionId);

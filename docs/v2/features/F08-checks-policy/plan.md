@@ -132,3 +132,9 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
   cuối mà chỉ gồm commit memory đã duyệt (`memory_commits`) → policy chạy trên HEAD mới; có commit khác → `failed:
   unchecked_commit`. HEAD đổi giữa `policy` và `git.pr` → `git.pr` không push, `failed: workspace_error` (`head_mismatch`,
   INV-06), không tự chạy lại policy. Owner xác nhận cách hiểu này? T-08-08 chờ câu trả lời.
+- **Q-F08-3** — Hợp `executables.allow` (T-08-01, PR #169). **Owner chốt 2026-12-16: phương án B**, `allow` hợp qua
+  mọi tầng như 02 §8.2 (mặc định ∪ nhóm ∪ commit cấu hình); tầng nào cũng thêm được ngoại lệ, không phải sửa 02. Agent
+  không tự nới được: policy đọc từ commit cấu hình, `.aidev/**` nằm trong `protected_paths`, ngoại lệ chỉ vào qua PR có
+  người review. Việc kèm theo, không thuộc T-08-01: cảnh báo (không chặn) khi mục `allow` là `**/*` hoặc trùng nguyên một
+  mục `deny_new`, hiện ở tab Policy của project và ở `aidev-cli verify`. Phương án C (ngoại lệ project không thắng mục cấm
+  của tầng nhóm) để lại tới khi có nhu cầu.

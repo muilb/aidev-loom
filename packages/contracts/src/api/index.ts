@@ -6,6 +6,7 @@ import { appCommands, appQueries } from './app.ts';
 import { auditCommands, auditQueries } from './audit.ts';
 import { chatCommands, chatQueries } from './chat.ts';
 import { decisionCommands, decisionQueries } from './decisions.ts';
+import { humanCommands } from './human.ts';
 import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
@@ -24,6 +25,7 @@ export const ENGINE_COMMANDS = {
   ...appCommands,
   ...decisionCommands,
   ...memoryCommands,
+  ...humanCommands,
   ...auditCommands,
   ...roleCommands,
 } as const;
