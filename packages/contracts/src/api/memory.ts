@@ -74,6 +74,14 @@ export const MemoryListFilterSchema = z.strictObject({
   path: z.string().min(1).max(500).optional(),
   status: MemoryStatusSchema.optional(),
   needsVerify: z.boolean().optional(),
+  /** "Mâu thuẫn" (R43): lint R21 hoặc `memory.conflicts` R37 đã báo. */
+  conflicting: z.boolean().optional(),
+  /** "Có thể bỏ" (R44): không được chèn hay đọc trong 90 ngày trên máy này. */
+  unused: z.boolean().optional(),
+  /** "Mồ côi" (R21): không thuộc MOC nào và không có liên kết nào. */
+  orphan: z.boolean().optional(),
+  /** Ngôn ngữ của mục (R19), engine nhận biết từ nội dung. */
+  lang: z.enum(['vi', 'ja', 'en']).optional(),
   text: z.string().min(1).max(200).optional(),
 });
 

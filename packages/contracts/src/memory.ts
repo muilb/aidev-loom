@@ -259,25 +259,41 @@ export interface PackedBlock {
 const count = z.number().int().nonnegative();
 
 /**
- * Một dòng `memory_usage` (R31): unit được chọn (`kind: select`, cả `mode: shadow`) hay lần agent đọc file memory
- * (`kind: read`, có `bytesRead`). `reason: budget` = được chọn nhưng bị cắt vì hết trần.
+ * Một dòng `memory_usage` (R31; cột của 02 §10.1). `kind: injected` = unit được chọn (cả `mode: shadow`, cả mục bị cắt vì
+ * hết trần với `reason: budget`); `kind: read` = lần agent đọc file memory, có `bytesRead`, không có chiến lược, cấp hay
+ * lý do. `level` là cấp chèn của unit (`map` / `summary` / `full`, R26); mức memory của bước (R46) nằm ở cấu hình bước.
  */
-export const MemoryUsageRecordSchema = z.strictObject({
-  kind: z.enum(['select', 'read']),
+const usageCommon = {
   unitId: MemoryUnitIdSchema,
   scope: MemoryScopeSchema,
   tier: MemoryTierSchema,
-  strategy: MemoryStrategyIdSchema.nullable(),
-  mode: z.enum(['active', 'shadow']).nullable(),
-  level: MemoryLevelSchema.nullable(),
-  selectionLevel: SelectionLevelSchema.nullable(),
-  score: z.number().nullable(),
-  signals: z.array(signal),
-  reason: z.enum(['engine', 'jev', 'default', 'budget', 'read']),
   tokensEst: count,
-  bytesRead: count.nullable(),
   decisionId: z.string().min(1).max(100).nullable(),
-});
+};
+export const MemoryUsageRecordSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('injected'),
+    ...usageCommon,
+    strategy: MemoryStrategyIdSchema,
+    mode: z.enum(['active', 'shadow']),
+    level: SelectionLevelSchema,
+    score: z.number().nullable(),
+    signals: z.array(signal),
+    reason: z.enum(['engine', 'jev', 'default', 'budget']),
+    bytesRead: z.null(),
+  }),
+  z.strictObject({
+    kind: z.literal('read'),
+    ...usageCommon,
+    strategy: z.null(),
+    mode: z.null(),
+    level: z.null(),
+    score: z.null(),
+    signals: z.array(signal).max(0),
+    reason: z.null(),
+    bytesRead: count,
+  }),
+]);
 export type MemoryUsageRecord = z.infer<typeof MemoryUsageRecordSchema>;
 
 /**

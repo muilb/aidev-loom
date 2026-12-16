@@ -192,14 +192,13 @@ describe('unit, bản ghi dùng, chi phí (F15 R7, R31, R47)', () => {
 
   it('`memory_usage`: chọn ở shadow, bị cắt (`reason: budget`), agent đọc (`kind: read` có byte)', () => {
     const base = {
-      kind: 'select',
+      kind: 'injected',
       unitId: 'auth-moc',
       scope: 'team',
       tier: 'semantic',
       strategy: 'navigate@1',
       mode: 'shadow',
-      level: 'standard',
-      selectionLevel: 'map',
+      level: 'map',
       score: 3,
       signals: [{ name: 'moc', value: 1 }],
       reason: 'engine',
@@ -209,9 +208,14 @@ describe('unit, bản ghi dùng, chi phí (F15 R7, R31, R47)', () => {
     };
     expect(MemoryUsageRecordSchema.safeParse(base).success).toBe(true);
     expect(MemoryUsageRecordSchema.safeParse({ ...base, mode: 'active', reason: 'budget' }).success).toBe(true);
-    const read = { ...base, kind: 'read', strategy: null, mode: null, level: null, selectionLevel: null, score: null, reason: 'read', bytesRead: 512 };
+    const read = { ...base, kind: 'read', strategy: null, mode: null, level: null, score: null, signals: [], reason: null, bytesRead: 512 };
     expect(MemoryUsageRecordSchema.safeParse(read).success).toBe(true);
     expect(MemoryUsageRecordSchema.safeParse({ ...base, mode: 'live' }).success).toBe(false);
+    // Giá trị của 02 §10.1: `kind: injected|read`, `reason` bốn giá trị, một cột `level`.
+    expect(MemoryUsageRecordSchema.safeParse({ ...base, kind: 'select' }).success).toBe(false);
+    expect(MemoryUsageRecordSchema.safeParse({ ...read, reason: 'read' }).success).toBe(false);
+    expect(MemoryUsageRecordSchema.safeParse({ ...base, level: 'standard' }).success).toBe(false);
+    expect(MemoryUsageRecordSchema.safeParse({ ...base, selectionLevel: 'map' }).success).toBe(false);
   });
 
   it('`usage.memory` tách riêng trong usage của session, không bắt buộc', () => {
@@ -252,12 +256,15 @@ describe('API memory Phase 2 (F15 §6)', () => {
     expect(apiKind('memory.eval.run')).toBe('command');
   });
 
-  it('memory.list: limit ≤ 500, mặc định 100, bộ lọc strict', () => {
+  it('memory.list (R55): limit ≤ 500, mặc định 100, bộ lọc strict, có mâu thuẫn / có thể bỏ / mồ côi / ngôn ngữ', () => {
     const s = ENGINE_QUERIES['memory.list'].input;
     expect(s.parse({ projectId: PID })).toEqual({ projectId: PID, limit: 100 });
     expect(s.safeParse({ projectId: PID, limit: 501 }).success).toBe(false);
     expect(s.safeParse({ projectId: PID, filter: { needsVerify: true, type: 'pitfall' } }).success).toBe(true);
     expect(s.safeParse({ projectId: PID, filter: { owner: 'x' } }).success).toBe(false);
+    const all = { conflicting: true, unused: true, orphan: true, lang: 'ja' };
+    expect(s.safeParse({ projectId: PID, filter: all }).success).toBe(true);
+    expect(s.safeParse({ projectId: PID, filter: { lang: 'fr' } }).success).toBe(false);
   });
 
   it('memory.usage / metrics: khoảng mặc định 30 ngày', () => {
