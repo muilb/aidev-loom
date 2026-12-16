@@ -80,9 +80,10 @@ việc làn 2 phía runner. Phần engine của F02 / F03 (luồng A) do plan c�
 ### 2. Interface (rút gọn)
 
 ```ts
-// contracts/step.ts (mới, chỉ type — xem Q2-F06-2): gateway của StepContext theo 02 §4; feature chủ điền chi tiết
+// contracts/step.ts (mới, chỉ type — Q2-F06-2, Owner chốt 2026-12-16): gateway của StepContext theo 02 §4; feature chủ điền chi tiết
 interface StepContextPorts {
   feedback?: Finding[];            // open/reopened, không dismissed (02 §3.7, INV-18)
+  humanFeedback?: { approvalId: string; comment: string };  // comment "Yêu cầu sửa" của F09 (AC-09-02)
   workspace?: WorkspaceHandle;     // T-10-08: worktree, danh sách file đổi
   checks: CheckRunner;             // F08 (T-08-05)
   git: GitGateway;                 // F10 (T-10-09)
@@ -224,9 +225,10 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
 - **Q1-F06-1 — Lõi vượt trần.** Đã chốt (Owner, 2026-12-15, ADR-014): trần 6 000 cố định + tách package. Vòng đời
   finding (~160) sang `@aidev/service-review` (cùng approval của F09), lõi chỉ gọi port và chạy phần ghi trong transaction
   kết quả bước; dựng snapshot giữ trong lõi. Lõi của plan này ~640.
-- **Q2-F06-2 — Nơi khai type gateway của `StepContext`.** Đề xuất khai ở `contracts/step.ts` (chỉ type; ADR-013 §2 cho
-  phép "contracts / kernel") để tiết kiệm ~60 dòng lõi, lõi re-export. Thêm trường `humanFeedback?: {approvalId; comment}`
-  để comment "Yêu cầu sửa" vào prompt (F09 AC-09-02; `feedback` của 02 §4 chỉ nhận `Finding[]`); phiên spec sửa 02 §4. Owner xác nhận, hay giữ ở `kernel/runner/step-type.ts`?
+- **Q2-F06-2 (đã chốt) — Nơi khai type gateway của `StepContext`.** **Owner chốt 2026-12-16** theo đề xuất: khai ở
+  `contracts/step.ts` (chỉ type; ADR-013 §2 cho phép "contracts / kernel") để tiết kiệm ~60 dòng lõi, lõi re-export. Thêm
+  trường `humanFeedback?: {approvalId; comment}` để comment "Yêu cầu sửa" vào prompt (F09 AC-09-02; `feedback` của 02 §4
+  chỉ nhận `Finding[]`); 02 §4 đã sửa theo. T-06-16 không còn chờ câu này.
 - **Q3-F06-3 — Nơi đặt plugin snapshot** (~220 dòng). Đã chốt (Owner, 2026-12-15, ADR-014 §2): `@aidev/service-config`
   (cùng chỗ đọc `.aidev/` ở commit cấu hình); `service-workflow-catalog` chỉ validate `/lệnh` theo snapshot qua port.
 - **Q4-F06-4 — "Một step type 300 dòng" (01 §3.2).** `steps/agent` dự kiến ~390 dòng (chia nhiều file ≤ 400). Giới hạn
