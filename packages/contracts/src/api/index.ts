@@ -12,12 +12,14 @@ import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
 import { projectCommands, projectQueries } from './project.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
+import { sessionRunCommands, sessionRunQueries } from './session-run.ts';
 import type { TopicEvent } from './topics.ts';
 import { workflowQueries } from './workflow.ts';
 
 /** Command: đổi trạng thái (đi qua kernel, trong transaction — INV-03). */
 export const ENGINE_COMMANDS = {
   ...sessionCommands,
+  ...sessionRunCommands,
   ...chatCommands,
   ...projectCommands,
   ...agentCommands,
@@ -31,6 +33,7 @@ export const ENGINE_COMMANDS = {
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
 export const ENGINE_QUERIES = {
   ...sessionQueries,
+  ...sessionRunQueries,
   ...chatQueries,
   ...projectQueries,
   ...agentQueries,
