@@ -2,7 +2,7 @@
 // Phase 1 chỉ có nguồn `built-in`, do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, apiError, requestMode, WorkflowSchema,
+  AGENT_ROLES, ApiFailure, agentSteps, apiError, requestMode, WorkflowSchema,
   type AgentRef, type AgentResolution, type AgentRole, type AgentStep, type ApiOutput, type AppSettings, type Budget,
   type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
@@ -51,7 +51,7 @@ export function workflowHash(w: Workflow): string {
 
 /** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
 export function workspaceOf(w: Workflow): 'worktree' | 'none' {
-  return w.workspace ?? (w.steps.some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
+  return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
 }
 
 /** Quy tắc 8 (02 §3.8), tập Phase 1: vai trò phải là vai trò gốc và hợp với profile của bước. */
@@ -73,7 +73,7 @@ export function loadCatalog(files: readonly WorkflowFile[], onInvalid: (file: st
       continue;
     }
     const w = parsed.data;
-    const problem = w.steps.map(roleProblem).find((p) => p !== null);
+    const problem = agentSteps(w).map(roleProblem).find((p) => p !== null);
     if (problem) {
       onInvalid(f.file, problem);
       continue;
@@ -135,7 +135,8 @@ export async function resolveWorkflowAgents(
   w: Workflow,
   ctx: { registry: ProviderRegistry; settings: AppSettings },
 ): Promise<{ step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[]> {
-  const order = [...w.steps.filter((s) => s.with.role === 'implementer'), ...w.steps.filter((s) => s.with.role !== 'implementer')];
+  const steps = agentSteps(w);
+  const order = [...steps.filter((s) => s.with.role === 'implementer'), ...steps.filter((s) => s.with.role !== 'implementer')];
   const implementers: ResolvedAgent[] = [];
   const byStep = new Map<string, { resolution: AgentResolution; agent: ResolvedAgent | null }>();
   for (const s of order) {
@@ -144,7 +145,7 @@ export async function resolveWorkflowAgents(
     if (s.with.role === 'implementer' && r.agent) implementers.push(r.agent);
     byStep.set(s.id, r);
   }
-  return w.steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) }));
+  return steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) }));
 }
 
 const notConfigured = () => new ApiFailure(apiError('unsupported', 'Engine chưa nối nguồn workflow', { reason: 'not_configured' }));

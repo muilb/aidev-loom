@@ -48,6 +48,9 @@ describe('risk-level — 03 §11.2', () => {
       'packages/services/settings/src/a.ts', 'packages/services/project/src/a.ts', 'packages/services/agents/package.json',
       'packages/services/workflow-catalog/src/a.ts', 'packages/services/diagnostics/src/a.ts', 'packages/services/memory/src/a.ts',
       'packages/services/viewsx/src/a.ts',
+      // ADR-014 §2: bốn package mới (T-06-44).
+      'packages/services/decisions/src/a.ts', 'packages/services/audit/src/a.ts', 'packages/services/review/package.json',
+      'packages/services/config/src/a.ts',
     ]) {
       expect(classifyPath(p, 'M').level, p).toBe(2);
     }
