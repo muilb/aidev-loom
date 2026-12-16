@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
+import {
+  AgentStepWithSchema,
+  CheckRunResultSchema,
+  CheckStepOutputSchema,
+  CheckWithSchema,
+  ChecksFileSchema,
+  DEFAULT_POLICY,
+  ENGINE_COMMANDS,
+  ENGINE_QUERIES,
+  PolicyFileSchema,
+  PolicyStepOutputSchema,
+  PolicyWithSchema,
+  ProjectChecksOutputSchema,
+  ProjectSelfTestChecksInputSchema,
+  StepRunReasonSchema,
+  checkDefs,
+  mergePolicy,
+  validateWorkflow,
+  type PolicyFile,
+} from '../src/index.ts';
+import { PARAMS_WORKFLOW } from '@aidev/contracts/testing';
+
+const SHA = 'a'.repeat(40);
+
+describe('checks.yaml (aidev/checks@1, 02 §6.1, Q-F08-1)', () => {
+  const file = {
+    schema: 'aidev/checks@1',
+    checks: {
+      unit: { run: 'npm test', timeout: 900, setup: 'npm ci', retry_on_flaky: 1 },
+      lint: { run: 'npm run lint', timeout: 120 },
+      e2e: { run: 'npm run e2e', timeout: 1800, exclusive: 'db', continue_on_fail: true },
+      smoke: { run: 'npm run smoke', timeout: 60, exclusive: true },
+    },
+    shared_cache: { npm_config_cache: 'npm' },
+    cache_dirs: ['node_modules'],
+  };
+
+  it('ví dụ 02 §6.1 hợp lệ; mặc định continue_on_fail=false, retry_on_flaky=0', () => {
+    const f = ChecksFileSchema.parse(file);
+    expect(f.checks['lint']).toEqual({ run: 'npm run lint', timeout: 120, continue_on_fail: false, retry_on_flaky: 0 });
+    expect(ChecksFileSchema.parse({ schema: 'aidev/checks@1', checks: { a: { run: 'x', timeout: 1 } } })).toMatchObject({ shared_cache: {}, cache_dirs: [] });
+  });
+
+  it('checkDefs chuẩn hoá: exclusive true → nhóm default, thứ tự khai báo giữ nguyên', () => {
+    const defs = checkDefs(ChecksFileSchema.parse(file));
+    expect(defs.map((d) => d.name)).toEqual(['unit', 'lint', 'e2e', 'smoke']);
+    expect(defs[0]).toEqual({ name: 'unit', run: 'npm test', setup: 'npm ci', timeoutSec: 900, continueOnFail: false, retryOnFlaky: 1 });
+    expect(defs[2]).toMatchObject({ exclusive: 'db', continueOnFail: true });
+    expect(defs[3]).toMatchObject({ exclusive: 'default' });
+    expect(defs[1]).not.toHaveProperty('exclusive');
+  });
+
+  it('strict: khoá lạ (ở file và ở check) bị từ chối', () => {
+    expect(ChecksFileSchema.safeParse({ ...file, extra: 1 }).success).toBe(false);
+    expect(ChecksFileSchema.safeParse({ ...file, checks: { a: { run: 'x', timeout: 1, cache_dirs: ['x'] } } }).success).toBe(false);
+  });
+
+  it('giới hạn: timeout, retry_on_flaky, tên check, số check, schema, cache_dirs', () => {
+    const one = (d: object) => ChecksFileSchema.safeParse({ schema: 'aidev/checks@1', checks: { a: d } }).success;
+    expect(one({ run: 'x', timeout: 0 })).toBe(false);
+    expect(one({ run: 'x', timeout: 1, retry_on_flaky: 6 })).toBe(false);
+    expect(one({ run: '  ', timeout: 1 })).toBe(false);
+    expect(one({ run: 'x', timeout: 1, exclusive: false })).toBe(false);
+    expect(ChecksFileSchema.safeParse({ schema: 'aidev/checks@1', checks: { 'Bad Name': { run: 'x', timeout: 1 } } }).success).toBe(false);
+    expect(ChecksFileSchema.safeParse({ schema: 'aidev/checks@1', checks: {} }).success).toBe(false);
+    expect(ChecksFileSchema.safeParse({ ...file, schema: 'aidev/checks@2' }).success).toBe(false);
+    for (const d of ['../x', '/abs', 'C:\\x', 'a/../b']) expect(ChecksFileSchema.safeParse({ ...file, cache_dirs: [d] }).success).toBe(false);
+    expect(ChecksFileSchema.safeParse({ ...file, shared_cache: { '1bad': 'npm' } }).success).toBe(false);
+  });
+});
+
+describe('step check / policy (F08 §4, §6)', () => {
+  it('with.checks: 1–20 tên, không trùng', () => {
+    expect(CheckWithSchema.safeParse({ checks: ['lint', 'unit'] }).success).toBe(true);
+    expect(CheckWithSchema.safeParse({ checks: [] }).success).toBe(false);
+    expect(CheckWithSchema.safeParse({ checks: ['a', 'a'] }).success).toBe(false);
+    expect(CheckWithSchema.safeParse({ checks: Array.from({ length: 21 }, (_, i) => `c${i}`) }).success).toBe(false);
+    expect(PolicyWithSchema.safeParse({ x: 1 }).success).toBe(false);
+  });
+
+  it('output check theo F08 §6; flaky mặc định false', () => {
+    const r = { name: 'unit', status: 'passed', exitCode: 0, durationMs: 10, summary: '412 passed', findings: [], outputPath: 'out/unit.log', cached: false };
+    expect(CheckStepOutputSchema.parse({ checkedSha: SHA, results: [r] }).results[0]?.flaky).toBe(false);
+    expect(CheckRunResultSchema.safeParse({ ...r, status: 'ok' }).success).toBe(false);
+    expect(CheckRunResultSchema.safeParse({ ...r, reason: 'output_limit', status: 'failed', exitCode: null }).success).toBe(true);
+    const finding = { file: 'a.ts', line: 3, severity: 'major', message: 'x' };
+    expect(CheckRunResultSchema.safeParse({ ...r, findings: Array.from({ length: 201 }, () => finding) }).success).toBe(false);
+    expect(CheckRunResultSchema.safeParse({ ...r, findings: [{ ...finding, severity: 'high' }] }).success).toBe(false);
+    expect(CheckStepOutputSchema.safeParse({ checkedSha: 'HEAD', results: [] }).success).toBe(false);
+  });
+
+  it('output policy', () => {
+    const v = { rule: 'executables.deny_new', file: 'npm.cmd', detail: 'file thực thi mới', heuristic: false };
+    expect(PolicyStepOutputSchema.safeParse({ checkedSha: SHA, violations: [v], overridden: false }).success).toBe(true);
+    expect(PolicyStepOutputSchema.safeParse({ checkedSha: SHA, violations: [{ ...v, rule: 'secrets' }], overridden: false }).success).toBe(false);
+  });
+
+  it('lý do step dirty_tree, unchecked_commit', () => {
+    expect(StepRunReasonSchema.parse('dirty_tree')).toBe('dirty_tree');
+    expect(StepRunReasonSchema.parse('unchecked_commit')).toBe('unchecked_commit');
+  });
+
+  it('bước uses: policy khai báo tay → lỗi validate quy tắc 6 (AC-08-09 phần validate)', () => {
+    const reg: Record<string, z.ZodType> = { agent: AgentStepWithSchema, policy: PolicyWithSchema, check: CheckWithSchema };
+    const opts = { stepConfig: (uses: string) => reg[uses] };
+    const gen = { id: 'gen', uses: 'agent', with: { role: 'coder', profile: 'workspace-write', prompt: 'làm' } };
+    const ok = validateWorkflow({ ...PARAMS_WORKFLOW, steps: [gen, { id: 'test', uses: 'check', with: { checks: ['unit'] } }] }, opts);
+    expect(ok.ok).toBe(true);
+    const bad = validateWorkflow({ ...PARAMS_WORKFLOW, steps: [gen, { id: 'pol', uses: 'policy' }] }, opts);
+    expect(bad).toMatchObject({ ok: false, issues: [{ rule: 6, code: 'policy_manual', path: ['steps', 1, 'uses'] }] });
+  });
+});
+
+describe('policy (aidev/policy@1, 02 §8)', () => {
+  it('DEFAULT_POLICY đúng schema và đúng ví dụ 02 §8.1', () => {
+    expect(PolicyFileSchema.parse(DEFAULT_POLICY)).toEqual(DEFAULT_POLICY);
+    expect(DEFAULT_POLICY.max_diff_lines).toBe(2000);
+    expect(DEFAULT_POLICY.protected_paths).toContain('.aidev/**');
+  });
+
+  it('file tối thiểu chỉ có schema; strict', () => {
+    expect(PolicyFileSchema.parse({ schema: 'aidev/policy@1' })).toEqual({
+      schema: 'aidev/policy@1',
+      protected_paths: [],
+      runner_config: [],
+      executables: { deny_new: [], allow: [] },
+      tests: { forbid_new_skip: false, forbid_test_count_drop: false },
+    });
+    expect(PolicyFileSchema.safeParse({ schema: 'aidev/policy@1', ignore: ['x'] }).success).toBe(false);
+    expect(PolicyFileSchema.safeParse({ schema: 'aidev/policy@1', tests: { off: true } }).success).toBe(false);
+  });
+
+  const p = (o: Partial<PolicyFile>): PolicyFile => ({ ...PolicyFileSchema.parse({ schema: 'aidev/policy@1' }), ...o });
+
+  it('mergePolicy chỉ thêm: danh sách hợp, cờ bật giữ bật, max_diff_lines lấy nhỏ nhất', () => {
+    const team = p({ protected_paths: ['infra/**'], tests: { forbid_new_skip: false, forbid_test_count_drop: false }, max_diff_lines: 5000 });
+    const local = p({ protected_paths: ['.github/**', 'db/**'], max_diff_lines: 800 });
+    const m = mergePolicy(DEFAULT_POLICY, team, local);
+    expect(m.protected_paths).toEqual([...DEFAULT_POLICY.protected_paths, 'infra/**', 'db/**']);
+    expect(m.tests).toEqual({ forbid_new_skip: true, forbid_test_count_drop: true });
+    expect(m.max_diff_lines).toBe(800);
+    expect(mergePolicy(DEFAULT_POLICY, p({ max_diff_lines: 100000 })).max_diff_lines).toBe(2000);
+    expect(mergePolicy(p({}), p({})).max_diff_lines).toBeUndefined();
+  });
+
+  it('mergePolicy: executables.allow chỉ thu hẹp, không nới (tầng sau thêm allow không mở ngoại lệ mới)', () => {
+    expect(mergePolicy(DEFAULT_POLICY, p({ executables: { deny_new: [], allow: ['**/*.ps1'] } })).executables).toEqual({
+      deny_new: DEFAULT_POLICY.executables.deny_new,
+      allow: [],
+    });
+    expect(mergePolicy(DEFAULT_POLICY, p({})).executables.allow).toEqual(['scripts/**/*.sh']);
+    const both = p({ executables: { deny_new: ['**/*.py'], allow: ['scripts/**/*.sh', 'x/**'] } });
+    expect(mergePolicy(DEFAULT_POLICY, both).executables).toEqual({ deny_new: [...DEFAULT_POLICY.executables.deny_new, '**/*.py'], allow: ['scripts/**/*.sh'] });
+  });
+
+  it('mergePolicy thuần: không đổi đầu vào', () => {
+    const before = JSON.parse(JSON.stringify(DEFAULT_POLICY)) as unknown;
+    mergePolicy(DEFAULT_POLICY, p({ protected_paths: ['x/**'] }));
+    expect(DEFAULT_POLICY).toEqual(before);
+  });
+});
+
+describe('API project.checks / project.selfTestChecks', () => {
+  it('đã đăng ký trong engine API', () => {
+    expect(ENGINE_QUERIES['project.checks']).toBeDefined();
+    expect(ENGINE_COMMANDS['project.selfTestChecks']).toBeDefined();
+  });
+
+  it('schema input / output', () => {
+    expect(ProjectChecksOutputSchema.safeParse({ configSha: null, problem: 'missing', checks: [], sharedCache: {}, cacheDirs: [] }).success).toBe(true);
+    expect(
+      ProjectChecksOutputSchema.safeParse({
+        configSha: SHA,
+        problem: null,
+        checks: [{ name: 'unit', run: 'npm test', timeoutSec: 900, continueOnFail: false, retryOnFlaky: 1 }],
+        sharedCache: { npm_config_cache: 'npm' },
+        cacheDirs: ['node_modules'],
+      }).success,
+    ).toBe(true);
+    expect(ProjectSelfTestChecksInputSchema.safeParse({ projectId: '01J0000000000000000000000P' }).success).toBe(true);
+    expect(ProjectSelfTestChecksInputSchema.safeParse({ projectId: '01J0000000000000000000000P', checks: [] }).success).toBe(false);
+  });
+});

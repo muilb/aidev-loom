@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ProjectHealthSchema } from './session-views.ts';
+import { CheckDefViewSchema, CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -83,12 +84,37 @@ export const ProjectFilesOutputSchema = z.strictObject({
   items: z.array(z.strictObject({ path: z.string().min(1).max(1024), kind: z.enum(['file', 'dir']) })).max(PROJECT_FILES_MAX),
 });
 
+/**
+ * `project.checks` (F08 §6, F12 R23 tab Checks): check khai báo trong `checks.yaml` ở commit cấu hình.
+ * `problem`: `missing` = không có file, `invalid` = sai schema, `unsupported_major` = major lạ (bỏ qua file, 02 §3.9b).
+ */
+export const CHECKS_PROBLEMS = ['missing', 'invalid', 'unsupported_major'] as const;
+export const ProjectChecksOutputSchema = z.strictObject({
+  configSha: CommitShaSchema.nullable(),
+  problem: z.enum(CHECKS_PROBLEMS).nullable(),
+  checks: z.array(CheckDefViewSchema).max(CHECK_LIMITS.maxChecks),
+  /** Tên biến env → tên thư mục cache dùng chung (F08 R1b). */
+  sharedCache: z.record(z.string().max(100), z.string().max(40)),
+  cacheDirs: z.array(z.string().max(260)).max(50),
+});
+
+/** `project.selfTestChecks` (F08 R7): chạy check trên HEAD của repo trong worktree tạm; bỏ `checks` = chạy tất cả. */
+export const ProjectSelfTestChecksInputSchema = z.strictObject({
+  projectId: IdSchema,
+  checks: z.array(CheckNameSchema).min(1).max(CHECK_LIMITS.maxChecks).optional(),
+});
+export const ProjectSelfTestChecksOutputSchema = z.strictObject({
+  headSha: CommitShaSchema,
+  results: z.array(CheckRunResultSchema).max(CHECK_LIMITS.maxChecks),
+});
+
 export const projectCommands = {
   'project.register': endpoint(ProjectRegisterInputSchema, ProjectRegisterOutputSchema),
   'project.update': endpoint(ProjectUpdateInputSchema, ProjectOutputSchema),
   'project.remove': endpoint(ProjectRefSchema, OkOutputSchema),
   'project.trust': endpoint(ProjectTrustInputSchema, ProjectOutputSchema),
   'project.fetch': endpoint(ProjectRefSchema, ProjectOutputSchema),
+  'project.selfTestChecks': endpoint(ProjectSelfTestChecksInputSchema, ProjectSelfTestChecksOutputSchema),
 } as const;
 
 export const projectQueries = {
@@ -100,4 +126,5 @@ export const projectQueries = {
   'project.files': endpoint(ProjectFilesInputSchema, ProjectFilesOutputSchema),
   /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */
   'project.trustInfo': endpoint(ProjectRefSchema, TrustInfoSchema),
+  'project.checks': endpoint(ProjectRefSchema, ProjectChecksOutputSchema),
 } as const;
