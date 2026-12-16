@@ -77,12 +77,14 @@ export const BUILTIN_SENSITIVE_PATTERNS = [
 
 /**
  * `isolation.status` (F12 R10, R11, R15): mức cô lập, và danh sách chỉ đọc cho Settings › Bảo mật: danh sách nhạy cảm
- * built-in (`sensitive`).
+ * built-in (`sensitive`) và đường dẫn bảo vệ mặc định (`protectedPaths` = `DEFAULT_POLICY.protected_paths`, 02 §8.2;
+ * project thêm qua `policy.yaml`, không bớt được).
  */
 export const IsolationStatusSchema = z.strictObject({
   level: IsolationLevelSchema,
   supported: z.array(IsolationLevelSchema).min(1).max(3),
   sensitive: z.array(z.string().min(1).max(200)).max(100),
+  protectedPaths: z.array(z.string().min(1).max(200)).max(200),
 });
 
 export const agentCommands = {

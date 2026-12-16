@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   APP_BUDGET_CAP,
   AppSettingsSchema,
+  BUILTIN_SENSITIVE_PATTERNS,
+  DEFAULT_POLICY,
+  IsolationStatusSchema,
   BUILTIN_DECISION_POINTS,
   BudgetSettingsSchema,
   DEFAULT_CHAT_BUDGET,
@@ -156,5 +159,16 @@ describe('T-12-46 vai trò (01 §3.3, F12 R6c)', () => {
     expect(ENGINE_QUERIES['roles.list'].output.safeParse(out).success).toBe(true);
     expect(RoleListItemSchema.safeParse({ ...builtin, source: 'team' }).success).toBe(false);
     expect(RoleListItemSchema.safeParse({ ...builtin, id: 'Bad Id' }).success).toBe(false);
+  });
+});
+
+describe('T-12-46 danh sách chỉ đọc (F12 R15)', () => {
+  it('isolation.status có danh sách nhạy cảm built-in và đường dẫn bảo vệ mặc định của policy', () => {
+    const status = { level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] };
+    expect(IsolationStatusSchema.safeParse(status).success).toBe(true);
+    expect(DEFAULT_POLICY.protected_paths).toContain('.aidev/**');
+    const { protectedPaths: _p, ...old } = status;
+    expect(IsolationStatusSchema.safeParse(old).success).toBe(false);
+    expect(IsolationStatusSchema.safeParse({ ...status, protectedPaths: [''] }).success).toBe(false);
   });
 });

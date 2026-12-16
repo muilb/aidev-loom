@@ -2,6 +2,7 @@
 // Phase 1 chỉ có Claude; provider `codex` giả (`write: false`) chỉ dùng trong test lọc implementer (AC-12-10).
 import {
   BUILTIN_SENSITIVE_PATTERNS,
+  DEFAULT_POLICY,
   type AgentResolution,
   type AgentRole,
   type ApiName,
@@ -66,7 +67,7 @@ export function createFakeAgents(opts: FakeAgentsOptions = {}): FakeAgentsStore 
     handlers: {
       'providers.status': () => ({ items: providers }),
       'agents.resolve': () => ({ roles: resolutions }),
-      'isolation.status': () => ({ level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS] }),
+      'isolation.status': () => ({ level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] }),
       'agent.testModel': ({ provider, model: m }) => {
         testCalls.push({ provider, model: m });
         const known = providers.some((p) => p.manifest.id === provider && p.models.some((x) => x.id === m || x.alias === m));

@@ -51,7 +51,7 @@ const slotsEvent = (running: number, queued: number, rateLimitedUntil: number | 
 function engineWithStatus(opts: { lastFetchAt?: number | null; fetchStale?: boolean } = {}): FakeEngine {
   const engine = createFakeEngine();
   engine.handle('providers.status', () => ({ items: [provider('claude', 'ok'), provider('codex', 'missing')] }));
-  engine.handle('isolation.status', () => ({ level: 'A', supported: ['A'], sensitive: [] }));
+  engine.handle('isolation.status', () => ({ level: 'A', supported: ['A'], sensitive: [], protectedPaths: [] }));
   engine.handle('projects.list', () => ({
     items: [
       {
