@@ -3,8 +3,8 @@
 // `policy` (F08 §6), port `CheckRunner` (cài ở `adapters/process`). Chỉ type + schema + hàm thuần.
 import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
-import type { AbortSignalLike } from './common.ts';
 import { utf8Bytes } from './memory.ts';
+import { FindingSeveritySchema, type CheckRunner } from './step.ts';
 
 // ───────────────────────── `.aidev/checks.yaml` (02 §6.1) ─────────────────────────
 
@@ -113,10 +113,6 @@ export const CheckWithSchema = z.strictObject({
 });
 export type CheckWith = z.infer<typeof CheckWithSchema>;
 
-/** Mức độ finding (dùng chung với review, F07 R2). */
-export const FINDING_SEVERITIES = ['critical', 'major', 'minor', 'info'] as const;
-export const FindingSeveritySchema = z.enum(FINDING_SEVERITIES);
-export type FindingSeverity = z.infer<typeof FindingSeveritySchema>;
 /** Giới hạn finding của check (02 §6.2). */
 export const CHECK_FINDING_LIMITS = { maxFindings: 200, maxMessageBytes: 20 * 1024 } as const;
 
@@ -155,6 +151,7 @@ export type CheckRunResult = z.infer<typeof CheckRunResultSchema>;
 export const CheckStepOutputSchema = z.strictObject({ checkedSha: CommitShaSchema, results: z.array(CheckRunResultSchema).max(CHECK_LIMITS.maxPerStep) });
 export type CheckStepOutput = z.infer<typeof CheckStepOutputSchema>;
 
+/** Request của `CheckRunner` (plan F08 §2); tín hiệu huỷ là tham số thứ hai của `CheckRunner.run` (`step.ts`). */
 export interface CheckRunRequest {
   projectId: string;
   sessionSeq: number;
@@ -163,14 +160,14 @@ export interface CheckRunRequest {
   cacheDirs: readonly string[];
   /** Tên biến env → tên thư mục cache dùng chung (F08 R1b). */
   sharedCache: Readonly<Record<string, string>>;
-  signal: AbortSignalLike;
   /** Đang chờ khoá `exclusive` của check khác (R2b). */
   onWait?(holder: { sessionSeq: number; check: string }): void;
 }
-/** Cây sạch + `setup` + chạy + chạy lại exit 2 / flaky (02 §6, F08 R1–R5); cài ở `adapters/process`. */
-export interface CheckRunner {
-  run(req: CheckRunRequest): Promise<CheckRunResult>;
-}
+/**
+ * `CheckRunner` của F08 (`CheckRunner` chung khai ở `step.ts`, T-06-16): cây sạch + `setup` + chạy + chạy lại exit 2 /
+ * flaky (02 §6, F08 R1–R5); cài ở `adapters/process`.
+ */
+export type ChecksRunner = CheckRunner<CheckRunRequest, CheckRunResult>;
 
 // ───────────────────────── `.aidev/policy.yaml` (02 §8) ─────────────────────────
 
