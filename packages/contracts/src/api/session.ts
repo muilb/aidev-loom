@@ -26,6 +26,17 @@ export type BudgetInput = z.infer<typeof BudgetInputSchema>;
 
 /** Base khi tạo session có workspace (F02 R7, F10 R1). Phase 1 (chat) không dùng. */
 export const SessionBaseSchema = z.strictObject({ kind: z.enum(['remote', 'local']), branch: z.string().min(1).max(255) });
+export type SessionBase = z.infer<typeof SessionBaseSchema>;
+
+/**
+ * `reason` của lỗi `validation_failed` khi cổng tạo session chặn (F02 R5, R7; 02 §13). Thứ tự kiểm theo thứ tự UI hiện
+ * lý do: tin cậy (`trust_required`, mã riêng) → `requires_unmet` (02 §3.9b) → `project_required` (workflow
+ * `workspace: worktree` không có project) → `identity_missing` (thiếu danh tính git cho workflow có bước ghi file,
+ * F10 R4) → tham số (`fieldErrors`) → budget → resolve agent.
+ */
+export const SESSION_CREATE_BLOCK_REASONS = ['requires_unmet', 'project_required', 'identity_missing'] as const;
+export const SessionCreateBlockReasonSchema = z.enum(SESSION_CREATE_BLOCK_REASONS);
+export type SessionCreateBlockReason = z.infer<typeof SessionCreateBlockReasonSchema>;
 
 /**
  * `session.create` (F02 §6, F04 §6). `params` validate theo workflow bằng `validateSessionInput`:
@@ -37,10 +48,11 @@ export const SessionCreateInputSchema = z.strictObject({
   request: z.string().max(MAX_REQUEST_CHARS).optional(),
   params: ParamsSchema.default({}),
   title: SessionTitleSchema.optional(),
+  /** Vắng = `origin/<branch base>` (F10 R1); có `base` mà không có `projectId` → `invalid_input`. */
   base: SessionBaseSchema.optional(),
   /** Budget của session (F02 §6, R6b): engine validate ≤ trần app (từng session, 02 §14.2); vắng = mặc định. */
   budget: BudgetInputSchema.optional(),
-});
+}).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 
 /** Tin nhắn chat (F04 R3). */
