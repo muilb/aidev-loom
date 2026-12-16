@@ -89,6 +89,8 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
           isolationLevel: 'A',
           decisions: 'off',
           base: null,
+          warnings: [],
+          teamRestrictions: null,
         };
       },
       'session.create': (input) => {

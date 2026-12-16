@@ -38,6 +38,12 @@ export const PARAMS_WORKFLOW: Workflow = {
   steps: [agentStep],
 };
 
+/**
+ * Workflow test `fix-ticket` của AC-02-02 (`ticket`, `pattern: ^[A-Z]+-[0-9]+$`): dùng chung cho test engine (kịch bản
+ * `session.create`), UI (engine giả) và CLI. Không có workspace nên lỗi tham số không bị cổng `project_required` che.
+ */
+export const FIX_TICKET_WORKFLOW: Workflow = PARAMS_WORKFLOW;
+
 export interface SessionInputCase {
   /** Tên test — chứa AC liên quan để trace-check thấy ở mọi nơi chạy bộ case. */
   name: string;
