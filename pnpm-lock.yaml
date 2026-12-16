@@ -487,6 +487,33 @@ importers:
         specifier: workspace:*
         version: link:../settings
 
+  packages/services/audit:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/services/config:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/services/decisions:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
   packages/services/diagnostics:
     dependencies:
       '@aidev/contracts':
@@ -500,6 +527,15 @@ importers:
         version: link:../settings
 
   packages/services/project:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/services/review:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*

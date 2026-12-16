@@ -1,7 +1,7 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, AgentStep, Effort, Params, StepRunReason, ToolProfile,
+  AgentChoice, AgentErrorCode, Effort, Params, StepRunReason, ToolProfile, WorkflowStep,
 } from '@aidev/contracts';
 /** Project của session (cùng hình dạng `ProjectInfo` của session/runtime.ts). */
 export interface StepProject {
@@ -59,7 +59,7 @@ export interface StepSession {
 export interface StepContext<C = unknown> {
   /** `with` đã render template (02 §3.5). */
   config: C;
-  step: AgentStep;
+  step: WorkflowStep;
   session: StepSession;
   project: StepProject | null;
   stepRunId: string;

@@ -8,6 +8,8 @@ export interface Migration {
   readonly name: string;
   /** SQL (nhiều câu) chạy trong transaction của migration. */
   readonly sql: string;
+  /** Phiên bản SQLite tối thiểu (`x.y.z`) mà SQL cần, ví dụ tokenizer FTS5 `trigram remove_diacritics` (3.45.0). */
+  readonly minSqlite?: string;
 }
 
 export interface MigrateResult {
@@ -28,6 +30,39 @@ export class SchemaTooNewError extends Error {
     this.name = 'SchemaTooNewError';
     this.dbVersion = dbVersion;
     this.appVersion = appVersion;
+  }
+}
+
+export class SqliteTooOldError extends Error {
+  readonly code = 'store_sqlite_too_old';
+  readonly sqliteVersion: string;
+  readonly required: string;
+  constructor(sqliteVersion: string, required: string, migration: string) {
+    super(`SQLite ${sqliteVersion} quá cũ cho migration ${migration} (cần ≥ ${required}). Không nâng schema.`);
+    this.name = 'SqliteTooOldError';
+    this.sqliteVersion = sqliteVersion;
+    this.required = required;
+  }
+}
+
+/** So hai phiên bản `x.y.z` theo số: âm khi `a < b`. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/** Ném `SqliteTooOldError` nếu SQLite của `db` thấp hơn `minSqlite` của một migration sắp chạy. */
+function assertSqliteFor(db: Db, pending: readonly Migration[]): void {
+  const pendingWithMin = pending.filter((m) => m.minSqlite !== undefined);
+  if (pendingWithMin.length === 0) return;
+  const v = db.prepare('SELECT sqlite_version() AS v').get<{ v: string }>()?.v ?? '0';
+  for (const m of pendingWithMin) {
+    if (compareVersions(v, m.minSqlite as string) < 0) throw new SqliteTooOldError(v, m.minSqlite as string, m.name);
   }
 }
 
@@ -73,6 +108,8 @@ export function migrate(db: Db, migrations: readonly Migration[]): MigrateResult
   const latest = migrations.length;
   const from = schemaVersion(db);
   if (from > latest) throw new SchemaTooNewError(from, latest);
+  // Kiểm trước khi chạy migration nào: không để DB dừng giữa chừng ở version trung gian vì SQLite cũ.
+  assertSqliteFor(db, migrations.filter((m) => m.version > from));
   const applied: number[] = [];
   for (const m of migrations) {
     if (m.version <= from) continue;

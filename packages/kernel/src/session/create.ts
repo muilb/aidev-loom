@@ -2,7 +2,7 @@
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
 import { createHash } from 'node:crypto';
 import {
-  APP_BUDGET_CAP, ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_CHAT_BUDGET, apiError, assertTransition, defaultSessionTitle,
+  APP_BUDGET_CAP, ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_CHAT_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
   validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type SessionDetail, type Workflow,
 } from '@aidev/contracts';
 import { canonical } from '../events/index.ts';
@@ -43,7 +43,7 @@ export function sessionBudget(workflow: Workflow, input: BudgetInput | undefined
 async function resolveAgents(rt: KernelRuntime, workflow: Workflow, projectId: string | null): Promise<Record<string, AgentResolution & { ok: true }>> {
   const out: Record<string, AgentResolution & { ok: true }> = {};
   const errors: Record<string, ResolveSkip[]> = {};
-  for (const step of workflow.steps) {
+  for (const step of agentSteps(workflow)) {
     const role = step.with.role;
     if (out[role] || errors[role]) continue;
     const r = await rt.agents.resolve(role, { projectId, ...(step.with.agent !== undefined ? { spec: step.with.agent } : {}) });

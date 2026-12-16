@@ -78,7 +78,7 @@ Từ 2026-12-09 tới 2026-12-16 (PR #1 – #155):
    của F03 cho AC-03-13, F04 R10 dời Phase 3, 02 §2.2 thêm `queued → paused`) có tính vào 3 lượt hay không. Chưa có sổ ghi
    change request của phase.
 2. **Câu hỏi mở đang chặn task** (cột Phụ thuộc của `tasks.md`): Q2-F06-2 (T-06-16), Q-F08-1 (T-08-01), Q-F09-2 (T-09-01)
-   chặn làn 0; Q6-F06-6 (T-06-22), Q9-F06-9 (T-06-42), Q-F08-2 (T-08-08), Q-F09-3 (T-09-11), Q-F10-1 (T-10-08), Q-F10-2
+   chặn làn 0 (**Owner chốt cả ba theo đề xuất ngày 2026-12-16**, ghi ở plan F06 / F08 / F09 và 02 §4, §6.1, §11); Q6-F06-6 (T-06-22), Q9-F06-9 (T-06-42), Q-F08-2 (T-08-08), Q-F09-3 (T-09-11), Q-F10-1 (T-10-08), Q-F10-2
    (T-10-13) chặn các sóng sau.
 3. **Approver shadow.** Muốn có số liệu để uỷ quyền mức 0 / 1 (03 §11.4) thì job cần secret `OPENAI_API_KEY`; quyết định
    Q6 của kế hoạch Phase 2 hiện để khoá chỉ ở máy Owner.
