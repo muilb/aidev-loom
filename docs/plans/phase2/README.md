@@ -25,6 +25,10 @@
 > **Sửa đổi 2026-12-16 (2)** (Owner yêu cầu trong chat với agent local): §1 ghi P1-3 xong và M-P1 đạt; §2 ghi G2, G3, G4
 > đạt (Owner chốt phạm vi Phase 2 ở buổi review phase ngày 2026-12-16, kết quả ở
 > [phase-review](../phase1/phase-review.md)). Sửa đổi có hiệu lực khi Owner merge PR #156.
+>
+> **Sửa đổi 2026-12-16 (3)** (Owner duyệt phương án nhánh tích hợp trong chat Claude Duet, "Duyệt theo đề xuất"): §6, §7,
+> §10.4 — sóng 2a, 2b làm trên nhánh sóng `int/p2-2a`, `int/p2-2b`, PR gom vào `main` (03 §5.1, §11.7). Sửa đổi có hiệu lực
+> khi Owner merge PR này.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14; riêng số dòng của lõi và package dịch vụ ở §2, §5 đo trên nhánh tách
 `kernel` (PR #151), 2026-12-15.
@@ -124,7 +128,9 @@ vượt 5 400 (mức cảnh báo) thì plan đó đề xuất tách tiếp hoặ
 ## 6. Luồng việc và làn sóng
 
 Giữ quy ước Phase 1: mỗi luồng = một session (một thread Claude Duet, hoặc agent local — §10), một branch `p2/<luồng>/<T-id>-<slug>`,
-**mỗi task một PR** (03 §3 bước 5). Phiên điều phối giữ thứ tự merge, cấp số migration, gỡ xung đột. **Tối đa 4 luồng
+**mỗi task một PR** (03 §3 bước 5). Từ sóng 2a, PR của task vào **nhánh sóng** (`int/p2-2a`, `int/p2-2b`), không vào thẳng
+`main`; nhánh sóng gom vào `main` ít nhất mỗi ngày một lần (03 §11.7). Làn 0, PR tài liệu, PR chạm `contracts` và PR thêm
+dependency vẫn vào thẳng `main`. Phiên điều phối giữ thứ tự merge, cấp số migration, gỡ xung đột. **Tối đa 4 luồng
 viết code cùng lúc** (Q9), tính chung cả hai môi trường, vì phần lớn PR Phase 2 là mức 2 và chỉ Owner duyệt. Các luồng dưới
 đây làm ở Duet; phần cần Windows hoặc tài khoản thật của từng luồng tách thành task `local` (§10.3).
 
@@ -199,6 +205,7 @@ Giữ quy tắc §5 của kế hoạch Phase 1, thêm:
 | `workflows/implement.yaml` | luồng A | Luồng khác cần đổi thì đề xuất qua phiên điều phối |
 | Ngân sách LOC | ADR-013, ADR-014 | Trần lõi 6 000; mỗi package có ngân sách riêng trong `size-check` (01 §3.2); không nâng nếu chưa có ADR |
 | `pnpm-lock.yaml` | làn 0 | Thêm dependency sau M0 = PR riêng nhỏ, merge trước task cần nó |
+| Nhánh sóng `int/p2-2a`, `int/p2-2b` | phiên điều phối | Tạo từ `main` khi sóng bắt đầu; PR đồng bộ `main` → nhánh sóng sau mỗi PR vào thẳng `main`; PR gom vào `main` ít nhất mỗi ngày khi xanh, chạy tay `e2e.yml` trên nhánh sóng trước khi mở (03 §11.7) |
 | Chuỗi i18n | mỗi luồng UI một namespace | Không sửa namespace của luồng khác; thuật ngữ mới thêm vào `docs/glossary.md` trong cùng PR |
 
 ## 8. Rủi ro
@@ -285,12 +292,14 @@ cùng PR (Owner chốt 2026-12-15; [F01 plan](../../v2/features/F01-session-side
    Giới hạn 4 luồng viết code (Q9) **tính chung**: agent local đang làm task có code cũng là một luồng.
 2. **Mỗi agent chỉ nhận task của môi trường mình**, đã Ready (03 §9: phụ thuộc xong, câu hỏi mở đã đóng).
 3. **Nhận task = mở draft PR** tiêu đề `T-xx-yy: …` ngay khi bắt đầu, branch `p2/<luồng>/<T-id>-<slug>`, với commit đầu tiên
-   của task (GitHub không mở PR khi branch chưa có commit). Quy tắc "rebase lên `main` trước khi mở PR" (§5 Phase 1) áp lúc
+   của task (GitHub không mở PR khi branch chưa có commit). Draft PR của task sóng 2a, 2b mở vào nhánh sóng (03 §11.7).
+   Quy tắc "rebase lên nhánh đích trước khi mở PR" (§5 Phase 1; nhánh đích là `main` hoặc nhánh sóng) áp lúc
    chuyển draft sang Ready for review. Danh sách PR mở là khoá: task đã có PR mở thì agent kia không nhận. Phiên điều
    phối xem danh sách này trước khi mở thread mới.
 4. **Không hai agent sửa cùng một file cùng lúc.** Task `local` chạm thư mục của một luồng Duet đang chạy (bảng §6) thì
    chờ PR của luồng đó merge, hoặc đề xuất qua phiên điều phối. Bảng phần dùng chung §7 áp cho cả hai môi trường.
-5. **Cùng một luồng PR:** rebase lên `main`, CI xanh (gồm `windows-latest`), rồi một task review ở Duet đối chiếu diff
+5. **Cùng một luồng PR:** rebase lên nhánh đích, CI xanh theo bộ của nhánh đích (03 §5.1: `windows-latest` cho mọi đích trừ PR chỉ sửa tài liệu; E2E chỉ khi vào `main`),
+   rồi một task review ở Duet đối chiếu diff
    với spec / AC; mức 0/1: task review merge theo luồng PR Owner đặt ngày 2026-12-14 (ghi ở 03 §11.4);
    mức 2: Owner merge. Agent local không tự merge và không duyệt
    (approve) PR.

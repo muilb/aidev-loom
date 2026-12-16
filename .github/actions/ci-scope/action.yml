@@ -1,0 +1,77 @@
+# Phạm vi CI theo nhánh đích (03 §5.1). Dùng chung cho ci.yml và e2e.yml. Sửa file này là PR mức 2 (03 §11.2).
+# Cần checkout với fetch-depth: 0 trước bước này.
+# Ra:
+#   gates_windows 'true' → chạy `gates (windows-latest)` (unit + coverage chỉ chạy được trên Windows: app chỉ cho Windows,
+#                 nhiều test gọi git / đường dẫn kiểu Windows). false khi mọi file đổi là tài liệu.
+#   e2e           'true' → chạy `e2e packaged`. Như gates_windows, thêm: đích nhánh sóng int/** → false.
+#   docs_only     'true' → mọi file đổi nằm dưới docs/ hoặc là *.md ở gốc repo (không tính .md trong thư mục khác,
+#                 như .approver/*.md hay workflows/README.md đóng gói vào app).
+# workflow_dispatch, đích lạ hoặc không đọc được diff: chọn phía an toàn (chạy đủ).
+# Diff dùng --no-renames: đổi tên src/a.ts → docs/a.md tính cả hai đường dẫn, nên không thành PR chỉ sửa tài liệu.
+name: ci-scope
+description: Xác định bộ CI cần chạy theo nhánh đích và các file đổi
+outputs:
+  gates_windows:
+    description: Chạy gates trên Windows
+    value: ${{ steps.scope.outputs.gates_windows }}
+  e2e:
+    description: Chạy e2e đóng gói trên Windows
+    value: ${{ steps.scope.outputs.e2e }}
+  docs_only:
+    description: Chỉ đổi tài liệu
+    value: ${{ steps.scope.outputs.docs_only }}
+runs:
+  using: composite
+  steps:
+    - id: scope
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PUSH_REF: ${{ github.ref_name }}
+        PUSH_BEFORE: ${{ github.event.before }}
+        PUSH_AFTER: ${{ github.sha }}
+      run: |
+        set -u
+        target=""
+        files=""
+        ok=false
+        case "$EVENT" in
+          pull_request)
+            target="$PR_BASE_REF"
+            if files=$(git diff --no-renames --name-only "$PR_BASE_SHA...$PR_HEAD_SHA" 2>/dev/null); then ok=true; fi
+            ;;
+          push)
+            target="$PUSH_REF"
+            if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+              if files=$(git diff --no-renames --name-only "$PUSH_BEFORE" "$PUSH_AFTER" 2>/dev/null); then ok=true; fi
+            fi
+            ;;
+        esac
+
+        docs_only=false
+        if [ "$ok" = true ] && [ -n "$files" ]; then
+          if ! printf '%s\n' "$files" | grep -Ev '^docs/|^[^/]+\.md$' >/dev/null; then docs_only=true; fi
+        fi
+
+        gates_windows=true
+        e2e=true
+        if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then
+          if [ "$docs_only" = true ]; then gates_windows=false; e2e=false; fi
+          case "$target" in
+            int/*) e2e=false ;;
+          esac
+        fi
+
+        {
+          echo "gates_windows=$gates_windows"
+          echo "e2e=$e2e"
+          echo "docs_only=$docs_only"
+        } >> "$GITHUB_OUTPUT"
+        {
+          echo "### Phạm vi CI (03 §5.1)"
+          echo "- Sự kiện: \`$EVENT\`, nhánh đích: \`${target:-?}\`, đọc được diff: $ok"
+          echo "- Chỉ tài liệu: $docs_only · gates Windows: $gates_windows · e2e: $e2e"
+        } >> "$GITHUB_STEP_SUMMARY"
