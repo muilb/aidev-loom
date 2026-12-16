@@ -1,4 +1,4 @@
-// Khung validate workflow dùng chung (02 §3.8 quy tắc 1–4, 7) và phiên bản schema `.aidev/*` (02 §3.9b) — hàm thuần.
+// Khung validate workflow dùng chung (02 §3.8 quy tắc 1–4, 6 (phần `policy` khai báo tay), 7) và phiên bản schema `.aidev/*` (02 §3.9b) + kiểm riêng của `approval` (F09: `on_changes`, `when`) — hàm thuần.
 // Editor, lúc lưu và lúc tạo session gọi cùng hàm này. Quy tắc 5, 6, 8, 9 và kiểm riêng của từng feature (F06, F08,
 // F09…) do service-workflow-catalog / task của feature chủ thêm sau khung này.
 import type { ZodType } from 'zod';
@@ -41,7 +41,7 @@ export function checkSchemaVersion(raw: unknown, kind: AidevFileKind): SchemaVer
   return { ok: false, reason: 'unsupported_major', major, effect: AIDEV_FILE_KINDS[kind] === 'constraint' ? 'block_project' : 'skip_file' };
 }
 
-export type WorkflowRule = 1 | 2 | 3 | 4 | 7;
+export type WorkflowRule = 1 | 2 | 3 | 4 | 6 | 7;
 export interface WorkflowIssue {
   rule: WorkflowRule;
   code: string;
@@ -83,6 +83,23 @@ function refProblem(path: string, params: ReadonlySet<string>, before: ReadonlyS
   }
 }
 
+/**
+ * F09: `on_changes` của `approval` trỏ bước đứng trước (quy tắc 3); `when` của `approval` chỉ tham chiếu `params.*` (R5 —
+ * giá trị lúc tạo session, agent không đổi được; quy tắc 4).
+ */
+function approvalIssues(s: WorkflowStep, at: (string | number)[], before: ReadonlySet<string>): WorkflowIssue[] {
+  const out: WorkflowIssue[] = [];
+  const onChanges = (s.with as { on_changes?: unknown } | undefined)?.on_changes;
+  if (typeof onChanges === 'string' && !before.has(onChanges)) {
+    out.push({ rule: 3, code: 'on_changes_not_before', path: [...at, 'with', 'on_changes'], message: `bước ${s.id}: on_changes "${onChanges}" không phải bước đứng trước` });
+  }
+  const when = s.when === undefined ? null : parseWhen(s.when);
+  if (when && !when.path.startsWith('params.')) {
+    out.push({ rule: 4, code: 'approval_when_not_params', path: [...at, 'when'], message: `bước ${s.id}: when của approval chỉ được tham chiếu params.*` });
+  }
+  return out;
+}
+
 function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet<string>, o: ValidateWorkflowOptions): WorkflowIssue[] {
   const out: WorkflowIssue[] = [];
   const at = ['steps', i];
@@ -93,6 +110,7 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
     const r = schema.safeParse(s.with ?? {});
     for (const e of r.success ? [] : r.error.issues) add(2, 'invalid_with', [...at, 'with', ...e.path.map((p) => (typeof p === 'symbol' ? String(p) : p))], `bước ${s.id}: ${e.message}`);
   }
+  if (s.uses === 'policy') add(6, 'policy_manual', [...at, 'uses'], `bước ${s.id}: bước policy do kernel tự chèn trước git.pr, không khai báo tay`);
   if (s.uses === 'fanout' && o.inFanout) add(7, 'nested_fanout', [...at, 'uses'], `bước ${s.id}: workflow trong fanout không chứa fanout`);
   if (typeof s.on_fail === 'object' && !before.has(s.on_fail.goto)) {
     add(3, 'goto_not_before', [...at, 'on_fail', 'goto'], `bước ${s.id}: goto "${s.on_fail.goto}" không phải bước đứng trước`);
@@ -104,6 +122,7 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
   };
   const when = s.when === undefined ? null : parseWhen(s.when);
   if (when) check(when.path, [...at, 'when']);
+  if (s.uses === 'approval') out.push(...approvalIssues(s, at, before));
   for (const { at: k, text } of deepStrings(s.with ?? {})) {
     const { paths, bad } = templatePaths(text);
     for (const b of bad) add(4, 'template_syntax', [...at, 'with', ...k], `bước ${s.id}: "{{${b}}}" không phải đường dẫn`);
@@ -112,7 +131,7 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
   return out;
 }
 
-/** 02 §3.8 quy tắc 1–4, 7. `ok` → `workflow` đã parse (chưa render template). */
+/** 02 §3.8 quy tắc 1–4, 6 (một phần), 7. `ok` → `workflow` đã parse (chưa render template). */
 export function validateWorkflow(raw: unknown, o: ValidateWorkflowOptions): { ok: true; workflow: Workflow } | { ok: false; issues: WorkflowIssue[] } {
   const issues: WorkflowIssue[] = [];
   if (o.fileBytes !== undefined && o.fileBytes > WORKFLOW_LIMITS.maxFileBytes) {
