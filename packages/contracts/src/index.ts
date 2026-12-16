@@ -6,6 +6,7 @@ export * from './redact.ts';
 export * from './decision.ts';
 export * from './decide.ts';
 export * from './checks.ts';
+export * from './workspace.ts';
 export * from './api/decisions.ts';
 export * from './memory.ts';
 export * from './memory-pipeline.ts';
