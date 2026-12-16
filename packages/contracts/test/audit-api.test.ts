@@ -1,0 +1,144 @@
+// T-13-21: contract F13 Phase 2 (plan F13 §4, §6): API Audit, topic `audit`, payload theo loại event, khoá
+// `retention.purgeTranscripts`.
+import { describe, expect, it } from 'vitest';
+import {
+  AuditJobEventSchema,
+  BREAK_REASONS,
+  CLEANUP_KINDS,
+  DEFAULT_RETENTION_SETTINGS,
+  DOMAIN_EVENT_PAYLOAD_SCHEMAS,
+  DOMAIN_EVENT_TYPES,
+  ENGINE_COMMANDS,
+  ENGINE_QUERIES,
+  SettingsPatchSchema,
+  TopicSchema,
+  domainEventPayloadSchema,
+  topicEventSchema,
+  type DomainEventPayloads,
+} from '../src/index.ts';
+
+const ID = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+
+describe('API Audit F13 (plan F13 §4)', () => {
+  it('đủ 3 query và 4 command; input strict, limit audit.list ≤ 200 (INV-11)', () => {
+    expect(Object.keys(ENGINE_QUERIES)).toEqual(expect.arrayContaining(['audit.list', 'usage.report', 'data.cleanupPreview']));
+    expect(Object.keys(ENGINE_COMMANDS)).toEqual(expect.arrayContaining(['audit.verify', 'audit.export', 'audit.cancel', 'data.cleanup']));
+    const list = ENGINE_QUERIES['audit.list'].input;
+    expect(list.parse({})).toEqual({ filter: {}, limit: 50 });
+    expect(list.safeParse({ limit: 201 }).success).toBe(false);
+    expect(list.safeParse({ filter: { bogus: 1 } }).success).toBe(false);
+    expect(ENGINE_COMMANDS['audit.verify'].input.safeParse({ x: 1 }).success).toBe(false);
+  });
+
+  it('bộ lọc: actor `agent` = mọi agent, loại phải thuộc danh sách đóng, from ≤ to', () => {
+    const list = ENGINE_QUERIES['audit.list'].input;
+    expect(list.safeParse({ filter: { actor: 'agent', types: ['decision_made', 'decision_escalated'] } }).success).toBe(true);
+    expect(list.safeParse({ filter: { actor: 'agent:reviewer' } }).success).toBe(true);
+    expect(list.safeParse({ filter: { types: ['bogus'] } }).success).toBe(false);
+    expect(list.safeParse({ filter: { from: 10, to: 5 } }).success).toBe(false);
+  });
+
+  it('dòng Audit có session (seq, tiêu đề, project) hoặc null', () => {
+    const page = ENGINE_QUERIES['audit.list'].output;
+    const ev = { id: 1, ts: 1, sessionId: null, type: 'settings_changed', actor: 'user', payload: {} };
+    expect(page.safeParse({ items: [{ ...ev, session: null }], nextCursor: null }).success).toBe(true);
+    expect(page.safeParse({ items: [{ ...ev, session: { seq: 3, title: 'x', projectId: ID } }], nextCursor: null }).success).toBe(true);
+    expect(page.safeParse({ items: [ev], nextCursor: null }).success).toBe(false);
+  });
+
+  it('usage.report: groupBy cố định, khoảng hợp lệ; Jev đủ bốn nguồn, Memory có tỉ lệ', () => {
+    const input = ENGINE_QUERIES['usage.report'].input;
+    expect(input.safeParse({ groupBy: 'day', range: { from: 1, to: 2 } }).success).toBe(true);
+    expect(input.safeParse({ groupBy: 'week', range: { from: 1, to: 2 } }).success).toBe(false);
+    expect(input.safeParse({ groupBy: 'day', range: { from: 3, to: 2 } }).success).toBe(false);
+    const row = { key: 'p', turns: 2, budgetTokens: 10, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: null, turnsWithoutCost: 2 };
+    const report = {
+      rows: [row],
+      total: row,
+      jev: { byPoint: [{ point: 'review.same_finding', calls: 1, inputTokens: 9, sources: { jev: 1, human: 0, default: 0, memo: 0 }, p50Ms: 5, p95Ms: 7 }] },
+      memory: { injectTokensEst: 1, readTokensEst: 0, consolidateTokens: 0, decisionTokens: 0, shareOfBudgetTokens: 0.1 },
+    };
+    const out = ENGINE_QUERIES['usage.report'].output;
+    expect(out.safeParse(report).success).toBe(true);
+    expect(out.safeParse({ ...report, memory: { ...report.memory, shareOfBudgetTokens: 2 } }).success).toBe(false);
+  });
+
+  it('audit.verify: đủ 7 lý do gãy chuỗi (Q8 của plan F13)', () => {
+    expect(BREAK_REASONS).toEqual([
+      'chain_broken', 'hash_mismatch', 'mac_mismatch', 'unknown_key', 'key_mismatch', 'rotation_invalid', 'anchor_mismatch',
+    ]);
+  });
+
+  it('audit.export: đường dẫn tuyệt đối, mặc định không kèm transcript', () => {
+    const input = ENGINE_COMMANDS['audit.export'].input;
+    expect(input.parse({ path: 'C:\\Users\\a\\aidev-audit.jsonl' })).toEqual({ filter: {}, path: 'C:\\Users\\a\\aidev-audit.jsonl', includeTranscripts: false });
+    expect(input.safeParse({ path: '/tmp/a.jsonl', includeTranscripts: true }).success).toBe(true);
+    expect(input.safeParse({ path: 'audit.jsonl' }).success).toBe(false);
+  });
+
+  it('AC-12-34 (contract): xem trước "Dọn ngay" theo loại, dọn theo planId; ba loại của F13 R9', () => {
+    expect(CLEANUP_KINDS).toEqual(['transcript_gzip', 'transcript_purge', 'sdk_session']);
+    const preview = { planId: ID, expiresAt: 5, kinds: [{ kind: 'transcript_purge', items: 3, bytes: 900 }] };
+    expect(ENGINE_QUERIES['data.cleanupPreview'].output.safeParse(preview).success).toBe(true);
+    expect(ENGINE_COMMANDS['data.cleanup'].input.safeParse({ planId: ID }).success).toBe(true);
+    expect(ENGINE_COMMANDS['data.cleanup'].output.parse({ jobId: ID })).toEqual({ jobId: ID });
+    expect(domainEventPayloadSchema('data_cleanup')?.safeParse({ kind: 'sdk_session', items: 2, bytes: 10 }).success).toBe(true);
+  });
+});
+
+describe('topic `audit` (Q2 của plan F13)', () => {
+  const base = { type: 'job', jobId: ID, progress: { done: 1, total: 2 } };
+
+  it('là topic phải đăng ký; event job đúng loại kết quả', () => {
+    expect(TopicSchema.safeParse('audit').success).toBe(true);
+    const schema = topicEventSchema('audit');
+    expect(schema.safeParse({ ...base, kind: 'verify', state: 'running' }).success).toBe(true);
+    const ok = { status: 'ok', count: 2, lastId: 2, macUnverified: 0 };
+    expect(schema.safeParse({ ...base, kind: 'verify', state: 'done', result: ok }).success).toBe(true);
+    expect(schema.safeParse({ ...base, kind: 'export', state: 'done', result: ok }).success).toBe(false);
+    const broken = { status: 'broken', count: 1, brokenAt: 7, reason: 'anchor_mismatch' };
+    expect(AuditJobEventSchema.safeParse({ ...base, kind: 'verify', state: 'done', result: broken }).success).toBe(true);
+    const exported = { path: 'D:/x.jsonl', count: 3, bytes: 40, auditRecorded: false };
+    expect(schema.safeParse({ ...base, kind: 'export', state: 'done', result: exported }).success).toBe(true);
+    expect(schema.safeParse({ ...base, kind: 'cleanup', state: 'done', result: { kinds: [] } }).success).toBe(true);
+  });
+
+  it('done phải có kết quả, failed phải có lỗi; cancelled không cần', () => {
+    const schema = topicEventSchema('audit');
+    expect(schema.safeParse({ ...base, kind: 'verify', state: 'done' }).success).toBe(false);
+    expect(schema.safeParse({ ...base, kind: 'cleanup', state: 'failed' }).success).toBe(false);
+    expect(schema.safeParse({ ...base, kind: 'cleanup', state: 'failed', error: { code: 'internal', message: 'x' } }).success).toBe(true);
+    expect(schema.safeParse({ ...base, kind: 'export', state: 'cancelled' }).success).toBe(true);
+  });
+});
+
+describe('payload theo loại event (F13 R1)', () => {
+  it('danh sách đóng có memory_consolidate_skipped; mọi khoá của map thuộc danh sách đóng', () => {
+    expect(DOMAIN_EVENT_TYPES).toContain('memory_consolidate_skipped');
+    for (const t of Object.keys(DOMAIN_EVENT_PAYLOAD_SCHEMAS)) expect(DOMAIN_EVENT_TYPES).toContain(t);
+    expect(domainEventPayloadSchema('session_created')).toBeUndefined();
+  });
+
+  it('payload R1 nêu trường: đúng trường, thừa trường bị từ chối', () => {
+    const budget = { tokens: 10, turns: 2, minutes: null };
+    const changed: DomainEventPayloads['budget_changed'] = { from: budget, to: { ...budget, tokens: 20 }, reason: 'ask' };
+    expect(domainEventPayloadSchema('budget_changed')?.safeParse(changed).success).toBe(true);
+    expect(domainEventPayloadSchema('budget_changed')?.safeParse({ ...changed, reason: 'auto' }).success).toBe(false);
+    const exported: DomainEventPayloads['audit_exported'] = { filter: { types: ['policy_override'] }, count: 5, includeTranscripts: false };
+    expect(domainEventPayloadSchema('audit_exported')?.safeParse(exported).success).toBe(true);
+    expect(domainEventPayloadSchema('memory_consolidate_skipped')?.safeParse({ reason: 'budget' }).success).toBe(true);
+    expect(domainEventPayloadSchema('memory_consolidate_skipped')?.safeParse({ reason: 'budget', x: 1 }).success).toBe(false);
+    const proof = 'a'.repeat(64);
+    expect(domainEventPayloadSchema('key_rotated')?.safeParse({ fromKeyId: 'k1', toKeyId: 'k2', proof }).success).toBe(true);
+    expect(domainEventPayloadSchema('chat_context_reset')?.safeParse({ stepRunId: ID, reason: 'provider_changed' }).success).toBe(true);
+  });
+});
+
+describe('khoá settings retention.purgeTranscripts (F13 R9)', () => {
+  it('mặc định tắt, 90 ngày; patch gửi cả hai khoá; days ≥ 7', () => {
+    expect(DEFAULT_RETENTION_SETTINGS).toEqual({ purgeTranscripts: { enabled: false, days: 90 } });
+    expect(SettingsPatchSchema.safeParse({ retention: { purgeTranscripts: { enabled: true, days: 30 } } }).success).toBe(true);
+    expect(SettingsPatchSchema.safeParse({ retention: { purgeTranscripts: { enabled: true } } }).success).toBe(false);
+    expect(SettingsPatchSchema.safeParse({ retention: { purgeTranscripts: { enabled: true, days: 3 } } }).success).toBe(false);
+  });
+});

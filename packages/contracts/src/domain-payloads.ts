@@ -1,0 +1,64 @@
+// Payload theo loại event miền (F13 R1, plan F13 §1, §6 mục 3). Chỉ khai các loại R1 nêu trường; loại khác chưa có
+// kiểu riêng (`DomainEventPayloads[T] = Record<string, unknown>`). T-13-02 gõ `EventInput` theo map này để emitter sai
+// trường lỗi lúc biên dịch; T-13-12 kiểm payload của event đã ghi bằng `DOMAIN_EVENT_PAYLOAD_SCHEMAS`.
+// Loại Phase 1 đã ghi (budget_changed, key_*, trust_*, chat_*, project_updated) khai đúng trường mà code hiện ghi.
+import { z } from 'zod';
+import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
+import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
+import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
+import { CommitShaSchema, TrustDiffSchema } from './api/trust.ts';
+import { AuditKeyIdSchema } from './audit.ts';
+import { IdSchema } from './common.ts';
+import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
+import { StepIdSchema } from './workflow.ts';
+
+const count = z.number().int().nonnegative();
+const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+const shortText = z.string().min(1).max(500);
+/** Vai trò của chuỗi agent: vai trò gốc hoặc vai trò tuỳ chỉnh (01 §3.3). */
+const role = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
+
+export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
+  agent_fallback: z.strictObject({ role, from: AgentChoiceSchema, to: AgentChoiceSchema, reason: shortText }),
+  loop_iteration: z.strictObject({
+    iteration: count, cause: z.string().min(1).max(64), fromStep: StepIdSchema, toStep: StepIdSchema, count, max: count,
+  }),
+  finding_dismissed: z.strictObject({ findingId: IdSchema, reason: shortText }),
+  decision_made: DecisionMadePayloadSchema,
+  decision_escalated: DecisionEscalatedPayloadSchema,
+  agent_rate_limited: z.strictObject({ provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count }),
+  repo_lock_wait: z.strictObject({ projectId: IdSchema, waitedMs: count, holder: z.string().min(1).max(200) }),
+  base_conflict: z.strictObject({ aheadBy: count, files: z.array(z.string().min(1).max(1024)).max(200) }),
+  memory_proposed: z.strictObject({ count, hidden: count, consolidator: z.string().min(1).max(64) }),
+  memory_proposal_decided: z.strictObject({ proposalId: IdSchema, decision: z.string().min(1).max(32), action: z.string().min(1).max(64) }),
+  memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500) }),
+  memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64) }),
+  trust_required: TrustDiffSchema,
+  trust_granted: z.strictObject({ projectId: IdSchema, commandsHash: hex64, configSha: CommitShaSchema.nullable() }),
+  chat_context_reset: z.strictObject({
+    stepRunId: IdSchema, reason: z.enum(['sdk_session_lost', 'provider_changed', 'no_sdk_session']),
+  }),
+  chat_agent_changed: z.strictObject({ from: AgentChoiceSchema, to: AgentChoiceSchema }),
+  agent_compacted: z.strictObject({ trigger: z.enum(['auto', 'manual']), preTokens: count, postTokens: count, durationMs: count }),
+  data_cleanup: z.strictObject({ kind: CleanupKindSchema, items: count, bytes: count }),
+  key_rotated: z.strictObject({ fromKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, proof: hex64 }),
+  key_reset: z.strictObject({ lostKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, reason: z.string().min(1).max(500) }),
+  budget_changed: z.strictObject({ from: BudgetSchema, to: BudgetSchema, reason: z.enum(['ask', 'resume']) }),
+  /** R1 ghi `{fields}`; code Phase 1 ghi tên trường kèm giá trị trước / sau (khoá của `changes` là các trường đổi). */
+  project_updated: z.strictObject({
+    projectId: IdSchema,
+    changes: z.record(z.string().min(1).max(64), z.strictObject({ before: z.string().nullable(), after: z.string() })),
+  }),
+  audit_exported: z.strictObject({ filter: AuditFilterSchema, count, includeTranscripts: z.boolean() }),
+} as const satisfies Partial<Record<DomainEventType, z.ZodType>>;
+
+type Declared = typeof DOMAIN_EVENT_PAYLOAD_SCHEMAS;
+/** Kiểu payload theo loại event; loại chưa khai = object tuỳ ý (vẫn ≤ 8 KB, R2). */
+export type DomainEventPayloads = {
+  [T in DomainEventType]: T extends keyof Declared ? z.infer<Declared[T]> : Record<string, unknown>;
+};
+
+/** Schema payload của một loại event, `undefined` khi loại đó chưa khai. */
+export function domainEventPayloadSchema(type: DomainEventType): z.ZodType | undefined {
+  return (DOMAIN_EVENT_PAYLOAD_SCHEMAS as Partial<Record<DomainEventType, z.ZodType>>)[type];
+}
