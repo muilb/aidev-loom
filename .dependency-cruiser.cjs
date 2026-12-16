@@ -3,15 +3,19 @@
 const TEST = '(^|/)(test|tests|e2e)/|\\.test\\.tsx?$';
 const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 
-// ADR-013 §2–3: package dịch vụ (packages/services/<tên>) được import package dịch vụ nào. Package chưa có trong bảng
-// (ví dụ memory trước khi plan F15 chốt) không được import package dịch vụ nào.
+// ADR-013 §2–3, ADR-014 §2: package dịch vụ (packages/services/<tên>) được import package dịch vụ nào. Package chưa có
+// trong bảng (ví dụ memory trước khi plan F15 chốt) không được import package dịch vụ nào.
 const SERVICE_DEPS = {
   settings: [],
-  project: [],
+  project: ['config'],
   agents: ['settings'],
   'workflow-catalog': ['agents', 'settings'],
   diagnostics: ['settings'],
   views: ['project'],
+  decisions: [],
+  audit: ['views', 'settings', 'diagnostics'],
+  review: [],
+  config: ['settings'],
 };
 const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
 
@@ -19,7 +23,7 @@ const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
 const serviceDagRules = Object.entries(SERVICE_DEPS)
   .map(([name, deps]) => ({
     name: 'services-dag',
-    comment: `ADR-013 §3: service-${name} ${deps.length ? `chỉ import ${deps.map((d) => `service-${d}`).join(', ')}` : 'không import package dịch vụ nào'}.`,
+    comment: `ADR-013 §3, ADR-014 §2: service-${name} ${deps.length ? `chỉ import ${deps.map((d) => `service-${d}`).join(', ')}` : 'không import package dịch vụ nào'}.`,
     severity: 'error',
     from: { path: `^packages/services/${name}/` },
     to: { path: '^packages/services/', pathNot: [name, ...deps].map((d) => `^packages/services/${d}/`) },

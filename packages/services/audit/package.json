@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-audit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F13 R4 xác minh chuỗi, R6 xuất JSONL đã che secret, R9 giữ và dọn dữ liệu (ADR-014 §2). Khung do T-06-44 tạo.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

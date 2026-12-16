@@ -57,6 +57,10 @@ describe('size-check', () => {
       'packages/services/diagnostics': 600,
       'packages/services/settings': 500,
       'packages/services/memory': 2000,
+      'packages/services/decisions': 900,
+      'packages/services/audit': 1000,
+      'packages/services/review': 600,
+      'packages/services/config': 1200,
     });
   });
 
