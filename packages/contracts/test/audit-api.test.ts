@@ -2,8 +2,10 @@
 // `retention.purgeTranscripts`.
 import { describe, expect, it } from 'vitest';
 import {
+  AgentHandoffPayloadSchema,
   AuditJobEventSchema,
   BREAK_REASONS,
+  BaseConflictPayloadSchema,
   CLEANUP_KINDS,
   DEFAULT_RETENTION_SETTINGS,
   DOMAIN_EVENT_PAYLOAD_SCHEMAS,
@@ -11,6 +13,7 @@ import {
   ENGINE_COMMANDS,
   ENGINE_QUERIES,
   SettingsPatchSchema,
+  ToolBlockedPayloadSchema,
   TopicSchema,
   domainEventPayloadSchema,
   topicEventSchema,
@@ -125,7 +128,13 @@ describe('payload theo loại event (F13 R1)', () => {
     expect(domainEventPayloadSchema('session_created')).toBeUndefined();
     // Loại có schema ở feature chủ chưa vào main: không khai lại ở đây (review #172).
     expect(domainEventPayloadSchema('finding_dismissed')).toBeUndefined();
-    expect(domainEventPayloadSchema('base_conflict')).toBeUndefined();
+    // Loại của feature chủ đã vào main: dùng đúng schema đó.
+    expect(domainEventPayloadSchema('tool_blocked')).toBe(ToolBlockedPayloadSchema);
+    expect(domainEventPayloadSchema('agent_handoff')).toBe(AgentHandoffPayloadSchema);
+    expect(domainEventPayloadSchema('base_conflict')).toBe(BaseConflictPayloadSchema);
+    // kernel/runner/agent-gateway.ts ghi tool_blocked {stepRunId, tool, rule, reason}.
+    const blocked = { stepRunId: ID, tool: 'Bash', rule: 'permission', reason: 'denied' };
+    expect(domainEventPayloadSchema('tool_blocked')?.safeParse(blocked).success).toBe(true);
   });
 
   it('payload R1 nêu trường: đúng trường, thừa trường bị từ chối', () => {

@@ -3,8 +3,8 @@
 // trường lỗi lúc biên dịch; T-13-12 kiểm payload của event đã ghi bằng `DOMAIN_EVENT_PAYLOAD_SCHEMAS`.
 // Loại Phase 1 đã ghi (budget_changed, key_*, trust_*, chat_*, agent_compacted, agent_rate_limited, project_updated)
 // khai đúng trường mà code hiện ghi.
-// Loại có schema của feature chủ (decision_*) thì import, không khai lại; `finding_dismissed` (F07), `base_conflict`
-// (F10), `tool_blocked`, `agent_handoff` (F06) thêm vào map khi PR contract của feature đó vào `main`.
+// Loại có schema của feature chủ (decision_*, tool_blocked, agent_handoff, base_conflict) thì import, không khai lại;
+// `finding_dismissed` (F07) thêm vào map khi PR contract của F07 vào `main`.
 import { z } from 'zod';
 import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
@@ -13,7 +13,9 @@ import { CommitShaSchema, TrustDiffSchema } from './api/trust.ts';
 import { AuditKeyIdSchema } from './audit.ts';
 import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
+import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { StepIdSchema } from './workflow.ts';
+import { BaseConflictPayloadSchema } from './workspace.ts';
 
 const count = z.number().int().nonnegative();
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -28,6 +30,9 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   }),
   decision_made: DecisionMadePayloadSchema,
   decision_escalated: DecisionEscalatedPayloadSchema,
+  tool_blocked: ToolBlockedPayloadSchema,
+  agent_handoff: AgentHandoffPayloadSchema,
+  base_conflict: BaseConflictPayloadSchema,
   /** `retryAt` = mốc hết chờ (code Phase 1 ghi; `service-agents` đọc để tính `rateLimitedUntil`). */
   agent_rate_limited: z.strictObject({
     provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count, retryAt: TimestampSchema,
