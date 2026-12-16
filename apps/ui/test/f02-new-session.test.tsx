@@ -26,6 +26,7 @@ const EXPLAIN: WorkflowSummary = {
   params: {},
   workspace: 'none',
   overridden: false,
+  effective: true,
 };
 /** Workflow test `input.request: none` — chỉ có trong fixture test (F02 plan §3). */
 const NO_REQUEST: WorkflowSummary = { ...EXPLAIN, id: 'report', title: 'Báo cáo tuần', input: { request: 'none' }, stepCount: 1 };

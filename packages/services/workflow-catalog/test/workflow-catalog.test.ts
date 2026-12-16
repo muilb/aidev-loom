@@ -85,6 +85,15 @@ describe('service-workflow-catalog — workflow.list / get', () => {
     expect((await env.callError('workflow.list', { projectId: '01JF0000000000000000000000' })).code).toBe('not_found');
   });
 
+  it('T-05-08: dòng built-in có hiệu lực; source khác nguồn của dòng có hiệu lực → not_found', async () => {
+    setup();
+    const { items } = await env.call('workflow.list', { includeShadowed: true });
+    expect(items.map((i) => [i.id, i.overridden, i.effective])).toEqual([['chat', false, true], ['fix', false, true]]);
+    expect((await env.call('workflow.get', { id: 'chat', source: 'built-in' })).source).toBe('built-in');
+    expect((await env.callError('workflow.get', { id: 'chat', source: 'project' })).code).toBe('not_found');
+    expect((await env.callError('workflow.preview', { id: 'chat', source: 'user' })).code).toBe('not_found');
+  });
+
   it('engine chưa nối nguồn workflow → unsupported not_configured', async () => {
     setup(null);
     expect(await env.callError('workflow.list', {})).toMatchObject({ code: 'unsupported', reason: 'not_configured' });
@@ -105,6 +114,24 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
       budgetCap: { tokens: 2_000_000, turns: 200, minutes: 240 },
       isolationLevel: 'A', decisions: 'off', base: null, warnings: [], teamRestrictions: null,
     });
+  });
+
+  it('AC-05-09 (engine, một phần): bước ở Xem trước mang when và on_fail (camelCase), vắng on_fail → stop', async () => {
+    const loop = {
+      ...FIX, id: 'loop',
+      steps: [
+        { ...FIX.steps[1], id: 'code', when: 'params.ticket != ""' },
+        { ...FIX.steps[0], id: 'test', on_fail: { goto: 'code', max_attempts: 3, feedback: 'findings' } },
+        { ...FIX.steps[0], id: 'note', on_fail: 'continue' },
+      ],
+    };
+    setup([{ file: 'loop.yaml', data: loop }]);
+    const out = await env.call('workflow.preview', { id: 'loop', params: { ticket: 'A-1' } });
+    expect(out.steps.map((s) => [s.id, s.when, s.onFail])).toEqual([
+      ['code', 'params.ticket != ""', 'stop'],
+      ['test', null, { goto: 'code', maxAttempts: 3, feedback: 'findings' }],
+      ['note', null, 'continue'],
+    ]);
   });
 
   it('implementer resolve trước reviewer (diversity) dù khai báo sau; budget workflow không vượt trần', async () => {

@@ -2,9 +2,9 @@
 // Phase 1 chỉ có nguồn `built-in`, do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, agentSteps, apiError, requestMode, WorkflowSchema,
+  AGENT_ROLES, ApiFailure, agentSteps, apiError, previewOnFail, requestMode, WorkflowSchema,
   type AgentRef, type AgentResolution, type AgentRole, type AgentStep, type ApiOutput, type AppSettings, type Budget,
-  type Workflow, type WorkflowSummary,
+  type Workflow, type WorkflowSource, type WorkflowSummary,
 } from '@aidev/contracts';
 import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
 import { type AgentServices, requireProviders, resolveAgent, type ResolvedAgent } from '@aidev/service-agents';
@@ -98,7 +98,9 @@ export function summaryOf(e: CatalogEntry): WorkflowSummary {
     input: { request: requestMode(w), ...(w.input?.label ? { label: w.input.label } : {}), ...(w.input?.help ? { help: w.input.help } : {}) },
     params: w.params ?? {},
     workspace: workspaceOf(w),
+    // Phase 1 chỉ có nguồn built-in nên không có dòng trùng id; gộp nguồn project là việc của F05 (T-05-02).
     overridden: false,
+    effective: true,
   };
 }
 
@@ -174,8 +176,7 @@ export function createWorkflowCatalog(deps: WorkflowCatalogDeps = {}): WorkflowC
   };
 }
 
-async function preview(services: AgentServices, catalog: WorkflowCatalog, id: string): Promise<ApiOutput<'workflow.preview'>> {
-  const e = catalog.get(id);
+async function preview(services: AgentServices, e: CatalogEntry): Promise<ApiOutput<'workflow.preview'>> {
   const settings = createSettingsStore(services).get();
   const agents = await resolveWorkflowAgents(e.workflow, { registry: requireProviders(services), settings });
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
@@ -185,7 +186,7 @@ async function preview(services: AgentServices, catalog: WorkflowCatalog, id: st
     return seen.has(key) ? false : (seen.add(key), true);
   });
   return {
-    steps: e.workflow.steps.map((s) => ({ id: s.id, uses: s.uses, skipped: false, auto: false })),
+    steps: e.workflow.steps.map((s) => ({ id: s.id, uses: s.uses, skipped: false, auto: false, when: s.when ?? null, onFail: previewOnFail(s.on_fail) })),
     agents: roles,
     budget: workflowBudget(e.workflow, settings),
     budgetCap: { ...settings.budget.session },
@@ -211,13 +212,19 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
     checkProject(projectId);
     return { items: catalog.list().slice(0, 500).map(summaryOf) };
   });
-  router.handle('workflow.get', ({ id, projectId }) => {
-    checkProject(projectId);
+  // `source` vắng = dòng có hiệu lực; có `source` mà dòng có hiệu lực thuộc nguồn khác → không có (chưa có dòng bị che).
+  const entryOf = (id: string, source: WorkflowSource | undefined) => {
     const e = catalog.get(id);
+    if (source !== undefined && e.source !== source) throw notFound(id);
+    return e;
+  };
+  router.handle('workflow.get', ({ id, projectId, source }) => {
+    checkProject(projectId);
+    const e = entryOf(id, source);
     return { workflow: e.workflow, source: e.source, hash: e.hash };
   });
-  router.handle('workflow.preview', ({ id, projectId }) => {
+  router.handle('workflow.preview', ({ id, projectId, source }) => {
     checkProject(projectId);
-    return preview(services, catalog, id);
+    return preview(services, entryOf(id, source));
   });
 }
