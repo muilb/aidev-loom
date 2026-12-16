@@ -191,8 +191,10 @@ async function preview(services: AgentServices, catalog: WorkflowCatalog, id: st
     budgetCap: { ...settings.budget.session },
     isolationLevel: 'A',
     decisions: 'off',
-    // Base (commit cấu hình) chỉ có với workspace `worktree` — Phase 2 (F10); chat không có workspace.
+    // Base (commit cấu hình), cảnh báo `.aidev/` và ràng buộc nhóm qua `PreviewPorts` — T-02-07; chat không có workspace.
     base: null,
+    warnings: [],
+    teamRestrictions: null,
   };
 }
 

@@ -103,7 +103,7 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
       agents: [{ role: 'assistant', selected: { provider: 'claude', model: 'claude-sonnet-x' } }],
       budget: { tokens: 300_000, turns: 40, minutes: null },
       budgetCap: { tokens: 2_000_000, turns: 200, minutes: 240 },
-      isolationLevel: 'A', decisions: 'off', base: null,
+      isolationLevel: 'A', decisions: 'off', base: null, warnings: [], teamRestrictions: null,
     });
   });
 
