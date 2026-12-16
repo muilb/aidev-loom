@@ -2,6 +2,8 @@
 // kiểu riêng (`DomainEventPayloads[T] = Record<string, unknown>`). T-13-02 gõ `EventInput` theo map này để emitter sai
 // trường lỗi lúc biên dịch; T-13-12 kiểm payload của event đã ghi bằng `DOMAIN_EVENT_PAYLOAD_SCHEMAS`.
 // Loại Phase 1 đã ghi (budget_changed, key_*, trust_*, chat_*, project_updated) khai đúng trường mà code hiện ghi.
+// Loại có schema của feature chủ (decision_*) thì import, không khai lại; `finding_dismissed` (F07), `base_conflict`
+// (F10), `tool_blocked`, `agent_handoff` (F06) thêm vào map khi PR contract của feature đó vào `main`.
 import { z } from 'zod';
 import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
@@ -23,12 +25,10 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   loop_iteration: z.strictObject({
     iteration: count, cause: z.string().min(1).max(64), fromStep: StepIdSchema, toStep: StepIdSchema, count, max: count,
   }),
-  finding_dismissed: z.strictObject({ findingId: IdSchema, reason: shortText }),
   decision_made: DecisionMadePayloadSchema,
   decision_escalated: DecisionEscalatedPayloadSchema,
   agent_rate_limited: z.strictObject({ provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count }),
   repo_lock_wait: z.strictObject({ projectId: IdSchema, waitedMs: count, holder: z.string().min(1).max(200) }),
-  base_conflict: z.strictObject({ aheadBy: count, files: z.array(z.string().min(1).max(1024)).max(200) }),
   memory_proposed: z.strictObject({ count, hidden: count, consolidator: z.string().min(1).max(64) }),
   memory_proposal_decided: z.strictObject({ proposalId: IdSchema, decision: z.string().min(1).max(32), action: z.string().min(1).max(64) }),
   memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500) }),

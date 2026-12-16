@@ -51,6 +51,10 @@ describe('API Audit F13 (plan F13 §4)', () => {
     expect(input.safeParse({ groupBy: 'day', range: { from: 1, to: 2 } }).success).toBe(true);
     expect(input.safeParse({ groupBy: 'week', range: { from: 1, to: 2 } }).success).toBe(false);
     expect(input.safeParse({ groupBy: 'day', range: { from: 3, to: 2 } }).success).toBe(false);
+    const day = 24 * 60 * 60 * 1000;
+    expect(input.safeParse({ groupBy: 'day', range: { from: 0, to: 366 * day } }).success).toBe(true);
+    expect(input.safeParse({ groupBy: 'day', range: { from: 0, to: 367 * day } }).success).toBe(false);
+    expect(input.safeParse({ groupBy: 'project', range: { from: 0, to: 3000 * day } }).success).toBe(true);
     const row = { key: 'p', turns: 2, budgetTokens: 10, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: null, turnsWithoutCost: 2 };
     const report = {
       rows: [row],
@@ -117,6 +121,9 @@ describe('payload theo loại event (F13 R1)', () => {
     expect(DOMAIN_EVENT_TYPES).toContain('memory_consolidate_skipped');
     for (const t of Object.keys(DOMAIN_EVENT_PAYLOAD_SCHEMAS)) expect(DOMAIN_EVENT_TYPES).toContain(t);
     expect(domainEventPayloadSchema('session_created')).toBeUndefined();
+    // Loại có schema ở feature chủ chưa vào main: không khai lại ở đây (review #172).
+    expect(domainEventPayloadSchema('finding_dismissed')).toBeUndefined();
+    expect(domainEventPayloadSchema('base_conflict')).toBeUndefined();
   });
 
   it('payload R1 nêu trường: đúng trường, thừa trường bị từ chối', () => {

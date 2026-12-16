@@ -46,12 +46,20 @@ export const USAGE_GROUP_BY = ['project', 'workflow', 'provider', 'day'] as cons
 export const UsageGroupBySchema = z.enum(USAGE_GROUP_BY);
 export type UsageGroupBy = z.infer<typeof UsageGroupBySchema>;
 
-export const UsageReportInputSchema = z.strictObject({
-  groupBy: UsageGroupBySchema,
-  range: z
-    .strictObject({ from: TimestampSchema, to: TimestampSchema })
-    .refine((r) => r.from <= r.to, { message: 'range_invalid', path: ['to'] }),
-});
+/** Khoảng tối đa khi gộp theo ngày: 366 ngày → ≤ 367 dòng, dưới trần 500 dòng của `UsageReportSchema` (INV-11). */
+export const USAGE_DAY_RANGE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
+
+export const UsageReportInputSchema = z
+  .strictObject({
+    groupBy: UsageGroupBySchema,
+    range: z
+      .strictObject({ from: TimestampSchema, to: TimestampSchema })
+      .refine((r) => r.from <= r.to, { message: 'range_invalid', path: ['to'] }),
+  })
+  .refine((i) => i.groupBy !== 'day' || i.range.to - i.range.from <= USAGE_DAY_RANGE_MAX_MS, {
+    message: 'range_too_long',
+    path: ['range'],
+  });
 
 /**
  * Một dòng báo cáo (R7): `budgetTokens` = token tính budget (02 §14.2), bốn cột token thô, `costUsd` chỉ cộng lượt có
