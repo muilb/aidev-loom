@@ -17,7 +17,7 @@ const defaults = (): AppSettings => ({
   limits: { maxParallel: SCHEDULER_LIMITS.defaultMaxParallel, maxPerProject: SCHEDULER_LIMITS.defaultMaxPerProject, providers: {} },
   budget: { chat: { ...DEFAULT_CHAT_BUDGET }, session: { ...APP_BUDGET_CAP }, tree: { ...TREE_BUDGET_CAP } },
   agents: { roles: {} },
-  security: { readScope: 'worktree' },
+  security: { readScope: 'worktree', guards: [] },
   ui: {
     lastScreen: 'sessions', selectedProjectId: null, sidebar: {}, collapsedProjects: [],
     sessions: { view: 'empty', openSessionId: null }, projects: { projectId: null, tab: 'overview' },

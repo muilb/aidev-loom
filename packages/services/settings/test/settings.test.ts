@@ -103,6 +103,16 @@ describe('service-settings — settings.update', () => {
     expect(s.limits.maxParallel).toBe(2);
     expect(s.ui.lastScreen).toBe('memory');
   });
+
+  it('security.guards: dòng security lưu từ Phase 1 (chỉ readScope) → guards mặc định rỗng; đặt guard lưu đủ thứ tự (02 §7.3)', async () => {
+    setup();
+    env.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)').run('security', '{"readScope":"unrestricted"}');
+    expect((await env.call('settings.get', {})).security).toEqual({ readScope: 'unrestricted', guards: [] });
+    const g = { name: 'g1', run: ['node', 'g.js'], mode: 'spawn', timeout: 3, enabled: true } as const;
+    const after = await env.call('settings.update', { security: { guards: [g, { ...g, name: 'g2', enabled: false }] } });
+    expect(after.security.guards.map((x) => x.name)).toEqual(['g1', 'g2']);
+    expect((await env.call('settings.get', {})).security.readScope).toBe('unrestricted');
+  });
 });
 
 describe('service-settings — agentDefaults và "Về mặc định" (F12 R6)', () => {

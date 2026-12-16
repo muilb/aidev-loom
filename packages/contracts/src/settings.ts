@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { AGENT_ROLES, type AgentRole, type RoleAssignment, RoleAssignmentSchema } from './agent.ts';
 import { IdSchema } from './common.ts';
+import { AppGuardSchema, uniqueGuardNames } from './guard.ts';
 import { WorkflowIdSchema } from './workflow.ts';
 
 export const LOCALES = ['vi', 'ja'] as const;
@@ -61,7 +62,11 @@ export const AgentSettingsSchema = z.strictObject({
   roles: z.partialRecord(z.enum(AGENT_ROLES), RoleAssignmentSchema),
 });
 
-export const SecuritySettingsSchema = z.strictObject({ readScope: z.enum(['worktree', 'unrestricted']) });
+export const SecuritySettingsSchema = z.strictObject({
+  readScope: z.enum(['worktree', 'unrestricted']),
+  /** Guard cấp app theo thứ tự chạy (02 §7.3 bước 4, F12 R17); chạy trước guard của project. Mặc định rỗng. */
+  guards: uniqueGuardNames(AppGuardSchema),
+});
 
 /**
  * `settings.update` nhóm `agents` (F12 R6): merge-patch theo vai trò — có `RoleAssignment` = đặt vai trò đó, `null` =
