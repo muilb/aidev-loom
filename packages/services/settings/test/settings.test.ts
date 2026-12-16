@@ -161,3 +161,29 @@ describe('service-settings — agentDefaults và "Về mặc định" (F12 R6)',
     expect((await env.call('settings.get', {})).agents.roles).toEqual({ assistant: custom });
   });
 });
+
+describe('service-settings — vị trí màn Phase 2 (T-16-32, F16 R4)', () => {
+  it('AC-16-03: nhóm ui lưu từ Phase 1 (chưa có workflows / memory / audit) vẫn đọc được, khoá mới lấy mặc định', () => {
+    setup();
+    const phase1 = { ...defaultSettings().ui } as Record<string, unknown>;
+    delete phase1.workflows;
+    delete phase1.memory;
+    delete phase1.audit;
+    env.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)').run('ui', JSON.stringify({ ...phase1, lastScreen: 'memory' }));
+    const ui = createSettingsStore(env.services).get().ui;
+    expect(ui.lastScreen).toBe('memory');
+    expect(ui.workflows).toEqual({ projectId: null, workflow: null });
+    expect(ui.memory).toEqual({ projectId: null });
+  });
+
+  it('AC-16-03: đổi project trong màn Memory chỉ đổi ui.memory, không đổi project đang chọn', async () => {
+    setup();
+    const p1 = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D4';
+    const p2 = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D5';
+    await env.call('settings.update', { ui: { selectedProjectId: p1 } });
+    const out = await env.call('settings.update', { ui: { memory: { projectId: p2 } } });
+    expect(out.ui.selectedProjectId).toBe(p1);
+    expect(out.ui.memory).toEqual({ projectId: p2 });
+    expect(out.ui.audit).toEqual({ projectId: null });
+  });
+});

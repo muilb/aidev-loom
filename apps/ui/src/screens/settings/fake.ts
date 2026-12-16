@@ -33,6 +33,9 @@ export function defaultFakeSettings(language: AppSettings['general']['language']
       projects: { projectId: null, tab: 'overview' },
       settings: { category: 'general' },
       lastWorkflow: {},
+      workflows: { projectId: null, workflow: null },
+      memory: { projectId: null },
+      audit: { projectId: null },
     },
   });
 }

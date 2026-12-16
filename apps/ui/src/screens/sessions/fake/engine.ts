@@ -38,6 +38,9 @@ export function fakeSettings(): AppSettings {
       projects: { projectId: null, tab: 'overview' },
       settings: { category: 'general' },
       lastWorkflow: {},
+      workflows: { projectId: null, workflow: null },
+      memory: { projectId: null },
+      audit: { projectId: null },
     },
   };
 }

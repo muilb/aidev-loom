@@ -45,6 +45,9 @@ const DEFAULTS: AppSettings = AppSettingsSchema.parse({
     projects: { projectId: null, tab: 'overview' },
     settings: { category: 'general' },
     lastWorkflow: {},
+    workflows: { projectId: null, workflow: null },
+    memory: { projectId: null },
+    audit: { projectId: null },
   },
 });
 
