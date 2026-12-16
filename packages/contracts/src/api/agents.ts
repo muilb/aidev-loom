@@ -56,7 +56,36 @@ export const AgentTestModelOutputSchema = z.strictObject({
 });
 
 /** Mức cô lập đang dùng (F12 R10; v1: A). */
-export const IsolationStatusSchema = z.strictObject({ level: IsolationLevelSchema, supported: z.array(IsolationLevelSchema).min(1).max(3) });
+/**
+ * Danh sách nhạy cảm built-in (02 §7.3 bước 2) theo nhãn hiển thị, đúng thứ tự `kernel/guard/sensitive.ts` so khớp. Chỉ xem,
+ * không tắt được (F12 R15).
+ */
+export const BUILTIN_SENSITIVE_PATTERNS = [
+  '~/.ssh/**',
+  '~/.aws/**',
+  '~/.azure/**',
+  '~/.config/gh/**',
+  '%APPDATA%/GitHub CLI/**',
+  '<AIDEV_HOME>/**',
+  '~/.git-credentials',
+  '~/.claude/.credentials.json',
+  '~/.codex/auth.json',
+  '~/.npmrc',
+  '**/.env*',
+  '**/*.pem|*.key|*.pfx|*.p12',
+] as const;
+
+/**
+ * `isolation.status` (F12 R10, R11, R15): mức cô lập, và danh sách chỉ đọc cho Settings › Bảo mật: danh sách nhạy cảm
+ * built-in (`sensitive`) và đường dẫn bảo vệ mặc định (`protectedPaths` = `DEFAULT_POLICY.protected_paths`, 02 §8.2;
+ * project thêm qua `policy.yaml`, không bớt được).
+ */
+export const IsolationStatusSchema = z.strictObject({
+  level: IsolationLevelSchema,
+  supported: z.array(IsolationLevelSchema).min(1).max(3),
+  sensitive: z.array(z.string().min(1).max(200)).max(100),
+  protectedPaths: z.array(z.string().min(1).max(200)).max(200),
+});
 
 export const agentCommands = {
   'agent.testModel': endpoint(AgentTestModelInputSchema, AgentTestModelOutputSchema),

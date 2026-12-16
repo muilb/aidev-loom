@@ -65,7 +65,7 @@ describe('service-settings — settings.update', () => {
     expect(env.db.prepare('SELECT COUNT(*) AS n FROM settings').get<{ n: number }>()?.n).toBe(0);
   });
 
-  it('AC-12-05: maxParallel 0 / 9 bị từ chối; budget không sửa được (Phase 1 khoá)', async () => {
+  it('AC-12-05: maxParallel 0 / 9 bị từ chối; budget thiếu trường bị từ chối', async () => {
     setup();
     expect((await env.callError('settings.update', { limits: { maxParallel: 0 } })).code).toBe('invalid_input');
     expect((await env.callError('settings.update', { limits: { maxParallel: 9 } })).code).toBe('invalid_input');
@@ -73,6 +73,23 @@ describe('service-settings — settings.update', () => {
     const ok = await env.call('settings.update', { limits: { maxParallel: 4, providers: { claude: { maxConcurrent: 3 } } } });
     expect(ok.limits).toEqual({ maxParallel: 4, maxPerProject: 2, providers: { claude: { maxConcurrent: 3 } } });
     expect(providerMaxConcurrent(ok, 'claude')).toBe(3);
+  });
+
+  it('F12 R9: budget sửa được trong trần, lưu lại; vượt trần → invalid_input, không lưu', async () => {
+    setup();
+    const chat = { tokens: 500_000, turns: 60, minutes: 30 };
+    const out = await env.call('settings.update', { budget: { chat } });
+    expect(out.budget).toEqual({ chat, session: APP_BUDGET_CAP, tree: TREE_BUDGET_CAP });
+    expect((await env.call('settings.get', {})).budget.chat).toEqual(chat);
+    // Mặc định chat vượt trần session; trần session vượt trần app; trần cây nhỏ hơn trần một session.
+    const over = [
+      { chat: { ...chat, turns: APP_BUDGET_CAP.turns + 1 } },
+      { session: { ...APP_BUDGET_CAP, tokens: APP_BUDGET_CAP.tokens + 1 } },
+      { tree: { tokens: 1000, turns: 10 } },
+    ];
+    for (const budget of over) expect((await env.callError('settings.update', { budget })).code).toBe('invalid_input');
+    expect((await env.call('settings.get', {})).budget.chat).toEqual(chat);
+    expect(env.events).toEqual([]);
   });
 
   it('ui.* lưu theo khoá, không đụng khoá khác của nhóm; không ghi event', async () => {

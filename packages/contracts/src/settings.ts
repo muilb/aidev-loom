@@ -2,9 +2,10 @@
 // Không chứa giá trị bí mật (khoá API, khoá HMAC): `settings.get` trả nguyên object này.
 import { z } from 'zod';
 import { AGENT_ROLES, type AgentRole, type RoleAssignment, RoleAssignmentSchema } from './agent.ts';
-import { DecisionsAppSettingsPatchSchema, DecisionsAppSettingsSchema } from './api/decisions.ts';
+import { DecisionsAppSettingsPatchSchema, DecisionsAppSettingsSchema, ProjectDecisionsSettingsSchema } from './api/decisions.ts';
 import { IdSchema } from './common.ts';
 import { AppGuardSchema, uniqueGuardNames } from './guard.ts';
+import { RoleDefinitionSchema } from './roles.ts';
 import { WorkflowIdSchema, WorkflowSourceSchema } from './workflow.ts';
 
 export const LOCALES = ['vi', 'ja'] as const;
@@ -42,6 +43,27 @@ const budget = z.strictObject({
 });
 const treeBudget = z.strictObject({ tokens: z.number().int().positive(), turns: z.number().int().positive() });
 
+type BudgetValue = z.infer<typeof budget>;
+const within = (v: number | null, cap: number | null): boolean => v === null || cap === null || v <= cap;
+const fits = (b: BudgetValue, cap: { tokens: number; turns: number; minutes: number | null }): boolean =>
+  b.tokens <= cap.tokens && b.turns <= cap.turns && within(b.minutes, cap.minutes);
+
+/**
+ * Nhóm `budget` (F12 R9, 02 §14.2): `chat` = mặc định của chat, `session` = trần từng session, `tree` = trần cây fanout.
+ * Mặc định ≤ trần: `chat` ≤ `session` ≤ `APP_BUDGET_CAP`; `tree` ≤ `TREE_BUDGET_CAP` và không nhỏ hơn trần một session.
+ * `minutes: null` ở `chat` = không đặt giới hạn riêng (trần `session` vẫn áp). `session.minutes` phải có giá trị và
+ * ≤ 240 (trần app có phút, nên trần session không được bỏ giới hạn phút).
+ */
+export const BudgetSettingsSchema = z
+  .strictObject({ chat: budget, session: budget, tree: treeBudget })
+  .refine((b) => fits(b.session, APP_BUDGET_CAP) && b.session.minutes !== null, { message: 'budget_over_cap', path: ['session'] })
+  .refine((b) => fits(b.chat, b.session), { message: 'budget_over_cap', path: ['chat'] })
+  .refine((b) => b.tree.tokens <= TREE_BUDGET_CAP.tokens && b.tree.turns <= TREE_BUDGET_CAP.turns, { message: 'budget_over_cap', path: ['tree'] })
+  .refine((b) => b.tree.tokens >= b.session.tokens && b.tree.turns >= b.session.turns, { message: 'tree_below_session', path: ['tree'] });
+export type BudgetSettings = z.infer<typeof BudgetSettingsSchema>;
+/** `settings.update` nhóm `budget`: thay nguyên từng mục (`chat`, `session`, `tree`); engine kiểm lại cả nhóm sau khi gộp. */
+export const BudgetSettingsPatchSchema = z.strictObject({ chat: budget, session: budget, tree: treeBudget }).partial();
+
 export const GeneralSettingsSchema = z.strictObject({
   language: LocaleSchema,
   theme: z.enum(['light', 'dark', 'system']),
@@ -58,9 +80,21 @@ export const LimitsSettingsSchema = z.strictObject({
   providers: z.record(z.string().regex(/^[a-z][a-z0-9-]{1,30}$/), z.strictObject({ maxConcurrent: slots })),
 });
 
+/** Tối đa vai trò tuỳ chỉnh cấp app (như `.aidev/roles.yaml`). */
+export const CUSTOM_ROLES_MAX = 50;
+
 export const AgentSettingsSchema = z.strictObject({
   /** Chuỗi agent theo vai trò gốc cấp app (F12 R6); vắng = mặc định built-in (01 §3.3). */
   roles: z.partialRecord(z.enum(AGENT_ROLES), RoleAssignmentSchema),
+  /**
+   * Vai trò tuỳ chỉnh cấp app (F12 R6c, 01 §3.3). Chỉ sửa qua `role.save` / `role.remove` (kiểm `base` không đổi), không
+   * qua `settings.update`. Vắng ở dữ liệu cũ = rỗng.
+   */
+  customRoles: z
+    .array(RoleDefinitionSchema)
+    .max(CUSTOM_ROLES_MAX)
+    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, { message: 'duplicate_role_id' })
+    .optional(),
 });
 
 export const SecuritySettingsSchema = z.strictObject({
@@ -119,9 +153,8 @@ export type UiSettings = z.infer<typeof UiSettingsSchema>;
 export const AppSettingsSchema = z.strictObject({
   general: GeneralSettingsSchema,
   limits: LimitsSettingsSchema,
-  /** Phase 1: chỉ đọc (khoá, chưa có UI sửa — 02 §14.2). */
   /** `chat` = mặc định của chat; `session` = trần từng session; `tree` = trần cây fanout (F12 R9). */
-  budget: z.strictObject({ chat: budget, session: budget, tree: treeBudget }),
+  budget: BudgetSettingsSchema,
   agents: AgentSettingsSchema,
   security: SecuritySettingsSchema,
   ui: UiSettingsSchema,
@@ -134,12 +167,13 @@ export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 /**
  * Input `settings.update`: mỗi nhóm một phần, mỗi khoá tuỳ chọn; key lạ → `invalid_input` (AC-12-04).
- * `budget` không có ở đây (Phase 1 khoá). Đổi `security.readScope` → engine ghi `settings_changed` (F12 R15).
+ * Đổi `security.readScope` → engine ghi `settings_changed` (F12 R15, `SettingsChangedPayloadSchema`).
  */
 export const SettingsPatchSchema = z
   .strictObject({
     general: GeneralSettingsSchema.partial().optional(),
     limits: LimitsSettingsSchema.partial().optional(),
+    budget: BudgetSettingsPatchSchema.optional(),
     agents: AgentSettingsPatchSchema.optional(),
     security: SecuritySettingsSchema.partial().optional(),
     ui: UiSettingsSchema.partial().optional(),
@@ -149,6 +183,39 @@ export const SettingsPatchSchema = z
   })
   .refine((p) => Object.values(p).some((g) => g !== undefined && Object.keys(g).length > 0), { message: 'empty_patch' });
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
+
+// ───────────────────────── Event `settings_changed` ─────────────────────────
+
+const ReadScopeSchema = z.enum(['worktree', 'unrestricted']);
+/** Tối đa khoá trong một `settings_changed {keys}`. */
+const SETTINGS_CHANGED_KEYS_MAX = 50;
+
+/**
+ * Payload `settings_changed` (F12 R15, R16, R19; AC-12-11, AC-12-15). Thay đổi bảo mật / gửi dữ liệu ra ngoài ghi giá trị
+ * cũ và mới:
+ * - `security.readScope` cấp app;
+ * - `project.readScope` (`null` = theo app), `project.allowUnscopedProviders`, `project.decisions` theo project.
+ *
+ * Thay đổi khác chỉ ghi tên khoá (`{keys}`, ví dụ `role.save` / `role.remove` ở T-12-19: `agents.customRoles.<id>`).
+ */
+export const SettingsChangedPayloadSchema = z.union([
+  z.strictObject({ key: z.literal('security.readScope'), before: ReadScopeSchema, after: ReadScopeSchema }),
+  z.strictObject({
+    projectId: IdSchema,
+    key: z.literal('project.readScope'),
+    before: ReadScopeSchema.nullable(),
+    after: ReadScopeSchema.nullable(),
+  }),
+  z.strictObject({ projectId: IdSchema, key: z.literal('project.allowUnscopedProviders'), before: z.boolean(), after: z.boolean() }),
+  z.strictObject({
+    projectId: IdSchema,
+    key: z.literal('project.decisions'),
+    before: ProjectDecisionsSettingsSchema,
+    after: ProjectDecisionsSettingsSchema,
+  }),
+  z.strictObject({ keys: z.array(z.string().min(1).max(200)).min(1).max(SETTINGS_CHANGED_KEYS_MAX) }),
+]);
+export type SettingsChangedPayload = z.infer<typeof SettingsChangedPayloadSchema>;
 
 /**
  * Chuỗi agent mặc định built-in theo vai trò (01 §3.3). "codex/(model mặc định của Codex)" ghi là alias `default`

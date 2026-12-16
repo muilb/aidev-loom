@@ -1,7 +1,7 @@
 // `providers.status` (F12 R5, R8; F16 R7) và `isolation.status` (F12 R10). Không tốn token: chỉ `authStatus()` và
 // `listModels()` (có cache). Không bao giờ trả giá trị khoá (AC-12-06): chuỗi tự do của provider qua `redactSecrets`
 // và bỏ mọi giá trị của biến env khai trong `manifest.auth.envKeys`.
-import { REDACTED, redactSecrets, type ApiOutput, type AuthStatus, type ProviderStatus } from '@aidev/contracts';
+import { BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY, REDACTED, redactSecrets, type ApiOutput, type AuthStatus, type ProviderStatus } from '@aidev/contracts';
 import type { KernelServices, ProviderRegistry } from '@aidev/kernel';
 import { createSettingsStore, providerMaxConcurrent } from '@aidev/service-settings';
 
@@ -88,7 +88,7 @@ export async function providersStatus(services: AgentServices): Promise<ApiOutpu
   return { items };
 }
 
-/** v1 chỉ có Mức A (F12 R10, README §9). */
+/** v1 chỉ có Mức A (F12 R10, README §9); danh sách nhạy cảm built-in chỉ xem (F12 R15). */
 export function isolationStatus(): ApiOutput<'isolation.status'> {
-  return { level: 'A', supported: ['A'] };
+  return { level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] };
 }
