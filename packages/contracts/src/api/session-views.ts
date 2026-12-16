@@ -2,14 +2,18 @@
 import { z } from 'zod';
 import { AgentEventSchema, IsolationLevelSchema } from '../agent.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
+import { DecisionBudgetSchema, DecisionUsageTotalsSchema } from '../decide.ts';
 import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
 import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
 
 const count = z.number().int().nonnegative();
 
-/** Ngân sách của session (02 §14.2). `minutes: null` = không giới hạn phút (chat). */
-export const BudgetSchema = z.strictObject({ tokens: count, turns: count, minutes: count.nullable() });
+/**
+ * Ngân sách của session (02 §14.2). `minutes: null` = không giới hạn phút (chat). `decisions` = ngân sách quyết định
+ * riêng (F14 R19); vắng = mặc định `DEFAULT_DECISION_BUDGET`.
+ */
+export const BudgetSchema = z.strictObject({ tokens: count, turns: count, minutes: count.nullable(), decisions: DecisionBudgetSchema.optional() });
 export type Budget = z.infer<typeof BudgetSchema>;
 
 /**
@@ -25,6 +29,8 @@ export const SessionUsageSchema = z.strictObject({
   cacheReadTokens: count,
   cacheWriteTokens: count,
   costUsd: z.number().nonnegative().optional(),
+  /** Token Jev tính riêng, không cộng vào `tokens` (F14 R19, 02 §14.2). */
+  decision: DecisionUsageTotalsSchema.optional(),
 });
 export type SessionUsage = z.infer<typeof SessionUsageSchema>;
 

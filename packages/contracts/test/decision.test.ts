@@ -22,9 +22,11 @@ describe('resolveDecision (02 §5b, F14 R4)', () => {
 });
 
 describe('DecisionError', () => {
-  it('chỉ rate_limited / overloaded được thử lại', () => {
+  it('F14 E4: rate_limited / overloaded / transient được thử lại, mã khác thì không', () => {
     expect(new DecisionError('rate_limited', 'x').retryable).toBe(true);
     expect(new DecisionError('overloaded', 'x').retryable).toBe(true);
+    expect(new DecisionError('transient', 'x', 502).retryable).toBe(true);
+    for (const c of ['auth', 'invalid', 'too_large', 'timeout', 'internal'] as const) expect(new DecisionError(c, 'x').retryable).toBe(false);
     expect(new DecisionError('auth', 'x').retryable).toBe(false);
     expect(isDecisionError(new DecisionError('timeout', 'x', 0))).toBe(true);
     expect(isDecisionError(new Error('x'))).toBe(false);

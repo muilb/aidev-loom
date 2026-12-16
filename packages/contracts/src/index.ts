@@ -4,6 +4,8 @@ export * from './agent.ts';
 export * from './agent-text.ts';
 export * from './redact.ts';
 export * from './decision.ts';
+export * from './decide.ts';
+export * from './api/decisions.ts';
 export type * from './process.ts';
 export * from './common.ts';
 export * from './session.ts';
