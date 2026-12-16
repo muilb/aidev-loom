@@ -99,8 +99,8 @@ describe('EngineApi (02 §11)', () => {
     expect(SettingsPatchSchema.safeParse({ limits: { maxParallel: 8, maxPerProject: 1 } }).success).toBe(true);
   });
 
-  it('Phase 1: budget khoá (không sửa qua settings.update); giá trị mặc định 02 §14.2', () => {
-    expect(SettingsPatchSchema.safeParse({ budget: { chat: DEFAULT_CHAT_BUDGET } }).success).toBe(false);
+  it('budget mặc định 02 §14.2; từ Phase 2 sửa qua settings.update (T-12-46)', () => {
+    expect(SettingsPatchSchema.safeParse({ budget: { chat: DEFAULT_CHAT_BUDGET } }).success).toBe(true);
     expect(DEFAULT_CHAT_BUDGET).toEqual({ tokens: 300_000, turns: 40, minutes: null });
     expect(APP_BUDGET_CAP).toEqual({ tokens: 2_000_000, turns: 200, minutes: 240 });
     expect(TREE_BUDGET_CAP).toEqual({ tokens: 20_000_000, turns: 2_000 });

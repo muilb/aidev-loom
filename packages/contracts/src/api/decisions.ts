@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
 import {
+  BUILTIN_DECISION_POINTS,
   DECIDE_THRESHOLD_RANGE,
   DecideQuestionSchema,
   DecisionPointSchema,
@@ -30,12 +31,23 @@ export const DECISION_STATE_CHARS = { min: 1000, max: 100_000, default: 60_000 }
 /** Timeout tổng của một lần hỏi, gồm thử lại trong provider (R7, R8): 5–30 s, mặc định 15 (F12 R18). */
 export const DECISION_TIMEOUT_MS = { min: 5000, max: 30_000, default: 15_000 } as const;
 
-/** Nhóm `decisions` của cài đặt app (02 §12). Không chứa khoá: khoá chỉ đọc từ biến môi trường (R2). */
+/** Trần số lần hỏi Jev mỗi session (F12 R18): mặc định 50. Khoảng 1–1000 là giới hạn của contract, spec chưa nêu. */
+export const DECISION_CALLS_PER_SESSION = { min: 1, max: 1000, default: 50 } as const;
+/** Tên biến môi trường chứa khoá Jev (F12 R18, F14 R2): mặc định `TYPESAFE_API_KEY`. */
+export const DEFAULT_DECISION_KEY_ENV = 'TYPESAFE_API_KEY';
+export const DecisionKeyEnvSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/, 'env var name');
+
+/**
+ * Nhóm `decisions` của cài đặt app (02 §12, F12 R18). Không chứa khoá: khoá chỉ đọc từ biến môi trường tên `keyEnv`
+ * (R2). `callsPerSession` = trần số lần hỏi mỗi session.
+ */
 const decisionsAppSettingsShape = {
   profile: DecisionProfileSchema,
+  keyEnv: DecisionKeyEnvSchema,
   model: z.string().min(1).max(200),
   timeoutMs: z.number().int().min(DECISION_TIMEOUT_MS.min).max(DECISION_TIMEOUT_MS.max),
   maxStateChars: z.number().int().min(DECISION_STATE_CHARS.min).max(DECISION_STATE_CHARS.max),
+  callsPerSession: z.number().int().min(DECISION_CALLS_PER_SESSION.min).max(DECISION_CALLS_PER_SESSION.max),
 };
 export const DecisionsAppSettingsSchema = z
   .strictObject(decisionsAppSettingsShape)
@@ -46,9 +58,11 @@ export const DecisionsAppSettingsPatchSchema = z.strictObject(decisionsAppSettin
 
 export const DEFAULT_DECISIONS_APP_SETTINGS: DecisionsAppSettings = {
   profile: 'typesafe',
+  keyEnv: DEFAULT_DECISION_KEY_ENV,
   model: 'jev-1.14.0',
   timeoutMs: DECISION_TIMEOUT_MS.default,
   maxStateChars: DECISION_STATE_CHARS.default,
+  callsPerSession: DECISION_CALLS_PER_SESSION.default,
 };
 
 /**
@@ -101,14 +115,40 @@ export const DecisionsListInputSchema = z.strictObject({
 /** Trạng thái khoá (R2): kiểm bằng `GET /v1/models`, không tốn token. */
 export const DECISION_KEY_STATES = ['ok', 'missing', 'invalid', 'unreachable'] as const;
 
+/** Chế độ của điểm built-in (F14 R22): hằng số trong code, đổi bằng ADR. */
+export const DECISION_POINT_MODES = ['active', 'shadow'] as const;
+/** Số ngày của tỉ lệ tự quyết / lên người ở `decisions.status.points` (F12 R21). */
+export const DECISION_POINT_STATS_DAYS = 30;
+
+const count = z.number().int().nonnegative();
+
+/**
+ * Một điểm built-in ở `decisions.status.points` (F12 R21, Q4 của plan F12): ngưỡng và chế độ hiện hành (chỉ xem), số lần
+ * tự quyết / lên người trong `DECISION_POINT_STATS_DAYS` ngày (UI tính tỉ lệ). `threshold: null` = chưa đặt (`memory.*`).
+ */
+export const DecisionPointStatusSchema = z.strictObject({
+  point: z.enum(BUILTIN_DECISION_POINTS),
+  threshold: prob.nullable(),
+  mode: z.enum(DECISION_POINT_MODES),
+  auto30d: count,
+  escalated30d: count,
+});
+export type DecisionPointStatus = z.infer<typeof DecisionPointStatusSchema>;
+
 export const DecisionsStatusSchema = z.strictObject({
   provider: z.string().min(1).max(40),
   profile: DecisionProfileSchema,
+  /** Tên biến môi trường đang đọc khoá (F12 R18); không bao giờ có giá trị khoá. */
+  keyEnv: DecisionKeyEnvSchema,
   /** Bản ghim đang cấu hình. */
   model: z.string().max(200),
   key: z.enum(DECISION_KEY_STATES),
+  /** Tổng ngày hôm nay (giờ địa phương), F12 R18. */
+  usageDay: DecisionUsageTotalsSchema,
   /** Tổng tháng hiện tại (giờ địa phương). */
   usageMonth: DecisionUsageTotalsSchema,
+  /** Đủ mọi điểm built-in, theo thứ tự `BUILTIN_DECISION_POINTS`. */
+  points: z.array(DecisionPointStatusSchema).max(BUILTIN_DECISION_POINTS.length),
 });
 export type DecisionsStatus = z.infer<typeof DecisionsStatusSchema>;
 
