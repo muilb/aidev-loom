@@ -6,7 +6,8 @@ export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PHASE1_TABS: ReadonlySet<ProjectTab> = new Set(['overview', 'agent']);
 
 /** Lý do ⚠ của project (R22): tin cậy theo `trust.state` (R2, R2b) + các cờ còn lại của `health`. */
-export type IssueKey = 'untrusted' | 'needsRetrust' | Exclude<keyof ProjectHealth, 'trustRequired'>;
+/** `teamConfigDiffers` là badge ⓘ (thông tin), không phải lý do ⚠. */
+export type IssueKey = 'untrusted' | 'needsRetrust' | Exclude<keyof ProjectHealth, 'trustRequired' | 'teamConfigDiffers'>;
 
 /** Thứ tự badge = thứ tự R22; tab nơi xử lý lý do đó (R23). */
 const ISSUE_TABS: ReadonlyArray<{ key: IssueKey; tab: ProjectTab }> = [

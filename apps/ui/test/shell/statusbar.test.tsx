@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-16-07: thanh trạng thái Phase 1 (F16 R7, R8).
-import type { ProviderStatus, SlotsTopicEvent } from '@aidev/contracts';
+import { DEFAULT_PROJECT_SETTINGS, type ProviderStatus, type SlotsTopicEvent } from '@aidev/contracts';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -65,7 +65,8 @@ function engineWithStatus(opts: { lastFetchAt?: number | null; fetchStale?: bool
           lastFetchAt: opts.lastFetchAt === undefined ? NOW - 2 * 60_000 : opts.lastFetchAt,
           identity: null,
           trust: { state: 'trusted' },
-          health: { trustRequired: false, requiresUpdate: false, fetchStale: opts.fetchStale ?? false, identityMissing: false },
+          health: { trustRequired: false, requiresUpdate: false, fetchStale: opts.fetchStale ?? false, identityMissing: false, teamConfigDiffers: false },
+          settings: DEFAULT_PROJECT_SETTINGS,
         },
         running: 0,
         waiting: 0,

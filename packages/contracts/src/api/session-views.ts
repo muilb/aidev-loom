@@ -115,13 +115,19 @@ export const SessionNodeChildSchema = z.strictObject(sessionNodeShape);
 export const SessionNodeSchema = z.strictObject({ ...sessionNodeShape, children: z.array(SessionNodeChildSchema).max(500).optional() });
 export type SessionNode = z.infer<typeof SessionNodeSchema>;
 
-/** Badge sức khoẻ project (F12 R22, F01 R3b). Phase 1 chỉ `identityMissing` có thể `true`. */
+/**
+ * Badge sức khoẻ project (F12 R22, F01 R3b). Phase 1 chỉ `identityMissing` có thể `true`. `teamConfigDiffers` là badge ⓘ
+ * (thông tin, "cấu hình local khác bản nhóm"), không phải ⚠: UI không tính vào số cảnh báo.
+ */
 export const ProjectHealthSchema = z.strictObject({
   trustRequired: z.boolean(),
   requiresUpdate: z.boolean(),
   fetchStale: z.boolean(),
   identityMissing: z.boolean(),
+  teamConfigDiffers: z.boolean(),
 });
+/** Khoá badge ⓘ (không phải cảnh báo). */
+export const PROJECT_HEALTH_INFO_KEYS = ['teamConfigDiffers'] as const;
 export type ProjectHealth = z.infer<typeof ProjectHealthSchema>;
 
 /** Phần dữ liệu tối thiểu của project trong cây session. */

@@ -45,7 +45,7 @@ describe('service-project — project.register (F12 R1)', () => {
     expect(out.project).toMatchObject({
       name: 'web shop dự án', path: ROOT, remote: 'https://example.com/r.git', baseBranch: 'main', trust: { state: 'untrusted' },
       lastFetchAt: 1_700_000_000_000, identity: { name: 'Dev', email: 'dev@example.invalid' },
-      health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false },
+      health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false },
     });
     expect(out.trust).toEqual({ configSha: null, files: [], commands: [], commandsHash: commandsHash([]) });
     expect(repo.fetches).toEqual([{ root: ROOT, branch: 'main' }]);
