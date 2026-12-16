@@ -298,7 +298,7 @@ cùng PR (Owner chốt 2026-12-15; [F01 plan](../../v2/features/F01-session-side
    phối xem danh sách này trước khi mở thread mới.
 4. **Không hai agent sửa cùng một file cùng lúc.** Task `local` chạm thư mục của một luồng Duet đang chạy (bảng §6) thì
    chờ PR của luồng đó merge, hoặc đề xuất qua phiên điều phối. Bảng phần dùng chung §7 áp cho cả hai môi trường.
-5. **Cùng một luồng PR:** rebase lên nhánh đích, CI xanh theo bộ của nhánh đích (03 §5.1; `windows-latest` khi vào `main`),
+5. **Cùng một luồng PR:** rebase lên nhánh đích, CI xanh theo bộ của nhánh đích (03 §5.1: `windows-latest` cho mọi đích trừ PR chỉ sửa tài liệu; E2E chỉ khi vào `main`),
    rồi một task review ở Duet đối chiếu diff
    với spec / AC; mức 0/1: task review merge theo luồng PR Owner đặt ngày 2026-12-14 (ghi ở 03 §11.4);
    mức 2: Owner merge. Agent local không tự merge và không duyệt

@@ -6,6 +6,7 @@
 #   e2e           'true' → chạy `e2e packaged`. Như gates_windows, thêm: đích nhánh sóng int/** → false.
 #   docs_only     'true' → mọi file đổi nằm dưới docs/ hoặc là *.md.
 # workflow_dispatch, đích lạ hoặc không đọc được diff: chọn phía an toàn (chạy đủ).
+# Diff dùng --no-renames: đổi tên src/a.ts → docs/a.md tính cả hai đường dẫn, nên không thành PR chỉ sửa tài liệu.
 name: ci-scope
 description: Xác định bộ CI cần chạy theo nhánh đích và các file đổi
 outputs:
@@ -39,12 +40,12 @@ runs:
         case "$EVENT" in
           pull_request)
             target="$PR_BASE_REF"
-            if files=$(git diff --name-only "$PR_BASE_SHA...$PR_HEAD_SHA" 2>/dev/null); then ok=true; fi
+            if files=$(git diff --no-renames --name-only "$PR_BASE_SHA...$PR_HEAD_SHA" 2>/dev/null); then ok=true; fi
             ;;
           push)
             target="$PUSH_REF"
             if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
-              if files=$(git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER" 2>/dev/null); then ok=true; fi
+              if files=$(git diff --no-renames --name-only "$PUSH_BEFORE" "$PUSH_AFTER" 2>/dev/null); then ok=true; fi
             fi
             ;;
         esac

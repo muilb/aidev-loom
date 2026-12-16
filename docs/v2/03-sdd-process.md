@@ -250,8 +250,12 @@ int/p2-2a   ●──A──B──C──U1──●──D──────�
 - **PR gom nhánh sóng → `main`:** ít nhất mỗi ngày một lần khi nhánh sóng xanh, và khi xong sóng. Trước khi mở, phiên điều
   phối chạy tay `e2e.yml` trên nhánh sóng. PR gom chạy đủ bộ Windows, luôn mức 2, Owner merge bằng **merge commit** (giữ
   từng commit có mã task cho truy vết). Mô tả PR liệt kê các PR nhỏ đã gom.
+  Branch protection của `main` bật "Require branches to be up to date before merging", nên trước khi mở PR gom, nhánh
+  sóng phải đã nhận `main` mới nhất qua PR đồng bộ.
 - **E2E đỏ ở PR gom:** sửa bằng PR nhỏ vào nhánh sóng, hoặc revert PR gây lỗi trên nhánh sóng; lỗi chỉ
   tái hiện trên Windows giao agent local (kế hoạch Phase 2 §10.3). Không merge PR gom khi còn đỏ (§5).
+- **Task đổi E2E vào nhánh sóng** (ví dụ E2E `implement` ở làn 2, đổi màn có ảnh chuẩn): PR vào nhánh sóng không chạy E2E,
+  nên thread của task chạy tay `e2e.yml` trên branch của task và ghi kết quả vào PR trước khi xin review.
 - **Xong sóng:** sau PR gom cuối, Owner xoá nhánh sóng.
 
 Cài đặt GitHub do Owner đặt (thread không đổi được): ruleset cho `int/**` yêu cầu check `gates-light (ubuntu-latest)` và
