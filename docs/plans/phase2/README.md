@@ -20,7 +20,7 @@
 >
 > **Sửa đổi 2026-12-16** (Owner yêu cầu trong chat Claude Duet): §1 ghi P1-2 xong (Owner chấp nhận demo 2026-12-15);
 > §10.1, §10.2, §10.3 bỏ việc `local` tải và commit ảnh chuẩn E2E, vì Owner chốt 2026-12-15 thread Duet của chính task đổi
-> màn tự sinh, xem và commit ảnh chuẩn vào cùng PR (F01 plan §9). Sửa đổi có hiệu lực khi Owner merge PR __PR__.
+> màn tự sinh, xem và commit ảnh chuẩn vào cùng PR (F01 plan §9). Sửa đổi có hiệu lực khi Owner merge PR #155.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14; riêng số dòng của lõi và package dịch vụ ở §2, §5 đo trên nhánh tách
 `kernel` (PR #151), 2026-12-15.
