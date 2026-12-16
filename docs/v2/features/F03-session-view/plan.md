@@ -53,8 +53,8 @@ interface StepView {                        // một dòng của dải bước (
   loop: { count: number; max: number } | null;           // từ loop_counters, cạnh bước đích (`↺ n/max`)
   decision: { label: string; probability: number | null } | null;  // bước decide: giá trị lưu ở `decisions`
 }
-'session.steps':  ({ sessionId }) => { items: StepView[] }                         // ≤ 31 (30 bước + policy)
-'session.checks': ({ sessionId, stepRunId?, cursor?, limit≤100 }) => Page<CheckRunView>  // F08 §6 + outputTail (≤ 16 KB, đã che)
+'session.steps':  ({ sessionId }) => { items: StepView[] }                         // ≤ 60 (30 bước + policy trước mỗi git.pr)
+'session.checks': ({ sessionId, stepRunId?, cursor?, limit≤50 }) => Page<CheckRunView>  // F08 §6 + outputTail (≤ 16 KB, đã che)
 'session.diff':   ({ sessionId, file?, from?, to? }) =>
   | { files: { path; oldPath?; status; added; deleted; protected: boolean; runnerConfig: boolean; binary: boolean }[] }
   | { file: { path; hunks: string; truncated: boolean } };                          // from/to dùng cho R12 (Phase 3)
