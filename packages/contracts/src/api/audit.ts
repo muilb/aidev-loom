@@ -127,12 +127,12 @@ export type VerifyResult = z.infer<typeof VerifyResultSchema>;
 
 // ───────────────────────── audit.export ─────────────────────────
 
-/** Đường dẫn tuyệt đối trên Windows (`C:\…`) hoặc POSIX; engine trả `conflict` nếu đã tồn tại (Q7 của plan F13). */
+/** Đường dẫn tuyệt đối: Windows (`C:\…`), mạng (`\\server\share\…`) hoặc POSIX; đã tồn tại → `conflict` (Q7 của plan F13). */
 export const ExportPathSchema = z
   .string()
   .min(3)
   .max(1024)
-  .refine((p) => /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('/'), { message: 'path_not_absolute' })
+  .refine((p) => /^[A-Za-z]:[\\/]/.test(p) || /^\\\\[^\\]+\\[^\\]+/.test(p) || p.startsWith('/'), { message: 'path_not_absolute' })
   .refine((p) => !p.includes('\0'), { message: 'path_invalid' });
 
 export const AuditExportInputSchema = z.strictObject({

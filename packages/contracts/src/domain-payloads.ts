@@ -1,7 +1,8 @@
 // Payload theo loại event miền (F13 R1, plan F13 §1, §6 mục 3). Chỉ khai các loại R1 nêu trường; loại khác chưa có
 // kiểu riêng (`DomainEventPayloads[T] = Record<string, unknown>`). T-13-02 gõ `EventInput` theo map này để emitter sai
 // trường lỗi lúc biên dịch; T-13-12 kiểm payload của event đã ghi bằng `DOMAIN_EVENT_PAYLOAD_SCHEMAS`.
-// Loại Phase 1 đã ghi (budget_changed, key_*, trust_*, chat_*, project_updated) khai đúng trường mà code hiện ghi.
+// Loại Phase 1 đã ghi (budget_changed, key_*, trust_*, chat_*, agent_compacted, agent_rate_limited, project_updated)
+// khai đúng trường mà code hiện ghi.
 // Loại có schema của feature chủ (decision_*) thì import, không khai lại; `finding_dismissed` (F07), `base_conflict`
 // (F10), `tool_blocked`, `agent_handoff` (F06) thêm vào map khi PR contract của feature đó vào `main`.
 import { z } from 'zod';
@@ -10,7 +11,7 @@ import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
 import { CommitShaSchema, TrustDiffSchema } from './api/trust.ts';
 import { AuditKeyIdSchema } from './audit.ts';
-import { IdSchema } from './common.ts';
+import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
 import { StepIdSchema } from './workflow.ts';
 
@@ -27,7 +28,10 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   }),
   decision_made: DecisionMadePayloadSchema,
   decision_escalated: DecisionEscalatedPayloadSchema,
-  agent_rate_limited: z.strictObject({ provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count }),
+  /** `retryAt` = mốc hết chờ (code Phase 1 ghi; `service-agents` đọc để tính `rateLimitedUntil`). */
+  agent_rate_limited: z.strictObject({
+    provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count, retryAt: TimestampSchema,
+  }),
   repo_lock_wait: z.strictObject({ projectId: IdSchema, waitedMs: count, holder: z.string().min(1).max(200) }),
   memory_proposed: z.strictObject({ count, hidden: count, consolidator: z.string().min(1).max(64) }),
   memory_proposal_decided: z.strictObject({ proposalId: IdSchema, decision: z.string().min(1).max(32), action: z.string().min(1).max(64) }),
@@ -39,7 +43,10 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     stepRunId: IdSchema, reason: z.enum(['sdk_session_lost', 'provider_changed', 'no_sdk_session']),
   }),
   chat_agent_changed: z.strictObject({ from: AgentChoiceSchema, to: AgentChoiceSchema }),
-  agent_compacted: z.strictObject({ trigger: z.enum(['auto', 'manual']), preTokens: count, postTokens: count, durationMs: count }),
+  /** Code Phase 1 ghi thêm `stepRunId`; SDK có thể không báo `postTokens` / `durationMs` → `null`. */
+  agent_compacted: z.strictObject({
+    stepRunId: IdSchema, trigger: z.enum(['auto', 'manual']), preTokens: count, postTokens: count.nullable(), durationMs: count.nullable(),
+  }),
   data_cleanup: z.strictObject({ kind: CleanupKindSchema, items: count, bytes: count }),
   key_rotated: z.strictObject({ fromKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, proof: hex64 }),
   key_reset: z.strictObject({ lostKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, reason: z.string().min(1).max(500) }),

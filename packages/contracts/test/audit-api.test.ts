@@ -77,6 +77,8 @@ describe('API Audit F13 (plan F13 §4)', () => {
     const input = ENGINE_COMMANDS['audit.export'].input;
     expect(input.parse({ path: 'C:\\Users\\a\\aidev-audit.jsonl' })).toEqual({ filter: {}, path: 'C:\\Users\\a\\aidev-audit.jsonl', includeTranscripts: false });
     expect(input.safeParse({ path: '/tmp/a.jsonl', includeTranscripts: true }).success).toBe(true);
+    expect(input.safeParse({ path: '\\\\server\\share\\a.jsonl' }).success).toBe(true);
+    expect(input.safeParse({ path: '\\\\server' }).success).toBe(false);
     expect(input.safeParse({ path: 'audit.jsonl' }).success).toBe(false);
   });
 
@@ -138,6 +140,19 @@ describe('payload theo loại event (F13 R1)', () => {
     const proof = 'a'.repeat(64);
     expect(domainEventPayloadSchema('key_rotated')?.safeParse({ fromKeyId: 'k1', toKeyId: 'k2', proof }).success).toBe(true);
     expect(domainEventPayloadSchema('chat_context_reset')?.safeParse({ stepRunId: ID, reason: 'provider_changed' }).success).toBe(true);
+  });
+
+  it('payload code Phase 1 đang ghi qua được map (review #172)', () => {
+    // kernel/runner/agent-gateway.ts: agent_compacted kèm stepRunId, hai trường có thể null; agent_rate_limited kèm retryAt.
+    const compacted = { stepRunId: ID, trigger: 'auto', preTokens: 180_000, postTokens: null, durationMs: null };
+    expect(domainEventPayloadSchema('agent_compacted')?.safeParse(compacted).success).toBe(true);
+    expect(domainEventPayloadSchema('agent_compacted')?.safeParse({ ...compacted, postTokens: 20_000, durationMs: 9000 }).success).toBe(true);
+    const limited = { provider: 'claude', model: 'opus', waitMs: 5000, retryAt: 1_700_000_005_000 };
+    expect(domainEventPayloadSchema('agent_rate_limited')?.safeParse(limited).success).toBe(true);
+    // services/project: trust_granted kèm configSha; manage.ts: project_updated theo changes.
+    expect(domainEventPayloadSchema('trust_granted')?.safeParse({ projectId: ID, commandsHash: 'b'.repeat(64), configSha: null }).success).toBe(true);
+    const changes = { name: { before: 'a', after: 'b' }, baseBranch: { before: null, after: 'main' } };
+    expect(domainEventPayloadSchema('project_updated')?.safeParse({ projectId: ID, changes }).success).toBe(true);
   });
 });
 
