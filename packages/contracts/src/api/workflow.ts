@@ -9,6 +9,7 @@ import {
   RequestModeSchema,
   StepIdSchema,
   WhenSchema,
+  WORKFLOW_LIMITS,
   WorkflowIdSchema,
   WorkflowSchema,
   WorkflowSourceSchema,
@@ -101,7 +102,8 @@ export type PreviewWarning = z.infer<typeof PreviewWarningSchema>;
 
 /** Xem trước (F02 R6, R7): bước, agent đã resolve, budget, mức cô lập, Jev, base, cảnh báo, ràng buộc nhóm. */
 export const WorkflowPreviewSchema = z.strictObject({
-  steps: z.array(PreviewStepSchema).max(31),
+  /** ≤ 30 bước khai báo + một `policy` kernel chèn trước mỗi `git.pr` (02 §3.8 quy tắc 6, 7). */
+  steps: z.array(PreviewStepSchema).max(2 * WORKFLOW_LIMITS.maxSteps),
   agents: z.array(AgentResolutionSchema).max(100),
   budget: BudgetSchema,
   budgetCap: BudgetSchema,

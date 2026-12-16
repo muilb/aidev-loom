@@ -5,6 +5,8 @@ import {
   ENGINE_QUERIES,
   PreviewOnFailSchema,
   PreviewStepSchema,
+  WORKFLOW_LIMITS,
+  WorkflowPreviewSchema,
   WorkflowSummarySchema,
   previewOnFail,
 } from '../src/index.ts';
@@ -58,5 +60,14 @@ describe('T-05-08 dòng trùng id giữa các nguồn', () => {
     expect(ENGINE_QUERIES['workflow.get'].input.safeParse({ id: 'implement', source: 'built-in' }).success).toBe(true);
     expect(ENGINE_QUERIES['workflow.get'].input.safeParse({ id: 'implement', source: 'team' }).success).toBe(false);
     expect(ENGINE_QUERIES['workflow.preview'].input.safeParse({ id: 'implement', source: 'project' }).success).toBe(true);
+  });
+});
+
+describe('T-05-08 trần bước Xem trước', () => {
+  it('INV-11: steps ≤ 60 (30 bước + policy trước mỗi git.pr)', () => {
+    const steps = WorkflowPreviewSchema.shape.steps;
+    const step = { id: 'code', uses: 'agent', skipped: false, auto: false, when: null, onFail: 'stop' };
+    expect(steps.safeParse(Array.from({ length: 2 * WORKFLOW_LIMITS.maxSteps }, () => step)).success).toBe(true);
+    expect(steps.safeParse(Array.from({ length: 2 * WORKFLOW_LIMITS.maxSteps + 1 }, () => step)).success).toBe(false);
   });
 });
