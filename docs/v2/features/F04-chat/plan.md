@@ -116,8 +116,8 @@ Không thêm bảng, không cần migration 003. Event dùng lại `chat_agent_c
 
 ### 7. Contract cần ở M0
 - `input.submit`: F04 §6 dùng `{sessionId, text}` (chat, contracts Phase 1); F09 §6 dùng `{approvalId, values}` (bước
-  `input`). Contract v2 phải giữ dạng chat chạy được khi thêm dạng của F09 (ví dụ union theo trường, hoặc tên lệnh riêng).
-  N-b chốt trong T-09-01 (PR #148, theo Q-F09-2); F04 không có task contracts riêng; xem Q3.
+  `input`). Owner chốt 2026-12-16 (Q-F09-2 của F09): một lệnh, input là union `.strict()` của hai dạng, dạng chat giữ
+  nguyên. N-b làm trong T-09-01; F04 không có task contracts riêng; xem Q3.
 - `RESOLVE_SKIP_REASONS` đã có `not_logged_in`, `team_restricted`, `read_scope`; `ProviderIdSchema` nhận `codex`: không đổi.
 
 ### 8. Số dòng dự kiến thêm vào lõi `kernel`
@@ -161,9 +161,8 @@ lưu / tiếp tục `threadId` hay ở lỗi resume (Codex phải trả `session
   spec sửa AC-04-07 thành "prompt có trích đoạn" trong PR spec riêng.
 - **Q2. Luồng của UI header Codex.** Kế hoạch §6 xếp "đổi agent trong chat" vào luồng F. Đề xuất: giữ ở F (cần
   `agents.resolve` có Codex), làm sau khi U1 xong phần chạm `sessions/chat/`.
-- **Q3. Dạng `input.submit` cho chat và bước `input`.** F04 §6 và F09 §6 ghi hai dạng khác nhau cho cùng tên lệnh (02 §11
-  chỉ ghi tên). Đề xuất: giữ một lệnh, input là union `{sessionId, text}` | `{approvalId, values}`; N-b chốt ở M0, phiên
-  spec ghi lại 02 §11.
+- **Q3. Dạng `input.submit` cho chat và bước `input`. Đã chốt (Owner 2026-12-16, Q-F09-2 của F09):** giữ một lệnh, input
+  là union `{sessionId, text}` | `{approvalId, values}`; 02 §11 đã ghi hai dạng.
 - **Q4. Hook E2E và kiểm taskbar thật cho AC-04-06.** Đã xếp: thông báo OS và hook đếm làm ở T-16-33 (desktop), hook
   overlay trong task của F16 (AC-16-04); còn hỏi: kiểm mắt taskbar thật gộp vào việc `local` của F16 hoặc demo M3.
 - **Q5. F04 R10 (memory dự án cho chat). Đã chốt (Owner 2026-12-15):** dời sang Phase 3 theo Q1-F15-2 (plan F15, PR #148).
