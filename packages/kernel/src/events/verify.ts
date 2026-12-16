@@ -1,17 +1,11 @@
 // Xác minh chuỗi event theo lô qua mọi khoá (ADR-007 Quyết định 5). Lõi thuần; lệnh `audit.verify` (chạy nền,
 // tiến độ, huỷ — F13 R4) là Phase 2 và dùng lại lõi này. Viết lại từ spike S7 (`verify.ts`).
-import { type Db, GENESIS_HASH, MAX_PAGE_LIMIT } from '@aidev/contracts';
+import { type BreakReason, type Db, GENESIS_HASH, MAX_PAGE_LIMIT } from '@aidev/contracts';
 import { computeHash, computeMac, type EventRow, type Keyring, parsePayload, rotationProof, safeEqualHex } from './chain.ts';
 import type { AuditAnchor } from './event-log.ts';
 
-export type BreakReason =
-  | 'chain_broken' // hash_prev không khớp dòng trước (xoá / chèn giữa chuỗi)
-  | 'hash_mismatch' // nội dung đổi mà không tính lại hash
-  | 'mac_mismatch' // tính lại hash nhưng không có khoá HMAC (AC-13-01)
-  | 'unknown_key' // key_id không có trong keyring
-  | 'key_mismatch' // ký bằng khoá không phải khoá đang hiệu lực của chuỗi
-  | 'rotation_invalid' // key_rotated / key_reset sai bằng chứng
-  | 'anchor_mismatch'; // hash ở neo khác hash trong DB
+/** Lý do gãy chuỗi: danh sách ở contracts (`BREAK_REASONS`, T-13-21) để `audit.verify` dùng chung. */
+export type { BreakReason } from '@aidev/contracts';
 
 export type VerifyResult =
   | { status: 'ok'; count: number; lastId: number; macUnverified: number; keysSeen: string[] }

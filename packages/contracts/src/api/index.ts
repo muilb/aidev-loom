@@ -3,6 +3,7 @@
 import type { z } from 'zod';
 import { agentCommands, agentQueries } from './agents.ts';
 import { appCommands, appQueries } from './app.ts';
+import { auditCommands, auditQueries } from './audit.ts';
 import { chatCommands, chatQueries } from './chat.ts';
 import { decisionCommands, decisionQueries } from './decisions.ts';
 import type { Endpoint } from './endpoint.ts';
@@ -22,6 +23,7 @@ export const ENGINE_COMMANDS = {
   ...appCommands,
   ...decisionCommands,
   ...memoryCommands,
+  ...auditCommands,
 } as const;
 
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
@@ -34,6 +36,7 @@ export const ENGINE_QUERIES = {
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,
+  ...auditQueries,
 } as const;
 
 export type CommandName = keyof typeof ENGINE_COMMANDS;
