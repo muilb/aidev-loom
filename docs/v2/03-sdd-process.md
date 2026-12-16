@@ -3,7 +3,7 @@
 > Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §5 dòng E2E theo ADR-008, Owner duyệt cùng ngày; sửa §2 (trace strict theo phase) và §6 (WIP Phase 1) theo kế hoạch Phase 1, Owner duyệt cùng ngày.
 > **Sửa đổi 2026-12-15:** §7, §11.2–§11.6 ghi luồng merge PR mức 0/1 đang dùng (Owner đặt ngày 2026-12-14 trong chat Claude Duet, đồng ý ghi vào 03 ngày 2026-12-15). Sửa đổi có hiệu lực khi Owner merge PR #145 (duyệt trong PR, §3); trước đó bản APPROVED vẫn ghi uỷ quyền ở chế độ shadow.
 > **Sửa đổi 2026-12-15 (2):** §3 (bước 3), §5, §6 (chỉ số sức khỏe), §7, §11.2 theo ADR-013 (tách `kernel` thành lõi + package dịch vụ `packages/services/*`; coverage và LOC theo từng package; `packages/services/views/` mức 1, package dịch vụ khác mức 2), Owner duyệt ADR 2026-12-15 trong chat Claude Duet. Sửa đổi có hiệu lực khi Owner merge PR #146 (cùng PR tách `kernel`).
-> **Sửa đổi 2026-12-16:** §5 (thêm §5.1 bộ CI theo nhánh đích), §11.4 (bước 1, 5), thêm §11.7 (nhánh sóng) theo phương án nhánh tích hợp Owner duyệt ngày 2026-12-16 trong chat Claude Duet ("Duyệt theo đề xuất"). Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2026-12-16:** §5 (thêm §5.1 bộ CI theo nhánh đích), §11.4 (bước 1, thêm bước 6), thêm §11.7 (nhánh sóng) theo phương án nhánh tích hợp Owner duyệt ngày 2026-12-16 trong chat Claude Duet ("Duyệt theo đề xuất"). Sửa đổi có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -108,19 +108,20 @@ Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "fl
 
 ### 5.1 Bộ CI theo nhánh đích
 
-Cổng §5 vẫn đủ trước khi code vào `main`; nhánh sóng (`int/**`, §11.7) chạy bộ nhẹ để PR nhỏ không chờ Windows.
+Cổng §5 vẫn đủ trước khi code vào `main`. PR vào nhánh sóng (`int/**`, §11.7) bỏ E2E đóng gói; E2E chạy ở PR gom.
 Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; không đọc được diff thì chạy đủ.
 
 | Sự kiện | Job chạy | Bỏ qua |
 |---|---|---|
 | PR hoặc push vào `main`, có file ngoài tài liệu | `gates-light` (ubuntu), `gates` (windows-latest), `e2e packaged` (windows-latest), `risk-level`, `shadow` | — |
-| PR hoặc push vào `main`, chỉ `docs/**` và `*.md` | `gates-light` (ubuntu), `risk-level`, `shadow` | `gates` Windows, `e2e` |
-| PR hoặc push vào nhánh sóng `int/**` | `gates-light` (ubuntu), `risk-level` (PR); thêm `unit-windows` khi diff chạm `packages/adapters/process`, `packages/adapters/isolation` hoặc `apps/desktop` | `gates` Windows, `e2e`, `shadow` |
+| PR hoặc push vào nhánh sóng `int/**`, có file ngoài tài liệu | `gates-light`, `gates` (windows-latest), `risk-level` (PR) | `e2e`, `shadow` |
+| PR hoặc push chỉ `docs/**` và `*.md` (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates` Windows, `e2e` |
 | Chạy tay `e2e.yml` (`workflow_dispatch`) trên nhánh bất kỳ | `e2e packaged` | — |
 
-`gates-light` gồm typecheck, lint, kiến trúc, kích thước, unit + coverage, i18n, truy vết, quét secret; `gates` Windows
-chạy thêm `pnpm audit --prod`. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho required check, nên PR chỉ sửa
-tài liệu không bị kẹt. Lỗi riêng Windows và lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
+`gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret.
+Unit + coverage chỉ chạy trong `gates` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
+hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
+required check, nên PR chỉ sửa tài liệu không bị kẹt. Lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
 
 ## 6. Kiểm soát phạm vi
 
@@ -228,7 +229,8 @@ Việc còn lại của Owner: duyệt spec (theo lô), ADR, PR mức 2, câu h�
 
 ### 11.7 Nhánh sóng (nhánh tích hợp)
 
-Owner duyệt ngày 2026-12-16 để các luồng chạy song song mà không chờ bộ CI Windows ở từng PR. Áp từ sóng 2a của Phase 2
+Owner duyệt ngày 2026-12-16 để các luồng chạy song song: PR nhỏ không chờ E2E đóng gói, và một lần merge vào nhánh sóng
+không bắt PR của luồng khác chạy lại CI như khi merge vào `main`. Áp từ sóng 2a của Phase 2
 (kế hoạch Phase 2 §6, §10.4).
 
 ```
@@ -248,10 +250,10 @@ int/p2-2a   ●──A──B──C──U1──●──D──────�
 - **PR gom nhánh sóng → `main`:** ít nhất mỗi ngày một lần khi nhánh sóng xanh, và khi xong sóng. Trước khi mở, phiên điều
   phối chạy tay `e2e.yml` trên nhánh sóng. PR gom chạy đủ bộ Windows, luôn mức 2, Owner merge bằng **merge commit** (giữ
   từng commit có mã task cho truy vết). Mô tả PR liệt kê các PR nhỏ đã gom.
-- **E2E hoặc `gates` Windows đỏ ở PR gom:** sửa bằng PR nhỏ vào nhánh sóng, hoặc revert PR gây lỗi trên nhánh sóng; lỗi chỉ
+- **E2E đỏ ở PR gom:** sửa bằng PR nhỏ vào nhánh sóng, hoặc revert PR gây lỗi trên nhánh sóng; lỗi chỉ
   tái hiện trên Windows giao agent local (kế hoạch Phase 2 §10.3). Không merge PR gom khi còn đỏ (§5).
 - **Xong sóng:** sau PR gom cuối, Owner xoá nhánh sóng.
 
-Cài đặt GitHub do Owner đặt (thread không đổi được): ruleset cho `int/**` yêu cầu check `gates-light (ubuntu-latest)`,
-không yêu cầu review, chặn force push và xoá nhánh; repo cho phép merge commit. Branch protection của `main` giữ các
+Cài đặt GitHub do Owner đặt (thread không đổi được): ruleset cho `int/**` yêu cầu check `gates-light (ubuntu-latest)` và
+`gates (windows-latest)`, không yêu cầu review, chặn force push và xoá nhánh; repo cho phép merge commit. Branch protection của `main` giữ các
 check bắt buộc hiện có (tên job không đổi).

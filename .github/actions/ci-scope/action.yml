@@ -1,21 +1,20 @@
 # Phạm vi CI theo nhánh đích (03 §5.1). Dùng chung cho ci.yml và e2e.yml. Sửa file này là PR mức 2 (03 §11.2).
 # Cần checkout với fetch-depth: 0 trước bước này.
 # Ra:
-#   full         'true' → chạy bộ Windows đầy đủ (gates windows-latest, e2e đóng gói).
-#                Đích main: true trừ khi mọi file đổi là tài liệu. Đích int/** (nhánh sóng): false. Đích khác,
-#                workflow_dispatch, hoặc không đọc được diff: true.
-#   windows_unit 'true' → (đích int/**) chạy unit trên Windows vì diff chạm phần phụ thuộc OS.
-#   docs_only    'true' → mọi file đổi nằm dưới docs/ hoặc là *.md.
-# Không đọc được diff thì chọn phía an toàn: full = windows_unit = true, docs_only = false.
+#   gates_windows 'true' → chạy `gates (windows-latest)` (unit + coverage chỉ chạy được trên Windows: app chỉ cho Windows,
+#                 nhiều test gọi git / đường dẫn kiểu Windows). false khi mọi file đổi là tài liệu.
+#   e2e           'true' → chạy `e2e packaged`. Như gates_windows, thêm: đích nhánh sóng int/** → false.
+#   docs_only     'true' → mọi file đổi nằm dưới docs/ hoặc là *.md.
+# workflow_dispatch, đích lạ hoặc không đọc được diff: chọn phía an toàn (chạy đủ).
 name: ci-scope
 description: Xác định bộ CI cần chạy theo nhánh đích và các file đổi
 outputs:
-  full:
-    description: Chạy bộ Windows đầy đủ
-    value: ${{ steps.scope.outputs.full }}
-  windows_unit:
-    description: Chạy unit trên Windows cho PR / push vào nhánh sóng
-    value: ${{ steps.scope.outputs.windows_unit }}
+  gates_windows:
+    description: Chạy gates trên Windows
+    value: ${{ steps.scope.outputs.gates_windows }}
+  e2e:
+    description: Chạy e2e đóng gói trên Windows
+    value: ${{ steps.scope.outputs.e2e }}
   docs_only:
     description: Chỉ đổi tài liệu
     value: ${{ steps.scope.outputs.docs_only }}
@@ -51,31 +50,26 @@ runs:
         esac
 
         docs_only=false
-        windows_unit=true
         if [ "$ok" = true ] && [ -n "$files" ]; then
           if ! printf '%s\n' "$files" | grep -Ev '^docs/|\.md$' >/dev/null; then docs_only=true; fi
-          if printf '%s\n' "$files" | grep -E '^(packages/adapters/process|packages/adapters/isolation|apps/desktop)/' >/dev/null; then
-            windows_unit=true
-          else
-            windows_unit=false
-          fi
         fi
 
-        full=true
+        gates_windows=true
+        e2e=true
         if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then
+          if [ "$docs_only" = true ]; then gates_windows=false; e2e=false; fi
           case "$target" in
-            main) if [ "$docs_only" = true ]; then full=false; fi ;;
-            int/*) full=false ;;
+            int/*) e2e=false ;;
           esac
         fi
 
         {
-          echo "full=$full"
-          echo "windows_unit=$windows_unit"
+          echo "gates_windows=$gates_windows"
+          echo "e2e=$e2e"
           echo "docs_only=$docs_only"
         } >> "$GITHUB_OUTPUT"
         {
           echo "### Phạm vi CI (03 §5.1)"
           echo "- Sự kiện: \`$EVENT\`, nhánh đích: \`${target:-?}\`, đọc được diff: $ok"
-          echo "- Chỉ tài liệu: $docs_only · bộ Windows đầy đủ: $full · unit Windows (nhánh sóng): $windows_unit"
+          echo "- Chỉ tài liệu: $docs_only · gates Windows: $gates_windows · e2e: $e2e"
         } >> "$GITHUB_STEP_SUMMARY"

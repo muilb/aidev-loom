@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      full: ${{ steps.scope.outputs.full }}
+      e2e: ${{ steps.scope.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,7 +54,7 @@ jobs:
   e2e-packaged:
     name: e2e packaged (windows-latest)
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: needs.scope.outputs.e2e == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
