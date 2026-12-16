@@ -95,6 +95,8 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
   const chat = step.loop === 'input' ? chatState(sr) : null;
   const project = row.projectId ? (rt.projects.get(row.projectId) ?? null) : null;
   return {
+    // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
+    ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     session: {
       id: row.id, seq: row.seq, title: row.title, request: row.request, params: JSON.parse(row.paramsJson) as StepContext['session']['params'],
@@ -102,7 +104,6 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
     },
     turn: { index: (chat?.turns ?? 0) + 1, input: chat?.pendingInput ?? null },
     agents: createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project, sessionId: row.id, stepRun: sr, signal: a.ac.signal }),
-    ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
     signal: a.ac.signal,
     sleep: d.sleep ?? realSleep,
   };
