@@ -138,8 +138,8 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 2. **Màn Workflows khi chưa có project nào**: F16 R5 ghi "các màn theo project hiện trang trống có nút Thêm project", còn
    AC-05-15 cần danh sách built-in. Đề xuất: vẫn hiện nhóm built-in, nhóm project thay bằng dòng có nút "Thêm project".
 3. **Nơi đặt hàm chèn bước tự động** (đã đóng): theo T-08-08 của PR #148, hàm nằm trong lõi; F05 chỉ gọi qua API công khai.
-4. **`workflow.list` trả cả dòng bị che** bằng `includeShadowed` (đề xuất), để F02 không đổi; phương án khác: luôn trả cả hai
-   dòng và F02 lọc theo `effective`.
+4. **`workflow.list` trả cả dòng bị che** bằng `includeShadowed` (đã chốt: Owner chọn phương án này khi merge PR #175,
+   2026-12-16), để F02 không đổi. Phương án không chọn: luôn trả cả hai dòng và F02 lọc theo `effective`.
 5. **File workflow project bị bỏ qua** (sai schema, major lạ; 02 §3.9b ghi UI hiện "cần aidev hỗ trợ …"): đề xuất hiện một
    dòng cảnh báo trong nhóm project ở Phase 2 (`skipped`); không có AC Phase 2 riêng. Hoặc để Phase 3 cùng validate.
 6. **Nhãn "ghi đè" project – built-in** thuộc R1 nhưng AC-05-15 không nhắc; test gắn với AC-05-15. Owner đồng ý?
