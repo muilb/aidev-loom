@@ -3,6 +3,7 @@
 // `memory_usage`. Interface của pipeline (nguồn, index, chiến lược, packer, eval, consolidator) ở `memory-pipeline.ts`.
 // Ràng buộc cần cả kho (id trùng, link hỏng, `supersedes` thành vòng, tên file) là việc của lint (R21, `service-memory`).
 import { z } from 'zod';
+import { MEMORY_LEVELS } from './workflow.ts';
 
 // ───────────────────────── Tầng, phạm vi, mức ─────────────────────────
 
@@ -25,8 +26,8 @@ export const MEMORY_ENTRY_TYPES = ['convention', 'decision', 'pitfall', 'howto',
 export const MemoryEntryTypeSchema = z.enum(MEMORY_ENTRY_TYPES);
 export type MemoryEntryType = z.infer<typeof MemoryEntryTypeSchema>;
 
-/** Mức memory (R46): trần khối theo % context của model của bước. */
-export const MemoryLevelSchema = z.enum(['lean', 'standard', 'deep']);
+/** Mức memory (R46): trần khối theo % context của model của bước. Một nguồn với `memory:` của bước (`workflow.ts`). */
+export const MemoryLevelSchema = z.enum(MEMORY_LEVELS);
 export type MemoryLevel = z.infer<typeof MemoryLevelSchema>;
 
 /**

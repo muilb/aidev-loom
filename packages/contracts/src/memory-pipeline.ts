@@ -16,6 +16,7 @@ import {
   type PackedBlock,
   type Selection,
 } from './memory.ts';
+import type { StepMemory } from './workflow.ts';
 
 // ───────────────────────── Nguồn và index ─────────────────────────
 
@@ -156,9 +157,6 @@ export interface Consolidator {
 
 // ───────────────────────── Cổng trong StepContext ─────────────────────────
 
-/** `memory` của bước (F06, F07; R14): `off` hay mức; vắng → mặc định theo project. */
-export type StepMemoryConfig = 'off' | { level: MemoryLevel };
-
 /** Bước hỏi khối memory (R22). */
 export interface MemorySelectRequest {
   stepRunId: string;
@@ -167,7 +165,8 @@ export interface MemorySelectRequest {
   profile: ToolProfile;
   /** Model của bước: trần theo `capabilities.contextTokens` (R46). */
   model: ModelInfo;
-  config: StepMemoryConfig | undefined;
+  /** `memory` của bước (F06, F07; R14): `off` hay mức; vắng → mặc định theo project. */
+  config: StepMemory | undefined;
 }
 
 /**

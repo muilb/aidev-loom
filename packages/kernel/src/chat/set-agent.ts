@@ -2,7 +2,7 @@
 // Agent mới phải qua `resolveAgent` (02 §7.2, luồng B) như lúc tạo session — không dùng được → `validation_failed`
 // + `agentErrors` (lý do). Cùng provider → lượt sau tiếp tục phiên SDK; khác provider → gateway mở phiên mới kèm
 // trích đoạn + `chat_context_reset {reason: provider_changed}` (F04 R3).
-import { ApiFailure, TERMINAL_STATES, apiError, type AgentChoice, type ApiParsedInput } from '@aidev/contracts';
+import { ApiFailure, TERMINAL_STATES, agentSteps, apiError, type AgentChoice, type ApiParsedInput } from '@aidev/contracts';
 import type { SessionEngine } from '../runner/engine.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
 import { chatState, latestStepRun, writeChatState } from '../runner/step-runs.ts';
@@ -21,7 +21,7 @@ function chatStep(services: KernelServices, sessionId: string) {
     fail('conflict', `chat ${row.id} đã kết thúc (${row.state})`, { reason: 'state' });
   }
   const snap = readSnapshot(services.db, row.snapshot);
-  const step = snap.workflow.steps.find((s) => s.loop === 'input');
+  const step = agentSteps(snap.workflow).find((s) => s.loop === 'input');
   if (!step) fail('conflict', `session ${row.id} không phải chat`, { reason: 'not_chat' });
   const sr = latestStepRun(services.db, row.id, step.id);
   const role = step.with.role;

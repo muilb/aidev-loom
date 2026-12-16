@@ -4,5 +4,6 @@
 import type { Migration } from '../migrate.ts';
 import { migration001 } from './001_phase1.ts';
 import { migration002 } from './002_agent_turns_cost.ts';
+import { migration003 } from './003_phase2.ts';
 
-export const MIGRATIONS: readonly Migration[] = [migration001, migration002];
+export const MIGRATIONS: readonly Migration[] = [migration001, migration002, migration003];

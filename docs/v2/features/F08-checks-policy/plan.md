@@ -122,12 +122,12 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
 
 ## 7. Câu hỏi mở cho Owner
 
-- **Q-F08-1** — Chi tiết `checks.yaml` mà 02 §6.1 / F08 chưa nêu: (a) vị trí `cache_dirs` — đề xuất cấp file (cạnh
-  `shared_cache`); (b) `continue_on_fail` — đề xuất cấp từng check; (c) nghĩa của `retry_on_flaky` (có trong ví dụ 02 §6.1)
-  — đề xuất: exit khác 0 / 2 thì chạy lại tối đa n lần, pass ở lần sau → pass kèm nhãn "flaky"; (d) "hash lockfile" của
-  `setup` — đề xuất SHA-256 các lockfile đã biết ở gốc worktree (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
-  `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`), hoặc thêm trường `lockfiles`. T-08-01 chờ
-  câu trả lời này.
+- **Q-F08-1 (đã chốt)** — Chi tiết `checks.yaml` mà 02 §6.1 / F08 chưa nêu. **Owner chốt 2026-12-16** theo đề xuất:
+  (a) `cache_dirs` ở cấp file (cạnh `shared_cache`); (b) `continue_on_fail` ở cấp từng check; (c) `retry_on_flaky: n` —
+  exit khác 0 / 2 thì chạy lại tối đa n lần, pass ở lần sau → pass kèm nhãn "flaky"; (d) "hash lockfile" của `setup` là
+  SHA-256 các lockfile đã biết ở gốc worktree (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
+  `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`), không thêm trường `lockfiles`. 02 §6.1
+  đã ghi theo. T-08-01 không còn chờ câu này.
 - **Q-F08-2** — Diễn giải R11: làm trong bước `policy` (luôn đứng ngay trước `git.pr`). Commit sau `checkedSha` của check
   cuối mà chỉ gồm commit memory đã duyệt (`memory_commits`) → policy chạy trên HEAD mới; có commit khác → `failed:
   unchecked_commit`. HEAD đổi giữa `policy` và `git.pr` → `git.pr` không push, `failed: workspace_error` (`head_mismatch`,

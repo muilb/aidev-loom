@@ -1,7 +1,9 @@
-// Workflow DSL — tập con Phase 1 (02 §3, F04 plan §1): đủ cho workflow built-in `chat` và form tham số (F02 R4).
-// Phase sau mở rộng `uses` / trường bước bằng PR contracts riêng. Trường lạ → lỗi (`.strict()`, 02 §3.9b).
+// Workflow DSL Phase 2 (02 §3.2–3.6): phong bì bước chung — `uses` là step type bất kỳ đã đăng ký, `with` validate theo
+// `configSchema` của step type (khung validate ở `workflow-validate.ts`); `with` của `agent` khai ở đây (F06 §4.1).
+// Trường lạ → lỗi (`.strict()`, 02 §3.9b).
 import { z } from 'zod';
 import { AgentRefSchema, EffortSchema, ToolProfileSchema } from './agent.ts';
+import { parseWhen } from './workflow-expr.ts';
 
 export const WORKFLOW_SCHEMA = 'aidev/workflow@1';
 
@@ -60,7 +62,22 @@ const AgentSpecSchema = z.union([
   z.array(z.union([z.string().regex(/^[a-z][a-z0-9-]{1,30}\/[^\s/]+$/), AgentRefSchema])).min(1).max(10),
 ]);
 
-/** `with` của bước `agent` — tập con Phase 1 của F06 §4.1. Đúng một trong `prompt` / `prompt_file`. */
+/** `memory` của bước (F15 R14, R46): `off` hoặc mức. Vắng → mặc định theo project. */
+export const MEMORY_LEVELS = ['lean', 'standard', 'deep'] as const;
+export const StepMemorySchema = z.union([z.literal('off'), z.strictObject({ level: z.enum(MEMORY_LEVELS) })]);
+export type StepMemory = z.infer<typeof StepMemorySchema>;
+
+/** `skills` (F06 R2b): `off` (mặc định) | `all` | danh sách tên skill trong plugin snapshot. */
+export const SkillsSchema = z.union([
+  z.enum(['off', 'all']),
+  z.array(z.string().regex(/^[\w.:-]{1,100}$/)).min(1).max(50),
+]);
+export type Skills = z.infer<typeof SkillsSchema>;
+
+/**
+ * `with` của bước `agent` (F06 §4.1). Đúng một trong `prompt` / `prompt_file`. `output_schema` là JSON Schema; kiểm
+ * tập con strict (02 §3.8 quy tắc 9) ở T-06-15. `task_budget` chưa có (Q7-F06-7, đề xuất chưa thêm).
+ */
 export const AgentStepWithSchema = z
   .strictObject({
     role: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
@@ -70,21 +87,67 @@ export const AgentStepWithSchema = z
     agent: AgentSpecSchema.optional(),
     effort: EffortSchema.optional(),
     max_turns: z.number().int().positive().max(1000).optional(),
+    memory: StepMemorySchema.optional(),
+    continue_session: z.boolean().optional(),
+    output_schema: z.record(z.string(), z.unknown()).optional(),
+    skills: SkillsSchema.optional(),
+    project_instructions: z.boolean().optional(),
   })
   .refine((w) => (w.prompt === undefined) !== (w.prompt_file === undefined), { message: 'prompt_xor_prompt_file' });
 
 export const StepIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+/** Tên step type: `agent`, `check`, `git.commit`… (02 §4). */
+export const StepUsesSchema = z.string().max(40).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/);
 
-/** Bước Phase 1: chỉ `uses: agent`. `loop: input` = bước tương tác nhiều lượt của chat (F04 R2, plan §1). */
-export const AgentStepSchema = z.strictObject({
+/** Điều kiện `when` (02 §3.6) — chuỗi phải parse được; tham chiếu kiểm ở khung validate (quy tắc 4). */
+export const WhenSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine((s) => parseWhen(s) !== null, { message: 'when_syntax' });
+
+/** `on_fail` (02 §3.3, §3.7): `stop` (mặc định) | `continue` | nhảy lùi kèm số lần tối đa và feedback. */
+export const OnFailSchema = z.union([
+  z.enum(['stop', 'continue']),
+  z.strictObject({ goto: StepIdSchema, max_attempts: z.number().int().positive().max(20), feedback: z.enum(['findings', 'none']) }),
+]);
+export type OnFail = z.infer<typeof OnFailSchema>;
+
+const envelope = {
   id: StepIdSchema,
-  uses: z.literal('agent'),
-  with: AgentStepWithSchema,
-  loop: z.literal('input').optional(),
-  when: z.string().min(1).max(200).optional(),
+  when: WhenSchema.optional(),
+  on_fail: OnFailSchema.optional(),
+  /** Phút; vắng → mặc định của step type. */
   timeout: z.number().int().positive().max(24 * 60).optional(),
-});
+  /** `loop: input` = bước tương tác nhiều lượt của chat (F04 R2); chỉ cho `agent`. */
+  loop: z.literal('input').optional(),
+};
+
+/** Bước `agent` với `with` đã có kiểu (F06 §4.1). */
+export const AgentStepSchema = z.strictObject({ ...envelope, uses: z.literal('agent'), with: AgentStepWithSchema });
 export type AgentStep = z.infer<typeof AgentStepSchema>;
+
+/**
+ * Phong bì bước chung (02 §3.3). `with` của `agent` kiểm ngay ở đây; step type khác kiểm theo `configSchema` đã đăng ký
+ * (`validateWorkflow`, quy tắc 2).
+ */
+export const WorkflowStepSchema = z
+  .strictObject({ ...envelope, uses: StepUsesSchema, with: z.record(z.string(), z.unknown()).optional() })
+  .superRefine((s, ctx) => {
+    if (s.uses === 'agent') {
+      const r = AgentStepWithSchema.safeParse(s.with);
+      for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path] });
+    } else if (s.loop !== undefined) ctx.addIssue({ code: 'custom', message: 'loop_agent_only', path: ['loop'] });
+  });
+export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
+
+/** Bước `agent` (đã qua `WorkflowStepSchema` nên `with` đúng `AgentStepWithSchema`). */
+export function isAgentStep(s: WorkflowStep): s is AgentStep {
+  return s.uses === 'agent';
+}
+export function agentSteps(w: { steps: readonly WorkflowStep[] }): AgentStep[] {
+  return w.steps.filter(isAgentStep);
+}
 
 export const WorkflowSchema = z
   .strictObject({
@@ -96,7 +159,9 @@ export const WorkflowSchema = z
     params: z.record(ParamNameSchema, ParamDeclSchema).optional(),
     workspace: z.enum(['worktree', 'none']).optional(),
     budget: WorkflowBudgetSchema.optional(),
-    steps: z.array(AgentStepSchema).min(1).max(WORKFLOW_LIMITS.maxSteps),
+    /** Tên policy bổ sung — chỉ thêm quy tắc (02 §3.2, §8). */
+    policy: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).optional(),
+    steps: z.array(WorkflowStepSchema).min(1).max(WORKFLOW_LIMITS.maxSteps),
   })
   .refine((w) => Object.keys(w.params ?? {}).length <= WORKFLOW_LIMITS.maxParams, { message: 'too_many_params', path: ['params'] })
   .refine((w) => new Set(w.steps.map((s) => s.id)).size === w.steps.length, { message: 'duplicate_step_id', path: ['steps'] });

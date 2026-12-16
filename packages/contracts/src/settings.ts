@@ -2,6 +2,7 @@
 // Không chứa giá trị bí mật (khoá API, khoá HMAC): `settings.get` trả nguyên object này.
 import { z } from 'zod';
 import { AGENT_ROLES, type AgentRole, type RoleAssignment, RoleAssignmentSchema } from './agent.ts';
+import { DecisionsAppSettingsPatchSchema, DecisionsAppSettingsSchema } from './api/decisions.ts';
 import { IdSchema } from './common.ts';
 import { WorkflowIdSchema } from './workflow.ts';
 
@@ -97,6 +98,8 @@ export const AppSettingsSchema = z.strictObject({
   agents: AgentSettingsSchema,
   security: SecuritySettingsSchema,
   ui: UiSettingsSchema,
+  /** Decision provider Jev (02 §12, F14 R1–R3, R10); vắng = `DEFAULT_DECISIONS_APP_SETTINGS`. */
+  decisions: DecisionsAppSettingsSchema.optional(),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
@@ -111,6 +114,7 @@ export const SettingsPatchSchema = z
     agents: AgentSettingsPatchSchema.optional(),
     security: SecuritySettingsSchema.partial().optional(),
     ui: UiSettingsSchema.partial().optional(),
+    decisions: DecisionsAppSettingsPatchSchema.optional(),
   })
   .refine((p) => Object.values(p).some((g) => g !== undefined && Object.keys(g).length > 0), { message: 'empty_patch' });
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
