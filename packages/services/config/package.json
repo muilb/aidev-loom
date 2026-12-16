@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Đọc .aidev/ ở commit cấu hình, tin cậy lệnh INV-21, plugin snapshot (ADR-014 §2). Khung do T-06-44 tạo.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}
