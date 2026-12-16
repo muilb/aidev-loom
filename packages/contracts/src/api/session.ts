@@ -1,6 +1,7 @@
 // Command / query phía session (02 §11; F01 §6, F02 §6, F03 §6, F04 §6). Tên = khoá của object.
 import { z } from 'zod';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
+import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema } from '../workflow.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
 import {
@@ -42,8 +43,10 @@ export const SessionCreateInputSchema = z.strictObject({
 });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 
-/** Tin nhắn chat / câu trả lời input (F04 R3). */
-export const InputSubmitSchema = z.strictObject({ sessionId: IdSchema, text: z.string().trim().min(1).max(MAX_REQUEST_CHARS) });
+/** Tin nhắn chat (F04 R3). */
+export const InputSubmitChatSchema = z.strictObject({ sessionId: IdSchema, text: z.string().trim().min(1).max(MAX_REQUEST_CHARS) });
+/** `input.submit` (Q-F09-2): dạng chat `{sessionId, text}` hoặc dạng approval `{approvalId, values}` (F09 R3), hai dạng `.strict()`. */
+export const InputSubmitSchema = z.union([InputSubmitChatSchema, InputSubmitApprovalSchema]);
 
 /**
  * Resume (02 §2.5). `budget` chỉ tăng, không vượt trần — cũng là câu trả lời "Tăng budget và tiếp tục" khi chat
