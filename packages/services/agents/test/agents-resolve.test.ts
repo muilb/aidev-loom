@@ -57,7 +57,7 @@ describe('service-agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
     let s = defaultSettings(['vi-VN']);
     const rev = await resolveAgent('reviewer', { registry: r, settings: s });
     expect(rev.resolution.skipped[0]).toMatchObject({ ref: { provider: 'codex' }, reason: 'read_scope' });
-    s = { ...s, security: { readScope: 'unrestricted' } };
+    s = { ...s, security: { readScope: 'unrestricted', guards: [] } };
     expect((await resolveAgent('reviewer', { registry: r, settings: s })).resolution.selected).toEqual({ provider: 'codex', model: 'gpt-x' });
     claude.auth = { state: 'missing' };
     const impl = await resolveAgent('implementer', { registry: r, settings: s });
@@ -67,7 +67,7 @@ describe('service-agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
 
   it('model không có / effort không hỗ trợ / diversity provider; authStatus ném → coi như không rõ (không chặn)', async () => {
     const { r, claude } = registry();
-    const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const } };
+    const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const, guards: [] } };
     claude.auth = new Error('mạng');
     const res = await resolveAgent('planner', {
       registry: r, settings: s, chain: [{ provider: 'claude', model: 'haiku' }, { provider: 'claude', model: 'opus', effort: 'high' }],

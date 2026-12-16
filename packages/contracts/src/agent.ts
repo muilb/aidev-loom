@@ -158,6 +158,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     name: z.string().min(1),
     rule: z.string(),
     reason: z.string(),
+    /** Tên guard script đã deny (02 §7.3 bước 4, `rule: 'guard'`); vắng với các tầng khác. */
+    guard: z.string().min(1).max(64).optional(),
   }),
   z.object({
     type: z.literal('usage'),
@@ -181,6 +183,11 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     sdkSessionId: z.string().min(1),
     finalText: z.string(),
     structured: z.unknown().optional(),
+    /**
+     * Token đang chiếm context của phiên SDK cuối lượt (Claude: `getContextUsage().totalTokens`, không dùng `percentage`,
+     * S1). Vắng = provider không báo (Codex, Q6-F06-6). Dùng cho `continue_session` (F06 R15).
+     */
+    contextTokens: z.number().int().nonnegative().optional(),
   }),
   z.object({
     type: z.literal('error'),
@@ -199,7 +206,7 @@ export type UsageEvent = AgentEventOf<'usage'>;
 export type JSONSchema = Record<string, unknown>;
 
 /** Kết quả của chuỗi kiểm tra 02 §7.3 cho một lần gọi tool. Không có `allow`: hook không bao giờ mở thêm quyền. */
-export type ToolGuardDecision = { decision: 'pass' } | { decision: 'deny'; rule: string; reason: string };
+export type ToolGuardDecision = { decision: 'pass' } | { decision: 'deny'; rule: string; reason: string; guard?: string };
 /** Chuỗi kiểm tra của engine (02 §5, §7.3); provider `readScope: 'none'` bỏ qua. */
 export type ToolGuard = (call: { tool: string; input: unknown }) => Promise<ToolGuardDecision>;
 
@@ -220,6 +227,28 @@ export interface AgentRunInput {
   /** `maxTurns` chỉ áp khi `manifest.capabilities.maxTurns` (01 §3.3). */
   limits: { maxTurns: number; timeoutMin: number };
   signal: AbortSignalLike;
+  /** Plugin snapshot của session (F06 R2b, ADR-004): thư mục đã làm sạch; vắng = không nạp slash command / skill. */
+  plugin?: { path: string };
+  /** Skill được dùng (F06 R2b): vắng = `'off'` (không có tool `Skill`). */
+  skills?: AgentSkills;
+  /**
+   * Rule deny đọc / sửa của provider, sinh từ cùng nguồn danh sách nhạy cảm của guard (02 §7.3 lớp 1, ADR-002), dạng
+   * `Read(<glob>)`, `Edit(<glob>)`. Vắng = chưa nối (lõi Phase 1); khi T-06-28 nối, lõi luôn truyền.
+   */
+  denyRules?: readonly string[];
+}
+
+/** Giá trị `skills` của bước (F06 R2b): tắt, tất cả, hoặc danh sách tên skill trong plugin snapshot. */
+export type AgentSkills = 'off' | 'all' | readonly string[];
+
+/**
+ * Cổng file phiên SDK trên đĩa (F06 R17, F13 R9): đọc dung lượng để xem trước dọn dẹp và xoá theo danh sách phiên.
+ * Chỉ đụng file của đúng các `sdkSessionId` truyền vào (id không phải đường dẫn: provider tự ghép vào thư mục phiên của
+ * nó, id chứa ký tự đường dẫn → bỏ qua); id không còn file → 0 byte / không lỗi. Provider cài ở T-06-43.
+ */
+export interface ProviderSessionFiles {
+  sessionFilesSize(sdkSessionIds: readonly string[]): Promise<{ bytes: number }>;
+  deleteSessionFiles(sdkSessionIds: readonly string[]): Promise<{ deleted: number }>;
 }
 
 /** Bốn trường token của usage (không gồm `costUsd`). */
@@ -298,8 +327,11 @@ export function budgetTokens(u: Usage4): number {
   return Math.round(u.input - 0.9 * u.cacheRead + u.output);
 }
 
-/** Contract agent provider (02 §5). Mọi khác biệt giữa provider nằm trong `manifest` và package provider. */
-export interface AgentProvider {
+/**
+ * Contract agent provider (02 §5). Mọi khác biệt giữa provider nằm trong `manifest` và package provider.
+ * Provider giữ file phiên trên đĩa cài thêm `ProviderSessionFiles` (vắng = không có file phiên để dọn).
+ */
+export interface AgentProvider extends Partial<ProviderSessionFiles> {
   readonly manifest: ProviderManifest;
   /** Không tốn token, có cache. */
   listModels(): Promise<ModelInfo[]>;

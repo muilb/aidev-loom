@@ -35,7 +35,7 @@ const DEFAULTS: AppSettings = AppSettingsSchema.parse({
     tree: { tokens: 20_000_000, turns: 2_000 },
   },
   agents: { roles: {} },
-  security: { readScope: 'worktree' },
+  security: { readScope: 'worktree', guards: [] },
   ui: {
     lastScreen: 'sessions',
     selectedProjectId: null,
