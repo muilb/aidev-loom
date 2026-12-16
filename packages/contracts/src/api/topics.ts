@@ -1,6 +1,7 @@
 // Event của từng topic push (02 §11, 01 §4). Mọi event là dữ liệu ĐÃ commit (INV-03); engine gộp ≤ 10 lần/s (NFR-03).
 import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
+import { type AuditJobEvent, AuditJobEventSchema } from './audit.ts';
 import { ProviderIdSchema } from './endpoint.ts';
 import { DomainEventViewSchema, SessionDetailSchema, SessionNodeSchema, TranscriptEntrySchema } from './session-views.ts';
 import type { Topic } from './envelope.ts';
@@ -42,6 +43,8 @@ export const TOPIC_EVENT_SCHEMAS = {
   session: SessionTopicEventSchema,
   slots: SlotsTopicEventSchema,
   approvals: ApprovalsTopicEventSchema,
+  /** `audit`: tiến độ và kết quả job nền của F13 (verify, xuất, dọn); phải đăng ký, không có push ban đầu. */
+  audit: AuditJobEventSchema,
 } as const;
 
 export type SessionsTopicEvent = z.infer<typeof SessionsTopicEventSchema>;
@@ -56,10 +59,12 @@ export type TopicEvent<T extends Topic> = T extends 'sessions'
     ? SlotsTopicEvent
     : T extends 'approvals'
       ? ApprovalsTopicEvent
-      : SessionTopicEvent;
+      : T extends 'audit'
+        ? AuditJobEvent
+        : SessionTopicEvent;
 
 /** Schema event của một topic cụ thể (router validate trước khi đẩy, client validate khi nhận). */
 export function topicEventSchema(topic: Topic): z.ZodType {
-  if (topic === 'sessions' || topic === 'slots' || topic === 'approvals') return TOPIC_EVENT_SCHEMAS[topic];
+  if (topic === 'sessions' || topic === 'slots' || topic === 'approvals' || topic === 'audit') return TOPIC_EVENT_SCHEMAS[topic];
   return TOPIC_EVENT_SCHEMAS.session;
 }

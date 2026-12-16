@@ -153,8 +153,8 @@ export const DOMAIN_EVENT_TYPES = [
   'policy_result', 'approval_requested', 'approval_decided', 'policy_override', 'budget_exceeded', 'workspace_created',
   'pushed', 'pr_created', 'settings_changed', 'project_registered', 'workflow_saved', 'agent_fallback', 'loop_iteration',
   'finding_dismissed', 'finding_reopened', 'decision_made', 'decision_escalated', 'agent_rate_limited', 'repo_lock_wait',
-  'base_conflict', 'memory_proposed', 'memory_proposal_decided', 'memory_committed', 'trust_required', 'trust_granted',
-  'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
+  'base_conflict', 'memory_proposed', 'memory_proposal_decided', 'memory_committed', 'memory_consolidate_skipped',
+  'trust_required', 'trust_granted', 'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
   'key_reset', 'budget_changed', 'project_updated', 'project_removed', 'workflow_deleted', 'audit_exported',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
