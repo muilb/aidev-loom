@@ -3,6 +3,7 @@
 import type { z } from 'zod';
 import { agentCommands, agentQueries } from './agents.ts';
 import { appCommands, appQueries } from './app.ts';
+import { auditCommands, auditQueries } from './audit.ts';
 import { chatCommands, chatQueries } from './chat.ts';
 import { decisionCommands, decisionQueries } from './decisions.ts';
 import type { Endpoint } from './endpoint.ts';
@@ -23,6 +24,7 @@ export const ENGINE_COMMANDS = {
   ...appCommands,
   ...decisionCommands,
   ...memoryCommands,
+  ...auditCommands,
   ...roleCommands,
 } as const;
 
@@ -36,6 +38,7 @@ export const ENGINE_QUERIES = {
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,
+  ...auditQueries,
   ...roleQueries,
 } as const;
 

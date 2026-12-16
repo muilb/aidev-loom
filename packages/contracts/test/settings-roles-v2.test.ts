@@ -17,6 +17,7 @@ import {
   RoleListItemSchema,
   RolesListOutputSchema,
   SettingsChangedPayloadSchema,
+  domainEventPayloadSchema,
   SettingsPatchSchema,
   TREE_BUDGET_CAP,
 } from '../src/index.ts';
@@ -73,6 +74,8 @@ describe('T-12-46 settings_changed (F12 R15, R16, R19)', () => {
     expect(ok({ key: 'project.readScope', before: null, after: 'worktree' })).toBe(false);
     expect(ok({ projectId: PID, key: 'project.allowUnscopedProviders', before: 'no', after: true })).toBe(false);
     expect(ok({ keys: [] })).toBe(false);
+    // map payload của F13 (T-13-21) dùng đúng schema này
+    expect(domainEventPayloadSchema('settings_changed')).toBe(SettingsChangedPayloadSchema);
   });
 });
 

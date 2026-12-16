@@ -110,6 +110,17 @@ export const AgentSettingsPatchSchema = z.strictObject({
   roles: z.partialRecord(z.enum(AGENT_ROLES), RoleAssignmentSchema.nullable()).optional(),
 });
 
+/** Xoá thân transcript theo tuổi (F13 R9, plan F13 §5): tắt mặc định; `days` ≥ 7 (ngưỡng nén cố định của R9). */
+export const PURGE_TRANSCRIPT_DAYS = { min: 7, max: 3650, default: 90 } as const;
+export const RetentionSettingsSchema = z.strictObject({
+  purgeTranscripts: z.strictObject({
+    enabled: z.boolean(),
+    days: z.number().int().min(PURGE_TRANSCRIPT_DAYS.min).max(PURGE_TRANSCRIPT_DAYS.max),
+  }),
+});
+export type RetentionSettings = z.infer<typeof RetentionSettingsSchema>;
+export const DEFAULT_RETENTION_SETTINGS: RetentionSettings = { purgeTranscripts: { enabled: false, days: PURGE_TRANSCRIPT_DAYS.default } };
+
 const sidebar = z.strictObject({ width: z.number().int().min(200).max(480), hidden: z.boolean() });
 
 /** Trạng thái bố cục (F16 §6, R3, R4, R10; F01 R3; F02 R3). Chỉ UI đọc / ghi. */
@@ -137,6 +148,8 @@ export const AppSettingsSchema = z.strictObject({
   ui: UiSettingsSchema,
   /** Decision provider Jev (02 §12, F14 R1–R3, R10); vắng = `DEFAULT_DECISIONS_APP_SETTINGS`. */
   decisions: DecisionsAppSettingsSchema.optional(),
+  /** Giữ và dọn dữ liệu (F13 R9); vắng = `DEFAULT_RETENTION_SETTINGS`. */
+  retention: RetentionSettingsSchema.optional(),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
@@ -153,6 +166,8 @@ export const SettingsPatchSchema = z
     security: SecuritySettingsSchema.partial().optional(),
     ui: UiSettingsSchema.partial().optional(),
     decisions: DecisionsAppSettingsPatchSchema.optional(),
+    /** Gửi cả `purgeTranscripts` (hai khoá) khi đổi. */
+    retention: RetentionSettingsSchema.partial().optional(),
   })
   .refine((p) => Object.values(p).some((g) => g !== undefined && Object.keys(g).length > 0), { message: 'empty_patch' });
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;

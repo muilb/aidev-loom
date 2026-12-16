@@ -111,6 +111,9 @@ describe('T-12-45 .aidev/guards.yaml và .aidev/roles.yaml', () => {
     expect(bad({ 'my-role': { base: 'implementer', label: 'x', onUnavailable: 'next' } })).toBe(false);
     expect(bad({ 'My Role': { base: 'implementer', label: 'x' } })).toBe(false);
     expect(RoleDefinitionSchema.safeParse({ id: 'x-1', base: 'planner', label: '   ' }).success).toBe(false);
+    // tên có sẵn của Object.prototype (review #168)
+    expect(bad({ constructor: { base: 'implementer', label: 'x' } })).toBe(false);
+    expect(RoleDefinitionSchema.safeParse({ id: 'constructor', base: 'planner', label: 'x' }).success).toBe(false);
   });
 });
 
@@ -133,6 +136,13 @@ describe('T-12-45 ProjectSettingsV2 và project.update merge-patch', () => {
     expect(p({ sparse: ['/abs'] })).toBe(false);
     expect(p({ sparse: [] })).toBe(false);
     expect(p({ readScope: 'everything' })).toBe(false);
+  });
+
+  it('readAllow chỉ nhận đường dẫn tuyệt đối (ổ đĩa, mạng, POSIX) (review #168)', () => {
+    const p = (readAllow: string[]) => ProjectSettingsPatchSchema.safeParse({ readAllow }).success;
+    expect(p(['D:\\docs', '\\\\nas\\share\\specs', '/srv/docs'])).toBe(true);
+    for (const rel of ['docs', '..\\docs', 'D:docs', '\\nas']) expect(p([rel])).toBe(false);
+    expect(p(['D:\\a\0b'])).toBe(false);
   });
 
   it('merge-patch: vắng = giữ, null = về mặc định, roles.<vai trò>: null = bỏ ghi đè', () => {

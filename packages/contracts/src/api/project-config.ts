@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { AgentRoleSchema, RoleAssignmentSchema } from '../agent.ts';
 import { IdSchema } from '../common.ts';
+import { GuardNameSchema } from '../event-payloads.ts';
 import { GuardDefSchema } from '../guard.ts';
 import { CustomRoleIdSchema, RoleDefinitionSchema } from '../roles.ts';
 import { TeamConstraintsSchema } from '../team.ts';
@@ -18,7 +19,12 @@ const RelDirSchema = z
   .regex(/^[^\\:*?"<>|]+$/)
   .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'đường dẫn tương đối, không có ..' });
 /** Thư mục `readAllow` (chỉ đọc): đường dẫn tuyệt đối do người dùng chọn. */
-const AllowPathSchema = z.string().min(1).max(4096);
+const AllowPathSchema = z
+  .string()
+  .min(3)
+  .max(4096)
+  .refine((p) => /^[A-Za-z]:[\\/]/.test(p) || /^\\\\[^\\]+\\[^\\]+/.test(p) || p.startsWith('/'), { message: 'path_not_absolute' })
+  .refine((p) => !p.includes('\0'), { message: 'path_invalid' });
 const RoleKeySchema = z.union([AgentRoleSchema, CustomRoleIdSchema]);
 
 /** Ghi đè chuỗi agent theo vai trò (R6b): khoá là vai trò gốc hoặc vai trò tuỳ chỉnh. */
@@ -132,7 +138,7 @@ export type ProjectConfigOutput = z.infer<typeof ProjectConfigOutputSchema>;
 export const GUARD_SLOW_MS = 300;
 export const GuardLayerSchema = z.union([
   z.enum(['profile', 'sensitive', 'read_scope']),
-  z.templateLiteral(['guard:', z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)]),
+  z.templateLiteral(['guard:', GuardNameSchema]),
 ]);
 
 /**
