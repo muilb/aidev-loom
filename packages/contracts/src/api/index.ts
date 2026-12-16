@@ -7,6 +7,7 @@ import { chatCommands, chatQueries } from './chat.ts';
 import { decisionCommands, decisionQueries } from './decisions.ts';
 import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
+import { memoryCommands, memoryQueries } from './memory.ts';
 import { projectCommands, projectQueries } from './project.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
 import type { TopicEvent } from './topics.ts';
@@ -20,6 +21,7 @@ export const ENGINE_COMMANDS = {
   ...agentCommands,
   ...appCommands,
   ...decisionCommands,
+  ...memoryCommands,
 } as const;
 
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
@@ -31,6 +33,7 @@ export const ENGINE_QUERIES = {
   ...workflowQueries,
   ...appQueries,
   ...decisionQueries,
+  ...memoryQueries,
 } as const;
 
 export type CommandName = keyof typeof ENGINE_COMMANDS;
