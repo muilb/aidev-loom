@@ -1,6 +1,13 @@
 /** @aidev/steps — Step type built-in. 01 §3. */
 import type { StepType } from '@aidev/kernel';
 import { agentStep } from './agent/index.ts';
+import { approvalStep } from './approval/index.ts';
+import { checkStep } from './check/index.ts';
+import { decideStep } from './decide/index.ts';
+import { gitCommitStep } from './git-commit/index.ts';
+import { gitPrStep } from './git-pr/index.ts';
+import { inputStep } from './input/index.ts';
+import { policyStep } from './policy/index.ts';
 
 export const PACKAGE_NAME = '@aidev/steps';
 export { AGENT_DEFAULTS, agentStep, failReason, runAgentStep } from './agent/index.ts';
@@ -8,5 +15,19 @@ export type { AgentStepConfig, AgentStepOutput } from './agent/index.ts';
 export { RATE_LIMIT_CAP_MS, RATE_LIMIT_FIRST_MS, runTurnWithRetry, TRANSIENT_BACKOFF_MS } from './agent/errors.ts';
 export { firstMessage, systemAppendFor } from './agent/prompt.ts';
 
-/** Mọi step type built-in Phase 1 — engine-host đăng ký vào `StepRegistry`. */
-export const BUILTIN_STEP_TYPES: readonly StepType[] = [agentStep as unknown as StepType];
+export { PHASE2_SKELETON_OWNERS, skeletonStep, type SkeletonStepId } from './skeleton.ts';
+
+/**
+ * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent` đã cài; `check`, `policy`
+ * (F08), `approval`, `input` (F09), `git.commit`, `git.pr` (F10), `decide` (F14) là khung rỗng của T-06-09.
+ */
+export const BUILTIN_STEP_TYPES: readonly StepType[] = [
+  agentStep as unknown as StepType,
+  checkStep as StepType,
+  policyStep as StepType,
+  approvalStep as StepType,
+  inputStep as StepType,
+  gitCommitStep as StepType,
+  gitPrStep as StepType,
+  decideStep as StepType,
+];

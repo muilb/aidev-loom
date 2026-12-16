@@ -552,6 +552,9 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../kernel
+      picomatch:
+        specifier: 4.0.7
+        version: 4.0.7
 
   spikes/s10-jev:
     dependencies:
