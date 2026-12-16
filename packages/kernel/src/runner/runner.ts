@@ -95,6 +95,8 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
   const chat = step.loop === 'input' ? chatState(sr) : null;
   const project = row.projectId ? (rt.projects.get(row.projectId) ?? null) : null;
   return {
+    // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
+    ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     session: {
       id: row.id, seq: row.seq, title: row.title, request: row.request, params: JSON.parse(row.paramsJson) as StepContext['session']['params'],
@@ -179,7 +181,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     result = await type.run(buildContext(d, row, snap, step, sr, config, a));
   } catch (err) {
     d.onError?.(err);
-    result = { status: 'failed', reason: 'internal_error' };
+    result = { status: 'failed', reason: 'internal_error', findings: [] };
   }
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
   return services.events.transact((emit) => {

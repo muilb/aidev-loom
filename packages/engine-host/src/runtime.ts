@@ -12,6 +12,7 @@ import { createProjectService } from '@aidev/service-project';
 import { createSettingsStore, type SettingsStore } from '@aidev/service-settings';
 import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
+import { unsupportedStepGateways } from './step-gateways.ts';
 
 /** git dùng chung trong engine: một `GitClient` + một `RepoMutex` cho mọi repo (INV-19). */
 export interface EngineGit {
@@ -96,6 +97,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     agents: agentResolver(o.providers, settings),
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
+    stepGateways: unsupportedStepGateways,
     settings: { maxParallel: () => settings.get().limits.maxParallel, locale: () => settings.get().general.language },
     onClose: (fn) => void closers.push(fn),
     onError: o.onError,
