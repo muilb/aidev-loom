@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10; §5 thêm mã `session_not_found`, §10.1 thêm 2 cột `agent_turns`, §11 thêm `projects.list / health`, `project.trustInfo`, `diagnostics.export`, `project.trust` kiểm hash, `settings.get` kèm `agentDefaults` + `agentRoleSources`, Owner duyệt cùng ngày; §10.1 thêm cột `sessions.workspace_json` (F10 §6) và `sessions.pause_reason` (F03 R1, F16 R18), index `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (F13 §5), sửa index `memory_usage` dùng `unit_id` thay `entry_id` (F06 Q8-F06-8); §2.2 thêm `queued → paused` khi thoát app bằng "Dừng ở ranh giới bước rồi thoát" (F16 R18, Owner chốt Q2-F03-2 ngày 2026-12-15); §3.7, §5b, §10.3 ghi vị trí Decider và vòng đời finding theo ADR-014; Owner duyệt khi merge PR #152. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10; §5 thêm mã `session_not_found`, §10.1 thêm 2 cột `agent_turns`, §11 thêm `projects.list / health`, `project.trustInfo`, `diagnostics.export`, `project.trust` kiểm hash, `settings.get` kèm `agentDefaults` + `agentRoleSources`, Owner duyệt cùng ngày; §10.1 thêm cột `sessions.workspace_json` (F10 §6) và `sessions.pause_reason` (F03 R1, F16 R18), index `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (F13 §5), sửa index `memory_usage` dùng `unit_id` thay `entry_id` (F06 Q8-F06-8); §2.2 thêm `queued → paused` khi thoát app bằng "Dừng ở ranh giới bước rồi thoát" (F16 R18, Owner chốt Q2-F03-2 ngày 2026-12-15); §3.7, §5b, §10.3 ghi vị trí Decider và vòng đời finding theo ADR-014; Owner duyệt khi merge PR #152; §4 thêm `humanFeedback` và nơi khai type gateway (`contracts/step.ts`, Q2-F06-2), §6.1 thêm `cache_dirs`, `continue_on_fail`, `retry_on_flaky`, hash lockfile (Q-F08-1), §11 hai dạng của `input.submit` (Q-F09-2), Owner chốt 2026-12-16. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -229,6 +229,7 @@ interface StepContext<C> {
   session: SessionView; stepRunId: string; attempt: number; iteration: number;
   cause: StepRunCause;                      // start | goto | request_changes | resume | retry_transient (§2.3)
   feedback?: Finding[];                     // finding open/reopened từ on_fail.feedback (có id, §10.3); không gồm dismissed
+  humanFeedback?: { approvalId: string; comment: string };  // comment "Yêu cầu sửa" của approval khi chạy lại bước on_changes (§9, F09)
   workspace?: WorkspaceHandle;
   agents: AgentGateway;                     // gọi agent theo role, đã áp budget + tool profile
   checks: CheckRunner; git: GitGateway;
@@ -246,6 +247,8 @@ type StepResult<O> =
   | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O> }
   | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 ```
+
+Type gateway của `StepContext` (`AgentGateway`, `CheckRunner`, `GitGateway`, `HumanGateway`, `DecisionGateway`, `MemoryGateway`…) khai ở `contracts/step.ts` (chỉ type); kernel re-export, không khai lại.
 
 Quy tắc:
 - Step type **KHÔNG ĐƯỢC** ghi DB trực tiếp; mọi thay đổi trạng thái qua kernel.
@@ -386,7 +389,11 @@ checks:
   lint:  { run: "npm run lint", timeout: 120 }
   e2e:   { run: "npm run e2e", timeout: 1800, exclusive: db }   # dùng cổng 5432 + DB test chung
 shared_cache: { npm_config_cache: npm }   # biến env trỏ tới cache dùng chung giữa các worktree của project (F08 R1b)
+cache_dirs: [node_modules]                # thư mục giữ lại khi làm sạch cây (§6.4); cấp file, không theo từng check
 ```
+- `continue_on_fail: true` (cấp từng check, mặc định `false`): check này fail thì các check sau vẫn chạy (F08 R2).
+- `retry_on_flaky: n` (cấp từng check, mặc định 0): exit khác `0` / `2` thì chạy lại tối đa n lần; pass ở lần sau → pass kèm nhãn "flaky".
+- "Hash lockfile" (bỏ qua `setup`, cache kết quả F08 R5) là SHA-256 các lockfile đã biết ở gốc worktree: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`.
 - `exclusive: true | "<nhóm>"` (mặc định không có): các check cùng nhóm (`true` = nhóm `default`) của **cùng một project** không bao giờ chạy đồng thời, kể cả khi thuộc các session khác nhau. Dùng cho check chiếm cổng mạng, DB test, thiết bị, hoặc quá nặng để chạy hai bản. Thời gian chờ không tính vào `timeout` của check; bước hiện "Chờ check `e2e` của session #12".
 
 ### 6.2 Kết quả
@@ -630,7 +637,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 |---|---|---|
 | command | `project.register / update / remove` | F12 |
 | command | `session.create / cancel / pause / resume / fork / rename / pin / archive` | F02, F03 |
-| command | `approval.decide`, `input.submit`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F09 |
+| command | `approval.decide`, `input.submit({sessionId, text} \| {approvalId, values})` (một lệnh, hai dạng `.strict()`: chat F04, bước `input` F09), `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F04, F09 |
 | command | `workflow.save / delete / validate` | F05 |
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
 | query | `settings.get` (kèm `agentDefaults` chỉ đọc + `agentRoleSources: Record<role, 'default' \| 'custom'>`) | F12 |

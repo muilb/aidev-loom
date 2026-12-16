@@ -103,6 +103,7 @@ interface DecisionLedger {
   migration 003 (T-06-08) — không tạo migration riêng.
 - State đã che ghi ở `sessions/<id>/decisions/<decisionId>.json`; bảng chỉ giữ `state_hash` + `state_path` (02 §10.1).
 - Lỗi provider: chỉ `error_code` + HTTP status + `request-id` + ≤ 200 ký tự `message` đã che (R8, ADR-010); không body.
+  02 §10.1 hiện chỉ có cột `error_code` cho bảng `decisions` — xem Q1-F14-5.
 - Snapshot session ghi profile + model ghim của decision provider; mỗi bản ghi lưu `response.model` (R3).
 - `sessions.budget_json` thêm `decisions {calls, memoryCalls}`, `sessions.usage_json` thêm `decision {calls, inputTokens,
   outputTokens}` (02 §14.2) — chỉ đổi schema JSON trong `contracts`, không đổi cột.
@@ -188,6 +189,14 @@ interface DecisionLedger {
 - **Q1-F14-4** — 02 §5b còn ghi "Decider (trong `kernel`)", trong khi ADR-014 §2 dời phần điều phối sang
   `service-decisions` (lõi giữ registry, cổng, `DecisionLedger`). Việc của phiên spec: sửa câu đó trong 02 (cùng Q10-F06-10
   cho vòng đời finding).
+
+- **Q1-F14-5** — Bảng `decisions` ở 02 §10.1 chỉ có `error_code`, trong khi R8 (lưu HTTP status, `request-id` và tối
+  đa 200 ký tự `message` đã che), T-14-06 (ghi các trường đó) và `decisions.list` (hiển thị) cần thêm chỗ lưu, và event
+  `decision_escalated {cause}` cần `cause` trên bản ghi để `decisions.list` lọc / hiển thị. Sửa 02 nên cần Owner duyệt.
+  Đề xuất: thêm các cột cho phép null `error_status`, `error_request_id`, `error_message`, `cause` bằng `ALTER TABLE …
+  ADD COLUMN` ở một migration sau migration 003 (không đổi dòng cũ, không cần backfill), phiên spec ghi vào 02 §10.1.
+  Nếu chốt trước khi migration 003 merge, bốn cột thêm thẳng vào 003, không cần migration mới.
+  Chặn T-14-06 phần lưu lỗi tới khi chốt.
 
 Không còn câu hỏi mở của F14 về ngân sách lõi hay nơi đặt. Trần `service-decisions` (900) theo ADR-014 §4 đã được Owner
 duyệt cùng ADR.
