@@ -10,6 +10,7 @@ export * from './agent-text.ts';
 export * from './redact.ts';
 export * from './decision.ts';
 export * from './decide.ts';
+export * from './checks.ts';
 export * from './api/audit.ts';
 export * from './workspace.ts';
 export * from './api/decisions.ts';
