@@ -102,6 +102,7 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
     },
     turn: { index: (chat?.turns ?? 0) + 1, input: chat?.pendingInput ?? null },
     agents: createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project, sessionId: row.id, stepRun: sr, signal: a.ac.signal }),
+    ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
     signal: a.ac.signal,
     sleep: d.sleep ?? realSleep,
   };
@@ -179,7 +180,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     result = await type.run(buildContext(d, row, snap, step, sr, config, a));
   } catch (err) {
     d.onError?.(err);
-    result = { status: 'failed', reason: 'internal_error' };
+    result = { status: 'failed', reason: 'internal_error', findings: [] };
   }
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
   return services.events.transact((emit) => {

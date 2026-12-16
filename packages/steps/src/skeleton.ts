@@ -25,6 +25,6 @@ export function skeletonStep(id: SkeletonStepId): StepType<unknown, never> {
     parseConfig: (raw) => raw,
     defaults: { timeoutMin: 60, resumable: false, writes: false },
     run: (): Promise<StepResult<never>> =>
-      Promise.resolve({ status: 'failed', reason: 'internal_error', message: `step type ${id} chưa cài đặt (${owner}, Phase 2)` }),
+      Promise.resolve({ status: 'failed', reason: 'internal_error', findings: [], message: `step type ${id} chưa cài đặt (${owner}, Phase 2)` }),
   };
 }
