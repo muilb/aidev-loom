@@ -223,13 +223,7 @@ export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
 /** Lý do tối thiểu khi override policy (F08 R10) và khi bỏ qua finding (R12). */
 export const MIN_REASON_CHARS = 10;
 export const COMMENT_MAX_CHARS = 8000;
-/** Kết quả đã ghi của một approval / input (plan F09 §2 `HumanOutcome`). */
-export type HumanOutcome =
-  | { decision: 'approve' }
-  | { decision: 'override'; reason: string }
-  | { decision: 'request_changes'; comment: string }
-  | { decision: 'reject'; comment: string }
-  | { decision: 'submit'; values: InputValues };
+// `HumanOutcome` (plan F09 §2) khai ở `step.ts` cùng `HumanGateway` (T-06-16); giá trị `submit` đã qua `validateInputValues`.
 
 // ───────────────────────── Payload event miền (F13 R1) ─────────────────────────
 
