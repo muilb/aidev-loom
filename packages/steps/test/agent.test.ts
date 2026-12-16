@@ -1,6 +1,7 @@
 import { AgentStepSchema, type AgentStep } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
+import { NO_GATEWAYS } from './helpers/gateways.ts';
 import { BUILTIN_STEP_TYPES, agentStep, failReason, type AgentStepConfig } from '../src/index.ts';
 
 const CHAT_STEP: AgentStep = AgentStepSchema.parse({
@@ -15,6 +16,7 @@ const OK: AgentTurnResult = { ok: true, finalText: 'xin chào', sdkSessionId: 's
 function ctx(step: AgentStep, over: Partial<Omit<StepContext<AgentStepConfig>, 'config'>> & { result?: AgentTurnResult; config?: Partial<AgentStepConfig> } = {}) {
   const calls: AgentTurnRequest[] = [];
   const c: StepContext<AgentStepConfig> = {
+    ...NO_GATEWAYS,
     config: { ...step.with, ...(over.config ?? {}) },
     step,
     session: { id: 'S', seq: 1, title: 't', request: 'r', params: {}, iteration: 1, projectId: null },
@@ -39,7 +41,7 @@ function ctx(step: AgentStep, over: Partial<Omit<StepContext<AgentStepConfig>, '
 
 describe('steps/agent (T-06-01)', () => {
   it('đăng ký: id agent, parseConfig theo AgentStepWithSchema', () => {
-    expect(BUILTIN_STEP_TYPES.map((t) => t.id)).toEqual(['agent']);
+    expect(BUILTIN_STEP_TYPES.find((t) => t.id === 'agent')).toBe(agentStep); // đủ danh sách Phase 2: skeleton.test.ts
     expect(() => agentStep.parseConfig({ role: 'assistant', profile: 'chat' })).toThrow();
     expect(agentStep.parseConfig({ role: 'assistant', profile: 'chat', prompt: 'p' })).toMatchObject({ prompt: 'p' });
   });

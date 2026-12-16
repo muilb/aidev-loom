@@ -1,7 +1,7 @@
 // Phụ thuộc của luồng phiên + chat mà `KernelServices` (db, events, bus, now) chưa có: workflow built-in, project,
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
-import type { AgentRef, AgentStep, Locale, ResolveSkipReason, Workflow, WorkflowSource } from '@aidev/contracts';
+import type { AgentRef, AgentStep, Locale, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
 import type { GuardHost } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { StepRegistry } from '../runner/step-type.ts';
@@ -62,6 +62,11 @@ export interface KernelRuntime {
   agents: AgentResolver;
   providers: ProviderRegistry;
   steps: StepRegistry;
+  /**
+   * Gateway của `StepContext` cho một step run (02 §4: checks, git, human, decide, memory, artifacts). Engine-host nối;
+   * gateway chưa có feature chủ cài đặt ném `unsupported`.
+   */
+  stepGateways(at: StepGatewayAt): StepGateways;
   settings: RuntimeSettings;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;

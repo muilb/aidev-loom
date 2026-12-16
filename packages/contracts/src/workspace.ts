@@ -1,0 +1,190 @@
+// Contract F10 phía engine: workspace git của session (`sessions.workspace_json`, F10 §6), port `Workspace` mở rộng
+// (cài đặt ở `adapters/git`, T-10-02 … T-10-06), `with` / output của step `git.commit`, `git.pr`, payload event (F13 R1).
+// Chỉ type + schema + hàm thuần; vòng đời workspace ở lõi, tiền kiểm ở `service-project` (plan F10 §1).
+import { z } from 'zod';
+import { CommitShaSchema } from './api/trust.ts';
+import type { AbortSignalLike } from './common.ts';
+import type { Workspace } from './process.ts';
+
+/** Tên branch base (không có `refs/heads/`), như `main`, `release/1.2`. */
+export const BaseBranchSchema = z.string().min(1).max(255);
+
+// ───────────────────────── Tên branch và namespace (R1, R7) ─────────────────────────
+
+/** Giới hạn của R1: namespace `<user>` ≤ 20 ký tự, `slug` của tiêu đề ≤ 40 ký tự. */
+export const BRANCH_LIMITS = { user: 20, slug: 40 } as const;
+const slugPart = (max: number) => z.string().regex(new RegExp(`^[a-z0-9](?:[a-z0-9-]{0,${max - 2}}[a-z0-9])?$`));
+/** Namespace của dev (R1): đã slug hoá, ≤ 20 ký tự. */
+export const BranchUserSchema = slugPart(BRANCH_LIMITS.user);
+
+/** Branch của session: `aidev/<user>/<seq>-<slug>` với hậu tố chống trùng `-2`, `-3`… (R1). */
+export const AIDEV_BRANCH_RE = /^aidev\/([a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?)\/([1-9][0-9]*)-([a-z0-9-]{1,60})$/;
+export const AidevBranchSchema = z.string().regex(AIDEV_BRANCH_RE);
+
+/** Tiền tố ref được push của dev (R7): chỉ `refs/heads/aidev/<user>/…` của chính dev. */
+export function ownBranchPrefix(user: string): string {
+  return `aidev/${user}/`;
+}
+
+/** Branch (không có `refs/heads/`) thuộc namespace của `user` và đúng dạng R1 (R7). Thuần, adapter kiểm thêm khi push. */
+export function isOwnBranch(branch: string, user: string): boolean {
+  const m = AIDEV_BRANCH_RE.exec(branch);
+  return m !== null && m[1] === user;
+}
+
+// ───────────────────────── `sessions.workspace_json` (F10 §6) ─────────────────────────
+
+/** `baseRef`: `origin/<baseBranch>` (mặc định, sau fetch) hoặc `<baseBranch>` (base local, R1). */
+export const WorkspaceInfoSchema = z.strictObject({
+  path: z.string().min(1),
+  branch: AidevBranchSchema,
+  baseSha: CommitShaSchema,
+  baseBranch: BaseBranchSchema,
+  baseRef: z.string().min(1).max(263),
+  /** Lần fetch base thành công gần nhất (R1c); vắng khi base local. */
+  fetchedAt: z.number().int().nonnegative().optional(),
+  /** Fetch lần này lỗi, dùng `origin/<b>` đã có: "base có thể cũ" (R1c, F03). */
+  fetchStale: z.boolean().optional(),
+  /** Commit của bản cấu hình nhóm khi khác commit cấu hình (02 §3.9). */
+  teamConfigSha: CommitShaSchema.optional(),
+  /** Thư mục cone mode (R1d). */
+  sparse: z.array(z.string().min(1).max(500)).min(1).max(200).optional(),
+  lfs: z.boolean(),
+  submodules: z.boolean(),
+});
+export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
+
+/** Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. */
+export const BASE_CONFLICT_FILES_MAX = 500;
+export const BaseStatusSchema = z.strictObject({
+  aheadBy: z.number().int().positive(),
+  conflicts: z.array(z.string().min(1)).max(BASE_CONFLICT_FILES_MAX),
+});
+export type BaseStatus = z.infer<typeof BaseStatusSchema>;
+
+// ───────────────────────── Step `git.commit`, `git.pr` (02 §4, F10 §6) ─────────────────────────
+
+/** `with` của `git.commit` (R4): `message` là template (02 §3.5), ví dụ `"{{session.title}}"`. */
+export const GitCommitWithSchema = z.strictObject({ message: z.string().min(1).max(4000) });
+export type GitCommitWith = z.infer<typeof GitCommitWithSchema>;
+/** Output `git.commit`: không có thay đổi → `sha: null`, `empty: true`, step vẫn `passed` (R4). */
+export const GitCommitOutputSchema = z
+  .strictObject({ sha: CommitShaSchema.nullable(), empty: z.boolean() })
+  .refine((o) => (o.sha === null) === o.empty, { message: 'empty_iff_no_sha' });
+export type GitCommitOutput = z.infer<typeof GitCommitOutputSchema>;
+
+/** `with` của `git.pr`: rỗng; vắng `with` trong YAML = `{}`. */
+export const GitPrWithSchema = z.strictObject({});
+export type GitPrWith = z.infer<typeof GitPrWithSchema>;
+
+/** Kết quả PR (R6): `pr` qua `gh`, `compare` = link compare của remote, `local` = không có remote, không push. */
+export const PR_KINDS = ['pr', 'compare', 'local'] as const;
+export const PrKindSchema = z.enum(PR_KINDS);
+export type PrKind = z.infer<typeof PrKindSchema>;
+/** Output `git.pr` = `step_runs.output_json` (F10 §6). `pushedSha` = `checkedSha` (INV-06); `local` = sha của branch local. */
+export const GitPrOutputSchema = z
+  .strictObject({
+    kind: PrKindSchema,
+    url: z.string().url().max(2000).optional(),
+    pushedSha: CommitShaSchema,
+    baseStatus: BaseStatusSchema.optional(),
+  })
+  .refine((o) => (o.kind === 'local') === (o.url === undefined), { message: 'url_iff_remote', path: ['url'] });
+export type GitPrOutput = z.infer<typeof GitPrOutputSchema>;
+
+// ───────────────────────── Payload event (F13 R1) ─────────────────────────
+
+export const WorkspaceCreatedPayloadSchema = WorkspaceInfoSchema.pick({
+  path: true,
+  branch: true,
+  baseSha: true,
+  baseBranch: true,
+  baseRef: true,
+  fetchStale: true,
+}).extend({ durationMs: z.number().int().nonnegative() });
+export type WorkspaceCreatedPayload = z.infer<typeof WorkspaceCreatedPayloadSchema>;
+/** Push đúng `checkedSha` lên branch của dev (R5). */
+export const PushedPayloadSchema = z.strictObject({ branch: AidevBranchSchema, sha: CommitShaSchema, lfs: z.boolean() });
+export type PushedPayload = z.infer<typeof PushedPayloadSchema>;
+export const PrCreatedPayloadSchema = z.strictObject({
+  kind: PrKindSchema,
+  url: z.string().url().max(2000).optional(),
+  branch: AidevBranchSchema,
+  baseBranch: BaseBranchSchema,
+});
+export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
+/** `base_conflict {aheadBy, files}` (R5b, F13 R1). */
+export const BaseConflictPayloadSchema = z.strictObject({
+  aheadBy: z.number().int().positive(),
+  files: z.array(z.string().min(1)).min(1).max(BASE_CONFLICT_FILES_MAX),
+});
+export type BaseConflictPayload = z.infer<typeof BaseConflictPayloadSchema>;
+
+// ───────────────────────── Port `Workspace` mở rộng (plan F10 §2) ─────────────────────────
+
+/** Danh tính commit: luôn `user.name` / `user.email` của dev, không có dự phòng (R4). */
+export interface GitIdentity {
+  name: string;
+  email: string;
+}
+/** Trailer commit (R4): `Aidev-Session`, `Aidev-Workflow`, `AI-Agent` (mỗi agent một dòng), `Aidev-Memory-Approval`. */
+export const GIT_TRAILER_KEYS = ['Aidev-Session', 'Aidev-Workflow', 'AI-Agent', 'Aidev-Memory-Approval'] as const;
+export type GitTrailerKey = (typeof GIT_TRAILER_KEYS)[number];
+export interface GitTrailer {
+  key: GitTrailerKey;
+  value: string;
+}
+
+/** Cách chốt base (R1, R8): `remote` = `origin/<b>` sau fetch (gộp 60 s, R1c), `local` = HEAD branch local, fork = sha nguồn. */
+export type BaseMode = 'remote' | 'local' | { forkSha: string };
+export interface ResolvedBase {
+  baseSha: string;
+  baseRef: string;
+  fetchedAt?: number;
+  /** Fetch lỗi, dùng `origin/<b>` đã có (R1c). Chưa từng fetch → lỗi `fetch_failed`. */
+  stale: boolean;
+}
+
+/** Branch `aidev/<user>/*` của dev trên remote (R9) kèm trạng thái PR đọc qua `gh` khi có. */
+export interface RemoteBranch {
+  branch: string;
+  sha: string;
+  pr: 'open' | 'merged' | 'closed' | 'none' | 'unknown';
+}
+
+/**
+ * Phần F10 thêm vào port `Workspace` của S6 (plan F10 §2). Tách interface riêng để `adapters/git` cài dần theo
+ * T-10-02 … T-10-06 và T-10-13; lõi nhận `GitWorkspacePort` khi T-10-08 nối vòng đời workspace.
+ * Mọi lệnh ghi vào phần dùng chung của repo đi qua khoá repo (INV-19); push chỉ trong namespace của dev (R7).
+ */
+export interface GitWorkspacePort extends Workspace {
+  resolveBase(req: { repo: string; baseBranch: string; mode: BaseMode; signal?: AbortSignalLike }): Promise<ResolvedBase>;
+  /** `aidev/<user>/<seq>-<slug>`, kiểm trùng local + `ls-remote`, hậu tố `-2`, `-3`… (R1). */
+  branchName(req: { repo: string; user: string; seq: number; title: string; workflowId: string }): Promise<string>;
+  /** `add -A` + commit có danh tính + trailer, `--no-verify`; `baseSha` không còn là tổ tiên HEAD → `base_not_ancestor` (R4). */
+  commit(req: {
+    worktree: string;
+    message: string;
+    identity: GitIdentity;
+    trailers: readonly GitTrailer[];
+    baseSha: string;
+    signal?: AbortSignalLike;
+  }): Promise<{ sha: string | null }>;
+  /** Base chưa tiến → `null`; đã tiến → `merge-tree` không đụng worktree (R5b). */
+  baseStatus(req: { worktree: string; baseRef: string; baseSha: string; sha: string; signal?: AbortSignalLike }): Promise<BaseStatus | null>;
+  /** `gh pr create` (body qua stdin, label `aidev` nếu repo đã có) → `compare` → `local` (R6). */
+  createPr(req: {
+    worktree: string;
+    branch: string;
+    baseBranch: string;
+    title: string;
+    body: string;
+    signal?: AbortSignalLike;
+  }): Promise<{ kind: PrKind; url?: string }>;
+  /** Dọn worktree (R9): `worktree remove` trong khoá repo, không xoá branch đã push. */
+  removeWorktree(req: { repo: string; path: string; signal?: AbortSignalLike }): Promise<void>;
+  /** Chỉ liệt kê `aidev/<user>/*` của chính dev (R9). */
+  listRemoteBranches(req: { repo: string; user: string; signal?: AbortSignalLike }): Promise<RemoteBranch[]>;
+  /** Branch ngoài namespace của `user` → lỗi `namespace_violation`, không xoá gì (R9). */
+  deleteRemoteBranches(req: { repo: string; user: string; branches: readonly string[]; signal?: AbortSignalLike }): Promise<void>;
+}

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AgentEventSchema, IsolationLevelSchema } from '../agent.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { DecisionBudgetSchema, DecisionUsageTotalsSchema } from '../decide.ts';
+import { MemoryUsageTotalsSchema } from '../memory.ts';
 import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
 import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
@@ -31,6 +32,8 @@ export const SessionUsageSchema = z.strictObject({
   costUsd: z.number().nonnegative().optional(),
   /** Token Jev tính riêng, không cộng vào `tokens` (F14 R19, 02 §14.2). */
   decision: DecisionUsageTotalsSchema.optional(),
+  /** Chi phí memory tách riêng (F15 R47); `*Est` là ước lượng, không cộng vào `tokens`. */
+  memory: MemoryUsageTotalsSchema.optional(),
 });
 export type SessionUsage = z.infer<typeof SessionUsageSchema>;
 
