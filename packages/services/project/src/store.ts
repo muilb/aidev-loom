@@ -2,7 +2,7 @@
 // danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import type { Db, Project, ProjectHealth, TrustCommand } from '@aidev/contracts';
+import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type TrustCommand } from '@aidev/contracts';
 import type { GitIdentity } from './repo-port.ts';
 
 export interface ProjectMeta {
@@ -121,6 +121,7 @@ export function healthOf(row: ProjectRow): ProjectHealth {
     requiresUpdate: false,
     fetchStale: false,
     identityMissing: m.identity === null,
+    teamConfigDiffers: false,
   };
 }
 
@@ -144,5 +145,7 @@ export function toProject(row: ProjectRow): Project {
     identity: m.identity,
     trust: trustOf(row),
     health: healthOf(row),
+    // Phần đọc của cấu hình Phase 2 (F12 plan §3); lưu và đọc từ `settings_json` là việc của T-12-14.
+    settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
   };
 }

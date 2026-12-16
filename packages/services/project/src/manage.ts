@@ -30,9 +30,11 @@ export function listProjects(services: Pick<KernelServices, 'db'>, store: Projec
 export function updateProject(
   services: Pick<KernelServices, 'events'>,
   store: ProjectStore,
-  input: { projectId: string; name?: string | undefined; baseBranch?: string | undefined },
+  input: { projectId: string; name?: string | undefined; baseBranch?: string | undefined; settings?: unknown },
 ): Project {
   const row = requireActive(store, input.projectId);
+  // Lưu cấu hình Phase 2 (`settings`, merge-patch) là việc của T-12-14; tới lúc đó từ chối rõ, không bỏ qua im lặng.
+  if (input.settings !== undefined) throw projectFail('unsupported', 'Chưa lưu được cấu hình project', { reason: 'project_settings_unsupported' });
   const changes: Record<string, { before: string | null; after: string }> = {};
   if (input.name !== undefined && input.name !== row.name) changes.name = { before: row.name, after: input.name };
   if (input.baseBranch !== undefined && input.baseBranch !== row.meta.baseBranch) {

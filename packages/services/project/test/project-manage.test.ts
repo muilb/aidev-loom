@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_PROJECT_SETTINGS } from '@aidev/contracts';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerProjectHandlers } from '../src/index.ts';
 import { fakeRepo, type FakeRepo } from './helpers/fake-repo.ts';
@@ -67,6 +68,16 @@ describe('service-project — project.update / project.remove (F12 R3, R4)', () 
     expect((await env.callError('project.update', { projectId: MISSING, name: 'x' })).code).toBe('not_found');
   });
 
+  it('T-12-45: project có phần đọc settings mặc định; project.update kèm settings → unsupported, không ghi gì (chờ T-12-14)', async () => {
+    const a = await setup();
+    expect(a.settings).toEqual(DEFAULT_PROJECT_SETTINGS);
+    expect(a.health.teamConfigDiffers).toBe(false);
+    const err = await env.callError('project.update', { projectId: a.id, name: 'x', settings: { workflowSuggest: true } });
+    expect(err).toMatchObject({ code: 'unsupported', reason: 'project_settings_unsupported' });
+    const { items } = await env.call('projects.list', {});
+    expect(items[0]?.project.name).toBe('web-shop');
+  });
+
   it('gỡ project: không còn trong danh sách, session cũ vẫn giữ project_id; đăng ký lại → cùng id', async () => {
     const a = await setup();
     addSession('01JF0000000000000000000001', 1, a.id, 'succeeded');
@@ -86,8 +97,8 @@ describe('service-project — projects.health (F12 R22, F01 R3b)', () => {
     const b = (await env.call('project.register', { path: B })).project;
     let h = await env.call('projects.health', {});
     expect(h.items).toEqual([
-      { projectId: a.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false }, trust: { state: 'untrusted' } },
-      { projectId: b.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: true }, trust: { state: 'untrusted' } },
+      { projectId: a.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false }, trust: { state: 'untrusted' } },
+      { projectId: b.id, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: true, teamConfigDiffers: false }, trust: { state: 'untrusted' } },
     ]);
     repo.add(B, { identity: { name: 'Mùi', email: 'm@example.invalid' } });
     h = await env.call('projects.health', { projectId: b.id });

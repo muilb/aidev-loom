@@ -3,7 +3,7 @@
 //   kết thúc bằng `\src` → không phải gốc repo (gốc = thư mục cha) · chứa `empty` → chưa có commit ·
 //   chứa `noident` → thiếu danh tính + không có remote · chứa `checks` → có lệnh check cần tin cậy (R2).
 // `changeCommands` mô phỏng lệnh `.aidev/` đổi (AC-12-38 conflict, R2b cần tin cậy lại).
-import { ApiFailure, apiError, type Project, type TrustCommand } from '@aidev/contracts';
+import { ApiFailure, apiError, applyProjectSettingsPatch, DEFAULT_PROJECT_SETTINGS, type Project, type TrustCommand } from '@aidev/contracts';
 import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
 
 /** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
@@ -16,7 +16,7 @@ export const FAKE_PROJECT_IDS = {
   api: '01JF0000000000000000000002',
 } as const;
 
-const HEALTH_OK = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false };
+const HEALTH_OK = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false };
 export const FAKE_COMMANDS_HASH = 'c'.repeat(64);
 
 export function fakeProject(over: Partial<FakeProject> & Pick<FakeProject, 'id' | 'name' | 'path'>): FakeProject {
@@ -28,6 +28,7 @@ export function fakeProject(over: Partial<FakeProject> & Pick<FakeProject, 'id' 
     identity: { name: 'Dev', email: 'dev@example.test' },
     trust: { state: 'trusted' },
     health: { ...HEALTH_OK },
+    settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
     ...over,
   };
 }
@@ -120,7 +121,8 @@ export function createFakeProjects(initial: FakeProject[] = defaultFakeProjects(
         items: (projectId === undefined ? items : [find(projectId)]).map((p) => ({ projectId: p.id, health: p.health, trust: p.trust })),
       }),
       'project.register': (input) => registerFake(items, configs, input),
-      'project.update': ({ projectId, ...over }) => patch(projectId, over),
+      'project.update': ({ projectId, settings, ...over }) =>
+        patch(projectId, { ...over, ...(settings ? { settings: applyProjectSettingsPatch(find(projectId).settings, settings) } : {}) }),
       'project.trustInfo': ({ projectId }) => {
         const c = config(projectId);
         return { state: find(projectId).trust.state, configSha: c.configSha, commandsHash: c.commandsHash, files: [...new Set(c.commands.map((x) => x.file))], commands: c.commands };

@@ -108,7 +108,7 @@ describe('api session / chat (02 §11, F01–F04 §6)', () => {
       projects: [
         {
           project: { id: PID, name: 'web-shop', path: 'D:\\repos\\web shop' },
-          health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: true },
+          health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: true, teamConfigDiffers: false },
           roots: Array.from({ length: n }, () => node),
           nextCursor: 'c2',
         },

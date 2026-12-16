@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
+import { GuardTestInputSchema, GuardTestOutputSchema, ProjectConfigOutputSchema, ProjectSettingsPatchSchema, ProjectSettingsV2Schema } from './project-config.ts';
 import { ProjectHealthSchema } from './session-views.ts';
 import { CheckDefViewSchema, CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
@@ -33,6 +34,8 @@ export const ProjectSchema = z.strictObject({
   /** Trạng thái tin cậy (F12 R2, R2b, R22): `untrusted` / `trusted` / `needs_retrust`. */
   trust: ProjectTrustSchema,
   health: ProjectHealthSchema,
+  /** Cấu hình project Phase 2 (F12 plan §3); ghi bằng `project.update.settings` (merge-patch). */
+  settings: ProjectSettingsV2Schema,
 });
 export type Project = z.infer<typeof ProjectSchema>;
 
@@ -59,7 +62,13 @@ export const ProjectRegisterOutputSchema = z.strictObject({
   trust: TrustReviewSchema,
 });
 
-export const ProjectUpdateInputSchema = z.strictObject({ projectId: IdSchema, name: ProjectNameSchema.optional(), baseBranch: BranchNameSchema.optional() });
+/** `settings`: merge-patch (`null` = về theo app); sai ở trường nào → `invalid_input` kèm `details.field`. */
+export const ProjectUpdateInputSchema = z.strictObject({
+  projectId: IdSchema,
+  name: ProjectNameSchema.optional(),
+  baseBranch: BranchNameSchema.optional(),
+  settings: ProjectSettingsPatchSchema.optional(),
+});
 /**
  * `project.trust` (F12 R2): gửi lại đúng `configSha` + `commandsHash` đã hiện trong `project.trustInfo`; lệch với commit
  * cấu hình hiện tại (lệnh đổi trong lúc xem) → `conflict`, không ghi đè `commandsHash` đã tin cậy.
@@ -115,6 +124,8 @@ export const projectCommands = {
   'project.trust': endpoint(ProjectTrustInputSchema, ProjectOutputSchema),
   'project.fetch': endpoint(ProjectRefSchema, ProjectOutputSchema),
   'project.selfTestChecks': endpoint(ProjectSelfTestChecksInputSchema, ProjectSelfTestChecksOutputSchema),
+  /** F12 R17 "Thử guard" (Q3 của plan F12): chạy lệnh guard của người dùng nên là command; không ghi event. */
+  'guard.test': endpoint(GuardTestInputSchema, GuardTestOutputSchema),
 } as const;
 
 export const projectQueries = {
@@ -127,4 +138,6 @@ export const projectQueries = {
   /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */
   'project.trustInfo': endpoint(ProjectRefSchema, TrustInfoSchema),
   'project.checks': endpoint(ProjectRefSchema, ProjectChecksOutputSchema),
+  /** Cấu hình `.aidev/` đã hợp với bản nhóm (Q3 của plan F12): tab Ràng buộc nhóm, Bảo mật, Agent. */
+  'project.config': endpoint(ProjectRefSchema, ProjectConfigOutputSchema),
 } as const;
