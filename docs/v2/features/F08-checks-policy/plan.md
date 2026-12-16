@@ -132,3 +132,9 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
   cuối mà chỉ gồm commit memory đã duyệt (`memory_commits`) → policy chạy trên HEAD mới; có commit khác → `failed:
   unchecked_commit`. HEAD đổi giữa `policy` và `git.pr` → `git.pr` không push, `failed: workspace_error` (`head_mismatch`,
   INV-06), không tự chạy lại policy. Owner xác nhận cách hiểu này? T-08-08 chờ câu trả lời.
+- **Q-F08-3** — Hợp `executables.allow` (T-08-01, PR #169). 02 §8.2 ghi policy áp = mặc định ∪ nhóm ∪ commit cấu hình,
+  nhưng `allow` là ngoại lệ của `deny_new`: hợp lại thì một tầng sau thêm `allow: ["**/*.ps1"]` sẽ nới quy tắc của tầng
+  trước. Đề xuất (đã làm trong `mergePolicy`): các danh sách cấm hợp lại; `allow` chỉ giữ mục có ở **mọi** tầng có khai
+  báo `allow` (`allow: []` = tầng đó bỏ mọi ngoại lệ; vắng = không khai). Hệ quả: tầng nào khai `allow` mà không chép lại
+  `scripts/**/*.sh` của mặc định thì ngoại lệ đó mất. Owner đồng ý thì sửa câu "∪" ở 02 §8.2 cho `allow` trong PR docs kế tiếp;
+  không đồng ý (muốn tầng nhóm thêm được ngoại lệ) thì đổi `mergePolicy` ở T-08-06.

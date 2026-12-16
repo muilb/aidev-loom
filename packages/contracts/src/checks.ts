@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
 import type { AbortSignalLike } from './common.ts';
+import { utf8Bytes } from './memory.ts';
 
 // ───────────────────────── `.aidev/checks.yaml` (02 §6.1) ─────────────────────────
 
@@ -123,7 +124,12 @@ export const CheckFindingSchema = z.strictObject({
   file: z.string().min(1).max(1000).nullable(),
   line: z.number().int().positive().nullable(),
   severity: FindingSeveritySchema,
-  message: z.string().min(1).max(CHECK_FINDING_LIMITS.maxMessageBytes),
+  /** ≤ 20 KB UTF-8 (02 §6.2); runner cắt trước khi trả. Khi thành `Finding` của bước (`step.ts`) bước `check` cắt tiếp theo giới hạn ở đó. */
+  message: z
+    .string()
+    .min(1)
+    .max(CHECK_FINDING_LIMITS.maxMessageBytes)
+    .refine((m) => utf8Bytes(m) <= CHECK_FINDING_LIMITS.maxMessageBytes, { message: 'message_too_large' }),
 });
 export type CheckFinding = z.infer<typeof CheckFindingSchema>;
 
@@ -177,7 +183,8 @@ export const PolicyFileSchema = z.strictObject({
   protected_paths: globs.default([]),
   /** `glob` hoặc `glob#khoá` (JSON theo khoá, TOML theo bảng). */
   runner_config: globs.default([]),
-  executables: z.strictObject({ deny_new: globs.default([]), allow: globs.default([]) }).default({ deny_new: [], allow: [] }),
+  /** `allow` vắng = tầng này không khai ngoại lệ; `allow: []` = tầng này bỏ mọi ngoại lệ (xem `mergePolicy`). */
+  executables: z.strictObject({ deny_new: globs.default([]), allow: globs.optional() }).default({ deny_new: [] }),
   tests: z
     .strictObject({ forbid_new_skip: z.boolean().default(false), forbid_test_count_drop: z.boolean().default(false) })
     .default({ forbid_new_skip: false, forbid_test_count_drop: false }),
@@ -200,19 +207,21 @@ const union = (...lists: readonly (readonly string[])[]): string[] => [...new Se
 /**
  * Hợp policy theo thứ tự mặc định ∪ nhóm ∪ commit cấu hình (02 §8.2, §3.9): danh sách cấm hợp lại, cờ `tests` bật ở
  * một tầng là bật, `max_diff_lines` lấy giá trị nhỏ nhất. Tầng sau không bỏ được quy tắc của tầng trước.
- * `executables.allow` là ngoại lệ của `deny_new`: chỉ giữ mục có ở **mọi** tầng khai báo `allow`, nên tầng sau thu hẹp
- * được ngoại lệ nhưng không nới được.
+ * `executables.allow` là ngoại lệ của `deny_new`: chỉ giữ mục có ở **mọi** tầng có khai báo `allow` (kể cả `allow: []`),
+ * nên tầng sau thu hẹp được ngoại lệ nhưng không nới được. Hệ quả: tầng nào khai `allow` mà không chép lại ngoại lệ của
+ * mặc định (`scripts/**\/*.sh`) thì ngoại lệ đó mất. Cách hợp này đang chờ Owner xác nhận (plan F08 Q-F08-3).
  */
 export function mergePolicy(base: PolicyFile, ...adds: readonly PolicyFile[]): PolicyFile {
   const all = [base, ...adds];
   const limits = all.map((p) => p.max_diff_lines).filter((n): n is number => n !== undefined);
-  const allowLayers = all.map((p) => p.executables.allow).filter((a) => a.length > 0);
-  const allow = allowLayers.length === 0 ? [] : (allowLayers[0] ?? []).filter((g) => allowLayers.every((a) => a.includes(g)));
+  const allowLayers = all.map((p) => p.executables.allow).filter((a): a is string[] => a !== undefined);
+  const first = allowLayers[0];
+  const allow = first === undefined ? undefined : first.filter((g) => allowLayers.every((a) => a.includes(g)));
   return {
     schema: POLICY_SCHEMA,
     protected_paths: union(...all.map((p) => p.protected_paths)),
     runner_config: union(...all.map((p) => p.runner_config)),
-    executables: { deny_new: union(...all.map((p) => p.executables.deny_new)), allow },
+    executables: { deny_new: union(...all.map((p) => p.executables.deny_new)), ...(allow === undefined ? {} : { allow }) },
     tests: {
       forbid_new_skip: all.some((p) => p.tests.forbid_new_skip),
       forbid_test_count_drop: all.some((p) => p.tests.forbid_test_count_drop),

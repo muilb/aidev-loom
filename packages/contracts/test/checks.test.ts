@@ -88,6 +88,9 @@ describe('step check / policy (F08 §4, §6)', () => {
     const finding = { file: 'a.ts', line: 3, severity: 'major', message: 'x' };
     expect(CheckRunResultSchema.safeParse({ ...r, findings: Array.from({ length: 201 }, () => finding) }).success).toBe(false);
     expect(CheckRunResultSchema.safeParse({ ...r, findings: [{ ...finding, severity: 'high' }] }).success).toBe(false);
+    // 20 KB tính theo byte UTF-8: 7 000 chữ "ệ" (3 byte) vượt, 20 480 chữ ASCII vừa.
+    expect(CheckRunResultSchema.safeParse({ ...r, findings: [{ ...finding, message: 'ệ'.repeat(7000) }] }).success).toBe(false);
+    expect(CheckRunResultSchema.safeParse({ ...r, findings: [{ ...finding, message: 'a'.repeat(20 * 1024) }] }).success).toBe(true);
     expect(CheckStepOutputSchema.safeParse({ checkedSha: 'HEAD', results: [] }).success).toBe(false);
   });
 
@@ -125,7 +128,7 @@ describe('policy (aidev/policy@1, 02 §8)', () => {
       schema: 'aidev/policy@1',
       protected_paths: [],
       runner_config: [],
-      executables: { deny_new: [], allow: [] },
+      executables: { deny_new: [] },
       tests: { forbid_new_skip: false, forbid_test_count_drop: false },
     });
     expect(PolicyFileSchema.safeParse({ schema: 'aidev/policy@1', ignore: ['x'] }).success).toBe(false);
@@ -145,12 +148,14 @@ describe('policy (aidev/policy@1, 02 §8)', () => {
     expect(mergePolicy(p({}), p({})).max_diff_lines).toBeUndefined();
   });
 
-  it('mergePolicy: executables.allow chỉ thu hẹp, không nới (tầng sau thêm allow không mở ngoại lệ mới)', () => {
+  it('mergePolicy: executables.allow chỉ thu hẹp, không nới; vắng = không khai, [] = bỏ mọi ngoại lệ', () => {
     expect(mergePolicy(DEFAULT_POLICY, p({ executables: { deny_new: [], allow: ['**/*.ps1'] } })).executables).toEqual({
       deny_new: DEFAULT_POLICY.executables.deny_new,
       allow: [],
     });
     expect(mergePolicy(DEFAULT_POLICY, p({})).executables.allow).toEqual(['scripts/**/*.sh']);
+    expect(mergePolicy(DEFAULT_POLICY, p({ executables: { deny_new: [], allow: [] } })).executables.allow).toEqual([]);
+    expect(mergePolicy(p({}), p({})).executables).toEqual({ deny_new: [] });
     const both = p({ executables: { deny_new: ['**/*.py'], allow: ['scripts/**/*.sh', 'x/**'] } });
     expect(mergePolicy(DEFAULT_POLICY, both).executables).toEqual({ deny_new: [...DEFAULT_POLICY.executables.deny_new, '**/*.py'], allow: ['scripts/**/*.sh'] });
   });
