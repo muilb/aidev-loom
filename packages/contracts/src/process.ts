@@ -70,7 +70,15 @@ export type WorkspaceErrorReason =
   | 'push_rejected'
   | 'remote_mismatch'
   | 'lfs_push_failed'
-  | 'dirty_tree';
+  | 'dirty_tree'
+  /** Remote từ chối vì branch đã có commit khác; không bao giờ force (F10 R5). */
+  | 'non_fast_forward'
+  /** Branch ngoài `refs/heads/aidev/<user>/` của chính dev (F10 R7, R9). */
+  | 'namespace_violation'
+  /** Chưa từng fetch được `origin/<base>`; gợi ý chọn base local (F10 R1c). */
+  | 'fetch_failed'
+  /** `baseSha` không còn là tổ tiên HEAD: agent đã rebase / reset (F10 R4). */
+  | 'base_not_ancestor';
 
 export interface WorktreeAddRequest {
   /** Thư mục repo chính (hoặc một worktree bất kỳ của nó). */
@@ -91,7 +99,7 @@ export interface PushCheckedRequest {
   remote: string;
   /** Commit đã qua check/policy (INV-06). HEAD của worktree phải bằng sha này. */
   checkedSha: string;
-  /** Tên branch đích, không có tiền tố `refs/heads/`. */
+  /** Tên branch đích, không có tiền tố `refs/heads/`; Phase 2 chỉ nhận `aidev/<user>/…` của chính dev (F10 R7). */
   branch: string;
   /** Repo có LFS → `git lfs push <remote> <sha>` trước khi push ref. */
   lfs: boolean;
