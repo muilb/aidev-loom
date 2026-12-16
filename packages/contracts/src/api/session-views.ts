@@ -4,6 +4,7 @@ import { AgentEventSchema, IsolationLevelSchema } from '../agent.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
 import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { MemoryUsageTotalsSchema } from '../memory.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
 
 const count = z.number().int().nonnegative();
@@ -25,6 +26,8 @@ export const SessionUsageSchema = z.strictObject({
   cacheReadTokens: count,
   cacheWriteTokens: count,
   costUsd: z.number().nonnegative().optional(),
+  /** Chi phí memory tách riêng (F15 R47); `*Est` là ước lượng, không cộng vào `tokens`. */
+  memory: MemoryUsageTotalsSchema.optional(),
 });
 export type SessionUsage = z.infer<typeof SessionUsageSchema>;
 
