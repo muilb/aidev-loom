@@ -6,6 +6,8 @@ import { DecisionBudgetSchema, DecisionUsageTotalsSchema } from '../decide.ts';
 import { MemoryUsageTotalsSchema } from '../memory.ts';
 import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
 import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { AidevBranchSchema, BaseBranchSchema } from '../workspace.ts';
+import { CommitShaSchema } from './trust.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
 
 const count = z.number().int().nonnegative();
@@ -58,6 +60,42 @@ export const WorkflowRefSchema = z.strictObject({
 
 export const SessionTitleSchema = z.string().trim().min(1).max(200);
 
+/** `app_quit` = "Dừng ở ranh giới bước rồi thoát" (F16 R18). Cột `sessions.pause_reason` (migration 003). */
+export const PAUSE_REASONS = ['user', 'app_quit'] as const;
+export const PauseReasonSchema = z.enum(PAUSE_REASONS);
+export type PauseReason = z.infer<typeof PauseReasonSchema>;
+
+/** Số file xung đột trả kèm ở header (đủ cho tooltip); danh sách đầy đủ ở `session.diff` / F10. */
+export const SESSION_GIT_CONFLICTS_SHOWN = 5;
+
+/**
+ * Khối git ở header session (F03 R1c, F10 §6): branch `aidev/…`, base đã chốt lúc tạo, "base có thể cũ" (`stale`),
+ * base đã tiến / xung đột (R5b) và PR / lần đẩy gần nhất. Engine dựng từ `sessions.workspace_json`; UI hiển thị nguyên văn.
+ */
+export const SessionGitViewSchema = z.strictObject({
+  branch: AidevBranchSchema,
+  baseBranch: BaseBranchSchema,
+  baseRef: z.string().min(1).max(263),
+  baseSha: CommitShaSchema,
+  /** Lần fetch base thành công gần nhất; null khi base local. */
+  fetchedAt: TimestampSchema.nullable(),
+  stale: z.boolean(),
+  baseStatus: z
+    .strictObject({
+      aheadBy: z.number().int().positive(),
+      conflicts: z.array(z.string().min(1).max(1000)).max(SESSION_GIT_CONFLICTS_SHOWN),
+      moreConflicts: count,
+    })
+    .nullable(),
+  /**
+   * Chỉ `https://` (để UI mở được bằng trình duyệt). URL PR / compare khác scheme (ví dụ remote `http://` nội bộ, F10)
+   * → engine (T-03-08) trả `null` thay vì làm hỏng cả `session.get`; UI khi đó hiện text từ event `pr_created`.
+   */
+  prUrl: z.url({ protocol: /^https$/ }).max(2000).nullable(),
+  pushedSha: CommitShaSchema.nullable(),
+});
+export type SessionGitView = z.infer<typeof SessionGitViewSchema>;
+
 /** `session.get` (F03 §6) — một session đầy đủ cho header + điều khiển. */
 export const SessionDetailSchema = z.strictObject({
   id: IdSchema,
@@ -85,6 +123,12 @@ export const SessionDetailSchema = z.strictObject({
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
   endedAt: TimestampSchema.nullable(),
+  /**
+   * Phase 2 (T-03-05): lý do `paused` (null khi không `paused`) và khối git (null khi session không có workspace).
+   * Tuỳ chọn để engine Phase 1 và fake chưa điền vẫn hợp lệ; vắng = chưa biết, UI ẩn phần đó.
+   */
+  pauseReason: PauseReasonSchema.nullable().optional(),
+  git: SessionGitViewSchema.nullable().optional(),
 });
 export type SessionDetail = z.infer<typeof SessionDetailSchema>;
 
