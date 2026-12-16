@@ -2,6 +2,7 @@
 import { AgentStepSchema, type AgentChoice, type AgentStep } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
+import { NO_GATEWAYS } from './helpers/gateways.ts';
 import { agentStep, failReason, runTurnWithRetry, type AgentStepConfig } from '../src/index.ts';
 
 const AGENT: AgentChoice = { provider: 'claude', model: 'sonnet' };
@@ -23,6 +24,7 @@ function ctx(step: AgentStep, results: AgentTurnResult[], o: { abortOnSleep?: nu
   const rateLimited: { agent: AgentChoice; waitMs: number }[] = [];
   const ac = new AbortController();
   const c: StepContext<AgentStepConfig> = {
+    ...NO_GATEWAYS,
     config: step.with,
     step,
     session: { id: 'S', seq: 1, title: 't', request: 'r', params: {}, iteration: 1, projectId: null },

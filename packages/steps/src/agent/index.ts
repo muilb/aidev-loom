@@ -45,7 +45,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   const loop = ctx.step.loop === 'input';
   // Lượt của người dùng = có tin nhắn đang chờ (kể cả khi lượt đầu đã bị Dừng trước khi xong, F04 R5).
   const userTurn = loop && ctx.turn.input !== null;
-  if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', message: 'prompt_file chưa hỗ trợ ở Phase 1' };
+  if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: 'prompt_file chưa hỗ trợ ở Phase 1' };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
   const res = await runTurnWithRetry(ctx, {
     role: cfg.role,
@@ -58,7 +58,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     continueSession: loop,
     ...(loop ? { userText: prompt } : {}),
   });
-  if (!res.ok) return { status: 'failed', reason: failReason(res.code), message: res.message };
+  if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
   return {
     status: 'passed',
     output: { finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged: [], ...(res.structured !== undefined ? { structured: res.structured } : {}) },

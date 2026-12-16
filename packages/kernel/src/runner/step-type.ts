@@ -1,7 +1,13 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, Effort, Params, StepRunReason, ToolProfile, WorkflowStep,
+  AgentChoice, AgentErrorCode, Effort, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep,
+} from '@aidev/contracts';
+
+/** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */
+export type {
+  ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome, StepContextPorts, StepGatewayAt, StepGateways,
+  StepResult, WorkspaceHandle,
 } from '@aidev/contracts';
 /** Project của session (cùng hình dạng `ProjectInfo` của session/runtime.ts). */
 export interface StepProject {
@@ -56,7 +62,7 @@ export interface StepSession {
   projectId: string | null;
 }
 
-export interface StepContext<C = unknown> {
+export interface StepContext<C = unknown> extends StepContextPorts {
   /** `with` đã render template (02 §3.5). */
   config: C;
   step: WorkflowStep;
@@ -73,11 +79,6 @@ export interface StepContext<C = unknown> {
   /** Chờ có huỷ (thử lại, rate limit) — test thay bằng đồng hồ giả. */
   sleep(ms: number, signal: AbortSignal): Promise<void>;
 }
-
-export type StepResult<O = unknown> =
-  | { status: 'passed'; output: O }
-  | { status: 'failed'; reason: StepRunReason; message?: string; output?: Partial<O> }
-  | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 
 export interface StepType<C = unknown, O = unknown> {
   id: string;
