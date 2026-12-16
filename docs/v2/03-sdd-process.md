@@ -109,13 +109,13 @@ Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "fl
 ### 5.1 Bộ CI theo nhánh đích
 
 Cổng §5 vẫn đủ trước khi code vào `main`. PR vào nhánh sóng (`int/**`, §11.7) bỏ E2E đóng gói; E2E chạy ở PR gom.
-Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; không đọc được diff thì chạy đủ.
+Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; không đọc được diff, hoặc job `scope` lỗi, thì chạy đủ.
 
 | Sự kiện | Job chạy | Bỏ qua |
 |---|---|---|
 | PR hoặc push vào `main`, có file ngoài tài liệu | `gates-light` (ubuntu), `gates` (windows-latest), `e2e packaged` (windows-latest), `risk-level`, `shadow` | — |
 | PR hoặc push vào nhánh sóng `int/**`, có file ngoài tài liệu | `gates-light`, `gates` (windows-latest), `risk-level` (PR) | `e2e`, `shadow` |
-| PR hoặc push chỉ `docs/**` và `*.md` (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates` Windows, `e2e` |
+| PR hoặc push chỉ `docs/**` và `*.md` ở gốc repo (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates` Windows, `e2e` |
 | Chạy tay `e2e.yml` (`workflow_dispatch`) trên nhánh bất kỳ | `e2e packaged` | — |
 
 `gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret.
@@ -256,8 +256,12 @@ int/p2-2a   ●──A──B──C──U1──●──D──────�
   tái hiện trên Windows giao agent local (kế hoạch Phase 2 §10.3). Không merge PR gom khi còn đỏ (§5).
 - **Task đổi E2E vào nhánh sóng** (ví dụ E2E `implement` ở làn 2, đổi màn có ảnh chuẩn): PR vào nhánh sóng không chạy E2E,
   nên thread của task chạy tay `e2e.yml` trên branch của task và ghi kết quả vào PR trước khi xin review.
-- **Xong sóng:** sau PR gom cuối, Owner xoá nhánh sóng.
+- **Xong sóng:** sau PR gom cuối, Owner xoá nhánh sóng (ruleset chặn xoá, nên Owner dùng quyền bypass hoặc gỡ nhánh khỏi ruleset).
 
-Cài đặt GitHub do Owner đặt (thread không đổi được): ruleset cho `int/**` yêu cầu check `gates-light (ubuntu-latest)` và
-`gates (windows-latest)`, không yêu cầu review, chặn force push và xoá nhánh; repo cho phép merge commit. Branch protection của `main` giữ các
-check bắt buộc hiện có (tên job không đổi).
+Cài đặt GitHub do Owner đặt (thread không đổi được), xong trước khi tạo nhánh sóng đầu tiên:
+- Ruleset cho `int/**`: yêu cầu check `gates-light (ubuntu-latest)` và `gates (windows-latest)`, không yêu cầu review,
+  chặn force push và chặn xoá nhánh. Chặn xoá là bắt buộc: repo bật tự xoá nhánh sau merge, nên không có nó thì merge
+  PR gom đầu tiên sẽ xoá nhánh sóng.
+- Branch protection của `main`: giữ các check bắt buộc hiện có và thêm `gates-light (ubuntu-latest)`. PR chỉ sửa tài liệu
+  bỏ qua `gates` và `e2e`, nên `gates-light` (truy vết, quét secret, i18n) là cổng duy nhất còn chặn chúng.
+- Merge commit: repo đã cho phép sẵn, không cần đổi.

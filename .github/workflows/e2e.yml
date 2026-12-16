@@ -54,7 +54,8 @@ jobs:
   e2e-packaged:
     name: e2e packaged (windows-latest)
     needs: scope
-    if: needs.scope.outputs.e2e == 'true'
+    # Chạy trừ khi scope nói rõ 'false': scope lỗi thì output rỗng và job vẫn chạy (job bỏ qua được tính là đạt).
+    if: ${{ !cancelled() && needs.scope.outputs.e2e != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

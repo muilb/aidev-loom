@@ -4,7 +4,8 @@
 #   gates_windows 'true' → chạy `gates (windows-latest)` (unit + coverage chỉ chạy được trên Windows: app chỉ cho Windows,
 #                 nhiều test gọi git / đường dẫn kiểu Windows). false khi mọi file đổi là tài liệu.
 #   e2e           'true' → chạy `e2e packaged`. Như gates_windows, thêm: đích nhánh sóng int/** → false.
-#   docs_only     'true' → mọi file đổi nằm dưới docs/ hoặc là *.md.
+#   docs_only     'true' → mọi file đổi nằm dưới docs/ hoặc là *.md ở gốc repo (không tính .md trong thư mục khác,
+#                 như .approver/*.md hay workflows/README.md đóng gói vào app).
 # workflow_dispatch, đích lạ hoặc không đọc được diff: chọn phía an toàn (chạy đủ).
 # Diff dùng --no-renames: đổi tên src/a.ts → docs/a.md tính cả hai đường dẫn, nên không thành PR chỉ sửa tài liệu.
 name: ci-scope
@@ -52,7 +53,7 @@ runs:
 
         docs_only=false
         if [ "$ok" = true ] && [ -n "$files" ]; then
-          if ! printf '%s\n' "$files" | grep -Ev '^docs/|\.md$' >/dev/null; then docs_only=true; fi
+          if ! printf '%s\n' "$files" | grep -Ev '^docs/|^[^/]+\.md$' >/dev/null; then docs_only=true; fi
         fi
 
         gates_windows=true

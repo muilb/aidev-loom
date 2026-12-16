@@ -64,7 +64,8 @@ jobs:
   gates:
     name: gates (windows-latest)
     needs: scope
-    if: needs.scope.outputs.gates_windows == 'true'
+    # Chạy trừ khi scope nói rõ 'false': scope lỗi thì output rỗng và job vẫn chạy (job bỏ qua được tính là đạt).
+    if: ${{ !cancelled() && needs.scope.outputs.gates_windows != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
