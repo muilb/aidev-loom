@@ -141,9 +141,9 @@ type DoneEvent = { type: 'done'; sdkSessionId: string; finalText: string; struct
   `memory_proposals`, `memory_commits`, `personal_memory`, `memory_eval_runs` và mọi index 02 §10.1. Bảng cũ:
   `workflow_snapshots`: đổi tên `memory_tree_hash` (001) → `memory_versions_json`, giữ `memory_config_json` (001), để
   schema đúng 02 §10.1 (plan F15 cũng ghi đổi tên); `sessions` thêm `workspace_json` (F10) và
-  `pause_reason` (F03 R1 / F16 R18, `'user' | 'app_quit' | null`; phiên spec ghi thêm vào 02 §10.1). `step_runs` đã có
+  `pause_reason` (F03 R1 / F16 R18, `'user' | 'app_quit' | null`; đã có ở 02 §10.1). `step_runs` đã có
   `head_before`, `head_after`, `checked_sha` (001); `agent_turns` đã có chi phí và `compactions` (002). Index
-  `memory_usage(scope, entry_id, …)` của 02 §10.1 ghi cột `entry_id` không có trong bảng (bảng có `unit_id`) — Q8-F06-8.
+  `memory_usage(scope, unit_id, created_at)` theo 02 §10.1 (đã sửa từ `entry_id`; Q8-F06-8 đã đóng).
 - Snapshot (02 §3.10) tách thành T-06-45, không chờ worktree; resume / recover (T-06-13) chạy theo snapshot đã lưu.
   Fixture Claude thật do T-06-29 (`local`) ghi và làm sạch, test replay do T-06-46 (`duet`) viết (kế hoạch §10.2).
 - Không tạo migration riêng cho F06. Đầu ra `structured`, `filesChanged`, `contextTokens` của bước nằm trong
@@ -243,9 +243,9 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
 - **Q7-F06-7 — `task_budget` (R12, §4.1).** Không có trong danh sách Phase 2 của §4 và không có AC; option SDK còn alpha.
   Phase 2 có thêm trường vào schema `with` không (schema `.strict()` nên workflow có trường này sẽ lỗi validate)?
   Đề xuất: chưa thêm.
-- **Q8-F06-8 — Index `memory_usage(scope, entry_id, created_at)`** của 02 §10.1 trỏ cột `entry_id`, bảng có `unit_id`. Phiên
-  spec sửa 02 trước khi T-06-08 viết migration (đề xuất đổi thành `unit_id`). Cột `sessions.pause_reason` (F03) cũng cần
-  thêm vào 02 §10.1.
+- **Q8-F06-8 (đã đóng) — Index `memory_usage(scope, entry_id, created_at)`** của 02 §10.1 trỏ cột `entry_id`, bảng có
+  `unit_id`. Đã sửa: 02 §10.1 dùng `memory_usage(scope, unit_id, created_at)` và có cột `sessions.pause_reason` (dòng
+  trạng thái của 02, Owner duyệt khi merge PR #152). T-06-08 không còn chờ câu này.
 - **Q10-F06-10 — 02 còn ghi vòng đời finding "do kernel quản lý"** (§3.7, §10.3), trong khi ADR-014 §2 dời sang
   `service-review` (T-06-12; lõi giữ `applyHuman`). Việc của phiên spec: sửa câu đó trong 02 (cùng đợt sửa Decider ở
   Q1-F14-4).
