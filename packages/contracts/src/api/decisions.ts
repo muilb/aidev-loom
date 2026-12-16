@@ -78,7 +78,7 @@ export const DecisionListItemSchema = z.strictObject({
   sessionId: IdSchema.nullable(),
   stepRunId: IdSchema.nullable(),
   point: DecisionPointSchema,
-  label: z.string().max(40).nullable(),
+  label: z.string().max(255).nullable(),
   probability: prob.nullable(),
   threshold: prob.nullable(),
   source: DecisionSourceSchema,
@@ -131,7 +131,7 @@ export const DecisionTestOutputSchema = z.discriminatedUnion('status', [
     score: z.number().nullable(),
     outcome: z.enum(['accept', 'uncertain']),
     /** Nhãn khi `accept`. */
-    label: z.string().max(40).nullable(),
+    label: z.string().max(255).nullable(),
     latencyMs: z.number().int().nonnegative(),
     usage: z.strictObject({ inputTokens: z.number().int().nonnegative(), outputTokens: z.number().int().nonnegative() }),
     truncated: z.boolean(),
