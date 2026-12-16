@@ -6,6 +6,7 @@ import { CommitShaSchema } from './api/trust.ts';
 import { IdSchema, TimestampSchema } from './common.ts';
 import { DECIDE_LIMITS, DecisionLabelSchema, DecisionPointSchema } from './decide.ts';
 import { StepIdSchema } from './workflow.ts';
+import { BaseStatusSchema } from './workspace.ts';
 
 /** Loại việc chờ người (F16 R6) — cũng là `approvals.kind`. */
 export const APPROVAL_KINDS = ['plan', 'changes', 'policy_override', 'input', 'decision', 'memory_proposal'] as const;
@@ -167,7 +168,7 @@ export const ReviewApprovalPayloadSchema = z.strictObject({
   /** Commit mà thẻ cho xem (diff `base..headSha`); null = chưa có workspace. */
   headSha: CommitShaSchema.nullable(),
   /** R13 / F10 R5b: base đã tiến; null = không có `diff` hoặc base chưa tiến. */
-  baseStatus: z.strictObject({ aheadBy: z.number().int().positive(), conflicts: z.array(z.string().min(1).max(1000)).max(500) }).nullable(),
+  baseStatus: BaseStatusSchema.nullable(),
   /** R10: điểm `approval.scope_drift` (chỉ hiển thị); null = Jev tắt / không có `diff` / lỗi. */
   scopeDrift: z.strictObject({ decisionId: IdSchema, probability: prob }).nullable(),
 });
