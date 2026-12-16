@@ -1,7 +1,11 @@
 // Migration 002 (02 §10.1, spec đợt 14): `agent_turns.cost_usd_estimate` REAL NULL + `compactions` INTEGER NOT NULL DEFAULT 0.
 import { afterEach, describe, expect, it } from 'vitest';
-import { LATEST_SCHEMA_VERSION, openStore, schemaVersion, type Db } from '../src/index.ts';
+import { openStore, schemaVersion, type Db } from '../src/index.ts';
 import { migration001 } from '../src/migrations/001_phase1.ts';
+import { migration002 } from '../src/migrations/002_agent_turns_cost.ts';
+
+/** Dừng ở version 2 (migration 003 có test riêng, schema003.test.ts). */
+const V2 = [migration001, migration002];
 import { tempDbPath } from './helpers.ts';
 
 const cleanups: (() => void)[] = [];
@@ -39,8 +43,7 @@ function seedTurn(db: Db): void {
 
 describe('migration 002 — agent_turns: cost_usd_estimate, compactions (02 §10.1)', () => {
   it('DB rỗng → version 2; hai cột mới đúng kiểu: cost REAL cho phép NULL, compactions INTEGER NOT NULL DEFAULT 0', () => {
-    const db = open(tempFile());
-    expect(LATEST_SCHEMA_VERSION).toBe(2);
+    const db = open(tempFile(), V2);
     expect(schemaVersion(db)).toBe(2);
     const byName = Object.fromEntries(cols(db).map((c) => [c.name, c]));
     expect(byName.cost_usd_estimate).toMatchObject({ type: 'REAL', notnull: 0, dflt_value: null });
@@ -52,7 +55,7 @@ describe('migration 002 — agent_turns: cost_usd_estimate, compactions (02 §10
     const v1 = openStore(file, [migration001]);
     seedTurn(v1);
     v1.close();
-    const db = open(file);
+    const db = open(file, V2);
     expect(schemaVersion(db)).toBe(2);
     expect(db.prepare("SELECT input_tokens, cost_usd_estimate, compactions FROM agent_turns WHERE id = 't1'").get()).toEqual({
       input_tokens: 10, cost_usd_estimate: null, compactions: 0,

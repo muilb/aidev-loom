@@ -1,6 +1,6 @@
 // Runner tối thiểu (F04 plan §1): chạy tuần tự các bước theo snapshot (INV-04). Bước `loop: input` (chat):
 // mỗi lượt xong → session `waiting(input)` (nhả slot, F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
-import type { AgentStep, SessionFailReason, StepRunReason } from '@aidev/contracts';
+import type { SessionFailReason, StepRunReason, WorkflowStep } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
@@ -81,7 +81,7 @@ function templateRoot(rt: KernelRuntime, row: SessionRow): Record<string, unknow
 }
 
 /** Step run đang mở của bước, hoặc step run mới (`start` / `resume`). Chat sau resume giữ hội thoại của step run trước. */
-function openStepRun(services: KernelServices, row: SessionRow, step: AgentStep): StepRunRow {
+function openStepRun(services: KernelServices, row: SessionRow, step: WorkflowStep): StepRunRow {
   const prev = latestStepRun(services.db, row.id, step.id);
   if (prev?.state === 'running') return prev;
   return services.events.transact((emit) => startStepRun(services, emit, {
@@ -90,7 +90,7 @@ function openStepRun(services: KernelServices, row: SessionRow, step: AgentStep)
   }));
 }
 
-function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: AgentStep, sr: StepRunRow, config: unknown, a: Active): StepContext {
+function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active): StepContext {
   const { services, rt } = d;
   const chat = step.loop === 'input' ? chatState(sr) : null;
   const project = row.projectId ? (rt.projects.get(row.projectId) ?? null) : null;
@@ -127,7 +127,7 @@ function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: S
 }
 
 /** Bước thường: trả `true` nếu chạy tiếp bước kế. */
-function settleStep(services: KernelServices, emit: Emit, row: SessionRow, step: AgentStep, sr: StepRunRow, result: StepResult, type: StepType): boolean {
+function settleStep(services: KernelServices, emit: Emit, row: SessionRow, step: WorkflowStep, sr: StepRunRow, result: StepResult, type: StepType): boolean {
   if (result.status === 'passed') {
     finishStepRun(services, emit, sr, 'passed', { output: result.output });
     const steps = readSnapshot(services.db, row.snapshot).workflow.steps;
@@ -151,7 +151,7 @@ function settleStep(services: KernelServices, emit: Emit, row: SessionRow, step:
 }
 
 /** Một bước: trả `true` nếu runner nên chạy tiếp bước kế. */
-async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: AgentStep, a: Active): Promise<boolean> {
+async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, a: Active): Promise<boolean> {
   const { services, rt } = d;
   const type = rt.steps.get(step.uses);
   if (!type) {
