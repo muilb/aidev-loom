@@ -21,6 +21,10 @@
 > **Sửa đổi 2026-12-16** (Owner yêu cầu trong chat Claude Duet): §1 ghi P1-2 xong (Owner chấp nhận demo 2026-12-15);
 > §10.1, §10.2, §10.3 bỏ việc `local` tải và commit ảnh chuẩn E2E, vì Owner chốt 2026-12-15 thread Duet của chính task đổi
 > màn tự sinh, xem và commit ảnh chuẩn vào cùng PR (F01 plan §9). Sửa đổi có hiệu lực khi Owner merge PR #155.
+>
+> **Sửa đổi 2026-12-16 (2)** (Owner yêu cầu trong chat với agent local): §1 ghi P1-3 xong và M-P1 đạt; §2 ghi G2, G3, G4
+> đạt (Owner chốt phạm vi Phase 2 ở buổi review phase ngày 2026-12-16, kết quả ở
+> [phase-review](../phase1/phase-review.md)). Sửa đổi có hiệu lực khi Owner merge PR #156.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14; riêng số dòng của lõi và package dịch vụ ở §2, §5 đo trên nhánh tách
 `kernel` (PR #151), 2026-12-15.
@@ -34,9 +38,9 @@ strict (T-16-15). Còn ba việc ở làn 2 của kế hoạch Phase 1:
 |---|---|---|---|
 | P1-1 | Người dùng tiếng Nhật duyệt `docs/glossary.md` (F12 §8) | Owner tự duyệt (Q1) | **Xong 2026-12-15**: `docs/glossary.md` ghi `approved`; sai sót sửa sau |
 | P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (Q2), cùng agent local (§10) | **Xong 2026-12-15**: Owner chấp nhận đạt cả 4 tiêu chí thoát theo [checklist demo](../phase1/demo-checklist.md); kết quả ở [trial-findings](../phase1/trial-findings.md#demo-p1-2-ngày-2026-12-15-đạt) (PR #153). Ghi nhận B4 sửa ở T-01-11 (F01), B5 chấp nhận cho Phase 1 |
-| P1-3 | Buổi review phase (README §6.3, 03 §6) | Owner | Xem chỉ số sức khỏe, chốt danh sách feature Phase 2 (đóng băng phạm vi) |
+| P1-3 | Buổi review phase (README §6.3, 03 §6) | Owner | **Xong 2026-12-16**: Owner xem chỉ số sức khỏe và chốt danh sách feature Phase 2 (đóng băng phạm vi); kết quả ở [phase-review](../phase1/phase-review.md) |
 
-**M-P1 (thoát Phase 1)** = P1-1, P1-2, P1-3 xong (P1-1, P1-2 xong 2026-12-15; còn P1-3). Hai việc UI còn lại của B1 trong trial-findings (menu Đổi tên / Lưu trữ ở
+**M-P1 (thoát Phase 1)** = P1-1, P1-2, P1-3 xong. **Đạt 2026-12-16** (P1-1, P1-2 xong 2026-12-15; P1-3 xong 2026-12-16). Hai việc UI còn lại của B1 trong trial-findings (menu Đổi tên / Lưu trữ ở
 danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riêng, không phải tiêu chí thoát.
 
 ## 2. Cổng trước khi viết code Phase 2
@@ -46,7 +50,7 @@ danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riên
 | G1 | ADR-013 tách `kernel` thành lõi `@aidev/kernel` + package dịch vụ `@aidev/service-*` (`settings`, `project`, `agents`, `workflow-catalog`, `diagnostics`, `views`, sau này `memory`), trần LOC lõi 4 000 và từng package. **Đạt:** accepted 2026-12-15 (PR #143); ADR-014 thay trần lõi bằng 6 000 cố định và thêm 4 package dịch vụ | Phiên spec soạn, Owner duyệt | ADR-012 §Quyết định 2, README §5, 01 §3.2 |
 | G2 | PR thực hiện việc tách merge (task đầu tiên của Phase 2): PR #151, merge cùng PR tài liệu #146 | Luồng N-a (§6) | ADR-012, ADR-013 §Các bước chuyển |
 | G3 | `plan.md` + `tasks.md` Phase 2: tạo mới cho F05, F08, F09, F10, F13, F14, F15; thêm phần Phase 2 cho F01, F02, F03, F04, F06, F12, F16; dòng "Theo phase" cho F05 và chia lại AC "Phase 2–3" của F12 (Q5); mỗi task ghi cột **Môi trường** (§10.2) | Phiên spec soạn, Owner duyệt plan chạm kernel / contracts hoặc package dịch vụ mức 2 | 03 §3 bước 3–4 |
-| G4 | Phạm vi Phase 2 chốt ở buổi review phase (P1-3): một phase chạy theo sóng (Q3); ngoại lệ WIP như Phase 1, các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 (Q4) | Owner | 03 §6 |
+| G4 | Phạm vi Phase 2 chốt ở buổi review phase (P1-3): một phase chạy theo sóng (Q3); ngoại lệ WIP như Phase 1, các feature Phase 2 tính một mục WIP, ghi change request 1/3 của Phase 2 (Q4). **Đạt:** Owner chốt 2026-12-16 ([phase-review](../phase1/phase-review.md)); ngoại lệ WIP của Phase 2 chưa ghi vào 03 §6 (việc của phiên spec) | Owner | 03 §6 |
 
 LOC `kernel` trước khi tách là **5 490** / 6 000 (ADR-012, đo bằng `measure()` của `size-check` ở `26a4671`), nên G1–G2 là
 điều kiện cứng: code Phase 2 (decider, approval, phần runner cho check / git) không vừa trong trần đó. Sau khi tách (ADR-013),
@@ -55,6 +59,9 @@ lõi còn khoảng **3 446** dòng (đo trên nhánh tách của luồng N-a, AD
 (`decisions`, `audit`, `review`, `config`); lõi cuối Phase 2 dự kiến khoảng **5 100**.
 
 G1 và G3 chạy song song với §1. G2 cần G1 được duyệt.
+
+**G1 – G4 đều đạt (2026-12-16):** G2 khi PR #151 và #146 merge ngày 2026-12-15; G3 khi PR #148 và #147 merge ngày
+2026-12-15; G4 ở buổi review phase ngày 2026-12-16. Làn 0 (§6) bắt đầu được.
 
 ## 3. Mục tiêu và tiêu chí thoát Phase 2
 
