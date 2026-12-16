@@ -39,8 +39,9 @@ export const EXPECTED_CODE: Record<HttpCase, DecisionErrorCode> = {
   500: 'transient',
 };
 
+/** F14 R8, E4: `rate_limited`, `overloaded`, `transient` được thử lại trong provider. */
 export function isRetryableCase(c: HttpCase): boolean {
-  return c === 429 || c === 529;
+  return c === 429 || c === 529 || c === 500;
 }
 
 export interface ResolveCase {

@@ -7,7 +7,9 @@ export const PACKAGE_NAME = '@aidev/adapter-store';
 
 export { BUSY_TIMEOUT_MS, MEMORY_DB, StoreOpenError, openDb } from './db.ts';
 export type { Db, DbStatement } from './db.ts';
-export { SchemaMetaError, SchemaTooNewError, assertMigrations, migrate, schemaVersion } from './migrate.ts';
+export {
+  SchemaMetaError, SchemaTooNewError, SqliteTooOldError, assertMigrations, compareVersions, migrate, schemaVersion,
+} from './migrate.ts';
 export type { MigrateResult, Migration } from './migrate.ts';
 export { MIGRATIONS } from './migrations/index.ts';
 
