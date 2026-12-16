@@ -1,6 +1,15 @@
 // Dữ liệu giả của provider / agent (F12 R5–R7, R10; 01 §3.3) trên engine giả. Engine thật: luồng B (T-12-04, T-12-05).
 // Phase 1 chỉ có Claude; provider `codex` giả (`write: false`) chỉ dùng trong test lọc implementer (AC-12-10).
-import type { AgentResolution, AgentRole, ApiName, ApiOutput, ApiParsedInput, ProviderStatus } from '@aidev/contracts';
+import {
+  BUILTIN_SENSITIVE_PATTERNS,
+  DEFAULT_POLICY,
+  type AgentResolution,
+  type AgentRole,
+  type ApiName,
+  type ApiOutput,
+  type ApiParsedInput,
+  type ProviderStatus,
+} from '@aidev/contracts';
 
 /** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
 type FakeHandlers = { [N in ApiName]: (input: ApiParsedInput<N>) => ApiOutput<N> };
@@ -58,7 +67,7 @@ export function createFakeAgents(opts: FakeAgentsOptions = {}): FakeAgentsStore 
     handlers: {
       'providers.status': () => ({ items: providers }),
       'agents.resolve': () => ({ roles: resolutions }),
-      'isolation.status': () => ({ level: 'A', supported: ['A'] }),
+      'isolation.status': () => ({ level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] }),
       'agent.testModel': ({ provider, model: m }) => {
         testCalls.push({ provider, model: m });
         const known = providers.some((p) => p.manifest.id === provider && p.models.some((x) => x.id === m || x.alias === m));
