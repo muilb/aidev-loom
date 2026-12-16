@@ -204,6 +204,28 @@ const AnswerSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('score'), score: z.number(), probabilities: z.record(z.string().max(4), prob), confidence: prob }),
 ]);
 
+/**
+ * Câu hỏi đúng dạng gửi tới provider (`Question` của 02 §5b): `choice` 1–255 phương án (đã thêm `other`, R6; nhãn
+ * built-in như `update:<id>` của `memory.same`), `score` 2–10 mức. Khác `DecideQuestionSchema` (dạng tác giả workflow viết).
+ */
+export const ProviderQuestionSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('noul'),
+    instructions,
+    criteria: z.strictObject({ true: z.string().max(2000), false: z.string().max(2000) }).optional(),
+  }),
+  z.strictObject({
+    type: z.literal('choice'),
+    instructions,
+    criteria: z
+      .record(z.string().min(1).max(255), z.string().max(2000).nullable())
+      .refine((c) => Object.keys(c).length >= 1 && Object.keys(c).length <= 255, { message: 'choice_criteria_count' }),
+  }),
+  z.strictObject({ type: z.literal('score'), instructions, criteria: z.array(z.string().min(1).max(2000)).min(2).max(10) }),
+]);
+const _providerQuestionMatches: z.ZodType<Question> = ProviderQuestionSchema;
+void _providerQuestionMatches;
+
 /** Lỗi provider trong bản ghi: không bao giờ có body (R8, ADR-010). */
 export const DecisionRecordErrorSchema = z.strictObject({
   code: z.enum(DECISION_ERROR_CODES),
@@ -224,8 +246,8 @@ export const DecisionRecordSchema = z.strictObject({
   point: DecisionPointSchema,
   questionKey: z.string().min(1).max(100),
   questionHash: sha256,
-  /** Câu hỏi đã gửi đi (sau khi xáo phương án theo `optionSeed`), cột `question_json` (02 §10.1). */
-  question: DecideQuestionSchema,
+  /** Câu hỏi đã gửi tới provider (sau khi xáo phương án theo `optionSeed`, có `other`), cột `question_json` (02 §10.1). */
+  question: ProviderQuestionSchema,
   stateHash: sha256,
   /** `sessions/<id>/decisions/<decisionId>.json`; null khi không gửi state (tắt Jev, ngân sách, `human`, `default`). */
   statePath: z.string().max(260).nullable(),
@@ -236,7 +258,8 @@ export const DecisionRecordSchema = z.strictObject({
   model: z.string().max(200).nullable(),
   optionSeed: z.number().int().nullable(),
   answer: AnswerSchema.nullable(),
-  label: z.string().max(40).nullable(),
+  /** Nhãn đã chọn: nhãn step `decide` hay nhãn built-in (`update:<id>`, F14 §4.4). */
+  label: z.string().max(255).nullable(),
   probability: prob.nullable(),
   confidence: prob.nullable(),
   threshold: prob.nullable(),
@@ -255,7 +278,7 @@ export type DecisionRecord = z.infer<typeof DecisionRecordSchema>;
 export const DecisionMadePayloadSchema = z.strictObject({
   decisionId: IdSchema,
   point: DecisionPointSchema,
-  label: z.string().max(40),
+  label: z.string().max(255),
   probability: prob.nullable(),
   threshold: prob.nullable(),
   source: DecisionSourceSchema,

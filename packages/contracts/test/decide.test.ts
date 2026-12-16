@@ -14,6 +14,7 @@ import {
   DecisionMadePayloadSchema,
   DecisionPointSchema,
   DecisionRecordSchema,
+  ProviderQuestionSchema,
   DecisionsAppSettingsSchema,
   DecisionTestInputSchema,
   DecisionTestOutputSchema,
@@ -118,7 +119,7 @@ describe('validate §3.8: when tham chiếu nhãn decide (F14 R17)', () => {
 describe('bản ghi decisions + event (02 §10.1, F13 R1, INV-16)', () => {
   const rec = {
     id: ID, sessionId: ID, stepRunId: ID, point: 'step:triage', questionKey: 'q', questionHash: 'a'.repeat(64), stateHash: 'b'.repeat(64),
-    question: { type: 'choice', instructions: 'Loại task?', options: { feature: 'Tính năng', bugfix: 'Sửa lỗi' } },
+    question: { type: 'choice', instructions: 'Loại task?', criteria: { bugfix: 'Sửa lỗi', other: null, feature: 'Tính năng' } },
     statePath: `sessions/${ID}/decisions/${ID}.json`, truncated: false, provider: 'jev', profile: 'typesafe', model: 'jev-1.14.0',
     optionSeed: 42, answer: { type: 'choice', choice: 'feature', probabilities: { feature: 0.86, other: 0.14 }, confidence: 0.86 },
     label: 'feature', probability: 0.86, confidence: 0.86, threshold: 0.85, source: 'jev', cause: null, error: null, latencyMs: 400,
@@ -131,10 +132,17 @@ describe('bản ghi decisions + event (02 §10.1, F13 R1, INV-16)', () => {
     expect(DecisionRecordSchema.safeParse({ ...rec, error: { ...err, message: 'x'.repeat(201) } }).success).toBe(false);
     expect(DecisionRecordSchema.safeParse({ ...rec, error: { ...err, body: '{}' } }).success).toBe(false);
   });
-  it('02 §10.1: bản ghi giữ câu hỏi đã gửi (`question_json` NOT NULL)', () => {
+  it('02 §10.1, §5b: bản ghi giữ câu hỏi đúng dạng đã gửi tới provider (`question_json`)', () => {
     const { question: _q, ...noQuestion } = rec;
     expect(DecisionRecordSchema.safeParse(noQuestion).success).toBe(false);
     expect(DecisionRecordSchema.safeParse({ ...rec, question: { type: 'noul', instructions: 'Có cần review lại?' } }).success).toBe(true);
+    // dạng tác giả workflow viết (`options`) không phải dạng gửi đi
+    expect(DecisionRecordSchema.safeParse({ ...rec, question: { type: 'choice', instructions: 'x', options: { a: 'A', b: 'B' } } }).success).toBe(false);
+    const same = { type: 'choice', instructions: 'Trùng mục nào?', criteria: { new: null, 'update:auth-token-refresh': 'Cập nhật', other: null } };
+    expect(DecisionRecordSchema.safeParse({ ...rec, point: 'memory.same', question: same, label: 'update:auth-token-refresh' }).success).toBe(true);
+    expect(ProviderQuestionSchema.safeParse({ type: 'choice', instructions: 'x', criteria: {} }).success).toBe(false);
+    expect(ProviderQuestionSchema.safeParse({ type: 'score', instructions: 'x', criteria: ['thấp', 'cao'] }).success).toBe(true);
+    expect(ProviderQuestionSchema.safeParse({ type: 'score', instructions: 'x', criteria: ['một'] }).success).toBe(false);
   });
   it('point: step:<id> hoặc điểm built-in', () => {
     for (const p of ['step:triage', 'approval.scope_drift', 'memory.same']) expect(DecisionPointSchema.safeParse(p).success).toBe(true);
