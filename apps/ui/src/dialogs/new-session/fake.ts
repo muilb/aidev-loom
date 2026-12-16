@@ -27,6 +27,7 @@ export const FAKE_CHAT_WORKFLOW: WorkflowSummary = {
   params: {},
   workspace: 'none',
   overridden: false,
+  effective: true,
 };
 
 export interface FakeNewSessionOptions {
@@ -72,7 +73,7 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
         const wf = find(id);
         const role = 'assistant';
         return {
-          steps: Array.from({ length: wf.stepCount }, (_, i) => ({ id: i === 0 ? 'chat' : `step-${i + 1}`, uses: 'agent', skipped: false, auto: true })),
+          steps: Array.from({ length: wf.stepCount }, (_, i) => ({ id: i === 0 ? 'chat' : `step-${i + 1}`, uses: 'agent', skipped: false, auto: true, when: null, onFail: 'stop' })),
           agents: [
             unresolved.has(role)
               ? {

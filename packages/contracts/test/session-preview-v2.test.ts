@@ -20,7 +20,7 @@ const NEW = 'b'.repeat(40);
 const OLD = 'a'.repeat(40);
 
 const preview = {
-  steps: [{ id: 'plan', uses: 'agent', skipped: false, auto: false }],
+  steps: [{ id: 'plan', uses: 'agent', skipped: false, auto: false, when: null, onFail: 'stop' }],
   agents: [],
   budget: { tokens: 1_000_000, turns: 100, minutes: 60 },
   budgetCap: { tokens: 2_000_000, turns: 200, minutes: 240 },

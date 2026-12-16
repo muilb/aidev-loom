@@ -8,9 +8,12 @@ import {
   ParamsSchema,
   RequestModeSchema,
   StepIdSchema,
+  WhenSchema,
+  WORKFLOW_LIMITS,
   WorkflowIdSchema,
   WorkflowSchema,
   WorkflowSourceSchema,
+  type OnFail,
 } from '../workflow.ts';
 import { TeamRestrictSchema } from '../team.ts';
 import { endpoint } from './endpoint.ts';
@@ -30,12 +33,48 @@ export const WorkflowSummarySchema = z.strictObject({
   input: z.strictObject({ request: RequestModeSchema, label: z.string().max(200).optional(), help: z.string().max(2000).optional() }),
   params: z.record(ParamNameSchema, ParamDeclSchema),
   workspace: z.enum(['worktree', 'none']),
-  /** Workflow nguồn sau ghi đè workflow cùng id (02 §3.9). */
+  /**
+   * Có dòng cùng `id` ở nguồn khác (02 §3.9, F05 R1): đúng cho **cả hai** dòng — dòng che và dòng bị che (AC-05-08).
+   */
   overridden: z.boolean(),
-});
+  /** `false` = bị nguồn nạp sau che (built-in < user < project); chỉ thấy khi `workflow.list({includeShadowed: true})`. */
+  effective: z.boolean(),
+}).refine((w) => w.effective || w.overridden, { message: 'shadowed_must_be_overridden', path: ['effective'] });
 export type WorkflowSummary = z.infer<typeof WorkflowSummarySchema>;
 
-const WorkflowRefInputSchema = z.strictObject({ id: WorkflowIdSchema, projectId: IdSchema.optional() });
+/** `source` vắng = dòng có hiệu lực; có `source` = xem đúng dòng của nguồn đó, kể cả dòng bị che (F05 R1, R5). */
+const WorkflowRefInputSchema = z.strictObject({ id: WorkflowIdSchema, projectId: IdSchema.optional(), source: WorkflowSourceSchema.optional() });
+
+/**
+ * `on_fail` ở Xem trước (F05 R5), camelCase như các API khác: vắng trong YAML → `stop` (02 §3.3). Mũi tên `✕→ <goto>`
+ * vẽ từ dạng object.
+ */
+export const PreviewOnFailSchema = z.union([
+  z.enum(['stop', 'continue']),
+  z.strictObject({ goto: StepIdSchema, maxAttempts: z.number().int().positive().max(20), feedback: z.enum(['findings', 'none']) }),
+]);
+export type PreviewOnFail = z.infer<typeof PreviewOnFailSchema>;
+
+/** Đổi `on_fail` của YAML sang dạng Xem trước (dùng chung catalog và engine giả). */
+export function previewOnFail(onFail: OnFail | undefined): PreviewOnFail {
+  if (onFail === undefined) return 'stop';
+  if (typeof onFail === 'string') return onFail;
+  return { goto: onFail.goto, maxAttempts: onFail.max_attempts, feedback: onFail.feedback };
+}
+
+/**
+ * Một bước ở Xem trước. `when`: chuỗi điều kiện như trong YAML (02 §3.6), null = không có. `skipped`: `when` sai với
+ * tham số đang nhập (F02 R6). `auto`: bước tự chèn (02 §3.8 quy tắc 6), cùng hàm chèn với runner (INV-08).
+ */
+export const PreviewStepSchema = z.strictObject({
+  id: StepIdSchema,
+  uses: z.string().min(1).max(40),
+  skipped: z.boolean(),
+  auto: z.boolean(),
+  when: WhenSchema.nullable(),
+  onFail: PreviewOnFailSchema,
+});
+export type PreviewStep = z.infer<typeof PreviewStepSchema>;
 
 /**
  * Base của Xem trước (F02 R6, R7; F10 R1): `remote` = `origin/<branch>` (bản nhóm), `local` = branch local Owner chọn.
@@ -63,7 +102,8 @@ export type PreviewWarning = z.infer<typeof PreviewWarningSchema>;
 
 /** Xem trước (F02 R6, R7): bước, agent đã resolve, budget, mức cô lập, Jev, base, cảnh báo, ràng buộc nhóm. */
 export const WorkflowPreviewSchema = z.strictObject({
-  steps: z.array(z.strictObject({ id: StepIdSchema, uses: z.string().min(1).max(40), skipped: z.boolean(), auto: z.boolean() })).max(31),
+  /** ≤ 30 bước khai báo + một `policy` kernel chèn trước mỗi `git.pr` (02 §3.8 quy tắc 6, 7). */
+  steps: z.array(PreviewStepSchema).max(2 * WORKFLOW_LIMITS.maxSteps),
   agents: z.array(AgentResolutionSchema).max(100),
   budget: BudgetSchema,
   budgetCap: BudgetSchema,
@@ -83,7 +123,11 @@ export const WorkflowPreviewSchema = z.strictObject({
 export type WorkflowPreview = z.infer<typeof WorkflowPreviewSchema>;
 
 export const workflowQueries = {
-  'workflow.list': endpoint(z.strictObject({ projectId: IdSchema.optional() }), z.strictObject({ items: z.array(WorkflowSummarySchema).max(500) })),
+  /** `includeShadowed` vắng / false: chỉ dòng có hiệu lực (hộp thoại F02); true: cả dòng bị che (màn Workflows, F05 R1). */
+  'workflow.list': endpoint(
+    z.strictObject({ projectId: IdSchema.optional(), includeShadowed: z.boolean().optional() }),
+    z.strictObject({ items: z.array(WorkflowSummarySchema).max(500) }),
+  ),
   'workflow.get': endpoint(WorkflowRefInputSchema, z.strictObject({ workflow: WorkflowSchema, source: WorkflowSourceSchema, hash: sha256 })),
   /** `base` vắng = mặc định `origin/<branch base>` (F10 R1); có `base` mà không có `projectId` → `invalid_input`. */
   'workflow.preview': endpoint(
