@@ -3,14 +3,15 @@
 
 /** Một đường dẫn: các đoạn `[A-Za-z0-9_-]` nối bằng dấu chấm, bắt đầu bằng chữ cái hoặc `_`. */
 const PATH = /^[a-zA-Z_][\w-]*(?:\.[\w-]+)*$/;
-const TAG = /\{\{\s*([^{}]*?)\s*\}\}/g;
+// Một đoạn `[^{}]*` rồi trim — không để nhiều nhóm cùng ăn dấu cách (tránh quay lui bậc hai với `{{` + nhiều dấu cách).
+const TAG = /\{\{([^{}]*)\}\}/g;
 
 /** Mọi đường dẫn trong `{{ … }}` của một chuỗi, theo thứ tự; `bad` là nội dung thẻ không phải đường dẫn (biểu thức, rỗng). */
 export function templatePaths(text: string): { paths: string[]; bad: string[] } {
   const paths: string[] = [];
   const bad: string[] = [];
   for (const m of text.matchAll(TAG)) {
-    const inner = m[1] ?? '';
+    const inner = (m[1] ?? '').trim();
     (PATH.test(inner) ? paths : bad).push(inner);
   }
   return { paths, bad };
@@ -46,7 +47,7 @@ function literal(raw: string): WhenLiteral | undefined {
  */
 export function parseWhen(text: string): WhenExpr | null {
   const s = text.trim();
-  const cmp = /^(\S+)\s*(==|!=)\s*(.+)$/.exec(s);
+  const cmp = /^([^\s=!]+)\s*(==|!=)\s*(.+)$/.exec(s);
   if (cmp) {
     const [, path = '', op, raw = ''] = cmp;
     const value = literal(raw.trim());

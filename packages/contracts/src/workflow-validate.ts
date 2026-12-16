@@ -23,15 +23,19 @@ export const SUPPORTED_SCHEMA_MAJORS: Record<AidevFileKind, readonly number[]> =
 
 export type SchemaVersionCheck =
   | { ok: true; major: number }
-  | { ok: false; reason: 'missing' | 'wrong_kind'; effect: 'invalid' }
+  | { ok: false; reason: 'missing' | 'wrong_kind'; effect: 'invalid' | 'block_project' }
   | { ok: false; reason: 'unsupported_major'; major: number; effect: 'skip_file' | 'block_project' };
 
-/** Đọc `schema: aidev/<loại>@<major>` của một file đã parse YAML. Major lạ → `skip_file` (chức năng) / `block_project` (ràng buộc). */
+/**
+ * Đọc `schema: aidev/<loại>@<major>` của một file đã parse YAML. Major lạ → `skip_file` (chức năng) / `block_project`
+ * (ràng buộc). Thiếu / sai dòng `schema`: file chức năng `invalid`, file ràng buộc `block_project` (không âm thầm bỏ ràng buộc).
+ */
 export function checkSchemaVersion(raw: unknown, kind: AidevFileKind): SchemaVersionCheck {
   const tag = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>)['schema'] : undefined;
   const m = typeof tag === 'string' ? /^aidev\/([a-z]+)@(\d{1,4})$/.exec(tag) : null;
-  if (!m) return { ok: false, reason: 'missing', effect: 'invalid' };
-  if (m[1] !== kind) return { ok: false, reason: 'wrong_kind', effect: 'invalid' };
+  const bad = AIDEV_FILE_KINDS[kind] === 'constraint' ? 'block_project' : 'invalid';
+  if (!m) return { ok: false, reason: 'missing', effect: bad };
+  if (m[1] !== kind) return { ok: false, reason: 'wrong_kind', effect: bad };
   const major = Number(m[2]);
   if (SUPPORTED_SCHEMA_MAJORS[kind].includes(major)) return { ok: true, major };
   return { ok: false, reason: 'unsupported_major', major, effect: AIDEV_FILE_KINDS[kind] === 'constraint' ? 'block_project' : 'skip_file' };

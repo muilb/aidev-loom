@@ -61,6 +61,13 @@ describe('template (02 §3.5)', () => {
     expect(templatePaths('Sửa {{ params.ticket }} theo {{steps.plan.output}}')).toEqual({ paths: ['params.ticket', 'steps.plan.output'], bad: [] });
     expect(templatePaths('{{ params.a | upper }} {{}}').bad).toEqual(['params.a | upper', '']);
   });
+
+  it('chuỗi xấu (`{{` + 64 000 dấu cách, không đóng) chạy tuyến tính', () => {
+    const t0 = Date.now();
+    expect(templatePaths(`{{${' '.repeat(64_000)}`)).toEqual({ paths: [], bad: [] });
+    expect(templatePaths(`{{${' '.repeat(64_000)}x`).paths).toEqual([]);
+    expect(Date.now() - t0).toBeLessThan(200);
+  });
 });
 
 describe('WorkflowSchema Phase 2 — phong bì bước chung (02 §3.3)', () => {
@@ -159,7 +166,8 @@ describe('phiên bản schema .aidev/* (02 §3.9b)', () => {
   it('major hỗ trợ → ok; thiếu / sai loại → invalid', () => {
     expect(checkSchemaVersion({ schema: 'aidev/workflow@1' }, 'workflow')).toEqual({ ok: true, major: 1 });
     expect(checkSchemaVersion({}, 'workflow')).toMatchObject({ ok: false, reason: 'missing' });
-    expect(checkSchemaVersion({ schema: 'aidev/checks@1' }, 'workflow')).toMatchObject({ ok: false, reason: 'wrong_kind' });
+    expect(checkSchemaVersion({ schema: 'aidev/checks@1' }, 'workflow')).toMatchObject({ ok: false, reason: 'wrong_kind', effect: 'invalid' });
+    expect(checkSchemaVersion({}, 'guards')).toMatchObject({ ok: false, reason: 'missing', effect: 'block_project' });
   });
 
   it('major lạ: file chức năng bị bỏ qua, file ràng buộc chặn project', () => {
