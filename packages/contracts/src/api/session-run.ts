@@ -2,11 +2,11 @@
 // Chỉ đọc dữ liệu feature khác đã ghi (F06 snapshot, F08 check / policy, F10 git, F14 decide); UI hiển thị nguyên văn.
 import { z } from 'zod';
 import { CHECK_LIMITS, CheckRunResultSchema, PolicyStepOutputSchema } from '../checks.ts';
-import { CursorSchema, IdSchema, MAX_PAGE_LIMIT, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
+import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
 import { DecisionLabelSchema } from '../decide.ts';
 import { utf8Bytes } from '../memory.ts';
 import { StepRunStateSchema, STEP_RUN_STATES } from '../session.ts';
-import { StepIdSchema, StepUsesSchema } from '../workflow.ts';
+import { StepIdSchema, StepUsesSchema, WORKFLOW_LIMITS } from '../workflow.ts';
 import { endpoint, SessionRefSchema } from './endpoint.ts';
 import { SessionOutputSchema } from './session.ts';
 import { PauseReasonSchema } from './session-views.ts';
@@ -47,15 +47,22 @@ export const StepViewSchema = z
   .refine((s) => s.lastStepRunId !== null || s.state === 'not_started' || s.state === 'skipped', { message: 'run_required', path: ['lastStepRunId'] });
 export type StepView = z.infer<typeof StepViewSchema>;
 
-/** 30 bước (02 §3.2) + một bước `policy` tự chèn. */
-export const SESSION_STEPS_MAX = 31;
+/**
+ * Trần số bước của snapshot: ≤ 30 bước khai báo (02 §3.8 quy tắc 7) + một bước `policy` kernel chèn trước **mỗi**
+ * `git.pr` (02 §3.8 quy tắc 6), nên tối đa gấp đôi.
+ */
+export const SESSION_STEPS_MAX = 2 * WORKFLOW_LIMITS.maxSteps;
 export const SessionStepsOutputSchema = z.strictObject({ items: z.array(StepViewSchema).max(SESSION_STEPS_MAX) });
 
 // ───────────────────────── session.checks (F03 R6, F08 §6) ─────────────────────────
 
-/** Trần đuôi output mỗi check trả qua API (đã che secret khi ghi, INV-12); trang mặc định 20 lần chạy, tối đa 500 (INV-11). */
+/**
+ * Trần đuôi output mỗi check trả qua API (đã che secret khi ghi, INV-12). Trang mặc định 20 lần chạy, tối đa 50 (thấp
+ * hơn trần chung 500 của INV-11): mỗi lần chạy có tới 20 check × 16 KB đuôi output, 500 lần sẽ quá lớn cho một trang.
+ */
 export const CHECK_OUTPUT_TAIL_MAX_BYTES = 16 * 1024;
 export const SESSION_CHECKS_PAGE_DEFAULT = 20;
+export const SESSION_CHECKS_PAGE_MAX = 50;
 
 /**
  * Kết quả một check ở tab Kiểm tra: `CheckRunResult` (F08 §6) bỏ `outputPath` (đường dẫn nội bộ của engine), thêm
@@ -95,7 +102,7 @@ export const SessionChecksInputSchema = z.strictObject({
   sessionId: IdSchema,
   stepRunId: IdSchema.optional(),
   cursor: CursorSchema.optional(),
-  limit: limitSchema(MAX_PAGE_LIMIT, SESSION_CHECKS_PAGE_DEFAULT),
+  limit: limitSchema(SESSION_CHECKS_PAGE_MAX, SESSION_CHECKS_PAGE_DEFAULT),
 });
 
 // ───────────────────────── session.diff (F03 R5) ─────────────────────────
@@ -163,6 +170,6 @@ export const sessionRunCommands = {
 
 export const sessionRunQueries = {
   'session.steps': endpoint(SessionRefSchema, SessionStepsOutputSchema),
-  'session.checks': endpoint(SessionChecksInputSchema, pageSchema(CheckRunViewSchema)),
+  'session.checks': endpoint(SessionChecksInputSchema, pageSchema(CheckRunViewSchema, SESSION_CHECKS_PAGE_MAX)),
   'session.diff': endpoint(SessionDiffInputSchema, SessionDiffOutputSchema),
 } as const;

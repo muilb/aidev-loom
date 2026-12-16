@@ -87,6 +87,10 @@ export const SessionGitViewSchema = z.strictObject({
       moreConflicts: count,
     })
     .nullable(),
+  /**
+   * Chỉ `https://` (để UI mở được bằng trình duyệt). URL PR / compare khác scheme (ví dụ remote `http://` nội bộ, F10)
+   * → engine (T-03-08) trả `null` thay vì làm hỏng cả `session.get`; UI khi đó hiện text từ event `pr_created`.
+   */
   prUrl: z.url({ protocol: /^https$/ }).max(2000).nullable(),
   pushedSha: CommitShaSchema.nullable(),
 });
