@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { BUILTIN_SENSITIVE_PATTERNS } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
@@ -90,6 +91,6 @@ describe('service-agents — providers.status (F12 R5, R8)', () => {
 describe('service-agents — isolation.status (F12 R10)', () => {
   it('v1: Mức A', async () => {
     setup();
-    expect(await env.call('isolation.status', {})).toEqual({ level: 'A', supported: ['A'] });
+    expect(await env.call('isolation.status', {})).toEqual({ level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS] });
   });
 });

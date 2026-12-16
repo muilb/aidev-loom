@@ -68,7 +68,7 @@ describe('AC-16-09: cửa sổ hẹp', () => {
 
   it('760 px → thanh trạng thái chỉ còn Slot, Cần bạn, ⚠', async () => {
     const engine = createFakeEngine();
-    engine.handle('isolation.status', () => ({ level: 'A', supported: ['A'] }));
+    engine.handle('isolation.status', () => ({ level: 'A', supported: ['A'], sensitive: [] }));
     await renderShellApp('vi', { engine });
     expect(await bar().findByText('Mức A')).toBeTruthy();
     expect(bar().getByText('Jev tắt')).toBeTruthy();
