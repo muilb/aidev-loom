@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày; R12b lý do bắt buộc khi tạo khoá mới, AC-12-42, Owner duyệt cùng ngày; R2, R6, §6 đặt tên trường theo contracts, Owner duyệt cùng ngày; §7 chia lại AC Phase 2–3 thành Phase 2 / Phase 3 theo kế hoạch Phase 2 Q5, chờ Owner duyệt trong PR #147)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày; R12b lý do bắt buộc khi tạo khoá mới, AC-12-42, Owner duyệt cùng ngày; R2, R6, §6 đặt tên trường theo contracts, Owner duyệt cùng ngày; §7 chia lại AC Phase 2–3 thành Phase 2 / Phase 3 theo kế hoạch Phase 2 Q5, chờ Owner duyệt trong PR #147; R9 ghi quy tắc khi sửa budget (trần session có phút, trần cây ≥ trần session), R18 khoảng 1–1000 của trần lần gọi Jev, theo T-12-46, Owner duyệt khi merge PR)   Phase: 1, 2 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -83,7 +83,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 
 ### 4.3 Settings › Giới hạn
 - R8. `maxParallel` (1–8), `maxPerProject` (1–8), và theo provider `maxConcurrent` (1–8, mặc định 2): số lượt agent của provider đó chạy cùng lúc trên mọi session (02 §5). Hiển thị số lượt đang chạy / đang chờ của từng provider và số lần bị 429 trong 24 giờ để người dùng chỉnh.
-- R9. Budget mặc định + trần cho workflow và cho chat: token, lượt agent, phút. Workflow không đặt được vượt trần. Trần áp cho từng session; thêm **trần cây** cho cha `fanout` + mọi con (token, lượt; mặc định 02 §14.2, F11 R7). Token tính theo quy tắc 02 §14.2 (cache đọc tính 10 %); màn hình hiện riêng từng loại token.
+- R9. Budget mặc định + trần cho workflow và cho chat: token, lượt agent, phút. Workflow không đặt được vượt trần. Trần áp cho từng session; thêm **trần cây** cho cha `fanout` + mọi con (token, lượt; mặc định 02 §14.2, F11 R7). Token tính theo quy tắc 02 §14.2 (cache đọc tính 10 %); màn hình hiện riêng từng loại token. Khi sửa: mặc định chat ≤ trần session ≤ trần app; trần session luôn có giới hạn phút (≤ 240, không để trống); trần cây ≤ trần cây của app và không nhỏ hơn trần một session (token, lượt). Sai → `invalid_input` kèm `budget_over_cap` / `tree_below_session` (T-12-46).
 
 ### 4.4 Settings › Bảo mật
 - R10. Hiển thị mức cô lập đang dùng (v1: **Mức A**) với giải thích ngắn: ngăn được gì, không ngăn được gì (README §9), và quy tắc sử dụng. Chưa có lựa chọn mức khác ở v1.
@@ -104,7 +104,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - profile endpoint (`TypeSafe trực tiếp` | `AIML API`), tên biến env chứa khoá (mặc định `TYPESAFE_API_KEY`);
   - model ghim (danh sách từ `GET /v1/models` khi có khoá, kèm nhãn alias);
   - timeout (5–30 s, mặc định 15);
-  - trần số lần gọi mỗi session (mặc định 50).
+  - trần số lần gọi mỗi session (1–1000, mặc định 50).
 
   Trạng thái kết nối lấy từ `decisions.status()`, không tốn token, không hiện giá trị khoá. Bảng usage Jev theo ngày/tháng (lần gọi, token vào).
 - R19. Theo project (màn Projects › tab Agent):
