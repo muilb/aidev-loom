@@ -3,11 +3,13 @@
 import { z } from 'zod';
 import { AGENT_ROLES, type AgentRef, AgentRefSchema, AgentRoleSchema, EffortSchema } from './agent.ts';
 
-/** Id vai trò tuỳ chỉnh: `[a-z][a-z0-9-]{1,30}`, không trùng 4 vai trò gốc. */
+/** Id vai trò tuỳ chỉnh: `[a-z][a-z0-9-]{1,30}`, không trùng 4 vai trò gốc, không phải `constructor`. */
 export const CustomRoleIdSchema = z
   .string()
   .regex(/^[a-z][a-z0-9-]{1,30}$/)
-  .refine((id) => !(AGENT_ROLES as readonly string[]).includes(id), { message: 'trùng vai trò gốc' });
+  .refine((id) => !(AGENT_ROLES as readonly string[]).includes(id), { message: 'trùng vai trò gốc' })
+  // Tên có sẵn của Object.prototype khớp regex (`constructor`): tra `roles[id]` trên object thường sẽ ra hàm thay vì vắng.
+  .refine((id) => id !== 'constructor', { message: 'id dành riêng' });
 
 const label = z.string().trim().min(1).max(60);
 const description = z.string().max(500);
