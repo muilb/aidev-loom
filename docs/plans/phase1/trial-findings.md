@@ -9,7 +9,7 @@ project `project-wiki`. Đợt chạy thử ngày 2026-12-14. Ban đầu chỉ g
 | B1 | cao | Sidebar: nhóm project không hiện chat của nó | Owner chốt: chat chỉ ở mục Chats → đúng spec; spec ghi rõ (F01 R2, F04 R2b, R5, R8); còn 2 việc UI (mục B1) |
 | B2 | trung bình | Gói chẩn đoán thiếu log | đã sửa (#133) |
 | B3 | thấp | Phiên bản app là `0.0.0` | đã sửa (#135, phiên bản `2.0.0-alpha.1`) |
-| B4 | thấp | Thêm project ở màn Projects: cây ở màn Sessions chưa hiện thư mục project | ghi nhận ở demo P1-2 (2026-12-15); chưa có task |
+| B4 | thấp | Thêm project ở màn Projects: cây ở màn Sessions chưa hiện thư mục project | ghi nhận ở demo P1-2 (2026-12-15); sửa ở task [T-01-11](../../v2/features/F01-session-sidebar/tasks.md) (F01, Phase 2, có từ PR #147) |
 | B5 | thấp | Câu trả lời của agent hiện cả khối một lượt, không hiện dần | Owner chấp nhận cho Phase 1 (2026-12-15); spec không yêu cầu hiện dần, checklist demo đã sửa câu chữ |
 
 Đã thử và đúng: khay hệ thống (F16 R17, R21) — chỉ hiện khi đóng cửa sổ lúc còn session `running` / `queued`;
@@ -76,8 +76,10 @@ Owner thử lại theo điều kiện này và khay hoạt động.
 - **Không ảnh hưởng:** "+ Thêm project" trong sidebar (AC-01-14) có đường tải lại riêng (`treeReload` ở `SessionsBody.tsx`).
 - **Spec:** F01 R1 (cây liệt kê các thư mục project theo tên). Gỡ project, đổi tên hiển thị ở màn Projects đi cùng đường
   này nên nhiều khả năng cũng chậm như vậy (chưa thử).
-- **Đề xuất sửa (cần task, code UI):** cho cây tải lại khi lệnh `project.*` thành công (đọc `session.tree` qua TanStack
+- **Đề xuất sửa (code UI):** cho cây tải lại khi lệnh `project.*` thành công (đọc `session.tree` qua TanStack
   Query, hoặc engine phát event khi danh sách project đổi), kèm test.
+- **Task:** [T-01-11](../../v2/features/F01-session-sidebar/tasks.md) (F01, Phase 2, thêm ở PR #147): cây tải lại sau mọi lệnh `project.*` thành công, kèm test component
+  thêm project ở màn Projects rồi chuyển sang Sessions. Không tạo task riêng cho B4 (Owner, 2026-12-16).
 
 ## B5. Câu trả lời của agent hiện cả khối một lượt, không hiện dần
 
@@ -97,7 +99,7 @@ Owner thử lại theo điều kiện này và khay hoạt động.
 
 ## Demo P1-2 ngày 2026-12-15: đạt
 
-**Kết quả: Owner chấp nhận P1-2 đạt (2026-12-15). 4 tiêu chí thoát đều chạy được; hai ghi nhận B4 (chưa có task) và B5
+**Kết quả: Owner chấp nhận P1-2 đạt (2026-12-15). 4 tiêu chí thoát đều chạy được; hai ghi nhận B4 (sửa ở [T-01-11](../../v2/features/F01-session-sidebar/tasks.md)) và B5
 (chấp nhận cho Phase 1).**
 
 Owner chạy theo [checklist demo](demo-checklist.md) trên máy Windows; agent local chuẩn bị và ghi kết quả (kế hoạch Phase 2
@@ -112,7 +114,7 @@ số liệu, không đọc nội dung chat).
 | 3. Đổi VI ↔ JA | đạt | Owner đi qua 6 màn; cuối demo `settings` ghi lại `language: vi` |
 | 4. E2E trong CI | đạt | `e2e` xanh trên `e5621e2` (run 49477462799) và trên `main` @ `9b15715` (run 49482991789); cả hai có artifact `e2e-screens` |
 
-Còn lại cho phiên điều phối: ghi P1-2 xong ở kế hoạch Phase 2 §1, và quyết B4 có thành task hay không.
+P1-2 đã ghi xong ở kế hoạch Phase 2 §1 (2026-12-16). B4 sửa ở [T-01-11](../../v2/features/F01-session-sidebar/tasks.md), không tạo task mới (Owner, 2026-12-16).
 
 ## Môi trường
 

@@ -17,6 +17,10 @@
 > package dịch vụ `service-decisions`, `service-audit`, `service-review`, `service-config`): §2 (số LOC), §5 (dòng trần lõi, bảng
 > package), §6 (Decider / approval / finding / tin cậy / F13 không còn trọn trong lõi hoặc `service-project`; hàng N-b thêm khung
 > 4 package, T-06-44; thư mục luồng A, C, D khớp bảng task của PR #148: nền approval F09 ở luồng C), §7. Sửa đổi có hiệu lực khi Owner merge PR #152.
+>
+> **Sửa đổi 2026-12-16** (Owner yêu cầu trong chat Claude Duet): §1 ghi P1-2 xong (Owner chấp nhận demo 2026-12-15);
+> §10.1, §10.2, §10.3 bỏ việc `local` tải và commit ảnh chuẩn E2E, vì Owner chốt 2026-12-15 thread Duet của chính task đổi
+> màn tự sinh, xem và commit ảnh chuẩn vào cùng PR (F01 plan §9). Sửa đổi có hiệu lực khi Owner merge PR __PR__.
 
 Số liệu đọc từ `main` @ `99e1a07` (sau PR #130), 2026-12-14; riêng số dòng của lõi và package dịch vụ ở §2, §5 đo trên nhánh tách
 `kernel` (PR #151), 2026-12-15.
@@ -29,10 +33,10 @@ strict (T-16-15). Còn ba việc ở làn 2 của kế hoạch Phase 1:
 | # | Việc | Ai làm | Ghi chú |
 |---|---|---|---|
 | P1-1 | Người dùng tiếng Nhật duyệt `docs/glossary.md` (F12 §8) | Owner tự duyệt (Q1) | **Xong 2026-12-15**: `docs/glossary.md` ghi `approved`; sai sót sửa sau |
-| P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (Q2), cùng agent local (§10) | Chạy lại theo [checklist demo](../phase1/demo-checklist.md) (4 tiêu chí thoát, README §5); đợt chạy thử 2026-12-14 ở [trial-findings](../phase1/trial-findings.md) |
+| P1-2 | Demo trên Windows với Claude thật | Owner, trên máy Windows (Q2), cùng agent local (§10) | **Xong 2026-12-15**: Owner chấp nhận đạt cả 4 tiêu chí thoát theo [checklist demo](../phase1/demo-checklist.md); kết quả ở [trial-findings](../phase1/trial-findings.md#demo-p1-2-ngày-2026-12-15-đạt) (PR #153). Ghi nhận B4 sửa ở T-01-11 (F01), B5 chấp nhận cho Phase 1 |
 | P1-3 | Buổi review phase (README §6.3, 03 §6) | Owner | Xem chỉ số sức khỏe, chốt danh sách feature Phase 2 (đóng băng phạm vi) |
 
-**M-P1 (thoát Phase 1)** = P1-1, P1-2, P1-3 xong. Hai việc UI còn lại của B1 trong trial-findings (menu Đổi tên / Lưu trữ ở
+**M-P1 (thoát Phase 1)** = P1-1, P1-2, P1-3 xong (P1-1, P1-2 xong 2026-12-15; còn P1-3). Hai việc UI còn lại của B1 trong trial-findings (menu Đổi tên / Lưu trữ ở
 danh sách Chats, dòng mờ dưới thư mục project trống) theo dõi riêng, không phải tiêu chí thoát.
 
 ## 2. Cổng trước khi viết code Phase 2
@@ -230,8 +234,8 @@ Sửa đổi 2026-12-15 theo yêu cầu của Owner. Phase 2 làm bằng **hai a
 | | Claude Duet | Máy local của Owner |
 |---|---|---|
 | Agent | Phiên điều phối + các thread (mỗi thread một luồng, §6) | Một agent Claude chạy trên máy Windows của Owner |
-| Có | Linux; đọc / ghi repo, mở PR; chạy typecheck, lint, unit; gọi workflow GitHub Actions (`e2e.yml`…) | Windows 10/11 x64, bản đóng gói app; tài khoản Claude, ChatGPT (Codex), khoá Jev thật; quyền GitHub đầy đủ của Owner |
-| Không có | Windows; tài khoản / khoá thật; xoá branch; tải artifact của Actions | Vai trò điều phối (không giữ thứ tự merge, không tự merge) |
+| Có | Linux; đọc / ghi repo, mở PR; chạy typecheck, lint, unit; gọi workflow GitHub Actions (`e2e.yml`…) và tải artifact của chúng | Windows 10/11 x64, bản đóng gói app; tài khoản Claude, ChatGPT (Codex), khoá Jev thật; quyền GitHub đầy đủ của Owner |
+| Không có | Windows; tài khoản / khoá thật; xoá branch | Vai trò điều phối (không giữ thứ tự merge, không tự merge) |
 | Làm | Code + test theo task, tài liệu, review PR và merge theo §10.4 | Việc cần Windows hoặc tài khoản thật (§10.3) |
 
 ### 10.2 Ghi môi trường cho task
@@ -243,14 +247,14 @@ Sửa đổi 2026-12-15 theo yêu cầu của Owner. Phase 2 làm bằng **hai a
   Codex: code + test contract ở `duet`, chat chọn Codex với tài khoản thật ở `local`.
 - Việc nằm ngoài `tasks.md` (P1-x, cổng G, xoá branch) ghi môi trường ở bảng §10.3. Việc này không có mã `T-xx-yy` nên
   không nhận bằng draft PR (§10.4 mục 3): Owner hoặc phiên điều phối (qua Owner) giao trực tiếp cho agent. PR của chúng
-  (ví dụ ảnh chuẩn, kết quả demo) tự lên mức 2 vì tiêu đề không có mã task, Owner merge. Sửa lỗi có code thì phiên spec
+  (ví dụ kết quả demo) tự lên mức 2 vì tiêu đề không có mã task, Owner merge. Sửa lỗi có code thì phiên spec
   thêm task vào `tasks.md` trước, rồi nhận như task thường.
 
 ### 10.3 Việc `local` đã biết
 
 | Việc | Khi nào | Nguồn |
 |---|---|---|
-| Demo Windows với Claude thật theo [checklist](../phase1/demo-checklist.md) (P1-2) | Trước M-P1 | §1, Q2 |
+| Demo Windows với Claude thật theo [checklist](../phase1/demo-checklist.md) (P1-2) | **Xong 2026-12-15** (trước M-P1) | §1, Q2 |
 | `implement` qua `aidev-cli` với Claude thật (nửa sau của M1) | Sau khi bản `provider-fake` tới PR | §6 sóng 2a, Q6 |
 | Chat chọn Codex với tài khoản thật (tiêu chí thoát 2) | Sau luồng F | §3 |
 | `decide` rẽ nhánh với Jev thật, và nhánh dự phòng khi tắt Jev / thiếu khoá (tiêu chí thoát 5) | Sau luồng E | §3 |
@@ -258,10 +262,13 @@ Sửa đổi 2026-12-15 theo yêu cầu của Owner. Phase 2 làm bằng **hai a
 | Đo phần cố định của prompt Claude khi chạy shadow F15 | Trong luồng H | Q7 |
 | Demo cuối phase trên Windows (M3) | Làn 2 | §6 |
 | Tái hiện và sửa lỗi chỉ xảy ra trên Windows. Đã thấy chập chờn: AC-16-12 (`apps/desktop/e2e/lifecycle.e2e.ts`, khay) đỏ ở `e2e` trên `main` @ `c8e8bcb` và PR #143; test kill-tree ở `adapters/process` đỏ ở `ci` trên `main` ngày 2026-12-10 và vài PR | Khi CI Windows báo | §8 |
-| Tải artifact `e2e-screenshot-baselines` sau khi Duet chạy `e2e.yml` với `update_screenshots`, rồi commit ảnh chuẩn | Khi UI đổi ảnh chuẩn | T-01-07 |
 | Xoá branch đã merge | Định kỳ | — |
 
 Demo và nghiệm thu vẫn do Owner quyết (03 §7, §9); agent local chuẩn bị, chạy và ghi kết quả.
+
+Ảnh chuẩn E2E không phải việc `local`: khi UI đổi ảnh chuẩn, thread Duet của chính task đổi màn chạy `e2e.yml` với
+`update_screenshots` trên nhánh PR của task, tải artifact `e2e-screenshot-baselines`, xem từng ảnh VI / JA rồi commit vào
+cùng PR (Owner chốt 2026-12-15; [F01 plan](../../v2/features/F01-session-sidebar/plan.md) §9, cột Mô tả của task đổi màn).
 
 ### 10.4 Phối hợp
 
