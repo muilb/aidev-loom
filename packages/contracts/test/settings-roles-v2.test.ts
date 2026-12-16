@@ -41,7 +41,8 @@ describe('T-12-46 budget (F12 R9)', () => {
     expect(ok({ session: { tokens: 100_000, turns: 40, minutes: 60 } })).toBe(false);
     expect(ok({ session: { tokens: 300_000, turns: 40, minutes: 60 } })).toBe(true);
     // session không vượt trần app; tree không vượt trần cây, không nhỏ hơn trần một session
-    expect(ok({ session: { ...APP_BUDGET_CAP, minutes: null } })).toBe(true);
+    expect(ok({ session: { ...APP_BUDGET_CAP } })).toBe(true);
+    expect(ok({ session: { ...APP_BUDGET_CAP, minutes: null } })).toBe(false);
     expect(ok({ session: { ...APP_BUDGET_CAP, minutes: APP_BUDGET_CAP.minutes + 1 } })).toBe(false);
     expect(ok({ tree: { tokens: TREE_BUDGET_CAP.tokens + 1, turns: 10 } })).toBe(false);
     expect(ok({ tree: { tokens: APP_BUDGET_CAP.tokens - 1, turns: APP_BUDGET_CAP.turns } })).toBe(false);
