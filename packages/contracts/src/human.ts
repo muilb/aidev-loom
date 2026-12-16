@@ -3,6 +3,7 @@
 // Command / query nằm ở `api/human.ts`. Chỉ type + schema + hàm thuần.
 import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
+import { PolicyViolationSchema } from './checks.ts';
 import { IdSchema, TimestampSchema } from './common.ts';
 import { DECIDE_LIMITS, DecisionLabelSchema, DecisionPointSchema } from './decide.ts';
 import { StepIdSchema } from './workflow.ts';
@@ -144,14 +145,6 @@ export function validateInputValues(spec: InputSchemaSpec, values: Readonly<Reco
 
 // ───────────────────────── Payload theo loại approval (`approvals.payload_json`) ─────────────────────────
 
-/** Vi phạm policy trong thẻ `policy_override` (cùng hình `PolicyViolation` của F08). */
-export const ApprovalPolicyViolationSchema = z.strictObject({
-  rule: z.string().min(1).max(60),
-  file: z.string().min(1).max(1000).nullable(),
-  detail: z.string().min(1).max(2000),
-  heuristic: z.boolean(),
-});
-
 const common = {
   title: z.string().min(1).max(200),
   /** 02 §10.1 không có cột hết hạn → nằm trong payload (plan F09 §3). */
@@ -176,7 +169,7 @@ export const PolicyOverrideApprovalPayloadSchema = z.strictObject({
   kind: z.literal('policy_override'),
   ...common,
   checkedSha: CommitShaSchema,
-  violations: z.array(ApprovalPolicyViolationSchema).min(1).max(500),
+  violations: z.array(PolicyViolationSchema).min(1).max(500),
 });
 export const InputApprovalPayloadSchema = z.strictObject({
   kind: z.literal('input'),

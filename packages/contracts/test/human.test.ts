@@ -144,6 +144,7 @@ describe('payload approval theo loại', () => {
     for (const p of ok) expect(ApprovalPayloadSchema.safeParse(p).success, p.kind).toBe(true);
     expect(ApprovalPayloadSchema.safeParse({ ...ok[0], approve: true }).success).toBe(false);
     expect(ApprovalPayloadSchema.safeParse({ ...ok[2], violations: [] }).success).toBe(false);
+    expect(ApprovalPayloadSchema.safeParse({ ...ok[2], violations: [{ rule: 'no_such_rule', file: null, detail: 'd', heuristic: false }] }).success).toBe(false);
     expect(ApprovalPayloadSchema.safeParse({ ...ok[4], options: [{ label: 'a', probability: 0.4 }] }).success).toBe(false);
   });
 
