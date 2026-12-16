@@ -1,4 +1,4 @@
-import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, settingsView, TREE_BUDGET_CAP } from '@aidev/contracts';
+import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, DEFAULT_DECISIONS_APP_SETTINGS, settingsView, TREE_BUDGET_CAP } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
@@ -46,6 +46,15 @@ describe('service-settings — settings.update', () => {
     expect(out.general.theme).toBe('system');
     // store mới trên cùng DB (giả lập khởi động lại)
     expect(createSettingsStore(env.services, { systemLocales: ['vi-VN'] }).get().general.language).toBe('ja');
+  });
+
+  it('nhóm decisions (F14 R1–R3, R10): mặc định typesafe + model ghim; sửa từng khoá; model không ghim → invalid_input', async () => {
+    setup();
+    expect(defaultSettings().decisions).toEqual(DEFAULT_DECISIONS_APP_SETTINGS);
+    const out = await env.call('settings.update', { decisions: { maxStateChars: 80_000 } });
+    expect(out.decisions).toEqual({ ...DEFAULT_DECISIONS_APP_SETTINGS, maxStateChars: 80_000 });
+    expect(createSettingsStore(env.services).get().decisions?.maxStateChars).toBe(80_000);
+    expect((await env.callError('settings.update', { decisions: { model: 'jev-1.14' } })).code).toBe('invalid_input');
   });
 
   it('AC-12-04: key lạ → invalid_input, không lưu gì', async () => {

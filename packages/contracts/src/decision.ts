@@ -93,9 +93,9 @@ export class DecisionError extends Error {
     this.code = code;
     this.status = status;
   }
-  /** F14 R8: chỉ 429/529 được thử lại. */
+  /** F14 R8, E4: `rate_limited` / `overloaded` / `transient` được thử lại — trong provider, không ở Decider. */
   get retryable(): boolean {
-    return this.code === 'rate_limited' || this.code === 'overloaded';
+    return this.code === 'rate_limited' || this.code === 'overloaded' || this.code === 'transient';
   }
 }
 
