@@ -495,6 +495,15 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-diagnostics':
+        specifier: workspace:*
+        version: link:../diagnostics
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
+      '@aidev/service-views':
+        specifier: workspace:*
+        version: link:../views
 
   packages/services/config:
     dependencies:
@@ -504,6 +513,9 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
 
   packages/services/decisions:
     dependencies:
@@ -534,6 +546,9 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-config':
+        specifier: workspace:*
+        version: link:../config
 
   packages/services/review:
     dependencies:
@@ -591,6 +606,10 @@ importers:
       picomatch:
         specifier: 4.0.7
         version: 4.0.7
+    devDependencies:
+      '@types/picomatch':
+        specifier: 4.0.3
+        version: 4.0.3
 
   spikes/s10-jev:
     dependencies:
@@ -2160,6 +2179,9 @@ packages:
 
   '@types/node@24.19.4':
     resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
+
+  '@types/picomatch@4.0.3':
+    resolution: {integrity: sha512-iG0T6+nYJ9FAPmx9SsUlnwcq1ZVRuCXcVEvWnntoPlrOpwtSTKNDC9uVAxTsC3PUvJ+99n4RpAcNgBbHX3JSnQ==}
 
   '@types/react-dom@19.3.0':
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
@@ -5951,6 +5973,8 @@ snapshots:
   '@types/node@24.19.4':
     dependencies:
       undici-types: 7.24.6
+
+  '@types/picomatch@4.0.3': {}
 
   '@types/react-dom@19.3.0(@types/react@19.3.3)':
     dependencies:
