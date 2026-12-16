@@ -54,7 +54,12 @@ export type ApprovalWith = z.infer<typeof ApprovalWithSchema>;
 
 export const INPUT_LIMITS = { maxFields: 20, maxEnumValues: 50, maxString: 4000, maxQuestion: 500 } as const;
 /** Tên trường: dùng được trong template `{{steps.<id>.output.<tên>}}`. */
-export const InputFieldNameSchema = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/);
+/** Tên trùng thuộc tính sẵn có của object (`__proto__` bị `z.record` bỏ qua, `constructor` đọc ra hàm kế thừa): cấm. */
+const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set(Object.getOwnPropertyNames(Object.prototype));
+export const InputFieldNameSchema = z
+  .string()
+  .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/)
+  .refine((n) => !RESERVED_FIELD_NAMES.has(n), { message: 'reserved_name' });
 const label = z.string().trim().min(1).max(200);
 const enumValue = z.string().min(1).max(100);
 
@@ -123,7 +128,7 @@ export function validateInputValues(spec: InputSchemaSpec, values: Readonly<Reco
   const errors: { field: string; code: InputValueError }[] = [];
   const out: InputValues = {};
   for (const [field, f] of Object.entries(spec)) {
-    const v = values[field];
+    const v = Object.hasOwn(values, field) ? values[field] : undefined;
     if (v === undefined) {
       errors.push({ field, code: 'missing' });
       continue;

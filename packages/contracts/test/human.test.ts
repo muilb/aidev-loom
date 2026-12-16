@@ -120,6 +120,13 @@ describe('step input + validateInputValues (F09 R3)', () => {
     });
     expect(validateInputValues({ c: { type: 'integer', max: 2 } }, { c: 3 })).toEqual({ ok: false, errors: [{ field: 'c', code: 'above_max' }] });
   });
+
+  it('cấm tên trường trùng thuộc tính sẵn có của object; giá trị kế thừa không tính', () => {
+    for (const name of ['constructor', 'toString', '__proto__']) expect(InputWithSchema.safeParse({ question: 'q', schema: { [name]: { type: 'boolean' } } }).success, name).toBe(false);
+    expect(InputWithSchema.safeParse({ question: 'q', schema: { proto_x: { type: 'boolean' } } }).success).toBe(true);
+    const spec = { constructor: { type: 'boolean' } } as unknown as InputSchemaSpec;
+    expect(validateInputValues(spec, {})).toEqual({ ok: false, errors: [{ field: 'constructor', code: 'missing' }] });
+  });
 });
 
 describe('payload approval theo loại', () => {
