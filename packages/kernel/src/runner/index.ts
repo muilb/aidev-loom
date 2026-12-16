@@ -18,8 +18,9 @@ export { chatState, EMPTY_CHAT, latestStepRun } from './step-runs.ts';
 export type { ChatState, StepRunRow } from './step-runs.ts';
 export { stepRegistry } from './step-type.ts';
 export type {
-  AgentGateway, AgentTurnRequest, AgentTurnResult, StepContext, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
-  StepType,
+  AgentGateway, AgentTurnRequest, AgentTurnResult, ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome,
+  StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
+  StepType, WorkspaceHandle,
 } from './step-type.ts';
 export { renderTemplate, TemplateError } from './template.ts';
 export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';

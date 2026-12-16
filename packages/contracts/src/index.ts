@@ -15,6 +15,7 @@ export * from './api/human.ts';
 export type * from './process.ts';
 export * from './common.ts';
 export * from './session.ts';
+export * from './step.ts';
 export type * from './store.ts';
 export * from './api/envelope.ts';
 export * from './workflow.ts';

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { WorkflowSchema, type AgentProvider, type Workflow } from '@aidev/contracts';
+import { WorkflowSchema, type AgentProvider, type StepGateways, type Workflow } from '@aidev/contracts';
 import type { GuardHost } from '../../src/guard/index.ts';
 import { createProviderRegistry } from '../../src/provider-registry.ts';
 import { stepRegistry } from '../../src/runner/index.ts';
@@ -42,7 +42,16 @@ export interface StubOptions {
   home?: string;
   guardHost?: GuardHost;
   abortGraceMs?: number;
+  stepGateways?: KernelRuntime['stepGateways'];
+  /** Thay step type `agent` của test (mặc định `TEST_AGENT_STEP`). */
+  agentStep?: Parameters<typeof stepRegistry>[0][number];
 }
+
+/** Gateway giả: gọi tới là lỗi test (bước `agent` không dùng). */
+export const THROWING_GATEWAYS: StepGateways = new Proxy({} as StepGateways, {
+  get: (_t, gateway) =>
+    new Proxy({}, { get: (_g, method) => () => { throw new Error(`test: ${String(gateway)}.${String(method)} không được gọi`); } }),
+});
 
 export interface StubRuntime extends KernelRuntime {
   close(): void;
@@ -73,7 +82,8 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
         Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
     },
     providers,
-    steps: stepRegistry([TEST_AGENT_STEP]),
+    steps: stepRegistry([opts.agentStep ?? TEST_AGENT_STEP]),
+    stepGateways: opts.stepGateways ?? (() => THROWING_GATEWAYS),
     settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
     onClose: (fn) => closers.push(fn),
     ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
