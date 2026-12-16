@@ -101,6 +101,12 @@ export const SessionTranscriptInputSchema = z.strictObject({
 
 export const SessionEventsInputSchema = z.strictObject({ sessionId: IdSchema, cursor: CursorSchema.optional(), limit: limitSchema(500, 100) });
 
+/**
+ * Fork (F10 R8, F03): session mới cùng hoặc khác workflow, base = `pushedSha` của nguồn (đã PR) hoặc commit cuối engine
+ * ghi nhận; nguồn phải ở trạng thái cuối, `parentId` = nguồn (02 §2.4).
+ */
+export const SessionForkInputSchema = z.strictObject({ sessionId: IdSchema, workflowId: WorkflowIdSchema.optional() });
+
 export const sessionCommands = {
   'session.create': endpoint(SessionCreateInputSchema, SessionOutputSchema),
   'session.cancel': endpoint(SessionRefSchema, SessionOutputSchema),
@@ -109,6 +115,7 @@ export const sessionCommands = {
   'session.rename': endpoint(z.strictObject({ sessionId: IdSchema, title: SessionTitleSchema }), SessionOutputSchema),
   'session.pin': endpoint(z.strictObject({ sessionId: IdSchema, pinned: z.boolean() }), SessionOutputSchema),
   'session.archive': endpoint(z.strictObject({ sessionId: IdSchema, archived: z.boolean() }), SessionOutputSchema),
+  'session.fork': endpoint(SessionForkInputSchema, SessionOutputSchema),
   'input.submit': endpoint(InputSubmitSchema, SessionOutputSchema),
 } as const;
 
