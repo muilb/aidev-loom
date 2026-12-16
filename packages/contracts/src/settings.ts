@@ -6,7 +6,7 @@ import { DecisionsAppSettingsPatchSchema, DecisionsAppSettingsSchema, ProjectDec
 import { IdSchema } from './common.ts';
 import { AppGuardSchema, uniqueGuardNames } from './guard.ts';
 import { RoleDefinitionSchema } from './roles.ts';
-import { WorkflowIdSchema } from './workflow.ts';
+import { WorkflowIdSchema, WorkflowSourceSchema } from './workflow.ts';
 
 export const LOCALES = ['vi', 'ja'] as const;
 export const LocaleSchema = z.enum(LOCALES);
@@ -136,6 +136,17 @@ export const UiSettingsSchema = z.strictObject({
   settings: z.strictObject({ category: SettingsCategorySchema }),
   /** Workflow dùng lần gần nhất theo project; khoá `none` = không có project (F02 R3, AC-02-09). */
   lastWorkflow: z.partialRecord(z.union([IdSchema, z.literal('none')]), WorkflowIdSchema),
+  /**
+   * Vị trí của các màn Phase 2 (F16 R4). Khuôn chung `projectId`: `null` = theo project đang chọn (R5); đổi project
+   * trong màn không đổi `selectedProjectId` (AC-16-03). `workflows.workflow`: workflow đang xem (F05; `source` để xem
+   * cả dòng bị che).
+   */
+  workflows: z.strictObject({
+    projectId: IdSchema.nullable(),
+    workflow: z.strictObject({ source: WorkflowSourceSchema, id: WorkflowIdSchema }).nullable(),
+  }),
+  memory: z.strictObject({ projectId: IdSchema.nullable() }),
+  audit: z.strictObject({ projectId: IdSchema.nullable() }),
 });
 export type UiSettings = z.infer<typeof UiSettingsSchema>;
 

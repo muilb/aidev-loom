@@ -157,6 +157,11 @@ const sessionNodeShape = {
   updatedAt: TimestampSchema,
   branch: z.string().max(255).nullable(),
   prUrl: z.url({ protocol: /^https$/ }).nullable(),
+  /**
+   * Cùng giá trị với `SessionDetail.pauseReason` (T-16-32): banner R20 đếm session dừng vì thoát app từ cây, không gọi
+   * `session.get` từng session. Tuỳ chọn như ở `SessionDetail` (vắng = engine chưa điền).
+   */
+  pauseReason: PauseReasonSchema.nullable().optional(),
 };
 export const SessionNodeChildSchema = z.strictObject(sessionNodeShape);
 export const SessionNodeSchema = z.strictObject({ ...sessionNodeShape, children: z.array(SessionNodeChildSchema).max(500).optional() });

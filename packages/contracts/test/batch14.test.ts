@@ -22,6 +22,7 @@ const defaults = (): AppSettings => ({
     lastScreen: 'sessions', selectedProjectId: null, sidebar: {}, collapsedProjects: [],
     sessions: { view: 'empty', openSessionId: null }, projects: { projectId: null, tab: 'overview' },
     settings: { category: 'general' }, lastWorkflow: {},
+    workflows: { projectId: null, workflow: null }, memory: { projectId: null }, audit: { projectId: null },
   },
 });
 
