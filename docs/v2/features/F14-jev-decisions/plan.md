@@ -195,6 +195,7 @@ interface DecisionLedger {
   `decision_escalated {cause}` cần `cause` trên bản ghi để `decisions.list` lọc / hiển thị. Sửa 02 nên cần Owner duyệt.
   Đề xuất: thêm các cột cho phép null `error_status`, `error_request_id`, `error_message`, `cause` bằng `ALTER TABLE …
   ADD COLUMN` ở một migration sau migration 003 (không đổi dòng cũ, không cần backfill), phiên spec ghi vào 02 §10.1.
+  Nếu chốt trước khi migration 003 merge, bốn cột thêm thẳng vào 003, không cần migration mới.
   Chặn T-14-06 phần lưu lỗi tới khi chốt.
 
 Không còn câu hỏi mở của F14 về ngân sách lõi hay nơi đặt. Trần `service-decisions` (900) theo ADR-014 §4 đã được Owner
