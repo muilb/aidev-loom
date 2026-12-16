@@ -128,7 +128,7 @@ describe('policy (aidev/policy@1, 02 §8)', () => {
       schema: 'aidev/policy@1',
       protected_paths: [],
       runner_config: [],
-      executables: { deny_new: [] },
+      executables: { deny_new: [], allow: [] },
       tests: { forbid_new_skip: false, forbid_test_count_drop: false },
     });
     expect(PolicyFileSchema.safeParse({ schema: 'aidev/policy@1', ignore: ['x'] }).success).toBe(false);
@@ -148,16 +148,15 @@ describe('policy (aidev/policy@1, 02 §8)', () => {
     expect(mergePolicy(p({}), p({})).max_diff_lines).toBeUndefined();
   });
 
-  it('mergePolicy: executables.allow chỉ thu hẹp, không nới; vắng = không khai, [] = bỏ mọi ngoại lệ', () => {
-    expect(mergePolicy(DEFAULT_POLICY, p({ executables: { deny_new: [], allow: ['**/*.ps1'] } })).executables).toEqual({
+  it('mergePolicy: executables.allow hợp qua mọi tầng như deny_new (Q-F08-3)', () => {
+    expect(mergePolicy(DEFAULT_POLICY, p({ executables: { deny_new: [], allow: ['tools/*.ps1'] } })).executables).toEqual({
       deny_new: DEFAULT_POLICY.executables.deny_new,
-      allow: [],
+      allow: ['scripts/**/*.sh', 'tools/*.ps1'],
     });
     expect(mergePolicy(DEFAULT_POLICY, p({})).executables.allow).toEqual(['scripts/**/*.sh']);
-    expect(mergePolicy(DEFAULT_POLICY, p({ executables: { deny_new: [], allow: [] } })).executables.allow).toEqual([]);
-    expect(mergePolicy(p({}), p({})).executables).toEqual({ deny_new: [] });
+    expect(mergePolicy(p({}), p({})).executables).toEqual({ deny_new: [], allow: [] });
     const both = p({ executables: { deny_new: ['**/*.py'], allow: ['scripts/**/*.sh', 'x/**'] } });
-    expect(mergePolicy(DEFAULT_POLICY, both).executables).toEqual({ deny_new: [...DEFAULT_POLICY.executables.deny_new, '**/*.py'], allow: ['scripts/**/*.sh'] });
+    expect(mergePolicy(DEFAULT_POLICY, both).executables).toEqual({ deny_new: [...DEFAULT_POLICY.executables.deny_new, '**/*.py'], allow: ['scripts/**/*.sh', 'x/**'] });
   });
 
   it('mergePolicy thuần: không đổi đầu vào', () => {

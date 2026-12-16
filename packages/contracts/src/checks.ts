@@ -183,8 +183,8 @@ export const PolicyFileSchema = z.strictObject({
   protected_paths: globs.default([]),
   /** `glob` hoặc `glob#khoá` (JSON theo khoá, TOML theo bảng). */
   runner_config: globs.default([]),
-  /** `allow` vắng = tầng này không khai ngoại lệ; `allow: []` = tầng này bỏ mọi ngoại lệ (xem `mergePolicy`). */
-  executables: z.strictObject({ deny_new: globs.default([]), allow: globs.optional() }).default({ deny_new: [] }),
+  /** `allow` = ngoại lệ của `deny_new`; hợp qua mọi tầng như danh sách cấm (xem `mergePolicy`). */
+  executables: z.strictObject({ deny_new: globs.default([]), allow: globs.default([]) }).default({ deny_new: [], allow: [] }),
   tests: z
     .strictObject({ forbid_new_skip: z.boolean().default(false), forbid_test_count_drop: z.boolean().default(false) })
     .default({ forbid_new_skip: false, forbid_test_count_drop: false }),
@@ -207,21 +207,17 @@ const union = (...lists: readonly (readonly string[])[]): string[] => [...new Se
 /**
  * Hợp policy theo thứ tự mặc định ∪ nhóm ∪ commit cấu hình (02 §8.2, §3.9): danh sách cấm hợp lại, cờ `tests` bật ở
  * một tầng là bật, `max_diff_lines` lấy giá trị nhỏ nhất. Tầng sau không bỏ được quy tắc của tầng trước.
- * `executables.allow` là ngoại lệ của `deny_new`: chỉ giữ mục có ở **mọi** tầng có khai báo `allow` (kể cả `allow: []`),
- * nên tầng sau thu hẹp được ngoại lệ nhưng không nới được. Hệ quả: tầng nào khai `allow` mà không chép lại ngoại lệ của
- * mặc định (`scripts/**\/*.sh`) thì ngoại lệ đó mất. Cách hợp này đang chờ Owner xác nhận (plan F08 Q-F08-3).
+ * `executables.allow` (ngoại lệ của `deny_new`) cũng hợp lại: tầng nào cũng thêm được ngoại lệ (Owner chốt Q-F08-3,
+ * 2026-12-16). Agent không tự nới được vì policy đọc từ commit cấu hình và `.aidev/**` nằm trong `protected_paths`.
  */
 export function mergePolicy(base: PolicyFile, ...adds: readonly PolicyFile[]): PolicyFile {
   const all = [base, ...adds];
   const limits = all.map((p) => p.max_diff_lines).filter((n): n is number => n !== undefined);
-  const allowLayers = all.map((p) => p.executables.allow).filter((a): a is string[] => a !== undefined);
-  const first = allowLayers[0];
-  const allow = first === undefined ? undefined : first.filter((g) => allowLayers.every((a) => a.includes(g)));
   return {
     schema: POLICY_SCHEMA,
     protected_paths: union(...all.map((p) => p.protected_paths)),
     runner_config: union(...all.map((p) => p.runner_config)),
-    executables: { deny_new: union(...all.map((p) => p.executables.deny_new)), ...(allow === undefined ? {} : { allow }) },
+    executables: { deny_new: union(...all.map((p) => p.executables.deny_new)), allow: union(...all.map((p) => p.executables.allow)) },
     tests: {
       forbid_new_skip: all.some((p) => p.tests.forbid_new_skip),
       forbid_test_count_drop: all.some((p) => p.tests.forbid_test_count_drop),
