@@ -7,6 +7,8 @@ name: approver-shadow
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+    # Chỉ PR vào main (03 §5.1): PR nhỏ vào nhánh sóng có task review, PR gom vào main mới cần verdict Approver.
+    branches: [main]
 
 permissions:
   contents: read
@@ -18,7 +20,8 @@ concurrency:
 
 jobs:
   shadow:
-    runs-on: windows-latest
+    # Approver chỉ đọc diff và gọi Codex, không phụ thuộc Windows.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     # Không chạy cho PR từ fork (không có secret, và nội dung PR là dữ liệu không tin cậy).
     if: github.event.pull_request.head.repo.full_name == github.repository

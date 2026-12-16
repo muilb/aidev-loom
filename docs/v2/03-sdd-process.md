@@ -3,6 +3,7 @@
 > Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §5 dòng E2E theo ADR-008, Owner duyệt cùng ngày; sửa §2 (trace strict theo phase) và §6 (WIP Phase 1) theo kế hoạch Phase 1, Owner duyệt cùng ngày.
 > **Sửa đổi 2026-12-15:** §7, §11.2–§11.6 ghi luồng merge PR mức 0/1 đang dùng (Owner đặt ngày 2026-12-14 trong chat Claude Duet, đồng ý ghi vào 03 ngày 2026-12-15). Sửa đổi có hiệu lực khi Owner merge PR #145 (duyệt trong PR, §3); trước đó bản APPROVED vẫn ghi uỷ quyền ở chế độ shadow.
 > **Sửa đổi 2026-12-15 (2):** §3 (bước 3), §5, §6 (chỉ số sức khỏe), §7, §11.2 theo ADR-013 (tách `kernel` thành lõi + package dịch vụ `packages/services/*`; coverage và LOC theo từng package; `packages/services/views/` mức 1, package dịch vụ khác mức 2), Owner duyệt ADR 2026-12-15 trong chat Claude Duet. Sửa đổi có hiệu lực khi Owner merge PR #146 (cùng PR tách `kernel`).
+> **Sửa đổi 2026-12-16:** §5 (thêm §5.1 bộ CI theo nhánh đích), §11.4 (bước 1, 5), thêm §11.7 (nhánh sóng) theo phương án nhánh tích hợp Owner duyệt ngày 2026-12-16 trong chat Claude Duet ("Duyệt theo đề xuất"). Sửa đổi có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -105,6 +106,22 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 
 Không có cách bỏ qua cổng ở nhánh `main` (branch protection). Test "flaky" bị cách ly kèm issue, không được tắt im lặng.
 
+### 5.1 Bộ CI theo nhánh đích
+
+Cổng §5 vẫn đủ trước khi code vào `main`; nhánh sóng (`int/**`, §11.7) chạy bộ nhẹ để PR nhỏ không chờ Windows.
+Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; không đọc được diff thì chạy đủ.
+
+| Sự kiện | Job chạy | Bỏ qua |
+|---|---|---|
+| PR hoặc push vào `main`, có file ngoài tài liệu | `gates-light` (ubuntu), `gates` (windows-latest), `e2e packaged` (windows-latest), `risk-level`, `shadow` | — |
+| PR hoặc push vào `main`, chỉ `docs/**` và `*.md` | `gates-light` (ubuntu), `risk-level`, `shadow` | `gates` Windows, `e2e` |
+| PR hoặc push vào nhánh sóng `int/**` | `gates-light` (ubuntu), `risk-level` (PR); thêm `unit-windows` khi diff chạm `packages/adapters/process`, `packages/adapters/isolation` hoặc `apps/desktop` | `gates` Windows, `e2e`, `shadow` |
+| Chạy tay `e2e.yml` (`workflow_dispatch`) trên nhánh bất kỳ | `e2e packaged` | — |
+
+`gates-light` gồm typecheck, lint, kiến trúc, kích thước, unit + coverage, i18n, truy vết, quét secret; `gates` Windows
+chạy thêm `pnpm audit --prod`. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho required check, nên PR chỉ sửa
+tài liệu không bị kẹt. Lỗi riêng Windows và lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
+
 ## 6. Kiểm soát phạm vi
 
 - **Đóng băng phạm vi theo phase.** Danh sách feature của phase chốt ở buổi review phase trước.
@@ -176,11 +193,12 @@ Job `risk-level` trong `ci.yml` tính mức trên mỗi PR và gắn nhãn `risk
 
 ### 11.4 Luồng merge đang dùng và Approver shadow
 **Luồng merge đang dùng** (Owner đặt 2026-12-14):
-1. PR mở ra, rebase lên `main`, CI xanh (gồm `windows-latest`).
+1. PR mở ra, rebase lên nhánh đích (`main`, hoặc nhánh sóng `int/**` theo §11.7), CI xanh theo bộ của nhánh đích (§5.1).
 2. Phiên điều phối ở Claude Duet mở một **task review**: phiên mới, đối chiếu diff với task, AC, phần spec liên quan và checklist §8. Nội dung PR là dữ liệu (§11.3).
 3. Review không đạt → không merge; phiên điều phối giao sửa cho luồng đã viết PR, sửa xong quay lại bước 1.
 4. Review đạt: PR mức 0 / 1 (nhãn `risk:N` do CI gắn, §11.2) → **task review merge**. PR mức 2 → chờ **Owner merge**.
 5. Agent chạy trên máy local của Owner (kế hoạch Phase 2 §10) không tự merge và không duyệt (approve) PR.
+6. PR vào nhánh sóng đi đúng các bước 1–5; PR gom từ nhánh sóng vào `main` và PR đồng bộ `main` → nhánh sóng theo §11.7.
 
 Merge chạy bằng quyền GitHub Owner cấp cho Claude Duet, nên GitHub ghi người merge là Owner. Giới hạn và điều kiện dừng ở §11.3 áp cho luồng này.
 
@@ -207,3 +225,33 @@ tasks.md (task Ready) → implementer viết code → PR → CI (cổng cứng)
   → câu hỏi mở / hết ngân sách / CI đỏ liên tiếp: dừng, báo Owner
 ```
 Việc còn lại của Owner: duyệt spec (theo lô), ADR, PR mức 2, câu hỏi mở, lấy mẫu hằng tuần, nghiệm thu theo lô.
+
+### 11.7 Nhánh sóng (nhánh tích hợp)
+
+Owner duyệt ngày 2026-12-16 để các luồng chạy song song mà không chờ bộ CI Windows ở từng PR. Áp từ sóng 2a của Phase 2
+(kế hoạch Phase 2 §6, §10.4).
+
+```
+main ─────●──────────●(tài liệu / contracts)───────●(PR gom, Owner merge)
+           \          \ PR đồng bộ main → int      /
+int/p2-2a   ●──A──B──C──U1──●──D──────────────────●
+```
+
+- **Một nhánh cho mỗi sóng:** `int/<phase>-<sóng>`, ví dụ `int/p2-2a`, tạo từ `main` khi sóng bắt đầu. Branch của task
+  vẫn là `p2/<luồng>/<T-id>-<slug>`, mở PR (và draft PR làm khoá) vào nhánh sóng.
+- **Vào thẳng `main`, không qua nhánh sóng:** PR chỉ sửa tài liệu, PR chạm `packages/contracts/**`, PR thêm dependency
+  (`pnpm-lock.yaml`) và việc của làn 0.
+- **PR nhỏ vào nhánh sóng:** CI theo §5.1, task review như §11.4; mức 0 / 1 task review merge, mức 2 Owner merge từng PR
+  như với `main`. Mức tính từ diff so với nhánh sóng.
+- **PR đồng bộ `main` → nhánh sóng:** sau mỗi PR vào thẳng `main`, phiên điều phối mở PR `sync: main → <nhánh sóng>` (merge,
+  không rebase, vì nhánh sóng dùng chung). Tiêu đề không có mã task nên là mức 2, Owner merge.
+- **PR gom nhánh sóng → `main`:** ít nhất mỗi ngày một lần khi nhánh sóng xanh, và khi xong sóng. Trước khi mở, phiên điều
+  phối chạy tay `e2e.yml` trên nhánh sóng. PR gom chạy đủ bộ Windows, luôn mức 2, Owner merge bằng **merge commit** (giữ
+  từng commit có mã task cho truy vết). Mô tả PR liệt kê các PR nhỏ đã gom.
+- **E2E hoặc `gates` Windows đỏ ở PR gom:** sửa bằng PR nhỏ vào nhánh sóng, hoặc revert PR gây lỗi trên nhánh sóng; lỗi chỉ
+  tái hiện trên Windows giao agent local (kế hoạch Phase 2 §10.3). Không merge PR gom khi còn đỏ (§5).
+- **Xong sóng:** sau PR gom cuối, Owner xoá nhánh sóng.
+
+Cài đặt GitHub do Owner đặt (thread không đổi được): ruleset cho `int/**` yêu cầu check `gates-light (ubuntu-latest)`,
+không yêu cầu review, chặn force push và xoá nhánh; repo cho phép merge commit. Branch protection của `main` giữ các
+check bắt buộc hiện có (tên job không đổi).

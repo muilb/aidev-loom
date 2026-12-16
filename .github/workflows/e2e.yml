@@ -3,6 +3,8 @@
 # - Bản E2E (`pack:dir:e2e`): bundle với hằng số build __AIDEV_E2E__ = true (README Phase 1 §8 Q6) + fuse inspect bật
 #   cho Playwright (ADR-008) → `e2e`: cửa sổ, hardening, engine utilityProcess trả pong, claude.exe trong app.asar.unpacked.
 # - Bản phát hành (`pack:dir`, fuse đầy đủ) → `smoke:release`: khởi động exe, đọc log JSON của main (ADR-008).
+# - Chỉ chạy cho đích `main` (PR, push) và khi chạy tay; PR vào nhánh sóng `int/**` và PR chỉ sửa tài liệu bỏ qua
+#   (03 §5.1). Trước PR gom từ nhánh sóng vào main, chạy tay workflow này trên nhánh sóng.
 # Thay đổi file này là PR mức 2 (03 §11.2).
 name: e2e
 
@@ -36,8 +38,23 @@ env:
   ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.cache\electron-builder
 
 jobs:
+  scope:
+    name: scope (e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        uses: ./.github/actions/ci-scope
+
   e2e-packaged:
     name: e2e packaged (windows-latest)
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

@@ -1,10 +1,13 @@
-# CI — cổng cứng 03 §5, chạy trên Windows (Q0, NFR-07).
-# Phase 0: chưa có remote; file viết sẵn. Thay đổi file này là PR mức 2 (03 §11.2).
+# CI — cổng cứng 03 §5. Bộ chạy theo nhánh đích (03 §5.1):
+# - Mọi PR / push: `gates-light` trên ubuntu (typecheck, lint, kiến trúc, kích thước, unit + coverage, i18n, truy vết, secret).
+# - Đích `main`: thêm `gates` trên windows-latest (Q0, NFR-07); PR / push chỉ sửa tài liệu (docs/**, *.md) bỏ job này.
+# - Đích nhánh sóng `int/**` (kế hoạch Phase 2 §6): thêm `unit-windows` khi diff chạm process / isolation / desktop.
+# Job bị bỏ qua bằng `if` được GitHub tính là đạt cho required check. Thay đổi file này là PR mức 2 (03 §11.2).
 name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'int/**']
   pull_request:
 
 permissions:
@@ -15,8 +18,72 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: scope (ci)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      windows_unit: ${{ steps.scope.outputs.windows_unit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        uses: ./.github/actions/ci-scope
+
+  gates-light:
+    name: gates-light (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck (tsc strict)
+        run: pnpm typecheck
+      - name: Lint (ESLint, max-lines 400/file, 80/hàm)
+        run: pnpm lint
+      - name: Kiến trúc (dependency-cruiser, 01 §3.1)
+        run: pnpm deps
+      - name: Kích thước + chỉ số sức khỏe
+        run: pnpm size
+      - name: Unit + contract (Vitest, coverage kernel ≥ 85 %)
+        run: pnpm test:coverage
+      - name: i18n (vi.json / ja.json)
+        run: pnpm i18n
+      - name: Truy vết (trace-check --phase 1, strict theo phase — 03 §2)
+        run: pnpm trace
+      - name: Bảo mật — quét secret
+        run: pnpm secrets
+
+  unit-windows:
+    name: unit-windows (nhánh sóng)
+    needs: scope
+    if: needs.scope.outputs.full != 'true' && needs.scope.outputs.windows_unit == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Unit trên Windows (process, isolation, desktop)
+        run: pnpm exec vitest run --passWithNoTests packages/adapters/process packages/adapters/isolation apps/desktop
+
   gates:
     name: gates (windows-latest)
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -51,7 +118,8 @@ jobs:
   risk-level:
     name: risk-level (03 §11.2)
     if: github.event_name == 'pull_request'
-    runs-on: windows-latest
+    # Script chỉ dùng module có sẵn của Node, không cần pnpm install.
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
@@ -59,12 +127,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22.x
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - name: Tính mức rủi ro từ diff
         id: risk
         shell: bash
