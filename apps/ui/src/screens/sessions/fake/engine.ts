@@ -28,7 +28,7 @@ export function fakeSettings(): AppSettings {
     limits: { maxParallel: 2, maxPerProject: 2, providers: {} },
     budget: { chat: { ...DEFAULT_CHAT_BUDGET }, session: { ...APP_BUDGET_CAP }, tree: { ...TREE_BUDGET_CAP } },
     agents: { roles: {} },
-    security: { readScope: 'worktree' },
+    security: { readScope: 'worktree', guards: [] },
     ui: {
       lastScreen: 'sessions',
       selectedProjectId: null,
