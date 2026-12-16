@@ -9,6 +9,8 @@ export * from './api/decisions.ts';
 export * from './memory.ts';
 export * from './memory-pipeline.ts';
 export * from './api/memory.ts';
+export * from './human.ts';
+export * from './api/human.ts';
 export type * from './process.ts';
 export * from './common.ts';
 export * from './session.ts';
