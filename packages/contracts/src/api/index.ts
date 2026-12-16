@@ -11,6 +11,7 @@ import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
 import { projectCommands, projectQueries } from './project.ts';
+import { roleCommands, roleQueries } from './roles.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
 import type { TopicEvent } from './topics.ts';
 import { workflowQueries } from './workflow.ts';
@@ -26,6 +27,7 @@ export const ENGINE_COMMANDS = {
   ...memoryCommands,
   ...humanCommands,
   ...auditCommands,
+  ...roleCommands,
 } as const;
 
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
@@ -39,6 +41,7 @@ export const ENGINE_QUERIES = {
   ...decisionQueries,
   ...memoryQueries,
   ...auditQueries,
+  ...roleQueries,
 } as const;
 
 export type CommandName = keyof typeof ENGINE_COMMANDS;
