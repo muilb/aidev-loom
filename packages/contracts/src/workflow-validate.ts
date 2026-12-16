@@ -1,4 +1,4 @@
-// Khung validate workflow dùng chung (02 §3.8 quy tắc 1–4, 7) và phiên bản schema `.aidev/*` (02 §3.9b) + kiểm riêng của `approval` (F09: `on_changes`, `when`) — hàm thuần.
+// Khung validate workflow dùng chung (02 §3.8 quy tắc 1–4, 6 (phần `policy` khai báo tay), 7) và phiên bản schema `.aidev/*` (02 §3.9b) + kiểm riêng của `approval` (F09: `on_changes`, `when`) — hàm thuần.
 // Editor, lúc lưu và lúc tạo session gọi cùng hàm này. Quy tắc 5, 6, 8, 9 và kiểm riêng của từng feature (F06, F08,
 // F09…) do service-workflow-catalog / task của feature chủ thêm sau khung này.
 import type { ZodType } from 'zod';
@@ -41,7 +41,7 @@ export function checkSchemaVersion(raw: unknown, kind: AidevFileKind): SchemaVer
   return { ok: false, reason: 'unsupported_major', major, effect: AIDEV_FILE_KINDS[kind] === 'constraint' ? 'block_project' : 'skip_file' };
 }
 
-export type WorkflowRule = 1 | 2 | 3 | 4 | 7;
+export type WorkflowRule = 1 | 2 | 3 | 4 | 6 | 7;
 export interface WorkflowIssue {
   rule: WorkflowRule;
   code: string;
@@ -110,6 +110,7 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
     const r = schema.safeParse(s.with ?? {});
     for (const e of r.success ? [] : r.error.issues) add(2, 'invalid_with', [...at, 'with', ...e.path.map((p) => (typeof p === 'symbol' ? String(p) : p))], `bước ${s.id}: ${e.message}`);
   }
+  if (s.uses === 'policy') add(6, 'policy_manual', [...at, 'uses'], `bước ${s.id}: bước policy do kernel tự chèn trước git.pr, không khai báo tay`);
   if (s.uses === 'fanout' && o.inFanout) add(7, 'nested_fanout', [...at, 'uses'], `bước ${s.id}: workflow trong fanout không chứa fanout`);
   if (typeof s.on_fail === 'object' && !before.has(s.on_fail.goto)) {
     add(3, 'goto_not_before', [...at, 'on_fail', 'goto'], `bước ${s.id}: goto "${s.on_fail.goto}" không phải bước đứng trước`);
@@ -130,7 +131,7 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
   return out;
 }
 
-/** 02 §3.8 quy tắc 1–4, 7. `ok` → `workflow` đã parse (chưa render template). */
+/** 02 §3.8 quy tắc 1–4, 6 (một phần), 7. `ok` → `workflow` đã parse (chưa render template). */
 export function validateWorkflow(raw: unknown, o: ValidateWorkflowOptions): { ok: true; workflow: Workflow } | { ok: false; issues: WorkflowIssue[] } {
   const issues: WorkflowIssue[] = [];
   if (o.fileBytes !== undefined && o.fileBytes > WORKFLOW_LIMITS.maxFileBytes) {

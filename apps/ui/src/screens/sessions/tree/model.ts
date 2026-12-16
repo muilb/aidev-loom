@@ -71,7 +71,11 @@ export function flattenTree(tree: SessionTree, collapsed: ReadonlySet<Id>, local
   return rows;
 }
 
+/** Lý do ⚠ của project; `teamConfigDiffers` là badge ⓘ (thông tin, F12 R22), không tính ở đây. */
+export type HealthWarningKey = Exclude<keyof ProjectHealth, 'teamConfigDiffers'>;
+const WARNING_KEYS: readonly HealthWarningKey[] = ['trustRequired', 'requiresUpdate', 'fetchStale', 'identityMissing'];
+
 /** Badge ⚠ của thư mục project (F01 R3b): danh sách lý do đang bật. */
-export function healthIssues(h: ProjectHealth): (keyof ProjectHealth)[] {
-  return (Object.keys(h) as (keyof ProjectHealth)[]).filter((k) => h[k]);
+export function healthIssues(h: ProjectHealth): HealthWarningKey[] {
+  return WARNING_KEYS.filter((k) => h[k]);
 }

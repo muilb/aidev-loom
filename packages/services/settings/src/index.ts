@@ -1,14 +1,16 @@
 // @aidev/service-settings — cài đặt cấp app (02 §12, F12 R8, R9, R13, R15; F16 §6). Bảng `settings(key, value_json)`:
-// mỗi nhóm của `AppSettings` một dòng (`general`, `limits`, `agents`, `security`, `ui`, `decisions`). Giá trị không lưu = mặc định.
+// mỗi nhóm của `AppSettings` một dòng (`general`, `limits`, `agents`, `security`, `ui`, `decisions`, `retention`).
+// Giá trị không lưu = mặc định.
 // `budget` không lưu (Phase 1 khoá, Q4) — luôn là hằng số 02 §14.2.
 import {
-  APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET, DEFAULT_DECISIONS_APP_SETTINGS, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
+  APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET, DEFAULT_DECISIONS_APP_SETTINGS,
+  DEFAULT_RETENTION_SETTINGS, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
   type AppSettings, type Locale, type SettingsPatch, settingsView,
 } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 
 /** Nhóm cài đặt được lưu (budget không lưu — Phase 1 khoá). */
-export const STORED_SETTINGS_GROUPS = ['general', 'limits', 'agents', 'security', 'ui', 'decisions'] as const;
+export const STORED_SETTINGS_GROUPS = ['general', 'limits', 'agents', 'security', 'ui', 'decisions', 'retention'] as const;
 type StoredGroup = (typeof STORED_SETTINGS_GROUPS)[number];
 
 /**
@@ -40,7 +42,7 @@ export function defaultSettings(systemLocales: readonly string[] = processLocale
     limits: { maxParallel: SCHEDULER_LIMITS.defaultMaxParallel, maxPerProject: SCHEDULER_LIMITS.defaultMaxPerProject, providers: {} },
     budget: { chat: { ...DEFAULT_CHAT_BUDGET }, session: { ...APP_BUDGET_CAP }, tree: { ...TREE_BUDGET_CAP } },
     agents: { roles: {} },
-    security: { readScope: 'worktree' },
+    security: { readScope: 'worktree', guards: [] },
     ui: {
       lastScreen: 'sessions',
       selectedProjectId: null,
@@ -52,6 +54,7 @@ export function defaultSettings(systemLocales: readonly string[] = processLocale
       lastWorkflow: {},
     },
     decisions: { ...DEFAULT_DECISIONS_APP_SETTINGS },
+    retention: structuredClone(DEFAULT_RETENTION_SETTINGS),
   };
 }
 

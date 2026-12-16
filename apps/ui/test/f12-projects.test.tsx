@@ -22,7 +22,7 @@ interface SetupOpts {
   pickFolder?: () => Promise<string | null>;
 }
 
-const OK = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false };
+const OK = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false };
 
 async function setup(opts: SetupOpts = {}, projects = defaultFakeProjects()) {
   const store = createFakeProjects(projects);

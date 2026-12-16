@@ -17,7 +17,7 @@ const defaults = (): AppSettings => ({
   limits: { maxParallel: SCHEDULER_LIMITS.defaultMaxParallel, maxPerProject: SCHEDULER_LIMITS.defaultMaxPerProject, providers: {} },
   budget: { chat: { ...DEFAULT_CHAT_BUDGET }, session: { ...APP_BUDGET_CAP }, tree: { ...TREE_BUDGET_CAP } },
   agents: { roles: {} },
-  security: { readScope: 'worktree' },
+  security: { readScope: 'worktree', guards: [] },
   ui: {
     lastScreen: 'sessions', selectedProjectId: null, sidebar: {}, collapsedProjects: [],
     sessions: { view: 'empty', openSessionId: null }, projects: { projectId: null, tab: 'overview' },
@@ -77,7 +77,7 @@ describe('contracts đợt 14', () => {
     expect(trust.safeParse({ projectId: PID, configSha: SHA, commandsHash: HASH }).success).toBe(true);
     expect(trust.safeParse({ projectId: PID, configSha: null, commandsHash: HASH }).success).toBe(true);
     expect(trust.safeParse({ projectId: PID, commandsHash: HASH }).success).toBe(false);
-    const health = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false };
+    const health = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false };
     const item = ENGINE_QUERIES['projects.health'].output;
     expect(item.safeParse({ items: [{ projectId: PID, health, trust: { state: 'needs_retrust' } }] }).success).toBe(true);
     expect(item.safeParse({ items: [{ projectId: PID, health }] }).success).toBe(false);

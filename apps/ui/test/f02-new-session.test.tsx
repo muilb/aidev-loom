@@ -219,7 +219,7 @@ describe('NewSessionDialog (T-02-03)', () => {
 
   it('F02 R7 (chặn): project cần tin cậy lại → nút Bắt đầu vô hiệu, có lý do', async () => {
     const projects = defaultFakeProjects();
-    projects[0] = fakeProject({ id: FAKE_PROJECT_IDS.webShop, name: 'web-shop', path: 'D:\\repos\\web shop', health: { trustRequired: true, requiresUpdate: false, fetchStale: false, identityMissing: false } });
+    projects[0] = fakeProject({ id: FAKE_PROJECT_IDS.webShop, name: 'web-shop', path: 'D:\\repos\\web shop', health: { trustRequired: true, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false } });
     const env = setup({ projects });
     await openDialog(env, { projectId: FAKE_PROJECT_IDS.webShop });
     await env.user.type(requestBox(), 'hỏi');

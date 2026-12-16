@@ -39,7 +39,7 @@ const tree = (roots: SessionNode[], projectRoots: SessionNode[] = []): SessionTr
   chats: 0,
   loose: { roots, nextCursor: null },
   projects: projectRoots.length
-    ? [{ project: { id: id(99), name: 'web-shop', path: 'C:\\w' }, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false }, roots: projectRoots, nextCursor: null }]
+    ? [{ project: { id: id(99), name: 'web-shop', path: 'C:\\w' }, health: { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false }, roots: projectRoots, nextCursor: null }]
     : [],
 });
 

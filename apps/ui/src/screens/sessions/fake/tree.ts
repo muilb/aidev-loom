@@ -30,7 +30,7 @@ export function fakeProject(n: number, name: string): ProjectBrief {
   return { id: fakeId(9000 + n), name, path: `C:\\src\\${name}` };
 }
 
-export const HEALTHY: ProjectHealth = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false };
+export const HEALTHY: ProjectHealth = { trustRequired: false, requiresUpdate: false, fetchStale: false, identityMissing: false, teamConfigDiffers: false };
 
 export interface FakeTreeInput {
   chats?: number;

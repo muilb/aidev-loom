@@ -118,13 +118,19 @@ export const SessionNodeChildSchema = z.strictObject(sessionNodeShape);
 export const SessionNodeSchema = z.strictObject({ ...sessionNodeShape, children: z.array(SessionNodeChildSchema).max(500).optional() });
 export type SessionNode = z.infer<typeof SessionNodeSchema>;
 
-/** Badge sức khoẻ project (F12 R22, F01 R3b). Phase 1 chỉ `identityMissing` có thể `true`. */
+/**
+ * Badge sức khoẻ project (F12 R22, F01 R3b). Phase 1 chỉ `identityMissing` có thể `true`. `teamConfigDiffers` là badge ⓘ
+ * (thông tin, "cấu hình local khác bản nhóm"), không phải ⚠: UI không tính vào số cảnh báo.
+ */
 export const ProjectHealthSchema = z.strictObject({
   trustRequired: z.boolean(),
   requiresUpdate: z.boolean(),
   fetchStale: z.boolean(),
   identityMissing: z.boolean(),
+  teamConfigDiffers: z.boolean(),
 });
+/** Khoá badge ⓘ (không phải cảnh báo). */
+export const PROJECT_HEALTH_INFO_KEYS = ['teamConfigDiffers'] as const;
 export type ProjectHealth = z.infer<typeof ProjectHealthSchema>;
 
 /** Phần dữ liệu tối thiểu của project trong cây session. */
@@ -153,8 +159,8 @@ export const DOMAIN_EVENT_TYPES = [
   'policy_result', 'approval_requested', 'approval_decided', 'policy_override', 'budget_exceeded', 'workspace_created',
   'pushed', 'pr_created', 'settings_changed', 'project_registered', 'workflow_saved', 'agent_fallback', 'loop_iteration',
   'finding_dismissed', 'finding_reopened', 'decision_made', 'decision_escalated', 'agent_rate_limited', 'repo_lock_wait',
-  'base_conflict', 'memory_proposed', 'memory_proposal_decided', 'memory_committed', 'trust_required', 'trust_granted',
-  'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
+  'base_conflict', 'memory_proposed', 'memory_proposal_decided', 'memory_committed', 'memory_consolidate_skipped',
+  'trust_required', 'trust_granted', 'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
   'key_reset', 'budget_changed', 'project_updated', 'project_removed', 'workflow_deleted', 'audit_exported',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
