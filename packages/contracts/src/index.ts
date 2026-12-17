@@ -13,6 +13,7 @@ export * from './decide.ts';
 export * from './checks.ts';
 export * from './api/audit.ts';
 export * from './workspace.ts';
+export * from './workspace-pin.ts';
 export * from './api/decisions.ts';
 export * from './memory.ts';
 export * from './memory-pipeline.ts';

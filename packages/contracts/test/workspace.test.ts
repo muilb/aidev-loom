@@ -30,6 +30,8 @@ const info = {
   fetchedAt: 1_700_000_000_000,
   lfs: false,
   submodules: false,
+  gitDir: 'C:\\repo\\.git\\worktrees\\01J0000000000000000000000A',
+  gitConfig: { worktree: 'C:\\Users\\dev\\.aidev\\worktrees\\01J0000000000000000000000A', files: [], modulesDirs: [] },
 };
 
 describe('`sessions.workspace_json` (F10 §6)', () => {

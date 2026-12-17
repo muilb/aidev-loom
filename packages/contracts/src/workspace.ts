@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
 import type { AbortSignalLike } from './common.ts';
 import type { Workspace } from './process.ts';
+import { GitConfigSnapshotSchema, GitDirSchema } from './workspace-pin.ts';
 
 /** Tên branch base (không có `refs/heads/`), như `main`, `release/1.2`. */
 export const BaseBranchSchema = z.string().min(1).max(255);
@@ -37,6 +38,10 @@ export function isOwnBranch(branch: string, user: string): boolean {
 /** `baseRef`: `origin/<baseBranch>` (mặc định, sau fetch) hoặc `<baseBranch>` (base local, R1). */
 export const WorkspaceInfoSchema = z.strictObject({
   path: z.string().min(1),
+  /** Gitdir đã ghim, đọc từ repo chính lúc tạo worktree; mọi lệnh git trên worktree chạy với nó (`workspace-pin.ts`). */
+  gitDir: GitDirSchema,
+  /** Khoá cấu hình git nguy hiểm chụp lúc tạo worktree; so lại sau mỗi bước agent. Chỉ lưu cục bộ. */
+  gitConfig: GitConfigSnapshotSchema,
   branch: AidevBranchSchema,
   baseSha: CommitShaSchema,
   baseBranch: BaseBranchSchema,
