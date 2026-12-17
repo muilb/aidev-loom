@@ -176,6 +176,30 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
     expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
   });
 
+  it.each([['--skip-worktree'], ['--assume-unchanged']])('agent giấu file đã sửa bằng `update-index %s` (gốc và submodule) → từ chối, không xoá gì', async (flag) => {
+    for (const where of ['gốc', 'submodule'] as const) {
+      const { wt, gitDir, subDir } = await withSubmodule();
+      const dir = where === 'gốc' ? wt : subDir;
+      const file = where === 'gốc' ? 'a.ts' : 'lib.ts';
+      await git.run(dir, ['update-index', flag, file]);
+      write(dir, { [file]: 'agent sửa, chưa commit\n' });
+      write(wt, { 'x.tmp': 'x' });
+      const err = await cleanError(wt, gitDir);
+      expect(err.reason, where).toBe('dirty_tree');
+      expect(err.message, where).toContain(file);
+      expect(fs.existsSync(path.join(wt, 'x.tmp')), where).toBe(true);
+    }
+  });
+
+  it('skip-worktree cho file không có trên đĩa (như sparse checkout) → vẫn làm sạch', async () => {
+    const { wt, gitDir } = await withSubmodule({ init: false });
+    await git.run(wt, ['update-index', '--skip-worktree', 'a.ts']);
+    fs.rmSync(path.join(wt, 'a.ts'));
+    write(wt, { 'x.tmp': 'x' });
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
+  });
+
   it('junction / symlink chưa track trỏ ra ngoài (ở gốc, trong thư mục chưa track, trong submodule) → chỉ gỡ link, đích còn nguyên', async () => {
     const { wt, gitDir, subDir } = await withSubmodule();
     const outside = tmp('clean ngoài ');

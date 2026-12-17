@@ -144,7 +144,26 @@ export interface CleanTreeRequest {
 }
 
 /**
- * Làm sạch cây trước khi chạy check: kiểm từng cây (`trustedTrees`), kiểm file đã track (gồm submodule) không bị sửa,
+ * File đã track mà index đánh assume-unchanged (tag chữ thường của `ls-files -v`) hay skip-worktree (`S`) nhưng vẫn có
+ * trên đĩa: `status` và `add -A` bỏ qua chúng, nên agent giấu được nội dung đã sửa (`git update-index`, review #225).
+ * Sparse checkout dùng skip-worktree hợp lệ cho file ngoài cone, vốn không có trên đĩa → không tính.
+ */
+async function hiddenByIndexFlags(t: TrustedTree, signal?: AbortSignalLike): Promise<string[]> {
+  const out = await t.git.out(t.dir, ['ls-files', '-v', '-z'], { signal });
+  const hidden: string[] = [];
+  for (const rec of out.split('\0')) {
+    if (rec.length < 3 || rec[1] !== ' ') continue;
+    const tag = rec[0] as string;
+    if (tag !== 'S' && tag === tag.toUpperCase()) continue;
+    const rel = rec.slice(2);
+    if (fs.lstatSync(path.join(t.dir, rel), { throwIfNoEntry: false })) hidden.push(rel);
+  }
+  return hidden;
+}
+
+/**
+ * Làm sạch cây trước khi chạy check: kiểm từng cây (`trustedTrees`), kiểm không file nào bị giấu bằng cờ trong index,
+ * kiểm file đã track (gồm submodule) không bị sửa,
  * rồi `clean -ffdxq` ở worktree và từng submodule. `-ff` xoá cả repo git lồng (agent tạo `x/.git` để giấu file, spike
  * S6); `-x` xoá cả file bị ignore; `-e <dir>` giữ `cache_dirs` (cùng mẫu áp trong submodule, vd `node_modules`).
  * Mọi lệnh git chạy với `core.fsmonitor=false` (`safetyConfig`) và ghim `--git-dir` / `--work-tree` (`pinGit`).
@@ -156,6 +175,10 @@ export async function cleanTree(git: GitClient, req: CleanTreeRequest): Promise<
   const sig = { signal: req.signal };
   const trees = await trustedTrees(git, req.worktree, req.gitDir, req.signal);
   const root = trees[0] as TrustedTree;
+  for (const t of trees) {
+    const hidden = await hiddenByIndexFlags(t, req.signal);
+    if (hidden.length > 0) throw refuse(t.dir, `file đã track mang cờ assume-unchanged / skip-worktree mà vẫn có trên đĩa: ${hidden.slice(0, 20).join(', ')}`);
+  }
   // Chỉ ghi vào thư mục worktree (không đụng phần dùng chung) → không cần khoá repo.
   const dirty = await root.git.out(root.dir, ['status', '--porcelain=v1', '--untracked-files=no', '--ignore-submodules=untracked'], sig);
   if (dirty !== '') throw new WorkspaceError('dirty_tree', `File đã track bị sửa, chưa commit:\n${dirty.slice(0, 2000)}`);
