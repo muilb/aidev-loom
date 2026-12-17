@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { canonicalPath } from '@aidev/adapter-process';
 import {
   GitConfigError,
+  WorkspaceError,
+  createGitWorkspace,
   createSessionWorktree,
   dirSize,
   hasSubmodulesAt,
@@ -79,6 +81,62 @@ describe('adapters/git — worktree của session (F10 R1, R1d, R1e, R10)', () =
     expect(await lfsRequiredAt(git, other, sha)).toBe(false);
     expect(await hasSubmodulesAt(git, other, sha)).toBe(true);
     expect(await hasSubmodulesAt(git, repo, base)).toBe(false);
+  }, 60_000);
+});
+
+describe('adapters/git — worktree dở khi một bước lỗi (F10 R1)', () => {
+  it('submodule lỗi sau `worktree add` → gỡ thư mục và branch vừa tạo; gọi lại cùng tham số tạo được', async () => {
+    const { git, repo, base, home } = await setup({ 'README.md': '# r\n', '.gitmodules': '' });
+    let failOnce = true;
+    const flaky: GitClient = {
+      run: (cwd, args, opts) => {
+        if (args[0] === 'submodule' && failOnce) {
+          failOnce = false;
+          return git.run(cwd, ['submodule-het-gio', ...args.slice(1)], opts);
+        }
+        return git.run(cwd, args, opts);
+      },
+      out: (cwd, args, opts) => git.out(cwd, args, opts),
+    };
+    const ws = createGitWorkspace({ git: flaky });
+    const req = { repo, aidevHome: home, sessionId: 'ses_retry', branch: 'aidev/dev/9-retry', startSha: base };
+    const dir = sessionWorktreePath(home, 'ses_retry');
+
+    await expect(createSessionWorktree(flaky, ws, req)).rejects.toThrow(/submodule-het-gio/);
+    expect(fs.existsSync(dir)).toBe(false);
+    expect((await git.run(repo, ['rev-parse', '--verify', '-q', 'refs/heads/aidev/dev/9-retry'], { okCodes: [0, 1] })).exitCode).toBe(1);
+    expect((await git.out(repo, ['worktree', 'list', '--porcelain'])).match(/^worktree /gm)).toHaveLength(1);
+
+    const out = await createSessionWorktree(flaky, ws, req);
+    expect(out.headSha).toBe(base);
+    expect(out.submodules).toBe(true);
+    expect(await git.out(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('aidev/dev/9-retry');
+  }, 60_000);
+
+  it('thư mục đích đã có → lỗi, thư mục và file trong đó giữ nguyên; branch git vừa tạo trước khi báo lỗi bị gỡ', async () => {
+    const { git, ws, repo, base, home } = await setup({ 'a.txt': 'a\n' });
+    const dir = sessionWorktreePath(home, 'ses_co_san');
+    write(dir, { 'của người dùng.txt': 'đừng xoá\n' });
+    const req = { repo, aidevHome: home, sessionId: 'ses_co_san', branch: 'aidev/dev/7-thu-muc', startSha: base };
+    await expect(createSessionWorktree(git, ws, req)).rejects.toThrow();
+    expect(fs.readFileSync(path.join(dir, 'của người dùng.txt'), 'utf8')).toBe('đừng xoá\n');
+    expect((await git.run(repo, ['rev-parse', '--verify', '-q', 'refs/heads/aidev/dev/7-thu-muc'], { okCodes: [0, 1] })).exitCode).toBe(1);
+  }, 60_000);
+
+  it('branch đã có sẵn → lỗi, không xoá branch có sẵn; startSha không phải sha đầy đủ → git_failed trước khi chạy git', async () => {
+    const { git, ws, repo, base, home } = await setup({ 'a.txt': 'a\n' });
+    await git.run(repo, ['branch', 'aidev/dev/8-co-san', base]);
+    const req = { repo, aidevHome: home, sessionId: 'ses_dup', branch: 'aidev/dev/8-co-san', startSha: base };
+    await expect(createSessionWorktree(git, ws, req)).rejects.toThrow();
+    expect(await git.out(repo, ['rev-parse', 'refs/heads/aidev/dev/8-co-san'])).toBe(base);
+    expect(fs.existsSync(sessionWorktreePath(home, 'ses_dup'))).toBe(false);
+
+    for (const bad of ['--output=x', 'HEAD', base.slice(0, 12)]) {
+      await expect(lfsRequiredAt(git, repo, bad)).rejects.toBeInstanceOf(WorkspaceError);
+      await expect(hasSubmodulesAt(git, repo, bad)).rejects.toBeInstanceOf(WorkspaceError);
+      await expect(createSessionWorktree(git, ws, { ...req, sessionId: 'ses_bad', startSha: bad })).rejects.toBeInstanceOf(WorkspaceError);
+    }
+    expect(fs.existsSync(path.join(home, 'worktrees', 'ses_bad'))).toBe(false);
   }, 60_000);
 });
 

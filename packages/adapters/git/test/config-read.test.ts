@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readConfigTree } from '../src/index.ts';
+import { listWorkflowFilesAt, readConfigTree } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3.9)', () => {
@@ -79,5 +79,23 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     expect(tree?.files.includes('.aidev/workflows/review.yaml')).toBe(false);
     expect(tree?.workflows).toEqual([{ path: '.aidev/workflows/review.yaml', text: 'id: review\n' }]);
     expect(tree?.texts).toEqual([{ path: '.aidev/guards.yaml', text: 'guards: []\n' }]);
+  }, 60_000);
+
+  it('F05 R3: symlink trong .aidev/workflows/ (mode 120000) không được đọc như workflow; file chạy được (100755) vẫn đọc', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo symlink');
+    await initRepo(git, root, { '.aidev/workflows/review.yaml': 'id: review\n', '.aidev/workflows/run.yaml': 'id: run\n' });
+    // Tạo symlink bằng index, không cần quyền tạo symlink trên đĩa (Windows).
+    const outside = tmp();
+    write(outside, { 'link.txt': '../../secret.yaml' });
+    const target = await git.out(root, ['hash-object', '-w', path.join(outside, 'link.txt')]);
+    await git.run(root, ['update-index', '--add', '--cacheinfo', `120000,${target},.aidev/workflows/link.yaml`]);
+    await git.run(root, ['update-index', '--chmod=+x', '.aidev/workflows/run.yaml']);
+    await git.run(root, ['commit', '-q', '-m', 'symlink']);
+
+    expect(await git.out(root, ['ls-tree', 'HEAD', '--', '.aidev/workflows/link.yaml'])).toMatch(/^120000 blob /);
+    expect(await listWorkflowFilesAt(git, root, 'HEAD')).toEqual(['.aidev/workflows/review.yaml', '.aidev/workflows/run.yaml']);
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.workflows.map((w) => w.path)).toEqual(['.aidev/workflows/review.yaml', '.aidev/workflows/run.yaml']);
   }, 60_000);
 });

@@ -90,6 +90,39 @@ describe('adapters/git — fetch + base (F10 R1, R1c)', () => {
     expect(offline).toEqual({ baseSha: t.teamTip, baseRef: 'origin/main', fetchedAt: 1_000_000, stale: true });
   }, 120_000);
 
+  it('R1c: lỗi không được gộp — fetch lỗi rồi gọi lại trong 60 s → fetch lại; một session huỷ không làm hỏng session khác', async () => {
+    const { git: raw } = makeKit();
+    const t = await teamAhead(raw, 1);
+    const { git, fetches } = counting(raw);
+    let now = 5_000_000;
+    const ws = createGitWorkspace({ git, now: () => now });
+
+    await raw.run(t.repo, ['remote', 'set-url', 'origin', path.join(t.root, 'không còn mạng.git')]);
+    const offline = await ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote' });
+    expect(offline).toEqual({ baseSha: t.base, baseRef: 'origin/main', stale: true });
+    expect(fetches()).toBe(1);
+
+    await raw.run(t.repo, ['remote', 'set-url', 'origin', t.remote]);
+    now += 10_000; // vẫn trong 60 s nhưng lần trước lỗi → fetch thật lần nữa
+    expect(await ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote' })).toEqual({
+      baseSha: t.teamTip,
+      baseRef: 'origin/main',
+      fetchedAt: 5_010_000,
+      stale: false,
+    });
+    expect(fetches()).toBe(2);
+
+    // Session A huỷ ngay khi bắt đầu; B cùng lúc vẫn nhận kết quả fetch tốt, chỉ một lần fetch.
+    now += 61_000;
+    const ac = new AbortController();
+    const a = ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote', signal: ac.signal });
+    ac.abort();
+    const b = ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote' });
+    expect(await a).toMatchObject({ baseSha: t.teamTip, baseRef: 'origin/main', stale: true }); // A huỷ → origin/main đã có
+    expect(await b).toEqual({ baseSha: t.teamTip, baseRef: 'origin/main', fetchedAt: 5_071_000, stale: false });
+    expect(fetches()).toBe(3);
+  }, 120_000);
+
   it('R1c: chưa từng fetch được → fetch_failed (gợi ý base local); không có remote → base local', async () => {
     const { git } = makeKit();
     const r = await repoWithRemote(git); // remote rỗng: origin không có main

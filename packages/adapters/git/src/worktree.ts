@@ -4,9 +4,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AbortSignalLike, Workspace } from '@aidev/contracts';
-import type { GitClient } from './git.ts';
+import { WorkspaceError, type GitClient } from './git.ts';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+/** sha đầy đủ, để chuỗi bắt đầu bằng `-` không thành option của git. */
+function assertSha(sha: string): void {
+  if (!SHA.test(sha)) throw new WorkspaceError('git_failed', `startSha không phải sha đầy đủ: ${sha}`);
+}
 
 /** Lỗi cấu hình khi tạo session (`config_error`), khác lỗi workspace lúc chạy. */
 export class GitConfigError extends Error {
@@ -27,6 +33,7 @@ export function sessionWorktreePath(aidevHome: string, sessionId: string): strin
 
 /** Commit `sha` có `.gitattributes` (ở bất kỳ thư mục nào) chứa `filter=lfs` (R1e). Tìm bằng `git grep` trên commit. */
 export async function lfsRequiredAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
+  assertSha(sha);
   const r = await git.run(repo, ['grep', '-q', '-E', '(^|[[:space:]])filter=lfs([[:space:]]|$)', sha, '--', ':(glob)**/.gitattributes'], {
     okCodes: [0, 1],
   });
@@ -45,6 +52,7 @@ export async function lfsAvailable(git: GitClient, repo: string): Promise<boolea
 
 /** Commit `sha` có `.gitmodules` ở gốc. */
 export async function hasSubmodulesAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
+  assertSha(sha);
   const r = await git.run(repo, ['cat-file', '-e', `${sha}:.gitmodules`], { okCodes: [0, 1, 128] });
   return r.exitCode === 0;
 }
@@ -80,14 +88,19 @@ export interface SessionWorktree {
   headSha: string;
   /** Thời gian tạo worktree (R1d, hiện ở F12). */
   durationMs: number;
-  sizeBytes: number;
+  /** null khi không đo được (vd. `EPERM` khi đọc thư mục); việc đo không làm hỏng việc tạo. */
+  sizeBytes: number | null;
   lfs: boolean;
   submodules: boolean;
 }
 
-/** Kiểm LFS trước (thiếu `git lfs` → `GitConfigError lfs_missing`, chưa tạo gì), rồi tạo worktree và đo dung lượng. */
+/**
+ * Kiểm sha và LFS trước (thiếu `git lfs` → `GitConfigError lfs_missing`, chưa tạo gì), rồi tạo worktree và đo dung lượng.
+ * Một bước tạo lỗi → `addWorktree` đã gỡ worktree và branch vừa tạo, gọi lại cùng tham số được.
+ */
 export async function createSessionWorktree(git: GitClient, ws: Workspace, req: SessionWorktreeRequest): Promise<SessionWorktree> {
   const target = sessionWorktreePath(req.aidevHome, req.sessionId);
+  assertSha(req.startSha);
   const lfs = await lfsRequiredAt(git, req.repo, req.startSha);
   if (lfs && !(await lfsAvailable(git, req.repo))) {
     throw new GitConfigError('lfs_missing', 'Commit base dùng Git LFS (filter=lfs trong .gitattributes) nhưng máy chưa có git lfs');
@@ -103,5 +116,11 @@ export async function createSessionWorktree(git: GitClient, ws: Workspace, req: 
     ...(req.sparse !== undefined ? { sparse: req.sparse } : {}),
     ...(req.signal !== undefined ? { signal: req.signal } : {}),
   });
-  return { ...added, sizeBytes: await dirSize(target), lfs, submodules };
+  let sizeBytes: number | null = null;
+  try {
+    sizeBytes = await dirSize(target);
+  } catch {
+    // giữ null
+  }
+  return { ...added, sizeBytes, lfs, submodules };
 }

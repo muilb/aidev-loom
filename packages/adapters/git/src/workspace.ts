@@ -1,5 +1,6 @@
 // Workspace git tối thiểu cho S6: worktree (sparse, submodule), commit, push đúng checkedSha (+ LFS), cây sạch.
 // Chưa phải hành vi F10/F08 đầy đủ (namespace branch, trailer, fetch, PR… ở Phase 2). ADR-006.
+import fs from 'node:fs';
 import path from 'node:path';
 import type { AbortSignalLike, GitWorkspacePort, ProcessResult, PushCheckedRequest, Workspace, WorktreeAddRequest } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
@@ -61,15 +62,23 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       await git.run(req.repo, ['check-ref-format', `refs/heads/${req.branch}`]);
       const sparse = req.sparse !== undefined && req.sparse.length > 0;
       await locked(req.repo, req.signal, async () => {
-        const noCheckout = sparse ? ['--no-checkout'] : [];
-        await write(req.repo, ['worktree', 'add', ...noCheckout, '-b', req.branch, req.path, req.startSha], sig);
-        if (sparse) {
-          // Ghi config.worktree + bật extensions.worktreeConfig ở config chung → vẫn trong khoá.
-          await write(req.path, ['sparse-checkout', 'set', '--cone', '--', ...(req.sparse ?? [])], sig);
-          await write(req.path, ['checkout', '-q', req.branch], sig);
-        }
-        if (req.submodules) {
-          await write(req.path, ['submodule', 'update', '--init', '--recursive'], { ...sig, timeoutMs: NETWORK_TIMEOUT_MS });
+        // Ghi nhận trước để khi một bước sau lỗi chỉ dọn những gì lần gọi này tạo ra (không đụng branch / thư mục có sẵn).
+        const branchExisted = (await git.run(req.repo, ['rev-parse', '--verify', '-q', `refs/heads/${req.branch}`], { okCodes: [0, 1] })).exitCode === 0;
+        const pathExisted = fs.existsSync(req.path);
+        try {
+          const noCheckout = sparse ? ['--no-checkout'] : [];
+          await write(req.repo, ['worktree', 'add', ...noCheckout, '-b', req.branch, req.path, req.startSha], sig);
+          if (sparse) {
+            // Ghi config.worktree + bật extensions.worktreeConfig ở config chung → vẫn trong khoá.
+            await write(req.path, ['sparse-checkout', 'set', '--cone', '--', ...(req.sparse ?? [])], sig);
+            await write(req.path, ['checkout', '-q', req.branch], sig);
+          }
+          if (req.submodules) {
+            await write(req.path, ['submodule', 'update', '--init', '--recursive'], { ...sig, timeoutMs: NETWORK_TIMEOUT_MS });
+          }
+        } catch (e) {
+          await undoWorktree(write, req, { branchExisted, pathExisted });
+          throw e;
         }
       });
       const headSha = await git.out(req.path, ['rev-parse', 'HEAD'], sig);
@@ -95,6 +104,33 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     commit: (req) => commitSession({ git, locked, write }, req),
     baseStatus: (req) => baseStatus(fetchCtx, bases, req),
   };
+}
+
+/**
+ * Một bước của `addWorktree` lỗi (submodule hết giờ, checkout sparse…): gỡ worktree và branch mà lần gọi này vừa tạo,
+ * để gọi lại cùng tham số không gặp "branch đã tồn tại". Không truyền `signal` (session huỷ vẫn phải dọn xong);
+ * lỗi khi dọn bị bỏ qua, lỗi gốc được ném tiếp.
+ */
+async function undoWorktree(
+  write: (cwd: string, args: readonly string[], opts?: GitRunOptions) => Promise<ProcessResult>,
+  req: WorktreeAddRequest,
+  had: { branchExisted: boolean; pathExisted: boolean },
+): Promise<void> {
+  const quiet = async (fn: () => Promise<unknown>): Promise<void> => {
+    try {
+      await fn();
+    } catch {
+      // dọn tiếp bước sau
+    }
+  };
+  if (!had.pathExisted) {
+    await quiet(() => write(req.repo, ['worktree', 'remove', '--force', '--force', req.path], { okCodes: [0, 128] }));
+    // Process git bị dừng giữa `worktree add` có thể để lại thư mục chưa đăng ký; thư mục này do lần gọi này tạo.
+    if (fs.existsSync(req.path)) await quiet(() => fs.promises.rm(req.path, { recursive: true, force: true }));
+    await quiet(() => write(req.repo, ['worktree', 'prune']));
+  }
+  // Chỉ xoá khi branch còn đúng ở `startSha` (vừa được `worktree add -b` tạo), không xoá ref có sẵn mà `rev-parse` đọc lỗi.
+  if (!had.branchExisted) await quiet(() => write(req.repo, ['update-ref', '-d', `refs/heads/${req.branch}`, req.startSha]));
 }
 
 async function guard<T>(reason: 'lfs_push_failed' | 'push_rejected', fn: () => Promise<T>): Promise<T> {
