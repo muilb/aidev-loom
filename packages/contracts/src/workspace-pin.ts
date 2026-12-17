@@ -41,8 +41,9 @@ export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   /**
    * Trước `add -A`: kiểm gốc và mọi submodule như `cleanTree` (file `.git` gốc trỏ đúng `gitDir`, `commondir` đúng; file
    * `.git` của submodule trỏ vào `modules/` của gitdir cha, không phải thư mục `.git` agent tạo). `add -A` hỏi trạng thái
-   * submodule bằng git chạy theo `.git` trong submodule, nên `filter.*` agent đặt ở đó sẽ chạy (review Duet #225). Cây
-   * không tin được → `dirty_tree`, chưa chạy `add`.
+   * submodule bằng git chạy theo `.git` trong submodule, nên `filter.*` agent đặt ở đó sẽ chạy (review Duet #225). Submodule
+   * lấy từ gitlink trong index và trong HEAD. Kiểm lại sau `add -A`, trước `commit` (`add -A` thêm được gitlink mới: repo
+   * lồng agent tạo, gitlink agent gỡ khỏi index). Cây không tin được → `dirty_tree`, không commit.
    */
   commitAll(req: Req<'commitAll'> & { gitDir: string }): Promise<{ sha: string | null }>;
   /** Thêm: push với `--recurse-submodules=no` (agent đặt `push.recurseSubmodules` không đẩy submodule lên repo khác). */
@@ -55,7 +56,7 @@ export interface PinnedGitWorkspacePort extends GitWorkspacePort {
    */
   cleanTree(req: Req<'cleanTree'> & { gitDir: string; sparse?: readonly string[] }): Promise<void>;
   readHead(req: PinnedWorktree & { signal?: AbortSignalLike }): Promise<string>;
-  /** Kiểm gốc và submodule trước `add -A` như `commitAll`; cây không tin được → `dirty_tree`. */
+  /** Kiểm gốc và submodule trước `add -A`, và lại sau `add -A` trước `commit`, như `commitAll`; không tin được → `dirty_tree`. */
   commit(req: Req<'commit'> & { gitDir: string }): ReturnType<GitWorkspacePort['commit']>;
   baseStatus(req: Req<'baseStatus'> & { gitDir: string }): ReturnType<GitWorkspacePort['baseStatus']>;
   /** `gh` đọc remote qua git trong worktree: chạy với `GIT_DIR` / `GIT_WORK_TREE` của `gitDir`. */
