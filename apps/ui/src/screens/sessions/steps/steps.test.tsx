@@ -115,7 +115,7 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
   });
 
   it('quay lại session đã xem → tải lại dải bước (event lúc vắng mặt không đến)', async () => {
-    const { engine, store, rerender } = setup();
+    const { store, rerender } = setup();
     await screen.findByRole('navigation', { name: 'Dải bước' });
     rerender(<SessionView sessionId={CHAT.id} />);
     await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Dải bước' })).toBeNull());
