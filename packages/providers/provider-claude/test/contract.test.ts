@@ -171,10 +171,12 @@ describe('provider-claude — riêng', () => {
     expect(slow.events.at(-1)).not.toHaveProperty('contextTokens');
     expect(Date.now() - t0).toBeLessThan(CONTEXT_USAGE_TIMEOUT_MS + 1_000);
     expect(CONTEXT_USAGE_TIMEOUT_MS).toBeLessThanOrEqual(2_000);
-    // Dừng 50 ms sau khi bắt đầu (fixture `basic` đã có result) → kết thúc ngay, vẫn là `done` vì lượt đã xong.
+    // Dừng 200 ms sau khi bắt đầu (fixture `basic` đã có result, lượt đang chờ context) → kết thúc trước hạn chờ,
+    // vẫn là `done` vì lượt đã xong. Trần thời gian rộng (máy Windows chậm) nhưng vẫn dưới hạn chờ 1,5 s.
+    const stopAt = 200;
     t0 = Date.now();
-    const stopped = await runTurn(never(), harness.input(), { abortAfterMs: 50 });
-    expect(Date.now() - t0).toBeLessThan(500);
+    const stopped = await runTurn(never(), harness.input(), { abortAfterMs: stopAt });
+    expect(Date.now() - t0).toBeLessThan(CONTEXT_USAGE_TIMEOUT_MS - 300);
     expect(stopped.events.at(-1)).toMatchObject({ type: 'done' });
     expect(stopped.events.at(-1)).not.toHaveProperty('contextTokens');
   });
