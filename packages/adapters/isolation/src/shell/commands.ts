@@ -6,6 +6,7 @@
  */
 import type { Dialect } from './lex.ts';
 import type { ArgPlan } from './plan.ts';
+import { awkRisk, sedRisk } from './scripts.ts';
 import { extraPlan, gitWrites } from './writes.ts';
 
 export type { ArgPlan } from './plan.ts';
@@ -247,6 +248,7 @@ const PATTERN_CMDS: Record<string, PatternSpec> = {
   fd: { values: 'tedEcj', pat: '', file: '' },
   sed: { values: 'el', pat: 'e', file: 'f' },
   awk: { values: 'Fvf', pat: '', file: 'f' }, gawk: { values: 'Fvf', pat: '', file: 'f' },
+  mawk: { values: 'Fvf', pat: '', file: 'f' }, nawk: { values: 'Fvf', pat: '', file: 'f' },
 };
 
 /** Cờ chạy chương trình tuỳ ý trên file tìm thấy: `rg --pre`, `fd -x` / `-X` / `--exec`. */
@@ -330,7 +332,11 @@ function ddPlan(args: readonly string[], plan: ArgPlan): void {
 export function planArgs(name: string, args: readonly string[]): ArgPlan {
   const plan: ArgPlan = { write: new Set(), skip: new Set(), read: new Set(), hasPath: true };
   const spec = PATTERN_CMDS[name];
-  if (spec) patternPlan(name, spec, args, plan);
+  if (spec) {
+    patternPlan(name, spec, args, plan);
+    const risk = name === 'sed' ? sedRisk(args) : /^[gmn]?awk$/.test(name) ? awkRisk(args) : null;
+    if (risk) plan.opaque = risk;
+  }
   else if (name === 'find') findPlan(args, plan);
   else if (name === 'test' || name === '[' || name === '[[') testPlan(args, plan);
   else if (CONTENT_WRITERS.has(name)) contentWriter(args, plan);

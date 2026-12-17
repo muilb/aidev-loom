@@ -45,7 +45,12 @@ const WRITE_FLAGS: Record<string, FlagSpec> = {
   'start-bitstransfer': { ps: ['-destination'] },
   'expand-archive': { ps: ['-destinationpath'] },
   'compress-archive': { ps: ['-destinationpath'] },
+  patch: { short: 'dor', long: ['--directory', '--reject-file'] },
+  aria2c: { short: 'do', long: ['--dir', '--out'] },
+  mktemp: { short: 'p', long: ['--tmpdir'] },
 };
+/** Lệnh in ra: đối số là chữ, không phải cờ (`echo "--output=../x"`). */
+const NO_FLAGS = new Set(['echo', 'printf', 'write', 'write-output', 'write-host', 'write-verbose', 'write-error', 'write-warning']);
 
 /**
  * Cmdlet có đích ghi ở đối số vị trí: mọi đối số không phải tham số là đích ghi, trừ giá trị của tham số nguồn (`src`)
@@ -56,6 +61,7 @@ const PS_DEST: Record<string, { src: readonly string[]; srcPos: number }> = {
   'expand-archive': { src: ['-path', '-literalpath'], srcPos: 1 },
   'compress-archive': { src: ['-path', '-literalpath'], srcPos: 1 },
   'start-bitstransfer': { src: ['-source'], srcPos: 1 },
+  'start-transcript': { src: [], srcPos: 0 },
   ...Object.fromEntries(
     ['export-csv', 'epcsv', 'export-clixml', 'export-alias', 'epal', 'export-formatdata', 'export-console', 'export-modulemember'].map((n) => [n, { src: ['-inputobject'], srcPos: 0 }]),
   ),
@@ -109,6 +115,7 @@ function shortCluster(a: string, spec: FlagSpec): { at: number } | null {
 /** Đánh dấu đích ghi theo cờ (bảng theo lệnh + cờ chung). */
 function flagWrites(name: string, args: readonly string[], plan: ArgPlan): void {
   const spec = WRITE_FLAGS[name] ?? {};
+  if (NO_FLAGS.has(name)) return;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     const lower = a.toLowerCase();
@@ -131,6 +138,8 @@ function psDest(name: string, args: readonly string[], plan: ArgPlan): void {
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     if (spec.src.includes(a.toLowerCase())) {
+      // `-InputObject $x` là đối tượng, không phải đường dẫn.
+      if (a.toLowerCase() === '-inputobject') plan.skip.add(i + 1);
       i++;
       continue;
     }
@@ -176,8 +185,17 @@ function gitWorktree(args: readonly string[], at: number, plan: ArgPlan): void {
 
 /** Lệnh con của git ghi ngoài cây làm việc. */
 export function gitWrites(args: readonly string[], sub: number, plan: ArgPlan): void {
-  if (args[sub] === 'config') gitConfig(args, sub, plan);
-  else if (args[sub] === 'worktree') gitWorktree(args, sub, plan);
+  const s = args[sub];
+  if (s === 'config') gitConfig(args, sub, plan);
+  else if (s === 'worktree') gitWorktree(args, sub, plan);
+  else if (s === 'archive' || s === 'format-patch') {
+    // `-o X` (dạng `--output` / `--output-directory` do cờ chung lo).
+    for (let i = sub + 1; i < args.length; i++) if (args[i] === '-o') plan.write.add(i + 1);
+  } else if (s === 'bundle') {
+    const op = args.findIndex((a, i) => i > sub && !a.startsWith('-'));
+    const file = args.findIndex((a, i) => i > op && !a.startsWith('-'));
+    if (op > 0 && args[op] === 'create' && file > 0) plan.write.add(file);
+  }
 }
 
 const PKG = new Set(['npm', 'pnpm', 'yarn', 'bun', 'cnpm']);
@@ -244,11 +262,54 @@ function permWrites(name: string, args: readonly string[], plan: ArgPlan): void 
   for (const i of targets) plan.write.add(i);
 }
 
+/** Chỉ số đối số vị trí, bỏ giá trị tách rời của cờ ngắn trong `values` (`split -l 100 a x` → `a`, `x`). */
+function positionals(args: readonly string[], values: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (/^-[A-Za-z]$/.test(a) && values.includes(a[1] ?? '')) i++;
+    else if (!a.startsWith('-') || a === '-') out.push(i);
+  }
+  return out;
+}
+
+const LINK_TYPE = /^(symboliclink|junction|hardlink)$/i;
+
+/**
+ * Tạo link: đích của link cũng là đích ghi — link trỏ ra ngoài worktree rồi đọc qua link trong cùng lệnh (`ln -s ~ h;
+ * cat h/.ssh/…`, `mklink /J h %USERPROFILE%`) thì lúc kiểm `h` chưa có. `patch`, `mktemp`, `split`: đối số vị trí ghi.
+ */
+function linkWrites(name: string, args: readonly string[], plan: ArgPlan): void {
+  const all = (idx: number[]): void => idx.forEach((i) => plan.write.add(i));
+  if (name === 'ln') all(positionals(args, 'tS'));
+  else if (name === 'mklink') for (const [i, a] of args.entries()) (a.startsWith('/') ? plan.skip : plan.write).add(i);
+  else if ((name === 'cp' || name === 'copy') && args.some((a) => /^(-[A-Za-z]*[sl][A-Za-z]*|--link|--symbolic-link)$/.test(a))) all(positionals(args, 'tS'));
+  else if ((name === 'new-item' || name === 'ni') && args.some((a, i) => /^-(itemtype|type)$/i.test(args[i - 1] ?? '') && LINK_TYPE.test(a))) {
+    for (const [i, a] of args.entries()) {
+      if (!/^-(value|target)$/i.test(a)) continue;
+      plan.skip.delete(i + 1);
+      plan.write.add(i + 1);
+    }
+  } else if (name === 'patch') all(positionals(args, 'ipFBDVzYg').slice(0, 1));
+  else if (name === 'mktemp') all(positionals(args, 'p'));
+  else if (name === 'split') all(positionals(args, 'abClnt').slice(1));
+}
+
+/** Cờ đọc cấu hình / lệnh từ file hay chuỗi: đích ghi / URL nằm ngoài đối số (`curl -K cfg`, `wget -e output_document=…`). */
+function configRisk(name: string, args: readonly string[]): string | null {
+  if (name === 'curl' && args.some((a) => /^(-[A-Za-z]*K|--config(=|$))/.test(a) && !a.startsWith('---'))) return 'curl -K: cấu hình trong file không kiểm được';
+  if (name === 'wget' && args.some((a) => /^(-[A-Za-z]*e|--execute(=|$)|--config(=|$))/.test(a))) return 'wget -e / --config: lệnh cấu hình không kiểm được';
+  if (name === 'split' && args.some((a) => /^--filter(=|$)/.test(a))) return 'split --filter chạy lệnh';
+  return null;
+}
+
 /** Bổ sung đích ghi / chỗ không phân tích được cho `plan` (gọi sau bảng của `commands.ts`). */
 export function extraPlan(name: string, args: readonly string[], plan: ArgPlan): void {
   const m = MACHINE[name];
   const why = typeof m === 'function' ? m(args) : m;
   if (why) return void (plan.opaque = why);
+  const cfg = configRisk(name, args);
+  if (cfg) return void (plan.opaque = cfg);
   if (/^(new|set|remove|rename|copy|move|clear)-item$|^(ni|si|ri|rni|cpi|mi|clc)$/.test(name) && args.some((a) => REGISTRY_PATH.test(a))) {
     return void (plan.opaque = 'lệnh item trên registry');
   }
@@ -264,5 +325,6 @@ export function extraPlan(name: string, args: readonly string[], plan: ArgPlan):
   psDest(name, args, plan);
   installWrites(name, args, plan);
   permWrites(name, args, plan);
+  linkWrites(name, args, plan);
   cwdWrites(name, args, plan);
 }

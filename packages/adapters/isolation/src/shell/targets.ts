@@ -28,6 +28,8 @@ export interface ShellTargets {
 }
 
 /** PowerShell chạy chuỗi / scriptblock như lệnh ngoài `iex` (review #211 lần 3): không phân tích được đối số. */
+/** `[Environment]::SetEnvironmentVariable(n, v, 'User'|'Machine')` (giống `setx`); 2 đối số = chỉ tiến trình. */
+const PS_ENV_PERSIST = /\[(system\.)?environment\]::setenvironmentvariable\s*\([^)]*,[^)]*,/i;
 const PS_EVAL = /\$executioncontext\b|\.invokescript\s*\(|\.expandstring\s*\(|\.newscriptblock\s*\(|\.addscript\s*\(|\.addcommand\s*\(|\[scriptblock\]|\[(system\.)?management\.automation\.|process\]::start|\[activator\]|\.invoke(returnasis)?\s*\(|&\s*\(\s*\[/i;
 const CD = new Set(['cd', 'set-location', 'sl', 'chdir', 'pushd', 'push-location']);
 const SENSITIVE_WORD = /(^|[\\/])(\.env[^\\/]*|id_[a-z0-9]+|[^\\/]+\.(pem|key|pfx|p12)|\.git-credentials|\.npmrc|credentials(\.json)?|auth\.json)$/i;
@@ -158,6 +160,8 @@ function considerWord(a: string, w: Walk, o: { listOnly?: boolean; access?: Acce
 function assign(a: { name: string; value: string }, w: Walk): void {
   // `CDPATH=~ cd .ssh` đổi nghĩa của `cd` tương đối (cả shell con thừa hưởng biến môi trường).
   if (a.name.toUpperCase() === 'CDPATH') return opaque(w, 'CDPATH đổi nghĩa của cd');
+  // `CURL_HOME=. curl …` / `WGETRC=cfg wget …`: cấu hình (đích ghi, URL) trong file agent tự viết.
+  if (/^(CURL_HOME|WGETRC)$/i.test(a.name)) return opaque(w, `${a.name} chọn file cấu hình không kiểm được`);
   const r = a.value.includes('\u0000') ? null : expandAll(a.value, w.dialect, w.vars, w.local);
   if (!r || 'error' in r) {
     w.local.set(a.name, null);
@@ -187,8 +191,11 @@ function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): b
   else if (u.kind === 'shell') walk(u.code, { ...w, dialect: u.dialect, depth: w.depth + 1 });
   else {
     w.out.inline.push({ interp: name, code: u.code });
-    // Đối số còn lại của code inline (`perl -ne '…' file`) vẫn là đường dẫn.
-    for (const [i, a] of words.entries()) if (i !== u.skip) considerWord(a, w);
+    // Đối số còn lại của code inline (`perl -ne '…' file`) vẫn là đường dẫn; `perl -pi` / `ruby -i` sửa tại chỗ → ghi.
+    const inPlace = /^(perl|ruby)/.test(name) && words.some((x, i) => i !== u.skip && /^-[acnpstTuUvwWXSl0-9]*i/.test(x));
+    for (const [i, a] of words.entries()) {
+      if (i !== u.skip) considerWord(a, w, inPlace && !a.startsWith('-') ? { access: 'write', bare: true } : {});
+    }
   }
   return true;
 }
@@ -334,6 +341,7 @@ function walkSegment(seg: Segment, words: string[], w: Walk): void {
 function walk(src: string, w: Walk): void {
   if (w.depth > MAX_DEPTH) return opaque(w, 'lồng quá sâu');
   if (w.dialect === 'powershell' && PS_EVAL.test(src)) return opaque(w, 'PowerShell chạy chuỗi / scriptblock như lệnh');
+  if (w.dialect === 'powershell' && PS_ENV_PERSIST.test(src)) return opaque(w, 'SetEnvironmentVariable ghi biến môi trường của người dùng / máy');
   const lx = lexShell(src, w.dialect);
   for (const s of lx.substitutions) walk(s, { ...w, depth: w.depth + 1 });
   // bash `( … )`: cwd đổi trong subshell không ra ngoài.

@@ -6,7 +6,10 @@
  * tích được). Không chắc → không phân tích được (lõi deny), chấp nhận từ chối thừa (vd `--base=/app/`).
  * Là lớp phòng thêm, không phải hộp cát: bảng lệnh ghi / đổi máy (`writes.ts`) không bao giờ đủ; chương trình tự ghi
  * file theo cấu hình riêng (build script, hook của npm, `make`), script tự viết rồi chạy, và ghi `.git/config` /
- * `.git/hooks` của repo (lane C lo) vẫn lọt. Lớp chặn thật là cách ly mức B/C.
+ * `.git/hooks` của repo (lane C lo) vẫn lọt. Script của `sed` / `awk` có lệnh chạy / đọc / ghi file → không phân tích
+ * được (`scripts.ts`); trình thông dịch khác chạy file script thì không kiểm nội dung. Link: đích của link coi là đích
+ * ghi (`ln -s`, `mklink`, `New-Item -ItemType Junction`); Git Bash mặc định chép thay vì tạo symlink (cần kiểm máy
+ * thật). Lớp chặn thật là cách ly mức B/C.
  */
 import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
 
