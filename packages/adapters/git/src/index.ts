@@ -18,6 +18,16 @@ export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from 
 export { checkIgnored } from './ignore.ts';
 export { commitMessage, commitSession } from './commit.ts';
 export type { CommitCtx, SessionCommitRequest } from './commit.ts';
+export {
+  GitConfigError,
+  createSessionWorktree,
+  dirSize,
+  hasSubmodulesAt,
+  lfsAvailable,
+  lfsRequiredAt,
+  sessionWorktreePath,
+} from './worktree.ts';
+export type { SessionWorktree, SessionWorktreeRequest } from './worktree.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { branchName, resolveNamespace, sessionSlug, slugify } from './branch.ts';
