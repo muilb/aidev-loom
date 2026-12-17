@@ -6,7 +6,8 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
-import { FILE_STATUS_SYMBOL, hunkLineKind } from './model.ts';
+import { visibleCode, visibleName } from '../common/visibleText.ts';
+import { FILE_STATUS_SYMBOL, hunkLineKinds } from './model.ts';
 import { useFileHunks, type DiffList } from './useSessionDiff.ts';
 import './changes.css';
 
@@ -18,13 +19,14 @@ function Hunks({ sessionId, file }: { sessionId: Id; file: string }) {
   if (q.data.binary) return <p className="cg-note">{t('changes.binaryBody')}</p>;
   if (q.data.hunks === '') return <p className="cg-note">{t('changes.noContent')}</p>;
   const lines = q.data.hunks.replace(/\n$/, '').split('\n');
+  const kinds = hunkLineKinds(lines);
   return (
     <>
       {q.data.truncated && <p className="cg-note">{t('changes.truncated')}</p>}
       <pre className="cg-hunks">
         {lines.map((line, i) => (
-          <span key={i} className={`cg-line cg-${hunkLineKind(line)}`}>
-            {line}
+          <span key={i} className={`cg-line cg-${kinds[i] ?? 'ctx'}`}>
+            {visibleCode(line)}
             {'\n'}
           </span>
         ))}
@@ -44,7 +46,14 @@ function FileRow({ sessionId, f }: { sessionId: Id; f: DiffFileView }) {
           {FILE_STATUS_SYMBOL[f.status]}
         </span>
         <span className="visually-hidden">{t(`changes.status.${f.status}`)}: </span>
-        <span className="cg-path">{f.oldPath === undefined ? f.path : `${f.oldPath} → ${f.path}`}</span>
+        <span className="cg-path">
+          {f.oldPath !== undefined && (
+            <>
+              <bdi>{visibleName(f.oldPath)}</bdi> →{' '}
+            </>
+          )}
+          <bdi>{visibleName(f.path)}</bdi>
+        </span>
         {f.binary ? (
           <span className="cg-tag">{t('changes.binary')}</span>
         ) : (
@@ -66,11 +75,13 @@ function FileRow({ sessionId, f }: { sessionId: Id; f: DiffFileView }) {
 
 export function ChangesTab({ sessionId, diff }: { sessionId: Id; diff: UseQueryResult<DiffList> }) {
   const { t } = useTranslation('f03');
-  if (diff.error) return <p className="cg-error" role="alert">{t('changes.loadFailed', { code: toApiError(diff.error).code })}</p>;
-  if (!diff.data) return <p role="status">{t('common:status.loading')}</p>;
-  if (diff.data.files.length === 0) return <p className="cg-note">{t('changes.empty')}</p>;
+  // Làm mới lỗi tạm thời sau khi đã có danh sách: giữ danh sách cũ, báo lỗi phía trên.
+  const error = diff.error ? <p className="cg-error" role="alert">{t('changes.loadFailed', { code: toApiError(diff.error).code })}</p> : null;
+  if (!diff.data) return error ?? <p role="status">{t('common:status.loading')}</p>;
+  if (diff.data.files.length === 0) return error ?? <p className="cg-note">{t('changes.empty')}</p>;
   return (
     <div className="cg">
+      {error}
       <ul className="cg-list" aria-label={t('changes.listLabel')}>
         {diff.data.files.map((f) => (
           <FileRow key={f.path} sessionId={sessionId} f={f} />

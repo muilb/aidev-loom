@@ -16,10 +16,23 @@ export function diffFileCount(d: { files: readonly DiffFileView[]; moreFiles: nu
   return d.files.length + d.moreFiles;
 }
 
-/** Kiểu dòng của unified diff để tô màu (ký hiệu `+` / `-` vẫn hiện nên không chỉ dựa vào màu). */
-export function hunkLineKind(line: string): 'add' | 'del' | 'hunk' | 'ctx' {
-  if (line.startsWith('@@') || line.startsWith('+++ ') || line.startsWith('--- ')) return 'hunk';
-  if (line.startsWith('+')) return 'add';
-  if (line.startsWith('-')) return 'del';
-  return 'ctx';
+export type HunkLineKind = 'add' | 'del' | 'hunk' | 'ctx';
+
+/**
+ * Kiểu từng dòng của unified diff để tô màu (ký hiệu `+` / `-` vẫn hiện nên không chỉ dựa vào màu). Dòng tiêu đề
+ * file (`diff`, `index`, `---`, `+++`) chỉ có trước `@@` đầu tiên; trong thân hunk, `--- x` là xoá dòng `-- x`
+ * (comment SQL / Lua) và `+++ x` là thêm dòng `++ x`.
+ */
+export function hunkLineKinds(lines: readonly string[]): HunkLineKind[] {
+  let inHunk = false;
+  return lines.map((line) => {
+    if (line.startsWith('@@')) {
+      inHunk = true;
+      return 'hunk';
+    }
+    if (!inHunk) return 'hunk';
+    if (line.startsWith('+')) return 'add';
+    if (line.startsWith('-')) return 'del';
+    return 'ctx';
+  });
 }

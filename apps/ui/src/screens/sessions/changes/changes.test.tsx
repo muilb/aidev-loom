@@ -142,6 +142,51 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     expect(document.activeElement).toBe(changes);
   });
 
+  it('dòng "--- x" / "+++ x" trong thân hunk là xoá / thêm (comment SQL, Lua); chỉ trước @@ đầu tiên mới là tiêu đề', async () => {
+    const hunks = '--- a/q.sql\n+++ b/q.sql\n@@ -1,3 +1,3 @@\n--- bỏ comment cũ\n+++ thêm dòng ++\n -- giữ nguyên\n';
+    const { user } = setup({ diff: { files: [fakeDiffFile('q.sql')], hunks: { 'q.sql': { hunks } } } });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (1)' }));
+    await user.click(row('q.sql'));
+    await screen.findByText('--- bỏ comment cũ');
+    const kinds = [...document.querySelectorAll('.cg-line')].map((l) => [l.textContent?.trimEnd(), l.className.replace('cg-line cg-', '')]);
+    expect(kinds).toEqual([
+      ['--- a/q.sql', 'hunk'],
+      ['+++ b/q.sql', 'hunk'],
+      ['@@ -1,3 +1,3 @@', 'hunk'],
+      ['--- bỏ comment cũ', 'del'],
+      ['+++ thêm dòng ++', 'add'],
+      [' -- giữ nguyên', 'ctx'],
+    ]);
+  });
+
+  it('tên file có ký tự đảo hướng / vô hình hiện ra dạng thấy được, bọc <bdi>; diff hiện ký tự đảo hướng', async () => {
+    const evil = 'src/safe\u202Egpj.exe\u200B';
+    const d: FakeDiff = {
+      files: [fakeDiffFile(evil, { status: 'renamed', oldPath: 'a\u2066b' })],
+      hunks: { [evil]: { hunks: '@@ -1 +1 @@\n+if (isAdmin) {\u202E } \u2066// cmt\t\n' } },
+    };
+    const { engine, user } = setup({ diff: d });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (1)' }));
+    const path = document.querySelector('.cg-path');
+    expect(path?.textContent).toBe('a⟨U+2066⟩b → src/safe⟨U+202E⟩gpj.exe⟨U+200B⟩');
+    expect([...(path?.querySelectorAll('bdi') ?? [])].map((b) => b.textContent)).toEqual(['a⟨U+2066⟩b', 'src/safe⟨U+202E⟩gpj.exe⟨U+200B⟩']);
+    await user.click(row('gpj.exe⟨U+200B⟩'));
+    await waitFor(() => expect(document.querySelectorAll('.cg-line')).toHaveLength(2));
+    expect(document.querySelectorAll('.cg-line')[1]?.textContent).toBe('+if (isAdmin) {⟨U+202E⟩ } ⟨U+2066⟩// cmt\t\n');
+    expect(diffCalls(engine, evil)).toBe(1);
+  });
+
+  it('làm mới lỗi tạm thời sau khi đã có danh sách → giữ danh sách cũ, báo lỗi phía trên', async () => {
+    const { engine, user } = setup();
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (7)' }));
+    engine.handle('session.diff', () => {
+      throw new ApiFailure(apiError('internal', 'hỏng'));
+    });
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 3, ts: 2_002, sessionId: S.id, type: 'agent_turn', actor: 'agent:coder', payload: {} } }]));
+    expect((await screen.findByRole('alert')).textContent).toBe('Không tải được danh sách thay đổi (internal).');
+    expect(within(screen.getByRole('list', { name: 'File thay đổi so với base' })).getAllByRole('listitem')).toHaveLength(7);
+  });
+
   it('JA: nhãn tab và trạng thái file', async () => {
     const { user } = setup({ lng: 'ja' });
     await user.click(await screen.findByRole('tab', { name: '変更 (7)' }));
