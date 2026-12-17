@@ -82,6 +82,18 @@ export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<strin
   return Object.entries(pairs).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
 }
 
+/**
+ * Client ghim vào gitdir tin được (`--git-dir` / `--work-tree`): bỏ qua file `.git` trong cây, vốn agent sửa được
+ * (trỏ sang gitdir giả có index / HEAD / config của agent). `gitDir` phải lấy từ lúc engine tạo worktree.
+ */
+export function pinGit(git: GitClient, workTree: string, gitDir: string): GitClient {
+  const pre = [`--git-dir=${gitDir}`, `--work-tree=${workTree}`];
+  return {
+    run: (cwd, args, opts) => git.run(cwd, [...pre, ...args], opts),
+    out: (cwd, args, opts) => git.out(cwd, [...pre, ...args], opts),
+  };
+}
+
 export function createGitClient(o: GitClientOptions): GitClient {
   const prefix = safetyConfig(o.emptyHooksDir, o.extraConfig);
   const run = async (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> => {

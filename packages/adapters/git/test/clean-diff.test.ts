@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WorkspaceError, cleanTree, commitsBetween, filePatch, parseNumstat, parseRaw, readDiff, showFile } from '../src/index.ts';
+import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, parseNumstat, parseRaw, readDiff, showFile } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git } = makeKit();
@@ -17,7 +17,7 @@ async function commit(dir: string, msg: string): Promise<string> {
  * Repo chính có submodule `vendor/lib`, và worktree liên kết của session (`git worktree add`, submodule đã khởi tạo:
  * gitdir ở `.git/worktrees/<id>/modules/`, ngoài worktree) — như worktree thật do T-10-04 tạo.
  */
-async function withSubmodule(opts: { init?: boolean } = {}): Promise<{ repo: string; wt: string; subDir: string; sub: string }> {
+async function withSubmodule(opts: { init?: boolean } = {}): Promise<{ repo: string; wt: string; gitDir: string; subDir: string; sub: string }> {
   const root = tmp('clean sub ');
   const sub = path.join(root, 'thư viện');
   await initRepo(git, sub, { '.gitignore': 'out/\n', 'lib.ts': 'export {};\n' });
@@ -28,7 +28,9 @@ async function withSubmodule(opts: { init?: boolean } = {}): Promise<{ repo: str
   const wt = path.join(root, 'worktree phiên');
   await git.run(repo, ['worktree', 'add', '-q', '--detach', wt, 'HEAD']);
   if (opts.init !== false) await git.run(wt, ['submodule', 'update', '--init', '-q']);
-  return { repo, sub, wt, subDir: path.join(wt, 'vendor', 'lib') };
+  // Engine lấy gitdir lúc tạo worktree, trước khi agent chạy (addWorktree / createSessionWorktree trả `gitDir`).
+  const gitDir = await worktreeGitDir(git, repo, wt);
+  return { repo, sub, wt, gitDir, subDir: path.join(wt, 'vendor', 'lib') };
 }
 
 /** Checkout thật của dev: clone `repo` và khởi tạo submodule (gitdir ở `.git/modules`, có `core.worktree`). */
@@ -40,8 +42,8 @@ async function userCheckout(repo: string): Promise<{ user: string; userSub: stri
   return { user, userSub: path.join(user, 'vendor', 'lib') };
 }
 
-async function cleanError(wt: string): Promise<WorkspaceError> {
-  const err = await cleanTree(git, { worktree: wt, keepDirs: [] }).catch((e: unknown) => e);
+async function cleanError(wt: string, gitDir?: string): Promise<WorkspaceError> {
+  const err = await cleanTree(git, { worktree: wt, ...(gitDir !== undefined ? { gitDir } : {}), keepDirs: [] }).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(WorkspaceError);
   return err as WorkspaceError;
 }
@@ -63,13 +65,22 @@ function replaceGitfile(dir: string, gitdir: string): void {
   fs.writeFileSync(path.join(dir, '.git'), `gitdir: ${gitdir}\n`);
 }
 
+/** Script ghi file đánh dấu khi được gọi (để biết git có chạy chương trình do agent đặt hay không). */
+function markerScript(exitCode: number): { marker: string; command: string } {
+  const dir = tmp('clean marker ');
+  const marker = path.join(dir, 'đã chạy.txt').replace(/\\/g, '/');
+  const script = path.join(dir, 'hook.sh');
+  fs.writeFileSync(script, `#!/bin/sh\necho ran > "${marker}"\nexit ${exitCode}\n`, { mode: 0o755 });
+  return { marker, command: `"${script.replace(/\\/g, '/')}"` };
+}
+
 describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, () => {
   it('xoá file chưa commit / ignore / repo lồng trong submodule; giữ cache_dirs ở cả hai', async () => {
-    const { wt, subDir } = await withSubmodule();
+    const { wt, gitDir, subDir } = await withSubmodule();
     write(subDir, { 'untracked.ts': 'x', 'out/build.js': 'x', 'node_modules/p/i.js': 'cache' });
     write(wt, { 'npm.cmd': '@echo', 'node_modules/q/i.js': 'cache' });
     await initRepo(git, path.join(subDir, 'evil'), { 'hidden.ts': 'giấu' });
-    await cleanTree(git, { worktree: wt, keepDirs: ['node_modules'] });
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: ['node_modules'] });
     for (const gone of ['untracked.ts', 'out', 'evil']) expect(fs.existsSync(path.join(subDir, gone))).toBe(false);
     expect(fs.existsSync(path.join(wt, 'npm.cmd'))).toBe(false);
     expect(fs.existsSync(path.join(subDir, 'node_modules/p/i.js'))).toBe(true);
@@ -78,69 +89,102 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
   });
 
   it('file đã track trong submodule bị sửa → dirty_tree, không xoá gì', async () => {
-    const { wt, subDir } = await withSubmodule();
+    const { wt, gitDir, subDir } = await withSubmodule();
     write(subDir, { 'lib.ts': 'sửa', 'tmp.txt': 'x' });
-    expect((await cleanError(wt)).reason).toBe('dirty_tree');
+    expect((await cleanError(wt, gitDir)).reason).toBe('dirty_tree');
     expect(fs.existsSync(path.join(subDir, 'tmp.txt'))).toBe(true);
   });
 
   it('thư mục submodule bị thay bằng junction tới checkout của dev → từ chối, không xoá file ngoài worktree', async () => {
-    const { repo, wt, subDir } = await withSubmodule();
+    const { repo, wt, gitDir, subDir } = await withSubmodule();
     const { userSub } = await userCheckout(repo);
     write(userSub, { 'secret.txt': 'chưa commit', 'node_modules/p/i.js': 'cache' });
     fs.rmSync(subDir, { recursive: true, force: true });
     fs.symlinkSync(userSub, subDir, 'junction');
     write(wt, { 'x.tmp': 'x' });
-    expect((await cleanError(wt)).reason).toBe('dirty_tree');
+    expect((await cleanError(wt, gitDir)).reason).toBe('dirty_tree');
     expect(fs.existsSync(path.join(userSub, 'secret.txt'))).toBe(true);
     expect(fs.existsSync(path.join(userSub, 'node_modules/p/i.js'))).toBe(true);
   });
 
   it('file .git của submodule trỏ tới gitdir của checkout khác (core.worktree ở ngoài) → từ chối, không xoá gì ở đó', async () => {
-    const { repo, subDir, wt } = await withSubmodule();
+    const { repo, subDir, wt, gitDir } = await withSubmodule();
     const { userSub } = await userCheckout(repo);
     write(userSub, { 'secret.txt': 'chưa commit' });
     replaceGitfile(subDir, await git.out(userSub, ['rev-parse', '--absolute-git-dir']));
-    expect((await cleanError(wt)).reason).toBe('dirty_tree');
+    expect((await cleanError(wt, gitDir)).reason).toBe('dirty_tree');
     expect(fs.existsSync(path.join(userSub, 'secret.txt'))).toBe(true);
   });
 
   it('submodule có thư mục .git do agent tạo, đặt core.fsmonitor → từ chối, chương trình không chạy', async () => {
-    const { wt, subDir } = await withSubmodule();
+    const { wt, gitDir, subDir } = await withSubmodule();
     const realGitdir = await git.out(subDir, ['rev-parse', '--absolute-git-dir']);
     const fake = path.join(subDir, '.git-giả');
     copyDir(realGitdir, fake);
     fs.rmSync(path.join(subDir, '.git'));
     fs.renameSync(fake, path.join(subDir, '.git'));
     const cfg = path.join(subDir, '.git', 'config');
-    const dir = tmp('clean marker ');
-    await git.run(dir, ['config', '--file', cfg, '--unset', 'core.worktree']);
-    const marker = path.join(dir, 'đã chạy.txt').replace(/\\/g, '/');
-    const script = path.join(dir, 'fsmonitor.sh');
-    fs.writeFileSync(script, `#!/bin/sh\necho ran > "${marker}"\nexit 1\n`, { mode: 0o755 });
-    await git.run(dir, ['config', '--file', cfg, 'core.fsmonitor', `"${script.replace(/\\/g, '/')}"`]);
+    const { marker, command } = markerScript(1);
+    await git.run(path.dirname(marker), ['config', '--file', cfg, '--unset', 'core.worktree']);
+    await git.run(path.dirname(marker), ['config', '--file', cfg, 'core.fsmonitor', command]);
     write(subDir, { 'x.tmp': 'x' });
-    const err = await cleanTree(git, { worktree: wt, keepDirs: [] }).catch((e: unknown) => e);
+    const err = await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] }).catch((e: unknown) => e);
     expect(fs.existsSync(marker)).toBe(false);
     expect((err as WorkspaceError).reason).toBe('dirty_tree');
+  });
+
+  it('agent đặt core.fsmonitor vào config dùng chung của repo (git config trong worktree) → lệnh git của cleanTree không chạy nó', async () => {
+    const { wt, gitDir } = await withSubmodule({ init: false });
+    const { marker, command } = markerScript(1);
+    await git.run(wt, ['config', 'core.fsmonitor', command]);
+    write(wt, { 'x.tmp': 'x' });
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
+    expect(fs.existsSync(marker)).toBe(false);
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
   });
 
   it('gốc không phải worktree liên kết (thư mục .git trong cây) → từ chối, không xoá gì', async () => {
     const { repo } = await withSubmodule();
     write(repo, { 'x.tmp': 'x' });
-    expect((await cleanError(repo)).reason).toBe('dirty_tree');
+    expect((await cleanError(repo, path.join(repo, '.git'))).reason).toBe('dirty_tree');
     expect(fs.existsSync(path.join(repo, 'x.tmp'))).toBe(true);
   });
 
+  it('file .git ở gốc trỏ sang gitdir giả (trong TEMP) đã commit file sửa → từ chối; gitdir thật vẫn thấy file bị sửa', async () => {
+    const { repo, wt, gitDir } = await withSubmodule({ init: false });
+    // Gitdir giả của agent: clone cùng repo (HEAD, index khớp cây), rồi commit file sửa vào đó → cây "sạch" theo nó.
+    const evil = path.join(tmp('clean gitdir giả '), 'evil');
+    await git.run(path.dirname(evil), ['clone', '-q', '--no-checkout', repo, evil]);
+    replaceGitfile(wt, path.join(evil, '.git').replace(/\\/g, '/'));
+    await git.run(wt, ['reset', '-q']);
+    await git.run(wt, ['config', 'user.name', 'agent']);
+    await git.run(wt, ['config', 'user.email', 'agent@example.invalid']);
+    expect(await git.out(wt, ['status', '--porcelain', '--untracked-files=no'])).toBe('');
+    write(wt, { 'a.ts': 'sửa', 'x.tmp': 'x' });
+    await git.run(wt, ['add', 'a.ts']);
+    await git.run(wt, ['commit', '-q', '-m', 'giấu']);
+    expect((await cleanError(wt, gitDir)).reason).toBe('dirty_tree');
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
+    const real = await git.out(wt, [`--git-dir=${gitDir}`, `--work-tree=${wt}`, 'status', '--porcelain', '--untracked-files=no']);
+    expect(real).toContain('a.ts');
+  });
+
+  it('thiếu gitDir đã ghim → từ chối, không xoá gì', async () => {
+    const { wt } = await withSubmodule({ init: false });
+    write(wt, { 'x.tmp': 'x' });
+    expect((await cleanError(wt)).reason).toBe('dirty_tree');
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
+  });
+
   it('junction / symlink chưa track trỏ ra ngoài (ở gốc, trong thư mục chưa track, trong submodule) → chỉ gỡ link, đích còn nguyên', async () => {
-    const { wt, subDir } = await withSubmodule();
+    const { wt, gitDir, subDir } = await withSubmodule();
     const outside = tmp('clean ngoài ');
     write(outside, { 'a/secret.txt': 'x', 'b/secret.txt': 'x', 'c/secret.txt': 'x' });
     fs.symlinkSync(path.join(outside, 'a'), path.join(wt, 'link-a'), 'junction');
     fs.mkdirSync(path.join(wt, 'build'));
     fs.symlinkSync(path.join(outside, 'b'), path.join(wt, 'build', 'link-b'), 'junction');
     fs.symlinkSync(path.join(outside, 'c'), path.join(subDir, 'link-c'), 'junction');
-    await cleanTree(git, { worktree: wt, keepDirs: [] });
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
     for (const d of ['a', 'b', 'c']) expect(fs.existsSync(path.join(outside, d, 'secret.txt'))).toBe(true);
     expect(fs.existsSync(path.join(wt, 'link-a'))).toBe(false);
     expect(fs.existsSync(path.join(wt, 'build'))).toBe(false);
@@ -148,9 +192,9 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
   });
 
   it('submodule chưa khởi tạo → bỏ qua, không lỗi', async () => {
-    const { wt } = await withSubmodule({ init: false });
+    const { wt, gitDir } = await withSubmodule({ init: false });
     write(wt, { 'x.tmp': 'x' });
-    await cleanTree(git, { worktree: wt, keepDirs: [] });
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
     expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
   });
 });
