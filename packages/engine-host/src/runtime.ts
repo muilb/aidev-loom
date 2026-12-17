@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkIgnored, createDefaultGit, type GitClient, RepoMutex } from '@aidev/adapter-git';
 import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
-import { type AgentResolver, type KernelRuntime, type KernelServices, type ProviderRegistry, stepRegistry } from '@aidev/kernel';
+import { type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, stepRegistry } from '@aidev/kernel';
 import { resolveAgent } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createSettingsStore, type SettingsStore } from '@aidev/service-settings';
@@ -45,6 +45,8 @@ export interface EngineRuntimeOptions {
   workflows?: WorkflowSourcePort;
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`) → ngôn ngữ mặc định của settings (F12 R13). */
   systemLocales?: readonly string[];
+  /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
+  projectGate?: ProjectGate | undefined;
   onError: (err: unknown) => void;
 }
 
@@ -105,6 +107,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     },
     onClose: (fn) => void closers.push(fn),
     onError: o.onError,
+    ...(o.projectGate ? { projectGate: o.projectGate } : {}),
     ...(git ? { gitIgnored: (root: string, paths: readonly string[]) => checkIgnored(git.git, root, paths) } : {}),
     close() {
       for (const fn of closers.splice(0).reverse()) {

@@ -48,14 +48,17 @@ describe('engine-host nối runtime (T-04-07)', () => {
     expect(errors).toEqual([]);
   });
 
-  it('F12 project.files: gitIgnored dùng checkIgnored với git chung; không git → không có gitIgnored', async () => {
+  it('F12 project.files: gitIgnored dùng checkIgnored với git chung; không git → không có gitIgnored (cả projectGate T-12-18)', async () => {
     const repo = tempHome('aidev ignore ');
     execFileSync('git', ['init', '-q', repo]);
     fs.writeFileSync(path.join(repo, '.gitignore'), 'build/\n*.log\n');
     const { engine } = boot({ git: defaultEngineGit(tempHome(), () => {}) });
     const ignored = await runtimeOf(engine.services)?.gitIgnored?.(repo, ['src/a.ts', 'build/out.js', 'nhật ký.log']);
     expect([...(ignored ?? [])].sort()).toEqual(['build/out.js', 'nhật ký.log']);
-    expect(runtimeOf(boot({ git: null }).engine.services)?.gitIgnored).toBeUndefined();
+    expect(runtimeOf(engine.services)?.projectGate).toBeDefined();
+    const bare = runtimeOf(boot({ git: null }).engine.services);
+    expect(bare?.gitIgnored).toBeUndefined();
+    expect(bare?.projectGate).toBeUndefined();
   });
 
   it('AC-01-11: push ban đầu slots lấy số liệu của scheduler khi bộ máy session đã bật', () => {

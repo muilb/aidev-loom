@@ -2,15 +2,17 @@ import { ApiFailure, type SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { attachRuntime, newId, registerSessionHandlers } from '../src/session/index.ts';
 import { harness, type Harness } from './helpers/phase1-db.ts';
+import type { ProjectGate } from '../src/session/index.ts';
+import { TEST_AGENT_STEP } from './helpers/fake-agent.ts';
 import { PROJECT_ID, stubRuntime, type StubOptions } from './helpers/runtime-stub.ts';
 
 let h: Harness;
 afterEach(() => h?.db.close());
 
-function setup(opts: StubOptions & { keyring?: null } = {}): Harness {
+function setup(opts: StubOptions & { keyring?: null; projectGate?: ProjectGate } = {}): Harness {
   h = harness(opts.keyring === null ? { keyring: null } : {});
   h.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(PROJECT_ID, 'web-shop', 'C:/repo/web-shop');
-  attachRuntime(h.services, stubRuntime(opts));
+  attachRuntime(h.services, { ...stubRuntime(opts), ...(opts.projectGate ? { projectGate: opts.projectGate } : {}) });
   registerSessionHandlers(h.router);
   return h;
 }
@@ -105,5 +107,33 @@ describe('kernel/session — newId', () => {
     for (const id of ids) expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
     expect([...ids].sort()).toEqual(ids);
     expect(new Set(ids).size).toBe(50);
+  });
+
+  it('T-12-18: cổng project chặn → trả đúng lỗi của cổng, không tạo session / event; không có project → không gọi cổng', async () => {
+    const calls: { projectId: string; workflowId: string; writes: boolean }[] = [];
+    const blocked = new ApiFailure({ code: 'validation_failed', message: 'x', reason: 'requires_unmet' });
+    const projectGate: ProjectGate = {
+      check: (req) => {
+        calls.push({ projectId: req.projectId, workflowId: req.workflow.id, writes: req.writes });
+        return Promise.resolve(blocked);
+      },
+    };
+    setup({ projectGate });
+    const err = await failure(h.call('session.create', { workflowId: 'chat', projectId: PROJECT_ID, request: 'x' }));
+    expect(err).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });
+    expect(calls).toEqual([{ projectId: PROJECT_ID, workflowId: 'chat', writes: false }]);
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+    expect(h.committed).toEqual([]);
+    await h.call('session.create', { workflowId: 'chat', request: 'x' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('T-12-18: writes theo defaults.writes của step type đã đăng ký; cổng trả null → tạo bình thường', async () => {
+    const seen: boolean[] = [];
+    const projectGate: ProjectGate = { check: (req) => (seen.push(req.writes), Promise.resolve(null)) };
+    setup({ projectGate, agentStep: { ...TEST_AGENT_STEP, defaults: { ...TEST_AGENT_STEP.defaults, writes: true } } });
+    const { session: s } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'chat', projectId: PROJECT_ID, request: 'x' });
+    expect(s.state).toBe('queued');
+    expect(seen).toEqual([true]);
   });
 });

@@ -13,7 +13,7 @@ import {
 } from '@aidev/kernel';
 import { registerAgentsHandlers } from '@aidev/service-agents';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
-import { registerProjectHandlers } from '@aidev/service-project';
+import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
 import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
@@ -179,7 +179,10 @@ export function startEngine(opts: EngineOptions): Engine {
     const ports = { git, ...(workflows ? { workflows } : {}), ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, ...ports });
+    // Cổng tạo session theo project (T-12-18): tin cậy, ràng buộc nhóm, danh tính, `checks.yaml` (F08 R6).
+    const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
+    const projectGate = git ? createProjectGate(services, { config: gitConfigReader(git, onError), appVersion }) : undefined;
+    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, ...ports });
     attachRuntime(services, runtime);
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
