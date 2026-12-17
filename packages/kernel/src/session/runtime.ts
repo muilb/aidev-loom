@@ -72,9 +72,21 @@ export interface SnapshotSlot {
 
 /** Nguồn phần lõi của snapshot (engine-host nối; bỏ trống = không có nguồn). */
 export interface SnapshotSources {
-  /** Nội dung `prompt_file` (F05 R6: tương đối với thư mục workflow, ở nguồn của workflow); không có → `null`. */
+  /**
+   * Nội dung `prompt_file` (F05 R6: tương đối với thư mục workflow, ở nguồn của workflow); không có → `null`.
+   * Kernel đã chặn đường dẫn tuyệt đối / `..` / `~` và trần kích thước (sau khi đọc). Bên cài (engine-host) PHẢI thêm:
+   * - đọc từ bản cấu hình đã tin cậy của `.aidev` (F12: bản copy đã duyệt, không phải worktree agent có thể sửa);
+   * - `realpath` của file phải nằm trong thư mục workflow (chặn symlink / junction trỏ ra ngoài);
+   * - từ chối tên thiết bị Windows ở mọi đoạn (`con`, `nul`, `prn`, `aux`, `com1`–`com9`, `lpt1`–`lpt9`, kể cả có đuôi
+   *   như `nul.md`), đường dẫn `\\?\` / `\\.\`, và file không phải file thường;
+   * - đọc tối đa `PROMPT_FILE_MAX_BYTES` + 1 byte (không nạp cả file lớn vào bộ nhớ); kernel thấy vượt trần → `too_large`.
+   */
   promptFile?(scope: SnapshotScope, path: string): Promise<string | null>;
-  /** Guard áp cho session: cấp app đang bật + `.aidev/guards.yaml` đã hợp bản nhóm (02 §7.3; T-12-17), đúng thứ tự chạy. */
+  /**
+   * Guard áp cho session: cấp app đang bật + `.aidev/guards.yaml` đã hợp bản nhóm (02 §7.3; T-12-17), đúng thứ tự chạy.
+   * Chưa nối (Phase 1 / trước T-12-17) → snapshot có danh sách guard rỗng; rỗng đó nghĩa là "chưa biết", không phải
+   * "không có guard" (xem `readSnapshot`).
+   */
   guards?(scope: SnapshotScope): Promise<readonly GuardDef[]>;
   /** Định nghĩa vai trò tuỳ chỉnh (01 §3.3) trong số `roleIds` mà workflow dùng; vai trò base không trả. */
   customRoles?(scope: SnapshotScope, roleIds: readonly string[]): Promise<readonly RoleDefinition[]>;

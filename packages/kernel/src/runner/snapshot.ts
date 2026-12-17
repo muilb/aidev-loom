@@ -3,7 +3,7 @@
 // policy + ràng buộc nhóm T-08-12, memory T-15-09) đi qua khe `SnapshotSlot`: lõi lưu và băm, bên dùng tự parse.
 import { createHash } from 'node:crypto';
 import {
-  GuardDefSchema, RoleDefinitionSchema, WorkflowSchema, agentSteps, type AgentRef, type Db, type GuardDef, type RoleDefinition,
+  GuardDefSchema, RoleDefinitionSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef, type Db, type GuardDef, type RoleDefinition,
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
 import { canonical } from '../events/index.ts';
@@ -46,7 +46,11 @@ export interface SnapshotRecord {
   memoryConfigJson: string | null;
 }
 
-export type PromptFileError = 'invalid_path' | 'not_found';
+export type PromptFileError = 'invalid_path' | 'not_found' | 'too_large';
+
+/** Trần nội dung `prompt_file`: mỗi file như file workflow (02 §3.8 quy tắc 7), tổng các file khác nhau của một workflow. */
+export const PROMPT_FILE_MAX_BYTES = WORKFLOW_LIMITS.maxFileBytes;
+export const PROMPT_FILES_TOTAL_MAX_BYTES = 4 * WORKFLOW_LIMITS.maxFileBytes;
 
 /** `prompt_file` phải là đường dẫn tương đối, không leo ra ngoài thư mục workflow. */
 function safePromptPath(p: string): boolean {
@@ -55,21 +59,29 @@ function safePromptPath(p: string): boolean {
 }
 
 async function readPrompts(sources: SnapshotSources | undefined, scope: SnapshotScope): Promise<{ prompts: Record<string, string>; errors: Record<string, PromptFileError> }> {
-  const prompts: Record<string, string> = {};
+  // Map, không phải object: tên như `toString` / `constructor` / `__proto__` không được coi là đã đọc.
+  const prompts = new Map<string, string>();
   const errors: Record<string, PromptFileError> = {};
+  let total = 0;
   for (const step of agentSteps(scope.entry.workflow)) {
     const p = step.with.prompt_file;
-    if (p === undefined || p in prompts) continue;
+    if (p === undefined || prompts.has(p)) continue;
     const field = `steps.${step.id}.with.prompt_file`;
     if (!safePromptPath(p)) {
       errors[field] = 'invalid_path';
       continue;
     }
     const text = sources?.promptFile ? await sources.promptFile(scope, p) : null;
-    if (text === null) errors[field] = 'not_found';
-    else prompts[p] = text;
+    if (text === null) {
+      errors[field] = 'not_found';
+      continue;
+    }
+    const bytes = Buffer.byteLength(text, 'utf8');
+    total += bytes;
+    if (bytes > PROMPT_FILE_MAX_BYTES || total > PROMPT_FILES_TOTAL_MAX_BYTES) errors[field] = 'too_large';
+    else prompts.set(p, text);
   }
-  return { prompts, errors };
+  return { prompts: Object.fromEntries(prompts), errors };
 }
 
 export function snapshotHash(content: unknown): string {
@@ -158,7 +170,9 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     .prepare('SELECT workflow_json AS w, policy_json AS p, agents_json AS a, memory_versions_json AS mv, memory_config_json AS mc FROM workflow_snapshots WHERE hash = ?')
     .get<SnapshotRowJson>(hash);
   if (!row) throw new Error(`kernel: thiếu snapshot ${hash}`);
-  // Snapshot Phase 1 không có `prompts` / `roles` / `policy_json` → rỗng.
+  // Snapshot Phase 1 (và snapshot dựng khi engine-host chưa nối nguồn) không có `prompts` / `roles` / `policy_json` → rỗng.
+  // `guards` rỗng ở đây KHÔNG có nghĩa "session này không cần guard": khi nối guard (T-12-17), bên dùng phải phân biệt
+  // snapshot cũ / chưa nối với snapshot đã áp guard (vd. coi thiếu `policy_json` là chưa biết, áp guard cấp app hiện hành).
   const w = JSON.parse(row.w) as WorkflowDoc;
   const policy = row.p ? (JSON.parse(row.p) as { guards?: unknown[]; slots?: Record<string, unknown> }) : {};
   const slots: Partial<Record<SnapshotSlotKey, unknown>> = { ...w.slots, ...policy.slots };
@@ -169,7 +183,8 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     workflow: WorkflowSchema.parse(w.workflow),
     source: w.source,
     agents: row.a ? (JSON.parse(row.a) as Record<string, ResolvedRole>) : {},
-    prompts: w.prompts ?? {},
+    // Object không prototype: tra `prompts['toString']` của snapshot không có file đó → undefined.
+    prompts: Object.assign(Object.create(null) as Record<string, string>, w.prompts),
     guards: GuardDefSchema.array().parse(policy.guards ?? []),
     roles: RoleDefinitionSchema.array().parse(w.roles ?? []),
     slots,

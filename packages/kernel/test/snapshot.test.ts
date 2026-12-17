@@ -1,7 +1,7 @@
 // T-06-45: snapshot Phase 2 (02 §3.10, INV-04) — prompt_file, guard, vai trò tuỳ chỉnh, khe của task khác, băm.
 import { ApiFailure, WorkflowSchema, type GuardDef, type RoleDefinition, type SessionDetail, type Workflow } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readSnapshot } from '../src/runner/index.ts';
+import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, readSnapshot } from '../src/runner/index.ts';
 import { attachRuntime, registerSessionHandlers } from '../src/session/index.ts';
 import { harness, type Harness } from './helpers/phase1-db.ts';
 import { PROJECT_ID, stubRuntime, type StubOptions } from './helpers/runtime-stub.ts';
@@ -111,6 +111,36 @@ describe('kernel/runner — snapshot Phase 2 (T-06-45, 02 §3.10)', () => {
       expect(read).toBe(false);
     },
   );
+
+  it.each(['toString', 'constructor', '__proto__', 'hasOwnProperty'])('prompt_file tên "%s" vẫn được đọc và lưu (không bị coi là đã đọc)', async (p) => {
+    const asked: string[] = [];
+    const wf = WorkflowSchema.parse({ ...PROMPT_WF, steps: [{ id: 'plan', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt_file: p } }] });
+    setup({ workflows: [wf], snapshotSources: { promptFile: (_s, f) => (asked.push(f), Promise.resolve(`nội dung ${f}`)) } });
+    const s = await create();
+    expect(asked).toEqual([p]);
+    const snap = readSnapshot(h.db, s.workflow.hash);
+    expect(Object.keys(snap.prompts)).toEqual([p]);
+    expect(snap.prompts[p]).toBe(`nội dung ${p}`);
+    // Không có prototype: tên khác trùng thuộc tính của Object không trả hàm.
+    expect(snap.prompts[p === 'toString' ? 'constructor' : 'toString']).toBeUndefined();
+  });
+
+  it('prompt_file vượt trần (mỗi file / tổng) → too_large, không tạo gì', async () => {
+    const big = 'a'.repeat(PROMPT_FILE_MAX_BYTES - 2) + 'ệ'; // 3 byte UTF-8 → vượt 1 byte dù số ký tự chưa vượt
+    setup({ snapshotSources: sources({ 'prompts/plan.md': big }) });
+    expect(await failure(create())).toMatchObject({ code: 'validation_failed', fieldErrors: { 'steps.plan.with.prompt_file': 'too_large' } });
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM workflow_snapshots').get<{ n: number }>()?.n).toBe(0);
+    h.db.close();
+    const n = PROMPT_FILES_TOTAL_MAX_BYTES / PROMPT_FILE_MAX_BYTES + 1;
+    const files = Object.fromEntries(Array.from({ length: n }, (_, i) => [`prompts/p${i}.md`, 'b'.repeat(PROMPT_FILE_MAX_BYTES)]));
+    const wf = WorkflowSchema.parse({
+      ...PROMPT_WF,
+      steps: Array.from({ length: n }, (_, i) => ({ id: `s${i}`, uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt_file: `prompts/p${i}.md` } })),
+    });
+    setup({ workflows: [wf], snapshotSources: sources(files) });
+    const err = await failure(create());
+    expect(err.fieldErrors).toEqual({ [`steps.s${n - 1}.with.prompt_file`]: 'too_large' });
+  });
 
   it('khe của task khác: plugin trong workflow_json, policy trong policy_json, memory ở cột riêng; trống → null', async () => {
     const scopes: unknown[] = [];
