@@ -38,6 +38,14 @@
     "invalid": "Giá trị không hợp lệ.",
     "param": "Tham số {{name}}: {{error}}"
   },
+  "param": {
+    "legend": "Tham số",
+    "required": "Cần nhập giá trị.",
+    "integer": "Cần một số nguyên.",
+    "pattern": "Mẫu: {{pattern}}",
+    "listHint": "Ngăn cách bằng dấu phẩy hoặc mỗi dòng một giá trị",
+    "choose": "— Chọn —"
+  },
   "preview": {
     "summary": "Xem trước",
     "steps": "Các bước",

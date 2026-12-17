@@ -12,6 +12,7 @@ import {
   type WorkflowSummary,
 } from '@aidev/contracts';
 import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
+import { FIX_TICKET_WORKFLOW } from '@aidev/contracts/testing';
 
 /** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
 type FakeHandlers = { [N in ApiName]: (input: ApiParsedInput<N>) => ApiOutput<N> };
@@ -25,6 +26,23 @@ export const FAKE_CHAT_WORKFLOW: WorkflowSummary = {
   stepCount: 1,
   input: { request: 'required' },
   params: {},
+  workspace: 'none',
+  overridden: false,
+  effective: true,
+};
+
+/**
+ * Workflow test `fix-ticket` (AC-02-02): cùng khai báo `params` với fixture của contracts (`ticket` có pattern, đủ 5
+ * kiểu tham số) để form, engine giả và test engine dùng một nguồn.
+ */
+export const FAKE_FIX_TICKET_WORKFLOW: WorkflowSummary = {
+  id: FIX_TICKET_WORKFLOW.id,
+  title: FIX_TICKET_WORKFLOW.title,
+  description: 'Workflow test có tham số',
+  source: 'project',
+  stepCount: FIX_TICKET_WORKFLOW.steps.length,
+  input: { request: 'optional' },
+  params: FIX_TICKET_WORKFLOW.params ?? {},
   workspace: 'none',
   overridden: false,
   effective: true,
@@ -56,7 +74,7 @@ function fakeId(n: number): string {
 }
 
 export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewSessionStore {
-  const workflows = opts.workflows ?? [FAKE_CHAT_WORKFLOW];
+  const workflows = opts.workflows ?? [FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW];
   const unresolved = new Set(opts.unresolvedRoles ?? []);
   const created: SessionDetail[] = [];
   const find = (id: string): WorkflowSummary => {

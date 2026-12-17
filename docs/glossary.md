@@ -25,6 +25,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 |---|---|---|---|
 | session | session | セッション | Một lần chạy workflow (02 §2) |
 | workflow | workflow | ワークフロー | |
+| parameter | tham số | パラメーター | `params` của workflow (02 §3.4); form tham số = F02 R4 |
 | step | bước | ステップ | `step` trong DSL; "dải bước" = step strip (F03) |
 | step run | lần chạy bước | ステップ実行 | |
 | iteration / round | vòng | ラウンド | Vòng review / sửa (F03) |
