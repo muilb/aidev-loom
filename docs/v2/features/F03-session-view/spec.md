@@ -35,7 +35,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
 - R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
 - R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
-- R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang.
+- R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang, mới nhất trên cùng (Owner chốt 2026-12-17): trang đầu là các event mới nhất, "Tải thêm" lấy event cũ hơn, event realtime chèn lên đầu.
 - R8. **Huỷ** (`session.cancel`): xác nhận một lần — "Huỷ session này? Tiến trình đang chạy sẽ dừng, session không chạy tiếp được."; sau khi bấm, nút chuyển "Đang huỷ…" tới khi state cuối `cancelled` (≤ 10 s, NFR-05). Khác "Dừng lượt" của chat (`cancelTurn`, F04 R5) và "Tạm dừng" (R1); thuật ngữ theo `docs/glossary.md` (VI "Huỷ", JA "キャンセル").
 - R9. **Đổi qua session khác chỉ đổi thứ đang xem.**
   - Session cũ **vẫn chạy** trong engine (process riêng, 01 §2): không dừng, không tạm dừng, không mất tiến độ. Cây session (F01) và thanh trạng thái (F16) vẫn cập nhật trạng thái của nó; cần người thì vẫn vào hàng Cần bạn và có thông báo OS.
@@ -84,7 +84,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
 
 ## 6. Dữ liệu và API
-- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.events({cursor})`.
+- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.events({cursor, order: asc | desc})`.
 - Command `session.pause / cancel / resume({fromStepId?, note?, budget?}) / fork / rename`.
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
