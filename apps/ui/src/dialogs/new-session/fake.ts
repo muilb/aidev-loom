@@ -6,6 +6,8 @@ import {
   APP_BUDGET_CAP,
   apiError,
   defaultSessionTitle,
+  evalWhen,
+  parseWhen,
   validateSessionInput,
   type SessionDetail,
   type WorkflowPreview,
@@ -52,6 +54,12 @@ export interface FakeNewSessionOptions {
   workflows?: WorkflowSummary[];
   /** Vai trò không resolve được (Xem trước, F02 R6) → `selected: null`. */
   unresolvedRoles?: string[];
+  /** Bước của Xem trước theo workflow (vắng → `stepCount` bước không điều kiện); `when` tính trên `{params}` (R6). */
+  steps?: Partial<Record<string, { id: string; when?: string }[]>>;
+  /** Trần budget của Xem trước (R6b); vắng → trần app. */
+  budgetCap?: WorkflowPreview['budgetCap'];
+  /** Jev của project (R6); vắng → `off`. */
+  decisions?: WorkflowPreview['decisions'];
 }
 
 export interface FakeNewSessionStore {
@@ -73,9 +81,33 @@ function fakeId(n: number): string {
   return `01JS00000000000000${'00'}${s}`;
 }
 
+/** Xem trước giả: bước có `when` tính trên `{params}` (R6), vai trò `assistant` (có thể không resolve), budget, Jev. */
+function fakePreview(wf: WorkflowSummary, params: Record<string, unknown>, opts: FakeNewSessionOptions): WorkflowPreview {
+  const role = 'assistant';
+  const decl: { id: string; when?: string }[] = opts.steps?.[wf.id] ?? Array.from({ length: wf.stepCount }, (_, i) => ({ id: i === 0 ? 'chat' : `step-${i + 1}` }));
+  const skipped = (when: string | undefined): boolean => {
+    const expr = when === undefined ? null : parseWhen(when);
+    return expr !== null && !evalWhen(expr, { params });
+  };
+  return {
+    steps: decl.map((s) => ({ id: s.id, uses: 'agent', skipped: skipped(s.when), auto: true, when: s.when ?? null, onFail: 'stop' })),
+    agents: [
+      opts.unresolvedRoles?.includes(role)
+        ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [] }
+        : { role, base: 'assistant', selected: { provider: 'claude', model: 'claude-sonnet-5-5' }, skipped: [], remaining: [] },
+    ],
+    budget: { ...DEFAULT_CHAT_BUDGET },
+    budgetCap: opts.budgetCap ?? { ...APP_BUDGET_CAP },
+    isolationLevel: 'A',
+    decisions: opts.decisions ?? 'off',
+    base: null,
+    warnings: [],
+    teamRestrictions: null,
+  };
+}
+
 export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewSessionStore {
   const workflows = opts.workflows ?? [FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW];
-  const unresolved = new Set(opts.unresolvedRoles ?? []);
   const created: SessionDetail[] = [];
   const find = (id: string): WorkflowSummary => {
     const wf = workflows.find((w) => w.id === id);
@@ -87,31 +119,7 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
     created,
     handlers: {
       'workflow.list': () => ({ items: workflows }),
-      'workflow.preview': ({ id }): WorkflowPreview => {
-        const wf = find(id);
-        const role = 'assistant';
-        return {
-          steps: Array.from({ length: wf.stepCount }, (_, i) => ({ id: i === 0 ? 'chat' : `step-${i + 1}`, uses: 'agent', skipped: false, auto: true, when: null, onFail: 'stop' })),
-          agents: [
-            unresolved.has(role)
-              ? {
-                  role,
-                  base: 'assistant',
-                  selected: null,
-                  skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }],
-                  remaining: [],
-                }
-              : { role, base: 'assistant', selected: { provider: 'claude', model: 'claude-sonnet-5-5' }, skipped: [], remaining: [] },
-          ],
-          budget: { ...DEFAULT_CHAT_BUDGET },
-          budgetCap: { ...APP_BUDGET_CAP },
-          isolationLevel: 'A',
-          decisions: 'off',
-          base: null,
-          warnings: [],
-          teamRestrictions: null,
-        };
-      },
+      'workflow.preview': ({ id, params }) => fakePreview(find(id), params ?? {}, opts),
       'session.create': (input) => {
         const wf = find(input.workflowId);
         const v = validateSessionInput(wf, { request: input.request ?? null, params: input.params });
@@ -133,7 +141,7 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
           resumable: false,
           currentStepId: null,
           iteration: 1,
-          budget: { ...DEFAULT_CHAT_BUDGET },
+          budget: { ...DEFAULT_CHAT_BUDGET, ...input.budget },
           usage: { ...ZERO_USAGE },
           agent: null,
           isolationLevel: 'A',

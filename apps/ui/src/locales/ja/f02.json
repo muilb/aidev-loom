@@ -56,7 +56,14 @@
     "budget": "予算",
     "budgetValue": "{{tokens}} トークン、{{turns}} ターン",
     "budgetValueMinutes": "{{tokens}} トークン、{{turns}} ターン、{{minutes}} 分",
-    "isolation": "分離"
+    "isolation": "分離",
+    "stepSkipped": "（スキップ：when の条件が偽）",
+    "jev": "Jev",
+    "jevState": {
+      "on": "Jev オン",
+      "off": "Jev オフ",
+      "shadow": "Jev シャドー（記録のみ、判断しない）"
+    }
   },
   "isolation": {
     "A": "レベル A — エージェントはあなたのアカウントと同じ権限を持ちます",
