@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@aidev/adapter-git": "workspace:*",
+    "@aidev/adapter-isolation": "workspace:*",
     "@aidev/adapter-process": "workspace:*",
     "@aidev/adapter-store": "workspace:*",
     "@aidev/contracts": "workspace:*",
@@ -23,6 +24,7 @@
     "@aidev/service-agents": "workspace:*",
     "@aidev/service-diagnostics": "workspace:*",
     "@aidev/service-project": "workspace:*",
+    "@aidev/service-review": "workspace:*",
     "@aidev/service-settings": "workspace:*",
     "@aidev/service-views": "workspace:*",
     "@aidev/service-workflow-catalog": "workspace:*",
