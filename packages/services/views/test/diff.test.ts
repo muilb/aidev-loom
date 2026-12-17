@@ -127,7 +127,7 @@ describe('service-views/diff — session.diff danh sách file (T-03-11, F03 R5)'
 
   it('F03 R5: policy đã hợp trong snapshot (khe `policy`) cộng thêm vào mặc định; policy sai dạng → mặc định', async () => {
     const policy: PolicyFile = { ...DEFAULT_POLICY, protected_paths: ['infra/**'], runner_config: ['Makefile#test', 'ci/*.yaml'] };
-    seed({ files: [entry('infra/main.tf'), entry('Makefile'), entry('ci/build.yaml'), entry('.github/x.yml')], policy: { policy } });
+    seed({ files: [entry('infra/main.tf'), entry('Makefile'), entry('ci/build.yaml'), entry('.github/x.yml')], policy });
     expect((await list()).files.map((f) => [f.path, f.protected, f.runnerConfig])).toEqual([
       ['infra/main.tf', true, false],
       ['Makefile', false, true],
@@ -135,10 +135,10 @@ describe('service-views/diff — session.diff danh sách file (T-03-11, F03 R5)'
       ['.github/x.yml', true, false],
     ]);
     h?.db.close();
-    seed({ files: [entry('infra/main.tf'), entry('.github/x.yml')], policy: { policy: { schema: 'aidev/policy@9' } } });
+    seed({ files: [entry('infra/main.tf'), entry('.github/x.yml')], policy: { schema: 'aidev/policy@9' } });
     expect((await list()).files.map((f) => f.protected)).toEqual([false, true]);
     expect(snapshotPolicy(undefined)).toEqual(DEFAULT_POLICY);
-    expect(snapshotPolicy({ teamConfigSha: 'abc' })).toEqual(DEFAULT_POLICY);
+    expect(snapshotPolicy({ policy: DEFAULT_POLICY })).toEqual(DEFAULT_POLICY);
   });
 
   it('F03 R5: đổi tên ra khỏi đường dẫn bảo vệ vẫn đánh dấu (xét cả oldPath); đổi con trỏ submodule = bảo vệ', async () => {

@@ -68,12 +68,11 @@ async function rangeOf(services: KernelServices, port: DiffPort, input: ApiParse
 }
 
 /**
- * Policy của snapshot: khe `policy` mang `{ policy: PolicyFile }` (policy đã hợp, T-08-12 ghi). Luôn hợp thêm
+ * Policy của snapshot: khe `policy` là chính `PolicyFile` đã hợp (T-08-12 ghi, kể cả session không project). Luôn hợp thêm
  * `DEFAULT_POLICY` (hợp chỉ thêm, 02 §8.2): snapshot chưa ghi policy hoặc ghi sai dạng vẫn đánh dấu theo mặc định.
  */
 export function snapshotPolicy(slot: unknown): PolicyFile {
-  const doc = typeof slot === 'object' && slot !== null ? (slot as { policy?: unknown }).policy : undefined;
-  const parsed = PolicyFileSchema.safeParse(doc);
+  const parsed = PolicyFileSchema.safeParse(slot);
   return parsed.success ? mergePolicy(DEFAULT_POLICY, parsed.data) : DEFAULT_POLICY;
 }
 
