@@ -49,9 +49,13 @@ export async function registerProject(
 
   // Fetch branch mặc định một lần để đọc cấu hình nhóm (F12 R1, 02 §3.9).
   let lastFetchAt: number | null = null;
+  let fetchFailedAt: number | null = null;
   if (info.remote !== null && info.remoteDefaultBranch !== null) {
     if ((await repo.fetchBranch(info.root, info.remoteDefaultBranch)).ok) lastFetchAt = services.now();
-    else warnings.push('fetch_failed');
+    else {
+      warnings.push('fetch_failed');
+      fetchFailedAt = services.now();
+    }
   }
 
   const name = input.name ?? (path.basename(info.root) || info.root);
@@ -66,6 +70,8 @@ export async function registerProject(
     currentCommands: [],
     configSha: null,
     removedAt: null,
+    fetchFailedAt,
+    configHealth: null,
     // Đăng ký lại sau khi gỡ cũng về mặc định: không lặng lẽ khôi phục ghi đè bảo mật cũ (`readScope`, `allowUnscopedProviders`).
     settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
   };

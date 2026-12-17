@@ -50,6 +50,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     ? (r) => registerProjectHandlers(r, {
       repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
       config: gitConfigReader(git, onError ?? (() => {})),
+      // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
+      appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
     })
     : (r) => registerProjectHandlers(r);
   const tree: HandlerRegistrar = (r) => {

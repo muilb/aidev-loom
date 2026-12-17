@@ -11,8 +11,11 @@ export { commandsHash, sortCommands } from './trust-hash.ts';
 export { retrust, trustInfoDiff } from './retrust.ts';
 export type { RetrustResult, TrustRecord } from './retrust.ts';
 // Ràng buộc nhóm `.aidev/project.yaml` (F12 R2c; T-12-16).
-export { PROJECT_YAML, createTeamConstraints, readTeamConstraints, settingsConflicts, teamRef } from './team.ts';
-export type { TeamConfigProblem, TeamConstraintsRead, TeamConstraintsService, TeamProjectRef } from './team.ts';
+export { PROJECT_YAML, configHealthOf, createTeamConstraints, readTeamConstraints, settingsConflicts, teamRef } from './team.ts';
+export type {
+  ConfigHealth, TeamConfigProblem, TeamConstraintsDeps, TeamConstraintsRead, TeamConstraintsService, TeamProjectRef,
+} from './team.ts';
+export { compareVersions, parseVersion, satisfiesRange, validRange } from './requires.ts';
 
 /** Đăng ký handler của `service-config` lên router. Chưa có handler nào (khung rỗng, T-06-44). */
 export function registerConfigHandlers(_router: KernelRouter): void {
