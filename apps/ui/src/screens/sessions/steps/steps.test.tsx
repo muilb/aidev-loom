@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+// T-03-16: dải bước (F03 R2) trên engine giả.
+import { STEP_VIEW_STATES, type Id, type StepView, type TranscriptEntry } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { fakeSession } from '../fake/sessions.ts';
+import { fakeImplementSteps, fakeStep, registerFakeSteps } from '../fake/steps.ts';
+import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
+import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
+import { SessionView } from '../view/SessionView.tsx';
+import { STEP_SYMBOL } from './model.ts';
+
+beforeAll(() => installFakeLayout());
+afterEach(cleanup);
+
+const S = fakeSession({ n: 1, title: 'Thêm validate email', state: 'running' });
+const CHAT = fakeSession({ n: 2, chat: true, state: 'waiting', waitingFor: 'input' });
+const runOf = (n: number) => fakeId(n, '01R');
+
+function text(stepRunId: Id, n: number, body: string): TranscriptEntry {
+  return { id: `${S.id}:${String(n).padStart(8, '0')}`, stepRunId, turn: 1, ts: 1_000 + n, item: { type: 'text', text: body } };
+}
+
+function setup(steps: StepView[] = fakeImplementSteps(), lng: 'vi' | 'ja' = 'vi') {
+  const engine = createFakeEngine();
+  const store = new Map<Id, StepView[]>([[S.id, steps], [CHAT.id, steps]]);
+  engine.handle('session.get', ({ sessionId }) => (sessionId === CHAT.id ? CHAT : S));
+  registerFakeSteps(engine, store);
+  registerFakeTranscript(engine, new Map([[S.id, [text(runOf(1), 1, 'Kế hoạch xong'), text(runOf(2), 2, 'Đã sửa code')]], [CHAT.id, []]]));
+  const r = renderWithEngine(<SessionView sessionId={S.id} />, { engine, lng });
+  return { ...r, engine, store, user: userEvent.setup() };
+}
+
+const strip = () => screen.getByRole('navigation', { name: 'Dải bước' });
+function step(id: string): HTMLButtonElement {
+  const b = strip().querySelector<HTMLButtonElement>(`[data-step="${id}"]`);
+  if (!b) throw new Error(`không có bước ${id}`);
+  return b;
+}
+
+describe('Dải bước (F03 R2, T-03-16)', () => {
+  it('bước theo thứ tự snapshot, ký hiệu + tên trạng thái, số lần thử, thời lượng, ↺ n/max, "tự động" cho policy', async () => {
+    setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    const items = within(strip()).getAllByRole('button').map((b) => b.dataset.step);
+    expect(items).toEqual(['plan', 'code', 'test', 'review', 'docs', 'policy', 'pr']);
+    expect(step('plan').textContent).toBe('✓qua: planagent1:35');
+    expect(step('code').textContent).toContain('lần thử 2');
+    expect(within(step('code')).getByLabelText('vòng 2/3').textContent).toBe('↺ 2/3');
+    expect(step('test').textContent).toContain('✕trượt: test');
+    expect(step('review').textContent).toContain('▶đang chạy: review');
+    expect(step('policy').textContent).toContain('tự động');
+    expect(step('pr').textContent).toContain('·chưa chạy: pr');
+    // Bước bỏ qua: gạch ngang + không bấm được (chưa có step run).
+    expect(step('docs').classList.contains('step-skipped')).toBe(true);
+    expect(step('docs').disabled).toBe(true);
+  });
+
+  it('AC-03-15: thang xám — mọi trạng thái bước có ký hiệu riêng + tên trạng thái cho trình đọc màn hình', async () => {
+    const steps = STEP_VIEW_STATES.map((state, i) => fakeStep(`s${i}`, state === 'not_started' || state === 'skipped' ? { state } : { state, run: i + 1, attempts: 1 }));
+    setup(steps);
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    const symbols = [...strip().querySelectorAll('.ss-symbol')].map((e) => e.textContent);
+    expect(new Set(symbols).size).toBe(STEP_VIEW_STATES.length);
+    expect(new Set(Object.values(STEP_SYMBOL)).size).toBe(STEP_VIEW_STATES.length);
+    for (const b of within(strip()).getAllByRole('button')) expect(b.querySelector('.visually-hidden')?.textContent).toMatch(/: $/);
+  });
+
+  it('bấm bước → tab Hội thoại chỉ còn mục của step run đó; bấm lại / Bỏ lọc → hiện lại tất cả', async () => {
+    const { engine, user } = setup();
+    await screen.findByText('Kế hoạch xong');
+    expect(screen.getByText('Đã sửa code')).toBeTruthy();
+    await user.click(step('code'));
+    expect(step('code').getAttribute('aria-pressed')).toBe('true');
+    await screen.findByText('Đang lọc theo bước code.');
+    await waitFor(() => expect(screen.queryByText('Kế hoạch xong')).toBeNull());
+    expect(screen.getByText('Đã sửa code')).toBeTruthy();
+    expect(engine.calls.some((c) => c.name === 'session.transcript' && (c.input as { stepRunId?: string }).stepRunId === runOf(2))).toBe(true);
+    // Mục push của step run khác không lọt vào khi đang lọc.
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'transcript', entries: [text(runOf(1), 3, 'Mục của plan')] }]));
+    expect(screen.queryByText('Mục của plan')).toBeNull();
+    await user.click(step('code'));
+    expect(await screen.findByText('Kế hoạch xong')).toBeTruthy();
+    await user.click(step('plan'));
+    await user.click(screen.getByRole('button', { name: 'Bỏ lọc' }));
+    expect(await screen.findByText('Đã sửa code')).toBeTruthy();
+    expect(step('plan').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('làm mới theo event step_started / step_finished, không poll', async () => {
+    const { engine, store } = setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    const calls = () => engine.calls.filter((c) => c.name === 'session.steps').length;
+    expect(calls()).toBe(1);
+    store.set(S.id, fakeImplementSteps().map((s) => (s.stepId === 'review' ? { ...s, state: 'passed', durationMs: 60_000 } : s)));
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 9, ts: 2_000, sessionId: S.id, type: 'agent_turn', actor: 'agent:reviewer', payload: {} } }]));
+    expect(calls()).toBe(1);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 10, ts: 2_001, sessionId: S.id, type: 'step_finished', actor: 'system', payload: {} } }]));
+    await waitFor(() => expect(step('review').textContent).toContain('✓qua: review'));
+    expect(calls()).toBe(2);
+  });
+
+  it('R10: chat không có dải bước; engine chưa có `session.steps` → không hiện dải, không báo lỗi', async () => {
+    const { rerender } = setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    rerender(<SessionView sessionId={CHAT.id} />);
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Dải bước' })).toBeNull());
+    cleanup();
+    const engine = createFakeEngine();
+    engine.handle('session.get', () => S);
+    registerFakeTranscript(engine, new Map());
+    renderWithEngine(<SessionView sessionId={S.id} />, { engine });
+    await screen.findByRole('heading', { name: 'Thêm validate email' });
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.steps')).toBe(true));
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('tiếng Nhật: nhãn theo bảng thuật ngữ', async () => {
+    setup(fakeImplementSteps(), 'ja');
+    const nav = await screen.findByRole('navigation', { name: 'ステップバー' });
+    expect(nav.querySelector('[data-step="policy"]')?.textContent).toContain('自動');
+    expect(nav.querySelector('[data-step="code"]')?.textContent).toContain('試行 2 回目');
+  });
+});

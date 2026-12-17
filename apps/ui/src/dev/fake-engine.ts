@@ -30,6 +30,7 @@ import { createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
+import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
 import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
@@ -169,5 +170,6 @@ export function createDevEngine(): FakeEngine {
     },
   });
   registerFakeTranscript(engine, new Map()); // C2: tab Hội thoại / khung chat (F03, F04).
+  registerFakeSteps(engine, new Map()); // U1: dải bước (F03 R2) — chưa có bước nào cho tới khi có engine thật.
   return engine;
 }
