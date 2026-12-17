@@ -2,6 +2,8 @@
  * Cài đặt port `ShellInspector` của lõi (`kernel/guard`, F06 plan §2, T-06-25). Kiểu khai báo lại ở đây (khớp theo cấu
  * trúc) để adapter không phải phụ thuộc `@aidev/kernel`. Lõi quyết định deny; adapter chỉ báo đường dẫn đọc / ghi,
  * code inline và chỗ không phân tích được. Best-effort (02 §7.3): script tự viết rồi chạy vẫn lách được.
+ * Dialect `bash` là Git Bash trên Windows (`/c/…`, `/cygdrive/c/…`); WSL (`/mnt/c/…`) không hỗ trợ (`wsl` → không phân
+ * tích được). Không chắc → không phân tích được (lõi deny), chấp nhận từ chối thừa (vd `--base=/app/`).
  */
 import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
 
@@ -11,7 +13,7 @@ export type ShellInspection =
   | {
       /** Đường dẫn đọc (đối số, redirect `<`, đích `cd`); tương đối = theo cwd của lần gọi tool. */
       paths: string[];
-      /** Đích redirect `>` / `>>`. */
+      /** Đích ghi: redirect `>` / `>>`, đối số của lệnh ghi (`rm`, `cp` đích, `Set-Content`, `tar -C`…), cwd khi giải nén. */
       writes: string[];
       /** Đường dẫn của lệnh đọc đệ quy (`grep -r`, `tar`, `rg`, `-Recurse`): lõi kiểm như Grep. */
       searches: string[];

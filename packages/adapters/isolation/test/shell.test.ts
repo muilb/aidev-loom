@@ -106,14 +106,18 @@ describe('createShellInspector (port ShellInspector)', () => {
   });
 
   it('không phân tích được → unparsable kèm lý do', () => {
-    expect(insp.paths('cat $NOPE/x', 'bash')).toEqual({ unparsable: true, reason: 'biến không giải được: $NOPE/x' });
+    expect(insp.paths('cat $NOPE/x', 'bash')).toEqual({ unparsable: true, reason: 'biến không giải được: $NOPE trong $NOPE/x' });
     expect(insp.paths('pwsh -enc ZQBj', 'powershell')).toEqual({ unparsable: true, reason: 'pwsh -EncodedCommand' });
   });
 
   it('chốt an toàn: từ trông như đường dẫn mà giống code (nháy, ;, khoảng trắng / ngoặc ở đường dẫn tương đối) → unparsable', () => {
     expect(insp.paths('echo "cat ~/.ssh/id_rsa" > x.sh && sh x.sh', 'bash')).toMatchObject({ unparsable: true });
-    expect(insp.paths('foo "a/b c"', 'bash')).toMatchObject({ unparsable: true });
-    expect(insp.paths("foo \"x/y'z\"", 'bash')).toMatchObject({ unparsable: true });
+    expect(insp.paths('foo "open(\'../../x\')"', 'bash')).toMatchObject({ unparsable: true });
+    expect(insp.paths('foo "read(/etc/passwd)"', 'bash')).toMatchObject({ unparsable: true });
+    expect(insp.paths('foo "x = load(.config/app)"', 'bash')).toMatchObject({ unparsable: true });
+    // Không có mảnh đáng ngại: đường dẫn tương đối có khoảng trắng, hoặc chữ thường có `/` (có `:` / nháy) → không từ chối.
+    expect(insp.paths('foo "a/b c"', 'bash')).toMatchObject({ paths: ['a/b c'] });
+    expect(insp.paths("foo \"x/y'z\"", 'bash')).toMatchObject({ paths: [] });
     // Đường dẫn tuyệt đối có khoảng trắng / ngoặc vẫn là đường dẫn (lõi kiểm theo phạm vi đọc).
     expect(insp.paths('cat "C:/Program Files (x86)/app/a.txt"', 'bash')).toMatchObject({ paths: ['C:/Program Files (x86)/app/a.txt'] });
   });
@@ -192,7 +196,7 @@ describe('extractShellTargets — dạng viết khác của đường dẫn nh�
     ['$x = "C:\\Users\\dev\\.ssh\\id_rsa"; gc $x', 'powershell', ['read:C:\\Users\\dev\\.ssh\\id_rsa', 'read:C:\\Users\\dev\\.ssh\\id_rsa']],
     ['ls $HOME', 'bash', ['read:C:\\Users\\dev']],
     ['cmd /c "dir %USERPROFILE%"', 'powershell', ['read:C:\\Users\\dev']],
-    ['tar czf out.tgz $HOME', 'bash', ['search:C:\\Users\\dev']],
+    ['tar czf out.tgz $HOME', 'bash', ['search:C:\\Users\\dev', 'write:out.tgz']],
     ['grep -r PRIVATE $HOME', 'bash', ['search:C:\\Users\\dev']],
     ['Get-ChildItem $HOME -Recurse', 'powershell', ['search:C:\\Users\\dev']],
     ['cat $UNKNOWN', 'bash', 'unparsable'],
@@ -244,6 +248,6 @@ describe('extractShellTargets — lệnh thường không bị từ chối nhầ
 
   it('glob mà lệnh đọc nội dung có thể khớp tên nhạy cảm (`*` khớp `id_rsa`, `x.pem`) → unparsable; ls / rm chỉ xét thư mục', () => {
     expect(ins.paths('cat src/*', 'bash')).toMatchObject({ unparsable: true });
-    expect(ins.paths('rm -rf dist/*', 'bash')).toMatchObject({ searches: ['dist'] });
+    expect(ins.paths('rm -rf dist/*', 'bash')).toMatchObject({ writes: ['dist'], searches: [] });
   });
 });

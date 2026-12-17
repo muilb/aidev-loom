@@ -7,42 +7,76 @@ import { LITERAL_DOLLAR, type Dialect } from './lex.ts';
 
 export { LITERAL_DOLLAR };
 
-const DOLLAR_REF = /\$\{?(env:)?([A-Za-z_][A-Za-z0-9_]*)\}?/gi;
-/** `%VAR%` chỉ được mở ở cmd và PowerShell (bash giữ nguyên: `date +%Y%m%d`). */
-const ENV_REF = /\$\{?(env:)?([A-Za-z_][A-Za-z0-9_]*)\}?|%([A-Za-z_][A-Za-z0-9_]*)%/gi;
-const refOf = (dialect: Dialect): RegExp => (dialect === 'bash' ? DOLLAR_REF : ENV_REF);
-/** Biến tự động của PowerShell: từ nhắc tới chúng không phải đường dẫn tĩnh (`$_.FullName`, `$true`). */
+/** Tham chiếu biến theo phương ngữ; tên nằm ở nhóm 1, 2 hoặc 3. */
+const REF: Record<Dialect, RegExp> = {
+  bash: /\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g,
+  // `%VAR%` chỉ được mở ở cmd và PowerShell (bash giữ nguyên: `date +%Y%m%d`).
+  powershell: /\$(?:\{(?:env:)?([A-Za-z_]\w*)\}|(?:env:)?([A-Za-z_]\w*))|%([A-Za-z_]\w*)%/gi,
+  // `!VAR!`: delayed expansion của `cmd /v:on`.
+  cmd: /%([A-Za-z_]\w*)%|!([A-Za-z_]\w*)!/g,
+};
+/**
+ * Dạng biến không mở tĩnh được → không phân tích được: bash `${…}` khác `${NAME}` (toán tử `${HOME%/}`, `${HOME//x/y}`,
+ * `${HOME,,}`, gián tiếp `${!h}`) và tham số đặc biệt (`$1`, `$@`, `$?`…); PowerShell `${…}` khác `${NAME}` / `${env:NAME}`.
+ */
+const BAD_REF: Record<Dialect, RegExp | null> = {
+  bash: /\$\{(?![A-Za-z_]\w*\})|\$[0-9@*#?$!-]/,
+  powershell: /\$\{(?!(?:env:)?[A-Za-z_]\w*\})/i,
+  cmd: null,
+};
+/** Biến tự động của PowerShell: từ nhắc tới chúng không phải đường dẫn tĩnh (`$_.FullName`, `$true`, `$?`, `$$`). */
 const PS_AUTO = new Set(['_', 'PSITEM', 'TRUE', 'FALSE', 'NULL', 'ARGS', 'INPUT', 'LASTEXITCODE', 'MATCHES', 'ERROR', 'HOST', 'THIS']);
+const MAX_VALUES = 64;
 
-/** Biến gán trong lệnh (`X=…`, `export X=…`, `$x = …`): giá trị đã mở, hoặc `null` nếu không tĩnh. */
-export type LocalVars = Map<string, string | null>;
+/**
+ * Biến gán trong lệnh (`X=…`, `export X=…`, `$x = …`, `for X in …`): giá trị đã mở; nhiều giá trị = biến vòng `for`
+ * (mỗi lần dùng xét đủ từng giá trị); `null` = không tĩnh (`read x`, `x=$(…)`, giá trị có biến lạ).
+ */
+export type LocalVars = Map<string, string | readonly string[] | null>;
+
+export type Expanded = { values: string[] } | { error: string };
 
 export function hasVarRef(w: string, dialect: Dialect): boolean {
-  const re = refOf(dialect);
-  re.lastIndex = 0;
-  return re.test(w);
+  return new RegExp(REF[dialect]).test(w) || (BAD_REF[dialect]?.test(w) ?? false);
 }
 
 /** Từ nhắc tới biến tự động PowerShell → không phải đường dẫn. */
 export function mentionsPsAuto(w: string, dialect: Dialect): boolean {
   if (dialect !== 'powershell') return false;
-  for (const m of w.matchAll(DOLLAR_REF)) if (!m[1] && PS_AUTO.has((m[2] ?? '').toUpperCase())) return true;
+  if (/\$[?$^]/.test(w)) return true;
+  for (const m of w.matchAll(new RegExp(REF.powershell))) {
+    if (!/^\$\{?env:/i.test(m[0]) && PS_AUTO.has((m[1] ?? m[2] ?? '').toUpperCase())) return true;
+  }
   return false;
 }
 
 /**
- * Mở biến: biến gán trong lệnh trước, rồi biến môi trường biết trước (khoá chữ hoa); `$PWD` = cwd. Biến lạ hoặc
- * gán không tĩnh → null.
+ * Mở biến: biến gán trong lệnh trước, rồi biến môi trường biết trước (khoá chữ hoa); `$PWD` = cwd. Biến nhiều giá trị
+ * → mọi tổ hợp (tối đa `MAX_VALUES`). Biến lạ, gán không tĩnh, dạng không mở tĩnh được → `error`.
  */
-export function expandWith(w: string, dialect: Dialect, vars: Readonly<Record<string, string>>, local: LocalVars): string | null {
-  let bad = false;
-  const out = w.replace(refOf(dialect), (_m, _e, a: string | undefined, b: string | undefined) => {
-    const key = (a ?? b ?? '').toUpperCase();
+export function expandAll(w: string, dialect: Dialect, vars: Readonly<Record<string, string>>, local: LocalVars): Expanded {
+  const bad = BAD_REF[dialect]?.exec(w);
+  if (bad) return { error: `khai triển biến không phân tích được (${bad[0]}…)` };
+  let outs = [''];
+  let last = 0;
+  for (const m of w.matchAll(new RegExp(REF[dialect]))) {
+    const key = (m[1] ?? m[2] ?? m[3] ?? '').toUpperCase();
     const v = local.has(key) ? local.get(key) : key === 'PWD' ? '.' : vars[key];
-    if (v === undefined || v === null) bad = true;
-    return v ?? '';
-  });
-  return bad ? null : out;
+    if (v === undefined || v === null) return { error: `biến không giải được: ${m[0]}` };
+    const lit = w.slice(last, m.index);
+    last = m.index + m[0].length;
+    const vs = typeof v === 'string' ? [v] : v;
+    outs = outs.flatMap((o) => vs.map((x) => o + lit + x));
+    if (outs.length > MAX_VALUES) return { error: `biến có quá nhiều giá trị: ${m[0]}` };
+  }
+  const tail = w.slice(last);
+  return { values: outs.map((o) => o + tail) };
+}
+
+/** Một giá trị tĩnh duy nhất, hoặc `null` (biến lạ / nhiều giá trị). */
+export function expandWith(w: string, dialect: Dialect, vars: Readonly<Record<string, string>>, local: LocalVars): string | null {
+  const r = expandAll(w, dialect, vars, local);
+  return 'values' in r && r.values.length === 1 ? (r.values[0] ?? null) : null;
 }
 
 /** Gán biến bash `NAME=value` / PowerShell `$NAME=value` (`$env:NAME=value`) trong một từ. */

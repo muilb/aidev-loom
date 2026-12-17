@@ -19,6 +19,8 @@ export interface Redirect {
 export interface Segment {
   words: string[];
   redirects: Redirect[];
+  /** Đoạn đứng sau `|` (không phải `||`): stdin là output của lệnh trước. */
+  pipedIn?: true;
 }
 
 export interface Lexed {
@@ -119,6 +121,10 @@ class Lexer {
     this.redirectNext = null;
   }
 
+  pipeNext(): void {
+    this.seg.pipedIn = true;
+  }
+
   endSeg(): void {
     this.endWord();
     if (this.seg.words.length || this.seg.redirects.length) this.segments.push(this.seg);
@@ -180,8 +186,14 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
       i = e < 0 ? src.length : e;
     } else if (c === '>' || c === '<') {
       i = redirect(lx, src, i);
-    } else if (SEP.has(c)) {
+    } else if (c === '|' && src[i + 1] === '|') {
       lx.endSeg();
+      i++;
+    } else if (SEP.has(c)) {
+      // `|` và `|&` (bash): đoạn kế đọc stdin từ lệnh trước.
+      const piped = c === '|' || (c === '&' && src[i - 1] === '|');
+      lx.endSeg();
+      if (piped) lx.pipeNext();
     } else if (c === ' ' || c === '\t' || c === '\r') {
       lx.endWord();
     } else if (c === '#' && !lx.inWord && dialect !== 'cmd') {

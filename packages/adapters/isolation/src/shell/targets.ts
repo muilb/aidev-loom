@@ -3,8 +3,11 @@
  * redirect (đọc / ghi), `cd` / `Set-Location` / `pushd` đổi cwd cho lệnh sau, trình thông dịch shell lồng nhau
  * (`bash -c`, `powershell -Command`, `cmd /c`, lex đệ quy) và code inline (`node -e`, `python -c`…).
  */
-import { LITERAL_DOLLAR, lexShell, type Dialect } from './lex.ts';
-import { assignment, expandBraces, expandWith, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
+import { OPAQUE_CMDS, SEARCH_DEFAULT_CWD, findExecs, planArgs, progName, stripControl, unwrap } from './commands.ts';
+import { interpUse } from './interp.ts';
+import { LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
+import { assignment, expandAll, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
+import type { Dialect } from './lex.ts';
 
 export interface ShellTarget {
   raw: string;
@@ -23,34 +26,6 @@ export interface ShellTargets {
   opaque: string[];
 }
 
-/**
- * Trình thông dịch: `short` = chữ cái cờ ngắn mang lệnh / code (nhận cả cờ gộp `-lc`, `-pe`, `-Bc`); `stuck` = cho phép
- * code dính sau cờ (`python -c"…"`, `cmd /c"…"`); `long` = cờ dài (`--eval`, `--eval=…`); `sub` = lệnh con (`deno eval`).
- */
-interface Interp {
-  kind: 'shell' | 'code';
-  dialect?: Dialect;
-  short: string;
-  stuck?: boolean;
-  long?: string[];
-  sub?: string;
-}
-const INTERP: Record<string, Interp> = {
-  bash: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
-  sh: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
-  zsh: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
-  dash: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
-  node: { kind: 'code', short: 'ep', long: ['--eval', '--print'] },
-  nodejs: { kind: 'code', short: 'ep', long: ['--eval', '--print'] },
-  python: { kind: 'code', short: 'c', stuck: true },
-  py: { kind: 'code', short: 'c', stuck: true },
-  perl: { kind: 'code', short: 'eE', stuck: true },
-  ruby: { kind: 'code', short: 'e', stuck: true },
-  deno: { kind: 'code', short: '', sub: 'eval' },
-  bun: { kind: 'code', short: 'e', long: ['--eval', '--print'] },
-};
-/** Tham số của powershell / pwsh nhận giá trị (để bỏ qua khi tìm đối số vị trí). */
-const PS_VALUE_PARAMS = ['-executionpolicy', '-ep', '-windowstyle', '-workingdirectory', '-wd', '-configurationname', '-outputformat', '-inputformat', '-version', '-psconsolefile', '-settingsfile', '-custompipename'];
 const CD = new Set(['cd', 'set-location', 'sl', 'chdir', 'pushd', 'push-location']);
 const SENSITIVE_WORD = /(^|[\\/])(\.env[^\\/]*|id_[a-z0-9]+|[^\\/]+\.(pem|key|pfx|p12)|\.git-credentials|\.npmrc|credentials(\.json)?|auth\.json)$/i;
 const DEV_NULL = /^(\/dev\/(null|stdout|stderr)|nul|\$null)$/i;
@@ -61,34 +36,32 @@ const DECLARE = new Set(['export', 'declare', 'local', 'readonly', 'typeset']);
 /** Lệnh con git có `-m <message>` (message không phải đường dẫn). */
 const GIT_MESSAGE = new Set(['commit', 'tag', 'merge', 'stash', 'notes']);
 /** Lệnh luôn đọc đệ quy thư mục đối số. */
-const ALWAYS_RECURSIVE = new Set(['rg', 'find', 'tar', 'zip', '7z', 'robocopy', 'xcopy', 'rsync', 'compress-archive']);
-/** Cờ đệ quy (`-r`, `-rn`, `-R`, `-a` của cp, `--recursive`, `-Recurse`). Bắt thừa chỉ làm kiểm chặt hơn. */
-const RECURSE_FLAG = /^(-[a-zA-Z]*[rRa][a-zA-Z]*|--recursive|--archive)$/;
-/** PowerShell: lệnh in ra được nhận biểu thức con `(…)` làm đối số; lệnh khác → không phân tích được. */
-const PS_PRINT = new Set(['echo', 'write', 'write-output', 'write-host', 'write-verbose', 'write-error', 'write-warning']);
+const ALWAYS_RECURSIVE = new Set(['rg', 'ag', 'ack', 'fd', 'find', 'tar', 'zip', '7z', 'robocopy', 'xcopy', 'rsync', 'compress-archive']);
+/**
+ * Cờ đệ quy (`-r`, `-rn`, `-R`, `-a` của cp, `--recursive`, `-Recurse`). Chỉ cụm cờ ngắn (`-avz`), không phải tham số
+ * PowerShell dài (`-Destination`). Bắt thừa chỉ làm kiểm chặt hơn.
+ */
+const RECURSE_FLAG = /^(-[a-zA-Z]{0,4}[rRa][a-zA-Z]{0,4}|--recursive|--archive)$/;
+/**
+ * Lệnh in ra: không đọc file qua đối số. Biến không giải được ở đây thì bỏ qua (`echo $PATH`), đối số khác vẫn xét; ở
+ * PowerShell được nhận biểu thức con `(…)` làm đối số (lệnh khác → không phân tích được).
+ */
+const PRINT = new Set(['echo', 'printf', 'write', 'write-output', 'write-host', 'write-verbose', 'write-error', 'write-warning']);
 const URL_RE = /^[a-z][\w+.-]+:\/\//i;
+/** `file://host/…` với host khác `localhost`: file trên máy khác (UNC). */
+const FILE_URL_HOST = /^(-{1,2}[\w-]+[=:]|-[A-Za-z]+)?@?file:\/\/(?!\/|localhost[\\/])/i;
 const MAX_DEPTH = 4;
-
-function progName(w: string): string {
-  const b = w.replace(/\\/g, '/').split('/').pop() ?? w;
-  return b.toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
-}
-
-/** Tên gốc của trình thông dịch có phiên bản / hậu tố: `python3.12`, `node22`, `pwsh-preview`, `bash5.2` → tên gốc. */
-function interpBase(name: string): string {
-  return /^([a-z]+?)(\d[\d.]*)?(-[a-z]+)?$/.exec(name)?.[1] ?? name;
-}
 
 /**
  * Một từ có phải đường dẫn không (best-effort). Option `--x=path` / `-d@path` → phần sau; `@path` (curl, `-d @file`)
- * → bỏ `@`; `file:///C:/x` → `C:/x`; URL khác không phải đường dẫn (scheme một chữ cái là ổ đĩa: `C://x`). Từ có glob
- * (`*`, `?`, `[…]`) là đường dẫn theo cwd.
+ * → bỏ `@`; `file:///C:/x` → `C:/x`, `file://localhost/x` → `/x`; URL khác không phải đường dẫn (scheme một chữ cái là
+ * ổ đĩa: `C://x`). Từ có glob (`*`, `?`, `[…]`) là đường dẫn theo cwd.
  */
 export function pathLike(w: string): string | null {
   let v = /^-{1,2}[\w-]+[=:](.+)$/.exec(w)?.[1] ?? /^-[A-Za-z]+(@.+)$/.exec(w)?.[1] ?? w;
   if (v.startsWith('@')) v = v.slice(1);
   if (/^file:\/\//i.test(v)) {
-    const f = v.slice(7);
+    const f = v.slice(7).replace(/^localhost(?=[\\/])/i, '');
     return (/^\/[a-z]:/i.test(f) ? f.slice(1) : f) || null;
   }
   if (v.startsWith('-') || URL_RE.test(v)) return null;
@@ -111,70 +84,82 @@ interface Walk {
   depth: number;
 }
 
-const shown = (s: string): string => s.replaceAll(LITERAL_DOLLAR, '$');
+const shown = (s: string): string => s.replaceAll(LITERAL_DOLLAR, '$').slice(0, 80);
+const opaque = (w: Walk, reason: string): void => void w.out.opaque.push(reason);
 
-/** Mở biến; biến lạ → ghi opaque, trả null. */
-function expandOrOpaque(raw: string, w: Walk): string | null {
-  const v = expandWith(raw, w.dialect, w.vars, w.local);
-  if (v === null) w.out.opaque.push(`biến không giải được: ${shown(raw)}`);
-  return v;
+/** Mảnh đáng ngại trong một từ "giống code": tuyệt đối, `~`, biến, `..`, đoạn bắt đầu bằng `.` (`.ssh`, `.env`), tên nhạy cảm. */
+const RISKY_TOKEN = /^[~\\/]|^[a-z]:|\$|(^|[\\/])\.\.([\\/]|$)|(^|[\\/])\.[A-Za-z]/i;
+const risky = (t: string): boolean => RISKY_TOKEN.test(t) || t.includes(LITERAL_DOLLAR) || SENSITIVE_WORD.test(t);
+
+/**
+ * Từ có dấu nháy / `;` / backtick, hoặc tương đối có khoảng trắng / ngoặc, thường là code của trình thông dịch chưa nhận
+ * ra hoặc chữ thường có `/`. Có mảnh đáng ngại → `opaque`; có `:` / nháy / `;` (không phải tên file Windows) → `skip`;
+ * còn lại là đường dẫn tương đối có khoảng trắng (`test/my file.test.ts`).
+ */
+function codeLike(raw: string): 'path' | 'skip' | 'opaque' {
+  if (!/['"`;]/.test(raw) && (isAbsolute(raw) || !/[\s()]/.test(raw))) return 'path';
+  if (raw.split(/[\s()'"`;,=]+/).some(risky)) return 'opaque';
+  return /['"`;:]/.test(raw) ? 'skip' : 'path';
 }
 
 type Access = 'read' | 'write' | 'search';
 
 function addPath(raw: string, w: Walk, access: Access = 'read'): void {
   if (DEV_NULL.test(raw)) return;
-  if (raw.includes('\u0000')) {
-    w.out.opaque.push(`substitution trong đường dẫn: ${raw.split('\u0000').join('$(…)')}`);
-    return;
+  if (raw.includes('\u0000')) return opaque(w, `substitution trong đường dẫn: ${raw.split('\u0000').join('$(…)')}`);
+  const kind = codeLike(raw);
+  if (kind === 'opaque') return opaque(w, `từ trông như đường dẫn nhưng giống code: ${shown(raw)}`);
+  if (kind === 'skip') return;
+  const r = expandAll(raw, w.dialect, w.vars, w.local);
+  if ('error' in r) return opaque(w, `${r.error} trong ${shown(raw)}`);
+  for (const v of r.values) {
+    // `C://x` → `C:/x` (Git Bash đọc được dạng hai gạch).
+    const p = shown(v).replace(/^([a-z]:)[\\/]{2,}/i, '$1/');
+    w.out.paths.push({ raw: p, cwd: w.cwd, write: access === 'write', ...(access === 'search' ? { search: true as const } : {}) });
   }
-  // Chốt an toàn: "đường dẫn" chứa dấu nháy / `;` / backtick, hoặc đường dẫn tương đối chứa khoảng trắng / ngoặc, thường
-  // là code của một trình thông dịch chưa nhận ra → không phân tích được (deny), không để lõi ghép thành đường dẫn trong worktree.
-  if (/['"`;]/.test(raw) || (!isAbsolute(raw) && /[\s()]/.test(raw))) {
-    w.out.opaque.push(`từ trông như đường dẫn nhưng giống code: ${raw.slice(0, 80)}`);
-    return;
-  }
-  const v = expandOrOpaque(raw, w);
-  // `C://x` → `C:/x` (Git Bash đọc được dạng hai gạch).
-  if (v === null) return;
-  w.out.paths.push({ raw: shown(v).replace(/^([a-z]:)[\\/]{2,}/i, '$1/'), cwd: w.cwd, write: access === 'write', ...(access === 'search' ? { search: true as const } : {}) });
 }
 
 /**
- * Một đối số: mở biến (biến lạ → opaque), brace expansion (bash), rồi xét như đường dẫn. Glob: có thể khớp tên nhạy
- * cảm → opaque (trừ lệnh chỉ liệt kê / xoá), không thì đọc phần thư mục cố định.
+ * Một đối số: mở biến (biến lạ → opaque, trừ lệnh in ra), brace expansion (bash), rồi xét như đường dẫn. Glob: có thể
+ * khớp tên nhạy cảm → opaque (trừ lệnh chỉ liệt kê / xoá), không thì đọc phần thư mục cố định.
  */
-function considerWord(a: string, w: Walk, o: { listOnly?: boolean; search?: boolean } = {}): void {
-  const access: Access = o.search ? 'search' : 'read';
+/** `bare`: đối số của lệnh tìm kiếm / ghi là đường dẫn dù không có `/` (`rg tok src`, `cd ~ && rm -rf Documents`). */
+function considerWord(a: string, w: Walk, o: { listOnly?: boolean; access?: Access; print?: boolean; bare?: boolean } = {}): void {
   if (mentionsPsAuto(a, w.dialect)) return;
-  let word = a;
+  if (FILE_URL_HOST.test(a)) return opaque(w, `file:// tới máy khác: ${shown(a)}`);
+  let words = [a];
   if (hasVarRef(a, w.dialect)) {
-    const v = expandOrOpaque(a, w);
-    if (v === null) return;
-    word = v;
+    const r = expandAll(a, w.dialect, w.vars, w.local);
+    if ('error' in r) return o.print ? undefined : opaque(w, `${r.error} trong ${shown(a)}`);
+    words = r.values;
   }
-  const alts = w.dialect === 'bash' && word.includes('{') ? expandBraces(word) : [word];
-  if (!alts) {
-    w.out.opaque.push(`brace expansion quá lớn: ${shown(word).slice(0, 80)}`);
-    return;
-  }
-  for (const x of alts) {
-    const p = pathLike(x);
-    if (!p) continue;
-    if (!hasGlob(p)) {
-      addPath(p, w, access);
-      continue;
+  for (const word of words) {
+    const alts = w.dialect === 'bash' && word.includes('{') ? expandBraces(word) : [word];
+    if (!alts) return opaque(w, `brace expansion quá lớn: ${shown(word)}`);
+    for (const x of alts) {
+      const p = pathLike(x) ?? (o.bare && !x.startsWith('-') && !URL_RE.test(x) ? x : null);
+      if (!p) continue;
+      // `\\?\C:\…`, `\\.\C:\…`: `?` / `.` là tiền tố thiết bị, không phải glob.
+      if (!hasGlob(p.replace(/^[\\/]{2}[?.][\\/]/, ''))) {
+        addPath(p, w, o.access);
+        continue;
+      }
+      const g = globTargets(p, w.dialect);
+      if (g.sensitive && !o.listOnly) opaque(w, `glob có thể khớp mục nhạy cảm (${g.sensitive}): ${shown(p)}`);
+      else addPath(g.base, w, o.access);
     }
-    const g = globTargets(p, w.dialect);
-    if (g.sensitive && !o.listOnly) w.out.opaque.push(`glob có thể khớp mục nhạy cảm (${g.sensitive}): ${shown(p).slice(0, 80)}`);
-    else addPath(g.base, w, access);
   }
 }
 
-/** Gán biến: giá trị cũng là một đối số (xét như đường dẫn); giữ giá trị đã mở cho `$NAME` về sau. */
+/** Gán biến: giá trị cũng là một đối số (xét như đường dẫn); giữ giá trị đã mở cho `$NAME` về sau (không tĩnh → `null`). */
 function assign(a: { name: string; value: string }, w: Walk): void {
+  const r = a.value.includes('\u0000') ? null : expandAll(a.value, w.dialect, w.vars, w.local);
+  if (!r || 'error' in r) {
+    w.local.set(a.name, null);
+    return;
+  }
   considerWord(a.value, w);
-  w.local.set(a.name, a.value.includes('\u0000') ? null : expandWith(a.value, w.dialect, w.vars, w.local));
+  w.local.set(a.name, r.values.length === 1 ? (r.values[0] ?? null) : r.values);
 }
 
 /** Chỉ số đối số của git không phải đường dẫn: message sau `-m` / `--message` (commit, tag, merge…). */
@@ -188,97 +173,44 @@ function gitSkip(args: readonly string[]): Set<number> {
   return skip;
 }
 
-/** Vị trí lệnh / code sau cờ: `{at}` = từ thứ `at`; `{code}` = code dính trong chính từ đó. */
-type Found = { at: number } | { code: string; i: number } | null;
-
-function findShort(words: readonly string[], it: Interp): Found {
-  for (const [i, w] of words.entries()) {
-    if (it.long) {
-      const eq = it.long.find((l) => w.toLowerCase().startsWith(`${l}=`));
-      if (eq) return { code: w.slice(eq.length + 1), i };
-      if (it.long.includes(w.toLowerCase())) return { at: i + 1 };
-    }
-    if (it.sub !== undefined && w === it.sub) return { at: i + 1 };
-    const m = /^-([A-Za-z]+)(.*)$/s.exec(w);
-    if (!m || w.startsWith('--')) continue;
-    const letters = m[1] ?? '';
-    const k = [...letters].findIndex((c) => it.short.includes(c));
-    if (k < 0) continue;
-    const rest = letters.slice(k + 1) + (m[2] ?? '');
-    // Cờ gộp toàn chữ (`-lc`, `-pe`, `-ce`) → lệnh ở từ kế; có ký tự khác chữ → code dính (`-c"print(…)"`).
-    if (rest === '' || !it.stuck || /^[A-Za-z]+$/.test(rest)) return { at: i + 1 };
-    return { code: rest, i };
-  }
-  return null;
-}
-
-/** powershell / pwsh: `-Command` (cả viết tắt), `-File`, hoặc đối số vị trí đầu tiên → coi như `-Command`. */
-function findPowerShell(words: readonly string[]): Found {
-  for (let i = 0; i < words.length; i++) {
-    const x = (words[i] ?? '').toLowerCase();
-    if (!x.startsWith('-')) return { at: i };
-    if (x.length >= 2 && '-command'.startsWith(x)) return { at: i + 1 };
-    if (x.length >= 2 && '-file'.startsWith(x)) return null;
-    if (PS_VALUE_PARAMS.some((p) => p === x || (x.length >= 4 && p.startsWith(x)))) i++;
-  }
-  return null;
-}
-
-function findCmd(words: readonly string[]): Found {
-  for (const [i, w] of words.entries()) {
-    const m = /^\/([ck])(.*)$/is.exec(w);
-    if (m) return m[2] ? { code: m[2], i } : { at: i + 1 };
-  }
-  return null;
-}
-
-/** `-EncodedCommand` / `-EncodedArguments` của powershell: mọi tiền tố, cả dạng `/enc`. */
-function isEncodedFlag(x: string): boolean {
-  const m = /^[-/](e[a-z]*)$/.exec(x);
-  if (!m) return false;
-  const f = m[1] ?? '';
-  return f === 'ec' || f === 'ea' || 'encodedcommand'.startsWith(f) || 'encodedarguments'.startsWith(f);
-}
-
 /** Lệnh lồng / code inline của trình thông dịch; trả `true` nếu đã xử lý (không xét đối số như đường dẫn nữa). */
-function handleInterp(name: string, words: string[], w: Walk): boolean {
-  const lower = words.map((x) => x.toLowerCase());
-  const base = interpBase(name);
-  if ((base === 'powershell' || base === 'pwsh') && lower.some(isEncodedFlag)) {
-    w.out.opaque.push(`${name} -EncodedCommand`);
-    return true;
+function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): boolean {
+  const u = interpUse(name, words, stdin);
+  if (u.kind === 'none') return false;
+  if (u.kind === 'opaque') opaque(w, u.reason);
+  else if (u.kind === 'shell') walk(u.code, { ...w, dialect: u.dialect, depth: w.depth + 1 });
+  else {
+    w.out.inline.push({ interp: name, code: u.code });
+    // Đối số còn lại của code inline (`perl -ne '…' file`) vẫn là đường dẫn.
+    for (const [i, a] of words.entries()) if (i !== u.skip) considerWord(a, w);
   }
-  const isPs = base === 'powershell' || base === 'pwsh';
-  const it = INTERP[base];
-  const found = isPs ? findPowerShell(words) : base === 'cmd' ? findCmd(words) : it ? findShort(words, it) : null;
-  if (!found) return false;
-  const shell = isPs || base === 'cmd' || it?.kind === 'shell';
-  const code = 'code' in found ? found.code : shell ? words.slice(found.at).join(' ') : (words[found.at] ?? '');
-  if (shell) {
-    const dialect: Dialect = isPs ? 'powershell' : base === 'cmd' ? 'cmd' : (it?.dialect ?? 'bash');
-    walk(code, { ...w, dialect, depth: w.depth + 1 });
-    return true;
-  }
-  w.out.inline.push({ interp: name, code });
-  // Đối số còn lại của code inline (`perl -ne '…' file`) vẫn là đường dẫn.
-  const skip = 'code' in found ? found.i : found.at;
-  for (const [i, a] of words.entries()) if (i !== skip) considerWord(a, w);
   return true;
 }
 
 function changeDir(args: string[], w: Walk): void {
   const dest = args.find((a) => !a.startsWith('-')) ?? '~';
   addPath(dest, w);
-  const v = expandWith(dest, w.dialect, w.vars, w.local);
-  if (v !== null) w.cwd = isAbsolute(v) || w.cwd === '' ? v : `${w.cwd}/${v}`;
+  const r = expandAll(dest, w.dialect, w.vars, w.local);
+  if ('error' in r || codeLike(dest) !== 'path') return; // addPath đã báo / không phải đường dẫn
+  const v = r.values[0];
+  if (r.values.length !== 1 || v === undefined) return opaque(w, `cd tới nhiều thư mục: ${shown(dest)}`);
+  w.cwd = isAbsolute(v) || w.cwd === '' ? v : `${w.cwd}/${v}`;
 }
 
-/** Bỏ các phép gán đầu lệnh (`X=… cmd`, PowerShell `$x = …`); trả các từ còn lại, `null` nếu cả đoạn là phép gán. */
+/**
+ * Bỏ các phép gán đầu lệnh (`X=… cmd`); trả các từ còn lại, `null` nếu cả đoạn là phép gán. PowerShell `$x = …`: một
+ * giá trị → gán; nhiều từ → biến không tĩnh, phần sau `=` là lệnh (`$x = Get-Content f`).
+ */
 function stripAssignments(words: readonly string[], w: Walk): string[] | null {
   let rest = [...words];
   if (w.dialect === 'powershell' && /^\$(env:)?[A-Za-z_]\w*$/i.test(rest[0] ?? '') && rest[1] === '=') {
-    assign({ name: (rest[0] ?? '').replace(/^\$(env:)?/i, '').toUpperCase(), value: rest.slice(2).join(' ') }, w);
-    return null;
+    const name = (rest[0] ?? '').replace(/^\$(env:)?/i, '').toUpperCase();
+    if (rest.length === 3) {
+      assign({ name, value: rest[2] ?? '' }, w);
+      return null;
+    }
+    w.local.set(name, null);
+    return rest.slice(2);
   }
   for (let a = assignment(rest[0] ?? '', w.dialect); a; a = assignment(rest[0] ?? '', w.dialect)) {
     assign(a, w);
@@ -287,48 +219,121 @@ function stripAssignments(words: readonly string[], w: Walk): string[] | null {
   return rest;
 }
 
+/**
+ * Vòng lặp: bash `for NAME in LIST` → NAME nhận từng giá trị của LIST (đã mở biến; glob giữ nguyên để xét lúc dùng);
+ * `for NAME` / LIST không tĩnh → không tĩnh. PowerShell `foreach ($x in …)` (trong biểu thức con) → `$x` không tĩnh.
+ */
+function forLoop(words: readonly string[], w: Walk): boolean {
+  const [a, b, c] = words;
+  if (w.dialect === 'powershell' && /^\$[A-Za-z_]\w*$/.test(a ?? '') && b?.toLowerCase() === 'in') {
+    w.local.set((a ?? '').slice(1).toUpperCase(), null);
+    for (const x of words.slice(2)) if (!x.includes('\u0000')) considerWord(x, w);
+    return true;
+  }
+  if (w.dialect !== 'bash' || a !== 'for' || !/^[A-Za-z_]\w*$/.test(b ?? '')) return false;
+  w.local.set((b ?? '').toUpperCase(), c === 'in' ? loopValues(words.slice(3), w) : null);
+  return true;
+}
+
+function loopValues(items: readonly string[], w: Walk): string[] | null {
+  const out: string[] = [];
+  for (const x of items) {
+    const r = x.includes('\u0000') ? null : expandAll(x, w.dialect, w.vars, w.local);
+    if (!r || 'error' in r) return null;
+    for (const v of r.values) {
+      const alts = expandBraces(v);
+      if (!alts) return null;
+      out.push(...alts);
+    }
+    if (out.length > 64) return null;
+  }
+  return out.length > 0 ? out : null;
+}
+
+/** Tên lệnh là biến / substitution: chỉ nhận một giá trị tĩnh. PowerShell `$x…` đầu câu là biểu thức (in ra). */
+function progWord(prog: string, args: readonly string[], w: Walk): string | null {
+  if (prog.includes('\u0000')) return (opaque(w, 'tên lệnh là kết quả substitution'), null);
+  if (w.dialect === 'powershell' && prog.startsWith('$')) {
+    for (const a of [prog, ...args]) if (!a.includes('\u0000')) considerWord(a, w, { print: true });
+    return null;
+  }
+  if (!hasVarRef(prog, w.dialect)) return prog;
+  const r = expandAll(prog, w.dialect, w.vars, w.local);
+  if ('values' in r && r.values.length === 1) return r.values[0] ?? null;
+  return (opaque(w, `tên lệnh là biến không tĩnh: ${shown(prog)}`), null);
+}
+
 function walkArgs(name: string, args: readonly string[], w: Walk): void {
-  if (DECLARE.has(name)) {
+  if (DECLARE.has(name) || (name === 'set' && w.dialect === 'cmd')) {
     for (const a of args) {
       const asg = assignment(a, 'bash');
       if (asg) assign(asg, w);
     }
     return;
   }
+  if (name === 'read') {
+    for (const a of args) if (/^[A-Za-z_]\w*$/.test(a)) w.local.set(a.toUpperCase(), null);
+    return;
+  }
+  const plan = planArgs(name, args);
+  if (plan.opaque) return opaque(w, plan.opaque);
   const skip = name === 'git' ? gitSkip(args) : new Set<number>();
   const search = ALWAYS_RECURSIVE.has(name) || args.some((a) => RECURSE_FLAG.test(a) || a.toLowerCase() === '-recurse');
+  const print = PRINT.has(name);
   for (const [i, a] of args.entries()) {
-    if (skip.has(i)) continue;
-    if (w.dialect === 'powershell' && a.includes('\u0000') && !PS_PRINT.has(name)) {
-      w.out.opaque.push(`biểu thức con làm đối số của ${name}`);
+    if (skip.has(i) || plan.skip.has(i)) continue;
+    if (w.dialect === 'powershell' && a.includes('\u0000') && !print) {
+      opaque(w, `biểu thức con làm đối số của ${name}`);
       continue;
     }
-    // git `rev:path` (`git show HEAD:src/a.ts`) → phần sau `:`.
-    const rev = name === 'git' && !/^[a-z]:/i.test(a) ? /^[^:/\\\s]+:(.+)$/.exec(a)?.[1] : undefined;
-    considerWord(rev ?? a, w, { listOnly: LIST_ONLY.has(name), search });
+    const access: Access = plan.write.has(i) ? 'write' : plan.read.has(i) || !search ? 'read' : 'search';
+    // git `rev:path` (`git show HEAD:src/a.ts`, `:.env`, `:0:.env`) → phần sau `:`; URL (`https://…`) thì không.
+    const rev = name === 'git' && !URL_RE.test(a) && !/^[a-z]:/i.test(a) ? /^[^:/\\\s]*(?::\d)?:(.+)$/.exec(a)?.[1] : undefined;
+    const word = rev ?? (name === 'dd' ? a.replace(/^(if|of)=/, '') : name === '7z' ? a.replace(/^-o(?=.)/, '') : a);
+    considerWord(word, w, { listOnly: LIST_ONLY.has(name), access, print, bare: access !== 'read' });
   }
+  if (plan.extractTo) addPath('.', w, 'write');
+  if (name === 'find') for (const cmd of findExecs(args)) walkSegment({ words: cmd, redirects: [] }, cmd, { ...w, depth: w.depth + 1 });
+  // Tìm đệ quy không ghi thư mục → thư mục hiện tại (như Grep của lõi khi thiếu `path`).
+  if (search && SEARCH_DEFAULT_CWD.has(name) && !plan.hasPath) addPath('.', w, 'search');
+}
+
+function walkSegment(seg: Segment, words: string[], w: Walk): void {
+  for (const r of seg.redirects) addPath(r.target, w, r.write ? 'write' : 'read');
+  if (forLoop(words, w)) return;
+  const un = unwrap(stripAssignments(words, w) ?? []);
+  if ('opaque' in un) return opaque(w, un.opaque);
+  for (const a of un.assigns) {
+    const asg = assignment(a, 'bash');
+    if (asg) assign(asg, w);
+  }
+  const [first, ...args] = un.words;
+  const prog = first === undefined ? null : progWord(first, args, w);
+  if (prog === null) return;
+  const name = progName(prog);
+  const why = OPAQUE_CMDS[name];
+  if (why) return opaque(w, why);
+  if (CD.has(name)) return changeDir(args, w);
+  // `eval`: nối đối số thành lệnh rồi xét như lệnh lồng.
+  if (name === 'eval') return walk(args.join(' '), { ...w, depth: w.depth + 1 });
+  // cmd `for /f … in (file)` đọc nội dung file, `for %x in (…)` lặp: không mở tĩnh.
+  if (w.dialect === 'cmd' && name === 'for') return opaque(w, 'cmd for');
+  if (pathLike(prog)) addPath(prog, w);
+  if (handleInterp(name, args, w, !!seg.pipedIn || seg.redirects.some((r) => !r.write))) return;
+  walkArgs(name, args, w);
 }
 
 function walk(src: string, w: Walk): void {
-  if (w.depth > MAX_DEPTH) {
-    w.out.opaque.push('lồng quá sâu');
-    return;
-  }
+  if (w.depth > MAX_DEPTH) return opaque(w, 'lồng quá sâu');
   const lx = lexShell(src, w.dialect);
   for (const s of lx.substitutions) walk(s, { ...w, depth: w.depth + 1 });
+  // bash `( … )`: cwd đổi trong subshell không ra ngoài.
+  const saved: string[] = [];
   for (const seg of lx.segments) {
-    for (const r of seg.redirects) addPath(r.target, w, r.write ? 'write' : 'read');
-    const words = stripAssignments(seg.words, w);
-    const [prog, ...args] = words ?? [];
-    if (prog === undefined) continue;
-    const name = progName(prog);
-    if (CD.has(name)) {
-      changeDir(args, w);
-      continue;
-    }
-    if (pathLike(prog)) addPath(prog, w);
-    if (handleInterp(name, args, w)) continue;
-    walkArgs(name, args, w);
+    const st = stripControl(seg.words, w.dialect);
+    if (st.opens) saved.push(w.cwd);
+    walkSegment(seg, st.words, w);
+    if (st.closes) w.cwd = saved.pop() ?? w.cwd;
   }
 }
 
