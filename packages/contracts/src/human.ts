@@ -210,6 +210,14 @@ export type ApprovalPayload = z.infer<typeof ApprovalPayloadSchema>;
 
 // ───────────────────────── Quyết định ─────────────────────────
 
+/**
+ * Trạng thái bản ghi `approvals.state` (02 §10.1): `pending` chờ người; `decided` đã có quyết định (`approval.decide` hoặc
+ * `input.submit`); `expired` hết hạn (R6); `cancelled` session bị huỷ khi đang chờ. Chỉ `pending` nhận quyết định (R9).
+ */
+export const APPROVAL_STATES = ['pending', 'decided', 'expired', 'cancelled'] as const;
+export const ApprovalStateSchema = z.enum(APPROVAL_STATES);
+export type ApprovalState = z.infer<typeof ApprovalStateSchema>;
+
 export const APPROVAL_DECISIONS = ['approve', 'request_changes', 'reject', 'override'] as const;
 export const ApprovalDecisionSchema = z.enum(APPROVAL_DECISIONS);
 export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;

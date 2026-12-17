@@ -1,5 +1,5 @@
 # F09 — Người tham gia: `approval` và `input`
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17)   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
 
 ## 1. Mục tiêu
 Người dùng quyết định ở những điểm workflow khai báo; quyết định chỉ có thể đến từ người, qua UI.
@@ -69,7 +69,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
 Phím `A`/`C`/`R` chỉ hoạt động khi thẻ đang được focus (tránh duyệt nhầm — lỗi PoC có hai handler phím `a`).
 
 ## 6. Dữ liệu và API
-- Bảng `approvals`; command `approval.decide({approvalId, decision, comment?})`, `input.submit({approvalId, values})`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})`; query `approvals.pending({cursor})`; subscribe `approvals`.
+- Bảng `approvals`; command `approval.decide({approvalId, decision, comment?})`, `input.submit({approvalId, values})`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})`; query `approvals.pending({cursor})`, `approval.get({approvalId})` (một approval đủ để vẽ thẻ: tóm tắt, payload, trạng thái, quyết định nếu có; Owner chốt 2026-12-17); subscribe `approvals`.
 
 ## 7. Tiêu chí chấp nhận
 - AC-09-01: Session vào `approval` → `slots.running` giảm 1, session khác trong hàng đợi bắt đầu.
