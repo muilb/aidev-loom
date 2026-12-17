@@ -11,7 +11,7 @@ import { createFakeProvider } from '@aidev/provider-fake';
 import { loadCatalog, workflowBudget } from '@aidev/service-workflow-catalog';
 import { defaultSettings } from '@aidev/service-settings';
 import { afterEach, describe, expect, it } from 'vitest';
-import { builtInWorkflowsDir, echoScript, type Engine, startEngine, yamlWorkflowSource } from '../src/index.ts';
+import { HIDDEN_BUILTIN_WORKFLOWS, builtInWorkflowsDir, echoScript, type Engine, startEngine, yamlWorkflowSource } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const DIR = builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) as string;
@@ -29,7 +29,7 @@ const opts = { stepConfig: (uses: string) => CONFIG[uses] };
 
 function implementRaw(): Record<string, unknown> {
   const errors: unknown[] = [];
-  const file = yamlWorkflowSource(DIR, (e) => errors.push(e)).builtIns().find((f) => f.file === 'implement.yaml');
+  const file = yamlWorkflowSource(DIR, (e) => errors.push(e), []).builtIns().find((f) => f.file === 'implement.yaml');
   expect(errors).toEqual([]);
   expect(file).toBeDefined();
   return file?.data as Record<string, unknown>;
@@ -117,7 +117,7 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     const providers = createProviderRegistry();
     providers.register(createFakeProvider({ script: echoScript }));
     const errors: unknown[] = [];
-    const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, onError: (e) => errors.push(e) });
+    const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, hiddenWorkflows: [], onError: (e) => errors.push(e) });
     engines.push(engine);
     const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { ok: boolean; output: { items: { id: string; workspace: string; input: { request: string } }[] } };
     expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' } });
@@ -132,6 +132,21 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     expect(steps.find((s) => s.id === 'test')?.onFail).toEqual({ goto: 'code', maxAttempts: 3, feedback: 'findings' });
     expect(steps.find((s) => s.id === 'pr')?.onFail).toBe('stop');
     expect(res.output.budget.minutes).toBe(60);
+    expect(errors).toEqual([]);
+  });
+
+  it('implement tạm ẩn (engine-host chưa nối promptFile): không có trong workflow.list, session.create → not_found', async () => {
+    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual(['implement.yaml']);
+    expect(yamlWorkflowSource(DIR, () => {}).builtIns().map((f) => f.file)).not.toContain('implement.yaml');
+    const errors: unknown[] = [];
+    const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', onError: (e) => errors.push(e) });
+    engines.push(engine);
+    const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { output: { items: { id: string }[] } };
+    const ids = list.output.items.map((i) => i.id);
+    expect(ids).toContain('chat');
+    expect(ids).not.toContain('implement');
+    const created = await engine.dispatch({ apiVersion: 1, id: 'c', kind: 'command', name: 'session.create', input: { workflowId: 'implement', request: 'x' } } as never);
+    expect(created).toMatchObject({ ok: false, error: { code: 'not_found' } });
     expect(errors).toEqual([]);
   });
 });
