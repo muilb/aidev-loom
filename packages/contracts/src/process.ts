@@ -105,6 +105,11 @@ export interface PushCheckedRequest {
   branch: string;
   /** Repo có LFS → `git lfs push <remote> <sha>` trước khi push ref. */
   lfs: boolean;
+  /**
+   * Namespace của dev (F10 R7): adapter F10 chỉ push lên `aidev/<user>/…` khớp giá trị này; vắng → từ chối push
+   * (`namespace_violation`). Tuỳ chọn ở kiểu chỉ để code S6 hiện có vẫn biên dịch.
+   */
+  user?: string;
   signal?: AbortSignalLike;
 }
 

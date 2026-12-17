@@ -349,6 +349,12 @@ importers:
       '@aidev/adapter-git':
         specifier: workspace:*
         version: link:../adapters/git
+      '@aidev/adapter-isolation':
+        specifier: workspace:*
+        version: link:../adapters/isolation
+      '@aidev/adapter-process':
+        specifier: workspace:*
+        version: link:../adapters/process
       '@aidev/adapter-store':
         specifier: workspace:*
         version: link:../adapters/store
@@ -373,6 +379,9 @@ importers:
       '@aidev/service-project':
         specifier: workspace:*
         version: link:../services/project
+      '@aidev/service-review':
+        specifier: workspace:*
+        version: link:../services/review
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../services/settings
