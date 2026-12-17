@@ -14,13 +14,17 @@
  * Giới hạn đã biết (Owner chọn 17/12, review #211 lần 5): các lệnh sau ghi ra ngoài worktree mà bộ dò không thấy. Chúng
  * chỉ lọt khi `readScope: unrestricted` (ở `worktree` không đọc được gì ngoài worktree), không sửa trong lớp này; hook
  * và sandbox mới là lớp chặn chính.
- *  - `git apply --unsafe-paths --directory=<ngoài>`, `patch -B <ngoài>/` (tiền tố bản sao lưu).
+ *  - `patch -B <ngoài>/` (tiền tố bản sao lưu).
  *  - Đối số ra ở vị trí: `uniq a <ngoài>`, `csplit -f <ngoài>/p a 1`, `sqlite3 <ngoài>/db …` (tạo file).
  *  - Windows: `certutil -urlcache -split -f URL <ngoài>`, `certutil -decode a <ngoài>`, `bitsadmin /transfer j URL <ngoài>`.
  *  - Từ Git Bash: `cmd //c mklink /J h C:\Users\dev` (dạng `cmd /c` đã chặn, dạng `//c` thì chưa).
  *  - Script sed lấy từ biến môi trường có sẵn: `sed "$SCRIPT" a` (gán trong cùng dòng thì đã chặn).
  * Chặn nhầm đã biết: đích tương đối của `ln -s ../x src/x` tính từ cwd thay vì thư mục chứa link; `xargs … < list`;
  * `npm run build -- --base=/app/` ở `readScope: worktree`.
+ * `git apply --unsafe-paths` (cả dạng viết tắt) không phân tích được ở mọi `readScope`: đích ghi nằm trong file patch,
+ * mà file patch có thể nằm ngay trong worktree (review #211, #239). Cờ được so sau khi mở biến / brace; đối số không
+ * tĩnh của `git apply`, alias / include đặt qua `-c`, `--config-env`, `GIT_CONFIG_*` hay `git config` cũng không phân tích
+ * được (`git.ts`). Alias có sẵn trong config trước session, hoặc ghi vào `.git/config` bằng cách khác, không thuộc lớp này.
  */
 import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
 

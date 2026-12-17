@@ -37,7 +37,8 @@ function readQuoted(src: string, i: number, q: string, esc: boolean): [string, n
   while (j < src.length && src[j] !== q) {
     // bash: trong "…" backslash chỉ escape $ ` " \ và xuống dòng; còn lại giữ nguyên (`"C:\x"` vẫn là `C:\x`).
     if (esc && q === '"' && src[j] === '\\' && '$`"\\\n'.includes(src[j + 1] ?? '')) {
-      out += src[j + 1];
+      // `\` + xuống dòng trong "…" là nối dòng: bỏ cả hai.
+      if (src[j + 1] !== '\n') out += src[j + 1];
       j += 2;
       continue;
     }
@@ -170,7 +171,10 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
       lx.add(c === '"' ? pullSubstitutions(s, esc, lx.substitutions) : s.replaceAll('$', LITERAL_DOLLAR));
       i = e;
     } else if ((c === '\\' && esc) || (c === '`' && dialect === 'powershell') || (c === '^' && dialect === 'cmd')) {
-      if (i + 1 < src.length) lx.add(src[++i] ?? '');
+      // Ký tự escape + xuống dòng (`\r\n` cũng vậy) là nối dòng: bỏ cả hai, từ đang đọc vẫn tiếp tục (`--unsafe-\⏎paths`).
+      const nl = src[i + 1] === '\n' ? 1 : src[i + 1] === '\r' && src[i + 2] === '\n' ? 2 : 0;
+      if (nl > 0) i += nl;
+      else if (i + 1 < src.length) lx.add(src[++i] ?? '');
       else lx.add(c === '\\' ? c : '');
     } else if ((c === '$' && src[i + 1] === '(') || (c === '(' && dialect === 'powershell' && (!lx.inWord || lx.word === '@'))) {
       // `$(…)`; PowerShell còn có `(…)` / `@(…)` đầu từ (biểu thức con, `(Join-Path $HOME x)`).
