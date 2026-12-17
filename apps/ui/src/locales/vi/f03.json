@@ -77,7 +77,8 @@
   "tabs": {
     "label": "Nội dung session",
     "changes": "Thay đổi",
-    "changesCount": "Thay đổi ({{count}})"
+    "changesCount": "Thay đổi ({{count}})",
+    "checks": "Kiểm tra"
   },
   "changes": {
     "listLabel": "File thay đổi so với base",
@@ -98,6 +99,45 @@
       "renamed": "đổi tên",
       "copied": "sao chép",
       "type_changed": "đổi loại"
+    }
+  },
+  "checks": {
+    "loadFailed": "Không tải được kết quả kiểm tra ({{code}}).",
+    "empty": "Chưa có lần chạy check / policy nào.",
+    "emptyStep": "Bước này không có kết quả check / policy.",
+    "loadMore": "Tải thêm",
+    "run": "{{step}} · lần thử {{attempt}}",
+    "checkedSha": "commit {{sha}}",
+    "noOutput": "Chưa có kết quả.",
+    "cached": "⟳ cache",
+    "cachedStatus": "đạt (dùng lại kết quả cache)",
+    "flaky": "flaky",
+    "exitCode": "exit {{code}}",
+    "findings": "{{count}} finding",
+    "output": "Output",
+    "outputTail": "Output (chỉ phần cuối)",
+    "overridden": "Đã override có lý do.",
+    "noViolations": "Không có vi phạm.",
+    "violations": "{{count}} vi phạm policy",
+    "rule": "Quy tắc",
+    "file": "File",
+    "detail": "Chi tiết",
+    "heuristic": "có thể sai",
+    "status": {
+      "passed": "đạt",
+      "failed": "không đạt",
+      "env_error": "lỗi môi trường",
+      "cancelled": "đã huỷ"
+    },
+    "reason": {
+      "timeout": "quá thời gian",
+      "output_limit": "output quá lớn"
+    },
+    "severity": {
+      "critical": "nghiêm trọng",
+      "major": "lớn",
+      "minor": "nhỏ",
+      "info": "thông tin"
     }
   }
 }

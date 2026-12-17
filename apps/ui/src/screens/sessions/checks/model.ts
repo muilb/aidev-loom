@@ -1,0 +1,18 @@
+// Ký hiệu kết quả check ở tab Kiểm tra (F03 R6, F08 §5: ✓ / ✗ / ⟳ cache); tên trạng thái đi kèm cho trình đọc màn
+// hình (NFR-09: ký hiệu + chữ, màu chỉ bổ trợ).
+import type { CHECK_RESULT_STATUSES, CheckResultView } from '@aidev/contracts';
+
+type CheckStatus = (typeof CHECK_RESULT_STATUSES)[number];
+
+export const CHECK_SYMBOL: Record<CheckStatus, string> = { passed: '✓', failed: '✕', env_error: '⚠', cancelled: '⊘' };
+
+/** Pass dùng lại kết quả cũ (F08 R5) hiện `⟳` thay cho `✓`. */
+export function checkSymbol(r: Pick<CheckResultView, 'status' | 'cached'>): string {
+  return r.cached && r.status === 'passed' ? '⟳' : CHECK_SYMBOL[r.status];
+}
+
+/** `file:line` của finding; thiếu dòng → chỉ file; không file → null. */
+export function findingLocation(f: { file: string | null; line: number | null }): string | null {
+  if (f.file === null) return null;
+  return f.line === null ? f.file : `${f.file}:${f.line}`;
+}

@@ -124,6 +124,20 @@ Tab Thay đổi của màn session (F03 R5; `DiffFileView`):
 | added / modified / deleted | thêm mới / sửa / xoá | 追加 / 変更 / 削除 | ký hiệu `A` / `M` / `D` |
 | renamed / copied / type changed | đổi tên / sao chép / đổi loại | 名前変更 / コピー / 種類変更 | `R` / `C` / `T` |
 
+Tab Kiểm tra của màn session (F03 R6, F08 §5; `CheckRunView`):
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Checks (tab) | Kiểm tra | チェック | |
+| passed / failed | đạt / không đạt | 成功 / 失敗 | ký hiệu `✓` / `✕` |
+| env error | lỗi môi trường | 環境エラー | `env_error`, ký hiệu `⚠` |
+| cached (result) | ⟳ cache | ⟳ キャッシュ | dùng lại kết quả của cùng commit |
+| flaky | flaky | フレーキー | |
+| finding | finding | 指摘 | "2 finding" / "指摘 2 件" |
+| critical / major / minor / info | nghiêm trọng / lớn / nhỏ / thông tin | 重大 / 重要 / 軽微 / 情報 | mức độ của finding |
+| output tail | output (chỉ phần cuối) | 出力（末尾のみ） | |
+| heuristic (rule) | có thể sai | 誤検知の可能性 | quy tắc policy dạng heuristic |
+
 ## 4. Thao tác
 
 | EN | VI | JA |
