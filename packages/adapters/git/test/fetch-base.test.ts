@@ -6,6 +6,7 @@ import {
   compareTeamConfig,
   createGitWorkspace,
   listFilesAt,
+  listWorkflowFilesAt,
   readFileAt,
   type GitClient,
 } from '../src/index.ts';
@@ -187,6 +188,13 @@ describe('adapters/git — đọc ở commit cấu hình và so bản nhóm (02 
     expect(await readFileAt(git, root, sha, '.aidev/workflows/c.yaml')).toBeNull();
     expect(await readFileAt(git, root, sha, '.aidev/workflows')).toBeNull();
     expect(await readFileAt(git, root, sha, 'CLAUDE.md', 2)).toEqual({ tooLarge: true, size: 4 });
+
+    // sha phải đầy đủ: ref, sha ngắn hay chuỗi bắt đầu bằng `-` không được đưa vào argv của git.
+    for (const bad of ['--output=x', 'HEAD', sha.slice(0, 12)]) {
+      await expect(listFilesAt(git, root, bad, '.aidev')).rejects.toBeInstanceOf(WorkspaceError);
+      await expect(listWorkflowFilesAt(git, root, bad)).rejects.toBeInstanceOf(WorkspaceError);
+      await expect(readFileAt(git, root, bad, 'CLAUDE.md')).rejects.toBeInstanceOf(WorkspaceError);
+    }
   }, 60_000);
 
   it('cấu hình khác bản nhóm: so .aidev/ của commit cấu hình với origin/<base>; không có remote → không có bản nhóm', async () => {
@@ -204,6 +212,8 @@ describe('adapters/git — đọc ở commit cấu hình và so bản nhóm (02 
     await git.run(t.repo, ['commit', '-q', '-m', 'đổi checks trên máy dev']);
     const mine = await git.out(t.repo, ['rev-parse', 'HEAD']);
     expect(await compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: mine })).toEqual({ teamSha: baseSha, differs: true });
+    await expect(compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: 'HEAD' })).rejects.toBeInstanceOf(WorkspaceError);
+    await expect(compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: '--output=x' })).rejects.toBeInstanceOf(WorkspaceError);
 
     const solo = path.join(tmp(), 'repo không remote');
     const sha = await initRepo(git, solo, { '.aidev/checks.yaml': 'checks: {}\n' });

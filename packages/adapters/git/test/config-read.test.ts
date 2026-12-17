@@ -92,9 +92,10 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     await git.run(root, ['update-index', '--add', '--cacheinfo', `120000,${target},.aidev/workflows/link.yaml`]);
     await git.run(root, ['update-index', '--chmod=+x', '.aidev/workflows/run.yaml']);
     await git.run(root, ['commit', '-q', '-m', 'symlink']);
+    const head = await git.out(root, ['rev-parse', 'HEAD']);
 
     expect(await git.out(root, ['ls-tree', 'HEAD', '--', '.aidev/workflows/link.yaml'])).toMatch(/^120000 blob /);
-    expect(await listWorkflowFilesAt(git, root, 'HEAD')).toEqual(['.aidev/workflows/review.yaml', '.aidev/workflows/run.yaml']);
+    expect(await listWorkflowFilesAt(git, root, head)).toEqual(['.aidev/workflows/review.yaml', '.aidev/workflows/run.yaml']);
     const tree = await readConfigTree(git, root, 'HEAD');
     expect(tree?.workflows.map((w) => w.path)).toEqual(['.aidev/workflows/review.yaml', '.aidev/workflows/run.yaml']);
   }, 60_000);

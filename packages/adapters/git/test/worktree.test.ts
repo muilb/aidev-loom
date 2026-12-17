@@ -113,6 +113,33 @@ describe('adapters/git — worktree dở khi một bước lỗi (F10 R1)', () =
     expect(await git.out(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('aidev/dev/9-retry');
   }, 60_000);
 
+  it('thư mục đích có sẵn nhưng rỗng + submodule lỗi → gỡ worktree và branch; gọi lại cùng tham số tạo được', async () => {
+    const { git, repo, base, home } = await setup({ 'README.md': '# r\n', '.gitmodules': '' });
+    let failOnce = true;
+    const flaky: GitClient = {
+      run: (cwd, args, opts) => {
+        if (args[0] === 'submodule' && failOnce) {
+          failOnce = false;
+          return git.run(cwd, ['submodule-het-gio', ...args.slice(1)], opts);
+        }
+        return git.run(cwd, args, opts);
+      },
+      out: (cwd, args, opts) => git.out(cwd, args, opts),
+    };
+    const ws = createGitWorkspace({ git: flaky });
+    const dir = sessionWorktreePath(home, 'ses_rong');
+    fs.mkdirSync(dir, { recursive: true }); // lần trước chết giữa `worktree add`, để lại thư mục trống
+    const req = { repo, aidevHome: home, sessionId: 'ses_rong', branch: 'aidev/dev/6-rong', startSha: base };
+
+    await expect(createSessionWorktree(flaky, ws, req)).rejects.toThrow(/submodule-het-gio/);
+    expect((await git.out(repo, ['worktree', 'list', '--porcelain'])).match(/^worktree /gm)).toHaveLength(1);
+    expect((await git.run(repo, ['rev-parse', '--verify', '-q', 'refs/heads/aidev/dev/6-rong'], { okCodes: [0, 1] })).exitCode).toBe(1);
+
+    const out = await createSessionWorktree(flaky, ws, req);
+    expect(out.headSha).toBe(base);
+    expect(await git.out(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('aidev/dev/6-rong');
+  }, 60_000);
+
   it('thư mục đích đã có → lỗi, thư mục và file trong đó giữ nguyên; branch git vừa tạo trước khi báo lỗi bị gỡ', async () => {
     const { git, ws, repo, base, home } = await setup({ 'a.txt': 'a\n' });
     const dir = sessionWorktreePath(home, 'ses_co_san');

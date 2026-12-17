@@ -4,15 +4,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AbortSignalLike, Workspace } from '@aidev/contracts';
-import { WorkspaceError, type GitClient } from './git.ts';
+import { assertFullSha, type GitClient } from './git.ts';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
-
-/** sha đầy đủ, để chuỗi bắt đầu bằng `-` không thành option của git. */
-function assertSha(sha: string): void {
-  if (!SHA.test(sha)) throw new WorkspaceError('git_failed', `startSha không phải sha đầy đủ: ${sha}`);
-}
 
 /** Lỗi cấu hình khi tạo session (`config_error`), khác lỗi workspace lúc chạy. */
 export class GitConfigError extends Error {
@@ -33,7 +27,7 @@ export function sessionWorktreePath(aidevHome: string, sessionId: string): strin
 
 /** Commit `sha` có `.gitattributes` (ở bất kỳ thư mục nào) chứa `filter=lfs` (R1e). Tìm bằng `git grep` trên commit. */
 export async function lfsRequiredAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
-  assertSha(sha);
+  assertFullSha(sha);
   const r = await git.run(repo, ['grep', '-q', '-E', '(^|[[:space:]])filter=lfs([[:space:]]|$)', sha, '--', ':(glob)**/.gitattributes'], {
     okCodes: [0, 1],
   });
@@ -52,7 +46,7 @@ export async function lfsAvailable(git: GitClient, repo: string): Promise<boolea
 
 /** Commit `sha` có `.gitmodules` ở gốc. */
 export async function hasSubmodulesAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
-  assertSha(sha);
+  assertFullSha(sha);
   const r = await git.run(repo, ['cat-file', '-e', `${sha}:.gitmodules`], { okCodes: [0, 1, 128] });
   return r.exitCode === 0;
 }
@@ -100,7 +94,7 @@ export interface SessionWorktree {
  */
 export async function createSessionWorktree(git: GitClient, ws: Workspace, req: SessionWorktreeRequest): Promise<SessionWorktree> {
   const target = sessionWorktreePath(req.aidevHome, req.sessionId);
-  assertSha(req.startSha);
+  assertFullSha(req.startSha, 'startSha');
   const lfs = await lfsRequiredAt(git, req.repo, req.startSha);
   if (lfs && !(await lfsAvailable(git, req.repo))) {
     throw new GitConfigError('lfs_missing', 'Commit base dùng Git LFS (filter=lfs trong .gitattributes) nhưng máy chưa có git lfs');

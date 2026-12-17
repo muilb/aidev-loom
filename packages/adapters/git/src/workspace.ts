@@ -64,7 +64,9 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       await locked(req.repo, req.signal, async () => {
         // Ghi nhận trước để khi một bước sau lỗi chỉ dọn những gì lần gọi này tạo ra (không đụng branch / thư mục có sẵn).
         const branchExisted = (await git.run(req.repo, ['rev-parse', '--verify', '-q', `refs/heads/${req.branch}`], { okCodes: [0, 1] })).exitCode === 0;
-        const pathExisted = fs.existsSync(req.path);
+        // Thư mục rỗng có sẵn (vd. lần trước chết giữa `worktree add`) không tính: git vẫn tạo worktree vào đó, nên mọi thứ
+        // trong đó là do lần gọi này tạo và phải dọn, nếu không lần gọi lại sẽ mãi báo "already exists".
+        const pathExisted = fs.existsSync(req.path) && !isEmptyDir(req.path);
         try {
           const noCheckout = sparse ? ['--no-checkout'] : [];
           await write(req.repo, ['worktree', 'add', ...noCheckout, '-b', req.branch, req.path, req.startSha], sig);
@@ -111,6 +113,14 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
  * để gọi lại cùng tham số không gặp "branch đã tồn tại". Không truyền `signal` (session huỷ vẫn phải dọn xong);
  * lỗi khi dọn bị bỏ qua, lỗi gốc được ném tiếp.
  */
+function isEmptyDir(dir: string): boolean {
+  try {
+    return fs.statSync(dir).isDirectory() && fs.readdirSync(dir).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 async function undoWorktree(
   write: (cwd: string, args: readonly string[], opts?: GitRunOptions) => Promise<ProcessResult>,
   req: WorktreeAddRequest,

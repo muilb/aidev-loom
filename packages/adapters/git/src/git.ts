@@ -16,6 +16,13 @@ export class WorkspaceError extends Error {
   }
 }
 
+const FULL_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+/** `sha` phải là sha đầy đủ (40 / 64 ký tự hex), để chuỗi bắt đầu bằng `-` hay một ref không thành đối số lạ của git. */
+export function assertFullSha(sha: string, what = 'sha'): void {
+  if (!FULL_SHA.test(sha)) throw new WorkspaceError('git_failed', `${what} không phải sha đầy đủ: ${sha}`);
+}
+
 /** Lệnh git trả exit ≠ 0 (hoặc bị kill). */
 export class GitCommandError extends Error {
   readonly args: readonly string[];
