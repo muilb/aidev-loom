@@ -194,7 +194,7 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
     copyDir(path.join(repo, '.git'), copy);
     await git.run(copy, ['config', '--file', path.join(copy, 'config'), 'filter.x.clean', 'giả']);
     fs.writeFileSync(path.join(gitDir, 'commondir'), `${copy.replace(/\\/g, '/')}\n`);
-    const pinned = pinGit(git, wt, gitDir);
+    const pinned = pinGit(git, wt, gitDir, path.join(repo, '.git'));
     const res = await pinned.run(wt, ['config', '--get', 'filter.x.clean'], { okCodes: [0, 1] });
     expect(res.exitCode).toBe(1);
     expect(await pinned.out(wt, ['rev-parse', '--git-common-dir'])).not.toContain('pin common');
@@ -331,11 +331,92 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
     expect(fs.existsSync(path.join(subDir, 'link-c'))).toBe(false);
   });
 
+  it('submodule có đường dẫn kết thúc `worktrees/<tên>` (gitdir trong modules/…/worktrees/) → làm sạch bình thường', async () => {
+    const root = tmp('clean sub wt ');
+    const sub = path.join(root, 'công cụ');
+    await initRepo(git, sub, { 'c.ts': 'c' });
+    const repo = path.join(root, 'repo');
+    await initRepo(git, repo, { 'a.ts': 'a' });
+    await git.run(repo, ['submodule', 'add', '-q', sub, 'tools/worktrees/c']);
+    await commit(repo, 'add submodule');
+    const wt = path.join(root, 'worktree phiên');
+    await git.run(repo, ['worktree', 'add', '-q', '--detach', wt, 'HEAD']);
+    await git.run(wt, ['submodule', 'update', '--init', '-q']);
+    const gitDir = await worktreeGitDir(git, repo, wt);
+    const subDir = path.join(wt, 'tools', 'worktrees', 'c');
+    write(subDir, { 'x.tmp': 'x' });
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
+    expect(fs.existsSync(path.join(subDir, 'x.tmp'))).toBe(false);
+    expect(await ws.commitAll({ worktree: wt, message: 'không đổi', gitDir })).toEqual({ sha: null });
+  });
+
   it('submodule chưa khởi tạo → bỏ qua, không lỗi', async () => {
     const { wt, gitDir } = await withSubmodule({ init: false });
     write(wt, { 'x.tmp': 'x' });
     await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
     expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
+  });
+});
+
+describe('commit kiểm submodule như cleanTree (review Duet #225)', { timeout: 60_000 }, () => {
+  /** Thay `.git` của submodule bằng thư mục có `filter.x.clean` (+ `.gitattributes`), sửa file giữ nguyên kích thước. */
+  async function fakeSubmoduleFilter(subDir: string): Promise<string> {
+    const realGitdir = await git.out(subDir, ['rev-parse', '--absolute-git-dir']);
+    const fake = path.join(subDir, '.git-giả');
+    copyDir(realGitdir, fake);
+    fs.rmSync(path.join(subDir, '.git'));
+    fs.renameSync(fake, path.join(subDir, '.git'));
+    const cfg = path.join(subDir, '.git', 'config');
+    const { marker, command } = markerScript(0);
+    await git.run(path.dirname(marker), ['config', '--file', cfg, '--unset', 'core.worktree']);
+    await git.run(path.dirname(marker), ['config', '--file', cfg, 'filter.x.clean', command]);
+    write(subDir, { '.gitattributes': '* filter=x\n', 'lib.ts': 'export {}!\n' });
+    const later = new Date(Date.now() + 5_000);
+    fs.utimesSync(path.join(subDir, 'lib.ts'), later, later);
+    return marker;
+  }
+
+  it('commitAll / commit: thư mục .git giả trong submodule có filter → dirty_tree, chương trình không chạy, không commit', async () => {
+    const { wt, gitDir, subDir } = await withSubmodule();
+    const marker = await fakeSubmoduleFilter(subDir);
+    const head = await git.out(wt, ['rev-parse', 'HEAD']);
+    write(wt, { 'b.ts': 'b' });
+    for (const p of [
+      ws.commitAll({ worktree: wt, message: 'x' }),
+      ws.commitAll({ worktree: wt, message: 'x', gitDir }),
+      ws.commit({ worktree: wt, message: 'x', identity: { name: 'Dev', email: 'dev@example.invalid' }, trailers: [], baseSha: head, gitDir }),
+    ]) {
+      const err = await p.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(WorkspaceError);
+      expect((err as WorkspaceError).reason).toBe('dirty_tree');
+      expect((err as WorkspaceError).message).toContain('Không commit');
+    }
+    expect(fs.existsSync(marker)).toBe(false);
+    expect(await git.out(wt, ['rev-parse', 'HEAD'])).toBe(head);
+    expect(await git.out(wt, ['diff', '--cached', '--name-only'])).toBe('');
+  });
+
+  it('commit có gitDir: file .git ở gốc trỏ sang gitdir khác → dirty_tree, không add', async () => {
+    const { wt, gitDir } = await withSubmodule({ init: false });
+    const other = await withSubmodule({ init: false });
+    replaceGitfile(wt, other.gitDir.replace(/\\/g, '/'));
+    write(wt, { 'b.ts': 'b' });
+    const err = await ws.commitAll({ worktree: wt, message: 'x', gitDir }).catch((e: unknown) => e);
+    expect((err as WorkspaceError).reason).toBe('dirty_tree');
+    expect(await git.out(other.wt, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('đối chứng: submodule do git tạo → commitAll / commit chạy bình thường, có và không có gitDir', async () => {
+    const { wt, gitDir, subDir } = await withSubmodule();
+    write(wt, { 'b.ts': 'b' });
+    expect((await ws.commitAll({ worktree: wt, message: 'b' })).sha).toMatch(/^[0-9a-f]{40}$/);
+    write(wt, { 'c.ts': 'c' });
+    expect((await ws.commitAll({ worktree: wt, message: 'c', gitDir })).sha).toMatch(/^[0-9a-f]{40}$/);
+    write(wt, { 'd.ts': 'd' });
+    write(subDir, { 'lib.ts': 'export {}!\n' });
+    const head = await git.out(wt, ['rev-parse', 'HEAD']);
+    const identity = { name: 'Dev', email: 'dev@example.invalid' };
+    expect((await ws.commit({ worktree: wt, message: 'd', identity, trailers: [], baseSha: head, gitDir })).sha).toMatch(/^[0-9a-f]{40}$/);
   });
 });
 

@@ -7,10 +7,10 @@ import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { baseStatus } from './base-status.ts';
 import { branchName } from './branch.ts';
 import { createBaseResolver } from './fetch.ts';
-import { commitSession } from './commit.ts';
+import { commitSession, type SessionCommitRequest } from './commit.ts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
-import { cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
+import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 
 export interface GitWorkspaceOptions {
   git: GitClient;
@@ -35,6 +35,13 @@ export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchN
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
   cleanTree(req: CleanTreeRequest): Promise<void>;
+  /**
+   * Như contract, kèm `gitDir` (từ `addWorktree`): trước `add -A` kiểm submodule (và gốc, khi có `gitDir`) như
+   * `cleanTree`; cây không tin được → `dirty_tree`, chưa chạy `add` (`assertCommitSafe`).
+   */
+  commitAll(req: { worktree: string; message: string; gitDir?: string; signal?: AbortSignalLike }): Promise<{ sha: string | null }>;
+  /** Như contract, kèm `gitDir`; kiểm trước `add -A` như `commitAll`. */
+  commit(req: SessionCommitRequest): Promise<{ sha: string | null }>;
 }
 
 export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
@@ -95,6 +102,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     async commitAll(req) {
       const sig = { signal: req.signal };
       return locked(req.worktree, req.signal, async () => {
+        await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
         await write(req.worktree, ['add', '-A'], sig);
         const diff = await git.run(req.worktree, ['diff', '--cached', '--quiet'], { ...sig, okCodes: [0, 1] });
         if (diff.exitCode === 0) return { sha: null };
