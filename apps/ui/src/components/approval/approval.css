@@ -98,3 +98,57 @@
   font: inherit;
   resize: vertical;
 }
+
+/* Form `input` (T-09-09). */
+.ap-question {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ap-field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.ap-field legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+
+.ap-hint {
+  color: var(--fg-muted);
+}
+
+.ap-answers {
+  margin: 0;
+}
+
+.ap-answers div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.ap-answers dt {
+  color: var(--fg-muted);
+}
+
+.ap-answers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}

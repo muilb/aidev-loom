@@ -1,11 +1,11 @@
 // Dữ liệu giả cho thẻ duyệt (test và chế độ dev): payload plan / changes / policy, diff + checks tóm tắt, và
 // `approval.decide` có luật như engine (comment bắt buộc, override ≥ 10, quyết định lần hai → `conflict`, R9).
-import { ApiFailure, apiError, MIN_REASON_CHARS, type CheckRunView, type DiffFileView } from '@aidev/contracts';
+import { ApiFailure, apiError, MIN_REASON_CHARS, validateInputValues, type CheckRunView, type DiffFileView, type InputValues } from '@aidev/contracts';
 import type { FakeEngine } from '../../dev/fake-engine.ts';
 import { fakeSession } from '../../screens/sessions/fake/sessions.ts';
 import { fakeId } from '../../screens/sessions/fake/transcript.ts';
 import type { ApprovalCardInfo } from './ApprovalCard.tsx';
-import type { PolicyPayload, ReviewPayload } from './model.ts';
+import type { InputPayload, PolicyPayload, ReviewPayload } from './model.ts';
 
 const SHA = 'a'.repeat(40);
 
@@ -94,4 +94,34 @@ export function registerFakeApproval(engine: FakeEngine, opts: { moreFiles?: num
     return { session: fakeSession() };
   });
   return decided;
+}
+
+export function fakeInputPayload(patch: Partial<InputPayload> = {}): InputPayload {
+  return {
+    kind: 'input',
+    title: 'Chọn phạm vi test',
+    expiresAt: null,
+    question: 'Chạy bộ test nào trước khi mở PR?',
+    schema: {
+      scope: { type: 'enum', values: ['smoke', 'full'], label: 'Phạm vi' },
+      note: { type: 'string', max_length: 20, label: 'Ghi chú' },
+      retries: { type: 'integer', min: 0, max: 5, label: 'Số lần thử lại' },
+      parallel: { type: 'boolean', label: 'Chạy song song' },
+    },
+    ...patch,
+  };
+}
+
+/** `input.submit` dạng approval cho engine giả: kiểm bằng `validateInputValues` như engine, lần hai → `conflict`. */
+export function registerFakeInput(engine: FakeEngine, payload: InputPayload): Map<string, InputValues> {
+  const answered = new Map<string, InputValues>();
+  engine.handle('input.submit', (input) => {
+    if (!('approvalId' in input)) throw new ApiFailure(apiError('unsupported', 'fake_not_implemented'));
+    if (answered.has(input.approvalId)) throw new ApiFailure(apiError('conflict', 'approval_already_decided'));
+    const r = validateInputValues(payload.schema, input.values);
+    if (!r.ok) throw new ApiFailure(apiError('invalid_input', 'input_values'));
+    answered.set(input.approvalId, r.values);
+    return { session: fakeSession() };
+  });
+  return answered;
 }

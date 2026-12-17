@@ -4,8 +4,14 @@ import { MIN_REASON_CHARS, type ApprovalDecision, type ApprovalPayload, type Bas
 
 export type ReviewPayload = Extract<ApprovalPayload, { kind: 'plan' | 'changes' }>;
 export type PolicyPayload = Extract<ApprovalPayload, { kind: 'policy_override' }>;
-/** Loại approval mà thẻ duyệt vẽ; `input` / `decision` là form của T-09-09, `memory_proposal` là Phase 3. */
+export type InputPayload = Extract<ApprovalPayload, { kind: 'input' }>;
+/** Loại approval mà thẻ duyệt vẽ; `input` là `InputCard` (T-09-09), `decision` chờ hợp đồng gửi, `memory_proposal` là Phase 3. */
 export type CardPayload = ReviewPayload | PolicyPayload;
+
+/** Số phút chờ trên đầu thẻ (từ lúc tạo approval). */
+export function waitingMinutes(createdAt: number, now: number): number {
+  return Math.max(0, Math.floor((now - createdAt) / 60_000));
+}
 
 /** R10: `p ≥ 0.7` → có thể vượt phạm vi, `p ≤ 0.3` → đúng phạm vi, còn lại không hiện. Chỉ hiển thị (INV-15). */
 export const SCOPE_DRIFT_HIGH = 0.7;
