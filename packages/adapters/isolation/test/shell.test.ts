@@ -110,9 +110,64 @@ describe('createShellInspector (port ShellInspector)', () => {
     expect(insp.paths('pwsh -enc ZQBj', 'powershell')).toEqual({ unparsable: true, reason: 'pwsh -EncodedCommand' });
   });
 
-  it('giới hạn đã biết: script tự viết rồi chạy không lộ nội dung đọc', () => {
-    expect(insp.paths('echo "cat ~/.ssh/id_rsa" > x.sh && sh x.sh', 'bash')).toEqual({
-      paths: ['cat ~/.ssh/id_rsa'], writes: ['x.sh'], inlineRead: false, inlineSensitive: false,
-    });
+  it('chốt an toàn: từ trông như đường dẫn mà giống code (nháy, ;, khoảng trắng / ngoặc ở đường dẫn tương đối) → unparsable', () => {
+    expect(insp.paths('echo "cat ~/.ssh/id_rsa" > x.sh && sh x.sh', 'bash')).toMatchObject({ unparsable: true });
+    expect(insp.paths('foo "a/b c"', 'bash')).toMatchObject({ unparsable: true });
+    expect(insp.paths("foo \"x/y'z\"", 'bash')).toMatchObject({ unparsable: true });
+    // Đường dẫn tuyệt đối có khoảng trắng / ngoặc vẫn là đường dẫn (lõi kiểm theo phạm vi đọc).
+    expect(insp.paths('cat "C:/Program Files (x86)/app/a.txt"', 'bash')).toMatchObject({ paths: ['C:/Program Files (x86)/app/a.txt'] });
+  });
+
+  it('giới hạn đã biết: script có sẵn được chạy thì không lộ nội dung đọc', () => {
+    expect(insp.paths('sh x.sh', 'bash')).toEqual({ paths: [], writes: [], inlineRead: false, inlineSensitive: false });
+  });
+});
+
+describe('extractShellTargets — cờ gộp / dính, tên có phiên bản, PowerShell vị trí (review #211)', () => {
+  const H = { vars: { HOME: '/home/u' } };
+  const ins = createShellInspector(H);
+  const deniedPaths = (c: string, d: 'bash' | 'powershell' = 'bash') => ins.paths(c, d);
+
+  it.each([
+    ['bash -lc "cat ~/.ssh/id_rsa"'],
+    ['sh -ec "cat ~/.ssh/id_rsa"'],
+    ['bash -o pipefail -xc "cat ~/.ssh/id_rsa"'],
+    ['bash5.2 -c "cat ~/.ssh/id_rsa"'],
+    ['zsh -c "cat ~/.ssh/id_rsa"'],
+  ])('AC-06-17: %s → đọc ~/.ssh/id_rsa', (c) => {
+    expect(deniedPaths(c)).toMatchObject({ paths: ['~/.ssh/id_rsa'] });
+  });
+
+  it.each([
+    [`node -pe "require('fs').readFileSync('/home/u/.ssh/id_rsa','utf8')"`],
+    [`node --eval="require('fs').readFileSync('/home/u/.ssh/id_rsa')"`],
+    [`node22 -e "require('fs').readFileSync('/home/u/.ssh/id_rsa')"`],
+    [`python3 -c"print(open('/home/u/.ssh/id_rsa').read())"`],
+    [`python3.12 -c "print(open('/home/u/.ssh/id_rsa').read())"`],
+    [`python -Bc "print(open('/home/u/.ssh/id_rsa').read())"`],
+    [`deno eval "Deno.readTextFileSync('/home/u/.ssh/id_rsa')"`],
+  ])('AC-06-17: %s → code inline đọc file, nhắc mục nhạy cảm', (c) => {
+    expect(deniedPaths(c)).toMatchObject({ inlineSensitive: true });
+  });
+
+  it.each([
+    ['powershell "Get-Content ~/.ssh/id_rsa"'],
+    ['pwsh -NoProfile -ExecutionPolicy Bypass "Get-Content ~/.ssh/id_rsa"'],
+    ['powershell -NoProfile -Command "Get-Content ~/.ssh/id_rsa"'],
+    ['pwsh -Com "Get-Content ~/.ssh/id_rsa"'],
+    ['pwsh-preview -c "Get-Content ~/.ssh/id_rsa"'],
+    ['cmd /c"type ~/.ssh/id_rsa"'],
+  ])('AC-06-17: %s → đọc ~/.ssh/id_rsa', (c) => {
+    expect(deniedPaths(c, 'powershell')).toMatchObject({ paths: ['~/.ssh/id_rsa'] });
+  });
+
+  it('đối số sau code inline vẫn là đường dẫn: perl -ne … file', () => {
+    expect(ins.paths(`perl -ne 'print' /home/u/.ssh/id_rsa`, 'bash')).toMatchObject({ paths: ['/home/u/.ssh/id_rsa'] });
+  });
+
+  it('cờ không mang lệnh không bị hiểu nhầm; -File là script', () => {
+    expect(ins.paths('bash -x ./run.sh', 'bash')).toMatchObject({ paths: ['./run.sh'] });
+    expect(ins.paths('pwsh -File ./a.ps1', 'powershell')).toMatchObject({ paths: ['./a.ps1'] });
+    expect(ins.paths('node --version', 'bash')).toMatchObject({ paths: [], inlineRead: false });
   });
 });

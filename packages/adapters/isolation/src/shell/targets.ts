@@ -20,23 +20,34 @@ export interface ShellTargets {
   opaque: string[];
 }
 
-const SHELL_INTERP: Record<string, { flags: string[]; dialect: Dialect }> = {
-  bash: { flags: ['-c'], dialect: 'bash' },
-  sh: { flags: ['-c'], dialect: 'bash' },
-  powershell: { flags: ['-command', '-c'], dialect: 'powershell' },
-  pwsh: { flags: ['-command', '-c'], dialect: 'powershell' },
-  cmd: { flags: ['/c', '/k'], dialect: 'powershell' },
+/**
+ * Trình thông dịch: `short` = chữ cái cờ ngắn mang lệnh / code (nhận cả cờ gộp `-lc`, `-pe`, `-Bc`); `stuck` = cho phép
+ * code dính sau cờ (`python -c"…"`, `cmd /c"…"`); `long` = cờ dài (`--eval`, `--eval=…`); `sub` = lệnh con (`deno eval`).
+ */
+interface Interp {
+  kind: 'shell' | 'code';
+  dialect?: Dialect;
+  short: string;
+  stuck?: boolean;
+  long?: string[];
+  sub?: string;
+}
+const INTERP: Record<string, Interp> = {
+  bash: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
+  sh: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
+  zsh: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
+  dash: { kind: 'shell', dialect: 'bash', short: 'c', stuck: true },
+  node: { kind: 'code', short: 'ep', long: ['--eval', '--print'] },
+  nodejs: { kind: 'code', short: 'ep', long: ['--eval', '--print'] },
+  python: { kind: 'code', short: 'c', stuck: true },
+  py: { kind: 'code', short: 'c', stuck: true },
+  perl: { kind: 'code', short: 'eE', stuck: true },
+  ruby: { kind: 'code', short: 'e', stuck: true },
+  deno: { kind: 'code', short: '', sub: 'eval' },
+  bun: { kind: 'code', short: 'e', long: ['--eval', '--print'] },
 };
-const CODE_INTERP: Record<string, string[]> = {
-  node: ['-e', '--eval', '-p', '--print'],
-  python: ['-c'],
-  python3: ['-c'],
-  py: ['-c'],
-  perl: ['-e', '-E'],
-  ruby: ['-e'],
-  deno: ['eval'],
-  bun: ['-e', '--eval'],
-};
+/** Tham số của powershell / pwsh nhận giá trị (để bỏ qua khi tìm đối số vị trí). */
+const PS_VALUE_PARAMS = ['-executionpolicy', '-ep', '-windowstyle', '-workingdirectory', '-wd', '-configurationname', '-outputformat', '-inputformat', '-version', '-psconsolefile', '-settingsfile', '-custompipename'];
 const CD = new Set(['cd', 'set-location', 'sl', 'chdir', 'pushd', 'push-location']);
 const SENSITIVE_WORD = /(^|[\\/])(\.env[^\\/]*|id_[a-z0-9]+|[^\\/]+\.(pem|key|pfx|p12)|\.git-credentials|\.npmrc|credentials(\.json)?|auth\.json)$/i;
 const DEV_NULL = /^(\/dev\/(null|stdout|stderr)|nul|\$null)$/i;
@@ -46,6 +57,11 @@ const MAX_DEPTH = 4;
 function progName(w: string): string {
   const b = w.replace(/\\/g, '/').split('/').pop() ?? w;
   return b.toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
+}
+
+/** Tên gốc của trình thông dịch có phiên bản / hậu tố: `python3.12`, `node22`, `pwsh-preview`, `bash5.2` → tên gốc. */
+function interpBase(name: string): string {
+  return /^([a-z]+?)(\d[\d.]*)?(-[a-z]+)?$/.exec(name)?.[1] ?? name;
 }
 
 /** Một từ có phải đường dẫn không (best-effort). Option `--x=path` → lấy phần sau `=`. */
@@ -85,30 +101,87 @@ function addPath(raw: string, w: Walk, write = false): void {
     w.out.opaque.push(`substitution trong đường dẫn: ${raw.split('\u0000').join('$(…)')}`);
     return;
   }
+  // Chốt an toàn: "đường dẫn" chứa dấu nháy / `;` / backtick, hoặc đường dẫn tương đối chứa khoảng trắng / ngoặc, thường
+  // là code của một trình thông dịch chưa nhận ra → không phân tích được (deny), không để lõi ghép thành đường dẫn trong worktree.
+  if (/['"`;]/.test(raw) || (!isAbsolute(raw) && /[\s()]/.test(raw))) {
+    w.out.opaque.push(`từ trông như đường dẫn nhưng giống code: ${raw.slice(0, 80)}`);
+    return;
+  }
   const v = expandVars(raw, w.vars);
   if (v === null) w.out.opaque.push(`biến không giải được: ${raw}`);
   else w.out.paths.push({ raw: v, cwd: w.cwd, write });
 }
 
+/** Vị trí lệnh / code sau cờ: `{at}` = từ thứ `at`; `{code}` = code dính trong chính từ đó. */
+type Found = { at: number } | { code: string; i: number } | null;
+
+function findShort(words: readonly string[], it: Interp): Found {
+  for (const [i, w] of words.entries()) {
+    if (it.long) {
+      const eq = it.long.find((l) => w.toLowerCase().startsWith(`${l}=`));
+      if (eq) return { code: w.slice(eq.length + 1), i };
+      if (it.long.includes(w.toLowerCase())) return { at: i + 1 };
+    }
+    if (it.sub !== undefined && w === it.sub) return { at: i + 1 };
+    const m = /^-([A-Za-z]+)(.*)$/s.exec(w);
+    if (!m || w.startsWith('--')) continue;
+    const letters = m[1] ?? '';
+    const k = [...letters].findIndex((c) => it.short.includes(c));
+    if (k < 0) continue;
+    const rest = letters.slice(k + 1) + (m[2] ?? '');
+    // Cờ gộp toàn chữ (`-lc`, `-pe`, `-ce`) → lệnh ở từ kế; có ký tự khác chữ → code dính (`-c"print(…)"`).
+    if (rest === '' || !it.stuck || /^[A-Za-z]+$/.test(rest)) return { at: i + 1 };
+    return { code: rest, i };
+  }
+  return null;
+}
+
+/** powershell / pwsh: `-Command` (cả viết tắt), `-File`, hoặc đối số vị trí đầu tiên → coi như `-Command`. */
+function findPowerShell(words: readonly string[]): Found {
+  for (let i = 0; i < words.length; i++) {
+    const x = (words[i] ?? '').toLowerCase();
+    if (!x.startsWith('-')) return { at: i };
+    if (x.length >= 2 && '-command'.startsWith(x)) return { at: i + 1 };
+    if (x.length >= 2 && '-file'.startsWith(x)) return null;
+    if (PS_VALUE_PARAMS.some((p) => p === x || (x.length >= 4 && p.startsWith(x)))) i++;
+  }
+  return null;
+}
+
+function findCmd(words: readonly string[]): Found {
+  for (const [i, w] of words.entries()) {
+    const m = /^\/([ck])(.*)$/is.exec(w);
+    if (m) return m[2] ? { code: m[2], i } : { at: i + 1 };
+  }
+  return null;
+}
+
+/** Lệnh lồng / code inline của trình thông dịch; trả `true` nếu đã xử lý (không xét đối số như đường dẫn nữa). */
 function handleInterp(name: string, words: string[], w: Walk): boolean {
   const lower = words.map((x) => x.toLowerCase());
-  if ((name === 'powershell' || name === 'pwsh') && lower.some((x) => x.startsWith('-enc') || x === '-e' || x === '-ec')) {
+  const base = interpBase(name);
+  if ((base === 'powershell' || base === 'pwsh') && lower.some((x) => x.startsWith('-enc') || x === '-e' || x === '-ec')) {
     w.out.opaque.push(`${name} -EncodedCommand`);
     return true;
   }
-  const sh = SHELL_INTERP[name];
-  if (sh) {
-    const at = lower.findIndex((x) => sh.flags.includes(x));
-    if (at >= 0) walk(words.slice(at + 1).join(' '), sh.dialect, { ...w, depth: w.depth + 1 });
-    return at >= 0;
+  const isPs = base === 'powershell' || base === 'pwsh';
+  const it = INTERP[base];
+  const found = isPs ? findPowerShell(words) : base === 'cmd' ? findCmd(words) : it ? findShort(words, it) : null;
+  if (!found) return false;
+  const shell = isPs || base === 'cmd' || it?.kind === 'shell';
+  const code = 'code' in found ? found.code : shell ? words.slice(found.at).join(' ') : (words[found.at] ?? '');
+  if (shell) {
+    walk(code, isPs || base === 'cmd' ? 'powershell' : (it?.dialect ?? 'bash'), { ...w, depth: w.depth + 1 });
+    return true;
   }
-  const code = CODE_INTERP[name];
-  if (code) {
-    const at = lower.findIndex((x) => code.includes(x));
-    if (at >= 0) w.out.inline.push({ interp: name, code: words[at + 1] ?? '' });
-    return at >= 0;
+  w.out.inline.push({ interp: name, code });
+  // Đối số còn lại của code inline (`perl -ne '…' file`) vẫn là đường dẫn.
+  const skip = 'code' in found ? found.i : found.at;
+  for (const [i, a] of words.entries()) {
+    const p = i === skip ? null : pathLike(a);
+    if (p) addPath(p, w);
   }
-  return false;
+  return true;
 }
 
 function changeDir(args: string[], w: Walk): void {
