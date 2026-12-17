@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createProcessRunner } from '@aidev/adapter-process';
-import { WorkspaceError, compareUrl, createGhClient, createGitWorkspace, webUrlOf, type GitClient } from '../src/index.ts';
+import { WorkspaceError, compareUrl, createGhClient, createGitWorkspace, webUrlOf, type GhClient, type GitClient } from '../src/index.ts';
 import { fakeGh, initRepo, makeKit, repoWithRemote, write } from './helpers.ts';
 
 const reason = async (p: Promise<unknown>): Promise<string> => {
@@ -58,6 +58,8 @@ describe('adapters/git — push chỉ trong namespace của dev (F10 R7)', () =>
 
 describe('adapters/git — tạo PR (F10 R6)', () => {
   const body = 'Nguồn gốc:\n- workflow implement@abcd1234\n';
+  // Ký tự đặc biệt của shell; không có `"` vì `gh` giả trên Windows là `.cmd` (cmd.exe không nhận `"` an toàn).
+  const TITLE = "-x Sửa lỗi 'đăng nhập' & <b> | (c)";
 
   it('gh có label aidev → gh pr create --base --label, body qua stdin; không có label → không gắn', async () => {
     const t = await setup();
@@ -66,10 +68,10 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
       const fake = fakeGh({ labels, url: 'https://github.example/o/r/pull/12' });
       const gh = createGhClient({ runner: createProcessRunner(), ghPath: fake.ghPath });
       const ws = createGitWorkspace({ git: t.git, gh });
-      const res = await ws.createPr({ worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'main', title: '-x Sửa lỗi "đăng nhập"', body });
+      const res = await ws.createPr({ worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'main', title: TITLE, body });
       expect(res).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/12' });
       const create = fake.calls().find((c) => c.args[0] === 'pr');
-      const expected = ['pr', 'create', '--head=aidev/dev/1-x', '--title=-x Sửa lỗi "đăng nhập"', '--body-file=-', '--base=main'];
+      const expected = ['pr', 'create', '--head=aidev/dev/1-x', `--title=${TITLE}`, '--body-file=-', '--base=main'];
       expect(create).toEqual({ args: labels.includes('aidev') ? [...expected, '--label=aidev'] : expected, stdin: body });
     }
   }, 120_000);
@@ -95,6 +97,10 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
     const ws3 = createGitWorkspace({ git: t.git, gh: createGhClient({ runner: createProcessRunner(), ghPath: lone.ghPath }) });
     expect(await ws3.createPr({ ...req, worktree: solo, baseBranch: 'main' })).toEqual({ kind: 'local' });
     expect(lone.calls()).toEqual([]);
+
+    // `gh` ném lỗi (không chạy được, đối số `.cmd` không an toàn…) → vẫn rơi xuống link compare / local, không ném lỗi.
+    const broken: GhClient = { run: () => Promise.reject(new Error('gh hỏng')) };
+    expect(await createGitWorkspace({ git: t.git, gh: broken }).createPr({ ...req, baseBranch: 'main' })).toEqual({ kind: 'local' });
   }, 120_000);
 
   it('link compare từ URL remote (https, ssh, có thông tin đăng nhập), không suy được → null', () => {

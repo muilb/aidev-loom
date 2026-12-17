@@ -41,6 +41,23 @@ async function hasLabel(gh: GhClient, cwd: string): Promise<boolean> {
   return ghOk(r) && r.stdout.split('\n').some((l) => l.trim() === AIDEV_LABEL);
 }
 
+/**
+ * `gh pr create`; mọi lỗi (exit khác 0, không chạy được `gh`, đối số `.cmd` không an toàn…) → null để rơi xuống
+ * link compare: `gh` hỏng không làm fail bước (plan F10 §6).
+ */
+async function ghCreate(gh: GhClient, req: CreatePrRequest, baseOnRemote: boolean): Promise<string | null> {
+  try {
+    const args = ['pr', 'create', `--head=${req.branch}`, `--title=${req.title}`, '--body-file=-'];
+    if (baseOnRemote) args.push(`--base=${req.baseBranch}`);
+    if (await hasLabel(gh, req.worktree)) args.push(`--label=${AIDEV_LABEL}`);
+    const r = await gh.run(req.worktree, args, { stdin: req.body, timeoutMs: 120_000 });
+    const url = r.stdout.trim().split('\n').pop()?.trim() ?? '';
+    return ghOk(r) && /^https:\/\/\S+$/.test(url) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function createPr(git: GitClient, gh: GhClient | undefined, req: CreatePrRequest): Promise<{ kind: PrKind; url?: string }> {
   assertOwnBranch(req.branch, req.user);
   const ok = await git.run(req.worktree, ['check-ref-format', `refs/heads/${req.baseBranch}`], { okCodes: [0, 1] });
@@ -50,12 +67,8 @@ export async function createPr(git: GitClient, gh: GhClient | undefined, req: Cr
   // Base không có trên remote → bỏ `--base` (gh dùng branch mặc định của repo).
   const baseOnRemote = (await git.out(req.worktree, ['ls-remote', '--heads', 'origin', `refs/heads/${req.baseBranch}`], sig)) !== '';
   if (gh) {
-    const args = ['pr', 'create', `--head=${req.branch}`, `--title=${req.title}`, '--body-file=-'];
-    if (baseOnRemote) args.push(`--base=${req.baseBranch}`);
-    if (await hasLabel(gh, req.worktree)) args.push(`--label=${AIDEV_LABEL}`);
-    const r = await gh.run(req.worktree, args, { stdin: req.body, timeoutMs: 120_000 });
-    const url = r.stdout.trim().split('\n').pop()?.trim() ?? '';
-    if (ghOk(r) && /^https:\/\/\S+$/.test(url)) return { kind: 'pr', url };
+    const url = await ghCreate(gh, req, baseOnRemote);
+    if (url !== null) return { kind: 'pr', url };
   }
   const web = webUrlOf(await git.out(req.worktree, ['remote', 'get-url', 'origin']));
   // Remote không phải URL web (vd thư mục bare) → không có link compare; branch đã nằm trên remote.
