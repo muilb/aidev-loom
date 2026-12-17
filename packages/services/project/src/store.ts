@@ -45,7 +45,9 @@ interface RawRow { id: string; name: string; path: string; createdAt: number; se
 function parseMeta(json: string | null): ProjectMeta {
   let v: Partial<ProjectMeta> = {};
   try {
-    if (json) v = JSON.parse(json) as Partial<ProjectMeta>;
+    // `null`, số hay mảng (dữ liệu sửa tay) coi như rỗng, để `projects.list` không ném lỗi.
+    const parsed: unknown = json ? JSON.parse(json) : null;
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) v = parsed as Partial<ProjectMeta>;
   } catch {
     v = {};
   }

@@ -127,6 +127,10 @@ describe('service-project — cấu hình project Phase 2 (T-12-14)', () => {
     delete meta.settings;
     env.db.prepare('UPDATE projects SET settings_json = ? WHERE id = ?').run(JSON.stringify(meta), a.id);
     expect(await listed()).toEqual(DEFAULT_PROJECT_SETTINGS);
+    for (const junk of ['null', '[]', '7']) {
+      env.db.prepare('UPDATE projects SET settings_json = ? WHERE id = ?').run(junk, a.id);
+      expect(await listed()).toEqual(DEFAULT_PROJECT_SETTINGS);
+    }
     expect(parseProjectSettings('rác')).toEqual(DEFAULT_PROJECT_SETTINGS);
     expect(parseProjectSettings(null)).not.toBe(DEFAULT_PROJECT_SETTINGS);
   });
