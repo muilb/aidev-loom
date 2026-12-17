@@ -119,7 +119,8 @@ export function gotoStep(
   const db = services.db;
   const key = [g.from.sessionId, g.from.stepId, g.to] as const;
   const count = db.prepare('SELECT count FROM loop_counters WHERE session_id = ? AND from_step_id = ? AND to_step_id = ?').get<{ count: number }>(...key)?.count ?? 0;
-  if (count + 1 >= g.max) return false;
+  // `max_attempts` không tính lần chạy đầu (Owner 2026-12-17): `max_attempts: 3` = tối đa 3 lần goto, bước đích chạy 4 lần.
+  if (count >= g.max) return false;
   db.prepare(
     `INSERT INTO loop_counters (session_id, from_step_id, to_step_id, count) VALUES (?, ?, ?, 1)
      ON CONFLICT (session_id, from_step_id, to_step_id) DO UPDATE SET count = count + 1`,
