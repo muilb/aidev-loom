@@ -101,6 +101,13 @@ describe('api session / chat (02 §11, F01–F04 §6)', () => {
     expect(chatQueries['chat.list'].input.safeParse({ limit: 101 }).success).toBe(false);
   });
 
+  it('session.events: order mặc định asc, nhận desc (mới nhất trước), từ chối giá trị khác', () => {
+    const e = sessionQueries['session.events'].input;
+    expect(e.parse({ sessionId: SID }).order).toBe('asc');
+    expect(e.parse({ sessionId: SID, order: 'desc', cursor: '42' })).toEqual({ sessionId: SID, order: 'desc', cursor: '42', limit: 100 });
+    expect(e.safeParse({ sessionId: SID, order: 'newest' }).success).toBe(false);
+  });
+
   it('AC-01-05: mỗi thư mục của session.tree trả tối đa 50 gốc', () => {
     const tree = (n: number) => ({
       chats: 0,
