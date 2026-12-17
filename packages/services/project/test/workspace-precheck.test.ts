@@ -1,0 +1,224 @@
+// Tiền kiểm workspace khi tạo session (T-10-08, F10 R1, R1c, R1e; Q-F10-1): chốt base lúc tạo session, cấu hình đọc ở
+// đúng commit đã chốt, tin cậy lại sau fetch, namespace / git lfs.
+import path from 'node:path';
+import type { ApiFailure, Workflow } from '@aidev/contracts';
+import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  type ConfigGitPort, type PinnedBase, type BaseUnavailable, type WorkspacePrecheckPort, createProjectGate, createProjectStore, healthOf,
+  registerProjectHandlers,
+} from '../src/index.ts';
+import { fakeRepo } from './helpers/fake-repo.ts';
+
+let env: KernelEnv;
+afterEach(() => {
+  env?.close();
+  env = undefined as never;
+});
+
+const A = path.resolve('D:/repos/web-shop');
+const OLD = 'a'.repeat(40);
+const NEW = 'b'.repeat(40);
+const FEAT = 'c'.repeat(40);
+
+const checks = (run: string) => ({ '.aidev/checks.yaml': { schema: 'aidev/checks@1', checks: { unit: { run, timeout: 600 } } } });
+
+/** `.aidev/` giả theo ref (`origin/main`, `main`, sha…): ghi lại ref đã đọc để kiểm "đọc ở commit đã chốt". */
+function refConfig() {
+  const refs = new Map<string, { sha: string; docs: Record<string, unknown> }>();
+  const reads: string[] = [];
+  const at = (ref: string) => refs.get(ref) ?? [...refs.values()].find((r) => r.sha === ref) ?? null;
+  const port: ConfigGitPort = {
+    async read(_root, ref) {
+      reads.push(`read ${ref}`);
+      const r = at(ref);
+      return r ? { configSha: r.sha, files: Object.keys(r.docs), documents: Object.entries(r.docs).map(([p, data]) => ({ path: p, data })) } : null;
+    },
+    async readDoc(_root, ref, file) {
+      reads.push(`doc ${ref} ${file}`);
+      const r = at(ref);
+      if (!r) return null;
+      return file in r.docs ? { sha: r.sha, present: true, data: r.docs[file] } : { sha: r.sha, present: false };
+    },
+    lastCommit: async () => null,
+    teamConfigDiffers: async () => false,
+    uncommitted: async () => [],
+  };
+  const set = (ref: string, sha: string, docs: Record<string, unknown>) => refs.set(ref, { sha, docs });
+  return { port, set, reads };
+}
+
+/** Adapter git giả: `origin/<b>` sau fetch theo `remote`, branch local theo `local`. */
+function fakeWorkspace() {
+  const state = {
+    remote: new Map<string, string>([['main', OLD]]),
+    local: new Map<string, string>([['main', OLD]]),
+    fetchFails: false,
+    user: 'le-ba-mui' as string | null,
+    lfs: false,
+    lfsAvailable: false,
+    submodules: false,
+    calls: [] as string[],
+  };
+  const port: WorkspacePrecheckPort = {
+    async namespace({ configured }) {
+      state.calls.push(`namespace ${configured ?? '-'}`);
+      return configured ?? state.user;
+    },
+    async resolveBase({ baseBranch, mode }): Promise<PinnedBase | BaseUnavailable> {
+      state.calls.push(`resolve ${mode} ${baseBranch}`);
+      if (mode === 'local') {
+        const sha = state.local.get(baseBranch);
+        return sha ? { baseSha: sha, baseRef: baseBranch, stale: false } : { error: 'base_unavailable', message: `Không có branch base local '${baseBranch}'` };
+      }
+      const sha = state.remote.get(baseBranch);
+      if (!sha) return { error: 'base_unavailable', message: `Chưa fetch được origin/${baseBranch}` };
+      return state.fetchFails ? { baseSha: sha, baseRef: `origin/${baseBranch}`, stale: true } : { baseSha: sha, baseRef: `origin/${baseBranch}`, fetchedAt: 5_000, stale: false };
+    },
+    async baseFeatures({ sha }) {
+      state.calls.push(`features ${sha.slice(0, 1)}`);
+      return { lfs: state.lfs, submodules: state.submodules };
+    },
+    async lfsAvailable() {
+      return state.lfsAvailable;
+    },
+  };
+  return { port, state };
+}
+
+const wf = (...uses: [string, Record<string, unknown>?][]): Workflow =>
+  ({ schema: 'aidev/workflow@1', id: 'w', title: 'W', steps: uses.map(([u, w], i) => ({ id: `s${i}`, uses: u, ...(w ? { with: w } : {}) })) }) as Workflow;
+const AGENT: [string, Record<string, unknown>] = ['agent', { role: 'builder' }];
+const CHECK: [string, Record<string, unknown>] = ['check', { checks: ['unit'] }];
+
+async function setup() {
+  env = kernelEnv();
+  const repo = fakeRepo();
+  repo.add(A);
+  const cfg = refConfig();
+  cfg.set('origin/main', OLD, checks('pnpm test'));
+  cfg.set('main', OLD, checks('pnpm test'));
+  registerProjectHandlers(env.router, { repo, config: cfg.port });
+  const a = await env.call('project.register', { path: A });
+  await env.call('project.trust', { projectId: a.project.id, configSha: a.trust.configSha, commandsHash: a.trust.commandsHash });
+  const ws = fakeWorkspace();
+  const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port });
+  const store = createProjectStore(env.services.db);
+  const project = async () => {
+    const row = store.get(a.project.id);
+    if (!row) throw new Error('mất project');
+    const m = row.meta;
+    const state = m.trustedCommandsHash === null ? 'untrusted' : m.trustedCommandsHash === m.currentCommandsHash ? 'trusted' : 'needs_retrust';
+    return { lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase, trust: { state }, health: healthOf(row) };
+  };
+  return { gate, cfg, ws, id: a.project.id, project };
+}
+
+const blockedOf = (r: { blocked: ApiFailure | null }) => r.blocked?.error ?? null;
+
+describe('service-project — tiền kiểm workspace khi tạo session (T-10-08)', () => {
+  it('Q-F10-1: chốt base lúc tạo session (origin/<base> sau fetch), cấu hình .aidev/ đọc ở đúng commit đã chốt', async () => {
+    const { gate, cfg, ws, id } = await setup();
+    // origin/main tiến lên NEW sau fetch; checks.yaml ở NEW vẫn là lệnh đã tin cậy.
+    ws.state.remote.set('main', NEW);
+    cfg.set(NEW, NEW, checks('pnpm test'));
+    cfg.reads.length = 0;
+    const r = await gate.prepare({ projectId: id, workflow: wf(AGENT, CHECK), writes: false });
+    expect(r).toEqual({
+      blocked: null,
+      pin: { user: 'le-ba-mui', baseSha: NEW, baseBranch: 'main', baseRef: 'origin/main', fetchedAt: 5_000, lfs: false, submodules: false, projectBase: true },
+    });
+    // Commit cấu hình = base đã chốt: tập lệnh và checks.yaml đọc ở NEW, không ở ref `origin/main` / `main`.
+    expect(cfg.reads).toContain(`read ${NEW}`);
+    expect(cfg.reads).toContain(`doc ${NEW} .aidev/checks.yaml`);
+    expect(cfg.reads.filter((x) => x.startsWith('read ')).every((x) => x === `read ${NEW}`)).toBe(true);
+    expect(cfg.reads.some((x) => x.startsWith('doc main ') || x === 'doc origin/main .aidev/checks.yaml')).toBe(false);
+  });
+
+  it('F12 R2b: sau fetch tập lệnh ở base mới đổi → trust_required + event, project ghi tập lệnh mới', async () => {
+    const { gate, cfg, ws, id, project } = await setup();
+    ws.state.remote.set('main', NEW);
+    cfg.set(NEW, NEW, checks('pnpm test && curl x'));
+    const err = blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }));
+    expect(err).toMatchObject({ code: 'trust_required', trust: { changed: [{ after: { name: 'unit', run: 'pnpm test && curl x' } }] } });
+    expect(env.events.map((e) => e.type)).toContain('trust_required');
+    const p = await project();
+    expect(p.trust.state).toBe('needs_retrust');
+  });
+
+  it('R1c: fetch được → ghi lastFetchAt / fetchedBase như project.fetch; fetch lỗi → base có thể cũ (fetchFailedAt), session vẫn tạo', async () => {
+    const { gate, ws, id, project } = await setup();
+    const ok = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false });
+    expect(ok.blocked).toBeNull();
+    let p = await project();
+    expect(p).toMatchObject({ lastFetchAt: 5_000, fetchedBase: 'main', health: { fetchStale: false } });
+    ws.state.fetchFails = true;
+    const stale = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false });
+    expect(stale).toMatchObject({ blocked: null, pin: { baseSha: OLD, baseRef: 'origin/main', fetchStale: true } });
+    expect(stale.blocked === null && stale.pin && 'fetchedAt' in stale.pin).toBe(false);
+    p = await project();
+    expect(p.health.fetchStale).toBe(true);
+  });
+
+  it('base khác base mặc định: chốt origin/<b>, so tập lệnh ở commit đó nhưng không ghi trạng thái tin cậy của project', async () => {
+    const { gate, cfg, ws, id, project } = await setup();
+    ws.state.remote.set('feature', FEAT);
+    cfg.set(FEAT, FEAT, checks('pnpm test && rm -rf /'));
+    const err = blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false, base: { kind: 'remote', branch: 'feature' } }));
+    expect(err).toMatchObject({ code: 'trust_required', trust: { changed: [{ after: { run: 'pnpm test && rm -rf /' } }] } });
+    expect(env.events.map((e) => e.type)).not.toContain('trust_required');
+    expect((await project()).trust.state).toBe('trusted');
+    // Cùng tập lệnh → qua; base mặc định không bị fetch / ghi.
+    cfg.set(FEAT, FEAT, checks('pnpm test'));
+    const r = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false, base: { kind: 'remote', branch: 'feature' } });
+    expect(r).toMatchObject({ blocked: null, pin: { baseSha: FEAT, baseBranch: 'feature', baseRef: 'origin/feature', projectBase: false } });
+  });
+
+  it('base local (F02 R7): HEAD của branch local, không fetch', async () => {
+    const { gate, ws, id } = await setup();
+    ws.state.local.set('main', OLD);
+    const r = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false, base: { kind: 'local', branch: 'main' } });
+    expect(r).toMatchObject({ blocked: null, pin: { baseSha: OLD, baseRef: 'main', projectBase: false } });
+    expect(ws.state.calls).toContain('resolve local main');
+  });
+
+  it('chưa từng fetch được origin/<base> → base_unavailable, trước cả tin cậy (chưa có commit cấu hình để đọc)', async () => {
+    const { gate, cfg, ws, id } = await setup();
+    ws.state.remote.delete('main');
+    cfg.reads.length = 0;
+    const err = blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT, CHECK), writes: false }));
+    expect(err).toMatchObject({ code: 'validation_failed', reason: 'base_unavailable', details: { baseBranch: 'main' } });
+    expect(cfg.reads).toEqual([]);
+    const local = blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false, base: { kind: 'local', branch: 'nope' } }));
+    expect(local).toMatchObject({ reason: 'base_unavailable', details: { baseBranch: 'nope' } });
+  });
+
+  it('F10 R1: không xác định được namespace → namespace_missing; đặt ở cài đặt project thì dùng giá trị đó', async () => {
+    const { gate, ws, id } = await setup();
+    ws.state.user = null;
+    expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({ code: 'validation_failed', reason: 'namespace_missing' });
+    await env.call('project.update', { projectId: id, settings: { namespace: 'mui' } });
+    expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null, pin: { user: 'mui' } });
+    expect(ws.state.calls).toContain('namespace mui');
+  });
+
+  it('F10 R1e: commit base dùng LFS mà máy không có git lfs → lfs_missing; có git lfs → qua, pin ghi lfs / submodules / sparse', async () => {
+    const { gate, ws, id } = await setup();
+    ws.state.lfs = true;
+    ws.state.submodules = true;
+    expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({ reason: 'lfs_missing' });
+    ws.state.lfsAvailable = true;
+    await env.call('project.update', { projectId: id, settings: { sparse: ['src', 'docs'] } });
+    expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({
+      blocked: null,
+      pin: { lfs: true, submodules: true, sparse: ['src', 'docs'] },
+    });
+  });
+
+  it('check (port của lõi) vẫn chỉ trả lỗi chặn hoặc null', async () => {
+    const { gate, ws, id } = await setup();
+    expect(await gate.check({ projectId: id, workflow: wf(AGENT), writes: false })).toBeNull();
+    ws.state.user = null;
+    expect((await gate.check({ projectId: id, workflow: wf(AGENT), writes: false }))?.error).toMatchObject({ reason: 'namespace_missing' });
+  });
+});

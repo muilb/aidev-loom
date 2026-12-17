@@ -1,6 +1,6 @@
 import type { TrustCommand } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { type ConfigGitPort, commandsHash, retrust, trustDiff, trustInfoDiff } from '../src/index.ts';
+import { type ConfigGitPort, commandsHash, configRef, retrust, trustDiff, trustInfoDiff } from '../src/index.ts';
 
 const unit: TrustCommand = { kind: 'check.run', name: 'unit', run: 'pnpm test', file: '.aidev/checks.yaml' };
 const unit2: TrustCommand = { ...unit, run: 'pnpm test:all' };
@@ -39,5 +39,13 @@ describe('service-config — tin cậy lại (F12 R2b, INV-21; T-12-15)', () => 
     expect(out.added[0]?.lastCommit.sha).toBe('a'.repeat(40));
     expect(out.removed[0]?.lastCommit).toEqual({ sha, author: '' });
     expect(calls.sort()).toEqual(['.aidev/checks.yaml', '.aidev/guards.yaml']);
+  });
+
+  it('commit cấu hình (02 §3.9): ngoài session theo lần fetch; có commit đã chốt của session (T-10-08) → đúng commit đó', () => {
+    const p = { remote: 'https://example.com/r.git', baseBranch: 'main', lastFetchAt: null };
+    expect(configRef(p)).toBe('main');
+    expect(configRef({ ...p, lastFetchAt: 1 })).toBe('origin/main');
+    expect(configRef({ ...p, baseBranch: null })).toBe('HEAD');
+    expect(configRef({ ...p, lastFetchAt: 1, configAt: 'b'.repeat(40) })).toBe('b'.repeat(40));
   });
 });

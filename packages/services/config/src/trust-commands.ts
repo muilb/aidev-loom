@@ -55,10 +55,19 @@ export interface ConfigRefInput {
   remote: string | null;
   baseBranch: string | null;
   lastFetchAt: number | null;
+  /**
+   * Commit cấu hình đã chốt của session đang tạo (F10 R1, Q-F10-1: base chốt lúc tạo session = commit cấu hình, 02 §3.9).
+   * Có → mọi file `.aidev/` của commit cấu hình đọc ở đúng commit này; bản nhóm vẫn là `origin/<baseBranch>`.
+   */
+  configAt?: string;
 }
 
-/** Commit cấu hình ngoài session (02 §3.9): `origin/<base>` khi đã fetch được, không thì branch base local, không thì HEAD. */
+/**
+ * Commit cấu hình (02 §3.9): commit đã chốt của session khi có; ngoài session `origin/<base>` khi đã fetch được, không thì
+ * branch base local, không thì HEAD.
+ */
 export function configRef(meta: ConfigRefInput): string {
+  if (meta.configAt !== undefined) return meta.configAt;
   if (meta.baseBranch === null) return 'HEAD';
   return meta.remote !== null && meta.lastFetchAt !== null ? `origin/${meta.baseBranch}` : meta.baseBranch;
 }

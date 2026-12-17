@@ -12,8 +12,15 @@ type Services = Pick<KernelServices, 'events' | 'now'>;
  * hash đổi và khác tập đã tin cậy → ghi event `trust_required` kèm diff cùng transaction với state (INV-03).
  * Không có cổng đọc cấu hình → giữ nguyên.
  */
-export async function refreshTrust(services: Services, store: ProjectStore, config: ConfigGitPort | undefined, row: ProjectRow): Promise<ProjectRow> {
-  return (await refreshReview(services, store, config, row)).row;
+export async function refreshTrust(
+  services: Services,
+  store: ProjectStore,
+  config: ConfigGitPort | undefined,
+  row: ProjectRow,
+  /** Commit cấu hình đã chốt khi nó là base mặc định của project vừa fetch (T-10-08); vắng = `configRef` của project. */
+  at?: string,
+): Promise<ProjectRow> {
+  return (await refreshReview(services, store, config, row, at)).row;
 }
 
 async function refreshReview(
@@ -21,9 +28,10 @@ async function refreshReview(
   store: ProjectStore,
   config: ConfigGitPort | undefined,
   row: ProjectRow,
+  at?: string,
 ): Promise<{ row: ProjectRow; files: string[] }> {
   if (!config) return { row, files: [] };
-  const review = reviewOf(await config.read(row.path, configRef(row.meta)));
+  const review = reviewOf(await config.read(row.path, at ?? configRef(row.meta)));
   // So và ghi trên dòng đọc lại trong transaction (sau `await`): chỉ đổi khoá tập lệnh hiện tại, giữ thay đổi xen giữa
   // (cấu hình, tin cậy vừa cấp); `trust_required` tính theo tập đã tin cậy mới nhất.
   const next = services.events.transact((emit): ProjectRow => {
