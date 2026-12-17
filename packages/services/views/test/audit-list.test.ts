@@ -81,6 +81,16 @@ describe('audit.list (F13 R5, T-13-05)', () => {
     expect(all.find((e) => e.id === chat)?.session).toEqual({ seq: 9, title: 'Chat', projectId: null });
   });
 
+  it('F13 R5: `from` và `to` tính cả hai đầu, đúng mốc (review #259)', async () => {
+    const x = seed();
+    emit(x, 99, 'policy_override', 'user', S1, { reason: 'trước from' });
+    const atFrom = emit(x, 100, 'policy_override', 'user', S1, { reason: 'đúng from' });
+    const atTo = emit(x, 200, 'policy_override', 'user', S1, { reason: 'đúng to' });
+    emit(x, 201, 'policy_override', 'user', S1, { reason: 'sau to' });
+    expect(ids((await list({ filter: { from: 100, to: 200 } })).items)).toEqual([atTo, atFrom]);
+    expect(ids((await list({ filter: { from: 200, to: 200 } })).items)).toEqual([atTo]);
+  });
+
   it('INV-11: cursor theo `id` giảm dần đi hết không trùng không sót; limit > 200 và cursor sai → `invalid_input`', async () => {
     const x = seed();
     const made = Array.from({ length: 7 }, (_, i) => emit(x, 100 + i, 'step_started', 'agent:coder', S1, { stepId: `s${i}` }));
