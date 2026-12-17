@@ -136,7 +136,7 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
   it('đường dẫn trong finding / bảng policy bọc <bdi>, ký tự vô hình hiện ra; output hiện ký tự đảo hướng', async () => {
     const evil = 'src/ok\u202Etxt.exe';
     const run = fakeCheckRun('test', 1, [
-      fakeCheckResult('unit', { status: 'failed', exitCode: 1, findings: [{ file: evil, line: 3, severity: 'major', message: 'sai\u2066 ở đây' }], outputTail: 'FAIL\u202E x' }),
+      fakeCheckResult('unit', { status: 'failed', exitCode: 1, findings: [{ file: evil, line: 3, severity: 'major', message: 'sai\u2066 ở đây' }], outputTail: 'FAIL\u202E x\u200B\u{E0041}\tend' }),
     ]);
     const base = fakeImplementChecks()[0];
     if (base?.uses !== 'policy' || base.output === null) throw new Error('fixture policy');
@@ -146,7 +146,7 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     const loc = document.querySelector('.ck-loc bdi');
     expect(loc?.textContent).toBe('src/ok⟨U+202E⟩txt.exe:3');
     expect(document.querySelector('.ck-msg')?.textContent).toBe('sai⟨U+2066⟩ ở đây');
-    expect(document.querySelector('.ck-output pre')?.textContent).toBe('FAIL⟨U+202E⟩ x');
+    expect(document.querySelector('.ck-output pre')?.textContent).toBe('FAIL⟨U+202E⟩ x⟨U+200B⟩⟨U+E0041⟩\tend');
     const row = within(screen.getByRole('table')).getAllByRole('row')[1];
     expect(row?.querySelector('bdi')?.textContent).toBe('a⟨U+200B⟩b');
     expect(row?.textContent).toContain('x⟨U+202E⟩y');
