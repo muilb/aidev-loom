@@ -31,6 +31,7 @@ function fakeConfig() {
       return { sha: 'd'.repeat(40), author: 'Mai <mai@example.com>' };
     },
     readDoc: async () => null,
+      teamConfigDiffers: async () => false,
   };
   const set = (ref: string, sha: string, checks: Record<string, { run?: string; setup?: string }>, guards: unknown[] = []) =>
     refs.set(ref, {

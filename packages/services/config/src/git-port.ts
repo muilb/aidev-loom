@@ -34,4 +34,9 @@ export interface ConfigGitPort extends ConfigReader {
   lastCommit(root: string, sha: string, file: string): Promise<TrustLastCommit | null>;
   /** File `file` (đường dẫn `/` từ gốc repo) ở `ref`; `ref` không có → null. */
   readDoc(root: string, ref: string, file: string): Promise<ConfigDoc | null>;
+  /**
+   * `.aidev/` của commit `configSha` khác bản nhóm `origin/<baseBranch>` (so tree hash, 02 §3.9; adapters/git
+   * `compareTeamConfig`). Không có remote / chưa có bản nhóm → false.
+   */
+  teamConfigDiffers(root: string, baseBranch: string, configSha: string): Promise<boolean>;
 }

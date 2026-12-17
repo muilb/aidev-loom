@@ -17,7 +17,9 @@ const B = path.resolve('D:/repos/api');
 /** `.aidev/project.yaml` theo repo + ref; không khai → commit có nhưng không có file. */
 function fakeConfig() {
   const docs = new Map<string, { sha: string; data: unknown }>();
+  const state = { treeDiffers: false };
   const port: ConfigGitPort = {
+    teamConfigDiffers: async () => state.treeDiffers,
     read: async () => null,
     lastCommit: async () => null,
     async readDoc(root, ref): Promise<ConfigDoc | null> {
@@ -25,7 +27,7 @@ function fakeConfig() {
       return d ? { sha: d.sha, present: true, data: d.data } : { sha: 'f'.repeat(40), present: false };
     },
   };
-  return { port, set: (root: string, ref: string, sha: string, data: unknown) => docs.set(`${root}|${ref}`, { sha, data }) };
+  return { port, state, set: (root: string, ref: string, sha: string, data: unknown) => docs.set(`${root}|${ref}`, { sha, data }) };
 }
 
 function setup(appVersion: string | undefined): { repo: FakeRepo; cfg: ReturnType<typeof fakeConfig> } {
@@ -62,9 +64,10 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     expect((await env.call('projects.health', { projectId: a.id })).items[0]?.health.requiresUpdate).toBe(true);
   });
 
-  it('chưa fetch được base: teamConfigDiffers khi project.yaml ở branch base local khác bản nhóm (badge ⓘ)', async () => {
+  it('chưa fetch được base: teamConfigDiffers khi .aidev/ ở branch base local khác bản nhóm (badge ⓘ)', async () => {
     const { repo, cfg } = setup('2.1.0');
     repo.fetchOk = false;
+    cfg.state.treeDiffers = true;
     const a = (await env.call('project.register', { path: A })).project;
     cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', restrict: { decisions: 'deny' } });
     cfg.set(A, 'main', 'b'.repeat(40), { schema: 'aidev/project@1' });

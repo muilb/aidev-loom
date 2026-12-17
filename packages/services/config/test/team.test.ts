@@ -7,10 +7,16 @@ const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
 
 /** Git giả: ref → {sha, file → data}. */
-function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>): ConfigGitPort & { reads: string[] } {
+function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>, treeDiffers = true): ConfigGitPort & { reads: string[]; compared: string[] } {
   const reads: string[] = [];
+  const compared: string[] = [];
   return {
     reads,
+    compared,
+    async teamConfigDiffers(_root, base, sha) {
+      compared.push(`${base}@${sha}`);
+      return treeDiffers;
+    },
     read: async () => null,
     lastCommit: async () => null,
     async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
@@ -146,10 +152,15 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect(badRange.constraints.requires).toEqual({ range: '>=abc', satisfied: false });
   });
 
-  it('teamConfigDiffers: commit cấu hình khác bản nhóm và project.yaml khác nội dung; cùng nội dung → không', async () => {
-    const a = { schema: 'aidev/project@1', restrict: { decisions: 'deny' } };
-    expect((await readTeamConstraints(both(a, { ...a, requires: '>=1' }), unfetched, '2.1.0')).localDiffers).toBe(true);
-    expect((await readTeamConstraints(both(a, structuredClone(a)), unfetched, '2.1.0')).localDiffers).toBe(false);
-    expect((await readTeamConstraints(both(undefined, undefined), unfetched, '2.1.0')).localDiffers).toBe(false);
+  it('teamConfigDiffers: hai commit khác nhau → so cả .aidev/ với origin/<base> (tree hash); cùng commit / không remote → không so', async () => {
+    const a = { schema: 'aidev/project@1' };
+    const diff = both(a, a);
+    expect((await readTeamConstraints(diff, unfetched, '2.1.0')).localDiffers).toBe(true);
+    expect(diff.compared).toEqual([`main@${LOCAL}`]);
+    const same = fakeGit({ 'origin/main': { sha: TEAM, doc: a }, main: { sha: LOCAL, doc: a } }, false);
+    expect((await readTeamConstraints(same, unfetched, '2.1.0')).localDiffers).toBe(false);
+    const fetched = fakeGit({ 'origin/main': { sha: TEAM, doc: a } });
+    expect((await readTeamConstraints(fetched, project, '2.1.0')).localDiffers).toBe(false);
+    expect(fetched.compared).toEqual([]);
   });
 });

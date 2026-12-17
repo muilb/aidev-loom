@@ -30,7 +30,7 @@ export interface TeamConstraintsRead {
   constraints: TeamConstraints;
   /** Có mục → loại ràng buộc không đọc được → không tạo session cho project này (T-12-18). */
   problems: TeamConfigProblem[];
-  /** `project.yaml` ở commit cấu hình khác bản nhóm (badge ⓘ `teamConfigDiffers`, F12 R22). */
+  /** `.aidev/` ở commit cấu hình khác bản nhóm (badge ⓘ `teamConfigDiffers`, F12 R22; 02 §3.9). */
   localDiffers: boolean;
 }
 
@@ -68,13 +68,6 @@ function requiresOf(team: ProjectYaml | null, local: ProjectYaml | null, appVers
   };
 }
 
-/** Bản ở commit cấu hình khác bản nhóm (badge ⓘ F12 R22): hai commit khác nhau và nội dung `project.yaml` khác nhau. */
-function differs(teamDoc: ConfigDoc | null, localDoc: ConfigDoc | null): boolean {
-  if (teamDoc === null || localDoc === null || teamDoc.sha === localDoc.sha) return false;
-  const norm = (d: ConfigDoc) => (d.present ? JSON.stringify(d.data ?? null) : 'absent');
-  return norm(teamDoc) !== norm(localDoc);
-}
-
 /** Ref của bản nhóm: `origin/<base>` khi có remote và branch base; không thì không có bản nhóm. */
 export function teamRef(p: ConfigRefInput): string | null {
   return p.remote !== null && p.baseBranch !== null ? `origin/${p.baseBranch}` : null;
@@ -99,7 +92,11 @@ export async function readTeamConstraints(git: ConfigGitPort, project: TeamProje
   const { restrict, source } = mergeTeamRestrict(team ? teamRestrictFromYaml(team) : {}, local ? teamRestrictFromYaml(local) : {});
   const req = requiresOf(team, local, appVersion);
   const constraints = { requires: req.requires, restrict, source: { ...req.source, ...source }, teamConfigSha: teamDoc?.sha ?? null };
-  return { constraints, problems, localDiffers: differs(teamDoc, localDoc) };
+  // Hai commit khác nhau → so cả `.aidev/` (không chỉ `project.yaml`), cùng cách với workspace của session (F10).
+  const localDiffers = teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha && project.baseBranch !== null
+    ? await git.teamConfigDiffers(project.path, project.baseBranch, localDoc.sha)
+    : false;
+  return { constraints, problems, localDiffers };
 }
 
 /** Phần sức khoẻ project do `service-config` tính (F12 R22; `service-project` gộp vào `projects.health`). */
