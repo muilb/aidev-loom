@@ -73,6 +73,22 @@ function backlinkOk(gitDir: string, worktree: string): boolean {
 }
 
 /**
+ * File `commondir` của `gitDir` (đã realpath) trỏ đúng thư mục `.git` chung, đọc file không chạy git. Git đọc
+ * `commondir` cả khi ghim `--git-dir` và lấy config, refs, objects từ đó: agent ghi vào đó đường dẫn bản chép của `.git`
+ * chung (thêm `filter.*` vào config bản chép) thì vượt qua cả gitdir đã ghim lẫn phần so config. Gitdir worktree liên kết
+ * `<common>/worktrees/<tên>` phải trỏ về `<common>`; gitdir khác (submodule trong `modules/`) không được có `commondir`.
+ */
+export function commonDirOk(gitDir: string): boolean {
+  const file = path.join(gitDir, 'commondir');
+  const st = fs.lstatSync(file, { throwIfNoEntry: false });
+  const linked = path.basename(path.dirname(gitDir)) === 'worktrees';
+  if (!st) return !linked;
+  if (!linked || !st.isFile() || st.size > 4096) return false;
+  const target = realDir(path.resolve(gitDir, fs.readFileSync(file, 'utf8').trim()));
+  return target !== null && path.relative(target, path.dirname(path.dirname(gitDir))) === '';
+}
+
+/**
  * Gitdir mà git của repo chính đã tạo cho worktree liên kết `worktree` (`<common>/worktrees/<tên>`, có `gitdir` trỏ
  * ngược về cây). Đọc từ repo chính, không từ file `.git` trong cây; gọi lúc vừa tạo worktree, khi agent chưa chạy.
  */
@@ -102,6 +118,7 @@ interface TrustedTree {
  * - Mỗi submodule: thư mục thật trong worktree; file `.git` trỏ tới gitdir nằm trong `modules/` của gitdir cha (git tự
  *   tạo, ngoài worktree). Thư mục `.git` agent tự tạo (có thể đặt `core.fsmonitor`, filter… chạy chương trình) hay file
  *   `.git` trỏ sang checkout khác đều bị từ chối.
+ * - Mọi gitdir: file `commondir` (nếu có) phải trỏ đúng thư mục `.git` chung (`commonDirOk`).
  */
 async function trustedTrees(git: GitClient, worktree: string, gitDir: string | undefined, signal?: AbortSignalLike): Promise<TrustedTree[]> {
   const rootReal = realDir(worktree);
@@ -113,6 +130,7 @@ async function trustedTrees(git: GitClient, worktree: string, gitDir: string | u
   if (rootGit === null || path.relative(rootGit, pinned) !== '' || !backlinkOk(pinned, worktree)) {
     throw refuse(worktree, 'file .git không trỏ tới gitdir aidev đã tạo cho worktree này');
   }
+  if (!commonDirOk(pinned)) throw refuse(worktree, 'file commondir của gitdir đã ghim không trỏ về thư mục .git chung của repo');
   const trees: TrustedTree[] = [{ dir: worktree, git: pinGit(git, worktree, pinned) }];
   const collect = async (tree: TrustedTree, gitDirOf: string, depth: number): Promise<void> => {
     if (depth >= MAX_SUBMODULE_DEPTH) return;
@@ -124,6 +142,7 @@ async function trustedTrees(git: GitClient, worktree: string, gitDir: string | u
       if (subGit === null || modules === null || subGit === modules || !isInside(modules, subGit) || isInside(rootReal, subGit)) {
         throw refuse(sub, 'gitdir của submodule không nằm trong modules/ của repo cha');
       }
+      if (!commonDirOk(subGit)) throw refuse(sub, 'gitdir của submodule có file commondir trỏ sang thư mục .git khác');
       // `git status` của gốc vào submodule theo file `.git` + `core.worktree` của nó: kiểm git nhận đúng thư mục.
       await assertTopLevel(git, sub, subReal, signal);
       const subTree = { dir: sub, git: pinGit(git, sub, subGit) };

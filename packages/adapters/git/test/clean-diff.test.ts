@@ -169,6 +169,38 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
     expect(real).toContain('a.ts');
   });
 
+  it('agent đổi file commondir của gitdir đã ghim sang bản chép .git chung có filter → từ chối, chương trình không chạy', async () => {
+    const { repo, wt, gitDir } = await withSubmodule({ init: false });
+    const common = path.join(repo, '.git');
+    const copy = path.join(tmp('clean commondir '), 'common');
+    copyDir(common, copy);
+    const { marker, command } = markerScript(0);
+    await git.run(path.dirname(marker), ['config', '--file', path.join(copy, 'config'), 'filter.x.clean', command]);
+    write(wt, { '.gitattributes': '* filter=x\n', 'x.tmp': 'x' });
+    // Chạm file đã track (nội dung giữ nguyên) để git status phải băm lại qua filter.
+    const later = new Date(Date.now() + 5_000);
+    fs.utimesSync(path.join(wt, 'a.ts'), later, later);
+    fs.writeFileSync(path.join(gitDir, 'commondir'), `${copy.replace(/\\/g, '/')}\n`);
+    const err = await cleanError(wt, gitDir);
+    expect(fs.existsSync(marker)).toBe(false);
+    expect(err.reason).toBe('dirty_tree');
+    expect(err.message).toContain('commondir');
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
+  });
+
+  it('gitdir của submodule có file commondir (trỏ sang bản chép) → từ chối, không xoá gì', async () => {
+    const { wt, gitDir, subDir } = await withSubmodule();
+    const subGit = await git.out(subDir, ['rev-parse', '--absolute-git-dir']);
+    const copy = path.join(tmp('clean commondir sub '), 'common');
+    copyDir(subGit, copy);
+    fs.writeFileSync(path.join(subGit, 'commondir'), `${copy.replace(/\\/g, '/')}\n`);
+    write(subDir, { 'x.tmp': 'x' });
+    const err = await cleanError(wt, gitDir);
+    expect(err.reason).toBe('dirty_tree');
+    expect(err.message).toContain('commondir');
+    expect(fs.existsSync(path.join(subDir, 'x.tmp'))).toBe(true);
+  });
+
   it('thiếu gitDir đã ghim → từ chối, không xoá gì', async () => {
     const { wt } = await withSubmodule({ init: false });
     write(wt, { 'x.tmp': 'x' });
