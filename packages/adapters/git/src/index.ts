@@ -43,6 +43,10 @@ export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasO
 export type { BaseResolver, FetchCtx } from './fetch.ts';
 export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
+/** Biến xác thực git cần khi push / fetch (F10 R5): không có biến `GIT_*` chuyển hướng repo. */
+export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
+export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
+
 export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {
   runner?: ProcessRunner;
   /** Thư mục hook rỗng; mặc định tạo trong TEMP (app thật: trong AIDEV_HOME). */
@@ -71,7 +75,7 @@ export function createDefaultGit(o: DefaultGitOptions = {}): { git: GitClient; w
     gitPath: resolveGit(),
     emptyHooksDir: ensureEmptyHooksDir(o.emptyHooksDir),
     ...(o.extraConfig ? { extraConfig: o.extraConfig } : {}),
-    ...(o.passEnv ? { passEnv: o.passEnv } : {}),
+    passEnv: o.passEnv ?? GIT_AUTH_ENV,
   });
   return { git, workspace: createGitWorkspace({ ...o, git }) };
 }

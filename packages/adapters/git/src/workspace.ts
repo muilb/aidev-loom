@@ -2,14 +2,15 @@
 // Chưa phải hành vi F10/F08 đầy đủ (namespace branch, trailer, fetch, PR… ở Phase 2). ADR-006.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AbortSignalLike, GitWorkspacePort, ProcessResult, PushCheckedRequest, Workspace, WorktreeAddRequest } from '@aidev/contracts';
+import type { AbortSignalLike, GitWorkspacePort, ProcessResult, Workspace, WorktreeAddRequest } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { baseStatus } from './base-status.ts';
 import { branchName } from './branch.ts';
 import { createBaseResolver } from './fetch.ts';
 import { commitSession, type SessionCommitRequest } from './commit.ts';
-import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
-import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
+import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
+import { RepoMutex, withLockRetry } from './lock.ts';
+import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigSnapshot } from './config-guard.ts';
 
@@ -104,20 +105,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       return { path: canonicalPath(req.path), headSha, durationMs: Date.now() - started, gitDir };
     },
 
-    async commitAll(req) {
-      const sig = { signal: req.signal };
-      return locked(req.worktree, req.signal, async () => {
-        await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
-        await write(req.worktree, ['add', '-A'], sig);
-        // `add -A` có thể đã thêm gitlink mới (repo lồng agent tạo, gitlink agent gỡ khỏi index): kiểm lại trước `commit`.
-        await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
-        const diff = await git.run(req.worktree, ['diff', '--cached', '--quiet'], { ...sig, okCodes: [0, 1] });
-        if (diff.exitCode === 0) return { sha: null };
-        await write(req.worktree, ['commit', '-q', '--no-verify', '--no-gpg-sign', '-m', req.message], sig);
-        return { sha: await git.out(req.worktree, ['rev-parse', 'HEAD'], sig) };
-      });
-    },
-
+    commitAll: (req) => commitAll({ git, locked, write }, req),
     pushChecked: (req) => pushChecked({ git, locked, write }, req),
     cleanTree: (req) => cleanTree(git, req),
     captureConfig: (req) => captureGitConfig(git, req),
@@ -128,6 +116,24 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     commit: (req) => commitSession({ git, locked, write }, req),
     baseStatus: (req) => baseStatus(fetchCtx, bases, req),
   };
+}
+
+async function commitAll(
+  c: PushCtx,
+  req: { worktree: string; message: string; gitDir?: string; signal?: AbortSignalLike },
+): Promise<{ sha: string | null }> {
+  const { git, locked, write } = c;
+  const sig = { signal: req.signal };
+  return locked(req.worktree, req.signal, async () => {
+    await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
+    await write(req.worktree, ['add', '-A'], sig);
+    // `add -A` có thể đã thêm gitlink mới (repo lồng agent tạo, gitlink agent gỡ khỏi index): kiểm lại trước `commit`.
+    await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
+    const diff = await git.run(req.worktree, ['diff', '--cached', '--quiet'], { ...sig, okCodes: [0, 1] });
+    if (diff.exitCode === 0) return { sha: null };
+    await write(req.worktree, ['commit', '-q', '--no-verify', '--no-gpg-sign', '-m', req.message], sig);
+    return { sha: await git.out(req.worktree, ['rev-parse', 'HEAD'], sig) };
+  });
 }
 
 /**
@@ -163,44 +169,4 @@ async function undoWorktree(
   }
   // Chỉ xoá khi branch còn đúng ở `startSha` (vừa được `worktree add -b` tạo), không xoá ref có sẵn mà `rev-parse` đọc lỗi.
   if (!had.branchExisted) await quiet(() => write(req.repo, ['update-ref', '-d', `refs/heads/${req.branch}`, req.startSha]));
-}
-
-async function guard<T>(reason: 'lfs_push_failed' | 'push_rejected', fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (e) {
-    if (e instanceof GitCommandError && !isGitLockError(e)) throw new WorkspaceError(reason, e.message);
-    throw e;
-  }
-}
-
-interface Ctx {
-  git: GitClient;
-  locked: <T>(dir: string, signal: AbortSignalLike | undefined, fn: () => Promise<T>) => Promise<T>;
-  write: (cwd: string, args: readonly string[], opts?: GitRunOptions) => Promise<ProcessResult>;
-}
-
-async function pushChecked(c: Ctx, req: PushCheckedRequest): Promise<{ pushedSha: string }> {
-  const { git, locked, write } = c;
-  const sig = { signal: req.signal, timeoutMs: NETWORK_TIMEOUT_MS };
-  if (!SHA.test(req.checkedSha)) throw new WorkspaceError('head_mismatch', `checkedSha không hợp lệ: ${req.checkedSha}`);
-  await git.run(req.worktree, ['check-ref-format', `refs/heads/${req.branch}`]);
-  const head = await git.out(req.worktree, ['rev-parse', 'HEAD']);
-  if (head !== req.checkedSha) {
-    throw new WorkspaceError('head_mismatch', `HEAD ${head} khác checkedSha ${req.checkedSha} (INV-06) — không push`);
-  }
-  await locked(req.worktree, req.signal, async () => {
-    // LFS TRƯỚC ref: hook pre-push của LFS không chạy (core.hooksPath rỗng). Đẩy ref trước thì remote-tracking
-    // ref đã chứa commit → `git lfs push` coi object là "đã có" và im lặng bỏ qua (đo ở S6).
-    if (req.lfs) await guard('lfs_push_failed', () => write(req.worktree, ['lfs', 'push', req.remote, req.checkedSha], sig));
-    // Refspec tường minh sha:ref, không `+` (không bao giờ force), không hook.
-    const refspec = `${req.checkedSha}:refs/heads/${req.branch}`;
-    await guard('push_rejected', () => write(req.worktree, ['push', '--no-verify', '--porcelain', '--recurse-submodules=no', req.remote, refspec], sig));
-  });
-  const remote = await git.out(req.worktree, ['ls-remote', req.remote, `refs/heads/${req.branch}`], sig);
-  const remoteSha = remote.split(/\s+/)[0] ?? '';
-  if (remoteSha !== req.checkedSha) {
-    throw new WorkspaceError('remote_mismatch', `Remote ref ${remoteSha || '(không có)'} khác ${req.checkedSha} sau khi push`);
-  }
-  return { pushedSha: req.checkedSha };
 }
