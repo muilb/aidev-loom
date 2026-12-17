@@ -22,5 +22,9 @@ describe('adapters/git — commit gần nhất đổi file (F12 R2b, T-12-15)', 
     expect(await lastCommitOf(git, root, third, '.aidev/khong-co.yaml')).toBeNull();
     expect(await lastCommitOf(git, root, 'f'.repeat(40), '.aidev/checks.yaml')).toBeNull();
     expect(await lastCommitOf(git, root, '--all', '.aidev/checks.yaml')).toBeNull();
+    // Chỉ nhận sha đầy đủ: tên nhánh, HEAD hay sha rút gọn đều trả null (không để git tự giải ref).
+    expect(await lastCommitOf(git, root, 'HEAD', '.aidev/checks.yaml')).toBeNull();
+    expect(await lastCommitOf(git, root, third.slice(0, 12), '.aidev/checks.yaml')).toBeNull();
+    expect(await lastCommitOf(git, root, third.toUpperCase(), '.aidev/checks.yaml')).toBeNull();
   }, 60_000);
 });

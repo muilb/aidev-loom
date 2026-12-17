@@ -74,11 +74,16 @@ export async function registerProject(
   const meta: ProjectMeta = { ...base, currentCommandsHash: trust.commandsHash, currentCommands: trust.commands, configSha: trust.configSha };
 
   const row = services.events.transact((emit): ProjectRow => {
+    // Kiểm trùng lại trên bảng hiện tại: hai lần đăng ký cùng thư mục chạy song song (cùng chờ git) chỉ một lần thắng.
+    const current = store.findByPath(info.root);
+    if (current && current.meta.removedAt === null) {
+      throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: current.id, path: current.path } });
+    }
     // Đăng ký lại project đã gỡ (F12 R4): giữ id cũ để session cũ gắn lại đúng thư mục.
-    const r: ProjectRow = existing
-      ? { ...existing, name, path: info.root, meta }
+    const r: ProjectRow = current
+      ? { ...current, name, path: info.root, meta }
       : { id: newUlid(services.now()), name, path: info.root, createdAt: services.now(), meta };
-    if (existing) store.save(r);
+    if (current) store.save(r);
     else store.insert(r);
     emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: r.name, path: r.path, warnings } });
     return r;

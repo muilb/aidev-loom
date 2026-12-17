@@ -24,14 +24,18 @@ async function refreshReview(
 ): Promise<{ row: ProjectRow; files: string[] }> {
   if (!config) return { row, files: [] };
   const review = reviewOf(await config.read(row.path, configRef(row.meta)));
-  const next: ProjectRow = {
-    ...row,
-    meta: { ...row.meta, currentCommands: review.commands, currentCommandsHash: review.commandsHash, configSha: review.configSha },
-  };
-  const { diff } = retrust(row.id, row.meta, review);
-  services.events.transact((emit) => {
-    store.save(next);
+  // So và ghi trên dòng đọc lại trong transaction (sau `await`): chỉ đổi khoá tập lệnh hiện tại, giữ thay đổi xen giữa
+  // (cấu hình, tin cậy vừa cấp); `trust_required` tính theo tập đã tin cậy mới nhất.
+  const next = services.events.transact((emit): ProjectRow => {
+    const current = store.get(row.id) ?? row;
+    const { diff } = retrust(current.id, current.meta, review);
+    const patched = store.patch(current.id, () => ({
+      currentCommands: review.commands,
+      currentCommandsHash: review.commandsHash,
+      configSha: review.configSha,
+    }));
     if (diff) emit({ type: 'trust_required', actor: 'system', payload: diff });
+    return patched ?? current;
   });
   return { row: next, files: review.files };
 }
@@ -66,22 +70,21 @@ export async function grantTrust(
   commandsHash: string,
 ): Promise<Project> {
   const fresh = await refreshTrust(services, store, config, row);
-  // Hai hash phải khớp bản dev đã xem (`project.trustInfo`); lệch → `conflict`, không ghi đè (AC-12-38).
-  if (fresh.meta.currentCommandsHash !== commandsHash || fresh.meta.configSha !== configSha) {
-    throw new ApiFailure(
-      apiError('conflict', 'Tập lệnh đã đổi từ lúc xem — xem lại trước khi tin cậy', {
-        reason: 'commands_changed',
-        details: { commandsHash: fresh.meta.currentCommandsHash, configSha: fresh.meta.configSha },
-      }),
-    );
-  }
-  const next: ProjectRow = {
-    ...fresh,
-    meta: { ...fresh.meta, trustedCommandsHash: commandsHash, trustedCommands: fresh.meta.currentCommands },
-  };
-  services.events.transact((emit) => {
-    store.save(next);
-    emit({ type: 'trust_granted', actor: 'user', payload: { projectId: next.id, commandsHash, configSha: next.meta.configSha } });
+  const next = services.events.transact((emit): ProjectRow => {
+    // So và ghi trên dòng đọc lại: hai hash phải khớp bản dev đã xem (`project.trustInfo`); lệch → `conflict`,
+    // không ghi đè (AC-12-38). Chỉ ghi khoá tin cậy, giữ thay đổi xen giữa.
+    const cur = store.get(fresh.id) ?? fresh;
+    if (cur.meta.currentCommandsHash !== commandsHash || cur.meta.configSha !== configSha) {
+      throw new ApiFailure(
+        apiError('conflict', 'Tập lệnh đã đổi từ lúc xem — xem lại trước khi tin cậy', {
+          reason: 'commands_changed',
+          details: { commandsHash: cur.meta.currentCommandsHash, configSha: cur.meta.configSha },
+        }),
+      );
+    }
+    const patched = store.patch(cur.id, (c) => ({ trustedCommandsHash: commandsHash, trustedCommands: c.meta.currentCommands })) ?? cur;
+    emit({ type: 'trust_granted', actor: 'user', payload: { projectId: patched.id, commandsHash, configSha: patched.meta.configSha } });
+    return patched;
   });
   return toProject(next);
 }

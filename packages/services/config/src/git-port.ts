@@ -18,8 +18,20 @@ export interface ConfigReader {
   read(root: string, ref: string): Promise<ConfigSnapshot | null>;
 }
 
-/** `ConfigGitPort` (F12 R2b, T-12-15): đọc `.aidev/` + commit gần nhất đổi một file (`git log -1 <sha> -- <file>`). */
+/** Một file YAML ở một commit: `present: false` = commit có nhưng không có file; `data: undefined` = parse lỗi / quá lớn. */
+export interface ConfigDoc {
+  sha: string;
+  present: boolean;
+  data?: unknown;
+}
+
+/**
+ * `ConfigGitPort` (F12 R2b, R2c; T-12-15, T-12-16): đọc `.aidev/`, một file YAML ở một ref, và commit gần nhất đổi một file
+ * (`git log -1 <sha> -- <file>`).
+ */
 export interface ConfigGitPort extends ConfigReader {
   /** Commit gần nhất (tính từ `sha` trở về) đổi `file`, kể cả commit xoá file; không tìm được → null. */
   lastCommit(root: string, sha: string, file: string): Promise<TrustLastCommit | null>;
+  /** File `file` (đường dẫn `/` từ gốc repo) ở `ref`; `ref` không có → null. */
+  readDoc(root: string, ref: string, file: string): Promise<ConfigDoc | null>;
 }
