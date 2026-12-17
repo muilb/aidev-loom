@@ -45,6 +45,9 @@ export interface StubOptions {
   stepGateways?: KernelRuntime['stepGateways'];
   /** Thay step type `agent` của test (mặc định `TEST_AGENT_STEP`). */
   agentStep?: Parameters<typeof stepRegistry>[0][number];
+  /** Step type thêm (luồng Phase 2: `when`, `on_fail`, …). */
+  extraSteps?: Parameters<typeof stepRegistry>[0];
+  findings?: KernelRuntime['findings'];
 }
 
 /** Gateway giả: gọi tới là lỗi test (bước `agent` không dùng). */
@@ -82,10 +85,11 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
         Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
     },
     providers,
-    steps: stepRegistry([opts.agentStep ?? TEST_AGENT_STEP]),
+    steps: stepRegistry([opts.agentStep ?? TEST_AGENT_STEP, ...(opts.extraSteps ?? [])]),
     stepGateways: opts.stepGateways ?? (() => THROWING_GATEWAYS),
     settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
     onClose: (fn) => closers.push(fn),
+    ...(opts.findings ? { findings: opts.findings } : {}),
     ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
     ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
     close: () => {
