@@ -101,6 +101,24 @@ describe('engine-host: bản nhóm đọc bằng ref đầy đủ (F12 R2c, AC-1
     expect(errors.filter((e) => !String(e).includes('fetch'))).toEqual([]);
   });
 
+  it('review #261: chưa fetch lần nào, tag local tên main che branch main → commit cấu hình vẫn là refs/heads/main', async () => {
+    const { work, teamSha, freeSha } = cloneWithTeamFile();
+    // Remote không tới được → đăng ký không fetch được: commit cấu hình là branch local `main` (= bản nhóm lúc clone).
+    run(work, 'remote', 'set-url', 'origin', path.join(tempHome('aidev gone '), 'missing.git'));
+    run(work, 'tag', 'main', freeSha);
+    const { call, errors, reader } = boot();
+    expect((await reader.readDoc(work, 'main', FILE))?.sha).toBe(freeSha);
+
+    const res = await call('command', 'project.register', { path: work });
+    expect(res).toMatchObject({ ok: true, output: { project: { baseBranch: 'main', lastFetchAt: null }, trust: { configSha: teamSha } } });
+    const projectId = (res.output as { project: { id: string } }).project.id;
+    // Đọc nhầm tag (commit xoá file) thì `.aidev/` khác bản nhóm → nhãn ⓘ sai.
+    const health = await call('query', 'projects.health', { projectId });
+    expect(health).toMatchObject({ ok: true, output: { items: [{ health: { teamConfigDiffers: false } }] } });
+    expect(await call('command', 'project.update', { projectId, settings: LOOSEN })).toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'team_restricted' } });
+    expect(errors.filter((e) => !String(e).includes('fetch'))).toEqual([]);
+  });
+
   it.each(['main~1', 'main^', 'main@{1}', 'main..feature', '-x'])('review #261: base %s (biểu thức git, refs/remotes/origin/main~1 đọc ra commit cha chưa có ràng buộc) → từ chối invalid_branch_name, vẫn không nới được', async (baseBranch) => {
     const { work, teamSha } = cloneWithTeamFile();
     const { call, errors, reader } = boot();
