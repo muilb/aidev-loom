@@ -1,4 +1,6 @@
-import { APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, DEFAULT_DECISIONS_APP_SETTINGS, settingsView, TREE_BUDGET_CAP } from '@aidev/contracts';
+import {
+  APP_BUDGET_CAP, AppSettingsSchema, DEFAULT_CHAT_BUDGET, DEFAULT_DECISIONS_APP_SETTINGS, SESSION_BUDGET_HARD_CAP, settingsView, TREE_BUDGET_CAP,
+} from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
@@ -81,15 +83,18 @@ describe('service-settings — settings.update', () => {
     const out = await env.call('settings.update', { budget: { chat } });
     expect(out.budget).toEqual({ chat, session: APP_BUDGET_CAP, tree: TREE_BUDGET_CAP });
     expect((await env.call('settings.get', {})).budget.chat).toEqual(chat);
-    // Mặc định chat vượt trần session; trần session vượt trần app; trần cây nhỏ hơn trần một session.
+    // Mặc định chat vượt trần session; trần session vượt trần cứng; trần cây nhỏ hơn trần một session.
     const over = [
       { chat: { ...chat, turns: APP_BUDGET_CAP.turns + 1 } },
-      { session: { ...APP_BUDGET_CAP, tokens: APP_BUDGET_CAP.tokens + 1 } },
+      { session: { ...SESSION_BUDGET_HARD_CAP, tokens: SESSION_BUDGET_HARD_CAP.tokens + 1 } },
       { tree: { tokens: 1000, turns: 10 } },
     ];
     for (const budget of over) expect((await env.callError('settings.update', { budget })).code).toBe('invalid_input');
     expect((await env.call('settings.get', {})).budget.chat).toEqual(chat);
     expect(env.events).toEqual([]);
+    // Trần session nâng được tới trần cứng (02 §14.2).
+    const raised = await env.call('settings.update', { budget: { session: { ...SESSION_BUDGET_HARD_CAP } } });
+    expect(raised.budget.session).toEqual(SESSION_BUDGET_HARD_CAP);
   });
 
   it('ui.* lưu theo khoá, không đụng khoá khác của nhóm; không ghi event', async () => {
