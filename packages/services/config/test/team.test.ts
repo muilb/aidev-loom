@@ -92,7 +92,7 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
     expect((await readTeamConstraints(git, { ...project, lastFetchAt: null })).problems).toEqual([]);
   });
 
-  it('review #216: base đổi sang branch chưa có trên origin → áp bản nhóm origin/<fetchedBase>, không coi như không ràng buộc', async () => {
+  it('AC-12-26 / F12 R2c (review #216): base đổi sang branch chưa có trên origin → áp bản nhóm origin/<fetchedBase>, không coi như không ràng buộc', async () => {
     const git = fakeGit({ 'origin/main': { sha: TEAM, doc: doc({ decisions: 'deny' }) } });
     const moved = { ...project, baseBranch: 'feature', fetchedBase: 'main' };
     const r = await readTeamConstraints(git, moved);
@@ -103,6 +103,26 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
     const both = fakeGit({ 'origin/main': { sha: TEAM, doc: doc({ decisions: 'deny' }) }, 'origin/feature': { sha: LOCAL } });
     expect((await readTeamConstraints(both, moved)).constraints).toMatchObject({ restrict: {}, teamConfigSha: LOCAL });
     expect(both.reads).not.toContain('origin/main:.aidev/project.yaml');
+  });
+
+  it('AC-12-26 / F12 R2c (review #252): chưa fetch được lần nào, base là branch chỉ có ở local → áp bản nhóm origin/HEAD', async () => {
+    const deny = { sha: TEAM, doc: doc({ decisions: 'deny' }) };
+    const neverFetched = { ...project, baseBranch: 'feature', lastFetchAt: null, fetchedBase: null };
+    // Branch local `feature` xoá file: chỉ còn bản nhóm ở branch mặc định của remote.
+    const git = fakeGit({ 'origin/main': deny, 'origin/HEAD': deny, feature: { sha: LOCAL } });
+    const r = await readTeamConstraints(git, neverFetched);
+    expect(r.problems).toEqual([]);
+    expect(r.constraints).toMatchObject({ restrict: { decisions: 'deny' }, source: { decisions: 'team' }, teamConfigSha: TEAM });
+    expect(git.reads).toContain('origin/HEAD:.aidev/project.yaml');
+    // Đã fetch base cũ mà origin/<fetchedBase> cũng vắng → vẫn thử origin/HEAD sau cùng.
+    const gone = fakeGit({ 'origin/HEAD': deny, feature: { sha: LOCAL } });
+    const moved = await readTeamConstraints(gone, { ...project, baseBranch: 'feature', fetchedBase: 'old' });
+    expect(moved.constraints).toMatchObject({ restrict: { decisions: 'deny' }, teamConfigSha: TEAM });
+    expect(gone.reads.filter((x) => x.startsWith('origin/'))).toEqual(['origin/feature:.aidev/project.yaml', 'origin/feature:.aidev/project.yaml', 'origin/old:.aidev/project.yaml', 'origin/HEAD:.aidev/project.yaml']);
+    // origin/<base> có → không đọc origin/HEAD.
+    const own = fakeGit({ 'origin/HEAD': deny, 'origin/feature': { sha: LOCAL } });
+    expect((await readTeamConstraints(own, neverFetched)).constraints).toMatchObject({ restrict: {}, teamConfigSha: LOCAL });
+    expect(own.reads).not.toContain('origin/HEAD:.aidev/project.yaml');
   });
 
   it('không file nào → không ràng buộc', async () => {

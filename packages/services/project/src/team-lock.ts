@@ -60,7 +60,7 @@ export function assertTeamAllows(before: Lockable, after: Lockable, lock: TeamLo
   const keys = denied.length > 0 ? denied : lock.unreadable ? settingsConflicts(after, STRICTEST).filter(changed) : [];
   if (keys.length === 0) return;
   throw new ApiFailure(
-    apiError('invalid_input', reason === 'team_restricted' ? 'Ràng buộc nhóm không cho đặt giá trị này' : reason === 'team_ref_missing' ? 'Không còn bản nhóm (origin/<base>): fetch lại base' : 'Không đọc được ràng buộc nhóm (.aidev/project.yaml)', {
+    apiError('invalid_input', reason === 'team_restricted' ? 'Ràng buộc nhóm không cho đặt giá trị này' : reason === 'team_ref_missing' ? 'Không đọc được bản nhóm (origin/<base>): đổi base về branch có trên origin hoặc fetch lại base' : 'Không đọc được ràng buộc nhóm (.aidev/project.yaml)', {
       reason,
       fieldErrors: Object.fromEntries(keys.map((k) => [`settings.${k}`, reason])),
     }),

@@ -199,6 +199,7 @@ Một repo có thể có nhiều dev cùng làm, mỗi người một bản aide
   - Loại **ràng buộc** (`policy.yaml`, `guards.yaml`, `project.yaml`) áp **hợp** của bản nhóm và bản ở commit cấu hình: bản local chỉ **thêm** được, không bớt được quy tắc của nhóm. Mục tiêu là dev không vô tình (hay cố ý, trên máy mình) tắt quy tắc nhóm chỉ bằng cách sửa file trên branch của mình.
   - Loại **chức năng** (workflows, checks, roles, memory) theo commit cấu hình; UI hiện nhãn "cấu hình khác bản nhóm".
   - Không có remote → không có cấu hình nhóm; chỉ dùng commit cấu hình.
+  - `origin/<baseBranch>` vắng mà base chưa fetch được (đổi base sang branch chỉ có ở local, tên sai, hay chưa fetch lần nào) → bản nhóm loại ràng buộc lấy ở `origin/<base của lần fetch được gần nhất>`, vắng nữa thì `origin/HEAD` (branch mặc định của remote). Khi đó `teamConfigSha` là sha của bản dự phòng này, không phải của base hiện tại. Đã fetch được base mà `origin/<baseBranch>` mất → `team_ref_missing`, không nới được cài đặt bị ràng buộc (§12.1).
   - `teamConfigSha` được ghi vào snapshot (§3.10).
 - Thứ tự nạp workflow: `built-in` < `user` (`<AIDEV_HOME>/workflows/`) < `project` (`.aidev/workflows/`). Trùng `id` → nguồn sau ghi đè, UI hiển thị nhãn nguồn và cảnh báo ghi đè.
 - Kiểm soát trên máy dev bảo vệ **chính dev đó**; nhóm không dựa vào nó để tin một PR. Cổng của nhóm là CI + branch protection, có `aidev-cli verify` chạy lại policy trên PR (01 §6.5).
@@ -683,6 +684,7 @@ restrict:                         # chỉ SIẾT, không nới được gì
 ```
 - Là loại ràng buộc: áp hợp của bản nhóm và bản ở commit cấu hình (§3.9); dev không gỡ được trên máy mình.
 - Cài đặt app/project mâu thuẫn với ràng buộc → điều khiển tương ứng ở Settings bị khoá, nhãn "nhóm quy định" (F12 R2c). `resolveAgent` loại mục ngoài `providers` với lý do `team_restricted`.
+- Bản nhóm đọc theo §3.9, kể cả bản dự phòng khi `origin/<baseBranch>` vắng (`origin/<base đã fetch>`, `origin/HEAD`): đổi base sang branch chỉ có ở local, dù trong cùng lệnh hay tách lệnh, không gỡ được ràng buộc (AC-12-26).
 - Không có file → không có ràng buộc thêm.
 
 Thay đổi cấu hình **không** ảnh hưởng session đang chạy (snapshot). Cấu hình project trong repo chưa commit → cảnh báo khi tạo session.

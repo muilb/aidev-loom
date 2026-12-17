@@ -133,7 +133,7 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     expect(again).toMatchObject({ reason: 'team_ref_missing', fieldErrors: { 'settings.readScope': 'team_ref_missing' } });
   });
 
-  it('review #216: đổi base sang branch chưa có trên origin kèm nới cài đặt → vẫn theo bản nhóm origin/<base đã fetch>', async () => {
+  it('AC-12-26 / F12 R2c (review #216): đổi base sang branch chưa có trên origin kèm nới cài đặt → vẫn theo bản nhóm origin/<base đã fetch>', async () => {
     const { config, project } = await setup(true);
     config.docs.set('origin/main', yaml({ decisions: 'deny' }));
     const loosen = { decisions: { mode: 'on' as const } };
@@ -156,7 +156,7 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     expect(await settingsOf()).toMatchObject({ decisions: { mode: 'on' } });
   });
 
-  it('chưa fetch được lần nào: đổi base sang branch chưa có trên origin kèm nới → theo bản nhóm của base đang dùng', async () => {
+  it('AC-12-26 / F12 R2c (review #216): chưa fetch được lần nào, đổi base sang branch chưa có trên origin kèm nới → theo bản nhóm của base đang dùng', async () => {
     const { config, project } = await setup(false);
     config.docs.set('origin/main', yaml({ decisions: 'deny' }));
     const err = await env.callError('project.update', { projectId: project.id, baseBranch: 'feature', settings: { decisions: { mode: 'on' } } });
@@ -164,6 +164,28 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     // Base mới có trên origin thì base mới quyết định (như trước).
     config.docs.set('origin/release', yaml({}));
     await env.call('project.update', { projectId: project.id, baseBranch: 'release', settings: { decisions: { mode: 'on' } } });
+    expect(await settingsOf()).toMatchObject({ decisions: { mode: 'on' } });
+  });
+
+  it('AC-12-26 / F12 R2c (review #252): chưa fetch được lần nào, TÁCH lệnh đổi base rồi nới, branch local xoá file → vẫn theo bản nhóm origin/HEAD', async () => {
+    const { config, project } = await setup(false);
+    // Clone có origin/main (branch mặc định, origin/HEAD trỏ tới) cấm; branch local `feature` xoá file.
+    config.docs.set('origin/main', yaml({ decisions: 'deny' }));
+    config.docs.set('origin/HEAD', yaml({ decisions: 'deny' }));
+    config.docs.set('feature', { sha: 'b'.repeat(40), present: false });
+    const loosen = { decisions: { mode: 'on' as const } };
+    // 1) Đổi base riêng một lệnh.
+    await env.call('project.update', { projectId: project.id, baseBranch: 'feature' });
+    // 2) Lệnh sau nới → từ chối, không ghi.
+    const err = await env.callError('project.update', { projectId: project.id, settings: loosen });
+    expect(err).toMatchObject({ code: 'invalid_input', reason: 'team_restricted', fieldErrors: { 'settings.decisions.mode': 'team_restricted' } });
+    // 3) Đổi về main → main không mang giá trị trái nhóm.
+    await env.call('project.update', { projectId: project.id, baseBranch: 'main' });
+    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'main', settings: { decisions: { mode: 'off' } } });
+    // Remote không có origin/HEAD (hay bản nhóm nào) → như trước: không có bản nhóm thì không khoá.
+    config.docs.delete('origin/HEAD');
+    config.docs.delete('origin/main');
+    await env.call('project.update', { projectId: project.id, baseBranch: 'feature', settings: loosen });
     expect(await settingsOf()).toMatchObject({ decisions: { mode: 'on' } });
   });
 
