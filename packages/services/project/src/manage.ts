@@ -5,7 +5,7 @@ import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
-import { healthOf, type ProjectRow, type ProjectStore, toProject, trustOf, withBaseBranch } from './store.ts';
+import { healthOf, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
 import { type TeamLock, assertTeamAllows } from './team-lock.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
@@ -84,8 +84,7 @@ async function freshIdentity(repo: RepoInspector | undefined, row: ProjectRow): 
 async function freshConfigHealth(deps: HealthDeps, row: ProjectRow): Promise<ConfigHealth | null> {
   if (!deps.config) return row.meta.configHealth;
   try {
-    const { path, meta } = row;
-    return configHealthOf(await readTeamConstraints(deps.config, { path, remote: meta.remote, baseBranch: meta.baseBranch, lastFetchAt: meta.lastFetchAt }, deps.appVersion));
+    return configHealthOf(await readTeamConstraints(deps.config, teamRefOf(row), deps.appVersion));
   } catch {
     return row.meta.configHealth;
   }

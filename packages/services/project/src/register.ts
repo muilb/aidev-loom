@@ -63,6 +63,7 @@ export async function registerProject(
     remote: redactRemote(info.remote),
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
+    fetchedBase: lastFetchAt !== null ? info.remoteDefaultBranch : null,
     identity: info.identity,
     trustedCommandsHash: null,
     currentCommandsHash: null,

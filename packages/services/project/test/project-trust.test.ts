@@ -278,4 +278,22 @@ describe('service-project — project.trustInfo (F12 R2, R2b)', () => {
     expect(repo.fetches).toHaveLength(fetchesBefore);
     expect(await env.callError('project.trustInfo', { projectId: '01HZZZZZZZZZZZZZZZZZZZZZZZ' })).toMatchObject({ code: 'not_found' });
   });
+
+  it('đổi base sau khi đã tin cậy: vẫn đọc tập lệnh ở origin/<base mới> (không ở branch local), không thành cần tin cậy lại', async () => {
+    const { config } = setup();
+    config.set('origin/release', 'a'.repeat(40), { unit: { run: 'pnpm test', setup: 'pnpm i' } }, [{ name: 'no-rm', run: ['node', 'g.js', 'a b'] }]);
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    await env.call('project.trust', { projectId: id, configSha: out.trust.configSha, commandsHash: out.trust.commandsHash });
+    const n = env.events.length;
+    await env.call('project.update', { projectId: id, baseBranch: 'release' });
+    const info = await env.call('project.trustInfo', { projectId: id });
+    expect(config.reads.at(-1)).toBe('origin/release');
+    expect(info.state).toBe('trusted');
+    expect(info.commands).toHaveLength(3);
+    expect(env.events.slice(n).map((e) => e.type)).not.toContain('trust_required');
+    const listed = (await env.call('projects.list', {})).items[0]?.project;
+    // Base mới chưa fetch → badge "base có thể cũ"; tin cậy không đổi.
+    expect(listed).toMatchObject({ baseBranch: 'release', trust: { state: 'trusted' }, health: { trustRequired: false, fetchStale: true } });
+  });
 });

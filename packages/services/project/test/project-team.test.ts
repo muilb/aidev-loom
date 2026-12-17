@@ -118,9 +118,16 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     expect(err).toMatchObject({ code: 'invalid_input', reason: 'team_ref_missing', fieldErrors: { 'settings.decisions.mode': 'team_ref_missing' } });
     expect((await env.call('projects.health', { projectId: project.id })).items[0]?.health).toMatchObject({ fetchStale: true, requiresUpdate: false });
 
-    // `lastFetchAt` là của base cũ: đổi base đặt lại, nên branch chỉ có ở local không bị coi là ref nhóm mất.
+    // Lần fetch là của base cũ (`fetchedBase` khác base): branch chỉ có ở local không bị coi là ref nhóm mất; badge base cũ
+    // vẫn bật tới khi fetch base mới.
     await env.call('project.update', { projectId: project.id, baseBranch: 'feature', settings: loosen });
-    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'feature', lastFetchAt: null, settings: loosen });
+    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'feature', settings: loosen, health: { fetchStale: true } });
+    expect((await env.call('projects.health', { projectId: project.id })).items[0]?.health).toMatchObject({ fetchStale: true });
+
+    // Fetch được base mới mà `origin/feature` vẫn không có → lúc này mới là ref nhóm mất.
+    await env.call('project.fetch', { projectId: project.id });
+    const again = await env.callError('project.update', { projectId: project.id, settings: { readScope: 'unrestricted' } });
+    expect(again).toMatchObject({ reason: 'team_ref_missing', fieldErrors: { 'settings.readScope': 'team_ref_missing' } });
   });
 
   it('R2c chọn provider: restrict.providers [claude] → ghi đè chuỗi có codex bị từ chối theo vai trò; claude / bỏ ghi đè được', async () => {

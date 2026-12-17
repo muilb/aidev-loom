@@ -71,7 +71,7 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     const identity = await repo.identity(row.path);
     // Chỉ ghi khoá của fetch lên dòng đọc lại trong transaction: `project.update` chạy xen giữa không bị ghi đè.
     const lastFetchAt = services.now();
-    const next = services.db.tx(() => store.patch(row.id, () => ({ lastFetchAt, fetchFailedAt: null, identity }))) ?? row;
+    const next = services.db.tx(() => store.patch(row.id, () => ({ lastFetchAt, fetchedBase: row.meta.baseBranch, fetchFailedAt: null, identity }))) ?? row;
     return toProject(await refreshTrust(services, store, deps.config, next));
   }
 

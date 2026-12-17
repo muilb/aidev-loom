@@ -16,6 +16,11 @@ const SCHEMA_RE = /^aidev\/project@(\d+)$/;
 /** Project cần cho việc đọc ràng buộc (engine-host lấy từ `service-project`). */
 export interface TeamProjectRef extends ConfigRefInput {
   path: string;
+  /**
+   * Branch base của lần fetch được gần nhất. Khác `baseBranch` (đổi base mà chưa fetch) → `origin/<base>` vắng không bị
+   * báo `team_ref_missing`. Vắng (người gọi không biết) → coi như `lastFetchAt` là của base hiện tại.
+   */
+  fetchedBase?: string | null;
 }
 
 export interface TeamConfigProblem {
@@ -94,7 +99,8 @@ export async function readTeamConstraints(
     git.readDoc(project.path, lRef, PROJECT_YAML),
   ]);
   // Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: báo lỗi, không coi như rỗng.
-  if (tRef !== null && project.lastFetchAt !== null && teamDoc === null) {
+  const baseFetched = project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch);
+  if (tRef !== null && baseFetched && teamDoc === null) {
     problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được ${tRef}` });
   }
   const team = parseSide(teamDoc, 'team', problems);
