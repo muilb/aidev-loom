@@ -102,12 +102,19 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     expect(events(id, 'loop_iteration')).toEqual([{ iteration: 2, cause: 'goto', fromStep: 'test', toStep: 'code', count: 1, max: 3 }]);
   });
 
-  it('INV-18: hết max_attempts → stop: bước đích chạy đúng max_attempts lần, session failed step_failed', async () => {
-    const id = await run(workflow(LOOP), { results: { test: [failed('step_failed'), failed('step_failed'), failed('step_failed')] } });
+  it('INV-18: max_attempts không tính lần chạy đầu: trượt đúng max_attempts lần vẫn goto, lần trượt kế tiếp mới stop', async () => {
+    // Biên: 3 lần trượt (max_attempts 3) → 3 lần goto, lần chạy thứ 4 qua → succeeded.
+    const ok = await run(workflow(LOOP), { results: { test: [failed('step_failed'), failed('step_failed'), failed('step_failed')] } });
+    expect(h?.row(ok).state).toBe('succeeded');
+    expect(stepRuns(ok).filter((r) => r.stepId === 'code')).toHaveLength(4);
+    expect(counters(ok)).toEqual([{ f: 'test', t: 'code', count: 3 }]);
+    expect(events(ok, 'loop_iteration').map((e) => [e.count, e.max])).toEqual([[1, 3], [2, 3], [3, 3]]);
+    // Trượt lần thứ 4 → hết lượt → xử lý như stop, bộ đếm không tăng thêm.
+    const id = await run(workflow(LOOP), { results: { test: Array.from({ length: 4 }, () => failed('step_failed')) } });
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'step_failed' });
-    expect(stepRuns(id).filter((r) => r.stepId === 'code')).toHaveLength(3);
-    expect(counters(id)).toEqual([{ f: 'test', t: 'code', count: 2 }]);
-    expect(events(id, 'loop_iteration').map((e) => e.count)).toEqual([1, 2]);
+    expect(stepRuns(id).filter((r) => r.stepId === 'code')).toHaveLength(4);
+    expect(counters(id)).toEqual([{ f: 'test', t: 'code', count: 3 }]);
+    expect(events(id, 'loop_iteration').map((e) => e.count)).toEqual([1, 2, 3]);
   });
 
   it('lỗi môi trường / hệ thống không goto, không tăng bộ đếm (AC-08-04)', async () => {
