@@ -86,6 +86,9 @@ export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<strin
     'core.hooksPath': emptyHooksDir,
     // Cây do agent ghi có thể mang config chạy chương trình qua fsmonitor; không bao giờ dùng (T-08-04, review #225).
     'core.fsmonitor': 'false',
+    // `git replace` (agent chạy được) đổi nội dung mọi lần đọc object: commit bản nhóm đọc ra cây của commit khác, không
+    // còn ràng buộc. Engine luôn đọc object thật (review #261 follow-up).
+    'core.useReplaceRefs': 'false',
   };
   return Object.entries(pairs).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
 }

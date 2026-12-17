@@ -32,14 +32,31 @@ export async function hasOrigin(git: GitClient, repo: string): Promise<boolean> 
   return r.exitCode === 0 && r.stdout.trim() !== '';
 }
 
-/** sha commit của `ref`, không có → null. */
+/**
+ * sha commit của `ref`, không có → null. Ref đầy đủ (`refs/…`) đọc **đúng tên** bằng `show-ref --verify`, không qua
+ * DWIM của `rev-parse`: thiếu `refs/remotes/origin/<b>` thì `rev-parse` lại tìm `refs/heads/refs/remotes/origin/<b>`
+ * hay tag cùng tên, tức branch / tag local agent tạo được trỏ tới commit không có ràng buộc nhóm (review #261 follow-up).
+ * Symref dưới `refs/remotes/<r>/` (vd `origin/HEAD`) phải trỏ vào cùng `refs/remotes/<r>/`, không sang branch local.
+ */
 export async function commitOf(git: GitClient, repo: string, ref: string): Promise<string | null> {
   if (ref.startsWith('-')) return null;
-  const r = await git.run(repo, ['rev-parse', '--verify', '-q', `${ref}^{commit}`], { okCodes: [0, 1, 128] });
+  let spec = ref;
+  if (ref.startsWith('refs/')) {
+    const remote = /^refs\/remotes\/[^/]+\//.exec(ref)?.[0];
+    if (remote !== undefined) {
+      const sym = await git.run(repo, ['symbolic-ref', '-q', ref], { okCodes: [0, 1, 128] });
+      if (sym.exitCode === 0 && !sym.stdout.trim().startsWith(remote)) return null;
+    }
+    const exact = await git.run(repo, ['show-ref', '--verify', '--hash', ref], { okCodes: [0, 1, 128] });
+    const hash = exact.exitCode === 0 ? exact.stdout.trim() : '';
+    if (!/^[0-9a-f]{40,64}$/.test(hash)) return null;
+    spec = hash;
+  }
+  const r = await git.run(repo, ['rev-parse', '--verify', '-q', `${spec}^{commit}`], { okCodes: [0, 1, 128] });
   return r.exitCode === 0 ? r.stdout.trim() : null;
 }
 
-async function checkBranch(git: GitClient, repo: string, branch: string): Promise<void> {
+export async function checkBranch(git: GitClient, repo: string, branch: string): Promise<void> {
   const r = await git.run(repo, ['check-ref-format', `refs/heads/${branch}`], { okCodes: [0, 1] });
   if (branch.startsWith('-') || r.exitCode !== 0) throw new WorkspaceError('git_failed', `Tên branch base không hợp lệ: ${branch}`);
 }
