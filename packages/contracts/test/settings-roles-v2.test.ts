@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_BUDGET_CAP,
+  SESSION_BUDGET_HARD_CAP,
   AppSettingsSchema,
   BUILTIN_SENSITIVE_PATTERNS,
   DEFAULT_POLICY,
@@ -46,6 +47,19 @@ describe('T-12-46 budget (F12 R9)', () => {
     expect(ok({ session: { ...APP_BUDGET_CAP, minutes: APP_BUDGET_CAP.minutes + 1 } })).toBe(false);
     expect(ok({ tree: { tokens: TREE_BUDGET_CAP.tokens + 1, turns: 10 } })).toBe(false);
     expect(ok({ tree: { tokens: APP_BUDGET_CAP.tokens - 1, turns: APP_BUDGET_CAP.turns } })).toBe(false);
+  });
+
+  it('trần session nâng được tới trần cứng 10 000 000 token / 240 phút / 200 lượt (02 §14.2, Owner chốt 2026-12-16)', () => {
+    const ok = (b: object) => BudgetSettingsSchema.safeParse({ ...defaultBudget, ...b }).success;
+    expect(SESSION_BUDGET_HARD_CAP).toEqual({ tokens: 10_000_000, turns: 200, minutes: 240 });
+    expect(ok({ session: { ...SESSION_BUDGET_HARD_CAP } })).toBe(true);
+    expect(ok({ session: { ...SESSION_BUDGET_HARD_CAP, tokens: SESSION_BUDGET_HARD_CAP.tokens + 1 } })).toBe(false);
+    expect(ok({ session: { ...SESSION_BUDGET_HARD_CAP, turns: SESSION_BUDGET_HARD_CAP.turns + 1 } })).toBe(false);
+    expect(ok({ session: { ...SESSION_BUDGET_HARD_CAP, minutes: SESSION_BUDGET_HARD_CAP.minutes + 1 } })).toBe(false);
+    // mặc định chat được nâng theo trần session mới
+    expect(ok({ session: { ...SESSION_BUDGET_HARD_CAP }, chat: { tokens: 5_000_000, turns: 40, minutes: null } })).toBe(true);
+    // trần cây vẫn không nhỏ hơn trần session
+    expect(ok({ session: { ...SESSION_BUDGET_HARD_CAP }, tree: { tokens: 9_000_000, turns: 2_000 } })).toBe(false);
   });
 
   it('settings.update nhận budget theo từng mục (thay nguyên mục); mục thiếu trường hay key lạ bị từ chối', () => {
