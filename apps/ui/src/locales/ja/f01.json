@@ -32,7 +32,8 @@
     "childNeedsYou": "要対応の子セッションがあります",
     "projectSettings": "プロジェクト {{name}} の設定",
     "newSessionIn": "{{name}} で新しいセッション",
-    "resumable": "再開できます"
+    "resumable": "再開できます",
+    "healthBadge": "{{reasons}}。{{name}} をプロジェクト画面で開く"
   },
   "actionFailed": "実行できませんでした（{{code}}）。",
   "menu": {
