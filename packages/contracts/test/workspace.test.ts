@@ -31,7 +31,7 @@ const info = {
   lfs: false,
   submodules: false,
   gitDir: 'C:\\repo\\.git\\worktrees\\01J0000000000000000000000A',
-  gitConfig: { worktree: 'C:\\Users\\dev\\.aidev\\worktrees\\01J0000000000000000000000A', files: [], modulesDirs: [] },
+  gitConfig: { worktree: 'C:\\Users\\dev\\.aidev\\worktrees\\01J0000000000000000000000A', salt: '0'.repeat(32), files: [], modulesDirs: [] },
 };
 
 describe('`sessions.workspace_json` (F10 §6)', () => {

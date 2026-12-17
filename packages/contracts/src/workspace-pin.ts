@@ -22,8 +22,11 @@ type Req<K extends keyof GitWorkspacePort> = GitWorkspacePort[K] extends (req: i
  * Port mà lõi dùng cho worktree session (T-10-08): như `GitWorkspacePort`, nhưng mọi thao tác trên worktree nhận
  * `gitDir` đã ghim, và có hai thao tác chặn cấu hình. `headSha(worktree)` thừa kế từ S6 không ghim, lõi dùng `readHead`.
  *
- * Thứ tự lõi gọi: `addWorktree` → (submodule / sparse) → `captureConfig` → lưu `gitDir` + ảnh chụp vào workspace_json →
- * mỗi bước agent xong và cây process của agent đã dừng → `enforceConfig` → các lệnh git khác (`cleanTree`, `commit`…).
+ * Thứ tự lõi gọi cho một session: `addWorktree` → (submodule) → lưu `gitDir` vào workspace_json → với mỗi bước agent:
+ * `captureConfig` ngay trước bước, lưu ảnh chụp → bước chạy → cây process của agent đã dừng → `enforceConfig` → các
+ * lệnh git khác (`cleanTree`, `commit`…). Chụp lại trước mỗi bước để thay đổi do dev làm giữa các bước (vd
+ * `gh auth setup-git` ghi config toàn cục) không bị coi là của agent. Nhiều session cùng repo dùng chung config repo
+ * và config toàn cục: cách lõi phối hợp (ảnh chụp theo repo, báo cho session nào) do T-10-08 quyết.
  */
 export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   /** Như S6, kèm `gitDir`: entry trong `<common>/worktrees/` có `gitdir` trỏ ngược đúng `<path>/.git`. */
@@ -37,11 +40,12 @@ export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   baseStatus(req: Req<'baseStatus'> & { gitDir: string }): ReturnType<GitWorkspacePort['baseStatus']>;
   /** `gh` đọc remote qua git trong worktree: chạy với `GIT_DIR` / `GIT_WORK_TREE` của `gitDir`. */
   createPr(req: Req<'createPr'> & { gitDir: string }): ReturnType<GitWorkspacePort['createPr']>;
-  /** Chụp khoá cấu hình nguy hiểm, gọi trước khi agent chạy bước đầu. */
+  /** Chụp khoá cấu hình nguy hiểm ngay trước mỗi bước agent; giá trị dễ chứa bí mật chỉ lưu băm. */
   captureConfig(req: PinnedWorktree & { signal?: AbortSignalLike }): Promise<GitConfigSnapshot>;
   /**
-   * So với ảnh chụp; có khoá bị thêm / đổi / xoá → khôi phục đúng các khoá đó rồi ném lỗi `git_config_changed` (bước
-   * dừng, kể cả khi đã khôi phục). Không khôi phục được (file bị ghi hỏng) → vẫn `git_config_changed`, thông báo nói rõ.
+   * Kiểm `commondir` của gitdir đã ghim, rồi so với ảnh chụp. Có khoá bị thêm / đổi / xoá → ném lỗi `git_config_changed`
+   * (bước dừng). Trước khi ném: gỡ khoá agent thêm, đặt lại giá trị nguyên văn của khoá thường. Khoá chỉ có băm bị đổi
+   * hay xoá, hoặc file có lúc chụp mà nay git không đọc được → không khôi phục, thông báo nói rõ để dev tự sửa.
    */
   enforceConfig(req: { snapshot: GitConfigSnapshot; signal?: AbortSignalLike }): Promise<void>;
 }

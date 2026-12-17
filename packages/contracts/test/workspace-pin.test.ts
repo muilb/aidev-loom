@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GIT_CONFIG_SNAPSHOT_LIMITS,
   GitConfigSnapshotSchema,
+  isSecretGitConfigKey,
   WorkspaceInfoSchema,
   type GitWorkspacePort,
   type PinnedGitWorkspacePort,
@@ -10,10 +11,12 @@ import {
 } from '../src/index.ts';
 
 const WT = 'C:\\Users\\dev\\.aidev\\worktrees\\01J0000000000000000000000A';
+const H = 'b'.repeat(64);
 const snap = {
   worktree: WT,
+  salt: '0123456789abcdef0123456789abcdef',
   files: [
-    { path: 'C:\\repo\\.git\\config', exists: true, entries: { 'filter.lfs.process': ['git-lfs filter-process'], 'credential.helper': ['manager'] } },
+    { path: 'C:\\repo\\.git\\config', exists: true, entries: { 'filter.lfs.process': ['git-lfs filter-process'], 'credential.helper': [{ sha256: H }] } },
     { path: 'C:\\repo\\.git\\config.worktree', exists: false, entries: {} },
   ],
   modulesDirs: ['C:\\repo\\.git\\worktrees\\01J0000000000000000000000A\\modules'],
@@ -37,6 +40,25 @@ describe('ảnh chụp cấu hình git (`GitConfigSnapshotSchema`)', () => {
     expect(GitConfigSnapshotSchema.parse(multi).files[0]?.entries['include.path']).toEqual(['a.inc', 'b.inc']);
   });
 
+  it('giá trị băm: đúng 64 ký tự hex thường; không có muối hay muối sai dạng → lỗi', () => {
+    const withHash = (v: unknown) => ({ ...snap, files: [{ path: 'C:\\g', exists: true, entries: { 'remote.origin.url': [v] } }] });
+    expect(GitConfigSnapshotSchema.safeParse(withHash({ sha256: H })).success).toBe(true);
+    expect(GitConfigSnapshotSchema.safeParse(withHash({ sha256: 'B'.repeat(64) })).success).toBe(false);
+    expect(GitConfigSnapshotSchema.safeParse(withHash({ sha256: H, raw: 'x' })).success).toBe(false);
+    const { salt: _s, ...noSalt } = snap;
+    expect(GitConfigSnapshotSchema.safeParse(noSalt).success).toBe(false);
+    expect(GitConfigSnapshotSchema.safeParse({ ...snap, salt: 'xyz' }).success).toBe(false);
+  });
+
+  it('khoá dễ chứa bí mật (`isSecretGitConfigKey`)', () => {
+    for (const k of ['remote.origin.url', 'remote.up.pushurl', 'remote.origin.proxy', 'submodule.lib.url', 'url.https://t@h/.insteadof', 'url.x.pushinsteadof', 'http.extraheader', 'http.https://h/.extraheader', 'http.proxy', 'credential.helper', 'credential.https://h.username']) {
+      expect(isSecretGitConfigKey(k), k).toBe(true);
+    }
+    for (const k of ['filter.lfs.clean', 'core.sshcommand', 'include.path', 'remote.origin.fetch', 'http.sslverify', 'core.hookspath']) {
+      expect(isSecretGitConfigKey(k), k).toBe(false);
+    }
+  });
+
   it('trường lạ, khoá không có giá trị, quá trần → lỗi', () => {
     expect(GitConfigSnapshotSchema.safeParse({ ...snap, raw: 'x' }).success).toBe(false);
     expect(GitConfigSnapshotSchema.safeParse({ ...snap, files: [{ path: 'C:\\g', exists: true, entries: { 'core.pager': [] } }] }).success).toBe(false);
@@ -47,13 +69,12 @@ describe('ảnh chụp cấu hình git (`GitConfigSnapshotSchema`)', () => {
 });
 
 describe('`sessions.workspace_json` giữ gitdir đã ghim và ảnh chụp', () => {
-  it('bắt buộc `gitDir` và `gitConfig`', () => {
+  it('nhận `gitDir` và `gitConfig`; workspace của session cũ (thiếu cả hai) vẫn đọc được', () => {
     expect(WorkspaceInfoSchema.safeParse(info).success).toBe(true);
-    const { gitDir: _d, ...noDir } = info;
-    const { gitConfig: _c, ...noCfg } = info;
-    expect(WorkspaceInfoSchema.safeParse(noDir).success).toBe(false);
-    expect(WorkspaceInfoSchema.safeParse(noCfg).success).toBe(false);
+    const { gitDir: _d, gitConfig: _c, ...old } = info;
+    expect(WorkspaceInfoSchema.safeParse(old).success).toBe(true);
     expect(WorkspaceInfoSchema.safeParse({ ...info, gitDir: '' }).success).toBe(false);
+    expect(WorkspaceInfoSchema.safeParse({ ...info, gitConfig: { ...snap, raw: 'x' } }).success).toBe(false);
   });
 });
 
