@@ -34,7 +34,7 @@ export { branchName, resolveNamespace, sessionSlug, slugify } from './branch.ts'
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
-export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, compareTeamConfig, listFilesAt, readConfigTree, readFileAt } from './config-read.ts';
+export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, compareTeamConfig, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
