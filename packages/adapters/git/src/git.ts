@@ -56,6 +56,8 @@ export interface GitRunOptions {
   maxOutputBytes?: number;
   /** Ghi vào stdin của git rồi đóng (ví dụ `check-ignore --stdin`). */
   stdin?: string;
+  /** Biến env đặt cho lệnh này (vd `GIT_INDEX_FILE` của index tạm khi `cleanTree` so cây với HEAD). */
+  env?: Readonly<Record<string, string>>;
 }
 
 export interface GitClient {
@@ -105,6 +107,7 @@ export function createGitClient(o: GitClientOptions): GitClient {
       signal: opts.signal,
       maxOutputBytes: opts.maxOutputBytes,
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
+      ...(opts.env !== undefined ? { setEnv: opts.env } : {}),
       passEnv: o.passEnv,
     });
     const ok = opts.okCodes ?? [0];
