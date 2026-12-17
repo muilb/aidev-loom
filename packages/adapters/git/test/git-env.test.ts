@@ -19,13 +19,13 @@ function recorder(): { runner: ProcessRunner; calls: ProcessRunRequest[] } {
 }
 
 describe('createGitClient: env theo lệnh', () => {
-  it('gitSubcommand bỏ qua -c / -C và option dạng --x=', () => {
+  it('F10 R2: gitSubcommand bỏ qua -c / -C và option dạng --x=', () => {
     expect(gitSubcommand(['-c', 'a=b', '--git-dir=/g', '--work-tree=/w', 'status', '-z'])).toBe('status');
     expect(gitSubcommand(['-C', 'push', 'fetch'])).toBe('fetch');
     expect(gitSubcommand(['--version'])).toBeUndefined();
   });
 
-  it('networkPassEnv chỉ cho lệnh ra mạng; passEnv cho mọi lệnh', async () => {
+  it('AC-10-03, AC-10-17 (một phần: xác thực cho push / LFS): networkPassEnv chỉ cho lệnh ra mạng; passEnv cho mọi lệnh', async () => {
     const { runner, calls } = recorder();
     const git = createGitClient({ runner, gitPath: 'C:\\git.exe', emptyHooksDir: 'C:\\h', passEnv: ['GIT_CONFIG_GLOBAL'], networkPassEnv: ['SSH_AUTH_SOCK'] });
     const pinned = pinGit(git, 'C:\\wt', 'C:\\gd');
@@ -40,7 +40,7 @@ describe('createGitClient: env theo lệnh', () => {
     expect(env).toEqual([all, all, all, net, net, net, net, all, net]);
   });
 
-  it('không có biến nào → không đặt passEnv', async () => {
+  it('F10 R2: không có biến nào → không đặt passEnv', async () => {
     const { runner, calls } = recorder();
     const git = createGitClient({ runner, gitPath: 'C:\\git.exe', emptyHooksDir: 'C:\\h', networkPassEnv: ['GIT_ASKPASS'] });
     await git.run('C:\\r', ['status']);

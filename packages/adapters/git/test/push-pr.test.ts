@@ -103,7 +103,7 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
     expect(await createGitWorkspace({ git: t.git, gh: broken }).createPr({ ...req, baseBranch: 'main' })).toEqual({ kind: 'local' });
   }, 120_000);
 
-  it('chạy lại khi PR đã mở → trả link PR có sẵn; bỏ PR từ fork, PR đã đóng, branch khác', async () => {
+  it('F10 R6: chạy lại khi PR đã mở → trả link PR có sẵn; bỏ PR từ fork, PR đã đóng, branch khác', async () => {
     const t = await setup();
     const req = { worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'main', title: 't', body };
     const run = async (prs: { headRefName: string; state: string; isCrossRepository?: boolean; url?: string }[]) => {
@@ -127,7 +127,7 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
     }
   }, 120_000);
 
-  it('link compare từ URL remote (https, ssh, có thông tin đăng nhập), không suy được → null', () => {
+  it('F10 R6: link compare từ URL remote (https, ssh, có thông tin đăng nhập), không suy được → null', () => {
     expect(webUrlOf('https://github.com/acme/app.git')).toBe('https://github.com/acme/app');
     expect(webUrlOf('https://user:tok@github.com/acme/app')).toBe('https://github.com/acme/app');
     expect(webUrlOf('git@github.com:acme/app.git')).toBe('https://github.com/acme/app');

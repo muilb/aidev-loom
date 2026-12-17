@@ -7,6 +7,7 @@ import {
 import { failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
 import { registerStepsViewHandlers } from './steps.ts';
+import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
 interface Row {
@@ -197,6 +198,8 @@ export interface SessionPort {
 export interface TreeViewDeps {
   /** Vắng = chưa nối module session → `rename / pin / archive` không được đăng ký (`unsupported` `not_implemented`). */
   sessions?: SessionPort;
+  /** Port diff + glob của policy (T-03-12 nối). Vắng → `session.diff` không được đăng ký (`unsupported` `not_implemented`). */
+  diff?: DiffViewDeps;
 }
 
 const ACTIVE: readonly SessionState[] = ['queued', 'running', 'waiting', 'paused'];
@@ -213,6 +216,7 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   router.handle('session.tree', (input) => sessionTree(services, input));
   // Dải bước màn session (F03 R2, T-03-09): đăng ký cùng read model session, engine-host không phải nối thêm.
   registerStepsViewHandlers(router);
+  if (deps.diff) registerDiffViewHandlers(router, deps.diff);
   // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
   // engine-host đang kiểm cho `session.rename`).
   const p = deps.sessions;
