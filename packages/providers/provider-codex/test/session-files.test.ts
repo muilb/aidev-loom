@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pickAgentEnv } from '@aidev/contracts';
-import { CODEX_AUTH_ENV, codexBinary, codexSessionFiles, codexSessionsDir, createCodexProvider } from '../src/index.ts';
+import { CODEX_AUTH_ENV, codexBinary, codexSessionFiles, codexSessionsDir, createCodexProvider, rolloutFiles } from '../src/index.ts';
 
 const A = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const B = '0199a1b2-c3d4-7e5f-8a9b-111111111111';
@@ -89,6 +89,21 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     await expect(sf.sessionFilesSize(['../sessions', `${A}x`, 'my-session-name', '*'])).resolves.toEqual({ bytes: 0 });
     // `CODEX_HOME` chưa có thư mục `sessions`.
     await expect(codexSessionFiles({ env: { CODEX_HOME: path.join(home, 'none') } }).sessionFilesSize([A])).resolves.toEqual({ bytes: 0 });
+  });
+
+  it('tên rollout viết hoa id vẫn khớp; symlink trỏ tới rollout không được đếm (review #266)', async () => {
+    const { home, files } = codexHome();
+    const dir = path.dirname(files.b);
+    const upper = path.join(dir, `rollout-2026-12-17T10-00-00-${B.toUpperCase()}.jsonl`);
+    fs.writeFileSync(upper, 'x'.repeat(30));
+    try {
+      fs.symlinkSync(files.other, path.join(dir, `rollout-2026-12-17T11-00-00-${B}.jsonl`));
+    } catch {
+      // Windows không có quyền tạo symlink: chỉ kiểm phần chữ hoa.
+    }
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home } });
+    await expect(sf.sessionFilesSize([B])).resolves.toEqual({ bytes: size(files.b) + 30 });
+    expect(rolloutFiles(path.join(home, 'sessions'), new Set([B])).get(B)?.length).toBe(2);
   });
 
   it('xoá: chỉ gọi CLI cho id có file; phiên khác của dev và file không phải rollout còn nguyên', async () => {
