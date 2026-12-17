@@ -1,8 +1,9 @@
 // Workspace git tối thiểu cho S6: worktree (sparse, submodule), commit, push đúng checkedSha (+ LFS), cây sạch.
 // Chưa phải hành vi F10/F08 đầy đủ (namespace branch, trailer, fetch, PR… ở Phase 2). ADR-006.
 import path from 'node:path';
-import type { AbortSignalLike, ProcessResult, PushCheckedRequest, Workspace, WorktreeAddRequest } from '@aidev/contracts';
+import type { AbortSignalLike, GitWorkspacePort, ProcessResult, PushCheckedRequest, Workspace, WorktreeAddRequest } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
+import { branchName } from './branch.ts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 
@@ -19,7 +20,8 @@ export interface GitWorkspaceOptions {
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
-export interface GitWorkspace extends Workspace {
+/** Phần của `GitWorkspacePort` (F10) đã cài; thêm dần theo T-10-02 … T-10-06. */
+export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName'> {
   /** Khoá mutex của repo chứa `dir` (đường dẫn chuẩn của `.git` chung, chữ thường). */
   repoKey(dir: string): Promise<string>;
 }
@@ -80,6 +82,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     pushChecked: (req) => pushChecked({ git, locked, write }, req),
     cleanTree: (req) => cleanTree(git, req),
     headSha: (worktree) => git.out(worktree, ['rev-parse', 'HEAD']),
+    branchName: (req) => branchName(git, req),
   };
 }
 

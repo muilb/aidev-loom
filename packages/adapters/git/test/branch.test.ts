@@ -1,0 +1,123 @@
+// F10 R1: tên branch `aidev/<user>/<seq>-<slug>`, namespace của dev, chống trùng local + remote (T-10-02).
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { ProcessResult, ProcessRunRequest, ProcessRunner } from '@aidev/contracts';
+import { AIDEV_BRANCH_RE } from '@aidev/contracts';
+import { WorkspaceError, createGhClient, ghLogin, resolveNamespace, sessionSlug, slugify, type GhClient } from '../src/index.ts';
+import { initRepo, makeKit, repoWithRemote, tmp } from './helpers.ts';
+
+const result = (exitCode: number, stdout = ''): ProcessResult => ({
+  outcome: 'exited',
+  exitCode,
+  stdout,
+  stderr: '',
+  truncated: false,
+  durationMs: 1,
+  treeKill: 'job-object',
+});
+
+/** `gh` giả trong process: trả login cố định (hoặc chưa đăng nhập → exit 1). */
+const fakeGh = (login: string | null): GhClient => ({
+  run: async () => (login === null ? result(1) : result(0, `${login}\n`)),
+});
+
+describe('slugify / sessionSlug (F10 R1)', () => {
+  it('bỏ dấu tiếng Việt, đ → d, chữ thường, gộp -, bỏ - ở hai đầu, cắt ≤ 40 không để - cuối', () => {
+    expect(slugify('  Đổi  màu nút — Đăng nhập!! ', 40)).toBe('doi-mau-nut-dang-nhap');
+    expect(slugify('Sửa lỗi #12: API/đơn hàng (v2)', 40)).toBe('sua-loi-12-api-don-hang-v2');
+    const long = sessionSlug('Thêm kiểm tra định dạng email cho form đăng ký tài khoản mới', 'implement');
+    expect(long.length).toBeLessThanOrEqual(40);
+    expect(long).toBe('them-kiem-tra-dinh-dang-email-cho-form-d');
+    expect(slugify('abc def', 4)).toBe('abc');
+  });
+
+  it('tiêu đề không còn ký tự nào (toàn tiếng Nhật) → id workflow', () => {
+    expect(sessionSlug('メール検証', 'implement')).toBe('implement');
+    expect(sessionSlug('', 'fix_bug')).toBe('fix-bug');
+  });
+});
+
+describe('branchName (F10 R1)', { timeout: 60_000 }, () => {
+  it('AC-10-10: "Thêm validate email", seq 12 → aidev/<user>/12-them-validate-email; "メール検証" → <seq>-implement', async () => {
+    const { git, ws } = makeKit();
+    const repo = path.join(tmp(), 'repo tên branch');
+    await initRepo(git, repo);
+    const a = await ws.branchName({ repo, user: 'mui', seq: 12, title: 'Thêm validate email', workflowId: 'implement' });
+    expect(a).toBe('aidev/mui/12-them-validate-email');
+    const b = await ws.branchName({ repo, user: 'mui', seq: 13, title: 'メール検証', workflowId: 'implement' });
+    expect(b).toBe('aidev/mui/13-implement');
+    for (const br of [a, b]) {
+      expect(br).toMatch(AIDEV_BRANCH_RE);
+      await git.run(repo, ['check-ref-format', `refs/heads/${br}`]);
+    }
+  });
+
+  it('AC-10-13 (adapter): trùng ở local → -2; trùng trên remote (máy khác cùng seq) → hậu tố kế tiếp còn trống', async () => {
+    const { git, ws } = makeKit();
+    const { repo } = await repoWithRemote(git);
+    const req = { repo, user: 'mui', seq: 7, title: 'Sửa đăng nhập', workflowId: 'implement' };
+    expect(await ws.branchName(req)).toBe('aidev/mui/7-sua-dang-nhap');
+    await git.run(repo, ['branch', 'aidev/mui/7-sua-dang-nhap']);
+    expect(await ws.branchName(req)).toBe('aidev/mui/7-sua-dang-nhap-2');
+    // Bản app thứ hai (AIDEV_HOME khác) đã đẩy -2 lên remote; local không có → vẫn phải thấy qua ls-remote.
+    await git.run(repo, ['push', '-q', 'origin', 'HEAD:refs/heads/aidev/mui/7-sua-dang-nhap-2']);
+    await git.run(repo, ['push', '-q', 'origin', 'HEAD:refs/heads/aidev/mui/7-sua-dang-nhap-20']);
+    expect(await ws.branchName(req)).toBe('aidev/mui/7-sua-dang-nhap-3');
+    // Branch khác seq / khác slug không tính là trùng.
+    expect(await ws.branchName({ ...req, seq: 70 })).toBe('aidev/mui/70-sua-dang-nhap');
+  });
+
+  it('AC-10-14 (tên branch): dev A, B khác user.email, cùng seq 7, cùng tiêu đề → aidev/a/7-…, aidev/b/7-…', async () => {
+    const { git, ws } = makeKit();
+    const { repo } = await repoWithRemote(git);
+    const names: string[] = [];
+    for (const email of ['a@example.invalid', 'b@example.invalid']) {
+      await git.run(repo, ['config', 'user.email', email]);
+      const ns = await resolveNamespace(git, { repo, configured: null, gh: null });
+      names.push(await ws.branchName({ repo, user: ns?.user ?? '', seq: 7, title: 'Thêm cache', workflowId: 'implement' }));
+    }
+    expect(names).toEqual(['aidev/a/7-them-cache', 'aidev/b/7-them-cache']);
+  });
+
+  it('namespace / seq không hợp lệ → lỗi, không tạo tên', async () => {
+    const { git, ws } = makeKit();
+    const repo = path.join(tmp(), 'repo sai');
+    await initRepo(git, repo);
+    await expect(ws.branchName({ repo, user: 'Mui', seq: 1, title: 'x', workflowId: 'w' })).rejects.toMatchObject({
+      reason: 'namespace_violation',
+    });
+    await expect(ws.branchName({ repo, user: 'mui', seq: 0, title: 'x', workflowId: 'w' })).rejects.toBeInstanceOf(WorkspaceError);
+  });
+});
+
+describe('resolveNamespace (F10 R1)', { timeout: 60_000 }, () => {
+  it('giá trị dev đặt → login gh → phần trước @ của user.email; slug ≤ 20; không xác định → null', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo namespace');
+    await initRepo(git, repo);
+    await git.run(repo, ['config', 'user.email', 'Nguyen.Van_An+work@example.invalid']);
+    expect(await resolveNamespace(git, { repo, configured: 'mui', gh: fakeGh('octo') })).toEqual({ user: 'mui', source: 'setting' });
+    expect(await resolveNamespace(git, { repo, configured: null, gh: fakeGh('Mui_LB') })).toEqual({ user: 'mui-lb', source: 'gh' });
+    expect(await resolveNamespace(git, { repo, configured: null, gh: fakeGh(null) })).toEqual({ user: 'nguyen-van-an-work', source: 'email' });
+    await git.run(repo, ['config', 'user.email', 'mot-ten-rat-rat-dai-qua-hai-muoi@example.invalid']);
+    expect((await resolveNamespace(git, { repo }))?.user).toBe('mot-ten-rat-rat-dai');
+    await git.run(repo, ['config', 'user.email', 'メール@example.invalid']);
+    expect(await resolveNamespace(git, { repo, gh: fakeGh(null) })).toBeNull();
+  });
+
+  it('ghLogin: gọi `gh api user --jq .login` bằng đường dẫn tuyệt đối, chưa đăng nhập → null', async () => {
+    const calls: ProcessRunRequest[] = [];
+    const runner: ProcessRunner = {
+      run: async (req) => {
+        calls.push(req);
+        return result(calls.length === 1 ? 0 : 4, calls.length === 1 ? 'octo\n' : '');
+      },
+      runShell: async () => result(1),
+    };
+    const gh = createGhClient({ runner, ghPath: path.join(tmp(), 'gh.exe'), passEnv: ['GH_TOKEN'] });
+    expect(await ghLogin(gh, 'C:\\repo')).toBe('octo');
+    expect(await ghLogin(gh, 'C:\\repo')).toBeNull();
+    expect(calls[0]).toMatchObject({ args: ['api', 'user', '--jq', '.login'], cwd: 'C:\\repo', passEnv: ['GH_TOKEN'] });
+    expect(path.isAbsolute(calls[0]?.command ?? '')).toBe(true);
+  });
+});
