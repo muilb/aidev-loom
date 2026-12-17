@@ -9,6 +9,7 @@ import { createProjectStore, healthOf } from '@aidev/service-project';
 import { registerAuditViewHandlers } from './audit-list.ts';
 import { registerMemoryUsageViewHandlers } from './memory-usage.ts';
 import { registerStepsViewHandlers } from './steps.ts';
+import { registerUsageReportHandlers } from './usage-report.ts';
 import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
@@ -221,6 +222,8 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   registerMemoryUsageViewHandlers(router);
   // Màn Audit (F13 R5, T-13-05): read model chỉ đọc `events`, đăng ký cùng chỗ để engine-host không phải nối thêm.
   registerAuditViewHandlers(router);
+  // Báo cáo usage (F13 R7, T-13-08/09): đọc `agent_turns`, `decisions`, `memory_usage`.
+  registerUsageReportHandlers(router);
   if (deps.diff) registerDiffViewHandlers(router, deps.diff);
   // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
   // engine-host đang kiểm cho `session.rename`).
