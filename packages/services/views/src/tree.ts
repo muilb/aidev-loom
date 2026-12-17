@@ -56,7 +56,15 @@ function matchesQuery(r: Row, q: string | null): boolean {
   return [r.title, r.request ?? '', r.workflowTitle ?? ''].some((t) => normalizeText(t).includes(q));
 }
 
-function toNode(r: Row, children: Row[]): SessionNode {
+/**
+ * Con hiện dưới cha (AC-01-04): không lọc → mọi con; có lọc / từ khoá → chỉ con khớp, cha vẫn hiện để giữ ngữ cảnh.
+ * `childCount` và chấm cam phụ vẫn tính trên đủ con (AC-01-03).
+ */
+export function visibleChildren<T>(children: readonly T[], hit: (r: T) => boolean, filtered: boolean): T[] {
+  return filtered ? children.filter(hit) : [...children];
+}
+
+function toNode(r: Row, children: Row[], shown: Row[] = children): SessionNode {
   const base = {
     id: r.id,
     seq: r.seq,
@@ -76,7 +84,7 @@ function toNode(r: Row, children: Row[]): SessionNode {
     branch: null,
     prUrl: null,
   };
-  return children.length > 0 ? { ...base, children: children.map((c) => toNode(c, [])) } : base;
+  return shown.length > 0 ? { ...base, children: shown.map((c) => toNode(c, [])) } : base;
 }
 
 /** Ghim lên đầu (R9), rồi `updatedAt` giảm dần (R4); hoà → id giảm dần (ổn định cho cursor). */
@@ -144,12 +152,16 @@ export function sessionTree(
     list.push(r);
     byFolder.set(k, list);
   }
+  const filtered = input.filter !== 'all' || q !== null;
   const nodes = (list: Row[], cursor?: string) => {
     const p = page([...list].sort(compareRoots), cursor);
-    return { roots: p.page.map((r) => toNode(r, children.get(r.id) ?? [])), nextCursor: p.nextCursor };
+    const node = (r: Row) => {
+      const kids = children.get(r.id) ?? [];
+      return toNode(r, kids, visibleChildren(kids, hit, filtered));
+    };
+    return { roots: p.page.map(node), nextCursor: p.nextCursor };
   };
 
-  const filtered = input.filter !== 'all' || q !== null;
   const folders = [...active].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   const project = (p: (typeof folders)[number], cursor?: string) => ({
     project: { id: p.id, name: p.name, path: p.path },

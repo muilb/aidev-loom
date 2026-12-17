@@ -6,6 +6,7 @@ import {
   compareTeamConfig,
   createGitWorkspace,
   listFilesAt,
+  listWorkflowFilesAt,
   readFileAt,
   type GitClient,
 } from '../src/index.ts';
@@ -90,6 +91,39 @@ describe('adapters/git — fetch + base (F10 R1, R1c)', () => {
     expect(offline).toEqual({ baseSha: t.teamTip, baseRef: 'origin/main', fetchedAt: 1_000_000, stale: true });
   }, 120_000);
 
+  it('R1c: lỗi không được gộp — fetch lỗi rồi gọi lại trong 60 s → fetch lại; một session huỷ không làm hỏng session khác', async () => {
+    const { git: raw } = makeKit();
+    const t = await teamAhead(raw, 1);
+    const { git, fetches } = counting(raw);
+    let now = 5_000_000;
+    const ws = createGitWorkspace({ git, now: () => now });
+
+    await raw.run(t.repo, ['remote', 'set-url', 'origin', path.join(t.root, 'không còn mạng.git')]);
+    const offline = await ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote' });
+    expect(offline).toEqual({ baseSha: t.base, baseRef: 'origin/main', stale: true });
+    expect(fetches()).toBe(1);
+
+    await raw.run(t.repo, ['remote', 'set-url', 'origin', t.remote]);
+    now += 10_000; // vẫn trong 60 s nhưng lần trước lỗi → fetch thật lần nữa
+    expect(await ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote' })).toEqual({
+      baseSha: t.teamTip,
+      baseRef: 'origin/main',
+      fetchedAt: 5_010_000,
+      stale: false,
+    });
+    expect(fetches()).toBe(2);
+
+    // Session A huỷ ngay khi bắt đầu; B cùng lúc vẫn nhận kết quả fetch tốt, chỉ một lần fetch.
+    now += 61_000;
+    const ac = new AbortController();
+    const a = ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote', signal: ac.signal });
+    ac.abort();
+    const b = ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote' });
+    expect(await a).toMatchObject({ baseSha: t.teamTip, baseRef: 'origin/main', stale: true }); // A huỷ → origin/main đã có
+    expect(await b).toEqual({ baseSha: t.teamTip, baseRef: 'origin/main', fetchedAt: 5_071_000, stale: false });
+    expect(fetches()).toBe(3);
+  }, 120_000);
+
   it('R1c: chưa từng fetch được → fetch_failed (gợi ý base local); không có remote → base local', async () => {
     const { git } = makeKit();
     const r = await repoWithRemote(git); // remote rỗng: origin không có main
@@ -154,6 +188,13 @@ describe('adapters/git — đọc ở commit cấu hình và so bản nhóm (02 
     expect(await readFileAt(git, root, sha, '.aidev/workflows/c.yaml')).toBeNull();
     expect(await readFileAt(git, root, sha, '.aidev/workflows')).toBeNull();
     expect(await readFileAt(git, root, sha, 'CLAUDE.md', 2)).toEqual({ tooLarge: true, size: 4 });
+
+    // sha phải đầy đủ: ref, sha ngắn hay chuỗi bắt đầu bằng `-` không được đưa vào argv của git.
+    for (const bad of ['--output=x', 'HEAD', sha.slice(0, 12)]) {
+      await expect(listFilesAt(git, root, bad, '.aidev')).rejects.toBeInstanceOf(WorkspaceError);
+      await expect(listWorkflowFilesAt(git, root, bad)).rejects.toBeInstanceOf(WorkspaceError);
+      await expect(readFileAt(git, root, bad, 'CLAUDE.md')).rejects.toBeInstanceOf(WorkspaceError);
+    }
   }, 60_000);
 
   it('cấu hình khác bản nhóm: so .aidev/ của commit cấu hình với origin/<base>; không có remote → không có bản nhóm', async () => {
@@ -171,6 +212,8 @@ describe('adapters/git — đọc ở commit cấu hình và so bản nhóm (02 
     await git.run(t.repo, ['commit', '-q', '-m', 'đổi checks trên máy dev']);
     const mine = await git.out(t.repo, ['rev-parse', 'HEAD']);
     expect(await compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: mine })).toEqual({ teamSha: baseSha, differs: true });
+    await expect(compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: 'HEAD' })).rejects.toBeInstanceOf(WorkspaceError);
+    await expect(compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: '--output=x' })).rejects.toBeInstanceOf(WorkspaceError);
 
     const solo = path.join(tmp(), 'repo không remote');
     const sha = await initRepo(git, solo, { '.aidev/checks.yaml': 'checks: {}\n' });

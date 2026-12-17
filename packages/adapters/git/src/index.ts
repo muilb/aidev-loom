@@ -12,19 +12,34 @@ export const PACKAGE_NAME = '@aidev/adapter-git';
 export { GitCommandError, LOCAL_TIMEOUT_MS, NETWORK_TIMEOUT_MS, WorkspaceError, createGitClient, safetyConfig } from './git.ts';
 export type { GitClient, GitClientOptions, GitRunOptions } from './git.ts';
 export { LOCK_RETRY_DELAYS_MS, LOCK_WAIT_WARN_MS, RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
+export { MAX_SUBMODULE_DEPTH, cleanTree, initializedSubmodules, type CleanTreeRequest } from './clean.ts';
+export { commitsBetween, filePatch, parseNumstat, parseRaw, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
 export { checkIgnored } from './ignore.ts';
+export { commitMessage, commitSession } from './commit.ts';
+export type { CommitCtx, SessionCommitRequest } from './commit.ts';
+export {
+  GitConfigError,
+  createSessionWorktree,
+  dirSize,
+  hasSubmodulesAt,
+  lfsAvailable,
+  lfsRequiredAt,
+  sessionWorktreePath,
+} from './worktree.ts';
+export type { SessionWorktree, SessionWorktreeRequest } from './worktree.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { branchName, resolveNamespace, sessionSlug, slugify } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
-export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, compareTeamConfig, listFilesAt, readConfigTree, readFileAt } from './config-read.ts';
+export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, compareTeamConfig, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
+export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {
   runner?: ProcessRunner;

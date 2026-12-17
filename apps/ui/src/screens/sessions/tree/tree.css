@@ -77,6 +77,16 @@
 
 .st-badge {
   color: var(--warning);
+  background: none;
+  border: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius);
+  font: inherit;
+  cursor: pointer;
+}
+
+.st-badge:hover {
+  background: var(--surface-raised);
 }
 
 .st-count {
