@@ -10,6 +10,8 @@ export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtim
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 export { gitConfigReader } from './config.ts';
+export { workspacePrecheckPort } from './workspace-precheck.ts';
+export type { WorkspacePrecheckDeps } from './workspace-precheck.ts';
 export { createSessionPort } from './session-port.ts';
 export type { Engine, EngineOptions } from './engine.ts';
 export { AUDIT_KEY_ENV, DESKTOP_KEYRING_FILE, HeadlessError, headlessKeyring, startHeadless } from './headless.ts';
