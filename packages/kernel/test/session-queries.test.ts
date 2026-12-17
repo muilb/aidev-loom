@@ -83,6 +83,34 @@ describe('kernel — query xem session (T-03-04)', () => {
     expect((await transcript({ sessionId: id, stepRunId: '01JF0000000000000000000ZZZ' })).items).toEqual([]);
   });
 
+  it('session.events order desc: trang đầu là event mới nhất, trang sau cũ hơn, đủ và không trùng; cursor sai → invalid_input', async () => {
+    ch = chatHarness();
+    const { id } = await chatWithTranscript(1, 1);
+    bulkEvents(id, 250);
+    const asc: number[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Page<DomainEventView> = await events({ sessionId: id, limit: 500, ...(cursor ? { cursor } : {}) });
+      asc.push(...page.items.map((e) => e.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    const desc: number[] = [];
+    let pages = 0;
+    do {
+      const page: Page<DomainEventView> = await events({ sessionId: id, order: 'desc', limit: 100, ...(cursor ? { cursor } : {}) });
+      expect(page.items.length).toBeLessThanOrEqual(100);
+      desc.push(...page.items.map((e) => e.id));
+      cursor = page.nextCursor;
+      pages++;
+    } while (cursor);
+    expect(pages).toBe(Math.ceil(asc.length / 100));
+    expect(desc).toEqual([...asc].reverse());
+    const latest = await events({ sessionId: id, order: 'desc', limit: 1 });
+    expect(latest.items[0]?.id).toBe(asc.at(-1));
+    expect(latest.nextCursor).toBe(String(asc.at(-1)));
+    await expect(events({ sessionId: id, order: 'desc', cursor: 'abc' })).rejects.toMatchObject({ error: { code: 'invalid_input' } });
+  });
+
   it('NFR-01, INV-11: session 10 000 event → trang đầu event + transcript < 500 ms, mỗi trang ≤ 500, phân trang theo id', async () => {
     ch = chatHarness();
     const { id } = await chatWithTranscript(50, 200);
