@@ -156,6 +156,14 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     expect(calls).toEqual([B]);
   });
 
+  // Launcher đi kèm SDK phải tìm thấy trong môi trường dev/test: test CLI thật bên dưới tự bỏ qua khi không thấy, nên
+  // thiếu test này thì `codexLauncher()` hỏng (như khi dùng `require.resolve`) không làm test nào đỏ (review #266).
+  it('codexLauncher tìm thấy `bin/codex.js` của @openai/codex đi kèm SDK', () => {
+    const js = codexLauncher();
+    expect(js).toEqual(expect.stringMatching(/[\\/]@openai[\\/]codex[\\/]bin[\\/]codex\.js$/));
+    expect(fs.existsSync(js ?? '')).toBe(true);
+  });
+
   // Codex CLI thật đi kèm SDK, chạy offline trên `CODEX_HOME` tạm (không cần đăng nhập, không tốn token).
   it.skipIf(codexLauncher() === undefined)('`codex delete --force` thật: xoá đúng thread, phiên khác còn nguyên', async () => {
     const { home, files } = codexHome();
