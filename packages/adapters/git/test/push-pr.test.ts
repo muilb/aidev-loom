@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WorkspaceError, createGitWorkspace, type GitClient } from '../src/index.ts';
-import { makeKit, repoWithRemote, write } from './helpers.ts';
+import { createProcessRunner } from '@aidev/adapter-process';
+import { WorkspaceError, compareUrl, createGhClient, createGitWorkspace, webUrlOf, type GitClient } from '../src/index.ts';
+import { fakeGh, initRepo, makeKit, repoWithRemote, write } from './helpers.ts';
 
 const reason = async (p: Promise<unknown>): Promise<string> => {
   const e = await p.then(
@@ -53,4 +54,58 @@ describe('adapters/git — push chỉ trong namespace của dev (F10 R7)', () =>
     expect(await push('aidev/dev/7-sua-loi', 'dev')).toEqual({ pushedSha: t.sha });
     expect(await remoteRefs(t.git, t.remote)).toBe('refs/heads/aidev/dev/7-sua-loi');
   }, 120_000);
+});
+
+describe('adapters/git — tạo PR (F10 R6)', () => {
+  const body = 'Nguồn gốc:\n- workflow implement@abcd1234\n';
+
+  it('gh có label aidev → gh pr create --base --label, body qua stdin; không có label → không gắn', async () => {
+    const t = await setup();
+    await t.ws.pushChecked({ worktree: t.wt, remote: 'origin', checkedSha: t.sha, branch: 'aidev/dev/1-x', user: 'dev', lfs: false });
+    for (const labels of [['bug', 'aidev'], ['aidev-old']]) {
+      const fake = fakeGh({ labels, url: 'https://github.example/o/r/pull/12' });
+      const gh = createGhClient({ runner: createProcessRunner(), ghPath: fake.ghPath });
+      const ws = createGitWorkspace({ git: t.git, gh });
+      const res = await ws.createPr({ worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'main', title: '-x Sửa lỗi "đăng nhập"', body });
+      expect(res).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/12' });
+      const create = fake.calls().find((c) => c.args[0] === 'pr');
+      const expected = ['pr', 'create', '--head=aidev/dev/1-x', '--title=-x Sửa lỗi "đăng nhập"', '--body-file=-', '--base=main'];
+      expect(create).toEqual({ args: labels.includes('aidev') ? [...expected, '--label=aidev'] : expected, stdin: body });
+    }
+  }, 120_000);
+
+  it('base không có trên remote → bỏ --base; gh lỗi + remote không phải URL web → local; không remote → local, không gọi gh', async () => {
+    const t = await setup();
+    const fake = fakeGh();
+    const gh = createGhClient({ runner: createProcessRunner(), ghPath: fake.ghPath });
+    const ws = createGitWorkspace({ git: t.git, gh });
+    const req = { worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'release/9', title: 't', body };
+    expect(await ws.createPr(req)).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/7' });
+    expect(fake.calls().find((c) => c.args[0] === 'pr')?.args).not.toContain('--base=release/9');
+
+    const failing = fakeGh({ fail: true });
+    const ws2 = createGitWorkspace({ git: t.git, gh: createGhClient({ runner: createProcessRunner(), ghPath: failing.ghPath }) });
+    expect(await ws2.createPr({ ...req, baseBranch: 'main' })).toEqual({ kind: 'local' });
+    expect(await reason(ws2.createPr({ ...req, branch: 'main' }))).toBe('namespace_violation');
+    expect(await reason(ws2.createPr({ ...req, baseBranch: '--upload-pack=x' }))).toBe('git_failed');
+
+    const solo = path.join(t.root, 'repo không remote');
+    await initRepo(t.git, solo);
+    const lone = fakeGh();
+    const ws3 = createGitWorkspace({ git: t.git, gh: createGhClient({ runner: createProcessRunner(), ghPath: lone.ghPath }) });
+    expect(await ws3.createPr({ ...req, worktree: solo, baseBranch: 'main' })).toEqual({ kind: 'local' });
+    expect(lone.calls()).toEqual([]);
+  }, 120_000);
+
+  it('link compare từ URL remote (https, ssh, có thông tin đăng nhập), không suy được → null', () => {
+    expect(webUrlOf('https://github.com/acme/app.git')).toBe('https://github.com/acme/app');
+    expect(webUrlOf('https://user:tok@github.com/acme/app')).toBe('https://github.com/acme/app');
+    expect(webUrlOf('git@github.com:acme/app.git')).toBe('https://github.com/acme/app');
+    expect(webUrlOf('ssh://git@ghe.example.com:22/team/sub/app.git/')).toBe('https://ghe.example.com/team/sub/app');
+    expect(webUrlOf('C:\\repos\\remote.git')).toBe(null);
+    expect(webUrlOf('http://github.com/acme/app')).toBe(null);
+    expect(compareUrl('https://github.com/acme/app', 'main', 'aidev/dev/1-x')).toBe(
+      'https://github.com/acme/app/compare/main...aidev/dev/1-x?expand=1',
+    );
+  });
 });
