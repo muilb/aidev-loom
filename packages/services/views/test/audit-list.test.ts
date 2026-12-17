@@ -91,6 +91,15 @@ describe('audit.list (F13 R5, T-13-05)', () => {
     expect(ids((await list({ filter: { from: 200, to: 200 } })).items)).toEqual([atTo]);
   });
 
+  it('F13 R5: lọc project theo `payload.projectId` chỉ áp cho event không gắn session (review #259)', async () => {
+    const x = seed();
+    const own = emit(x, 10, 'step_started', 'agent:coder', S1, { stepId: 'code' });
+    emit(x, 11, 'project_updated', 'user', S2, { projectId: P1, changes: {} });
+    emit(x, 12, 'project_updated', 'user', CHAT, { projectId: P1, changes: {} });
+    const loose = emit(x, 13, 'project_updated', 'user', null, { projectId: P1, changes: {} });
+    expect(ids((await list({ filter: { projectId: P1 } })).items)).toEqual([loose, own]);
+  });
+
   it('INV-11: cursor theo `id` giảm dần đi hết không trùng không sót; limit > 200 và cursor sai → `invalid_input`', async () => {
     const x = seed();
     const made = Array.from({ length: 7 }, (_, i) => emit(x, 100 + i, 'step_started', 'agent:coder', S1, { stepId: `s${i}` }));
