@@ -141,6 +141,12 @@ const harness: ContractHarness = {
     schema: { type: 'object', properties: { answer: { type: 'integer' } } },
     check: (s) => expect(s).toEqual({ answer: 4 }),
   }),
+  // AC-06-25 (provider): `getContextUsage().totalTokens` cuối lượt → `done.contextTokens`; fixture cũ (không có
+  // getContextUsage) cho kết quả như trước.
+  contextUsage: () => ({
+    reported: { provider: claude(loadFixture('basic', CWD), { contextUsage: 248_000 }).provider, expect: 248_000 },
+    missing: { provider: claude(loadFixture('basic', CWD)).provider },
+  }),
 };
 
 describe('provider-claude — contract (replay fixture)', () => {
@@ -148,6 +154,14 @@ describe('provider-claude — contract (replay fixture)', () => {
 });
 
 describe('provider-claude — riêng', () => {
+  it('context cuối lượt: getContextUsage lỗi → done không có contextTokens; lượt bị huỷ → không gọi', async () => {
+    const failing = await runTurn(claude(loadFixture('basic', CWD), { contextUsage: new Error('control request failed') }).provider, harness.input());
+    expect(failing.events.at(-1)).toMatchObject({ type: 'done' });
+    expect(failing.events.at(-1)).not.toHaveProperty('contextTokens');
+    const r = await runTurn(claude(loadFixture('abort', CWD), { hang: true, contextUsage: 1 }).provider, harness.input(), { abortAfterMs: 50 });
+    expect(r.events.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
+  });
+
   it('usage: message.id lặp chỉ tính một lần, lấy usage mới nhất; không có result vẫn phát usage', async () => {
     const part = (out: number, text: string) => msg({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text }], usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: out } } });
     const { provider } = claude([part(1, 'a'), part(5, 'b'), part(9, 'c')], { hang: true });

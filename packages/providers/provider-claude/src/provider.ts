@@ -24,6 +24,8 @@ export interface ClaudeQueryHandle extends AsyncIterable<SDKMessage> {
   /** Dừng lượt đang chạy, giữ process (≈ 1 s, S1). */
   interrupt?(): Promise<unknown>;
   supportedModels?(): Promise<SdkModelInfo[]>;
+  /** Context của phiên SDK (S1): chỉ dùng `totalTokens`; `percentage` / `maxTokens` đổi trong phiên nên không dùng. */
+  getContextUsage?(opts?: { detail?: 'summary' | 'full' }): Promise<{ totalTokens: number }>;
 }
 export type ClaudeQueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => ClaudeQueryHandle;
 
@@ -42,6 +44,8 @@ export interface ClaudeProviderOptions {
 }
 
 const STDERR_TAIL = 2_000;
+/** Hạn chờ `getContextUsage()` cuối lượt; quá hạn / lỗi → `done` không có `contextTokens` (F06 R15, Q6-F06-6). */
+export const CONTEXT_USAGE_TIMEOUT_MS = 5_000;
 /** F06 R8: `interrupt()` trước, quá ~3 s thì `close()`. */
 export const STOP_GRACE_MS = 3_000;
 
@@ -162,6 +166,17 @@ export function claudeAuthStatus(env: Readonly<Record<string, string | undefined
   return { state: 'missing' };
 }
 
+/** Token đang chiếm context cuối lượt (`getContextUsage().totalTokens`); không đọc được → `undefined`. */
+async function contextTokensOf(h: ClaudeQueryHandle): Promise<number | undefined> {
+  if (!h.getContextUsage) return undefined;
+  try {
+    const u = await withTimeout(h.getContextUsage({ detail: 'summary' }), CONTEXT_USAGE_TIMEOUT_MS);
+    return Number.isFinite(u.totalTokens) && u.totalTokens >= 0 ? Math.round(u.totalTokens) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function* runClaude(
   input: AgentRunInput,
   query: ClaudeQueryFn,
@@ -203,6 +218,10 @@ async function* runClaude(
         const events = mapMessage(msg, st);
         yield* blockedQueue.after(events);
         if (st.terminal) break;
+      }
+      if (st.terminal?.type === 'done' && !ctl.reason()) {
+        const contextTokens = await contextTokensOf(handle);
+        if (contextTokens !== undefined) st.terminal = { ...st.terminal, contextTokens };
       }
     }
   } catch (e) {
