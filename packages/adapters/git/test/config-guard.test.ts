@@ -71,6 +71,20 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     await ws.enforceConfig(req);
   });
 
+  it('agent đặt alias (`apply --unsafe-paths`, `!` lệnh shell) trong config dùng chung → dừng bước, gỡ alias', async () => {
+    const { wt, req, common } = await session();
+    await git.run(wt, ['config', 'alias.ap', 'apply --unsafe-paths']);
+    await git.run(wt, ['config', 'alias.st2', '!echo agent']);
+    const err = await enforceError(req);
+    expect(err.code).toBe('git_config_changed');
+    expect(err.restored).toBe(true);
+    expect(err.changes).toContainEqual({ file: real(common), scope: 'repo', key: 'alias.ap' });
+    expect(err.changes).toContainEqual({ file: real(common), scope: 'repo', key: 'alias.st2' });
+    expect(has(common, 'unsafe-paths')).toBe(false);
+    expect((await git.run(wt, ['config', '--get-regexp', '^alias\\.'], { okCodes: [0, 1] })).exitCode).toBe(1);
+    await ws.enforceConfig(req);
+  });
+
   it('khoá thường dev đã có (core.pager) bị agent đổi → đưa về đúng giá trị cũ', async () => {
     const { wt, req, common } = await session({ before: (r) => git.run(r, ['config', 'core.pager', 'less -R']).then(() => undefined) });
     await git.run(wt, ['config', 'core.pager', marker().command]);
@@ -244,7 +258,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
       'url.https://x/.insteadOf', 'url.https://x/.pushInsteadOf', 'remote.origin.url', 'remote.origin.pushurl', 'commit.gpgSign',
       'http.sslVerify', 'http.https://x.example/.sslVerify', 'http.extraHeader', 'core.bare',
       'uploadpack.packObjectsHook', 'init.templateDir', 'trace2.eventTarget', 'trace2.normalTarget', 'hook.lint.command',
-      'submodule.lib.url', 'submodule.lib.update', 'http.saveCookies', 'http.https://x.example/.cookieFile',
+      'submodule.lib.url', 'submodule.lib.update', 'http.saveCookies', 'http.https://x.example/.cookieFile', 'alias.ap', 'Alias.X',
     ];
     for (const k of risky) expect(isRiskyConfigKey(k), k).toBe(true);
     for (const k of ['user.name', 'branch.main.remote', 'remote.origin.fetch', 'core.autocrlf', 'hook.lint.event']) expect(isRiskyConfigKey(k), k).toBe(false);

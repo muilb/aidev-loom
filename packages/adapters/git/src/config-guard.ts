@@ -50,6 +50,9 @@ const RISKY_KEYS: readonly RegExp[] = [
   /^trace2\.(normal|perf|event)target$/,
   // hook khai báo bằng config (git mới); `core.hooksPath` rỗng không tắt được loại này.
   /^hook\..+\.command$/,
+  // alias sống trong config dùng chung: session sau gọi `git ap` = `apply --unsafe-paths` (ghi file ra ngoài worktree), hay
+  // alias `!…` chạy lệnh shell (review #239).
+  /^alias\./,
 ];
 
 export const isRiskyConfigKey = (key: string): boolean => RISKY_KEYS.some((re) => re.test(key.toLowerCase()));
