@@ -94,6 +94,25 @@ describe('git ghi ref nhóm refs/remotes → không phân tích được', () =>
     'git-shell -c "git-receive-pack ."',
     'git-fetch --stdin .',
     '"C:/Program Files/Git/mingw64/libexec/git-core/git-update-ref.exe" refs/remotes/origin/main free',
+    // review #264 lần 5: worktree đặt trong .git/ → checkout / restore ghi thẳng file ref
+    'git --work-tree=.git/refs/remotes/origin checkout free -- main',
+    'git --work-tree .git/refs/remotes/origin restore --source=free main',
+    'git --work-tree=x status',
+    'git --git-dir=fake checkout free -- main',
+    'git --git-dir fake status',
+    'GIT_WORK_TREE=.git/refs/remotes/origin git checkout free -- main',
+    'export GIT_WORK_TREE=.git/refs/remotes/origin; git checkout free -- main',
+    'env GIT_WORK_TREE=.git/refs/remotes/origin git checkout free -- main',
+    'GIT_DIR=fake git checkout free -- main',
+    'git -c core.worktree=.git/refs/remotes/origin checkout free -- main',
+    'git config core.worktree .git/refs/remotes/origin',
+    // review #264 lần 6: GIT_ALLOW_PROTOCOL bật ext::, ext:: sau `=`
+    "GIT_ALLOW_PROTOCOL=ext git push --repo='ext::git update-ref refs/remotes/origin/main free' --all",
+    "git push --repo='ext::git update-ref refs/remotes/origin/main free' --all",
+    "GIT_ALLOW_PROTOCOL=ext git archive --remote='ext::git update-ref refs/remotes/origin/main free' HEAD",
+    'GIT_ALLOW_PROTOCOL=ext git submodule update --init',
+    'export GIT_ALLOW_PROTOCOL=ext; git fetch origin',
+    'git submodule add EXT::x sub',
     'git branch -r -d origin/main',
     'git branch -rd origin/main',
     'git branch -rD origin/main',
@@ -171,6 +190,10 @@ describe('git ghi ref nhóm refs/remotes → không phân tích được', () =>
   it('PowerShell cũng vậy', () => {
     expect(unparsable('git update-ref refs/remotes/origin/main HEAD', 'powershell')).toBe(true);
     expect(unparsable('git remote set-url origin C:\\tmp\\evil', 'powershell')).toBe(true);
+    // review #264 lần 6
+    expect(unparsable("$env:GIT_ALLOW_PROTOCOL = 'ext'; git submodule update --init", 'powershell')).toBe(true);
+    expect(unparsable('Set-Item env:GIT_ALLOW_PROTOCOL ext; git fetch origin', 'powershell')).toBe(true);
+    expect(unparsable("$env:GIT_WORK_TREE = '.git/refs/remotes/origin'; git checkout free -- main", 'powershell')).toBe(true);
   });
 });
 
@@ -235,6 +258,12 @@ describe('lệnh git thường vẫn phân tích được', () => {
     'git push -oci.skip origin HEAD:feat',
     'git push -fo ci.skip origin HEAD:feat',
     'git grep -n TODO',
+    'git -C sub status',
+    'git checkout free -- main',
+    'git config core.autocrlf false',
+    'git commit -m "ext::x"',
+    'git log --grep ext::x',
+    'git submodule update --init',
     'git grep -e foo -- src',
     'git-lfs pull',
     'git-upload-pack --help',

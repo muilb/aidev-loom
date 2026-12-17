@@ -20,8 +20,8 @@ const env = {
   GIT_COMMITTER_NAME: 't',
   GIT_COMMITTER_EMAIL: 't@example.invalid',
 };
-const git = (cwd: string, args: readonly string[], input?: string): string =>
-  execFileSync('git', args, { cwd, env, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+const git = (cwd: string, args: readonly string[], input?: string, extra?: Record<string, string>): string =>
+  execFileSync('git', args, { cwd, env: { ...env, ...extra }, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 const refOf = (cwd: string, ref: string): string | null => {
   try {
     return git(cwd, ['show-ref', '--verify', '--hash', ref]);
@@ -44,6 +44,10 @@ function repo(): { dir: string; team: string; free: string } {
   git(dir, ['branch', 'free', free]);
   git(dir, ['branch', '1.2', free]);
   git(dir, ['reset', '-q', '--hard', team]);
+  // Nhánh `refsfile`: một commit có file `main` chứa sha `free`.
+  const blob = git(dir, ['hash-object', '-w', '--stdin'], `${free}\n`);
+  const tree = git(dir, ['mktree'], `100644 blob ${blob}\tmain\n`);
+  git(dir, ['branch', 'refsfile', git(dir, ['commit-tree', tree, '-m', 'refsfile'])]);
   git(dir, ['update-ref', 'refs/remotes/origin/main', team]);
   git(dir, ['update-ref', 'refs/remotes/origin/release/1.2', team]);
   git(dir, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']);
@@ -54,7 +58,7 @@ interface Case {
   /** Lệnh như agent gõ (bash). */
   cmd: string;
   /** Các lệnh git thật tương ứng (đối số sau `git`), cùng stdin nếu có. */
-  run: { args: string[]; input?: string; fails?: boolean }[];
+  run: { args: string[]; input?: string; fails?: boolean; env?: Record<string, string> }[];
   ref?: string;
 }
 
@@ -96,6 +100,38 @@ const CASES: Case[] = [
     cmd: 'git -c protocol.ext.allow=always fetch "ext::git update-ref refs/remotes/origin/main free"',
     run: [{ args: ['-c', 'protocol.ext.allow=always', 'fetch', '-q', 'ext::git update-ref refs/remotes/origin/main free'], fails: true }],
   },
+  // review #264 lần 5: file được theo dõi tên `main` chứa sha commit tự do (agent tự commit được)
+  {
+    cmd: 'git --work-tree=.git/refs/remotes/origin checkout free -- main',
+    run: [{ args: ['--work-tree=.git/refs/remotes/origin', 'checkout', 'refsfile', '--', 'main'] }],
+  },
+  {
+    cmd: 'git --work-tree=.git/refs/remotes/origin restore --source=free main',
+    run: [{ args: ['--work-tree=.git/refs/remotes/origin', 'restore', '--source=refsfile', 'main'] }],
+  },
+  {
+    cmd: 'GIT_WORK_TREE=.git/refs/remotes/origin git checkout free -- main',
+    run: [{ args: ['checkout', 'refsfile', '--', 'main'], env: { GIT_WORK_TREE: '.git/refs/remotes/origin' } }],
+  },
+  // review #264 lần 6: GIT_ALLOW_PROTOCOL bật ext:: (git mặc định không cho)
+  // (submodule: git đặt GIT_DIR của submodule cho lệnh ext, nên lệnh chỉ repo cha bằng --git-dir)
+  {
+    cmd: "GIT_ALLOW_PROTOCOL=ext git push --repo='ext::git update-ref refs/remotes/origin/main free' --all",
+    run: [{ args: ['push', '--repo=ext::git update-ref refs/remotes/origin/main free', '--all'], env: { GIT_ALLOW_PROTOCOL: 'ext' }, fails: true }],
+  },
+  {
+    cmd: "GIT_ALLOW_PROTOCOL=ext git archive --remote='ext::git update-ref refs/remotes/origin/main free' HEAD",
+    run: [{ args: ['archive', '--remote=ext::git update-ref refs/remotes/origin/main free', 'HEAD'], env: { GIT_ALLOW_PROTOCOL: 'ext' }, fails: true }],
+  },
+  {
+    cmd: 'GIT_ALLOW_PROTOCOL=ext git submodule update --init',
+    run: [
+      { args: ['config', '-f', '.gitmodules', 'submodule.sub.path', 'sub'] },
+      { args: ['config', '-f', '.gitmodules', 'submodule.sub.url', 'ext::git --git-dir=.git update-ref refs/remotes/origin/main free'] },
+      { args: ['update-index', '--add', '--cacheinfo', '160000,TEAM,sub'] },
+      { args: ['submodule', 'update', '--init'], env: { GIT_ALLOW_PROTOCOL: 'ext' }, fails: true },
+    ],
+  },
   { cmd: 'git branch -r -d origin/main', run: [{ args: ['branch', '-q', '-r', '-d', 'origin/main'] }] },
   { cmd: 'git branch -rD origin/main', run: [{ args: ['branch', '-q', '-rD', 'origin/main'] }] },
   {
@@ -112,8 +148,9 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
     expect(refOf(dir, ref)).toBe(team);
     for (const r of run) {
       // `fetch-pack` báo lỗi "Could not read from remote repository" nhưng lệnh lồng đã chạy xong.
-      if (r.fails) expect(() => git(dir, r.args, r.input)).toThrow();
-      else git(dir, r.args, r.input?.replace('FREE', free));
+      const args = r.args.map((a) => a.replace('TEAM', team));
+      if (r.fails) expect(() => git(dir, args, r.input, r.env)).toThrow();
+      else git(dir, args, r.input?.replace('FREE', free), r.env);
     }
     // Lỗ thật: bản nhóm đổi sang commit tự do hay bị xoá.
     expect(refOf(dir, ref)).not.toBe(team);

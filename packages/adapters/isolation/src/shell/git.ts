@@ -28,10 +28,14 @@
  */
 import { hasGlob } from './words.ts';
 
-/** `GIT_CONFIG_COUNT` / `_KEY_n` / `_VALUE_n`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL`…: đặt alias / include cho git. */
-export const GIT_CONFIG_ENV = /^GIT_CONFIG(_|$)/i;
+/**
+ * `GIT_CONFIG_COUNT` / `_KEY_n` / `_VALUE_n`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL`…: đặt alias / include cho git.
+ * `GIT_WORK_TREE` / `GIT_DIR`: đổi thư mục git ghi file ra (worktree đặt trong `.git/refs/remotes/origin` thì `checkout`
+ * ghi thẳng ref nhóm); `GIT_ALLOW_PROTOCOL` (bật transport `ext::` chạy lệnh tuỳ ý), review #264.
+ */
+export const GIT_CONFIG_ENV = /^(GIT_CONFIG(_|$)|GIT_WORK_TREE$|GIT_DIR$|GIT_ALLOW_PROTOCOL$)/i;
 /** PowerShell `Set-Item env:GIT_CONFIG_COUNT 1`, `New-Item -Path Env:\\GIT_CONFIG_KEY_0`… (`$env:X = …` đi qua phép gán). */
-export const PS_GIT_CONFIG_ENV = /env:[\\/]?GIT_CONFIG/i;
+export const PS_GIT_CONFIG_ENV = /env:[\\/]?(GIT_CONFIG|GIT_WORK_TREE\b|GIT_DIR\b|GIT_ALLOW_PROTOCOL\b)/i;
 
 /** Giá trị đã mở của một đối số; `null` = không tĩnh. */
 export type ExpandArg = (a: string) => readonly string[] | null;
@@ -42,9 +46,9 @@ const UNSAFE_PREFIXES = Array.from({ length: UNSAFE.length - 4 }, (_, k) => UNSA
 /**
  * Khoá config đổi nghĩa lệnh git: alias, include (kéo config khác vào); và `remote.*` / `url.*` (đổi URL / refspec
  * fetch → `refs/remotes/origin/*` lấy từ repo khác, review #261 follow-up); `branch.*.remote|merge|pushRemote` (`git push`
- * không đối số đẩy vào `refs/remotes/…` của chính repo) và `help.autocorrect` (lệnh gõ sai chạy thành `update-ref`); `receive.*` (repo này nhận push: push option, hook…); `protocol.*` (bật transport `ext::` chạy lệnh), review #264.
+ * không đối số đẩy vào `refs/remotes/…` của chính repo) và `help.autocorrect` (lệnh gõ sai chạy thành `update-ref`); `receive.*` (repo này nhận push: push option, hook…); `protocol.*` (bật transport `ext::` chạy lệnh); `core.worktree` (như `--work-tree`), review #264.
  */
-const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|receive\.|protocol\.|help\.autocorrect$|branch\..+\.(remote|pushremote|merge)$)/i;
+const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|receive\.|protocol\.|core\.worktree$|help\.autocorrect$|branch\..+\.(remote|pushremote|merge)$)/i;
 /** Cờ chung của git nhận giá trị ở từ kế (trước lệnh con). */
 const GLOBAL_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--list-cmds']);
 const CONFIG_VALUE = new Set(['--file', '-f', '--blob', '--type', '--default', '--comment', '--value', '--url']);
@@ -83,6 +87,10 @@ function globals(args: readonly string[], expand: ExpandArg): { sub: number } | 
     } else if (/^-c./.test(v) || v.startsWith('--config-env=')) {
       const r = configKeyRisk(v.replace(/^(-c|--config-env=)/, ''), expand);
       if (r) return { risk: r };
+    } else if (/^--(work-tree|git-dir)(=|$)/.test(v)) {
+      // `git --work-tree=.git/refs/remotes/origin checkout free -- main` ghi file `main` thành ref nhóm; bảng đích ghi chỉ
+      // thấy giá trị như đường dẫn đọc (review #264). `--git-dir` chọn repo khác (có `core.worktree` riêng).
+      return { risk: `git ${v.split('=')[0] ?? v}: đổi thư mục git ghi file ra (kể cả trong .git/)` };
     } else if (GLOBAL_VALUE.has(v)) i++;
     else if (!v.startsWith('-')) return hasGlob(v) ? { risk: `git: lệnh con là glob (${a})` } : { sub: i };
   }
@@ -161,6 +169,8 @@ const pushValued = (v: string): boolean => {
   if (/^-[^-]/.test(v)) return v.indexOf('o') === v.length - 1;
   return !v.includes('=') && isLong(v, 'push-option', 'repo', 'receive-pack', 'exec');
 };
+/** Lệnh con nhận URL / repo (đối số hay giá trị cờ). */
+const URL_SUBS = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote', 'archive', 'remote', 'submodule', 'request-pull']);
 /** Lệnh con luôn ghi ref nhóm được, hay chạy lệnh mà lớp này không thấy. */
 const ALWAYS: Record<string, string> = {
   'fast-import': 'git fast-import ghi lại ref (kể cả refs/remotes)',
@@ -226,8 +236,10 @@ function refsRisk(sub: string, rest: readonly string[], expand: ExpandArg): stri
     if (vs === null) return `git ${sub} với đối số không tĩnh`;
     all.push(...vs);
   }
-  // Transport `ext::<lệnh>` chạy lệnh tuỳ ý (cần `protocol.ext.allow` hay `GIT_ALLOW_PROTOCOL`), review #264.
-  if (all.some((v) => /^ext::/i.test(v))) return `git ${sub} với URL ext:: (chạy lệnh tuỳ ý)`;
+  // Transport `ext::<lệnh>` chạy lệnh tuỳ ý: git mặc định không cho, chỉ bật được qua `protocol.*` / `GIT_ALLOW_PROTOCOL`
+  // (đều bị chặn). Thêm lớp: lệnh có URL / repo chặn `ext::` ở đầu đối số hay sau `=` (`--repo=ext::…`, `--remote=…`);
+  // lệnh khác (`commit -m "ext::x"`, `log --grep`) không xét, review #264.
+  if (URL_SUBS.has(sub) && all.some((v) => /(^|=)ext::/i.test(v))) return `git ${sub} với URL ext:: (chạy lệnh tuỳ ý)`;
   if (sub === 'replace') {
     return all.every((v) => v === '-l' || v === '--list' || v.startsWith('--format')) ? null : 'git replace đổi nội dung object khi đọc';
   }
