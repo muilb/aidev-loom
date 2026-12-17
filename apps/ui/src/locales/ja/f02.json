@@ -54,8 +54,6 @@
     "agentNone": "{{role}}：使用できるエージェントがありません",
     "skipped": "{{provider}} / {{model}} をスキップ：{{reason}}",
     "budget": "予算",
-    "budgetValue": "{{tokens}} トークン、{{turns}} ターン",
-    "budgetValueMinutes": "{{tokens}} トークン、{{turns}} ターン、{{minutes}} 分",
     "isolation": "分離",
     "stepSkipped": "（スキップ：when の条件が偽）",
     "jev": "Jev",
@@ -86,7 +84,8 @@
     "trustRequired": "実行する前にプロジェクトを再度信頼する必要があります。",
     "needsProject": "このワークフローにはプロジェクトが必要です。",
     "invalid": "入力が不足しています。",
-    "agentUnresolved": "次の役割に使用できるエージェントがありません：{{roles}}。"
+    "agentUnresolved": "次の役割に使用できるエージェントがありません：{{roles}}。",
+    "budget": "予算が上限を超えているか、無効です（プレビューを確認してください）。"
   },
   "actions": {
     "cancel": "キャンセル",
@@ -98,5 +97,15 @@
     "load": "データを読み込めませんでした（コード {{code}}）。",
     "create": "セッションを作成できませんでした（コード {{code}}）。",
     "openSecurity": "設定 › セキュリティを開く"
+  },
+  "budget": {
+    "tokens": "トークン",
+    "minutes": "分",
+    "unlimited": "制限なし",
+    "cap": "上限：{{cap}}",
+    "noCap": "上限なし",
+    "invalid": "正の整数を入力してください。",
+    "over": "上限 {{cap}} を超えています。",
+    "turns": "{{turns}} ターン（ワークフローの設定）"
   }
 }

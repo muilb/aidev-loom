@@ -1,8 +1,9 @@
-// Xem trước (F02 R6): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị nguyên văn,
-// AC-02-06), budget, Jev bật / tắt của project, mức cô lập.
+// Xem trước (F02 R6, R6b): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị
+// nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần), Jev bật / tắt của project, mức cô lập.
 import type { AgentResolution, WorkflowPreview } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { BUDGET_FIELDS, budgetText, type BudgetDraft, type BudgetError, type BudgetField } from './budget.ts';
 
 function AgentLine({ a }: { a: AgentResolution }) {
   const { t } = useTranslation('f02');
@@ -18,14 +19,67 @@ function AgentLine({ a }: { a: AgentResolution }) {
   );
 }
 
-function Budget({ budget }: { budget: WorkflowPreview['budget'] }) {
-  const { t, i18n } = useTranslation('f02');
-  const nf = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
-  const base = { tokens: nf.format(budget.tokens), turns: nf.format(budget.turns) };
-  return <>{budget.minutes === null ? t('preview.budgetValue', base) : t('preview.budgetValueMinutes', { ...base, minutes: nf.format(budget.minutes) })}</>;
+function useNumberFormat() {
+  const { i18n } = useTranslation('f02');
+  return new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
 }
 
-export function PreviewPanel({ preview, pending, errorCode }: { preview: WorkflowPreview | undefined; pending: boolean; errorCode: string | undefined }) {
+export interface BudgetFormProps {
+  id: string;
+  preview: WorkflowPreview;
+  draft: BudgetDraft;
+  errors: Partial<Record<BudgetField, BudgetError>>;
+  onChange(f: BudgetField, v: string): void;
+}
+
+/** R6b: ô token và phút, mặc định của workflow; lỗi tại trường khi sai hoặc vượt trần. Lượt chỉ hiển thị. */
+function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
+  const { t } = useTranslation('f02');
+  const nf = useNumberFormat();
+  return (
+    <div className="ns-budget">
+      {BUDGET_FIELDS.map((f) => {
+        const cap = preview.budgetCap[f];
+        const err = errors[f];
+        const hintId = `${id}-${f}-hint`;
+        const errId = `${id}-${f}-error`;
+        return (
+          <div key={f} className="ns-field ns-budget-field">
+            <label htmlFor={`${id}-${f}`}>{t(`budget.${f}`)}</label>
+            <input
+              id={`${id}-${f}`}
+              type="text"
+              inputMode="numeric"
+              value={budgetText(draft, preview.budget, f)}
+              placeholder={preview.budget[f] === null ? t('budget.unlimited') : undefined}
+              aria-invalid={err !== undefined}
+              aria-describedby={err === undefined ? hintId : `${errId} ${hintId}`}
+              onChange={(e) => onChange(f, e.target.value)}
+            />
+            {err !== undefined && (
+              <span id={errId} className="ns-error">
+                {t(`budget.${err}`, { cap: cap === null ? '' : nf.format(cap) })}
+              </span>
+            )}
+            <span id={hintId} className="ns-hint">
+              {cap === null ? t('budget.noCap') : t('budget.cap', { cap: nf.format(cap) })}
+            </span>
+          </div>
+        );
+      })}
+      <p className="ns-hint">{t('budget.turns', { turns: nf.format(preview.budget.turns) })}</p>
+    </div>
+  );
+}
+
+export interface PreviewPanelProps {
+  preview: WorkflowPreview | undefined;
+  pending: boolean;
+  errorCode: string | undefined;
+  budget: Omit<BudgetFormProps, 'preview'>;
+}
+
+export function PreviewPanel({ preview, pending, errorCode, budget }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
   return (
     <details className="ns-preview">
@@ -62,7 +116,7 @@ export function PreviewPanel({ preview, pending, errorCode }: { preview: Workflo
           </dd>
           <dt>{t('preview.budget')}</dt>
           <dd>
-            <Budget budget={preview.budget} />
+            <BudgetForm {...budget} preview={preview} />
           </dd>
           <dt>{t('preview.jev')}</dt>
           <dd>{t(`preview.jevState.${preview.decisions}`)}</dd>

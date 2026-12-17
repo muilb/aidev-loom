@@ -54,8 +54,6 @@
     "agentNone": "{{role}}: không có agent dùng được",
     "skipped": "bỏ qua {{provider}} / {{model}}: {{reason}}",
     "budget": "Budget",
-    "budgetValue": "{{tokens}} token, {{turns}} lượt",
-    "budgetValueMinutes": "{{tokens}} token, {{turns}} lượt, {{minutes}} phút",
     "isolation": "Cô lập",
     "stepSkipped": "(bỏ qua: điều kiện when sai)",
     "jev": "Jev",
@@ -86,7 +84,8 @@
     "trustRequired": "Project cần tin cậy lại trước khi chạy.",
     "needsProject": "Workflow này cần một project.",
     "invalid": "Chưa nhập đủ thông tin.",
-    "agentUnresolved": "Không có agent dùng được cho vai trò: {{roles}}."
+    "agentUnresolved": "Không có agent dùng được cho vai trò: {{roles}}.",
+    "budget": "Budget vượt trần hoặc không hợp lệ (xem phần Xem trước)."
   },
   "actions": {
     "cancel": "Huỷ",
@@ -98,5 +97,15 @@
     "load": "Không tải được dữ liệu (mã {{code}}).",
     "create": "Không tạo được session (mã {{code}}).",
     "openSecurity": "Mở Settings › Bảo mật"
+  },
+  "budget": {
+    "tokens": "Token",
+    "minutes": "Phút",
+    "unlimited": "không giới hạn",
+    "cap": "Trần: {{cap}}",
+    "noCap": "Không có trần",
+    "invalid": "Nhập số nguyên dương.",
+    "over": "Vượt trần {{cap}}.",
+    "turns": "{{turns}} lượt (theo workflow)"
   }
 }
