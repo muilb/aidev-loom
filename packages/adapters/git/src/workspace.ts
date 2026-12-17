@@ -7,10 +7,10 @@ import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { baseStatus } from './base-status.ts';
 import { branchName } from './branch.ts';
 import { createBaseResolver } from './fetch.ts';
-import { commitSession } from './commit.ts';
+import { commitSession, type SessionCommitRequest } from './commit.ts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
-import { cleanTree } from './clean.ts';
+import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 
 export interface GitWorkspaceOptions {
   git: GitClient;
@@ -31,6 +31,17 @@ const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName' | 'resolveBase' | 'commit' | 'baseStatus'> {
   /** Khoá mutex của repo chứa `dir` (đường dẫn chuẩn của `.git` chung, chữ thường). */
   repoKey(dir: string): Promise<string>;
+  /** Như contract, kèm `gitDir`: gitdir của worktree đọc từ repo chính lúc tạo; bên gọi giữ để ghim các lệnh sau. */
+  addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
+  /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
+  cleanTree(req: CleanTreeRequest): Promise<void>;
+  /**
+   * Như contract, kèm `gitDir` (từ `addWorktree`): trước `add -A`, và lại sau `add -A` trước `commit`, kiểm submodule (và
+   * gốc, khi có `gitDir`) như `cleanTree`; cây không tin được → `dirty_tree`, không commit (`assertCommitSafe`).
+   */
+  commitAll(req: { worktree: string; message: string; gitDir?: string; signal?: AbortSignalLike }): Promise<{ sha: string | null }>;
+  /** Như contract, kèm `gitDir`; kiểm trước và sau `add -A` như `commitAll`. */
+  commit(req: SessionCommitRequest): Promise<{ sha: string | null }>;
 }
 
 export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
@@ -84,13 +95,17 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
         }
       });
       const headSha = await git.out(req.path, ['rev-parse', 'HEAD'], sig);
-      return { path: canonicalPath(req.path), headSha, durationMs: Date.now() - started };
+      const gitDir = await worktreeGitDir(git, req.repo, req.path, req.signal);
+      return { path: canonicalPath(req.path), headSha, durationMs: Date.now() - started, gitDir };
     },
 
     async commitAll(req) {
       const sig = { signal: req.signal };
       return locked(req.worktree, req.signal, async () => {
+        await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
         await write(req.worktree, ['add', '-A'], sig);
+        // `add -A` có thể đã thêm gitlink mới (repo lồng agent tạo, gitlink agent gỡ khỏi index): kiểm lại trước `commit`.
+        await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
         const diff = await git.run(req.worktree, ['diff', '--cached', '--quiet'], { ...sig, okCodes: [0, 1] });
         if (diff.exitCode === 0) return { sha: null };
         await write(req.worktree, ['commit', '-q', '--no-verify', '--no-gpg-sign', '-m', req.message], sig);

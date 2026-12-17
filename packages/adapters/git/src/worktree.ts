@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AbortSignalLike, Workspace } from '@aidev/contracts';
+import { worktreeGitDir } from './clean.ts';
 import { assertFullSha, type GitClient } from './git.ts';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -86,6 +87,8 @@ export interface SessionWorktree {
   sizeBytes: number | null;
   lfs: boolean;
   submodules: boolean;
+  /** Gitdir của worktree, đọc từ repo chính lúc tạo: giữ để ghim lệnh git sau này (`cleanTree`, `pinGit`). */
+  gitDir: string;
 }
 
 /**
@@ -110,11 +113,12 @@ export async function createSessionWorktree(git: GitClient, ws: Workspace, req: 
     ...(req.sparse !== undefined ? { sparse: req.sparse } : {}),
     ...(req.signal !== undefined ? { signal: req.signal } : {}),
   });
+  const gitDir = await worktreeGitDir(git, req.repo, target, req.signal);
   let sizeBytes: number | null = null;
   try {
     sizeBytes = await dirSize(target);
   } catch {
     // giữ null
   }
-  return { ...added, sizeBytes, lfs, submodules };
+  return { ...added, sizeBytes, lfs, submodules, gitDir };
 }

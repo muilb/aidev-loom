@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   const base = await git.out(repo, ['rev-parse', 'refs/heads/main']);
 
   const full = path.join(root, 'wt đầy đủ');
-  await time('worktree add (đầy đủ)', () => ws.addWorktree({ repo, path: full, branch: 'aidev/bench/full', startSha: base }));
+  const fullGitDir = (await time('worktree add (đầy đủ)', () => ws.addWorktree({ repo, path: full, branch: 'aidev/bench/full', startSha: base }))).gitDir;
   const sparse = path.join(root, 'wt sparse');
   await time('worktree add --no-checkout + sparse cone 2 thư mục + checkout', () =>
     ws.addWorktree({ repo, path: sparse, branch: 'aidev/bench/sparse', startSha: base, sparse: ['pkg1', 'pkg2'] }),
@@ -64,14 +64,14 @@ async function main(): Promise<void> {
   await time('git status (đầy đủ, lần đầu)', () => git.run(full, ['status', '--porcelain']));
   await time('git status (đầy đủ, lần 2)', () => git.run(full, ['status', '--porcelain']));
   await time('git status (sparse)', () => git.run(sparse, ['status', '--porcelain']));
-  await time('cleanTree (đầy đủ, không có gì để xoá)', () => ws.cleanTree({ worktree: full, keepDirs: ['node_modules'] }));
+  await time('cleanTree (đầy đủ, không có gì để xoá)', () => ws.cleanTree({ worktree: full, gitDir: fullGitDir, keepDirs: ['node_modules'] }));
   for (let i = 0; i < 2000; i++) {
     fs.mkdirSync(path.join(full, 'node_modules', `p${i % 50}`), { recursive: true });
     fs.writeFileSync(path.join(full, 'node_modules', `p${i % 50}`, `f${i}.js`), 'x');
     fs.mkdirSync(path.join(full, 'dist', `d${i % 50}`), { recursive: true });
     fs.writeFileSync(path.join(full, 'dist', `d${i % 50}`, `f${i}.js`), 'x');
   }
-  await time('cleanTree (xoá 2000 file dist, giữ 2000 file node_modules)', () => ws.cleanTree({ worktree: full, keepDirs: ['node_modules'] }));
+  await time('cleanTree (xoá 2000 file dist, giữ 2000 file node_modules)', () => ws.cleanTree({ worktree: full, gitDir: fullGitDir, keepDirs: ['node_modules'] }));
   await time('worktree remove --force (đầy đủ)', () => git.run(repo, ['worktree', 'remove', '--force', full], { timeoutMs: 600_000 }));
 
   console.log(`\nS6 bench — ${os.cpus().length} CPU, ${os.release()}, git ${await git.out(repo, ['--version'])}\n`);

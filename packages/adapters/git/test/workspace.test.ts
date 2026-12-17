@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cmdExePath } from '@aidev/adapter-process';
-import { WorkspaceError, safetyConfig } from '../src/index.ts';
+import { type GitClient, type GitWorkspace, WorkspaceError, safetyConfig } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp, write } from './helpers.ts';
 
 const win = process.platform === 'win32';
 
 describe('safetyConfig', () => {
   it('mọi lệnh: gc.auto=0, maintenance.auto=false, core.hooksPath rỗng', () => {
-    expect(safetyConfig('C:\\h')).toEqual(expect.arrayContaining(['-c', 'gc.auto=0', 'maintenance.auto=false', 'core.hooksPath=C:\\h']));
+    expect(safetyConfig('C:\\h')).toEqual(expect.arrayContaining(['-c', 'gc.auto=0', 'maintenance.auto=false', 'core.hooksPath=C:\\h', 'core.fsmonitor=false']));
   });
 });
 
@@ -106,11 +106,21 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
   });
 });
 
+let cleanN = 0;
+/** Worktree liên kết tạo bằng `addWorktree` (như worktree session, T-10-04); `gitDir` nó trả dùng để ghim `cleanTree`. */
+async function linkedWorktree(git: GitClient, ws: GitWorkspace, files: Record<string, string>): Promise<{ repo: string; gitDir: string }> {
+  const root = tmp();
+  const base = await initRepo(git, path.join(root, 'main'), files);
+  const wt = path.join(root, 'repo');
+  const added = await ws.addWorktree({ repo: path.join(root, 'main'), path: wt, branch: `aidev/s6/clean-${++cleanN}`, startSha: base });
+  expect(added.gitDir).toBe(fs.realpathSync.native(await git.out(wt, ['rev-parse', '--absolute-git-dir'])));
+  return { repo: wt, gitDir: added.gitDir };
+}
+
 describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () => {
   it('INV-07: clean -ffdx xoá file chưa commit, file ignore, repo git lồng; giữ cache_dirs', async () => {
     const { git, ws } = makeKit();
-    const repo = path.join(tmp(), 'repo');
-    await initRepo(git, repo, { '.gitignore': 'dist/\nnode_modules/\n', 'src/a.ts': 'a' });
+    const { repo, gitDir } = await linkedWorktree(git, ws, { '.gitignore': 'dist/\nnode_modules/\n', 'src/a.ts': 'a' });
     write(repo, {
       'untracked.ts': 'x',
       'dist/out.js': 'x',
@@ -119,7 +129,7 @@ describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () =>
       'npm.cmd': '@echo shim',
     });
     await initRepo(git, path.join(repo, 'evil'), { 'hidden.ts': 'agent giấu ở repo lồng' });
-    await ws.cleanTree({ worktree: repo, keepDirs: ['node_modules'] });
+    await ws.cleanTree({ worktree: repo, gitDir, keepDirs: ['node_modules'] });
     for (const gone of ['untracked.ts', 'dist', 'npm.cmd', 'evil']) expect(fs.existsSync(path.join(repo, gone))).toBe(false);
     expect(fs.existsSync(path.join(repo, 'node_modules/pkg/index.js'))).toBe(true);
     expect(fs.existsSync(path.join(repo, 'packages/p/node_modules/q/i.js'))).toBe(true);
@@ -128,10 +138,9 @@ describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () =>
 
   it('file đã track bị sửa chưa commit → dirty_tree (không tự reset)', async () => {
     const { git, ws } = makeKit();
-    const repo = path.join(tmp(), 'repo');
-    await initRepo(git, repo, { 'a.ts': 'a' });
+    const { repo, gitDir } = await linkedWorktree(git, ws, { 'a.ts': 'a' });
     write(repo, { 'a.ts': 'sửa' });
-    const err = await ws.cleanTree({ worktree: repo, keepDirs: [] }).catch((e: unknown) => e);
+    const err = await ws.cleanTree({ worktree: repo, gitDir, keepDirs: [] }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WorkspaceError);
     expect((err as WorkspaceError).reason).toBe('dirty_tree');
     expect(fs.readFileSync(path.join(repo, 'a.ts'), 'utf8')).toBe('sửa');

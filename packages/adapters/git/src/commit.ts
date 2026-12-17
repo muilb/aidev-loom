@@ -1,6 +1,7 @@
 // `git.commit` của session (F10 R4): danh tính của dev, trailer, không hook, không ký; base phải còn là tổ tiên HEAD.
 import type { AbortSignalLike, GitIdentity, GitTrailer, ProcessResult } from '@aidev/contracts';
 import { GIT_TRAILER_KEYS } from '@aidev/contracts';
+import { assertCommitSafe } from './clean.ts';
 import { WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -19,6 +20,8 @@ export interface SessionCommitRequest {
   identity: GitIdentity;
   trailers: readonly GitTrailer[];
   baseSha: string;
+  /** Gitdir của worktree từ `addWorktree`: có thì kiểm cả gốc trước `add -A` (`assertCommitSafe`). */
+  gitDir?: string;
   signal?: AbortSignalLike;
 }
 
@@ -55,7 +58,10 @@ export async function commitSession(c: CommitCtx, req: SessionCommitRequest): Pr
     if (anc.exitCode !== 0) {
       throw new WorkspaceError('base_not_ancestor', `baseSha ${req.baseSha} không còn là tổ tiên của HEAD (lịch sử đã bị rebase / reset)`);
     }
+    await assertCommitSafe(c.git, req.worktree, req.gitDir, req.signal);
     await c.write(req.worktree, ['add', '-A'], sig);
+    // `add -A` có thể đã thêm gitlink mới (repo lồng agent tạo, gitlink agent gỡ khỏi index): kiểm lại trước `commit`.
+    await assertCommitSafe(c.git, req.worktree, req.gitDir, req.signal);
     const diff = await c.git.run(req.worktree, ['diff', '--cached', '--quiet'], { ...sig, okCodes: [0, 1] });
     if (diff.exitCode === 0) return { sha: null };
     const who = ['-c', `user.name=${req.identity.name.trim()}`, '-c', `user.email=${req.identity.email.trim()}`];

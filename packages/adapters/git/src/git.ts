@@ -56,6 +56,8 @@ export interface GitRunOptions {
   maxOutputBytes?: number;
   /** Ghi vào stdin của git rồi đóng (ví dụ `check-ignore --stdin`). */
   stdin?: string;
+  /** Biến env đặt cho lệnh này (vd `GIT_INDEX_FILE` của index tạm khi `cleanTree` so cây với HEAD). */
+  env?: Readonly<Record<string, string>>;
 }
 
 export interface GitClient {
@@ -66,7 +68,7 @@ export interface GitClient {
 }
 
 /**
- * Tiền tố cấu hình cho mọi lệnh: không tự gc / maintenance (02 §14.1), hook rỗng (L4), không hỏi gì.
+ * Tiền tố cấu hình cho mọi lệnh: không tự gc / maintenance (02 §14.1), hook rỗng (L4), không hỏi gì, không fsmonitor.
  * `-c` truyền xuống process git con (submodule, lfs) qua GIT_CONFIG_PARAMETERS.
  */
 export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<string, string>> = {}): string[] {
@@ -75,9 +77,30 @@ export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<strin
     'maintenance.auto': 'false',
     'core.hooksPath': emptyHooksDir,
     'credential.interactive': 'false',
+    // Cây do agent ghi có thể mang config chạy chương trình qua fsmonitor; không bao giờ dùng (T-08-04, review #225).
+    'core.fsmonitor': 'false',
     ...extra,
   };
   return Object.entries(pairs).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
+}
+
+/**
+ * Client ghim vào gitdir tin được (`--git-dir` / `--work-tree`): bỏ qua file `.git` trong cây, vốn agent sửa được
+ * (trỏ sang gitdir giả có index / HEAD / config của agent). `gitDir` phải lấy từ lúc engine tạo worktree.
+ * `commonDir`: chỉ cho gitdir worktree liên kết (`<common>/worktrees/<tên>`) mà engine tạo → ghim thư mục chung bằng
+ * `GIT_COMMON_DIR=<common>`, không để git đọc file `commondir` mà agent sửa được (review local #225). Bên gọi truyền
+ * tường minh, không suy từ tên thư mục: gitdir submodule có tên kết thúc `worktrees/<tên>` không phải worktree liên kết
+ * (review Duet #225). Git không truyền biến này xuống process git của submodule.
+ */
+export function pinGit(git: GitClient, workTree: string, gitDir: string, commonDir?: string): GitClient {
+  const pre = [`--git-dir=${gitDir}`, `--work-tree=${workTree}`];
+  const common = commonDir === undefined ? undefined : { GIT_COMMON_DIR: commonDir };
+  const withEnv = (opts: GitRunOptions | undefined): GitRunOptions | undefined =>
+    common === undefined ? opts : { ...opts, env: { ...common, ...opts?.env } };
+  return {
+    run: (cwd, args, opts) => git.run(cwd, [...pre, ...args], withEnv(opts)),
+    out: (cwd, args, opts) => git.out(cwd, [...pre, ...args], withEnv(opts)),
+  };
 }
 
 export function createGitClient(o: GitClientOptions): GitClient {
@@ -91,6 +114,7 @@ export function createGitClient(o: GitClientOptions): GitClient {
       signal: opts.signal,
       maxOutputBytes: opts.maxOutputBytes,
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
+      ...(opts.env !== undefined ? { setEnv: opts.env } : {}),
       passEnv: o.passEnv,
     });
     const ok = opts.okCodes ?? [0];
