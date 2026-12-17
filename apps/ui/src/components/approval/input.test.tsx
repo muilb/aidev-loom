@@ -164,6 +164,7 @@ describe('checkForm (thuần)', () => {
   it('số toàn góc từ IME Nhật được chuẩn hoá NFKC: "５" → 5, "－１２" → -12, "　" → missing', () => {
     expect(checkForm(spec, { n: '５' })).toEqual({ ok: true, values: { n: 5 } });
     expect(checkForm(spec, { n: '－１２' })).toEqual({ ok: true, values: { n: -12 } });
+    expect(checkForm(spec, { n: '\u221212' })).toEqual({ ok: true, values: { n: -12 } });
     expect(checkForm(spec, { n: '\u3000' })).toEqual({ ok: false, errors: { n: 'missing' } });
   });
   it('boolean chỉ nhận true / false; ô trống = missing', () => {
