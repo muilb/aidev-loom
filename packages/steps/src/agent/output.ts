@@ -33,9 +33,15 @@ export function checkOutput(validator: Validator, res: Extract<AgentTurnResult, 
 /** Trần độ dài mỗi lỗi (nội dung do model quyết định: khoá lạ, giá trị dài); cả khối ≤ 5 × trần. */
 export const MAX_ISSUE_CHARS = 300;
 
-/** Lỗi validate đã cắt: tối đa `MAX_OUTPUT_ISSUES` lỗi, mỗi lỗi ≤ `MAX_ISSUE_CHARS` ký tự. */
+/**
+ * Lỗi validate đã cắt: tối đa `MAX_OUTPUT_ISSUES` lỗi, mỗi lỗi ≤ `MAX_ISSUE_CHARS` code point. Cắt theo code point, không
+ * theo đơn vị UTF-16: tên khoá do model đặt có thể chứa emoji, cắt giữa cặp surrogate làm prompt thử lại có ký tự lẻ.
+ */
 export function clipIssues(issues: readonly string[]): string[] {
-  return issues.slice(0, MAX_OUTPUT_ISSUES).map((i) => (i.length > MAX_ISSUE_CHARS ? `${i.slice(0, MAX_ISSUE_CHARS)}…` : i));
+  return issues.slice(0, MAX_OUTPUT_ISSUES).map((i) => {
+    const cps = Array.from(i);
+    return cps.length > MAX_ISSUE_CHARS ? `${cps.slice(0, MAX_ISSUE_CHARS).join('')}…` : i;
+  });
 }
 
 /**

@@ -4,7 +4,7 @@ import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kern
 import { describe, expect, it } from 'vitest';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
 import { agentStep, type AgentStepConfig } from '../src/index.ts';
-import { MAX_ISSUE_CHARS, MAX_OUTPUT_ISSUES } from '../src/agent/output.ts';
+import { clipIssues, MAX_ISSUE_CHARS, MAX_OUTPUT_ISSUES } from '../src/agent/output.ts';
 
 const SCHEMA = {
   type: 'object',
@@ -16,6 +16,8 @@ const STEP: AgentStep = AgentStepSchema.parse({
   id: 'judge', uses: 'agent', with: { role: 'reviewer', profile: 'read-only', prompt: 'chấm', output_schema: SCHEMA },
 });
 const AGENT = { provider: 'fake', model: 'm' };
+/** Chuỗi UTF-16 không có surrogate lẻ (như `String.prototype.isWellFormed`, ES2024). */
+const wellFormed = (t: string): boolean => !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(t);
 const ok = (structured: unknown, sdk = 'sdk-1'): AgentTurnResult => ({ ok: true, finalText: 'xong', sdkSessionId: sdk, agent: AGENT, ...(structured !== undefined ? { structured } : {}) });
 const err = (code: Extract<AgentTurnResult, { ok: false }>['code']): AgentTurnResult => ({ ok: false, code, message: `lỗi ${code}`, agent: AGENT });
 
@@ -119,6 +121,24 @@ describe('steps/agent — output_schema (T-06-20, F06 R7)', () => {
     expect(calls[1]?.prompt.length).toBeLessThan(2_500);
     expect(calls[1]?.freshPrompt?.length).toBeLessThan(2_500);
     expect(r.status === 'failed' ? (r.message ?? '').length : 0).toBeLessThan(2_000);
+  });
+
+  it('cắt lỗi theo code point: tên khoá emoji không bị cắt đôi cặp surrogate (prompt thử lại hợp lệ UTF-16)', async () => {
+    // Ở hai độ lệch '' / 'a', một trong hai rơi giữa cặp surrogate nếu cắt theo đơn vị UTF-16.
+    for (const pad of ['', 'a']) {
+      const [clipped] = clipIssues([pad + '😀'.repeat(400)]);
+      expect(wellFormed(clipped ?? '')).toBe(true);
+      expect(Array.from(clipped ?? '')).toHaveLength(MAX_ISSUE_CHARS + 1);
+    }
+    const strict = { type: 'object', properties: { a: { type: 'string' } }, required: ['a'], additionalProperties: false };
+    for (const pad of ['', 'b']) {
+      const junk = { [`${pad}${'😀'.repeat(400)}`]: 1 };
+      const { result, calls } = run([ok(junk), ok(junk)], { output_schema: strict });
+      const r = await result;
+      expect(wellFormed(calls[1]?.prompt ?? '')).toBe(true);
+      expect(wellFormed(calls[1]?.freshPrompt ?? '')).toBe(true);
+      expect(r.status === 'failed' && wellFormed(r.message ?? '')).toBe(true);
+    }
   });
 
   it('output_schema ngoài tập con strict → config_error, không gọi agent', async () => {
