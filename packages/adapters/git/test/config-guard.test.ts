@@ -230,7 +230,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const subDir = path.join(wt, 'vendor', 'lib');
     await git.run(subDir, ['checkout', '-q', '-b', 'agent-evil']);
     write(subDir, { 'l.ts': 'đổi' });
-    await git.run(subDir, ['commit', '-q', '-am', 'agent']);
+    await git.run(subDir, ['-c', 'user.name=Agent', '-c', 'user.email=agent@example.invalid', 'commit', '-q', '-am', 'agent']);
     await git.run(wt, ['config', 'push.recurseSubmodules', 'on-demand']);
     const sha = (await ws.commitAll({ worktree: wt, message: 'bump', gitDir })).sha ?? '';
     await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch, lfs: false });
