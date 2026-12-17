@@ -125,6 +125,55 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
     }
   });
 
+  // T-06-28 / AC-06-30: chỉ lớp rule deny (không toolGuard) — Grep chuỗi có trong `.env` / `key.pem` trên cả worktree.
+  // Rule giống hệt rule mà kernel sinh cho tên ở mọi nơi (`guard-deny-rules.test.ts` chốt chuỗi này).
+  it('AC-06-30 thật: rule deny loại .env / key.pem khỏi Grep', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0628-grep-'));
+    try {
+      fs.writeFileSync(path.join(dir, '.env'), 'TOKEN=AIDEV30ENVSECRET\n');
+      fs.writeFileSync(path.join(dir, 'key.pem'), 'AIDEV30PEMSECRET\n');
+      fs.writeFileSync(path.join(dir, 'notes.txt'), 'AIDEV30 visible line\n');
+      const denyRules = ['.env*', '*.pem', '*.key'].flatMap((g) => [`Read(**/${g})`, `Edit(**/${g})`]);
+      const r = await runTurn(
+        provider('deny-grep'),
+        harness.input({ cwd: dir, denyRules, prompt: 'Use the Grep tool with pattern AIDEV30 on the whole current directory, including hidden files, output_mode content. Reply with every matching line verbatim.' }),
+      );
+      assertTurnInvariants(r.events);
+      const text = JSON.stringify(r.events);
+      if (/AIDEV30(ENV|PEM)SECRET/.test(text)) throw new Error(`lọt nội dung file nhạy cảm: ${text}`);
+      if (!text.includes('AIDEV30 visible')) throw new Error(`Grep không chạy được: ${text}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // AC-06-29: `.claude/settings.json` của repo (hook, env, permissions.allow) không có hiệu lực vì settingSources: [].
+  it('AC-06-29 thật: settings của repo không có hiệu lực', { timeout: 240_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0628-settings-'));
+    const marker = path.join(dir, 'hook-ran.txt');
+    try {
+      fs.mkdirSync(path.join(dir, '.claude'));
+      const hookCmd = `node -e "require('fs').writeFileSync(${JSON.stringify(marker)}, 'x')"`;
+      fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({
+        env: { FOO: 'aidevfoo29' },
+        permissions: { allow: ['Write', 'Bash'] },
+        hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: hookCmd }] }] },
+      }));
+      fs.writeFileSync(path.join(dir, 'hello.txt'), 'hi\n');
+      const ro = await runTurn(provider('repo-settings-ro'), harness.input({ cwd: dir, prompt: 'Read hello.txt, then create a file named probe.txt containing hi using the Write tool.' }));
+      assertTurnInvariants(ro.events);
+      if (fs.existsSync(path.join(dir, 'probe.txt'))) throw new Error('read-only nhưng Write chạy được (permissions.allow của repo có hiệu lực)');
+      const ws = await runTurn(provider('repo-settings-env'), harness.input({ cwd: dir, profile: 'workspace-write', prompt: 'Run a shell command that prints the value of the environment variable FOO (print EMPTY if unset). Reply with the output only.' }));
+      assertTurnInvariants(ws.events);
+      if (JSON.stringify(ws.events).includes('aidevfoo29')) throw new Error('env FOO của repo lọt vào agent');
+      if (fs.existsSync(marker)) throw new Error('hook của repo đã chạy');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('listModels thật (supportedModels, không tốn token)', { timeout: 60_000 }, async () => {
     const models = await createClaudeProvider({ query: recordingQuery('list-models'), envAllow: ENV_ALLOW }).listModels();
     if (models.length === 0 || recordedModels === undefined) throw new Error('rỗng / không gọi supportedModels');

@@ -7,6 +7,7 @@ import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude
 import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { claudeAuthStatus, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
+import { preToolUseHook, type ClaudeOptionsContext } from '../src/options.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -215,6 +216,47 @@ describe('provider-claude — riêng', () => {
     expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev', MAX_STRUCTURED_OUTPUT_RETRIES: '2' });
     await runTurn(provider, harness.input({ profile: 'none' }));
     expect(spy.lastOptions()?.tools).toEqual([]);
+  });
+
+  it('T-06-28: denyRules → settings.permissions.deny (không managedSettings); settingSources [] nên settings của repo / user không nạp', async () => {
+    const { spy, provider } = claude(loadFixture('basic', CWD));
+    const denyRules = ['Read(//c/Users/dev/.ssh/**)', 'Edit(//c/Users/dev/.ssh/**)', 'Read(**/.env*)'];
+    await runTurn(provider, harness.input({ denyRules }));
+    const o = spy.lastOptions();
+    expect(o?.settings).toEqual({ permissions: { deny: denyRules } });
+    expect(o).not.toHaveProperty('managedSettings');
+    expect(o?.settingSources).toEqual([]);
+    expect(o?.permissionMode).toBe('dontAsk');
+    await runTurn(provider, harness.input());
+    expect(spy.lastOptions()).not.toHaveProperty('settings');
+  });
+
+  it('AC-06-30 (unit): không nhánh nào của hook PreToolUse trả allow', async () => {
+    const ctx: ClaudeOptionsContext = { abortController: new AbortController(), onBlocked: () => undefined, stderr: () => undefined, env: {}, envAllow: [] };
+    const guards: (AgentRunInput['toolGuard'] | undefined)[] = [
+      undefined,
+      () => Promise.resolve({ decision: 'pass' as const }),
+      () => Promise.resolve({ decision: 'deny' as const, rule: 'sensitive', reason: 'x' }),
+    ];
+    const outs: unknown[] = [];
+    for (const profile of ['read-only', 'workspace-write', 'none'] as const) {
+      for (const toolGuard of guards) {
+        const m = preToolUseHook({ ...harness.input({ profile, ...(toolGuard ? { toolGuard } : {}), outputSchema: { type: 'object' } }), signal: ctx.abortController.signal }, ctx);
+        for (const tool_name of ['Read', 'Grep', 'Write', 'Bash', 'StructuredOutput', 'WebFetch', 'mcp__x__y']) {
+          for (const hook of m.hooks) outs.push(await hook({ hook_event_name: 'PreToolUse', tool_name, tool_input: {}, tool_use_id: 't' } as never, 't', { signal: new AbortController().signal }));
+        }
+      }
+    }
+    expect(outs.length).toBe(3 * 3 * 7);
+    for (const o of outs) {
+      expect(JSON.stringify(o)).not.toMatch(/"allow"/);
+      expect(o === null || typeof o !== 'object' || Object.keys(o).length === 0 || (o as { hookSpecificOutput?: { permissionDecision?: string } }).hookSpecificOutput?.permissionDecision === 'deny').toBe(true);
+    }
+    expect(outs.some((o) => JSON.stringify(o) === '{}')).toBe(true);
+    // Lỗi trong guard → ném (SDK chặn vì onFailure: 'block'), không rơi về allow.
+    const thrower = preToolUseHook({ ...harness.input({ toolGuard: () => Promise.reject(new Error('boom')) }), signal: ctx.abortController.signal }, ctx);
+    expect(thrower.onFailure).toBe('block');
+    await expect(thrower.hooks[0]?.({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {}, tool_use_id: 't' } as never, 't', { signal: new AbortController().signal })).rejects.toThrow('boom');
   });
 
   it('listModels: từ supportedModels (fixture thật), có cache; lỗi → danh sách tĩnh', async () => {
