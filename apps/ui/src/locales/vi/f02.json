@@ -56,7 +56,14 @@
     "budget": "Budget",
     "budgetValue": "{{tokens}} token, {{turns}} lượt",
     "budgetValueMinutes": "{{tokens}} token, {{turns}} lượt, {{minutes}} phút",
-    "isolation": "Cô lập"
+    "isolation": "Cô lập",
+    "stepSkipped": "(bỏ qua: điều kiện when sai)",
+    "jev": "Jev",
+    "jevState": {
+      "on": "Jev bật",
+      "off": "Jev tắt",
+      "shadow": "Jev chạy shadow (chỉ ghi lại, không quyết định)"
+    }
   },
   "isolation": {
     "A": "Mức A — agent có quyền như tài khoản của bạn",

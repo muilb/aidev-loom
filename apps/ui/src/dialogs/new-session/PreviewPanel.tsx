@@ -1,4 +1,5 @@
-// Xem trước (F02 R6, Phase 1): bước, agent đã resolve (hiển thị nguyên văn, AC-02-06), budget, mức cô lập.
+// Xem trước (F02 R6): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị nguyên văn,
+// AC-02-06), budget, Jev bật / tắt của project, mức cô lập.
 import type { AgentResolution, WorkflowPreview } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
@@ -39,7 +40,15 @@ export function PreviewPanel({ preview, pending, errorCode }: { preview: Workflo
           <dd>
             <ol className="ns-steps">
               {preview.steps.map((s) => (
-                <li key={s.id}>{s.skipped ? <s>{s.id}</s> : s.id}</li>
+                <li key={s.id}>
+                  {s.skipped ? (
+                    <>
+                      <s>{s.id}</s> <span className="visually-hidden">{t('preview.stepSkipped')}</span>
+                    </>
+                  ) : (
+                    s.id
+                  )}
+                </li>
               ))}
             </ol>
           </dd>
@@ -55,6 +64,8 @@ export function PreviewPanel({ preview, pending, errorCode }: { preview: Workflo
           <dd>
             <Budget budget={preview.budget} />
           </dd>
+          <dt>{t('preview.jev')}</dt>
+          <dd>{t(`preview.jevState.${preview.decisions}`)}</dd>
           <dt>{t('preview.isolation')}</dt>
           <dd>{t(`isolation.${preview.isolationLevel}`)}</dd>
         </dl>
