@@ -11,6 +11,7 @@ import { commitSession, type SessionCommitRequest } from './commit.ts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
+import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type GitConfigSnapshot } from './config-guard.ts';
 
 export interface GitWorkspaceOptions {
   git: GitClient;
@@ -42,6 +43,10 @@ export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchN
   commitAll(req: { worktree: string; message: string; gitDir?: string; signal?: AbortSignalLike }): Promise<{ sha: string | null }>;
   /** Như contract, kèm `gitDir`; kiểm trước và sau `add -A` như `commitAll`. */
   commit(req: SessionCommitRequest): Promise<{ sha: string | null }>;
+  /** Chụp khoá cấu hình git nguy hiểm ngay sau khi tạo worktree, trước khi agent chạy (xem `config-guard.ts`). */
+  captureConfig(req: CaptureGitConfigOptions): Promise<GitConfigSnapshot>;
+  /** Sau mỗi bước agent: khoá nguy hiểm bị đổi → khôi phục rồi ném `GitConfigChangedError` (`git_config_changed`). */
+  enforceConfig(snap: GitConfigSnapshot, signal?: AbortSignalLike): Promise<void>;
 }
 
 export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
@@ -115,6 +120,8 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
 
     pushChecked: (req) => pushChecked({ git, locked, write }, req),
     cleanTree: (req) => cleanTree(git, req),
+    captureConfig: (req) => captureGitConfig(git, req),
+    enforceConfig: (snap, signal) => enforceGitConfig(git, snap, signal),
     headSha: (worktree) => git.out(worktree, ['rev-parse', 'HEAD']),
     branchName: (req) => branchName(git, req),
     resolveBase: (req) => bases.resolveBase(req),

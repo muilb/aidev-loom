@@ -16,6 +16,8 @@ export { MAX_SUBMODULE_DEPTH, cleanTree, inSparseCone, initializedSubmodules, wo
 export { commitsBetween, filePatch, parseNumstat, parseRaw, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
 export { checkIgnored } from './ignore.ts';
+export { GitConfigChangedError, captureGitConfig, diffGitConfig, enforceGitConfig, isRiskyConfigKey, restoreGitConfig } from './config-guard.ts';
+export type { CaptureGitConfigOptions, GitConfigChange, GitConfigFileSnapshot, GitConfigSnapshot } from './config-guard.ts';
 export { commitMessage, commitSession } from './commit.ts';
 export type { CommitCtx, SessionCommitRequest } from './commit.ts';
 export {
