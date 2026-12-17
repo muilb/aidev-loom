@@ -49,7 +49,8 @@ export type Finding = z.infer<typeof FindingSchema>;
  * `coveredSources`: nguồn finding mà lần chạy này đã chạy hết (02 §10.3 "chỉ xét khi bước chạy đủ phạm vi"). Có →
  * finding cũ của bước chỉ được đánh `resolved` khi nguồn của nó nằm trong danh sách; ví dụ bước `check` `[lint, test]`
  * dừng sớm vì `lint` fail (F08 R2) báo `['check:lint']` để finding `check:test` cũ giữ nguyên. Vắng = mọi nguồn của
- * bước đã chạy hết. Mảng rỗng = không nguồn nào (không đánh `resolved` finding nào).
+ * bước đã chạy hết. Mảng rỗng = không nguồn nào (không đánh `resolved` finding nào). Bị bỏ qua khi bước bị huỷ hoặc
+ * lỗi môi trường (`reason` thuộc nhóm chạy dở): khi đó không finding nào được đánh `resolved`.
  */
 export type StepResult<O = unknown> =
   | { status: 'passed'; output: O; findings?: readonly Finding[]; coveredSources?: readonly FindingSource[] }
