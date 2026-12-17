@@ -133,9 +133,9 @@ chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (P
 - Bridge dùng chung với F03 (link PR ở header, AC-03-14) và F10 §5 ("Mở thư mục"): chỉ một task làm (Q4).
 
 ### 11. Câu hỏi mở cho Owner
-- **Q1. Kiểm AC-01-03, AC-01-04 khi chưa có session con thật.** Phase 2 không có fanout (F11 ở Phase 4). Đề xuất: Phase 2
+- **Q1 (đã chốt). Kiểm AC-01-03, AC-01-04 khi chưa có session con thật.** Phase 2 không có fanout (F11 ở Phase 4). Đề xuất: Phase 2
   kiểm bằng dữ liệu `parent_id` dựng sẵn (test `service-views`) và engine giả (test UI); `trace-check --phase 2` tính các
-  test này. E2E với fanout thật thêm khi làm F11.
+  test này. E2E với fanout thật thêm khi làm F11. **Owner chốt 2026-12-17:** theo đề xuất.
 - **Q2. `branch` / `prUrl` trên topic `sessions`.** Event `session_upsert` của lõi không mang hai trường này, nên cây đang
   mở không biết khi session vừa có branch hay PR. Phương án: (a) `publishSession` của lõi điền hai trường từ cùng nguồn
   với `session.tree` (khoảng 20 dòng lõi, làm trong T-01-09 của luồng B, tính vào F01). Lõi không được import
@@ -149,8 +149,8 @@ chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (P
   cậy lại do CLI), cần thêm topic `projects` vào contracts ở M0.
 - **Q4. Ai làm bridge `openExternal` / `openSessionFolder`.** Dùng chung cho F01 (AC-01-13), F03 (AC-03-14), F10 §5. Đề
   xuất: F01 làm (T-01-12, luồng U1), F03 và F10 phụ thuộc task này.
-- **Q5. Lọc khi có bộ lọc khác "Cần tôi".** AC-01-04 chỉ nói "Cần tôi". Đề xuất: mọi bộ lọc và ô tìm dùng cùng quy tắc
-  (cha giữ ngữ cảnh, chỉ kèm con khớp), cho dễ đoán.
+- **Q5 (đã chốt). Lọc khi có bộ lọc khác "Cần tôi".** AC-01-04 chỉ nói "Cần tôi". Đề xuất: mọi bộ lọc và ô tìm dùng cùng quy tắc
+  (cha giữ ngữ cảnh, chỉ kèm con khớp), cho dễ đoán. **Owner chốt 2026-12-17:** theo đề xuất.
 - **Q6. Trạng thái hiện "Chạy lại".** R8 không giới hạn; F03 R1 chỉ có Chạy lại ở trạng thái cuối. Đề xuất: theo R8, hiện
   ở mọi trạng thái (chỉ mở hộp thoại, không có tác dụng phụ). "Mở thư mục worktree" chỉ hiện khi session có worktree;
   worktree đã dọn (F10 R9) → báo lỗi có lý do.
