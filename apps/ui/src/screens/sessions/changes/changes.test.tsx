@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// T-03-18: tab Thay đổi của màn session (F03 R5, R10) trên engine giả.
+import { ApiFailure, apiError, type Id, type SessionDetail } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { fakeDiffFile, fakeImplementDiff, registerFakeDiff, type FakeDiff } from '../fake/diff.ts';
+import { fakeSession } from '../fake/sessions.ts';
+import { registerFakeTranscript } from '../fake/transcript.ts';
+import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
+import { SessionView } from '../view/SessionView.tsx';
+
+beforeAll(() => installFakeLayout());
+afterEach(cleanup);
+
+const S = fakeSession({ n: 1, title: 'Thêm validate email', state: 'running' });
+
+function setup(opts: { session?: SessionDetail; diff?: FakeDiff | null; lng?: 'vi' | 'ja' } = {}) {
+  const session = opts.session ?? S;
+  const engine = createFakeEngine();
+  const store = new Map<Id, FakeDiff>();
+  if (opts.diff !== null) store.set(session.id, opts.diff ?? fakeImplementDiff());
+  engine.handle('session.get', () => session);
+  registerFakeTranscript(engine, new Map([[session.id, []]]));
+  registerFakeDiff(engine, store);
+  const r = renderWithEngine(<SessionView sessionId={session.id} />, { engine, ...(opts.lng ? { lng: opts.lng } : {}) });
+  return { ...r, engine, store, user: userEvent.setup() };
+}
+
+const diffCalls = (engine: ReturnType<typeof createFakeEngine>, file?: string) =>
+  engine.calls.filter((c) => c.name === 'session.diff' && (c.input as { file?: string }).file === file).length;
+const row = (path: string) => {
+  const b = screen.getAllByRole('button').find((x) => x.querySelector('.cg-path')?.textContent?.endsWith(path));
+  if (!b) throw new Error(`không có file ${path}`);
+  return b;
+};
+
+describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
+  it('tab hiện số file; danh sách: trạng thái, đường dẫn, +/−, nhị phân, đổi tên, đường dẫn bảo vệ, runner config', async () => {
+    const { user } = setup();
+    const tab = await screen.findByRole('tab', { name: 'Thay đổi (7)' });
+    expect(screen.getByRole('tab', { name: 'Hội thoại' }).getAttribute('aria-selected')).toBe('true');
+    await user.click(tab);
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    const list = screen.getByRole('list', { name: 'File thay đổi so với base' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(7);
+    expect(row('src/validate/email.ts').textContent).toBe('Msửa: src/validate/email.ts+42 −3');
+    expect(row('src/validate/email.test.ts').textContent).toContain('Athêm mới: ');
+    expect(row('src/legacy/old-email.ts').textContent).toContain('Dxoá: ');
+    expect(row('src/forms/signup.ts').textContent).toContain('src/forms/register.ts → src/forms/signup.ts');
+    expect(row('.github/workflows/ci.yml').textContent).toContain('đường dẫn bảo vệ');
+    expect(row('package.json').textContent).toContain('runner config');
+    expect(row('docs/logo.png').textContent).toContain('nhị phân');
+    expect(row('docs/logo.png').textContent).not.toContain('+');
+  });
+
+  it('bung file mới tải hunk của file đó; dòng +/− giữ ký hiệu; nhị phân / quá trần hiện nhãn', async () => {
+    const d = fakeImplementDiff();
+    d.files.push(fakeDiffFile('src/big.ts', { added: 9000, deleted: 0 }));
+    d.hunks = { ...d.hunks, 'src/big.ts': { hunks: '@@ -0,0 +1,9000 @@\n+a\n', truncated: true } };
+    const { engine, user } = setup({ diff: d });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (8)' }));
+    expect(diffCalls(engine, 'src/validate/email.ts')).toBe(0);
+    const b = row('src/validate/email.ts');
+    expect(b.getAttribute('aria-expanded')).toBe('false');
+    await user.click(b);
+    expect(b.getAttribute('aria-expanded')).toBe('true');
+    await screen.findByText('+export const emailSchema = z.string().regex(EMAIL);');
+    expect(diffCalls(engine, 'src/validate/email.ts')).toBe(1);
+    expect(screen.getByText('-const EMAIL = /@/;').classList.contains('cg-del')).toBe(true);
+    expect(screen.getByText('@@ -1,3 +1,4 @@').classList.contains('cg-hunk')).toBe(true);
+    await user.click(row('docs/logo.png'));
+    expect(await screen.findByText('File nhị phân, không hiện nội dung.')).toBeTruthy();
+    await user.click(row('src/big.ts'));
+    expect(await screen.findByText('File lớn: chỉ hiện phần đầu (tối đa 256 KB).')).toBeTruthy();
+    // Thu lại rồi bung lại: không giữ file nào ngoài cái đang bung.
+    await user.click(b);
+    expect(screen.queryByText('-const EMAIL = /@/;')).toBeNull();
+  });
+
+  it('quá 500 file → số trên tab tính cả phần còn lại, dòng "và N file khác"; diff rỗng → câu chưa có thay đổi', async () => {
+    const { user } = setup({ diff: { files: [fakeDiffFile('a.ts')], moreFiles: 1200 } });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (1201)' }));
+    expect(screen.getByText('Và 1200 file khác (quá 500 file, không hiện).')).toBeTruthy();
+    cleanup();
+    const r2 = setup({ diff: { files: [] } });
+    await r2.user.click(await screen.findByRole('tab', { name: 'Thay đổi (0)' }));
+    expect(screen.getByText('Chưa có thay đổi so với base.')).toBeTruthy();
+  });
+
+  it('R10: session không có workspace (git null) → không có tab Thay đổi, không gọi session.diff', async () => {
+    const { engine } = setup({ session: fakeSession({ n: 3, git: null }) });
+    await screen.findByRole('tab', { name: 'Hội thoại' });
+    expect(screen.queryByRole('tab', { name: /^Thay đổi/ })).toBeNull();
+    expect(diffCalls(engine)).toBe(0);
+  });
+
+  it('engine trả not_found / unsupported → ẩn tab; lỗi khác → tab vẫn hiện kèm dòng lỗi', async () => {
+    setup({ diff: null });
+    await waitFor(() => expect(screen.getByRole('tablist').getAttribute('aria-label')).toBe('Nội dung session'));
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /^Thay đổi/ })).toBeNull());
+    cleanup();
+    const engine = createFakeEngine();
+    engine.handle('session.get', () => S);
+    registerFakeTranscript(engine, new Map([[S.id, []]]));
+    engine.handle('session.diff', () => {
+      throw new ApiFailure(apiError('internal', 'hỏng'));
+    });
+    renderWithEngine(<SessionView sessionId={S.id} />, { engine });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Không tải được danh sách thay đổi (internal).');
+  });
+
+  it('làm mới theo event agent_turn / step_finished của session, không poll', async () => {
+    const { engine, store } = setup();
+    await screen.findByRole('tab', { name: 'Thay đổi (7)' });
+    expect(diffCalls(engine)).toBe(1);
+    store.set(S.id, { files: [fakeDiffFile('a.ts'), fakeDiffFile('b.ts')] });
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 1, ts: 2_000, sessionId: S.id, type: 'tool_blocked', actor: 'system', payload: {} } }]));
+    expect(diffCalls(engine)).toBe(1);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'agent_turn', actor: 'agent:coder', payload: {} } }]));
+    expect(await screen.findByRole('tab', { name: 'Thay đổi (2)' })).toBeTruthy();
+    expect(diffCalls(engine)).toBe(2);
+  });
+
+  it('phím ← / → / Home / End chuyển tab và đưa focus theo; chỉ tab đang mở trong thứ tự Tab', async () => {
+    const { user } = setup();
+    const conv = await screen.findByRole('tab', { name: 'Hội thoại' });
+    const changes = await screen.findByRole('tab', { name: 'Thay đổi (7)' });
+    expect(changes.tabIndex).toBe(-1);
+    conv.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(changes);
+    expect(changes.getAttribute('aria-selected')).toBe('true');
+    expect(changes.tabIndex).toBe(0);
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(changes.id);
+    await user.keyboard('{Home}');
+    expect(document.activeElement).toBe(conv);
+    await user.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toBe(changes);
+  });
+
+  it('JA: nhãn tab và trạng thái file', async () => {
+    const { user } = setup({ lng: 'ja' });
+    await user.click(await screen.findByRole('tab', { name: '変更 (7)' }));
+    expect(row('.github/workflows/ci.yml').textContent).toContain('保護パス');
+    expect(row('docs/logo.png').textContent).toContain('バイナリ');
+    expect(row('src/legacy/old-email.ts').textContent).toContain('D削除: ');
+  });
+});
