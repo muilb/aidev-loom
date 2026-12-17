@@ -8,6 +8,7 @@ import {
   type AbortSignalLike, type CheckRunRequest, type CheckRunResult, type ChecksRunner, KNOWN_LOCKFILES, type ProcessResult,
   type ProcessRunner, redactSecrets, type Workspace,
 } from '@aidev/contracts';
+import { type ExclusiveLocks, type Release, createExclusiveLocks } from './check-lock.ts';
 import { parseCheckOutput } from './check-output.ts';
 
 /** Exit code "lỗi môi trường" (02 §6.2): không tính lượt sửa, chạy lại. */
@@ -24,6 +25,8 @@ export interface CheckRunnersOptions {
   cleanTree?: Workspace['cleanTree'];
   /** Biến env của engine được truyền thêm ngoài allowlist (02 §5). */
   passEnv?: readonly string[];
+  /** Khoá `exclusive` (F08 R2b). Vắng → mỗi `createCheckRunners` một bộ khoá riêng (một engine = một bộ). */
+  locks?: ExclusiveLocks;
   now?: () => number;
 }
 
@@ -131,8 +134,19 @@ function result(c: RunCtx, dir: string, started: number, now: () => number, a: A
   };
 }
 
+/** Lấy khoá `exclusive` nếu check có khai (R2b); `undefined` = không cần khoá, `null` = huỷ trong lúc chờ. */
+async function lockFor(locks: ExclusiveLocks, req: CheckRunRequest, signal: AbortSignalLike | undefined): Promise<Release | null | undefined> {
+  const group = req.def.exclusive;
+  if (group === undefined) return undefined;
+  return locks.acquire(req.projectId, group, { sessionSeq: req.sessionSeq, check: req.def.name }, {
+    ...(signal ? { signal } : {}),
+    ...(req.onWait ? { onWait: (h) => req.onWait?.(h) } : {}),
+  });
+}
+
 export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
   const now = o.now ?? Date.now;
+  const locks = o.locks ?? createExclusiveLocks();
   /** `worktree \0 setup` → hash lockfile của lần `setup` pass gần nhất. */
   const setupDone = new Map<string, string>();
 
@@ -176,12 +190,22 @@ export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
     at(outputDir) {
       return {
         async run(req, signal) {
-          const started = now();
           const c: RunCtx = { req, signal, env: {}, log: [] };
-          if (signal?.aborted) return result(c, outputDir, started, now, null);
-          await o.cleanTree?.({ worktree: req.worktree, keepDirs: req.cacheDirs, ...(signal ? { signal } : {}) });
-          c.env = cacheEnv(o.aidevHome, req);
-          return result(c, outputDir, started, now, await setupAndRun(c));
+          if (signal?.aborted) return result(c, outputDir, now(), now, null);
+          const release = await lockFor(locks, req, signal);
+          if (release === null) {
+            c.log.push(`# exclusive ${req.def.exclusive ?? ''}: huỷ trong lúc chờ khoá\n`);
+            return result(c, outputDir, now(), now, null);
+          }
+          // Thời gian chờ khoá không tính vào thời lượng / timeout (R2b, AC-08-10).
+          const started = now();
+          try {
+            await o.cleanTree?.({ worktree: req.worktree, keepDirs: req.cacheDirs, ...(signal ? { signal } : {}) });
+            c.env = cacheEnv(o.aidevHome, req);
+            return result(c, outputDir, started, now, await setupAndRun(c));
+          } finally {
+            release?.();
+          }
         },
       };
     },
