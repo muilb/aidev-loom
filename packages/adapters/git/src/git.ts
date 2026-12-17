@@ -75,11 +75,12 @@ export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<strin
   const pairs: Record<string, string> = {
     'gc.auto': '0',
     'maintenance.auto': 'false',
-    'core.hooksPath': emptyHooksDir,
     'credential.interactive': 'false',
+    ...extra,
+    // Hai khoá dưới đứng sau `extra` để cấu hình thêm của engine không đè được.
+    'core.hooksPath': emptyHooksDir,
     // Cây do agent ghi có thể mang config chạy chương trình qua fsmonitor; không bao giờ dùng (T-08-04, review #225).
     'core.fsmonitor': 'false',
-    ...extra,
   };
   return Object.entries(pairs).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
 }

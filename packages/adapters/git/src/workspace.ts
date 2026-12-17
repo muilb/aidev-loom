@@ -11,6 +11,7 @@ import { commitSession, type SessionCommitRequest } from './commit.ts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
+import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigSnapshot } from './config-guard.ts';
 
 export interface GitWorkspaceOptions {
   git: GitClient;
@@ -42,6 +43,10 @@ export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchN
   commitAll(req: { worktree: string; message: string; gitDir?: string; signal?: AbortSignalLike }): Promise<{ sha: string | null }>;
   /** Như contract, kèm `gitDir`; kiểm trước và sau `add -A` như `commitAll`. */
   commit(req: SessionCommitRequest): Promise<{ sha: string | null }>;
+  /** Chụp khoá cấu hình git nguy hiểm ngay trước mỗi bước agent (xem `config-guard.ts`). */
+  captureConfig(req: CaptureGitConfigOptions): Promise<GitConfigSnapshot>;
+  /** Sau mỗi bước agent: `commondir` sai hay khoá nguy hiểm bị đổi → khôi phục (config repo) rồi ném `GitConfigChangedError`. */
+  enforceConfig(req: EnforceGitConfigRequest): Promise<void>;
 }
 
 export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
@@ -115,6 +120,8 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
 
     pushChecked: (req) => pushChecked({ git, locked, write }, req),
     cleanTree: (req) => cleanTree(git, req),
+    captureConfig: (req) => captureGitConfig(git, req),
+    enforceConfig: (req) => enforceGitConfig(git, req),
     headSha: (worktree) => git.out(worktree, ['rev-parse', 'HEAD']),
     branchName: (req) => branchName(git, req),
     resolveBase: (req) => bases.resolveBase(req),
@@ -188,7 +195,7 @@ async function pushChecked(c: Ctx, req: PushCheckedRequest): Promise<{ pushedSha
     if (req.lfs) await guard('lfs_push_failed', () => write(req.worktree, ['lfs', 'push', req.remote, req.checkedSha], sig));
     // Refspec tường minh sha:ref, không `+` (không bao giờ force), không hook.
     const refspec = `${req.checkedSha}:refs/heads/${req.branch}`;
-    await guard('push_rejected', () => write(req.worktree, ['push', '--no-verify', '--porcelain', req.remote, refspec], sig));
+    await guard('push_rejected', () => write(req.worktree, ['push', '--no-verify', '--porcelain', '--recurse-submodules=no', req.remote, refspec], sig));
   });
   const remote = await git.out(req.worktree, ['ls-remote', req.remote, `refs/heads/${req.branch}`], sig);
   const remoteSha = remote.split(/\s+/)[0] ?? '';
