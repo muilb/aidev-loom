@@ -32,7 +32,11 @@ export function transcriptEntriesOf(events: readonly SessionTopicEvent[]): Trans
   return events.flatMap((e) => (e.type === 'transcript' ? e.entries : []));
 }
 
-export function useTranscript(sessionId: Id): UseTranscript {
+/**
+ * `stepRunId` (F03 R2: bấm bước ở dải bước) → chỉ mục của step run đó, cả trang tải và mục push. Nơi gọi dựng lại
+ * component (`key`) khi đổi bộ lọc nên trạng thái cũ không lẫn vào.
+ */
+export function useTranscript(sessionId: Id, stepRunId?: Id): UseTranscript {
   const engine = useEngine();
   const [state, setState] = useState<TranscriptState>(() => initial(sessionId));
   // Chỉ cập nhật khi kết quả thuộc đúng session đang xem.
@@ -42,15 +46,16 @@ export function useTranscript(sessionId: Id): UseTranscript {
   );
 
   const busy = useRef(false);
+  const filter = stepRunId === undefined ? {} : { stepRunId };
   useEffect(() => {
     setState(initial(sessionId));
     busy.current = false;
     let alive = true;
     const unsubscribe = engine.subscribe(`session:${sessionId}`, (events) => {
-      const entries = transcriptEntriesOf(events);
+      const entries = transcriptEntriesOf(events).filter((e) => stepRunId === undefined || e.stepRunId === stepRunId);
       if (alive && entries.length > 0) update((s) => ({ ...s, entries: appendEntries(s.entries, entries) }));
     });
-    engine.call('session.transcript', { sessionId, limit: TRANSCRIPT_PAGE_SIZE }).then(
+    engine.call('session.transcript', { sessionId, ...filter, limit: TRANSCRIPT_PAGE_SIZE }).then(
       (page) => {
         if (!alive) return;
         // Push có thể tới trước trang đầu: giữ mục push không có trong trang.
@@ -64,7 +69,7 @@ export function useTranscript(sessionId: Id): UseTranscript {
       alive = false;
       unsubscribe();
     };
-  }, [engine, sessionId, update]);
+  }, [engine, sessionId, stepRunId, update]);
 
   const loadOlder = useCallback(() => {
     const cursor = state.sessionId === sessionId ? state.olderCursor : null;
@@ -72,7 +77,7 @@ export function useTranscript(sessionId: Id): UseTranscript {
     busy.current = true;
     update((s) => ({ ...s, loadingOlder: true }));
     engine
-      .call('session.transcript', { sessionId, cursor, limit: TRANSCRIPT_PAGE_SIZE })
+      .call('session.transcript', { sessionId, ...filter, cursor, limit: TRANSCRIPT_PAGE_SIZE })
       .then(
         (page) => update((s) => ({ ...s, olderCursor: page.nextCursor, entries: prependEntries(s.entries, page.items), loadingOlder: false })),
         (err: unknown) => update((s) => ({ ...s, loadingOlder: false, error: toApiError(err) })),
@@ -80,7 +85,7 @@ export function useTranscript(sessionId: Id): UseTranscript {
       .finally(() => {
         busy.current = false;
       });
-  }, [engine, sessionId, state.sessionId, state.olderCursor, update]);
+  }, [engine, sessionId, stepRunId, state.sessionId, state.olderCursor, update]);
 
   // Lần render đầu sau khi đổi session: chưa chạy effect, không trả dữ liệu của session cũ.
   const view = state.sessionId === sessionId ? state : initial(sessionId);

@@ -1,0 +1,136 @@
+// T-08-04: đọc diff cho policy (F08 R8–R9) và `session.diff` (F03 R5): `diff --raw -z` (mode, rename, gitlink 160000) +
+// numstat, nội dung file ở một commit, danh sách commit trong khoảng, patch theo file. Chỉ đọc, không khoá repo.
+import type { AbortSignalLike } from '@aidev/contracts';
+import type { GitClient } from './git.ts';
+
+export type DiffStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
+
+/** Một file của diff `from..to`. Cùng hình với `PolicyDiffEntry` của `steps/policy` (chưa gồm nội dung). */
+export interface RawDiffEntry {
+  status: DiffStatus;
+  /** Đường dẫn sau (với D: đường dẫn đã xoá), `/`, tương đối gốc repo. */
+  path: string;
+  /** Đường dẫn trước với R / C; `null` với loại khác. */
+  oldPath: string | null;
+  /** Mode 6 chữ số; `000000` khi chưa có / đã xoá; `160000` = gitlink. */
+  oldMode: string;
+  newMode: string;
+  /** Numstat; `null` = nhị phân. */
+  added: number | null;
+  deleted: number | null;
+}
+
+export interface DiffReadOptions {
+  signal?: AbortSignalLike;
+}
+
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+/** Tuỳ chọn cố định: phát hiện đổi tên, không diff ngoài / textconv / màu (không chạy lệnh do repo cấu hình). */
+const DIFF_FLAGS = ['-M', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=none'];
+
+function assertSha(...shas: string[]): void {
+  for (const s of shas) if (!SHA.test(s)) throw new Error(`Không phải sha đầy đủ: ${s}`);
+}
+
+/** Phân tích `git diff --raw -z`: `:old new oldSha newSha S[score]\0path\0[path2\0]`. */
+export function parseRaw(out: string): Omit<RawDiffEntry, 'added' | 'deleted'>[] {
+  const parts = out.split('\0');
+  const res: Omit<RawDiffEntry, 'added' | 'deleted'>[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const head = parts[i] ?? '';
+    if (!head.startsWith(':')) continue;
+    const [oldMode = '', newMode = '', , , code = ''] = head.slice(1).split(' ');
+    const status = code.charAt(0) as DiffStatus;
+    if (status === 'R' || status === 'C') {
+      res.push({ status, oldPath: parts[i + 1] ?? '', path: parts[i + 2] ?? '', oldMode, newMode });
+      i += 2;
+    } else {
+      res.push({ status, oldPath: null, path: parts[i + 1] ?? '', oldMode, newMode });
+      i += 1;
+    }
+  }
+  return res;
+}
+
+/** Phân tích `git diff --numstat -z`: `a\td\tpath\0` hoặc `a\td\t\0old\0new\0` (đổi tên); nhị phân `-\t-`. */
+export function parseNumstat(out: string): { path: string; added: number | null; deleted: number | null }[] {
+  const parts = out.split('\0');
+  const res: { path: string; added: number | null; deleted: number | null }[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const m = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(parts[i] ?? '');
+    if (!m) continue;
+    const num = (s: string | undefined): number | null => (s === undefined || s === '-' ? null : Number(s));
+    let p = m[3] ?? '';
+    if (p === '') {
+      p = parts[i + 2] ?? '';
+      i += 2;
+    }
+    res.push({ path: p, added: num(m[1]), deleted: num(m[2]) });
+  }
+  return res;
+}
+
+/** Diff `from..to` (sha đầy đủ) với mode, đổi tên, gitlink và numstat. */
+export async function readDiff(git: GitClient, dir: string, from: string, to: string, o: DiffReadOptions = {}): Promise<RawDiffEntry[]> {
+  assertSha(from, to);
+  const raw = parseRaw(await git.out(dir, ['diff', '--raw', '-z', ...DIFF_FLAGS, from, to, '--'], o));
+  const nums = parseNumstat((await git.run(dir, ['diff', '--numstat', '-z', ...DIFF_FLAGS, from, to, '--'], o)).stdout);
+  const byPath = new Map(nums.map((n) => [n.path, n]));
+  return raw.map((r) => {
+    const n = byPath.get(r.path);
+    return { ...r, added: n?.added ?? null, deleted: n?.deleted ?? null };
+  });
+}
+
+/** Nội dung `path` ở commit `sha`; `null` khi không có file đó, là gitlink / thư mục, hoặc lớn hơn `maxBytes`. */
+export async function showFile(git: GitClient, dir: string, sha: string, path: string, maxBytes = 1024 * 1024, o: DiffReadOptions = {}): Promise<string | null> {
+  assertSha(sha);
+  const spec = `${sha}:${path}`;
+  const type = await git.run(dir, ['cat-file', '-t', spec], { ...o, okCodes: [0, 128] });
+  if (type.exitCode !== 0 || type.stdout.trim() !== 'blob') return null;
+  if (Number(await git.out(dir, ['cat-file', '-s', spec], o)) > maxBytes) return null;
+  return (await git.run(dir, ['cat-file', 'blob', spec], o)).stdout;
+}
+
+/** Commit trong `from..to` (cũ trước), mỗi commit kèm file nó chạm (để kiểm ngoại lệ memory, Q-F08-2). */
+export async function commitsBetween(git: GitClient, dir: string, from: string, to: string, o: DiffReadOptions = {}): Promise<{ sha: string; files: string[] }[]> {
+  assertSha(from, to);
+  const list = await git.out(dir, ['rev-list', '--reverse', `${from}..${to}`], o);
+  const shas = list.split('\n').filter((s) => s !== '');
+  const res: { sha: string; files: string[] }[] = [];
+  for (const sha of shas) {
+    const files = await git.out(dir, ['diff-tree', '--no-commit-id', '-r', '-z', '--name-only', '-m', '--root', sha], o);
+    res.push({ sha, files: [...new Set(files.split('\0').filter((f) => f !== ''))] });
+  }
+  return res;
+}
+
+export interface FilePatch {
+  patch: string;
+  truncated: boolean;
+  binary: boolean;
+}
+
+/**
+ * Unified diff của một file trong `from..to` (dùng chung cho `session.diff`), cắt ở `maxBytes`. File đổi tên: truyền cả
+ * `oldPath` để git vẫn thấy cặp đổi tên.
+ */
+export async function filePatch(
+  git: GitClient,
+  dir: string,
+  range: { from: string; to: string },
+  file: { path: string; oldPath?: string | null },
+  maxBytes: number,
+  o: DiffReadOptions = {},
+): Promise<FilePatch> {
+  const { from, to } = range;
+  assertSha(from, to);
+  const paths = file.oldPath ? [file.oldPath, file.path] : [file.path];
+  const res = await git.run(dir, ['diff', '-p', ...DIFF_FLAGS, from, to, '--', ...paths], o);
+  const text = res.stdout;
+  const binary = /^Binary files .* differ$/m.test(text) && !/^@@ /m.test(text);
+  if (binary) return { patch: '', truncated: false, binary: true };
+  const buf = Buffer.from(text, 'utf8');
+  if (buf.length <= maxBytes) return { patch: text, truncated: false, binary: false };
+  return { patch: buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD+$/, ''), truncated: true, binary: false };
+}

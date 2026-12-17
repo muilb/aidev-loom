@@ -1,6 +1,6 @@
 // Một dòng của cây session (F01 R1–R6, R11). Trạng thái = ký hiệu + tên đọc cho trình đọc màn hình (NFR-09);
 // màu chỉ bổ trợ. Session cha có con cần người → chấm cam phụ ở cuối dòng (F01 R6).
-import type { Id, SessionNode } from '@aidev/contracts';
+import type { Id, ProjectHealth, SessionNode } from '@aidev/contracts';
 import type { TFunction } from 'i18next';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,8 @@ export interface TreeActions {
   onAddProject(): void;
   onNewSession(projectId: Id): void;
   onOpenProjectSettings(projectId: Id): void;
+  /** Bấm ⚠ (AC-01-10): màn Projects, đúng project, tab theo lý do đầu tiên. */
+  onOpenProjectHealth(projectId: Id, health: ProjectHealth): void;
 }
 
 const HEALTH_LABEL = {
@@ -60,7 +62,34 @@ function SessionLabel({ node }: { node: SessionNode }) {
   );
 }
 
-function ProjectLabel({ row, actions }: { row: Extract<TreeRow, { kind: 'project' }>; actions: TreeActions }) {
+type ProjectRow = Extract<TreeRow, { kind: 'project' }>;
+
+/**
+ * Badge ⚠ là nút (AC-01-10): chuột, `Enter`, `Space`. Chỉ vào được bằng `Tab` khi dòng của nó đang giữ focus (roving
+ * focus của cây giữ một điểm dừng); phím trên nút không lan lên cây (`Enter` của cây = bung / thu thư mục).
+ */
+function HealthBadge({ row, actions, active, reasons }: { row: ProjectRow; actions: TreeActions; active: boolean; reasons: string[] }) {
+  const { t } = useTranslation('f01');
+  const open = () => actions.onOpenProjectHealth(row.project.id, row.health);
+  return (
+    <button
+      type="button"
+      className="st-badge"
+      tabIndex={active ? 0 : -1}
+      title={reasons.join('\n')}
+      aria-label={t('tree.healthBadge', { reasons: reasons.join(', '), name: row.project.name })}
+      onClick={(e) => {
+        e.stopPropagation();
+        open();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <span aria-hidden="true">⚠</span>
+    </button>
+  );
+}
+
+function ProjectLabel({ row, actions, active }: { row: ProjectRow; actions: TreeActions; active: boolean }) {
   const { t } = useTranslation('f01');
   const issues = healthIssues(row.health);
   const id = row.project.id;
@@ -70,12 +99,7 @@ function ProjectLabel({ row, actions }: { row: Extract<TreeRow, { kind: 'project
       <span className="st-label" title={row.project.path}>
         {row.project.name}
       </span>
-      {issues.length > 0 && (
-        <span className="st-badge" title={issues.map((k) => t(HEALTH_LABEL[k])).join('\n')}>
-          <span aria-hidden="true">⚠</span>
-          <span className="visually-hidden">{issues.map((k) => t(HEALTH_LABEL[k])).join(', ')}</span>
-        </span>
-      )}
+      {issues.length > 0 && <HealthBadge row={row} actions={actions} active={active} reasons={issues.map((k) => t(HEALTH_LABEL[k]))} />}
       <span className="st-hover-actions">
         <button
           type="button"
@@ -106,7 +130,7 @@ function ProjectLabel({ row, actions }: { row: Extract<TreeRow, { kind: 'project
   );
 }
 
-export const TreeRowView = memo(function TreeRowView({ row, actions }: { row: TreeRow; actions: TreeActions }) {
+export const TreeRowView = memo(function TreeRowView({ row, actions, active = false }: { row: TreeRow; actions: TreeActions; active?: boolean }) {
   const { t } = useTranslation('f01');
   switch (row.kind) {
     case 'chats':
@@ -118,7 +142,7 @@ export const TreeRowView = memo(function TreeRowView({ row, actions }: { row: Tr
     case 'session':
       return <SessionLabel node={row.node} />;
     case 'project':
-      return <ProjectLabel row={row} actions={actions} />;
+      return <ProjectLabel row={row} actions={actions} active={active} />;
     case 'more':
       return <span className="st-more">{t('tree.more')}</span>;
     case 'emptyProject':

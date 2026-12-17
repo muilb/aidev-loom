@@ -167,3 +167,36 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+.ns-params {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  margin: 0;
+}
+
+.ns-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Budget trong Xem trước (R6b): ô token và phút cạnh nhau, lỗi + trần dưới mỗi ô. */
+.ns-budget {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: flex-start;
+}
+
+.ns-budget-field input {
+  inline-size: 12ch;
+}
+
+.ns-budget > .ns-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
