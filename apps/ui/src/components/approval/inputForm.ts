@@ -21,7 +21,8 @@ function toValue(f: InputField, raw: string): string | number | boolean | undefi
       // Gửi nguyên văn; chuỗi chỉ có khoảng trắng → `empty` (contracts), không cắt nội dung người nhập.
       return raw === '' ? undefined : raw;
     case 'integer': {
-      const s = raw.trim();
+      // NFKC: số toàn góc gõ từ IME Nhật ("５", "－３") thành chữ số ASCII trước khi kiểm.
+      const s = raw.normalize('NFKC').trim();
       if (s === '') return undefined;
       // Không nhận "1e3", "0x10", "1.5": chỉ chữ số. Số vượt safe integer → contracts trả `type`.
       return INTEGER.test(s) ? Number(s) : Number.NaN;

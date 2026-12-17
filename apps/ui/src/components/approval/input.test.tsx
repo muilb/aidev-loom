@@ -77,7 +77,7 @@ describe('Thẻ input: form từ schema (R3)', () => {
     expect(submits()).toEqual([]);
   });
 
-  it('đủ và đúng → input.submit {approvalId, values} đúng kiểu, form khoá, báo onSubmitted', async () => {
+  it('AC-09-06 (UI): đủ và đúng → input.submit {approvalId, values} đúng kiểu, form khoá, báo onSubmitted', async () => {
     const user = userEvent.setup();
     const { card, submits, answered, onSubmitted } = setup();
     await user.click(radio(card, 'Phạm vi', 'full'));
@@ -116,7 +116,7 @@ describe('Thẻ input: form từ schema (R3)', () => {
     expect((within(card).getByRole('button', { name: 'Gửi' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('enum nhiều phương án → danh sách thả xuống có dòng "Chọn", mặc định trống', async () => {
+  it('AC-09-06 (UI): enum nhiều phương án → danh sách thả xuống có dòng "Chọn", mặc định trống', async () => {
     const user = userEvent.setup();
     const values = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
     const { card, submits } = setup({ payload: fakeInputPayload({ schema: { pick: { type: 'enum', values } } }) });
@@ -160,6 +160,11 @@ describe('checkForm (thuần)', () => {
     expect(checkForm(spec, { n: ' -3 ' })).toEqual({ ok: true, values: { n: -3 } });
     for (const raw of ['1e3', '0x10', '1.5', '99999999999999999999']) expect(checkForm(spec, { n: raw })).toEqual({ ok: false, errors: { n: 'type' } });
     expect(checkForm(spec, {})).toEqual({ ok: false, errors: { n: 'missing' } });
+  });
+  it('số toàn góc từ IME Nhật được chuẩn hoá NFKC: "５" → 5, "－１２" → -12, "　" → missing', () => {
+    expect(checkForm(spec, { n: '５' })).toEqual({ ok: true, values: { n: 5 } });
+    expect(checkForm(spec, { n: '－１２' })).toEqual({ ok: true, values: { n: -12 } });
+    expect(checkForm(spec, { n: '\u3000' })).toEqual({ ok: false, errors: { n: 'missing' } });
   });
   it('boolean chỉ nhận true / false; ô trống = missing', () => {
     const b = { b: { type: 'boolean' as const } };
