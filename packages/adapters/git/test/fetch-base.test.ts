@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,6 +9,7 @@ import {
   listFilesAt,
   listWorkflowFilesAt,
   readFileAt,
+  treeHasPath,
   type GitClient,
 } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp, write } from './helpers.ts';
@@ -189,8 +191,19 @@ describe('adapters/git — đọc ở commit cấu hình và so bản nhóm (02 
     expect(await readFileAt(git, root, sha, '.aidev/workflows')).toBeNull();
     expect(await readFileAt(git, root, sha, 'CLAUDE.md', 2)).toEqual({ tooLarge: true, size: 4 });
 
+    // treeHasPath chỉ đọc tree: blob mất khỏi .git/objects → readFileAt null nhưng mục vẫn có trong tree.
+    expect(await treeHasPath(git, root, sha, 'CLAUDE.md')).toBe(true);
+    expect(await treeHasPath(git, root, sha, '.aidev/workflows/c.yaml')).toBe(false);
+    const blob = (await git.run(root, ['rev-parse', `${sha}:CLAUDE.md`])).stdout.trim();
+    const obj = path.join(root, '.git', 'objects', blob.slice(0, 2), blob.slice(2));
+    fs.chmodSync(obj, 0o644); // git để object chỉ đọc; Windows không xoá được file chỉ đọc
+    fs.rmSync(obj);
+    expect(await readFileAt(git, root, sha, 'CLAUDE.md')).toBeNull();
+    expect(await treeHasPath(git, root, sha, 'CLAUDE.md')).toBe(true);
+
     // sha phải đầy đủ: ref, sha ngắn hay chuỗi bắt đầu bằng `-` không được đưa vào argv của git.
     for (const bad of ['--output=x', 'HEAD', sha.slice(0, 12)]) {
+      await expect(treeHasPath(git, root, bad, 'CLAUDE.md')).rejects.toBeInstanceOf(WorkspaceError);
       await expect(listFilesAt(git, root, bad, '.aidev')).rejects.toBeInstanceOf(WorkspaceError);
       await expect(listWorkflowFilesAt(git, root, bad)).rejects.toBeInstanceOf(WorkspaceError);
       await expect(readFileAt(git, root, bad, 'CLAUDE.md')).rejects.toBeInstanceOf(WorkspaceError);

@@ -81,6 +81,20 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     expect(await settingsOf()).toMatchObject({ readScope: 'worktree', namespace: 'mai', decisions: { mode: 'off', shadow: true } });
   });
 
+  it('đổi base cùng lệnh: ràng buộc của base mới quyết định, không phải của base cũ', async () => {
+    const { config, project } = await setup();
+    config.docs.set('origin/release', yaml({ decisions: 'deny' }));
+    const input = { projectId: project.id, baseBranch: 'release', settings: { decisions: { mode: 'on' as const } } };
+    expect((await env.callError('project.update', input)).fieldErrors).toEqual({ 'settings.decisions.mode': 'team_restricted' });
+    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'main', settings: { decisions: { mode: 'off' } } });
+
+    // Ngược lại: base cũ cấm, base mới không cấm → được.
+    config.docs.clear();
+    config.docs.set('origin/main', yaml({ decisions: 'deny' }));
+    await env.call('project.update', input);
+    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'release', settings: { decisions: { mode: 'on' } } });
+  });
+
   it('ràng buộc chỉ ở commit cấu hình (local siết thêm) cũng khoá; không có file → không khoá', async () => {
     const { config, project } = await setup();
     config.docs.set('main', { sha: 'c'.repeat(40), present: true, data: { schema: 'aidev/project@1', restrict: { decisions: 'deny' } } });

@@ -7,7 +7,7 @@ import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, toProject } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
-import { readTeamLock } from './team-lock.ts';
+import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
 
 export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts';
@@ -91,7 +91,12 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('project.update', async (input) => {
     // Đổi cấu hình → đọc ràng buộc nhóm trước (git, async); `updateProject` đọc lại dòng và ghi đồng bộ sau đó.
     const config = deps.config;
-    const team = input.settings !== undefined && config ? await readTeamLock(config, requireActive(store, input.projectId)) : undefined;
+    // Đổi base cùng lệnh → ràng buộc của base mới (`origin/<base mới>`) quyết định, không phải của base cũ.
+    let team: TeamLock | undefined;
+    if (input.settings !== undefined && config) {
+      const row = requireActive(store, input.projectId);
+      team = await readTeamLock(config, { ...row, meta: { ...row.meta, baseBranch: input.baseBranch ?? row.meta.baseBranch } });
+    }
     return { project: updateProject(router.services, store, input, team) };
   });
   router.handle('project.remove', ({ projectId }) => {

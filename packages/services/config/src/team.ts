@@ -62,6 +62,10 @@ export async function readTeamConstraints(git: ConfigGitPort, project: TeamProje
     tRef === null ? Promise.resolve(null) : git.readDoc(project.path, tRef, PROJECT_YAML),
     git.readDoc(project.path, lRef, PROJECT_YAML),
   ]);
+  // Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: báo lỗi, không coi như rỗng.
+  if (tRef !== null && project.lastFetchAt !== null && teamDoc === null) {
+    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'invalid', message: `Không đọc được ${tRef}` });
+  }
   const team = parseSide(teamDoc, 'team', problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
   const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? {} : parseSide(localDoc, 'local', problems);

@@ -72,6 +72,15 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
     ]);
   });
 
+  it('đã fetch được base mà origin/<base> không còn (ref bị xoá) → problems, không coi như không có ràng buộc', async () => {
+    const git = fakeGit({ main: { sha: LOCAL } });
+    expect((await readTeamConstraints(git, project)).problems).toEqual([
+      expect.objectContaining({ source: 'team', reason: 'invalid', message: 'Không đọc được origin/main' }),
+    ]);
+    // Chưa fetch lần nào (đăng ký khi fetch lỗi) → chưa có bản nhóm, không phải lỗi.
+    expect((await readTeamConstraints(git, { ...project, lastFetchAt: null })).problems).toEqual([]);
+  });
+
   it('không file nào → không ràng buộc', async () => {
     const git = fakeGit({ 'origin/main': { sha: TEAM } });
     expect(await readTeamConstraints(git, project)).toEqual({

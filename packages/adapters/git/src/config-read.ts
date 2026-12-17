@@ -40,6 +40,15 @@ export async function listFilesAt(git: GitClient, root: string, sha: string, dir
 
 export type FileAt = { text: string } | { tooLarge: true; size: number };
 
+/**
+ * Tree của commit `sha` có mục `file` không (chỉ đọc tree, không đọc blob). `readFileAt` trả null cả khi file không có
+ * lẫn khi blob mất khỏi `.git/objects`; hàm này phân biệt hai trường hợp đó.
+ */
+export async function treeHasPath(git: GitClient, root: string, sha: string, file: string): Promise<boolean> {
+  assertFullSha(sha);
+  return (await git.out(root, ['ls-tree', '-z', sha, '--', file])).length > 0;
+}
+
 /** Nội dung file ở commit `sha`; không có → null; lớn hơn `maxBytes` → không đọc, báo `tooLarge`. */
 export async function readFileAt(
   git: GitClient,
