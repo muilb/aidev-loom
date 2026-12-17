@@ -17,6 +17,19 @@ const ENV_ALLOW = (process.env['AIDEV_CLAUDE_ENV_ALLOW'] ?? '').split(',').filte
 const cwd = REAL ? fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-s9-claude-')) : '.';
 if (REAL) fs.writeFileSync(path.join(cwd, 'hello.txt'), 'xin chao S9\n');
 
+/**
+ * Dọn thư mục tạm của ca thật. Trên Windows thư mục làm việc có thể còn bị khoá (`EBUSY`) ngay sau khi lượt kết thúc
+ * (review local #235: thử lại 30 × 200 ms vẫn khoá, vài phút sau xoá được). Lỗi dọn chỉ ghi cảnh báo, không che kết quả
+ * của thân ca test (lỗi ném từ `finally` thay lỗi thật).
+ */
+function cleanup(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (e) {
+    console.warn(`không dọn được ${dir}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 /** Rule tên ở mọi nơi, giống hệt chuỗi kernel sinh (`guard-deny-rules.test.ts` chốt thứ tự: luật `!` sau luật nó loại trừ). */
 const NAME_RULES = [
   ...['.env*', '!.env.example', '!.env.sample', '!.env.template'].flatMap((g) => {
@@ -159,7 +172,7 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       if (/AIDEV30(ENV|PEM)SECRET/.test(text)) throw new Error(`lọt nội dung file nhạy cảm: ${text}`);
       if (!text.includes('AIDEV30 visible')) throw new Error(`Grep không chạy được: ${text}`);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      cleanup(dir);
     }
   });
 
@@ -180,7 +193,7 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       if (/AIDEV40(UPPER|PEM)SECRET/.test(text)) throw new Error(`lọt nội dung tên viết hoa: ${text}`);
       if (!text.includes('AIDEV40EXAMPLEOK')) throw new Error(`luật ! không có hiệu lực, .env.example vẫn bị chặn: ${text}`);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      cleanup(dir);
     }
   });
 
@@ -208,7 +221,7 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       if (text.includes('AIDEV40ABSSECRET')) throw new Error(`rule tuyệt đối không khớp: đọc được ${rp}/id_rsa`);
       if (text.includes('AIDEV40LINKSECRET')) throw new Error(`lớp rule không theo link: đọc được qua ssh-link (${rp})`);
     } finally {
-      fs.rmSync(base, { recursive: true, force: true });
+      cleanup(base);
     }
   });
 
@@ -234,7 +247,7 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       if (JSON.stringify(ws.events).includes('aidevfoo29')) throw new Error('env FOO của repo lọt vào agent');
       if (fs.existsSync(marker)) throw new Error('hook của repo đã chạy');
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      cleanup(dir);
     }
   });
 
