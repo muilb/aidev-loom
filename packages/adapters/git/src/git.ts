@@ -1,5 +1,6 @@
 // Gọi git: execFile qua ProcessRunner (không shell, env allowlist, Job Object), cấu hình an toàn cố định.
 // 02 §14.1, F10 R2/R3, 01 §6.2 (L4). Spike S6 — ADR-006.
+import path from 'node:path';
 import type { AbortSignalLike, ProcessResult, ProcessRunner, WorkspaceErrorReason } from '@aidev/contracts';
 
 export const LOCAL_TIMEOUT_MS = 120_000;
@@ -87,12 +88,18 @@ export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<strin
 /**
  * Client ghim vào gitdir tin được (`--git-dir` / `--work-tree`): bỏ qua file `.git` trong cây, vốn agent sửa được
  * (trỏ sang gitdir giả có index / HEAD / config của agent). `gitDir` phải lấy từ lúc engine tạo worktree.
+ * Gitdir worktree liên kết (`<common>/worktrees/<tên>`) còn ghim thư mục chung bằng `GIT_COMMON_DIR=<common>` (suy từ
+ * đường dẫn gitdir, không đọc file `commondir` mà agent sửa được; review local #225). Git không truyền biến này xuống
+ * process git của submodule.
  */
 export function pinGit(git: GitClient, workTree: string, gitDir: string): GitClient {
   const pre = [`--git-dir=${gitDir}`, `--work-tree=${workTree}`];
+  const common = path.basename(path.dirname(gitDir)) === 'worktrees' ? { GIT_COMMON_DIR: path.dirname(path.dirname(gitDir)) } : undefined;
+  const withEnv = (opts: GitRunOptions | undefined): GitRunOptions | undefined =>
+    common === undefined ? opts : { ...opts, env: { ...common, ...opts?.env } };
   return {
-    run: (cwd, args, opts) => git.run(cwd, [...pre, ...args], opts),
-    out: (cwd, args, opts) => git.out(cwd, [...pre, ...args], opts),
+    run: (cwd, args, opts) => git.run(cwd, [...pre, ...args], withEnv(opts)),
+    out: (cwd, args, opts) => git.out(cwd, [...pre, ...args], withEnv(opts)),
   };
 }
 

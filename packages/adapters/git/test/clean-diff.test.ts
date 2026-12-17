@@ -2,10 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, parseNumstat, parseRaw, readDiff, showFile } from '../src/index.ts';
+import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, parseNumstat, parseRaw, pinGit, readDiff, showFile } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
-const { git } = makeKit();
+const { git, ws } = makeKit();
 
 async function commit(dir: string, msg: string): Promise<string> {
   await git.run(dir, ['add', '-A']);
@@ -188,6 +188,18 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
     expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
   });
 
+  it('client ghim (`pinGit`) đọc config của thư mục chung thật dù commondir bị đổi sang bản chép (GIT_COMMON_DIR)', async () => {
+    const { repo, wt, gitDir } = await withSubmodule({ init: false });
+    const copy = path.join(tmp('pin common '), 'common');
+    copyDir(path.join(repo, '.git'), copy);
+    await git.run(copy, ['config', '--file', path.join(copy, 'config'), 'filter.x.clean', 'giả']);
+    fs.writeFileSync(path.join(gitDir, 'commondir'), `${copy.replace(/\\/g, '/')}\n`);
+    const pinned = pinGit(git, wt, gitDir);
+    const res = await pinned.run(wt, ['config', '--get', 'filter.x.clean'], { okCodes: [0, 1] });
+    expect(res.exitCode).toBe(1);
+    expect(await pinned.out(wt, ['rev-parse', '--git-common-dir'])).not.toContain('pin common');
+  });
+
   it('gitdir của submodule có file commondir (trỏ sang bản chép) → từ chối, không xoá gì', async () => {
     const { wt, gitDir, subDir } = await withSubmodule();
     const subGit = await git.out(subDir, ['rev-parse', '--absolute-git-dir']);
@@ -260,6 +272,48 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
       expect(err.message, where).toContain(file);
       expect(fs.existsSync(path.join(wt, 'x.tmp')), where).toBe(true);
     }
+  });
+
+  it('worktree sparse (cone lưu lúc tạo): file ngoài cone không có trên đĩa → vẫn làm sạch; thiếu `sparse` → từ chối', async () => {
+    const root = tmp('clean sparse ');
+    const repo = path.join(root, 'repo');
+    await initRepo(git, repo, { 'a.ts': 'a', 'trong/x.ts': 'x', 'ngoài/y.ts': 'y', 'cha/con/z.ts': 'z', 'cha/w.ts': 'w' });
+    const base = await git.out(repo, ['rev-parse', 'HEAD']);
+    const wt = path.join(root, 'wt sparse');
+    const sparse = ['trong', 'cha/con'];
+    const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: 'aidev/s6/sparse-clean', startSha: base, sparse });
+    expect(fs.existsSync(path.join(wt, 'ngoài', 'y.ts'))).toBe(false);
+    write(wt, { 'x.tmp': 'x' });
+    expect((await cleanError(wt, gitDir)).message).toContain('ngoài/y.ts');
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [], sparse });
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
+  });
+
+  it('worktree sparse: agent đặt cờ rồi xoá file trong cone, hoặc tạo lại file ngoài cone với nội dung khác → từ chối', async () => {
+    const root = tmp('clean sparse 2 ');
+    const repo = path.join(root, 'repo');
+    await initRepo(git, repo, { 'a.ts': 'a', 'trong/x.ts': 'x', 'ngoài/y.ts': 'y' });
+    const base = await git.out(repo, ['rev-parse', 'HEAD']);
+    const sparse = ['trong'];
+    for (const ca of ['xoá trong cone', 'tạo lại ngoài cone'] as const) {
+      const wt = path.join(root, `wt ${ca}`);
+      const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: `aidev/s6/sparse-${ca === 'xoá trong cone' ? 'a' : 'b'}`, startSha: base, sparse });
+      if (ca === 'xoá trong cone') {
+        await git.run(wt, ['update-index', '--skip-worktree', 'trong/x.ts']);
+        fs.rmSync(path.join(wt, 'trong', 'x.ts'));
+      } else {
+        write(wt, { 'ngoài/y.ts': 'agent sửa' });
+      }
+      const err = await cleanTree(git, { worktree: wt, gitDir, keepDirs: [], sparse }).catch((e: unknown) => e);
+      expect((err as WorkspaceError).reason, ca).toBe('dirty_tree');
+      expect((err as WorkspaceError).message, ca).toContain(ca === 'xoá trong cone' ? 'x.ts' : 'y.ts');
+    }
+  });
+
+  it('inSparseCone: gốc, dưới thư mục cone, file trực tiếp trong thư mục cha của cone', () => {
+    const dirs = ['a/b'];
+    for (const p of ['x.ts', 'a/b/c.ts', 'a/b/d/e.ts', 'a/f.ts']) expect(inSparseCone(p, dirs), p).toBe(true);
+    for (const p of ['a/g/h.ts', 'z/x.ts', 'a/bb/c.ts']) expect(inSparseCone(p, dirs), p).toBe(false);
   });
 
   it('junction / symlink chưa track trỏ ra ngoài (ở gốc, trong thư mục chưa track, trong submodule) → chỉ gỡ link, đích còn nguyên', async () => {
