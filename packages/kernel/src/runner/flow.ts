@@ -1,7 +1,9 @@
 // Luồng điều khiển của runner Phase 2 (02 §3.5–3.7, T-06-11): gốc template có `steps.<id>`, `when` sai → `skipped`,
 // `on_fail` `stop` / `continue` / `goto` lùi; `loop_counters` tăng CÙNG transaction với quyết định goto (INV-18),
 // `iteration` tăng khi lùi, step run đích mang `cause` + `cause_step_run_id` (02 §2.3).
-import { evalWhen, isAgentStep, parseWhen, type SessionFailReason, type StepRunReason, type WorkflowStep } from '@aidev/contracts';
+import {
+  SESSION_FAIL_REASONS, evalWhen, isAgentStep, parseWhen, type SessionFailReason, type StepRunReason, type WorkflowStep,
+} from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
@@ -134,28 +136,27 @@ export function gotoStep(
 
 /**
  * Lỗi môi trường / hệ thống: chạy lại bước trước không sửa được, nên `on_fail` không áp và bộ đếm không tăng
- * (F08 AC-08-04); finding không xét `resolved` (02 §10.3: bước lỗi môi trường → không đổi gì).
+ * (F08 AC-08-04). `review_invalid` cũng vậy: "không tính lượt sửa" (F07 R3).
  */
 const HALTING: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
   'budget_exceeded', 'interrupted', 'env_error', 'internal_error', 'config_error', 'template_error', 'workspace_error',
-  'provider_auth', 'agent_auth', 'agent_quota', 'agent_model_unavailable',
+  'provider_auth', 'agent_auth', 'agent_quota', 'agent_model_unavailable', 'review_invalid',
 ]);
 
-/** Lý do step run → `stateReason` của session (02 §13). */
+/**
+ * Bước không chạy đủ phạm vi → finding không xét `resolved` (02 §10.3: "chỉ xét khi check đã chạy hết, review không
+ * lỗi"): mọi lý do dừng ở trên + lượt agent / review không cho ra kết quả dùng được, worktree bẩn trước `check`.
+ */
+const INCOMPLETE: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
+  ...HALTING, 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree',
+]);
+
+const SESSION_REASONS: ReadonlySet<string> = new Set(SESSION_FAIL_REASONS);
+
+/** Lý do step run → `stateReason` của session (02 §13): lý do thuộc danh sách của session giữ nguyên, còn lại → `step_failed`. */
 export function sessionReason(r: StepRunReason): SessionFailReason {
-  switch (r) {
-    case 'provider_auth':
-      return 'agent_auth';
-    case 'agent_quota':
-    case 'agent_model_unavailable':
-    case 'budget_exceeded':
-    case 'config_error':
-    case 'internal_error':
-    case 'interrupted':
-      return r;
-    default:
-      return 'step_failed';
-  }
+  if (r === 'provider_auth') return 'agent_auth';
+  return SESSION_REASONS.has(r) ? (r as SessionFailReason) : 'step_failed';
 }
 
 export interface Settle {
@@ -186,8 +187,9 @@ export function settleStep(services: KernelServices, emit: Emit, s: Settle): boo
     return false;
   }
   const halting = HALTING.has(result.reason);
-  applyFindings(services, emit, s, halting ? 'partial' : 'full');
-  finishStepRun(services, emit, sr, 'failed', { reason: result.reason });
+  applyFindings(services, emit, s, INCOMPLETE.has(result.reason) ? 'partial' : 'full');
+  // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
+  finishStepRun(services, emit, sr, 'failed', { reason: result.reason, ...(result.output !== undefined ? { output: result.output } : {}) });
   const onFail = halting ? 'stop' : (step.on_fail ?? 'stop');
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
   if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
