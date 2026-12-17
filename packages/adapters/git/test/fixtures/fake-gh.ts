@@ -1,0 +1,35 @@
+// `gh` giả cho test (plan F10 Q8): không mạng, không tài khoản. Đối số 1 là file cấu hình JSON do test ghi; ghi lại
+// đối số + stdin vào `log` (JSON mỗi dòng). Shim `.cmd` / `.sh` gọi file này được sinh lúc chạy test, không commit.
+import fs from 'node:fs';
+
+interface FakeGhConfig {
+  log: string;
+  labels?: string[];
+  login?: string;
+  /** `pr create` trả exit 1 (vd chưa đăng nhập). */
+  fail?: boolean;
+  url?: string;
+}
+
+const [cfgPath = '', ...args] = process.argv.slice(2);
+const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as FakeGhConfig;
+const stdin = args.includes('--body-file=-') ? fs.readFileSync(0, 'utf8') : '';
+fs.appendFileSync(cfg.log, `${JSON.stringify({ args, stdin })}\n`);
+
+const cmd = args.slice(0, 2).join(' ');
+if (cmd === 'label list') {
+  process.stdout.write((cfg.labels ?? []).map((l) => `${l}\n`).join(''));
+} else if (cmd === 'api user') {
+  if (cfg.login) process.stdout.write(`${cfg.login}\n`);
+  else process.exitCode = 1;
+} else if (cmd === 'pr create') {
+  if (cfg.fail) {
+    process.stderr.write('To get started with GitHub CLI, please run:  gh auth login\n');
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(`Creating pull request\n${cfg.url ?? 'https://github.example/o/r/pull/7'}\n`);
+  }
+} else {
+  process.stderr.write(`fake gh: không hỗ trợ ${cmd}\n`);
+  process.exitCode = 2;
+}

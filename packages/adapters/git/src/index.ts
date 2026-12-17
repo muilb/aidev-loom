@@ -34,7 +34,7 @@ export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { branchName, resolveNamespace, sessionSlug, slugify } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
-export { createGhClient, ghLogin, ghOk } from './gh.ts';
+export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
 export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, compareTeamConfig, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt, treeHasPath } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
@@ -46,6 +46,7 @@ export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 /** Biến xác thực git cần khi push / fetch (F10 R5): không có biến `GIT_*` chuyển hướng repo. */
 export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
+export { AIDEV_LABEL, compareUrl, createPr, webUrlOf, type CreatePrRequest } from './pr.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
 
 export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {

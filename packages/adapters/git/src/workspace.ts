@@ -8,14 +8,18 @@ import { baseStatus } from './base-status.ts';
 import { branchName } from './branch.ts';
 import { createBaseResolver } from './fetch.ts';
 import { commitSession, type SessionCommitRequest } from './commit.ts';
+import type { GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, withLockRetry } from './lock.ts';
+import { createPr } from './pr.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigSnapshot } from './config-guard.ts';
 
 export interface GitWorkspaceOptions {
   git: GitClient;
+  /** `gh` đã resolve tuyệt đối (R6); vắng → `createPr` dùng link compare. */
+  gh?: GhClient;
   /** Dùng chung trong engine cho mọi repo (INV-19). */
   mutex?: RepoMutex;
   /** Mặc định 02 §14.1 (1/2/4 s); test truyền nhỏ hơn. */
@@ -30,7 +34,7 @@ export interface GitWorkspaceOptions {
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** Phần của `GitWorkspacePort` (F10) đã cài; thêm dần theo T-10-02 … T-10-06. */
-export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName' | 'resolveBase' | 'commit' | 'baseStatus'> {
+export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName' | 'resolveBase' | 'commit' | 'baseStatus' | 'createPr'> {
   /** Khoá mutex của repo chứa `dir` (đường dẫn chuẩn của `.git` chung, chữ thường). */
   repoKey(dir: string): Promise<string>;
   /** Như contract, kèm `gitDir`: gitdir của worktree đọc từ repo chính lúc tạo; bên gọi giữ để ghim các lệnh sau. */
@@ -115,6 +119,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     resolveBase: (req) => bases.resolveBase(req),
     commit: (req) => commitSession({ git, locked, write }, req),
     baseStatus: (req) => baseStatus(fetchCtx, bases, req),
+    createPr: (req) => createPr(git, o.gh, req),
   };
 }
 
