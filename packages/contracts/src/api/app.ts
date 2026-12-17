@@ -1,7 +1,7 @@
-// Cài đặt app, hàng "Cần bạn", kiểm kết nối (F12 §6, F16 §6, T-04-07).
+// Cài đặt app, hàng "Cần bạn" và một approval, kiểm kết nối (F12 §6, F16 §6, F09 §5, T-04-07).
 import { z } from 'zod';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
-import { ApprovalKindSchema } from '../human.ts';
+import { APPROVAL_DECISIONS, ApprovalKindSchema, ApprovalPayloadSchema, ApprovalStateSchema, COMMENT_MAX_CHARS } from '../human.ts';
 import { AppSettingsSchema, SettingsPatchSchema, SettingsViewSchema } from '../settings.ts';
 import { API_VERSION } from './envelope.ts';
 import { EmptyInputSchema, endpoint } from './endpoint.ts';
@@ -23,6 +23,31 @@ export const ApprovalSummarySchema = z.strictObject({
 export type ApprovalSummary = z.infer<typeof ApprovalSummarySchema>;
 
 export const APPROVALS_PAGE_MAX = 100;
+
+/**
+ * `approval.get` (F09 §5, F03 R3, F09 R8; Owner chốt 2026-12-17): một approval đủ để vẽ thẻ — tóm tắt như
+ * `approvals.pending`, `payload` theo loại (cùng `kind` với tóm tắt), trạng thái và quyết định khi đã quyết (thẻ hiện lại
+ * ở tab Sự kiện). `decision` có khi và chỉ khi `state = decided`; `submit` = trả lời `input` / `decision`. Không có →
+ * `not_found`. Chỉ đọc (INV-15).
+ */
+export const ApprovalGetInputSchema = z.strictObject({ approvalId: IdSchema });
+export const ApprovalViewSchema = z
+  .strictObject({
+    approval: ApprovalSummarySchema,
+    stepRunId: IdSchema,
+    state: ApprovalStateSchema,
+    payload: ApprovalPayloadSchema,
+    decision: z
+      .strictObject({
+        decision: z.enum([...APPROVAL_DECISIONS, 'submit']),
+        comment: z.string().max(COMMENT_MAX_CHARS).nullable(),
+        decidedAt: TimestampSchema,
+      })
+      .nullable(),
+  })
+  .refine((v) => v.payload.kind === v.approval.kind, { message: 'kind_mismatch', path: ['payload', 'kind'] })
+  .refine((v) => (v.state === 'decided') === (v.decision !== null), { message: 'decision_iff_decided', path: ['decision'] });
+export type ApprovalView = z.infer<typeof ApprovalViewSchema>;
 
 /**
  * `diagnostics.export` (01 §11, F12 R12): engine ghi `aidev-diagnostics-<thời điểm>.zip` vào `targetDir` (UI chọn bằng
@@ -54,4 +79,5 @@ export const appQueries = {
     z.strictObject({ cursor: CursorSchema.optional(), limit: limitSchema(APPROVALS_PAGE_MAX, 50) }),
     pageSchema(ApprovalSummarySchema, APPROVALS_PAGE_MAX),
   ),
+  'approval.get': endpoint(ApprovalGetInputSchema, ApprovalViewSchema),
 } as const;

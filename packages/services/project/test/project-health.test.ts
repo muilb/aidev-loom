@@ -1,0 +1,97 @@
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
+import type { ConfigDoc, ConfigGitPort } from '@aidev/service-config';
+import { registerProjectHandlers } from '../src/index.ts';
+import { fakeRepo, type FakeRepo } from './helpers/fake-repo.ts';
+
+let env: KernelEnv;
+afterEach(() => {
+  env?.close();
+  env = undefined as never;
+});
+
+const A = path.resolve('D:/repos/web-shop');
+const B = path.resolve('D:/repos/api');
+
+/** `.aidev/project.yaml` theo repo + ref; không khai → commit có nhưng không có file. */
+function fakeConfig() {
+  const docs = new Map<string, { sha: string; data: unknown }>();
+  const state = { treeDiffers: false };
+  const port: ConfigGitPort = {
+    teamConfigDiffers: async () => state.treeDiffers,
+    read: async () => null,
+    lastCommit: async () => null,
+    async readDoc(root, ref): Promise<ConfigDoc | null> {
+      const d = docs.get(`${root}|${ref}`);
+      return d ? { sha: d.sha, present: true, data: d.data } : { sha: 'f'.repeat(40), present: false };
+    },
+  };
+  return { port, state, set: (root: string, ref: string, sha: string, data: unknown) => docs.set(`${root}|${ref}`, { sha, data }) };
+}
+
+function setup(appVersion: string | undefined): { repo: FakeRepo; cfg: ReturnType<typeof fakeConfig> } {
+  env = kernelEnv();
+  const repo = fakeRepo();
+  repo.add(A);
+  repo.add(B);
+  const cfg = fakeConfig();
+  registerProjectHandlers(env.router, { repo, config: cfg.port, appVersion });
+  return { repo, cfg };
+}
+
+describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () => {
+  it('AC-12-27 (engine): requires ">=99.0" → requiresUpdate chỉ ở project đó, lưu lại để projects.list thấy cùng giá trị', async () => {
+    const { cfg } = setup('2.1.0');
+    const a = (await env.call('project.register', { path: A })).project;
+    const b = (await env.call('project.register', { path: B })).project;
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', requires: '>=99.0' });
+    const { items } = await env.call('projects.health', {});
+    expect(items.map((i) => [i.projectId, i.health.requiresUpdate])).toEqual([[a.id, true], [b.id, false]]);
+    const listed = await env.call('projects.list', {});
+    expect(listed.items.find((i) => i.project.id === a.id)?.project.health.requiresUpdate).toBe(true);
+
+    cfg.set(A, 'origin/main', 'b'.repeat(40), { schema: 'aidev/project@1', requires: '>=2.1' });
+    expect((await env.call('projects.health', { projectId: a.id })).items[0]?.health.requiresUpdate).toBe(false);
+  });
+
+  it('không biết phiên bản app → requires có khai coi là không thoả; major lạ cũng là cần cập nhật', async () => {
+    const { cfg } = setup(undefined);
+    const a = (await env.call('project.register', { path: A })).project;
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', requires: '>=1' });
+    expect((await env.call('projects.health', { projectId: a.id })).items[0]?.health.requiresUpdate).toBe(true);
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@3' });
+    expect((await env.call('projects.health', { projectId: a.id })).items[0]?.health.requiresUpdate).toBe(true);
+  });
+
+  it('chưa fetch được base: teamConfigDiffers khi .aidev/ ở branch base local khác bản nhóm (badge ⓘ)', async () => {
+    const { repo, cfg } = setup('2.1.0');
+    repo.fetchOk = false;
+    cfg.state.treeDiffers = true;
+    const a = (await env.call('project.register', { path: A })).project;
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', restrict: { decisions: 'deny' } });
+    cfg.set(A, 'main', 'b'.repeat(40), { schema: 'aidev/project@1' });
+    const h = (await env.call('projects.health', { projectId: a.id })).items[0]?.health;
+    expect(h).toMatchObject({ teamConfigDiffers: true, fetchStale: true, requiresUpdate: false });
+  });
+
+  it('fetchStale (F10 R1c): đăng ký mà fetch lỗi → base có thể cũ; fetch lại được → hết; fetch lại lỗi → có lại', async () => {
+    const { repo } = setup('2.1.0');
+    repo.fetchOk = false;
+    const a = (await env.call('project.register', { path: A })).project;
+    expect(a.health.fetchStale).toBe(true);
+    repo.fetchOk = true;
+    expect((await env.call('project.fetch', { projectId: a.id })).project.health.fetchStale).toBe(false);
+    repo.fetchOk = false;
+    await expect(env.call('project.fetch', { projectId: a.id })).rejects.toMatchObject({ error: { reason: 'fetch_failed' } });
+    expect((await env.call('projects.health', { projectId: a.id })).items[0]?.health.fetchStale).toBe(true);
+  });
+
+  it('không có remote → không có badge base cũ', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    repo.add(A, { remote: null, remoteDefaultBranch: null });
+    registerProjectHandlers(env.router, { repo });
+    expect((await env.call('project.register', { path: A })).project.health.fetchStale).toBe(false);
+  });
+});

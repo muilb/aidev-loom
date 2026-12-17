@@ -36,7 +36,7 @@ memory do feature tương ứng ghi; F03 chỉ đọc và hiển thị nguyên v
 | `contracts/api/session.ts`, `session-views.ts` | Query `session.steps`, `session.checks`, `session.diff`; command `session.pause`; `SessionDetail` thêm `git` và `budget.decisions` / `usage.decision` | 2 (N-b) |
 | `kernel/runner/` (lõi) | `session.pause` (R1): đánh dấu, chuyển `paused` ở ranh giới bước; `session.cancel` khi bước không phải agent đang chạy (R8, AC-03-02) | 2 |
 | `kernel/session/repo.ts` (lõi) | `session.get` điền `git` (dữ liệu F10) và `budget.decisions` / `usage.decision` (dữ liệu F14) | 2 |
-| `@aidev/service-views` | `session.steps` (snapshot + step run mới nhất + `loop_counters` + nhãn `decide`), `session.checks` (`step_runs.output_json` của check / policy, đuôi output qua `CheckOutputPort`), `session.diff` (qua `DiffPort`) — chỉ query, đúng phạm vi ADR-013 §2 | 1 |
+| `@aidev/service-views` | `session.steps` (snapshot + step run mới nhất + `loop_counters` + nhãn `decide`), `session.checks` (`step_runs.output_json` của check / policy, đuôi output qua `CheckOutputPort`), `session.diff` (qua `DiffPort`), `session.memoryUsage` (bảng `memory_usage` theo step run, T-03-26) — chỉ query, đúng phạm vi ADR-013 §2 | 1 |
 | `engine-host` | Nối `DiffPort` (adapters/git, chỉ đọc) và `CheckOutputPort` (đuôi file output đã che secret trong `<AIDEV_HOME>/sessions/<id>/`) | 2 |
 | `apps/ui/src/screens/sessions/{header,view,steps,changes,checks,events,transcript}/` | Header đủ + dòng git; hộp thoại "Chạy tiếp…"; dải bước; thẻ quyết định; tab Thay đổi / Kiểm tra / Sự kiện; khung thẻ Cần bạn; dòng Memory trong tab Hội thoại | 1 |
 | `apps/ui/src/locales/*/f03.json`, `docs/glossary.md` | Chuỗi VI/JA; thuật ngữ mới (Tiếp tục / Chạy tiếp…, Chạy lại, base đã tiến, thẻ quyết định, tự động, output tail…) thêm trong cùng PR (kế hoạch §7) | 0 |
@@ -58,6 +58,8 @@ interface StepView {                        // một dòng của dải bước (
 'session.diff':   ({ sessionId, file?, from?, to? }) =>
   | { files: { path; oldPath?; status; added; deleted; protected: boolean; runnerConfig: boolean; binary: boolean }[] }
   | { file: { path; hunks: string; truncated: boolean } };                          // from/to dùng cho R12 (Phase 3)
+'session.memoryUsage': ({ sessionId, stepRunId?, cursor?, limit≤50 }) =>                // R14, T-03-25
+  Page<{ stepRunId; level: MemoryLevel | null; createdAt; records: MemoryUsageRecord[] /* ≤ 500 */; moreRecords: number }>
 'session.pause':  ({ sessionId, reason?: 'user' | 'app_quit' }) => { session: SessionDetail }
                   // `running` → dừng ở ranh giới bước; `queued` → `paused` ngay; `waiting` / trạng thái cuối → conflict
                   // SessionDetail.pauseReason: 'user' | 'app_quit' | null (cột sessions.pause_reason, T-06-08)
@@ -80,7 +82,9 @@ nhận event miền đã commit có sẵn trên topic (`step_started`, `step_fin
 `decision_made`, `pushed`, `pr_created`, `base_conflict`, `loop_iteration` — engine-host đã đẩy dạng `{type: 'event'}`).
 
 Dữ liệu từ feature khác (UI dùng type của contracts tương ứng): approval / input của thẻ Cần bạn (T-09-01, F09), bản ghi
-quyết định + "Xem state đã gửi" (`decisions.list`, T-14-01), `memory.usage` theo step run (T-15-01), `session.fork` (T-10-01).
+quyết định + "Xem state đã gửi" (`decisions.list`, T-14-01), `session.fork` (T-10-01). Dòng Memory (R14) dùng query riêng
+`session.memoryUsage` (T-03-25, Owner chốt 2026-12-17): `memory.usage` chỉ có số tổng theo project, không có bản ghi
+theo step run.
 
 ### 3. Dữ liệu / migration
 
