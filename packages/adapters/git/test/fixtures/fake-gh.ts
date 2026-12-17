@@ -9,6 +9,8 @@ interface FakeGhConfig {
   /** `pr create` trả exit 1 (vd chưa đăng nhập). */
   fail?: boolean;
   url?: string;
+  prs?: { headRefName: string; state: string; isCrossRepository?: boolean }[];
+  listFail?: boolean;
 }
 
 const [cfgPath = '', ...args] = process.argv.slice(2);
@@ -29,6 +31,9 @@ if (cmd === 'label list') {
   } else {
     process.stdout.write(`Creating pull request\n${cfg.url ?? 'https://github.example/o/r/pull/7'}\n`);
   }
+} else if (cmd === 'pr list') {
+  if (cfg.listFail) process.exitCode = 1;
+  else process.stdout.write(JSON.stringify((cfg.prs ?? []).map((p) => ({ isCrossRepository: false, ...p }))));
 } else {
   process.stderr.write(`fake gh: không hỗ trợ ${cmd}\n`);
   process.exitCode = 2;

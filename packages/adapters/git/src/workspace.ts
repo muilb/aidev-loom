@@ -14,6 +14,7 @@ import { RepoMutex, withLockRetry } from './lock.ts';
 import { createPr } from './pr.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
+import { deleteRemoteBranches, listRemoteBranches, removeWorktree } from './cleanup.ts';
 import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigSnapshot } from './config-guard.ts';
 
 export interface GitWorkspaceOptions {
@@ -33,8 +34,13 @@ export interface GitWorkspaceOptions {
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
-/** Phần của `GitWorkspacePort` (F10) đã cài; thêm dần theo T-10-02 … T-10-06. */
-export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName' | 'resolveBase' | 'commit' | 'baseStatus' | 'createPr'> {
+/** Phần của `GitWorkspacePort` (F10) đã cài; thêm dần theo T-10-02 … T-10-13. */
+export interface GitWorkspace
+  extends Workspace,
+    Pick<
+      GitWorkspacePort,
+      'branchName' | 'resolveBase' | 'commit' | 'baseStatus' | 'createPr' | 'removeWorktree' | 'listRemoteBranches' | 'deleteRemoteBranches'
+    > {
   /** Khoá mutex của repo chứa `dir` (đường dẫn chuẩn của `.git` chung, chữ thường). */
   repoKey(dir: string): Promise<string>;
   /** Như contract, kèm `gitDir`: gitdir của worktree đọc từ repo chính lúc tạo; bên gọi giữ để ghim các lệnh sau. */
@@ -109,17 +115,20 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       return { path: canonicalPath(req.path), headSha, durationMs: Date.now() - started, gitDir };
     },
 
-    commitAll: (req) => commitAll({ git, locked, write }, req),
-    pushChecked: (req) => pushChecked({ git, locked, write }, req),
+    commitAll: (req) => commitAll(fetchCtx, req),
+    pushChecked: (req) => pushChecked(fetchCtx, req),
     cleanTree: (req) => cleanTree(git, req),
     captureConfig: (req) => captureGitConfig(git, req),
     enforceConfig: (req) => enforceGitConfig(git, req),
     headSha: (worktree) => git.out(worktree, ['rev-parse', 'HEAD']),
     branchName: (req) => branchName(git, req),
     resolveBase: (req) => bases.resolveBase(req),
-    commit: (req) => commitSession({ git, locked, write }, req),
+    commit: (req) => commitSession(fetchCtx, req),
     baseStatus: (req) => baseStatus(fetchCtx, bases, req),
     createPr: (req) => createPr(git, o.gh, req),
+    removeWorktree: (req) => removeWorktree(fetchCtx, req),
+    listRemoteBranches: (req) => listRemoteBranches(fetchCtx, o.gh, req),
+    deleteRemoteBranches: (req) => deleteRemoteBranches(fetchCtx, req),
   };
 }
 
