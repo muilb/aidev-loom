@@ -194,8 +194,10 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const { repo, wt, gitDir, req } = await session();
     const copy = path.join(tmp('cfg commondir '), 'git chép');
     fs.cpSync(path.join(repo, '.git'), copy, { recursive: true });
+    expect(fs.existsSync(path.join(copy, 'config'))).toBe(true);
     const m = marker();
-    await git.run(copy, ['config', '--file', path.join(copy, 'config'), 'filter.x.clean', m.command]);
+    // cwd là thư mục cha: trên Windows spawn trong thư mục vừa chép báo ENOENT.
+    await git.run(path.dirname(copy), ['config', '--file', path.join(copy, 'config'), 'filter.x.clean', m.command]);
     const cd = path.join(gitDir, 'commondir');
     fs.writeFileSync(cd, `${copy}\n`);
     await expect(ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] })).rejects.toBeInstanceOf(GitConfigChangedError);
