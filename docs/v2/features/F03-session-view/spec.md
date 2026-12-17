@@ -53,7 +53,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - commit `head_before → head_after`, nút "Diff vòng này";
   - kết quả: số finding mới / đã xử lý / còn mở / bị bỏ qua.
 
-  Bộ đếm `max_attempts` còn lại của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`).
+  Số lần goto đã dùng trên `max_attempts` của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`: đã quay lại 2 lần, còn 1).
 - R13. **Tab Kiểm tra › Findings**: bảng finding của session (không phải từng lần chạy).
   - Cột: mức độ, file:line, nguồn, trạng thái (`open` / `reopened` / `marked_resolved (Jev 0.91)` / `resolved` / `dismissed` / `merged`), vòng thấy đầu tiên và vòng thấy cuối.
   - Lọc theo trạng thái. Bấm vào → lịch sử các lần xuất hiện.
@@ -101,7 +101,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-08: Markdown chứa `<script>` / `javascript:` được hiển thị dạng text, không thực thi.
 - AC-03-09: Bước `decide` đã xong → thẻ quyết định hiển thị đúng xác suất, ngưỡng, nguồn như bản ghi `decisions` (cùng giá trị, không tính lại ở UI).
 - AC-03-10: Session qua 3 vòng review → sửa → hiển thị 3 khối vòng, mỗi khối có lý do mở vòng, findings đã đưa cho agent (khớp `step_run_feedback`) và diff `head_before..head_after` đúng.
-- AC-03-11: Crash engine giữa vòng 2, resume → bộ đếm hiện `code ↺ 2/3` (không quay về 0/3).
+- AC-03-11: Crash engine giữa vòng 3 (sau 2 lần goto), resume → bộ đếm hiện `code ↺ 2/3` (không quay về 0/3).
 - AC-03-12: Bấm "Bỏ qua" một finding mà để trống lý do → không lưu được; có lý do → finding `dismissed`, hiện gạch, không có nút mở lại, và không nằm trong findings đưa cho agent ở vòng sau (khớp `step_run_feedback`).
 - AC-03-13: Lượt agent được đưa 3 mục memory (2 engine, 1 Jev) và agent tự đọc thêm 1 mục → dòng "Memory: 3 mục (2 engine, 1 Jev)"; danh sách có điểm + lý do khớp bản ghi `memory_usage`; mục tự đọc có dấu riêng.
 - AC-03-14: Session đã push branch và có PR → header hiện đúng `aidev/<user>/<seq>-<slug>` (bấm chép đúng chuỗi) và link PR; session `queued` vì hết slot → chip `◌ queued` kèm "Chờ slot (2/2 đang chạy)".
