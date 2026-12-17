@@ -8,8 +8,10 @@ interface FakeGhConfig {
   login?: string;
   /** `pr create` trả exit 1 (vd chưa đăng nhập). */
   fail?: boolean;
+  /** `pr create` báo PR đã có (exit 1), như `gh` thật khi chạy lại. */
+  exists?: boolean;
   url?: string;
-  prs?: { headRefName: string; state: string; isCrossRepository?: boolean }[];
+  prs?: { headRefName: string; state: string; isCrossRepository?: boolean; url?: string }[];
   listFail?: boolean;
 }
 
@@ -25,7 +27,10 @@ if (cmd === 'label list') {
   if (cfg.login) process.stdout.write(`${cfg.login}\n`);
   else process.exitCode = 1;
 } else if (cmd === 'pr create') {
-  if (cfg.fail) {
+  if (cfg.exists) {
+    process.stderr.write('a pull request for branch "x" into branch "y" already exists:\nhttps://github.example/o/r/pull/3\n');
+    process.exitCode = 1;
+  } else if (cfg.fail) {
     process.stderr.write('To get started with GitHub CLI, please run:  gh auth login\n');
     process.exitCode = 1;
   } else {
@@ -33,7 +38,12 @@ if (cmd === 'label list') {
   }
 } else if (cmd === 'pr list') {
   if (cfg.listFail) process.exitCode = 1;
-  else process.stdout.write(JSON.stringify((cfg.prs ?? []).map((p) => ({ isCrossRepository: false, ...p }))));
+  else {
+    const head = args.find((a) => a.startsWith('--head='))?.slice('--head='.length);
+    const open = args.includes('open');
+    const rows = (cfg.prs ?? []).filter((p) => (head === undefined || p.headRefName === head) && (!open || p.state === 'OPEN'));
+    process.stdout.write(JSON.stringify(rows.map((p) => ({ isCrossRepository: false, ...p }))));
+  }
 } else {
   process.stderr.write(`fake gh: không hỗ trợ ${cmd}\n`);
   process.exitCode = 2;

@@ -1,23 +1,7 @@
 // Tên branch của session (F10 R1): `aidev/<user>/<seq>-<slug>`, namespace của dev, chống trùng local + remote.
-import { BRANCH_LIMITS, BranchUserSchema } from '@aidev/contracts';
+import { BRANCH_LIMITS, BranchUserSchema, slugify } from '@aidev/contracts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient } from './git.ts';
 import { ghLogin, type GhClient } from './gh.ts';
-
-/**
- * Slug theo R1: bỏ dấu tiếng Việt (`đ` → `d`), chữ thường, ký tự ngoài `[a-z0-9]` thành `-`, gộp `-`, bỏ `-` ở hai đầu,
- * cắt tối đa `max` ký tự. Không còn ký tự nào → chuỗi rỗng.
- */
-export function slugify(text: string, max: number): string {
-  return text
-    .replace(/[đĐ]/g, 'd')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, max)
-    .replace(/-+$/, '');
-}
 
 /** Slug tiêu đề session ≤ 40; tiêu đề không còn ký tự nào (ví dụ toàn tiếng Nhật) → id workflow (R1, AC-10-10). */
 export function sessionSlug(title: string, workflowId: string): string {

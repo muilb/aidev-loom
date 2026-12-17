@@ -30,9 +30,19 @@ export function webUrlOf(remoteUrl: string): string | null {
   return m ? `https://${m[1]}/${m[2]}` : null;
 }
 
-/** Link compare của GitHub (`/compare/<base>...<head>?expand=1`). */
+/**
+ * Link mở PR mới theo dạng của host (review #247 nit 2): host có `gitlab` → trang merge request mới của GitLab;
+ * `bitbucket.org` → Bitbucket Cloud; host khác → dạng compare của GitHub (github.com, GitHub Enterprise). Giới hạn:
+ * GitLab / Bitbucket tự host dưới tên miền khác sẽ nhận link dạng GitHub, có thể sai.
+ */
 export function compareUrl(web: string, baseBranch: string, branch: string): string {
-  const enc = (b: string): string => b.split('/').map(encodeURIComponent).join('/');
+  const host = new URL(web).hostname.toLowerCase();
+  const q = encodeURIComponent;
+  if (host.split('.').some((p) => p === 'gitlab' || p.startsWith('gitlab-'))) {
+    return `${web}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${q(branch)}&merge_request%5Btarget_branch%5D=${q(baseBranch)}`;
+  }
+  if (host === 'bitbucket.org') return `${web}/pull-requests/new?source=${q(branch)}&dest=${q(baseBranch)}`;
+  const enc = (b: string): string => b.split('/').map(q).join('/');
   return `${web}/compare/${enc(baseBranch)}...${enc(branch)}?expand=1`;
 }
 
@@ -42,7 +52,7 @@ async function hasLabel(gh: GhClient, cwd: string): Promise<boolean> {
 }
 
 /**
- * `gh pr create`; mọi lỗi (exit khác 0, không chạy được `gh`, đối số `.cmd` không an toàn…) → null để rơi xuống
+ * `gh pr create`; PR đã mở từ branch này → link PR đó; mọi lỗi khác (exit khác 0, không chạy được `gh`, đối số `.cmd` không an toàn…) → null để rơi xuống
  * link compare: `gh` hỏng không làm fail bước (plan F10 §6).
  */
 async function ghCreate(gh: GhClient, req: CreatePrRequest, baseOnRemote: boolean): Promise<string | null> {
@@ -52,10 +62,29 @@ async function ghCreate(gh: GhClient, req: CreatePrRequest, baseOnRemote: boolea
     if (await hasLabel(gh, req.worktree)) args.push(`--label=${AIDEV_LABEL}`);
     const r = await gh.run(req.worktree, args, { stdin: req.body, timeoutMs: 120_000 });
     const url = r.stdout.trim().split('\n').pop()?.trim() ?? '';
-    return ghOk(r) && /^https:\/\/\S+$/.test(url) ? url : null;
+    if (ghOk(r) && HTTPS_URL.test(url)) return url;
+    return await existingPr(gh, req);
   } catch {
     return null;
   }
+}
+
+const HTTPS_URL = /^https:\/\/\S+$/;
+
+/**
+ * PR đang mở từ branch này (chạy lại bước khi PR đã có: `gh pr create` báo "already exists" và exit khác 0 — review
+ * #247 nit 1). Đọc qua `gh pr list` thay vì phân tích câu báo lỗi (đổi theo phiên bản `gh`); bỏ PR từ fork.
+ */
+async function existingPr(gh: GhClient, req: CreatePrRequest): Promise<string | null> {
+  const args = ['pr', 'list', `--head=${req.branch}`, '--state', 'open', '--limit', '10', '--json', 'url,headRefName,isCrossRepository'];
+  const r = await gh.run(req.worktree, args, { timeoutMs: 60_000 });
+  if (!ghOk(r)) return null;
+  const rows: unknown = JSON.parse(r.stdout);
+  if (!Array.isArray(rows)) return null;
+  const hit = (rows as { url?: unknown; headRefName?: unknown; isCrossRepository?: unknown }[]).find(
+    (p) => p.isCrossRepository === false && p.headRefName === req.branch && typeof p.url === 'string' && HTTPS_URL.test(p.url),
+  );
+  return typeof hit?.url === 'string' ? hit.url : null;
 }
 
 export async function createPr(git: GitClient, gh: GhClient | undefined, req: CreatePrRequest): Promise<{ kind: PrKind; url?: string }> {

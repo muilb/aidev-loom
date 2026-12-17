@@ -1,0 +1,50 @@
+// Biến xác thực git chỉ truyền cho lệnh ra mạng (review #246 nit 1, F10 R5).
+import { describe, expect, it } from 'vitest';
+import type { ProcessResult, ProcessRunRequest, ProcessRunner } from '@aidev/contracts';
+import { createGitClient, gitSubcommand, pinGit } from '../src/index.ts';
+
+function recorder(): { runner: ProcessRunner; calls: ProcessRunRequest[] } {
+  const calls: ProcessRunRequest[] = [];
+  const ok: ProcessResult = { outcome: 'exited', exitCode: 0, stdout: '', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' };
+  return {
+    calls,
+    runner: {
+      run: async (req) => {
+        calls.push(req);
+        return ok;
+      },
+      runShell: async () => ok,
+    },
+  };
+}
+
+describe('createGitClient: env theo lệnh', () => {
+  it('gitSubcommand bỏ qua -c / -C và option dạng --x=', () => {
+    expect(gitSubcommand(['-c', 'a=b', '--git-dir=/g', '--work-tree=/w', 'status', '-z'])).toBe('status');
+    expect(gitSubcommand(['-C', 'push', 'fetch'])).toBe('fetch');
+    expect(gitSubcommand(['--version'])).toBeUndefined();
+  });
+
+  it('networkPassEnv chỉ cho lệnh ra mạng; passEnv cho mọi lệnh', async () => {
+    const { runner, calls } = recorder();
+    const git = createGitClient({ runner, gitPath: 'C:\\git.exe', emptyHooksDir: 'C:\\h', passEnv: ['GIT_CONFIG_GLOBAL'], networkPassEnv: ['SSH_AUTH_SOCK'] });
+    const pinned = pinGit(git, 'C:\\wt', 'C:\\gd');
+    for (const args of [['status'], ['add', '-A'], ['commit', '-m', 'push'], ['push', 'origin'], ['fetch'], ['ls-remote', 'origin'], ['lfs', 'push']]) {
+      await git.run('C:\\r', args);
+    }
+    await pinned.run('C:\\r', ['diff']);
+    await pinned.run('C:\\r', ['push', 'origin']);
+    const env = calls.map((c) => c.passEnv);
+    const all = ['GIT_CONFIG_GLOBAL'];
+    const net = ['GIT_CONFIG_GLOBAL', 'SSH_AUTH_SOCK'];
+    expect(env).toEqual([all, all, all, net, net, net, net, all, net]);
+  });
+
+  it('không có biến nào → không đặt passEnv', async () => {
+    const { runner, calls } = recorder();
+    const git = createGitClient({ runner, gitPath: 'C:\\git.exe', emptyHooksDir: 'C:\\h', networkPassEnv: ['GIT_ASKPASS'] });
+    await git.run('C:\\r', ['status']);
+    await git.run('C:\\r', ['push']);
+    expect(calls.map((c) => c.passEnv)).toEqual([undefined, ['GIT_ASKPASS']]);
+  });
+});

@@ -44,8 +44,13 @@ export interface GitClientOptions {
   emptyHooksDir: string;
   /** `-c` thêm cho mọi lệnh (vd `protocol.file.allow=always` cho submodule cục bộ trong test). */
   extraConfig?: Readonly<Record<string, string>>;
-  /** Biến env thêm ngoài allowlist (vd biến xác thực git cần thiết khi push — F10 R5). */
+  /** Biến env thêm ngoài allowlist cho **mọi** lệnh (vd `GIT_CONFIG_GLOBAL` trong test). */
   passEnv?: readonly string[];
+  /**
+   * Biến env thêm chỉ cho lệnh có thể ra mạng ({@link NETWORK_SUBCOMMANDS}): biến xác thực git khi push / fetch
+   * (F10 R5). Lệnh cục bộ (status, diff, add, commit…) chạy trên cây agent ghi không nhận các biến này.
+   */
+  networkPassEnv?: readonly string[];
 }
 
 export interface GitRunOptions {
@@ -104,8 +109,29 @@ export function pinGit(git: GitClient, workTree: string, gitDir: string, commonD
   };
 }
 
+/**
+ * Lệnh git có thể ra mạng: fetch / push / ls-remote trực tiếp; submodule, lfs, worktree add, checkout qua filter LFS
+ * tải object. Lệnh khác không cần biến xác thực.
+ */
+export const NETWORK_SUBCOMMANDS: ReadonlySet<string> = new Set(['fetch', 'push', 'ls-remote', 'pull', 'clone', 'submodule', 'lfs', 'worktree', 'checkout']);
+
+/** Lệnh con của `git <args>`: đối số đầu không phải option, bỏ qua giá trị của `-c` / `-C` (pinGit dùng dạng `--x=`). */
+export function gitSubcommand(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (a === '-c' || a === '-C') i++;
+    else if (!a.startsWith('-')) return a;
+  }
+  return undefined;
+}
+
 export function createGitClient(o: GitClientOptions): GitClient {
   const prefix = safetyConfig(o.emptyHooksDir, o.extraConfig);
+  const envFor = (args: readonly string[]): readonly string[] | undefined => {
+    const net = o.networkPassEnv !== undefined && NETWORK_SUBCOMMANDS.has(gitSubcommand(args) ?? '');
+    const all = [...(o.passEnv ?? []), ...(net ? (o.networkPassEnv ?? []) : [])];
+    return all.length > 0 ? all : undefined;
+  };
   const run = async (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> => {
     const res = await o.runner.run({
       command: o.gitPath,
@@ -116,7 +142,7 @@ export function createGitClient(o: GitClientOptions): GitClient {
       maxOutputBytes: opts.maxOutputBytes,
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
       ...(opts.env !== undefined ? { setEnv: opts.env } : {}),
-      passEnv: o.passEnv,
+      passEnv: envFor(args),
     });
     const ok = opts.okCodes ?? [0];
     if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res);

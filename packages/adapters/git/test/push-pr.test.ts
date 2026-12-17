@@ -103,6 +103,30 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
     expect(await createGitWorkspace({ git: t.git, gh: broken }).createPr({ ...req, baseBranch: 'main' })).toEqual({ kind: 'local' });
   }, 120_000);
 
+  it('chạy lại khi PR đã mở → trả link PR có sẵn; bỏ PR từ fork, PR đã đóng, branch khác', async () => {
+    const t = await setup();
+    const req = { worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'main', title: 't', body };
+    const run = async (prs: { headRefName: string; state: string; isCrossRepository?: boolean; url?: string }[]) => {
+      const fake = fakeGh({ exists: true, prs });
+      const gh = createGhClient({ runner: createProcessRunner(), ghPath: fake.ghPath });
+      return { res: await createGitWorkspace({ git: t.git, gh }).createPr(req), calls: fake.calls() };
+    };
+    const own = { headRefName: 'aidev/dev/1-x', state: 'OPEN', url: 'https://github.example/o/r/pull/3' };
+    const { res, calls } = await run([{ ...own, url: 'https://github.example/fork/r/pull/9', isCrossRepository: true }, own]);
+    expect(res).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/3' });
+    expect(calls.at(-1)?.args).toEqual([
+      'pr', 'list', '--head=aidev/dev/1-x', '--state', 'open', '--limit', '10', '--json', 'url,headRefName,isCrossRepository',
+    ]);
+    for (const prs of [
+      [{ ...own, isCrossRepository: true }],
+      [{ ...own, state: 'CLOSED' }],
+      [{ ...own, headRefName: 'aidev/dev/2-y' }],
+      [{ ...own, url: 'http://github.example/o/r/pull/3' }],
+    ]) {
+      expect((await run(prs)).res).toEqual({ kind: 'local' });
+    }
+  }, 120_000);
+
   it('link compare từ URL remote (https, ssh, có thông tin đăng nhập), không suy được → null', () => {
     expect(webUrlOf('https://github.com/acme/app.git')).toBe('https://github.com/acme/app');
     expect(webUrlOf('https://user:tok@github.com/acme/app')).toBe('https://github.com/acme/app');
@@ -113,5 +137,16 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
     expect(compareUrl('https://github.com/acme/app', 'main', 'aidev/dev/1-x')).toBe(
       'https://github.com/acme/app/compare/main...aidev/dev/1-x?expand=1',
     );
+    expect(compareUrl('https://ghe.example.com/team/app', 'release/9', 'aidev/dev/1-x')).toBe(
+      'https://ghe.example.com/team/app/compare/release/9...aidev/dev/1-x?expand=1',
+    );
+    expect(compareUrl('https://gitlab.com/g/sub/app', 'main', 'aidev/dev/1-x')).toBe(
+      'https://gitlab.com/g/sub/app/-/merge_requests/new?merge_request%5Bsource_branch%5D=aidev%2Fdev%2F1-x&merge_request%5Btarget_branch%5D=main',
+    );
+    expect(compareUrl('https://gitlab.acme.io/g/app', 'main', 'aidev/dev/1-x')).toContain('/-/merge_requests/new?');
+    expect(compareUrl('https://bitbucket.org/acme/app', 'main', 'aidev/dev/1-x')).toBe(
+      'https://bitbucket.org/acme/app/pull-requests/new?source=aidev%2Fdev%2F1-x&dest=main',
+    );
+    expect(compareUrl('https://mygitlabber.com/o/app', 'main', 'b')).toBe('https://mygitlabber.com/o/app/compare/main...b?expand=1');
   });
 });
