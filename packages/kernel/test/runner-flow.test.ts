@@ -3,6 +3,9 @@
 import { WorkflowSchema, type Finding, type SessionDetail, type StepResult, type Workflow } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FindingsPort, StepContext, StepType } from '../src/runner/index.ts';
+import { templateRoot } from '../src/runner/flow.ts';
+import { readSessionRow } from '../src/session/repo.ts';
+import type { KernelServices } from '../src/services.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';
@@ -86,7 +89,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     expect(seen.map((c) => c.step.id)).toEqual(['a', 'c']);
   });
 
-  it('goto lùi: loop_counters + iteration tăng, step run đích mang cause goto + cause_step_run_id, event loop_iteration', async () => {
+  it('INV-18 (bộ đếm): goto lùi: loop_counters + iteration tăng, step run đích mang cause goto + cause_step_run_id, event loop_iteration', async () => {
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed')] } });
     expect(h?.row(id).state).toBe('succeeded');
     const runs = stepRuns(id);
@@ -99,7 +102,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     expect(events(id, 'loop_iteration')).toEqual([{ iteration: 2, cause: 'goto', fromStep: 'test', toStep: 'code', count: 1, max: 3 }]);
   });
 
-  it('hết max_attempts → stop: bước đích chạy đúng max_attempts lần, session failed step_failed', async () => {
+  it('INV-18: hết max_attempts → stop: bước đích chạy đúng max_attempts lần, session failed step_failed', async () => {
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed'), failed('step_failed'), failed('step_failed')] } });
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'step_failed' });
     expect(stepRuns(id).filter((r) => r.stepId === 'code')).toHaveLength(3);
@@ -149,7 +152,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'config_error' });
   });
 
-  it('StepResult.findings → FindingsPort.applyFindings; phần ghi chạy cùng transaction với kết quả bước', async () => {
+  it('INV-03: StepResult.findings → FindingsPort.applyFindings; phần ghi chạy cùng transaction với kết quả bước', async () => {
     const f: Finding = { file: 'a.ts', line: 3, severity: 'major', message: 'sai', source: 'check:lint' };
     const calls: { step: string; findings: readonly Finding[]; scope: string }[] = [];
     const port: FindingsPort = {
@@ -172,11 +175,45 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     ]);
   });
 
-  it('phần ghi finding báo conflict → rollback kết quả bước (không goto, không tăng bộ đếm), session failed internal_error', async () => {
+  it('INV-18, INV-03: phần ghi finding báo conflict → rollback kết quả bước (không goto, không tăng bộ đếm), session failed internal_error', async () => {
     const port: FindingsPort = { applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok') };
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed')] }, findings: port });
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'internal_error', resumable: 1 });
     expect(counters(id)).toEqual([]);
     expect(stepRuns(id).map((r) => [r.stepId, r.state, r.reason])).toEqual([['code', 'passed', null], ['test', 'failed', 'internal_error']]);
+  });
+
+  it('INV-11: gốc template chỉ đọc step run mới nhất của mỗi bước (≤ số bước) dù session có > 500 step run', async () => {
+    const id = await run(workflow([{ id: 'a', uses: 'test.script' }, { id: 'b', uses: 'test.script' }]));
+    const insert = h?.db.prepare(
+      `INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, cause, state, started_at, output_json)
+       VALUES (?, ?, ?, ?, 1, 'goto', 'failed', 0, '{"old":true}')`,
+    );
+    for (let i = 0; i < 600; i++) insert?.run(`00000000000000${String(i).padStart(12, '0')}`, id, i % 2 ? 'a' : 'b', 100 + i);
+    let maxRows = 0;
+    const services = h?.services as KernelServices;
+    const db = new Proxy(services.db, {
+      get(t, k) {
+        if (k !== 'prepare') return Reflect.get(t, k, t) as unknown;
+        return (sql: string) => {
+          const st = t.prepare(sql);
+          return new Proxy(st, {
+            get(s, m) {
+              if (m !== 'all') return Reflect.get(s, m, s) as unknown;
+              return (...args: unknown[]) => {
+                const rows = (s.all as (...a: unknown[]) => unknown[])(...args);
+                maxRows = Math.max(maxRows, rows.length);
+                return rows;
+              };
+            },
+          });
+        };
+      },
+    });
+    const row = readSessionRow(services.db, id);
+    if (!row || !h) throw new Error('thiếu session');
+    const root = templateRoot({ ...services, db }, h.rt, row) as { steps: Record<string, { status: string; output?: unknown }> };
+    expect(root.steps).toEqual({ a: { status: 'passed', output: { ok: true, step: 'a' } }, b: { status: 'passed', output: { ok: true, step: 'b' } } });
+    expect(maxRows).toBeLessThanOrEqual(2);
   });
 });

@@ -14,11 +14,14 @@ import { chatState, finishStepRun, latestStepRun, startStepRun, type StepRunRow 
 import type { StepResult, StepRunCause, StepType } from './step-type.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 
+// INV-11: chỉ step run mới nhất của mỗi bước (≤ số bước ≤ 30 dòng); goto / resume có thể tạo > 500 step run.
+const LATEST_SQL = `SELECT step_id AS stepId, state, output_json AS o FROM step_runs
+  WHERE id IN (SELECT MAX(id) FROM step_runs WHERE session_id = ? GROUP BY step_id)`;
+
 /** `steps.<id>` của gốc template: trạng thái + output của step run mới nhất; bước chưa chạy / bỏ qua không có output. */
+
 function stepsRoot(services: KernelServices, sessionId: string): Record<string, { status: string; output?: unknown }> {
-  const rows = services.db
-    .prepare('SELECT step_id AS stepId, state, output_json AS o FROM step_runs WHERE session_id = ? ORDER BY id')
-    .all<{ stepId: string; state: string; o: string | null }>(sessionId);
+  const rows = services.db.prepare(LATEST_SQL).all<{ stepId: string; state: string; o: string | null }>(sessionId);
   const out: Record<string, { status: string; output?: unknown }> = {};
   for (const r of rows) {
     const done = r.state === 'passed' || r.state === 'failed';
