@@ -70,7 +70,7 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       'Quy tắcFileChi tiết',
       'protected_paths.github/workflows/ci.ymlFile thuộc đường dẫn bảo vệ .github/**',
-      'tests.forbid_new_skipcó thể saisrc/a.test.tsThêm it.skip',
+      'tests.forbid_new_skipcó thể saisrc/a.test.tsThêm test bị bỏ qua',
     ]);
   });
 

@@ -47,7 +47,7 @@ export function fakeImplementChecks(): CheckRunView[] {
         overridden: false,
         violations: [
           { rule: 'protected_paths', file: '.github/workflows/ci.yml', detail: 'File thuộc đường dẫn bảo vệ .github/**', heuristic: false },
-          { rule: 'tests.forbid_new_skip', file: 'src/a.test.ts', detail: 'Thêm it.skip', heuristic: true },
+          { rule: 'tests.forbid_new_skip', file: 'src/a.test.ts', detail: 'Thêm test bị bỏ qua', heuristic: true },
         ],
       },
     },
