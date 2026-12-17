@@ -203,7 +203,12 @@ describe('Thẻ duyệt: đổi approval, vòng sau, chưa có workspace (review
     await within(card()).findByText(/^Thay đổi:/);
     const count = (n: string) => engine.calls.filter((c) => c.name === n).length;
     expect([count('session.diff'), count('session.checks')]).toEqual([1, 1]);
-    rerender(<ApprovalCard approval={ROUND2} payload={fakeReviewPayload()} now={NOW} />);
+    rerender(
+      <>
+        <button type="button">ngoài thẻ</button>
+        <ApprovalCard approval={ROUND2} payload={fakeReviewPayload()} now={NOW} />
+      </>,
+    );
     await waitFor(() => expect([count('session.diff'), count('session.checks')]).toEqual([2, 2]));
   });
 
@@ -213,7 +218,12 @@ describe('Thẻ duyệt: đổi approval, vòng sau, chưa có workspace (review
     await user.type(within(card()).getByRole('textbox', { name: 'Nhận xét' }), 'Sai hướng');
     await user.click(within(card()).getByRole('button', { name: 'Từ chối (R)' }));
     await waitFor(() => expect(within(card()).getByRole('button', { name: 'Duyệt (A)' })).toHaveProperty('disabled', true));
-    rerender(<ApprovalCard approval={ROUND2} payload={fakeReviewPayload()} now={NOW} />);
+    rerender(
+      <>
+        <button type="button">ngoài thẻ</button>
+        <ApprovalCard approval={ROUND2} payload={fakeReviewPayload()} now={NOW} />
+      </>,
+    );
     expect(within(card()).getByRole('textbox', { name: 'Nhận xét' })).toHaveProperty('value', '');
     expect(within(card()).getByRole('button', { name: 'Duyệt (A)' })).toHaveProperty('disabled', false);
     card().focus();
