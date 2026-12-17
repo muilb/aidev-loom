@@ -101,7 +101,8 @@ export function defaultThreadDelete(opts: CodexSessionFilesOptions): CodexThread
 
 /**
  * Cổng file phiên của Codex. Chỉ đụng rollout có đúng thread id trong danh sách; id không còn file → 0 byte và không gọi
- * CLI. `deleted` đếm id có file mà sau lệnh xoá không còn file nào; lệnh lỗi → id đó không được đếm (file giữ nguyên).
+ * CLI. `deleted` đếm id có file mà sau lệnh xoá không còn file nào; lệnh lỗi hoặc còn file mà lệnh không xoá thêm được →
+ * id đó không được đếm.
  */
 export function codexSessionFiles(opts: CodexSessionFilesOptions): ProviderSessionFiles {
   const dir = (): string => codexSessionsDir(opts.env, opts.homeDir);
@@ -118,8 +119,17 @@ export function codexSessionFiles(opts: CodexSessionFilesOptions): ProviderSessi
       let deleted = 0;
       // Lần lượt: Codex khoá state DB của nó, chạy song song dễ đụng khoá.
       for (const [id, files] of found) {
-        if (!(await del(id))) continue;
-        if (files.every((f) => !fs.existsSync(f))) deleted += 1;
+        // Trên Windows một lệnh chỉ xoá một rollout của thread (lệnh vẫn thoát 0): gọi lại khi còn file và lần trước có
+        // tiến triển, tối đa số file tìm thấy.
+        let left = files;
+        for (let i = 0; i < files.length && left.length > 0; i += 1) {
+          if (!(await del(id))) break;
+          const now = left.filter((f) => fs.existsSync(f));
+          const progressed = now.length < left.length;
+          left = now;
+          if (!progressed) break;
+        }
+        if (left.length === 0) deleted += 1;
       }
       return { deleted };
     },
