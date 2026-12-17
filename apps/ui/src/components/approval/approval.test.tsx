@@ -54,7 +54,7 @@ describe('Thẻ duyệt: nội dung (F09 §5)', () => {
 
   it('AC-09-08 (UI): scope_drift 0.9 → cảnh báo; approval vẫn chờ, các nút không đổi, không có quyết định tự gửi', async () => {
     const { card, decideCalls } = setup({ payload: fakeReviewPayload({ scopeDrift: { decisionId: FAKE_APPROVAL.id, probability: 0.9 } }) });
-    expect(within(card).getByText(/Jev: Có thể vượt phạm vi task \(0\.90\)/)).toBeTruthy();
+    expect(card.querySelector('.ap-jev')?.textContent).toBe('Jev: ⚠ Có thể vượt phạm vi task (0.90)');
     const buttons = within(card).getAllByRole('button', { name: /\((A|C|R)\)$/ });
     expect(buttons.map((b) => b.textContent)).toEqual(['Duyệt (A)', 'Yêu cầu sửa (C)', 'Từ chối (R)']);
     expect(buttons.every((b) => !b.hasAttribute('disabled'))).toBe(true);
@@ -64,16 +64,16 @@ describe('Thẻ duyệt: nội dung (F09 §5)', () => {
 
   it('R10: p ≤ 0.3 → "Đúng phạm vi"; 0.3 < p < 0.7 → không có dòng Jev', () => {
     const low = setup({ payload: fakeReviewPayload({ scopeDrift: { decisionId: FAKE_APPROVAL.id, probability: 0.2 } }) });
-    expect(within(low.card).getByText('Jev: Đúng phạm vi (0.20)')).toBeTruthy();
+    expect(low.card.querySelector('.ap-jev')?.textContent).toBe('Jev: Đúng phạm vi (0.20)');
     cleanup();
     const mid = setup({ payload: fakeReviewPayload({ scopeDrift: { decisionId: FAKE_APPROVAL.id, probability: 0.5 } }) });
-    expect(within(mid.card).queryByText(/Jev:/)).toBeNull();
+    expect(mid.card.querySelector('.ap-jev')).toBeNull();
   });
 
   it('AC-09-09 (UI): Jev tắt (scopeDrift null) → không có dòng Jev, thẻ không gọi API decision nào', async () => {
     const { card, engine } = setup({ payload: fakeReviewPayload({ scopeDrift: null }) });
     await within(card).findByText('Thay đổi: 3 file (+210 −12)');
-    expect(within(card).queryByText(/Jev:/)).toBeNull();
+    expect(card.querySelector('.ap-jev')).toBeNull();
     expect(new Set(engine.calls.map((c) => c.name))).toEqual(new Set(['session.diff', 'session.checks']));
   });
 
@@ -153,6 +153,7 @@ describe('Thẻ duyệt: quyết định (R2, R9)', () => {
     expect(within(card).queryByRole('textbox')).toBeNull();
     expect(within(card).queryByRole('button', { name: /Duyệt/ })).toBeNull();
     expect(within(card).queryByText('chờ 12 phút')).toBeNull();
+    expect(card.hasAttribute('tabindex')).toBe(false);
   });
 });
 

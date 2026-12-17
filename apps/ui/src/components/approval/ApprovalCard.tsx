@@ -118,7 +118,7 @@ export function ApprovalCard({ approval, payload, decided, onOpen, onDecided, no
   const form = useDecideForm(approval.id, payload, onDecided);
   const minutes = waitingMinutes(approval.createdAt, now ?? Date.now());
   return (
-    <section className="ap-card" tabIndex={0} aria-label={t('card.label', { title: approval.title })} aria-describedby={decided ? undefined : hintId} onKeyDown={decided ? undefined : form.onKeyDown}>
+    <section className="ap-card" tabIndex={decided ? undefined : 0} aria-label={t('card.label', { title: approval.title })} aria-describedby={decided ? undefined : hintId} onKeyDown={decided ? undefined : form.onKeyDown}>
       <header className="ap-head">
         <h3>{t('card.label', { title: approval.title })}</h3>
         {!decided && <span className="ap-wait">{t('card.waiting', { count: minutes })}</span>}

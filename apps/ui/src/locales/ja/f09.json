@@ -11,8 +11,9 @@
     "viewPlan": "プランを表示",
     "viewDiff": "差分を表示",
     "viewChecks": "チェックを表示",
-    "jevDrift": "Jev: タスクの範囲を超えている可能性があります ({{p}})",
-    "jevInScope": "Jev: 範囲内です ({{p}})",
+    "jev": "Jev:",
+    "jevDrift": "タスクの範囲を超えている可能性があります ({{p}})",
+    "jevInScope": "範囲内です ({{p}})",
     "base": "ベースが {{count}} コミット進んでいます",
     "conflicts": "競合: {{files}}",
     "moreFiles": "ほか {{count}} ファイル"

@@ -11,8 +11,9 @@
     "viewPlan": "Xem plan",
     "viewDiff": "Xem diff",
     "viewChecks": "Xem kiểm tra",
-    "jevDrift": "Jev: Có thể vượt phạm vi task ({{p}})",
-    "jevInScope": "Jev: Đúng phạm vi ({{p}})",
+    "jev": "Jev:",
+    "jevDrift": "Có thể vượt phạm vi task ({{p}})",
+    "jevInScope": "Đúng phạm vi ({{p}})",
     "base": "Base đã tiến {{count}} commit",
     "conflicts": "xung đột: {{files}}",
     "moreFiles": "và {{count}} file khác"

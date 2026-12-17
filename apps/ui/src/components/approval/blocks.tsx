@@ -95,6 +95,7 @@ export function JevLine({ p }: { p: number }) {
   const text = t(v === 'drift' ? 'card.jevDrift' : 'card.jevInScope', { p: p.toFixed(2) });
   return (
     <p className={`ap-line ap-jev ap-jev-${v}`}>
+      {t('card.jev')}{' '}
       {v === 'drift' && <span aria-hidden="true">⚠ </span>}
       {text}
     </p>
