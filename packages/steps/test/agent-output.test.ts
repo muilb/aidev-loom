@@ -4,7 +4,7 @@ import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kern
 import { describe, expect, it } from 'vitest';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
 import { agentStep, type AgentStepConfig } from '../src/index.ts';
-import { MAX_OUTPUT_ISSUES } from '../src/agent/output.ts';
+import { MAX_ISSUE_CHARS, MAX_OUTPUT_ISSUES } from '../src/agent/output.ts';
 
 const SCHEMA = {
   type: 'object',
@@ -62,6 +62,9 @@ describe('steps/agent — output_schema (T-06-20, F06 R7)', () => {
     expect(calls[1]).toMatchObject({ resumeSessionId: 'sdk-1', outputSchema: SCHEMA, continueSession: false });
     expect(calls[1]?.prompt).toContain('verdict:');
     expect(calls[1]?.prompt).not.toContain('chấm');
+    // Kernel không resume được (phiên mất, khác provider) → dùng prompt đủ đề bài.
+    expect(calls[1]?.freshPrompt?.startsWith('chấm\n')).toBe(true);
+    expect(calls[1]?.freshPrompt).toContain('verdict:');
   });
 
   it('lượt 1 thiếu structured → thử lại; lượt 2 hợp lệ → passed theo lượt 2', async () => {
@@ -76,6 +79,9 @@ describe('steps/agent — output_schema (T-06-20, F06 R7)', () => {
     expect(await result).toMatchObject({ status: 'failed', reason: 'output_invalid' });
     expect(calls).toHaveLength(2);
     expect(calls[1]).not.toHaveProperty('resumeSessionId');
+    // Phiên mới: lượt thử lại phải có đề bài gốc, không chỉ lời nhắc lỗi.
+    expect(calls[1]?.prompt.startsWith('chấm\n')).toBe(true);
+    expect(calls[1]?.prompt).toContain('lỗi schema');
   });
 
   it('vendor từ chối schema (internal) → config_error, không thử lại; lỗi khác giữ reason cũ', async () => {
@@ -98,6 +104,21 @@ describe('steps/agent — output_schema (T-06-20, F06 R7)', () => {
     const { result, calls } = run([ok({}), ok(Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((k) => [k, 'x'])))], { output_schema: wide });
     expect(await result).toMatchObject({ status: 'passed' });
     expect(calls[1]?.prompt.split('\n').filter((l) => l.startsWith('- '))).toHaveLength(MAX_OUTPUT_ISSUES);
+  });
+
+  it(`lỗi validate dài bị cắt: mỗi lỗi ≤ ${MAX_ISSUE_CHARS} ký tự (prompt và message)`, async () => {
+    const strict = { type: 'object', properties: { a: { type: 'string' } }, required: ['a'], additionalProperties: false };
+    const junk = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`khoa_la_${i}`, i]));
+    const { result, calls } = run([ok(junk), ok(junk)], { output_schema: strict });
+    const r = await result;
+    expect(r).toMatchObject({ status: 'failed', reason: 'output_invalid' });
+    const issueLines = (calls[1]?.prompt ?? '').split('\n').filter((l) => l.startsWith('- '));
+    // Lỗi "khoá lạ" (~47 000 ký tự) vẫn có mặt, đã cắt.
+    expect(issueLines.some((l) => l.includes('khoa_la_0'))).toBe(true);
+    for (const l of issueLines) expect(l.length).toBeLessThanOrEqual(MAX_ISSUE_CHARS + 3);
+    expect(calls[1]?.prompt.length).toBeLessThan(2_500);
+    expect(calls[1]?.freshPrompt?.length).toBeLessThan(2_500);
+    expect(r.status === 'failed' ? (r.message ?? '').length : 0).toBeLessThan(2_000);
   });
 
   it('output_schema ngoài tập con strict → config_error, không gọi agent', async () => {

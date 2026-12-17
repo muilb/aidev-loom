@@ -1,7 +1,7 @@
 // `output_schema` của bước `agent` (F06 R7, ADR-003, 02 §5): engine validate lại `structured` bằng zod. Không hợp lệ
-// (zod lỗi, lượt không có `structured`, error `schema`) → thử lại ĐÚNG 1 lần bằng resume kèm ≤ 5 lỗi validate; vẫn lỗi
-// → `failed: output_invalid`. Vendor từ chối schema (provider trả `internal` khi có `outputSchema`) → `config_error`,
-// không thử lại.
+// (zod lỗi, lượt không có `structured`, error `schema`) → thử lại ĐÚNG 1 lần kèm ≤ 5 lỗi validate (resume phiên vừa
+// xong khi biết, không thì phiên mới với prompt gốc); vẫn lỗi → `failed: output_invalid`. Lỗi đưa vào prompt / message
+// có trần độ dài. Vendor từ chối schema (provider trả `internal` khi có `outputSchema`) → `config_error`, không thử lại.
 import { strictJsonSchemaToZod, type JSONSchema } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult } from '@aidev/kernel';
 
@@ -30,13 +30,34 @@ export function checkOutput(validator: Validator, res: Extract<AgentTurnResult, 
   return { ok: false, issues };
 }
 
-/** Lượt thử lại: resume phiên vừa xong (nếu có) với lời nhắc kèm lỗi validate. */
+/** Trần độ dài mỗi lỗi (nội dung do model quyết định: khoá lạ, giá trị dài); cả khối ≤ 5 × trần. */
+export const MAX_ISSUE_CHARS = 300;
+
+/** Lỗi validate đã cắt: tối đa `MAX_OUTPUT_ISSUES` lỗi, mỗi lỗi ≤ `MAX_ISSUE_CHARS` ký tự. */
+export function clipIssues(issues: readonly string[]): string[] {
+  return issues.slice(0, MAX_OUTPUT_ISSUES).map((i) => (i.length > MAX_ISSUE_CHARS ? `${i.slice(0, MAX_ISSUE_CHARS)}…` : i));
+}
+
+/**
+ * Lượt thử lại (F06 R7). Biết phiên vừa xong → resume với lời nhắc ngắn kèm lỗi, và `freshPrompt` (prompt gốc kèm lỗi)
+ * để kernel dùng khi không resume được. Không biết phiên (error `schema`) → phiên mới với prompt gốc kèm lỗi.
+ */
 export function retryRequest(base: AgentTurnRequest, issues: readonly string[], sdkSessionId: string | null): AgentTurnRequest {
   const { userText: _shown, ...rest } = base;
+  const lines = clipIssues(issues).map((i) => `- ${i}`);
+  const fresh = [
+    base.prompt,
+    '',
+    '---',
+    'Lần chạy trước của bước này trả structured output không khớp `output_schema`. Lỗi:',
+    ...lines,
+    'Hãy làm bước theo yêu cầu ở trên và trả structured output đúng schema.',
+  ].join('\n');
+  if (sdkSessionId === null) return { ...rest, prompt: fresh };
   const prompt = [
     'Structured output của lượt trước không khớp `output_schema` của bước. Lỗi:',
-    ...issues.slice(0, MAX_OUTPUT_ISSUES).map((i) => `- ${i}`),
+    ...lines,
     'Hãy trả lại structured output đúng schema. Không làm lại phần việc đã xong.',
   ].join('\n');
-  return { ...rest, prompt, ...(sdkSessionId !== null ? { resumeSessionId: sdkSessionId } : {}) };
+  return { ...rest, prompt, resumeSessionId: sdkSessionId, freshPrompt: fresh };
 }

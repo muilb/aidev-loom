@@ -3,7 +3,7 @@
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { runTurnWithRetry } from './errors.ts';
-import { checkOutput, outputValidator, retryRequest } from './output.ts';
+import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
 import { firstMessage, systemAppendFor } from './prompt.ts';
 
 export type AgentStepConfig = AgentStep['with'];
@@ -91,7 +91,7 @@ async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRe
     if (check.ok && res.ok) return passed(res, check.structured);
     const issues = check.ok ? [] : check.issues;
     if (i >= 1 || ctx.signal.aborted) {
-      return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${issues.join('; ')}` };
+      return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${clipIssues(issues).join('; ')}` };
     }
     attempt = retryRequest(req, issues, res.ok ? res.sdkSessionId : null);
   }

@@ -40,6 +40,11 @@ export interface AgentTurnRequest {
    * của phiên đó. Phiên không thuộc step run / khác provider → lượt chạy ở phiên mới. Bỏ qua khi `continueSession`.
    */
   resumeSessionId?: string;
+  /**
+   * Prompt dùng khi KHÔNG resume được `resumeSessionId` (không thuộc step run, khác provider, phiên mất): lượt chạy ở
+   * phiên mới nên cần đủ đề bài (prompt gốc kèm lỗi), không chỉ lời nhắc ngắn. Không có → dùng `prompt`.
+   */
+  freshPrompt?: string;
 }
 
 export type AgentTurnResult =
