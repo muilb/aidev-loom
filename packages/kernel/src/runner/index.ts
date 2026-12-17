@@ -4,6 +4,7 @@ import { sessionEngine } from './engine.ts';
 import { resumeSession } from '../session/resume.ts';
 import { cancelSession, cancelTurn } from './cancel.ts';
 import { submitInput } from './input.ts';
+import { pauseSession } from './pause.ts';
 import { sessionEvents, sessionTranscript } from './queries.ts';
 import { runtimeOf } from '../session/runtime.ts';
 
@@ -29,7 +30,7 @@ export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
-/** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
+/** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel`, `session.pause` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
 export function registerRunnerHandlers(router: KernelRouter): void {
   const engine = sessionEngine(router);
   const rt = runtimeOf(router.services);
@@ -40,6 +41,7 @@ export function registerRunnerHandlers(router: KernelRouter): void {
   router.handle('input.submit', (input) => submitInput(engine, router.services, input));
   router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));
   router.handle('session.cancel', (input) => cancelSession(engine, router.services, input.sessionId));
+  router.handle('session.pause', (input) => pauseSession(engine, router.services, rt, input));
   router.handle('session.resume', (input) => {
     resumeSession(router.services, input);
     return { session: engine.detail(input.sessionId) };
