@@ -1,5 +1,5 @@
 // Màn một session (F03 Phase 1: R1 header, R4 tab Hội thoại, R9 đổi session, R10 chat dùng chung khung;
-// Phase 2: R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file).
+// Phase 2: R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file; R6 tab Kiểm tra lọc theo bước).
 // R9 / AC-03-04 — đổi qua session khác chỉ đổi thứ đang xem:
 // - `key={sessionId}` dựng lại toàn bộ cây con → state cục bộ của A (ô sửa tiêu đề, hộp thoại Huỷ, ô nhập chat) bị bỏ ngay;
 // - mọi dữ liệu chỉ hiện khi `data.id === sessionId` → không thời điểm nào header của A nằm dưới id của B;
@@ -13,6 +13,8 @@ import { ChatView } from '../chat/ChatView.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ChangesTab } from '../changes/ChangesTab.tsx';
+import { ChecksTab } from '../checks/ChecksTab.tsx';
+import { useSessionChecks } from '../checks/useSessionChecks.ts';
 import { diffFileCount } from '../changes/model.ts';
 import { useSessionDiff } from '../changes/useSessionDiff.ts';
 import { StepStrip, type StepFilter } from '../steps/StepStrip.tsx';
@@ -20,34 +22,45 @@ import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { SessionTabs, type SessionTab } from './SessionTabs.tsx';
 import './view.css';
 
-type TabKey = 'conversation' | 'changes';
+type TabKey = 'conversation' | 'changes' | 'checks';
+/** Tab áp bộ lọc bước của dải bước (R2). */
+const FILTERED_TABS: ReadonlySet<TabKey> = new Set(['conversation', 'checks']);
 
 /**
  * Tab Thay đổi (R5): ẩn khi session không có workspace (`git: null`, R10), khi engine chưa điền `git` (vắng = chưa biết,
  * contract `SessionDetail.git`) hoặc engine chưa có `session.diff`.
+ * Tab Kiểm tra (R6): chỉ hiện khi engine trả lời `session.checks` (engine trước T-03-10 trả `unsupported`).
  */
-function useTabs(session: SessionDetail) {
+function useTabs(session: SessionDetail, filter: StepFilter | null) {
   const { t } = useTranslation('f03');
   const hasWorkspace = session.git !== null && session.git !== undefined;
   const diff = useSessionDiff(session.id, hasWorkspace);
+  const checks = useSessionChecks(session.id, filter?.stepRunId);
+  // Chỉ hiện khi đã biết engine có `session.checks` (tránh tab hiện rồi biến mất với engine chưa hỗ trợ). Đã biết thì nhớ
+  // theo session: lúc tải lại `error` về null, không được gỡ tab (màn nhảy về Hội thoại).
+  const [checksKnownFor, setChecksKnownFor] = useState<Id | null>(null);
+  const checksAnswered = checks.data !== undefined || (checks.error !== null && toApiError(checks.error).code !== 'unsupported');
+  if (checksAnswered && checksKnownFor !== session.id) setChecksKnownFor(session.id);
+  const showChecks = checksAnswered || checksKnownFor === session.id;
   const diffCode = diff.error ? toApiError(diff.error).code : null;
   const hasChanges = hasWorkspace && diffCode !== 'unsupported' && diffCode !== 'not_found';
   const tabs: SessionTab<TabKey>[] = [{ key: 'conversation', label: t('transcript.label') }];
   if (hasChanges) tabs.push({ key: 'changes', label: diff.data ? t('tabs.changesCount', { count: diffFileCount(diff.data) }) : t('tabs.changes') });
-  return { tabs, diff };
+  if (showChecks) tabs.push({ key: 'checks', label: t('tabs.checks') });
+  return { tabs, diff, checks };
 }
 
 function WorkflowSessionView({ session }: { session: SessionDetail }) {
   const { t } = useTranslation('f03');
   const [filter, setFilter] = useState<StepFilter | null>(null);
   const [tab, setTab] = useState<TabKey>('conversation');
-  const { tabs, diff } = useTabs(session);
+  const { tabs, diff, checks } = useTabs(session, filter);
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   return (
     <div className="sv">
       <SessionHeader session={session} />
       <StepStrip sessionId={session.id} selected={filter} onSelect={setFilter} />
-      {filter !== null && active === 'conversation' && (
+      {filter !== null && FILTERED_TABS.has(active) && (
         <p className="sv-filter" role="status">
           {t('steps.filtered', { step: filter.stepId })}
           <button type="button" onClick={() => setFilter(null)}>
@@ -59,6 +72,8 @@ function WorkflowSessionView({ session }: { session: SessionDetail }) {
         <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={setTab}>
           {active === 'changes' ? (
             <ChangesTab sessionId={session.id} diff={diff} />
+          ) : active === 'checks' ? (
+            <ChecksTab q={checks} filtered={filter !== null} />
           ) : (
             <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
           )}
