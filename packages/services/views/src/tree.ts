@@ -6,6 +6,7 @@ import {
 } from '@aidev/contracts';
 import { failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
+import { registerStepsViewHandlers } from './steps.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
 interface Row {
@@ -198,6 +199,8 @@ function upsertEvent(services: Pick<KernelServices, 'db'>, sessionId: string): S
 export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDeps = {}): void {
   const { services } = router;
   router.handle('session.tree', (input) => sessionTree(services, input));
+  // Dải bước màn session (F03 R2, T-03-09): đăng ký cùng read model session, engine-host không phải nối thêm.
+  registerStepsViewHandlers(router);
   // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
   // engine-host đang kiểm cho `session.rename`).
   const p = deps.sessions;
