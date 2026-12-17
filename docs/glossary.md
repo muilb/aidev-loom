@@ -138,6 +138,16 @@ Tab Kiểm tra của màn session (F03 R6, F08 §5; `CheckRunView`):
 | output tail | output (chỉ phần cuối) | 出力（末尾のみ） | |
 | heuristic (rule) | có thể sai | 誤検知の可能性 | quy tắc policy dạng heuristic |
 
+Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Events (tab) | Sự kiện | イベント | event miền của session (F13 R1); cột Loại hiện tên event gốc (`session_state`…) |
+| time | Thời điểm | 日時 | `Intl` theo locale |
+| type | Loại | 種類 | |
+| actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
+| summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
+
 ## 4. Thao tác
 
 | EN | VI | JA |

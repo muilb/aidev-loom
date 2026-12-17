@@ -78,7 +78,8 @@
     "label": "Nội dung session",
     "changes": "Thay đổi",
     "changesCount": "Thay đổi ({{count}})",
-    "checks": "Kiểm tra"
+    "checks": "Kiểm tra",
+    "events": "Sự kiện"
   },
   "changes": {
     "listLabel": "File thay đổi so với base",
@@ -138,6 +139,21 @@
       "major": "lớn",
       "minor": "nhỏ",
       "info": "thông tin"
+    }
+  },
+  "events": {
+    "table": "Sự kiện của session",
+    "time": "Thời điểm",
+    "type": "Loại",
+    "actor": "Actor",
+    "summary": "Tóm tắt",
+    "empty": "Chưa có sự kiện nào.",
+    "loadFailed": "Không tải được sự kiện ({{code}}).",
+    "loadMore": "Tải thêm",
+    "actorKind": {
+      "user": "người dùng",
+      "system": "hệ thống",
+      "check": "check"
     }
   }
 }
