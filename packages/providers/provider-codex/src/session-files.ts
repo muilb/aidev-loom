@@ -23,11 +23,11 @@ export type CodexThreadDelete = (threadId: string) => Promise<boolean>;
 export interface CodexSessionFilesOptions {
   env: Readonly<Record<string, string | undefined>>;
   homeDir?: string;
-  /** Mặc định `codex delete --force <threadId>` qua launcher đi kèm SDK (hoặc `codexPathOverride`). */
+  /** Mặc định `codex delete --force <threadId>` bằng `codexPathOverride` hoặc file chạy native đi kèm SDK. */
   deleteThread?: CodexThreadDelete;
   codexPathOverride?: string;
-  /** Launcher `codex.js`; mặc định tìm trong `@openai/codex`. */
-  launcher?: () => string | undefined;
+  /** File chạy native của Codex (provider truyền `codexBinary`); không có → không xoá gì. */
+  binary?: () => string | undefined;
 }
 
 /** `$CODEX_HOME/sessions` (mặc định `~/.codex/sessions`). aidev không đổi `CODEX_HOME` (đăng nhập đi theo, S9). */
@@ -81,20 +81,10 @@ function fileSize(p: string): number {
 export function defaultThreadDelete(opts: CodexSessionFilesOptions): CodexThreadDelete {
   return (threadId) => {
     const env = pickAgentEnv(opts.env, CODEX_AUTH_ENV);
-    const args = ['delete', '--force', threadId];
-    let cmd: string;
-    let argv: string[];
-    if (opts.codexPathOverride) {
-      cmd = opts.codexPathOverride;
-      argv = args;
-    } else {
-      const js = opts.launcher?.();
-      if (!js) return Promise.resolve(false);
-      cmd = process.execPath;
-      argv = [js, ...args];
-    }
+    const cmd = opts.codexPathOverride || opts.binary?.();
+    if (!cmd) return Promise.resolve(false);
     return new Promise((resolve) => {
-      execFile(cmd, argv, { env, timeout: DELETE_TIMEOUT_MS, windowsHide: true }, (err) => resolve(!err));
+      execFile(cmd, ['delete', '--force', threadId], { env, timeout: DELETE_TIMEOUT_MS, windowsHide: true }, (err) => resolve(!err));
     });
   };
 }
