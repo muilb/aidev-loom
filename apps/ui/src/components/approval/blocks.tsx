@@ -17,21 +17,22 @@ function LoadError({ error }: { error: unknown }) {
   return <span role="alert">{t('card.loadFailed', { code: toApiError(error).code })}</span>;
 }
 
-function DiffSummary({ sessionId }: { sessionId: string }) {
+/** Khoá query có `approvalId`: approval vòng sau cùng session phải hỏi lại engine, không dùng số liệu vòng trước. */
+function DiffSummary({ sessionId, approvalId }: { sessionId: string; approvalId: string }) {
   const { t } = useTranslation('f09');
   const engine = useEngine();
-  const q = useQuery({ queryKey: ['session.diff', { sessionId }], queryFn: () => engine.call('session.diff', { sessionId }) });
+  const q = useQuery({ queryKey: ['session.diff', { sessionId }, approvalId], queryFn: () => engine.call('session.diff', { sessionId }) });
   if (q.isError) return <LoadError error={q.error} />;
   if (!q.data || !('files' in q.data)) return null;
   const s = diffTotals(q.data.files, q.data.moreFiles);
   return <span>{t('card.diff', { files: s.files, added: s.added, deleted: s.deleted })}</span>;
 }
 
-function ChecksSummary({ sessionId }: { sessionId: string }) {
+function ChecksSummary({ sessionId, approvalId }: { sessionId: string; approvalId: string }) {
   const { t } = useTranslation('f09');
   const engine = useEngine();
   const input = { sessionId, limit: 5 };
-  const q = useQuery({ queryKey: ['session.checks', input], queryFn: () => engine.call('session.checks', input) });
+  const q = useQuery({ queryKey: ['session.checks', input, approvalId], queryFn: () => engine.call('session.checks', input) });
   if (q.isError) return <LoadError error={q.error} />;
   if (!q.data) return null;
   const results = latestCheckResults(q.data.items);
@@ -49,17 +50,27 @@ function ChecksSummary({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Dòng tóm tắt + nút xem chi tiết, theo đúng thứ tự `show` của bước (plan, diff, checks). */
-export function ReviewBlocks({ sessionId, payload, onOpen }: { sessionId: string; payload: ReviewPayload; onOpen?: OpenTarget | undefined }) {
+export interface ReviewBlocksProps {
+  sessionId: string;
+  approvalId: string;
+  payload: ReviewPayload;
+  onOpen?: OpenTarget | undefined;
+}
+
+/**
+ * Dòng tóm tắt + nút xem chi tiết, theo đúng thứ tự `show` của bước (plan, diff, checks). `headSha` null = chưa có
+ * workspace → không có diff để xem (`session.diff` trả `not_found`), bỏ khối diff.
+ */
+export function ReviewBlocks({ sessionId, approvalId, payload, onOpen }: ReviewBlocksProps) {
   const { t } = useTranslation('f09');
-  const has = (b: 'plan' | 'diff' | 'checks') => payload.show.includes(b);
+  const has = (b: 'plan' | 'diff' | 'checks') => payload.show.includes(b) && (b !== 'diff' || payload.headSha !== null);
   return (
     <>
       {(has('diff') || has('checks')) && (
         <p className="ap-line">
-          {has('diff') && <DiffSummary sessionId={sessionId} />}
+          {has('diff') && <DiffSummary sessionId={sessionId} approvalId={approvalId} />}
           {has('diff') && has('checks') && <span aria-hidden="true"> · </span>}
-          {has('checks') && <ChecksSummary sessionId={sessionId} />}
+          {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} />}
         </p>
       )}
       {payload.scopeDrift && <JevLine p={payload.scopeDrift.probability} />}

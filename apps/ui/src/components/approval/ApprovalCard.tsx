@@ -2,7 +2,7 @@
 // dòng base, bảng vi phạm policy, ô nhận xét và các nút quyết định. Phím A / C / R chỉ chạy khi focus nằm trong thẻ
 // (không tính lúc đang gõ trong ô nhận xét, AC-09-07). Jev và base chỉ hiển thị, không đổi trạng thái (INV-15).
 // `decided` → hiện lại read-only ở tab Sự kiện (R8).
-import { MIN_REASON_CHARS, type ApprovalDecision } from '@aidev/contracts';
+import { COMMENT_MAX_CHARS, MIN_REASON_CHARS, type ApprovalDecision } from '@aidev/contracts';
 import { useId, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PolicyTable, ReviewBlocks, type OpenTarget } from './blocks.tsx';
@@ -57,7 +57,7 @@ function useDecideForm(approvalId: string, payload: CardPayload, onDecided: Appr
     if (e === null) decide(decision, comment);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
     const d = decisionForKey(e.key, allowed);
     if (d === null) return;
     e.preventDefault();
@@ -85,6 +85,7 @@ function DecideForm({ form, policy }: { form: DecideFormState; policy: boolean }
         id={commentId}
         value={form.comment}
         rows={2}
+        maxLength={COMMENT_MAX_CHARS}
         disabled={locked}
         aria-invalid={error !== null}
         aria-describedby={error !== null ? errorId : undefined}
@@ -112,7 +113,15 @@ function DecideForm({ form, policy }: { form: DecideFormState; policy: boolean }
   );
 }
 
-export function ApprovalCard({ approval, payload, decided, onOpen, onDecided, now }: ApprovalCardProps) {
+/**
+ * Thẻ duyệt. Thân thẻ có `key={approval.id}`: đổi sang approval khác trên cùng chỗ đặt (màn Cần bạn, tab Sự kiện)
+ * thì nhận xét, lỗi và trạng thái gửi của approval cũ không mang sang.
+ */
+export function ApprovalCard(props: ApprovalCardProps) {
+  return <ApprovalCardBody key={props.approval.id} {...props} />;
+}
+
+function ApprovalCardBody({ approval, payload, decided, onOpen, onDecided, now }: ApprovalCardProps) {
   const { t } = useTranslation('f09');
   const hintId = useId();
   const form = useDecideForm(approval.id, payload, onDecided);
@@ -126,7 +135,7 @@ export function ApprovalCard({ approval, payload, decided, onOpen, onDecided, no
       {payload.kind === 'policy_override' ? (
         <PolicyTable violations={payload.violations} onOpen={onOpen} />
       ) : (
-        <ReviewBlocks sessionId={approval.sessionId} payload={payload} onOpen={onOpen} />
+        <ReviewBlocks sessionId={approval.sessionId} approvalId={approval.id} payload={payload} onOpen={onOpen} />
       )}
       {decided ? (
         <DecidedFooter decided={decided} />

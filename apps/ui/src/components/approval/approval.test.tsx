@@ -5,6 +5,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../dev/fake-engine.ts';
+import { fakeId } from '../../screens/sessions/fake/transcript.ts';
 import { renderWithEngine } from '../../screens/sessions/test-utils.tsx';
 import { ApprovalCard, type ApprovalCardProps } from './ApprovalCard.tsx';
 import { FAKE_APPROVAL, fakePolicyPayload, fakeReviewPayload, registerFakeApproval } from './fake.ts';
@@ -190,5 +191,49 @@ describe('Thẻ duyệt: tiếng Nhật', () => {
     const { container } = setup({}, { lng: 'ja' });
     const names = within(container as HTMLElement).getAllByRole('button', { name: /\((A|C|R)\)$/ }).map((b) => b.textContent);
     expect(names).toEqual(['承認 (A)', '修正を依頼 (C)', '却下 (R)']);
+  });
+});
+
+describe('Thẻ duyệt: đổi approval, vòng sau, chưa có workspace (review #217)', () => {
+  const ROUND2 = { ...FAKE_APPROVAL, id: fakeId(9003) };
+  const card = () => screen.getByRole('region', { name: /ABC-123/ });
+
+  it('approval vòng sau cùng session → hỏi lại session.diff / session.checks, không dùng số liệu vòng trước', async () => {
+    const { engine, rerender } = setup();
+    await within(card()).findByText(/^Thay đổi:/);
+    const count = (n: string) => engine.calls.filter((c) => c.name === n).length;
+    expect([count('session.diff'), count('session.checks')]).toEqual([1, 1]);
+    rerender(<ApprovalCard approval={ROUND2} payload={fakeReviewPayload()} now={NOW} />);
+    await waitFor(() => expect([count('session.diff'), count('session.checks')]).toEqual([2, 2]));
+  });
+
+  it('đổi sang approval khác trên cùng chỗ đặt → nhận xét và trạng thái khoá của approval cũ không mang sang', async () => {
+    const user = userEvent.setup();
+    const { rerender, decideCalls } = setup();
+    await user.type(within(card()).getByRole('textbox', { name: 'Nhận xét' }), 'Sai hướng');
+    await user.click(within(card()).getByRole('button', { name: 'Từ chối (R)' }));
+    await waitFor(() => expect(within(card()).getByRole('button', { name: 'Duyệt (A)' })).toHaveProperty('disabled', true));
+    rerender(<ApprovalCard approval={ROUND2} payload={fakeReviewPayload()} now={NOW} />);
+    expect(within(card()).getByRole('textbox', { name: 'Nhận xét' })).toHaveProperty('value', '');
+    expect(within(card()).getByRole('button', { name: 'Duyệt (A)' })).toHaveProperty('disabled', false);
+    card().focus();
+    await user.keyboard('a');
+    await waitFor(() => expect(decideCalls().at(-1)).toEqual({ approvalId: ROUND2.id, decision: 'approve' }));
+  });
+
+  it('headSha null (chưa có workspace) → không gọi session.diff, không có nút Xem diff; checks vẫn hiện', async () => {
+    const { engine } = setup({ payload: fakeReviewPayload({ kind: 'plan', show: ['plan', 'diff', 'checks'], headSha: null }) });
+    expect(await within(card()).findByText(/unit/)).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Xem diff' })).toBeNull();
+    expect(engine.calls.some((c) => c.name === 'session.diff')).toBe(false);
+  });
+
+  it('Shift+A không duyệt; ô nhận xét giới hạn theo contracts', async () => {
+    const user = userEvent.setup();
+    const { decideCalls } = setup();
+    card().focus();
+    await user.keyboard('{Shift>}A{/Shift}');
+    expect(decideCalls()).toEqual([]);
+    expect(within(card()).getByRole('textbox', { name: 'Nhận xét' }).getAttribute('maxlength')).toBe('8000');
   });
 });
