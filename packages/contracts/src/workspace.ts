@@ -54,7 +54,10 @@ export const WorkspaceInfoSchema = z.strictObject({
 });
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
 
-/** Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. */
+/**
+ * Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. Adapter cắt danh sách
+ * file xung đột ở {@link BASE_CONFLICT_FILES_MAX} file đầu (cùng giới hạn cho payload `base_conflict.files`).
+ */
 export const BASE_CONFLICT_FILES_MAX = 500;
 export const BaseStatusSchema = z.strictObject({
   aheadBy: z.number().int().positive(),
@@ -113,7 +116,7 @@ export const PrCreatedPayloadSchema = z.strictObject({
   baseBranch: BaseBranchSchema,
 });
 export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
-/** `base_conflict {aheadBy, files}` (R5b, F13 R1). */
+/** `base_conflict {aheadBy, files}` (R5b, F13 R1); `files` là 500 file đầu do adapter cắt ({@link BASE_CONFLICT_FILES_MAX}). */
 export const BaseConflictPayloadSchema = z.strictObject({
   aheadBy: z.number().int().positive(),
   files: z.array(z.string().min(1)).min(1).max(BASE_CONFLICT_FILES_MAX),
@@ -181,10 +184,14 @@ export interface GitWorkspacePort extends Workspace {
   }): Promise<{ sha: string | null }>;
   /** Base chưa tiến → `null`; đã tiến → `merge-tree` không đụng worktree (R5b). */
   baseStatus(req: { worktree: string; baseRef: string; baseSha: string; sha: string; signal?: AbortSignalLike }): Promise<BaseStatus | null>;
-  /** `gh pr create` (body qua stdin, label `aidev` nếu repo đã có) → `compare` → `local` (R6). */
+  /**
+   * `gh pr create` (body qua stdin, label `aidev` nếu repo đã có) → `compare` → `local` (R6). `user` là namespace
+   * của dev (plan F10 §2): `branch` ngoài `aidev/<user>/` → `namespace_violation`, không tạo gì (R7).
+   */
   createPr(req: {
     worktree: string;
     branch: string;
+    user: string;
     baseBranch: string;
     title: string;
     body: string;
