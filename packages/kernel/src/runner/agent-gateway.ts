@@ -153,7 +153,7 @@ function guardFor(d: GatewayDeps, t: TurnRun, profile: ProviderToolProfile): Too
   if (!d.project) return () => Promise.resolve({ decision: 'deny', rule: 'profile', reason: 'không có project → không có tool truy cập file (F06 R9b)' });
   return createToolGuard({
     profile, worktree: d.project.path, readScope: d.project.readScope ?? 'worktree', readAllow: d.project.readAllow, aidevHome: d.rt.home,
-    ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}),
+    ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}), ...(d.rt.shellInspector ? { shell: d.rt.shellInspector } : {}),
   });
 }
 

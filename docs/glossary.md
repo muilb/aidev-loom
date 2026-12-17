@@ -48,6 +48,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | request (ô yêu cầu) | yêu cầu | 依頼内容 | Ô nhập của Session mới (F02) |
 | transcript | hội thoại | 会話 | Tab "Hội thoại" (F03) |
 | approval | duyệt | 承認 | F09 (Phase 2) |
+| policy violation | vi phạm policy | ポリシー違反 | Bảng trên thẻ duyệt (F08 R10); quy tắc heuristic ghi "có thể sai" / 誤検知の可能性 |
 | input (chờ nhập) | nhập liệu | 入力 | F09 (Phase 2) |
 | memory | Memory | メモリ | F15 (phase sau) |
 | audit | Audit | 監査 | F13 (phase sau) |
@@ -98,6 +99,56 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | interrupted (lý do) | Bị gián đoạn | 中断 | `stateReason: interrupted` |
 | idle (chat chờ lượt sau) | rảnh | アイドル | F04: không tính là "cần bạn" |
 
+Trạng thái bước ở dải bước (F03 R2; `StepViewState`), kèm ký hiệu:
+
+| EN (`state`) | VI | JA | Ghi chú |
+|---|---|---|---|
+| not_started | chưa chạy | 未実行 | `·` |
+| pending | đang chờ chạy | 実行待ち | `◌` |
+| running | đang chạy | 実行中 | `▶` |
+| passed | qua | 成功 | `✓` |
+| failed | trượt | 失敗 | `✕` |
+| skipped | bỏ qua | スキップ | `–` + gạch ngang (`when` sai) |
+| cancelled | đã huỷ | キャンセル済み | `⊘` |
+| step strip | dải bước | ステップバー | |
+| auto (bước `policy` kernel chèn) | tự động | 自動 | |
+| attempt | lần thử | 試行 | "lần thử 2" = 試行 2 回目 |
+
+Tab Thay đổi của màn session (F03 R5; `DiffFileView`):
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Changes (tab) | Thay đổi | 変更 | "Thay đổi (7)" = số file |
+| protected path | đường dẫn bảo vệ | 保護パス | `protected_paths` của policy |
+| runner config | runner config | ランナー設定 | `runner_config` của policy |
+| binary (file) | nhị phân | バイナリ | |
+| added / modified / deleted | thêm mới / sửa / xoá | 追加 / 変更 / 削除 | ký hiệu `A` / `M` / `D` |
+| renamed / copied / type changed | đổi tên / sao chép / đổi loại | 名前変更 / コピー / 種類変更 | `R` / `C` / `T` |
+
+Tab Kiểm tra của màn session (F03 R6, F08 §5; `CheckRunView`):
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Checks (tab) | Kiểm tra | チェック | |
+| passed / failed | đạt / không đạt | 成功 / 失敗 | ký hiệu `✓` / `✕` |
+| env error | lỗi môi trường | 環境エラー | `env_error`, ký hiệu `⚠` |
+| cached (result) | ⟳ cache | ⟳ キャッシュ | dùng lại kết quả của cùng commit |
+| flaky | flaky | フレーキー | |
+| finding | finding | 指摘 | "2 finding" / "指摘 2 件" |
+| critical / major / minor / info | nghiêm trọng / lớn / nhỏ / thông tin | 重大 / 重要 / 軽微 / 情報 | mức độ của finding |
+| output tail | output (chỉ phần cuối) | 出力（末尾のみ） | |
+| heuristic (rule) | có thể sai | 誤検知の可能性 | quy tắc policy dạng heuristic |
+
+Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Events (tab) | Sự kiện | イベント | event miền của session (F13 R1); cột Loại hiện tên event gốc (`session_state`…) |
+| time | Thời điểm | 日時 | `Intl` theo locale |
+| type | Loại | 種類 | |
+| actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
+| summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
+
 ## 4. Thao tác
 
 | EN | VI | JA |
@@ -117,6 +168,11 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | Copy branch name | Sao chép tên branch | ブランチ名をコピー |
 | Send | Gửi | 送信 |
 | Export diagnostic bundle | Xuất gói chẩn đoán | 診断パッケージをエクスポート |
+| Approve (thẻ duyệt, F09) | Duyệt | 承認 |
+| Request changes | Yêu cầu sửa | 修正を依頼 |
+| Reject | Từ chối | 却下 |
+| Override (vi phạm policy) | Override | オーバーライド |
+| Comment (ô nhận xét) | Nhận xét | コメント |
 
 ## 5. Settings (F12 R13)
 

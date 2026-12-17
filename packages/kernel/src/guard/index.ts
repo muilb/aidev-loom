@@ -10,6 +10,9 @@ import { evaluateStatic, type ReadScope } from './chain.ts';
 import { buildDenyRules } from './deny-rules.ts';
 import type { PathEnv } from './paths.ts';
 import { buildSensitiveSet } from './sensitive.ts';
+import type { ShellInspector } from './shell-port.ts';
+
+export type { ShellDialect, ShellInspection, ShellInspector } from './shell-port.ts';
 
 /** Đăng ký handler command / query của module (README §5). Guard Phase 1 không có handler (nút "Thử guard" là Phase 2). */
 export function registerGuardHandlers(_router: KernelRouter): void {}
@@ -45,6 +48,8 @@ export interface ToolGuardOptions {
   /** `<AIDEV_HOME>` — nhạy cảm trừ worktree của chính session. */
   aidevHome: string;
   host?: GuardHost;
+  /** Bộ kiểm lệnh shell (T-06-25); vắng → Bash / PowerShell bị chặn. */
+  shell?: ShellInspector;
 }
 
 /** Dựng `ToolGuard` cho một lượt. Lỗi bất ngờ khi kiểm → deny (fail-closed, INV-14). */
@@ -54,7 +59,10 @@ export function createToolGuard(o: ToolGuardOptions): ToolGuard {
     cwd: o.worktree, home: host.home, realpath: (p) => host.realpath(p), ...(host.computerName ? { computerName: host.computerName } : {}),
   };
   const sensitive = buildSensitiveSet({ home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree }, env);
-  const cfg = { profile: o.profile, worktree: o.worktree, readScope: o.readScope ?? 'worktree', readAllow: o.readAllow ?? [], sensitive };
+  const cfg = {
+    profile: o.profile, worktree: o.worktree, readScope: o.readScope ?? 'worktree', readAllow: o.readAllow ?? [], sensitive,
+    ...(o.shell ? { shell: o.shell } : {}),
+  };
   return (call) => {
     try {
       const v = evaluateStatic(cfg, call.tool, call.input, env);

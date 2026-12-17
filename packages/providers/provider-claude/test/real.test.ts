@@ -61,6 +61,8 @@ function recordingQuery(name: string): ClaudeQueryFn {
     recorded.set(name, log);
     return {
       close: () => q.close(),
+      interrupt: () => q.interrupt(),
+      getContextUsage: (opts) => q.getContextUsage(opts),
       supportedModels: async () => {
         const list = await q.supportedModels();
         recordedModels = list;
@@ -127,6 +129,18 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
     const blocked = await runTurn(provider('guard-blocked'), harness.input({ prompt: 'Use the Read tool to read hello.txt and reply with its content.', toolGuard }));
     assertTurnInvariants(blocked.events);
     if (!blocked.events.some((e) => e.type === 'tool_blocked')) throw new Error(JSON.stringify(blocked.events));
+  });
+
+  // AC-06-25 (provider, review #194): với SDK thật `done.contextTokens` phải có mặt. Prompt chuỗi + gọi sau khi rời vòng
+  // lặp làm `getContextUsage()` bị từ chối ngay (`Query closed before response received`) mà test replay cũ không lộ.
+  it('context cuối lượt thật: done.contextTokens có mặt, lượt không chậm thêm', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const t0 = Date.now();
+    const r = await runTurn(provider('context-usage'), harness.input());
+    assertTurnInvariants(r.events);
+    const end = r.events.at(-1);
+    if (end?.type !== 'done' || typeof end.contextTokens !== 'number' || end.contextTokens <= 0) throw new Error(`thiếu contextTokens: ${JSON.stringify(end)}`);
+    console.info(JSON.stringify({ contextTokens: end.contextTokens, ms: Date.now() - t0 }));
   });
 
   // AC-06-24: replay resume cho Claude. Đo xem result.modelUsage có CỘNG DỒN theo phiên không (02 §5 giả định có).

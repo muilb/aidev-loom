@@ -1,0 +1,27 @@
+/* Dải bước (F03 R2). Ký hiệu mang trạng thái; màu chỉ bổ trợ (NFR-09). */
+.ss { border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); overflow-x: auto; }
+.ss-list { display: flex; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
+.ss-step {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  padding: 2px var(--space-2);
+  font: inherit;
+}
+.ss-step[aria-pressed='true'] { border-color: var(--accent); outline: 1px solid var(--accent); }
+.ss-step:disabled { cursor: default; opacity: 0.8; }
+.ss-symbol { font-weight: 600; }
+.ss-uses,
+.ss-meta { color: var(--fg-muted); font-size: 0.85em; }
+.ss-tag { font-size: 0.8em; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 4px; }
+.step-skipped .ss-name { text-decoration: line-through; }
+.step-passed .ss-symbol { color: var(--success); }
+.step-failed .ss-symbol { color: var(--danger); }
+.step-running .ss-symbol { color: var(--accent); }
+.ss-error { margin: 0; padding: var(--space-1) var(--space-2); color: var(--danger); }
+.sv-filter { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); color: var(--fg-muted); }
