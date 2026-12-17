@@ -381,12 +381,13 @@ describe('commit kiểm submodule như cleanTree (review Duet #225)', { timeout:
     const marker = await fakeSubmoduleFilter(subDir);
     const head = await git.out(wt, ['rev-parse', 'HEAD']);
     write(wt, { 'b.ts': 'b' });
-    for (const p of [
-      ws.commitAll({ worktree: wt, message: 'x' }),
-      ws.commitAll({ worktree: wt, message: 'x', gitDir }),
-      ws.commit({ worktree: wt, message: 'x', identity: { name: 'Dev', email: 'dev@example.invalid' }, trailers: [], baseSha: head, gitDir }),
+    // Gọi lần lượt (hàm, không phải promise tạo sẵn): promise bị từ chối trước khi có `catch` là lỗi chưa xử lý.
+    for (const call of [
+      () => ws.commitAll({ worktree: wt, message: 'x' }),
+      () => ws.commitAll({ worktree: wt, message: 'x', gitDir }),
+      () => ws.commit({ worktree: wt, message: 'x', identity: { name: 'Dev', email: 'dev@example.invalid' }, trailers: [], baseSha: head, gitDir }),
     ]) {
-      const err = await p.catch((e: unknown) => e);
+      const err = await call().catch((e: unknown) => e);
       expect(err).toBeInstanceOf(WorkspaceError);
       expect((err as WorkspaceError).reason).toBe('dirty_tree');
       expect((err as WorkspaceError).message).toContain('Không commit');
