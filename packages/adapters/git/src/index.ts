@@ -14,6 +14,8 @@ export type { GitClient, GitClientOptions, GitRunOptions } from './git.ts';
 export { LOCK_RETRY_DELAYS_MS, LOCK_WAIT_WARN_MS, RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
 export { checkIgnored } from './ignore.ts';
+export { commitMessage, commitSession } from './commit.ts';
+export type { CommitCtx, SessionCommitRequest } from './commit.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { branchName, resolveNamespace, sessionSlug, slugify } from './branch.ts';
