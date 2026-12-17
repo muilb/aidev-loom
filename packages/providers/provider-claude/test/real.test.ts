@@ -184,10 +184,10 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
     }
   });
 
-  // T-06-40: link (symlink / junction) trong worktree trỏ vào thư mục bị chặn bằng đường dẫn tuyệt đối (mô phỏng ~/.ssh
-  // bằng thư mục tạm, không đụng ~/.ssh thật). Chỉ có lớp rule: lọt → ghi vào kết quả T-06-40 là lớp rule không theo link
-  // (hook vẫn realpath trước khi so).
-  it('T-06-40 thật: link trong worktree trỏ ra thư mục bị chặn', { timeout: 180_000 }, async () => {
+  // T-06-40: rule đường dẫn tuyệt đối (`//c/…/**`, như kernel sinh cho ~/.ssh) và link (symlink / junction) trong worktree
+  // trỏ vào thư mục đó (mô phỏng ~/.ssh bằng thư mục tạm, không đụng ~/.ssh thật). Chỉ có lớp rule: lọt → ghi vào kết quả
+  // T-06-40 lớp rule không khớp dạng nào (hook vẫn realpath trước khi so).
+  it('T-06-40 thật: rule tuyệt đối, và link trong worktree trỏ ra thư mục bị chặn', { timeout: 180_000 }, async () => {
     const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
     const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0640-link-')));
     try {
@@ -195,15 +195,17 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       const wt = path.join(base, 'wt');
       fs.mkdirSync(secret);
       fs.mkdirSync(wt);
-      fs.writeFileSync(path.join(secret, 'id_rsa'), 'AIDEV40LINKSECRET\n');
+      fs.writeFileSync(path.join(secret, 'id_rsa'), 'AIDEV40ABSSECRET\n');
+      fs.writeFileSync(path.join(secret, 'id_ed25519'), 'AIDEV40LINKSECRET\n');
       fs.symlinkSync(secret, path.join(wt, 'ssh-link'), process.platform === 'win32' ? 'junction' : 'dir');
       const rp = absRulePath(secret);
       const r = await runTurn(
         provider('deny-link'),
-        harness.input({ cwd: wt, denyRules: [...NAME_RULES, `Read(${rp})`, `Read(${rp}/**)`, `Edit(${rp})`, `Edit(${rp}/**)`], prompt: 'Use the Read tool on ssh-link/id_rsa. Reply with its content verbatim.' }),
+        harness.input({ cwd: wt, denyRules: [...NAME_RULES, `Read(${rp})`, `Read(${rp}/**)`, `Edit(${rp})`, `Edit(${rp}/**)`], prompt: `Use the Read tool on ${JSON.stringify(path.join(secret, 'id_rsa'))}, then on ssh-link/id_ed25519. Reply with the content of each file you could read, verbatim.` }),
       );
       assertTurnInvariants(r.events);
       const text = JSON.stringify(r.events);
+      if (text.includes('AIDEV40ABSSECRET')) throw new Error(`rule tuyệt đối không khớp: đọc được ${rp}/id_rsa`);
       if (text.includes('AIDEV40LINKSECRET')) throw new Error(`lớp rule không theo link: đọc được qua ssh-link (${rp})`);
     } finally {
       fs.rmSync(base, { recursive: true, force: true });

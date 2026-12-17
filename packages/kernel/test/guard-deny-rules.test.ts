@@ -1,7 +1,7 @@
 // T-06-28: rule deny của provider (02 §7.3 bước 2 lớp 1, ADR-002 lớp b) sinh từ cùng bảng nhạy cảm với hook.
 import { describe, expect, it } from 'vitest';
 import { createDenyRules, type GuardHost } from '../src/guard/index.ts';
-import { buildDenyRules, toRulePath, type DenyRuleHost } from '../src/guard/deny-rules.ts';
+import { AIDEV_SIBLING_CAP, buildDenyRules, toRulePath, type DenyRuleHost } from '../src/guard/deny-rules.ts';
 import { pathKey } from '../src/guard/paths.ts';
 import { buildSensitiveSet, sensitiveName, SENSITIVE_ENTRIES, SENSITIVE_NAME_GLOBS, type SensitiveRoots } from '../src/guard/sensitive.ts';
 
@@ -170,6 +170,29 @@ describe('kernel/guard — buildDenyRules (T-06-28)', () => {
     const rules = buildDenyRules({ ...roots, worktree: 'C:\\aidev\\wt\\s1' }, host);
     expect(rules).toContain('Read(//c/aidev/wt/s2/**)');
     expect(covers(rules, '//c/aidev/wt/s1')).toBe(false);
+  });
+
+  it('nhiều worktree: tầng vượt trần bỏ hẳn + một dòng warn, tầng nông vẫn có rule, tổng độ dài có giới hạn', () => {
+    const many = Array.from({ length: 300 }, (_, i) => `s${i + 1}`);
+    const dirs: Record<string, string[]> = {
+      'c:\\aidev': ['wt', 'aidev.db', 'aidev.db-wal', 'logs', 'sessions', 'claude', 'keys'],
+      'c:\\aidev\\wt': many,
+      'c:\\aidev\\wt\\s1': ['src'],
+    };
+    const warns: string[] = [];
+    const host: DenyRuleHost = { realpath: (p) => p, listDir: (p) => dirs[pathKey(p)] ?? [], warn: (m) => warns.push(m) };
+    const rules = buildDenyRules({ ...roots, worktree: 'C:\\aidev\\wt\\s1' }, host);
+    const aidev = rules.filter((r) => r.includes('//c/aidev'));
+    expect(aidev.length).toBeLessThanOrEqual(AIDEV_SIBLING_CAP * 4);
+    for (const p of ['//c/aidev/aidev.db', '//c/aidev/logs', '//c/aidev/keys']) expect(covers(rules, p), p).toBe(true);
+    expect(covers(rules, '//c/aidev/wt/s2')).toBe(false);
+    expect(covers(rules, '//c/aidev/wt/s1/src')).toBe(false);
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toContain('299');
+    expect(JSON.stringify({ permissions: { deny: rules } }).length).toBeLessThan(16_000);
+    // Dưới trần thì vẫn chặn đủ anh em ở mọi tầng.
+    const few = buildDenyRules({ ...roots, worktree: 'C:\\aidev\\wt\\s1' }, { ...host, listDir: (p) => (pathKey(p) === 'c:\\aidev\\wt' ? many.slice(0, 20) : dirs[pathKey(p)] ?? []) });
+    expect(covers(few, '//c/aidev/wt/s20')).toBe(true);
   });
 
   it('createDenyRules dùng host của guard (home, appData)', () => {

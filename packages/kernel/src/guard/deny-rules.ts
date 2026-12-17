@@ -11,7 +11,7 @@
  *    (mọi rule đi chung `settings.permissions.deny` của SDK). Allow không bao giờ thắng deny nên phải dùng `!`;
  *  - `<AIDEV_HOME>/**` trừ worktree của session: `!` không loại trừ được luật `//…`, nên khi worktree nằm trong `<AIDEV_HOME>` engine
  *    liệt kê từng thư mục trên đường từ `<AIDEV_HOME>` xuống worktree và chặn mọi mục anh em (đọc lúc bắt đầu lượt; mục
- *    tạo sau đó chỉ còn hook chặn).
+ *    tạo sau đó chỉ còn hook chặn), có trần `AIDEV_SIBLING_CAP`.
  * Ký tự glob / ngoặc trong đường dẫn thật (`[`, `*`, `(`…) được thay bằng `?` (khớp một ký tự bất kỳ): rule rộng hơn
  * một chút, không bao giờ hẹp hơn. Đường dẫn UNC / không tuyệt đối → bỏ (hook vẫn chặn).
  */
@@ -62,13 +62,26 @@ function forms(e: SensitiveEntry, roots: SensitiveRoots, host: DenyRuleHost): st
 const both = (pattern: string): string[] => [`Read(${pattern})`, `Edit(${pattern})`];
 const treeRules = (rp: string): string[] => [...both(rp), ...both(`${rp}/**`)];
 
-/** Mục anh em trên đường `<AIDEV_HOME>` → worktree: mọi thứ trong `<AIDEV_HOME>` trừ chính đường đi tới worktree. */
-function aidevSiblings(aidevHome: string, worktree: string, host: DenyRuleHost): string[] | null {
-  if (!host.listDir) return null;
+/**
+ * Trần số mục anh em trong `<AIDEV_HOME>` có rule (mỗi mục 4 rule). SDK đưa `settings` cho tiến trình `claude` qua dòng
+ * lệnh (`--settings <json>`), Windows giới hạn khoảng 32 767 ký tự: 40 mục ≈ 160 rule ≈ 10 000 ký tự. Lớp này là lớp phụ
+ * nên tầng vượt trần (thường là thư mục chứa worktree của các session khác) bỏ hẳn, để hook chặn.
+ */
+export const AIDEV_SIBLING_CAP = 40;
+
+interface SiblingLevel {
+  depth: number;
+  dir: string;
+  paths: string[];
+}
+
+/** Mục anh em trên đường `<AIDEV_HOME>` → worktree, theo từng tầng: mọi thứ trong tầng trừ chính bước đi tới worktree. */
+function aidevSiblings(aidevHome: string, worktree: string, host: DenyRuleHost): SiblingLevel[] {
+  if (!host.listDir) return [];
   const rel = win.relative(aidevHome, worktree).split(/[\\/]+/).filter(Boolean);
-  const out: string[] = [];
+  const out: SiblingLevel[] = [];
   let dir = aidevHome;
-  for (const step of rel) {
+  for (const [depth, step] of rel.entries()) {
     let names: string[];
     try {
       names = host.listDir(dir);
@@ -76,23 +89,36 @@ function aidevSiblings(aidevHome: string, worktree: string, host: DenyRuleHost):
       host.warn?.(`deny rules: không đọc được thư mục ${dir} (${err instanceof Error ? err.message : String(err)}), bỏ qua tầng này`);
       names = [];
     }
-    for (const n of names) if (n.toLowerCase() !== step.toLowerCase()) out.push(win.join(dir, n));
+    out.push({ depth, dir, paths: names.filter((n) => n.toLowerCase() !== step.toLowerCase()).map((n) => win.join(dir, n)) });
     dir = win.join(dir, step);
   }
   return out;
 }
 
+/** Lấy tầng nông trước (file cố định của `<AIDEV_HOME>`: db, khoá, log…); tầng nào làm vượt trần thì bỏ cả tầng + log. */
+function capLevels(levels: SiblingLevel[], host: DenyRuleHost): string[] {
+  const kept = new Set<string>();
+  for (const lv of [...levels].sort((a, b) => a.depth - b.depth)) {
+    const fresh = unique(lv.paths.map(toRulePath)).filter((rp) => !kept.has(rp));
+    if (kept.size + fresh.length > AIDEV_SIBLING_CAP) {
+      host.warn?.(`deny rules: ${lv.dir} có ${fresh.length} mục, vượt trần ${AIDEV_SIBLING_CAP} — bỏ rule cho tầng này (hook vẫn chặn)`);
+      continue;
+    }
+    for (const rp of fresh) kept.add(rp);
+  }
+  return [...kept];
+}
+
 /**
  * Gốc `<AIDEV_HOME>`: cả cây khi worktree nằm ngoài; khi worktree nằm trong (so mọi cặp dạng như cấu hình / realpath),
- * chỉ các mục anh em trên đường đi — không bao giờ sinh rule chặn chính worktree.
+ * chỉ các mục anh em trên đường đi, có trần — không bao giờ sinh rule chặn chính worktree.
  */
 function aidevRules(e: SensitiveEntry, roots: SensitiveRoots, host: DenyRuleHost): string[] {
   const homes = unique([roots.aidevHome, realOr(roots.aidevHome, host)]);
   const wts = unique([roots.worktree, realOr(roots.worktree, host)]);
   const pairs = homes.flatMap((h) => wts.filter((w) => isWithin(w, h) && pathKey(w) !== pathKey(h)).map((w) => [h, w] as const));
   if (pairs.length === 0) return forms(e, roots, host).flatMap(treeRules);
-  const paths = pairs.flatMap(([h, w]) => aidevSiblings(h, w, host) ?? []);
-  return unique(paths.map(toRulePath)).flatMap(treeRules);
+  return capLevels(pairs.flatMap(([h, w]) => aidevSiblings(h, w, host)), host).flatMap(treeRules);
 }
 
 /** `~/…` cho mục dưới home: Claude Code tự resolve `~` theo home của nó — thêm cho chắc khi home của hai bên khác dạng. */
