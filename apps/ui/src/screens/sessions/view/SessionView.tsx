@@ -22,12 +22,16 @@ import './view.css';
 
 type TabKey = 'conversation' | 'changes';
 
-/** Tab Thay đổi (R5): ẩn khi session không có workspace (`git: null`, R10) hoặc engine chưa có `session.diff`. */
+/**
+ * Tab Thay đổi (R5): ẩn khi session không có workspace (`git: null`, R10), khi engine chưa điền `git` (vắng = chưa biết,
+ * contract `SessionDetail.git`) hoặc engine chưa có `session.diff`.
+ */
 function useTabs(session: SessionDetail) {
   const { t } = useTranslation('f03');
-  const diff = useSessionDiff(session.id, session.git !== null);
+  const hasWorkspace = session.git !== null && session.git !== undefined;
+  const diff = useSessionDiff(session.id, hasWorkspace);
   const diffCode = diff.error ? toApiError(diff.error).code : null;
-  const hasChanges = session.git !== null && diffCode !== 'unsupported' && diffCode !== 'not_found';
+  const hasChanges = hasWorkspace && diffCode !== 'unsupported' && diffCode !== 'not_found';
   const tabs: SessionTab<TabKey>[] = [{ key: 'conversation', label: t('transcript.label') }];
   if (hasChanges) tabs.push({ key: 'changes', label: diff.data ? t('tabs.changesCount', { count: diffFileCount(diff.data) }) : t('tabs.changes') });
   return { tabs, diff };

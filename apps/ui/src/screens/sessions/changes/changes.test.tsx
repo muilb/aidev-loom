@@ -5,7 +5,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
-import { fakeDiffFile, fakeImplementDiff, registerFakeDiff, type FakeDiff } from '../fake/diff.ts';
+import { fakeDiffFile, fakeGit, fakeImplementDiff, registerFakeDiff, type FakeDiff } from '../fake/diff.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
@@ -14,7 +14,7 @@ import { SessionView } from '../view/SessionView.tsx';
 beforeAll(() => installFakeLayout());
 afterEach(cleanup);
 
-const S = fakeSession({ n: 1, title: 'Thêm validate email', state: 'running' });
+const S = fakeSession({ n: 1, title: 'Thêm validate email', state: 'running', git: fakeGit() });
 
 function setup(opts: { session?: SessionDetail; diff?: FakeDiff | null; lng?: 'vi' | 'ja' } = {}) {
   const session = opts.session ?? S;
@@ -89,16 +89,27 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     expect(screen.getByText('Chưa có thay đổi so với base.')).toBeTruthy();
   });
 
-  it('R10: session không có workspace (git null) → không có tab Thay đổi, không gọi session.diff', async () => {
-    const { engine } = setup({ session: fakeSession({ n: 3, git: null }) });
-    await screen.findByRole('tab', { name: 'Hội thoại' });
-    expect(screen.queryByRole('tab', { name: /^Thay đổi/ })).toBeNull();
-    expect(diffCalls(engine)).toBe(0);
+  it('R10: session không có workspace (git null) hoặc engine chưa điền git (vắng) → không có tab, không gọi session.diff', async () => {
+    for (const session of [fakeSession({ n: 3, git: null }), fakeSession({ n: 4 })]) {
+      const { engine } = setup({ session });
+      await screen.findByRole('tab', { name: 'Hội thoại' });
+      expect(screen.queryByRole('tab', { name: /^Thay đổi/ })).toBeNull();
+      expect(diffCalls(engine)).toBe(0);
+      cleanup();
+    }
   });
 
   it('engine trả not_found / unsupported → ẩn tab; lỗi khác → tab vẫn hiện kèm dòng lỗi', async () => {
-    setup({ diff: null });
-    await waitFor(() => expect(screen.getByRole('tablist').getAttribute('aria-label')).toBe('Nội dung session'));
+    const r1 = setup({ diff: null });
+    await waitFor(() => expect(diffCalls(r1.engine)).toBe(1));
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /^Thay đổi/ })).toBeNull());
+    cleanup();
+    const unsupported = createFakeEngine();
+    unsupported.handle('session.get', () => S);
+    registerFakeTranscript(unsupported, new Map([[S.id, []]]));
+    renderWithEngine(<SessionView sessionId={S.id} />, { engine: unsupported });
+    await waitFor(() => expect(unsupported.calls.some((c) => c.name === 'session.diff')).toBe(true));
+    await screen.findByRole('tab', { name: 'Hội thoại' });
     await waitFor(() => expect(screen.queryByRole('tab', { name: /^Thay đổi/ })).toBeNull());
     cleanup();
     const engine = createFakeEngine();
@@ -123,6 +134,10 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'agent_turn', actor: 'agent:coder', payload: {} } }]));
     expect(await screen.findByRole('tab', { name: 'Thay đổi (2)' })).toBeTruthy();
     expect(diffCalls(engine)).toBe(2);
+    store.set(S.id, { files: [fakeDiffFile('a.ts')] });
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 3, ts: 2_002, sessionId: S.id, type: 'step_finished', actor: 'system', payload: {} } }]));
+    expect(await screen.findByRole('tab', { name: 'Thay đổi (1)' })).toBeTruthy();
+    expect(diffCalls(engine)).toBe(3);
   });
 
   it('phím ← / → / Home / End chuyển tab và đưa focus theo; chỉ tab đang mở trong thứ tự Tab', async () => {
@@ -142,21 +157,26 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     expect(document.activeElement).toBe(changes);
   });
 
-  it('dòng "--- x" / "+++ x" trong thân hunk là xoá / thêm (comment SQL, Lua); chỉ trước @@ đầu tiên mới là tiêu đề', async () => {
-    const hunks = '--- a/q.sql\n+++ b/q.sql\n@@ -1,3 +1,3 @@\n--- bỏ comment cũ\n+++ thêm dòng ++\n -- giữ nguyên\n';
-    const { user } = setup({ diff: { files: [fakeDiffFile('q.sql')], hunks: { 'q.sql': { hunks } } } });
-    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (1)' }));
+  it('dòng "--- x" / "+++ x" trong thân hunk là xoá / thêm (comment SQL, Lua); tiêu đề trước @@ đầu tiên bị bỏ', async () => {
+    const hunks = 'diff --git a/q.sql b/q.sql\nindex 1..2 100644\n--- a/q.sql\n+++ b/q.sql\n@@ -1,3 +1,3 @@\n--- bỏ comment cũ\n+++ thêm dòng ++\n -- giữ nguyên\n';
+    const renameOnly = 'diff --git a/old.ts b/new.ts\nsimilarity index 100%\nrename from old.ts\nrename to new.ts\n';
+    const d: FakeDiff = {
+      files: [fakeDiffFile('q.sql'), fakeDiffFile('new.ts', { status: 'renamed', oldPath: 'old.ts', added: 0, deleted: 0 })],
+      hunks: { 'q.sql': { hunks }, 'new.ts': { hunks: renameOnly } },
+    };
+    const { user } = setup({ diff: d });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (2)' }));
     await user.click(row('q.sql'));
     await screen.findByText('--- bỏ comment cũ');
     const kinds = [...document.querySelectorAll('.cg-line')].map((l) => [l.textContent?.trimEnd(), l.className.replace('cg-line cg-', '')]);
     expect(kinds).toEqual([
-      ['--- a/q.sql', 'hunk'],
-      ['+++ b/q.sql', 'hunk'],
       ['@@ -1,3 +1,3 @@', 'hunk'],
       ['--- bỏ comment cũ', 'del'],
       ['+++ thêm dòng ++', 'add'],
       [' -- giữ nguyên', 'ctx'],
     ]);
+    await user.click(row('new.ts'));
+    expect(await screen.findByText('Không có thay đổi nội dung (chỉ đổi tên hoặc quyền).')).toBeTruthy();
   });
 
   it('tên file có ký tự đảo hướng / vô hình hiện ra dạng thấy được, bọc <bdi>; diff hiện ký tự đảo hướng / vô hình / tag', async () => {

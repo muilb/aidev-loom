@@ -1,5 +1,5 @@
 // Dữ liệu giả của tab Thay đổi (F03 R5) cho test / dev trên engine giả; engine thật: `service-views` (T-03-11).
-import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type DiffFileView, type Id } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type DiffFileView, type Id, type SessionGitView } from '@aidev/contracts';
 
 /** Phần của engine giả cần ở đây (không import `dev/fake-engine.ts`, như `fake/steps.ts`). */
 export interface DiffHandlerHost {
@@ -11,6 +11,22 @@ export interface FakeDiff {
   files: DiffFileView[];
   moreFiles?: number;
   hunks?: Record<string, { hunks: string; truncated?: boolean }>;
+}
+
+/** `SessionDetail.git` giả của session có workspace (tab Thay đổi chỉ hiện khi `git` có giá trị). */
+export function fakeGit(patch: Partial<SessionGitView> = {}): SessionGitView {
+  return {
+    branch: 'aidev/dev/1-validate-email',
+    baseBranch: 'main',
+    baseRef: 'origin/main',
+    baseSha: 'c0ffee1'.padEnd(40, '0'),
+    fetchedAt: null,
+    stale: false,
+    baseStatus: null,
+    prUrl: null,
+    pushedSha: null,
+    ...patch,
+  };
 }
 
 export function fakeDiffFile(path: string, patch: Partial<DiffFileView> = {}): DiffFileView {

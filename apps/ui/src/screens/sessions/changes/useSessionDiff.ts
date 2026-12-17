@@ -19,7 +19,7 @@ export interface DiffList {
   moreFiles: number;
 }
 
-/** `enabled = false` khi session chắc chắn không có workspace (`git: null`, R10). */
+/** `enabled = false` khi session không có workspace (`git: null`, R10) hoặc engine chưa điền `git`. */
 export function useSessionDiff(sessionId: Id, enabled: boolean) {
   const engine = useEngine();
   const qc = useQueryClient();

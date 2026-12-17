@@ -7,7 +7,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
-import { FILE_STATUS_SYMBOL, hunkLineKinds } from './model.ts';
+import { FILE_STATUS_SYMBOL, hunkBodyLines, hunkLineKinds } from './model.ts';
 import { useFileHunks, type DiffList } from './useSessionDiff.ts';
 import './changes.css';
 
@@ -17,8 +17,8 @@ function Hunks({ sessionId, file }: { sessionId: Id; file: string }) {
   if (q.error) return <p className="cg-error" role="alert">{t('changes.fileFailed', { code: toApiError(q.error).code })}</p>;
   if (!q.data) return <p role="status">{t('common:status.loading')}</p>;
   if (q.data.binary) return <p className="cg-note">{t('changes.binaryBody')}</p>;
-  if (q.data.hunks === '') return <p className="cg-note">{t('changes.noContent')}</p>;
-  const lines = q.data.hunks.replace(/\n$/, '').split('\n');
+  const lines = hunkBodyLines(q.data.hunks);
+  if (lines.length === 0) return <p className="cg-note">{t('changes.noContent')}</p>;
   const kinds = hunkLineKinds(lines);
   return (
     <>

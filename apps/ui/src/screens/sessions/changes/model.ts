@@ -23,6 +23,17 @@ export type HunkLineKind = 'add' | 'del' | 'hunk' | 'ctx';
  * file (`diff`, `index`, `---`, `+++`) chỉ có trước `@@` đầu tiên; trong thân hunk, `--- x` là xoá dòng `-- x`
  * (comment SQL / Lua) và `+++ x` là thêm dòng `++ x`.
  */
+/**
+ * Dòng của phần thân diff, bỏ phần tiêu đề trước `@@` đầu tiên (`diff --git`, `index`, `old mode`, `rename from`,
+ * `--- a/…`, `+++ b/…`): contract chưa chốt `hunks` có tiêu đề hay không, adapter git trả nguyên `git diff -p`.
+ * Không có `@@` (đổi tên 100 %, chỉ đổi quyền) → `[]`.
+ */
+export function hunkBodyLines(hunks: string): string[] {
+  const lines = hunks.replace(/\n$/, '').split('\n');
+  const first = lines.findIndex((l) => l.startsWith('@@'));
+  return first < 0 ? [] : lines.slice(first);
+}
+
 export function hunkLineKinds(lines: readonly string[]): HunkLineKind[] {
   let inHunk = false;
   return lines.map((line) => {
