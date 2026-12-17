@@ -50,6 +50,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       '.aidev/workflows/big.yaml': big,
       '.aidev/workflows/notes.yml': 'id: yml\n',
       '.aidev/workflows/sub/deep.yaml': 'id: deep\n',
+      '.aidev/workflows/thu-muc.yaml/x.yaml': 'id: dir\n',
       '.aidev/workflows.yaml': 'id: not-in-dir\n',
     });
     // Thay đổi chưa commit (sửa, thêm, xoá) không được đọc.
@@ -64,5 +65,19 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     ]);
     expect(tree?.tooLarge).toEqual(['.aidev/workflows/big.yaml']);
     expect(tree?.texts).toEqual([]);
+  }, 60_000);
+
+  it('AC-05-15 (engine): hơn 500 file dưới .aidev/memory/ không đẩy workflow và checks.yaml ra ngoài', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo memory lớn');
+    const memory: Record<string, string> = {};
+    for (let i = 0; i < 520; i++) memory[`.aidev/memory/m${String(i).padStart(3, '0')}.md`] = `${i}\n`;
+    await initRepo(git, root, { ...memory, '.aidev/workflows/review.yaml': 'id: review\n', '.aidev/guards.yaml': 'guards: []\n' });
+
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.files).toHaveLength(500);
+    expect(tree?.files.includes('.aidev/workflows/review.yaml')).toBe(false);
+    expect(tree?.workflows).toEqual([{ path: '.aidev/workflows/review.yaml', text: 'id: review\n' }]);
+    expect(tree?.texts).toEqual([{ path: '.aidev/guards.yaml', text: 'guards: []\n' }]);
   }, 60_000);
 });

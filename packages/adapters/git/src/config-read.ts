@@ -55,6 +55,19 @@ export async function readFileAt(
   return { text: (await git.run(root, ['cat-file', 'blob', spec])).stdout };
 }
 
+/**
+ * Workflow project ở commit `sha`: chỉ blob `*.yaml` nằm trực tiếp trong `.aidev/workflows/` (ls-tree không đệ quy),
+ * liệt kê riêng để kho `.aidev/memory/**` lớn không đẩy workflow ra khỏi giới hạn 500 file của `files`.
+ */
+export async function listWorkflowFilesAt(git: GitClient, root: string, sha: string, max = MAX_TREE_FILES): Promise<string[]> {
+  const list = await git.out(root, ['ls-tree', '-z', sha, '--', `${WORKFLOWS_DIR}/`]);
+  return list
+    .split('\0')
+    .map((entry) => /^\d+ blob [0-9a-f]+\t(.+)$/s.exec(entry)?.[1] ?? '')
+    .filter(isWorkflowFile)
+    .slice(0, max);
+}
+
 /** `ref` không tồn tại → null. */
 export async function readConfigTree(git: GitClient, root: string, ref: string): Promise<ConfigTree | null> {
   const sha = await commitOf(git, root, ref);
@@ -69,8 +82,9 @@ export async function readConfigTree(git: GitClient, root: string, ref: string):
     if ('tooLarge' in f) tooLarge.push(path);
     else into.push({ path, text: f.text });
   };
-  for (const path of TRUST_FILES) if (files.includes(path)) await read(path, texts);
-  for (const path of files.filter(isWorkflowFile)) await read(path, workflows);
+  // Đọc theo đường dẫn, không dựa vào `files` (bị cắt ở 500 file).
+  for (const path of TRUST_FILES) await read(path, texts);
+  for (const path of await listWorkflowFilesAt(git, root, sha)) await read(path, workflows);
   return { sha, files, texts, workflows, tooLarge };
 }
 
