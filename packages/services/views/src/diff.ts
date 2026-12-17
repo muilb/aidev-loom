@@ -29,13 +29,23 @@ export interface FileDiff {
 }
 
 /**
+ * Worktree của session kèm gitdir đã ghim (`workspace_json.gitDir`, `workspace-pin.ts`): port chạy git với
+ * `--git-dir` / `--work-tree` đó, không theo file `.git` trong cây mà agent sửa được. `gitDir: null` = session tạo trước
+ * khi có trường này: port tự lấy lại từ `<common>/worktrees/` của repo chính (như lõi), không đọc file `.git` trong cây.
+ */
+export interface DiffWorktree {
+  worktree: string;
+  gitDir: string | null;
+}
+
+/**
  * Port đọc diff do engine-host nối (T-03-12, `adapters/git`, chỉ đọc, không khoá repo). `from` / `to` là sha đầy đủ;
  * `head` đọc HEAD của worktree (adapter chỉ nhận sha đầy đủ).
  */
 export interface DiffPort {
-  head(worktree: string): Promise<string>;
-  files(worktree: string, from: string, to: string): Promise<DiffFile[]>;
-  file(worktree: string, from: string, to: string, file: { path: string; oldPath: string | null }, maxBytes: number): Promise<FileDiff>;
+  head(wt: DiffWorktree): Promise<string>;
+  files(wt: DiffWorktree, from: string, to: string): Promise<DiffFile[]>;
+  file(wt: DiffWorktree, from: string, to: string, file: { path: string; oldPath: string | null }, maxBytes: number): Promise<FileDiff>;
 }
 
 /**
@@ -50,21 +60,31 @@ export interface DiffViewDeps {
 }
 
 const GITLINK_MODE = '160000';
+/** Trần đường dẫn của contract (`DiffPathSchema`, `session-run.ts`): file vượt trần bị bỏ khỏi danh sách, tính vào `moreFiles`. */
+const DIFF_PATH_MAX = 1000;
 const STATUS: Record<DiffFile['status'], DiffFileView['status']> = {
   A: 'added', M: 'modified', D: 'deleted', R: 'renamed', C: 'copied', T: 'type_changed',
 };
 
-type Range = { worktree: string; from: string; to: string };
+type Range = { wt: DiffWorktree; from: string; to: string };
 
-/** Worktree + khoảng diff của session: `from..to` khi có, vắng = `baseSha..HEAD`. Chưa có workspace → `not_found`. */
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Worktree + khoảng diff của session: `from..to` khi có, vắng = `baseSha..HEAD`. Chưa có / hỏng workspace → `not_found`. */
 async function rangeOf(services: KernelServices, port: DiffPort, input: ApiParsedInput<'session.diff'>): Promise<Range> {
   requireSessionRow(services.db, input.sessionId);
   const raw = services.db.prepare('SELECT workspace_json AS w FROM sessions WHERE id = ?').get<{ w: string | null }>(input.sessionId)?.w;
-  const ws = raw ? WorkspaceInfoSchema.safeParse(JSON.parse(raw)) : undefined;
+  const ws = raw ? WorkspaceInfoSchema.safeParse(parseJson(raw)) : undefined;
   if (!ws?.success) throw new ApiFailure(apiError('not_found', `Session ${input.sessionId} chưa có workspace`, { reason: 'workspace_missing' }));
-  const worktree = ws.data.path;
-  if (input.from !== undefined && input.to !== undefined) return { worktree, from: input.from, to: input.to };
-  return { worktree, from: ws.data.baseSha, to: await port.head(worktree) };
+  const wt: DiffWorktree = { worktree: ws.data.path, gitDir: ws.data.gitDir ?? null };
+  if (input.from !== undefined && input.to !== undefined) return { wt, from: input.from, to: input.to };
+  return { wt, from: ws.data.baseSha, to: await port.head(wt) };
 }
 
 /**
@@ -118,17 +138,19 @@ function capUtf8(s: string, max: number): { text: string; cut: boolean } {
 
 /** `session.diff`: danh sách file (≤ 500, `moreFiles`) hoặc hunk của một file (tải khi bung). */
 export async function sessionDiff(services: KernelServices, deps: DiffViewDeps, input: ApiParsedInput<'session.diff'>): Promise<ApiOutput<'session.diff'>> {
-  const { worktree, from, to } = await rangeOf(services, deps.port, input);
-  const all = await deps.port.files(worktree, from, to);
+  const { wt, from, to } = await rangeOf(services, deps.port, input);
+  const all = await deps.port.files(wt, from, to);
   if (input.file === undefined) {
     const row = requireSessionRow(services.db, input.sessionId);
     const m = marks(snapshotPolicy(readSnapshot(services.db, row.snapshot).slots.policy), deps.globs);
-    return { files: all.slice(0, DIFF_FILES_MAX).map((f) => viewOf(f, m)), moreFiles: Math.max(0, all.length - DIFF_FILES_MAX) };
+    const fits = (f: DiffFile) => f.path.length <= DIFF_PATH_MAX && (f.oldPath === null || f.oldPath.length <= DIFF_PATH_MAX);
+    const shown = all.filter(fits).slice(0, DIFF_FILES_MAX);
+    return { files: shown.map((f) => viewOf(f, m)), moreFiles: all.length - shown.length };
   }
   // Chỉ file có trong diff: không đưa đường dẫn tuỳ ý xuống git, và lấy `oldPath` để git thấy cặp đổi tên.
   const hit = all.find((f) => f.path === input.file);
   if (!hit) throw new ApiFailure(apiError('not_found', `File ${input.file} không có trong diff`, { reason: 'file_not_in_diff' }));
-  const d = await deps.port.file(worktree, from, to, { path: hit.path, oldPath: hit.oldPath }, DIFF_FILE_MAX_BYTES);
+  const d = await deps.port.file(wt, from, to, { path: hit.path, oldPath: hit.oldPath }, DIFF_FILE_MAX_BYTES);
   const hunks = d.binary ? { text: '', cut: false } : capUtf8(d.patch, DIFF_FILE_MAX_BYTES);
   return { file: { path: hit.path, hunks: hunks.text, truncated: d.truncated || hunks.cut, binary: d.binary } };
 }

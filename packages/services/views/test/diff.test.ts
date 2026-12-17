@@ -28,20 +28,20 @@ const testGlobs: GlobCompiler = (globs) => {
 
 function fakePort(files: DiffFile[], patch: FileDiff = { patch: '@@ -1 +1 @@\n-a\n+b\n', truncated: false, binary: false }) {
   const calls = {
-    head: [] as string[], files: [] as string[][], globs: [] as (readonly string[])[],
+    head: [] as string[], files: [] as string[][], globs: [] as (readonly string[])[], gitDirs: [] as (string | null)[],
     file: [] as { range: string[]; file: { path: string; oldPath: string | null }; maxBytes: number }[],
   };
   const port: DiffPort = {
-    head: (w) => (calls.head.push(w), Promise.resolve(HEAD)),
-    files: (w, f, t) => (calls.files.push([w, f, t]), Promise.resolve(files)),
-    file: (w, f, t, file, maxBytes) => (calls.file.push({ range: [w, f, t], file, maxBytes }), Promise.resolve(patch)),
+    head: (w) => (calls.head.push(w.worktree), calls.gitDirs.push(w.gitDir), Promise.resolve(HEAD)),
+    files: (w, f, t) => (calls.files.push([w.worktree, f, t]), calls.gitDirs.push(w.gitDir), Promise.resolve(files)),
+    file: (w, f, t, file, maxBytes) => (calls.file.push({ range: [w.worktree, f, t], file, maxBytes }), Promise.resolve(patch)),
   };
   const globs: GlobCompiler = (list) => (calls.globs.push(list), testGlobs(list));
   return { port, globs, calls };
 }
 
 let snapSeq = 0;
-function seed(o: { files: DiffFile[]; patch?: FileDiff; policy?: unknown; workspace?: unknown }) {
+function seed(o: { files: DiffFile[]; patch?: FileDiff; policy?: unknown; workspace?: unknown; rawWorkspace?: string }) {
   h = harness();
   const fake = fakePort(o.files, o.patch);
   registerTreeViewHandlers(h.router, { diff: { port: fake.port, globs: fake.globs } });
@@ -51,7 +51,7 @@ function seed(o: { files: DiffFile[]; patch?: FileDiff; policy?: unknown; worksp
     .run(hash, JSON.stringify({ isolationLevel: 'A', source: 'built-in', workflow: wf }), o.policy === undefined ? null : JSON.stringify({ slots: { policy: o.policy } }));
   const ws = o.workspace !== undefined ? o.workspace : { path: WORKTREE, branch: 'aidev/mui/1-x', baseSha: BASE, baseBranch: 'main', baseRef: 'origin/main', lfs: false, submodules: false };
   h.db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, workspace_json, created_at, updated_at)
-    VALUES (?, 1, ?, 't', '{}', 'running', ?, 1, 1)`).run(SESSION, hash, ws === null ? null : JSON.stringify(ws));
+    VALUES (?, 1, ?, 't', '{}', 'running', ?, 1, 1)`).run(SESSION, hash, o.rawWorkspace ?? (ws === null ? null : JSON.stringify(ws)));
   return fake;
 }
 
@@ -84,6 +84,7 @@ describe('service-views/diff — session.diff danh sách file (T-03-11, F03 R5)'
     const out = await list();
     expect(fake.calls.head).toEqual([WORKTREE]);
     expect(fake.calls.files).toEqual([[WORKTREE, BASE, HEAD]]);
+    expect(fake.calls.gitDirs).toEqual([null, null]);
     expect(out.moreFiles).toBe(0);
     expect(out.files.map((f) => [f.path, f.status, f.oldPath, f.added, f.deleted])).toEqual([
       ['src/new.ts', 'added', undefined, 10, 0],
@@ -187,7 +188,31 @@ describe('service-views/diff — session.diff danh sách file (T-03-11, F03 R5)'
     h?.db.close();
     seed({ files: [], workspace: { path: WORKTREE } });
     expect(await failure(list())).toMatchObject({ code: 'not_found', reason: 'workspace_missing' });
+    h?.db.close();
+    seed({ files: [], rawWorkspace: '{không phải json' });
+    expect(await failure(list())).toMatchObject({ code: 'not_found', reason: 'workspace_missing' });
     expect(await failure(h?.call('session.diff', { sessionId: '01JF0000000000000000000D99' }) ?? Promise.resolve())).toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('service-views/diff — gitdir đã ghim, đường dẫn quá trần (review #257)', () => {
+  it('F10 R2: port nhận gitdir đã ghim từ workspace_json (không theo file `.git` trong cây)', async () => {
+    const gitDir = '/repo/.git/worktrees/1-x';
+    const fake = seed({
+      files: [entry('src/a.ts')],
+      workspace: { path: WORKTREE, gitDir, branch: 'aidev/mui/1-x', baseSha: BASE, baseBranch: 'main', baseRef: 'origin/main', lfs: false, submodules: false },
+    });
+    await list();
+    await one('src/a.ts');
+    expect(fake.calls.gitDirs).toEqual([gitDir, gitDir, gitDir, gitDir]);
+  });
+
+  it('F03 R5, INV-11: đường dẫn quá 1000 ký tự (contract) → bỏ khỏi danh sách, tính vào moreFiles; danh sách vẫn mở được', async () => {
+    const long = `${'d/'.repeat(500)}x.ts`;
+    seed({ files: [entry('src/a.ts'), entry(long), entry('src/b.ts', { status: 'R', oldPath: long }), entry('src/c.ts')] });
+    const out = await list();
+    expect(out.files.map((f) => f.path)).toEqual(['src/a.ts', 'src/c.ts']);
+    expect(out.moreFiles).toBe(2);
   });
 });
 
