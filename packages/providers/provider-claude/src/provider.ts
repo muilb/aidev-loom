@@ -16,7 +16,7 @@ import {
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
 import { buildClaudeOptions } from './options.ts';
-import { turnControl, untilStopped } from './turn-control.ts';
+import { turnControl, untilStopped, type TurnControl } from './turn-control.ts';
 
 /** Phần của `Query` mà provider dùng — chỗ cắm cho fixture replay. */
 export interface ClaudeQueryHandle extends AsyncIterable<SDKMessage> {
@@ -45,7 +45,7 @@ export interface ClaudeProviderOptions {
 
 const STDERR_TAIL = 2_000;
 /** Hạn chờ `getContextUsage()` cuối lượt; quá hạn / lỗi → `done` không có `contextTokens` (F06 R15, Q6-F06-6). */
-export const CONTEXT_USAGE_TIMEOUT_MS = 5_000;
+export const CONTEXT_USAGE_TIMEOUT_MS = 1_500;
 /** F06 R8: `interrupt()` trước, quá ~3 s thì `close()`. */
 export const STOP_GRACE_MS = 3_000;
 
@@ -166,11 +166,18 @@ export function claudeAuthStatus(env: Readonly<Record<string, string | undefined
   return { state: 'missing' };
 }
 
-/** Token đang chiếm context cuối lượt (`getContextUsage().totalTokens`); không đọc được → `undefined`. */
-async function contextTokensOf(h: ClaudeQueryHandle): Promise<number | undefined> {
+/**
+ * Token đang chiếm context cuối lượt (`getContextUsage().totalTokens`); không đọc được → `undefined`. Chạy đua với hạn
+ * chờ và với tín hiệu dừng: control request có thể không bao giờ được trả lời khi SDK đã đóng stdin (review #194), nên
+ * lời chờ này không được giữ lượt quá `CONTEXT_USAGE_TIMEOUT_MS` hay sau khi người dùng bấm Dừng.
+ */
+async function contextTokensOf(h: ClaudeQueryHandle, ctl: TurnControl): Promise<number | undefined> {
   if (!h.getContextUsage) return undefined;
   try {
-    const u = await withTimeout(h.getContextUsage({ detail: 'summary' }), CONTEXT_USAGE_TIMEOUT_MS);
+    const call = h.getContextUsage({ detail: 'summary' });
+    call.catch(() => undefined); // thua cuộc đua mà bị reject sau đó: không thành unhandled rejection
+    const stopped = ctl.stopped.then(() => Promise.reject(new Error('stopped')));
+    const u = await withTimeout(Promise.race([call, stopped]), CONTEXT_USAGE_TIMEOUT_MS);
     return Number.isFinite(u.totalTokens) && u.totalTokens >= 0 ? Math.round(u.totalTokens) : undefined;
   } catch {
     return undefined;
@@ -200,6 +207,8 @@ async function* runClaude(
     closeTimer.unref?.();
   });
   let failure: string | undefined;
+  // Đã có `result` thành công trước khi bị dừng → lượt xong, vẫn phát `done` dù dừng tới trong lúc chờ context.
+  let doneBeforeStop = false;
   try {
     if (!ctl.reason()) {
       const options = buildClaudeOptions(input, {
@@ -220,7 +229,8 @@ async function* runClaude(
         if (st.terminal) break;
       }
       if (st.terminal?.type === 'done' && !ctl.reason()) {
-        const contextTokens = await contextTokensOf(handle);
+        doneBeforeStop = true;
+        const contextTokens = await contextTokensOf(handle, ctl);
         if (contextTokens !== undefined) st.terminal = { ...st.terminal, contextTokens };
       }
     }
@@ -235,7 +245,7 @@ async function* runClaude(
   }
   yield* blockedQueue.flush();
   yield* finalUsageEvents(st);
-  const why = ctl.reason();
+  const why = doneBeforeStop ? undefined : ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `claude: hết ${input.limits.timeoutMin} phút` : 'claude: aborted');
   else if (failure !== undefined) yield classified(failure, st);
   else yield st.terminal ?? classified(`claude: lượt kết thúc mà không có result${stderr ? `\n${stderr.trim()}` : ''}`, st);

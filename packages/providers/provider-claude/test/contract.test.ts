@@ -7,6 +7,7 @@ import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude
 import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { claudeAuthStatus, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
+import { CONTEXT_USAGE_TIMEOUT_MS } from '../src/provider.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -160,6 +161,22 @@ describe('provider-claude — riêng', () => {
     expect(failing.events.at(-1)).not.toHaveProperty('contextTokens');
     const r = await runTurn(claude(loadFixture('abort', CWD), { hang: true, contextUsage: 1 }).provider, harness.input(), { abortAfterMs: 50 });
     expect(r.events.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
+  });
+
+  it('context cuối lượt: getContextUsage không bao giờ trả lời → lượt không treo quá hạn chờ; bấm Dừng lúc chờ → done ngay', async () => {
+    const never = () => claude(loadFixture('basic', CWD), { contextUsage: 'never' }).provider;
+    let t0 = Date.now();
+    const slow = await runTurn(never(), harness.input());
+    expect(slow.events.at(-1)).toMatchObject({ type: 'done' });
+    expect(slow.events.at(-1)).not.toHaveProperty('contextTokens');
+    expect(Date.now() - t0).toBeLessThan(CONTEXT_USAGE_TIMEOUT_MS + 1_000);
+    expect(CONTEXT_USAGE_TIMEOUT_MS).toBeLessThanOrEqual(2_000);
+    // Dừng 50 ms sau khi bắt đầu (fixture `basic` đã có result) → kết thúc ngay, vẫn là `done` vì lượt đã xong.
+    t0 = Date.now();
+    const stopped = await runTurn(never(), harness.input(), { abortAfterMs: 50 });
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(stopped.events.at(-1)).toMatchObject({ type: 'done' });
+    expect(stopped.events.at(-1)).not.toHaveProperty('contextTokens');
   });
 
   it('usage: message.id lặp chỉ tính một lần, lấy usage mới nhất; không có result vẫn phát usage', async () => {

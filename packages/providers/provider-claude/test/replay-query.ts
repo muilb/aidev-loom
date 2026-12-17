@@ -31,8 +31,11 @@ export interface ReplayOptions {
   models?: SdkModelInfo[];
   /** Gọi hook PreToolUse của provider cho từng tool_use (giả lập Claude Code gọi hook). */
   runHooks?: boolean;
-  /** `getContextUsage().totalTokens` cuối lượt; `Error` = lời gọi lỗi; vắng = handle không có `getContextUsage` (fixture cũ). */
-  contextUsage?: number | Error;
+  /**
+   * `getContextUsage().totalTokens` cuối lượt; `Error` = lời gọi lỗi; `'never'` = lời gọi không bao giờ được trả lời
+   * (stdin đã đóng); vắng = handle không có `getContextUsage` (fixture cũ).
+   */
+  contextUsage?: number | Error | 'never';
 }
 
 export function replayQuery(messages: readonly SDKMessage[], ro: ReplayOptions = {}): ReplaySpy {
@@ -68,6 +71,7 @@ export function replayQuery(messages: readonly SDKMessage[], ro: ReplayOptions =
         : {
             getContextUsage: () => {
               const u = ro.contextUsage;
+              if (u === 'never') return new Promise<never>(() => undefined);
               // Như S1: `maxTokens` / `percentage` đổi trong phiên — provider không được dùng.
               return u instanceof Error ? Promise.reject(u) : Promise.resolve({ totalTokens: u ?? 0, maxTokens: 400_000, percentage: 99 });
             },
