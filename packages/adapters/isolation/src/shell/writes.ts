@@ -183,10 +183,20 @@ function gitWorktree(args: readonly string[], at: number, plan: ArgPlan): void {
   }
 }
 
+/**
+ * `git apply --unsafe-paths`: đích ghi nằm trong file patch (`+++ b/../../x`, đường dẫn tuyệt đối), bộ dò không đọc
+ * được, và file patch thường nằm ngay trong worktree nên `readScope: worktree` không chặn. Git nhận cờ dài viết tắt
+ * (`--uns`, `--unsafe`), nên mọi tiền tố đủ phân biệt cũng tính (`--un` còn trùng `--unidiff-zero`).
+ */
+function unsafeApply(args: readonly string[], sub: number): boolean {
+  return args.slice(sub + 1).some((a) => a.length >= 5 && '--unsafe-paths'.startsWith(a));
+}
+
 /** Lệnh con của git ghi ngoài cây làm việc. */
 export function gitWrites(args: readonly string[], sub: number, plan: ArgPlan): void {
   const s = args[sub];
-  if (s === 'config') gitConfig(args, sub, plan);
+  if (s === 'apply' && unsafeApply(args, sub)) plan.opaque = 'git apply --unsafe-paths ghi theo đường dẫn trong file patch';
+  else if (s === 'config') gitConfig(args, sub, plan);
   else if (s === 'worktree') gitWorktree(args, sub, plan);
   else if (s === 'archive' || s === 'format-patch') {
     // `-o X` (dạng `--output` / `--output-directory` do cờ chung lo).
