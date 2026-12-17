@@ -352,6 +352,9 @@ importers:
       '@aidev/adapter-isolation':
         specifier: workspace:*
         version: link:../adapters/isolation
+      '@aidev/adapter-process':
+        specifier: workspace:*
+        version: link:../adapters/process
       '@aidev/adapter-store':
         specifier: workspace:*
         version: link:../adapters/store
