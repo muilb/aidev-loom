@@ -149,4 +149,15 @@ describe('service-project — nối project.config của service-config (T-12-17
     await env.call('project.remove', { projectId: a.id });
     await expect(env.call('project.config', { projectId: a.id })).rejects.toMatchObject({ error: { code: 'not_found' } });
   });
+
+  it('bản nhóm và bản local cùng khai requires nhiều bộ ||: chuỗi range vẫn trong giới hạn 130 của contracts, project.config mở được', async () => {
+    const { repo, cfg } = setup('2.1.0');
+    repo.fetchOk = false;
+    const a = (await env.call('project.register', { path: A })).project;
+    const range = '1.2.3 - 2.3.4 || 3.0.0 - 4.0.0 || 5.0.0 - 6.0.0';
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', requires: range });
+    cfg.set(A, 'main', 'b'.repeat(40), { schema: 'aidev/project@1', requires: range });
+    const out = await env.call('project.config', { projectId: a.id });
+    expect(out.teamConstraints.requires).toEqual({ range: `${range}; ${range}`, satisfied: true });
+  });
 });

@@ -5,7 +5,7 @@ import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
-import { createProjectStore, type ProjectRow, toProject, withBaseBranch } from './store.ts';
+import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
@@ -122,7 +122,7 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
       appVersion: deps.appVersion,
       project: (id) => {
         const row = store.getActive(id);
-        return row && { path: row.path, remote: row.meta.remote, baseBranch: row.meta.baseBranch, lastFetchAt: row.meta.lastFetchAt };
+        return row && teamRefOf(row);
       },
     });
   }

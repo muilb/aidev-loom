@@ -64,13 +64,20 @@ function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], p
  * `||` của hai bên, để đọc theo semver vẫn đúng nghĩa); một bản → bản đó.
  * File của một bên có major lạ → không biết `requires` của nó → coi như không thoả (cờ `requiresUpdate`, AC-12-27).
  */
-/** AND của các dải theo cú pháp semver: `(a1 || a2)` và `(b1 || b2)` → `a1 b1 || a1 b2 || a2 b1 || a2 b2`. */
+/** Giới hạn `requires.range` của contracts (`TeamConstraintsSchema`): đủ cho hai dải 64 ký tự nối bằng `"; "`. */
+const RANGE_MAX = 130;
+
+/**
+ * AND của các dải theo cú pháp semver: `(a1 || a2)` và `(b1 || b2)` → `a1 b1 || a1 b2 || a2 b1 || a2 b2`. Chuỗi nhân ra
+ * dài quá giới hạn của contracts → ghi hai dải cách nhau bởi `"; "` (không phải cú pháp semver, đọc là "phải thoả cả hai").
+ */
 function bothRanges(ranges: string[]): string {
   const sets = ranges.reduce<string[]>((acc, r) => {
     const parts = r.split('||').map((s) => s.trim());
     return acc.flatMap((a) => parts.map((p) => (a === '' ? p : `${a} ${p}`)));
   }, ['']);
-  return sets.join(' || ');
+  const product = sets.join(' || ');
+  return product.length <= RANGE_MAX ? product : ranges.map((r) => r.trim()).join('; ');
 }
 
 function requiresOf(team: ProjectYaml | null, local: ProjectYaml | null, appVersion: string | undefined): Pick<TeamConstraints, 'requires' | 'source'> {
