@@ -17,6 +17,28 @@ const slugPart = (max: number) => z.string().regex(new RegExp(`^[a-z0-9](?:[a-z0
 /** Namespace của dev (R1): đã slug hoá, ≤ 20 ký tự. */
 export const BranchUserSchema = slugPart(BRANCH_LIMITS.user);
 
+/**
+ * Slug hoá theo R1 (dùng chung cho `slug` tiêu đề, namespace `<user>` và gợi ý ở F12 R3c): bỏ dấu tiếng Việt
+ * (`đ` → `d`), chữ thường, ký tự ngoài `[a-z0-9]` thành `-`, gộp `-` liền nhau, bỏ `-` ở hai đầu, cắt ≤ `max` ký tự.
+ * Không còn ký tự nào (ví dụ toàn tiếng Nhật) → chuỗi rỗng; người gọi chọn giá trị thay thế.
+ */
+export function slugify(text: string, max: number): string {
+  const s = text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return s.slice(0, Math.max(0, max)).replace(/-+$/, '');
+}
+
+/** Gợi ý namespace `<user>` từ chuỗi người dùng nhập (AC-12-32: `Lê Bá Mùi` → `le-ba-mui`); null = không gợi ý được. */
+export function suggestNamespace(text: string): string | null {
+  const s = slugify(text, BRANCH_LIMITS.user);
+  return s === '' ? null : s;
+}
+
 /** Branch của session: `aidev/<user>/<seq>-<slug>` với hậu tố chống trùng `-2`, `-3`… (R1). */
 export const AIDEV_BRANCH_RE = /^aidev\/([a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?)\/([1-9][0-9]*)-([a-z0-9-]{1,60})$/;
 export const AidevBranchSchema = z.string().regex(AIDEV_BRANCH_RE);
