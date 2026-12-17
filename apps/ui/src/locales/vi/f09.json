@@ -1,0 +1,49 @@
+{
+  "card": {
+    "label": "Cần bạn · {{title}}",
+    "waiting": "chờ {{count}} phút",
+    "diff": "Thay đổi: {{files}} file (+{{added}} −{{deleted}})",
+    "checks": "Kiểm tra:",
+    "checksNone": "Kiểm tra: chưa có kết quả",
+    "checkPassed": "đạt",
+    "checkFailed": "không đạt",
+    "loadFailed": "Không tải được dữ liệu ({{code}}).",
+    "viewPlan": "Xem plan",
+    "viewDiff": "Xem diff",
+    "viewChecks": "Xem kiểm tra",
+    "jevDrift": "Jev: Có thể vượt phạm vi task ({{p}})",
+    "jevInScope": "Jev: Đúng phạm vi ({{p}})",
+    "base": "Base đã tiến {{count}} commit",
+    "conflicts": "xung đột: {{files}}",
+    "moreFiles": "và {{count}} file khác"
+  },
+  "policy": {
+    "caption": "Vi phạm policy",
+    "rule": "Quy tắc",
+    "file": "File",
+    "detail": "Chi tiết",
+    "openDiff": "Mở diff của {{file}}",
+    "heuristic": "có thể sai"
+  },
+  "decide": {
+    "comment": "Nhận xét",
+    "reason": "Lý do override (ít nhất {{min}} ký tự)",
+    "approve": "Duyệt",
+    "request_changes": "Yêu cầu sửa",
+    "reject": "Từ chối",
+    "override": "Override",
+    "withKey": "{{label}} ({{key}})",
+    "required": "Cần nhận xét cho lựa chọn này.",
+    "reasonTooShort": "Lý do cần ít nhất {{min}} ký tự.",
+    "conflict": "Việc này đã có quyết định ở nơi khác.",
+    "failed": "Không gửi được quyết định ({{code}}).",
+    "keysHint": "Phím A / C / R dùng được khi thẻ đang được chọn."
+  },
+  "decided": {
+    "approve": "Đã duyệt",
+    "request_changes": "Đã yêu cầu sửa",
+    "reject": "Đã từ chối",
+    "override": "Đã override",
+    "comment": "Nhận xét: {{comment}}"
+  }
+}
