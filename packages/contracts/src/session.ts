@@ -66,11 +66,12 @@ export type TransitionFrom = SessionState | null;
 
 /**
  * Bảng chuyển 02 §2.2 — TOÀN BỘ chuyển hợp lệ (INV-01). Khoá `new` = dòng "(mới)".
- * `failed → queued` chỉ hợp lệ khi `resumable` (kiểm trong `assertTransition`).
+ * `failed → queued` chỉ hợp lệ khi `resumable`; `queued → paused` chỉ khi thoát app (`pauseReason: 'app_quit'`, F16 R18) —
+ * cả hai kiểm trong `assertTransition`.
  */
 export const SESSION_TRANSITIONS: Readonly<Record<SessionState | 'new', readonly SessionState[]>> = {
   new: ['queued'],
-  queued: ['running', 'failed', 'cancelled'],
+  queued: ['running', 'paused', 'failed', 'cancelled'],
   running: ['waiting', 'paused', 'succeeded', 'failed', 'cancelled'],
   waiting: ['queued', 'failed', 'cancelled'],
   paused: ['queued', 'cancelled'],
@@ -84,6 +85,8 @@ export interface TransitionContext {
   resumable?: boolean;
   /** Bắt buộc khi tới `waiting`; cấm ở state khác. */
   waitingFor?: WaitingFor;
+  /** Lý do dừng (cột `sessions.pause_reason`); `queued → paused` chỉ hợp lệ với `app_quit` (F16 R18, F03 R1). */
+  pauseReason?: 'user' | 'app_quit';
 }
 
 /** Chuyển không hợp lệ. Engine API trả mã `conflict` (02 §13; F03 AC-03-06). */
@@ -108,12 +111,16 @@ export function isListedTransition(from: TransitionFrom, to: SessionState): bool
  * Hàm duy nhất kiểm chuyển trạng thái session (INV-01). Ném `TransitionError` (mã `conflict`) khi:
  * - cặp (from, to) không có trong bảng 02 §2.2;
  * - `failed → queued` mà session không `resumable`;
+ * - `queued → paused` mà không phải thoát app (`pauseReason` khác `app_quit`);
  * - tới `waiting` mà thiếu `waitingFor`, hoặc có `waitingFor` khi tới state khác.
  */
 export function assertTransition(from: TransitionFrom, to: SessionState, ctx: TransitionContext = {}): void {
   if (!isListedTransition(from, to)) throw new TransitionError(from, to, 'không có trong bảng 02 §2.2');
   if (from === 'failed' && to === 'queued' && ctx.resumable !== true) {
     throw new TransitionError(from, to, 'session không resumable');
+  }
+  if (from === 'queued' && to === 'paused' && ctx.pauseReason !== 'app_quit') {
+    throw new TransitionError(from, to, 'chỉ khi thoát app (F16 R18)');
   }
   if (to === 'waiting' && ctx.waitingFor === undefined) throw new TransitionError(from, to, 'thiếu waitingFor');
   if (to !== 'waiting' && ctx.waitingFor !== undefined) throw new TransitionError(from, to, 'waitingFor chỉ dùng cho waiting');
