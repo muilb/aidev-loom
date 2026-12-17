@@ -41,9 +41,7 @@ export const SESSION_FINDINGS_PAGE_MAX = 500;
  * `firstSeenIteration` / `lastSeenIteration` = `iteration` của `first_seen_run` / `last_seen_run`.
  * `markedProbability`: xác suất Jev khi `marked_resolved` ("marked_resolved (Jev 0.91)", F03 R13), còn lại null.
  * `note`: lý do người ghi khi `dismissed` (`resolution_note`), còn lại null. `mergedInto`: chỉ khi `merged_into`.
- * Ba trường này chỉ được có giá trị ở đúng trạng thái của mình (kiểm trong schema). `mergedInto` bắt buộc khi `merged_into`;
- * `markedProbability` / `note` có thể null ngay cả ở trạng thái của mình (không có bản ghi `decisions`, dòng cũ thiếu
- * `resolution_note`) để một dòng thiếu không làm hỏng cả trang. Vòng thấy đầu không sau vòng thấy cuối.
+ * Ba trường này đi đúng cặp với trạng thái (kiểm trong schema), và vòng thấy đầu không sau vòng thấy cuối.
  */
 export const FindingViewSchema = z.strictObject({
   id: IdSchema,
@@ -60,14 +58,13 @@ export const FindingViewSchema = z.strictObject({
   mergedInto: IdSchema.nullable(),
   updatedAt: TimestampSchema,
 }).superRefine((f, ctx) => {
-  const fields = [
-    ['markedProbability', f.state === 'marked_resolved', f.markedProbability !== null, false],
-    ['note', f.state === 'dismissed', f.note !== null, false],
-    ['mergedInto', f.state === 'merged_into', f.mergedInto !== null, true],
+  const pairs = [
+    ['markedProbability', f.state === 'marked_resolved', f.markedProbability !== null],
+    ['note', f.state === 'dismissed', f.note !== null],
+    ['mergedInto', f.state === 'merged_into', f.mergedInto !== null],
   ] as const;
-  for (const [path, ownState, present, required] of fields) {
-    if (present && !ownState) ctx.addIssue({ code: 'custom', message: 'not_allowed_for_state', path: [path] });
-    if (required && ownState && !present) ctx.addIssue({ code: 'custom', message: 'required_for_state', path: [path] });
+  for (const [path, needed, present] of pairs) {
+    if (needed !== present) ctx.addIssue({ code: 'custom', message: needed ? 'required_for_state' : 'not_allowed_for_state', path: [path] });
   }
   if (f.firstSeenIteration > f.lastSeenIteration) ctx.addIssue({ code: 'custom', message: 'first_after_last', path: ['firstSeenIteration'] });
 });
