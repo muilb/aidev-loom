@@ -12,7 +12,7 @@ import { createAgentGateway } from './agent-gateway.ts';
 import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
-import { chatState, finishStepRun, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
+import { chatState, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
 
@@ -62,7 +62,8 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
   const { services, rt } = d;
   const chat = step.loop === 'input' ? chatState(sr) : null;
   const project = row.projectId ? (rt.projects.get(row.projectId) ?? null) : null;
-  const feedback = sr.cause === 'goto' ? rt.findings?.feedback(sr.id) : undefined;
+  const origin = rt.findings ? gotoOrigin(services.db, sr) : null;
+  const feedback = origin ? rt.findings?.feedback(origin) : undefined;
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),

@@ -69,6 +69,23 @@ describe('runner — feedback từ finding (T-06-12)', () => {
     ]);
   });
 
+  it('INV-18: bước đích sau goto trượt rồi resume → step run resume vẫn nhận feedback của lần goto', async () => {
+    const log: string[] = [];
+    const seen: StepContext[] = [];
+    const results: Record<string, StepResult[]> = {
+      code: [{ status: 'passed', output: {} }, { status: 'failed', reason: 'budget_exceeded', findings: [] }],
+      review: [{ status: 'failed', reason: 'step_failed', findings: [f] }],
+    };
+    const id = await run(loop('findings'), results, seen, fakePort(log));
+    expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'budget_exceeded', resumable: 1 });
+    await h?.call('session.resume', { sessionId: id });
+    await h?.settle();
+    expect(h?.row(id).state).toBe('succeeded');
+    expect(seen.map((c) => [c.step.id, c.cause, c.feedback ?? null])).toEqual([
+      ['code', 'start', null], ['review', 'start', null], ['code', 'goto', [stored]], ['code', 'resume', [stored]], ['review', 'start', null],
+    ]);
+  });
+
   it('feedback: none → không ghi step_run_feedback, bước đích không có ctx.feedback', async () => {
     const log: string[] = [];
     const seen: StepContext[] = [];

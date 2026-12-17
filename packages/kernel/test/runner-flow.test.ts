@@ -208,7 +208,9 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     'bước không chạy đủ phạm vi (%s) → finding scope partial, không xét resolved (02 §10.3)',
     async (reason) => {
       const scopes: string[] = [];
-      const port: FindingsPort = { applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok') };
+      const port: FindingsPort = {
+        applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok'), selectFeedback: () => () => 'ok', feedback: () => [],
+      };
       await run(workflow([{ id: 'code', uses: 'test.script' }, { id: 'test', uses: 'test.script', on_fail: 'continue' }]), {
         results: { test: [failed(reason)] }, findings: port,
       });

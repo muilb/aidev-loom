@@ -86,3 +86,23 @@ export function finishStepRun(
     payload: { stepRunId: row.id, stepId: row.stepId, state, ...(o.reason ? { reason: o.reason } : {}) },
   });
 }
+
+/**
+ * Step run `goto` mà `sr` nối tiếp qua chuỗi `resume` / `retry_transient` (cùng bước, cùng iteration). Step run chạy lại
+ * sau khởi động lại hay sau lỗi tạm vẫn nhận feedback của lần goto (02 §3.7, INV-18). Không có → null.
+ */
+export function gotoOrigin(db: Db, sr: StepRunRow): string | null {
+  let id = sr.id;
+  let cause = sr.cause;
+  for (let depth = 0; depth < 1000; depth++) {
+    if (cause === 'goto') return id;
+    if (cause !== 'resume' && cause !== 'retry_transient') return null;
+    const up = db.prepare(
+      'SELECT p.id AS id, p.cause AS cause FROM step_runs c JOIN step_runs p ON p.id = c.cause_step_run_id WHERE c.id = ?',
+    ).get<{ id: string; cause: StepRunCause | null }>(id);
+    if (!up) return null;
+    id = up.id;
+    cause = up.cause;
+  }
+  return null;
+}

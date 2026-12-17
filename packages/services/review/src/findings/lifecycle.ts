@@ -13,9 +13,14 @@ interface Row {
 const LIVE = ['open', 'reopened', 'marked_resolved'] as const;
 const REOPEN = new Set(['resolved', 'marked_resolved']);
 
-/** Finding báo lại có `id` (ref, F07 R2) → dùng nếu thuộc session; không thì tìm theo fingerprint. */
+/**
+ * Finding báo lại có `id` (ref, F07 R2) → dùng nếu thuộc session và chưa ở trạng thái cuối; ref trỏ tới finding
+ * `dismissed` / `merged_into` thì bỏ ref, tìm theo fingerprint (AC-07-20).
+ */
 function existing(db: Db, sessionId: string, f: Finding, fp: string): Row | undefined {
-  const byId = f.id ? db.prepare('SELECT id, state FROM findings WHERE id = ? AND session_id = ?').get<Row>(f.id, sessionId) : undefined;
+  const byId = f.id
+    ? db.prepare("SELECT id, state FROM findings WHERE id = ? AND session_id = ? AND state NOT IN ('dismissed', 'merged_into')").get<Row>(f.id, sessionId)
+    : undefined;
   return byId ?? db.prepare('SELECT id, state FROM findings WHERE session_id = ? AND fingerprint = ?').get<Row>(sessionId, fp);
 }
 

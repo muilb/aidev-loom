@@ -106,6 +106,19 @@ describe('service-review — vòng đời finding (T-06-12)', () => {
     expect(rows()).toHaveLength(2);
   });
 
+  it('AC-07-20: ref trỏ tới finding dismissed / merged_into → bỏ ref, xử lý theo fingerprint (vấn đề mới thành finding open)', () => {
+    report('review', [a, b]);
+    const [ida, idb] = rows().map((r) => r.id);
+    db.prepare("UPDATE findings SET state = 'dismissed' WHERE id = ?").run(ida);
+    db.prepare("UPDATE findings SET state = 'merged_into' WHERE id = ?").run(idb);
+    report('review', [{ ...a, id: ida, message: 'lỗi khác hẳn ở hàm parse' }, { ...b, id: idb, message: 'vấn đề mới ở b' }]);
+    expect(states()).toEqual([
+      ['Thiếu kiểm null ở dòng 10', 'dismissed'], ['tên biến khó hiểu', 'merged_into'],
+      ['lỗi khác hẳn ở hàm parse', 'open'], ['vấn đề mới ở b', 'open'],
+    ]);
+    expect(occ(ida ?? '')).toBe(1);
+  });
+
   it('cùng finding báo hai lần trong một lần chạy → một occurrence', () => {
     report('review', [a, { ...a, line: 99 }]);
     expect(occ(rows()[0]?.id ?? '')).toBe(1);
