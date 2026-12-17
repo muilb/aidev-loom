@@ -2,14 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GitConfigChangedError, isRiskyConfigKey, safetyConfig, type GitConfigSnapshot } from '../src/index.ts';
+import { GitConfigChangedError, isRiskyConfigKey, isSecretConfigKey, safetyConfig, type EnforceGitConfigRequest, type GitConfigSnapshot } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
 let n = 0;
 
 /** Repo của dev và worktree session tạo bằng `addWorktree` (giữ `gitDir`), rồi chụp cấu hình như engine. */
-async function session(opts: { files?: Record<string, string>; globalFiles?: string[]; before?: (repo: string) => Promise<void> } = {}): Promise<{ repo: string; wt: string; gitDir: string; snap: GitConfigSnapshot; common: string }> {
+async function session(opts: { files?: Record<string, string>; globalFiles?: string[]; before?: (repo: string) => Promise<void> } = {}): Promise<{ repo: string; wt: string; gitDir: string; snap: GitConfigSnapshot; req: EnforceGitConfigRequest; common: string }> {
   const root = tmp('cfg guard ');
   const repo = path.join(root, 'repo dev');
   await initRepo(git, repo, { 'a.ts': 'a\n', ...(opts.files ?? {}) });
@@ -18,7 +18,7 @@ async function session(opts: { files?: Record<string, string>; globalFiles?: str
   const wt = path.join(root, 'worktree phiên');
   const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: `aidev/s6/cfg-${++n}`, startSha: base });
   const snap = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: opts.globalFiles ?? [] });
-  return { repo, wt, gitDir, snap, common: path.join(repo, '.git', 'config') };
+  return { repo, wt, gitDir, snap, req: { snapshot: snap, gitDir }, common: path.join(repo, '.git', 'config') };
 }
 
 /** Script đánh dấu: ghi file khi được chạy; làm filter `clean` thì chép stdin ra stdout. */
@@ -38,8 +38,8 @@ async function agentPlantsFilter(wt: string): Promise<string> {
   return m.marker;
 }
 
-async function enforceError(snap: GitConfigSnapshot): Promise<GitConfigChangedError> {
-  const err = await ws.enforceConfig(snap).catch((e: unknown) => e);
+async function enforceError(req: EnforceGitConfigRequest): Promise<GitConfigChangedError> {
+  const err = await ws.enforceConfig(req).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(GitConfigChangedError);
   return err as GitConfigChangedError;
 }
@@ -59,58 +59,105 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
   });
 
   it('agent đặt filter.x.clean bằng `git config` trong worktree → dừng bước, khôi phục, filter không chạy', async () => {
-    const { wt, snap, common } = await session();
+    const { wt, req, common } = await session();
     const file = await agentPlantsFilter(wt);
-    const err = await enforceError(snap);
+    const err = await enforceError(req);
     expect(err.code).toBe('git_config_changed');
     expect(err.restored).toBe(true);
-    expect(err.changes).toContainEqual({ file: real(common), key: 'filter.x.clean' });
+    expect(err.changes).toContainEqual({ file: real(common), scope: 'repo', key: 'filter.x.clean' });
     expect(has(common, 'filter "x"')).toBe(false);
     await git.run(wt, ['add', '-A']);
     expect(fs.existsSync(file)).toBe(false);
-    await ws.enforceConfig(snap);
+    await ws.enforceConfig(req);
   });
 
-  it('khoá nguy hiểm dev đã có (credential.helper) bị agent đổi → đưa về đúng giá trị cũ', async () => {
-    const { wt, snap, common } = await session({ before: (r) => git.run(r, ['config', 'credential.helper', 'store']).then(() => undefined) });
+  it('khoá thường dev đã có (core.pager) bị agent đổi → đưa về đúng giá trị cũ', async () => {
+    const { wt, req, common } = await session({ before: (r) => git.run(r, ['config', 'core.pager', 'less -R']).then(() => undefined) });
+    await git.run(wt, ['config', 'core.pager', marker().command]);
+    const err = await enforceError(req);
+    expect(err.restored).toBe(true);
+    expect(await git.out(wt, ['config', '--file', common, '--get-all', 'core.pager'])).toBe('less -R');
+  });
+
+  it('khoá bí mật (credential.helper) bị agent đổi → gỡ giá trị của agent, không đặt lại được giá trị cũ (chỉ lưu băm)', async () => {
+    const { wt, snap, req, common } = await session({ before: (r) => git.run(r, ['config', 'credential.helper', 'store']).then(() => undefined) });
+    expect(snap.files.find((f) => f.path === real(common))?.entries['credential.helper']).toEqual([{ sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
     await git.run(wt, ['config', 'credential.helper', marker().command]);
-    await enforceError(snap);
+    const err = await enforceError(req);
+    expect(err.restored).toBe(false);
+    expect(err.message).toContain('dev cần tự xem');
     // Chỉ đọc config của repo: Git for Windows còn có credential.helper=manager ở config hệ thống.
-    expect(await git.out(wt, ['config', '--file', common, '--get-all', 'credential.helper'])).toBe('store');
+    expect(has(common, 'helper')).toBe(false);
   });
 
-  it('agent trỏ remote.origin.url / pushurl sang máy lạ → dừng bước, url của dev được khôi phục', async () => {
-    const { wt, snap, common } = await session({ before: (r) => git.run(r, ['remote', 'add', 'origin', 'https://git.example.invalid/dev/repo.git']).then(() => undefined) });
+  it('agent trỏ remote.origin.url / pushurl sang máy lạ → dừng bước, gỡ url của agent; dev đặt lại url cũ', async () => {
+    const { wt, req, common } = await session({ before: (r) => git.run(r, ['remote', 'add', 'origin', 'https://git.example.invalid/dev/repo.git']).then(() => undefined) });
     await git.run(wt, ['config', 'remote.origin.url', 'https://may-la.example.invalid/x.git']);
     await git.run(wt, ['config', 'remote.origin.pushurl', 'https://may-la.example.invalid/x.git']);
     await git.run(wt, ['config', 'commit.gpgSign', 'false']);
-    const err = await enforceError(snap);
+    const err = await enforceError(req);
     expect(err.changes.map((c) => c.key).sort()).toEqual(['commit.gpgsign', 'remote.origin.pushurl', 'remote.origin.url']);
-    expect(await git.out(wt, ['config', '--file', common, '--get-all', 'remote.origin.url'])).toBe('https://git.example.invalid/dev/repo.git');
-    expect(has(common, 'pushurl')).toBe(false);
+    expect(err.restored).toBe(false);
+    expect(has(common, 'may-la')).toBe(false);
+    expect(has(common, 'gpgsign')).toBe(false);
+  });
+
+  it('ảnh chụp không chứa bí mật: giá trị và subsection URL chỉ có băm, muối khác nhau mỗi lần chụp', async () => {
+    const token = 'ghp_bimatkhongduoclo0123456789';
+    const { wt, gitDir, snap } = await session({
+      before: async (r) => {
+        await git.run(r, ['remote', 'add', 'origin', `https://u:${token}@git.example.invalid/r.git`]);
+        await git.run(r, ['config', `http.https://u:${token}@git.example.invalid/.extraHeader`, `AUTHORIZATION: bearer ${token}`]);
+      },
+    });
+    const json = JSON.stringify(snap);
+    expect(json).not.toContain(token);
+    const keys = snap.files.flatMap((f) => Object.keys(f.entries));
+    expect(keys.some((k) => /^http\.sha256:[0-9a-f]{64}\.extraheader$/.test(k))).toBe(true);
+    const again = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] });
+    expect(again.salt).not.toBe(snap.salt);
+    // Subsection URL bị đổi (cùng tên khoá cuối) vẫn bị phát hiện.
+    await git.run(wt, ['config', '--unset-all', `http.https://u:${token}@git.example.invalid/.extraHeader`]);
+    await git.run(wt, ['config', 'http.https://khac.example.invalid/.extraHeader', 'x']);
+    const err = await enforceError({ snapshot: again, gitDir });
+    expect(err.changes).toHaveLength(2);
+    expect(JSON.stringify(err.changes) + err.message).not.toContain(token);
   });
 
   it('khoá thường (user.name, branch.*) và file trong cây không làm dừng bước', async () => {
-    const { wt, snap } = await session();
+    const { wt, req } = await session();
     await git.run(wt, ['config', 'user.name', 'Agent']);
     await git.run(wt, ['config', 'branch.main.description', 'ghi chú']);
     write(wt, { 'b.ts': 'b\n' });
-    await ws.enforceConfig(snap);
+    await ws.enforceConfig(req);
   });
 
-  it('file cấu hình toàn cục và file nó include cũng được so', async () => {
+  it('config toàn cục và file nó include: bị đổi → dừng bước nhưng không khôi phục (có thể là dev sửa)', async () => {
     const dir = tmp('cfg global ');
     const global = path.join(dir, 'gitconfig');
     const inc = path.join(dir, 'thêm.inc');
     fs.writeFileSync(inc, '');
     fs.writeFileSync(global, `[include]\n\tpath = ${inc.replace(/\\/g, '/')}\n`);
-    const { snap } = await session({ globalFiles: [global] });
+    const { snap, req } = await session({ globalFiles: [global] });
+    expect(snap.files.filter((f) => f.scope === 'global').map((f) => f.path).sort()).toEqual([path.normalize(global), path.normalize(inc)].sort());
     await git.run(dir, ['config', '--file', global, 'core.sshCommand', marker().command]);
     await git.run(dir, ['config', '--file', inc, 'diff.x.textconv', marker().command]);
-    const err = await enforceError(snap);
-    expect(err.changes.map((c) => c.key).sort()).toEqual(['core.sshcommand', 'diff.x.textconv']);
-    expect(has(global, 'sshCommand')).toBe(false);
-    expect(has(inc, 'textconv')).toBe(false);
+    const err = await enforceError(req);
+    expect(err.changes.map((c) => `${c.scope} ${c.key}`).sort()).toEqual(['global core.sshcommand', 'global diff.x.textconv']);
+    expect(err.restored).toBe(false);
+    expect(err.message).toContain('toàn cục');
+    expect(has(global, 'sshCommand')).toBe(true);
+    expect(has(inc, 'textconv')).toBe(true);
+  });
+
+  it('dev đổi config toàn cục giữa hai bước: chụp lại trước bước sau thì không bị coi là agent', async () => {
+    const dir = tmp('cfg global dev ');
+    const global = path.join(dir, 'gitconfig');
+    fs.writeFileSync(global, '');
+    const { wt, gitDir } = await session({ globalFiles: [global] });
+    await git.run(dir, ['config', '--file', global, 'credential.helper', 'store']);
+    const snap = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: [global] });
+    await ws.enforceConfig({ snapshot: snap, gitDir });
   });
 
   it('config của submodule đã khởi tạo, và file config mới dưới modules/ của gitdir', async () => {
@@ -128,19 +175,36 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const snap = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] });
     await git.run(path.join(wt, 'vendor', 'lib'), ['config', 'core.pager', marker().command]);
     write(path.join(gitDir, 'modules', 'giả'), { config: '[filter "y"]\n\tsmudge = sh\n' });
-    const err = await enforceError(snap);
+    const err = await enforceError({ snapshot: snap, gitDir });
     expect(err.changes.map((c) => c.key).sort()).toEqual(['core.pager', 'filter.y.smudge']);
     expect(err.restored).toBe(true);
   });
 
-  it('config dùng chung bị ghi hỏng (git không đọc được) → báo cả file, ghi lại nội dung gốc', async () => {
-    const { wt, snap, common } = await session();
-    const orig = fs.readFileSync(common);
-    fs.writeFileSync(common, '[core\n\tfsmonitor = x\n');
-    const err = await enforceError(snap);
-    expect(err.changes).toEqual([{ file: real(common), key: '' }]);
-    expect(fs.readFileSync(common).equals(orig)).toBe(true);
-    await git.run(wt, ['status', '--porcelain']);
+  it('config dùng chung bị ghi hỏng (git không đọc được) → báo cả file, để nguyên cho dev sửa (ảnh chụp không giữ nội dung)', async () => {
+    const { req, common } = await session();
+    const bad = '[core\n\tfsmonitor = x\n';
+    fs.writeFileSync(common, bad);
+    const err = await enforceError(req);
+    expect(err.changes).toEqual([{ file: real(common), scope: 'repo', key: '' }]);
+    expect(err.restored).toBe(false);
+    expect(fs.readFileSync(common, 'utf8')).toBe(bad);
+  });
+
+  it('agent trỏ `commondir` của gitdir sang bản chép `.git` có filter → sửa lại `commondir`, dừng bước; chụp với `commondir` sai → từ chối', async () => {
+    const { repo, wt, gitDir, req } = await session();
+    const copy = path.join(tmp('cfg commondir '), 'git chép');
+    fs.cpSync(path.join(repo, '.git'), copy, { recursive: true });
+    const m = marker();
+    await git.run(copy, ['config', '--file', path.join(copy, 'config'), 'filter.x.clean', m.command]);
+    const cd = path.join(gitDir, 'commondir');
+    fs.writeFileSync(cd, `${copy}\n`);
+    await expect(ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] })).rejects.toBeInstanceOf(GitConfigChangedError);
+    const err = await enforceError(req);
+    expect(err.changes).toContainEqual({ file: cd, scope: 'repo', key: 'commondir' });
+    expect(err.restored).toBe(true);
+    expect(fs.readFileSync(cd, 'utf8')).toBe('../..\n');
+    expect(real(path.resolve(gitDir, '../..'))).toBe(real(path.join(repo, '.git')));
+    await ws.enforceConfig(req);
   });
 
   it('nhận ra khoá nguy hiểm không phân biệt hoa thường', () => {
@@ -148,9 +212,13 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
       'filter.LFS.process', 'core.sshCommand', 'gpg.ssh.program', 'credential.https://x.example.helper', 'includeIf.gitdir:~/w/.path',
       'url.https://x/.insteadOf', 'url.https://x/.pushInsteadOf', 'remote.origin.url', 'remote.origin.pushurl', 'commit.gpgSign',
       'http.sslVerify', 'http.https://x.example/.sslVerify', 'http.extraHeader', 'core.bare',
+      'uploadpack.packObjectsHook', 'init.templateDir', 'trace2.eventTarget', 'trace2.normalTarget', 'hook.lint.command',
+      'submodule.lib.url', 'submodule.lib.update',
     ];
     for (const k of risky) expect(isRiskyConfigKey(k), k).toBe(true);
-    for (const k of ['user.name', 'branch.main.remote', 'remote.origin.fetch', 'core.autocrlf']) expect(isRiskyConfigKey(k), k).toBe(false);
+    for (const k of ['user.name', 'branch.main.remote', 'remote.origin.fetch', 'core.autocrlf', 'hook.lint.event']) expect(isRiskyConfigKey(k), k).toBe(false);
+    for (const k of ['remote.origin.url', 'credential.helper', 'http.https://x/.extraHeader', 'url.https://t@x/.insteadOf', 'submodule.lib.url']) expect(isSecretConfigKey(k), k).toBe(true);
+    for (const k of ['filter.x.clean', 'core.sshCommand', 'http.sslVerify']) expect(isSecretConfigKey(k), k).toBe(false);
   });
 
   it('cấu hình thêm của engine không đè được core.hooksPath / core.fsmonitor (git lấy giá trị -c sau cùng)', () => {
