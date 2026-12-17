@@ -2,7 +2,7 @@
 // `listModels()` (có cache). Không bao giờ trả giá trị khoá (AC-12-06): chuỗi tự do của provider qua `redactSecrets`
 // và bỏ mọi giá trị của biến env khai trong `manifest.auth.envKeys`.
 import { BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY, REDACTED, redactSecrets, type ApiOutput, type AuthStatus, type ProviderStatus } from '@aidev/contracts';
-import type { KernelServices, ProviderRegistry } from '@aidev/kernel';
+import { providerTurns, type KernelServices, type ProviderRegistry } from '@aidev/kernel';
 import { createSettingsStore, providerMaxConcurrent } from '@aidev/service-settings';
 
 /**
@@ -39,7 +39,7 @@ async function safeAuth(registry: ProviderRegistry, id: string, envKeys: readonl
   }
 }
 
-/** Lượt agent đang chạy của provider = `agent_turns` chưa kết thúc. Lượt chờ (scheduler, luồng A) chưa có nguồn → 0. */
+/** Lượt agent đang chạy của provider = `agent_turns` chưa kết thúc; lượt đang chờ đọc từ hàng lượt của engine (02 §5). */
 function runningTurns(services: Pick<KernelServices, 'db'>, provider: string): number {
   return services.db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE provider = ? AND ended_at IS NULL').get<{ n: number }>(provider)?.n ?? 0;
 }
@@ -80,7 +80,7 @@ export async function providersStatus(services: AgentServices): Promise<ApiOutpu
       auth: await safeAuth(registry, manifest.id, envKeys),
       models,
       modelsError,
-      turns: { running: runningTurns(services, manifest.id), waiting: 0, maxConcurrent: providerMaxConcurrent(settings, manifest.id) },
+      turns: { running: runningTurns(services, manifest.id), waiting: providerTurns(services, manifest.id).waiting, maxConcurrent: providerMaxConcurrent(settings, manifest.id) },
       rateLimitedUntil: rl.until,
       rateLimited24h: rl.count,
     });

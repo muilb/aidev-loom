@@ -13,6 +13,8 @@ export interface SchedulerDeps {
   executorId: string;
   /** `limits.maxParallel` của Settings (F12 R8); đọc mỗi lần chọn để đổi cài đặt có hiệu lực ngay. */
   maxParallel(): number;
+  /** Lượt agent theo provider cho topic `slots` (02 §5, F16 R7); vắng = rỗng. */
+  providers?(): SlotsTopicEvent['providers'];
   /** Session vừa được cấp slot (`running`): runner bắt đầu chạy. Không chờ. */
   start(sessionId: string): void;
   /** Lên lịch `tick` (mặc định `setImmediate`); test truyền hàm chạy đồng bộ. */
@@ -99,7 +101,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   }
 
   function slots(): SlotsTopicEvent {
-    return { type: 'slots', running: running(), maxParallel: max(), queued: queuedCount(), providers: [] };
+    return { type: 'slots', running: running(), maxParallel: max(), queued: queuedCount(), providers: deps.providers?.() ?? [] };
   }
 
   function tick(): string[] {

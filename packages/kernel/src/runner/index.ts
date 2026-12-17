@@ -17,6 +17,7 @@ export type { ResolvedRole, Snapshot } from './snapshot.ts';
 export { chatState, EMPTY_CHAT, latestStepRun } from './step-runs.ts';
 export type { ChatState, StepRunRow } from './step-runs.ts';
 export { stepRegistry } from './step-type.ts';
+export { createTurnQueue, providerTurns, type TurnQueue, type TurnWaiter } from './turn-queue.ts';
 export type {
   AgentGateway, AgentTurnRequest, AgentTurnResult, ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome,
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,

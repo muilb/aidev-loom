@@ -7,6 +7,7 @@ import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requir
 import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
 import { createRunner, type Runner } from './runner.ts';
 import { chatState, latestStepRun } from './step-runs.ts';
+import { providerLimit, rateLimitedUntil, turnQueueOf } from './turn-queue.ts';
 
 export interface SessionEngine {
   readonly rt: KernelRuntime;
@@ -36,8 +37,12 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
   // Tick hoãn (lần đầu + sau event) bị bỏ khi engine đã đóng: DB có thể đã đóng ngay sau `onClose`.
   let closed = false;
   const defer = (fn: () => void) => void setImmediate(() => closed || fn());
+  const turns = turnQueueOf(rt, () => defer(() => publish('slots', [scheduler.slots()])));
   const scheduler: Scheduler = createScheduler({
     services, publish, executorId: rt.executorId, maxParallel: () => rt.settings.maxParallel(), start: (id) => runner.start(id), defer,
+    providers: () => rt.providers.manifests().slice(0, 50).map((m) => ({
+      provider: m.id, ...turns.stats(m.id), max: providerLimit(rt, m.id), rateLimitedUntil: rateLimitedUntil(services, m.id),
+    })),
   });
   const extras = (id: string, stepId: string | null) => {
     const agent = currentAgent(services, id, stepId);
