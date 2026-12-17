@@ -1,6 +1,7 @@
 // @aidev/service-views — read model UI (ADR-013 §2): cây session (`session.tree / rename / pin / archive`), `chat.list`,
 // dải bước `session.steps` (F03 R2), tab Thay đổi `session.diff` (F03 R5), dòng
-// Memory `session.memoryUsage` (F03 R14) và màn Audit `audit.list` + `auditEventQuery` cho `service-audit` (F13 R5).
+// Memory `session.memoryUsage` (F03 R14), màn Audit `audit.list` + `auditEventQuery` cho `service-audit` (F13 R5) và phần
+// `agent_turns` của báo cáo usage `usageTurns` (F13 R7).
 // Chỉ query và ba cột hiển thị (`title`, `pinned`, `archived`); trạng thái / event miền do lõi ghi.
 import type { KernelRouter } from '@aidev/kernel';
 import { listChats } from './chat-list.ts';
@@ -13,6 +14,7 @@ export type { DiffFile, DiffPort, DiffViewDeps, DiffWorktree, FileDiff, GlobComp
 export { registerMemoryUsageViewHandlers, sessionMemoryUsage } from './memory-usage.ts';
 export { registerStepsViewHandlers, sessionSteps } from './steps.ts';
 export { encodeCursor, matchesFilter, normalizeText, registerTreeViewHandlers, sessionTree } from './tree.ts';
+export { USAGE_ROWS_MAX, usageTurns } from './usage-report.ts';
 export type { SessionPort, TreeViewDeps } from './tree.ts';
 
 /** Đăng ký query `chat.list` (F04 R8): chỉ cần DB, không cần runtime. `chat.setAgent` / `project.files` ở lõi (`registerChatHandlers`). */
