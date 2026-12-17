@@ -34,9 +34,12 @@ describe('adapters/git — base status (F10 R5b)', () => {
     const req = { worktree: s2.wt, baseRef: 'origin/main', baseSha: r.base, sha: s2.sha };
 
     expect(await ws.baseStatus(req)).toBeNull(); // base chưa đổi
-    // "Merge" PR của session 1 từ nơi khác: đẩy thẳng tới URL remote nên refs/remotes/origin/main của repo không đổi,
+    // "Merge" PR của session 1 từ một bản clone khác: refs/remotes/origin/main của repo không đổi,
     // chỉ một lần fetch thật mới thấy base tiến.
-    await git.run(r.repo, ['push', '-q', r.remote, `${s1.sha}:refs/heads/main`]);
+    const other = path.join(r.root, 'bản nhóm');
+    await git.run(r.root, ['clone', '-q', r.remote, other]);
+    await git.run(other, ['fetch', '-q', r.repo, 'aidev/dev/s1']);
+    await git.run(other, ['push', '-q', 'origin', 'FETCH_HEAD:refs/heads/main']);
     expect(await git.out(r.repo, ['rev-parse', 'refs/remotes/origin/main'])).toBe(r.base);
 
     now += 1_000; // trong cửa sổ gộp 60 s → dùng lại lần fetch trước, chưa thấy base tiến
