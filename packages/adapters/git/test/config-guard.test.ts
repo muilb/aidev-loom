@@ -238,7 +238,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     await git.run(repo, ['commit', '-q', '-m', 'add submodule']);
     const base = await git.out(repo, ['rev-parse', 'HEAD']);
     const wt = path.join(root, 'worktree phiên');
-    const branch = 'aidev/s6/cfg-push-sub';
+    const branch = 'aidev/s6/7-cfg-push-sub';
     const { gitDir } = await ws.addWorktree({ repo, path: wt, branch, startSha: base, submodules: true });
     // Agent: commit trên một branch của submodule, bật push.recurseSubmodules ở config repo.
     const subDir = path.join(wt, 'vendor', 'lib');
@@ -247,7 +247,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     await git.run(subDir, ['-c', 'user.name=Agent', '-c', 'user.email=agent@example.invalid', 'commit', '-q', '-am', 'agent']);
     await git.run(wt, ['config', 'push.recurseSubmodules', 'on-demand']);
     const sha = (await ws.commitAll({ worktree: wt, message: 'bump', gitDir })).sha ?? '';
-    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch, lfs: false });
+    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch, user: 's6', lfs: false });
     expect(await git.out(remote, ['rev-parse', `refs/heads/${branch}`])).toBe(sha);
     expect(await git.out(libRemote, ['for-each-ref', '--format=%(refname)'])).toBe('refs/heads/main');
   });
