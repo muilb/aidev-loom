@@ -10,7 +10,7 @@ import { createFakeEngine } from '../src/dev/fake-engine.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } from '../src/dialogs/new-session/fake.ts';
 import { NewSessionDialog } from '../src/dialogs/new-session/index.ts';
 import { visibleParamErrors } from '../src/dialogs/new-session/NewSessionDialog.tsx';
-import { initialParams, paramErrorKey } from '../src/dialogs/new-session/params.tsx';
+import { currentParams, initialParams, paramErrorKey } from '../src/dialogs/new-session/params.tsx';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
@@ -120,6 +120,21 @@ describe('form tham số (F02 R4, T-02-08)', () => {
     expect(env.creates()[0]?.input).toMatchObject({ workflowId: 'triage', params: { area: 'engine', tags: ['bug'], urgent: false } });
   });
 
+  it('đổi project, cùng id workflow nhưng khai báo khác → bỏ giá trị của tham số không còn khai báo, vẫn bắt đầu được', async () => {
+    const env = await openWith('fix-ticket');
+    // Ở project web-shop, `fix-ticket` (ghi đè) không có `ticket` và `items`.
+    const { ticket: _t, items: _i, ...rest } = FAKE_FIX_TICKET_WORKFLOW.params;
+    const shop: WorkflowSummary = { ...FAKE_FIX_TICKET_WORKFLOW, params: rest };
+    env.engine.handle('workflow.list', (input) => ({ items: input.projectId === undefined ? [FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW] : [FAKE_CHAT_WORKFLOW, shop] }));
+    await env.user.type(screen.getByRole('textbox', { name: /Mã ticket/ }), 'ABC-123');
+    await env.user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'web-shop');
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: /Mã ticket/ })).toBeNull());
+    await waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('false'));
+    await env.user.click(start());
+    await waitFor(() => expect(env.creates()).toHaveLength(1));
+    expect((env.creates()[0]?.input as { params?: unknown }).params).toEqual({ maxFiles: 10, approvePlan: false, level: 'low' });
+  });
+
   it('workflow không có tham số → không có nhóm Tham số', async () => {
     const env = await openWith('fix-ticket');
     await env.user.click(screen.getByRole('radio', { name: /Chat/ }));
@@ -138,6 +153,11 @@ describe('logic form tham số', () => {
   it('giá trị ban đầu theo default, list nối ", ", boolean không mặc định = false', () => {
     expect(initialParams(FAKE_FIX_TICKET_WORKFLOW.params)).toEqual({ ticket: '', items: '', maxFiles: '10', approvePlan: false, level: 'low' });
     expect(initialParams(TRIAGE.params)).toEqual({ area: '', tags: 'bug', urgent: false });
+  });
+
+  it('currentParams: chỉ giữ tham số đang khai báo; tham số mới lấy giá trị ban đầu', () => {
+    expect(currentParams(TRIAGE.params, { area: 'ui', ticket: 'ABC-1' })).toEqual({ area: 'ui', tags: 'bug', urgent: false });
+    expect(currentParams(TRIAGE.params, undefined)).toEqual(initialParams(TRIAGE.params));
   });
 
   it('khoá lỗi: required / số nguyên có câu riêng, còn lại dùng câu chung', () => {

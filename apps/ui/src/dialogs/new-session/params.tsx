@@ -27,17 +27,26 @@ export function initialParams(decls: Decls): RawParams {
   return Object.fromEntries(Object.entries(decls).map(([name, d]) => [name, initialValue(d)]));
 }
 
+/** Giá trị đã nhập, chỉ giữ tham số đang khai báo; tham số mới khai báo lấy giá trị ban đầu. */
+export function currentParams(decls: Decls, saved: RawParams | undefined): RawParams {
+  const init = initialParams(decls);
+  if (!saved) return init;
+  return Object.fromEntries(Object.keys(decls).map((name) => [name, saved[name] ?? init[name] ?? '']));
+}
+
 /** Giá trị form theo từng workflow: đổi workflow rồi quay lại vẫn giữ những gì đã nhập. */
 export function useParamValues(wf: WorkflowSummary | undefined) {
   const [byWorkflow, setByWorkflow] = useState<Record<string, RawParams>>({});
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
-  const values = wf ? (byWorkflow[wf.id] ?? initialParams(wf.params)) : {};
+  // Lọc theo khai báo hiện tại: cùng id mà khai báo đổi (đổi project, nạp lại YAML) thì khoá cũ không còn làm
+  // `validateSessionInput` báo `unknown` — lỗi mà form không vẽ ra, chỉ khoá nút Bắt đầu.
+  const values = wf ? currentParams(wf.params, byWorkflow[wf.id]) : {};
   return {
     values,
     touched: (name: string) => wf !== undefined && touched.has(`${wf.id}:${name}`),
     set(name: string, v: string | boolean) {
       if (!wf) return;
-      setByWorkflow((s) => ({ ...s, [wf.id]: { ...(s[wf.id] ?? initialParams(wf.params)), [name]: v } }));
+      setByWorkflow((s) => ({ ...s, [wf.id]: { ...currentParams(wf.params, s[wf.id]), [name]: v } }));
       setTouched((s) => new Set(s).add(`${wf.id}:${name}`));
     },
   };
