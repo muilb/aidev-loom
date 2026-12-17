@@ -1,6 +1,13 @@
-// Đọc snapshot của session (02 §3.10): session chạy CHỈ theo snapshot (INV-04), không đọc lại workflow nguồn.
-import { WorkflowSchema, type AgentRef, type Db, type Workflow, type WorkflowSource } from '@aidev/contracts';
-import type { ResolveSkip } from '../session/runtime.ts';
+// Snapshot của session (02 §3.10, INV-04): dựng một lần lúc tạo session, băm SHA-256, lưu `workflow_snapshots`; session
+// chạy CHỈ theo snapshot, không đọc lại workflow / prompt / guard / vai trò nguồn. Phần do task khác điền (plugin T-06-26,
+// policy + ràng buộc nhóm T-08-12, memory T-15-09) đi qua khe `SnapshotSlot`: lõi lưu và băm, bên dùng tự parse.
+import { createHash } from 'node:crypto';
+import {
+  GuardDefSchema, RoleDefinitionSchema, WorkflowSchema, agentSteps, type AgentRef, type Db, type GuardDef, type RoleDefinition,
+  type Workflow, type WorkflowSource,
+} from '@aidev/contracts';
+import { canonical } from '../events/index.ts';
+import type { ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 
 export interface ResolvedRole {
   ref: AgentRef;
@@ -8,28 +15,164 @@ export interface ResolvedRole {
   rest: AgentRef[];
 }
 
+/** Cột lưu của mỗi khe: `workflow` / `policy` → khoá trong JSON của cột đó; `memory_*` → cả cột. */
+const SLOT_COLUMN: Record<SnapshotSlotKey, 'workflow' | 'policy' | 'memory_versions_json' | 'memory_config_json'> = {
+  plugin: 'workflow',
+  policy: 'policy',
+  memoryVersions: 'memory_versions_json',
+  memoryConfig: 'memory_config_json',
+};
+
 export interface Snapshot {
   hash: string;
   workflow: Workflow;
   source: WorkflowSource;
   agents: Record<string, ResolvedRole>;
+  /** `prompt_file` → nội dung (02 §3.10). */
+  prompts: Readonly<Record<string, string>>;
+  guards: readonly GuardDef[];
+  roles: readonly RoleDefinition[];
+  /** Khe của task khác, chưa parse (bên dùng parse bằng schema của mình). */
+  slots: Readonly<Partial<Record<SnapshotSlotKey, unknown>>>;
+}
+
+/** Dữ liệu ghi `workflow_snapshots` (mỗi cột là JSON chuẩn hoá hoặc null). */
+export interface SnapshotRecord {
+  hash: string;
+  workflowJson: string;
+  policyJson: string | null;
+  agentsJson: string;
+  memoryVersionsJson: string | null;
+  memoryConfigJson: string | null;
+}
+
+export type PromptFileError = 'invalid_path' | 'not_found';
+
+/** `prompt_file` phải là đường dẫn tương đối, không leo ra ngoài thư mục workflow. */
+function safePromptPath(p: string): boolean {
+  if (/^([a-z]:|[\\/]|~)/i.test(p) || p.includes('\u0000')) return false;
+  return !p.split(/[\\/]/).some((seg) => seg === '..');
+}
+
+async function readPrompts(sources: SnapshotSources | undefined, scope: SnapshotScope): Promise<{ prompts: Record<string, string>; errors: Record<string, PromptFileError> }> {
+  const prompts: Record<string, string> = {};
+  const errors: Record<string, PromptFileError> = {};
+  for (const step of agentSteps(scope.entry.workflow)) {
+    const p = step.with.prompt_file;
+    if (p === undefined || p in prompts) continue;
+    const field = `steps.${step.id}.with.prompt_file`;
+    if (!safePromptPath(p)) {
+      errors[field] = 'invalid_path';
+      continue;
+    }
+    const text = sources?.promptFile ? await sources.promptFile(scope, p) : null;
+    if (text === null) errors[field] = 'not_found';
+    else prompts[p] = text;
+  }
+  return { prompts, errors };
+}
+
+export function snapshotHash(content: unknown): string {
+  return createHash('sha256').update(canonical(content)).digest('hex');
+}
+
+export interface BuildSnapshotInput {
+  scope: SnapshotScope;
+  agents: Record<string, unknown>;
+  sources?: SnapshotSources;
+  slots?: readonly SnapshotSlot[];
+}
+
+export type BuildSnapshotResult = { ok: true; record: SnapshotRecord } | { ok: false; fieldErrors: Record<string, PromptFileError> };
+
+async function fillSlots(slots: readonly SnapshotSlot[], scope: SnapshotScope): Promise<Partial<Record<SnapshotSlotKey, unknown>>> {
+  const filled: Partial<Record<SnapshotSlotKey, unknown>> = {};
+  for (const slot of slots) {
+    const v = await slot.build(scope);
+    if (v !== null && v !== undefined) filled[slot.key] = v;
+  }
+  return filled;
+}
+
+/** Dựng snapshot lúc tạo session (02 §3.10): đọc nguồn qua port, băm SHA-256 toàn bộ nội dung sẽ lưu. */
+export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSnapshotResult> {
+  const { scope, sources } = input;
+  const { workflow, source } = scope.entry;
+  const { prompts, errors } = await readPrompts(sources, scope);
+  if (Object.keys(errors).length > 0) return { ok: false, fieldErrors: errors };
+  const roleIds = [...new Set(agentSteps(workflow).map((s) => s.with.role))];
+  const guards = sources?.guards ? GuardDefSchema.array().parse(await sources.guards(scope)) : [];
+  const roles = sources?.customRoles ? RoleDefinitionSchema.array().parse(await sources.customRoles(scope, roleIds)) : [];
+  const filled = await fillSlots(input.slots ?? [], scope);
+  const inColumn = (col: 'workflow' | 'policy') =>
+    Object.fromEntries(Object.entries(filled).filter(([k]) => SLOT_COLUMN[k as SnapshotSlotKey] === col));
+  const wfDoc = { workflow, source, isolationLevel: 'A', prompts, roles, slots: inColumn('workflow') };
+  const policySlots = inColumn('policy');
+  const policyDoc = guards.length > 0 || Object.keys(policySlots).length > 0 ? { guards, slots: policySlots } : null;
+  const memoryVersions = filled.memoryVersions ?? null;
+  const memoryConfig = filled.memoryConfig ?? null;
+  const hash = snapshotHash({ workflow: wfDoc, policy: policyDoc, agents: input.agents, memoryVersions, memoryConfig });
+  return {
+    ok: true,
+    record: {
+      hash,
+      workflowJson: canonical(wfDoc),
+      policyJson: policyDoc ? canonical(policyDoc) : null,
+      agentsJson: canonical(input.agents),
+      memoryVersionsJson: memoryVersions === null ? null : canonical(memoryVersions),
+      memoryConfigJson: memoryConfig === null ? null : canonical(memoryConfig),
+    },
+  };
+}
+
+/** Ghi snapshot (trong transaction của `session.create`); hash trùng = cùng nội dung → bỏ qua. */
+export function insertSnapshot(db: Db, r: SnapshotRecord, now: number): void {
+  db.prepare(
+    `INSERT OR IGNORE INTO workflow_snapshots (hash, workflow_json, policy_json, agents_json, memory_versions_json, memory_config_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(r.hash, r.workflowJson, r.policyJson, r.agentsJson, r.memoryVersionsJson, r.memoryConfigJson, now);
 }
 
 const cache = new Map<string, Snapshot>();
+
+interface SnapshotRowJson {
+  w: string;
+  p: string | null;
+  a: string | null;
+  mv: string | null;
+  mc: string | null;
+}
+
+interface WorkflowDoc {
+  workflow: unknown;
+  source: WorkflowSource;
+  prompts?: Record<string, string>;
+  roles?: unknown[];
+  slots?: Record<string, unknown>;
+}
 
 export function readSnapshot(db: Db, hash: string): Snapshot {
   const hit = cache.get(hash);
   if (hit) return hit;
   const row = db
-    .prepare('SELECT workflow_json AS w, agents_json AS a FROM workflow_snapshots WHERE hash = ?')
-    .get<{ w: string; a: string | null }>(hash);
+    .prepare('SELECT workflow_json AS w, policy_json AS p, agents_json AS a, memory_versions_json AS mv, memory_config_json AS mc FROM workflow_snapshots WHERE hash = ?')
+    .get<SnapshotRowJson>(hash);
   if (!row) throw new Error(`kernel: thiếu snapshot ${hash}`);
-  const w = JSON.parse(row.w) as { workflow: unknown; source: WorkflowSource };
+  // Snapshot Phase 1 không có `prompts` / `roles` / `policy_json` → rỗng.
+  const w = JSON.parse(row.w) as WorkflowDoc;
+  const policy = row.p ? (JSON.parse(row.p) as { guards?: unknown[]; slots?: Record<string, unknown> }) : {};
+  const slots: Partial<Record<SnapshotSlotKey, unknown>> = { ...w.slots, ...policy.slots };
+  if (row.mv) slots.memoryVersions = JSON.parse(row.mv);
+  if (row.mc) slots.memoryConfig = JSON.parse(row.mc);
   const snap: Snapshot = {
     hash,
     workflow: WorkflowSchema.parse(w.workflow),
     source: w.source,
     agents: row.a ? (JSON.parse(row.a) as Record<string, ResolvedRole>) : {},
+    prompts: w.prompts ?? {},
+    guards: GuardDefSchema.array().parse(policy.guards ?? []),
+    roles: RoleDefinitionSchema.array().parse(w.roles ?? []),
+    slots,
   };
   // Snapshot bất biến theo hash (INV-04) nên cache an toàn; giới hạn kích thước để không giữ mãi.
   if (cache.size > 200) cache.clear();
