@@ -16,8 +16,8 @@ const snap = {
   worktree: WT,
   salt: '0123456789abcdef0123456789abcdef',
   files: [
-    { path: 'C:\\repo\\.git\\config', exists: true, entries: { 'filter.lfs.process': ['git-lfs filter-process'], 'credential.helper': [{ sha256: H }] } },
-    { path: 'C:\\repo\\.git\\config.worktree', exists: false, entries: {} },
+    { path: 'C:\\repo\\.git\\config', scope: 'repo', exists: true, entries: { 'filter.lfs.process': ['git-lfs filter-process'], 'credential.helper': [{ sha256: H }] } },
+    { path: 'C:\\repo\\.git\\config.worktree', scope: 'repo', exists: false, entries: {} },
   ],
   modulesDirs: ['C:\\repo\\.git\\worktrees\\01J0000000000000000000000A\\modules'],
 };
@@ -36,12 +36,12 @@ const info = {
 describe('ảnh chụp cấu hình git (`GitConfigSnapshotSchema`)', () => {
   it('nhận ảnh chụp hợp lệ; khoá có nhiều giá trị giữ thứ tự', () => {
     expect(GitConfigSnapshotSchema.safeParse(snap).success).toBe(true);
-    const multi = { ...snap, files: [{ path: 'C:\\g', exists: true, entries: { 'include.path': ['a.inc', 'b.inc'] } }] };
+    const multi = { ...snap, files: [{ path: 'C:\\g', scope: 'global', exists: true, entries: { 'include.path': ['a.inc', 'b.inc'] } }] };
     expect(GitConfigSnapshotSchema.parse(multi).files[0]?.entries['include.path']).toEqual(['a.inc', 'b.inc']);
   });
 
   it('giá trị băm: đúng 64 ký tự hex thường; không có muối hay muối sai dạng → lỗi', () => {
-    const withHash = (v: unknown) => ({ ...snap, files: [{ path: 'C:\\g', exists: true, entries: { 'remote.origin.url': [v] } }] });
+    const withHash = (v: unknown) => ({ ...snap, files: [{ path: 'C:\\g', scope: 'global', exists: true, entries: { 'remote.origin.url': [v] } }] });
     expect(GitConfigSnapshotSchema.safeParse(withHash({ sha256: H })).success).toBe(true);
     expect(GitConfigSnapshotSchema.safeParse(withHash({ sha256: 'B'.repeat(64) })).success).toBe(false);
     expect(GitConfigSnapshotSchema.safeParse(withHash({ sha256: H, raw: 'x' })).success).toBe(false);
@@ -61,9 +61,11 @@ describe('ảnh chụp cấu hình git (`GitConfigSnapshotSchema`)', () => {
 
   it('trường lạ, khoá không có giá trị, quá trần → lỗi', () => {
     expect(GitConfigSnapshotSchema.safeParse({ ...snap, raw: 'x' }).success).toBe(false);
-    expect(GitConfigSnapshotSchema.safeParse({ ...snap, files: [{ path: 'C:\\g', exists: true, entries: { 'core.pager': [] } }] }).success).toBe(false);
+    expect(GitConfigSnapshotSchema.safeParse({ ...snap, files: [{ path: 'C:\\g', scope: 'global', exists: true, entries: { 'core.pager': [] } }] }).success).toBe(false);
     expect(GitConfigSnapshotSchema.safeParse({ ...snap, files: [{ path: 'C:\\g', entries: {} }] }).success).toBe(false);
-    const many = Array.from({ length: GIT_CONFIG_SNAPSHOT_LIMITS.files + 1 }, (_, i) => ({ path: `C:\\f${i}`, exists: false, entries: {} }));
+    expect(GitConfigSnapshotSchema.safeParse({ ...snap, files: [{ path: 'C:\\g', exists: true, entries: {} }] }).success).toBe(false);
+    expect(GitConfigSnapshotSchema.safeParse({ ...snap, files: [{ path: 'C:\\g', scope: 'system', exists: true, entries: {} }] }).success).toBe(false);
+    const many = Array.from({ length: GIT_CONFIG_SNAPSHOT_LIMITS.files + 1 }, (_, i) => ({ path: `C:\\f${i}`, scope: 'repo', exists: false, entries: {} }));
     expect(GitConfigSnapshotSchema.safeParse({ ...snap, files: many }).success).toBe(false);
   });
 });
@@ -86,7 +88,12 @@ describe('port `PinnedGitWorkspacePort`', () => {
     const req: CleanReq = { worktree: WT, gitDir: info.gitDir, keepDirs: ['node_modules'] };
     // @ts-expect-error thiếu gitDir
     const bad: CleanReq = { worktree: WT, keepDirs: [] };
-    expect([req, bad]).toHaveLength(2);
+    const sparseReq: CleanReq = { ...req, sparse: ['src', 'docs/api'] };
+    type EnforceReq = Parameters<PinnedGitWorkspacePort['enforceConfig']>[0];
+    const enf: EnforceReq = { worktree: WT, gitDir: info.gitDir, snapshot: GitConfigSnapshotSchema.parse(snap) };
+    // @ts-expect-error enforceConfig cần gitDir để kiểm commondir
+    const enfBad: EnforceReq = { snapshot: enf.snapshot };
+    expect([req, bad, sparseReq, enf, enfBad]).toHaveLength(5);
   });
 
   it('`WorkspaceErrorReason` có `git_config_changed`', () => {

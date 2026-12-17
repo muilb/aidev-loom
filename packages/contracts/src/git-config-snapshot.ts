@@ -48,6 +48,13 @@ export type GitConfigValue = z.infer<typeof GitConfigValueSchema>;
  */
 export const GitConfigFileSnapshotSchema = z.strictObject({
   path: z.string().min(1).max(4096),
+  /**
+   * `repo`: config của repo chung, gitdir worktree, submodule và file chúng include (chỉ engine và agent ghi được trong
+   * lúc session chạy). `global`: config toàn cục, hệ thống và file chúng include (dev cũng có thể sửa lúc session chạy,
+   * vd `gh auth setup-git`). Đổi ở `global` → vẫn dừng bước nhưng không khôi phục gì: engine không phân biệt được dev
+   * hay agent sửa.
+   */
+  scope: z.enum(['repo', 'global']),
   /** File có lúc chụp không. File có lúc chụp mà sau đó git không đọc được → không khôi phục được (không lưu nội dung). */
   exists: z.boolean(),
   entries: z.record(

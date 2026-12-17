@@ -10,7 +10,11 @@ import type { GitConfigSnapshot } from './git-config-snapshot.ts';
 import type { PushCheckedRequest, WorktreeAddRequest } from './process.ts';
 import type { GitWorkspacePort } from './workspace.ts';
 
-/** Worktree kèm gitdir đã ghim: adapter chạy git với `--git-dir` / `--work-tree`, thiếu `gitDir` → từ chối. */
+/**
+ * Worktree kèm gitdir đã ghim: adapter chạy git với `--git-dir` / `--work-tree`, thiếu `gitDir` → từ chối. Thư mục `.git`
+ * chung suy từ `gitDir` (`<common>/worktrees/<tên>` → `<common>`), adapter truyền `GIT_COMMON_DIR` theo đó, không đọc
+ * file `<gitDir>/commondir` mà agent sửa được (review local #225). Vì suy được nên workspace không lưu thêm `commonDir`.
+ */
 export interface PinnedWorktree {
   worktree: string;
   gitDir: string;
@@ -27,14 +31,22 @@ type Req<K extends keyof GitWorkspacePort> = GitWorkspacePort[K] extends (req: i
  * lệnh git khác (`cleanTree`, `commit`…). Chụp lại trước mỗi bước để thay đổi do dev làm giữa các bước (vd
  * `gh auth setup-git` ghi config toàn cục) không bị coi là của agent. Nhiều session cùng repo dùng chung config repo
  * và config toàn cục: cách lõi phối hợp (ảnh chụp theo repo, báo cho session nào) do T-10-08 quyết.
+ *
+ * Phạm vi: file `scope: 'repo'` đổi → khôi phục được phần nguyên văn rồi dừng bước; file `scope: 'global'` đổi → chỉ dừng
+ * bước và báo khoá nào đổi, không khôi phục (có thể là dev sửa). Lõi cho dev xem rồi chọn chạy tiếp (chụp lại) hay huỷ.
  */
 export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   /** Như S6, kèm `gitDir`: entry trong `<common>/worktrees/` có `gitdir` trỏ ngược đúng `<path>/.git`. */
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
   commitAll(req: Req<'commitAll'> & { gitDir: string }): Promise<{ sha: string | null }>;
   pushChecked(req: PushCheckedRequest & { gitDir: string }): Promise<{ pushedSha: string }>;
-  /** Thêm: file `.git` ở gốc phải trỏ đúng `gitDir`; file đã track mang cờ assume-unchanged / skip-worktree mà có trên đĩa → `dirty_tree`. */
-  cleanTree(req: Req<'cleanTree'> & { gitDir: string }): Promise<void>;
+  /**
+   * Thêm: file `.git` ở gốc phải trỏ đúng `gitDir`, `commondir` đúng; cây khác HEAD (so trên index tạm, bắt cả file mang
+   * cờ assume-unchanged / skip-worktree hay giữ nguyên kích thước + mtime) → `dirty_tree`. `sparse`: cone lưu ở
+   * `WorkspaceInfo.sparse`; có thì file ngoài cone không có trên đĩa không tính là xoá. Worktree sparse mà không truyền
+   * → `dirty_tree`.
+   */
+  cleanTree(req: Req<'cleanTree'> & { gitDir: string; sparse?: readonly string[] }): Promise<void>;
   readHead(req: PinnedWorktree & { signal?: AbortSignalLike }): Promise<string>;
   commit(req: Req<'commit'> & { gitDir: string }): ReturnType<GitWorkspacePort['commit']>;
   baseStatus(req: Req<'baseStatus'> & { gitDir: string }): ReturnType<GitWorkspacePort['baseStatus']>;
@@ -43,9 +55,10 @@ export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   /** Chụp khoá cấu hình nguy hiểm ngay trước mỗi bước agent; giá trị dễ chứa bí mật chỉ lưu băm. */
   captureConfig(req: PinnedWorktree & { signal?: AbortSignalLike }): Promise<GitConfigSnapshot>;
   /**
-   * Kiểm `commondir` của gitdir đã ghim, rồi so với ảnh chụp. Có khoá bị thêm / đổi / xoá → ném lỗi `git_config_changed`
-   * (bước dừng). Trước khi ném: gỡ khoá agent thêm, đặt lại giá trị nguyên văn của khoá thường. Khoá chỉ có băm bị đổi
-   * hay xoá, hoặc file có lúc chụp mà nay git không đọc được → không khôi phục, thông báo nói rõ để dev tự sửa.
+   * Kiểm `commondir` của `gitDir` (sai → ghi lại đúng rồi ném), rồi so với ảnh chụp. Có khoá bị thêm / đổi / xoá → ném
+   * lỗi `git_config_changed` (bước dừng). Trước khi ném, chỉ với file `scope: 'repo'`: gỡ khoá agent thêm, đặt lại giá
+   * trị nguyên văn của khoá thường. Không khôi phục: khoá chỉ có băm bị đổi hay xoá, file có lúc chụp mà nay git không
+   * đọc được, mọi file `scope: 'global'`; thông báo nói rõ để dev tự xem.
    */
-  enforceConfig(req: { snapshot: GitConfigSnapshot; signal?: AbortSignalLike }): Promise<void>;
+  enforceConfig(req: PinnedWorktree & { snapshot: GitConfigSnapshot; signal?: AbortSignalLike }): Promise<void>;
 }
