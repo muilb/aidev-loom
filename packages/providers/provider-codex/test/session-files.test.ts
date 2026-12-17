@@ -1,0 +1,142 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { codexLauncher, codexSessionFiles, codexSessionsDir, createCodexProvider } from '../src/index.ts';
+
+const A = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+const B = '0199a1b2-c3d4-7e5f-8a9b-111111111111';
+/** Phiên Codex khác của dev, không có trong `agent_turns`. */
+const OTHER = '0199a1b2-c3d4-7e5f-8a9b-222222222222';
+const MISSING = '0199a1b2-c3d4-7e5f-8a9b-999999999999';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+
+/** `CODEX_HOME` tạm: rollout theo ngày như Codex ghi (S9), thêm file không phải rollout. */
+function codexHome(): { home: string; files: Record<'a1' | 'a2' | 'b' | 'other' | 'note', string> } {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-codex-home-'));
+  dirs.push(home);
+  const day = (d: string) => path.join(home, 'sessions', '2026', '12', d);
+  const write = (dir: string, name: string, id: string, size: number): string => {
+    fs.mkdirSync(dir, { recursive: true });
+    // Dòng đầu như rollout thật: thiếu `payload.timestamp` / `cli_version` thì `codex delete` không nhận ra phiên.
+    const meta = JSON.stringify({
+      timestamp: '2026-12-17T10:00:00.000Z',
+      type: 'session_meta',
+      payload: {
+        id,
+        timestamp: '2026-12-17T10:00:00.000Z',
+        cwd: os.tmpdir(),
+        originator: 'codex_sdk_ts',
+        cli_version: '0.174.0',
+        instructions: null,
+      },
+    });
+    const p = path.join(dir, name);
+    fs.writeFileSync(p, `${meta}\n${'x'.repeat(Math.max(0, size - meta.length - 1))}`);
+    return p;
+  };
+  const files = {
+    a1: write(day('16'), `rollout-2026-12-16T09-00-00-${A}.jsonl`, A, 300),
+    a2: write(day('17'), `rollout-2026-12-17T08-00-00-${A}.jsonl`, A, 200),
+    b: write(day('17'), `rollout-2026-12-17T08-30-00-${B}.jsonl`, B, 400),
+    other: write(day('17'), `rollout-2026-12-17T09-00-00-${OTHER}.jsonl`, OTHER, 500),
+    // Tên chứa id nhưng không phải rollout: không đụng.
+    note: write(day('17'), `notes-${A}.jsonl`, A, 50),
+  };
+  return { home, files };
+}
+
+const size = (p: string) => fs.statSync(p).size;
+
+/** Codex giả: xoá mọi rollout của thread, ghi lại id được gọi. */
+function fakeDelete(home: string, ok = true): { calls: string[]; del: (id: string) => Promise<boolean> } {
+  const calls: string[] = [];
+  const del = (id: string): Promise<boolean> => {
+    calls.push(id);
+    if (!ok) return Promise.resolve(false);
+    const walk = (d: string): void => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.startsWith('rollout-') && e.name.includes(id)) fs.rmSync(p);
+      }
+    };
+    walk(path.join(home, 'sessions'));
+    return Promise.resolve(true);
+  };
+  return { calls, del };
+}
+
+describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
+  it('thư mục phiên = `$CODEX_HOME/sessions`, vắng `CODEX_HOME` → `~/.codex/sessions`', () => {
+    expect(codexSessionsDir({ CODEX_HOME: '/x/codex' }, '/h')).toBe(path.join('/x/codex', 'sessions'));
+    expect(codexSessionsDir({ CODEX_HOME: '  ' }, '/h')).toBe(path.join('/h', '.codex', 'sessions'));
+  });
+
+  it('dung lượng: chỉ cộng rollout của id trong danh sách (mọi ngày); id không còn file → 0; id sai dạng bị bỏ', async () => {
+    const { home, files } = codexHome();
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home } });
+    await expect(sf.sessionFilesSize([A, B])).resolves.toEqual({ bytes: size(files.a1) + size(files.a2) + size(files.b) });
+    await expect(sf.sessionFilesSize([A.toUpperCase(), A])).resolves.toEqual({ bytes: size(files.a1) + size(files.a2) });
+    await expect(sf.sessionFilesSize([MISSING])).resolves.toEqual({ bytes: 0 });
+    await expect(sf.sessionFilesSize([])).resolves.toEqual({ bytes: 0 });
+    await expect(sf.sessionFilesSize(['../sessions', `${A}x`, 'my-session-name', '*'])).resolves.toEqual({ bytes: 0 });
+    // `CODEX_HOME` chưa có thư mục `sessions`.
+    await expect(codexSessionFiles({ env: { CODEX_HOME: path.join(home, 'none') } }).sessionFilesSize([A])).resolves.toEqual({ bytes: 0 });
+  });
+
+  it('xoá: chỉ gọi CLI cho id có file; phiên khác của dev và file không phải rollout còn nguyên', async () => {
+    const { home, files } = codexHome();
+    const { calls, del } = fakeDelete(home);
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, deleteThread: del });
+    await expect(sf.deleteSessionFiles([A, MISSING, 'my-session-name', '../x', A])).resolves.toEqual({ deleted: 1 });
+    expect(calls).toEqual([A]);
+    expect([files.a1, files.a2].some((f) => fs.existsSync(f))).toBe(false);
+    for (const f of [files.b, files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
+    // Gọi lại: không còn file → không gọi CLI, không lỗi.
+    await expect(sf.deleteSessionFiles([A])).resolves.toEqual({ deleted: 0 });
+    expect(calls).toEqual([A]);
+  });
+
+  it('CLI lỗi hoặc còn sót file → id đó không được đếm', async () => {
+    const { home, files } = codexHome();
+    const failing = fakeDelete(home, false);
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, deleteThread: failing.del });
+    await expect(sf.deleteSessionFiles([A, B])).resolves.toEqual({ deleted: 0 });
+    expect(failing.calls).toEqual(expect.arrayContaining([A, B]));
+    expect(fs.existsSync(files.b)).toBe(true);
+    // CLI báo thành công nhưng một file của A vẫn còn.
+    const partial = codexSessionFiles({ env: { CODEX_HOME: home }, deleteThread: (id) => (fs.rmSync(files.a2), Promise.resolve(id === A)) });
+    await expect(partial.deleteSessionFiles([A])).resolves.toEqual({ deleted: 0 });
+    expect(fs.existsSync(files.a1)).toBe(true);
+  });
+
+  it('không có launcher Codex → không xoá gì, không lỗi', async () => {
+    const { home, files } = codexHome();
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, launcher: () => undefined });
+    await expect(sf.deleteSessionFiles([A])).resolves.toEqual({ deleted: 0 });
+    expect(fs.existsSync(files.a1)).toBe(true);
+  });
+
+  it('provider Codex cài cổng file phiên', async () => {
+    const { home, files } = codexHome();
+    const { calls, del } = fakeDelete(home);
+    const p = createCodexProvider({ env: { CODEX_HOME: home }, deleteThread: del });
+    await expect(p.sessionFilesSize?.([B])).resolves.toEqual({ bytes: size(files.b) });
+    await expect(p.deleteSessionFiles?.([B])).resolves.toEqual({ deleted: 1 });
+    expect(calls).toEqual([B]);
+  });
+
+  // Codex CLI thật đi kèm SDK, chạy offline trên `CODEX_HOME` tạm (không cần đăng nhập, không tốn token).
+  it.skipIf(codexLauncher() === undefined)('`codex delete --force` thật: xoá đúng thread, phiên khác còn nguyên', async () => {
+    const { home, files } = codexHome();
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, launcher: codexLauncher });
+    await expect(sf.deleteSessionFiles([A, MISSING])).resolves.toEqual({ deleted: 1 });
+    expect([files.a1, files.a2].some((f) => fs.existsSync(f))).toBe(false);
+    for (const f of [files.b, files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
+  }, 60_000);
+});

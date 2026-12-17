@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Codex, type CodexOptions, type ThreadEvent, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import {
   agentError,
@@ -16,6 +17,7 @@ import {
 } from '@aidev/contracts';
 import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexSupportsProfile, toModelInfo, type CodexCatalogModel } from './manifest.ts';
 import { codexError, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
+import { codexSessionFiles, type CodexThreadDelete } from './session-files.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
 
 /** Phần của Thread / Codex mà provider dùng — chỗ cắm cho fixture replay. */
@@ -38,6 +40,8 @@ export interface CodexProviderOptions {
   homeDir?: string;
   /** Catalog model (mặc định `codex debug models`, không tốn token). */
   catalog?: () => Promise<CodexCatalogModel[]>;
+  /** Xoá một thread khi dọn file phiên (mặc định `codex delete --force <threadId>`, F06 R17). */
+  deleteThread?: CodexThreadDelete;
 }
 
 export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvider {
@@ -54,6 +58,14 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
     },
     authStatus: () => Promise.resolve(codexAuthStatus(env, opts.homeDir ?? os.homedir())),
     run: (input) => runCodex(input, opts, env),
+    // F06 R17, F13 R9: dọn rollout của các thread aidev đã ghi (T-06-43).
+    ...codexSessionFiles({
+      env,
+      ...(opts.homeDir ? { homeDir: opts.homeDir } : {}),
+      ...(opts.deleteThread ? { deleteThread: opts.deleteThread } : {}),
+      ...(opts.codexPathOverride ? { codexPathOverride: opts.codexPathOverride } : {}),
+      launcher: codexLauncher,
+    }),
   };
 }
 
@@ -72,7 +84,9 @@ export function codexAuthStatus(env: Readonly<Record<string, string | undefined>
 /** Launcher `codex.js` đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). */
 export function codexLauncher(): string | undefined {
   try {
-    const sdk = createRequire(import.meta.url).resolve('@openai/codex-sdk');
+    // `@openai/codex-sdk` chỉ khai báo export `import`, nên `require.resolve` luôn lỗi (launcher luôn vắng, `listModels`
+    // luôn rơi về danh sách tĩnh). Tìm theo điều kiện ESM rồi đi tiếp từ chỗ SDK nằm.
+    const sdk = fileURLToPath(import.meta.resolve('@openai/codex-sdk'));
     const pkg = createRequire(sdk).resolve('@openai/codex/package.json');
     const js = path.join(path.dirname(pkg), 'bin', 'codex.js');
     return fs.existsSync(js) ? js : undefined;
