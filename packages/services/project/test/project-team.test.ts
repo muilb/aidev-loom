@@ -16,6 +16,11 @@ const TEAM = 'a'.repeat(40);
 
 type Doc = Awaited<ReturnType<ConfigGitPort['readDoc']>>;
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** ConfigGitPort giả: `.aidev/project.yaml` theo ref (`origin/main` = bản nhóm, `main` = commit cấu hình khi chưa fetch). */
 function fakeConfig() {
   const docs = new Map<string, Doc | Error>();
@@ -25,7 +30,7 @@ function fakeConfig() {
     teamConfigDiffers: async () => false,
     uncommitted: async () => [],
     async readDoc(_root, ref) {
-      const d = docs.get(ref) ?? null;
+      const d = docs.get(keyOf(ref)) ?? null;
       if (d instanceof Error) throw d;
       return d;
     },

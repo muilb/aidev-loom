@@ -7,6 +7,11 @@ import {
 const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** Git giả: ref → {sha, file → data}. */
 function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>, treeDiffers = true): ConfigGitPort & { reads: string[]; compared: string[] } {
   const reads: string[] = [];
@@ -14,16 +19,16 @@ function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>, treeDiffe
   return {
     reads,
     compared,
-    async teamConfigDiffers(_root, base, sha) {
-      compared.push(`${base}@${sha}`);
+    async teamConfigDiffers(_root, teamSha, sha) {
+      compared.push(`${teamSha}@${sha}`);
       return treeDiffers;
     },
     read: async () => null,
     lastCommit: async () => null,
     uncommitted: async () => [],
     async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
-      reads.push(`${ref}:${file}`);
-      const r = refs[ref];
+      reads.push(`${keyOf(ref)}:${file}`);
+      const r = refs[keyOf(ref)];
       if (!r) return null;
       return r.doc === undefined ? { sha: r.sha, present: false } : { sha: r.sha, present: true, data: r.doc };
     },
@@ -203,11 +208,11 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect(badRange.constraints.requires).toEqual({ range: '>=abc', satisfied: false });
   });
 
-  it('teamConfigDiffers: hai commit khác nhau → so cả .aidev/ với origin/<base> (tree hash); cùng commit / không remote → không so', async () => {
+  it('teamConfigDiffers: hai commit khác nhau → so cả .aidev/ với commit bản nhóm (tree hash); cùng commit / không remote → không so', async () => {
     const a = { schema: 'aidev/project@1' };
     const diff = both(a, a);
     expect((await readTeamConstraints(diff, unfetched, '2.1.0')).localDiffers).toBe(true);
-    expect(diff.compared).toEqual([`main@${LOCAL}`]);
+    expect(diff.compared).toEqual([`${TEAM}@${LOCAL}`]);
     const same = fakeGit({ 'origin/main': { sha: TEAM, doc: a }, main: { sha: LOCAL, doc: a } }, false);
     expect((await readTeamConstraints(same, unfetched, '2.1.0')).localDiffers).toBe(false);
     const fetched = fakeGit({ 'origin/main': { sha: TEAM, doc: a } });
@@ -216,5 +221,15 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect((await readTeamConstraints(skip, unfetched, '2.1.0', { compareLocal: false })).localDiffers).toBe(false);
     expect(skip.compared).toEqual([]);
     expect(fetched.compared).toEqual([]);
+  });
+
+  it('F12 R22 / 02 §3.9 (review #252): bản nhóm dự phòng (origin/HEAD) → nhãn "cấu hình khác bản nhóm" so với đúng commit đã áp', async () => {
+    const a = { schema: 'aidev/project@1' };
+    // Base `feature` chỉ có ở local, chưa fetch lần nào: bản nhóm là origin/HEAD, commit cấu hình là branch local `feature`.
+    const git = fakeGit({ HEAD: { sha: 'c'.repeat(40) }, 'origin/HEAD': { sha: TEAM, doc: a }, feature: { sha: LOCAL, doc: a } });
+    const out = await readTeamConstraints(git, { ...project, baseBranch: 'feature', lastFetchAt: null }, '2.1.0');
+    expect(out.constraints.teamConfigSha).toBe(TEAM);
+    expect(out.localDiffers).toBe(true);
+    expect(git.compared).toEqual([`${TEAM}@${LOCAL}`]);
   });
 });

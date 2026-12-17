@@ -121,7 +121,14 @@ export async function compareTeamConfig(
   if (req.baseBranch.startsWith('-') || !(await hasOrigin(git, req.repo))) return { teamSha: null, differs: false };
   const teamSha = await commitOf(git, req.repo, `refs/remotes/origin/${req.baseBranch}`);
   if (!teamSha) return { teamSha: null, differs: false };
-  if (teamSha === req.configSha) return { teamSha, differs: false };
-  const [mine, team] = await Promise.all([aidevTree(git, req.repo, req.configSha), aidevTree(git, req.repo, teamSha)]);
-  return { teamSha, differs: mine !== team };
+  return { teamSha, differs: await aidevDiffers(git, req.repo, teamSha, req.configSha) };
+}
+
+/** `.aidev/` của hai commit (sha đầy đủ, khác → `git_failed`) khác nhau không (so tree hash, không đọc working tree). */
+export async function aidevDiffers(git: GitClient, repo: string, aSha: string, bSha: string): Promise<boolean> {
+  assertFullSha(aSha);
+  assertFullSha(bSha);
+  if (aSha === bSha) return false;
+  const [a, b] = await Promise.all([aidevTree(git, repo, aSha), aidevTree(git, repo, bSha)]);
+  return a !== b;
 }
