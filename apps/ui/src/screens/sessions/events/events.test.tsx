@@ -6,6 +6,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { fakeEvent, fakeImplementEvents, registerFakeEvents } from '../fake/events.ts';
+import { appendLive } from './useSessionEvents.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
@@ -110,7 +111,21 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await r.user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await screen.findByRole('table');
     await live(r.engine, [fakeEvent(S.id, 500, 'pushed', 'system', {})]);
-    expect(bodyRows()).toHaveLength(200);
+    // Tín hiệu dương: "Tải thêm" lấy hết trang sau, rồi event live mới nối vào → event 500 đã bị bỏ, không nằm chờ.
+    await r.user.click(screen.getByRole('button', { name: 'Tải thêm' }));
+    await waitFor(() => expect(bodyRows()).toHaveLength(201));
+    await live(r.engine, [fakeEvent(S.id, 501, 'pushed', 'system', {})]);
+    await waitFor(() => expect(bodyRows()).toHaveLength(202));
+  });
+
+  it('appendLive: chỉ nối khi trang cuối là cuối danh sách; bỏ trùng; giữ thứ tự id; bỏ event thuộc trang trước', () => {
+    const ev = (id: number) => fakeEvent(S.id, id, 'agent_turn', 'agent:coder', {});
+    const data = (nextCursor: string | null) => ({ pages: [{ items: [ev(1), ev(2)], nextCursor: '2' }, { items: [ev(3), ev(5)], nextCursor }], pageParams: [null, '2'] });
+    const notAtEnd = data('5');
+    expect(appendLive(notAtEnd, [ev(6)])).toBe(notAtEnd);
+    const ids = (d: ReturnType<typeof appendLive>) => d?.pages.flatMap((p) => p.items.map((e) => e.id));
+    expect(ids(appendLive(data(null), [ev(7), ev(5), ev(4), ev(2), ev(6), ev(7)]))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(appendLive(undefined, [ev(1)])).toBeUndefined();
   });
 
   it('event đến lúc bảng đang tải không bị kết quả tải đè mất (gộp sau khi tải xong, bỏ trùng)', async () => {
@@ -143,8 +158,7 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await screen.findByRole('table');
     await live(engine, [fakeEvent(S.id, 9, 'pushed', 'system', { n: 9 })]);
     await live(engine, [fakeEvent(S.id, 8, 'pushed', 'system', { n: 8 })]);
-    await waitFor(() => expect(bodyRows()).toHaveLength(8));
-    expect(bodyRows().slice(6).map((r) => cells(r)[3])).toEqual(['n=8', 'n=9']);
+    await waitFor(() => expect(bodyRows().slice(6).map((r) => cells(r)[3])).toEqual(['n=8', 'n=9']));
   });
 
   it('quay lại session đã xem → mở tab tải lại, không hiện cache cũ thiếu event', async () => {
@@ -164,7 +178,7 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     const e7 = fakeEvent(S.id, 7, 'agent_turn', 'agent:coder', { turn: 7 });
     store.get(S.id)?.push(e7);
     await live(engine, [e7]);
-    expect(bodyRows()).toHaveLength(7);
+    await waitFor(() => expect(bodyRows()).toHaveLength(7));
     r.rerender(<SessionView sessionId={S2.id} />);
     await screen.findByRole('heading', { name: /Phiên khác/ });
     store.get(S.id)?.push(...[8, 9].map((id) => fakeEvent(S.id, id, 'agent_turn', 'agent:coder', { turn: id })));
@@ -172,7 +186,9 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await waitFor(() => expect(bodyRows()).toHaveLength(9));
     await live(engine, [fakeEvent(S.id, 10, 'pushed', 'system', {})]);
-    expect(bodyRows().map((row) => cells(row)[1])).toEqual([...fakeImplementEvents(S.id).map((e) => e.type), 'agent_turn', 'agent_turn', 'agent_turn', 'pushed']);
+    await waitFor(() =>
+      expect(bodyRows().map((row) => cells(row)[1])).toEqual([...fakeImplementEvents(S.id).map((e) => e.type), 'agent_turn', 'agent_turn', 'agent_turn', 'pushed']),
+    );
   });
 
   it('"Tải thêm" lỗi → dòng lỗi cạnh nút, bảng giữ nguyên', async () => {
