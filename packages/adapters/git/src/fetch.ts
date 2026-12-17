@@ -44,24 +44,59 @@ async function checkBranch(git: GitClient, repo: string, branch: string): Promis
   if (branch.startsWith('-') || r.exitCode !== 0) throw new WorkspaceError('git_failed', `Tên branch base không hợp lệ: ${branch}`);
 }
 
+interface Shared {
+  at: number;
+  promise: Promise<FetchOutcome>;
+}
+
+/** Chờ `p`; `signal` huỷ thì trả lỗi ngay cho người gọi này, lần fetch dùng chung vẫn chạy tiếp cho session khác. */
+function untilAborted(p: Promise<FetchOutcome>, signal: AbortSignalLike | undefined): Promise<FetchOutcome> {
+  if (!signal) return p;
+  const aborted: FetchOutcome = { ok: false, error: 'Đã huỷ khi chờ fetch' };
+  if (signal.aborted) return Promise.resolve(aborted);
+  return new Promise((resolve) => {
+    const onAbort = (): void => resolve(aborted);
+    signal.addEventListener('abort', onAbort, { once: true });
+    void p.then((out) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(out);
+    });
+  });
+}
+
 export function createBaseResolver(c: FetchCtx): BaseResolver {
-  const inflight = new Map<string, { at: number; promise: Promise<FetchOutcome> }>();
+  const inflight = new Map<string, Shared>();
   /** Lần fetch thành công gần nhất theo (repo, base), cho "fetch lần cuối lúc …" khi lần này lỗi. */
   const lastOk = new Map<string, number>();
 
-  const doFetch = async (repo: string, b: string, signal: AbortSignalLike | undefined): Promise<FetchOutcome> => {
+  /**
+   * Lần fetch dùng chung: không nhận `signal` của session nào (một session huỷ không làm hỏng lần fetch của các session
+   * khác); chỉ timeout 120 s giới hạn nó. Lỗi → bỏ khỏi cửa sổ gộp ngay để lần gọi sau fetch lại (R1c gộp lần fetch,
+   * không gộp lỗi).
+   */
+  const sharedFetch = (repo: string, b: string, key: string): Shared => {
     const at = c.now();
-    try {
-      await c.locked(repo, signal, () =>
-        c.write(repo, ['fetch', '--no-tags', 'origin', `+refs/heads/${b}:refs/remotes/origin/${b}`], {
-          signal,
-          timeoutMs: FETCH_TIMEOUT_MS,
-        }),
-      );
-      return { ok: true, at };
-    } catch (e) {
-      return { ok: false, error: (e as Error).message };
-    }
+    const entry: Shared = {
+      at,
+      promise: c
+        .locked(repo, undefined, () =>
+          c.write(repo, ['fetch', '--no-tags', 'origin', `+refs/heads/${b}:refs/remotes/origin/${b}`], {
+            timeoutMs: FETCH_TIMEOUT_MS,
+          }),
+        )
+        .then(
+          (): FetchOutcome => {
+            lastOk.set(key, at);
+            return { ok: true, at };
+          },
+          (e: unknown): FetchOutcome => {
+            if (inflight.get(key) === entry) inflight.delete(key);
+            return { ok: false, error: (e as Error).message };
+          },
+        ),
+    };
+    inflight.set(key, entry);
+    return entry;
   };
 
   const fetchBase: BaseResolver['fetchBase'] = async ({ repo, baseBranch, signal }) => {
@@ -69,12 +104,9 @@ export function createBaseResolver(c: FetchCtx): BaseResolver {
     if (!(await hasOrigin(c.git, repo))) return null;
     const key = `${await c.repoKey(repo)}\0${baseBranch}`;
     const prev = inflight.get(key);
-    if (prev && c.now() - prev.at < FETCH_COALESCE_MS) return prev.promise;
-    const entry = { at: c.now(), promise: doFetch(repo, baseBranch, signal) };
-    inflight.set(key, entry);
-    const out = await entry.promise;
-    if (out.ok) lastOk.set(key, out.at);
-    return out;
+    // Gộp khi lần fetch trước đang chạy hoặc đã thành công trong 60 s; lần lỗi đã bị bỏ khỏi `inflight`.
+    const entry = prev && c.now() - prev.at < FETCH_COALESCE_MS ? prev : sharedFetch(repo, baseBranch, key);
+    return untilAborted(entry.promise, signal);
   };
 
   const lastFetchedAt = async (repo: string, b: string): Promise<number | undefined> =>

@@ -56,14 +56,14 @@ export async function readFileAt(
 }
 
 /**
- * Workflow project ở commit `sha`: chỉ blob `*.yaml` nằm trực tiếp trong `.aidev/workflows/` (ls-tree không đệ quy),
+ * Workflow project ở commit `sha`: chỉ file thường (mode 100644 / 100755, không symlink) `*.yaml` nằm trực tiếp trong `.aidev/workflows/` (ls-tree không đệ quy),
  * liệt kê riêng để kho `.aidev/memory/**` lớn không đẩy workflow ra khỏi giới hạn 500 file của `files`.
  */
 export async function listWorkflowFilesAt(git: GitClient, root: string, sha: string, max = MAX_TREE_FILES): Promise<string[]> {
   const list = await git.out(root, ['ls-tree', '-z', sha, '--', `${WORKFLOWS_DIR}/`]);
   return list
     .split('\0')
-    .map((entry) => /^\d+ blob [0-9a-f]+\t(.+)$/s.exec(entry)?.[1] ?? '')
+    .map((entry) => /^100(?:644|755) blob [0-9a-f]+\t(.+)$/s.exec(entry)?.[1] ?? '')
     .filter(isWorkflowFile)
     .slice(0, max);
 }

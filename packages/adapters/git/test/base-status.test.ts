@@ -27,16 +27,25 @@ describe('adapters/git — base status (F10 R5b)', () => {
     const { git } = makeKit();
     const r = await repoWithRemote(git, { 'a.ts': 'export const a = 1;\n', 'b.ts': 'b\n' });
     await git.run(r.repo, ['push', '-q', 'origin', 'main']);
-    const ws = createGitWorkspace({ git });
+    let now = 2_000_000;
+    const ws = createGitWorkspace({ git, now: () => now });
     const s1 = await session(git, ws, r.repo, 's1', r.base, { 'a.ts': 'export const a = 2;\n' });
     const s2 = await session(git, ws, r.repo, 's2', r.base, { 'a.ts': 'export const a = 3;\n', 'c.ts': 'c\n' });
     const req = { worktree: s2.wt, baseRef: 'origin/main', baseSha: r.base, sha: s2.sha };
 
     expect(await ws.baseStatus(req)).toBeNull(); // base chưa đổi
-    await git.run(r.repo, ['push', '-q', 'origin', `${s1.sha}:refs/heads/main`]); // "merge" PR của session 1
+    // "Merge" PR của session 1 từ nơi khác: đẩy thẳng tới URL remote nên refs/remotes/origin/main của repo không đổi,
+    // chỉ một lần fetch thật mới thấy base tiến.
+    await git.run(r.repo, ['push', '-q', r.remote, `${s1.sha}:refs/heads/main`]);
+    expect(await git.out(r.repo, ['rev-parse', 'refs/remotes/origin/main'])).toBe(r.base);
 
+    now += 1_000; // trong cửa sổ gộp 60 s → dùng lại lần fetch trước, chưa thấy base tiến
+    expect(await ws.baseStatus(req)).toBeNull();
+
+    now += 60_000;
     const before = await git.out(s2.wt, ['status', '--porcelain=v1']);
     expect(await ws.baseStatus(req)).toEqual({ aheadBy: 1, conflicts: ['a.ts'] });
+    expect(await git.out(r.repo, ['rev-parse', 'refs/remotes/origin/main'])).toBe(s1.sha);
     expect(await git.out(s2.wt, ['rev-parse', 'HEAD'])).toBe(s2.sha);
     expect(await git.out(s2.wt, ['status', '--porcelain=v1'])).toBe(before);
     expect(await git.out(s2.wt, ['show', 'HEAD:a.ts'])).toBe('export const a = 3;');
