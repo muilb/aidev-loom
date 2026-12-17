@@ -29,8 +29,12 @@ function setup(opts: { events?: DomainEventView[]; lng?: 'vi' | 'ja' } = {}) {
 const eventCalls = (engine: ReturnType<typeof createFakeEngine>) => engine.calls.filter((c) => c.name === 'session.events');
 const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
 const cells = (row: HTMLElement | undefined) => [...(row?.querySelectorAll('td') ?? [])].map((c) => c.querySelector('summary')?.textContent ?? c.textContent);
+/** Phát event qua topic của session và chờ engine giả giao xong (giao trong `queueMicrotask`). */
 const live = (engine: ReturnType<typeof createFakeEngine>, events: DomainEventView[]) =>
-  act(() => engine.emit(`session:${S.id}`, events.map((event) => ({ type: 'event' as const, event }))));
+  act(async () => {
+    engine.emit(`session:${S.id}`, events.map((event) => ({ type: 'event' as const, event })));
+    await new Promise((r) => setTimeout(r, 0));
+  });
 
 describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
   it('chỉ tải khi mở tab; bảng: thời điểm, loại, actor, tóm tắt payload (bung ra JSON)', async () => {
@@ -94,10 +98,10 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await screen.findByRole('table');
     const n = eventCalls(engine).length;
     const e7 = fakeEvent(S.id, 7, 'pushed', 'system', { branch: 'aidev/s-1' });
-    live(engine, [e7, fakeEvent(S.id, 6, 'approval_decided', 'user', {})]);
+    await live(engine, [e7, fakeEvent(S.id, 6, 'approval_decided', 'user', {})]);
     await waitFor(() => expect(bodyRows()).toHaveLength(7));
     expect(cells(bodyRows()[6]).slice(1)).toEqual(['pushed', 'hệ thống', 'branch=aidev/s-1']);
-    live(engine, [e7]);
+    await live(engine, [e7]);
     expect(bodyRows()).toHaveLength(7);
     expect(eventCalls(engine)).toHaveLength(n);
     cleanup();
@@ -105,7 +109,7 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     const r = setup({ events: many });
     await r.user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await screen.findByRole('table');
-    live(r.engine, [fakeEvent(S.id, 500, 'pushed', 'system', {})]);
+    await live(r.engine, [fakeEvent(S.id, 500, 'pushed', 'system', {})]);
     expect(bodyRows()).toHaveLength(200);
   });
 
@@ -124,7 +128,7 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await waitFor(() => expect(eventCalls(engine)).toHaveLength(1));
     const e7 = fakeEvent(S.id, 7, 'pushed', 'system', { branch: 'aidev/s-1' });
     store.get(S.id)?.push(e7);
-    live(engine, [e7, fakeEvent(S.id, 6, 'approval_decided', 'user', {})]);
+    await live(engine, [e7, fakeEvent(S.id, 6, 'approval_decided', 'user', {})]);
     await act(async () => {
       open();
       await gate;
@@ -137,10 +141,54 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     const { engine, user } = setup();
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await screen.findByRole('table');
-    live(engine, [fakeEvent(S.id, 9, 'pushed', 'system', { n: 9 })]);
-    live(engine, [fakeEvent(S.id, 8, 'pushed', 'system', { n: 8 })]);
+    await live(engine, [fakeEvent(S.id, 9, 'pushed', 'system', { n: 9 })]);
+    await live(engine, [fakeEvent(S.id, 8, 'pushed', 'system', { n: 8 })]);
     await waitFor(() => expect(bodyRows()).toHaveLength(8));
     expect(bodyRows().slice(6).map((r) => cells(r)[3])).toEqual(['n=8', 'n=9']);
+  });
+
+  it('quay lại session đã xem → mở tab tải lại, không hiện cache cũ thiếu event', async () => {
+    const S2 = fakeSession({ n: 2, title: 'Phiên khác', state: 'running' });
+    const engine = createFakeEngine();
+    const store = new Map<Id, DomainEventView[]>([
+      [S.id, fakeImplementEvents(S.id)],
+      [S2.id, fakeImplementEvents(S2.id)],
+    ]);
+    engine.handle('session.get', ({ sessionId }) => (sessionId === S2.id ? S2 : S));
+    registerFakeTranscript(engine, new Map([[S.id, []], [S2.id, []]]));
+    registerFakeEvents(engine, store);
+    const user = userEvent.setup();
+    const r = renderWithEngine(<SessionView sessionId={S.id} />, { engine });
+    await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
+    await waitFor(() => expect(bodyRows()).toHaveLength(6));
+    const e7 = fakeEvent(S.id, 7, 'agent_turn', 'agent:coder', { turn: 7 });
+    store.get(S.id)?.push(e7);
+    await live(engine, [e7]);
+    expect(bodyRows()).toHaveLength(7);
+    r.rerender(<SessionView sessionId={S2.id} />);
+    await screen.findByRole('heading', { name: /Phiên khác/ });
+    store.get(S.id)?.push(...[8, 9].map((id) => fakeEvent(S.id, id, 'agent_turn', 'agent:coder', { turn: id })));
+    r.rerender(<SessionView sessionId={S.id} />);
+    await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
+    await waitFor(() => expect(bodyRows()).toHaveLength(9));
+    await live(engine, [fakeEvent(S.id, 10, 'pushed', 'system', {})]);
+    expect(bodyRows().map((row) => cells(row)[1])).toEqual([...fakeImplementEvents(S.id).map((e) => e.type), 'agent_turn', 'agent_turn', 'agent_turn', 'pushed']);
+  });
+
+  it('"Tải thêm" lỗi → dòng lỗi cạnh nút, bảng giữ nguyên', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => fakeEvent(S.id, i + 1, 'agent_turn', 'agent:coder', { turn: i + 1 }));
+    const { engine, user } = setup({ events: many });
+    await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
+    await screen.findByRole('table');
+    engine.handle('session.events', () => {
+      throw new ApiFailure(apiError('internal', 'hỏng'));
+    });
+    await user.click(screen.getByRole('button', { name: 'Tải thêm' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Không tải được sự kiện (internal).');
+    expect(alert.nextElementSibling?.textContent).toBe('Tải thêm');
+    expect(alert.previousElementSibling?.tagName).toBe('TABLE');
+    expect(bodyRows()).toHaveLength(200);
   });
 
   it('chưa có event → câu báo trống; lỗi engine → dòng lỗi', async () => {

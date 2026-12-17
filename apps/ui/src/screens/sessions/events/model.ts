@@ -1,5 +1,6 @@
 // Tóm tắt payload của event miền cho tab Sự kiện (F03 R7): một dòng `khoá=giá trị` cho cột Tóm tắt, bản đầy đủ (JSON)
-// bung ra khi cần. Payload ≤ 8 KB (F13 R2) đã che bí mật ở engine; chữ do agent đặt hiện qua `visibleCode`.
+// bung ra khi cần. Payload ≤ 8 KB (F13 R2); việc che bí mật do từng nơi phát event làm,
+// UI hiện nguyên giá trị engine trả; chữ do agent đặt hiện qua `visibleCode`.
 import type { EventActor } from '@aidev/contracts';
 import { visibleCode } from '../common/visibleText.ts';
 

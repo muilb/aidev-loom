@@ -47,13 +47,14 @@ export function EventsTab({ q }: { q: EventsQuery }) {
   const { t, i18n } = useTranslation('f03');
   const lng = isLanguage(i18n.language) ? i18n.language : 'vi';
   const fmt = new Intl.DateTimeFormat(intlLocale(lng), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  // Lỗi khi đã có bảng (Tải thêm / làm mới): giữ bảng, báo lỗi phía trên.
   const error = q.error ? <p className="ev-error" role="alert">{t('events.loadFailed', { code: toApiError(q.error).code })}</p> : null;
   if (!q.data) return error ?? <p role="status">{t('common:status.loading')}</p>;
   if (q.data.length === 0) return error ?? <p className="ev-note">{t('events.empty')}</p>;
+  // Lỗi khi đã có bảng: giữ bảng. Lỗi của "Tải thêm" hiện cạnh nút (cuối bảng), lỗi làm mới hiện phía trên.
+  const moreFailed = q.isFetchNextPageError;
   return (
     <div className="ev">
-      {error}
+      {!moreFailed && error}
       <table className="ev-table">
         <caption className="visually-hidden">{t('events.table')}</caption>
         <thead>
@@ -70,6 +71,7 @@ export function EventsTab({ q }: { q: EventsQuery }) {
           ))}
         </tbody>
       </table>
+      {moreFailed && error}
       {q.hasNextPage && (
         <button type="button" className="ev-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
           {t('events.loadMore')}

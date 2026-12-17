@@ -53,8 +53,9 @@ export function useSessionEvents(sessionId: Id, enabled: boolean) {
     queryFn: async ({ pageParam }) => engine.call('session.events', { sessionId, limit: EVENTS_PAGE, ...(pageParam === null ? {} : { cursor: pageParam }) }),
     getNextPageParam: (last) => last.nextCursor,
     select: (d): readonly DomainEventView[] => d.pages.flatMap((p) => p.items),
-    // Event chỉ nối khi màn đang mở; quay lại thì cache có thể thiếu (`staleTime: Infinity`).
-    refetchOnMount: 'always',
+    // Event chỉ nối khi màn session đang mở: quay lại session đã xem thì cache cũ thiếu event ở giữa. Query mount lúc
+    // tab còn đóng (`enabled: false`), nên `refetchOnMount` không đủ; `staleTime: 0` để lúc mở tab luôn tải lại.
+    staleTime: 0,
   });
 
   const { isFetching, dataUpdatedAt } = q;
