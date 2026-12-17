@@ -1,7 +1,7 @@
 // T-03-11: `session.diff` (F03 R5) — tab Thay đổi qua `DiffPort` giả: đánh dấu đường dẫn bảo vệ / runner config theo
 // policy trong snapshot, file nhị phân / đổi tên, trần 500 file (INV-11), một file → hunk, quá trần → `truncated`.
 import {
-  ApiFailure, DEFAULT_POLICY, DIFF_FILE_MAX_BYTES, DIFF_FILES_MAX, SessionDiffOutputSchema, type DiffFileView, type PolicyFile,
+  ApiFailure, DEFAULT_POLICY, type ApiOutput, DIFF_FILE_MAX_BYTES, DIFF_FILES_MAX, SessionDiffOutputSchema, type PolicyFile,
 } from '@aidev/contracts';
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -21,34 +21,16 @@ afterEach(() => {
 
 /** Glob tối giản cho test (service-views không có picomatch): `**` / `*` / `?`, không phân biệt hoa thường như bước policy. */
 const testGlobs: GlobCompiler = (globs) => {
-  const res = globs.map((g) => {
-    let body = '';
-    for (let i = 0; i < g.length; i++) {
-      const c = g.charAt(i);
-      if (g.startsWith('**/', i)) {
-        body += '(?:.*/)?';
-        i += 2;
-      } else if (g.startsWith('**', i)) {
-        body += '.*';
-        i += 1;
-      } else if (c === '*') body += '[^/]*';
-      else if (c === '?') body += '[^/]';
-      else body += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-    return new RegExp(`^${body}$`, 'i');
-  });
-  return (p) => res.some((r) => r.test(p));
+  const tok = (t: string) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' })[t] ?? t.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  const res = globs.map((g) => new RegExp(`^${g.replace(/\*\*\/|\*\*|\*|\?|[^*?]+/g, tok)}$`, 'i'));
+  return (p: string) => res.some((r) => r.test(p));
 };
 
-interface Calls {
-  head: string[];
-  files: [string, string, string][];
-  file: { range: [string, string, string]; file: { path: string; oldPath: string | null }; maxBytes: number }[];
-  globs: (readonly string[])[];
-}
-
 function fakePort(files: DiffFile[], patch: FileDiff = { patch: '@@ -1 +1 @@\n-a\n+b\n', truncated: false, binary: false }) {
-  const calls: Calls = { head: [], files: [], file: [], globs: [] };
+  const calls = {
+    head: [] as string[], files: [] as string[][], globs: [] as (readonly string[])[],
+    file: [] as { range: string[]; file: { path: string; oldPath: string | null }; maxBytes: number }[],
+  };
   const port: DiffPort = {
     head: (w) => (calls.head.push(w), Promise.resolve(HEAD)),
     files: (w, f, t) => (calls.files.push([w, f, t]), Promise.resolve(files)),
@@ -67,9 +49,7 @@ function seed(o: { files: DiffFile[]; patch?: FileDiff; policy?: unknown; worksp
   const wf = { schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', steps: [{ id: 'a', uses: 'check', with: {} }] };
   h.db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, policy_json, created_at) VALUES (?, ?, ?, 1)')
     .run(hash, JSON.stringify({ isolationLevel: 'A', source: 'built-in', workflow: wf }), o.policy === undefined ? null : JSON.stringify({ slots: { policy: o.policy } }));
-  const ws = o.workspace === undefined
-    ? { path: WORKTREE, branch: 'aidev/mui/1-sua-loi', baseSha: BASE, baseBranch: 'main', baseRef: 'origin/main', lfs: false, submodules: false }
-    : o.workspace;
+  const ws = o.workspace !== undefined ? o.workspace : { path: WORKTREE, branch: 'aidev/mui/1-x', baseSha: BASE, baseBranch: 'main', baseRef: 'origin/main', lfs: false, submodules: false };
   h.db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, workspace_json, created_at, updated_at)
     VALUES (?, 1, ?, 't', '{}', 'running', ?, 1, 1)`).run(SESSION, hash, ws === null ? null : JSON.stringify(ws));
   return fake;
@@ -79,21 +59,11 @@ const entry = (path: string, more: Partial<DiffFile> = {}): DiffFile =>
   ({ status: 'M', path, oldPath: null, oldMode: '100644', newMode: '100644', added: 1, deleted: 1, ...more });
 
 async function call(input: Record<string, unknown>) {
-  if (!h) throw new Error('chưa seed');
-  const out = await h.call('session.diff', { sessionId: SESSION, ...input });
   // Đầu ra luôn đúng contract (cả refine binary ⇔ không có số dòng, oldPath ⇔ đổi tên / chép).
-  return SessionDiffOutputSchema.parse(out);
+  return SessionDiffOutputSchema.parse(await h?.call('session.diff', { sessionId: SESSION, ...input }));
 }
-const list = async (input: Record<string, unknown> = {}) => {
-  const out = await call(input);
-  if (!('files' in out)) throw new Error('không phải danh sách');
-  return out;
-};
-const one = async (file: string, input: Record<string, unknown> = {}) => {
-  const out = await call({ file, ...input });
-  if (!('file' in out)) throw new Error('không phải một file');
-  return out.file;
-};
+const list = async (input: Record<string, unknown> = {}) => call(input) as Promise<Extract<ApiOutput<'session.diff'>, { files: unknown }>>;
+const one = async (file: string) => ((await call({ file })) as Extract<ApiOutput<'session.diff'>, { file: unknown }>).file;
 const failure = (p: Promise<unknown>) => p.then(() => { throw new Error('phải lỗi'); }, (e: unknown) => {
   expect(e).toBeInstanceOf(ApiFailure);
   return (e as ApiFailure).error;
@@ -188,8 +158,7 @@ describe('service-views/diff — session.diff danh sách file (T-03-11, F03 R5)'
 
   it('F03 R5: file nhị phân → added / deleted null, binary true (cả khi port chỉ trả một số null)', async () => {
     seed({ files: [entry('logo.png', { added: null, deleted: null }), entry('odd.bin', { added: null, deleted: 3 })] });
-    const files: DiffFileView[] = (await list()).files;
-    expect(files.map((f) => [f.path, f.added, f.deleted, f.binary])).toEqual([
+    expect((await list()).files.map((f) => [f.path, f.added, f.deleted, f.binary])).toEqual([
       ['logo.png', null, null, true],
       ['odd.bin', null, null, true],
     ]);

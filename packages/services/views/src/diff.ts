@@ -9,7 +9,6 @@ import { readSnapshot, requireSessionRow, type KernelRouter, type KernelServices
 
 /** Một dòng diff như `readDiff` của `adapters/git` trả (raw + numstat); port nối thẳng được. */
 export interface DiffFile {
-  /** A thêm, M sửa, D xoá, R đổi tên, C chép, T đổi loại (vd file ↔ gitlink). */
   status: 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
   path: string;
   /** Đường dẫn trước khi đổi tên / chép; `null` với A / M / D / T. */
@@ -55,11 +54,7 @@ const STATUS: Record<DiffFile['status'], DiffFileView['status']> = {
   A: 'added', M: 'modified', D: 'deleted', R: 'renamed', C: 'copied', T: 'type_changed',
 };
 
-interface Range {
-  worktree: string;
-  from: string;
-  to: string;
-}
+type Range = { worktree: string; from: string; to: string };
 
 /** Worktree + khoảng diff của session: `from..to` khi có, vắng = `baseSha..HEAD`. Chưa có workspace → `not_found`. */
 async function rangeOf(services: KernelServices, port: DiffPort, input: ApiParsedInput<'session.diff'>): Promise<Range> {
