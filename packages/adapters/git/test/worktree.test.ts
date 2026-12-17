@@ -113,6 +113,16 @@ describe('adapters/git — worktree dở khi một bước lỗi (F10 R1)', () =
     expect(await git.out(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('aidev/dev/9-retry');
   }, 60_000);
 
+  it('thư mục đích đã có → lỗi, thư mục và file trong đó giữ nguyên; branch git vừa tạo trước khi báo lỗi bị gỡ', async () => {
+    const { git, ws, repo, base, home } = await setup({ 'a.txt': 'a\n' });
+    const dir = sessionWorktreePath(home, 'ses_co_san');
+    write(dir, { 'của người dùng.txt': 'đừng xoá\n' });
+    const req = { repo, aidevHome: home, sessionId: 'ses_co_san', branch: 'aidev/dev/7-thu-muc', startSha: base };
+    await expect(createSessionWorktree(git, ws, req)).rejects.toThrow();
+    expect(fs.readFileSync(path.join(dir, 'của người dùng.txt'), 'utf8')).toBe('đừng xoá\n');
+    expect((await git.run(repo, ['rev-parse', '--verify', '-q', 'refs/heads/aidev/dev/7-thu-muc'], { okCodes: [0, 1] })).exitCode).toBe(1);
+  }, 60_000);
+
   it('branch đã có sẵn → lỗi, không xoá branch có sẵn; startSha không phải sha đầy đủ → git_failed trước khi chạy git', async () => {
     const { git, ws, repo, base, home } = await setup({ 'a.txt': 'a\n' });
     await git.run(repo, ['branch', 'aidev/dev/8-co-san', base]);

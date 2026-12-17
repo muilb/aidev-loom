@@ -129,7 +129,8 @@ async function undoWorktree(
     if (fs.existsSync(req.path)) await quiet(() => fs.promises.rm(req.path, { recursive: true, force: true }));
     await quiet(() => write(req.repo, ['worktree', 'prune']));
   }
-  if (!had.branchExisted) await quiet(() => write(req.repo, ['update-ref', '-d', `refs/heads/${req.branch}`]));
+  // Chỉ xoá khi branch còn đúng ở `startSha` (vừa được `worktree add -b` tạo), không xoá ref có sẵn mà `rev-parse` đọc lỗi.
+  if (!had.branchExisted) await quiet(() => write(req.repo, ['update-ref', '-d', `refs/heads/${req.branch}`, req.startSha]));
 }
 
 async function guard<T>(reason: 'lfs_push_failed' | 'push_rejected', fn: () => Promise<T>): Promise<T> {
