@@ -155,6 +155,12 @@ export interface RemoteBranch {
   pr: RemoteBranchPrState;
 }
 
+/** Kết quả xoá branch trên remote theo từng branch (R9); branch đã không còn trên remote tính là đã xoá. */
+export interface RemoteBranchDeleteResult {
+  deleted: string[];
+  failed: { branch: string; error: string }[];
+}
+
 /**
  * Phần F10 thêm vào port `Workspace` của S6 (plan F10 §2). Tách interface riêng để `adapters/git` cài dần theo
  * T-10-02 … T-10-06 và T-10-13; lõi nhận `GitWorkspacePort` khi T-10-08 nối vòng đời workspace.
@@ -184,10 +190,24 @@ export interface GitWorkspacePort extends Workspace {
     body: string;
     signal?: AbortSignalLike;
   }): Promise<{ kind: PrKind; url?: string }>;
-  /** Dọn worktree (R9): `worktree remove` trong khoá repo, không xoá branch đã push. */
+  /**
+   * Dọn một worktree (R9): `worktree remove` trong khoá repo, không xoá branch đã push. Việc cục bộ, mỗi lần một
+   * worktree: handler gọi từng mục và ghi `error` của mục khi lời gọi ném lỗi (còn thay đổi chưa commit → `dirty_tree`).
+   */
   removeWorktree(req: { repo: string; path: string; signal?: AbortSignalLike }): Promise<void>;
-  /** Chỉ liệt kê `aidev/<user>/*` của chính dev (R9). */
+  /**
+   * Chỉ liệt kê `aidev/<user>/*` của chính dev (R9), và chỉ branch đúng dạng R1 (`AIDEV_BRANCH_RE`): branch lạ trong
+   * namespace (vd `aidev/<user>/wip`) không hiện và không xoá được qua app.
+   */
   listRemoteBranches(req: { repo: string; user: string; signal?: AbortSignalLike }): Promise<RemoteBranch[]>;
-  /** Branch ngoài namespace của `user` → lỗi `namespace_violation`, không xoá gì (R9). */
-  deleteRemoteBranches(req: { repo: string; user: string; branches: readonly string[]; signal?: AbortSignalLike }): Promise<void>;
+  /**
+   * Xoá các branch đã chọn bằng một lần push (R9), trả kết quả từng branch. Một branch ngoài namespace của `user` hoặc
+   * sai dạng R1 → lỗi `namespace_violation`, không xoá gì.
+   */
+  deleteRemoteBranches(req: {
+    repo: string;
+    user: string;
+    branches: readonly string[];
+    signal?: AbortSignalLike;
+  }): Promise<RemoteBranchDeleteResult>;
 }

@@ -6,7 +6,7 @@ import { GuardTestInputSchema, GuardTestOutputSchema, ProjectConfigOutputSchema,
 import { ProjectHealthSchema } from './session-views.ts';
 import { CheckDefViewSchema, CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
-import { AidevBranchSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
+import { AidevBranchSchema, BranchUserSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -145,10 +145,16 @@ export const CleanupWorktreeItemSchema = z.strictObject({
 });
 export const ProjectCleanupWorktreesOutputSchema = z.strictObject({
   dryRun: z.boolean(),
+  /** Tối đa 500 mục (cũ nhất trước); lần `dryRun: false` chỉ gỡ đúng các mục trả về, phần còn lại chờ lần sau. */
   items: z.array(CleanupWorktreeItemSchema).max(CLEANUP_LIMITS.maxItems),
+  /** Còn worktree đủ điều kiện ngoài `items` (cắt ở 500). */
+  truncated: z.boolean(),
 });
 
-/** `project.remoteBranches` (R9): chỉ `aidev/<user>/*` của chính dev, kèm trạng thái PR (qua `gh`) và session nếu biết. */
+/**
+ * `project.remoteBranches` (R9): chỉ `aidev/<user>/*` của chính dev, kèm trạng thái PR (qua `gh`) và session nếu biết.
+ * Handler lọc theo `AIDEV_BRANCH_RE`: branch lạ trong namespace (vd `aidev/<user>/wip`) không hiện, không xoá qua app.
+ */
 export const RemoteBranchViewSchema = z.strictObject({
   branch: AidevBranchSchema,
   sha: CommitShaSchema,
@@ -159,11 +165,16 @@ export const RemoteBranchViewSchema = z.strictObject({
 });
 export const ProjectRemoteBranchesOutputSchema = z.strictObject({
   /** Namespace của dev (F10 R1). */
-  user: z.string().min(1).max(20),
+  user: BranchUserSchema,
   items: z.array(RemoteBranchViewSchema).max(CLEANUP_LIMITS.maxItems),
+  /** Còn branch ngoài `items` (cắt ở 500). */
+  truncated: z.boolean(),
 });
 
-/** `project.deleteRemoteBranches` (R9): branch ngoài `aidev/<user>/` → `namespace_violation`, không xoá gì. */
+/**
+ * `project.deleteRemoteBranches` (R9): branch ngoài `aidev/<user>/` → `namespace_violation`, không xoá gì. Engine kiểm lại,
+ * không tin UI: branch có PR đang mở hoặc thuộc session chưa kết thúc vào `failed`, không xoá.
+ */
 export const ProjectDeleteRemoteBranchesInputSchema = z.strictObject({
   projectId: IdSchema,
   branches: z.array(AidevBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
