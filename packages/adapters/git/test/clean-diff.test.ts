@@ -76,6 +76,8 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
     const { userSub } = await userCheckout(repo);
     write(userSub, { 'secret.txt': 'chưa commit' });
     const userGitdir = await git.out(userSub, ['rev-parse', '--absolute-git-dir']);
+    // Git trên Windows đặt `.git` ở chế độ ẩn; ghi đè file ẩn bị EPERM nên xoá rồi tạo lại.
+    fs.rmSync(path.join(subDir, '.git'));
     fs.writeFileSync(path.join(subDir, '.git'), `gitdir: ${userGitdir}\n`);
     const err = await cleanTree(git, { worktree: repo, keepDirs: [] }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WorkspaceError);
