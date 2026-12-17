@@ -6,7 +6,7 @@ import { COMMENT_MAX_CHARS, MIN_REASON_CHARS, type ApprovalDecision } from '@aid
 import { useId, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PolicyTable, ReviewBlocks, type OpenTarget } from './blocks.tsx';
-import { cardDecisions, commentError, decisionForKey, DECISION_KEYS, type CardPayload, type CommentError } from './model.ts';
+import { cardDecisions, commentError, decisionForKey, DECISION_KEYS, waitingMinutes, type CardPayload, type CommentError } from './model.ts';
 import { useDecide } from './useDecide.ts';
 import './approval.css';
 
@@ -27,10 +27,6 @@ export interface ApprovalCardProps {
   onDecided?: ((decision: ApprovalDecision) => void) | undefined;
   /** Mốc "bây giờ" (ms) để tính số phút chờ; mặc định `Date.now()`. */
   now?: number | undefined;
-}
-
-function waitingMinutes(createdAt: number, now: number): number {
-  return Math.max(0, Math.floor((now - createdAt) / 60_000));
 }
 
 function DecidedFooter({ decided }: { decided: NonNullable<ApprovalCardProps['decided']> }) {

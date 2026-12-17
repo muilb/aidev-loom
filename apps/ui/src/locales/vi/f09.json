@@ -46,5 +46,26 @@
     "reject": "Đã từ chối",
     "override": "Đã override",
     "comment": "Nhận xét: {{comment}}"
+  },
+  "input": {
+    "submit": "Gửi",
+    "pick": "— Chọn —",
+    "yes": "Có",
+    "no": "Không",
+    "range": "từ {{min}} đến {{max}}",
+    "atLeast": "từ {{min}} trở lên",
+    "atMost": "tối đa {{max}}",
+    "conflict": "Câu hỏi này đã được trả lời ở nơi khác.",
+    "failed": "Không gửi được câu trả lời ({{code}}).",
+    "error": {
+      "missing": "Cần trả lời trường này.",
+      "empty": "Cần trả lời trường này.",
+      "type": "Giá trị không đúng kiểu.",
+      "not_in_enum": "Chọn một phương án trong danh sách.",
+      "too_long": "Tối đa {{max}} ký tự.",
+      "below_min": "Giá trị phải từ {{min}} trở lên.",
+      "above_max": "Giá trị tối đa là {{max}}.",
+      "unknown": "Trường không có trong form."
+    }
   }
 }
