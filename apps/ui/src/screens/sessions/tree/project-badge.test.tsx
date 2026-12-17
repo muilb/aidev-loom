@@ -120,7 +120,7 @@ describe('cây đọc lại sau lệnh project (F01 Q3, B4)', () => {
     engine.handle('session.create', () => {
       const p = projects.list().find((x) => x.id === API);
       if (p) p.health = { ...p.health, trustRequired: true };
-      throw new ApiFailure(apiError('trust_required', 'fake', { details: { projectId: API, added: [], changed: [], removed: [] } }));
+      throw new ApiFailure(apiError('trust_required', 'fake', { details: { projectId: API } }));
     });
     const noop = vi.fn();
     function CreateButton() {
