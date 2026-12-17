@@ -46,6 +46,17 @@ async function cleanError(wt: string): Promise<WorkspaceError> {
   return err as WorkspaceError;
 }
 
+/** Chép thư mục bằng JS: `fs.cpSync` của Node 22 làm worker sập (0xC0000409) trên Windows với đường dẫn Unicode. */
+function copyDir(from: string, to: string): void {
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, e.name);
+    const dst = path.join(to, e.name);
+    if (e.isDirectory()) copyDir(src, dst);
+    else fs.copyFileSync(src, dst);
+  }
+}
+
 /** Git trên Windows đặt `.git` ở chế độ ẩn; ghi đè file ẩn bị EPERM nên xoá rồi tạo lại. */
 function replaceGitfile(dir: string, gitdir: string): void {
   fs.rmSync(path.join(dir, '.git'));
@@ -98,7 +109,7 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
     const { wt, subDir } = await withSubmodule();
     const realGitdir = await git.out(subDir, ['rev-parse', '--absolute-git-dir']);
     const fake = path.join(subDir, '.git-giả');
-    fs.cpSync(realGitdir, fake, { recursive: true });
+    copyDir(realGitdir, fake);
     fs.rmSync(path.join(subDir, '.git'));
     fs.renameSync(fake, path.join(subDir, '.git'));
     const cfg = path.join(subDir, '.git', 'config');

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cmdExePath } from '@aidev/adapter-process';
-import { WorkspaceError, safetyConfig } from '../src/index.ts';
+import { type GitClient, WorkspaceError, safetyConfig } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp, write } from './helpers.ts';
 
 const win = process.platform === 'win32';
@@ -106,11 +106,19 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
   });
 });
 
+/** cleanTree chỉ nhận worktree liên kết (gitdir ngoài cây), như worktree session do T-10-04 tạo. */
+async function linkedWorktree(git: GitClient, files: Record<string, string>): Promise<string> {
+  const root = tmp();
+  await initRepo(git, path.join(root, 'main'), files);
+  const wt = path.join(root, 'repo');
+  await git.run(path.join(root, 'main'), ['worktree', 'add', '-q', '--detach', wt, 'HEAD']);
+  return wt;
+}
+
 describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () => {
   it('INV-07: clean -ffdx xoá file chưa commit, file ignore, repo git lồng; giữ cache_dirs', async () => {
     const { git, ws } = makeKit();
-    const repo = path.join(tmp(), 'repo');
-    await initRepo(git, repo, { '.gitignore': 'dist/\nnode_modules/\n', 'src/a.ts': 'a' });
+    const repo = await linkedWorktree(git, { '.gitignore': 'dist/\nnode_modules/\n', 'src/a.ts': 'a' });
     write(repo, {
       'untracked.ts': 'x',
       'dist/out.js': 'x',
@@ -128,8 +136,7 @@ describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () =>
 
   it('file đã track bị sửa chưa commit → dirty_tree (không tự reset)', async () => {
     const { git, ws } = makeKit();
-    const repo = path.join(tmp(), 'repo');
-    await initRepo(git, repo, { 'a.ts': 'a' });
+    const repo = await linkedWorktree(git, { 'a.ts': 'a' });
     write(repo, { 'a.ts': 'sửa' });
     const err = await ws.cleanTree({ worktree: repo, keepDirs: [] }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WorkspaceError);
