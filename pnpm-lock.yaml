@@ -349,6 +349,9 @@ importers:
       '@aidev/adapter-git':
         specifier: workspace:*
         version: link:../adapters/git
+      '@aidev/adapter-isolation':
+        specifier: workspace:*
+        version: link:../adapters/isolation
       '@aidev/adapter-store':
         specifier: workspace:*
         version: link:../adapters/store
