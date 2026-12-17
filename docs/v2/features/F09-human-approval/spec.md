@@ -1,5 +1,5 @@
 # F09 — Người tham gia: `approval` và `input`
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17)   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
 
 ## 1. Mục tiêu
 Người dùng quyết định ở những điểm workflow khai báo; quyết định chỉ có thể đến từ người, qua UI.
@@ -28,7 +28,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
     schema: { scope: { type: enum, values: [smoke, full] } }
 ```
 - R1. Vào bước: tạo `approvals(pending)`, session `waiting(approval|input)`, **nhả slot** (INV-05), gửi thông báo OS (nếu bật; mặc định **bật** cho approval và input của workflow, chat không gửi — F04 R2b).
-- R2. Quyết định `approval`: `approve` → bước `passed`; `request_changes(comment)` → goto `on_changes` với comment là feedback (đếm vào `max_attempts` của bước đó, mặc định 3); `reject(comment)` → session `failed: approval_rejected`.
+- R2. Quyết định `approval`: `approve` → bước `passed`; `request_changes(comment)` → goto `on_changes` với comment là feedback (đếm vào `max_attempts` của bước đó, mặc định 3: yêu cầu sửa được 3 lần, lần thứ 4 hết lượt → xử lý như `stop`); `reject(comment)` → session `failed: approval_rejected`.
 - R3. `input`: form sinh từ `schema`; submit → `output = giá trị`, dùng được qua `{{steps.ask.output.scope}}`.
 - R4. Chỉ command `approval.decide` / `input.submit` từ UI làm thay đổi (INV-10). Không có API nào khác, không có cờ "tự duyệt" bật được trong lúc session chạy.
 - R5. Bỏ qua bước approval chỉ qua `when` (giá trị tham số lúc **tạo** session, nằm trong snapshot).
@@ -69,7 +69,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
 Phím `A`/`C`/`R` chỉ hoạt động khi thẻ đang được focus (tránh duyệt nhầm — lỗi PoC có hai handler phím `a`).
 
 ## 6. Dữ liệu và API
-- Bảng `approvals`; command `approval.decide({approvalId, decision, comment?})`, `input.submit({approvalId, values})`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})`; query `approvals.pending({cursor})`; subscribe `approvals`.
+- Bảng `approvals`; command `approval.decide({approvalId, decision, comment?})`, `input.submit({approvalId, values})`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})`; query `approvals.pending({cursor})`, `approval.get({approvalId})` (một approval đủ để vẽ thẻ: tóm tắt, payload, trạng thái, quyết định nếu có; Owner chốt 2026-12-17); subscribe `approvals`.
 
 ## 7. Tiêu chí chấp nhận
 - AC-09-01: Session vào `approval` → `slots.running` giảm 1, session khác trong hàng đợi bắt đầu.

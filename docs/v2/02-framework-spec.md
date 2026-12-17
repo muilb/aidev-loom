@@ -172,6 +172,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 ### 3.7 Luồng điều khiển
 - Chạy tuần tự theo thứ tự khai báo.
 - `on_fail.goto` chỉ được nhảy **lùi** tới bước trước đó (không tạo vòng tiến).
+- `max_attempts` là số lần goto tối đa của cặp (bước fail, đích), **không tính lần chạy đầu**: `max_attempts: 3` → bước đích chạy lại tối đa 3 lần (tổng 4 lần); lần trượt thứ 4 hết lượt.
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
