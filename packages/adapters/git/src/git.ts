@@ -66,7 +66,7 @@ export interface GitClient {
 }
 
 /**
- * Tiền tố cấu hình cho mọi lệnh: không tự gc / maintenance (02 §14.1), hook rỗng (L4), không hỏi gì, không fsmonitor.
+ * Tiền tố cấu hình cho mọi lệnh: không tự gc / maintenance (02 §14.1), hook rỗng (L4), không hỏi gì.
  * `-c` truyền xuống process git con (submodule, lfs) qua GIT_CONFIG_PARAMETERS.
  */
 export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<string, string>> = {}): string[] {
@@ -75,8 +75,6 @@ export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<strin
     'maintenance.auto': 'false',
     'core.hooksPath': emptyHooksDir,
     'credential.interactive': 'false',
-    // Cây do agent ghi có thể mang config chạy chương trình qua fsmonitor; không bao giờ dùng (T-08-04, review #225).
-    'core.fsmonitor': 'false',
     ...extra,
   };
   return Object.entries(pairs).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
