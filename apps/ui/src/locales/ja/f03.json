@@ -37,6 +37,26 @@
       "confirm": "セッションをキャンセル"
     }
   },
+  "steps": {
+    "label": "ステップバー",
+    "loadFailed": "ステップを読み込めませんでした（{{code}}）。",
+    "auto": "自動",
+    "attempts": "試行 {{count}} 回目",
+    "loop": "ラウンド {{count}}/{{max}}",
+    "filter": "ステップ {{step}} で絞り込む",
+    "unfilter": "ステップ {{step}} の絞り込みを解除",
+    "filtered": "ステップ {{step}} で絞り込み中。",
+    "clearFilter": "絞り込みを解除",
+    "state": {
+      "not_started": "未実行",
+      "pending": "実行待ち",
+      "running": "実行中",
+      "passed": "成功",
+      "failed": "失敗",
+      "skipped": "スキップ",
+      "cancelled": "キャンセル済み"
+    }
+  },
   "failReason": {
     "step_failed": "ステップ失敗",
     "policy_violation": "ポリシー違反",

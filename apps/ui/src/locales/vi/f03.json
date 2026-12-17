@@ -37,6 +37,26 @@
       "confirm": "Huỷ session"
     }
   },
+  "steps": {
+    "label": "Dải bước",
+    "loadFailed": "Không tải được dải bước ({{code}}).",
+    "auto": "tự động",
+    "attempts": "lần thử {{count}}",
+    "loop": "vòng {{count}}/{{max}}",
+    "filter": "Lọc theo bước {{step}}",
+    "unfilter": "Bỏ lọc bước {{step}}",
+    "filtered": "Đang lọc theo bước {{step}}.",
+    "clearFilter": "Bỏ lọc",
+    "state": {
+      "not_started": "chưa chạy",
+      "pending": "đang chờ chạy",
+      "running": "đang chạy",
+      "passed": "qua",
+      "failed": "trượt",
+      "skipped": "bỏ qua",
+      "cancelled": "đã huỷ"
+    }
+  },
   "failReason": {
     "step_failed": "bước thất bại",
     "policy_violation": "vi phạm policy",

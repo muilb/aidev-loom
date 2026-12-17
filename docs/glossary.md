@@ -98,6 +98,21 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | interrupted (lý do) | Bị gián đoạn | 中断 | `stateReason: interrupted` |
 | idle (chat chờ lượt sau) | rảnh | アイドル | F04: không tính là "cần bạn" |
 
+Trạng thái bước ở dải bước (F03 R2; `StepViewState`), kèm ký hiệu:
+
+| EN (`state`) | VI | JA | Ghi chú |
+|---|---|---|---|
+| not_started | chưa chạy | 未実行 | `·` |
+| pending | đang chờ chạy | 実行待ち | `◌` |
+| running | đang chạy | 実行中 | `▶` |
+| passed | qua | 成功 | `✓` |
+| failed | trượt | 失敗 | `✕` |
+| skipped | bỏ qua | スキップ | `–` + gạch ngang (`when` sai) |
+| cancelled | đã huỷ | キャンセル済み | `⊘` |
+| step strip | dải bước | ステップバー | |
+| auto (bước `policy` kernel chèn) | tự động | 自動 | |
+| attempt | lần thử | 試行 | "lần thử 2" = 試行 2 回目 |
+
 ## 4. Thao tác
 
 | EN | VI | JA |
