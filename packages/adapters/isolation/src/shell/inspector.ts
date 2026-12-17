@@ -10,6 +10,17 @@
  * được (`scripts.ts`); trình thông dịch khác chạy file script thì không kiểm nội dung. Link: đích của link coi là đích
  * ghi (`ln -s`, `mklink`, `New-Item -ItemType Junction`); Git Bash mặc định chép thay vì tạo symlink (cần kiểm máy
  * thật). Lớp chặn thật là cách ly mức B/C.
+ *
+ * Giới hạn đã biết (Owner chọn 17/12, review #211 lần 5): các lệnh sau ghi ra ngoài worktree mà bộ dò không thấy. Chúng
+ * chỉ lọt khi `readScope: unrestricted` (ở `worktree` không đọc được gì ngoài worktree), không sửa trong lớp này; hook
+ * và sandbox mới là lớp chặn chính.
+ *  - `git apply --unsafe-paths --directory=<ngoài>`, `patch -B <ngoài>/` (tiền tố bản sao lưu).
+ *  - Đối số ra ở vị trí: `uniq a <ngoài>`, `csplit -f <ngoài>/p a 1`, `sqlite3 <ngoài>/db …` (tạo file).
+ *  - Windows: `certutil -urlcache -split -f URL <ngoài>`, `certutil -decode a <ngoài>`, `bitsadmin /transfer j URL <ngoài>`.
+ *  - Từ Git Bash: `cmd //c mklink /J h C:\Users\dev` (dạng `cmd /c` đã chặn, dạng `//c` thì chưa).
+ *  - Script sed lấy từ biến môi trường có sẵn: `sed "$SCRIPT" a` (gán trong cùng dòng thì đã chặn).
+ * Chặn nhầm đã biết: đích tương đối của `ln -s ../x src/x` tính từ cwd thay vì thư mục chứa link; `xargs … < list`;
+ * `npm run build -- --base=/app/` ở `readScope: worktree`.
  */
 import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
 

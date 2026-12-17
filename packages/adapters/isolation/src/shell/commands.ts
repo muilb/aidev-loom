@@ -289,24 +289,45 @@ function patternPlan(name: string, spec: PatternSpec, args: readonly string[], p
   if (name === 'sed' && args.some((a) => /^(-[nrsEzu]*i|--in-place)/.test(a))) for (const i of pos) plan.write.add(i);
 }
 
-/** `find`: đường dẫn là các đối số trước biểu thức (`-name`, `(`, `!`). */
-/** `find`: đối số trước biểu thức là thư mục; biểu thức (`-name x`, `-exec …`) không phải đường dẫn. */
+/**
+ * `find`: đối số trước biểu thức là thư mục gốc; biểu thức (`-name x`, `-exec …`) không phải đường dẫn, trừ file mà
+ * `-fprint` / `-fprint0` / `-fls` / `-fprintf` ghi (review #211 lần 5). `-delete` xoá dưới thư mục gốc → gốc là đích ghi.
+ */
 function findPlan(args: readonly string[], plan: ArgPlan): void {
   const first = args.findIndex((a) => /^[-(!]/.test(a));
   plan.hasPath = first !== 0 && args.length > 0;
   if (first >= 0) for (let i = first; i < args.length; i++) plan.skip.add(i);
+  for (const [i, a] of args.entries()) {
+    if (i < first || !/^-(fprint0?|fls|fprintf)$/.test(a)) continue;
+    plan.skip.delete(i + 1);
+    plan.write.add(i + 1);
+  }
+  if (!args.includes('-delete')) return;
+  for (const i of findRoots(args).keys()) plan.write.add(i);
+  if (!plan.hasPath) (plan.extraWrites ??= []).push('.');
+}
+
+/** Thư mục gốc của `find` (chỉ số → từ), rỗng nếu không có (tìm ở thư mục hiện tại). */
+function findRoots(args: readonly string[]): Map<number, string> {
+  const first = args.findIndex((a) => /^[-(!]/.test(a));
+  return new Map([...args.entries()].slice(0, first < 0 ? args.length : first));
 }
 
 const FIND_EXEC = new Set(['-exec', '-execdir', '-ok', '-okdir']);
 
-/** Lệnh trong `find … -exec cmd {} ;` / `+` (bỏ `{}`), để xét như lệnh lồng. */
-export function findExecs(args: readonly string[]): string[][] {
-  const out: string[][] = [];
+/**
+ * Lệnh trong `find … -exec cmd {} ;` / `+`, để xét như lệnh lồng. `{}` là mục dưới thư mục gốc → thay bằng gốc (mỗi gốc
+ * một lệnh), để `find ~ -exec rm {} +` thấy đích ghi `~`; `root` để bên gọi bỏ lượt đọc trùng với lượt tìm.
+ */
+export function findExecs(args: readonly string[]): { cmd: string[]; root: string | null }[] {
+  const out: { cmd: string[]; root: string | null }[] = [];
+  const roots = [...findRoots(args).values()];
   for (let i = 0; i < args.length; i++) {
     if (!FIND_EXEC.has(args[i] ?? '')) continue;
     const cmd: string[] = [];
-    for (i++; i < args.length && args[i] !== ';' && args[i] !== '+'; i++) if (args[i] !== '{}') cmd.push(args[i] ?? '');
-    out.push(cmd);
+    for (i++; i < args.length && args[i] !== ';' && args[i] !== '+'; i++) cmd.push(args[i] ?? '');
+    if (!cmd.some((x) => x.includes('{}'))) out.push({ cmd, root: null });
+    else for (const r of roots.length > 0 ? roots : ['.']) out.push({ cmd: cmd.map((x) => x.replaceAll('{}', r)), root: r });
   }
   return out;
 }

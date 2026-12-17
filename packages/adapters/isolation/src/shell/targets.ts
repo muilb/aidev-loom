@@ -5,6 +5,7 @@
  */
 import { OPAQUE_CMDS, SEARCH_DEFAULT_CWD, findExecs, planArgs, progName, stripControl, unwrap } from './commands.ts';
 import { interpUse } from './interp.ts';
+import { perlRubyCodeRisky } from './scripts.ts';
 import { REGISTRY_PATH } from './writes.ts';
 import { LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
 import { assignment, expandAll, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
@@ -187,7 +188,7 @@ function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): b
   const u = interpUse(name, words, stdin);
   if (u.kind === 'none') return false;
   if (u.kind === 'opaque') opaque(w, u.reason);
-  else if (u.kind === 'code' && inlineWritesFiles(u.code)) opaque(w, `code inline của ${name} ghi file`);
+  else if (u.kind === 'code' && (inlineWritesFiles(u.code) || perlRubyCodeRisky(name, u.code))) opaque(w, `code inline của ${name} ghi file / chạy lệnh`);
   else if (u.kind === 'shell') walk(u.code, { ...w, dialect: u.dialect, depth: w.depth + 1 });
   else {
     w.out.inline.push({ interp: name, code: u.code });
@@ -308,9 +309,19 @@ function walkArgs(name: string, args: readonly string[], w: Walk): void {
   }
   if (plan.extractTo) addPath('.', w, 'write');
   for (const p of plan.extraWrites ?? []) addPath(p, w, 'write');
-  if (name === 'find') for (const cmd of findExecs(args)) walkSegment({ words: cmd, redirects: [] }, cmd, { ...w, depth: w.depth + 1 });
+  if (name === 'find') for (const { cmd, root } of findExecs(args)) findExec(cmd, root, w);
   // Tìm đệ quy không ghi thư mục → thư mục hiện tại (như Grep của lõi khi thiếu `path`).
   if (search && SEARCH_DEFAULT_CWD.has(name) && !plan.hasPath) addPath('.', w, 'search');
+}
+
+/** Lệnh của `find -exec` (`{}` đã thay bằng gốc): đọc chính gốc bỏ đi (đã tìm), ghi gốc giữ (`-exec rm {} +`). */
+function findExec(cmd: string[], root: string | null, w: Walk): void {
+  const out: ShellTargets = { paths: [], inline: [], opaque: [] };
+  walkSegment({ words: cmd, redirects: [] }, cmd, { ...w, out, depth: w.depth + 1 });
+  const searched = new Set(w.out.paths.filter((t) => t.search && t.cwd === w.cwd).map((t) => t.raw));
+  w.out.paths.push(...out.paths.filter((t) => t.write || t.search || (t.raw !== root && !searched.has(t.raw))));
+  w.out.inline.push(...out.inline);
+  w.out.opaque.push(...out.opaque);
 }
 
 function walkSegment(seg: Segment, words: string[], w: Walk): void {

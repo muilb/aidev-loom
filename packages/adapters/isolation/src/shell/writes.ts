@@ -295,6 +295,55 @@ function linkWrites(name: string, args: readonly string[], plan: ArgPlan): void 
   else if (name === 'split') all(positionals(args, 'abClnt').slice(1));
 }
 
+/** Phần file của giá trị `-F`: `name=@file`, `name=<file`, `;headers=@file`; tên có nháy kép (`@"a;b"`) thì bỏ nháy. */
+function formFiles(v: string): string[] {
+  const out: string[] = [];
+  for (const m of v.matchAll(/(?:^[^=;]*=|;\s*headers=)[@<]("(?:\\.|[^"\\])*"|[^;]*)/g)) {
+    const f = m[1] ?? '';
+    out.push(f.startsWith('"') ? f.slice(1, -1).replace(/\\(.)/g, '$1') : f);
+  }
+  return out.filter((f) => f !== '-');
+}
+
+/** Giá trị của cờ curl ở `i` (`-F v`, `-sF v`, `-Fv`, `--form v`, `--form=v`); trả [chỉ số chứa giá trị, giá trị]. */
+function curlValue(args: readonly string[], i: number, short: string, long: string): [number, string] | null {
+  const a = args[i] ?? '';
+  if (a === long || (short !== '' && new RegExp(`^-[A-Za-z]*${short}$`).test(a))) return i + 1 < args.length ? [i + 1, args[i + 1] ?? ''] : null;
+  if (a.startsWith(`${long}=`)) return [i, a.slice(long.length + 1)];
+  const m = short === '' ? null : new RegExp(`^-[A-Za-z]*?${short}(.+)$`, 's').exec(a);
+  return m && !a.startsWith('--') ? [i, m[1] ?? ''] : null;
+}
+
+/**
+ * curl đọc file nằm giữa giá trị cờ (review #211 lần 5): `-F f=@~/.ssh/id_rsa`, `-F 'f=<.env'`, `--data-urlencode
+ * k@f`, `--url-query k@f`, `--variable k@f` → giá trị đó là đường dẫn đọc (mỗi cờ một file; nhiều file trong một giá trị
+ * → không phân tích được). `-w '%output{f}'` / `%output{>>f}` ghi file → đích ghi.
+ */
+function curlPlan(args: readonly string[], plan: ArgPlan): void {
+  const files = new Map<number, string[]>();
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    for (const m of a.matchAll(/%output\{(?:>>)?([^}]*)\}/g)) if (m[1]) (plan.extraWrites ??= []).push(m[1]);
+    if (a.includes('%output{')) plan.skip.add(i);
+    if (/%output\{(?![^}]*\})/.test(a)) return void (plan.opaque = 'curl -w %output{ không đóng');
+    const form = curlValue(args, i, 'F', '--form');
+    if (form) files.set(form[0], formFiles(form[1]));
+    for (const long of ['--data-urlencode', '--url-query', '--variable']) {
+      const v = curlValue(args, i, '', long);
+      const f = v && /^%?[^=@]*@(.*)$/s.exec(v[1])?.[1]?.replace(/;\[[\d-]*\]$/, '');
+      if (v && f && f !== '-') files.set(v[0], [f]);
+    }
+  }
+  for (const [i, fs] of files) {
+    if (fs.length > 1) return void (plan.opaque = 'curl -F: nhiều file trong một giá trị');
+    const f = fs[0];
+    if (f === undefined) continue;
+    plan.skip.delete(i);
+    plan.read.add(i);
+    (plan.rewrite ??= new Map()).set(i, f);
+  }
+}
+
 /** Cờ đọc cấu hình / lệnh từ file hay chuỗi: đích ghi / URL nằm ngoài đối số (`curl -K cfg`, `wget -e output_document=…`). */
 function configRisk(name: string, args: readonly string[]): string | null {
   if (name === 'curl' && args.some((a) => /^(-[A-Za-z]*K|--config(=|$))/.test(a) && !a.startsWith('---'))) return 'curl -K: cấu hình trong file không kiểm được';
@@ -321,6 +370,8 @@ export function extraPlan(name: string, args: readonly string[], plan: ArgPlan):
     if (inner.extraWrites?.length) (plan.extraWrites ??= []).push(...inner.extraWrites);
     return;
   }
+  if (name === 'curl') curlPlan(args, plan);
+  if (plan.opaque) return;
   flagWrites(name, args, plan);
   psDest(name, args, plan);
   installWrites(name, args, plan);
