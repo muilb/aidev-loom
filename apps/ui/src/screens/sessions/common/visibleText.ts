@@ -5,10 +5,11 @@
 
 const INVISIBLE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
 /**
- * Nội dung code / diff / output: như tên nhưng giữ tab, xuống dòng, CR (file CRLF) và ZWJ U+200D (emoji ghép);
+ * Nội dung code / diff / output: như tên nhưng giữ tab, xuống dòng, CR (file CRLF), ZWJ U+200D (emoji ghép) và
+ * ZWNJ U+200C (chữ Ba Tư, chữ Ấn);
  * vẫn đánh dấu ký tự đổi hướng chữ (Trojan Source, CVE-2021-42574), U+200B, U+FEFF, ký tự tag, U+2028 / U+2029.
  */
-const INVISIBLE_IN_CODE = /(?![\t\n\r\u200d])[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+const INVISIBLE_IN_CODE = /(?![\t\n\r\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]/gu;
 
 const mark = (c: string) => `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}⟩`;
 
@@ -17,7 +18,7 @@ export function visibleName(s: string): string {
   return s.replace(INVISIBLE, mark);
 }
 
-/** Một dòng code / diff / output: ký tự vô hình thành dạng thấy được, trừ tab, xuống dòng, CR và ZWJ. */
+/** Một dòng code / diff / output: ký tự vô hình thành dạng thấy được, trừ tab, xuống dòng, CR, ZWJ và ZWNJ. */
 export function visibleCode(s: string): string {
   return s.replace(INVISIBLE_IN_CODE, mark);
 }

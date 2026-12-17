@@ -15,8 +15,13 @@ describe('visibleName / visibleCode', () => {
     expect(visibleCode('\u001b[31m')).toBe('⟨U+001B⟩[31m');
   });
 
-  it('code: giữ tab, xuống dòng, CR và ZWJ của emoji ghép', () => {
+  it('code: giữ tab, xuống dòng, CR, ZWJ của emoji ghép và ZWNJ của chữ Ba Tư / chữ Ấn', () => {
     const family = '👨\u200D👩\u200D👧';
-    expect(visibleCode(`a\tb\r\nc ${family}`)).toBe(`a\tb\r\nc ${family}`);
+    const persian = 'می\u200Cخواهم';
+    expect(visibleCode(`a\tb\r\nc ${family} ${persian}`)).toBe(`a\tb\r\nc ${family} ${persian}`);
+  });
+
+  it('tên: ZWNJ vẫn hiện ra (tên file không cần ký tự này để đọc được)', () => {
+    expect(visibleName('a\u200Cb')).toBe('a⟨U+200C⟩b');
   });
 });
