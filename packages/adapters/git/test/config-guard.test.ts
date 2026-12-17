@@ -193,10 +193,9 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
   it('agent trỏ `commondir` của gitdir sang bản chép `.git` có filter → sửa lại `commondir`, dừng bước; chụp với `commondir` sai → từ chối', async () => {
     const { repo, wt, gitDir, req } = await session();
     const copy = path.join(tmp('cfg commondir '), 'git chép');
-    fs.cpSync(path.join(repo, '.git'), copy, { recursive: true });
-    expect(fs.existsSync(path.join(copy, 'config'))).toBe(true);
+    // Bản sao `.git` chung (clone bare: HEAD, refs, objects, config) mà agent sửa được config.
+    await git.run(path.dirname(copy), ['clone', '-q', '--bare', repo, copy]);
     const m = marker();
-    // cwd là thư mục cha: trên Windows spawn trong thư mục vừa chép báo ENOENT.
     await git.run(path.dirname(copy), ['config', '--file', path.join(copy, 'config'), 'filter.x.clean', m.command]);
     const cd = path.join(gitDir, 'commondir');
     fs.writeFileSync(cd, `${copy}\n`);
