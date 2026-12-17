@@ -2,7 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type { AgentRef, AgentStep, Locale, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
-import type { GuardHost } from '../guard/index.ts';
+import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
 import type { StepRegistry } from '../runner/step-type.ts';
@@ -50,6 +50,8 @@ export interface AgentResolver {
 /** Cài đặt app mà luồng phiên đọc (F12; Phase 1 do luồng B giữ). Đọc mỗi lần dùng để đổi có hiệu lực ngay. */
 export interface RuntimeSettings {
   maxParallel(): number;
+  /** `limits.maxPerProject` (02 §14.1); vắng = mặc định 2. */
+  maxPerProject?(): number;
   locale(): Locale;
 }
 
@@ -76,6 +78,8 @@ export interface KernelRuntime {
   onError?(err: unknown): void;
   /** Môi trường máy cho `toolGuard` (home, %APPDATA%, realpath); bỏ trống = máy thật. Test tiêm bản giả. */
   guardHost?: GuardHost;
+  /** Bộ kiểm lệnh shell cho bước shell của guard (T-06-25, `adapters/isolation`); bỏ trống → Bash / PowerShell bị chặn. */
+  shellInspector?: ShellInspector;
   /**
    * Lọc đường dẫn bị `.gitignore` (tương đối, dấu `/`) cho `project.files` — engine-host gắn bằng adapter git
    * (`git check-ignore`). Bỏ trống → không lọc (chỉ bỏ `.git`).

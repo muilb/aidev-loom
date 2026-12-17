@@ -1,0 +1,154 @@
+/* Thẻ duyệt (F09 §5). Màu chỉ từ CSS variables; trạng thái check phân biệt bằng ký hiệu ✓ / ✕ (NFR-09). */
+.ap-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ap-card:focus-within,
+.ap-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ap-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ap-head h3 {
+  margin: 0;
+  font-size: inherit;
+}
+
+.ap-wait,
+.ap-heuristic {
+  color: var(--fg-muted);
+}
+
+.ap-line,
+.ap-actions,
+.ap-buttons,
+.ap-decided {
+  margin: 0;
+}
+
+.ap-actions,
+.ap-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ap-check {
+  margin-right: var(--space-2);
+}
+
+.ap-fail,
+.ap-error {
+  color: var(--danger);
+}
+
+.ap-jev-drift {
+  color: var(--warning);
+}
+
+.ap-policy {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.ap-policy caption {
+  text-align: left;
+  font-weight: 600;
+}
+
+.ap-policy th,
+.ap-policy td {
+  border-bottom: 1px solid var(--border);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ap-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ap-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ap-form textarea {
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}
+
+/* Form `input` (T-09-09). */
+.ap-question {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ap-field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.ap-field legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+
+.ap-hint {
+  color: var(--fg-muted);
+}
+
+.ap-answers {
+  margin: 0;
+}
+
+.ap-answers div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.ap-answers dt {
+  color: var(--fg-muted);
+}
+
+.ap-answers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}

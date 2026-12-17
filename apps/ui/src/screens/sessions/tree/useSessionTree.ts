@@ -1,7 +1,10 @@
 // Dữ liệu cây (F01 R7, R11): `session.tree({filter, query})` — engine lọc + tìm (AC-01-09), mỗi thư mục ≤ 50 gốc
 // (AC-01-05); "Xem thêm" gọi trang tiếp của đúng thư mục rồi ghép vào. Đổi bộ lọc / từ khoá → bỏ trang đã ghép.
-// Realtime qua topic `sessions` (F01 R12, AC-01-11).
+// Realtime qua topic `sessions` (F01 R12, AC-01-11). Không có topic mang danh sách / `health` của project (F01 Q3): lệnh
+// `project.*` thành công và lỗi `trust_required` khi tạo session invalidate khoá `session.tree` của TanStack Query →
+// cây đọc lại, kể cả khi màn Sessions đang ẩn (B4 của chạy thử Phase 1).
 import type { ApiError, Id, SessionTree, TreeFilter } from '@aidev/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -28,6 +31,25 @@ export function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(id);
   }, [value, ms]);
   return v;
+}
+
+/**
+ * Khoá tín hiệu "đọc lại cây". Cây giữ state riêng (ghép trang, áp event tại chỗ) nên không đọc qua TanStack Query;
+ * query nhỏ này chỉ để `invalidateQueries({ queryKey: ['session.tree'] })` (khớp theo tiền tố) có chỗ tới.
+ */
+export const TREE_RELOAD_KEY = ['session.tree', 'reload'] as const;
+let reloadSeq = 0;
+
+/** Gọi `onReload` mỗi lần khoá `session.tree` bị invalidate (không gọi ở lần đọc đầu). */
+export function useTreeReloadSignal(onReload: () => void): void {
+  const { data } = useQuery({ queryKey: TREE_RELOAD_KEY, queryFn: () => ++reloadSeq, staleTime: Infinity });
+  const seen = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (data === undefined || data === seen.current) return;
+    const first = seen.current === undefined;
+    seen.current = data;
+    if (!first) onReload();
+  }, [data, onReload]);
 }
 
 export function useSessionTree(filter: TreeFilter, rawQuery: string): SessionTreeData {
@@ -76,6 +98,7 @@ export function useSessionTree(filter: TreeFilter, rawQuery: string): SessionTre
   );
 
   const reload = useCallback(() => setReloadTick((n) => n + 1), []);
+  useTreeReloadSignal(reload);
 
   // Realtime (F01 R12, không poll): "Tất cả" không từ khoá → áp event tại chỗ; bộ lọc khác (engine mới biết session còn
   // khớp không) hoặc event không áp được → gọi lại `session.tree`, gộp nhiều event thành một lần.

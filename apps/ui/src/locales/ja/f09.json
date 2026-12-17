@@ -1,0 +1,71 @@
+{
+  "card": {
+    "label": "要対応 · {{title}}",
+    "waiting": "{{count}} 分待機中",
+    "diff": "変更: {{files}} ファイル (+{{added}} −{{deleted}})",
+    "checks": "チェック:",
+    "checksNone": "チェック: 結果はまだありません",
+    "checkPassed": "成功",
+    "checkFailed": "失敗",
+    "loadFailed": "データを読み込めませんでした（{{code}}）。",
+    "viewPlan": "プランを表示",
+    "viewDiff": "差分を表示",
+    "viewChecks": "チェックを表示",
+    "jev": "Jev:",
+    "jevDrift": "タスクの範囲を超えている可能性があります ({{p}})",
+    "jevInScope": "範囲内です ({{p}})",
+    "base": "ベースが {{count}} コミット進んでいます",
+    "conflicts": "競合: {{files}}",
+    "moreFiles": "ほか {{count}} ファイル"
+  },
+  "policy": {
+    "caption": "ポリシー違反",
+    "rule": "ルール",
+    "file": "ファイル",
+    "detail": "詳細",
+    "openDiff": "{{file}} の差分を開く",
+    "heuristic": "誤検知の可能性"
+  },
+  "decide": {
+    "comment": "コメント",
+    "reason": "オーバーライドの理由（{{min}} 文字以上）",
+    "approve": "承認",
+    "request_changes": "修正を依頼",
+    "reject": "却下",
+    "override": "オーバーライド",
+    "withKey": "{{label}} ({{key}})",
+    "required": "この選択にはコメントが必要です。",
+    "reasonTooShort": "理由は {{min}} 文字以上で入力してください。",
+    "conflict": "この項目はすでに別の場所で決定されています。",
+    "failed": "決定を送信できませんでした（{{code}}）。",
+    "keysHint": "カードを選択しているときに A / C / R キーを使えます。"
+  },
+  "decided": {
+    "approve": "承認済み",
+    "request_changes": "修正を依頼済み",
+    "reject": "却下済み",
+    "override": "オーバーライド済み",
+    "comment": "コメント: {{comment}}"
+  },
+  "input": {
+    "submit": "送信",
+    "pick": "— 選択 —",
+    "yes": "はい",
+    "no": "いいえ",
+    "range": "{{min}}〜{{max}}",
+    "atLeast": "{{min}} 以上",
+    "atMost": "{{max}} 以下",
+    "conflict": "この質問はすでに別の場所で回答されています。",
+    "failed": "回答を送信できませんでした（{{code}}）。",
+    "error": {
+      "missing": "この項目に回答してください。",
+      "empty": "この項目に回答してください。",
+      "type": "値の形式が正しくありません。",
+      "not_in_enum": "一覧から選択してください。",
+      "too_long": "{{max}} 文字以内で入力してください。",
+      "below_min": "{{min}} 以上の値を入力してください。",
+      "above_max": "{{max}} 以下の値を入力してください。",
+      "unknown": "フォームにない項目です。"
+    }
+  }
+}

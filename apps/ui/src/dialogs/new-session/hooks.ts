@@ -1,5 +1,5 @@
 // Dữ liệu + hành động của hộp thoại Session mới, qua Engine API (TanStack Query; khoá cache `[tên API, input]`).
-import type { ApiError, ApiInput, ApiName, ApiOutput, Params, SessionDetail, WorkflowSummary } from '@aidev/contracts';
+import type { ApiError, ApiInput, ApiName, ApiOutput, BudgetInput, Params, SessionDetail, WorkflowPreview, WorkflowSummary } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -13,7 +13,7 @@ export function engineQuery<N extends ApiName>(engine: EngineTransport, name: N,
 
 const projectInput = (projectId: string | null) => (projectId === null ? {} : { projectId });
 
-/** Project, danh sách workflow, workflow đang chọn (mặc định theo project, AC-02-09) và Xem trước (R6). */
+/** Project, danh sách workflow, workflow đang chọn (mặc định theo project, AC-02-09). */
 export function useNewSessionData(projectProp: string | null | undefined, workflowProp: string | undefined) {
   const engine = useEngine();
   const settings = useQuery(engineQuery(engine, 'settings.get', {}));
@@ -28,11 +28,6 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
   const [workflowChoice, setWorkflowChoice] = useState<string | undefined>(workflowProp);
   const workflow = pickWorkflow(workflows, workflowChoice, settings.data?.ui.lastWorkflow[projectId ?? 'none']);
 
-  const preview = useQuery({
-    ...engineQuery(engine, 'workflow.preview', { id: workflow?.id ?? CHAT_WORKFLOW_ID, ...projectInput(projectId), params: {} }),
-    enabled: workflow !== undefined,
-  });
-
   return {
     settings,
     projectId,
@@ -43,9 +38,29 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
     workflows,
     workflow,
     setWorkflowId: setWorkflowChoice,
-    preview,
     loading: workflowsQ.isPending || settings.isPending,
   };
+}
+
+/**
+ * Xem trước (R6) theo tham số đang nhập: bước có `when` sai bị gạch (R6). Tham số chưa hợp lệ → dùng bộ hợp lệ gần
+ * nhất của workflow này. Đổi tham số giữ dữ liệu cũ trên màn hình tới khi có bản mới (không nháy "đang tải", không chặn
+ * nút Bắt đầu); đổi workflow thì không giữ.
+ */
+export function usePreview(workflow: WorkflowSummary | undefined, projectId: string | null, params: Params | undefined) {
+  const engine = useEngine();
+  const lastValid = useRef<{ id: string; params: Params } | null>(null);
+  if (workflow && params) lastValid.current = { id: workflow.id, params };
+  const used = workflow && lastValid.current?.id === workflow.id ? lastValid.current.params : {};
+  const id = workflow?.id ?? CHAT_WORKFLOW_ID;
+  return useQuery({
+    ...engineQuery(engine, 'workflow.preview', { id, ...projectInput(projectId), params: used }),
+    enabled: workflow !== undefined,
+    placeholderData: (prev: WorkflowPreview | undefined, prevQuery) => {
+      const key = prevQuery?.queryKey[1] as { id?: string; projectId?: string } | undefined;
+      return key?.id === id && (key.projectId ?? null) === projectId ? prev : undefined;
+    },
+  });
 }
 
 export interface CreateArgs {
@@ -54,6 +69,8 @@ export interface CreateArgs {
   request: string | null;
   params: Params;
   title: string;
+  /** Budget đã sửa trong Xem trước (R6b); vắng = mặc định của workflow. */
+  budget?: BudgetInput | undefined;
   /** `ui.lastWorkflow` hiện tại, để gộp khi lưu workflow vừa dùng. */
   lastWorkflow: Partial<Record<string, string>>;
 }
@@ -71,6 +88,7 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
         ...(a.request === null ? {} : { request: a.request }),
         params: a.params,
         ...(a.title.trim() === '' ? {} : { title: a.title.trim() }),
+        ...(a.budget === undefined ? {} : { budget: a.budget }),
       });
       return session;
     },
@@ -85,7 +103,12 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
       }
       onDone(session, a);
     },
-    onError: (err) => setError(toApiError(err)),
+    onError: (err) => {
+      const e = toApiError(err);
+      setError(e);
+      // Project cần tin cậy lại: badge ⚠ của cây chưa biết (không có topic mang `health`, F01 Q3) → đọc lại cây.
+      if (e.code === 'trust_required') void qc.invalidateQueries({ queryKey: ['session.tree'] });
+    },
   });
   return { create: mutation.mutate, pending: mutation.isPending, error };
 }

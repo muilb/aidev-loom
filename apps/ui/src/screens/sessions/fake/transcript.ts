@@ -52,8 +52,8 @@ export interface TranscriptHandlerHost {
 }
 
 export function registerFakeTranscript(engine: TranscriptHandlerHost, store: Map<Id, TranscriptEntry[]>): void {
-  engine.handle('session.transcript', ({ sessionId, cursor, limit }) => {
-    const all = store.get(sessionId) ?? [];
+  engine.handle('session.transcript', ({ sessionId, stepRunId, cursor, limit }) => {
+    const all = (store.get(sessionId) ?? []).filter((e) => stepRunId === undefined || e.stepRunId === stepRunId);
     const end = cursor === undefined ? all.length : Number(cursor.slice(2));
     const start = Math.max(0, end - limit);
     return { items: all.slice(start, end), nextCursor: start > 0 ? `c:${start}` : null };

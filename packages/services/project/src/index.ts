@@ -1,27 +1,27 @@
 // @aidev/service-project — đăng ký và quản lý project (F12 R1–R4, R22). Kiểm repo qua cổng `RepoInspector` (adapters/git),
-// đọc `.aidev/` ở commit cấu hình qua cổng `ConfigReader` (engine-host ghép `readConfigTree` + parse YAML).
+// đọc `.aidev/` ở commit cấu hình qua cổng `ConfigGitPort` của `service-config` (engine-host ghép adapters/git + parse YAML).
 import type { ApiOutput, Project, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { listProjects, projectsHealth, removeProject, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, toProject } from './store.ts';
-import type { ConfigReader } from './trust-config.ts';
+import type { ConfigGitPort } from './trust-config.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
 
 export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts';
-export type { ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
+export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
-export { commandsHash, sortCommands } from './trust.ts';
+export { commandsHash, sortCommands } from '@aidev/service-config';
 // Cho `service-views` (cây session đọc tên / sức khoẻ project) và test của nó (ADR-013 §2).
 export { createProjectStore, healthOf, newUlid } from './store.ts';
 
 export interface ProjectDeps {
   /** Vắng = engine chưa nối adapters/git → command cần git trả `unsupported` reason `not_configured`. */
   repo?: RepoInspector;
-  /** Vắng = chưa nối đọc `.aidev/` → tập lệnh cần tin cậy là tập rỗng. */
-  config?: ConfigReader;
+  /** Vắng = chưa nối đọc `.aidev/` → tập lệnh cần tin cậy là tập rỗng. Cổng của `service-config` (T-12-15). */
+  config?: ConfigGitPort;
 }
 
 function requireRepo(deps: ProjectDeps): RepoInspector {

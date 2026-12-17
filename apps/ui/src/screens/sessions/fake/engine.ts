@@ -11,6 +11,7 @@ import {
   type SessionNode,
   type SessionTree,
   type TreeFilter,
+  needsUser,
   settingsView,
 } from '@aidev/contracts';
 import type { FakeEngine } from '../../../dev/fake-engine.ts';
@@ -47,17 +48,30 @@ export function fakeSettings(): AppSettings {
 
 function matches(n: SessionNode, filter: TreeFilter, q: string): boolean {
   if (filter === 'archived' ? !n.archived : n.archived) return false;
-  if (filter === 'needs_me' && !(n.state === 'waiting' && !(n.workflowId === 'chat' && n.waitingFor === 'input'))) return false;
+  if (filter === 'needs_me' && !needsUser(n)) return false;
   if (filter === 'running' && n.state !== 'running') return false;
   if (filter === 'failed' && n.state !== 'failed') return false;
   return q === '' || `${n.title}\n${n.workflowTitle}`.toLowerCase().includes(q);
+}
+
+/**
+ * Như `service-views` (T-01-08): có lọc / từ khoá → cha vẫn hiện để giữ ngữ cảnh nhưng chỉ kèm con khớp; `childCount`
+ * và chấm cam phụ tính trên đủ con (AC-01-03, AC-01-04).
+ */
+function withVisibleChildren(r: SessionNode, filter: TreeFilter, q: string): SessionNode {
+  const kids = r.children ?? [];
+  const derived = { ...r, childCount: Math.max(r.childCount, kids.length), needsYouDescendant: r.needsYouDescendant || kids.some(needsUser) };
+  if (filter === 'all' && q === '') return derived;
+  const { children: _all, ...rest } = derived;
+  const shown = kids.filter((c) => matches(c, filter, q));
+  return shown.length > 0 ? { ...rest, children: shown } : rest;
 }
 
 function page(roots: SessionNode[], filter: TreeFilter, q: string, cursor?: string) {
   const all = roots.filter((r) => matches(r, filter, q) || (r.children ?? []).some((c) => matches(c, filter, q)));
   const start = cursor ? Number(cursor.slice(2)) : 0;
   const end = start + TREE_PAGE_ROOTS;
-  return { roots: all.slice(start, end), nextCursor: end < all.length ? `t:${end}` : null };
+  return { roots: all.slice(start, end).map((r) => withVisibleChildren(r, filter, q)), nextCursor: end < all.length ? `t:${end}` : null };
 }
 
 export function registerFakeSessions(engine: FakeEngine, store: FakeTreeStore, settings: AppSettings = fakeSettings()): void {

@@ -192,6 +192,75 @@ describe('service-views/tree — lọc + tìm (F01 R7)', () => {
   });
 });
 
+describe('service-views/tree — cây cha–con khi lọc (F01 R3, R7; dữ liệu parent_id dựng sẵn, plan Phase 2 §2)', () => {
+  type Tree = { projects: { roots: { id: string; childCount: number; needsYouDescendant: boolean; children?: { id: string }[] }[] }[] };
+  const rootsOf = async (input: object) => ((await env.call('session.tree', input)) as Tree).projects.flatMap((p) => p.roots);
+
+  it('AC-01-03 (engine): con waiting(approval) → chấm cam phụ của cha; con waiting(children) hoặc chat rảnh không tính', async () => {
+    setup();
+    const parent = addSession({ project: P1, state: 'waiting', waitingFor: 'children' });
+    addSession({ project: P1, parent, state: 'running' });
+    const waiting = addSession({ project: P1, parent, state: 'waiting', waitingFor: 'approval' });
+    addSession({ project: P1, parent, state: 'succeeded' });
+    const other = addSession({ project: P1, state: 'waiting', waitingFor: 'children' });
+    addSession({ project: P1, parent: other, state: 'waiting', waitingFor: 'children' });
+    addSession({ project: P1, parent: other, workflow: 'chat', state: 'waiting', waitingFor: 'input' });
+    const roots = await rootsOf({});
+    expect(roots.find((r) => r.id === parent)).toMatchObject({ childCount: 3, needsYouDescendant: true });
+    expect(roots.find((r) => r.id === other)).toMatchObject({ childCount: 2, needsYouDescendant: false });
+    env.db.prepare("UPDATE sessions SET state = 'running', waiting_for = NULL WHERE id = ?").run(waiting);
+    expect((await rootsOf({})).find((r) => r.id === parent)?.needsYouDescendant).toBe(false);
+  });
+
+  it('AC-01-04 (engine): "Cần tôi" → session cần người + cha (giữ ngữ cảnh), cha chỉ kèm con khớp, childCount đủ', async () => {
+    setup();
+    const parent = addSession({ project: P1, state: 'waiting', waitingFor: 'children' });
+    addSession({ project: P1, parent, state: 'running' });
+    const need = addSession({ project: P1, parent, state: 'waiting', waitingFor: 'approval' });
+    addSession({ project: P1, parent, state: 'succeeded' });
+    const alone = addSession({ project: P1, state: 'waiting', waitingFor: 'input' });
+    addSession({ project: P1, state: 'running' });
+    const roots = await rootsOf({ filter: 'needs_me' });
+    expect(roots.map((r) => r.id).sort()).toEqual([alone, parent].sort());
+    expect(roots.find((r) => r.id === parent)).toMatchObject({ childCount: 3, needsYouDescendant: true, children: [{ id: need }] });
+    // Không lọc: đủ con (Phase 1 giữ nguyên).
+    expect((await rootsOf({})).find((r) => r.id === parent)?.children).toHaveLength(3);
+  });
+
+  it('bộ lọc khác và ô tìm dùng cùng quy tắc (Q5): cha khớp mà không con nào khớp → không kèm con, childCount đủ', async () => {
+    setup();
+    const parent = addSession({ project: P1, title: 'Đợt sửa lỗi', state: 'failed' });
+    const failedKid = addSession({ project: P1, parent, title: 'con A', state: 'failed' });
+    addSession({ project: P1, parent, title: 'con B', state: 'succeeded' });
+    expect((await rootsOf({ filter: 'failed' }))[0]).toMatchObject({ id: parent, childCount: 2, children: [{ id: failedKid }] });
+    const byQuery = (await rootsOf({ query: 'con b' }))[0];
+    expect(byQuery?.id).toBe(parent);
+    expect(byQuery?.children?.map((c) => c.id)).toHaveLength(1);
+    const onlyParent = (await rootsOf({ query: 'đợt sửa' }))[0];
+    expect(onlyParent).toMatchObject({ id: parent, childCount: 2 });
+    expect(onlyParent?.children).toBeUndefined();
+  });
+
+  it('AC-01-09 (NFR-02): 1 000 session có cha–con, lọc "Cần tôi" < 100 ms', async () => {
+    setup();
+    env.db.tx(() => {
+      for (let i = 0; i < 250; i++) {
+        const parent = addSession({ project: i % 2 ? P1 : P2, state: 'waiting', waitingFor: 'children', title: `Cha ${i}` });
+        for (let k = 0; k < 3; k++) {
+          addSession({ project: i % 2 ? P1 : P2, parent, state: k === 0 && i % 5 === 0 ? 'waiting' : 'running', waitingFor: k === 0 && i % 5 === 0 ? 'approval' : null });
+        }
+      }
+    });
+    await env.call('session.tree', { filter: 'needs_me' });
+    const t0 = performance.now();
+    const roots = await rootsOf({ filter: 'needs_me' });
+    const ms = performance.now() - t0;
+    expect(roots).toHaveLength(50);
+    expect(roots.every((r) => r.childCount === 3 && r.children?.length === 1)).toBe(true);
+    expect(ms).toBeLessThan(100);
+  });
+});
+
 describe('service-views/tree — rename / pin / archive (F01 R8)', () => {
   function port(): SessionPort & { cancelled: string[] } {
     const self = {

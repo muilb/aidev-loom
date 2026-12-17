@@ -3,6 +3,14 @@
 // không tạo lại khung; `engine-host` chỉ đăng ký handler khi task của feature chủ cần.
 import type { KernelRouter } from '@aidev/kernel';
 
+// Tin cậy lệnh + tin cậy lại (F12 R2, R2b; INV-21; T-12-15). `service-project` lưu trạng thái, gọi các hàm này.
+export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustLastCommit } from './git-port.ts';
+export { argvText, configRef, extractCommands, reviewOf, trustDiff } from './trust-commands.ts';
+export type { ConfigRefInput, TrustReview } from './trust-commands.ts';
+export { commandsHash, sortCommands } from './trust-hash.ts';
+export { retrust, trustInfoDiff } from './retrust.ts';
+export type { RetrustResult, TrustRecord } from './retrust.ts';
+
 /** Đăng ký handler của `service-config` lên router. Chưa có handler nào (khung rỗng, T-06-44). */
 export function registerConfigHandlers(_router: KernelRouter): void {
   // Chưa có handler: đọc `.aidev/`, tin cậy lệnh và plugin snapshot do task F08, F10, F12, F06 thêm.

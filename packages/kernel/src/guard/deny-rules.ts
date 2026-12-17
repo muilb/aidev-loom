@@ -1,0 +1,141 @@
+/**
+ * kernel/guard — rule deny của provider (T-06-28, 02 §7.3 bước 2 lớp 1, ADR-002 lớp b): sinh `Read(…)` / `Edit(…)` từ
+ * CÙNG bảng `SENSITIVE_ENTRIES` / `SENSITIVE_NAME_GLOBS` mà hook dùng. Lớp này là lớp phụ: hook vẫn là lớp chính, rule
+ * chỉ thêm việc Claude Code tự loại file nhạy cảm khỏi lượt duyệt của Grep/Glob và tự dò `cat` / `Get-Content`.
+ *
+ * Cú pháp rule của Claude Code (gitignore): `//c/Users/u/.ssh/**` = đường dẫn tuyệt đối từ gốc file system (ổ đĩa viết
+ * `/c/`, như spike S2 kịch bản C/C2), `~/…` = từ home, `**\/.env*` = tên ở mọi nơi. So khớp không phân biệt hoa thường.
+ * Ngoại lệ:
+ *  - tên cụ thể (`.env.example|.sample|.template`): luật `Read(!**\/.env.example)` đứng NGAY SAU `Read(**\/.env*)`. Claude
+ *    Code chỉ cho `!` loại trừ luật dạng tương đối (`**\/…`), đứng trước nó, cùng một nguồn cấu hình — đủ cả ba ở đây
+ *    (mọi rule đi chung `settings.permissions.deny` của SDK). Allow không bao giờ thắng deny nên phải dùng `!`;
+ *  - `<AIDEV_HOME>/**` trừ worktree của session: `!` không loại trừ được luật `//…`, nên khi worktree nằm trong `<AIDEV_HOME>` engine
+ *    liệt kê từng thư mục trên đường từ `<AIDEV_HOME>` xuống worktree và chặn mọi mục anh em (đọc lúc bắt đầu lượt; mục
+ *    tạo sau đó chỉ còn hook chặn), có trần `AIDEV_SIBLING_CAP`.
+ * Ký tự glob / ngoặc trong đường dẫn thật (`[`, `*`, `(`…) được thay bằng `?` (khớp một ký tự bất kỳ): rule rộng hơn
+ * một chút, không bao giờ hẹp hơn. Đường dẫn UNC / không tuyệt đối → bỏ (hook vẫn chặn).
+ */
+import nodePath from 'node:path';
+import { isWithin, pathKey } from './paths.ts';
+import { entryPath, SENSITIVE_ENTRIES, SENSITIVE_NAME_GLOBS, type SensitiveEntry, type SensitiveRoots } from './sensitive.ts';
+
+const win = nodePath.win32;
+/** Ký tự có nghĩa trong glob gitignore hoặc trong cú pháp `Tool(…)` của rule. */
+const GLOB_CHARS = /[[\]*?!#{}()\\]/g;
+
+export interface DenyRuleHost {
+  /** `fs.realpathSync.native` hoặc giả lập; ném lỗi khi không tồn tại. */
+  realpath(p: string): string;
+  /** Tên các mục trong thư mục; ném lỗi khi không đọc được. Vắng = không liệt kê (bỏ phần `<AIDEV_HOME>` khi chứa worktree). */
+  listDir?(p: string): string[];
+  /** Một dòng log khi bỏ qua một thư mục không đọc được (rule thiếu mục anh em ở tầng đó, hook vẫn chặn). */
+  warn?(message: string): void;
+}
+
+/** `C:\a\b` → `//c/a/b`; `\a\b` hoặc `/a/b` (POSIX) → `//a/b`; UNC / tương đối → null. */
+export function toRulePath(p: string): string | null {
+  const segs = (s: string) => s.split(/[\\/]+/).filter(Boolean).map((x) => x.replace(GLOB_CHARS, '?'));
+  const drive = /^([A-Za-z]):[\\/]/.exec(p);
+  if (drive) return `//${(drive[1] ?? '').toLowerCase()}/${segs(p.slice(3)).join('/')}`.replace(/\/$/, '');
+  if (/^[\\/]{2}/.test(p) || !/^[\\/]/.test(p)) return null;
+  return `//${segs(p).join('/')}`;
+}
+
+const unique = (xs: (string | null)[]): string[] => [...new Set(xs.filter((x): x is string => x !== null))];
+
+function realOr(p: string, host: DenyRuleHost): string | null {
+  try {
+    return host.realpath(p);
+  } catch {
+    return null;
+  }
+}
+
+/** Mọi dạng tuyệt đối của một đường dẫn: như cấu hình, theo gốc đã realpath (home 8.3 → tên dài), realpath của chính nó. */
+function forms(e: SensitiveEntry, roots: SensitiveRoots, host: DenyRuleHost): string[] {
+  const raw = entryPath(e, roots);
+  const realRoot = realOr(roots[e.root], host);
+  const viaRoot = realRoot === null ? null : e.rel ? win.join(realRoot, e.rel) : realRoot;
+  return unique([raw, viaRoot, realOr(raw, host)].map((p) => (p === null ? null : toRulePath(p))));
+}
+
+const both = (pattern: string): string[] => [`Read(${pattern})`, `Edit(${pattern})`];
+const treeRules = (rp: string): string[] => [...both(rp), ...both(`${rp}/**`)];
+
+/**
+ * Trần số mục anh em trong `<AIDEV_HOME>` có rule (mỗi mục 4 rule). SDK đưa `settings` cho tiến trình `claude` qua dòng
+ * lệnh (`--settings <json>`), Windows giới hạn khoảng 32 767 ký tự: 40 mục ≈ 160 rule ≈ 10 000 ký tự. Lớp này là lớp phụ
+ * nên tầng vượt trần (thường là thư mục chứa worktree của các session khác) bỏ hẳn, để hook chặn.
+ */
+export const AIDEV_SIBLING_CAP = 40;
+
+interface SiblingLevel {
+  depth: number;
+  dir: string;
+  paths: string[];
+}
+
+/** Mục anh em trên đường `<AIDEV_HOME>` → worktree, theo từng tầng: mọi thứ trong tầng trừ chính bước đi tới worktree. */
+function aidevSiblings(aidevHome: string, worktree: string, host: DenyRuleHost): SiblingLevel[] {
+  if (!host.listDir) return [];
+  const rel = win.relative(aidevHome, worktree).split(/[\\/]+/).filter(Boolean);
+  const out: SiblingLevel[] = [];
+  let dir = aidevHome;
+  for (const [depth, step] of rel.entries()) {
+    let names: string[];
+    try {
+      names = host.listDir(dir);
+    } catch (err) {
+      host.warn?.(`deny rules: không đọc được thư mục ${dir} (${err instanceof Error ? err.message : String(err)}), bỏ qua tầng này`);
+      names = [];
+    }
+    out.push({ depth, dir, paths: names.filter((n) => n.toLowerCase() !== step.toLowerCase()).map((n) => win.join(dir, n)) });
+    dir = win.join(dir, step);
+  }
+  return out;
+}
+
+/** Lấy tầng nông trước (file cố định của `<AIDEV_HOME>`: db, khoá, log…); tầng nào làm vượt trần thì bỏ cả tầng + log. */
+function capLevels(levels: SiblingLevel[], host: DenyRuleHost): string[] {
+  const kept = new Set<string>();
+  for (const lv of [...levels].sort((a, b) => a.depth - b.depth)) {
+    const fresh = unique(lv.paths.map(toRulePath)).filter((rp) => !kept.has(rp));
+    if (kept.size + fresh.length > AIDEV_SIBLING_CAP) {
+      host.warn?.(`deny rules: ${lv.dir} có ${fresh.length} mục, vượt trần ${AIDEV_SIBLING_CAP} — bỏ rule cho tầng này (hook vẫn chặn)`);
+      continue;
+    }
+    for (const rp of fresh) kept.add(rp);
+  }
+  return [...kept];
+}
+
+/**
+ * Gốc `<AIDEV_HOME>`: cả cây khi worktree nằm ngoài; khi worktree nằm trong (so mọi cặp dạng như cấu hình / realpath),
+ * chỉ các mục anh em trên đường đi, có trần — không bao giờ sinh rule chặn chính worktree.
+ */
+function aidevRules(e: SensitiveEntry, roots: SensitiveRoots, host: DenyRuleHost): string[] {
+  const homes = unique([roots.aidevHome, realOr(roots.aidevHome, host)]);
+  const wts = unique([roots.worktree, realOr(roots.worktree, host)]);
+  const pairs = homes.flatMap((h) => wts.filter((w) => isWithin(w, h) && pathKey(w) !== pathKey(h)).map((w) => [h, w] as const));
+  if (pairs.length === 0) return forms(e, roots, host).flatMap(treeRules);
+  return capLevels(pairs.flatMap(([h, w]) => aidevSiblings(h, w, host)), host).flatMap(treeRules);
+}
+
+/** `~/…` cho mục dưới home: Claude Code tự resolve `~` theo home của nó — thêm cho chắc khi home của hai bên khác dạng. */
+function homeRules(e: SensitiveEntry): string[] {
+  if (e.root !== 'home') return [];
+  const rp = `~/${e.rel.replace(GLOB_CHARS, '?')}`;
+  return e.kind === 'tree' ? treeRules(rp) : both(rp);
+}
+
+/** Rule deny cho một lượt agent. Thứ tự ổn định (theo bảng), không trùng. */
+export function buildDenyRules(roots: SensitiveRoots, host: DenyRuleHost): string[] {
+  const rules: string[] = [];
+  for (const e of SENSITIVE_ENTRIES) {
+    if (e.root === 'aidevHome' && !e.rel) rules.push(...aidevRules(e, roots, host));
+    else rules.push(...forms(e, roots, host).flatMap((rp) => (e.kind === 'tree' ? treeRules(rp) : both(rp))), ...homeRules(e));
+  }
+  // Luật `!` ngay sau luật nó loại trừ (thứ tự có nghĩa với Claude Code); `Set` giữ lần xuất hiện đầu nên thứ tự còn nguyên.
+  for (const g of SENSITIVE_NAME_GLOBS) rules.push(...both(`**/${g.glob}`), ...(g.except ?? []).flatMap((n) => both(`!**/${n}`)));
+  return [...new Set(rules)];
+}

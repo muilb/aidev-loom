@@ -1,6 +1,6 @@
 // `project.register` (F12 R1): kiểm gốc repo, commit, trùng; cảnh báo danh tính / remote / LFS / submodule; fetch một lần.
 import path from 'node:path';
-import { ApiFailure, apiError, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
+import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
 import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, toProject } from './store.ts';
@@ -66,6 +66,8 @@ export async function registerProject(
     currentCommands: [],
     configSha: null,
     removedAt: null,
+    // Đăng ký lại sau khi gỡ cũng về mặc định: không lặng lẽ khôi phục ghi đè bảo mật cũ (`readScope`, `allowUnscopedProviders`).
+    settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
   };
   // Màn xác nhận R2: cấu hình + toàn bộ lệnh ở commit cấu hình (không có cổng đọc cấu hình → tập rỗng).
   const trust = reviewOf(config ? await config.read(info.root, configRef(base)) : null);
