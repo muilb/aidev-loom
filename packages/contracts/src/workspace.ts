@@ -14,8 +14,16 @@ export const BaseBranchSchema = z.string().min(1).max(255);
 /** Giới hạn của R1: namespace `<user>` ≤ 20 ký tự, `slug` của tiêu đề ≤ 40 ký tự. */
 export const BRANCH_LIMITS = { user: 20, slug: 40 } as const;
 const slugPart = (max: number) => z.string().regex(new RegExp(`^[a-z0-9](?:[a-z0-9-]{0,${max - 2}}[a-z0-9])?$`));
-/** Namespace của dev (R1): đã slug hoá, ≤ 20 ký tự. */
-export const BranchUserSchema = slugPart(BRANCH_LIMITS.user);
+/**
+ * Tên thiết bị của Windows (`con`, `nul`, `com1`…): git trên Windows không tạo được thư mục ref
+ * `refs/heads/aidev/<tên>/`, nên không dùng làm namespace. Slug tiêu đề luôn có tiền tố `<seq>-` nên không bị.
+ */
+export const WINDOWS_RESERVED_NAME_RE = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
+export const isWindowsReservedName = (name: string): boolean => WINDOWS_RESERVED_NAME_RE.test(name);
+/** Namespace của dev (R1): đã slug hoá, ≤ 20 ký tự, không trùng tên thiết bị Windows. */
+export const BranchUserSchema = slugPart(BRANCH_LIMITS.user).refine((v) => !isWindowsReservedName(v), {
+  message: 'Tên thiết bị Windows (con, nul, com1…) không dùng được làm namespace',
+});
 
 /**
  * Slug hoá theo R1 (dùng chung cho `slug` tiêu đề, namespace `<user>` và gợi ý ở F12 R3c): bỏ dấu tiếng Việt
@@ -36,7 +44,7 @@ export function slugify(text: string, max: number): string {
 /** Gợi ý namespace `<user>` từ chuỗi người dùng nhập (AC-12-32: `Lê Bá Mùi` → `le-ba-mui`); null = không gợi ý được. */
 export function suggestNamespace(text: string): string | null {
   const s = slugify(text, BRANCH_LIMITS.user);
-  return s === '' ? null : s;
+  return s === '' || isWindowsReservedName(s) ? null : s;
 }
 
 /** Branch của session: `aidev/<user>/<seq>-<slug>` với hậu tố chống trùng `-2`, `-3`… (R1). */

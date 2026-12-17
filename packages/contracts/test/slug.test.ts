@@ -32,4 +32,25 @@ describe('slugify / suggestNamespace (F10 R1, F12 R3c)', () => {
     }
     expect(AIDEV_BRANCH_RE.test(`aidev/${suggestNamespace('Lê Bá Mùi')}/12-${slugify('Thêm validate email', BRANCH_LIMITS.slug)}`)).toBe(true);
   });
+
+  it('tên thiết bị Windows (con, nul, com1…) không gợi ý và schema từ chối; tên chứa chúng vẫn được', () => {
+    for (const n of ['con', 'PRN', 'Aux', 'nul', 'com1', 'com9', 'lpt1', 'LPT9']) {
+      expect(suggestNamespace(n)).toBeNull();
+      expect(NamespaceSchema.safeParse(n.toLowerCase()).success).toBe(false);
+      expect(BranchUserSchema.safeParse(n.toLowerCase()).success).toBe(false);
+    }
+    for (const ok of ['cong', 'con-1', 'nulla', 'com10', 'aux-team']) {
+      expect(suggestNamespace(ok)).toBe(ok);
+      expect(NamespaceSchema.safeParse(ok).success).toBe(true);
+    }
+  });
+
+  it('. / .. / .lock, đầu vào đã NFD, max ≤ 0', () => {
+    expect(suggestNamespace('.')).toBeNull();
+    expect(suggestNamespace('..')).toBeNull();
+    expect(slugify('x.lock', 40)).toBe('x-lock');
+    expect(suggestNamespace('Lê Bá Mùi'.normalize('NFD'))).toBe('le-ba-mui');
+    expect(slugify('abc', 0)).toBe('');
+    expect(slugify('abc', -3)).toBe('');
+  });
 });
