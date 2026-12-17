@@ -20,7 +20,7 @@ export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: s
 }
 
 /** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`); `loading`, `creating` không hiện chữ. */
-export type BlockReason = 'loading' | 'noWorkflow' | 'trustRequired' | 'needsProject' | 'invalid' | 'agentUnresolved' | 'creating';
+export type BlockReason = 'loading' | 'noWorkflow' | 'trustRequired' | 'needsProject' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating';
 
 export interface BlockInput {
   loading: boolean;
@@ -28,18 +28,21 @@ export interface BlockInput {
   project: Project | null;
   projectId: string | null;
   valid: boolean;
+  /** Budget trong Xem trước hợp lệ, không vượt trần (R6b). */
+  budgetOk: boolean;
   previewPending: boolean;
   unresolved: readonly AgentResolution[];
   creating: boolean;
 }
 
-/** F02 R5, R6, R7 (phần chặn có ở Phase 1): lý do đầu tiên theo thứ tự hiển thị; null = bắt đầu được. */
+/** F02 R5, R6, R6b, R7: lý do đầu tiên theo thứ tự hiển thị; null = bắt đầu được. */
 export function blockReason(s: BlockInput): BlockReason | null {
   if (s.loading) return 'loading';
   if (!s.workflow) return 'noWorkflow';
   if (s.project?.health.trustRequired) return 'trustRequired';
   if (s.workflow.workspace === 'worktree' && s.projectId === null) return 'needsProject';
   if (!s.valid) return 'invalid';
+  if (!s.budgetOk) return 'budget';
   if (s.previewPending) return 'loading';
   if (s.unresolved.length > 0) return 'agentUnresolved';
   if (s.creating) return 'creating';

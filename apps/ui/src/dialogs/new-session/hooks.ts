@@ -1,5 +1,5 @@
 // Dữ liệu + hành động của hộp thoại Session mới, qua Engine API (TanStack Query; khoá cache `[tên API, input]`).
-import type { ApiError, ApiInput, ApiName, ApiOutput, Params, SessionDetail, WorkflowPreview, WorkflowSummary } from '@aidev/contracts';
+import type { ApiError, ApiInput, ApiName, ApiOutput, BudgetInput, Params, SessionDetail, WorkflowPreview, WorkflowSummary } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -69,6 +69,8 @@ export interface CreateArgs {
   request: string | null;
   params: Params;
   title: string;
+  /** Budget đã sửa trong Xem trước (R6b); vắng = mặc định của workflow. */
+  budget?: BudgetInput | undefined;
   /** `ui.lastWorkflow` hiện tại, để gộp khi lưu workflow vừa dùng. */
   lastWorkflow: Partial<Record<string, string>>;
 }
@@ -86,6 +88,7 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
         ...(a.request === null ? {} : { request: a.request }),
         params: a.params,
         ...(a.title.trim() === '' ? {} : { title: a.title.trim() }),
+        ...(a.budget === undefined ? {} : { budget: a.budget }),
       });
       return session;
     },
