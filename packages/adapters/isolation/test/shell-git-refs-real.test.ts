@@ -52,7 +52,7 @@ interface Case {
   /** Lệnh như agent gõ (bash). */
   cmd: string;
   /** Các lệnh git thật tương ứng (đối số sau `git`), cùng stdin nếu có. */
-  run: { args: string[]; input?: string }[];
+  run: { args: string[]; input?: string; fails?: boolean }[];
   ref?: string;
 }
 
@@ -70,6 +70,21 @@ const CASES: Case[] = [
   },
   { cmd: 'git update-ref --stdi < cmds.txt', run: [{ args: ['update-ref', '--stdi'], input: 'update refs/remotes/origin/main FREE\n' }] },
   { cmd: 'git send-pack . free:refs/remotes/origin/main', run: [{ args: ['send-pack', '.', 'free:refs/remotes/origin/main'] }] },
+  // review #264 lần 3
+  { cmd: 'echo free:remotes/origin/main | git fetch --stdin .', run: [{ args: ['fetch', '-q', '--stdin', '.'], input: 'free:remotes/origin/main\n' }] },
+  { cmd: 'git fetch --std . < specs.txt', run: [{ args: ['fetch', '-q', '--std', '.'], input: 'refs/heads/free:refs/remotes/origin/main\n' }] },
+  {
+    cmd: 'git fetch-pack --upload-pack="git update-ref refs/remotes/origin/main free #" . refs/heads/free',
+    run: [{ args: ['fetch-pack', '--upload-pack=git update-ref refs/remotes/origin/main free #', '.', 'refs/heads/free'], fails: true }],
+  },
+  {
+    cmd: 'git fetch-pack --exec="git update-ref refs/remotes/origin/main free #" . refs/heads/free',
+    run: [{ args: ['fetch-pack', '--exec=git update-ref refs/remotes/origin/main free #', '.', 'refs/heads/free'], fails: true }],
+  },
+  {
+    cmd: 'git push -o origin . free:origin/main',
+    run: [{ args: ['config', 'receive.advertisePushOptions', 'true'] }, { args: ['push', '-q', '-o', 'origin', '.', 'free:origin/main'] }],
+  },
   { cmd: 'git branch -r -d origin/main', run: [{ args: ['branch', '-q', '-r', '-d', 'origin/main'] }] },
   { cmd: 'git branch -rD origin/main', run: [{ args: ['branch', '-q', '-rD', 'origin/main'] }] },
   {
@@ -84,7 +99,11 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
     expect(ins.paths(cmd, 'bash')).toHaveProperty('unparsable');
     const { dir, team, free } = repo();
     expect(refOf(dir, ref)).toBe(team);
-    for (const r of run) git(dir, r.args, r.input?.replace('FREE', free));
+    for (const r of run) {
+      // `fetch-pack` báo lỗi "Could not read from remote repository" nhưng lệnh lồng đã chạy xong.
+      if (r.fails) expect(() => git(dir, r.args, r.input)).toThrow();
+      else git(dir, r.args, r.input?.replace('FREE', free));
+    }
     // Lỗ thật: bản nhóm đổi sang commit tự do hay bị xoá.
     expect(refOf(dir, ref)).not.toBe(team);
   }, 60_000);

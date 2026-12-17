@@ -15,12 +15,16 @@
  * chỉ ở hoa thường hay `.` cuối; refspec `fetch` / `pull` có đích (đã chuẩn hoá như git: `remotes/x` → `refs/remotes/x`) là
  * ref nhóm, `--refmap`; `push` có đích ngoài `refs/heads|tags/` (bên nhận tự khớp tên ngắn `origin/main`, `origin`) trừ
  * khi repo nhận là remote `origin`, `--mirror`, `--repo`; `branch -r` kèm xoá / đổi tên / chép; `send-pack`,
- * `receive-pack`, `replace` (trừ liệt kê), `fast-import`, `filter-branch`, `filter-repo`; cờ chạy lệnh tuỳ ý
+ * `receive-pack`, `fetch-pack`, `remote-ext`, `fetch --stdin`, `push -o` không lấy giá trị làm repo, `replace` (trừ liệt kê),
+ * `fast-import`, `filter-branch`, `filter-repo`; cờ chạy lệnh tuỳ ý
  * (`--upload-pack`, `--receive-pack`, `--exec`, `rebase -x`, `bisect run`, `submodule foreach`, `difftool -x`); khoá
  * config `remote.*`, `url.*`, `branch.*.remote|merge|pushRemote`, `help.autocorrect`. Cờ dài so theo tiền tố như git
  * (`--refm=` là `--refmap`). `git fetch` / `git pull` / `git push origin` thường vẫn chạy được.
  * Giới hạn đã biết: ghi thẳng file trong `.git/` (`refs/remotes/…`, `packed-refs`, `HEAD`) do bảng đích ghi xét, không
  * phải lớp này; engine còn đọc ref đúng tên (`show-ref --verify`) và bỏ `refs/replace` (`core.useReplaceRefs=false`).
+ * Lớp này chỉ thấy lệnh git gõ trực tiếp: git gọi từ chương trình khác (`bash run.sh`, `node -e`, `python -c`), lệnh lồng
+ * qua biến môi trường hay khoá config chạy lệnh (`GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`, `core.editor`, `core.sshCommand`…)
+ * không nằm trong phạm vi; khoá / biến chạy lệnh để task riêng.
  */
 import { hasGlob } from './words.ts';
 
@@ -38,9 +42,9 @@ const UNSAFE_PREFIXES = Array.from({ length: UNSAFE.length - 4 }, (_, k) => UNSA
 /**
  * Khoá config đổi nghĩa lệnh git: alias, include (kéo config khác vào); và `remote.*` / `url.*` (đổi URL / refspec
  * fetch → `refs/remotes/origin/*` lấy từ repo khác, review #261 follow-up); `branch.*.remote|merge|pushRemote` (`git push`
- * không đối số đẩy vào `refs/remotes/…` của chính repo) và `help.autocorrect` (lệnh gõ sai chạy thành `update-ref`), review #264.
+ * không đối số đẩy vào `refs/remotes/…` của chính repo) và `help.autocorrect` (lệnh gõ sai chạy thành `update-ref`); `receive.*` (repo này nhận push: push option, hook…), review #264.
  */
-const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|help\.autocorrect$|branch\..+\.(remote|pushremote|merge)$)/i;
+const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|receive\.|help\.autocorrect$|branch\..+\.(remote|pushremote|merge)$)/i;
 /** Cờ chung của git nhận giá trị ở từ kế (trước lệnh con). */
 const GLOBAL_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--list-cmds']);
 const CONFIG_VALUE = new Set(['--file', '-f', '--blob', '--type', '--default', '--comment', '--value', '--url']);
@@ -148,6 +152,15 @@ const UPDATE_REF_VALUE = new Set(['-m']);
 const REMOTE_ADD_VALUE = new Set(['-t', '-m', '--track', '--master']);
 /** Cờ của `update-ref` không đổi được ref nào ngoài đối số vị trí (cờ khác, kể cả viết tắt của `--stdin`, bị chặn). */
 const UPDATE_REF_SAFE = new Set(['--', '-d', '-m', '--no-deref', '--create-reflog']);
+/**
+ * Cờ của `push` nhận giá trị ở từ kế: `-o` / `--push-option` (cả cụm `-fo x`), `--repo`, `--receive-pack`, `--exec` (hai cờ
+ * sau bị chặn riêng). Không khai thì `git push -o origin . HEAD:origin/main` lấy `origin` làm repo nhận (review #264).
+ * Cờ viết tắt mơ hồ (`--p`) git báo lỗi nên coi là nhận giá trị cũng không sao.
+ */
+const pushValued = (v: string): boolean => {
+  if (/^-[^-]/.test(v)) return v.indexOf('o') === v.length - 1;
+  return !v.includes('=') && isLong(v, 'push-option', 'repo', 'receive-pack', 'exec');
+};
 /** Lệnh con luôn ghi ref nhóm được, hay chạy lệnh mà lớp này không thấy. */
 const ALWAYS: Record<string, string> = {
   'fast-import': 'git fast-import ghi lại ref (kể cả refs/remotes)',
@@ -155,29 +168,35 @@ const ALWAYS: Record<string, string> = {
   'filter-repo': 'git filter-repo ghi lại ref (kể cả refs/remotes)',
   'send-pack': 'git send-pack ghi ref của repo nhận (kể cả chính repo này)',
   'receive-pack': 'git receive-pack nhận ref ghi vào repo này',
+  'fetch-pack': 'git fetch-pack (--upload-pack / --exec chạy lệnh tuỳ ý)',
+  'remote-ext': 'git remote-ext chạy lệnh tuỳ ý',
 };
 
 /** Đối số vị trí (bỏ cờ, bỏ giá trị của cờ nhận giá trị) đã mở; `null` = có đối số không tĩnh. */
-function positionals(rest: readonly string[], expand: ExpandArg, valued: ReadonlySet<string>): string[][] | null {
+function positionals(rest: readonly string[], expand: ExpandArg, valued: ReadonlySet<string> | ((v: string) => boolean)): string[][] | null {
+  const takes = typeof valued === 'function' ? valued : (v: string): boolean => valued.has(v);
   const out: string[][] = [];
   for (let i = 0; i < rest.length; i++) {
     const vs = expand(rest[i] ?? '');
     if (vs === null) return null;
-    if (vs.length === 1 && valued.has(vs[0] ?? '')) i++;
+    if (vs.length === 1 && takes(vs[0] ?? '')) i++;
     else if (!vs.every((v) => v.startsWith('-'))) out.push([...vs]);
   }
   return out;
 }
 
 /**
- * `fetch` / `pull` / `push`. Không khai cờ nhận giá trị: giá trị của cờ đứng trước repo nên đối số vị trí đầu là repo hay
- * giá trị đó, refspec luôn ở sau; xét refspec ở mọi đối số vị trí trừ đối số đầu (khi có `--repo`, xét cả đối số đầu).
+ * `fetch` / `pull` / `push`. Đối số vị trí đầu là repo (với fetch / pull có thể là giá trị của cờ đứng trước, refspec
+ * vẫn ở sau); xét refspec ở mọi đối số vị trí trừ đối số đầu (khi có `--repo`, xét cả đối số đầu). Push bỏ giá trị cờ
+ * theo `pushValued` vì repo nhận quyết định luật đích.
  */
 function transferRisk(sub: string, all: readonly string[], pos: readonly (readonly string[])[]): string | null {
   if (all.some(flagGlob)) return `git ${sub} với cờ là glob`;
   if (all.some((v) => isLong(v, 'upload-pack', 'receive-pack', 'exec'))) return `git ${sub} --upload-pack / --receive-pack / --exec (chạy lệnh tuỳ ý)`;
   if (sub !== 'push') {
     if (all.some((v) => isLong(v, 'refmap'))) return `git ${sub} --refmap (đổi đích fetch)`;
+    // Refspec đọc từ stdin (`echo x:remotes/origin/main | git fetch --stdin .`): lớp này không thấy đích (review #264).
+    if (all.some((v) => isLong(v, 'stdin'))) return `git ${sub} --stdin (refspec từ stdin, không thấy đích)`;
     const dst = pos.slice(1).flat().map(refspecDst).find((d) => d !== null && d !== '' && isProtectedRef(fetchDst(d)));
     return dst === undefined ? null : `git ${sub} với refspec ghi ${fetchDst(dst ?? '')}`;
   }
@@ -191,7 +210,7 @@ function transferRisk(sub: string, all: readonly string[], pos: readonly (readon
   for (const s of specs) {
     const d = del ? s : refspecDst(s);
     if (d === null) continue;
-    if (toOrigin ? isProtectedRef(d) : !safePushDst(d)) return `git push với đích ${d} (đích ngoài refs/heads|tags/ khớp được ref nhóm khi repo nhận là repo này)`;
+    if (toOrigin ? isProtectedRef(d) : !safePushDst(d)) return `git push với đích ${d} (đích ngoài refs/heads|tags/ khớp được ref nhóm khi repo nhận là repo này; ghi đích đầy đủ dạng refs/heads/<nhánh>)`;
   }
   return null;
 }
@@ -240,7 +259,8 @@ function refsRisk(sub: string, rest: readonly string[], expand: ExpandArg): stri
     return name.some((n) => /[\\/:]/.test(n) || (n !== 'origin' && n.replace(/[. ]+$/, '').toLowerCase() === 'origin') || hasGlob(n)) ? `git remote add tên ${name.join(' ')} trùng thư mục ref nhóm refs/remotes/origin/` : null;
   }
   if (sub === 'fetch' || sub === 'pull' || sub === 'push') {
-    const pos = positionals(rest, expand, new Set());
+    // fetch / pull: không khai cờ nhận giá trị (giá trị bị lấy làm repo thì refspec vẫn nằm sau, chỉ xét thừa).
+    const pos = positionals(rest, expand, sub === 'push' ? pushValued : new Set());
     return pos === null ? `git ${sub} với đối số không tĩnh` : transferRisk(sub, all, pos);
   }
   if (sub === 'clone' || sub === 'ls-remote' || sub === 'archive') {
