@@ -5,6 +5,7 @@
  */
 import { OPAQUE_CMDS, SEARCH_DEFAULT_CWD, findExecs, planArgs, progName, stripControl, unwrap } from './commands.ts';
 import { interpUse } from './interp.ts';
+import { REGISTRY_PATH } from './writes.ts';
 import { LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
 import { assignment, expandAll, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
 import type { Dialect } from './lex.ts';
@@ -26,6 +27,8 @@ export interface ShellTargets {
   opaque: string[];
 }
 
+/** PowerShell chạy chuỗi / scriptblock như lệnh ngoài `iex` (review #211 lần 3): không phân tích được đối số. */
+const PS_EVAL = /\$executioncontext\b|\.invokescript\s*\(|\.expandstring\s*\(|\.newscriptblock\s*\(|\.addscript\s*\(|\.addcommand\s*\(|\[scriptblock\]|\[(system\.)?management\.automation\.|process\]::start|\[activator\]|\.invoke(returnasis)?\s*\(|&\s*\(\s*\[/i;
 const CD = new Set(['cd', 'set-location', 'sl', 'chdir', 'pushd', 'push-location']);
 const SENSITIVE_WORD = /(^|[\\/])(\.env[^\\/]*|id_[a-z0-9]+|[^\\/]+\.(pem|key|pfx|p12)|\.git-credentials|\.npmrc|credentials(\.json)?|auth\.json)$/i;
 const DEV_NULL = /^(\/dev\/(null|stdout|stderr)|nul|\$null)$/i;
@@ -153,6 +156,8 @@ function considerWord(a: string, w: Walk, o: { listOnly?: boolean; access?: Acce
 
 /** Gán biến: giá trị cũng là một đối số (xét như đường dẫn); giữ giá trị đã mở cho `$NAME` về sau (không tĩnh → `null`). */
 function assign(a: { name: string; value: string }, w: Walk): void {
+  // `CDPATH=~ cd .ssh` đổi nghĩa của `cd` tương đối (cả shell con thừa hưởng biến môi trường).
+  if (a.name.toUpperCase() === 'CDPATH') return opaque(w, 'CDPATH đổi nghĩa của cd');
   const r = a.value.includes('\u0000') ? null : expandAll(a.value, w.dialect, w.vars, w.local);
   if (!r || 'error' in r) {
     w.local.set(a.name, null);
@@ -178,6 +183,7 @@ function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): b
   const u = interpUse(name, words, stdin);
   if (u.kind === 'none') return false;
   if (u.kind === 'opaque') opaque(w, u.reason);
+  else if (u.kind === 'code' && inlineWritesFiles(u.code)) opaque(w, `code inline của ${name} ghi file`);
   else if (u.kind === 'shell') walk(u.code, { ...w, dialect: u.dialect, depth: w.depth + 1 });
   else {
     w.out.inline.push({ interp: name, code: u.code });
@@ -189,6 +195,7 @@ function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): b
 
 function changeDir(args: string[], w: Walk): void {
   const dest = args.find((a) => !a.startsWith('-')) ?? '~';
+  if (REGISTRY_PATH.test(dest)) return opaque(w, `cd vào registry: ${shown(dest)}`);
   addPath(dest, w);
   const r = expandAll(dest, w.dialect, w.vars, w.local);
   if ('error' in r || codeLike(dest) !== 'path') return; // addPath đã báo / không phải đường dẫn
@@ -289,10 +296,11 @@ function walkArgs(name: string, args: readonly string[], w: Walk): void {
     const access: Access = plan.write.has(i) ? 'write' : plan.read.has(i) || !search ? 'read' : 'search';
     // git `rev:path` (`git show HEAD:src/a.ts`, `:.env`, `:0:.env`) → phần sau `:`; URL (`https://…`) thì không.
     const rev = name === 'git' && !URL_RE.test(a) && !/^[a-z]:/i.test(a) ? /^[^:/\\\s]*(?::\d)?:(.+)$/.exec(a)?.[1] : undefined;
-    const word = rev ?? (name === 'dd' ? a.replace(/^(if|of)=/, '') : name === '7z' ? a.replace(/^-o(?=.)/, '') : a);
+    const word = plan.rewrite?.get(i) ?? rev ?? (name === 'dd' ? a.replace(/^(if|of)=/, '') : name === '7z' ? a.replace(/^-o(?=.)/, '') : a);
     considerWord(word, w, { listOnly: LIST_ONLY.has(name), access, print, bare: access !== 'read' });
   }
   if (plan.extractTo) addPath('.', w, 'write');
+  for (const p of plan.extraWrites ?? []) addPath(p, w, 'write');
   if (name === 'find') for (const cmd of findExecs(args)) walkSegment({ words: cmd, redirects: [] }, cmd, { ...w, depth: w.depth + 1 });
   // Tìm đệ quy không ghi thư mục → thư mục hiện tại (như Grep của lõi khi thiếu `path`).
   if (search && SEARCH_DEFAULT_CWD.has(name) && !plan.hasPath) addPath('.', w, 'search');
@@ -325,6 +333,7 @@ function walkSegment(seg: Segment, words: string[], w: Walk): void {
 
 function walk(src: string, w: Walk): void {
   if (w.depth > MAX_DEPTH) return opaque(w, 'lồng quá sâu');
+  if (w.dialect === 'powershell' && PS_EVAL.test(src)) return opaque(w, 'PowerShell chạy chuỗi / scriptblock như lệnh');
   const lx = lexShell(src, w.dialect);
   for (const s of lx.substitutions) walk(s, { ...w, depth: w.depth + 1 });
   // bash `( … )`: cwd đổi trong subshell không ra ngoài.
@@ -347,6 +356,14 @@ export function extractShellTargets(command: string, dialect: Dialect, vars: Rea
 /** Code inline có dấu hiệu đọc file / gọi process (JS, Python, PowerShell…). */
 export function inlineReadsFiles(code: string): boolean {
   return /readFile|createReadStream|openSync|\bopen\s*\(|fs\.|require\(['"](node:)?fs|child_process|execSync|spawn|subprocess|os\.system|Path\(|pathlib|Get-Content|\[IO\.File\]/i.test(code);
+}
+
+/**
+ * Code inline ghi file / đổi quyền: lõi chỉ chặn code inline đọc file ở `readScope: worktree`, còn đích ghi luôn phải
+ * trong worktree nên code ghi file không phân tích được ở mọi chế độ.
+ */
+export function inlineWritesFiles(code: string): boolean {
+  return /write(File|FileSync|_text|_bytes|lines|AllText|AllBytes|AllLines)?\s*\(|appendFile|createWriteStream|copyFile|rename(Sync)?\s*\(|unlink|rmSync|rmdir|mkdir|chmod|symlink|shutil\.|os\.(remove|replace|makedirs)|\bopen\s*\([^)]*,\s*['"]?[wax+]|Out-File|Set-Content|Add-Content|\[IO\.(File|Directory)\]::(Write|Append|Create|Copy|Move|Delete)|File\.(Write|Append|Create|Copy|Move|Delete)|fopen|file_put_contents|IO\.write|File\.open/i.test(code);
 }
 
 /** Code inline nhắc tới mục nhạy cảm built-in (dùng khi `readScope: unrestricted`). */

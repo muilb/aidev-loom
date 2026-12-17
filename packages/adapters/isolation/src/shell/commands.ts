@@ -5,6 +5,10 @@
  * thì nghiêng về kiểm chặt hơn (coi là đường dẫn / thêm thư mục hiện tại vào tìm kiếm).
  */
 import type { Dialect } from './lex.ts';
+import type { ArgPlan } from './plan.ts';
+import { extraPlan, gitWrites } from './writes.ts';
+
+export type { ArgPlan } from './plan.ts';
 
 export function progName(w: string): string {
   const b = w.replace(/\\/g, '/').split('/').pop() ?? w;
@@ -131,18 +135,6 @@ const PS_PATH = new Set(['-path', '-literalpath', '-lp', '-pspath', '-filepath']
 const COPY_LIKE = new Set(['cp', 'copy', 'copy-item', 'cpi', 'ln', 'rsync', 'scp', 'install']);
 const COPY_SECOND = new Set(['robocopy', 'xcopy']);
 
-export interface ArgPlan {
-  write: Set<number>;
-  /** Không phải đường dẫn: mẫu, script, nội dung, giá trị cờ. */
-  skip: Set<number>;
-  /** Giá trị cờ là file được đọc (`grep -f FILE`, `awk -f PROG`). */
-  read: Set<number>;
-  /** Lệnh tìm kiếm có đối số vị trí là đường dẫn (không có → tìm ở thư mục hiện tại). */
-  hasPath: boolean;
-  opaque?: string;
-  /** Giải nén vào thư mục hiện tại (không có `-C` / `-o`): cwd là nơi ghi. */
-  extractTo?: true;
-}
 
 const positional = (args: readonly string[]): number[] => [...args.keys()].filter((i) => !(args[i] ?? '').startsWith('-'));
 
@@ -227,6 +219,7 @@ function gitPlan(args: readonly string[], plan: ArgPlan): void {
   const rest = positional(args).filter((i) => i > sub);
   if (args[sub] === 'init' && rest[0] !== undefined) plan.write.add(rest[0]);
   if (args[sub] === 'clone' && rest.length >= 2) plan.write.add(rest.at(-1) ?? -1);
+  gitWrites(args, sub, plan);
 }
 
 /**
@@ -351,6 +344,7 @@ export function planArgs(name: string, args: readonly string[]): ArgPlan {
       else plan.write.add(i);
     }
   }
+  if (!plan.opaque) extraPlan(name, args, plan);
   return plan;
 }
 
