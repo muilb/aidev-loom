@@ -1,5 +1,6 @@
 // Màn một session (F03 Phase 1: R1 header, R4 tab Hội thoại, R9 đổi session, R10 chat dùng chung khung;
-// Phase 2: R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file; R6 tab Kiểm tra lọc theo bước).
+// Phase 2: R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file; R6 tab Kiểm tra lọc theo bước;
+// R7 tab Sự kiện).
 // R9 / AC-03-04 — đổi qua session khác chỉ đổi thứ đang xem:
 // - `key={sessionId}` dựng lại toàn bộ cây con → state cục bộ của A (ô sửa tiêu đề, hộp thoại Huỷ, ô nhập chat) bị bỏ ngay;
 // - mọi dữ liệu chỉ hiện khi `data.id === sessionId` → không thời điểm nào header của A nằm dưới id của B;
@@ -17,12 +18,14 @@ import { ChecksTab } from '../checks/ChecksTab.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
 import { diffFileCount } from '../changes/model.ts';
 import { useSessionDiff } from '../changes/useSessionDiff.ts';
+import { EventsTab } from '../events/EventsTab.tsx';
+import { useSessionEvents } from '../events/useSessionEvents.ts';
 import { StepStrip, type StepFilter } from '../steps/StepStrip.tsx';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { SessionTabs, type SessionTab } from './SessionTabs.tsx';
 import './view.css';
 
-type TabKey = 'conversation' | 'changes' | 'checks';
+type TabKey = 'conversation' | 'changes' | 'checks' | 'events';
 /** Tab áp bộ lọc bước của dải bước (R2). */
 const FILTERED_TABS: ReadonlySet<TabKey> = new Set(['conversation', 'checks']);
 
@@ -30,6 +33,7 @@ const FILTERED_TABS: ReadonlySet<TabKey> = new Set(['conversation', 'checks']);
  * Tab Thay đổi (R5): ẩn khi session không có workspace (`git: null`, R10), khi engine chưa điền `git` (vắng = chưa biết,
  * contract `SessionDetail.git`) hoặc engine chưa có `session.diff`.
  * Tab Kiểm tra (R6): chỉ hiện khi engine trả lời `session.checks` (engine trước T-03-10 trả `unsupported`).
+ * Tab Sự kiện (R7): luôn có (`session.events` có từ Phase 1), chỉ tải khi mở tab.
  */
 function useTabs(session: SessionDetail, filter: StepFilter | null) {
   const { t } = useTranslation('f03');
@@ -47,6 +51,7 @@ function useTabs(session: SessionDetail, filter: StepFilter | null) {
   const tabs: SessionTab<TabKey>[] = [{ key: 'conversation', label: t('transcript.label') }];
   if (hasChanges) tabs.push({ key: 'changes', label: diff.data ? t('tabs.changesCount', { count: diffFileCount(diff.data) }) : t('tabs.changes') });
   if (showChecks) tabs.push({ key: 'checks', label: t('tabs.checks') });
+  tabs.push({ key: 'events', label: t('tabs.events') });
   return { tabs, diff, checks };
 }
 
@@ -56,6 +61,7 @@ function WorkflowSessionView({ session }: { session: SessionDetail }) {
   const [tab, setTab] = useState<TabKey>('conversation');
   const { tabs, diff, checks } = useTabs(session, filter);
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
+  const events = useSessionEvents(session.id, active === 'events');
   return (
     <div className="sv">
       <SessionHeader session={session} />
@@ -74,6 +80,8 @@ function WorkflowSessionView({ session }: { session: SessionDetail }) {
             <ChangesTab sessionId={session.id} diff={diff} />
           ) : active === 'checks' ? (
             <ChecksTab q={checks} filtered={filter !== null} />
+          ) : active === 'events' ? (
+            <EventsTab q={events} />
           ) : (
             <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
           )}

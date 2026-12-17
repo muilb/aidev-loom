@@ -154,7 +154,9 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     await user.keyboard('{Home}');
     expect(document.activeElement).toBe(conv);
     await user.keyboard('{ArrowLeft}');
-    expect(document.activeElement).toBe(changes);
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Sự kiện' }));
+    await user.keyboard('{End}{ArrowRight}');
+    expect(document.activeElement).toBe(conv);
   });
 
   it('dòng "--- x" / "+++ x" trong thân hunk là xoá / thêm (comment SQL, Lua); tiêu đề trước @@ đầu tiên bị bỏ', async () => {

@@ -161,6 +161,8 @@ export function createDevEngine(): FakeEngine {
       ping: () => ({ pong: true, apiVersion: API_VERSION }),
       // F16 R6: Phase 1 chưa có approval → luôn trang rỗng.
       'approvals.pending': () => ({ items: [], nextCursor: null }),
+      // U1: tab Sự kiện (F03 R7) — chưa có event nào cho tới khi có engine thật.
+      'session.events': () => ({ items: [], nextCursor: null }),
       // Luồng D (F12, F02): dữ liệu giả của Settings, Projects, hộp thoại Session mới.
       ...createFakeSettings().handlers,
       ...createFakeProjects().handlers,
