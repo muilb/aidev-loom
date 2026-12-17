@@ -32,8 +32,9 @@ type InfoDiff = NonNullable<TrustInfo['diff']>;
 
 /**
  * `project.trustInfo.diff` (F12 R2b): thêm / đổi / bỏ, mỗi mục kèm file và commit gần nhất đổi file đó (`git log -1`).
- * Mỗi file chỉ hỏi git một lần. Git không trả được commit (repo nông, lịch sử bị cắt) → dùng chính commit cấu hình,
- * tác giả rỗng, để màn tin cậy lại vẫn hiện diff (contract bắt buộc có `lastCommit`).
+ * Mỗi file chỉ hỏi git một lần. Git không trả được commit (lỗi git, sha lạ) → dùng chính commit cấu hình, tác giả rỗng,
+ * để màn tin cậy lại vẫn hiện diff (contract bắt buộc có `lastCommit`). Repo nông: git không lỗi mà trả commit ranh giới
+ * (commit cũ nhất còn tải về), có thể không phải commit thật sự đổi file — chấp nhận, vì đó vẫn là commit có file ấy.
  */
 export async function trustInfoDiff(git: Pick<ConfigGitPort, 'lastCommit'>, root: string, configSha: string, diff: TrustDiff): Promise<InfoDiff> {
   const cache = new Map<string, Promise<TrustLastCommit>>();

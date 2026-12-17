@@ -115,6 +115,18 @@ export function createProjectStore(db: Db) {
       db.prepare('UPDATE projects SET name = ?, path = ?, settings_json = ? WHERE id = ?')
         .run(row.name, row.path, JSON.stringify(row.meta), row.id);
     },
+    /**
+     * Đọc lại dòng rồi chỉ ghi các khoá meta `fn` trả về. Bên gọi chạy trong transaction của mình, sau bước async
+     * (fetch, đọc git): thay đổi ghi xen giữa (`project.update` đổi cấu hình, gỡ project…) không bị bản cũ ghi đè.
+     * Dòng không còn → undefined, không ghi gì.
+     */
+    patch(id: string, fn: (current: ProjectRow) => Partial<ProjectMeta>): ProjectRow | undefined {
+      const current = this.get(id);
+      if (!current) return undefined;
+      const next: ProjectRow = { ...current, meta: { ...current.meta, ...fn(current) } };
+      this.save(next);
+      return next;
+    },
   };
 }
 export type ProjectStore = ReturnType<typeof createProjectStore>;
