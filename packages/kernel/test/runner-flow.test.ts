@@ -102,12 +102,19 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     expect(events(id, 'loop_iteration')).toEqual([{ iteration: 2, cause: 'goto', fromStep: 'test', toStep: 'code', count: 1, max: 3 }]);
   });
 
-  it('INV-18: hết max_attempts → stop: bước đích chạy đúng max_attempts lần, session failed step_failed', async () => {
-    const id = await run(workflow(LOOP), { results: { test: [failed('step_failed'), failed('step_failed'), failed('step_failed')] } });
+  it('INV-18: max_attempts không tính lần chạy đầu: trượt đúng max_attempts lần vẫn goto, lần trượt kế tiếp mới stop', async () => {
+    // Biên: 3 lần trượt (max_attempts 3) → 3 lần goto, lần chạy thứ 4 qua → succeeded.
+    const ok = await run(workflow(LOOP), { results: { test: [failed('step_failed'), failed('step_failed'), failed('step_failed')] } });
+    expect(h?.row(ok).state).toBe('succeeded');
+    expect(stepRuns(ok).filter((r) => r.stepId === 'code')).toHaveLength(4);
+    expect(counters(ok)).toEqual([{ f: 'test', t: 'code', count: 3 }]);
+    expect(events(ok, 'loop_iteration').map((e) => [e.count, e.max])).toEqual([[1, 3], [2, 3], [3, 3]]);
+    // Trượt lần thứ 4 → hết lượt → xử lý như stop, bộ đếm không tăng thêm.
+    const id = await run(workflow(LOOP), { results: { test: Array.from({ length: 4 }, () => failed('step_failed')) } });
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'step_failed' });
-    expect(stepRuns(id).filter((r) => r.stepId === 'code')).toHaveLength(3);
-    expect(counters(id)).toEqual([{ f: 'test', t: 'code', count: 2 }]);
-    expect(events(id, 'loop_iteration').map((e) => e.count)).toEqual([1, 2]);
+    expect(stepRuns(id).filter((r) => r.stepId === 'code')).toHaveLength(4);
+    expect(counters(id)).toEqual([{ f: 'test', t: 'code', count: 3 }]);
+    expect(events(id, 'loop_iteration').map((e) => e.count)).toEqual([1, 2, 3]);
   });
 
   it('lỗi môi trường / hệ thống không goto, không tăng bộ đếm (AC-08-04)', async () => {
@@ -174,6 +181,45 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
       { step: 'test', findings: [f], scope: 'partial' },
     ]);
   });
+
+  it('bước trượt vẫn lưu output: steps.<id>.output đọc được ở bước sau, step_runs.output_json có giá trị', async () => {
+    const seen: StepContext[] = [];
+    const id = await run(workflow([
+      { id: 'check', uses: 'test.script', on_fail: 'continue' },
+      { id: 'report', uses: 'test.script', with: { failedCount: '{{ steps.check.output.failed }}' } },
+    ]), { results: { check: [{ status: 'failed', reason: 'step_failed', findings: [], output: { failed: 2 } }] }, seen });
+    expect(h?.row(id).state).toBe('succeeded');
+    expect(seen[1]?.config).toEqual({ failedCount: '2' });
+    const o = h?.db.prepare("SELECT output_json AS o FROM step_runs WHERE session_id = ? AND step_id = 'check'").get<{ o: string }>(id)?.o;
+    expect(JSON.parse(o ?? 'null')).toEqual({ failed: 2 });
+  });
+
+  it.each([
+    ['workspace_error', 'workspace_error'], ['policy_violation', 'policy_violation'], ['approval_rejected', 'approval_rejected'],
+    ['approval_expired', 'approval_expired'], ['provider_auth', 'agent_auth'], ['stuck', 'step_failed'], ['review_invalid', 'step_failed'],
+  ] as const)('lý do bước %s → stateReason session %s (02 §13)', async (step, session) => {
+    const id = await run(workflow([{ id: 'a', uses: 'test.script' }]), { results: { a: [failed(step)] } });
+    expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: session });
+  });
+
+  it('review_invalid không tính lượt sửa (F07 R3): không goto, không tăng bộ đếm', async () => {
+    const id = await run(workflow(LOOP), { results: { test: [failed('review_invalid')] } });
+    expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'step_failed' });
+    expect(counters(id)).toEqual([]);
+    expect(stepRuns(id).filter((r) => r.stepId === 'code')).toHaveLength(1);
+  });
+
+  it.each(['review_invalid', 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree', 'interrupted'] as const)(
+    'bước không chạy đủ phạm vi (%s) → finding scope partial, không xét resolved (02 §10.3)',
+    async (reason) => {
+      const scopes: string[] = [];
+      const port: FindingsPort = { applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok') };
+      await run(workflow([{ id: 'code', uses: 'test.script' }, { id: 'test', uses: 'test.script', on_fail: 'continue' }]), {
+        results: { test: [failed(reason)] }, findings: port,
+      });
+      expect(scopes).toEqual(['partial']);
+    },
+  );
 
   it('INV-18, INV-03: phần ghi finding báo conflict → rollback kết quả bước (không goto, không tăng bộ đếm), session failed internal_error', async () => {
     const port: FindingsPort = { applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok') };
