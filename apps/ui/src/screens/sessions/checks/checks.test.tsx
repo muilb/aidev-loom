@@ -120,6 +120,9 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     expect(checkCalls(engine)).toHaveLength(n);
     act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'check_result', actor: 'check', payload: {} } }]));
     expect(await screen.findByRole('region', { name: 'test · lần thử 3' })).toBeTruthy();
+    store.set(S.id, [fakeCheckRun('test', 10, [fakeCheckResult('unit')], { attempt: 4 }), ...(store.get(S.id) ?? [])]);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 3, ts: 2_002, sessionId: S.id, type: 'policy_override', actor: 'user', payload: {} } }]));
+    expect(await screen.findByRole('region', { name: 'test · lần thử 4' })).toBeTruthy();
   });
 
   it('làm mới lỗi khi đã có dữ liệu → giữ kết quả cũ, báo lỗi phía trên', async () => {
@@ -144,6 +147,22 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     await user.click(stepButton(await screen.findByRole('navigation', { name: 'Dải bước' }), 'test'));
     expect((await screen.findByRole('alert')).textContent).toBe('Không tải được kết quả kiểm tra (internal).');
     expect(screen.queryAllByRole('region')).toHaveLength(0);
+  });
+
+  it('lần tải đầu lỗi, engine trả lời chậm: làm mới không gỡ tab Kiểm tra (không nhảy về Hội thoại)', async () => {
+    const { engine, user } = setup();
+    engine.handle('session.checks', async () => {
+      await new Promise((r) => setTimeout(r, 40));
+      throw new ApiFailure(apiError('internal', 'hỏng'));
+    });
+    await user.click(await screen.findByRole('tab', { name: 'Kiểm tra' }, { timeout: 500 }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Không tải được kết quả kiểm tra (internal).');
+    const calls = checkCalls(engine).length;
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'check_result', actor: 'check', payload: {} } }]));
+    await waitFor(() => expect(checkCalls(engine).length).toBeGreaterThan(calls));
+    expect(screen.getByRole('tab', { name: 'Kiểm tra' }).getAttribute('aria-selected')).toBe('true');
+    await new Promise((r) => setTimeout(r, 60));
+    expect(screen.getByRole('tab', { name: 'Kiểm tra' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('engine chưa có session.checks (unsupported) → không có tab Kiểm tra', async () => {

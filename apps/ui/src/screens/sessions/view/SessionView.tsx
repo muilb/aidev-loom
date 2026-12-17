@@ -36,8 +36,12 @@ function useTabs(session: SessionDetail, filter: StepFilter | null) {
   const hasWorkspace = session.git !== null && session.git !== undefined;
   const diff = useSessionDiff(session.id, hasWorkspace);
   const checks = useSessionChecks(session.id, filter?.stepRunId);
-  // Chỉ hiện khi đã biết engine có `session.checks` (tránh tab hiện rồi biến mất với engine chưa hỗ trợ).
-  const showChecks = checks.data !== undefined || (checks.error !== null && toApiError(checks.error).code !== 'unsupported');
+  // Chỉ hiện khi đã biết engine có `session.checks` (tránh tab hiện rồi biến mất với engine chưa hỗ trợ). Đã biết thì nhớ
+  // theo session: lúc tải lại `error` về null, không được gỡ tab (màn nhảy về Hội thoại).
+  const [checksKnownFor, setChecksKnownFor] = useState<Id | null>(null);
+  const checksAnswered = checks.data !== undefined || (checks.error !== null && toApiError(checks.error).code !== 'unsupported');
+  if (checksAnswered && checksKnownFor !== session.id) setChecksKnownFor(session.id);
+  const showChecks = checksAnswered || checksKnownFor === session.id;
   const diffCode = diff.error ? toApiError(diff.error).code : null;
   const hasChanges = hasWorkspace && diffCode !== 'unsupported' && diffCode !== 'not_found';
   const tabs: SessionTab<TabKey>[] = [{ key: 'conversation', label: t('transcript.label') }];

@@ -21,6 +21,14 @@ describe('visibleName / visibleCode', () => {
     expect(visibleCode(`a\tb\r\nc ${family} ${persian}`)).toBe(`a\tb\r\nc ${family} ${persian}`);
   });
 
+  it('code: ZWNJ / ZWJ cạnh chữ, số ASCII, _ hoặc $ hiện ra (định danh trông giống nhau)', () => {
+    expect(visibleCode('if (isAd\u200Cmin) {')).toBe('if (isAd⟨U+200C⟩min) {');
+    expect(visibleCode('const a\u200D = 1;')).toBe('const a⟨U+200D⟩ = 1;');
+    expect(visibleCode('x = \u200C$y')).toBe('x = ⟨U+200C⟩$y');
+    expect(visibleCode('_\u200D')).toBe('_⟨U+200D⟩');
+    expect(visibleCode('// می\u200Cخواهم 👨\u200D👩\u200D👧')).toBe('// می\u200Cخواهم 👨\u200D👩\u200D👧');
+  });
+
   it('tên: ZWNJ vẫn hiện ra (tên file không cần ký tự này để đọc được)', () => {
     expect(visibleName('a\u200Cb')).toBe('a⟨U+200C⟩b');
   });
