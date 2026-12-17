@@ -119,10 +119,17 @@ function RunBlock({ run }: { run: CheckRunView }) {
 
 export function ChecksTab({ q, filtered }: { q: UseInfiniteQueryResult<readonly CheckRunView[]>; filtered: boolean }) {
   const { t } = useTranslation('f03');
-  if (q.error && !q.data) return <p className="ck-error" role="alert">{t('checks.loadFailed', { code: toApiError(q.error).code })}</p>;
-  if (!q.data || q.isPlaceholderData) return <p role="status">{t('common:status.loading')}</p>;
+  const error = q.error ? (
+    <p className="ck-error" role="alert">
+      {t('checks.loadFailed', { code: toApiError(q.error).code })}
+    </p>
+  ) : null;
+  // Dữ liệu tạm của bộ lọc cũ không được hiện như kết quả của bộ lọc mới, kể cả khi tải bộ lọc mới lỗi.
+  if (!q.data || q.isPlaceholderData) return error ?? <p role="status">{t('common:status.loading')}</p>;
+  // Làm mới lỗi mà đã có dữ liệu: giữ kết quả cũ, báo lỗi phía trên như tab Thay đổi / Sự kiện.
   return (
     <div className="ck">
+      {error}
       {q.data.length === 0 && <p className="ck-note">{t(filtered ? 'checks.emptyStep' : 'checks.empty')}</p>}
       {q.data.map((run) => (
         <RunBlock key={run.stepRunId} run={run} />

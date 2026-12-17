@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-03-19: tab Kiểm tra của màn session (F03 R6, F08 §5) trên engine giả.
-import type { CheckRunView, Id, StepView } from '@aidev/contracts';
+import { ApiFailure, apiError, type CheckRunView, type Id, type StepView } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -120,6 +120,30 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     expect(checkCalls(engine)).toHaveLength(n);
     act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'check_result', actor: 'check', payload: {} } }]));
     expect(await screen.findByRole('region', { name: 'test · lần thử 3' })).toBeTruthy();
+  });
+
+  it('làm mới lỗi khi đã có dữ liệu → giữ kết quả cũ, báo lỗi phía trên', async () => {
+    const { engine, user } = setup();
+    await user.click(await screen.findByRole('tab', { name: 'Kiểm tra' }));
+    engine.handle('session.checks', () => {
+      throw new ApiFailure(apiError('internal', 'hỏng'));
+    });
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'check_result', actor: 'check', payload: {} } }]));
+    expect((await screen.findByRole('alert')).textContent).toBe('Không tải được kết quả kiểm tra (internal).');
+    expect(screen.getAllByRole('region')).toHaveLength(3);
+  });
+
+  it('tải theo bước lỗi → báo lỗi, không hiện kết quả của bộ lọc cũ hay "đang tải" mãi', async () => {
+    const steps = fakeImplementSteps().map((s) => (s.stepId === 'test' ? { ...s, lastStepRunId: fakeId(5, '01R') } : s));
+    const { engine, user } = setup({ steps });
+    await user.click(await screen.findByRole('tab', { name: 'Kiểm tra' }));
+    engine.handle('session.checks', ({ stepRunId }) => {
+      if (stepRunId !== undefined) throw new ApiFailure(apiError('internal', 'hỏng'));
+      return { items: [], nextCursor: null };
+    });
+    await user.click(stepButton(await screen.findByRole('navigation', { name: 'Dải bước' }), 'test'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Không tải được kết quả kiểm tra (internal).');
+    expect(screen.queryAllByRole('region')).toHaveLength(0);
   });
 
   it('engine chưa có session.checks (unsupported) → không có tab Kiểm tra', async () => {

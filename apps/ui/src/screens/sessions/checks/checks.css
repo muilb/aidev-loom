@@ -13,7 +13,7 @@
 .ck-name { font-family: var(--font-mono, monospace); }
 .ck-meta { color: var(--fg-muted); font-size: 0.85em; }
 .ck-tag { font-size: 0.8em; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 4px; margin-inline-start: var(--space-1); white-space: nowrap; }
-.ck-summary { margin: var(--space-1) 0 0; }
+.ck-summary { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
 .ck-findings { margin-top: var(--space-1); padding-inline-start: var(--space-3, 1.5em); }
 .ck-findings li { overflow-wrap: anywhere; }
 .ck-sev { font-size: 0.8em; font-weight: 600; text-transform: uppercase; }
