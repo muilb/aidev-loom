@@ -15,6 +15,7 @@ import {
 const ALLOWED: ReadonlyArray<[TransitionFrom, SessionState]> = [
   [null, 'queued'],
   ['queued', 'running'],
+  ['queued', 'paused'],
   ['queued', 'failed'],
   ['queued', 'cancelled'],
   ['running', 'waiting'],
@@ -35,6 +36,7 @@ const allowed = (f: TransitionFrom, t: SessionState) => ALLOWED.some(([a, b]) =>
 const ctxFor = (f: TransitionFrom, t: SessionState) => ({
   ...(t === 'waiting' ? { waitingFor: 'input' as const } : {}),
   ...(f === 'failed' ? { resumable: true } : {}),
+  ...(f === 'queued' && t === 'paused' ? { pauseReason: 'app_quit' as const } : {}),
 });
 
 describe('session state machine (02 §2.2)', () => {
@@ -66,6 +68,15 @@ describe('session state machine (02 §2.2)', () => {
     expect(() => assertTransition('failed', 'queued')).toThrow(/resumable/);
     expect(() => assertTransition('failed', 'queued', { resumable: false })).toThrow(TransitionError);
     expect(() => assertTransition('failed', 'queued', { resumable: true })).not.toThrow();
+  });
+
+  it('INV-01: queued → paused chỉ khi thoát app (F16 R18); running → paused với mọi lý do', () => {
+    expect(() => assertTransition('queued', 'paused')).toThrow(/thoát app/);
+    expect(() => assertTransition('queued', 'paused', { pauseReason: 'user' })).toThrow(TransitionError);
+    expect(() => assertTransition('queued', 'paused', { pauseReason: 'app_quit' })).not.toThrow();
+    for (const pauseReason of [undefined, 'user', 'app_quit'] as const) {
+      expect(() => assertTransition('running', 'paused', pauseReason ? { pauseReason } : {})).not.toThrow();
+    }
   });
 
   it('INV-01: tới waiting phải có waitingFor; state khác không được có', () => {

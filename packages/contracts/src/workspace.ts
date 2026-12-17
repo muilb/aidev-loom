@@ -84,7 +84,10 @@ export const WorkspaceInfoSchema = z.strictObject({
 });
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
 
-/** Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. */
+/**
+ * Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. Adapter cắt danh sách
+ * file xung đột ở {@link BASE_CONFLICT_FILES_MAX} file đầu (cùng giới hạn cho payload `base_conflict.files`).
+ */
 export const BASE_CONFLICT_FILES_MAX = 500;
 export const BaseStatusSchema = z.strictObject({
   aheadBy: z.number().int().positive(),
@@ -143,7 +146,7 @@ export const PrCreatedPayloadSchema = z.strictObject({
   baseBranch: BaseBranchSchema,
 });
 export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
-/** `base_conflict {aheadBy, files}` (R5b, F13 R1). */
+/** `base_conflict {aheadBy, files}` (R5b, F13 R1); `files` là 500 file đầu do adapter cắt ({@link BASE_CONFLICT_FILES_MAX}). */
 export const BaseConflictPayloadSchema = z.strictObject({
   aheadBy: z.number().int().positive(),
   files: z.array(z.string().min(1)).min(1).max(BASE_CONFLICT_FILES_MAX),
@@ -175,11 +178,20 @@ export interface ResolvedBase {
   stale: boolean;
 }
 
+/** Trạng thái PR của một branch trên remote (R9): `unknown` khi không đọc được qua `gh`. */
+export const REMOTE_BRANCH_PR_STATES = ['open', 'merged', 'closed', 'none', 'unknown'] as const;
+export type RemoteBranchPrState = (typeof REMOTE_BRANCH_PR_STATES)[number];
 /** Branch `aidev/<user>/*` của dev trên remote (R9) kèm trạng thái PR đọc qua `gh` khi có. */
 export interface RemoteBranch {
   branch: string;
   sha: string;
-  pr: 'open' | 'merged' | 'closed' | 'none' | 'unknown';
+  pr: RemoteBranchPrState;
+}
+
+/** Kết quả xoá branch trên remote theo từng branch (R9); branch đã không còn trên remote tính là đã xoá. */
+export interface RemoteBranchDeleteResult {
+  deleted: string[];
+  failed: { branch: string; error: string }[];
 }
 
 /**
@@ -202,19 +214,37 @@ export interface GitWorkspacePort extends Workspace {
   }): Promise<{ sha: string | null }>;
   /** Base chưa tiến → `null`; đã tiến → `merge-tree` không đụng worktree (R5b). */
   baseStatus(req: { worktree: string; baseRef: string; baseSha: string; sha: string; signal?: AbortSignalLike }): Promise<BaseStatus | null>;
-  /** `gh pr create` (body qua stdin, label `aidev` nếu repo đã có) → `compare` → `local` (R6). */
+  /**
+   * `gh pr create` (body qua stdin, label `aidev` nếu repo đã có) → `compare` → `local` (R6). `user` là namespace
+   * của dev (plan F10 §2): `branch` ngoài `aidev/<user>/` → `namespace_violation`, không tạo gì (R7).
+   */
   createPr(req: {
     worktree: string;
     branch: string;
+    user: string;
     baseBranch: string;
     title: string;
     body: string;
     signal?: AbortSignalLike;
   }): Promise<{ kind: PrKind; url?: string }>;
-  /** Dọn worktree (R9): `worktree remove` trong khoá repo, không xoá branch đã push. */
+  /**
+   * Dọn một worktree (R9): `worktree remove` trong khoá repo, không xoá branch đã push. Việc cục bộ, mỗi lần một
+   * worktree: handler gọi từng mục và ghi `error` của mục khi lời gọi ném lỗi (còn thay đổi chưa commit → `dirty_tree`).
+   */
   removeWorktree(req: { repo: string; path: string; signal?: AbortSignalLike }): Promise<void>;
-  /** Chỉ liệt kê `aidev/<user>/*` của chính dev (R9). */
+  /**
+   * Chỉ liệt kê `aidev/<user>/*` của chính dev (R9), và chỉ branch đúng dạng R1 (`AIDEV_BRANCH_RE`): branch lạ trong
+   * namespace (vd `aidev/<user>/wip`) không hiện và không xoá được qua app.
+   */
   listRemoteBranches(req: { repo: string; user: string; signal?: AbortSignalLike }): Promise<RemoteBranch[]>;
-  /** Branch ngoài namespace của `user` → lỗi `namespace_violation`, không xoá gì (R9). */
-  deleteRemoteBranches(req: { repo: string; user: string; branches: readonly string[]; signal?: AbortSignalLike }): Promise<void>;
+  /**
+   * Xoá các branch đã chọn bằng một lần push (R9), trả kết quả từng branch. Một branch ngoài namespace của `user` hoặc
+   * sai dạng R1 → lỗi `namespace_violation`, không xoá gì.
+   */
+  deleteRemoteBranches(req: {
+    repo: string;
+    user: string;
+    branches: readonly string[];
+    signal?: AbortSignalLike;
+  }): Promise<RemoteBranchDeleteResult>;
 }
