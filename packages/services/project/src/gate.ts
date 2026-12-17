@@ -8,7 +8,7 @@ import type { KernelServices, ProjectGate } from '@aidev/kernel';
 import {
   type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints, workflowChecksErrors,
 } from '@aidev/service-config';
-import { type ProjectRow, createProjectStore, trustOf } from './store.ts';
+import { type ProjectRow, createProjectStore, teamRefOf, trustOf } from './store.ts';
 import { type ConfigGitPort, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
 
@@ -35,7 +35,7 @@ async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Work
   constraints: ApiFailure | null;
   checks: ApiFailure | null;
 }> {
-  const ref = { path: row.path, remote: row.meta.remote, baseBranch: row.meta.baseBranch, lastFetchAt: row.meta.lastFetchAt };
+  const ref = teamRefOf(row);
   const [team, policy, guards, checks] = await Promise.all([
     readTeamConstraints(config, ref, appVersion),
     readPolicy(config, ref),

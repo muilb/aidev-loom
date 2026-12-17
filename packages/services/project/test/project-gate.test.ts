@@ -97,6 +97,15 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     expect(err?.reason).toBeUndefined();
   });
 
+  it('đổi base sang branch chưa có origin/<base> sau khi đã fetch base cũ → base mới chưa fetch, không chặn vì ref nhóm mất', async () => {
+    const { gate, cfg, a, trust } = await setup();
+    await trust(a);
+    const readDoc = cfg.port.readDoc;
+    cfg.port.readDoc = async (root, ref, file) => (ref === 'origin/feature' ? null : readDoc(root, ref, file));
+    await env.call('project.update', { projectId: a.project.id, baseBranch: 'feature' });
+    expect(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes: false })).toBeNull();
+  });
+
   it('AC-12-31: thiếu danh tính + bước ghi file → identity_missing; không ghi file (chat) → tạo được; requires kiểm trước', async () => {
     const { gate, a } = await setup(CHECKS, { identity: null });
     expect(errorOf(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes: true }))).toMatchObject({ reason: 'identity_missing' });
