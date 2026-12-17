@@ -1,8 +1,12 @@
-// T-13-08: phần `agent_turns` của `usage.report` (F13 R7) — nhóm theo project / workflow / provider / ngày trong khoảng
-// thời gian, một truy vấn tổng hợp; token tính budget (02 §14.2), token thô 4 loại, `costUsd` chỉ cộng lượt có số.
-import { UsageReportInputSchema, UsageRowSchema, budgetTokens, type UsageRow } from '@aidev/contracts';
+// T-13-08 / T-13-09: `usage.report` (F13 R7) — phần `agent_turns` nhóm theo project / workflow / provider / ngày trong
+// khoảng thời gian, token tính budget (02 §14.2), token thô 4 loại, `costUsd` chỉ cộng lượt có số; phần Jev từ `decisions`;
+// cột Memory (F15 R47–R48).
+import {
+  DECISION_SOURCES, UsageReportInputSchema, UsageReportSchema, UsageRowSchema, budgetTokens, type UsageReport, type UsageRow,
+} from '@aidev/contracts';
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { registerTreeViewHandlers } from '../src/tree.ts';
 import { USAGE_ROWS_MAX, usageTurns } from '../src/usage-report.ts';
 
 const P1 = '01JF00000000000000000000P1';
@@ -11,6 +15,8 @@ const S1 = '01JF00000000000000000000S1';
 const S2 = '01JF00000000000000000000S2';
 const S3 = '01JF00000000000000000000S3';
 const CHAT = '01JF00000000000000000000S4';
+const S5 = '01JF00000000000000000000S5';
+const S6 = '01JF00000000000000000000S6';
 const DAY = 24 * 60 * 60 * 1000;
 
 // Ngày theo giờ địa phương: ép múi +07 (không có giờ mùa hè) để test bắt được nhóm theo UTC. Windows không nhận tên
@@ -44,13 +50,20 @@ interface Turn {
 function seed(): Harness {
   const x = harness();
   h = x;
-  const snap = (hash: string, id: string) =>
+  registerTreeViewHandlers(x.router);
+  // Tiêu đề khác id để phân biệt khoá nhóm dùng id; `snap-proj` là workflow của project trùng id với workflow có sẵn.
+  const snap = (hash: string, source: string, id: string, title: string) =>
     x.db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES (?, ?, 1)')
-      .run(hash, JSON.stringify({ isolationLevel: 'A', source: 'built-in', workflow: { schema: 'aidev/workflow@1', id, title: id, steps: [] } }));
-  snap('snap-feature', 'feature');
-  snap('snap-chat', 'chat');
+      .run(hash, JSON.stringify({ isolationLevel: 'A', source, workflow: { schema: 'aidev/workflow@1', id, title, steps: [] } }));
+  snap('snap-feature', 'built-in', 'feature', 'Tính năng');
+  snap('snap-chat', 'built-in', 'chat', 'Trò chuyện');
+  snap('snap-proj', 'project', 'feature', 'Tính năng riêng');
   for (const [id, path] of [[P1, '/p1'], [P2, '/p2']]) x.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 1)').run(id, id, path);
-  for (const [id, seq, project, snapHash] of [[S1, 1, P1, 'snap-feature'], [S2, 2, P2, 'snap-feature'], [S3, 3, P1, 'snap-chat'], [CHAT, 4, null, 'snap-chat']] as const) {
+  const sessions = [
+    [S1, 1, P1, 'snap-feature'], [S2, 2, P2, 'snap-feature'], [S3, 3, P1, 'snap-chat'], [CHAT, 4, null, 'snap-chat'],
+    [S5, 5, P1, 'snap-proj'], [S6, 6, P2, 'snap-proj'],
+  ] as const;
+  for (const [id, seq, project, snapHash] of sessions) {
     x.db.prepare(`INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, params_json, state, created_at, updated_at)
       VALUES (?, ?, ?, ?, 't', '{}', 'running', 1, 1)`).run(id, seq, project, snapHash);
     x.db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES (?, ?, 'code', 1, 1, 'done')").run(`run-${id}`, id);
@@ -153,9 +166,9 @@ describe('usage.report phần agent_turns (F13 R7, T-13-08)', () => {
     const after = turn(S1, 'claude', dec5 + 1, 9, 1);
     addTurns(x, [...turns, before, after]);
     const byWf = report(x, 'workflow', T0, dec5);
-    expect(byWf.rows.map((r) => r.key).sort()).toEqual(['chat', 'feature']);
-    close(byWf.rows.find((r) => r.key === 'feature') as UsageRow, expected('feature', [turns[0], turns[2]] as Turn[]));
-    close(byWf.rows.find((r) => r.key === 'chat') as UsageRow, expected('chat', [turns[1], turns[3]] as Turn[]));
+    expect(byWf.rows.map((r) => r.key).sort()).toEqual(['built-in:chat', 'built-in:feature']);
+    close(byWf.rows.find((r) => r.key === 'built-in:feature') as UsageRow, expected('built-in:feature', [turns[0], turns[2]] as Turn[]));
+    close(byWf.rows.find((r) => r.key === 'built-in:chat') as UsageRow, expected('built-in:chat', [turns[1], turns[3]] as Turn[]));
     close(byWf.total, expected('', turns));
 
     const byDay = report(x, 'day', T0, dec5);
@@ -181,5 +194,127 @@ describe('usage.report phần agent_turns (F13 R7, T-13-08)', () => {
     expect(out.rows.some((r) => r.key === 'p000')).toBe(false);
     close(out.total, expected('', turns));
     expect(out.total.turnsWithoutCost).toBe(USAGE_ROWS_MAX + 1);
+  });
+
+  it('nhóm theo workflow: workflow của project trùng id ở hai project là hai nhóm, khác workflow có sẵn cùng id (review #262)', () => {
+    const x = seed();
+    const turns = [turn(S1, 'claude', T0, 1, null), turn(S5, 'claude', T0 + 1, 2, null), turn(S6, 'claude', T0 + 2, 3, null)];
+    addTurns(x, turns);
+    const out = report(x, 'workflow', T0, T0 + DAY);
+    expect(out.rows.map((r) => r.key).sort()).toEqual(['built-in:feature', `project:${P1}:feature`, `project:${P2}:feature`]);
+    expect(out.rows.every((r) => r.turns === 1)).toBe(true);
+  });
+});
+
+/** Một bản ghi `decisions` giả; chỉ các cột báo cáo đọc. */
+interface Dec {
+  point: string;
+  source: string;
+  at: number;
+  input?: number | null;
+  output?: number | null;
+  latency?: number | null;
+}
+let decSeq = 0;
+function addDecisions(x: Harness, decs: readonly Dec[]): void {
+  const ins = x.db.prepare(`INSERT INTO decisions (id, session_id, point, question_hash, question_json, source, input_tokens, output_tokens,
+    latency_ms, created_at) VALUES (?, ?, ?, 'qh', '{}', ?, ?, ?, ?, ?)`);
+  for (const d of decs) {
+    decSeq += 1;
+    ins.run(`dec-${decSeq}`, S1, d.point, d.source, d.input ?? null, d.output ?? null, d.latency ?? null, d.at);
+  }
+}
+
+let muSeq = 0;
+function addMemoryUsage(x: Harness, rows: readonly { kind: string; mode: string | null; tokens: number | null; at: number }[]): void {
+  const ins = x.db.prepare(`INSERT INTO memory_usage (id, step_run_id, scope, unit_id, kind, mode, tokens_est, created_at)
+    VALUES (?, ?, 'team', 'u1', ?, ?, ?, ?)`);
+  for (const r of rows) {
+    muSeq += 1;
+    ins.run(`mu-${muSeq}`, `run-${S1}`, r.kind, r.mode, r.tokens, r.at);
+  }
+}
+
+async function fullReport(x: Harness, groupBy: string, from: number, to: number): Promise<UsageReport> {
+  return UsageReportSchema.parse(await x.call('usage.report', { groupBy, range: { from, to } }));
+}
+
+/** Phân vị hạng gần nhất ⌈p·n⌉ (1-based) trên dãy đã sắp. */
+const nearestRank = (xs: readonly number[], p: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.ceil((p / 100) * s.length) - 1] ?? null;
+};
+
+describe('usage.report phần Jev + cột Memory (F13 R7, F15 R47–R48, T-13-09)', () => {
+  it('AC-13-08 (báo cáo Jev): theo điểm khớp tổng bảng `decisions` — số lần gọi, token vào, số lần theo nguồn, p50 / p95', async () => {
+    const x = seed();
+    const lat = [120, 80, 300, 210, 95, 400, 150, 1000, 60, 250, 90];
+    const resolved: Dec[] = lat.map((l, i) => ({ point: 'review.finding_resolved', source: i < 9 ? 'jev' : 'human', at: T0 + i, input: 40 + i, output: 5, latency: l }));
+    const others: Dec[] = [
+      { point: 'review.finding_resolved', source: 'default', at: T0 + 20 },
+      { point: 'review.finding_resolved', source: 'memo', at: T0 + 21, input: null },
+      { point: 'step:route-fix', source: 'jev', at: T0 + 22, input: 500, latency: 1500 },
+      { point: 'memory.relevant', source: 'default', at: T0 + 23 },
+    ];
+    addDecisions(x, [...resolved, ...others, { point: 'review.finding_resolved', source: 'jev', at: T0 - 1, input: 9999, latency: 1 }]);
+    const out = await fullReport(x, 'project', T0, T0 + DAY);
+    const all = [...resolved, ...others];
+    // Nhiều lần gọi trước, rồi theo tên điểm.
+    expect(out.jev.byPoint.map((p) => [p.point, p.calls])).toEqual([['review.finding_resolved', 13], ['memory.relevant', 1], ['step:route-fix', 1]]);
+    const fr = out.jev.byPoint[0];
+    expect(fr?.sources).toEqual({ jev: 9, human: 2, default: 1, memo: 1 });
+    expect(fr?.inputTokens).toBe(resolved.reduce((a, d) => a + (d.input ?? 0), 0));
+    expect(fr?.p50Ms).toBe(nearestRank(lat, 50));
+    expect(fr?.p95Ms).toBe(nearestRank(lat, 95));
+    expect(fr?.p50Ms).toBe(150);
+    expect(fr?.p95Ms).toBe(1000);
+    expect(out.jev.byPoint.find((p) => p.point === 'step:route-fix')).toMatchObject({ inputTokens: 500, p50Ms: 1500, p95Ms: 1500 });
+    expect(out.jev.byPoint.find((p) => p.point === 'memory.relevant')).toMatchObject({ calls: 1, inputTokens: 0, p50Ms: null, p95Ms: null });
+    // Tổng của phần Jev bằng tổng bảng `decisions` trong khoảng.
+    const sum = (f: (p: UsageReport['jev']['byPoint'][number]) => number) => out.jev.byPoint.reduce((a, p) => a + f(p), 0);
+    expect(sum((p) => p.calls)).toBe(all.length);
+    expect(sum((p) => p.inputTokens)).toBe(all.reduce((a, d) => a + (d.input ?? 0), 0));
+    for (const src of DECISION_SOURCES) expect(sum((p) => p.sources[src])).toBe(all.filter((d) => d.source === src).length);
+  });
+
+  it('AC-15-30 (engine: cột Memory): chèn + đọc là ước lượng, bỏ shadow; Jev `memory.*` chính xác; % trên token tính budget', async () => {
+    const x = seed();
+    const turns = [turn(S1, 'claude', T0, 1, 0.1), turn(S2, 'codex', T0 + 1, 2, null)];
+    addTurns(x, turns);
+    addMemoryUsage(x, [
+      { kind: 'injected', mode: 'active', tokens: 600, at: T0 },
+      { kind: 'injected', mode: 'active', tokens: 400, at: T0 + DAY },
+      { kind: 'injected', mode: 'shadow', tokens: 900, at: T0 },
+      { kind: 'read', mode: null, tokens: 150, at: T0 + 5 },
+      { kind: 'read', mode: 'active', tokens: null, at: T0 + 6 },
+      { kind: 'injected', mode: 'active', tokens: 7000, at: T0 + DAY + 1 },
+    ]);
+    addDecisions(x, [
+      { point: 'memory.relevant', source: 'jev', at: T0, input: 100, output: 20, latency: 50 },
+      { point: 'memory.same', source: 'jev', at: T0 + 1, input: 30, output: 5, latency: 70 },
+      { point: 'review.same_finding', source: 'jev', at: T0 + 2, input: 999, output: 99, latency: 70 },
+      { point: 'memory.relevant', source: 'jev', at: T0 - 1, input: 5000, output: 1, latency: 1 },
+    ]);
+    const out = await fullReport(x, 'provider', T0, T0 + DAY);
+    const budget = expected('', turns).budgetTokens;
+    expect(out.total.budgetTokens).toBe(budget);
+    expect(out.memory).toEqual({
+      injectTokensEst: 1000,
+      readTokensEst: 150,
+      consolidateTokens: 0,
+      decisionTokens: 155,
+      shareOfBudgetTokens: 1150 / budget,
+    });
+  });
+
+  it('khoảng trống → không dòng, phần Jev rỗng, Memory 0 và tỉ lệ `null`; memory vượt token budget → tỉ lệ chặn ở 1', async () => {
+    const x = seed();
+    const empty = await fullReport(x, 'day', T0, T0 + DAY);
+    expect(empty.rows).toEqual([]);
+    expect(empty.jev.byPoint).toEqual([]);
+    expect(empty.memory).toEqual({ injectTokensEst: 0, readTokensEst: 0, consolidateTokens: 0, decisionTokens: 0, shareOfBudgetTokens: null });
+    addTurns(x, [{ session: S1, provider: 'claude', at: T0, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, cost: null }]);
+    addMemoryUsage(x, [{ kind: 'injected', mode: 'active', tokens: 5000, at: T0 }]);
+    expect((await fullReport(x, 'day', T0, T0 + DAY)).memory.shareOfBudgetTokens).toBe(1);
   });
 });
