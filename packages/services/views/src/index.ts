@@ -1,9 +1,11 @@
-// @aidev/service-views — read model UI (ADR-013 §2): cây session (`session.tree / rename / pin / archive`) và `chat.list`.
+// @aidev/service-views — read model UI (ADR-013 §2): cây session (`session.tree / rename / pin / archive`), `chat.list`
+// và dải bước `session.steps` (F03 R2).
 // Chỉ query và ba cột hiển thị (`title`, `pinned`, `archived`); trạng thái / event miền do lõi ghi.
 import type { KernelRouter } from '@aidev/kernel';
 import { listChats } from './chat-list.ts';
 
 export { CHAT_WORKFLOW_ID, listChats } from './chat-list.ts';
+export { registerStepsViewHandlers, sessionSteps } from './steps.ts';
 export { encodeCursor, matchesFilter, normalizeText, registerTreeViewHandlers, sessionTree } from './tree.ts';
 export type { SessionPort, TreeViewDeps } from './tree.ts';
 
