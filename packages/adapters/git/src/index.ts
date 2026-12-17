@@ -16,6 +16,10 @@ export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from 
 export { checkIgnored } from './ignore.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
+export { branchName, resolveNamespace, sessionSlug, slugify } from './branch.ts';
+export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
+export { createGhClient, ghLogin, ghOk } from './gh.ts';
+export type { GhClient, GhClientOptions } from './gh.ts';
 export { AIDEV_DIR, TRUST_FILES, readConfigTree } from './config-read.ts';
 export type { ConfigTree } from './config-read.ts';
 
