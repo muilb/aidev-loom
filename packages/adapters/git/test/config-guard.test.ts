@@ -44,6 +44,9 @@ async function enforceError(snap: GitConfigSnapshot): Promise<GitConfigChangedEr
   return err as GitConfigChangedError;
 }
 
+/** Đường dẫn như git trả (`TEMP` trên Windows có thể là tên ngắn `RUNNER~1`). */
+const real = (p: string): string => path.normalize(fs.realpathSync.native(p));
+
 /** Chuỗi `k` còn trong file cấu hình (không phân biệt hoa thường). */
 const has = (file: string, k: string): boolean => fs.readFileSync(file, 'utf8').toLowerCase().includes(k.toLowerCase());
 
@@ -61,7 +64,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const err = await enforceError(snap);
     expect(err.code).toBe('git_config_changed');
     expect(err.restored).toBe(true);
-    expect(err.changes).toContainEqual({ file: path.normalize(common), key: 'filter.x.clean' });
+    expect(err.changes).toContainEqual({ file: real(common), key: 'filter.x.clean' });
     expect(has(common, 'filter "x"')).toBe(false);
     await git.run(wt, ['add', '-A']);
     expect(fs.existsSync(file)).toBe(false);
@@ -69,10 +72,11 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
   });
 
   it('khoá nguy hiểm dev đã có (credential.helper) bị agent đổi → đưa về đúng giá trị cũ', async () => {
-    const { wt, snap, repo } = await session({ before: (r) => git.run(r, ['config', 'credential.helper', 'store']).then(() => undefined) });
+    const { wt, snap, common } = await session({ before: (r) => git.run(r, ['config', 'credential.helper', 'store']).then(() => undefined) });
     await git.run(wt, ['config', 'credential.helper', marker().command]);
     await enforceError(snap);
-    expect(await git.out(repo, ['config', '--get-all', 'credential.helper'])).toBe('store');
+    // Chỉ đọc config của repo: Git for Windows còn có credential.helper=manager ở config hệ thống.
+    expect(await git.out(wt, ['config', '--file', common, '--get-all', 'credential.helper'])).toBe('store');
   });
 
   it('khoá thường (user.name, branch.*) và file trong cây không làm dừng bước', async () => {
@@ -123,7 +127,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const orig = fs.readFileSync(common);
     fs.writeFileSync(common, '[core\n\tfsmonitor = x\n');
     const err = await enforceError(snap);
-    expect(err.changes).toEqual([{ file: path.normalize(common), key: '' }]);
+    expect(err.changes).toEqual([{ file: real(common), key: '' }]);
     expect(fs.readFileSync(common).equals(orig)).toBe(true);
     await git.run(wt, ['status', '--porcelain']);
   });
