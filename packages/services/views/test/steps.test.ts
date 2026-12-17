@@ -146,6 +146,20 @@ describe('service-views/steps — dữ liệu ghi tay (T-03-09)', () => {
     expect(items[0]?.durationMs).toBe(500);
   });
 
+  it('chỉ bước decide mới có decision: bước khác có bản ghi decisions gắn step run (ví dụ approval) → null', async () => {
+    const x = seed(workflow([
+      { id: 'approve', uses: 'check', with: {} },
+      { id: 'triage', uses: 'decide', with: {} },
+    ]));
+    addDecision(x, addRun(x, 'approve', 'passed'), 'feature', 0.9, 'human');
+    addDecision(x, addRun(x, 'triage', 'passed'), 'bug', 0.6);
+    const items = await steps(x, SESSION);
+    expect(items.map((s) => [s.stepId, s.decision])).toEqual([
+      ['approve', null],
+      ['triage', { label: 'bug', probability: 0.6 }],
+    ]);
+  });
+
   it('bước policy (kernel chèn trước git.pr) có auto: true; bước khác auto: false', async () => {
     const x = seed(workflow([
       { id: 'test', uses: 'check', with: { checks: ['unit'] } },
