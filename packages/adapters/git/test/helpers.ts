@@ -62,7 +62,18 @@ export interface FakeGh {
 }
 
 /** `gh` giả (Q8): sinh shim gọi `node test/fixtures/fake-gh.ts <cfg>` vào thư mục tạm. */
-export function fakeGh(cfg: { labels?: string[]; login?: string; fail?: boolean; url?: string } = {}): FakeGh {
+export interface FakeGhConfig {
+  labels?: string[];
+  login?: string;
+  fail?: boolean;
+  url?: string;
+  /** Kết quả `pr list --json headRefName,state,isCrossRepository`. */
+  prs?: { headRefName: string; state: string; isCrossRepository?: boolean }[];
+  /** `pr list` trả exit 1. */
+  listFail?: boolean;
+}
+
+export function fakeGh(cfg: FakeGhConfig = {}): FakeGh {
   const dir = tmp('gh giả ');
   const log = path.join(dir, 'calls.jsonl');
   const cfgPath = path.join(dir, 'cfg.json');
