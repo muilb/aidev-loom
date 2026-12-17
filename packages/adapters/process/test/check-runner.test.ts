@@ -99,10 +99,16 @@ describe('CheckRunner — trạng thái theo exit code (02 §6.2)', () => {
   });
 
   it('timeout = fail lý do timeout; output 10 MB → fail lý do output_limit; không chạy lại', async () => {
-    const t = setup({ slow: [{ outcome: 'timeout', exitCode: null }], big: [{ outcome: 'output_limit', exitCode: null }] });
+    const t = setup({
+      slow: [{ outcome: 'timeout', exitCode: null }],
+      big: [{ outcome: 'output_limit', exitCode: null }],
+      burst: [{ exitCode: 0, truncated: true }],
+    });
     expect(await t.runner.run(req(t.worktree, { run: 'slow', retryOnFlaky: 3 }))).toMatchObject({ status: 'failed', reason: 'timeout', exitCode: null });
     expect(await t.runner.run(req(t.worktree, { run: 'big', retryOnFlaky: 3 }))).toMatchObject({ status: 'failed', reason: 'output_limit' });
-    expect(t.fake.calls).toHaveLength(2);
+    // ghi quá 10 MB rồi tự thoát exit 0 trước khi bị kill → vẫn output_limit
+    expect(await t.runner.run(req(t.worktree, { run: 'burst', retryOnFlaky: 3 }))).toMatchObject({ status: 'failed', reason: 'output_limit', exitCode: 0 });
+    expect(t.fake.calls).toHaveLength(3);
   });
 
   it('không spawn được → env_error; huỷ khi đang chạy → cancelled, không finding', async () => {

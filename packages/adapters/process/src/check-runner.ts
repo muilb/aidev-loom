@@ -68,7 +68,8 @@ function classify(r: ProcessResult, envErrors: number, flakyLeft: number): Verdi
   if (r.outcome === 'aborted') return { status: 'cancelled', flaky: false };
   if (r.outcome === 'spawn_error') return { status: 'env_error', flaky: false };
   if (r.outcome === 'timeout') return { status: 'failed', reason: 'timeout', flaky: false };
-  if (r.outcome === 'output_limit') return { status: 'failed', reason: 'output_limit', flaky: false };
+  // Process ghi quá giới hạn rồi tự thoát trước khi bị kill vẫn là `output_limit` (02 §6.2: output > 10 MB → fail).
+  if (r.outcome === 'output_limit' || r.truncated) return { status: 'failed', reason: 'output_limit', flaky: false };
   if (r.exitCode === 0) return { status: 'passed', flaky: false };
   if (r.exitCode === ENV_ERROR_EXIT) return envErrors < ENV_ERROR_RETRIES ? 'retry_env' : { status: 'env_error', flaky: false };
   return flakyLeft > 0 ? 'retry_flaky' : { status: 'failed', flaky: false };
