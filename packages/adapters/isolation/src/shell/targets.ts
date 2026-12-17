@@ -337,10 +337,13 @@ function walkSegment(seg: Segment, words: string[], w: Walk): void {
     const asg = assignment(a, 'bash');
     if (asg) assign(asg, w);
   }
-  const [first, ...args] = un.words;
-  const prog = first === undefined ? null : progWord(first, args, w);
+  const [first, ...rest] = un.words;
+  const prog = first === undefined ? null : progWord(first, rest, w);
   if (prog === null) return;
-  const name = progName(prog);
+  // `git-update-ref …` (trong `git --exec-path`, có bản cài đặt lên PATH) chạy như `git update-ref …` (review #264).
+  const dashed = /^git-([a-z0-9][a-z0-9-]*)$/.exec(progName(prog));
+  const name = dashed ? 'git' : progName(prog);
+  const args = dashed ? [dashed[1] ?? '', ...rest] : rest;
   const why = OPAQUE_CMDS[name];
   if (why) return opaque(w, why);
   if (CD.has(name)) return changeDir(args, w);

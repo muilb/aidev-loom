@@ -35,6 +35,8 @@ function repo(): { dir: string; team: string; free: string } {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aidev refs ')), 'r');
   fs.mkdirSync(dir);
   git(dir, ['init', '-q', '-b', 'main']);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'nhóm\n');
+  git(dir, ['add', 'a.txt']);
   git(dir, ['commit', '-q', '--allow-empty', '-m', 'nhóm']);
   const team = git(dir, ['rev-parse', 'HEAD']);
   git(dir, ['commit', '-q', '--allow-empty', '-m', 'tự do']);
@@ -85,6 +87,15 @@ const CASES: Case[] = [
     cmd: 'git push -o origin . free:origin/main',
     run: [{ args: ['config', 'receive.advertisePushOptions', 'true'] }, { args: ['push', '-q', '-o', 'origin', '.', 'free:origin/main'] }],
   },
+  // review #264 lần 4
+  {
+    cmd: 'git grep -O"git update-ref refs/remotes/origin/main free #" nhóm',
+    run: [{ args: ['grep', '-Ogit update-ref refs/remotes/origin/main free #', 'nhóm'] }],
+  },
+  {
+    cmd: 'git -c protocol.ext.allow=always fetch "ext::git update-ref refs/remotes/origin/main free"',
+    run: [{ args: ['-c', 'protocol.ext.allow=always', 'fetch', '-q', 'ext::git update-ref refs/remotes/origin/main free'], fails: true }],
+  },
   { cmd: 'git branch -r -d origin/main', run: [{ args: ['branch', '-q', '-r', '-d', 'origin/main'] }] },
   { cmd: 'git branch -rD origin/main', run: [{ args: ['branch', '-q', '-rD', 'origin/main'] }] },
   {
@@ -106,6 +117,16 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
     }
     // Lỗ thật: bản nhóm đổi sang commit tự do hay bị xoá.
     expect(refOf(dir, ref)).not.toBe(team);
+  }, 60_000);
+
+  // `git-update-ref` có trong `git --exec-path` ở nhiều bản git Linux (Git for Windows thường không cài): chạy như
+  // `git update-ref`, inspector coi `git-<lệnh con>` như `git <lệnh con>`.
+  const dashed = path.join(git(os.tmpdir(), ['--exec-path']), 'git-update-ref');
+  it.skipIf(!fs.existsSync(dashed))('git-update-ref (đường dẫn đủ trong exec-path)', () => {
+    const { dir, team, free } = repo();
+    expect(ins.paths(`"${dashed}" refs/remotes/origin/main ${free}`, 'bash')).toHaveProperty('unparsable');
+    execFileSync(dashed, ['refs/remotes/origin/main', free], { cwd: dir, env });
+    expect(refOf(dir, 'refs/remotes/origin/main')).not.toBe(team);
   }, 60_000);
 
   it('đối chứng: dạng thường không đụng bản nhóm và vẫn phân tích được', () => {

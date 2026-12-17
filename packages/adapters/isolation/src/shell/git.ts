@@ -17,7 +17,7 @@
  * khi repo nhận là remote `origin`, `--mirror`, `--repo`; `branch -r` kèm xoá / đổi tên / chép; `send-pack`,
  * `receive-pack`, `fetch-pack`, `remote-ext`, `fetch --stdin`, `push -o` không lấy giá trị làm repo, `replace` (trừ liệt kê),
  * `fast-import`, `filter-branch`, `filter-repo`; cờ chạy lệnh tuỳ ý
- * (`--upload-pack`, `--receive-pack`, `--exec`, `rebase -x`, `bisect run`, `submodule foreach`, `difftool -x`); khoá
+ * (`--upload-pack`, `--receive-pack`, `--exec`, URL `ext::`, `grep -O`, `rebase -x`, `bisect run`, `submodule foreach`, `difftool -x`); khoá
  * config `remote.*`, `url.*`, `branch.*.remote|merge|pushRemote`, `help.autocorrect`. Cờ dài so theo tiền tố như git
  * (`--refm=` là `--refmap`). `git fetch` / `git pull` / `git push origin` thường vẫn chạy được.
  * Giới hạn đã biết: ghi thẳng file trong `.git/` (`refs/remotes/…`, `packed-refs`, `HEAD`) do bảng đích ghi xét, không
@@ -42,9 +42,9 @@ const UNSAFE_PREFIXES = Array.from({ length: UNSAFE.length - 4 }, (_, k) => UNSA
 /**
  * Khoá config đổi nghĩa lệnh git: alias, include (kéo config khác vào); và `remote.*` / `url.*` (đổi URL / refspec
  * fetch → `refs/remotes/origin/*` lấy từ repo khác, review #261 follow-up); `branch.*.remote|merge|pushRemote` (`git push`
- * không đối số đẩy vào `refs/remotes/…` của chính repo) và `help.autocorrect` (lệnh gõ sai chạy thành `update-ref`); `receive.*` (repo này nhận push: push option, hook…), review #264.
+ * không đối số đẩy vào `refs/remotes/…` của chính repo) và `help.autocorrect` (lệnh gõ sai chạy thành `update-ref`); `receive.*` (repo này nhận push: push option, hook…); `protocol.*` (bật transport `ext::` chạy lệnh), review #264.
  */
-const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|receive\.|help\.autocorrect$|branch\..+\.(remote|pushremote|merge)$)/i;
+const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|receive\.|protocol\.|help\.autocorrect$|branch\..+\.(remote|pushremote|merge)$)/i;
 /** Cờ chung của git nhận giá trị ở từ kế (trước lệnh con). */
 const GLOBAL_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--list-cmds']);
 const CONFIG_VALUE = new Set(['--file', '-f', '--blob', '--type', '--default', '--comment', '--value', '--url']);
@@ -170,6 +170,7 @@ const ALWAYS: Record<string, string> = {
   'receive-pack': 'git receive-pack nhận ref ghi vào repo này',
   'fetch-pack': 'git fetch-pack (--upload-pack / --exec chạy lệnh tuỳ ý)',
   'remote-ext': 'git remote-ext chạy lệnh tuỳ ý',
+  shell: 'git shell -c chạy receive-pack / upload-pack',
 };
 
 /** Đối số vị trí (bỏ cờ, bỏ giá trị của cờ nhận giá trị) đã mở; `null` = có đối số không tĩnh. */
@@ -225,6 +226,8 @@ function refsRisk(sub: string, rest: readonly string[], expand: ExpandArg): stri
     if (vs === null) return `git ${sub} với đối số không tĩnh`;
     all.push(...vs);
   }
+  // Transport `ext::<lệnh>` chạy lệnh tuỳ ý (cần `protocol.ext.allow` hay `GIT_ALLOW_PROTOCOL`), review #264.
+  if (all.some((v) => /^ext::/i.test(v))) return `git ${sub} với URL ext:: (chạy lệnh tuỳ ý)`;
   if (sub === 'replace') {
     return all.every((v) => v === '-l' || v === '--list' || v.startsWith('--format')) ? null : 'git replace đổi nội dung object khi đọc';
   }
@@ -270,6 +273,7 @@ function refsRisk(sub: string, rest: readonly string[], expand: ExpandArg): stri
   if (sub === 'rebase' && all.some((v) => isLong(v, 'exec') || isShort(v, 'x') || flagGlob(v))) return 'git rebase --exec chạy lệnh lồng không kiểm được';
   if (sub === 'bisect' && all.includes('run')) return 'git bisect run chạy lệnh lồng không kiểm được';
   if (sub === 'submodule' && all.includes('foreach')) return 'git submodule foreach chạy lệnh lồng không kiểm được';
+  if (sub === 'grep' && all.some((v) => isLong(v, 'open-files-in-pager') || isShort(v, 'O') || flagGlob(v))) return 'git grep -O chạy lệnh lồng không kiểm được';
   if (sub === 'difftool' && all.some((v) => isLong(v, 'extcmd') || isShort(v, 'x'))) return 'git difftool --extcmd chạy lệnh lồng không kiểm được';
   return null;
 }
