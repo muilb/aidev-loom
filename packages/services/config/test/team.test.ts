@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type ConfigDoc, type ConfigGitPort, createTeamConstraints, readTeamConstraints, settingsConflicts } from '../src/index.ts';
+import {
+  type ConfigDoc, type ConfigGitPort, configHealthOf, createTeamConstraints, readTeamConstraints, settingsConflicts,
+} from '../src/index.ts';
 
 const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
@@ -30,6 +32,7 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
     expect(out).toEqual({
       constraints: { requires: null, restrict: { decisions: 'deny' }, source: { decisions: 'team' }, teamConfigSha: TEAM },
       problems: [],
+      localDiffers: true,
     });
     expect(git.reads.sort()).toEqual(['main:.aidev/project.yaml', 'origin/main:.aidev/project.yaml']);
   });
@@ -86,6 +89,7 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
     expect(await readTeamConstraints(git, project)).toEqual({
       constraints: { requires: null, restrict: {}, source: {}, teamConfigSha: TEAM },
       problems: [],
+      localDiffers: false,
     });
   });
 
@@ -101,5 +105,51 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
       .toEqual(['decisions.mode', 'readScope', 'allowUnscopedProviders']);
     expect(settingsConflicts({ ...s, readScope: null }, { minReadScope: 'worktree' })).toEqual([]);
     expect(settingsConflicts(s, {})).toEqual([]);
+  });
+});
+
+describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine; T-12-44)', () => {
+  const both = (team: unknown, local: unknown) => fakeGit({ 'origin/main': { sha: TEAM, doc: team }, main: { sha: LOCAL, doc: local } });
+  const unfetched = { ...project, lastFetchAt: null };
+
+  it('AC-12-27: requires ">=99.0" → không thoả → requiresUpdate, chỉ project đó', async () => {
+    const git = fakeGit({ 'origin/main': { sha: TEAM, doc: { schema: 'aidev/project@1', requires: '>=99.0' } } });
+    const svc = createTeamConstraints({
+      git, appVersion: '2.1.0', project: (id) => (id === 'p1' ? project : id === 'p2' ? { ...project, path: '/other' } : undefined),
+    });
+    const read = await svc.teamConstraints('p1');
+    expect(read?.constraints.requires).toEqual({ range: '>=99.0', satisfied: false });
+    expect(read?.constraints.source).toEqual({ requires: 'team' });
+    expect(await svc.configHealth('p1')).toEqual({ requiresUpdate: true, teamConfigDiffers: false });
+    expect(await svc.configHealth('missing')).toBeNull();
+
+    const ok = createTeamConstraints({ git: fakeGit({ 'origin/main': { sha: TEAM, doc: { schema: 'aidev/project@1', requires: '>=2.1' } } }), appVersion: '2.1.0', project: () => project });
+    expect(await ok.configHealth('p')).toEqual({ requiresUpdate: false, teamConfigDiffers: false });
+  });
+
+  it('hai bản cùng khai → ghép bằng dấu cách, phải thoả cả hai; nguồn both', async () => {
+    const git = both({ schema: 'aidev/project@1', requires: '>=2.0' }, { schema: 'aidev/project@1', requires: '<2.1 || >=3' });
+    const read = await readTeamConstraints(git, unfetched, '2.5.0');
+    expect(read.constraints.requires).toEqual({ range: '>=2.0 <2.1 || >=3', satisfied: false });
+    expect(read.constraints.source.requires).toBe('both');
+    expect((await readTeamConstraints(git, unfetched, '3.1.0')).constraints.requires?.satisfied).toBe(true);
+  });
+
+  it('major lạ ở file ràng buộc → requiresUpdate; sai schema hay requires không hiểu → chỉ problems (cổng T-12-18 chặn)', async () => {
+    const major = await readTeamConstraints(both({ schema: 'aidev/project@2' }, undefined), unfetched, '2.1.0');
+    expect(configHealthOf(major).requiresUpdate).toBe(true);
+    const invalid = await readTeamConstraints(both({ schema: 'aidev/project@1', bogus: 1 }, undefined), unfetched, '2.1.0');
+    expect(configHealthOf(invalid).requiresUpdate).toBe(false);
+    expect(invalid.problems[0]?.reason).toBe('invalid');
+    const badRange = await readTeamConstraints(both({ schema: 'aidev/project@1', requires: '>=abc' }, undefined), unfetched, '2.1.0');
+    expect(badRange.problems[0]).toMatchObject({ reason: 'invalid', source: 'team' });
+    expect(badRange.constraints.requires).toEqual({ range: '>=abc', satisfied: false });
+  });
+
+  it('teamConfigDiffers: commit cấu hình khác bản nhóm và project.yaml khác nội dung; cùng nội dung → không', async () => {
+    const a = { schema: 'aidev/project@1', restrict: { decisions: 'deny' } };
+    expect((await readTeamConstraints(both(a, { ...a, requires: '>=1' }), unfetched, '2.1.0')).localDiffers).toBe(true);
+    expect((await readTeamConstraints(both(a, structuredClone(a)), unfetched, '2.1.0')).localDiffers).toBe(false);
+    expect((await readTeamConstraints(both(undefined, undefined), unfetched, '2.1.0')).localDiffers).toBe(false);
   });
 });

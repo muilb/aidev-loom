@@ -23,6 +23,8 @@ export interface ProjectDeps {
   repo?: RepoInspector;
   /** Vắng = chưa nối đọc `.aidev/` → tập lệnh cần tin cậy là tập rỗng. Cổng của `service-config` (T-12-15). */
   config?: ConfigGitPort;
+  /** `app.getVersion()` để kiểm `requires` (T-12-44); vắng → `requires` có khai coi là không thoả (02 §3.9b). */
+  appVersion?: string | undefined;
 }
 
 function requireRepo(deps: ProjectDeps): RepoInspector {
@@ -59,11 +61,16 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     if (row.meta.remote === null || row.meta.baseBranch === null) {
       throw projectFail('invalid_input', 'Project không có remote / branch base', { reason: 'no_remote' });
     }
-    if (!(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed' });
+    if (!(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) {
+      // Ghi lại để badge "base có thể cũ" hiện (F12 R22, F10 R1c), rồi báo lỗi.
+      const failedAt = services.now();
+      services.db.tx(() => store.patch(row.id, () => ({ fetchFailedAt: failedAt })));
+      throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed' });
+    }
     const identity = await repo.identity(row.path);
     // Chỉ ghi khoá của fetch lên dòng đọc lại trong transaction: `project.update` chạy xen giữa không bị ghi đè.
     const lastFetchAt = services.now();
-    const next = services.db.tx(() => store.patch(row.id, () => ({ lastFetchAt, identity }))) ?? row;
+    const next = services.db.tx(() => store.patch(row.id, () => ({ lastFetchAt, fetchFailedAt: null, identity }))) ?? row;
     return toProject(await refreshTrust(services, store, deps.config, next));
   }
 
@@ -104,6 +111,6 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     return { ok: true as const };
   });
   router.handle('projects.list', () => listProjects(router.services, store));
-  router.handle('projects.health', ({ projectId }) => projectsHealth(router.services, store, deps.repo, projectId));
+  router.handle('projects.health', ({ projectId }) => projectsHealth(router.services, store, deps, projectId));
   router.handle('project.trustInfo', ({ projectId }) => svc.trustInfo(projectId));
 }

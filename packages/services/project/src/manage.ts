@@ -2,6 +2,7 @@
 import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { projectFail } from './register.ts';
+import { type ConfigGitPort, type ConfigHealth, configHealthOf, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
 import { healthOf, type ProjectRow, type ProjectStore, toProject, trustOf } from './store.ts';
@@ -69,30 +70,51 @@ export function removeProject(services: Pick<KernelServices, 'events' | 'now'>, 
   });
 }
 
+/** Đọc lại danh tính (cổng repo); repo không đọc được (đã xoá / di chuyển) → giữ giá trị cũ. */
+async function freshIdentity(repo: RepoInspector | undefined, row: ProjectRow): Promise<ProjectRow['meta']['identity']> {
+  if (!repo) return row.meta.identity;
+  try {
+    return await repo.identity(row.path);
+  } catch {
+    return row.meta.identity;
+  }
+}
+
+/** Phần sức khoẻ của `service-config` (`requires`, major lạ, local khác bản nhóm; T-12-44); đọc lỗi → giữ giá trị cũ. */
+async function freshConfigHealth(deps: HealthDeps, row: ProjectRow): Promise<ConfigHealth | null> {
+  if (!deps.config) return row.meta.configHealth;
+  try {
+    const { path, meta } = row;
+    return configHealthOf(await readTeamConstraints(deps.config, { path, remote: meta.remote, baseBranch: meta.baseBranch, lastFetchAt: meta.lastFetchAt }, deps.appVersion));
+  } catch {
+    return row.meta.configHealth;
+  }
+}
+
+export interface HealthDeps {
+  repo?: RepoInspector | undefined;
+  config?: ConfigGitPort | undefined;
+  appVersion?: string | undefined;
+}
+
 /**
- * Badge sức khoẻ (F12 R22). Có cổng git → đọc lại danh tính (Phase 1: `identityMissing`) và lưu nếu đổi;
- * không có cổng → dùng giá trị đã lưu. Repo không đọc được (đã xoá / di chuyển) → giữ giá trị cũ.
+ * Badge sức khoẻ (F12 R22, F01 R3b). Có cổng → đọc lại danh tính và phần cấu hình nhóm, lưu khi đổi (để `projects.list`
+ * và cây session cùng thấy); không có cổng → dùng giá trị đã lưu.
  */
 export async function projectsHealth(
   services: Pick<KernelServices, 'db'>,
   store: ProjectStore,
-  repo: RepoInspector | undefined,
+  deps: HealthDeps,
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
   const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
   const items: ApiOutput<'projects.health'>['items'] = [];
   for (const row of rows) {
+    const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;
-    if (repo) {
-      try {
-        const identity = await repo.identity(row.path);
-        if (JSON.stringify(identity) !== JSON.stringify(row.meta.identity)) {
-          // Chỉ ghi `identity` lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.
-          current = services.db.tx(() => store.patch(row.id, () => ({ identity }))) ?? current;
-        }
-      } catch {
-        // giữ danh tính đã lưu
-      }
+    if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {
+      // Chỉ ghi hai khoá này lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.
+      current = services.db.tx(() => store.patch(row.id, () => ({ identity, configHealth }))) ?? current;
     }
     items.push({ projectId: row.id, health: healthOf(current), trust: trustOf(current) });
   }

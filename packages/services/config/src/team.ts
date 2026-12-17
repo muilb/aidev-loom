@@ -1,11 +1,13 @@
 // Ràng buộc nhóm (F12 R2c, 02 §3.9, §12.1; T-12-16): `.aidev/project.yaml` (`aidev/project@1`) đọc ở bản nhóm
 // (`origin/<base>`) và ở commit cấu hình, áp HỢP (local chỉ siết thêm, xoá file ở branch local không bỏ được ràng buộc
 // nhóm, AC-12-26). File sai schema / major lạ → ghi vào `problems`; cổng tạo session (T-12-18) chặn project đó (02 §3.9b:
-// không bao giờ âm thầm bỏ một ràng buộc mình không hiểu). `requires` (semver) do T-12-44 điền; ở đây luôn `null`.
+// không bao giờ âm thầm bỏ một ràng buộc mình không hiểu). `requires` (semver) kiểm theo phiên bản app (T-12-44).
 import {
-  type ProjectSettingsV2, ProjectYamlSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict, teamRestrictFromYaml,
+  type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
+  teamRestrictFromYaml,
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
+import { satisfiesRange, validRange } from './requires.ts';
 import { type ConfigRefInput, configRef } from './trust-commands.ts';
 
 export const PROJECT_YAML = '.aidev/project.yaml';
@@ -28,13 +30,15 @@ export interface TeamConstraintsRead {
   constraints: TeamConstraints;
   /** Có mục → loại ràng buộc không đọc được → không tạo session cho project này (T-12-18). */
   problems: TeamConfigProblem[];
+  /** `project.yaml` ở commit cấu hình khác bản nhóm (badge ⓘ `teamConfigDiffers`, F12 R22). */
+  localDiffers: boolean;
 }
 
-function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], problems: TeamConfigProblem[]): TeamRestrict {
-  if (!doc?.present) return {};
-  const fail = (reason: TeamConfigProblem['reason'], message: string): TeamRestrict => {
+function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], problems: TeamConfigProblem[]): ProjectYaml | null {
+  if (!doc?.present) return null;
+  const fail = (reason: TeamConfigProblem['reason'], message: string): null => {
     problems.push({ source, file: PROJECT_YAML, reason, message: message.slice(0, 1000) });
-    return {};
+    return null;
   };
   const data = doc.data;
   const schema = typeof data === 'object' && data !== null ? (data as Record<string, unknown>).schema : undefined;
@@ -45,7 +49,30 @@ function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], p
     const issue = parsed.error.issues[0];
     return fail('invalid', data === undefined ? 'YAML không đọc được' : `${issue?.path.join('.') ?? ''}: ${issue?.message ?? 'sai schema'}`);
   }
-  return teamRestrictFromYaml(parsed.data);
+  if (parsed.data.requires !== undefined && !validRange(parsed.data.requires)) fail('invalid', `requires: dải phiên bản không hiểu "${parsed.data.requires}"`);
+  return parsed.data;
+}
+
+/**
+ * `requires` đang áp: hai bản cùng khai → nối bằng dấu cách (phải thoả cả hai) và kiểm từng bản; một bản → bản đó.
+ * File của một bên có major lạ → không biết `requires` của nó → coi như không thoả (cờ `requiresUpdate`, AC-12-27).
+ */
+function requiresOf(team: ProjectYaml | null, local: ProjectYaml | null, appVersion: string | undefined): Pick<TeamConstraints, 'requires' | 'source'> {
+  const sides = [team?.requires, local?.requires];
+  const present = sides.filter((r): r is string => r !== undefined);
+  if (present.length === 0) return { requires: null, source: {} };
+  const source: TeamSource = present.length === 2 ? 'both' : sides[0] !== undefined ? 'team' : 'local';
+  return {
+    requires: { range: present.join(' '), satisfied: present.every((r) => satisfiesRange(appVersion, r)) },
+    source: { requires: source },
+  };
+}
+
+/** Bản ở commit cấu hình khác bản nhóm (badge ⓘ F12 R22): hai commit khác nhau và nội dung `project.yaml` khác nhau. */
+function differs(teamDoc: ConfigDoc | null, localDoc: ConfigDoc | null): boolean {
+  if (teamDoc === null || localDoc === null || teamDoc.sha === localDoc.sha) return false;
+  const norm = (d: ConfigDoc) => (d.present ? JSON.stringify(d.data ?? null) : 'absent');
+  return norm(teamDoc) !== norm(localDoc);
 }
 
 /** Ref của bản nhóm: `origin/<base>` khi có remote và branch base; không thì không có bản nhóm. */
@@ -54,7 +81,7 @@ export function teamRef(p: ConfigRefInput): string | null {
 }
 
 /** Đọc và hợp ràng buộc nhóm của một project (bản nhóm + commit cấu hình). Chỉ đọc commit, không đọc working tree. */
-export async function readTeamConstraints(git: ConfigGitPort, project: TeamProjectRef): Promise<TeamConstraintsRead> {
+export async function readTeamConstraints(git: ConfigGitPort, project: TeamProjectRef, appVersion?: string): Promise<TeamConstraintsRead> {
   const problems: TeamConfigProblem[] = [];
   const tRef = teamRef(project);
   const lRef = configRef(project);
@@ -68,9 +95,25 @@ export async function readTeamConstraints(git: ConfigGitPort, project: TeamProje
   }
   const team = parseSide(teamDoc, 'team', problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
-  const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? {} : parseSide(localDoc, 'local', problems);
-  const { restrict, source } = mergeTeamRestrict(team, local);
-  return { constraints: { requires: null, restrict, source, teamConfigSha: teamDoc?.sha ?? null }, problems };
+  const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? null : parseSide(localDoc, 'local', problems);
+  const { restrict, source } = mergeTeamRestrict(team ? teamRestrictFromYaml(team) : {}, local ? teamRestrictFromYaml(local) : {});
+  const req = requiresOf(team, local, appVersion);
+  const constraints = { requires: req.requires, restrict, source: { ...req.source, ...source }, teamConfigSha: teamDoc?.sha ?? null };
+  return { constraints, problems, localDiffers: differs(teamDoc, localDoc) };
+}
+
+/** Phần sức khoẻ project do `service-config` tính (F12 R22; `service-project` gộp vào `projects.health`). */
+export interface ConfigHealth {
+  /** `requires` không thoả, hoặc file ràng buộc có major app không hỗ trợ (02 §3.9b) → ⚠ "cần cập nhật aidev". */
+  requiresUpdate: boolean;
+  teamConfigDiffers: boolean;
+}
+
+export function configHealthOf(read: TeamConstraintsRead): ConfigHealth {
+  return {
+    requiresUpdate: read.constraints.requires?.satisfied === false || read.problems.some((p) => p.reason === 'unsupported_major'),
+    teamConfigDiffers: read.localDiffers,
+  };
 }
 
 /** Cài đặt project đang vi phạm ràng buộc (để khoá / từ chối giá trị mâu thuẫn, F12 R2c). Trả các khoá cài đặt bị ràng buộc. */
@@ -86,13 +129,27 @@ export function settingsConflicts(settings: Pick<ProjectSettingsV2, 'decisions' 
 /** `teamConstraints(projectId)` (T-12-16): engine-host nối tới `TeamConstraintsPort` của lõi (T-08-12) và cổng T-12-18. */
 export interface TeamConstraintsService {
   teamConstraints(projectId: string): Promise<TeamConstraintsRead | null>;
+  /** Sức khoẻ phần cấu hình nhóm của project (T-12-44); project không có → null. */
+  configHealth(projectId: string): Promise<ConfigHealth | null>;
 }
 
-export function createTeamConstraints(deps: { git: ConfigGitPort; project: (id: string) => TeamProjectRef | undefined }): TeamConstraintsService {
+export interface TeamConstraintsDeps {
+  git: ConfigGitPort;
+  project: (id: string) => TeamProjectRef | undefined;
+  /** `app.getVersion()` (EngineInit `appVersion`); vắng → mọi `requires` coi là không thoả (02 §3.9b). */
+  appVersion?: string | undefined;
+}
+
+export function createTeamConstraints(deps: TeamConstraintsDeps): TeamConstraintsService {
+  const teamConstraints = async (projectId: string): Promise<TeamConstraintsRead | null> => {
+    const p = deps.project(projectId);
+    return p ? readTeamConstraints(deps.git, p, deps.appVersion) : null;
+  };
   return {
-    async teamConstraints(projectId) {
-      const p = deps.project(projectId);
-      return p ? readTeamConstraints(deps.git, p) : null;
+    teamConstraints,
+    async configHealth(projectId) {
+      const read = await teamConstraints(projectId);
+      return read ? configHealthOf(read) : null;
     },
   };
 }

@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand } from '@aidev/contracts';
+import type { ConfigHealth } from '@aidev/service-config';
 import type { GitIdentity } from './repo-port.ts';
 import { parseProjectSettings } from './settings.ts';
 
@@ -22,6 +23,10 @@ export interface ProjectMeta {
   configSha: string | null;
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
+  /** Lần fetch base lỗi gần nhất, xoá khi fetch lại được (F10 R1c): khác null → badge "base có thể cũ" (R22). */
+  fetchFailedAt: number | null;
+  /** Phần sức khoẻ do `service-config` tính ở lần `projects.health` gần nhất (T-12-44); null = chưa đọc. */
+  configHealth: ConfigHealth | null;
   /** Cấu hình project Phase 2 (T-12-14); ghi bằng `project.update.settings` (merge-patch). */
   settings: ProjectSettingsV2;
 }
@@ -36,7 +41,8 @@ export interface ProjectRow {
 
 const EMPTY_META: ProjectMeta = {
   remote: null, baseBranch: null, lastFetchAt: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, removedAt: null, settings: DEFAULT_PROJECT_SETTINGS,
+  trustedCommands: [], currentCommands: [], configSha: null, removedAt: null, fetchFailedAt: null, configHealth: null,
+  settings: DEFAULT_PROJECT_SETTINGS,
 };
 
 const COLS = 'id, name, path, created_at AS createdAt, settings_json AS settingsJson';
@@ -131,15 +137,19 @@ export function createProjectStore(db: Db) {
 }
 export type ProjectStore = ReturnType<typeof createProjectStore>;
 
-/** Badge sức khoẻ (F12 R22). Phase 1: chỉ `identityMissing` và `trustRequired` (tập lệnh đổi sau khi đã tin cậy). */
+/**
+ * Badge sức khoẻ (F12 R22) từ dữ liệu đã lưu: tập lệnh đổi sau khi đã tin cậy; `requires` / major lạ và cấu hình local khác
+ * bản nhóm theo lần `projects.health` gần nhất (T-12-44); base có thể cũ khi có remote mà chưa fetch được lần nào hoặc lần
+ * fetch gần nhất lỗi (F10 R1c); thiếu danh tính.
+ */
 export function healthOf(row: ProjectRow): ProjectHealth {
   const m = row.meta;
   return {
     trustRequired: m.trustedCommandsHash !== null && m.currentCommandsHash !== null && m.trustedCommandsHash !== m.currentCommandsHash,
-    requiresUpdate: false,
-    fetchStale: false,
+    requiresUpdate: m.configHealth?.requiresUpdate ?? false,
+    fetchStale: m.remote !== null && (m.lastFetchAt === null || m.fetchFailedAt !== null),
     identityMissing: m.identity === null,
-    teamConfigDiffers: false,
+    teamConfigDiffers: m.configHealth?.teamConfigDiffers ?? false,
   };
 }
 
