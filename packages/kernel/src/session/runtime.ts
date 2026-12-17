@@ -4,6 +4,7 @@
 import type { AgentRef, AgentStep, Locale, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
 import type { GuardHost } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
+import type { FindingsPort } from '../runner/findings.ts';
 import type { StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
 
@@ -68,6 +69,8 @@ export interface KernelRuntime {
    */
   stepGateways(at: StepGatewayAt): StepGateways;
   settings: RuntimeSettings;
+  /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
+  findings?: FindingsPort;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;

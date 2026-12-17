@@ -67,14 +67,15 @@ export function readSnapshotBrief(db: Db, hash: string): SnapshotBrief {
     .prepare('SELECT workflow_json AS workflowJson, agents_json AS agentsJson FROM workflow_snapshots WHERE hash = ?')
     .get<SnapshotRow>(hash);
   if (!row) throw new Error(`kernel: thiếu snapshot ${hash}`);
-  const wf = JSON.parse(row.workflowJson) as { workflow: { id: string; title: string; steps: { with: { role: string } }[] }; source: WorkflowSource };
+  const wf = JSON.parse(row.workflowJson) as { workflow: { id: string; title: string; steps: { uses: string; with?: { role?: string } }[] }; source: WorkflowSource };
   const agents = row.agentsJson ? (JSON.parse(row.agentsJson) as Record<string, { ref: AgentChoice }>) : {};
   return {
     workflowId: wf.workflow.id,
     workflowTitle: wf.workflow.title,
     source: wf.source,
     agents: Object.fromEntries(Object.entries(agents).map(([role, a]) => [role, { provider: a.ref.provider, model: a.ref.model }])),
-    firstRole: wf.workflow.steps[0]?.with.role ?? null,
+    // Vai trò của bước agent đầu tiên (bước khác `agent` không có `with.role`).
+    firstRole: wf.workflow.steps.find((s) => s.uses === 'agent')?.with?.role ?? null,
   };
 }
 

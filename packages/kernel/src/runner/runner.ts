@@ -1,6 +1,7 @@
-// Runner tối thiểu (F04 plan §1): chạy tuần tự các bước theo snapshot (INV-04). Bước `loop: input` (chat):
-// mỗi lượt xong → session `waiting(input)` (nhả slot, F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
-import type { SessionFailReason, StepRunReason, WorkflowStep } from '@aidev/contracts';
+// Runner (F04 plan §1, Phase 2 T-06-11): chạy các bước theo snapshot (INV-04); luồng điều khiển (`when`, `on_fail`,
+// gốc template `steps.*`) ở `flow.ts`. Bước `loop: input` (chat): mỗi lượt xong → session `waiting(input)` (nhả slot,
+// F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
+import type { WorkflowStep } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
@@ -8,10 +9,12 @@ import { type Publish, readSessionRow, requireSessionRow, type SessionRow } from
 import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway } from './agent-gateway.ts';
+import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
+import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
-import { chatState, finishStepRun, latestStepRun, readStepRun, startStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
-import type { StepContext, StepResult, StepType } from './step-type.ts';
-import { renderDeep, TemplateError } from './template.ts';
+import { chatState, finishStepRun, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
+import type { StepContext, StepResult } from './step-type.ts';
+import { TemplateError } from './template.ts';
 
 /** Vì sao lượt đang chạy bị dừng: Dừng lượt (F04 R5), huỷ session, tắt engine (recover xử lý sau). */
 export type AbortWhy = 'cancel_turn' | 'cancel' | 'shutdown';
@@ -35,22 +38,7 @@ export interface Runner {
   idle(): Promise<void>;
 }
 
-/** Lý do step run → `stateReason` của session (02 §13). */
-export function sessionReason(r: StepRunReason): SessionFailReason {
-  switch (r) {
-    case 'provider_auth':
-      return 'agent_auth';
-    case 'agent_quota':
-    case 'agent_model_unavailable':
-    case 'budget_exceeded':
-    case 'config_error':
-    case 'internal_error':
-    case 'interrupted':
-      return r;
-    default:
-      return 'step_failed';
-  }
-}
+export { sessionReason };
 
 export function realSleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -68,26 +56,6 @@ export function realSleep(ms: number, signal: AbortSignal): Promise<void> {
 interface Active {
   ac: AbortController;
   why: AbortWhy | null;
-}
-
-function templateRoot(rt: KernelRuntime, row: SessionRow): Record<string, unknown> {
-  const project = row.projectId ? rt.projects.get(row.projectId) : undefined;
-  return {
-    params: JSON.parse(row.paramsJson) as unknown,
-    session: { request: row.request ?? '', title: row.title, seq: row.seq, id: row.id, iteration: row.iteration },
-    project: { name: project?.name ?? '' },
-    app: { locale: rt.settings.locale() },
-  };
-}
-
-/** Step run đang mở của bước, hoặc step run mới (`start` / `resume`). Chat sau resume giữ hội thoại của step run trước. */
-function openStepRun(services: KernelServices, row: SessionRow, step: WorkflowStep): StepRunRow {
-  const prev = latestStepRun(services.db, row.id, step.id);
-  if (prev?.state === 'running') return prev;
-  return services.events.transact((emit) => startStepRun(services, emit, {
-    sessionId: row.id, stepId: step.id, iteration: row.iteration, cause: prev ? 'resume' : 'start', causeStepRunId: prev?.id ?? null,
-    ...(step.loop === 'input' && prev ? { output: { ...chatState(prev), pendingInput: null } } : {}),
-  }));
 }
 
 function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active): StepContext {
@@ -128,30 +96,6 @@ function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: S
   transitionIn(services, emit, row.id, 'waiting', { waitingFor: 'input', from: ['running'], ...(stopped ? { detail: { cause: 'cancel_turn' } } : {}) });
 }
 
-/** Bước thường: trả `true` nếu chạy tiếp bước kế. */
-function settleStep(services: KernelServices, emit: Emit, row: SessionRow, step: WorkflowStep, sr: StepRunRow, result: StepResult, type: StepType): boolean {
-  if (result.status === 'passed') {
-    finishStepRun(services, emit, sr, 'passed', { output: result.output });
-    const steps = readSnapshot(services.db, row.snapshot).workflow.steps;
-    const next = steps[steps.findIndex((s) => s.id === step.id) + 1];
-    if (next) {
-      services.db.prepare('UPDATE sessions SET current_step_id = ? WHERE id = ?').run(next.id, row.id);
-      return true;
-    }
-    transitionIn(services, emit, row.id, 'succeeded', { from: ['running'] });
-    return false;
-  }
-  if (result.status === 'waiting') {
-    transitionIn(services, emit, row.id, 'waiting', { waitingFor: result.waitFor, from: ['running'] });
-    return false;
-  }
-  finishStepRun(services, emit, sr, 'failed', { reason: result.reason });
-  const resumable = type.defaults.resumable || result.reason === 'budget_exceeded';
-  transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(result.reason), resumable, from: ['running'], detail: { stepReason: result.reason } });
-  if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');
-  return false;
-}
-
 /** Một bước: trả `true` nếu runner nên chạy tiếp bước kế. */
 async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, a: Active): Promise<boolean> {
   const { services, rt } = d;
@@ -160,6 +104,8 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     transition(services, row.id, 'failed', { reason: 'config_error', from: ['running'], detail: { stepId: step.id } });
     return false;
   }
+  const root = templateRoot(services, rt, row);
+  if (latestStepRun(services.db, row.id, step.id)?.state !== 'running' && !whenHolds(step, root)) return skipStep(services, row, snap, step);
   const sr = openStepRun(services, row, step);
   const chat = step.loop === 'input' ? chatState(sr) : null;
   if (chat && chat.turns > 0 && chat.pendingInput === null) {
@@ -168,7 +114,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   }
   let config: unknown;
   try {
-    config = type.parseConfig(renderDeep(step.with, templateRoot(rt, row)));
+    config = type.parseConfig(renderConfig(step, root, snap));
   } catch (err) {
     services.events.transact((emit) => {
       finishStepRun(services, emit, sr, 'failed', { reason: err instanceof TemplateError ? 'template_error' : 'config_error' });
@@ -184,12 +130,23 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     result = { status: 'failed', reason: 'internal_error', findings: [] };
   }
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
-  return services.events.transact((emit) => {
-    if (requireSessionRow(services.db, row.id).state !== 'running') return false;
-    if (step.loop !== 'input') return settleStep(services, emit, row, step, sr, result, type);
-    settleLoop(services, emit, row, sr, result, a.why);
+  try {
+    return services.events.transact((emit) => {
+      if (requireSessionRow(services.db, row.id).state !== 'running') return false;
+      if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step, sr, result, type, findings: rt.findings });
+      settleLoop(services, emit, row, sr, result, a.why);
+      return false;
+    });
+  } catch (err) {
+    if (!(err instanceof ReviewConflict)) throw err;
+    // Phần ghi finding đụng dữ liệu đã đổi (02 §10.3): cả kết quả bước rollback → bước lỗi hệ thống, resume được.
+    d.onError?.(err);
+    services.events.transact((emit) => {
+      finishStepRun(services, emit, sr, 'failed', { reason: 'internal_error' });
+      transitionIn(services, emit, row.id, 'failed', { reason: 'internal_error', resumable: true, from: ['running'] });
+    });
     return false;
-  });
+  }
 }
 
 async function runSession(d: RunnerDeps, id: string, a: Active): Promise<void> {
