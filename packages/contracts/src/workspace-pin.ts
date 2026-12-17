@@ -38,16 +38,24 @@ type Req<K extends keyof GitWorkspacePort> = GitWorkspacePort[K] extends (req: i
 export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   /** Như S6, kèm `gitDir`: entry trong `<common>/worktrees/` có `gitdir` trỏ ngược đúng `<path>/.git`. */
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
+  /**
+   * Trước `add -A`: kiểm gốc và mọi submodule như `cleanTree` (file `.git` gốc trỏ đúng `gitDir`, `commondir` đúng; file
+   * `.git` của submodule trỏ vào `modules/` của gitdir cha, không phải thư mục `.git` agent tạo). `add -A` hỏi trạng thái
+   * submodule bằng git chạy theo `.git` trong submodule, nên `filter.*` agent đặt ở đó sẽ chạy (review Duet #225). Cây
+   * không tin được → `dirty_tree`, chưa chạy `add`.
+   */
   commitAll(req: Req<'commitAll'> & { gitDir: string }): Promise<{ sha: string | null }>;
+  /** Thêm: push với `--recurse-submodules=no` (agent đặt `push.recurseSubmodules` không đẩy submodule lên repo khác). */
   pushChecked(req: PushCheckedRequest & { gitDir: string }): Promise<{ pushedSha: string }>;
   /**
-   * Thêm: file `.git` ở gốc phải trỏ đúng `gitDir`, `commondir` đúng; cây khác HEAD (so trên index tạm, bắt cả file mang
+   * Thêm: file `.git` ở gốc phải trỏ đúng `gitDir`, `commondir` đúng; submodule kiểm như `commitAll`; cây khác HEAD (so trên index tạm, bắt cả file mang
    * cờ assume-unchanged / skip-worktree hay giữ nguyên kích thước + mtime) → `dirty_tree`. `sparse`: cone lưu ở
    * `WorkspaceInfo.sparse`; có thì file ngoài cone không có trên đĩa không tính là xoá. Worktree sparse mà không truyền
    * → `dirty_tree`.
    */
   cleanTree(req: Req<'cleanTree'> & { gitDir: string; sparse?: readonly string[] }): Promise<void>;
   readHead(req: PinnedWorktree & { signal?: AbortSignalLike }): Promise<string>;
+  /** Kiểm gốc và submodule trước `add -A` như `commitAll`; cây không tin được → `dirty_tree`. */
   commit(req: Req<'commit'> & { gitDir: string }): ReturnType<GitWorkspacePort['commit']>;
   baseStatus(req: Req<'baseStatus'> & { gitDir: string }): ReturnType<GitWorkspacePort['baseStatus']>;
   /** `gh` đọc remote qua git trong worktree: chạy với `GIT_DIR` / `GIT_WORK_TREE` của `gitDir`. */
