@@ -20,14 +20,15 @@ function fakeConfig() {
   const state = { treeDiffers: false };
   const port: ConfigGitPort = {
     teamConfigDiffers: async () => state.treeDiffers,
+    uncommitted: async () => [],
     read: async () => null,
     lastCommit: async () => null,
-    async readDoc(root, ref): Promise<ConfigDoc | null> {
-      const d = docs.get(`${root}|${ref}`);
+    async readDoc(root, ref, file): Promise<ConfigDoc | null> {
+      const d = docs.get(`${root}|${ref}|${file}`);
       return d ? { sha: d.sha, present: true, data: d.data } : { sha: 'f'.repeat(40), present: false };
     },
   };
-  return { port, state, set: (root: string, ref: string, sha: string, data: unknown) => docs.set(`${root}|${ref}`, { sha, data }) };
+  return { port, state, set: (root: string, ref: string, sha: string, data: unknown, file = '.aidev/project.yaml') => docs.set(`${root}|${ref}|${file}`, { sha, data }) };
 }
 
 function setup(appVersion: string | undefined): { repo: FakeRepo; cfg: ReturnType<typeof fakeConfig> } {
@@ -93,5 +94,18 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     repo.add(A, { remote: null, remoteDefaultBranch: null });
     registerProjectHandlers(env.router, { repo });
     expect((await env.call('project.register', { path: A })).project.health.fetchStale).toBe(false);
+  });
+});
+
+describe('service-project — nối project.config của service-config (T-12-17)', () => {
+  it('có cổng cấu hình → project.config đọc theo đường dẫn / remote của project; project đã gỡ → not_found', async () => {
+    const { cfg } = setup('2.1.0');
+    const a = (await env.call('project.register', { path: A })).project;
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', restrict: { decisions: 'deny' } });
+    const out = await env.call('project.config', { projectId: a.id });
+    expect(out.teamConstraints).toMatchObject({ restrict: { decisions: 'deny' }, source: { decisions: 'team' } });
+    expect(out.guards).toEqual({ items: [], errors: [] });
+    await env.call('project.remove', { projectId: a.id });
+    await expect(env.call('project.config', { projectId: a.id })).rejects.toMatchObject({ error: { code: 'not_found' } });
   });
 });

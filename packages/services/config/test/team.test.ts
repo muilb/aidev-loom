@@ -19,6 +19,7 @@ function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>, treeDiffe
     },
     read: async () => null,
     lastCommit: async () => null,
+    uncommitted: async () => [],
     async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
       reads.push(`${ref}:${file}`);
       const r = refs[ref];

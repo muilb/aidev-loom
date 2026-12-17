@@ -32,6 +32,7 @@ function fakeConfig() {
     },
     readDoc: async () => null,
       teamConfigDiffers: async () => false,
+      uncommitted: async () => [],
   };
   const set = (ref: string, sha: string, checks: Record<string, { run?: string; setup?: string }>, guards: unknown[] = []) =>
     refs.set(ref, {

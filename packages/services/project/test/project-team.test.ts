@@ -23,6 +23,7 @@ function fakeConfig() {
     read: async (): Promise<ConfigSnapshot | null> => null,
     lastCommit: async () => null,
     teamConfigDiffers: async () => false,
+    uncommitted: async () => [],
     async readDoc(_root, ref) {
       const d = docs.get(ref) ?? null;
       if (d instanceof Error) throw d;
@@ -209,6 +210,7 @@ describe('service-project — bước async không ghi đè thay đổi xen gi�
       lastCommit: async () => null,
       readDoc: async () => null,
       teamConfigDiffers: async () => false,
+      uncommitted: async () => [],
     };
     registerProjectHandlers(env.router, { repo, config });
     return { repo, state, snap };
