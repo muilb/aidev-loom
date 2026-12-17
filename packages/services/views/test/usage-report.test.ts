@@ -307,6 +307,23 @@ describe('usage.report phần Jev + cột Memory (F13 R7, F15 R47–R48, T-13-09
     });
   });
 
+  it('khoảng tính cả mốc `to` cho `decisions` và `memory_usage`; ngay sau `to` bị bỏ (review #263)', async () => {
+    const x = seed();
+    addDecisions(x, [
+      { point: 'memory.relevant', source: 'jev', at: T0 + DAY, input: 7, output: 3, latency: 40 },
+      { point: 'memory.relevant', source: 'human', at: T0 + DAY + 1, input: 900, output: 90, latency: 9 },
+    ]);
+    addMemoryUsage(x, [
+      { kind: 'read', mode: null, tokens: 11, at: T0 + DAY },
+      { kind: 'read', mode: null, tokens: 500, at: T0 + DAY + 1 },
+    ]);
+    const out = await fullReport(x, 'project', T0, T0 + DAY);
+    expect(out.jev.byPoint).toEqual([
+      { point: 'memory.relevant', calls: 1, inputTokens: 7, sources: { jev: 1, human: 0, default: 0, memo: 0 }, p50Ms: 40, p95Ms: 40 },
+    ]);
+    expect(out.memory).toMatchObject({ readTokensEst: 11, decisionTokens: 10 });
+  });
+
   it('khoảng trống → không dòng, phần Jev rỗng, Memory 0 và tỉ lệ `null`; memory vượt token budget → tỉ lệ chặn ở 1', async () => {
     const x = seed();
     const empty = await fullReport(x, 'day', T0, T0 + DAY);
