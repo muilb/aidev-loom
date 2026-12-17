@@ -114,6 +114,17 @@ Trạng thái bước ở dải bước (F03 R2; `StepViewState`), kèm ký hi�
 | auto (bước `policy` kernel chèn) | tự động | 自動 | |
 | attempt | lần thử | 試行 | "lần thử 2" = 試行 2 回目 |
 
+Tab Thay đổi của màn session (F03 R5; `DiffFileView`):
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Changes (tab) | Thay đổi | 変更 | "Thay đổi (7)" = số file |
+| protected path | đường dẫn bảo vệ | 保護パス | `protected_paths` của policy |
+| runner config | runner config | ランナー設定 | `runner_config` của policy |
+| binary (file) | nhị phân | バイナリ | |
+| added / modified / deleted | thêm mới / sửa / xoá | 追加 / 変更 / 削除 | ký hiệu `A` / `M` / `D` |
+| renamed / copied / type changed | đổi tên / sao chép / đổi loại | 名前変更 / コピー / 種類変更 | `R` / `C` / `T` |
+
 ## 4. Thao tác
 
 | EN | VI | JA |

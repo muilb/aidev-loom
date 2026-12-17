@@ -73,5 +73,31 @@
   },
   "view": {
     "loadFailed": "セッションを読み込めませんでした（{{code}}）。"
+  },
+  "tabs": {
+    "label": "セッションの内容",
+    "changes": "変更",
+    "changesCount": "変更 ({{count}})"
+  },
+  "changes": {
+    "listLabel": "ベースからの変更ファイル",
+    "loadFailed": "変更一覧を読み込めませんでした（{{code}}）。",
+    "fileFailed": "ファイルの内容を読み込めませんでした（{{code}}）。",
+    "empty": "ベースからの変更はまだありません。",
+    "moreFiles": "ほか {{count}} 件のファイル（500 件を超えるため非表示）。",
+    "binary": "バイナリ",
+    "binaryBody": "バイナリファイルのため内容は表示しません。",
+    "noContent": "内容の変更はありません（名前または権限の変更のみ）。",
+    "truncated": "大きいファイルのため先頭のみ表示しています（最大 256 KB）。",
+    "protected": "保護パス",
+    "runnerConfig": "ランナー設定",
+    "status": {
+      "added": "追加",
+      "modified": "変更",
+      "deleted": "削除",
+      "renamed": "名前変更",
+      "copied": "コピー",
+      "type_changed": "種類変更"
+    }
   }
 }

@@ -73,5 +73,31 @@
   },
   "view": {
     "loadFailed": "Không tải được session ({{code}})."
+  },
+  "tabs": {
+    "label": "Nội dung session",
+    "changes": "Thay đổi",
+    "changesCount": "Thay đổi ({{count}})"
+  },
+  "changes": {
+    "listLabel": "File thay đổi so với base",
+    "loadFailed": "Không tải được danh sách thay đổi ({{code}}).",
+    "fileFailed": "Không tải được nội dung file ({{code}}).",
+    "empty": "Chưa có thay đổi so với base.",
+    "moreFiles": "Và {{count}} file khác (quá 500 file, không hiện).",
+    "binary": "nhị phân",
+    "binaryBody": "File nhị phân, không hiện nội dung.",
+    "noContent": "Không có thay đổi nội dung (chỉ đổi tên hoặc quyền).",
+    "truncated": "File lớn: chỉ hiện phần đầu (tối đa 256 KB).",
+    "protected": "đường dẫn bảo vệ",
+    "runnerConfig": "runner config",
+    "status": {
+      "added": "thêm mới",
+      "modified": "sửa",
+      "deleted": "xoá",
+      "renamed": "đổi tên",
+      "copied": "sao chép",
+      "type_changed": "đổi loại"
+    }
   }
 }
