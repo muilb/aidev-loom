@@ -6,7 +6,9 @@ import { type ProjectConfigDeps, projectConfig } from './project-config.ts';
 
 // Tin cậy lệnh + tin cậy lại (F12 R2, R2b; INV-21; T-12-15). `service-project` lưu trạng thái, gọi các hàm này.
 export type { ConfigDoc, ConfigGitPort, ConfigReader, ConfigSnapshot, TrustLastCommit } from './git-port.ts';
-export { argvText, configRef, extractCommands, reviewOf, trustDiff } from './trust-commands.ts';
+export { argvText, configRef, extractCommands, remoteRef, reviewOf, trustDiff } from './trust-commands.ts';
+// Tên branch base hợp lệ (review #261: tên như `main~1` là biểu thức git, đọc ra commit khác).
+export { InvalidBranchNameError, assertBranchName, isBranchName } from './branch-name.ts';
 export type { ConfigRefInput, TrustReview } from './trust-commands.ts';
 export { commandsHash, sortCommands } from './trust-hash.ts';
 export { retrust, trustInfoDiff } from './retrust.ts';

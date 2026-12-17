@@ -2,7 +2,7 @@
 import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { projectFail } from './register.ts';
-import { type ConfigGitPort, type ConfigHealth, configHealthOf, readTeamConstraints } from '@aidev/service-config';
+import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
 import { healthOf, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
@@ -30,6 +30,19 @@ export function listProjects(services: Pick<KernelServices, 'db'>, store: Projec
   };
 }
 
+/**
+ * Tên base phải là tên branch (`git check-ref-format --branch`): `main~1`, `main^`, `main@{1}`, `a..b`, `-x` là biểu thức
+ * hay tuỳ chọn git, đọc ra commit khác (commit cha có thể chưa có ràng buộc nhóm → nới được cài đặt bị khoá; review #261).
+ * Kiểm trước mọi lần đọc git, không ghi gì.
+ */
+export function assertBaseBranch(baseBranch: string | undefined): void {
+  if (baseBranch === undefined || isBranchName(baseBranch)) return;
+  throw projectFail('invalid_input', 'Tên branch base không hợp lệ', {
+    reason: 'invalid_branch_name',
+    fieldErrors: { baseBranch: 'invalid_branch_name' },
+  });
+}
+
 export function updateProject(
   services: Pick<KernelServices, 'events'>,
   store: ProjectStore,
@@ -38,6 +51,7 @@ export function updateProject(
   team?: TeamLock,
 ): Project {
   const row = requireActive(store, input.projectId);
+  assertBaseBranch(input.baseBranch);
   const changes: Record<string, { before: string | null; after: string }> = {};
   if (input.name !== undefined && input.name !== row.name) changes.name = { before: row.name, after: input.name };
   if (input.baseBranch !== undefined && input.baseBranch !== row.meta.baseBranch) {

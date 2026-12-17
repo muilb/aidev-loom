@@ -35,12 +35,16 @@ const run = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 /**
- * Upstream: `main` cấm Jev (`restrict.decisions: deny`). Clone (có `origin/main`, `origin/HEAD` → `origin/main`) thêm
+ * Upstream: `main` cấm Jev (commit cha `main~1` chưa có file) (`restrict.decisions: deny`). Clone (có `origin/main`, `origin/HEAD` → `origin/main`) thêm
  * branch local `feature` xoá file; trả sha commit `free` của `feature` (không có ràng buộc).
  */
 function cloneWithTeamFile(): { work: string; teamSha: string; freeSha: string } {
   const upstream = tempHome('aidev upstream ');
   run(upstream, 'init', '-q', '-b', 'main');
+  // Commit đầu chưa có ràng buộc nhóm (commit cha của bản nhóm: `main~1`).
+  fs.writeFileSync(path.join(upstream, 'README.md'), '# r\n');
+  run(upstream, 'add', '-A');
+  run(upstream, 'commit', '-q', '-m', 'khởi tạo');
   fs.mkdirSync(path.join(upstream, '.aidev'));
   fs.writeFileSync(path.join(upstream, FILE), 'schema: aidev/project@1\nrestrict:\n  decisions: deny\n');
   run(upstream, 'add', '-A');
@@ -95,5 +99,23 @@ describe('engine-host: bản nhóm đọc bằng ref đầy đủ (F12 R2c, AC-1
     const health = await call('query', 'projects.health', { projectId });
     expect(health).toMatchObject({ ok: true, output: { items: [{ health: { teamConfigDiffers: true } }] } });
     expect(errors.filter((e) => !String(e).includes('fetch'))).toEqual([]);
+  });
+
+  it.each(['main~1', 'main^', 'main@{1}', 'main..feature', '-x'])('review #261: base %s (biểu thức git, refs/remotes/origin/main~1 đọc ra commit cha chưa có ràng buộc) → từ chối invalid_branch_name, vẫn không nới được', async (baseBranch) => {
+    const { work, teamSha } = cloneWithTeamFile();
+    const { call, errors, reader } = boot();
+    // Lỗ thật nếu ghép tên vào ref: commit cha của bản nhóm chưa có file ràng buộc.
+    const parent = await reader.readDoc(work, 'refs/remotes/origin/main~1', FILE);
+    expect(parent).toMatchObject({ present: false });
+    expect(parent?.sha).not.toBe(teamSha);
+
+    const projectId = await register(call, work);
+    for (const input of [{ projectId, baseBranch }, { projectId, baseBranch, settings: LOOSEN }]) {
+      expect(await call('command', 'project.update', input)).toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'invalid_branch_name' } });
+    }
+    expect(await call('command', 'project.update', { projectId, settings: LOOSEN })).toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'team_restricted' } });
+    const list = await call('query', 'projects.list', {});
+    expect(list).toMatchObject({ ok: true, output: { items: [{ project: { baseBranch: 'main', settings: { decisions: { mode: 'off' } } } }] } });
+    expect(errors).toEqual([]);
   });
 });
