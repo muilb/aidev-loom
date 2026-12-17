@@ -163,6 +163,25 @@ describe('provider-claude — riêng', () => {
     expect(r.events.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
   });
 
+  it('prompt gửi dạng luồng một message, giữ mở tới khi đọc xong context rồi đóng (lượt xong, lỗi, bị huỷ)', async () => {
+    const ok = claude(loadFixture('basic', CWD), { contextUsage: 1_234 });
+    const done = await runTurn(ok.provider, harness.input({ prompt: 'xin chào' }));
+    expect(done.events.at(-1)).toMatchObject({ type: 'done', contextTokens: 1_234 });
+    expect(ok.spy.lastPrompt()).toEqual([
+      { type: 'user', session_id: '', message: { role: 'user', content: [{ type: 'text', text: 'xin chào' }] }, parent_tool_use_id: null },
+    ]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ok.spy.inputEnded()).toBe(true);
+    const failed = claude([assistantError('authentication_failed', 'x'), result({ subtype: 'error_during_execution', is_error: true, errors: ['x'] })]);
+    await runTurn(failed.provider, harness.input());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(failed.spy.inputEnded()).toBe(true);
+    const aborted = claude(loadFixture('abort', CWD), { hang: true });
+    await runTurn(aborted.provider, harness.input(), { abortAfterMs: 50 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(aborted.spy.inputEnded()).toBe(true);
+  });
+
   it('context cuối lượt: getContextUsage không bao giờ trả lời → lượt không treo quá hạn chờ; bấm Dừng lúc chờ → done ngay', async () => {
     const never = () => claude(loadFixture('basic', CWD), { contextUsage: 'never' }).provider;
     let t0 = Date.now();
