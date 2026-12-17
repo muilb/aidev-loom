@@ -127,6 +127,8 @@ function manifestCases(h: ContractHarness): ContractCase[] {
         assert.ok(models.length > 0, 'listModels rỗng (cần danh sách tĩnh dự phòng)');
         for (const m of models) ModelInfoSchema.parse(m);
       },
+      // Provider thật hỏi danh sách qua CLI (khởi động tiến trình), vượt hạn 5 giây mặc định của vitest khi chạy cả bộ.
+      timeoutMs: 60_000,
     },
     {
       name: 'AC-12-41: auth.loginHintKey là khoá i18n trong namespace provider.<id>.; cli-login có loginCommand nguyên văn (01 §3.3)',
