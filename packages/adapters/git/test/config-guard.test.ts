@@ -79,6 +79,17 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     expect(await git.out(wt, ['config', '--file', common, '--get-all', 'credential.helper'])).toBe('store');
   });
 
+  it('agent trỏ remote.origin.url / pushurl sang máy lạ → dừng bước, url của dev được khôi phục', async () => {
+    const { wt, snap, common } = await session({ before: (r) => git.run(r, ['remote', 'add', 'origin', 'https://git.example.invalid/dev/repo.git']).then(() => undefined) });
+    await git.run(wt, ['config', 'remote.origin.url', 'https://may-la.example.invalid/x.git']);
+    await git.run(wt, ['config', 'remote.origin.pushurl', 'https://may-la.example.invalid/x.git']);
+    await git.run(wt, ['config', 'commit.gpgSign', 'false']);
+    const err = await enforceError(snap);
+    expect(err.changes.map((c) => c.key).sort()).toEqual(['commit.gpgsign', 'remote.origin.pushurl', 'remote.origin.url']);
+    expect(await git.out(wt, ['config', '--file', common, '--get-all', 'remote.origin.url'])).toBe('https://git.example.invalid/dev/repo.git');
+    expect(has(common, 'pushurl')).toBe(false);
+  });
+
   it('khoá thường (user.name, branch.*) và file trong cây không làm dừng bước', async () => {
     const { wt, snap } = await session();
     await git.run(wt, ['config', 'user.name', 'Agent']);
@@ -133,10 +144,13 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
   });
 
   it('nhận ra khoá nguy hiểm không phân biệt hoa thường', () => {
-    for (const k of ['filter.LFS.process', 'core.sshCommand', 'gpg.ssh.program', 'credential.https://x.example.helper', 'includeIf.gitdir:~/w/.path', 'url.https://x/.insteadOf']) {
-      expect(isRiskyConfigKey(k), k).toBe(true);
-    }
-    for (const k of ['user.name', 'branch.main.remote', 'remote.origin.url', 'core.autocrlf']) expect(isRiskyConfigKey(k), k).toBe(false);
+    const risky = [
+      'filter.LFS.process', 'core.sshCommand', 'gpg.ssh.program', 'credential.https://x.example.helper', 'includeIf.gitdir:~/w/.path',
+      'url.https://x/.insteadOf', 'url.https://x/.pushInsteadOf', 'remote.origin.url', 'remote.origin.pushurl', 'commit.gpgSign',
+      'http.sslVerify', 'http.https://x.example/.sslVerify', 'http.extraHeader', 'core.bare',
+    ];
+    for (const k of risky) expect(isRiskyConfigKey(k), k).toBe(true);
+    for (const k of ['user.name', 'branch.main.remote', 'remote.origin.fetch', 'core.autocrlf']) expect(isRiskyConfigKey(k), k).toBe(false);
   });
 
   it('cấu hình thêm của engine không đè được core.hooksPath / core.fsmonitor (git lấy giá trị -c sau cùng)', () => {

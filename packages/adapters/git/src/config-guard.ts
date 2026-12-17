@@ -12,15 +12,19 @@ import { MAX_SUBMODULE_DEPTH, initializedSubmodules } from './clean.ts';
 import { pinGit, type GitClient } from './git.ts';
 
 /**
- * Khoá làm git chạy chương trình, đổi gốc cây hay nạp file cấu hình khác. So trên khoá viết thường (git không phân
- * biệt hoa thường ở section / tên khoá). `remote.*.url` không nằm đây: push kiểm remote riêng (`remote_mismatch`).
+ * Khoá làm git chạy chương trình, đổi gốc cây, nạp file cấu hình khác, đổi nơi push / fetch (agent trỏ `origin` sang
+ * máy lạ thì push và bước kiểm sau push cùng tới máy đó, review #232) hay tắt bảo vệ (ký commit, kiểm chứng chỉ TLS).
+ * So trên khoá viết thường (git không phân biệt hoa thường ở section / tên khoá).
  */
 const RISKY_KEYS: readonly RegExp[] = [
   /^filter\..+\.(clean|smudge|process)$/,
   /^diff\.external$/,
   /^diff\..+\.(textconv|command)$/,
   /^merge\..+\.driver$/,
-  /^core\.(fsmonitor|hookspath|sshcommand|gitproxy|askpass|editor|pager|worktree|alternaterefscommand)$/,
+  /^core\.(fsmonitor|hookspath|sshcommand|gitproxy|askpass|editor|pager|worktree|alternaterefscommand|bare)$/,
+  /^commit\.gpgsign$/,
+  /^tag\.gpgsign$/,
+  /^http\.(.+\.)?(sslverify|proxy|sslcainfo|sslcapath|sslbackend|extraheader)$/,
   /^sequence\.editor$/,
   /^pager\./,
   /^gpg\.(.+\.)?program$/,
@@ -28,7 +32,7 @@ const RISKY_KEYS: readonly RegExp[] = [
   /^credential\.(.+\.)?helper$/,
   /^include\.path$/,
   /^includeif\..+\.path$/,
-  /^remote\..+\.(uploadpack|receivepack|vcs)$/,
+  /^remote\..+\.(url|pushurl|uploadpack|receivepack|vcs|proxy)$/,
   /^url\..+\.(insteadof|pushinsteadof)$/,
   /^protocol\.(.+\.)?allow$/,
   /^submodule\..+\.update$/,
