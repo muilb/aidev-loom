@@ -111,15 +111,21 @@ export async function readTeamConstraints(
   const problems: TeamConfigProblem[] = [];
   const tRef = teamRef(project);
   const lRef = configRef(project);
-  const [teamDoc, localDoc] = await Promise.all([
+  const [primaryTeamDoc, localDoc] = await Promise.all([
     tRef === null ? Promise.resolve(null) : git.readDoc(project.path, tRef, PROJECT_YAML),
     git.readDoc(project.path, lRef, PROJECT_YAML),
   ]);
   // Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: báo lỗi, không coi như rỗng.
   const baseFetched = project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch);
-  if (tRef !== null && baseFetched && teamDoc === null) {
+  if (tRef !== null && baseFetched && primaryTeamDoc === null) {
     problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được ${tRef}` });
   }
+  // Đổi base sang branch chưa có trên origin (chưa fetch, chỉ có ở local, tên sai) → `origin/<base>` vắng. Bản nhóm biết
+  // được gần nhất là `origin/<fetchedBase>`: áp ràng buộc ở đó, không coi như nhóm không cấm gì (review #216).
+  const fallbackBase = tRef !== null && primaryTeamDoc === null && !baseFetched ? project.fetchedBase ?? null : null;
+  const teamDoc = fallbackBase !== null && fallbackBase !== project.baseBranch
+    ? await git.readDoc(project.path, `origin/${fallbackBase}`, PROJECT_YAML)
+    : primaryTeamDoc;
   const team = parseSide(teamDoc, 'team', problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
   const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? null : parseSide(localDoc, 'local', problems);

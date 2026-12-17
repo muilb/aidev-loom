@@ -92,6 +92,19 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
     expect((await readTeamConstraints(git, { ...project, lastFetchAt: null })).problems).toEqual([]);
   });
 
+  it('review #216: base đổi sang branch chưa có trên origin → áp bản nhóm origin/<fetchedBase>, không coi như không ràng buộc', async () => {
+    const git = fakeGit({ 'origin/main': { sha: TEAM, doc: doc({ decisions: 'deny' }) } });
+    const moved = { ...project, baseBranch: 'feature', fetchedBase: 'main' };
+    const r = await readTeamConstraints(git, moved);
+    expect(r.problems).toEqual([]);
+    expect(r.constraints).toMatchObject({ restrict: { decisions: 'deny' }, teamConfigSha: TEAM });
+    expect(git.reads).toEqual(['origin/feature:.aidev/project.yaml', 'origin/feature:.aidev/project.yaml', 'origin/main:.aidev/project.yaml']);
+    // origin/<base mới> có → base mới quyết định, không đọc bản cũ.
+    const both = fakeGit({ 'origin/main': { sha: TEAM, doc: doc({ decisions: 'deny' }) }, 'origin/feature': { sha: LOCAL } });
+    expect((await readTeamConstraints(both, moved)).constraints).toMatchObject({ restrict: {}, teamConfigSha: LOCAL });
+    expect(both.reads).not.toContain('origin/main:.aidev/project.yaml');
+  });
+
   it('không file nào → không ràng buộc', async () => {
     const git = fakeGit({ 'origin/main': { sha: TEAM } });
     expect(await readTeamConstraints(git, project)).toEqual({
