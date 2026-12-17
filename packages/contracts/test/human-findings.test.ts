@@ -81,7 +81,21 @@ describe('session.findings (02 §11)', () => {
     const { id: _id, ...noId } = view();
     expect(FindingViewSchema.safeParse(noId).success).toBe(false);
     expect(FindingViewSchema.safeParse(view({ lastSeenIteration: 0 })).success).toBe(false);
-    expect(FindingViewSchema.safeParse(view({ markedProbability: 1.2 })).success).toBe(false);
+    expect(FindingViewSchema.safeParse(view({ state: 'marked_resolved', markedProbability: 1.2 })).success).toBe(false);
+  });
+
+  it('trường phụ đi đúng cặp với trạng thái; vòng thấy đầu không sau vòng thấy cuối', () => {
+    const bad: Partial<FindingView>[] = [
+      { markedProbability: 0.5 },
+      { state: 'marked_resolved' },
+      { note: 'lý do không thuộc trạng thái này' },
+      { state: 'dismissed' },
+      { mergedInto: SID },
+      { state: 'merged_into' },
+      { firstSeenIteration: 3, lastSeenIteration: 2 },
+    ];
+    for (const over of bad) expect(FindingViewSchema.safeParse(view(over)).success, JSON.stringify(over)).toBe(false);
+    expect(FindingViewSchema.safeParse(view({ firstSeenIteration: 2, lastSeenIteration: 2 })).success).toBe(true);
   });
 
   it('trang trả về: items ≤ 500, nextCursor null khi hết', () => {
