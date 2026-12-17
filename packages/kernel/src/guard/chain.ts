@@ -4,12 +4,14 @@
  *   1. tool profile (§7.1)
  *   2. danh sách nhạy cảm built-in
  *   3. readScope (worktree + readAllow) — và ghi chỉ trong worktree (§7.1)
- * Phase 1 chưa có lexer lệnh shell (AC-06-17) và guard script của người dùng (bước 4) → Bash / PowerShell luôn bị
- * chặn (fail-closed) cho tới khi có. Hàm thuần + `realpath` tiêm vào.
+ * Bash / PowerShell: bước shell gọi port `ShellInspector` (T-06-25, AC-06-17, best-effort) rồi kiểm từng đường dẫn
+ * qua bước 2–3; chưa nối port → luôn chặn (fail-closed). Guard script của người dùng (bước 4) là task khác.
+ * Hàm thuần + `realpath` tiêm vào.
  */
 import type { ProviderToolProfile } from '@aidev/contracts';
 import { canonicalize, globBase, isWithin, type PathEnv } from './paths.ts';
 import { containsSensitive, matchSensitive, type SensitiveSet } from './sensitive.ts';
+import type { ShellInspector } from './shell-port.ts';
 
 export type ReadScope = 'worktree' | 'unrestricted';
 
@@ -26,6 +28,8 @@ export interface ChainConfig {
   readScope: ReadScope;
   readAllow: readonly string[];
   sensitive: SensitiveSet;
+  /** Lexer lệnh shell (adapter); vắng → Bash / PowerShell bị chặn. */
+  shell?: ShellInspector;
 }
 
 export type Layer = 'parse' | 'profile' | 'sensitive' | 'readScope' | 'shell';
@@ -102,20 +106,35 @@ function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
   return { decision: 'allow', paths: [c.path] };
 }
 
+/** Bước shell (best-effort, AC-06-17): mục tiêu đọc / ghi của lệnh, hoặc deny. */
+function shellTargets(tool: string, input: unknown, cfg: ChainConfig): Target[] | Verdict {
+  const cmd = str(input, 'command');
+  if (cmd === undefined) return { decision: 'deny', layer: 'parse', reason: `${tool}: thiếu command` };
+  if (!cfg.shell) return { decision: 'deny', layer: 'shell', reason: `${tool}: chưa có bộ kiểm lệnh shell (fail-closed)` };
+  const r = cfg.shell.paths(cmd, tool === 'PowerShell' ? 'powershell' : 'bash');
+  if ('unparsable' in r) {
+    return { decision: 'deny', layer: 'shell', reason: `lệnh không phân tích được${r.reason ? ` (${r.reason})` : ''} (kiểm lệnh shell: best-effort)` };
+  }
+  if (cfg.readScope === 'worktree' && r.inlineRead) {
+    return { decision: 'deny', layer: 'shell', reason: 'lệnh thông dịch inline đọc file / chạy lệnh — không cho khi readScope: worktree; viết script trong worktree' };
+  }
+  if (r.inlineSensitive) return { decision: 'deny', layer: 'sensitive', reason: 'lệnh thông dịch inline nhắc tới mục nhạy cảm' };
+  return [...r.paths.map((raw) => ({ raw, access: 'read' as const })), ...(r.writes ?? []).map((raw) => ({ raw, access: 'write' as const }))];
+}
+
 /** Bước 0–3. `env.cwd`: cwd của lần gọi tool. */
 export function evaluateStatic(cfg: ChainConfig, tool: string, input: unknown, env: PathEnv): Verdict {
   if (!PROFILE_TOOLS[cfg.profile].includes(tool)) {
     return { decision: 'deny', layer: 'profile', reason: `tool ${tool} không thuộc profile ${cfg.profile}` };
   }
-  if (tool === 'Bash' || tool === 'PowerShell') {
-    return { decision: 'deny', layer: 'shell', reason: `${tool}: kiểm lệnh shell chưa có ở Phase 1 (fail-closed)` };
-  }
-  const targets = fileTargets(tool, input, env.cwd);
+  const shell = tool === 'Bash' || tool === 'PowerShell';
+  const targets = shell ? shellTargets(tool, input, cfg) : fileTargets(tool, input, env.cwd);
   if (targets === null) return { decision: 'deny', layer: 'parse', reason: `${tool}: input sai định dạng` };
+  if (!Array.isArray(targets)) return targets;
   const paths: string[] = [];
   for (const t of targets) {
     const v = checkTarget(t, cfg, env);
-    if (v.decision === 'deny') return v;
+    if (v.decision === 'deny') return shell ? { ...v, reason: `${v.reason} (kiểm lệnh shell: best-effort)` } : v;
     paths.push(...v.paths);
   }
   return { decision: 'allow', paths };

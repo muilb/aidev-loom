@@ -1,0 +1,52 @@
+/**
+ * Cài đặt port `ShellInspector` của lõi (`kernel/guard`, F06 plan §2, T-06-25). Kiểu khai báo lại ở đây (khớp theo cấu
+ * trúc) để adapter không phải phụ thuộc `@aidev/kernel`. Lõi quyết định deny; adapter chỉ báo đường dẫn đọc / ghi,
+ * code inline và chỗ không phân tích được. Best-effort (02 §7.3): script tự viết rồi chạy vẫn lách được.
+ */
+import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
+
+export type ShellDialect = 'bash' | 'powershell';
+
+export type ShellInspection =
+  | {
+      /** Đường dẫn đọc (đối số, redirect `<`, đích `cd`); tương đối = theo cwd của lần gọi tool. */
+      paths: string[];
+      /** Đích redirect `>` / `>>`. */
+      writes: string[];
+      /** Có code inline (`node -e`, `python -c`…) đọc file / gọi process. */
+      inlineRead: boolean;
+      /** Code inline nhắc tới mục nhạy cảm built-in (`.ssh`, `.env`…). */
+      inlineSensitive: boolean;
+    }
+  | { unparsable: true; reason: string };
+
+export interface ShellInspector {
+  paths(cmd: string, shell: ShellDialect): ShellInspection;
+}
+
+export interface ShellInspectorOptions {
+  /** Biến môi trường được mở trong đường dẫn (`$HOME`, `$env:USERPROFILE`, `%APPDATA%`); khoá chữ hoa. */
+  vars?: Readonly<Record<string, string>>;
+}
+
+/** Đường dẫn của mục tiêu ghép với cwd sau `cd` (dấu `/`, lõi chuẩn hoá). */
+function resolved(t: ShellTarget): string {
+  return t.cwd === '' || isAbsolute(t.raw) ? t.raw : `${t.cwd}/${t.raw}`;
+}
+
+export function createShellInspector(o: ShellInspectorOptions = {}): ShellInspector {
+  const vars = Object.fromEntries(Object.entries(o.vars ?? {}).map(([k, v]) => [k.toUpperCase(), v]));
+  return {
+    paths(cmd, shell) {
+      const st = extractShellTargets(cmd, shell, vars);
+      const first = st.opaque[0];
+      if (first !== undefined) return { unparsable: true, reason: first };
+      return {
+        paths: st.paths.filter((t) => !t.write).map(resolved),
+        writes: st.paths.filter((t) => t.write).map(resolved),
+        inlineRead: st.inline.some((i) => inlineReadsFiles(i.code)),
+        inlineSensitive: st.inline.some((i) => inlineMentionsSensitive(i.code)),
+      };
+    },
+  };
+}
