@@ -147,7 +147,7 @@ export function healthOf(row: ProjectRow): ProjectHealth {
   return {
     trustRequired: m.trustedCommandsHash !== null && m.currentCommandsHash !== null && m.trustedCommandsHash !== m.currentCommandsHash,
     requiresUpdate: m.configHealth?.requiresUpdate ?? false,
-    fetchStale: m.remote !== null && (m.lastFetchAt === null || m.fetchFailedAt !== null),
+    fetchStale: m.remote !== null && (m.lastFetchAt === null || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
     identityMissing: m.identity === null,
     teamConfigDiffers: m.configHealth?.teamConfigDiffers ?? false,
   };
@@ -175,4 +175,13 @@ export function toProject(row: ProjectRow): Project {
     health: healthOf(row),
     settings: structuredClone(m.settings),
   };
+}
+
+/**
+ * Meta sau khi đổi base: `lastFetchAt` / `fetchFailedAt` là của base cũ → đặt lại (base mới chưa fetch lần nào). Không
+ * đặt lại thì đổi sang branch chỉ có ở local sau khi đã fetch base cũ bị báo `team_ref_missing` nhầm.
+ */
+export function withBaseBranch(meta: ProjectMeta, baseBranch: string | undefined): ProjectMeta {
+  if (baseBranch === undefined || baseBranch === meta.baseBranch) return meta;
+  return { ...meta, baseBranch, lastFetchAt: null, fetchFailedAt: null };
 }

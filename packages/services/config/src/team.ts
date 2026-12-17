@@ -22,7 +22,8 @@ export interface TeamConfigProblem {
   /** Bản nhóm (`origin/<base>`) hay commit cấu hình. */
   source: Exclude<TeamSource, 'both'>;
   file: string;
-  reason: 'unsupported_major' | 'invalid';
+  /** `team_ref_missing`: đã fetch được base mà `origin/<base>` không còn → cần fetch lại base. */
+  reason: 'unsupported_major' | 'invalid' | 'team_ref_missing';
   message: string;
 }
 
@@ -84,7 +85,7 @@ export async function readTeamConstraints(git: ConfigGitPort, project: TeamProje
   ]);
   // Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: báo lỗi, không coi như rỗng.
   if (tRef !== null && project.lastFetchAt !== null && teamDoc === null) {
-    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'invalid', message: `Không đọc được ${tRef}` });
+    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được ${tRef}` });
   }
   const team = parseSide(teamDoc, 'team', problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
@@ -104,12 +105,15 @@ export interface ConfigHealth {
   /** `requires` không thoả, hoặc file ràng buộc có major app không hỗ trợ (02 §3.9b) → ⚠ "cần cập nhật aidev". */
   requiresUpdate: boolean;
   teamConfigDiffers: boolean;
+  /** Đã fetch được base mà `origin/<base>` không còn (`team_ref_missing`) → badge "base có thể cũ" (fetch lại base). */
+  teamRefMissing: boolean;
 }
 
 export function configHealthOf(read: TeamConstraintsRead): ConfigHealth {
   return {
     requiresUpdate: read.constraints.requires?.satisfied === false || read.problems.some((p) => p.reason === 'unsupported_major'),
     teamConfigDiffers: read.localDiffers,
+    teamRefMissing: read.problems.some((p) => p.reason === 'team_ref_missing'),
   };
 }
 

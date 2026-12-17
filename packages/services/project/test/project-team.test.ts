@@ -35,11 +35,11 @@ function fakeConfig() {
 const yaml = (restrict: Record<string, unknown>, schema = 'aidev/project@1'): Doc => ({ sha: TEAM, present: true, data: { schema, restrict } });
 
 /** Đăng ký khi fetch lỗi: commit cấu hình là branch local `main`, bản nhóm vẫn là `origin/main`. */
-async function setup() {
+async function setup(fetchOk = false) {
   env = kernelEnv();
   const repo = fakeRepo();
   repo.add(ROOT);
-  repo.fetchOk = false;
+  repo.fetchOk = fetchOk;
   const config = fakeConfig();
   registerProjectHandlers(env.router, { repo, config: config.reader });
   const project = (await env.call('project.register', { path: ROOT })).project;
@@ -94,6 +94,18 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     config.docs.set('origin/main', yaml({ decisions: 'deny' }));
     await env.call('project.update', input);
     expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'release', settings: { decisions: { mode: 'on' } } });
+  });
+
+  it('đã fetch base mà origin/<base> mất → team_ref_missing + fetchStale; đổi sang branch chỉ có ở local → base mới chưa fetch, không báo ref mất', async () => {
+    const { project } = await setup(true);
+    const loosen = { decisions: { mode: 'on' as const } };
+    const err = await env.callError('project.update', { projectId: project.id, settings: loosen });
+    expect(err).toMatchObject({ code: 'invalid_input', reason: 'team_ref_missing', fieldErrors: { 'settings.decisions.mode': 'team_ref_missing' } });
+    expect((await env.call('projects.health', { projectId: project.id })).items[0]?.health).toMatchObject({ fetchStale: true, requiresUpdate: false });
+
+    // `lastFetchAt` là của base cũ: đổi base đặt lại, nên branch chỉ có ở local không bị coi là ref nhóm mất.
+    await env.call('project.update', { projectId: project.id, baseBranch: 'feature', settings: loosen });
+    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'feature', lastFetchAt: null, settings: loosen });
   });
 
   it('ràng buộc chỉ ở commit cấu hình (local siết thêm) cũng khoá; không có file → không khoá', async () => {

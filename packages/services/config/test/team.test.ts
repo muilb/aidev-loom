@@ -84,7 +84,7 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
   it('đã fetch được base mà origin/<base> không còn (ref bị xoá) → problems, không coi như không có ràng buộc', async () => {
     const git = fakeGit({ main: { sha: LOCAL } });
     expect((await readTeamConstraints(git, project)).problems).toEqual([
-      expect.objectContaining({ source: 'team', reason: 'invalid', message: 'Không đọc được origin/main' }),
+      expect.objectContaining({ source: 'team', reason: 'team_ref_missing', message: 'Không đọc được origin/main' }),
     ]);
     // Chưa fetch lần nào (đăng ký khi fetch lỗi) → chưa có bản nhóm, không phải lỗi.
     expect((await readTeamConstraints(git, { ...project, lastFetchAt: null })).problems).toEqual([]);
@@ -126,11 +126,11 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     const read = await svc.teamConstraints('p1');
     expect(read?.constraints.requires).toEqual({ range: '>=99.0', satisfied: false });
     expect(read?.constraints.source).toEqual({ requires: 'team' });
-    expect(await svc.configHealth('p1')).toEqual({ requiresUpdate: true, teamConfigDiffers: false });
+    expect(await svc.configHealth('p1')).toEqual({ requiresUpdate: true, teamConfigDiffers: false, teamRefMissing: false });
     expect(await svc.configHealth('missing')).toBeNull();
 
     const ok = createTeamConstraints({ git: fakeGit({ 'origin/main': { sha: TEAM, doc: { schema: 'aidev/project@1', requires: '>=2.1' } } }), appVersion: '2.1.0', project: () => project });
-    expect(await ok.configHealth('p')).toEqual({ requiresUpdate: false, teamConfigDiffers: false });
+    expect(await ok.configHealth('p')).toEqual({ requiresUpdate: false, teamConfigDiffers: false, teamRefMissing: false });
   });
 
   it('hai bản cùng khai → ghép bằng dấu cách, phải thoả cả hai; nguồn both', async () => {

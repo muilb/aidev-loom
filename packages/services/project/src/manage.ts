@@ -5,7 +5,7 @@ import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
-import { healthOf, type ProjectRow, type ProjectStore, toProject, trustOf } from './store.ts';
+import { healthOf, type ProjectRow, type ProjectStore, toProject, trustOf, withBaseBranch } from './store.ts';
 import { type TeamLock, assertTeamAllows } from './team-lock.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
@@ -51,7 +51,7 @@ export function updateProject(
   const next: ProjectRow = {
     ...row,
     name: input.name ?? row.name,
-    meta: { ...row.meta, baseBranch: input.baseBranch ?? row.meta.baseBranch, settings },
+    meta: { ...withBaseBranch(row.meta, input.baseBranch), settings },
   };
   services.events.transact((emit) => {
     store.save(next);
