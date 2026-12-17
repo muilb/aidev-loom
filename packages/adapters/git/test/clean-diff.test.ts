@@ -1,0 +1,153 @@
+// T-08-04: cây sạch cả trong submodule (02 §6.4, INV-07) và đọc diff cho policy / session.diff (F08 R8–R9, F03 R5).
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { WorkspaceError, cleanTree, commitsBetween, filePatch, parseNumstat, parseRaw, readDiff, showFile } from '../src/index.ts';
+import { initRepo, makeKit, tmp, write } from './helpers.ts';
+
+const { git } = makeKit();
+
+async function commit(dir: string, msg: string): Promise<string> {
+  await git.run(dir, ['add', '-A']);
+  await git.run(dir, ['commit', '-q', '-m', msg]);
+  return git.out(dir, ['rev-parse', 'HEAD']);
+}
+
+/** Repo chính có submodule `vendor/lib` (đã khởi tạo) — trả đường dẫn. */
+async function withSubmodule(): Promise<{ repo: string; subDir: string; sub: string }> {
+  const root = tmp('clean sub ');
+  const sub = path.join(root, 'thư viện');
+  await initRepo(git, sub, { '.gitignore': 'out/\n', 'lib.ts': 'export {};\n' });
+  const repo = path.join(root, 'repo');
+  await initRepo(git, repo, { '.gitignore': 'node_modules/\n', 'a.ts': 'a' });
+  await git.run(repo, ['submodule', 'add', '-q', sub, 'vendor/lib']);
+  await commit(repo, 'add submodule');
+  return { repo, sub, subDir: path.join(repo, 'vendor', 'lib') };
+}
+
+describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, () => {
+  it('xoá file chưa commit / ignore / repo lồng trong submodule; giữ cache_dirs ở cả hai', async () => {
+    const { repo, subDir } = await withSubmodule();
+    write(subDir, { 'untracked.ts': 'x', 'out/build.js': 'x', 'node_modules/p/i.js': 'cache' });
+    write(repo, { 'npm.cmd': '@echo', 'node_modules/q/i.js': 'cache' });
+    await initRepo(git, path.join(subDir, 'evil'), { 'hidden.ts': 'giấu' });
+    await cleanTree(git, { worktree: repo, keepDirs: ['node_modules'] });
+    for (const gone of ['untracked.ts', 'out', 'evil']) expect(fs.existsSync(path.join(subDir, gone))).toBe(false);
+    expect(fs.existsSync(path.join(repo, 'npm.cmd'))).toBe(false);
+    expect(fs.existsSync(path.join(subDir, 'node_modules/p/i.js'))).toBe(true);
+    expect(fs.existsSync(path.join(repo, 'node_modules/q/i.js'))).toBe(true);
+    expect(fs.existsSync(path.join(subDir, 'lib.ts'))).toBe(true);
+  });
+
+  it('file đã track trong submodule bị sửa → dirty_tree, không xoá gì', async () => {
+    const { repo, subDir } = await withSubmodule();
+    write(subDir, { 'lib.ts': 'sửa', 'tmp.txt': 'x' });
+    const err = await cleanTree(git, { worktree: repo, keepDirs: [] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WorkspaceError);
+    expect((err as WorkspaceError).reason).toBe('dirty_tree');
+    expect(fs.existsSync(path.join(subDir, 'tmp.txt'))).toBe(true);
+  });
+
+  it('submodule chưa khởi tạo → bỏ qua, không lỗi', async () => {
+    const { repo } = await withSubmodule();
+    const root = tmp('clean clone ');
+    const clone = path.join(root, 'clone');
+    await git.run(root, ['clone', '-q', repo, clone]);
+    write(clone, { 'x.tmp': 'x' });
+    await cleanTree(git, { worktree: clone, keepDirs: [] });
+    expect(fs.existsSync(path.join(clone, 'x.tmp'))).toBe(false);
+  });
+});
+
+describe('readDiff (diff --raw -z + numstat)', { timeout: 60_000 }, () => {
+  it('thêm / sửa / xoá / đổi tên / nhị phân / mode / gitlink, tên file có khoảng trắng và Unicode', async () => {
+    const { repo, sub } = await withSubmodule();
+    write(repo, { 'đổi tên.ts': 'line\n'.repeat(20), 'bỏ.ts': 'x\n', 'run.sh': 'echo\n' });
+    const base = await commit(repo, 'base');
+    await git.run(repo, ['mv', 'đổi tên.ts', 'đã đổi.ts']);
+    fs.rmSync(path.join(repo, 'bỏ.ts'));
+    write(repo, { 'a.ts': 'a\nb\n', 'npm.cmd': '@echo\n', 'img.bin': '\u0000\u0001\u0002' });
+    write(sub, { 'more.ts': 'x' });
+    await commit(sub, 'tiến');
+    await git.run(path.join(repo, 'vendor', 'lib'), ['pull', '-q', 'origin', 'main']);
+    await git.run(repo, ['add', '-A']);
+    await git.run(repo, ['update-index', '--chmod=+x', 'run.sh']); // sau `add -A` (Linux: core.fileMode đặt lại mode)
+    await git.run(repo, ['commit', '-q', '-m', 'thay đổi']);
+    const head = await git.out(repo, ['rev-parse', 'HEAD']);
+
+    const diff = await readDiff(git, repo, base, head);
+    const by = new Map(diff.map((d) => [d.path, d]));
+    expect(by.get('a.ts')).toMatchObject({ status: 'M', oldPath: null, added: 2, deleted: 1 });
+    expect(by.get('npm.cmd')).toMatchObject({ status: 'A', oldMode: '000000', newMode: '100644', added: 1 });
+    expect(by.get('bỏ.ts')).toMatchObject({ status: 'D', newMode: '000000', deleted: 1 });
+    expect(by.get('đã đổi.ts')).toMatchObject({ status: 'R', oldPath: 'đổi tên.ts', added: 0, deleted: 0 });
+    expect(by.get('img.bin')).toMatchObject({ status: 'A', added: null, deleted: null });
+    expect(by.get('run.sh')).toMatchObject({ status: 'M', oldMode: '100644', newMode: '100755' });
+    expect(by.get('vendor/lib')).toMatchObject({ status: 'M', oldMode: '160000', newMode: '160000' });
+    expect(diff).toHaveLength(7);
+  });
+
+  it('chỉ nhận sha đầy đủ (không nhận ref hay tuỳ chọn)', async () => {
+    const repo = path.join(tmp('diff ref '), 'r');
+    const sha = await initRepo(git, repo);
+    await expect(readDiff(git, repo, 'main', sha)).rejects.toThrow(/sha/);
+    await expect(readDiff(git, repo, '--output=x', sha)).rejects.toThrow(/sha/);
+  });
+
+  it('parseRaw / parseNumstat: bản ghi đổi tên và chép', () => {
+    const raw = ':100644 100644 aaa bbb R090\0cũ.ts\0mới.ts\0:000000 100755 000 ccc A\0x.sh\0:100644 100644 ddd eee C075\0a\0b\0';
+    expect(parseRaw(raw)).toEqual([
+      { status: 'R', oldPath: 'cũ.ts', path: 'mới.ts', oldMode: '100644', newMode: '100644' },
+      { status: 'A', oldPath: null, path: 'x.sh', oldMode: '000000', newMode: '100755' },
+      { status: 'C', oldPath: 'a', path: 'b', oldMode: '100644', newMode: '100644' },
+    ]);
+    expect(parseNumstat('3\t1\t\0cũ.ts\0mới.ts\0-\t-\timg.png\0')).toEqual([
+      { path: 'mới.ts', added: 3, deleted: 1 },
+      { path: 'img.png', added: null, deleted: null },
+    ]);
+  });
+});
+
+describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
+  it('showFile: nội dung ở commit; không có file / thư mục / quá trần → null', async () => {
+    const repo = path.join(tmp('show '), 'r');
+    const sha = await initRepo(git, repo, { 'package.json': '{"scripts":{}}', 'src/a.ts': 'a' });
+    write(repo, { 'package.json': 'chưa commit' });
+    expect(await showFile(git, repo, sha, 'package.json')).toBe('{"scripts":{}}');
+    expect(await showFile(git, repo, sha, 'nope.ts')).toBeNull();
+    expect(await showFile(git, repo, sha, 'src')).toBeNull();
+    expect(await showFile(git, repo, sha, 'package.json', 5)).toBeNull();
+  });
+
+  it('commitsBetween: cũ trước, kèm file từng commit chạm', async () => {
+    const repo = path.join(tmp('range '), 'r');
+    const base = await initRepo(git, repo);
+    write(repo, { '.aidev/memory/a.md': 'm' });
+    const c1 = await commit(repo, 'memory');
+    write(repo, { 'src/x.ts': 'x', '.aidev/memory/a.md': 'm2' });
+    const c2 = await commit(repo, 'code');
+    expect(await commitsBetween(git, repo, base, c2)).toEqual([
+      { sha: c1, files: ['.aidev/memory/a.md'] },
+      { sha: c2, files: ['.aidev/memory/a.md', 'src/x.ts'] },
+    ]);
+    expect(await commitsBetween(git, repo, c2, c2)).toEqual([]);
+  });
+
+  it('filePatch: hunk của một file, đổi tên, cắt ở trần, nhị phân', async () => {
+    const repo = path.join(tmp('patch '), 'r');
+    const base = await initRepo(git, repo, { 'a.ts': 'a\n', 'old.ts': 'x\n'.repeat(30) });
+    write(repo, { 'a.ts': `a\n${'thêm dòng\n'.repeat(200)}`, 'img.bin': '\u0000\u0001' });
+    await git.run(repo, ['mv', 'old.ts', 'new.ts']);
+    const head = await commit(repo, 'c');
+    const p = await filePatch(git, repo, { from: base, to: head }, { path: 'a.ts' }, 1_000_000);
+    expect(p).toMatchObject({ truncated: false, binary: false });
+    expect(p.patch).toContain('+thêm dòng');
+    const cut = await filePatch(git, repo, { from: base, to: head }, { path: 'a.ts' }, 300);
+    expect(cut.truncated).toBe(true);
+    expect(Buffer.byteLength(cut.patch)).toBeLessThanOrEqual(300);
+    expect(cut.patch).not.toContain('\uFFFD');
+    const ren = await filePatch(git, repo, { from: base, to: head }, { path: 'new.ts', oldPath: 'old.ts' }, 10_000);
+    expect(ren.patch).toMatch(/rename from old\.ts/);
+    expect(await filePatch(git, repo, { from: base, to: head }, { path: 'img.bin' }, 10_000)).toEqual({ patch: '', truncated: false, binary: true });
+  });
+});

@@ -8,6 +8,7 @@ import { createBaseResolver } from './fetch.ts';
 import { commitSession } from './commit.ts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
+import { cleanTree } from './clean.ts';
 
 export interface GitWorkspaceOptions {
   git: GitClient;
@@ -131,14 +132,4 @@ async function pushChecked(c: Ctx, req: PushCheckedRequest): Promise<{ pushedSha
     throw new WorkspaceError('remote_mismatch', `Remote ref ${remoteSha || '(không có)'} khác ${req.checkedSha} sau khi push`);
   }
   return { pushedSha: req.checkedSha };
-}
-
-async function cleanTree(git: GitClient, req: { worktree: string; keepDirs: readonly string[]; signal?: AbortSignalLike }): Promise<void> {
-  const sig = { signal: req.signal };
-  // Chỉ ghi vào thư mục worktree (không đụng phần dùng chung) → không cần khoá repo.
-  const dirty = await git.out(req.worktree, ['status', '--porcelain=v1', '--untracked-files=no', '--ignore-submodules=none'], sig);
-  if (dirty !== '') throw new WorkspaceError('dirty_tree', `File đã track bị sửa, chưa commit:\n${dirty.slice(0, 2000)}`);
-  // -ff: xoá cả repo git lồng (agent tạo `x/.git` để né clean); -x: cả file bị ignore; -e: giữ cache_dirs.
-  const keep = req.keepDirs.flatMap((d) => ['-e', d]);
-  await git.run(req.worktree, ['clean', '-ffdxq', ...keep], sig);
 }
