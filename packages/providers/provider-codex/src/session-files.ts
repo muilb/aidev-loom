@@ -15,7 +15,8 @@ const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 const ROLLOUT = /^rollout-.+-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i;
 /** Độ sâu tối đa khi duyệt `sessions/` (YYYY/MM/DD → 3 cấp thư mục, chừa một cấp). */
 const MAX_DEPTH = 4;
-const DELETE_TIMEOUT_MS = 30_000;
+/** Hạn mỗi lệnh `codex delete`: lúc máy Windows đang tải, `codex.exe` có thể khởi động chậm (review #267). */
+const DELETE_TIMEOUT_MS = 60_000;
 
 /** Xoá một thread bằng CLI của Codex; `true` khi lệnh thoát 0. */
 export type CodexThreadDelete = (threadId: string) => Promise<boolean>;
