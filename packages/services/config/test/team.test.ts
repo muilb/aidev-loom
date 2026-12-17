@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { TeamConstraintsSchema } from '@aidev/contracts';
 import {
-  type ConfigDoc, type ConfigGitPort, configHealthOf, createTeamConstraints, readTeamConstraints, settingsConflicts,
+  type ConfigDoc, type ConfigGitPort, configHealthOf, createTeamConstraints, readTeamConstraints, satisfiesRange, settingsConflicts,
 } from '../src/index.ts';
 
 const TEAM = 'a'.repeat(40);
@@ -19,6 +20,7 @@ function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>, treeDiffe
     },
     read: async () => null,
     lastCommit: async () => null,
+    uncommitted: async () => [],
     async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
       reads.push(`${ref}:${file}`);
       const r = refs[ref];
@@ -137,10 +139,22 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect(await ok.configHealth('p')).toEqual({ requiresUpdate: false, teamConfigDiffers: false, teamRefMissing: false });
   });
 
-  it('hai bản cùng khai → ghép bằng dấu cách, phải thoả cả hai; nguồn both', async () => {
+  it('hai bản cùng khai → phải thoả cả hai; chuỗi range là dải tương đương (nhân các bộ ||); nguồn both', async () => {
     const git = both({ schema: 'aidev/project@1', requires: '>=2.0' }, { schema: 'aidev/project@1', requires: '<2.1 || >=3' });
     const read = await readTeamConstraints(git, unfetched, '2.5.0');
-    expect(read.constraints.requires).toEqual({ range: '>=2.0 <2.1 || >=3', satisfied: false });
+    expect(read.constraints.requires).toEqual({ range: '>=2.0 <2.1 || >=2.0 >=3', satisfied: false });
+    // Ví dụ review #214: nối bằng dấu cách cho ">=99 <1 || >=2" (2.1.0 thoả) trong khi thật ra không thoả.
+    const odd = await readTeamConstraints(both({ schema: 'aidev/project@1', requires: '>=99' }, { schema: 'aidev/project@1', requires: '<1 || >=2' }), unfetched, '2.1.0');
+    expect(odd.constraints.requires).toEqual({ range: '>=99 <1 || >=99 >=2', satisfied: false });
+    // Hai dải 64 ký tự nhiều bộ `||`: chuỗi nhân ra quá 130 (giới hạn contracts) → hai dải cách nhau bởi "; ".
+    const long = `${'1.2.3 - 2.3.4 || '.repeat(3)}>=9.9.9 <10.0.0`.slice(0, 64).trim();
+    const wide = await readTeamConstraints(both({ schema: 'aidev/project@1', requires: long }, { schema: 'aidev/project@1', requires: long }), unfetched, '2.1.0');
+    expect(wide.constraints.requires?.range).toBe(`${long}; ${long}`);
+    expect(TeamConstraintsSchema.safeParse(wide.constraints).success).toBe(true);
+    expect(TeamConstraintsSchema.safeParse(read.constraints).success).toBe(true);
+    for (const v of ['0.5.0', '2.1.0', '99.0.0', '100.1.0']) {
+      expect(satisfiesRange(v, odd.constraints.requires?.range ?? ''), v).toBe(satisfiesRange(v, '>=99') && satisfiesRange(v, '<1 || >=2'));
+    }
     expect(read.constraints.source.requires).toBe('both');
     expect((await readTeamConstraints(git, unfetched, '3.1.0')).constraints.requires?.satisfied).toBe(true);
   });
@@ -165,6 +179,9 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect((await readTeamConstraints(same, unfetched, '2.1.0')).localDiffers).toBe(false);
     const fetched = fakeGit({ 'origin/main': { sha: TEAM, doc: a } });
     expect((await readTeamConstraints(fetched, project, '2.1.0')).localDiffers).toBe(false);
+    const skip = fakeGit({ 'origin/main': { sha: TEAM, doc: { schema: 'aidev/project@1' } }, main: { sha: LOCAL, doc: { schema: 'aidev/project@1' } } });
+    expect((await readTeamConstraints(skip, unfetched, '2.1.0', { compareLocal: false })).localDiffers).toBe(false);
+    expect(skip.compared).toEqual([]);
     expect(fetched.compared).toEqual([]);
   });
 });

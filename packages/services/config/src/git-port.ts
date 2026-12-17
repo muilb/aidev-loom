@@ -39,4 +39,6 @@ export interface ConfigGitPort extends ConfigReader {
    * `compareTeamConfig`). Không có remote / chưa có bản nhóm → false.
    */
   teamConfigDiffers(root: string, baseBranch: string, configSha: string): Promise<boolean>;
+  /** File trong `dir` mà working tree khác commit `sha` (sửa, xoá, mới chưa theo dõi; AC-12-13). Lỗi → null. */
+  uncommitted(root: string, sha: string, dir: string): Promise<string[] | null>;
 }

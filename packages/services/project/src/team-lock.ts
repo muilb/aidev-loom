@@ -2,7 +2,7 @@
 // mà `.aidev/project.yaml` (bản nhóm hợp commit cấu hình) cấm. Phép so nằm ở `service-config` (`settingsConflicts`).
 import { ApiFailure, apiError, type ProjectSettingsV2, type TeamRestrict } from '@aidev/contracts';
 import { type ConfigGitPort, readTeamConstraints, settingsConflicts } from '@aidev/service-config';
-import type { ProjectRow } from './store.ts';
+import { type ProjectRow, teamRefOf } from './store.ts';
 
 /**
  * Ràng buộc đã đọc cho một lần `project.update`; `unreadable` = file sai schema / major lạ / git lỗi / ref nhóm mất.
@@ -20,12 +20,7 @@ const STRICTEST: TeamRestrict = { decisions: 'deny', providers: [], minReadScope
 /** Đọc ràng buộc ở bản nhóm + commit cấu hình. Lỗi git hay file không đọc được → `unreadable` (02 §3.9b). */
 export async function readTeamLock(config: ConfigGitPort, row: ProjectRow): Promise<TeamLock> {
   try {
-    const { constraints, problems } = await readTeamConstraints(config, {
-      path: row.path,
-      remote: row.meta.remote,
-      baseBranch: row.meta.baseBranch,
-      lastFetchAt: row.meta.lastFetchAt,
-    });
+    const { constraints, problems } = await readTeamConstraints(config, teamRefOf(row), undefined, { compareLocal: false });
     const refMissing = problems.length > 0 && problems.every((p) => p.reason === 'team_ref_missing');
     return { restrict: constraints.restrict, unreadable: problems.length > 0, refMissing };
   } catch {

@@ -5,7 +5,7 @@ import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
-import { createProjectStore, type ProjectRow, toProject, withBaseBranch } from './store.ts';
+import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
@@ -15,6 +15,7 @@ export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from '.
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
+import { registerConfigHandlers } from '@aidev/service-config';
 // Cho `service-views` (cây session đọc tên / sức khoẻ project) và test của nó (ADR-013 §2).
 export { createProjectStore, healthOf, newUlid } from './store.ts';
 
@@ -70,7 +71,7 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     const identity = await repo.identity(row.path);
     // Chỉ ghi khoá của fetch lên dòng đọc lại trong transaction: `project.update` chạy xen giữa không bị ghi đè.
     const lastFetchAt = services.now();
-    const next = services.db.tx(() => store.patch(row.id, () => ({ lastFetchAt, fetchFailedAt: null, identity }))) ?? row;
+    const next = services.db.tx(() => store.patch(row.id, () => ({ lastFetchAt, fetchedBase: row.meta.baseBranch, fetchFailedAt: null, identity }))) ?? row;
     return toProject(await refreshTrust(services, store, deps.config, next));
   }
 
@@ -113,4 +114,16 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('projects.list', () => listProjects(router.services, store));
   router.handle('projects.health', ({ projectId }) => projectsHealth(router.services, store, deps, projectId));
   router.handle('project.trustInfo', ({ projectId }) => svc.trustInfo(projectId));
+  // `project.config` thuộc `service-config` (T-12-17); nối ở đây vì chỉ `service-project` biết project (cạnh project → config).
+  const config = deps.config;
+  if (config) {
+    registerConfigHandlers(router, {
+      git: config,
+      appVersion: deps.appVersion,
+      project: (id) => {
+        const row = store.getActive(id);
+        return row && teamRefOf(row);
+      },
+    });
+  }
 }
