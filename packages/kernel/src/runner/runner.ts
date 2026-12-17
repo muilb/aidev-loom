@@ -62,10 +62,12 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
   const { services, rt } = d;
   const chat = step.loop === 'input' ? chatState(sr) : null;
   const project = row.projectId ? (rt.projects.get(row.projectId) ?? null) : null;
+  const feedback = sr.cause === 'goto' ? rt.findings?.feedback(sr.id) : undefined;
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
+    ...(feedback?.length ? { feedback } : {}),
     session: {
       id: row.id, seq: row.seq, title: row.title, request: row.request, params: JSON.parse(row.paramsJson) as StepContext['session']['params'],
       iteration: row.iteration, projectId: row.projectId,

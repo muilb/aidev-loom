@@ -190,7 +190,11 @@ export function settleStep(services: KernelServices, emit: Emit, s: Settle): boo
   finishStepRun(services, emit, sr, 'failed', { reason: result.reason });
   const onFail = halting ? 'stop' : (step.on_fail ?? 'stop');
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
-  if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) return true;
+  if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
+    const target = onFail.feedback === 'findings' && s.findings ? latestStepRun(services.db, sr.sessionId, onFail.goto) : undefined;
+    if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id));
+    return true;
+  }
   const resumable = s.type.defaults.resumable || result.reason === 'budget_exceeded';
   transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(result.reason), resumable, from: ['running'], detail: { stepReason: result.reason } });
   if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');

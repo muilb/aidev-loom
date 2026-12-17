@@ -164,6 +164,8 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
           return 'ok';
         };
       },
+      selectFeedback: () => () => 'ok',
+      feedback: () => [],
     };
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed', [f]), failed('env_error', [f])] }, findings: port });
     expect(h?.row(id).state).toBe('failed');
@@ -176,7 +178,9 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
   });
 
   it('INV-18, INV-03: phần ghi finding báo conflict → rollback kết quả bước (không goto, không tăng bộ đếm), session failed internal_error', async () => {
-    const port: FindingsPort = { applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok') };
+    const port: FindingsPort = {
+      applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok'), selectFeedback: () => () => 'ok', feedback: () => [],
+    };
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed')] }, findings: port });
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'internal_error', resumable: 1 });
     expect(counters(id)).toEqual([]);
