@@ -31,8 +31,13 @@ const slots = z.number().int().min(SCHEDULER_LIMITS.min).max(SCHEDULER_LIMITS.ma
 
 /** Budget mặc định cố định ở Phase 1 (02 §14.2, Q4). `minutes: null` = không giới hạn. */
 export const DEFAULT_CHAT_BUDGET = { tokens: 300_000, turns: 40, minutes: null } as const;
-/** Trần app — áp cho TỪNG session (02 §14.2). */
+/** Trần app mặc định — áp cho TỪNG session (02 §14.2); người dùng đổi trong Settings (`budget.session`) tới trần cứng. */
 export const APP_BUDGET_CAP = { tokens: 2_000_000, turns: 200, minutes: 240 } as const;
+/**
+ * Trần cứng của trần session (02 §14.2, F12 R9, Owner chốt 2026-12-16): token nâng được tới 10 000 000; phút luôn có
+ * giới hạn, không quá 240; lượt giữ 200 tới khi Owner quyết.
+ */
+export const SESSION_BUDGET_HARD_CAP = { tokens: 10_000_000, turns: 200, minutes: 240 } as const;
 /** Trần cây: cha `fanout` + mọi con (02 §14.2, F11 R7; Phase 4). Phút không cộng dồn nên không có ở đây. */
 export const TREE_BUDGET_CAP = { tokens: 20_000_000, turns: 2_000 } as const;
 
@@ -50,13 +55,13 @@ const fits = (b: BudgetValue, cap: { tokens: number; turns: number; minutes: num
 
 /**
  * Nhóm `budget` (F12 R9, 02 §14.2): `chat` = mặc định của chat, `session` = trần từng session, `tree` = trần cây fanout.
- * Mặc định ≤ trần: `chat` ≤ `session` ≤ `APP_BUDGET_CAP`; `tree` ≤ `TREE_BUDGET_CAP` và không nhỏ hơn trần một session.
+ * Mặc định ≤ trần: `chat` ≤ `session` ≤ `SESSION_BUDGET_HARD_CAP`; `tree` ≤ `TREE_BUDGET_CAP` và không nhỏ hơn trần một session.
  * `minutes: null` ở `chat` = không đặt giới hạn riêng (trần `session` vẫn áp). `session.minutes` phải có giá trị và
  * ≤ 240 (trần app có phút, nên trần session không được bỏ giới hạn phút).
  */
 export const BudgetSettingsSchema = z
   .strictObject({ chat: budget, session: budget, tree: treeBudget })
-  .refine((b) => fits(b.session, APP_BUDGET_CAP) && b.session.minutes !== null, { message: 'budget_over_cap', path: ['session'] })
+  .refine((b) => fits(b.session, SESSION_BUDGET_HARD_CAP) && b.session.minutes !== null, { message: 'budget_over_cap', path: ['session'] })
   .refine((b) => fits(b.chat, b.session), { message: 'budget_over_cap', path: ['chat'] })
   .refine((b) => b.tree.tokens <= TREE_BUDGET_CAP.tokens && b.tree.turns <= TREE_BUDGET_CAP.turns, { message: 'budget_over_cap', path: ['tree'] })
   .refine((b) => b.tree.tokens >= b.session.tokens && b.tree.turns >= b.session.turns, { message: 'tree_below_session', path: ['tree'] });
