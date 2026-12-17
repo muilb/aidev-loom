@@ -1,0 +1,166 @@
+// Phần chỉ hiển thị của thẻ duyệt (F09 §5): tóm tắt plan / diff / checks theo `show`, dòng Jev (R10), dòng base (R13),
+// bảng vi phạm policy (F08 R10). Không phần nào ở đây đổi được quyết định (INV-15).
+import type { BaseStatus, PolicyViolation } from '@aidev/contracts';
+import { HEURISTIC_POLICY_RULES } from '@aidev/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError } from '../../engine/transport.ts';
+import { baseConflicts, diffTotals, latestCheckResults, scopeVerdict, type ReviewPayload } from './model.ts';
+
+/** Mở phần chi tiết ở nơi nhúng thẻ (F03: tab Thay đổi / Kiểm tra; màn Cần bạn: mở session). */
+export type CardTarget = { kind: 'plan' } | { kind: 'checks' } | { kind: 'diff'; file?: string };
+export type OpenTarget = (target: CardTarget) => void;
+
+function LoadError({ error }: { error: unknown }) {
+  const { t } = useTranslation('f09');
+  return <span role="alert">{t('card.loadFailed', { code: toApiError(error).code })}</span>;
+}
+
+/** Khoá query có `approvalId`: approval vòng sau cùng session phải hỏi lại engine, không dùng số liệu vòng trước. */
+function DiffSummary({ sessionId, approvalId }: { sessionId: string; approvalId: string }) {
+  const { t } = useTranslation('f09');
+  const engine = useEngine();
+  const q = useQuery({ queryKey: ['session.diff', { sessionId }, approvalId], queryFn: () => engine.call('session.diff', { sessionId }) });
+  if (q.isError) return <LoadError error={q.error} />;
+  if (!q.data || !('files' in q.data)) return null;
+  const s = diffTotals(q.data.files, q.data.moreFiles);
+  return <span>{t('card.diff', { files: s.files, added: s.added, deleted: s.deleted })}</span>;
+}
+
+function ChecksSummary({ sessionId, approvalId }: { sessionId: string; approvalId: string }) {
+  const { t } = useTranslation('f09');
+  const engine = useEngine();
+  const input = { sessionId, limit: 5 };
+  const q = useQuery({ queryKey: ['session.checks', input, approvalId], queryFn: () => engine.call('session.checks', input) });
+  if (q.isError) return <LoadError error={q.error} />;
+  if (!q.data) return null;
+  const results = latestCheckResults(q.data.items);
+  if (results.length === 0) return <span>{t('card.checksNone')}</span>;
+  return (
+    <span>
+      {t('card.checks')}{' '}
+      {results.map((r) => (
+        <span key={r.name} className={`ap-check ${r.passed ? 'ap-pass' : 'ap-fail'}`}>
+          {r.name} <span aria-hidden="true">{r.passed ? '✓' : '✕'}</span>
+          <span className="visually-hidden">{t(r.passed ? 'card.checkPassed' : 'card.checkFailed')}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export interface ReviewBlocksProps {
+  sessionId: string;
+  approvalId: string;
+  payload: ReviewPayload;
+  onOpen?: OpenTarget | undefined;
+}
+
+/**
+ * Dòng tóm tắt + nút xem chi tiết, theo đúng thứ tự `show` của bước (plan, diff, checks). `headSha` null = chưa có
+ * workspace → không có diff để xem (`session.diff` trả `not_found`), bỏ khối diff.
+ */
+export function ReviewBlocks({ sessionId, approvalId, payload, onOpen }: ReviewBlocksProps) {
+  const { t } = useTranslation('f09');
+  const has = (b: 'plan' | 'diff' | 'checks') => payload.show.includes(b) && (b !== 'diff' || payload.headSha !== null);
+  return (
+    <>
+      {(has('diff') || has('checks')) && (
+        <p className="ap-line">
+          {has('diff') && <DiffSummary sessionId={sessionId} approvalId={approvalId} />}
+          {has('diff') && has('checks') && <span aria-hidden="true"> · </span>}
+          {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} />}
+        </p>
+      )}
+      {payload.scopeDrift && <JevLine p={payload.scopeDrift.probability} />}
+      {payload.baseStatus && <BaseLine base={payload.baseStatus} />}
+      {onOpen && (has('plan') || has('diff') || has('checks')) && (
+        <p className="ap-actions">
+          {has('plan') && (
+            <button type="button" onClick={() => onOpen({ kind: 'plan' })}>
+              {t('card.viewPlan')}
+            </button>
+          )}
+          {has('diff') && (
+            <button type="button" onClick={() => onOpen({ kind: 'diff' })}>
+              {t('card.viewDiff')}
+            </button>
+          )}
+          {has('checks') && (
+            <button type="button" onClick={() => onOpen({ kind: 'checks' })}>
+              {t('card.viewChecks')}
+            </button>
+          )}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** R10: một dòng gợi ý, không chặn, không chọn sẵn; `0.3 < p < 0.7` không hiện. */
+export function JevLine({ p }: { p: number }) {
+  const { t } = useTranslation('f09');
+  const v = scopeVerdict(p);
+  if (v === null) return null;
+  const text = t(v === 'drift' ? 'card.jevDrift' : 'card.jevInScope', { p: p.toFixed(2) });
+  return (
+    <p className={`ap-line ap-jev ap-jev-${v}`}>
+      {t('card.jev')}{' '}
+      {v === 'drift' && <span aria-hidden="true">⚠ </span>}
+      {text}
+    </p>
+  );
+}
+
+/** R13: "Base đã tiến N commit · xung đột: a.ts, b.ts … và K file khác". */
+export function BaseLine({ base }: { base: BaseStatus }) {
+  const { t } = useTranslation('f09');
+  const { shown, more } = baseConflicts(base);
+  const files = [...shown, ...(more > 0 ? [t('card.moreFiles', { count: more })] : [])].join(', ');
+  return (
+    <p className="ap-line ap-base">
+      {t('card.base', { count: base.aheadBy })}
+      {shown.length > 0 && ` · ${t('card.conflicts', { files })}`}
+    </p>
+  );
+}
+
+/** F08 R10: mỗi vi phạm một dòng; dòng có file mở diff của file đó; quy tắc heuristic gắn nhãn "có thể sai" (02 §8.2). */
+export function PolicyTable({ violations, onOpen }: { violations: readonly PolicyViolation[]; onOpen?: OpenTarget | undefined }) {
+  const { t } = useTranslation('f09');
+  return (
+    <table className="ap-policy">
+      <caption>{t('policy.caption')}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{t('policy.rule')}</th>
+          <th scope="col">{t('policy.file')}</th>
+          <th scope="col">{t('policy.detail')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {violations.map((v, i) => (
+          <tr key={`${v.rule}:${v.file ?? ''}:${i}`}>
+            <td>
+              <code>{v.rule}</code>
+              {(v.heuristic || HEURISTIC_POLICY_RULES.includes(v.rule)) && <span className="ap-heuristic"> ({t('policy.heuristic')})</span>}
+            </td>
+            <td>
+              {v.file === null ? (
+                '—'
+              ) : onOpen ? (
+                <button type="button" className="ap-link" aria-label={t('policy.openDiff', { file: v.file })} onClick={() => onOpen({ kind: 'diff', file: v.file ?? undefined })}>
+                  {v.file}
+                </button>
+              ) : (
+                <code>{v.file}</code>
+              )}
+            </td>
+            <td>{v.detail}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

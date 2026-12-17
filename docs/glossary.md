@@ -48,6 +48,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | request (ô yêu cầu) | yêu cầu | 依頼内容 | Ô nhập của Session mới (F02) |
 | transcript | hội thoại | 会話 | Tab "Hội thoại" (F03) |
 | approval | duyệt | 承認 | F09 (Phase 2) |
+| policy violation | vi phạm policy | ポリシー違反 | Bảng trên thẻ duyệt (F08 R10); quy tắc heuristic ghi "có thể sai" / 誤検知の可能性 |
 | input (chờ nhập) | nhập liệu | 入力 | F09 (Phase 2) |
 | memory | Memory | メモリ | F15 (phase sau) |
 | audit | Audit | 監査 | F13 (phase sau) |
@@ -132,6 +133,11 @@ Trạng thái bước ở dải bước (F03 R2; `StepViewState`), kèm ký hi�
 | Copy branch name | Sao chép tên branch | ブランチ名をコピー |
 | Send | Gửi | 送信 |
 | Export diagnostic bundle | Xuất gói chẩn đoán | 診断パッケージをエクスポート |
+| Approve (thẻ duyệt, F09) | Duyệt | 承認 |
+| Request changes | Yêu cầu sửa | 修正を依頼 |
+| Reject | Từ chối | 却下 |
+| Override (vi phạm policy) | Override | オーバーライド |
+| Comment (ô nhận xét) | Nhận xét | コメント |
 
 ## 5. Settings (F12 R13)
 
