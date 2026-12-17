@@ -35,7 +35,7 @@ type InfoDiff = NonNullable<TrustInfo['diff']>;
  * Mỗi file chỉ hỏi git một lần. Git không trả được commit (repo nông, lịch sử bị cắt) → dùng chính commit cấu hình,
  * tác giả rỗng, để màn tin cậy lại vẫn hiện diff (contract bắt buộc có `lastCommit`).
  */
-export async function trustInfoDiff(git: ConfigGitPort, root: string, configSha: string, diff: TrustDiff): Promise<InfoDiff> {
+export async function trustInfoDiff(git: Pick<ConfigGitPort, 'lastCommit'>, root: string, configSha: string, diff: TrustDiff): Promise<InfoDiff> {
   const cache = new Map<string, Promise<TrustLastCommit>>();
   const lastOf = (file: string): Promise<TrustLastCommit> => {
     let p = cache.get(file);

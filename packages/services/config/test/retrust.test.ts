@@ -26,8 +26,7 @@ describe('service-config — tin cậy lại (F12 R2b, INV-21; T-12-15)', () => 
 
   it('trustInfoDiff: mỗi file hỏi git một lần; git lỗi → commit cấu hình, tác giả rỗng', async () => {
     const calls: string[] = [];
-    const git: ConfigGitPort = {
-      read: async () => null,
+    const git: Pick<ConfigGitPort, 'lastCommit'> = {
       lastCommit: async (_r, _s, file) => {
         calls.push(file);
         if (file.endsWith('guards.yaml')) throw new Error('shallow');
