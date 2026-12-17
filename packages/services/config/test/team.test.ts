@@ -111,6 +111,10 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
       .toEqual(['decisions.mode', 'readScope', 'allowUnscopedProviders']);
     expect(settingsConflicts({ ...s, readScope: null }, { minReadScope: 'worktree' })).toEqual([]);
     expect(settingsConflicts(s, {})).toEqual([]);
+    const agents = { roles: { implementer: { chain: [{ provider: 'codex', model: 'm' }] }, reviewer: { chain: [{ provider: 'claude', model: 'm' }] } } };
+    expect(settingsConflicts({ ...s, agents }, { providers: ['claude'] })).toEqual(['agents.roles.implementer']);
+    expect(settingsConflicts({ ...s, agents }, { providers: [] })).toEqual(['agents.roles.implementer', 'agents.roles.reviewer']);
+    expect(settingsConflicts({ ...s, agents }, {})).toEqual([]);
   });
 });
 

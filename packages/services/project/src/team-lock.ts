@@ -15,7 +15,7 @@ export interface TeamLock {
 }
 
 /** Ràng buộc chặt nhất mà `project.update` kiểm được: dùng khi không đọc được file nhóm (không nới cái mình không hiểu). */
-const STRICTEST: TeamRestrict = { decisions: 'deny', minReadScope: 'worktree', allowUnscopedProviders: false };
+const STRICTEST: TeamRestrict = { decisions: 'deny', providers: [], minReadScope: 'worktree', allowUnscopedProviders: false };
 
 /** Đọc ràng buộc ở bản nhóm + commit cấu hình. Lỗi git hay file không đọc được → `unreadable` (02 §3.9b). */
 export async function readTeamLock(config: ConfigGitPort, row: ProjectRow): Promise<TeamLock> {
@@ -33,9 +33,10 @@ export async function readTeamLock(config: ConfigGitPort, row: ProjectRow): Prom
   }
 }
 
-type Lockable = Pick<ProjectSettingsV2, 'decisions' | 'readScope' | 'allowUnscopedProviders'>;
+type Lockable = Pick<ProjectSettingsV2, 'decisions' | 'readScope' | 'allowUnscopedProviders' | 'agents'>;
 
 function valueOf(s: Lockable, key: string): unknown {
+  if (key.startsWith('agents.roles.')) return JSON.stringify(s.agents.roles[key.slice('agents.roles.'.length) as keyof typeof s.agents.roles] ?? null);
   if (key === 'decisions.mode') return s.decisions.mode;
   if (key === 'readScope') return s.readScope;
   return s.allowUnscopedProviders;

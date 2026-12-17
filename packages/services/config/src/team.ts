@@ -118,12 +118,23 @@ export function configHealthOf(read: TeamConstraintsRead): ConfigHealth {
 }
 
 /** Cài đặt project đang vi phạm ràng buộc (để khoá / từ chối giá trị mâu thuẫn, F12 R2c). Trả các khoá cài đặt bị ràng buộc. */
-export function settingsConflicts(settings: Pick<ProjectSettingsV2, 'decisions' | 'readScope' | 'allowUnscopedProviders'>, restrict: TeamRestrict): string[] {
+export function settingsConflicts(
+  settings: Pick<ProjectSettingsV2, 'decisions' | 'readScope' | 'allowUnscopedProviders'> & Partial<Pick<ProjectSettingsV2, 'agents'>>,
+  restrict: TeamRestrict,
+): string[] {
   const out: string[] = [];
   if (restrict.decisions === 'deny' && settings.decisions.mode === 'on') out.push('decisions.mode');
   // `readScope: null` = theo app: không phải giá trị project đặt; ràng buộc áp lúc resolve agent (02 §7.2).
   if (restrict.minReadScope === 'worktree' && settings.readScope === 'unrestricted') out.push('readScope');
   if (restrict.allowUnscopedProviders === false && settings.allowUnscopedProviders === true) out.push('allowUnscopedProviders');
+  // Chọn provider (R2c): ghi đè chuỗi của một vai trò có mục ngoài `restrict.providers` → khoá vai trò đó (`agents.roles.<vai trò>`).
+  // `agents.resolve` vẫn loại mục ngoài danh sách lúc chạy (AC-12-28, `team_restricted`) cho giá trị có từ trước.
+  const allowed = restrict.providers;
+  if (allowed) {
+    for (const [role, a] of Object.entries(settings.agents?.roles ?? {})) {
+      if (a?.chain.some((ref) => !allowed.includes(ref.provider))) out.push(`agents.roles.${role}`);
+    }
+  }
   return out;
 }
 

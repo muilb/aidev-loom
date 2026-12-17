@@ -108,6 +108,24 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'feature', lastFetchAt: null, settings: loosen });
   });
 
+  it('R2c chọn provider: restrict.providers [claude] → ghi đè chuỗi có codex bị từ chối theo vai trò; claude / bỏ ghi đè được', async () => {
+    const { config, project } = await setup();
+    config.docs.set('origin/main', yaml({ providers: ['claude'] }));
+    const codex = { chain: [{ provider: 'claude', model: 'opus' }, { provider: 'codex', model: 'gpt-5' }] };
+    const err = await env.callError('project.update', { projectId: project.id, settings: { agents: { roles: { implementer: codex } } } });
+    expect(err).toMatchObject({ code: 'invalid_input', reason: 'team_restricted', fieldErrors: { 'settings.agents.roles.implementer': 'team_restricted' } });
+    expect(await settingsOf()).toMatchObject({ agents: { roles: {} } });
+
+    const claude = { chain: [{ provider: 'claude', model: 'opus' }] };
+    await env.call('project.update', { projectId: project.id, settings: { agents: { roles: { reviewer: claude } } } });
+    // Không đọc được file nhóm → không đổi được chuỗi nào (không biết provider nào được phép); bỏ ghi đè vẫn được.
+    config.docs.set('origin/main', yaml({}, 'aidev/project@2'));
+    expect((await env.callError('project.update', { projectId: project.id, settings: { agents: { roles: { planner: claude } } } })).fieldErrors)
+      .toEqual({ 'settings.agents.roles.planner': 'team_config_invalid' });
+    await env.call('project.update', { projectId: project.id, settings: { agents: { roles: { reviewer: null } }, namespace: 'mai' } });
+    expect(await settingsOf()).toMatchObject({ namespace: 'mai', agents: { roles: {} } });
+  });
+
   it('ràng buộc chỉ ở commit cấu hình (local siết thêm) cũng khoá; không có file → không khoá', async () => {
     const { config, project } = await setup();
     config.docs.set('main', { sha: 'c'.repeat(40), present: true, data: { schema: 'aidev/project@1', restrict: { decisions: 'deny' } } });
