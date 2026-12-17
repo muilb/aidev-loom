@@ -85,7 +85,12 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
       }
       onDone(session, a);
     },
-    onError: (err) => setError(toApiError(err)),
+    onError: (err) => {
+      const e = toApiError(err);
+      setError(e);
+      // Project cần tin cậy lại: badge ⚠ của cây chưa biết (không có topic mang `health`, F01 Q3) → đọc lại cây.
+      if (e.code === 'trust_required') void qc.invalidateQueries({ queryKey: ['session.tree'] });
+    },
   });
   return { create: mutation.mutate, pending: mutation.isPending, error };
 }
