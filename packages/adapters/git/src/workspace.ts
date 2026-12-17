@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { AbortSignalLike, GitWorkspacePort, ProcessResult, PushCheckedRequest, Workspace, WorktreeAddRequest } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { branchName } from './branch.ts';
+import { createBaseResolver } from './fetch.ts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 
@@ -16,12 +17,14 @@ export interface GitWorkspaceOptions {
   /** Event `repo_lock_wait` (chờ khoá > 60 s). */
   onLockWait?: (repoKey: string, waitedMs: number) => void;
   onLockRetry?: (attempt: number) => void;
+  /** Đồng hồ (ms) cho `fetchedAt` và cửa sổ gộp fetch 60 s; mặc định `Date.now`. */
+  now?: () => number;
 }
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** Phần của `GitWorkspacePort` (F10) đã cài; thêm dần theo T-10-02 … T-10-06. */
-export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName'> {
+export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName' | 'resolveBase'> {
   /** Khoá mutex của repo chứa `dir` (đường dẫn chuẩn của `.git` chung, chữ thường). */
   repoKey(dir: string): Promise<string>;
 }
@@ -43,6 +46,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
   /** Một lệnh ghi: thử lại riêng lệnh đó khi gặp `.lock` của process ngoài (không lặp lại cả nhóm). */
   const write = (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> =>
     withLockRetry(() => git.run(cwd, args, opts), delays, opts.signal, o.onLockRetry);
+  const bases = createBaseResolver({ git, repoKey, locked, write, now: o.now ?? Date.now });
 
   return {
     repoKey,
@@ -83,6 +87,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     cleanTree: (req) => cleanTree(git, req),
     headSha: (worktree) => git.out(worktree, ['rev-parse', 'HEAD']),
     branchName: (req) => branchName(git, req),
+    resolveBase: (req) => bases.resolveBase(req),
   };
 }
 
