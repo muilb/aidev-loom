@@ -66,9 +66,11 @@ export interface FakeGhConfig {
   labels?: string[];
   login?: string;
   fail?: boolean;
+  /** `pr create` báo PR đã có (exit 1). */
+  exists?: boolean;
   url?: string;
-  /** Kết quả `pr list --json headRefName,state,isCrossRepository`. */
-  prs?: { headRefName: string; state: string; isCrossRepository?: boolean }[];
+  /** Kết quả `pr list --json …` (lọc theo `--head=` và `--state open` nếu có). */
+  prs?: { headRefName: string; state: string; isCrossRepository?: boolean; url?: string }[];
   /** `pr list` trả exit 1. */
   listFail?: boolean;
 }
