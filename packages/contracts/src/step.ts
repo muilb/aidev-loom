@@ -45,10 +45,22 @@ export type Finding = z.infer<typeof FindingSchema>;
 /**
  * Kết quả `StepType.run` (02 §4). Bước fail luôn kèm `findings` (có thể rỗng); `message` là chi tiết cho người xem
  * (phần thêm của kernel, không phải event miền).
+ *
+ * `coveredSources`: nguồn finding mà lần chạy này đã chạy hết (02 §10.3 "chỉ xét khi bước chạy đủ phạm vi"). Có →
+ * finding cũ của bước chỉ được đánh `resolved` khi nguồn của nó nằm trong danh sách; ví dụ bước `check` `[lint, test]`
+ * dừng sớm vì `lint` fail (F08 R2) báo `['check:lint']` để finding `check:test` cũ giữ nguyên. Vắng = mọi nguồn của
+ * bước đã chạy hết. Mảng rỗng = không nguồn nào (không đánh `resolved` finding nào).
  */
 export type StepResult<O = unknown> =
-  | { status: 'passed'; output: O; findings?: readonly Finding[] }
-  | { status: 'failed'; reason: StepRunReason; findings: readonly Finding[]; message?: string; output?: Partial<O> }
+  | { status: 'passed'; output: O; findings?: readonly Finding[]; coveredSources?: readonly FindingSource[] }
+  | {
+    status: 'failed';
+    reason: StepRunReason;
+    findings: readonly Finding[];
+    coveredSources?: readonly FindingSource[];
+    message?: string;
+    output?: Partial<O>;
+  }
   | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 export type StepWaiting = Extract<StepResult<never>, { status: 'waiting' }>;
 

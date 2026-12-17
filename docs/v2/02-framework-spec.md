@@ -622,6 +622,7 @@ Quy tắc chuyển (`service-review` tính sau mỗi step run `check` / `review`
   - nếu đang `resolved` hoặc `marked_resolved` → `reopened`.
 - Finding `open`/`reopened`/`marked_resolved` **cùng nguồn** mà lần chạy này **không** báo lại → `resolved`, ghi `resolved_in_run` và `resolved_by` = `check` | `reviewer`.
   - Chỉ xét khi bước chạy đủ phạm vi: check đã chạy hết, review không lỗi. Bước bị huỷ hoặc lỗi môi trường → không đổi gì.
+  - Bước chạy một phần nguồn (check dừng sớm, F08 R2) báo `StepResult.coveredSources` = nguồn đã chạy hết; chỉ finding có nguồn trong danh sách mới được xét. Vắng = mọi nguồn của bước.
 - Jev `review.finding_resolved` (F14) chỉ chuyển `open`/`reopened` → `marked_resolved`. Đây là trạng thái **tạm**: vòng review sau mới chốt thành `resolved` hoặc `reopened`.
 - `dismissed` chỉ đến từ command của người (`finding.dismiss`, INV-10). Finding `dismissed` bị loại khỏi feedback và khỏi ngưỡng verdict của bước sau, nhưng vẫn hiện (gạch) trong UI và audit.
 
