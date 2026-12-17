@@ -28,7 +28,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
     schema: { scope: { type: enum, values: [smoke, full] } }
 ```
 - R1. Vào bước: tạo `approvals(pending)`, session `waiting(approval|input)`, **nhả slot** (INV-05), gửi thông báo OS (nếu bật; mặc định **bật** cho approval và input của workflow, chat không gửi — F04 R2b).
-- R2. Quyết định `approval`: `approve` → bước `passed`; `request_changes(comment)` → goto `on_changes` với comment là feedback (đếm vào `max_attempts` của bước đó, mặc định 3); `reject(comment)` → session `failed: approval_rejected`.
+- R2. Quyết định `approval`: `approve` → bước `passed`; `request_changes(comment)` → goto `on_changes` với comment là feedback (đếm vào `max_attempts` của bước đó, mặc định 3: yêu cầu sửa được 3 lần, lần thứ 4 hết lượt → xử lý như `stop`); `reject(comment)` → session `failed: approval_rejected`.
 - R3. `input`: form sinh từ `schema`; submit → `output = giá trị`, dùng được qua `{{steps.ask.output.scope}}`.
 - R4. Chỉ command `approval.decide` / `input.submit` từ UI làm thay đổi (INV-10). Không có API nào khác, không có cờ "tự duyệt" bật được trong lúc session chạy.
 - R5. Bỏ qua bước approval chỉ qua `when` (giá trị tham số lúc **tạo** session, nằm trong snapshot).

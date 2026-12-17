@@ -35,7 +35,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
 - R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
 - R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
-- R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang.
+- R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang, mới nhất trên cùng (Owner chốt 2026-12-17): trang đầu là các event mới nhất, "Tải thêm" lấy event cũ hơn, event realtime chèn lên đầu.
 - R8. **Huỷ** (`session.cancel`): xác nhận một lần — "Huỷ session này? Tiến trình đang chạy sẽ dừng, session không chạy tiếp được."; sau khi bấm, nút chuyển "Đang huỷ…" tới khi state cuối `cancelled` (≤ 10 s, NFR-05). Khác "Dừng lượt" của chat (`cancelTurn`, F04 R5) và "Tạm dừng" (R1); thuật ngữ theo `docs/glossary.md` (VI "Huỷ", JA "キャンセル").
 - R9. **Đổi qua session khác chỉ đổi thứ đang xem.**
   - Session cũ **vẫn chạy** trong engine (process riêng, 01 §2): không dừng, không tạm dừng, không mất tiến độ. Cây session (F01) và thanh trạng thái (F16) vẫn cập nhật trạng thái của nó; cần người thì vẫn vào hàng Cần bạn và có thông báo OS.
@@ -53,7 +53,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - commit `head_before → head_after`, nút "Diff vòng này";
   - kết quả: số finding mới / đã xử lý / còn mở / bị bỏ qua.
 
-  Bộ đếm `max_attempts` còn lại của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`).
+  Số lần goto đã dùng trên `max_attempts` của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`: đã quay lại 2 lần, còn 1).
 - R13. **Tab Kiểm tra › Findings**: bảng finding của session (không phải từng lần chạy).
   - Cột: mức độ, file:line, nguồn, trạng thái (`open` / `reopened` / `marked_resolved (Jev 0.91)` / `resolved` / `dismissed` / `merged`), vòng thấy đầu tiên và vòng thấy cuối.
   - Lọc theo trạng thái. Bấm vào → lịch sử các lần xuất hiện.
@@ -84,7 +84,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
 
 ## 6. Dữ liệu và API
-- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor})`.
+- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor, order: asc | desc})`.
 - Command `session.pause / cancel / resume({fromStepId?, note?, budget?}) / fork / rename`.
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
@@ -101,7 +101,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-08: Markdown chứa `<script>` / `javascript:` được hiển thị dạng text, không thực thi.
 - AC-03-09: Bước `decide` đã xong → thẻ quyết định hiển thị đúng xác suất, ngưỡng, nguồn như bản ghi `decisions` (cùng giá trị, không tính lại ở UI).
 - AC-03-10: Session qua 3 vòng review → sửa → hiển thị 3 khối vòng, mỗi khối có lý do mở vòng, findings đã đưa cho agent (khớp `step_run_feedback`) và diff `head_before..head_after` đúng.
-- AC-03-11: Crash engine giữa vòng 2, resume → bộ đếm hiện `code ↺ 2/3` (không quay về 0/3).
+- AC-03-11: Crash engine giữa vòng 3 (sau 2 lần goto), resume → bộ đếm hiện `code ↺ 2/3` (không quay về 0/3).
 - AC-03-12: Bấm "Bỏ qua" một finding mà để trống lý do → không lưu được; có lý do → finding `dismissed`, hiện gạch, không có nút mở lại, và không nằm trong findings đưa cho agent ở vòng sau (khớp `step_run_feedback`).
 - AC-03-13: Lượt agent được đưa 3 mục memory (2 engine, 1 Jev) và agent tự đọc thêm 1 mục → dòng "Memory: 3 mục (2 engine, 1 Jev)"; danh sách có điểm + lý do khớp bản ghi `memory_usage`; mục tự đọc có dấu riêng.
 - AC-03-14: Session đã push branch và có PR → header hiện đúng `aidev/<user>/<seq>-<slug>` (bấm chép đúng chuỗi) và link PR; session `queued` vì hết slot → chip `◌ queued` kèm "Chờ slot (2/2 đang chạy)".

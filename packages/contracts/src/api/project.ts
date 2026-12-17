@@ -6,6 +6,7 @@ import { GuardTestInputSchema, GuardTestOutputSchema, ProjectConfigOutputSchema,
 import { ProjectHealthSchema } from './session-views.ts';
 import { CheckDefViewSchema, CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
+import { AidevBranchSchema, BranchUserSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -117,6 +118,72 @@ export const ProjectSelfTestChecksOutputSchema = z.strictObject({
   results: z.array(CheckRunResultSchema).max(CHECK_LIMITS.maxChecks),
 });
 
+// ───────────────────────── Dọn dẹp (F10 R9, F12 R3d; Q-F10-2 Owner chốt 2026-12-17) ─────────────────────────
+
+/** Giới hạn của API dọn dẹp: số ngày, số mục một lần trả / xoá. */
+export const CLEANUP_LIMITS = { maxDays: 3650, maxItems: 500, maxDeleteBranches: 200 } as const;
+
+/**
+ * `project.cleanupWorktrees` (R9): worktree của session đã kết thúc quá `olderThanDays` ngày. `dryRun: true` chỉ liệt
+ * kê (UI hỏi xác nhận), `false` → `worktree remove` trong khoá repo; không bao giờ xoá branch đã push.
+ */
+export const ProjectCleanupWorktreesInputSchema = z.strictObject({
+  projectId: IdSchema,
+  olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays),
+  dryRun: z.boolean(),
+});
+export const CleanupWorktreeItemSchema = z.strictObject({
+  sessionId: IdSchema,
+  path: PathSchema,
+  branch: AidevBranchSchema,
+  endedAt: TimestampSchema,
+  /** Dung lượng đo được lúc liệt kê; null = không đo được (thư mục đã mất). */
+  sizeBytes: count.nullable(),
+  /** `dryRun` → luôn false; ngược lại true khi đã gỡ, false kèm `error` khi gỡ lỗi. */
+  removed: z.boolean(),
+  error: z.string().max(2000).optional(),
+});
+export const ProjectCleanupWorktreesOutputSchema = z.strictObject({
+  dryRun: z.boolean(),
+  /** Tối đa 500 mục (cũ nhất trước); lần `dryRun: false` chỉ gỡ đúng các mục trả về, phần còn lại chờ lần sau. */
+  items: z.array(CleanupWorktreeItemSchema).max(CLEANUP_LIMITS.maxItems),
+  /** Còn worktree đủ điều kiện ngoài `items` (cắt ở 500). */
+  truncated: z.boolean(),
+});
+
+/**
+ * `project.remoteBranches` (R9): chỉ `aidev/<user>/*` của chính dev, kèm trạng thái PR (qua `gh`) và session nếu biết.
+ * Handler lọc theo `AIDEV_BRANCH_RE`: branch lạ trong namespace (vd `aidev/<user>/wip`) không hiện, không xoá qua app.
+ */
+export const RemoteBranchViewSchema = z.strictObject({
+  branch: AidevBranchSchema,
+  sha: CommitShaSchema,
+  pr: z.enum(REMOTE_BRANCH_PR_STATES),
+  sessionId: IdSchema.nullable(),
+  /** Session đã kết thúc lúc nào; null = chưa kết thúc hoặc không biết session. */
+  sessionEndedAt: TimestampSchema.nullable(),
+});
+export const ProjectRemoteBranchesOutputSchema = z.strictObject({
+  /** Namespace của dev (F10 R1). */
+  user: BranchUserSchema,
+  items: z.array(RemoteBranchViewSchema).max(CLEANUP_LIMITS.maxItems),
+  /** Còn branch ngoài `items` (cắt ở 500). */
+  truncated: z.boolean(),
+});
+
+/**
+ * `project.deleteRemoteBranches` (R9): branch ngoài `aidev/<user>/` → `namespace_violation`, không xoá gì. Engine kiểm lại,
+ * không tin UI: branch có PR đang mở hoặc thuộc session chưa kết thúc vào `failed`, không xoá.
+ */
+export const ProjectDeleteRemoteBranchesInputSchema = z.strictObject({
+  projectId: IdSchema,
+  branches: z.array(AidevBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
+});
+export const ProjectDeleteRemoteBranchesOutputSchema = z.strictObject({
+  deleted: z.array(AidevBranchSchema).max(CLEANUP_LIMITS.maxDeleteBranches),
+  failed: z.array(z.strictObject({ branch: AidevBranchSchema, error: z.string().max(2000) })).max(CLEANUP_LIMITS.maxDeleteBranches),
+});
+
 export const projectCommands = {
   'project.register': endpoint(ProjectRegisterInputSchema, ProjectRegisterOutputSchema),
   'project.update': endpoint(ProjectUpdateInputSchema, ProjectOutputSchema),
@@ -124,6 +191,8 @@ export const projectCommands = {
   'project.trust': endpoint(ProjectTrustInputSchema, ProjectOutputSchema),
   'project.fetch': endpoint(ProjectRefSchema, ProjectOutputSchema),
   'project.selfTestChecks': endpoint(ProjectSelfTestChecksInputSchema, ProjectSelfTestChecksOutputSchema),
+  'project.cleanupWorktrees': endpoint(ProjectCleanupWorktreesInputSchema, ProjectCleanupWorktreesOutputSchema),
+  'project.deleteRemoteBranches': endpoint(ProjectDeleteRemoteBranchesInputSchema, ProjectDeleteRemoteBranchesOutputSchema),
   /** F12 R17 "Thử guard" (Q3 của plan F12): chạy lệnh guard của người dùng nên là command; không ghi event. */
   'guard.test': endpoint(GuardTestInputSchema, GuardTestOutputSchema),
 } as const;
@@ -138,6 +207,8 @@ export const projectQueries = {
   /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */
   'project.trustInfo': endpoint(ProjectRefSchema, TrustInfoSchema),
   'project.checks': endpoint(ProjectRefSchema, ProjectChecksOutputSchema),
+  /** F10 R9: đọc remote qua `ls-remote` và `gh` — chỉ gọi khi mở mục "Dọn branch trên remote". */
+  'project.remoteBranches': endpoint(ProjectRefSchema, ProjectRemoteBranchesOutputSchema),
   /** Cấu hình `.aidev/` đã hợp với bản nhóm (Q3 của plan F12): tab Ràng buộc nhóm, Bảo mật, Agent. */
   'project.config': endpoint(ProjectRefSchema, ProjectConfigOutputSchema),
 } as const;

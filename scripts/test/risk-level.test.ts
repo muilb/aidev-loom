@@ -43,6 +43,19 @@ describe('risk-level — 03 §11.2', () => {
     }
   });
 
+  it('policy: mã và cấu hình policy là mức 2; tài liệu có chữ policy trong đường dẫn dưới docs/ thì không', () => {
+    for (const p of ['packages/steps/policy/src/a.ts', 'packages/steps/src/policy.ts', '.aidev/policy.yaml', 'apps/ui/src/Policies/Tab.tsx', 'POLICY.md']) {
+      expect(classifyPath(p, 'M'), p).toMatchObject({ level: 2, rule: 'policy' });
+    }
+    for (const p of ['docs/v2/features/F08-checks-policy/tasks.md', 'docs/plans/policy-notes.md']) {
+      expect(classifyPath(p, 'M'), p).toMatchObject({ level: 0, rule: 'docs' });
+    }
+    // Spec lõi vẫn mức 2 dù nằm dưới docs/.
+    expect(classifyPath('docs/v2/02-framework-spec.md', 'M').level).toBe(2);
+    const files = [f('packages/adapters/git/src/clean.ts'), f('docs/v2/features/F08-checks-policy/tasks.md')];
+    expect(riskLevel({ files, title: T }).level).toBe(1);
+  });
+
   it('ADR-013 §5: package dịch vụ là mức 2, riêng services/views là mức 1', () => {
     for (const p of [
       'packages/services/settings/src/a.ts', 'packages/services/project/src/a.ts', 'packages/services/agents/package.json',
