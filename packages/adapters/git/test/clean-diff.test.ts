@@ -277,10 +277,10 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
   it('worktree sparse (cone lưu lúc tạo): file ngoài cone không có trên đĩa → vẫn làm sạch; thiếu `sparse` → từ chối', async () => {
     const root = tmp('clean sparse ');
     const repo = path.join(root, 'repo');
-    await initRepo(git, repo, { 'a.ts': 'a', 'trong/x.ts': 'x', 'ngoài/y.ts': 'y', 'cha/con/z.ts': 'z', 'cha/w.ts': 'w' });
+    await initRepo(git, repo, { 'a.ts': 'a', 'trong/x.ts': 'x', 'ngoài/y.ts': 'y', 'cha/nhanh/z.ts': 'z', 'cha/w.ts': 'w' });
     const base = await git.out(repo, ['rev-parse', 'HEAD']);
     const wt = path.join(root, 'wt sparse');
-    const sparse = ['trong', 'cha/con'];
+    const sparse = ['trong', 'cha/nhanh'];
     const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: 'aidev/s6/sparse-clean', startSha: base, sparse });
     expect(fs.existsSync(path.join(wt, 'ngoài', 'y.ts'))).toBe(false);
     write(wt, { 'x.tmp': 'x' });
