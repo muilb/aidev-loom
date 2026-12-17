@@ -13,6 +13,8 @@ export type ShellInspection =
       paths: string[];
       /** Đích redirect `>` / `>>`. */
       writes: string[];
+      /** Đường dẫn của lệnh đọc đệ quy (`grep -r`, `tar`, `rg`, `-Recurse`): lõi kiểm như Grep. */
+      searches: string[];
       /** Có code inline (`node -e`, `python -c`…) đọc file / gọi process. */
       inlineRead: boolean;
       /** Code inline nhắc tới mục nhạy cảm built-in (`.ssh`, `.env`…). */
@@ -42,8 +44,9 @@ export function createShellInspector(o: ShellInspectorOptions = {}): ShellInspec
       const first = st.opaque[0];
       if (first !== undefined) return { unparsable: true, reason: first };
       return {
-        paths: st.paths.filter((t) => !t.write).map(resolved),
+        paths: st.paths.filter((t) => !t.write && !t.search).map(resolved),
         writes: st.paths.filter((t) => t.write).map(resolved),
+        searches: st.paths.filter((t) => t.search).map(resolved),
         inlineRead: st.inline.some((i) => inlineReadsFiles(i.code)),
         inlineSensitive: st.inline.some((i) => inlineMentionsSensitive(i.code)),
       };

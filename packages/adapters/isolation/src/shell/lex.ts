@@ -4,7 +4,11 @@
  * (kèm chiều đọc / ghi), `$(…)` / backtick trả riêng để xét đệ quy.
  */
 
-export type Dialect = 'bash' | 'powershell';
+/** Dấu thay `$` trong chuỗi nháy đơn (không mở biến); đổi lại thành `$` khi trả đường dẫn. */
+export const LITERAL_DOLLAR = '\u0001';
+
+/** `cmd`: chuỗi lệnh của `cmd /c` — không có chú thích `#`, `^` là escape, nháy đơn không phải quote. */
+export type Dialect = 'bash' | 'powershell' | 'cmd';
 
 export interface Redirect {
   target: string;
@@ -44,6 +48,24 @@ function readQuoted(src: string, i: number, q: string, esc: boolean): [string, n
     j++;
   }
   return [out, j];
+}
+
+/** Vị trí `'` đóng của `$'…'` (bỏ qua `\'`). */
+function ansiEnd(src: string, from: number): number {
+  let j = from;
+  while (j < src.length && src[j] !== "'") j += src[j] === '\\' ? 2 : 1;
+  return Math.min(j, src.length);
+}
+
+const ANSI_SIMPLE: Record<string, string> = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
+
+/** Giải escape của `$'…'` (bash): `\xHH`, `\NNN` (bát phân), `\uHHHH`, `\UHHHHHHHH`, `\n`… */
+function ansiC(s: string): string {
+  return s.replace(/\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)/g, (_m, g: string) => {
+    if (/^[xuU]/.test(g)) return String.fromCodePoint(parseInt(g.slice(1), 16));
+    if (/^[0-7]/.test(g)) return String.fromCodePoint(parseInt(g, 8));
+    return ANSI_SIMPLE[g] ?? `\\${g}`;
+  });
 }
 
 function matchParen(src: string, open: number): number {
@@ -104,16 +126,24 @@ class Lexer {
   }
 }
 
-/** `>` / `<`: bỏ số fd đứng trước (`2>`), nuốt `>>` `>&`; `2>&1` không có đích. Trả chỉ số đã đọc tới. */
+/**
+ * `>` / `<`: bỏ số fd đứng trước (`2>`), nuốt `>>` `>&` `>|`; `2>&1` / `>&2` không có đích. Chữ số ngay sau `>` mà không
+ * có `&` (`>2/x`) là đích ghi. Trả chỉ số đã đọc tới.
+ */
 function redirect(lx: Lexer, src: string, i: number): number {
   const write = src[i] === '>';
-  if (/^\d$/.test(lx.word) || lx.word === '&') {
+  if (/^\d$/.test(lx.word) || lx.word === '&' || lx.word === '*') {
     lx.word = '';
     lx.inWord = false;
   }
   lx.endWord();
-  while (src[i + 1] === '>' || src[i + 1] === '&') i++;
-  if (/\d/.test(src[i + 1] ?? '')) return i + 1; // 2>&1
+  let amp = false;
+  while (src[i + 1] === '>' || src[i + 1] === '&' || src[i + 1] === '|') {
+    if (src[i + 1] === '&') amp = true;
+    i++;
+  }
+  const fd = /^(\d+|-)(?=$|[\s;&|)])/.exec(src.slice(i + 1));
+  if (amp && fd) return i + fd[0].length; // 2>&1, >&2, >&-
   lx.redirectNext = write ? 'write' : 'read';
   return i;
 }
@@ -124,21 +154,29 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
   const lx = new Lexer();
   for (let i = 0; i < src.length; i++) {
     const c = src[i] ?? '';
-    if (c === "'" || c === '"') {
-      const [s, e] = readQuoted(src, i, c, esc);
-      lx.add(c === '"' ? pullSubstitutions(s, esc, lx.substitutions) : s);
+    if (c === '$' && src[i + 1] === "'" && esc) {
+      // `$'…'` của bash: giải escape (`\x7e` = `~`) để được giá trị tĩnh.
+      const e = ansiEnd(src, i + 2);
+      lx.add(ansiC(src.slice(i + 2, e)).replaceAll('$', LITERAL_DOLLAR));
       i = e;
-    } else if ((c === '\\' && esc) || (c === '`' && !esc)) {
+    } else if (c === '"' || (c === "'" && dialect !== 'cmd')) {
+      const [s, e] = readQuoted(src, i, c, esc);
+      lx.add(c === '"' ? pullSubstitutions(s, esc, lx.substitutions) : s.replaceAll('$', LITERAL_DOLLAR));
+      i = e;
+    } else if ((c === '\\' && esc) || (c === '`' && dialect === 'powershell') || (c === '^' && dialect === 'cmd')) {
       if (i + 1 < src.length) lx.add(src[++i] ?? '');
       else lx.add(c === '\\' ? c : '');
-    } else if (c === '$' && src[i + 1] === '(') {
+    } else if ((c === '$' && src[i + 1] === '(') || (c === '(' && dialect === 'powershell' && (!lx.inWord || lx.word === '@'))) {
+      // `$(…)`; PowerShell còn có `(…)` / `@(…)` đầu từ (biểu thức con, `(Join-Path $HOME x)`).
+      if (c === '(') i--;
       const e = matchParen(src, i + 1);
       lx.substitutions.push(src.slice(i + 2, e));
       lx.add('\u0000');
       i = e;
-    } else if (c === '`') {
+    } else if (c === '`' && esc) {
       const e = src.indexOf('`', i + 1);
       lx.substitutions.push(src.slice(i + 1, e < 0 ? src.length : e));
+      lx.add('\u0000');
       i = e < 0 ? src.length : e;
     } else if (c === '>' || c === '<') {
       i = redirect(lx, src, i);
@@ -146,7 +184,7 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
       lx.endSeg();
     } else if (c === ' ' || c === '\t' || c === '\r') {
       lx.endWord();
-    } else if (c === '#' && !lx.inWord) {
+    } else if (c === '#' && !lx.inWord && dialect !== 'cmd') {
       const e = src.indexOf('\n', i);
       i = e < 0 ? src.length : e - 1;
     } else {

@@ -51,6 +51,13 @@ describe('kernel/guard — bước shell qua port ShellInspector (T-06-25)', () 
     expect(deny(ev('Bash', ok({ writes: ['out.txt'] })))).toBe('allow');
   });
 
+  it('đọc đệ quy (searches): thư mục chứa mục nhạy cảm → deny ở cả readScope unrestricted (như Grep); thư mục thường → cho', () => {
+    expect(deny(ev('Bash', ok({ searches: ['C:\\Users\\dev'] }), { readScope: 'unrestricted' }))).toMatch(/^sensitive: .*chứa mục nhạy cảm/);
+    expect(deny(ev('Bash', ok({ paths: ['C:\\Users\\dev'] }), { readScope: 'unrestricted' }))).toBe('allow');
+    expect(deny(ev('Bash', ok({ searches: ['src'] })))).toBe('allow');
+    expect(deny(ev('Bash', ok({ searches: ['C:\\docs'] })))).toBe('allow');
+  });
+
   it('PowerShell gọi bộ kiểm với dialect powershell; Bash với bash', () => {
     const f = fake(ok());
     evaluateStatic({ ...base, shell: f }, 'PowerShell', { command: 'gc a' }, env);

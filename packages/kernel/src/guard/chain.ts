@@ -119,7 +119,11 @@ function shellTargets(tool: string, input: unknown, cfg: ChainConfig): Target[] 
     return { decision: 'deny', layer: 'shell', reason: 'lệnh thông dịch inline đọc file / chạy lệnh — không cho khi readScope: worktree; viết script trong worktree' };
   }
   if (r.inlineSensitive) return { decision: 'deny', layer: 'sensitive', reason: 'lệnh thông dịch inline nhắc tới mục nhạy cảm' };
-  return [...r.paths.map((raw) => ({ raw, access: 'read' as const })), ...(r.writes ?? []).map((raw) => ({ raw, access: 'write' as const }))];
+  return [
+    ...r.paths.map((raw) => ({ raw, access: 'read' as const })),
+    ...(r.searches ?? []).map((raw) => ({ raw, access: 'search' as const })),
+    ...(r.writes ?? []).map((raw) => ({ raw, access: 'write' as const })),
+  ];
 }
 
 /** Bước 0–3. `env.cwd`: cwd của lần gọi tool. */

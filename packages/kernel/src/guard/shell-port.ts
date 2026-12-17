@@ -11,6 +11,11 @@ export type ShellInspection =
       paths: string[];
       /** Đích redirect `>` / `>>` (ghi). Vắng = không có. */
       writes?: string[];
+      /**
+       * Đường dẫn lệnh đọc đệ quy (`grep -r`, `tar c`, `rg`, `Get-ChildItem -Recurse`): kiểm như Grep — thư mục chứa mục
+       * nhạy cảm thì deny ở mọi readScope. Vắng = không có.
+       */
+      searches?: string[];
       /** Code inline (`node -e`, `python -c`, `powershell -Command`…) đọc file / gọi process. */
       inlineRead: boolean;
       /** Code inline nhắc tới mục nhạy cảm built-in. Vắng = không. */
