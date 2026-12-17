@@ -34,7 +34,7 @@ function fakePort(files: DiffFile[], patch: FileDiff = { patch: '@@ -1 +1 @@\n-a
   const port: DiffPort = {
     head: (w) => (calls.head.push(w.worktree), calls.gitDirs.push(w.gitDir), Promise.resolve(HEAD)),
     files: (w, f, t) => (calls.files.push([w.worktree, f, t]), calls.gitDirs.push(w.gitDir), Promise.resolve(files)),
-    file: (w, f, t, file, maxBytes) => (calls.file.push({ range: [w.worktree, f, t], file, maxBytes }), Promise.resolve(patch)),
+    file: (w, f, t, file, maxBytes) => (calls.file.push({ range: [w.worktree, f, t], file, maxBytes }), calls.gitDirs.push(w.gitDir), Promise.resolve(patch)),
   };
   const globs: GlobCompiler = (list) => (calls.globs.push(list), testGlobs(list));
   return { port, globs, calls };
@@ -204,7 +204,8 @@ describe('service-views/diff — gitdir đã ghim, đường dẫn quá trần (
     });
     await list();
     await one('src/a.ts');
-    expect(fake.calls.gitDirs).toEqual([gitDir, gitDir, gitDir, gitDir]);
+    // danh sách: head + files; một file: head + files + file.
+    expect(fake.calls.gitDirs).toEqual([gitDir, gitDir, gitDir, gitDir, gitDir]);
   });
 
   it('F03 R5, INV-11: đường dẫn quá 1000 ký tự (contract) → bỏ khỏi danh sách, tính vào moreFiles; danh sách vẫn mở được', async () => {
