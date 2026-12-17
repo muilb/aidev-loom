@@ -69,7 +69,8 @@ export function createToolGuard(o: ToolGuardOptions): ToolGuard {
  * Rule deny `Read(…)` / `Edit(…)` của provider cho một lượt (T-06-28, 02 §7.3 bước 2 lớp 1): cùng nguồn danh sách nhạy
  * cảm với `createToolGuard`. Lỗi bất ngờ → ném (lõi coi như lỗi lượt, không chạy agent thiếu lớp này).
  */
-export function createDenyRules(o: { worktree: string; aidevHome: string; host?: GuardHost }): string[] {
+export function createDenyRules(o: { worktree: string; aidevHome: string; host?: GuardHost; warn?: (message: string) => void }): string[] {
   const host = o.host ?? hostGuardEnv();
-  return buildDenyRules({ home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree }, host);
+  const roots = { home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree };
+  return buildDenyRules(roots, o.warn ? { ...host, warn: o.warn } : host);
 }

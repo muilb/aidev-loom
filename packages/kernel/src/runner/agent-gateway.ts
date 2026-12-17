@@ -164,7 +164,8 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   const cwd = d.project ? realCwd(d.project.path) : emptyDir(d.rt.home);
   // T-06-28: lớp rule deny của provider, cùng nguồn danh sách nhạy cảm với `toolGuard` — luôn truyền.
   const worktree = d.project?.path ?? cwd;
-  const denyRules = createDenyRules({ worktree, aidevHome: d.rt.home, ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}) });
+  const warn = (m: string): void => d.rt.onError?.(new Error(`kernel: ${m}`));
+  const denyRules = createDenyRules({ worktree, aidevHome: d.rt.home, warn, ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}) });
   return {
     cwd,
     prompt: t.prompt,

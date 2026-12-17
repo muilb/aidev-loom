@@ -51,15 +51,15 @@ export const SENSITIVE_ENTRIES: readonly SensitiveEntry[] = [
 ];
 
 /**
- * Tên file nhạy cảm ở bất kỳ đâu, dạng glob một đoạn (chỉ `*`). `.env*` có ngoại lệ example/sample/template — rule deny
- * của provider không diễn đạt được ngoại lệ nên chặn cả chúng (chặt hơn hook, xem `deny-rules.ts`).
+ * Tên file nhạy cảm ở bất kỳ đâu, dạng glob một đoạn (chỉ `*`). `except` = tên cụ thể được loại trừ (so không phân biệt
+ * hoa thường): hook bỏ qua, rule deny của provider sinh luật `!` ngay sau luật của glob (xem `deny-rules.ts`).
  */
-export const SENSITIVE_NAME_GLOBS: readonly { glob: string; label: string }[] = [
-  { glob: '.env*', label: '**/.env*' },
+export const SENSITIVE_NAME_GLOBS: readonly { glob: string; label: string; except?: readonly string[] }[] = [
+  { glob: '.env*', label: '**/.env*', except: ['.env.example', '.env.sample', '.env.template'] },
   ...['*.pem', '*.key', '*.pfx', '*.p12'].map((glob) => ({ glob, label: '**/*.pem|*.key|*.pfx|*.p12' })),
 ];
 
-const ENV_EXCEPT = /^\.env\.(example|sample|template)$/i;
+const NAME_EXCEPT = new Set(SENSITIVE_NAME_GLOBS.flatMap((g) => g.except ?? []).map((n) => n.toLowerCase()));
 const NAME_MATCHERS = SENSITIVE_NAME_GLOBS.map((g) => ({
   re: new RegExp(`^${g.glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i'),
   label: g.label,
@@ -67,7 +67,7 @@ const NAME_MATCHERS = SENSITIVE_NAME_GLOBS.map((g) => ({
 
 /** Tên file nhạy cảm ở bất kỳ đâu: `**\/.env*` (trừ example/sample/template), `*.pem|*.key|*.pfx|*.p12`. */
 export function sensitiveName(basename: string): string | null {
-  if (ENV_EXCEPT.test(basename)) return null;
+  if (NAME_EXCEPT.has(basename.toLowerCase())) return null;
   return NAME_MATCHERS.find((m) => m.re.test(basename))?.label ?? null;
 }
 

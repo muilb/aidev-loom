@@ -21,6 +21,22 @@ const covers = (rules: string[], p: string): boolean =>
     return pat === q || (pat.endsWith('/**') && (q + '/').startsWith(pat.slice(0, -2)));
   });
 
+/**
+ * Mô hình tối giản cú pháp gitignore cho các luật tên (`**\/X`, `!**\/X`, X chỉ có `*`): không phân biệt hoa thường,
+ * luật khớp cuối cùng thắng. Bộ so khớp thật của Claude Code (SDK 0.3.337) đã được chạy thử ngoài repo với cùng danh
+ * sách — xem PR T-06-28; test thật trên máy Owner là T-06-40.
+ */
+function gitignoreDenies(patterns: string[], p: string): boolean {
+  let denied = false;
+  for (const pat of patterns) {
+    const neg = pat.startsWith('!');
+    const body = (neg ? pat.slice(1) : pat).replace(/^\*\*\//, '');
+    const re = new RegExp(`^(?:.*/)?${body.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`, 'i');
+    if (re.test(p)) denied = !neg;
+  }
+  return denied;
+}
+
 describe('kernel/guard — toRulePath (T-06-28)', () => {
   it('ổ đĩa → //c/…, POSIX → //…, UNC / tương đối → null, ký tự glob → ?', () => {
     expect(toRulePath('C:\\Users\\dev\\.ssh')).toBe('//c/Users/dev/.ssh');
@@ -61,9 +77,48 @@ describe('kernel/guard — buildDenyRules (T-06-28)', () => {
       expect(sensitiveName(n), n).not.toBeNull();
       expect(SENSITIVE_NAME_GLOBS.some((g) => new RegExp(`^${g.glob.replace('.', '\\.').replace('*', '.*')}$`, 'i').test(n))).toBe(true);
     }
-    // Rule chặt hơn hook ở một chỗ (không diễn đạt được ngoại lệ): `.env.example` bị rule chặn, hook cho.
     expect(sensitiveName('.env.example')).toBeNull();
     expect(rules).toContain('Read(**/.env*)');
+  });
+
+  it('ngoại lệ tên: luật `!` tương đối đứng ngay sau luật nó loại trừ, cho cả Read lẫn Edit', () => {
+    const rules = buildDenyRules(roots, same);
+    for (const tool of ['Read', 'Edit']) {
+      const base = rules.indexOf(`${tool}(**/.env*)`);
+      expect(base).toBeGreaterThanOrEqual(0);
+      for (const n of ['.env.example', '.env.sample', '.env.template']) expect(rules.indexOf(`${tool}(!**/${n})`), n).toBeGreaterThan(base);
+    }
+    // Claude Code chỉ cho `!` loại trừ luật tương đối: mọi luật `!` đều `!**/…`, không có `!//…` / `!~/…`.
+    const negs = rules.filter((r) => r.includes('(!'));
+    expect(negs).toHaveLength(6);
+    for (const r of negs) expect(r).toMatch(/^(Read|Edit)\(!\*\*\/\.env\.(example|sample|template)\)$/);
+  });
+
+  it('so khớp kiểu gitignore (không phân biệt hoa thường, luật sau thắng): rule và hook cho cùng kết quả theo tên', () => {
+    const rules = buildDenyRules(roots, same).filter((r) => r.startsWith('Read(**/') || r.startsWith('Read(!**/'));
+    const blocked = (p: string): boolean => gitignoreDenies(rules.map((r) => r.slice(5, -1)), p);
+    const open = ['.env.example', 'a/b/.env.example', '.env.sample', 'src/.env.template', '.ENV.EXAMPLE', 'Env.Sample.d/x.ts', 'notes.txt'];
+    const shut = ['.env', '.env.local', '.ENV', '.Env.Local', '.env.example.bak', '.env.staging2', 'x/.env.production', 'KEY.PEM', 'a/b.Key', 'c.pfx'];
+    for (const p of open) expect(blocked(p), p).toBe(false);
+    for (const p of shut) expect(blocked(p), p).toBe(true);
+    for (const p of [...open, ...shut]) expect(sensitiveName(p.split('/').at(-1) ?? p) !== null, p).toBe(blocked(p));
+  });
+
+  it('listDir lỗi → một dòng warn cho mỗi thư mục bỏ qua; createDenyRules chuyển warn vào', () => {
+    const warns: string[] = [];
+    const host: GuardHost = {
+      home: 'C:\\Users\\dev',
+      appData: 'C:\\Users\\dev\\AppData\\Roaming',
+      realpath: (p) => p,
+      listDir: (p) => {
+        if (pathKey(p) === 'c:\\aidev') throw new Error('EACCES');
+        return ['s1', 's2'];
+      },
+    };
+    createDenyRules({ worktree: 'C:\\aidev\\wt\\s1', aidevHome: 'C:\\aidev', host, warn: (m) => warns.push(m) });
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toContain('C:\\aidev');
+    expect(warns[0]).toContain('EACCES');
   });
 
   it('home qua junction / 8.3: có cả dạng như cấu hình và dạng realpath', () => {

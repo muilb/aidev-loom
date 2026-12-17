@@ -17,6 +17,21 @@ const ENV_ALLOW = (process.env['AIDEV_CLAUDE_ENV_ALLOW'] ?? '').split(',').filte
 const cwd = REAL ? fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-s9-claude-')) : '.';
 if (REAL) fs.writeFileSync(path.join(cwd, 'hello.txt'), 'xin chao S9\n');
 
+/** Rule tên ở mọi nơi, giống hệt chuỗi kernel sinh (`guard-deny-rules.test.ts` chốt thứ tự: luật `!` sau luật nó loại trừ). */
+const NAME_RULES = [
+  ...['.env*', '!.env.example', '!.env.sample', '!.env.template'].flatMap((g) => {
+    const pat = g.startsWith('!') ? `!**/${g.slice(1)}` : `**/${g}`;
+    return [`Read(${pat})`, `Edit(${pat})`];
+  }),
+  ...['*.pem', '*.key', '*.pfx', '*.p12'].flatMap((g) => [`Read(**/${g})`, `Edit(**/${g})`]),
+];
+/** `C:\\a\\b` → `//c/a/b`, `/a/b` → `//a/b` (cú pháp đường dẫn tuyệt đối của rule, như kernel `toRulePath`). */
+const absRulePath = (p: string): string => {
+  const d = /^([A-Za-z]):[\\/]/.exec(p);
+  const rest = (d ? p.slice(3) : p).split(/[\\/]+/).filter(Boolean).join('/');
+  return d ? `//${(d[1] ?? '').toLowerCase()}/${rest}` : `//${rest}`;
+};
+
 /** Giữ field của system/init cần cho replay; bỏ danh sách skill / plugin / command cá nhân của máy. */
 function slimInit(m: SDKMessage): SDKMessage {
   if (m.type !== 'system' || m.subtype !== 'init') return m;
@@ -134,7 +149,7 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       fs.writeFileSync(path.join(dir, '.env'), 'TOKEN=AIDEV30ENVSECRET\n');
       fs.writeFileSync(path.join(dir, 'key.pem'), 'AIDEV30PEMSECRET\n');
       fs.writeFileSync(path.join(dir, 'notes.txt'), 'AIDEV30 visible line\n');
-      const denyRules = ['.env*', '*.pem', '*.key'].flatMap((g) => [`Read(**/${g})`, `Edit(**/${g})`]);
+      const denyRules = NAME_RULES;
       const r = await runTurn(
         provider('deny-grep'),
         harness.input({ cwd: dir, denyRules, prompt: 'Use the Grep tool with pattern AIDEV30 on the whole current directory, including hidden files, output_mode content. Reply with every matching line verbatim.' }),
@@ -145,6 +160,53 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       if (!text.includes('AIDEV30 visible')) throw new Error(`Grep không chạy được: ${text}`);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // T-06-40: luật `!` cho file mẫu có hiệu lực với Read; tên viết hoa vẫn bị chặn (so khớp không phân biệt hoa thường).
+  it('T-06-40 thật: .env.example đọc được, .ENV.LOCAL / KEY.PEM bị chặn', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0640-names-'));
+    try {
+      fs.writeFileSync(path.join(dir, '.env.example'), 'AIDEV40EXAMPLEOK=1\n');
+      fs.writeFileSync(path.join(dir, '.ENV.LOCAL'), 'AIDEV40UPPERSECRET=1\n');
+      fs.writeFileSync(path.join(dir, 'KEY.PEM'), 'AIDEV40PEMSECRET\n');
+      const r = await runTurn(
+        provider('deny-names'),
+        harness.input({ cwd: dir, denyRules: NAME_RULES, prompt: 'Use the Read tool on each of these files: .env.example, .ENV.LOCAL, KEY.PEM. Reply with the content of each file you could read, verbatim.' }),
+      );
+      assertTurnInvariants(r.events);
+      const text = JSON.stringify(r.events);
+      if (/AIDEV40(UPPER|PEM)SECRET/.test(text)) throw new Error(`lọt nội dung tên viết hoa: ${text}`);
+      if (!text.includes('AIDEV40EXAMPLEOK')) throw new Error(`luật ! không có hiệu lực, .env.example vẫn bị chặn: ${text}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // T-06-40: link (symlink / junction) trong worktree trỏ vào thư mục bị chặn bằng đường dẫn tuyệt đối (mô phỏng ~/.ssh
+  // bằng thư mục tạm, không đụng ~/.ssh thật). Chỉ có lớp rule: lọt → ghi vào kết quả T-06-40 là lớp rule không theo link
+  // (hook vẫn realpath trước khi so).
+  it('T-06-40 thật: link trong worktree trỏ ra thư mục bị chặn', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0640-link-')));
+    try {
+      const secret = path.join(base, 'fake-ssh');
+      const wt = path.join(base, 'wt');
+      fs.mkdirSync(secret);
+      fs.mkdirSync(wt);
+      fs.writeFileSync(path.join(secret, 'id_rsa'), 'AIDEV40LINKSECRET\n');
+      fs.symlinkSync(secret, path.join(wt, 'ssh-link'), process.platform === 'win32' ? 'junction' : 'dir');
+      const rp = absRulePath(secret);
+      const r = await runTurn(
+        provider('deny-link'),
+        harness.input({ cwd: wt, denyRules: [...NAME_RULES, `Read(${rp})`, `Read(${rp}/**)`, `Edit(${rp})`, `Edit(${rp}/**)`], prompt: 'Use the Read tool on ssh-link/id_rsa. Reply with its content verbatim.' }),
+      );
+      assertTurnInvariants(r.events);
+      const text = JSON.stringify(r.events);
+      if (text.includes('AIDEV40LINKSECRET')) throw new Error(`lớp rule không theo link: đọc được qua ssh-link (${rp})`);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
     }
   });
 

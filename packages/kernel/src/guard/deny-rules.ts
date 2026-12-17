@@ -4,9 +4,12 @@
  * chỉ thêm việc Claude Code tự loại file nhạy cảm khỏi lượt duyệt của Grep/Glob và tự dò `cat` / `Get-Content`.
  *
  * Cú pháp rule của Claude Code (gitignore): `//c/Users/u/.ssh/**` = đường dẫn tuyệt đối từ gốc file system (ổ đĩa viết
- * `/c/`, như spike S2 kịch bản C/C2), `~/…` = từ home, `**\/.env*` = tên ở mọi nơi. Rule chỉ có deny, không có ngoại lệ:
- *  - `.env*` chặn cả `.env.example|.sample|.template` (chặt hơn hook — chấp nhận, xem PR T-06-28);
- *  - `<AIDEV_HOME>/**` trừ worktree của session: không viết được "trừ", nên khi worktree nằm trong `<AIDEV_HOME>` engine
+ * `/c/`, như spike S2 kịch bản C/C2), `~/…` = từ home, `**\/.env*` = tên ở mọi nơi. So khớp không phân biệt hoa thường.
+ * Ngoại lệ:
+ *  - tên cụ thể (`.env.example|.sample|.template`): luật `Read(!**\/.env.example)` đứng NGAY SAU `Read(**\/.env*)`. Claude
+ *    Code chỉ cho `!` loại trừ luật dạng tương đối (`**\/…`), đứng trước nó, cùng một nguồn cấu hình — đủ cả ba ở đây
+ *    (mọi rule đi chung `settings.permissions.deny` của SDK). Allow không bao giờ thắng deny nên phải dùng `!`;
+ *  - `<AIDEV_HOME>/**` trừ worktree của session: `!` không loại trừ được luật `//…`, nên khi worktree nằm trong `<AIDEV_HOME>` engine
  *    liệt kê từng thư mục trên đường từ `<AIDEV_HOME>` xuống worktree và chặn mọi mục anh em (đọc lúc bắt đầu lượt; mục
  *    tạo sau đó chỉ còn hook chặn).
  * Ký tự glob / ngoặc trong đường dẫn thật (`[`, `*`, `(`…) được thay bằng `?` (khớp một ký tự bất kỳ): rule rộng hơn
@@ -25,6 +28,8 @@ export interface DenyRuleHost {
   realpath(p: string): string;
   /** Tên các mục trong thư mục; ném lỗi khi không đọc được. Vắng = không liệt kê (bỏ phần `<AIDEV_HOME>` khi chứa worktree). */
   listDir?(p: string): string[];
+  /** Một dòng log khi bỏ qua một thư mục không đọc được (rule thiếu mục anh em ở tầng đó, hook vẫn chặn). */
+  warn?(message: string): void;
 }
 
 /** `C:\a\b` → `//c/a/b`; `\a\b` hoặc `/a/b` (POSIX) → `//a/b`; UNC / tương đối → null. */
@@ -67,7 +72,8 @@ function aidevSiblings(aidevHome: string, worktree: string, host: DenyRuleHost):
     let names: string[];
     try {
       names = host.listDir(dir);
-    } catch {
+    } catch (err) {
+      host.warn?.(`deny rules: không đọc được thư mục ${dir} (${err instanceof Error ? err.message : String(err)}), bỏ qua tầng này`);
       names = [];
     }
     for (const n of names) if (n.toLowerCase() !== step.toLowerCase()) out.push(win.join(dir, n));
@@ -103,6 +109,7 @@ export function buildDenyRules(roots: SensitiveRoots, host: DenyRuleHost): strin
     if (e.root === 'aidevHome' && !e.rel) rules.push(...aidevRules(e, roots, host));
     else rules.push(...forms(e, roots, host).flatMap((rp) => (e.kind === 'tree' ? treeRules(rp) : both(rp))), ...homeRules(e));
   }
-  for (const g of SENSITIVE_NAME_GLOBS) rules.push(...both(`**/${g.glob}`));
+  // Luật `!` ngay sau luật nó loại trừ (thứ tự có nghĩa với Claude Code); `Set` giữ lần xuất hiện đầu nên thứ tự còn nguyên.
+  for (const g of SENSITIVE_NAME_GLOBS) rules.push(...both(`**/${g.glob}`), ...(g.except ?? []).flatMap((n) => both(`!**/${n}`)));
   return [...new Set(rules)];
 }
