@@ -18,9 +18,18 @@ export interface ToolRow {
   blocked: { rule: string; reason: string } | null;
 }
 
+/** Mở một lượt agent; `stepRunId` để tab Hội thoại gắn dòng Memory của step run (F03 R14). */
+export interface TurnRow {
+  kind: 'turn';
+  key: string;
+  agent: AgentChoice;
+  turn: number;
+  stepRunId: string;
+}
+
 export type TranscriptRow =
   | { kind: 'user'; key: string; text: string }
-  | { kind: 'turn'; key: string; agent: AgentChoice; turn: number }
+  | TurnRow
   | { kind: 'text'; key: string; text: string }
   | ToolRow
   | { kind: 'compacted'; key: string }
@@ -70,7 +79,7 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
         rows.push({ kind: 'user', key: e.id, text: it.text });
         break;
       case 'turn':
-        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn });
+        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId });
         break;
       case 'text':
         if (it.text.trim() !== '') rows.push({ kind: 'text', key: e.id, text: it.text });
