@@ -60,6 +60,8 @@ export async function commitSession(c: CommitCtx, req: SessionCommitRequest): Pr
     }
     await assertCommitSafe(c.git, req.worktree, req.gitDir, req.signal);
     await c.write(req.worktree, ['add', '-A'], sig);
+    // `add -A` có thể đã thêm gitlink mới (repo lồng agent tạo, gitlink agent gỡ khỏi index): kiểm lại trước `commit`.
+    await assertCommitSafe(c.git, req.worktree, req.gitDir, req.signal);
     const diff = await c.git.run(req.worktree, ['diff', '--cached', '--quiet'], { ...sig, okCodes: [0, 1] });
     if (diff.exitCode === 0) return { sha: null };
     const who = ['-c', `user.name=${req.identity.name.trim()}`, '-c', `user.email=${req.identity.email.trim()}`];

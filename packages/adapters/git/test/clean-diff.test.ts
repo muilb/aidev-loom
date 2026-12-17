@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, parseNumstat, parseRaw, pinGit, readDiff, showFile } from '../src/index.ts';
+import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, readDiff, showFile } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
@@ -395,6 +395,46 @@ describe('commit kiểm submodule như cleanTree (review Duet #225)', { timeout:
     expect(fs.existsSync(marker)).toBe(false);
     expect(await git.out(wt, ['rev-parse', 'HEAD'])).toBe(head);
     expect(await git.out(wt, ['diff', '--cached', '--name-only'])).toBe('');
+  });
+
+  it('agent gỡ gitlink khỏi index (update-index --force-remove / rm --cached) rồi thay .git giả → commit vẫn dirty_tree, chương trình không chạy', async () => {
+    for (const withGitDir of [false, true]) {
+      const { wt, gitDir, subDir } = await withSubmodule();
+      // Lệnh chỉ chạm index, không hỏi trạng thái submodule (`rm --cached` thì có thể hỏi).
+      await git.run(wt, ['update-index', '--force-remove', 'vendor/lib']);
+      const marker = await fakeSubmoduleFilter(subDir);
+      const head = await git.out(wt, ['rev-parse', 'HEAD']);
+      write(wt, { 'b.ts': 'b' });
+      const identity = { name: 'Dev', email: 'dev@example.invalid' };
+      for (const call of [
+        () => ws.commitAll({ worktree: wt, message: 'x', ...(withGitDir ? { gitDir } : {}) }),
+        () => ws.commit({ worktree: wt, message: 'x', identity, trailers: [], baseSha: head, ...(withGitDir ? { gitDir } : {}) }),
+      ]) {
+        const err = await call().catch((e: unknown) => e);
+        expect(err, `gitDir: ${withGitDir}`).toBeInstanceOf(WorkspaceError);
+        expect((err as WorkspaceError).reason).toBe('dirty_tree');
+      }
+      expect(fs.existsSync(marker), `gitDir: ${withGitDir}`).toBe(false);
+      expect(await git.out(wt, ['rev-parse', 'HEAD'])).toBe(head);
+    }
+  });
+
+  it('repo lồng mới do agent tạo (không có trong index lẫn HEAD) → add -A thêm gitlink, kiểm lại trước commit → dirty_tree', async () => {
+    const { wt, gitDir } = await withSubmodule({ init: false });
+    const nested = path.join(wt, 'tools', 'lồng');
+    await initRepo(git, nested, { 'n.ts': 'n' });
+    const head = await git.out(wt, ['rev-parse', 'HEAD']);
+    const err = await ws.commitAll({ worktree: wt, message: 'x', gitDir }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WorkspaceError);
+    expect((err as WorkspaceError).reason).toBe('dirty_tree');
+    expect((err as WorkspaceError).message).toContain('Không commit');
+    expect(await git.out(wt, ['rev-parse', 'HEAD'])).toBe(head);
+  });
+
+  it('initializedSubmodules: gitlink bị gỡ khỏi index nhưng còn trong HEAD vẫn được liệt kê', async () => {
+    const { wt } = await withSubmodule();
+    await git.run(wt, ['update-index', '--force-remove', 'vendor/lib']);
+    expect(await initializedSubmodules(git, wt)).toEqual(['vendor/lib']);
   });
 
   it('commit có gitDir: file .git ở gốc trỏ sang gitdir khác → dirty_tree, không add', async () => {

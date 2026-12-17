@@ -36,11 +36,11 @@ export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchN
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
   cleanTree(req: CleanTreeRequest): Promise<void>;
   /**
-   * Như contract, kèm `gitDir` (từ `addWorktree`): trước `add -A` kiểm submodule (và gốc, khi có `gitDir`) như
-   * `cleanTree`; cây không tin được → `dirty_tree`, chưa chạy `add` (`assertCommitSafe`).
+   * Như contract, kèm `gitDir` (từ `addWorktree`): trước `add -A`, và lại sau `add -A` trước `commit`, kiểm submodule (và
+   * gốc, khi có `gitDir`) như `cleanTree`; cây không tin được → `dirty_tree`, không commit (`assertCommitSafe`).
    */
   commitAll(req: { worktree: string; message: string; gitDir?: string; signal?: AbortSignalLike }): Promise<{ sha: string | null }>;
-  /** Như contract, kèm `gitDir`; kiểm trước `add -A` như `commitAll`. */
+  /** Như contract, kèm `gitDir`; kiểm trước và sau `add -A` như `commitAll`. */
   commit(req: SessionCommitRequest): Promise<{ sha: string | null }>;
 }
 
@@ -104,6 +104,8 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       return locked(req.worktree, req.signal, async () => {
         await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
         await write(req.worktree, ['add', '-A'], sig);
+        // `add -A` có thể đã thêm gitlink mới (repo lồng agent tạo, gitlink agent gỡ khỏi index): kiểm lại trước `commit`.
+        await assertCommitSafe(git, req.worktree, req.gitDir, req.signal);
         const diff = await git.run(req.worktree, ['diff', '--cached', '--quiet'], { ...sig, okCodes: [0, 1] });
         if (diff.exitCode === 0) return { sha: null };
         await write(req.worktree, ['commit', '-q', '--no-verify', '--no-gpg-sign', '-m', req.message], sig);

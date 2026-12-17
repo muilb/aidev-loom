@@ -10,17 +10,28 @@ const GITLINK = '160000';
 /** Trần độ sâu submodule lồng nhau (chặn vòng lặp do symlink / cấu hình lạ). */
 export const MAX_SUBMODULE_DEPTH = 8;
 
-/** Đường dẫn (tương đối, `/`) của submodule đã khởi tạo trong `dir` (gitlink trong index và có `.git`). */
+/**
+ * Đường dẫn (tương đối, `/`) của submodule đã khởi tạo trong `dir`: gitlink trong index hoặc trong cây của HEAD, và có
+ * `.git`. Lấy cả HEAD vì agent gỡ được gitlink khỏi index (`update-index --force-remove`, `rm --cached`) để bước kiểm bỏ
+ * sót, rồi `add -A` thêm lại (review Duet #225). Không đọc `.gitmodules` (agent sửa được, và gitlink mới vẫn bị kiểm lại
+ * sau `add -A`, xem `assertCommitSafe`).
+ */
 export async function initializedSubmodules(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string[]> {
+  const rels = new Set<string>();
   const out = await git.out(dir, ['ls-files', '--stage', '-z'], { signal });
-  const subs: string[] = [];
   for (const rec of out.split('\0')) {
     const tab = rec.indexOf('\t');
-    if (tab < 0 || !rec.startsWith(`${GITLINK} `)) continue;
-    const rel = rec.slice(tab + 1);
-    if (fs.existsSync(path.join(dir, rel, '.git'))) subs.push(rel);
+    if (tab >= 0 && rec.startsWith(`${GITLINK} `)) rels.add(rec.slice(tab + 1));
   }
-  return subs;
+  // HEAD chưa có (repo rỗng) → git thoát 128, bỏ qua.
+  const head = await git.run(dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
+  if (head.exitCode === 0) {
+    for (const rec of head.stdout.split('\0')) {
+      const tab = rec.indexOf('\t');
+      if (tab >= 0 && rec.startsWith(`${GITLINK} commit `)) rels.add(rec.slice(tab + 1));
+    }
+  }
+  return [...rels].filter((rel) => fs.existsSync(path.join(dir, rel, '.git')));
 }
 
 /** `child` nằm trong `root` (cả hai đã realpath), kể cả chính `root`. Windows so không phân biệt hoa thường. */
@@ -190,14 +201,16 @@ async function submoduleTrees(
 }
 
 /**
- * Kiểm trước `add -A` của commit (`commitAll`, `commit` của session). `git add -A` ở gốc hỏi trạng thái từng submodule
- * bằng một process git chạy trong submodule, theo file / thư mục `.git` trong đó: agent thay `.git` của submodule bằng
+ * Kiểm trước `add -A` của commit (`commitAll`, `commit` của session), và kiểm lại sau `add -A`, trước `commit`.
+ * `git add -A` ở gốc hỏi trạng thái từng submodule bằng một process git chạy trong submodule, theo file / thư mục `.git` trong đó: agent thay `.git` của submodule bằng
  * thư mục có `filter.<x>.clean` + `.gitattributes` rồi sửa file giữ nguyên kích thước → lệnh của agent chạy ngoài
  * sandbox (review Duet #225). Cùng phép kiểm như `cleanTree`:
  * - Có `gitDir` (engine nhận lúc tạo worktree): kiểm cả gốc (`trustedTrees`).
  * - Không có (S6 `commitAll` cũ, checkout không do engine tạo): gốc không kiểm được; chỉ kiểm submodule so với gitdir mà
  *   git báo cho gốc. Lệnh commit của session phải truyền `gitDir`.
- * Từ chối → `dirty_tree`, chưa chạy `add`.
+ * Từ chối → `dirty_tree`. Lần kiểm trước `add` thấy gitlink trong index và HEAD; agent tạo repo lồng mới (hay gitlink
+ * mà cả hai đều không có) thì `add -A` thêm gitlink vào index, nên bên gọi kiểm lại sau `add -A` để `commit` không chạy
+ * trên cây đó. Bị từ chối ở lần sau thì index giữ nguyên phần `add` đã ghi (không commit).
  */
 export async function assertCommitSafe(git: GitClient, worktree: string, gitDir: string | undefined, signal?: AbortSignalLike): Promise<void> {
   if (gitDir !== undefined) {
