@@ -3,6 +3,10 @@
 // không tạo lại khung; `engine-host` chỉ đăng ký handler khi task của feature chủ cần.
 import type { KernelRouter } from '@aidev/kernel';
 
+export { createFindingsPort, type FindingsDeps } from './findings/port.ts';
+export { fingerprint, normalizeMessage } from './findings/fingerprint.ts';
+export { FEEDBACK_MAX } from './findings/feedback.ts';
+
 /** Đăng ký handler của `service-review` lên router. Chưa có handler nào (khung rỗng, T-06-44). */
 export function registerReviewHandlers(_router: KernelRouter): void {
   // Chưa có handler: approval và `finding.dismiss` / `reopen` do task F09, F06 thêm.

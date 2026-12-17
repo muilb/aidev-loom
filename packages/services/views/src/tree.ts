@@ -6,6 +6,7 @@ import {
 } from '@aidev/contracts';
 import { failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
+import { registerStepsViewHandlers } from './steps.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
 interface Row {
@@ -56,7 +57,15 @@ function matchesQuery(r: Row, q: string | null): boolean {
   return [r.title, r.request ?? '', r.workflowTitle ?? ''].some((t) => normalizeText(t).includes(q));
 }
 
-function toNode(r: Row, children: Row[]): SessionNode {
+/**
+ * Con hiện dưới cha (AC-01-04): không lọc → mọi con; có lọc / từ khoá → chỉ con khớp, cha vẫn hiện để giữ ngữ cảnh.
+ * `childCount` và chấm cam phụ vẫn tính trên đủ con (AC-01-03).
+ */
+export function visibleChildren<T>(children: readonly T[], hit: (r: T) => boolean, filtered: boolean): T[] {
+  return filtered ? children.filter(hit) : [...children];
+}
+
+function toNode(r: Row, children: Row[], shown: Row[] = children): SessionNode {
   const base = {
     id: r.id,
     seq: r.seq,
@@ -76,7 +85,7 @@ function toNode(r: Row, children: Row[]): SessionNode {
     branch: null,
     prUrl: null,
   };
-  return children.length > 0 ? { ...base, children: children.map((c) => toNode(c, [])) } : base;
+  return shown.length > 0 ? { ...base, children: shown.map((c) => toNode(c, [])) } : base;
 }
 
 /** Ghim lên đầu (R9), rồi `updatedAt` giảm dần (R4); hoà → id giảm dần (ổn định cho cursor). */
@@ -144,12 +153,16 @@ export function sessionTree(
     list.push(r);
     byFolder.set(k, list);
   }
+  const filtered = input.filter !== 'all' || q !== null;
   const nodes = (list: Row[], cursor?: string) => {
     const p = page([...list].sort(compareRoots), cursor);
-    return { roots: p.page.map((r) => toNode(r, children.get(r.id) ?? [])), nextCursor: p.nextCursor };
+    const node = (r: Row) => {
+      const kids = children.get(r.id) ?? [];
+      return toNode(r, kids, visibleChildren(kids, hit, filtered));
+    };
+    return { roots: p.page.map(node), nextCursor: p.nextCursor };
   };
 
-  const filtered = input.filter !== 'all' || q !== null;
   const folders = [...active].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   const project = (p: (typeof folders)[number], cursor?: string) => ({
     project: { id: p.id, name: p.name, path: p.path },
@@ -198,6 +211,8 @@ function upsertEvent(services: Pick<KernelServices, 'db'>, sessionId: string): S
 export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDeps = {}): void {
   const { services } = router;
   router.handle('session.tree', (input) => sessionTree(services, input));
+  // Dải bước màn session (F03 R2, T-03-09): đăng ký cùng read model session, engine-host không phải nối thêm.
+  registerStepsViewHandlers(router);
   // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
   // engine-host đang kiểm cho `session.rename`).
   const p = deps.sessions;

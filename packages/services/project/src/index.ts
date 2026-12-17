@@ -1,27 +1,28 @@
 // @aidev/service-project — đăng ký và quản lý project (F12 R1–R4, R22). Kiểm repo qua cổng `RepoInspector` (adapters/git),
-// đọc `.aidev/` ở commit cấu hình qua cổng `ConfigReader` (engine-host ghép `readConfigTree` + parse YAML).
+// đọc `.aidev/` ở commit cấu hình qua cổng `ConfigGitPort` của `service-config` (engine-host ghép adapters/git + parse YAML).
 import type { ApiOutput, Project, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
-import { listProjects, projectsHealth, removeProject, updateProject } from './manage.ts';
+import { listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, toProject } from './store.ts';
-import type { ConfigReader } from './trust-config.ts';
+import type { ConfigGitPort } from './trust-config.ts';
+import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
 
 export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts';
-export type { ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
+export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
-export { commandsHash, sortCommands } from './trust.ts';
+export { commandsHash, sortCommands } from '@aidev/service-config';
 // Cho `service-views` (cây session đọc tên / sức khoẻ project) và test của nó (ADR-013 §2).
 export { createProjectStore, healthOf, newUlid } from './store.ts';
 
 export interface ProjectDeps {
   /** Vắng = engine chưa nối adapters/git → command cần git trả `unsupported` reason `not_configured`. */
   repo?: RepoInspector;
-  /** Vắng = chưa nối đọc `.aidev/` → tập lệnh cần tin cậy là tập rỗng. */
-  config?: ConfigReader;
+  /** Vắng = chưa nối đọc `.aidev/` → tập lệnh cần tin cậy là tập rỗng. Cổng của `service-config` (T-12-15). */
+  config?: ConfigGitPort;
 }
 
 function requireRepo(deps: ProjectDeps): RepoInspector {
@@ -60,8 +61,9 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     }
     if (!(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed' });
     const identity = await repo.identity(row.path);
-    const next: ProjectRow = { ...row, meta: { ...row.meta, lastFetchAt: services.now(), identity } };
-    services.db.tx(() => store.save(next));
+    // Chỉ ghi khoá của fetch lên dòng đọc lại trong transaction: `project.update` chạy xen giữa không bị ghi đè.
+    const lastFetchAt = services.now();
+    const next = services.db.tx(() => store.patch(row.id, () => ({ lastFetchAt, identity }))) ?? row;
     return toProject(await refreshTrust(services, store, deps.config, next));
   }
 
@@ -86,7 +88,17 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('project.fetch', async ({ projectId }) => ({ project: await svc.fetch(projectId) }));
   router.handle('project.trust', async ({ projectId, configSha, commandsHash }) => ({ project: await svc.trust(projectId, configSha, commandsHash) }));
   const store = createProjectStore(router.services.db);
-  router.handle('project.update', (input) => ({ project: updateProject(router.services, store, input) }));
+  router.handle('project.update', async (input) => {
+    // Đổi cấu hình → đọc ràng buộc nhóm trước (git, async); `updateProject` đọc lại dòng và ghi đồng bộ sau đó.
+    const config = deps.config;
+    // Đổi base cùng lệnh → ràng buộc của base mới (`origin/<base mới>`) quyết định, không phải của base cũ.
+    let team: TeamLock | undefined;
+    if (input.settings !== undefined && config) {
+      const row = requireActive(store, input.projectId);
+      team = await readTeamLock(config, { ...row, meta: { ...row.meta, baseBranch: input.baseBranch ?? row.meta.baseBranch } });
+    }
+    return { project: updateProject(router.services, store, input, team) };
+  });
   router.handle('project.remove', ({ projectId }) => {
     removeProject(router.services, store, projectId);
     return { ok: true as const };

@@ -13,7 +13,7 @@ import type { ProviderRegistry } from '../../src/provider-registry.ts';
 const DDL = `
 CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, settings_json TEXT);
 CREATE TABLE workflow_snapshots (
-  hash TEXT PRIMARY KEY, workflow_json TEXT NOT NULL, policy_json TEXT, agents_json TEXT, memory_tree_hash TEXT,
+  hash TEXT PRIMARY KEY, workflow_json TEXT NOT NULL, policy_json TEXT, agents_json TEXT, memory_versions_json TEXT,
   memory_config_json TEXT, created_at INTEGER NOT NULL
 );
 CREATE TABLE sessions (

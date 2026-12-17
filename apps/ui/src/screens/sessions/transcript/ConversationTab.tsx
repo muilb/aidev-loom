@@ -7,9 +7,10 @@ import { TranscriptView } from './TranscriptView.tsx';
 import { useTranscript } from './useTranscript.ts';
 import './transcript.css';
 
-export function ConversationTab({ sessionId }: { sessionId: Id }) {
+/** `stepRunId`: lọc theo bước chọn ở dải bước (F03 R2). */
+export function ConversationTab({ sessionId, stepRunId }: { sessionId: Id; stepRunId?: Id }) {
   const { t } = useTranslation('f03');
-  const tr = useTranscript(sessionId);
+  const tr = useTranscript(sessionId, stepRunId);
   const rows = useMemo(() => buildRows(tr.entries), [tr.entries]);
 
   if (!tr.loaded) return <p role="status">{t('common:status.loading')}</p>;

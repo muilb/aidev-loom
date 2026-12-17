@@ -1,6 +1,7 @@
 {
   "iconBar": {
-    "label": "メインナビゲーション"
+    "label": "メインナビゲーション",
+    "needsYouBadge": "{{name}}、対応待ち {{count}} 件"
   },
   "screen": {
     "sessions": "セッション",

@@ -1,7 +1,7 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, Effort, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep,
+  AgentChoice, AgentErrorCode, Effort, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep,
 } from '@aidev/contracts';
 
 /** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */
@@ -33,6 +33,18 @@ export interface AgentTurnRequest {
   continueSession: boolean;
   /** Tin nhắn người dùng của lượt (ghi transcript dạng `user`). */
   userText?: string;
+  /** JSON Schema tập con strict của `output_schema` (F06 R7, ADR-003) → provider trả `structured`. */
+  outputSchema?: JSONSchema;
+  /**
+   * Tiếp tục phiên SDK của một lượt trước trong CÙNG step run (thử lại `output_invalid`, F06 R7); kernel trừ mốc usage
+   * của phiên đó. Phiên không thuộc step run / khác provider → lượt chạy ở phiên mới. Bỏ qua khi `continueSession`.
+   */
+  resumeSessionId?: string;
+  /**
+   * Prompt dùng khi KHÔNG resume được `resumeSessionId` (không thuộc step run, khác provider, phiên mất): lượt chạy ở
+   * phiên mới nên cần đủ đề bài (prompt gốc kèm lỗi), không chỉ lời nhắc ngắn. Không có → dùng `prompt`.
+   */
+  freshPrompt?: string;
 }
 
 export type AgentTurnResult =

@@ -75,6 +75,11 @@ const harness: ContractHarness = {
     schema: { type: 'object' },
     check: (s) => expect(s).toEqual({ ok: true }),
   }),
+  // provider-fake phát context theo kịch bản (F06 R15): `done.contextTokens` có trong kịch bản thì có ở event.
+  contextUsage: () => ({
+    reported: { provider: fake([{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: 'x', contextTokens: 124_000 } }]), expect: 124_000 },
+    missing: { provider: fake(scriptFromTranscript(TRANSCRIPT)) },
+  }),
 };
 
 describe('provider-fake — contract (provider-testkit)', () => {

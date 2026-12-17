@@ -1,9 +1,11 @@
 // `project.update / remove`, `projects.list`, `projects.health` (F12 R3, R4, R22; F01 R3b).
-import type { ApiOutput, Project } from '@aidev/contracts';
+import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { projectFail } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
+import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
 import { healthOf, type ProjectRow, type ProjectStore, toProject, trustOf } from './store.ts';
+import { type TeamLock, assertTeamAllows } from './team-lock.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
 const COUNTS_SQL = `SELECT project_id AS projectId,
@@ -30,25 +32,30 @@ export function listProjects(services: Pick<KernelServices, 'db'>, store: Projec
 export function updateProject(
   services: Pick<KernelServices, 'events'>,
   store: ProjectStore,
-  input: { projectId: string; name?: string | undefined; baseBranch?: string | undefined; settings?: unknown },
+  input: { projectId: string; name?: string | undefined; baseBranch?: string | undefined; settings?: ProjectSettingsPatch | undefined },
+  /** Ràng buộc nhóm đã đọc (F12 R2c); vắng = chưa nối đọc `.aidev/` → không khoá. */
+  team?: TeamLock,
 ): Project {
   const row = requireActive(store, input.projectId);
-  // Lưu cấu hình Phase 2 (`settings`, merge-patch) là việc của T-12-14; tới lúc đó từ chối rõ, không bỏ qua im lặng.
-  if (input.settings !== undefined) throw projectFail('unsupported', 'Chưa lưu được cấu hình project', { reason: 'project_settings_unsupported' });
   const changes: Record<string, { before: string | null; after: string }> = {};
   if (input.name !== undefined && input.name !== row.name) changes.name = { before: row.name, after: input.name };
   if (input.baseBranch !== undefined && input.baseBranch !== row.meta.baseBranch) {
     changes.baseBranch = { before: row.meta.baseBranch, after: input.baseBranch };
   }
-  if (Object.keys(changes).length === 0) return toProject(row);
+  // Cấu hình Phase 2 (T-12-14): merge-patch, sai → lỗi tại trường, không ghi gì.
+  const settings = input.settings === undefined ? row.meta.settings : patchProjectSettings(row.meta.settings, input.settings);
+  if (team) assertTeamAllows(row.meta.settings, settings, team);
+  const settingsEvents = settingsChangeEvents(row.id, row.meta.settings, settings);
+  if (Object.keys(changes).length === 0 && settingsEvents.length === 0) return toProject(row);
   const next: ProjectRow = {
     ...row,
     name: input.name ?? row.name,
-    meta: { ...row.meta, baseBranch: input.baseBranch ?? row.meta.baseBranch },
+    meta: { ...row.meta, baseBranch: input.baseBranch ?? row.meta.baseBranch, settings },
   };
   services.events.transact((emit) => {
     store.save(next);
-    emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes } });
+    if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes } });
+    for (const e of settingsEvents) emit(e);
   });
   return toProject(next);
 }
@@ -80,8 +87,8 @@ export async function projectsHealth(
       try {
         const identity = await repo.identity(row.path);
         if (JSON.stringify(identity) !== JSON.stringify(row.meta.identity)) {
-          current = { ...row, meta: { ...row.meta, identity } };
-          services.db.tx(() => store.save(current));
+          // Chỉ ghi `identity` lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.
+          current = services.db.tx(() => store.patch(row.id, () => ({ identity }))) ?? current;
         }
       } catch {
         // giữ danh tính đã lưu

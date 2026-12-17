@@ -1,0 +1,60 @@
+// Budget của session trong Xem trước (F02 R6b, T-02-10): ô token / phút, mặc định = budget của workflow, chỉ được
+// thấp hơn hoặc bằng trần (`budgetCap` của `workflow.preview` = min(workflow, project, app), 02 §14.2).
+import type { BudgetInput, WorkflowPreview } from '@aidev/contracts';
+import { useState } from 'react';
+
+/** Trường budget đặt được trong hộp thoại (lượt giữ theo workflow, spec chỉ nêu token và thời gian). */
+export const BUDGET_FIELDS = ['tokens', 'minutes'] as const;
+export type BudgetField = (typeof BUDGET_FIELDS)[number];
+/** Giá trị thô người dùng gõ; trường vắng = chưa sửa = mặc định của workflow. */
+export type BudgetDraft = Partial<Record<BudgetField, string>>;
+export type BudgetError = 'invalid' | 'over';
+
+export interface BudgetCheck {
+  /** Phần gửi trong `session.create`; `undefined` khi mọi trường giữ mặc định. */
+  value: BudgetInput | undefined;
+  errors: Partial<Record<BudgetField, BudgetError>>;
+}
+
+/** Chữ hiện trong ô: bản nháp nếu đã sửa, không thì mặc định (phút `null` = không giới hạn → ô trống). */
+export function budgetText(draft: BudgetDraft, budget: WorkflowPreview['budget'], f: BudgetField): string {
+  const d = draft[f];
+  if (d !== undefined) return d;
+  const v = budget[f];
+  return v === null ? '' : String(v);
+}
+
+/**
+ * Kiểm bản nháp: số nguyên dương, không vượt trần. Ô phút để trống khi workflow không giới hạn phút → giữ mặc định;
+ * xoá trống một ô có mặc định → lỗi `invalid` (budget không được bỏ trống).
+ */
+export function checkBudget(draft: BudgetDraft, preview: Pick<WorkflowPreview, 'budget' | 'budgetCap'>): BudgetCheck {
+  const value: BudgetInput = {};
+  const errors: BudgetCheck['errors'] = {};
+  for (const f of BUDGET_FIELDS) {
+    const raw = draft[f]?.trim();
+    if (raw === undefined) continue;
+    const def = preview.budget[f];
+    if (raw === '' && def === null) continue;
+    if (!/^\d+$/.test(raw) || Number(raw) <= 0 || !Number.isSafeInteger(Number(raw))) {
+      errors[f] = 'invalid';
+      continue;
+    }
+    const n = Number(raw);
+    const cap = preview.budgetCap[f];
+    if (cap !== null && n > cap) errors[f] = 'over';
+    else if (n !== def) value[f] = n;
+  }
+  return { value: Object.keys(value).length > 0 ? value : undefined, errors };
+}
+
+/** Bản nháp theo từng workflow (đổi workflow rồi quay lại vẫn giữ những gì đã nhập, như form tham số). */
+export function useBudgetDraft(workflowId: string | undefined) {
+  const [byWorkflow, setByWorkflow] = useState<Record<string, BudgetDraft>>({});
+  return {
+    draft: workflowId === undefined ? {} : (byWorkflow[workflowId] ?? {}),
+    set(f: BudgetField, v: string) {
+      if (workflowId !== undefined) setByWorkflow((s) => ({ ...s, [workflowId]: { ...s[workflowId], [f]: v } }));
+    },
+  };
+}

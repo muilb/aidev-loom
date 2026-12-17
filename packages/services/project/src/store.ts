@@ -2,8 +2,9 @@
 // danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type TrustCommand } from '@aidev/contracts';
+import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand } from '@aidev/contracts';
 import type { GitIdentity } from './repo-port.ts';
+import { parseProjectSettings } from './settings.ts';
 
 export interface ProjectMeta {
   remote: string | null;
@@ -21,6 +22,8 @@ export interface ProjectMeta {
   configSha: string | null;
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
+  /** Cấu hình project Phase 2 (T-12-14); ghi bằng `project.update.settings` (merge-patch). */
+  settings: ProjectSettingsV2;
 }
 
 export interface ProjectRow {
@@ -33,20 +36,23 @@ export interface ProjectRow {
 
 const EMPTY_META: ProjectMeta = {
   remote: null, baseBranch: null, lastFetchAt: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, removedAt: null,
+  trustedCommands: [], currentCommands: [], configSha: null, removedAt: null, settings: DEFAULT_PROJECT_SETTINGS,
 };
 
 const COLS = 'id, name, path, created_at AS createdAt, settings_json AS settingsJson';
 interface RawRow { id: string; name: string; path: string; createdAt: number; settingsJson: string | null }
 
 function parseMeta(json: string | null): ProjectMeta {
-  if (!json) return { ...EMPTY_META };
+  let v: Partial<ProjectMeta> = {};
   try {
-    const v = JSON.parse(json) as Partial<ProjectMeta>;
-    return { ...EMPTY_META, ...v };
+    // `null`, số hay mảng (dữ liệu sửa tay) coi như rỗng, để `projects.list` không ném lỗi.
+    const parsed: unknown = json ? JSON.parse(json) : null;
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) v = parsed as Partial<ProjectMeta>;
   } catch {
-    return { ...EMPTY_META };
+    v = {};
   }
+  // `settings` đọc từng khoá theo schema (bản ghi Phase 1 chưa có → mặc định).
+  return { ...EMPTY_META, ...v, settings: parseProjectSettings(v.settings) };
 }
 
 const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });
@@ -109,6 +115,18 @@ export function createProjectStore(db: Db) {
       db.prepare('UPDATE projects SET name = ?, path = ?, settings_json = ? WHERE id = ?')
         .run(row.name, row.path, JSON.stringify(row.meta), row.id);
     },
+    /**
+     * Đọc lại dòng rồi chỉ ghi các khoá meta `fn` trả về. Bên gọi chạy trong transaction của mình, sau bước async
+     * (fetch, đọc git): thay đổi ghi xen giữa (`project.update` đổi cấu hình, gỡ project…) không bị bản cũ ghi đè.
+     * Dòng không còn → undefined, không ghi gì.
+     */
+    patch(id: string, fn: (current: ProjectRow) => Partial<ProjectMeta>): ProjectRow | undefined {
+      const current = this.get(id);
+      if (!current) return undefined;
+      const next: ProjectRow = { ...current, meta: { ...current.meta, ...fn(current) } };
+      this.save(next);
+      return next;
+    },
   };
 }
 export type ProjectStore = ReturnType<typeof createProjectStore>;
@@ -145,7 +163,6 @@ export function toProject(row: ProjectRow): Project {
     identity: m.identity,
     trust: trustOf(row),
     health: healthOf(row),
-    // Phần đọc của cấu hình Phase 2 (F12 plan §3); lưu và đọc từ `settings_json` là việc của T-12-14.
-    settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
+    settings: structuredClone(m.settings),
   };
 }

@@ -12,7 +12,10 @@ export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
 export { createRunner, realSleep, sessionReason } from './runner.ts';
 export type { AbortWhy, Runner, RunnerDeps } from './runner.ts';
-export { readSnapshot } from './snapshot.ts';
+export { gotoStep } from './flow.ts';
+export { ReviewConflict, runReviewWrite } from './findings.ts';
+export type { FindingScope, FindingsPort, ReviewWrite } from './findings.ts';
+export { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, SNAPSHOT_GUARDS_MAX, readSnapshot } from './snapshot.ts';
 export type { ResolvedRole, Snapshot } from './snapshot.ts';
 export { chatState, EMPTY_CHAT, latestStepRun } from './step-runs.ts';
 export type { ChatState, StepRunRow } from './step-runs.ts';
@@ -22,7 +25,7 @@ export type {
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
   StepType, WorkspaceHandle,
 } from './step-type.ts';
-export { renderTemplate, TemplateError } from './template.ts';
+export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
