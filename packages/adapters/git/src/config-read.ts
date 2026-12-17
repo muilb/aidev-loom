@@ -6,6 +6,8 @@ import type { GitClient } from './git.ts';
 export const AIDEV_DIR = '.aidev';
 /** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`). */
 export const TRUST_FILES = ['.aidev/checks.yaml', '.aidev/guards.yaml'] as const;
+/** Workflow project (F05 R3): `.aidev/workflows/*.yaml`, chỉ file nằm trực tiếp trong thư mục. */
+export const WORKFLOWS_DIR = '.aidev/workflows';
 export const MAX_CONFIG_BYTES = 64 * 1024;
 const MAX_TREE_FILES = 500;
 
@@ -16,7 +18,17 @@ export interface ConfigTree {
   files: string[];
   /** Nội dung thô của `TRUST_FILES` có mặt (≤ 64 KB, file lớn hơn bị bỏ và báo trong `tooLarge`). */
   texts: { path: string; text: string }[];
+  /** Nội dung thô của `.aidev/workflows/*.yaml` (≤ 64 KB mỗi file, F05 R3); parse do engine-host. */
+  workflows: { path: string; text: string }[];
+  /** File bị bỏ vì lớn hơn 64 KB (cả `TRUST_FILES` lẫn workflow). */
   tooLarge: string[];
+}
+
+function isWorkflowFile(file: string): boolean {
+  const prefix = `${WORKFLOWS_DIR}/`;
+  if (!file.startsWith(prefix)) return false;
+  const name = file.slice(prefix.length);
+  return name.endsWith('.yaml') && name.length > '.yaml'.length && !name.includes('/');
 }
 
 /** File dưới `dir` ở commit `sha` (đường dẫn `/`, tối đa `max`). Không đọc working tree. */
@@ -50,14 +62,16 @@ export async function readConfigTree(git: GitClient, root: string, ref: string):
   const files = await listFilesAt(git, root, sha, AIDEV_DIR);
   const texts: ConfigTree['texts'] = [];
   const tooLarge: string[] = [];
-  for (const path of TRUST_FILES) {
-    if (!files.includes(path)) continue;
+  const workflows: ConfigTree['workflows'] = [];
+  const read = async (path: string, into: { path: string; text: string }[]): Promise<void> => {
     const f = await readFileAt(git, root, sha, path);
-    if (f === null) continue;
+    if (f === null) return;
     if ('tooLarge' in f) tooLarge.push(path);
-    else texts.push({ path, text: f.text });
-  }
-  return { sha, files, texts, tooLarge };
+    else into.push({ path, text: f.text });
+  };
+  for (const path of TRUST_FILES) if (files.includes(path)) await read(path, texts);
+  for (const path of files.filter(isWorkflowFile)) await read(path, workflows);
+  return { sha, files, texts, workflows, tooLarge };
 }
 
 export interface TeamConfigCompare {

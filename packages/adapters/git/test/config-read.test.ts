@@ -22,6 +22,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       sha: first,
       files: ['.aidev/checks.yaml', '.aidev/policy.yaml'],
       texts: [{ path: '.aidev/checks.yaml', text: 'checks:\n  unit:\n    run: pnpm test\n' }],
+      workflows: [],
       tooLarge: [],
     });
     const atHead = await readConfigTree(git, root, 'main');
@@ -37,5 +38,31 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     const root = path.join(tmp(), 'repo lớn');
     await initRepo(git, root, { '.aidev/guards.yaml': `# ${'x'.repeat(70 * 1024)}\n` });
     expect(await readConfigTree(git, root, 'HEAD')).toMatchObject({ texts: [], tooLarge: ['.aidev/guards.yaml'] });
+  }, 60_000);
+
+  it('AC-05-15 (engine), F05 R3: đọc .aidev/workflows/*.yaml ở commit cấu hình, bỏ file > 64 KB, không đọc working tree', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo workflow');
+    const big = `# ${'x'.repeat(70 * 1024)}\nid: big\n`;
+    const first = await initRepo(git, root, {
+      '.aidev/workflows/review.yaml': 'id: review\n',
+      '.aidev/workflows/a-fix.yaml': 'id: a-fix\n',
+      '.aidev/workflows/big.yaml': big,
+      '.aidev/workflows/notes.yml': 'id: yml\n',
+      '.aidev/workflows/sub/deep.yaml': 'id: deep\n',
+      '.aidev/workflows.yaml': 'id: not-in-dir\n',
+    });
+    // Thay đổi chưa commit (sửa, thêm, xoá) không được đọc.
+    write(root, { '.aidev/workflows/review.yaml': 'id: review-edited\n', '.aidev/workflows/new.yaml': 'id: new\n' });
+    await git.run(root, ['rm', '-q', '--cached', '.aidev/workflows/a-fix.yaml']);
+
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.sha).toBe(first);
+    expect(tree?.workflows).toEqual([
+      { path: '.aidev/workflows/a-fix.yaml', text: 'id: a-fix\n' },
+      { path: '.aidev/workflows/review.yaml', text: 'id: review\n' },
+    ]);
+    expect(tree?.tooLarge).toEqual(['.aidev/workflows/big.yaml']);
+    expect(tree?.texts).toEqual([]);
   }, 60_000);
 });
