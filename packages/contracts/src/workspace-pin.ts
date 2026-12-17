@@ -3,47 +3,12 @@
 // chạy được `git config` ghi vào `.git/config` dùng chung hay config toàn cục (filter, sshCommand… chạy khi engine gọi
 // git). Nên: engine lấy `gitDir` từ repo chính lúc tạo worktree, lưu ở `sessions.workspace_json`, chạy mọi lệnh git trên
 // worktree với `--git-dir` / `--work-tree` đó; chụp các khoá cấu hình nguy hiểm lúc tạo và so lại sau mỗi bước agent.
-// Chỉ type + schema; cài đặt ở `adapters/git`, lõi gọi theo vòng đời workspace (T-10-08).
-import { z } from 'zod';
+// Schema của `gitDir` và ảnh chụp ở `git-config-snapshot.ts` (tách để `workspace.ts` dùng không tạo vòng import).
+// Chỉ type; cài đặt ở `adapters/git`, lõi gọi theo vòng đời workspace (T-10-08).
 import type { AbortSignalLike } from './common.ts';
+import type { GitConfigSnapshot } from './git-config-snapshot.ts';
 import type { PushCheckedRequest, WorktreeAddRequest } from './process.ts';
 import type { GitWorkspacePort } from './workspace.ts';
-
-/** Gitdir tuyệt đối của worktree (`<repo>/.git/worktrees/<id>`), đọc từ repo chính lúc tạo, không từ file `.git` trong cây. */
-export const GitDirSchema = z.string().min(1).max(4096);
-
-export const GIT_CONFIG_SNAPSHOT_LIMITS = { files: 256, modulesDirs: 64, keys: 256, values: 64, value: 8192 } as const;
-
-/**
- * Khoá nguy hiểm của một file cấu hình lúc chụp. `entries`: khoá như `git config --list` in (section / tên khoá viết
- * thường, subsection giữ nguyên) → các giá trị theo thứ tự. Chỉ khoá nguy hiểm (filter, textconv, sshCommand,
- * credential.helper, include…), không phải cả file.
- */
-export const GitConfigFileSnapshotSchema = z.strictObject({
-  path: z.string().min(1).max(4096),
-  /** File có lúc chụp không; chưa có mà sau đó xuất hiện và git không đọc được → xoá được, có rồi thì không khôi phục được. */
-  exists: z.boolean(),
-  entries: z.record(
-    z.string().min(1).max(1024),
-    z.array(z.string().max(GIT_CONFIG_SNAPSHOT_LIMITS.value)).min(1).max(GIT_CONFIG_SNAPSHOT_LIMITS.values),
-  ),
-});
-export type GitConfigFileSnapshot = z.infer<typeof GitConfigFileSnapshotSchema>;
-
-/**
- * Ảnh chụp cấu hình git áp cho worktree: `config` / `config.worktree` của repo chung và của gitdir worktree, của từng
- * submodule đã khởi tạo, config toàn cục và các file chúng include. `modulesDirs`: thư mục `modules/` của các gitdir,
- * file `config` mới xuất hiện ở đó (submodule agent tự khởi tạo) cũng bị so.
- *
- * Giá trị là cấu hình thật trên máy dev (có thể gồm lệnh credential.helper / sshCommand): chỉ lưu cục bộ trong
- * `sessions.workspace_json`, không đưa vào log, audit export hay gửi cho provider.
- */
-export const GitConfigSnapshotSchema = z.strictObject({
-  worktree: z.string().min(1).max(4096),
-  files: z.array(GitConfigFileSnapshotSchema).max(GIT_CONFIG_SNAPSHOT_LIMITS.files),
-  modulesDirs: z.array(z.string().min(1).max(4096)).max(GIT_CONFIG_SNAPSHOT_LIMITS.modulesDirs),
-});
-export type GitConfigSnapshot = z.infer<typeof GitConfigSnapshotSchema>;
 
 /** Worktree kèm gitdir đã ghim: adapter chạy git với `--git-dir` / `--work-tree`, thiếu `gitDir` → từ chối. */
 export interface PinnedWorktree {

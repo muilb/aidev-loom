@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
 import type { AbortSignalLike } from './common.ts';
 import type { Workspace } from './process.ts';
-import { GitConfigSnapshotSchema, GitDirSchema } from './workspace-pin.ts';
+import { GitConfigSnapshotSchema, GitDirSchema } from './git-config-snapshot.ts';
 
 /** Tên branch base (không có `refs/heads/`), như `main`, `release/1.2`. */
 export const BaseBranchSchema = z.string().min(1).max(255);
