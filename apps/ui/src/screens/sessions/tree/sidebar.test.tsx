@@ -27,6 +27,7 @@ function setup(store: FakeTreeStore, settings = fakeSettings()) {
       onNewSession={noop}
       onAddProject={noop}
       onOpenProjectSettings={noop}
+      onOpenProjectHealth={noop}
     />,
     { engine },
   );

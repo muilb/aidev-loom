@@ -38,6 +38,14 @@
     "invalid": "値が正しくありません。",
     "param": "パラメーター {{name}}：{{error}}"
   },
+  "param": {
+    "legend": "パラメーター",
+    "required": "値を入力してください。",
+    "integer": "整数を入力してください。",
+    "pattern": "形式：{{pattern}}",
+    "listHint": "カンマ区切り、または 1 行に 1 つずつ入力",
+    "choose": "— 選択 —"
+  },
   "preview": {
     "summary": "プレビュー",
     "steps": "ステップ",
@@ -46,9 +54,14 @@
     "agentNone": "{{role}}：使用できるエージェントがありません",
     "skipped": "{{provider}} / {{model}} をスキップ：{{reason}}",
     "budget": "予算",
-    "budgetValue": "{{tokens}} トークン、{{turns}} ターン",
-    "budgetValueMinutes": "{{tokens}} トークン、{{turns}} ターン、{{minutes}} 分",
-    "isolation": "分離"
+    "isolation": "分離",
+    "stepSkipped": "（スキップ：when の条件が偽）",
+    "jev": "Jev",
+    "jevState": {
+      "on": "Jev オン",
+      "off": "Jev オフ",
+      "shadow": "Jev シャドー（記録のみ、判断しない）"
+    }
   },
   "isolation": {
     "A": "レベル A — エージェントはあなたのアカウントと同じ権限を持ちます",
@@ -71,7 +84,8 @@
     "trustRequired": "実行する前にプロジェクトを再度信頼する必要があります。",
     "needsProject": "このワークフローにはプロジェクトが必要です。",
     "invalid": "入力が不足しています。",
-    "agentUnresolved": "次の役割に使用できるエージェントがありません：{{roles}}。"
+    "agentUnresolved": "次の役割に使用できるエージェントがありません：{{roles}}。",
+    "budget": "予算が上限を超えているか、無効です（プレビューを確認してください）。"
   },
   "actions": {
     "cancel": "キャンセル",
@@ -83,5 +97,15 @@
     "load": "データを読み込めませんでした（コード {{code}}）。",
     "create": "セッションを作成できませんでした（コード {{code}}）。",
     "openSecurity": "設定 › セキュリティを開く"
+  },
+  "budget": {
+    "tokens": "トークン",
+    "minutes": "分",
+    "unlimited": "制限なし",
+    "cap": "上限：{{cap}}",
+    "noCap": "上限なし",
+    "invalid": "正の整数を入力してください。",
+    "over": "上限 {{cap}} を超えています。",
+    "turns": "{{turns}} ターン（ワークフローの設定）"
   }
 }

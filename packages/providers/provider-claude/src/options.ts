@@ -65,6 +65,9 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     strictMcpConfig: true,
     // 02 §7.3: engine sở hữu hook; không nạp settings/hook của repo hay của user. Slash command / CLAUDE.md: S4.
     settingSources: [],
+    // 02 §7.3 bước 2 lớp 1 (T-06-28, ADR-002 lớp b): rule deny sinh từ danh sách nhạy cảm, qua `settings` (lớp flag) —
+    // KHÔNG qua `managedSettings` (bị bỏ khi máy có managed settings của IT). Với tool file, Claude Code áp trước hook.
+    ...(input.denyRules?.length ? { settings: { permissions: { deny: [...input.denyRules] } } } : {}),
     hooks: { PreToolUse: [preToolUseHook(input, ctx)] },
     // F06 R13: preset + append cố định; phần động (cwd, git status, ngày) chuyển xuống message đầu để giữ cache.
     systemPrompt: {

@@ -82,6 +82,24 @@
   outline-offset: -2px;
 }
 
+/* Badge số Cần bạn (F16 R6): góc trên phải icon; số đọc qua aria-label của nút, không chỉ màu. */
+.shell-iconbar-badge {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--warning);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .shell-iconbar-label {
   max-width: 100%;
   padding: 0 2px;

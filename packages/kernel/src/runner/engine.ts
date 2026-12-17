@@ -38,6 +38,7 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
   const defer = (fn: () => void) => void setImmediate(() => closed || fn());
   const scheduler: Scheduler = createScheduler({
     services, publish, executorId: rt.executorId, maxParallel: () => rt.settings.maxParallel(), start: (id) => runner.start(id), defer,
+    maxPerProject: () => rt.settings.maxPerProject?.(),
   });
   const extras = (id: string, stepId: string | null) => {
     const agent = currentAgent(services, id, stepId);
