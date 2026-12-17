@@ -24,15 +24,56 @@ export interface SensitiveSet {
 
 export type SensitiveHit = { label: string } | null;
 
-const ENV_EXCEPT = /^\.env\.(example|sample|template)$/i;
-const KEY_EXT = /\.(pem|key|pfx|p12)$/i;
+/**
+ * Nguồn duy nhất của danh sách nhạy cảm built-in (02 §7.3 bước 2). Hook (`buildSensitiveSet`) và rule deny của provider
+ * (`deny-rules.ts`, T-06-28) đều sinh từ bảng này — thêm mục ở đây là có ở cả hai lớp.
+ */
+export type SensitiveRoot = 'home' | 'appData' | 'aidevHome';
+export interface SensitiveEntry {
+  kind: 'tree' | 'file';
+  root: SensitiveRoot;
+  /** Đường dẫn tương đối từ gốc; rỗng = chính gốc. */
+  rel: string;
+  label: string;
+}
+
+export const SENSITIVE_ENTRIES: readonly SensitiveEntry[] = [
+  { kind: 'tree', root: 'home', rel: '.ssh', label: '~/.ssh/**' },
+  { kind: 'tree', root: 'home', rel: '.aws', label: '~/.aws/**' },
+  { kind: 'tree', root: 'home', rel: '.azure', label: '~/.azure/**' },
+  { kind: 'tree', root: 'home', rel: '.config/gh', label: '~/.config/gh/**' },
+  { kind: 'tree', root: 'appData', rel: 'GitHub CLI', label: '%APPDATA%/GitHub CLI/**' },
+  { kind: 'tree', root: 'aidevHome', rel: '', label: '<AIDEV_HOME>/**' },
+  { kind: 'file', root: 'home', rel: '.git-credentials', label: '~/.git-credentials' },
+  { kind: 'file', root: 'home', rel: '.claude/.credentials.json', label: '~/.claude/.credentials.json' },
+  { kind: 'file', root: 'home', rel: '.codex/auth.json', label: '~/.codex/auth.json' },
+  { kind: 'file', root: 'home', rel: '.npmrc', label: '~/.npmrc' },
+];
+
+/**
+ * Tên file nhạy cảm ở bất kỳ đâu, dạng glob một đoạn (chỉ `*`). `except` = tên cụ thể được loại trừ (so không phân biệt
+ * hoa thường): hook bỏ qua, rule deny của provider sinh luật `!` ngay sau luật của glob (xem `deny-rules.ts`).
+ */
+export const SENSITIVE_NAME_GLOBS: readonly { glob: string; label: string; except?: readonly string[] }[] = [
+  { glob: '.env*', label: '**/.env*', except: ['.env.example', '.env.sample', '.env.template'] },
+  ...['*.pem', '*.key', '*.pfx', '*.p12'].map((glob) => ({ glob, label: '**/*.pem|*.key|*.pfx|*.p12' })),
+];
+
+const NAME_EXCEPT = new Set(SENSITIVE_NAME_GLOBS.flatMap((g) => g.except ?? []).map((n) => n.toLowerCase()));
+const NAME_MATCHERS = SENSITIVE_NAME_GLOBS.map((g) => ({
+  re: new RegExp(`^${g.glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i'),
+  label: g.label,
+}));
 
 /** Tên file nhạy cảm ở bất kỳ đâu: `**\/.env*` (trừ example/sample/template), `*.pem|*.key|*.pfx|*.p12`. */
 export function sensitiveName(basename: string): string | null {
-  const b = basename.toLowerCase();
-  if (b.startsWith('.env') && !ENV_EXCEPT.test(b)) return '**/.env*';
-  if (KEY_EXT.test(b)) return '**/*.pem|*.key|*.pfx|*.p12';
-  return null;
+  if (NAME_EXCEPT.has(basename.toLowerCase())) return null;
+  return NAME_MATCHERS.find((m) => m.re.test(basename))?.label ?? null;
+}
+
+/** Đường dẫn tuyệt đối của một mục trên máy hiện tại (chưa canonicalize). */
+export function entryPath(e: SensitiveEntry, roots: SensitiveRoots): string {
+  return e.rel ? win.join(roots[e.root], e.rel) : roots[e.root];
 }
 
 function canon(p: string, env: PathEnv): string {
@@ -42,25 +83,9 @@ function canon(p: string, env: PathEnv): string {
 
 /** Dựng danh sách 02 §7.3 bước 2 cho máy hiện tại. */
 export function buildSensitiveSet(roots: SensitiveRoots, env: PathEnv): SensitiveSet {
-  const h = (rel: string): string => win.join(roots.home, rel);
-  const tree = (p: string, label: string) => ({ key: canon(p, env), label });
-  return {
-    trees: [
-      tree(h('.ssh'), '~/.ssh/**'),
-      tree(h('.aws'), '~/.aws/**'),
-      tree(h('.azure'), '~/.azure/**'),
-      tree(h('.config/gh'), '~/.config/gh/**'),
-      tree(win.join(roots.appData, 'GitHub CLI'), '%APPDATA%/GitHub CLI/**'),
-      tree(roots.aidevHome, '<AIDEV_HOME>/**'),
-    ],
-    files: [
-      tree(h('.git-credentials'), '~/.git-credentials'),
-      tree(h('.claude/.credentials.json'), '~/.claude/.credentials.json'),
-      tree(h('.codex/auth.json'), '~/.codex/auth.json'),
-      tree(h('.npmrc'), '~/.npmrc'),
-    ],
-    exceptTrees: [canon(roots.worktree, env)],
-  };
+  const of = (kind: SensitiveEntry['kind']) =>
+    SENSITIVE_ENTRIES.filter((e) => e.kind === kind).map((e) => ({ key: canon(entryPath(e, roots), env), label: e.label }));
+  return { trees: of('tree'), files: of('file'), exceptTrees: [canon(roots.worktree, env)] };
 }
 
 /** Đường dẫn (đã canonicalize) có thuộc danh sách nhạy cảm không. */

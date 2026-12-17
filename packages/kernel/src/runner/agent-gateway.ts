@@ -9,7 +9,7 @@ import {
   type UsageBaseline,
 } from '@aidev/contracts';
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
-import { createToolGuard } from '../guard/index.ts';
+import { createDenyRules, createToolGuard } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 import { type Publish, requireSessionRow, ZERO_SESSION_USAGE } from '../session/repo.ts';
@@ -161,8 +161,13 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   const { req } = t;
   const profile = providerProfile(req.profile, d.project !== null);
   const toolGuard = guardFor(d, t, profile);
+  const cwd = d.project ? realCwd(d.project.path) : emptyDir(d.rt.home);
+  // T-06-28: lớp rule deny của provider, cùng nguồn danh sách nhạy cảm với `toolGuard` — luôn truyền.
+  const worktree = d.project?.path ?? cwd;
+  const warn = (m: string): void => d.rt.onError?.(new Error(`kernel: ${m}`));
+  const denyRules = createDenyRules({ worktree, aidevHome: d.rt.home, warn, ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}) });
   return {
-    cwd: d.project ? realCwd(d.project.path) : emptyDir(d.rt.home),
+    cwd,
     prompt: t.prompt,
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
@@ -172,6 +177,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     ...(t.resume ? { resumeSessionId: t.resume.sessionId } : {}),
     persistSession: req.continueSession,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
+    denyRules,
     signal,
   };
 }

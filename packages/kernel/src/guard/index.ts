@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { ProviderToolProfile, ToolGuard } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
 import { evaluateStatic, type ReadScope } from './chain.ts';
+import { buildDenyRules } from './deny-rules.ts';
 import type { PathEnv } from './paths.ts';
 import { buildSensitiveSet } from './sensitive.ts';
 import type { ShellInspector } from './shell-port.ts';
@@ -22,6 +23,8 @@ export interface GuardHost {
   appData: string;
   computerName?: string;
   realpath(p: string): string;
+  /** Tên các mục trong thư mục (rule deny `<AIDEV_HOME>` khi worktree nằm trong, T-06-28); vắng = không liệt kê. */
+  listDir?(p: string): string[];
 }
 
 export function hostGuardEnv(): GuardHost {
@@ -32,6 +35,7 @@ export function hostGuardEnv(): GuardHost {
     appData: process.env['APPDATA'] ?? path.join(home, 'AppData', 'Roaming'),
     ...(computerName ? { computerName } : {}),
     realpath: (p) => fs.realpathSync.native(p),
+    listDir: (p) => fs.readdirSync(p),
   };
 }
 
@@ -67,4 +71,14 @@ export function createToolGuard(o: ToolGuardOptions): ToolGuard {
       return Promise.resolve({ decision: 'deny', rule: 'parse', reason: `guard lỗi: ${err instanceof Error ? err.message : String(err)}` });
     }
   };
+}
+
+/**
+ * Rule deny `Read(…)` / `Edit(…)` của provider cho một lượt (T-06-28, 02 §7.3 bước 2 lớp 1): cùng nguồn danh sách nhạy
+ * cảm với `createToolGuard`. Lỗi bất ngờ → ném (lõi coi như lỗi lượt, không chạy agent thiếu lớp này).
+ */
+export function createDenyRules(o: { worktree: string; aidevHome: string; host?: GuardHost; warn?: (message: string) => void }): string[] {
+  const host = o.host ?? hostGuardEnv();
+  const roots = { home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree };
+  return buildDenyRules(roots, o.warn ? { ...host, warn: o.warn } : host);
 }

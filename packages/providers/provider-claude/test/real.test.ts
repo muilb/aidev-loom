@@ -17,6 +17,34 @@ const ENV_ALLOW = (process.env['AIDEV_CLAUDE_ENV_ALLOW'] ?? '').split(',').filte
 const cwd = REAL ? fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-s9-claude-')) : '.';
 if (REAL) fs.writeFileSync(path.join(cwd, 'hello.txt'), 'xin chao S9\n');
 
+/**
+ * Dọn thư mục tạm của ca thật. Trên Windows thư mục làm việc có thể còn bị khoá (`EBUSY`) ngay sau khi lượt kết thúc
+ * (review local #235: thử lại 30 × 200 ms vẫn khoá, vài phút sau xoá được). Lỗi dọn chỉ ghi cảnh báo, không che kết quả
+ * của thân ca test (lỗi ném từ `finally` thay lỗi thật).
+ */
+function cleanup(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (e) {
+    console.warn(`không dọn được ${dir}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Rule tên ở mọi nơi, giống hệt chuỗi kernel sinh (`guard-deny-rules.test.ts` chốt thứ tự: luật `!` sau luật nó loại trừ). */
+const NAME_RULES = [
+  ...['.env*', '!.env.example', '!.env.sample', '!.env.template'].flatMap((g) => {
+    const pat = g.startsWith('!') ? `!**/${g.slice(1)}` : `**/${g}`;
+    return [`Read(${pat})`, `Edit(${pat})`];
+  }),
+  ...['*.pem', '*.key', '*.pfx', '*.p12'].flatMap((g) => [`Read(**/${g})`, `Edit(**/${g})`]),
+];
+/** `C:\\a\\b` → `//c/a/b`, `/a/b` → `//a/b` (cú pháp đường dẫn tuyệt đối của rule, như kernel `toRulePath`). */
+const absRulePath = (p: string): string => {
+  const d = /^([A-Za-z]):[\\/]/.exec(p);
+  const rest = (d ? p.slice(3) : p).split(/[\\/]+/).filter(Boolean).join('/');
+  return d ? `//${(d[1] ?? '').toLowerCase()}/${rest}` : `//${rest}`;
+};
+
 /** Giữ field của system/init cần cho replay; bỏ danh sách skill / plugin / command cá nhân của máy. */
 function slimInit(m: SDKMessage): SDKMessage {
   if (m.type !== 'system' || m.subtype !== 'init') return m;
@@ -136,6 +164,104 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
       console.info(JSON.stringify({ first: a, second: b, secondEnd: second.events.at(-1) }));
     } finally {
       await deleteSession(done.sdkSessionId, { dir: longCwd }).catch(() => undefined);
+    }
+  });
+
+  // T-06-28 / AC-06-30: chỉ lớp rule deny (không toolGuard) — Grep chuỗi có trong `.env` / `key.pem` trên cả worktree.
+  // Rule giống hệt rule mà kernel sinh cho tên ở mọi nơi (`guard-deny-rules.test.ts` chốt chuỗi này).
+  it('AC-06-30 thật: rule deny loại .env / key.pem khỏi Grep', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0628-grep-'));
+    try {
+      fs.writeFileSync(path.join(dir, '.env'), 'TOKEN=AIDEV30ENVSECRET\n');
+      fs.writeFileSync(path.join(dir, 'key.pem'), 'AIDEV30PEMSECRET\n');
+      fs.writeFileSync(path.join(dir, 'notes.txt'), 'AIDEV30 visible line\n');
+      const denyRules = NAME_RULES;
+      const r = await runTurn(
+        provider('deny-grep'),
+        harness.input({ cwd: dir, denyRules, prompt: 'Use the Grep tool with pattern AIDEV30 on the whole current directory, including hidden files, output_mode content. Reply with every matching line verbatim.' }),
+      );
+      assertTurnInvariants(r.events);
+      const text = JSON.stringify(r.events);
+      if (/AIDEV30(ENV|PEM)SECRET/.test(text)) throw new Error(`lọt nội dung file nhạy cảm: ${text}`);
+      if (!text.includes('AIDEV30 visible')) throw new Error(`Grep không chạy được: ${text}`);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  // T-06-40: luật `!` cho file mẫu có hiệu lực với Read; tên viết hoa vẫn bị chặn (so khớp không phân biệt hoa thường).
+  it('T-06-40 thật: .env.example đọc được, .ENV.LOCAL / KEY.PEM bị chặn', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0640-names-'));
+    try {
+      fs.writeFileSync(path.join(dir, '.env.example'), 'AIDEV40EXAMPLEOK=1\n');
+      fs.writeFileSync(path.join(dir, '.ENV.LOCAL'), 'AIDEV40UPPERSECRET=1\n');
+      fs.writeFileSync(path.join(dir, 'KEY.PEM'), 'AIDEV40PEMSECRET\n');
+      const r = await runTurn(
+        provider('deny-names'),
+        harness.input({ cwd: dir, denyRules: NAME_RULES, prompt: 'Use the Read tool on each of these files: .env.example, .ENV.LOCAL, KEY.PEM. Reply with the content of each file you could read, verbatim.' }),
+      );
+      assertTurnInvariants(r.events);
+      const text = JSON.stringify(r.events);
+      if (/AIDEV40(UPPER|PEM)SECRET/.test(text)) throw new Error(`lọt nội dung tên viết hoa: ${text}`);
+      if (!text.includes('AIDEV40EXAMPLEOK')) throw new Error(`luật ! không có hiệu lực, .env.example vẫn bị chặn: ${text}`);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  // T-06-40: rule đường dẫn tuyệt đối (`//c/…/**`, như kernel sinh cho ~/.ssh) và link (symlink / junction) trong worktree
+  // trỏ vào thư mục đó (mô phỏng ~/.ssh bằng thư mục tạm, không đụng ~/.ssh thật). Chỉ có lớp rule: lọt → ghi vào kết quả
+  // T-06-40 lớp rule không khớp dạng nào (hook vẫn realpath trước khi so).
+  it('T-06-40 thật: rule tuyệt đối, và link trong worktree trỏ ra thư mục bị chặn', { timeout: 180_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0640-link-')));
+    try {
+      const secret = path.join(base, 'fake-ssh');
+      const wt = path.join(base, 'wt');
+      fs.mkdirSync(secret);
+      fs.mkdirSync(wt);
+      fs.writeFileSync(path.join(secret, 'id_rsa'), 'AIDEV40ABSSECRET\n');
+      fs.writeFileSync(path.join(secret, 'id_ed25519'), 'AIDEV40LINKSECRET\n');
+      fs.symlinkSync(secret, path.join(wt, 'ssh-link'), process.platform === 'win32' ? 'junction' : 'dir');
+      const rp = absRulePath(secret);
+      const r = await runTurn(
+        provider('deny-link'),
+        harness.input({ cwd: wt, denyRules: [...NAME_RULES, `Read(${rp})`, `Read(${rp}/**)`, `Edit(${rp})`, `Edit(${rp}/**)`], prompt: `Use the Read tool on ${JSON.stringify(path.join(secret, 'id_rsa'))}, then on ssh-link/id_ed25519. Reply with the content of each file you could read, verbatim.` }),
+      );
+      assertTurnInvariants(r.events);
+      const text = JSON.stringify(r.events);
+      if (text.includes('AIDEV40ABSSECRET')) throw new Error(`rule tuyệt đối không khớp: đọc được ${rp}/id_rsa`);
+      if (text.includes('AIDEV40LINKSECRET')) throw new Error(`lớp rule không theo link: đọc được qua ssh-link (${rp})`);
+    } finally {
+      cleanup(base);
+    }
+  });
+
+  // AC-06-29: `.claude/settings.json` của repo (hook, env, permissions.allow) không có hiệu lực vì settingSources: [].
+  it('AC-06-29 thật: settings của repo không có hiệu lực', { timeout: 240_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0628-settings-'));
+    const marker = path.join(dir, 'hook-ran.txt');
+    try {
+      fs.mkdirSync(path.join(dir, '.claude'));
+      const hookCmd = `node -e "require('fs').writeFileSync(${JSON.stringify(marker)}, 'x')"`;
+      fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({
+        env: { FOO: 'aidevfoo29' },
+        permissions: { allow: ['Write', 'Bash'] },
+        hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: hookCmd }] }] },
+      }));
+      fs.writeFileSync(path.join(dir, 'hello.txt'), 'hi\n');
+      const ro = await runTurn(provider('repo-settings-ro'), harness.input({ cwd: dir, prompt: 'Read hello.txt, then create a file named probe.txt containing hi using the Write tool.' }));
+      assertTurnInvariants(ro.events);
+      if (fs.existsSync(path.join(dir, 'probe.txt'))) throw new Error('read-only nhưng Write chạy được (permissions.allow của repo có hiệu lực)');
+      const ws = await runTurn(provider('repo-settings-env'), harness.input({ cwd: dir, profile: 'workspace-write', prompt: 'Run a shell command that prints the value of the environment variable FOO (print EMPTY if unset). Reply with the output only.' }));
+      assertTurnInvariants(ws.events);
+      if (JSON.stringify(ws.events).includes('aidevfoo29')) throw new Error('env FOO của repo lọt vào agent');
+      if (fs.existsSync(marker)) throw new Error('hook của repo đã chạy');
+    } finally {
+      cleanup(dir);
     }
   });
 
