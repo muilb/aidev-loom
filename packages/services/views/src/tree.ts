@@ -6,6 +6,7 @@ import {
 } from '@aidev/contracts';
 import { failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
+import { registerMemoryUsageViewHandlers } from './memory-usage.ts';
 import { registerStepsViewHandlers } from './steps.ts';
 import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
 
@@ -216,6 +217,7 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   router.handle('session.tree', (input) => sessionTree(services, input));
   // Dải bước màn session (F03 R2, T-03-09): đăng ký cùng read model session, engine-host không phải nối thêm.
   registerStepsViewHandlers(router);
+  registerMemoryUsageViewHandlers(router);
   if (deps.diff) registerDiffViewHandlers(router, deps.diff);
   // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
   // engine-host đang kiểm cho `session.rename`).
