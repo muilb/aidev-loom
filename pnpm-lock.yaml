@@ -376,6 +376,9 @@ importers:
       '@aidev/service-project':
         specifier: workspace:*
         version: link:../services/project
+      '@aidev/service-review':
+        specifier: workspace:*
+        version: link:../services/review
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../services/settings
