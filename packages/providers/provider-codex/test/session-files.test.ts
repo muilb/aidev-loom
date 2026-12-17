@@ -134,7 +134,9 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
   // Codex CLI thật đi kèm SDK, chạy offline trên `CODEX_HOME` tạm (không cần đăng nhập, không tốn token).
   it.skipIf(codexLauncher() === undefined)('`codex delete --force` thật: xoá đúng thread, phiên khác còn nguyên', async () => {
     const { home, files } = codexHome();
-    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, launcher: codexLauncher });
+    // Env thật của máy (như provider dùng `process.env`): trên Windows CLI cần `SystemRoot`, `USERPROFILE`… mà
+    // `pickAgentEnv` giữ lại từ nguồn; chỉ `CODEX_HOME` trỏ về thư mục tạm.
+    const sf = codexSessionFiles({ env: { ...process.env, CODEX_HOME: home }, launcher: codexLauncher });
     await expect(sf.deleteSessionFiles([A, MISSING])).resolves.toEqual({ deleted: 1 });
     expect([files.a1, files.a2].some((f) => fs.existsSync(f))).toBe(false);
     for (const f of [files.b, files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
