@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type ConfigDoc, type ConfigGitPort, configHealthOf, createTeamConstraints, readTeamConstraints, settingsConflicts,
+  type ConfigDoc, type ConfigGitPort, configHealthOf, createTeamConstraints, readTeamConstraints, satisfiesRange, settingsConflicts,
 } from '../src/index.ts';
 
 const TEAM = 'a'.repeat(40);
@@ -138,10 +138,16 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect(await ok.configHealth('p')).toEqual({ requiresUpdate: false, teamConfigDiffers: false, teamRefMissing: false });
   });
 
-  it('hai bản cùng khai → ghép bằng dấu cách, phải thoả cả hai; nguồn both', async () => {
+  it('hai bản cùng khai → phải thoả cả hai; chuỗi range là dải tương đương (nhân các bộ ||); nguồn both', async () => {
     const git = both({ schema: 'aidev/project@1', requires: '>=2.0' }, { schema: 'aidev/project@1', requires: '<2.1 || >=3' });
     const read = await readTeamConstraints(git, unfetched, '2.5.0');
-    expect(read.constraints.requires).toEqual({ range: '>=2.0 <2.1 || >=3', satisfied: false });
+    expect(read.constraints.requires).toEqual({ range: '>=2.0 <2.1 || >=2.0 >=3', satisfied: false });
+    // Ví dụ review #214: nối bằng dấu cách cho ">=99 <1 || >=2" (2.1.0 thoả) trong khi thật ra không thoả.
+    const odd = await readTeamConstraints(both({ schema: 'aidev/project@1', requires: '>=99' }, { schema: 'aidev/project@1', requires: '<1 || >=2' }), unfetched, '2.1.0');
+    expect(odd.constraints.requires).toEqual({ range: '>=99 <1 || >=99 >=2', satisfied: false });
+    for (const v of ['0.5.0', '2.1.0', '99.0.0', '100.1.0']) {
+      expect(satisfiesRange(v, odd.constraints.requires?.range ?? ''), v).toBe(satisfiesRange(v, '>=99') && satisfiesRange(v, '<1 || >=2'));
+    }
     expect(read.constraints.source.requires).toBe('both');
     expect((await readTeamConstraints(git, unfetched, '3.1.0')).constraints.requires?.satisfied).toBe(true);
   });

@@ -60,16 +60,26 @@ function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], p
 }
 
 /**
- * `requires` đang áp: hai bản cùng khai → nối bằng dấu cách (phải thoả cả hai) và kiểm từng bản; một bản → bản đó.
+ * `requires` đang áp: hai bản cùng khai → phải thoả cả hai (kiểm từng bản); chuỗi hiển thị là dải tương đương (nhân các bộ
+ * `||` của hai bên, để đọc theo semver vẫn đúng nghĩa); một bản → bản đó.
  * File của một bên có major lạ → không biết `requires` của nó → coi như không thoả (cờ `requiresUpdate`, AC-12-27).
  */
+/** AND của các dải theo cú pháp semver: `(a1 || a2)` và `(b1 || b2)` → `a1 b1 || a1 b2 || a2 b1 || a2 b2`. */
+function bothRanges(ranges: string[]): string {
+  const sets = ranges.reduce<string[]>((acc, r) => {
+    const parts = r.split('||').map((s) => s.trim());
+    return acc.flatMap((a) => parts.map((p) => (a === '' ? p : `${a} ${p}`)));
+  }, ['']);
+  return sets.join(' || ');
+}
+
 function requiresOf(team: ProjectYaml | null, local: ProjectYaml | null, appVersion: string | undefined): Pick<TeamConstraints, 'requires' | 'source'> {
   const sides = [team?.requires, local?.requires];
   const present = sides.filter((r): r is string => r !== undefined);
   if (present.length === 0) return { requires: null, source: {} };
   const source: TeamSource = present.length === 2 ? 'both' : sides[0] !== undefined ? 'team' : 'local';
   return {
-    requires: { range: present.join(' '), satisfied: present.every((r) => satisfiesRange(appVersion, r)) },
+    requires: { range: bothRanges(present), satisfied: present.every((r) => satisfiesRange(appVersion, r)) },
     source: { requires: source },
   };
 }

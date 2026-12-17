@@ -1,7 +1,8 @@
 // `requires` của `.aidev/project.yaml` (02 §3.9b, F12 R2c; T-12-44): dải semver kiểu npm, viết tay để `service-config`
 // không thêm dependency. Hỗ trợ: so sánh `<`, `<=`, `>`, `>=`, `=`, `^`, `~`, x-range (`2`, `2.1`, `2.x`, `*`), dải gạch
 // nối (`1.2 - 2`), `||`. Cú pháp khác → không hiểu → coi là KHÔNG thoả (02 §3.9b: không âm thầm bỏ ràng buộc).
-// Bản pre-release (`2.1.0-beta`) nhỏ hơn bản phát hành cùng số; khác npm ở chỗ không giới hạn pre-release theo bộ số.
+// Bản pre-release (`2.1.0-beta`) nhỏ hơn bản phát hành cùng số và không thoả cận trên `<` của chính số đó; khác npm ở chỗ
+// không giới hạn pre-release theo bộ số.
 
 type Tuple = [number, number, number];
 interface Ver { t: Tuple; pre: string[] }
@@ -49,9 +50,14 @@ function partial(s: string): { n: number[]; full: Ver | null } | null {
   const m = PARTIAL.exec(s);
   if (!m) return null;
   const n: number[] = [];
+  let wild = false;
   for (const p of [m[1], m[2], m[3]]) {
-    if (p === undefined || !/^\d+$/.test(p)) break;
-    n.push(Number(p));
+    if (p === undefined) break;
+    const isNum = /^\d+$/.test(p);
+    // Sau `x` / `*` không được có số (`x.1`, `2.x.3`): npm coi là sai cú pháp; nhận thì ràng buộc biến mất không báo.
+    if (wild && isNum) return null;
+    if (isNum) n.push(Number(p));
+    else wild = true;
   }
   return { n, full: null };
 }
@@ -123,6 +129,8 @@ function parseSet(set: string): Cmp[] | null {
 }
 
 function test(ver: Ver, c: Cmp): boolean {
+  // Cận trên `<X` (X không phải pre-release) không nhận pre-release của chính X: `<3` / `^2` / `2.x` từ chối `3.0.0-beta` (như npm).
+  if (c.op === '<' && c.v.pre.length === 0 && ver.pre.length > 0 && ver.t.every((x, i) => x === c.v.t[i])) return false;
   const d = compareVersions(ver, c.v);
   return c.op === '<' ? d < 0 : c.op === '<=' ? d <= 0 : c.op === '>' ? d > 0 : c.op === '>=' ? d >= 0 : d === 0;
 }
