@@ -195,7 +195,7 @@ async function pushChecked(c: Ctx, req: PushCheckedRequest): Promise<{ pushedSha
     if (req.lfs) await guard('lfs_push_failed', () => write(req.worktree, ['lfs', 'push', req.remote, req.checkedSha], sig));
     // Refspec tường minh sha:ref, không `+` (không bao giờ force), không hook.
     const refspec = `${req.checkedSha}:refs/heads/${req.branch}`;
-    await guard('push_rejected', () => write(req.worktree, ['push', '--no-verify', '--porcelain', req.remote, refspec], sig));
+    await guard('push_rejected', () => write(req.worktree, ['push', '--no-verify', '--porcelain', '--recurse-submodules=no', req.remote, refspec], sig));
   });
   const remote = await git.out(req.worktree, ['ls-remote', req.remote, `refs/heads/${req.branch}`], sig);
   const remoteSha = remote.split(/\s+/)[0] ?? '';

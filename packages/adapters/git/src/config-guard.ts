@@ -28,6 +28,8 @@ const RISKY_KEYS: readonly RegExp[] = [
   /^commit\.gpgsign$/,
   /^tag\.gpgsign$/,
   /^http\.(.+\.)?(sslverify|proxy|sslcainfo|sslcapath|sslbackend|extraheader)$/,
+  // Ghi cookie ra file ngoài sandbox (review Duet #232).
+  /^http\.(.+\.)?(savecookies|cookiefile)$/,
   /^sequence\.editor$/,
   /^pager\./,
   /^gpg\.(.+\.)?program$/,
@@ -207,7 +209,7 @@ async function configLocations(git: GitClient, worktree: string, gitDir: string,
     if (depth >= MAX_SUBMODULE_DEPTH) return;
     for (const rel of await initializedSubmodules(client, dir, signal)) await visit(git, path.join(dir, rel), depth + 1);
   };
-  await visit(pinGit(git, worktree, gitDir), worktree, 0);
+  await visit(pinGit(git, worktree, gitDir, rootCommonDir(gitDir)), worktree, 0);
   return { files: [...new Set(files)], modulesDirs };
 }
 
@@ -244,6 +246,14 @@ export interface CaptureGitConfigOptions {
 }
 
 /**
+ * Thư mục chung của gitdir gốc (engine tạo: `<common>/worktrees/<tên>`), suy từ đường dẫn; gitdir khác (repo thường)
+ * → `undefined`. Chỉ dùng cho gốc: gitdir submodule có thể nằm dưới `modules/…/worktrees/` (review Duet #225).
+ */
+function rootCommonDir(gitDir: string): string | undefined {
+  return path.basename(path.dirname(gitDir)) === 'worktrees' ? path.dirname(path.dirname(gitDir)) : undefined;
+}
+
+/**
  * `commondir` của gitdir đã ghim trỏ sai (bản chép `.git` chung có config của agent, review local #225) hay gitdir
  * submodule dưới `modules/` có `commondir` → các thay đổi tương ứng. Git đọc `commondir` cả khi ghim `--git-dir`.
  */
@@ -255,7 +265,7 @@ function commonDirChanges(gitDir: string, modulesDirs: readonly string[]): GitCo
   } catch {
     return [{ file: path.join(gitDir, 'commondir'), scope: 'repo', key: 'commondir' }];
   }
-  if (!commonDirOk(real)) out.push({ file: path.join(gitDir, 'commondir'), scope: 'repo', key: 'commondir' });
+  if (!commonDirOk(real, rootCommonDir(real) !== undefined)) out.push({ file: path.join(gitDir, 'commondir'), scope: 'repo', key: 'commondir' });
   for (const f of moduleFiles(modulesDirs, 'commondir')) out.push({ file: f, scope: 'repo', key: 'commondir' });
   return out;
 }

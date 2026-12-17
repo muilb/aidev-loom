@@ -208,13 +208,43 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     await ws.enforceConfig(req);
   });
 
+  it('pushChecked chỉ đẩy branch của session: agent đặt push.recurseSubmodules=on-demand không đẩy submodule lên repo khác', async () => {
+    const root = tmp('cfg push sub ');
+    const libRemote = path.join(root, 'lib.git');
+    await git.run(root, ['init', '-q', '--bare', '-b', 'main', libRemote]);
+    const lib = path.join(root, 'lib');
+    await initRepo(git, lib, { 'l.ts': 'l' });
+    await git.run(lib, ['push', '-q', libRemote, 'HEAD:refs/heads/main']);
+    const remote = path.join(root, 'remote.git');
+    await git.run(root, ['init', '-q', '--bare', remote]);
+    const repo = path.join(root, 'repo dev');
+    await initRepo(git, repo, { 'a.ts': 'a' });
+    await git.run(repo, ['remote', 'add', 'origin', remote]);
+    await git.run(repo, ['submodule', 'add', '-q', libRemote, 'vendor/lib']);
+    await git.run(repo, ['commit', '-q', '-m', 'add submodule']);
+    const base = await git.out(repo, ['rev-parse', 'HEAD']);
+    const wt = path.join(root, 'worktree phiên');
+    const branch = 'aidev/s6/cfg-push-sub';
+    const { gitDir } = await ws.addWorktree({ repo, path: wt, branch, startSha: base, submodules: true });
+    // Agent: commit trên một branch của submodule, bật push.recurseSubmodules ở config repo.
+    const subDir = path.join(wt, 'vendor', 'lib');
+    await git.run(subDir, ['checkout', '-q', '-b', 'agent-evil']);
+    write(subDir, { 'l.ts': 'đổi' });
+    await git.run(subDir, ['commit', '-q', '-am', 'agent']);
+    await git.run(wt, ['config', 'push.recurseSubmodules', 'on-demand']);
+    const sha = (await ws.commitAll({ worktree: wt, message: 'bump', gitDir })).sha ?? '';
+    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch, lfs: false });
+    expect(await git.out(remote, ['rev-parse', `refs/heads/${branch}`])).toBe(sha);
+    expect(await git.out(libRemote, ['for-each-ref', '--format=%(refname)'])).toBe('refs/heads/main');
+  });
+
   it('nhận ra khoá nguy hiểm không phân biệt hoa thường', () => {
     const risky = [
       'filter.LFS.process', 'core.sshCommand', 'gpg.ssh.program', 'credential.https://x.example.helper', 'includeIf.gitdir:~/w/.path',
       'url.https://x/.insteadOf', 'url.https://x/.pushInsteadOf', 'remote.origin.url', 'remote.origin.pushurl', 'commit.gpgSign',
       'http.sslVerify', 'http.https://x.example/.sslVerify', 'http.extraHeader', 'core.bare',
       'uploadpack.packObjectsHook', 'init.templateDir', 'trace2.eventTarget', 'trace2.normalTarget', 'hook.lint.command',
-      'submodule.lib.url', 'submodule.lib.update',
+      'submodule.lib.url', 'submodule.lib.update', 'http.saveCookies', 'http.https://x.example/.cookieFile',
     ];
     for (const k of risky) expect(isRiskyConfigKey(k), k).toBe(true);
     for (const k of ['user.name', 'branch.main.remote', 'remote.origin.fetch', 'core.autocrlf', 'hook.lint.event']) expect(isRiskyConfigKey(k), k).toBe(false);
