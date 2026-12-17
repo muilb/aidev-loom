@@ -109,6 +109,40 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     expect(bodyRows()).toHaveLength(200);
   });
 
+  it('event đến lúc bảng đang tải không bị kết quả tải đè mất (gộp sau khi tải xong, bỏ trùng)', async () => {
+    const { engine, store, user } = setup();
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      open = r;
+    });
+    engine.handle('session.events', async () => {
+      const snapshot = { items: [...(store.get(S.id) ?? [])], nextCursor: null };
+      await gate;
+      return snapshot;
+    });
+    await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
+    await waitFor(() => expect(eventCalls(engine)).toHaveLength(1));
+    const e7 = fakeEvent(S.id, 7, 'pushed', 'system', { branch: 'aidev/s-1' });
+    store.get(S.id)?.push(e7);
+    live(engine, [e7, fakeEvent(S.id, 6, 'approval_decided', 'user', {})]);
+    await act(async () => {
+      open();
+      await gate;
+    });
+    await waitFor(() => expect(bodyRows()).toHaveLength(7));
+    expect(cells(bodyRows()[6]).slice(1)).toEqual(['pushed', 'hệ thống', 'branch=aidev/s-1']);
+  });
+
+  it('event đến ngược thứ tự (9 rồi 8) → cả hai vào bảng, xếp theo id', async () => {
+    const { engine, user } = setup();
+    await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
+    await screen.findByRole('table');
+    live(engine, [fakeEvent(S.id, 9, 'pushed', 'system', { n: 9 })]);
+    live(engine, [fakeEvent(S.id, 8, 'pushed', 'system', { n: 8 })]);
+    await waitFor(() => expect(bodyRows()).toHaveLength(8));
+    expect(bodyRows().slice(6).map((r) => cells(r)[3])).toEqual(['n=8', 'n=9']);
+  });
+
   it('chưa có event → câu báo trống; lỗi engine → dòng lỗi', async () => {
     const { user } = setup({ events: [] });
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));

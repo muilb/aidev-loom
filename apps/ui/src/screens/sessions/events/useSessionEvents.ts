@@ -1,9 +1,10 @@
 // `session.events` (F03 R7): event miền của session, cũ trước, theo trang (cursor = id của event cuối trang, như kernel).
-// Realtime: event mới đến qua topic `session:<id>` được nối vào cuối khi đã tải tới trang cuối (không poll); chưa tới
-// trang cuối thì "Tải thêm" sẽ lấy được.
+// Realtime: event mới đến qua topic `session:<id>` được gộp vào trang cuối khi đã tải tới cuối danh sách (không poll);
+// chưa tới trang cuối thì "Tải thêm" sẽ lấy được. Event đến trong lúc đang tải được giữ tạm rồi gộp sau khi tải xong,
+// vì kết quả tải (đọc DB trước khi event đó ghi) sẽ đè lên cache.
 import type { ApiOutput, DomainEventView, Id } from '@aidev/contracts';
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 
 /** Số event mỗi trang (engine cho tối đa 500). */
@@ -13,30 +14,39 @@ export const eventsKey = (sessionId: Id) => ['session.events', { sessionId }] as
 
 type EventsData = InfiniteData<ApiOutput<'session.events'>, string | null>;
 
-/** Nối event mới vào trang cuối, bỏ trùng id; chỉ khi trang cuối đã là cuối danh sách. */
+/**
+ * Gộp event realtime vào trang cuối: chỉ khi trang cuối đã là cuối danh sách; bỏ trùng theo id; giữ thứ tự id kể cả khi
+ * event đến ngược thứ tự. Event có id thuộc khoảng của trang trước (≤ cursor của trang cuối) thì bỏ qua.
+ */
 export function appendLive(data: EventsData | undefined, live: readonly DomainEventView[]): EventsData | undefined {
   const last = data?.pages.at(-1);
   if (!data || !last || last.nextCursor !== null || live.length === 0) return data;
-  const top = Math.max(0, ...data.pages.flatMap((p) => p.items.map((e) => e.id)));
-  const fresh = live.filter((e) => e.id > top).sort((a, b) => a.id - b.id);
-  if (fresh.length === 0) return data;
-  return { ...data, pages: [...data.pages.slice(0, -1), { ...last, items: [...last.items, ...fresh] }] };
+  const from = Number(data.pageParams.at(-1) ?? 0);
+  const seen = new Set(data.pages.flatMap((p) => p.items.map((e) => e.id)));
+  const fresh = new Map<number, DomainEventView>();
+  for (const e of live) if (e.id > from && !seen.has(e.id)) fresh.set(e.id, e);
+  if (fresh.size === 0) return data;
+  const items = [...last.items, ...fresh.values()].sort((a, b) => a.id - b.id);
+  return { ...data, pages: [...data.pages.slice(0, -1), { ...last, items }] };
 }
 
 export function useSessionEvents(sessionId: Id, enabled: boolean) {
   const engine = useEngine();
   const qc = useQueryClient();
+  /** Event đến trong lúc query đang tải; gộp sau khi tải xong. */
+  const pending = useRef(new Map<number, DomainEventView>());
 
-  useEffect(
-    () =>
-      engine.subscribe(`session:${sessionId}`, (msgs) => {
-        const live = msgs.flatMap((m) => (m.type === 'event' && m.event.sessionId === sessionId ? [m.event] : []));
-        if (live.length > 0) qc.setQueryData<EventsData>(eventsKey(sessionId), (d) => appendLive(d, live));
-      }),
-    [engine, qc, sessionId],
-  );
+  useEffect(() => {
+    pending.current.clear();
+    return engine.subscribe(`session:${sessionId}`, (msgs) => {
+      const live = msgs.flatMap((m) => (m.type === 'event' && m.event.sessionId === sessionId ? [m.event] : []));
+      if (live.length === 0) return;
+      if (qc.isFetching({ queryKey: eventsKey(sessionId), exact: true }) > 0) for (const e of live) pending.current.set(e.id, e);
+      qc.setQueryData<EventsData>(eventsKey(sessionId), (d) => appendLive(d, live));
+    });
+  }, [engine, qc, sessionId]);
 
-  return useInfiniteQuery({
+  const q = useInfiniteQuery({
     queryKey: eventsKey(sessionId),
     enabled,
     initialPageParam: null as string | null,
@@ -46,4 +56,14 @@ export function useSessionEvents(sessionId: Id, enabled: boolean) {
     // Event chỉ nối khi màn đang mở; quay lại thì cache có thể thiếu (`staleTime: Infinity`).
     refetchOnMount: 'always',
   });
+
+  const { isFetching, dataUpdatedAt } = q;
+  useEffect(() => {
+    if (isFetching || pending.current.size === 0) return;
+    const live = [...pending.current.values()];
+    pending.current.clear();
+    qc.setQueryData<EventsData>(eventsKey(sessionId), (d) => appendLive(d, live));
+  }, [isFetching, dataUpdatedAt, qc, sessionId]);
+
+  return q;
 }
