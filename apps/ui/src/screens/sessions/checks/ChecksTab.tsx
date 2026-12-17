@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { formatElapsed } from '../common/useNow.ts';
 import { STEP_SYMBOL } from '../steps/model.ts';
+import { visibleCode, visibleName } from '../common/visibleText.ts';
 import { checkSymbol, findingLocation } from './model.ts';
 import './checks.css';
 
@@ -28,14 +29,14 @@ function CheckRow({ r }: { r: CheckResultView }) {
         {r.reason && <span className="ck-tag">{t(`checks.reason.${r.reason}`)}</span>}
         {r.exitCode !== null && r.status !== 'passed' && <span className="ck-meta">{t('checks.exitCode', { code: r.exitCode })}</span>}
       </div>
-      {r.summary && <p className="ck-summary">{r.summary}</p>}
+      {r.summary && <p className="ck-summary">{visibleCode(r.summary)}</p>}
       {r.findings.length > 0 && (
         <ul className="ck-findings" aria-label={t('checks.findings', { count: r.findings.length })}>
           {r.findings.map((f, i) => (
             <li key={i}>
               <span className={`ck-sev ck-sev-${f.severity}`}>{t(`checks.severity.${f.severity}`)}</span>{' '}
-              {findingLocation(f) !== null && <><code className="ck-loc">{findingLocation(f)}</code>{' '}</>}
-              <span className="ck-msg">{f.message}</span>
+              {findingLocation(f) !== null && <><code className="ck-loc"><bdi>{findingLocation(f)}</bdi></code>{' '}</>}
+              <span className="ck-msg">{visibleCode(f.message)}</span>
             </li>
           ))}
         </ul>
@@ -43,7 +44,7 @@ function CheckRow({ r }: { r: CheckResultView }) {
       {r.outputTail !== null && (
         <details className="ck-output">
           <summary>{t(r.outputTruncated ? 'checks.outputTail' : 'checks.output')}</summary>
-          <pre>{r.outputTail}</pre>
+          <pre>{visibleCode(r.outputTail)}</pre>
         </details>
       )}
     </li>
@@ -74,8 +75,8 @@ function PolicyBody({ out }: { out: PolicyStepOutput }) {
                   <code>{v.rule}</code>
                   {v.heuristic && <span className="ck-tag">{t('checks.heuristic')}</span>}
                 </td>
-                <td>{v.file === null ? '—' : <code>{v.file}</code>}</td>
-                <td>{v.detail}</td>
+                <td>{v.file === null ? '—' : <code><bdi>{visibleName(v.file)}</bdi></code>}</td>
+                <td>{visibleCode(v.detail)}</td>
               </tr>
             ))}
           </tbody>

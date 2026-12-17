@@ -133,6 +133,25 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     expect(screen.queryByRole('tab', { name: 'Kiểm tra' })).toBeNull();
   });
 
+  it('đường dẫn trong finding / bảng policy bọc <bdi>, ký tự vô hình hiện ra; output hiện ký tự đảo hướng', async () => {
+    const evil = 'src/ok\u202Etxt.exe';
+    const run = fakeCheckRun('test', 1, [
+      fakeCheckResult('unit', { status: 'failed', exitCode: 1, findings: [{ file: evil, line: 3, severity: 'major', message: 'sai\u2066 ở đây' }], outputTail: 'FAIL\u202E x' }),
+    ]);
+    const base = fakeImplementChecks()[0];
+    if (base?.uses !== 'policy' || base.output === null) throw new Error('fixture policy');
+    const policy: CheckRunView = { ...base, output: { ...base.output, violations: [{ rule: 'protected_paths', file: 'a\u200Bb', detail: 'x\u202Ey', heuristic: false }] } };
+    const { user } = setup({ runs: [policy, run] });
+    await user.click(await screen.findByRole('tab', { name: 'Kiểm tra' }));
+    const loc = document.querySelector('.ck-loc bdi');
+    expect(loc?.textContent).toBe('src/ok⟨U+202E⟩txt.exe:3');
+    expect(document.querySelector('.ck-msg')?.textContent).toBe('sai⟨U+2066⟩ ở đây');
+    expect(document.querySelector('.ck-output pre')?.textContent).toBe('FAIL⟨U+202E⟩ x');
+    const row = within(screen.getByRole('table')).getAllByRole('row')[1];
+    expect(row?.querySelector('bdi')?.textContent).toBe('a⟨U+200B⟩b');
+    expect(row?.textContent).toContain('x⟨U+202E⟩y');
+  });
+
   it('JA: nhãn tab, khối, cache, mức độ', async () => {
     const { user } = setup({ lng: 'ja' });
     await user.click(await screen.findByRole('tab', { name: 'チェック' }));
