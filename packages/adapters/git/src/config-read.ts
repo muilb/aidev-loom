@@ -1,7 +1,7 @@
 // Đọc `.aidev/` ở commit cấu hình (02 §3.9, F12 R2) — chỉ đọc, không bao giờ đọc working tree. Trả nội dung thô;
 // parse YAML do engine-host (adapter không có dep `yaml`), kernel/project trích lệnh cần tin cậy.
 import { commitOf, hasOrigin } from './fetch.ts';
-import type { GitClient } from './git.ts';
+import { assertFullSha, type GitClient } from './git.ts';
 
 export const AIDEV_DIR = '.aidev';
 /** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`). */
@@ -31,8 +31,9 @@ function isWorkflowFile(file: string): boolean {
   return name.endsWith('.yaml') && name.length > '.yaml'.length && !name.includes('/');
 }
 
-/** File dưới `dir` ở commit `sha` (đường dẫn `/`, tối đa `max`). Không đọc working tree. */
+/** File dưới `dir` ở commit `sha` (sha đầy đủ, khác → `git_failed`; đường dẫn `/`, tối đa `max`). Không đọc working tree. */
 export async function listFilesAt(git: GitClient, root: string, sha: string, dir: string, max = MAX_TREE_FILES): Promise<string[]> {
+  assertFullSha(sha);
   const list = await git.out(root, ['ls-tree', '-r', '-z', '--name-only', sha, '--', dir]);
   return list.split('\0').filter((f) => f.length > 0).slice(0, max);
 }
@@ -47,6 +48,7 @@ export async function readFileAt(
   file: string,
   maxBytes = MAX_CONFIG_BYTES,
 ): Promise<FileAt | null> {
+  assertFullSha(sha);
   const spec = `${sha}:${file}`;
   const type = await git.run(root, ['cat-file', '-t', spec], { okCodes: [0, 128] });
   if (type.exitCode !== 0 || type.stdout.trim() !== 'blob') return null;
@@ -60,6 +62,7 @@ export async function readFileAt(
  * liệt kê riêng để kho `.aidev/memory/**` lớn không đẩy workflow ra khỏi giới hạn 500 file của `files`.
  */
 export async function listWorkflowFilesAt(git: GitClient, root: string, sha: string, max = MAX_TREE_FILES): Promise<string[]> {
+  assertFullSha(sha);
   const list = await git.out(root, ['ls-tree', '-z', sha, '--', `${WORKFLOWS_DIR}/`]);
   return list
     .split('\0')
@@ -96,6 +99,7 @@ export interface TeamConfigCompare {
 }
 
 async function aidevTree(git: GitClient, root: string, sha: string): Promise<string> {
+  assertFullSha(sha);
   const r = await git.run(root, ['rev-parse', '--verify', '-q', `${sha}:${AIDEV_DIR}`], { okCodes: [0, 1, 128] });
   return r.exitCode === 0 ? r.stdout.trim() : '';
 }
