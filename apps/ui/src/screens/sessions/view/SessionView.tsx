@@ -24,7 +24,7 @@ function WorkflowSessionView({ session }: { session: SessionDetail }) {
       <SessionHeader session={session} />
       <StepStrip sessionId={session.id} selected={filter} onSelect={setFilter} />
       {filter !== null && (
-        <p className="sv-filter">
+        <p className="sv-filter" role="status">
           {t('steps.filtered', { step: filter.stepId })}
           <button type="button" onClick={() => setFilter(null)}>
             {t('steps.clearFilter')}

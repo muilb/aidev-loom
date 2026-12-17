@@ -1,9 +1,11 @@
 // Dải bước của màn session (F03 R2, T-03-16): bước theo thứ tự snapshot (gồm bước `policy` kernel chèn — nhãn
 // "tự động"), ký hiệu trạng thái + tên trạng thái cho trình đọc màn hình, số lần thử, thời lượng, `↺ n/max`.
-// Bấm bước → chọn step run mới nhất của bước đó để lọc các tab (Hội thoại; Kiểm tra khi có T-03-19).
+// Bấm bước → chọn step run mới nhất của bước đó để lọc các tab (Hội thoại; Kiểm tra khi có T-03-19); bước đang chọn
+// chạy lần thử mới (ví dụ `on_fail.goto`) thì bộ lọc chuyển theo step run mới.
 // Nhãn + xác suất của bước `decide` (R11) thuộc T-03-17. Chat không workspace không có dải bước (R10): `SessionView`
 // chỉ dựng dải này cho session workflow.
 import type { Id, StepView } from '@aidev/contracts';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { formatElapsed } from '../common/useNow.ts';
@@ -11,7 +13,7 @@ import { STEP_STATE_LABEL, STEP_SYMBOL } from './model.ts';
 import { useSessionSteps } from './useSessionSteps.ts';
 import './steps.css';
 
-/** Bước đang chọn để lọc tab: step run mới nhất của bước tại lúc bấm. */
+/** Bước đang chọn để lọc tab: step run mới nhất của bước (cập nhật khi bước chạy lần thử mới). */
 export interface StepFilter {
   stepId: string;
   stepRunId: Id;
@@ -27,6 +29,10 @@ export interface StepStripProps {
 export function StepStrip({ sessionId, selected, onSelect }: StepStripProps) {
   const { t } = useTranslation('f03');
   const q = useSessionSteps(sessionId);
+  const latest = selected === null ? undefined : q.data?.find((s) => s.stepId === selected.stepId)?.lastStepRunId;
+  useEffect(() => {
+    if (selected !== null && latest != null && latest !== selected.stepRunId) onSelect({ stepId: selected.stepId, stepRunId: latest });
+  }, [selected, latest, onSelect]);
   if (q.error) {
     // Engine chưa có `session.steps` (trước T-03-09) → không hiện dải bước thay vì báo lỗi.
     const err = toApiError(q.error);
@@ -73,8 +79,11 @@ function StepButton({ step: s, pressed, onSelect }: { step: StepView; pressed: b
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
       {s.durationMs !== null && <span className="ss-meta">{formatElapsed(s.durationMs)}</span>}
       {s.loop && (
-        <span className="ss-meta" aria-label={t('steps.loop', { count: s.loop.count, max: s.loop.max })}>
-          ↺ {s.loop.count}/{s.loop.max}
+        <span className="ss-meta">
+          <span aria-hidden="true">
+            ↺ {s.loop.count}/{s.loop.max}
+          </span>
+          <span className="visually-hidden">{t('steps.loop', { count: s.loop.count, max: s.loop.max })}</span>
         </span>
       )}
     </button>

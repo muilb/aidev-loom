@@ -23,5 +23,7 @@ export function useSessionSteps(sessionId: Id) {
   return useQuery<readonly StepView[]>({
     queryKey: stepsKey(sessionId),
     queryFn: async () => (await engine.call('session.steps', { sessionId })).items,
+    // Event chỉ đến khi dải đang hiển thị; quay lại session đã xem thì cache có thể cũ (`staleTime: Infinity`) → tải lại.
+    refetchOnMount: 'always',
   });
 }

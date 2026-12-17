@@ -48,7 +48,7 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     expect(items).toEqual(['plan', 'code', 'test', 'review', 'docs', 'policy', 'pr']);
     expect(step('plan').textContent).toBe('✓qua: planagent1:35');
     expect(step('code').textContent).toContain('lần thử 2');
-    expect(within(step('code')).getByLabelText('vòng 2/3').textContent).toBe('↺ 2/3');
+    expect(step('code').textContent).toContain('↺ 2/3vòng 2/3');
     expect(step('test').textContent).toContain('✕trượt: test');
     expect(step('review').textContent).toContain('▶đang chạy: review');
     expect(step('policy').textContent).toContain('tự động');
@@ -100,6 +100,28 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 10, ts: 2_001, sessionId: S.id, type: 'step_finished', actor: 'system', payload: {} } }]));
     await waitFor(() => expect(step('review').textContent).toContain('✓qua: review'));
     expect(calls()).toBe(2);
+  });
+
+  it('bước đang chọn chạy lần thử mới (goto) → bộ lọc chuyển sang step run mới, vẫn đang chọn bước đó', async () => {
+    const { engine, store, user } = setup();
+    await screen.findByText('Đã sửa code');
+    await user.click(step('code'));
+    await screen.findByText('Đang lọc theo bước code.');
+    store.set(S.id, fakeImplementSteps().map((s) => (s.stepId === 'code' ? fakeStep('code', { run: 5, state: 'running', attempts: 3 }) : s)));
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 11, ts: 2_002, sessionId: S.id, type: 'step_started', actor: 'system', payload: {} } }]));
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.transcript' && (c.input as { stepRunId?: string }).stepRunId === runOf(5))).toBe(true));
+    expect(step('code').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Đang lọc theo bước code.')).toBeTruthy();
+  });
+
+  it('quay lại session đã xem → tải lại dải bước (event lúc vắng mặt không đến)', async () => {
+    const { engine, store, rerender } = setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    rerender(<SessionView sessionId={CHAT.id} />);
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Dải bước' })).toBeNull());
+    store.set(S.id, fakeImplementSteps().map((s) => (s.stepId === 'review' ? { ...s, state: 'passed', durationMs: 60_000 } : s)));
+    rerender(<SessionView sessionId={S.id} />);
+    await waitFor(() => expect(step('review').textContent).toContain('✓qua: review'));
   });
 
   it('R10: chat không có dải bước; engine chưa có `session.steps` → không hiện dải, không báo lỗi', async () => {
