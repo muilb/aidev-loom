@@ -145,11 +145,14 @@ export interface ResolvedBase {
   stale: boolean;
 }
 
+/** Trạng thái PR của một branch trên remote (R9): `unknown` khi không đọc được qua `gh`. */
+export const REMOTE_BRANCH_PR_STATES = ['open', 'merged', 'closed', 'none', 'unknown'] as const;
+export type RemoteBranchPrState = (typeof REMOTE_BRANCH_PR_STATES)[number];
 /** Branch `aidev/<user>/*` của dev trên remote (R9) kèm trạng thái PR đọc qua `gh` khi có. */
 export interface RemoteBranch {
   branch: string;
   sha: string;
-  pr: 'open' | 'merged' | 'closed' | 'none' | 'unknown';
+  pr: RemoteBranchPrState;
 }
 
 /**
