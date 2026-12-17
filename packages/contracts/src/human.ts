@@ -192,6 +192,15 @@ export const DecisionApprovalPayloadSchema = z.strictObject({
     .max(DECIDE_LIMITS.maxOptions + 1)
     .refine((o) => new Set(o.map((x) => x.label)).size === o.length, { message: 'duplicate_label' }),
 });
+/**
+ * R11: trả lời thẻ `decision` = `input.submit({approvalId, values: { choice: <nhãn> }})`, nhãn phải nằm trong `options`
+ * (Owner chốt 2026-12-17). Engine và UI cùng kiểm bằng `validateInputValues(decisionInputSpec(payload), values)`.
+ */
+export const DECISION_INPUT_FIELD = 'choice';
+/** Form một trường enum của thẻ `decision` (không qua `InputSchemaSpecSchema`: `options` được tới `maxOptions` + 1 nhãn). */
+export function decisionInputSpec(payload: { readonly options: readonly { readonly label: string }[] }): InputSchemaSpec {
+  return { [DECISION_INPUT_FIELD]: { type: 'enum', values: payload.options.map((o) => o.label) } };
+}
 /** R14 (Phase 3, F15 R37–R38): danh sách đề xuất memory của session. */
 export const MemoryProposalApprovalPayloadSchema = z.strictObject({
   kind: z.literal('memory_proposal'),
