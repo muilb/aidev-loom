@@ -175,3 +175,20 @@ export function globTargets(p: string, dialect: Dialect): { base: string; sensit
   }
   return { base, sensitive: null };
 }
+
+/**
+ * Giá trị đã mở của một đối số (biến, brace expansion của bash), quote `$` trả lại thành `$`; `null` = không tĩnh
+ * (`$(…)`, biến lạ, dạng không mở tĩnh được, PowerShell `@splat`). Dùng để so cờ sau khi shell mở (`git.ts`).
+ */
+export function expandArg(a: string, dialect: Dialect, vars: Readonly<Record<string, string>>, local: LocalVars): string[] | null {
+  if (a.includes('\u0000') || (dialect === 'powershell' && /^@[A-Za-z_{]/.test(a))) return null;
+  const r = expandAll(a, dialect, vars, local);
+  if ('error' in r) return null;
+  const out: string[] = [];
+  for (const v of r.values) {
+    const alts = dialect === 'bash' ? expandBraces(v) : [v];
+    if (!alts) return null;
+    out.push(...alts.map((x) => x.replaceAll(LITERAL_DOLLAR, '$')));
+  }
+  return out;
+}

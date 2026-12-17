@@ -22,7 +22,9 @@
  * Chặn nhầm đã biết: đích tương đối của `ln -s ../x src/x` tính từ cwd thay vì thư mục chứa link; `xargs … < list`;
  * `npm run build -- --base=/app/` ở `readScope: worktree`.
  * `git apply --unsafe-paths` (cả dạng viết tắt) không phân tích được ở mọi `readScope`: đích ghi nằm trong file patch,
- * mà file patch có thể nằm ngay trong worktree (review #211, 17/12).
+ * mà file patch có thể nằm ngay trong worktree (review #211, #239). Cờ được so sau khi mở biến / brace; đối số không
+ * tĩnh của `git apply`, alias / include đặt qua `-c`, `--config-env`, `GIT_CONFIG_*` hay `git config` cũng không phân tích
+ * được (`git.ts`). Alias có sẵn trong config trước session, hoặc ghi vào `.git/config` bằng cách khác, không thuộc lớp này.
  */
 import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
 

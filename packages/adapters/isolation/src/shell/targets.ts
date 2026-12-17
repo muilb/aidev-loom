@@ -8,7 +8,8 @@ import { interpUse } from './interp.ts';
 import { perlRubyCodeRisky } from './scripts.ts';
 import { REGISTRY_PATH } from './writes.ts';
 import { LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
-import { assignment, expandAll, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
+import { GIT_CONFIG_ENV, PS_GIT_CONFIG_ENV, gitRisk } from './git.ts';
+import { assignment, expandAll, expandArg, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
 import type { Dialect } from './lex.ts';
 
 export interface ShellTarget {
@@ -163,6 +164,7 @@ function assign(a: { name: string; value: string }, w: Walk): void {
   if (a.name.toUpperCase() === 'CDPATH') return opaque(w, 'CDPATH đổi nghĩa của cd');
   // `CURL_HOME=. curl …` / `WGETRC=cfg wget …`: cấu hình (đích ghi, URL) trong file agent tự viết.
   if (/^(CURL_HOME|WGETRC)$/i.test(a.name)) return opaque(w, `${a.name} chọn file cấu hình không kiểm được`);
+  if (GIT_CONFIG_ENV.test(a.name)) return opaque(w, `${a.name} đổi cấu hình git (alias, include)`);
   const r = a.value.includes('\u0000') ? null : expandAll(a.value, w.dialect, w.vars, w.local);
   if (!r || 'error' in r) {
     w.local.set(a.name, null);
@@ -290,6 +292,8 @@ function walkArgs(name: string, args: readonly string[], w: Walk): void {
     for (const a of args) if (/^[A-Za-z_]\w*$/.test(a)) w.local.set(a.toUpperCase(), null);
     return;
   }
+  const gitWhy = name === 'git' ? gitRisk(args, (a) => expandArg(a, w.dialect, w.vars, w.local)) : null;
+  if (gitWhy) return opaque(w, gitWhy);
   const plan = planArgs(name, args);
   if (plan.opaque) return opaque(w, plan.opaque);
   const skip = name === 'git' ? gitSkip(args) : new Set<number>();
@@ -353,6 +357,7 @@ function walk(src: string, w: Walk): void {
   if (w.depth > MAX_DEPTH) return opaque(w, 'lồng quá sâu');
   if (w.dialect === 'powershell' && PS_EVAL.test(src)) return opaque(w, 'PowerShell chạy chuỗi / scriptblock như lệnh');
   if (w.dialect === 'powershell' && PS_ENV_PERSIST.test(src)) return opaque(w, 'SetEnvironmentVariable ghi biến môi trường của người dùng / máy');
+  if (w.dialect === 'powershell' && PS_GIT_CONFIG_ENV.test(src)) return opaque(w, 'đặt biến môi trường GIT_CONFIG_* (alias, include của git)');
   const lx = lexShell(src, w.dialect);
   for (const s of lx.substitutions) walk(s, { ...w, depth: w.depth + 1 });
   // bash `( … )`: cwd đổi trong subshell không ra ngoài.
