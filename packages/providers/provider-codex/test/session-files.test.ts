@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { codexLauncher, codexSessionFiles, codexSessionsDir, createCodexProvider } from '../src/index.ts';
+import { pickAgentEnv } from '@aidev/contracts';
+import { CODEX_AUTH_ENV, codexLauncher, codexSessionFiles, codexSessionsDir, createCodexProvider } from '../src/index.ts';
 
 const A = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const B = '0199a1b2-c3d4-7e5f-8a9b-111111111111';
@@ -136,9 +138,15 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     const { home, files } = codexHome();
     // Env thật của máy (như provider dùng `process.env`): trên Windows CLI cần `SystemRoot`, `USERPROFILE`… mà
     // `pickAgentEnv` giữ lại từ nguồn; chỉ `CODEX_HOME` trỏ về thư mục tạm.
-    const sf = codexSessionFiles({ env: { ...process.env, CODEX_HOME: home }, launcher: codexLauncher });
+    const env = { ...process.env, CODEX_HOME: home };
+    // Gọi CLI một lần trực tiếp để lỗi (nếu có) hiện kèm stderr.
+    const launcher = codexLauncher() ?? '';
+    const direct = spawnSync(process.execPath, [launcher, 'delete', '--force', B], { env: pickAgentEnv(env, CODEX_AUTH_ENV), encoding: 'utf8', timeout: 30_000 });
+    expect({ status: direct.status, stderr: direct.stderr.replace(/^WARNING:.*\n/gm, '') }).toMatchObject({ status: 0 });
+    expect(fs.existsSync(files.b)).toBe(false);
+    const sf = codexSessionFiles({ env, launcher: codexLauncher });
     await expect(sf.deleteSessionFiles([A, MISSING])).resolves.toEqual({ deleted: 1 });
     expect([files.a1, files.a2].some((f) => fs.existsSync(f))).toBe(false);
-    for (const f of [files.b, files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
+    for (const f of [files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
   }, 60_000);
 });
