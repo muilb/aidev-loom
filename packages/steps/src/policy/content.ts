@@ -22,22 +22,35 @@ function jsonAt(text: string | null, key: string): string | undefined {
   return stable(cur);
 }
 
+const tomlKey = (s: string): string => s.replace(/["']/g, '').replace(/\s*\.\s*/g, '.').trim();
+
 /**
- * Văn bản các bảng `[key]`, `[key.*]`, `[[key…]]` của file TOML (so văn bản, không parse TOML — plan F08 §6).
- * Giới hạn đã biết: không thấy khoá viết dạng chấm / bảng inline trong bảng cha (vd `pytest = {…}` trong `[tool]`).
+ * Văn bản phần TOML liên quan tới `key` (so văn bản, không parse TOML — plan F08 §6): bảng `[key]`, `[key.*]`, `[[key…]]`,
+ * khoá viết dạng chấm (`pytest.ini_options.addopts = …` trong `[tool]`) và bảng inline của khoá cha (`pytest = {…}`).
+ * Tên khoá bỏ nháy đơn / kép. Dòng nối tiếp (mảng nhiều dòng) đi theo khoá đứng trước.
  */
 function tomlTables(text: string | null, key: string): string {
   if (text === null) return '';
+  const related = (n: string): boolean => n === key || n.startsWith(`${key}.`) || key.startsWith(`${n}.`);
   const out: string[] = [];
-  let inside = false;
+  let table = '';
+  let last = '';
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     const header = /^\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$/.exec(line);
     if (header) {
-      const name = (header[1] ?? '').replace(/\s*\.\s*/g, '.').replace(/"/g, '');
-      inside = name === key || name.startsWith(`${key}.`);
+      table = tomlKey(header[1] ?? '');
+      last = table;
+      if (table === key || table.startsWith(`${key}.`)) out.push(line);
+      continue;
     }
-    if (inside && line !== '' && !line.startsWith('#')) out.push(line);
+    if (line === '' || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq > 0 && /^[\w\s."'-]+$/.test(line.slice(0, eq))) {
+      const lhs = tomlKey(line.slice(0, eq));
+      last = table === '' ? lhs : `${table}.${lhs}`;
+    }
+    if (related(last)) out.push(`${last}\u0000${line}`);
   }
   return out.join('\n');
 }
@@ -52,7 +65,7 @@ export function configKeyChanged(path: string, key: string, before: string | nul
 /** File test theo quy ước phổ biến (JS/TS, Python, Go). Heuristic. */
 const testGlob = picomatch(
   ['**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}', '**/__tests__/**', '**/test_*.py', '**/*_test.py', '**/*_test.go', '**/tests/**/*.py'],
-  { dot: true },
+  { dot: true, nocase: true },
 );
 export const isTestFile = (path: string): boolean => testGlob(path);
 

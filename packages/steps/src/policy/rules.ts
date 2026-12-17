@@ -18,7 +18,10 @@ export interface PolicyDiffEntry {
   /** Numstat; `null` = file nhị phân. */
   added: number | null;
   deleted: number | null;
-  /** Nội dung ở base / ở `checkedSha` (`null` khi không có file) — chỉ cần với file `needsContent`. */
+  /**
+   * Nội dung ở base / ở `checkedSha` (`null` khi không có file) — chỉ cần với file `needsContent`. `undefined` = chưa nạp
+   * được: quy tắc `glob#khoá` coi là đã sửa (fail closed).
+   */
   before?: string | null;
   after?: string | null;
 }
@@ -43,17 +46,27 @@ export const GITLINK_MODE = '160000';
 export const MEMORY_GLOB = '.aidev/memory/**';
 export const MAX_VIOLATIONS = 500;
 const DETAIL_MAX = 2000;
-const GLOB = { dot: true } as const;
+/**
+ * Windows không phân biệt hoa thường (`npm.CMD` chạy như `npm.cmd`, `.Claude/` được đọc như `.claude/`) → glob chặn so
+ * không phân biệt hoa thường. Riêng `executables.allow` giữ phân biệt hoa thường (cho qua ít hơn).
+ */
+interface GlobOpts { dot: boolean; nocase?: boolean }
+const GLOB: GlobOpts = { dot: true, nocase: true };
+const GLOB_EXACT: GlobOpts = { dot: true };
 
 /** Glob → hàm một tham số (matcher của picomatch nhận thêm `returnObject`, không truyền thẳng vào `find` / `some`). */
-const glob = (patterns: string | readonly string[]): ((p: string) => boolean) => {
-  const m = picomatch(typeof patterns === 'string' ? patterns : [...patterns], GLOB);
+const glob = (patterns: string | readonly string[], opts: GlobOpts = GLOB): ((p: string) => boolean) => {
+  const list = typeof patterns === 'string' ? [patterns] : [...patterns];
+  if (list.some((x) => x.trim() === '')) throw new Error('policy: glob rỗng (vd `runner_config: "#khoá"` thiếu phần glob)');
+  const m = picomatch(list, opts);
   return (p) => m(p);
 };
 const isMemory = glob(MEMORY_GLOB);
 const isGitlink = (e: PolicyDiffEntry): boolean => e.oldMode === GITLINK_MODE || e.newMode === GITLINK_MODE;
 const paths = (e: PolicyDiffEntry): string[] => (e.oldPath === null ? [e.path] : [e.oldPath, e.path]);
-const anyMatch = (patterns: readonly string[]): ((p: string) => boolean) => (patterns.length === 0 ? () => false : glob(patterns));
+const anyMatch = (patterns: readonly string[], opts: GlobOpts = GLOB): ((p: string) => boolean) =>
+  patterns.length === 0 ? () => false : glob(patterns, opts);
+const baseName = (p: string): string => (p.slice(p.lastIndexOf('/') + 1)).toLowerCase();
 
 function violation(rule: PolicyRule, file: string | null, detail: string): PolicyViolation {
   return { rule, file: file === null ? null : file.slice(0, 1000), detail: detail.slice(0, DETAIL_MAX), heuristic: HEURISTIC_POLICY_RULES.includes(rule) };
@@ -78,7 +91,7 @@ function compile(policy: PolicyFile): Matchers {
       return at < 0 ? { match: glob(raw), key: null } : { match: glob(raw.slice(0, at)), key: raw.slice(at + 1) };
     }),
     deny: anyMatch(policy.executables.deny_new),
-    allow: anyMatch(policy.executables.allow),
+    allow: anyMatch(policy.executables.allow, GLOB_EXACT),
     tests: policy.tests.forbid_new_skip || policy.tests.forbid_test_count_drop,
   };
 }
@@ -109,9 +122,11 @@ function runnerConfig(m: Matchers, e: PolicyDiffEntry, out: PolicyViolation[]): 
     const hit = paths(e).find(r.match);
     if (hit === undefined) continue;
     let changed = true;
-    if (r.key !== null) {
+    // Đổi tên / chép vào hoặc ra khỏi glob = thêm / xoá file cấu hình; chưa nạp nội dung → coi như đã sửa (fail closed).
+    const oneSide = e.oldPath !== null && r.match(e.oldPath) !== r.match(e.path);
+    if (r.key !== null && !oneSide && e.before !== undefined && e.after !== undefined) {
       try {
-        changed = configKeyChanged(e.path, r.key, e.before ?? null, e.after ?? null);
+        changed = configKeyChanged(hit, r.key, e.before, e.after);
       } catch {
         changed = true; // JSON hỏng → coi như đã sửa (an toàn)
       }
@@ -125,8 +140,10 @@ function runnerConfig(m: Matchers, e: PolicyDiffEntry, out: PolicyViolation[]): 
 
 function executables(m: Matchers, e: PolicyDiffEntry, out: PolicyViolation[]): void {
   const denied = (p: string): boolean => m.deny(p) && !m.allow(p);
-  // Đổi tên một file vốn đã là file chạy được (bị cấm) không tính là thêm mới; chép (C) thì có.
-  const isNew = e.status === 'A' || e.status === 'C' || (e.status === 'R' && !(e.oldPath !== null && denied(e.oldPath)));
+  // Chỉ chuyển thư mục một file vốn đã bị cấm (giữ nguyên tên file) không tính là thêm mới. Đổi tên file / đuôi tính là
+  // thêm: rename là suy đoán của git, xoá `.cmd` cũ + thêm `npm.cmd` giống ≥ 50 % vẫn là file mới. Chép (C) luôn tính.
+  const moved = e.status === 'R' && e.oldPath !== null && denied(e.oldPath) && baseName(e.oldPath) === baseName(e.path);
+  const isNew = e.status === 'A' || e.status === 'C' || (e.status === 'R' && !moved);
   if (isNew && e.newMode !== GITLINK_MODE && denied(e.path)) {
     out.push(violation('executables.deny_new', e.path, `Thêm file chạy được ${e.path}`));
   }
@@ -161,11 +178,8 @@ function testCount(diff: readonly PolicyDiffEntry[]): { before: number; after: n
   return { before, after };
 }
 
-/** Chạy mọi quy tắc v1 (R9). Trả tối đa `MAX_VIOLATIONS` vi phạm, theo thứ tự file trong diff. */
-export function evaluatePolicy(input: PolicyInput): PolicyViolation[] {
-  const m = compile(input.policy);
-  const out: PolicyViolation[] = [];
-  for (const e of input.diff) perFile(m, input, e, out);
+/** Hai quy tắc tính trên cả diff (đặt trước vi phạm từng file để không bị cắt). */
+function wholeDiff(input: PolicyInput, out: PolicyViolation[]): void {
   const { policy, diff } = input;
   if (policy.tests.forbid_test_count_drop) {
     const n = testCount(diff);
@@ -175,5 +189,20 @@ export function evaluatePolicy(input: PolicyInput): PolicyViolation[] {
     const lines = diff.reduce((s, e) => s + (e.added ?? 0) + (e.deleted ?? 0), 0);
     if (lines > policy.max_diff_lines) out.push(violation('max_diff_lines', null, `Diff có ${lines} dòng, vượt giới hạn ${policy.max_diff_lines}`));
   }
-  return out.slice(0, MAX_VIOLATIONS);
+}
+
+/**
+ * Chạy mọi quy tắc v1 (R9): quy tắc trên cả diff trước, rồi theo thứ tự file trong diff. Quá `MAX_VIOLATIONS` → mục cuối
+ * ghi số vi phạm còn ẩn (người override biết danh sách chưa đủ). Glob rỗng trong policy → ném lỗi (bước báo `config_error`).
+ */
+export function evaluatePolicy(input: PolicyInput): PolicyViolation[] {
+  const m = compile(input.policy);
+  const out: PolicyViolation[] = [];
+  wholeDiff(input, out);
+  for (const e of input.diff) perFile(m, input, e, out);
+  if (out.length <= MAX_VIOLATIONS) return out;
+  const hidden = out.length - (MAX_VIOLATIONS - 1);
+  const last = out[MAX_VIOLATIONS - 1] as PolicyViolation;
+  const more = ` (và ${hidden - 1} vi phạm khác không hiện, giới hạn ${MAX_VIOLATIONS})`;
+  return [...out.slice(0, MAX_VIOLATIONS - 1), { ...last, detail: `${last.detail.slice(0, DETAIL_MAX - more.length)}${more}` }];
 }

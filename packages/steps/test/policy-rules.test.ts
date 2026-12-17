@@ -98,6 +98,27 @@ describe('runner_config', () => {
     expect(rules([mod('package.json', pkg({}), '{oops')])).toEqual(['runner_config package.json']);
   });
 
+  it('review #189 điểm 2: glob#khoá mà chưa nạp được nội dung → coi như đã sửa (fail closed)', () => {
+    expect(rules([mod('package.json', null, null, { before: undefined, after: undefined })])).toEqual(['runner_config package.json']);
+    expect(rules([mod('package.json', pkg({ test: 'x' }), null, { after: undefined })])).toEqual(['runner_config package.json']);
+  });
+
+  it('review #189 điểm 4: TOML khoá nháy đơn, khoá dạng chấm, bảng inline của khoá cha → vẫn bắt', () => {
+    const base = '[project]\nname = "a"\n';
+    expect(rules([mod('pyproject.toml', base, `${base}\n['tool'.pytest.ini_options]\naddopts = "-k x"\n`)])).toEqual(['runner_config pyproject.toml']);
+    expect(rules([mod('pyproject.toml', `${base}[tool]\n`, `${base}[tool]\npytest.ini_options.addopts = "-k x"\n`)])).toEqual(['runner_config pyproject.toml']);
+    expect(rules([mod('pyproject.toml', `${base}[tool]\n`, `${base}[tool]\npytest = { ini_options = { addopts = "-k x" } }\n`)])).toEqual(['runner_config pyproject.toml']);
+    expect(run([mod('pyproject.toml', `${base}[tool]\n`, `${base}[tool]\nruff.line-length = 100\n`)])).toEqual([]);
+  });
+
+  it('review #189 điểm 5: đổi tên file glob#khoá ra / vào tên khác → vi phạm dù nội dung không đổi', () => {
+    const text = pkg({ test: 'vitest' });
+    const ren = (oldPath: string, path: string): PolicyDiffEntry => ({ ...mod(path, text, text), status: 'R', oldPath });
+    expect(rules([ren('package.json', 'pkg.bak')])).toEqual(['runner_config package.json']);
+    expect(rules([ren('pkg.bak', 'package.json')])).toEqual(['runner_config package.json']);
+    expect(run([ren('a/package.json', 'b/package.json')])).toEqual([]);
+  });
+
   it('pyproject.toml#tool.pytest: đổi bảng [tool.pytest.ini_options] → vi phạm; đổi bảng khác → không', () => {
     const base = '[project]\nname = "x"\n\n[tool.pytest.ini_options]\naddopts = "-q"\n\n[tool.ruff]\nline-length = 88\n';
     const pytest = base.replace('addopts = "-q"', 'addopts = "-q -k not slow"');
@@ -129,12 +150,32 @@ describe('executables.deny_new / allow (Q-F08-3: allow hợp mọi tầng)', () 
     expect(evaluatePolicy({ policy, diff: [add('bin/dev.cmd'), add('dev.cmd')] }).map((v) => v.file)).toEqual(['dev.cmd']);
   });
 
-  it('sửa file .cmd có sẵn → không; đổi tên .txt → .cmd và chép .cmd → vi phạm; đổi tên .cmd có sẵn → không', () => {
+  it('sửa file .cmd có sẵn → không; đổi tên .txt → .cmd, chép .cmd, đổi tên file .cmd / .sh → vi phạm; chỉ chuyển thư mục → không', () => {
     const r = (oldPath: string, path: string, status: 'R' | 'C' = 'R'): PolicyDiffEntry => ({ ...add(path), status, oldPath, oldMode: '100644' });
-    expect(rules([mod('build.cmd', 'a', 'b'), r('a.txt', 'a.cmd'), r('b.cmd', 'c.cmd', 'C'), r('old.cmd', 'new.cmd')])).toEqual([
+    expect(rules([
+      mod('build.cmd', 'a', 'b'), r('a.txt', 'a.cmd'), r('b.cmd', 'c.cmd', 'C'), r('tools/build.cmd', 'npm.cmd'), r('old.sh', 'npm.cmd'),
+      r('tools/dev.cmd', 'bin/dev.cmd'), r('npm.cmd', 'npm.CMD'),
+    ])).toEqual([
       'executables.deny_new a.cmd',
       'executables.deny_new c.cmd',
+      'executables.deny_new npm.cmd',
+      'executables.deny_new npm.cmd',
     ]);
+  });
+
+  it('review #189 điểm 1: so không phân biệt hoa thường (Windows) cho deny_new, protected_paths, runner_config, file test', () => {
+    expect(rules([add('npm.CMD'), add('tools/Setup.PS1'), add('x.EXE')])).toEqual([
+      'executables.deny_new npm.CMD', 'executables.deny_new tools/Setup.PS1', 'executables.deny_new x.EXE',
+    ]);
+    expect(rules([mod('.Claude/settings.json', 'a', 'b'), mod('.Husky/pre-commit', 'a', 'b'), mod('.GitHub/workflows/x.yml', 'a', 'b')])
+      .every((x) => x.startsWith('protected_paths'))).toBe(true);
+    expect(rules([mod('packages/a/Vitest.config.ts', 'a', 'b')])).toEqual(['runner_config packages/a/Vitest.config.ts']);
+    expect(rules([mod('src/A.Test.ts', "it('a')", "it.skip('a')")])).toEqual(['tests.forbid_new_skip src/A.Test.ts']);
+  });
+
+  it('allow vẫn phân biệt hoa thường (cho qua ít hơn)', () => {
+    const policy = mergePolicy(DEFAULT_POLICY, only({ executables: { deny_new: [], allow: ['bin/*.cmd'] } }));
+    expect(evaluatePolicy({ policy, diff: [add('bin/dev.cmd'), add('bin/dev.CMD')] }).map((v) => v.file)).toEqual(['bin/dev.CMD']);
   });
 });
 
@@ -175,11 +216,17 @@ describe('max_diff_lines', () => {
 });
 
 describe('đầu ra', () => {
-  it('mọi vi phạm hợp PolicyViolationSchema; cắt ở MAX_VIOLATIONS', () => {
-    const diff = Array.from({ length: MAX_VIOLATIONS + 20 }, (_, i) => add(`x${i}.cmd`));
+  it('mọi vi phạm hợp PolicyViolationSchema; cắt ở MAX_VIOLATIONS, mục cuối ghi số còn ẩn; quy tắc cả diff không bị cắt', () => {
+    const diff = Array.from({ length: MAX_VIOLATIONS + 20 }, (_, i) => add(`x${i}.cmd`, { added: 10 }));
     const v = run(diff);
     expect(v).toHaveLength(MAX_VIOLATIONS);
+    expect(v[0]?.rule).toBe('max_diff_lines');
+    expect(v.at(-1)?.detail).toContain('và 21 vi phạm khác không hiện');
     for (const x of v) expect(PolicyViolationSchema.safeParse(x).success).toBe(true);
+  });
+
+  it('glob rỗng trong runner_config (`#scripts`) → ném lỗi rõ ràng (bước báo config_error)', () => {
+    expect(() => evaluatePolicy({ policy: only({ runner_config: ['#scripts'] }), diff: [] })).toThrow(/glob rỗng/);
   });
 
   it('needsContent: chỉ file test và file runner_config có khoá; không gitlink', () => {
