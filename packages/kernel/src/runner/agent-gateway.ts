@@ -123,7 +123,10 @@ function chatContext(
   return { resume: null, prompt: `${excerpt}\n\n${req.prompt}` };
 }
 
-function openTurn(d: GatewayDeps, req: AgentTurnRequest, lostBefore: number | null = null): TurnRun | Failed {
+/** Phiên SDK các lượt trước của step run (mốc usage để resume khi thử lại `output_invalid`, F06 R7). */
+type KnownSessions = Map<string, NonNullable<ChatState['sdk']>>;
+
+function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, lostBefore: number | null = null): TurnRun | Failed {
   const agent = turnAgent(d, req.role, req.continueSession);
   if (!agent) return failed('internal', `snapshot không có agent cho vai trò ${req.role}`, null);
   const provider = d.rt.providers.get(agent.provider);
@@ -136,7 +139,10 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, lostBefore: number | nu
   if (spent) return failed('budget_exceeded', breachMessage(spent), agent);
   const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
   const turn = (db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE step_run_id = ?').get<{ n: number }>(d.stepRun.id)?.n ?? 0) + 1;
-  const { resume, prompt } = chatContext(d, req, chat, agent, turn, lostBefore);
+  const ctx = chatContext(d, req, chat, agent, turn, lostBefore);
+  const prior = !req.continueSession && req.resumeSessionId !== undefined ? known.get(req.resumeSessionId) : undefined;
+  const resume = ctx.resume ?? (prior?.provider === agent.provider ? prior : null);
+  const { prompt } = ctx;
   const startedAt = d.services.now();
   const writer = openTranscript(d.rt.home, d.sessionId, d.stepRun.id, turn);
   const topic = `session:${d.sessionId}` as const;
@@ -170,7 +176,8 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     profile,
     ...(toolGuard ? { toolGuard } : {}),
     ...(t.resume ? { resumeSessionId: t.resume.sessionId } : {}),
-    persistSession: req.continueSession,
+    ...(req.outputSchema ? { outputSchema: req.outputSchema } : {}),
+    persistSession: req.continueSession || req.outputSchema !== undefined,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
     signal,
   };
@@ -337,14 +344,16 @@ function notFoundAsInternal(r: AgentTurnResult): AgentTurnResult {
 export function createAgentGateway(d: GatewayDeps): AgentGateway {
   const emitEvent = (type: 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited', payload: Record<string, unknown>) =>
     d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload }));
+  const known: KnownSessions = new Map();
   const once = async (req: AgentTurnRequest, lostBefore: number | null): Promise<{ t: TurnRun; result: AgentTurnResult; lost: boolean } | Failed> => {
-    const t = openTurn(d, req, lostBefore);
+    const t = openTurn(d, req, known, lostBefore);
     if ('ok' in t) return t;
     const events = await stream(d, t, emitEvent);
     const concluded = conclude(events, t.resume?.baseline, t.agent);
     const { usage } = concluded;
     const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
     record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
+    if (result.ok) known.set(result.sdkSessionId, { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline });
     return { t, result, lost: sessionLost(d, t, result) };
   };
   return {
