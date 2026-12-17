@@ -108,7 +108,36 @@ describe('kernel/budget — session workflow (T-06-14)', () => {
     expect(budgetEvents()).toEqual([expect.objectContaining({ action: 'fail', field: 'tokens' })]);
   });
 
-  it('budget_exceeded không đi theo on_fail: goto / continue không áp, bộ đếm vòng lặp không tăng', async () => {
+  it('INV-09: bước không resumable (defaults.resumable false) vẫn để session resumable khi budget_exceeded (02 §14.2)', async () => {
+    const id = await start(workflow([agent('plan'), agent('code')], { turns: 1 }), { ...TEST_AGENT_STEP, defaults: { ...TEST_AGENT_STEP.defaults, resumable: false } });
+    await ch?.settle();
+    expect(ch?.row(id)).toMatchObject({ state: 'failed', stateReason: 'budget_exceeded', resumable: 1 });
+  });
+
+  it('bước không resumable trượt vì lý do khác → session không resumable (đối chứng cho ca trên)', async () => {
+    const id = await start(workflow([agent('code')]), { ...TEST_AGENT_STEP, defaults: { ...TEST_AGENT_STEP.defaults, resumable: false } });
+    ch?.fake.push(() => [{ type: 'error', code: 'internal', message: 'hỏng', retryable: false }]);
+    await ch?.settle();
+    expect(ch?.row(id)).toMatchObject({ state: 'failed', resumable: 0 });
+  });
+
+  it('INV-09: session.resume với budget người đặt cao hơn → bước bị dừng chạy lại, session đi tiếp tới succeeded', async () => {
+    const id = await start(workflow([agent('plan'), agent('code')], { turns: 1 }));
+    await ch?.settle();
+    expect(ch?.row(id)).toMatchObject({ state: 'failed', stateReason: 'budget_exceeded', resumable: 1 });
+    await ch?.call('session.resume', { sessionId: id, budget: { turns: 5 } });
+    await ch?.settle();
+    expect(ch?.row(id).state).toBe('succeeded');
+    expect(ch?.fake.inputs).toHaveLength(2);
+    expect(stepRuns(id)).toEqual([
+      { step: 'plan', state: 'passed', reason: null },
+      { step: 'code', state: 'failed', reason: 'budget_exceeded' },
+      { step: 'code', state: 'passed', reason: null },
+    ]);
+    expect(ch?.committed.filter((e) => e.type === 'budget_changed')).toHaveLength(1);
+  });
+
+  it('INV-09: budget_exceeded không đi theo on_fail: goto / continue không áp, bộ đếm vòng lặp không tăng', async () => {
     const id = await start(workflow([
       agent('code'),
       agent('review', { on_fail: { goto: 'code', max_attempts: 3, feedback: 'none' } }),
@@ -124,7 +153,7 @@ describe('kernel/budget — session workflow (T-06-14)', () => {
     expect(ch?.row(id).state).toBe('failed');
   });
 
-  it('phút chỉ tính thời gian trong lượt: chờ rate limit 30 phút giữa hai lượt không tính vào budget.minutes', async () => {
+  it('INV-09: phút chỉ tính thời gian trong lượt: chờ rate limit 30 phút giữa hai lượt không tính vào budget.minutes', async () => {
     const id = await start(workflow([agent('code')], { minutes: 10 }), retryingAgent(30));
     ch?.fake.push(lasting(2, RATE_LIMITED), lasting(1));
     await ch?.settle();
@@ -135,7 +164,7 @@ describe('kernel/budget — session workflow (T-06-14)', () => {
     expect(ch?.committed.filter((e) => e.type === 'agent_rate_limited')).toHaveLength(1);
   });
 
-  it('phút: lượt kéo dài quá trần → dừng sau usage kế tiếp, failed: budget_exceeded field minutes', async () => {
+  it('INV-09: phút: lượt kéo dài quá trần → dừng sau usage kế tiếp, failed: budget_exceeded field minutes', async () => {
     const id = await start(workflow([agent('code')], { minutes: 5 }));
     ch?.fake.push(lasting(6));
     await ch?.settle();
