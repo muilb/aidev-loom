@@ -113,8 +113,10 @@ interface GitGateway {
   định `origin/<baseBranch>` ngay sau khi fetch", còn 02 §3.9 / §3.10 coi commit base là commit cấu hình và snapshot được băm
   **lúc tạo session**. Đề xuất: fetch (có gộp 60 s) và chốt `baseSha` lúc tạo session, snapshot đọc `.aidev/` từ `baseSha`;
   worktree tạo khi `running` lần đầu từ `baseSha` đã chốt. T-10-08 chờ câu trả lời.
+  **Đã chốt (Owner, 2026-12-17):** theo đề xuất; giữ INV-04, chỉ sửa câu đầu của F10 R1.
 - **Q-F10-2** — Dọn worktree và dọn branch trên remote (F10 R9, F12 R3d) chưa có tên lệnh ở 02 §11 / F12 §6. Đề xuất
   `project.cleanupWorktrees({projectId, olderThanDays, dryRun})`, `project.remoteBranches({projectId})`,
   `project.deleteRemoteBranches({projectId, branches})`; hoặc để plan F12 đặt tên (T-12-32).
+  **Đã chốt (Owner, 2026-12-17):** dùng ba tên đề xuất, ghi vào F12 §6; contract thêm bằng PR contracts riêng mức 2 vào `main`.
 - **Q-F10-3** — R4 "không gpg trừ khi project bật" nhưng F12 chưa có cài đặt nào bật ký commit. Đề xuất Phase 2 luôn
   `--no-gpg-sign`, thêm cài đặt khi có yêu cầu (ghi `ideas.md`).
