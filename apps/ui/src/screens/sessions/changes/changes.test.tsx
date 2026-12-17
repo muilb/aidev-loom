@@ -159,11 +159,11 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     ]);
   });
 
-  it('tên file có ký tự đảo hướng / vô hình hiện ra dạng thấy được, bọc <bdi>; diff hiện ký tự đảo hướng', async () => {
+  it('tên file có ký tự đảo hướng / vô hình hiện ra dạng thấy được, bọc <bdi>; diff hiện ký tự đảo hướng / vô hình / tag', async () => {
     const evil = 'src/safe\u202Egpj.exe\u200B';
     const d: FakeDiff = {
       files: [fakeDiffFile(evil, { status: 'renamed', oldPath: 'a\u2066b' })],
-      hunks: { [evil]: { hunks: '@@ -1 +1 @@\n+if (isAdmin) {\u202E } \u2066// cmt\t\n' } },
+      hunks: { [evil]: { hunks: '@@ -1 +1 @@\n+if (isAdmin) {\u202E } \u2066// cmt\t\u200B\u{E0041}\u2028\n' } },
     };
     const { engine, user } = setup({ diff: d });
     await user.click(await screen.findByRole('tab', { name: 'Thay đổi (1)' }));
@@ -172,7 +172,7 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     expect([...(path?.querySelectorAll('bdi') ?? [])].map((b) => b.textContent)).toEqual(['a⟨U+2066⟩b', 'src/safe⟨U+202E⟩gpj.exe⟨U+200B⟩']);
     await user.click(row('gpj.exe⟨U+200B⟩'));
     await waitFor(() => expect(document.querySelectorAll('.cg-line')).toHaveLength(2));
-    expect(document.querySelectorAll('.cg-line')[1]?.textContent).toBe('+if (isAdmin) {⟨U+202E⟩ } ⟨U+2066⟩// cmt\t\n');
+    expect(document.querySelectorAll('.cg-line')[1]?.textContent).toBe('+if (isAdmin) {⟨U+202E⟩ } ⟨U+2066⟩// cmt\t⟨U+200B⟩⟨U+E0041⟩⟨U+2028⟩\n');
     expect(diffCalls(engine, evil)).toBe(1);
   });
 
