@@ -49,6 +49,8 @@ export interface AgentResolver {
 /** Cài đặt app mà luồng phiên đọc (F12; Phase 1 do luồng B giữ). Đọc mỗi lần dùng để đổi có hiệu lực ngay. */
 export interface RuntimeSettings {
   maxParallel(): number;
+  /** `limits.maxPerProject` (02 §14.1); vắng = mặc định 2. */
+  maxPerProject?(): number;
   locale(): Locale;
 }
 

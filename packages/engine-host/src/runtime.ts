@@ -98,7 +98,11 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: unsupportedStepGateways,
-    settings: { maxParallel: () => settings.get().limits.maxParallel, locale: () => settings.get().general.language },
+    settings: {
+      maxParallel: () => settings.get().limits.maxParallel,
+      maxPerProject: () => settings.get().limits.maxPerProject,
+      locale: () => settings.get().general.language,
+    },
     onClose: (fn) => void closers.push(fn),
     onError: o.onError,
     ...(git ? { gitIgnored: (root: string, paths: readonly string[]) => checkIgnored(git.git, root, paths) } : {}),
