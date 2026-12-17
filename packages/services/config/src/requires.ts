@@ -8,8 +8,9 @@ interface Ver { t: Tuple; pre: string[] }
 type Op = '<' | '<=' | '>' | '>=' | '=';
 interface Cmp { op: Op; v: Ver }
 
-const FULL = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
-const PARTIAL = /^v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$/;
+// Số không có số 0 đầu (`02` sai, như npm).
+const FULL = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+const PARTIAL = /^v?(0|[1-9]\d*|[xX*])(?:\.(0|[1-9]\d*|[xX*]))?(?:\.(0|[1-9]\d*|[xX*]))?$/;
 
 /** `"2.1.0"`, `"2.1.0-beta.1"` → phiên bản; sai cú pháp → null. */
 export function parseVersion(s: string): Ver | null {
@@ -105,6 +106,8 @@ function hyphen(a: string, b: string): Cmp[] | null {
 
 /** Một bộ (các mục cách nhau bởi khoảng trắng, AND) → các so sánh; không hiểu → null. */
 function parseSet(set: string): Cmp[] | null {
+  // Bộ rỗng (`"||"`, `">=2 ||"`, chuỗi trống): npm coi như `*` (mọi bản thoả), ở đây coi là không hiểu (không nới ngầm).
+  if (set.trim() === '') return null;
   const toks = set.replace(/(<=|>=|<|>|=|\^|~)\s+/g, '$1').trim().split(/\s+/).filter((t) => t !== '');
   const out: Cmp[] = [];
   for (let i = 0; i < toks.length; i++) {

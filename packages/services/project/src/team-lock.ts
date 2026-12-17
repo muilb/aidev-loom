@@ -25,7 +25,7 @@ export async function readTeamLock(config: ConfigGitPort, row: ProjectRow): Prom
       remote: row.meta.remote,
       baseBranch: row.meta.baseBranch,
       lastFetchAt: row.meta.lastFetchAt,
-    });
+    }, undefined, { compareLocal: false });
     const refMissing = problems.length > 0 && problems.every((p) => p.reason === 'team_ref_missing');
     return { restrict: constraints.restrict, unreadable: problems.length > 0, refMissing };
   } catch {

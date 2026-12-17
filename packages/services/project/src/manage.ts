@@ -101,6 +101,9 @@ export interface HealthDeps {
  * Badge sức khoẻ (F12 R22, F01 R3b). Có cổng → đọc lại danh tính và phần cấu hình nhóm, lưu khi đổi (để `projects.list`
  * và cây session cùng thấy); không có cổng → dùng giá trị đã lưu.
  */
+/** Số project đọc git cùng lúc trong `projects.health`. */
+const HEALTH_CONCURRENCY = 8;
+
 export async function projectsHealth(
   services: Pick<KernelServices, 'db'>,
   store: ProjectStore,
@@ -108,15 +111,25 @@ export async function projectsHealth(
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
   const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
-  const items: ApiOutput<'projects.health'>['items'] = [];
-  for (const row of rows) {
+  const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
     const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;
     if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {
       // Chỉ ghi hai khoá này lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.
       current = services.db.tx(() => store.patch(row.id, () => ({ identity, configHealth }))) ?? current;
     }
-    items.push({ projectId: row.id, health: healthOf(current), trust: trustOf(current) });
-  }
+    return { projectId: row.id, health: healthOf(current), trust: trustOf(current) };
+  };
+  // Tới 500 project, mỗi project vài lần gọi git: chạy song song có giới hạn, giữ thứ tự kết quả theo danh sách.
+  const items = new Array<ApiOutput<'projects.health'>['items'][number]>(rows.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < rows.length) {
+      const i = next++;
+      const row = rows[i];
+      if (row) items[i] = await one(row);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(HEALTH_CONCURRENCY, rows.length) }, worker));
   return { items };
 }

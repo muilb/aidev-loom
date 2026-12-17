@@ -75,7 +75,17 @@ export function teamRef(p: ConfigRefInput): string | null {
 }
 
 /** Đọc và hợp ràng buộc nhóm của một project (bản nhóm + commit cấu hình). Chỉ đọc commit, không đọc working tree. */
-export async function readTeamConstraints(git: ConfigGitPort, project: TeamProjectRef, appVersion?: string): Promise<TeamConstraintsRead> {
+export interface ReadTeamOptions {
+  /** So `.aidev/` local với bản nhóm (`localDiffers`, thêm một lần gọi git). Mặc định có; `project.update` tắt (khoá không dùng). */
+  compareLocal?: boolean;
+}
+
+export async function readTeamConstraints(
+  git: ConfigGitPort,
+  project: TeamProjectRef,
+  appVersion?: string,
+  opts: ReadTeamOptions = {},
+): Promise<TeamConstraintsRead> {
   const problems: TeamConfigProblem[] = [];
   const tRef = teamRef(project);
   const lRef = configRef(project);
@@ -94,7 +104,7 @@ export async function readTeamConstraints(git: ConfigGitPort, project: TeamProje
   const req = requiresOf(team, local, appVersion);
   const constraints = { requires: req.requires, restrict, source: { ...req.source, ...source }, teamConfigSha: teamDoc?.sha ?? null };
   // Hai commit khác nhau → so cả `.aidev/` (không chỉ `project.yaml`), cùng cách với workspace của session (F10).
-  const localDiffers = teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha && project.baseBranch !== null
+  const localDiffers = opts.compareLocal !== false && teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha && project.baseBranch !== null
     ? await git.teamConfigDiffers(project.path, project.baseBranch, localDoc.sha)
     : false;
   return { constraints, problems, localDiffers };

@@ -166,6 +166,9 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect((await readTeamConstraints(same, unfetched, '2.1.0')).localDiffers).toBe(false);
     const fetched = fakeGit({ 'origin/main': { sha: TEAM, doc: a } });
     expect((await readTeamConstraints(fetched, project, '2.1.0')).localDiffers).toBe(false);
+    const skip = fakeGit({ 'origin/main': { sha: TEAM, doc: { schema: 'aidev/project@1' } }, main: { sha: LOCAL, doc: { schema: 'aidev/project@1' } } });
+    expect((await readTeamConstraints(skip, unfetched, '2.1.0', { compareLocal: false })).localDiffers).toBe(false);
+    expect(skip.compared).toEqual([]);
     expect(fetched.compared).toEqual([]);
   });
 });

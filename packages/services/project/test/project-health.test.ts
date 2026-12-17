@@ -95,6 +95,47 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     registerProjectHandlers(env.router, { repo });
     expect((await env.call('project.register', { path: A })).project.health.fetchStale).toBe(false);
   });
+
+  it('có remote mà không có branch base (HEAD rời, remote không báo branch mặc định) → không có gì để fetch, không bật badge mãi', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    repo.add(A, { remoteDefaultBranch: null, headBranch: null });
+    registerProjectHandlers(env.router, { repo });
+    const a = (await env.call('project.register', { path: A })).project;
+    expect(a.health.fetchStale).toBe(false);
+    expect((await env.call('projects.health', { projectId: a.id })).items[0]?.health.fetchStale).toBe(false);
+  });
+
+  it('nhiều project: đọc git song song có giới hạn (≤ 8 cùng lúc), kết quả giữ thứ tự danh sách', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    const roots = Array.from({ length: 20 }, (_, i) => path.resolve(`D:/repos/p${String(i).padStart(2, '0')}`));
+    for (const r of roots) repo.add(r);
+    let inFlight = 0;
+    let peak = 0;
+    const port: ConfigGitPort = {
+      teamConfigDiffers: async () => false,
+      uncommitted: async () => [],
+      read: async () => null,
+      lastCommit: async () => null,
+      async readDoc(): Promise<ConfigDoc | null> {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight--;
+        return null;
+      },
+    };
+    registerProjectHandlers(env.router, { repo, config: port, appVersion: '2.1.0' });
+    const ids: string[] = [];
+    for (const r of roots) ids.push((await env.call('project.register', { path: r })).project.id);
+    peak = 0;
+    const { items } = await env.call('projects.health', {});
+    expect(items.map((i) => i.projectId)).toEqual(ids);
+    // Mỗi project đọc 2 file cùng lúc (bản nhóm + commit cấu hình) → tối đa 8 × 2.
+    expect(peak).toBeGreaterThan(2);
+    expect(peak).toBeLessThanOrEqual(16);
+  });
 });
 
 describe('service-project — nối project.config của service-config (T-12-17)', () => {

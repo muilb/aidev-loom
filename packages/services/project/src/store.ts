@@ -139,7 +139,7 @@ export type ProjectStore = ReturnType<typeof createProjectStore>;
 
 /**
  * Badge sức khoẻ (F12 R22) từ dữ liệu đã lưu: tập lệnh đổi sau khi đã tin cậy; `requires` / major lạ và cấu hình local khác
- * bản nhóm theo lần `projects.health` gần nhất (T-12-44); base có thể cũ khi có remote mà chưa fetch được lần nào hoặc lần
+ * bản nhóm theo lần `projects.health` gần nhất (T-12-44); base có thể cũ khi có remote và branch base mà chưa fetch được lần nào hoặc lần
  * fetch gần nhất lỗi (F10 R1c); thiếu danh tính.
  */
 export function healthOf(row: ProjectRow): ProjectHealth {
@@ -147,7 +147,7 @@ export function healthOf(row: ProjectRow): ProjectHealth {
   return {
     trustRequired: m.trustedCommandsHash !== null && m.currentCommandsHash !== null && m.trustedCommandsHash !== m.currentCommandsHash,
     requiresUpdate: m.configHealth?.requiresUpdate ?? false,
-    fetchStale: m.remote !== null && (m.lastFetchAt === null || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
+    fetchStale: m.remote !== null && m.baseBranch !== null && (m.lastFetchAt === null || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
     identityMissing: m.identity === null,
     teamConfigDiffers: m.configHealth?.teamConfigDiffers ?? false,
   };

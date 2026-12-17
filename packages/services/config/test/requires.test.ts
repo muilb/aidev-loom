@@ -47,4 +47,14 @@ describe('service-config — requires semver (02 §3.9b, T-12-44)', () => {
     }
     expect(validRange('>=2.1 <3 || ^4')).toBe(true);
   });
+
+  it('bộ rỗng của "||" (đầu, giữa, cuối, chuỗi trống) và số có 0 đầu → không hiểu (npm coi bộ rỗng là *, ở đây không nới ngầm)', () => {
+    for (const bad of ['||', '>=2 ||', '|| >=2', '>=2 || || <1', '', '   ', '>=02.1', '02.1.0', '2.01', '^02', '1.2 - 02']) {
+      expect(validRange(bad), bad).toBe(false);
+      expect(satisfiesRange('2.1.0', bad), bad).toBe(false);
+    }
+    expect(satisfiesRange('02.1.0', '>=2')).toBe(false);
+    expect(satisfiesRange('2.0.0', '>=0.0.0 <2.10.0')).toBe(true);
+    expect(satisfiesRange('10.0.0', '>=10')).toBe(true);
+  });
 });

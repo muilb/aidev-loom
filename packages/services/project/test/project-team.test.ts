@@ -97,6 +97,20 @@ describe('service-project — khoá giá trị mâu thuẫn ràng buộc nhóm (
     expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'release', settings: { decisions: { mode: 'on' } } });
   });
 
+  it('project.update không gọi bước so .aidev/ với bản nhóm (khoá không dùng): bước đó lỗi cũng không khoá về mức chặt nhất', async () => {
+    const { config, project } = await setup();
+    config.docs.set('origin/main', yaml({}));
+    config.docs.set('main', { sha: 'b'.repeat(40), present: true, data: { schema: 'aidev/project@1' } });
+    let compared = 0;
+    config.reader.teamConfigDiffers = async () => {
+      compared++;
+      throw new Error('git diff-tree lỗi');
+    };
+    await env.call('project.update', { projectId: project.id, settings: { decisions: { mode: 'on' }, readScope: 'unrestricted' } });
+    expect(await settingsOf()).toMatchObject({ decisions: { mode: 'on' }, readScope: 'unrestricted' });
+    expect(compared).toBe(0);
+  });
+
   it('đã fetch base mà origin/<base> mất → team_ref_missing + fetchStale; đổi sang branch chỉ có ở local → base mới chưa fetch, không báo ref mất', async () => {
     const { project } = await setup(true);
     const loosen = { decisions: { mode: 'on' as const } };
