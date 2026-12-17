@@ -143,10 +143,10 @@ chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (P
   `service-views` import từ lõi; (b) và (c) giữ `nodeLinks` ở `service-views`; (b) UI giữ giá trị cũ và gọi lại `session.tree`
   khi một session chuyển sang trạng thái cuối; (c) UI hỏi `session.get` khi mở menu. Đề xuất (a): một nguồn sự thật,
   không thêm lượt gọi.
-- **Q3. Badge ⚠ cập nhật realtime.** Không có topic mang `health`. Đề xuất: Phase 2 chưa thêm topic; cây tải lại sau
+- **Q3 (đã chốt). Badge ⚠ cập nhật realtime.** Không có topic mang `health`. Đề xuất: Phase 2 chưa thêm topic; cây tải lại sau
   mọi lệnh `project.*` từ UI (thêm, gỡ, đổi tên, cập nhật, tin cậy, fetch; B4 của chạy thử Phase 1) và khi tạo session bị
   lỗi `trust_required`. Nếu Owner muốn realtime đủ (ví dụ tin
-  cậy lại do CLI), cần thêm topic `projects` vào contracts ở M0.
+  cậy lại do CLI), cần thêm topic `projects` vào contracts ở M0. **Owner chốt 2026-12-17:** theo đề xuất (T-01-11).
 - **Q4. Ai làm bridge `openExternal` / `openSessionFolder`.** Dùng chung cho F01 (AC-01-13), F03 (AC-03-14), F10 §5. Đề
   xuất: F01 làm (T-01-12, luồng U1), F03 và F10 phụ thuộc task này.
 - **Q5 (đã chốt). Lọc khi có bộ lọc khác "Cần tôi".** AC-01-04 chỉ nói "Cần tôi". Đề xuất: mọi bộ lọc và ô tìm dùng cùng quy tắc
