@@ -3,6 +3,7 @@
 import path from 'node:path';
 import type { AbortSignalLike, GitWorkspacePort, ProcessResult, PushCheckedRequest, Workspace, WorktreeAddRequest } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
+import { baseStatus } from './base-status.ts';
 import { branchName } from './branch.ts';
 import { createBaseResolver } from './fetch.ts';
 import { commitSession } from './commit.ts';
@@ -26,7 +27,7 @@ export interface GitWorkspaceOptions {
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** Phần của `GitWorkspacePort` (F10) đã cài; thêm dần theo T-10-02 … T-10-06. */
-export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName' | 'resolveBase' | 'commit'> {
+export interface GitWorkspace extends Workspace, Pick<GitWorkspacePort, 'branchName' | 'resolveBase' | 'commit' | 'baseStatus'> {
   /** Khoá mutex của repo chứa `dir` (đường dẫn chuẩn của `.git` chung, chữ thường). */
   repoKey(dir: string): Promise<string>;
 }
@@ -48,7 +49,8 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
   /** Một lệnh ghi: thử lại riêng lệnh đó khi gặp `.lock` của process ngoài (không lặp lại cả nhóm). */
   const write = (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> =>
     withLockRetry(() => git.run(cwd, args, opts), delays, opts.signal, o.onLockRetry);
-  const bases = createBaseResolver({ git, repoKey, locked, write, now: o.now ?? Date.now });
+  const fetchCtx = { git, repoKey, locked, write, now: o.now ?? Date.now };
+  const bases = createBaseResolver(fetchCtx);
 
   return {
     repoKey,
@@ -91,6 +93,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     branchName: (req) => branchName(git, req),
     resolveBase: (req) => bases.resolveBase(req),
     commit: (req) => commitSession({ git, locked, write }, req),
+    baseStatus: (req) => baseStatus(fetchCtx, bases, req),
   };
 }
 

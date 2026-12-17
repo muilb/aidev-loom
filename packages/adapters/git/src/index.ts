@@ -38,6 +38,7 @@ export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, compareTeamConfig, listFilesA
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
+export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {
   runner?: ProcessRunner;
