@@ -111,7 +111,23 @@ export const SessionTranscriptInputSchema = z.strictObject({
   limit: limitSchema(TRANSCRIPT_PAGE_MAX, 100),
 });
 
-export const SessionEventsInputSchema = z.strictObject({ sessionId: IdSchema, cursor: CursorSchema.optional(), limit: limitSchema(500, 100) });
+/** Thứ tự đọc `session.events`. */
+export const EVENTS_ORDERS = ['asc', 'desc'] as const;
+
+/**
+ * `session.events`: event miền của session theo id.
+ * - `order: 'asc'` (mặc định): không có `cursor` → trang ĐẦU (event cũ nhất); trang sau lấy event có id lớn hơn `cursor`.
+ * - `order: 'desc'` (tab Sự kiện, mới nhất trên cùng, Owner chốt 2026-12-17): không có `cursor` → trang MỚI NHẤT; trang sau
+ *   lấy event có id nhỏ hơn `cursor` (cũ hơn).
+ * `items` xếp theo đúng `order`; `nextCursor` = id của event cuối trang (chuỗi số), `null` khi hết.
+ * Event mới tới qua topic `session:<id>`.
+ */
+export const SessionEventsInputSchema = z.strictObject({
+  sessionId: IdSchema,
+  cursor: CursorSchema.optional(),
+  order: z.enum(EVENTS_ORDERS).default('asc'),
+  limit: limitSchema(500, 100),
+});
 
 /**
  * Fork (F10 R8, F03): session mới cùng hoặc khác workflow, base = `pushedSha` của nguồn (đã PR) hoặc commit cuối engine
