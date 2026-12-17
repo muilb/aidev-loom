@@ -1,7 +1,7 @@
 // T-06-45: snapshot Phase 2 (02 §3.10, INV-04) — prompt_file, guard, vai trò tuỳ chỉnh, khe của task khác, băm.
 import { ApiFailure, WorkflowSchema, type GuardDef, type RoleDefinition, type SessionDetail, type Workflow } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, readSnapshot } from '../src/runner/index.ts';
+import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, SNAPSHOT_GUARDS_MAX, readSnapshot } from '../src/runner/index.ts';
 import { attachRuntime, registerSessionHandlers } from '../src/session/index.ts';
 import { harness, type Harness } from './helpers/phase1-db.ts';
 import { PROJECT_ID, stubRuntime, type StubOptions } from './helpers/runtime-stub.ts';
@@ -174,11 +174,46 @@ describe('kernel/runner — snapshot Phase 2 (T-06-45, 02 §3.10)', () => {
     expect(a.workflow.hash).not.toBe(b.workflow.hash);
   });
 
-  it('snapshot Phase 1 (không prompts / roles / policy_json) đọc được, các phần mới rỗng', () => {
+  const policyRow = (hash: string) =>
+    h.db.prepare('SELECT policy_json AS p FROM workflow_snapshots WHERE hash = ?').get<{ p: string | null }>(hash)?.p ?? null;
+
+  it('guard: chưa nối nguồn → null (kể cả khi có khe policy); đã nối mà rỗng → [] (luôn ghi policy_json); hai hash khác nhau', async () => {
+    const promptFile = (_s: unknown, p: string) => Promise.resolve(p === 'prompts/plan.md' ? 'p' : null);
+    setup({ snapshotSources: { promptFile }, snapshotSlots: [{ key: 'policy', build: () => Promise.resolve({ teamConfigSha: 'abc' }) }] });
+    const unwiredWithSlot = await create();
+    expect(JSON.parse(policyRow(unwiredWithSlot.workflow.hash) ?? 'null')).toEqual({ slots: { policy: { teamConfigSha: 'abc' } } });
+    expect(readSnapshot(h.db, unwiredWithSlot.workflow.hash).guards).toBeNull();
+    h.db.close();
+
+    setup({ snapshotSources: { promptFile } });
+    const unwired = await create();
+    expect(policyRow(unwired.workflow.hash)).toBeNull();
+    expect(readSnapshot(h.db, unwired.workflow.hash).guards).toBeNull();
+    h.db.close();
+
+    setup({ snapshotSources: { promptFile, guards: () => Promise.resolve([]) } });
+    const wiredEmpty = await create();
+    expect(JSON.parse(policyRow(wiredEmpty.workflow.hash) ?? 'null')).toEqual({ guards: [], slots: {} });
+    expect(readSnapshot(h.db, wiredEmpty.workflow.hash).guards).toEqual([]);
+    expect(wiredEmpty.workflow.hash).not.toBe(unwired.workflow.hash);
+  });
+
+  it(`guard vượt trần SNAPSHOT_GUARDS_MAX (${SNAPSHOT_GUARDS_MAX}) → không tạo session; đúng trần thì được`, async () => {
+    const many = (n: number): GuardDef[] => Array.from({ length: n }, (_, i) => ({ ...GUARD, name: `g-${i}` }));
+    let list = many(SNAPSHOT_GUARDS_MAX + 1);
+    setup({ snapshotSources: { ...sources({ 'prompts/plan.md': 'p' }), guards: () => Promise.resolve(list) } });
+    await expect(create()).rejects.toThrow();
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM workflow_snapshots').get<{ n: number }>()?.n).toBe(0);
+    list = many(SNAPSHOT_GUARDS_MAX);
+    const ok = await create();
+    expect(readSnapshot(h.db, ok.workflow.hash).guards).toHaveLength(SNAPSHOT_GUARDS_MAX);
+  });
+
+  it('snapshot Phase 1 (không prompts / roles / policy_json) đọc được, các phần mới rỗng, guard chưa biết (null)', () => {
     h = harness();
     h.db
       .prepare('INSERT INTO workflow_snapshots (hash, workflow_json, agents_json, created_at) VALUES (?, ?, ?, 0)')
       .run('old', JSON.stringify({ workflow: PROMPT_WF, source: 'built-in', isolationLevel: 'A' }), '{}');
-    expect(readSnapshot(h.db, 'old')).toMatchObject({ prompts: {}, guards: [], roles: [], slots: {}, agents: {} });
+    expect(readSnapshot(h.db, 'old')).toMatchObject({ prompts: {}, guards: null, roles: [], slots: {}, agents: {} });
   });
 });

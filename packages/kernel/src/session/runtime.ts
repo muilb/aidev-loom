@@ -84,8 +84,8 @@ export interface SnapshotSources {
   promptFile?(scope: SnapshotScope, path: string): Promise<string | null>;
   /**
    * Guard áp cho session: cấp app đang bật + `.aidev/guards.yaml` đã hợp bản nhóm (02 §7.3; T-12-17), đúng thứ tự chạy.
-   * Chưa nối (Phase 1 / trước T-12-17) → snapshot có danh sách guard rỗng; rỗng đó nghĩa là "chưa biết", không phải
-   * "không có guard" (xem `readSnapshot`).
+   * Đã nối thì mảng trả về (kể cả rỗng = không có guard) được ghi vào snapshot; tối đa `SNAPSHOT_GUARDS_MAX`, vượt → lỗi.
+   * Chưa nối (Phase 1 / trước T-12-17) → `Snapshot.guards` là `null` = "chưa biết", không phải "không có guard".
    */
   guards?(scope: SnapshotScope): Promise<readonly GuardDef[]>;
   /** Định nghĩa vai trò tuỳ chỉnh (01 §3.3) trong số `roleIds` mà workflow dùng; vai trò base không trả. */

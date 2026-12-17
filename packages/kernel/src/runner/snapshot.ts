@@ -3,7 +3,7 @@
 // policy + ràng buộc nhóm T-08-12, memory T-15-09) đi qua khe `SnapshotSlot`: lõi lưu và băm, bên dùng tự parse.
 import { createHash } from 'node:crypto';
 import {
-  GuardDefSchema, RoleDefinitionSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef, type Db, type GuardDef, type RoleDefinition,
+  GUARDS_MAX, GuardDefSchema, RoleDefinitionSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef, type Db, type GuardDef, type RoleDefinition,
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
 import { canonical } from '../events/index.ts';
@@ -30,7 +30,12 @@ export interface Snapshot {
   agents: Record<string, ResolvedRole>;
   /** `prompt_file` → nội dung (02 §3.10). */
   prompts: Readonly<Record<string, string>>;
-  guards: readonly GuardDef[];
+  /**
+   * Guard đã áp lúc tạo session (02 §7.3). `null` = chưa biết: snapshot Phase 1, hoặc engine-host chưa nối
+   * `sources.guards` (trước T-12-17). Luật cho bên dùng (T-06-23, T-12-17): `null` → KHÔNG chạy agent không guard
+   * (áp guard cấp app hiện hành hoặc từ chối); `[]` → session này thật sự không có guard.
+   */
+  guards: readonly GuardDef[] | null;
   roles: readonly RoleDefinition[];
   /** Khe của task khác, chưa parse (bên dùng parse bằng schema của mình). */
   slots: Readonly<Partial<Record<SnapshotSlotKey, unknown>>>;
@@ -51,6 +56,8 @@ export type PromptFileError = 'invalid_path' | 'not_found' | 'too_large';
 /** Trần nội dung `prompt_file`: mỗi file như file workflow (02 §3.8 quy tắc 7), tổng các file khác nhau của một workflow. */
 export const PROMPT_FILE_MAX_BYTES = WORKFLOW_LIMITS.maxFileBytes;
 export const PROMPT_FILES_TOTAL_MAX_BYTES = 4 * WORKFLOW_LIMITS.maxFileBytes;
+/** Trần guard của snapshot: danh sách đã hợp = guard cấp app + `.aidev/guards.yaml`, mỗi danh sách ≤ `GUARDS_MAX`. */
+export const SNAPSHOT_GUARDS_MAX = 2 * GUARDS_MAX;
 
 /** `prompt_file` phải là đường dẫn tương đối, không leo ra ngoài thư mục workflow. */
 function safePromptPath(p: string): boolean {
@@ -113,14 +120,16 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   const { prompts, errors } = await readPrompts(sources, scope);
   if (Object.keys(errors).length > 0) return { ok: false, fieldErrors: errors };
   const roleIds = [...new Set(agentSteps(workflow).map((s) => s.with.role))];
-  const guards = sources?.guards ? GuardDefSchema.array().parse(await sources.guards(scope)) : [];
+  const guards = sources?.guards ? GuardDefSchema.array().max(SNAPSHOT_GUARDS_MAX).parse(await sources.guards(scope)) : null;
   const roles = sources?.customRoles ? RoleDefinitionSchema.array().parse(await sources.customRoles(scope, roleIds)) : [];
   const filled = await fillSlots(input.slots ?? [], scope);
   const inColumn = (col: 'workflow' | 'policy') =>
     Object.fromEntries(Object.entries(filled).filter(([k]) => SLOT_COLUMN[k as SnapshotSlotKey] === col));
   const wfDoc = { workflow, source, isolationLevel: 'A', prompts, roles, slots: inColumn('workflow') };
   const policySlots = inColumn('policy');
-  const policyDoc = guards.length > 0 || Object.keys(policySlots).length > 0 ? { guards, slots: policySlots } : null;
+  // Đã nối nguồn guard → luôn ghi `guards` (kể cả rỗng); chưa nối → không có khoá `guards` (đọc lại là `null`).
+  const policyDoc =
+    guards !== null ? { guards, slots: policySlots } : Object.keys(policySlots).length > 0 ? { slots: policySlots } : null;
   const memoryVersions = filled.memoryVersions ?? null;
   const memoryConfig = filled.memoryConfig ?? null;
   const hash = snapshotHash({ workflow: wfDoc, policy: policyDoc, agents: input.agents, memoryVersions, memoryConfig });
@@ -170,9 +179,8 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     .prepare('SELECT workflow_json AS w, policy_json AS p, agents_json AS a, memory_versions_json AS mv, memory_config_json AS mc FROM workflow_snapshots WHERE hash = ?')
     .get<SnapshotRowJson>(hash);
   if (!row) throw new Error(`kernel: thiếu snapshot ${hash}`);
-  // Snapshot Phase 1 (và snapshot dựng khi engine-host chưa nối nguồn) không có `prompts` / `roles` / `policy_json` → rỗng.
-  // `guards` rỗng ở đây KHÔNG có nghĩa "session này không cần guard": khi nối guard (T-12-17), bên dùng phải phân biệt
-  // snapshot cũ / chưa nối với snapshot đã áp guard (vd. coi thiếu `policy_json` là chưa biết, áp guard cấp app hiện hành).
+  // Snapshot Phase 1 (và snapshot dựng khi engine-host chưa nối nguồn) không có `prompts` / `roles` → rỗng; không có
+  // khoá `guards` trong `policy_json` → `guards: null` (chưa biết, xem `Snapshot.guards`).
   const w = JSON.parse(row.w) as WorkflowDoc;
   const policy = row.p ? (JSON.parse(row.p) as { guards?: unknown[]; slots?: Record<string, unknown> }) : {};
   const slots: Partial<Record<SnapshotSlotKey, unknown>> = { ...w.slots, ...policy.slots };
@@ -185,7 +193,7 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     agents: row.a ? (JSON.parse(row.a) as Record<string, ResolvedRole>) : {},
     // Object không prototype: tra `prompts['toString']` của snapshot không có file đó → undefined.
     prompts: Object.assign(Object.create(null) as Record<string, string>, w.prompts),
-    guards: GuardDefSchema.array().parse(policy.guards ?? []),
+    guards: Array.isArray(policy.guards) ? GuardDefSchema.array().parse(policy.guards) : null,
     roles: RoleDefinitionSchema.array().parse(w.roles ?? []),
     slots,
   };
