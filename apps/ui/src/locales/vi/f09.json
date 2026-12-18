@@ -26,6 +26,32 @@
     "openDiff": "Mở diff của {{file}}",
     "heuristic": "có thể sai"
   },
+  "findings": {
+    "caption": "Findings",
+    "severity": "Mức độ",
+    "location": "Vị trí",
+    "message": "Nội dung",
+    "stateHead": "Trạng thái",
+    "actions": "Thao tác",
+    "state": {
+      "open": "đang mở",
+      "reopened": "mở lại",
+      "marked_resolved": "Jev: đã xử lý ({{p}})",
+      "dismissed": "đã bỏ qua"
+    },
+    "note": "Lý do bỏ qua: {{note}}",
+    "dismiss": "Bỏ qua",
+    "dismissOne": "Bỏ qua: {{message}}",
+    "reopen": "Mở lại",
+    "reopenOne": "Mở lại: {{message}}",
+    "reason": "Lý do bỏ qua \"{{message}}\" (ít nhất {{min}} ký tự)",
+    "reasonTooShort": "Lý do cần ít nhất {{min}} ký tự.",
+    "confirmDismiss": "Xác nhận bỏ qua",
+    "cancel": "Huỷ",
+    "conflict": "Finding đã đổi trạng thái ở nơi khác; danh sách đã được tải lại.",
+    "failed": "Không lưu được thay đổi finding ({{code}}).",
+    "more": "Còn finding khác: xem ở tab Kiểm tra."
+  },
   "decide": {
     "comment": "Nhận xét",
     "reason": "Lý do override (ít nhất {{min}} ký tự)",

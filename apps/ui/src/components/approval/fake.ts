@@ -1,6 +1,15 @@
 // Dữ liệu giả cho thẻ duyệt (test và chế độ dev): payload plan / changes / policy, diff + checks tóm tắt, và
 // `approval.decide` có luật như engine (comment bắt buộc, override ≥ 10, quyết định lần hai → `conflict`, R9).
-import { ApiFailure, apiError, MIN_REASON_CHARS, validateInputValues, type CheckRunView, type DiffFileView, type InputValues } from '@aidev/contracts';
+import {
+  ApiFailure,
+  apiError,
+  validateInputValues,
+  MIN_REASON_CHARS,
+  type CheckRunView,
+  type DiffFileView,
+  type FindingView,
+  type InputValues,
+} from '@aidev/contracts';
 import type { FakeEngine } from '../../dev/fake-engine.ts';
 import { fakeSession } from '../../screens/sessions/fake/sessions.ts';
 import { fakeId } from '../../screens/sessions/fake/transcript.ts';
@@ -79,8 +88,9 @@ export const FAKE_CHECK_RUN: CheckRunView = {
 };
 
 /** `session.diff`, `session.checks` tóm tắt và `approval.decide` cho engine giả; trả tập approval đã quyết. */
-export function registerFakeApproval(engine: FakeEngine, opts: { moreFiles?: number } = {}): Set<string> {
+export function registerFakeApproval(engine: FakeEngine, opts: { moreFiles?: number; findings?: FindingView[] } = {}): Set<string> {
   const decided = new Set<string>();
+  registerFakeFindings(engine, opts.findings ?? []);
   engine.handle('session.diff', () => ({ files: FAKE_DIFF_FILES, moreFiles: opts.moreFiles ?? 0 }));
   engine.handle('session.checks', () => ({ items: [FAKE_CHECK_RUN], nextCursor: null }));
   engine.handle('approval.decide', (input) => {
@@ -124,4 +134,55 @@ export function registerFakeInput(engine: FakeEngine, payload: InputPayload): Ma
     return { session: fakeSession() };
   });
   return answered;
+}
+
+export function fakeFinding(n: number, patch: Partial<FindingView> = {}): FindingView {
+  return {
+    id: fakeId(9100 + n),
+    severity: 'major',
+    file: 'src/auth/login.ts',
+    line: 10 + n,
+    message: `Thiếu kiểm tra null ${n}`,
+    source: 'review',
+    state: 'open',
+    firstSeenIteration: 1,
+    lastSeenIteration: 2,
+    markedProbability: null,
+    note: null,
+    mergedInto: null,
+    updatedAt: Date.parse('2026-12-17T00:59:00.000Z'),
+    ...patch,
+  };
+}
+
+/**
+ * `session.findings` / `finding.dismiss` / `finding.reopen` cho engine giả, luật như engine (02 §10.3, F09 R12): bỏ qua
+ * chỉ finding còn mở, lý do ≥ 10 (schema contracts đã kiểm), mở lại chỉ finding `dismissed` (khác → `conflict`),
+ * mở lại xoá lý do. Trả kho finding theo `id` để test đổi trạng thái "ở nơi khác".
+ */
+export function registerFakeFindings(engine: FakeEngine, findings: readonly FindingView[]): Map<string, FindingView> {
+  const store = new Map(findings.map((f) => [f.id, f]));
+  const get = (id: string) => {
+    const f = store.get(id);
+    if (!f) throw new ApiFailure(apiError('not_found', 'finding_not_found'));
+    return f;
+  };
+  engine.handle('session.findings', ({ states, cursor, limit }) => {
+    const all = [...store.values()].filter((f) => (states === undefined || states.includes(f.state)) && (cursor === undefined || f.id > cursor));
+    const items = all.slice(0, limit);
+    return { items, nextCursor: all.length > limit ? (items.at(-1)?.id ?? null) : null };
+  });
+  engine.handle('finding.dismiss', ({ findingId, reason }) => {
+    const f = get(findingId);
+    if (f.state !== 'open' && f.state !== 'reopened' && f.state !== 'marked_resolved') throw new ApiFailure(apiError('conflict', 'finding_not_open'));
+    store.set(findingId, { ...f, state: 'dismissed', note: reason, markedProbability: null });
+    return { ok: true };
+  });
+  engine.handle('finding.reopen', ({ findingId }) => {
+    const f = get(findingId);
+    if (f.state !== 'dismissed') throw new ApiFailure(apiError('conflict', 'finding_not_dismissed'));
+    store.set(findingId, { ...f, state: 'reopened', note: null });
+    return { ok: true };
+  });
+  return store;
 }

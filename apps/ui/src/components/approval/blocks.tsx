@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { FindingsBox } from './FindingsBox.tsx';
 import { baseConflicts, diffTotals, latestCheckResults, scopeVerdict, type ReviewPayload } from './model.ts';
 
 /** Mở phần chi tiết ở nơi nhúng thẻ (F03: tab Thay đổi / Kiểm tra; màn Cần bạn: mở session). */
@@ -55,13 +56,18 @@ export interface ReviewBlocksProps {
   approvalId: string;
   payload: ReviewPayload;
   onOpen?: OpenTarget | undefined;
+  /**
+   * Hộp Bỏ qua / Mở lại finding dưới khối checks (R12). Thẻ đã quyết định (R8) không có: danh sách là trạng thái hiện
+   * tại của session, không phải lúc quyết định.
+   */
+  findings?: boolean | undefined;
 }
 
 /**
  * Dòng tóm tắt + nút xem chi tiết, theo đúng thứ tự `show` của bước (plan, diff, checks). `headSha` null = chưa có
  * workspace → không có diff để xem (`session.diff` trả `not_found`), bỏ khối diff.
  */
-export function ReviewBlocks({ sessionId, approvalId, payload, onOpen }: ReviewBlocksProps) {
+export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings }: ReviewBlocksProps) {
   const { t } = useTranslation('f09');
   const has = (b: 'plan' | 'diff' | 'checks') => payload.show.includes(b) && (b !== 'diff' || payload.headSha !== null);
   return (
@@ -73,6 +79,7 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen }: ReviewB
           {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} />}
         </p>
       )}
+      {findings === true && has('checks') && <FindingsBox sessionId={sessionId} approvalId={approvalId} />}
       {payload.scopeDrift && <JevLine p={payload.scopeDrift.probability} />}
       {payload.baseStatus && <BaseLine base={payload.baseStatus} />}
       {onOpen && (has('plan') || has('diff') || has('checks')) && (
