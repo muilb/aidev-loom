@@ -12,6 +12,7 @@ import type { Id, SessionNode, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenSidebar, useScreenExtra, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
+import { tabForHealth } from '../projects/model.ts';
 import { ChatsList } from './chats/ChatsList.tsx';
 import { AddProjectDialog } from './tree/AddProjectDialog.tsx';
 import { SessionSidebar } from './tree/SessionSidebar.tsx';
@@ -88,6 +89,11 @@ export default function SessionsBody() {
           onAddProject={() => setAddingProject(true)}
           reloadKey={treeReload}
           onOpenProjectSettings={(projectId) => shell.navigate('projects', projectId)}
+          onOpenProjectHealth={(projectId, health) => {
+            // AC-01-10: tab chứa lý do ⚠ đầu tiên (cùng quy tắc với màn Projects, AC-12-30).
+            shell.navigate('projects', projectId);
+            shell.setExtra({ projects: { tab: tabForHealth(health) } });
+          }}
           onOpenInNewWindow={openInWindowFn(shell.windowKind)}
         />
       </ScreenSidebar>

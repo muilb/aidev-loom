@@ -1,0 +1,115 @@
+import type { KernelRouter } from '@aidev/kernel';
+import { describe, expect, it, vi } from 'vitest';
+import { type ConfigDoc, type ConfigGitPort, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
+
+const TEAM = 'a'.repeat(40);
+const LOCAL = 'b'.repeat(40);
+const project = { path: '/r', remote: 'https://example.invalid/r.git', baseBranch: 'main', lastFetchAt: null };
+
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
+/** Git giả: ref → {sha, file → data}; `files` / `dirty` cho danh sách file và cờ chưa commit. */
+function fakeGit(refs: Record<string, { sha: string; docs: Record<string, unknown> }>, files: string[] = [], dirty: string[] = []): ConfigGitPort {
+  return {
+    async read(_root, ref) {
+      const r = refs[keyOf(ref)];
+      return r ? { configSha: r.sha, files, documents: [] } : null;
+    },
+    lastCommit: async () => null,
+    teamConfigDiffers: async () => false,
+    uncommitted: async () => dirty,
+    async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
+      const r = refs[keyOf(ref)];
+      if (!r) return null;
+      return file in r.docs ? { sha: r.sha, present: true, data: r.docs[file] } : { sha: r.sha, present: false };
+    },
+  };
+}
+
+const guard = (name: string, run = ['node', `${name}.js`]) => ({ name, run, timeout: 5 });
+const guards = (...g: unknown[]) => ({ '.aidev/guards.yaml': { schema: 'aidev/guards@1', guards: g } });
+
+describe('service-config — .aidev/guards.yaml (loại ràng buộc, F12 R17; T-12-17)', () => {
+  it('hợp bản nhóm + commit cấu hình: local chỉ thêm; cùng tên cùng nội dung → both; xoá file ở local không bỏ guard nhóm', async () => {
+    const git = fakeGit({
+      'origin/main': { sha: TEAM, docs: guards(guard('no-rm'), guard('no-curl')) },
+      main: { sha: LOCAL, docs: guards(guard('no-curl'), guard('no-push')) },
+    });
+    const { items, issues } = await readProjectGuards(git, project);
+    expect(items.map((g) => [g.name, g.source])).toEqual([['no-rm', 'team'], ['no-curl', 'both'], ['no-push', 'local']]);
+    expect(items[0]).toMatchObject({ mode: 'persistent', timeout: 5 });
+    expect(issues.errors).toEqual([]);
+
+    const deleted = fakeGit({ 'origin/main': { sha: TEAM, docs: guards(guard('no-rm')) }, main: { sha: LOCAL, docs: {} } });
+    expect((await readProjectGuards(deleted, project)).items.map((g) => g.source)).toEqual(['team']);
+  });
+
+  it('cùng tên khác nội dung → giữ bản nhóm, lỗi + problem; mục sai / trùng tên / trường lạ → bỏ mục, lỗi + problem', async () => {
+    const git = fakeGit({
+      'origin/main': { sha: TEAM, docs: guards(guard('no-rm'), { name: 'bad', run: [] , timeout: 5 }, guard('no-rm', ['x'])) },
+      main: { sha: LOCAL, docs: { '.aidev/guards.yaml': { schema: 'aidev/guards@1', guards: [guard('no-rm', ['y'])], extra: 1 } } },
+    });
+    const { items, issues } = await readProjectGuards(git, project);
+    expect(items.map((g) => [g.name, g.source, g.run])).toEqual([['no-rm', 'team', ['node', 'no-rm.js']]]);
+    expect(issues.errors.map((e) => e.path)).toEqual(['/guards/1/run', '/guards/2/name', '/extra', '/guards']);
+    expect(issues.problems.map((p) => `${p.source} ${p.reason}`)).toEqual(['team invalid', 'team invalid', 'local invalid', 'local invalid']);
+  });
+
+  it('02 §3.9b: major lạ ở guards.yaml → problem unsupported_major (chặn project), không áp nửa vời', async () => {
+    const git = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/guards.yaml': { schema: 'aidev/guards@2', guards: [guard('x')] } } } });
+    const { items, issues } = await readProjectGuards(git, { ...project, lastFetchAt: 1 });
+    expect(items).toEqual([]);
+    expect(issues.problems).toEqual([expect.objectContaining({ source: 'team', reason: 'unsupported_major', file: '.aidev/guards.yaml' })]);
+    expect(issues.errors[0]?.message).toContain('guards@2');
+  });
+});
+
+describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine; T-12-17)', () => {
+  const roles = {
+    schema: 'aidev/roles@1',
+    roles: {
+      'sec-reviewer': { base: 'reviewer', label: 'Soát bảo mật', chain: ['claude/opus'] },
+      'bad-role': { base: 'nope', label: 'x' },
+    },
+  };
+
+  it('vai trò chỉ đọc ở commit cấu hình (loại chức năng), mục sai bị bỏ; file chưa commit đánh dấu, không có hiệu lực', async () => {
+    const git = fakeGit(
+      {
+        'origin/main': { sha: TEAM, docs: { ...guards(guard('team-only')), '.aidev/roles.yaml': { schema: 'aidev/roles@1', roles: {} } } },
+        main: { sha: LOCAL, docs: { '.aidev/roles.yaml': roles } },
+      },
+      ['.aidev/roles.yaml', '.aidev/memory/a.md', '.aidev/checks.yaml'],
+      ['.aidev/guards.yaml', '.aidev/memory/b.md'],
+    );
+    const out = await projectConfig({ git, project: () => project }, 'p1');
+    expect(out.roles.items.map((r) => r.id)).toEqual(['sec-reviewer']);
+    expect(out.roles.errors).toEqual([expect.objectContaining({ file: '.aidev/roles.yaml', path: '/roles/bad-role/base' })]);
+    // guards.yaml mới ở working tree: chỉ được đánh dấu; guard đang áp chỉ có bản nhóm.
+    expect(out.guards.items.map((g) => g.name)).toEqual(['team-only']);
+    expect(out.files).toEqual([
+      { path: '.aidev/checks.yaml', uncommitted: false },
+      { path: '.aidev/guards.yaml', uncommitted: true },
+      { path: '.aidev/roles.yaml', uncommitted: false },
+    ]);
+    expect(out.teamConstraints).toMatchObject({ requires: null, teamConfigSha: TEAM });
+  });
+
+  it('roles.yaml major lạ → bỏ cả file với lỗi "cần aidev hỗ trợ"; project không có → not_found', async () => {
+    const git = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/roles.yaml': { schema: 'aidev/roles@9', roles: {} } } } });
+    const out = await projectConfig({ git, project: () => ({ ...project, lastFetchAt: 1 }) }, 'p1');
+    expect(out.roles).toEqual({ items: [], errors: [{ file: '.aidev/roles.yaml', path: '/schema', message: 'Cần aidev hỗ trợ roles@9' }] });
+    await expect(projectConfig({ git, project: () => undefined }, 'p2')).rejects.toMatchObject({ error: { code: 'not_found' } });
+  });
+
+  it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config', () => {
+    const router = { services: {}, handle: vi.fn(), publish: vi.fn() } as unknown as KernelRouter;
+    registerConfigHandlers(router);
+    expect(router.handle).not.toHaveBeenCalled();
+    registerConfigHandlers(router, { git: fakeGit({}), project: () => undefined });
+    expect(vi.mocked(router.handle).mock.calls.map((c) => c[0])).toEqual(['project.config']);
+  });
+});

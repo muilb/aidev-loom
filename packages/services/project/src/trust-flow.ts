@@ -2,83 +2,89 @@
 import { ApiFailure, apiError, type Project, type TrustInfo } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { type ProjectRow, type ProjectStore, createProjectStore, toProject, trustOf } from './store.ts';
-import { commandsHash as hashCommands } from './trust.ts';
-import { type ConfigReader, configRef, reviewOf, trustDiff } from './trust-config.ts';
+import { commandsHash as hashCommands, retrust, trustInfoDiff } from '@aidev/service-config';
+import { type ConfigGitPort, configRef, reviewOf, trustDiff } from './trust-config.ts';
 
 type Services = Pick<KernelServices, 'events' | 'now'>;
 
 /**
- * Đọc lại tập lệnh ở commit cấu hình (sau fetch / trước khi tạo session). Hash đổi và khác tập đã tin cậy
- * → ghi event `trust_required` kèm diff cùng transaction với state (INV-03). Không có cổng đọc cấu hình → giữ nguyên.
+ * Đọc lại tập lệnh ở commit cấu hình (sau fetch / trước khi tạo session). Phép so ở `service-config` (`retrust`, T-12-15):
+ * hash đổi và khác tập đã tin cậy → ghi event `trust_required` kèm diff cùng transaction với state (INV-03).
+ * Không có cổng đọc cấu hình → giữ nguyên.
  */
-export async function refreshTrust(services: Services, store: ProjectStore, config: ConfigReader | undefined, row: ProjectRow): Promise<ProjectRow> {
+export async function refreshTrust(services: Services, store: ProjectStore, config: ConfigGitPort | undefined, row: ProjectRow): Promise<ProjectRow> {
   return (await refreshReview(services, store, config, row)).row;
 }
 
 async function refreshReview(
   services: Services,
   store: ProjectStore,
-  config: ConfigReader | undefined,
+  config: ConfigGitPort | undefined,
   row: ProjectRow,
 ): Promise<{ row: ProjectRow; files: string[] }> {
   if (!config) return { row, files: [] };
   const review = reviewOf(await config.read(row.path, configRef(row.meta)));
-  const next: ProjectRow = {
-    ...row,
-    meta: { ...row.meta, currentCommands: review.commands, currentCommandsHash: review.commandsHash, configSha: review.configSha },
-  };
-  const { trustedCommandsHash, currentCommandsHash } = row.meta;
-  const becameUntrusted = trustedCommandsHash !== null && review.commandsHash !== trustedCommandsHash && review.commandsHash !== currentCommandsHash;
-  services.events.transact((emit) => {
-    store.save(next);
-    if (becameUntrusted) {
-      emit({ type: 'trust_required', actor: 'system', payload: trustDiff(row.id, row.meta.trustedCommands, review.commands) });
-    }
+  // So và ghi trên dòng đọc lại trong transaction (sau `await`): chỉ đổi khoá tập lệnh hiện tại, giữ thay đổi xen giữa
+  // (cấu hình, tin cậy vừa cấp); `trust_required` tính theo tập đã tin cậy mới nhất.
+  const next = services.events.transact((emit): ProjectRow => {
+    const current = store.get(row.id) ?? row;
+    const { diff } = retrust(current.id, current.meta, review);
+    const patched = store.patch(current.id, () => ({
+      currentCommands: review.commands,
+      currentCommandsHash: review.commandsHash,
+      configSha: review.configSha,
+    }));
+    if (diff) emit({ type: 'trust_required', actor: 'system', payload: diff });
+    return patched ?? current;
   });
   return { row: next, files: review.files };
 }
 
 /**
  * `project.trustInfo` (F12 R2, R2b): đọc commit cấu hình bằng git cục bộ (không fetch), cập nhật trạng thái như mọi lần
- * đọc (INV-21), trả toàn bộ lệnh + hai hash mà `project.trust` phải gửi lại. Phase 1 chưa có `diff`.
+ * đọc (INV-21), trả toàn bộ lệnh + hai hash mà `project.trust` phải gửi lại; `needs_retrust` → thêm `diff` (thêm / đổi /
+ * bỏ, mỗi mục kèm file và `lastCommit`, T-12-15).
  */
-export async function trustInfo(services: Services, store: ProjectStore, config: ConfigReader | undefined, row: ProjectRow): Promise<TrustInfo> {
+export async function trustInfo(services: Services, store: ProjectStore, config: ConfigGitPort | undefined, row: ProjectRow): Promise<TrustInfo> {
   const { row: fresh, files } = await refreshReview(services, store, config, row);
-  return {
-    state: trustOf(fresh).state,
+  const state = trustOf(fresh).state;
+  const info: TrustInfo = {
+    state,
     configSha: fresh.meta.configSha,
     commandsHash: fresh.meta.currentCommandsHash ?? hashCommands([]),
     files,
     commands: fresh.meta.currentCommands,
   };
+  if (state !== 'needs_retrust' || !config || fresh.meta.configSha === null) return info;
+  const diff = trustDiff(fresh.id, fresh.meta.trustedCommands, fresh.meta.currentCommands);
+  return { ...info, diff: await trustInfoDiff(config, fresh.path, fresh.meta.configSha, diff) };
 }
 
 /** `project.trust` (F12 R2 / R2b): chỉ tin cậy đúng tập dev đã xem — hash gửi lên phải khớp tập lệnh hiện tại. */
 export async function grantTrust(
   services: Services,
   store: ProjectStore,
-  config: ConfigReader | undefined,
+  config: ConfigGitPort | undefined,
   row: ProjectRow,
   configSha: string | null,
   commandsHash: string,
 ): Promise<Project> {
   const fresh = await refreshTrust(services, store, config, row);
-  // Hai hash phải khớp bản dev đã xem (`project.trustInfo`); lệch → `conflict`, không ghi đè (AC-12-38).
-  if (fresh.meta.currentCommandsHash !== commandsHash || fresh.meta.configSha !== configSha) {
-    throw new ApiFailure(
-      apiError('conflict', 'Tập lệnh đã đổi từ lúc xem — xem lại trước khi tin cậy', {
-        reason: 'commands_changed',
-        details: { commandsHash: fresh.meta.currentCommandsHash, configSha: fresh.meta.configSha },
-      }),
-    );
-  }
-  const next: ProjectRow = {
-    ...fresh,
-    meta: { ...fresh.meta, trustedCommandsHash: commandsHash, trustedCommands: fresh.meta.currentCommands },
-  };
-  services.events.transact((emit) => {
-    store.save(next);
-    emit({ type: 'trust_granted', actor: 'user', payload: { projectId: next.id, commandsHash, configSha: next.meta.configSha } });
+  const next = services.events.transact((emit): ProjectRow => {
+    // So và ghi trên dòng đọc lại: hai hash phải khớp bản dev đã xem (`project.trustInfo`); lệch → `conflict`,
+    // không ghi đè (AC-12-38). Chỉ ghi khoá tin cậy, giữ thay đổi xen giữa.
+    const cur = store.get(fresh.id) ?? fresh;
+    if (cur.meta.currentCommandsHash !== commandsHash || cur.meta.configSha !== configSha) {
+      throw new ApiFailure(
+        apiError('conflict', 'Tập lệnh đã đổi từ lúc xem — xem lại trước khi tin cậy', {
+          reason: 'commands_changed',
+          details: { commandsHash: cur.meta.currentCommandsHash, configSha: cur.meta.configSha },
+        }),
+      );
+    }
+    const patched = store.patch(cur.id, (c) => ({ trustedCommandsHash: commandsHash, trustedCommands: c.meta.currentCommands })) ?? cur;
+    emit({ type: 'trust_granted', actor: 'user', payload: { projectId: patched.id, commandsHash, configSha: patched.meta.configSha } });
+    return patched;
   });
   return toProject(next);
 }

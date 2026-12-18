@@ -19,6 +19,34 @@
         "failed": "失敗",
         "blocked": "ブロック"
       }
+    },
+    "memory": {
+      "count": "メモリ: {{count}} 件",
+      "tokens": "≈ {{tokens}} トークン",
+      "byReason": {
+        "engine": "エンジン {{count}}",
+        "jev": "Jev {{count}}",
+        "default": "既定 {{count}}"
+      },
+      "readCount": "エージェントが自分で読んだ {{count}} 件",
+      "shadow": "{{strategy}}: +{{added}} / −{{removed}} 件",
+      "score": "スコア {{score}}",
+      "reason": {
+        "engine": "エンジン",
+        "jev": "Jev",
+        "default": "既定",
+        "budget": "上限超過で除外"
+      },
+      "level": {
+        "map": "マップ",
+        "summary": "要約",
+        "full": "全文"
+      },
+      "cut": "トークン上限で除外",
+      "reads": "エージェントが自分で開いて読んだもの",
+      "readMark": "自己読込",
+      "bytes": "{{bytes}} バイト",
+      "more": "表示されていない記録が {{count}} 件あります（上限 500 件超過）。"
     }
   },
   "header": {
@@ -37,6 +65,26 @@
       "confirm": "セッションをキャンセル"
     }
   },
+  "steps": {
+    "label": "ステップバー",
+    "loadFailed": "ステップを読み込めませんでした（{{code}}）。",
+    "auto": "自動",
+    "attempts": "試行 {{count}} 回目",
+    "loop": "ラウンド {{count}}/{{max}}",
+    "filter": "ステップ {{step}} で絞り込む",
+    "unfilter": "ステップ {{step}} の絞り込みを解除",
+    "filtered": "ステップ {{step}} で絞り込み中。",
+    "clearFilter": "絞り込みを解除",
+    "state": {
+      "not_started": "未実行",
+      "pending": "実行待ち",
+      "running": "実行中",
+      "passed": "成功",
+      "failed": "失敗",
+      "skipped": "スキップ",
+      "cancelled": "キャンセル済み"
+    }
+  },
   "failReason": {
     "step_failed": "ステップ失敗",
     "policy_violation": "ポリシー違反",
@@ -53,5 +101,87 @@
   },
   "view": {
     "loadFailed": "セッションを読み込めませんでした（{{code}}）。"
+  },
+  "tabs": {
+    "label": "セッションの内容",
+    "changes": "変更",
+    "changesCount": "変更 ({{count}})",
+    "checks": "チェック",
+    "events": "イベント"
+  },
+  "changes": {
+    "listLabel": "ベースからの変更ファイル",
+    "loadFailed": "変更一覧を読み込めませんでした（{{code}}）。",
+    "fileFailed": "ファイルの内容を読み込めませんでした（{{code}}）。",
+    "empty": "ベースからの変更はまだありません。",
+    "moreFiles": "ほか {{count}} 件のファイル（500 件を超えるため非表示）。",
+    "binary": "バイナリ",
+    "binaryBody": "バイナリファイルのため内容は表示しません。",
+    "noContent": "内容の変更はありません（名前または権限の変更のみ）。",
+    "truncated": "大きいファイルのため先頭のみ表示しています（最大 256 KB）。",
+    "protected": "保護パス",
+    "runnerConfig": "ランナー設定",
+    "status": {
+      "added": "追加",
+      "modified": "変更",
+      "deleted": "削除",
+      "renamed": "名前変更",
+      "copied": "コピー",
+      "type_changed": "種類変更"
+    }
+  },
+  "checks": {
+    "loadFailed": "チェック結果を読み込めませんでした（{{code}}）。",
+    "empty": "チェック / ポリシーの実行はまだありません。",
+    "emptyStep": "このステップにはチェック / ポリシーの結果がありません。",
+    "loadMore": "さらに読み込む",
+    "run": "{{step}} · 試行 {{attempt}}",
+    "checkedSha": "コミット {{sha}}",
+    "noOutput": "結果はまだありません。",
+    "cached": "⟳ キャッシュ",
+    "cachedStatus": "成功（キャッシュの結果を再利用）",
+    "flaky": "フレーキー",
+    "exitCode": "終了コード {{code}}",
+    "findings": "指摘 {{count}} 件",
+    "output": "出力",
+    "outputTail": "出力（末尾のみ）",
+    "overridden": "理由付きでオーバーライド済み。",
+    "noViolations": "違反はありません。",
+    "violations": "ポリシー違反 {{count}} 件",
+    "rule": "ルール",
+    "file": "ファイル",
+    "detail": "詳細",
+    "heuristic": "誤検知の可能性",
+    "status": {
+      "passed": "成功",
+      "failed": "失敗",
+      "env_error": "環境エラー",
+      "cancelled": "キャンセル済み"
+    },
+    "reason": {
+      "timeout": "タイムアウト",
+      "output_limit": "出力が大きすぎます"
+    },
+    "severity": {
+      "critical": "重大",
+      "major": "重要",
+      "minor": "軽微",
+      "info": "情報"
+    }
+  },
+  "events": {
+    "table": "セッションのイベント",
+    "time": "日時",
+    "type": "種類",
+    "actor": "実行者",
+    "summary": "概要",
+    "empty": "イベントはまだありません。",
+    "loadFailed": "イベントを読み込めませんでした（{{code}}）。",
+    "loadMore": "さらに読み込む",
+    "actorKind": {
+      "user": "ユーザー",
+      "system": "システム",
+      "check": "チェック"
+    }
   }
 }

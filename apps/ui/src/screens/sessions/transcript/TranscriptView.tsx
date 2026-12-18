@@ -4,9 +4,9 @@
 // - Nút "Tải tin cũ hơn" cho bàn phím / trình đọc màn hình (NFR-09).
 // Component thuần: nhận dòng đã dựng (`buildRows`), dùng chung cho tab Hội thoại (F03) và khung chat (F04).
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TranscriptRow } from './model.ts';
+import type { TranscriptRow, TurnRow } from './model.ts';
 import { TranscriptRowView } from './TranscriptRowView.tsx';
 
 /** Cách đáy ≤ ngưỡng này (px) coi như "đang ở cuối". */
@@ -22,6 +22,8 @@ export interface TranscriptViewProps {
   onLoadOlder(): void;
   /** Nhãn vùng cho trình đọc màn hình (đã dịch). */
   label: string;
+  /** Phần gắn dưới dòng mở lượt (dòng Memory, F03 R14); nên ổn định (`useCallback`). */
+  turnExtra?: (row: TurnRow) => ReactNode;
 }
 
 interface Snapshot {
@@ -31,7 +33,7 @@ interface Snapshot {
   scrollTop: number;
 }
 
-export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label }: TranscriptViewProps) {
+export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label, turnExtra }: TranscriptViewProps) {
   const { t } = useTranslation('f03');
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -87,7 +89,7 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
             const row = rows[v.index];
             return row ? (
               <div key={v.key} ref={virtualizer.measureElement} data-index={v.index} className="tr-row">
-                <TranscriptRowView row={row} />
+                <TranscriptRowView row={row} extra={row.kind === 'turn' ? turnExtra?.(row) : undefined} />
               </div>
             ) : null;
           })}

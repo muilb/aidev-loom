@@ -1,0 +1,205 @@
+// Luồng điều khiển của runner Phase 2 (02 §3.5–3.7, T-06-11): gốc template có `steps.<id>`, `when` sai → `skipped`,
+// `on_fail` `stop` / `continue` / `goto` lùi; `loop_counters` tăng CÙNG transaction với quyết định goto (INV-18),
+// `iteration` tăng khi lùi, step run đích mang `cause` + `cause_step_run_id` (02 §2.3).
+import {
+  SESSION_FAIL_REASONS, evalWhen, isAgentStep, parseWhen, type SessionFailReason, type StepRunReason, type WorkflowStep,
+} from '@aidev/contracts';
+import { emitBudgetExceeded } from '../budget/index.ts';
+import type { Emit } from '../events/index.ts';
+import type { KernelServices } from '../services.ts';
+import { requireSessionRow, type SessionRow } from '../session/repo.ts';
+import type { KernelRuntime } from '../session/runtime.ts';
+import { transitionIn } from '../session/transition.ts';
+import { runReviewWrite, type FindingScope, type FindingsPort } from './findings.ts';
+import type { Snapshot } from './snapshot.ts';
+import { chatState, finishStepRun, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
+import type { StepResult, StepRunCause, StepType } from './step-type.ts';
+import { renderDeep, renderTemplate } from './template.ts';
+
+// INV-11: chỉ step run mới nhất của mỗi bước (≤ số bước ≤ 30 dòng); goto / resume có thể tạo > 500 step run.
+const LATEST_SQL = `SELECT step_id AS stepId, state, output_json AS o FROM step_runs
+  WHERE id IN (SELECT MAX(id) FROM step_runs WHERE session_id = ? GROUP BY step_id)`;
+
+/** `steps.<id>` của gốc template: trạng thái + output của step run mới nhất; bước chưa chạy / bỏ qua không có output. */
+
+function stepsRoot(services: KernelServices, sessionId: string): Record<string, { status: string; output?: unknown }> {
+  const rows = services.db.prepare(LATEST_SQL).all<{ stepId: string; state: string; o: string | null }>(sessionId);
+  const out: Record<string, { status: string; output?: unknown }> = {};
+  for (const r of rows) {
+    const done = r.state === 'passed' || r.state === 'failed';
+    out[r.stepId] = { status: r.state, ...(done && r.o !== null ? { output: JSON.parse(r.o) as unknown } : {}) };
+  }
+  return out;
+}
+
+/** Gốc template (02 §3.5) của session tại thời điểm chạy bước. */
+export function templateRoot(services: KernelServices, rt: KernelRuntime, row: SessionRow): Record<string, unknown> {
+  const project = row.projectId ? rt.projects.get(row.projectId) : undefined;
+  return {
+    params: JSON.parse(row.paramsJson) as unknown,
+    steps: stepsRoot(services, row.id),
+    session: { request: row.request ?? '', title: row.title, seq: row.seq, id: row.id, iteration: row.iteration },
+    project: { name: project?.name ?? '' },
+    app: { locale: rt.settings.locale() },
+  };
+}
+
+/** Render `with`; `prompt` của bước agent đặt output của bước agent khác trong khung dữ liệu (02 §3.5). */
+export function renderConfig(step: WorkflowStep, root: Record<string, unknown>, snap: Snapshot): unknown {
+  if (!isAgentStep(step)) return renderDeep(step.with, root);
+  const agentIds = new Set(snap.workflow.steps.filter(isAgentStep).map((s) => s.id));
+  const frame = (path: string) => {
+    const [head, id, field] = path.split('.');
+    return head === 'steps' && field === 'output' && id !== undefined && agentIds.has(id);
+  };
+  const { prompt, ...rest } = step.with;
+  return { ...renderDeep(rest, root), ...(prompt === undefined ? {} : { prompt: renderTemplate(prompt, root, frame) }) };
+}
+
+/** `when` (02 §3.6); vắng → đúng. Chuỗi không parse được đã bị validate chặn → coi như sai. */
+export function whenHolds(step: WorkflowStep, root: Record<string, unknown>): boolean {
+  if (step.when === undefined) return true;
+  const expr = parseWhen(step.when);
+  return expr !== null && evalWhen(expr, root);
+}
+
+/** Cause của step run mới: lần đầu / vòng mới → `start`; cùng vòng đã có step run → `resume` (02 §2.3). */
+function causeOf(row: SessionRow, prev: StepRunRow | undefined): { cause: StepRunCause; causeStepRunId: string | null } {
+  if (!prev || prev.iteration < row.iteration) return { cause: 'start', causeStepRunId: null };
+  return { cause: 'resume', causeStepRunId: prev.id };
+}
+
+/** Step run đang mở của bước (goto tạo sẵn, crash giữa bước), hoặc step run mới. Chat sau resume giữ hội thoại. */
+export function openStepRun(services: KernelServices, row: SessionRow, step: WorkflowStep): StepRunRow {
+  const prev = latestStepRun(services.db, row.id, step.id);
+  if (prev?.state === 'running') return prev;
+  return services.events.transact((emit) => startStepRun(services, emit, {
+    sessionId: row.id, stepId: step.id, iteration: row.iteration, ...causeOf(row, prev),
+    ...(step.loop === 'input' && prev ? { output: { ...chatState(prev), pendingInput: null } } : {}),
+  }));
+}
+
+/** Sang bước kế (cập nhật `current_step_id`), hết bước → `succeeded`. Trả `true` nếu còn bước. */
+function advance(services: KernelServices, emit: Emit, row: SessionRow, snap: Snapshot, stepId: string): boolean {
+  const steps = snap.workflow.steps;
+  const next = steps[steps.findIndex((s) => s.id === stepId) + 1];
+  if (next) {
+    services.db.prepare('UPDATE sessions SET current_step_id = ? WHERE id = ?').run(next.id, row.id);
+    return true;
+  }
+  transitionIn(services, emit, row.id, 'succeeded', { from: ['running'] });
+  return false;
+}
+
+/** `when` sai: step run `skipped` rồi sang bước kế (một transaction). */
+export function skipStep(services: KernelServices, row: SessionRow, snap: Snapshot, step: WorkflowStep): boolean {
+  return services.events.transact((emit) => {
+    const prev = latestStepRun(services.db, row.id, step.id);
+    const sr = prev?.state === 'running'
+      ? prev
+      : startStepRun(services, emit, { sessionId: row.id, stepId: step.id, iteration: row.iteration, ...causeOf(row, prev) });
+    finishStepRun(services, emit, sr, 'skipped');
+    return advance(services, emit, row, snap, step.id);
+  });
+}
+
+/**
+ * Nhảy lùi tới `to` (02 §3.7): `loop_counters(from, to)` +1, `iteration` +1, step run đích tạo sẵn với `cause` +
+ * `cause_step_run_id` — trong transaction của người gọi (INV-18). `max` = số lần tối đa bước đích chạy trong vòng lặp
+ * (lần đầu + các lần goto; F03 R12 hiện `code ↺ n/max`). Hết lượt hoặc đích không đứng trước → `false` (xử lý như `stop`).
+ * F09 `request_changes` dùng cùng hàm (cause `request_changes`).
+ */
+export function gotoStep(
+  services: KernelServices, emit: Emit, snap: Snapshot,
+  g: { from: StepRunRow; to: string; max: number; cause: 'goto' | 'request_changes' },
+): boolean {
+  const steps = snap.workflow.steps;
+  const toIdx = steps.findIndex((s) => s.id === g.to);
+  if (toIdx < 0 || toIdx >= steps.findIndex((s) => s.id === g.from.stepId)) return false;
+  const db = services.db;
+  const key = [g.from.sessionId, g.from.stepId, g.to] as const;
+  const count = db.prepare('SELECT count FROM loop_counters WHERE session_id = ? AND from_step_id = ? AND to_step_id = ?').get<{ count: number }>(...key)?.count ?? 0;
+  // `max_attempts` không tính lần chạy đầu (Owner 2026-12-17): `max_attempts: 3` = tối đa 3 lần goto, bước đích chạy 4 lần.
+  if (count >= g.max) return false;
+  db.prepare(
+    `INSERT INTO loop_counters (session_id, from_step_id, to_step_id, count) VALUES (?, ?, ?, 1)
+     ON CONFLICT (session_id, from_step_id, to_step_id) DO UPDATE SET count = count + 1`,
+  ).run(...key);
+  db.prepare('UPDATE sessions SET iteration = iteration + 1, current_step_id = ? WHERE id = ?').run(g.to, g.from.sessionId);
+  const iteration = requireSessionRow(db, g.from.sessionId).iteration;
+  emit({
+    type: 'loop_iteration', actor: 'system', sessionId: g.from.sessionId,
+    payload: { iteration, cause: g.cause, fromStep: g.from.stepId, toStep: g.to, count: count + 1, max: g.max },
+  });
+  startStepRun(services, emit, { sessionId: g.from.sessionId, stepId: g.to, iteration, cause: g.cause, causeStepRunId: g.from.id });
+  return true;
+}
+
+/**
+ * Lỗi môi trường / hệ thống: chạy lại bước trước không sửa được, nên `on_fail` không áp và bộ đếm không tăng
+ * (F08 AC-08-04). `review_invalid` cũng vậy: "không tính lượt sửa" (F07 R3).
+ */
+const HALTING: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
+  'budget_exceeded', 'interrupted', 'env_error', 'internal_error', 'config_error', 'template_error', 'workspace_error',
+  'provider_auth', 'agent_auth', 'agent_quota', 'agent_model_unavailable', 'review_invalid',
+]);
+
+/**
+ * Bước không chạy đủ phạm vi → finding không xét `resolved` (02 §10.3: "chỉ xét khi check đã chạy hết, review không
+ * lỗi"): mọi lý do dừng ở trên + lượt agent / review không cho ra kết quả dùng được, worktree bẩn trước `check`.
+ */
+const INCOMPLETE: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
+  ...HALTING, 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree',
+]);
+
+const SESSION_REASONS: ReadonlySet<string> = new Set(SESSION_FAIL_REASONS);
+
+/** Lý do step run → `stateReason` của session (02 §13): lý do thuộc danh sách của session giữ nguyên, còn lại → `step_failed`. */
+export function sessionReason(r: StepRunReason): SessionFailReason {
+  if (r === 'provider_auth') return 'agent_auth';
+  return SESSION_REASONS.has(r) ? (r as SessionFailReason) : 'step_failed';
+}
+
+export interface Settle {
+  row: SessionRow;
+  snap: Snapshot;
+  step: WorkflowStep;
+  sr: StepRunRow;
+  result: StepResult;
+  type: StepType;
+  findings: FindingsPort | undefined;
+}
+
+function applyFindings(services: KernelServices, emit: Emit, s: Settle, scope: FindingScope): void {
+  if (!s.findings || s.result.status === 'waiting') return;
+  runReviewWrite(services.db, emit, s.findings.applyFindings(s.sr, s.result.findings ?? [], scope));
+}
+
+/** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
+export function settleStep(services: KernelServices, emit: Emit, s: Settle): boolean {
+  const { row, step, sr, result } = s;
+  if (result.status === 'passed') {
+    applyFindings(services, emit, s, 'full');
+    finishStepRun(services, emit, sr, 'passed', { output: result.output });
+    return advance(services, emit, row, s.snap, step.id);
+  }
+  if (result.status === 'waiting') {
+    transitionIn(services, emit, row.id, 'waiting', { waitingFor: result.waitFor, from: ['running'] });
+    return false;
+  }
+  const halting = HALTING.has(result.reason);
+  applyFindings(services, emit, s, INCOMPLETE.has(result.reason) ? 'partial' : 'full');
+  // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
+  finishStepRun(services, emit, sr, 'failed', { reason: result.reason, ...(result.output !== undefined ? { output: result.output } : {}) });
+  const onFail = halting ? 'stop' : (step.on_fail ?? 'stop');
+  if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
+  if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
+    const target = onFail.feedback === 'findings' && s.findings ? latestStepRun(services.db, sr.sessionId, onFail.goto) : undefined;
+    if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id));
+    return true;
+  }
+  const resumable = s.type.defaults.resumable || result.reason === 'budget_exceeded';
+  transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(result.reason), resumable, from: ['running'], detail: { stepReason: result.reason } });
+  if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');
+  return false;
+}

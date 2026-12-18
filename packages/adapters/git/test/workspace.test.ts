@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cmdExePath } from '@aidev/adapter-process';
-import { WorkspaceError, safetyConfig } from '../src/index.ts';
+import { type GitClient, type GitWorkspace, WorkspaceError, safetyConfig } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp, write } from './helpers.ts';
 
 const win = process.platform === 'win32';
 
 describe('safetyConfig', () => {
   it('mọi lệnh: gc.auto=0, maintenance.auto=false, core.hooksPath rỗng', () => {
-    expect(safetyConfig('C:\\h')).toEqual(expect.arrayContaining(['-c', 'gc.auto=0', 'maintenance.auto=false', 'core.hooksPath=C:\\h']));
+    expect(safetyConfig('C:\\h')).toEqual(expect.arrayContaining(['-c', 'gc.auto=0', 'maintenance.auto=false', 'core.hooksPath=C:\\h', 'core.fsmonitor=false']));
   });
 });
 
@@ -28,7 +28,7 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
     write(wt, { 'src/a.ts': 'export const a = 1;\n' });
     const { sha } = await ws.commitAll({ worktree: wt, message: 'feat: a' });
     expect(sha).toMatch(/^[0-9a-f]{40}$/);
-    const pushed = await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha ?? '', branch: 'aidev/s6/1-thu', lfs: false });
+    const pushed = await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha ?? '', branch: 'aidev/s6/1-thu', user: 's6', lfs: false });
     expect(pushed.pushedSha).toBe(sha);
     expect(await git.out(remote, ['rev-parse', 'refs/heads/aidev/s6/1-thu'])).toBe(sha);
     expect(fs.existsSync(marker)).toBe(false);
@@ -47,10 +47,10 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
     const checked = (await ws.commitAll({ worktree: wt, message: 'c1' })).sha ?? '';
     write(wt, { 'a.txt': '2' });
     await ws.commitAll({ worktree: wt, message: 'c2 sau check' });
-    await expect(ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: checked, branch: 'aidev/s6/2', lfs: false })).rejects.toMatchObject({
+    await expect(ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: checked, branch: 'aidev/s6/2-sau-check', user: 's6', lfs: false })).rejects.toMatchObject({
       reason: 'head_mismatch',
     });
-    const r = await git.run(remote, ['rev-parse', '--verify', '-q', 'refs/heads/aidev/s6/2'], { okCodes: [0, 1] });
+    const r = await git.run(remote, ['rev-parse', '--verify', '-q', 'refs/heads/aidev/s6/2-sau-check'], { okCodes: [0, 1] });
     expect(r.exitCode).toBe(1);
   });
 
@@ -62,7 +62,7 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
     expect(await ws.commitAll({ worktree: wt, message: 'trống' })).toEqual({ sha: null });
   });
 
-  it('remote từ chối non-fast-forward → push_rejected, không force', async () => {
+  it('AC-10-14 / R5: remote từ chối non-fast-forward → non_fast_forward, không force', async () => {
     const { git, ws } = makeKit();
     const { root, repo, remote, base } = await repoWithRemote(git);
     const a = path.join(root, 'wt a');
@@ -73,11 +73,11 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
     write(b, { 'x.txt': 'b' });
     const sa = (await ws.commitAll({ worktree: a, message: 'a' })).sha ?? '';
     const sb = (await ws.commitAll({ worktree: b, message: 'b' })).sha ?? '';
-    await ws.pushChecked({ worktree: a, remote: 'origin', checkedSha: sa, branch: 'aidev/s6/chung', lfs: false });
-    await expect(ws.pushChecked({ worktree: b, remote: 'origin', checkedSha: sb, branch: 'aidev/s6/chung', lfs: false })).rejects.toMatchObject({
-      reason: 'push_rejected',
+    await ws.pushChecked({ worktree: a, remote: 'origin', checkedSha: sa, branch: 'aidev/s6/5-chung', user: 's6', lfs: false });
+    await expect(ws.pushChecked({ worktree: b, remote: 'origin', checkedSha: sb, branch: 'aidev/s6/5-chung', user: 's6', lfs: false })).rejects.toMatchObject({
+      reason: 'non_fast_forward',
     });
-    expect(await git.out(remote, ['rev-parse', 'refs/heads/aidev/s6/chung'])).toBe(sa);
+    expect(await git.out(remote, ['rev-parse', 'refs/heads/aidev/s6/5-chung'])).toBe(sa);
   });
 
   it('branch không hợp lệ (refspec lạ) bị chặn trước khi chạy push', async () => {
@@ -85,7 +85,7 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
     const { root, repo, base } = await repoWithRemote(git);
     const wt = path.join(root, 'wt');
     await ws.addWorktree({ repo, path: wt, branch: 'aidev/s6/4', startSha: base });
-    await expect(ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: base, branch: 'x:refs/heads/main', lfs: false })).rejects.toThrow();
+    await expect(ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: base, branch: 'x:refs/heads/main', user: 's6', lfs: false })).rejects.toThrow();
   });
 
   it('AC-10-05: repo ở đường dẫn 8.3 (TEMP dạng ngắn) + khoảng trắng + Unicode → worktree, commit, push được', async (ctx) => {
@@ -101,16 +101,26 @@ describe.runIf(win)('worktree + commit + push (INV-06, L4)', { timeout: 60_000 }
     expect(added.path).toBe(fs.realpathSync.native(wt));
     write(wt, { 'tệp.txt': 'x' });
     const sha = (await ws.commitAll({ worktree: wt, message: 'unicode' })).sha ?? '';
-    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch: 'aidev/s6/83', lfs: false });
+    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch: 'aidev/s6/83-ngan', user: 's6', lfs: false });
     expect(await ws.repoKey(short)).toBe(await ws.repoKey(wt));
   });
 });
 
+let cleanN = 0;
+/** Worktree liên kết tạo bằng `addWorktree` (như worktree session, T-10-04); `gitDir` nó trả dùng để ghim `cleanTree`. */
+async function linkedWorktree(git: GitClient, ws: GitWorkspace, files: Record<string, string>): Promise<{ repo: string; gitDir: string }> {
+  const root = tmp();
+  const base = await initRepo(git, path.join(root, 'main'), files);
+  const wt = path.join(root, 'repo');
+  const added = await ws.addWorktree({ repo: path.join(root, 'main'), path: wt, branch: `aidev/s6/clean-${++cleanN}`, startSha: base });
+  expect(added.gitDir).toBe(fs.realpathSync.native(await git.out(wt, ['rev-parse', '--absolute-git-dir'])));
+  return { repo: wt, gitDir: added.gitDir };
+}
+
 describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () => {
   it('INV-07: clean -ffdx xoá file chưa commit, file ignore, repo git lồng; giữ cache_dirs', async () => {
     const { git, ws } = makeKit();
-    const repo = path.join(tmp(), 'repo');
-    await initRepo(git, repo, { '.gitignore': 'dist/\nnode_modules/\n', 'src/a.ts': 'a' });
+    const { repo, gitDir } = await linkedWorktree(git, ws, { '.gitignore': 'dist/\nnode_modules/\n', 'src/a.ts': 'a' });
     write(repo, {
       'untracked.ts': 'x',
       'dist/out.js': 'x',
@@ -119,7 +129,7 @@ describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () =>
       'npm.cmd': '@echo shim',
     });
     await initRepo(git, path.join(repo, 'evil'), { 'hidden.ts': 'agent giấu ở repo lồng' });
-    await ws.cleanTree({ worktree: repo, keepDirs: ['node_modules'] });
+    await ws.cleanTree({ worktree: repo, gitDir, keepDirs: ['node_modules'] });
     for (const gone of ['untracked.ts', 'dist', 'npm.cmd', 'evil']) expect(fs.existsSync(path.join(repo, gone))).toBe(false);
     expect(fs.existsSync(path.join(repo, 'node_modules/pkg/index.js'))).toBe(true);
     expect(fs.existsSync(path.join(repo, 'packages/p/node_modules/q/i.js'))).toBe(true);
@@ -128,10 +138,9 @@ describe.runIf(win)('cây sạch (INV-07, 02 §6.4)', { timeout: 60_000 }, () =>
 
   it('file đã track bị sửa chưa commit → dirty_tree (không tự reset)', async () => {
     const { git, ws } = makeKit();
-    const repo = path.join(tmp(), 'repo');
-    await initRepo(git, repo, { 'a.ts': 'a' });
+    const { repo, gitDir } = await linkedWorktree(git, ws, { 'a.ts': 'a' });
     write(repo, { 'a.ts': 'sửa' });
-    const err = await ws.cleanTree({ worktree: repo, keepDirs: [] }).catch((e: unknown) => e);
+    const err = await ws.cleanTree({ worktree: repo, gitDir, keepDirs: [] }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WorkspaceError);
     expect((err as WorkspaceError).reason).toBe('dirty_tree');
     expect(fs.readFileSync(path.join(repo, 'a.ts'), 'utf8')).toBe('sửa');

@@ -77,8 +77,9 @@ export function createRepoInspector(o: RepoInspectorOptions) {
   }
 
   async function remoteDefaultBranch(root: string): Promise<string | null> {
-    const local = await tryOut(root, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD']);
-    if (local?.startsWith('origin/')) return local.slice('origin/'.length);
+    // Tên đầy đủ: `--short` thành `remotes/origin/main` khi có branch / tag local tên `origin/main` (review #252).
+    const local = await tryOut(root, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
+    if (local?.startsWith('refs/remotes/origin/')) return local.slice('refs/remotes/origin/'.length);
     const ls = await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], NETWORK_TIMEOUT_MS);
     const m = ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m);
     return m?.[1] ?? null;

@@ -7,6 +7,8 @@ import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude
 import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { claudeAuthStatus, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
+import { preToolUseHook, type ClaudeOptionsContext } from '../src/options.ts';
+import { CONTEXT_USAGE_TIMEOUT_MS } from '../src/provider.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -141,6 +143,12 @@ const harness: ContractHarness = {
     schema: { type: 'object', properties: { answer: { type: 'integer' } } },
     check: (s) => expect(s).toEqual({ answer: 4 }),
   }),
+  // AC-06-25 (provider): `getContextUsage().totalTokens` cuối lượt → `done.contextTokens`; fixture cũ (không có
+  // getContextUsage) cho kết quả như trước.
+  contextUsage: () => ({
+    reported: { provider: claude(loadFixture('basic', CWD), { contextUsage: 248_000 }).provider, expect: 248_000 },
+    missing: { provider: claude(loadFixture('basic', CWD)).provider },
+  }),
 };
 
 describe('provider-claude — contract (replay fixture)', () => {
@@ -148,6 +156,51 @@ describe('provider-claude — contract (replay fixture)', () => {
 });
 
 describe('provider-claude — riêng', () => {
+  it('context cuối lượt: getContextUsage lỗi → done không có contextTokens; lượt bị huỷ → không gọi', async () => {
+    const failing = await runTurn(claude(loadFixture('basic', CWD), { contextUsage: new Error('control request failed') }).provider, harness.input());
+    expect(failing.events.at(-1)).toMatchObject({ type: 'done' });
+    expect(failing.events.at(-1)).not.toHaveProperty('contextTokens');
+    const r = await runTurn(claude(loadFixture('abort', CWD), { hang: true, contextUsage: 1 }).provider, harness.input(), { abortAfterMs: 50 });
+    expect(r.events.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
+  });
+
+  it('prompt gửi dạng luồng một message, giữ mở tới khi đọc xong context rồi đóng (lượt xong, lỗi, bị huỷ)', async () => {
+    const ok = claude(loadFixture('basic', CWD), { contextUsage: 1_234 });
+    const done = await runTurn(ok.provider, harness.input({ prompt: 'xin chào' }));
+    expect(done.events.at(-1)).toMatchObject({ type: 'done', contextTokens: 1_234 });
+    expect(ok.spy.lastPrompt()).toEqual([
+      { type: 'user', session_id: '', message: { role: 'user', content: [{ type: 'text', text: 'xin chào' }] }, parent_tool_use_id: null },
+    ]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ok.spy.inputEnded()).toBe(true);
+    const failed = claude([assistantError('authentication_failed', 'x'), result({ subtype: 'error_during_execution', is_error: true, errors: ['x'] })]);
+    await runTurn(failed.provider, harness.input());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(failed.spy.inputEnded()).toBe(true);
+    const aborted = claude(loadFixture('abort', CWD), { hang: true });
+    await runTurn(aborted.provider, harness.input(), { abortAfterMs: 50 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(aborted.spy.inputEnded()).toBe(true);
+  });
+
+  it('context cuối lượt: getContextUsage không bao giờ trả lời → lượt không treo quá hạn chờ; bấm Dừng lúc chờ → done ngay', async () => {
+    const never = () => claude(loadFixture('basic', CWD), { contextUsage: 'never' }).provider;
+    let t0 = Date.now();
+    const slow = await runTurn(never(), harness.input());
+    expect(slow.events.at(-1)).toMatchObject({ type: 'done' });
+    expect(slow.events.at(-1)).not.toHaveProperty('contextTokens');
+    expect(Date.now() - t0).toBeLessThan(CONTEXT_USAGE_TIMEOUT_MS + 1_000);
+    expect(CONTEXT_USAGE_TIMEOUT_MS).toBeLessThanOrEqual(2_000);
+    // Dừng 200 ms sau khi bắt đầu (fixture `basic` đã có result, lượt đang chờ context) → kết thúc trước hạn chờ,
+    // vẫn là `done` vì lượt đã xong. Trần thời gian rộng (máy Windows chậm) nhưng vẫn dưới hạn chờ 1,5 s.
+    const stopAt = 200;
+    t0 = Date.now();
+    const stopped = await runTurn(never(), harness.input(), { abortAfterMs: stopAt });
+    expect(Date.now() - t0).toBeLessThan(CONTEXT_USAGE_TIMEOUT_MS - 300);
+    expect(stopped.events.at(-1)).toMatchObject({ type: 'done' });
+    expect(stopped.events.at(-1)).not.toHaveProperty('contextTokens');
+  });
+
   it('usage: message.id lặp chỉ tính một lần, lấy usage mới nhất; không có result vẫn phát usage', async () => {
     const part = (out: number, text: string) => msg({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text }], usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: out } } });
     const { provider } = claude([part(1, 'a'), part(5, 'b'), part(9, 'c')], { hang: true });
@@ -215,6 +268,47 @@ describe('provider-claude — riêng', () => {
     expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev', MAX_STRUCTURED_OUTPUT_RETRIES: '2' });
     await runTurn(provider, harness.input({ profile: 'none' }));
     expect(spy.lastOptions()?.tools).toEqual([]);
+  });
+
+  it('T-06-28: denyRules → settings.permissions.deny (không managedSettings); settingSources [] nên settings của repo / user không nạp', async () => {
+    const { spy, provider } = claude(loadFixture('basic', CWD));
+    const denyRules = ['Read(//c/Users/dev/.ssh/**)', 'Edit(//c/Users/dev/.ssh/**)', 'Read(**/.env*)'];
+    await runTurn(provider, harness.input({ denyRules }));
+    const o = spy.lastOptions();
+    expect(o?.settings).toEqual({ permissions: { deny: denyRules } });
+    expect(o).not.toHaveProperty('managedSettings');
+    expect(o?.settingSources).toEqual([]);
+    expect(o?.permissionMode).toBe('dontAsk');
+    await runTurn(provider, harness.input());
+    expect(spy.lastOptions()).not.toHaveProperty('settings');
+  });
+
+  it('AC-06-30 (unit): không nhánh nào của hook PreToolUse trả allow', async () => {
+    const ctx: ClaudeOptionsContext = { abortController: new AbortController(), onBlocked: () => undefined, stderr: () => undefined, env: {}, envAllow: [] };
+    const guards: (AgentRunInput['toolGuard'] | undefined)[] = [
+      undefined,
+      () => Promise.resolve({ decision: 'pass' as const }),
+      () => Promise.resolve({ decision: 'deny' as const, rule: 'sensitive', reason: 'x' }),
+    ];
+    const outs: unknown[] = [];
+    for (const profile of ['read-only', 'workspace-write', 'none'] as const) {
+      for (const toolGuard of guards) {
+        const m = preToolUseHook({ ...harness.input({ profile, ...(toolGuard ? { toolGuard } : {}), outputSchema: { type: 'object' } }), signal: ctx.abortController.signal }, ctx);
+        for (const tool_name of ['Read', 'Grep', 'Write', 'Bash', 'StructuredOutput', 'WebFetch', 'mcp__x__y']) {
+          for (const hook of m.hooks) outs.push(await hook({ hook_event_name: 'PreToolUse', tool_name, tool_input: {}, tool_use_id: 't' } as never, 't', { signal: new AbortController().signal }));
+        }
+      }
+    }
+    expect(outs.length).toBe(3 * 3 * 7);
+    for (const o of outs) {
+      expect(JSON.stringify(o)).not.toMatch(/"allow"/);
+      expect(o === null || typeof o !== 'object' || Object.keys(o).length === 0 || (o as { hookSpecificOutput?: { permissionDecision?: string } }).hookSpecificOutput?.permissionDecision === 'deny').toBe(true);
+    }
+    expect(outs.some((o) => JSON.stringify(o) === '{}')).toBe(true);
+    // Lỗi trong guard → ném (SDK chặn vì onFailure: 'block'), không rơi về allow.
+    const thrower = preToolUseHook({ ...harness.input({ toolGuard: () => Promise.reject(new Error('boom')) }), signal: ctx.abortController.signal }, ctx);
+    expect(thrower.onFailure).toBe('block');
+    await expect(thrower.hooks[0]?.({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {}, tool_use_id: 't' } as never, 't', { signal: new AbortController().signal })).rejects.toThrow('boom');
   });
 
   it('listModels: từ supportedModels (fixture thật), có cache; lỗi → danh sách tĩnh', async () => {

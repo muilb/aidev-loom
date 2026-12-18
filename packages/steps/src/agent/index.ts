@@ -1,8 +1,9 @@
 // Step type `agent` (F06, 02 §4) — Phase 1: một lượt agent qua `ctx.agents` (kernel resolve agent, áp budget, guard,
 // ghi transcript). Bước `loop: input` (chat): lượt 1 = prompt đã render, lượt sau = tin nhắn người dùng (F04 R3).
-import { AgentStepWithSchema, type AgentStep, type StepRunReason } from '@aidev/contracts';
-import type { AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
+import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
+import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { runTurnWithRetry } from './errors.ts';
+import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
 import { firstMessage, systemAppendFor } from './prompt.ts';
 
 export type AgentStepConfig = AgentStep['with'];
@@ -47,7 +48,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   const userTurn = loop && ctx.turn.input !== null;
   if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: 'prompt_file chưa hỗ trợ ở Phase 1' };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
-  const res = await runTurnWithRetry(ctx, {
+  const req: AgentTurnRequest = {
     role: cfg.role,
     profile: cfg.profile,
     prompt: firstMessage({ prompt }),
@@ -57,12 +58,43 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin,
     continueSession: loop,
     ...(loop ? { userText: prompt } : {}),
-  });
+    ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
+  };
+  if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema);
+  const res = await runTurnWithRetry(ctx, req);
   if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
+  return passed(res, res.structured);
+}
+
+function passed(res: Extract<AgentTurnResult, { ok: true }>, structured: unknown): StepResult<AgentStepOutput> {
   return {
     status: 'passed',
-    output: { finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged: [], ...(res.structured !== undefined ? { structured: res.structured } : {}) },
+    output: { finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged: [], ...(structured !== undefined ? { structured } : {}) },
   };
+}
+
+/**
+ * Bước có `output_schema` (F06 R7): lượt lỗi `internal` = vendor từ chối schema (02 §5) → `config_error`; `schema` hoặc
+ * `structured` sai / thiếu → thử lại 1 lần (resume phiên vừa xong khi biết), vẫn lỗi → `output_invalid`.
+ */
+async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema): Promise<StepResult<AgentStepOutput>> {
+  const validator = outputValidator(schema);
+  if (!validator) return { status: 'failed', reason: 'config_error', findings: [], message: 'output_schema ngoài tập con strict (ADR-003)' };
+  let attempt = req;
+  for (let i = 0; ; i++) {
+    const res = await runTurnWithRetry(ctx, attempt);
+    if (!res.ok && res.code !== 'schema') {
+      const reason = res.code === 'internal' ? 'config_error' : failReason(res.code);
+      return { status: 'failed', reason, findings: [], message: res.message };
+    }
+    const check = res.ok ? checkOutput(validator, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
+    if (check.ok && res.ok) return passed(res, check.structured);
+    const issues = check.ok ? [] : check.issues;
+    if (i >= 1 || ctx.signal.aborted) {
+      return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${clipIssues(issues).join('; ')}` };
+    }
+    attempt = retryRequest(req, issues, res.ok ? res.sdkSessionId : null);
+  }
 }
 
 export const agentStep: StepType<AgentStepConfig, AgentStepOutput> = {

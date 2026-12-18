@@ -1,10 +1,11 @@
 // `project.register` (F12 R1): kiểm gốc repo, commit, trùng; cảnh báo danh tính / remote / LFS / submodule; fetch một lần.
 import path from 'node:path';
-import { ApiFailure, apiError, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
+import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
 import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, toProject } from './store.ts';
 import { type ConfigReader, configRef, reviewOf } from './trust-config.ts';
+import { isBranchName } from '@aidev/service-config';
 
 type RegisterWarning = (typeof REGISTER_WARNINGS)[number];
 type OkInspection = Extract<RepoInspection, { kind: 'ok' }>;
@@ -20,6 +21,17 @@ function assertRegistrable(info: RepoInspection, dir: string): OkInspection {
   }
   if (!info.hasCommit) throw projectFail('invalid_input', 'Repo chưa có commit nào', { reason: 'no_commits', details: { repoRoot: info.root } });
   return info;
+}
+
+/**
+ * Tên branch lấy từ repo không phải tên branch hợp lệ (`git check-ref-format --branch`; ví dụ `origin/HEAD` trỏ tới
+ * tên lạ do ai đó `symbolic-ref` tay) → coi như không có: không fetch, không làm base (review #261: tên như `main~1`
+ * là biểu thức git, đọc ra commit khác). Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
+ */
+function validBranches(info: OkInspection): OkInspection {
+  const remoteDefaultBranch = info.remoteDefaultBranch !== null && isBranchName(info.remoteDefaultBranch) ? info.remoteDefaultBranch : null;
+  const headBranch = info.headBranch !== null && isBranchName(info.headBranch) ? info.headBranch : null;
+  return { ...info, remoteDefaultBranch, headBranch };
 }
 
 function warningsOf(info: OkInspection): RegisterWarning[] {
@@ -40,7 +52,7 @@ export async function registerProject(
   input: { path: string; name?: string | undefined },
 ): Promise<ApiOutput<'project.register'>> {
   const dir = path.resolve(input.path);
-  const info = assertRegistrable(await repo.inspect(dir), dir);
+  const info = validBranches(assertRegistrable(await repo.inspect(dir), dir));
   const existing = store.findByPath(info.root);
   if (existing && existing.meta.removedAt === null) {
     throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: existing.id, path: existing.path } });
@@ -49,9 +61,13 @@ export async function registerProject(
 
   // Fetch branch mặc định một lần để đọc cấu hình nhóm (F12 R1, 02 §3.9).
   let lastFetchAt: number | null = null;
+  let fetchFailedAt: number | null = null;
   if (info.remote !== null && info.remoteDefaultBranch !== null) {
     if ((await repo.fetchBranch(info.root, info.remoteDefaultBranch)).ok) lastFetchAt = services.now();
-    else warnings.push('fetch_failed');
+    else {
+      warnings.push('fetch_failed');
+      fetchFailedAt = services.now();
+    }
   }
 
   const name = input.name ?? (path.basename(info.root) || info.root);
@@ -59,6 +75,7 @@ export async function registerProject(
     remote: redactRemote(info.remote),
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
+    fetchedBase: lastFetchAt !== null ? info.remoteDefaultBranch : null,
     identity: info.identity,
     trustedCommandsHash: null,
     currentCommandsHash: null,
@@ -66,17 +83,26 @@ export async function registerProject(
     currentCommands: [],
     configSha: null,
     removedAt: null,
+    fetchFailedAt,
+    configHealth: null,
+    // Đăng ký lại sau khi gỡ cũng về mặc định: không lặng lẽ khôi phục ghi đè bảo mật cũ (`readScope`, `allowUnscopedProviders`).
+    settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
   };
   // Màn xác nhận R2: cấu hình + toàn bộ lệnh ở commit cấu hình (không có cổng đọc cấu hình → tập rỗng).
   const trust = reviewOf(config ? await config.read(info.root, configRef(base)) : null);
   const meta: ProjectMeta = { ...base, currentCommandsHash: trust.commandsHash, currentCommands: trust.commands, configSha: trust.configSha };
 
   const row = services.events.transact((emit): ProjectRow => {
+    // Kiểm trùng lại trên bảng hiện tại: hai lần đăng ký cùng thư mục chạy song song (cùng chờ git) chỉ một lần thắng.
+    const current = store.findByPath(info.root);
+    if (current && current.meta.removedAt === null) {
+      throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: current.id, path: current.path } });
+    }
     // Đăng ký lại project đã gỡ (F12 R4): giữ id cũ để session cũ gắn lại đúng thư mục.
-    const r: ProjectRow = existing
-      ? { ...existing, name, path: info.root, meta }
+    const r: ProjectRow = current
+      ? { ...current, name, path: info.root, meta }
       : { id: newUlid(services.now()), name, path: info.root, createdAt: services.now(), meta };
-    if (existing) store.save(r);
+    if (current) store.save(r);
     else store.insert(r);
     emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: r.name, path: r.path, warnings } });
     return r;

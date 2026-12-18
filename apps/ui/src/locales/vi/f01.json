@@ -32,7 +32,8 @@
     "childNeedsYou": "Có session con đang cần bạn",
     "projectSettings": "Cài đặt project {{name}}",
     "newSessionIn": "Session mới trong {{name}}",
-    "resumable": "chạy tiếp được"
+    "resumable": "chạy tiếp được",
+    "healthBadge": "{{reasons}}. Mở {{name}} ở màn Projects"
   },
   "actionFailed": "Không thực hiện được ({{code}}).",
   "menu": {

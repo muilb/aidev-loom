@@ -47,7 +47,8 @@ const LEVEL2: [RegExp, string][] = [
   [/^packages\/adapters\/(isolation|process)\//, 'adapters/isolation|process'],
   [/^packages\/providers\//, 'providers/*'],
   [/(^|\/)[^/]*guard[^/]*(\/|$)/i, 'guard'],
-  [/(^|\/)[^/]*polic(y|ies)[^/]*(\/|$)/i, 'policy'],
+  // Mã / cấu hình policy thật; tài liệu dưới `docs/` (ví dụ `docs/v2/features/F08-checks-policy/`) không tính (Owner 2026-12-17).
+  [/^(?!docs\/)(.*\/)?[^/]*polic(y|ies)[^/]*(\/|$)/i, 'policy'],
   [/(^|\/)migrations?\//, 'migration DB'],
   [SPEC_CORE, 'README / 01 / 02 / 03 (gồm INV, NFR)'],
   [/^docs\/adr\//, 'ADR'],
