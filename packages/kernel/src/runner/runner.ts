@@ -11,6 +11,7 @@ import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway } from './agent-gateway.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
+import { headRecorder } from './heads.ts';
 import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
@@ -176,6 +177,9 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   // Ảnh chụp của lượt agent trước chưa được so (engine dừng giữa lượt): so trước khi bước chạy lệnh git nào.
   const pending = guard ? await guard.pending() : null;
   if (pending) return settleGuard(d, row, step, sr, undefined, pending);
+  // `head_before` / `head_after` của bước đổi HEAD (`git.commit`, 02 §10.1; T-10-10).
+  const heads = ws && rt.worktrees && type.defaults.recordHead ? headRecorder(services, rt.worktrees, ws, sr.id, d.onError) : null;
+  await heads?.before();
   let result: StepResult;
   try {
     result = await type.run(buildContext(d, row, snap, step, sr, config, a, ws, guard));
@@ -184,6 +188,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     result = { status: 'failed', reason: 'internal_error', findings: [] };
   }
   const human = takeHumanWait(services, sr.id);
+  await heads?.after();
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
   const gf = guard?.failure();
   if (gf) return settleGuard(d, row, step, sr, result.status === 'waiting' ? undefined : result.output, gf);
