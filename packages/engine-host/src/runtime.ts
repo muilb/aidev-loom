@@ -11,7 +11,7 @@ import { type AgentResolver, type KernelRuntime, type KernelServices, type Provi
 import { resolveAgent } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
-import { createSettingsStore, type SettingsStore } from '@aidev/service-settings';
+import { createSettingsStore, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
 import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
@@ -103,6 +103,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
     settings: {
       maxParallel: () => settings.get().limits.maxParallel,
+      maxConcurrent: (provider) => providerMaxConcurrent(settings.get(), provider),
       maxPerProject: () => settings.get().limits.maxPerProject,
       locale: () => settings.get().general.language,
     },

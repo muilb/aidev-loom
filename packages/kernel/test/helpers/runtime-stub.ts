@@ -39,6 +39,8 @@ export interface StubOptions {
   resolve?: (role: string, ctx: Parameters<KernelRuntime['agents']['resolve']>[1]) => AgentResolution;
   providers?: AgentProvider[];
   maxParallel?: number;
+  /** `maxConcurrent` của mọi provider (02 §5); vắng = mặc định. */
+  maxConcurrent?: number;
   home?: string;
   guardHost?: GuardHost;
   abortGraceMs?: number;
@@ -89,7 +91,11 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     providers,
     steps: stepRegistry([opts.agentStep ?? TEST_AGENT_STEP, ...(opts.extraSteps ?? [])]),
     stepGateways: opts.stepGateways ?? (() => THROWING_GATEWAYS),
-    settings: { maxParallel: () => opts.maxParallel ?? 2, locale: () => 'vi' },
+    settings: {
+      maxParallel: () => opts.maxParallel ?? 2,
+      ...(opts.maxConcurrent !== undefined ? { maxConcurrent: () => opts.maxConcurrent ?? 2 } : {}),
+      locale: () => 'vi',
+    },
     onClose: (fn) => closers.push(fn),
     ...(opts.findings ? { findings: opts.findings } : {}),
     ...(opts.snapshotSources ? { snapshotSources: opts.snapshotSources } : {}),

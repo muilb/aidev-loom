@@ -111,6 +111,13 @@ describe('header session (T-03-01)', () => {
     expect(symbols.size).toBe(SESSION_STATES.length);
   });
 
+  it('AC-12-24 (02 §5): session running đang chờ lượt agent → chip kèm "Chờ lượt <provider>"; được lượt → hết lý do', async () => {
+    const { push, container } = setup(fakeSession({ state: 'running', queueReason: { kind: 'provider', provider: 'claude', running: 2, max: 2 } }));
+    expect(await screen.findByText(/Chờ lượt claude \(2\/2 đang chạy\)/)).toBeTruthy();
+    push({ state: 'running', queueReason: null });
+    await waitFor(() => expect(container.querySelector('.sh-chip-reason')).toBeNull());
+  });
+
   it('F04 R2b: chat chờ lượt sau hiện ○ rảnh, không phải cần bạn', async () => {
     setup(fakeSession({ chat: true, state: 'waiting', waitingFor: 'input' }));
     expect(await screen.findByText('rảnh')).toBeTruthy();
