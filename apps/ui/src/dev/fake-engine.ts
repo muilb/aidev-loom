@@ -26,6 +26,7 @@ import {
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
 import { createFakeNewSession } from '../dialogs/new-session/fake.ts';
+import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
@@ -166,6 +167,7 @@ export function createDevEngine(): FakeEngine {
       // Luồng D (F12, F02): dữ liệu giả của Settings, Projects, hộp thoại Session mới.
       ...createFakeSettings().handlers,
       ...createFakeProjects().handlers,
+      ...createFakeCleanup().handlers,
       ...createFakeNewSession().handlers,
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
