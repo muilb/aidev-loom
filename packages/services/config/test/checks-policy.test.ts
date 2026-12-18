@@ -50,6 +50,7 @@ describe('service-config — .aidev/checks.yaml + project.checks (F08 §6, 02 §
     expect(out).toEqual({
       configSha: LOCAL,
       problem: null,
+      message: null,
       checks: [
         { name: 'lint', run: 'npm run lint', timeoutSec: 300, continueOnFail: false, retryOnFlaky: 0 },
         { name: 'unit', run: 'npm test', setup: 'npm ci', timeoutSec: 900, exclusive: 'default', continueOnFail: true, retryOnFlaky: 2 },
@@ -63,6 +64,10 @@ describe('service-config — .aidev/checks.yaml + project.checks (F08 §6, 02 §
   it('không có file → missing; ref cấu hình không có → configSha null', async () => {
     const out = await projectChecks({ git: fakeGit({ main: { sha: LOCAL, docs: {} } }), project: () => project }, 'p1');
     expect(out).toMatchObject({ configSha: LOCAL, problem: 'missing', checks: [], sharedCache: {}, cacheDirs: [] });
+    // T-08-13: câu lý do của `problem` cho tab Checks (trường nào sai).
+    expect(out.message).toBe('Không có .aidev/checks.yaml ở commit cấu hình');
+    const bad = { main: { sha: LOCAL, docs: { [CHECKS_YAML]: { schema: 'aidev/checks@1', checks: { lint: { run: 'x' } } } } } };
+    expect((await projectChecks({ git: fakeGit(bad), project: () => project }, 'p1'))).toMatchObject({ problem: 'invalid', message: expect.stringContaining('checks.lint.timeout') });
     expect(await readChecks(fakeGit({}), project)).toMatchObject({ configSha: null, problem: 'missing', file: null });
   });
 
@@ -121,6 +126,27 @@ describe('service-config — .aidev/policy.yaml (loại ràng buộc, 02 §8.2, 
     ]);
     const broken = await readPolicy(fakeGit({ main: { sha: LOCAL, docs: { [POLICY_YAML]: undefined } } }), noRemote);
     expect(broken.problems).toEqual([{ source: 'local', file: POLICY_YAML, reason: 'invalid', message: 'YAML không đọc được' }]);
+  });
+
+  it('F12 R2c / 02 §3.9b (T-08-13): origin/<base> vắng → dự phòng origin/<fetchedBase> rồi origin/HEAD như ràng buộc nhóm; đã fetch base mà ref mất → team_ref_missing', async () => {
+    const team = { sha: TEAM, docs: { [POLICY_YAML]: policy({ protected_paths: ['infra/**'] }) } };
+    const localOnly = { sha: LOCAL, docs: {} };
+    // Base chỉ có ở local, chưa fetch lần nào: branch local xoá policy.yaml → vẫn áp bản nhóm ở origin/HEAD.
+    const reads: string[] = [];
+    const never = await readPolicy(fakeGit({ 'origin/HEAD': team, feature: localOnly }, reads), { ...project, baseBranch: 'feature', fetchedBase: null });
+    expect(never.problems).toEqual([]);
+    expect(never.policy.protected_paths).toContain('infra/**');
+    expect(reads).toEqual(['refs/remotes/origin/feature:.aidev/policy.yaml', 'refs/heads/feature:.aidev/policy.yaml', 'refs/remotes/origin/HEAD:.aidev/policy.yaml']);
+    // Đổi base sang branch chưa fetch: bản nhóm gần nhất là origin/<fetchedBase>, không đọc origin/HEAD.
+    const movedReads: string[] = [];
+    const moved = await readPolicy(fakeGit({ 'origin/main': team, 'origin/HEAD': { sha: LOCAL, docs: {} } }, movedReads), { ...project, baseBranch: 'feature', lastFetchAt: 1, fetchedBase: 'main' });
+    expect(moved.policy.protected_paths).toContain('infra/**');
+    expect(movedReads).not.toContain('refs/remotes/origin/HEAD:.aidev/policy.yaml');
+    // Đã fetch được base mà origin/<base> không còn → team_ref_missing (cổng chặn), không lặng lẽ bỏ policy nhóm.
+    const gone = await readPolicy(fakeGit({ 'origin/HEAD': team, main: localOnly }), { ...project, lastFetchAt: 1 });
+    expect(gone.problems).toEqual([{ source: 'team', file: POLICY_YAML, reason: 'team_ref_missing', message: 'Không đọc được origin/main' }]);
+    // Tên base là biểu thức git → ném, không đọc (review #261); không để lại promise bị từ chối mà không ai chờ.
+    await expect(readPolicy(fakeGit({}), { ...project, baseBranch: 'main~1' })).rejects.toThrow('main~1');
   });
 });
 

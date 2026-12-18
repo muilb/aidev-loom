@@ -65,6 +65,22 @@ describe('service-config — .aidev/guards.yaml (loại ràng buộc, F12 R17; T
     expect(issues.problems).toEqual([expect.objectContaining({ source: 'team', reason: 'unsupported_major', file: '.aidev/guards.yaml' })]);
     expect(issues.errors[0]?.message).toContain('guards@2');
   });
+
+  it('F12 R2c / 02 §3.9b (T-08-13): origin/<base> vắng → guard nhóm ở origin/<fetchedBase> / origin/HEAD vẫn áp; đã fetch base mà ref mất → team_ref_missing', async () => {
+    const team = { sha: TEAM, docs: guards(guard('no-rm')) };
+    // Base chỉ có ở local (chưa fetch lần nào), branch local xoá guards.yaml → guard nhóm ở origin/HEAD.
+    const never = await readProjectGuards(fakeGit({ HEAD: { sha: LOCAL, docs: {} }, 'origin/HEAD': team, feature: { sha: LOCAL, docs: {} } }), { ...project, baseBranch: 'feature', fetchedBase: null });
+    expect(never.items.map((g) => [g.name, g.source])).toEqual([['no-rm', 'team']]);
+    expect(never.issues.problems).toEqual([]);
+    // Đổi base sang branch chưa fetch → origin/<fetchedBase>.
+    const moved = await readProjectGuards(fakeGit({ 'origin/main': team }), { ...project, baseBranch: 'feature', lastFetchAt: 1, fetchedBase: 'main' });
+    expect(moved.items.map((g) => g.name)).toEqual(['no-rm']);
+    // Đã fetch base mà origin/<base> mất → problem (cổng T-12-18 chặn), không phải lỗi file.
+    const gone = await readProjectGuards(fakeGit({ 'origin/HEAD': team }), { ...project, lastFetchAt: 1 });
+    expect(gone.items).toEqual([]);
+    expect(gone.issues.problems).toEqual([{ source: 'team', file: '.aidev/guards.yaml', reason: 'team_ref_missing', message: 'Không đọc được origin/main' }]);
+    expect(gone.issues.errors).toEqual([]);
+  });
 });
 
 describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine; T-12-17)', () => {
