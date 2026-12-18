@@ -1,6 +1,6 @@
 // T-09-03: `service-review` thật nối vào engine (F09): `ReviewPort` tạo / đọc `approvals`, `approval.decide`,
 // `input.submit({approvalId, values})` qua router IPC; session có bước approval / input → `waiting` → quyết định → chạy
-// tiếp tới bước agent (provider-fake). Step `approval` / `input` thật (T-09-06); `policy` / `decide` là bước thử gọi `ctx.human`.
+// tiếp tới bước agent (provider-fake). Step `approval` / `input` thật (T-09-06); `test.policy` / `decide` là bước thử gọi `ctx.human`.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,12 +39,13 @@ steps:
       profile: chat
       prompt: "scope={{ steps.ask.output.scope }}"
 `;
+// Bước `test.policy` (không phải `policy`): lõi từ chối `policy` khai tay (02 §3.8 quy tắc 6, T-08-08).
 const POLICY_WORKFLOW = `schema: aidev/workflow@1
 id: policy-flow
 title: Override policy
 steps:
   - id: guard
-    uses: policy
+    uses: test.policy
     with: {}
 `;
 const SHA = 'a'.repeat(40);
@@ -57,12 +58,12 @@ steps:
     with: {}
 `;
 
-/** Bước thử thay khung `policy` / `decide` (T-08-08, T-14-08 cài thật): chỉ gọi `ctx.human`. `approval` / `input` là bước thật (T-09-06). */
+/** Bước thử `test.policy` (policy_override, quy tắc 6) và `decide` (T-14-08 cài thật): chỉ gọi `ctx.human`. `approval` / `input` là bước thật (T-09-06). */
 function humanStep(id: string, run: StepType['run']): StepType {
   return { id, parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 1, resumable: true, writes: false }, run };
 }
 const TEST_STEPS: StepType[] = [
-  humanStep('policy', (ctx) => Promise.resolve(ctx.human.requestApproval({
+  humanStep('test.policy', (ctx) => Promise.resolve(ctx.human.requestApproval({
     kind: 'policy_override', title: 'Vi phạm policy',
     payload: { checkedSha: SHA, violations: [{ rule: 'protected_paths', file: 'a.ts', detail: 'sửa file cấm', heuristic: false }] },
   }))),

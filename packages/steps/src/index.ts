@@ -16,6 +16,8 @@ export { RATE_LIMIT_CAP_MS, RATE_LIMIT_FIRST_MS, runTurnWithRetry, TRANSIENT_BAC
 export { clipBytes, FEEDBACK_MAX_BYTES, feedbackLines, findingLine, firstMessage, systemAppendFor } from './agent/prompt.ts';
 export { checkStep, runCheckStep } from './check/index.ts';
 export { gitCommitStep, runGitCommitStep } from './git-commit/index.ts';
+export { policyStep, runPolicyStep, type PolicyCapable, type PolicyPort } from './policy/index.ts';
+export { evaluatePolicy, needsContent, type PolicyDiffEntry } from './policy/rules.ts';
 // F09 (T-09-06): `approval`, `input` đã cài (thay khung rỗng của T-06-09).
 export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
 export { inputStep, runInputStep } from './input/index.ts';
@@ -24,13 +26,13 @@ export { PHASE2_SKELETON_OWNERS, skeletonStep, type SkeletonStepId } from './ske
 
 /**
  * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent`, `check` (T-08-05),
- * `git.commit` (T-10-10) đã cài; `policy` (F08), `approval`, `input` (F09), `git.pr` (F10), `decide` (F14) là khung rỗng
- * của T-06-09.
+ * `git.commit` (T-10-10), `policy` (T-08-08), `approval`, `input` (T-09-06) đã cài; `git.pr` (F10), `decide` (F14) là khung
+ * rỗng của T-06-09.
  */
 export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   agentStep as unknown as StepType,
   checkStep as unknown as StepType,
-  policyStep as StepType,
+  policyStep as unknown as StepType,
   approvalStep as unknown as StepType,
   inputStep as unknown as StepType,
   gitCommitStep as unknown as StepType,

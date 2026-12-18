@@ -206,7 +206,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   try {
     return services.events.transact((emit) => {
       if (requireSessionRow(services.db, row.id).state !== 'running') return false;
-      if (step.loop !== 'input' && settleHumanWait(services, emit, sr, result, human)) return false;
+      if (step.loop !== 'input' && settleHumanWait(services, emit, sr, result, human, rt.findings)) return false;
       if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step, sr, result, type, findings: rt.findings });
       settleLoop(services, emit, row, sr, result, a);
       return false;

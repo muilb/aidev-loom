@@ -1,5 +1,5 @@
 // Dữ liệu git của session đọc từ DB cho `ctx.git` (F10 R4, R6; T-10-09): agent đã ghi file kể từ commit trước (trailer
-// `AI-Agent`), `checkedSha` của bước kiểm gần nhất, và mục nguồn gốc trong body PR. Chỉ đọc, không ghi.
+// `AI-Agent`) và mục nguồn gốc trong body PR. Chỉ đọc, không ghi. `checkedSha` của PR: `policy-gate.ts` (INV-08).
 import { GitCommitOutputSchema, type BaseStatus, type Db, type GitTrailer } from '@aidev/contracts';
 import type { Snapshot } from './snapshot.ts';
 
@@ -11,7 +11,6 @@ interface RunRow {
   checkedSha: string | null;
 }
 
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 /** Mỗi danh sách trong body PR giữ tối đa chừng này mục (body `gh` ≤ 65 536 ký tự). */
 const LIST_MAX = 50;
 const TEXT_MAX = 300;
@@ -60,19 +59,6 @@ export function agentTrailers(db: Db, sessionId: string, stepRunId: string): Git
     .all<{ stepRunId: string; provider: string; model: string | null }>(sessionId);
   const labels = new Set(turns.filter((t) => ids.has(t.stepRunId)).map((t) => oneLine(agentLabel(t))).filter((l) => l !== ''));
   return [...labels].map((value) => ({ key: 'AI-Agent', value }));
-}
-
-/**
- * `checkedSha` cho `pushAndPr`: của step run passed gần nhất trước bước này có `checked_sha` / `output.checkedSha`.
- * Phần tạm của T-10-09; cổng INV-08 (chỉ nhận từ `policy` passed / override ngay trước) là việc của T-08-08.
- */
-export function latestCheckedSha(db: Db, sessionId: string, stepRunId: string): string | null {
-  for (const r of runsBefore(db, sessionId, stepRunId).reverse()) {
-    if (r.state !== 'passed') continue;
-    const sha = r.checkedSha ?? parse(r.o)?.['checkedSha'];
-    if (typeof sha === 'string' && SHA.test(sha)) return sha;
-  }
-  return null;
 }
 
 /** Mục nguồn gốc của PR (R6): người review và CI đọc được mà không cần app. */

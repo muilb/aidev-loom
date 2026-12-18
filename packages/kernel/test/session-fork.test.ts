@@ -28,6 +28,9 @@ function steps(commits: (string | null)[]): StepType[] {
       const sha = commits[n++] ?? null;
       return { sha, empty: sha === null };
     }),
+    // `check` / `policy` giả: quy tắc 6 (02 §3.8) cần bước kiểm trước `git.pr`, lõi chèn `policy` (T-08-08).
+    step('check', () => ({ checkedSha: C1, results: [] })),
+    step('policy', () => ({ checkedSha: C1, violations: [], overridden: false })),
     step('git.pr', () => ({ kind: 'pr', url: 'https://example.invalid/pr/1', pushedSha: PUSHED })),
     { id: 'fail', parseConfig: () => ({}), defaults: { timeoutMin: 5, resumable: false, writes: false }, run: () => Promise.resolve({ status: 'failed', reason: 'step_failed', findings: [] }) },
   ];
@@ -85,7 +88,7 @@ async function failure(p: Promise<unknown>): Promise<ApiFailure['error']> {
 
 describe('kernel — session.fork (T-10-12)', () => {
   it('AC-10-08: fork session đã PR → session mới có base = pushedSha của nguồn, parent_id = nguồn, cùng workflow giữ yêu cầu / tiêu đề', async () => {
-    const { h: c, gate } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'pr', uses: 'git.pr' }], [C1]);
+    const { h: c, gate } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'ck', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], [C1]);
     const src = await create(c);
     await c.settle();
     expect(c.row(src.id).state).toBe('succeeded');

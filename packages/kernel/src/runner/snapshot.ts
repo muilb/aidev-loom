@@ -9,6 +9,7 @@ import {
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
 import { canonical } from '../events/index.ts';
+import { withPolicySteps } from './policy-gate.ts';
 import type { ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 
 export interface ResolvedRole {
@@ -138,7 +139,8 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   const inColumn = (col: 'workflow' | 'policy') =>
     Object.fromEntries(Object.entries(filled).filter(([k]) => SLOT_COLUMN[k as SnapshotSlotKey] === col));
   // Khoá `trustedCommands` / `team` chỉ có khi đã nối nguồn: snapshot không có chúng giữ nguyên hash như trước T-08-12.
-  const wfDoc = { workflow, source, isolationLevel: 'A', prompts, roles, slots: inColumn('workflow'), ...(trusted !== null ? { trustedCommands: trusted } : {}) };
+  // Bước `policy` lõi chèn trước mỗi `git.pr` nằm trong snapshot (02 §3.8 quy tắc 6, INV-08; T-08-08).
+  const wfDoc = { workflow: withPolicySteps(workflow), source, isolationLevel: 'A', prompts, roles, slots: inColumn('workflow'), ...(trusted !== null ? { trustedCommands: trusted } : {}) };
   const policySlots = inColumn('policy');
   // Đã nối nguồn guard → luôn ghi `guards` (kể cả rỗng); chưa nối → không có khoá `guards` (đọc lại là `null`).
   const policyBase =
@@ -187,6 +189,10 @@ interface WorkflowDoc {
   trustedCommands?: unknown[];
 }
 
+/** Workflow lưu trong snapshot bỏ các bước `policy` lõi đã chèn (chèn lại khi đọc). */
+const declaredOnly = (w: { steps?: unknown }): unknown =>
+  Array.isArray(w.steps) ? { ...w, steps: w.steps.filter((s) => (s as { uses?: unknown } | null)?.uses !== 'policy') } : w;
+
 export function readSnapshot(db: Db, hash: string): Snapshot {
   const hit = cache.get(hash);
   if (hit) return hit;
@@ -203,7 +209,8 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
   if (row.mc) slots.memoryConfig = JSON.parse(row.mc);
   const snap: Snapshot = {
     hash,
-    workflow: WorkflowSchema.parse(w.workflow),
+    // Kiểm phần khai báo (≤ 30 bước) rồi chèn lại `policy`: snapshot cũ chưa có bước này cũng không bỏ được policy (INV-08).
+    workflow: withPolicySteps(WorkflowSchema.parse(declaredOnly(w.workflow as { steps?: unknown }))),
     source: w.source,
     agents: row.a ? (JSON.parse(row.a) as Record<string, ResolvedRole>) : {},
     // Object không prototype: tra `prompts['toString']` của snapshot không có file đó → undefined.
