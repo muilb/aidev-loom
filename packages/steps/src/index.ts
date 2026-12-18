@@ -15,12 +15,14 @@ export type { AgentStepConfig, AgentStepOutput } from './agent/index.ts';
 export { RATE_LIMIT_CAP_MS, RATE_LIMIT_FIRST_MS, runTurnWithRetry, TRANSIENT_BACKOFF_MS } from './agent/errors.ts';
 export { firstMessage, systemAppendFor } from './agent/prompt.ts';
 export { checkStep, runCheckStep } from './check/index.ts';
+export { gitCommitStep, runGitCommitStep } from './git-commit/index.ts';
 
 export { PHASE2_SKELETON_OWNERS, skeletonStep, type SkeletonStepId } from './skeleton.ts';
 
 /**
- * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent`, `check` (T-08-05) đã cài; `policy`
- * (F08), `approval`, `input` (F09), `git.commit`, `git.pr` (F10), `decide` (F14) là khung rỗng của T-06-09.
+ * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent`, `check` (T-08-05),
+ * `git.commit` (T-10-10) đã cài; `policy` (F08), `approval`, `input` (F09), `git.pr` (F10), `decide` (F14) là khung rỗng
+ * của T-06-09.
  */
 export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   agentStep as unknown as StepType,
@@ -28,7 +30,7 @@ export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   policyStep as StepType,
   approvalStep as StepType,
   inputStep as StepType,
-  gitCommitStep as StepType,
+  gitCommitStep as unknown as StepType,
   gitPrStep as StepType,
   decideStep as StepType,
 ];
