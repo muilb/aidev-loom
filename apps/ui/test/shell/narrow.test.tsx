@@ -80,6 +80,6 @@ describe('AC-16-09: cửa sổ hẹp', () => {
     await act(async () => engine.emit('approvals', [{ type: 'approvals', pending: 3 }]));
     expect(await bar().findByText('Cần bạn 3')).toBeTruthy();
     await userEvent.setup().click(bar().getByText('Cần bạn 3'));
-    expect(screen.getByRole('button', { name: 'Cần bạn' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('button', { name: 'Cần bạn, 3 việc đang chờ' }).getAttribute('aria-current')).toBe('page');
   });
 });

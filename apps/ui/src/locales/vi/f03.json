@@ -19,6 +19,34 @@
         "failed": "thất bại",
         "blocked": "bị chặn"
       }
+    },
+    "memory": {
+      "count": "Memory: {{count}} mục",
+      "tokens": "≈ {{tokens}} token",
+      "byReason": {
+        "engine": "{{count}} engine",
+        "jev": "{{count}} Jev",
+        "default": "{{count}} mặc định"
+      },
+      "readCount": "agent tự đọc {{count}}",
+      "shadow": "{{strategy}}: +{{added}} / −{{removed}} mục",
+      "score": "điểm {{score}}",
+      "reason": {
+        "engine": "engine",
+        "jev": "Jev",
+        "default": "mặc định",
+        "budget": "cắt vì trần"
+      },
+      "level": {
+        "map": "Cấp bản đồ",
+        "summary": "Cấp tóm tắt",
+        "full": "Cấp đầy đủ"
+      },
+      "cut": "Cắt vì hết trần token",
+      "reads": "Agent tự mở đọc",
+      "readMark": "tự đọc",
+      "bytes": "{{bytes}} byte",
+      "more": "Còn {{count}} bản ghi không hiện (vượt trần 500)."
     }
   },
   "header": {
@@ -37,6 +65,26 @@
       "confirm": "Huỷ session"
     }
   },
+  "steps": {
+    "label": "Dải bước",
+    "loadFailed": "Không tải được dải bước ({{code}}).",
+    "auto": "tự động",
+    "attempts": "lần thử {{count}}",
+    "loop": "vòng {{count}}/{{max}}",
+    "filter": "Lọc theo bước {{step}}",
+    "unfilter": "Bỏ lọc bước {{step}}",
+    "filtered": "Đang lọc theo bước {{step}}.",
+    "clearFilter": "Bỏ lọc",
+    "state": {
+      "not_started": "chưa chạy",
+      "pending": "đang chờ chạy",
+      "running": "đang chạy",
+      "passed": "qua",
+      "failed": "trượt",
+      "skipped": "bỏ qua",
+      "cancelled": "đã huỷ"
+    }
+  },
   "failReason": {
     "step_failed": "bước thất bại",
     "policy_violation": "vi phạm policy",
@@ -53,5 +101,87 @@
   },
   "view": {
     "loadFailed": "Không tải được session ({{code}})."
+  },
+  "tabs": {
+    "label": "Nội dung session",
+    "changes": "Thay đổi",
+    "changesCount": "Thay đổi ({{count}})",
+    "checks": "Kiểm tra",
+    "events": "Sự kiện"
+  },
+  "changes": {
+    "listLabel": "File thay đổi so với base",
+    "loadFailed": "Không tải được danh sách thay đổi ({{code}}).",
+    "fileFailed": "Không tải được nội dung file ({{code}}).",
+    "empty": "Chưa có thay đổi so với base.",
+    "moreFiles": "Và {{count}} file khác (quá 500 file, không hiện).",
+    "binary": "nhị phân",
+    "binaryBody": "File nhị phân, không hiện nội dung.",
+    "noContent": "Không có thay đổi nội dung (chỉ đổi tên hoặc quyền).",
+    "truncated": "File lớn: chỉ hiện phần đầu (tối đa 256 KB).",
+    "protected": "đường dẫn bảo vệ",
+    "runnerConfig": "runner config",
+    "status": {
+      "added": "thêm mới",
+      "modified": "sửa",
+      "deleted": "xoá",
+      "renamed": "đổi tên",
+      "copied": "sao chép",
+      "type_changed": "đổi loại"
+    }
+  },
+  "checks": {
+    "loadFailed": "Không tải được kết quả kiểm tra ({{code}}).",
+    "empty": "Chưa có lần chạy check / policy nào.",
+    "emptyStep": "Bước này không có kết quả check / policy.",
+    "loadMore": "Tải thêm",
+    "run": "{{step}} · lần thử {{attempt}}",
+    "checkedSha": "commit {{sha}}",
+    "noOutput": "Chưa có kết quả.",
+    "cached": "⟳ cache",
+    "cachedStatus": "đạt (dùng lại kết quả cache)",
+    "flaky": "flaky",
+    "exitCode": "exit {{code}}",
+    "findings": "{{count}} finding",
+    "output": "Output",
+    "outputTail": "Output (chỉ phần cuối)",
+    "overridden": "Đã override có lý do.",
+    "noViolations": "Không có vi phạm.",
+    "violations": "{{count}} vi phạm policy",
+    "rule": "Quy tắc",
+    "file": "File",
+    "detail": "Chi tiết",
+    "heuristic": "có thể sai",
+    "status": {
+      "passed": "đạt",
+      "failed": "không đạt",
+      "env_error": "lỗi môi trường",
+      "cancelled": "đã huỷ"
+    },
+    "reason": {
+      "timeout": "quá thời gian",
+      "output_limit": "output quá lớn"
+    },
+    "severity": {
+      "critical": "nghiêm trọng",
+      "major": "lớn",
+      "minor": "nhỏ",
+      "info": "thông tin"
+    }
+  },
+  "events": {
+    "table": "Sự kiện của session",
+    "time": "Thời điểm",
+    "type": "Loại",
+    "actor": "Actor",
+    "summary": "Tóm tắt",
+    "empty": "Chưa có sự kiện nào.",
+    "loadFailed": "Không tải được sự kiện ({{code}}).",
+    "loadMore": "Tải thêm",
+    "actorKind": {
+      "user": "người dùng",
+      "system": "hệ thống",
+      "check": "check"
+    }
   }
 }

@@ -1,9 +1,12 @@
 // `project.update / remove`, `projects.list`, `projects.health` (F12 R3, R4, R22; F01 R3b).
-import type { ApiOutput, Project } from '@aidev/contracts';
+import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { projectFail } from './register.ts';
+import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
-import { healthOf, type ProjectRow, type ProjectStore, toProject, trustOf } from './store.ts';
+import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
+import { healthOf, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
+import { type TeamLock, assertTeamAllows } from './team-lock.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
 const COUNTS_SQL = `SELECT project_id AS projectId,
@@ -27,28 +30,47 @@ export function listProjects(services: Pick<KernelServices, 'db'>, store: Projec
   };
 }
 
+/**
+ * Tên base phải là tên branch (`git check-ref-format --branch`): `main~1`, `main^`, `main@{1}`, `a..b`, `-x` là biểu thức
+ * hay tuỳ chọn git, đọc ra commit khác (commit cha có thể chưa có ràng buộc nhóm → nới được cài đặt bị khoá; review #261).
+ * Kiểm trước mọi lần đọc git, không ghi gì.
+ */
+export function assertBaseBranch(baseBranch: string | undefined): void {
+  if (baseBranch === undefined || isBranchName(baseBranch)) return;
+  throw projectFail('invalid_input', 'Tên branch base không hợp lệ', {
+    reason: 'invalid_branch_name',
+    fieldErrors: { baseBranch: 'invalid_branch_name' },
+  });
+}
+
 export function updateProject(
   services: Pick<KernelServices, 'events'>,
   store: ProjectStore,
-  input: { projectId: string; name?: string | undefined; baseBranch?: string | undefined; settings?: unknown },
+  input: { projectId: string; name?: string | undefined; baseBranch?: string | undefined; settings?: ProjectSettingsPatch | undefined },
+  /** Ràng buộc nhóm đã đọc (F12 R2c); vắng = chưa nối đọc `.aidev/` → không khoá. */
+  team?: TeamLock,
 ): Project {
   const row = requireActive(store, input.projectId);
-  // Lưu cấu hình Phase 2 (`settings`, merge-patch) là việc của T-12-14; tới lúc đó từ chối rõ, không bỏ qua im lặng.
-  if (input.settings !== undefined) throw projectFail('unsupported', 'Chưa lưu được cấu hình project', { reason: 'project_settings_unsupported' });
+  assertBaseBranch(input.baseBranch);
   const changes: Record<string, { before: string | null; after: string }> = {};
   if (input.name !== undefined && input.name !== row.name) changes.name = { before: row.name, after: input.name };
   if (input.baseBranch !== undefined && input.baseBranch !== row.meta.baseBranch) {
     changes.baseBranch = { before: row.meta.baseBranch, after: input.baseBranch };
   }
-  if (Object.keys(changes).length === 0) return toProject(row);
+  // Cấu hình Phase 2 (T-12-14): merge-patch, sai → lỗi tại trường, không ghi gì.
+  const settings = input.settings === undefined ? row.meta.settings : patchProjectSettings(row.meta.settings, input.settings);
+  if (team) assertTeamAllows(row.meta.settings, settings, team);
+  const settingsEvents = settingsChangeEvents(row.id, row.meta.settings, settings);
+  if (Object.keys(changes).length === 0 && settingsEvents.length === 0) return toProject(row);
   const next: ProjectRow = {
     ...row,
     name: input.name ?? row.name,
-    meta: { ...row.meta, baseBranch: input.baseBranch ?? row.meta.baseBranch },
+    meta: { ...withBaseBranch(row.meta, input.baseBranch), settings },
   };
   services.events.transact((emit) => {
     store.save(next);
-    emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes } });
+    if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes } });
+    for (const e of settingsEvents) emit(e);
   });
   return toProject(next);
 }
@@ -62,32 +84,65 @@ export function removeProject(services: Pick<KernelServices, 'events' | 'now'>, 
   });
 }
 
+/** Đọc lại danh tính (cổng repo); repo không đọc được (đã xoá / di chuyển) → giữ giá trị cũ. */
+async function freshIdentity(repo: RepoInspector | undefined, row: ProjectRow): Promise<ProjectRow['meta']['identity']> {
+  if (!repo) return row.meta.identity;
+  try {
+    return await repo.identity(row.path);
+  } catch {
+    return row.meta.identity;
+  }
+}
+
+/** Phần sức khoẻ của `service-config` (`requires`, major lạ, local khác bản nhóm; T-12-44); đọc lỗi → giữ giá trị cũ. */
+async function freshConfigHealth(deps: HealthDeps, row: ProjectRow): Promise<ConfigHealth | null> {
+  if (!deps.config) return row.meta.configHealth;
+  try {
+    return configHealthOf(await readTeamConstraints(deps.config, teamRefOf(row), deps.appVersion));
+  } catch {
+    return row.meta.configHealth;
+  }
+}
+
+export interface HealthDeps {
+  repo?: RepoInspector | undefined;
+  config?: ConfigGitPort | undefined;
+  appVersion?: string | undefined;
+}
+
 /**
- * Badge sức khoẻ (F12 R22). Có cổng git → đọc lại danh tính (Phase 1: `identityMissing`) và lưu nếu đổi;
- * không có cổng → dùng giá trị đã lưu. Repo không đọc được (đã xoá / di chuyển) → giữ giá trị cũ.
+ * Badge sức khoẻ (F12 R22, F01 R3b). Có cổng → đọc lại danh tính và phần cấu hình nhóm, lưu khi đổi (để `projects.list`
+ * và cây session cùng thấy); không có cổng → dùng giá trị đã lưu.
  */
+/** Số project đọc git cùng lúc trong `projects.health`. */
+const HEALTH_CONCURRENCY = 8;
+
 export async function projectsHealth(
   services: Pick<KernelServices, 'db'>,
   store: ProjectStore,
-  repo: RepoInspector | undefined,
+  deps: HealthDeps,
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
   const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
-  const items: ApiOutput<'projects.health'>['items'] = [];
-  for (const row of rows) {
+  const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
+    const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;
-    if (repo) {
-      try {
-        const identity = await repo.identity(row.path);
-        if (JSON.stringify(identity) !== JSON.stringify(row.meta.identity)) {
-          current = { ...row, meta: { ...row.meta, identity } };
-          services.db.tx(() => store.save(current));
-        }
-      } catch {
-        // giữ danh tính đã lưu
-      }
+    if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {
+      // Chỉ ghi hai khoá này lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.
+      current = services.db.tx(() => store.patch(row.id, () => ({ identity, configHealth }))) ?? current;
     }
-    items.push({ projectId: row.id, health: healthOf(current), trust: trustOf(current) });
-  }
+    return { projectId: row.id, health: healthOf(current), trust: trustOf(current) };
+  };
+  // Tới 500 project, mỗi project vài lần gọi git: chạy song song có giới hạn, giữ thứ tự kết quả theo danh sách.
+  const items = new Array<ApiOutput<'projects.health'>['items'][number]>(rows.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < rows.length) {
+      const i = next++;
+      const row = rows[i];
+      if (row) items[i] = await one(row);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(HEALTH_CONCURRENCY, rows.length) }, worker));
   return { items };
 }

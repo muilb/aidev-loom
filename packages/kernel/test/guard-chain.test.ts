@@ -30,7 +30,7 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
     expect(layer(ev('WebFetch', { url: 'https://x' }))).toBe('profile');
   });
 
-  it('INV-14: input sai định dạng → deny (fail-closed); Bash / PowerShell chưa có lexer ở Phase 1 → deny', () => {
+  it('INV-14: input sai định dạng → deny (fail-closed); Bash / PowerShell khi chưa nối ShellInspector → deny', () => {
     expect(layer(ev('Read', { path: 'x' }))).toBe('parse');
     expect(layer(ev('Read', null))).toBe('parse');
     expect(layer(ev('Read', 'C:\\x'))).toBe('parse');

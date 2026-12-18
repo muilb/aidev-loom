@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Read model UI: cây session (session.tree / rename / pin / archive) và chat.list. Tách từ kernel theo ADR-013.",
+  "description": "Read model UI: cây session (session.tree / rename / pin / archive), chat.list và dải bước session.steps. Tách từ kernel theo ADR-013.",
   "exports": {
     ".": "./src/index.ts"
   },

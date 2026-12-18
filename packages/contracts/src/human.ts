@@ -192,6 +192,15 @@ export const DecisionApprovalPayloadSchema = z.strictObject({
     .max(DECIDE_LIMITS.maxOptions + 1)
     .refine((o) => new Set(o.map((x) => x.label)).size === o.length, { message: 'duplicate_label' }),
 });
+/**
+ * R11: trả lời thẻ `decision` = `input.submit({approvalId, values: { choice: <nhãn> }})`, nhãn phải nằm trong `options`
+ * (Owner chốt 2026-12-17). Engine và UI cùng kiểm bằng `validateInputValues(decisionInputSpec(payload), values)`.
+ */
+export const DECISION_INPUT_FIELD = 'choice';
+/** Form một trường enum của thẻ `decision` (không qua `InputSchemaSpecSchema`: `options` được tới `maxOptions` + 1 nhãn). */
+export function decisionInputSpec(payload: { readonly options: readonly { readonly label: string }[] }): InputSchemaSpec {
+  return { [DECISION_INPUT_FIELD]: { type: 'enum', values: payload.options.map((o) => o.label) } };
+}
 /** R14 (Phase 3, F15 R37–R38): danh sách đề xuất memory của session. */
 export const MemoryProposalApprovalPayloadSchema = z.strictObject({
   kind: z.literal('memory_proposal'),
@@ -209,6 +218,14 @@ export const ApprovalPayloadSchema = z.discriminatedUnion('kind', [
 export type ApprovalPayload = z.infer<typeof ApprovalPayloadSchema>;
 
 // ───────────────────────── Quyết định ─────────────────────────
+
+/**
+ * Trạng thái bản ghi `approvals.state` (02 §10.1): `pending` chờ người; `decided` đã có quyết định (`approval.decide` hoặc
+ * `input.submit`); `expired` hết hạn (R6); `cancelled` session bị huỷ khi đang chờ. Chỉ `pending` nhận quyết định (R9).
+ */
+export const APPROVAL_STATES = ['pending', 'decided', 'expired', 'cancelled'] as const;
+export const ApprovalStateSchema = z.enum(APPROVAL_STATES);
+export type ApprovalState = z.infer<typeof ApprovalStateSchema>;
 
 export const APPROVAL_DECISIONS = ['approve', 'request_changes', 'reject', 'override'] as const;
 export const ApprovalDecisionSchema = z.enum(APPROVAL_DECISIONS);

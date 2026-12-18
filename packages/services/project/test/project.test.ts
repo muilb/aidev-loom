@@ -76,6 +76,21 @@ describe('service-project — project.register (F12 R1)', () => {
     expect(out.project.lastFetchAt).toBeNull();
   });
 
+  it('review #261: branch mặc định remote / branch hiện tại không phải tên branch hợp lệ → coi như không có, không fetch', async () => {
+    setup();
+    repo.add(ROOT, { remoteDefaultBranch: 'main~1', headBranch: 'dev' });
+    const out = await env.call('project.register', { path: ROOT });
+    expect(out.warnings).toEqual(['no_remote_default_branch']);
+    expect(out.project).toMatchObject({ baseBranch: 'dev', lastFetchAt: null });
+    expect(repo.fetches).toEqual([]);
+    const other = path.resolve('D:/repos/khác');
+    repo.add(other, { remoteDefaultBranch: '-x', headBranch: 'x^' });
+    const two = await env.call('project.register', { path: other });
+    expect(two.warnings).toEqual(['no_remote_default_branch']);
+    expect(two.project).toMatchObject({ baseBranch: null, lastFetchAt: null });
+    expect(repo.fetches).toEqual([]);
+  });
+
   it('trùng đường dẫn (khác hoa thường, có \\ cuối) → conflict duplicate', async () => {
     setup();
     repo.add(ROOT);

@@ -133,7 +133,7 @@ describe('tab Hội thoại (T-03-02)', () => {
     expect(container.querySelectorAll('.tr-row').length).toBeLessThan(60);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tải tin cũ hơn' }));
     await waitFor(() => expect(limits()).toHaveLength(2));
-    expect(engine.calls.at(-1)?.input).toMatchObject({ sessionId: S1, cursor: expect.any(String) });
+    expect(engine.calls.filter((c) => c.name === 'session.transcript').at(-1)?.input).toMatchObject({ sessionId: S1, cursor: expect.any(String) });
     expect(Math.max(...limits())).toBeLessThanOrEqual(TRANSCRIPT_PAGE_MAX);
   });
 

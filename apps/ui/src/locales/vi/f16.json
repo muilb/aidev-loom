@@ -1,6 +1,7 @@
 {
   "iconBar": {
-    "label": "Điều hướng chính"
+    "label": "Điều hướng chính",
+    "needsYouBadge": "{{name}}, {{count}} việc đang chờ"
   },
   "screen": {
     "sessions": "Sessions",

@@ -1,0 +1,129 @@
+// Schema `gitDir` đã ghim và ảnh chụp cấu hình git của worktree session (review #225, #232), lưu ở
+// `sessions.workspace_json`. Port dùng chúng ở `workspace-pin.ts`.
+import { z } from 'zod';
+
+/** Gitdir tuyệt đối của worktree (`<repo>/.git/worktrees/<id>`), đọc từ repo chính lúc tạo, không từ file `.git` trong cây. */
+export const GitDirSchema = z.string().min(1).max(4096);
+
+/** `keys`: số khoá nguy hiểm tối đa trong một file (review #234); `changes`: số thay đổi tối đa trong một kết quả so. */
+export const GIT_CONFIG_SNAPSHOT_LIMITS = { files: 256, modulesDirs: 64, keys: 512, values: 64, value: 8192, changes: 512 } as const;
+
+const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+/**
+ * Khoá cấu hình mà giá trị dễ chứa bí mật (URL kèm token, header xác thực, proxy có mật khẩu, mọi khoá `credential.*`).
+ * Khoá đã viết như `git config --list` in (section / tên viết thường). Ảnh chụp chỉ lưu băm của giá trị các khoá này.
+ */
+export const GIT_CONFIG_SECRET_KEY_PATTERNS: readonly RegExp[] = [
+  /^remote\..+\.(url|pushurl|proxy)$/,
+  /^submodule\..+\.url$/,
+  /^url\..+\.(insteadof|pushinsteadof)$/,
+  /^http\.(.+\.)?(extraheader|proxy)$/,
+  /^credential\./,
+];
+
+/** Giá trị của `key` chỉ được lưu dạng băm (Owner 2026-12-17, review #234). */
+export function isSecretGitConfigKey(key: string): boolean {
+  return GIT_CONFIG_SECRET_KEY_PATTERNS.some((re) => re.test(key));
+}
+
+/** Section mà subsection là URL (`http.<url>.*`, `credential.<url>.*`, `url.<base>.*`): subsection cũng chỉ lưu dạng băm. */
+export const GIT_CONFIG_URL_SECTIONS: readonly string[] = ['http', 'credential', 'url'];
+
+/**
+ * Một giá trị trong ảnh chụp: nguyên văn với khoá thường (khôi phục được), hoặc `{ sha256 }` với khoá dễ chứa bí mật
+ * (`isSecretGitConfigKey`): `sha256` = SHA-256 hex của `salt` (của ảnh chụp) nối với giá trị. Giá trị băm chỉ dùng để
+ * phát hiện thay đổi; engine không khôi phục được giá trị cũ, dev tự sửa.
+ */
+export const GitConfigValueSchema = z.union([
+  z.string().max(GIT_CONFIG_SNAPSHOT_LIMITS.value),
+  z.strictObject({ sha256: Sha256HexSchema }),
+]);
+export type GitConfigValue = z.infer<typeof GitConfigValueSchema>;
+
+/**
+ * Khoá nguy hiểm của một file cấu hình lúc chụp. `entries`: khoá như `git config --list` in (section / tên khoá viết
+ * thường, subsection giữ nguyên) → các giá trị theo thứ tự. Khoá thuộc `GIT_CONFIG_URL_SECTIONS` có subsection thì
+ * subsection ghi thành `sha256:<hex>` (băm như giá trị), vd `http.sha256:<hex>.extraheader`. Chỉ khoá nguy hiểm
+ * (filter, textconv, sshCommand, credential, include, remote url…), không phải cả file, không có nội dung thô.
+ */
+export const GitConfigFileSnapshotSchema = z.strictObject({
+  path: z.string().min(1).max(4096),
+  /**
+   * `repo`: config của repo chung, gitdir worktree, submodule và file chúng include (chỉ engine và agent ghi được trong
+   * lúc session chạy). `global`: config toàn cục, hệ thống và file chúng include (dev cũng có thể sửa lúc session chạy,
+   * vd `gh auth setup-git`). Đổi ở `global` → vẫn dừng bước nhưng không khôi phục gì: engine không phân biệt được dev
+   * hay agent sửa.
+   */
+  scope: z.enum(['repo', 'global']),
+  /** File có lúc chụp không. File có lúc chụp mà sau đó git không đọc được → không khôi phục được (không lưu nội dung). */
+  exists: z.boolean(),
+  entries: z
+    .record(z.string().min(1).max(1024), z.array(GitConfigValueSchema).min(1).max(GIT_CONFIG_SNAPSHOT_LIMITS.values))
+    .refine((e) => Object.keys(e).length <= GIT_CONFIG_SNAPSHOT_LIMITS.keys, { message: 'too_many_keys' }),
+});
+export type GitConfigFileSnapshot = z.infer<typeof GitConfigFileSnapshotSchema>;
+
+/**
+ * Ảnh chụp cấu hình git áp cho worktree: `config` / `config.worktree` của repo chung và của gitdir worktree, của từng
+ * submodule đã khởi tạo, config toàn cục và các file chúng include. `modulesDirs`: thư mục `modules/` của các gitdir,
+ * file `config` mới xuất hiện ở đó (submodule agent tự khởi tạo) cũng bị so.
+ *
+ * Giá trị dễ chứa bí mật chỉ có băm (kèm `salt` ngẫu nhiên của mỗi ảnh chụp); giá trị khác là cấu hình thật trên máy dev
+ * (đường dẫn, lệnh filter / sshCommand): chỉ lưu cục bộ trong `sessions.workspace_json`, không đưa vào log, audit
+ * export hay gửi cho provider.
+ */
+export const GitConfigSnapshotSchema = z.strictObject({
+  worktree: z.string().min(1).max(4096),
+  /** 16 byte ngẫu nhiên (hex) mỗi lần chụp, nối trước giá trị khi băm. */
+  salt: z.string().regex(/^[0-9a-f]{32}$/),
+  files: z.array(GitConfigFileSnapshotSchema).max(GIT_CONFIG_SNAPSHOT_LIMITS.files),
+  modulesDirs: z.array(z.string().min(1).max(4096)).max(GIT_CONFIG_SNAPSHOT_LIMITS.modulesDirs),
+});
+export type GitConfigSnapshot = z.infer<typeof GitConfigSnapshotSchema>;
+
+// ───────────────────────── Kết quả so sau bước agent (review #234) ─────────────────────────
+
+/**
+ * Loại thay đổi: `added` / `changed` / `removed` = một khoá; `file` = cả file (có lúc chụp mà nay bị xoá hoặc git không
+ * đọc được, hoặc file `config` mới xuất hiện trong `modules/`); `commondir` = file `commondir` của gitdir bị sửa.
+ */
+export const GIT_CONFIG_CHANGE_KINDS = ['added', 'changed', 'removed', 'file', 'commondir'] as const;
+export const GitConfigChangeKindSchema = z.enum(GIT_CONFIG_CHANGE_KINDS);
+export type GitConfigChangeKind = z.infer<typeof GitConfigChangeKindSchema>;
+
+/**
+ * Một thay đổi tìm thấy khi so với ảnh chụp, để màn duyệt cho dev xem trước khi chọn chạy tiếp hay huỷ.
+ * `key`: như trong ảnh chụp (subsection URL đã băm); `''` với `file`, `commondir` với `commondir`.
+ * `values`: giá trị mới, chỉ với `added` / `changed` của khoá không dễ chứa bí mật (`isSecretGitConfigKey`), vì dev cần
+ * thấy agent đặt lệnh gì (vd `filter.x.clean`); khoá bí mật không bao giờ có `values`.
+ * `restored`: engine đã đặt lại như lúc chụp (chỉ có thể với `scope: 'repo'` và khoá không chỉ lưu băm).
+ */
+export const GitConfigChangeSchema = z
+  .strictObject({
+    file: z.string().min(1).max(4096),
+    scope: z.enum(['repo', 'global']),
+    kind: GitConfigChangeKindSchema,
+    key: z.string().max(1024),
+    values: z.array(z.string().max(GIT_CONFIG_SNAPSHOT_LIMITS.value)).min(1).max(GIT_CONFIG_SNAPSHOT_LIMITS.values).optional(),
+    restored: z.boolean(),
+  })
+  .refine((c) => (c.kind === 'file' ? c.key === '' : c.kind === 'commondir' ? c.key === 'commondir' : c.key !== ''), {
+    message: 'key_mismatch', path: ['key'],
+  })
+  .refine((c) => c.values === undefined || ((c.kind === 'added' || c.kind === 'changed') && !isSecretGitConfigKey(c.key)), {
+    message: 'values_not_allowed', path: ['values'],
+  })
+  .refine((c) => !(c.restored && c.scope === 'global'), { message: 'global_not_restored', path: ['restored'] });
+export type GitConfigChange = z.infer<typeof GitConfigChangeSchema>;
+
+/**
+ * Kết quả `enforceConfig`: `changes` rỗng = không có gì đổi, bước chạy tiếp. Có thay đổi → lõi cho bước fail
+ * (`workspace_error`, lý do `git_config_changed`) và lưu kết quả này ở `step_runs.output_json` của step run đó, khoá
+ * `gitConfig`. `truncated`: có hơn `GIT_CONFIG_SNAPSHOT_LIMITS.changes` thay đổi, chỉ giữ chừng đó mục đầu.
+ */
+export const GitConfigEnforceResultSchema = z.strictObject({
+  changes: z.array(GitConfigChangeSchema).max(GIT_CONFIG_SNAPSHOT_LIMITS.changes),
+  truncated: z.boolean().optional(),
+});
+export type GitConfigEnforceResult = z.infer<typeof GitConfigEnforceResultSchema>;

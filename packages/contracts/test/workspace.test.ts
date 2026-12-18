@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   BaseConflictPayloadSchema,
   BaseStatusSchema,
@@ -14,6 +14,7 @@ import {
   WorkspaceCreatedPayloadSchema,
   WorkspaceInfoSchema,
   type GitWorkspacePort,
+  type PushCheckedRequest,
   type WorkspaceErrorReason,
 } from '../src/index.ts';
 
@@ -30,6 +31,8 @@ const info = {
   fetchedAt: 1_700_000_000_000,
   lfs: false,
   submodules: false,
+  gitDir: 'C:\\repo\\.git\\worktrees\\01J0000000000000000000000A',
+  gitConfig: { worktree: 'C:\\Users\\dev\\.aidev\\worktrees\\01J0000000000000000000000A', salt: '0'.repeat(32), files: [], modulesDirs: [] },
 };
 
 describe('`sessions.workspace_json` (F10 §6)', () => {
@@ -128,6 +131,11 @@ describe('port `GitWorkspacePort` (plan F10 §2)', () => {
       'resolveBase', 'branchName', 'commit', 'baseStatus', 'createPr', 'removeWorktree', 'listRemoteBranches', 'deleteRemoteBranches',
     ];
     expect(new Set(keys).size).toBe(13);
+  });
+
+  it('R7: `createPr` nhận `user` (namespace của dev); `pushChecked` có `user` tuỳ chọn cho code S6', () => {
+    expectTypeOf<Parameters<GitWorkspacePort['createPr']>[0]['user']>().toEqualTypeOf<string>();
+    expectTypeOf<PushCheckedRequest['user']>().toEqualTypeOf<string | undefined>();
   });
 });
 

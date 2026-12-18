@@ -80,7 +80,7 @@ export function SessionTreeView(props: SessionTreeViewProps) {
               onClick={() => activateRow(row, props)}
               onContextMenu={ui.onContextMenu(row)}
             >
-              <TreeRowView row={row} actions={props} />
+              <TreeRowView row={row} actions={props} active={row.key === ui.activeKey} />
             </div>
           );
         })}
