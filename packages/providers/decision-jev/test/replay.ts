@@ -19,26 +19,25 @@ export function listFixtures(): string[] {
   return fs.readdirSync(path.join(import.meta.dirname, 'fixtures')).map((f) => f.replace(/\.json$/, ''));
 }
 
-type FixtureCase = Exclude<HttpCase, 415 | 500 | 502 | 503>;
+type FixtureCase = Exclude<HttpCase, 500>;
 
-const HTTP_FIXTURE: Record<FixtureCase, string> = {
+/** Mỗi tình huống HTTP của testkit → một fixture (ghi thật ở S10, hoặc `synthetic-*` / `typesafe-415` tổng hợp, có ghi nguồn). */
+export const HTTP_FIXTURE: Record<FixtureCase, string> = {
   401: 'typesafe-systemone-401',
   403: 'typesafe-models-noauth',
   400: 'typesafe-bad-model',
   413: 'typesafe-413-body-too-large',
   max_tokens: 'typesafe-400-max-tokens',
+  415: 'typesafe-415',
   422: 'typesafe-422-missing-questions',
   429: 'synthetic-429',
   529: 'synthetic-529',
+  502: 'synthetic-502',
+  503: 'synthetic-503',
 };
 
-/** 415 / 502 / 503 / 500: body tổng hợp tạm — fixture `typesafe-415`, `synthetic-502`, `synthetic-503` do T-14-03 thêm. */
-const SYNTHETIC: Record<Exclude<HttpCase, FixtureCase>, unknown> = {
-  415: { detail: { error_type: 'unsupported_media_type', message: 'Content-Type must be application/json.' } },
-  500: 'Internal Server Error',
-  502: 'Bad Gateway',
-  503: { detail: { error_type: 'service_unavailable', message: 'Service temporarily unavailable.' } },
-};
+/** 500: lỗi 5xx chung (`transient`), không cần fixture riêng — body text như proxy. */
+const SYNTHETIC_500 = 'Internal Server Error';
 
 export interface Reply {
   status: number;
@@ -50,8 +49,8 @@ export interface Reply {
 function httpReply(step: Extract<ContractStep, { kind: 'http' }>): Reply {
   const c = step.case;
   const base: Reply =
-    c === 415 || c === 500 || c === 502 || c === 503
-      ? { status: c, headers: {}, body: SYNTHETIC[c] }
+    c === 500
+      ? { status: c, headers: {}, body: SYNTHETIC_500 }
       : (({ response: r }) => ({ status: r.status, headers: r.headers, body: r.body }))(fixture(HTTP_FIXTURE[c]));
   const body = step.message === undefined ? base.body : { detail: { error_type: 'api_error', message: step.message } };
   return { status: base.status, headers: { ...base.headers, 'x-typesafe-request-id': step.requestId }, body, delayMs: step.delayMs };
@@ -101,15 +100,12 @@ export function replayFetch(replies: (Reply | 'hang')[], sent: SentRequest[] = [
 
 export const jevHarness: DecisionHarness = {
   secret: FAKE_KEY,
-  // Phần contract decision-jev chưa đạt ở mức prototype (T-14-01) — làm ở T-14-03.
-  pending: {
-    'request-id': 'T-14-03 (decision-jev chưa giữ request-id)',
-    'message-limit': 'T-14-03 (decision-jev đang cắt message ở 300 ký tự)',
-  },
   create(steps, opts) {
     const sent: SentRequest[] = [];
     const provider = createJevProvider({
       env: opts.withKey === false ? {} : { TYPESAFE_API_KEY: FAKE_KEY },
+      // CONTRACT_REQUEST trùng request đã ghi `typesafe-mixed-200` (S10), gửi alias `jev-latest` — chỉ hợp lệ ở bản playground.
+      allowLatest: true,
       fetch: replayFetch(steps.map(replyFor), sent),
       timeoutMs: opts.timeoutMs,
       backoffBaseMs: 10,

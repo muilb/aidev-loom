@@ -1,0 +1,26 @@
+{
+  "recordedAt": "2026-12-18",
+  "source": "TỔNG HỢP (T-14-03, chưa ghi từ API thật — thay ở T-14-14) — S10 chỉ gửi application/json. Status theo docs.typesafe.ai/api/errors; body theo dạng lỗi đã ghi thật (detail.error_type).",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 415,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_synthetic415000000000000000000000"
+    },
+    "body": {
+      "detail": {
+        "error_type": "unsupported_media_type",
+        "message": "Content-Type must be application/json."
+      }
+    }
+  },
+  "latencyMs": 0
+}
