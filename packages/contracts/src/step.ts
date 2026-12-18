@@ -14,7 +14,7 @@ export const FINDING_SEVERITIES = ['critical', 'major', 'minor', 'info'] as cons
 export const FindingSeveritySchema = z.enum(FINDING_SEVERITIES);
 export type FindingSeverity = z.infer<typeof FindingSeveritySchema>;
 
-/** Trạng thái vòng đời (02 §10.3); `dismissed`, `merged_into` là trạng thái cuối. */
+/** Trạng thái vòng đời (02 §10.3); `merged_into` là trạng thái cuối, `dismissed` chỉ người mở lại được (`finding.reopen`, F09 R12). */
 export const FINDING_STATES = ['open', 'reopened', 'marked_resolved', 'resolved', 'dismissed', 'merged_into'] as const;
 export const FindingStateSchema = z.enum(FINDING_STATES);
 export type FindingState = z.infer<typeof FindingStateSchema>;
