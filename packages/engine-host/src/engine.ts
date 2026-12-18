@@ -109,8 +109,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
     registerApprovalViewHandlers,
     memory,
-    audit,
     roles,
+    // audit đứng cuối (test audit-wiring lấy registrar cuối).
+    audit,
   ];
 }
 
