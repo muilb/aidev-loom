@@ -115,6 +115,8 @@ function remoteRepo(): { root: string; bare: string; repo: string } {
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
   git(root, 'init', '-q', '--bare', '-b', 'main', bare);
   git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'user.name', 'Dev');
+  git(repo, 'config', 'user.email', 'dev@example.invalid');
   fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n');
   fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
   git(repo, 'add', '-A');
