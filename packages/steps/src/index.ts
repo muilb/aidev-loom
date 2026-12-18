@@ -27,7 +27,7 @@ export { PHASE2_SKELETON_OWNERS, skeletonStep, type SkeletonStepId } from './ske
 
 /**
  * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent`, `check` (T-08-05),
- * `git.commit` (T-10-10), `policy` (T-08-08), `approval`, `input` (T-09-06) đã cài; `git.pr` (F10), `decide` (F14) là khung
+ * `git.commit` (T-10-10), `policy` (T-08-08), `approval`, `input` (T-09-06), `git.pr` (T-10-11) đã cài; `decide` (F14) là khung
  * rỗng của T-06-09.
  */
 export const BUILTIN_STEP_TYPES: readonly StepType[] = [
