@@ -152,3 +152,18 @@
   align-items: center;
   gap: var(--space-1);
 }
+
+/* Hộp Bỏ qua / Mở lại finding (T-09-17, F09 R12): finding đã bỏ qua hiện gạch, chữ mờ. */
+.ap-findings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ap-finding-dismissed {
+  color: var(--fg-muted);
+}
+
+.ap-finding-dismissed s {
+  text-decoration: line-through;
+}

@@ -131,7 +131,7 @@ function ApprovalCardBody({ approval, payload, decided, onOpen, onDecided, now }
       {payload.kind === 'policy_override' ? (
         <PolicyTable violations={payload.violations} onOpen={onOpen} />
       ) : (
-        <ReviewBlocks sessionId={approval.sessionId} approvalId={approval.id} payload={payload} onOpen={onOpen} />
+        <ReviewBlocks sessionId={approval.sessionId} approvalId={approval.id} payload={payload} onOpen={onOpen} findings={!decided} />
       )}
       {decided ? (
         <DecidedFooter decided={decided} />

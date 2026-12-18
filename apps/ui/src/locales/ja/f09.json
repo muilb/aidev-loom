@@ -26,6 +26,32 @@
     "openDiff": "{{file}} の差分を開く",
     "heuristic": "誤検知の可能性"
   },
+  "findings": {
+    "caption": "Findings",
+    "severity": "重要度",
+    "location": "場所",
+    "message": "内容",
+    "stateHead": "状態",
+    "actions": "操作",
+    "state": {
+      "open": "未解決",
+      "reopened": "再オープン",
+      "marked_resolved": "Jev: 対応済み ({{p}})",
+      "dismissed": "無視済み"
+    },
+    "note": "無視の理由: {{note}}",
+    "dismiss": "無視",
+    "dismissOne": "無視: {{message}}",
+    "reopen": "再オープン",
+    "reopenOne": "再オープン: {{message}}",
+    "reason": "「{{message}}」を無視する理由（{{min}} 文字以上）",
+    "reasonTooShort": "理由は {{min}} 文字以上で入力してください。",
+    "confirmDismiss": "無視を確定",
+    "cancel": "キャンセル",
+    "conflict": "この finding は別の場所で状態が変わりました。一覧を再読み込みしました。",
+    "failed": "finding の変更を保存できませんでした（{{code}}）。",
+    "more": "ほかにも finding があります。チェックタブで確認してください。"
+  },
   "decide": {
     "comment": "コメント",
     "reason": "オーバーライドの理由（{{min}} 文字以上）",
