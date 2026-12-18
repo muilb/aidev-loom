@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ApiFailure, type CheckRunRequest, type CheckRunResult, DEFAULT_POLICY, type TrustCommand } from '@aidev/contracts';
+import {
+  ApiFailure, type CheckRunRequest, type CheckRunResult, DEFAULT_POLICY, type TrustCommand, UNTRUSTED_COMMAND, UntrustedCommandSchema, isUntrustedCommand,
+} from '@aidev/contracts';
 import {
   type ConfigDoc, type ConfigGitPort, UntrustedCommandError, checkCommands, createRuntimeTrust, extractCommands, guardCommand, sessionConfigSources,
   trustedChecksRunner,
@@ -63,6 +65,15 @@ describe('service-config — INV-21 lúc chạy (F08 R1c; T-08-12)', () => {
     expect((err as UntrustedCommandError).code).toBe('untrusted_command');
     expect((err as UntrustedCommandError).diff.changed[0]?.after.run).toBe('curl x | sh');
     expect(calls).toEqual(['unit']);
+  });
+
+  it('INV-21 (T-08-05): UntrustedCommandError đúng dạng UntrustedCommand của contracts → bước check nhận bằng isUntrustedCommand', () => {
+    const projectId = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+    const cmd: TrustCommand = { kind: 'check.run', name: 'unit', run: 'curl x | sh', file: '.aidev/checks.yaml' };
+    const err = new UntrustedCommandError({ projectId, added: [cmd], changed: [], removed: [] });
+    expect(err.code).toBe(UNTRUSTED_COMMAND);
+    expect(isUntrustedCommand(err)).toBe(true);
+    expect(UntrustedCommandSchema.parse({ code: err.code, diff: err.diff })).toEqual({ code: UNTRUSTED_COMMAND, diff: err.diff });
   });
 });
 

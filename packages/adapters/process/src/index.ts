@@ -15,7 +15,7 @@ export { createTreeKiller, type ProcessTree, type TreeKiller } from './job-objec
 export { DEFAULT_MAX_OUTPUT_BYTES, KILL_GRACE_MS } from './run.ts';
 export { canonicalPath, isInside, pathKey, stripLongPrefix } from './paths.ts';
 export {
-  ENV_ERROR_EXIT, ENV_ERROR_RETRIES, type CheckRunners, type CheckRunnersOptions, createCheckRunners, lockfileHash, sharedCacheDir,
+  CheckConfigError, ENV_ERROR_EXIT, ENV_ERROR_RETRIES, type CheckRunners, type CheckRunnersOptions, createCheckRunners, lockfileHash, sharedCacheDir,
 } from './check-runner.ts';
 export { type AcquireOptions, type ExclusiveHolder, type ExclusiveLocks, type Release, createExclusiveLocks } from './check-lock.ts';
 export { SUMMARY_MAX_CHARS, TAIL_LINES, parseCheckOutput, tailFinding, tailUtf8, truncateUtf8 } from './check-output.ts';

@@ -57,6 +57,23 @@ export function lockfileHash(worktree: string): string {
   return h.digest('hex');
 }
 
+/**
+ * Lỗi cấu hình của check (`code: 'config_error'`): bước `check` → `failed: config_error`. Hiện chỉ có: check có `setup`
+ * mà `cache_dirs` rỗng (02 §6.1, review #184): làm sạch cây xoá mọi thứ `setup` tạo nên bỏ qua `setup` là sai.
+ */
+export class CheckConfigError extends Error {
+  readonly code = 'config_error' as const;
+  constructor(message: string) {
+    super(message);
+    this.name = 'CheckConfigError';
+  }
+}
+
+/** Mọi `cache_dirs` còn là thư mục trong worktree (worktree xoá rồi tạo lại cùng đường dẫn → thiếu → chạy lại `setup`). */
+function cacheDirsPresent(worktree: string, dirs: readonly string[]): boolean {
+  return dirs.every((d) => fs.statSync(path.join(worktree, d), { throwIfNoEntry: false })?.isDirectory() === true);
+}
+
 type Phase = 'setup' | 'run';
 type Verdict = Pick<CheckRunResult, 'status' | 'reason' | 'flaky'>;
 
@@ -147,7 +164,10 @@ async function lockFor(locks: ExclusiveLocks, req: CheckRunRequest, signal: Abor
 export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
   const now = o.now ?? Date.now;
   const locks = o.locks ?? createExclusiveLocks();
-  /** `worktree \0 setup` → hash lockfile của lần `setup` pass gần nhất. */
+  /**
+   * `worktree \0 setup` → hash lockfile của lần `setup` pass gần nhất. Bỏ qua `setup` chỉ khi hash không đổi VÀ mọi
+   * `cache_dirs` (nơi `setup` ghi, 02 §6.1) còn trên đĩa: worktree xoá rồi tạo lại cùng đường dẫn → chạy lại.
+   */
   const setupDone = new Map<string, string>();
 
   /** Chạy một lệnh với chính sách chạy lại (exit 2 ≤ 2 lần; exit khác ≤ `retryOnFlaky` lần). */
@@ -176,7 +196,7 @@ export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
     if (def.setup !== undefined) {
       const key = `${worktree}\0${def.setup}`;
       const hash = lockfileHash(worktree);
-      if (setupDone.get(key) === hash) c.log.push(`# setup: bỏ qua (hash lockfile không đổi ${hash.slice(0, 12)})\n`);
+      if (setupDone.get(key) === hash && cacheDirsPresent(worktree, c.req.cacheDirs)) c.log.push(`# setup: bỏ qua (hash lockfile không đổi ${hash.slice(0, 12)})\n`);
       else {
         const s = await attempt(c, 'setup', def.setup, 0);
         if (s.verdict.status !== 'passed') return s;
@@ -190,6 +210,9 @@ export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
     at(outputDir) {
       return {
         async run(req, signal) {
+          if (req.def.setup !== undefined && req.cacheDirs.length === 0) {
+            throw new CheckConfigError(`Check ${req.def.name} có setup nhưng cache_dirs rỗng: thư mục do setup tạo phải nằm trong cache_dirs (02 §6.1)`);
+          }
           const c: RunCtx = { req, signal, env: {}, log: [] };
           if (signal?.aborted) return result(c, outputDir, now(), now, null);
           const release = await lockFor(locks, req, signal);
