@@ -1,0 +1,221 @@
+// T-10-09 (F10 R4–R6; 02 §4): `ctx.git` của session có worktree — trailer `AI-Agent` từ step run có ghi file kể từ commit
+// trước, `Aidev-Workflow` = id@hash8 snapshot, `baseStatus` theo HEAD, `pushAndPr` chỉ push `checkedSha` (INV-06 một
+// phần) kèm mục nguồn gốc + xung đột base, event `pushed` / `pr_created` / `base_conflict`. Port git giả; git thật ở
+// `engine-host/test/session-git.test.ts`.
+import { WorkflowSchema, type BaseStatus, type GitPrOutput, type GitTrailer, type SessionDetail, type Workflow, type WorkspacePin } from '@aidev/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { GitGatewayError, type SessionGitPort, type StepContext, type StepType } from '../src/runner/index.ts';
+import type { SessionWorktreePort } from '../src/session/index.ts';
+import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
+import { TEST_AGENT_STEP } from './helpers/fake-agent.ts';
+import { PROJECT_ID } from './helpers/runtime-stub.ts';
+
+const BASE = 'b'.repeat(40);
+const C1 = '1'.repeat(40);
+const WT = 'D:/aidev-home/worktrees/x';
+const GIT_DIR = 'C:/repo/web-shop/.git/worktrees/x';
+const PIN: WorkspacePin = { user: 'le-ba-mui', baseSha: BASE, baseBranch: 'main', baseRef: 'origin/main', lfs: true, submodules: false, projectBase: true };
+
+const flow = (steps: unknown[]): Workflow =>
+  WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'build', title: 'Build', workspace: 'worktree', input: { request: 'required' }, steps });
+const agent = (id: string, role: string) => ({ id, uses: 'agent', with: { role, profile: 'workspace-write', prompt: 'làm' } });
+
+/** Agent ghi file theo vai trò: `reader` không ghi (`filesChanged` rỗng). */
+const AGENT: StepType = {
+  ...TEST_AGENT_STEP,
+  async run(ctx) {
+    const r = await TEST_AGENT_STEP.run(ctx);
+    const role = (ctx.config as { role: string }).role;
+    return r.status === 'passed' ? { ...r, output: { ...(r.output as object), filesChanged: role === 'reader' ? [] : ['a.ts'] } } : r;
+  },
+};
+
+interface Seen {
+  commits: string[];
+  base: (BaseStatus | null)[];
+  pr: GitPrOutput[];
+  errors: unknown[];
+}
+function testSteps(seen: Seen): StepType[] {
+  const step = (id: string, run: (ctx: StepContext) => Promise<unknown>): StepType => ({
+    id, parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 5, resumable: true, writes: true },
+    async run(ctx) {
+      try {
+        return { status: 'passed', output: await run(ctx) };
+      } catch (err) {
+        seen.errors.push(err);
+        return { status: 'failed', reason: 'workspace_error', findings: [] };
+      }
+    },
+  });
+  return [
+    step('git.commit', async (ctx) => {
+      const r = await ctx.git.commit('feat: x');
+      if (r.sha) seen.commits.push(r.sha);
+      return { sha: r.sha, empty: r.sha === null };
+    }),
+    step('check', async (ctx) => {
+      seen.base.push((await ctx.git.baseStatus()) as BaseStatus | null);
+      return { checkedSha: await ctx.workspace?.head(), results: [{ name: 'lint', status: 'pass' }] };
+    }),
+    step('git.pr', async (ctx) => {
+      const out = (await ctx.git.pushAndPr()) as GitPrOutput;
+      seen.pr.push(out);
+      return out;
+    }),
+  ];
+}
+
+function worktrees(head: () => string): SessionWorktreePort {
+  return {
+    create: (req) => Promise.resolve({ path: WT, branch: `aidev/le-ba-mui/${req.seq}-them`, headSha: req.pin.baseSha, gitDir: GIT_DIR, durationMs: 1 }),
+    readHead: () => Promise.resolve(head()),
+    changedFiles: () => Promise.resolve([]),
+    captureConfig: (r) => Promise.resolve({ worktree: r.path, salt: '0'.repeat(32), files: [], modulesDirs: [] }),
+    enforceConfig: () => Promise.resolve({ changes: [] }),
+  };
+}
+
+interface GitScript {
+  identity?: { name: string; email: string } | null;
+  base?: BaseStatus | null;
+  remote?: boolean;
+}
+function gitPort(o: GitScript = {}) {
+  const calls: { op: string; req: Record<string, unknown> }[] = [];
+  let n = 0;
+  const port: SessionGitPort = {
+    appVersion: '2.0.0-test',
+    identity: (r) => (calls.push({ op: 'identity', req: { ...r } }), Promise.resolve(o.identity === undefined ? { name: 'Dev', email: 'd@x.invalid' } : o.identity)),
+    commit: ({ signal: _s, ...req }) => (calls.push({ op: 'commit', req }), Promise.resolve({ sha: String(++n).repeat(40) })),
+    baseStatus: ({ signal: _s, ...req }) => (calls.push({ op: 'baseStatus', req }), Promise.resolve(o.base ?? null)),
+    push: ({ signal: _s, ...req }) => (calls.push({ op: 'push', req }), Promise.resolve(o.remote ?? true)),
+    createPr: ({ signal: _s, ...req }) => (calls.push({ op: 'createPr', req }), Promise.resolve({ kind: 'pr', url: 'https://example.invalid/pr/1' })),
+  };
+  return { port, calls };
+}
+
+let h: ChatHarness | undefined;
+afterEach(() => {
+  h?.dispose();
+  h = undefined;
+});
+
+function setup(steps: unknown[], o: GitScript & { head?: () => string } = {}) {
+  const seen: Seen = { commits: [], base: [], pr: [], errors: [] };
+  const git = gitPort(o);
+  h = chatHarness({
+    workflows: [flow(steps)],
+    projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked: null, pin: PIN }) },
+    worktrees: worktrees(o.head ?? (() => C1)),
+    sessionGit: git.port,
+    agentStep: AGENT,
+    extraSteps: testSteps(seen),
+    resolve: (role) => ({ ok: true, ref: { provider: 'fake', model: role === 'fixer' ? 'fake-small' : role === 'reader' ? 'fake-mini' : 'fake-large' }, skipped: [], rest: [] }),
+  });
+  return { h, seen, git };
+}
+const create = async (c: ChatHarness) =>
+  (await c.call<{ session: SessionDetail }>('session.create', { workflowId: 'build', projectId: PROJECT_ID, request: 'Thêm validate' })).session;
+const trailersOf = (calls: { op: string; req: Record<string, unknown> }[]) =>
+  calls.filter((c) => c.op === 'commit').map((c) => c.req['trailers'] as GitTrailer[]);
+const snapshotOf = (c: ChatHarness, id: string) =>
+  c.db.prepare('SELECT workflow_snapshot AS s FROM sessions WHERE id = ?').get<{ s: string }>(id)?.s ?? '';
+
+describe('kernel — ctx.git (T-10-09)', () => {
+  it('AC-10-16 (một phần: trailer): Aidev-Session, Aidev-Workflow id@hash8, AI-Agent mỗi agent đã ghi file kể từ commit trước; danh tính + baseSha + gitDir ghim', async () => {
+    const { h: c, git, seen } = setup([
+      agent('plan', 'reader'), agent('code', 'builder'), agent('fix', 'fixer'), { id: 'c1', uses: 'git.commit' },
+      agent('code2', 'fixer'), { id: 'c2', uses: 'git.commit' }, { id: 'c3', uses: 'git.commit' },
+    ]);
+    const s = await create(c);
+    await c.settle();
+    expect(seen.errors).toEqual([]);
+    expect(c.row(s.id).state).toBe('succeeded');
+    const wf = { key: 'Aidev-Workflow', value: `build@${snapshotOf(c, s.id).slice(0, 8)}` };
+    const head = [{ key: 'Aidev-Session', value: s.id }, wf];
+    expect(trailersOf(git.calls)).toEqual([
+      // `plan` (reader) không ghi file → không có dòng AI-Agent của nó.
+      [...head, { key: 'AI-Agent', value: 'fake/fake-large' }, { key: 'AI-Agent', value: 'fake/fake-small' }],
+      // Chỉ agent ghi file sau commit trước.
+      [...head, { key: 'AI-Agent', value: 'fake/fake-small' }],
+      // Không agent nào ghi file kể từ c2 → chỉ hai trailer.
+      head,
+    ]);
+    expect(git.calls.find((x) => x.op === 'commit')?.req).toMatchObject({
+      path: WT, gitDir: GIT_DIR, message: 'feat: x', identity: { name: 'Dev', email: 'd@x.invalid' }, baseSha: BASE,
+    });
+  });
+
+  it('R4: thiếu danh tính → GitGatewayError config_error identity_missing, không gọi commit', async () => {
+    const { h: c, git, seen } = setup([agent('code', 'builder'), { id: 'c1', uses: 'git.commit' }], { identity: null });
+    await create(c);
+    await c.settle();
+    expect(seen.errors[0]).toBeInstanceOf(GitGatewayError);
+    expect(seen.errors[0]).toMatchObject({ code: 'config_error', reason: 'identity_missing' });
+    expect(git.calls.map((x) => x.op)).toEqual(['identity']);
+  });
+
+  it('R5b: baseStatus so base đã chốt với HEAD hiện tại (baseRef của workspace)', async () => {
+    const base: BaseStatus = { aheadBy: 2, conflicts: [] };
+    const { h: c, git, seen } = setup([{ id: 'check', uses: 'check' }], { base });
+    await create(c);
+    await c.settle();
+    expect(seen.base).toEqual([base]);
+    expect(git.calls).toEqual([{ op: 'baseStatus', req: { path: WT, gitDir: GIT_DIR, baseRef: 'origin/main', baseSha: BASE, sha: C1 } }]);
+  });
+
+  it('R5, R6: pushAndPr push đúng checkedSha lên branch của dev, PR có mục nguồn gốc + xung đột base; event base_conflict, pushed, pr_created', async () => {
+    const base: BaseStatus = { aheadBy: 1, conflicts: ['a.ts'] };
+    const { h: c, git, seen } = setup([agent('code', 'builder'), { id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], { base });
+    const s = await create(c);
+    await c.settle();
+    expect(seen.errors).toEqual([]);
+    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', pushedSha: C1, baseStatus: base }]);
+    const push = git.calls.find((x) => x.op === 'push')?.req;
+    expect(push).toEqual({ path: WT, gitDir: GIT_DIR, branch: `aidev/le-ba-mui/${s.seq}-them`, user: 'le-ba-mui', checkedSha: C1, lfs: true });
+    const pr = git.calls.find((x) => x.op === 'createPr')?.req ?? {};
+    expect(pr).toMatchObject({ branch: `aidev/le-ba-mui/${s.seq}-them`, user: 'le-ba-mui', baseBranch: 'main', title: 'Thêm validate' });
+    const body = String(pr['body']);
+    expect(body).toContain('## Xung đột với base');
+    expect(body).toContain('- `a.ts`');
+    expect(body).toContain('Phiên bản aidev: `2.0.0-test`');
+    expect(body).toContain(`Workflow: \`build\` @ \`${snapshotOf(c, s.id)}\``);
+    expect(body).toContain(`Commit đã kiểm (checkedSha): \`${C1}\``);
+    expect(body).toContain('`builder`: `fake/fake-large`');
+    expect(body).toContain('`check` tại `111111111111`: lint pass');
+    const evs = c.committed.filter((e) => e.sessionId === s.id && ['base_conflict', 'pushed', 'pr_created'].includes(e.type));
+    expect(evs.map((e) => [e.type, e.payload])).toEqual([
+      ['base_conflict', { aheadBy: 1, files: ['a.ts'] }],
+      ['pushed', { branch: `aidev/le-ba-mui/${s.seq}-them`, sha: C1, lfs: true }],
+      ['pr_created', { kind: 'pr', url: 'https://example.invalid/pr/1', branch: `aidev/le-ba-mui/${s.seq}-them`, baseBranch: 'main' }],
+    ]);
+  });
+
+  it('INV-06 (một phần): HEAD đổi sau bước kiểm → không push; chưa có checkedSha → không push', async () => {
+    // Bước check đọc HEAD hai lần (baseStatus, checkedSha); lần đọc trong pushAndPr HEAD đã sang commit khác.
+    let calls = 0;
+    const b = setup([{ id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], { head: () => (++calls > 2 ? '9'.repeat(40) : C1) });
+    await create(b.h);
+    await b.h.settle();
+    expect(b.seen.errors[0]).toMatchObject({ code: 'workspace_error', reason: 'head_mismatch' });
+    expect(b.git.calls.some((x) => x.op === 'push' || x.op === 'createPr')).toBe(false);
+    b.h.dispose();
+    const d = setup([{ id: 'pr', uses: 'git.pr' }]);
+    await create(d.h);
+    await d.h.settle();
+    expect(d.seen.errors[0]).toMatchObject({ code: 'workspace_error', reason: 'checked_sha_missing' });
+    expect(d.git.calls).toEqual([]);
+  });
+
+  it('R6: không có remote → kind local, không tạo PR, không event pushed', async () => {
+    const { h: c, git, seen } = setup([{ id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], { remote: false });
+    const s = await create(c);
+    await c.settle();
+    expect(seen.pr).toEqual([{ kind: 'local', pushedSha: C1 }]);
+    expect(git.calls.some((x) => x.op === 'createPr')).toBe(false);
+    const types = c.committed.filter((e) => e.sessionId === s.id).map((e) => e.type);
+    expect(types).not.toContain('pushed');
+    expect(c.committed.find((e) => e.type === 'pr_created')?.payload).toMatchObject({ kind: 'local' });
+  });
+});
