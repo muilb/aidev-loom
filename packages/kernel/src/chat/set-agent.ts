@@ -41,7 +41,8 @@ export async function setChatAgent(engine: SessionEngine, services: KernelServic
     if (!sr) fail('conflict', 'chat chưa có lượt nào', { reason: 'state' });
     if (current && current.provider === to.provider && current.model === to.model) return;
     writeChatState(services.db, sr.id, { ...chatState(sr), agent: to });
-    emit({ type: 'chat_agent_changed', actor: 'user', sessionId: row.id, payload: { from: current, to } });
+    // `from` có thể null (chưa có agent); schema contracts chưa cho null → ép kiểu, chờ PR contracts (T-13-02, Cần Owner quyết).
+    emit({ type: 'chat_agent_changed', actor: 'user', sessionId: row.id, payload: { from: current as AgentChoice, to } });
   });
   return { session: engine.detail(row.id) };
 }
