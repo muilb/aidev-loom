@@ -27,7 +27,7 @@ import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
-import { rolesPorts } from './roles.ts';
+import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
@@ -108,11 +108,15 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
+  // `agents.resolve({projectId})` theo tầng project (T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
+  const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
+  const agents: HandlerRegistrar = (r) =>
+    registerAgentsHandlers(r, projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError }));
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
-    project, settings, registerAgentsHandlers, diag,
+    project, settings, agents, diag,
     tree, catalog, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report`
     // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
@@ -248,7 +252,8 @@ export function startEngine(opts: EngineOptions): Engine {
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
+    const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
+    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, ...ports });
     if (opts.review) runtime.review = opts.review;
     else runtime.review = createReviewPort({ services });
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).

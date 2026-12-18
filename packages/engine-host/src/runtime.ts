@@ -8,12 +8,11 @@ import path from 'node:path';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
 import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
-import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
 import {
   type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
-import { resolveAgent } from '@aidev/service-agents';
+import { loadProjectLayer, type ProjectAgentConfig, resolveRole } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
 import { createSettingsStore, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
@@ -77,6 +76,8 @@ export interface EngineRuntimeOptions {
   sessionGit?: SessionGitPort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
   sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways'> | undefined;
+  /** Cấu hình agent của project (T-12-20, `projectAgentConfig`); vắng → resolve theo cài đặt app. */
+  projectAgents?: ProjectAgentConfig | undefined;
   onError: (err: unknown) => void;
 }
 
@@ -90,13 +91,18 @@ export interface EngineRuntime extends KernelRuntime {
   close(): void;
 }
 
-/** `resolveAgent` của service-agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. */
-function agentResolver(registry: ProviderRegistry, settings: SettingsStore): AgentResolver {
+/**
+ * `resolveRole` của service-agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. Tầng project
+ * (ghi đè chuỗi, vai trò của project, `restrict.providers`; T-12-20) qua `project`; vai trò chưa khai báo → không dùng được.
+ */
+function agentResolver(registry: ProviderRegistry, settings: SettingsStore, project?: ProjectAgentConfig): AgentResolver {
   return {
     async resolve(role, ctx) {
-      if (!(AGENT_ROLES as readonly string[]).includes(role)) return { ok: false, skipped: [] };
+      const s = settings.get();
+      const layer = project && ctx.projectId !== null ? await loadProjectLayer(project, s, ctx.projectId) : undefined;
       const chain = stepChain(ctx.spec);
-      const r = await resolveAgent(role as AgentRole, { registry, settings: settings.get(), ...(chain ? { chain } : {}) });
+      const r = await resolveRole(role, { registry, settings: s, ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
+      if (!r) return { ok: false, skipped: [] };
       const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
       if (!r.agent) return { ok: false, skipped };
       const { provider, model, effort } = r.agent;
@@ -133,7 +139,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
         return p ? { id: p.id, name: p.name, path: p.path, readAllow: [], readScope: settings.get().security.readScope } : undefined;
       },
     },
-    agents: agentResolver(o.providers, settings),
+    agents: agentResolver(o.providers, settings, o.projectAgents),
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
