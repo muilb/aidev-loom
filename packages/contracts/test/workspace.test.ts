@@ -13,9 +13,11 @@ import {
   PushedPayloadSchema,
   WorkspaceCreatedPayloadSchema,
   WorkspaceInfoSchema,
+  WorkspacePinSchema,
   type GitWorkspacePort,
   type PushCheckedRequest,
   type WorkspaceErrorReason,
+  type WorkspacePin,
 } from '../src/index.ts';
 
 const SHA = 'a'.repeat(40);
@@ -50,6 +52,50 @@ describe('`sessions.workspace_json` (F10 §6)', () => {
       expect(WorkspaceInfoSchema.safeParse({ ...info, branch }).success, branch).toBe(false);
     }
     expect(WorkspaceInfoSchema.safeParse({ ...info, branch: 'aidev/mui/3-fix-login-2' }).success).toBe(true);
+  });
+});
+
+describe('`sessions.workspace_pin_json`: base chốt lúc tạo session (F10 R1, T-10-08)', () => {
+  const pin = {
+    user: 'mui',
+    baseSha: SHA,
+    baseBranch: 'main',
+    baseRef: 'origin/main',
+    fetchedAt: 1_700_000_000_000,
+    lfs: false,
+    submodules: true,
+    projectBase: true,
+  };
+
+  it('AC-10-15 (contract): base mặc định sau fetch, base local không có `fetchedAt`, fetch lỗi có `fetchStale: true`', () => {
+    expect(WorkspacePinSchema.safeParse(pin).success).toBe(true);
+    const { fetchedAt: _f, ...local } = pin;
+    expect(WorkspacePinSchema.safeParse({ ...local, baseRef: 'main', projectBase: false }).success).toBe(true);
+    expect(WorkspacePinSchema.safeParse({ ...pin, fetchStale: true, sparse: ['src/app'] }).success).toBe(true);
+    // `fetchStale` chỉ có khi fetch lỗi (như `WorkspacePin` của tiền kiểm): `false` không ghi.
+    expect(WorkspacePinSchema.safeParse({ ...pin, fetchStale: false }).success).toBe(false);
+  });
+
+  it('chưa có worktree: không nhận `path` / `branch` / `gitDir`; trường lạ, thiếu trường, sha rút gọn, namespace sai → lỗi', () => {
+    for (const extra of [{ path: 'C:\\w' }, { branch: 'aidev/mui/1-x' }, { gitDir: 'C:\\g' }, { teamConfigSha: SHA2 }]) {
+      expect(WorkspacePinSchema.safeParse({ ...pin, ...extra }).success, Object.keys(extra)[0]).toBe(false);
+    }
+    for (const k of ['user', 'baseSha', 'baseBranch', 'baseRef', 'lfs', 'submodules', 'projectBase'] as const) {
+      const { [k]: _x, ...rest } = pin;
+      expect(WorkspacePinSchema.safeParse(rest).success, k).toBe(false);
+    }
+    expect(WorkspacePinSchema.safeParse({ ...pin, baseSha: 'abc1234' }).success).toBe(false);
+    for (const user of ['Mui', 'con', '', 'a'.repeat(21), '-mui']) {
+      expect(WorkspacePinSchema.safeParse({ ...pin, user }).success, user).toBe(false);
+    }
+    expect(WorkspacePinSchema.safeParse({ ...pin, sparse: [] }).success).toBe(false);
+  });
+
+  it('cùng base với `workspace_json` khi tạo worktree: các trường chung khớp schema của `WorkspaceInfo`', () => {
+    const p = WorkspacePinSchema.parse({ ...pin, fetchStale: true, sparse: ['src'] });
+    const { user: _u, projectBase: _p, ...shared } = p;
+    expect(WorkspaceInfoSchema.safeParse({ ...shared, path: info.path, branch: `aidev/${p.user}/1-x` }).success).toBe(true);
+    expectTypeOf<WorkspacePin['fetchStale']>().toEqualTypeOf<true | undefined>();
   });
 });
 

@@ -71,7 +71,16 @@ describe('T-02-05 workflow.preview Phase 2', () => {
 
 describe('T-02-05 cổng tạo session', () => {
   it('AC-02-13: lý do chặn là danh sách đóng, gửi qua validation_failed + reason; tin cậy lại dùng trust_required kèm diff', () => {
-    expect(SESSION_CREATE_BLOCK_REASONS).toEqual(['requires_unmet', 'project_required', 'identity_missing']);
+    // Thứ tự = thứ tự chặn: 3 lý do workspace trước tin cậy, `constraints_invalid` sau `requires_unmet` (T-10-08, review #219).
+    expect(SESSION_CREATE_BLOCK_REASONS).toEqual([
+      'base_unavailable',
+      'namespace_missing',
+      'lfs_missing',
+      'requires_unmet',
+      'constraints_invalid',
+      'project_required',
+      'identity_missing',
+    ]);
     for (const reason of SESSION_CREATE_BLOCK_REASONS) {
       expect(ApiErrorSchema.safeParse(apiError('validation_failed', 'chặn', { reason })).success).toBe(true);
     }
