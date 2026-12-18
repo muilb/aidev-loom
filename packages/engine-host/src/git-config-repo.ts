@@ -76,8 +76,8 @@ export function repoConfigCoordinator(d: RepoConfigDeps): RepoConfigDeps {
     s.turns.delete(norm(gitDir));
     if (s.turns.size > 0) return;
     s.baseline = null;
+    // Giữ `RepoState` (và khoá) của repo: lời gọi đang xếp hàng trên khoá đã cầm đúng đối tượng này.
     s.incidents = [];
-    repos.delete(repoKeyOf(gitDir));
   };
 
   return {

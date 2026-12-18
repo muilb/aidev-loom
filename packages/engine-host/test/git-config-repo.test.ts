@@ -69,6 +69,18 @@ describe('T-10-18: ảnh chụp cấu hình git dùng chung theo repo khi lượ
     expect(await port.enforceConfig({ ...b, snapshot: next })).toEqual({ changes: [] });
   }, 60_000);
 
+  it('AC-10-18: B chụp xếp hàng sau lượt cuối của A đang so (khoá repo) → lượt sau của A vẫn dùng ảnh gốc của B', async () => {
+    const { dir, port, a, b } = await setup();
+    const snapA = await port.captureConfig(a);
+    const [resA, snapB] = await Promise.all([port.enforceConfig({ ...a, snapshot: snapA }), port.captureConfig(b)]);
+    expect(resA).toEqual({ changes: [] });
+    git(b.path, 'config', 'core.fsmonitor', 'C:/agent-b.exe'); // agent B
+    const snapA2 = await port.captureConfig(a);
+    expect((await port.enforceConfig({ ...b, snapshot: snapB })).changes).toHaveLength(1);
+    expect((await port.enforceConfig({ ...a, snapshot: snapA2 })).changes).toEqual([expect.objectContaining({ kind: 'added', key: 'core.fsmonitor' })]);
+    expect(get(dir, 'core.fsmonitor')).toBeNull();
+  }, 60_000);
+
   it('AC-10-18: lượt chồng nhau không ai đổi config → không chặn nhầm; lượt không chồng không nhận thay đổi của lượt trước', async () => {
     const { port, a, b } = await setup();
     const snapA = await port.captureConfig(a);
