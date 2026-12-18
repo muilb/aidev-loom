@@ -36,6 +36,7 @@ import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
+import { previewPorts } from './preview.ts';
 import { sessionGitPort } from './session-git.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
@@ -93,6 +94,13 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       ...(workflows ? { source: workflows } : {}),
+      // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ; Jev chưa nối (T-14-11) → tắt.
+      ...(git ? {
+        preview: previewPorts({
+          git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db,
+          appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+        }),
+      } : {}),
       ...(onError ? { onInvalid: (file: string, reason: string) => onError(new Error(`engine-host: workflow ${file} bị bỏ qua: ${reason}`)) } : {}),
     });
   return [
