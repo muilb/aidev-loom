@@ -69,12 +69,7 @@ export function prepareExport(services: Pick<KernelServices, 'db'>, input: Expor
   if (fs.existsSync(input.path) || fs.existsSync(`${input.path}.part`)) {
     throw new ApiFailure(apiError('conflict', 'File xuất đã tồn tại', { reason: 'path_exists' }));
   }
-  let dirOk = false;
-  try {
-    dirOk = fs.statSync(path.dirname(input.path)).isDirectory();
-  } catch {
-    dirOk = false;
-  }
+  const dirOk = fs.statSync(path.dirname(input.path), { throwIfNoEntry: false })?.isDirectory() === true;
   if (!dirOk) throw new ApiFailure(apiError('invalid_input', 'Không ghi được vào thư mục đã chọn', { reason: 'target_not_writable' }));
   if (input.includeTranscripts && !ports.home) {
     throw new ApiFailure(apiError('unsupported', 'Engine chưa biết thư mục transcript', { reason: 'not_configured' }));

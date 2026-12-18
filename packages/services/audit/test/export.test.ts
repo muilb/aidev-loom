@@ -164,6 +164,23 @@ describe('service-audit — audit.export (T-13-06)', () => {
     expect(fs.existsSync(`${file}.part`) || fs.existsSync(file)).toBe(false);
   });
 
+  it('F13 R6: bị huỷ → dừng đọc ở lô kế tiếp, xoá .part', async () => {
+    const e = setup();
+    emitMany(e, 2000);
+    const file = path.join(tmp(), 'g.jsonl');
+    const job = prepareExport(e.services, { path: file, filter: {}, includeTranscripts: false }, {});
+    let reads = 0;
+    const db = { ...e.db, prepare: (sql: string) => {
+      const st = e.db.prepare(sql);
+      return { all: (...a: unknown[]) => (reads++, st.all(...(a as never[]))) } as never;
+    } } as typeof e.db;
+    const ac = new AbortController();
+    const ctx = { jobId: 'j', signal: ac.signal, progress: (done: number) => void (done >= 500 && ac.abort()) };
+    await expect(runExport({ db, events: e.services.events }, job, ctx, {})).rejects.toThrow('huỷ');
+    expect(reads).toBe(1);
+    expect(fs.existsSync(`${file}.part`)).toBe(false);
+  });
+
   it('F13 R6: .part xuất hiện sau bước kiểm (tranh chấp) → lỗi, không xoá file tạm của người khác', async () => {
     const e = setup();
     const file = path.join(tmp(), 'f.jsonl');
