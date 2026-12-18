@@ -30,7 +30,8 @@ export function StateChip({ session }: { session: SessionDetail }) {
   const ds = displayState({ ...session, workflowId: session.workflow.id });
   const lng = isLanguage(i18n.language) ? i18n.language : 'vi';
   const time = (ts: number) => new Date(ts).toLocaleTimeString(intlLocale(lng), { hour: '2-digit', minute: '2-digit' });
-  const reason = session.state === 'queued' && session.queueReason ? queueReasonText(t, session.queueReason, time) : null;
+  // `queued` hoặc `running` đang chờ lượt agent (engine chỉ điền hai trường hợp này, 02 §11).
+  const reason = session.queueReason ? queueReasonText(t, session.queueReason, time) : null;
   return (
     <span className={`sh-chip state-${ds}`}>
       <span aria-hidden="true" className="state-symbol">
