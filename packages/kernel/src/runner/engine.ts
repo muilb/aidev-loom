@@ -3,11 +3,11 @@
 import type { DomainEventView, SessionDetail } from '@aidev/contracts';
 import { createScheduler, type Scheduler } from '../scheduler/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
-import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, toDetail } from '../session/repo.ts';
+import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, type SessionRow, toDetail } from '../session/repo.ts';
 import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
 import { createRunner, type Runner } from './runner.ts';
 import { chatState, latestStepRun } from './step-runs.ts';
-import { providerLimit, rateLimitedUntil, turnQueueOf } from './turn-queue.ts';
+import { providerLimit, rateLimitedUntil, turnQueueOf, turnWaitReason } from './turn-queue.ts';
 
 export interface SessionEngine {
   readonly rt: KernelRuntime;
@@ -22,7 +22,7 @@ export interface SessionEngine {
 }
 
 /** Event làm đổi dữ liệu hiển thị của session → đẩy lại `SessionDetail`. */
-const REFRESH_ON = new Set(['session_state', 'agent_turn', 'chat_agent_changed', 'budget_changed']);
+const REFRESH_ON = new Set(['session_state', 'agent_turn', 'chat_agent_changed', 'budget_changed', 'agent_rate_limited']);
 
 const engines = new WeakMap<KernelServices, SessionEngine>();
 
@@ -37,7 +37,17 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
   // Tick hoãn (lần đầu + sau event) bị bỏ khi engine đã đóng: DB có thể đã đóng ngay sau `onClose`.
   let closed = false;
   const defer = (fn: () => void) => void setImmediate(() => closed || fn());
-  const turns = turnQueueOf(rt, () => defer(() => publish('slots', [scheduler.slots()])));
+  // Hàng lượt đổi → đẩy lại `slots` và session vừa vào / rời hàng / được cấp / nhả lượt (lý do "Chờ lượt", 02 §11).
+  const turns = turnQueueOf(rt, (_provider, sessionId) =>
+    defer(() => {
+      publish('slots', [scheduler.slots()]);
+      try {
+        engine.refresh(sessionId);
+      } catch (err) {
+        onError(err);
+      }
+    }),
+  );
   const scheduler: Scheduler = createScheduler({
     services, publish, executorId: rt.executorId, maxParallel: () => rt.settings.maxParallel(), start: (id) => runner.start(id), defer,
     providers: () => rt.providers.manifests().slice(0, 50).map((m) => ({
@@ -45,20 +55,22 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     })),
     maxPerProject: () => rt.settings.maxPerProject?.(),
   });
-  const extras = (id: string, stepId: string | null) => {
-    const agent = currentAgent(services, id, stepId);
-    return { queueReason: scheduler.queueReason(id), ...(agent ? { agent } : {}) };
+  // Lý do chờ: `queued` → scheduler; `running` đang chờ lượt agent → hàng provider / 429 (Owner chọn 2026-12-18).
+  const extras = (row: SessionRow) => {
+    const agent = currentAgent(services, row.id, row.currentStepId);
+    const queueReason = row.state === 'running' ? turnWaitReason(services, rt, row.id) : scheduler.queueReason(row.id);
+    return { queueReason, ...(agent ? { agent } : {}) };
   };
   const engine: SessionEngine = {
     rt, scheduler, runner,
     detail(id) {
       const row = requireSessionRow(services.db, id);
-      return toDetail(row, readSnapshotBrief(services.db, row.snapshot), extras(id, row.currentStepId));
+      return toDetail(row, readSnapshotBrief(services.db, row.snapshot), extras(row));
     },
     refresh(id) {
       const row = readSessionRow(services.db, id);
       if (!row) return null;
-      return publishSession(publish, row, readSnapshotBrief(services.db, row.snapshot), extras(id, row.currentStepId));
+      return publishSession(publish, row, readSnapshotBrief(services.db, row.snapshot), extras(row));
     },
     begin() {
       const off = scheduler.attach();

@@ -19,7 +19,7 @@ import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
-import { turnQueueOf } from './turn-queue.ts';
+import { withTurn } from './turn-queue.ts';
 
 export interface GatewayDeps {
   services: KernelServices;
@@ -364,27 +364,17 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
   const once = async (req: AgentTurnRequest, lostBefore: number | null): Promise<{ t: TurnRun; result: AgentTurnResult; lost: boolean } | Failed> => {
     // Hàng lượt theo provider (02 §5): chờ FIFO trước khi mở lượt; huỷ khi đang chờ → `aborted`, không mở lượt.
     const agent = turnAgent(d, req.role, req.continueSession);
-    let release: () => void = () => {};
-    if (agent) {
-      try {
-        release = await turnQueueOf(d.rt).acquire(agent.provider, d.sessionId, d.signal);
-      } catch {
-        return failed('aborted', `lượt bị huỷ khi đang chờ lượt ${agent.provider}`, agent);
-      }
-    }
-    try {
+    const ran = await withTurn(d.rt, agent?.provider ?? null, d.sessionId, d.signal, async () => {
       const t = openTurn(d, req, known, lostBefore);
       if ('ok' in t) return t;
       const events = await stream(d, t, emitEvent);
-      const concluded = conclude(events, t.resume?.baseline, t.agent);
-      const { usage } = concluded;
+      const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
       const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
       record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
       if (result.ok) known.set(result.sdkSessionId, { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline });
       return { t, result, lost: sessionLost(d, t, result) };
-    } finally {
-      release();
-    }
+    });
+    return ran ?? failed('aborted', `lượt bị huỷ khi đang chờ lượt ${agent?.provider ?? ''}`, agent);
   };
   return {
     async run(req) {

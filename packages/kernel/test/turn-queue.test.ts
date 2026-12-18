@@ -1,10 +1,11 @@
 // T-12-24: hàng lượt agent theo provider (02 §5, F12 R8): tối đa `maxConcurrent` lượt cùng chạy trên mọi session, phần
 // còn lại chờ FIFO; `providers.status.turns.waiting` và topic `slots` đọc số thật; test lặp 20 lần.
-import type { AgentEvent, SlotsTopicEvent } from '@aidev/contracts';
+import { type AgentEvent, type SessionDetail, type SlotsTopicEvent, WorkflowSchema } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createTurnQueue, providerTurns } from '../src/runner/index.ts';
+import { createTurnQueue, providerTurns, type StepType } from '../src/runner/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
-import { reply, type Turn } from './helpers/fake-agent.ts';
+import { reply, TEST_AGENT_STEP, type Turn } from './helpers/fake-agent.ts';
+import { PROJECT_ID } from './helpers/runtime-stub.ts';
 
 let h: ChatHarness | undefined;
 afterEach(() => {
@@ -127,5 +128,77 @@ describe('hàng lượt theo provider — engine (T-12-24)', () => {
     log.open.shift()?.();
     await h.settle();
     expect([h.row(a).state, h.row(b).state, h.row(c).state]).toEqual(['waiting', 'cancelled', 'waiting']);
+  });
+});
+
+/** `queueReason` của node session cuối cùng đẩy lên topic `sessions`. */
+function lastNodeReason(id: string): unknown {
+  const ups = (h?.published ?? [])
+    .filter((p) => p.topic === 'sessions')
+    .flatMap((p) => p.events as { type: string; node?: { id: string; queueReason: unknown } }[])
+    .filter((e) => e.type === 'session_upsert' && e.node?.id === id);
+  return ups.at(-1)?.node?.queueReason;
+}
+
+const MIN = 60_000;
+const RATE_LIMITED: AgentEvent[] = [{ type: 'error', code: 'rate_limited', message: 'chậm lại', retryable: true, retryAfterMs: 30 * MIN }];
+
+describe('lý do "Chờ lượt" của session running (02 §11, F01 R6, Owner chọn 2026-12-18)', () => {
+  it('AC-12-24: session running đang chờ lượt → queueReason provider ở SessionDetail và node `sessions`; được lượt → null', async () => {
+    h = chatHarness({ maxParallel: 4, maxConcurrent: 1 });
+    const log = { active: 0, peak: 0, started: [] as string[], open: [] as (() => void)[] };
+    h.fake.push(gated(log, '1'), gated(log, '2'));
+    const a = (await h.create('a')).id;
+    const b = (await h.create('b')).id;
+    for (let i = 0; i < 20 && providerTurns(h.services, 'fake').waiting < 1; i++) await flush();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(h.engine.detail(a)).toMatchObject({ state: 'running', queueReason: null });
+    const waiting = { kind: 'provider', provider: 'fake', running: 1, max: 1 };
+    expect(h.engine.detail(b)).toMatchObject({ state: 'running', queueReason: waiting });
+    expect(lastNodeReason(b)).toEqual(waiting);
+    log.open.shift()?.();
+    for (let i = 0; i < 20 && log.started.length < 2; i++) await flush();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(h.engine.detail(b)).toMatchObject({ state: 'running', queueReason: null });
+    expect(lastNodeReason(b)).toBeNull();
+    log.open.shift()?.();
+    await h.settle();
+    expect(h.engine.detail(b).queueReason).toBeNull();
+  });
+
+  it('đang chờ 429 → queueReason rate_limited {provider, retryAt}; lượt chạy lại → null', async () => {
+    const log = { active: 0, peak: 0, started: [] as string[], open: [] as (() => void)[] };
+    let resume: () => void = () => {};
+    const step: StepType = {
+      ...TEST_AGENT_STEP,
+      async run(ctx) {
+        const req = { role: 'implementer', profile: 'read-only', prompt: 'làm', maxTurns: 10, timeoutMin: 60, continueSession: false } as const;
+        const first = await ctx.agents.run(req);
+        if (!first.ok && first.agent) ctx.agents.noteRateLimited(first.agent, 30 * MIN);
+        await new Promise<void>((r) => (resume = r));
+        const r = await ctx.agents.run(req);
+        return r.ok ? { status: 'passed', output: { finalText: r.finalText } } : { status: 'failed', reason: 'step_failed', findings: [] };
+      },
+    };
+    const wf = WorkflowSchema.parse({
+      schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' },
+      steps: [{ id: 'code', uses: 'agent', with: { role: 'implementer', profile: 'read-only', prompt: 'làm' } }],
+    });
+    h = chatHarness({ workflows: [wf], agentStep: step });
+    h.fake.push(() => RATE_LIMITED, gated(log, '2'));
+    const { session } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'flow', request: 'sửa', projectId: PROJECT_ID });
+    for (let i = 0; i < 20 && !h.committed.some((e) => e.type === 'agent_rate_limited'); i++) await flush();
+    for (let i = 0; i < 5; i++) await flush();
+    const limited = { kind: 'rate_limited', provider: 'fake', retryAt: h.clock.t + 30 * MIN };
+    expect(h.engine.detail(session.id)).toMatchObject({ state: 'running', queueReason: limited });
+    expect(lastNodeReason(session.id)).toEqual(limited);
+    resume();
+    for (let i = 0; i < 20 && log.started.length < 1; i++) await flush();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(h.engine.detail(session.id).queueReason).toBeNull();
+    expect(lastNodeReason(session.id)).toBeNull();
+    log.open.shift()?.();
+    await h.settle();
+    expect(h.engine.detail(session.id)).toMatchObject({ state: 'succeeded', queueReason: null });
   });
 });

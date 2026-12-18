@@ -99,6 +99,16 @@ export function failInfo(row: { state: SessionState; stateReason: SessionFailRea
   return { stateReason: row.state === 'failed' ? row.stateReason : null, resumable: row.resumable === 1 };
 }
 
+/**
+ * Lý do chờ hiển thị (02 §11, F01 R6): `queued` → mọi loại; `running` → chỉ chờ lượt agent (`provider`, `rate_limited`,
+ * Owner chọn 2026-12-18: bước hiện "Chờ lượt <provider>" mà không đổi schema); trạng thái khác → null.
+ */
+export function visibleQueueReason(state: SessionState, r: QueueReason | null): QueueReason | null {
+  if (state === 'queued') return r;
+  if (state === 'running' && (r?.kind === 'provider' || r?.kind === 'rate_limited')) return r;
+  return null;
+}
+
 export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {
   const fallbackAgent = snap.firstRole ? (snap.agents[snap.firstRole] ?? null) : null;
   return {
@@ -113,7 +123,7 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     state: row.state,
     ...failInfo(row),
     waitingFor: row.waitingFor,
-    queueReason: row.state === 'queued' ? (extras.queueReason ?? null) : null,
+    queueReason: visibleQueueReason(row.state, extras.queueReason ?? null),
     currentStepId: row.currentStepId,
     iteration: row.iteration,
     budget: (row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget,
@@ -139,7 +149,7 @@ export function toNode(row: SessionRow, snap: SnapshotBrief, queueReason: QueueR
     state: row.state,
     ...failInfo(row),
     waitingFor: row.waitingFor,
-    queueReason: row.state === 'queued' ? queueReason : null,
+    queueReason: visibleQueueReason(row.state, queueReason),
     childCount: 0,
     needsYouDescendant: false,
     pinned: row.pinned === 1,
