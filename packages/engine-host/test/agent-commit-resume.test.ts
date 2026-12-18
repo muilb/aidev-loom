@@ -126,14 +126,16 @@ describe('engine-host — agent tự commit trong lượt rồi resume (T-06-19,
     const sessionId = (created.output as { session: { id: string } }).session.id;
     const st1 = await waitState(call, sessionId, ['failed', 'succeeded']).catch((e: unknown) => String(e) + JSON.stringify(errors.map(String)));
     expect(st1).toBe('failed');
+    // HEAD worktree đã ở commit agent tạo: resume phải qua (không `head_moved`) vì lõi đã ghi commit đó vào `head_after`.
+    const resumed = await call('command', 'session.resume', { sessionId });
+    expect(resumed.error?.reason).toBeUndefined();
+    expect(resumed).toMatchObject({ ok: true });
     const db = engine.services.db;
     const code = db.prepare("SELECT head_before AS b, head_after AS a FROM step_runs WHERE session_id = ? AND step_id = 'code'").get<{ b: string; a: string }>(sessionId);
     const ws = JSON.parse(db.prepare('SELECT workspace_json AS w FROM sessions WHERE id = ?').get<{ w: string }>(sessionId)?.w ?? '{}') as { path: string; baseSha: string };
     expect(code?.b).toBe(ws.baseSha);
     expect(code?.a).toBe(git(ws.path, 'rev-parse', 'HEAD'));
     expect(code?.a).not.toBe(ws.baseSha);
-    const resumed = await call('command', 'session.resume', { sessionId });
-    expect(resumed).toMatchObject({ ok: true });
     expect(await waitState(call, sessionId, ['failed', 'succeeded'])).toBe('succeeded');
   }, 90_000);
 });
