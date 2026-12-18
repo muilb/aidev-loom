@@ -14,6 +14,11 @@ afterEach(() => {
 const A = path.resolve('D:/repos/web-shop');
 const B = path.resolve('D:/repos/api');
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** `.aidev/project.yaml` theo repo + ref; không khai → commit có nhưng không có file. */
 function fakeConfig() {
   const docs = new Map<string, { sha: string; data: unknown }>();
@@ -24,7 +29,7 @@ function fakeConfig() {
     read: async () => null,
     lastCommit: async () => null,
     async readDoc(root, ref, file): Promise<ConfigDoc | null> {
-      const d = docs.get(`${root}|${ref}|${file}`);
+      const d = docs.get(`${root}|${keyOf(ref)}|${file}`);
       return d ? { sha: d.sha, present: true, data: d.data } : { sha: 'f'.repeat(40), present: false };
     },
   };

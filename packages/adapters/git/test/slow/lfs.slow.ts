@@ -33,10 +33,10 @@ describe.runIf(win && lfsVersion !== '')('git lfs push khi core.hooksPath rỗng
     write(wt, { 'art/thiết kế.psd': 'NỘI-DUNG-THẬT-123' });
     const sha = (await ws.commitAll({ worktree: wt, message: 'psd' })).sha ?? '';
     expect(await git.out(wt, ['cat-file', '-p', `${sha}:art/thiết kế.psd`])).toMatch(/^version https:\/\/git-lfs/);
-    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch: 'aidev/s6/lfs', lfs: true });
+    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch: 'aidev/s6/1-lfs', user: 's6', lfs: true });
     expect(lfsObjects(remote)).toBe(1);
     const clone = path.join(root, 'clone');
-    await git.run(root, ['clone', '-q', '-b', 'aidev/s6/lfs', remote, clone]);
+    await git.run(root, ['clone', '-q', '-b', 'aidev/s6/1-lfs', remote, clone]);
     expect(fs.readFileSync(path.join(clone, 'art', 'thiết kế.psd'), 'utf8')).toBe('NỘI-DUNG-THẬT-123');
   });
 
@@ -49,5 +49,19 @@ describe.runIf(win && lfsVersion !== '')('git lfs push khi core.hooksPath rỗng
     const res = await git.run(wt, ['lfs', 'push', 'origin', sha]);
     expect(res.exitCode).toBe(0);
     expect(lfsObjects(remote)).toBe(0);
+  });
+
+  it('R5 khôi phục: ref đã nằm trên remote mà thiếu object LFS → pushChecked đẩy theo --object-id', async () => {
+    const { git, ws } = kit;
+    const { root, remote, wt } = await lfsRepo();
+    write(wt, { 'c.psd': 'C-THẬT' });
+    const sha = (await ws.commitAll({ worktree: wt, message: 'c' })).sha ?? '';
+    await git.run(wt, ['push', '-q', '--no-verify', 'origin', `${sha}:refs/heads/aidev/s6/2-khoi-phuc`]);
+    expect(lfsObjects(remote)).toBe(0);
+    await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch: 'aidev/s6/2-khoi-phuc', user: 's6', lfs: true });
+    expect(lfsObjects(remote)).toBe(1);
+    const clone = path.join(root, 'clone khôi phục');
+    await git.run(root, ['clone', '-q', '-b', 'aidev/s6/2-khoi-phuc', remote, clone]);
+    expect(fs.readFileSync(path.join(clone, 'c.psd'), 'utf8')).toBe('C-THẬT');
   });
 });

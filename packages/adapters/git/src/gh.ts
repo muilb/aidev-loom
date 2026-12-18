@@ -3,11 +3,14 @@
 import type { ProcessResult, ProcessRunner } from '@aidev/contracts';
 import { LOCAL_TIMEOUT_MS } from './git.ts';
 
+/** Biến xác thực của `gh` (mặc định của `passEnv`). */
+export const GH_AUTH_ENV: readonly string[] = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GH_HOST', 'GH_CONFIG_DIR'];
+
 export interface GhClientOptions {
   runner: ProcessRunner;
   /** Đường dẫn tuyệt đối của `gh` (resolve một lần, không lấy từ cwd). */
   ghPath: string;
-  /** Biến env thêm ngoài allowlist (vd `GH_TOKEN`, `GH_CONFIG_DIR`). */
+  /** Biến env thêm ngoài allowlist; mặc định {@link GH_AUTH_ENV}. */
   passEnv?: readonly string[];
 }
 
@@ -25,7 +28,7 @@ export function createGhClient(o: GhClientOptions): GhClient {
         cwd,
         timeoutMs: opts.timeoutMs ?? LOCAL_TIMEOUT_MS,
         ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
-        passEnv: o.passEnv,
+        passEnv: o.passEnv ?? GH_AUTH_ENV,
       }),
   };
 }
