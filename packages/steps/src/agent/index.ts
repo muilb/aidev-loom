@@ -8,7 +8,7 @@ import { firstMessage, systemAppendFor } from './prompt.ts';
 
 export type AgentStepConfig = AgentStep['with'];
 
-/** Output của lượt (F06 R7). `filesChanged` rỗng ở Phase 1 (chat không ghi). */
+/** Output của lượt (F06 R7). `filesChanged`: file đổi trong worktree (chỉ profile `workspace-write`), còn lại rỗng. */
 export interface AgentStepOutput {
   finalText: string;
   structured?: unknown;
@@ -63,14 +63,35 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema);
   const res = await runTurnWithRetry(ctx, req);
   if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
-  return passed(res, res.structured);
+  return passed(ctx, res, res.structured);
 }
 
-function passed(res: Extract<AgentTurnResult, { ok: true }>, structured: unknown): StepResult<AgentStepOutput> {
-  return {
-    status: 'passed',
-    output: { finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged: [], ...(structured !== undefined ? { structured } : {}) },
+/**
+ * Lượt xong (F06 R7): profile `workspace-write` trên worktree → `filesChanged` = file đổi so với base đã chốt
+ * (`ctx.workspace.changedFiles`, gồm commit trên branch và thay đổi chưa commit); rỗng → `failed: no_changes` (AC-06-09,
+ * để `on_fail.goto` xử lý), output vẫn giữ. Không đọc được worktree → `workspace_error`. Profile khác / không có
+ * worktree → `filesChanged` rỗng.
+ */
+async function passed(
+  ctx: StepContext<AgentStepConfig>, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown,
+): Promise<StepResult<AgentStepOutput>> {
+  const write = ctx.config.profile === 'workspace-write' && ctx.workspace !== undefined;
+  let filesChanged: string[] = [];
+  if (write && ctx.workspace) {
+    try {
+      filesChanged = [...(await ctx.workspace.changedFiles())];
+    } catch (err) {
+      const message = `không đọc được file đổi trong worktree: ${err instanceof Error ? err.message : String(err)}`;
+      return { status: 'failed', reason: 'workspace_error', findings: [], message };
+    }
+  }
+  const output: AgentStepOutput = {
+    finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged, ...(structured !== undefined ? { structured } : {}),
   };
+  if (write && filesChanged.length === 0) {
+    return { status: 'failed', reason: 'no_changes', findings: [], output, message: 'agent không đổi file nào trong worktree' };
+  }
+  return { status: 'passed', output };
 }
 
 /**
@@ -88,7 +109,7 @@ async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRe
       return { status: 'failed', reason, findings: [], message: res.message };
     }
     const check = res.ok ? checkOutput(validator, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
-    if (check.ok && res.ok) return passed(res, check.structured);
+    if (check.ok && res.ok) return passed(ctx, res, check.structured);
     const issues = check.ok ? [] : check.issues;
     if (i >= 1 || ctx.signal.aborted) {
       return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${clipIssues(issues).join('; ')}` };
