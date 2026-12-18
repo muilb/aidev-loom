@@ -9,6 +9,7 @@ import { registerFindingsQuery } from './findings/query.ts';
 
 export { createReviewPort } from './approvals/port.ts';
 export { decideApproval, submitApproval } from './approvals/decide.ts';
+export { EXPIRY_RETRY_MS, EXPIRY_SWEEP_LIMIT, startApprovalExpiry, type ApprovalExpiry, type ExpiryOptions, type ExpiryTimers } from './approvals/expiry.ts';
 export type { ReviewDeps } from './approvals/row.ts';
 export { createFindingsPort, type FindingsDeps } from './findings/port.ts';
 export { fingerprint, normalizeMessage } from './findings/fingerprint.ts';
