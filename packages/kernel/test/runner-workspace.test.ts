@@ -1,9 +1,11 @@
 // T-10-08 (F10 R1, §6; 02 §3.9): base chốt lúc tạo session → `workspace_pin_json` cùng transaction; khi `running` lần đầu
 // tạo worktree từ đúng `baseSha` đã chốt → `workspace_json` + event `workspace_created` cùng transaction; `ctx.workspace`.
 import {
-  ApiFailure, WorkflowSchema, type GitConfigEnforceResult, type GitConfigSnapshot, type SessionDetail, type Workflow, type WorkspacePin,
+  ApiFailure, GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkflowSchema, type GitConfigEnforceResult, type GitConfigSnapshot,
+  type SessionDetail, type Workflow, type WorkspacePin,
 } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { failureOutput } from '../src/runner/git-config-guard.ts';
 import type { StepContext } from '../src/runner/index.ts';
 import type { ProjectGate, ProjectGateRequest, SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
@@ -295,6 +297,33 @@ describe('kernel — chặn agent đổi cấu hình git dùng chung (T-10-08, r
     await c.call('session.resume', { sessionId: s.id });
     await c.settle();
     expect(c.row(s.id).state).toBe('succeeded');
+  });
+
+  it('AC-10-18 (engine): output_json qua GitConfigFailureOutputSchema — kết quả so sai schema không được ghi, bước vẫn dừng git_config_unchecked kèm lý do', async () => {
+    const bad = { changes: [{ ...HOOKS.changes[0], kind: 'file', restored: true }] } as GitConfigEnforceResult;
+    const wt = worktrees({ guard: { enforce: [bad] } });
+    const { h: c } = setup({ wt });
+    const s = await create(c);
+    await c.settle();
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error', resumable: 1 });
+    const [sr] = stepRuns(c, s.id);
+    expect(sr).toMatchObject({ state: 'failed', reason: 'workspace_error' });
+    const out = JSON.parse(sr?.out ?? '{}') as Record<string, unknown>;
+    expect(out.gitConfig).toBeUndefined();
+    expect(GitConfigFailureOutputSchema.parse(out).gitConfigError).toMatchObject({ cause: 'git_config_unchecked' });
+    expect((out.gitConfigError as { message: string }).message).toMatch(/không hợp lệ.*file_not_restored/);
+    expect(failedDetail(c, s.id)).toMatchObject({ cause: 'git_config_unchecked' });
+  });
+
+  it('AC-10-18 (engine): gitConfigError.message cắt về GIT_CONFIG_ERROR_MESSAGE_MAX; output hợp GitConfigFailureOutputSchema', () => {
+    const long = failureOutput({ cause: 'git_config_unchecked', message: 'x'.repeat(GIT_CONFIG_ERROR_MESSAGE_MAX + 50) });
+    expect(long.gitConfigError.message).toHaveLength(GIT_CONFIG_ERROR_MESSAGE_MAX);
+    expect(failureOutput({ cause: 'git_config_unchecked', message: '' }).gitConfigError.message.length).toBeGreaterThan(0);
+    // `changed` mà không có kết quả so → schema từ chối → không ghi `changed` sai.
+    expect(failureOutput({ cause: 'git_config_changed', message: 'đổi' }).gitConfigError.cause).toBe('git_config_unchecked');
+    expect(failureOutput({ cause: 'git_config_changed', message: 'đổi', result: HOOKS })).toEqual({
+      gitConfig: HOOKS, gitConfigError: { cause: 'git_config_changed', message: 'đổi' },
+    });
   });
 
   it('session không có worktree (chat) → không chụp / so cấu hình git', async () => {

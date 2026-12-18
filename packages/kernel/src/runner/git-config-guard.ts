@@ -3,7 +3,10 @@
 // lượt xong (process agent đã dừng) → so và khôi phục config repo trước mọi lệnh git khác của engine. Có thay đổi, hay
 // không chụp / so được (vd hơn 512 khoá nguy hiểm trong một file: fail-closed) → bước `failed: workspace_error`, lý do
 // `git_config_changed` / `git_config_unchecked`, kết quả có cấu trúc ở `step_runs.output_json.gitConfig`.
-import { WorkspaceInfoSchema, type GitConfigEnforceResult, type GitConfigSnapshot, type WorkspaceInfo } from '@aidev/contracts';
+import {
+  GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkspaceInfoSchema, type GitConfigEnforceResult, type GitConfigErrorCause,
+  type GitConfigFailureOutput, type GitConfigSnapshot, type WorkspaceInfo,
+} from '@aidev/contracts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
 import type { SessionWorktreePort } from '../session/runtime.ts';
@@ -13,7 +16,7 @@ import type { AgentGateway } from './step-type.ts';
 
 /** Vì sao bước bị dừng: agent đổi cấu hình git, hoặc không kiểm được (chụp / so lỗi, vượt trần). */
 export interface GitConfigFailure {
-  cause: 'git_config_changed' | 'git_config_unchecked';
+  cause: GitConfigErrorCause;
   message: string;
   /** Kết quả so (khi so được). */
   result?: GitConfigEnforceResult;
@@ -121,8 +124,8 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
 export function settleGitConfigFailure(
   services: KernelServices, emit: Emit, s: { sessionId: string; sr: StepRunRow; loop: boolean; output: unknown; failure: GitConfigFailure },
 ): void {
-  const { failure } = s;
-  const extra = { ...(failure.result ? { gitConfig: failure.result } : {}), gitConfigError: { cause: failure.cause, message: failure.message.slice(0, 4000) } };
+  const extra = failureOutput(s.failure);
+  const cause = extra.gitConfigError.cause;
   if (s.loop) {
     const cur = readStepRun(services.db, s.sr.id)?.outputJson;
     const merged = { ...(cur ? (JSON.parse(cur) as Record<string, unknown>) : {}), ...extra };
@@ -132,6 +135,21 @@ export function settleGitConfigFailure(
     finishStepRun(services, emit, s.sr, 'failed', { reason: 'workspace_error', output: { ...base, ...extra } });
   }
   transitionIn(services, emit, s.sessionId, 'failed', {
-    reason: 'workspace_error', resumable: true, from: ['running'], detail: { stepReason: 'workspace_error', cause: failure.cause },
+    reason: 'workspace_error', resumable: true, from: ['running'], detail: { stepReason: 'workspace_error', cause },
   });
+}
+
+/**
+ * Phần `{gitConfig?, gitConfigError}` ghi vào `output_json`, đã parse bằng `GitConfigFailureOutputSchema` (contracts, #290).
+ * Kết quả so từ port không hợp schema → không ghi kết quả đó; ghi `git_config_unchecked` kèm lý do (vẫn fail-closed).
+ */
+export function failureOutput(failure: GitConfigFailure): GitConfigFailureOutput {
+  const message = (m: string): string => m.slice(0, GIT_CONFIG_ERROR_MESSAGE_MAX) || 'Không rõ lỗi cấu hình git';
+  const parsed = GitConfigFailureOutputSchema.safeParse({
+    ...(failure.result ? { gitConfig: failure.result } : {}),
+    gitConfigError: { cause: failure.cause, message: message(failure.message) },
+  });
+  if (parsed.success) return parsed.data;
+  const issues = parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.') || '(gốc)'}: ${i.message}`).join('; ');
+  return { gitConfigError: { cause: 'git_config_unchecked', message: message(`Kết quả so cấu hình git không hợp lệ, không ghi: ${issues}`) } };
 }
