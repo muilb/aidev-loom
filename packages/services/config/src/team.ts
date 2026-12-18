@@ -8,7 +8,7 @@ import {
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
 import { satisfiesRange, validRange } from './requires.ts';
-import { type ConfigRefInput, configRef } from './trust-commands.ts';
+import { type ConfigRefInput, configRef, remoteRef } from './trust-commands.ts';
 
 export const PROJECT_YAML = '.aidev/project.yaml';
 const SCHEMA_RE = /^aidev\/project@(\d+)$/;
@@ -91,9 +91,9 @@ function requiresOf(team: ProjectYaml | null, local: ProjectYaml | null, appVers
   };
 }
 
-/** Ref của bản nhóm: `origin/<base>` khi có remote và branch base; không thì không có bản nhóm. */
+/** Ref của bản nhóm: `refs/remotes/origin/<base>` khi có remote và branch base; không thì không có bản nhóm. Ref đầy đủ: xem `configRef`. */
 export function teamRef(p: ConfigRefInput): string | null {
-  return p.remote !== null && p.baseBranch !== null ? `origin/${p.baseBranch}` : null;
+  return p.remote !== null && p.baseBranch !== null ? remoteRef(p.baseBranch) : null;
 }
 
 /** Đọc và hợp ràng buộc nhóm của một project (bản nhóm + commit cấu hình). Chỉ đọc commit, không đọc working tree. */
@@ -118,7 +118,7 @@ export async function readTeamConstraints(
   // Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: báo lỗi, không coi như rỗng.
   const baseFetched = project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch);
   if (tRef !== null && baseFetched && primaryTeamDoc === null) {
-    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được ${tRef}` });
+    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được origin/${project.baseBranch ?? ''}` });
   }
   // Đổi base sang branch chưa có trên origin (chưa fetch, chỉ có ở local, tên sai) → `origin/<base>` vắng. Bản nhóm biết
   // được gần nhất là `origin/<fetchedBase>`: áp ràng buộc ở đó, không coi như nhóm không cấm gì (review #216). Chưa fetch
@@ -127,7 +127,7 @@ export async function readTeamConstraints(
   let teamDoc = primaryTeamDoc;
   if (tRef !== null && primaryTeamDoc === null && !baseFetched) {
     const fetched = project.fetchedBase ?? null;
-    const fallbacks = [...(fetched !== null && fetched !== project.baseBranch ? [`origin/${fetched}`] : []), 'origin/HEAD'];
+    const fallbacks = [...(fetched !== null && fetched !== project.baseBranch ? [remoteRef(fetched)] : []), remoteRef('HEAD')];
     for (const ref of fallbacks) {
       teamDoc = await git.readDoc(project.path, ref, PROJECT_YAML);
       if (teamDoc !== null) break;
@@ -139,9 +139,10 @@ export async function readTeamConstraints(
   const { restrict, source } = mergeTeamRestrict(team ? teamRestrictFromYaml(team) : {}, local ? teamRestrictFromYaml(local) : {});
   const req = requiresOf(team, local, appVersion);
   const constraints = { requires: req.requires, restrict, source: { ...req.source, ...source }, teamConfigSha: teamDoc?.sha ?? null };
-  // Hai commit khác nhau → so cả `.aidev/` (không chỉ `project.yaml`), cùng cách với workspace của session (F10).
-  const localDiffers = opts.compareLocal !== false && teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha && project.baseBranch !== null
-    ? await git.teamConfigDiffers(project.path, project.baseBranch, localDoc.sha)
+  // Hai commit khác nhau → so cả `.aidev/` (không chỉ `project.yaml`), cùng cách với workspace của session (F10). So với
+  // đúng bản nhóm đã áp (cả bản dự phòng `origin/<fetchedBase>` / `origin/HEAD`), không với `origin/<base>` đang vắng.
+  const localDiffers = opts.compareLocal !== false && teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha
+    ? await git.teamConfigDiffers(project.path, teamDoc.sha, localDoc.sha)
     : false;
   return { constraints, problems, localDiffers };
 }

@@ -35,10 +35,10 @@ export interface ConfigGitPort extends ConfigReader {
   /** File `file` (đường dẫn `/` từ gốc repo) ở `ref`; `ref` không có → null. */
   readDoc(root: string, ref: string, file: string): Promise<ConfigDoc | null>;
   /**
-   * `.aidev/` của commit `configSha` khác bản nhóm `origin/<baseBranch>` (so tree hash, 02 §3.9; adapters/git
-   * `compareTeamConfig`). Không có remote / chưa có bản nhóm → false.
+   * `.aidev/` của commit `configSha` khác của commit bản nhóm `teamSha` (so tree hash, 02 §3.9; adapters/git
+   * `aidevDiffers`). Hai sha đầy đủ; `teamSha` là commit bản nhóm thật sự áp (cả bản dự phòng).
    */
-  teamConfigDiffers(root: string, baseBranch: string, configSha: string): Promise<boolean>;
+  teamConfigDiffers(root: string, teamSha: string, configSha: string): Promise<boolean>;
   /** File trong `dir` mà working tree khác commit `sha` (sửa, xoá, mới chưa theo dõi; AC-12-13). Lỗi → null. */
   uncommitted(root: string, sha: string, dir: string): Promise<string[] | null>;
 }

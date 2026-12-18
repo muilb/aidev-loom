@@ -16,21 +16,28 @@ const TEAM = 'a'.repeat(40);
 
 type Doc = Awaited<ReturnType<ConfigGitPort['readDoc']>>;
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** ConfigGitPort giả: `.aidev/project.yaml` theo ref (`origin/main` = bản nhóm, `main` = commit cấu hình khi chưa fetch). */
 function fakeConfig() {
   const docs = new Map<string, Doc | Error>();
+  const reads: string[] = [];
   const reader: ConfigGitPort = {
     read: async (): Promise<ConfigSnapshot | null> => null,
     lastCommit: async () => null,
     teamConfigDiffers: async () => false,
     uncommitted: async () => [],
     async readDoc(_root, ref) {
-      const d = docs.get(ref) ?? null;
+      reads.push(ref);
+      const d = docs.get(keyOf(ref)) ?? null;
       if (d instanceof Error) throw d;
       return d;
     },
   };
-  return { reader, docs };
+  return { reader, docs, reads };
 }
 
 const yaml = (restrict: Record<string, unknown>, schema = 'aidev/project@1'): Doc => ({ sha: TEAM, present: true, data: { schema, restrict } });
@@ -380,5 +387,28 @@ describe('service-project — bước async không ghi đè thay đổi xen gi�
     const err = await a.then(() => null, (e: unknown) => e);
     expect(err).toMatchObject({ error: { code: 'conflict', reason: 'duplicate', details: { projectId: b.project.id } } });
     expect(env.db.prepare('SELECT COUNT(*) AS n FROM projects').get<{ n: number }>()?.n).toBe(1);
+  });
+});
+
+describe('service-project — tên branch base (review #261)', () => {
+  it('project.update: base là biểu thức git (~1, ^, @{…}, .., bắt đầu bằng -) → invalid_input invalid_branch_name, không đọc git, không ghi gì', async () => {
+    const { config, project } = await setup(true);
+    config.docs.set('origin/main', yaml({ decisions: 'deny' }));
+    // Ref `origin/main~1` (commit cha) không có file nhóm: nếu ghép tên vào ref thì không còn ràng buộc → nới được.
+    const loosen = { decisions: { mode: 'on' as const } };
+    const n = env.events.length;
+    for (const baseBranch of ['main~1', 'main~', 'main^', 'main^1', 'main@{1}', '@{-1}', 'main..x', '-x', '--upload-pack=x', 'a b']) {
+      for (const settings of [undefined, loosen]) {
+        config.reads.length = 0;
+        const err = await env.callError('project.update', { projectId: project.id, baseBranch, ...(settings ? { settings } : {}) });
+        expect(err).toMatchObject({ code: 'invalid_input', reason: 'invalid_branch_name', fieldErrors: { baseBranch: 'invalid_branch_name' } });
+        expect(config.reads).toEqual([]);
+      }
+    }
+    expect(env.events).toHaveLength(n);
+    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ baseBranch: 'main', settings: { decisions: { mode: 'off' } } });
+    // Tên hợp lệ vẫn đổi được.
+    await env.call('project.update', { projectId: project.id, baseBranch: 'release/1.2' });
+    expect((await env.call('projects.list', {})).items[0]?.project.baseBranch).toBe('release/1.2');
   });
 });

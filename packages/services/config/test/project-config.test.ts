@@ -6,18 +6,23 @@ const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
 const project = { path: '/r', remote: 'https://example.invalid/r.git', baseBranch: 'main', lastFetchAt: null };
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** Git giả: ref → {sha, file → data}; `files` / `dirty` cho danh sách file và cờ chưa commit. */
 function fakeGit(refs: Record<string, { sha: string; docs: Record<string, unknown> }>, files: string[] = [], dirty: string[] = []): ConfigGitPort {
   return {
     async read(_root, ref) {
-      const r = refs[ref];
+      const r = refs[keyOf(ref)];
       return r ? { configSha: r.sha, files, documents: [] } : null;
     },
     lastCommit: async () => null,
     teamConfigDiffers: async () => false,
     uncommitted: async () => dirty,
     async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
-      const r = refs[ref];
+      const r = refs[keyOf(ref)];
       if (!r) return null;
       return file in r.docs ? { sha: r.sha, present: true, data: r.docs[file] } : { sha: r.sha, present: false };
     },
