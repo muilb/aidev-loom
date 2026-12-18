@@ -103,7 +103,7 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     let team: TeamLock | undefined;
     if (input.settings !== undefined && config) {
       const row = requireActive(store, input.projectId);
-      team = await readTeamLock(config, { ...row, meta: withBaseBranch(row.meta, input.baseBranch) });
+      team = await readTeamLock(config, { ...row, meta: withBaseBranch(row.meta, input.baseBranch) }, row.meta.baseBranch);
     }
     return { project: updateProject(router.services, store, input, team) };
   });

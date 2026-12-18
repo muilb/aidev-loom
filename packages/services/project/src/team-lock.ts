@@ -17,12 +17,23 @@ export interface TeamLock {
 /** Ràng buộc chặt nhất mà `project.update` kiểm được: dùng khi không đọc được file nhóm (không nới cái mình không hiểu). */
 const STRICTEST: TeamRestrict = { decisions: 'deny', providers: [], minReadScope: 'worktree', allowUnscopedProviders: false };
 
-/** Đọc ràng buộc ở bản nhóm + commit cấu hình. Lỗi git hay file không đọc được → `unreadable` (02 §3.9b). */
-export async function readTeamLock(config: ConfigGitPort, row: ProjectRow): Promise<TeamLock> {
+/**
+ * Đọc ràng buộc ở bản nhóm + commit cấu hình. Lỗi git hay file không đọc được → `unreadable` (02 §3.9b).
+ * `prevBase`: base hiện tại khi lệnh đổi base. `origin/<base mới>` vắng (branch chưa có trên origin, tên sai) thì
+ * `readTeamConstraints` đã thử `origin/<fetchedBase>`; còn vắng thì thử `origin/<prevBase>` (review #216).
+ */
+export async function readTeamLock(config: ConfigGitPort, row: ProjectRow, prevBase?: string | null): Promise<TeamLock> {
   try {
-    const { constraints, problems } = await readTeamConstraints(config, teamRefOf(row), undefined, { compareLocal: false });
-    const refMissing = problems.length > 0 && problems.every((p) => p.reason === 'team_ref_missing');
-    return { restrict: constraints.restrict, unreadable: problems.length > 0, refMissing };
+    const ref = teamRefOf(row);
+    let { constraints, problems } = await readTeamConstraints(config, ref, undefined, { compareLocal: false });
+    if (constraints.teamConfigSha === null && problems.length === 0 && ref.remote !== null && prevBase && prevBase !== ref.baseBranch) {
+      ({ constraints, problems } = await readTeamConstraints(config, { ...ref, baseBranch: prevBase }, undefined, { compareLocal: false }));
+    }
+    // Đã fetch được base (có bản nhóm trên origin) mà nay không đọc được bản nhóm nào → không biết nhóm cấm gì → không cho
+    // nới. Chưa fetch được lần nào (remote rỗng, mạng lỗi lúc đăng ký) → như trước, không có bản nhóm thì không khoá.
+    const noTeam = ref.remote !== null && ref.baseBranch !== null && (ref.fetchedBase ?? null) !== null && constraints.teamConfigSha === null;
+    const refMissing = (problems.length > 0 || noTeam) && problems.every((p) => p.reason === 'team_ref_missing');
+    return { restrict: constraints.restrict, unreadable: problems.length > 0 || noTeam, refMissing };
   } catch {
     return { restrict: {}, unreadable: true };
   }
@@ -49,7 +60,7 @@ export function assertTeamAllows(before: Lockable, after: Lockable, lock: TeamLo
   const keys = denied.length > 0 ? denied : lock.unreadable ? settingsConflicts(after, STRICTEST).filter(changed) : [];
   if (keys.length === 0) return;
   throw new ApiFailure(
-    apiError('invalid_input', reason === 'team_restricted' ? 'Ràng buộc nhóm không cho đặt giá trị này' : reason === 'team_ref_missing' ? 'Không còn bản nhóm (origin/<base>): fetch lại base' : 'Không đọc được ràng buộc nhóm (.aidev/project.yaml)', {
+    apiError('invalid_input', reason === 'team_restricted' ? 'Ràng buộc nhóm không cho đặt giá trị này' : reason === 'team_ref_missing' ? 'Không đọc được bản nhóm (origin/<base>): đổi base về branch có trên origin hoặc fetch lại base' : 'Không đọc được ràng buộc nhóm (.aidev/project.yaml)', {
       reason,
       fieldErrors: Object.fromEntries(keys.map((k) => [`settings.${k}`, reason])),
     }),
