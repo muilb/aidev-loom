@@ -14,20 +14,26 @@ afterEach(() => {
 const A = path.resolve('D:/repos/web-shop');
 const B = path.resolve('D:/repos/api');
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** `.aidev/project.yaml` theo repo + ref; không khai → commit có nhưng không có file. */
 function fakeConfig() {
   const docs = new Map<string, { sha: string; data: unknown }>();
   const state = { treeDiffers: false };
   const port: ConfigGitPort = {
     teamConfigDiffers: async () => state.treeDiffers,
+    uncommitted: async () => [],
     read: async () => null,
     lastCommit: async () => null,
-    async readDoc(root, ref): Promise<ConfigDoc | null> {
-      const d = docs.get(`${root}|${ref}`);
+    async readDoc(root, ref, file): Promise<ConfigDoc | null> {
+      const d = docs.get(`${root}|${keyOf(ref)}|${file}`);
       return d ? { sha: d.sha, present: true, data: d.data } : { sha: 'f'.repeat(40), present: false };
     },
   };
-  return { port, state, set: (root: string, ref: string, sha: string, data: unknown) => docs.set(`${root}|${ref}`, { sha, data }) };
+  return { port, state, set: (root: string, ref: string, sha: string, data: unknown, file = '.aidev/project.yaml') => docs.set(`${root}|${ref}|${file}`, { sha, data }) };
 }
 
 function setup(appVersion: string | undefined): { repo: FakeRepo; cfg: ReturnType<typeof fakeConfig> } {
@@ -93,5 +99,70 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     repo.add(A, { remote: null, remoteDefaultBranch: null });
     registerProjectHandlers(env.router, { repo });
     expect((await env.call('project.register', { path: A })).project.health.fetchStale).toBe(false);
+  });
+
+  it('có remote mà không có branch base (HEAD rời, remote không báo branch mặc định) → không có gì để fetch, không bật badge mãi', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    repo.add(A, { remoteDefaultBranch: null, headBranch: null });
+    registerProjectHandlers(env.router, { repo });
+    const a = (await env.call('project.register', { path: A })).project;
+    expect(a.health.fetchStale).toBe(false);
+    expect((await env.call('projects.health', { projectId: a.id })).items[0]?.health.fetchStale).toBe(false);
+  });
+
+  it('nhiều project: đọc git song song có giới hạn (≤ 8 cùng lúc), kết quả giữ thứ tự danh sách', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    const roots = Array.from({ length: 20 }, (_, i) => path.resolve(`D:/repos/p${String(i).padStart(2, '0')}`));
+    for (const r of roots) repo.add(r);
+    let inFlight = 0;
+    let peak = 0;
+    const port: ConfigGitPort = {
+      teamConfigDiffers: async () => false,
+      uncommitted: async () => [],
+      read: async () => null,
+      lastCommit: async () => null,
+      async readDoc(): Promise<ConfigDoc | null> {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight--;
+        return null;
+      },
+    };
+    registerProjectHandlers(env.router, { repo, config: port, appVersion: '2.1.0' });
+    const ids: string[] = [];
+    for (const r of roots) ids.push((await env.call('project.register', { path: r })).project.id);
+    peak = 0;
+    const { items } = await env.call('projects.health', {});
+    expect(items.map((i) => i.projectId)).toEqual(ids);
+    // Mỗi project đọc 2 file cùng lúc (bản nhóm + commit cấu hình) → tối đa 8 × 2.
+    expect(peak).toBeGreaterThan(2);
+    expect(peak).toBeLessThanOrEqual(16);
+  });
+});
+
+describe('service-project — nối project.config của service-config (T-12-17)', () => {
+  it('có cổng cấu hình → project.config đọc theo đường dẫn / remote của project; project đã gỡ → not_found', async () => {
+    const { cfg } = setup('2.1.0');
+    const a = (await env.call('project.register', { path: A })).project;
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', restrict: { decisions: 'deny' } });
+    const out = await env.call('project.config', { projectId: a.id });
+    expect(out.teamConstraints).toMatchObject({ restrict: { decisions: 'deny' }, source: { decisions: 'team' } });
+    expect(out.guards).toEqual({ items: [], errors: [] });
+    await env.call('project.remove', { projectId: a.id });
+    await expect(env.call('project.config', { projectId: a.id })).rejects.toMatchObject({ error: { code: 'not_found' } });
+  });
+
+  it('bản nhóm và bản local cùng khai requires nhiều bộ ||: chuỗi range vẫn trong giới hạn 130 của contracts, project.config mở được', async () => {
+    const { repo, cfg } = setup('2.1.0');
+    repo.fetchOk = false;
+    const a = (await env.call('project.register', { path: A })).project;
+    const range = '1.2.3 - 2.3.4 || 3.0.0 - 4.0.0 || 5.0.0 - 6.0.0';
+    cfg.set(A, 'origin/main', 'a'.repeat(40), { schema: 'aidev/project@1', requires: range });
+    cfg.set(A, 'main', 'b'.repeat(40), { schema: 'aidev/project@1', requires: range });
+    const out = await env.call('project.config', { projectId: a.id });
+    expect(out.teamConstraints.requires).toEqual({ range: `${range}; ${range}`, satisfied: true });
   });
 });

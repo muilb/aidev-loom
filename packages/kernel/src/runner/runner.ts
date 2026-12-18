@@ -1,7 +1,7 @@
 // Runner (F04 plan §1, Phase 2 T-06-11): chạy các bước theo snapshot (INV-04); luồng điều khiển (`when`, `on_fail`,
 // gốc template `steps.*`) ở `flow.ts`. Bước `loop: input` (chat): mỗi lượt xong → session `waiting(input)` (nhả slot,
 // F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
-import type { WorkflowStep } from '@aidev/contracts';
+import type { PauseReason, WorkflowStep } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
@@ -30,6 +30,11 @@ export interface RunnerDeps {
 export interface Runner {
   /** Bắt đầu chạy session vừa vào `running` (scheduler gọi). */
   start(sessionId: string): void;
+  /**
+   * Đánh dấu tạm dừng (F03 R1, F16 R18): session chuyển `paused` ở ranh giới bước kế tiếp (bước đang chạy không bị
+   * huỷ). Gọi lại khi đang chờ → giữ lý do mới nhất. `false` nếu session không chạy ở engine này.
+   */
+  pause(sessionId: string, reason: PauseReason): boolean;
   /** Dừng lượt đang chạy của session; `false` nếu session không có lượt nào đang chạy ở engine này. */
   abort(sessionId: string, why: AbortWhy): boolean;
   /** Dừng mọi lượt đang chạy (tắt engine). */
@@ -56,6 +61,13 @@ export function realSleep(ms: number, signal: AbortSignal): Promise<void> {
 interface Active {
   ac: AbortController;
   why: AbortWhy | null;
+  /** Tạm dừng đang chờ ranh giới bước (`session.pause`). */
+  pause: PauseReason | null;
+}
+
+/** Ranh giới bước có lệnh tạm dừng đang chờ: `running → paused` (nhả slot + lease trong `transitionIn`, INV-05). */
+function pauseIn(services: KernelServices, emit: Emit, id: string, reason: PauseReason): void {
+  transitionIn(services, emit, id, 'paused', { actor: 'user', from: ['running'], pauseReason: reason, detail: { cause: 'pause', pauseReason: reason } });
 }
 
 function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active): StepContext {
@@ -81,7 +93,8 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
 }
 
 /** Bước hội thoại: lượt xong / lỗi / bị dừng đều KHÔNG chạy lại lượt đó (F04 R5, R9); step run vẫn mở. */
-function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: StepRunRow, result: StepResult, why: AbortWhy | null): void {
+function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: StepRunRow, result: StepResult, a: Active): void {
+  const why = a.why;
   const cur = chatState(readStepRun(services.db, sr.id));
   const done = result.status === 'passed';
   const stopped = why === 'cancel_turn';
@@ -96,6 +109,8 @@ function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: S
     if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'ask');
     return;
   }
+  // Lượt xong là ranh giới của bước hội thoại: có lệnh tạm dừng → `paused`; Tiếp tục đưa session về `waiting(input)`.
+  if (a.pause) return pauseIn(services, emit, row.id, a.pause);
   transitionIn(services, emit, row.id, 'waiting', { waitingFor: 'input', from: ['running'], ...(stopped ? { detail: { cause: 'cancel_turn' } } : {}) });
 }
 
@@ -137,7 +152,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     return services.events.transact((emit) => {
       if (requireSessionRow(services.db, row.id).state !== 'running') return false;
       if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step, sr, result, type, findings: rt.findings });
-      settleLoop(services, emit, row, sr, result, a.why);
+      settleLoop(services, emit, row, sr, result, a);
       return false;
     });
   } catch (err) {
@@ -162,6 +177,11 @@ async function runSession(d: RunnerDeps, id: string, a: Active): Promise<void> {
       transition(d.services, id, 'succeeded', { from: ['running'] });
       return;
     }
+    const pause = a.pause;
+    if (pause) {
+      d.services.events.transact((emit) => pauseIn(d.services, emit, id, pause));
+      return;
+    }
     if (!(await runStep(d, row, snap, step, a))) return;
   }
 }
@@ -183,7 +203,7 @@ export function createRunner(deps: RunnerDeps): Runner {
   return {
     start(id) {
       if (active.has(id)) return;
-      const a: Active = { ac: new AbortController(), why: null };
+      const a: Active = { ac: new AbortController(), why: null, pause: null };
       active.set(id, a);
       const p = runSession(deps, id, a)
         .catch((err: unknown) => crash(id, a, err))
@@ -192,6 +212,12 @@ export function createRunner(deps: RunnerDeps): Runner {
           inflight.delete(p);
         });
       inflight.add(p);
+    },
+    pause(id, reason) {
+      const a = active.get(id);
+      if (!a) return false;
+      if (a.why === null) a.pause = reason; // đang huỷ / tắt engine: lệnh đó quyết định trạng thái
+      return true;
     },
     abort(id, why) {
       const a = active.get(id);

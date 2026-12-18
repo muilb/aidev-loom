@@ -1,15 +1,17 @@
 // `requires` của `.aidev/project.yaml` (02 §3.9b, F12 R2c; T-12-44): dải semver kiểu npm, viết tay để `service-config`
 // không thêm dependency. Hỗ trợ: so sánh `<`, `<=`, `>`, `>=`, `=`, `^`, `~`, x-range (`2`, `2.1`, `2.x`, `*`), dải gạch
 // nối (`1.2 - 2`), `||`. Cú pháp khác → không hiểu → coi là KHÔNG thoả (02 §3.9b: không âm thầm bỏ ràng buộc).
-// Bản pre-release (`2.1.0-beta`) nhỏ hơn bản phát hành cùng số; khác npm ở chỗ không giới hạn pre-release theo bộ số.
+// Bản pre-release (`2.1.0-beta`) nhỏ hơn bản phát hành cùng số và không thoả cận trên `<` của chính số đó; khác npm ở chỗ
+// không giới hạn pre-release theo bộ số.
 
 type Tuple = [number, number, number];
 interface Ver { t: Tuple; pre: string[] }
 type Op = '<' | '<=' | '>' | '>=' | '=';
 interface Cmp { op: Op; v: Ver }
 
-const FULL = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
-const PARTIAL = /^v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$/;
+// Số không có số 0 đầu (`02` sai, như npm).
+const FULL = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+const PARTIAL = /^v?(0|[1-9]\d*|[xX*])(?:\.(0|[1-9]\d*|[xX*]))?(?:\.(0|[1-9]\d*|[xX*]))?$/;
 
 /** `"2.1.0"`, `"2.1.0-beta.1"` → phiên bản; sai cú pháp → null. */
 export function parseVersion(s: string): Ver | null {
@@ -48,9 +50,14 @@ function partial(s: string): { n: number[]; full: Ver | null } | null {
   const m = PARTIAL.exec(s);
   if (!m) return null;
   const n: number[] = [];
+  let wild = false;
   for (const p of [m[1], m[2], m[3]]) {
-    if (p === undefined || !/^\d+$/.test(p)) break;
-    n.push(Number(p));
+    if (p === undefined) break;
+    const isNum = /^\d+$/.test(p);
+    // Sau `x` / `*` không được có số (`x.1`, `2.x.3`): npm coi là sai cú pháp; nhận thì ràng buộc biến mất không báo.
+    if (wild && isNum) return null;
+    if (isNum) n.push(Number(p));
+    else wild = true;
   }
   return { n, full: null };
 }
@@ -105,6 +112,8 @@ function hyphen(a: string, b: string): Cmp[] | null {
 
 /** Một bộ (các mục cách nhau bởi khoảng trắng, AND) → các so sánh; không hiểu → null. */
 function parseSet(set: string): Cmp[] | null {
+  // Bộ rỗng (`"||"`, `">=2 ||"`, chuỗi trống): npm coi như `*` (mọi bản thoả), ở đây coi là không hiểu (không nới ngầm).
+  if (set.trim() === '') return null;
   const toks = set.replace(/(<=|>=|<|>|=|\^|~)\s+/g, '$1').trim().split(/\s+/).filter((t) => t !== '');
   const out: Cmp[] = [];
   for (let i = 0; i < toks.length; i++) {
@@ -120,6 +129,8 @@ function parseSet(set: string): Cmp[] | null {
 }
 
 function test(ver: Ver, c: Cmp): boolean {
+  // Cận trên `<X` (X không phải pre-release) không nhận pre-release của chính X: `<3` / `^2` / `2.x` từ chối `3.0.0-beta` (như npm).
+  if (c.op === '<' && c.v.pre.length === 0 && ver.pre.length > 0 && ver.t.every((x, i) => x === c.v.t[i])) return false;
   const d = compareVersions(ver, c.v);
   return c.op === '<' ? d < 0 : c.op === '<=' ? d <= 0 : c.op === '>' ? d > 0 : c.op === '>=' ? d >= 0 : d === 0;
 }
