@@ -57,6 +57,15 @@ export function lockfileHash(worktree: string): string {
   return h.digest('hex');
 }
 
+/** Cảnh báo trong log khi check có `setup` mà `cache_dirs` rỗng: `setup` chạy lại mỗi lần (Owner chốt 2026-12-18, #285). */
+export const SETUP_NO_CACHE_DIRS_WARNING =
+  '# cảnh báo: check có setup nhưng cache_dirs rỗng → setup chạy lại mỗi lần (làm sạch cây có thể đã xoá thư mục setup tạo). Khai thư mục setup tạo (vd node_modules) trong cache_dirs để bỏ qua setup khi lockfile không đổi.\n';
+
+/** Mọi `cache_dirs` còn là thư mục trong worktree (worktree xoá rồi tạo lại cùng đường dẫn → thiếu → chạy lại `setup`). */
+function cacheDirsPresent(worktree: string, dirs: readonly string[]): boolean {
+  return dirs.every((d) => fs.statSync(path.join(worktree, d), { throwIfNoEntry: false })?.isDirectory() === true);
+}
+
 type Phase = 'setup' | 'run';
 type Verdict = Pick<CheckRunResult, 'status' | 'reason' | 'flaky'>;
 
@@ -147,7 +156,11 @@ async function lockFor(locks: ExclusiveLocks, req: CheckRunRequest, signal: Abor
 export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
   const now = o.now ?? Date.now;
   const locks = o.locks ?? createExclusiveLocks();
-  /** `worktree \0 setup` → hash lockfile của lần `setup` pass gần nhất. */
+  /**
+   * `worktree \0 setup` → hash lockfile của lần `setup` pass gần nhất. Bỏ qua `setup` chỉ khi có `cache_dirs`, hash không
+   * đổi VÀ mọi `cache_dirs` còn trên đĩa (worktree xoá rồi tạo lại cùng đường dẫn → chạy lại). `cache_dirs` rỗng → làm sạch
+   * cây xoá mọi thứ `setup` tạo nên luôn chạy lại `setup`, kèm cảnh báo trong log (review #184, Owner chốt 2026-12-18).
+   */
   const setupDone = new Map<string, string>();
 
   /** Chạy một lệnh với chính sách chạy lại (exit 2 ≤ 2 lần; exit khác ≤ `retryOnFlaky` lần). */
@@ -176,7 +189,9 @@ export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
     if (def.setup !== undefined) {
       const key = `${worktree}\0${def.setup}`;
       const hash = lockfileHash(worktree);
-      if (setupDone.get(key) === hash) c.log.push(`# setup: bỏ qua (hash lockfile không đổi ${hash.slice(0, 12)})\n`);
+      const kept = c.req.cacheDirs.length > 0;
+      if (!kept) c.log.push(SETUP_NO_CACHE_DIRS_WARNING);
+      if (kept && setupDone.get(key) === hash && cacheDirsPresent(worktree, c.req.cacheDirs)) c.log.push(`# setup: bỏ qua (hash lockfile không đổi ${hash.slice(0, 12)})\n`);
       else {
         const s = await attempt(c, 'setup', def.setup, 0);
         if (s.verdict.status !== 'passed') return s;

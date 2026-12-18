@@ -1,0 +1,155 @@
+// `ctx.checks` thật (T-08-05, F08 R1–R5): `createCheckRunners` của adapters/process (T-08-02) với hook làm sạch cây của
+// adapters/git (T-08-04) ghim vào `gitDir` / sparse của worktree đã lưu (`workspace_json`, T-10-08); cache kết quả pass
+// trong bộ nhớ engine (R5, plan F08 §3); `prepare` đọc `checks.yaml` ở commit cấu hình của session (`baseSha`, 02 §3.9).
+// Thứ tự lớp: `prepare` (ngoài) → kiểm tin cậy (`session-config.ts`, T-08-12) → cache → runner (làm sạch cây, setup, chạy).
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import type { GitWorkspace } from '@aidev/adapter-git';
+import { createCheckRunners, createProcessRunner, lockfileHash, pathKey } from '@aidev/adapter-process';
+import {
+  type CheckRunRequest, type CheckRunResult, type ChecksRunner, type ProcessRunner, type StepGatewayAt, type StepGateways, type WorkspaceInfo,
+  WorkspaceInfoSchema, checkDefs,
+} from '@aidev/contracts';
+import type { KernelServices, SessionWorktreePort } from '@aidev/kernel';
+import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-config';
+import { createProjectStore } from '@aidev/service-project';
+import type { CheckGateway, CheckPrepared } from '@aidev/steps';
+import { unsupportedStepGateways } from './step-gateways.ts';
+
+/** Số kết quả pass giữ lại (LRU theo project + HEAD + định nghĩa check). */
+export const CHECK_CACHE_MAX = 500;
+
+export interface ChecksWiringDeps {
+  services: Pick<KernelServices, 'db'>;
+  aidevHome: string;
+  config: Pick<ConfigGitPort, 'readDoc'>;
+  workspace: Pick<GitWorkspace, 'cleanTree'>;
+  worktrees: Pick<SessionWorktreePort, 'readHead'>;
+  /** Mặc định `createProcessRunner()` (cmd.exe theo ADR-006, Job Object). */
+  processRunner?: ProcessRunner;
+  cacheMax?: number;
+  /** Dòng session (`project_id`, `workspace_json`); mặc định đọc bảng `sessions`. Test thay. */
+  sessionRow?(sessionId: string): { projectId: string | null; ws: string | null } | undefined;
+  /** Thư mục project đang hoạt động; mặc định `service-project`. Test thay. */
+  projectPath?(projectId: string): string | undefined;
+}
+
+export interface ChecksWiring {
+  /** Gateway gốc của step run (`checks` thật), truyền cho `sessionConfigWiring` để bọc kiểm tin cậy. */
+  base(at: StepGatewayAt): StepGateways;
+  /** Gắn `prepare` vào `ctx.checks` đã bọc tin cậy (lớp ngoài cùng). */
+  withPrepare<T extends { stepGateways(at: StepGatewayAt): StepGateways }>(sc: T): T;
+}
+
+interface SessionWs {
+  projectId: string | null;
+  info: WorkspaceInfo | null;
+}
+
+/** Định nghĩa check + `cache_dirs` + `shared_cache` (R5: "cùng định nghĩa check"). */
+function defHash(req: CheckRunRequest): string {
+  const { name, run, setup, timeoutSec, retryOnFlaky } = req.def;
+  const shared = Object.entries(req.sharedCache).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return createHash('sha256').update(JSON.stringify([name, run, setup ?? null, timeoutSec, retryOnFlaky, [...req.cacheDirs], shared])).digest('hex');
+}
+
+/** `workspace_json` đọc được → thông tin worktree; không có / hỏng → null (không chạy check). */
+function sessionWs(row: { projectId: string | null; ws: string | null } | undefined): SessionWs {
+  if (!row?.ws) return { projectId: row?.projectId ?? null, info: null };
+  try {
+    return { projectId: row.projectId, info: WorkspaceInfoSchema.parse(JSON.parse(row.ws)) };
+  } catch {
+    return { projectId: row.projectId, info: null };
+  }
+}
+
+/** `checks.yaml` ở commit cấu hình `baseSha` (02 §3.9) → định nghĩa của các tên trong `with.checks`, đúng thứ tự. */
+async function prepareChecks(config: ChecksWiringDeps['config'], root: string, baseSha: string, names: readonly string[]): Promise<CheckPrepared> {
+  const read = parseChecks(await config.readDoc(root, baseSha, CHECKS_YAML));
+  if (!read.file) return { ok: false, message: `${CHECKS_YAML} ở commit cấu hình ${baseSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
+  const all = new Map(checkDefs(read.file).map((def) => [def.name, def]));
+  const defs = [];
+  for (const n of names) {
+    const def = all.get(n);
+    if (!def) return { ok: false, message: `check_unknown: ${n}` };
+    defs.push(def);
+  }
+  return { ok: true, defs, cacheDirs: read.file.cache_dirs, sharedCache: read.file.shared_cache };
+}
+
+export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
+  const store = createProjectStore(d.services.db as Parameters<typeof createProjectStore>[0]);
+  const projectPath = d.projectPath ?? ((id: string) => store.getActive(id)?.path);
+  const sessionRow =
+    d.sessionRow ??
+    ((id: string) =>
+      d.services.db.prepare('SELECT project_id AS projectId, workspace_json AS ws FROM sessions WHERE id = ?').get<{ projectId: string | null; ws: string | null }>(id));
+  const max = d.cacheMax ?? CHECK_CACHE_MAX;
+  /** Worktree (pathKey) → thông tin đã lưu lúc tạo: hook làm sạch cây ghim `gitDir` / sparse theo đây. */
+  const pins = new Map<string, WorkspaceInfo>();
+  const cleanTree = (r: { worktree: string; keepDirs: readonly string[]; signal?: AbortSignal | undefined }): Promise<void> => {
+    const pin = pins.get(pathKey(r.worktree));
+    // Không có `gitDir` → adapters/git từ chối (không tin file `.git` trong cây).
+    return d.workspace.cleanTree({
+      worktree: r.worktree, keepDirs: r.keepDirs,
+      ...(pin?.gitDir ? { gitDir: pin.gitDir } : {}), ...(pin?.sparse ? { sparse: pin.sparse } : {}), ...(r.signal ? { signal: r.signal } : {}),
+    });
+  };
+  const runners = createCheckRunners({ aidevHome: d.aidevHome, processRunner: d.processRunner ?? createProcessRunner(), cleanTree });
+  /** `project \0 HEAD \0 hash định nghĩa` → kết quả pass + hash lockfile lúc đó (R5). */
+  const cache = new Map<string, { lock: string; result: CheckRunResult }>();
+
+  const readSession = (sessionId: string): SessionWs => sessionWs(sessionRow(sessionId));
+
+  async function run(info: WorkspaceInfo | null, runner: ChecksRunner, req: CheckRunRequest, signal?: AbortSignal): Promise<CheckRunResult> {
+    if (!info) throw new Error('ctx.checks: session không có worktree');
+    if (pathKey(req.worktree) !== pathKey(info.path)) throw new Error('ctx.checks: chỉ chạy check trong worktree của session');
+    const head = info.gitDir ? await d.worktrees.readHead({ path: info.path, gitDir: info.gitDir }) : null;
+    const key = head ? `${req.projectId}\0${head}\0${defHash(req)}` : null;
+    const hit = key ? cache.get(key) : undefined;
+    if (key && hit) {
+      // Cây vẫn phải sạch (R1, INV-07) trước khi dùng lại kết quả; hash lockfile đọc sau khi làm sạch.
+      await cleanTree({ worktree: req.worktree, keepDirs: req.cacheDirs, signal });
+      if (lockfileHash(req.worktree) === hit.lock) {
+        cache.delete(key);
+        cache.set(key, hit);
+        return { ...hit.result, cached: true, durationMs: 0 };
+      }
+    }
+    const r = await runner.run(req, signal);
+    if (key && r.status === 'passed' && !r.cached) {
+      cache.delete(key);
+      cache.set(key, { lock: lockfileHash(req.worktree), result: r });
+      if (cache.size > max) cache.delete(cache.keys().next().value as string);
+    }
+    return r;
+  }
+
+  async function prepare(sessionId: string, names: readonly string[]): Promise<CheckPrepared> {
+    const s = readSession(sessionId);
+    if (!s.info || s.projectId === null) return { ok: false, message: 'Session không có worktree' };
+    const root = projectPath(s.projectId);
+    return root === undefined ? { ok: false, message: 'Không có project của session' } : prepareChecks(d.config, root, s.info.baseSha, names);
+  }
+
+  return {
+    base(at) {
+      const { info } = readSession(at.sessionId);
+      if (info) pins.set(pathKey(info.path), info);
+      const runner = runners.at(path.join(d.aidevHome, 'sessions', at.sessionId, 'artifacts', 'checks'));
+      const checks: ChecksRunner = { run: (req, signal) => run(info, runner, req, signal as AbortSignal | undefined) };
+      return { ...unsupportedStepGateways(at), checks };
+    },
+    withPrepare(sc) {
+      return {
+        ...sc,
+        stepGateways(at: StepGatewayAt): StepGateways {
+          const g = sc.stepGateways(at);
+          const inner = g.checks as ChecksRunner;
+          const checks: CheckGateway = { run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names) };
+          return { ...g, checks };
+        },
+      };
+    },
+  };
+}

@@ -6,7 +6,7 @@ import {
   type CheckDef, type CheckRunRequest, CheckRunResultSchema, type ProcessResult, type ProcessRunner, REDACTED, type ShellRunRequest,
 } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { createCheckRunners, lockfileHash, sharedCacheDir } from '../src/index.ts';
+import { SETUP_NO_CACHE_DIRS_WARNING, createCheckRunners, lockfileHash, sharedCacheDir } from '../src/index.ts';
 import { tempDir } from './helpers.ts';
 
 const FAKE_KEY = ['sk', 'test'.repeat(5)].join('-');
@@ -45,6 +45,9 @@ function setup(script: Record<string, Step[]>) {
   const runners = createCheckRunners({ aidevHome: home, processRunner: fake.runner });
   return { home, worktree, out, fake, runner: runners.at(out), runners };
 }
+
+/** `cache_dirs` cho check có `setup`: có `cache_dirs` thì `setup` mới được bỏ qua theo hash lockfile. */
+const NM = { cacheDirs: ['node_modules'] } as const;
 
 function req(worktree: string, def: Partial<CheckDef> = {}, extra: Partial<CheckRunRequest> = {}): CheckRunRequest {
   return {
@@ -176,36 +179,75 @@ describe('CheckRunner — môi trường, cây sạch, setup', () => {
 
   it('setup bỏ qua khi hash lockfile ở gốc không đổi; lockfile gốc đổi → chạy lại', async () => {
     const t = setup({ 'npm ci': [{}], 'npm test': [{}] });
+    fs.mkdirSync(path.join(t.worktree, 'node_modules'));
     fs.writeFileSync(path.join(t.worktree, 'package-lock.json'), '{"v":1}');
-    const r1 = await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
-    await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    const r1 = await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
+    await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
     expect(t.fake.count('npm ci')).toBe(1);
     expect(fs.readFileSync(r1.outputPath, 'utf8')).toContain('# setup #1: npm ci');
     fs.writeFileSync(path.join(t.worktree, 'package-lock.json'), '{"v":2}');
-    await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
     expect(t.fake.count('npm ci')).toBe(2);
     expect(t.fake.count('npm test')).toBe(3);
   });
 
   it('giới hạn đã biết (Q-F08-1): lockfile ở thư mục con đổi → setup KHÔNG chạy lại', async () => {
     const t = setup({ 'npm ci': [{}], 'npm test': [{}] });
+    fs.mkdirSync(path.join(t.worktree, 'node_modules'));
     fs.mkdirSync(path.join(t.worktree, 'web'));
     fs.writeFileSync(path.join(t.worktree, 'web', 'package-lock.json'), '{"v":1}');
     const before = lockfileHash(t.worktree);
-    await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
     fs.writeFileSync(path.join(t.worktree, 'web', 'package-lock.json'), '{"v":2}');
     expect(lockfileHash(t.worktree)).toBe(before);
-    await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
     expect(t.fake.count('npm ci')).toBe(1);
   });
 
   it('setup fail → kết quả của setup, không chạy run, lần sau chạy lại setup', async () => {
     const t = setup({ 'npm ci': [{ exitCode: 1, stderr: 'E404' }, { exitCode: 0 }], 'npm test': [{}] });
-    const r = await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    const r = await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
     expect(r).toMatchObject({ status: 'failed', exitCode: 1 });
     expect(r.findings[0]?.message).toContain('E404');
     expect(t.fake.count('npm test')).toBe(0);
-    expect((await t.runner.run(req(t.worktree, { setup: 'npm ci' }))).status).toBe('passed');
+    expect((await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM))).status).toBe('passed');
+    expect(t.fake.count('npm ci')).toBe(2);
+  });
+
+  it('review #184 (Owner chốt 2026-12-18): setup mà cache_dirs rỗng → setup chạy lại mọi lần dù lockfile không đổi, log có cảnh báo', async () => {
+    const t = setup({ 'npm ci': [{}], 'npm test': [{}] });
+    fs.writeFileSync(path.join(t.worktree, 'package-lock.json'), '{"v":1}');
+    const r1 = await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    const r2 = await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    expect([r1.status, r2.status]).toEqual(['passed', 'passed']);
+    expect(t.fake.count('npm ci')).toBe(2);
+    expect(t.fake.count('npm test')).toBe(2);
+    expect(fs.readFileSync(r2.outputPath, 'utf8')).toContain(SETUP_NO_CACHE_DIRS_WARNING.trim());
+    // Không có setup → không cảnh báo.
+    expect(fs.readFileSync((await t.runner.run(req(t.worktree))).outputPath, 'utf8')).not.toContain('cache_dirs rỗng');
+  });
+
+  it('khoá bỏ qua setup gồm worktree: worktree khác cùng lockfile + cùng lệnh setup → setup vẫn chạy ở worktree đó', async () => {
+    const t = setup({ 'npm ci': [{}], 'npm test': [{}] });
+    const other = tempDir('check wt2 ');
+    for (const wt of [t.worktree, other]) {
+      fs.mkdirSync(path.join(wt, 'node_modules'));
+      fs.writeFileSync(path.join(wt, 'package-lock.json'), '{"v":1}');
+    }
+    await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
+    await t.runner.run(req(other, { setup: 'npm ci' }, NM));
+    expect(t.fake.calls.filter((c) => c.commandLine === 'npm ci').map((c) => c.cwd)).toEqual([t.worktree, other]);
+    await t.runner.run(req(other, { setup: 'npm ci' }, NM));
+    expect(t.fake.count('npm ci')).toBe(2);
+  });
+
+  it('worktree xoá rồi tạo lại cùng đường dẫn (cache_dirs mất) → setup chạy lại dù hash lockfile không đổi', async () => {
+    const t = setup({ 'npm ci': [{}], 'npm test': [{}] });
+    fs.mkdirSync(path.join(t.worktree, 'node_modules'));
+    fs.writeFileSync(path.join(t.worktree, 'package-lock.json'), '{"v":1}');
+    await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
+    fs.rmSync(path.join(t.worktree, 'node_modules'), { recursive: true });
+    await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
     expect(t.fake.count('npm ci')).toBe(2);
   });
 });
