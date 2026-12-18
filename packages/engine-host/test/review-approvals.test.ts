@@ -110,7 +110,7 @@ async function boot() {
       .get<{ id: string; kind: string; state: string; decision: string | null; comment: string | null; p: string }>(sessionId);
   const events = (sessionId: string, type: string) =>
     db.prepare('SELECT actor, payload_json AS p FROM events WHERE session_id = ? AND type = ? ORDER BY id').all<{ actor: string; p: string }>(sessionId, type)
-      .map((e) => ({ actor: e.actor, ...(JSON.parse(e.p) as Record<string, unknown>) }));
+      .map((e): Record<string, unknown> => ({ actor: e.actor, ...(JSON.parse(e.p) as Record<string, unknown>) }));
   const waitState = (sessionId: string, state: object) =>
     vi.waitFor(async () => expect(await call('query', 'session.get', { sessionId })).toMatchObject({ ok: true, output: state }), { timeout: 10_000, interval: 20 });
   const create = async (workflowId: string) => {
