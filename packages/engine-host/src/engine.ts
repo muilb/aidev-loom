@@ -25,6 +25,7 @@ import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/servi
 import { registerApprovalViewHandlers } from '@aidev/service-views';
 import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import type { PushTimers } from './push.ts';
+import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
 import { rolesPorts } from './roles.ts';
 import { sessionConfigWiring } from './session-config.ts';
@@ -80,7 +81,12 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
   const audit: HandlerRegistrar = (r) => {
-    const jobs = registerAuditHandlers(r, onError ? { onError } : {});
+    // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
+    const home = diagnostics?.home?.root;
+    const anchors = home ? { anchors: anchorFileReader(path.join(home, ANCHORS_FILE)) } : {};
+    // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
+    const exportPorts = { home, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
+    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts });
     deps.onClose?.(() => jobs.close());
   };
   // F15 (T-15-02): khung rỗng; cổng MemoryTreeReader / DB nối ở T-15-03 trở đi.

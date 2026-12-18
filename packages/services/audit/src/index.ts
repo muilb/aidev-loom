@@ -4,21 +4,36 @@
 // (T-13-06), `data.cleanup` (T-13-11) đăng ký job của mình qua `AuditJobs.start`.
 import type { KernelRouter } from '@aidev/kernel';
 import { type AuditJobs, type AuditJobsOptions, createAuditJobs } from './jobs.ts';
+import { type AnchorSource, prepareVerify, runVerify } from './verify.ts';
+import { type ExportPorts, prepareExport, runExport } from './export.ts';
 
 export {
   type AuditJobKind, type AuditJobResult, type AuditJobs, type AuditJobsOptions, createAuditJobs, type JobContext, jobError,
   type JobTimers, PROGRESS_INTERVAL_MS,
 } from './jobs.ts';
+export { type AnchorSource, prepareVerify, runVerify } from './verify.ts';
+export { eventLine, type ExportJob, type ExportPorts, prepareExport, runExport } from './export.ts';
 
 /** Cổng engine-host nối vào service-audit. */
-export type AuditPorts = AuditJobsOptions;
+export interface AuditPorts extends AuditJobsOptions, ExportPorts {
+  /** Neo `logs/audit-anchors.log` (F13 R3, R4); vắng = không neo. */
+  anchors?: AnchorSource;
+}
 
 /**
- * Đăng ký handler của `service-audit` (`audit.cancel`) và dựng bộ chạy job nền đẩy topic `audit`. Trả bộ chạy để
- * engine-host gọi `close()` khi tắt (job dở bị bỏ).
+ * Đăng ký handler của `service-audit` (`audit.cancel`, `audit.verify`, `audit.export`) và dựng bộ chạy job nền đẩy topic
+ * `audit`. Trả bộ chạy để engine-host gọi `close()` khi tắt (job dở bị bỏ).
  */
 export function registerAuditHandlers(router: KernelRouter, ports: AuditPorts = {}): AuditJobs {
   const jobs = createAuditJobs((e) => router.publish('audit', [e]), ports);
   router.handle('audit.cancel', ({ jobId }) => ({ cancelled: jobs.cancel(jobId) }));
+  router.handle('audit.verify', () => {
+    const job = prepareVerify(router.services, ports.anchors);
+    return jobs.start('verify', (ctx) => runVerify(router.services.db, job, ctx));
+  });
+  router.handle('audit.export', (input) => {
+    const job = prepareExport(router.services, input, ports);
+    return jobs.start('export', (ctx) => runExport(router.services, job, ctx, ports));
+  });
   return jobs;
 }
