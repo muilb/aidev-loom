@@ -1,6 +1,7 @@
 // Decision provider giả (01 §3, 02 §17): xác suất theo kịch bản (từng lần gọi) hoặc theo câu hỏi / nhãn.
-// Cùng hành vi contract với decision-jev: kiểm nhãn thuộc tập khai báo (INV-15), thử lại
-// `rate_limited`/`overloaded` tối đa 2 lần, timeout tổng (mặc định 15 s), không có khoá → `auth`.
+// Cùng hành vi contract với decision-jev: kiểm nhãn thuộc tập khai báo (INV-15), thử lại `rate_limited` /
+// `overloaded` / `transient` tối đa 2 lần, timeout tổng gồm thử lại (mặc định 15 s), không có khoá → `auth`,
+// lỗi giữ status + `request-id` + message ≤ 200 ký tự (F14 R8).
 import { DecisionError } from '@aidev/contracts';
 import type {
   AbortSignalLike,
@@ -19,7 +20,7 @@ export type FakeAnswerSpec = { p: number } | { label: string; p: number } | { sc
 
 export type FakeStep =
   | { answers?: Record<string, FakeAnswerSpec>; delayMs?: number; model?: string; usage?: { inputTokens: number; outputTokens: number } }
-  | { error: DecisionErrorCode; message?: string; status?: number; delayMs?: number }
+  | { error: DecisionErrorCode; message?: string; status?: number; requestId?: string; delayMs?: number }
   | { hang: true };
 
 export interface FakeDecisionOptions {
@@ -88,6 +89,21 @@ function wait(ms: number, signal: AbortSignalLike, deadline: number): Promise<'o
   });
 }
 
+/** F14 R8, ADR-010: message lỗi tối đa 200 ký tự. */
+export const MAX_ERROR_MESSAGE = 200;
+
+/**
+ * Lỗi của provider giả: `DecisionError` + `requestId` (F14 R8). Contracts chưa có `DecisionError.requestId` — khai tạm
+ * ở đây, cùng tên thuộc tính mà `errorRequestId` của decision-testkit đọc.
+ */
+export function fakeError(step: Extract<FakeStep, { error: DecisionErrorCode }>): DecisionError & { requestId?: string } {
+  const raw = step.message ?? `fake: ${step.error}`;
+  const message = raw.length > MAX_ERROR_MESSAGE ? `${raw.slice(0, MAX_ERROR_MESSAGE - 1)}…` : raw;
+  const err: DecisionError & { requestId?: string } = new DecisionError(step.error, message, step.status);
+  if (step.requestId !== undefined) err.requestId = step.requestId;
+  return err;
+}
+
 export class FakeDecisionProvider implements DecisionProvider {
   readonly manifest = FAKE_MANIFEST;
   readonly requests: DecisionRequest[] = [];
@@ -98,7 +114,12 @@ export class FakeDecisionProvider implements DecisionProvider {
     this.#o = opts;
   }
 
-  /** Số lần "gọi" (gồm thử lại). */
+  /** Số lần `ask` được gọi (AC-14-05: Decider không gọi lại provider — thử lại nằm trong provider). */
+  get asks(): number {
+    return this.requests.length;
+  }
+
+  /** Số lần "gọi ra ngoài" (gồm thử lại). */
   get calls(): number {
     return this.#cursor;
   }
@@ -121,7 +142,7 @@ export class FakeDecisionProvider implements DecisionProvider {
       if (w === 'aborted') throw signal.reason;
       if (w === 'timeout') throw new DecisionError('timeout', 'fake: hết thời gian');
       if ('error' in step) {
-        const err = new DecisionError(step.error, step.message ?? `fake: ${step.error}`, step.status);
+        const err = fakeError(step);
         if (!err.retryable || attempt >= maxRetries) throw err;
         continue;
       }
