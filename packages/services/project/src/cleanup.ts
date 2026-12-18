@@ -2,26 +2,14 @@
 // `project.deleteRemoteBranches`. Lõi chọn mục theo R9; việc git (gỡ worktree, `ls-remote`, `gh`, push xoá) qua cổng
 // `CleanupPort` do engine-host nối bằng `adapters/git`. Không bao giờ liệt kê / xoá ngoài namespace `aidev/<user>/*`.
 import {
-  type ApiInput, type ApiOutput, CLEANUP_LIMITS, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteResult, WorkspaceInfoSchema,
+  type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteError,
+  type RemoteBranchDeleteResult, WorkspaceInfoSchema,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { projectFail } from './register.ts';
 import type { ProjectRow } from './store.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Khai tạm đến khi contracts PR #303 đồng bộ xuống `int/p2-2a` (sau đó dùng `CLEANUP_DEFAULT_DAYS`,
- * `REMOTE_BRANCH_DELETE_ERRORS` và hai input mới của contracts). Schema input trên int chưa có `olderThanDays` /
- * `expectedShas` nên router chưa chuyển hai trường này tới đây; handler đã đọc sẵn.
- */
-export const CLEANUP_DEFAULT_DAYS = 30;
-export type RemoteBranchDeleteError = 'branch_moved' | 'pr_open' | 'pr_unknown' | 'session_active' | 'too_recent';
-export type RemoteBranchesRequest = ApiInput<'project.remoteBranches'> & { olderThanDays?: number };
-export type DeleteRemoteBranchesRequest = ApiInput<'project.deleteRemoteBranches'> & {
-  expectedShas?: Readonly<Record<string, string>>;
-  olderThanDays?: number;
-};
 
 /** Cổng git của dọn dẹp; engine-host nối bằng `adapters/git` (dùng chung `RepoMutex`, `gh` tuyệt đối). */
 export interface CleanupPort {
@@ -150,7 +138,7 @@ export async function remoteBranches(
   services: Pick<KernelServices, 'db' | 'now'>,
   port: CleanupPort,
   row: ProjectRow,
-  input: RemoteBranchesRequest,
+  input: ApiInput<'project.remoteBranches'>,
 ): Promise<ApiOutput<'project.remoteBranches'>> {
   const user = await requireUser(port, row);
   const remote = await port.listRemoteBranches({ repo: row.path, user });
@@ -170,7 +158,7 @@ export async function deleteRemoteBranches(
   services: Pick<KernelServices, 'db' | 'now'>,
   port: CleanupPort,
   row: ProjectRow,
-  input: DeleteRemoteBranchesRequest,
+  input: ApiInput<'project.deleteRemoteBranches'>,
 ): Promise<ApiOutput<'project.deleteRemoteBranches'>> {
   const user = await requireUser(port, row);
   const outside = input.branches.filter((b) => !isOwnBranch(b, user));
@@ -195,7 +183,7 @@ export async function deleteRemoteBranches(
     else if (c.blocked !== null) failed.push({ branch: b, error: c.blocked });
     else {
       toDelete.push(b);
-      expectedShas[b] = c.sha;
+      expectedShas[b] = expected ?? c.sha;
     }
   }
   if (toDelete.length > 0) {

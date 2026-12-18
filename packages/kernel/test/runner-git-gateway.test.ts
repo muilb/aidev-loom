@@ -58,6 +58,8 @@ function testSteps(seen: Seen): StepType[] {
       seen.base.push((await ctx.git.baseStatus()) as BaseStatus | null);
       return { checkedSha: await ctx.workspace?.head(), results: [{ name: 'lint', status: 'pass' }] };
     }),
+    // Bước `policy` lõi chèn trước `git.pr` (T-08-08): bản giả pass với HEAD hiện tại.
+    step('policy', async (ctx) => ({ checkedSha: await ctx.workspace?.head(), violations: [], overridden: false })),
     step('git.pr', async (ctx) => {
       const out = (await ctx.git.pushAndPr()) as GitPrOutput;
       seen.pr.push(out);
@@ -192,20 +194,14 @@ describe('kernel — ctx.git (T-10-09)', () => {
     ]);
   });
 
-  it('INV-06 (một phần): HEAD đổi sau bước kiểm → không push; chưa có checkedSha → không push', async () => {
-    // Bước check đọc HEAD hai lần (baseStatus, checkedSha); lần đọc trong pushAndPr HEAD đã sang commit khác.
+  it('INV-06 (một phần): HEAD đổi sau bước policy → không push', async () => {
+    // Bước check đọc HEAD hai lần (baseStatus, checkedSha), policy một lần; lần đọc trong pushAndPr HEAD đã sang commit khác.
     let calls = 0;
-    const b = setup([{ id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], { head: () => (++calls > 2 ? '9'.repeat(40) : C1) });
+    const b = setup([{ id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], { head: () => (++calls > 3 ? '9'.repeat(40) : C1) });
     await create(b.h);
     await b.h.settle();
     expect(b.seen.errors[0]).toMatchObject({ code: 'workspace_error', reason: 'head_mismatch' });
     expect(b.git.calls.some((x) => x.op === 'push' || x.op === 'createPr')).toBe(false);
-    b.h.dispose();
-    const d = setup([{ id: 'pr', uses: 'git.pr' }]);
-    await create(d.h);
-    await d.h.settle();
-    expect(d.seen.errors[0]).toMatchObject({ code: 'workspace_error', reason: 'checked_sha_missing' });
-    expect(d.git.calls).toEqual([]);
   });
 
   it('T-10-10 (02 §10.1): bước có defaults.recordHead ghi head_before / head_after của step run; bước khác để null; đọc HEAD lỗi → null, bước vẫn chạy', async () => {

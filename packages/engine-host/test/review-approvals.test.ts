@@ -37,12 +37,13 @@ steps:
       profile: chat
       prompt: "scope={{ steps.ask.output.scope }}"
 `;
+// Bước `test.policy` (không phải `policy`): lõi từ chối `policy` khai tay (02 §3.8 quy tắc 6, T-08-08).
 const POLICY_WORKFLOW = `schema: aidev/workflow@1
 id: policy-flow
 title: Override policy
 steps:
   - id: guard
-    uses: policy
+    uses: test.policy
     with: {}
 `;
 const SHA = 'a'.repeat(40);
@@ -70,7 +71,7 @@ const TEST_STEPS: StepType[] = [
       kind: 'changes', title: c.title, payload: { show: [], headSha: null, baseStatus: null, scopeDrift: null },
     }));
   }),
-  humanStep('policy', (ctx) => Promise.resolve(ctx.human.requestApproval({
+  humanStep('test.policy', (ctx) => Promise.resolve(ctx.human.requestApproval({
     kind: 'policy_override', title: 'Vi phạm policy',
     payload: { checkedSha: SHA, violations: [{ rule: 'protected_paths', file: 'a.ts', detail: 'sửa file cấm', heuristic: false }] },
   }))),
