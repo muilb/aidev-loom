@@ -3,7 +3,8 @@
 // workspace, INV-19; sparse, submodule, LFS). HEAD và file đổi so với `baseSha` (commit + chưa commit) đọc bằng git ghim
 // vào `gitDir` lấy lúc tạo (`pinGit`). Engine dừng sau khi tạo worktree mà trước khi lõi ghi `workspace_json` → lần chạy
 // lại nhận lại worktree đã có khi kiểm kỹ khớp (`adoptSessionWorktree`). Chụp / so cấu hình git quanh lượt agent
-// (`captureConfig` / `enforceConfig` của workspace, contracts `PinnedGitWorkspacePort`).
+// (`captureConfig` / `enforceConfig` của workspace, contracts `PinnedGitWorkspacePort`); lượt của nhiều session cùng repo
+// chồng nhau dùng chung ảnh chụp gốc theo repo (T-10-18, `git-config-repo.ts`).
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
@@ -12,6 +13,7 @@ import {
   type GitClient, type GitWorkspace, adoptSessionWorktree, createSessionWorktree, pinGit, sessionSlug, uncommittedFiles,
 } from '@aidev/adapter-git';
 import type { SessionWorktreePort } from '@aidev/kernel';
+import { repoConfigCoordinator } from './git-config-repo.ts';
 
 export interface WorktreePortDeps {
   git: GitClient;
@@ -27,6 +29,11 @@ export interface WorktreePortDeps {
 const pinned = (git: GitClient, r: { path: string; gitDir: string }): GitClient => pinGit(git, r.path, r.gitDir, path.dirname(path.dirname(r.gitDir)));
 
 export function sessionWorktreePort(d: WorktreePortDeps): SessionWorktreePort {
+  // Lượt agent của nhiều session cùng repo chồng nhau: ảnh chụp gốc dùng chung, khoá theo repo (T-10-18).
+  const config = repoConfigCoordinator({
+    capture: (r) => d.workspace.captureConfig({ worktree: r.path, gitDir: r.gitDir }),
+    enforce: (r) => d.workspace.enforceConfig({ snapshot: r.snapshot, gitDir: r.gitDir }),
+  });
   return {
     async create({ repo, sessionId, seq, title, workflowId, pin, signal }) {
       const sparse = pin.sparse ? { sparse: pin.sparse } : {};
@@ -52,8 +59,8 @@ export function sessionWorktreePort(d: WorktreePortDeps): SessionWorktreePort {
       if (files === null) throw new Error(`không đọc được thay đổi của worktree ${r.path}`);
       return worktreeFileStates(files, r.path);
     },
-    captureConfig: (r) => d.workspace.captureConfig({ worktree: r.path, gitDir: r.gitDir }),
-    enforceConfig: (r) => d.workspace.enforceConfig({ snapshot: r.snapshot, gitDir: r.gitDir }),
+    captureConfig: (r) => config.capture(r),
+    enforceConfig: (r) => config.enforce(r),
   };
 }
 
