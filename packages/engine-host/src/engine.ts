@@ -23,6 +23,7 @@ import { gitConfigReader } from './config.ts';
 import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
+import { checksWiring } from './checks.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
@@ -191,7 +192,10 @@ export function startEngine(opts: EngineOptions): Engine {
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome }) : undefined;
     const projectGate = config ? createProjectGate(services, { config, appVersion, workspace }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
-    const sessionConfig = config ? sessionConfigWiring(services, config, appVersion) : undefined;
+    // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
+    const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees }) : undefined;
+    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
+    const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionConfig, ...ports });
     attachRuntime(services, runtime);
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);
