@@ -18,8 +18,10 @@ import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/ser
 import { registerMemoryHandlers } from '@aidev/service-memory';
 import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
 import { createReviewPort, registerReviewHandlers } from '@aidev/service-review';
+import { type ExpiryTimers, startApprovalExpiry } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
+import { registerApprovalViewHandlers } from '@aidev/service-views';
 import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import type { PushTimers } from './push.ts';
 import { gitConfigReader } from './config.ts';
@@ -92,6 +94,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, registerAgentsHandlers, diag,
     tree, catalog, registerReviewHandlers,
+    // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report`
+    // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
+    registerApprovalViewHandlers,
     memory,
     audit,
   ];
@@ -146,6 +151,8 @@ export interface EngineOptions {
   review?: ReviewPort;
   now?: () => number;
   timers?: PushTimers;
+  /** Hẹn giờ hết hạn approval (T-09-04); vắng = `setTimeout` thật. Test truyền đồng hồ giả. */
+  expiryTimers?: ExpiryTimers;
   onError?: (err: unknown) => void;
 }
 
@@ -229,6 +236,10 @@ export function startEngine(opts: EngineOptions): Engine {
     if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };
     const review = runtime.review;
     if (sessions && review) services.approvals = { snapshot: () => ({ type: 'approvals', pending: review.pending() }) };
+    // Hết hạn approval (F09 R6, T-09-04): bật SAU `recover()` (chạy trong vòng register ở trên), quét ngay bản ghi quá hạn
+    // trong lúc engine tắt rồi hẹn giờ theo `expiresAt`; đóng engine thì bỏ hẹn giờ.
+    const expiry = sessions ? startApprovalExpiry(services, { onError, ...(opts.expiryTimers ? { timers: opts.expiryTimers } : {}) }) : undefined;
+    expiry?.sweep();
     bus.subscribe((evs) => forwardSessionEvents(host.router, evs));
     let closed = false;
     return {
@@ -243,6 +254,7 @@ export function startEngine(opts: EngineOptions): Engine {
         if (closed) return;
         closed = true;
         for (const stop of closers.splice(0)) stop();
+        expiry?.close();
         runtime.close();
         host.close();
         events.close();

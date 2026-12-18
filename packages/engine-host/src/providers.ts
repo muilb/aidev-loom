@@ -2,6 +2,9 @@
 // - `provider-claude` luôn có; đường dẫn `claude.exe` theo ADR-001:
 //   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/claude/claude.exe`;
 //   dev → gói nền tảng `@anthropic-ai/claude-agent-sdk-win32-x64` resolve đi từ `@aidev/provider-claude`.
+// - `provider-codex` (T-06-30) luôn có, chỉ đọc; luôn truyền `codexPathOverride` (ADR-001):
+//   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/codex/x86_64-pc-windows-msvc/bin/codex.exe` (T-06-31 chép vendor);
+//   dev → file chạy native resolve qua `@openai/codex-sdk` (`codexBinary`). Provider tự thêm `codex-path/` vào PATH.
 // - `provider-fake` CHỈ ở bản đóng gói E2E (`__AIDEV_E2E__` define lúc build, README Phase 1 §8 Q6) hoặc khi chạy
 //   từ mã nguồn (headless / test, không qua esbuild), và chỉ khi người gọi bật `e2e`. Bản phát hành define
 //   `__AIDEV_E2E__ = false` → điều kiện gấp thành `false`, esbuild bỏ cả nhánh lẫn `import()` của provider-fake.
@@ -10,12 +13,16 @@ import path from 'node:path';
 import type { AgentEvent, AgentProvider, AgentRunInput } from '@aidev/contracts';
 import { createProviderRegistry, type ProviderRegistry } from '@aidev/kernel';
 import { type ClaudeProviderOptions, createClaudeProvider } from '@aidev/provider-claude';
+import { type CodexProviderOptions, codexBinary, createCodexProvider } from '@aidev/provider-codex';
 
 /** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
 declare const __AIDEV_E2E__: boolean;
 
 /** Đường dẫn tương đối của `claude.exe` trong app (khớp `apps/desktop/build/vendor.ts`). */
 export const CLAUDE_EXE_PACKAGED = ['app.asar.unpacked', 'out', 'vendor', 'claude', 'claude.exe'] as const;
+
+/** Đường dẫn tương đối của `codex.exe` trong app (ADR-001, khớp vendor của T-06-31). */
+export const CODEX_EXE_PACKAGED = ['app.asar.unpacked', 'out', 'vendor', 'codex', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe'] as const;
 
 export interface CreateProvidersOptions {
   /** Bật provider giả. Chỉ có tác dụng ở bản đóng gói E2E hoặc khi chạy từ mã nguồn (headless test). */
@@ -30,6 +37,8 @@ export interface CreateProvidersOptions {
    * process agent luôn qua allowlist 02 §5 (`pickAgentEnv`): `GH_TOKEN`, khoá decision… không bao giờ lọt (AC-06-06).
    */
   claude?: ClaudeProviderOptions;
+  /** Tuỳ chọn thêm cho provider-codex (test tiêm `codex` / `env` / `catalog`); env cũng qua allowlist 02 §5. */
+  codex?: CodexProviderOptions;
   /** Cùng `e2e`: CHỈ đăng ký provider giả (aidev-cli `--fake-agent`, test headless) để chuỗi agent không chọn Claude thật. */
   fakeOnly?: boolean;
 }
@@ -44,6 +53,11 @@ export function claudeExecutable(o: Pick<CreateProvidersOptions, 'resourcesPath'
   } catch {
     return undefined;
   }
+}
+
+/** `codex.exe` theo ADR-001; dev không tìm thấy (nền tảng không có gói native) → `undefined`, SDK tự tìm. */
+export function codexExecutable(o: Pick<CreateProvidersOptions, 'resourcesPath' | 'isPackaged'>): string | undefined {
+  return o.isPackaged ? path.join(o.resourcesPath, ...CODEX_EXE_PACKAGED) : codexBinary();
 }
 
 /** Kịch bản mặc định của provider giả: một lượt trả lời ngắn, usage cộng dồn theo phiên. */
@@ -71,6 +85,8 @@ export async function createProviders(o: CreateProvidersOptions): Promise<Provid
   if (!(fake && o.fakeOnly)) {
     const exe = claudeExecutable(o);
     registry.register(createClaudeProvider({ ...(exe ? { pathToClaudeCodeExecutable: exe } : {}), ...o.claude }));
+    const codexExe = codexExecutable(o);
+    registry.register(createCodexProvider({ ...(codexExe ? { codexPathOverride: codexExe } : {}), ...o.codex }));
   }
   if (fake) registry.register(fake);
   return registry;
