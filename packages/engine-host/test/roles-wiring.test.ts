@@ -88,7 +88,8 @@ describe('engine-host — vai trò tuỳ chỉnh (F12 R6c, T-12-19)', () => {
     await expect(agents?.resolve('security-reviewer', { projectId })).rejects.toMatchObject({
       error: { code: 'validation_failed', reason: 'role_base_changed', details: { roleId: 'security-reviewer', file: ROLES } },
     });
-    expect(await agents?.resolve('docs', { projectId })).toMatchObject({ ok: false });
+    // Vai trò của project resolve theo chuỗi của nó (T-12-20).
+    expect(await agents?.resolve('docs', { projectId })).toMatchObject({ ok: true, ref: { provider: 'fake', model: 'fake-large' } });
 
     // Sửa ở working tree (chưa commit) → chưa có hiệu lực, chỉ gắn cờ.
     fs.writeFileSync(path.join(work, ROLES), ROLES_YAML.replace('base: implementer', 'base: reviewer'));

@@ -113,7 +113,7 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     expect(b.minutes).toBe(60);
   });
 
-  it('Xem trước (workflow.preview qua engine): 7 bước, when của approve-plan, on_fail của test → code', async () => {
+  it('Xem trước (workflow.preview qua engine): 7 bước + policy tự chèn trước pr (T-02-07), when của approve-plan, on_fail của test → code', async () => {
     const providers = createProviderRegistry();
     providers.register(createFakeProvider({ script: echoScript }));
     const errors: unknown[] = [];
@@ -123,11 +123,14 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' } });
     const res = (await engine.dispatch({ apiVersion: 1, id: 'p', kind: 'query', name: 'workflow.preview', input: { id: 'implement' } } as never)) as {
       ok: boolean;
-      output: { steps: { id: string; uses: string; when: string | null; onFail: unknown }[]; budget: { tokens: number; minutes?: number } };
+      output: { steps: { id: string; uses: string; when: string | null; onFail: unknown; skipped: boolean; auto: boolean }[]; budget: { tokens: number; minutes?: number } };
     };
     expect(res.ok).toBe(true);
     const steps = res.output.steps;
-    expect(steps.map((s) => s.id)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'pr']);
+    expect(steps.map((s) => s.id)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr']);
+    // approvePlan mặc định false → approve-plan bị gạch; chỉ bước policy lõi chèn có auto.
+    expect(steps.filter((s) => s.skipped).map((s) => s.id)).toEqual(['approve-plan']);
+    expect(steps.filter((s) => s.auto).map((s) => [s.id, s.uses])).toEqual([['policy', 'policy']]);
     expect(steps.find((s) => s.id === 'approve-plan')?.when).toBe('params.approvePlan');
     expect(steps.find((s) => s.id === 'test')?.onFail).toEqual({ goto: 'code', maxAttempts: 3, feedback: 'findings' });
     expect(steps.find((s) => s.id === 'pr')?.onFail).toBe('stop');
