@@ -16,6 +16,7 @@ export { RATE_LIMIT_CAP_MS, RATE_LIMIT_FIRST_MS, runTurnWithRetry, TRANSIENT_BAC
 export { clipBytes, FEEDBACK_MAX_BYTES, feedbackLines, findingLine, firstMessage, systemAppendFor } from './agent/prompt.ts';
 export { checkStep, runCheckStep } from './check/index.ts';
 export { gitCommitStep, runGitCommitStep } from './git-commit/index.ts';
+export { gitPrStep, runGitPrStep } from './git-pr/index.ts';
 export { policyStep, runPolicyStep, type PolicyCapable, type PolicyPort } from './policy/index.ts';
 export { evaluatePolicy, needsContent, type PolicyDiffEntry } from './policy/rules.ts';
 
@@ -33,6 +34,6 @@ export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   approvalStep as StepType,
   inputStep as StepType,
   gitCommitStep as unknown as StepType,
-  gitPrStep as StepType,
+  gitPrStep as unknown as StepType,
   decideStep as StepType,
 ];
