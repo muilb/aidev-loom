@@ -10,8 +10,9 @@ import { assertOwnBranch, type PushCtx } from './push.ts';
 
 /** Số PR tối đa đọc qua `gh pr list`; chạm trần mà không thấy branch → `unknown` thay vì `none`. */
 export const PR_LIST_LIMIT = 1000;
-/** Số ref mỗi lần `push` xoá (giữ dòng lệnh Windows < 32 K ký tự). */
-const DELETE_PER_CALL = 100;
+/** Tổng độ dài đối số mỗi lần `push` xoá (giữ dòng lệnh Windows < 32 K ký tự). */
+const PUSH_ARGS_MAX_CHARS = 24_000;
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 function assertUser(user: string): void {
   if (!BranchUserSchema.safeParse(user).success) throw new WorkspaceError('namespace_violation', `Namespace không hợp lệ: "${user}" (F10 R1)`);
@@ -108,30 +109,76 @@ export async function listRemoteBranches(
     });
 }
 
+/** Mã lỗi khi branch trên remote không còn ở sha mong đợi (contracts `REMOTE_BRANCH_DELETE_ERRORS`, PR #303). */
+export const BRANCH_MOVED = 'branch_moved';
+
 /**
- * Xoá branch trên `origin` dev đã chọn bằng một lần push (R9). Một branch ngoài `aidev/<user>/` → `namespace_violation`,
- * không xoá gì. Sau khi push, đọc lại remote: branch không còn → `deleted` (kể cả branch đã mất từ trước), còn → `failed`.
+ * Request xoá branch trên remote. `expectedShas` khai tạm ở đây đến khi contracts PR #303 (thêm cùng trường vào
+ * `GitWorkspacePort.deleteRemoteBranches`) đồng bộ xuống `int/p2-2a`; sau đó thay bằng kiểu của contracts.
  */
-export async function deleteRemoteBranches(
-  c: PushCtx,
-  req: { repo: string; user: string; branches: readonly string[]; signal?: AbortSignalLike },
-): Promise<RemoteBranchDeleteResult> {
+export interface DeleteRemoteBranchesRequest {
+  repo: string;
+  user: string;
+  branches: readonly string[];
+  /** Branch → sha lúc liệt kê: chỉ xoá khi remote vẫn ở sha đó (`--force-with-lease`), đã tiến → `branch_moved`. */
+  expectedShas?: Readonly<Record<string, string>>;
+  signal?: AbortSignalLike;
+}
+
+/** Chia đối số push theo độ dài (giữ dòng lệnh Windows < 32 K ký tự). */
+function chunkByLength(groups: readonly string[][]): string[][] {
+  const out: string[][] = [];
+  let cur: string[] = [];
+  let len = 0;
+  for (const g of groups) {
+    const n = g.reduce((s, a) => s + a.length + 3, 0);
+    if (cur.length > 0 && len + n > PUSH_ARGS_MAX_CHARS) {
+      out.push(cur);
+      cur = [];
+      len = 0;
+    }
+    cur.push(...g);
+    len += n;
+  }
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
+
+/**
+ * Xoá branch trên `origin` dev đã chọn (R9). Một branch ngoài `aidev/<user>/` → `namespace_violation`, không xoá gì.
+ * Branch có sha mong đợi xoá bằng `--force-with-lease=refs/heads/<b>:<sha>`: remote đã tiến (hoặc đổi) sau khi liệt kê
+ * → git từ chối (`stale info`), branch vào `failed` với `branch_moved`. Sau khi push, đọc lại remote: branch không còn →
+ * `deleted` (kể cả branch đã mất từ trước), còn → `failed`.
+ */
+export async function deleteRemoteBranches(c: PushCtx, req: DeleteRemoteBranchesRequest): Promise<RemoteBranchDeleteResult> {
   assertUser(req.user);
   for (const b of req.branches) assertOwnBranch(b, req.user);
   const branches = [...new Set(req.branches)];
   if (branches.length === 0) return { deleted: [], failed: [] };
+  const expected = new Map<string, string>();
+  for (const b of branches) {
+    const sha = req.expectedShas?.[b];
+    if (sha === undefined) continue;
+    if (!SHA.test(sha)) throw new WorkspaceError('git_failed', `Sha mong đợi của "${b}" không hợp lệ: ${sha}`);
+    expected.set(b, sha);
+  }
   if (!(await hasOrigin(c.git, req.repo))) throw new WorkspaceError('git_failed', 'Repo không có remote origin');
   const sig = { signal: req.signal, timeoutMs: NETWORK_TIMEOUT_MS };
   for (const b of branches) await c.git.run(req.repo, ['check-ref-format', `refs/heads/${b}`]);
   const rejected = new Map<string, string>();
+  const groups = branches.map((b) => {
+    const sha = expected.get(b);
+    return sha === undefined ? [`:refs/heads/${b}`] : [`--force-with-lease=refs/heads/${b}:${sha}`, `:refs/heads/${b}`];
+  });
   await c.locked(req.repo, req.signal, async () => {
-    for (let i = 0; i < branches.length; i += DELETE_PER_CALL) {
-      const refs = branches.slice(i, i + DELETE_PER_CALL).map((b) => `:refs/heads/${b}`);
+    for (const args of chunkByLength(groups)) {
+      const leases = args.filter((a) => a.startsWith('--'));
+      const refs = args.filter((a) => !a.startsWith('--'));
       // Không `--atomic`: branch xoá được thì xoá; branch lỗi báo ở bước đọc lại.
-      const r = await c.write(req.repo, ['push', '--no-verify', '--porcelain', 'origin', ...refs], { ...sig, okCodes: [0, 1] });
-      // Dòng porcelain `!\t:refs/heads/<b>\t[rejected] (<lý do>)` → lý do của branch đó.
+      const r = await c.write(req.repo, ['push', '--no-verify', '--porcelain', ...leases, 'origin', ...refs], { ...sig, okCodes: [0, 1] });
+      // Dòng porcelain `!\t(delete):refs/heads/<b>\t[rejected] (<lý do>)` (git cũ: không có `(delete)`) → lý do của branch.
       for (const line of r.stdout.split('\n')) {
-        const m = /^!\t:refs\/heads\/(\S+)\t(.*)$/.exec(line.trim());
+        const m = /^!\t(?:\(delete\))?:refs\/heads\/(\S+)\t(.*)$/.exec(line.trim());
         if (m?.[1] !== undefined) rejected.set(m[1], (m[2] ?? '').trim());
       }
     }
@@ -140,8 +187,11 @@ export async function deleteRemoteBranches(
   const onRemote = new Set(left.split('\n').map((l) => l.trim().split(/\s+/)[1] ?? ''));
   const result: RemoteBranchDeleteResult = { deleted: [], failed: [] };
   for (const b of branches) {
-    if (onRemote.has(`refs/heads/${b}`)) result.failed.push({ branch: b, error: rejected.get(b) || 'push_rejected' });
-    else result.deleted.push(b);
+    if (!onRemote.has(`refs/heads/${b}`)) result.deleted.push(b);
+    else {
+      const why = rejected.get(b) ?? '';
+      result.failed.push({ branch: b, error: expected.has(b) && /stale info/i.test(why) ? BRANCH_MOVED : why || 'push_rejected' });
+    }
   }
   return result;
 }
