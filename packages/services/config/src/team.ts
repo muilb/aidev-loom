@@ -103,9 +103,13 @@ export function teamRef(p: ConfigRefInput): string | null {
  * biết được gần nhất là `origin/<fetchedBase>` (review #216); chưa fetch được lần nào hay bản đó cũng vắng → `origin/HEAD`
  * (branch mặc định của remote, clone luôn có): không để base local-only gỡ ràng buộc nhóm (review #252).
  */
-export async function readTeamDoc(git: ConfigGitPort, project: TeamProjectRef, file: string, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
+export function readTeamDoc(git: ConfigGitPort, project: TeamProjectRef, file: string, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
+  // Tên base sai (`main~1`) → ném ngay (đồng bộ), không để một promise bị từ chối mà không ai chờ khi `configRef` cũng ném.
   const tRef = teamRef(project);
-  if (tRef === null) return null;
+  return tRef === null ? Promise.resolve(null) : readTeamDocAt(git, project, tRef, file, problems);
+}
+
+async function readTeamDocAt(git: ConfigGitPort, project: TeamProjectRef, tRef: string, file: string, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
   const primary = await git.readDoc(project.path, tRef, file);
   if (primary !== null) return primary;
   if (project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch)) {

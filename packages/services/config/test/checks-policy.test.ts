@@ -145,6 +145,8 @@ describe('service-config — .aidev/policy.yaml (loại ràng buộc, 02 §8.2, 
     // Đã fetch được base mà origin/<base> không còn → team_ref_missing (cổng chặn), không lặng lẽ bỏ policy nhóm.
     const gone = await readPolicy(fakeGit({ 'origin/HEAD': team, main: localOnly }), { ...project, lastFetchAt: 1 });
     expect(gone.problems).toEqual([{ source: 'team', file: POLICY_YAML, reason: 'team_ref_missing', message: 'Không đọc được origin/main' }]);
+    // Tên base là biểu thức git → ném, không đọc (review #261); không để lại promise bị từ chối mà không ai chờ.
+    await expect(readPolicy(fakeGit({}), { ...project, baseBranch: 'main~1' })).rejects.toThrow('main~1');
   });
 });
 
