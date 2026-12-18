@@ -52,8 +52,11 @@ export function renderConfig(step: WorkflowStep, root: Record<string, unknown>, 
     const [head, id, field] = path.split('.');
     return head === 'steps' && field === 'output' && id !== undefined && agentIds.has(id);
   };
-  const { prompt, ...rest } = step.with;
-  return { ...renderDeep(rest, root), ...(prompt === undefined ? {} : { prompt: renderTemplate(prompt, root, frame) }) };
+  const { prompt, prompt_file: file, ...rest } = step.with;
+  // `prompt_file` → nội dung file trong snapshot, render như `prompt` (02 §3.10, T-06-18); snapshot thiếu file → giữ `prompt_file`.
+  const text = prompt ?? (file === undefined ? undefined : snap.prompts[file]);
+  if (text === undefined) return { ...renderDeep(rest, root), ...(file === undefined ? {} : { prompt_file: file }) };
+  return { ...renderDeep(rest, root), prompt: renderTemplate(text, root, frame) };
 }
 
 /** `when` (02 §3.6); vắng → đúng. Chuỗi không parse được đã bị validate chặn → coi như sai. */
