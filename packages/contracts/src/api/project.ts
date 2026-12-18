@@ -157,9 +157,21 @@ export const ProjectCleanupWorktreesOutputSchema = z.strictObject({
 });
 
 /**
+ * N ngày mặc định của "không PR + session kết thúc > N ngày" (R9) khi `project.remoteBranches` /
+ * `project.deleteRemoteBranches` không gửi `olderThanDays`.
+ */
+export const CLEANUP_DEFAULT_DAYS = 30;
+
+/**
  * `project.remoteBranches` (R9): chỉ `aidev/<user>/*` của chính dev, kèm trạng thái PR (qua `gh`) và session nếu biết.
  * Handler lọc theo `AIDEV_BRANCH_RE`: branch lạ trong namespace (vd `aidev/<user>/wip`) không hiện, không xoá qua app.
+ * Chỉ trả branch được chọn để xoá: PR `merged` / `closed`, hoặc `none` và session đã kết thúc quá `olderThanDays` ngày
+ * (mặc định `CLEANUP_DEFAULT_DAYS`); PR `open` / `unknown` không hiện.
  */
+export const ProjectRemoteBranchesInputSchema = z.strictObject({
+  projectId: IdSchema,
+  olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays).optional(),
+});
 export const RemoteBranchViewSchema = z.strictObject({
   branch: AidevBranchSchema,
   sha: CommitShaSchema,
@@ -178,12 +190,21 @@ export const ProjectRemoteBranchesOutputSchema = z.strictObject({
 
 /**
  * `project.deleteRemoteBranches` (R9): branch ngoài `aidev/<user>/` → `namespace_violation`, không xoá gì. Engine kiểm lại,
- * không tin UI: branch có PR đang mở hoặc thuộc session chưa kết thúc vào `failed`, không xoá.
+ * không tin UI: branch không còn đủ điều kiện R9 (như `project.remoteBranches`) vào `failed` với mã trong
+ * `REMOTE_BRANCH_DELETE_ERRORS`, không xoá. `expectedShas` (branch → `sha` đã hiện cho dev): remote đã ở sha khác →
+ * `branch_moved`, không xoá; adapter xoá bằng `--force-with-lease` nên branch tiến sau lần kiểm cuối cũng không bị xoá.
  */
-export const ProjectDeleteRemoteBranchesInputSchema = z.strictObject({
-  projectId: IdSchema,
-  branches: z.array(AidevBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
-});
+export const ProjectDeleteRemoteBranchesInputSchema = z
+  .strictObject({
+    projectId: IdSchema,
+    branches: z.array(AidevBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
+    expectedShas: z.record(AidevBranchSchema, CommitShaSchema).optional(),
+    olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays).optional(),
+  })
+  .refine((v) => v.expectedShas === undefined || Object.keys(v.expectedShas).every((b) => v.branches.includes(b)), {
+    message: 'expectedShas: khoá phải thuộc branches',
+    path: ['expectedShas'],
+  });
 export const ProjectDeleteRemoteBranchesOutputSchema = z.strictObject({
   deleted: z.array(AidevBranchSchema).max(CLEANUP_LIMITS.maxDeleteBranches),
   failed: z.array(z.strictObject({ branch: AidevBranchSchema, error: z.string().max(2000) })).max(CLEANUP_LIMITS.maxDeleteBranches),
@@ -213,7 +234,7 @@ export const projectQueries = {
   'project.trustInfo': endpoint(ProjectRefSchema, TrustInfoSchema),
   'project.checks': endpoint(ProjectRefSchema, ProjectChecksOutputSchema),
   /** F10 R9: đọc remote qua `ls-remote` và `gh` — chỉ gọi khi mở mục "Dọn branch trên remote". */
-  'project.remoteBranches': endpoint(ProjectRefSchema, ProjectRemoteBranchesOutputSchema),
+  'project.remoteBranches': endpoint(ProjectRemoteBranchesInputSchema, ProjectRemoteBranchesOutputSchema),
   /** Cấu hình `.aidev/` đã hợp với bản nhóm (Q3 của plan F12): tab Ràng buộc nhóm, Bảo mật, Agent. */
   'project.config': endpoint(ProjectRefSchema, ProjectConfigOutputSchema),
 } as const;
