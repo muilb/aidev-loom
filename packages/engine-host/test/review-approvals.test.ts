@@ -1,6 +1,6 @@
 // T-09-03: `service-review` thật nối vào engine (F09): `ReviewPort` tạo / đọc `approvals`, `approval.decide`,
 // `input.submit({approvalId, values})` qua router IPC; session có bước approval / input → `waiting` → quyết định → chạy
-// tiếp tới bước agent (provider-fake). Step `approval` / `input` thật là T-09-06: ở đây bước thử gọi `ctx.human`.
+// tiếp tới bước agent (provider-fake). Step `approval` / `input` thật (T-09-06); `policy` / `decide` là bước thử gọi `ctx.human`.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,6 +30,8 @@ steps:
     uses: approval
     with:
       title: "Duyệt thay đổi"
+      show: [diff, checks]
+      expires_in: 2h
   - id: reply
     uses: agent
     with:
@@ -55,21 +57,11 @@ steps:
     with: {}
 `;
 
-/** Bước thử thay khung `approval` / `input` / `decide` (T-09-06, T-14-08 cài thật): chỉ gọi `ctx.human`. */
+/** Bước thử thay khung `policy` / `decide` (T-08-08, T-14-08 cài thật): chỉ gọi `ctx.human`. `approval` / `input` là bước thật (T-09-06). */
 function humanStep(id: string, run: StepType['run']): StepType {
   return { id, parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 1, resumable: true, writes: false }, run };
 }
 const TEST_STEPS: StepType[] = [
-  humanStep('input', (ctx) => {
-    const c = ctx.config as { question: string; schema: unknown };
-    return Promise.resolve(ctx.human.requestInput({ question: c.question, schema: c.schema }));
-  }),
-  humanStep('approval', (ctx) => {
-    const c = ctx.config as { title: string };
-    return Promise.resolve(ctx.human.requestApproval({
-      kind: 'changes', title: c.title, payload: { show: [], headSha: null, baseStatus: null, scopeDrift: null },
-    }));
-  }),
   humanStep('policy', (ctx) => Promise.resolve(ctx.human.requestApproval({
     kind: 'policy_override', title: 'Vi phạm policy',
     payload: { checkedSha: SHA, violations: [{ rule: 'protected_paths', file: 'a.ts', detail: 'sửa file cấm', heuristic: false }] },
@@ -146,7 +138,12 @@ describe('service-review: approval / input qua engine (T-09-03)', () => {
     await waitState(id, { state: 'waiting', waitingFor: 'approval' });
     const card = approval(id);
     expect(card).toMatchObject({ kind: 'changes', state: 'pending' });
-    expect(JSON.parse(card?.p ?? '{}')).toMatchObject({ kind: 'changes', title: 'Duyệt thay đổi', onChanges: null, expiresAt: null });
+    // Bước `approval` thật (T-09-06): `show` có `diff` → `changes`; session không có worktree → không có head / base / Jev.
+    const cardPayload = JSON.parse(card?.p ?? '{}') as { expiresAt: number };
+    expect(cardPayload).toMatchObject({
+      kind: 'changes', title: 'Duyệt thay đổi', show: ['diff', 'checks'], onChanges: null, headSha: null, baseStatus: null, scopeDrift: null,
+    });
+    expect(cardPayload.expiresAt - engine.services.now()).toBeGreaterThan(2 * 3_600_000 - 60_000);
     // input.submit không trả lời được thẻ duyệt; override chỉ cho policy_override; comment bắt buộc với request_changes.
     expect(await call('command', 'input.submit', { approvalId: card?.id, values: { scope: 'full' } }))
       .toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'not_input_approval' } });

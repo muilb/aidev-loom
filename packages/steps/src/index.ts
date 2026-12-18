@@ -16,6 +16,9 @@ export { RATE_LIMIT_CAP_MS, RATE_LIMIT_FIRST_MS, runTurnWithRetry, TRANSIENT_BAC
 export { firstMessage, systemAppendFor } from './agent/prompt.ts';
 export { checkStep, runCheckStep } from './check/index.ts';
 export { gitCommitStep, runGitCommitStep } from './git-commit/index.ts';
+// F09 (T-09-06): `approval`, `input` đã cài (thay khung rỗng của T-06-09).
+export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
+export { inputStep, runInputStep } from './input/index.ts';
 
 export { PHASE2_SKELETON_OWNERS, skeletonStep, type SkeletonStepId } from './skeleton.ts';
 
@@ -28,8 +31,8 @@ export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   agentStep as unknown as StepType,
   checkStep as unknown as StepType,
   policyStep as StepType,
-  approvalStep as StepType,
-  inputStep as StepType,
+  approvalStep as unknown as StepType,
+  inputStep as unknown as StepType,
   gitCommitStep as unknown as StepType,
   gitPrStep as StepType,
   decideStep as StepType,
