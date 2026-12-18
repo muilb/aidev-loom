@@ -166,3 +166,16 @@ describe('service-project — nối project.config của service-config (T-12-17
     expect(out.teamConstraints.requires).toEqual({ range: `${range}; ${range}`, satisfied: true });
   });
 });
+
+describe('service-project — nối project.checks của service-config (T-08-06)', () => {
+  it('có cổng cấu hình → project.checks đọc checks.yaml ở commit cấu hình của project', async () => {
+    const { cfg } = setup('2.1.0');
+    const a = (await env.call('project.register', { path: A })).project;
+    const file = { schema: 'aidev/checks@1', checks: { lint: { run: 'npm run lint', timeout: 60 } } };
+    for (const ref of ['main', 'origin/main']) cfg.set(A, ref, 'c'.repeat(40), file, '.aidev/checks.yaml');
+    const out = await env.call('project.checks', { projectId: a.id });
+    expect(out).toMatchObject({ configSha: 'c'.repeat(40), problem: null, checks: [{ name: 'lint', run: 'npm run lint', timeoutSec: 60 }] });
+    const missing = await env.call('project.checks', { projectId: (await env.call('project.register', { path: B })).project.id });
+    expect(missing).toMatchObject({ problem: 'missing', checks: [] });
+  });
+});
