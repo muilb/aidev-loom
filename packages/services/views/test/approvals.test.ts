@@ -1,6 +1,7 @@
 // T-09-07: `approvals.pending` (F09 R7, F16 R13) — chỉ bản ghi `pending`, cũ nhất trước (theo ULID = thời điểm tạo),
 // tên session (rỗng → `#seq`), loại / tiêu đề / hết hạn từ payload, cursor, `limit` ≤ 100 (INV-11).
-import { ApiFailure, type ApprovalSummary } from '@aidev/contracts';
+// T-09-13: `approval.get` (F09 R8) — một dòng đủ vẽ thẻ: pending / decided (quyết định + comment + decided_at) / expired.
+import { ApiFailure, type ApprovalSummary, type ApprovalView } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,6 +10,8 @@ import { registerApprovalViewHandlers, ulidTime } from '../src/approvals.ts';
 const P1 = '01JF00000000000000000000P1';
 const S1 = '01JF00000000000000000000S1';
 const S2 = '01JF00000000000000000000S2';
+const R7 = '01JF00000000000000000000R7';
+const R8 = '01JF00000000000000000000R8';
 const T0 = Date.UTC(2026, 11, 18, 9);
 
 let h: Harness | undefined;
@@ -27,7 +30,7 @@ function seed(): Harness {
     x.db.prepare(`INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, params_json, state, created_at, updated_at)
       VALUES (?, ?, ?, 'snap', ?, '{}', 'waiting', 1, 1)`).run(id, seq, project, title);
     x.db.prepare(`INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES (?, ?, 'approve', 1, 1, 'running')`)
-      .run(`R${seq}`, id);
+      .run(`01JF00000000000000000000R${seq}`, id);
   }
   return x;
 }
@@ -41,7 +44,7 @@ const input = (title: string) =>
 function add(x: Harness, at: number, sessionId: string, state: string, payload: { kind: string }, raw?: string): string {
   const id = newId(at);
   x.db.prepare(`INSERT INTO approvals (id, session_id, step_run_id, kind, state, payload_json) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(id, sessionId, sessionId === S1 ? 'R7' : 'R8', payload.kind, state, raw ?? JSON.stringify(payload));
+    .run(id, sessionId, sessionId === S1 ? R7 : R8, payload.kind, state, raw ?? JSON.stringify(payload));
   return id;
 }
 
@@ -98,5 +101,58 @@ describe('approvals.pending (F09 R7, T-09-07)', () => {
     expect(await failure(pending())).toMatchObject({ code: 'internal', reason: 'approval_invalid' });
     x.db.prepare('UPDATE approvals SET kind = ?, payload_json = ? WHERE id = ?').run('changes', '{not json', id);
     expect(await failure(pending())).toMatchObject({ code: 'internal', reason: 'approval_invalid' });
+  });
+});
+
+const get = (approvalId: string) => (h as Harness).call<ApprovalView>('approval.get', { approvalId });
+const decide = (x: Harness, id: string, decision: string | null, comment: string | null, decidedAt: number | null, state = 'decided') =>
+  x.db.prepare('UPDATE approvals SET state = ?, decision = ?, comment = ?, decided_at = ? WHERE id = ?').run(state, decision, comment, decidedAt, id);
+
+describe('approval.get (F09 R8, T-09-13)', () => {
+  it('AC-09-08 (engine: chỉ đọc): pending → tóm tắt + stepRunId + payload, decision null; không đổi bản ghi', async () => {
+    const x = seed();
+    const id = add(x, T0, S1, 'pending', changes('Duyệt thay đổi', T0 + 60_000));
+    const before = x.db.prepare('SELECT * FROM approvals WHERE id = ?').get(id);
+    expect(await get(id)).toEqual({
+      approval: { id, sessionId: S1, sessionTitle: 'Sửa đăng nhập', projectId: P1, kind: 'changes', title: 'Duyệt thay đổi', createdAt: T0, expiresAt: T0 + 60_000 },
+      stepRunId: R7,
+      state: 'pending',
+      payload: changes('Duyệt thay đổi', T0 + 60_000),
+      decision: null,
+    });
+    expect(x.db.prepare('SELECT * FROM approvals WHERE id = ?').get(id)).toEqual(before);
+  });
+
+  it('F09 R8: decided → quyết định / comment / decidedAt nguyên cột (submit: comment là JSON giá trị form); expired → decision null', async () => {
+    const x = seed();
+    const review = add(x, T0, S1, 'pending', changes('Duyệt', null));
+    decide(x, review, 'request_changes', 'Thiếu test', T0 + 5000);
+    expect(await get(review)).toMatchObject({ state: 'decided', decision: { decision: 'request_changes', comment: 'Thiếu test', decidedAt: T0 + 5000 } });
+    const form = add(x, T0 + 1, S2, 'pending', input('Hỏi tên nhánh'));
+    decide(x, form, 'submit', '{"name":"feat/x"}', T0 + 6000);
+    expect(await get(form)).toMatchObject({
+      approval: { sessionTitle: '#8', kind: 'input' }, stepRunId: R8, state: 'decided',
+      payload: { kind: 'input', question: 'Tên nhánh?' },
+      decision: { decision: 'submit', comment: '{"name":"feat/x"}', decidedAt: T0 + 6000 },
+    });
+    const old = add(x, T0 + 2, S1, 'expired', changes('Hết hạn', T0 + 10));
+    expect(await get(old)).toMatchObject({ state: 'expired', decision: null, approval: { expiresAt: T0 + 10 } });
+  });
+
+  it('không có → not_found; decided thiếu decision / decided_at, state lạ, payload lệch kind → internal', async () => {
+    const x = seed();
+    expect(await failure(get(newId(T0)))).toMatchObject({ code: 'not_found', reason: 'approval_not_found' });
+    const id = add(x, T0, S1, 'pending', changes('Duyệt', null));
+    decide(x, id, null, null, T0);
+    expect(await failure(get(id))).toMatchObject({ code: 'internal', reason: 'approval_invalid' });
+    decide(x, id, 'approve', null, null);
+    expect(await failure(get(id))).toMatchObject({ code: 'internal', reason: 'approval_invalid' });
+    decide(x, id, 'bogus', null, T0);
+    expect(await failure(get(id))).toMatchObject({ code: 'internal', reason: 'approval_invalid' });
+    decide(x, id, null, null, null, 'waiting');
+    expect(await failure(get(id))).toMatchObject({ code: 'internal', reason: 'approval_invalid' });
+    decide(x, id, null, null, null, 'pending');
+    x.db.prepare("UPDATE approvals SET kind = 'plan' WHERE id = ?").run(id);
+    expect(await failure(get(id))).toMatchObject({ code: 'internal', reason: 'approval_invalid' });
   });
 });
