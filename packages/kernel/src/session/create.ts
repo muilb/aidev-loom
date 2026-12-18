@@ -85,7 +85,8 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
   const agents = await resolveAgents(rt, workflow, projectId);
 
   const built = await buildSnapshot({
-    scope: { projectId, entry },
+    // Base đã chốt cũng là commit cấu hình (02 §3.9): snapshot đọc ràng buộc / policy ở đúng commit mà cổng đã kiểm.
+    scope: { projectId, entry, ...(pin !== null ? { configAt: pin.baseSha } : {}) },
     agents,
     ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),
     ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),

@@ -4,8 +4,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AbortSignalLike, Workspace } from '@aidev/contracts';
-import { worktreeGitDir } from './clean.ts';
-import { assertFullSha, type GitClient } from './git.ts';
+import { canonicalPath, pathKey } from '@aidev/adapter-process';
+import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
+import { WorkspaceError, assertFullSha, pinGit, type GitClient } from './git.ts';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -121,4 +122,71 @@ export async function createSessionWorktree(git: GitClient, ws: Workspace, req: 
     // giữ null
   }
   return { ...added, sizeBytes, lfs, submodules, gitDir };
+}
+
+export interface AdoptWorktreeRequest {
+  repo: string;
+  aidevHome: string;
+  sessionId: string;
+  /** Tên branch chưa có hậu tố (`aidev/<user>/<seq>-<slug>`); branch nhận lại phải là nó hoặc `<nó>-<n>` (R1). */
+  branchBase: string;
+  startSha: string;
+  sparse?: readonly string[];
+  signal?: AbortSignalLike;
+}
+
+/**
+ * Engine dừng sau khi tạo worktree mà trước khi lõi ghi `workspace_json` (T-10-08): thư mục `<AIDEV_HOME>/worktrees/<id>`
+ * còn, tạo lại sẽ lỗi. Thư mục không có / rỗng → `null` (bên gọi tạo mới). Có → chỉ nhận lại khi kiểm kỹ đều khớp: là
+ * worktree đã đăng ký của `repo`, ở branch `branchBase` (hoặc có hậu tố `-<n>`), HEAD đúng `startSha` (chưa có bước agent
+ * nào chạy), gitdir trỏ ngược đúng thư mục, cây sạch so với HEAD (`cleanTree`, kể cả sparse), submodule đã khởi tạo đủ.
+ * Không khớp → `WorkspaceError` nói rõ lý do và cách gỡ; không tạo trùng, không tự xoá.
+ */
+export async function adoptSessionWorktree(
+  git: GitClient, ws: { cleanTree(req: CleanTreeRequest): Promise<void> }, req: AdoptWorktreeRequest,
+): Promise<(SessionWorktree & { branch: string }) | null> {
+  const target = sessionWorktreePath(req.aidevHome, req.sessionId);
+  assertFullSha(req.startSha, 'startSha');
+  let names: string[];
+  try {
+    names = await fs.readdir(target);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  if (names.length === 0) return null;
+  const refuse = (why: string): WorkspaceError =>
+    new WorkspaceError('git_failed', `Thư mục worktree ${target} đã có (lần chạy trước dừng giữa chừng) nhưng không nhận lại được: ${why}. Gỡ nó (git worktree remove --force) rồi chạy lại.`);
+  const sig = { signal: req.signal };
+  const keys = new Set([pathKey(target), pathKey(canonicalPath(target))]);
+  const out = (await git.run(req.repo, ['worktree', 'list', '--porcelain', '-z'], sig)).stdout;
+  let entry: { path: string; head?: string; branch?: string } | undefined;
+  let cur: { path: string; head?: string; branch?: string } | undefined;
+  for (const f of out.split('\0')) {
+    if (f.startsWith('worktree ')) cur = { path: f.slice('worktree '.length) };
+    else if (cur && f.startsWith('HEAD ')) cur.head = f.slice('HEAD '.length);
+    else if (cur && f.startsWith('branch ')) cur.branch = f.slice('branch '.length);
+    if (cur && keys.has(pathKey(cur.path))) entry = cur;
+  }
+  if (!entry) throw refuse('không phải worktree đã đăng ký của repo');
+  const branch = entry.branch?.startsWith('refs/heads/') ? entry.branch.slice('refs/heads/'.length) : null;
+  const suffix = branch !== null && branch.startsWith(`${req.branchBase}-`) ? branch.slice(req.branchBase.length + 1) : null;
+  if (branch === null || (branch !== req.branchBase && !(suffix !== null && /^[1-9]\d*$/.test(suffix) && Number(suffix) >= 2))) {
+    throw refuse(`branch ${branch ?? '(detached)'} không phải branch của session (${req.branchBase})`);
+  }
+  if (entry.head !== req.startSha) throw refuse(`HEAD ${entry.head ?? '?'} khác base đã chốt ${req.startSha}`);
+  const gitDir = await worktreeGitDir(git, req.repo, target, req.signal);
+  const submodules = await hasSubmodulesAt(git, req.repo, req.startSha);
+  try {
+    await ws.cleanTree({ worktree: target, gitDir, keepDirs: [], ...(req.sparse ? { sparse: req.sparse } : {}), ...sig });
+    if (submodules) {
+      const st = await pinGit(git, target, gitDir, path.dirname(path.dirname(gitDir))).out(target, ['submodule', 'status', '--recursive'], sig);
+      const bad = st.split('\n').filter((l) => l !== '' && !l.startsWith(' '));
+      if (bad.length > 0) throw new Error(`submodule chưa khởi tạo / lệch commit: ${bad.slice(0, 5).join('; ')}`);
+    }
+  } catch (e) {
+    throw refuse(e instanceof Error ? e.message.slice(0, 1000) : String(e));
+  }
+  const lfs = await lfsRequiredAt(git, req.repo, req.startSha);
+  return { path: canonicalPath(target), headSha: req.startSha, durationMs: 0, sizeBytes: null, lfs, submodules, gitDir, branch };
 }

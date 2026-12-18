@@ -6,7 +6,7 @@
 import { ApiFailure, DEFAULT_POLICY, type TrustCommand, apiError } from '@aidev/contracts';
 import type { SnapshotSlot, TeamConstraintsPort } from '@aidev/kernel';
 import { readPolicy } from './checks-policy.ts';
-import { type TeamConfigProblem, type TeamConstraintsDeps, createTeamConstraints } from './team.ts';
+import { type TeamConfigProblem, type TeamConstraintsDeps, type TeamProjectRef, createTeamConstraints } from './team.ts';
 
 export interface SessionConfigDeps extends TeamConstraintsDeps {
   /** Tập lệnh dev đã tin cậy của project (`service-project` lưu); project không có → null. */
@@ -28,11 +28,15 @@ function unreadable(problems: readonly TeamConfigProblem[]): ApiFailure {
   return new ApiFailure(apiError('validation_failed', `File ràng buộc trong .aidev/ không đọc được: ${list}`.slice(0, 4000), unsupported ? { reason: 'requires_unmet' } : {}));
 }
 
+/** Project đọc ở commit cấu hình đã chốt của session (`configAt`, T-10-08); vắng → như ngoài session. */
+const at = <P extends TeamProjectRef | undefined>(p: P, configAt: string | undefined): P => (p === undefined || configAt === undefined ? p : { ...p, configAt });
+
 export function sessionConfigSources(deps: SessionConfigDeps): SessionConfigSources {
-  const service = createTeamConstraints(deps);
   return {
     team: {
-      async constraints(projectId) {
+      async constraints(projectId, configAt) {
+        // Cùng commit mà cổng tạo session đã kiểm (`ProjectGate.prepare` đọc ở `configAt`), không đọc lại ref hiện tại.
+        const service = createTeamConstraints({ ...deps, project: (id) => at(deps.project(id), configAt) });
         const read = await service.teamConstraints(projectId);
         if (!read) throw notFound();
         if (read.problems.length > 0) throw unreadable(read.problems);
@@ -50,7 +54,7 @@ export function sessionConfigSources(deps: SessionConfigDeps): SessionConfigSour
         if (scope.projectId === null) return DEFAULT_POLICY;
         const p = deps.project(scope.projectId);
         if (!p) throw notFound();
-        const read = await readPolicy(deps.git, p);
+        const read = await readPolicy(deps.git, at(p, scope.configAt));
         if (read.problems.length > 0) throw unreadable(read.problems);
         return read.policy;
       },

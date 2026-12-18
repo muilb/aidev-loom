@@ -60,3 +60,56 @@ describe('engine-host sessionWorktreePort (T-10-08, F10 R1)', () => {
     expect(again.branch).toBe('aidev/le-ba-mui/12-them-validate-email-2');
   }, 60_000);
 });
+
+describe('engine-host sessionWorktreePort: cấu hình git và nhận lại worktree (T-10-08)', () => {
+  const setup = () => {
+    const r = repo();
+    const home = tempHome();
+    const g = defaultEngineGit(home, () => {});
+    if (!g?.workspace) throw new Error('không có git');
+    const port = sessionWorktreePort({ git: g.git, workspace: g.workspace, aidevHome: home });
+    const pin: WorkspacePin = { user: 'le-ba-mui', baseSha: r.first, baseBranch: 'main', baseRef: 'main', lfs: false, submodules: false, projectBase: false };
+    const req = { repo: r.dir, sessionId: 'S1', seq: 3, title: 'Sửa lỗi', workflowId: 'implement', pin, signal: new AbortController().signal };
+    return { r, home, port, req };
+  };
+
+  it('AC-10-18: agent giả đổi core.hooksPath trong worktree (git thật) → enforceConfig báo và khôi phục config dùng chung', async () => {
+    const { r, port, req } = setup();
+    const wt = await port.create(req);
+    const snapshot = await port.captureConfig({ path: wt.path, gitDir: wt.gitDir });
+    // Agent: `git config` trong worktree ghi vào `.git/config` dùng chung của repo dev.
+    git(wt.path, 'config', 'core.hooksPath', 'C:/agent-hooks');
+    expect(git(r.dir, 'config', '--get', 'core.hooksPath')).toBe('C:/agent-hooks');
+    const res = await port.enforceConfig({ path: wt.path, gitDir: wt.gitDir, snapshot });
+    expect(res.changes).toEqual([
+      expect.objectContaining({ scope: 'repo', kind: 'added', key: 'core.hookspath', values: ['C:/agent-hooks'], restored: true }),
+    ]);
+    expect(() => git(r.dir, 'config', '--get', 'core.hooksPath')).toThrow();
+    expect(await port.enforceConfig({ path: wt.path, gitDir: wt.gitDir, snapshot })).toEqual({ changes: [] });
+  }, 60_000);
+
+  it('engine dừng sau khi tạo worktree, trước khi ghi workspace_json → tạo lại nhận lại worktree đã có (không tạo branch -2)', async () => {
+    const { r, port, req } = setup();
+    const first = await port.create(req);
+    const again = await port.create(req);
+    expect(again).toMatchObject({ path: first.path, branch: first.branch, headSha: r.first, gitDir: first.gitDir, durationMs: 0 });
+    expect(git(r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/')).toBe(first.branch);
+  }, 60_000);
+
+  it('thư mục worktree có sẵn mà không khớp (HEAD đã đi, không phải worktree của repo) → lỗi rõ, không tạo trùng', async () => {
+    const { r, home, port, req } = setup();
+    const wt = await port.create(req);
+    fs.writeFileSync(path.join(wt.path, 'a.txt'), 'agent\n');
+    git(wt.path, 'commit', '-q', '-am', 'đi tiếp');
+    await expect(port.create(req)).rejects.toThrow(/không nhận lại được: HEAD/);
+    fs.writeFileSync(path.join(wt.path, 'a.txt'), 'x\n');
+    git(wt.path, 'reset', '-q', '--hard', r.first);
+    fs.writeFileSync(path.join(wt.path, 'a.txt'), 'sửa chưa commit\n');
+    await expect(port.create(req)).rejects.toThrow(/không nhận lại được/);
+    const stray = path.join(home, 'worktrees', 'S9');
+    fs.mkdirSync(stray, { recursive: true });
+    fs.writeFileSync(path.join(stray, 'x.txt'), 'x');
+    await expect(port.create({ ...req, sessionId: 'S9' })).rejects.toThrow(/không phải worktree đã đăng ký/);
+    expect(git(r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/')).toBe(wt.branch);
+  }, 60_000);
+});

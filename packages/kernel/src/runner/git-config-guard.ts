@@ -1,0 +1,137 @@
+// Chặn agent đổi cấu hình git dùng chung (T-10-08; contracts `workspace-pin.ts`, review #225, #234, #245): mỗi lượt agent
+// của session có worktree được bọc: chụp khoá cấu hình git nguy hiểm ngay trước lượt (lưu ở `workspace_json.gitConfig`),
+// lượt xong (process agent đã dừng) → so và khôi phục config repo trước mọi lệnh git khác của engine. Có thay đổi, hay
+// không chụp / so được (vd hơn 512 khoá nguy hiểm trong một file: fail-closed) → bước `failed: workspace_error`, lý do
+// `git_config_changed` / `git_config_unchecked`, kết quả có cấu trúc ở `step_runs.output_json.gitConfig`.
+import { WorkspaceInfoSchema, type GitConfigEnforceResult, type GitConfigSnapshot, type WorkspaceInfo } from '@aidev/contracts';
+import type { Emit } from '../events/index.ts';
+import type { KernelServices } from '../services.ts';
+import type { SessionWorktreePort } from '../session/runtime.ts';
+import { transitionIn } from '../session/transition.ts';
+import { finishStepRun, readStepRun, type StepRunRow } from './step-runs.ts';
+import type { AgentGateway } from './step-type.ts';
+
+/** Vì sao bước bị dừng: agent đổi cấu hình git, hoặc không kiểm được (chụp / so lỗi, vượt trần). */
+export interface GitConfigFailure {
+  cause: 'git_config_changed' | 'git_config_unchecked';
+  message: string;
+  /** Kết quả so (khi so được). */
+  result?: GitConfigEnforceResult;
+}
+
+export interface GitConfigGuard {
+  /** Bọc gateway agent của bước: chụp trước mỗi lượt, so sau lượt; có lỗi → lượt trả `ok: false`, `failure()` có giá trị. */
+  wrap(agents: AgentGateway): AgentGateway;
+  /**
+   * Trước bước: còn ảnh chụp chưa so (engine dừng giữa lượt agent, tắt engine) → so lại ngay, trước khi bước chạy bất cứ
+   * lệnh git nào. Trả lỗi nếu có.
+   */
+  pending(): Promise<GitConfigFailure | null>;
+  failure(): GitConfigFailure | null;
+}
+
+const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** Mô tả cho dev (không chứa bí mật: khoá đã che subsection URL, không có giá trị). */
+function describe(r: GitConfigEnforceResult): string {
+  const all = r.changes.every((c) => c.restored);
+  const keys = r.changes.slice(0, 10).map((c) => `${c.scope === 'global' ? '(toàn cục) ' : ''}${c.key || c.file}`).join(', ');
+  const more = r.changes.length > 10 || r.truncated ? ', …' : '';
+  return `Agent đổi cấu hình git trong lúc chạy (${all ? 'đã khôi phục' : 'chưa khôi phục hết, dev cần tự xem'}): ${keys}${more}`;
+}
+
+function readInfo(services: KernelServices, sessionId: string): WorkspaceInfo | null {
+  const row = services.db.prepare('SELECT workspace_json AS ws FROM sessions WHERE id = ?').get<{ ws: string | null }>(sessionId);
+  return row?.ws ? WorkspaceInfoSchema.parse(JSON.parse(row.ws)) : null;
+}
+
+/** Ghi (hoặc gỡ, `null`) ảnh chụp đang chờ so vào `workspace_json.gitConfig`. */
+function storeSnapshot(services: KernelServices, sessionId: string, snap: GitConfigSnapshot | null): void {
+  const info = readInfo(services, sessionId);
+  if (!info) return;
+  const { gitConfig: _old, ...rest } = info;
+  const next = WorkspaceInfoSchema.parse(snap === null ? rest : { ...rest, gitConfig: snap });
+  services.db.prepare('UPDATE sessions SET workspace_json = ? WHERE id = ?').run(JSON.stringify(next), sessionId);
+}
+
+export function createGitConfigGuard(d: { services: KernelServices; port: SessionWorktreePort; sessionId: string; ws: WorkspaceInfo }): GitConfigGuard {
+  const { services, port, sessionId } = d;
+  let failed: GitConfigFailure | null = null;
+  const pinned = (): { path: string; gitDir: string } => {
+    if (d.ws.gitDir === undefined) throw new Error('workspace_json thiếu gitDir: không chụp được cấu hình git');
+    return { path: d.ws.path, gitDir: d.ws.gitDir };
+  };
+
+  /** So với ảnh chụp (không nhận `signal`: lượt bị huỷ vẫn phải khôi phục). Ảnh chụp chỉ gỡ khi so xong. */
+  const enforce = async (snapshot: GitConfigSnapshot): Promise<GitConfigFailure | null> => {
+    let result: GitConfigEnforceResult;
+    try {
+      result = await port.enforceConfig({ ...pinned(), snapshot });
+    } catch (err) {
+      return { cause: 'git_config_unchecked', message: `Không so được cấu hình git sau lượt agent: ${errMessage(err)}` };
+    }
+    // Đã khôi phục những gì khôi phục được; chạy tiếp (resume) = chụp lại (contracts `PinnedGitWorkspacePort`).
+    storeSnapshot(services, sessionId, null);
+    return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describe(result), result };
+  };
+
+  const stop = (agent: Awaited<ReturnType<AgentGateway['run']>>['agent']) => ({
+    ok: false as const, code: 'internal' as const, message: failed?.message ?? '', agent: agent ?? null,
+  });
+
+  return {
+    wrap(agents) {
+      return {
+        noteRateLimited: (agent, waitMs) => agents.noteRateLimited(agent, waitMs),
+        async run(req) {
+          if (failed) return stop(null);
+          let snapshot: GitConfigSnapshot;
+          try {
+            snapshot = await port.captureConfig(pinned());
+          } catch (err) {
+            failed = { cause: 'git_config_unchecked', message: `Không chụp được cấu hình git trước lượt agent: ${errMessage(err)}` };
+            return stop(null);
+          }
+          storeSnapshot(services, sessionId, snapshot);
+          let res: Awaited<ReturnType<AgentGateway['run']>>;
+          try {
+            res = await agents.run(req);
+          } finally {
+            failed = await enforce(snapshot);
+          }
+          return failed ? stop(res.agent) : res;
+        },
+      };
+    },
+    async pending() {
+      const snap = readInfo(services, sessionId)?.gitConfig;
+      if (snap === undefined) return null;
+      failed = await enforce(snap);
+      return failed;
+    },
+    failure: () => failed,
+  };
+}
+
+/**
+ * Bước dừng vì cấu hình git (trong transaction của người gọi): step run `failed: workspace_error`, kết quả so ở
+ * `output_json.gitConfig` (bước hội thoại: thêm vào trạng thái hội thoại, step run vẫn mở), session `failed: workspace_error`
+ * resumable (dev xem rồi chạy tiếp = chụp lại, hoặc huỷ).
+ */
+export function settleGitConfigFailure(
+  services: KernelServices, emit: Emit, s: { sessionId: string; sr: StepRunRow; loop: boolean; output: unknown; failure: GitConfigFailure },
+): void {
+  const { failure } = s;
+  const extra = { ...(failure.result ? { gitConfig: failure.result } : {}), gitConfigError: { cause: failure.cause, message: failure.message.slice(0, 4000) } };
+  if (s.loop) {
+    const cur = readStepRun(services.db, s.sr.id)?.outputJson;
+    const merged = { ...(cur ? (JSON.parse(cur) as Record<string, unknown>) : {}), ...extra };
+    services.db.prepare('UPDATE step_runs SET output_json = ? WHERE id = ?').run(JSON.stringify(merged), s.sr.id);
+  } else {
+    const base = s.output !== null && typeof s.output === 'object' && !Array.isArray(s.output) ? (s.output as Record<string, unknown>) : {};
+    finishStepRun(services, emit, s.sr, 'failed', { reason: 'workspace_error', output: { ...base, ...extra } });
+  }
+  transitionIn(services, emit, s.sessionId, 'failed', {
+    reason: 'workspace_error', resumable: true, from: ['running'], detail: { stepReason: 'workspace_error', cause: failure.cause },
+  });
+}
