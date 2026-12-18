@@ -97,6 +97,8 @@ export interface StepContext<C = unknown> extends StepContextPorts {
   attempt: number;
   iteration: number;
   cause: StepRunCause;
+  /** Ghi chú của `session.resume({note})` (02 §2.5) cho bước agent kế tiếp; message đầu đặt nó trước prompt (F06 R1). */
+  resumeNote?: string;
   /** Bước `loop: input`: lượt thứ mấy của hội thoại và tin nhắn người dùng (lượt 1 = yêu cầu của session). */
   turn: { index: number; input: string | null };
   agents: AgentGateway;

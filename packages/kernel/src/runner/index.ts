@@ -49,8 +49,8 @@ export function registerRunnerHandlers(router: KernelRouter): void {
   router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));
   router.handle('session.cancel', (input) => cancelSession(engine, router.services, input.sessionId));
   router.handle('session.pause', (input) => pauseSession(engine, router.services, rt, input));
-  router.handle('session.resume', (input) => {
-    resumeSession(router.services, input);
+  router.handle('session.resume', async (input) => {
+    await resumeSession(router.services, input, rt.worktrees);
     return { session: engine.detail(input.sessionId) };
   });
   engine.begin();
