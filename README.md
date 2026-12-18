@@ -12,6 +12,7 @@ packages/
   contracts/  kernel/  steps/  engine-host/
   services/   settings  project  agents  workflow-catalog  diagnostics  views   (ADR-013)
               decisions  audit  review  config   (ADR-014)
+              memory   (ADR-013, F15)
   providers/  provider-claude  provider-codex  provider-fake  provider-testkit
               decision-jev  decision-fake  decision-testkit
   adapters/   git  process  isolation  store
