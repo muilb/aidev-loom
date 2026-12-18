@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createProcessRunner } from '@aidev/adapter-process';
-import { RepoMutex, WorkspaceError, createGhClient, createGitWorkspace, type GitClient } from '../src/index.ts';
+import { BRANCH_MOVED, RepoMutex, WorkspaceError, createGhClient, createGitWorkspace, type GitClient } from '../src/index.ts';
 import { fakeGh, initRepo, makeKit, repoWithRemote, tmp, write, type FakeGhConfig } from './helpers.ts';
 
 const reason = async (p: Promise<unknown>): Promise<string> => {
@@ -150,5 +150,43 @@ describe('adapters/git — branch trên remote chỉ trong namespace của dev (
     const lone = path.join(tmp(), 'repo lẻ');
     await initRepo(t.git, lone);
     expect(await reason(ws.deleteRemoteBranches({ repo: lone, user: 'dev', branches: ['aidev/dev/1-a'] }))).toBe('git_failed');
+  }, 120_000);
+});
+
+describe('adapters/git — xoá branch remote theo sha mong đợi (F10 R9, review #250)', () => {
+  it('AC-10-19: branch tiến sau khi liệt kê → không xoá, branch_moved; đúng sha → xoá; không sha → xoá như cũ', async () => {
+    const t = await remoteSetup();
+    const ws = createGitWorkspace({ git: t.git });
+    const listed = new Map((await ws.listRemoteBranches({ repo: t.repo, user: 'dev' })).map((b) => [b.branch, b.sha]));
+    // Có người push thêm lên 2-b sau khi dev xem danh sách.
+    write(t.repo, { 'moi.ts': 'tiến\n' });
+    await t.git.run(t.repo, ['add', '-A']);
+    await t.git.run(t.repo, ['commit', '-q', '-m', 'tiến']);
+    await t.git.run(t.repo, ['push', '-q', 'origin', 'HEAD:refs/heads/aidev/dev/2-b']);
+    const moved = await t.git.out(t.repo, ['rev-parse', 'HEAD']);
+
+    const res = await ws.deleteRemoteBranches({
+      repo: t.repo,
+      user: 'dev',
+      branches: ['aidev/dev/1-a', 'aidev/dev/2-b', 'aidev/dev/3-c', 'aidev/dev/9-mat'],
+      expectedShas: { 'aidev/dev/1-a': listed.get('aidev/dev/1-a') ?? '', 'aidev/dev/2-b': listed.get('aidev/dev/2-b') ?? '', 'aidev/dev/9-mat': t.base },
+    });
+    expect(res).toEqual({ deleted: ['aidev/dev/1-a', 'aidev/dev/3-c', 'aidev/dev/9-mat'], failed: [{ branch: 'aidev/dev/2-b', error: BRANCH_MOVED }] });
+    expect(await t.git.out(t.remote, ['rev-parse', 'refs/heads/aidev/dev/2-b'])).toBe(moved);
+    expect(await t.heads()).not.toContain('aidev/dev/1-a');
+
+    // Sha sai dạng → git_failed, không xoá gì (không đưa chuỗi lạ vào dòng lệnh).
+    const before = await t.heads();
+    for (const sha of ['abc', `${moved}:x`, '--force']) {
+      expect(await reason(ws.deleteRemoteBranches({ repo: t.repo, user: 'dev', branches: ['aidev/dev/2-b'], expectedShas: { 'aidev/dev/2-b': sha } }))).toBe(
+        'git_failed',
+      );
+    }
+    expect(await t.heads()).toEqual(before);
+    // Sha mới đúng → xoá được.
+    expect(await ws.deleteRemoteBranches({ repo: t.repo, user: 'dev', branches: ['aidev/dev/2-b'], expectedShas: { 'aidev/dev/2-b': moved } })).toEqual({
+      deleted: ['aidev/dev/2-b'],
+      failed: [],
+    });
   }, 120_000);
 });
