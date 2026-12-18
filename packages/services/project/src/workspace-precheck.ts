@@ -2,7 +2,7 @@
 // gộp rồi chốt `baseSha` lúc tạo session; base = commit cấu hình, 02 §3.9), `git lfs` khi commit base dùng LFS (R1e).
 // Fetch được base mặc định của project → ghi lại như `project.fetch` để badge và commit cấu hình ngoài session theo kịp,
 // rồi cổng đọc lại tập lệnh (tin cậy lại, F12 R2b) ở đúng commit đã chốt.
-import { ApiFailure, apiError, type SessionBase, type SessionCreateBlockReason, type WorkspacePin } from '@aidev/contracts';
+import { ApiFailure, apiError, type BaseMode, type SessionBase, type SessionCreateBlockReason, type WorkspacePin } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import type { ProjectRow, ProjectStore } from './store.ts';
 
@@ -30,8 +30,8 @@ export interface BaseUnavailable {
 export interface WorkspacePrecheckPort {
   /** Namespace `<user>` (R1): `configured` (F12 R3c) → login `gh` → phần trước `@` của `user.email`; null = không xác định. */
   namespace(req: { repo: string; configured: string | null }): Promise<string | null>;
-  /** Fetch (gộp 60 s) rồi chốt base; `local` hoặc repo không có `origin` → HEAD của branch local (R1). */
-  resolveBase(req: { repo: string; baseBranch: string; mode: 'remote' | 'local' }): Promise<PinnedBase | BaseUnavailable>;
+  /** Fetch (gộp 60 s) rồi chốt base; `local` hoặc repo không có `origin` → HEAD của branch local (R1); fork → commit nguồn (R8). */
+  resolveBase(req: { repo: string; baseBranch: string; mode: BaseMode }): Promise<PinnedBase | BaseUnavailable>;
   /** Commit base có `filter=lfs` trong `.gitattributes` / có `.gitmodules` (R1e). */
   baseFeatures(req: { repo: string; sha: string }): Promise<{ lfs: boolean; submodules: boolean }>;
   /** `git lfs` có trên máy. */
@@ -54,12 +54,14 @@ export async function precheckWorkspace(
   port: WorkspacePrecheckPort,
   row: ProjectRow,
   base: SessionBase | undefined,
+  /** Fork (F10 R8, T-10-12): base = commit nguồn, không fetch. */
+  forkSha?: string,
 ): Promise<{ ok: true; pin: WorkspacePin; row: ProjectRow } | { ok: false; failure: ApiFailure }> {
   const baseBranch = base?.branch ?? row.meta.baseBranch;
   if (baseBranch === null) {
     return { ok: false, failure: block('base_unavailable', 'Project chưa có branch base', { baseBranch: null }) };
   }
-  const mode = base?.kind ?? 'remote';
+  const mode: BaseMode = forkSha !== undefined ? { forkSha } : (base?.kind ?? 'remote');
   const resolved = await port.resolveBase({ repo: row.path, baseBranch, mode });
   if ('error' in resolved) {
     return { ok: false, failure: block('base_unavailable', resolved.message, { baseBranch }) };
