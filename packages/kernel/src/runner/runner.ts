@@ -18,6 +18,8 @@ import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
+import { isAgentStep } from '@aidev/contracts';
+import { clearResumeNote, readResumeNote } from '../session/resume.ts';
 import { createHumanGateway, humanFeedbackOf, resumeHumanWait, settleHumanWait, takeHumanWait } from '../human/gateway.ts';
 import { ensureWorkspace, workspaceHandle } from './workspace.ts';
 
@@ -75,6 +77,12 @@ function pauseIn(services: KernelServices, emit: Emit, id: string, reason: Pause
   transitionIn(services, emit, id, 'paused', { actor: 'user', from: ['running'], pauseReason: reason, detail: { cause: 'pause', pauseReason: reason } });
 }
 
+/** `ctx.resumeNote` (T-06-13): ghi chú resume đang chờ, chỉ cho bước agent. */
+function resumeNoteOf(services: KernelServices, sessionId: string, step: WorkflowStep): { resumeNote?: string } {
+  const note = isAgentStep(step) ? readResumeNote(services.db, sessionId) : null;
+  return note === null ? {} : { resumeNote: note };
+}
+
 function buildContext(
   d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active, ws: WorkspaceInfo | null,
   guard: GitConfigGuard | null,
@@ -96,6 +104,7 @@ function buildContext(
     ...(humanFeedback ? { humanFeedback } : {}),
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
+    ...resumeNoteOf(services, row.id, step),
     ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws) } : {}),
     // `ctx.git` thật cho session có worktree (T-10-09); đứng sau `stepGateways` nên thay bản `unsupported`.
     ...(ws && rt.worktrees && rt.sessionGit
@@ -190,6 +199,8 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   const human = takeHumanWait(services, sr.id);
   await heads?.after();
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
+  // Bước agent đã chạy với ghi chú resume (02 §2.5): ghi chú chỉ cho bước agent kế tiếp, không lặp lại ở bước sau.
+  if (isAgentStep(step)) clearResumeNote(services.db, row.id);
   const gf = guard?.failure();
   if (gf) return settleGuard(d, row, step, sr, result.status === 'waiting' ? undefined : result.output, gf);
   try {
