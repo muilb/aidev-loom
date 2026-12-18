@@ -1,7 +1,8 @@
 // Runtime của kernel do engine-host gắn một lần lúc khởi động (`attachRuntime`, TRƯỚC vòng `register` vì
 // `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký). Kernel chỉ biết interface (01 §3.1).
 // Nối: provider (`createProviders`), project (RepoInspector + `gitIgnored`, chung `git`), workflow built-in (catalog
-// `service-workflow-catalog` trên YAML do engine-host đọc), `resolveAgent` của `service-agents`, `service-settings` (ADR-013).
+// `service-workflow-catalog` trên YAML do engine-host đọc), `resolveAgent` của `service-agents`, `service-settings` (ADR-013),
+// vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkIgnored, createDefaultGit, type GitClient, RepoMutex } from '@aidev/adapter-git';
@@ -9,6 +10,7 @@ import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
 import { type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, stepRegistry } from '@aidev/kernel';
 import { resolveAgent } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
+import { createFindingsPort } from '@aidev/service-review';
 import { createSettingsStore, type SettingsStore } from '@aidev/service-settings';
 import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
@@ -100,6 +102,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: unsupportedStepGateways,
+    findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
     settings: {
       maxParallel: () => settings.get().limits.maxParallel,
       maxPerProject: () => settings.get().limits.maxPerProject,

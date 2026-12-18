@@ -1,15 +1,19 @@
 // Port finding của runner (02 §3.7, §10.3; ADR-014 §2): `service-review` tính chuyển trạng thái finding và trả phần ghi;
 // lõi chạy phần ghi trong transaction kết quả bước (INV-03, INV-18). Engine-host nối (T-06-12); chưa nối → bỏ qua
 // (không tính vòng đời, không có feedback).
-import type { Db, Finding } from '@aidev/contracts';
+import type { Db, Finding, FindingSource } from '@aidev/contracts';
 import type { Emit } from '../events/index.ts';
 import type { StepRunRow } from './step-runs.ts';
 
 /** Phần ghi do dịch vụ đưa vào, lõi chạy trong transaction của mình; `conflict` → rollback (kiểu chung với F09). */
 export type ReviewWrite = (db: Db, emit: Emit) => 'ok' | 'conflict';
 
-/** `partial`: bước không chạy đủ phạm vi (huỷ, lỗi môi trường) → không xét `resolved` (02 §10.3). */
-export type FindingScope = 'full' | 'partial';
+/**
+ * `partial`: bước không chạy đủ phạm vi (huỷ, lỗi môi trường) → không xét `resolved` (02 §10.3).
+ * `{ covered }`: bước chỉ chạy hết các nguồn này (`StepResult.coveredSources`, ví dụ check dừng sớm F08 R2) → chỉ xét
+ * `resolved` cho finding thuộc các nguồn đó.
+ */
+export type FindingScope = 'full' | 'partial' | { readonly covered: readonly FindingSource[] };
 
 export interface FindingsPort {
   /** Chuyển trạng thái finding sau step run (02 §10.3). */

@@ -47,9 +47,9 @@ function record(db: Db, sr: StepRunRow, f: Finding, now: number): string {
 
 /**
  * Finding `open` / `reopened` / `marked_resolved` cùng nguồn (đã từng được chính bước này báo) mà lần chạy này không
- * báo lại → `resolved`. Chỉ gọi khi bước chạy đủ phạm vi.
+ * báo lại → `resolved`. Chỉ gọi khi bước chạy đủ phạm vi; `covered` có → chỉ finding thuộc các nguồn đã chạy hết.
  */
-function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlySet<string>, now: number): void {
+function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlySet<string>, covered: ReadonlySet<string> | null, now: number): void {
   const rows = db.prepare(
     `SELECT DISTINCT f.id AS id, f.source AS source FROM findings f
        JOIN finding_occurrences o ON o.finding_id = f.id JOIN step_runs r ON r.id = o.step_run_id
@@ -57,16 +57,20 @@ function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlySet<string>, now: 
   ).all<{ id: string; source: string }>(sr.sessionId, sr.stepId, ...LIVE);
   const upd = db.prepare("UPDATE findings SET state = 'resolved', resolved_in_run = ?, resolved_by = ?, updated_at = ? WHERE id = ?");
   for (const r of rows) {
-    if (!seen.has(r.id)) upd.run(sr.id, r.source === 'review' ? 'reviewer' : 'check', now, r.id);
+    if (!seen.has(r.id) && (!covered || covered.has(r.source))) upd.run(sr.id, r.source === 'review' ? 'reviewer' : 'check', now, r.id);
   }
 }
 
-/** Phần ghi cho một step run vừa xong (02 §10.3). `partial` (huỷ, lỗi môi trường) → chỉ ghi finding báo ra, không `resolved`. */
+/**
+ * Phần ghi cho một step run vừa xong (02 §10.3). `partial` (huỷ, lỗi môi trường) → chỉ ghi finding báo ra, không
+ * `resolved`; `{ covered }` → chỉ `resolved` finding thuộc nguồn đã chạy hết (F08 R2).
+ */
 export function findingsWrite(sr: StepRunRow, reported: readonly Finding[], scope: FindingScope, now: () => number): ReviewWrite {
   return (db) => {
     const t = now();
     const seen = new Set(reported.map((f) => record(db, sr, f, t)));
-    if (scope === 'full') resolveMissing(db, sr, seen, t);
+    if (scope === 'full') resolveMissing(db, sr, seen, null, t);
+    else if (scope !== 'partial') resolveMissing(db, sr, seen, new Set(scope.covered), t);
     return 'ok';
   };
 }

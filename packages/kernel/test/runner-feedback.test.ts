@@ -94,6 +94,18 @@ describe('runner — feedback từ finding (T-06-12)', () => {
     expect(seen.every((c) => c.feedback === undefined)).toBe(true);
   });
 
+  it('F08 R2: coveredSources của bước đi vào phạm vi applyFindings; bước không chạy đủ vẫn là partial', async () => {
+    const scopes: unknown[] = [];
+    const port: FindingsPort = { ...fakePort([]), applyFindings: (_sr, _f, scope) => (scopes.push(scope), () => 'ok') };
+    const lint: Finding = { ...f, source: 'check:lint' };
+    const results: Record<string, StepResult[]> = {
+      code: [{ status: 'passed', output: {}, coveredSources: ['check:lint', 'check:test'] }, { status: 'passed', output: {} }],
+      review: [{ status: 'failed', reason: 'step_failed', findings: [lint], coveredSources: ['check:lint'] }, { status: 'failed', reason: 'env_error', findings: [], coveredSources: ['check:lint'] }],
+    };
+    await run(loop('none'), results, [], port);
+    expect(scopes).toEqual([{ covered: ['check:lint', 'check:test'] }, { covered: ['check:lint'] }, 'full', 'partial']);
+  });
+
   it('selectFeedback báo conflict → rollback cả kết quả bước và goto, session failed internal_error', async () => {
     const port: FindingsPort = { ...fakePort([]), selectFeedback: () => () => 'conflict' };
     const id = await run(loop('findings'), { review: [{ status: 'failed', reason: 'step_failed', findings: [f] }] }, [], port);
