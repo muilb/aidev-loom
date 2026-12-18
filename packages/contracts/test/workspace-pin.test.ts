@@ -1,12 +1,17 @@
 // Ghim gitdir và ảnh chụp cấu hình git của worktree session (review #225, #232).
 import { describe, expect, it } from 'vitest';
 import {
+  GIT_CONFIG_ERROR_CAUSES,
+  GIT_CONFIG_ERROR_MESSAGE_MAX,
   GIT_CONFIG_SNAPSHOT_LIMITS,
+  GitConfigErrorSchema,
+  GitConfigFailureOutputSchema,
   GitConfigEnforceResultSchema,
   GitConfigSnapshotSchema,
   isSecretGitConfigKey,
   WorkspaceInfoSchema,
   type GitConfigEnforceResult,
+  type GitConfigFailureOutput,
   type GitWorkspacePort,
   type PinnedGitWorkspacePort,
   type WorkspaceErrorReason,
@@ -183,5 +188,44 @@ describe('trần số khoá và kết quả so (`GitConfigEnforceResultSchema`, 
     const c = { file: F, scope: 'repo', kind: 'removed', key: 'filter.x.clean', restored: true };
     expect(GitConfigEnforceResultSchema.safeParse({ changes: Array(GIT_CONFIG_SNAPSHOT_LIMITS.changes).fill(c), truncated: true }).success).toBe(true);
     expect(GitConfigEnforceResultSchema.safeParse({ changes: Array(GIT_CONFIG_SNAPSHOT_LIMITS.changes + 1).fill(c) }).success).toBe(false);
+  });
+});
+
+describe('lỗi cấu hình git trong `step_runs.output_json` (`GitConfigFailureOutputSchema`, T-10-08, F10 R2b)', () => {
+  const F = 'C:\\repo\\.git\\config';
+  const change = { file: F, scope: 'repo', kind: 'added', key: 'core.hookspath', values: ['x'], restored: true };
+  const changed = { gitConfig: { changes: [change] }, gitConfigError: { cause: 'git_config_changed', message: 'Agent đổi cấu hình git: core.hookspath' } };
+  const unchecked = { gitConfigError: { cause: 'git_config_unchecked', message: 'Không chụp được cấu hình git trước lượt agent: 513 khoá' } };
+
+  it('nhận đúng hai dạng lõi ghi (đổi + kết quả so; không kiểm được, không kết quả); khoá khác của output bị bỏ qua', () => {
+    expect([...GIT_CONFIG_ERROR_CAUSES]).toEqual(['git_config_changed', 'git_config_unchecked']);
+    const a = GitConfigFailureOutputSchema.safeParse({ ...changed, summary: 'output một phần của bước' });
+    expect(a.success).toBe(true);
+    const typed: GitConfigFailureOutput | undefined = a.data;
+    expect(typed?.gitConfig?.changes).toHaveLength(1);
+    expect(GitConfigFailureOutputSchema.safeParse(unchecked).success).toBe(true);
+    // Bước hội thoại gộp vào output cũ: còn `gitConfig` của lần dừng trước vẫn nhận.
+    expect(GitConfigFailureOutputSchema.safeParse({ ...unchecked, gitConfig: changed.gitConfig }).success).toBe(true);
+  });
+
+  it('`cause` chỉ nhận giá trị đã biết; `gitConfigError` bắt buộc và không có khoá lạ', () => {
+    expect(GitConfigErrorSchema.safeParse({ cause: 'git_config_other', message: 'x' }).success).toBe(false);
+    expect(GitConfigErrorSchema.safeParse({ cause: 'git_config_unchecked', message: 'x', stack: 'at …' }).success).toBe(false);
+    expect(GitConfigFailureOutputSchema.safeParse({ gitConfig: changed.gitConfig }).success).toBe(false);
+  });
+
+  it(`\`message\` không rỗng, tối đa ${GIT_CONFIG_ERROR_MESSAGE_MAX} ký tự (lõi cắt bằng \`slice\`)`, () => {
+    const msg = (m: string) => GitConfigErrorSchema.safeParse({ cause: 'git_config_unchecked', message: m }).success;
+    expect(msg('')).toBe(false);
+    expect(msg('đ'.repeat(GIT_CONFIG_ERROR_MESSAGE_MAX))).toBe(true);
+    expect(msg('đ'.repeat(GIT_CONFIG_ERROR_MESSAGE_MAX + 1))).toBe(false);
+    expect(msg('x'.repeat(GIT_CONFIG_ERROR_MESSAGE_MAX + 50).slice(0, GIT_CONFIG_ERROR_MESSAGE_MAX))).toBe(true);
+  });
+
+  it('`git_config_changed` bắt buộc có kết quả so với ít nhất một thay đổi; kết quả so vẫn được kiểm chặt', () => {
+    expect(GitConfigFailureOutputSchema.safeParse({ gitConfigError: changed.gitConfigError }).success).toBe(false);
+    expect(GitConfigFailureOutputSchema.safeParse({ ...changed, gitConfig: { changes: [] } }).success).toBe(false);
+    const leak = { ...change, kind: 'changed', key: 'remote.origin.url', values: ['https://tok@h/r'], restored: false };
+    expect(GitConfigFailureOutputSchema.safeParse({ ...changed, gitConfig: { changes: [leak] } }).success).toBe(false);
   });
 });
