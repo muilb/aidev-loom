@@ -2,7 +2,7 @@
 // Chưa phải hành vi F10/F08 đầy đủ (namespace branch, trailer, fetch, PR… ở Phase 2). ADR-006.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AbortSignalLike, GitWorkspacePort, ProcessResult, RemoteBranchDeleteResult, Workspace, WorktreeAddRequest } from '@aidev/contracts';
+import type { AbortSignalLike, GitWorkspacePort, ProcessResult, Workspace, WorktreeAddRequest } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { baseStatus } from './base-status.ts';
 import { branchName } from './branch.ts';
@@ -14,7 +14,7 @@ import { RepoMutex, withLockRetry } from './lock.ts';
 import { createPr } from './pr.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
-import { deleteRemoteBranches, type DeleteRemoteBranchesRequest, listRemoteBranches, removeWorktree } from './cleanup.ts';
+import { deleteRemoteBranches, listRemoteBranches, removeWorktree } from './cleanup.ts';
 import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigEnforceResult, type GitConfigSnapshot } from './config-guard.ts';
 
 export interface GitWorkspaceOptions {
@@ -39,12 +39,10 @@ export interface GitWorkspace
   extends Workspace,
     Pick<
       GitWorkspacePort,
-      'branchName' | 'resolveBase' | 'commit' | 'baseStatus' | 'createPr' | 'removeWorktree' | 'listRemoteBranches'
+      'branchName' | 'resolveBase' | 'commit' | 'baseStatus' | 'createPr' | 'removeWorktree' | 'listRemoteBranches' | 'deleteRemoteBranches'
     > {
   /** Khoá mutex của repo chứa `dir` (đường dẫn chuẩn của `.git` chung, chữ thường). */
   repoKey(dir: string): Promise<string>;
-  /** Như contract, kèm `expectedShas` (khai tạm đến khi contracts PR #303 đồng bộ): xoá bằng `--force-with-lease`. */
-  deleteRemoteBranches(req: DeleteRemoteBranchesRequest): Promise<RemoteBranchDeleteResult>;
   /** Như contract, kèm `gitDir`: gitdir của worktree đọc từ repo chính lúc tạo; bên gọi giữ để ghim các lệnh sau. */
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
