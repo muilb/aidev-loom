@@ -5,7 +5,8 @@ import { z } from 'zod';
 /** Gitdir tuyệt đối của worktree (`<repo>/.git/worktrees/<id>`), đọc từ repo chính lúc tạo, không từ file `.git` trong cây. */
 export const GitDirSchema = z.string().min(1).max(4096);
 
-export const GIT_CONFIG_SNAPSHOT_LIMITS = { files: 256, modulesDirs: 64, values: 64, value: 8192 } as const;
+/** `keys`: số khoá nguy hiểm tối đa trong một file (review #234); `changes`: số thay đổi tối đa trong một kết quả so. */
+export const GIT_CONFIG_SNAPSHOT_LIMITS = { files: 256, modulesDirs: 64, keys: 512, values: 64, value: 8192, changes: 512 } as const;
 
 const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
@@ -57,10 +58,9 @@ export const GitConfigFileSnapshotSchema = z.strictObject({
   scope: z.enum(['repo', 'global']),
   /** File có lúc chụp không. File có lúc chụp mà sau đó git không đọc được → không khôi phục được (không lưu nội dung). */
   exists: z.boolean(),
-  entries: z.record(
-    z.string().min(1).max(1024),
-    z.array(GitConfigValueSchema).min(1).max(GIT_CONFIG_SNAPSHOT_LIMITS.values),
-  ),
+  entries: z
+    .record(z.string().min(1).max(1024), z.array(GitConfigValueSchema).min(1).max(GIT_CONFIG_SNAPSHOT_LIMITS.values))
+    .refine((e) => Object.keys(e).length <= GIT_CONFIG_SNAPSHOT_LIMITS.keys, { message: 'too_many_keys' }),
 });
 export type GitConfigFileSnapshot = z.infer<typeof GitConfigFileSnapshotSchema>;
 
@@ -81,3 +81,49 @@ export const GitConfigSnapshotSchema = z.strictObject({
   modulesDirs: z.array(z.string().min(1).max(4096)).max(GIT_CONFIG_SNAPSHOT_LIMITS.modulesDirs),
 });
 export type GitConfigSnapshot = z.infer<typeof GitConfigSnapshotSchema>;
+
+// ───────────────────────── Kết quả so sau bước agent (review #234) ─────────────────────────
+
+/**
+ * Loại thay đổi: `added` / `changed` / `removed` = một khoá; `file` = cả file (có lúc chụp mà nay bị xoá hoặc git không
+ * đọc được, hoặc file `config` mới xuất hiện trong `modules/`); `commondir` = file `commondir` của gitdir bị sửa.
+ */
+export const GIT_CONFIG_CHANGE_KINDS = ['added', 'changed', 'removed', 'file', 'commondir'] as const;
+export const GitConfigChangeKindSchema = z.enum(GIT_CONFIG_CHANGE_KINDS);
+export type GitConfigChangeKind = z.infer<typeof GitConfigChangeKindSchema>;
+
+/**
+ * Một thay đổi tìm thấy khi so với ảnh chụp, để màn duyệt cho dev xem trước khi chọn chạy tiếp hay huỷ.
+ * `key`: như trong ảnh chụp (subsection URL đã băm); `''` với `file`, `commondir` với `commondir`.
+ * `values`: giá trị mới, chỉ với `added` / `changed` của khoá không dễ chứa bí mật (`isSecretGitConfigKey`), vì dev cần
+ * thấy agent đặt lệnh gì (vd `filter.x.clean`); khoá bí mật không bao giờ có `values`.
+ * `restored`: engine đã đặt lại như lúc chụp (chỉ có thể với `scope: 'repo'` và khoá không chỉ lưu băm).
+ */
+export const GitConfigChangeSchema = z
+  .strictObject({
+    file: z.string().min(1).max(4096),
+    scope: z.enum(['repo', 'global']),
+    kind: GitConfigChangeKindSchema,
+    key: z.string().max(1024),
+    values: z.array(z.string().max(GIT_CONFIG_SNAPSHOT_LIMITS.value)).min(1).max(GIT_CONFIG_SNAPSHOT_LIMITS.values).optional(),
+    restored: z.boolean(),
+  })
+  .refine((c) => (c.kind === 'file' ? c.key === '' : c.kind === 'commondir' ? c.key === 'commondir' : c.key !== ''), {
+    message: 'key_mismatch', path: ['key'],
+  })
+  .refine((c) => c.values === undefined || ((c.kind === 'added' || c.kind === 'changed') && !isSecretGitConfigKey(c.key)), {
+    message: 'values_not_allowed', path: ['values'],
+  })
+  .refine((c) => !(c.restored && c.scope === 'global'), { message: 'global_not_restored', path: ['restored'] });
+export type GitConfigChange = z.infer<typeof GitConfigChangeSchema>;
+
+/**
+ * Kết quả `enforceConfig`: `changes` rỗng = không có gì đổi, bước chạy tiếp. Có thay đổi → lõi cho bước fail
+ * (`workspace_error`, lý do `git_config_changed`) và lưu kết quả này ở `step_runs.output_json` của step run đó, khoá
+ * `gitConfig`. `truncated`: có hơn `GIT_CONFIG_SNAPSHOT_LIMITS.changes` thay đổi, chỉ giữ chừng đó mục đầu.
+ */
+export const GitConfigEnforceResultSchema = z.strictObject({
+  changes: z.array(GitConfigChangeSchema).max(GIT_CONFIG_SNAPSHOT_LIMITS.changes),
+  truncated: z.boolean().optional(),
+});
+export type GitConfigEnforceResult = z.infer<typeof GitConfigEnforceResultSchema>;
