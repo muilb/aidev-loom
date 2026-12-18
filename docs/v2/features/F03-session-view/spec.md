@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -57,7 +57,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R13. **Tab Kiểm tra › Findings**: bảng finding của session (không phải từng lần chạy).
   - Cột: mức độ, file:line, nguồn, trạng thái (`open` / `reopened` / `marked_resolved (Jev 0.91)` / `resolved` / `dismissed` / `merged`), vòng thấy đầu tiên và vòng thấy cuối.
   - Lọc theo trạng thái. Bấm vào → lịch sử các lần xuất hiện.
-  - Nút "Bỏ qua" (bắt buộc lý do, F09 R12). `dismissed` là trạng thái cuối (02 §10.3): finding đã bỏ qua hiện gạch, không có nút mở lại.
+  - Nút "Bỏ qua" (bắt buộc lý do, F09 R12). Finding đã bỏ qua hiện gạch, kèm nút "Mở lại" (F09 R12, 02 §10.3) đưa về `reopened`.
 
 - R14. Tab Hội thoại: mỗi lượt agent có dòng "Memory: N mục · ≈ T token (mức, chiến lược)", mở ra danh sách mục theo cấp kèm điểm và lý do (engine / Jev / mặc định / cắt vì trần); chiến lược shadow chọn khác thì thêm "<chiến lược>: +a / −b mục"; mục agent tự mở đọc có dấu riêng (F15 R31, §5).
 
@@ -102,7 +102,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-09: Bước `decide` đã xong → thẻ quyết định hiển thị đúng xác suất, ngưỡng, nguồn như bản ghi `decisions` (cùng giá trị, không tính lại ở UI).
 - AC-03-10: Session qua 3 vòng review → sửa → hiển thị 3 khối vòng, mỗi khối có lý do mở vòng, findings đã đưa cho agent (khớp `step_run_feedback`) và diff `head_before..head_after` đúng.
 - AC-03-11: Crash engine giữa vòng 3 (sau 2 lần goto), resume → bộ đếm hiện `code ↺ 2/3` (không quay về 0/3).
-- AC-03-12: Bấm "Bỏ qua" một finding mà để trống lý do → không lưu được; có lý do → finding `dismissed`, hiện gạch, không có nút mở lại, và không nằm trong findings đưa cho agent ở vòng sau (khớp `step_run_feedback`).
+- AC-03-12: Bấm "Bỏ qua" một finding mà để trống lý do → không lưu được; có lý do → finding `dismissed`, hiện gạch, có nút "Mở lại", và không nằm trong findings đưa cho agent ở vòng sau (khớp `step_run_feedback`). Bấm "Mở lại" → finding `reopened`, vào lại findings của vòng sau.
 - AC-03-13: Lượt agent được đưa 3 mục memory (2 engine, 1 Jev) và agent tự đọc thêm 1 mục → dòng "Memory: 3 mục (2 engine, 1 Jev)"; danh sách có điểm + lý do khớp bản ghi `memory_usage`; mục tự đọc có dấu riêng.
 - AC-03-14: Session đã push branch và có PR → header hiện đúng `aidev/<user>/<seq>-<slug>` (bấm chép đúng chuỗi) và link PR; session `queued` vì hết slot → chip `◌ queued` kèm "Chờ slot (2/2 đang chạy)".
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
