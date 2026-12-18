@@ -29,6 +29,7 @@ import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
+import { sessionGitPort } from './session-git.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
@@ -193,13 +194,14 @@ export function startEngine(opts: EngineOptions): Engine {
     // Tiền kiểm workspace (F10 R1, T-10-08): chốt base, namespace, `git lfs`; worktree tạo khi session chạy lần đầu.
     const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome }) : undefined;
+    const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
     const projectGate = config ? createProjectGate(services, { config, appVersion, workspace }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionConfig, ...ports });
+    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
     if (opts.review) runtime.review = opts.review;
     attachRuntime(services, runtime);
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);

@@ -55,6 +55,7 @@ export interface StubOptions {
   snapshotSlots?: KernelRuntime['snapshotSlots'];
   projectGate?: KernelRuntime['projectGate'];
   worktrees?: KernelRuntime['worktrees'];
+  sessionGit?: KernelRuntime['sessionGit'];
 }
 
 /** Gateway giả: gọi tới là lỗi test (bước `agent` không dùng). */
@@ -107,6 +108,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
     ...(opts.projectGate ? { projectGate: opts.projectGate } : {}),
     ...(opts.worktrees ? { worktrees: opts.worktrees } : {}),
+    ...(opts.sessionGit ? { sessionGit: opts.sessionGit } : {}),
     ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
     close: () => {
       for (const fn of closers.splice(0)) fn();

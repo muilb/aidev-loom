@@ -10,6 +10,7 @@ import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
 import type { ReviewPort } from '../human/port.ts';
+import type { SessionGitPort } from '../runner/git-port.ts';
 import type { StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
 
@@ -169,6 +170,11 @@ export interface KernelRuntime {
    * Bỏ trống → session có base đã chốt không tạo được worktree (`workspace_error` khi chạy lần đầu).
    */
   worktrees?: SessionWorktreePort;
+  /**
+   * Git của session có worktree (F10 R4–R6, T-10-09): engine-host nối `adapters/git`. Có cùng `worktrees` → `ctx.git`
+   * thật (`createGitGateway`); bỏ trống → `ctx.git` của `stepGateways` (ném `unsupported`).
+   */
+  sessionGit?: SessionGitPort;
   /** Thời gian chờ provider tự dừng sau khi huỷ lượt (mặc định `ABORT_GRACE_MS`); test đặt ngắn. */
   abortGraceMs?: number;
 }

@@ -11,6 +11,7 @@ import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
 import {
   type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
 } from '@aidev/kernel';
+import type { SessionGitPort } from '@aidev/kernel';
 import { resolveAgent } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
@@ -71,6 +72,8 @@ export interface EngineRuntimeOptions {
   projectGate?: ProjectGate | undefined;
   /** Worktree của session (T-10-08, `sessionWorktreePort`), engine.ts dựng khi có workspace git. */
   worktrees?: SessionWorktreePort | undefined;
+  /** `ctx.git` của session có worktree (T-10-09, `sessionGitPort`), engine.ts dựng cùng `worktrees`. */
+  sessionGit?: SessionGitPort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
   sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways'> | undefined;
   onError: (err: unknown) => void;
@@ -139,6 +142,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     onError: o.onError,
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),
     ...(o.worktrees ? { worktrees: o.worktrees } : {}),
+    ...(o.sessionGit ? { sessionGit: o.sessionGit } : {}),
     ...(git ? { gitIgnored: (root: string, paths: readonly string[]) => checkIgnored(git.git, root, paths) } : {}),
     close() {
       for (const fn of closers.splice(0).reverse()) {
