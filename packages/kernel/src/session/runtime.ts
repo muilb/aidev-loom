@@ -1,7 +1,10 @@
 // Phụ thuộc của luồng phiên + chat mà `KernelServices` (db, events, bus, now) chưa có: workflow built-in, project,
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
-import type { AgentRef, AgentStep, ApiFailure, GuardDef, Locale, RoleDefinition, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
+import type {
+  AgentRef, AgentStep, ApiFailure, GuardDef, Locale, RoleDefinition, ResolveSkipReason, StepGatewayAt, StepGateways, TeamConstraints, TrustCommand, Workflow,
+  WorkflowSource,
+} from '@aidev/contracts';
 import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
@@ -94,6 +97,21 @@ export interface SnapshotSources {
   guards?(scope: SnapshotScope): Promise<readonly GuardDef[]>;
   /** Định nghĩa vai trò tuỳ chỉnh (01 §3.3) trong số `roleIds` mà workflow dùng; vai trò base không trả. */
   customRoles?(scope: SnapshotScope, roleIds: readonly string[]): Promise<readonly RoleDefinition[]>;
+  /**
+   * Ràng buộc nhóm đã áp + `teamConfigSha` của project (02 §3.9, §3.10; F12 R2c; T-08-12). Chỉ gọi khi session có project;
+   * chưa nối → `Snapshot.team` null. Không đọc được ràng buộc → bên cài ném `ApiFailure` (không tạo session, 02 §3.9b).
+   */
+  team?: TeamConstraintsPort;
+  /**
+   * Tập lệnh dev đã tin cậy của project lúc tạo session (INV-21; T-08-12): lúc chạy, lệnh `.aidev/` chỉ chạy khi có trong
+   * tập này đúng nội dung. Chưa nối / session không project → `Snapshot.trustedCommands` null = không lệnh nào chạy được.
+   */
+  trustedCommands?(projectId: string): Promise<readonly TrustCommand[]>;
+}
+
+/** Port lõi (T-08-12): `engine-host` nối tới `teamConstraints(projectId)` của `service-config` (T-12-16). */
+export interface TeamConstraintsPort {
+  constraints(projectId: string): Promise<TeamConstraints>;
 }
 
 export interface KernelRuntime {

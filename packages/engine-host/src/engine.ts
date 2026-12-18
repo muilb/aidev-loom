@@ -20,6 +20,7 @@ import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/servi
 import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import type { PushTimers } from './push.ts';
 import { gitConfigReader } from './config.ts';
+import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
@@ -182,8 +183,11 @@ export function startEngine(opts: EngineOptions): Engine {
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
     // Cổng tạo session theo project (T-12-18): tin cậy, ràng buộc nhóm, danh tính, `checks.yaml` (F08 R6).
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
-    const projectGate = git ? createProjectGate(services, { config: gitConfigReader(git, onError), appVersion }) : undefined;
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, ...ports });
+    const config = git ? gitConfigReader(git, onError) : undefined;
+    const projectGate = config ? createProjectGate(services, { config, appVersion }) : undefined;
+    // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
+    const sessionConfig = config ? sessionConfigWiring(services, config, appVersion) : undefined;
+    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, sessionConfig, ...ports });
     attachRuntime(services, runtime);
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).

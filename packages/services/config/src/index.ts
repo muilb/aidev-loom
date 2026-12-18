@@ -13,6 +13,12 @@ export { InvalidBranchNameError, assertBranchName, isBranchName } from './branch
 export type { ConfigRefInput, TrustReview } from './trust-commands.ts';
 export { commandsHash, sortCommands } from './trust-hash.ts';
 export { retrust, trustInfoDiff } from './retrust.ts';
+// INV-21 lúc chạy (F08 R1c; T-08-12): so lại từng lệnh với tập đã tin cậy của snapshot trước khi chạy.
+export { UntrustedCommandError, checkCommands, createRuntimeTrust, guardCommand, trustedChecksRunner } from './runtime-trust.ts';
+export type { RuntimeTrust, TrustedOf } from './runtime-trust.ts';
+// Phần snapshot của session do service-config cung cấp (T-08-12): ràng buộc nhóm, policy đã hợp, tập lệnh đã tin cậy.
+export { sessionConfigSources } from './session-snapshot.ts';
+export type { SessionConfigDeps, SessionConfigSources } from './session-snapshot.ts';
 export type { RetrustResult, TrustRecord } from './retrust.ts';
 // Ràng buộc nhóm `.aidev/project.yaml` (F12 R2c; T-12-16).
 export { PROJECT_YAML, configHealthOf, createTeamConstraints, readTeamConstraints, settingsConflicts, teamRef } from './team.ts';

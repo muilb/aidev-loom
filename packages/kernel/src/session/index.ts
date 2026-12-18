@@ -15,7 +15,7 @@ export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
   AgentResolution, AgentResolver, KernelRuntime, ProjectGate, ProjectInfo, ProjectLookup, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
-  SnapshotSources, WorkflowEntry, WorkflowLookup,
+  SnapshotSources, TeamConstraintsPort, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
 
 /** Đăng ký handler command / query của module (README §5). Chưa gắn runtime → không đăng ký gì. */

@@ -1,9 +1,11 @@
 // Snapshot của session (02 §3.10, INV-04): dựng một lần lúc tạo session, băm SHA-256, lưu `workflow_snapshots`; session
 // chạy CHỈ theo snapshot, không đọc lại workflow / prompt / guard / vai trò nguồn. Phần do task khác điền (plugin T-06-26,
-// policy + ràng buộc nhóm T-08-12, memory T-15-09) đi qua khe `SnapshotSlot`: lõi lưu và băm, bên dùng tự parse.
+// policy đã hợp T-08-12, memory T-15-09) đi qua khe `SnapshotSlot`: lõi lưu và băm, bên dùng tự parse. Ràng buộc nhóm đã áp +
+// `teamConfigSha` (`SnapshotSources.team`, port `TeamConstraintsPort`) và tập lệnh đã tin cậy (INV-21) là phần lõi (T-08-12).
 import { createHash } from 'node:crypto';
 import {
-  GUARDS_MAX, GuardDefSchema, RoleDefinitionSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef, type Db, type GuardDef, type RoleDefinition,
+  GUARDS_MAX, GuardDefSchema, RoleDefinitionSchema, TeamConstraintsSchema, TrustCommandSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef,
+  type Db, type GuardDef, type RoleDefinition, type TeamConstraints, type TrustCommand,
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
 import { canonical } from '../events/index.ts';
@@ -37,6 +39,13 @@ export interface Snapshot {
    */
   guards: readonly GuardDef[] | null;
   roles: readonly RoleDefinition[];
+  /** Ràng buộc nhóm đã áp + `teamConfigSha` (02 §3.9, §3.10); null = session không project hoặc chưa nối nguồn. */
+  team: TeamConstraints | null;
+  /**
+   * Tập lệnh dev đã tin cậy lúc tạo session (INV-21, T-08-12). `null` = không biết (session không project, snapshot cũ,
+   * chưa nối nguồn): bên chạy lệnh `.aidev/` KHÔNG chạy lệnh nào (fail-closed).
+   */
+  trustedCommands: readonly TrustCommand[] | null;
   /** Khe của task khác, chưa parse (bên dùng parse bằng schema của mình). */
   slots: Readonly<Partial<Record<SnapshotSlotKey, unknown>>>;
 }
@@ -122,14 +131,19 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   const roleIds = [...new Set(agentSteps(workflow).map((s) => s.with.role))];
   const guards = sources?.guards ? GuardDefSchema.array().max(SNAPSHOT_GUARDS_MAX).parse(await sources.guards(scope)) : null;
   const roles = sources?.customRoles ? RoleDefinitionSchema.array().parse(await sources.customRoles(scope, roleIds)) : [];
+  const pid = scope.projectId;
+  const team = pid !== null && sources?.team ? TeamConstraintsSchema.parse(await sources.team.constraints(pid)) : null;
+  const trusted = pid !== null && sources?.trustedCommands ? TrustCommandSchema.array().max(500).parse(await sources.trustedCommands(pid)) : null;
   const filled = await fillSlots(input.slots ?? [], scope);
   const inColumn = (col: 'workflow' | 'policy') =>
     Object.fromEntries(Object.entries(filled).filter(([k]) => SLOT_COLUMN[k as SnapshotSlotKey] === col));
-  const wfDoc = { workflow, source, isolationLevel: 'A', prompts, roles, slots: inColumn('workflow') };
+  // Khoá `trustedCommands` / `team` chỉ có khi đã nối nguồn: snapshot không có chúng giữ nguyên hash như trước T-08-12.
+  const wfDoc = { workflow, source, isolationLevel: 'A', prompts, roles, slots: inColumn('workflow'), ...(trusted !== null ? { trustedCommands: trusted } : {}) };
   const policySlots = inColumn('policy');
   // Đã nối nguồn guard → luôn ghi `guards` (kể cả rỗng); chưa nối → không có khoá `guards` (đọc lại là `null`).
-  const policyDoc =
+  const policyBase =
     guards !== null ? { guards, slots: policySlots } : Object.keys(policySlots).length > 0 ? { slots: policySlots } : null;
+  const policyDoc = team !== null ? { ...(policyBase ?? { slots: policySlots }), team } : policyBase;
   const memoryVersions = filled.memoryVersions ?? null;
   const memoryConfig = filled.memoryConfig ?? null;
   const hash = snapshotHash({ workflow: wfDoc, policy: policyDoc, agents: input.agents, memoryVersions, memoryConfig });
@@ -170,6 +184,7 @@ interface WorkflowDoc {
   prompts?: Record<string, string>;
   roles?: unknown[];
   slots?: Record<string, unknown>;
+  trustedCommands?: unknown[];
 }
 
 export function readSnapshot(db: Db, hash: string): Snapshot {
@@ -182,7 +197,7 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
   // Snapshot Phase 1 (và snapshot dựng khi engine-host chưa nối nguồn) không có `prompts` / `roles` → rỗng; không có
   // khoá `guards` trong `policy_json` → `guards: null` (chưa biết, xem `Snapshot.guards`).
   const w = JSON.parse(row.w) as WorkflowDoc;
-  const policy = row.p ? (JSON.parse(row.p) as { guards?: unknown[]; slots?: Record<string, unknown> }) : {};
+  const policy = row.p ? (JSON.parse(row.p) as { guards?: unknown[]; team?: unknown; slots?: Record<string, unknown> }) : {};
   const slots: Partial<Record<SnapshotSlotKey, unknown>> = { ...w.slots, ...policy.slots };
   if (row.mv) slots.memoryVersions = JSON.parse(row.mv);
   if (row.mc) slots.memoryConfig = JSON.parse(row.mc);
@@ -195,6 +210,8 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     prompts: Object.assign(Object.create(null) as Record<string, string>, w.prompts),
     guards: Array.isArray(policy.guards) ? GuardDefSchema.array().parse(policy.guards) : null,
     roles: RoleDefinitionSchema.array().parse(w.roles ?? []),
+    team: policy.team === undefined ? null : TeamConstraintsSchema.parse(policy.team),
+    trustedCommands: Array.isArray(w.trustedCommands) ? TrustCommandSchema.array().parse(w.trustedCommands) : null,
     slots,
   };
   // Snapshot bất biến theo hash (INV-04) nên cache an toàn; giới hạn kích thước để không giữ mãi.

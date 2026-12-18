@@ -1,5 +1,7 @@
 // T-06-45: snapshot Phase 2 (02 §3.10, INV-04) — prompt_file, guard, vai trò tuỳ chỉnh, khe của task khác, băm.
-import { ApiFailure, WorkflowSchema, type GuardDef, type RoleDefinition, type SessionDetail, type Workflow } from '@aidev/contracts';
+import {
+  ApiFailure, WorkflowSchema, type GuardDef, type RoleDefinition, type SessionDetail, type TeamConstraints, type TrustCommand, type Workflow,
+} from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, SNAPSHOT_GUARDS_MAX, readSnapshot } from '../src/runner/index.ts';
 import { attachRuntime, registerSessionHandlers } from '../src/session/index.ts';
@@ -214,6 +216,65 @@ describe('kernel/runner — snapshot Phase 2 (T-06-45, 02 §3.10)', () => {
     h.db
       .prepare('INSERT INTO workflow_snapshots (hash, workflow_json, agents_json, created_at) VALUES (?, ?, ?, 0)')
       .run('old', JSON.stringify({ workflow: PROMPT_WF, source: 'built-in', isolationLevel: 'A' }), '{}');
-    expect(readSnapshot(h.db, 'old')).toMatchObject({ prompts: {}, guards: null, roles: [], slots: {}, agents: {} });
+    expect(readSnapshot(h.db, 'old')).toMatchObject({ prompts: {}, guards: null, roles: [], slots: {}, agents: {}, team: null, trustedCommands: null });
+  });
+});
+
+describe('kernel/runner — snapshot ràng buộc nhóm + tập lệnh đã tin cậy (T-08-12, 02 §3.10)', () => {
+  const TEAM: TeamConstraints = {
+    requires: null, restrict: { decisions: 'deny' }, source: { decisions: 'team' }, teamConfigSha: 'a'.repeat(40),
+  };
+  const CMD: TrustCommand = { kind: 'check.run', name: 'unit', run: 'npm test', file: '.aidev/checks.yaml' };
+  const base = () => sources({ 'prompts/plan.md': 'p' }) as NonNullable<StubOptions['snapshotSources']>;
+
+  it('INV-04, AC-12-26: ràng buộc nhóm đã áp + teamConfigSha vào policy_json, tập lệnh đã tin cậy vào workflow_json; đổi nguồn sau → session cũ giữ nguyên', async () => {
+    let team = TEAM;
+    let cmds: TrustCommand[] = [CMD];
+    const asked: string[] = [];
+    setup({
+      snapshotSources: {
+        ...base(),
+        team: { constraints: (id) => (asked.push(id), Promise.resolve(team)) },
+        trustedCommands: () => Promise.resolve(cmds),
+      },
+    });
+    const s1 = await create();
+    expect(asked).toEqual([PROJECT_ID]);
+    const snap = readSnapshot(h.db, s1.workflow.hash);
+    expect(snap.team).toEqual(TEAM);
+    expect(snap.trustedCommands).toEqual([CMD]);
+    const row = h.db.prepare('SELECT workflow_json AS w, policy_json AS p FROM workflow_snapshots WHERE hash = ?').get<{ w: string; p: string }>(s1.workflow.hash);
+    expect(JSON.parse(row?.p ?? '{}').team).toEqual(TEAM);
+    expect(JSON.parse(row?.w ?? '{}').trustedCommands).toEqual([CMD]);
+    // Tin cậy lại / đổi ràng buộc nhóm giữa chừng: session cũ không đổi; session mới khác hash.
+    team = { ...TEAM, restrict: {}, source: {} };
+    cmds = [{ ...CMD, run: 'npm test -- --ci' }];
+    const s2 = await create();
+    expect(s2.workflow.hash).not.toBe(s1.workflow.hash);
+    expect(readSnapshot(h.db, s1.workflow.hash).trustedCommands).toEqual([CMD]);
+    expect(readSnapshot(h.db, s2.workflow.hash).team?.restrict).toEqual({});
+  });
+
+  it('INV-21: chưa nối nguồn → team / trustedCommands null (không biết, không lệnh nào chạy được); hash như trước T-08-12', async () => {
+    setup({ snapshotSources: base() });
+    const s = await create();
+    const snap = readSnapshot(h.db, s.workflow.hash);
+    expect(snap.team).toBeNull();
+    expect(snap.trustedCommands).toBeNull();
+    const row = h.db.prepare('SELECT workflow_json AS w, policy_json AS p FROM workflow_snapshots WHERE hash = ?').get<{ w: string; p: string }>(s.workflow.hash);
+    expect(JSON.parse(row?.w ?? '{}')).not.toHaveProperty('trustedCommands');
+    expect(JSON.parse(row?.p ?? '{}')).not.toHaveProperty('team');
+  });
+
+  it('02 §3.9b: nguồn ràng buộc ném ApiFailure → không tạo session, không ghi snapshot', async () => {
+    setup({
+      snapshotSources: {
+        ...base(),
+        team: { constraints: () => Promise.reject(new ApiFailure({ code: 'validation_failed', message: 'major lạ', reason: 'requires_unmet' })) },
+        trustedCommands: () => Promise.resolve([CMD]),
+      },
+    });
+    expect(await failure(create())).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM workflow_snapshots').get<{ n: number }>()?.n).toBe(0);
   });
 });
