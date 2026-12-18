@@ -25,7 +25,7 @@ function repo(): { dir: string; first: string; second: string } {
 }
 
 describe('engine-host sessionWorktreePort (T-10-08, F10 R1)', () => {
-  it('tạo worktree từ baseSha đã chốt, branch theo R1; HEAD và file đổi so với HEAD đọc qua gitdir ghim', async () => {
+  it('tạo worktree từ baseSha đã chốt, branch theo R1; HEAD và file đổi so với baseSha đã chốt (cả sau commit) đọc qua gitdir ghim', async () => {
     const r = repo();
     const home = tempHome();
     const g = defaultEngineGit(home, () => {});
@@ -38,12 +38,20 @@ describe('engine-host sessionWorktreePort (T-10-08, F10 R1)', () => {
     expect(fs.realpathSync.native(wt.path)).toBe(fs.realpathSync.native(path.join(home, 'worktrees', 'S1')));
     expect(fs.readFileSync(path.join(wt.path, 'a.txt'), 'utf8').trim()).toBe('1');
     expect(fs.existsSync(wt.gitDir)).toBe(true);
-    const pinned = { path: wt.path, gitDir: wt.gitDir };
+    const pinned = { path: wt.path, gitDir: wt.gitDir, baseSha: r.first };
     expect(await port.readHead(pinned)).toBe(r.first);
     expect(await port.changedFiles(pinned)).toEqual([]);
     fs.writeFileSync(path.join(wt.path, 'a.txt'), '3\n');
     fs.mkdirSync(path.join(wt.path, 'src'));
     fs.writeFileSync(path.join(wt.path, 'src', 'mới.ts'), 'x');
+    expect(await port.changedFiles(pinned)).toEqual(['a.txt', 'src/mới.ts']);
+    // Sau một commit trong worktree, file đã commit vẫn tính (so với baseSha, không phải HEAD).
+    git(wt.path, 'add', 'a.txt');
+    git(wt.path, 'commit', '-q', '-m', 'sửa a');
+    expect(await port.readHead(pinned)).not.toBe(r.first);
+    expect(await port.changedFiles(pinned)).toEqual(['a.txt', 'src/mới.ts']);
+    git(wt.path, 'add', '-A');
+    git(wt.path, 'commit', '-q', '-m', 'thêm src');
     expect(await port.changedFiles(pinned)).toEqual(['a.txt', 'src/mới.ts']);
     // Repo chính không đổi branch / HEAD.
     expect(git(r.dir, 'rev-parse', 'HEAD')).toBe(r.second);

@@ -4,7 +4,7 @@ import type {
   AgentChoice, AgentErrorCode, Effort, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
 
-/** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với HEAD. */
+/** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
 export interface SessionWorkspace extends WorkspaceHandle {
   baseSha: string;
   head(): Promise<string>;

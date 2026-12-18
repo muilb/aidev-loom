@@ -49,7 +49,7 @@ function worktrees(o: { head?: string; errors?: unknown[] } = {}) {
       return { path: WT_PATH, branch: `aidev/${req.pin.user}/${req.seq}-them-validate`, headSha: o.head ?? req.pin.baseSha, gitDir: GIT_DIR, durationMs: 42 };
     },
     readHead: (r) => (pinned.push(`head ${r.path} ${r.gitDir}`), Promise.resolve(OTHER)),
-    changedFiles: (r) => (pinned.push(`changed ${r.path} ${r.gitDir}`), Promise.resolve(['src/a.ts'])),
+    changedFiles: (r) => (pinned.push(`changed ${r.path} ${r.gitDir} ${r.baseSha}`), Promise.resolve(['src/a.ts'])),
   };
   return { port, created, pinned };
 }
@@ -119,12 +119,12 @@ describe('kernel — workspace của session (T-10-08)', () => {
     expect(ev?.payload).toEqual({
       path: WT_PATH, branch: `aidev/le-ba-mui/${s.seq}-them-validate`, baseSha: BASE, baseBranch: 'main', baseRef: 'origin/main', durationMs: 42,
     });
-    // ctx.workspace: đường dẫn, branch, baseSha, HEAD, file đổi so với HEAD — lệnh git chạy với gitDir đã ghim.
+    // ctx.workspace: đường dẫn, branch, baseSha, HEAD, file đổi so với baseSha đã chốt — lệnh git chạy với gitDir đã ghim.
     const w = seen[0]?.workspace;
     expect(w).toMatchObject({ path: WT_PATH, branch: `aidev/le-ba-mui/${s.seq}-them-validate`, baseSha: BASE });
     expect(await w?.head()).toBe(OTHER);
     expect(await w?.changedFiles()).toEqual(['src/a.ts']);
-    expect(wt?.pinned).toEqual([`head ${WT_PATH} ${GIT_DIR}`, `changed ${WT_PATH} ${GIT_DIR}`]);
+    expect(wt?.pinned).toEqual([`head ${WT_PATH} ${GIT_DIR}`, `changed ${WT_PATH} ${GIT_DIR} ${BASE}`]);
     // Agent chạy trong worktree, không phải thư mục project của dev; ctx.project giữ project thật.
     expect(c.fake.inputs[0]?.cwd).toBe(WT_PATH);
     expect(seen[0]?.project?.path).toBe('C:/repo/web-shop');

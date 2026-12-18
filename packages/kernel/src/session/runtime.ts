@@ -212,8 +212,12 @@ export interface SessionWorktreePort {
   }): Promise<CreatedWorktree>;
   /** HEAD của worktree, chạy git với `gitDir` đã ghim. */
   readHead(req: { path: string; gitDir: string }): Promise<string>;
-  /** File đổi so với HEAD (đã theo dõi sửa / xoá + file mới chưa theo dõi), đường dẫn tương đối dấu `/`. */
-  changedFiles(req: { path: string; gitDir: string }): Promise<readonly string[]>;
+  /**
+   * File đổi so với commit base đã chốt (`baseSha`, contracts `WorkspaceHandle.changedFiles`, Owner chốt 2026-12-18):
+   * gồm commit đã có trên branch và thay đổi chưa commit (đã theo dõi sửa / xoá + file mới chưa theo dõi), đường dẫn
+   * tương đối dấu `/`. Dùng cho bàn giao `continue_session` (F06 R15) và tóm tắt episode (F15 R3).
+   */
+  changedFiles(req: { path: string; gitDir: string; baseSha: string }): Promise<readonly string[]>;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

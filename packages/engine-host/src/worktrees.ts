@@ -1,6 +1,7 @@
 // Port worktree của lõi (T-10-08, F10 R1, R1d, R1e) nối bằng `adapters/git`: tên branch `aidev/<user>/<seq>-<slug>` (kiểm
 // trùng local + remote), worktree `<AIDEV_HOME>/worktrees/<sessionId>` từ đúng `baseSha` đã chốt (khoá repo dùng chung của
-// workspace, INV-19; sparse, submodule, LFS). HEAD và file đổi đọc bằng git ghim vào `gitDir` lấy lúc tạo (`pinGit`).
+// workspace, INV-19; sparse, submodule, LFS). HEAD và file đổi so với `baseSha` (commit + chưa commit) đọc bằng git ghim
+// vào `gitDir` lấy lúc tạo (`pinGit`).
 import path from 'node:path';
 import { type GitClient, type GitWorkspace, createSessionWorktree, pinGit, uncommittedFiles } from '@aidev/adapter-git';
 import type { SessionWorktreePort } from '@aidev/kernel';
@@ -26,7 +27,7 @@ export function sessionWorktreePort(d: WorktreePortDeps): SessionWorktreePort {
     },
     readHead: (r) => pinned(d.git, r).out(r.path, ['rev-parse', 'HEAD']),
     async changedFiles(r) {
-      const files = await uncommittedFiles(pinned(d.git, r), r.path, 'HEAD', '.');
+      const files = await uncommittedFiles(pinned(d.git, r), r.path, r.baseSha, '.');
       if (files === null) throw new Error(`không đọc được thay đổi của worktree ${r.path}`);
       return files;
     },

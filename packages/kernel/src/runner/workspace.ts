@@ -89,6 +89,6 @@ export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo):
     branch: info.branch,
     baseSha: info.baseSha,
     head: () => port.readHead(pinned()),
-    changedFiles: () => port.changedFiles(pinned()),
+    changedFiles: () => port.changedFiles({ ...pinned(), baseSha: info.baseSha }),
   };
 }
