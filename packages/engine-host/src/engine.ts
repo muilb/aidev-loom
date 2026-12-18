@@ -27,7 +27,7 @@ import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
-import { projectAgentConfig, rolesPorts } from './roles.ts';
+import { projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
@@ -96,6 +96,11 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       ...(workflows ? { source: workflows } : {}),
+      // Xem trước resolve theo tầng project như `session.create` (T-12-20, AC-02-06).
+      agents: projectAgentConfig(r.services, {
+        config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, onError,
+        appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+      }),
       // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ; Jev chưa nối (T-14-11) → tắt.
       ...(git ? {
         preview: previewPorts({
@@ -253,7 +258,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, ...ports });
+    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, ...ports }), services, projectAgents);
     if (opts.review) runtime.review = opts.review;
     else runtime.review = createReviewPort({ services });
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
