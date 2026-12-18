@@ -3,8 +3,8 @@
 // vai trò dùng trong workflow (`service-workflow-catalog`). service-agents không import các package đó (ADR-013 §3).
 import { agentSteps } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
-import type { RolesPorts } from '@aidev/service-agents';
-import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, parseRoles } from '@aidev/service-config';
+import type { ProjectAgentConfig, RolesPorts } from '@aidev/service-agents';
+import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, createTeamConstraints, parseRoles } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import { createWorkflowCatalog, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 
@@ -44,5 +44,39 @@ export function rolesPorts(services: Pick<KernelServices, 'db'>, deps: RolesPort
         return [];
       }
     },
+  };
+}
+
+export interface ProjectAgentConfigDeps extends RolesPortsDeps {
+  /** Phiên bản app cho `requires` của ràng buộc nhóm (không ảnh hưởng `restrict.providers`). */
+  appVersion?: string | undefined;
+}
+
+/**
+ * Port `ProjectAgentConfig` của service-agents (T-12-20): ghi đè chuỗi theo vai trò (`service-project`), vai trò của
+ * project (`.aidev/roles.yaml`, như `rolesPorts`), `restrict.providers` của ràng buộc nhóm (`service-config`
+ * `teamConstraints`). Chưa nối git → chỉ có ghi đè chuỗi.
+ */
+export function projectAgentConfig(services: Pick<KernelServices, 'db'>, deps: ProjectAgentConfigDeps): ProjectAgentConfig {
+  const store = createProjectStore(services.db);
+  const roles = rolesPorts(services, deps);
+  const git = deps.config;
+  const team = git
+    ? createTeamConstraints({
+      git,
+      appVersion: deps.appVersion,
+      project(id) {
+        const row = store.getActive(id);
+        if (!row) return undefined;
+        const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
+        return { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase };
+      },
+    })
+    : null;
+  return {
+    roleOverrides: (id) => store.getActive(id)?.meta.settings.agents.roles ?? {},
+    projectRoles: (id) => roles.projectRoles(id),
+    // Lỗi đọc git ném tiếp (không coi là "không ràng buộc").
+    restrictProviders: async (id) => (await team?.teamConstraints(id))?.constraints.restrict.providers ?? null,
   };
 }
