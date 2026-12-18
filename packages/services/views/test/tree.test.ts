@@ -19,7 +19,7 @@ interface Opts {
   parent?: string | null;
   state?: string;
   waitingFor?: string | null;
-  workflow?: 'chat' | 'fix';
+  workflow?: 'chat' | 'fix' | 'pr';
   title?: string;
   request?: string;
   updatedAt?: number;
@@ -58,8 +58,13 @@ function setup(port?: SessionPort) {
   seq = 0;
   env = kernelEnv();
   const db = env.db;
+  // DB test của lõi dựng bảng migration 001 + 002; `workspace_json` là cột của 003 (F10 §6) mà cây đọc `branch`.
+  db.exec('ALTER TABLE sessions ADD COLUMN workspace_json TEXT');
   db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('chat', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'chat', title: 'Chat' } }));
   db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('fix', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'fix', title: 'Sửa lỗi' } }));
+  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('pr', ?, 1)").run(JSON.stringify({
+    isolationLevel: 'A', source: 'builtin', workflow: { id: 'pr', title: 'Tới PR', steps: [{ id: 'code', uses: 'agent' }, { id: 'pr', uses: 'git.pr' }] },
+  }));
   db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'web-shop', 'D:/w', 1, ?)")
     .run(P1, JSON.stringify({ identity: null }));
   db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'api', 'D:/a', 2, ?)")
@@ -303,5 +308,107 @@ describe('service-views/tree — rename / pin / archive (F01 R8)', () => {
     expect(rows).toEqual([{ id: running, state: 'cancelled', archived: 1 }, { id: done, state: 'succeeded', archived: 1 }]);
     await env.call('session.archive', { sessionId: done, archived: false });
     expect((await env.call('session.tree', {})).projects.find((x) => x.project.id === P1)?.roots.map((r) => r.id)).toEqual([done]);
+  });
+});
+
+describe('service-views/tree — branch / prUrl của node (F01 R8, AC-01-13 engine; T-01-09)', () => {
+  const PR = 'https://github.example/o/r/pull/7';
+  const SHA = 'a'.repeat(40);
+  let run = 0;
+  const workspace = (id: string, ws: unknown) =>
+    env.db.prepare('UPDATE sessions SET workspace_json = ? WHERE id = ?').run(typeof ws === 'string' ? ws : JSON.stringify(ws), id);
+  /** Step run có output; `out` là object → JSON. */
+  const stepRun = (sessionId: string, stepId: string, out: unknown) => {
+    run++;
+    env.db.prepare(`INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, ?, 1, 1, ?, ?)`)
+      .run(newUlid(1_800_000_000_000 + run), sessionId, stepId, out === null ? 'failed' : 'passed', out === null ? null : JSON.stringify(out));
+  };
+  const pr = (kind: 'pr' | 'compare' | 'local', url?: string) => ({ kind, ...(url ? { url } : {}), pushedSha: SHA });
+  type Node = { id: string; branch: string | null; prUrl: string | null; children?: Node[] };
+  const nodesOf = async (input: object = {}) => {
+    const t = (await env.call('session.tree', input)) as { loose: { roots: Node[] }; projects: { roots: Node[] }[] };
+    const all = [...t.loose.roots, ...t.projects.flatMap((p) => p.roots)].flatMap((r) => [r, ...(r.children ?? [])]);
+    return new Map(all.map((n) => [n.id, { branch: n.branch, prUrl: n.prUrl }]));
+  };
+
+  it('AC-01-13 (engine): branch từ workspace_json.branch; prUrl từ output git.pr mới nhất, chỉ kind pr + https; cả gốc lẫn con', async () => {
+    setup();
+    const root = addSession({ project: P1, workflow: 'pr' });
+    const child = addSession({ project: P1, parent: root, workflow: 'pr' });
+    const compareLast = addSession({ project: P1, workflow: 'pr' });
+    const http = addSession({ workflow: 'pr' });
+    const local = addSession({ workflow: 'pr' });
+    const notPrStep = addSession({ workflow: 'pr' });
+    const noWs = addSession({ workflow: 'pr' });
+    const badWs = addSession({ workflow: 'fix' });
+    workspace(root, { path: 'D:/w/.aidev/wt/1', branch: 'aidev/dev-a/1-sua-loi', baseBranch: 'main' });
+    workspace(child, { branch: 'aidev/dev-a/2-con' });
+    workspace(compareLast, { branch: 'aidev/dev-a/3-x' });
+    workspace(http, { branch: 'main' });
+    workspace(badWs, '{hỏng');
+    // Gốc: compare trước, PR sau, rồi một lần chạy lỗi không có output → vẫn lấy PR (output mới nhất).
+    stepRun(root, 'pr', pr('compare', 'https://github.example/o/r/compare/main...x'));
+    stepRun(root, 'pr', pr('pr', PR));
+    stepRun(root, 'pr', null);
+    stepRun(child, 'pr', pr('pr', `${PR}0`));
+    // PR trước, compare sau → lấy bản mới nhất (compare) → null.
+    stepRun(compareLast, 'pr', pr('pr', PR));
+    stepRun(compareLast, 'pr', pr('compare', 'https://github.example/o/r/compare/main...y'));
+    stepRun(http, 'pr', pr('pr', 'http://git.local/o/r/pull/1'));
+    stepRun(local, 'pr', pr('local'));
+    // Output giống PR nhưng của bước agent (không phải `git.pr`) → không tính.
+    stepRun(notPrStep, 'code', pr('pr', PR));
+    const got = await nodesOf();
+    expect(got.get(root)).toEqual({ branch: 'aidev/dev-a/1-sua-loi', prUrl: PR });
+    expect(got.get(child)).toEqual({ branch: 'aidev/dev-a/2-con', prUrl: `${PR}0` });
+    expect(got.get(compareLast)).toEqual({ branch: 'aidev/dev-a/3-x', prUrl: null });
+    // Branch ngoài namespace `aidev/<user>/…` (không phải của session) → null; URL http → null.
+    expect(got.get(http)).toEqual({ branch: null, prUrl: null });
+    expect(got.get(local)).toEqual({ branch: null, prUrl: null });
+    expect(got.get(notPrStep)).toEqual({ branch: null, prUrl: null });
+    expect(got.get(noWs)).toEqual({ branch: null, prUrl: null });
+    expect(got.get(badWs)).toEqual({ branch: null, prUrl: null });
+    // Có lọc: con khớp hiện dưới cha, vẫn mang prUrl.
+    env.db.prepare("UPDATE sessions SET state = 'failed' WHERE id = ?").run(child);
+    expect((await nodesOf({ filter: 'failed' })).get(child)).toEqual({ branch: 'aidev/dev-a/2-con', prUrl: `${PR}0` });
+    // Output git.pr hỏng (không đúng schema / không phải JSON) → null, không lỗi cả cây.
+    stepRun(root, 'pr', { kind: 'pr', url: PR });
+    expect((await nodesOf()).get(root)?.prUrl).toBeNull();
+    env.db.prepare("UPDATE step_runs SET output_json = '{hỏng' WHERE rowid = (SELECT MAX(rowid) FROM step_runs)").run();
+    expect((await nodesOf()).get(root)?.prUrl).toBeNull();
+  });
+
+  it('AC-01-13 (engine): topic sessions do read model đẩy (đổi tên) mang branch / prUrl của node và con', async () => {
+    setup({ detail: (id) => detailOf(id), cancel: () => Promise.resolve() });
+    const root = addSession({ project: P1, workflow: 'pr' });
+    const child = addSession({ project: P1, parent: root, workflow: 'pr' });
+    workspace(root, { branch: 'aidev/dev-a/1-sua-loi' });
+    stepRun(root, 'pr', pr('pr', PR));
+    stepRun(child, 'pr', pr('pr', `${PR}1`));
+    await env.call('session.rename', { sessionId: root, title: 'Tên mới' });
+    expect(env.published[0]?.events[0]).toMatchObject({
+      type: 'session_upsert', node: { id: root, branch: 'aidev/dev-a/1-sua-loi', prUrl: PR, children: [{ id: child, branch: null, prUrl: `${PR}1` }] },
+    });
+  });
+
+  it('AC-01-09 (NFR-02), INV-11: 1 000 session có branch + nhiều lần chạy git.pr, lọc theo từ khoá < 100 ms (một truy vấn PR cho cả trang)', async () => {
+    setup();
+    env.db.tx(() => {
+      for (let i = 0; i < 1000; i++) {
+        const id = addSession({ project: i % 2 ? P1 : P2, workflow: 'pr', title: `Phiên số ${i} tính năng ${i % 7}`, request: 'yêu cầu dài '.repeat(20) });
+        workspace(id, { branch: `aidev/dev-a/${i}-x` });
+        stepRun(id, 'code', { text: 'xong' });
+        stepRun(id, 'pr', pr('compare', 'https://github.example/o/r/compare/main...x'));
+        stepRun(id, 'pr', pr('pr', `${PR}${i}`));
+      }
+    });
+    await env.call('session.tree', { query: 'tính năng 3' });
+    const t0 = performance.now();
+    const t = (await env.call('session.tree', { query: 'tính năng 3' })) as { projects: { roots: Node[] }[] };
+    const ms = performance.now() - t0;
+    const roots = t.projects.flatMap((p) => p.roots);
+    expect(roots).toHaveLength(100);
+    expect(roots.every((r) => r.prUrl?.startsWith(PR) && r.branch?.startsWith('aidev/dev-a/'))).toBe(true);
+    expect(ms).toBeLessThan(100);
   });
 });

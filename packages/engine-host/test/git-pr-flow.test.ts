@@ -155,7 +155,15 @@ async function bootEngine(o: BootOpts) {
       workflowId: 'e2e-pr', projectId, request, base: { kind: o.remote ? 'remote' : 'local', branch: 'main' },
     })) as { ok: boolean; output: { session: { id: string } }; error?: unknown };
     expect(created.error).toBeUndefined();
-    return { ...p, call, remoteRef, gh: fake.calls, real, ...sessionView(eng, created.output.session.id, errors) };
+    const sessionId = created.output.session.id;
+    // T-01-09, AC-01-13 (engine): node của session trong `session.tree` qua router (branch / prUrl cho menu Mở PR).
+    const treeNode = async () => {
+      const t = (await call('query', 'session.tree', {})) as { ok: boolean; output: { projects: { roots: { id: string; branch: string | null; prUrl: string | null }[] }[] } };
+      expect(t.ok).toBe(true);
+      const n = t.output.projects.flatMap((x) => x.roots).find((x) => x.id === sessionId);
+      return n && { branch: n.branch, prUrl: n.prUrl };
+    };
+    return { ...p, call, remoteRef, treeNode, gh: fake.calls, real, ...sessionView(eng, sessionId, errors) };
   };
   return { ...p, call, remoteRef, start, real, gh: fake.calls, db: eng.services.db };
 }
@@ -229,6 +237,8 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(create?.stdin).toContain('`a.ts`');
     expect(fs.readFileSync(path.join(s.ws().path, 'a.ts'), 'utf8')).toBe('export const a = 2;\n');
     expect(git(s.ws().path, 'status', '--porcelain')).toBe('');
+    // T-01-09, AC-01-13 (engine): cây mang branch của worktree và URL PR `https://` từ output git.pr.
+    expect(await s.treeNode()).toEqual({ branch: s.ws().branch, prUrl: PR_URL });
   }, 120_000);
 
   it('AC-10-02, INV-06: HEAD đổi sau khi policy chờ override (commit ngoài) → override xong, git.pr failed: workspace_error, không push', async () => {
@@ -271,6 +281,8 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(s.events('pushed')).toEqual([]);
     expect(s.events('pr_created')).toMatchObject([{ kind: 'local' }]);
     expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+    // T-01-09: `local` → không có prUrl; branch vẫn có (menu Sao chép tên branch).
+    expect(await s.treeNode()).toEqual({ branch: s.ws().branch, prUrl: null });
   }, 120_000);
 });
 
