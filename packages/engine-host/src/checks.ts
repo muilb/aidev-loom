@@ -5,15 +5,14 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { GitWorkspace } from '@aidev/adapter-git';
-import { createCheckRunners, createProcessRunner, lockfileHash, pathKey } from '@aidev/adapter-process';
+import { createCheckRunners, createProcessRunner, lockfileHash, pathKey, writeCheckOutput } from '@aidev/adapter-process';
 import {
-  type CheckRunRequest, type CheckRunResult, type ChecksRunner, type ProcessRunner, type StepGatewayAt, type StepGateways, type WorkspaceInfo,
-  WorkspaceInfoSchema, checkDefs,
+  type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, type ChecksRunner, type ProcessRunner, type StepGatewayAt,
+  type StepGateways, type WorkspaceInfo, WorkspaceInfoSchema, planChecks,
 } from '@aidev/contracts';
 import type { KernelServices, SessionWorktreePort } from '@aidev/kernel';
 import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
-import type { CheckGateway, CheckPrepared } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
 /** Số kết quả pass giữ lại (LRU theo project + HEAD + định nghĩa check). */
@@ -39,6 +38,13 @@ export interface ChecksWiring {
   base(at: StepGatewayAt): StepGateways;
   /** Gắn `prepare` vào `ctx.checks` đã bọc tin cậy (lớp ngoài cùng). */
   withPrepare<T extends { stepGateways(at: StepGatewayAt): StepGateways }>(sc: T): T;
+}
+
+interface CacheEntry {
+  lock: string;
+  result: CheckRunResult;
+  /** Thời điểm lần chạy gốc xong (ms). */
+  at: number;
 }
 
 interface SessionWs {
@@ -67,14 +73,20 @@ function sessionWs(row: { projectId: string | null; ws: string | null } | undefi
 async function prepareChecks(config: ChecksWiringDeps['config'], root: string, baseSha: string, names: readonly string[]): Promise<CheckPrepared> {
   const read = parseChecks(await config.readDoc(root, baseSha, CHECKS_YAML));
   if (!read.file) return { ok: false, message: `${CHECKS_YAML} ở commit cấu hình ${baseSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
-  const all = new Map(checkDefs(read.file).map((def) => [def.name, def]));
-  const defs = [];
-  for (const n of names) {
-    const def = all.get(n);
-    if (!def) return { ok: false, message: `check_unknown: ${n}` };
-    defs.push(def);
-  }
-  return { ok: true, defs, cacheDirs: read.file.cache_dirs, sharedCache: read.file.shared_cache };
+  return planChecks(read.file, names);
+}
+
+/**
+ * Log của lần dùng cache (R5) ghi vào thư mục của session hiện tại: không trỏ `outputPath` về log của lần chạy gốc (có
+ * thể thuộc session khác cùng project), không chép log đó; chỉ ghi commit, hash lockfile, thời điểm và tóm tắt đã trả.
+ */
+function cachedLog(dir: string, head: string, hit: CacheEntry): string {
+  const lines = [
+    '# cache: dùng lại kết quả pass của một lần chạy trước (F08 R5), không chạy lại lệnh',
+    `# commit ${head}, hash lockfile ${hit.lock.slice(0, 12) || '-'}, lần chạy gốc lúc ${new Date(hit.at).toISOString()}`,
+    `# summary: ${hit.result.summary ?? '-'}`,
+  ];
+  return writeCheckOutput(dir, hit.result.name, `${lines.join('\n')}\n`);
 }
 
 export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
@@ -97,29 +109,29 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
   };
   const runners = createCheckRunners({ aidevHome: d.aidevHome, processRunner: d.processRunner ?? createProcessRunner(), cleanTree });
   /** `project \0 HEAD \0 hash định nghĩa` → kết quả pass + hash lockfile lúc đó (R5). */
-  const cache = new Map<string, { lock: string; result: CheckRunResult }>();
+  const cache = new Map<string, CacheEntry>();
 
   const readSession = (sessionId: string): SessionWs => sessionWs(sessionRow(sessionId));
 
-  async function run(info: WorkspaceInfo | null, runner: ChecksRunner, req: CheckRunRequest, signal?: AbortSignal): Promise<CheckRunResult> {
+  async function run(info: WorkspaceInfo | null, dir: string, runner: ChecksRunner, req: CheckRunRequest, signal?: AbortSignal): Promise<CheckRunResult> {
     if (!info) throw new Error('ctx.checks: session không có worktree');
     if (pathKey(req.worktree) !== pathKey(info.path)) throw new Error('ctx.checks: chỉ chạy check trong worktree của session');
     const head = info.gitDir ? await d.worktrees.readHead({ path: info.path, gitDir: info.gitDir }) : null;
     const key = head ? `${req.projectId}\0${head}\0${defHash(req)}` : null;
     const hit = key ? cache.get(key) : undefined;
-    if (key && hit) {
+    if (head && key && hit) {
       // Cây vẫn phải sạch (R1, INV-07) trước khi dùng lại kết quả; hash lockfile đọc sau khi làm sạch.
       await cleanTree({ worktree: req.worktree, keepDirs: req.cacheDirs, signal });
       if (lockfileHash(req.worktree) === hit.lock) {
         cache.delete(key);
         cache.set(key, hit);
-        return { ...hit.result, cached: true, durationMs: 0 };
+        return { ...hit.result, cached: true, durationMs: 0, outputPath: cachedLog(dir, head, hit) };
       }
     }
     const r = await runner.run(req, signal);
     if (key && r.status === 'passed' && !r.cached) {
       cache.delete(key);
-      cache.set(key, { lock: lockfileHash(req.worktree), result: r });
+      cache.set(key, { lock: lockfileHash(req.worktree), result: r, at: Date.now() });
       if (cache.size > max) cache.delete(cache.keys().next().value as string);
     }
     return r;
@@ -136,8 +148,9 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     base(at) {
       const { info } = readSession(at.sessionId);
       if (info) pins.set(pathKey(info.path), info);
-      const runner = runners.at(path.join(d.aidevHome, 'sessions', at.sessionId, 'artifacts', 'checks'));
-      const checks: ChecksRunner = { run: (req, signal) => run(info, runner, req, signal as AbortSignal | undefined) };
+      const dir = path.join(d.aidevHome, 'sessions', at.sessionId, 'artifacts', 'checks');
+      const runner = runners.at(dir);
+      const checks: ChecksRunner = { run: (req, signal) => run(info, dir, runner, req, signal as AbortSignal | undefined) };
       return { ...unsupportedStepGateways(at), checks };
     },
     withPrepare(sc) {
