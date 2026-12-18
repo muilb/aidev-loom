@@ -7,6 +7,11 @@ import {
 const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** Git giả: ref → {sha, file → data}. */
 function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>, treeDiffers = true): ConfigGitPort & { reads: string[]; compared: string[] } {
   const reads: string[] = [];
@@ -14,16 +19,16 @@ function fakeGit(refs: Record<string, { sha: string; doc?: unknown }>, treeDiffe
   return {
     reads,
     compared,
-    async teamConfigDiffers(_root, base, sha) {
-      compared.push(`${base}@${sha}`);
+    async teamConfigDiffers(_root, teamSha, sha) {
+      compared.push(`${teamSha}@${sha}`);
       return treeDiffers;
     },
     read: async () => null,
     lastCommit: async () => null,
     uncommitted: async () => [],
     async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
-      reads.push(`${ref}:${file}`);
-      const r = refs[ref];
+      reads.push(`${keyOf(ref)}:${file}`);
+      const r = refs[keyOf(ref)];
       if (!r) return null;
       return r.doc === undefined ? { sha: r.sha, present: false } : { sha: r.sha, present: true, data: r.doc };
     },
@@ -90,6 +95,39 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
     ]);
     // Chưa fetch lần nào (đăng ký khi fetch lỗi) → chưa có bản nhóm, không phải lỗi.
     expect((await readTeamConstraints(git, { ...project, lastFetchAt: null })).problems).toEqual([]);
+  });
+
+  it('AC-12-26 / F12 R2c (review #216): base đổi sang branch chưa có trên origin → áp bản nhóm origin/<fetchedBase>, không coi như không ràng buộc', async () => {
+    const git = fakeGit({ 'origin/main': { sha: TEAM, doc: doc({ decisions: 'deny' }) } });
+    const moved = { ...project, baseBranch: 'feature', fetchedBase: 'main' };
+    const r = await readTeamConstraints(git, moved);
+    expect(r.problems).toEqual([]);
+    expect(r.constraints).toMatchObject({ restrict: { decisions: 'deny' }, teamConfigSha: TEAM });
+    expect(git.reads).toEqual(['origin/feature:.aidev/project.yaml', 'origin/feature:.aidev/project.yaml', 'origin/main:.aidev/project.yaml']);
+    // origin/<base mới> có → base mới quyết định, không đọc bản cũ.
+    const both = fakeGit({ 'origin/main': { sha: TEAM, doc: doc({ decisions: 'deny' }) }, 'origin/feature': { sha: LOCAL } });
+    expect((await readTeamConstraints(both, moved)).constraints).toMatchObject({ restrict: {}, teamConfigSha: LOCAL });
+    expect(both.reads).not.toContain('origin/main:.aidev/project.yaml');
+  });
+
+  it('AC-12-26 / F12 R2c (review #252): chưa fetch được lần nào, base là branch chỉ có ở local → áp bản nhóm origin/HEAD', async () => {
+    const deny = { sha: TEAM, doc: doc({ decisions: 'deny' }) };
+    const neverFetched = { ...project, baseBranch: 'feature', lastFetchAt: null, fetchedBase: null };
+    // Branch local `feature` xoá file: chỉ còn bản nhóm ở branch mặc định của remote.
+    const git = fakeGit({ 'origin/main': deny, 'origin/HEAD': deny, feature: { sha: LOCAL } });
+    const r = await readTeamConstraints(git, neverFetched);
+    expect(r.problems).toEqual([]);
+    expect(r.constraints).toMatchObject({ restrict: { decisions: 'deny' }, source: { decisions: 'team' }, teamConfigSha: TEAM });
+    expect(git.reads).toContain('origin/HEAD:.aidev/project.yaml');
+    // Đã fetch base cũ mà origin/<fetchedBase> cũng vắng → vẫn thử origin/HEAD sau cùng.
+    const gone = fakeGit({ 'origin/HEAD': deny, feature: { sha: LOCAL } });
+    const moved = await readTeamConstraints(gone, { ...project, baseBranch: 'feature', fetchedBase: 'old' });
+    expect(moved.constraints).toMatchObject({ restrict: { decisions: 'deny' }, teamConfigSha: TEAM });
+    expect(gone.reads.filter((x) => x.startsWith('origin/'))).toEqual(['origin/feature:.aidev/project.yaml', 'origin/feature:.aidev/project.yaml', 'origin/old:.aidev/project.yaml', 'origin/HEAD:.aidev/project.yaml']);
+    // origin/<base> có → không đọc origin/HEAD.
+    const own = fakeGit({ 'origin/HEAD': deny, 'origin/feature': { sha: LOCAL } });
+    expect((await readTeamConstraints(own, neverFetched)).constraints).toMatchObject({ restrict: {}, teamConfigSha: LOCAL });
+    expect(own.reads).not.toContain('origin/HEAD:.aidev/project.yaml');
   });
 
   it('không file nào → không ràng buộc', async () => {
@@ -170,11 +208,11 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect(badRange.constraints.requires).toEqual({ range: '>=abc', satisfied: false });
   });
 
-  it('teamConfigDiffers: hai commit khác nhau → so cả .aidev/ với origin/<base> (tree hash); cùng commit / không remote → không so', async () => {
+  it('teamConfigDiffers: hai commit khác nhau → so cả .aidev/ với commit bản nhóm (tree hash); cùng commit / không remote → không so', async () => {
     const a = { schema: 'aidev/project@1' };
     const diff = both(a, a);
     expect((await readTeamConstraints(diff, unfetched, '2.1.0')).localDiffers).toBe(true);
-    expect(diff.compared).toEqual([`main@${LOCAL}`]);
+    expect(diff.compared).toEqual([`${TEAM}@${LOCAL}`]);
     const same = fakeGit({ 'origin/main': { sha: TEAM, doc: a }, main: { sha: LOCAL, doc: a } }, false);
     expect((await readTeamConstraints(same, unfetched, '2.1.0')).localDiffers).toBe(false);
     const fetched = fakeGit({ 'origin/main': { sha: TEAM, doc: a } });
@@ -183,5 +221,15 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     expect((await readTeamConstraints(skip, unfetched, '2.1.0', { compareLocal: false })).localDiffers).toBe(false);
     expect(skip.compared).toEqual([]);
     expect(fetched.compared).toEqual([]);
+  });
+
+  it('F12 R22 / 02 §3.9 (review #252): bản nhóm dự phòng (origin/HEAD) → nhãn "cấu hình khác bản nhóm" so với đúng commit đã áp', async () => {
+    const a = { schema: 'aidev/project@1' };
+    // Base `feature` chỉ có ở local, chưa fetch lần nào: bản nhóm là origin/HEAD, commit cấu hình là branch local `feature`.
+    const git = fakeGit({ HEAD: { sha: 'c'.repeat(40) }, 'origin/HEAD': { sha: TEAM, doc: a }, feature: { sha: LOCAL, doc: a } });
+    const out = await readTeamConstraints(git, { ...project, baseBranch: 'feature', lastFetchAt: null }, '2.1.0');
+    expect(out.constraints.teamConfigSha).toBe(TEAM);
+    expect(out.localDiffers).toBe(true);
+    expect(git.compared).toEqual([`${TEAM}@${LOCAL}`]);
   });
 });

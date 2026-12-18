@@ -9,7 +9,17 @@ import { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from 
 
 export const PACKAGE_NAME = '@aidev/adapter-git';
 
-export { GitCommandError, LOCAL_TIMEOUT_MS, NETWORK_TIMEOUT_MS, WorkspaceError, createGitClient, pinGit, safetyConfig } from './git.ts';
+export {
+  GitCommandError,
+  LOCAL_TIMEOUT_MS,
+  NETWORK_SUBCOMMANDS,
+  NETWORK_TIMEOUT_MS,
+  WorkspaceError,
+  createGitClient,
+  gitSubcommand,
+  pinGit,
+  safetyConfig,
+} from './git.ts';
 export type { GitClient, GitClientOptions, GitRunOptions } from './git.ts';
 export { LOCK_RETRY_DELAYS_MS, LOCK_WAIT_WARN_MS, RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 export { MAX_SUBMODULE_DEPTH, cleanTree, inSparseCone, initializedSubmodules, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
@@ -32,11 +42,11 @@ export {
 export type { SessionWorktree, SessionWorktreeRequest } from './worktree.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
-export { branchName, resolveNamespace, sessionSlug, slugify } from './branch.ts';
+export { branchName, resolveNamespace, sessionSlug } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
-export { createGhClient, ghLogin, ghOk } from './gh.ts';
+export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
-export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, compareTeamConfig, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt, treeHasPath } from './config-read.ts';
+export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConfig, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt, treeHasPath } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { uncommittedFiles } from './uncommitted.ts';
@@ -44,12 +54,21 @@ export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasO
 export type { BaseResolver, FetchCtx } from './fetch.ts';
 export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
+/** Biến xác thực git cần khi push / fetch (F10 R5), chỉ truyền cho lệnh ra mạng: không có biến `GIT_*` chuyển hướng repo. */
+export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
+export { AIDEV_LABEL, compareUrl, createPr, webUrlOf, type CreatePrRequest } from './pr.ts';
+export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
+export { deleteRemoteBranches, listRemoteBranches, PR_LIST_LIMIT, removeWorktree } from './cleanup.ts';
+
 export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {
   runner?: ProcessRunner;
   /** Thư mục hook rỗng; mặc định tạo trong TEMP (app thật: trong AIDEV_HOME). */
   emptyHooksDir?: string;
   extraConfig?: Readonly<Record<string, string>>;
+  /** Biến env thêm cho mọi lệnh git. */
   passEnv?: readonly string[];
+  /** Biến env thêm chỉ cho lệnh ra mạng; mặc định {@link GIT_AUTH_ENV}. */
+  networkPassEnv?: readonly string[];
 }
 
 /** Tạo thư mục hook rỗng (không bao giờ chứa file). */
@@ -73,6 +92,7 @@ export function createDefaultGit(o: DefaultGitOptions = {}): { git: GitClient; w
     emptyHooksDir: ensureEmptyHooksDir(o.emptyHooksDir),
     ...(o.extraConfig ? { extraConfig: o.extraConfig } : {}),
     ...(o.passEnv ? { passEnv: o.passEnv } : {}),
+    networkPassEnv: o.networkPassEnv ?? GIT_AUTH_ENV,
   });
   return { git, workspace: createGitWorkspace({ ...o, git }) };
 }

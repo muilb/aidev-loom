@@ -43,8 +43,8 @@ describe('service-config — tin cậy lại (F12 R2b, INV-21; T-12-15)', () => 
 
   it('commit cấu hình (02 §3.9): ngoài session theo lần fetch; có commit đã chốt của session (T-10-08) → đúng commit đó', () => {
     const p = { remote: 'https://example.com/r.git', baseBranch: 'main', lastFetchAt: null };
-    expect(configRef(p)).toBe('main');
-    expect(configRef({ ...p, lastFetchAt: 1 })).toBe('origin/main');
+    expect(configRef(p)).toBe('refs/heads/main');
+    expect(configRef({ ...p, lastFetchAt: 1 })).toBe('refs/remotes/origin/main');
     expect(configRef({ ...p, baseBranch: null })).toBe('HEAD');
     expect(configRef({ ...p, lastFetchAt: 1, configAt: 'b'.repeat(40) })).toBe('b'.repeat(40));
   });

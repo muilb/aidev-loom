@@ -1,6 +1,6 @@
 # 02 — Spec khung hệ thống (framework spec)
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10; §5 thêm mã `session_not_found`, §10.1 thêm 2 cột `agent_turns`, §11 thêm `projects.list / health`, `project.trustInfo`, `diagnostics.export`, `project.trust` kiểm hash, `settings.get` kèm `agentDefaults` + `agentRoleSources`, Owner duyệt cùng ngày; §10.1 thêm cột `sessions.workspace_json` (F10 §6) và `sessions.pause_reason` (F03 R1, F16 R18), index `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (F13 §5), sửa index `memory_usage` dùng `unit_id` thay `entry_id` (F06 Q8-F06-8); §2.2 thêm `queued → paused` khi thoát app bằng "Dừng ở ranh giới bước rồi thoát" (F16 R18, Owner chốt Q2-F03-2 ngày 2026-12-15); §3.7, §5b, §10.3 ghi vị trí Decider và vòng đời finding theo ADR-014; Owner duyệt khi merge PR #152; §4 thêm `humanFeedback` và nơi khai type gateway (`contracts/step.ts`, Q2-F06-2), §6.1 thêm `cache_dirs`, `continue_on_fail`, `retry_on_flaky`, hash lockfile (Q-F08-1), §11 hai dạng của `input.submit` (Q-F09-2), Owner chốt 2026-12-16; §13 thêm ba `reason` của cổng tạo session (F02 R5, R7, theo T-02-05), §14.2 thêm trần cứng của trần session (10 000 000 token, 240 phút; F12 R9, Owner chốt 2026-12-16), Owner duyệt khi merge PR. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09; bổ sung §14.2 (cách tính token cache) Owner duyệt cùng ngày khi duyệt F12; sửa §6.3, §6.4, §7.1, §7.3, §10.1, §10.2, INV-13 theo kết quả spike Phase 0 (A1–A9, D1–D3, F4–F5; ADR-002, 004, 006, 007, 010) Owner duyệt cùng ngày; đợt 2 sửa §4, §5, §5b, §6.2, §7.1, §10.1, §13, §14.2, §17 (B1–B12, E5, F2, G1, H3; ADR-001, 005, 008, 009) Owner duyệt cùng ngày; sửa §3.8, §5, §13 theo ADR-003 (C3) Owner duyệt cùng ngày khi duyệt F07; §5 thêm `costUsd` (trừ mốc khi resume) Owner duyệt cùng ngày; §11 thêm 4 lệnh, §14.2 giá trị budget mặc định theo kế hoạch Phase 1, Owner duyệt cùng ngày; §3.5 (render giá trị không phải chuỗi), §14.2 + INV-09 (budget cây của `fanout`) Owner duyệt cùng ngày khi duyệt F11; §11 nhóm lệnh audit Owner duyệt cùng ngày khi duyệt F13; §5b (thử lại trong provider, làm tròn ngưỡng) và §13 (`trust_required`) Owner duyệt cùng ngày khi duyệt F14; §1, §3.10, §4, §8, §10.1, §14.2, §17 theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §13 thêm mã lỗi `audit_unavailable` Owner duyệt 2026-12-10; §5 thêm mã `session_not_found`, §10.1 thêm 2 cột `agent_turns`, §11 thêm `projects.list / health`, `project.trustInfo`, `diagnostics.export`, `project.trust` kiểm hash, `settings.get` kèm `agentDefaults` + `agentRoleSources`, Owner duyệt cùng ngày; §10.1 thêm cột `sessions.workspace_json` (F10 §6) và `sessions.pause_reason` (F03 R1, F16 R18), index `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (F13 §5), sửa index `memory_usage` dùng `unit_id` thay `entry_id` (F06 Q8-F06-8); §2.2 thêm `queued → paused` khi thoát app bằng "Dừng ở ranh giới bước rồi thoát" (F16 R18, Owner chốt Q2-F03-2 ngày 2026-12-15); §3.7, §5b, §10.3 ghi vị trí Decider và vòng đời finding theo ADR-014; Owner duyệt khi merge PR #152; §4 thêm `humanFeedback` và nơi khai type gateway (`contracts/step.ts`, Q2-F06-2), §6.1 thêm `cache_dirs`, `continue_on_fail`, `retry_on_flaky`, hash lockfile (Q-F08-1), §11 hai dạng của `input.submit` (Q-F09-2), Owner chốt 2026-12-16; §13 thêm ba `reason` của cổng tạo session (F02 R5, R7, theo T-02-05), §14.2 thêm trần cứng của trần session (10 000 000 token, 240 phút; F12 R9, Owner chốt 2026-12-16), Owner duyệt khi merge PR; §3.9 và §12.1 thêm bản nhóm dự phòng (`origin/<base đã fetch>`, `origin/HEAD`) khi `origin/<baseBranch>` vắng và base chưa fetch được (AC-12-26, review #216/#252), Owner duyệt khi merge PR #252 (2026-12-17). §3.9 thêm quy tắc đọc bản nhóm và commit cấu hình bằng ref đầy đủ (review #252) và kiểm tên branch base (review #261), Owner duyệt khi merge PR #261; §3.9 thêm đọc ref nhóm đúng tên, bỏ `refs/replace` và chặn agent ghi ref nhóm (follow-up #261), Owner duyệt khi merge PR #264; §4, §10.3 thêm `StepResult.coveredSources` cho bước chạy một phần nguồn (F08 R2, điều kiện review #213), Owner duyệt khi merge PR #251; §11 `session.findings` nhận `sessionId` và lọc nhiều trạng thái `states?` (F09 R12, F03 R13, T-09-14), Owner duyệt khi merge PR #240; §5, §11 `queueReason` điền cả khi session `running` đang chờ lượt agent (`provider`, `rate_limited`; T-12-24, không đổi schema), Owner chốt 2026-12-18; §3.7, §10.3, INV-18: người mở lại finding `dismissed` về `reopened` (F09 R12), `dismissed` không còn là trạng thái cuối, Owner chốt 2026-12-18 (review #240), Owner duyệt khi merge PR #269. Đây là spec của **kernel + contract**. Spec chức năng (F01–F16) phải tuân theo tài liệu này; mâu thuẫn → sửa tài liệu này trước (qua ADR), không "vá" trong feature.
 > Từ khoá: **PHẢI** / **KHÔNG ĐƯỢC** = bắt buộc, có test; **NÊN** = khuyến nghị.
 
 ## 1. Thuật ngữ
@@ -176,7 +176,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
-  - Finding bị người bỏ qua (`dismissed`) không bao giờ được đưa lại.
+  - Finding đang `dismissed` (người bỏ qua) không được đưa vào feedback. Chỉ khi người mở lại (`finding.reopen`, F09 R12) nó mới về `reopened` và được đưa như finding đang mở (§10.3).
 - Vòng đời finding (§10.3): `service-review` tính chuyển trạng thái, lõi `kernel` ghi trong transaction kết quả bước (ADR-014 §2). Step type `check`/`review`/`policy` chỉ **báo** finding; không step type nào tự đổi trạng thái finding.
 - Không có `parallel`/`join` tổng quát ở v1; song song chỉ qua `fanout`.
 
@@ -199,6 +199,10 @@ Một repo có thể có nhiều dev cùng làm, mỗi người một bản aide
   - Loại **ràng buộc** (`policy.yaml`, `guards.yaml`, `project.yaml`) áp **hợp** của bản nhóm và bản ở commit cấu hình: bản local chỉ **thêm** được, không bớt được quy tắc của nhóm. Mục tiêu là dev không vô tình (hay cố ý, trên máy mình) tắt quy tắc nhóm chỉ bằng cách sửa file trên branch của mình.
   - Loại **chức năng** (workflows, checks, roles, memory) theo commit cấu hình; UI hiện nhãn "cấu hình khác bản nhóm".
   - Không có remote → không có cấu hình nhóm; chỉ dùng commit cấu hình.
+  - `origin/<baseBranch>` vắng mà base chưa fetch được (đổi base sang branch chỉ có ở local, tên sai, hay chưa fetch lần nào) → bản nhóm loại ràng buộc lấy ở `origin/<base của lần fetch được gần nhất>`, vắng nữa thì `origin/HEAD` (branch mặc định của remote). Khi đó `teamConfigSha` là sha của bản dự phòng này, không phải của base hiện tại. Repo không có `origin/HEAD` (dựng bằng `git init` + `git remote add` + `git fetch`) mà chưa fetch được lần nào thì không còn bản dự phòng: không có bản nhóm, không khoá (giới hạn đã biết). Đã fetch được base mà `origin/<baseBranch>` mất → `team_ref_missing`, không nới được cài đặt bị ràng buộc (§12.1).
+  - Mọi chỗ đọc bản nhóm và commit cấu hình dùng ref đầy đủ: `refs/remotes/origin/<b>` (cả `refs/remotes/origin/HEAD`) và `refs/heads/<b>` cho base local, không dùng tên ngắn `origin/<b>`: branch hay tag local tên `origin/main` / `origin/HEAD` che tên ngắn và trỏ được tới commit không có ràng buộc (review #252). Nhãn "cấu hình khác bản nhóm" so `.aidev/` của commit cấu hình với đúng commit bản nhóm đã áp, kể cả bản dự phòng.
+  - Tên branch base phải là tên branch hợp lệ (quy tắc `git check-ref-format --branch`, thêm cấm `@` đứng một mình và `@{-1}`): `project.update` từ chối tên như `main~1`, `main^`, `main@{1}`, `a..b`, tên bắt đầu bằng `-` với `invalid_input` reason `invalid_branch_name` (lỗi tại trường `baseBranch`), không đọc git, không ghi gì; các hàm ghép ref cũng từ chối (đọc ràng buộc lỗi → không cho nới). Lúc đăng ký, branch mặc định của remote hay branch hiện tại không hợp lệ coi như không có (không fetch, cảnh báo `no_remote_default_branch`). Lý do: tên như `main~1` là biểu thức git, `refs/remotes/origin/main~1` đọc ra commit cha có thể chưa có ràng buộc nhóm (review #261).
+  - Ref nhóm đọc **đúng tên**: ref đầy đủ không có thì coi như vắng, không để git tìm tiếp `refs/heads/refs/remotes/origin/<b>` hay tag cùng tên; `refs/remotes/origin/HEAD` là symref phải trỏ trong `refs/remotes/origin/`; engine luôn bỏ `refs/replace/` khi đọc (`git replace` không đổi được nội dung commit bản nhóm). Lệnh git của agent ghi vào `refs/remotes/` hay `refs/replace/` (`update-ref`, `symbolic-ref`, `remote set-head`, `send-pack`, `fetch-pack`, `branch -r -d`, refspec `fetch` / `pull` có đích `refs/remotes/` kể cả dạng viết tắt `remotes/…` hay đọc từ `--stdin`, URL `ext::` (kể cả sau `=`, `GIT_ALLOW_PROTOCOL` / `protocol.*` bật nó), `grep -O`, dạng `git-<lệnh con>`, `--work-tree` / `--git-dir` / `GIT_WORK_TREE` / `GIT_DIR` / `core.worktree` (đổi thư mục git ghi file ra, kể cả vào `.git/refs/`), `push` có đích ngoài `refs/heads|tags/` khi repo nhận có thể là chính repo, `remote add` tên có `/`, `replace`…) bị chặn như lệnh không phân tích được (§3.8); cờ dài so theo tiền tố như git. Ghi thẳng file trong `.git/` do bảng đích ghi xét: chỉ cho ghi trong worktree, nên với worktree riêng (`git worktree`, `.git` chung nằm ngoài) ghi vào `refs/` bị chặn; session chạy thẳng trên checkout chính thì `.git/` nằm trong worktree và chưa bị chặn (§3.8 quy tắc 5) (follow-up #261, PR #264). Giới hạn đã biết: lớp này chỉ thấy lệnh git agent gõ trực tiếp; git gọi từ chương trình khác (`bash run.sh`, `node -e`, `python -c`) và lệnh lồng qua biến môi trường hay khoá config chạy lệnh (`GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`, `core.editor`, `core.sshCommand`…) vẫn ghi được ref nhóm, nên mục này không có nghĩa là agent không ghi được ref nhóm; khoá / biến chạy lệnh để task riêng.
   - `teamConfigSha` được ghi vào snapshot (§3.10).
 - Thứ tự nạp workflow: `built-in` < `user` (`<AIDEV_HOME>/workflows/`) < `project` (`.aidev/workflows/`). Trùng `id` → nguồn sau ghi đè, UI hiển thị nhãn nguồn và cảnh báo ghi đè.
 - Kiểm soát trên máy dev bảo vệ **chính dev đó**; nhóm không dựa vào nó để tin một PR. Cổng của nhóm là CI + branch protection, có `aidev-cli verify` chạy lại policy trên PR (01 §6.5).
@@ -244,8 +248,8 @@ interface StepContext<C> {
 }
 
 type StepResult<O> =
-  | { status: 'passed'; output: O; findings?: Finding[] }
-  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O> }
+  | { status: 'passed'; output: O; findings?: Finding[]; coveredSources?: FindingSource[] }
+  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O>; coveredSources?: FindingSource[] }
   | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 ```
 
@@ -321,7 +325,7 @@ Quy tắc (mang từ PoC):
   - Thời gian chờ không tính vào `budget.minutes` và `limits.timeoutMin`.
   - Hết 10 phút → xử lý như `quota` (dự phòng theo `onUnavailable`, §7.2).
   - Provider biết thời điểm reset xa hơn trần chờ 10 phút (ví dụ cửa sổ 5 giờ / 7 ngày của gói thuê bao) → báo thẳng `quota`, không báo `rate_limited`.
-- **Giới hạn lượt đồng thời theo provider**: `providers.<id>.maxConcurrent` (Settings, mặc định 2, 1–8). Lượt agent thứ `maxConcurrent + 1` của cùng provider (mọi session cộng lại) chờ trong hàng FIFO; bước hiện "Chờ lượt <provider>". Áp cho cả lượt agent lẫn reviewer, không áp cho Jev (Jev có giới hạn riêng, §5b).
+- **Giới hạn lượt đồng thời theo provider**: `providers.<id>.maxConcurrent` (Settings, mặc định 2, 1–8). Lượt agent thứ `maxConcurrent + 1` của cùng provider (mọi session cộng lại) chờ trong hàng FIFO; bước hiện "Chờ lượt <provider>" (qua `queueReason` `provider` của session `running`, §11). Áp cho cả lượt agent lẫn reviewer, không áp cho Jev (Jev có giới hạn riêng, §5b).
 - Message lỗi và mọi text ghi ra transcript **PHẢI** qua bộ che secret.
 - Adapter là nơi **duy nhất** biết option SDK; kernel không truyền option vendor.
 - Env của process agent: danh sách **cho phép** (allowlist) thay vì loại trừ — chỉ `PATH`, `HOME/USERPROFILE`, `LANG`, `TEMP/TMP`, biến hệ thống Windows không chứa secret (`SystemRoot`, `SystemDrive`, `windir`, `ComSpec`, `PATHEXT`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `ProgramFiles*`, `CommonProgramFiles*`, `HOMEDRIVE`/`HOMEPATH`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `OS`), biến xác thực của chính provider đó và biến khai báo trong project settings. Engine luôn ép `NoDefaultCurrentDirectoryInExePath=1`, `GIT_TERMINAL_PROMPT=0` và `GIT_CONFIG_*` (tắt gc, maintenance) *(spike S6: thiếu `LOCALAPPDATA` thì npm lặng lẽ đổi chỗ cache)*. Khoá của decision provider (`TYPESAFE_API_KEY`…) **không bao giờ** nằm trong env của agent.
@@ -611,7 +615,9 @@ Finding có **định danh ổn định qua các vòng**: `fingerprint = sha256(
    │          ▼                                │
    ├──────▶ resolved ──────────────────────────┘
    │
-   └──────▶ dismissed   (người bỏ qua, bắt buộc lý do — F09 R12; trạng thái cuối)
+   └──────▶ dismissed   (người bỏ qua, bắt buộc lý do — F09 R12)
+               │  người mở lại (`finding.reopen`, F09 R12)
+               └──────▶ reopened
             merged_into (gộp trùng, F07 R5 — trạng thái cuối, trỏ sang finding giữ lại)
 ```
 
@@ -622,8 +628,13 @@ Quy tắc chuyển (`service-review` tính sau mỗi step run `check` / `review`
   - nếu đang `resolved` hoặc `marked_resolved` → `reopened`.
 - Finding `open`/`reopened`/`marked_resolved` **cùng nguồn** mà lần chạy này **không** báo lại → `resolved`, ghi `resolved_in_run` và `resolved_by` = `check` | `reviewer`.
   - Chỉ xét khi bước chạy đủ phạm vi: check đã chạy hết, review không lỗi. Bước bị huỷ hoặc lỗi môi trường → không đổi gì.
+  - Bước chạy một phần nguồn (check dừng sớm, F08 R2) báo `StepResult.coveredSources` = nguồn đã chạy hết; chỉ finding có nguồn trong danh sách mới được xét. Vắng = mọi nguồn của bước. Bước bị huỷ hoặc lỗi môi trường vẫn không đổi gì, kể cả khi có `coveredSources`.
 - Jev `review.finding_resolved` (F14) chỉ chuyển `open`/`reopened` → `marked_resolved`. Đây là trạng thái **tạm**: vòng review sau mới chốt thành `resolved` hoặc `reopened`.
 - `dismissed` chỉ đến từ command của người (`finding.dismiss`, INV-10). Finding `dismissed` bị loại khỏi feedback và khỏi ngưỡng verdict của bước sau, nhưng vẫn hiện (gạch) trong UI và audit.
+- `dismissed` → `reopened` chỉ qua command của người (`finding.reopen`, F09 R12, INV-10), ghi event `finding_reopened` `actor=user` cùng transaction; `resolution_note` của lần bỏ qua giữ trong event `finding_dismissed`. `service-review` không tự mở lại finding `dismissed`: vòng sau báo lại cùng fingerprint chỉ thêm `finding_occurrences`, cập nhật `last_seen_run`. Sau khi mở lại, finding theo vòng đời như `reopened` bình thường (vào feedback, tính ngưỡng verdict, có thể bị bỏ qua lần nữa).
+  - `finding.reopen` chỉ nhận finding đang `dismissed`; trạng thái khác (kể cả `resolved`, `merged_into`) trả `conflict`.
+  - Khi mở lại, cột `findings.resolution_note` được xoá về `null` (`FindingView.note` chỉ có khi `dismissed`); lý do bỏ qua cũ chỉ còn trong event `finding_dismissed`.
+  - Lệnh có hiệu lực ngay trong DB, ở mọi trạng thái session; feedback và ngưỡng verdict áp dụng từ step run kế tiếp, step run đang chạy không đổi.
 
 Truy vấn dùng sẵn:
 - **Kẹt** (F07 R6): tập fingerprint `open|reopened` sau hai vòng review liên tiếp giống nhau.
@@ -648,7 +659,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `chat.list({query, cursor})`, `project.files({projectId, prefix, limit})` (gợi ý `@`, chỉ trong `readScope`, bỏ file nhạy cảm §7.3) | F04 |
 | query | `roles.list({projectId?})`, `agents.resolve({projectId})` | F12 |
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
-| query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({id, state?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})` | F03 |
+| query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({sessionId, states?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})` | F03 |
 | query | `workflow.list / get / preview` | F02, F05 |
 | query | `audit.list(filter, cursor)`, `usage.report({groupBy, range})` | F13 |
 | command | `audit.verify()` (chạy nền, huỷ được), `audit.export({filter, path, includeTranscripts})` | F13 |
@@ -660,6 +671,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | subscribe | `sessions` (thay đổi trạng thái), `session:<id>` (tiến độ + transcript mới), `approvals`, `slots` | |
 
 Quy tắc: command trả lỗi có `code` thuộc §13; input lạ (key không khai báo) → lỗi `invalid_input` (schema `.strict()`).
+
+`queueReason` của `SessionDetail` / `SessionNode` (topic `sessions`, `session:<id>`): session `queued` → lý do chờ slot / fanout / check (§14.1, §6.1); session `running` mà bước đang chờ lượt agent → `provider` (hàng `maxConcurrent`, §5) hoặc `rate_limited` (đang chờ 429, §5), về null khi bước được lượt; trạng thái khác → null. Engine đẩy lại session khi lý do đổi (Owner chốt 2026-12-18, T-12-24).
 
 ## 12. Cấu hình
 
@@ -683,6 +696,7 @@ restrict:                         # chỉ SIẾT, không nới được gì
 ```
 - Là loại ràng buộc: áp hợp của bản nhóm và bản ở commit cấu hình (§3.9); dev không gỡ được trên máy mình.
 - Cài đặt app/project mâu thuẫn với ràng buộc → điều khiển tương ứng ở Settings bị khoá, nhãn "nhóm quy định" (F12 R2c). `resolveAgent` loại mục ngoài `providers` với lý do `team_restricted`.
+- Bản nhóm đọc theo §3.9, kể cả bản dự phòng khi `origin/<baseBranch>` vắng (`origin/<base đã fetch>`, `origin/HEAD`): đổi base sang branch chỉ có ở local, dù trong cùng lệnh hay tách lệnh, không gỡ được ràng buộc (AC-12-26).
 - Không có file → không có ràng buộc thêm.
 
 Thay đổi cấu hình **không** ảnh hưởng session đang chạy (snapshot). Cấu hình project trong repo chưa commit → cảnh báo khi tạo session.
@@ -743,7 +757,7 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 | INV-15 | Quyết định của decision provider **không bao giờ** là quyền: không tạo/quyết approval, override policy, tăng budget, đổi cấu hình, phạm vi đọc hay guard; nhãn kết quả luôn thuộc tập phương án đã khai báo (hoặc nhãn dự phòng) |
 | INV-16 | Mọi quyết định (kể cả `human`, `default`, `memo`, lỗi) có một bản ghi `decisions` + event, ghi cùng transaction với kết quả bước nó dẫn tới |
 | INV-17 | Project `decisions: off` → không có byte nào của project được gửi tới decision provider; state gửi đi luôn đã qua bộ che secret |
-| INV-18 | Bộ đếm vòng lặp (`loop_counters`), trạng thái finding và `step_run_feedback` được ghi cùng transaction với kết quả bước gây ra chúng; resume / crash không reset bộ đếm; finding `dismissed` không bao giờ được đưa lại vào feedback |
+| INV-18 | Bộ đếm vòng lặp (`loop_counters`), trạng thái finding và `step_run_feedback` được ghi cùng transaction với kết quả bước gây ra chúng; resume / crash không reset bộ đếm; finding đang `dismissed` không được đưa vào feedback; chỉ người mở lại (`finding.reopen`) mới đưa nó về `reopened` |
 | INV-19 | Không có hai lệnh git của engine cùng ghi vào phần dùng chung của một repo tại cùng một thời điểm; engine không bao giờ xoá file `.lock` của git |
 | INV-20 | Kho memory nhóm chỉ thay đổi qua commit memory do engine tạo, khớp đúng nội dung người đã duyệt; process agent không ghi được memory nhóm và không quyết được đề xuất. Nội dung memory đưa vào prompt chỉ lấy từ mục ở commit base của session (hoặc memory cá nhân) và luôn nằm trong khung dữ liệu |
 | INV-21 | Không lệnh nào khai báo trong `.aidev/` (check `run` / `setup`, guard `run`) được chạy khi đúng nội dung lệnh đó chưa được dev tin cậy trên máy này; lệnh đổi (do commit của bất kỳ ai) → phải tin cậy lại trước khi chạy |

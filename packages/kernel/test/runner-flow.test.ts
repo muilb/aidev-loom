@@ -2,7 +2,7 @@
 // iteration, cause), gốc template `steps.<id>`, khung dữ liệu cho giá trị agent viết, finding qua `FindingsPort`.
 import { WorkflowSchema, type Finding, type SessionDetail, type StepResult, type Workflow } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { FindingsPort, StepContext, StepType } from '../src/runner/index.ts';
+import type { FindingScope, FindingsPort, StepContext, StepType } from '../src/runner/index.ts';
 import { templateRoot } from '../src/runner/flow.ts';
 import { readSessionRow } from '../src/session/repo.ts';
 import type { KernelServices } from '../src/services.ts';
@@ -161,7 +161,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
 
   it('INV-03: StepResult.findings → FindingsPort.applyFindings; phần ghi chạy cùng transaction với kết quả bước', async () => {
     const f: Finding = { file: 'a.ts', line: 3, severity: 'major', message: 'sai', source: 'check:lint' };
-    const calls: { step: string; findings: readonly Finding[]; scope: string }[] = [];
+    const calls: { step: string; findings: readonly Finding[]; scope: FindingScope }[] = [];
     const port: FindingsPort = {
       applyFindings: (sr, reported, scope) => {
         calls.push({ step: sr.stepId, findings: reported, scope });
@@ -214,7 +214,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
   it.each(['review_invalid', 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree', 'interrupted'] as const)(
     'bước không chạy đủ phạm vi (%s) → finding scope partial, không xét resolved (02 §10.3)',
     async (reason) => {
-      const scopes: string[] = [];
+      const scopes: FindingScope[] = [];
       const port: FindingsPort = {
         applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok'), selectFeedback: () => () => 'ok', feedback: () => [],
       };

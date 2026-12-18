@@ -36,7 +36,7 @@ export function displayState(s: { state: SessionState; waitingFor: WaitingFor | 
   return s.state;
 }
 
-/** Lý do chờ của session `queued` (F01 R6 tooltip, F03 R1b cạnh chip), cùng một chuỗi ở cả hai nơi. */
+/** Lý do chờ của session `queued` / `running` chờ lượt agent (F01 R6 tooltip, F03 R1b cạnh chip), cùng một chuỗi ở cả hai nơi. */
 export function queueReasonText(t: TFunction, r: QueueReason, formatTime: (ts: number) => string): string {
   switch (r.kind) {
     case 'slots':

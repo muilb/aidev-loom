@@ -1,6 +1,6 @@
 // T-06-12: vòng đời finding 02 §10.3 và feedback 02 §3.7 (INV-18) của `service-review`, trên bảng thật (migration 003).
 import type { Db, Finding } from '@aidev/contracts';
-import type { FindingsPort, StepRunRow } from '@aidev/kernel';
+import type { FindingScope, FindingsPort, StepRunRow } from '@aidev/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFindingsPort, fingerprint, normalizeMessage } from '../src/index.ts';
 import { openDb } from './helpers/db.ts';
@@ -27,7 +27,7 @@ function stepRun(stepId: string): StepRunRow {
   return { id, sessionId: S, stepId, attempt: 1, iteration: 1, cause: null, state: 'running', outputJson: null, reason: null };
 }
 
-function report(stepId: string, findings: Finding[], scope: 'full' | 'partial' = 'full'): StepRunRow {
+function report(stepId: string, findings: Finding[], scope: FindingScope = 'full'): StepRunRow {
   const sr = stepRun(stepId);
   expect(port.applyFindings(sr, findings, scope)(db, noEmit)).toBe('ok');
   return sr;
@@ -78,6 +78,22 @@ describe('service-review — vòng đời finding (T-06-12)', () => {
     report('review', [a, b]);
     report('review', [b], 'partial');
     expect(states()).toEqual([['Thiếu kiểm null ở dòng 10', 'open'], ['tên biến khó hiểu', 'open']]);
+  });
+
+  it('F08 R2: bước chỉ chạy hết một số nguồn ({ covered }) → chỉ finding của nguồn đó được resolved', () => {
+    const test: Finding = { file: 'src/a.test.ts', line: 4, severity: 'major', message: 'expected 1 to be 2', source: 'check:test' };
+    report('check', [lint, test]);
+    // `lint` fail lại với lỗi khác, `test` không chạy (dừng sớm): finding `check:test` giữ nguyên.
+    const other: Finding = { ...lint, message: 'no-explicit-any' };
+    const r2 = report('check', [other], { covered: ['check:lint'] });
+    expect(states()).toEqual([['no-unused-vars', 'resolved'], ['expected 1 to be 2', 'open'], ['no-explicit-any', 'open']]);
+    expect(db.prepare('SELECT resolved_in_run AS r, resolved_by AS by FROM findings WHERE message = ?').get(lint.message)).toEqual({ r: r2.id, by: 'check' });
+    // Danh sách rỗng: không nguồn nào chạy hết → không resolved gì.
+    report('check', [], { covered: [] });
+    expect(states().map(([, s]) => s)).toEqual(['resolved', 'open', 'open']);
+    // Cả hai nguồn chạy hết, không báo gì → mọi finding còn sống của bước được resolved.
+    report('check', [], { covered: ['check:lint', 'check:test'] });
+    expect(states().map(([, s]) => s)).toEqual(['resolved', 'resolved', 'resolved']);
   });
 
   it('marked_resolved: báo lại → reopened; không báo lại → resolved', () => {

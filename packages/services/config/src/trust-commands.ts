@@ -3,6 +3,7 @@
 import type { TrustCommand, TrustDiff } from '@aidev/contracts';
 import type { ConfigSnapshot } from './git-port.ts';
 import { commandsHash, sortCommands } from './trust-hash.ts';
+import { assertBranchName } from './branch-name.ts';
 
 export interface TrustReview {
   configSha: string | null;
@@ -63,13 +64,27 @@ export interface ConfigRefInput {
 }
 
 /**
- * Commit cấu hình (02 §3.9): commit đã chốt của session khi có; ngoài session `origin/<base>` khi đã fetch được, không thì
- * branch base local, không thì HEAD.
+ * Commit cấu hình (02 §3.9): commit đã chốt của session khi có (SHA, trả nguyên); ngoài session `origin/<base>` khi đã
+ * fetch được, không thì branch base local, không thì HEAD.
+ * Ngoài session luôn trả ref đầy đủ (`refs/remotes/origin/<b>`, `refs/heads/<b>`): tên ngắn `origin/main` bị branch hay tag local cùng
+ * tên che (git tìm `refs/tags/`, `refs/heads/` trước `refs/remotes/`), đọc nhầm commit local (review #252).
  */
 export function configRef(meta: ConfigRefInput): string {
   if (meta.configAt !== undefined) return meta.configAt;
   if (meta.baseBranch === null) return 'HEAD';
-  return meta.remote !== null && meta.lastFetchAt !== null ? `origin/${meta.baseBranch}` : meta.baseBranch;
+  if (meta.remote !== null && meta.lastFetchAt !== null) return remoteRef(meta.baseBranch);
+  assertBranchName(meta.baseBranch);
+  return `refs/heads/${meta.baseBranch}`;
+}
+
+/**
+ * Ref đầy đủ của branch `b` trên `origin` (`refs/remotes/origin/<b>`); không dùng tên ngắn `origin/<b>` (bị ref local che).
+ * `b` phải là tên branch hợp lệ (hoặc `HEAD` của remote): `main~1`, `main^` là biểu thức git, đọc ra commit khác → ném
+ * `InvalidBranchNameError`, không đọc (review #261).
+ */
+export function remoteRef(b: string): string {
+  if (b !== 'HEAD') assertBranchName(b);
+  return `refs/remotes/origin/${b}`;
 }
 
 const cmdKey = (c: TrustCommand) => `${c.kind}\u0000${c.name}\u0000${c.file}`;

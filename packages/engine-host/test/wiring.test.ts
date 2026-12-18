@@ -114,6 +114,20 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
     expect(errors).toEqual([]);
   });
 
+  it('T-09-15: session.findings của service-review được đăng ký: session thật → trang rỗng, session lạ → not_found', async () => {
+    const { call, errors } = boot();
+    await call('command', 'settings.update', FAKE_CHAIN);
+    const created = await call('command', 'session.create', { workflowId: 'chat', request: 'xin chào' });
+    const sessionId = (created.output as unknown as { session: { id: string } }).session.id;
+    await expect(call('query', 'session.findings', { sessionId, states: ['open', 'reopened'] }))
+      .resolves.toMatchObject({ ok: true, output: { items: [], nextCursor: null } });
+    await expect(call('query', 'session.findings', { sessionId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'not_found' } });
+    await expect(call('query', 'session.findings', { sessionId, states: ['open', 'open'] }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'invalid_input' } });
+    expect(errors).toEqual([]);
+  });
+
   it('F12 R2 / INV-21: project.register đọc .aidev ở commit cấu hình (không đọc working tree); YAML lỗi bị bỏ qua', async () => {
     const repo = tempHome('aidev trust ');
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo });

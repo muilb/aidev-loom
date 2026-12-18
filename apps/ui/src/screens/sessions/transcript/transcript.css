@@ -161,3 +161,12 @@ p.tr-tool-blocked {
 .md-image-alt {
   color: var(--fg-muted);
 }
+
+/* Dòng Memory dưới lượt agent (F03 R14). */
+.tr-mem { margin: 0 0 var(--space-2); font-size: 0.9em; color: var(--fg-muted); }
+.tr-mem-line { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.tr-mem-shadow { margin: 2px 0 0 1.2em; }
+.tr-mem-detail { margin: 4px 0 0 1.2em; }
+.tr-mem-detail ul { margin: 0 0 6px; padding-inline-start: 1.2em; }
+.tr-mem-reason-budget { color: var(--warning); }
+.tr-mem-badge { border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; font-size: 0.85em; }

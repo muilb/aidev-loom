@@ -2,7 +2,7 @@
 // đọc `.aidev/` ở commit cấu hình qua cổng `ConfigGitPort` của `service-config` (engine-host ghép adapters/git + parse YAML).
 import type { ApiOutput, Project, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
-import { listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
+import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
@@ -105,9 +105,11 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     const config = deps.config;
     // Đổi base cùng lệnh → ràng buộc của base mới (`origin/<base mới>`) quyết định, không phải của base cũ.
     let team: TeamLock | undefined;
+    // Tên base sai (`main~1`…) → từ chối trước khi đọc git (review #261).
+    assertBaseBranch(input.baseBranch);
     if (input.settings !== undefined && config) {
       const row = requireActive(store, input.projectId);
-      team = await readTeamLock(config, { ...row, meta: withBaseBranch(row.meta, input.baseBranch) });
+      team = await readTeamLock(config, { ...row, meta: withBaseBranch(row.meta, input.baseBranch) }, row.meta.baseBranch);
     }
     return { project: updateProject(router.services, store, input, team) };
   });

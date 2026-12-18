@@ -23,20 +23,29 @@ const FEAT = 'c'.repeat(40);
 
 const checks = (run: string) => ({ '.aidev/checks.yaml': { schema: 'aidev/checks@1', checks: { unit: { run, timeout: 600 } } } });
 
+/**
+ * Fixture đặt theo tên ngắn (`origin/main`, `main`) hoặc sha; code phải hỏi ref đầy đủ (`refs/remotes/origin/main`,
+ * `refs/heads/main`, review #252) hoặc sha đã chốt. Hỏi tên ngắn → khoá không bao giờ khớp.
+ */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' || /^[0-9a-f]{40}$/.test(ref)
+    ? ref
+    : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** `.aidev/` giả theo ref (`origin/main`, `main`, sha…): ghi lại ref đã đọc để kiểm "đọc ở commit đã chốt". */
 function refConfig() {
   const refs = new Map<string, { sha: string; docs: Record<string, unknown> }>();
   const reads: string[] = [];
-  const at = (ref: string) => refs.get(ref) ?? [...refs.values()].find((r) => r.sha === ref) ?? null;
+  const at = (key: string) => refs.get(key) ?? [...refs.values()].find((r) => r.sha === key) ?? null;
   const port: ConfigGitPort = {
     async read(_root, ref) {
-      reads.push(`read ${ref}`);
-      const r = at(ref);
+      reads.push(`read ${keyOf(ref)}`);
+      const r = at(keyOf(ref));
       return r ? { configSha: r.sha, files: Object.keys(r.docs), documents: Object.entries(r.docs).map(([p, data]) => ({ path: p, data })) } : null;
     },
     async readDoc(_root, ref, file) {
-      reads.push(`doc ${ref} ${file}`);
-      const r = at(ref);
+      reads.push(`doc ${keyOf(ref)} ${file}`);
+      const r = at(keyOf(ref));
       if (!r) return null;
       return file in r.docs ? { sha: r.sha, present: true, data: r.docs[file] } : { sha: r.sha, present: false };
     },

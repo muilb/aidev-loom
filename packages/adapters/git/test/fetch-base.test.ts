@@ -227,6 +227,10 @@ describe('adapters/git — đọc ở commit cấu hình và so bản nhóm (02 
     expect(await compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: mine })).toEqual({ teamSha: baseSha, differs: true });
     await expect(compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: 'HEAD' })).rejects.toBeInstanceOf(WorkspaceError);
     await expect(compareTeamConfig(git, { repo: t.repo, baseBranch: 'main', configSha: '--output=x' })).rejects.toBeInstanceOf(WorkspaceError);
+    // Tên base là biểu thức git (review #261): không ghép vào ref.
+    for (const bad of ['main~1', 'main^', 'main@{1}', 'a..b', '-x']) {
+      await expect(compareTeamConfig(git, { repo: t.repo, baseBranch: bad, configSha: mine })).rejects.toBeInstanceOf(WorkspaceError);
+    }
 
     const solo = path.join(tmp(), 'repo không remote');
     const sha = await initRepo(git, solo, { '.aidev/checks.yaml': 'checks: {}\n' });

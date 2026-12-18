@@ -1,7 +1,7 @@
 // Đọc bảng `sessions` (02 §10.1) thành dữ liệu của Engine API (`SessionDetail`, `SessionNode`) và đẩy topic.
 import {
   ApiFailure, apiError, type AgentChoice, type Budget, type Db, type QueueReason, type SessionDetail,
-  type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource,
+  type PauseReason, type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource,
 } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
 
@@ -27,6 +27,8 @@ export interface SessionRow {
   createdAt: number;
   updatedAt: number;
   endedAt: number | null;
+  /** Lý do đang `paused` (cột `pause_reason`, migration 003); `null` khi không `paused`. */
+  pauseReason: PauseReason | null;
 }
 
 /** Phần snapshot (02 §3.10) cần để hiển thị: tiêu đề workflow, nguồn, agent đã resolve theo vai trò. */
@@ -41,7 +43,7 @@ export interface SnapshotBrief {
 const SESSION_COLS = `id, seq, project_id AS projectId, parent_id AS parentId, workflow_snapshot AS snapshot, title, request,
   params_json AS paramsJson, state, state_reason AS stateReason, waiting_for AS waitingFor, resumable,
   current_step_id AS currentStepId, iteration, budget_json AS budgetJson, usage_json AS usageJson, pinned, archived,
-  created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt`;
+  created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt, pause_reason AS pauseReason`;
 
 export const ZERO_SESSION_USAGE: SessionUsage = {
   tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
@@ -97,6 +99,16 @@ export function failInfo(row: { state: SessionState; stateReason: SessionFailRea
   return { stateReason: row.state === 'failed' ? row.stateReason : null, resumable: row.resumable === 1 };
 }
 
+/**
+ * Lý do chờ hiển thị (02 §11, F01 R6): `queued` → mọi loại; `running` → chỉ chờ lượt agent (`provider`, `rate_limited`,
+ * Owner chọn 2026-12-18: bước hiện "Chờ lượt <provider>" mà không đổi schema); trạng thái khác → null.
+ */
+export function visibleQueueReason(state: SessionState, r: QueueReason | null): QueueReason | null {
+  if (state === 'queued') return r;
+  if (state === 'running' && (r?.kind === 'provider' || r?.kind === 'rate_limited')) return r;
+  return null;
+}
+
 export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {
   const fallbackAgent = snap.firstRole ? (snap.agents[snap.firstRole] ?? null) : null;
   return {
@@ -111,7 +123,7 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     state: row.state,
     ...failInfo(row),
     waitingFor: row.waitingFor,
-    queueReason: row.state === 'queued' ? (extras.queueReason ?? null) : null,
+    queueReason: visibleQueueReason(row.state, extras.queueReason ?? null),
     currentStepId: row.currentStepId,
     iteration: row.iteration,
     budget: (row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget,
@@ -123,6 +135,7 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     endedAt: row.endedAt,
+    pauseReason: row.pauseReason,
   };
 }
 
@@ -136,7 +149,7 @@ export function toNode(row: SessionRow, snap: SnapshotBrief, queueReason: QueueR
     state: row.state,
     ...failInfo(row),
     waitingFor: row.waitingFor,
-    queueReason: row.state === 'queued' ? queueReason : null,
+    queueReason: visibleQueueReason(row.state, queueReason),
     childCount: 0,
     needsYouDescendant: false,
     pinned: row.pinned === 1,

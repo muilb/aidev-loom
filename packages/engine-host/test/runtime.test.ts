@@ -67,6 +67,24 @@ describe('engine-host nối runtime (T-04-07)', () => {
     expect(slots).toEqual({ type: 'slots', running: 0, maxParallel: 2, queued: 0, providers: [] });
   });
 
+  it('T-06-12: runtime mang FindingsPort của service-review, phần ghi chạy trên store thật (khoá ngoại bật)', () => {
+    const { engine } = boot();
+    const findings = runtimeOf(engine.services)?.findings;
+    expect(findings).toBeDefined();
+    const db = engine.services.db;
+    // Dòng tối thiểu để khoá ngoại findings → sessions / step_runs đúng.
+    db.prepare(`INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 1)`).run();
+    db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, created_at, updated_at)
+      VALUES ('01JF0000000000000000000S01', 1, 'h', 't', '{}', 'running', 1, 1)`).run();
+    db.prepare(`INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state)
+      VALUES ('01JF00000000000000000R0001', '01JF0000000000000000000S01', 'check', 1, 1, 'running')`).run();
+    const sr = { id: '01JF00000000000000000R0001', sessionId: '01JF0000000000000000000S01', stepId: 'check', attempt: 1, iteration: 1, cause: null, state: 'running', outputJson: null, reason: null } as const;
+    const lint = { file: 'a.ts', line: 1, severity: 'major', message: 'no-unused-vars', source: 'check:lint' } as const;
+    engine.services.events.transact((emit) => expect(findings?.applyFindings(sr, [lint], 'full')(db, emit)).toBe('ok'));
+    expect(db.prepare('SELECT state, first_seen_run AS run FROM findings').all()).toEqual([{ state: 'open', run: sr.id }]);
+    expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+  });
+
   it('defaultEngineGit: hook rỗng trong AIDEV_HOME (đường dẫn có khoảng trắng / Unicode)', () => {
     const home = path.join(tempHome(), 'dữ liệu aidev');
     const g = defaultEngineGit(home, () => {});

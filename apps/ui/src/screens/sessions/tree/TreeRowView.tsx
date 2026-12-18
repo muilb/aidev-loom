@@ -42,7 +42,7 @@ function SessionLabel({ node }: { node: SessionNode }) {
   const { t } = useTranslation('f01');
   const ds = displayState(node);
   const time = (ts: number) => new Date(ts).toLocaleTimeString();
-  const reason = node.state === 'queued' && node.queueReason ? queueReasonText(t, node.queueReason, time) : node.state === 'failed' ? failText(t, node) : null;
+  const reason = node.queueReason ? queueReasonText(t, node.queueReason, time) : node.state === 'failed' ? failText(t, node) : null;
   const tip = [node.title, node.workflowTitle, reason].filter(Boolean).join('\n');
   return (
     <span className={`st-session state-${ds}`} title={tip}>
