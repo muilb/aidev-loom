@@ -69,7 +69,8 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
 Phím `A`/`C`/`R` chỉ hoạt động khi thẻ đang được focus (tránh duyệt nhầm — lỗi PoC có hai handler phím `a`).
 
 ## 6. Dữ liệu và API
-- Bảng `approvals`; command `approval.decide({approvalId, decision, comment?})`, `input.submit({approvalId, values})`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})`; query `approvals.pending({cursor})`, `approval.get({approvalId})` (một approval đủ để vẽ thẻ: tóm tắt, payload, trạng thái, quyết định nếu có; Owner chốt 2026-12-17); subscribe `approvals`.
+- Bảng `approvals`; command `approval.decide({approvalId, decision, comment?})`, `input.submit({approvalId, values})`, `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})`; query `approvals.pending({cursor})`, `approval.get({approvalId})` (một approval đủ để vẽ thẻ: tóm tắt, payload, trạng thái, quyết định nếu có; Owner chốt 2026-12-17), `session.findings({sessionId, states?, cursor})` (finding đã lưu có `id`, cho hộp Bỏ qua R12); subscribe `approvals`.
+- Thẻ `decision` (R11) trả lời bằng `input.submit({approvalId, values: { choice: <nhãn> }})`, nhãn thuộc `options` (`DECISION_INPUT_FIELD`, Owner chốt 2026-12-17).
 
 ## 7. Tiêu chí chấp nhận
 - AC-09-01: Session vào `approval` → `slots.running` giảm 1, session khác trong hàng đợi bắt đầu.
