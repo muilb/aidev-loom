@@ -23,15 +23,15 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-type Res = { ok: boolean; output?: never; error?: { code: string; reason?: string } };
+type Res<T = unknown> = { ok: boolean; output: T; error?: { code: string; reason?: string } };
 
 function boot(home = tempHome(), dbFile: string = ':memory:') {
   const logs: string[] = [];
   const engine = startEngine({ aidevHome: home, keyring: RING, dbFile, providers: createProviderRegistry(), onError: (e) => logs.push(String(e)) });
   engines.push(engine);
   let seq = 0;
-  const call = async (kind: 'query' | 'command', name: string, input: unknown): Promise<Res> =>
-    (await engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as Res;
+  const call = async (kind: 'query' | 'command', name: string, input: unknown): Promise<Res<never>> =>
+    (await engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as unknown as Res<never>;
   return { engine, home, logs, call };
 }
 
@@ -49,7 +49,7 @@ describe('engine-host — settings nhóm decisions (T-12-22, F12 R18)', () => {
     const home = tempHome();
     const db = path.join(home, 'aidev.db');
     const a = boot(home, db);
-    const got = (await a.call('query', 'settings.get', {})) as { ok: boolean; output: { decisions: unknown } };
+    const got: Res<{ decisions: unknown }> = await a.call('query', 'settings.get', {});
     expect(got.output.decisions).toEqual(DEFAULT_DECISIONS_APP_SETTINGS);
     expect(DEFAULT_DECISIONS_APP_SETTINGS).toMatchObject({ profile: 'typesafe', keyEnv: 'TYPESAFE_API_KEY', model: 'jev-1.14.0', timeoutMs: 15_000, callsPerSession: 50 });
     const read = decisionsSettingsReader(a.engine.services);
@@ -60,7 +60,7 @@ describe('engine-host — settings nhóm decisions (T-12-22, F12 R18)', () => {
     expect((await a.call('command', 'settings.update', { decisions: { timeoutMs: 30_000 } })).ok).toBe(true);
     a.engine.close();
     const b = boot(home, db);
-    const again = (await b.call('query', 'settings.get', {})) as { output: { decisions: unknown } };
+    const again: Res<{ decisions: unknown }> = await b.call('query', 'settings.get', {});
     expect(again.output.decisions).toEqual({ ...DEFAULT_DECISIONS_APP_SETTINGS, ...next, timeoutMs: 30_000 });
   });
 
@@ -114,7 +114,7 @@ describe('engine-host — settings nhóm decisions (T-12-22, F12 R18)', () => {
     fs.mkdirSync(path.join(home, 'logs'), { recursive: true });
     fs.writeFileSync(path.join(home, 'logs', 'engine-20261218.log'), `{"level":"error","msg":"jev lỗi, env=${FAKE_KEY}"}\n`);
     const target = tempHome('aidev xuất chẩn đoán ');
-    const exp = (await call('command', 'diagnostics.export', { targetDir: target })) as Res & { output: { path: string } };
+    const exp: Res<{ path: string }> = await call('command', 'diagnostics.export', { targetDir: target });
     expect(exp.ok).toBe(true);
     const files = unzip(fs.readFileSync(exp.output.path));
     const bundle = [...files.values()].map((b) => b.toString('utf8')).join('\n');
