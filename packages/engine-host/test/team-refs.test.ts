@@ -122,10 +122,11 @@ describe('engine-host: bản nhóm đọc bằng ref đầy đủ (F12 R2c, AC-1
   it.each(['main~1', 'main^', 'main@{1}', 'main..feature', '-x'])('review #261: base %s (biểu thức git, refs/remotes/origin/main~1 đọc ra commit cha chưa có ràng buộc) → từ chối invalid_branch_name, vẫn không nới được', async (baseBranch) => {
     const { work, teamSha } = cloneWithTeamFile();
     const { call, errors, reader } = boot();
-    // Lỗ thật nếu ghép tên vào ref: commit cha của bản nhóm chưa có file ràng buộc.
-    const parent = await reader.readDoc(work, 'refs/remotes/origin/main~1', FILE);
-    expect(parent).toMatchObject({ present: false });
-    expect(parent?.sha).not.toBe(teamSha);
+    // Lỗ thật nếu ghép tên vào ref: với git, refs/remotes/origin/main~1 là commit cha của bản nhóm, chưa có file ràng buộc.
+    expect(run(work, 'rev-parse', 'refs/remotes/origin/main~1')).not.toBe(teamSha);
+    expect(run(work, 'ls-tree', '-r', '--name-only', 'refs/remotes/origin/main~1')).not.toContain(FILE);
+    // Từ follow-up #261, reader đọc ref đúng tên (show-ref --verify): biểu thức không phải ref → không có bản nhóm.
+    expect(await reader.readDoc(work, 'refs/remotes/origin/main~1', FILE)).toBeNull();
 
     const projectId = await register(call, work);
     for (const input of [{ projectId, baseBranch }, { projectId, baseBranch, settings: LOOSEN }]) {
@@ -134,6 +135,35 @@ describe('engine-host: bản nhóm đọc bằng ref đầy đủ (F12 R2c, AC-1
     expect(await call('command', 'project.update', { projectId, settings: LOOSEN })).toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'team_restricted' } });
     const list = await call('query', 'projects.list', {});
     expect(list).toMatchObject({ ok: true, output: { items: [{ project: { baseBranch: 'main', settings: { decisions: { mode: 'off' } } } }] } });
+    expect(errors).toEqual([]);
+  });
+  it.each(['branch', 'tag'] as const)('review #261 follow-up: chưa fetch lần nào, base feature, %s local tên refs/remotes/origin/feature (DWIM khi ref thật vắng) → vẫn áp bản nhóm origin/HEAD', async (kind) => {
+    const { work, freeSha } = cloneWithTeamFile();
+    run(work, 'remote', 'set-url', 'origin', path.join(tempHome('aidev gone '), 'missing.git'));
+    // `git branch refs/remotes/origin/feature` tạo refs/heads/refs/remotes/origin/feature; rev-parse của ref đầy đủ vắng lại tìm ra nó.
+    run(work, kind, 'refs/remotes/origin/feature', freeSha);
+    expect(run(work, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/feature^{commit}')).toBe(freeSha);
+    const { call, errors, reader } = boot();
+    expect(await reader.readDoc(work, 'refs/remotes/origin/feature', FILE)).toBeNull();
+
+    const projectId = await register(call, work);
+    expect(await call('command', 'project.update', { projectId, baseBranch: 'feature' })).toMatchObject({ ok: true });
+    expect(await call('command', 'project.update', { projectId, settings: LOOSEN })).toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'team_restricted' } });
+    expect(errors.filter((e) => !String(e).includes('fetch'))).toEqual([]);
+  });
+
+  it('review #261 follow-up: git replace commit nhóm bằng commit không có ràng buộc → engine bỏ refs/replace, vẫn áp bản nhóm', async () => {
+    const { work, teamSha, freeSha } = cloneWithTeamFile();
+    run(work, 'replace', teamSha, freeSha);
+    // git thường đọc ra cây của commit tự do (lỗ thật).
+    expect(run(work, 'ls-tree', '-r', '--name-only', teamSha)).not.toContain(FILE);
+    const { call, errors, reader } = boot();
+    expect(await reader.readDoc(work, 'refs/remotes/origin/main', FILE)).toMatchObject({ sha: teamSha, present: true });
+
+    const projectId = await register(call, work);
+    expect(await call('command', 'project.update', { projectId, settings: LOOSEN })).toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'team_restricted' } });
+    const health = await call('query', 'projects.health', { projectId });
+    expect(health).toMatchObject({ ok: true, output: { items: [{ health: { teamConfigDiffers: false } }] } });
     expect(errors).toEqual([]);
   });
 });
