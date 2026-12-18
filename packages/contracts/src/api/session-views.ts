@@ -39,7 +39,10 @@ export const SessionUsageSchema = z.strictObject({
 });
 export type SessionUsage = z.infer<typeof SessionUsageSchema>;
 
-/** Lý do một session đang `queued` (F01 R6, F03 R1b; 02 §5, §6.1, §14.1). */
+/**
+ * Lý do một session đang `queued`, hoặc đang `running` mà chờ lượt agent: chỉ `provider` / `rate_limited`
+ * (F01 R6, F03 R1b, T-12-24; 02 §5, §6.1, §11, §14.1).
+ */
 export const QueueReasonSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('slots'), running: count, max: count }),
   z.strictObject({ kind: z.literal('project_slots'), running: count, max: count }),
