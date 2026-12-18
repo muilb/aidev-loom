@@ -1,6 +1,7 @@
 // API dọn dẹp của F10 R9 / F12 R3d (Q-F10-2, Owner chốt 2026-12-17).
 import { describe, expect, it } from 'vitest';
 import {
+  CLEANUP_DEFAULT_DAYS,
   CLEANUP_LIMITS,
   ENGINE_COMMANDS,
   ENGINE_QUERIES,
@@ -8,8 +9,11 @@ import {
   ProjectCleanupWorktreesOutputSchema,
   ProjectDeleteRemoteBranchesInputSchema,
   ProjectDeleteRemoteBranchesOutputSchema,
+  ProjectRemoteBranchesInputSchema,
   ProjectRemoteBranchesOutputSchema,
+  REMOTE_BRANCH_DELETE_ERRORS,
   REMOTE_BRANCH_PR_STATES,
+  type GitWorkspacePort,
   type RemoteBranch,
   type RemoteBranchDeleteResult,
 } from '../src/index.ts';
@@ -61,6 +65,52 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
     expect(
       ProjectDeleteRemoteBranchesOutputSchema.safeParse({ deleted: ['aidev/mui/1-a'], failed: [{ branch: 'aidev/mui/2-b', error: 'x' }] }).success,
     ).toBe(true);
+  });
+
+  it('AC-10-19 project.remoteBranches: input nhận olderThanDays tuỳ chọn (R9 "không PR + quá N ngày")', () => {
+    const input = ENGINE_QUERIES['project.remoteBranches'].input;
+    expect(input).toBe(ProjectRemoteBranchesInputSchema);
+    expect(input.safeParse({ projectId: PID }).success).toBe(true);
+    expect(input.safeParse({ projectId: PID, olderThanDays: 7 }).success).toBe(true);
+    for (const olderThanDays of [0, 1.5, CLEANUP_LIMITS.maxDays + 1, '7']) {
+      expect(input.safeParse({ projectId: PID, olderThanDays }).success).toBe(false);
+    }
+    expect(input.safeParse({ projectId: PID, extra: 1 }).success).toBe(false);
+    expect(CLEANUP_DEFAULT_DAYS).toBeGreaterThanOrEqual(1);
+    expect(CLEANUP_DEFAULT_DAYS).toBeLessThanOrEqual(CLEANUP_LIMITS.maxDays);
+  });
+
+  it('AC-10-19 project.deleteRemoteBranches: sha mong đợi theo từng branch (chỉ thêm, request cũ vẫn hợp lệ)', () => {
+    const base = { projectId: PID, branches: ['aidev/mui/1-a', 'aidev/mui/2-b'] };
+    expect(ProjectDeleteRemoteBranchesInputSchema.safeParse(base).success).toBe(true);
+    const ok = { ...base, expectedShas: { 'aidev/mui/1-a': SHA }, olderThanDays: 14 };
+    const parsed = ProjectDeleteRemoteBranchesInputSchema.safeParse(ok);
+    expect(parsed.success && parsed.data.expectedShas).toEqual({ 'aidev/mui/1-a': SHA });
+    expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ ...base, expectedShas: {} }).success).toBe(true);
+    expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ ...base, expectedShas: { 'aidev/mui/1-a': 'b'.repeat(64) } }).success).toBe(true);
+    for (const expectedShas of [
+      { 'aidev/mui/3-c': SHA }, // khoá không thuộc branches
+      { main: SHA }, // ngoài dạng R1
+      { 'aidev/mui/1-a': 'abc' }, // sha ngắn
+      { 'aidev/mui/1-a': 'G'.repeat(40) }, // không phải hex thường
+      { 'aidev/mui/1-a': null },
+    ]) {
+      expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ ...base, expectedShas }).success).toBe(false);
+    }
+    expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ ...base, olderThanDays: 0 }).success).toBe(false);
+    expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ ...base, extra: true }).success).toBe(false);
+    expect(ENGINE_COMMANDS['project.deleteRemoteBranches'].input).toBe(ProjectDeleteRemoteBranchesInputSchema);
+  });
+
+  it('mã lỗi xoá branch: branch_moved, pr_open, pr_unknown, session_active, too_recent — nằm vừa output', () => {
+    expect([...REMOTE_BRANCH_DELETE_ERRORS]).toEqual(['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent']);
+    const failed = REMOTE_BRANCH_DELETE_ERRORS.map((error, i) => ({ branch: `aidev/mui/${i + 1}-x`, error }));
+    expect(ProjectDeleteRemoteBranchesOutputSchema.safeParse({ deleted: [], failed }).success).toBe(true);
+    // Port nhận sha mong đợi tuỳ chọn: lời gọi cũ (không có expectedShas) vẫn đúng kiểu.
+    type DeleteReq = Parameters<GitWorkspacePort['deleteRemoteBranches']>[0];
+    const legacy: DeleteReq = { repo: 'r', user: 'mui', branches: ['aidev/mui/1-a'] };
+    const leased: DeleteReq = { ...legacy, expectedShas: { 'aidev/mui/1-a': SHA } };
+    expect(leased.expectedShas?.['aidev/mui/1-a']).toBe(SHA);
   });
 
   it('trạng thái PR của RemoteBranch trùng với danh sách của API', () => {
