@@ -168,6 +168,35 @@ describe('service-review: approval / input qua engine (T-09-03)', () => {
     expect(errors).toEqual([]);
   });
 
+  it('T-09-07, T-09-13 (engine): approvals.pending / approval.get qua router đọc bản ghi service-review ghi; view khác đã nối', async () => {
+    const { call, approval, waitState, create, errors } = await boot();
+    const id = await create('human-flow');
+    await waitState(id, { state: 'waiting', waitingFor: 'input' });
+    const ask = approval(id);
+    const pending = await call('query', 'approvals.pending', {});
+    expect(pending).toMatchObject({ ok: true, output: { items: [{ id: ask?.id, sessionId: id, kind: 'input', title: 'Chọn phạm vi test', expiresAt: null }], nextCursor: null } });
+    expect(await call('query', 'approval.get', { approvalId: ask?.id }))
+      .toMatchObject({ ok: true, output: { approval: { id: ask?.id, kind: 'input' }, state: 'pending', payload: { kind: 'input', question: 'Chọn phạm vi test' }, decision: null } });
+    await call('command', 'input.submit', { approvalId: ask?.id, values: { scope: 'full' } });
+    await waitState(id, { state: 'waiting', waitingFor: 'approval' });
+    const card = approval(id);
+    // Thẻ input đã quyết định rời hàng chờ; thẻ duyệt mới vào; approval.get trả quyết định của thẻ cũ.
+    expect(await call('query', 'approvals.pending', {})).toMatchObject({ ok: true, output: { items: [{ id: card?.id, kind: 'changes', title: 'Duyệt thay đổi' }] } });
+    expect(((await call('query', 'approvals.pending', {})).output?.['items'] as unknown[]).length).toBe(1);
+    expect(await call('query', 'approval.get', { approvalId: ask?.id }))
+      .toMatchObject({ ok: true, output: { state: 'decided', decision: { decision: 'submit', comment: JSON.stringify({ scope: 'full' }) } } });
+    expect(await call('query', 'approval.get', { approvalId: '01JFZZZZZZZZZZZZZZZZZZZZZZ' })).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    // T-03-09, T-03-26, T-13-05, T-13-09: read model đăng ký cùng `session.tree` đọc được cùng dữ liệu.
+    expect(await call('query', 'session.steps', { sessionId: id }))
+      .toMatchObject({ ok: true, output: { items: [{ stepId: 'ask', state: 'passed' }, { stepId: 'approve' }, { stepId: 'reply', state: 'not_started' }] } });
+    expect(await call('query', 'session.memoryUsage', { sessionId: id })).toMatchObject({ ok: true });
+    expect(await call('query', 'audit.list', { filter: { sessionId: id, types: ['approval_requested'] } })).toMatchObject({ ok: true, output: { items: [{}, {}] } });
+    // DB thật của engine (better-sqlite3) không nhận tham số `?1`/`?2` của cột Memory → trước đây `internal`.
+    expect(await call('query', 'usage.report', { groupBy: 'provider', range: { from: 0, to: Date.now() } }))
+      .toMatchObject({ ok: true, output: { memory: { injectTokensEst: 0, readTokensEst: 0, decisionTokens: 0 } } });
+    expect(errors).toEqual([]);
+  });
+
   it('AC-09-05, R9: hai cửa sổ cùng quyết định → một thành công, một conflict; chỉ một event approval_decided', async () => {
     const { call, approval, events, waitState, create } = await boot();
     const id = await create('human-flow');
