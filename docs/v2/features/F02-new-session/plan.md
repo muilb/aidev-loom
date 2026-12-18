@@ -52,7 +52,8 @@ interface WorkflowPreview {               // các trường Phase 1 giữ nguyê
   teamRestrictions: TeamRestrict | null;  // ràng buộc nhóm đang áp (02 §12.1) — schema của F12
 }
 // lỗi session.create (02 §13): trust_required (+ diff), validation_failed + reason
-type CreateBlockReason = 'project_required' | 'requires_unmet' | 'identity_missing';
+type CreateBlockReason = 'base_unavailable' | 'namespace_missing' | 'lfs_missing' | 'requires_unmet' | 'constraints_invalid'
+  | 'project_required' | 'identity_missing';   // thứ tự chặn và nghĩa: contracts `SESSION_CREATE_BLOCK_REASONS`, 02 §13 (#275)
 
 // kernel (lõi) — port, service-project cài đặt (đọc .aidev/ qua service-config), engine-host nối
 interface ProjectGate {
