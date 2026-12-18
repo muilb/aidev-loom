@@ -14,7 +14,13 @@ const RECOUNT_ON = new Set(['approval_requested', 'approval_decided', 'session_s
 
 /** Đẩy topic `approvals` `{pending}` sau commit khi số đang chờ đổi (02 §11, F16 R6). Trả hàm huỷ. */
 export function watchApprovals(services: KernelServices, port: ReviewPort, publish: Publish, onError: (err: unknown) => void): () => void {
+  // Trạng thái lúc đăng ký đã có ở push ban đầu của kết nối (engine-host `initialPushes`): chỉ đẩy khi đổi.
   let last = -1;
+  try {
+    last = port.pending();
+  } catch (err) {
+    onError(err);
+  }
   return services.bus.subscribe((events: readonly DomainEventView[]) => {
     if (!events.some((e) => RECOUNT_ON.has(e.type))) return;
     try {

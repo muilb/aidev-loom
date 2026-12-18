@@ -45,7 +45,7 @@ function fakeReview(o: { newWrite?: ReviewWrite } = {}) {
     const row = db.prepare('SELECT session_id AS s, kind FROM approvals WHERE id = ?').get<{ s: string; kind: 'changes' }>(approvalId);
     emit({
       type: 'approval_decided', actor: 'user', sessionId: row?.s ?? null,
-      payload: { approvalId, kind: row?.kind ?? 'changes', decision: out.decision, comment: 'comment' in out ? out.comment : null, actor: 'user' },
+      payload: { approvalId, kind: row?.kind ?? 'changes', decision: out.decision, comment: 'comment' in out ? out.comment.slice(0, 200) : null, actor: 'user' },
     });
     outcomes.set(approvalId, out);
     return 'ok';
@@ -197,11 +197,9 @@ describe('kernel/human — cổng người tham gia (T-09-02)', () => {
         return Promise.resolve({ status: 'passed', output: {} });
       },
     };
-    h = chatHarness({
-      workflows: [wf([{ id: 'code', uses: 'test.flaky' }, { id: 'approve', uses: 'test.approval', with: { on_changes: 'code' } }])],
-      review: review.port, extraSteps: [flaky, approvalStep([])],
-    });
-    const id = await start(review, wf([]));
+    const flow = wf([{ id: 'code', uses: 'test.flaky' }, { id: 'approve', uses: 'test.approval', with: { on_changes: 'code' } }]);
+    h = chatHarness({ workflows: [flow], review: review.port, extraSteps: [flaky, approvalStep([])] });
+    const id = await start(review, flow);
     const long = 'ữ'.repeat(4000); // 3 byte mỗi ký tự → 12 000 byte
     await decide(review, id, { decision: 'request_changes', comment: long });
     expect(h.row(id)).toMatchObject({ state: 'failed', stateReason: 'budget_exceeded' });
@@ -337,6 +335,16 @@ describe('kernel/human — cổng người tham gia (T-09-02)', () => {
     const id = await start(review, CODE_APPROVE_DONE);
     await decide(review, id, { decision: 'approve' });
     expect(() => applyHuman(h?.services as never, { sessionId: id, write: () => 'ok', session: 'queued' })).toThrow(ApiFailure);
+  });
+
+  it('applyHuman không đụng session waiting(children): chỉ waiting(approval|input) nhận quyết định', async () => {
+    const review = fakeReview();
+    const id = await start(review, CODE_APPROVE_DONE);
+    h?.db.prepare(`UPDATE sessions SET waiting_for = 'children' WHERE id = ?`).run(id);
+    for (const session of ['queued', { failed: 'approval_expired' }] as const) {
+      expect(() => applyHuman(h?.services as never, { sessionId: id, write: () => 'ok', session })).toThrow(ApiFailure);
+    }
+    expect(h?.row(id)).toMatchObject({ state: 'waiting', waitingFor: 'children' });
   });
 
   it('topic approvals: đẩy số đang chờ sau commit khi đổi', async () => {
