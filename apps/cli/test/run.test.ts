@@ -53,10 +53,12 @@ function stubApi(workflow: Workflow, o: {
   return { api, calls };
 }
 
+/** Đồng hồ giả tiến 1 phút mỗi lần đọc: session không dừng → hết hạn chờ (30 phút) sau ~30 lượt, không treo test. */
 function io() {
   const out: string[] = [];
   const err: string[] = [];
-  return { out, err, io: { out: (l: string) => out.push(l), err: (l: string) => err.push(l), sleep: () => Promise.resolve() } };
+  let t = 0;
+  return { out, err, io: { out: (l: string) => out.push(l), err: (l: string) => err.push(l), sleep: () => Promise.resolve(), now: () => (t += 60_000) } };
 }
 
 /** Đầu vào thô của bộ case → argv như người dùng gõ (giá trị thành chuỗi; danh sách → `--param` lặp). */
