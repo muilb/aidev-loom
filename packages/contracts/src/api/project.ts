@@ -102,6 +102,11 @@ export const CHECKS_PROBLEMS = ['missing', 'invalid', 'unsupported_major'] as co
 export const ProjectChecksOutputSchema = z.strictObject({
   configSha: CommitShaSchema.nullable(),
   problem: z.enum(CHECKS_PROBLEMS).nullable(),
+  /**
+   * Câu lý do của `problem` để tab Checks hiện trường nào sai (vd `checks.unit.run: Required`), null khi `problem` null
+   * (T-08-13). Tuỳ chọn để engine chưa trả trường này vẫn hợp lệ.
+   */
+  message: z.string().max(1000).nullable().optional(),
   checks: z.array(CheckDefViewSchema).max(CHECK_LIMITS.maxChecks),
   /** Tên biến env → tên thư mục cache dùng chung (F08 R1b). */
   sharedCache: z.record(z.string().max(100), z.string().max(40)),

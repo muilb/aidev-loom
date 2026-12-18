@@ -145,6 +145,40 @@ describe('trần số khoá và kết quả so (`GitConfigEnforceResultSchema`, 
     expect(one({ kind: 'added', key: 'filter.x.clean', values: [] })).toBe(false);
   });
 
+  it('review #245 (a): khoá bí mật viết khác hoa thường vẫn là bí mật (fail-closed), không được kèm `values`', () => {
+    for (const k of ['url.abc.insteadOf', 'Remote.Origin.URL', 'REMOTE.origin.URL', 'http.extraHeader', 'HTTP.https://h/.ExtraHeader', 'Credential.Helper', 'submodule.Lib.URL', 'remote.up.pushUrl']) {
+      expect(isSecretGitConfigKey(k), k).toBe(true);
+    }
+    // Khoá thường viết hoa vẫn không phải bí mật.
+    for (const k of ['Filter.X.Clean', 'core.sshCommand', 'remote.origin.Fetch']) {
+      expect(isSecretGitConfigKey(k), k).toBe(false);
+    }
+    const one = (c: Record<string, unknown>) => GitConfigEnforceResultSchema.safeParse({ changes: [{ file: F, scope: 'repo', restored: false, ...c }] }).success;
+    expect(one({ kind: 'added', key: 'url.abc.insteadOf', values: ['https://user:pw@host/'] })).toBe(false);
+    expect(one({ kind: 'changed', key: 'Remote.Origin.URL', values: ['https://tok@h/r'] })).toBe(false);
+    expect(one({ kind: 'changed', key: 'Remote.Origin.URL' })).toBe(true);
+  });
+
+  it('review #245 (b): `changed` / `removed` của khoá chỉ lưu băm không được `restored: true`', () => {
+    const one = (c: Record<string, unknown>) => GitConfigEnforceResultSchema.safeParse({ changes: [{ file: F, scope: 'repo', ...c }] }).success;
+    for (const key of ['remote.origin.url', 'credential.helper', 'http.sha256:' + H + '.extraheader', 'Remote.Origin.URL']) {
+      expect(one({ kind: 'changed', key, restored: true }), `changed ${key}`).toBe(false);
+      expect(one({ kind: 'removed', key, restored: true }), `removed ${key}`).toBe(false);
+      expect(one({ kind: 'changed', key, restored: false }), `changed ${key} false`).toBe(true);
+    }
+    // Khoá bí mật mới thêm gỡ được (không cần giá trị cũ); khoá thường đổi / xoá khôi phục được.
+    expect(one({ kind: 'added', key: 'credential.helper', restored: true })).toBe(true);
+    expect(one({ kind: 'changed', key: 'core.sshcommand', restored: true })).toBe(true);
+    expect(one({ kind: 'removed', key: 'filter.x.clean', restored: true })).toBe(true);
+  });
+
+  it('review #245 (c): `kind: \'file\'` không bao giờ `restored: true`', () => {
+    const one = (c: Record<string, unknown>) => GitConfigEnforceResultSchema.safeParse({ changes: [{ file: F, scope: 'repo', ...c }] }).success;
+    expect(one({ kind: 'file', key: '', restored: true })).toBe(false);
+    expect(one({ kind: 'file', key: '', restored: false })).toBe(true);
+    expect(one({ kind: 'commondir', key: 'commondir', restored: true })).toBe(true);
+  });
+
   it(`tối đa ${GIT_CONFIG_SNAPSHOT_LIMITS.changes} thay đổi`, () => {
     const c = { file: F, scope: 'repo', kind: 'removed', key: 'filter.x.clean', restored: true };
     expect(GitConfigEnforceResultSchema.safeParse({ changes: Array(GIT_CONFIG_SNAPSHOT_LIMITS.changes).fill(c), truncated: true }).success).toBe(true);

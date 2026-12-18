@@ -29,12 +29,28 @@ export const SessionBaseSchema = z.strictObject({ kind: z.enum(['remote', 'local
 export type SessionBase = z.infer<typeof SessionBaseSchema>;
 
 /**
- * `reason` của lỗi `validation_failed` khi cổng tạo session chặn (F02 R5, R7; 02 §13). Thứ tự kiểm theo thứ tự UI hiện
- * lý do: tin cậy (`trust_required`, mã riêng) → `requires_unmet` (02 §3.9b) → `project_required` (workflow
- * `workspace: worktree` không có project) → `identity_missing` (thiếu danh tính git cho workflow có bước ghi file,
- * F10 R4) → tham số (`fieldErrors`) → budget → resolve agent.
+ * `reason` của lỗi `validation_failed` khi cổng tạo session chặn (F02 R5, R7; F10 R1; F12 R2c; 02 §13). Thứ tự kiểm theo
+ * thứ tự UI hiện lý do:
+ * - tiền kiểm workspace (F10 R1, project có workflow `workspace: worktree`): `base_unavailable` (không chốt được commit
+ *   base: project chưa có branch base, branch không có, chưa từng fetch được) → `namespace_missing` (không xác định được
+ *   namespace `<user>`) → `lfs_missing` (base dùng LFS mà máy thiếu `git lfs`). Ba lý do này đứng **trước** tin cậy:
+ *   chưa chốt được base thì chưa đọc được cấu hình `.aidev/` ở commit cấu hình;
+ * - tin cậy (`trust_required`, mã riêng) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02
+ *   §3.9b) → `constraints_invalid` (file ràng buộc nhóm `project` / `policy` / `guards` sai schema, kèm `problems`; major
+ *   lạ là `requires_unmet`, không phải lý do này; review #219);
+ * - `project_required` (workflow `workspace: worktree` không có project; không có project thì không qua các bước trên) →
+ *   `identity_missing` (thiếu danh tính git cho workflow có bước ghi file, F10 R4) → tham số (`fieldErrors`) → budget →
+ *   resolve agent.
  */
-export const SESSION_CREATE_BLOCK_REASONS = ['requires_unmet', 'project_required', 'identity_missing'] as const;
+export const SESSION_CREATE_BLOCK_REASONS = [
+  'base_unavailable',
+  'namespace_missing',
+  'lfs_missing',
+  'requires_unmet',
+  'constraints_invalid',
+  'project_required',
+  'identity_missing',
+] as const;
 export const SessionCreateBlockReasonSchema = z.enum(SESSION_CREATE_BLOCK_REASONS);
 export type SessionCreateBlockReason = z.infer<typeof SessionCreateBlockReasonSchema>;
 
