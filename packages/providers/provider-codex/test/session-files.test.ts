@@ -1,10 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { pickAgentEnv } from '@aidev/contracts';
-import { CODEX_AUTH_ENV, codexLauncher, codexSessionFiles, codexSessionsDir, createCodexProvider } from '../src/index.ts';
+import { codexBinary, codexCatalog, codexSessionFiles, codexSessionsDir, createCodexProvider, rolloutFiles } from '../src/index.ts';
 
 const A = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const B = '0199a1b2-c3d4-7e5f-8a9b-111111111111';
@@ -14,7 +12,8 @@ const MISSING = '0199a1b2-c3d4-7e5f-8a9b-999999999999';
 
 const dirs: string[] = [];
 afterEach(() => {
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  // Windows: `codex.exe` vừa thoát hoặc trình quét virus có thể còn giữ file trong `CODEX_HOME` tạm (EBUSY) → thử lại.
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 /** `CODEX_HOME` tạm: rollout theo ngày như Codex ghi (S9), thêm file không phải rollout. */
@@ -91,6 +90,21 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     await expect(codexSessionFiles({ env: { CODEX_HOME: path.join(home, 'none') } }).sessionFilesSize([A])).resolves.toEqual({ bytes: 0 });
   });
 
+  it('tên rollout viết hoa id vẫn khớp; symlink trỏ tới rollout không được đếm (review #266)', async () => {
+    const { home, files } = codexHome();
+    const dir = path.dirname(files.b);
+    const upper = path.join(dir, `rollout-2026-12-17T10-00-00-${B.toUpperCase()}.jsonl`);
+    fs.writeFileSync(upper, 'x'.repeat(30));
+    try {
+      fs.symlinkSync(files.other, path.join(dir, `rollout-2026-12-17T11-00-00-${B}.jsonl`));
+    } catch {
+      // Windows không có quyền tạo symlink: chỉ kiểm phần chữ hoa.
+    }
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home } });
+    await expect(sf.sessionFilesSize([B])).resolves.toEqual({ bytes: size(files.b) + 30 });
+    expect(rolloutFiles(path.join(home, 'sessions'), new Set([B])).get(B)?.length).toBe(2);
+  });
+
   it('xoá: chỉ gọi CLI cho id có file; phiên khác của dev và file không phải rollout còn nguyên', async () => {
     const { home, files } = codexHome();
     const { calls, del } = fakeDelete(home);
@@ -140,9 +154,9 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     expect(fs.existsSync(files.note)).toBe(true);
   });
 
-  it('không có launcher Codex → không xoá gì, không lỗi', async () => {
+  it('không có file chạy Codex → không xoá gì, không lỗi', async () => {
     const { home, files } = codexHome();
-    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, launcher: () => undefined });
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, binary: () => undefined });
     await expect(sf.deleteSessionFiles([A])).resolves.toEqual({ deleted: 0 });
     expect(fs.existsSync(files.a1)).toBe(true);
   });
@@ -156,21 +170,35 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     expect(calls).toEqual([B]);
   });
 
+  it.skipIf(codexBinary() === undefined)('codexPathOverride được dùng thay file chạy đi kèm SDK, cho cả lệnh xoá và catalog', async () => {
+    const { home, files } = codexHome();
+    const missing = path.join(home, 'no-such-codex');
+    // Override hỏng → lệnh lỗi, kể cả khi file chạy đi kèm SDK có mặt (bỏ qua override thì lệnh thật sẽ xoá được).
+    const sf = codexSessionFiles({ env: { CODEX_HOME: home }, codexPathOverride: missing, binary: codexBinary });
+    await expect(sf.deleteSessionFiles([B])).resolves.toEqual({ deleted: 0 });
+    expect(fs.existsSync(files.b)).toBe(true);
+    await expect(codexCatalog({ ...process.env, CODEX_HOME: home }, 30_000, missing)).rejects.toThrow(/ENOENT/);
+  }, 60_000);
+
+  // File chạy đi kèm SDK phải tìm thấy trong môi trường dev/test: test CLI thật bên dưới tự bỏ qua khi không thấy, nên
+  // thiếu test này thì hàm tìm hỏng (như khi dùng `require.resolve`) không làm test nào đỏ (review #266).
+  it('codexBinary tìm thấy file chạy native của Codex đi kèm SDK', () => {
+    const bin = codexBinary();
+    expect(bin).toEqual(expect.stringMatching(/[\\/]vendor[\\/][^\\/]+[\\/](?:bin|codex)[\\/]codex(?:\.exe)?$/));
+    expect(fs.statSync(bin ?? '').isFile()).toBe(true);
+  });
+
   // Codex CLI thật đi kèm SDK, chạy offline trên `CODEX_HOME` tạm (không cần đăng nhập, không tốn token).
-  it.skipIf(codexLauncher() === undefined)('`codex delete --force` thật: xoá đúng thread, phiên khác còn nguyên', async () => {
+  it.skipIf(codexBinary() === undefined)('`codex delete --force` thật: xoá đúng thread, phiên khác còn nguyên', async () => {
     const { home, files } = codexHome();
     // Env thật của máy (như provider dùng `process.env`): trên Windows CLI cần `SystemRoot`, `USERPROFILE`… mà
     // `pickAgentEnv` giữ lại từ nguồn; chỉ `CODEX_HOME` trỏ về thư mục tạm.
     const env = { ...process.env, CODEX_HOME: home };
-    // Gọi CLI một lần trực tiếp để lỗi (nếu có) hiện kèm stderr.
-    const launcher = codexLauncher() ?? '';
-    const direct = spawnSync(process.execPath, [launcher, 'delete', '--force', B], { env: pickAgentEnv(env, CODEX_AUTH_ENV), encoding: 'utf8', timeout: 30_000 });
-    expect({ status: direct.status, stderr: direct.stderr.replace(/^WARNING:.*\n/gm, '') }).toMatchObject({ status: 0 });
-    expect(fs.existsSync(files.b)).toBe(false);
-    // A có hai rollout: trên Windows mỗi lệnh chỉ xoá một, cổng phải gọi lại tới khi hết.
-    const sf = codexSessionFiles({ env, launcher: codexLauncher });
-    const res = await sf.deleteSessionFiles([A, MISSING]);
-    expect({ res, left: [files.a1, files.a2].filter((f) => fs.existsSync(f)) }).toEqual({ res: { deleted: 1 }, left: [] });
+    // A có hai rollout: trên Windows mỗi lệnh chỉ xoá một, cổng phải gọi lại tới khi hết. Gọi thẳng file chạy native.
+    const sf = codexSessionFiles({ env, binary: codexBinary });
+    const res = await sf.deleteSessionFiles([A, B, MISSING]);
+    expect({ res, left: [files.a1, files.a2, files.b].filter((f) => fs.existsSync(f)) }).toEqual({ res: { deleted: 2 }, left: [] });
     for (const f of [files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
-  }, 60_000);
+    // Tối đa 3 lệnh, mỗi lệnh có hạn `DELETE_TIMEOUT_MS`; máy Windows đang tải khởi động `codex.exe` chậm.
+  }, 200_000);
 });

@@ -4,8 +4,8 @@ export {
   buildCodexClientOptions,
   buildThreadOptions,
   codexAuthStatus,
+  codexBinary,
   codexCatalog,
-  codexLauncher,
   createCodexProvider,
 } from './provider.ts';
 export type { CodexClientLike, CodexFactory, CodexProviderOptions, CodexThreadLike } from './provider.ts';
