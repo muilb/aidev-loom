@@ -131,10 +131,48 @@ export type GitConfigChange = z.infer<typeof GitConfigChangeSchema>;
 /**
  * Kết quả `enforceConfig`: `changes` rỗng = không có gì đổi, bước chạy tiếp. Có thay đổi → lõi cho bước fail
  * (`workspace_error`, lý do `git_config_changed`) và lưu kết quả này ở `step_runs.output_json` của step run đó, khoá
- * `gitConfig`. `truncated`: có hơn `GIT_CONFIG_SNAPSHOT_LIMITS.changes` thay đổi, chỉ giữ chừng đó mục đầu.
+ * `gitConfig`, cạnh `gitConfigError` (`GitConfigFailureOutputSchema`). `truncated`: có hơn
+ * `GIT_CONFIG_SNAPSHOT_LIMITS.changes` thay đổi, chỉ giữ chừng đó mục đầu.
  */
 export const GitConfigEnforceResultSchema = z.strictObject({
   changes: z.array(GitConfigChangeSchema).max(GIT_CONFIG_SNAPSHOT_LIMITS.changes),
   truncated: z.boolean().optional(),
 });
 export type GitConfigEnforceResult = z.infer<typeof GitConfigEnforceResultSchema>;
+
+// ───────────────────────── Lỗi cấu hình git trong output của step run (T-10-08, F10 R2b) ─────────────────────────
+
+/**
+ * Vì sao bước dừng vì cấu hình git: `git_config_changed` = so được và có thay đổi (kết quả ở `gitConfig`);
+ * `git_config_unchecked` = không chụp / so được (git lỗi, `commondir` sai, vượt trần của ảnh chụp như hơn
+ * `GIT_CONFIG_SNAPSHOT_LIMITS.keys` khoá nguy hiểm trong một file: fail-closed, không chạy lượt agent).
+ */
+export const GIT_CONFIG_ERROR_CAUSES = ['git_config_changed', 'git_config_unchecked'] as const;
+export const GitConfigErrorCauseSchema = z.enum(GIT_CONFIG_ERROR_CAUSES);
+export type GitConfigErrorCause = z.infer<typeof GitConfigErrorCauseSchema>;
+
+/** Trần độ dài (ký tự UTF-16, như `String#slice`) của `message`; lõi cắt thông báo về chừng này trước khi ghi. */
+export const GIT_CONFIG_ERROR_MESSAGE_MAX = 4000;
+
+/**
+ * Lỗi cấu hình git của bước, `step_runs.output_json` khoá `gitConfigError`. `message`: mô tả cho dev (khoá đã che
+ * subsection URL, không có giá trị bí mật), không rỗng.
+ */
+export const GitConfigErrorSchema = z.strictObject({
+  cause: GitConfigErrorCauseSchema,
+  message: z.string().min(1).max(GIT_CONFIG_ERROR_MESSAGE_MAX),
+});
+export type GitConfigError = z.infer<typeof GitConfigErrorSchema>;
+
+/**
+ * Phần `step_runs.output_json` của bước `failed: workspace_error` vì cấu hình git (gộp với output một phần của bước;
+ * các khoá khác của output bị bỏ qua khi parse). `gitConfigError` luôn có; `gitConfig` = kết quả so, bắt buộc và có ít
+ * nhất một thay đổi khi `cause = git_config_changed`. Với `git_config_unchecked` thì không có kết quả so mới; bước hội
+ * thoại gộp vào output cũ nên có thể còn `gitConfig` của lần dừng trước, schema không cấm.
+ */
+export const GitConfigFailureOutputSchema = z
+  .object({ gitConfig: GitConfigEnforceResultSchema.optional(), gitConfigError: GitConfigErrorSchema })
+  .refine((o) => o.gitConfigError.cause !== 'git_config_changed' || (o.gitConfig !== undefined && o.gitConfig.changes.length > 0), {
+    message: 'changed_without_result', path: ['gitConfig'],
+  });
+export type GitConfigFailureOutput = z.infer<typeof GitConfigFailureOutputSchema>;
