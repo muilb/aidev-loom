@@ -1,8 +1,14 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, Effort, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep,
+  AgentChoice, AgentErrorCode, Effort, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
+
+/** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
+export interface SessionWorkspace extends WorkspaceHandle {
+  baseSha: string;
+  head(): Promise<string>;
+}
 
 /** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */
 export type {
@@ -75,6 +81,8 @@ export interface StepSession {
 }
 
 export interface StepContext<C = unknown> extends StepContextPorts {
+  /** Worktree của session (F10, T-10-08): `WorkspaceHandle` kèm `baseSha`, HEAD; vắng = session không có worktree. */
+  workspace?: SessionWorkspace;
   /** `with` đã render template (02 §3.5). */
   config: C;
   step: WorkflowStep;

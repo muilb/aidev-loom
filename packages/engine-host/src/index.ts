@@ -11,6 +11,7 @@ export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.t
 export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 export { gitConfigReader } from './config.ts';
 export { workspacePrecheckPort } from './workspace-precheck.ts';
+export { sessionWorktreePort, type WorktreePortDeps } from './worktrees.ts';
 export type { WorkspacePrecheckDeps } from './workspace-precheck.ts';
 export { createSessionPort } from './session-port.ts';
 export type { Engine, EngineOptions } from './engine.ts';

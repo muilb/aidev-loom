@@ -17,7 +17,7 @@ export { assertTrusted } from './trust-flow.ts';
 export { createProjectGate } from './gate.ts';
 export type { ProjectGateDeps, ProjectGateFull, ProjectGatePrepared, ProjectGateRequest } from './gate.ts';
 export { precheckWorkspace } from './workspace-precheck.ts';
-export type { BaseUnavailable, PinnedBase, WorkspaceBlockReason, WorkspacePin, WorkspacePrecheckPort } from './workspace-precheck.ts';
+export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
 import { registerConfigHandlers } from '@aidev/service-config';
 // Cho `service-views` (cây session đọc tên / sức khoẻ project) và test của nó (ADR-013 §2).

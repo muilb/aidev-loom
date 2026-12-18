@@ -93,8 +93,7 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     env.close();
     const bad = await setup({ ...CHECKS, '.aidev/guards.yaml': { schema: 'aidev/guards@1', guards: [{ name: 'x' }] } });
     const err = errorOf(await bad.gate.check({ projectId: bad.a.project.id, workflow: wf(AGENT), writes: false }));
-    expect(err).toMatchObject({ code: 'validation_failed', problems: [{ file: '.aidev/guards.yaml', reason: 'invalid' }] });
-    expect(err?.reason).toBeUndefined();
+    expect(err).toMatchObject({ code: 'validation_failed', reason: 'constraints_invalid', problems: [{ file: '.aidev/guards.yaml', reason: 'invalid' }] });
   });
 
   it('đổi base sang branch chưa có origin/<base> sau khi đã fetch base cũ → base mới chưa fetch, không chặn vì ref nhóm mất', async () => {

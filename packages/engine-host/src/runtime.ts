@@ -5,9 +5,12 @@
 // vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { checkIgnored, createDefaultGit, type GitClient, RepoMutex } from '@aidev/adapter-git';
+import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
+import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
 import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
-import { type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, stepRegistry } from '@aidev/kernel';
+import {
+  type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
+} from '@aidev/kernel';
 import { resolveAgent } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
@@ -20,6 +23,22 @@ import { unsupportedStepGateways } from './step-gateways.ts';
 export interface EngineGit {
   git: GitClient;
   mutex: RepoMutex;
+  /**
+   * Workspace dùng chung (cùng `mutex`; gộp fetch 60 s cần một bộ resolve cho cả engine, R1c). Có → tiền kiểm workspace
+   * khi tạo session và tạo worktree khi chạy lần đầu (T-10-08); vắng → session không có worktree.
+   */
+  workspace?: GitWorkspace;
+  /** `gh` tuyệt đối (namespace theo login, PR); null = máy không có `gh`. */
+  gh?: GhClient | null;
+}
+
+/** `gh` theo PATH đã lọc của process con; không có → null (R1: bỏ bước login, R6: dùng link compare). */
+function defaultGh(): GhClient | null {
+  try {
+    return createGhClient({ runner: createProcessRunner(), ghPath: resolveExecutable('gh', buildChildEnv(process.env)) });
+  } catch {
+    return null;
+  }
 }
 
 /** Thư mục hook rỗng trong `<AIDEV_HOME>` (adapter-git: app thật không dùng TEMP). */
@@ -29,8 +48,9 @@ export const EMPTY_HOOKS_DIR = 'git-empty-hooks';
 export function defaultEngineGit(aidevHome: string, onError: (err: unknown) => void): EngineGit | null {
   try {
     const mutex = new RepoMutex();
-    const { git } = createDefaultGit({ mutex, emptyHooksDir: path.join(aidevHome, EMPTY_HOOKS_DIR) });
-    return { git, mutex };
+    const gh = defaultGh();
+    const { git, workspace } = createDefaultGit({ mutex, emptyHooksDir: path.join(aidevHome, EMPTY_HOOKS_DIR), ...(gh ? { gh } : {}) });
+    return { git, mutex, workspace, gh };
   } catch (err) {
     onError(err);
     return null;
@@ -49,6 +69,8 @@ export interface EngineRuntimeOptions {
   systemLocales?: readonly string[];
   /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
   projectGate?: ProjectGate | undefined;
+  /** Worktree của session (T-10-08, `sessionWorktreePort`), engine.ts dựng khi có workspace git. */
+  worktrees?: SessionWorktreePort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
   sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways'> | undefined;
   onError: (err: unknown) => void;
@@ -116,6 +138,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     onClose: (fn) => void closers.push(fn),
     onError: o.onError,
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),
+    ...(o.worktrees ? { worktrees: o.worktrees } : {}),
     ...(git ? { gitIgnored: (root: string, paths: readonly string[]) => checkIgnored(git.git, root, paths) } : {}),
     close() {
       for (const fn of closers.splice(0).reverse()) {

@@ -2,7 +2,7 @@
 // gộp rồi chốt `baseSha` lúc tạo session; base = commit cấu hình, 02 §3.9), `git lfs` khi commit base dùng LFS (R1e).
 // Fetch được base mặc định của project → ghi lại như `project.fetch` để badge và commit cấu hình ngoài session theo kịp,
 // rồi cổng đọc lại tập lệnh (tin cậy lại, F12 R2b) ở đúng commit đã chốt.
-import { ApiFailure, apiError, type SessionBase } from '@aidev/contracts';
+import { ApiFailure, apiError, type SessionBase, type SessionCreateBlockReason, type WorkspacePin } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import type { ProjectRow, ProjectStore } from './store.ts';
 
@@ -38,26 +38,8 @@ export interface WorkspacePrecheckPort {
   lfsAvailable(repo: string): Promise<boolean>;
 }
 
-/**
- * Phần workspace chốt lúc tạo session, dùng khi tạo worktree lúc `running` lần đầu (F10 R1). Chỗ lưu giữa hai lúc đó
- * chờ chốt (đề xuất `WorkspacePinSchema` trong contracts); các trường theo `WorkspaceInfo` (F10 §6).
- */
-export interface WorkspacePin {
-  user: string;
-  baseSha: string;
-  baseBranch: string;
-  baseRef: string;
-  fetchedAt?: number;
-  fetchStale?: true;
-  lfs: boolean;
-  submodules: boolean;
-  sparse?: string[];
-  /** Commit cấu hình là base mặc định của project, vừa fetch → trạng thái tin cậy của project đọc ở chính commit này. */
-  projectBase: boolean;
-}
-
-/** Lý do chặn mới của tiền kiểm (chờ thêm vào `SESSION_CREATE_BLOCK_REASONS` bằng PR contracts). */
-export type WorkspaceBlockReason = 'namespace_missing' | 'lfs_missing' | 'base_unavailable';
+/** Lý do chặn của tiền kiểm (`SESSION_CREATE_BLOCK_REASONS`, #275): đứng trước `trust_required`. */
+type WorkspaceBlockReason = Extract<SessionCreateBlockReason, 'namespace_missing' | 'lfs_missing' | 'base_unavailable'>;
 
 const block = (reason: WorkspaceBlockReason, message: string, details: Record<string, string | null> = {}) =>
   new ApiFailure(apiError('validation_failed', message, { reason, details }));

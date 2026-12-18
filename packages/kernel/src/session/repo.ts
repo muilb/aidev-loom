@@ -29,6 +29,10 @@ export interface SessionRow {
   endedAt: number | null;
   /** Lý do đang `paused` (cột `pause_reason`, migration 003); `null` khi không `paused`. */
   pauseReason: PauseReason | null;
+  /** Worktree đã tạo (`WorkspaceInfoSchema`, F10 §6); null = chưa có worktree. */
+  workspaceJson: string | null;
+  /** Base chốt lúc tạo session (`WorkspacePinSchema`, migration 004); null = session không có worktree. */
+  workspacePinJson: string | null;
 }
 
 /** Phần snapshot (02 §3.10) cần để hiển thị: tiêu đề workflow, nguồn, agent đã resolve theo vai trò. */
@@ -43,7 +47,8 @@ export interface SnapshotBrief {
 const SESSION_COLS = `id, seq, project_id AS projectId, parent_id AS parentId, workflow_snapshot AS snapshot, title, request,
   params_json AS paramsJson, state, state_reason AS stateReason, waiting_for AS waitingFor, resumable,
   current_step_id AS currentStepId, iteration, budget_json AS budgetJson, usage_json AS usageJson, pinned, archived,
-  created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt, pause_reason AS pauseReason`;
+  created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt, pause_reason AS pauseReason,
+  workspace_json AS workspaceJson, workspace_pin_json AS workspacePinJson`;
 
 export const ZERO_SESSION_USAGE: SessionUsage = {
   tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,

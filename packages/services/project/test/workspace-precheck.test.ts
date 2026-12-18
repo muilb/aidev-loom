@@ -1,7 +1,7 @@
 // Tiền kiểm workspace khi tạo session (T-10-08, F10 R1, R1c, R1e; Q-F10-1): chốt base lúc tạo session, cấu hình đọc ở
 // đúng commit đã chốt, tin cậy lại sau fetch, namespace / git lfs.
 import path from 'node:path';
-import type { ApiFailure, Workflow } from '@aidev/contracts';
+import { type ApiFailure, type Workflow, WorkspacePinSchema } from '@aidev/contracts';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -224,10 +224,20 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     });
   });
 
-  it('check (port của lõi) vẫn chỉ trả lỗi chặn hoặc null', async () => {
+  it('check (workflow không worktree, vd. chat) không tiền kiểm workspace: không fetch, không chốt base; prepare thì có', async () => {
     const { gate, ws, id } = await setup();
-    expect(await gate.check({ projectId: id, workflow: wf(AGENT), writes: false })).toBeNull();
     ws.state.user = null;
-    expect((await gate.check({ projectId: id, workflow: wf(AGENT), writes: false }))?.error).toMatchObject({ reason: 'namespace_missing' });
+    expect(await gate.check({ projectId: id, workflow: wf(AGENT), writes: false })).toBeNull();
+    expect(ws.state.calls).toEqual([]);
+    expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({ reason: 'namespace_missing' });
+    expect(ws.state.calls).toContain('resolve remote main');
+  });
+
+  it('pin của prepare hợp WorkspacePinSchema (contracts), không có sparse khi project không đặt', async () => {
+    const { gate, id } = await setup();
+    const r = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false });
+    if (r.blocked !== null || r.pin === null) throw new Error('bị chặn');
+    expect(WorkspacePinSchema.parse(r.pin)).toEqual(r.pin);
+    expect(r.pin).not.toHaveProperty('sparse');
   });
 });

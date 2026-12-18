@@ -1,9 +1,12 @@
 // `session.create` (02 §2, §3.10; F02 §6, F04 §6): resolve workflow, `validateSessionInput`, resolve agent,
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
+// Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
   APP_BUDGET_CAP, ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_CHAT_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
-  validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type SessionDetail, type Workflow,
+  WorkspacePinSchema, validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type SessionDetail,
+  type Workflow, type WorkspacePin,
 } from '@aidev/contracts';
+import { usesWorktree } from '../scheduler/index.ts';
 import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from './ids.ts';
@@ -61,11 +64,19 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
   if (!entry) fail('not_found', `Không có workflow ${input.workflowId}`);
   const { workflow } = entry;
   if (workflow.workspace === 'worktree' && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
+  let pin: WorkspacePin | null = null;
   if (projectId !== null && rt.projectGate) {
     // Bước ghi file (commit) cần danh tính git (F02 R7): theo `defaults.writes` của step type đã đăng ký.
     const writes = workflow.steps.some((s) => rt.steps.get(s.uses)?.defaults.writes === true);
-    const blocked = await rt.projectGate.check({ projectId, workflow, writes });
-    if (blocked) throw blocked;
+    const gate = rt.projectGate;
+    if (gate.prepare && usesWorktree(workflow)) {
+      const r = await gate.prepare({ projectId, workflow, writes, base: input.base });
+      if (r.blocked) throw r.blocked;
+      pin = r.pin === null ? null : WorkspacePinSchema.parse(r.pin);
+    } else {
+      const blocked = await gate.check({ projectId, workflow, writes });
+      if (blocked) throw blocked;
+    }
   }
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
@@ -93,10 +104,13 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
     services.db
       .prepare(
         `INSERT INTO sessions (id, seq, project_id, parent_id, workflow_snapshot, title, request, params_json, state, resumable,
-           iteration, budget_json, usage_json, pinned, archived, created_at, updated_at)
-         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 'queued', 0, 1, ?, ?, 0, 0, ?, ?)`,
+           iteration, budget_json, usage_json, pinned, archived, created_at, updated_at, workspace_pin_json)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 'queued', 0, 1, ?, ?, 0, 0, ?, ?, ?)`,
       )
-      .run(id, seq, projectId, hash, title, request, JSON.stringify(params), JSON.stringify(budget), JSON.stringify(ZERO_SESSION_USAGE), now, now);
+      .run(
+        id, seq, projectId, hash, title, request, JSON.stringify(params), JSON.stringify(budget), JSON.stringify(ZERO_SESSION_USAGE), now, now,
+        pin === null ? null : JSON.stringify(pin),
+      );
     emit({
       type: 'session_created', actor: 'user', sessionId: id,
       payload: { seq, workflowId: workflow.id, workflowHash: hash, projectId, state: 'queued', budget },
