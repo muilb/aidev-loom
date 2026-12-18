@@ -1,5 +1,5 @@
 # F10 — Workspace git, commit, PR
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006)   Phase: 2   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §14.1, 01 §6.2 (L4), spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006; §6 thêm `sessions.workspace_pin_json` (base chốt lúc tạo session, R1), `workspace_json` chỉ ghi khi worktree đã tạo (T-10-08), Owner chốt 2026-12-18, duyệt khi merge PR #275)   Phase: 2   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §14.1, 01 §6.2 (L4), spike S6
 
 ## 1. Mục tiêu
 Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push đúng commit đã kiểm, không chạy hook do agent cài; tạo PR.
@@ -60,7 +60,8 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - Kết quả PR: link (chỉ hiện dạng link khi là `https://`), hoặc text compare/local.
 
 ## 6. Dữ liệu và API
-- `sessions` thêm `workspace_json = {path, branch, baseSha, baseBranch, baseRef: 'origin/<b>' | '<b>', fetchedAt?, teamConfigSha?, sparse?, lfs, submodules}`; `step_runs.output_json` của `git.pr` = `{kind: pr|compare|local, url?, pushedSha, baseStatus?}`.
+- `sessions` thêm `workspace_pin_json = {user, baseSha, baseBranch, baseRef, fetchedAt?, fetchStale?, lfs, submodules, sparse?, projectBase}` (`WorkspacePinSchema`): phần chốt lúc tạo session (R1: base sau fetch, namespace, `git lfs`), ghi cùng transaction tạo session; khi session `running` lần đầu, worktree tạo từ đúng `baseSha` này.
+- `sessions` thêm `workspace_json = {path, branch, baseSha, baseBranch, baseRef: 'origin/<b>' | '<b>', fetchedAt?, teamConfigSha?, sparse?, lfs, submodules}`, chỉ ghi khi worktree đã tạo (có `workspace_json` nghĩa là có worktree); `step_runs.output_json` của `git.pr` = `{kind: pr|compare|local, url?, pushedSha, baseStatus?}`.
 - Interface `Workspace` trong `kernel`; cài đặt ở `adapters/git`.
 
 ## 7. Tiêu chí chấp nhận
