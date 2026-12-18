@@ -6,6 +6,7 @@ export {
 } from './engine.ts';
 export { CLAUDE_EXE_PACKAGED, claudeExecutable, createProviders, echoScript } from './providers.ts';
 export type { CreateProvidersOptions } from './providers.ts';
+export { CODEX_EXE_PACKAGED } from './providers.ts';
 export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtime.ts';
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';

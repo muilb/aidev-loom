@@ -1,10 +1,12 @@
+// T-06-31: vendor Codex trong app.asar.unpacked (ADR-001).
 // T-16-01: `workflows/` ở gốc repo được đóng vào `<resources>/workflows/` — kiểm dùng chung cho smoke bản phát hành và E2E.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
+import { CODEX_VENDOR_REL } from '../build/vendor.ts';
+import { checkPackagedCodex, checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -75,5 +77,42 @@ describe('T-16-01 — workflows trong gói (extraResources)', () => {
       expect(r).toMatch(PROMPT_FILE);
       expect(fs.existsSync(path.join(dir, ...r.split('/')))).toBe(true);
     }
+  });
+});
+
+describe('T-06-31 — vendor Codex trong gói (app.asar.unpacked)', () => {
+  const SRC = ['bin/codex-code-mode-host.exe', 'bin/codex.exe', 'codex-package.json', 'codex-path/rg.exe', 'codex-resources/runner.exe', 'codex-resources/voice/gst.dll'];
+  function source(): string {
+    const src = tmp();
+    for (const f of SRC) write(path.join(src, f), f);
+    return src;
+  }
+  function packaged(files: readonly string[]): { res: string; dir: string } {
+    const res = tmp();
+    const dir = path.join(res, 'app.asar.unpacked', CODEX_VENDOR_REL);
+    for (const f of files) write(path.join(dir, f), f);
+    return { res, dir };
+  }
+
+  it('T-06-31: đủ file của vendor/<triple> nguồn (trừ voice), cùng kích thước → ok', () => {
+    const { res } = packaged(SRC.filter((f) => !f.includes('/voice/')));
+    expect(checkPackagedCodex(source(), res)).toEqual({ ok: true, packaged: SRC.filter((f) => !f.includes('/voice/')), problems: [] });
+  });
+
+  it('T-06-31: thiếu thư mục / thiếu file / khác kích thước / còn voice → báo lỗi', () => {
+    const src = source();
+    expect(checkPackagedCodex(src, tmp()).ok).toBe(false);
+    const { res, dir } = packaged(['bin/codex.exe', 'codex-package.json', 'codex-resources/runner.exe', 'codex-resources/voice/gst.dll']);
+    write(path.join(dir, 'codex-package.json'), 'khác dài hơn');
+    expect(checkPackagedCodex(src, res).problems).toEqual([
+      'thiếu bin/codex-code-mode-host.exe', 'khác kích thước: codex-package.json', 'thiếu codex-path/rg.exe', 'thiếu codex-path/', 'không được đóng gói: codex-resources/voice',
+    ]);
+  });
+
+  it('T-06-31: nguồn không có codex.exe / codex-path (bố cục SDK đổi khi nâng bản) → báo lỗi dù gói khớp nguồn', () => {
+    const src = tmp();
+    write(path.join(src, 'codex', 'codex.exe'), 'codex/codex.exe');
+    const { res } = packaged(['codex/codex.exe']);
+    expect(checkPackagedCodex(src, res).problems).toEqual(['thiếu bin/codex.exe', 'thiếu codex-path/']);
   });
 });

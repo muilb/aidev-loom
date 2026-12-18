@@ -1,8 +1,10 @@
 // Kiểm nội dung gói (dùng chung cho smoke bản phát hành và E2E): thư mục `workflows/` ở gốc repo được đóng vào
 // `<resources>/workflows/` (electron-builder `extraResources`). Engine-host đọc `<resourcesPath>/workflows/*.yaml`
 // ở bản đóng gói, đọc từ gốc repo khi dev; `prompt_file` của workflow built-in nằm trong `prompts/*.md` (F05 R6).
+// Vendor Codex (T-06-31, ADR-001) nằm đủ trong app.asar.unpacked, đã bỏ `codex-resources/voice`.
 import fs from 'node:fs';
 import path from 'node:path';
+import { CODEX_EXCLUDE, CODEX_VENDOR_REL, listVendorFiles } from '../build/vendor.ts';
 
 /** File workflow engine đọc. */
 export const WORKFLOW_FILE = /\.ya?ml$/i;
@@ -42,5 +44,36 @@ export function checkPackagedWorkflows(repoWorkflows: string, resourcesDir: stri
     else if (!fs.readFileSync(inPkg).equals(fs.readFileSync(path.join(repoWorkflows, ...rel.split('/'))))) problems.push(`khác nội dung: ${rel}`);
     else packaged.push(rel);
   }
+  return { ok: problems.length === 0, packaged, problems };
+}
+
+export interface VendorCheck {
+  ok: boolean;
+  /** File vendor Codex có trong gói (tương đối `<triple>`, `/`). */
+  packaged: string[];
+  /** Thiếu / khác kích thước so với nguồn, hoặc có mục đáng lẽ bị bỏ (`CODEX_EXCLUDE`). */
+  problems: string[];
+}
+
+/**
+ * T-06-31 (ADR-001): `<resources>/app.asar.unpacked/out/vendor/codex/<triple>` có đủ mọi file của `vendor/<triple>` nguồn
+ * (cùng kích thước, so byte thì quá chậm với ~430 MB) trừ `CODEX_EXCLUDE`, có `bin/codex.exe` + `codex-path/`, và không có
+ * mục bị bỏ (voice).
+ */
+export function checkPackagedCodex(srcVendorDir: string, resourcesDir: string): VendorCheck {
+  const target = path.join(resourcesDir, 'app.asar.unpacked', CODEX_VENDOR_REL);
+  if (!fs.existsSync(target)) return { ok: false, packaged: [], problems: [`thiếu thư mục ${target}`] };
+  const problems: string[] = [];
+  const packaged: string[] = [];
+  for (const rel of listVendorFiles(srcVendorDir, CODEX_EXCLUDE)) {
+    const inPkg = path.join(target, ...rel.split('/'));
+    if (!fs.existsSync(inPkg)) problems.push(`thiếu ${rel}`);
+    else if (fs.statSync(inPkg).size !== fs.statSync(path.join(srcVendorDir, ...rel.split('/'))).size) problems.push(`khác kích thước: ${rel}`);
+    else packaged.push(rel);
+  }
+  for (const must of ['bin/codex.exe', 'codex-path/']) {
+    if (!packaged.some((f) => f === must || f.startsWith(must))) problems.push(`thiếu ${must}`);
+  }
+  for (const e of CODEX_EXCLUDE) if (fs.existsSync(path.join(target, ...e.split('/')))) problems.push(`không được đóng gói: ${e}`);
   return { ok: problems.length === 0, packaged, problems };
 }
