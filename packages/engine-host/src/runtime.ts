@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
 import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
+import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
 import {
   type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
@@ -80,6 +81,11 @@ export interface EngineRuntimeOptions {
 }
 
 export interface EngineRuntime extends KernelRuntime {
+  /**
+   * Guard script của session (T-06-24, 02 §7.3 bước 4): lõi gọi `open` / `ask` / `close` khi T-06-23 nối bước 4 của
+   * chuỗi kiểm tra; `close()` của runtime kill cây mọi guard còn chạy.
+   */
+  guardScripts: GuardScriptHost;
   /** Chạy các việc dọn đã đăng ký qua `onClose` (dừng lượt đang chạy); lỗi từng việc báo `onError`. */
   close(): void;
 }
@@ -105,6 +111,8 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
   const catalog = createWorkflowCatalog(o.workflows ? { source: o.workflows } : {});
   const git = o.git;
   const closers: (() => void)[] = [];
+  const guardScripts = createGuardScriptHost({ processRunner: createProcessRunner() });
+  closers.push(() => void guardScripts.closeAll());
   return {
     home: o.home,
     executorId: randomUUID(),
@@ -139,6 +147,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
       locale: () => settings.get().general.language,
     },
     onClose: (fn) => void closers.push(fn),
+    guardScripts,
     onError: o.onError,
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),
     ...(o.worktrees ? { worktrees: o.worktrees } : {}),

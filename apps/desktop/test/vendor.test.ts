@@ -1,10 +1,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { CODEX_EXE_PACKAGED } from '@aidev/engine-host';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { DESKTOP_ROOT } from '../build/bundle.ts';
 import { BETTER_SQLITE_REL, PACKAGE_PLATFORM, prebuildTargets, stageBetterSqlite, storePackageJson } from '../build/native.ts';
-import { CLAUDE_EXE_REL, devClaudeExe, place, providerClaudePackageJson } from '../build/vendor.ts';
+import {
+  CLAUDE_EXE_REL, CODEX_EXCLUDE, CODEX_EXE_REL, CODEX_VENDOR_REL, devClaudeExe, devCodexVendorDir, listVendorFiles, place, providerClaudePackageJson,
+  providerCodexPackageJson, vendorCodex,
+} from '../build/vendor.ts';
 
 const REPO_ROOT = path.resolve(DESKTOP_ROOT, '..', '..');
 
@@ -29,6 +34,63 @@ describe('ADR-001 — vendor binary', () => {
     place(src, dst);
     expect(fs.readFileSync(dst, 'utf8')).toBe('mới');
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('T-06-31 — vendor Codex (ADR-001 §89)', () => {
+  function write(file: string, text: string): void {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+
+  it('T-06-31: codex.exe trong out/vendor/codex/<triple>/bin, khớp CODEX_EXE_PACKAGED (codexPathOverride) của engine-host', () => {
+    expect(CODEX_EXE_REL).toBe(path.join('out', 'vendor', 'codex', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe'));
+    expect(CODEX_EXE_PACKAGED[0]).toBe('app.asar.unpacked');
+    expect(path.join(...CODEX_EXE_PACKAGED.slice(1))).toBe(CODEX_EXE_REL);
+  });
+
+  it('T-06-31: electron-builder để out/vendor/** ngoài asar (asarUnpack) và đóng out/**', () => {
+    const cfg = parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'build', 'electron-builder.yml'), 'utf8')) as { files: string[]; asarUnpack: string[] };
+    expect(cfg.files).toContain('out/**');
+    expect(cfg.asarUnpack).toContain('out/vendor/**');
+  });
+
+  it('T-06-31: dev resolve vendor/<triple> qua provider-codex (package khai báo SDK): có bin/codex.exe, codex-path/, voice', () => {
+    const dir = devCodexVendorDir(providerCodexPackageJson(REPO_ROOT));
+    expect(path.basename(dir)).toBe('x86_64-pc-windows-msvc');
+    const all = listVendorFiles(dir);
+    expect(all).toContain('bin/codex.exe');
+    expect(all.some((f) => f.startsWith('codex-path/'))).toBe(true);
+    const kept = listVendorFiles(dir, CODEX_EXCLUDE);
+    expect(kept.filter((f) => f.startsWith('codex-resources/voice/'))).toEqual([]);
+    expect(kept).toContain('bin/codex.exe');
+  });
+
+  it('T-06-31: listVendorFiles bỏ đúng mục voice (cả cây con), không bỏ tên chỉ trùng tiền tố', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev codex '));
+    for (const f of ['bin/codex.exe', 'codex-resources/voice/gst.dll', 'codex-resources/voice/sub/a.dll', 'codex-resources/voice2.exe', 'codex-resources/runner.exe']) write(path.join(dir, f), f);
+    expect(listVendorFiles(dir, CODEX_EXCLUDE)).toEqual(['bin/codex.exe', 'codex-resources/runner.exe', 'codex-resources/voice2.exe']);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('T-06-31: vendorCodex chép giữ bố cục vào out/vendor/codex/<triple> (thư mục có khoảng trắng), bỏ voice, xoá file cũ', () => {
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev codex src '));
+    const app = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev codex app '));
+    for (const f of ['bin/codex.exe', 'codex-path/rg.exe', 'codex-package.json', 'codex-resources/voice/gst.dll', 'codex-resources/runner.exe']) write(path.join(src, f), f);
+    const stale = path.join(app, 'out', 'vendor', 'codex', 'cu', 'old.exe');
+    write(stale, 'cũ');
+    const claude = path.join(app, CLAUDE_EXE_REL);
+    write(claude, 'claude');
+    const r = vendorCodex(REPO_ROOT, app, src);
+    expect(r.dir).toBe(path.join(app, CODEX_VENDOR_REL));
+    expect(r.files).toEqual(['bin/codex.exe', 'codex-package.json', 'codex-path/rg.exe', 'codex-resources/runner.exe']);
+    expect(listVendorFiles(r.dir)).toEqual(r.files);
+    expect(fs.readFileSync(path.join(r.dir, 'bin', 'codex.exe'), 'utf8')).toBe('bin/codex.exe');
+    expect(r.bytes).toBe(r.files.reduce((n, f) => n + Buffer.byteLength(f), 0));
+    expect(fs.existsSync(stale)).toBe(false);
+    // Không đụng vendor Claude.
+    expect(fs.existsSync(claude)).toBe(true);
+    for (const d of [src, app]) fs.rmSync(d, { recursive: true, force: true });
   });
 });
 

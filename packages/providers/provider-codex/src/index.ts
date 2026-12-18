@@ -6,7 +6,9 @@ export {
   codexAuthStatus,
   codexBinary,
   codexCatalog,
+  codexPathDirs,
   createCodexProvider,
+  prependPath,
 } from './provider.ts';
 export type { CodexClientLike, CodexFactory, CodexProviderOptions, CodexThreadLike } from './provider.ts';
 export { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexFamily, codexSupportsProfile, toModelInfo } from './manifest.ts';

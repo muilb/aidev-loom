@@ -1,5 +1,5 @@
 // Bundle apps/desktop → out/, build apps/ui (Vite) → out/renderer, chép better-sqlite3 (ADR-005) vào
-// out/node_modules, và với --vendor chép claude.exe vào out/vendor (ADR-001).
+// out/node_modules, và với --vendor chép claude.exe + vendor Codex (T-06-31) vào out/vendor (ADR-001).
 // `node build/build.ts [--e2e] [--vendor]` — --e2e bật hằng số `__AIDEV_E2E__` (README Phase 1 §8 Q6).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { DESKTOP_ROOT, OUT_DIR, TARGETS, bundleOptions } from './bundle.ts';
 import { stageBetterSqlite } from './native.ts';
 import { buildUi, stageRenderer } from './renderer.ts';
-import { vendorClaude } from './vendor.ts';
+import { vendorClaude, vendorCodex } from './vendor.ts';
 
 const REPO_ROOT = path.resolve(DESKTOP_ROOT, '..', '..');
 const e2e = process.argv.includes('--e2e');
@@ -22,4 +22,6 @@ console.log(`bundle ${e2e ? 'E2E' : 'phát hành'} xong trong ${Math.round(perfo
 if (process.argv.includes('--vendor')) {
   const v = vendorClaude(REPO_ROOT, DESKTOP_ROOT);
   console.log(`vendor: ${path.relative(DESKTOP_ROOT, v.file)} ${(v.bytes / 1024 / 1024).toFixed(1)} MB`);
+  const c = vendorCodex(REPO_ROOT, DESKTOP_ROOT);
+  console.log(`vendor: ${path.relative(DESKTOP_ROOT, c.dir)} ${c.files.length} file, ${(c.bytes / 1024 / 1024).toFixed(1)} MB`);
 }
