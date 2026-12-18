@@ -60,36 +60,68 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(loop ? { userText: prompt } : {}),
     ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
   };
-  if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema);
+  // Trạng thái worktree trước lượt (bước ghi): so với sau lượt ra `filesChanged` của chính lượt này.
+  let before: FileStates | null = null;
+  if (writes(ctx)) {
+    try {
+      before = await fileStates(ctx);
+    } catch (err) {
+      return workspaceFailed(err);
+    }
+  }
+  if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema, before);
   const res = await runTurnWithRetry(ctx, req);
   if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
-  return passed(ctx, res, res.structured);
+  return passed(ctx, before, res, res.structured);
 }
 
+type FileStates = Readonly<Record<string, string | null>>;
+
+/** Bước ghi trên worktree (F06 R7): chỉ profile `workspace-write` khi session có worktree. */
+const writes = (ctx: StepContext<AgentStepConfig>): boolean => ctx.config.profile === 'workspace-write' && ctx.workspace !== undefined;
+
+/** Trạng thái các file đổi so với base (đường dẫn → băm nội dung); port không có băm → chỉ đường dẫn. */
+async function fileStates(ctx: StepContext<AgentStepConfig>): Promise<FileStates> {
+  const ws = ctx.workspace;
+  if (!ws) return {};
+  if (ws.fileStates) return ws.fileStates();
+  return Object.fromEntries((await ws.changedFiles()).map((f) => [f, '']));
+}
+
+/** File đổi TRONG lượt: có ở một phía mà không ở phía kia, hoặc băm nội dung khác (thứ tự theo đường dẫn). */
+export function changedDuringTurn(before: FileStates, after: FileStates): string[] {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((k) => !(k in before) || !(k in after) || before[k] !== after[k]).sort();
+}
+
+const workspaceFailed = (err: unknown): StepResult<AgentStepOutput> => ({
+  status: 'failed', reason: 'workspace_error', findings: [],
+  message: `không đọc được file đổi trong worktree: ${err instanceof Error ? err.message : String(err)}`,
+});
+
 /**
- * Lượt xong (F06 R7): profile `workspace-write` trên worktree → `filesChanged` = file đổi so với base đã chốt
- * (`ctx.workspace.changedFiles`, gồm commit trên branch và thay đổi chưa commit); rỗng → `failed: no_changes` (AC-06-09,
- * để `on_fail.goto` xử lý), output vẫn giữ. Không đọc được worktree → `workspace_error`. Profile khác / không có
- * worktree → `filesChanged` rỗng.
+ * Lượt xong (F06 R7): profile `workspace-write` trên worktree → `filesChanged` = file đổi TRONG lượt agent của bước này
+ * (so trạng thái worktree trước / sau lượt: đường dẫn + băm nội dung của file đổi so với base đã chốt), KHÔNG cộng dồn
+ * so với `baseSha` — `GitGateway.commit` (T-10-09) dựng trailer `AI-Agent` từ `filesChanged` khác rỗng. Rỗng →
+ * `failed: no_changes` (AC-06-09, để `on_fail.goto` xử lý), output vẫn giữ. Không đọc được worktree → `workspace_error`.
+ * Profile khác / không có worktree → `filesChanged` rỗng.
  */
 async function passed(
-  ctx: StepContext<AgentStepConfig>, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown,
+  ctx: StepContext<AgentStepConfig>, before: FileStates | null, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown,
 ): Promise<StepResult<AgentStepOutput>> {
-  const write = ctx.config.profile === 'workspace-write' && ctx.workspace !== undefined;
   let filesChanged: string[] = [];
-  if (write && ctx.workspace) {
+  if (before !== null) {
     try {
-      filesChanged = [...(await ctx.workspace.changedFiles())];
+      filesChanged = changedDuringTurn(before, await fileStates(ctx));
     } catch (err) {
-      const message = `không đọc được file đổi trong worktree: ${err instanceof Error ? err.message : String(err)}`;
-      return { status: 'failed', reason: 'workspace_error', findings: [], message };
+      return workspaceFailed(err);
     }
   }
   const output: AgentStepOutput = {
     finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged, ...(structured !== undefined ? { structured } : {}),
   };
-  if (write && filesChanged.length === 0) {
-    return { status: 'failed', reason: 'no_changes', findings: [], output, message: 'agent không đổi file nào trong worktree' };
+  if (before !== null && filesChanged.length === 0) {
+    return { status: 'failed', reason: 'no_changes', findings: [], output, message: 'agent không đổi file nào trong worktree ở lượt này' };
   }
   return { status: 'passed', output };
 }
@@ -98,7 +130,9 @@ async function passed(
  * Bước có `output_schema` (F06 R7): lượt lỗi `internal` = vendor từ chối schema (02 §5) → `config_error`; `schema` hoặc
  * `structured` sai / thiếu → thử lại 1 lần (resume phiên vừa xong khi biết), vẫn lỗi → `output_invalid`.
  */
-async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema): Promise<StepResult<AgentStepOutput>> {
+async function runWithSchema(
+  ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema, before: FileStates | null,
+): Promise<StepResult<AgentStepOutput>> {
   const validator = outputValidator(schema);
   if (!validator) return { status: 'failed', reason: 'config_error', findings: [], message: 'output_schema ngoài tập con strict (ADR-003)' };
   let attempt = req;
@@ -109,7 +143,7 @@ async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRe
       return { status: 'failed', reason, findings: [], message: res.message };
     }
     const check = res.ok ? checkOutput(validator, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
-    if (check.ok && res.ok) return passed(ctx, res, check.structured);
+    if (check.ok && res.ok) return passed(ctx, before, res, check.structured);
     const issues = check.ok ? [] : check.issues;
     if (i >= 1 || ctx.signal.aborted) {
       return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${clipIssues(issues).join('; ')}` };

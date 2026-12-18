@@ -233,6 +233,12 @@ export interface SessionWorktreePort {
    */
   changedFiles(req: { path: string; gitDir: string; baseSha: string }): Promise<readonly string[]>;
   /**
+   * Trạng thái nội dung của các file đổi so với `baseSha` (T-06-19): đường dẫn → SHA-256 nội dung hiện tại, `null` = đã
+   * xoá. `steps/agent` so trước / sau lượt để ra file đổi TRONG lượt (`filesChanged`, `no_changes`). Vắng → lõi chỉ so
+   * danh sách đường dẫn (không thấy file đã đổi từ trước bị sửa tiếp).
+   */
+  fileStates?(req: { path: string; gitDir: string; baseSha: string }): Promise<Readonly<Record<string, string | null>>>;
+  /**
    * Chụp khoá cấu hình git nguy hiểm áp cho worktree ngay trước mỗi lượt agent (`PinnedGitWorkspacePort.captureConfig`).
    * Vượt trần của ảnh chụp (hơn 512 khoá nguy hiểm trong một file…) hay `commondir` sai → ném, lượt agent không chạy.
    */
