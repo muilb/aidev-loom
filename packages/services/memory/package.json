@@ -1,0 +1,18 @@
+{
+  "name": "@aidev/service-memory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F15 memory dự án: nguồn team / episodes / personal, index, chiến lược lấy ra, đo sử dụng (ADR-013 §2, ADR-011). Khung do T-15-02 tạo.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*",
+    "yaml": "2.8.1"
+  }
+}
