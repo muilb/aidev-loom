@@ -8,6 +8,11 @@ import type {
 export interface SessionWorkspace extends WorkspaceHandle {
   baseSha: string;
   head(): Promise<string>;
+  /**
+   * Đường dẫn → băm nội dung (`null` = đã xoá) của file đổi so với `baseSha` (T-06-19): so trước / sau lượt agent ra file
+   * đổi trong lượt. Port không cài `fileStates` → băm rỗng (chỉ so danh sách đường dẫn).
+   */
+  fileStates?(): Promise<Readonly<Record<string, string | null>>>;
 }
 
 /** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */
