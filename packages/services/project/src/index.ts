@@ -2,6 +2,7 @@
 // đọc `.aidev/` ở commit cấu hình qua cổng `ConfigGitPort` của `service-config` (engine-host ghép adapters/git + parse YAML).
 import type { ApiOutput, Project, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
+import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from './cleanup.ts';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -15,6 +16,8 @@ export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from '.
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
 export { createProjectGate } from './gate.ts';
+export { CLEANUP_DEFAULT_DAYS } from './cleanup.ts';
+export type { CleanupPort, DeleteRemoteBranchesRequest, RemoteBranchDeleteError, RemoteBranchesRequest } from './cleanup.ts';
 export type { ProjectGateDeps, ProjectGateFull, ProjectGatePrepared, ProjectGateRequest } from './gate.ts';
 export { precheckWorkspace } from './workspace-precheck.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
@@ -30,6 +33,13 @@ export interface ProjectDeps {
   config?: ConfigGitPort;
   /** `app.getVersion()` để kiểm `requires` (T-12-44); vắng → `requires` có khai coi là không thoả (02 §3.9b). */
   appVersion?: string | undefined;
+  /** Dọn worktree / branch remote (F10 R9); vắng → ba lệnh dọn dẹp trả `unsupported` reason `not_configured`. */
+  cleanup?: CleanupPort | undefined;
+}
+
+function requireCleanup(deps: ProjectDeps): CleanupPort {
+  if (!deps.cleanup) throw projectFail('unsupported', 'Engine chưa nối dọn dẹp git', { reason: 'not_configured' });
+  return deps.cleanup;
 }
 
 function requireRepo(deps: ProjectDeps): RepoInspector {
@@ -120,6 +130,13 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('projects.list', () => listProjects(router.services, store));
   router.handle('projects.health', ({ projectId }) => projectsHealth(router.services, store, deps, projectId));
   router.handle('project.trustInfo', ({ projectId }) => svc.trustInfo(projectId));
+  // Dọn dẹp (F10 R9, Q-F10-2): kiểm cổng trước, rồi project còn trong app.
+  const services = router.services;
+  router.handle('project.cleanupWorktrees', (input) => cleanupWorktrees(services, requireCleanup(deps), requireActive(store, input.projectId), input));
+  router.handle('project.remoteBranches', (input) => remoteBranches(services, requireCleanup(deps), requireActive(store, input.projectId), input));
+  router.handle('project.deleteRemoteBranches', (input) =>
+    deleteRemoteBranches(services, requireCleanup(deps), requireActive(store, input.projectId), input),
+  );
   // `project.config` thuộc `service-config` (T-12-17); nối ở đây vì chỉ `service-project` biết project (cạnh project → config).
   const config = deps.config;
   if (config) {
