@@ -151,7 +151,7 @@ describe('session.findings (T-09-15)', () => {
     const handlers = new Map<string, (input: unknown) => unknown>();
     const router = { services: { db }, handle: vi.fn((n: string, h: (i: unknown) => unknown) => handlers.set(n, h)), publish: vi.fn() };
     registerReviewHandlers(router as unknown as KernelRouter);
-    expect([...handlers.keys()]).toEqual(['session.findings', 'approval.decide']);
+    expect([...handlers.keys()]).toEqual(['session.findings', 'approval.decide', 'finding.dismiss', 'finding.reopen']);
     const out = handlers.get('session.findings')?.(SessionFindingsInputSchema.parse({ sessionId: S })) as { items: { firstSeenIteration: number }[] };
     expect(out.items).toMatchObject([{ firstSeenIteration: 2, lastSeenIteration: 2 }]);
     expect(router.publish).not.toHaveBeenCalled();
