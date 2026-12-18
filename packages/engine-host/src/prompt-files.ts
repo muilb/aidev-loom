@@ -38,6 +38,20 @@ function readBounded(file: string, max: number): string {
   }
 }
 
+/** Nguồn workflow có kèm đọc `prompt_file` (`yamlWorkflowSource`). */
+export interface PromptFileSource {
+  promptFile: NonNullable<SnapshotSources['promptFile']>;
+}
+
+/**
+ * Gộp `promptFile` của nguồn workflow built-in vào `snapshotSources` của runtime; nguồn không có (test tự dựng port) →
+ * `{}` (giữ nguyên `snapshotSources` sẵn có).
+ */
+export function withBuiltInPrompts(sources: SnapshotSources | undefined, workflows: object | undefined): { snapshotSources?: SnapshotSources } {
+  const read = workflows && 'promptFile' in workflows ? (workflows as Partial<PromptFileSource>).promptFile : undefined;
+  return typeof read === 'function' ? { snapshotSources: { ...sources, promptFile: read } } : {};
+}
+
 /** Đọc `prompt_file` của workflow built-in trong `dir`; sai / không có → `null`. */
 export function builtInPromptFile(dir: string): NonNullable<SnapshotSources['promptFile']> {
   return (scope, rel) => {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WorkflowFile, WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { parse } from 'yaml';
+import { builtInPromptFile, type PromptFileSource } from './prompt-files.ts';
 
 export const WORKFLOWS_DIR = 'workflows';
 /** Dấu hiệu gốc repo khi đi ngược thư mục lúc dev. */
@@ -36,12 +37,13 @@ export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = [];
 
 /**
  * Đọc `*.yaml` / `*.yml` theo thứ tự tên, trừ file trong `hidden`. File YAML lỗi → bỏ qua + `onError` (catalog báo
- * file sai schema).
+ * file sai schema). `promptFile`: nguồn `prompt_file` của workflow built-in trong cùng thư mục (T-06-36).
  */
 export function yamlWorkflowSource(
   dir: string, onError: (err: unknown) => void, hidden: readonly string[] = HIDDEN_BUILTIN_WORKFLOWS,
-): WorkflowSourcePort {
+): WorkflowSourcePort & PromptFileSource {
   return {
+    promptFile: builtInPromptFile(dir),
     builtIns() {
       let names: string[];
       try {
