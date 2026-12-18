@@ -18,6 +18,10 @@ export {
   ENV_ERROR_EXIT, ENV_ERROR_RETRIES, SETUP_NO_CACHE_DIRS_WARNING, type CheckRunners, type CheckRunnersOptions, createCheckRunners, lockfileHash, sharedCacheDir, writeCheckOutput,
 } from './check-runner.ts';
 export { type AcquireOptions, type ExclusiveHolder, type ExclusiveLocks, type Release, createExclusiveLocks } from './check-lock.ts';
+export {
+  GUARD_DENY_EXIT, GUARD_LINE_MAX_BYTES, GUARD_REASON_MAX_CHARS, GUARD_START_MAX_MS, type GuardEnv, type GuardHostOptions, type GuardInput, type GuardScriptHost,
+  type GuardSpec, type GuardVerdict, askSpawn, createGuardScriptHost,
+} from './guard-host.ts';
 export { SUMMARY_MAX_CHARS, TAIL_LINES, parseCheckOutput, tailFinding, tailUtf8, truncateUtf8 } from './check-output.ts';
 
 export interface ProcessRunnerOptions {
