@@ -1,5 +1,5 @@
 # F08 — Step `check` và `policy`
-Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
 
 ## 1. Mục tiêu
 Kiểm tra tự động **không thể bị agent làm giả**: check chạy trên cây sạch của commit; policy hậu kiểm diff quyết định có được tạo PR hay không.
@@ -22,7 +22,7 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
 ```
 - R1. Trước khi chạy: worktree phải sạch so với HEAD (nếu bẩn → bước `git.commit` thiếu → step `failed: dirty_tree`). Chạy `git clean -ffdx` kèm `-e` cho từng `cache_dirs` (cả trong submodule; 02 §6.4), rồi `setup` (nếu có, cache theo hash lockfile).
 - R1b. **Cache dùng chung** (repo lớn): `checks.yaml` khai báo `shared_cache: { npm_config_cache: npm, PIP_CACHE_DIR: pip }` → biến env đó trỏ tới `<AIDEV_HOME>/cache/<projectId>/<tên>`, dùng chung giữa các worktree của project. Chỉ dành cho cache an toàn khi dùng đồng thời (cache gói theo nội dung), **không** dùng cho `node_modules` hay thư mục build. `cache_dirs` vẫn là thư mục giữ lại **trong** từng worktree.
-- R1c. Lệnh `run` / `setup` chỉ chạy khi đã được tin cậy (INV-21, F12 R2b).
+- R1c. Lệnh `run` / `setup` chỉ chạy khi đã được tin cậy (INV-21, F12 R2b): ngay trước khi chạy, engine so với tập đã tin cậy trong snapshot của session; chưa tin cậy → `ChecksRunner` từ chối bằng lỗi `untrusted_command` kèm diff (02 §6.3, §13), không chạy gì, bước `failed: config_error` và ghi diff vào output (§6). Các check đã chạy trước đó vẫn ở `results`.
 - R2. Chạy tuần tự từng check theo contract 02 §6; check đầu tiên fail → dừng các check sau (trừ `continue_on_fail: true`).
 - R2b. Check khai báo `exclusive` (02 §6.1): trước khi chạy, lấy khoá theo (project, nhóm); đang có check cùng nhóm của session khác chạy → chờ, bước hiện "Chờ check `<tên>` của session #<seq>". Thời gian chờ không tính vào `timeout`. Huỷ session thì bỏ chờ và nhả khoá. Khoá chỉ nằm trong engine (không dùng file khoá trên đĩa), crash engine thì mất cùng lease.
 - R3. Ghi `checkedSha = HEAD` vào step run (INV-06, INV-07).
@@ -47,7 +47,7 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
 - Projects › tab Checks: danh sách check đọc từ commit cấu hình, nút Self-test.
 
 ## 6. Dữ liệu và API
-- `step_runs.output_json = {checkedSha, results: [{name, status, exitCode, durationMs, summary, findings, outputPath, cached}]}`.
+- `step_runs.output_json = {checkedSha, results: [{name, status, exitCode, durationMs, summary, findings, outputPath, cached}], untrustedCommand?}`; `untrustedCommand` = diff lệnh chưa tin cậy `{projectId, added, changed, removed: []}`, chỉ có khi bước `failed: config_error` theo R1c.
 - Query `project.checks({projectId})`; command `project.selfTestChecks`.
 
 ## 7. Tiêu chí chấp nhận
