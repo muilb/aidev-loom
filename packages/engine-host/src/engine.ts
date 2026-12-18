@@ -33,6 +33,7 @@ import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { checksWiring } from './checks.ts';
 import { cleanupPort } from './cleanup.ts';
+import { addDecisionKeyEnv, decisionsSettingsReader } from './decisions-settings.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
@@ -223,6 +224,8 @@ export function startEngine(opts: EngineOptions): Engine {
     const systemLocales = opts.systemLanguages;
     const ports = { git, ...(workflows ? { workflows } : {}), ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
+    // Biến khoá Jev theo `decisions.keyEnv` (T-12-22) cũng bị che trong gói chẩn đoán (AC-12-17).
+    addDecisionKeyEnv(diagnostics, decisionsSettingsReader(services));
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
     // Cổng tạo session theo project (T-12-18): tin cậy, ràng buộc nhóm, danh tính, `checks.yaml` (F08 R6).
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
