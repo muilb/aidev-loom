@@ -1,0 +1,22 @@
+// Nối dây service-memory (T-15-02, ADR-013 §2): engine-host gọi `registerMemoryHandlers(router, deps)` trong danh sách registrar.
+import { kernelEnv } from '@aidev/kernel/testing';
+import { describe, expect, it, vi } from 'vitest';
+
+const registerMemoryHandlers = vi.hoisted(() => vi.fn());
+vi.mock('@aidev/service-memory', () => ({ registerMemoryHandlers }));
+
+const { handlerRegistrars } = await import('../src/index.ts');
+
+describe('engine-host nối dây service-memory (T-15-02)', () => {
+  it('handlerRegistrars gọi registerMemoryHandlers đúng một lần với router và onError của engine', () => {
+    const onError = vi.fn();
+    const env = kernelEnv();
+    try {
+      for (const reg of handlerRegistrars({ git: null, onError })) reg(env.router);
+      expect(registerMemoryHandlers).toHaveBeenCalledTimes(1);
+      expect(registerMemoryHandlers).toHaveBeenCalledWith(env.router, { onError });
+    } finally {
+      env.close();
+    }
+  });
+});
