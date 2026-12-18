@@ -195,6 +195,8 @@ export interface ProjectGateRequest {
   workflow: Workflow;
   writes: boolean;
   base?: SessionBase | undefined;
+  /** Fork (F10 R8, T-10-12): base = commit này của session nguồn, không fetch (`base.branch` = branch base của nguồn). */
+  forkSha?: string | undefined;
 }
 
 /** Bị chặn, hoặc qua kèm base đã chốt (null khi chưa nối tiền kiểm workspace). */

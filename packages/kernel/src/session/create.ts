@@ -56,7 +56,15 @@ async function resolveAgents(rt: KernelRuntime, workflow: Workflow, projectId: s
   return out;
 }
 
-export async function createSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput): Promise<SessionDetail> {
+/** Session tạo bằng fork (F10 R8, T-10-12): `parent_id` = nguồn, base = `forkSha`. */
+export interface SessionFork {
+  parentId: string;
+  forkSha: string;
+}
+
+export async function createSession(
+  services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput, fork?: SessionFork,
+): Promise<SessionDetail> {
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
@@ -70,7 +78,7 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
     const writes = workflow.steps.some((s) => rt.steps.get(s.uses)?.defaults.writes === true);
     const gate = rt.projectGate;
     if (gate.prepare && usesWorktree(workflow)) {
-      const r = await gate.prepare({ projectId, workflow, writes, base: input.base });
+      const r = await gate.prepare({ projectId, workflow, writes, base: input.base, ...(fork ? { forkSha: fork.forkSha } : {}) });
       if (r.blocked) throw r.blocked;
       pin = r.pin === null ? null : WorkspacePinSchema.parse(r.pin);
     } else {
@@ -78,6 +86,9 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
       if (blocked) throw blocked;
     }
   }
+  // Fork chỉ có nghĩa khi session mới có worktree trên đúng commit nguồn (F10 R8).
+  if (fork && pin === null) fail('validation_failed', 'Fork cần workflow có worktree', { reason: 'fork_needs_worktree' });
+  if (fork && pin?.baseSha !== fork.forkSha) throw new Error(`kernel: cổng project chốt base ${pin?.baseSha ?? '-'}, không phải commit fork ${fork.forkSha}`);
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
   if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });
@@ -106,10 +117,10 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
       .prepare(
         `INSERT INTO sessions (id, seq, project_id, parent_id, workflow_snapshot, title, request, params_json, state, resumable,
            iteration, budget_json, usage_json, pinned, archived, created_at, updated_at, workspace_pin_json)
-         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 'queued', 0, 1, ?, ?, 0, 0, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, 1, ?, ?, 0, 0, ?, ?, ?)`,
       )
       .run(
-        id, seq, projectId, hash, title, request, JSON.stringify(params), JSON.stringify(budget), JSON.stringify(ZERO_SESSION_USAGE), now, now,
+        id, seq, projectId, fork?.parentId ?? null, hash, title, request, JSON.stringify(params), JSON.stringify(budget), JSON.stringify(ZERO_SESSION_USAGE), now, now,
         pin === null ? null : JSON.stringify(pin),
       );
     emit({
