@@ -14,6 +14,7 @@ import {
 import { registerAgentsHandlers } from '@aidev/service-agents';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
+import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
 import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
@@ -70,7 +71,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, registerAgentsHandlers, diag,
-    tree, catalog,
+    tree, catalog, registerReviewHandlers,
   ];
 }
 
