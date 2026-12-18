@@ -1,11 +1,20 @@
-// `resolveAgent(role, ctx)` Phase 1 (02 §7.2, 01 §3.3): một hàm duy nhất, dùng chung cho `agents.resolve`, Xem trước
-// (F02) và `session.create` (luồng A) — nên kết quả luôn giống snapshot (AC-12-08, AC-02-06).
-// Phase 1 chưa có: vai trò tuỳ chỉnh, ghi đè theo project, `team_restricted`, `allowUnscopedProviders` (Phase 2).
+// `resolveAgent(role, ctx)` (02 §7.2, 01 §3.3): một hàm duy nhất, dùng chung cho `agents.resolve`, Xem trước (F02) và
+// `session.create` (luồng A) — nên kết quả luôn giống snapshot (AC-12-08, AC-02-06).
+// Phase 2 phần F12 (T-12-20): tầng project ghi đè, vai trò tuỳ chỉnh (chuỗi rỗng → chuỗi của base), `team_restricted`.
+// Chưa có: `allowUnscopedProviders`, `readScope` theo project (đang theo app).
 import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
-  type ResolveSkipReason, type RoleAssignment,
+  type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
 import type { CapabilityRejection, ProviderRegistry } from '@aidev/kernel';
+
+/** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
+export interface ProjectAgentLayer {
+  overrides: Partial<Record<string, RoleAssignment>>;
+  /** Vai trò của project đã đối chiếu với cấp app (mục đổi `base` đã bị bỏ, AC-12-21). */
+  roles: readonly RoleDefinition[];
+  restrictProviders: readonly string[] | null;
+}
 
 /** Chuỗi mặc định built-in (01 §3.3) — nay ở contracts để UI / engine dùng chung (`settings.get` `agentDefaults`). */
 export { DEFAULT_ROLE_ASSIGNMENTS };
@@ -26,16 +35,53 @@ export interface ResolveContext {
   chain?: readonly AgentRef[];
   /** Agent đã resolve của các vai trò base `implementer` trong cùng session (cho `diversity`). */
   implementers?: readonly ResolvedAgent[];
+  /** Tầng project (T-12-20); vắng = không có project. */
+  project?: ProjectAgentLayer;
 }
 
 export interface ResolveResult {
   resolution: AgentResolution;
   agent: ResolvedAgent | null;
+  /** `onUnavailable` hiệu lực (theo base nếu vai trò không tự khai, 02 §7.2) cho dự phòng lúc chạy. */
+  onUnavailable: 'fail' | 'next';
 }
 
-/** Phân giải `RoleAssignment` theo tầng: step > (project: Phase 2) > app settings > built-in. */
-export function roleAssignment(role: AgentRole, settings: AppSettings): RoleAssignment {
-  return settings.agents.roles[role] ?? DEFAULT_ROLE_ASSIGNMENTS[role];
+/** Phân giải `RoleAssignment` của vai trò gốc theo tầng: (project) > app settings > built-in (step đè chuỗi riêng). */
+export function roleAssignment(role: AgentRole, settings: AppSettings, project?: ProjectAgentLayer): RoleAssignment {
+  return project?.overrides[role] ?? settings.agents.roles[role] ?? DEFAULT_ROLE_ASSIGNMENTS[role];
+}
+
+const isBase = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
+
+/** Định nghĩa vai trò tuỳ chỉnh: project ghi đè app (01 §3.3); không có → null. */
+export function roleDefinition(id: string, settings: AppSettings, project?: ProjectAgentLayer): RoleDefinition | null {
+  return project?.roles.find((r) => r.id === id) ?? settings.agents.customRoles?.find((r) => r.id === id) ?? null;
+}
+
+interface Effective {
+  base: AgentRole;
+  chain: readonly AgentRef[];
+  diversity: RoleAssignment['diversity'];
+  onUnavailable: 'fail' | 'next';
+}
+
+/**
+ * Chuỗi / `diversity` / `onUnavailable` hiệu lực (02 §7.2): vai trò tuỳ chỉnh có ghi đè của project hoặc `chain` riêng thì
+ * dùng như tầng "settings theo role", không có thì đi tiếp xuống chuỗi của `base`; thuộc tính vắng lấy theo `base`.
+ */
+function effective(role: string, ctx: ResolveContext): Effective | null {
+  const def = isBase(role) ? null : roleDefinition(role, ctx.settings, ctx.project);
+  const base = def ? def.base : isBase(role) ? role : null;
+  if (!base) return null;
+  const baseA = roleAssignment(base, ctx.settings, ctx.project);
+  const own = def ? ctx.project?.overrides[role] : undefined;
+  const chain = ctx.chain ?? own?.chain ?? def?.chain ?? baseA.chain;
+  return {
+    base,
+    chain,
+    diversity: own?.diversity ?? def?.diversity ?? baseA.diversity,
+    onUnavailable: own?.onUnavailable ?? def?.onUnavailable ?? baseA.onUnavailable ?? 'fail',
+  };
 }
 
 const CAPABILITY_TO_SKIP: Record<CapabilityRejection, ResolveSkipReason> = {
@@ -57,8 +103,10 @@ function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo,
   return null;
 }
 
-/** Kiểm một mục của chuỗi; null = dùng được. */
-async function checkEntry(role: AgentRole, ref: AgentRef, ctx: ResolveContext, diversity: RoleAssignment['diversity']): Promise<Skip | { model: ModelInfo }> {
+/** Kiểm một mục của chuỗi theo năng lực của `base`; null = dùng được. */
+async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, diversity: RoleAssignment['diversity']): Promise<Skip | { model: ModelInfo }> {
+  const allowed = ctx.project?.restrictProviders;
+  if (allowed && !allowed.includes(ref.provider)) return { reason: 'team_restricted', detail: `ràng buộc nhóm chỉ cho ${allowed.join(', ')}` };
   const provider = ctx.registry.get(ref.provider);
   if (!provider) return { reason: 'unknown_provider', detail: `chưa có provider ${ref.provider}` };
   let auth: Awaited<ReturnType<typeof provider.authStatus>>;
@@ -69,12 +117,12 @@ async function checkEntry(role: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   }
   // `unknown` không chặn: kiểm không tốn token nên có lúc không biết chắc (PoC D-60); lỗi thật sẽ ra `auth` lúc chạy.
   if (auth.state === 'missing' || auth.state === 'invalid') return { reason: 'not_logged_in' };
-  const cap = await ctx.registry.check(role, ref);
+  const cap = await ctx.registry.check(base, ref);
   if (!cap.ok) return { reason: CAPABILITY_TO_SKIP[cap.reason], detail: cap.detail };
   if (ctx.settings.security.readScope === 'worktree' && cap.provider.capabilities.readScope === 'none') {
     return { reason: 'read_scope', detail: `${ref.provider} không ép được phạm vi đọc` };
   }
-  if (role === 'reviewer') {
+  if (base === 'reviewer') {
     const v = diversityViolation(diversity ?? 'model', cap.model, ref.provider, ctx.implementers ?? []);
     if (v) return v;
   }
@@ -83,34 +131,53 @@ async function checkEntry(role: AgentRole, ref: AgentRef, ctx: ResolveContext, d
 
 const choice = (r: AgentRef): AgentChoice => ({ provider: r.provider, model: r.model });
 
-/** Duyệt chuỗi, lấy mục đầu tiên thoả mọi điều kiện (02 §7.2). */
-export async function resolveAgent(role: AgentRole, ctx: ResolveContext): Promise<ResolveResult> {
-  const assignment = roleAssignment(role, ctx.settings);
-  const chain = (ctx.chain ?? assignment.chain).slice(0, 20);
+/**
+ * Duyệt chuỗi, lấy mục đầu tiên thoả mọi điều kiện (02 §7.2). Vai trò gốc hoặc vai trò tuỳ chỉnh (cấp app / project);
+ * vai trò chưa khai báo → null.
+ */
+export async function resolveRole(role: string, ctx: ResolveContext): Promise<ResolveResult | null> {
+  const eff = effective(role, ctx);
+  if (!eff) return null;
+  const chain = eff.chain.slice(0, 20);
   const skipped: AgentResolution['skipped'] = [];
+  const { onUnavailable } = eff;
   for (let i = 0; i < chain.length; i++) {
     const ref = chain[i] as AgentRef;
-    const r = await checkEntry(role, ref, ctx, assignment.diversity);
+    const r = await checkEntry(eff.base, ref, ctx, eff.diversity);
     if ('model' in r) {
       const agent: ResolvedAgent = { provider: ref.provider, model: r.model.id, family: r.model.family, ...(ref.effort ? { effort: ref.effort } : {}) };
       return {
-        agent,
-        resolution: { role, base: role, selected: { provider: agent.provider, model: agent.model }, skipped, remaining: chain.slice(i + 1).map(choice) },
+        agent, onUnavailable,
+        resolution: { role, base: eff.base, selected: { provider: agent.provider, model: agent.model }, skipped, remaining: chain.slice(i + 1).map(choice) },
       };
     }
     skipped.push({ ref: choice(ref), reason: r.reason, ...(r.detail ? { detail: r.detail.slice(0, 500) } : {}) });
   }
-  return { agent: null, resolution: { role, base: role, selected: null, skipped, remaining: [] } };
+  return { agent: null, onUnavailable, resolution: { role, base: eff.base, selected: null, skipped, remaining: [] } };
 }
 
-/** Resolve mọi vai trò gốc theo thứ tự 02 §7.2; trả theo thứ tự `AGENT_ROLES`. */
+/** `resolveRole` cho vai trò gốc (luôn có định nghĩa). */
+export async function resolveAgent(role: AgentRole, ctx: ResolveContext): Promise<ResolveResult> {
+  return (await resolveRole(role, ctx)) as ResolveResult;
+}
+
+/** Vai trò tuỳ chỉnh đang có (app, project ghi đè cùng id), thứ tự khai báo. */
+function customRoleIds(settings: AppSettings, project?: ProjectAgentLayer): string[] {
+  return [...new Set([...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id))];
+}
+
+/**
+ * Resolve mọi vai trò gốc theo thứ tự 02 §7.2, rồi các vai trò tuỳ chỉnh (`agents.resolve`); vai trò gốc theo thứ tự
+ * `AGENT_ROLES`. `diversity` so với agent của `implementer`.
+ */
 export async function resolveAllRoles(ctx: Omit<ResolveContext, 'chain' | 'implementers'>): Promise<AgentResolution[]> {
-  const out = new Map<AgentRole, AgentResolution>();
+  const out = new Map<string, AgentResolution>();
   const implementers: ResolvedAgent[] = [];
-  for (const role of RESOLVE_ORDER) {
-    const r = await resolveAgent(role, { ...ctx, implementers });
+  for (const role of [...RESOLVE_ORDER, ...customRoleIds(ctx.settings, ctx.project)]) {
+    const r = await resolveRole(role, { ...ctx, implementers });
+    if (!r) continue;
     if (role === 'implementer' && r.agent) implementers.push(r.agent);
     out.set(role, r.resolution);
   }
-  return AGENT_ROLES.map((r) => out.get(r) as AgentResolution);
+  return [...AGENT_ROLES, ...customRoleIds(ctx.settings, ctx.project)].flatMap((r) => out.get(r) ?? []).slice(0, 100);
 }
