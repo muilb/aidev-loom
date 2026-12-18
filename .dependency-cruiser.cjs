@@ -4,7 +4,7 @@ const TEST = '(^|/)(test|tests|e2e)/|\\.test\\.tsx?$';
 const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 
 // ADR-013 §2–3, ADR-014 §2: package dịch vụ (packages/services/<tên>) được import package dịch vụ nào. Package chưa có
-// trong bảng (ví dụ memory trước khi plan F15 chốt) không được import package dịch vụ nào.
+// trong bảng không được import package dịch vụ nào.
 const SERVICE_DEPS = {
   settings: [],
   project: ['config'],
@@ -16,6 +16,8 @@ const SERVICE_DEPS = {
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
   config: ['settings'],
+  // Q1-F15-1 (plan F15 §7): service-memory không import package dịch vụ nào (project / cấu hình đọc qua cổng của lõi).
+  memory: [],
 };
 const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
 

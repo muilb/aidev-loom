@@ -25,6 +25,7 @@
     "@aidev/service-audit": "workspace:*",
     "@aidev/service-config": "workspace:*",
     "@aidev/service-diagnostics": "workspace:*",
+    "@aidev/service-memory": "workspace:*",
     "@aidev/service-project": "workspace:*",
     "@aidev/service-review": "workspace:*",
     "@aidev/service-settings": "workspace:*",
