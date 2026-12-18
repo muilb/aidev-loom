@@ -1,12 +1,13 @@
 // Bước `check` (T-08-05, F08 R1–R5, 02 §6, §10.3) + bộ test contract step type (02 §4: abort ≤ 5 s, output đúng schema,
 // không ghi ngoài workspace). `ctx.checks` là gateway giả: định nghĩa check + kết quả từng lần chạy.
 import {
-  type CheckDef, type CheckRunRequest, type CheckRunResult, CheckStepOutputSchema, type CheckWith, FindingSchema, UNTRUSTED_COMMAND,
+  CHECK_UNKNOWN, type CheckDef, type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, CheckStepOutputSchema, type CheckWith,
+  FindingSchema, UNTRUSTED_COMMAND,
 } from '@aidev/contracts';
 import type { SessionWorkspace, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
-import { BUILTIN_STEP_TYPES, type CheckGateway, type CheckPrepared, checkStep } from '../src/index.ts';
+import { BUILTIN_STEP_TYPES, checkStep } from '../src/index.ts';
 
 const HEAD = 'a'.repeat(40);
 const PROJECT = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
@@ -169,8 +170,8 @@ describe('steps/check (T-08-05)', () => {
   it('không có worktree / prepare lỗi → failed: config_error, không chạy lệnh nào', async () => {
     const a = setup([def('unit')], {}, { ws: null });
     expect(await checkStep.run(a.c)).toMatchObject({ status: 'failed', reason: 'config_error' });
-    const b = setup([def('unit')], {}, { prepared: { ok: false, message: 'check_unknown: unit' } });
-    expect(await checkStep.run(b.c)).toMatchObject({ status: 'failed', reason: 'config_error', message: 'check_unknown: unit' });
+    const b = setup([def('unit')], {}, { prepared: { ok: false, message: `${CHECK_UNKNOWN}: unit` } });
+    expect(await checkStep.run(b.c)).toMatchObject({ status: 'failed', reason: 'config_error', message: `${CHECK_UNKNOWN}: unit` });
     expect([...a.calls, ...b.calls]).toHaveLength(0);
     // Gateway chưa nối (`run` của bản rỗng, không có `prepare`) → internal_error.
     const g = setup([def('unit')], {});

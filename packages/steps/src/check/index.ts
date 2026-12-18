@@ -3,27 +3,13 @@
 // hình của session qua `ctx.checks.prepare`. Cây bẩn → `dirty_tree` (R1); lệnh chưa tin cậy → `config_error` kèm diff
 // (R1c, INV-21); dừng ở check fail đầu tiên trừ `continue_on_fail` (R2); `checkedSha = HEAD` (R3, INV-06); finding nguồn
 // `check:<tên>` + `coveredSources` = các check đã chạy xong (R3b, 02 §10.3); exit 2 hết lượt → `env_error` (R4).
+// `ctx.checks` dạng `CheckGateway` (contracts `checks.ts`, #287): `run` của engine-host đã bọc kiểm tin cậy (T-08-12) và
+// cache kết quả pass (R5); `prepare` đọc `checks.yaml` ở commit cấu hình của session.
 import {
-  type CheckDef, type CheckRunRequest, type CheckRunResult, type CheckStepOutput, type CheckWith, CheckWithSchema, type ChecksRunner,
+  type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, type CheckStepOutput, type CheckWith, CheckWithSchema,
   type Finding, type FindingSource, type UntrustedCommand, isUntrustedCommand,
 } from '@aidev/contracts';
 import type { StepContext, StepResult, StepType } from '@aidev/kernel';
-
-/** Định nghĩa check của session (commit cấu hình, 02 §3.9) cho các tên trong `with.checks`, đúng thứ tự. */
-export interface CheckPlan {
-  defs: readonly CheckDef[];
-  cacheDirs: readonly string[];
-  sharedCache: Readonly<Record<string, string>>;
-}
-export type CheckPrepared = ({ ok: true } & CheckPlan) | { ok: false; message: string };
-
-/**
- * `ctx.checks` của bước `check`: `ChecksRunner` (contracts) kèm `prepare` đọc `checks.yaml` ở commit cấu hình của session.
- * `run` của engine-host đã bọc kiểm tin cậy (T-08-12) và cache kết quả pass (R5).
- */
-export interface CheckGateway extends ChecksRunner {
-  prepare?(names: readonly string[]): Promise<CheckPrepared>;
-}
 
 /** `message` của `Finding` tối đa 4000 ký tự (contracts `FindingSchema`); finding của check ≤ 20 KB → cắt. */
 const FINDING_MESSAGE_MAX = 4000;
