@@ -4,6 +4,7 @@ import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
 import { createSettingsStore } from '@aidev/service-settings';
 import { type AgentServices, isolationStatus, providersStatus } from './providers.ts';
 import { resolveAllRoles } from './resolve.ts';
+import { listRoles, removeRole, type RolesPorts, saveRole } from './roles.ts';
 import { testModel } from './test-model.ts';
 
 export type { AgentServices } from './providers.ts';
@@ -11,6 +12,23 @@ export {
   DEFAULT_ROLE_ASSIGNMENTS, RESOLVE_ORDER, resolveAgent, resolveAllRoles, roleAssignment,
   type ResolveContext, type ResolveResult, type ResolvedAgent,
 } from './resolve.ts';
+
+// Vai trò tuỳ chỉnh (F12 R6c; T-12-19).
+export { appCustomRoles, checkProjectRoles, listRoles, removeRole, saveRole, withProjectRoleCheck, type ProjectRolesRead, type RolesPorts } from './roles.ts';
+
+/**
+ * Đăng ký `role.save / role.remove / roles.list` (T-12-19). Cổng project / workflow do engine-host nối; vắng = chỉ vai trò
+ * gốc + cấp app.
+ */
+export function registerRolesHandlers(router: KernelRouter, ports: RolesPorts = { projects: () => [] }): void {
+  const services = router.services as AgentServices;
+  router.handle('role.save', (def) => saveRole(services, requireProviders(services), def));
+  router.handle('role.remove', ({ id }) => {
+    removeRole(services, id);
+    return { ok: true as const };
+  });
+  router.handle('roles.list', (input) => listRoles(services, ports, input));
+}
 
 /** Registry của engine; vắng → `unsupported` reason `not_configured` (engine chưa nối provider). */
 export function requireProviders(services: AgentServices): ProviderRegistry {

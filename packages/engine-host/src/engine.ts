@@ -13,6 +13,7 @@ import {
   registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
 import { registerAgentsHandlers } from '@aidev/service-agents';
+import { registerRolesHandlers, withProjectRoleCheck } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerMemoryHandlers } from '@aidev/service-memory';
@@ -26,6 +27,7 @@ import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
+import { rolesPorts } from './roles.ts';
 import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
@@ -95,6 +97,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       ...(workflows ? { source: workflows } : {}),
       ...(onError ? { onInvalid: (file: string, reason: string) => onError(new Error(`engine-host: workflow ${file} bị bỏ qua: ${reason}`)) } : {}),
     });
+  // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
+  const roles: HandlerRegistrar = (r) =>
+    registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
@@ -105,6 +110,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
     registerApprovalViewHandlers,
     memory,
+    roles,
+    // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
   ];
 }
@@ -236,6 +243,8 @@ export function startEngine(opts: EngineOptions): Engine {
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
     if (opts.review) runtime.review = opts.review;
     else runtime.review = createReviewPort({ services });
+    // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
+    if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, rolesPorts(services, { config, onError }).projectRoles);
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
