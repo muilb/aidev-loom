@@ -34,7 +34,7 @@ export type { GitGatewayDeps } from './git-gateway.ts';
 export type { PinnedWorktree, SessionGitPort } from './git-port.ts';
 export { agentTrailers, latestCheckedSha, prBody, readProvenance } from './git-provenance.ts';
 export type { PrProvenance } from './git-provenance.ts';
-export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
+export { listTurnFiles, readTurn, readTurnText, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
 /** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel`, `session.pause` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
