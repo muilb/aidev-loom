@@ -26,6 +26,8 @@ import { createRouter, type RouterHost, type ServerTransport, sessionTopic } fro
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
+import { workspacePrecheckPort } from './workspace-precheck.ts';
+import { sessionWorktreePort } from './worktrees.ts';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
 export function registerAppHandlers(router: KernelRouter): void {
@@ -184,10 +186,13 @@ export function startEngine(opts: EngineOptions): Engine {
     // Cổng tạo session theo project (T-12-18): tin cậy, ràng buộc nhóm, danh tính, `checks.yaml` (F08 R6).
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
     const config = git ? gitConfigReader(git, onError) : undefined;
-    const projectGate = config ? createProjectGate(services, { config, appVersion }) : undefined;
+    // Tiền kiểm workspace (F10 R1, T-10-08): chốt base, namespace, `git lfs`; worktree tạo khi session chạy lần đầu.
+    const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
+    const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome }) : undefined;
+    const projectGate = config ? createProjectGate(services, { config, appVersion, workspace }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     const sessionConfig = config ? sessionConfigWiring(services, config, appVersion) : undefined;
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, sessionConfig, ...ports });
+    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionConfig, ...ports });
     attachRuntime(services, runtime);
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).

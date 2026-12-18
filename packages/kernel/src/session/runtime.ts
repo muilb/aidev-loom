@@ -2,8 +2,8 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentStep, ApiFailure, GuardDef, Locale, RoleDefinition, ResolveSkipReason, StepGatewayAt, StepGateways, TeamConstraints, TrustCommand, Workflow,
-  WorkflowSource,
+  AgentRef, AgentStep, ApiFailure, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase, StepGatewayAt, StepGateways, TeamConstraints,
+  TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
 import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
@@ -150,6 +150,11 @@ export interface KernelRuntime {
   gitIgnored?(root: string, paths: readonly string[]): Promise<ReadonlySet<string>>;
   /** Cổng tạo session theo project (T-12-18); bỏ trống = không chặn gì ngoài `project_required`. */
   projectGate?: ProjectGate;
+  /**
+   * Worktree của session (F10 R1, T-10-08): engine-host nối `adapters/git` (khoá repo dùng chung, thư mục worktrees).
+   * Bỏ trống → session có base đã chốt không tạo được worktree (`workspace_error` khi chạy lần đầu).
+   */
+  worktrees?: SessionWorktreePort;
   /** Thời gian chờ provider tự dừng sau khi huỷ lượt (mặc định `ABORT_GRACE_MS`); test đặt ngắn. */
   abortGraceMs?: number;
 }
@@ -161,6 +166,54 @@ export interface KernelRuntime {
  */
 export interface ProjectGate {
   check(req: { projectId: string; workflow: Workflow; writes: boolean }): Promise<ApiFailure | null>;
+  /**
+   * Như `check`, kèm tiền kiểm workspace (F10 R1, T-10-08) cho workflow có worktree: chốt base (fetch gộp, Q-F10-1),
+   * namespace, `git lfs` → `base_unavailable` / `namespace_missing` / `lfs_missing` (đứng trước `trust_required`), rồi
+   * đọc cấu hình `.aidev/` ở commit đã chốt. Trả base đã chốt (`pin`, null = chưa nối tiền kiểm) để lõi lưu ở
+   * `sessions.workspace_pin_json`. Vắng → lõi gọi `check`, session không có worktree.
+   */
+  prepare?(req: ProjectGateRequest): Promise<ProjectGatePrepared>;
+}
+
+/** Yêu cầu của cổng có tiền kiểm workspace; `base` là tham số `base` của `session.create` (F10 R1). */
+export interface ProjectGateRequest {
+  projectId: string;
+  workflow: Workflow;
+  writes: boolean;
+  base?: SessionBase | undefined;
+}
+
+/** Bị chặn, hoặc qua kèm base đã chốt (null khi chưa nối tiền kiểm workspace). */
+export type ProjectGatePrepared = { blocked: ApiFailure } | { blocked: null; pin: WorkspacePin | null };
+
+/** Worktree vừa tạo (`<AIDEV_HOME>/worktrees/<sessionId>`, branch `aidev/<user>/<seq>-<slug>`, F10 R1). */
+export interface CreatedWorktree {
+  path: string;
+  branch: string;
+  headSha: string;
+  /** Gitdir đọc từ repo chính lúc tạo; mọi lệnh git sau trên worktree chạy với nó (`workspace-pin.ts`). */
+  gitDir: string;
+  durationMs: number;
+}
+
+/**
+ * Port worktree của lõi (T-10-08). Lỗi có `code: 'config_error'` (vd. thiếu `git lfs`) → session `config_error`; lỗi khác
+ * → `workspace_error`. `create` lỗi giữa chừng phải dọn phần vừa tạo để gọi lại được (`addWorktree` của adapter).
+ */
+export interface SessionWorktreePort {
+  create(req: {
+    repo: string;
+    sessionId: string;
+    seq: number;
+    title: string;
+    workflowId: string;
+    pin: WorkspacePin;
+    signal: AbortSignal;
+  }): Promise<CreatedWorktree>;
+  /** HEAD của worktree, chạy git với `gitDir` đã ghim. */
+  readHead(req: { path: string; gitDir: string }): Promise<string>;
+  /** File đổi so với HEAD (đã theo dõi sửa / xoá + file mới chưa theo dõi), đường dẫn tương đối dấu `/`. */
+  changedFiles(req: { path: string; gitDir: string }): Promise<readonly string[]>;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

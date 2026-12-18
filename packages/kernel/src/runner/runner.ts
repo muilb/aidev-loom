@@ -1,7 +1,7 @@
 // Runner (F04 plan §1, Phase 2 T-06-11): chạy các bước theo snapshot (INV-04); luồng điều khiển (`when`, `on_fail`,
 // gốc template `steps.*`) ở `flow.ts`. Bước `loop: input` (chat): mỗi lượt xong → session `waiting(input)` (nhả slot,
 // F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
-import type { PauseReason, WorkflowStep } from '@aidev/contracts';
+import type { PauseReason, WorkflowStep, WorkspaceInfo } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
@@ -15,6 +15,7 @@ import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
+import { ensureWorkspace, workspaceHandle } from './workspace.ts';
 
 /** Vì sao lượt đang chạy bị dừng: Dừng lượt (F04 R5), huỷ session, tắt engine (recover xử lý sau). */
 export type AbortWhy = 'cancel_turn' | 'cancel' | 'shutdown';
@@ -70,10 +71,14 @@ function pauseIn(services: KernelServices, emit: Emit, id: string, reason: Pause
   transitionIn(services, emit, id, 'paused', { actor: 'user', from: ['running'], pauseReason: reason, detail: { cause: 'pause', pauseReason: reason } });
 }
 
-function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active): StepContext {
+function buildContext(
+  d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active, ws: WorkspaceInfo | null,
+): StepContext {
   const { services, rt } = d;
   const chat = step.loop === 'input' ? chatState(sr) : null;
   const project = row.projectId ? (rt.projects.get(row.projectId) ?? null) : null;
+  // Session có worktree (F10 R1): agent chạy và guard tính phạm vi trong worktree, không phải thư mục project của dev.
+  const agentProject = project && ws ? { ...project, path: ws.path } : project;
   const origin = rt.findings ? gotoOrigin(services.db, sr) : null;
   const feedback = origin ? rt.findings?.feedback(origin) : undefined;
   return {
@@ -81,12 +86,13 @@ function buildContext(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Work
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
+    ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws) } : {}),
     session: {
       id: row.id, seq: row.seq, title: row.title, request: row.request, params: JSON.parse(row.paramsJson) as StepContext['session']['params'],
       iteration: row.iteration, projectId: row.projectId,
     },
     turn: { index: (chat?.turns ?? 0) + 1, input: chat?.pendingInput ?? null },
-    agents: createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project, sessionId: row.id, stepRun: sr, signal: a.ac.signal }),
+    agents: createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal }),
     signal: a.ac.signal,
     sleep: d.sleep ?? realSleep,
   };
@@ -115,7 +121,7 @@ function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: S
 }
 
 /** Một bước: trả `true` nếu runner nên chạy tiếp bước kế. */
-async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, a: Active): Promise<boolean> {
+async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, a: Active, ws: WorkspaceInfo | null): Promise<boolean> {
   const { services, rt } = d;
   const type = rt.steps.get(step.uses);
   if (!type) {
@@ -142,7 +148,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   }
   let result: StepResult;
   try {
-    result = await type.run(buildContext(d, row, snap, step, sr, config, a));
+    result = await type.run(buildContext(d, row, snap, step, sr, config, a, ws));
   } catch (err) {
     d.onError?.(err);
     result = { status: 'failed', reason: 'internal_error', findings: [] };
@@ -168,6 +174,11 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
 }
 
 async function runSession(d: RunnerDeps, id: string, a: Active): Promise<void> {
+  const first = readSessionRow(d.services.db, id);
+  if (first?.state !== 'running' || a.why !== null) return;
+  // Lần chạy đầu của session có base đã chốt: tạo worktree trước bước đầu tiên (F10 R1, T-10-08).
+  const ws = await ensureWorkspace(d, first, a.ac.signal);
+  if (ws === 'stop') return;
   for (;;) {
     const row = readSessionRow(d.services.db, id);
     if (row?.state !== 'running' || a.why !== null) return;
@@ -182,7 +193,7 @@ async function runSession(d: RunnerDeps, id: string, a: Active): Promise<void> {
       d.services.events.transact((emit) => pauseIn(d.services, emit, id, pause));
       return;
     }
-    if (!(await runStep(d, row, snap, step, a))) return;
+    if (!(await runStep(d, row, snap, step, a, ws))) return;
   }
 }
 

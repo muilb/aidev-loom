@@ -3,17 +3,19 @@
 // `namespace_missing` / `lfs_missing`. Mỗi lần tạo session đọc lại commit
 // cấu hình (F12 R2b), rồi chặn theo thứ tự 02 §13: `trust_required` (cần tin cậy lại; chưa tin cậy + bước `check`,
 // AC-12-02) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02 §3.9b, AC-12-27) → file ràng buộc
-// sai schema → `identity_missing` (bước ghi file, F02 R7, AC-12-31) → `fieldErrors` của bước `check` (F08 R6).
+// sai schema (`constraints_invalid`) → `identity_missing` (bước ghi file, F02 R7, AC-12-31) → `fieldErrors` của bước `check` (F08 R6).
 // Chỉ chặn project đang tạo session; project khác không bị ảnh hưởng.
-import { ApiFailure, apiError, type SessionBase, type Workflow } from '@aidev/contracts';
-import type { KernelServices, ProjectGate } from '@aidev/kernel';
+import { ApiFailure, apiError, type Workflow, type WorkspacePin } from '@aidev/contracts';
+import type { KernelServices, ProjectGate, ProjectGatePrepared, ProjectGateRequest } from '@aidev/kernel';
 import {
   type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints, workflowChecksErrors,
 } from '@aidev/service-config';
 import { type ProjectRow, createProjectStore, teamRefOf, trustOf } from './store.ts';
 import { type ConfigGitPort, reviewOf, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
-import { type WorkspacePin, type WorkspacePrecheckPort, precheckWorkspace } from './workspace-precheck.ts';
+import { type WorkspacePrecheckPort, precheckWorkspace } from './workspace-precheck.ts';
+
+export type { ProjectGatePrepared, ProjectGateRequest } from '@aidev/kernel';
 
 export interface ProjectGateDeps {
   /** Vắng = engine chưa nối đọc `.aidev/` → chỉ kiểm tin cậy (theo trạng thái đã lưu) và danh tính. */
@@ -27,19 +29,11 @@ export interface ProjectGateDeps {
   workspace?: WorkspacePrecheckPort | undefined;
 }
 
-/** Yêu cầu của cổng; `base` là tham số `base` của `session.create` (F10 R1). */
-export interface ProjectGateRequest {
-  projectId: string;
-  workflow: Workflow;
-  writes: boolean;
-  base?: SessionBase | undefined;
-}
-
-/** Kết quả đủ của cổng: bị chặn, hoặc qua kèm base đã chốt (null khi chưa nối tiền kiểm workspace). */
-export type ProjectGatePrepared = { blocked: ApiFailure } | { blocked: null; pin: WorkspacePin | null };
-
 export interface ProjectGateFull extends ProjectGate {
-  /** Như `check`, kèm base đã chốt để lõi lưu cho lúc tạo worktree (F10 R1, Q-F10-1). */
+  /**
+   * Như `check`, kèm tiền kiểm workspace và base đã chốt để lõi lưu cho lúc tạo worktree (F10 R1, Q-F10-1). Lõi chỉ gọi
+   * cho workflow có worktree; `check` (workflow không worktree, vd. chat) không fetch, không chốt base.
+   */
   prepare(req: ProjectGateRequest): Promise<ProjectGatePrepared>;
 }
 
@@ -74,7 +68,7 @@ async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Work
     constraints = failure('validation_failed', 'Project cần bản aidev mới hơn', { reason: 'requires_unmet', requires: team.constraints.requires, problems });
   } else if (problems.length > 0) {
     // Không âm thầm bỏ một ràng buộc mình không hiểu (02 §3.9b): file ràng buộc sai schema cũng chặn.
-    constraints = failure('validation_failed', 'File ràng buộc trong .aidev/ không hợp lệ', { problems });
+    constraints = failure('validation_failed', 'File ràng buộc trong .aidev/ không hợp lệ', { reason: 'constraints_invalid', problems });
   }
   const fieldErrors = checks ? workflowChecksErrors(checks, workflow.steps) : {};
   const checkFail = Object.keys(fieldErrors).length > 0 ? failure('validation_failed', 'Bước check không có trong .aidev/checks.yaml', { fieldErrors }) : null;
@@ -92,12 +86,12 @@ async function trustAt(config: ConfigGitPort, row: ProjectRow, at: string): Prom
 
 export function createProjectGate(services: Pick<KernelServices, 'db' | 'events' | 'now'>, deps: ProjectGateDeps = {}): ProjectGateFull {
   const store = createProjectStore(services.db);
-  async function prepare({ projectId, workflow, writes, base }: ProjectGateRequest): Promise<ProjectGatePrepared> {
+  async function gate({ projectId, workflow, writes, base }: ProjectGateRequest, precheck: boolean): Promise<ProjectGatePrepared> {
     const row = store.getActive(projectId);
     if (!row) return { blocked: failure('not_found', 'Không có project', { reason: 'project_not_found' }) };
     let pin: WorkspacePin | null = null;
     let current = row;
-    if (deps.workspace) {
+    if (precheck && deps.workspace) {
       const pre = await precheckWorkspace(services, store, deps.workspace, row, base);
       if (!pre.ok) return { blocked: pre.failure };
       pin = pre.pin;
@@ -120,9 +114,9 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
     return cfg.checks ? { blocked: cfg.checks } : { blocked: null, pin };
   }
   return {
-    prepare,
+    prepare: (req) => gate(req, true),
     async check(req) {
-      return (await prepare(req)).blocked;
+      return (await gate(req, false)).blocked;
     },
   };
 }
