@@ -1,0 +1,22 @@
+// Port git của `ctx.git` (T-10-09): lõi khai, engine-host cài bằng `adapters/git`. File lá (chỉ type contracts) để
+// `session/runtime.ts` import không tạo vòng phụ thuộc.
+import type { BaseStatus, GitIdentity, GitTrailer, PrKind } from '@aidev/contracts';
+
+/** Worktree đã ghim (`workspace_json.path` + `gitDir`). */
+export interface PinnedWorktree {
+  path: string;
+  gitDir: string;
+}
+
+/** Port git của `ctx.git` (engine-host nối `adapters/git`); lỗi của adapter (`WorkspaceError`…) ném nguyên. */
+export interface SessionGitPort {
+  /** Phiên bản aidev ghi vào mục nguồn gốc PR (R6); vắng = không rõ. */
+  readonly appVersion?: string | undefined;
+  /** `user.name` / `user.email` hiệu lực ở worktree (repo rồi global); thiếu một trong hai → null (R4). */
+  identity(r: PinnedWorktree): Promise<GitIdentity | null>;
+  commit(r: PinnedWorktree & { message: string; identity: GitIdentity; trailers: readonly GitTrailer[]; baseSha: string; signal: AbortSignal }): Promise<{ sha: string | null }>;
+  baseStatus(r: PinnedWorktree & { baseRef: string; baseSha: string; sha: string; signal: AbortSignal }): Promise<BaseStatus | null>;
+  /** Có remote → push đúng `checkedSha` lên branch của dev (R5, R7), trả `true`; không có remote → `false`, không push. */
+  push(r: PinnedWorktree & { branch: string; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<boolean>;
+  createPr(r: PinnedWorktree & { branch: string; user: string; baseBranch: string; title: string; body: string; signal: AbortSignal }): Promise<{ kind: PrKind; url?: string }>;
+}
