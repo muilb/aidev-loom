@@ -8,7 +8,7 @@ import {
   RolesYamlSchema, checkSchemaVersion, rolesFromYaml,
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
-import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, teamRef } from './team.ts';
+import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
 import { configRef } from './trust-commands.ts';
 
 export const GUARDS_YAML = '.aidev/guards.yaml';
@@ -123,11 +123,8 @@ export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): RoleDef
 /** Guard của project đã hợp (cho chạy guard và cổng T-12-18). */
 export async function readProjectGuards(git: ConfigGitPort, project: TeamProjectRef): Promise<{ items: ProjectGuard[]; issues: ConfigIssues }> {
   const issues = new ConfigIssues();
-  const tRef = teamRef(project);
-  const [teamDoc, localDoc] = await Promise.all([
-    tRef === null ? Promise.resolve(null) : git.readDoc(project.path, tRef, GUARDS_YAML),
-    git.readDoc(project.path, configRef(project), GUARDS_YAML),
-  ]);
+  // `team_ref_missing` chỉ vào `problems` (cổng T-12-18), không vào `errors` của file (file không sai).
+  const [teamDoc, localDoc] = await Promise.all([readTeamDoc(git, project, GUARDS_YAML, issues.problems), git.readDoc(project.path, configRef(project), GUARDS_YAML)]);
   const team = parseGuards(teamDoc, 'team', issues);
   const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? [] : parseGuards(localDoc, 'local', issues);
   return { items: mergeGuards(team, local, issues), issues };
