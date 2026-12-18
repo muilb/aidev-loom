@@ -50,7 +50,7 @@ interface GuardScript {
   capture?: (Error | null)[];
 }
 
-function worktrees(o: { head?: string; errors?: unknown[]; guard?: GuardScript } = {}) {
+function worktrees(o: { head?: string; current?: string; errors?: unknown[]; guard?: GuardScript } = {}) {
   const created: Parameters<SessionWorktreePort['create']>[0][] = [];
   const pinned: string[] = [];
   /** Thứ tự gọi chặn cấu hình git: `capture <path> <gitDir>`, `enforce <salt>`. */
@@ -65,7 +65,7 @@ function worktrees(o: { head?: string; errors?: unknown[]; guard?: GuardScript }
       if (e) throw e;
       return { path: WT_PATH, branch: `aidev/${req.pin.user}/${req.seq}-them-validate`, headSha: o.head ?? req.pin.baseSha, gitDir: GIT_DIR, durationMs: 42 };
     },
-    readHead: (r) => (pinned.push(`head ${r.path} ${r.gitDir}`), Promise.resolve(OTHER)),
+    readHead: (r) => (pinned.push(`head ${r.path} ${r.gitDir}`), Promise.resolve(o.current ?? BASE)),
     changedFiles: (r) => (pinned.push(`changed ${r.path} ${r.gitDir} ${r.baseSha}`), Promise.resolve(['src/a.ts'])),
     captureConfig(r) {
       guard.push(`capture ${r.path} ${r.gitDir}`);
@@ -149,7 +149,7 @@ describe('kernel — workspace của session (T-10-08)', () => {
     // ctx.workspace: đường dẫn, branch, baseSha, HEAD, file đổi so với baseSha đã chốt — lệnh git chạy với gitDir đã ghim.
     const w = seen[0]?.workspace;
     expect(w).toMatchObject({ path: WT_PATH, branch: `aidev/le-ba-mui/${s.seq}-them-validate`, baseSha: BASE });
-    expect(await w?.head()).toBe(OTHER);
+    expect(await w?.head()).toBe(BASE);
     expect(await w?.changedFiles()).toEqual(['src/a.ts']);
     expect(wt?.pinned).toEqual([`head ${WT_PATH} ${GIT_DIR}`, `changed ${WT_PATH} ${GIT_DIR} ${BASE}`]);
     // Agent chạy trong worktree, không phải thư mục project của dev; ctx.project giữ project thật.
@@ -322,5 +322,50 @@ describe('kernel — snapshot đọc ở commit cấu hình đã chốt (T-10-08
     await create(h, 'chat');
     expect(team).toEqual([BASE, undefined]);
     expect(slot).toEqual([BASE, undefined]);
+  });
+});
+
+describe('kernel — session.resume giữ worktree, HEAD phải trùng commit cuối engine ghi (T-06-13, 02 §2.5)', () => {
+  const resume = (c: ChatHarness, sessionId: string) => c.call('session.resume', { sessionId });
+
+  it('02 §2.5: HEAD khác baseSha (chưa có head_after) → conflict head_moved, session giữ failed; HEAD trùng → queued, không tạo worktree mới', async () => {
+    const wt = worktrees({ current: OTHER });
+    const { h: c } = setup({ wt });
+    c.fake.push(fail('internal'));
+    const s = await create(c);
+    await c.settle();
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', resumable: 1 });
+    await expect(resume(c, s.id)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'head_moved', details: { expected: BASE, actual: OTHER } } });
+    expect(c.row(s.id).state).toBe('failed');
+    expect(wt.pinned).toEqual([`head ${WT_PATH} ${GIT_DIR}`]);
+    // Engine ghi nhận commit mới (git.commit ghi head_after) → HEAD = commit đó là hợp lệ.
+    c.db.prepare('UPDATE step_runs SET head_after = ? WHERE session_id = ?').run(OTHER, s.id);
+    await resume(c, s.id);
+    await c.settle();
+    expect(c.row(s.id).state).toBe('succeeded');
+    expect(wt.created).toHaveLength(1);
+  });
+
+  it('không đọc được HEAD (worktree bị xoá) → conflict workspace_missing', async () => {
+    const wt = worktrees();
+    wt.port.readHead = () => Promise.reject(new Error('not a git repository'));
+    const { h: c } = setup({ wt });
+    c.fake.push(fail('internal'));
+    const s = await create(c);
+    await c.settle();
+    await expect(resume(c, s.id)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workspace_missing' } });
+    expect(c.row(s.id).state).toBe('failed');
+  });
+
+  it('T-10-08: ảnh chụp cấu hình git còn chờ → resume không chạy git (kể cả đọc HEAD); bước sau so ảnh chụp trước', async () => {
+    const wt = worktrees({ current: OTHER, guard: { enforce: [new Error('git không chạy được')] } });
+    const { h: c } = setup({ wt });
+    const s = await create(c);
+    await c.settle();
+    expect(wsJson(c, s.id)?.gitConfig).toEqual(SNAP);
+    await resume(c, s.id);
+    expect(wt.pinned).toEqual([]);
+    await c.settle();
+    expect(wt.guard.slice(0, 3)).toEqual([`capture ${WT_PATH} ${GIT_DIR}`, `enforce ${SNAP.salt}`, `enforce ${SNAP.salt}`]);
   });
 });

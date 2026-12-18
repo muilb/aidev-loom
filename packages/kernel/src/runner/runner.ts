@@ -16,6 +16,8 @@ import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
+import { isAgentStep } from '@aidev/contracts';
+import { clearResumeNote, readResumeNote } from '../session/resume.ts';
 import { ensureWorkspace, workspaceHandle } from './workspace.ts';
 
 /** Vì sao lượt đang chạy bị dừng: Dừng lượt (F04 R5), huỷ session, tắt engine (recover xử lý sau). */
@@ -72,6 +74,12 @@ function pauseIn(services: KernelServices, emit: Emit, id: string, reason: Pause
   transitionIn(services, emit, id, 'paused', { actor: 'user', from: ['running'], pauseReason: reason, detail: { cause: 'pause', pauseReason: reason } });
 }
 
+/** `ctx.resumeNote` (T-06-13): ghi chú resume đang chờ, chỉ cho bước agent. */
+function resumeNoteOf(services: KernelServices, sessionId: string, step: WorkflowStep): { resumeNote?: string } {
+  const note = isAgentStep(step) ? readResumeNote(services.db, sessionId) : null;
+  return note === null ? {} : { resumeNote: note };
+}
+
 function buildContext(
   d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active, ws: WorkspaceInfo | null,
   guard: GitConfigGuard | null,
@@ -89,6 +97,7 @@ function buildContext(
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
+    ...resumeNoteOf(services, row.id, step),
     ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws) } : {}),
     session: {
       id: row.id, seq: row.seq, title: row.title, request: row.request, params: JSON.parse(row.paramsJson) as StepContext['session']['params'],
@@ -171,6 +180,8 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     result = { status: 'failed', reason: 'internal_error', findings: [] };
   }
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
+  // Bước agent đã chạy với ghi chú resume (02 §2.5): ghi chú chỉ cho bước agent kế tiếp, không lặp lại ở bước sau.
+  if (isAgentStep(step)) clearResumeNote(services.db, row.id);
   const gf = guard?.failure();
   if (gf) return settleGuard(d, row, step, sr, result.status === 'waiting' ? undefined : result.output, gf);
   try {

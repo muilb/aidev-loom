@@ -30,8 +30,8 @@ const sessionCols = (db: Db) => db.prepare('PRAGMA table_info(sessions)').all<Co
 describe('migration 004 — sessions.workspace_pin_json (F10 §6, T-10-08)', () => {
   it('DB rỗng → version 4; cột workspace_pin_json TEXT cho phép NULL, không mặc định', () => {
     const db = open(tempFile());
-    expect(LATEST_SCHEMA_VERSION).toBe(4);
-    expect(schemaVersion(db)).toBe(4);
+    expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(4);
+    expect(schemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
     const col = sessionCols(db).find((c) => c.name === 'workspace_pin_json');
     expect(col).toMatchObject({ type: 'TEXT', notnull: 0, dflt_value: null });
   });
@@ -47,7 +47,7 @@ describe('migration 004 — sessions.workspace_pin_json (F10 §6, T-10-08)', () 
     `);
     v3.close();
     const db = open(file);
-    expect(schemaVersion(db)).toBe(4);
+    expect(schemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
     expect(db.prepare("SELECT title, state, workspace_json, workspace_pin_json FROM sessions WHERE id = 's1'").get()).toEqual({
       title: 'Phiên cũ', state: 'succeeded', workspace_json: '{"path":"x"}', workspace_pin_json: null,
     });

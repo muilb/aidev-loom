@@ -122,7 +122,7 @@ describe('kernel/budget — chat chạm trần (T-04-12)', () => {
     expect(ch.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'budget_exceeded', resumable: 1 });
   });
 
-  it('session.resume: session không failed / không resumable → conflict; fromStepId khác bước hiện tại, note → validation_failed (Phase 1)', async () => {
+  it('session.resume: session không failed / không resumable → conflict; fromStepId không có trong workflow → validation_failed', async () => {
     ch = chatHarness();
     const s = await ch.create('a');
     await ch.settle();
@@ -130,7 +130,6 @@ describe('kernel/budget — chat chạm trần (T-04-12)', () => {
     const b = await ch.create('b', { budget: { tokens: 1000 } });
     ch.fake.push(chatty());
     await ch.settle();
-    await expect(resume(b.id, { note: 'x' })).rejects.toMatchObject({ error: { code: 'validation_failed' } });
-    await expect(resume(b.id, { fromStepId: 'other' })).rejects.toMatchObject({ error: { code: 'validation_failed' } });
+    await expect(resume(b.id, { fromStepId: 'other' })).rejects.toMatchObject({ error: { code: 'validation_failed', fieldErrors: { fromStepId: 'unknown_step' } } });
   });
 });
