@@ -2,7 +2,7 @@
 // (`aidev/policy@1`, 02 §8.1) + mặc định built-in + hợp chỉ thêm (02 §8.2, §3.9), `with` / output của step `check` và
 // `policy` (F08 §6), port `CheckRunner` (cài ở `adapters/process`). Chỉ type + schema + hàm thuần.
 import { z } from 'zod';
-import { CommitShaSchema } from './api/trust.ts';
+import { CommitShaSchema, UntrustedCommandDiffSchema } from './api/trust.ts';
 import { utf8Bytes } from './memory.ts';
 import { FindingSeveritySchema, type CheckRunner } from './step.ts';
 
@@ -147,8 +147,15 @@ export const CheckRunResultSchema = z.strictObject({
 });
 export type CheckRunResult = z.infer<typeof CheckRunResultSchema>;
 
-/** Output `check` = `step_runs.output_json` (F08 §6). */
-export const CheckStepOutputSchema = z.strictObject({ checkedSha: CommitShaSchema, results: z.array(CheckRunResultSchema).max(CHECK_LIMITS.maxPerStep) });
+/**
+ * Output `check` = `step_runs.output_json` (F08 §6). `untrustedCommand`: chỉ khi bước `failed: config_error` vì
+ * `ChecksRunner` từ chối lệnh chưa tin cậy (`untrusted_command`, F08 R1c); `results` = các check đã chạy trước đó.
+ */
+export const CheckStepOutputSchema = z.strictObject({
+  checkedSha: CommitShaSchema,
+  results: z.array(CheckRunResultSchema).max(CHECK_LIMITS.maxPerStep),
+  untrustedCommand: UntrustedCommandDiffSchema.optional(),
+});
 export type CheckStepOutput = z.infer<typeof CheckStepOutputSchema>;
 
 /** Request của `CheckRunner` (plan F08 §2); tín hiệu huỷ là tham số thứ hai của `CheckRunner.run` (`step.ts`). */
@@ -165,7 +172,8 @@ export interface CheckRunRequest {
 }
 /**
  * `CheckRunner` của F08 (`CheckRunner` chung khai ở `step.ts`, T-06-16): cây sạch + `setup` + chạy + chạy lại exit 2 /
- * flaky (02 §6, F08 R1–R5); cài ở `adapters/process`.
+ * flaky (02 §6, F08 R1–R5); cài ở `adapters/process`. `setup` / `run` chưa tin cậy (INV-21) → `run` reject bằng lỗi
+ * `untrusted_command` (`isUntrustedCommand`, `api/trust.ts`), không chạy gì.
  */
 export type ChecksRunner = CheckRunner<CheckRunRequest, CheckRunResult>;
 
