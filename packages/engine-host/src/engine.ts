@@ -8,6 +8,7 @@ import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DomainEventVi
 import {
   attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
   type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine,
+  type ReviewPort,
   registerBudgetHandlers, registerChatHandlers, registerGuardHandlers, registerRecoverHandlers, registerRunnerHandlers,
   registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
@@ -125,6 +126,8 @@ export interface EngineOptions {
   git?: EngineGit | null;
   /** Ghi đè danh sách đăng ký (test); mặc định `handlerRegistrars` với các cổng ở trên. */
   registrars?: readonly HandlerRegistrar[];
+  /** Port người tham gia (F09, T-09-02); vắng = chưa nối (`ctx.human` báo `unsupported`). T-09-03 nối bản của `service-review`. */
+  review?: ReviewPort;
   now?: () => number;
   timers?: PushTimers;
   onError?: (err: unknown) => void;
@@ -199,11 +202,14 @@ export function startEngine(opts: EngineOptions): Engine {
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
+    if (opts.review) runtime.review = opts.review;
     attachRuntime(services, runtime);
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
     if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };
+    const review = runtime.review;
+    if (sessions && review) services.approvals = { snapshot: () => ({ type: 'approvals', pending: review.pending() }) };
     bus.subscribe((evs) => forwardSessionEvents(host.router, evs));
     let closed = false;
     return {

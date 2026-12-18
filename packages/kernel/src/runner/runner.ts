@@ -17,6 +17,7 @@ import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
+import { createHumanGateway, humanFeedbackOf, resumeHumanWait, settleHumanWait, takeHumanWait } from '../human/gateway.ts';
 import { ensureWorkspace, workspaceHandle } from './workspace.ts';
 
 /** Vì sao lượt đang chạy bị dừng: Dừng lượt (F04 R5), huỷ session, tắt engine (recover xử lý sau). */
@@ -85,9 +86,13 @@ function buildContext(
   const origin = rt.findings ? gotoOrigin(services.db, sr) : null;
   const feedback = origin ? rt.findings?.feedback(origin) : undefined;
   const agents = createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal });
+  const humanFeedback = humanFeedbackOf(services.db, sr);
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
+    // `ctx.human` của lõi trên port `ReviewPort` (F09, T-09-02); chưa nối port → gateway của engine-host.
+    ...(rt.review ? { human: createHumanGateway(services, rt.review, { sessionId: row.id, stepRunId: sr.id }) } : {}),
+    ...(humanFeedback ? { humanFeedback } : {}),
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
     ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws) } : {}),
@@ -154,6 +159,9 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     transition(services, row.id, 'waiting', { waitingFor: 'input', from: ['running'] });
     return false;
   }
+  // Step run đang chờ người (F09): session chạy lại sau quyết định → lõi áp quyết định, bước không chạy lại.
+  const decided = rt.review && step.loop !== 'input' ? resumeHumanWait(services, rt.review, { row, snap, step, sr, type }) : null;
+  if (decided !== null) return decided;
   let config: unknown;
   try {
     config = type.parseConfig(renderConfig(step, root, snap));
@@ -175,12 +183,14 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     d.onError?.(err);
     result = { status: 'failed', reason: 'internal_error', findings: [] };
   }
+  const human = takeHumanWait(services, sr.id);
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
   const gf = guard?.failure();
   if (gf) return settleGuard(d, row, step, sr, result.status === 'waiting' ? undefined : result.output, gf);
   try {
     return services.events.transact((emit) => {
       if (requireSessionRow(services.db, row.id).state !== 'running') return false;
+      if (step.loop !== 'input' && settleHumanWait(services, emit, sr, result, human)) return false;
       if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step, sr, result, type, findings: rt.findings });
       settleLoop(services, emit, row, sr, result, a);
       return false;

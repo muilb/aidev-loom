@@ -2,6 +2,7 @@
 // `session:<id>`). Tạo một lần theo `KernelServices` khi runtime đã gắn; module session / runner / recover dùng chung.
 import type { DomainEventView, SessionDetail } from '@aidev/contracts';
 import { createScheduler, type Scheduler } from '../scheduler/index.ts';
+import { watchApprovals } from '../human/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, type SessionRow, toDetail } from '../session/repo.ts';
 import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
@@ -84,10 +85,13 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
           }
         }
       });
+      // Topic `approvals` (F09, T-09-02): số approval đang chờ, đẩy sau commit khi đổi.
+      const offApprovals = rt.review ? watchApprovals(services, rt.review, publish, onError) : () => {};
       rt.onClose(() => {
         closed = true;
         off();
         offRefresh();
+        offApprovals();
         runner.abortAll('shutdown');
       });
       defer(() => scheduler.tick());

@@ -9,6 +9,7 @@ import type {
 import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
+import type { ReviewPort } from '../human/port.ts';
 import type { SessionGitPort } from '../runner/git-port.ts';
 import type { StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
@@ -145,6 +146,11 @@ export interface KernelRuntime {
   snapshotSlots?: readonly SnapshotSlot[];
   /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
   findings?: FindingsPort;
+  /**
+   * Port người tham gia (F09, `service-review` cài — T-09-03): có → `ctx.human` của lõi (`kernel/human`), topic `approvals`.
+   * Bỏ trống → `ctx.human` lấy từ `stepGateways`.
+   */
+  review?: ReviewPort;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;
