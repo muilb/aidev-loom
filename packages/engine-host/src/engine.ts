@@ -13,6 +13,7 @@ import {
   registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
 import { registerAgentsHandlers } from '@aidev/service-agents';
+import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
 import { createReviewPort, registerReviewHandlers } from '@aidev/service-review';
@@ -25,6 +26,7 @@ import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { checksWiring } from './checks.ts';
+import { cleanupPort } from './cleanup.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
@@ -48,6 +50,8 @@ export interface RegistrarDeps {
   /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
   diagnostics?: DiagnosticsOptions;
   onError?: (err: unknown) => void;
+  /** Đăng ký việc dừng khi tắt engine (`Engine.close`); vắng = không dừng (test). */
+  onClose?: (stop: () => void) => void;
 }
 
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
@@ -59,6 +63,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       config: gitConfigReader(git, onError ?? (() => {})),
       // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
       appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+      // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
+      cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined,
     })
     : (r) => registerProjectHandlers(r);
   const tree: HandlerRegistrar = (r) => {
@@ -67,6 +73,11 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   };
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, systemLocales ? { systemLocales } : {});
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
+  // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
+  const audit: HandlerRegistrar = (r) => {
+    const jobs = registerAuditHandlers(r, onError ? { onError } : {});
+    deps.onClose?.(() => jobs.close());
+  };
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       ...(workflows ? { source: workflows } : {}),
@@ -78,6 +89,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, registerAgentsHandlers, diag,
     tree, catalog, registerReviewHandlers,
+    audit,
   ];
 }
 
@@ -205,7 +217,9 @@ export function startEngine(opts: EngineOptions): Engine {
     if (opts.review) runtime.review = opts.review;
     else runtime.review = createReviewPort({ services });
     attachRuntime(services, runtime);
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch })) register(host.router);
+    // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
+    const closers: (() => void)[] = [];
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
     if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };
@@ -224,6 +238,7 @@ export function startEngine(opts: EngineOptions): Engine {
       close() {
         if (closed) return;
         closed = true;
+        for (const stop of closers.splice(0)) stop();
         runtime.close();
         host.close();
         events.close();

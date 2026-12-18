@@ -65,7 +65,7 @@ export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
 export { AIDEV_LABEL, compareUrl, createPr, webUrlOf, type CreatePrRequest } from './pr.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
-export { deleteRemoteBranches, listRemoteBranches, PR_LIST_LIMIT, removeWorktree } from './cleanup.ts';
+export { BRANCH_MOVED, deleteRemoteBranches, type DeleteRemoteBranchesRequest, listRemoteBranches, PR_LIST_LIMIT, removeWorktree } from './cleanup.ts';
 
 export interface DefaultGitOptions extends Omit<GitWorkspaceOptions, 'git'> {
   runner?: ProcessRunner;
