@@ -37,6 +37,15 @@ steps:
       profile: chat
       prompt: "scope={{ steps.ask.output.scope }}"
 `;
+const POLICY_WORKFLOW = `schema: aidev/workflow@1
+id: policy-flow
+title: Override policy
+steps:
+  - id: guard
+    uses: policy
+    with: {}
+`;
+const SHA = 'a'.repeat(40);
 const DECISION_WORKFLOW = `schema: aidev/workflow@1
 id: decision-flow
 title: Quyết định lên người
@@ -61,6 +70,10 @@ const TEST_STEPS: StepType[] = [
       kind: 'changes', title: c.title, payload: { show: [], headSha: null, baseStatus: null, scopeDrift: null },
     }));
   }),
+  humanStep('policy', (ctx) => Promise.resolve(ctx.human.requestApproval({
+    kind: 'policy_override', title: 'Vi phạm policy',
+    payload: { checkedSha: SHA, violations: [{ rule: 'protected_paths', file: 'a.ts', detail: 'sửa file cấm', heuristic: false }] },
+  }))),
   humanStep('decide', (ctx) => Promise.resolve(ctx.human.requestInput({
     kind: 'decision', question: 'Có cần chạy test đầy đủ không?', schema: {},
     payload: { decisionId: DECISION_ID, point: 'step:pick', options: [{ label: 'yes', probability: 0.6 }, { label: 'no', probability: null }] },
@@ -78,6 +91,7 @@ async function boot() {
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, 'human-flow.yaml'), WORKFLOW);
   fs.writeFileSync(path.join(dir, 'decision-flow.yaml'), DECISION_WORKFLOW);
+  fs.writeFileSync(path.join(dir, 'policy-flow.yaml'), POLICY_WORKFLOW);
   const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, workflowsDir: dir, onError: (e) => errors.push(e) });
   engines.push(engine);
   const rt = runtimeOf(engine.services);
@@ -176,6 +190,27 @@ describe('service-review: approval / input qua engine (T-09-03)', () => {
     await waitState(id, { state: 'failed', stateReason: 'approval_rejected' });
     expect(approval(id)).toMatchObject({ state: 'decided', decision: 'reject', comment: 'sai hướng' });
     expect(await call('command', 'input.submit', { approvalId: aid, values: {} })).toMatchObject({ ok: false, error: { code: 'invalid_input' } });
+  });
+
+  it('F08 R10: policy_override chỉ nhận override (lý do ≥ 10) / reject; override ghi event policy_override actor=user, bước passed', async () => {
+    const { call, approval, events, waitState, create } = await boot();
+    const id = await create('policy-flow');
+    await waitState(id, { state: 'waiting', waitingFor: 'approval' });
+    const card = approval(id);
+    expect(card).toMatchObject({ kind: 'policy_override', state: 'pending' });
+    expect(await call('command', 'approval.decide', { approvalId: card?.id, decision: 'approve' }))
+      .toMatchObject({ ok: false, error: { code: 'invalid_input', reason: 'decision_not_allowed' } });
+    expect(await call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: 'ngắn' }))
+      .toMatchObject({ ok: false, error: { code: 'invalid_input' } });
+    expect(await call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: 'đã thống nhất với team bảo mật' }))
+      .toMatchObject({ ok: true });
+    expect(events(id, 'policy_override')).toEqual([
+      { actor: 'user', approvalId: card?.id, checkedSha: SHA, reason: 'đã thống nhất với team bảo mật', violations: 1 },
+    ]);
+    expect(events(id, 'approval_decided')).toEqual([
+      { actor: 'user', approvalId: card?.id, kind: 'policy_override', decision: 'override', comment: 'đã thống nhất với team bảo mật' },
+    ]);
+    await waitState(id, { state: 'succeeded' });
   });
 
   it('R11: thẻ decision trả lời bằng input.submit {choice}, kiểm theo decisionInputSpec, ghi recordHuman cùng transaction', async () => {
