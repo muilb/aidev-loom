@@ -19,4 +19,6 @@ export interface ReviewPort {
   outcome(approvalId: string): HumanOutcome | null;
   /** Số approval đang `pending` (topic `approvals`, F16 R6). */
   pending(): number;
+  /** `input.submit` dạng approval (Q-F09-2): dịch vụ kiểm theo loại rồi ghi qua `applyHuman`; trả id session. Vắng → `unsupported`. */
+  submit?(input: { approvalId: string; values: Readonly<Record<string, unknown>> }): string;
 }
