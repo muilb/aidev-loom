@@ -46,12 +46,19 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   const loop = ctx.step.loop === 'input';
   // Lượt của người dùng = có tin nhắn đang chờ (kể cả khi lượt đầu đã bị Dừng trước khi xong, F04 R5).
   const userTurn = loop && ctx.turn.input !== null;
-  if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: 'prompt_file chưa hỗ trợ ở Phase 1' };
+  // `prompt_file`: lõi render nội dung file trong snapshot vào `prompt` (02 §3.10); còn `prompt_file` = snapshot thiếu file.
+  if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: `prompt_file ${cfg.prompt_file ?? ''} không có trong snapshot` };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
   const req: AgentTurnRequest = {
     role: cfg.role,
     profile: cfg.profile,
-    prompt: firstMessage({ prompt }),
+    // Lượt người dùng của chat chỉ gửi tin nhắn; khối feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
+    prompt: userTurn ? prompt : firstMessage({
+      prompt,
+      ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
+      ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
+      ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
+    }),
     systemAppend: systemAppendFor(cfg.role, cfg.profile),
     ...(cfg.effort ? { effort: cfg.effort } : {}),
     maxTurns: cfg.max_turns ?? AGENT_DEFAULTS.maxTurns,
