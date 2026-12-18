@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -84,7 +84,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
 
 ## 6. Dữ liệu và API
-- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.events({cursor, order: asc | desc})`.
+- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor, order: asc | desc})`.
 - Command `session.pause / cancel / resume({fromStepId?, note?, budget?}) / fork / rename`.
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
