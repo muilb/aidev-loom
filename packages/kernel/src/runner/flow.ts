@@ -170,8 +170,10 @@ export interface Settle {
   findings: FindingsPort | undefined;
 }
 
-function applyFindings(services: KernelServices, emit: Emit, s: Settle, scope: FindingScope): void {
+function applyFindings(services: KernelServices, emit: Emit, s: Settle, ran: 'full' | 'partial'): void {
   if (!s.findings || s.result.status === 'waiting') return;
+  const covered = s.result.coveredSources;
+  const scope: FindingScope = ran === 'full' && covered ? { covered } : ran;
   runReviewWrite(services.db, emit, s.findings.applyFindings(s.sr, s.result.findings ?? [], scope));
 }
 

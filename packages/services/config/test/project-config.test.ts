@@ -105,11 +105,11 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
     await expect(projectConfig({ git, project: () => undefined }, 'p2')).rejects.toMatchObject({ error: { code: 'not_found' } });
   });
 
-  it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config', () => {
+  it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config, project.checks', () => {
     const router = { services: {}, handle: vi.fn(), publish: vi.fn() } as unknown as KernelRouter;
     registerConfigHandlers(router);
     expect(router.handle).not.toHaveBeenCalled();
     registerConfigHandlers(router, { git: fakeGit({}), project: () => undefined });
-    expect(vi.mocked(router.handle).mock.calls.map((c) => c[0])).toEqual(['project.config']);
+    expect(vi.mocked(router.handle).mock.calls.map((c) => c[0])).toEqual(['project.config', 'project.checks']);
   });
 });
