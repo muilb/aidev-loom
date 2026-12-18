@@ -146,9 +146,35 @@ export function codexCatalog(
   });
 }
 
+/**
+ * ADR-001: có `codexPathOverride` thì SDK KHÔNG thêm `codex-path/` (chứa `rg.exe`) vào PATH, và `env` của SDK thay toàn
+ * bộ `process.env` → provider tự thêm. Bố cục gói native: `<vendor>/<triple>/bin/codex.exe` + `<vendor>/<triple>/codex-path`.
+ */
+export function codexPathDirs(exe: string): string[] {
+  const dir = path.join(path.dirname(path.dirname(exe)), 'codex-path');
+  try {
+    return fs.statSync(dir).isDirectory() ? [dir] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Đặt `dirs` lên đầu PATH; trên Windows gộp mọi khoá `Path` / `PATH` về một khoá (như SDK `prependPathDirs`). */
+export function prependPath(env: Record<string, string>, dirs: readonly string[]): Record<string, string> {
+  if (dirs.length === 0) return env;
+  const keys = Object.keys(env).filter((k) => k.toUpperCase() === 'PATH');
+  const key = keys.includes('Path') ? 'Path' : (keys.at(-1) ?? 'PATH');
+  const rest = (env[key] ?? '').split(path.delimiter).filter((p) => p && !dirs.includes(p));
+  const out = { ...env };
+  for (const k of keys) delete out[k];
+  out[key] = [...dirs, ...rest].join(path.delimiter);
+  return out;
+}
+
 export function buildCodexClientOptions(input: AgentRunInput, opts: CodexProviderOptions, env: Readonly<Record<string, string | undefined>>): CodexOptions {
+  const picked = pickAgentEnv(env, [...CODEX_AUTH_ENV, ...(opts.envAllow ?? [])]);
   return {
-    env: pickAgentEnv(env, [...CODEX_AUTH_ENV, ...(opts.envAllow ?? [])]),
+    env: opts.codexPathOverride ? prependPath(picked, codexPathDirs(opts.codexPathOverride)) : picked,
     config: {
       ...opts.config,
       // Lớp 2 của sandbox (config), giữ cả khi resume; đặt SAU opts.config để không bị ghi đè.

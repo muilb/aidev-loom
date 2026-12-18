@@ -367,6 +367,9 @@ importers:
       '@aidev/provider-claude':
         specifier: workspace:*
         version: link:../providers/provider-claude
+      '@aidev/provider-codex':
+        specifier: workspace:*
+        version: link:../providers/provider-codex
       '@aidev/provider-fake':
         specifier: workspace:*
         version: link:../providers/provider-fake
