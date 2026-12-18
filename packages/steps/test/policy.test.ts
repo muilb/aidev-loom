@@ -134,6 +134,10 @@ describe('steps/policy (T-08-08)', () => {
     const unread = setup({ last: HEAD, diff: [pkg], files: { 'b:package.json': same } });
     await unread.run();
     expect((unread.approvals[0]?.payload as { violations: { rule: string }[] }).violations.map((v) => v.rule)).toEqual(['runner_config']);
+    // Bản ở base không đọc được (vd. > 1 MB) mà bản sau không có `scripts`: không coi là "không có file" → vẫn vi phạm.
+    const noBase = setup({ last: HEAD, diff: [pkg], files: { 'a:package.json': '{"version":"2"}' } });
+    await noBase.run();
+    expect((noBase.approvals[0]?.payload as { violations: { rule: string }[] }).violations.map((v) => v.rule)).toEqual(['runner_config']);
   });
 
   it('lỗi: không worktree → config_error; chưa nối cổng → internal_error; git lỗi → workspace_error; huỷ → interrupted', async () => {
