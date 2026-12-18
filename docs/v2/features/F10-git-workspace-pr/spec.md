@@ -1,5 +1,5 @@
 # F10 — Workspace git, commit, PR
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006)   Phase: 2   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §14.1, 01 §6.2 (L4), spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006; §6 thêm `sessions.workspace_pin_json` (base chốt lúc tạo session, R1), `workspace_json` chỉ ghi khi worktree đã tạo (T-10-08), Owner chốt 2026-12-18, duyệt khi merge PR #275)   Phase: 2   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §14.1, 01 §6.2 (L4), spike S6
 
 ## 1. Mục tiêu
 Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push đúng commit đã kiểm, không chạy hook do agent cài; tạo PR.
