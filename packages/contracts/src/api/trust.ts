@@ -1,5 +1,5 @@
 // Lệnh khai báo trong `.aidev/` cần dev tin cậy (F12 R2, R2b; INV-21). Dùng chung cho `project.register` / `project.trust`
-// và lỗi API `trust_required` (02 §13).
+// lỗi API `trust_required` (02 §13) và lỗi lúc chạy `untrusted_command` (INV-21 phía engine, F08 R1c).
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 
@@ -23,6 +23,36 @@ export const TrustDiffSchema = z.strictObject({
   removed: z.array(TrustCommandSchema).max(500),
 });
 export type TrustDiff = z.infer<typeof TrustDiffSchema>;
+
+/** Mã lỗi lúc chạy của lệnh `.aidev/` chưa tin cậy (INV-21 phía engine; 02 §6.3, §7.3, §13). Không phải mã lỗi API. */
+export const UNTRUSTED_COMMAND = 'untrusted_command' as const;
+
+/** Diff của `untrusted_command`: chỉ lệnh sắp chạy mà chưa tin cậy (`added` / `changed`, ít nhất một), `removed` luôn rỗng. */
+export const UntrustedCommandDiffSchema = TrustDiffSchema.refine((d) => d.removed.length === 0, { message: 'removed_not_empty', path: ['removed'] })
+  .refine((d) => d.added.length + d.changed.length > 0, { message: 'diff_empty', path: ['added'] });
+
+/**
+ * Lỗi `untrusted_command` (F08 R1c, T-08-12): ngay trước khi chạy một lệnh `.aidev/` (check `run` / `setup`, guard `run`)
+ * engine so lại với tập đã tin cậy trong snapshot của session; lệnh chưa tin cậy → không chạy, port (`ChecksRunner`, runner
+ * guard) từ chối bằng lỗi mang `code` + `diff` này. Bước bắt lỗi → `failed: config_error`, diff lưu ở `step_runs.output_json`
+ * khoá `untrustedCommand` (`UntrustedCommandOutputSchema`). Khác `trust_required` (lỗi API ở cổng tạo session, 02 §13).
+ */
+export const UntrustedCommandSchema = z.strictObject({ code: z.literal(UNTRUSTED_COMMAND), diff: UntrustedCommandDiffSchema });
+export type UntrustedCommand = z.infer<typeof UntrustedCommandSchema>;
+
+/**
+ * Nhận lỗi `untrusted_command` theo hình dạng (lỗi thường là `Error` có thêm `code` / `diff`, bước không import nơi ném):
+ * `code` đúng và `diff` hợp lệ. Bỏ qua mọi trường khác (`message`, `stack`…).
+ */
+export function isUntrustedCommand(err: unknown): err is UntrustedCommand {
+  if (typeof err !== 'object' || err === null) return false;
+  const e = err as { code?: unknown; diff?: unknown };
+  return e.code === UNTRUSTED_COMMAND && UntrustedCommandDiffSchema.safeParse(e.diff).success;
+}
+
+/** Phần `step_runs.output_json` của bước `failed: config_error` vì `untrusted_command` (gộp với output một phần của bước). */
+export const UntrustedCommandOutputSchema = z.strictObject({ untrustedCommand: UntrustedCommandDiffSchema });
+export type UntrustedCommandOutput = z.infer<typeof UntrustedCommandOutputSchema>;
 
 /**
  * Trạng thái tin cậy của project (F12 R2, R2b, R22): `untrusted` = đã thêm nhưng chưa tin cậy (ví dụ "Để sau"),

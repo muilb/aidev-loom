@@ -15,7 +15,12 @@ import {
   ProjectChecksOutputSchema,
   ProjectSelfTestChecksInputSchema,
   StepRunReasonSchema,
+  UNTRUSTED_COMMAND,
+  UntrustedCommandDiffSchema,
+  UntrustedCommandOutputSchema,
+  UntrustedCommandSchema,
   checkDefs,
+  isUntrustedCommand,
   mergePolicy,
   validateWorkflow,
   type PolicyFile,
@@ -23,6 +28,7 @@ import {
 import { PARAMS_WORKFLOW } from '@aidev/contracts/testing';
 
 const SHA = 'a'.repeat(40);
+const PID = '01J0000000000000000000000P';
 
 describe('checks.yaml (aidev/checks@1, 02 §6.1, Q-F08-1)', () => {
   const file = {
@@ -98,6 +104,34 @@ describe('step check / policy (F08 §4, §6)', () => {
     const v = { rule: 'executables.deny_new', file: 'npm.cmd', detail: 'file thực thi mới', heuristic: false };
     expect(PolicyStepOutputSchema.safeParse({ checkedSha: SHA, violations: [v], overridden: false }).success).toBe(true);
     expect(PolicyStepOutputSchema.safeParse({ checkedSha: SHA, violations: [{ ...v, rule: 'secrets' }], overridden: false }).success).toBe(false);
+  });
+
+  it('INV-21 lúc chạy: lỗi untrusted_command (F08 R1c) dùng TrustDiff, chỉ added / changed, removed rỗng', () => {
+    const cmd = { kind: 'check.run', name: 'unit', run: 'npm test', file: '.aidev/checks.yaml' } as const;
+    const diff = { projectId: PID, added: [cmd], changed: [], removed: [] };
+    expect(UntrustedCommandSchema.safeParse({ code: 'untrusted_command', diff }).success).toBe(true);
+    expect(UntrustedCommandSchema.safeParse({ code: 'trust_required', diff }).success).toBe(false);
+    expect(UntrustedCommandSchema.safeParse({ code: 'untrusted_command', diff: { ...diff, removed: [cmd] } }).success).toBe(false);
+    expect(UntrustedCommandSchema.safeParse({ code: 'untrusted_command', diff: { ...diff, added: [] } }).success).toBe(false);
+    const changed = { ...diff, added: [], changed: [{ before: cmd, after: { ...cmd, run: 'npm t' } }] };
+    expect(UntrustedCommandDiffSchema.safeParse(changed).success).toBe(true);
+    // Lỗi ném ra là `Error` mang thêm `code` / `diff` (service-config); bước nhận theo hình dạng, không theo lớp.
+    const err = Object.assign(new Error('chưa tin cậy'), { code: UNTRUSTED_COMMAND, diff });
+    expect(isUntrustedCommand(err)).toBe(true);
+    expect(isUntrustedCommand(Object.assign(new Error('x'), { code: 'trust_required', diff }))).toBe(false);
+    expect(isUntrustedCommand(Object.assign(new Error('x'), { code: UNTRUSTED_COMMAND }))).toBe(false);
+    expect(isUntrustedCommand(Object.assign(new Error('x'), { code: UNTRUSTED_COMMAND, diff: { ...diff, added: [] } }))).toBe(false);
+    expect(isUntrustedCommand(null)).toBe(false);
+    expect(isUntrustedCommand('untrusted_command')).toBe(false);
+  });
+
+  it('INV-21: bước failed config_error lưu diff ở output_json khoá untrustedCommand (check và bước khác)', () => {
+    const diff = { projectId: PID, added: [{ kind: 'check.setup', name: 'unit', run: 'npm ci', file: '.aidev/checks.yaml' }], changed: [], removed: [] };
+    expect(CheckStepOutputSchema.safeParse({ checkedSha: SHA, results: [], untrustedCommand: diff }).success).toBe(true);
+    expect(CheckStepOutputSchema.safeParse({ checkedSha: SHA, results: [], untrustedCommand: { ...diff, added: [] } }).success).toBe(false);
+    expect(UntrustedCommandOutputSchema.safeParse({ untrustedCommand: diff }).success).toBe(true);
+    expect(UntrustedCommandOutputSchema.safeParse({ untrustedCommand: diff, x: 1 }).success).toBe(false);
+    expect(StepRunReasonSchema.parse('config_error')).toBe('config_error');
   });
 
   it('lý do step dirty_tree, unchecked_commit', () => {
