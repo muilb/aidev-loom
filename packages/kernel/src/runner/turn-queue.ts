@@ -145,13 +145,18 @@ const RATE_SQL = `SELECT MAX(json_extract(payload_json, '$.retryAt')) AS until F
 /** Chờ 429 tối đa 10 phút (02 §5): chỉ cần event trong 10 phút gần nhất. */
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 
-const SESSION_RATE_SQL = `SELECT payload_json AS payload FROM events
-  WHERE type = 'agent_rate_limited' AND session_id = ? AND ts >= ? ORDER BY id DESC LIMIT 1`;
+/** Event của session cho biết lần chờ 429 trước đó đã kết thúc: bước bắt đầu / kết thúc (rời bước agent, lượt chờ bị
+ * huỷ rồi chạy bước khác), lượt agent đã chạy xong, session đổi state. */
+const RATE_WAIT_ENDS = `'step_started', 'step_finished', 'agent_turn', 'session_state'`;
+const SESSION_RATE_SQL = `SELECT r.payload_json AS payload FROM events r
+  WHERE r.type = 'agent_rate_limited' AND r.session_id = ? AND r.ts >= ?
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = r.session_id AND e.id > r.id AND e.type IN (${RATE_WAIT_ENDS}))
+  ORDER BY r.id DESC LIMIT 1`;
 
 /**
  * Lý do chờ lượt agent của session đang `running` (02 §11, F01 R6, Owner chọn 2026-12-18): đang trong hàng provider →
- * `provider`; đang chờ 429 (event `agent_rate_limited` gần nhất của session còn hạn, chưa giữ lượt) → `rate_limited`;
- * không thì null.
+ * `provider`; đang chờ 429 cho một lượt agent (event `agent_rate_limited` gần nhất của session còn hạn, sau nó chưa có
+ * ranh giới bước / lượt xong / đổi state, chưa giữ lượt) → `rate_limited`; không thì null.
  */
 export function turnWaitReason(services: KernelServices, rt: KernelRuntime, sessionId: string): QueueReason | null {
   const q = turnQueueOf(rt);
