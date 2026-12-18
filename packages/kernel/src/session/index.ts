@@ -14,7 +14,7 @@ export { attachRuntime, runtimeOf } from './runtime.ts';
 export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
-  AgentResolution, AgentResolver, KernelRuntime, ProjectInfo, ProjectLookup, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
+  AgentResolution, AgentResolver, KernelRuntime, ProjectGate, ProjectInfo, ProjectLookup, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
   SnapshotSources, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
 

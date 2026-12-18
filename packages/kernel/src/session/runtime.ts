@@ -1,7 +1,7 @@
 // Phụ thuộc của luồng phiên + chat mà `KernelServices` (db, events, bus, now) chưa có: workflow built-in, project,
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
-import type { AgentRef, AgentStep, GuardDef, Locale, RoleDefinition, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
+import type { AgentRef, AgentStep, ApiFailure, GuardDef, Locale, RoleDefinition, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
 import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
@@ -130,8 +130,19 @@ export interface KernelRuntime {
    * (`git check-ignore`). Bỏ trống → không lọc (chỉ bỏ `.git`).
    */
   gitIgnored?(root: string, paths: readonly string[]): Promise<ReadonlySet<string>>;
+  /** Cổng tạo session theo project (T-12-18); bỏ trống = không chặn gì ngoài `project_required`. */
+  projectGate?: ProjectGate;
   /** Thời gian chờ provider tự dừng sau khi huỷ lượt (mặc định `ABORT_GRACE_MS`); test đặt ngắn. */
   abortGraceMs?: number;
+}
+
+/**
+ * Cổng tạo session theo project (F12 R2b, R2c; 02 §3.9b; F02 R7; F08 R6; T-12-18). `service-project` cài (đọc lại commit
+ * cấu hình, tin cậy, ràng buộc nhóm, danh tính, `checks.yaml`), `engine-host` nối. Thứ tự: `trust_required` →
+ * `requires_unmet` → `identity_missing` → `fieldErrors` của bước `check` (R6). Trả null = cho tạo.
+ */
+export interface ProjectGate {
+  check(req: { projectId: string; workflow: Workflow; writes: boolean }): Promise<ApiFailure | null>;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

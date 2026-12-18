@@ -14,6 +14,8 @@ export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts'
 export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
+export { createProjectGate } from './gate.ts';
+export type { ProjectGateDeps } from './gate.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
 import { registerConfigHandlers } from '@aidev/service-config';
 // Cho `service-views` (cây session đọc tên / sức khoẻ project) và test của nó (ADR-013 §2).

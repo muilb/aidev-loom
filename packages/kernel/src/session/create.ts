@@ -61,6 +61,12 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
   if (!entry) fail('not_found', `Không có workflow ${input.workflowId}`);
   const { workflow } = entry;
   if (workflow.workspace === 'worktree' && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
+  if (projectId !== null && rt.projectGate) {
+    // Bước ghi file (commit) cần danh tính git (F02 R7): theo `defaults.writes` của step type đã đăng ký.
+    const writes = workflow.steps.some((s) => rt.steps.get(s.uses)?.defaults.writes === true);
+    const blocked = await rt.projectGate.check({ projectId, workflow, writes });
+    if (blocked) throw blocked;
+  }
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
   if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });
