@@ -86,13 +86,13 @@ async function trustAt(config: ConfigGitPort, row: ProjectRow, at: string): Prom
 
 export function createProjectGate(services: Pick<KernelServices, 'db' | 'events' | 'now'>, deps: ProjectGateDeps = {}): ProjectGateFull {
   const store = createProjectStore(services.db);
-  async function gate({ projectId, workflow, writes, base }: ProjectGateRequest, precheck: boolean): Promise<ProjectGatePrepared> {
+  async function gate({ projectId, workflow, writes, base, forkSha }: ProjectGateRequest, precheck: boolean): Promise<ProjectGatePrepared> {
     const row = store.getActive(projectId);
     if (!row) return { blocked: failure('not_found', 'Không có project', { reason: 'project_not_found' }) };
     let pin: WorkspacePin | null = null;
     let current = row;
     if (precheck && deps.workspace) {
-      const pre = await precheckWorkspace(services, store, deps.workspace, row, base);
+      const pre = await precheckWorkspace(services, store, deps.workspace, row, base, forkSha);
       if (!pre.ok) return { blocked: pre.failure };
       pin = pre.pin;
       current = pre.row;
