@@ -22,9 +22,14 @@ export const GIT_CONFIG_SECRET_KEY_PATTERNS: readonly RegExp[] = [
   /^credential\./,
 ];
 
-/** Giá trị của `key` chỉ được lưu dạng băm (Owner 2026-12-17, review #234). */
+/**
+ * Giá trị của `key` chỉ được lưu dạng băm (Owner 2026-12-17, review #234). So không phân biệt hoa thường (fail-closed,
+ * review #245): git coi tên section và tên biến không phân biệt hoa thường (`Remote.Origin.URL` = `remote.Origin.url`),
+ * còn subsection khớp bằng `.+` nên chuẩn hoá cả khoá về chữ thường không làm sót khoá nào.
+ */
 export function isSecretGitConfigKey(key: string): boolean {
-  return GIT_CONFIG_SECRET_KEY_PATTERNS.some((re) => re.test(key));
+  const k = key.toLowerCase();
+  return GIT_CONFIG_SECRET_KEY_PATTERNS.some((re) => re.test(k));
 }
 
 /** Section mà subsection là URL (`http.<url>.*`, `credential.<url>.*`, `url.<base>.*`): subsection cũng chỉ lưu dạng băm. */
@@ -97,7 +102,9 @@ export type GitConfigChangeKind = z.infer<typeof GitConfigChangeKindSchema>;
  * `key`: như trong ảnh chụp (subsection URL đã băm); `''` với `file`, `commondir` với `commondir`.
  * `values`: giá trị mới, chỉ với `added` / `changed` của khoá không dễ chứa bí mật (`isSecretGitConfigKey`), vì dev cần
  * thấy agent đặt lệnh gì (vd `filter.x.clean`); khoá bí mật không bao giờ có `values`.
- * `restored`: engine đã đặt lại như lúc chụp (chỉ có thể với `scope: 'repo'` và khoá không chỉ lưu băm).
+ * `restored`: engine đã đặt lại như lúc chụp. Chỉ có thể với `scope: 'repo'`; không bao giờ với `changed` / `removed`
+ * của khoá chỉ lưu băm (không có giá trị cũ để đặt lại) và với `kind: 'file'` (không lưu nội dung file: file mất, hoặc file
+ * `config` mới trong `modules/`, chỉ được báo, dev tự xử lý; review #245).
  */
 export const GitConfigChangeSchema = z
   .strictObject({
@@ -114,7 +121,11 @@ export const GitConfigChangeSchema = z
   .refine((c) => c.values === undefined || ((c.kind === 'added' || c.kind === 'changed') && !isSecretGitConfigKey(c.key)), {
     message: 'values_not_allowed', path: ['values'],
   })
-  .refine((c) => !(c.restored && c.scope === 'global'), { message: 'global_not_restored', path: ['restored'] });
+  .refine((c) => !(c.restored && c.scope === 'global'), { message: 'global_not_restored', path: ['restored'] })
+  .refine((c) => !(c.restored && (c.kind === 'changed' || c.kind === 'removed') && isSecretGitConfigKey(c.key)), {
+    message: 'hashed_not_restored', path: ['restored'],
+  })
+  .refine((c) => !(c.restored && c.kind === 'file'), { message: 'file_not_restored', path: ['restored'] });
 export type GitConfigChange = z.infer<typeof GitConfigChangeSchema>;
 
 /**

@@ -183,6 +183,12 @@ describe('API project.checks / project.selfTestChecks', () => {
         cacheDirs: ['node_modules'],
       }).success,
     ).toBe(true);
+    // T-08-13: câu lý do của `problem`, tuỳ chọn (engine cũ không trả vẫn hợp lệ, như hai ca trên), ≤ 1000 ký tự.
+    const invalid = { configSha: SHA, problem: 'invalid', checks: [], sharedCache: {}, cacheDirs: [] };
+    expect(ProjectChecksOutputSchema.safeParse({ ...invalid, message: 'checks.unit.run: Required' }).success).toBe(true);
+    expect(ProjectChecksOutputSchema.safeParse({ ...invalid, problem: null, message: null }).success).toBe(true);
+    expect(ProjectChecksOutputSchema.safeParse({ ...invalid, message: 'x'.repeat(1001) }).success).toBe(false);
+    expect(ProjectChecksOutputSchema.safeParse({ ...invalid, message: 42 }).success).toBe(false);
     expect(ProjectSelfTestChecksInputSchema.safeParse({ projectId: '01J0000000000000000000000P' }).success).toBe(true);
     expect(ProjectSelfTestChecksInputSchema.safeParse({ projectId: '01J0000000000000000000000P', checks: [] }).success).toBe(false);
   });

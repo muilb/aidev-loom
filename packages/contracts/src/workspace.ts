@@ -66,6 +66,10 @@ export function isOwnBranch(branch: string, user: string): boolean {
 // ───────────────────────── `sessions.workspace_json` (F10 §6) ─────────────────────────
 
 /** `baseRef`: `origin/<baseBranch>` (mặc định, sau fetch) hoặc `<baseBranch>` (base local, R1). */
+const BaseRefSchema = z.string().min(1).max(263);
+/** Thư mục cone mode (R1d). */
+const SparseSchema = z.array(z.string().min(1).max(500)).min(1).max(200);
+
 export const WorkspaceInfoSchema = z.strictObject({
   path: z.string().min(1),
   /**
@@ -79,7 +83,7 @@ export const WorkspaceInfoSchema = z.strictObject({
   branch: AidevBranchSchema,
   baseSha: CommitShaSchema,
   baseBranch: BaseBranchSchema,
-  baseRef: z.string().min(1).max(263),
+  baseRef: BaseRefSchema,
   /** Lần fetch base thành công gần nhất (R1c); vắng khi base local. */
   fetchedAt: z.number().int().nonnegative().optional(),
   /** Fetch lần này lỗi, dùng `origin/<b>` đã có: "base có thể cũ" (R1c, F03). */
@@ -87,11 +91,43 @@ export const WorkspaceInfoSchema = z.strictObject({
   /** Commit của bản cấu hình nhóm khi khác commit cấu hình (02 §3.9). */
   teamConfigSha: CommitShaSchema.optional(),
   /** Thư mục cone mode (R1d). */
-  sparse: z.array(z.string().min(1).max(500)).min(1).max(200).optional(),
+  sparse: SparseSchema.optional(),
   lfs: z.boolean(),
   submodules: z.boolean(),
 });
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
+
+// ───────────────────────── `sessions.workspace_pin_json` (F10 R1, §6) ─────────────────────────
+
+/**
+ * Workspace chốt lúc tạo session (F10 R1, Owner chốt 2026-12-18, T-10-08): tiền kiểm của `service-project` chốt base
+ * (fetch gộp R1c), namespace và `git lfs`; lõi lưu ở `sessions.workspace_pin_json` cùng transaction tạo session, rồi tạo
+ * worktree từ đúng `baseSha` này khi session `running` lần đầu và ghi `workspace_json` (chỉ ghi khi worktree đã tạo:
+ * có `workspace_json` nghĩa là có worktree). Chưa có worktree nên không có `path`, `branch`, `gitDir`, `gitConfig`.
+ * `baseSha` cũng là commit cấu hình của session (02 §3.9).
+ */
+export const WorkspacePinSchema = z.strictObject({
+  /** Namespace `<user>` của dev (R1), đã kiểm lúc tạo. */
+  user: BranchUserSchema,
+  baseSha: CommitShaSchema,
+  baseBranch: BaseBranchSchema,
+  baseRef: BaseRefSchema,
+  /** Lần fetch base thành công gần nhất (R1c); vắng khi base local. */
+  fetchedAt: z.number().int().nonnegative().optional(),
+  /** Fetch lần này lỗi, dùng `origin/<b>` đã có (R1c); vắng = fetch được hoặc base local. */
+  fetchStale: z.literal(true).optional(),
+  /** Base dùng LFS (đã kiểm có `git lfs`). */
+  lfs: z.boolean(),
+  submodules: z.boolean(),
+  /** Thư mục cone mode của project lúc tạo (R1d). */
+  sparse: SparseSchema.optional(),
+  /**
+   * Base là branch base mặc định của project theo remote, vừa fetch: trạng thái tin cậy của project đọc ở chính commit
+   * này. `false`: base khác (base local, branch khác base mặc định).
+   */
+  projectBase: z.boolean(),
+});
+export type WorkspacePin = z.infer<typeof WorkspacePinSchema>;
 
 /**
  * Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. Adapter cắt danh sách
