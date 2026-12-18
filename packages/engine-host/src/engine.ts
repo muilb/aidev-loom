@@ -82,7 +82,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
     const home = diagnostics?.home?.root;
     const anchors = home ? { anchors: anchorFileReader(path.join(home, ANCHORS_FILE)) } : {};
-    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors });
+    // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
+    const exportPorts = { home, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
+    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts });
     deps.onClose?.(() => jobs.close());
   };
   // F15 (T-15-02): khung rỗng; cổng MemoryTreeReader / DB nối ở T-15-03 trở đi.
