@@ -165,8 +165,7 @@ export function prependPath(env: Record<string, string>, dirs: readonly string[]
   const keys = Object.keys(env).filter((k) => k.toUpperCase() === 'PATH');
   const key = keys.includes('Path') ? 'Path' : (keys.at(-1) ?? 'PATH');
   const rest = (env[key] ?? '').split(path.delimiter).filter((p) => p && !dirs.includes(p));
-  const out = { ...env };
-  for (const k of keys) delete out[k];
+  const out = Object.fromEntries(Object.entries(env).filter(([k]) => !keys.includes(k)));
   out[key] = [...dirs, ...rest].join(path.delimiter);
   return out;
 }
