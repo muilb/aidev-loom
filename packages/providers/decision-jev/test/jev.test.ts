@@ -79,10 +79,13 @@ describe('map lỗi từ fixture thật', () => {
     ['typesafe-422-score-11-levels', 'invalid'],
     ['typesafe-413-body-too-large', 'too_large'],
     ['typesafe-400-max-tokens', 'too_large'],
+    ['typesafe-415', 'invalid'],
+    ['synthetic-502', 'transient'],
+    ['synthetic-503', 'overloaded'],
     ['typesafe-state-400k-chars', 'too_large'],
   ];
   for (const [name, code] of cases) {
-    it(`${name} → ${code}`, () => {
+    it(`AC-14-21 ${name} → ${code}`, () => {
       const f = fixture(name);
       expect(mapHttpError(f.response.status, f.response.body).code).toBe(code);
     });
@@ -100,7 +103,7 @@ describe('map lỗi từ fixture thật', () => {
   });
   it('che khoá và Bearer trong message', () => {
     expect(redact(`x ${FAKE_KEY} Bearer abc.def`, FAKE_KEY)).toBe('x <redacted> Bearer <redacted>');
-    expect(redact('a'.repeat(500)).length).toBeLessThanOrEqual(301);
+    expect(redact('a'.repeat(500)).length).toBeLessThanOrEqual(200);
   });
 });
 
@@ -123,7 +126,7 @@ describe('client', () => {
   it('gửi đúng URL, header Bearer, body {model,state,questions}', async () => {
     const sent: SentRequest[] = [];
     const f = fixture('typesafe-mixed-200');
-    const p = createJevProvider({ env: { TYPESAFE_API_KEY: FAKE_KEY }, fetch: replayFetch([f.response], sent) });
+    const p = createJevProvider({ env: { TYPESAFE_API_KEY: FAKE_KEY }, allowLatest: true, fetch: replayFetch([f.response], sent) });
     await p.ask(CONTRACT_REQUEST, sig());
     expect(sent[0]?.url).toBe('https://api.typesafe.ai/v1/systemone');
     expect(sent[0]?.headers['authorization']).toBe(`Bearer ${FAKE_KEY}`);
@@ -131,14 +134,14 @@ describe('client', () => {
   });
   it('state > 400 000 ký tự → too_large, không gọi mạng', async () => {
     const sent: SentRequest[] = [];
-    const p = createJevProvider({ env: { TYPESAFE_API_KEY: FAKE_KEY }, fetch: replayFetch([], sent) });
+    const p = createJevProvider({ env: { TYPESAFE_API_KEY: FAKE_KEY }, allowLatest: true, fetch: replayFetch([], sent) });
     await expect(p.ask({ ...CONTRACT_REQUEST, state: 'x'.repeat(MAX_STATE_CHARS + 1) }, sig())).rejects.toMatchObject({ code: 'too_large' });
     expect(sent).toHaveLength(0);
   });
   it('profile aimlapi: URL /v1/decisions, biến khoá cấu hình được, chưa xác nhận bằng fixture thật', async () => {
     const sent: SentRequest[] = [];
     const p = createJevProvider({ profile: 'aimlapi', envKey: 'MY_AIML_KEY', env: { MY_AIML_KEY: FAKE_KEY }, fetch: replayFetch([fixture('typesafe-noul-200').response], sent) });
-    await p.ask({ model: AIMLAPI.defaultModel, state: 'x', questions: { is_urgent: { type: 'noul', instructions: 'Is this urgent?' } } }, sig());
+    await p.ask({ model: AIMLAPI.pinnedModel, state: 'x', questions: { is_urgent: { type: 'noul', instructions: 'Is this urgent?' } } }, sig());
     expect(sent[0]?.url).toBe('https://api.aimlapi.com/v1/decisions');
     expect(p.manifest.auth.envKeys).toEqual(['MY_AIML_KEY']);
     expect(AIMLAPI.verified).toBe(false);

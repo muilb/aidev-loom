@@ -1,0 +1,26 @@
+{
+  "recordedAt": "2026-12-18",
+  "source": "TỔNG HỢP — S10 không gặp 503. Status theo docs.typesafe.ai/api/errors; body theo dạng lỗi đã ghi thật (detail.error_type). Thay bằng bản ghi thật khi gặp.",
+  "request": {
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone",
+    "headers": {
+      "authorization": "Bearer <redacted>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "content-type": "application/json",
+      "x-typesafe-request-id": "req_synthetic503000000000000000000000"
+    },
+    "body": {
+      "detail": {
+        "error_type": "service_unavailable",
+        "message": "Service temporarily unavailable."
+      }
+    }
+  },
+  "latencyMs": 0
+}
