@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
   AgentStepWithSchema,
+  CHECK_UNKNOWN,
   CheckRunResultSchema,
   CheckStepOutputSchema,
   CheckWithSchema,
@@ -22,8 +23,11 @@ import {
   checkDefs,
   isUntrustedCommand,
   mergePolicy,
+  planChecks,
   validateWorkflow,
+  type CheckGateway,
   type PolicyFile,
+  type StepContextPorts,
 } from '../src/index.ts';
 import { PARAMS_WORKFLOW } from '@aidev/contracts/testing';
 
@@ -56,6 +60,28 @@ describe('checks.yaml (aidev/checks@1, 02 §6.1, Q-F08-1)', () => {
     expect(defs[2]).toMatchObject({ exclusive: 'db', continueOnFail: true });
     expect(defs[3]).toMatchObject({ exclusive: 'default' });
     expect(defs[1]).not.toHaveProperty('exclusive');
+  });
+
+  it('F08 R1, R1b: planChecks (ctx.checks.prepare) theo thứ tự with.checks, kèm cache_dirs / shared_cache; tên lạ → check_unknown', () => {
+    const f = ChecksFileSchema.parse(file);
+    const plan = planChecks(f, ['smoke', 'unit']);
+    expect(plan).toEqual({
+      ok: true,
+      defs: [checkDefs(f)[3], checkDefs(f)[0]],
+      cacheDirs: ['node_modules'],
+      sharedCache: { npm_config_cache: 'npm' },
+    });
+    expect(planChecks(f, ['unit', 'x', 'y'])).toEqual({ ok: false, message: `${CHECK_UNKNOWN}: x` });
+    expect(planChecks(f, [])).toEqual({ ok: true, defs: [], cacheDirs: ['node_modules'], sharedCache: { npm_config_cache: 'npm' } });
+    // Gateway của bước check: `prepare` tuỳ chọn, gán được vào `ctx.checks` (`CheckRunner`) của `StepContextPorts`.
+    const gw: CheckGateway = {
+      run: () => Promise.reject(new Error('không chạy')),
+      prepare: (names) => Promise.resolve(planChecks(f, names)),
+    };
+    const ports: Pick<StepContextPorts, 'checks'> = { checks: gw };
+    const bare: CheckGateway = { run: gw.run };
+    expect(ports.checks).toBe(gw);
+    expect(bare.prepare).toBeUndefined();
   });
 
   it('strict: khoá lạ (ở file và ở check) bị từ chối', () => {
