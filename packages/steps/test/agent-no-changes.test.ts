@@ -126,3 +126,9 @@ describe('steps/agent — no_changes (T-06-19, F06 R7)', () => {
     expect(changedDuringTurn({ a: null }, { a: 'x' })).toEqual(['a']);
   });
 });
+
+describe('steps/agent — recordHead (T-06-19 × T-10-10)', () => {
+  it('02 §2.5: defaults.recordHead bật → lõi ghi head_before / head_after quanh bước agent (agent tự commit trong lượt không làm resume head_moved)', () => {
+    expect(agentStep.defaults).toMatchObject({ resumable: true, recordHead: true });
+  });
+});

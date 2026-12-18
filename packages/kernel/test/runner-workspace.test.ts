@@ -353,3 +353,20 @@ describe('kernel — snapshot đọc ở commit cấu hình đã chốt (T-10-08
     expect(slot).toEqual([BASE, undefined]);
   });
 });
+
+describe('kernel — bước agent recordHead: agent tự commit trong lượt rồi bước failed (T-06-19 × T-10-10)', () => {
+  it('head_after vẫn ghi commit agent vừa tạo dù bước failed (resume so HEAD với commit này, 02 §2.5)', async () => {
+    const wt = worktrees();
+    let head = BASE;
+    wt.port.readHead = () => Promise.resolve(head);
+    const agent = {
+      ...TEST_AGENT_STEP, defaults: { ...TEST_AGENT_STEP.defaults, recordHead: true },
+      run: () => ((head = OTHER), Promise.resolve({ status: 'failed' as const, reason: 'internal_error' as const, findings: [] })),
+    };
+    h = chatHarness({ workflows: [BUILD], projectGate: gate().g, worktrees: wt.port, agentStep: agent });
+    const s = await create(h);
+    await h.settle();
+    expect(h.row(s.id)).toMatchObject({ state: 'failed', resumable: 1 });
+    expect(h.db.prepare('SELECT head_before AS b, head_after AS a FROM step_runs WHERE session_id = ?').get(s.id)).toEqual({ b: BASE, a: OTHER });
+  });
+});

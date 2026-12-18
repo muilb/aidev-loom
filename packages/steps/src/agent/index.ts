@@ -155,6 +155,7 @@ async function runWithSchema(
 export const agentStep: StepType<AgentStepConfig, AgentStepOutput> = {
   id: 'agent',
   parseConfig: (raw) => AgentStepWithSchema.parse(raw),
-  defaults: { timeoutMin: AGENT_DEFAULTS.timeoutMin, resumable: AGENT_DEFAULTS.resumable, writes: AGENT_DEFAULTS.writes },
+  // `recordHead` (T-10-10): agent có thể tự `git commit` trong lượt → lõi ghi `head_after`, resume so HEAD với commit đó (02 §2.5).
+  defaults: { timeoutMin: AGENT_DEFAULTS.timeoutMin, resumable: AGENT_DEFAULTS.resumable, writes: AGENT_DEFAULTS.writes, recordHead: true },
   run: runAgentStep,
 };
