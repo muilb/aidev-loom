@@ -177,6 +177,47 @@ export interface CheckRunRequest {
  */
 export type ChecksRunner = CheckRunner<CheckRunRequest, CheckRunResult>;
 
+/**
+ * Định nghĩa check của session cho các tên trong `with.checks` (đúng thứ tự), lấy từ `checks.yaml` ở commit cấu hình
+ * của session (02 §3.9): `cacheDirs` / `sharedCache` cấp file, bước `check` chép vào mỗi `CheckRunRequest`.
+ */
+export interface CheckPlan {
+  defs: readonly CheckDef[];
+  cacheDirs: readonly string[];
+  sharedCache: Readonly<Record<string, string>>;
+}
+/** Kết quả `CheckGateway.prepare`: `ok: false` = lỗi cấu hình (file thiếu / sai schema, tên lạ) → bước `failed: config_error`. */
+export type CheckPrepared = ({ ok: true } & CheckPlan) | { ok: false; message: string };
+
+/** Tiền tố `message` của `CheckPrepared` khi tên trong `with.checks` không có trong `checks.yaml` (`check_unknown: <tên>`). */
+export const CHECK_UNKNOWN = 'check_unknown';
+
+/**
+ * `ctx.checks` của bước `check` (F08 R1, R1c, R5; T-08-05): `ChecksRunner` (engine-host đã bọc kiểm tin cậy và cache
+ * kết quả pass) kèm `prepare(names)` đọc `checks.yaml` ở commit cấu hình của session, không đọc cây làm việc (agent
+ * sửa `.aidev/` trong worktree không đổi được check). `prepare` reject hay trả `ok: false` → bước `failed: config_error`.
+ * `prepare` tuỳ chọn để gateway chưa nối (step type khác, fake trong test) vẫn hợp `StepContextPorts.checks`; bước
+ * `check` gặp gateway thiếu `prepare` → `failed: internal_error`.
+ */
+export interface CheckGateway extends ChecksRunner {
+  prepare?(names: readonly string[]): Promise<CheckPrepared>;
+}
+
+/**
+ * `checks.yaml` đã parse → `CheckPlan` cho `names` theo đúng thứ tự `names` (hàm thuần cho `CheckGateway.prepare`).
+ * Tên đầu tiên không có trong file → `{ok: false, message: 'check_unknown: <tên>'}`.
+ */
+export function planChecks(file: ChecksFile, names: readonly string[]): CheckPrepared {
+  const all = new Map(checkDefs(file).map((def) => [def.name, def]));
+  const defs: CheckDef[] = [];
+  for (const name of names) {
+    const def = all.get(name);
+    if (!def) return { ok: false, message: `${CHECK_UNKNOWN}: ${name}` };
+    defs.push(def);
+  }
+  return { ok: true, defs, cacheDirs: file.cache_dirs, sharedCache: file.shared_cache };
+}
+
 // ───────────────────────── `.aidev/policy.yaml` (02 §8) ─────────────────────────
 
 export const POLICY_SCHEMA = 'aidev/policy@1' as const;
