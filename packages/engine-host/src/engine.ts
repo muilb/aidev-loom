@@ -93,11 +93,11 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, registerAgentsHandlers, diag,
     tree, catalog, registerReviewHandlers,
-    memory,
-    audit,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report`
     // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
     registerApprovalViewHandlers,
+    memory,
+    audit,
   ];
 }
 
