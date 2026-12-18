@@ -1,7 +1,10 @@
 // Dọn dẹp (F10 R9, AC-10-19): gỡ worktree của session đã kết thúc (khoá repo, không xoá branch), liệt kê / xoá
 // branch `aidev/<user>/*` trên remote của chính dev. Không bao giờ liệt kê / xoá ngoài namespace, kể cả khi gọi trực tiếp.
 import fs from 'node:fs';
-import { BranchUserSchema, isOwnBranch, ownBranchPrefix, type AbortSignalLike, type RemoteBranch, type RemoteBranchDeleteResult } from '@aidev/contracts';
+import {
+  BranchUserSchema, isOwnBranch, ownBranchPrefix, type AbortSignalLike, type GitWorkspacePort, type RemoteBranch, type RemoteBranchDeleteError,
+  type RemoteBranchDeleteResult,
+} from '@aidev/contracts';
 import { pathKey } from '@aidev/adapter-process';
 import { hasOrigin } from './fetch.ts';
 import { ghOk, type GhClient } from './gh.ts';
@@ -109,21 +112,11 @@ export async function listRemoteBranches(
     });
 }
 
-/** Mã lỗi khi branch trên remote không còn ở sha mong đợi (contracts `REMOTE_BRANCH_DELETE_ERRORS`, PR #303). */
-export const BRANCH_MOVED = 'branch_moved';
+/** Mã lỗi khi branch trên remote không còn ở sha mong đợi (contracts `REMOTE_BRANCH_DELETE_ERRORS`). */
+export const BRANCH_MOVED: RemoteBranchDeleteError = 'branch_moved';
 
-/**
- * Request xoá branch trên remote. `expectedShas` khai tạm ở đây đến khi contracts PR #303 (thêm cùng trường vào
- * `GitWorkspacePort.deleteRemoteBranches`) đồng bộ xuống `int/p2-2a`; sau đó thay bằng kiểu của contracts.
- */
-export interface DeleteRemoteBranchesRequest {
-  repo: string;
-  user: string;
-  branches: readonly string[];
-  /** Branch → sha lúc liệt kê: chỉ xoá khi remote vẫn ở sha đó (`--force-with-lease`), đã tiến → `branch_moved`. */
-  expectedShas?: Readonly<Record<string, string>>;
-  signal?: AbortSignalLike;
-}
+/** Request xoá branch trên remote (contracts `GitWorkspacePort.deleteRemoteBranches`, kèm `expectedShas`). */
+export type DeleteRemoteBranchesRequest = Parameters<GitWorkspacePort['deleteRemoteBranches']>[0];
 
 /** Chia đối số push theo độ dài (giữ dòng lệnh Windows < 32 K ký tự). */
 function chunkByLength(groups: readonly string[][]): string[][] {

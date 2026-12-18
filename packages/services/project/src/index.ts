@@ -16,8 +16,7 @@ export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from '.
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
 export { createProjectGate } from './gate.ts';
-export { CLEANUP_DEFAULT_DAYS } from './cleanup.ts';
-export type { CleanupPort, DeleteRemoteBranchesRequest, RemoteBranchDeleteError, RemoteBranchesRequest } from './cleanup.ts';
+export type { CleanupPort } from './cleanup.ts';
 export type { ProjectGateDeps, ProjectGateFull, ProjectGatePrepared, ProjectGateRequest } from './gate.ts';
 export { precheckWorkspace } from './workspace-precheck.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';

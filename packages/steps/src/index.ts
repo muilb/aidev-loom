@@ -19,20 +19,23 @@ export { gitCommitStep, runGitCommitStep } from './git-commit/index.ts';
 export { gitPrStep, runGitPrStep } from './git-pr/index.ts';
 export { policyStep, runPolicyStep, type PolicyCapable, type PolicyPort } from './policy/index.ts';
 export { evaluatePolicy, needsContent, type PolicyDiffEntry } from './policy/rules.ts';
+// F09 (T-09-06): `approval`, `input` đã cài (thay khung rỗng của T-06-09).
+export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
+export { inputStep, runInputStep } from './input/index.ts';
 
 export { PHASE2_SKELETON_OWNERS, skeletonStep, type SkeletonStepId } from './skeleton.ts';
 
 /**
  * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent`, `check` (T-08-05),
- * `git.commit` (T-10-10), `policy` (T-08-08) đã cài; `approval`, `input` (F09), `git.pr` (F10), `decide` (F14) là khung rỗng
- * của T-06-09.
+ * `git.commit` (T-10-10), `policy` (T-08-08), `approval`, `input` (T-09-06) đã cài; `git.pr` (F10), `decide` (F14) là khung
+ * rỗng của T-06-09.
  */
 export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   agentStep as unknown as StepType,
   checkStep as unknown as StepType,
   policyStep as unknown as StepType,
-  approvalStep as StepType,
-  inputStep as StepType,
+  approvalStep as unknown as StepType,
+  inputStep as unknown as StepType,
   gitCommitStep as unknown as StepType,
   gitPrStep as unknown as StepType,
   decideStep as StepType,

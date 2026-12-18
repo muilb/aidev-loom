@@ -4,8 +4,7 @@ import path from 'node:path';
 import type { RemoteBranch, RemoteBranchDeleteResult } from '@aidev/contracts';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { deleteRemoteBranches, remoteBranches } from '../src/cleanup.ts';
-import { type CleanupPort, createProjectStore, registerProjectHandlers } from '../src/index.ts';
+import { type CleanupPort, registerProjectHandlers } from '../src/index.ts';
 import { fakeRepo } from './helpers/fake-repo.ts';
 
 let env: KernelEnv;
@@ -143,11 +142,12 @@ describe('service-project — branch trên remote (F10 R9, AC-10-19)', () => {
       ['aidev/dev/3-none-old', 'none', sid(3)],
     ]);
     expect(out.items[2]?.sessionEndedAt).toBe(NOW - 40 * DAY);
-    // N nhỏ hơn → branch không PR của session kết thúc 5 ngày trước cũng được chọn.
-    const row = createProjectStore(env.db).getActive(t.project.id);
-    if (!row) throw new Error('không có project');
-    const n3 = await remoteBranches(env.services, t.port, row, { projectId: t.project.id, olderThanDays: 3 });
-    expect(n3.items.map((i) => i.branch)).toContain('aidev/dev/4-none-new');
+    // N nhỏ hơn (qua router) → branch không PR của session kết thúc 5 ngày trước cũng được chọn; N lớn hơn → bỏ cả 3.
+    const n3 = await env.call('project.remoteBranches', { projectId: t.project.id, olderThanDays: 3 });
+    expect(n3.items.map((i) => i.branch)).toEqual(['aidev/dev/1-merged', 'aidev/dev/2-closed', 'aidev/dev/3-none-old', 'aidev/dev/4-none-new']);
+    const n60 = await env.call('project.remoteBranches', { projectId: t.project.id, olderThanDays: 60 });
+    expect(n60.items.map((i) => i.branch)).toEqual(['aidev/dev/1-merged', 'aidev/dev/2-closed']);
+    expect((await env.callError('project.remoteBranches', { projectId: t.project.id, olderThanDays: 0 })).code).toBe('invalid_input');
     // Không xác định được namespace → từ chối, không đọc remote.
     t.state.user = null;
     expect(await env.callError('project.remoteBranches', { projectId: t.project.id })).toMatchObject({ reason: 'namespace_missing' });
@@ -180,16 +180,34 @@ describe('service-project — branch trên remote (F10 R9, AC-10-19)', () => {
     ]);
   });
 
-  it('review #250: sha UI gửi khác sha trên remote (branch đã tiến) → branch_moved, không gọi xoá branch đó', async () => {
+  it('AC-10-19 / review #250: qua router, sha UI gửi khác remote → branch_moved, không xoá; sha khớp làm lease', async () => {
     const t = await seeded();
-    const row = createProjectStore(env.db).getActive(t.project.id);
-    if (!row) throw new Error('không có project');
-    const out = await deleteRemoteBranches(env.services, t.port, row, {
+    const out = await env.call('project.deleteRemoteBranches', {
       projectId: t.project.id,
-      branches: ['aidev/dev/1-merged', 'aidev/dev/2-closed'],
+      branches: ['aidev/dev/1-merged', 'aidev/dev/2-closed', 'aidev/dev/3-none-old'],
       expectedShas: { 'aidev/dev/1-merged': SHA2, 'aidev/dev/2-closed': SHA1 },
     });
-    expect(out).toEqual({ deleted: ['aidev/dev/2-closed'], failed: [{ branch: 'aidev/dev/1-merged', error: 'branch_moved' }] });
-    expect(t.state.deleteReqs).toEqual([{ branches: ['aidev/dev/2-closed'], expectedShas: { 'aidev/dev/2-closed': SHA1 } }]);
+    expect(out).toEqual({ deleted: ['aidev/dev/2-closed', 'aidev/dev/3-none-old'], failed: [{ branch: 'aidev/dev/1-merged', error: 'branch_moved' }] });
+    expect(t.state.deleteReqs).toEqual([
+      { branches: ['aidev/dev/2-closed', 'aidev/dev/3-none-old'], expectedShas: { 'aidev/dev/2-closed': SHA1, 'aidev/dev/3-none-old': SHA1 } },
+    ]);
+  });
+
+  it('AC-10-19: qua router, olderThanDays của request xoá áp R9; expectedShas có khoá ngoài branches → invalid_input', async () => {
+    const t = await seeded();
+    // Mặc định 30 ngày: session kết thúc 5 ngày trước → too_recent; olderThanDays 3 → được xoá.
+    const def = await env.call('project.deleteRemoteBranches', { projectId: t.project.id, branches: ['aidev/dev/4-none-new'] });
+    expect(def).toEqual({ deleted: [], failed: [{ branch: 'aidev/dev/4-none-new', error: 'too_recent' }] });
+    const n3 = await env.call('project.deleteRemoteBranches', { projectId: t.project.id, branches: ['aidev/dev/4-none-new'], olderThanDays: 3 });
+    expect(n3).toEqual({ deleted: ['aidev/dev/4-none-new'], failed: [] });
+    // olderThanDays 60 > 40 ngày → branch không PR của session 3 bị chặn.
+    const n60 = await env.call('project.deleteRemoteBranches', { projectId: t.project.id, branches: ['aidev/dev/3-none-old'], olderThanDays: 60 });
+    expect(n60.failed).toEqual([{ branch: 'aidev/dev/3-none-old', error: 'too_recent' }]);
+    const before = t.state.deleteReqs.length;
+    const bad = await env.callError('project.deleteRemoteBranches', {
+      projectId: t.project.id, branches: ['aidev/dev/1-merged'], expectedShas: { 'aidev/dev/2-closed': SHA1 },
+    });
+    expect(bad.code).toBe('invalid_input');
+    expect(t.state.deleteReqs.length).toBe(before);
   });
 });
