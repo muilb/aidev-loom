@@ -6,7 +6,7 @@
 // Schema của `gitDir` và ảnh chụp ở `git-config-snapshot.ts` (tách để `workspace.ts` dùng không tạo vòng import).
 // Chỉ type; cài đặt ở `adapters/git`, lõi gọi theo vòng đời workspace (T-10-08).
 import type { AbortSignalLike } from './common.ts';
-import type { GitConfigSnapshot } from './git-config-snapshot.ts';
+import type { GitConfigEnforceResult, GitConfigSnapshot } from './git-config-snapshot.ts';
 import type { PushCheckedRequest, WorktreeAddRequest } from './process.ts';
 import type { GitWorkspacePort } from './workspace.ts';
 
@@ -27,13 +27,14 @@ type Req<K extends keyof GitWorkspacePort> = GitWorkspacePort[K] extends (req: i
  * `gitDir` đã ghim, và có hai thao tác chặn cấu hình. `headSha(worktree)` thừa kế từ S6 không ghim, lõi dùng `readHead`.
  *
  * Thứ tự lõi gọi cho một session: `addWorktree` → (submodule) → lưu `gitDir` vào workspace_json → với mỗi bước agent:
- * `captureConfig` ngay trước bước, lưu ảnh chụp → bước chạy → cây process của agent đã dừng → `enforceConfig` → các
- * lệnh git khác (`cleanTree`, `commit`…). Chụp lại trước mỗi bước để thay đổi do dev làm giữa các bước (vd
- * `gh auth setup-git` ghi config toàn cục) không bị coi là của agent. Nhiều session cùng repo dùng chung config repo
+ * `captureConfig` ngay trước bước, lưu ảnh chụp → bước chạy → cây process của agent đã dừng → `enforceConfig` (có thay
+ * đổi → bước fail, kết quả vào output của step run) → các lệnh git khác (`cleanTree`, `commit`…). Chụp lại trước mỗi
+ * bước để thay đổi do dev làm giữa các bước (vd `gh auth setup-git` ghi config toàn cục) không bị coi là của agent. Nhiều session cùng repo dùng chung config repo
  * và config toàn cục: cách lõi phối hợp (ảnh chụp theo repo, báo cho session nào) do T-10-08 quyết.
  *
  * Phạm vi: file `scope: 'repo'` đổi → khôi phục được phần nguyên văn rồi dừng bước; file `scope: 'global'` đổi → chỉ dừng
- * bước và báo khoá nào đổi, không khôi phục (có thể là dev sửa). Lõi cho dev xem rồi chọn chạy tiếp (chụp lại) hay huỷ.
+ * bước và báo khoá nào đổi (`GitConfigEnforceResult`), không khôi phục (có thể là dev sửa). Lõi cho dev xem rồi chọn
+ * chạy tiếp (chụp lại) hay huỷ.
  */
 export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   /** Như S6, kèm `gitDir`: entry trong `<common>/worktrees/` có `gitdir` trỏ ngược đúng `<path>/.git`. */
@@ -64,10 +65,10 @@ export interface PinnedGitWorkspacePort extends GitWorkspacePort {
   /** Chụp khoá cấu hình nguy hiểm ngay trước mỗi bước agent; giá trị dễ chứa bí mật chỉ lưu băm. */
   captureConfig(req: PinnedWorktree & { signal?: AbortSignalLike }): Promise<GitConfigSnapshot>;
   /**
-   * Kiểm `commondir` của `gitDir` (sai → ghi lại đúng rồi ném), rồi so với ảnh chụp. Có khoá bị thêm / đổi / xoá → ném
-   * lỗi `git_config_changed` (bước dừng). Trước khi ném, chỉ với file `scope: 'repo'`: gỡ khoá agent thêm, đặt lại giá
-   * trị nguyên văn của khoá thường. Không khôi phục: khoá chỉ có băm bị đổi hay xoá, file có lúc chụp mà nay git không
-   * đọc được, mọi file `scope: 'global'`; thông báo nói rõ để dev tự xem.
+   * Kiểm `commondir` của `gitDir` (sai → ghi lại đúng), rồi so với ảnh chụp. Trả mọi thay đổi (`changes` rỗng = không
+   * đổi); không ném vì có thay đổi. Trước khi trả, chỉ với file `scope: 'repo'`: gỡ khoá agent thêm, đặt lại giá trị
+   * nguyên văn của khoá thường, đánh `restored: true`. Không khôi phục: khoá chỉ có băm bị đổi hay xoá, file có lúc chụp
+   * mà nay git không đọc được, mọi file `scope: 'global'`. Lỗi khác (git không chạy được) vẫn ném.
    */
-  enforceConfig(req: PinnedWorktree & { snapshot: GitConfigSnapshot; signal?: AbortSignalLike }): Promise<void>;
+  enforceConfig(req: PinnedWorktree & { snapshot: GitConfigSnapshot; signal?: AbortSignalLike }): Promise<GitConfigEnforceResult>;
 }
