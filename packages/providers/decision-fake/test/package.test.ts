@@ -75,14 +75,16 @@ describe('@aidev/decision-fake', () => {
   it('NFR-11 timeout mặc định 15 s, gồm thử lại', async () => {
     vi.useFakeTimers();
     const p = createFakeDecisionProvider({ script: [{ error: 'overloaded', status: 503, delayMs: 10_000 }, { hang: true }] });
-    const settled = p.ask(CONTRACT_REQUEST, sig()).then(
-      () => 'ok',
-      (e: { code?: string }) => e.code,
+    let result: string | undefined;
+    void p.ask(CONTRACT_REQUEST, sig()).then(
+      () => (result = 'ok'),
+      (e: { code?: string }) => (result = e.code),
     );
     await vi.advanceTimersByTimeAsync(TOTAL_TIMEOUT_MS - 100);
     expect(p.calls).toBe(2);
+    expect(result).toBeUndefined();
     await vi.advanceTimersByTimeAsync(200);
-    expect(await settled).toBe('timeout');
+    expect(result).toBe('timeout');
   });
 });
 
