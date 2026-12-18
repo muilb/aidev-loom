@@ -53,6 +53,30 @@ function defHash(req: CheckRunRequest): string {
   return createHash('sha256').update(JSON.stringify([name, run, setup ?? null, timeoutSec, retryOnFlaky, [...req.cacheDirs], shared])).digest('hex');
 }
 
+/** `workspace_json` đọc được → thông tin worktree; không có / hỏng → null (không chạy check). */
+function sessionWs(row: { projectId: string | null; ws: string | null } | undefined): SessionWs {
+  if (!row?.ws) return { projectId: row?.projectId ?? null, info: null };
+  try {
+    return { projectId: row.projectId, info: WorkspaceInfoSchema.parse(JSON.parse(row.ws)) };
+  } catch {
+    return { projectId: row.projectId, info: null };
+  }
+}
+
+/** `checks.yaml` ở commit cấu hình `baseSha` (02 §3.9) → định nghĩa của các tên trong `with.checks`, đúng thứ tự. */
+async function prepareChecks(config: ChecksWiringDeps['config'], root: string, baseSha: string, names: readonly string[]): Promise<CheckPrepared> {
+  const read = parseChecks(await config.readDoc(root, baseSha, CHECKS_YAML));
+  if (!read.file) return { ok: false, message: `${CHECKS_YAML} ở commit cấu hình ${baseSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
+  const all = new Map(checkDefs(read.file).map((def) => [def.name, def]));
+  const defs = [];
+  for (const n of names) {
+    const def = all.get(n);
+    if (!def) return { ok: false, message: `check_unknown: ${n}` };
+    defs.push(def);
+  }
+  return { ok: true, defs, cacheDirs: read.file.cache_dirs, sharedCache: read.file.shared_cache };
+}
+
 export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
   const store = createProjectStore(d.services.db as Parameters<typeof createProjectStore>[0]);
   const projectPath = d.projectPath ?? ((id: string) => store.getActive(id)?.path);
@@ -75,17 +99,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
   /** `project \0 HEAD \0 hash định nghĩa` → kết quả pass + hash lockfile lúc đó (R5). */
   const cache = new Map<string, { lock: string; result: CheckRunResult }>();
 
-  const readSession = (sessionId: string): SessionWs => {
-    const row = sessionRow(sessionId);
-    if (!row) return { projectId: null, info: null };
-    let info: WorkspaceInfo | null = null;
-    try {
-      info = row.ws === null ? null : WorkspaceInfoSchema.parse(JSON.parse(row.ws));
-    } catch {
-      info = null;
-    }
-    return { projectId: row.projectId, info };
-  };
+  const readSession = (sessionId: string): SessionWs => sessionWs(sessionRow(sessionId));
 
   async function run(info: WorkspaceInfo | null, runner: ChecksRunner, req: CheckRunRequest, signal?: AbortSignal): Promise<CheckRunResult> {
     if (!info) throw new Error('ctx.checks: session không có worktree');
@@ -115,17 +129,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     const s = readSession(sessionId);
     if (!s.info || s.projectId === null) return { ok: false, message: 'Session không có worktree' };
     const root = projectPath(s.projectId);
-    if (root === undefined) return { ok: false, message: 'Không có project của session' };
-    const read = parseChecks(await d.config.readDoc(root, s.info.baseSha, CHECKS_YAML));
-    if (!read.file) return { ok: false, message: `${CHECKS_YAML} ở commit cấu hình ${s.info.baseSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
-    const all = new Map(checkDefs(read.file).map((def) => [def.name, def]));
-    const defs = [];
-    for (const n of names) {
-      const def = all.get(n);
-      if (!def) return { ok: false, message: `check_unknown: ${n}` };
-      defs.push(def);
-    }
-    return { ok: true, defs, cacheDirs: read.file.cache_dirs, sharedCache: read.file.shared_cache };
+    return root === undefined ? { ok: false, message: 'Không có project của session' } : prepareChecks(d.config, root, s.info.baseSha, names);
   }
 
   return {
