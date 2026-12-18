@@ -62,22 +62,22 @@ describe('service-agents — resolveAgent tầng project (T-12-20, 02 §7.2)', (
   });
 
   it('vai trò tuỳ chỉnh có chain riêng dùng chain đó; năng lực theo base (Codex bị loại với base implementer)', async () => {
-    setup();
+    const { registry } = setup();
     // role.save lọc Codex khỏi chuỗi base implementer; step.with.agent vẫn có thể đưa Codex vào → resolve loại theo base.
     await env.call('role.save', { ...TESTER, chain: [SONNET] });
     expect(byRole(await resolveAll(), 'tester')).toMatchObject({ selected: { provider: 'claude', model: 'claude-sonnet-x' }, remaining: [] });
     const settings = await env.call('settings.get', {});
-    const r = await resolveRole('tester', { registry: env.services.providers as never, settings, chain: [CODEX, OPUS] });
+    const r = await resolveRole('tester', { registry, settings, chain: [CODEX, OPUS] });
     expect(r?.resolution).toMatchObject({ base: 'implementer', skipped: [{ ref: CODEX, reason: 'role_not_supported' }], selected: { model: 'claude-opus-x' } });
   });
 
   it('diversity / onUnavailable của vai trò tuỳ chỉnh lấy theo base khi không tự khai; tự khai thì thắng', async () => {
-    setup();
+    const { registry } = setup();
     await unrestricted();
     await env.call('settings.update', { agents: { roles: { reviewer: { chain: [SONNET, CODEX], diversity: 'provider', onUnavailable: 'next' } } } });
     await env.call('role.save', { id: 'sec', base: 'reviewer', label: 'Bảo mật', chain: [SONNET, CODEX] });
     const settings = await env.call('settings.get', {});
-    const ctx = { registry: env.services.providers as never, settings, implementers: [{ provider: 'claude', model: 'claude-opus-x', family: 'claude-opus' }] };
+    const ctx = { registry, settings, implementers: [{ provider: 'claude', model: 'claude-opus-x', family: 'claude-opus' }] };
     const sec = await resolveRole('sec', ctx);
     // diversity `provider` của base: sonnet cùng provider claude với implementer → bỏ.
     expect(sec?.resolution).toMatchObject({ base: 'reviewer', skipped: [{ ref: SONNET, reason: 'diversity' }], selected: { provider: 'codex' } });

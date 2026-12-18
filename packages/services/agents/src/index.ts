@@ -11,10 +11,10 @@ import { testModel } from './test-model.ts';
 export type { AgentServices } from './providers.ts';
 export {
   DEFAULT_ROLE_ASSIGNMENTS, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleDefinition,
-  type ResolveContext, type ResolveResult, type ResolvedAgent,
+  type ProjectAgentLayer, type ResolveContext, type ResolveResult, type ResolvedAgent,
 } from './resolve.ts';
 // Tầng project của resolve (T-12-20).
-export { loadProjectLayer, type ProjectAgentConfig, type ProjectAgentLayer } from './project.ts';
+export { loadProjectLayer, type ProjectAgentConfig } from './project.ts';
 
 // Vai trò tuỳ chỉnh (F12 R6c; T-12-19).
 export { appCustomRoles, checkProjectRoles, listRoles, removeRole, saveRole, withProjectRoleCheck, type ProjectRolesRead, type RolesPorts } from './roles.ts';

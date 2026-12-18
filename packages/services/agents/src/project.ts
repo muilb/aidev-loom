@@ -1,6 +1,7 @@
 // Tầng project của `resolveAgent` (F12 R6b, R6c, R2c; 02 §7.2; T-12-20). Cấu hình project đến qua port
 // `ProjectAgentConfig` do engine-host nối (service-agents không import service-project / service-config, ADR-013 §3).
-import type { AppSettings, RoleAssignment, RoleDefinition } from '@aidev/contracts';
+import type { AppSettings, RoleAssignment } from '@aidev/contracts';
+import type { ProjectAgentLayer } from './resolve.ts';
 import { checkProjectRoles, type ProjectRolesRead } from './roles.ts';
 
 /**
@@ -14,14 +15,6 @@ export interface ProjectAgentConfig {
   projectRoles(projectId: string): Promise<ProjectRolesRead | null>;
   /** `restrict.providers` của ràng buộc nhóm đã áp (T-12-16); `null` = không ràng buộc. */
   restrictProviders(projectId: string): Promise<readonly string[] | null>;
-}
-
-/** Cấu hình project đã đọc cho một lần resolve. */
-export interface ProjectAgentLayer {
-  overrides: Partial<Record<string, RoleAssignment>>;
-  /** Vai trò của project đã đối chiếu với cấp app (mục đổi `base` đã bị bỏ, AC-12-21). */
-  roles: readonly RoleDefinition[];
-  restrictProviders: readonly string[] | null;
 }
 
 /** Đọc tầng project một lần (cho mọi vai trò của `agents.resolve` / `session.create`). */

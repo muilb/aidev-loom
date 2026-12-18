@@ -7,7 +7,14 @@ import {
   type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
 import type { CapabilityRejection, ProviderRegistry } from '@aidev/kernel';
-import type { ProjectAgentLayer } from './project.ts';
+
+/** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
+export interface ProjectAgentLayer {
+  overrides: Partial<Record<string, RoleAssignment>>;
+  /** Vai trò của project đã đối chiếu với cấp app (mục đổi `base` đã bị bỏ, AC-12-21). */
+  roles: readonly RoleDefinition[];
+  restrictProviders: readonly string[] | null;
+}
 
 /** Chuỗi mặc định built-in (01 §3.3) — nay ở contracts để UI / engine dùng chung (`settings.get` `agentDefaults`). */
 export { DEFAULT_ROLE_ASSIGNMENTS };
