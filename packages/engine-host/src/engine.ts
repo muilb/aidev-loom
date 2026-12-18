@@ -15,6 +15,7 @@ import {
 import { registerAgentsHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
+import { registerMemoryHandlers } from '@aidev/service-memory';
 import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
 import { createReviewPort, registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
@@ -78,6 +79,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     const jobs = registerAuditHandlers(r, onError ? { onError } : {});
     deps.onClose?.(() => jobs.close());
   };
+  // F15 (T-15-02): khung rỗng; cổng MemoryTreeReader / DB nối ở T-15-03 trở đi.
+  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, onError ? { onError } : {});
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       ...(workflows ? { source: workflows } : {}),
@@ -89,6 +92,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, registerAgentsHandlers, diag,
     tree, catalog, registerReviewHandlers,
+    memory,
     audit,
   ];
 }
