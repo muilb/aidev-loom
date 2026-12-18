@@ -9,7 +9,8 @@ import type { KernelServices } from '../services.ts';
 import type { SessionRow } from '../session/repo.ts';
 import type { SessionWorktreePort } from '../session/runtime.ts';
 import type { PinnedWorktree, SessionGitPort } from './git-port.ts';
-import { agentTrailers, latestCheckedSha, prBody, readProvenance } from './git-provenance.ts';
+import { agentTrailers, prBody, readProvenance } from './git-provenance.ts';
+import { policyCheckedSha } from './policy-gate.ts';
 import type { Snapshot } from './snapshot.ts';
 
 /** Lỗi của gateway trước khi gọi adapter; `code` theo nhóm lý do của bước (`config_error` / `workspace_error`). */
@@ -64,8 +65,9 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
 
     async pushAndPr() {
       const at = pinned();
-      const checkedSha = latestCheckedSha(services.db, row.id, d.stepRunId);
-      if (checkedSha === null) throw new GitGatewayError('workspace_error', 'checked_sha_missing', 'Chưa có commit đã qua kiểm tra (checkedSha) trước bước PR');
+      // INV-08: chỉ nhận `checkedSha` từ bước `policy` passed / override đứng ngay trước (T-08-08).
+      const checkedSha = policyCheckedSha(services.db, d.snap.workflow.steps, row.id, d.stepRunId);
+      if (checkedSha === null) throw new GitGatewayError('workspace_error', 'checked_sha_missing', 'Bước policy ngay trước PR chưa pass / chưa được override (INV-08)');
       // INV-06: chỉ push đúng commit đã kiểm; HEAD đổi sau bước kiểm → không push (adapter kiểm lại lúc push).
       const now = await head();
       if (now !== checkedSha) throw new GitGatewayError('workspace_error', 'head_mismatch', `HEAD ${now} khác checkedSha ${checkedSha} (INV-06), không push`);

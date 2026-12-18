@@ -198,7 +198,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const projectGate = config ? createProjectGate(services, { config, appVersion, workspace }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
-    const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees }) : undefined;
+    const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
