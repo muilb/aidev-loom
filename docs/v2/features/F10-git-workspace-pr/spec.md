@@ -1,5 +1,5 @@
 # F10 — Workspace git, commit, PR
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006; §6 thêm `sessions.workspace_pin_json` (base chốt lúc tạo session, R1), `workspace_json` chỉ ghi khi worktree đã tạo (T-10-08), Owner chốt 2026-12-18, duyệt khi merge PR #275)   Phase: 2   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §14.1, 01 §6.2 (L4), spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006; §6 thêm `sessions.workspace_pin_json` (base chốt lúc tạo session, R1), `workspace_json` chỉ ghi khi worktree đã tạo (T-10-08), Owner chốt 2026-12-18, duyệt khi merge PR #275; R2b (chặn agent đổi cấu hình git dùng chung, trần 512 khoá fail-closed, `step_runs.output_json.gitConfig`), R1 nhận lại worktree đã tạo khi engine dừng trước khi ghi `workspace_json`, §6 `workspace_json.gitConfig`, Owner chốt 2026-12-18 (review #245))   Phase: 2   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §14.1, 01 §6.2 (L4), spike S6
 
 ## 1. Mục tiêu
 Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push đúng commit đã kiểm, không chạy hook do agent cài; tạo PR.
@@ -15,7 +15,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - Là người dùng, tôi muốn fork một session đã xong để thử hướng khác từ commit cuối.
 
 ## 4. Hành vi
-- R1. **Tạo worktree**: lúc tạo session, fetch (gộp 60 s, R1c) và chốt `baseSha`, `baseBranch`, `baseRef`, `fetchedAt`, cùng lúc băm snapshot (02 §3.9, §3.10); khi session chuyển `running` lần đầu, tạo worktree `<AIDEV_HOME>/worktrees/<sessionId>` từ đúng `baseSha` đã chốt, branch `aidev/<user>/<seq>-<slug>`.
+- R1. **Tạo worktree**: lúc tạo session, fetch (gộp 60 s, R1c) và chốt `baseSha`, `baseBranch`, `baseRef`, `fetchedAt`, cùng lúc băm snapshot (02 §3.9, §3.10); khi session chuyển `running` lần đầu, tạo worktree `<AIDEV_HOME>/worktrees/<sessionId>` từ đúng `baseSha` đã chốt, branch `aidev/<user>/<seq>-<slug>`. Engine dừng sau khi tạo worktree mà trước khi ghi `workspace_json` → lần chạy lại nhận lại worktree đã có khi khớp hết (worktree đã đăng ký của repo, branch của session, HEAD đúng `baseSha` đã chốt, cây sạch, submodule đủ); không khớp → `workspace_error` nêu lý do, không tạo trùng.
   - **Base**: mặc định `origin/<baseBranch>` ngay sau khi fetch (R1c), **không** lấy HEAD local — `main` local của dev thường cũ hơn của nhóm. `baseBranch` lấy từ tham số `base` của session, không có thì từ branch base mặc định của project (F12 R3).
   - Dev chọn "base local" trong hộp thoại Session mới (F02 R7) hoặc repo không có remote → HEAD của branch base local.
   - Commit base cũng là **commit cấu hình** của session (02 §3.9).
@@ -33,6 +33,12 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Có `.gitmodules` → `git submodule update --init --recursive` khi chuẩn bị worktree (trong khoá repo, có timeout). Agent đổi con trỏ submodule → vi phạm policy (02 §8).
 - R1b. **Nhiều session trên một repo**: mọi lệnh git ghi vào phần dùng chung của repo đi qua khoá repo của engine, chạy với `gc.auto=0`; gặp `.lock` của process ngoài → thử lại rồi `failed: workspace_error`, không tự xoá (02 §14.1, INV-19).
 - R2. Mọi lệnh git của engine chạy với `-c core.hooksPath=<thư mục rỗng của app>` (cùng `gc.auto=0`, `maintenance.auto=false`; ADR-006): hook của repo / do agent cài không chạy trong các lệnh git của engine. **Không** ghi vào config của worktree, vì config theo worktree buộc bật `extensions.worktreeConfig` trong config chung của repo *(spike S6)*.
+- R2b. **Agent đổi cấu hình git dùng chung** (contracts `workspace-pin.ts`, review #225, #234, #245): agent có shell chạy được `git config` trong worktree, git ghi vào `.git/config` dùng chung với checkout của dev hay config toàn cục (filter, `core.hooksPath`, `sshCommand`, remote url…). Mỗi lượt agent của session có worktree được bọc:
+  - Ngay trước lượt: chụp khoá cấu hình nguy hiểm của mọi file cấu hình áp cho worktree (repo chung, gitdir worktree, submodule, toàn cục, file include), lưu ở `workspace_json.gitConfig`. Giá trị dễ chứa bí mật (remote url, `credential.*`, `http.extraHeader`…) chỉ lưu băm.
+  - Lượt xong (process agent đã dừng), trước mọi lệnh git khác của engine: so với ảnh chụp. Config của repo: gỡ khoá agent thêm, đặt lại giá trị nguyên văn của khoá thường (`restored: true`); khoá chỉ lưu băm bị đổi / xoá, file mất hay ghi hỏng, mọi thay đổi ở config toàn cục → không khôi phục (`restored: false`), dev tự xem.
+  - Có thay đổi → bước `failed: workspace_error` (lý do `git_config_changed`), session `failed` resumable; kết quả so lưu ở `step_runs.output_json.gitConfig` (`GitConfigEnforceResult`: file, phạm vi, loại, khoá, giá trị mới chỉ với khoá không bí mật, `restored`; hơn 512 thay đổi → `truncated`). Chạy tiếp = chụp lại trước lượt sau.
+  - Không chụp / so được (git lỗi, `commondir` sai, file cấu hình có hơn 512 khoá nguy hiểm hay vượt trần khác của ảnh chụp) → không chạy lượt agent, bước `failed: workspace_error` (lý do `git_config_unchecked`, thông báo nêu file và trần), không cắt bớt ảnh chụp (fail-closed).
+  - Engine dừng giữa lượt agent (ảnh chụp còn trong `workspace_json`) → lần chạy sau so ảnh chụp đó trước khi bước chạy.
 - R3. Mọi lệnh git: `execFile` (không shell), env sạch (bỏ `GIT_*` chuyển hướng), không tương tác, timeout, đường dẫn executable `git` đã resolve tuyệt đối (không lấy từ cwd).
 - R4. **`git.commit`**: `git add -A` + commit (`--no-verify`, không gpg trừ khi project bật), message theo template.
   - **Danh tính**: luôn là `user.name` / `user.email` của dev (cấu hình của repo, rồi global). Thiếu → lỗi cấu hình khi tạo session (F12 R1 kiểm trước), **không** có danh tính dự phòng kiểu `aidev@localhost`.
@@ -61,7 +67,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 
 ## 6. Dữ liệu và API
 - `sessions` thêm `workspace_pin_json = {user, baseSha, baseBranch, baseRef, fetchedAt?, fetchStale?, lfs, submodules, sparse?, projectBase}` (`WorkspacePinSchema`): phần chốt lúc tạo session (R1: base sau fetch, namespace, `git lfs`), ghi cùng transaction tạo session; khi session `running` lần đầu, worktree tạo từ đúng `baseSha` này.
-- `sessions` thêm `workspace_json = {path, branch, baseSha, baseBranch, baseRef: 'origin/<b>' | '<b>', fetchedAt?, teamConfigSha?, sparse?, lfs, submodules}`, chỉ ghi khi worktree đã tạo (có `workspace_json` nghĩa là có worktree); `step_runs.output_json` của `git.pr` = `{kind: pr|compare|local, url?, pushedSha, baseStatus?}`.
+- `sessions` thêm `workspace_json = {path, branch, baseSha, baseBranch, baseRef: 'origin/<b>' | '<b>', fetchedAt?, teamConfigSha?, sparse?, lfs, submodules}`, chỉ ghi khi worktree đã tạo (có `workspace_json` nghĩa là có worktree); `step_runs.output_json` của `git.pr` = `{kind: pr|compare|local, url?, pushedSha, baseStatus?}`. `workspace_json.gitConfig` = ảnh chụp cấu hình git của lượt agent đang chạy (R2b, chỉ lưu cục bộ). Bước dừng vì cấu hình git: `step_runs.output_json.gitConfig` = `GitConfigEnforceResult` (khi so được) và `gitConfigError = {cause: git_config_changed|git_config_unchecked, message}` (R2b).
 - Interface `Workspace` trong `kernel`; cài đặt ở `adapters/git`.
 
 ## 7. Tiêu chí chấp nhận

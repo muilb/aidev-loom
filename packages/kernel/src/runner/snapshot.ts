@@ -132,7 +132,7 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   const guards = sources?.guards ? GuardDefSchema.array().max(SNAPSHOT_GUARDS_MAX).parse(await sources.guards(scope)) : null;
   const roles = sources?.customRoles ? RoleDefinitionSchema.array().parse(await sources.customRoles(scope, roleIds)) : [];
   const pid = scope.projectId;
-  const team = pid !== null && sources?.team ? TeamConstraintsSchema.parse(await sources.team.constraints(pid)) : null;
+  const team = pid !== null && sources?.team ? TeamConstraintsSchema.parse(await sources.team.constraints(pid, scope.configAt)) : null;
   const trusted = pid !== null && sources?.trustedCommands ? TrustCommandSchema.array().max(500).parse(await sources.trustedCommands(pid)) : null;
   const filled = await fillSlots(input.slots ?? [], scope);
   const inColumn = (col: 'workflow' | 'policy') =>

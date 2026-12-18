@@ -1,8 +1,12 @@
 // Chặn agent đổi cấu hình git làm lệnh git của engine chạy chương trình (review #225, trước khi gộp int/p2-2a).
 import fs from 'node:fs';
 import path from 'node:path';
+import { GitConfigEnforceResultSchema } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { GitConfigChangedError, isRiskyConfigKey, isSecretConfigKey, safetyConfig, type EnforceGitConfigRequest, type GitConfigSnapshot } from '../src/index.ts';
+import {
+  GitConfigChangedError, GitConfigLimitError, describeGitConfigChanges, isRiskyConfigKey, isSecretConfigKey, safetyConfig, type EnforceGitConfigRequest,
+  type GitConfigEnforceResult, type GitConfigSnapshot,
+} from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
@@ -38,11 +42,25 @@ async function agentPlantsFilter(wt: string): Promise<string> {
   return m.marker;
 }
 
-async function enforceError(req: EnforceGitConfigRequest): Promise<GitConfigChangedError> {
-  const err = await ws.enforceConfig(req).catch((e: unknown) => e);
-  expect(err).toBeInstanceOf(GitConfigChangedError);
-  return err as GitConfigChangedError;
+/** Kết quả so có thay đổi (contracts `GitConfigEnforceResult`), kèm cờ "đã khôi phục hết" và mô tả cho dev. */
+interface Changed extends GitConfigEnforceResult {
+  restored: boolean;
+  message: string;
 }
+
+async function enforceError(req: EnforceGitConfigRequest): Promise<Changed> {
+  const r = await ws.enforceConfig(req);
+  expect(r.changes.length).toBeGreaterThan(0);
+  return { ...r, restored: r.changes.every((c) => c.restored), message: describeGitConfigChanges(r) };
+}
+
+/** Không còn gì khác ảnh chụp. */
+async function unchanged(req: EnforceGitConfigRequest): Promise<void> {
+  expect(await ws.enforceConfig(req)).toEqual({ changes: [] });
+}
+
+/** Thay đổi gồm `file`, `scope`, `key` (các trường khác tuỳ ca). */
+const change = (file: string, scope: 'repo' | 'global', key: string) => expect.objectContaining({ file, scope, key });
 
 /** Đường dẫn như git trả (`TEMP` trên Windows có thể là tên ngắn `RUNNER~1`). */
 const real = (p: string): string => path.normalize(fs.realpathSync.native(p));
@@ -62,13 +80,12 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const { wt, req, common } = await session();
     const file = await agentPlantsFilter(wt);
     const err = await enforceError(req);
-    expect(err.code).toBe('git_config_changed');
     expect(err.restored).toBe(true);
-    expect(err.changes).toContainEqual({ file: real(common), scope: 'repo', key: 'filter.x.clean' });
+    expect(err.changes).toContainEqual(change(real(common), 'repo', 'filter.x.clean'));
     expect(has(common, 'filter "x"')).toBe(false);
     await git.run(wt, ['add', '-A']);
     expect(fs.existsSync(file)).toBe(false);
-    await ws.enforceConfig(req);
+    await unchanged(req);
   });
 
   it('agent đặt alias (`apply --unsafe-paths`, `!` lệnh shell) trong config dùng chung → dừng bước, gỡ alias', async () => {
@@ -76,13 +93,12 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     await git.run(wt, ['config', 'alias.ap', 'apply --unsafe-paths']);
     await git.run(wt, ['config', 'alias.st2', '!echo agent']);
     const err = await enforceError(req);
-    expect(err.code).toBe('git_config_changed');
     expect(err.restored).toBe(true);
-    expect(err.changes).toContainEqual({ file: real(common), scope: 'repo', key: 'alias.ap' });
-    expect(err.changes).toContainEqual({ file: real(common), scope: 'repo', key: 'alias.st2' });
+    expect(err.changes).toContainEqual(change(real(common), 'repo', 'alias.ap'));
+    expect(err.changes).toContainEqual(change(real(common), 'repo', 'alias.st2'));
     expect(has(common, 'unsafe-paths')).toBe(false);
     expect((await git.run(wt, ['config', '--get-regexp', '^alias\\.'], { okCodes: [0, 1] })).exitCode).toBe(1);
-    await ws.enforceConfig(req);
+    await unchanged(req);
   });
 
   it('khoá thường dev đã có (core.pager) bị agent đổi → đưa về đúng giá trị cũ', async () => {
@@ -143,7 +159,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     await git.run(wt, ['config', 'user.name', 'Agent']);
     await git.run(wt, ['config', 'branch.main.description', 'ghi chú']);
     write(wt, { 'b.ts': 'b\n' });
-    await ws.enforceConfig(req);
+    await unchanged(req);
   });
 
   it('config toàn cục và file nó include: bị đổi → dừng bước nhưng không khôi phục (có thể là dev sửa)', async () => {
@@ -171,7 +187,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const { wt, gitDir } = await session({ globalFiles: [global] });
     await git.run(dir, ['config', '--file', global, 'credential.helper', 'store']);
     const snap = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: [global] });
-    await ws.enforceConfig({ snapshot: snap, gitDir });
+    await unchanged({ snapshot: snap, gitDir });
   });
 
   it('config của submodule đã khởi tạo, và file config mới dưới modules/ của gitdir', async () => {
@@ -199,7 +215,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const bad = '[core\n\tfsmonitor = x\n';
     fs.writeFileSync(common, bad);
     const err = await enforceError(req);
-    expect(err.changes).toEqual([{ file: real(common), scope: 'repo', key: '' }]);
+    expect(err.changes).toEqual([{ file: real(common), scope: 'repo', kind: 'file', key: '', restored: false }]);
     expect(err.restored).toBe(false);
     expect(fs.readFileSync(common, 'utf8')).toBe(bad);
   });
@@ -215,11 +231,11 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     fs.writeFileSync(cd, `${copy}\n`);
     await expect(ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] })).rejects.toBeInstanceOf(GitConfigChangedError);
     const err = await enforceError(req);
-    expect(err.changes).toContainEqual({ file: cd, scope: 'repo', key: 'commondir' });
+    expect(err.changes).toContainEqual(change(cd, 'repo', 'commondir'));
     expect(err.restored).toBe(true);
     expect(fs.readFileSync(cd, 'utf8')).toBe('../..\n');
     expect(real(path.resolve(gitDir, '../..'))).toBe(real(path.join(repo, '.git')));
-    await ws.enforceConfig(req);
+    await unchanged(req);
   });
 
   it('pushChecked chỉ đẩy branch của session: agent đặt push.recurseSubmodules=on-demand không đẩy submodule lên repo khác', async () => {
@@ -271,5 +287,54 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     const last = (k: string): string | undefined => args.filter((a) => a.startsWith(`${k}=`)).at(-1);
     expect(last('core.fsmonitor')).toBe('core.fsmonitor=false');
     expect(last('core.hooksPath')).toBe('core.hooksPath=C:\\h');
+  });
+});
+
+describe('kết quả có cấu trúc và trần của ảnh chụp (T-10-08, review #245)', { timeout: 60_000 }, () => {
+  it('AC-10-18: enforceConfig trả GitConfigEnforceResult: kind, values chỉ cho khoá không bí mật, restored theo từng thay đổi', async () => {
+    const { wt, req, common } = await session({ before: (r) => git.run(r, ['config', 'credential.helper', 'store']).then(() => undefined) });
+    const m = marker();
+    await git.run(wt, ['config', 'core.hooksPath', '/tmp/agent-hooks']);
+    await git.run(wt, ['config', 'filter.x.clean', m.command]);
+    await git.run(wt, ['config', 'credential.helper', 'agent-helper']);
+    const r = await ws.enforceConfig(req);
+    expect(GitConfigEnforceResultSchema.parse(r)).toEqual(r);
+    const by = (k: string) => r.changes.find((c) => c.key === k);
+    expect(by('core.hookspath')).toEqual({ file: real(common), scope: 'repo', kind: 'added', key: 'core.hookspath', values: ['/tmp/agent-hooks'], restored: true });
+    expect(by('filter.x.clean')).toMatchObject({ kind: 'added', values: [m.command], restored: true });
+    // Khoá bí mật: không có `values`, không khôi phục được giá trị cũ (chỉ lưu băm).
+    expect(by('credential.helper')).toEqual({ file: real(common), scope: 'repo', kind: 'changed', key: 'credential.helper', restored: false });
+    expect(r.truncated).toBeUndefined();
+    expect(has(common, 'agent-hooks')).toBe(false);
+    expect(has(common, 'agent-helper')).toBe(false);
+  });
+
+  it('file cấu hình có hơn 512 khoá nguy hiểm → từ chối chụp (GitConfigLimitError), không cắt bớt; đúng 512 → chụp được', async () => {
+    const { wt, gitDir, common, snap: before } = await session();
+    // Config mới của repo đã có khoá nguy hiểm (`core.bare`): thêm alias cho đủ đúng 512.
+    const had = Object.keys(before.files.find((f) => f.path === real(common))?.entries ?? {}).length;
+    const aliases = (n: number) => Array.from({ length: n }, (_, i) => `\ta${i} = status\n`).join('');
+    const orig = fs.readFileSync(common, 'utf8');
+    fs.writeFileSync(common, `${orig}[alias]\n${aliases(512 - had)}`);
+    const snap = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] });
+    expect(Object.keys(snap.files.find((f) => f.path === real(common))?.entries ?? {})).toHaveLength(512);
+    fs.writeFileSync(common, `${orig}[alias]\n${aliases(513 - had)}`);
+    const err = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GitConfigLimitError);
+    expect(err).toMatchObject({ code: 'workspace_error', reason: 'git_config_too_large', file: real(common) });
+    expect((err as Error).message).toContain('513');
+  });
+
+  it('hơn 512 thay đổi → giữ 512 mục đầu, `truncated: true`', async () => {
+    const dir = tmp('cfg many ');
+    const global = path.join(dir, 'gitconfig');
+    fs.writeFileSync(global, '');
+    const { req } = await session({ globalFiles: [global] });
+    fs.writeFileSync(global, `[alias]\n${Array.from({ length: 600 }, (_, i) => `\tb${i} = log\n`).join('')}`);
+    const r = await ws.enforceConfig(req);
+    expect(r.changes).toHaveLength(512);
+    expect(r.truncated).toBe(true);
+    expect(r.changes.every((c) => c.scope === 'global' && !c.restored)).toBe(true);
+    expect(describeGitConfigChanges(r)).toContain('cắt bớt');
   });
 });

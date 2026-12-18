@@ -15,7 +15,7 @@ import { createPr } from './pr.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { deleteRemoteBranches, listRemoteBranches, removeWorktree } from './cleanup.ts';
-import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigSnapshot } from './config-guard.ts';
+import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigEnforceResult, type GitConfigSnapshot } from './config-guard.ts';
 
 export interface GitWorkspaceOptions {
   git: GitClient;
@@ -56,8 +56,8 @@ export interface GitWorkspace
   commit(req: SessionCommitRequest): Promise<{ sha: string | null }>;
   /** Chụp khoá cấu hình git nguy hiểm ngay trước mỗi bước agent (xem `config-guard.ts`). */
   captureConfig(req: CaptureGitConfigOptions): Promise<GitConfigSnapshot>;
-  /** Sau mỗi bước agent: `commondir` sai hay khoá nguy hiểm bị đổi → khôi phục (config repo) rồi ném `GitConfigChangedError`. */
-  enforceConfig(req: EnforceGitConfigRequest): Promise<void>;
+  /** Sau mỗi bước agent: `commondir` sai hay khoá nguy hiểm bị đổi → khôi phục (config repo), trả từng thay đổi (rỗng = không đổi). */
+  enforceConfig(req: EnforceGitConfigRequest): Promise<GitConfigEnforceResult>;
 }
 
 export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {

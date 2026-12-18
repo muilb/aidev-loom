@@ -1,11 +1,13 @@
 // T-10-08 (F10 R1, §6; 02 §3.9): base chốt lúc tạo session → `workspace_pin_json` cùng transaction; khi `running` lần đầu
 // tạo worktree từ đúng `baseSha` đã chốt → `workspace_json` + event `workspace_created` cùng transaction; `ctx.workspace`.
-import { ApiFailure, WorkflowSchema, type SessionDetail, type Workflow, type WorkspacePin } from '@aidev/contracts';
+import {
+  ApiFailure, WorkflowSchema, type GitConfigEnforceResult, type GitConfigSnapshot, type SessionDetail, type Workflow, type WorkspacePin,
+} from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { StepContext } from '../src/runner/index.ts';
 import type { ProjectGate, ProjectGateRequest, SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
-import { TEST_AGENT_STEP, fail } from './helpers/fake-agent.ts';
+import { TEST_AGENT_STEP, fail, reply } from './helpers/fake-agent.ts';
 import { CHAT_WORKFLOW, PROJECT_ID } from './helpers/runtime-stub.ts';
 
 const BASE = 'b'.repeat(40);
@@ -37,9 +39,24 @@ function gate(pin: WorkspacePin | null = PIN) {
   return { g, calls, reqs };
 }
 
-function worktrees(o: { head?: string; errors?: unknown[] } = {}) {
+const SNAP: GitConfigSnapshot = { worktree: WT_PATH, salt: '0'.repeat(32), files: [], modulesDirs: [] };
+const HOOKS: GitConfigEnforceResult = {
+  changes: [{ file: 'C:/repo/web-shop/.git/config', scope: 'repo', kind: 'added', key: 'core.hookspath', values: ['/tmp/h'], restored: true }],
+};
+
+/** Hành vi chặn cấu hình git của port giả: kết quả `enforceConfig` lần lượt (vắng = không đổi), lỗi `captureConfig` lần lượt. */
+interface GuardScript {
+  enforce?: (GitConfigEnforceResult | Error)[];
+  capture?: (Error | null)[];
+}
+
+function worktrees(o: { head?: string; errors?: unknown[]; guard?: GuardScript } = {}) {
   const created: Parameters<SessionWorktreePort['create']>[0][] = [];
   const pinned: string[] = [];
+  /** Thứ tự gọi chặn cấu hình git: `capture <path> <gitDir>`, `enforce <salt>`. */
+  const guard: string[] = [];
+  const enforce = [...(o.guard?.enforce ?? [])];
+  const capture = [...(o.guard?.capture ?? [])];
   const errors = [...(o.errors ?? [])];
   const port: SessionWorktreePort = {
     async create(req) {
@@ -50,8 +67,18 @@ function worktrees(o: { head?: string; errors?: unknown[] } = {}) {
     },
     readHead: (r) => (pinned.push(`head ${r.path} ${r.gitDir}`), Promise.resolve(OTHER)),
     changedFiles: (r) => (pinned.push(`changed ${r.path} ${r.gitDir} ${r.baseSha}`), Promise.resolve(['src/a.ts'])),
+    captureConfig(r) {
+      guard.push(`capture ${r.path} ${r.gitDir}`);
+      const e = capture.shift();
+      return e ? Promise.reject(e) : Promise.resolve(SNAP);
+    },
+    enforceConfig(r) {
+      guard.push(`enforce ${r.snapshot.salt}`);
+      const next = enforce.shift() ?? { changes: [] };
+      return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+    },
   };
-  return { port, created, pinned };
+  return { port, created, pinned, guard };
 }
 
 let h: ChatHarness | undefined;
@@ -186,5 +213,114 @@ describe('kernel — workspace của session (T-10-08)', () => {
     expect(wt?.created).toHaveLength(1);
     expect(c.committed.filter((e) => e.type === 'workspace_created')).toHaveLength(1);
     expect(seen.map((x) => x.workspace?.path)).toEqual([WT_PATH, WT_PATH]);
+  });
+});
+
+const stepRuns = (c: ChatHarness, id: string) =>
+  c.db.prepare('SELECT state, reason, output_json AS out FROM step_runs WHERE session_id = ? ORDER BY id').all<{ state: string; reason: string | null; out: string | null }>(id);
+const failedDetail = (c: ChatHarness, id: string) =>
+  c.committed.filter((e) => e.sessionId === id && e.type === 'session_state' && (e.payload as { to?: string }).to === 'failed').at(-1)?.payload;
+const wsJson = (c: ChatHarness, id: string) => JSON.parse(cols(c, id)?.ws ?? 'null') as { gitConfig?: unknown } | null;
+
+describe('kernel — chặn agent đổi cấu hình git dùng chung (T-10-08, review #245)', () => {
+  it('AC-10-18 (engine): mỗi lượt agent: chụp ngay trước (ghi workspace_json.gitConfig), so sau khi agent dừng, gỡ ảnh chụp khi không đổi', async () => {
+    const { h: c, wt } = setup({});
+    const during: unknown[] = [];
+    let id = '';
+    c.fake.push(() => {
+      wt?.guard.push('agent');
+      during.push(wsJson(c, id)?.gitConfig);
+      return reply('xong');
+    });
+    const s = await create(c);
+    id = s.id;
+    await c.settle();
+    expect(c.row(s.id).state).toBe('succeeded');
+    expect(wt?.guard).toEqual([`capture ${WT_PATH} ${GIT_DIR}`, 'agent', `enforce ${SNAP.salt}`]);
+    expect(during).toEqual([SNAP]);
+    expect(wsJson(c, s.id)?.gitConfig).toBeUndefined();
+  });
+
+  it('agent đổi core.hooksPath → bước failed workspace_error, output_json.gitConfig = kết quả so; session failed resumable; chạy tiếp = chụp lại', async () => {
+    const wt = worktrees({ guard: { enforce: [HOOKS] } });
+    const { h: c } = setup({ wt });
+    const s = await create(c);
+    await c.settle();
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error', resumable: 1 });
+    const [sr] = stepRuns(c, s.id);
+    expect(sr).toMatchObject({ state: 'failed', reason: 'workspace_error' });
+    const out = JSON.parse(sr?.out ?? '{}') as { gitConfig?: unknown; gitConfigError?: { cause: string; message: string } };
+    expect(out.gitConfig).toEqual(HOOKS);
+    expect(out.gitConfigError?.cause).toBe('git_config_changed');
+    expect(out.gitConfigError?.message).toContain('core.hookspath');
+    expect(failedDetail(c, s.id)).toMatchObject({ reason: 'workspace_error', stepReason: 'workspace_error', cause: 'git_config_changed' });
+    expect(wsJson(c, s.id)?.gitConfig).toBeUndefined();
+    await c.call('session.resume', { sessionId: s.id });
+    await c.settle();
+    expect(c.row(s.id).state).toBe('succeeded');
+    expect(wt.guard.filter((g) => g.startsWith('capture'))).toHaveLength(2);
+  });
+
+  it('chụp không được (vd hơn 512 khoá nguy hiểm, fail-closed) → agent không chạy, bước failed workspace_error kèm lý do rõ', async () => {
+    const limit = Object.assign(new Error('Cấu hình git C:/x/config có 513 khoá nguy hiểm, quá trần 512'), { code: 'workspace_error', reason: 'git_config_too_large' });
+    const wt = worktrees({ guard: { capture: [limit] } });
+    const { h: c } = setup({ wt });
+    const s = await create(c);
+    await c.settle();
+    expect(c.fake.inputs).toHaveLength(0);
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error', resumable: 1 });
+    const out = JSON.parse(stepRuns(c, s.id)[0]?.out ?? '{}') as { gitConfig?: unknown; gitConfigError?: { cause: string; message: string } };
+    expect(out.gitConfig).toBeUndefined();
+    expect(out.gitConfigError).toMatchObject({ cause: 'git_config_unchecked' });
+    expect(out.gitConfigError?.message).toContain('513 khoá');
+    expect(wt.guard).toEqual([`capture ${WT_PATH} ${GIT_DIR}`]);
+  });
+
+  it('so lỗi → bước failed, ảnh chụp giữ lại; lần chạy sau so lại ảnh chụp đó trước khi bước chạy (engine dừng giữa lượt agent)', async () => {
+    const wt = worktrees({ guard: { enforce: [new Error('git không chạy được'), HOOKS] } });
+    const { h: c } = setup({ wt });
+    const s = await create(c);
+    await c.settle();
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error' });
+    expect(failedDetail(c, s.id)).toMatchObject({ cause: 'git_config_unchecked' });
+    expect(wsJson(c, s.id)?.gitConfig).toEqual(SNAP);
+    await c.call('session.resume', { sessionId: s.id });
+    await c.settle();
+    // Ảnh chụp còn chờ → so ngay (thấy thay đổi) → bước dừng, agent không chạy lượt mới.
+    expect(c.fake.inputs).toHaveLength(1);
+    expect(wt.guard.slice(-1)).toEqual([`enforce ${SNAP.salt}`]);
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error' });
+    expect(JSON.parse(stepRuns(c, s.id).at(-1)?.out ?? '{}')).toMatchObject({ gitConfig: HOOKS });
+    expect(wsJson(c, s.id)?.gitConfig).toBeUndefined();
+    await c.call('session.resume', { sessionId: s.id });
+    await c.settle();
+    expect(c.row(s.id).state).toBe('succeeded');
+  });
+
+  it('session không có worktree (chat) → không chụp / so cấu hình git', async () => {
+    const { h: c, wt } = setup({});
+    await create(c, 'chat');
+    await c.settle();
+    expect(wt?.guard).toEqual([]);
+  });
+});
+
+describe('kernel — snapshot đọc ở commit cấu hình đã chốt (T-10-08)', () => {
+  it('AC-10-15 (engine): session có base đã chốt → nguồn snapshot nhận configAt = pin.baseSha (ràng buộc và khe policy); không pin → không có configAt', async () => {
+    const team: (string | undefined)[] = [];
+    const slot: (string | undefined)[] = [];
+    h = chatHarness({
+      workflows: [CHAT_WORKFLOW, BUILD],
+      projectGate: gate().g,
+      worktrees: worktrees().port,
+      snapshotSources: {
+        team: { constraints: (_id, configAt) => (team.push(configAt), Promise.resolve({ requires: null, restrict: {}, source: {}, teamConfigSha: null })) },
+      },
+      snapshotSlots: [{ key: 'policy', build: (scope) => (slot.push(scope.configAt), Promise.resolve(null)) }],
+    });
+    await create(h);
+    await create(h, 'chat');
+    expect(team).toEqual([BASE, undefined]);
+    expect(slot).toEqual([BASE, undefined]);
   });
 });

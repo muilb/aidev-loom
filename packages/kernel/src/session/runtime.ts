@@ -2,7 +2,8 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentStep, ApiFailure, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase, StepGatewayAt, StepGateways, TeamConstraints,
+  AgentRef, AgentStep, ApiFailure, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase,
+  StepGatewayAt, StepGateways, TeamConstraints,
   TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
 import type { GuardHost, ShellInspector } from '../guard/index.ts';
@@ -66,6 +67,12 @@ export type SnapshotSlotKey = 'plugin' | 'policy' | 'memoryVersions' | 'memoryCo
 export interface SnapshotScope {
   projectId: string | null;
   entry: WorkflowEntry;
+  /**
+   * Commit cấu hình đã chốt của session (= `baseSha` của `workspace_pin_json`, 02 §3.9; T-10-08): nguồn đọc `.aidev/` của
+   * commit cấu hình ở đúng commit này, cùng commit mà cổng tạo session đã kiểm. Vắng (session không có base đã chốt) →
+   * bên cài đọc commit cấu hình như ngoài session.
+   */
+  configAt?: string;
 }
 
 /**
@@ -111,7 +118,8 @@ export interface SnapshotSources {
 
 /** Port lõi (T-08-12): `engine-host` nối tới `teamConstraints(projectId)` của `service-config` (T-12-16). */
 export interface TeamConstraintsPort {
-  constraints(projectId: string): Promise<TeamConstraints>;
+  /** `configAt`: commit cấu hình đã chốt của session (`SnapshotScope.configAt`); vắng → commit cấu hình hiện tại. */
+  constraints(projectId: string, configAt?: string): Promise<TeamConstraints>;
 }
 
 export interface KernelRuntime {
@@ -218,6 +226,13 @@ export interface SessionWorktreePort {
    * tương đối dấu `/`. Dùng cho bàn giao `continue_session` (F06 R15) và tóm tắt episode (F15 R3).
    */
   changedFiles(req: { path: string; gitDir: string; baseSha: string }): Promise<readonly string[]>;
+  /**
+   * Chụp khoá cấu hình git nguy hiểm áp cho worktree ngay trước mỗi lượt agent (`PinnedGitWorkspacePort.captureConfig`).
+   * Vượt trần của ảnh chụp (hơn 512 khoá nguy hiểm trong một file…) hay `commondir` sai → ném, lượt agent không chạy.
+   */
+  captureConfig(req: { path: string; gitDir: string }): Promise<GitConfigSnapshot>;
+  /** Sau lượt agent: so với ảnh chụp, khôi phục config repo khi được, trả từng thay đổi (`changes` rỗng = không đổi). */
+  enforceConfig(req: { path: string; gitDir: string; snapshot: GitConfigSnapshot }): Promise<GitConfigEnforceResult>;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

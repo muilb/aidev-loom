@@ -9,6 +9,7 @@ import { type Publish, readSessionRow, requireSessionRow, type SessionRow } from
 import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway } from './agent-gateway.ts';
+import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
@@ -73,6 +74,7 @@ function pauseIn(services: KernelServices, emit: Emit, id: string, reason: Pause
 
 function buildContext(
   d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, sr: StepRunRow, config: unknown, a: Active, ws: WorkspaceInfo | null,
+  guard: GitConfigGuard | null,
 ): StepContext {
   const { services, rt } = d;
   const chat = step.loop === 'input' ? chatState(sr) : null;
@@ -81,6 +83,7 @@ function buildContext(
   const agentProject = project && ws ? { ...project, path: ws.path } : project;
   const origin = rt.findings ? gotoOrigin(services.db, sr) : null;
   const feedback = origin ? rt.findings?.feedback(origin) : undefined;
+  const agents = createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal });
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
@@ -92,7 +95,8 @@ function buildContext(
       iteration: row.iteration, projectId: row.projectId,
     },
     turn: { index: (chat?.turns ?? 0) + 1, input: chat?.pendingInput ?? null },
-    agents: createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal }),
+    // Session có worktree: mỗi lượt agent được bọc chụp / so cấu hình git (T-10-08).
+    agents: guard ? guard.wrap(agents) : agents,
     signal: a.ac.signal,
     sleep: d.sleep ?? realSleep,
   };
@@ -118,6 +122,15 @@ function settleLoop(services: KernelServices, emit: Emit, row: SessionRow, sr: S
   // Lượt xong là ranh giới của bước hội thoại: có lệnh tạm dừng → `paused`; Tiếp tục đưa session về `waiting(input)`.
   if (a.pause) return pauseIn(services, emit, row.id, a.pause);
   transitionIn(services, emit, row.id, 'waiting', { waitingFor: 'input', from: ['running'], ...(stopped ? { detail: { cause: 'cancel_turn' } } : {}) });
+}
+
+/** Bước dừng vì cấu hình git (T-10-08): kết quả của bước bị bỏ, chỉ giữ output; luôn trả `false` (không chạy bước kế). */
+function settleGuard(d: RunnerDeps, row: SessionRow, step: WorkflowStep, sr: StepRunRow, output: unknown, failure: GitConfigFailure): false {
+  d.services.events.transact((emit) => {
+    if (requireSessionRow(d.services.db, row.id).state !== 'running') return;
+    settleGitConfigFailure(d.services, emit, { sessionId: row.id, sr, loop: step.loop === 'input', output, failure });
+  });
+  return false;
 }
 
 /** Một bước: trả `true` nếu runner nên chạy tiếp bước kế. */
@@ -146,14 +159,20 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     });
     return false;
   }
+  const guard = ws && rt.worktrees ? createGitConfigGuard({ services, port: rt.worktrees, sessionId: row.id, ws }) : null;
+  // Ảnh chụp của lượt agent trước chưa được so (engine dừng giữa lượt): so trước khi bước chạy lệnh git nào.
+  const pending = guard ? await guard.pending() : null;
+  if (pending) return settleGuard(d, row, step, sr, undefined, pending);
   let result: StepResult;
   try {
-    result = await type.run(buildContext(d, row, snap, step, sr, config, a, ws));
+    result = await type.run(buildContext(d, row, snap, step, sr, config, a, ws, guard));
   } catch (err) {
     d.onError?.(err);
     result = { status: 'failed', reason: 'internal_error', findings: [] };
   }
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
+  const gf = guard?.failure();
+  if (gf) return settleGuard(d, row, step, sr, result.status === 'waiting' ? undefined : result.output, gf);
   try {
     return services.events.transact((emit) => {
       if (requireSessionRow(services.db, row.id).state !== 'running') return false;
