@@ -4,8 +4,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CheckRunRequest, ProcessResult, ProcessRunner, ShellRunRequest, StepGateways, WorkspaceInfo, WorkspacePin } from '@aidev/contracts';
-import type { CheckGateway } from '@aidev/steps';
+import {
+  CHECK_UNKNOWN, type CheckGateway, type CheckRunRequest, type ProcessResult, type ProcessRunner, type ShellRunRequest, type StepGateways,
+  type WorkspaceInfo, type WorkspacePin,
+} from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { checksWiring, defaultEngineGit, gitConfigReader, sessionWorktreePort } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -57,13 +59,14 @@ async function setup() {
     workspace: g.workspace,
     worktrees,
     processRunner: proc.runner,
-    sessionRow: (id) => (id === 'S1' ? { projectId: 'P1', ws: JSON.stringify(info) } : id === 'S2' ? { projectId: 'P1', ws: null } : undefined),
+    // S3: session khác cùng project, cùng worktree / HEAD (thử cache R5 giữa hai session).
+    sessionRow: (id) => (id === 'S1' || id === 'S3' ? { projectId: 'P1', ws: JSON.stringify(info) } : id === 'S2' ? { projectId: 'P1', ws: null } : undefined),
     projectPath: (id) => (id === 'P1' ? r.dir : undefined),
   });
   // Lớp kiểm tin cậy của session-config.ts (T-08-12) nằm giữa; ở đây bọc thẳng để thử phần T-08-05.
   const gateways = wiring.withPrepare({ stepGateways: (at) => wiring.base(at) });
   const checks = (sessionId = 'S1') => gateways.stepGateways({ sessionId, stepRunId: 'R', projectId: 'P1' }).checks as CheckGateway;
-  return { r, wt, proc, checks, gateways };
+  return { r, wt, proc, checks, gateways, home };
 }
 
 async function request(checks: CheckGateway, worktree: string, name = 'unit'): Promise<CheckRunRequest> {
@@ -90,7 +93,7 @@ describe('engine-host ctx.checks thật (T-08-05)', () => {
       cacheDirs: ['node_modules'],
       sharedCache: {},
     });
-    expect(await checks().prepare?.(['e2e'])).toEqual({ ok: false, message: 'check_unknown: e2e' });
+    expect(await checks().prepare?.(['e2e'])).toEqual({ ok: false, message: `${CHECK_UNKNOWN}: e2e` });
     expect(await checks('S2').prepare?.(['unit'])).toMatchObject({ ok: false });
   });
 
@@ -127,6 +130,28 @@ describe('engine-host ctx.checks thật (T-08-05)', () => {
     git(wt.path, 'commit', '-q', '-m', 'thêm b');
     expect(await checks().run(req)).toMatchObject({ status: 'passed', cached: false });
     expect(proc.seen).toHaveLength(3);
+  });
+
+  it('R5: kết quả cache ghi log mới trong thư mục của session hiện tại, không trỏ về log của session đã chạy gốc', async () => {
+    const { wt, proc, checks, home } = await setup();
+    const req = await request(checks(), wt.path);
+    const first = await checks('S1').run(req);
+    const dir = (id: string) => path.join(home, 'sessions', id, 'artifacts', 'checks');
+    expect(path.dirname(first.outputPath)).toBe(dir('S1'));
+    const hit = await checks('S3').run(req);
+    expect(hit).toMatchObject({ status: 'passed', cached: true });
+    expect(proc.seen).toHaveLength(1);
+    expect(path.dirname(hit.outputPath)).toBe(dir('S3'));
+    const log = fs.readFileSync(hit.outputPath, 'utf8');
+    expect(log).toContain(`commit ${git(wt.path, 'rev-parse', 'HEAD')}`);
+    expect(log).toMatch(/cache: dùng lại kết quả pass/);
+    expect(log).not.toContain(first.outputPath);
+    expect(log).not.toContain('S1');
+    // Log gốc giữ nguyên; dùng cache lần nữa → file mới, không ghi đè.
+    const again = await checks('S3').run(req);
+    expect(again.outputPath).not.toBe(hit.outputPath);
+    expect(fs.readdirSync(dir('S3')).sort()).toEqual(['unit-1.log', 'unit-2.log']);
+    expect(fs.readdirSync(dir('S1'))).toEqual(['unit-1.log']);
   });
 
   it('chỉ chạy trong worktree của session; session không có worktree → từ chối', async () => {
