@@ -77,7 +77,8 @@ describe('engine-host — audit.verify (T-13-03)', () => {
     emitMany(first, 105);
     first.close();
     const file = path.join(home, ANCHORS_FILE);
-    fs.appendFileSync(file, 'không phải json\n{"id":-1,"hash":"zz"}\n');
+    const h = 'ab'.repeat(32);
+    fs.appendFileSync(file, `không phải json\n{"id":-1,"hash":"${h}"}\n{"id":1.5,"hash":"${h}"}\n{"id":200,"hash":"zz"}\n{"id":"7"}\n`);
     expect(anchorFileReader(file).read().map((a) => a.id)).toEqual([100, 105]);
     const engine = boot(home);
     engine.services.db.exec('DROP TRIGGER events_no_delete');
