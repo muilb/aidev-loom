@@ -66,6 +66,27 @@ describe('hàng lượt theo provider — đơn vị (T-12-24)', () => {
     await Promise.all([p2, p3]);
     expect(q.stats('claude')).toEqual({ running: 2, waiting: 0 });
   });
+
+  it('AC-12-24: tăng maxConcurrent khi đang có lượt chờ → lượt mới tới sau không vượt hàng (FIFO ở đường cấp ngay)', async () => {
+    let max = 1;
+    const q = createTurnQueue(() => max);
+    const ac = new AbortController();
+    const order: string[] = [];
+    const take = (s: string) => q.acquire('claude', s, ac.signal).then((rel) => (order.push(s), rel));
+    const r1 = await take('a');
+    const p2 = take('b');
+    max = 3;
+    const p3 = take('c');
+    await flush();
+    expect(order).toEqual(['a']);
+    expect(q.stats('claude')).toEqual({ running: 1, waiting: 2 });
+    expect(q.waiting('c')).toEqual({ sessionId: 'c', provider: 'claude', position: 2 });
+    r1();
+    const rels = await Promise.all([p2, p3]);
+    expect(order).toEqual(['a', 'b', 'c']);
+    for (const rel of rels) rel();
+    expect(q.stats('claude')).toEqual({ running: 0, waiting: 0 });
+  });
 });
 
 /** Lượt giả giữ tới khi test mở; đếm số lượt đang chạy cùng lúc. */
@@ -109,7 +130,9 @@ describe('hàng lượt theo provider — engine (T-12-24)', () => {
       h.dispose();
       h = undefined;
     }
-  });
+    // 20 engine (mỗi vòng một DB migrate) trong một ca: hạn mặc định 5 s quá sát khi chạy cả bộ `kernel` trên máy tải nặng
+    // (T-12-49); mỗi vòng ~0,1 s khi chạy riêng.
+  }, 60_000);
 
   it('huỷ session đang chờ lượt → rời hàng, lượt khác vẫn chạy', async () => {
     h = chatHarness({ maxParallel: 4, maxConcurrent: 1 });
@@ -201,4 +224,86 @@ describe('lý do "Chờ lượt" của session running (02 §11, F01 R6, Owner c
     await h.settle();
     expect(h.engine.detail(session.id)).toMatchObject({ state: 'succeeded', queueReason: null });
   });
+
+  it('AC-12-24: chờ 429 tới retryAt (session vẫn ở bước agent) → queueReason null', async () => {
+    const { h: c, session } = await rateLimitedFlow(() => new Promise<void>(() => {}), { waitMs: 2 * MIN }); // giữ bước agent
+    const retryAt = c.clock.t + 2 * MIN;
+    c.clock.t = retryAt - 1;
+    expect(c.engine.detail(session.id)).toMatchObject({ state: 'running', queueReason: { kind: 'rate_limited', provider: 'fake', retryAt } });
+    c.clock.t = retryAt;
+    expect(c.engine.detail(session.id)).toMatchObject({ state: 'running', queueReason: null });
+  });
+
+  it('AC-12-24: bị 429 rồi rời bước agent sang bước khác khi retryAt còn ở tương lai → queueReason null', async () => {
+    const g = gateStep();
+    const { h: c, session } = await rateLimitedFlow(async () => {}, { gate: g });
+    for (let i = 0; i < 20 && !g.started; i++) await flush();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(g.started).toBe(true);
+    expect(c.engine.detail(session.id)).toMatchObject({ state: 'running', queueReason: null });
+    expect(lastNodeReason(session.id)).toBeNull();
+  });
+
+  it('AC-12-24: bị 429, lượt chạy lại đã xong nhưng bước agent còn làm việc khác → queueReason null', async () => {
+    let afterTurn = false;
+    const { h: c, session } = await rateLimitedFlow(
+      async (ctx) => {
+        await ctx.agents.run(AGENT_REQ);
+        afterTurn = true;
+        await new Promise<void>(() => {}); // việc khác của bước, không chờ lượt
+      },
+      { more: [() => reply('xong') as AgentEvent[]] },
+    );
+    for (let i = 0; i < 20 && !afterTurn; i++) await flush();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(afterTurn).toBe(true);
+    expect(c.engine.detail(session.id)).toMatchObject({ state: 'running', queueReason: null });
+    expect(lastNodeReason(session.id)).toBeNull();
+  });
 });
+
+const AGENT_REQ = { role: 'implementer', profile: 'read-only', prompt: 'làm', maxTurns: 10, timeoutMin: 60, continueSession: false } as const;
+
+/** Step type `test.gate`: bước không phải agent, giữ tới khi dispose. */
+function gateStep(): { type: StepType; started: boolean } {
+  const g = {
+    started: false,
+    type: {
+      id: 'test.gate',
+      parseConfig: (raw: unknown) => raw ?? {},
+      defaults: { timeoutMin: 60, resumable: false, writes: false },
+      run() {
+        g.started = true;
+        return new Promise<never>(() => {});
+      },
+    } as StepType,
+  };
+  return g;
+}
+
+/** Session một bước agent: lượt đầu bị 429 (ghi `agent_rate_limited`, mặc định chờ 30 phút) rồi chạy `then`; có `gate` →
+ * thêm bước `test.gate` sau; `more` = lượt giả kế tiếp. */
+async function rateLimitedFlow(
+  then: (ctx: Parameters<StepType['run']>[0]) => Promise<void>,
+  o: { gate?: { type: StepType }; more?: Turn[]; waitMs?: number } = {},
+): Promise<{ h: ChatHarness; session: SessionDetail }> {
+  const step: StepType = {
+    ...TEST_AGENT_STEP,
+    async run(ctx) {
+      const first = await ctx.agents.run(AGENT_REQ);
+      if (!first.ok && first.agent) ctx.agents.noteRateLimited(first.agent, o.waitMs ?? 30 * MIN);
+      await then(ctx);
+      return { status: 'passed', output: { finalText: '' } };
+    },
+  };
+  const steps: unknown[] = [{ id: 'code', uses: 'agent', with: { role: 'implementer', profile: 'read-only', prompt: 'làm' } }];
+  if (o.gate) steps.push({ id: 'next', uses: 'test.gate' });
+  const wf = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, steps });
+  const c = chatHarness({ workflows: [wf], agentStep: step, ...(o.gate ? { extraSteps: [o.gate.type] } : {}) });
+  h = c;
+  c.fake.push(() => RATE_LIMITED, ...(o.more ?? []));
+  const { session } = await c.call<{ session: SessionDetail }>('session.create', { workflowId: 'flow', request: 'sửa', projectId: PROJECT_ID });
+  for (let i = 0; i < 20 && !c.committed.some((e) => e.type === 'agent_rate_limited'); i++) await flush();
+  for (let i = 0; i < 5; i++) await flush();
+  return { h: c, session };
+}
