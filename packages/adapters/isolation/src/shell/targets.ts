@@ -164,7 +164,7 @@ function assign(a: { name: string; value: string }, w: Walk): void {
   if (a.name.toUpperCase() === 'CDPATH') return opaque(w, 'CDPATH đổi nghĩa của cd');
   // `CURL_HOME=. curl …` / `WGETRC=cfg wget …`: cấu hình (đích ghi, URL) trong file agent tự viết.
   if (/^(CURL_HOME|WGETRC)$/i.test(a.name)) return opaque(w, `${a.name} chọn file cấu hình không kiểm được`);
-  if (GIT_CONFIG_ENV.test(a.name)) return opaque(w, `${a.name} đổi cấu hình git (alias, include)`);
+  if (GIT_CONFIG_ENV.test(a.name)) return opaque(w, `${a.name} đổi cấu hình git (alias, include) hay thư mục git ghi file ra`);
   const r = a.value.includes('\u0000') ? null : expandAll(a.value, w.dialect, w.vars, w.local);
   if (!r || 'error' in r) {
     w.local.set(a.name, null);
@@ -337,10 +337,13 @@ function walkSegment(seg: Segment, words: string[], w: Walk): void {
     const asg = assignment(a, 'bash');
     if (asg) assign(asg, w);
   }
-  const [first, ...args] = un.words;
-  const prog = first === undefined ? null : progWord(first, args, w);
+  const [first, ...rest] = un.words;
+  const prog = first === undefined ? null : progWord(first, rest, w);
   if (prog === null) return;
-  const name = progName(prog);
+  // `git-update-ref …` (trong `git --exec-path`, có bản cài đặt lên PATH) chạy như `git update-ref …` (review #264).
+  const dashed = /^git-([a-z0-9][a-z0-9-]*)$/.exec(progName(prog));
+  const name = dashed ? 'git' : progName(prog);
+  const args = dashed ? [dashed[1] ?? '', ...rest] : rest;
   const why = OPAQUE_CMDS[name];
   if (why) return opaque(w, why);
   if (CD.has(name)) return changeDir(args, w);
@@ -357,7 +360,7 @@ function walk(src: string, w: Walk): void {
   if (w.depth > MAX_DEPTH) return opaque(w, 'lồng quá sâu');
   if (w.dialect === 'powershell' && PS_EVAL.test(src)) return opaque(w, 'PowerShell chạy chuỗi / scriptblock như lệnh');
   if (w.dialect === 'powershell' && PS_ENV_PERSIST.test(src)) return opaque(w, 'SetEnvironmentVariable ghi biến môi trường của người dùng / máy');
-  if (w.dialect === 'powershell' && PS_GIT_CONFIG_ENV.test(src)) return opaque(w, 'đặt biến môi trường GIT_CONFIG_* (alias, include của git)');
+  if (w.dialect === 'powershell' && PS_GIT_CONFIG_ENV.test(src)) return opaque(w, 'đặt biến môi trường GIT_CONFIG_* / GIT_WORK_TREE / GIT_DIR (alias, include, thư mục git ghi file ra)');
   const lx = lexShell(src, w.dialect);
   for (const s of lx.substitutions) walk(s, { ...w, depth: w.depth + 1 });
   // bash `( … )`: cwd đổi trong subshell không ra ngoài.

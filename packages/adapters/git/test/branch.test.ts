@@ -2,8 +2,8 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ProcessResult, ProcessRunRequest, ProcessRunner } from '@aidev/contracts';
-import { AIDEV_BRANCH_RE } from '@aidev/contracts';
-import { WorkspaceError, createGhClient, ghLogin, resolveNamespace, sessionSlug, slugify, type GhClient } from '../src/index.ts';
+import { AIDEV_BRANCH_RE, slugify } from '@aidev/contracts';
+import { WorkspaceError, createGhClient, ghLogin, resolveNamespace, sessionSlug, type GhClient } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp } from './helpers.ts';
 
 const result = (exitCode: number, stdout = ''): ProcessResult => ({

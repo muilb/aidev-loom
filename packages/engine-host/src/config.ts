@@ -1,7 +1,7 @@
 // Cổng `ConfigGitPort` của service-config (F12 R2, R2b; INV-21; T-12-15): adapter-git `readConfigTree` đọc `.aidev/` ở
 // commit cấu hình (không đọc working tree), engine-host parse YAML; `lastCommitOf` (`git log -1`) cho diff tin cậy lại.
 // Parse lỗi → `data: undefined` (bỏ qua tài liệu).
-import { commitOf, compareTeamConfig, lastCommitOf, readConfigTree, readFileAt, treeHasPath } from '@aidev/adapter-git';
+import { aidevDiffers, commitOf, lastCommitOf, readConfigTree, readFileAt, treeHasPath, uncommittedFiles } from '@aidev/adapter-git';
 import type { ConfigGitPort } from '@aidev/service-project';
 import { parse } from 'yaml';
 import type { EngineGit } from './runtime.ts';
@@ -40,7 +40,9 @@ export function gitConfigReader(git: EngineGit, onError: (err: unknown) => void)
       if (f === null) return { sha, present: await treeHasPath(git.git, root, sha, file) };
       return 'tooLarge' in f ? { sha, present: true } : { sha, present: true, data: parseYaml(f.text) };
     },
-    // `.aidev/` của commit cấu hình khác bản nhóm (badge ⓘ, T-12-44): cùng hàm workspace của session dùng (F10).
-    teamConfigDiffers: async (root, baseBranch, configSha) => (await compareTeamConfig(git.git, { repo: root, baseBranch, configSha })).differs,
+    // `.aidev/` của commit cấu hình khác bản nhóm đã áp (badge ⓘ, T-12-44; cả bản dự phòng): so tree hash như workspace (F10).
+    teamConfigDiffers: (root, teamSha, configSha) => aidevDiffers(git.git, root, teamSha, configSha),
+    // Cờ "chưa commit" theo file của `project.config` (AC-12-13, T-12-17).
+    uncommitted: (root, sha, dir) => uncommittedFiles(git.git, root, sha, dir),
   };
 }

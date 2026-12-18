@@ -8,7 +8,7 @@ import {
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
 import { satisfiesRange, validRange } from './requires.ts';
-import { type ConfigRefInput, configRef } from './trust-commands.ts';
+import { type ConfigRefInput, configRef, remoteRef } from './trust-commands.ts';
 
 export const PROJECT_YAML = '.aidev/project.yaml';
 const SCHEMA_RE = /^aidev\/project@(\d+)$/;
@@ -16,6 +16,11 @@ const SCHEMA_RE = /^aidev\/project@(\d+)$/;
 /** Project cần cho việc đọc ràng buộc (engine-host lấy từ `service-project`). */
 export interface TeamProjectRef extends ConfigRefInput {
   path: string;
+  /**
+   * Branch base của lần fetch được gần nhất. Khác `baseBranch` (đổi base mà chưa fetch) → `origin/<base>` vắng không bị
+   * báo `team_ref_missing`. Vắng (người gọi không biết) → coi như `lastFetchAt` là của base hiện tại.
+   */
+  fetchedBase?: string | null;
 }
 
 export interface TeamConfigProblem {
@@ -55,37 +60,78 @@ function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], p
 }
 
 /**
- * `requires` đang áp: hai bản cùng khai → nối bằng dấu cách (phải thoả cả hai) và kiểm từng bản; một bản → bản đó.
+ * `requires` đang áp: hai bản cùng khai → phải thoả cả hai (kiểm từng bản); chuỗi hiển thị là dải tương đương (nhân các bộ
+ * `||` của hai bên, để đọc theo semver vẫn đúng nghĩa); một bản → bản đó.
  * File của một bên có major lạ → không biết `requires` của nó → coi như không thoả (cờ `requiresUpdate`, AC-12-27).
  */
+/** Giới hạn `requires.range` của contracts (`TeamConstraintsSchema`): đủ cho hai dải 64 ký tự nối bằng `"; "`. */
+const RANGE_MAX = 130;
+
+/**
+ * AND của các dải theo cú pháp semver: `(a1 || a2)` và `(b1 || b2)` → `a1 b1 || a1 b2 || a2 b1 || a2 b2`. Chuỗi nhân ra
+ * dài quá giới hạn của contracts → ghi hai dải cách nhau bởi `"; "` (không phải cú pháp semver, đọc là "phải thoả cả hai").
+ */
+function bothRanges(ranges: string[]): string {
+  const sets = ranges.reduce<string[]>((acc, r) => {
+    const parts = r.split('||').map((s) => s.trim());
+    return acc.flatMap((a) => parts.map((p) => (a === '' ? p : `${a} ${p}`)));
+  }, ['']);
+  const product = sets.join(' || ');
+  return product.length <= RANGE_MAX ? product : ranges.map((r) => r.trim()).join('; ');
+}
+
 function requiresOf(team: ProjectYaml | null, local: ProjectYaml | null, appVersion: string | undefined): Pick<TeamConstraints, 'requires' | 'source'> {
   const sides = [team?.requires, local?.requires];
   const present = sides.filter((r): r is string => r !== undefined);
   if (present.length === 0) return { requires: null, source: {} };
   const source: TeamSource = present.length === 2 ? 'both' : sides[0] !== undefined ? 'team' : 'local';
   return {
-    requires: { range: present.join(' '), satisfied: present.every((r) => satisfiesRange(appVersion, r)) },
+    requires: { range: bothRanges(present), satisfied: present.every((r) => satisfiesRange(appVersion, r)) },
     source: { requires: source },
   };
 }
 
-/** Ref của bản nhóm: `origin/<base>` khi có remote và branch base; không thì không có bản nhóm. */
+/** Ref của bản nhóm: `refs/remotes/origin/<base>` khi có remote và branch base; không thì không có bản nhóm. Ref đầy đủ: xem `configRef`. */
 export function teamRef(p: ConfigRefInput): string | null {
-  return p.remote !== null && p.baseBranch !== null ? `origin/${p.baseBranch}` : null;
+  return p.remote !== null && p.baseBranch !== null ? remoteRef(p.baseBranch) : null;
 }
 
 /** Đọc và hợp ràng buộc nhóm của một project (bản nhóm + commit cấu hình). Chỉ đọc commit, không đọc working tree. */
-export async function readTeamConstraints(git: ConfigGitPort, project: TeamProjectRef, appVersion?: string): Promise<TeamConstraintsRead> {
+export interface ReadTeamOptions {
+  /** So `.aidev/` local với bản nhóm (`localDiffers`, thêm một lần gọi git). Mặc định có; `project.update` tắt (khoá không dùng). */
+  compareLocal?: boolean;
+}
+
+export async function readTeamConstraints(
+  git: ConfigGitPort,
+  project: TeamProjectRef,
+  appVersion?: string,
+  opts: ReadTeamOptions = {},
+): Promise<TeamConstraintsRead> {
   const problems: TeamConfigProblem[] = [];
   const tRef = teamRef(project);
   const lRef = configRef(project);
-  const [teamDoc, localDoc] = await Promise.all([
+  const [primaryTeamDoc, localDoc] = await Promise.all([
     tRef === null ? Promise.resolve(null) : git.readDoc(project.path, tRef, PROJECT_YAML),
     git.readDoc(project.path, lRef, PROJECT_YAML),
   ]);
   // Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: báo lỗi, không coi như rỗng.
-  if (tRef !== null && project.lastFetchAt !== null && teamDoc === null) {
-    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được ${tRef}` });
+  const baseFetched = project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch);
+  if (tRef !== null && baseFetched && primaryTeamDoc === null) {
+    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được origin/${project.baseBranch ?? ''}` });
+  }
+  // Đổi base sang branch chưa có trên origin (chưa fetch, chỉ có ở local, tên sai) → `origin/<base>` vắng. Bản nhóm biết
+  // được gần nhất là `origin/<fetchedBase>`: áp ràng buộc ở đó, không coi như nhóm không cấm gì (review #216). Chưa fetch
+  // được lần nào (`fetchedBase` null) hay `origin/<fetchedBase>` cũng vắng → `origin/HEAD` (branch mặc định của remote,
+  // clone luôn có): không để base local-only gỡ ràng buộc nhóm theo kiểu tách lệnh (review #252).
+  let teamDoc = primaryTeamDoc;
+  if (tRef !== null && primaryTeamDoc === null && !baseFetched) {
+    const fetched = project.fetchedBase ?? null;
+    const fallbacks = [...(fetched !== null && fetched !== project.baseBranch ? [remoteRef(fetched)] : []), remoteRef('HEAD')];
+    for (const ref of fallbacks) {
+      teamDoc = await git.readDoc(project.path, ref, PROJECT_YAML);
+      if (teamDoc !== null) break;
+    }
   }
   const team = parseSide(teamDoc, 'team', problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
@@ -93,9 +139,10 @@ export async function readTeamConstraints(git: ConfigGitPort, project: TeamProje
   const { restrict, source } = mergeTeamRestrict(team ? teamRestrictFromYaml(team) : {}, local ? teamRestrictFromYaml(local) : {});
   const req = requiresOf(team, local, appVersion);
   const constraints = { requires: req.requires, restrict, source: { ...req.source, ...source }, teamConfigSha: teamDoc?.sha ?? null };
-  // Hai commit khác nhau → so cả `.aidev/` (không chỉ `project.yaml`), cùng cách với workspace của session (F10).
-  const localDiffers = teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha && project.baseBranch !== null
-    ? await git.teamConfigDiffers(project.path, project.baseBranch, localDoc.sha)
+  // Hai commit khác nhau → so cả `.aidev/` (không chỉ `project.yaml`), cùng cách với workspace của session (F10). So với
+  // đúng bản nhóm đã áp (cả bản dự phòng `origin/<fetchedBase>` / `origin/HEAD`), không với `origin/<base>` đang vắng.
+  const localDiffers = opts.compareLocal !== false && teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha
+    ? await git.teamConfigDiffers(project.path, teamDoc.sha, localDoc.sha)
     : false;
   return { constraints, problems, localDiffers };
 }
