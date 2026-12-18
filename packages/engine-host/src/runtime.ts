@@ -19,6 +19,7 @@ import { createSettingsStore, providerMaxConcurrent, type SettingsStore } from '
 import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
+import { withBuiltInPrompts } from './prompt-files.ts';
 
 /** git dùng chung trong engine: một `GitClient` + một `RepoMutex` cho mọi repo (INV-19). */
 export interface EngineGit {
@@ -144,6 +145,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
     ...(o.sessionConfig?.snapshotSources ? { snapshotSources: o.sessionConfig.snapshotSources } : {}),
+    ...withBuiltInPrompts(o.sessionConfig?.snapshotSources, o.workflows),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
     settings: {
