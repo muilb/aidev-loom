@@ -6,7 +6,7 @@ import {
 } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { failureOutput } from '../src/runner/git-config-guard.ts';
-import type { StepContext } from '../src/runner/index.ts';
+import type { StepContext, StepType } from '../src/runner/index.ts';
 import type { ProjectGate, ProjectGateRequest, SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP, fail, reply } from './helpers/fake-agent.ts';
@@ -396,5 +396,32 @@ describe('kernel — session.resume giữ worktree, HEAD phải trùng commit cu
     expect(wt.pinned).toEqual([]);
     await c.settle();
     expect(wt.guard.slice(0, 3)).toEqual([`capture ${WT_PATH} ${GIT_DIR}`, `enforce ${SNAP.salt}`, `enforce ${SNAP.salt}`]);
+  });
+});
+
+describe('kernel — resume so HEAD với head_after do lõi ghi (T-06-13 × T-10-10 recordHead)', () => {
+  it('bước recordHead đổi HEAD (commit) rồi bước sau failed → resume không head_moved; dev commit thêm → head_moved', async () => {
+    const opts: { current?: string } = {};
+    const wt = worktrees(opts);
+    const commit: StepType = {
+      id: 'test.commit', parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 1, resumable: true, writes: false, recordHead: true },
+      run: () => ((opts.current = OTHER), Promise.resolve({ status: 'passed', output: {} })),
+    };
+    const flow: Workflow = WorkflowSchema.parse({
+      schema: 'aidev/workflow@1', id: 'cflow', title: 'C', workspace: 'worktree', input: { request: 'required' },
+      steps: [{ id: 'commit', uses: 'test.commit' }, { id: 'code', uses: 'agent', with: { role: 'builder', profile: 'workspace-write', prompt: 'x' } }],
+    });
+    h = chatHarness({ workflows: [flow], projectGate: gate().g, worktrees: wt.port, extraSteps: [commit], agentStep: TEST_AGENT_STEP });
+    h.fake.push(fail('internal'));
+    const s = await create(h, 'cflow');
+    await h.settle();
+    expect(h.row(s.id)).toMatchObject({ state: 'failed', resumable: 1 });
+    expect(h.db.prepare("SELECT head_before AS b, head_after AS a FROM step_runs WHERE step_id = 'commit'").get()).toEqual({ b: BASE, a: OTHER });
+    opts.current = 'd'.repeat(40);
+    await expect(h.call('session.resume', { sessionId: s.id })).rejects.toMatchObject({ error: { reason: 'head_moved', details: { expected: OTHER } } });
+    opts.current = OTHER;
+    await h.call('session.resume', { sessionId: s.id });
+    await h.settle();
+    expect(h.row(s.id).state).toBe('succeeded');
   });
 });
