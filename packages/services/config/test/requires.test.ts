@@ -47,4 +47,30 @@ describe('service-config — requires semver (02 §3.9b, T-12-44)', () => {
     }
     expect(validRange('>=2.1 <3 || ^4')).toBe(true);
   });
+
+  it('bộ rỗng của "||" (đầu, giữa, cuối, chuỗi trống) và số có 0 đầu → không hiểu (npm coi bộ rỗng là *, ở đây không nới ngầm)', () => {
+    for (const bad of ['||', '>=2 ||', '|| >=2', '>=2 || || <1', '', '   ', '>=02.1', '02.1.0', '2.01', '^02', '1.2 - 02']) {
+      expect(validRange(bad), bad).toBe(false);
+      expect(satisfiesRange('2.1.0', bad), bad).toBe(false);
+    }
+    expect(satisfiesRange('02.1.0', '>=2')).toBe(false);
+    expect(satisfiesRange('2.0.0', '>=0.0.0 <2.10.0')).toBe(true);
+    expect(satisfiesRange('10.0.0', '>=10')).toBe(true);
+  });
+
+  it('x-range có số sau x / * (x.1, *.1.2, >=x.1, 2.x.3) → không hiểu (npm từ chối; nhận thì khớp mọi bản)', () => {
+    for (const bad of ['x.1', '*.1.2', '>=x.1', '2.x.3', '^x.1', '~*.2']) {
+      expect(validRange(bad), bad).toBe(false);
+      expect(satisfiesRange('2.1.0', bad), bad).toBe(false);
+    }
+    for (const ok of ['2.x', '2.x.x', '*', 'x', '2.*.*', '>=2.x']) expect(validRange(ok), ok).toBe(true);
+  });
+
+  it('cận trên không nhận pre-release của chính cận đó (<3, ^2, 2.x, >=2.1 <3 từ chối 3.0.0-beta; <2.1 từ chối 2.1.0-beta)', () => {
+    for (const r of ['<3', '^2', '2.x', '>=2.1 <3', '~2.9']) expect(satisfiesRange('3.0.0-beta', r), r).toBe(false);
+    expect(satisfiesRange('2.1.0-beta', '<2.1')).toBe(false);
+    expect(satisfiesRange('2.1.0-beta', '<2.1.0-rc')).toBe(true);
+    expect(satisfiesRange('2.0.0', '<3')).toBe(true);
+    expect(satisfiesRange('2.9.9-beta', '<3')).toBe(true);
+  });
 });

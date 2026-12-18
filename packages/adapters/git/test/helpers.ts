@@ -53,3 +53,48 @@ export async function repoWithRemote(git: GitClient, files?: Record<string, stri
   await git.run(repo, ['remote', 'add', 'origin', remote]);
   return { root, repo, remote, base };
 }
+
+export interface FakeGh {
+  /** Đường dẫn tuyệt đối của shim (`gh.cmd` / `gh`). */
+  ghPath: string;
+  /** Các lần gọi đã ghi (đối số + stdin). */
+  calls(): { args: string[]; stdin: string }[];
+}
+
+/** `gh` giả (Q8): sinh shim gọi `node test/fixtures/fake-gh.ts <cfg>` vào thư mục tạm. */
+export interface FakeGhConfig {
+  labels?: string[];
+  login?: string;
+  fail?: boolean;
+  /** `pr create` báo PR đã có (exit 1). */
+  exists?: boolean;
+  url?: string;
+  /** Kết quả `pr list --json …` (lọc theo `--head=` và `--state open` nếu có). */
+  prs?: { headRefName: string; state: string; isCrossRepository?: boolean; url?: string }[];
+  /** `pr list` trả exit 1. */
+  listFail?: boolean;
+}
+
+export function fakeGh(cfg: FakeGhConfig = {}): FakeGh {
+  const dir = tmp('gh giả ');
+  const log = path.join(dir, 'calls.jsonl');
+  const cfgPath = path.join(dir, 'cfg.json');
+  fs.writeFileSync(cfgPath, JSON.stringify({ ...cfg, log }));
+  fs.writeFileSync(log, '');
+  const script = path.join(import.meta.dirname, 'fixtures', 'fake-gh.ts');
+  let ghPath: string;
+  if (process.platform === 'win32') {
+    ghPath = path.join(dir, 'gh.cmd');
+    fs.writeFileSync(ghPath, `@"${process.execPath}" "${script}" "${cfgPath}" %*\r\n`);
+  } else {
+    ghPath = path.join(dir, 'gh');
+    fs.writeFileSync(ghPath, `#!/bin/sh\nexec "${process.execPath}" "${script}" "${cfgPath}" "$@"\n`, { mode: 0o755 });
+  }
+  const calls = (): { args: string[]; stdin: string }[] =>
+    fs
+      .readFileSync(log, 'utf8')
+      .split('\n')
+      .filter((l) => l !== '')
+      .map((l) => JSON.parse(l) as { args: string[]; stdin: string });
+  return { ghPath, calls };
+}

@@ -5,6 +5,7 @@ import type { KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
 import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, toProject } from './store.ts';
 import { type ConfigReader, configRef, reviewOf } from './trust-config.ts';
+import { isBranchName } from '@aidev/service-config';
 
 type RegisterWarning = (typeof REGISTER_WARNINGS)[number];
 type OkInspection = Extract<RepoInspection, { kind: 'ok' }>;
@@ -20,6 +21,17 @@ function assertRegistrable(info: RepoInspection, dir: string): OkInspection {
   }
   if (!info.hasCommit) throw projectFail('invalid_input', 'Repo chưa có commit nào', { reason: 'no_commits', details: { repoRoot: info.root } });
   return info;
+}
+
+/**
+ * Tên branch lấy từ repo không phải tên branch hợp lệ (`git check-ref-format --branch`; ví dụ `origin/HEAD` trỏ tới
+ * tên lạ do ai đó `symbolic-ref` tay) → coi như không có: không fetch, không làm base (review #261: tên như `main~1`
+ * là biểu thức git, đọc ra commit khác). Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
+ */
+function validBranches(info: OkInspection): OkInspection {
+  const remoteDefaultBranch = info.remoteDefaultBranch !== null && isBranchName(info.remoteDefaultBranch) ? info.remoteDefaultBranch : null;
+  const headBranch = info.headBranch !== null && isBranchName(info.headBranch) ? info.headBranch : null;
+  return { ...info, remoteDefaultBranch, headBranch };
 }
 
 function warningsOf(info: OkInspection): RegisterWarning[] {
@@ -40,7 +52,7 @@ export async function registerProject(
   input: { path: string; name?: string | undefined },
 ): Promise<ApiOutput<'project.register'>> {
   const dir = path.resolve(input.path);
-  const info = assertRegistrable(await repo.inspect(dir), dir);
+  const info = validBranches(assertRegistrable(await repo.inspect(dir), dir));
   const existing = store.findByPath(info.root);
   if (existing && existing.meta.removedAt === null) {
     throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: existing.id, path: existing.path } });
@@ -63,6 +75,7 @@ export async function registerProject(
     remote: redactRemote(info.remote),
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
+    fetchedBase: lastFetchAt !== null ? info.remoteDefaultBranch : null,
     identity: info.identity,
     trustedCommandsHash: null,
     currentCommandsHash: null,

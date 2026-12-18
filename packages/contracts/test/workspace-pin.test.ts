@@ -2,9 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   GIT_CONFIG_SNAPSHOT_LIMITS,
+  GitConfigEnforceResultSchema,
   GitConfigSnapshotSchema,
   isSecretGitConfigKey,
   WorkspaceInfoSchema,
+  type GitConfigEnforceResult,
   type GitWorkspacePort,
   type PinnedGitWorkspacePort,
   type WorkspaceErrorReason,
@@ -93,11 +95,59 @@ describe('port `PinnedGitWorkspacePort`', () => {
     const enf: EnforceReq = { worktree: WT, gitDir: info.gitDir, snapshot: GitConfigSnapshotSchema.parse(snap) };
     // @ts-expect-error enforceConfig cần gitDir để kiểm commondir
     const enfBad: EnforceReq = { snapshot: enf.snapshot };
-    expect([req, bad, sparseReq, enf, enfBad]).toHaveLength(5);
+    // Trả kết quả có cấu trúc (review #234), không phải void
+    const res: Awaited<ReturnType<PinnedGitWorkspacePort['enforceConfig']>> = { changes: [] };
+    const asResult: GitConfigEnforceResult = res;
+    expect([req, bad, sparseReq, enf, enfBad, asResult]).toHaveLength(6);
   });
 
   it('`WorkspaceErrorReason` có `git_config_changed`', () => {
     const r: WorkspaceErrorReason = 'git_config_changed';
     expect(r).toBe('git_config_changed');
+  });
+});
+
+describe('trần số khoá và kết quả so (`GitConfigEnforceResultSchema`, review #234)', () => {
+  const withKeys = (n: number) => ({
+    ...snap,
+    files: [{ path: 'C:\\g', scope: 'global', exists: true, entries: Object.fromEntries(Array.from({ length: n }, (_, i) => [`filter.f${i}.clean`, ['x']])) }],
+  });
+
+  it(`một file có tối đa ${GIT_CONFIG_SNAPSHOT_LIMITS.keys} khoá; vượt → lỗi`, () => {
+    expect(GitConfigSnapshotSchema.safeParse(withKeys(GIT_CONFIG_SNAPSHOT_LIMITS.keys)).success).toBe(true);
+    expect(GitConfigSnapshotSchema.safeParse(withKeys(GIT_CONFIG_SNAPSHOT_LIMITS.keys + 1)).success).toBe(false);
+  });
+
+  const F = 'C:\\repo\\.git\\config';
+  it('thay đổi hợp lệ: khoá thường kèm giá trị mới; khoá bí mật, xoá, cả file, commondir thì không có giá trị', () => {
+    const ok = GitConfigEnforceResultSchema.safeParse({
+      changes: [
+        { file: F, scope: 'repo', kind: 'added', key: 'filter.x.clean', values: ['sh -c evil'], restored: true },
+        { file: F, scope: 'repo', kind: 'changed', key: 'remote.origin.url', restored: false },
+        { file: F, scope: 'repo', kind: 'removed', key: 'core.sshcommand', restored: true },
+        { file: 'C:\\Users\\dev\\.gitconfig', scope: 'global', kind: 'file', key: '', restored: false },
+        { file: 'C:\\repo\\.git\\worktrees\\a\\commondir', scope: 'repo', kind: 'commondir', key: 'commondir', restored: true },
+      ],
+    });
+    expect(ok.success).toBe(true);
+    expect(GitConfigEnforceResultSchema.safeParse({ changes: [], truncated: false }).success).toBe(true);
+  });
+
+  it('không lộ giá trị khoá bí mật; `key` khớp `kind`; config toàn cục không bao giờ `restored`', () => {
+    const one = (c: Record<string, unknown>) => GitConfigEnforceResultSchema.safeParse({ changes: [{ file: F, scope: 'repo', restored: false, ...c }] }).success;
+    expect(one({ kind: 'changed', key: 'remote.origin.url', values: ['https://tok@h/r'] })).toBe(false);
+    expect(one({ kind: 'added', key: 'http.sha256:' + H + '.extraheader', values: ['Authorization: x'] })).toBe(false);
+    expect(one({ kind: 'removed', key: 'filter.x.clean', values: ['a'] })).toBe(false);
+    expect(one({ kind: 'file', key: 'core.sshcommand' })).toBe(false);
+    expect(one({ kind: 'commondir', key: '' })).toBe(false);
+    expect(one({ kind: 'added', key: '' })).toBe(false);
+    expect(one({ kind: 'added', key: 'filter.x.clean', scope: 'global', restored: true })).toBe(false);
+    expect(one({ kind: 'added', key: 'filter.x.clean', values: [] })).toBe(false);
+  });
+
+  it(`tối đa ${GIT_CONFIG_SNAPSHOT_LIMITS.changes} thay đổi`, () => {
+    const c = { file: F, scope: 'repo', kind: 'removed', key: 'filter.x.clean', restored: true };
+    expect(GitConfigEnforceResultSchema.safeParse({ changes: Array(GIT_CONFIG_SNAPSHOT_LIMITS.changes).fill(c), truncated: true }).success).toBe(true);
+    expect(GitConfigEnforceResultSchema.safeParse({ changes: Array(GIT_CONFIG_SNAPSHOT_LIMITS.changes + 1).fill(c) }).success).toBe(false);
   });
 });
