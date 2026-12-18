@@ -29,6 +29,11 @@ export type {
 } from './step-type.ts';
 export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { ensureWorkspace, workspaceHandle } from './workspace.ts';
+export { createGitGateway, GitGatewayError } from './git-gateway.ts';
+export type { GitGatewayDeps } from './git-gateway.ts';
+export type { PinnedWorktree, SessionGitPort } from './git-port.ts';
+export { agentTrailers, latestCheckedSha, prBody, readProvenance } from './git-provenance.ts';
+export type { PrProvenance } from './git-provenance.ts';
 export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 

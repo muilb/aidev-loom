@@ -10,6 +10,7 @@ import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway } from './agent-gateway.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
+import { createGitGateway } from './git-gateway.ts';
 import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
@@ -99,6 +100,10 @@ function buildContext(
     ...(feedback?.length ? { feedback } : {}),
     ...resumeNoteOf(services, row.id, step),
     ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws) } : {}),
+    // `ctx.git` thật cho session có worktree (T-10-09); đứng sau `stepGateways` nên thay bản `unsupported`.
+    ...(ws && rt.worktrees && rt.sessionGit
+      ? { git: createGitGateway({ services, worktrees: rt.worktrees, git: rt.sessionGit, row, stepRunId: sr.id, snap, ws, signal: a.ac.signal, onError: d.onError }) }
+      : {}),
     session: {
       id: row.id, seq: row.seq, title: row.title, request: row.request, params: JSON.parse(row.paramsJson) as StepContext['session']['params'],
       iteration: row.iteration, projectId: row.projectId,
