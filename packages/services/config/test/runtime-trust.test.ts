@@ -41,6 +41,7 @@ describe('service-config — INV-21 lúc chạy (F08 R1c; T-08-12)', () => {
   it('INV-21: không biết tập đã tin cậy (snapshot không ghi, hash lạ, đọc lỗi) → không lệnh nào được chạy', () => {
     const cmd = checkCommands({ name: 'lint', run: 'npm run lint' });
     expect(trust(null).untrusted(H, 'p1', cmd)).not.toBeNull();
+    expect(trust(null).untrusted(H, 'p1', checkCommands({ name: 'unit', run: 'npm test' }))).not.toBeNull();
     expect(trust().untrusted('x'.repeat(64), 'p1', cmd)).not.toBeNull();
     const throwing = createRuntimeTrust(() => {
       throw new Error('thiếu snapshot');
