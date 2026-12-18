@@ -1,10 +1,12 @@
 // Helper test hiệu năng của service-audit (T-13-04, T-13-07; plan F13 §8 "Đo bộ nhớ"): DB SQLite là file trong thư mục tạm
-// (không `:memory:` — DB trong RAM tính vào bộ nhớ tiến trình), dựng nhanh chuỗi event đã niêm phong bằng khoá test theo lô
-// 10 000 dòng mỗi transaction (không qua `emit` từng event), router tối giản như engine-host, và bộ lấy mẫu bộ nhớ sau GC.
+// (không `:memory:` — DB trong RAM tính vào bộ nhớ tiến trình), bảng dựng bằng SQL thật của các migration; dựng nhanh
+// chuỗi event đã niêm phong bằng khoá test theo lô 10 000 dòng mỗi transaction (không qua `emit` từng event); router tối
+// giản như engine-host; bộ lấy mẫu bộ nhớ sau GC.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import {
@@ -12,24 +14,17 @@ import {
 } from '@aidev/contracts';
 import { computeHash, computeMac, createEventBus, createEventLog, type ApiHandler, type KernelRouter, type KernelServices } from '@aidev/kernel';
 
-/** Cột như migration 001 (bảng cần cho `audit.verify` / `audit.export`) + index của `events` ở 001 và 003. */
-const DDL = `
-CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, settings_json TEXT);
-CREATE TABLE sessions (
-  id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, project_id TEXT REFERENCES projects(id), parent_id TEXT, workflow_snapshot TEXT NOT NULL,
-  title TEXT NOT NULL, request TEXT, params_json TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
-);
-CREATE TABLE events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, session_id TEXT REFERENCES sessions(id), type TEXT NOT NULL,
-  actor TEXT NOT NULL, payload_json TEXT NOT NULL, key_id TEXT NOT NULL, hash_prev TEXT NOT NULL, hash TEXT NOT NULL, mac TEXT NOT NULL
-);
-`;
-/** Index của `events` (migration 001, 003): tạo sau khi dựng xong dữ liệu cho nhanh. */
-const INDEXES = `
-CREATE INDEX IF NOT EXISTS events_session_id ON events(session_id, id);
-CREATE INDEX IF NOT EXISTS events_type_id ON events(type, id);
-CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
-`;
+const MIGRATIONS_DIR = fileURLToPath(new URL('../../../../adapters/store/src/migrations/', import.meta.url));
+
+/**
+ * SQL thật của mọi migration `NNN_*.ts` (đọc văn bản tệp như `openPhase1Db` của kernel — service không import
+ * adapters/store): bảng, index, trigger giống DB của engine.
+ */
+function migrationSql(): string {
+  return fs.readdirSync(MIGRATIONS_DIR).filter((f) => /^\d{3}_.*\.ts$/.test(f)).sort()
+    .flatMap((f) => [...fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8').matchAll(/\/\* sql \*\/ `([\s\S]*?)`/g)].map((m) => m[1] ?? ''))
+    .join('\n');
+}
 
 export const PERF_KEYRING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: '22'.repeat(32) }] };
 const T0 = 1_700_000_000_000;
@@ -67,13 +62,23 @@ export interface SeedOptions {
   pad?: number;
   /** Event thứ `i` (0-based) thuộc session nào; `null` = event hệ thống. */
   sessionOf?: (i: number) => string | null;
+  /** Loại và actor của event thứ `i` (mặc định `project_updated` / `user`). */
+  typeOf?: (i: number) => string;
+  actorOf?: (i: number) => string;
 }
+
+/** `ts` của event thứ `i`: cách nhau 1 s từ `T0`. */
+export const tsOf = (i: number): number => T0 + i * 1000;
 
 /**
  * Ghi `count` dòng `events` đã niêm phong (hash nối chuỗi + MAC bằng khoá test `PERF_KEYRING`), lô 10 000 dòng mỗi
  * transaction. Chuỗi hợp lệ để `EventLog` ghi tiếp được (`audit_exported`).
  */
 export function seedSealedEvents(raw: DatabaseSync, o: SeedOptions): void {
+  if ((raw.prepare('SELECT COUNT(*) AS n FROM events').get()?.['n'] ?? 0) !== 0) throw new Error('seedSealedEvents cần bảng events rỗng');
+  // Bỏ index của `events` trong lúc dựng rồi tạo lại đúng câu lệnh của migration (nhanh hơn chèn vào index từng dòng).
+  const indexes = raw.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'events' AND sql IS NOT NULL").all() as { name: string; sql: string }[];
+  for (const ix of indexes) raw.exec(`DROP INDEX ${ix.name}`);
   const key = Buffer.from(PERF_KEYRING.keys[0]?.keyHex ?? '', 'hex');
   const keyId = PERF_KEYRING.activeKeyId;
   const pad = 'x'.repeat(o.pad ?? 200);
@@ -84,7 +89,7 @@ export function seedSealedEvents(raw: DatabaseSync, o: SeedOptions): void {
     raw.exec('BEGIN');
     for (let i = start; i < Math.min(o.count, start + 10_000); i++) {
       const base = {
-        id: i + 1, ts: T0 + i, sessionId: o.sessionOf?.(i) ?? null, type: 'project_updated', actor: 'user',
+        id: i + 1, ts: tsOf(i), sessionId: o.sessionOf?.(i) ?? null, type: o.typeOf?.(i) ?? 'project_updated', actor: o.actorOf?.(i) ?? 'user',
         payloadJson: JSON.stringify({ projectId: 'p', changes: { i, note: pad } }), keyId, hashPrev,
       };
       const hash = computeHash(base);
@@ -93,7 +98,7 @@ export function seedSealedEvents(raw: DatabaseSync, o: SeedOptions): void {
     }
     raw.exec('COMMIT');
   }
-  raw.exec(INDEXES);
+  for (const ix of indexes) raw.exec(ix.sql);
   raw.exec('PRAGMA synchronous = NORMAL');
 }
 
@@ -115,7 +120,7 @@ export function perfEnv(prefix: string): PerfEnv {
   const dir = tmpDir(prefix);
   const raw = new DatabaseSync(path.join(dir, 'events.db'));
   raw.exec('PRAGMA journal_mode = WAL');
-  raw.exec(DDL);
+  raw.exec(migrationSql());
   const db = wrapDb(raw);
   const bus = createEventBus();
   const services = { db, events: createEventLog({ db, keyring: PERF_KEYRING, bus, now: () => Date.now() }), bus, now: () => Date.now() } as KernelServices;
