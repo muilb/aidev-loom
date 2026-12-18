@@ -2,11 +2,13 @@
 // Phase 1 chỉ có nguồn `built-in`, do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, agentSteps, apiError, previewOnFail, requestMode, WorkflowSchema,
-  type AgentRef, type AgentResolution, type AgentRole, type AgentStep, type ApiOutput, type AppSettings, type Budget,
-  type Workflow, type WorkflowSource, type WorkflowSummary,
+  AGENT_ROLES, ApiFailure, agentSteps, apiError, effectiveDecisionsMode, evalWhen, parseWhen, previewOnFail, requestMode,
+  validateSessionInput, WorkflowSchema,
+  type AgentRef, type AgentResolution, type AgentRole, type AgentStep, type ApiOutput, type AppSettings, type Budget, type Params,
+  type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
+  type Workflow, type WorkflowSource, type WorkflowStep, type WorkflowSummary,
 } from '@aidev/contracts';
-import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
+import { type KernelRouter, type ProviderRegistry, withPolicySteps } from '@aidev/kernel';
 import { type AgentServices, requireProviders, resolveAgent, type ResolvedAgent } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
 
@@ -25,6 +27,27 @@ export interface WorkflowCatalogDeps {
   source?: WorkflowSourcePort;
   /** File bị bỏ qua (schema sai, trùng id) — để log; không ném. */
   onInvalid?: (file: string, reason: string) => void;
+  /** Phần project của Xem trước Phase 2 (T-02-07); vắng → `base` / `teamRestrictions` null, không cảnh báo, Jev tắt. */
+  preview?: PreviewPorts;
+}
+
+/** Phần của Xem trước đọc từ project (git cục bộ, không fetch — Q2-F02-4). */
+export interface PreviewProjectInfo {
+  /** null khi `workspace` sai, hoặc `origin/<base>` chưa có ở máy (chưa fetch lần nào: session sẽ fetch lúc tạo). */
+  base: PreviewBase | null;
+  warnings: PreviewWarning[];
+  teamRestrictions: TeamRestrict | null;
+}
+
+/**
+ * Cổng Xem trước (plan F02 §2) do engine-host nối: catalog không phụ thuộc `service-project`, `service-config` hay `adapters`
+ * (ADR-013 §3, ADR-014 §2). `workspace`: workflow có worktree → có `base` / cảnh báo `.aidev/`; ràng buộc nhóm đọc ở commit
+ * cấu hình (= base đã chọn khi có workspace, 02 §3.9).
+ */
+export interface PreviewPorts {
+  project?(req: { projectId: string; workspace: boolean; base?: SessionBase }): Promise<PreviewProjectInfo>;
+  /** Cài đặt Jev của project (F14); vắng = chưa có Jev → `off` (T-14-11 nối cài đặt thật). */
+  decisions?(projectId: string): ProjectDecisionsSettings;
 }
 
 export interface CatalogEntry {
@@ -176,8 +199,51 @@ export function createWorkflowCatalog(deps: WorkflowCatalogDeps = {}): WorkflowC
   };
 }
 
-async function preview(services: AgentServices, e: CatalogEntry): Promise<ApiOutput<'workflow.preview'>> {
+/**
+ * Tham số đang nhập như `session.create` nhận (ép kiểu, mặc định; F02 R4): kiểm từng tham số riêng để một ô sai (đang gõ
+ * dở) không làm mất giá trị các ô khác. Ô sai / trống không mặc định → vắng.
+ */
+export function previewParams(w: Pick<Workflow, 'params'>, raw: Params): Params {
+  const out: Params = {};
+  for (const [name, decl] of Object.entries(w.params ?? {})) {
+    const r = validateSessionInput({ params: { [name]: decl } }, { request: null, params: Object.hasOwn(raw, name) ? { [name]: raw[name] } : {} });
+    const v = r.ok ? r.value.params[name] : undefined;
+    if (v !== undefined) out[name] = v;
+  }
+  return out;
+}
+
+/**
+ * Bước `skipped` ở Xem trước (F02 R6): chỉ `when` tra `params.*` mới biết trước được (cùng hàm `when` với runner, T-06-10);
+ * `when` theo output / trạng thái bước trước chỉ biết lúc chạy → không gạch.
+ */
+export function previewSkipped(s: Pick<WorkflowStep, 'when'>, params: Params): boolean {
+  const expr = s.when === undefined ? null : parseWhen(s.when);
+  if (expr === null || !(expr.path === 'params' || expr.path.startsWith('params.'))) return false;
+  return !evalWhen(expr, { params });
+}
+
+/** Bước ở Xem trước: cùng hàm chèn `policy` trước `git.pr` với snapshot (02 §3.8 quy tắc 6, INV-08) → `auto: true`. */
+export function previewSteps(w: Workflow, params: Params): PreviewStep[] {
+  return withPolicySteps(w).steps.map((s) => ({
+    id: s.id, uses: s.uses, skipped: previewSkipped(s, params), auto: s.uses === 'policy', when: s.when ?? null, onFail: previewOnFail(s.on_fail),
+  }));
+}
+
+interface PreviewRequest {
+  params: Params;
+  projectId?: string | undefined;
+  base?: SessionBase | undefined;
+}
+
+async function preview(services: AgentServices, e: CatalogEntry, req: PreviewRequest, ports: PreviewPorts = {}): Promise<ApiOutput<'workflow.preview'>> {
   const settings = createSettingsStore(services).get();
+  const { projectId } = req;
+  const workspace = workspaceOf(e.workflow) === 'worktree';
+  const info: PreviewProjectInfo = projectId !== undefined && ports.project
+    ? await ports.project({ projectId, workspace, ...(workspace && req.base ? { base: req.base } : {}) })
+    : { base: null, warnings: [], teamRestrictions: null };
+  const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
   const agents = await resolveWorkflowAgents(e.workflow, { registry: requireProviders(services), settings });
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
   const seen = new Set<string>();
@@ -186,16 +252,17 @@ async function preview(services: AgentServices, e: CatalogEntry): Promise<ApiOut
     return seen.has(key) ? false : (seen.add(key), true);
   });
   return {
-    steps: e.workflow.steps.map((s) => ({ id: s.id, uses: s.uses, skipped: false, auto: false, when: s.when ?? null, onFail: previewOnFail(s.on_fail) })),
+    steps: previewSteps(e.workflow, previewParams(e.workflow, req.params)),
     agents: roles,
     budget: workflowBudget(e.workflow, settings),
+    // Trần app đọc mỗi lần (F12 R9: Settings `budget.session`), cùng trần ô budget của R6b.
     budgetCap: { ...settings.budget.session },
     isolationLevel: 'A',
-    decisions: 'off',
-    // Base (commit cấu hình), cảnh báo `.aidev/` và ràng buộc nhóm qua `PreviewPorts` — T-02-07; chat không có workspace.
-    base: null,
-    warnings: [],
-    teamRestrictions: null,
+    // Ràng buộc nhóm `decisions: deny` thắng cài đặt project (02 §12.1).
+    decisions: jev ? effectiveDecisionsMode(jev, info.teamRestrictions?.decisions === 'deny') : 'off',
+    base: workspace ? info.base : null,
+    warnings: workspace ? [...new Set(info.warnings)] : [],
+    teamRestrictions: info.teamRestrictions,
   };
 }
 
@@ -223,8 +290,8 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
     const e = entryOf(id, source);
     return { workflow: e.workflow, source: e.source, hash: e.hash };
   });
-  router.handle('workflow.preview', ({ id, projectId, source }) => {
+  router.handle('workflow.preview', ({ id, projectId, source, params, base }) => {
     checkProject(projectId);
-    return preview(services, entryOf(id, source));
+    return preview(services, entryOf(id, source), { params, projectId, base }, deps.preview);
   });
 }
