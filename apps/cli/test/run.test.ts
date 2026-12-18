@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ApiFailure, apiError, type EngineApi, type SessionInputRaw, type Workflow } from '@aidev/contracts';
 import { SESSION_INPUT_CASES } from '@aidev/contracts/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EXIT_FAILED, EXIT_INPUT, EXIT_OK, parseRunArgs, runCli, startCliEngine } from '../src/index.ts';
+import { EXIT_FAILED, EXIT_INPUT, EXIT_OK, EXIT_WAITING_APPROVAL, parseCliArgs, parseRunArgs, runCli, startCliEngine } from '../src/index.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -16,7 +16,9 @@ afterEach(() => {
 const SID = '01JF0000000000000000000S01';
 
 /** Engine API giả: ghi lại lời gọi; `workflow.get` trả `workflow`; session dừng ở `state`. */
-function stubApi(workflow: Workflow, o: { state?: string; failCreate?: ApiFailure } = {}) {
+function stubApi(workflow: Workflow, o: {
+  state?: string; waitingFor?: string | null; resumable?: boolean; failCreate?: ApiFailure; registerFail?: ApiFailure; steps?: unknown[];
+} = {}) {
   const calls: { name: string; input: unknown }[] = [];
   const api = {
     call(name: string, input: unknown) {
@@ -25,11 +27,18 @@ function stubApi(workflow: Workflow, o: { state?: string; failCreate?: ApiFailur
         case 'workflow.get':
           return Promise.resolve({ workflow, source: 'builtin', hash: '0'.repeat(64) });
         case 'project.register':
-          return Promise.resolve({ project: { id: '01JF0000000000000000000P01' } });
+          return o.registerFail ? Promise.reject(o.registerFail) : Promise.resolve({ project: { id: '01JF0000000000000000000P01' } });
         case 'session.create':
           return o.failCreate ? Promise.reject(o.failCreate) : Promise.resolve({ session: { id: SID } });
         case 'session.get':
-          return Promise.resolve({ id: SID, state: o.state ?? 'waiting', waitingFor: 'input', stateReason: null });
+          return Promise.resolve({
+            id: SID, projectId: null, state: o.state ?? 'waiting', waitingFor: o.waitingFor === undefined ? 'input' : o.waitingFor, stateReason: null,
+            resumable: o.resumable ?? false, currentStepId: 'approve',
+          });
+        case 'session.steps':
+          return Promise.resolve({ items: o.steps ?? [] });
+        case 'session.resume':
+          return Promise.resolve({ session: { id: SID } });
         case 'session.transcript':
           return Promise.resolve({
             items: [{ id: 'x', stepRunId: SID, turn: 1, ts: 1, item: { type: 'done', sdkSessionId: 's', finalText: 'trả lời' } }],
@@ -146,5 +155,63 @@ describe('aidev-cli — engine headless trong process', () => {
       await cli.close();
     }
     expect(fs.existsSync(path.join(home, 'aidev.db'))).toBe(true);
+  });
+});
+
+describe('aidev-cli — chờ duyệt, resume, tiến độ (T-06-36)', () => {
+  const chat = SESSION_INPUT_CASES[0]?.workflow as Workflow;
+  const step = (stepId: string, uses: string, state: string, attempts: number, extra: object = {}) => ({
+    stepId, uses, auto: false, state, attempts, durationMs: null, lastStepRunId: null, loop: null, decision: null, ...extra,
+  });
+
+  it('T-06-36, Q5-F06-5: waiting(approval) → mã 3, hướng dẫn duyệt ở app rồi `aidev-cli resume`; tiến độ từng bước ra stderr', async () => {
+    const t = io();
+    const steps = [step('plan', 'agent', 'passed', 1), step('code', 'agent', 'passed', 2, { loop: { count: 1, max: 3 } }), step('policy', 'policy', 'not_started', 0, { auto: true })];
+    const s = stubApi(chat, { waitingFor: 'approval', steps });
+    expect(await runCli(['run', chat.id, '--request', 'x'], s.api, t.io)).toBe(EXIT_WAITING_APPROVAL);
+    expect(t.err).toContain('bước plan (agent): passed, lần 1');
+    expect(t.err).toContain('bước code (agent): passed, lần 2 ↺ 1/3');
+    expect(t.err.join('\n')).not.toContain('bước policy');
+    expect(t.err.join('\n')).toMatch(/chờ duyệt ở bước approve.*INV-10.*aidev-cli resume 01JF0000000000000000000S01/);
+    expect(JSON.parse(t.err.at(-1) ?? '{}')).toMatchObject({ session: SID, state: 'waiting', waitingFor: 'approval', prUrl: null });
+    // Không có đường duyệt nào trong CLI: không gọi approval.* / project.trust.
+    expect(s.calls.filter((c) => /^approval\.|trust/.test(c.name))).toEqual([]);
+  });
+
+  it('T-06-36: resume — còn chờ duyệt → mã 3, không gọi session.resume; paused / failed resumable → session.resume; failed hẳn → 1', async () => {
+    const waiting = stubApi(chat, { waitingFor: 'approval' });
+    expect(await runCli(['resume', SID], waiting.api, io().io)).toBe(EXIT_WAITING_APPROVAL);
+    expect(waiting.calls.some((c) => c.name === 'session.resume')).toBe(false);
+    for (const o of [{ state: 'paused', waitingFor: null }, { state: 'failed', waitingFor: null, resumable: true }]) {
+      const s = stubApi(chat, o);
+      const t = io();
+      expect(await runCli(['resume', SID], s.api, t.io)).toBe(EXIT_FAILED);
+      expect(s.calls.filter((c) => c.name === 'session.resume')).toEqual([{ name: 'session.resume', input: { sessionId: SID } }]);
+      expect(t.err.join('\n')).toContain(`aidev-cli resume ${SID}`);
+    }
+    const dead = stubApi(chat, { state: 'failed', waitingFor: null, resumable: false });
+    expect(await runCli(['resume', SID], dead.api, io().io)).toBe(EXIT_FAILED);
+    expect(dead.calls.some((c) => c.name === 'session.resume')).toBe(false);
+  });
+
+  it('T-06-36: --project đã đăng ký trong AIDEV_HOME của CLI (conflict duplicate) → dùng lại project; conflict khác → lỗi', async () => {
+    const dup = new ApiFailure(apiError('conflict', 'x', { reason: 'duplicate', details: { projectId: '01JF0000000000000000000P09', path: 'C:/repo' } }));
+    const s = stubApi(chat, { registerFail: dup });
+    expect(await runCli(['run', chat.id, '--request', 'x', '--project', 'C:/repo'], s.api, io().io)).toBe(EXIT_OK);
+    expect(s.calls.find((c) => c.name === 'session.create')?.input).toMatchObject({ projectId: '01JF0000000000000000000P09' });
+    const other = stubApi(chat, { registerFail: new ApiFailure(apiError('conflict', 'x', { reason: 'fetch_failed' })) });
+    expect(await runCli(['run', chat.id, '--request', 'x', '--project', 'C:/repo'], other.api, io().io)).toBe(EXIT_FAILED);
+    expect(other.calls.some((c) => c.name === 'session.create')).toBe(false);
+  });
+
+  it('T-06-36: parseCliArgs — resume <id>, --fake-script kéo theo fakeAgent; lệnh duyệt / tin cậy không tồn tại', () => {
+    expect(parseCliArgs(['resume', SID, '--fake-script', 'k.yaml', '--timeout', '2'])).toEqual({
+      command: 'resume', sessionId: SID, fakeAgent: true, fakeScript: 'k.yaml', timeoutMs: 2000,
+    });
+    expect(parseCliArgs(['run', 'implement', '--fake-script', 'k.yaml'])).toMatchObject({ command: 'run', workflowId: 'implement', fakeAgent: true, fakeScript: 'k.yaml' });
+    expect(() => parseCliArgs(['resume'])).toThrow(/thiếu sessionId/);
+    expect(() => parseCliArgs(['resume', 'a', 'b'])).toThrow(/thừa tham số/);
+    expect(() => parseCliArgs(['resume', 'a', '--project', 'x'])).toThrow(/tham số lạ/);
+    for (const cmd of ['approve', 'reject', 'trust', 'approval.decide']) expect(() => parseCliArgs([cmd, 'x'])).toThrow(/không hỗ trợ/);
   });
 });

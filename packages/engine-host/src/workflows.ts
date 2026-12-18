@@ -29,11 +29,10 @@ export function builtInWorkflowsDir(o: { isPackaged: boolean; resourcesPath: str
 }
 
 /**
- * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). `implement.yaml` dùng
- * `prompt_file` mà engine-host chưa nối nguồn đọc prompt (`KernelRuntime.promptFile`), nên `session.create` sẽ lỗi
- * "Không đọc được prompt_file". Bật lại: bỏ tên khỏi danh sách này trong cùng PR nối `promptFile`.
+ * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). Rỗng từ T-06-36:
+ * `implement.yaml` hiện lại vì engine nối nguồn `prompt_file` của workflow built-in (`builtInPromptFile`).
  */
-export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = ['implement.yaml'];
+export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = [];
 
 /**
  * Đọc `*.yaml` / `*.yml` theo thứ tự tên, trừ file trong `hidden`. File YAML lỗi → bỏ qua + `onError` (catalog báo

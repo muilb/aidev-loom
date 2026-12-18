@@ -38,6 +38,7 @@ import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
+import { builtInPromptFile } from './prompt-files.ts';
 import { sessionGitPort } from './session-git.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
@@ -241,6 +242,8 @@ export function startEngine(opts: EngineOptions): Engine {
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
+    // `prompt_file` của workflow built-in (T-06-36): đọc từ thư mục workflow của app, không từ worktree.
+    if (dir) runtime.snapshotSources = { ...runtime.snapshotSources, promptFile: builtInPromptFile(dir) };
     if (opts.review) runtime.review = opts.review;
     else runtime.review = createReviewPort({ services });
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).

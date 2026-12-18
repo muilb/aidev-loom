@@ -1,0 +1,170 @@
+// Kịch bản `provider-fake` theo bước + attempt (T-06-36: `aidev-cli --fake-script <yaml>`; bản E2E dùng lại được).
+// Chỉ cho test / headless chạy từ mã nguồn (provider-fake không có trong bản phát hành, xem `providers.ts`).
+//
+//   schema: aidev/fake-script@1
+//   steps:
+//     plan:                       # id bước agent của workflow
+//       - text: "Plan: …"         # attempt 1
+//     code:
+//       - files: { a.ts: "…" }    # ghi (tương đối với cwd của lượt; null = xoá) trước khi trả lời
+//         text: "đã sửa"
+//       - text: "sửa lần 2"       # attempt 2; attempt vượt danh sách → dùng phần tử cuối
+//     review:
+//       structured: { verdict: pass }   # một object = mọi attempt
+//
+// Bước / attempt lấy từ step run `running` của session có workspace trùng `cwd` (bộ đếm attempt trong DB, nên `resume`
+// ở tiến trình khác vẫn khớp). Bước không có trong kịch bản → lượt lỗi `internal` (không đoán câu trả lời).
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AgentEvent, AgentRunInput, Db } from '@aidev/contracts';
+import { parse } from 'yaml';
+
+export const FAKE_SCRIPT_SCHEMA = 'aidev/fake-script@1';
+
+export interface FakeScriptTurn {
+  text?: string;
+  /** Đường dẫn tương đối với cwd → nội dung UTF-8; `null` = xoá file. */
+  files?: Record<string, string | null>;
+  /** `done.structured` (bước có `output_schema`). */
+  structured?: unknown;
+}
+
+export interface FakeScriptSpec {
+  steps: Record<string, FakeScriptTurn[]>;
+}
+
+export interface FakeStepRef {
+  stepId: string;
+  attempt: number;
+}
+
+export class FakeScriptError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FakeScriptError';
+  }
+}
+
+const TURN_KEYS = new Set(['text', 'files', 'structured']);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function parseTurn(raw: unknown, where: string): FakeScriptTurn {
+  if (!isObj(raw)) throw new FakeScriptError(`${where}: cần object {text?, files?, structured?}`);
+  for (const k of Object.keys(raw)) if (!TURN_KEYS.has(k)) throw new FakeScriptError(`${where}: khoá lạ "${k}"`);
+  const turn: FakeScriptTurn = {};
+  if (raw['text'] !== undefined) {
+    if (typeof raw['text'] !== 'string') throw new FakeScriptError(`${where}.text: cần chuỗi`);
+    turn.text = raw['text'];
+  }
+  if (raw['files'] !== undefined) {
+    const files = raw['files'];
+    if (!isObj(files)) throw new FakeScriptError(`${where}.files: cần object đường dẫn → nội dung`);
+    for (const [p, c] of Object.entries(files)) {
+      if (!safeRelative(p)) throw new FakeScriptError(`${where}.files: đường dẫn không hợp lệ "${p}"`);
+      if (typeof c !== 'string' && c !== null) throw new FakeScriptError(`${where}.files["${p}"]: cần chuỗi hoặc null`);
+    }
+    turn.files = files as Record<string, string | null>;
+  }
+  if (raw['structured'] !== undefined) turn.structured = raw['structured'];
+  return turn;
+}
+
+/** Tương đối, không `..`, không ghi vào `.git`. */
+function safeRelative(p: string): boolean {
+  if (p === '' || path.isAbsolute(p) || /^[a-z]:/i.test(p) || p.includes('\u0000')) return false;
+  const segs = p.split(/[\\/]/);
+  return !segs.some((s) => s === '..' || s === '') && segs[0]?.toLowerCase() !== '.git';
+}
+
+/** Parse + kiểm YAML kịch bản; sai → `FakeScriptError` có vị trí. */
+export function parseFakeScript(text: string): FakeScriptSpec {
+  let raw: unknown;
+  try {
+    raw = parse(text);
+  } catch (err) {
+    throw new FakeScriptError(`YAML lỗi: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (!isObj(raw)) throw new FakeScriptError('cần object có schema + steps');
+  if (raw['schema'] !== FAKE_SCRIPT_SCHEMA) throw new FakeScriptError(`schema phải là ${FAKE_SCRIPT_SCHEMA}`);
+  for (const k of Object.keys(raw)) if (k !== 'schema' && k !== 'steps') throw new FakeScriptError(`khoá lạ "${k}"`);
+  const steps = raw['steps'];
+  if (!isObj(steps) || Object.keys(steps).length === 0) throw new FakeScriptError('steps: cần ít nhất một bước');
+  const out: Record<string, FakeScriptTurn[]> = {};
+  for (const [id, v] of Object.entries(steps)) {
+    const list = Array.isArray(v) ? v : [v];
+    if (list.length === 0) throw new FakeScriptError(`steps.${id}: danh sách rỗng`);
+    out[id] = list.map((t, i) => parseTurn(t, `steps.${id}[${i}]`));
+  }
+  return { steps: out };
+}
+
+const samePath = (a: string, b: string) => {
+  const n = (p: string) => path.resolve(p).replace(/[\\/]+$/, '');
+  return process.platform === 'win32' ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b);
+};
+
+/**
+ * Bước agent đang chạy ứng với `cwd`: step run `running` của session có `workspace_json.path` (hoặc thư mục project)
+ * trùng `cwd`; không khớp mà chỉ có đúng một step run đang chạy → lấy nó. Không xác định được → `null`.
+ */
+export function runningAgentStep(db: Db, cwd: string): FakeStepRef | null {
+  const rows = db.prepare(
+    `SELECT sr.step_id AS stepId, sr.attempt AS attempt, s.workspace_json AS ws, p.path AS projectPath
+       FROM step_runs sr JOIN sessions s ON s.id = sr.session_id LEFT JOIN projects p ON p.id = s.project_id
+      WHERE sr.state = 'running' ORDER BY sr.rowid`,
+  ).all<{ stepId: string; attempt: number; ws: string | null; projectPath: string | null }>();
+  const wsPath = (ws: string | null): string | null => {
+    try {
+      const v = ws ? (JSON.parse(ws) as { path?: unknown }).path : null;
+      return typeof v === 'string' ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  const hit = rows.filter((r) => {
+    const dir = wsPath(r.ws) ?? r.projectPath;
+    return dir !== null && samePath(dir, cwd);
+  });
+  const one = hit.length === 1 ? hit[0] : rows.length === 1 ? rows[0] : undefined;
+  return one ? { stepId: one.stepId, attempt: one.attempt } : null;
+}
+
+function applyFiles(cwd: string, files: Record<string, string | null>): void {
+  for (const [rel, content] of Object.entries(files)) {
+    const file = path.resolve(cwd, rel);
+    const back = path.relative(path.resolve(cwd), file);
+    if (back.startsWith('..') || path.isAbsolute(back)) throw new FakeScriptError(`files: "${rel}" ra ngoài cwd`);
+    if (content === null) fs.rmSync(file, { force: true });
+    else {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content, 'utf8');
+    }
+  }
+}
+
+const ev = (event: AgentEvent) => ({ kind: 'event' as const, event });
+
+/** Hàm kịch bản cho `createProviders({fakeScript})`; `locate` thường là `runningAgentStep` trên DB của engine. */
+export function fakeScriptRunner(spec: FakeScriptSpec, locate: (cwd: string) => FakeStepRef | null) {
+  return (input: AgentRunInput): { kind: 'event'; event: AgentEvent }[] => {
+    const at = locate(input.cwd);
+    const turns = at ? spec.steps[at.stepId] : undefined;
+    if (!at || !turns) {
+      const what = at ? `bước ${at.stepId}` : `cwd ${input.cwd}`;
+      return [ev({ type: 'error', code: 'internal', message: `fake-script: không có lượt cho ${what}`, retryable: false })];
+    }
+    const turn = turns[Math.min(at.attempt, turns.length) - 1] ?? {};
+    try {
+      if (turn.files) applyFiles(input.cwd, turn.files);
+    } catch (err) {
+      return [ev({ type: 'error', code: 'internal', message: `fake-script: ${err instanceof Error ? err.message : String(err)}`, retryable: false })];
+    }
+    const text = turn.text ?? `fake: ${at.stepId} #${at.attempt}`;
+    return [
+      ev({ type: 'text', text }),
+      ev({ type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }),
+      ev({ type: 'usage', scope: 'session_total', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }),
+      ev({ type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text, ...(turn.structured !== undefined ? { structured: turn.structured } : {}) }),
+    ];
+  };
+}

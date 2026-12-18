@@ -5,7 +5,8 @@ import {
   AGENT_ROLES, createEngineClient, type ClientMessage, type EngineClient, type EngineTransport, type SettingsPatch,
 } from '@aidev/contracts';
 import {
-  type Engine, type ServerTransport, createProviders, defaultEngineGit, headlessKeyring, HeadlessError, startEngine,
+  type Engine, type EngineGit, type FakeScriptSpec, type ServerTransport, createProviders, defaultEngineGit, fakeScriptRunner,
+  headlessKeyring, HeadlessError, runningAgentStep, startEngine,
 } from '@aidev/engine-host';
 
 export const AIDEV_HOME_ENV = 'AIDEV_HOME';
@@ -40,26 +41,38 @@ function memoryTransports(): { server: ServerTransport; client: EngineTransport 
 export async function startCliEngine(opts: {
   env: Readonly<Record<string, string | undefined>>;
   fakeAgent: boolean;
+  /** Kịch bản provider giả theo bước + attempt (`--fake-script`); có → `fakeAgent`. */
+  fakeScript?: FakeScriptSpec;
+  /** git của engine; vắng = git của máy (`defaultEngineGit`). Test truyền `gh` giả. */
+  git?: EngineGit | null;
   onError?: (err: unknown) => void;
 }): Promise<CliEngine> {
   const aidevHome = opts.env[AIDEV_HOME_ENV];
   if (!aidevHome) throw new HeadlessError('aidev_home_missing', `cần ${AIDEV_HOME_ENV} (thư mục riêng cho CLI, không dùng thư mục của app)`);
   const onError = opts.onError ?? (() => {});
   const keyring = headlessKeyring(aidevHome, opts.env);
-  const providers = await createProviders({ e2e: opts.fakeAgent, fakeOnly: opts.fakeAgent, resourcesPath: '', isPackaged: false });
-  const engine = startEngine({ aidevHome, keyring, providers, git: defaultEngineGit(aidevHome, onError), onError });
+  const fake = opts.fakeAgent || opts.fakeScript !== undefined;
+  // Kịch bản cần DB của engine để biết bước / attempt đang chạy: engine dựng sau registry nên buộc muộn.
+  let engine: Engine | undefined;
+  const fakeScript = opts.fakeScript
+    ? fakeScriptRunner(opts.fakeScript, (cwd) => (engine ? runningAgentStep(engine.services.db, cwd) : null))
+    : undefined;
+  const providers = await createProviders({ e2e: fake, fakeOnly: fake, resourcesPath: '', isPackaged: false, ...(fakeScript ? { fakeScript } : {}) });
+  const git = opts.git === undefined ? defaultEngineGit(aidevHome, onError) : opts.git;
+  engine = startEngine({ aidevHome, keyring, providers, git, onError });
+  const started = engine;
   const t = memoryTransports();
-  const disconnect = engine.connect(t.server);
+  const disconnect = started.connect(t.server);
   const api = createEngineClient(t.client, { onError });
-  if (opts.fakeAgent) await api.call('settings.update', FAKE_AGENT_SETTINGS);
+  if (fake) await api.call('settings.update', FAKE_AGENT_SETTINGS);
   return {
     api,
-    engine,
+    engine: started,
     async close() {
       api.dispose();
       disconnect();
-      await engine.drain();
-      engine.close();
+      await started.drain();
+      started.close();
     },
   };
 }
