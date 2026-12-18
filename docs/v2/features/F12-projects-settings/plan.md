@@ -95,7 +95,8 @@ interface TeamConstraints {
 interface ProjectGate {
   // trust_required (needs_retrust), untrusted + bước check, requires không thoả, loại ràng buộc major không hỗ trợ,
   // thiếu danh tính + bước ghi file (F02 R7) → ApiFailure; null = cho tạo
-  check(projectId: string, workflow: Workflow): ApiFailure | null;
+  // async vì cổng phải đọc git (review #219, Owner chốt 2026-12-18)
+  check(projectId: string, workflow: Workflow): Promise<ApiFailure | null>;
 }
 // lõi, do T-08-12 khai (PR #148), engine-host nối tới `teamConstraints` của service-config (T-12-16)
 interface TeamConstraintsPort { constraints(projectId: string): Promise<TeamConstraints>; }   // vào snapshot (02 §3.10)

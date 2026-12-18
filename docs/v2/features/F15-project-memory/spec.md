@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -269,7 +269,7 @@ Phần memory trên thẻ duyệt (F09):
 │ 1 đề xuất đã ẩn (Jev: chỉ là chi tiết của task) [Xem]             │
 └───────────────────────────────────────────────────────────────────┘
 ```
-Tab Hội thoại (F03): mỗi lượt agent có dòng "Memory: 14 mục · ≈ 6,2k token (standard, score@1)" mở ra danh sách theo cấp + lý do; nếu chiến lược shadow chọn khác thì thêm "navigate@1: +3 / −2 mục".
+Tab Hội thoại (F03): mỗi step run agent có một dòng (gắn ở lượt đầu) "Memory: 14 mục · ≈ 6,2k token (standard, score@1)" mở ra danh sách theo cấp + lý do; nếu chiến lược shadow chọn khác thì thêm "navigate@1: +3 / −2 mục".
 
 Thử truy xuất:
 ```
