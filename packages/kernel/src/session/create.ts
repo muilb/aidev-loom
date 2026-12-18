@@ -8,6 +8,7 @@ import {
 } from '@aidev/contracts';
 import { usesWorktree } from '../scheduler/index.ts';
 import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
+import { policyIssues } from '../runner/policy-gate.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from './ids.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
@@ -71,6 +72,9 @@ export async function createSession(
   const entry = rt.workflows.get(input.workflowId, projectId);
   if (!entry) fail('not_found', `Không có workflow ${input.workflowId}`);
   const { workflow } = entry;
+  // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
+  const policyErrors = policyIssues(workflow);
+  if (Object.keys(policyErrors).length > 0) fail('validation_failed', 'Workflow vi phạm quy tắc 6 (policy trước git.pr)', { reason: 'workflow_invalid', fieldErrors: policyErrors });
   if (workflow.workspace === 'worktree' && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
   let pin: WorkspacePin | null = null;
   if (projectId !== null && rt.projectGate) {

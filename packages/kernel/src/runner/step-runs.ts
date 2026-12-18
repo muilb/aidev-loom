@@ -33,6 +33,7 @@ export interface ChatState {
 
 export const EMPTY_CHAT: ChatState = { turns: 0, pendingInput: null, agent: null, sdk: null, lastFinalText: null };
 
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const COLS = `id, session_id AS sessionId, step_id AS stepId, attempt, iteration, cause, state, output_json AS outputJson, reason`;
 
 export function readStepRun(db: Db, id: string): StepRunRow | undefined {
@@ -78,9 +79,12 @@ export function finishStepRun(
   services: KernelServices, emit: Emit, row: StepRunRow, state: 'passed' | 'failed' | 'cancelled' | 'skipped',
   o: { reason?: StepRunReason; output?: unknown } = {},
 ): void {
+  // Cột `checked_sha` (INV-06, F08 R3; T-08-05, T-08-08): output có `checkedSha` (bước `check` / `policy`) → ghi cột.
+  const sha = (o.output as { checkedSha?: unknown } | null | undefined)?.checkedSha;
   services.db
-    .prepare(`UPDATE step_runs SET state = ?, reason = ?, ended_at = ?, output_json = COALESCE(?, output_json) WHERE id = ? AND state IN ('pending', 'running')`)
-    .run(state, o.reason ?? null, services.now(), o.output === undefined ? null : JSON.stringify(o.output), row.id);
+    .prepare(`UPDATE step_runs SET state = ?, reason = ?, ended_at = ?, output_json = COALESCE(?, output_json), checked_sha = COALESCE(?, checked_sha)
+               WHERE id = ? AND state IN ('pending', 'running')`)
+    .run(state, o.reason ?? null, services.now(), o.output === undefined ? null : JSON.stringify(o.output), typeof sha === 'string' && SHA.test(sha) ? sha : null, row.id);
   emit({
     type: 'step_finished', actor: 'system', sessionId: row.sessionId,
     payload: { stepRunId: row.id, stepId: row.stepId, state, ...(o.reason ? { reason: o.reason } : {}) },

@@ -3,10 +3,12 @@
 // `output_json` của step run đang chờ; khi session chạy lại, lõi áp quyết định vào step run đó (02 §9, F09 R2, R3):
 // approve / override / submit → `passed`, `request_changes` → goto `on_changes` (cause `request_changes`), `reject` →
 // `failed: approval_rejected` (không đụng worktree, AC-09-03).
-import type { Db, HumanGateway, HumanOutcome, StepResult, WorkflowStep } from '@aidev/contracts';
+// Approval `policy_override` (T-08-08): override → `passed` với output `PolicyStepOutput`, reject → `failed: policy_violation`.
+import { PolicyOverrideApprovalPayloadSchema, type Db, type Finding, type HumanGateway, type HumanOutcome, type StepResult, type WorkflowStep } from '@aidev/contracts';
 import type { Emit } from '../events/index.ts';
 import { gotoStep, settleStep } from '../runner/flow.ts';
-import type { ReviewWrite } from '../runner/findings.ts';
+import { runReviewWrite, type FindingsPort, type ReviewWrite } from '../runner/findings.ts';
+import type { ApprovalRequest } from './port.ts';
 import type { Snapshot } from '../runner/snapshot.ts';
 import { finishStepRun, type StepRunRow } from '../runner/step-runs.ts';
 import type { StepRunCause, StepType } from '../runner/step-type.ts';
@@ -21,11 +23,20 @@ export const REQUEST_CHANGES_MAX_ATTEMPTS = 3;
 /** Trần `ctx.humanFeedback.comment` (UTF-8). */
 export const HUMAN_FEEDBACK_MAX_BYTES = 8 * 1024;
 
+/** Approval `policy_override` (F08 R10): commit đã kiểm + vi phạm, để áp quyết định thành output của bước. */
+const PolicyWaitSchema = PolicyOverrideApprovalPayloadSchema.pick({ checkedSha: true, violations: true });
+type PolicyWait = ReturnType<typeof PolicyWaitSchema.parse>;
+
 interface HumanWait {
   token: string;
   waitFor: 'approval' | 'input';
   onChanges?: string;
+  policy?: PolicyWait;
 }
+
+/** Vi phạm policy → finding nguồn `policy` (F08 R3b); heuristic → mức thấp hơn. */
+const policyFindings = (p: PolicyWait): Finding[] =>
+  p.violations.map((v) => ({ file: v.file, line: null, severity: v.heuristic ? 'minor' : 'major', message: `${v.rule}: ${v.detail}`, source: 'policy' }));
 interface Pending extends HumanWait {
   write: ReviewWrite;
 }
@@ -45,8 +56,12 @@ export function createHumanGateway(services: KernelServices, port: ReviewPort, a
     pendingOf(services).set(at.stepRunId, { ...p, token: approvalId, write });
     return { status: 'waiting' as const, waitFor: p.waitFor, token: approvalId };
   };
+  const policyOf = (req: ApprovalRequest) => {
+    const p = req.kind === 'policy_override' ? PolicyWaitSchema.safeParse(req.payload) : null;
+    return p?.success ? { policy: p.data } : {};
+  };
   return {
-    requestApproval: (req) => hold({ waitFor: 'approval', ...(req.onChanges ? { onChanges: req.onChanges } : {}) }, { type: 'approval', ...req }),
+    requestApproval: (req) => hold({ waitFor: 'approval', ...(req.onChanges ? { onChanges: req.onChanges } : {}), ...policyOf(req) }, { type: 'approval', ...req }),
     requestInput: (req) => hold({ waitFor: 'input' }, { type: 'input', ...req }),
     outcome: (token) => port.outcome(token),
   };
@@ -64,10 +79,14 @@ export function takeHumanWait(services: KernelServices, stepRunId: string): Pend
  * Bước trả `waiting` khớp yêu cầu đã gửi qua gateway: dấu chờ + phần ghi của dịch vụ + `running → waiting` (nhả slot)
  * trong transaction của runner. `false` = không phải chờ người của gateway → runner settle như thường.
  */
-export function settleHumanWait(services: KernelServices, emit: Emit, sr: StepRunRow, result: StepResult, p: Pending | undefined): boolean {
+export function settleHumanWait(
+  services: KernelServices, emit: Emit, sr: StepRunRow, result: StepResult, p: Pending | undefined, findings?: FindingsPort,
+): boolean {
   if (!p || result.status !== 'waiting' || result.token !== p.token || result.waitFor !== p.waitFor) return false;
-  const wait: HumanWait = { token: p.token, waitFor: p.waitFor, ...(p.onChanges ? { onChanges: p.onChanges } : {}) };
+  const wait: HumanWait = { token: p.token, waitFor: p.waitFor, ...(p.onChanges ? { onChanges: p.onChanges } : {}), ...(p.policy ? { policy: p.policy } : {}) };
   services.db.prepare('UPDATE step_runs SET output_json = ? WHERE id = ?').run(JSON.stringify({ humanWait: wait }), sr.id);
+  // Vi phạm policy vào bảng `findings` nguồn `policy` cùng transaction (02 §10.3, F08 R3b).
+  if (p.policy && findings) runReviewWrite(services.db, emit, findings.applyFindings(sr, policyFindings(p.policy), 'full'));
   applyHumanIn(services, emit, {
     sessionId: sr.sessionId, write: p.write, session: p.waitFor === 'approval' ? 'waiting_approval' : 'waiting_input', actor: 'system',
   });
@@ -78,7 +97,8 @@ function humanWaitOf(sr: StepRunRow): HumanWait | null {
   if (sr.state !== 'running' || !sr.outputJson) return null;
   const w = (JSON.parse(sr.outputJson) as { humanWait?: Partial<HumanWait> } | null)?.humanWait;
   if (typeof w?.token !== 'string' || (w.waitFor !== 'approval' && w.waitFor !== 'input')) return null;
-  return { token: w.token, waitFor: w.waitFor, ...(typeof w.onChanges === 'string' ? { onChanges: w.onChanges } : {}) };
+  const policy = w.policy === undefined ? undefined : PolicyWaitSchema.parse(w.policy);
+  return { token: w.token, waitFor: w.waitFor, ...(typeof w.onChanges === 'string' ? { onChanges: w.onChanges } : {}), ...(policy ? { policy } : {}) };
 }
 
 /** `max_attempts` của cặp (approval, `on_changes`): `on_fail.goto` cùng đích của bước approval, vắng → 3. */
@@ -117,10 +137,17 @@ export function resumeHumanWait(services: KernelServices, port: ReviewPort, s: H
       case 'approve':
         return passed(base);
       case 'override':
-        return passed({ ...base, reason: out.reason });
+        // F08 R10: output `PolicyStepOutput` (+ cột `checked_sha`, cổng `git.pr`); event `policy_override` do dịch vụ ghi.
+        return passed(wait.policy ? { ...wait.policy, overridden: true } : { ...base, reason: out.reason });
       case 'submit':
         return passed(out.values);
       case 'reject':
+        if (wait.policy) {
+          // 02 §8.2: Từ chối → `failed: policy_violation`, resume được (từ bước agent nếu muốn agent sửa).
+          finishStepRun(services, emit, s.sr, 'failed', { reason: 'policy_violation', output: { ...wait.policy, overridden: false } });
+          transitionIn(services, emit, id, 'failed', { reason: 'policy_violation', resumable: true, from: ['running'], detail: { stepReason: 'policy_violation' } });
+          return false;
+        }
         finishStepRun(services, emit, s.sr, 'failed', { reason: 'approval_rejected', output: { ...base, comment: out.comment } });
         transitionIn(services, emit, id, 'failed', { reason: 'approval_rejected', from: ['running'], detail: { stepReason: 'approval_rejected' } });
         return false;

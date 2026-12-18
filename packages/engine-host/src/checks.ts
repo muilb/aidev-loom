@@ -4,7 +4,7 @@
 // Thứ tự lớp: `prepare` (ngoài) → kiểm tin cậy (`session-config.ts`, T-08-12) → cache → runner (làm sạch cây, setup, chạy).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import type { GitWorkspace } from '@aidev/adapter-git';
+import type { GitClient, GitWorkspace } from '@aidev/adapter-git';
 import { createCheckRunners, createProcessRunner, lockfileHash, pathKey, writeCheckOutput } from '@aidev/adapter-process';
 import {
   type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, type ChecksRunner, type ProcessRunner, type StepGatewayAt,
@@ -13,6 +13,8 @@ import {
 import type { KernelServices, SessionWorktreePort } from '@aidev/kernel';
 import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
+import type { PolicyPort } from '@aidev/steps';
+import { policyPort } from './policy.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
 /** Số kết quả pass giữ lại (LRU theo project + HEAD + định nghĩa check). */
@@ -24,6 +26,8 @@ export interface ChecksWiringDeps {
   config: Pick<ConfigGitPort, 'readDoc'>;
   workspace: Pick<GitWorkspace, 'cleanTree'>;
   worktrees: Pick<SessionWorktreePort, 'readHead'>;
+  /** git dùng chung: bước `policy` đọc diff / commit qua đây (ghim `gitDir` của worktree). Vắng → không có cổng policy. */
+  git?: GitClient;
   /** Mặc định `createProcessRunner()` (cmd.exe theo ADR-006, Job Object). */
   processRunner?: ProcessRunner;
   cacheMax?: number;
@@ -159,7 +163,10 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
         stepGateways(at: StepGatewayAt): StepGateways {
           const g = sc.stepGateways(at);
           const inner = g.checks as ChecksRunner;
-          const checks: CheckGateway = { run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names) };
+          const checks: CheckGateway & { policy?: PolicyPort } = {
+            run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names),
+            ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId) } : {}), // bước `policy` (T-08-08)
+          };
           return { ...g, checks };
         },
       };
