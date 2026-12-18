@@ -50,6 +50,7 @@ export interface StubOptions {
   /** Step type thêm (luồng Phase 2: `when`, `on_fail`, …). */
   extraSteps?: Parameters<typeof stepRegistry>[0];
   findings?: KernelRuntime['findings'];
+  review?: KernelRuntime['review'];
   snapshotSources?: KernelRuntime['snapshotSources'];
   snapshotSlots?: KernelRuntime['snapshotSlots'];
   projectGate?: KernelRuntime['projectGate'];
@@ -100,6 +101,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     },
     onClose: (fn) => closers.push(fn),
     ...(opts.findings ? { findings: opts.findings } : {}),
+    ...(opts.review ? { review: opts.review } : {}),
     ...(opts.snapshotSources ? { snapshotSources: opts.snapshotSources } : {}),
     ...(opts.snapshotSlots ? { snapshotSlots: opts.snapshotSlots } : {}),
     ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
