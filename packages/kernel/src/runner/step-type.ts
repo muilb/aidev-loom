@@ -106,7 +106,8 @@ export interface StepType<C = unknown, O = unknown> {
   id: string;
   /** Kiểm `with` (02 §3.8 quy tắc 2). */
   parseConfig(raw: unknown): C;
-  defaults: { timeoutMin: number; resumable: boolean; writes: boolean };
+  /** `recordHead`: lõi ghi HEAD worktree trước / sau bước vào `step_runs.head_before` / `head_after` (02 §10.1). */
+  defaults: { timeoutMin: number; resumable: boolean; writes: boolean; recordHead?: boolean };
   run(ctx: StepContext<C>): Promise<StepResult<O>>;
 }
 
