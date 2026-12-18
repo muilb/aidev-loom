@@ -198,8 +198,9 @@ describe('aidev-cli run implement — headless với --fake-script (T-06-36, M1)
 
 function runMain(args: string[], env: Record<string, string>): Promise<{ code: number | null; out: string; err: string }> {
   // Không mạng: `gh` của máy (nếu có) không có token / cấu hình → `gh api user` lỗi tại chỗ, namespace lấy từ email.
-  const childEnv: Record<string, string | undefined> = { ...process.env, ...env, GH_CONFIG_DIR: tmp('aidev gh ') };
-  for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GH_HOST']) delete childEnv[k];
+  const drop = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GH_HOST']);
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !drop.has(k.toUpperCase())));
+  const childEnv = { ...base, ...env, GH_CONFIG_DIR: tmp('aidev gh ') };
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [MAIN, ...args], { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';

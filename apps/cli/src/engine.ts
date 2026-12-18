@@ -53,14 +53,14 @@ export async function startCliEngine(opts: {
   const keyring = headlessKeyring(aidevHome, opts.env);
   const fake = opts.fakeAgent || opts.fakeScript !== undefined;
   // Kịch bản cần DB của engine để biết bước / attempt đang chạy: engine dựng sau registry nên buộc muộn.
-  let engine: Engine | undefined;
+  const late: { engine?: Engine } = {};
   const fakeScript = opts.fakeScript
-    ? fakeScriptRunner(opts.fakeScript, (cwd) => (engine ? runningAgentStep(engine.services.db, cwd) : null))
+    ? fakeScriptRunner(opts.fakeScript, (cwd) => (late.engine ? runningAgentStep(late.engine.services.db, cwd) : null))
     : undefined;
   const providers = await createProviders({ e2e: fake, fakeOnly: fake, resourcesPath: '', isPackaged: false, ...(fakeScript ? { fakeScript } : {}) });
   const git = opts.git === undefined ? defaultEngineGit(aidevHome, onError) : opts.git;
-  engine = startEngine({ aidevHome, keyring, providers, git, onError });
-  const started = engine;
+  const started = startEngine({ aidevHome, keyring, providers, git, onError });
+  late.engine = started;
   const t = memoryTransports();
   const disconnect = started.connect(t.server);
   const api = createEngineClient(t.client, { onError });
