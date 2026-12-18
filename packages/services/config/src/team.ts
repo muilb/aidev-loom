@@ -96,6 +96,34 @@ export function teamRef(p: ConfigRefInput): string | null {
   return p.remote !== null && p.baseBranch !== null ? remoteRef(p.baseBranch) : null;
 }
 
+/**
+ * Bản nhóm của một file ràng buộc (`project.yaml`, `policy.yaml`, `guards.yaml`; T-08-13): `origin/<base>`.
+ * Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: ghi `team_ref_missing` vào
+ * `problems`, không coi như rỗng. Đổi base sang branch chưa có trên origin (chưa fetch, chỉ có ở local, tên sai) → bản nhóm
+ * biết được gần nhất là `origin/<fetchedBase>` (review #216); chưa fetch được lần nào hay bản đó cũng vắng → `origin/HEAD`
+ * (branch mặc định của remote, clone luôn có): không để base local-only gỡ ràng buộc nhóm (review #252).
+ */
+export function readTeamDoc(git: ConfigGitPort, project: TeamProjectRef, file: string, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
+  // Tên base sai (`main~1`) → ném ngay (đồng bộ), không để một promise bị từ chối mà không ai chờ khi `configRef` cũng ném.
+  const tRef = teamRef(project);
+  return tRef === null ? Promise.resolve(null) : readTeamDocAt(git, project, tRef, file, problems);
+}
+
+async function readTeamDocAt(git: ConfigGitPort, project: TeamProjectRef, tRef: string, file: string, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
+  const primary = await git.readDoc(project.path, tRef, file);
+  if (primary !== null) return primary;
+  if (project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch)) {
+    problems.push({ source: 'team', file, reason: 'team_ref_missing', message: `Không đọc được origin/${project.baseBranch ?? ''}` });
+    return null;
+  }
+  const fetched = project.fetchedBase ?? null;
+  for (const ref of [...(fetched !== null && fetched !== project.baseBranch ? [remoteRef(fetched)] : []), remoteRef('HEAD')]) {
+    const doc = await git.readDoc(project.path, ref, file);
+    if (doc !== null) return doc;
+  }
+  return null;
+}
+
 /** Đọc và hợp ràng buộc nhóm của một project (bản nhóm + commit cấu hình). Chỉ đọc commit, không đọc working tree. */
 export interface ReadTeamOptions {
   /** So `.aidev/` local với bản nhóm (`localDiffers`, thêm một lần gọi git). Mặc định có; `project.update` tắt (khoá không dùng). */
@@ -109,30 +137,7 @@ export async function readTeamConstraints(
   opts: ReadTeamOptions = {},
 ): Promise<TeamConstraintsRead> {
   const problems: TeamConfigProblem[] = [];
-  const tRef = teamRef(project);
-  const lRef = configRef(project);
-  const [primaryTeamDoc, localDoc] = await Promise.all([
-    tRef === null ? Promise.resolve(null) : git.readDoc(project.path, tRef, PROJECT_YAML),
-    git.readDoc(project.path, lRef, PROJECT_YAML),
-  ]);
-  // Đã fetch được base mà `origin/<base>` không còn (ref bị xoá) → không biết bản nhóm cấm gì: báo lỗi, không coi như rỗng.
-  const baseFetched = project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch);
-  if (tRef !== null && baseFetched && primaryTeamDoc === null) {
-    problems.push({ source: 'team', file: PROJECT_YAML, reason: 'team_ref_missing', message: `Không đọc được origin/${project.baseBranch ?? ''}` });
-  }
-  // Đổi base sang branch chưa có trên origin (chưa fetch, chỉ có ở local, tên sai) → `origin/<base>` vắng. Bản nhóm biết
-  // được gần nhất là `origin/<fetchedBase>`: áp ràng buộc ở đó, không coi như nhóm không cấm gì (review #216). Chưa fetch
-  // được lần nào (`fetchedBase` null) hay `origin/<fetchedBase>` cũng vắng → `origin/HEAD` (branch mặc định của remote,
-  // clone luôn có): không để base local-only gỡ ràng buộc nhóm theo kiểu tách lệnh (review #252).
-  let teamDoc = primaryTeamDoc;
-  if (tRef !== null && primaryTeamDoc === null && !baseFetched) {
-    const fetched = project.fetchedBase ?? null;
-    const fallbacks = [...(fetched !== null && fetched !== project.baseBranch ? [remoteRef(fetched)] : []), remoteRef('HEAD')];
-    for (const ref of fallbacks) {
-      teamDoc = await git.readDoc(project.path, ref, PROJECT_YAML);
-      if (teamDoc !== null) break;
-    }
-  }
+  const [teamDoc, localDoc] = await Promise.all([readTeamDoc(git, project, PROJECT_YAML, problems), git.readDoc(project.path, configRef(project), PROJECT_YAML)]);
   const team = parseSide(teamDoc, 'team', problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
   const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? null : parseSide(localDoc, 'local', problems);

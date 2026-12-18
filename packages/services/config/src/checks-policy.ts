@@ -6,7 +6,7 @@ import {
   type ApiOutput, apiError, checkDefs, checkSchemaVersion, mergePolicy,
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
-import { type TeamConfigProblem, type TeamProjectRef, teamRef } from './team.ts';
+import { type TeamConfigProblem, type TeamProjectRef, readTeamDoc } from './team.ts';
 import { configRef } from './trust-commands.ts';
 
 export const CHECKS_YAML = '.aidev/checks.yaml';
@@ -66,11 +66,7 @@ function parsePolicySide(doc: ConfigDoc | null, source: TeamConfigProblem['sourc
 /** Policy đã hợp của project. Xoá `policy.yaml` ở branch local không bỏ được quy tắc của bản nhóm (02 §3.9). */
 export async function readPolicy(git: ConfigGitPort, project: TeamProjectRef): Promise<PolicyRead> {
   const problems: TeamConfigProblem[] = [];
-  const tRef = teamRef(project);
-  const [teamDoc, localDoc] = await Promise.all([
-    tRef === null ? Promise.resolve(null) : git.readDoc(project.path, tRef, POLICY_YAML),
-    git.readDoc(project.path, configRef(project), POLICY_YAML),
-  ]);
+  const [teamDoc, localDoc] = await Promise.all([readTeamDoc(git, project, POLICY_YAML, problems), git.readDoc(project.path, configRef(project), POLICY_YAML)]);
   const team = parsePolicySide(teamDoc, 'team', problems);
   const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? null : parsePolicySide(localDoc, 'local', problems);
   return { policy: mergePolicy(DEFAULT_POLICY, ...[team, local].filter((p): p is PolicyFile => p !== null)), problems };
@@ -115,6 +111,7 @@ export async function projectChecks(deps: ProjectChecksDeps, projectId: string):
   return {
     configSha: read.configSha,
     problem: read.problem,
+    message: read.message,
     checks: read.file ? checkDefs(read.file) : [],
     sharedCache: read.file?.shared_cache ?? {},
     cacheDirs: read.file?.cache_dirs ?? [],

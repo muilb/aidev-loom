@@ -21,7 +21,7 @@ export { sessionConfigSources } from './session-snapshot.ts';
 export type { SessionConfigDeps, SessionConfigSources } from './session-snapshot.ts';
 export type { RetrustResult, TrustRecord } from './retrust.ts';
 // Ràng buộc nhóm `.aidev/project.yaml` (F12 R2c; T-12-16).
-export { PROJECT_YAML, configHealthOf, createTeamConstraints, readTeamConstraints, settingsConflicts, teamRef } from './team.ts';
+export { PROJECT_YAML, configHealthOf, createTeamConstraints, readTeamConstraints, readTeamDoc, settingsConflicts, teamRef } from './team.ts';
 export type { ReadTeamOptions } from './team.ts';
 export type {
   ConfigHealth, TeamConfigProblem, TeamConstraintsDeps, TeamConstraintsRead, TeamConstraintsService, TeamProjectRef,
