@@ -49,6 +49,8 @@ export interface EngineRuntimeOptions {
   systemLocales?: readonly string[];
   /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
   projectGate?: ProjectGate | undefined;
+  /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
+  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways'> | undefined;
   onError: (err: unknown) => void;
 }
 
@@ -101,7 +103,9 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     agents: agentResolver(o.providers, settings),
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
-    stepGateways: unsupportedStepGateways,
+    stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
+    ...(o.sessionConfig?.snapshotSources ? { snapshotSources: o.sessionConfig.snapshotSources } : {}),
+    ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
     settings: {
       maxParallel: () => settings.get().limits.maxParallel,

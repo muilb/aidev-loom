@@ -373,6 +373,9 @@ importers:
       '@aidev/service-agents':
         specifier: workspace:*
         version: link:../services/agents
+      '@aidev/service-config':
+        specifier: workspace:*
+        version: link:../services/config
       '@aidev/service-diagnostics':
         specifier: workspace:*
         version: link:../services/diagnostics

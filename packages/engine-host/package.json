@@ -22,6 +22,7 @@
     "@aidev/provider-claude": "workspace:*",
     "@aidev/provider-fake": "workspace:*",
     "@aidev/service-agents": "workspace:*",
+    "@aidev/service-config": "workspace:*",
     "@aidev/service-diagnostics": "workspace:*",
     "@aidev/service-project": "workspace:*",
     "@aidev/service-review": "workspace:*",
