@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveDecision } from '@aidev/contracts';
-import { CONTRACT_REQUEST, describeDecisionProviderContract, EXPECTED_CODE } from '@aidev/decision-testkit';
+import { CONTRACT_REQUEST, describeDecisionProviderContract, EXPECTED_CODE, TOTAL_TIMEOUT_MS } from '@aidev/decision-testkit';
 import type { ContractStep, DecisionHarness } from '@aidev/decision-testkit';
 import { createFakeDecisionProvider, PACKAGE_NAME } from '../src/index.ts';
 import type { FakeStep } from '../src/index.ts';
@@ -8,10 +8,13 @@ import type { FakeStep } from '../src/index.ts';
 const sig = (): AbortSignal => new AbortController().signal;
 
 function toFake(s: ContractStep): FakeStep {
-  if (s.kind === 'answer') return { answers: { is_urgent: { p: 0.92 }, department: { label: 'billing', p: 0.97 }, frustration: { score: 2, confidence: 0.9 } } };
+  if (s.kind === 'answer') {
+    return { delayMs: s.delayMs, answers: { is_urgent: { p: 0.92 }, department: { label: 'billing', p: 0.97 }, frustration: { score: 2, confidence: 0.9 } } };
+  }
   if (s.kind === 'foreign_label') return { answers: { department: { label: 'legal', p: 0.99 } } };
   if (s.kind === 'hang') return { hang: true };
-  return { error: EXPECTED_CODE[s.case] };
+  const status = s.case === 'max_tokens' ? 400 : s.case;
+  return { error: EXPECTED_CODE[s.case], status, requestId: s.requestId, message: s.message, delayMs: s.delayMs };
 }
 
 const fakeHarness: DecisionHarness = {
@@ -22,6 +25,10 @@ const fakeHarness: DecisionHarness = {
 };
 
 describe('@aidev/decision-fake', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('exposes its package name', () => {
     expect(PACKAGE_NAME).toBe('@aidev/decision-fake');
   });
@@ -49,6 +56,33 @@ describe('@aidev/decision-fake', () => {
     const b = await p.ask(CONTRACT_REQUEST, sig());
     expect(a.answers['is_urgent']).toEqual({ type: 'noul', p: 0.9 });
     expect(b.answers['is_urgent']).toEqual({ type: 'noul', p: 0.1 });
+  });
+
+  it('AC-14-05 đếm riêng lần ask (Decider gọi) và lần gọi ra ngoài (gồm thử lại)', async () => {
+    const p = createFakeDecisionProvider({ script: [{ error: 'rate_limited', status: 429 }, { error: 'rate_limited', status: 429 }, {}] });
+    await p.ask(CONTRACT_REQUEST, sig());
+    expect(p.asks).toBe(1);
+    expect(p.calls).toBe(3);
+  });
+
+  it('kịch bản là dữ liệu JSON thuần (dùng được cho kịch bản CLI)', async () => {
+    const script = JSON.parse(JSON.stringify([{ error: 'transient', status: 502, requestId: 'req_1' }, { answers: { is_urgent: { p: 0.95 } } }])) as FakeStep[];
+    const p = createFakeDecisionProvider({ script });
+    expect((await p.ask(CONTRACT_REQUEST, sig())).answers['is_urgent']).toEqual({ type: 'noul', p: 0.95 });
+    expect(p.calls).toBe(2);
+  });
+
+  it('NFR-11 timeout mặc định 15 s, gồm thử lại', async () => {
+    vi.useFakeTimers();
+    const p = createFakeDecisionProvider({ script: [{ error: 'overloaded', status: 503, delayMs: 10_000 }, { hang: true }] });
+    const settled = p.ask(CONTRACT_REQUEST, sig()).then(
+      () => 'ok',
+      (e: { code?: string }) => e.code,
+    );
+    await vi.advanceTimersByTimeAsync(TOTAL_TIMEOUT_MS - 100);
+    expect(p.calls).toBe(2);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await settled).toBe('timeout');
   });
 });
 

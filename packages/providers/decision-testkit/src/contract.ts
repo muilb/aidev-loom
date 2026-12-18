@@ -1,16 +1,33 @@
-// Bộ test contract dùng chung cho mọi DecisionProvider (02 §17 "Quyết định"): map lỗi, timeout, thử lại,
-// nhãn luôn thuộc tập khai báo (INV-15), biên ngưỡng resolveDecision. Chạy offline.
+// Bộ test contract dùng chung cho mọi DecisionProvider (02 §17 "Quyết định"): map lỗi R8, thử lại trong provider
+// (E4), timeout tổng gồm thử lại, message lỗi ngắn không chứa body / khoá, `request-id`, nhãn luôn thuộc tập khai báo
+// (INV-15), biên ngưỡng resolveDecision. Chạy offline.
 import { describe, expect, it } from 'vitest';
 import { isDecisionError, resolveDecision } from '@aidev/contracts';
 import type { Answer, DecisionProvider, DecisionRequest } from '@aidev/contracts';
-import { CONTRACT_REQUEST, EXPECTED_CODE, isRetryableCase, RESOLVE_CASES } from './cases.ts';
+import {
+  CONTRACT_REQUEST,
+  errorRequestId,
+  EXPECTED_CODE,
+  HTTP_CASES,
+  isRetryableCase,
+  MAX_ERROR_MESSAGE,
+  MAX_RETRIES,
+  RESOLVE_CASES,
+  STATE_MARKER,
+  TOTAL_TIMEOUT_MS,
+} from './cases.ts';
 import type { HttpCase } from './cases.ts';
 
-/** Một lần "gọi" của provider dưới test. */
+/**
+ * Một lần "gọi" của provider dưới test.
+ * - `http`: trả lỗi HTTP như dịch vụ thật — header `request-id` = `requestId`; body giống thật (`422` chép lại
+ *   `input` = request, tức có STATE_MARKER); `message` (nếu có) là thông điệp lỗi API trả về.
+ * - `delayMs`: trả lời sau bấy nhiêu ms (tôn trọng huỷ).
+ */
 export type ContractStep =
-  | { kind: 'answer' } // trả lời đúng CONTRACT_REQUEST (fixture thật / kịch bản)
+  | { kind: 'answer'; delayMs?: number } // trả lời đúng CONTRACT_REQUEST (fixture thật / kịch bản)
   | { kind: 'foreign_label' } // trả nhãn `choice` ngoài tập khai báo
-  | { kind: 'http'; case: HttpCase }
+  | { kind: 'http'; case: HttpCase; requestId: string; message?: string; delayMs?: number }
   | { kind: 'hang' };
 
 export interface HarnessInstance {
@@ -19,10 +36,15 @@ export interface HarnessInstance {
   calls(): number;
 }
 
+/** Phần contract một provider có thể khai "chưa làm" (kèm lý do / task) — chạy thành `it.todo`, không bị bỏ quên. */
+export type ContractFeature = 'request-id' | 'message-limit';
+
 export interface DecisionHarness {
-  create(steps: ContractStep[], opts: { timeoutMs: number; withKey?: boolean }): HarnessInstance;
+  /** `timeoutMs` bỏ trống → provider dùng mặc định của nó (phải là 15 s). */
+  create(steps: ContractStep[], opts: { timeoutMs?: number; withKey?: boolean }): HarnessInstance;
   /** Chuỗi khoá giả harness dùng — kiểm không lọt vào message lỗi. */
   secret?: string;
+  pending?: Partial<Record<ContractFeature, string>>;
 }
 
 const signal = (): AbortSignal => new AbortController().signal;
@@ -61,6 +83,20 @@ function checkAnswer(key: string, a: Answer): void {
   if (r.outcome === 'accept') expect(labels).toContain(r.label);
 }
 
+/** `it` hoặc `it.todo` nếu harness khai phần này chưa làm. */
+function itFeature(h: DecisionHarness, feature: ContractFeature, title: string, fn: () => Promise<void>): void {
+  const why = h.pending?.[feature];
+  if (why) it.todo(`${title} — chưa làm: ${why}`);
+  else it(title, fn);
+}
+
+const httpStep = (c: HttpCase, i: number, extra: { message?: string; delayMs?: number } = {}): ContractStep => ({
+  kind: 'http',
+  case: c,
+  requestId: `req_contract_${c}_${i}`,
+  ...extra,
+});
+
 function successCases(name: string, h: DecisionHarness): void {
   it(`${name}: manifest khai báo đủ loại câu hỏi và giới hạn 02 §5b`, () => {
     const { provider } = h.create([], { timeoutMs: 1000 });
@@ -89,39 +125,84 @@ function successCases(name: string, h: DecisionHarness): void {
   });
 }
 
-function errorCases(name: string, h: DecisionHarness): void {
-  for (const c of Object.keys(EXPECTED_CODE).map((k) => (k === 'max_tokens' ? k : (Number(k) as HttpCase))) as HttpCase[]) {
-    it(`${name}: HTTP ${c} → ${EXPECTED_CODE[c]}`, async () => {
-      const steps: ContractStep[] = [1, 2, 3].map(() => ({ kind: 'http', case: c }));
-      const inst = h.create(steps, { timeoutMs: 5000 });
+/** AC-14-21: mỗi mã HTTP → đúng `code`, đúng số lần gọi; message không chứa body (`input` của 422) hay khoá. */
+function errorMapCases(name: string, h: DecisionHarness): void {
+  for (const c of HTTP_CASES) {
+    it(`${name}: AC-14-21 HTTP ${c} → ${EXPECTED_CODE[c]}${isRetryableCase(c) ? ` (thử lại ${MAX_RETRIES} lần)` : ''}`, async () => {
+      const inst = h.create([0, 1, 2, 3].map((i) => httpStep(c, i)), { timeoutMs: 5000 });
       const e = await failure(inst.provider.ask(CONTRACT_REQUEST, signal()));
       expect(isDecisionError(e) && e.code).toBe(EXPECTED_CODE[c]);
-      expect(inst.calls()).toBe(isRetryableCase(c) ? 3 : 1);
-      if (h.secret && e instanceof Error) expect(e.message).not.toContain(h.secret);
+      expect(isDecisionError(e) && e.status).toBe(c === 'max_tokens' ? 400 : c);
+      expect(inst.calls()).toBe(isRetryableCase(c) ? MAX_RETRIES + 1 : 1);
+      const msg = e instanceof Error ? e.message : '';
+      expect(msg).not.toContain(STATE_MARKER);
+      if (h.secret) expect(msg).not.toContain(h.secret);
     });
   }
-  it(`${name}: AC-14-05 429 hai lần rồi 200 → thành công trong timeout`, async () => {
-    const inst = h.create([{ kind: 'http', case: 429 }, { kind: 'http', case: 429 }, { kind: 'answer' }], { timeoutMs: 5000 });
+  itFeature(h, 'request-id', `${name}: R8 lỗi giữ request-id của lần gọi cuối`, async () => {
+    for (const c of [422, 503] as const) {
+      const inst = h.create([0, 1, 2].map((i) => httpStep(c, i)), { timeoutMs: 5000 });
+      const e = await failure(inst.provider.ask(CONTRACT_REQUEST, signal()));
+      expect(errorRequestId(e)).toBe(`req_contract_${c}_${inst.calls() - 1}`);
+    }
+  });
+  itFeature(h, 'message-limit', `${name}: R8 message ≤ ${MAX_ERROR_MESSAGE} ký tự, đã che khoá`, async () => {
+    const message = `boom ${h.secret ?? ''} ${'x'.repeat(1000)} ${h.secret ?? ''}`;
+    for (const c of [400, 500] as const) {
+      const steps = [0, 1, 2, 3].map((i) => httpStep(c, i, { message }));
+      const e = await failure(h.create(steps, { timeoutMs: 5000 }).provider.ask(CONTRACT_REQUEST, signal()));
+      const msg = e instanceof Error ? e.message : '';
+      expect(msg.length).toBeGreaterThan(0);
+      expect(msg.length).toBeLessThanOrEqual(MAX_ERROR_MESSAGE);
+      if (h.secret) expect(msg).not.toContain(h.secret);
+    }
+  });
+}
+
+/** E4: thử lại `rate_limited` / `overloaded` / `transient` nằm trong provider. */
+function retryCases(name: string, h: DecisionHarness): void {
+  it(`${name}: AC-14-05 429 hai lần rồi 200 → thành công, ≤ 15 s với timeout mặc định`, async () => {
+    const inst = h.create([httpStep(429, 0), httpStep(429, 1), { kind: 'answer' }], {});
     const t0 = Date.now();
     const res = await inst.provider.ask(CONTRACT_REQUEST, signal());
     expect(Object.keys(res.answers)).toHaveLength(3);
     expect(inst.calls()).toBe(3);
-    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(Date.now() - t0).toBeLessThan(TOTAL_TIMEOUT_MS);
   });
-  it(`${name}: 529 rồi 200 → thành công`, async () => {
-    const inst = h.create([{ kind: 'http', case: 529 }, { kind: 'answer' }], { timeoutMs: 5000 });
+  for (const c of [529, 503, 500, 502] as const) {
+    it(`${name}: ${c} rồi 200 → thành công sau 1 lần thử lại`, async () => {
+      const inst = h.create([httpStep(c, 0), { kind: 'answer' }], { timeoutMs: 5000 });
+      await inst.provider.ask(CONTRACT_REQUEST, signal());
+      expect(inst.calls()).toBe(2);
+    });
+  }
+  it(`${name}: transient hai lần rồi 200 → thành công`, async () => {
+    const inst = h.create([httpStep(502, 0), httpStep(500, 1), { kind: 'answer' }], { timeoutMs: 5000 });
     await inst.provider.ask(CONTRACT_REQUEST, signal());
-    expect(inst.calls()).toBe(2);
+    expect(inst.calls()).toBe(3);
   });
-  it(`${name}: NFR-11 treo → timeout đúng hạn (gồm thử lại)`, async () => {
+}
+
+function timeoutCases(name: string, h: DecisionHarness): void {
+  it(`${name}: NFR-11 treo → timeout đúng hạn`, async () => {
     const t0 = Date.now();
     const e = await failure(h.create([{ kind: 'hang' }], { timeoutMs: 200 }).provider.ask(CONTRACT_REQUEST, signal()));
     expect(isDecisionError(e) && e.code).toBe('timeout');
     expect(Date.now() - t0).toBeLessThan(2000);
   });
+  it(`${name}: R8 timeout tính tổng gồm thử lại, không theo từng lần gọi`, async () => {
+    // Mỗi lần gọi 250 ms < timeout 400 ms; timeout theo từng lần sẽ thành công sau ≈ 750 ms.
+    const steps: ContractStep[] = [httpStep(529, 0, { delayMs: 250 }), httpStep(529, 1, { delayMs: 250 }), { kind: 'answer', delayMs: 250 }];
+    const inst = h.create(steps, { timeoutMs: 400 });
+    const t0 = Date.now();
+    const e = await failure(inst.provider.ask(CONTRACT_REQUEST, signal()));
+    expect(isDecisionError(e) && ['timeout', 'overloaded'].includes(e.code)).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(400 + 300);
+    expect(inst.calls()).toBeLessThanOrEqual(2);
+  });
   it(`${name}: 429 rồi treo → timeout tổng, không kéo dài theo số lần thử`, async () => {
     const t0 = Date.now();
-    const inst = h.create([{ kind: 'http', case: 429 }, { kind: 'hang' }, { kind: 'hang' }], { timeoutMs: 300 });
+    const inst = h.create([httpStep(429, 0), { kind: 'hang' }, { kind: 'hang' }], { timeoutMs: 300 });
     const e = await failure(inst.provider.ask(CONTRACT_REQUEST, signal()));
     expect(isDecisionError(e) && ['timeout', 'rate_limited'].includes(e.code)).toBe(true);
     expect(Date.now() - t0).toBeLessThan(2000);
@@ -139,7 +220,9 @@ function errorCases(name: string, h: DecisionHarness): void {
 export function describeDecisionProviderContract(name: string, harness: DecisionHarness): void {
   describe(`decision contract — ${name}`, () => {
     successCases(name, harness);
-    errorCases(name, harness);
+    errorMapCases(name, harness);
+    retryCases(name, harness);
+    timeoutCases(name, harness);
   });
 }
 
