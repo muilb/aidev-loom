@@ -1,5 +1,5 @@
 // T-09-02: engine-host nối `ReviewPort` (F09) vào runtime của lõi và push ban đầu topic `approvals`. Bản thật của
-// `service-review` do T-09-03 dựng; ở đây dùng port giả.
+// `service-review` (T-09-03) là mặc định; test đầu dùng port giả.
 import { runtimeOf, type ReviewPort } from '@aidev/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Engine, type SnapshotServices, startEngine } from '../src/index.ts';
@@ -26,9 +26,11 @@ describe('engine-host nối ReviewPort (T-09-02)', () => {
     expect(approvals?.snapshot()).toEqual({ type: 'approvals', pending: 0 });
   });
 
-  it('không có port → không có runtime.review, approvals dùng mặc định', () => {
+  it('T-09-03: không truyền port → nối bản của service-review (bảng approvals thật), push ban đầu pending = 0', () => {
     const engine = boot();
-    expect(runtimeOf(engine.services)?.review).toBeUndefined();
-    expect((engine.services as typeof engine.services & SnapshotServices).approvals).toBeUndefined();
+    const review = runtimeOf(engine.services)?.review;
+    expect(review?.submit).toBeTypeOf('function');
+    expect(review?.pending()).toBe(0);
+    expect((engine.services as typeof engine.services & SnapshotServices).approvals?.snapshot()).toEqual({ type: 'approvals', pending: 0 });
   });
 });
