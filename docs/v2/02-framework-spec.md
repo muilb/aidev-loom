@@ -399,7 +399,6 @@ cache_dirs: [node_modules]                # thư mục giữ lại khi làm sạ
 - `continue_on_fail: true` (cấp từng check, mặc định `false`): check này fail thì các check sau vẫn chạy (F08 R2).
 - `retry_on_flaky: n` (cấp từng check, mặc định 0): exit khác `0` / `2` thì chạy lại tối đa n lần; pass ở lần sau → pass kèm nhãn "flaky".
 - "Hash lockfile" (bỏ qua `setup`, cache kết quả F08 R5) là SHA-256 các lockfile đã biết ở gốc worktree: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`.
-- Thư mục do `setup` tạo (ví dụ `node_modules`, `.venv`) **phải** nằm trong `cache_dirs`: làm sạch cây (§6.4) xoá mọi thứ ngoài `cache_dirs`, nên `setup` chỉ được bỏ qua khi hash lockfile không đổi **và** mọi `cache_dirs` còn trên đĩa (worktree tạo lại → chạy lại `setup`). Check có `setup` mà `cache_dirs` rỗng → bước `failed: config_error`, không chạy gì (review #184, T-08-05; chờ Owner duyệt).
 - `exclusive: true | "<nhóm>"` (mặc định không có): các check cùng nhóm (`true` = nhóm `default`) của **cùng một project** không bao giờ chạy đồng thời, kể cả khi thuộc các session khác nhau. Dùng cho check chiếm cổng mạng, DB test, thiết bị, hoặc quá nặng để chạy hai bản. Thời gian chờ không tính vào `timeout` của check; bước hiện "Chờ check `e2e` của session #12".
 
 ### 6.2 Kết quả

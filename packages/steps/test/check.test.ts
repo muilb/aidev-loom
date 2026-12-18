@@ -134,8 +134,8 @@ describe('steps/check (T-08-05)', () => {
     expect(r2.status === 'failed' && r2.output).not.toHaveProperty('untrustedCommand');
   });
 
-  it('lỗi cấu hình từ runner (code config_error, vd setup mà cache_dirs rỗng) → failed: config_error', async () => {
-    const cfg = Object.assign(new Error('setup cần cache_dirs'), { code: 'config_error' });
+  it('lỗi cấu hình từ runner (code config_error) → failed: config_error', async () => {
+    const cfg = Object.assign(new Error('cấu hình check sai'), { code: 'config_error' });
     expect(await checkStep.run(setup([def('unit', { setup: 'npm ci' })], { unit: cfg }).c)).toMatchObject({ status: 'failed', reason: 'config_error' });
   });
 

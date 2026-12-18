@@ -6,7 +6,7 @@ import {
   type CheckDef, type CheckRunRequest, CheckRunResultSchema, type ProcessResult, type ProcessRunner, REDACTED, type ShellRunRequest,
 } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { CheckConfigError, createCheckRunners, lockfileHash, sharedCacheDir } from '../src/index.ts';
+import { SETUP_NO_CACHE_DIRS_WARNING, createCheckRunners, lockfileHash, sharedCacheDir } from '../src/index.ts';
 import { tempDir } from './helpers.ts';
 
 const FAKE_KEY = ['sk', 'test'.repeat(5)].join('-');
@@ -46,7 +46,7 @@ function setup(script: Record<string, Step[]>) {
   return { home, worktree, out, fake, runner: runners.at(out), runners };
 }
 
-/** `cache_dirs` cho check có `setup` (02 §6.1: thư mục do `setup` tạo phải nằm trong `cache_dirs`). */
+/** `cache_dirs` cho check có `setup`: có `cache_dirs` thì `setup` mới được bỏ qua theo hash lockfile. */
 const NM = { cacheDirs: ['node_modules'] } as const;
 
 function req(worktree: string, def: Partial<CheckDef> = {}, extra: Partial<CheckRunRequest> = {}): CheckRunRequest {
@@ -214,14 +214,17 @@ describe('CheckRunner — môi trường, cây sạch, setup', () => {
     expect(t.fake.count('npm ci')).toBe(2);
   });
 
-  it('02 §6.1 (review #184): check có setup mà cache_dirs rỗng → lỗi config_error, không làm sạch, không chạy gì', async () => {
+  it('review #184 (Owner chốt 2026-12-18): setup mà cache_dirs rỗng → setup chạy lại mọi lần dù lockfile không đổi, log có cảnh báo', async () => {
     const t = setup({ 'npm ci': [{}], 'npm test': [{}] });
-    const err = await t.runner.run(req(t.worktree, { setup: 'npm ci' })).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(CheckConfigError);
-    expect(err).toMatchObject({ code: 'config_error' });
-    expect(t.fake.calls).toHaveLength(0);
-    // Không có setup thì cache_dirs rỗng vẫn chạy.
-    expect((await t.runner.run(req(t.worktree))).status).toBe('passed');
+    fs.writeFileSync(path.join(t.worktree, 'package-lock.json'), '{"v":1}');
+    const r1 = await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    const r2 = await t.runner.run(req(t.worktree, { setup: 'npm ci' }));
+    expect([r1.status, r2.status]).toEqual(['passed', 'passed']);
+    expect(t.fake.count('npm ci')).toBe(2);
+    expect(t.fake.count('npm test')).toBe(2);
+    expect(fs.readFileSync(r2.outputPath, 'utf8')).toContain(SETUP_NO_CACHE_DIRS_WARNING.trim());
+    // Không có setup → không cảnh báo.
+    expect(fs.readFileSync((await t.runner.run(req(t.worktree))).outputPath, 'utf8')).not.toContain('cache_dirs rỗng');
   });
 
   it('khoá bỏ qua setup gồm worktree: worktree khác cùng lockfile + cùng lệnh setup → setup vẫn chạy ở worktree đó', async () => {
