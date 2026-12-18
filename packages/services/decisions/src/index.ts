@@ -3,6 +3,10 @@
 // không tạo lại khung; `engine-host` chỉ đăng ký handler khi task của feature chủ cần.
 import type { KernelRouter } from '@aidev/kernel';
 
+export { buildState, charsPerToken, estimateTokens, sha256Hex, CHARS_PER_TOKEN, STATE_TOKEN_LIMIT, TRUNCATED_MARK, type BuiltState } from './state.ts';
+export { canonicalJson, canonicalPairParts, prepareQuestion, seededShuffle, type PrepareOptions, type PreparedQuestion } from './question.ts';
+export { BUILTIN_POINTS, SCOPE_DRIFT_BANDS, builtinPoint, type BuiltinPointSpec, type PointMode } from './points.ts';
+
 /** Đăng ký handler của `service-decisions` lên router. Chưa có handler nào (khung rỗng, T-06-44). */
 export function registerDecisionsHandlers(_router: KernelRouter): void {
   // Chưa có handler: `decisions.list`, `decisions.status`, `decision.test` do task F14 thêm.

@@ -13,6 +13,7 @@ export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkf
 export { gitConfigReader } from './config.ts';
 export { workspacePrecheckPort } from './workspace-precheck.ts';
 export { cleanupPort, type CleanupDeps } from './cleanup.ts';
+export { addDecisionKeyEnv, decisionsSettingsReader } from './decisions-settings.ts';
 export { sessionGitPort, type SessionGitDeps } from './session-git.ts';
 export { sessionWorktreePort, type WorktreePortDeps } from './worktrees.ts';
 export { CHECK_CACHE_MAX, checksWiring, type ChecksWiring, type ChecksWiringDeps } from './checks.ts';
