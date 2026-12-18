@@ -75,6 +75,11 @@ function fakeWorkspace() {
       return configured ?? state.user;
     },
     async resolveBase({ baseBranch, mode }): Promise<PinnedBase | BaseUnavailable> {
+      if (typeof mode === 'object') {
+        // Fork (R8): commit nguồn là base, không fetch.
+        state.calls.push(`resolve fork ${mode.forkSha.slice(0, 1)} ${baseBranch}`);
+        return { baseSha: mode.forkSha, baseRef: `origin/${baseBranch}`, stale: false };
+      }
       state.calls.push(`resolve ${mode} ${baseBranch}`);
       if (mode === 'local') {
         const sha = state.local.get(baseBranch);
@@ -181,6 +186,22 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     cfg.set(FEAT, FEAT, checks('pnpm test'));
     const r = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false, base: { kind: 'remote', branch: 'feature' } });
     expect(r).toMatchObject({ blocked: null, pin: { baseSha: FEAT, baseBranch: 'feature', baseRef: 'origin/feature', projectBase: false } });
+  });
+
+  it('AC-10-08 (T-10-12): fork → base = commit nguồn (không fetch, không ghi project), cấu hình đọc ở commit nguồn, projectBase false', async () => {
+    const { gate, cfg, ws, id, project } = await setup();
+    cfg.set(FEAT, FEAT, checks('pnpm test'));
+    cfg.reads.length = 0;
+    const before = await project();
+    const r = await gate.prepare({ projectId: id, workflow: wf(AGENT, CHECK), writes: false, base: { kind: 'remote', branch: 'main' }, forkSha: FEAT });
+    expect(r).toEqual({
+      blocked: null,
+      pin: { user: 'le-ba-mui', baseSha: FEAT, baseBranch: 'main', baseRef: 'origin/main', lfs: false, submodules: false, projectBase: false },
+    });
+    expect(ws.state.calls).toContain('resolve fork c main');
+    expect(ws.state.calls.some((x) => x.startsWith('resolve remote'))).toBe(false);
+    expect(cfg.reads.filter((x) => x.startsWith('read '))).toEqual([`read ${FEAT}`]);
+    expect((await project()).lastFetchAt).toBe(before.lastFetchAt);
   });
 
   it('base local (F02 R7): HEAD của branch local, không fetch', async () => {

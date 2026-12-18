@@ -38,7 +38,7 @@ interface Seen {
 }
 function testSteps(seen: Seen): StepType[] {
   const step = (id: string, run: (ctx: StepContext) => Promise<unknown>): StepType => ({
-    id, parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 5, resumable: true, writes: true },
+    id, parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 5, resumable: true, writes: true, recordHead: id === 'git.commit' },
     async run(ctx) {
       try {
         return { status: 'passed', output: await run(ctx) };
@@ -206,6 +206,23 @@ describe('kernel — ctx.git (T-10-09)', () => {
     await d.h.settle();
     expect(d.seen.errors[0]).toMatchObject({ code: 'workspace_error', reason: 'checked_sha_missing' });
     expect(d.git.calls).toEqual([]);
+  });
+
+  it('T-10-10 (02 §10.1): bước có defaults.recordHead ghi head_before / head_after của step run; bước khác để null; đọc HEAD lỗi → null, bước vẫn chạy', async () => {
+    const C2 = '2'.repeat(40);
+    let reads = 0;
+    const heads = (c: ChatHarness, id: string) =>
+      c.db.prepare('SELECT step_id AS stepId, head_before AS b, head_after AS a FROM step_runs WHERE session_id = ? ORDER BY id').all<{ stepId: string; b: string | null; a: string | null }>(id);
+    const ok = setup([agent('code', 'builder'), { id: 'c1', uses: 'git.commit' }], { head: () => (++reads > 1 ? C2 : BASE) });
+    const s = await create(ok.h);
+    await ok.h.settle();
+    expect(heads(ok.h, s.id)).toEqual([{ stepId: 'code', b: null, a: null }, { stepId: 'c1', b: BASE, a: C2 }]);
+    ok.h.dispose();
+    const bad = setup([{ id: 'c1', uses: 'git.commit' }], { head: () => { throw new Error('git hỏng'); } });
+    const s2 = await create(bad.h);
+    await bad.h.settle();
+    expect(heads(bad.h, s2.id)).toEqual([{ stepId: 'c1', b: null, a: null }]);
+    expect(bad.git.calls.map((x) => x.op)).toEqual(['identity', 'commit']);
   });
 
   it('R6: không có remote → kind local, không tạo PR, không event pushed', async () => {
