@@ -3,10 +3,11 @@
 import {
   AUDIT_ANCHOR_EVERY, AuditKeyringSchema, DOMAIN_EVENT_TYPES, EVENT_ACTOR_PATTERN, EVENT_PAYLOAD_MAX_BYTES, GENESIS_HASH,
   type ApiError, apiError, type AuditKeyStatus, type AuditKeyring, type AuditUnavailableReason, auditUnavailableReason, type Db,
-  type DbStatement, type DomainEventType, type DomainEventView, type EventActor,
+  type DbStatement, type DomainEventPayloads, type DomainEventType, type DomainEventView, type EventActor,
 } from '@aidev/contracts';
 import type { EventBus } from './bus.ts';
 import { canonical, type EventRow, type Keyring, nextChainKey, rotationProof, sealRow, toKeyring } from './chain.ts';
+import { createVerifier, type Verifier } from './verify.ts';
 
 export type AuditErrorCode = 'audit_unavailable' | 'audit_key_invalid' | 'event_invalid' | 'payload_too_large';
 
@@ -43,12 +44,10 @@ export function auditApiError(err: unknown): ApiError | null {
   return apiError('audit_unavailable', err.message, { reason: err.reason });
 }
 
-export interface EventInput {
-  type: DomainEventType;
-  actor: EventActor;
-  sessionId?: string | null;
-  payload?: Record<string, unknown>;
-}
+/** Event cần ghi; payload gõ theo loại (`DomainEventPayloads`, F13 R1): emitter sai trường lỗi lúc biên dịch. */
+export type EventInput<T extends DomainEventType = DomainEventType> = {
+  [K in T]: { type: K; actor: EventActor; sessionId?: string | null; payload?: DomainEventPayloads[K] };
+}[T];
 
 /** Ghi một event trong transaction đang mở; trả về event (chưa phát — chỉ phát sau commit). */
 export type Emit = (event: EventInput) => DomainEventView;
@@ -91,6 +90,11 @@ export interface EventLog {
   setKeyring(keyring: AuditKeyring | null, opts?: { confirmReset?: string }): AuditKeyStatus;
   /** Ghi neo cuối khi tắt (F13 R3). */
   close(): void;
+  /**
+   * Bộ xác minh chuỗi (F13 R4) dựng bằng keyring hiện có trong lõi: khoá không ra khỏi lõi. Giữ keyring lúc gọi
+   * (keyring đổi sau đó không ảnh hưởng lần kiểm này). Không có keyring → `audit_unavailable` `no_safe_storage`.
+   */
+  verifier(anchors: readonly Pick<AuditAnchor, 'id' | 'hash'>[]): Verifier;
 }
 
 interface Head {
@@ -204,6 +208,11 @@ class EventLogImpl implements EventLog {
     const reason = o.confirmReset?.trim() || undefined;
     if (next !== null) this.transact(() => this.applyKeyChange(prev, next, reason));
     return this.status().state;
+  }
+
+  verifier(anchors: readonly Pick<AuditAnchor, 'id' | 'hash'>[]): Verifier {
+    if (this.ring === null) throw auditUnavailable('no_safe_storage');
+    return createVerifier(this.ring, anchors);
   }
 
   close(): void {

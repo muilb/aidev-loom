@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
   type AgentRunInput, type Budget, type ProviderToolProfile, type SessionUsage, type ToolGuard, type TranscriptEntry, type TurnUsage,
-  type UsageBaseline,
+  type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
 import { createDenyRules, createToolGuard } from '../guard/index.ts';
@@ -226,7 +226,7 @@ function abortDeadline(signal: AbortSignal, graceMs: number): { promise: Promise
   };
 }
 
-type EmitDomain = (type: 'tool_blocked' | 'agent_compacted', p: Record<string, unknown>) => void;
+type EmitDomain = <T extends 'tool_blocked' | 'agent_compacted'>(type: T, p: DomainEventPayloads[T]) => void;
 
 function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomain): void {
   t.push([t.writer.append(e, d.services.now())]);
@@ -358,8 +358,8 @@ function notFoundAsInternal(r: AgentTurnResult): AgentTurnResult {
 }
 
 export function createAgentGateway(d: GatewayDeps): AgentGateway {
-  const emitEvent = (type: 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited', payload: Record<string, unknown>) =>
-    d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload }));
+  const emitEvent = <T extends 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited'>(type: T, payload: DomainEventPayloads[T]) =>
+    d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload } as Parameters<typeof emit>[0]));
   const known: KnownSessions = new Map();
   const once = async (req: AgentTurnRequest, lostBefore: number | null): Promise<{ t: TurnRun; result: AgentTurnResult; lost: boolean } | Failed> => {
     // Hàng lượt theo provider (02 §5): chờ FIFO trước khi mở lượt; huỷ khi đang chờ → `aborted`, không mở lượt.
