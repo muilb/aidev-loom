@@ -90,5 +90,10 @@ export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo):
     baseSha: info.baseSha,
     head: () => port.readHead(pinned()),
     changedFiles: () => port.changedFiles({ ...pinned(), baseSha: info.baseSha }),
+    fileStates: async () => {
+      const req = { ...pinned(), baseSha: info.baseSha };
+      if (port.fileStates) return port.fileStates(req);
+      return Object.fromEntries((await port.changedFiles(req)).map((f) => [f, '']));
+    },
   };
 }

@@ -26,6 +26,7 @@ import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { checksWiring } from './checks.ts';
+import { cleanupPort } from './cleanup.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
@@ -62,6 +63,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       config: gitConfigReader(git, onError ?? (() => {})),
       // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
       appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+      // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
+      cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined,
     })
     : (r) => registerProjectHandlers(r);
   const tree: HandlerRegistrar = (r) => {

@@ -233,6 +233,15 @@ export interface RemoteBranch {
   pr: RemoteBranchPrState;
 }
 
+/**
+ * Mã lỗi `failed[].error` khi xoá branch trên remote (R9) do engine / adapter tự đặt; ngoài các mã này `error` có thể
+ * là lý do git trả về (vd `push_rejected`). `branch_moved`: branch trên remote không còn ở sha mong đợi (đã tiến sau
+ * khi liệt kê) → không xoá. `pr_open` / `pr_unknown`: PR đang mở / không đọc được trạng thái PR. `session_active`: branch
+ * của session chưa kết thúc. `too_recent`: không có PR mà session kết thúc chưa đủ N ngày (hoặc không biết session).
+ */
+export const REMOTE_BRANCH_DELETE_ERRORS = ['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent'] as const;
+export type RemoteBranchDeleteError = (typeof REMOTE_BRANCH_DELETE_ERRORS)[number];
+
 /** Kết quả xoá branch trên remote theo từng branch (R9); branch đã không còn trên remote tính là đã xoá. */
 export interface RemoteBranchDeleteResult {
   deleted: string[];
@@ -284,12 +293,16 @@ export interface GitWorkspacePort extends Workspace {
   listRemoteBranches(req: { repo: string; user: string; signal?: AbortSignalLike }): Promise<RemoteBranch[]>;
   /**
    * Xoá các branch đã chọn bằng một lần push (R9), trả kết quả từng branch. Một branch ngoài namespace của `user` hoặc
-   * sai dạng R1 → lỗi `namespace_violation`, không xoá gì.
+   * sai dạng R1 → lỗi `namespace_violation`, không xoá gì. Branch có trong `expectedShas` chỉ bị xoá khi trên remote
+   * vẫn ở đúng sha đó (`--force-with-lease=refs/heads/<b>:<sha>`); đã tiến → `failed` với `branch_moved`. Branch không
+   * có trong `expectedShas` xoá không điều kiện như trước (tương thích ngược).
    */
   deleteRemoteBranches(req: {
     repo: string;
     user: string;
     branches: readonly string[];
+    /** Branch → sha lúc liệt kê (`RemoteBranch.sha`); khoá phải thuộc `branches`. */
+    expectedShas?: Readonly<Record<string, string>>;
     signal?: AbortSignalLike;
   }): Promise<RemoteBranchDeleteResult>;
 }

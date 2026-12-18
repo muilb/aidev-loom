@@ -8,7 +8,7 @@ import { firstMessage, systemAppendFor } from './prompt.ts';
 
 export type AgentStepConfig = AgentStep['with'];
 
-/** Output của lượt (F06 R7). `filesChanged` rỗng ở Phase 1 (chat không ghi). */
+/** Output của lượt (F06 R7). `filesChanged`: file đổi trong worktree (chỉ profile `workspace-write`), còn lại rỗng. */
 export interface AgentStepOutput {
   finalText: string;
   structured?: unknown;
@@ -46,12 +46,19 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   const loop = ctx.step.loop === 'input';
   // Lượt của người dùng = có tin nhắn đang chờ (kể cả khi lượt đầu đã bị Dừng trước khi xong, F04 R5).
   const userTurn = loop && ctx.turn.input !== null;
-  if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: 'prompt_file chưa hỗ trợ ở Phase 1' };
+  // `prompt_file`: lõi render nội dung file trong snapshot vào `prompt` (02 §3.10); còn `prompt_file` = snapshot thiếu file.
+  if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: `prompt_file ${cfg.prompt_file ?? ''} không có trong snapshot` };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
   const req: AgentTurnRequest = {
     role: cfg.role,
     profile: cfg.profile,
-    prompt: firstMessage({ prompt }),
+    // Lượt người dùng của chat chỉ gửi tin nhắn; khối feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
+    prompt: userTurn ? prompt : firstMessage({
+      prompt,
+      ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
+      ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
+      ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
+    }),
     systemAppend: systemAppendFor(cfg.role, cfg.profile),
     ...(cfg.effort ? { effort: cfg.effort } : {}),
     maxTurns: cfg.max_turns ?? AGENT_DEFAULTS.maxTurns,
@@ -60,24 +67,79 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(loop ? { userText: prompt } : {}),
     ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
   };
-  if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema);
+  // Trạng thái worktree trước lượt (bước ghi): so với sau lượt ra `filesChanged` của chính lượt này.
+  let before: FileStates | null = null;
+  if (writes(ctx)) {
+    try {
+      before = await fileStates(ctx);
+    } catch (err) {
+      return workspaceFailed(err);
+    }
+  }
+  if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema, before);
   const res = await runTurnWithRetry(ctx, req);
   if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
-  return passed(res, res.structured);
+  return passed(ctx, before, res, res.structured);
 }
 
-function passed(res: Extract<AgentTurnResult, { ok: true }>, structured: unknown): StepResult<AgentStepOutput> {
-  return {
-    status: 'passed',
-    output: { finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged: [], ...(structured !== undefined ? { structured } : {}) },
+type FileStates = Readonly<Record<string, string | null>>;
+
+/** Bước ghi trên worktree (F06 R7): chỉ profile `workspace-write` khi session có worktree. */
+const writes = (ctx: StepContext<AgentStepConfig>): boolean => ctx.config.profile === 'workspace-write' && ctx.workspace !== undefined;
+
+/** Trạng thái các file đổi so với base (đường dẫn → băm nội dung); port không có băm → chỉ đường dẫn. */
+async function fileStates(ctx: StepContext<AgentStepConfig>): Promise<FileStates> {
+  const ws = ctx.workspace;
+  if (!ws) return {};
+  if (ws.fileStates) return ws.fileStates();
+  return Object.fromEntries((await ws.changedFiles()).map((f) => [f, '']));
+}
+
+/** File đổi TRONG lượt: có ở một phía mà không ở phía kia, hoặc băm nội dung khác (thứ tự theo đường dẫn). */
+export function changedDuringTurn(before: FileStates, after: FileStates): string[] {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((k) => !(k in before) || !(k in after) || before[k] !== after[k]).sort();
+}
+
+const workspaceFailed = (err: unknown): StepResult<AgentStepOutput> => ({
+  status: 'failed', reason: 'workspace_error', findings: [],
+  message: `không đọc được file đổi trong worktree: ${err instanceof Error ? err.message : String(err)}`,
+});
+
+/**
+ * Lượt xong (F06 R7): profile `workspace-write` trên worktree → `filesChanged` = file đổi TRONG lượt agent của bước này
+ * (so trạng thái worktree trước / sau lượt: đường dẫn + băm nội dung của file đổi so với base đã chốt), KHÔNG cộng dồn
+ * so với `baseSha` — `GitGateway.commit` (T-10-09) dựng trailer `AI-Agent` từ `filesChanged` khác rỗng. Rỗng →
+ * `failed: no_changes` (AC-06-09, để `on_fail.goto` xử lý), output vẫn giữ. Không đọc được worktree → `workspace_error`.
+ * Profile khác / không có worktree → `filesChanged` rỗng.
+ */
+async function passed(
+  ctx: StepContext<AgentStepConfig>, before: FileStates | null, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown,
+): Promise<StepResult<AgentStepOutput>> {
+  let filesChanged: string[] = [];
+  if (before !== null) {
+    try {
+      filesChanged = changedDuringTurn(before, await fileStates(ctx));
+    } catch (err) {
+      return workspaceFailed(err);
+    }
+  }
+  const output: AgentStepOutput = {
+    finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged, ...(structured !== undefined ? { structured } : {}),
   };
+  if (before !== null && filesChanged.length === 0) {
+    return { status: 'failed', reason: 'no_changes', findings: [], output, message: 'agent không đổi file nào trong worktree ở lượt này' };
+  }
+  return { status: 'passed', output };
 }
 
 /**
  * Bước có `output_schema` (F06 R7): lượt lỗi `internal` = vendor từ chối schema (02 §5) → `config_error`; `schema` hoặc
  * `structured` sai / thiếu → thử lại 1 lần (resume phiên vừa xong khi biết), vẫn lỗi → `output_invalid`.
  */
-async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema): Promise<StepResult<AgentStepOutput>> {
+async function runWithSchema(
+  ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema, before: FileStates | null,
+): Promise<StepResult<AgentStepOutput>> {
   const validator = outputValidator(schema);
   if (!validator) return { status: 'failed', reason: 'config_error', findings: [], message: 'output_schema ngoài tập con strict (ADR-003)' };
   let attempt = req;
@@ -88,7 +150,7 @@ async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRe
       return { status: 'failed', reason, findings: [], message: res.message };
     }
     const check = res.ok ? checkOutput(validator, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
-    if (check.ok && res.ok) return passed(res, check.structured);
+    if (check.ok && res.ok) return passed(ctx, before, res, check.structured);
     const issues = check.ok ? [] : check.issues;
     if (i >= 1 || ctx.signal.aborted) {
       return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${clipIssues(issues).join('; ')}` };
@@ -100,6 +162,7 @@ async function runWithSchema(ctx: StepContext<AgentStepConfig>, req: AgentTurnRe
 export const agentStep: StepType<AgentStepConfig, AgentStepOutput> = {
   id: 'agent',
   parseConfig: (raw) => AgentStepWithSchema.parse(raw),
-  defaults: { timeoutMin: AGENT_DEFAULTS.timeoutMin, resumable: AGENT_DEFAULTS.resumable, writes: AGENT_DEFAULTS.writes },
+  // `recordHead` (T-10-10): agent có thể tự `git commit` trong lượt → lõi ghi `head_after`, resume so HEAD với commit đó (02 §2.5).
+  defaults: { timeoutMin: AGENT_DEFAULTS.timeoutMin, resumable: AGENT_DEFAULTS.resumable, writes: AGENT_DEFAULTS.writes, recordHead: true },
   run: runAgentStep,
 };
