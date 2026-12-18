@@ -19,6 +19,34 @@
         "failed": "失敗",
         "blocked": "ブロック"
       }
+    },
+    "memory": {
+      "count": "メモリ: {{count}} 件",
+      "tokens": "≈ {{tokens}} トークン",
+      "byReason": {
+        "engine": "エンジン {{count}}",
+        "jev": "Jev {{count}}",
+        "default": "既定 {{count}}"
+      },
+      "readCount": "エージェントが自分で読んだ {{count}} 件",
+      "shadow": "{{strategy}}: +{{added}} / −{{removed}} 件",
+      "score": "スコア {{score}}",
+      "reason": {
+        "engine": "エンジン",
+        "jev": "Jev",
+        "default": "既定",
+        "budget": "上限超過で除外"
+      },
+      "level": {
+        "map": "マップ",
+        "summary": "要約",
+        "full": "全文"
+      },
+      "cut": "トークン上限で除外",
+      "reads": "エージェントが自分で開いて読んだもの",
+      "readMark": "自己読込",
+      "bytes": "{{bytes}} バイト",
+      "more": "表示されていない記録が {{count}} 件あります（上限 500 件超過）。"
     }
   },
   "header": {

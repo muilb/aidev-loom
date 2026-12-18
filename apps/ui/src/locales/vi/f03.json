@@ -19,6 +19,34 @@
         "failed": "thất bại",
         "blocked": "bị chặn"
       }
+    },
+    "memory": {
+      "count": "Memory: {{count}} mục",
+      "tokens": "≈ {{tokens}} token",
+      "byReason": {
+        "engine": "{{count}} engine",
+        "jev": "{{count}} Jev",
+        "default": "{{count}} mặc định"
+      },
+      "readCount": "agent tự đọc {{count}}",
+      "shadow": "{{strategy}}: +{{added}} / −{{removed}} mục",
+      "score": "điểm {{score}}",
+      "reason": {
+        "engine": "engine",
+        "jev": "Jev",
+        "default": "mặc định",
+        "budget": "cắt vì trần"
+      },
+      "level": {
+        "map": "Cấp bản đồ",
+        "summary": "Cấp tóm tắt",
+        "full": "Cấp đầy đủ"
+      },
+      "cut": "Cắt vì hết trần token",
+      "reads": "Agent tự mở đọc",
+      "readMark": "tự đọc",
+      "bytes": "{{bytes}} byte",
+      "more": "Còn {{count}} bản ghi không hiện (vượt trần 500)."
     }
   },
   "header": {

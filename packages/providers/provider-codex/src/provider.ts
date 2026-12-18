@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Codex, type CodexOptions, type ThreadEvent, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import {
   agentError,
@@ -16,6 +17,7 @@ import {
 } from '@aidev/contracts';
 import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexSupportsProfile, toModelInfo, type CodexCatalogModel } from './manifest.ts';
 import { codexError, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
+import { codexSessionFiles, type CodexThreadDelete } from './session-files.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
 
 /** Phần của Thread / Codex mà provider dùng — chỗ cắm cho fixture replay. */
@@ -38,6 +40,8 @@ export interface CodexProviderOptions {
   homeDir?: string;
   /** Catalog model (mặc định `codex debug models`, không tốn token). */
   catalog?: () => Promise<CodexCatalogModel[]>;
+  /** Xoá một thread khi dọn file phiên (mặc định `codex delete --force <threadId>`, F06 R17). */
+  deleteThread?: CodexThreadDelete;
 }
 
 export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvider {
@@ -46,7 +50,7 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
   return {
     manifest: CODEX_MANIFEST,
     listModels() {
-      models ??= (opts.catalog ?? (() => codexCatalog(env)))()
+      models ??= (opts.catalog ?? (() => codexCatalog(env, undefined, opts.codexPathOverride)))()
         .then((list) => list.map(toModelInfo).filter((m): m is ModelInfo => m !== undefined))
         .then((list) => (list.length ? list : CODEX_STATIC_MODELS))
         .catch(() => CODEX_STATIC_MODELS);
@@ -54,6 +58,14 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
     },
     authStatus: () => Promise.resolve(codexAuthStatus(env, opts.homeDir ?? os.homedir())),
     run: (input) => runCodex(input, opts, env),
+    // F06 R17, F13 R9: dọn rollout của các thread aidev đã ghi (T-06-43).
+    ...codexSessionFiles({
+      env,
+      ...(opts.homeDir ? { homeDir: opts.homeDir } : {}),
+      ...(opts.deleteThread ? { deleteThread: opts.deleteThread } : {}),
+      ...(opts.codexPathOverride ? { codexPathOverride: opts.codexPathOverride } : {}),
+      binary: codexBinary,
+    }),
   };
 }
 
@@ -69,26 +81,58 @@ export function codexAuthStatus(env: Readonly<Record<string, string | undefined>
   return { state: 'missing' };
 }
 
-/** Launcher `codex.js` đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). */
-export function codexLauncher(): string | undefined {
+/** Gói native của Codex theo nền tảng, như `@openai/codex-sdk` tìm (`findCodexPath`). */
+const CODEX_NATIVE: Readonly<Record<string, { triple: string; pkg: string }>> = {
+  'win32-x64': { triple: 'x86_64-pc-windows-msvc', pkg: '@openai/codex-win32-x64' },
+  'win32-arm64': { triple: 'aarch64-pc-windows-msvc', pkg: '@openai/codex-win32-arm64' },
+  'linux-x64': { triple: 'x86_64-unknown-linux-musl', pkg: '@openai/codex-linux-x64' },
+  'linux-arm64': { triple: 'aarch64-unknown-linux-musl', pkg: '@openai/codex-linux-arm64' },
+  'darwin-x64': { triple: 'x86_64-apple-darwin', pkg: '@openai/codex-darwin-x64' },
+  'darwin-arm64': { triple: 'aarch64-apple-darwin', pkg: '@openai/codex-darwin-arm64' },
+};
+
+const isFile = (p: string): boolean => {
   try {
-    const sdk = createRequire(import.meta.url).resolve('@openai/codex-sdk');
-    const pkg = createRequire(sdk).resolve('@openai/codex/package.json');
-    const js = path.join(path.dirname(pkg), 'bin', 'codex.js');
-    return fs.existsSync(js) ? js : undefined;
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * File chạy native của Codex đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). Gọi thẳng file này như SDK, không
+ * qua `node codex.js`: trong app engine chạy bằng `utilityProcess` nên `process.execPath` là file chạy của Electron, không
+ * phải `node` (review #266). Bản đóng gói dùng `codexPathOverride` (T-06-30/31).
+ */
+export function codexBinary(): string | undefined {
+  const target = CODEX_NATIVE[`${process.platform}-${process.arch}`];
+  if (!target) return undefined;
+  try {
+    // `@openai/codex-sdk` chỉ khai báo export `import`, nên `require.resolve` luôn lỗi. Tìm theo điều kiện ESM rồi đi tiếp
+    // từ chỗ SDK nằm.
+    const sdk = fileURLToPath(import.meta.resolve('@openai/codex-sdk'));
+    const codexPkg = createRequire(sdk).resolve('@openai/codex/package.json');
+    const nativePkg = createRequire(codexPkg).resolve(`${target.pkg}/package.json`);
+    const root = path.join(path.dirname(nativePkg), 'vendor', target.triple);
+    const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
+    return [path.join(root, 'bin', name), path.join(root, 'codex', name)].find(isFile);
   } catch {
     return undefined;
   }
 }
 
 /** `codex debug models`: catalog model thô (JSON), không gửi lượt nào. */
-export function codexCatalog(env: Readonly<Record<string, string | undefined>>, timeoutMs = 30_000): Promise<CodexCatalogModel[]> {
-  const js = codexLauncher();
-  if (!js) return Promise.reject(new Error('không tìm thấy launcher codex'));
+export function codexCatalog(
+  env: Readonly<Record<string, string | undefined>>,
+  timeoutMs = 30_000,
+  codexPathOverride?: string,
+): Promise<CodexCatalogModel[]> {
+  const bin = codexPathOverride || codexBinary();
+  if (!bin) return Promise.reject(new Error('không tìm thấy file chạy codex'));
   return new Promise((resolve, reject) => {
     execFile(
-      process.execPath,
-      [js, 'debug', 'models'],
+      bin,
+      ['debug', 'models'],
       { env: pickAgentEnv(env, CODEX_AUTH_ENV), timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
       (err, stdout) => {
         if (err) return reject(err);

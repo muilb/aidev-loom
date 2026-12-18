@@ -15,6 +15,11 @@ afterEach(() => {
 
 const ROOT = path.resolve('D:/repos/web');
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** ConfigGitPort giả: snapshot theo ref; ghi lại các ref đã đọc và các lần hỏi `git log -1`. */
 function fakeConfig() {
   const refs = new Map<string, ConfigSnapshot>();
@@ -22,8 +27,8 @@ function fakeConfig() {
   const logs: string[] = [];
   const reader: ConfigGitPort = {
     async read(_root, ref) {
-      reads.push(ref);
-      return refs.get(ref) ?? null;
+      reads.push(keyOf(ref));
+      return refs.get(keyOf(ref)) ?? null;
     },
     async lastCommit(_root, sha, file) {
       logs.push(`${sha.slice(0, 1)}:${file}`);
