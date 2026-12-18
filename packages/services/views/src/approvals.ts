@@ -1,11 +1,15 @@
-// @aidev/service-views (approvals) — hàng "Cần bạn" `approvals.pending` (F09 R7, F16 R13, T-09-07). Chỉ đọc bảng
-// `approvals` (ghi bởi `service-review`). 02 §10.1 không có cột tạo / hết hạn: `createdAt` giải từ ULID của
-// `approvals.id`, `title` / `expiresAt` nằm trong `payload_json` (plan F09 §3).
+// @aidev/service-views (approvals) — hàng "Cần bạn" `approvals.pending` (F09 R7, F16 R13, T-09-07) và thẻ
+// `approval.get` (F09 R8, T-09-13). Chỉ đọc bảng `approvals` (ghi bởi `service-review`). 02 §10.1 không có cột tạo /
+// hết hạn: `createdAt` giải từ ULID của `approvals.id`, `title` / `expiresAt` nằm trong `payload_json` (plan F09 §3).
 import {
-  ApiFailure, apiError, ApprovalPayloadSchema,
-  type ApiOutput, type ApiParsedInput, type ApprovalPayload, type ApprovalSummary, type Db,
+  ApiFailure, apiError, APPROVAL_DECISIONS, ApprovalPayloadSchema, ApprovalStateSchema,
+  type ApiOutput, type ApiParsedInput, type ApprovalPayload, type ApprovalSummary, type ApprovalView, type Db,
 } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
+
+type Decision = NonNullable<ApprovalView['decision']>['decision'];
+const DECISIONS: readonly string[] = [...APPROVAL_DECISIONS, 'submit'];
+const isDecision = (v: string | null): v is Decision => v !== null && DECISIONS.includes(v);
 
 const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -86,8 +90,43 @@ export function approvalsPending(db: Db, input: ApiParsedInput<'approvals.pendin
   };
 }
 
+interface ViewRow extends SummaryRow {
+  stepRunId: string;
+  state: string;
+  decision: string | null;
+  comment: string | null;
+  decidedAt: number | null;
+}
+
+const corrupt = (id: string, what: string): never => {
+  throw new ApiFailure(apiError('internal', `approval ${id}: ${what} hỏng`, { reason: 'approval_invalid' }));
+};
+
+/**
+ * `approval.get` (F09 R8, T-09-13): một approval đủ để vẽ thẻ — tóm tắt như `approvals.pending`, payload, trạng thái,
+ * quyết định (`decision` / `comment` / `decided_at`) khi và chỉ khi `decided`. Không có → `not_found`. Chỉ đọc (INV-15).
+ * `comment` trả nguyên cột: với `submit`, `service-review` (#302) lưu giá trị form dạng JSON ở đây.
+ */
+export function approvalGet(db: Db, approvalId: string): ApiOutput<'approval.get'> {
+  const r = db
+    .prepare(`SELECT ${SUMMARY_COLUMNS}, a.step_run_id AS stepRunId, a.state, a.decision, a.comment, a.decided_at AS decidedAt
+      FROM approvals a JOIN sessions s ON s.id = a.session_id WHERE a.id = ?`)
+    .get<ViewRow>(approvalId);
+  if (!r) throw new ApiFailure(apiError('not_found', `approval ${approvalId} không tồn tại`, { reason: 'approval_not_found' }));
+  const payload = payloadOf(r);
+  const state = ApprovalStateSchema.safeParse(r.state);
+  if (!state.success) return corrupt(r.id, 'state');
+  let decision: ApprovalView['decision'] = null;
+  if (state.data === 'decided') {
+    if (!isDecision(r.decision) || r.decidedAt === null) return corrupt(r.id, 'decision');
+    decision = { decision: r.decision, comment: r.comment, decidedAt: r.decidedAt };
+  }
+  return { approval: summaryOf(r, payload), stepRunId: r.stepRunId, state: state.data, payload, decision };
+}
+
 /** Đăng ký query approval của read model: chỉ cần DB. */
 export function registerApprovalViewHandlers(router: KernelRouter): void {
   const services: KernelServices = router.services;
   router.handle('approvals.pending', (input) => approvalsPending(services.db, input));
+  router.handle('approval.get', ({ approvalId }) => approvalGet(services.db, approvalId));
 }
