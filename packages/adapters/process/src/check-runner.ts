@@ -95,7 +95,7 @@ function logBlock(phase: Phase, n: number, cmd: string, r: ProcessResult): strin
 }
 
 /** Ghi file output mới `<tên>-<n>.log` trong `dir` (không ghi đè file của lần chạy trước). */
-function writeOutput(dir: string, name: string, text: string): string {
+export function writeCheckOutput(dir: string, name: string, text: string): string {
   fs.mkdirSync(dir, { recursive: true });
   for (let n = 1; ; n++) {
     const file = path.join(dir, `${name}-${n}.log`);
@@ -127,7 +127,7 @@ function cacheEnv(home: string, req: CheckRunRequest): Record<string, string> {
 }
 
 function result(c: RunCtx, dir: string, started: number, now: () => number, a: Attempt | null): CheckRunResult {
-  const outputPath = writeOutput(dir, c.req.def.name, c.log.join('\n'));
+  const outputPath = writeCheckOutput(dir, c.req.def.name, c.log.join('\n'));
   const base = { name: c.req.def.name, durationMs: Math.max(0, now() - started), outputPath, cached: false };
   if (!a) return { ...base, status: 'cancelled', exitCode: null, summary: null, findings: [], flaky: false };
   const { status, reason, flaky } = a.verdict;
