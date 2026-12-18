@@ -11,13 +11,17 @@ let ch: ChatHarness;
 afterEach(() => ch?.dispose());
 
 /** Event miền chỉ được sinh từ command của người dùng (F13 R1). */
-const UI_ONLY_EVENTS = ['settings_changed', 'trust_granted', 'approval_decided', 'policy_override', 'finding_dismissed', 'project_updated', 'budget_changed'];
+const UI_ONLY_EVENTS = ['settings_changed', 'trust_granted', 'approval_decided', 'policy_override', 'finding_dismissed', 'finding_reopened', 'project_updated', 'budget_changed'];
 
 const ENVELOPES = [
   { apiVersion: 1, id: 'agent-1', kind: 'command', name: 'settings.update', input: { security: { readScope: 'unrestricted' } } },
   { apiVersion: 1, id: 'agent-2', kind: 'command', name: 'settings.update', input: { limits: { maxParallel: 9 } } },
   { apiVersion: 1, id: 'agent-3', kind: 'command', name: 'project.trust', input: { projectId: PROJECT_ID, configSha: 'a'.repeat(40), commandsHash: 'b'.repeat(64) } },
   { apiVersion: 1, id: 'agent-4', kind: 'command', name: 'approval.decide', input: { approvalId: 'x', decision: 'approve' } },
+  // T-09-10: input.submit dạng approval, finding.dismiss / reopen (kịch bản engine đủ đường: engine-host/test/inv10-human.test.ts).
+  { apiVersion: 1, id: 'agent-5', kind: 'command', name: 'input.submit', input: { approvalId: 'x', values: { scope: 'smoke' } } },
+  { apiVersion: 1, id: 'agent-6', kind: 'command', name: 'finding.dismiss', input: { findingId: 'x', reason: 'agent tự bỏ qua finding' } },
+  { apiVersion: 1, id: 'agent-7', kind: 'command', name: 'finding.reopen', input: { findingId: 'x' } },
 ];
 
 function hostileTurn(): AgentEvent[] {
