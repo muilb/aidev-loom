@@ -1,10 +1,11 @@
-// Query / command Phase 2 của màn session (F03 §6, plan F03 Phase 2 §2): dải bước, tab Kiểm tra, tab Thay đổi, Tạm dừng.
+// Query / command Phase 2 của màn session (F03 §6, plan F03 Phase 2 §2): dải bước, tab Kiểm tra, tab Thay đổi, dòng
+// Memory mỗi lượt agent, Tạm dừng.
 // Chỉ đọc dữ liệu feature khác đã ghi (F06 snapshot, F08 check / policy, F10 git, F14 decide); UI hiển thị nguyên văn.
 import { z } from 'zod';
 import { CHECK_LIMITS, CheckRunResultSchema, PolicyStepOutputSchema } from '../checks.ts';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
 import { DecisionLabelSchema } from '../decide.ts';
-import { utf8Bytes } from '../memory.ts';
+import { MemoryLevelSchema, MemoryUsageRecordSchema, utf8Bytes } from '../memory.ts';
 import { StepRunStateSchema, STEP_RUN_STATES } from '../session.ts';
 import { StepIdSchema, StepUsesSchema, WORKFLOW_LIMITS } from '../workflow.ts';
 import { endpoint, SessionRefSchema } from './endpoint.ts';
@@ -156,6 +157,36 @@ export const SessionDiffOutputSchema = z.union([
 ]);
 export type SessionDiffOutput = z.infer<typeof SessionDiffOutputSchema>;
 
+// ───────────────────────── session.memoryUsage (F03 R14, F15 R31) ─────────────────────────
+
+/** Trần: số step run mỗi trang và số bản ghi `memory_usage` mỗi step run (INV-11). */
+export const SESSION_MEMORY_USAGE_PAGE_DEFAULT = 20;
+export const SESSION_MEMORY_USAGE_PAGE_MAX = 50;
+export const SESSION_MEMORY_RECORDS_MAX = 500;
+
+/**
+ * Bản ghi `memory_usage` của một step run agent (dòng Memory mỗi lượt, R14): mục được chèn (cả shadow, cả mục cắt vì
+ * hết trần) và mục agent tự đọc, nguyên văn như F15 ghi (UI không tính lại, AC-03-13). `level` = mức memory hiệu lực
+ * của bước (F15 R46: cấu hình bước, vắng → project); null khi không xác định được. Bản ghi vượt trần: `moreRecords`.
+ */
+export const SessionMemoryUsageGroupSchema = z.strictObject({
+  stepRunId: IdSchema,
+  level: MemoryLevelSchema.nullable(),
+  /** Thời điểm bản ghi đầu tiên của step run. */
+  createdAt: TimestampSchema,
+  records: z.array(MemoryUsageRecordSchema).max(SESSION_MEMORY_RECORDS_MAX),
+  moreRecords: count,
+});
+export type SessionMemoryUsageGroup = z.infer<typeof SessionMemoryUsageGroupSchema>;
+
+/** Mới nhất trước; `stepRunId` = chỉ step run đó. Step run không có bản ghi nào không xuất hiện. */
+export const SessionMemoryUsageInputSchema = z.strictObject({
+  sessionId: IdSchema,
+  stepRunId: IdSchema.optional(),
+  cursor: CursorSchema.optional(),
+  limit: limitSchema(SESSION_MEMORY_USAGE_PAGE_MAX, SESSION_MEMORY_USAGE_PAGE_DEFAULT),
+});
+
 // ───────────────────────── session.pause (F03 R1, F16 R18) ─────────────────────────
 
 /**
@@ -172,4 +203,5 @@ export const sessionRunQueries = {
   'session.steps': endpoint(SessionRefSchema, SessionStepsOutputSchema),
   'session.checks': endpoint(SessionChecksInputSchema, pageSchema(CheckRunViewSchema, SESSION_CHECKS_PAGE_MAX)),
   'session.diff': endpoint(SessionDiffInputSchema, SessionDiffOutputSchema),
+  'session.memoryUsage': endpoint(SessionMemoryUsageInputSchema, pageSchema(SessionMemoryUsageGroupSchema, SESSION_MEMORY_USAGE_PAGE_MAX)),
 } as const;

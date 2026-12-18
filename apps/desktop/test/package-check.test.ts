@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { checkPackagedWorkflows } from '../scripts/package-check.ts';
+import { checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -44,6 +44,36 @@ describe('T-16-01 — workflows trong gói (extraResources)', () => {
     const cfg = parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'build', 'electron-builder.yml'), 'utf8')) as {
       extraResources: { from: string; to: string; filter: string[] }[];
     };
-    expect(cfg.extraResources).toContainEqual({ from: '../../workflows', to: 'workflows', filter: ['**/*.yaml', '**/*.yml', 'README.md'] });
+    expect(cfg.extraResources).toContainEqual({
+      from: '../../workflows', to: 'workflows', filter: ['**/*.yaml', '**/*.yml', 'prompts/**/*.md', 'README.md'],
+    });
+  });
+
+  it('T-06-35: prompts/*.md của repo phải có trong gói và giống byte; .md khác (README) không bắt buộc', () => {
+    const repo = tmp();
+    write(path.join(repo, 'implement.yaml'), 'id: implement\n');
+    write(path.join(repo, 'prompts', 'plan.md'), '# plan\n');
+    write(path.join(repo, 'README.md'), '# x');
+    const res = tmp();
+    write(path.join(res, 'workflows', 'implement.yaml'), 'id: implement\n');
+    expect(checkPackagedWorkflows(repo, res).problems).toEqual(['thiếu prompts/plan.md']);
+    write(path.join(res, 'workflows', 'prompts', 'plan.md'), '# khác\n');
+    expect(checkPackagedWorkflows(repo, res).problems).toEqual(['khác nội dung: prompts/plan.md']);
+    write(path.join(res, 'workflows', 'prompts', 'plan.md'), '# plan\n');
+    expect(checkPackagedWorkflows(repo, res)).toEqual({ ok: true, packaged: ['implement.yaml', 'prompts/plan.md'], problems: [] });
+  });
+
+  it('T-06-35: mọi prompt_file của workflow built-in nằm trong prompts/*.md (đúng bộ lọc đóng gói) và có thật', () => {
+    const dir = path.resolve(import.meta.dirname, '..', '..', '..', 'workflows');
+    const refs: string[] = [];
+    for (const f of fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n))) {
+      const w = parse(fs.readFileSync(path.join(dir, f), 'utf8')) as { steps?: { with?: { prompt_file?: string } }[] };
+      for (const s of w.steps ?? []) if (s.with?.prompt_file !== undefined) refs.push(s.with.prompt_file);
+    }
+    expect(refs.length).toBeGreaterThan(0);
+    for (const r of refs) {
+      expect(r).toMatch(PROMPT_FILE);
+      expect(fs.existsSync(path.join(dir, ...r.split('/')))).toBe(true);
+    }
   });
 });

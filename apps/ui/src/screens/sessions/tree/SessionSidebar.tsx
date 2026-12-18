@@ -1,6 +1,6 @@
 // Sidebar màn Sessions (F01 R1, R7, R10, R11): tiêu đề "Sessions" + nút lọc + nút `+`, ô tìm (engine lọc), cây.
 // Màn Sessions (index.tsx) đặt component này vào sidebar của khung (`<ScreenSidebar>`) và truyền hành động điều hướng.
-import { TreeFilterSchema, type Id, type SessionNode, type TreeFilter } from '@aidev/contracts';
+import { TreeFilterSchema, type Id, type ProjectHealth, type SessionNode, type TreeFilter } from '@aidev/contracts';
 import { ToggleGroup } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,6 +32,8 @@ export interface SessionSidebarProps {
   onNewSession(projectId: Id | null): void;
   onAddProject(): void;
   onOpenProjectSettings(projectId: Id): void;
+  /** Bấm ⚠ của thư mục project (AC-01-10). */
+  onOpenProjectHealth(projectId: Id, health: ProjectHealth): void;
   onOpenInNewWindow?: (node: SessionNode) => void;
   /** Bộ lọc do màn điều khiển (lệnh khung `sessions.showRunning` / `showFailed`); vắng = sidebar tự giữ. */
   filter?: TreeFilter;

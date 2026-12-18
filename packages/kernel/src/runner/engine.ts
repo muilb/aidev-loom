@@ -43,6 +43,7 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     providers: () => rt.providers.manifests().slice(0, 50).map((m) => ({
       provider: m.id, ...turns.stats(m.id), max: providerLimit(rt, m.id), rateLimitedUntil: rateLimitedUntil(services, m.id),
     })),
+    maxPerProject: () => rt.settings.maxPerProject?.(),
   });
   const extras = (id: string, stepId: string | null) => {
     const agent = currentAgent(services, id, stepId);

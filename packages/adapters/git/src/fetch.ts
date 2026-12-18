@@ -1,0 +1,163 @@
+// Fetch branch base và chọn commit base / commit cấu hình (F10 R1, R1c; 02 §3.9, §14.1).
+import type { AbortSignalLike, BaseMode, ProcessResult, ResolvedBase } from '@aidev/contracts';
+import { WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
+
+/** R1c: timeout của một lần fetch. */
+export const FETCH_TIMEOUT_MS = 120_000;
+/** R1c: các yêu cầu cùng (repo, `baseBranch`) trong 60 s dùng chung một lần fetch. */
+export const FETCH_COALESCE_MS = 60_000;
+
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+export interface FetchCtx {
+  git: GitClient;
+  repoKey(dir: string): Promise<string>;
+  locked<T>(dir: string, signal: AbortSignalLike | undefined, fn: () => Promise<T>): Promise<T>;
+  write(cwd: string, args: readonly string[], opts?: GitRunOptions): Promise<ProcessResult>;
+  /** Đồng hồ (ms); test truyền giả để kiểm cửa sổ gộp. */
+  now(): number;
+}
+
+type FetchOutcome = { ok: true; at: number } | { ok: false; error: string };
+
+export interface BaseResolver {
+  /** Fetch `origin/<baseBranch>` (gộp trong 60 s). Không có remote `origin` → null. */
+  fetchBase(req: { repo: string; baseBranch: string; signal?: AbortSignalLike }): Promise<FetchOutcome | null>;
+  resolveBase(req: { repo: string; baseBranch: string; mode: BaseMode; signal?: AbortSignalLike }): Promise<ResolvedBase>;
+}
+
+/** Repo có remote `origin`. */
+export async function hasOrigin(git: GitClient, repo: string): Promise<boolean> {
+  const r = await git.run(repo, ['config', '--get', 'remote.origin.url'], { okCodes: [0, 1] });
+  return r.exitCode === 0 && r.stdout.trim() !== '';
+}
+
+/**
+ * sha commit của `ref`, không có → null. Ref đầy đủ (`refs/…`) đọc **đúng tên** bằng `show-ref --verify`, không qua
+ * DWIM của `rev-parse`: thiếu `refs/remotes/origin/<b>` thì `rev-parse` lại tìm `refs/heads/refs/remotes/origin/<b>`
+ * hay tag cùng tên, tức branch / tag local agent tạo được trỏ tới commit không có ràng buộc nhóm (review #261 follow-up).
+ * Symref dưới `refs/remotes/<r>/` (vd `origin/HEAD`) phải trỏ vào cùng `refs/remotes/<r>/`, không sang branch local.
+ */
+export async function commitOf(git: GitClient, repo: string, ref: string): Promise<string | null> {
+  if (ref.startsWith('-')) return null;
+  let spec = ref;
+  if (ref.startsWith('refs/')) {
+    const remote = /^refs\/remotes\/[^/]+\//.exec(ref)?.[0];
+    if (remote !== undefined) {
+      const sym = await git.run(repo, ['symbolic-ref', '-q', ref], { okCodes: [0, 1, 128] });
+      if (sym.exitCode === 0 && !sym.stdout.trim().startsWith(remote)) return null;
+    }
+    const exact = await git.run(repo, ['show-ref', '--verify', '--hash', ref], { okCodes: [0, 1, 128] });
+    const hash = exact.exitCode === 0 ? exact.stdout.trim() : '';
+    if (!/^[0-9a-f]{40,64}$/.test(hash)) return null;
+    spec = hash;
+  }
+  const r = await git.run(repo, ['rev-parse', '--verify', '-q', `${spec}^{commit}`], { okCodes: [0, 1, 128] });
+  return r.exitCode === 0 ? r.stdout.trim() : null;
+}
+
+export async function checkBranch(git: GitClient, repo: string, branch: string): Promise<void> {
+  const r = await git.run(repo, ['check-ref-format', `refs/heads/${branch}`], { okCodes: [0, 1] });
+  if (branch.startsWith('-') || r.exitCode !== 0) throw new WorkspaceError('git_failed', `Tên branch base không hợp lệ: ${branch}`);
+}
+
+interface Shared {
+  at: number;
+  promise: Promise<FetchOutcome>;
+}
+
+/** Chờ `p`; `signal` huỷ thì trả lỗi ngay cho người gọi này, lần fetch dùng chung vẫn chạy tiếp cho session khác. */
+function untilAborted(p: Promise<FetchOutcome>, signal: AbortSignalLike | undefined): Promise<FetchOutcome> {
+  if (!signal) return p;
+  const aborted: FetchOutcome = { ok: false, error: 'Đã huỷ khi chờ fetch' };
+  if (signal.aborted) return Promise.resolve(aborted);
+  return new Promise((resolve) => {
+    const onAbort = (): void => resolve(aborted);
+    signal.addEventListener('abort', onAbort, { once: true });
+    void p.then((out) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(out);
+    });
+  });
+}
+
+export function createBaseResolver(c: FetchCtx): BaseResolver {
+  const inflight = new Map<string, Shared>();
+  /** Lần fetch thành công gần nhất theo (repo, base), cho "fetch lần cuối lúc …" khi lần này lỗi. */
+  const lastOk = new Map<string, number>();
+
+  /**
+   * Lần fetch dùng chung: không nhận `signal` của session nào (một session huỷ không làm hỏng lần fetch của các session
+   * khác); chỉ timeout 120 s giới hạn nó. Lỗi → bỏ khỏi cửa sổ gộp ngay để lần gọi sau fetch lại (R1c gộp lần fetch,
+   * không gộp lỗi).
+   */
+  const sharedFetch = (repo: string, b: string, key: string): Shared => {
+    const at = c.now();
+    const entry: Shared = {
+      at,
+      promise: c
+        .locked(repo, undefined, () =>
+          c.write(repo, ['fetch', '--no-tags', 'origin', `+refs/heads/${b}:refs/remotes/origin/${b}`], {
+            timeoutMs: FETCH_TIMEOUT_MS,
+          }),
+        )
+        .then(
+          (): FetchOutcome => {
+            lastOk.set(key, at);
+            return { ok: true, at };
+          },
+          (e: unknown): FetchOutcome => {
+            if (inflight.get(key) === entry) inflight.delete(key);
+            return { ok: false, error: (e as Error).message };
+          },
+        ),
+    };
+    inflight.set(key, entry);
+    return entry;
+  };
+
+  const fetchBase: BaseResolver['fetchBase'] = async ({ repo, baseBranch, signal }) => {
+    await checkBranch(c.git, repo, baseBranch);
+    if (!(await hasOrigin(c.git, repo))) return null;
+    const key = `${await c.repoKey(repo)}\0${baseBranch}`;
+    const prev = inflight.get(key);
+    // Gộp khi lần fetch trước đang chạy hoặc đã thành công trong 60 s; lần lỗi đã bị bỏ khỏi `inflight`.
+    const entry = prev && c.now() - prev.at < FETCH_COALESCE_MS ? prev : sharedFetch(repo, baseBranch, key);
+    return untilAborted(entry.promise, signal);
+  };
+
+  const lastFetchedAt = async (repo: string, b: string): Promise<number | undefined> =>
+    lastOk.get(`${await c.repoKey(repo)}\0${b}`);
+
+  const local = async (repo: string, b: string): Promise<ResolvedBase> => {
+    const sha = await commitOf(c.git, repo, `refs/heads/${b}`);
+    if (!sha) throw new WorkspaceError('git_failed', `Không có branch base local '${b}'`);
+    return { baseSha: sha, baseRef: b, stale: false };
+  };
+
+  return {
+    fetchBase,
+    async resolveBase({ repo, baseBranch: b, mode, signal }) {
+      await checkBranch(c.git, repo, b);
+      const remote = await hasOrigin(c.git, repo);
+      if (typeof mode === 'object') {
+        // Fork: commit nguồn là base; không fetch. `baseRef` giữ kiểu của base (origin/<b> khi có remote).
+        if (!SHA.test(mode.forkSha) || (await commitOf(c.git, repo, mode.forkSha)) !== mode.forkSha) {
+          throw new WorkspaceError('git_failed', `Commit nguồn của fork không có trong repo: ${mode.forkSha}`);
+        }
+        return { baseSha: mode.forkSha, baseRef: remote ? `origin/${b}` : b, stale: false };
+      }
+      // Base local khi dev chọn hoặc repo không có remote (R1).
+      if (mode === 'local' || !remote) return local(repo, b);
+      const out = await fetchBase({ repo, baseBranch: b, ...(signal ? { signal } : {}) });
+      const sha = await commitOf(c.git, repo, `refs/remotes/origin/${b}`);
+      if (!sha) {
+        const why = out && !out.ok ? out.error : `origin không có branch '${b}'`;
+        throw new WorkspaceError('fetch_failed', `Chưa fetch được origin/${b} (${why}). Có thể chọn base local.`);
+      }
+      if (out?.ok) return { baseSha: sha, baseRef: `origin/${b}`, fetchedAt: out.at, stale: false };
+      const at = await lastFetchedAt(repo, b);
+      return { baseSha: sha, baseRef: `origin/${b}`, ...(at !== undefined ? { fetchedAt: at } : {}), stale: true };
+    },
+  };
+}

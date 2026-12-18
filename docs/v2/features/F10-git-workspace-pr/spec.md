@@ -15,7 +15,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - Là người dùng, tôi muốn fork một session đã xong để thử hướng khác từ commit cuối.
 
 ## 4. Hành vi
-- R1. **Tạo worktree** khi session chuyển `running` lần đầu: `<AIDEV_HOME>/worktrees/<sessionId>`, branch `aidev/<user>/<seq>-<slug>`; lưu `baseSha`, `baseBranch`, `baseRef`, `fetchedAt`.
+- R1. **Tạo worktree**: lúc tạo session, fetch (gộp 60 s, R1c) và chốt `baseSha`, `baseBranch`, `baseRef`, `fetchedAt`, cùng lúc băm snapshot (02 §3.9, §3.10); khi session chuyển `running` lần đầu, tạo worktree `<AIDEV_HOME>/worktrees/<sessionId>` từ đúng `baseSha` đã chốt, branch `aidev/<user>/<seq>-<slug>`.
   - **Base**: mặc định `origin/<baseBranch>` ngay sau khi fetch (R1c), **không** lấy HEAD local — `main` local của dev thường cũ hơn của nhóm. `baseBranch` lấy từ tham số `base` của session, không có thì từ branch base mặc định của project (F12 R3).
   - Dev chọn "base local" trong hộp thoại Session mới (F02 R7) hoặc repo không có remote → HEAD của branch base local.
   - Commit base cũng là **commit cấu hình** của session (02 §3.9).

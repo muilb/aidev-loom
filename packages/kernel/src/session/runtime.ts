@@ -1,9 +1,10 @@
 // Phụ thuộc của luồng phiên + chat mà `KernelServices` (db, events, bus, now) chưa có: workflow built-in, project,
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
-import type { AgentRef, AgentStep, Locale, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
-import type { GuardHost } from '../guard/index.ts';
+import type { AgentRef, AgentStep, GuardDef, Locale, RoleDefinition, ResolveSkipReason, StepGatewayAt, StepGateways, Workflow, WorkflowSource } from '@aidev/contracts';
+import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
+import type { FindingsPort } from '../runner/findings.ts';
 import type { StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
 
@@ -51,7 +52,48 @@ export interface RuntimeSettings {
   maxParallel(): number;
   /** `providers.<id>.maxConcurrent` (02 §5, F12 R8); vắng = mặc định 2. */
   maxConcurrent?(provider: string): number;
+  /** `limits.maxPerProject` (02 §14.1); vắng = mặc định 2. */
+  maxPerProject?(): number;
   locale(): Locale;
+}
+
+/** Khe snapshot (02 §3.10, `runner/snapshot.ts`): `plugin` / `policy` → khoá trong JSON cột workflow / policy; `memory*` → cột riêng. */
+export type SnapshotSlotKey = 'plugin' | 'policy' | 'memoryVersions' | 'memoryConfig';
+
+export interface SnapshotScope {
+  projectId: string | null;
+  entry: WorkflowEntry;
+}
+
+/**
+ * Khe do task khác cài (engine-host nối): `build` chạy lúc tạo session, trước transaction. Trả `null` = khe trống. Lỗi
+ * `ApiFailure` (vd. chưa tin cậy) đi thẳng ra `session.create`. Giá trị phải là JSON.
+ */
+export interface SnapshotSlot {
+  key: SnapshotSlotKey;
+  build(scope: SnapshotScope): Promise<unknown>;
+}
+
+/** Nguồn phần lõi của snapshot (engine-host nối; bỏ trống = không có nguồn). */
+export interface SnapshotSources {
+  /**
+   * Nội dung `prompt_file` (F05 R6: tương đối với thư mục workflow, ở nguồn của workflow); không có → `null`.
+   * Kernel đã chặn đường dẫn tuyệt đối / `..` / `~` và trần kích thước (sau khi đọc). Bên cài (engine-host) PHẢI thêm:
+   * - đọc từ bản cấu hình đã tin cậy của `.aidev` (F12: bản copy đã duyệt, không phải worktree agent có thể sửa);
+   * - `realpath` của file phải nằm trong thư mục workflow (chặn symlink / junction trỏ ra ngoài);
+   * - từ chối tên thiết bị Windows ở mọi đoạn (`con`, `nul`, `prn`, `aux`, `com1`–`com9`, `lpt1`–`lpt9`, kể cả có đuôi
+   *   như `nul.md`), đường dẫn `\\?\` / `\\.\`, và file không phải file thường;
+   * - đọc tối đa `PROMPT_FILE_MAX_BYTES` + 1 byte (không nạp cả file lớn vào bộ nhớ); kernel thấy vượt trần → `too_large`.
+   */
+  promptFile?(scope: SnapshotScope, path: string): Promise<string | null>;
+  /**
+   * Guard áp cho session: cấp app đang bật + `.aidev/guards.yaml` đã hợp bản nhóm (02 §7.3; T-12-17), đúng thứ tự chạy.
+   * Đã nối thì mảng trả về (kể cả rỗng = không có guard) được ghi vào snapshot; tối đa `SNAPSHOT_GUARDS_MAX`, vượt → lỗi.
+   * Chưa nối (Phase 1 / trước T-12-17) → `Snapshot.guards` là `null` = "chưa biết", không phải "không có guard".
+   */
+  guards?(scope: SnapshotScope): Promise<readonly GuardDef[]>;
+  /** Định nghĩa vai trò tuỳ chỉnh (01 §3.3) trong số `roleIds` mà workflow dùng; vai trò base không trả. */
+  customRoles?(scope: SnapshotScope, roleIds: readonly string[]): Promise<readonly RoleDefinition[]>;
 }
 
 export interface KernelRuntime {
@@ -70,11 +112,19 @@ export interface KernelRuntime {
    */
   stepGateways(at: StepGatewayAt): StepGateways;
   settings: RuntimeSettings;
+  /** Nguồn phần lõi của snapshot (prompt_file, guard, vai trò tuỳ chỉnh — 02 §3.10); bỏ trống = không có nguồn. */
+  snapshotSources?: SnapshotSources;
+  /** Khe snapshot do task khác cài (plugin, policy nhóm, memory); chạy theo thứ tự lúc tạo session. */
+  snapshotSlots?: readonly SnapshotSlot[];
+  /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
+  findings?: FindingsPort;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;
   /** Môi trường máy cho `toolGuard` (home, %APPDATA%, realpath); bỏ trống = máy thật. Test tiêm bản giả. */
   guardHost?: GuardHost;
+  /** Bộ kiểm lệnh shell cho bước shell của guard (T-06-25, `adapters/isolation`); bỏ trống → Bash / PowerShell bị chặn. */
+  shellInspector?: ShellInspector;
   /**
    * Lọc đường dẫn bị `.gitignore` (tương đối, dấu `/`) cho `project.files` — engine-host gắn bằng adapter git
    * (`git check-ignore`). Bỏ trống → không lọc (chỉ bỏ `.git`).

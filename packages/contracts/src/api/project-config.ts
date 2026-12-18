@@ -7,10 +7,11 @@ import { GuardNameSchema } from '../event-payloads.ts';
 import { GuardDefSchema } from '../guard.ts';
 import { CustomRoleIdSchema, RoleDefinitionSchema } from '../roles.ts';
 import { TeamConstraintsSchema } from '../team.ts';
+import { BranchUserSchema } from '../workspace.ts';
 import { DEFAULT_PROJECT_DECISIONS_SETTINGS, ProjectDecisionsSettingsSchema } from './decisions.ts';
 
-/** Namespace `<user>` của branch (F10 R1, F12 R3c): slug ≤ 20 ký tự. */
-export const NamespaceSchema = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?$/);
+/** Namespace `<user>` của branch (F10 R1, F12 R3c): slug ≤ 20 ký tự, không trùng tên thiết bị Windows. */
+export const NamespaceSchema = BranchUserSchema;
 /** Đường dẫn tương đối, dấu `/`, không `..` (thư mục cone mode của `sparse`). */
 const RelDirSchema = z
   .string()

@@ -4,6 +4,7 @@ import { sessionEngine } from './engine.ts';
 import { resumeSession } from '../session/resume.ts';
 import { cancelSession, cancelTurn } from './cancel.ts';
 import { submitInput } from './input.ts';
+import { pauseSession } from './pause.ts';
 import { sessionEvents, sessionTranscript } from './queries.ts';
 import { runtimeOf } from '../session/runtime.ts';
 
@@ -12,7 +13,10 @@ export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
 export { createRunner, realSleep, sessionReason } from './runner.ts';
 export type { AbortWhy, Runner, RunnerDeps } from './runner.ts';
-export { readSnapshot } from './snapshot.ts';
+export { gotoStep } from './flow.ts';
+export { ReviewConflict, runReviewWrite } from './findings.ts';
+export type { FindingScope, FindingsPort, ReviewWrite } from './findings.ts';
+export { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, SNAPSHOT_GUARDS_MAX, readSnapshot } from './snapshot.ts';
 export type { ResolvedRole, Snapshot } from './snapshot.ts';
 export { chatState, EMPTY_CHAT, latestStepRun } from './step-runs.ts';
 export type { ChatState, StepRunRow } from './step-runs.ts';
@@ -23,11 +27,11 @@ export type {
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
   StepType, WorkspaceHandle,
 } from './step-type.ts';
-export { renderTemplate, TemplateError } from './template.ts';
+export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
-/** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
+/** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel`, `session.pause` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
 export function registerRunnerHandlers(router: KernelRouter): void {
   const engine = sessionEngine(router);
   const rt = runtimeOf(router.services);
@@ -38,6 +42,7 @@ export function registerRunnerHandlers(router: KernelRouter): void {
   router.handle('input.submit', (input) => submitInput(engine, router.services, input));
   router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));
   router.handle('session.cancel', (input) => cancelSession(engine, router.services, input.sessionId));
+  router.handle('session.pause', (input) => pauseSession(engine, router.services, rt, input));
   router.handle('session.resume', (input) => {
     resumeSession(router.services, input);
     return { session: engine.detail(input.sessionId) };

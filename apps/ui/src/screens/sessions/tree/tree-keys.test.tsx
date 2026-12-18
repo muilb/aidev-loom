@@ -48,6 +48,7 @@ function Harness({ tree, onOpen, clipboard }: { tree: SessionTree; onOpen(n: Ses
       onAddProject={() => {}}
       onNewSession={() => {}}
       onOpenProjectSettings={() => {}}
+      onOpenProjectHealth={() => {}}
     />
   );
 }

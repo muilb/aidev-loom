@@ -4,7 +4,8 @@ import { createSession } from './create.ts';
 import { runtimeOf } from './runtime.ts';
 
 export { newId } from './ids.ts';
-export { createSession, sessionBudget, snapshotHash } from './create.ts';
+export { createSession, sessionBudget } from './create.ts';
+export { snapshotHash } from '../runner/snapshot.ts';
 export {
   failInfo, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, toDetail, toNode, ZERO_SESSION_USAGE,
 } from './repo.ts';
@@ -13,7 +14,8 @@ export { attachRuntime, runtimeOf } from './runtime.ts';
 export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
-  AgentResolution, AgentResolver, KernelRuntime, ProjectInfo, ProjectLookup, ResolveSkip, WorkflowEntry, WorkflowLookup,
+  AgentResolution, AgentResolver, KernelRuntime, ProjectInfo, ProjectLookup, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
+  SnapshotSources, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
 
 /** Đăng ký handler command / query của module (README §5). Chưa gắn runtime → không đăng ký gì. */

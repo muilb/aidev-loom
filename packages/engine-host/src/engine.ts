@@ -50,6 +50,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     ? (r) => registerProjectHandlers(r, {
       repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
       config: gitConfigReader(git, onError ?? (() => {})),
+      // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
+      appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
     })
     : (r) => registerProjectHandlers(r);
   const tree: HandlerRegistrar = (r) => {
@@ -107,6 +109,8 @@ export interface EngineOptions {
   providers?: ProviderRegistry;
   /** Thư mục workflow built-in (`builtInWorkflowsDir`); vắng = `workflows/` ở gốc repo (dev); null = không có. */
   workflowsDir?: string | null;
+  /** File workflow built-in ẩn khỏi catalog; vắng = `HIDDEN_BUILTIN_WORKFLOWS`. Test truyền `[]` để kiểm workflow đang ẩn. */
+  hiddenWorkflows?: readonly string[];
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`); vắng = ICU của tiến trình. */
   systemLanguages?: readonly string[];
   /** Phiên bản app (init `appVersion`, `app.getVersion()` của main); vắng = `unknown`. Đi vào gói chẩn đoán. */
@@ -170,7 +174,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
     const git = opts.git ?? null;
     const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
-    const workflows = dir ? yamlWorkflowSource(dir, onError) : undefined;
+    const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
     const systemLocales = opts.systemLanguages;
     const ports = { git, ...(workflows ? { workflows } : {}), ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);

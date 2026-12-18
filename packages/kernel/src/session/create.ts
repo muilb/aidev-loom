@@ -1,11 +1,10 @@
 // `session.create` (02 §2, §3.10; F02 §6, F04 §6): resolve workflow, `validateSessionInput`, resolve agent,
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
-import { createHash } from 'node:crypto';
 import {
   APP_BUDGET_CAP, ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_CHAT_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
   validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type SessionDetail, type Workflow,
 } from '@aidev/contracts';
-import { canonical } from '../events/index.ts';
+import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from './ids.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
@@ -54,17 +53,13 @@ async function resolveAgents(rt: KernelRuntime, workflow: Workflow, projectId: s
   return out;
 }
 
-export function snapshotHash(content: unknown): string {
-  return createHash('sha256').update(canonical(content)).digest('hex');
-}
-
 export async function createSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput): Promise<SessionDetail> {
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
   const entry = rt.workflows.get(input.workflowId, projectId);
   if (!entry) fail('not_found', `Không có workflow ${input.workflowId}`);
-  const { workflow, source } = entry;
+  const { workflow } = entry;
   if (workflow.workspace === 'worktree' && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
@@ -72,8 +67,14 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
   const budget = sessionBudget(workflow, input.budget);
   const agents = await resolveAgents(rt, workflow, projectId);
 
-  const snapshot = { workflow, source, agents, isolationLevel: 'A' };
-  const hash = snapshotHash(snapshot);
+  const built = await buildSnapshot({
+    scope: { projectId, entry },
+    agents,
+    ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),
+    ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),
+  });
+  if (!built.ok) fail('validation_failed', 'Không đọc được prompt_file của workflow', { fieldErrors: built.fieldErrors });
+  const { hash } = built.record;
   const now = services.now();
   const id = newId(now);
   const { request, params } = checked.value;
@@ -81,9 +82,7 @@ export async function createSession(services: KernelServices, rt: KernelRuntime,
 
   services.events.transact((emit) => {
     assertTransition(null, 'queued');
-    services.db
-      .prepare('INSERT OR IGNORE INTO workflow_snapshots (hash, workflow_json, agents_json, created_at) VALUES (?, ?, ?, ?)')
-      .run(hash, canonical({ workflow, source, isolationLevel: 'A' }), canonical(agents), now);
+    insertSnapshot(services.db, built.record, now);
     const seq = services.db.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM sessions').get<{ n: number }>()?.n ?? 1;
     services.db
       .prepare(

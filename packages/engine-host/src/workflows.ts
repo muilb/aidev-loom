@@ -28,13 +28,25 @@ export function builtInWorkflowsDir(o: { isPackaged: boolean; resourcesPath: str
   return findRepoWorkflows([path.dirname(fileURLToPath(import.meta.url)), process.cwd()]);
 }
 
-/** Đọc `*.yaml` / `*.yml` theo thứ tự tên. File YAML lỗi → bỏ qua + `onError` (catalog báo file sai schema). */
-export function yamlWorkflowSource(dir: string, onError: (err: unknown) => void): WorkflowSourcePort {
+/**
+ * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). `implement.yaml` dùng
+ * `prompt_file` mà engine-host chưa nối nguồn đọc prompt (`KernelRuntime.promptFile`), nên `session.create` sẽ lỗi
+ * "Không đọc được prompt_file". Bật lại: bỏ tên khỏi danh sách này trong cùng PR nối `promptFile`.
+ */
+export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = ['implement.yaml'];
+
+/**
+ * Đọc `*.yaml` / `*.yml` theo thứ tự tên, trừ file trong `hidden`. File YAML lỗi → bỏ qua + `onError` (catalog báo
+ * file sai schema).
+ */
+export function yamlWorkflowSource(
+  dir: string, onError: (err: unknown) => void, hidden: readonly string[] = HIDDEN_BUILTIN_WORKFLOWS,
+): WorkflowSourcePort {
   return {
     builtIns() {
       let names: string[];
       try {
-        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
+        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n) && !hidden.includes(n)).sort();
       } catch (err) {
         onError(err);
         return [];
