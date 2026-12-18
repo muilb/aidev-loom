@@ -9,6 +9,10 @@ const LOCAL = 'b'.repeat(40);
 const project = { path: '/r', remote: 'https://example.invalid/r.git', baseBranch: 'main', lastFetchAt: null };
 const noRemote = { ...project, remote: null };
 
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`). */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
 /** Git giả: ref → {sha, file → data}; ghi lại các lần đọc. */
 function fakeGit(refs: Record<string, { sha: string; docs: Record<string, unknown> }>, reads: string[] = []): ConfigGitPort {
   return {
@@ -18,7 +22,7 @@ function fakeGit(refs: Record<string, { sha: string; docs: Record<string, unknow
     uncommitted: async () => [],
     async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
       reads.push(`${ref}:${file}`);
-      const r = refs[ref];
+      const r = refs[keyOf(ref)];
       if (!r) return null;
       return file in r.docs ? { sha: r.sha, present: true, data: r.docs[file] } : { sha: r.sha, present: false };
     },
@@ -42,7 +46,7 @@ describe('service-config — .aidev/checks.yaml + project.checks (F08 §6, 02 §
     const reads: string[] = [];
     const git = fakeGit({ 'origin/main': { sha: TEAM, docs: {} }, main: { sha: LOCAL, docs: { [CHECKS_YAML]: checksFile } } }, reads);
     const out = await projectChecks({ git, project: () => project }, 'p1');
-    expect(reads).toEqual(['main:.aidev/checks.yaml']);
+    expect(reads).toEqual(['refs/heads/main:.aidev/checks.yaml']);
     expect(out).toEqual({
       configSha: LOCAL,
       problem: null,
