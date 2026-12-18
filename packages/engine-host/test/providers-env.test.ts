@@ -56,7 +56,7 @@ describe('engine-host — env của process agent và provider thứ ba (T-06-06
   it('AC-06-10: provider thứ ba chỉ cần một dòng register → có trong manifests, gán được cho vai trò hợp lệ, chạy được một lượt', async () => {
     const registry = await createProviders({ e2e: false, resourcesPath: '', isPackaged: false });
     registry.register(createFakeProvider({ id: 'third', script: echoScript }));
-    expect(registry.manifests().map((m) => m.id)).toEqual(['claude', 'third']);
+    expect(registry.manifests().map((m) => m.id)).toEqual(['claude', 'codex', 'third']);
     await expect(registry.assign('assistant', { provider: 'third', model: 'fake-large' })).resolves.toMatchObject({ provider: { id: 'third' } });
     await expect(registry.check('assistant', { provider: 'third', model: 'khong-co' })).resolves.toMatchObject({ ok: false, reason: 'model_not_found' });
     const events = await drain(registry.get('third')?.run(runInput()) ?? (async function* () {})());
