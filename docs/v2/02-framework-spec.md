@@ -548,10 +548,11 @@ max_diff_lines: 2000
 projects(id PK, name, path UNIQUE, created_at, settings_json)
 sessions(id PK, seq UNIQUE, project_id FK?, parent_id FK?, workflow_snapshot FK, title, request, params_json,
          state, state_reason, waiting_for, resumable, current_step_id, iteration, budget_json, usage_json,
-         pinned, archived, created_at, updated_at, ended_at, workspace_json, pause_reason, workspace_pin_json)
+         pinned, archived, created_at, updated_at, ended_at, workspace_json, pause_reason, workspace_pin_json, resume_note)
          -- workspace_json TEXT NULL: workspace của session theo F10 §6 ({path, gitDir?, gitConfig?, branch, baseSha, baseBranch, baseRef, fetchedAt?, teamConfigSha?, sparse?, lfs, submodules}; `gitConfig` = ảnh chụp cấu hình git của lượt agent đang chạy, F10 R2b); chỉ ghi khi worktree đã tạo (có workspace_json = có worktree); thêm ở migration 003 (Phase 2)
          -- workspace_pin_json TEXT NULL: workspace chốt lúc tạo session theo F10 R1, §6 ({user, baseSha, baseBranch, baseRef, fetchedAt?, fetchStale?, lfs, submodules, sparse?, projectBase}; `WorkspacePinSchema`), ghi cùng transaction tạo session; lõi tạo worktree từ đúng baseSha này khi session `running` lần đầu (Phase 2)
          -- pause_reason TEXT NULL CHECK IN ('user', 'app_quit'): lý do đang `paused` (F03 R1, F16 R18), ghi cùng transaction khi vào `paused`, xoá khi rời `paused`; thêm ở migration 003 (Phase 2)
+         -- resume_note TEXT NULL: ghi chú của `session.resume({note})` (§2.5) chờ bước agent kế tiếp (F06 R1); xoá khi bước agent đó chạy xong lượt; thêm ở migration 005 (Phase 2, T-06-13)
 step_runs(id PK, session_id FK, step_id, attempt, iteration, cause, cause_step_run_id FK?, state,
           started_at, ended_at, output_json, reason,   -- output_json.gitConfig + gitConfigError: kết quả so cấu hình git khi bước dừng vì agent đổi cấu hình (F10 R2b, §13; schema contracts GitConfigFailureOutputSchema)
           head_before, head_after,          -- commit trước/sau bước (bước ghi file, git.commit)

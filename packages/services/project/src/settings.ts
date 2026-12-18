@@ -3,7 +3,7 @@
 // Ghi: `project.update.settings` là merge-patch (`applyProjectSettingsPatch` của contracts); kết quả kiểm lại toàn bộ.
 import {
   ApiFailure, DEFAULT_PROJECT_SETTINGS, ProjectSettingsV2Schema, type ProjectSettingsPatch, type ProjectSettingsV2, apiError,
-  applyProjectSettingsPatch, zodFieldErrors,
+  applyProjectSettingsPatch, type SettingsChangedPayload, zodFieldErrors,
 } from '@aidev/contracts';
 import type { EventInput } from '@aidev/kernel';
 
@@ -55,7 +55,7 @@ export const projectSettingKey = (projectId: string, key: string) => `project.${
 export function settingsChangeEvents(projectId: string, before: ProjectSettingsV2, after: ProjectSettingsV2): EventInput[] {
   const out: EventInput[] = [];
   const valued = (key: string, b: unknown, a: unknown) =>
-    out.push({ type: 'settings_changed', actor: 'user', payload: { projectId, key, before: b, after: a } });
+    out.push({ type: 'settings_changed', actor: 'user', payload: { projectId, key, before: b, after: a } as SettingsChangedPayload });
   if (before.readScope !== after.readScope) valued('project.readScope', before.readScope, after.readScope);
   if (before.allowUnscopedProviders !== after.allowUnscopedProviders) {
     valued('project.allowUnscopedProviders', before.allowUnscopedProviders, after.allowUnscopedProviders);

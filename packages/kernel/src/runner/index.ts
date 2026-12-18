@@ -34,7 +34,7 @@ export type { GitGatewayDeps } from './git-gateway.ts';
 export type { PinnedWorktree, SessionGitPort } from './git-port.ts';
 export { agentTrailers, latestCheckedSha, prBody, readProvenance } from './git-provenance.ts';
 export type { PrProvenance } from './git-provenance.ts';
-export { listTurnFiles, readTurn, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
+export { listTurnFiles, readTurn, readTurnText, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
 /** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel`, `session.pause` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
@@ -49,8 +49,8 @@ export function registerRunnerHandlers(router: KernelRouter): void {
   router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));
   router.handle('session.cancel', (input) => cancelSession(engine, router.services, input.sessionId));
   router.handle('session.pause', (input) => pauseSession(engine, router.services, rt, input));
-  router.handle('session.resume', (input) => {
-    resumeSession(router.services, input);
+  router.handle('session.resume', async (input) => {
+    await resumeSession(router.services, input, rt.worktrees);
     return { session: engine.detail(input.sessionId) };
   });
   engine.begin();

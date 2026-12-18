@@ -19,7 +19,7 @@ function open(keyring: AuditKeyring | null): EventLog {
 }
 
 function write(log: EventLog, n: number): void {
-  for (let i = 0; i < n; i++) log.transact((emit) => emit({ type: 'settings_changed', actor: 'user', payload: { i } }));
+  for (let i = 0; i < n; i++) log.transact((emit) => emit({ type: 'project_registered', actor: 'user', payload: { i } }));
 }
 
 function codeOf(fn: () => unknown): string | null {
@@ -115,7 +115,7 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
     expect(log.status()).toEqual({ state: 'active_key_lost', chainKeyId: 'k1' });
     expect(log.setKeyring({ activeKeyId: 'k3', keys: [{ id: 'k1', keyHex: null }, { id: 'k3', keyHex: K3 }] }, { confirmReset: 'x' })).toBe('ok');
     write(log, 1);
-    expect(readEventRows(db, 0).map((r) => [r.type, r.keyId])).toEqual([['settings_changed', 'k3']]);
+    expect(readEventRows(db, 0).map((r) => [r.type, r.keyId])).toEqual([['project_registered', 'k3']]);
   });
 
   it('AC-12-42: lý do tự do ghi vào key_reset.reason đã bỏ khoảng trắng đầu cuối; chỉ khoảng trắng → chưa xác nhận', () => {

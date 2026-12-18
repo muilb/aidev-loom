@@ -16,7 +16,7 @@ import { registerAgentsHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
-import { registerReviewHandlers } from '@aidev/service-review';
+import { createReviewPort, registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
 import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
@@ -135,7 +135,7 @@ export interface EngineOptions {
   git?: EngineGit | null;
   /** Ghi đè danh sách đăng ký (test); mặc định `handlerRegistrars` với các cổng ở trên. */
   registrars?: readonly HandlerRegistrar[];
-  /** Port người tham gia (F09, T-09-02); vắng = chưa nối (`ctx.human` báo `unsupported`). T-09-03 nối bản của `service-review`. */
+  /** Port người tham gia (F09, T-09-02); vắng = bản của `service-review` (T-09-03). Test ghi đè bằng port giả. */
   review?: ReviewPort;
   now?: () => number;
   timers?: PushTimers;
@@ -212,6 +212,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
     if (opts.review) runtime.review = opts.review;
+    else runtime.review = createReviewPort({ services });
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
