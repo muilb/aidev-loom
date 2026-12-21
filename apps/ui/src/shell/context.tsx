@@ -3,6 +3,7 @@
 //   - `<ScreenSidebar>…</ScreenSidebar>` (render ở bất kỳ đâu trong màn) → nội dung sidebar của màn đó;
 //   - `useScreenLocation()` / `useShell().navigate(màn, id)` → đối tượng đang mở (session, project…), khung nhớ theo
 //     màn (R4), ghi lịch sử lùi / tiến (R9) và lưu bố cục (R10);
+//   - `useScreenTarget(kind, id, run)` → phần tử là đích của lần điều hướng này (thẻ approval, provider…) tự cuộn tới;
 //   - `useScreenExtra('projects')` → phần vị trí riêng của màn (tab, view…) lưu cùng `ui.<màn>`;
 //   - `useShell().selectProject(id)` → project đang chọn (R5);
 //   - `useShortcutCommand('session.new', fn)` → xử lý một phím toàn cục mà khung không tự làm (R13);
@@ -14,6 +15,15 @@ import { createPortal } from 'react-dom';
 import type { ScreenId } from '../screens/ids.ts';
 import type { LayoutMode } from './layout-mode.ts';
 import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './layout-state.ts';
+
+/**
+ * Đích tạm trong một màn khi điều hướng: thẻ approval (`id` = approval), provider ở Settings › Agent (`id` = provider).
+ * Dùng một lần: không lưu `ui.*`, không vào lịch sử lùi / tiến (R9).
+ */
+export interface ScreenTarget {
+  kind: 'approval' | 'provider';
+  id: string;
+}
 
 export interface ShellApi {
   readonly state: ShellState;
@@ -29,8 +39,13 @@ export interface ShellApi {
   /** Màn đang mở. */
   readonly activeScreen: ScreenId;
   readonly selectedProjectId: string | null;
-  /** Mở một màn; `objectId` (session, project…) vắng = giữ đối tượng đang mở của màn đó, `null` = trang trống. */
-  navigate(screen: ScreenId, objectId?: string | null): void;
+  /** Mở một màn; `objectId` (session, project…) vắng = giữ đối tượng đang mở của màn đó, `null` = trang trống.
+   * `target`: chỗ cần tới trong màn, phần tử đọc bằng `useScreenTarget`; lần điều hướng sau xoá đích chưa đọc. */
+  navigate(screen: ScreenId, objectId?: string | null, target?: ScreenTarget): void;
+  /** Đích chưa đọc của màn đang mở; object mới cho mỗi lần điều hướng. Màn dùng `useScreenTarget`. */
+  readonly target: ScreenTarget | null;
+  /** Đánh dấu đích đã đọc. */
+  consumeTarget(target: ScreenTarget): void;
   /** Đặt phần vị trí riêng của màn (lưu cùng `ui.<màn>`); dùng `useScreenExtra`. */
   setExtra(patch: ScreenExtras): void;
   /** Đổi project đang chọn (R5). */
@@ -100,6 +115,25 @@ export function useScreenExtra<S extends ExtraScreen>(screen: S): [Partial<Scree
   const shell = useShell();
   const extra = (shell.state.extras[screen] ?? {}) as Partial<ScreenExtraMap[S]>;
   return [extra, (patch) => shell.setExtra({ [screen]: patch } as ScreenExtras)];
+}
+
+/**
+ * Chạy `run` (cuộn tới, focus) khi phần tử `kind` + `id` là đích của lần điều hướng vừa rồi, kể cả khi phần tử gắn sau
+ * (dữ liệu về muộn). Mỗi lần điều hướng chạy một lần; điều hướng lại tới cùng đích thì chạy lại.
+ */
+export function useScreenTarget(kind: ScreenTarget['kind'], id: string, run: () => void): void {
+  const { screen } = useScreenScope('useScreenTarget()');
+  const { target, activeScreen, consumeTarget } = useShell();
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  const hit = target !== null && activeScreen === screen && target.kind === kind && target.id === id ? target : null;
+  useEffect(() => {
+    if (!hit) return;
+    consumeTarget(hit);
+    runRef.current();
+  }, [hit, consumeTarget]);
 }
 
 /**
