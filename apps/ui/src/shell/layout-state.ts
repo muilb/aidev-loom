@@ -32,7 +32,15 @@ export interface ScreenExtraMap {
   sessions: { view: UiSettings['sessions']['view'] };
   /** Tab chi tiết project (F12 R23). */
   projects: { tab: UiSettings['projects']['tab'] };
+  /** Project riêng của màn (R5), đọc / đổi bằng `useScreenProject`; `null` = theo project đang chọn. */
+  workflows: UiSettings['workflows'];
+  memory: UiSettings['memory'];
+  audit: UiSettings['audit'];
 }
+/** Màn có project riêng (R5, T-16-19). */
+export const PROJECT_SCREENS = ['workflows', 'memory', 'audit'] as const;
+export type ProjectScreen = (typeof PROJECT_SCREENS)[number];
+export const isProjectScreen = (s: ScreenId): s is ProjectScreen => (PROJECT_SCREENS as readonly ScreenId[]).includes(s);
 export type ExtraScreen = keyof ScreenExtraMap;
 export type ScreenExtras = { [S in ExtraScreen]?: Partial<ScreenExtraMap[S]> };
 

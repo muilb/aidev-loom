@@ -77,6 +77,8 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | main area | khung chính | メイン領域 | |
 | status bar | thanh trạng thái | ステータスバー | |
 | system tray | khay hệ thống | 通知領域 | Thuật ngữ Windows tiếng Nhật |
+| screen's own project | Project của màn này | この画面のプロジェクト | F16 R5; T-16-19, **JA: Cần Owner duyệt** |
+| follow selected project | Theo project đang chọn | 選択中のプロジェクトに従う | F16 R5; T-16-19, **JA: Cần Owner duyệt** |
 | new window | Mở trong cửa sổ mới | 新しいウィンドウで開く | F16 R12 |
 | back / forward | Lùi / Tiến | 戻る / 進む | F16 R9 |
 | quit | Thoát | 終了 | |

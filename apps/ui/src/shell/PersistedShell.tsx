@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../engine/transport.ts';
 import type { ScreenId } from '../screens/ids.ts';
-import { initialShellState, type ShellState } from './layout-state.ts';
+import { PROJECT_SCREENS, initialShellState, type ShellState } from './layout-state.ts';
 import { stateFromSettings, uiPatchFromState } from './persist.ts';
 import { Shell } from './Shell.tsx';
 
@@ -41,7 +41,7 @@ export async function restoreLayout(engine: EngineTransport, fallback?: ScreenId
     state.locations = { ...state.locations, sessions: null };
     state.history = { entries: state.history.entries.map((e) => (e.screen === 'sessions' ? { ...e, objectId: null } : e)), index: state.history.index };
   }
-  const projectIds = [state.selectedProjectId, state.locations.projects].filter((x): x is string => !!x);
+  const projectIds = [state.selectedProjectId, state.locations.projects, ...PROJECT_SCREENS.map((s) => state.extras[s]?.projectId)].filter((x): x is string => !!x);
   if (projectIds.length > 0) {
     // Không đọc được danh sách → giữ nguyên id.
     const known = await engine.call('projects.list', {}).then(
@@ -51,6 +51,11 @@ export async function restoreLayout(engine: EngineTransport, fallback?: ScreenId
     if (known) {
       if (state.selectedProjectId && !known.has(state.selectedProjectId)) state.selectedProjectId = null;
       if (state.locations.projects && !known.has(state.locations.projects)) state.locations = { ...state.locations, projects: null };
+      // Project riêng của màn đã gỡ (F12 R4) → màn về theo project đang chọn; phần còn lại của `ui.<màn>` giữ nguyên.
+      for (const s of PROJECT_SCREENS) {
+        const id = state.extras[s]?.projectId;
+        if (id && !known.has(id)) state.extras = { ...state.extras, [s]: { ...state.extras[s], projectId: null } };
+      }
     }
   }
   return { state, settings };

@@ -52,6 +52,13 @@
       "unknown": "chưa rõ lý do"
     }
   },
+  "screenProject": {
+    "label": "Project của màn này",
+    "follow": "Theo project đang chọn ({{name}})",
+    "followNone": "Theo project đang chọn (chưa chọn)",
+    "empty": "Chưa có project nào. Thêm một project để dùng màn này.",
+    "add": "Thêm project"
+  },
   "interrupted": {
     "message": "{{count}} session bị gián đoạn khi thoát app",
     "label": "Session dừng khi thoát app",

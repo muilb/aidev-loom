@@ -5,6 +5,8 @@
 //     màn (R4), ghi lịch sử lùi / tiến (R9) và lưu bố cục (R10);
 //   - `useScreenTarget(kind, id, run)` → phần tử là đích của lần điều hướng này (thẻ approval, provider…) tự cuộn tới;
 //   - `useScreenExtra('projects')` → phần vị trí riêng của màn (tab, view…) lưu cùng `ui.<màn>`;
+//   - `useScreenProject()`, `<ScreenProjectSwitcher>`, `<NoProjectGate>` (`screen-project/`) → project riêng của màn Workflows,
+//     Memory, Audit (R5);
 //   - `useShell().selectProject(id)` → project đang chọn (R5);
 //   - `useShortcutCommand('session.new', fn)` → xử lý một phím toàn cục mà khung không tự làm (R13);
 //   - ô tìm trong sidebar gắn `data-sidebar-search` → `Ctrl+F` focus vào đó; vùng có phím riêng gắn
