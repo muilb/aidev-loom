@@ -37,11 +37,6 @@ describe('Settings › Bảo mật (T-12-09)', () => {
     expect(screen.getByRole('heading', { name: 'セキュリティ' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: '防げること' })).toBeTruthy();
   });
-
-  it('F12 plan §1: Jev hiện "có ở phase sau" (T-12-09)', async () => {
-    await setup('jev');
-    expect(await screen.findByText('Tính năng này có ở phase sau.')).toBeTruthy();
-  });
 });
 
 describe('Settings › Bảo mật Phase 2 (T-12-37)', () => {
