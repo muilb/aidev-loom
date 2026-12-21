@@ -33,7 +33,6 @@ function setup(over: Partial<DecisionPorts> = {}, reply: (r: DecisionRequest) =>
     providers: { get: (id) => (id === 'p' ? provider : undefined) },
     settings: () => (log.push('settings'), { project: { mode: 'on', shadow: false }, provider: 'p', profile: 'typesafe', model: 'jev-1.14.0', maxStateChars: 60_000 }),
     teamDenied: () => (log.push('team'), false),
-    hasBudget: () => (log.push('hasBudget'), true),
     memo: () => (log.push('memo'), null),
     saveState: (x) => (log.push('saveState'), `sessions/${x.sessionId}/decisions/${x.decisionId}.json`),
     ...over,
@@ -47,10 +46,10 @@ function setup(over: Partial<DecisionPorts> = {}, reply: (r: DecisionRequest) =>
 }
 
 describe('service-decisions — thứ tự và khe port (T-14-05)', () => {
-  it('đủ port: bật → nhóm → ngân sách → memo → file state → reserve → provider → bản ghi', async () => {
+  it('đủ port: bật → nhóm → memo → reserve → file state → provider → bản ghi', async () => {
     const s = setup();
     const out = await s.gw.ask(ASK);
-    expect(s.log).toEqual(['settings', 'team', 'hasBudget', 'memo', 'saveState', 'reserve', 'ask', 'stage']);
+    expect(s.log).toEqual(['settings', 'team', 'memo', 'reserve', 'saveState', 'ask', 'stage']);
     const id = s.records[0]?.id;
     expect(out).toEqual({ kind: 'decided', label: 'a', source: 'jev', decisionId: id, answer: good });
     expect(s.records).toEqual([{
@@ -63,7 +62,7 @@ describe('service-decisions — thứ tự và khe port (T-14-05)', () => {
   });
 
   it('chỉ port bắt buộc (chưa có reserve, memo, file state): vẫn hỏi như còn ngân sách', async () => {
-    const s = setup({ hasBudget: undefined, memo: undefined, saveState: undefined, ledger: { reserve: undefined } } as never);
+    const s = setup({ memo: undefined, saveState: undefined, ledger: { reserve: undefined } } as never);
     expect(await s.gw.ask(ASK)).toMatchObject({ kind: 'decided', label: 'a' });
     expect(s.records[0]?.statePath).toBeNull();
   });
@@ -71,7 +70,6 @@ describe('service-decisions — thứ tự và khe port (T-14-05)', () => {
   it.each<[string, Partial<DecisionPorts>, string[], string]>([
     ['project tắt', { settings: () => ({ project: { mode: 'off', shadow: false }, provider: 'p', profile: null, model: 'm', maxStateChars: 1000 }) }, ['stage'], 'disabled'],
     ['nhóm cấm', { teamDenied: () => true }, ['settings', 'stage'], 'disabled'],
-    ['hết ngân sách', { hasBudget: () => false }, ['settings', 'team', 'stage'], 'budget'],
   ])('INV-17: %s → dừng trước khi dựng state', async (_n, over, log, cause) => {
     const s = setup(over);
     const text = vi.fn(() => 'code của project');
@@ -92,7 +90,7 @@ describe('service-decisions — thứ tự và khe port (T-14-05)', () => {
     const keys: DecisionMemoKey[] = [];
     const s = setup({ memo: (k) => (keys.push(k), { answer: good, model: 'jev-1.14.0' }) });
     expect(await s.gw.ask(ASK)).toMatchObject({ kind: 'decided', label: 'a', source: 'memo' });
-    expect(s.log).toEqual(['settings', 'team', 'hasBudget', 'stage']);
+    expect(s.log).toEqual(['settings', 'team', 'stage']);
     expect(s.records).toMatchObject([{ source: 'memo', model: 'jev-1.14.0', usage: null, latencyMs: null, statePath: null }]);
     expect(keys).toEqual([{
       sessionId: AT.sessionId, stepRunId: AT.stepRunId, model: 'jev-1.14.0', questionHash: s.records[0]?.questionHash, stateHash: s.records[0]?.stateHash,
@@ -100,8 +98,20 @@ describe('service-decisions — thứ tự và khe port (T-14-05)', () => {
     expect(await s.gw.ask({ ...ASK, rule: { ...ASK.rule, threshold: 0.95 } })).toMatchObject({ kind: 'escalate_human', cause: 'uncertain' });
   });
 
+  it('hết ngân sách nhưng trúng memo → dùng lại, không gọi reserve; memo trượt + exhausted → cause budget, không ghi file, không gửi', async () => {
+    const reserve = vi.fn(() => 'exhausted' as const);
+    const hit = setup({ memo: () => ({ answer: good, model: 'jev-1.14.0' }), ledger: { reserve } as never });
+    expect(await hit.gw.ask(ASK)).toMatchObject({ kind: 'decided', label: 'a', source: 'memo' });
+    expect(reserve).not.toHaveBeenCalled();
+    const miss = setup({ ledger: { reserve } as never });
+    expect(await miss.gw.ask(ASK)).toMatchObject({ kind: 'escalate_human', cause: 'budget' });
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(miss.log).toEqual(['settings', 'team', 'memo', 'stage']);
+    expect(miss.records).toMatchObject([{ cause: 'budget', source: 'default', provider: null, statePath: null }]);
+  });
+
   it('câu hỏi cặp (A, B) và (B, A) gửi cùng nội dung', async () => {
-    const s = setup();
+    const s = setup({ memo: undefined } as never);
     const part = (text: string) => ({ title: 'Finding', text });
     await s.gw.ask({ ...ASK, state: [part('A'), part('B')], pair: ['1', '2'] });
     await s.gw.ask({ ...ASK, state: [part('B'), part('A')], pair: ['2', '1'] });
@@ -120,7 +130,7 @@ describe('service-decisions — thứ tự và khe port (T-14-05)', () => {
 describe('service-decisions — mọi lỗi đi on_uncertain (T-14-05)', () => {
   const boom = () => { throw new Error('đọc hỏng: code của project'); };
   it.each<[string, Partial<DecisionPorts>]>([
-    ['settings', { settings: boom }], ['teamDenied', { teamDenied: () => Promise.reject(new Error('x')) }], ['hasBudget', { hasBudget: boom }],
+    ['settings', { settings: boom }], ['teamDenied', { teamDenied: () => Promise.reject(new Error('x')) }],
     ['memo', { memo: boom }], ['saveState', { saveState: boom }], ['reserve', { ledger: { reserve: boom } as never }],
     ['chưa đăng ký provider', { providers: { get: () => undefined } }],
   ])('port lỗi: %s → cause error, không gọi provider, message không chép nội dung lạ', async (_n, over) => {
@@ -173,12 +183,46 @@ describe('service-decisions — mọi lỗi đi on_uncertain (T-14-05)', () => {
     expect(s.records).toEqual([]);
   });
 
-  it('lỗi lập trình thì ném: câu hỏi sai dạng, stage ngoài step run; recordHuman chờ T-14-06', async () => {
+  it('lỗi lập trình thì ném: câu hỏi sai dạng, stage ngoài step run', async () => {
     const s = setup();
     await expect(s.gw.ask({ ...ASK, question: { type: 'score', instructions: 'x', criteria: ['one'] } })).rejects.toThrow();
     expect(s.log).toEqual([]);
     const bad = setup({ ledger: { stage: () => { throw new Error('ngoài step run'); } } });
     await expect(bad.gw.ask(ASK)).rejects.toThrow('ngoài step run');
-    expect(() => s.gw.recordHuman('x', 'a')).toThrow(/T-14-06/);
+  });
+});
+
+describe('recordHuman (T-14-06)', () => {
+  const pending = async () => {
+    const s = setup({}, () => ({ ...good, probabilities: { a: 0.5 } }));
+    await s.gw.ask({ ...ASK, subject: { type: 'step', id: 'triage' } });
+    return s.records[0] as DecisionRecord;
+  };
+
+  it('INV-16: một bản ghi `source: human` cho đúng câu hỏi, không chép câu trả lời / xác suất của Jev', async () => {
+    const p = await pending();
+    const s = setup({ escalated: (id) => (id === p.id ? p : null) });
+    const id = s.gw.recordHuman(p.id, 'other');
+    expect(id).not.toBe(p.id);
+    expect(s.log).toEqual(['stage']);
+    expect(s.records).toEqual([{
+      ...p, id, label: 'other', source: 'human', cause: null, answer: null, probability: null, confidence: null, threshold: null,
+      provider: null, profile: null, model: null, statePath: null, latencyMs: null, usage: null, createdAt: 1000,
+    }]);
+  });
+
+  it.each<[string, Partial<DecisionRecord> | null, string, RegExp]>([
+    ['không có bản ghi', null, 'a', /không phải quyết định đang chờ/], ['đã quyết, không leo thang', { cause: null, label: 'a' }, 'a', /không phải quyết định đang chờ/],
+    ['đã dùng nhãn mặc định', { label: 'a' }, 'a', /không phải quyết định đang chờ/], ['step run khác', { stepRunId: AT.sessionId }, 'a', /step run khác/],
+    ['session khác', { sessionId: AT.stepRunId }, 'a', /step run khác/], ['INV-15: nhãn ngoài tập', {}, 'c', /ngoài phương án/],
+  ])('%s → ném, không stage', async (_n, over, label, message) => {
+    const p = await pending();
+    const s = setup({ escalated: () => (over ? { ...p, ...over } : null) });
+    expect(() => s.gw.recordHuman(p.id, label)).toThrow(message);
+    expect(s.records).toEqual([]);
+  });
+
+  it('chưa nối port đọc bản ghi → ném', () => {
+    expect(() => setup().gw.recordHuman('x', 'a')).toThrow(/không phải quyết định đang chờ/);
   });
 });

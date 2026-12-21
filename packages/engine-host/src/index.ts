@@ -14,6 +14,7 @@ export { gitConfigReader } from './config.ts';
 export { workspacePrecheckPort } from './workspace-precheck.ts';
 export { cleanupPort, type CleanupDeps } from './cleanup.ts';
 export { addDecisionKeyEnv, decisionsSettingsReader } from './decisions-settings.ts';
+export { decisionStore, type DecisionStore, sweepDecisionStates } from './decision-store.ts';
 export { sessionGitPort, type SessionGitDeps } from './session-git.ts';
 export { sessionWorktreePort, type WorktreePortDeps } from './worktrees.ts';
 export { CHECK_CACHE_MAX, checksWiring, type ChecksWiring, type ChecksWiringDeps } from './checks.ts';
