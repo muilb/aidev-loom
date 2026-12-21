@@ -110,6 +110,24 @@ export function recordError(e: unknown): NonNullable<DecisionRecord['error']> {
   };
 }
 
+/** Chạy `f` tối đa `ms`; quá hạn → huỷ request và ném `timeout`, không chờ provider dừng. Bước bị huỷ vẫn ném lý do của bước. */
+async function within<T>(ms: number | undefined, signal: AbortSignalLike, f: (signal: AbortSignalLike) => Promise<T>): Promise<T> {
+  if (ms === undefined) return f(signal);
+  const stop = new AbortController();
+  const onAbort = () => stop.abort(signal.reason);
+  signal.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => stop.abort(new DecisionError('timeout', `quá ${ms} ms, bỏ gợi ý`)), ms);
+  try {
+    return await Promise.race([
+      f(stop.signal),
+      new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => reject(stop.signal.reason as Error), { once: true })),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 async function evaluate(ports: DecisionPorts, at: StepGatewayAt, a: Asked, t: Trace, signal: AbortSignalLike): Promise<Verdict> {
   const { sessionId, stepRunId, projectId } = at;
   if (projectId === null) return { cause: 'disabled' };
@@ -139,7 +157,7 @@ async function evaluate(ports: DecisionPorts, at: StepGatewayAt, a: Asked, t: Tr
     const started = ports.now();
     try {
       // Một lần duy nhất: thử lại và timeout nằm trong provider (R8).
-      const res = await provider.ask({ model: s.model, state: state.text, questions: { [a.key]: question } }, signal);
+      const res = await within(a.spec?.maxWaitMs, signal, (sig) => provider.ask({ model: s.model, state: state.text, questions: { [a.key]: question } }, sig));
       t.model = res.model.slice(0, 200);
       t.usage = DecisionRecordSchema.shape.usage.safeParse(res.usage).data ?? null;
       raw = res.answers[a.key];

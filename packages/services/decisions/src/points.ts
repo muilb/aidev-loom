@@ -16,6 +16,8 @@ export interface BuiltinPointSpec {
   memory: boolean;
   /** Câu hỏi so hai đối tượng cùng vai trò → thứ tự chuẩn (E7). */
   pair: boolean;
+  /** Chờ provider tối đa bấy nhiêu ms rồi coi như `timeout`: nơi gọi không được chờ lâu (F09 R10). Vắng → theo provider. */
+  maxWaitMs?: number;
   /** Trần số lần hỏi theo phạm vi (F15 R28, R42). */
   maxCalls?: { per: 'step' | 'session'; n: number };
 }
@@ -25,7 +27,7 @@ const memory = (type: QuestionType, safeLabel: string | null, maxCalls?: Builtin
 });
 
 export const BUILTIN_POINTS: Readonly<Record<BuiltinDecisionPoint, BuiltinPointSpec>> = {
-  'approval.scope_drift': { phase: 2, type: 'noul', threshold: 0.7, mode: 'active', safeLabel: null, memory: false, pair: false },
+  'approval.scope_drift': { phase: 2, type: 'noul', threshold: 0.7, mode: 'active', safeLabel: null, memory: false, pair: false, maxWaitMs: 5000 },
   'review.finding_resolved': { phase: 3, type: 'noul', threshold: 0.9, mode: 'shadow', safeLabel: 'no', memory: false, pair: false },
   'review.same_finding': { phase: 3, type: 'noul', threshold: 0.85, mode: 'shadow', safeLabel: 'no', memory: false, pair: true },
   'workflow.route': { phase: 3, type: 'choice', threshold: 0.8, mode: 'active', safeLabel: null, memory: false, pair: false },
