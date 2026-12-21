@@ -122,6 +122,7 @@
       "branchesHint": "Chỉ branch {{prefix}}* của bạn có PR đã merge / đóng, hoặc không có PR và session kết thúc quá {{days}} ngày.",
       "noBranches": "Không có branch nào cần dọn.",
       "pickBranches": "Chọn branch để xoá",
+      "tooManyBranches": "Chọn tối đa {{max}} branch mỗi lần xoá.",
       "deletePicked": "Xoá {{n}} branch đã chọn…",
       "confirmBranches": "Xoá {{n}} branch trên remote? Không hoàn tác được.",
       "deleteYes": "Xoá trên remote",

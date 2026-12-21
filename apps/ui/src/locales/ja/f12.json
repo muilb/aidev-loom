@@ -122,6 +122,7 @@
       "branchesHint": "自分の {{prefix}}* のうち、PR がマージ / クローズ済み、または PR がなくセッション終了から {{days}} 日を超えたブランチのみ。",
       "noBranches": "整理するブランチはありません。",
       "pickBranches": "削除するブランチを選択",
+      "tooManyBranches": "一度に削除できるブランチは {{max}} 件までです。",
       "deletePicked": "選択した {{n}} 件のブランチを削除…",
       "confirmBranches": "リモートのブランチ {{n}} 件を削除しますか？元に戻せません。",
       "deleteYes": "リモートから削除",

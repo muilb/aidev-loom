@@ -1,6 +1,6 @@
 // "Dọn branch trên remote" của tab Repo lớn (F12 R3d, F10 R9, T-12-32): chỉ tải khi mở (`ls-remote` + `gh`), dev chọn
 // branch → xác nhận → `project.deleteRemoteBranches` gửi `expectedShas` = sha đã hiện (#303); lỗi hiện theo từng branch.
-import { REMOTE_BRANCH_DELETE_ERRORS } from '@aidev/contracts';
+import { CLEANUP_LIMITS, REMOTE_BRANCH_DELETE_ERRORS, type ApiOutput } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,24 @@ import { toApiError } from '../../engine/transport.ts';
 import { useCleanupFormats } from './cleanup-format.ts';
 
 type Shown = { branch: string; sha: string };
+
+/** Kết quả từng branch: mã lỗi đã biết có câu riêng, mã lạ (stderr git) hiện nguyên. */
+function DeleteResult({ result }: { result: ApiOutput<'project.deleteRemoteBranches'> }) {
+  const { t } = useTranslation('f12');
+  const reason = (e: string) => ((REMOTE_BRANCH_DELETE_ERRORS as readonly string[]).includes(e) ? t(`projects.largeRepo.deleteError.${e}`) : e);
+  return (
+    <ul role="status" aria-label={t('projects.largeRepo.result')} className="pj-cleanup-list">
+      {result.deleted.map((b) => (
+        <li key={b}>{t('projects.largeRepo.deleted', { branch: b })}</li>
+      ))}
+      {result.failed.map((x) => (
+        <li key={x.branch} className="pj-error">
+          {t('projects.largeRepo.deleteFailed', { branch: x.branch, reason: reason(x.error) })}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function BranchCleanup({ projectId, days }: { projectId: string; days: number }) {
   const { t } = useTranslation('f12');
@@ -33,10 +51,11 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
       await qc.invalidateQueries({ queryKey: ['project.remoteBranches'] });
     },
   });
-  const reason = (e: string) => ((REMOTE_BRANCH_DELETE_ERRORS as readonly string[]).includes(e) ? t(`projects.largeRepo.deleteError.${e}`) : e);
   if (branches.isPending) return <p role="status">{t('common:status.loading')}</p>;
   if (branches.isError) return <p className="pj-error" role="alert">{t('projects.loadError', { code: toApiError(branches.error).code })}</p>;
   const items = branches.data.items;
+  // Danh sách tới 500 mục nhưng một lần xoá tối đa 200 (contracts): quá thì engine từ chối cả lệnh → chặn ở đây.
+  const tooMany = picked.size > CLEANUP_LIMITS.maxDeleteBranches;
   return (
     <div>
       <p className="pj-hint">{t('projects.largeRepo.branchesHint', { prefix: `aidev/${branches.data.user}/`, days })}</p>
@@ -57,7 +76,12 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
             </label>
           ))}
           {branches.data.truncated && <p className="pj-hint">{t('projects.largeRepo.truncated')}</p>}
-          <button type="button" disabled={picked.size === 0} onClick={() => setConfirm(items.filter((b) => picked.has(b.branch)).map(({ branch, sha }) => ({ branch, sha })))}>
+          {tooMany && (
+            <p className="pj-error" role="alert">
+              {t('projects.largeRepo.tooManyBranches', { max: CLEANUP_LIMITS.maxDeleteBranches })}
+            </p>
+          )}
+          <button type="button" disabled={picked.size === 0 || tooMany} onClick={() => setConfirm(items.filter((b) => picked.has(b.branch)).map(({ branch, sha }) => ({ branch, sha })))}>
             {t('projects.largeRepo.deletePicked', { n: picked.size })}
           </button>
         </fieldset>
@@ -73,18 +97,7 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
           </button>
         </div>
       )}
-      {del.data && (
-        <ul role="status" aria-label={t('projects.largeRepo.result')} className="pj-cleanup-list">
-          {del.data.deleted.map((b) => (
-            <li key={b}>{t('projects.largeRepo.deleted', { branch: b })}</li>
-          ))}
-          {del.data.failed.map((x) => (
-            <li key={x.branch} className="pj-error">
-              {t('projects.largeRepo.deleteFailed', { branch: x.branch, reason: reason(x.error) })}
-            </li>
-          ))}
-        </ul>
-      )}
+      {del.data && <DeleteResult result={del.data} />}
       {del.isError && <p className="pj-error" role="alert">{t('projects.saveError', { code: toApiError(del.error).code })}</p>}
     </div>
   );

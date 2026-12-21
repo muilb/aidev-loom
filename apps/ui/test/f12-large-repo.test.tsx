@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-12-32: tab Repo lớn (F12 R3d, F10 R1d, R9) trên engine giả, gắn trong khung thật.
-import { CLEANUP_DEFAULT_DAYS } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS } from '@aidev/contracts';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
@@ -105,6 +105,21 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     expect(within(result).getByText('aidev/dev/1-s1: đã xoá')).toBeTruthy();
     expect(within(result).getByText('aidev/dev/2-s2: không xoá — branch đã có commit mới sau khi liệt kê')).toBeTruthy();
     expect(within(result).getByText('aidev/dev/3-s3: không xoá — session kết thúc chưa đủ số ngày')).toBeTruthy();
+  });
+
+  it('F10 R9: chọn quá 200 branch → báo giới hạn, nút xoá khoá; bỏ bớt một → xoá được', async () => {
+    const n = CLEANUP_LIMITS.maxDeleteBranches + 1;
+    const env = await setup({ branches: Array.from({ length: n }, (_, i) => branch(`${i + 1}-s`, SHA.a)) });
+    await env.user.click(screen.getByRole('button', { name: 'Dọn branch trên remote…' }));
+    await screen.findByText('aidev/dev/1-s', { exact: false });
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('.pj-check input')];
+    expect(boxes).toHaveLength(n);
+    for (const b of boxes) fireEvent.click(b);
+    expect(screen.getByText('Chọn tối đa 200 branch mỗi lần xoá.')).toBeTruthy();
+    expect(screen.getByText<HTMLButtonElement>(`Xoá ${n} branch đã chọn…`).disabled).toBe(true);
+    fireEvent.click(boxes[0] as HTMLInputElement);
+    expect(screen.queryByText('Chọn tối đa 200 branch mỗi lần xoá.')).toBeNull();
+    expect(screen.getByText<HTMLButtonElement>(`Xoá ${n - 1} branch đã chọn…`).disabled).toBe(false);
   });
 
   it('F10 R9: đổi số ngày → remoteBranches gửi olderThanDays mới', async () => {
