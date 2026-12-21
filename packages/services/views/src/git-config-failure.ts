@@ -52,6 +52,13 @@ function masked(o: GitConfigFailureOutput, mask: (text: string) => string): GitC
   };
 }
 
+/** Mục chưa đặt lại lên trước: contracts chỉ giữ các mục đầu, mà đây là phần dev phải xem trước khi chạy tiếp (lúc đó cấu hình hiện tại thành mốc mới). */
+function unrestoredFirst(o: GitConfigFailureOutput): GitConfigFailureOutput {
+  if (o.gitConfig === undefined) return o;
+  const { changes } = o.gitConfig;
+  return { ...o, gitConfig: { ...o.gitConfig, changes: [...changes.filter((c) => !c.restored), ...changes.filter((c) => c.restored)] } };
+}
+
 /**
  * Lần chạy bước có đang (hoặc đã) dừng vì cấu hình git không. Bước hội thoại giữ một step run mở và `gitConfigError` cũ
  * còn trong output sau khi chạy tiếp, nên với step run mở thì session phải đang `failed: workspace_error`.
@@ -71,7 +78,7 @@ export function sessionGitConfigFailure(services: KernelServices, input: ApiPars
   if (r.out === null || !stopped(r)) return null;
   const parsed = GitConfigFailureOutputSchema.safeParse(JSON.parse(r.out));
   if (!parsed.success) return null;
-  return { stepRunId: r.id, stepId: r.stepId, ...gitConfigFailureView(masked(parsed.data, worktreeMask(r.worktree))) };
+  return { stepRunId: r.id, stepId: r.stepId, ...gitConfigFailureView(masked(unrestoredFirst(parsed.data), worktreeMask(r.worktree))) };
 }
 
 export function registerGitConfigFailureHandlers(router: KernelRouter): void {

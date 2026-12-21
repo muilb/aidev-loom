@@ -72,11 +72,13 @@ function Details({ data }: { data: SessionGitConfigFailure }) {
       </>
     );
   }
+  // Danh sách bị cắt thì không biết phần không hiện đã đặt lại hết chưa.
   const all = gitConfig.changes.every((c) => c.restored);
+  const state = !all ? 'gitConfig.someLeft' : gitConfig.truncated === true ? 'gitConfig.shownRestored' : 'gitConfig.allRestored';
   return (
     <>
       <p>
-        {t('gitConfig.changed')} {t(all ? 'gitConfig.allRestored' : 'gitConfig.someLeft')}
+        {t('gitConfig.changed')} {t(state)}
       </p>
       <ul className="gc-list">
         {gitConfig.changes.map((c, i) => (

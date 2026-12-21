@@ -95,6 +95,16 @@ describe('service-views/git-config-failure (T-10-17, F10 R2b)', () => {
     }
   });
 
+  it('hơn 100 thay đổi: mục chưa đặt lại nằm cuối vẫn có trong kết quả và đứng đầu, thứ tự còn lại giữ nguyên', async () => {
+    const { run, get } = seed();
+    const many = Array.from({ length: GIT_CONFIG_FAILURE_VIEW_LIMITS.changes }, (_, i) => change({ key: `filter.f${i}.clean` }));
+    const left = [change({ key: 'alias.a', restored: false }), change({ kind: 'removed', key: 'alias.b', values: undefined, restored: false })];
+    run(1, stop([...many, ...left]));
+    const g = (await get())?.failure.gitConfig;
+    expect(g?.truncated).toBe(true);
+    expect(g?.changes.map((c) => c.key)).toEqual(['alias.a', 'alias.b', ...many.slice(0, -2).map((c) => c.key)]);
+  });
+
   it('INV-12: token và khoá PEM trong giá trị, khoá, tên file, thông báo không lọt ra', async () => {
     const { run, get } = seed();
     run(1, stop([

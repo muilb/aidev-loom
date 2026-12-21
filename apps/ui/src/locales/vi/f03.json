@@ -104,6 +104,7 @@
     "title": "Bước {{step}} dừng vì cấu hình git",
     "changed": "Cấu hình git bị đổi trong lúc agent chạy, nên bước dừng lại.",
     "allRestored": "Các thay đổi dưới đây đã được đặt lại như trước.",
+    "shownRestored": "Các thay đổi hiện dưới đây đã được đặt lại, nhưng danh sách không đầy đủ. Hãy tự kiểm tra cấu hình git trước khi chạy tiếp.",
     "someLeft": "Có thay đổi chưa đặt lại được, hãy tự kiểm tra trước khi chạy tiếp.",
     "unchecked": "Không kiểm được cấu hình git nên bước dừng lại. Hãy xử lý lỗi dưới đây rồi chạy tiếp.",
     "kind": {

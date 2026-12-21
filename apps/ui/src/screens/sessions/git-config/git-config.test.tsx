@@ -78,6 +78,22 @@ describe('Bước dừng vì cấu hình git (F10 R2b, T-10-17)', () => {
     expect(items(cut).at(-1)).toContain('Giá trị không hiện vì quá dài.');
   });
 
+  it('danh sách bị cắt mà mục hiện ra đều đã đặt lại → không nói mọi thay đổi đã đặt lại, nhắc tự kiểm tra; có mục chưa đặt lại → cảnh báo', async () => {
+    const many = (n: number) => Array.from({ length: n }, () => change());
+    const text = async (...changes: GitConfigChange[]) => {
+      setup(() => changed(...changes));
+      const s = (await panel()).textContent ?? '';
+      cleanup();
+      return s;
+    };
+    const done = 'đã được đặt lại như trước';
+    expect(await text(...many(2))).toContain(done);
+    const cut = await text(...many(101));
+    expect(cut).not.toContain(done);
+    expect(cut).toContain('danh sách không đầy đủ. Hãy tự kiểm tra cấu hình git trước khi chạy tiếp');
+    expect(await text(change({ restored: false }), ...many(100))).toContain('Có thay đổi chưa đặt lại được');
+  });
+
   it('không có lỗi loại này → không có khung; session không dừng vì workspace → không hỏi engine; engine cũ → không báo lỗi', async () => {
     const none = setup(() => null);
     await waitFor(() => expect(none.asked()).toHaveLength(1));
