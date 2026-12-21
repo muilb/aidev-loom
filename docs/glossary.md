@@ -175,6 +175,15 @@ Settings › Bảo mật Phase 2 (F12 R11, R15; T-12-37). **JA: Cần Owner duy�
 | sensitive list | danh sách nhạy cảm | 機密リスト | 02 §7.3 bước 2, luôn chặn |
 | protected paths | đường dẫn bảo vệ | 保護パス | `protected_paths` (02 §8.1) |
 
+Settings › Bảo mật › Guard (F12 R17; T-12-38). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| guard | guard | ガード | script người dùng chạy trước mỗi lần gọi tool (02 §7.3) |
+| test guard | Thử guard | ガードをテスト | `guard.test` |
+| persistent / spawn (mode) | giữ chạy / chạy mới mỗi lần | 起動したまま / 呼び出しごとに起動 | `mode` của guard |
+| allow / deny / skipped (layer) | cho qua / chặn / không chạy | 許可 / ブロック / 未実行 | quyết định của từng tầng |
+
 Tab Bảo mật của màn Projects (F12 R11, R15–R17; T-12-30). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

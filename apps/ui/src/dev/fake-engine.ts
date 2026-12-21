@@ -31,6 +31,7 @@ import { createFakeProjectConfig } from '../screens/projects/fake-config.ts';
 import { createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
+import { createFakeGuards } from '../screens/settings/fake-guards.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
 import { createFakeUsage } from '../screens/settings/fake-usage.ts';
 import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
@@ -152,6 +153,7 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
 
 /** Engine giả cho `vite dev` (không có `window.aidev`). Handler mẫu thêm dần theo màn ở làn 1. */
 export function createDevEngine(): FakeEngine {
+  const settings = createFakeSettings();
   const engine = createFakeEngine({
     latencyMs: 50,
     // C1 (F16 R7): như engine-host, đẩy trạng thái Slot / Cần bạn ngay khi subscribe.
@@ -167,7 +169,8 @@ export function createDevEngine(): FakeEngine {
       // U1: tab Sự kiện (F03 R7) — chưa có event nào cho tới khi có engine thật.
       'session.events': () => ({ items: [], nextCursor: null }),
       // Luồng D (F12, F02): dữ liệu giả của Settings, Projects, hộp thoại Session mới.
-      ...createFakeSettings().handlers,
+      ...settings.handlers,
+      ...createFakeGuards(() => settings.current().security.guards).handlers,
       ...createFakeProjects().handlers,
       ...createFakeProjectConfig().handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW] }).handlers,

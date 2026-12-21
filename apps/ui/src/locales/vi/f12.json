@@ -428,6 +428,122 @@
       "hint": "Agent sửa các đường dẫn này thì bước policy báo vi phạm trước khi tạo PR. Chỉ xem; project thêm được trong .aidev/policy.yaml, không bớt được."
     },
     "listMissing": "Engine chưa trả danh sách này nên app không hiện được.",
+    "guards": {
+      "title": "Guard",
+      "intro": "Guard là chương trình của bạn, app chạy trước mỗi lần agent gọi tool để cho qua hoặc chặn. Chạy theo thứ tự dưới đây, guard cấp app chạy trước guard của project. Thay đổi chỉ áp cho session tạo sau.",
+      "limits": "Guard lỗi, hết thời gian hoặc trả sai định dạng thì lần gọi tool bị chặn. Guard không có tác dụng với provider không hỏi được từng lần gọi tool (Codex).",
+      "listLabel": "Guard cấp app theo thứ tự chạy",
+      "empty": "Chưa có guard cấp app nào.",
+      "on": "đang bật",
+      "off": "đang tắt",
+      "allTools": "mọi tool",
+      "summary": "Tool: {{tools}} · Cách chạy: {{mode}} · Tối đa {{timeout}} giây",
+      "add": "Thêm guard",
+      "addTitle": "Thêm guard",
+      "editTitle": "Sửa guard {{name}}",
+      "edit": "Sửa",
+      "editLabel": "Sửa guard {{name}}",
+      "remove": "Xoá",
+      "removeLabel": "Xoá guard {{name}}",
+      "up": "Lên",
+      "upLabel": "Đưa guard {{name}} lên trước",
+      "down": "Xuống",
+      "downLabel": "Đưa guard {{name}} ra sau",
+      "save": "Lưu guard",
+      "cancel": "Huỷ",
+      "full": "Đã có {{max}} guard, không thêm được nữa.",
+      "saved": "Đã lưu — áp dụng cho session tạo sau.",
+      "stale": "Chưa lưu: danh sách guard vừa đổi ở nơi khác. App đã tải lại; xem lại rồi làm lại thay đổi.",
+      "willRun": "Sẽ chạy:",
+      "field": {
+        "name": "Tên",
+        "tools": "Tool áp dụng",
+        "run": "Lệnh (mỗi dòng một tham số)",
+        "mode": "Cách chạy",
+        "timeout": "Thời gian tối đa (giây)"
+      },
+      "hint": {
+        "name": "Chữ thường, số, dấu chấm, gạch dưới, gạch ngang; tối đa 64 ký tự.",
+        "tools": "Ví dụ: Read, Grep, Bash, PowerShell. Để trống = mọi tool.",
+        "run": "Dòng đầu là chương trình. Lệnh không qua shell và chạy trong worktree của session, nên dùng đường dẫn tuyệt đối tới script.",
+        "timeout": "Từ 1 đến {{max}} giây."
+      },
+      "mode": {
+        "persistent": "Giữ chạy (nhanh, nên dùng)",
+        "spawn": "Chạy mới mỗi lần gọi tool (chậm)"
+      },
+      "modeShort": {
+        "persistent": "giữ chạy",
+        "spawn": "chạy mới mỗi lần"
+      },
+      "spawnWarn": "Guard này khởi động một chương trình mới ở mỗi lần gọi tool nên làm agent chậm hẳn. Nên đổi sang cách giữ chạy.",
+      "error": {
+        "name": {
+          "invalid": "Tên không hợp lệ: chỉ chữ thường, số, dấu chấm, gạch dưới, gạch ngang; bắt đầu bằng chữ hoặc số.",
+          "duplicate": "Đã có guard cấp app tên này."
+        },
+        "tools": {
+          "invalid": "Tên tool không hợp lệ: chỉ chữ, số, gạch dưới; bắt đầu bằng chữ."
+        },
+        "run": {
+          "invalid": "Nhập ít nhất một dòng, tối đa 64 dòng, mỗi dòng tối đa 4096 ký tự."
+        },
+        "timeout": {
+          "invalid": "Nhập số nguyên từ 1 đến 10."
+        }
+      },
+      "confirm": {
+        "body": "Áp dụng cho session tạo sau; session đang chạy vẫn dùng guard này.",
+        "risk": "Những gì chỉ guard này chặn sẽ được cho qua.",
+        "cancel": "Giữ guard",
+        "toggle": {
+          "title": "Tắt guard {{name}}?",
+          "undo": "Bật lại được bất cứ lúc nào.",
+          "yes": "Tắt guard"
+        },
+        "remove": {
+          "title": "Xoá guard {{name}}?",
+          "undo": "Cấu hình guard bị xoá khỏi app; file script không bị xoá.",
+          "yes": "Xoá guard"
+        }
+      },
+      "project": {
+        "title": "Guard của project",
+        "pick": "Project để xem và thử",
+        "none": "Không chọn (chỉ guard cấp app)",
+        "hint": "Chỉ xem, khai trong .aidev/guards.yaml. Chỉ chạy khi lệnh đã được tin cậy ở màn Projects.",
+        "spawn": "Guard chạy mới mỗi lần gọi tool, làm agent chậm: {{names}}.",
+        "error": "Không đọc được guard của project (mã {{code}})."
+      },
+      "test": {
+        "title": "Thử guard",
+        "hint": "Thử một lần gọi tool qua các tầng kiểm tra. App chạy thật lệnh của các guard đang bật và đã lưu trên máy này, không tạo session, không chạy tool. Thời gian của guard giữ chạy không gồm lúc khởi động.",
+        "tool": "Tool",
+        "input": "Input mẫu (JSON)",
+        "badInput": "Input phải là một object JSON, ví dụ {\"file_path\": \"src/index.ts\"}.",
+        "run": "Thử guard",
+        "running": "Đang thử…",
+        "failed": "Không thử được (mã {{code}}).",
+        "result": "Kết quả thử guard",
+        "blocked": "Bị chặn.",
+        "passed": "Được cho qua.",
+        "total": "Tổng {{ms}} ms.",
+        "ms": "{{ms}} ms",
+        "reason": "Lý do:",
+        "slow": "Chậm hơn {{ms}} ms: guard này làm chậm mỗi lần agent gọi tool.",
+        "layer": {
+          "profile": "Quyền của bước (profile)",
+          "sensitive": "Danh sách nhạy cảm",
+          "read_scope": "Phạm vi đọc",
+          "guard": "Guard {{name}}"
+        },
+        "decision": {
+          "allow": "cho qua",
+          "deny": "chặn",
+          "skipped": "không chạy"
+        }
+      }
+    },
     "auditKey": {
       "title": "Khoá audit",
       "status": {

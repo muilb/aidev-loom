@@ -2,7 +2,7 @@
 // ngắn: ngăn được gì, không ngăn được gì, quy tắc sử dụng (README §9). Chưa có lựa chọn mức khác ở v1.
 // Khoá audit (R12b, T-12-13): `AuditKeySection`. "Xuất gói chẩn đoán" (R12): `DiagnosticsSection`.
 // Phase 2 (T-12-37): phạm vi đọc cấp app (R15, `ReadScopeSection`); danh sách nhạy cảm built-in (R15) và đường dẫn bảo vệ
-// mặc định (R11) chỉ xem, lấy từ `isolation.status` (cùng nguồn với engine).
+// mặc định (R11) chỉ xem, lấy từ `isolation.status` (cùng nguồn với engine). Guard (R17, T-12-38): `GuardSection`.
 import type { AppSettings } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { AuditKeySection } from './AuditKeySection.tsx';
 import { DiagnosticsSection } from './DiagnosticsSection.tsx';
+import { GuardSection } from './GuardSection.tsx';
 import { ReadScopeSection } from './ReadScopeSection.tsx';
 
 /** Số mục của từng danh sách giải thích (khoá `security.isolation.<danh sách>.<i>`). */
@@ -93,6 +94,7 @@ export function SecuritySettings({ security }: { security: AppSettings['security
           <PatternList kind="protectedPaths" items={iso.data.protectedPaths} />
         </>
       )}
+      <GuardSection guards={security.guards} />
       <AuditKeySection />
       <DiagnosticsSection />
     </div>
