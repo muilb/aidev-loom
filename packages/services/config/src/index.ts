@@ -27,8 +27,8 @@ export type {
   ConfigHealth, TeamConfigProblem, TeamConstraintsDeps, TeamConstraintsRead, TeamConstraintsService, TeamProjectRef,
 } from './team.ts';
 export { compareVersions, parseVersion, satisfiesRange, validRange } from './requires.ts';
-export { SHELL_DISABLED, buildPluginSnapshot, createPluginSnapshot, sanitizeMarkdown } from './plugin-snapshot.ts'; // T-06-26
-export type { PluginChange, PluginChangeKind, PluginEntry, PluginSnapshot, PluginSnapshotPort, PluginTreeReader } from './plugin-snapshot.ts';
+export { SHELL_DISABLED, buildPluginSnapshot, createPluginSnapshot, pluginHash, sanitizeMarkdown } from './plugin-snapshot.ts'; // T-06-26
+export type { PluginChange, PluginChangeKind, PluginEntry, PluginSnapshot, PluginTreeReader } from './plugin-snapshot.ts';
 
 // guards.yaml, roles.yaml và query `project.config` (F12 R6c, R17; T-12-17).
 export {

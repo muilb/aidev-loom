@@ -1,5 +1,6 @@
 // Gọi git: execFile qua ProcessRunner (không shell, env allowlist, Job Object), cấu hình an toàn cố định.
 // 02 §14.1, F10 R2/R3, 01 §6.2 (L4). Spike S6 — ADR-006.
+import type { BinaryRunRequest } from '@aidev/adapter-process';
 import type { AbortSignalLike, ProcessResult, ProcessRunner, WorkspaceErrorReason } from '@aidev/contracts';
 
 export const LOCAL_TIMEOUT_MS = 120_000;
@@ -61,6 +62,8 @@ export interface GitRunOptions {
   maxOutputBytes?: number;
   /** Ghi vào stdin của git rồi đóng (ví dụ `check-ignore --stdin`). */
   stdin?: string;
+  /** stdout nhị phân: mỗi byte một ký tự latin1 (mặc định giải mã UTF-8, mất byte của file không phải UTF-8). */
+  stdoutEncoding?: 'latin1';
   /** Biến env đặt cho lệnh này (vd `GIT_INDEX_FILE` của index tạm khi `cleanTree` so cây với HEAD). */
   env?: Readonly<Record<string, string>>;
 }
@@ -136,7 +139,7 @@ export function createGitClient(o: GitClientOptions): GitClient {
     return all.length > 0 ? all : undefined;
   };
   const run = async (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> => {
-    const res = await o.runner.run({
+    const req: BinaryRunRequest = {
       command: o.gitPath,
       args: [...prefix, ...args],
       cwd,
@@ -145,8 +148,10 @@ export function createGitClient(o: GitClientOptions): GitClient {
       maxOutputBytes: opts.maxOutputBytes,
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
       ...(opts.env !== undefined ? { setEnv: opts.env } : {}),
+      ...(opts.stdoutEncoding !== undefined ? { stdoutEncoding: opts.stdoutEncoding } : {}),
       passEnv: envFor(args),
-    });
+    };
+    const res = await o.runner.run(req);
     const ok = opts.okCodes ?? [0];
     if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res);
     return res;

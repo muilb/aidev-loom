@@ -11,6 +11,8 @@ export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtim
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 export { gitConfigReader } from './config.ts';
+export { PLUGINS_DIR, PLUGIN_LIMITS, PLUGIN_NAME, createPluginStore, pluginSnapshotSlot } from './plugin-snapshot.ts';
+export type { PluginDir, PluginSlot, PluginSlotDeps, PluginStore } from './plugin-snapshot.ts';
 export { workspacePrecheckPort } from './workspace-precheck.ts';
 export { cleanupPort, type CleanupDeps } from './cleanup.ts';
 export { addDecisionKeyEnv, decisionsSettingsReader, jevKeyEnv } from './decisions-settings.ts';

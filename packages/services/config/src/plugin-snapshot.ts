@@ -1,10 +1,10 @@
 // Plugin snapshot (F06 R2b, ADR-004 B2; T-06-26): chép `.claude/commands|skills/**` + CLAUDE.md ở commit cấu hình, làm sạch
-// mọi `.md` (lớp 1, luôn bật). Port tạm: lõi chưa có `PluginSnapshotPort` / khe hash plugin (T-06-45) → chưa nối lõi, engine-host.
+// mọi `.md` (lớp 1, luôn bật). `engine-host` đọc git, lọc tên file, ghi thư mục và điền khe `plugin` của lõi.
 import { createHash } from 'node:crypto';
 export const SHELL_DISABLED = '[aidev: shell nhúng đã bị tắt]';
 const KEEP_KEYS = new Set(['name', 'description', 'argument-hint']);
 const SOURCES = ['.claude/commands/', '.claude/skills/'];
-const FORBIDDEN = /(^|\/)(settings[^/]*\.json|\.mcp\.json|hooks\/|agents\/)/;
+const FORBIDDEN = /(^|\/)(settings[^/]*\.json|\.mcp\.json|hooks\/|agents\/)/i;
 const EOF = '(?![\\s\\S])';
 // Fence mở bằng ```! / ~~~! → cả khối; `!` + n backtick … n backtick (lồng được). Thiếu đóng → tới hết file (fail-closed).
 const SHELL = new RegExp(`(?<=^|\\n)[ \\t]*(\`{3,}|~{3,})!.*(?:(?:\\n[\\s\\S]*?)?\\n[ \\t]*\\1[ \\t]*(?=\\r?\\n|${EOF})|[\\s\\S]*)|!(\`+)[\\s\\S]*?(?:\\2|${EOF})`, 'g');
@@ -16,7 +16,6 @@ export interface PluginEntry { path: string; data: Uint8Array }
 export interface PluginSnapshot { configSha: string; files: PluginEntry[]; projectInstructions: string | null; changes: PluginChange[]; hash: string }
 /** Đọc blob dưới các đường dẫn / tiền tố ở một commit (engine-host nối `adapters/git`); `sha` không có → null. */
 export interface PluginTreeReader { readFiles(root: string, sha: string, prefixes: readonly string[]): Promise<PluginEntry[] | null> }
-export interface PluginSnapshotPort { snapshot(root: string, configSha: string): Promise<PluginSnapshot | null> } // port tạm, bản chính ở lõi (T-06-45)
 const drop = (file: string, changes: PluginChange[], detail: string): null => (changes.push({ file, line: 0, kind: 'file_dropped', detail }), null);
 /** Làm sạch một `.md`: frontmatter chỉ giữ `name`, `description`, `argument-hint`; mọi shell nhúng → placeholder; hỏng → null. */
 export function sanitizeMarkdown(file: string, text: string, changes: PluginChange[]): string | null {
@@ -39,12 +38,15 @@ export function sanitizeMarkdown(file: string, text: string, changes: PluginChan
   }
   const kept = lines.map((_, i) => i).filter((i) => !removed.has(i));
   const body = kept.map((i) => lines[i]).join('\n');
+  let at = 0, line = 0; // đếm dòng một lượt: file nhiều shell nhúng không thành O(n²)
   return body.replace(SHELL, (_m, ...a: unknown[]) => {
-    const off = a.at(-2) as number;
-    changes.push({ file, line: (kept[body.slice(0, off).split('\n').length - 1] ?? -1) + 1, kind: 'shell_disabled' });
+    for (const off = a.at(-2) as number; at < off; at++) if (body.charCodeAt(at) === 10) line++;
+    changes.push({ file, line: (kept[line] ?? -1) + 1, kind: 'shell_disabled' });
     return SHELL_DISABLED;
   });
 }
+export const pluginHash = (files: readonly PluginEntry[], instructions: string | null): string => files.reduce(
+  (h, f) => h.update(`\0${f.path}\0${f.data.length}\0`).update(f.data), createHash('sha256').update(JSON.stringify(instructions))).digest('hex');
 /** Chọn file (ADR-004 §1), làm sạch `.md`, tính hash; tất định theo nội dung, không theo thứ tự đầu vào. */
 export function buildPluginSnapshot(configSha: string, entries: readonly PluginEntry[]): PluginSnapshot {
   const changes: PluginChange[] = [];
@@ -62,10 +64,8 @@ export function buildPluginSnapshot(configSha: string, entries: readonly PluginE
     if (root) projectInstructions = text;
     else files.push({ path: e.path.slice(8), data: new TextEncoder().encode(text) });
   }
-  const h = createHash('sha256').update(JSON.stringify(projectInstructions));
-  for (const f of files) h.update(`\0${f.path}\0${f.data.length}\0`).update(f.data);
-  return { configSha, files, projectInstructions, changes, hash: h.digest('hex') };
+  return { configSha, files, projectInstructions, changes, hash: pluginHash(files, projectInstructions) };
 }
-export const createPluginSnapshot = (git: PluginTreeReader): PluginSnapshotPort => ({
-  snapshot: async (root, sha) => { const e = await git.readFiles(root, sha, [...SOURCES, 'CLAUDE.md']); return e && buildPluginSnapshot(sha, e); },
+export const createPluginSnapshot = (git: PluginTreeReader) => ({
+  snapshot: async (root: string, sha: string): Promise<PluginSnapshot | null> => { const e = await git.readFiles(root, sha, [...SOURCES, 'CLAUDE.md']); return e && buildPluginSnapshot(sha, e); },
 });
