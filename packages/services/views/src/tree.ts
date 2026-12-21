@@ -2,7 +2,7 @@
 // Lọc phía engine; ≤ 50 gốc mỗi thư mục mỗi trang (AC-01-05, INV-11). Chat nằm ở mục Chats (R2), không có trong cây.
 import {
   ApiFailure, apiError, CHAT_WORKFLOW_ID, needsUser, TREE_PAGE_ROOTS,
-  type ApiOutput, type SessionDetail, type SessionFailReason, type SessionNode, type SessionState, type TreeFilter, type WaitingFor,
+  type ApiOutput, type PauseReason, type SessionDetail, type SessionFailReason, type SessionNode, type SessionState, type TreeFilter, type WaitingFor,
 } from '@aidev/contracts';
 import { branchOf, failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
@@ -24,6 +24,7 @@ interface Row {
   state: SessionState;
   stateReason: SessionFailReason | null;
   resumable: number;
+  pauseReason: PauseReason | null;
   waitingFor: WaitingFor | null;
   pinned: number;
   archived: number;
@@ -34,7 +35,7 @@ interface Row {
 }
 
 const ROWS_SQL = `SELECT s.id, s.seq, s.project_id AS projectId, s.parent_id AS parentId, s.title, s.request, s.state,
-  s.state_reason AS stateReason, s.resumable, s.waiting_for AS waitingFor, s.pinned, s.archived, s.updated_at AS updatedAt,
+  s.state_reason AS stateReason, s.resumable, s.pause_reason AS pauseReason, s.waiting_for AS waitingFor, s.pinned, s.archived, s.updated_at AS updatedAt,
   json_extract(w.workflow_json, '$.workflow.id') AS workflowId, json_extract(w.workflow_json, '$.workflow.title') AS workflowTitle,
   ${BRANCH_SQL}
 FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot`;
@@ -81,6 +82,8 @@ function toNode(r: Row, children: Row[], shown: Row[] = children): SessionNode {
     workflowTitle: r.workflowTitle ?? wfId(r),
     state: r.state,
     ...failInfo(r),
+    // Banner "Tiếp tục tất cả" (F16 R20) đọc từ cây, không gọi `session.get` từng session.
+    pauseReason: r.pauseReason,
     waitingFor: r.waitingFor,
     // Lý do chờ do scheduler (luồng A) đẩy qua topic `sessions`; cây đọc từ DB không có nguồn này.
     queueReason: null,
