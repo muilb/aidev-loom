@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { WorkflowSchema, type AgentProvider, type StepGateways, type Workflow } from '@aidev/contracts';
+import { WorkflowSchema, type AgentProvider, type GuardDef, type StepGateways, type Workflow } from '@aidev/contracts';
 import type { GuardHost } from '../../src/guard/index.ts';
 import { createProviderRegistry } from '../../src/provider-registry.ts';
 import { stepRegistry } from '../../src/runner/index.ts';
@@ -59,6 +59,10 @@ export interface StubOptions {
   worktrees?: KernelRuntime['worktrees'];
   sessionGit?: KernelRuntime['sessionGit'];
   onError?: KernelRuntime['onError'];
+  guardScripts?: KernelRuntime['guardScripts'];
+  guardTrust?: KernelRuntime['guardTrust'];
+  /** Guard cấp app khi snapshot không ghi guard; mặc định không có guard, `null` = không nối. */
+  appGuards?: readonly GuardDef[] | null;
 }
 
 /** Gateway giả: gọi tới là lỗi test (bước `agent` không dùng). */
@@ -103,6 +107,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
       ...(opts.maxConcurrent !== undefined ? { maxConcurrent: () => opts.maxConcurrent ?? 2 } : {}),
       ...(opts.budget ? { budget: opts.budget } : {}),
       locale: () => 'vi',
+      ...(opts.appGuards !== null ? { guards: () => opts.appGuards ?? [] } : {}),
     },
     onClose: (fn) => closers.push(fn),
     ...(opts.findings ? { findings: opts.findings } : {}),
@@ -114,6 +119,8 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     ...(opts.worktrees ? { worktrees: opts.worktrees } : {}),
     ...(opts.sessionGit ? { sessionGit: opts.sessionGit } : {}),
     ...(opts.onError ? { onError: opts.onError } : {}),
+    ...(opts.guardScripts ? { guardScripts: opts.guardScripts } : {}),
+    ...(opts.guardTrust ? { guardTrust: opts.guardTrust } : {}),
     ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
     close: () => {
       for (const fn of closers.splice(0)) fn();

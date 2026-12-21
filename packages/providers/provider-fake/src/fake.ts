@@ -158,7 +158,7 @@ async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): Asy
           const d = await input.toolGuard({ tool: e.name, input: e.input });
           if (d.decision === 'deny') {
             blocked.add(e.id);
-            yield redactEvent({ type: 'tool_blocked', id: e.id, name: e.name, rule: d.rule, reason: d.reason });
+            yield redactEvent({ type: 'tool_blocked', id: e.id, name: e.name, rule: d.rule, reason: d.reason, ...(d.guard ? { guard: d.guard } : {}) });
           }
         }
       }

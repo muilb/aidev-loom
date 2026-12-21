@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type Budget, type ProviderToolProfile, type SessionUsage, type ToolGuard, type TranscriptEntry, type TurnUsage,
+  type AgentRunInput, type Budget, type SessionUsage, type TranscriptEntry, type TurnUsage,
   type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
-import { createDenyRules, createToolGuard } from '../guard/index.ts';
+import { createDenyRules, type SessionGuards } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 import { type Publish, requireSessionRow, ZERO_SESSION_USAGE } from '../session/repo.ts';
@@ -19,6 +19,7 @@ import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
+import { turnGuard } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
 
 export interface GatewayDeps {
@@ -30,6 +31,8 @@ export interface GatewayDeps {
   sessionId: string;
   stepRun: StepRunRow;
   signal: AbortSignal;
+  /** Guard script của session (02 §7.3 bước 4, T-06-23); null = session không project. */
+  guards: SessionGuards | null;
 }
 
 type Failed = Extract<AgentTurnResult, { ok: false }>;
@@ -157,20 +160,10 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, l
   return { req, agent, provider, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, push };
 }
 
-/** `toolGuard` của lượt (02 §7.3): chỉ khi provider chặn được từng tool và profile có tool truy cập file. */
-function guardFor(d: GatewayDeps, t: TurnRun, profile: ProviderToolProfile): ToolGuard | undefined {
-  if (t.provider.manifest.capabilities.readScope !== 'enforced') return undefined;
-  if (!d.project) return () => Promise.resolve({ decision: 'deny', rule: 'profile', reason: 'không có project → không có tool truy cập file (F06 R9b)' });
-  return createToolGuard({
-    profile, worktree: d.project.path, readScope: d.project.readScope ?? 'worktree', readAllow: d.project.readAllow, aidevHome: d.rt.home,
-    ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}), ...(d.rt.shellInspector ? { shell: d.rt.shellInspector } : {}),
-  });
-}
-
 function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInput {
   const { req } = t;
   const profile = providerProfile(req.profile, d.project !== null);
-  const toolGuard = guardFor(d, t, profile);
+  const toolGuard = turnGuard(d, { id: t.agent.provider, readScope: t.provider.manifest.capabilities.readScope }, profile);
   const cwd = d.project ? realCwd(d.project.path) : emptyDir(d.rt.home);
   // T-06-28: lớp rule deny của provider, cùng nguồn danh sách nhạy cảm với `toolGuard` — luôn truyền.
   const worktree = d.project?.path ?? cwd;
@@ -230,7 +223,7 @@ type EmitDomain = <T extends 'tool_blocked' | 'agent_compacted'>(type: T, p: Dom
 
 function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomain): void {
   t.push([t.writer.append(e, d.services.now())]);
-  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason });
+  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason, ...(e.guard ? { guard: e.guard } : {}) });
   if (e.type === 'compacted') {
     emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
   }
@@ -365,6 +358,8 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     // Hàng lượt theo provider (02 §5): chờ FIFO trước khi mở lượt; huỷ khi đang chờ → `aborted`, không mở lượt.
     const agent = turnAgent(d, req.role, req.continueSession);
     const ran = await withTurn(d.rt, agent?.provider ?? null, d.sessionId, d.signal, async () => {
+      // INV-21: guard `.aidev/` chưa tin cậy → lượt không chạy; runner đổi kết quả bước thành `config_error` kèm diff.
+      if (await d.guards?.prepare()) return failed('internal', 'guard trong .aidev/ chưa được tin cậy', agent);
       const t = openTurn(d, req, known, lostBefore);
       if ('ok' in t) return t;
       const events = await stream(d, t, emitEvent);
