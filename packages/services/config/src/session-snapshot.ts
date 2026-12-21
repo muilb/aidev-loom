@@ -3,19 +3,24 @@
 // đã tin cậy (INV-21: so lại lúc chạy). `engine-host` nối vào `KernelRuntime.snapshotSources` / `snapshotSlots`.
 // Không đọc được loại ràng buộc → không tạo session (02 §3.9b: không âm thầm bỏ ràng buộc mình không hiểu); cổng T-12-18
 // thường đã chặn trước, ở đây chặn lại vì snapshot đọc git lần nữa.
-import { ApiFailure, DEFAULT_POLICY, type TrustCommand, apiError } from '@aidev/contracts';
-import type { SnapshotSlot, TeamConstraintsPort } from '@aidev/kernel';
+import { ApiFailure, type AppGuard, DEFAULT_POLICY, type TrustCommand, apiError } from '@aidev/contracts';
+import type { SnapshotGuard, SnapshotScope, SnapshotSlot, TeamConstraintsPort } from '@aidev/kernel';
 import { readPolicy } from './checks-policy.ts';
+import { readProjectGuards } from './project-config.ts';
 import { type TeamConfigProblem, type TeamConstraintsDeps, type TeamProjectRef, createTeamConstraints } from './team.ts';
 
 export interface SessionConfigDeps extends TeamConstraintsDeps {
   /** Tập lệnh dev đã tin cậy của project (`service-project` lưu); project không có → null. */
   trustedCommands(projectId: string): readonly TrustCommand[] | null;
+  /** `security.guards` của Settings (F12 R17), đọc mỗi lần tạo session. */
+  appGuards(): readonly AppGuard[];
 }
 
 export interface SessionConfigSources {
   team: TeamConstraintsPort;
   trustedCommands(projectId: string): Promise<readonly TrustCommand[]>;
+  /** Guard áp cho session (02 §7.3; T-06-23): cấp app đang bật, rồi `.aidev/guards.yaml` đã hợp bản nhóm. */
+  guards(scope: SnapshotScope): Promise<readonly SnapshotGuard[]>;
   /** Khe `policy`: `PolicyFile` đã hợp (mặc định ∪ bản nhóm ∪ commit cấu hình); session không project → mặc định. */
   policySlot: SnapshotSlot;
 }
@@ -26,6 +31,11 @@ function unreadable(problems: readonly TeamConfigProblem[]): ApiFailure {
   const list = problems.slice(0, 5).map((p) => `${p.source} ${p.file}: ${p.message}`).join('; ');
   const unsupported = problems.some((p) => p.reason === 'unsupported_major');
   return new ApiFailure(apiError('validation_failed', `File ràng buộc trong .aidev/ không đọc được: ${list}`.slice(0, 4000), unsupported ? { reason: 'requires_unmet' } : {}));
+}
+
+/** Guard cấp app đang bật, bỏ cờ `enabled`, đánh dấu nguồn (không cần tin cậy, INV-21). */
+export function enabledAppGuards(guards: readonly AppGuard[]): SnapshotGuard[] {
+  return guards.filter((g) => g.enabled).map(({ enabled: _on, ...g }) => ({ ...g, source: 'app' }));
 }
 
 /** Project đọc ở commit cấu hình đã chốt của session (`configAt`, T-10-08); vắng → như ngoài session. */
@@ -47,6 +57,15 @@ export function sessionConfigSources(deps: SessionConfigDeps): SessionConfigSour
       const list = deps.trustedCommands(projectId);
       if (!list) throw notFound();
       return list;
+    },
+    async guards(scope) {
+      const app = enabledAppGuards(deps.appGuards());
+      if (scope.projectId === null) return app;
+      const p = deps.project(scope.projectId);
+      if (!p) throw notFound();
+      const read = await readProjectGuards(deps.git, at(p, scope.configAt));
+      if (read.issues.problems.length > 0) throw unreadable(read.issues.problems);
+      return [...app, ...read.items.map(({ source: _side, ...g }) => g)];
     },
     policySlot: {
       key: 'policy',

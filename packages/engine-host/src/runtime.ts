@@ -12,6 +12,7 @@ import {
   type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
+import { enabledAppGuards } from '@aidev/service-config';
 import { loadProjectLayer, type ProjectAgentConfig, resolveRole } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
@@ -76,7 +77,7 @@ export interface EngineRuntimeOptions {
   /** `ctx.git` của session có worktree (T-10-09, `sessionGitPort`), engine.ts dựng cùng `worktrees`. */
   sessionGit?: SessionGitPort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
-  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways'> | undefined;
+  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways' | 'guardTrust'> | undefined;
   /** Cấu hình agent của project (T-12-20, `projectAgentConfig`); vắng → resolve theo cài đặt app. */
   projectAgents?: ProjectAgentConfig | undefined;
   onError: (err: unknown) => void;
@@ -153,9 +154,11 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
       maxConcurrent: (provider) => providerMaxConcurrent(settings.get(), provider),
       maxPerProject: () => settings.get().limits.maxPerProject,
       locale: () => settings.get().general.language,
+      guards: () => enabledAppGuards(settings.get().security.guards),
     },
     onClose: (fn) => void closers.push(fn),
     guardScripts,
+    ...(o.sessionConfig?.guardTrust ? { guardTrust: o.sessionConfig.guardTrust } : {}),
     onError: o.onError,
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),
     ...(o.worktrees ? { worktrees: o.worktrees } : {}),

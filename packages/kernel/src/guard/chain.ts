@@ -5,7 +5,7 @@
  *   2. danh sách nhạy cảm built-in
  *   3. readScope (worktree + readAllow) — và ghi chỉ trong worktree (§7.1)
  * Bash / PowerShell: bước shell gọi port `ShellInspector` (T-06-25, AC-06-17, best-effort) rồi kiểm từng đường dẫn
- * qua bước 2–3; chưa nối port → luôn chặn (fail-closed). Guard script của người dùng (bước 4) là task khác.
+ * qua bước 2–3; chưa nối port → luôn chặn (fail-closed). Guard script của người dùng (bước 4): `scripts.ts`.
  * Hàm thuần + `realpath` tiêm vào.
  */
 import type { ProviderToolProfile } from '@aidev/contracts';

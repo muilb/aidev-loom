@@ -5,9 +5,10 @@
 import { createHash } from 'node:crypto';
 import {
   GUARDS_MAX, GuardDefSchema, RoleDefinitionSchema, TeamConstraintsSchema, TrustCommandSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef,
-  type Db, type GuardDef, type RoleDefinition, type TeamConstraints, type TrustCommand,
+  type Db, type RoleDefinition, type TeamConstraints, type TrustCommand,
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
+import type { SnapshotGuard } from '../guard/index.ts';
 import { canonical } from '../events/index.ts';
 import { withPolicySteps } from './policy-gate.ts';
 import type { ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
@@ -38,7 +39,7 @@ export interface Snapshot {
    * `sources.guards` (trước T-12-17). Luật cho bên dùng (T-06-23, T-12-17): `null` → KHÔNG chạy agent không guard
    * (áp guard cấp app hiện hành hoặc từ chối); `[]` → session này thật sự không có guard.
    */
-  guards: readonly GuardDef[] | null;
+  guards: readonly SnapshotGuard[] | null;
   roles: readonly RoleDefinition[];
   /** Ràng buộc nhóm đã áp + `teamConfigSha` (02 §3.9, §3.10); null = session không project hoặc chưa nối nguồn. */
   team: TeamConstraints | null;
@@ -101,6 +102,14 @@ async function readPrompts(sources: SnapshotSources | undefined, scope: Snapshot
   return { prompts: Object.fromEntries(prompts), errors };
 }
 
+/** Guard của snapshot: chỉ giữ dấu `source: 'app'`; giá trị khác bị bỏ = guard `.aidev/`, phải được tin cậy (INV-21). */
+function parseGuards(raw: readonly unknown[]): SnapshotGuard[] {
+  return raw.map((g) => {
+    const { source, ...def } = g as { source?: unknown };
+    return { ...GuardDefSchema.parse(def), ...(source === 'app' ? { source } : {}) };
+  });
+}
+
 export function snapshotHash(content: unknown): string {
   return createHash('sha256').update(canonical(content)).digest('hex');
 }
@@ -130,7 +139,8 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   const { prompts, errors } = await readPrompts(sources, scope);
   if (Object.keys(errors).length > 0) return { ok: false, fieldErrors: errors };
   const roleIds = [...new Set(agentSteps(workflow).map((s) => s.with.role))];
-  const guards = sources?.guards ? GuardDefSchema.array().max(SNAPSHOT_GUARDS_MAX).parse(await sources.guards(scope)) : null;
+  const guards = sources?.guards ? parseGuards(await sources.guards(scope)) : null;
+  if (guards && guards.length > SNAPSHOT_GUARDS_MAX) throw new Error(`kernel: quá ${SNAPSHOT_GUARDS_MAX} guard`);
   const roles = sources?.customRoles ? RoleDefinitionSchema.array().parse(await sources.customRoles(scope, roleIds)) : [];
   const pid = scope.projectId;
   const team = pid !== null && sources?.team ? TeamConstraintsSchema.parse(await sources.team.constraints(pid, scope.configAt)) : null;
@@ -215,7 +225,7 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     agents: row.a ? (JSON.parse(row.a) as Record<string, ResolvedRole>) : {},
     // Object không prototype: tra `prompts['toString']` của snapshot không có file đó → undefined.
     prompts: Object.assign(Object.create(null) as Record<string, string>, w.prompts),
-    guards: Array.isArray(policy.guards) ? GuardDefSchema.array().parse(policy.guards) : null,
+    guards: Array.isArray(policy.guards) ? parseGuards(policy.guards) : null,
     roles: RoleDefinitionSchema.array().parse(w.roles ?? []),
     team: policy.team === undefined ? null : TeamConstraintsSchema.parse(policy.team),
     trustedCommands: Array.isArray(w.trustedCommands) ? TrustCommandSchema.array().parse(w.trustedCommands) : null,

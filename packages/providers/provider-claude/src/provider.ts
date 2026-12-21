@@ -49,7 +49,7 @@ export const CONTEXT_USAGE_TIMEOUT_MS = 1_500;
 /** F06 R8: `interrupt()` trước, quá ~3 s thì `close()`. */
 export const STOP_GRACE_MS = 3_000;
 
-type Blocked = { id: string; name: string; rule: string; reason: string; input: unknown };
+type Blocked = { id: string; name: string; rule: string; reason: string; input: unknown; guard?: string };
 
 /** Giữ `tool_blocked` cho tới khi `tool_call` cùng id đã phát (bất biến testkit: blocked trỏ tới call đã có). */
 class BlockedQueue {
@@ -87,7 +87,7 @@ class BlockedQueue {
 }
 
 function blockedEvent(b: Blocked): AgentEvent {
-  return { type: 'tool_blocked', id: b.id, name: b.name, rule: b.rule, reason: b.reason };
+  return { type: 'tool_blocked', id: b.id, name: b.name, rule: b.rule, reason: b.reason, ...(b.guard ? { guard: b.guard } : {}) };
 }
 
 function safeClose(h: ClaudeQueryHandle | undefined, ac?: AbortController): void {

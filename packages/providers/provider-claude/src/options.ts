@@ -13,7 +13,7 @@ export const MAX_STRUCTURED_OUTPUT_RETRIES = 2;
 export interface ClaudeOptionsContext {
   abortController: AbortController;
   /** Hook chặn một tool call → provider phát `tool_blocked`. */
-  onBlocked(b: { id: string; name: string; rule: string; reason: string; input: unknown }): void;
+  onBlocked(b: { id: string; name: string; rule: string; reason: string; input: unknown; guard?: string }): void;
   stderr(chunk: string): void;
   /** Env nguồn (mặc định process.env) — chỉ giữ allowlist. */
   env: Readonly<Record<string, string | undefined>>;
@@ -29,9 +29,9 @@ export interface ClaudeOptionsContext {
 export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext): HookCallbackMatcher {
   // `outputFormat` của SDK chạy qua tool nội bộ `StructuredOutput` — chặn nó là mất structured output (S9, đo thật).
   const allowed = new Set([...claudeToolSet(input.profile).tools, ...(input.outputSchema ? [STRUCTURED_OUTPUT_TOOL] : [])]);
-  const deny = (h: PreToolUseHookInput, id: string, rule: string, reason: string): HookJSONOutput => {
+  const deny = (h: PreToolUseHookInput, id: string, rule: string, reason: string, guard?: string): HookJSONOutput => {
     const r = redactSecrets(reason);
-    ctx.onBlocked({ id, name: h.tool_name, rule, reason: r, input: h.tool_input });
+    ctx.onBlocked({ id, name: h.tool_name, rule, reason: r, input: h.tool_input, ...(guard ? { guard } : {}) });
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: r } };
   };
   const hook = async (raw: unknown, toolUseId: string | undefined): Promise<HookJSONOutput> => {
@@ -40,7 +40,7 @@ export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext):
     if (!allowed.has(h.tool_name)) return deny(h, id, 'profile', `tool ${h.tool_name} không thuộc profile ${input.profile}`);
     if (input.toolGuard) {
       const d = await input.toolGuard({ tool: h.tool_name, input: h.tool_input });
-      if (d.decision === 'deny') return deny(h, id, d.rule, d.reason);
+      if (d.decision === 'deny') return deny(h, id, d.rule, d.reason, d.guard);
     }
     return {};
   };

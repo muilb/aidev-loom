@@ -32,7 +32,7 @@ describe('service-config — snapshot đọc ở commit cấu hình đã chốt 
     'origin/main': { sha: TEAM, docs: { '.aidev/policy.yaml': { schema: 'aidev/policy@1', protected_paths: ['infra/**'] } } },
     [PINNED]: { sha: PINNED, docs: { '.aidev/policy.yaml': { schema: 'aidev/policy@1', protected_paths: ['pinned/**'] } } },
   }, reads);
-  const src = sessionConfigSources({ git, project: () => project, trustedCommands: () => [] });
+  const src = sessionConfigSources({ git, project: () => project, trustedCommands: () => [], appGuards: () => [] });
 
   it('AC-10-15: configAt → ràng buộc và policy của commit cấu hình đọc ở configAt; bản nhóm vẫn ở origin/<base>', async () => {
     await src.team.constraints('p1', PINNED);

@@ -6,7 +6,7 @@ import type {
   StepGatewayAt, StepGateways, TeamConstraints,
   TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
-import type { GuardHost, ShellInspector } from '../guard/index.ts';
+import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGuard } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
 import type { ReviewPort } from '../human/port.ts';
@@ -61,6 +61,8 @@ export interface RuntimeSettings {
   /** `limits.maxPerProject` (02 §14.1); vắng = mặc định 2. */
   maxPerProject?(): number;
   locale(): Locale;
+  /** Guard cấp app đang bật (F12 R17): chỉ dùng khi snapshot không ghi guard (`Snapshot.guards` null); vắng → chặn mọi tool. */
+  guards?(): readonly GuardDef[];
 }
 
 /** Khe snapshot (02 §3.10, `runner/snapshot.ts`): `plugin` / `policy` → khoá trong JSON cột workflow / policy; `memory*` → cột riêng. */
@@ -100,10 +102,11 @@ export interface SnapshotSources {
   promptFile?(scope: SnapshotScope, path: string): Promise<string | null>;
   /**
    * Guard áp cho session: cấp app đang bật + `.aidev/guards.yaml` đã hợp bản nhóm (02 §7.3; T-12-17), đúng thứ tự chạy.
+   * Guard cấp app phải mang `source: 'app'`; vắng = guard `.aidev/`, chỉ chạy khi lệnh đã tin cậy (INV-21, T-06-23).
    * Đã nối thì mảng trả về (kể cả rỗng = không có guard) được ghi vào snapshot; tối đa `SNAPSHOT_GUARDS_MAX`, vượt → lỗi.
    * Chưa nối (Phase 1 / trước T-12-17) → `Snapshot.guards` là `null` = "chưa biết", không phải "không có guard".
    */
-  guards?(scope: SnapshotScope): Promise<readonly GuardDef[]>;
+  guards?(scope: SnapshotScope): Promise<readonly SnapshotGuard[]>;
   /** Định nghĩa vai trò tuỳ chỉnh (01 §3.3) trong số `roleIds` mà workflow dùng; vai trò base không trả. */
   customRoles?(scope: SnapshotScope, roleIds: readonly string[]): Promise<readonly RoleDefinition[]>;
   /**
@@ -158,6 +161,10 @@ export interface KernelRuntime {
   guardHost?: GuardHost;
   /** Bộ kiểm lệnh shell cho bước shell của guard (T-06-25, `adapters/isolation`); bỏ trống → Bash / PowerShell bị chặn. */
   shellInspector?: ShellInspector;
+  /** Chạy guard script (02 §7.3 bước 4, `adapters/process`); bỏ trống mà session có guard → mọi tool bị chặn. */
+  guardScripts?: GuardScriptHost;
+  /** So guard `.aidev/` với tập lệnh đã tin cậy (INV-21, `service-config`); bỏ trống mà có guard `.aidev/` → mọi tool bị chặn. */
+  guardTrust?: GuardTrust;
   /**
    * Lọc đường dẫn bị `.gitignore` (tương đối, dấu `/`) cho `project.files` — engine-host gắn bằng adapter git
    * (`git check-ignore`). Bỏ trống → không lọc (chỉ bỏ `.git`).

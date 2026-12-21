@@ -1,14 +1,15 @@
 // Runner (F04 plan §1, Phase 2 T-06-11): chạy các bước theo snapshot (INV-04); luồng điều khiển (`when`, `on_fail`,
 // gốc template `steps.*`) ở `flow.ts`. Bước `loop: input` (chat): mỗi lượt xong → session `waiting(input)` (nhả slot,
 // F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
-import type { PauseReason, WorkflowStep, WorkspaceInfo } from '@aidev/contracts';
+import type { PauseReason, TrustDiff, WorkflowStep, WorkspaceInfo } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
+import { createSessionGuards, type SessionGuards } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
 import { type Publish, readSessionRow, requireSessionRow, type SessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
-import { createAgentGateway } from './agent-gateway.ts';
+import { createAgentGateway, realCwd } from './agent-gateway.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
@@ -70,6 +71,8 @@ interface Active {
   why: AbortWhy | null;
   /** Tạm dừng đang chờ ranh giới bước (`session.pause`). */
   pause: PauseReason | null;
+  /** Guard script của lần chạy này (T-06-23), dựng ở bước đầu có project; đóng khi session rời `running`. */
+  guards: SessionGuards | null;
 }
 
 /** Ranh giới bước có lệnh tạm dừng đang chờ: `running → paused` (nhả slot + lease trong `transitionIn`, INV-05). */
@@ -94,7 +97,13 @@ function buildContext(
   const agentProject = project && ws ? { ...project, path: ws.path } : project;
   const origin = rt.findings ? gotoOrigin(services.db, sr) : null;
   const feedback = origin ? rt.findings?.feedback(origin) : undefined;
-  const agents = createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal });
+  if (project && agentProject) {
+    a.guards ??= createSessionGuards({
+      sessionId: row.id, projectId: project.id, snapshotHash: snap.hash, guards: snap.guards, appGuards: rt.settings.guards?.bind(rt.settings),
+      host: rt.guardScripts, trust: rt.guardTrust, cwd: realCwd(agentProject.path), projectPath: project.path, onError: d.onError,
+    });
+  }
+  const agents = createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards });
   const humanFeedback = humanFeedbackOf(services.db, sr);
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
@@ -153,6 +162,14 @@ function settleGuard(d: RunnerDeps, row: SessionRow, step: WorkflowStep, sr: Ste
   return false;
 }
 
+/** Guard `.aidev/` chưa tin cậy (02 §7.3, INV-21; T-06-23): bước `failed: config_error`, diff ở `output_json.untrustedCommand`. */
+function untrustedGuard(db: KernelServices['db'], step: WorkflowStep, sr: StepRunRow, result: StepResult, diff: TrustDiff): StepResult {
+  const extra = { untrustedCommand: diff };
+  if (step.loop === 'input') writeChatState(db, sr.id, { ...chatState(readStepRun(db, sr.id)), ...extra });
+  const partial = result.status !== 'waiting' && typeof result.output === 'object' ? result.output : {};
+  return { status: 'failed', reason: 'config_error', findings: [], output: { ...partial, ...extra } };
+}
+
 /** Một bước: trả `true` nếu runner nên chạy tiếp bước kế. */
 async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, a: Active, ws: WorkspaceInfo | null): Promise<boolean> {
   const { services, rt } = d;
@@ -201,6 +218,8 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
   // Bước agent đã chạy với ghi chú resume (02 §2.5): ghi chú chỉ cho bước agent kế tiếp, không lặp lại ở bước sau.
   if (isAgentStep(step)) clearResumeNote(services.db, row.id);
+  const untrusted = a.guards?.untrusted();
+  if (untrusted) result = untrustedGuard(services.db, step, sr, result, untrusted);
   const gf = guard?.failure();
   if (gf) return settleGuard(d, row, step, sr, result.status === 'waiting' ? undefined : result.output, gf);
   try {
@@ -264,11 +283,12 @@ export function createRunner(deps: RunnerDeps): Runner {
   return {
     start(id) {
       if (active.has(id)) return;
-      const a: Active = { ac: new AbortController(), why: null, pause: null };
+      const a: Active = { ac: new AbortController(), why: null, pause: null, guards: null };
       active.set(id, a);
       const p = runSession(deps, id, a)
         .catch((err: unknown) => crash(id, a, err))
         .finally(() => {
+          a.guards?.close();
           active.delete(id);
           inflight.delete(p);
         });
