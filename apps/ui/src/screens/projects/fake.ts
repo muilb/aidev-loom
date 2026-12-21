@@ -3,7 +3,7 @@
 //   kết thúc bằng `\src` → không phải gốc repo (gốc = thư mục cha) · chứa `empty` → chưa có commit ·
 //   chứa `noident` → thiếu danh tính + không có remote · chứa `checks` → có lệnh check cần tin cậy (R2).
 // `changeCommands` mô phỏng lệnh `.aidev/` đổi (AC-12-38 conflict, R2b cần tin cậy lại).
-import { ApiFailure, apiError, applyProjectSettingsPatch, DEFAULT_PROJECT_SETTINGS, type Project, type TrustCommand } from '@aidev/contracts';
+import { ApiFailure, apiError, applyProjectSettingsPatch, DEFAULT_PROJECT_SETTINGS, type Project, type TrustCommand, type TrustInfo } from '@aidev/contracts';
 import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
 
 /** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
@@ -55,6 +55,27 @@ interface FakeConfig {
   configSha: string | null;
   commands: TrustCommand[];
   commandsHash: string;
+  /** Tập đã tin cậy (để tính `diff`, R2b). */
+  trusted?: TrustCommand[];
+}
+
+/** Commit gần nhất đổi file trong diff giả. */
+export const FAKE_LAST_COMMIT = { sha: 'a1b2c3d4e5f6'.padEnd(40, '0'), author: 'Đồng đội <teammate@example.test>' };
+
+/** Như `trustDiff` của engine: ghép theo (kind, name, file). */
+function fakeDiff(trusted: TrustCommand[], commands: TrustCommand[]): NonNullable<TrustInfo['diff']> {
+  const key = (c: TrustCommand) => `${c.kind}|${c.name}|${c.file}`;
+  const before = new Map(trusted.map((c) => [key(c), c]));
+  const after = new Map(commands.map((c) => [key(c), c]));
+  const lastCommit = FAKE_LAST_COMMIT;
+  return {
+    added: [...after.values()].filter((c) => !before.has(key(c))).map((c) => ({ ...c, lastCommit })),
+    changed: [...after.values()].flatMap((c) => {
+      const b = before.get(key(c));
+      return b && b.run !== c.run ? [{ before: b, after: c, lastCommit }] : [];
+    }),
+    removed: [...before.values()].filter((c) => !after.has(key(c))).map((c) => ({ ...c, lastCommit })),
+  };
 }
 
 export interface FakeProjectsStore {
@@ -111,7 +132,8 @@ export function createFakeProjects(initial: FakeProject[] = defaultFakeProjects(
     list: () => items,
     changeCommands: (projectId, commands) => {
       const prev = config(projectId);
-      configs.set(projectId, { configSha: 'e'.repeat(40), commands, commandsHash: prev.commandsHash === 'e'.repeat(64) ? 'f'.repeat(64) : 'e'.repeat(64) });
+      const commandsHash = prev.commandsHash === 'e'.repeat(64) ? 'f'.repeat(64) : 'e'.repeat(64);
+      configs.set(projectId, { configSha: 'e'.repeat(40), commands, commandsHash, trusted: prev.trusted ?? prev.commands });
       // Đã tin cậy mà lệnh đổi → cần tin cậy lại (R2b); chưa tin cậy thì vẫn `untrusted`.
       if (find(projectId).trust.state === 'trusted') patch(projectId, { trust: { state: 'needs_retrust' }, health: { ...find(projectId).health, trustRequired: true } });
     },
@@ -125,11 +147,15 @@ export function createFakeProjects(initial: FakeProject[] = defaultFakeProjects(
         patch(projectId, { ...over, ...(settings ? { settings: applyProjectSettingsPatch(find(projectId).settings, settings) } : {}) }),
       'project.trustInfo': ({ projectId }) => {
         const c = config(projectId);
-        return { state: find(projectId).trust.state, configSha: c.configSha, commandsHash: c.commandsHash, files: [...new Set(c.commands.map((x) => x.file))], commands: c.commands };
+        const { state } = find(projectId).trust;
+        const files = [...new Set(c.commands.map((x) => x.file))];
+        const info = { state, configSha: c.configSha, commandsHash: c.commandsHash, files, commands: c.commands };
+        return state === 'needs_retrust' ? { ...info, diff: fakeDiff(c.trusted ?? [], c.commands) } : info;
       },
       'project.trust': ({ projectId, configSha, commandsHash }) => {
         const c = config(projectId);
         if (c.commandsHash !== commandsHash || c.configSha !== configSha) fail('conflict', 'fake: commands changed', { reason: 'commands_changed' });
+        configs.set(projectId, { ...c, trusted: c.commands });
         return patch(projectId, { trust: { state: 'trusted' }, health: { ...find(projectId).health, trustRequired: false } });
       },
       'project.fetch': ({ projectId }) => patch(projectId, { lastFetchAt: Date.now(), health: { ...find(projectId).health, fetchStale: false } }),

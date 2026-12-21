@@ -4,8 +4,8 @@ import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
-import { useResolve } from './hooks.ts';
-import { PHASE1_TABS, type ProjectTab } from './model.ts';
+import { useFreshProject, useResolve } from './hooks.ts';
+import { PHASE1_TABS, healthInfos, type ProjectTab } from './model.ts';
 import { LargeRepoTab } from './LargeRepoTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
 import { ResolveList } from './ResolveList.tsx';
@@ -30,6 +30,25 @@ function AgentTab({ projectId }: { projectId: string }) {
   );
 }
 
+/** Giải thích badge không có chỗ riêng trong tab (R22): việc cần làm, hiện ở mọi tab. */
+function HealthNotes({ project: { health } }: { project: Project }) {
+  const { t } = useTranslation('f12');
+  return (
+    <>
+      {health.requiresUpdate && (
+        <p className="pj-warn" role="note">
+          <span aria-hidden="true">{t('projects.warnIcon')}</span> {t('projects.note.requiresUpdate')}
+        </p>
+      )}
+      {healthInfos(health).map((i) => (
+        <p key={i.key} role="note">
+          <span aria-hidden="true">{t('projects.infoIcon')}</span> {t(`projects.note.${i.key}`)}
+        </p>
+      ))}
+    </>
+  );
+}
+
 export interface ProjectDetailProps {
   project: Project;
   tab: ProjectTab;
@@ -37,11 +56,13 @@ export interface ProjectDetailProps {
   onRemoved(): void;
 }
 
-export function ProjectDetail({ project, tab, onTabChange, onRemoved }: ProjectDetailProps) {
+export function ProjectDetail({ project: listed, tab, onTabChange, onRemoved }: ProjectDetailProps) {
   const { t } = useTranslation('f12');
+  const project = useFreshProject(listed);
   return (
     <section className="pj-detail" aria-labelledby="pj-detail-title">
       <h2 id="pj-detail-title">{project.name}</h2>
+      <HealthNotes project={project} />
       <Tabs.Root value={tab} onValueChange={(v) => onTabChange(v as ProjectTab)}>
         <Tabs.List className="pj-tabs" aria-label={t('projects.tabsLabel')}>
           {PROJECT_TABS.map((id) => (

@@ -7,12 +7,20 @@
     "counts": "実行中 {{running}} · 待機 {{waiting}}",
     "warnIcon": "⚠",
     "badgeAction": "{{name}}：{{issue}} — 開いて対応する",
+    "infoIcon": "ⓘ",
+    "infoAction": "{{name}}：{{info}} — 開いて確認する",
     "health": {
       "untrusted": "未信頼",
       "needsRetrust": "再信頼が必要",
       "requiresUpdate": "aidev の更新が必要",
       "fetchStale": "ベースが古い可能性",
-      "identityMissing": "git の ID がありません"
+      "identityMissing": "git の ID がありません",
+      "teamConfigDiffers": "設定がチーム版と異なります"
+    },
+    "note": {
+      "requiresUpdate": "チームの設定（.aidev/）が要求する aidev のバージョンが、実行中のものと異なります。aidev を更新するまで、このプロジェクトではセッションを作成できません。",
+      "fetchStale": "ベースが古い可能性があります。このベースブランチをまだ fetch できていないか、前回の fetch が失敗しています。読み込んだコマンドと設定がチームの最新版ではない場合があります。",
+      "teamConfigDiffers": "このマシンの .aidev/ の設定が、origin のチーム版と異なります。"
     },
     "tabsLabel": "プロジェクトの詳細",
     "tab": {
@@ -66,7 +74,25 @@
       "later": "後で",
       "open": "確認して信頼",
       "close": "閉じる",
-      "conflict": ".aidev/ のコマンドが変更されました。新しいコマンド一覧を読み込み直しました。確認してから「信頼」を押してください。"
+      "conflict": ".aidev/ のコマンドが変更されました。新しいコマンド一覧を読み込み直しました。確認してから「信頼」を押してください。",
+      "configCommit": "設定コミット：",
+      "configCommitUnknown": "読み込めませんでした。",
+      "diff": "前回の信頼以降に変わったコマンド",
+      "changed": "変更（{{n}}）",
+      "added": "追加（{{n}}）",
+      "removed": "削除（{{n}}）",
+      "before": "信頼済みのコマンド",
+      "after": "新しいコマンド",
+      "lastCommit": "ファイルを最後に変更したコミット：",
+      "lastCommitUnknown": "このファイルを最後に変更したコミットと作成者を読み込めませんでした。",
+      "diffProblem": {
+        "missing": "前回の信頼との比較データがありません。信頼する前に、下のコマンドをすべて確認してください。",
+        "empty": "コマンドは前回の信頼時と異なりますが、変更箇所が見つかりません。信頼する前に、下のコマンドをすべて確認してください。",
+        "duplicate": "同じファイルに同名のコマンドがあるため、比較に漏れがある可能性があります。信頼する前に、下のコマンドをすべて確認してください。"
+      },
+      "truncated": "コマンドが長すぎるか多すぎるため、すべて表示できていない可能性があります。.aidev/ のコマンドを短くする（スクリプトファイルに移すなど）まで、このプロジェクトは信頼できません。",
+      "read": "上のコマンドをすべて読みました",
+      "failed": "プロジェクトを信頼できませんでした（コード {{code}}）。"
     },
     "overview": {
       "name": "表示名",
@@ -85,7 +111,19 @@
         "untrusted": "未信頼",
         "trusted": "信頼済み",
         "needs_retrust": "再信頼が必要（コマンドが変更されました）"
-      }
+      },
+      "fetching": "fetch 中…",
+      "fetched": "fetch しました。",
+      "fetchFailed": "fetch に失敗しました。ネットワークとリモートへのアクセス権を確認してください。"
+    },
+    "namespace": {
+      "label": "ブランチの名前空間",
+      "save": "名前空間を保存",
+      "use": "{{slug}} を使う",
+      "invalid": "英小文字、数字、途中のハイフンだけを使い、{{max}} 文字以内で入力してください。",
+      "reserved": "Windows のデバイス名のため使用できません。",
+      "preview": "新しいセッションのブランチは {{prefix}} で始まります",
+      "auto": "空欄の場合は、セッション作成時に自動で決まります（GitHub のログイン名（gh）、なければ user.email の @ より前の部分）。自動で決まる名前はまだ表示できません。"
     },
     "remove": {
       "action": "アプリから外す",

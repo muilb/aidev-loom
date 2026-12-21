@@ -179,6 +179,18 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
 | not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
 
+Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22; T-12-27). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| trusted command / new command | Lệnh đã tin cậy / Lệnh mới | 信頼済みのコマンド / 新しいコマンド | cặp cũ / mới của mục "Đổi" |
+| changed / added / removed (commands) | Đổi / Thêm / Bỏ | 変更 / 追加 / 削除 | `diff` của `project.trustInfo` |
+| config commit | commit cấu hình | 設定コミット | 02 §3.9 |
+| last commit changing the file | Commit gần nhất đổi file | ファイルを最後に変更したコミット | `git log -1`, kèm tác giả (作成者) |
+| I have read all commands above | Tôi đã đọc hết các lệnh trên | 上のコマンドをすべて読みました | không chọn sẵn |
+| config differs from team (badge ⓘ) | Cấu hình khác bản nhóm | 設定がチーム版と異なります | cùng cách nói với F02 R6 |
+| fetch again / fetched / fetch failed | Fetch lại / Đã fetch / Fetch lỗi | 再 fetch / fetch しました / fetch に失敗しました | |
+
 ## 4. Thao tác
 
 | EN | VI | JA |
