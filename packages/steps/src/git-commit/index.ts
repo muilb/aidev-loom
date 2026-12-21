@@ -41,7 +41,7 @@ export const gitCommitStep: StepType<GitCommitWith, GitCommitOutput> = {
   id: 'git.commit',
   parseConfig: (raw) => GitCommitWithSchema.parse(raw),
   // Chạy lại sau khi dừng giữa chừng: commit đã ghi → lần sau không có thay đổi (`empty`), chưa ghi → commit lại; không
-  // ghi file được theo dõi (chỉ index + HEAD).
-  defaults: { timeoutMin: 5, resumable: true, writes: false, recordHead: true },
+  // ghi file được theo dõi (chỉ index + HEAD). `writes`: cổng tạo session đòi danh tính git (F02 R7, F10 R4, T-12-18).
+  defaults: { timeoutMin: 5, resumable: true, writes: true, recordHead: true },
   run: runGitCommitStep,
 };
