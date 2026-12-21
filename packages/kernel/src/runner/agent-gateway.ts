@@ -168,7 +168,7 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
 function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInput {
   const { req } = t;
   const profile = providerProfile(req.profile, d.project !== null);
-  const toolGuard = turnGuard(d, t.scope, { id: t.agent.provider, readScope: t.provider.manifest.capabilities.readScope }, profile);
+  const toolGuard = turnGuard(d, t.scope, { id: t.agent.provider, readScope: t.provider.manifest.capabilities.readScope }, profile, req.outputSchema !== undefined);
   const scriptSec = toolGuard ? (d.guards?.timeoutSec() ?? 0) : 0;
   const cwd = d.project ? realCwd(d.project.path) : emptyDir(d.rt.home);
   // T-06-28: lớp rule deny của provider, cùng nguồn danh sách nhạy cảm với `toolGuard` — luôn truyền.
