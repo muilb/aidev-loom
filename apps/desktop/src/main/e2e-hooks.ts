@@ -28,6 +28,8 @@ export interface E2eHooks {
   trayClick(): void;
   /** Menu khay › Thoát (R18). */
   trayQuit(): Promise<void>;
+  /** T-16-25: số bước còn chờ khi đang "Dừng ở ranh giới bước rồi thoát"; `null` = không chờ. */
+  quitWaitingSteps(): number | null;
 }
 
 /**
@@ -65,6 +67,7 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     trayStatus: () => controls.trayStatus(),
     trayClick: () => void controls.tray()?.emit('click'),
     trayQuit: () => controls.lifecycle.requestQuit(),
+    quitWaitingSteps: () => controls.lifecycle.waitingSteps(),
   };
   (globalThis as Record<string, unknown>)[E2E_GLOBAL] = hooks;
 }

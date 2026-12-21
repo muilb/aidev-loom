@@ -2,14 +2,16 @@
 // index.ts nối với BrowserWindow, Tray, dialog, Notification.
 // - R17: đóng cửa sổ chính khi còn session `running` / `queued` → thu xuống khay (mặc định, `closeAction: 'tray'`),
 //   thông báo OS một lần; không còn → thoát. `closeAction: 'quit'` → đi theo R18.
-// - R18 (Phase 1): còn session chạy → hộp xác nhận Thoát ngay / Huỷ ("Dừng ở ranh giới bước" từ Phase 2).
+// - R18: còn session chạy → hộp xác nhận 3 nút. Dừng ở ranh giới bước (T-16-25) = `session.pause` cho mọi session, chờ
+//   hết bước đang chạy rồi thoát; trong lúc chờ vẫn Thoát ngay được.
 //   Thoát ngay = engine `shutdown` (engine dừng cây tiến trình, session đang chạy → `interrupted`).
 // - R19: `session-end` của Windows → như Thoát ngay, KHÔNG hỏi.
-import type { SessionNode, SlotsTopicEvent } from '@aidev/contracts';
+import type { SlotsTopicEvent } from '@aidev/contracts';
+import type { ActiveSession } from './active-sessions.ts';
 import type { Log } from './log.ts';
 
 export type CloseAction = 'tray' | 'quit';
-export type QuitChoice = 'quit_now' | 'cancel';
+export type QuitChoice = 'pause_then_quit' | 'quit_now' | 'cancel';
 
 /** Số session đang chiếm slot / chờ slot, theo push `slots` mới nhất (F16 R7). */
 export interface ActiveSessions {
@@ -20,9 +22,13 @@ export interface ActiveSessions {
 export interface LifecycleDeps {
   /** "Khi đóng cửa sổ" (F12 R13, `settings.general.closeAction`); lỗi → `'tray'` (an toàn: không dừng session). */
   closeAction(): Promise<CloseAction>;
-  /** Tiêu đề session đang chạy để liệt kê trong hộp xác nhận (best effort). */
-  runningTitles(): Promise<string[]>;
+  /** Mọi session `running` / `queued`, kể cả chat (active-sessions.ts). */
+  activeSessions(): Promise<ActiveSession[]>;
+  /** `session.pause({reason: 'app_quit'})`: `running` → `paused` ở ranh giới bước, `queued` → `paused` ngay. */
+  pause(sessionId: string): Promise<void>;
   confirmQuit(active: ActiveSessions, titles: string[]): Promise<QuitChoice>;
+  /** Hộp "Đang chờ N bước kết thúc…"; `closed` = người dùng ẩn hộp, hoặc hộp đóng vì `signal`. */
+  showWaiting(steps: number, signal: AbortSignal): Promise<'quit_now' | 'closed'>;
   /** Ẩn cửa sổ chính, hiện khay; `firstTime` → thông báo OS. */
   hideToTray(active: ActiveSessions): void;
   /** Cho phép đóng mọi cửa sổ rồi `app.quit()` (before-quit dừng engine gọn). */
@@ -40,35 +46,132 @@ export interface Lifecycle {
   requestQuit(): Promise<void>;
   /** R19: tắt máy / đăng xuất. */
   onSessionEnd(): void;
+  /** Đang "Dừng ở ranh giới bước rồi thoát": số bước còn chờ; `null` = không chờ. */
+  waitingSteps(): number | null;
   /** Đã bắt đầu thoát (mọi `close` tiếp theo được phép). */
   quitting(): boolean;
   /** `before-quit` từ nguồn khác (vd. OS): từ đây cho đóng mọi cửa sổ. */
   markQuitting(): void;
 }
 
+interface PauseFlow {
+  /** Tạm dừng, hiện hộp chờ nếu chưa thoát được ngay. */
+  start(): Promise<void>;
+  /** Push `slots` mới: đọc lại, tạm dừng session mới vào hàng, thoát khi hết. */
+  onSlots(): void;
+  openBox(): void;
+  steps(): number;
+  /** App đang thoát: đóng hộp chờ. */
+  end(): void;
+}
+
+interface PauseFlowHost {
+  /** `running` của push `slots` mới nhất. */
+  slotsRunning(): number;
+  quitting(): boolean;
+  quit(reason: 'paused' | 'quit_now'): void;
+}
+
+/** "Dừng ở ranh giới bước rồi thoát" (R18): sống từ lúc chọn tới khi app thoát. */
+function createPauseFlow(deps: Pick<LifecycleDeps, 'activeSessions' | 'pause' | 'showWaiting' | 'log'>, host: PauseFlowHost): PauseFlow {
+  const box = new AbortController();
+  let boxOpen = false;
+  /** Số session `running` ở lần đọc gần nhất. */
+  let running = 0;
+  let passing = false;
+  let again = false;
+  const fail = (what: string, err: unknown): void =>
+    deps.log('lifecycle:error', { what, message: err instanceof Error ? err.message : String(err) });
+  const steps = (): number => running || host.slotsRunning();
+
+  /**
+   * Tạm dừng mọi session đang chạy / đang chờ rồi đọc lại; `true` khi không còn session nào `running`. `queued` trước: bước
+   * nào xong trong lúc này sẽ nhả slot, scheduler không được cấp slot đó cho session sắp bị dừng.
+   */
+  async function pausePass(): Promise<boolean> {
+    const list = await deps.activeSessions();
+    for (const s of [...list.filter((x) => x.state === 'queued'), ...list.filter((x) => x.state === 'running')]) {
+      if (host.quitting()) return false;
+      // Lỗi một session (vd. vừa đổi trạng thái) không chặn session khác; lượt sau đọc lại và thử lại.
+      await deps.pause(s.id).catch((err: unknown) => fail('pause', err));
+    }
+    const left = list.length > 0 ? await deps.activeSessions() : list;
+    running = left.filter((s) => s.state === 'running').length;
+    return running === 0;
+  }
+
+  /** Mỗi lúc một lượt; push tới giữa lượt → chạy thêm một lượt. */
+  async function pump(): Promise<void> {
+    again = true;
+    if (passing) return;
+    passing = true;
+    let idle = false;
+    while (again && !host.quitting()) {
+      again = false;
+      idle = await pausePass().catch((err: unknown) => (fail('list', err), false));
+    }
+    passing = false;
+    // Cần cả `slots`: scheduler có thể vừa cấp slot sau lần đọc; push của lần cấp đó sẽ chạy lại lượt này.
+    if (idle && host.slotsRunning() === 0) host.quit('paused');
+  }
+
+  function openBox(): void {
+    if (boxOpen || host.quitting()) return;
+    boxOpen = true;
+    void deps
+      .showWaiting(steps(), box.signal)
+      .then((r) => void (r === 'quit_now' && host.quit('quit_now')))
+      .catch((err: unknown) => fail('waiting_box', err))
+      .finally(() => (boxOpen = false));
+  }
+
+  return {
+    start: () => pump().then(openBox),
+    onSlots: () => void pump(),
+    openBox,
+    steps,
+    end: () => box.abort(),
+  };
+}
+
 export function createLifecycle(deps: LifecycleDeps): Lifecycle {
   let active: ActiveSessions = { running: 0, queued: 0 };
   let isQuitting = false;
   let deciding: Promise<void> | null = null;
+  let asking: Promise<void> | null = null;
+  /** Khác null từ lúc chọn Dừng ở ranh giới bước tới khi thoát. */
+  let waiting: PauseFlow | null = null;
   const busy = (): boolean => active.running + active.queued > 0;
 
   function quitNow(reason: string): void {
     if (isQuitting) return;
     isQuitting = true;
+    waiting?.end();
     deps.log('lifecycle:quit', { reason, ...active });
     deps.quit();
   }
 
-  async function requestQuit(): Promise<void> {
-    if (isQuitting) return;
-    if (!busy()) return quitNow('idle');
-    const titles = await deps.runningTitles().catch(() => [] as string[]);
+  async function ask(): Promise<void> {
+    const titles = await deps.activeSessions().then((l) => l.map((s) => s.title), () => []);
     const choice = await deps.confirmQuit(active, titles);
     deps.log('lifecycle:confirm', { choice, ...active });
-    if (choice === 'quit_now') quitNow('quit_now');
+    if (choice === 'quit_now') return quitNow('quit_now');
+    if (choice === 'cancel' || isQuitting) return;
+    waiting = createPauseFlow(deps, { slotsRunning: () => active.running, quitting: () => isQuitting, quit: quitNow });
+    await waiting.start();
+  }
+
+  async function requestQuit(): Promise<void> {
+    if (isQuitting) return;
+    // Đang chờ hết bước mà bấm Thoát / ✕ lần nữa → hiện lại hộp chờ (có Thoát ngay), không hỏi lại từ đầu.
+    if (waiting) return waiting.openBox();
+    if (!busy()) return quitNow('idle');
+    asking ??= ask().finally(() => (asking = null));
+    return asking;
   }
 
   async function decideClose(): Promise<void> {
+    if (waiting) return requestQuit();
     if (!busy()) return quitNow('window_closed_idle');
     const action = await deps.closeAction().catch(() => 'tray' as const);
     if (action === 'quit') return requestQuit();
@@ -80,6 +183,7 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
     onSlots(events) {
       const last = events[events.length - 1];
       if (last) active = { running: last.running, queued: last.queued };
+      if (last) waiting?.onSlots();
     },
     active: () => active,
     onMainWindowClose() {
@@ -95,7 +199,9 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
     },
     markQuitting() {
       isQuitting = true;
+      waiting?.end();
     },
+    waitingSteps: () => (waiting && !isQuitting ? waiting.steps() : null),
     quitting: () => isQuitting,
   };
 }
@@ -106,9 +212,4 @@ export function keyEventsFor(combo: string): { keyCode: string; modifiers: ('con
   const keyCode = parts[parts.length - 1] ?? '';
   const modifiers = parts.slice(0, -1).map((p) => ({ Ctrl: 'control', Shift: 'shift', Alt: 'alt' })[p] as 'control' | 'shift' | 'alt');
   return { keyCode, modifiers };
-}
-
-/** Tiêu đề các session gốc trong `session.tree` (lọc `running`). */
-export function titlesOf(tree: { loose: { roots: SessionNode[] }; projects: { roots: SessionNode[] }[] }): string[] {
-  return [...tree.loose.roots, ...tree.projects.flatMap((p) => p.roots)].map((n) => n.title);
 }

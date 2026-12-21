@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // T-16-10 trên bản đóng gói E2E: đóng cửa sổ chính → khay khi còn session chạy (AC-16-12, phần desktop), không còn →
-// thoát (R17); menu khay › Thoát hỏi Thoát ngay / Huỷ (R18); `session-end` của Windows thoát không hỏi (AC-16-16).
+// thoát (R17); menu khay › Thoát hỏi Dừng ở ranh giới bước / Thoát ngay / Huỷ (R18); `session-end` của Windows thoát không hỏi (AC-16-16).
 // Phase 1 chưa có session chạy thật trong E2E: số session đi qua móc `simulateSlots` (cùng đường với push `slots`).
 // Phần "session vẫn running / interrupted khi mở lại" cần engine T-04-13 + provider giả — làm ở E2E làn 2 (T-16-14).
 import fs from 'node:fs';
@@ -22,6 +22,7 @@ type Hooks = {
   trayStatus(): { text: string; at: number } | null;
   trayClick(): void;
   trayQuit(): Promise<void>;
+  quitWaitingSteps(): number | null;
 };
 type G = { __aidevE2E: Hooks };
 
@@ -33,7 +34,7 @@ async function launch(): Promise<{ app: ElectronApplication; home: string }> {
   return { app, home };
 }
 
-/** Thay hộp thoại xác nhận bằng câu trả lời cố định (0 = Thoát ngay, 1 = Huỷ). */
+/** Thay hộp thoại xác nhận bằng câu trả lời cố định (0 = Dừng ở ranh giới bước, 1 = Thoát ngay, 2 = Huỷ). */
 async function stubDialog(app: ElectronApplication, response: number): Promise<void> {
   await app.evaluate(({ dialog }, r) => {
     dialog.showMessageBox = (async () => ({ response: r, checkboxChecked: false })) as typeof dialog.showMessageBox;
@@ -95,11 +96,11 @@ test('AC-16-12: còn session running → đóng cửa sổ chính thu xuống kh
 test('T-16-10: menu khay › Thoát khi còn session → hỏi; Huỷ giữ app; Thoát ngay → app thoát gọn', async () => {
   const { app, home } = await launch();
   await slots(app, 1, 1);
-  await stubDialog(app, 1);
+  await stubDialog(app, 2);
   await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayQuit());
   expect(confirms(home)).toEqual(['cancel']);
   expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.engineState())).toBe('ready');
-  await stubDialog(app, 0);
+  await stubDialog(app, 1);
   const done = exited(app);
   await app.evaluate(() => void (globalThis as unknown as G).__aidevE2E.trayQuit());
   await done;
@@ -108,10 +109,52 @@ test('T-16-10: menu khay › Thoát khi còn session → hỏi; Huỷ giữ app;
   expect(mainLog(home).some((e) => e.event === 'engine:stopped')).toBe(true);
 });
 
+/** Hộp xác nhận trả "Dừng ở ranh giới bước"; hộp chờ (có `signal`) đứng yên tới khi main đóng nó, hoặc trả `waiting`. */
+async function stubPause(app: ElectronApplication, waiting?: number): Promise<void> {
+  await app.evaluate(({ dialog }, w) => {
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      const { signal } = args.at(-1) as { signal?: AbortSignal };
+      if (!signal) return { response: 0, checkboxChecked: false };
+      if (w === undefined) await new Promise<void>((r) => signal.addEventListener('abort', () => r()));
+      return { response: w ?? 1, checkboxChecked: false };
+    }) as typeof dialog.showMessageBox;
+  }, waiting);
+}
+
+test('T-16-25: Thoát › Dừng ở ranh giới bước → chờ tới khi push slots báo hết bước rồi app thoát gọn', async () => {
+  const { app, home } = await launch();
+  await slots(app, 2, 0);
+  await stubPause(app);
+  const done = exited(app);
+  await app.evaluate(() => void (globalThis as unknown as G).__aidevE2E.trayQuit());
+  const waitingSteps = () => app.evaluate(() => (globalThis as unknown as G).__aidevE2E.quitWaitingSteps());
+  await expect.poll(waitingSteps).toBe(2);
+  await slots(app, 1, 0);
+  expect(await waitingSteps()).toBe(1);
+  expect(quitReasons(home)).toEqual([]);
+  // App có thể thoát trước khi lệnh evaluate kịp trả lời.
+  await slots(app, 0, 0).catch(() => undefined);
+  await done;
+  expect(confirms(home)).toEqual(['pause_then_quit']);
+  expect(quitReasons(home)).toEqual(['paused']);
+  expect(mainLog(home).some((e) => e.event === 'engine:stopped')).toBe(true);
+});
+
+test('T-16-25: đang chờ hết bước vẫn Thoát ngay được', async () => {
+  const { app, home } = await launch();
+  await slots(app, 1, 0);
+  await stubPause(app, 0);
+  const done = exited(app);
+  await app.evaluate(() => void (globalThis as unknown as G).__aidevE2E.trayQuit());
+  await done;
+  expect(confirms(home)).toEqual(['pause_then_quit']);
+  expect(quitReasons(home)).toEqual(['quit_now']);
+});
+
 test('AC-16-16: session-end của Windows khi có session running → thoát, không hiện hộp xác nhận', async () => {
   const { app, home } = await launch();
   await slots(app, 2, 0);
-  await stubDialog(app, 1);
+  await stubDialog(app, 2);
   const done = exited(app);
   await app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows()[0]?.emit('session-end', {}));
   await done;
@@ -122,7 +165,7 @@ test('AC-16-16: session-end của Windows khi có session running → thoát, kh
 
 test('T-16-10 (R17): không còn session running / queued → đóng cửa sổ chính thoát app', async () => {
   const { app, home } = await launch();
-  await stubDialog(app, 1);
+  await stubDialog(app, 2);
   const done = exited(app);
   await closeMain(app);
   await done;
