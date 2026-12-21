@@ -108,9 +108,9 @@ Phase 2 nên không có dòng này. Tổng khoảng **165 AC** (Phase 1: khoản
 ## 5. Kiến trúc triển khai Phase 2 (dự kiến)
 
 Tên package theo ADR-013: lõi `@aidev/kernel` (`packages/kernel`) và package dịch vụ `@aidev/service-<tên>`
-(`packages/services/<tên>`). Trần lõi **6 000** cố định (ADR-014 §1); lõi cuối Phase 2 dự kiến khoảng 5 100. Mỗi `plan.md`
+(`packages/services/<tên>`). Trần lõi **7 000** (ADR-015, thay 6 000 của ADR-014 §1); lõi cuối Phase 2 dự kiến khoảng 5 100. Mỗi `plan.md`
 Phase 2 chạm lõi ghi số dòng dự kiến thêm vào lõi, phiên điều phối giữ tổng dự kiến và ghi vào plan khi trình Owner; tổng
-vượt 5 400 (mức cảnh báo) thì plan đó đề xuất tách tiếp hoặc ADR, quyết ở bước plan (ADR-014 §1).
+vượt 6 300 (mức cảnh báo) thì plan đó đề xuất tách tiếp hoặc ADR, quyết ở bước plan (ADR-015).
 
 | Package | Phase 2 làm gì | Hiện có |
 |---|---|---|
@@ -203,7 +203,7 @@ Giữ quy tắc §5 của kế hoạch Phase 1, thêm:
 | Migration | phiên điều phối cấp số | 003 cho làn 0; số sau cấp trước, không hai luồng cùng tạo một số |
 | Đăng ký step type (`engine-host`) | N-b | Danh sách tạo sẵn ở làn 0; luồng sau chỉ điền thư mục step của mình |
 | `workflows/implement.yaml` | luồng A | Luồng khác cần đổi thì đề xuất qua phiên điều phối |
-| Ngân sách LOC | ADR-013, ADR-014 | Trần lõi 6 000; mỗi package có ngân sách riêng trong `size-check` (01 §3.2); không nâng nếu chưa có ADR |
+| Ngân sách LOC | ADR-013, ADR-014, ADR-015 | Trần lõi 7 000; mỗi package có ngân sách riêng trong `size-check` (01 §3.2); không nâng nếu chưa có ADR |
 | `pnpm-lock.yaml` | làn 0 | Thêm dependency sau M0 = PR riêng nhỏ, merge trước task cần nó |
 | Nhánh sóng `int/p2-2a`, `int/p2-2b` | phiên điều phối | Tạo từ `main` khi sóng bắt đầu; PR đồng bộ `main` → nhánh sóng sau mỗi PR vào thẳng `main`; PR gom vào `main` ít nhất mỗi ngày khi xanh, chạy tay `e2e.yml` trên nhánh sóng trước khi mở (03 §11.7) |
 | Chuỗi i18n | mỗi luồng UI một namespace | Không sửa namespace của luồng khác; thuật ngữ mới thêm vào `docs/glossary.md` trong cùng PR |
