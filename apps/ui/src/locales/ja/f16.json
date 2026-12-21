@@ -54,7 +54,12 @@
   },
   "interrupted": {
     "message": "アプリ終了時に {{count}} 件のセッションが中断されました",
+    "label": "アプリ終了時に停止したセッション",
+    "resumeAll": "すべて続きから実行",
     "view": "表示",
+    "pausedMessage": "アプリ終了時に {{count}} 件のセッションを一時停止しました",
+    "continueAll": "すべて再開",
+    "resumeFailed": "— 再開できませんでした（{{code}}）",
     "dismiss": "通知を閉じる"
   },
   "auditKey": {

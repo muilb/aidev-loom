@@ -54,7 +54,12 @@
   },
   "interrupted": {
     "message": "{{count}} session bị gián đoạn khi thoát app",
+    "label": "Session dừng khi thoát app",
+    "resumeAll": "Chạy tiếp tất cả",
     "view": "Xem",
+    "pausedMessage": "{{count}} session tạm dừng khi thoát app",
+    "continueAll": "Tiếp tục tất cả",
+    "resumeFailed": "— không chạy tiếp được ({{code}})",
     "dismiss": "Đóng thông báo"
   },
   "auditKey": {
