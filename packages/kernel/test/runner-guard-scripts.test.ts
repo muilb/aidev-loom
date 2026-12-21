@@ -1,14 +1,18 @@
 // T-06-23: guard script nối vào lượt agent của runner — event `tool_blocked {guard}`, đóng khi rời `running`, lệnh chưa
 // tin cậy → bước `failed: config_error` kèm diff và lượt agent không chạy (INV-21).
 import { type AgentEvent, type AgentRunInput, type GuardDef, type TrustDiff, UntrustedCommandOutputSchema, WorkflowSchema } from '@aidev/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GuardHost, GuardScriptHost, SnapshotGuard } from '../src/guard/index.ts';
+import { CANCEL_DEADLINE_MS } from '../src/runner/runner.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
-import { reply } from './helpers/fake-agent.ts';
+import { reply, TEST_AGENT_STEP } from './helpers/fake-agent.ts';
 import { CHAT_WORKFLOW, PROJECT_ID, type StubOptions } from './helpers/runtime-stub.ts';
 
 let ch: ChatHarness;
-afterEach(() => ch?.dispose());
+afterEach(() => {
+  vi.useRealTimers();
+  ch?.dispose();
+});
 
 const guardHost: GuardHost = { home: 'C:\\Users\\dev', appData: 'C:\\Users\\dev\\AppData\\Roaming', realpath: (p) => p.replace(/\//g, '\\') };
 const guard = (name: string, extra: Partial<SnapshotGuard> = {}): SnapshotGuard => ({ name, run: ['node', 'g.js'], mode: 'persistent', timeout: 1, ...extra });
@@ -82,6 +86,32 @@ describe('kernel/runner — guard script của session (T-06-23)', () => {
     await ch.create('đọc', { projectId: PROJECT_ID });
     await ch.settle();
     expect(blocked()).toEqual([expect.objectContaining({ rule: 'guard' })]);
+  });
+
+  it('NFR-05: huỷ khi bước treo → guard đóng đúng hạn 10 s, không chờ bước trả về', async () => {
+    const { h, log } = host();
+    let hung = () => {};
+    const atHang = new Promise<void>((r) => (hung = r));
+    let release = () => {};
+    setup([guard('g', { source: 'app' })], {
+      guardScripts: h,
+      agentStep: { ...TEST_AGENT_STEP, async run(ctx) {
+        const res = await TEST_AGENT_STEP.run(ctx);
+        await new Promise<void>((r) => { release = r; hung(); });
+        return res;
+      } },
+    });
+    const s = await ch.create('đọc', { projectId: PROJECT_ID });
+    await atHang;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await ch.call('session.cancel', { sessionId: s.id });
+    vi.advanceTimersByTime(CANCEL_DEADLINE_MS - 1);
+    expect(log).not.toContain(`close ${s.id}`);
+    vi.advanceTimersByTime(1);
+    expect(log).toContain(`close ${s.id}`);
+    vi.useRealTimers();
+    release();
+    await ch.settle();
   });
 
   const DIFF: TrustDiff = { projectId: PROJECT_ID, added: [{ kind: 'guard.run', name: 'g', run: 'node g.js', file: '.aidev/guards.yaml' }], changed: [], removed: [] };

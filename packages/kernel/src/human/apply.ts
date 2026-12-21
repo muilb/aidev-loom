@@ -2,12 +2,13 @@
 // chuyển state session trong MỘT transaction (INV-03). `running → waiting(approval|input)` nhả slot (lease xoá trong
 // `transitionIn`, INV-05); `waiting → queued` (đã trả lời, đi qua scheduler như mọi session — 02 §2.2); `waiting → failed`
 // (hết hạn / từ chối). Phần ghi báo `conflict` → rollback cả phần ghi, event lẫn chuyển state (R9).
-import { ApiFailure, apiError, type SessionFailReason } from '@aidev/contracts';
+import { ApiFailure, apiError, type DecisionRecord, type SessionFailReason } from '@aidev/contracts';
+import { openDecisions, writeDecisions } from '../decider/index.ts';
 import type { Emit } from '../events/index.ts';
 import { ReviewConflict, runReviewWrite, type ReviewWrite } from '../runner/findings.ts';
 import { finishStepRun, latestStepRun } from '../runner/step-runs.ts';
 import type { KernelServices } from '../services.ts';
-import { requireSessionRow } from '../session/repo.ts';
+import { readSessionRow, requireSessionRow } from '../session/repo.ts';
 import { transitionIn } from '../session/transition.ts';
 
 export type HumanSessionChange = 'waiting_approval' | 'waiting_input' | 'queued' | { failed: SessionFailReason; resumable?: boolean };
@@ -27,7 +28,17 @@ function stateConflict(message: string): never {
 
 /** Chạy BÊN TRONG `events.transact` của người gọi. Phần ghi báo `conflict` → ném `ReviewConflict` (rollback). */
 export function applyHumanIn(services: KernelServices, emit: Emit, req: HumanApply): void {
-  runReviewWrite(services.db, emit, req.write);
+  // Quyết định stage trong phần ghi (`recordHuman`, F14) → dòng `decisions` + event ghi ngay trong transaction này (INV-16).
+  const cur = readSessionRow(services.db, req.sessionId);
+  const open = cur?.currentStepId ? latestStepRun(services.db, cur.id, cur.currentStepId) : undefined;
+  const close = open?.state === 'running' ? openDecisions(services, open) : () => [];
+  let staged: readonly DecisionRecord[];
+  try {
+    runReviewWrite(services.db, emit, req.write);
+  } finally {
+    staged = close();
+  }
+  writeDecisions(services, emit, staged);
   const s = req.session;
   if (s === undefined) return;
   const actor = req.actor ?? 'user';

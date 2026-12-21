@@ -6,7 +6,7 @@ import type { KernelRouter, KernelServices } from '../services.ts';
 import { runtimeOf } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
-import { finishStepRun, latestStepRun } from '../runner/step-runs.ts';
+import { closeCancelledRuns, finishStepRun, latestStepRun } from '../runner/step-runs.ts';
 
 export interface RecoverResult {
   /** Session `running` đã chuyển `failed: interrupted`. */
@@ -40,6 +40,7 @@ export function recover(services: KernelServices, executorId: string): RecoverRe
     });
     interrupted.push(r.id);
   }
+  closeCancelledRuns(services); // huỷ xong nhưng engine tắt trước khi bước dừng (T-03-07)
   db.prepare('DELETE FROM leases WHERE executor_id <> ?').run(executorId);
   return { interrupted, leasesCleared: stale };
 }

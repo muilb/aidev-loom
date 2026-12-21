@@ -100,6 +100,17 @@ function checkKeyEnv(next: string, before: DecisionsAppSettings, env: Readonly<R
   if (keys.has(next)) throw invalid('decision_key_env_is_value');
 }
 
+const BUDGET_REASONS: readonly string[] = ['budget_over_cap', 'tree_below_session'];
+
+/** Nhóm `budget` sai trần (F12 R9) → `reason` là lỗi đầu, `fieldErrors` nêu từng mục (`budget.session`…); còn lại `settings_invalid`. */
+function invalidSettings(issues: readonly { path: readonly PropertyKey[]; message: string }[]): ApiFailure {
+  const budget = issues.filter((i) => i.path[0] === 'budget' && BUDGET_REASONS.includes(i.message));
+  const first = budget[0];
+  if (!first) return new ApiFailure(apiError('invalid_input', 'Cài đặt không hợp lệ', { reason: 'settings_invalid' }));
+  const fieldErrors = Object.fromEntries(budget.map((i) => [i.path.join('.'), i.message]));
+  return new ApiFailure(apiError('invalid_input', 'Budget không hợp lệ', { reason: first.message, fieldErrors }));
+}
+
 export interface SettingsStore {
   get(): AppSettings;
   /** Áp patch (đã parse bằng `SettingsPatchSchema`); kết quả không hợp lệ → ném `ApiFailure` `invalid_input`. */
@@ -171,7 +182,7 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
         if (p) Object.assign(next, { [g]: g === 'agents' ? patchAgents(before.agents, patch.agents ?? {}) : { ...before[g], ...p } });
       }
       const parsed = AppSettingsSchema.safeParse(next);
-      if (!parsed.success) throw new ApiFailure(apiError('invalid_input', 'Cài đặt không hợp lệ', { reason: 'settings_invalid' }));
+      if (!parsed.success) throw invalidSettings(parsed.error.issues);
       const after = parsed.data;
       const keyEnv = patch.decisions?.keyEnv;
       if (keyEnv !== undefined) checkKeyEnv(keyEnv, decisionsSettings(before), opts.env ?? process.env);

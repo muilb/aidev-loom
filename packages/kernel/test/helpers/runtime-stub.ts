@@ -41,6 +41,8 @@ export interface StubOptions {
   maxParallel?: number;
   /** `maxConcurrent` của mọi provider (02 §5); vắng = mặc định. */
   maxConcurrent?: number;
+  /** `budget` của Settings (F12 R9), gọi lại mỗi lần đọc; vắng = mặc định của lõi. */
+  budget?: NonNullable<KernelRuntime['settings']['budget']>;
   home?: string;
   guardHost?: GuardHost;
   abortGraceMs?: number;
@@ -56,6 +58,7 @@ export interface StubOptions {
   projectGate?: KernelRuntime['projectGate'];
   worktrees?: KernelRuntime['worktrees'];
   sessionGit?: KernelRuntime['sessionGit'];
+  onError?: KernelRuntime['onError'];
   guardScripts?: KernelRuntime['guardScripts'];
   guardTrust?: KernelRuntime['guardTrust'];
   /** Guard cấp app khi snapshot không ghi guard; mặc định không có guard, `null` = không nối. */
@@ -102,6 +105,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     settings: {
       maxParallel: () => opts.maxParallel ?? 2,
       ...(opts.maxConcurrent !== undefined ? { maxConcurrent: () => opts.maxConcurrent ?? 2 } : {}),
+      ...(opts.budget ? { budget: opts.budget } : {}),
       locale: () => 'vi',
       ...(opts.appGuards !== null ? { guards: () => opts.appGuards ?? [] } : {}),
     },
@@ -114,6 +118,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     ...(opts.projectGate ? { projectGate: opts.projectGate } : {}),
     ...(opts.worktrees ? { worktrees: opts.worktrees } : {}),
     ...(opts.sessionGit ? { sessionGit: opts.sessionGit } : {}),
+    ...(opts.onError ? { onError: opts.onError } : {}),
     ...(opts.guardScripts ? { guardScripts: opts.guardScripts } : {}),
     ...(opts.guardTrust ? { guardTrust: opts.guardTrust } : {}),
     ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
