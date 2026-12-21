@@ -1,4 +1,4 @@
-import { ApiFailure, WorkflowSchema, type SessionDetail } from '@aidev/contracts';
+import { DEFAULT_DECISION_BUDGET, ApiFailure, WorkflowSchema, type SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { attachRuntime, newId, registerSessionHandlers } from '../src/session/index.ts';
 import { harness, type Harness } from './helpers/phase1-db.ts';
@@ -76,7 +76,7 @@ describe('kernel/session — session.create (T-04-08)', () => {
     setup();
     const { session: s } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'ticket', params: { ticket: 'AB-12' }, budget: { turns: 7 } });
     expect(s.title).toBe('Ticket — AB-12');
-    expect(s.budget).toEqual({ tokens: 50_000, turns: 7, minutes: 240 });
+    expect(s.budget).toEqual({ tokens: 50_000, turns: 7, minutes: 240, decisions: DEFAULT_DECISION_BUDGET });
     const over = await failure(h.call('session.create', { workflowId: 'chat', request: 'x', budget: { tokens: 2_000_001 } }));
     expect(over).toMatchObject({ code: 'validation_failed', fieldErrors: { 'budget.tokens': 'over_cap' } });
   });
@@ -89,10 +89,10 @@ describe('kernel/session — session.create (T-04-08)', () => {
       h.call<{ session: SessionDetail }>('session.create', { workflowId, ...(workflowId === 'chat' ? { request: 'x' } : { params: { ticket: 'AB-12' } }), ...(budget ? { budget } : {}) });
     expect(await failure(create('ticket'))).toMatchObject({ code: 'validation_failed', reason: 'budget_over_cap', fieldErrors: { 'budget.tokens': 'over_cap' } });
     expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
-    expect((await create('ticket', { tokens: 30_000 })).session.budget).toEqual({ tokens: 30_000, turns: 10, minutes: 30 });
-    expect((await create('chat')).session.budget).toEqual(chat);
+    expect((await create('ticket', { tokens: 30_000 })).session.budget).toEqual({ tokens: 30_000, turns: 10, minutes: 30, decisions: DEFAULT_DECISION_BUDGET });
+    expect((await create('chat')).session.budget).toEqual({ ...chat, decisions: DEFAULT_DECISION_BUDGET });
     session = { ...session, tokens: 60_000 };
-    expect((await create('ticket')).session.budget).toEqual({ tokens: 50_000, turns: 10, minutes: 30 });
+    expect((await create('ticket')).session.budget).toEqual({ tokens: 50_000, turns: 10, minutes: 30, decisions: DEFAULT_DECISION_BUDGET });
   });
 
   it('AC-02-05: worktree khai rõ hoặc mặc định (bước workspace-write, 02 §3.2) mà không project → project_required; workspace none → tạo được', async () => {

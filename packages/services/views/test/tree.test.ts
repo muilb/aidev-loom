@@ -59,7 +59,7 @@ function setup(port?: SessionPort) {
   env = kernelEnv();
   const db = env.db;
   // DB test của lõi dựng bảng migration 001 + 002; `workspace_json` là cột của 003 (F10 §6) mà cây đọc `branch`.
-  db.exec('ALTER TABLE sessions ADD COLUMN workspace_json TEXT');
+  db.exec('ALTER TABLE sessions ADD COLUMN workspace_json TEXT; ALTER TABLE sessions ADD COLUMN pause_reason TEXT');
   db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('chat', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'chat', title: 'Chat' } }));
   db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('fix', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'fix', title: 'Sửa lỗi' } }));
   db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('pr', ?, 1)").run(JSON.stringify({
@@ -73,7 +73,7 @@ function setup(port?: SessionPort) {
 }
 
 describe('service-views/tree — session.tree (F01 R1, R4, R9)', () => {
-  it('F01 §6: node có stateReason + resumable cùng cách suy ra với SessionDetail (failInfo), cả gốc lẫn con', async () => {
+  it('F01 §6: node có stateReason + resumable + pauseReason (T-16-26) cùng cách suy ra với SessionDetail (failInfo), cả gốc lẫn con', async () => {
     setup();
     const root = addSession({ project: P1, state: 'failed' });
     const child = addSession({ project: P1, parent: root, state: 'failed' });
@@ -81,13 +81,13 @@ describe('service-views/tree — session.tree (F01 R1, R4, R9)', () => {
     const done = addSession({ project: P1 });
     env.db.prepare("UPDATE sessions SET state_reason = 'interrupted', resumable = 1 WHERE id = ?").run(root);
     env.db.prepare("UPDATE sessions SET state_reason = 'budget_exceeded', resumable = 0 WHERE id = ?").run(child);
-    env.db.prepare('UPDATE sessions SET resumable = 1 WHERE id = ?').run(paused);
+    env.db.prepare('UPDATE sessions SET resumable = 1, pause_reason = ? WHERE id = ?').run('app_quit', paused);
     const t = (await env.call('session.tree', {})) as { projects: { roots: { id: string; stateReason?: unknown; resumable?: unknown; children?: { id: string }[] }[] }[] };
     const roots = t.projects.flatMap((p) => p.roots);
     const node = (id: string) => roots.find((r) => r.id === id);
     expect(node(root)).toMatchObject({ stateReason: 'interrupted', resumable: true, children: [{ id: child, stateReason: 'budget_exceeded', resumable: false }] });
-    expect(node(paused)).toMatchObject({ stateReason: null, resumable: true });
-    expect(node(done)).toMatchObject({ stateReason: null, resumable: false });
+    expect(node(paused)).toMatchObject({ stateReason: null, resumable: true, pauseReason: 'app_quit' });
+    expect(node(done)).toMatchObject({ stateReason: null, resumable: false, pauseReason: null });
   });
 
   it('thư mục theo tên, chat ở mục Chats, gốc ghim trước rồi mới nhất; con theo seq; badge thiếu danh tính', async () => {

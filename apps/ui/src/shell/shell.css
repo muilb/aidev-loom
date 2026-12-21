@@ -293,6 +293,40 @@
   color: var(--danger);
 }
 
+/* Banner nhiều nhóm (R20): mỗi nhóm một dòng chữ + nút, dưới là session chạy tiếp bị lỗi. */
+.shell-banner-groups {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.shell-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shell-banner-failures {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.shell-banner-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .shell-banner-text {
   flex: 1;
   min-width: 0;

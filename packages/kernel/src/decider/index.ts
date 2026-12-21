@@ -2,6 +2,7 @@
 // cổng `ctx.decide` khi chưa nối, và `DecisionLedger` ghi dòng `decisions` + event trong ĐÚNG transaction kết quả bước hoặc
 // `applyHuman` (INV-16). Điều phối 02 §5b ở `@aidev/service-decisions`; dịch vụ đó không ghi store.
 import { DecisionRecordSchema, type DecisionGateway, type DecisionProvider, type DecisionRecord } from '@aidev/contracts';
+import { addDecisionUsage, reserveDecision } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
@@ -45,6 +46,8 @@ export interface DecisionLedger {
    * phần ghi của `applyHuman`. Step run không đang chạy, bản ghi sai schema hay trùng id → ném (lỗi lập trình).
    */
   stage(rec: DecisionRecord): void;
+  /** Trừ một lần gọi ngay trước khi gọi provider, sau khi memo trượt; hết `budget.decisions.calls` → `exhausted`, không trừ (R19). */
+  reserve(sessionId: string): 'ok' | 'exhausted';
 }
 
 type Buffer = { sessionId: string; records: DecisionRecord[] };
@@ -66,7 +69,10 @@ export function decisionLedger(services: KernelServices): DecisionLedger {
       if (buf.records.some((r) => r.id === rec.id)) throw new Error(`kernel: quyết định ${rec.id} đã stage`);
       if (rec.cause === null && rec.label === null) throw new Error(`kernel: quyết định ${rec.id} không có nhãn lẫn cause`);
       buf.records.push(rec);
+      // Token đã tiêu thật, kể cả khi bước không ra kết quả. Memo / người trả lời không gọi provider.
+      if (rec.usage && rec.source !== 'memo' && rec.source !== 'human') addDecisionUsage(services, rec.sessionId, rec.usage);
     },
+    reserve: (sessionId) => reserveDecision(services, sessionId),
   };
 }
 
