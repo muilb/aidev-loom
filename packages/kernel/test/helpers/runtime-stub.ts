@@ -56,6 +56,7 @@ export interface StubOptions {
   projectGate?: KernelRuntime['projectGate'];
   worktrees?: KernelRuntime['worktrees'];
   sessionGit?: KernelRuntime['sessionGit'];
+  onError?: KernelRuntime['onError'];
 }
 
 /** Gateway giả: gọi tới là lỗi test (bước `agent` không dùng). */
@@ -109,6 +110,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     ...(opts.projectGate ? { projectGate: opts.projectGate } : {}),
     ...(opts.worktrees ? { worktrees: opts.worktrees } : {}),
     ...(opts.sessionGit ? { sessionGit: opts.sessionGit } : {}),
+    ...(opts.onError ? { onError: opts.onError } : {}),
     ...(opts.abortGraceMs !== undefined ? { abortGraceMs: opts.abortGraceMs } : {}),
     close: () => {
       for (const fn of closers.splice(0)) fn();

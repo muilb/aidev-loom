@@ -15,7 +15,7 @@ import { headRecorder } from './heads.ts';
 import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
-import { chatState, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
+import { chatState, closeCancelledRuns, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
 import { isAgentStep } from '@aidev/contracts';
@@ -25,6 +25,9 @@ import { ensureWorkspace, workspaceHandle } from './workspace.ts';
 
 /** Vì sao lượt đang chạy bị dừng: Dừng lượt (F04 R5), huỷ session, tắt engine (recover xử lý sau). */
 export type AbortWhy = 'cancel_turn' | 'cancel' | 'shutdown';
+
+/** Hạn chờ bước dừng sau `session.cancel` (NFR-05): quá hạn → step run `cancelled` dù bước chưa trả về. */
+export const CANCEL_DEADLINE_MS = 10_000;
 
 export interface RunnerDeps {
   services: KernelServices;
@@ -70,6 +73,8 @@ interface Active {
   why: AbortWhy | null;
   /** Tạm dừng đang chờ ranh giới bước (`session.pause`). */
   pause: PauseReason | null;
+  /** Hạn chờ bước dừng sau `session.cancel`. */
+  deadline?: NodeJS.Timeout;
 }
 
 /** Ranh giới bước có lệnh tạm dừng đang chờ: `running → paused` (nhả slot + lease trong `transitionIn`, INV-05). */
@@ -261,6 +266,13 @@ export function createRunner(deps: RunnerDeps): Runner {
       onError(e);
     }
   };
+  const closeCancelled = (id: string, late: boolean) => {
+    try {
+      if (closeCancelledRuns(deps.services, id) > 0 && late) onError(new Error(`session ${id}: bước không dừng trong ${CANCEL_DEADLINE_MS} ms sau khi huỷ`));
+    } catch (e) {
+      onError(e);
+    }
+  };
   return {
     start(id) {
       if (active.has(id)) return;
@@ -269,6 +281,8 @@ export function createRunner(deps: RunnerDeps): Runner {
       const p = runSession(deps, id, a)
         .catch((err: unknown) => crash(id, a, err))
         .finally(() => {
+          clearTimeout(a.deadline);
+          if (a.deadline) closeCancelled(id, false);
           active.delete(id);
           inflight.delete(p);
         });
@@ -284,11 +298,14 @@ export function createRunner(deps: RunnerDeps): Runner {
       const a = active.get(id);
       if (!a) return false;
       a.why ??= why;
+      if (why === 'cancel') a.deadline ??= setTimeout(() => closeCancelled(id, true), CANCEL_DEADLINE_MS);
       a.ac.abort(why);
       return true;
     },
     abortAll(why) {
       for (const [, a] of active) {
+        clearTimeout(a.deadline);
+        delete a.deadline; // engine tắt: recover đóng step run còn mở ở lần khởi động sau
         a.why ??= why;
         a.ac.abort(why);
       }

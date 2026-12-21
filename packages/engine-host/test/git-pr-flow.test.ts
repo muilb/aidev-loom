@@ -5,7 +5,7 @@
 // T-10-15 (cùng file, khối thứ hai): hook `pre-push` agent cài vào repo chính không chạy (AC-10-01), push tới `main`
 // bị từ chối kể cả khi `workspace_json` bị sửa / gọi port trực tiếp (AC-10-07), hai session thật sửa cùng dòng `a.ts`,
 // PR 1 merge → PR 2 có mục xung đột (AC-10-12), LFS `*.psd` → clone mới có nội dung thật (AC-10-17), đường dẫn
-// khoảng trắng + Unicode + 8.3 + TEMP 8.3 (AC-10-05). Máy / runner không có `git lfs` hoặc tắt tên 8.3 → test đó skip.
+// khoảng trắng + Unicode + 8.3 + TEMP 8.3 (AC-10-05). T-03-07: Huỷ khi check đang chạy (AC-03-02, AC-08-07). Máy / runner không có `git lfs` hoặc tắt tên 8.3 → test đó skip.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -53,6 +53,8 @@ interface ProjectOpts {
   lfs?: boolean;
   /** Thư mục gốc (mặc định `tempHome('aidev pr ')`). */
   root?: string;
+  /** Check `unit` chạy file này (`node long.mjs`, commit cùng project) thay cho `git --version`. */
+  checkScript?: string;
 }
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
@@ -63,7 +65,8 @@ function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: st
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'config', 'user.name', 'Dev');
   git(repo, 'config', 'user.email', 'dev@example.invalid');
-  fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n');
+  if (o.checkScript) fs.writeFileSync(path.join(repo, 'long.mjs'), o.checkScript);
+  fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), `schema: aidev/checks@1\nchecks:\n  unit: { run: "${o.checkScript ? 'node long.mjs' : 'git --version'}", timeout: 60 }\n`);
   fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
   if (o.lfs) {
     git(repo, 'lfs', 'install', '--local');
@@ -421,6 +424,49 @@ describe('engine-host — kịch bản git.pr trên remote bare + gh giả (T-10
       else process.env.TEMP = saved.TEMP;
       if (saved.TMP === undefined) delete process.env.TMP;
       else process.env.TMP = saved.TMP;
+    }
+  }, 120_000);
+});
+
+describe('engine-host — Huỷ khi check đang chạy (T-03-07, F03 R8)', () => {
+  /** PID do chính check của test ghi ra; chỉ kiểm và dọn đúng các PID này. */
+  const pids = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map(Number) : []);
+  const alive = (pid: number) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+
+  it('AC-03-02 (engine), AC-08-07, NFR-05: session.cancel → session + step run cancelled ≤ 10 s, cây tiến trình của check đã chết, không chạy bước sau', async () => {
+    const file = path.join(tempHome('aidev pid '), 'pids.txt');
+    // Check sinh một tiến trình con; cả hai ghi PID rồi chạy mãi.
+    const script = `import { spawn } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+if (process.argv[2] !== 'con') spawn(process.execPath, [process.argv[1], 'con'], { stdio: 'ignore', windowsHide: true });
+appendFileSync(${JSON.stringify(file)}, process.pid + '\\n');
+setInterval(() => undefined, 1000);
+`;
+    const s = await boot((cwd) => fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n'), { remote: false, checkScript: script });
+    try {
+      for (let i = 0; i < 3000 && pids(file).length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+      const tree = pids(file);
+      expect(tree).toHaveLength(2);
+      expect(tree.every(alive)).toBe(true);
+      expect(s.run('test')?.state).toBe('running');
+      const t0 = Date.now();
+      expect(await s.call('command', 'session.cancel', { sessionId: s.sessionId })).toMatchObject({ ok: true, output: { session: { state: 'cancelled' } } });
+      while (s.run('test')?.state === 'running' && Date.now() - t0 < 15_000) await new Promise((r) => setTimeout(r, 10));
+      // Step run chỉ đóng khi bước đã dừng → lúc này cây tiến trình phải chết rồi, không chờ thêm.
+      expect(tree.filter(alive)).toEqual([]);
+      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(s.run('test')).toMatchObject({ state: 'cancelled', reason: null });
+      expect(await s.waitState(['cancelled'])).toMatchObject({ state: 'cancelled' });
+      expect(s.run('policy')).toBeUndefined();
+      expect(s.run('pr')).toBeUndefined();
+    } finally {
+      for (const pid of pids(file).filter(alive)) process.kill(pid);
     }
   }, 120_000);
 });

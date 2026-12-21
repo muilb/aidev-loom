@@ -92,6 +92,19 @@ export function finishStepRun(
 }
 
 /**
+ * Đóng step run còn mở của session đã `cancelled` (F03 R8): runner gọi khi bước dừng hoặc quá hạn, recover gọi cho mọi
+ * session (engine tắt trước khi bước dừng). Trả số step run đã đóng.
+ */
+export function closeCancelledRuns(services: KernelServices, sessionId: string | null = null): number {
+  const rows = services.db
+    .prepare(`SELECT ${COLS} FROM step_runs WHERE state IN ('pending', 'running')
+                AND session_id IN (SELECT id FROM sessions WHERE state = 'cancelled' AND id = COALESCE(?, id)) LIMIT 500`)
+    .all<StepRunRow>(sessionId);
+  if (rows.length > 0) services.events.transact((emit) => rows.forEach((r) => finishStepRun(services, emit, r, 'cancelled')));
+  return rows.length;
+}
+
+/**
  * Step run `goto` mà `sr` nối tiếp qua chuỗi `resume` / `retry_transient` (cùng bước, cùng iteration). Step run chạy lại
  * sau khởi động lại hay sau lỗi tạm vẫn nhận feedback của lần goto (02 §3.7, INV-18). Không có → null.
  */
