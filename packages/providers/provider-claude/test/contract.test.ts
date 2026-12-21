@@ -239,12 +239,12 @@ describe('provider-claude — riêng', () => {
   });
 
   it('hook guard của engine chặn → tool_blocked, không phát tool_result cho call đó (fixture thật)', async () => {
-    const toolGuard = () => Promise.resolve({ decision: 'deny' as const, rule: 'test-guard', reason: `S9 ${SECRET}` });
+    const toolGuard = () => Promise.resolve({ decision: 'deny' as const, rule: 'test-guard', reason: `S9 ${SECRET}`, guard: 'no-data' });
     const { provider } = claude(loadFixture('guard-blocked', CWD), { runHooks: true });
     const { events } = await runTurn(provider, harness.input({ toolGuard }));
     const blocked = events.filter((e) => e.type === 'tool_blocked');
     expect(blocked).toHaveLength(1);
-    expect(blocked[0]).toMatchObject({ name: 'Read', rule: 'test-guard' });
+    expect(blocked[0]).toMatchObject({ name: 'Read', rule: 'test-guard', guard: 'no-data' });
     expect(JSON.stringify(events)).not.toContain(SECRET);
     expect(events.some((e) => e.type === 'tool_result')).toBe(false);
     expect(events.at(-1)?.type).toBe('done');
