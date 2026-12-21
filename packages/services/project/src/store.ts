@@ -6,6 +6,7 @@ import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, ty
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
 import type { GitIdentity } from './repo-port.ts';
 import { parseProjectSettings } from './settings.ts';
+import type { ProjectTrustReview, TeamUnreadable } from './trust-read.ts';
 
 export interface ProjectMeta {
   remote: string | null;
@@ -26,6 +27,11 @@ export interface ProjectMeta {
   /** Tập lệnh + commit cấu hình lần đọc gần nhất. */
   currentCommands: TrustCommand[];
   configSha: string | null;
+  /** Guard lấy từ bản nhóm trong tập lệnh hiện tại / trong tập đã tin cậy (T-12-50): để hỏi tác giả ở đúng commit. */
+  currentTeamGuards: string[];
+  trustedTeamGuards: string[];
+  /** Lần đọc gần nhất không đọc được bản nhóm (INV-21): coi như chưa tin cậy tới khi đọc lại được. */
+  teamUnreadable: TeamUnreadable | null;
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
   /** Lần fetch base lỗi gần nhất, xoá khi fetch lại được (F10 R1c): khác null → badge "base có thể cũ" (R22). */
@@ -46,7 +52,7 @@ export interface ProjectRow {
 
 const EMPTY_META: ProjectMeta = {
   remote: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, removedAt: null, fetchFailedAt: null, configHealth: null,
+  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, removedAt: null, fetchFailedAt: null, configHealth: null,
   settings: DEFAULT_PROJECT_SETTINGS,
 };
 
@@ -152,7 +158,7 @@ export type ProjectStore = ReturnType<typeof createProjectStore>;
 export function healthOf(row: ProjectRow): ProjectHealth {
   const m = row.meta;
   return {
-    trustRequired: m.trustedCommandsHash !== null && m.currentCommandsHash !== null && m.trustedCommandsHash !== m.currentCommandsHash,
+    trustRequired: trustOf(row).state === 'needs_retrust',
     requiresUpdate: m.configHealth?.requiresUpdate ?? false,
     fetchStale: m.remote !== null && m.baseBranch !== null && (m.lastFetchAt === null || m.fetchedBase !== m.baseBranch || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
     identityMissing: m.identity === null,
@@ -160,11 +166,11 @@ export function healthOf(row: ProjectRow): ProjectHealth {
   };
 }
 
-/** Trạng thái tin cậy (F12 R2, R2b): chưa tin cậy lần nào / khớp tập lệnh hiện tại / tập lệnh đã đổi. */
+/** Trạng thái tin cậy (F12 R2, R2b): chưa tin cậy lần nào / khớp tập lệnh hiện tại / tập lệnh đã đổi hay không đọc được bản nhóm. */
 export function trustOf(row: ProjectRow): Project['trust'] {
-  const { trustedCommandsHash: trusted, currentCommandsHash: current } = row.meta;
+  const { trustedCommandsHash: trusted, currentCommandsHash: current, teamUnreadable } = row.meta;
   if (trusted === null) return { state: 'untrusted' };
-  return { state: trusted === current ? 'trusted' : 'needs_retrust' };
+  return { state: trusted === current && teamUnreadable === null ? 'trusted' : 'needs_retrust' };
 }
 
 export function toProject(row: ProjectRow): Project {
@@ -192,6 +198,11 @@ export function toProject(row: ProjectRow): Project {
 export function withBaseBranch(meta: ProjectMeta, baseBranch: string | undefined): ProjectMeta {
   if (baseBranch === undefined || baseBranch === meta.baseBranch) return meta;
   return { ...meta, baseBranch };
+}
+
+/** Phần meta ghi từ một lần đọc tập lệnh (đăng ký, đọc lại, cổng tạo session). */
+export function reviewMeta(r: ProjectTrustReview): Pick<ProjectMeta, 'currentCommands' | 'currentCommandsHash' | 'configSha' | 'currentTeamGuards' | 'teamUnreadable'> {
+  return { currentCommands: r.commands, currentCommandsHash: r.commandsHash, configSha: r.configSha, currentTeamGuards: r.teamGuards, teamUnreadable: r.teamUnreadable };
 }
 
 /** Phần project mà `service-config` cần để đọc ràng buộc nhóm. */

@@ -1,5 +1,5 @@
 // Logic thuần của màn tin cậy (F12 R2, R2b; INV-21): bản đang hiện, chỗ dữ liệu không đủ để duyệt, phần khác nhau của lệnh.
-import type { TrustCommand, TrustInfo } from '@aidev/contracts';
+import type { ApiError, ProjectConfigOutput, TrustCommand, TrustInfo } from '@aidev/contracts';
 
 /** Trần của `TrustCommand.run` và số lệnh trong contracts: engine cắt ở đúng trần, nên chạm trần = có thể còn phần không thấy. */
 export const RUN_LIMIT = 8000;
@@ -24,6 +24,19 @@ export function diffProblem(i: Pick<TrustInfo, 'state' | 'commands' | 'diff'>): 
   if (!i.diff) return 'missing';
   if (hasDuplicates(i.commands)) return 'duplicate';
   return i.diff.added.length + i.diff.changed.length + i.diff.removed.length === 0 ? 'empty' : null;
+}
+
+export type GuardSource = ProjectConfigOutput['guards']['items'][number]['source'];
+
+/** Nơi khai của guard đang hiện (T-12-50: guard chỉ có ở bản nhóm); bản nhóm thắng khi trùng tên nên chỉ cần so tên. */
+export function guardSource(command: TrustCommand, config: Pick<ProjectConfigOutput, 'guards'> | undefined): GuardSource | null {
+  if (command.kind !== 'guard.run') return null;
+  return config?.guards.items.find((g) => g.name === command.name)?.source ?? null;
+}
+
+/** Engine không đọc được `.aidev/guards.yaml` của bản nhóm → không cho xem / tin cậy (INV-21); null = lỗi khác. */
+export function teamUnreadable(e: Pick<ApiError, 'reason'> | null): 'team_ref_missing' | 'team_config_invalid' | null {
+  return e?.reason === 'team_ref_missing' || e?.reason === 'team_config_invalid' ? e.reason : null;
 }
 
 export interface ChangeParts {
