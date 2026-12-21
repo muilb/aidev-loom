@@ -2,10 +2,10 @@
 // MessagePort (ADR-001), bridge `window.aidev` (T-16-02), log kỹ thuật JSON. Không chạy workflow, không gọi SDK.
 // Bundle esbuild → out/main.cjs; preload → out/preload.cjs; engine → out/engine.mjs; renderer (static/renderer) → out/renderer/.
 import path from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session, shell } from 'electron';
 import { openAuditKeys } from './audit.ts';
 import { installBridge } from './bridge.ts';
-import { e2eCipher, e2eFirstKey, installE2eHooks } from './e2e-hooks.ts';
+import { e2eCipher, e2eFirstKey, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
 import { installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
@@ -15,6 +15,7 @@ import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
 import { IPC } from '../shared/ipc.ts';
 import { focusMainWindow } from './focus-main.ts';
 import { createSessionWindows } from './session-window.ts';
+import { createShellBridge } from './shell-open.ts';
 import { createMainWindow, createSessionWindow } from './window.ts';
 
 const T0 = Date.now();
@@ -73,6 +74,8 @@ async function onReady(): Promise<void> {
     engine,
     pickFolder,
     audit: auditKeys,
+    // Bản E2E chỉ ghi lại, không mở trình duyệt / Explorer thật.
+    shell: createShellBridge({ engine, aidevHome: home.aidevHome, opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
     openSession: (id) => sessionWindows.open(id),
     // Cửa sổ phụ → cửa sổ chính + điều hướng (F16 R7/R8).
     focusMain: (target) => focusMainWindow(mainWindow, target, IPC.navigate),
