@@ -1,5 +1,5 @@
 /* Dải bước (F03 R2). Ký hiệu mang trạng thái; màu chỉ bổ trợ (NFR-09). */
-.ss { border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); overflow-x: auto; }
+.ss-bar { border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); overflow-x: auto; }
 .ss-list { display: flex; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
 .ss-step {
   display: inline-flex;

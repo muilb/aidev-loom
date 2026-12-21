@@ -52,7 +52,7 @@ export function StepStrip({ sessionId, waiting, selected, onSelect }: StepStripP
   }
   if (!q.data || q.data.length === 0) return null;
   return (
-    <nav className="ss" aria-label={t('steps.label')}>
+    <nav className="ss-bar" aria-label={t('steps.label')}>
       <ol className="ss-list">
         {q.data.map((s) => (
           <li key={s.stepId}>
