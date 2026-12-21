@@ -10,6 +10,7 @@ import { type BridgeResult, type CallResult, IPC } from '../shared/ipc.ts';
 import type { AuditKeys } from './audit.ts';
 import type { Log } from './log.ts';
 import { isAppUrl } from './renderer-protocol.ts';
+import type { ShellBridge } from './shell-open.ts';
 
 /** Nơi nhận push của một cửa sổ (webContents). */
 export interface PushSink {
@@ -108,6 +109,8 @@ export interface BridgeOptions {
   focusMain(target: unknown): boolean;
   /** Bridge khoá audit (01 §4, T-16-12). */
   audit: Pick<AuditKeys, 'state' | 'rotateKey' | 'resetKey'>;
+  /** Mở URL `https:` / thư mục worktree (F01 Q4, T-01-12). */
+  shell: ShellBridge;
   log: Log;
 }
 
@@ -187,5 +190,9 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
     isTrustedSender(e) ? handleBridge(() => opts.audit.rotateKey()) : untrusted(IPC.auditRotateKey));
   opts.ipcMain.handle(IPC.auditResetKey, (e, reason: unknown) =>
     isTrustedSender(e) ? handleBridge(() => opts.audit.resetKey(reason)) : untrusted(IPC.auditResetKey));
+  opts.ipcMain.handle(IPC.openExternal, (e, url: unknown) =>
+    isTrustedSender(e) ? handleBridge(() => opts.shell.openExternal(url)) : untrusted(IPC.openExternal));
+  opts.ipcMain.handle(IPC.openSessionFolder, (e, sessionId: unknown) =>
+    isTrustedSender(e) ? handleBridge(() => opts.shell.openSessionFolder(sessionId)) : untrusted(IPC.openSessionFolder));
   return hub;
 }

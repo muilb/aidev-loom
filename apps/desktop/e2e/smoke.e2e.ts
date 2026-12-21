@@ -27,6 +27,7 @@ type HookGlobal = {
     engineReady(): Promise<{ pid: number; startupMs: number; audit: string }>;
     engineState(): string;
     hubStats(): { engineTopics: number; windowSubscriptions: number };
+    shellOpened(): { kind: string; target: string }[];
   };
 };
 
@@ -45,7 +46,12 @@ type Bridge = {
     focusMain(target?: unknown): void;
     onNavigate(cb: (target: unknown) => void): () => void;
   };
+  shell: {
+    openExternal(url: string): Promise<ShellResult>;
+    openSessionFolder(sessionId: string): Promise<ShellResult>;
+  };
 };
+type ShellResult = { ok: boolean; error?: { code: string; reason?: string } };
 type AuditState = { status: string; activeKeyId?: string; createdAt?: string; keyCount: number };
 
 /** Khoá thử nghiệm đã biết (AC-12-36): bản E2E dùng làm vật liệu khoá đầu tiên. Chỉ test. */
@@ -292,6 +298,21 @@ test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng tr�
     dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog;
   });
   expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.dialog.pickFolder())).toBeNull();
+});
+
+test('T-01-12: shell.openExternal chỉ mở https, openSessionFolder chỉ nhận id session; bản E2E ghi lại, không mở thật', async () => {
+  const win = await firstWindow();
+  const opened = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.shellOpened());
+  const url = 'https://github.com/org/repo/pull/12';
+  const open = (u: string) => win.evaluate((x) => (window as unknown as BridgeWindow).aidev.shell.openExternal(x), u);
+  const folder = (x: string) => win.evaluate((id) => (window as unknown as BridgeWindow).aidev.shell.openSessionFolder(id), x);
+  expect((await open(url)).ok).toBe(true);
+  for (const bad of ['http://github.com/', 'file:///C:/Windows', 'javascript:alert(1)', '\\\\server\\share']) {
+    expect((await open(bad)).error).toMatchObject({ code: 'invalid_input', reason: 'url_not_allowed' });
+  }
+  expect((await folder('C:\\Windows')).error).toMatchObject({ code: 'invalid_input', reason: 'session_id' });
+  expect((await folder(SESSION_ID)).error).toMatchObject({ code: 'not_found' });
+  expect(await opened()).toEqual([{ kind: 'url', target: url }]);
 });
 
 test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {

@@ -24,6 +24,10 @@ export const IPC = {
   auditRotateKey: 'aidev:audit.rotateKey',
   /** invoke(reason) → BridgeResult<AuditState>. */
   auditResetKey: 'aidev:audit.resetKey',
+  /** invoke(url) → BridgeResult<void>: main chỉ mở `https:` (F01 Q4, T-01-12). */
+  openExternal: 'aidev:shell.openExternal',
+  /** invoke(sessionId) → BridgeResult<void>: main tự suy đường dẫn worktree. */
+  openSessionFolder: 'aidev:shell.openSessionFolder',
 } as const;
 
 /** Kết quả `call` qua IPC: lỗi đi dạng dữ liệu vì instance `ApiFailure` mất class khi qua IPC / contextBridge. */

@@ -1,4 +1,4 @@
-// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, audit, window}` qua contextBridge (F16 plan §2,
+// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, audit, window, shell}` qua contextBridge (F16 plan §2,
 // README Phase 1 §8 Q7). Không lộ ipcRenderer, không import contracts: validate ở main (client của contracts) và engine.
 // Push của mọi cửa sổ đi chung MỘT kết nối main ⇄ engine (NFR-03); preload chỉ gộp lượt nghe trong cửa sổ này.
 import { contextBridge, ipcRenderer } from 'electron';
@@ -92,6 +92,12 @@ const audit = Object.freeze({
   resetKey: (reason: string) => auditInvoke(IPC.auditResetKey, reason),
 });
 
+/** Mở URL / thư mục worktree (F01 Q4, T-01-12). Main kiểm lại đầu vào; kết quả là dữ liệu `BridgeResult<void>`, không ném. */
+const shell = Object.freeze({
+  openExternal: (url: string): Promise<unknown> => ipcRenderer.invoke(IPC.openExternal, url),
+  openSessionFolder: (sessionId: string): Promise<unknown> => ipcRenderer.invoke(IPC.openSessionFolder, sessionId),
+});
+
 contextBridge.exposeInMainWorld(
   'aidev',
   Object.freeze({
@@ -100,5 +106,6 @@ contextBridge.exposeInMainWorld(
     dialog: Object.freeze({ pickFolder }),
     audit,
     window: Object.freeze({ openSession, focusMain, onNavigate }),
+    shell,
   }),
 );
