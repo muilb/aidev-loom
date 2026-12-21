@@ -192,6 +192,7 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | Test model | Kiểm tra model | モデルをテスト |
 | Preview | Xem trước | プレビュー |
 | View | Xem | 表示 |
+| Open PR | Mở PR | PR を開く |
 | Copy branch name | Sao chép tên branch | ブランチ名をコピー |
 | Send | Gửi | 送信 |
 | Export diagnostic bundle | Xuất gói chẩn đoán | 診断パッケージをエクスポート |
