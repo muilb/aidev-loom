@@ -1,14 +1,16 @@
 // T-16-10: đóng cửa sổ chính / thoát / tắt máy (F16 R17–R19) và khay (R21) — logic thuần của main.
-import { GLOBAL_SHORTCUTS, type SessionNode } from '@aidev/contracts';
+import { GLOBAL_SHORTCUTS } from '@aidev/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { type LifecycleDeps, type QuitChoice, createLifecycle, keyEventsFor, titlesOf } from '../src/main/lifecycle.ts';
+import { type LifecycleDeps, type QuitChoice, createLifecycle, keyEventsFor } from '../src/main/lifecycle.ts';
 import { mainStrings } from '../src/main/strings.ts';
 
 function setup(o: { closeAction?: 'tray' | 'quit'; choice?: QuitChoice; titles?: string[] } = {}) {
   const calls: string[] = [];
   const deps: LifecycleDeps = {
     closeAction: vi.fn(async () => o.closeAction ?? 'tray'),
-    runningTitles: vi.fn(async () => o.titles ?? ['Chat A']),
+    activeSessions: vi.fn(async () => (o.titles ?? ['Chat A']).map((title) => ({ id: title, title, state: 'running' as const }))),
+    pause: vi.fn(async () => undefined),
+    showWaiting: vi.fn(async () => 'closed' as const),
     confirmQuit: vi.fn(async () => (calls.push('confirm'), o.choice ?? 'cancel')),
     hideToTray: vi.fn(() => void calls.push('tray')),
     quit: vi.fn(() => void calls.push('quit')),
@@ -103,7 +105,7 @@ describe('T-16-10 — Thoát (R18) và tắt máy (R19)', () => {
 
   it('T-16-10: không lấy được tiêu đề session → vẫn hỏi với danh sách rỗng', async () => {
     const { lc, deps, slots } = setup();
-    vi.mocked(deps.runningTitles).mockRejectedValueOnce(new Error('x'));
+    vi.mocked(deps.activeSessions).mockRejectedValueOnce(new Error('x'));
     slots(1, 0);
     await lc.requestQuit();
     expect(deps.confirmQuit).toHaveBeenCalledWith({ running: 1, queued: 0 }, []);
@@ -131,11 +133,6 @@ describe('T-16-10 — khay (R21)', () => {
     const keys = (id: string) => GLOBAL_SHORTCUTS.find((s) => s.id === id)?.keys ?? '';
     expect(keyEventsFor(keys('session.new'))).toEqual({ keyCode: 'N', modifiers: ['control'] });
     expect(keyEventsFor(keys('screen.needsYou'))).toEqual({ keyCode: 'U', modifiers: ['control', 'shift'] });
-  });
-
-  it('T-16-10: tiêu đề session đang chạy lấy từ mọi thư mục của session.tree', () => {
-    const node = (title: string) => ({ title }) as SessionNode;
-    expect(titlesOf({ loose: { roots: [node('A')] }, projects: [{ roots: [node('B'), node('C')] }] })).toEqual(['A', 'B', 'C']);
   });
 
   it('T-16-10: chuỗi khay / hộp thoại có VI và JA', () => {

@@ -22,6 +22,8 @@ export interface E2eHooks {
   simulateSlots(running: number, queued: number): number;
   /** Số push `slots` thật đã tới main; giả lập sau push đầu để push đầu (running 0) không ghi đè. */
   slotsPushes(): number;
+  /** T-16-25: số bước còn chờ khi đang "Dừng ở ranh giới bước rồi thoát"; `null` = không chờ. */
+  quitWaitingSteps(): number | null;
   trayVisible(): boolean;
   /** Tooltip = dòng đầu menu khay (R17) và lúc vẽ; `null` khi không có khay. */
   trayStatus(): { text: string; at: number } | null;
@@ -77,6 +79,7 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     hubStats: () => hub.stats(),
     simulateSlots: (running, queued) => (controls.simulateSlots(running, queued), Date.now()),
     slotsPushes: () => controls.slotsPushes(),
+    quitWaitingSteps: () => controls.lifecycle.waitingSteps(),
     trayVisible: () => controls.tray() !== null,
     trayStatus: () => controls.trayStatus(),
     trayClick: () => void controls.tray()?.emit('click'),
