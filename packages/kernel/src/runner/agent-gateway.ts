@@ -19,6 +19,7 @@ import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
+import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
 import { TOOL_GUARD_MARGIN_SEC, turnGuard } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
 
@@ -33,6 +34,7 @@ export interface GatewayDeps {
   signal: AbortSignal;
   /** Guard script của session (02 §7.3 bước 4, T-06-23); null = session không project. */
   guards: SessionGuards | null;
+  plugin?: TurnPlugin;
 }
 
 type Failed = Extract<AgentTurnResult, { ok: false }>;
@@ -170,7 +172,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   // T-06-28: lớp rule deny của provider, cùng nguồn danh sách nhạy cảm với `toolGuard` — luôn truyền.
   const worktree = d.project?.path ?? cwd;
   const warn = (m: string): void => d.rt.onError?.(new Error(`kernel: ${m}`));
-  const denyRules = createDenyRules({ worktree, aidevHome: d.rt.home, warn, ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}) });
+  const denyRules = createDenyRules({ worktree, aidevHome: d.rt.home, pluginDir: d.plugin?.dir, warn, ...(d.rt.guardHost ? { host: d.rt.guardHost } : {}) });
   return {
     cwd,
     prompt: t.prompt,
@@ -184,8 +186,8 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     ...(req.outputSchema ? { outputSchema: req.outputSchema } : {}),
     persistSession: req.continueSession || req.outputSchema !== undefined,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
-    denyRules,
-    signal,
+    denyRules, signal,
+    ...d.plugin?.input,
   };
 }
 
@@ -325,12 +327,7 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
 }
 
 /**
- * Phiên SDK đã mất (F04 R3, 02 §5)? Chỉ khi provider trả `session_not_found` cho lượt resume (provider chỉ trả mã này khi
- * SDK báo rõ) → chạy lại ở phiên mới. Provider tự mở phiên khác (`sdkSessionId` khác phiên đã resume) → ngữ cảnh đã mất ở
- * lượt này: chỉ ghi `chat_context_reset`.
- */
-/**
- * Phiên resume không còn: `session_not_found`, hoặc provider trả phiên khác. Chat: ghi `chat_context_reset` rồi dùng
+ * Phiên resume không còn (F04 R3, 02 §5): `session_not_found` (provider chỉ trả mã này khi SDK báo rõ), hoặc provider trả phiên khác. Chat: ghi `chat_context_reset` rồi dùng
  * kết quả. Bước không phải chat (thử lại `output_invalid`): lượt vừa chạy thiếu ngữ cảnh nên không dùng, chạy lại ở
  * phiên mới với `freshPrompt`.
  */
@@ -361,11 +358,13 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     // Hàng lượt theo provider (02 §5): chờ FIFO trước khi mở lượt; huỷ khi đang chờ → `aborted`, không mở lượt.
     const agent = turnAgent(d, req.role, req.continueSession);
     const ran = await withTurn(d.rt, agent?.provider ?? null, d.sessionId, d.signal, async () => {
+      const plugin = await turnPlugin(d, req, agent?.provider);
+      if ('refused' in plugin) return (d.rt.onError?.(new Error(`agent: ${plugin.message}`)), failed(plugin.refused, plugin.message, agent));
       // INV-21: guard `.aidev/` chưa tin cậy → lượt không chạy; runner đổi kết quả bước thành `config_error` kèm diff.
       if (await d.guards?.prepare()) return failed('internal', 'guard trong .aidev/ chưa được tin cậy', agent);
       const t = openTurn(d, req, known, lostBefore);
       if ('ok' in t) return t;
-      const events = await stream(d, t, emitEvent);
+      const events = await stream({ ...d, plugin }, t, emitEvent);
       const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
       const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
       record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
@@ -391,6 +390,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       // Mỗi lượt chỉ mở phiên mới một lần (02 §5): phiên mới cũng `session_not_found` → xử lý như `internal`.
       return notFoundAsInternal(second.result);
     },
+    plugin: () => sessionPlugin(d.rt, d.snapshot),
     noteRateLimited(agent, waitMs) {
       emitEvent('agent_rate_limited', { provider: agent.provider, model: agent.model, waitMs, retryAt: d.services.now() + waitMs });
     },

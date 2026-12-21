@@ -1,8 +1,9 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, Effort, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
+  AgentChoice, AgentErrorCode, AgentSkills, Effort, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
+import type { SessionPlugin } from '../session/runtime.ts';
 
 /** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
 export interface SessionWorkspace extends WorkspaceHandle {
@@ -56,6 +57,12 @@ export interface AgentTurnRequest {
    * phiên mới nên cần đủ đề bài (prompt gốc kèm lỗi), không chỉ lời nhắc ngắn. Không có → dùng `prompt`.
    */
   freshPrompt?: string;
+  /** Prompt là slash command của repo, đã viết lại `/<plugin>:<lệnh>` (F06 R2b): lượt nạp plugin snapshot của session. */
+  slashCommand?: boolean;
+  /** Skill của repo được dùng (F06 R2b); vắng = `off`. */
+  skills?: AgentSkills;
+  /** CLAUDE.md của snapshot vào `systemAppend`; repo không có CLAUDE.md → không thêm gì. */
+  projectInstructions?: boolean;
 }
 
 export type AgentTurnResult =
@@ -71,6 +78,8 @@ export type AgentTurnResult =
 
 export interface AgentGateway {
   run(req: AgentTurnRequest): Promise<AgentTurnResult>;
+  /** Plugin snapshot của session (F06 R2b): null = repo không có gì để chép; không mở được / sai nội dung → ném. */
+  plugin?(): Promise<SessionPlugin | null>;
   /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
   noteRateLimited(agent: AgentChoice, waitMs: number): void;
 }

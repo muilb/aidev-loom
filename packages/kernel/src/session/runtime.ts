@@ -131,6 +131,19 @@ export interface TeamConstraintsPort {
   constraints(projectId: string, configAt?: string): Promise<TeamConstraints>;
 }
 
+/** Plugin snapshot đã mở (F06 R2b, ADR-004): thư mục đã làm sạch và những gì gọi được trong đó. */
+export interface SessionPlugin {
+  path: string;
+  /** Tên plugin: slash command gọi bằng `/<name>:<lệnh>`. */
+  name: string;
+  /** Lệnh ở `commands/` (`a/b.md` → `a:b`). */
+  commands: readonly string[];
+  /** Tên thư mục ở `skills/`. */
+  skills: readonly string[];
+  /** CLAUDE.md đã làm sạch; null = repo không có. */
+  projectInstructions: string | null;
+}
+
 export interface KernelRuntime {
   /** `<AIDEV_HOME>` (01 §5.1): transcript ở `sessions/<id>/transcript/`. */
   home: string;
@@ -151,6 +164,11 @@ export interface KernelRuntime {
   snapshotSources?: SnapshotSources;
   /** Khe snapshot do task khác cài (plugin, policy nhóm, memory); chạy theo thứ tự lúc tạo session. */
   snapshotSlots?: readonly SnapshotSlot[];
+  /**
+   * Mở plugin snapshot theo khe `plugin` của session (T-06-27): băm lại nội dung trước khi trả. Không mở được / sai nội dung →
+   * null; bỏ trống → bước cần slash command, skill hay CLAUDE.md của snapshot không chạy.
+   */
+  openPlugin?(slot: unknown): Promise<SessionPlugin | null>;
   /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
   findings?: FindingsPort;
   /**

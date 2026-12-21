@@ -270,13 +270,13 @@ describe('provider-claude — riêng', () => {
     expect(spy.lastOptions()?.tools).toEqual([]);
   });
 
-  it('T-06-28: denyRules → settings.permissions.deny (không managedSettings); settingSources [] nên settings của repo / user không nạp', async () => {
+  it('T-06-28: denyRules → settings.permissions.deny (không qua managedSettings); settingSources [] nên settings của repo / user không nạp', async () => {
     const { spy, provider } = claude(loadFixture('basic', CWD));
     const denyRules = ['Read(//c/Users/dev/.ssh/**)', 'Edit(//c/Users/dev/.ssh/**)', 'Read(**/.env*)'];
     await runTurn(provider, harness.input({ denyRules }));
     const o = spy.lastOptions();
     expect(o?.settings).toEqual({ permissions: { deny: denyRules } });
-    expect(o).not.toHaveProperty('managedSettings');
+    expect(o?.managedSettings).not.toHaveProperty('permissions');
     expect(o?.settingSources).toEqual([]);
     expect(o?.permissionMode).toBe('dontAsk');
     await runTurn(provider, harness.input());

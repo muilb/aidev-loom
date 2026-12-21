@@ -4,12 +4,15 @@ import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReaso
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { runTurnWithRetry } from './errors.ts';
 import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
-import { firstMessage, systemAppendFor } from './prompt.ts';
+import { pluginRequest } from './plugin.ts';
+import { systemAppendFor } from './prompt.ts';
 
 export type AgentStepConfig = AgentStep['with'];
 
 /** Output của lượt (F06 R7). `filesChanged`: file đổi trong worktree (chỉ profile `workspace-write`), còn lại rỗng. */
 export interface AgentStepOutput {
+  /** Chỉ khi bước fail vì lệnh / skill / plugin snapshot của repo (F06 R2b). */
+  pluginError?: string;
   finalText: string;
   structured?: unknown;
   sdkSessionId: string;
@@ -49,16 +52,19 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   // `prompt_file`: lõi render nội dung file trong snapshot vào `prompt` (02 §3.10); còn `prompt_file` = snapshot thiếu file.
   if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: `prompt_file ${cfg.prompt_file ?? ''} không có trong snapshot` };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
+  // Lượt người dùng của chat chỉ gửi tin nhắn; khối feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
+  const message = await pluginRequest(ctx, cfg, userTurn ? null : {
+    prompt,
+    ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
+    ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
+    ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
+  }, prompt);
+  // Lõi chưa lưu `message` của bước fail: lý do vào output để còn xem lại được ở `step_runs.output_json`.
+  if ('error' in message) return { status: 'failed', reason: 'config_error', findings: [], message: message.error, output: { pluginError: message.error } };
   const req: AgentTurnRequest = {
     role: cfg.role,
     profile: cfg.profile,
-    // Lượt người dùng của chat chỉ gửi tin nhắn; khối feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
-    prompt: userTurn ? prompt : firstMessage({
-      prompt,
-      ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
-      ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
-      ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
-    }),
+    ...message,
     systemAppend: systemAppendFor(cfg.role, cfg.profile),
     ...(cfg.effort ? { effort: cfg.effort } : {}),
     maxTurns: cfg.max_turns ?? AGENT_DEFAULTS.maxTurns,

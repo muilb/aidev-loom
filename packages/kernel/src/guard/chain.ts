@@ -8,9 +8,10 @@
  * qua bước 2–3; chưa nối port → luôn chặn (fail-closed). Guard script của người dùng (bước 4): `scripts.ts`.
  * Hàm thuần + `realpath` tiêm vào.
  */
+import { win32 } from 'node:path';
 import type { ProviderToolProfile } from '@aidev/contracts';
 import { canonicalize, globBase, isWithin, type PathEnv } from './paths.ts';
-import { containsSensitive, matchSensitive, type SensitiveSet } from './sensitive.ts';
+import { containsSensitive, matchSensitive, sensitiveName, type SensitiveSet } from './sensitive.ts';
 import type { ShellInspector } from './shell-port.ts';
 
 export type ReadScope = 'worktree' | 'unrestricted';
@@ -30,6 +31,10 @@ export interface ChainConfig {
   sensitive: SensitiveSet;
   /** Lexer lệnh shell (adapter); vắng → Bash / PowerShell bị chặn. */
   shell?: ShellInspector;
+  /** Khoá (đã chuẩn hoá) của thư mục plugin mà lượt đang dùng (T-06-27): chỉ đọc; vắng = không có. */
+  pluginKey?: string;
+  /** Lượt có tool `Skill` (tên skill do provider lọc). */
+  skills?: boolean;
 }
 
 export type Layer = 'parse' | 'profile' | 'sensitive' | 'readScope' | 'shell';
@@ -87,11 +92,17 @@ function canonOrRaw(p: string, env: PathEnv): string {
   return c.ok ? c.path : p;
 }
 
+/** Đọc trong thư mục plugin của lượt: được dù nằm trong `<AIDEV_HOME>`; tên nhạy cảm và mọi lần ghi vẫn qua bước 2, 3. */
+function readsPlugin(key: string, access: Access, cfg: ChainConfig): boolean {
+  return access !== 'write' && cfg.pluginKey !== undefined && isWithin(key, cfg.pluginKey) && sensitiveName(win32.basename(key)) === null;
+}
+
 /** Kiểm một đường dẫn qua bước 2 và 3. */
 function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
   if (t.raw.startsWith('\u0000')) return { decision: 'deny', layer: 'parse', reason: t.raw.slice(1) };
   const c = canonicalize(t.raw, t.cwd ? { ...env, cwd: canonOrRaw(t.cwd, env) } : env);
   if (!c.ok) return { decision: 'deny', layer: 'parse', reason: `đường dẫn không chuẩn hoá được (${c.reason}): ${t.raw}`, path: t.raw };
+  if (readsPlugin(c.key, t.access, cfg)) return { decision: 'allow', paths: [c.path] };
   const hit = matchSensitive(c.key, cfg.sensitive);
   if (hit) return { decision: 'deny', layer: 'sensitive', reason: `${c.path} thuộc danh sách nhạy cảm (${hit.label})`, path: c.path };
   if (t.access === 'search' || (t.access === 'list' && cfg.readScope === 'unrestricted')) {
@@ -128,6 +139,7 @@ function shellTargets(tool: string, input: unknown, cfg: ChainConfig): Target[] 
 
 /** Bước 0–3. `env.cwd`: cwd của lần gọi tool. */
 export function evaluateStatic(cfg: ChainConfig, tool: string, input: unknown, env: PathEnv): Verdict {
+  if (tool === 'Skill' && cfg.skills) return { decision: 'allow', paths: [] };
   if (!PROFILE_TOOLS[cfg.profile].includes(tool)) {
     return { decision: 'deny', layer: 'profile', reason: `tool ${tool} không thuộc profile ${cfg.profile}` };
   }

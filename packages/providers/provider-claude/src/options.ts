@@ -1,11 +1,16 @@
 // AgentRunInput → Options của Claude Agent SDK. Adapter là nơi DUY NHẤT biết option SDK (02 §5).
 // Ghi chú SDK từ PoC (README §2), đối chiếu 0.3.337: xem docs/spikes/S9-provider-registry.md.
+import fs from 'node:fs';
+import path from 'node:path';
 import type { HookCallbackMatcher, HookJSONOutput, Options, PreToolUseHookInput } from '@anthropic-ai/claude-agent-sdk';
 import { pickAgentEnv, redactSecrets, type AgentRunInput } from '@aidev/contracts';
 import { CLAUDE_AUTH_ENV, claudeToolSet } from './manifest.ts';
 
 /** Tool nội bộ mà Claude Code thêm khi có `outputFormat` (thấy trong `system/init.tools`). */
 export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
+
+/** Tool gọi skill; chỉ có trong ngữ cảnh khi bước bật `skills` (02 §7.1). */
+export const SKILL_TOOL = 'Skill';
 
 /** Số lần CLI tự thử lại structured output (02 §5, ADR-003). */
 export const MAX_STRUCTURED_OUTPUT_RETRIES = 2;
@@ -22,6 +27,42 @@ export interface ClaudeOptionsContext {
   pathToClaudeCodeExecutable?: string;
 }
 
+/**
+ * Lớp 2 chống shell nhúng và hook ngoài (02 §7.3, ADR-004 §3): luôn truyền. KHÔNG thêm `allowManagedPermissionRulesOnly` (mất
+ * `allowedTools` của engine, S4). Máy có managed settings của IT có thể bỏ lớp này; lớp làm sạch snapshot vẫn giữ.
+ */
+const LOCKDOWN = { disableSkillShellExecution: true, allowManagedHooksOnly: true } as const;
+
+/** Tên plugin trong manifest của snapshot (engine ghi): tiền tố của mọi lệnh / skill. Không đọc được → ném, lượt không chạy. */
+export function pluginName(dir: string): string {
+  const { name } = JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), 'utf8')) as { name?: unknown };
+  if (typeof name !== 'string' || name === '') throw new Error('plugin.json của snapshot không có name');
+  return name;
+}
+
+/**
+ * Skill mà lượt được dùng, theo tên mà tool `Skill` nhận: `<plugin>:<thư mục>`, ký tự ngoài `[a-zA-Z0-9_-]` thành `-` (Claude
+ * Code 2.1.337). null = `skills: off` hoặc không có plugin → không có tool `Skill`.
+ */
+export interface SkillFilter {
+  /** Giá trị option `skills` của SDK. */
+  option: 'all' | string[];
+  allows(input: unknown): boolean;
+}
+export function skillFilter(input: Pick<AgentRunInput, 'plugin' | 'skills'>): SkillFilter | null {
+  const { plugin, skills } = input;
+  if (!plugin || skills === undefined || skills === 'off' || skills.length === 0) return null;
+  const prefix = `${pluginName(plugin.path)}:`;
+  const names = typeof skills === 'string' ? null : skills.map((s) => prefix + s.replace(/[^a-zA-Z0-9_-]/g, '-'));
+  return {
+    option: names ?? 'all',
+    allows(raw) {
+      const name = (raw as { skill?: unknown } | null)?.skill;
+      return typeof name === 'string' && (names ? names.includes(name) : name.startsWith(prefix));
+    },
+  };
+}
+
 /** Timeout mặc định của hook (giây) khi engine không truyền `toolGuardTimeoutSec` (không có guard script). */
 const HOOK_TIMEOUT_SEC = 15;
 
@@ -29,9 +70,9 @@ const HOOK_TIMEOUT_SEC = 15;
  * Hook PreToolUse (02 §7.3, ADR-002): kiểm profile, rồi `input.toolGuard` của engine nếu có. Fail-closed
  * (`onFailure: 'block'`). Không bao giờ trả `allow`: qua hết → `{}` để Claude Code áp tiếp rule deny.
  */
-export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext): HookCallbackMatcher {
+export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext, skills: SkillFilter | null = skillFilter(input)): HookCallbackMatcher {
   // `outputFormat` của SDK chạy qua tool nội bộ `StructuredOutput` — chặn nó là mất structured output (S9, đo thật).
-  const allowed = new Set([...claudeToolSet(input.profile).tools, ...(input.outputSchema ? [STRUCTURED_OUTPUT_TOOL] : [])]);
+  const allowed = new Set([...claudeToolSet(input.profile).tools, ...(skills ? [SKILL_TOOL] : []), ...(input.outputSchema ? [STRUCTURED_OUTPUT_TOOL] : [])]);
   const deny = (h: PreToolUseHookInput, id: string, rule: string, reason: string, guard?: string): HookJSONOutput => {
     const r = redactSecrets(reason);
     ctx.onBlocked({ id, name: h.tool_name, rule, reason: r, input: h.tool_input, ...(guard ? { guard } : {}) });
@@ -41,6 +82,10 @@ export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext):
     const h = raw as PreToolUseHookInput;
     const id = h.tool_use_id || toolUseId || '';
     if (!allowed.has(h.tool_name)) return deny(h, id, 'profile', `tool ${h.tool_name} không thuộc profile ${input.profile}`);
+    if (h.tool_name === SKILL_TOOL && !skills?.allows(h.tool_input)) {
+      const names = typeof skills?.option === 'object' ? skills.option.join(', ') : 'mọi skill của repo';
+      return deny(h, id, 'skills', `skill này không được bật ở bước; được dùng (tên đầy đủ): ${names}`);
+    }
     if (input.toolGuard) {
       const d = await input.toolGuard({ tool: h.tool_name, input: h.tool_input });
       if (d.decision === 'deny') return deny(h, id, d.rule, d.reason, d.guard);
@@ -52,6 +97,14 @@ export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext):
 
 export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsContext): Options {
   const { tools, disallowedTools } = claudeToolSet(input.profile);
+  const skills = skillFilter(input);
+  const settings = {
+    // 02 §7.3 bước 2 lớp 1 (T-06-28, ADR-002 lớp b): rule deny sinh từ danh sách nhạy cảm, qua `settings` (lớp flag) —
+    // KHÔNG qua `managedSettings` (bị bỏ khi máy có managed settings của IT). Với tool file, Claude Code áp trước hook.
+    ...(input.denyRules?.length ? { permissions: { deny: [...input.denyRules] } } : {}),
+    // Chỉ skill của repo; skill đi kèm Claude Code không thuộc bước.
+    ...(skills ? { disableBundledSkills: true } : {}),
+  };
   return {
     cwd: input.cwd,
     abortController: ctx.abortController,
@@ -61,17 +114,20 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     // Không người trông: không bao giờ hỏi; ngoài allowedTools là bị từ chối. Không dùng bypassPermissions.
     permissionMode: 'dontAsk',
     permissionPrompts: 'none',
-    tools,
+    // `Skill` có trong ngữ cảnh nhưng không nằm trong `allowedTools` ở đây: option `skills` của SDK tự thêm `Skill` / `Skill(<tên>)`.
+    tools: skills ? [...tools, SKILL_TOOL] : tools,
     allowedTools: tools,
-    disallowedTools,
+    disallowedTools: skills ? disallowedTools.filter((t) => t !== SKILL_TOOL) : disallowedTools,
+    ...(skills ? { skills: skills.option } : {}),
     mcpServers: {},
     strictMcpConfig: true,
     // 02 §7.3: engine sở hữu hook; không nạp settings/hook của repo hay của user. Slash command / CLAUDE.md: S4.
     settingSources: [],
-    // 02 §7.3 bước 2 lớp 1 (T-06-28, ADR-002 lớp b): rule deny sinh từ danh sách nhạy cảm, qua `settings` (lớp flag) —
-    // KHÔNG qua `managedSettings` (bị bỏ khi máy có managed settings của IT). Với tool file, Claude Code áp trước hook.
-    ...(input.denyRules?.length ? { settings: { permissions: { deny: [...input.denyRules] } } } : {}),
-    hooks: { PreToolUse: [preToolUseHook(input, ctx)] },
+    // Plugin snapshot đã làm sạch (F06 R2b): chỉ `commands/` và `skills/`, không đọc `.mcp.json`.
+    ...(input.plugin ? { plugins: [{ type: 'local' as const, path: input.plugin.path, skipMcpDiscovery: true }] } : {}),
+    managedSettings: { ...LOCKDOWN },
+    ...(Object.keys(settings).length ? { settings } : {}),
+    hooks: { PreToolUse: [preToolUseHook(input, ctx, skills)] },
     // F06 R13: preset + append cố định; phần động (cwd, git status, ngày) chuyển xuống message đầu để giữ cache.
     systemPrompt: {
       type: 'preset',

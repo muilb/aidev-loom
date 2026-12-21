@@ -58,6 +58,10 @@ with:
 
     File không phải `.md` (script đi kèm skill) chép nguyên; chúng chỉ chạy được qua Bash/PowerShell, tức đi qua hook.
   - Prompt bắt đầu bằng `/<lệnh>`: lệnh phải có trong snapshot (kiểm lúc validate, không có → `validation_failed`); engine viết lại thành `/<plugin>:<lệnh>`; transcript ghi cả hai dạng.
+    - Lệnh phải đứng đầu message nên khối feedback, yêu cầu sửa, ghi chú resume (R1) đứng **sau** lệnh, thành phần cuối của tham số.
+    - Chỉ prompt do workflow viết là lệnh; chữ người dùng gõ (`{{ session.request }}` ở đầu prompt, tin nhắn chat) không được viết lại.
+  - Mỗi lượt mở snapshot theo hash trong session và băm lại; mất hoặc khác nội dung → bước cần plugin fail, không đọc `.claude/` của working tree. Provider có `slashCommands: false` mà bước dùng lệnh / `skills` → `agent_model_unavailable`.
+  - Lượt có plugin được **đọc** (không ghi) đúng `<AIDEV_HOME>/plugins/<hash>/plugin`; tên nhạy cảm (`.env`, `*.pem`…) bị bỏ lúc tạo snapshot và vẫn bị chặn khi đọc (02 §7.3).
   - Plugin/skill ở tầng managed của máy vẫn được SDK nạp (do IT quản, chấp nhận); danh sách lấy từ message `init` được ghi vào transcript. `skills: off` thì không có tool `Skill` nên không skill nào chạy được. Codex tự nạp `AGENTS.md` và `.agents/skills` của worktree, engine không kiểm soát (ghi rõ ở Settings › Agent).
 - R3. Env của process agent: allowlist (02 §5). Không có `GH_TOKEN`, `OPENAI_API_KEY`… dù có trong env của app.
 - R4. Usage theo quy tắc 02 §5 (ADR-009):

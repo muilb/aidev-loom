@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type GitClient, commitOf, readTreeFiles } from '@aidev/adapter-git';
 import { ApiFailure, type Workflow, agentSteps, apiError } from '@aidev/contracts';
-import type { SnapshotSlot } from '@aidev/kernel';
+import { type SessionPlugin, type SnapshotSlot, sensitiveName } from '@aidev/kernel';
 import {
   type PluginChange, type PluginEntry, type PluginSnapshot, type TeamProjectRef, configRef, createPluginSnapshot, pluginHash,
 } from '@aidev/service-config';
@@ -34,7 +34,7 @@ const badSegment = (s: string): boolean =>
   // eslint-disable-next-line no-control-regex -- chặn ký tự điều khiển trong tên file
   s === '' || /[\u0000-\u001f<>:"|?*\\\ufffd]|[. ]$|~\d/.test(s) || DEVICE.test(s);
 
-/** Bỏ mục có tên không an toàn và mục trùng với mục trước khi không phân biệt hoa thường (cả thư mục), ghi vào `changes`. */
+/** Bỏ mục có tên không an toàn, tên nhạy cảm (`.env`, `*.pem`…: agent được đọc và Grep trong thư mục plugin) và mục trùng với mục trước khi không phân biệt hoa thường (cả thư mục), ghi vào `changes`. */
 function safeEntries(entries: readonly PluginEntry[], changes: PluginChange[]): PluginEntry[] {
   const seen = new Map<string, string>();
   return entries.filter(({ path: p }) => {
@@ -43,7 +43,7 @@ function safeEntries(entries: readonly PluginEntry[], changes: PluginChange[]): 
     const own = seg.map((_, i) => seg.slice(0, i + 1).join('/') + (i < seg.length - 1 ? '/' : ''));
     const key = (s: string) => s.replace(/\/$/, '').toLowerCase();
     const clash = own.some((s) => seen.has(key(s)) && (seen.get(key(s)) !== s || !s.endsWith('/')));
-    const detail = seg.some(badSegment) ? 'tên không an toàn' : clash ? 'trùng tên khi không phân biệt hoa thường' : null;
+    const detail = seg.some(badSegment) ? 'tên không an toàn' : seg.some((s) => sensitiveName(s) !== null) ? 'tên nhạy cảm' : clash ? 'trùng tên khi không phân biệt hoa thường' : null;
     if (detail === null) for (const s of own) seen.set(key(s), s);
     else changes.push({ file: p, line: 0, kind: 'file_dropped', detail });
     return detail === null;
@@ -130,6 +130,33 @@ export function createPluginStore(home: string): PluginStore {
   // Lần lượt trong engine: hai session cùng nội dung không xoá / ghi chồng thư mục của nhau.
   let last: Promise<unknown> = Promise.resolve();
   return { open, put: (s) => (last = last.then(() => write(s), () => write(s))) as Promise<PluginDir> };
+}
+
+/**
+ * Lệnh và skill gọi được, đặt tên như Claude Code (2.1.337): `commands/a/b.md` → `a:b`; thư mục trong `commands/` có `SKILL.md`
+ * là một lệnh mang tên thư mục; skill là thư mục con trực tiếp của `skills/` có `SKILL.md`.
+ */
+export function pluginEntries(files: readonly string[]): Pick<SessionPlugin, 'commands' | 'skills'> {
+  const isSkill = (f: string): boolean => /\/skill\.md$/i.test(f);
+  const cmds = files.filter((f) => f.startsWith('commands/') && f.endsWith('.md')).map((f) => f.slice('commands'.length));
+  const skillDirs = new Set(cmds.filter(isSkill).map((f) => path.posix.dirname(f)));
+  const names = cmds.flatMap((f) => {
+    const dir = path.posix.dirname(f);
+    if (skillDirs.has(dir)) return isSkill(f) && dir !== '/' ? [dir] : [];
+    return [...skillDirs].some((d) => f.startsWith(`${d}/`)) ? [] : [f.slice(0, -'.md'.length)];
+  });
+  const skills = files.flatMap((f) => /^skills\/([^/]+)\/skill\.md$/i.exec(f)?.[1] ?? []);
+  return { commands: names.map((n) => n.slice(1).replaceAll('/', ':')).sort(), skills: skills.sort() };
+}
+
+/** Port `KernelRuntime.openPlugin` (T-06-27): mở đúng thư mục theo `hash` trong khe của session, băm lại trước khi trả. */
+export function sessionPluginOpener(store: Pick<PluginStore, 'open'>): (slot: unknown) => Promise<SessionPlugin | null> {
+  return async (slot) => {
+    const hash = (slot as { hash?: unknown } | null)?.hash;
+    const dir = typeof hash === 'string' ? await store.open(hash) : null;
+    if (!dir) return null;
+    return { ...dir, name: PLUGIN_NAME, ...pluginEntries(await filesUnder(dir.path)) };
+  };
 }
 
 export interface PluginSlotDeps {

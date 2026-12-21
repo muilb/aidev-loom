@@ -78,7 +78,7 @@ export interface EngineRuntimeOptions {
   /** `ctx.git` của session có worktree (T-10-09, `sessionGitPort`), engine.ts dựng cùng `worktrees`. */
   sessionGit?: SessionGitPort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
-  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways' | 'guardTrust'> | undefined;
+  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'openPlugin' | 'stepGateways' | 'guardTrust'> | undefined;
   /** Cấu hình agent của project (T-12-20, `projectAgentConfig`); vắng → resolve theo cài đặt app. */
   projectAgents?: ProjectAgentConfig | undefined;
   onError: (err: unknown) => void;
@@ -151,6 +151,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     ...(o.sessionConfig?.snapshotSources ? { snapshotSources: o.sessionConfig.snapshotSources } : {}),
     ...withBuiltInPrompts(o.sessionConfig?.snapshotSources, o.workflows),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
+    ...(o.sessionConfig?.openPlugin ? { openPlugin: o.sessionConfig.openPlugin } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
     settings: {
       maxParallel: () => settings.get().limits.maxParallel,
