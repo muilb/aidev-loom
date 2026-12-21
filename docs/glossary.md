@@ -149,6 +149,19 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
 
+Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Large repo (tab) | Repo lớn | 大規模リポジトリ | tab `large-repo` |
+| sparse (checkout) | sparse | スパース | danh sách thư mục cone mode (コーンモード) |
+| shared cache | cache dùng chung | 共有キャッシュ | F08 R1b |
+| clean up worktrees | Dọn worktree | ワークツリーを整理 | gỡ worktree của session đã kết thúc quá N ngày |
+| clean up remote branches | Dọn branch trên remote | リモートブランチを整理 | chỉ `aidev/<user>/*` của dev |
+| remove (worktree) / delete (branch) | Gỡ / Xoá | 削除 | |
+| PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
+| not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
+
 ## 4. Thao tác
 
 | EN | VI | JA |
