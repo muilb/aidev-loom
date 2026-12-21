@@ -132,6 +132,10 @@ export const SessionDetailSchema = z.strictObject({
    */
   pauseReason: PauseReasonSchema.nullable().optional(),
   git: SessionGitViewSchema.nullable().optional(),
+  /** `session.pause` đã nhận, chờ hết bước đang chạy (F03 R1): chỉ `true` khi `running`. Vắng = chưa biết. */
+  pausePending: z.boolean().optional(),
+  /** Approval `pending` mà session đang chờ (F03 R3), đọc bằng `approval.get`; null = không có. Vắng = chưa biết. */
+  pendingApprovalId: IdSchema.nullable().optional(),
 });
 export type SessionDetail = z.infer<typeof SessionDetailSchema>;
 

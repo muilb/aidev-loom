@@ -158,4 +158,12 @@ describe('T-03-05 contracts màn session Phase 2 (F03 §6)', () => {
     expect(SessionGitViewSchema.safeParse({ ...git, baseStatus: { aheadBy: 3, conflicts: [...conflicts, 'x.ts'], moreConflicts: 0 } }).success).toBe(false);
     expect(SessionGitViewSchema.safeParse({ ...git, branch: 'feature/x' }).success).toBe(false);
   });
+
+  it('F03 R1, R3: pausePending / pendingApprovalId tuỳ chọn (vắng = chưa biết); null = không có việc chờ; sai kiểu bị từ chối', () => {
+    const ok = (o: object) => SessionDetailSchema.safeParse({ ...detail(), ...o }).success;
+    expect(ok({ pausePending: true, pendingApprovalId: null })).toBe(true);
+    expect(ok({ pausePending: false, pendingApprovalId: SID })).toBe(true);
+    expect(ok({ pausePending: null })).toBe(false);
+    expect(ok({ pendingApprovalId: 'abc' })).toBe(false);
+  });
 });
