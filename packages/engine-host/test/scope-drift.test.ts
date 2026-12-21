@@ -32,7 +32,11 @@ function repo(): string {
   git(upstream, 'add', '-A');
   git(upstream, 'commit', '-q', '-m', 'một');
   git(root, 'clone', '-q', '-c', 'core.autocrlf=false', upstream, 'work');
-  return path.join(root, 'work');
+  const work = path.join(root, 'work');
+  // Máy CI không có danh tính git toàn cục: thiếu thì `session.create` từ chối (`namespace_missing`).
+  git(work, 'config', 'user.name', 'T');
+  git(work, 'config', 'user.email', 't@example.invalid');
+  return work;
 }
 
 interface Opts {
