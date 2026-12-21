@@ -78,7 +78,6 @@ export function SessionHeader({ session, extra, onOpenInNewWindow }: SessionHead
     (s: SessionDetail) => qc.setQueryData<SessionDetail>(sessionKey(s.id), (cur) => (cur && cur.updatedAt > s.updatedAt ? cur : s)),
     [qc],
   );
-  const { t: tw } = useTranslation('f02');
   const chat = session.workflow.id === CHAT_WORKFLOW_ID;
   const actions = headerActions(session);
   return (
@@ -86,8 +85,7 @@ export function SessionHeader({ session, extra, onOpenInNewWindow }: SessionHead
       <div className="sh-line">
         <TitleEditor session={session} onSaved={onChanged} />
         <span className="sh-meta">
-          {session.workflow.title}
-          {!chat && ` (${tw(`source.${session.workflow.source}`)})`}
+          {chat ? session.workflow.title : t('header.workflowSource', { title: session.workflow.title, source: t(`f02:source.${session.workflow.source}`) })}
         </span>
         {session.projectId !== null && <ProjectName projectId={session.projectId} />}
         {!chat && <IsolationLabel level={session.isolationLevel} />}
@@ -106,11 +104,14 @@ export function SessionHeader({ session, extra, onOpenInNewWindow }: SessionHead
         <StateChip session={session} />
         <Elapsed session={session} />
         {!chat && <BudgetMeters session={session} />}
-        <span className="sh-spacer" />
-        {actions.includes('pause') && <PauseButton session={session} onChanged={onChanged} />}
-        {actions.includes('resume') && <ResumeButton session={session} onChanged={onChanged} />}
-        {actions.includes('rerun') && <RerunButton session={session} />}
-        {actions.includes('stop') && <StopButton session={session} onChanged={onChanged} />}
+        {actions.length > 0 && (
+          <div className="sh-actions">
+            {actions.includes('pause') && <PauseButton session={session} onChanged={onChanged} />}
+            {actions.includes('resume') && <ResumeButton session={session} onChanged={onChanged} />}
+            {actions.includes('rerun') && <RerunButton session={session} />}
+            {actions.includes('stop') && <StopButton session={session} onChanged={onChanged} />}
+          </div>
+        )}
       </div>
     </header>
   );

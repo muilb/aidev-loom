@@ -68,7 +68,7 @@ export function BudgetMeters({ session: { budget, usage } }: { session: SessionD
       <Meter label={t('header.minutes')} used={usage.minutes} cap={budget.minutes} />
       {budget.decisions !== undefined && usage.decision !== undefined && (
         <span className="sh-meter-text" title={t('header.jevHint')}>
-          Jev {usage.decision.calls}/{budget.decisions.calls}
+          {t('header.jev', { used: usage.decision.calls, max: budget.decisions.calls })}
         </span>
       )}
     </>

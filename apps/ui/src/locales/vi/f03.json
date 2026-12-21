@@ -64,11 +64,13 @@
     "resumeBusy": "Đang tiếp tục…",
     "rerun": "Chạy lại",
     "openWindow": "Mở trong cửa sổ mới",
+    "workflowSource": "{{title}} ({{source}})",
     "request": "Yêu cầu",
     "tokens": "Token",
     "minutes": "Phút",
     "usedOfCap": "{{used}} / {{cap}}",
     "usedNoCap": "{{used}} (không có trần)",
+    "jev": "Jev {{used}}/{{max}}",
     "jevHint": "Số lần gọi Jev so với trần",
     "actionFailed": "Không thực hiện được ({{code}}).",
     "stopConfirm": {

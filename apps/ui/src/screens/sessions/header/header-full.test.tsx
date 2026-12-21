@@ -39,6 +39,8 @@ function setup(initial: SessionDetail, opts: { lng?: Language; onOpen?: (id: str
   return { ...r, push, sent: (name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input) };
 }
 
+/** Chờ mọi lời gọi engine giả đang dở (microtask) và lần vẽ sau đó. */
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 20)));
 const btn = (name: string) => screen.queryByRole('button', { name });
 
 describe('Nút theo trạng thái (F03 R1)', () => {
@@ -68,7 +70,8 @@ describe('Nút theo trạng thái (F03 R1)', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Tạm dừng' }));
     push({ state: 'paused' });
     await screen.findByRole('button', { name: 'Tiếp tục' });
-    await act(async () => answer());
+    answer();
+    await settle();
     expect(btn('Tiếp tục')).not.toBeNull();
     expect(btn('Tạm dừng')).toBeNull();
   });
@@ -191,7 +194,9 @@ describe('Chạy lại (F03 R1, F02 T-02-11)', () => {
     renderWithEngine(<Connected id={DONE.id} />, { engine });
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Chạy lại' }));
     await screen.findByRole('dialog');
-    await waitFor(() => expect(engine.calls.some((c) => c.name === 'workflow.list')).toBe(true));
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'workflow.preview')).toBe(true));
+    await settle();
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Project' }).value).toBe('');
     expect(engine.calls.filter((c) => c.name === 'workflow.list').map((c) => c.input)).toEqual([{}]);
   });
 

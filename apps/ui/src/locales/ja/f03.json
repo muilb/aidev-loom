@@ -64,11 +64,13 @@
     "resumeBusy": "再開中…",
     "rerun": "再実行",
     "openWindow": "新しいウィンドウで開く",
+    "workflowSource": "{{title}}（{{source}}）",
     "request": "依頼内容",
     "tokens": "トークン",
     "minutes": "分",
     "usedOfCap": "{{used}} / {{cap}}",
     "usedNoCap": "{{used}}（上限なし）",
+    "jev": "Jev {{used}}/{{max}}",
     "jevHint": "Jev の呼び出し回数と上限",
     "actionFailed": "実行できませんでした（{{code}}）。",
     "stopConfirm": {

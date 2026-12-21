@@ -56,6 +56,15 @@
   flex: 1;
 }
 
+/* Nút điều khiển xuống dòng cùng nhau, luôn sát mép phải. */
+.sh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
 .sh-chip {
   display: inline-flex;
   align-items: baseline;
