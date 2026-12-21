@@ -3,8 +3,10 @@
 //
 //   <NewSessionDialogProvider onCreated={(s) => openSession(s.id)}> … </NewSessionDialogProvider>
 //   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat', request: 'điền sẵn' });
-import type { SessionDetail } from '@aidev/contracts';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+//   "Chạy lại" (F01 R8, F03 R1): open({ projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params });
+import type { Params, SessionDetail } from '@aidev/contracts';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Draft } from './draft.ts';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
 
 export interface OpenNewSessionOptions {
@@ -14,7 +16,11 @@ export interface OpenNewSessionOptions {
   workflowId?: string;
   /** Điền sẵn ô yêu cầu (F04 R7: chuyển tin chat thành session). */
   request?: string;
+  /** Điền sẵn form tham số của `workflowId` ("Chạy lại"); tham số workflow không còn khai báo thì bỏ. */
+  params?: Params;
 }
+
+const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined;
 
 export interface NewSessionDialogApi {
   open(opts?: OpenNewSessionOptions): void;
@@ -34,8 +40,24 @@ export interface NewSessionDialogProviderProps {
 }
 
 export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity, onOpenTrust }: NewSessionDialogProviderProps) {
-  const [state, setState] = useState<{ open: boolean; opts: OpenNewSessionOptions; n: number }>({ open: false, opts: {}, n: 0 });
-  const open = useCallback((opts: OpenNewSessionOptions = {}) => setState((s) => ({ open: true, opts, n: s.n + 1 })), []);
+  const [state, setState] = useState<{ open: boolean; opts: OpenNewSessionOptions; n: number; draft: Draft }>(() => ({ open: false, opts: {}, n: 0, draft: new Map() }));
+  // Form người dùng bỏ dở để mở màn hộp thoại chỉ tới; lần mở thường kế tiếp (không điền sẵn) dựng lại từ đây.
+  const parked = useRef<{ opts: OpenNewSessionOptions; draft: Draft } | null>(null);
+  const open = useCallback((opts: OpenNewSessionOptions = {}) => {
+    const back = isPrefilled(opts) ? null : parked.current;
+    if (back === null) {
+      // Ctrl+N khi hộp thoại đang mở: không mở lại (sẽ mất nội dung đang gõ).
+      setState((s) => (s.open && !isPrefilled(opts) ? s : { open: true, opts, n: s.n + 1, draft: new Map() }));
+      return;
+    }
+    parked.current = null;
+    // Mở cho project khác với lần trước (nút + của thư mục, đổi project đang chọn) → theo project đó, giữ nội dung.
+    if (opts.projectId !== back.opts.projectId) back.draft.delete('project');
+    setState((s) => ({ open: true, opts: { ...back.opts, ...opts }, n: s.n + 1, draft: back.draft }));
+  }, []);
+  const park = () => {
+    parked.current = { opts: state.opts, draft: state.draft };
+  };
   const close = useCallback(() => setState((s) => ({ ...s, open: false })), []);
   const api = useMemo(() => ({ open, close, isOpen: state.open }), [open, close, state.open]);
   return (
@@ -46,12 +68,14 @@ export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity, 
         key={state.n}
         open={state.open}
         onOpenChange={(o) => (o ? undefined : close())}
+        draft={state.draft}
         {...(state.opts.projectId === undefined ? {} : { projectId: state.opts.projectId })}
         {...(state.opts.workflowId === undefined ? {} : { workflowId: state.opts.workflowId })}
         {...(state.opts.request === undefined ? {} : { request: state.opts.request })}
+        {...(state.opts.params === undefined ? {} : { params: state.opts.params })}
         {...(onCreated ? { onCreated } : {})}
-        {...(onOpenSecurity ? { onOpenSecurity } : {})}
-        {...(onOpenTrust ? { onOpenTrust } : {})}
+        {...(onOpenSecurity ? { onOpenSecurity: () => (park(), onOpenSecurity()) } : {})}
+        {...(onOpenTrust ? { onOpenTrust: (id: string) => (park(), onOpenTrust(id)) } : {})}
       />
     </Ctx.Provider>
   );

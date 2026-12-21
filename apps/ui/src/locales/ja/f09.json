@@ -73,6 +73,13 @@
     "override": "オーバーライド済み",
     "comment": "コメント: {{comment}}"
   },
+  "decision": {
+    "pick": "選択肢",
+    "probability": "Jev: {{p}}",
+    "hint": "横の数値は Jev が示した確率で、参考情報です。",
+    "sent": "選択を送信しました。",
+    "chosen": "選択済み: {{label}}"
+  },
   "input": {
     "submit": "送信",
     "pick": "— 選択 —",

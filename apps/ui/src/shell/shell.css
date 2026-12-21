@@ -12,6 +12,8 @@
   min-height: 480px;
   overflow: hidden;
   position: relative;
+  /* z-index trong khung (sidebar dạng lớp phủ) không vượt ra ngoài: hộp thoại và menu gắn ở <body> luôn nằm trên. */
+  isolation: isolate;
 }
 
 /* Cửa sổ phụ (R12): chỉ khung chính + thanh trạng thái. */

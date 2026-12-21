@@ -10,6 +10,7 @@ import { initialShellState, shellReducer } from './layout-state.ts';
 import { ScreenHost } from './Shell.tsx';
 import { StatusBar } from './status/StatusBar.tsx';
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
+import { useOpenOldest } from './useOpenOldest.ts';
 import { useShellApi } from './useShellApi.ts';
 import { navigateTarget, windowNavBridge } from './window-bridge.ts';
 import './shell.css';
@@ -31,8 +32,8 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
       ...base,
       sidebarShown: false,
       // Chỉ màn Sessions sống ở đây; màn khác (phím tắt, liên kết) mở ở cửa sổ chính qua bridge, không có bridge thì bỏ qua.
-      navigate: (screen, objectId) => {
-        if (screen === 'sessions') base.navigate(screen, objectId);
+      navigate: (screen, objectId, target) => {
+        if (screen === 'sessions') base.navigate(screen, objectId, target);
         else windowNavBridge()?.focusMain(navigateTarget(screen, objectId));
       },
       toggleSidebar: () => {},
@@ -41,6 +42,7 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
   );
   const rootRef = useRef<HTMLDivElement>(null);
   useGlobalShortcuts(rootRef, api);
+  useOpenOldest(api);
 
   return (
     <ShellContext.Provider value={api}>

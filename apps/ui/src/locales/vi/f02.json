@@ -9,14 +9,16 @@
   "request": {
     "label": "Yêu cầu",
     "hint": "Ctrl+Enter để bắt đầu · ↑ ở đầu ô để gọi lại yêu cầu gần đây",
-    "hintChat": "Enter để gửi, Shift+Enter xuống dòng · ↑ ở đầu ô để gọi lại yêu cầu gần đây"
+    "hintChat": "Enter để gửi, Shift+Enter xuống dòng · ↑ ở đầu ô để gọi lại yêu cầu gần đây",
+    "hintFile": "@ để chèn đường dẫn file"
   },
   "workflow": {
     "label": "Workflow",
     "filter": "Lọc workflow",
     "empty": "Không có workflow khớp.",
     "steps": "{{count}} bước",
-    "overridden": "ghi đè"
+    "overridden": "ghi đè",
+    "missing": "Không tìm thấy workflow {{id}}. Hãy chọn workflow khác."
   },
   "source": {
     "built-in": "built-in",
