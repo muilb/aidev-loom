@@ -1,5 +1,5 @@
 // Budget của session trong Xem trước (F02 R6b, T-02-10): ô token / phút, mặc định = budget của workflow, chỉ được
-// thấp hơn hoặc bằng trần (`budgetCap` của `workflow.preview` = min(workflow, project, app), 02 §14.2).
+// thấp hơn hoặc bằng trần app đang đặt trong Settings (`budgetCap` của `workflow.preview`, F12 R9, 02 §14.2).
 import type { BudgetInput, WorkflowPreview } from '@aidev/contracts';
 import { useState } from 'react';
 
