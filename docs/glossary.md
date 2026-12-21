@@ -187,6 +187,10 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | Theme: light / dark / system | Giao diện: Sáng / Tối / Theo hệ thống | テーマ: ライト / ダーク / システム設定に従う |
 | Show labels under icons | Hiện nhãn dưới icon | アイコンの下にラベルを表示 |
 | On window close: minimize to tray / quit app | Khi đóng cửa sổ: thu xuống khay / thoát app | ウィンドウを閉じたとき: 通知領域に格納 / アプリを終了 |
+| Cap (trần budget) | Trần | 上限 |
+| Session tree (fanout: cha + mọi con) | Cây session | セッションツリー |
+| Rate limited (429) | Bị giới hạn tốc độ | レート制限 |
+| Token types: uncached input / cache write / cache read / output | Input không cache / Ghi cache / Đọc cache / Output | 入力（キャッシュ外） / キャッシュ書き込み / キャッシュ読み取り / 出力 |
 | logged in / not logged in | đã đăng nhập / chưa đăng nhập | ログイン済み / 未ログイン |
 
 Tên ngôn ngữ luôn hiển thị bằng chính ngôn ngữ đó ở mọi giao diện (người không đọc được ngôn ngữ hiện tại vẫn tìm

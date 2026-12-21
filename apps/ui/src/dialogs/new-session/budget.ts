@@ -1,5 +1,5 @@
 // Budget của session trong Xem trước (F02 R6b, T-02-10): ô token / phút, mặc định = budget của workflow, chỉ được
-// thấp hơn hoặc bằng trần (`budgetCap` của `workflow.preview` = min(workflow, project, app), 02 §14.2).
+// thấp hơn hoặc bằng trần app đang đặt trong Settings (`budgetCap` của `workflow.preview`, F12 R9, 02 §14.2).
 import type { BudgetInput, WorkflowPreview } from '@aidev/contracts';
 import { useState } from 'react';
 
@@ -13,7 +13,8 @@ export type BudgetError = 'invalid' | 'over';
 export interface BudgetCheck {
   /** Phần gửi trong `session.create`; `undefined` khi mọi trường giữ mặc định. */
   value: BudgetInput | undefined;
-  errors: Partial<Record<BudgetField, BudgetError>>;
+  /** `turns` không có ô nhập: chỉ `over` khi workflow khai vượt trần. */
+  errors: Partial<Record<BudgetField | 'turns', BudgetError>>;
 }
 
 /** Chữ hiện trong ô: bản nháp nếu đã sửa, không thì mặc định (phút `null` = không giới hạn → ô trống). */
@@ -26,22 +27,27 @@ export function budgetText(draft: BudgetDraft, budget: WorkflowPreview['budget']
 
 /**
  * Kiểm bản nháp: số nguyên dương, không vượt trần. Ô phút để trống khi workflow không giới hạn phút → giữ mặc định;
- * xoá trống một ô có mặc định → lỗi `invalid` (budget không được bỏ trống).
+ * xoá trống một ô có mặc định → lỗi `invalid` (budget không được bỏ trống). Trường chưa sửa cũng so với trần: workflow
+ * khai cao hơn trần đang đặt trong Settings thì `session.create` từ chối (AC-12-07), nên báo ngay khi mở.
  */
 export function checkBudget(draft: BudgetDraft, preview: Pick<WorkflowPreview, 'budget' | 'budgetCap'>): BudgetCheck {
   const value: BudgetInput = {};
   const errors: BudgetCheck['errors'] = {};
+  if (preview.budget.turns > preview.budgetCap.turns) errors.turns = 'over';
   for (const f of BUDGET_FIELDS) {
     const raw = draft[f]?.trim();
-    if (raw === undefined) continue;
     const def = preview.budget[f];
+    const cap = preview.budgetCap[f];
+    if (raw === undefined) {
+      if (cap !== null && def !== null && def > cap) errors[f] = 'over';
+      continue;
+    }
     if (raw === '' && def === null) continue;
     if (!/^\d+$/.test(raw) || Number(raw) <= 0 || !Number.isSafeInteger(Number(raw))) {
       errors[f] = 'invalid';
       continue;
     }
     const n = Number(raw);
-    const cap = preview.budgetCap[f];
     if (cap !== null && n > cap) errors[f] = 'over';
     else if (n !== def) value[f] = n;
   }
