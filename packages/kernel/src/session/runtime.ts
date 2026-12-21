@@ -11,7 +11,7 @@ import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
 import type { ReviewPort } from '../human/port.ts';
 import type { SessionGitPort } from '../runner/git-port.ts';
-import type { StepRegistry } from '../runner/step-type.ts';
+import type { SessionPlugin, StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
 
 export interface WorkflowEntry {
@@ -159,6 +159,11 @@ export interface KernelRuntime {
   snapshotSources?: SnapshotSources;
   /** Khe snapshot do task khác cài (plugin, policy nhóm, memory); chạy theo thứ tự lúc tạo session. */
   snapshotSlots?: readonly SnapshotSlot[];
+  /**
+   * Mở plugin snapshot theo khe `plugin` của session (T-06-27): băm lại nội dung trước khi trả. Không mở được / sai nội dung →
+   * null; bỏ trống → bước cần slash command, skill hay CLAUDE.md của snapshot không chạy.
+   */
+  openPlugin?(slot: unknown): Promise<SessionPlugin | null>;
   /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
   findings?: FindingsPort;
   /**

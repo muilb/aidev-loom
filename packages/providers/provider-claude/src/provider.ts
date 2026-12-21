@@ -15,7 +15,7 @@ import {
 } from '@aidev/contracts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
-import { buildClaudeOptions } from './options.ts';
+import { buildClaudeOptions, pluginName } from './options.ts';
 import { turnControl, untilStopped, type TurnControl } from './turn-control.ts';
 
 /** Phần của `Query` mà provider dùng — chỗ cắm cho fixture replay. */
@@ -200,6 +200,18 @@ async function contextTokensOf(h: ClaudeQueryHandle, ctl: TurnControl): Promise<
   }
 }
 
+/**
+ * Lượt cần plugin mà `init` không liệt kê nó (thư mục hỏng, máy có chính sách tắt `--plugin-dir`) → dừng trước lời gọi model:
+ * chạy tiếp là chạy thiếu lệnh / skill mà không ai biết.
+ */
+function pluginNotLoaded(msg: SDKMessage, input: AgentRunInput): string | null {
+  if (!input.plugin || msg.type !== 'system' || msg.subtype !== 'init') return null;
+  const name = pluginName(input.plugin.path);
+  if (msg.plugins?.some((p) => p.name === name)) return null;
+  const why = (msg.plugin_errors ?? []).map((e) => `${e.plugin}: ${e.message}`).join('; ');
+  return `claude: không nạp được plugin snapshot "${name}"${why ? ` (${why})` : ''}`;
+}
+
 async function* runClaude(
   input: AgentRunInput,
   query: ClaudeQueryFn,
@@ -242,6 +254,11 @@ async function* runClaude(
       const h = query({ prompt: prompt.messages, options });
       handle = h;
       for await (const msg of untilStopped(h, ctl)) {
+        const notLoaded = pluginNotLoaded(msg, input);
+        if (notLoaded) {
+          st.terminal = agentError('internal', notLoaded);
+          break;
+        }
         const events = mapMessage(msg, st);
         yield* blockedQueue.after(events);
         if (!st.terminal) continue;

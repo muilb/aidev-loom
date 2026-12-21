@@ -75,10 +75,10 @@ interface SiblingLevel {
   paths: string[];
 }
 
-/** Mục anh em trên đường `<AIDEV_HOME>` → worktree, theo từng tầng: mọi thứ trong tầng trừ chính bước đi tới worktree. */
-function aidevSiblings(aidevHome: string, worktree: string, host: DenyRuleHost): SiblingLevel[] {
+/** Mục anh em trên đường `<AIDEV_HOME>` → `target`, theo từng tầng: mọi thứ trong tầng trừ bước đi tới một mục của `open`. */
+function aidevSiblings(aidevHome: string, target: string, open: readonly string[], host: DenyRuleHost): SiblingLevel[] {
   if (!host.listDir) return [];
-  const rel = win.relative(aidevHome, worktree).split(/[\\/]+/).filter(Boolean);
+  const rel = win.relative(aidevHome, target).split(/[\\/]+/).filter(Boolean);
   const out: SiblingLevel[] = [];
   let dir = aidevHome;
   for (const [depth, step] of rel.entries()) {
@@ -89,7 +89,7 @@ function aidevSiblings(aidevHome: string, worktree: string, host: DenyRuleHost):
       host.warn?.(`deny rules: không đọc được thư mục ${dir} (${err instanceof Error ? err.message : String(err)}), bỏ qua tầng này`);
       names = [];
     }
-    out.push({ depth, dir, paths: names.filter((n) => n.toLowerCase() !== step.toLowerCase()).map((n) => win.join(dir, n)) });
+    out.push({ depth, dir, paths: names.map((n) => win.join(dir, n)).filter((p) => !open.some((o) => isWithin(o, p))) });
     dir = win.join(dir, step);
   }
   return out;
@@ -112,13 +112,20 @@ function capLevels(levels: SiblingLevel[], host: DenyRuleHost): string[] {
 /**
  * Gốc `<AIDEV_HOME>`: cả cây khi worktree nằm ngoài; khi worktree nằm trong (so mọi cặp dạng như cấu hình / realpath),
  * chỉ các mục anh em trên đường đi, có trần — không bao giờ sinh rule chặn chính worktree.
+ * Có `pluginDir` (T-06-27): rule `Read` chừa thêm thư mục đó, rule `Edit` giữ như không có (plugin chỉ đọc).
  */
-function aidevRules(e: SensitiveEntry, roots: SensitiveRoots, host: DenyRuleHost): string[] {
+function aidevRules(e: SensitiveEntry, roots: SensitiveRoots, host: DenyRuleHost, pluginDir?: string): string[] {
   const homes = unique([roots.aidevHome, realOr(roots.aidevHome, host)]);
   const wts = unique([roots.worktree, realOr(roots.worktree, host)]);
-  const pairs = homes.flatMap((h) => wts.filter((w) => isWithin(w, h) && pathKey(w) !== pathKey(h)).map((w) => [h, w] as const));
-  if (pairs.length === 0) return forms(e, roots, host).flatMap(treeRules);
-  return capLevels(pairs.flatMap(([h, w]) => aidevSiblings(h, w, host)), host).flatMap(treeRules);
+  const except = (open: readonly string[]): string[] => {
+    const pairs = homes.flatMap((h) => open.filter((w) => isWithin(w, h) && pathKey(w) !== pathKey(h)).map((w) => [h, w] as const));
+    if (pairs.length === 0) return forms(e, roots, host).flatMap(treeRules);
+    return capLevels(pairs.flatMap(([h, w]) => aidevSiblings(h, w, open, host)), host).flatMap(treeRules);
+  };
+  const base = except(wts);
+  if (pluginDir === undefined) return base;
+  const read = except([...wts, ...unique([pluginDir, realOr(pluginDir, host)])]);
+  return [...read.filter((r) => r.startsWith('Read(')), ...base.filter((r) => r.startsWith('Edit('))];
 }
 
 /** `~/…` cho mục dưới home: Claude Code tự resolve `~` theo home của nó — thêm cho chắc khi home của hai bên khác dạng. */
@@ -129,10 +136,10 @@ function homeRules(e: SensitiveEntry): string[] {
 }
 
 /** Rule deny cho một lượt agent. Thứ tự ổn định (theo bảng), không trùng. */
-export function buildDenyRules(roots: SensitiveRoots, host: DenyRuleHost): string[] {
+export function buildDenyRules(roots: SensitiveRoots, host: DenyRuleHost, pluginDir?: string): string[] {
   const rules: string[] = [];
   for (const e of SENSITIVE_ENTRIES) {
-    if (e.root === 'aidevHome' && !e.rel) rules.push(...aidevRules(e, roots, host));
+    if (e.root === 'aidevHome' && !e.rel) rules.push(...aidevRules(e, roots, host, pluginDir));
     else rules.push(...forms(e, roots, host).flatMap((rp) => (e.kind === 'tree' ? treeRules(rp) : both(rp))), ...homeRules(e));
   }
   // Luật `!` ngay sau luật nó loại trừ (thứ tự có nghĩa với Claude Code); `Set` giữ lần xuất hiện đầu nên thứ tự còn nguyên.

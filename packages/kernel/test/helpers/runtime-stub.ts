@@ -58,6 +58,7 @@ export interface StubOptions {
   review?: KernelRuntime['review'];
   snapshotSources?: KernelRuntime['snapshotSources'];
   snapshotSlots?: KernelRuntime['snapshotSlots'];
+  openPlugin?: KernelRuntime['openPlugin'];
   projectGate?: KernelRuntime['projectGate'];
   worktrees?: KernelRuntime['worktrees'];
   sessionGit?: KernelRuntime['sessionGit'];
@@ -124,6 +125,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     ...(opts.review ? { review: opts.review } : {}),
     ...(opts.snapshotSources ? { snapshotSources: opts.snapshotSources } : {}),
     ...(opts.snapshotSlots ? { snapshotSlots: opts.snapshotSlots } : {}),
+    ...(opts.openPlugin ? { openPlugin: opts.openPlugin } : {}),
     ...(opts.guardHost ? { guardHost: opts.guardHost } : {}),
     ...(opts.projectGate ? { projectGate: opts.projectGate } : {}),
     ...(opts.worktrees ? { worktrees: opts.worktrees } : {}),

@@ -6,8 +6,8 @@ const KEEP_KEYS = new Set(['name', 'description', 'argument-hint']);
 const SOURCES = ['.claude/commands/', '.claude/skills/'];
 const FORBIDDEN = /(^|\/)(settings[^/]*\.json|\.mcp\.json|hooks\/|agents\/)/i;
 const EOF = '(?![\\s\\S])';
-// Fence mở bằng ```! / ~~~! → cả khối; `!` + n backtick … n backtick (lồng được). Thiếu đóng → tới hết file (fail-closed).
-const SHELL = new RegExp(`(?<=^|\\n)[ \\t]*(\`{3,}|~{3,})!.*(?:(?:\\n[\\s\\S]*?)?\\n[ \\t]*\\1[ \\t]*(?=\\r?\\n|${EOF})|[\\s\\S]*)|!(\`+)[\\s\\S]*?(?:\\2|${EOF})`, 'g');
+// Fence mở bằng ```! / ~~~! → cả khối; `!` + n backtick … n backtick (lồng được). Thiếu đóng → tới hết file (fail-closed). `!$ARGUMENTS`, `!$1`: tham số thay vào có thể mang backtick.
+const SHELL = new RegExp(`(?<=^|\\n)[ \\t]*(\`{3,}|~{3,})!.*(?:(?:\\n[\\s\\S]*?)?\\n[ \\t]*\\1[ \\t]*(?=\\r?\\n|${EOF})|[\\s\\S]*)|!(\`+)[\\s\\S]*?(?:\\2|${EOF})|!(?=\\$(?:ARGUMENTS|\\d))`, 'g');
 export type PluginChangeKind = 'shell_disabled' | 'frontmatter_key_removed' | 'file_dropped';
 /** Một thay đổi của lớp làm sạch, ghi vào manifest (ADR-004 §2); `line` theo file gốc, bắt đầu 1. */
 export interface PluginChange { file: string; line: number; kind: PluginChangeKind; detail?: string }

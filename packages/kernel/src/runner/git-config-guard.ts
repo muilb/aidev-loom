@@ -86,6 +86,7 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     wrap(agents) {
       return {
         noteRateLimited: (agent, waitMs) => agents.noteRateLimited(agent, waitMs),
+        plugin: () => agents.plugin?.() ?? Promise.resolve(null),
         async run(req) {
           if (failed) return stop(null);
           let snapshot: GitConfigSnapshot;

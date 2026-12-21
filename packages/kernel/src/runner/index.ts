@@ -25,7 +25,7 @@ export { createTurnQueue, providerTurns, type TurnQueue, type TurnWaiter } from 
 export type {
   AgentGateway, AgentTurnRequest, AgentTurnResult, ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome,
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
-  StepType, SessionWorkspace, WorkspaceHandle,
+  StepType, SessionWorkspace, WorkspaceHandle, SessionPlugin,
 } from './step-type.ts';
 export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { ensureWorkspace, workspaceHandle } from './workspace.ts';

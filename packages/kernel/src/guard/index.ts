@@ -8,7 +8,7 @@ import type { ProviderToolProfile, ToolGuard, ToolGuardDecision } from '@aidev/c
 import type { KernelRouter } from '../services.ts';
 import { evaluateStatic, type ReadScope } from './chain.ts';
 import { buildDenyRules } from './deny-rules.ts';
-import type { PathEnv } from './paths.ts';
+import { canonicalize, type PathEnv } from './paths.ts';
 import { buildSensitiveSet } from './sensitive.ts';
 import type { ShellInspector } from './shell-port.ts';
 
@@ -16,6 +16,7 @@ export { createSessionGuards, GUARD_GRACE_MS } from './scripts.ts';
 export type {
   GuardCall, GuardInput, GuardScriptHost, GuardSpec, GuardTrust, GuardVerdict, SessionGuards, SessionGuardsOptions, SnapshotGuard,
 } from './scripts.ts';
+export { sensitiveName } from './sensitive.ts';
 export type { ShellDialect, ShellInspection, ShellInspector } from './shell-port.ts';
 
 /** Đăng ký handler command / query của module (README §5). Guard Phase 1 không có handler (nút "Thử guard" là Phase 2). */
@@ -54,6 +55,10 @@ export interface ToolGuardOptions {
   host?: GuardHost;
   /** Bộ kiểm lệnh shell (T-06-25); vắng → Bash / PowerShell bị chặn. */
   shell?: ShellInspector;
+  /** Thư mục plugin của snapshot mà lượt đang dùng (T-06-27): được đọc, không được ghi. */
+  pluginDir?: string | undefined;
+  /** Lượt có tool `Skill`. */
+  skills?: boolean | undefined;
   /** Bước 4: guard script của session, chỉ gọi khi bước 1–3 cho qua; `paths` = đường dẫn đã resolve. Vắng = không có bước 4. */
   scripts?(call: { tool: string; input: unknown }, paths: readonly string[]): Promise<ToolGuardDecision>;
 }
@@ -65,9 +70,11 @@ export function createToolGuard(o: ToolGuardOptions): ToolGuard {
     cwd: o.worktree, home: host.home, realpath: (p) => host.realpath(p), ...(host.computerName ? { computerName: host.computerName } : {}),
   };
   const sensitive = buildSensitiveSet({ home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree }, env);
+  // Chốt đường dẫn thật ngay lúc mở lượt: thư mục bị thay bằng link giữa lượt thì đích mới không được mở theo.
+  const plugin = o.pluginDir === undefined ? null : canonicalize(o.pluginDir, env);
   const cfg = {
     profile: o.profile, worktree: o.worktree, readScope: o.readScope ?? 'worktree', readAllow: o.readAllow ?? [], sensitive,
-    ...(o.shell ? { shell: o.shell } : {}),
+    ...(o.shell ? { shell: o.shell } : {}), ...(plugin?.ok ? { pluginKey: plugin.key } : {}), ...(o.skills ? { skills: true } : {}),
   };
   return async (call) => {
     try {
@@ -84,8 +91,8 @@ export function createToolGuard(o: ToolGuardOptions): ToolGuard {
  * Rule deny `Read(…)` / `Edit(…)` của provider cho một lượt (T-06-28, 02 §7.3 bước 2 lớp 1): cùng nguồn danh sách nhạy
  * cảm với `createToolGuard`. Lỗi bất ngờ → ném (lõi coi như lỗi lượt, không chạy agent thiếu lớp này).
  */
-export function createDenyRules(o: { worktree: string; aidevHome: string; host?: GuardHost; warn?: (message: string) => void }): string[] {
+export function createDenyRules(o: { worktree: string; aidevHome: string; pluginDir?: string | undefined; host?: GuardHost; warn?: (message: string) => void }): string[] {
   const host = o.host ?? hostGuardEnv();
   const roots = { home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree };
-  return buildDenyRules(roots, o.warn ? { ...host, warn: o.warn } : host);
+  return buildDenyRules(roots, o.warn ? { ...host, warn: o.warn } : host, o.pluginDir);
 }

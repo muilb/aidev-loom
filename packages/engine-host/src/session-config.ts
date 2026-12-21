@@ -2,18 +2,20 @@
 // → `teamConstraints(projectId)` của service-config, T-12-16), policy đã hợp (khe `policy`) và tập lệnh đã tin cậy của project
 // (`service-project` lưu); lúc chạy `ctx.checks` so lại từng lệnh với tập đã tin cậy của snapshot (INV-21, F08 R1c).
 import type { StepGatewayAt, StepGateways } from '@aidev/contracts';
-import { type GuardTrust, type KernelServices, type SnapshotSlot, type SnapshotSources, readSnapshot } from '@aidev/kernel';
+import { type GuardTrust, type KernelRuntime, type KernelServices, type SnapshotSlot, type SnapshotSources, readSnapshot } from '@aidev/kernel';
 import { type ConfigGitPort, type RuntimeTrust, createRuntimeTrust, guardCommand, sessionConfigSources, trustedChecksRunner } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import type { GuardTestSource } from './guard-test.ts';
 import { sessionGuardSource } from './guards.ts';
-import { type PluginSlotDeps, pluginSnapshotSlot } from './plugin-snapshot.ts';
+import { type PluginSlotDeps, pluginSnapshotSlot, sessionPluginOpener } from './plugin-snapshot.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
 export interface SessionConfigWiring {
   snapshotSources: SnapshotSources;
   snapshotSlots: SnapshotSlot[];
+  /** Mở plugin snapshot của session cho lượt agent (T-06-27); vắng khi chưa nối git. */
+  openPlugin?: KernelRuntime['openPlugin'];
   trust: RuntimeTrust;
   /** So guard `.aidev/` với tập đã tin cậy của snapshot trước khi mở guard (INV-21, T-06-23). */
   guardTrust: GuardTrust;
@@ -48,6 +50,7 @@ export function sessionConfigWiring(
   return {
     snapshotSources: { team: src.team, trustedCommands: src.trustedCommands, guards: (scope) => sessionGuardSource(guardDeps, scope) },
     snapshotSlots: [src.policySlot, ...(plugins ? [pluginSnapshotSlot({ ...plugins, project })] : [])],
+    ...(plugins ? { openPlugin: sessionPluginOpener(plugins.store) } : {}),
     trust,
     guardTrust: (r) => trust.untrusted(r.snapshotHash, r.projectId, r.guards.map(guardCommand)),
     guardTest: {
