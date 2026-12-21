@@ -140,6 +140,23 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('AC-12-24 (UI): session running chờ lượt agent → nhãn "Chờ lượt <provider>" chỉ trên bước đang chạy; được lượt → hết nhãn; 429 → giờ thử lại', async () => {
+    const { engine } = setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    const push = (patch: Partial<typeof S>) => act(() => engine.emit(`session:${S.id}`, [{ type: 'session', session: { ...S, currentStepId: 'review', ...patch } }]));
+    expect(strip().querySelector('.ss-wait')).toBeNull();
+    push({ queueReason: { kind: 'provider', provider: 'claude', running: 2, max: 2 } });
+    await waitFor(() => expect(step('review').textContent).toContain('Chờ lượt claude (2/2 đang chạy)'));
+    expect(strip().querySelectorAll('.ss-wait')).toHaveLength(1);
+    push({ queueReason: null });
+    await waitFor(() => expect(strip().querySelector('.ss-wait')).toBeNull());
+    push({ queueReason: { kind: 'rate_limited', provider: 'claude', retryAt: 1_000 } });
+    await waitFor(() => expect(step('review').textContent).toMatch(/claude giới hạn tốc độ, thử lại lúc \d{2}:\d{2}/));
+    // Chờ slot là lý do của cả session (chip ở header), không phải của bước.
+    push({ state: 'queued', queueReason: { kind: 'slots', running: 2, max: 2 } });
+    await waitFor(() => expect(strip().querySelector('.ss-wait')).toBeNull());
+  });
+
   it('tiếng Nhật: nhãn theo bảng thuật ngữ', async () => {
     setup(fakeImplementSteps(), 'ja');
     const nav = await screen.findByRole('navigation', { name: 'ステップバー' });

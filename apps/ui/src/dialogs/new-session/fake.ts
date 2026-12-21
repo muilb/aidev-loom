@@ -56,6 +56,8 @@ export interface FakeNewSessionOptions {
   unresolvedRoles?: string[];
   /** Bước của Xem trước theo workflow (vắng → `stepCount` bước không điều kiện); `when` tính trên `{params}` (R6). */
   steps?: Partial<Record<string, { id: string; when?: string }[]>>;
+  /** Budget workflow khai trong Xem trước (R6b); vắng → mặc định chat. */
+  budget?: WorkflowPreview['budget'];
   /** Trần budget của Xem trước (R6b); vắng → trần app. */
   budgetCap?: WorkflowPreview['budgetCap'];
   /** Jev của project (R6); vắng → `off`. */
@@ -96,7 +98,7 @@ function fakePreview(wf: WorkflowSummary, params: Record<string, unknown>, opts:
         ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [] }
         : { role, base: 'assistant', selected: { provider: 'claude', model: 'claude-sonnet-5-5' }, skipped: [], remaining: [] },
     ],
-    budget: { ...DEFAULT_CHAT_BUDGET },
+    budget: opts.budget ?? { ...DEFAULT_CHAT_BUDGET },
     budgetCap: opts.budgetCap ?? { ...APP_BUDGET_CAP },
     isolationLevel: 'A',
     decisions: opts.decisions ?? 'off',
