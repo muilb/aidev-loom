@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Id, SessionNode, SessionTree } from '@aidev/contracts';
+import { apiError, type Id, type SessionNode, type SessionTree } from '@aidev/contracts';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
@@ -15,12 +15,17 @@ import { SessionTreeView } from './SessionTreeView.tsx';
 import { useTreeCommands } from './useTreeCommands.ts';
 
 beforeAll(() => installFakeLayout());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const P = fakeProject(1, 'web-shop');
 const RUNNING = fakeNode(1, { title: 'Đang chạy A', state: 'running', updatedAt: 9 });
 const DONE = fakeNode(2, { title: 'Xong B', state: 'succeeded', updatedAt: 1 });
-const TREE = fakeTree({ projects: [{ project: P, roots: [RUNNING, DONE] }] });
+const PR_URL = 'https://github.com/brycen/web-shop/pull/7';
+const WITH_PR = fakeNode(3, { title: 'Có PR C', state: 'succeeded', updatedAt: 0, branch: 'aidev/mui/42-them-validate-email', prUrl: PR_URL });
+const TREE = fakeTree({ projects: [{ project: P, roots: [RUNNING, DONE, WITH_PR] }] });
 
 const key = (k: string, mods: Partial<{ shiftKey: boolean; ctrlKey: boolean }> = {}) => ({ key: k, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
 
@@ -64,7 +69,7 @@ function setup() {
   }
   engine.handle('session.get', () => fakeSession({ request: 'Thêm validate email cho form đăng ký' }));
   const onOpen = vi.fn();
-  const clipboard = { writeText: vi.fn(async () => {}) };
+  const clipboard = { writeText: vi.fn(async (_text: string) => {}) };
   renderWithEngine(<Harness tree={TREE} onOpen={onOpen} clipboard={clipboard} />, { engine });
   return { engine, calls, onOpen, clipboard, user: userEvent.setup() };
 }
@@ -157,6 +162,47 @@ describe('phím trong cây + menu (T-01-03)', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
     await waitFor(() => expect(calls).toEqual(['session.archive']));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  /** Mở menu của "Có PR C" rồi chọn mục bằng ↓ + Enter, không dùng chuột. */
+  async function pick(user: ReturnType<typeof userEvent.setup>, label: string) {
+    screen.getByRole('treeitem', { name: /Có PR C/ }).focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    await screen.findByRole('menu');
+    for (let i = 0; i < 10 && focused() !== label; i++) await user.keyboard('{ArrowDown}');
+    expect(focused()).toBe(label);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  }
+
+  it('AC-01-13, AC-01-07: Mở PR gọi openExternal đúng URL, Sao chép tên branch chép đúng chuỗi — chỉ bằng bàn phím', async () => {
+    const openExternal = vi.fn(async () => ({ ok: true }));
+    vi.stubGlobal('aidev', { shell: { openExternal } });
+    const { user, clipboard } = setup();
+    await pick(user, 'Mở PR');
+    await waitFor(() => expect(openExternal.mock.calls).toEqual([[PR_URL]]));
+    await waitFor(() => expect(focused()).toContain('Có PR C'));
+    await pick(user, 'Sao chép tên branch');
+    await waitFor(() => expect(clipboard.writeText.mock.calls).toEqual([['aidev/mui/42-them-validate-email']]));
+    expect(openExternal).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('AC-01-13: Mở PR lỗi (bridge trả ok: false, hoặc không có bridge) → báo mã lỗi ở cây', async () => {
+    vi.stubGlobal('aidev', { shell: { openExternal: async () => ({ ok: false, error: apiError('internal', 'x', { reason: 'open_failed' }) }) } });
+    const { user } = setup();
+    await pick(user, 'Mở PR');
+    expect((await screen.findByRole('alert')).textContent).toContain('internal');
+    vi.stubGlobal('aidev', undefined);
+    await pick(user, 'Mở PR');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('unsupported'));
+  });
+
+  it('F01 R8: Mở PR chỉ khi có prUrl, Sao chép tên branch chỉ khi có branch', () => {
+    const actions = (over: Partial<SessionNode>) => sessionMenuActions(fakeNode(5, { state: 'succeeded', ...over }), { canOpenWindow: true });
+    expect(actions({ branch: null, prUrl: null })).toEqual(['rename', 'pin', 'archive', 'openWindow', 'copyRequest']);
+    expect(actions({ branch: 'aidev/mui/5-x', prUrl: null })).toEqual(['rename', 'pin', 'archive', 'openWindow', 'copyBranch', 'copyRequest']);
+    expect(actions({ branch: 'aidev/mui/5-x', prUrl: PR_URL })).toEqual(['rename', 'pin', 'archive', 'openWindow', 'openPr', 'copyBranch', 'copyRequest']);
   });
 
   it('F01 R8: mục menu theo trạng thái — không có Huỷ khi đã kết thúc hoặc chat rảnh; cửa sổ mới khi khung hỗ trợ', () => {

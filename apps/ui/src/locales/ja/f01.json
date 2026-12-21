@@ -44,6 +44,8 @@
     "archive": "アーカイブ",
     "stop": "キャンセル",
     "openWindow": "新しいウィンドウで開く",
+    "openPr": "PR を開く",
+    "copyBranch": "ブランチ名をコピー",
     "copyRequest": "依頼内容をコピー"
   },
   "dialog": {
