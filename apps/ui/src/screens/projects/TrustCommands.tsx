@@ -1,18 +1,22 @@
 // Phần hiện lệnh của màn tin cậy (F12 R2, R2b; AC-12-25): diff thêm / đổi / bỏ kèm file, commit, tác giả; toàn bộ lệnh ở
 // commit cấu hình. Chữ do repo đặt: không rút gọn, ký tự vô hình / điều khiển hiện thành `⟨U+XXXX⟩` (INV-21).
-import type { TrustCommand, TrustInfo } from '@aidev/contracts';
-import type { ReactNode } from 'react';
+import type { ProjectConfigOutput, TrustCommand, TrustInfo } from '@aidev/contracts';
+import { type ReactNode, createContext, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCommand, visibleName } from '../sessions/common/visibleText.ts';
-import { changeParts, diffProblem, isTruncated } from './trust-model.ts';
+import { changeParts, diffProblem, guardSource, isTruncated } from './trust-model.ts';
 
 type Diff = NonNullable<TrustInfo['diff']>;
 type LastCommit = Diff['added'][number]['lastCommit'];
+
+/** `project.config` để biết guard khai ở bản nhóm hay ở commit cấu hình; chưa đọc được → không hiện nguồn. */
+const ConfigContext = createContext<ProjectConfigOutput | undefined>(undefined);
 
 const shortSha = (sha: string) => sha.slice(0, 12);
 
 function CommandHead({ command }: { command: TrustCommand }) {
   const { t } = useTranslation('f12');
+  const source = guardSource(command, useContext(ConfigContext));
   return (
     <span>
       <strong>
@@ -21,6 +25,7 @@ function CommandHead({ command }: { command: TrustCommand }) {
       <code className="pj-hint">
         <bdi>{visibleName(command.file)}</bdi>
       </code>
+      {source !== null && <span className="pj-hint"> {t(`projects.review.source.${source}`)}</span>}
     </span>
   );
 }
@@ -111,11 +116,11 @@ function AllCommands({ commands }: { commands: TrustCommand[] }) {
   );
 }
 
-export function TrustCommands({ info }: { info: TrustInfo }) {
+export function TrustCommands({ info, config }: { info: TrustInfo; config: ProjectConfigOutput | undefined }) {
   const { t } = useTranslation('f12');
   const problem = diffProblem(info);
   return (
-    <>
+    <ConfigContext.Provider value={config}>
       <p>
         {t('projects.review.configCommit')}{' '}
         {info.configSha === null ? t('projects.review.configCommitUnknown') : <code title={info.configSha}>{shortSha(info.configSha)}</code>}
@@ -148,6 +153,6 @@ export function TrustCommands({ info }: { info: TrustInfo }) {
           {t('projects.review.truncated')}
         </p>
       )}
-    </>
+    </ConfigContext.Provider>
   );
 }

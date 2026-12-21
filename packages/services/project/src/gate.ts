@@ -12,9 +12,10 @@ import {
 } from '@aidev/service-config';
 import { freshIdentity } from './manage.ts';
 import type { RepoInspector } from './repo-port.ts';
-import { type ProjectRow, createProjectStore, teamRefOf, trustOf } from './store.ts';
-import { type ConfigGitPort, reviewOf, trustDiff } from './trust-config.ts';
+import { type ProjectRow, createProjectStore, reviewMeta, teamRefOf, trustOf } from './store.ts';
+import { type ConfigGitPort, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
+import { readTrustReview } from './trust-read.ts';
 import { type WorkspacePrecheckPort, precheckWorkspace } from './workspace-precheck.ts';
 
 export type { ProjectGatePrepared, ProjectGateRequest } from '@aidev/kernel';
@@ -84,8 +85,7 @@ async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Work
  * tin cậy mà không ghi vào project (trạng thái tin cậy của project gắn với commit cấu hình ngoài session).
  */
 async function trustAt(config: ConfigGitPort, row: ProjectRow, at: string): Promise<ProjectRow> {
-  const review = reviewOf(await config.read(row.path, at));
-  return { ...row, meta: { ...row.meta, currentCommands: review.commands, currentCommandsHash: review.commandsHash, configSha: review.configSha } };
+  return { ...row, meta: { ...row.meta, ...reviewMeta(await readTrustReview(config, teamRefOf(row), at)) } };
 }
 
 export function createProjectGate(services: Pick<KernelServices, 'db' | 'events' | 'now'>, deps: ProjectGateDeps = {}): ProjectGateFull {
@@ -107,11 +107,13 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
       ? await refreshTrust(services, store, deps.config, current, pin?.baseSha)
       : deps.config ? await trustAt(deps.config, current, pin.baseSha) : current;
     const trust = trustGate(fresh, workflow);
-    if (trust) return { blocked: trust };
+    // Không đọc được bản nhóm: vẫn chặn, nhưng báo đúng nguyên nhân (`constraints_invalid`) trước; diff lệnh khi đó không đủ.
+    if (trust && fresh.meta.teamUnreadable === null) return { blocked: trust };
     const cfg = deps.config
       ? await configGate(deps.config, fresh, workflow, deps.appVersion, pin?.baseSha)
       : { constraints: null, checks: null };
-    if (cfg.constraints) return { blocked: cfg.constraints };
+    const denied = cfg.constraints ?? trust;
+    if (denied) return { blocked: denied };
     if (writes && (await freshIdentity(deps.repo, fresh)) === null) {
       return { blocked: failure('validation_failed', 'Thiếu danh tính git (user.name / user.email) cho bước ghi file', { reason: 'identity_missing' }) };
     }

@@ -70,6 +70,15 @@
         "check.setup": "check {{name}} (setup):",
         "guard.run": "guard {{name}}:"
       },
+      "source": {
+        "team": "Nguồn: bản nhóm trên origin",
+        "local": "Nguồn: commit cấu hình trên máy này",
+        "both": "Nguồn: bản nhóm trên origin và commit cấu hình trên máy này"
+      },
+      "teamUnreadable": {
+        "team_ref_missing": "Không đọc được bản nhóm trên origin nên có thể thiếu lệnh guard của nhóm. Bấm Fetch lại hoặc đổi branch base rồi xem lại; tới lúc đó chưa tin cậy được.",
+        "team_config_invalid": "Không đọc được .aidev/guards.yaml của bản nhóm trên origin (file hỏng hoặc quá lớn) nên có thể thiếu lệnh guard của nhóm. Sửa file đó trên origin rồi Fetch lại; tới lúc đó chưa tin cậy được."
+      },
       "trust": "Tin cậy project này",
       "later": "Để sau",
       "open": "Xem và tin cậy",

@@ -4,6 +4,7 @@ import { ApiFailure, apiError, type TrustCommand, type TrustInfo } from '@aidev/
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fakeProjectConfig } from '../src/screens/projects/fake-config.ts';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
 import { RUN_LIMIT, changeParts, diffProblem, hasDuplicates, isTruncated } from '../src/screens/projects/trust-model.ts';
@@ -141,6 +142,38 @@ describe('Màn tin cậy lại (T-12-27)', () => {
     });
     await setup([cmd('unit', 'v1')], [cmd('unit', 'v2')], withInfo(noAuthor));
     expect(await screen.findByText('Không đọc được commit và tác giả gần nhất đổi file này.')).toBeTruthy();
+  });
+
+  it('AC-12-25 (UI), INV-21: guard chỉ có ở bản nhóm hiện đúng nguồn trong phần so sánh và danh sách đủ; check không gắn nguồn', async () => {
+    const g = (name: string) => cmd(name, `node ${name}.js`, { kind: 'guard.run', file: '.aidev/guards.yaml' });
+    const item = (name: string, source: 'team' | 'local' | 'both') => ({ name, run: ['node', `${name}.js`], mode: 'persistent' as const, timeout: 5, source });
+    await setup([cmd('unit', 'v1')], [cmd('unit', 'v1'), g('chung'), g('nhom'), g('rieng')], () => ({
+      'project.config': () => fakeProjectConfig({ guards: { items: [item('nhom', 'team'), item('rieng', 'local'), item('chung', 'both')], errors: [] } }),
+    }));
+    const added = await screen.findByRole('region', { name: 'Thêm (3)' });
+    expect(await within(added).findByText('Nguồn: bản nhóm trên origin')).toBeTruthy();
+    expect([...added.querySelectorAll('li')].map((li) => /Nguồn: [^A-Z]*?(?=node|$)/.exec(li.textContent ?? '')?.[0])).toEqual([
+      'Nguồn: bản nhóm trên origin và commit cấu hình trên máy này', 'Nguồn: bản nhóm trên origin', 'Nguồn: commit cấu hình trên máy này',
+    ]);
+    expect(screen.getAllByText(/^Nguồn: /)).toHaveLength(6);
+  });
+
+  it('INV-21: engine không đọc được bản nhóm → nói cách xử lý, không hiện như lệnh vừa đổi, không tin cậy được', async () => {
+    const unreadable = (reason: string) => () => {
+      throw new ApiFailure(apiError('conflict', 'x', { reason }));
+    };
+    const env = await setup([cmd('unit', 'v1')], [cmd('unit', 'v2')], () => ({ 'project.trustInfo': unreadable('team_ref_missing') }));
+    expect(await screen.findByText(/Không đọc được bản nhóm trên origin nên có thể thiếu lệnh guard/)).toBeTruthy();
+    expect(trustButton().disabled).toBe(true);
+    expect(env.trusts()).toEqual([]);
+    cleanup();
+    // Mất đọc được đúng lúc bấm.
+    const late = await setup([cmd('unit', 'v1')], [cmd('unit', 'v2')], () => ({ 'project.trust': unreadable('team_config_invalid') }));
+    await late.user.click(await readBox());
+    await late.user.click(trustButton());
+    expect(await screen.findByText(/Không đọc được .aidev\/guards.yaml của bản nhóm/)).toBeTruthy();
+    expect(screen.queryByText(/Lệnh trong .aidev\/ vừa đổi/)).toBeNull();
+    expect(late.state()).toBe('needs_retrust');
   });
 
   it('F02 R7, AC-12-25 (UI): danh sách trong bộ nhớ còn ghi "đã tin cậy" (session.create vừa phát hiện lệnh đổi) → đọc sức khoẻ, mở màn tin cậy lại', async () => {

@@ -3,8 +3,9 @@ import path from 'node:path';
 import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
-import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, toProject } from './store.ts';
-import { type ConfigReader, configRef, reviewOf } from './trust-config.ts';
+import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
+import type { ConfigGitPort } from './trust-config.ts';
+import { readTrustReview } from './trust-read.ts';
 import { isBranchName } from '@aidev/service-config';
 
 type RegisterWarning = (typeof REGISTER_WARNINGS)[number];
@@ -48,7 +49,7 @@ export async function registerProject(
   services: Pick<KernelServices, 'events' | 'now'>,
   store: ProjectStore,
   repo: RepoInspector,
-  config: ConfigReader | undefined,
+  config: ConfigGitPort | undefined,
   input: { path: string; name?: string | undefined },
 ): Promise<ApiOutput<'project.register'>> {
   const dir = path.resolve(input.path);
@@ -82,6 +83,9 @@ export async function registerProject(
     trustedCommands: [],
     currentCommands: [],
     configSha: null,
+    currentTeamGuards: [],
+    trustedTeamGuards: [],
+    teamUnreadable: null,
     removedAt: null,
     fetchFailedAt,
     configHealth: null,
@@ -89,8 +93,9 @@ export async function registerProject(
     settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
   };
   // Màn xác nhận R2: cấu hình + toàn bộ lệnh ở commit cấu hình (không có cổng đọc cấu hình → tập rỗng).
-  const trust = reviewOf(config ? await config.read(info.root, configRef(base)) : null);
-  const meta: ProjectMeta = { ...base, currentCommandsHash: trust.commandsHash, currentCommands: trust.commands, configSha: trust.configSha };
+  const review = await readTrustReview(config, teamRefOf({ path: info.root, meta: base }));
+  const meta: ProjectMeta = { ...base, ...reviewMeta(review) };
+  const trust = { configSha: review.configSha, files: review.files, commands: review.commands, commandsHash: review.commandsHash };
 
   const row = services.events.transact((emit): ProjectRow => {
     // Kiểm trùng lại trên bảng hiện tại: hai lần đăng ký cùng thư mục chạy song song (cùng chờ git) chỉ một lần thắng.

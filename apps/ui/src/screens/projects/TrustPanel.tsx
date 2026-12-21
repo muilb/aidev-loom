@@ -9,9 +9,9 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { useProjectCommand } from './hooks.ts';
+import { useProjectCommand, useProjectConfig } from './hooks.ts';
 import { TrustCommands } from './TrustCommands.tsx';
-import { isTruncated, trustVersion } from './trust-model.ts';
+import { isTruncated, teamUnreadable, trustVersion } from './trust-model.ts';
 
 const trustInfoKey = (projectId: string) => ['project.trustInfo', { projectId }] as const;
 
@@ -58,13 +58,23 @@ function Alert({ children }: { children: string }) {
   );
 }
 
+/** Lỗi đọc / tin cậy: bản nhóm không đọc được thì nói cách xử lý thay cho mã lỗi. */
+function TrustError({ error, fallback }: { error: unknown; fallback: 'projects.loadError' | 'projects.review.failed' }) {
+  const { t } = useTranslation('f12');
+  const e = toApiError(error);
+  const reason = teamUnreadable(e);
+  return <Alert>{reason ? t(`projects.review.teamUnreadable.${reason}`) : t(fallback, { code: e.code })}</Alert>;
+}
+
 export function TrustPanel({ projectId, onDone, secondary, onState }: TrustPanelProps) {
   const { t } = useTranslation('f12');
   const qc = useQueryClient();
   const info = useTrustInfo(projectId, onState);
+  const config = useProjectConfig(projectId);
   const trust = useProjectCommand('project.trust');
   const reviewed = useReviewed(info.data);
-  const conflict = trust.isError && toApiError(trust.error).code === 'conflict';
+  const trustError = trust.isError ? toApiError(trust.error) : null;
+  const conflict = trustError?.code === 'conflict' && teamUnreadable(trustError) === null;
   const mustRead = info.data?.state === 'needs_retrust' || reviewed.changed;
   const ready = info.isSuccess && !info.isFetching && !trust.isPending && !isTruncated(info.data) && (!mustRead || reviewed.isRead);
 
@@ -88,12 +98,12 @@ export function TrustPanel({ projectId, onDone, secondary, onState }: TrustPanel
       {info.isPending ? (
         <p role="status">{t('common:status.loading')}</p>
       ) : info.isError ? (
-        <Alert>{t('projects.loadError', { code: toApiError(info.error).code })}</Alert>
+        <TrustError error={info.error} fallback="projects.loadError" />
       ) : (
-        <TrustCommands info={info.data} />
+        <TrustCommands info={info.data} config={config.data} />
       )}
       {(conflict || reviewed.changed) && <Alert>{t('projects.review.conflict')}</Alert>}
-      {trust.isError && !conflict && <Alert>{t('projects.review.failed', { code: toApiError(trust.error).code })}</Alert>}
+      {trust.isError && !conflict && !info.isError && <TrustError error={trust.error} fallback="projects.review.failed" />}
       {info.isSuccess && mustRead && (
         <label className="pj-check">
           <input type="checkbox" checked={reviewed.isRead} onChange={(e) => reviewed.setRead(e.target.checked)} /> {t('projects.review.read')}
