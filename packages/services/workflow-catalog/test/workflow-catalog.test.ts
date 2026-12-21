@@ -3,7 +3,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
-  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash, workflowRoleIssues,
+  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowDecideIssues, workflowHash, workflowRoleIssues,
   type WorkflowFile,
 } from '../src/index.ts';
 import type { Workflow } from '@aidev/contracts';
@@ -80,6 +80,68 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
     expect(a?.hash).toBe(b?.hash);
     expect(canonicalJson({ b: 1, a: [2, { d: undefined, c: 'x' }] })).toBe('{"a":[2,{"c":"x"}],"b":1}');
     expect(a && workflowHash(a.workflow)).toBe(a?.hash);
+  });
+});
+
+describe('bước decide lúc nạp (F14 R17, AC-14-09)', () => {
+  const question = { type: 'choice', instructions: 'Loại?', options: { bug: null, docs: null } };
+  const withOf = (over: Record<string, unknown> = {}) => ({ state: '{{session.request}}', question, on_uncertain: 'human', ...over });
+  const triage = (over?: Record<string, unknown>, label = 'docs', id = 'triage') => ({
+    schema: 'aidev/workflow@1', id, title: 'Triage', params: { d: { type: 'string', default: 'docs' } },
+    steps: [{ ...CHAT.steps[0], loop: undefined, id: 'plan' }, { id: 'triage', uses: 'decide', with: withOf(over) }, { id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: {} }],
+  });
+  const issues = (over: Record<string, unknown>) => Object.keys(workflowDecideIssues(triage(over) as unknown as Workflow));
+
+  it.each<[string, Record<string, unknown>, string[]]>([
+    ['threshold 0.5', { threshold: 0.5 }, ['threshold']],
+    ['threshold 1', { threshold: 1 }, ['threshold']],
+    ['trường lạ', { thresold: 0.8 }, ['']],
+    ['default không phải nhãn', { on_uncertain: { default: 'khac' } }, ['on_uncertain.default']],
+    ['on_uncertain lạ', { on_uncertain: 'skip' }, ['on_uncertain']],
+    ['nhãn sai dạng', { question: { ...question, options: { Bug: null, docs: null } } }, ['question.options.Bug']],
+    ['nhiều lỗi', { threshold: 0.5, question: { ...question, instructions: '' } }, ['question.instructions', 'threshold']],
+    // Render luôn ra chuỗi nên trường số / object viết bằng template không bao giờ chạy được.
+    ['threshold là template', { threshold: '{{params.d}}' }, ['threshold']],
+    ['question là template', { question: '{{params.d}}' }, ['question']],
+    ['ngoặc không phải đường dẫn thì không được render', { on_uncertain: { default: '{{ a b }}' } }, ['on_uncertain.default']],
+  ])('%s → lỗi chỉ đúng bước và trường', (_n, over, fields) => {
+    expect(issues(over).sort()).toEqual(fields.map((f) => ['steps.1.with', f].filter(Boolean).join('.')).sort());
+  });
+
+  it('template chưa render không bị báo sai; phần còn lại vẫn kiểm', () => {
+    expect(issues({})).toEqual([]);
+    expect(issues({ on_uncertain: '{{params.d}}' })).toEqual([]);
+    expect(issues({ on_uncertain: { default: '{{ params.d }}' }, threshold: 0.8 })).toEqual([]);
+    expect(issues({ question: { ...question, instructions: `{{params.d}}${'x'.repeat(2000)}`, options: { bug: '{{params.d}}', docs: null } } })).toEqual([]);
+    expect(issues({ on_uncertain: { default: '{{params.d}}' }, threshold: 0.5 })).toEqual(['steps.1.with.threshold']);
+  });
+
+  it('nạp: file sai bị bỏ qua kèm lý do; workflow.list không có; get / preview → workflow_invalid + fieldErrors', async () => {
+    const reasons: string[] = [];
+    const files = [{ file: 'bad.yaml', data: triage({ threshold: 0.5 }) }, { file: 'ok.yaml', data: triage({ threshold: 0.6 }, 'other', 'ok') }];
+    expect([...loadCatalog(files, (f, r) => reasons.push(`${f} ${r}`)).keys()]).toEqual(['ok']);
+    expect(reasons).toEqual([expect.stringMatching(/^bad\.yaml steps\.1\.with\.threshold: \S/)]);
+    setup(files);
+    expect((await env.call('workflow.list', {})).items.map((i) => i.id)).toEqual(['ok']);
+    for (const name of ['workflow.get', 'workflow.preview'] as const) {
+      expect(await env.callError(name, { id: 'triage' }), name).toMatchObject({ code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.1.with.threshold': expect.any(String) } });
+    }
+    expect((await env.callError('workflow.preview', { id: 'khong-co' })).code).toBe('not_found');
+  });
+
+  it('một file sai không che file đúng cùng id', async () => {
+    setup([{ file: 'bad.yaml', data: triage({ threshold: 0.5 }) }, { file: 'ok.yaml', data: triage() }]);
+    expect((await env.call('workflow.get', { id: 'triage' })).workflow.id).toBe('triage');
+  });
+
+  it('nhãn viết sai trong when → cảnh báo, workflow vẫn dùng được; nhãn đúng / other → không cảnh báo', () => {
+    const load = (label: string) => {
+      const warnings: string[] = [];
+      const cat = loadCatalog([{ file: 'w.yaml', data: triage({}, label) }], (_f, r) => warnings.push(`lỗi ${r}`), (f, m) => warnings.push(`${f} ${m}`));
+      return { size: cat.size, warnings };
+    };
+    expect(load('dosc')).toEqual({ size: 1, warnings: ['w.yaml bước go: when so với nhãn "dosc" không có trong bước decide triage'] });
+    for (const ok of ['docs', 'other']) expect(load(ok)).toEqual({ size: 1, warnings: [] });
   });
 });
 

@@ -8,6 +8,8 @@ export interface MainStrings {
   trayOpen: string;
   trayNeedsYou(n: number): string;
   trayNewSession: string;
+  /** R6: mô tả overlay taskbar cho trình đọc màn hình, cùng câu với badge của thanh icon. */
+  overlayNeedsYou(n: number): string;
   trayQuit: string;
   trayNoticeTitle: string;
   trayNoticeBody(n: number): string;
@@ -29,6 +31,7 @@ const VI: MainStrings = {
   trayOpen: 'Mở aidev',
   trayNeedsYou: (n) => `Cần bạn (${n})`,
   trayNewSession: 'Session mới',
+  overlayNeedsYou: (n) => `Cần bạn, ${n} việc đang chờ`,
   trayQuit: 'Thoát',
   trayNoticeTitle: 'aidev vẫn đang chạy',
   trayNoticeBody: (n) => `aidev vẫn chạy ${n} session ở khay hệ thống.`,
@@ -48,6 +51,7 @@ const JA: MainStrings = {
   trayOpen: 'aidev を開く',
   trayNeedsYou: (n) => `対応待ち (${n})`,
   trayNewSession: '新しいセッション',
+  overlayNeedsYou: (n) => `要対応、対応待ち ${n} 件`,
   trayQuit: '終了',
   trayNoticeTitle: 'aidev は実行中です',
   trayNoticeBody: (n) => `aidev はシステムトレイで ${n} 件のセッションを実行しています。`,

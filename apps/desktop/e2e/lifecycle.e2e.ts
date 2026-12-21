@@ -20,6 +20,8 @@ type Hooks = {
   slotsPushes(): number;
   trayVisible(): boolean;
   trayStatus(): { text: string; at: number } | null;
+  simulateApprovals(pending: number): number;
+  overlay(): { count: number; text: string; description: string } | null;
   trayClick(): void;
   trayQuit(): Promise<void>;
   quitWaitingSteps(): number | null;
@@ -88,6 +90,40 @@ test('AC-16-12: còn session running → đóng cửa sổ chính thu xuống kh
     await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayClick());
     await expect.poll(() => visible(app)).toEqual([true]);
     expect(await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayVisible())).toBe(false);
+  } finally {
+    await app.close();
+  }
+});
+
+test('AC-16-04: overlay taskbar cùng số Cần bạn, số 0 thì bỏ; ẩn xuống khay rồi mở lại thì đặt lại', async () => {
+  const { app } = await launch();
+  const overlay = () => app.evaluate(() => (globalThis as unknown as G).__aidevE2E.overlay());
+  const approvals = (n: number) => app.evaluate((_e, x) => (globalThis as unknown as G).__aidevE2E.simulateApprovals(x), n);
+  try {
+    await slots(app, 1, 0);
+    await expect.poll(() => visible(app), { timeout: 60_000 }).toEqual([true]);
+    expect(await overlay()).toBeNull();
+    // Ghi lại lệnh gọi thật tới Electron (vẫn gọi hàm gốc) để biết cửa sổ hiện lại có được đặt overlay hay không.
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      if (!win) throw new Error('thiếu cửa sổ chính');
+      const calls: (string | null)[] = [];
+      const real = win.setOverlayIcon.bind(win);
+      win.setOverlayIcon = (img, desc) => (calls.push(img ? desc : null), real(img, desc));
+      (globalThis as Record<string, unknown>)['overlayCalls'] = calls;
+    });
+    const calls = () => app.evaluate(() => (globalThis as unknown as { overlayCalls: (string | null)[] }).overlayCalls.splice(0));
+    await approvals(3);
+    await expect.poll(async () => (await overlay())?.text, { timeout: 2_000 }).toBe('3');
+    expect((await overlay())?.description).toMatch(/^(Cần bạn, 3 việc đang chờ|要対応、対応待ち 3 件)$/);
+    await closeMain(app);
+    await expect.poll(() => visible(app)).toEqual([false]);
+    await calls();
+    await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayClick());
+    await expect.poll(async () => (await calls()).at(-1) ?? '').toMatch(/3/);
+    await approvals(0);
+    await expect.poll(overlay, { timeout: 2_000 }).toBeNull();
+    await expect.poll(async () => (await calls()).at(-1)).toBeNull();
   } finally {
     await app.close();
   }

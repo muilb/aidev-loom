@@ -5,6 +5,7 @@
 // vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { ApiFailure } from '@aidev/contracts';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
 import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
@@ -132,7 +133,9 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
         try {
           const e = catalog.get(id);
           return { workflow: e.workflow, source: e.source };
-        } catch {
+        } catch (err) {
+          // Bước `decide` sai (AC-14-09): báo đúng trường, không báo "không có workflow".
+          if (err instanceof ApiFailure && err.error.code === 'validation_failed') throw err;
           return undefined;
         }
       },
