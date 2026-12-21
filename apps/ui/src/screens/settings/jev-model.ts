@@ -31,6 +31,13 @@ type JevPatch = Partial<Pick<DecisionsAppSettings, 'profile' | 'keyEnv' | 'model
 
 export const isKeyEnvName = (v: string): boolean => DecisionKeyEnvSchema.safeParse(v.trim()).success;
 
+/**
+ * Tên biến hợp lệ nhưng trông giống giá trị khoá: có chữ thường, hoặc dài hơn 32 ký tự. Tên biến môi trường theo thói quen
+ * viết hoa và ngắn (`TYPESAFE_API_KEY` 16 ký tự); khoá API thường trộn hoa / thường và dài. Chỉ để hỏi lại, không chặn.
+ */
+const KEY_ENV_USUAL_MAX = 32;
+export const looksLikeKey = (name: string): boolean => /[a-z]/.test(name) || name.length > KEY_ENV_USUAL_MAX;
+
 /** AIML API với tên biến mặc định của TypeSafe: engine đọc biến riêng của AIML API (`jevKeyEnv`), không dùng tên đang ghi. */
 export const usesOtherKeyEnv = (profile: DecisionProfile, keyEnv: string): boolean => profile === 'aimlapi' && keyEnv.trim() === DEFAULT_DECISION_KEY_ENV;
 

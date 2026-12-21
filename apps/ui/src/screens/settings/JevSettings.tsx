@@ -1,15 +1,16 @@
 // Settings › Jev (F12 R18, AC-12-14; T-12-39): profile, tên biến môi trường chứa khoá, model ghim, thời gian chờ, trần lượt
 // gọi; phần kết nối và lượng dùng ở `JevStatus`. App chỉ giữ TÊN biến. Lỡ dán khoá vào ô tên: thứ không giống tên biến bị
-// chặn ngay lúc dán; engine nhận ra giá trị khoá thì từ chối, ô trở về tên đang lưu, lỗi không nhắc lại nội dung đã dán.
+// chặn ngay lúc dán; tên trông giống khoá thì hỏi lại trước khi lưu; engine nhận ra giá trị khoá thì từ chối, ô trở về tên đang lưu, lỗi không nhắc lại nội dung đã dán.
 import { DECISION_CALLS_PER_SESSION, DECISION_PROFILES, DEFAULT_DECISIONS_APP_SETTINGS, type DecisionsAppSettings, type SettingsView } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
+import { SecurityConfirm } from '../projects/SecurityConfirm.tsx';
 import { JevStatus } from './JevStatus.tsx';
 import { NumberField } from './NumberField.tsx';
 import { useUpdateSettings } from './hooks.ts';
-import { PINNED_MODELS, TIMEOUT_SECONDS, checkJev, isKeyEnvName, keyEnvReason, usesOtherKeyEnv, withProfile, type JevDraft, type JevField, type KeyEnvReason } from './jev-model.ts';
+import { PINNED_MODELS, TIMEOUT_SECONDS, checkJev, isKeyEnvName, keyEnvReason, looksLikeKey, usesOtherKeyEnv, withProfile, type JevDraft, type JevField, type KeyEnvReason } from './jev-model.ts';
 
 interface TextFieldProps {
   id: string;
@@ -50,6 +51,8 @@ function useJevForm(saved: DecisionsAppSettings) {
   const update = useUpdateSettings();
   const [draft, setDraft] = useState<JevDraft>({});
   const [keyError, setKeyError] = useState<KeyEnvReason | 'pasted' | null>(null);
+  const [asking, setAsking] = useState(false);
+  const confirmed = useRef(false);
   const { invalid, patch } = checkJev(draft, saved);
   const blocked = invalid.size > 0 || patch === null || update.isPending;
 
@@ -57,8 +60,8 @@ function useJevForm(saved: DecisionsAppSettings) {
     update.reset();
     setDraft(next);
   };
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  const dropKeyEnv = () => setDraft(({ keyEnv: _dropped, ...rest }) => rest);
+  function send() {
     if (blocked) return;
     setKeyError(null);
     const onSuccess = () => {
@@ -68,12 +71,28 @@ function useJevForm(saved: DecisionsAppSettings) {
     const onError = (err: unknown) => {
       const reason = keyEnvReason(toApiError(err).reason);
       if (reason === null) return;
-      setDraft(({ keyEnv: _dropped, ...rest }) => rest);
+      dropKeyEnv();
       setKeyError(reason);
       update.reset(); // bỏ cả nội dung vừa gửi khỏi trạng thái của form
     };
     update.mutate({ decisions: patch }, { onSuccess, onError });
   }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (blocked) return;
+    if (patch.keyEnv === undefined || !looksLikeKey(patch.keyEnv)) return send();
+    confirmed.current = false;
+    setAsking(true);
+  }
+  const confirm = () => {
+    confirmed.current = true;
+    send();
+  };
+  /** Đóng hộp xác nhận mà không đồng ý (Huỷ, Enter, Esc) → bỏ tên vừa nhập, các ô khác giữ nguyên. */
+  const onAskingChange = (open: boolean) => {
+    setAsking(open);
+    if (!open && !confirmed.current) dropKeyEnv();
+  };
   function pasteKeyEnv(e: ClipboardEvent<HTMLInputElement>) {
     if (isKeyEnvName(e.clipboardData.getData('text'))) return;
     e.preventDefault();
@@ -83,7 +102,7 @@ function useJevForm(saved: DecisionsAppSettings) {
     if (key === 'keyEnv') setKeyError(null);
     edit({ ...draft, [key]: v });
   };
-  return { draft, invalid, patch, blocked, update, keyError, submit, pasteKeyEnv, setField, edit };
+  return { draft, invalid, patch, blocked, update, keyError, asking, onAskingChange, confirm, submit, pasteKeyEnv, setField, edit };
 }
 type JevFormState = ReturnType<typeof useJevForm>;
 
@@ -163,6 +182,16 @@ function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormSt
           {t('limits.save')}
         </button>
       </div>
+      <SecurityConfirm
+        open={form.asking}
+        onOpenChange={form.onAskingChange}
+        onConfirm={form.confirm}
+        title={t('jev.keyEnv.confirm.title')}
+        body={t('jev.keyEnv.confirm.body')}
+        risks={[t('jev.keyEnv.confirm.stored'), t('jev.keyEnv.confirm.ifKey')]}
+        cancel={t('jev.keyEnv.confirm.cancel')}
+        yes={t('jev.keyEnv.confirm.yes')}
+      />
     </form>
   );
 }

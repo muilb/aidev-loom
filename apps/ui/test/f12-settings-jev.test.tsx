@@ -6,7 +6,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createFakeJev } from '../src/screens/settings/fake-jev.ts';
-import { checkJev, keyEnvReason, usesOtherKeyEnv, withProfile } from '../src/screens/settings/jev-model.ts';
+import { checkJev, keyEnvReason, looksLikeKey, usesOtherKeyEnv, withProfile } from '../src/screens/settings/jev-model.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
@@ -193,6 +193,7 @@ describe('Settings › Jev: cài đặt (T-12-39)', () => {
     await env.user.paste(FAKE_KEY);
     env.type('Thời gian chờ (giây)', '20');
     await env.user.click(env.save());
+    await env.user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Đúng là tên biến, lưu' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Đây là giá trị khoá, không phải tên biến. App không lưu và đã bỏ nội dung khỏi ô.');
     expect(env.field(KEY_LABEL).value).toBe('TYPESAFE_API_KEY');
     expect(env.field(KEY_LABEL).getAttribute('aria-invalid')).toBe('true');
@@ -201,6 +202,36 @@ describe('Settings › Jev: cài đặt (T-12-39)', () => {
     expect(document.body.innerHTML + values).not.toContain(FAKE_KEY);
     env.type(KEY_LABEL, 'OTHER');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each(['cancel', 'escape', 'enter'] as const)('AC-12-17 (UI): tên trông giống khoá → hỏi lại, hộp thoại không nhắc nội dung; %s → không lưu, ô về tên đang lưu, ô khác giữ nguyên', async (how) => {
+    const env = await open();
+    env.type(KEY_LABEL, FAKE_KEY);
+    env.type('Thời gian chờ (giây)', '20');
+    await env.user.click(env.save());
+    const dialog = screen.getByRole('alertdialog', { name: 'Đây có đúng là tên biến môi trường không?' });
+    expect(dialog.textContent).not.toContain(FAKE_KEY);
+    if (how === 'cancel') await env.user.click(within(dialog).getByRole('button', { name: 'Bỏ nội dung vừa nhập' }));
+    else await env.user.keyboard(how === 'enter' ? '{Enter}' : '{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(env.saves()).toEqual([]);
+    expect(env.field(KEY_LABEL).value).toBe('TYPESAFE_API_KEY');
+    expect(env.field('Thời gian chờ (giây)').value).toBe('20');
+    expect(document.body.innerHTML).not.toContain(FAKE_KEY);
+  });
+
+  it('F12 R18: tên trông giống khoá mà người dùng xác nhận → lưu cùng các ô khác; hộp thoại không hỏi khi chỉ đổi ô khác', async () => {
+    const env = await open();
+    env.type(KEY_LABEL, 'my_jev_key');
+    env.type('Thời gian chờ (giây)', '20');
+    await env.user.click(env.save());
+    await env.user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Đúng là tên biến, lưu' }));
+    await waitFor(() => expect(env.saves()).toEqual([{ decisions: { keyEnv: 'my_jev_key', timeoutMs: 20_000 } }]));
+    await waitFor(() => expect(env.field(KEY_LABEL).value).toBe('my_jev_key'));
+    env.type('Thời gian chờ (giây)', '25');
+    await env.user.click(env.save());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(env.saves()).toHaveLength(2));
   });
 
   it('AC-12-17 (UI): tên biến dành riêng → lỗi riêng tại ô; lỗi khác → báo mã, giữ nội dung đã gõ', async () => {
@@ -229,6 +260,11 @@ describe('Settings › Jev: cài đặt (T-12-39)', () => {
 });
 
 describe('Quy tắc nhập (jev-model)', () => {
+  it('AC-12-17 (UI): hỏi lại khi có chữ thường hoặc dài hơn 32 ký tự; tên mặc định của hai profile không bị hỏi', () => {
+    for (const name of ['TYPESAFE_API_KEY', 'AIMLAPI_API_KEY', 'MY_JEV_KEY_2', 'K'.repeat(32)]) expect(looksLikeKey(name), name).toBe(false);
+    for (const name of ['Typesafe_API_KEY', 'K'.repeat(33), FAKE_KEY]) expect(looksLikeKey(name), name).toBe(true);
+  });
+
   it('F12 R18: biên của timeout / lượt gọi; số lẻ, chữ → sai; giá trị trùng bản đang lưu → không có trong patch', () => {
     for (const timeout of ['4', '31', '5.5', 'x', '']) expect([...checkJev({ timeout }, SAVED).invalid], timeout).toEqual(['timeout']);
     for (const calls of ['0', '1001', '-1']) expect([...checkJev({ calls }, SAVED).invalid], calls).toEqual(['calls']);

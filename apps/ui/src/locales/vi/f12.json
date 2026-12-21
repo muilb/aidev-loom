@@ -739,11 +739,19 @@
         "pasted": "Nội dung vừa dán không phải tên biến nên không được đưa vào ô. Không dán khoá vào đây.",
         "decision_key_env_is_value": "Đây là giá trị khoá, không phải tên biến. App không lưu và đã bỏ nội dung khỏi ô.",
         "decision_key_env_reserved": "Không dùng được tên biến vừa nhập: biến đó có sẵn trong môi trường của agent hoặc dành riêng cho app. Đặt khoá vào một biến khác."
+      },
+      "confirm": {
+        "title": "Đây có đúng là tên biến môi trường không?",
+        "body": "Nội dung vừa nhập ở ô tên biến có chữ thường hoặc dài hơn thường lệ, trông giống giá trị khoá.",
+        "stored": "App lưu tên biến ở dạng đọc được và hiện nó trên trang này.",
+        "ifKey": "Nếu đó là khoá, hãy bỏ đi. Đặt khoá vào một biến môi trường rồi nhập tên biến đó.",
+        "cancel": "Bỏ nội dung vừa nhập",
+        "yes": "Đúng là tên biến, lưu"
       }
     },
     "model": {
       "label": "Model ghim",
-      "hint": "Bản mặc định: {{model}}. App chưa lấy được danh sách model nên cần nhập tay.",
+      "hint": "Bản mặc định: {{model}}. Nhập tên đầy đủ của bản model.",
       "error": "Nhập tên bản model đầy đủ, ví dụ {{model}}. Alias như jev-latest không dùng được ở đây."
     },
     "timeout": {
