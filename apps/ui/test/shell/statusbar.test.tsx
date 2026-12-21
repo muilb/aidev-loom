@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 // T-16-07: thanh trạng thái Phase 1 (F16 R7, R8).
 import { DEFAULT_PROJECT_SETTINGS, type ProviderStatus, type SlotsTopicEvent } from '@aidev/contracts';
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../../src/app/App.tsx';
 import { createFakeEngine, type FakeEngine } from '../../src/dev/fake-engine.ts';
+import { createQueryClient } from '../../src/engine/query-client.ts';
+import { createI18n } from '../../src/i18n/i18n.ts';
 import { getScreen } from '../../src/screens/registry.ts';
-import { useShell, useShortcutCommand } from '../../src/shell/context.tsx';
+import { useScreenTarget, useShell, useShortcutCommand, type ShellApi } from '../../src/shell/context.tsx';
 import { hasRateLimit, rateLimited, relativeAgo } from '../../src/shell/status/format.ts';
 import { CMD_SESSIONS_SHOW_RUNNING } from '../../src/shell/status/StatusBar.tsx';
 import { STATUS_FLUSH_MS } from '../../src/shell/status/useCoalescedTopic.ts';
-import { installDomStubs, renderShellApp } from './helpers.tsx';
+import { installDomStubs, renderShellApp, setWindowWidth } from './helpers.tsx';
 
 beforeAll(installDomStubs);
 afterEach(() => {
@@ -100,7 +103,8 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     const engine = engineWithStatus();
     await renderShellApp('vi', { engine });
-    expect(await bar().findByText('claude ok · codex chưa đăng nhập')).toBeTruthy();
+    expect(await bar().findByRole('button', { name: 'claude ok' })).toBeTruthy();
+    expect(bar().getByRole('button', { name: 'codex chưa đăng nhập' })).toBeTruthy();
     expect(bar().getByText('▶ —')).toBeTruthy();
     expect(bar().getByText('Jev tắt')).toBeTruthy();
     expect(await bar().findByText('Mức A')).toBeTruthy();
@@ -136,7 +140,7 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
       await renderShellApp('vi', { engine });
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: 'Settings' }));
-      await user.click(await bar().findByText('claude ok · codex chưa đăng nhập'));
+      await user.click(await bar().findByText('codex chưa đăng nhập'));
       expect(activeIcon()).toBe('Settings');
       await user.click(screen.getByRole('button', { name: 'Audit' }));
       await user.click(bar().getByText('Jev tắt'));
@@ -167,7 +171,8 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
     try {
       await renderShellApp('ja', { engine });
       const user = userEvent.setup();
-      await bar().findByText('claude OK · codex 未ログイン');
+      await bar().findByRole('button', { name: 'claude OK' });
+      expect(bar().getByRole('button', { name: 'codex 未ログイン' })).toBeTruthy();
       expect(bar().getByText('Jev オフ')).toBeTruthy();
       expect(await bar().findByText('レベル A')).toBeTruthy();
       await user.click(await screen.findByRole('button', { name: 'select-P1' }));
@@ -179,5 +184,59 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
     } finally {
       (sessions as { component: unknown }).component = original;
     }
+  });
+});
+
+describe('AC-16-05 (UI): mỗi provider một mục bấm riêng', () => {
+  let shell: ShellApi;
+  const ran = vi.fn();
+  function SettingsProbe() {
+    shell = useShell();
+    useScreenTarget('provider', 'claude', () => ran('claude'));
+    useScreenTarget('provider', 'codex', () => ran('codex'));
+    return null;
+  }
+  const settings = getScreen('settings') as { component: unknown };
+  const original = settings.component;
+  beforeEach(() => {
+    ran.mockClear();
+    settings.component = SettingsProbe;
+  });
+  afterEach(() => {
+    settings.component = original;
+    setWindowWidth(1280, false);
+    delete (globalThis as { aidev?: unknown }).aidev;
+  });
+
+  it('AC-16-05: bấm `codex chưa đăng nhập` → Settings › Agent kèm đích đúng provider; bấm lại thì tới lại; dùng được bằng bàn phím', async () => {
+    await renderShellApp('vi', { engine: engineWithStatus() });
+    const user = userEvent.setup();
+    const codex = await bar().findByRole('button', { name: 'codex chưa đăng nhập' });
+    await user.click(codex);
+    await vi.waitFor(() => expect(ran.mock.calls).toEqual([['codex']]));
+    expect(shell.activeScreen).toBe('settings');
+    expect(shell.state.locations.settings).toBe('agent');
+    await user.click(codex);
+    expect(ran.mock.calls).toEqual([['codex'], ['codex']]);
+    bar().getByRole('button', { name: 'claude ok' }).focus();
+    await user.keyboard('{Enter}');
+    expect(ran.mock.calls.at(-1)).toEqual(['claude']);
+  });
+
+  it('F16 R15: cửa sổ < 800 px không có mục provider', async () => {
+    setWindowWidth(760, false);
+    const engine = engineWithStatus();
+    await renderShellApp('vi', { engine });
+    await vi.waitFor(() => expect(engine.calls.some((c) => c.name === 'providers.status')).toBe(true));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(bar().getAllByRole('button').map((b) => b.textContent)).toEqual(['▶ —', 'Cần bạn 0']);
+  });
+
+  it('F16 R12: cửa sổ phụ → mở Settings › Agent ở cửa sổ chính', async () => {
+    const focusMain = vi.fn();
+    (globalThis as { aidev?: unknown }).aidev = { window: { focusMain, onNavigate: () => () => {} } };
+    render(<App engine={engineWithStatus()} i18n={createI18n('vi')} queryClient={createQueryClient()} windowMode={{ kind: 'session', sessionId: null }} />);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'codex chưa đăng nhập' }));
+    expect(focusMain.mock.calls).toEqual([[{ screen: 'settings', location: 'agent' }]]);
   });
 });
