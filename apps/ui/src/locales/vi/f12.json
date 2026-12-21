@@ -134,6 +134,87 @@
       "intro": "Agent thực tế cho từng vai trò khi tạo session trong project này.",
       "overrideLater": "Ghi đè chuỗi agent theo project có ở phase sau."
     },
+    "security": {
+      "locked": "Nhóm quy định.",
+      "lockedFrom": {
+        "team": "Khai trong .aidev/project.yaml của bản nhóm trên origin; muốn đổi thì sửa file đó.",
+        "local": "Khai trong .aidev/project.yaml ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
+        "both": "Khai trong .aidev/project.yaml (bản nhóm và bản trên máy); muốn đổi thì sửa file đó."
+      },
+      "lockedScopeIgnored": "Giá trị bạn đã lưu (không giới hạn) không có hiệu lực.",
+      "lockedUnscopedIgnored": "Giá trị bạn đã lưu (bật) không có hiệu lực.",
+      "configError": "Không đọc được cấu hình .aidev/ của project (mã {{code}}) nên không biết nhóm quy định gì. Chưa đổi được phạm vi đọc và cờ provider.",
+      "error": {
+        "team_restricted": "Không lưu được: ràng buộc của nhóm không cho đặt giá trị này.",
+        "team_ref_missing": "Không lưu được: không đọc được bản nhóm trên origin. Fetch lại hoặc đổi branch base ở tab Tổng quan rồi thử lại.",
+        "team_config_invalid": "Không lưu được: không đọc được ràng buộc nhóm trong .aidev/project.yaml. Sửa file đó rồi thử lại."
+      },
+      "scope": {
+        "app": "Theo cài đặt app (đang là: {{value}})",
+        "worktree": "Chỉ trong worktree",
+        "unrestricted": "Không giới hạn",
+        "unknown": "chưa đọc được",
+        "applies": "Nới ra chỉ áp cho session tạo sau; siết lại áp cho mọi session của project từ lượt agent kế tiếp. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
+        "confirmBody": "Áp dụng cho session tạo sau trong project {{name}}. Hậu quả:"
+      },
+      "allow": {
+        "title": "Thư mục được đọc thêm",
+        "hint": "Khi phạm vi đọc là chỉ trong worktree, agent đọc được thêm các thư mục này (chỉ đọc, không ghi). Danh sách nhạy cảm vẫn bị chặn. Chọn thư mục hẹp nhất có thể. Thêm chỉ áp cho session tạo sau; bỏ thì áp ngay từ lượt agent kế tiếp.",
+        "empty": "Chưa có thư mục nào.",
+        "add": "Thêm thư mục…",
+        "path": "Đường dẫn thư mục",
+        "remove": "Bỏ",
+        "removeLabel": "Bỏ {{path}}",
+        "duplicate": "Thư mục này đã có trong danh sách.",
+        "invalid": "Cần đường dẫn tuyệt đối, ví dụ D:\\docs.",
+        "full": "Đã đủ {{max}} thư mục. Bỏ bớt để thêm."
+      },
+      "unscoped": {
+        "title": "Provider không ép được phạm vi đọc",
+        "label": "Cho phép dùng provider không ép được phạm vi đọc (Codex)",
+        "hint": "Mặc định tắt: khi phạm vi đọc là chỉ trong worktree, project không dùng được các provider này.",
+        "notYet": "Phiên bản này mới lưu lựa chọn, chưa áp dụng: provider này vẫn bị chặn khi phạm vi đọc là chỉ trong worktree.",
+        "confirm": {
+          "title": "Cho phép provider không ép được phạm vi đọc?",
+          "body": "Áp dụng cho project {{name}}. Hậu quả:",
+          "risk": {
+            "1": "App không chặn được từng lần đọc của provider này (Codex): agent đọc được mọi file mà tài khoản Windows của bạn đọc được, kể cả file trong danh sách nhạy cảm.",
+            "2": "Guard của app và của project không có tác dụng với provider này.",
+            "3": "Nội dung agent đọc được gửi tới provider AI và có thể lọt vào code, commit hoặc PR."
+          },
+          "cancel": "Giữ tắt",
+          "yes": "Cho phép"
+        }
+      },
+      "uncommitted": "Chưa commit.",
+      "uncommittedHint": "{{file}} có thay đổi chưa commit; các thay đổi đó chưa có hiệu lực. Commit vào branch base để áp dụng.",
+      "guards": {
+        "title": "Guard của project",
+        "hint": "Chỉ xem. Khai trong {{file}}; bản ở máy chỉ thêm được guard, không bỏ được guard của nhóm.",
+        "empty": "Không có guard nào đang có hiệu lực.",
+        "col": {
+          "name": "Tên",
+          "tools": "Tool",
+          "run": "Lệnh",
+          "timeout": "Thời gian tối đa",
+          "source": "Nguồn"
+        },
+        "allTools": "Mọi tool",
+        "seconds": "{{n}} giây",
+        "source": {
+          "team": "Bản nhóm",
+          "local": "Bản trên máy",
+          "both": "Cả hai"
+        },
+        "errors": "Có mục sai trong cấu hình guard; các mục này không được dùng:"
+      },
+      "policy": {
+        "title": "Policy của project",
+        "present": "Project có {{file}}.",
+        "absent": "Project không có {{file}}; chỉ dùng policy mặc định của app.",
+        "hint": "Chỉ xem. App chưa hiện được nội dung policy của project; mở file trong repo để xem. Đường dẫn bảo vệ mặc định có ở Cài đặt › Bảo mật; project thêm được, không bớt được."
+      }
+    },
     "largeRepo": {
       "sparse": "Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)",
       "sparseHint": "Agent và check chỉ thấy các thư mục đã checkout. Áp dụng cho session mới.",

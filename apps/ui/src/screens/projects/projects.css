@@ -230,3 +230,31 @@
   text-decoration: underline 2px var(--warning);
   text-underline-offset: 3px;
 }
+
+/* Tab Bảo mật (T-12-30): nhóm cài đặt, hộp xác nhận hạ mức bảo vệ. */
+.pj-group {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-inline-size: 0;
+}
+
+.pj-overlay {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+.pj-dialog {
+  position: fixed;
+  top: 20vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(480px, calc(100vw - 32px));
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

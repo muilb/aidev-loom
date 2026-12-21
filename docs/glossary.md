@@ -175,6 +175,16 @@ Settings › Bảo mật Phase 2 (F12 R11, R15; T-12-37). **JA: Cần Owner duy�
 | sensitive list | danh sách nhạy cảm | 機密リスト | 02 §7.3 bước 2, luôn chặn |
 | protected paths | đường dẫn bảo vệ | 保護パス | `protected_paths` (02 §8.1) |
 
+Tab Bảo mật của màn Projects (F12 R11, R15–R17; T-12-30). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| set by the team | Nhóm quy định | チームの規定 | khoá do `restrict` (02 §12.1) |
+| follow app setting | Theo cài đặt app | アプリの設定に従う | `readScope: null` |
+| extra readable folders | Thư mục được đọc thêm | 追加で読み取れるフォルダー | `readAllow`, chỉ đọc |
+| provider that cannot enforce read scope | Provider không ép được phạm vi đọc | 読み取り範囲を強制できないプロバイダー | `allowUnscopedProviders`; v1: Codex |
+| uncommitted | Chưa commit | 未コミット | thay đổi trong `.aidev/` chưa có hiệu lực |
+
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

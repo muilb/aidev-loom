@@ -15,6 +15,13 @@ export function useResolve(projectId: string | undefined) {
   return useQuery({ queryKey: ['agents.resolve', input], queryFn: () => engine.call('agents.resolve', input) });
 }
 
+/** Cấu hình `.aidev/` đã hợp với bản nhóm; đọc lại mỗi lần mở (file và bản nhóm đổi ngoài app). */
+export function useProjectConfig(projectId: string) {
+  const engine = useEngine();
+  const input = { projectId };
+  return useQuery({ queryKey: ['project.config', input], queryFn: () => engine.call('project.config', input), staleTime: 0 });
+}
+
 /** Badge dùng chung (F12 R22, F01 R3b): danh sách project, sức khoẻ, cây session. */
 const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as const;
 
@@ -25,7 +32,7 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const refresh = () => Promise.all([...PROJECT_KEYS, 'project.trustInfo'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all([...PROJECT_KEYS, 'project.trustInfo', 'project.config'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {
@@ -33,6 +40,8 @@ export function useProjectCommand<N extends Extract<CommandName, `project.${stri
     },
     onError: async () => {
       if (name === 'project.fetch') await refresh();
+      // Engine từ chối vì ràng buộc nhóm vừa đổi → đọc lại để hiện đúng mục bị khoá.
+      else if (name === 'project.update') await qc.invalidateQueries({ queryKey: ['project.config'] });
     },
   });
 }
