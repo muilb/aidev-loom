@@ -211,7 +211,7 @@
       "policy": {
         "title": "Policy của project",
         "present": "Project có {{file}}.",
-        "absent": "Project không có {{file}}; chỉ dùng policy mặc định của app.",
+        "absent": "Cấu hình trên máy này không có {{file}}.",
         "hint": "Chỉ xem. App chưa hiện được nội dung policy của project; mở file trong repo để xem. Đường dẫn bảo vệ mặc định có ở Cài đặt › Bảo mật; project thêm được, không bớt được."
       }
     },
