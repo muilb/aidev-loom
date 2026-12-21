@@ -149,6 +149,20 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
 
+Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| base | Base | ベース | `origin/main @ 3f2a1c9 (fetch 2 phút trước)` |
+| default (base) | Mặc định | 既定 | `origin/<branch base>` của project |
+| local branch | Branch local | ローカルブランチ | base local |
+| config differs from team | cấu hình khác bản nhóm | 設定がチーム版と異なります | `.aidev/` của base local khác `origin/<base>` |
+| team restrictions | Ràng buộc nhóm | チームの制約 | `restrict` (02 §12.1) |
+| base may be stale | Base có thể cũ | ベースが古い可能性 | cùng cách nói với badge F12 R22 |
+| git identity | danh tính git | git の ID | `user.name` / `user.email` |
+| namespace (branch) | namespace | 名前空間 | `aidev/<user>/` (F10 R1) |
+| open trust screen | Mở màn tin cậy | 信頼の確認画面を開く | F12 R2b |
+
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

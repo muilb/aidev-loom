@@ -61,7 +61,8 @@
       "on": "Jev bật",
       "off": "Jev tắt",
       "shadow": "Jev chạy shadow (chỉ ghi lại, không quyết định)"
-    }
+    },
+    "notices": "{{n}} cảnh báo"
   },
   "isolation": {
     "A": "Mức A — agent có quyền như tài khoản của bạn",
@@ -85,7 +86,12 @@
     "needsProject": "Workflow này cần một project.",
     "invalid": "Chưa nhập đủ thông tin.",
     "agentUnresolved": "Không có agent dùng được cho vai trò: {{roles}}.",
-    "budget": "Budget vượt trần hoặc không hợp lệ (xem phần Xem trước)."
+    "budget": "Budget vượt trần hoặc không hợp lệ (xem phần Xem trước).",
+    "base": "Base chưa hợp lệ (xem phần Xem trước).",
+    "untrusted": "Project chưa được tin cậy, chưa chạy được workflow có bước check.",
+    "requiresUnmet": "Project cần bản aidev mới hơn. Hãy cập nhật aidev.",
+    "identityMissing": "Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.",
+    "openTrust": "Mở màn tin cậy"
   },
   "actions": {
     "cancel": "Huỷ",
@@ -96,7 +102,13 @@
   "error": {
     "load": "Không tải được dữ liệu (mã {{code}}).",
     "create": "Không tạo được session (mã {{code}}).",
-    "openSecurity": "Mở Settings › Bảo mật"
+    "openSecurity": "Mở Settings › Bảo mật",
+    "reason": {
+      "base_unavailable": "Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.",
+      "namespace_missing": "Không xác định được tên người dùng cho branch aidev/<user>/. Đăng nhập gh, đặt git config user.email hoặc namespace của project.",
+      "lfs_missing": "Repo dùng Git LFS nhưng máy chưa cài git lfs.",
+      "constraints_invalid": "File ràng buộc nhóm trong .aidev/ không hợp lệ. Sửa file, commit rồi thử lại."
+    }
   },
   "budget": {
     "tokens": "Token",
@@ -109,6 +121,37 @@
     "turns": "{{turns}} lượt (theo workflow)",
     "serverOver": "{{field}} vượt trần {{cap}} đang đặt trong Settings › Giới hạn.",
     "turnsLabel": "Số lượt",
-    "turnsOver": "Vượt trần {{cap}} lượt. Hạ số lượt trong workflow hoặc nâng trần ở Settings › Giới hạn."
+    "turnsOver": "Vượt trần {{cap}} lượt. Hạ số lượt trong workflow hoặc nâng trần ở Settings › Giới hạn.",
+    "turnsOverMax": "Vượt trần {{cap}} lượt, mức tối đa của app. Hạ số lượt trong workflow."
+  },
+  "base": {
+    "label": "Base",
+    "default": "Mặc định",
+    "defaultRef": "Mặc định ({{ref}})",
+    "local": "Branch local",
+    "branch": "Tên branch local",
+    "fetched": "(fetch {{ago}})",
+    "differs": "cấu hình khác bản nhóm",
+    "none": "Project chưa đặt branch base: đặt ở Projects › Tổng quan hoặc chọn branch local.",
+    "notFetched": "{{ref}} chưa có ở máy; app sẽ fetch khi tạo session.",
+    "error": {
+      "required": "Nhập tên branch local.",
+      "notFound": "Không có branch local {{branch}}.",
+      "invalid": "Tên branch không hợp lệ."
+    }
+  },
+  "notice": {
+    "stale": "Base có thể cũ: lần fetch gần nhất lỗi hoặc chưa fetch branch này. App sẽ fetch lại khi tạo session.",
+    "aidevUncommitted": ".aidev/ có thay đổi chưa commit hoặc chưa có trong base. Session dùng cấu hình ở commit base, không dùng bản đó."
+  },
+  "team": {
+    "label": "Ràng buộc nhóm",
+    "none": "không có",
+    "decisions": "Jev bị tắt",
+    "providers": "Chỉ dùng provider: {{list}}",
+    "noProviders": "Không cho dùng provider nào",
+    "minReadScope": "Agent chỉ đọc trong worktree",
+    "allowUnscopedProviders": "Không dùng provider không giới hạn được phạm vi đọc",
+    "memoryProposals": "Không tạo đề xuất memory"
   }
 }

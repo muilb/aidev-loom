@@ -1,10 +1,19 @@
 // Lỗi `session.create` cạnh nút Bắt đầu. Lỗi tham số đã khai báo hiện tại trường (`ParamsForm`); ở đây còn key lạ /
 // `params` sai kiểu, budget vượt trần đang đặt (`budget.<trường>`: `over_cap`, T-12-25) và lỗi không gắn trường nào của
 // hộp thoại (hiện mã lỗi, để không lần từ chối nào im lặng).
-import type { ApiError, WorkflowPreview } from '@aidev/contracts';
+import type { ApiError, SessionCreateBlockReason, WorkflowPreview } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { tKey } from '../../i18n/keys.ts';
+import { serverBlock } from './model.ts';
+
+/** Lý do chặn chỉ biết khi tạo (tiền kiểm workspace, file ràng buộc); lý do khác dùng câu của nút Bắt đầu. */
+const REASON_TEXT: Partial<Record<SessionCreateBlockReason, string>> = {
+  base_unavailable: tKey('f02:error.reason.base_unavailable'),
+  namespace_missing: tKey('f02:error.reason.namespace_missing'),
+  lfs_missing: tKey('f02:error.reason.lfs_missing'),
+  constraints_invalid: tKey('f02:error.reason.constraints_invalid'),
+};
 
 const BUDGET_LABEL = { tokens: tKey('f02:budget.tokens'), turns: tKey('f02:budget.turnsLabel'), minutes: tKey('f02:budget.minutes') } as const;
 
@@ -32,10 +41,13 @@ export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
     const cap = budgetCap?.[f];
     if (fields[`budget.${f}`] === 'over_cap' && typeof cap === 'number') lines.push(t('budget.serverOver', { field: t(BUDGET_LABEL[f]), cap: nf.format(cap) }));
   }
+  const block = serverBlock(error);
+  const reasonKey = REASON_TEXT[error.reason as SessionCreateBlockReason];
+  const general = block ? t(`blocked.${block}`) : reasonKey ? t(reasonKey) : t('error.create', { code: error.code });
   if (lines.length === 0 && atField) return null;
   return (
     <p className="ns-error ns-blocked" role="alert">
-      {lines.length > 0 ? lines.join(' ') : t('error.create', { code: error.code })}
+      {lines.length > 0 ? lines.join(' ') : general}
     </p>
   );
 }

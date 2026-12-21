@@ -9,6 +9,8 @@ import {
   evalWhen,
   parseWhen,
   validateSessionInput,
+  type PreviewBase,
+  type SessionBase,
   type SessionDetail,
   type WorkflowPreview,
   type WorkflowSummary,
@@ -50,18 +52,47 @@ export const FAKE_FIX_TICKET_WORKFLOW: WorkflowSummary = {
   effective: true,
 };
 
+/** Workflow `implement` giả (có worktree, bước ghi file, check): base, danh tính git, tin cậy (F02 R5, R7). */
+export const FAKE_IMPLEMENT_WORKFLOW: WorkflowSummary = {
+  id: 'implement',
+  title: 'Thực hiện một thay đổi',
+  description: 'plan → code → commit → test',
+  source: 'built-in',
+  stepCount: 4,
+  input: { request: 'required' },
+  params: {},
+  workspace: 'worktree',
+  overridden: false,
+  effective: true,
+};
+export const FAKE_IMPLEMENT_STEPS = [{ id: 'plan' }, { id: 'code' }, { id: 'commit', uses: 'git.commit' }, { id: 'test', uses: 'check' }];
+
+export const FAKE_BASE_SHA = { remote: `3f2a1c9${'0'.repeat(33)}`, local: `b7e4d02${'0'.repeat(33)}` } as const;
+
+/** Base giả: `origin/main` fetch 2 phút trước; branch local chỉ có `main` (cũ hơn, `.aidev/` khác bản nhóm). */
+export function fakeBase(base: SessionBase | undefined): PreviewBase {
+  if (base?.kind !== 'local') return { kind: 'remote', ref: `origin/${base?.branch ?? 'main'}`, sha: FAKE_BASE_SHA.remote, fetchedAt: Date.now() - 125_000, stale: false, configDiffersFromTeam: false };
+  if (base.branch !== 'main') throw new ApiFailure(apiError('not_found', `fake: branch ${base.branch}`, { reason: 'branch_not_found' }));
+  return { kind: 'local', ref: 'main', sha: FAKE_BASE_SHA.local, fetchedAt: null, stale: false, configDiffersFromTeam: true };
+}
+
 export interface FakeNewSessionOptions {
   workflows?: WorkflowSummary[];
   /** Vai trò không resolve được (Xem trước, F02 R6) → `selected: null`. */
   unresolvedRoles?: string[];
   /** Bước của Xem trước theo workflow (vắng → `stepCount` bước không điều kiện); `when` tính trên `{params}` (R6). */
-  steps?: Partial<Record<string, { id: string; when?: string }[]>>;
+  steps?: Partial<Record<string, FakeStep[]>>;
   /** Budget workflow khai trong Xem trước (R6b); vắng → mặc định chat. */
   budget?: WorkflowPreview['budget'];
   /** Trần budget của Xem trước (R6b); vắng → trần app. */
   budgetCap?: WorkflowPreview['budgetCap'];
   /** Jev của project (R6); vắng → `off`. */
   decisions?: WorkflowPreview['decisions'];
+  /** Base của workflow có worktree khi có project (R7); vắng → `fakeBase`. */
+  base?: (base: SessionBase | undefined) => PreviewBase | null;
+  warnings?: WorkflowPreview['warnings'];
+  /** Ràng buộc nhóm khi có project; vắng → không mục nào. */
+  teamRestrictions?: NonNullable<WorkflowPreview['teamRestrictions']>;
 }
 
 export interface FakeNewSessionStore {
@@ -83,16 +114,23 @@ function fakeId(n: number): string {
   return `01JS00000000000000${'00'}${s}`;
 }
 
+interface FakeStep {
+  id: string;
+  uses?: string;
+  when?: string;
+}
+
 /** Xem trước giả: bước có `when` tính trên `{params}` (R6), vai trò `assistant` (có thể không resolve), budget, Jev. */
-function fakePreview(wf: WorkflowSummary, params: Record<string, unknown>, opts: FakeNewSessionOptions): WorkflowPreview {
+function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base }: Pick<ApiParsedInput<'workflow.preview'>, 'params' | 'projectId' | 'base'>, opts: FakeNewSessionOptions): WorkflowPreview {
+  const worktree = wf.workspace === 'worktree' && projectId !== undefined;
   const role = 'assistant';
-  const decl: { id: string; when?: string }[] = opts.steps?.[wf.id] ?? Array.from({ length: wf.stepCount }, (_, i) => ({ id: i === 0 ? 'chat' : `step-${i + 1}` }));
+  const decl: FakeStep[] = opts.steps?.[wf.id] ?? (wf.id === FAKE_IMPLEMENT_WORKFLOW.id ? FAKE_IMPLEMENT_STEPS : undefined) ?? Array.from({ length: wf.stepCount }, (_, i) => ({ id: i === 0 ? 'chat' : `step-${i + 1}` }));
   const skipped = (when: string | undefined): boolean => {
     const expr = when === undefined ? null : parseWhen(when);
     return expr !== null && !evalWhen(expr, { params });
   };
   return {
-    steps: decl.map((s) => ({ id: s.id, uses: 'agent', skipped: skipped(s.when), auto: true, when: s.when ?? null, onFail: 'stop' })),
+    steps: decl.map((s) => ({ id: s.id, uses: s.uses ?? 'agent', skipped: skipped(s.when), auto: true, when: s.when ?? null, onFail: 'stop' })),
     agents: [
       opts.unresolvedRoles?.includes(role)
         ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [] }
@@ -102,9 +140,9 @@ function fakePreview(wf: WorkflowSummary, params: Record<string, unknown>, opts:
     budgetCap: opts.budgetCap ?? { ...APP_BUDGET_CAP },
     isolationLevel: 'A',
     decisions: opts.decisions ?? 'off',
-    base: null,
-    warnings: [],
-    teamRestrictions: null,
+    base: worktree ? (opts.base ?? fakeBase)(base) : null,
+    warnings: worktree ? (opts.warnings ?? []) : [],
+    teamRestrictions: projectId === undefined ? null : (opts.teamRestrictions ?? {}),
   };
 }
 
@@ -121,7 +159,7 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
     created,
     handlers: {
       'workflow.list': () => ({ items: workflows }),
-      'workflow.preview': ({ id, params }) => fakePreview(find(id), params ?? {}, opts),
+      'workflow.preview': (input) => fakePreview(find(input.id), input, opts),
       'session.create': (input) => {
         const wf = find(input.workflowId);
         const v = validateSessionInput(wf, { request: input.request ?? null, params: input.params });
