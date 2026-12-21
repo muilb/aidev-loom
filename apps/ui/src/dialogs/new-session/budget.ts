@@ -1,7 +1,7 @@
 // Budget của session trong Xem trước (F02 R6b, T-02-10): ô token / phút, mặc định = budget của workflow, chỉ được
 // thấp hơn hoặc bằng trần app đang đặt trong Settings (`budgetCap` của `workflow.preview`, F12 R9, 02 §14.2).
 import type { BudgetInput, WorkflowPreview } from '@aidev/contracts';
-import { useState } from 'react';
+import { useDraftState, type Draft } from './draft.ts';
 
 /** Trường budget đặt được trong hộp thoại (lượt giữ theo workflow, spec chỉ nêu token và thời gian). */
 export const BUDGET_FIELDS = ['tokens', 'minutes'] as const;
@@ -55,8 +55,8 @@ export function checkBudget(draft: BudgetDraft, preview: Pick<WorkflowPreview, '
 }
 
 /** Bản nháp theo từng workflow (đổi workflow rồi quay lại vẫn giữ những gì đã nhập, như form tham số). */
-export function useBudgetDraft(workflowId: string | undefined) {
-  const [byWorkflow, setByWorkflow] = useState<Record<string, BudgetDraft>>({});
+export function useBudgetDraft(workflowId: string | undefined, draft: Draft) {
+  const [byWorkflow, setByWorkflow] = useDraftState<Record<string, BudgetDraft>>(draft, 'budget', {});
   return {
     draft: workflowId === undefined ? {} : (byWorkflow[workflowId] ?? {}),
     set(f: BudgetField, v: string) {

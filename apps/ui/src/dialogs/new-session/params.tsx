@@ -1,9 +1,9 @@
 // Form tham số của hộp thoại Session mới (F02 R4, T-02-08): tự sinh theo `params` của workflow — string (+ `pattern`),
 // integer, boolean (công tắc), enum, list (dán `A, B, C` hoặc mỗi dòng một giá trị, tách bằng `splitList`).
 // Form chỉ giữ giá trị thô; đổi kiểu + lỗi do `validateSessionInput` (cùng hàm với engine, AC-02-08).
-import type { ParamDecl, SessionFieldError, WorkflowSummary } from '@aidev/contracts';
-import { useState } from 'react';
+import type { ParamDecl, Params, SessionFieldError, WorkflowSummary } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import { useDraftState, type Draft } from './draft.ts';
 
 /** Giá trị thô theo tên tham số: chuỗi như người dùng gõ, boolean cho công tắc. */
 export type RawParams = Record<string, string | boolean>;
@@ -34,10 +34,15 @@ export function currentParams(decls: Decls, saved: RawParams | undefined): RawPa
   return Object.fromEntries(Object.keys(decls).map((name) => [name, saved[name] ?? init[name] ?? '']));
 }
 
+/** Tham số đã có kiểu (của session cũ, "Chạy lại") → giá trị thô của form; list nối ", " như ô nhập. */
+export function rawParams(params: Params): RawParams {
+  return Object.fromEntries(Object.entries(params).map(([name, v]) => [name, typeof v === 'boolean' ? v : Array.isArray(v) ? v.join(', ') : String(v)]));
+}
+
 /** Giá trị form theo từng workflow: đổi workflow rồi quay lại vẫn giữ những gì đã nhập. */
-export function useParamValues(wf: WorkflowSummary | undefined) {
-  const [byWorkflow, setByWorkflow] = useState<Record<string, RawParams>>({});
-  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+export function useParamValues(wf: WorkflowSummary | undefined, draft: Draft, prefill: Record<string, RawParams>) {
+  const [byWorkflow, setByWorkflow] = useDraftState<Record<string, RawParams>>(draft, 'params', prefill);
+  const [touched, setTouched] = useDraftState<ReadonlySet<string>>(draft, 'touched', new Set());
   // Lọc theo khai báo hiện tại: cùng id mà khai báo đổi (đổi project, nạp lại YAML) thì khoá cũ không còn làm
   // `validateSessionInput` báo `unknown` — lỗi mà form không vẽ ra, chỉ khoá nút Bắt đầu.
   const values = wf ? currentParams(wf.params, byWorkflow[wf.id]) : {};

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../engine/transport.ts';
+import { useDraftState, type Draft } from './draft.ts';
 import { loadHistory, pushHistory } from './history.ts';
 import { CHAT_WORKFLOW_ID, pickWorkflow } from './model.ts';
 
@@ -14,19 +15,21 @@ export function engineQuery<N extends ApiName>(engine: EngineTransport, name: N,
 const projectInput = (projectId: string | null) => (projectId === null ? {} : { projectId });
 
 /** Project, danh sách workflow, workflow đang chọn (mặc định theo project, AC-02-09). */
-export function useNewSessionData(projectProp: string | null | undefined, workflowProp: string | undefined) {
+export function useNewSessionData(projectProp: string | null | undefined, workflowProp: string | undefined, draft: Draft) {
   const engine = useEngine();
   const settings = useQuery(engineQuery(engine, 'settings.get', {}));
   const projects = useQuery(engineQuery(engine, 'projects.list', {}));
-  const [projectChoice, setProjectChoice] = useState<string | null | undefined>(undefined);
+  const [projectChoice, setProjectChoice] = useDraftState<string | null | undefined>(draft, 'project', undefined);
   const projectId = projectChoice !== undefined ? projectChoice : (projectProp ?? settings.data?.ui.selectedProjectId ?? null);
   const projectItems = projects.data?.items.map((i) => i.project) ?? [];
   const project = projectItems.find((p) => p.id === projectId) ?? null;
 
   const workflowsQ = useQuery(engineQuery(engine, 'workflow.list', projectInput(projectId)));
   const workflows = workflowsQ.data?.items ?? [];
-  const [workflowChoice, setWorkflowChoice] = useState<string | undefined>(workflowProp);
-  const workflow = pickWorkflow(workflows, workflowChoice, settings.data?.ui.lastWorkflow[projectId ?? 'none']);
+  const [workflowChoice, setWorkflowChoice] = useDraftState<string | undefined>(draft, 'workflow', workflowProp);
+  // Workflow điền sẵn không có trong danh sách (đã xoá, project khác): không lặng lẽ thay bằng workflow khác.
+  const missingWorkflow = workflowProp !== undefined && workflowChoice === workflowProp && workflowsQ.data !== undefined && !workflows.some((w) => w.id === workflowProp) ? workflowProp : undefined;
+  const workflow = missingWorkflow !== undefined ? undefined : pickWorkflow(workflows, workflowChoice, settings.data?.ui.lastWorkflow[projectId ?? 'none']);
 
   return {
     settings,
@@ -37,6 +40,7 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
     workflowsQ,
     workflows,
     workflow,
+    missingWorkflow,
     setWorkflowId: setWorkflowChoice,
     loading: workflowsQ.isPending || settings.isPending,
   };

@@ -80,11 +80,27 @@
 }
 
 .ns-workflow-list {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.ns-workflow-list ul {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 240px;
-  overflow: auto;
+}
+
+/* Tên nhóm theo nguồn (R3). */
+.ns-workflow-group {
+  margin: var(--space-2) 0 var(--space-1);
+  padding-inline: var(--space-1);
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+section:first-child > .ns-workflow-group {
+  margin-block-start: 0;
 }
 
 .ns-workflow {

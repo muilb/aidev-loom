@@ -9,14 +9,16 @@
   "request": {
     "label": "依頼内容",
     "hint": "Ctrl+Enter で開始 · 先頭で ↑ を押すと最近の依頼を呼び出せます",
-    "hintChat": "Enter で送信、Shift+Enter で改行 · 先頭で ↑ を押すと最近の依頼を呼び出せます"
+    "hintChat": "Enter で送信、Shift+Enter で改行 · 先頭で ↑ を押すと最近の依頼を呼び出せます",
+    "hintFile": "@ でファイルパスを挿入"
   },
   "workflow": {
     "label": "ワークフロー",
     "filter": "ワークフローを絞り込む",
     "empty": "一致するワークフローはありません。",
     "steps": "{{count}} ステップ",
-    "overridden": "上書き"
+    "overridden": "上書き",
+    "missing": "ワークフロー {{id}} が見つかりません。別のワークフローを選択してください。"
   },
   "source": {
     "built-in": "組み込み",
