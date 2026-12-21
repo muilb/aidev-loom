@@ -152,6 +152,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
       maxParallel: () => settings.get().limits.maxParallel,
       maxConcurrent: (provider) => providerMaxConcurrent(settings.get(), provider),
       maxPerProject: () => settings.get().limits.maxPerProject,
+      budget: () => settings.get().budget,
       locale: () => settings.get().general.language,
     },
     onClose: (fn) => void closers.push(fn),

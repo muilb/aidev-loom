@@ -2,9 +2,9 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentStep, ApiFailure, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
-  TrustCommand, Workflow, WorkflowSource, WorkspacePin,
+  BudgetSettings, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
 import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
@@ -60,6 +60,8 @@ export interface RuntimeSettings {
   maxConcurrent?(provider: string): number;
   /** `limits.maxPerProject` (02 §14.1); vắng = mặc định 2. */
   maxPerProject?(): number;
+  /** Mặc định chat + trần session (F12 R9, 02 §14.2); vắng = `DEFAULT_CHAT_BUDGET` / `APP_BUDGET_CAP`. */
+  budget?(): Pick<BudgetSettings, 'chat' | 'session'>;
   locale(): Locale;
 }
 
@@ -151,6 +153,11 @@ export interface KernelRuntime {
    * Bỏ trống → `ctx.human` lấy từ `stepGateways`.
    */
   review?: ReviewPort;
+  /**
+   * Cổng quyết định của step run (`ctx.decide`, F14; `service-decisions` cài — T-14-05, engine-host nối ở T-14-11). Bỏ trống
+   * → `disabledDecisionGateway` (`decide` của `stepGateways` không dùng).
+   */
+  decide?(at: StepGatewayAt): DecisionGateway;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;

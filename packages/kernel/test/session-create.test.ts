@@ -81,6 +81,20 @@ describe('kernel/session — session.create (T-04-08)', () => {
     expect(over).toMatchObject({ code: 'validation_failed', fieldErrors: { 'budget.tokens': 'over_cap' } });
   });
 
+  it('AC-12-07 (engine): budget workflow vượt trần đang đặt → validation_failed, không tạo gì; trần và mặc định chat đọc lại mỗi lần gọi', async () => {
+    const chat = { tokens: 20_000, turns: 5, minutes: null };
+    let session = { tokens: 40_000, turns: 10, minutes: 30 };
+    setup({ budget: () => ({ chat, session }) });
+    const create = (workflowId: string, budget?: object) =>
+      h.call<{ session: SessionDetail }>('session.create', { workflowId, ...(workflowId === 'chat' ? { request: 'x' } : { params: { ticket: 'AB-12' } }), ...(budget ? { budget } : {}) });
+    expect(await failure(create('ticket'))).toMatchObject({ code: 'validation_failed', reason: 'budget_over_cap', fieldErrors: { 'budget.tokens': 'over_cap' } });
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+    expect((await create('ticket', { tokens: 30_000 })).session.budget).toEqual({ tokens: 30_000, turns: 10, minutes: 30 });
+    expect((await create('chat')).session.budget).toEqual(chat);
+    session = { ...session, tokens: 60_000 };
+    expect((await create('ticket')).session.budget).toEqual({ tokens: 50_000, turns: 10, minutes: 30 });
+  });
+
   it('workflow / project lạ → not_found', async () => {
     setup();
     expect(await failure(h.call('session.create', { workflowId: 'khong-co', request: 'x' }))).toMatchObject({ code: 'not_found' });
