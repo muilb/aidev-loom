@@ -164,6 +164,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
   - `shadow`: Jev vẫn được hỏi và ghi `decisions`, nhưng kết quả **không** được dùng; luôn đi theo nhánh "Nếu không chắc".
   - Chuyển `shadow` → `active` = ADR kèm báo cáo eval trên dataset có nhãn (`evals/decisions/<point>.jsonl`) và số liệu dùng thật (ví dụ `memory_usage`: mục Jev chọn có được agent mở đọc không).
   - Khác với `decisions.shadow` của project (áp cho mọi điểm của project đó).
+  - Ở shadow, thẻ "Cần bạn" không hiện xác suất của Jev, để câu trả lời của người không bị lệch theo Jev khi dùng làm dữ liệu chọn ngưỡng (Owner chốt 2026-12-21).
 - R21. Settings › Jev có **"Thử câu hỏi"**: nhập state + câu hỏi → xem xác suất từng phương án, quyết định theo ngưỡng, độ trễ, token. Request thật, có hỏi xác nhận vì tốn token.
 
 ## 5. Giao diện
