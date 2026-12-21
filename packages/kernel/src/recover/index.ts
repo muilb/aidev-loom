@@ -5,6 +5,7 @@ import type { Emit } from '../events/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { runtimeOf } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';
+import { runReviewWrite } from '../runner/findings.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
 import { closeCancelledRuns, finishStepRun, latestStepRun } from '../runner/step-runs.ts';
 
@@ -50,4 +51,7 @@ export function registerRecoverHandlers(router: KernelRouter): void {
   const rt = runtimeOf(router.services);
   if (!rt) return;
   recover(router.services, rt.executorId);
+  // DB của bản cũ: huỷ session không đóng approval → thẻ treo của session đã kết thúc (F09 R9). Không có gì treo → không đổi gì.
+  const close = rt.review?.closeEnded?.(null);
+  if (close) router.services.events.transact((emit) => runReviewWrite(router.services.db, emit, close));
 }

@@ -113,7 +113,7 @@ describe('service-review: hết hạn approval (T-09-04, F09 R6)', () => {
     expect(fake.pending.size).toBe(0);
   });
 
-  it('R6: huỷ session đang chờ → bỏ hẹn giờ, approval không hết hạn sau đó', async () => {
+  it('R6: huỷ session đang chờ → bỏ hẹn giờ, approval `cancelled` và không hết hạn sau đó', async () => {
     const clock = { t: 1_800_000_000_000 };
     const { engine, fake, call, approvals, waitState, create } = boot({ clock });
     const id = await create();
@@ -125,7 +125,7 @@ describe('service-review: hết hạn approval (T-09-04, F09 R6)', () => {
     const sweep = startApprovalExpiry(engine.services, { timers: fakeTimers().timers });
     expect(sweep.sweep()).toBe(0);
     sweep.close();
-    expect(approvals(id).map((a) => a.state)).toEqual(['pending']);
+    expect(approvals(id).map((a) => a.state)).toEqual(['cancelled']);
   });
 
   it('R6: quá hạn khi engine tắt → quét lúc khởi động (sau recover) đánh dấu hết hạn; đóng engine dọn hẹn giờ', async () => {

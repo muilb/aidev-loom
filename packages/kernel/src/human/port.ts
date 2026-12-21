@@ -19,6 +19,12 @@ export interface ReviewPort {
   outcome(approvalId: string): HumanOutcome | null;
   /** Số approval đang `pending` (topic `approvals`, F16 R6). */
   pending(): number;
+  /**
+   * Đóng (`cancelled`) approval còn `pending` của session đã kết thúc hẳn, tức không chạy tiếp được: `cancelled`,
+   * `succeeded`, `failed` không `resumable` (F09 R9). Lõi gọi trong transaction huỷ session; `null` = mọi session, lúc
+   * khởi động. Chạy lại không đổi gì thêm. Vắng → không đóng.
+   */
+  closeEnded?(sessionId: string | null): ReviewWrite;
   /** `input.submit` dạng approval (Q-F09-2): dịch vụ kiểm theo loại rồi ghi qua `applyHuman`; trả id session. Vắng → `unsupported`. */
   submit?(input: { approvalId: string; values: Readonly<Record<string, unknown>> }): string;
 }
