@@ -100,6 +100,33 @@
       "cancelled": "キャンセル済み"
     }
   },
+  "gitConfig": {
+    "title": "git 設定が原因でステップ {{step}} が停止しました",
+    "changed": "エージェントの実行中に git 設定が変更されたため、ステップを停止しました。",
+    "allRestored": "以下の変更はすべて元に戻しました。",
+    "shownRestored": "表示している変更は元に戻しましたが、一覧はすべてではありません。続ける前に git 設定を確認してください。",
+    "someLeft": "元に戻せなかった変更があります。続ける前に確認してください。",
+    "unchecked": "git 設定を確認できなかったため、ステップを停止しました。以下のエラーに対処してから続けてください。",
+    "kind": {
+      "added": "キーの追加",
+      "changed": "値の変更",
+      "removed": "キーの削除",
+      "file": "ファイルの消失・破損・新規作成",
+      "commondir": "commondir ファイルの変更"
+    },
+    "scopeRepo": "リポジトリの設定",
+    "scopeGlobal": "グローバル設定",
+    "restored": "元に戻しました",
+    "notRestored": "元に戻していません",
+    "newValue": "新しい値:",
+    "valueSecret": "機密情報を含む可能性があるため、値は表示しません。",
+    "valueMissing": "長すぎるため、値は表示しません。",
+    "truncated": "変更が多いため、最初の {{count}} 件だけを表示しています。",
+    "valuesTruncated": "一部の値は省略されているか、表示されていません。",
+    "resume": "続きから実行",
+    "resumeHint": "現在の git 設定を新しい基準として記録します。続けない場合は、停止済みのためこのままで構いません。",
+    "loadFailed": "停止の理由を読み込めませんでした ({{code}})。"
+  },
   "failReason": {
     "step_failed": "ステップ失敗",
     "policy_violation": "ポリシー違反",

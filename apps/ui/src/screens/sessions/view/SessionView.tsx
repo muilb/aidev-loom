@@ -16,6 +16,7 @@ import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ChangesTab } from '../changes/ChangesTab.tsx';
 import { ChecksTab } from '../checks/ChecksTab.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
+import { GitConfigFailure } from '../git-config/GitConfigFailure.tsx';
 import { NeedYou } from '../need-you/NeedYou.tsx';
 import type { CardTarget } from '../../../components/approval/blocks.tsx';
 import { diffFileCount } from '../changes/model.ts';
@@ -84,6 +85,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
     <div className="sv">
       <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} />
       <StepStrip sessionId={session.id} waiting={session} selected={filter} onSelect={setFilter} />
+      <GitConfigFailure session={session} />
       <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} />
       {filter !== null && FILTERED_TABS.has(active) && (
         <p className="sv-filter" role="status">

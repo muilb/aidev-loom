@@ -8,6 +8,7 @@ import { branchOf, failInfo, type KernelRouter, type KernelServices } from '@aid
 import { createProjectStore, healthOf } from '@aidev/service-project';
 import { registerAuditViewHandlers } from './audit-list.ts';
 import { registerMemoryUsageViewHandlers } from './memory-usage.ts';
+import { registerGitConfigFailureHandlers } from './git-config-failure.ts';
 import { registerStepsViewHandlers } from './steps.ts';
 import { registerUsageReportHandlers } from './usage-report.ts';
 import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
@@ -231,6 +232,7 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   router.handle('session.tree', (input) => sessionTree(services, input));
   // Dải bước màn session (F03 R2, T-03-09): đăng ký cùng read model session, engine-host không phải nối thêm.
   registerStepsViewHandlers(router);
+  registerGitConfigFailureHandlers(router);
   registerMemoryUsageViewHandlers(router);
   // Màn Audit (F13 R5, T-13-05): read model chỉ đọc `events`, đăng ký cùng chỗ để engine-host không phải nối thêm.
   registerAuditViewHandlers(router);
