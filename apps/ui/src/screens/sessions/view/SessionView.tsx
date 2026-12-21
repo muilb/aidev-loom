@@ -55,7 +55,9 @@ function useTabs(session: SessionDetail, filter: StepFilter | null) {
   return { tabs, diff, checks };
 }
 
-function WorkflowSessionView({ session }: { session: SessionDetail }) {
+type OpenWindow = { onOpenInNewWindow?: ((sessionId: Id) => void) | undefined };
+
+function WorkflowSessionView({ session, onOpenInNewWindow }: { session: SessionDetail } & OpenWindow) {
   const { t } = useTranslation('f03');
   const [filter, setFilter] = useState<StepFilter | null>(null);
   const [tab, setTab] = useState<TabKey>('conversation');
@@ -64,7 +66,7 @@ function WorkflowSessionView({ session }: { session: SessionDetail }) {
   const events = useSessionEvents(session.id, active === 'events');
   return (
     <div className="sv">
-      <SessionHeader session={session} />
+      <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} />
       <StepStrip sessionId={session.id} waiting={session} selected={filter} onSelect={setFilter} />
       {filter !== null && FILTERED_TABS.has(active) && (
         <p className="sv-filter" role="status">
@@ -91,16 +93,16 @@ function WorkflowSessionView({ session }: { session: SessionDetail }) {
   );
 }
 
-function SessionPane({ sessionId }: { sessionId: Id }) {
+function SessionPane({ sessionId, onOpenInNewWindow }: { sessionId: Id } & OpenWindow) {
   const { t } = useTranslation('f03');
   const q = useSessionDetail(sessionId);
   const s = q.data;
-  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView session={s} /> : <WorkflowSessionView session={s} />;
+  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView session={s} /> : <WorkflowSessionView session={s} onOpenInNewWindow={onOpenInNewWindow} />;
   if (q.error) return <p role="alert">{t('view.loadFailed', { code: toApiError(q.error).code })}</p>;
   return <p role="status">{t('common:status.loading')}</p>;
 }
 
 /** Khung chính khi chọn một session (cây F01 / danh sách Chats). */
-export function SessionView({ sessionId }: { sessionId: Id }) {
-  return <SessionPane key={sessionId} sessionId={sessionId} />;
+export function SessionView({ sessionId, onOpenInNewWindow }: { sessionId: Id } & OpenWindow) {
+  return <SessionPane key={sessionId} sessionId={sessionId} onOpenInNewWindow={onOpenInNewWindow} />;
 }

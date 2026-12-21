@@ -20,7 +20,7 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
   const settings = useQuery(engineQuery(engine, 'settings.get', {}));
   const projects = useQuery(engineQuery(engine, 'projects.list', {}));
   const [projectChoice, setProjectChoice] = useDraftState<string | null | undefined>(draft, 'project', undefined);
-  const projectId = projectChoice !== undefined ? projectChoice : (projectProp ?? settings.data?.ui.selectedProjectId ?? null);
+  const projectId = projectChoice !== undefined ? projectChoice : projectProp !== undefined ? projectProp : (settings.data?.ui.selectedProjectId ?? null);
   const projectItems = projects.data?.items.map((i) => i.project) ?? [];
   const project = projectItems.find((p) => p.id === projectId) ?? null;
 

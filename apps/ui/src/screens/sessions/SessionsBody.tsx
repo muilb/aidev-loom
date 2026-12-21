@@ -8,7 +8,7 @@
 //   F16 R20) → lọc Lỗi;
 // - cửa sổ phụ (`windowKind === 'session'`, F16 R12): không sidebar, chỉ vẽ khung session đang mở; không có
 //   "Mở trong cửa sổ mới".
-import type { Id, SessionNode, TreeFilter } from '@aidev/contracts';
+import type { Id, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenSidebar, useScreenExtra, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
@@ -26,11 +26,11 @@ interface WindowBridge {
   aidev?: { window?: { openSession?: (sessionId: string) => unknown } };
 }
 
-/** "Mở trong cửa sổ mới" (F01 R8, F16 R12): chỉ ở cửa sổ chính và khi bridge Electron có `window.openSession`. */
-function openInWindowFn(windowKind: 'main' | 'session'): ((node: SessionNode) => void) | undefined {
+/** "Mở trong cửa sổ mới" (F01 R8, F03 R1d, F16 R12): chỉ ở cửa sổ chính và khi bridge Electron có `window.openSession`. */
+function openInWindowFn(windowKind: 'main' | 'session'): ((sessionId: Id) => void) | undefined {
   if (windowKind !== 'main') return undefined;
   const open = (globalThis as WindowBridge).aidev?.window?.openSession;
-  return open ? (node) => void open(node.id) : undefined;
+  return open ? (id) => void open(id) : undefined;
 }
 
 /** Trang trống (tiêu đề màn là `<h1>` của index.tsx). */
@@ -64,6 +64,7 @@ export default function SessionsBody() {
     return sessionId !== null ? <SessionView sessionId={sessionId} /> : <EmptyState />;
   }
 
+  const openInWindow = openInWindowFn(shell.windowKind);
   return (
     <>
       <ScreenSidebar>
@@ -94,7 +95,7 @@ export default function SessionsBody() {
             shell.navigate('projects', projectId);
             shell.setExtra({ projects: { tab: tabForHealth(health) } });
           }}
-          onOpenInNewWindow={openInWindowFn(shell.windowKind)}
+          onOpenInNewWindow={openInWindow && ((node) => openInWindow(node.id))}
         />
       </ScreenSidebar>
       {addingProject && (
@@ -108,7 +109,7 @@ export default function SessionsBody() {
         />
       )}
       {sessionId !== null ? (
-        <SessionView sessionId={sessionId} />
+        <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} />
       ) : chatsView ? (
         <ChatsList onOpen={openSession} />
       ) : (

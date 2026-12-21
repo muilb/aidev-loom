@@ -38,15 +38,15 @@ function setup(initial: SessionDetail) {
 }
 
 describe('header session (T-03-01)', () => {
-  it('AC-03-06: chỉ có nút hợp lệ theo trạng thái (Phase 1: Huỷ khi chưa kết thúc; header chat chỉ có Dừng lượt — F04 R5)', () => {
+  it('AC-03-06: chỉ có nút hợp lệ theo trạng thái (R1; header chat chỉ có Dừng lượt — F04 R5)', () => {
     const expected: Record<SessionState, string[]> = {
       queued: ['stop'],
-      running: ['stop'],
+      running: ['pause', 'stop'],
       waiting: ['stop'],
-      paused: ['stop'],
-      succeeded: [],
-      failed: [],
-      cancelled: [],
+      paused: ['resume', 'stop'],
+      succeeded: ['rerun'],
+      failed: ['rerun'],
+      cancelled: ['rerun'],
     };
     for (const state of SESSION_STATES) {
       expect(headerActions(fakeSession({ state })), state).toEqual(expected[state]);

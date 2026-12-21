@@ -236,6 +236,8 @@ Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22;
 | Start | Bắt đầu | 開始 |
 | Cancel (session) | Huỷ | キャンセル |
 | Pause / Resume | Tạm dừng / Chạy tiếp | 一時停止 / 再開 |
+| Run again (F03 R1) | Chạy lại | 再実行 |
+| Open in new window | Mở trong cửa sổ mới | 新しいウィンドウで開く |
 | Rename | Đổi tên | 名前を変更 |
 | Pin | Ghim | ピン留め |
 | Archive | Lưu trữ | アーカイブ |
