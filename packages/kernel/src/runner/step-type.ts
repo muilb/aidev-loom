@@ -3,7 +3,6 @@
 import type {
   AgentChoice, AgentErrorCode, AgentSkills, Effort, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
-import type { SessionPlugin } from '../session/runtime.ts';
 
 /** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
 export interface SessionWorkspace extends WorkspaceHandle {
@@ -74,6 +73,19 @@ export type AgentTurnResult =
       retryAfterMs?: number;
       agent: AgentChoice | null;
     };
+
+/** Plugin snapshot đã mở (F06 R2b, ADR-004): thư mục đã làm sạch và những gì gọi được trong đó. */
+export interface SessionPlugin {
+  path: string;
+  /** Tên plugin: slash command gọi bằng `/<name>:<lệnh>`. */
+  name: string;
+  /** Lệnh ở `commands/` (`a/b.md` → `a:b`). */
+  commands: readonly string[];
+  /** Tên thư mục ở `skills/`. */
+  skills: readonly string[];
+  /** CLAUDE.md đã làm sạch; null = repo không có. */
+  projectInstructions: string | null;
+}
 
 export interface AgentGateway {
   run(req: AgentTurnRequest): Promise<AgentTurnResult>;

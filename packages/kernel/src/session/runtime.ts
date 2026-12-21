@@ -11,7 +11,7 @@ import type { ProviderRegistry } from '../provider-registry.ts';
 import type { FindingsPort } from '../runner/findings.ts';
 import type { ReviewPort } from '../human/port.ts';
 import type { SessionGitPort } from '../runner/git-port.ts';
-import type { StepRegistry } from '../runner/step-type.ts';
+import type { SessionPlugin, StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
 
 export interface WorkflowEntry {
@@ -131,19 +131,6 @@ export interface SnapshotSources {
 export interface TeamConstraintsPort {
   /** `configAt`: commit cấu hình đã chốt của session (`SnapshotScope.configAt`); vắng → commit cấu hình hiện tại. */
   constraints(projectId: string, configAt?: string): Promise<TeamConstraints>;
-}
-
-/** Plugin snapshot đã mở (F06 R2b, ADR-004): thư mục đã làm sạch và những gì gọi được trong đó. */
-export interface SessionPlugin {
-  path: string;
-  /** Tên plugin: slash command gọi bằng `/<name>:<lệnh>`. */
-  name: string;
-  /** Lệnh ở `commands/` (`a/b.md` → `a:b`). */
-  commands: readonly string[];
-  /** Tên thư mục ở `skills/`. */
-  skills: readonly string[];
-  /** CLAUDE.md đã làm sạch; null = repo không có. */
-  projectInstructions: string | null;
 }
 
 export interface KernelRuntime {

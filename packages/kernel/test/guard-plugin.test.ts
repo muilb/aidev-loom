@@ -68,6 +68,15 @@ describe('kernel/guard — quyền đọc thư mục plugin của lượt (T-06-
     }
   });
 
+  it('thư mục plugin bị thay bằng link giữa lượt → đích mới không được mở theo', async () => {
+    let swapped = false;
+    const g = guard({ host: { ...host, realpath: (p) => host.realpath(swapped && isWithin(p, DIR) ? HOME + p.slice(DIR.length) : p) } });
+    const db = { tool: 'Read', input: { file_path: `${DIR}\\aidev.db` } };
+    expect(await g(db)).toMatchObject({ decision: 'pass' }); // trước khi thay: file (chưa có) trong plugin
+    swapped = true;
+    expect(await g(db)).toMatchObject({ decision: 'deny', rule: 'sensitive' });
+  });
+
   it('không cho ghi (Write, Edit, shell), kể cả qua link và khi readScope unrestricted; đọc qua shell theo cùng luật', async () => {
     for (const p of [`${DIR}\\skills\\review\\SKILL.md`, `${WT}\\vao\\a.md`, 'c:\\AIDEV\\PLUGINS\\H1\\plugin\\a.md']) {
       for (const readScope of ['worktree', 'unrestricted'] as const) {
@@ -167,13 +176,4 @@ describe.skipIf(process.platform !== 'win32')('kernel/guard — thư mục plugi
     fs.rmdirSync(path.join(dir, 'skills', 'ra'));
   });
 
-  it('thư mục plugin bị thay bằng junction giữa lượt → đích mới không được mở theo', async () => {
-    const g = real();
-    const kept = `${dir}-cu`;
-    fs.renameSync(dir, kept);
-    fs.symlinkSync(path.join(root, 'aidev home long'), dir, 'junction');
-    expect(await rd(g, path.join(dir, 'aidev.db'))).toBe('sensitive');
-    fs.rmdirSync(dir);
-    fs.renameSync(kept, dir);
-  });
 });

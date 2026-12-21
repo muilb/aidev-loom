@@ -2,9 +2,9 @@
 // lượt. Chỉ mở thư mục khi bước gọi slash command hoặc bật `skills`; không mở được thì lượt không chạy (không chạy thiếu,
 // không đọc `.claude/` của working tree).
 import type { AgentRunInput, AgentSkills } from '@aidev/contracts';
-import type { KernelRuntime, SessionPlugin } from '../session/runtime.ts';
+import type { KernelRuntime } from '../session/runtime.ts';
 import type { Snapshot } from './snapshot.ts';
-import type { AgentTurnRequest } from './step-type.ts';
+import type { AgentTurnRequest, SessionPlugin } from './step-type.ts';
 
 export interface TurnPlugin {
   /** Thư mục plugin mà lượt được đọc (guard, rule deny); vắng = lượt không nạp plugin. */

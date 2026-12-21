@@ -20,7 +20,7 @@ export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
   AgentResolution, AgentResolver, CreatedWorktree, KernelRuntime, ProjectGate, ProjectGatePrepared, ProjectGateRequest, ProjectInfo, ProjectLookup,
-  ReadScopeInfo, ResolveSkip, SessionPlugin, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
+  ReadScopeInfo, ResolveSkip, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
   SnapshotSources, TeamConstraintsPort, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
 

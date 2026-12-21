@@ -1,8 +1,7 @@
 // T-06-27 (F06 R2b): lõi mở plugin snapshot theo khe `plugin` của session ở từng lượt, chuyển `plugin` / `skills` / CLAUDE.md.
 import type { AgentSkills } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AgentTurnRequest, StepType } from '../src/runner/index.ts';
-import type { SessionPlugin } from '../src/session/index.ts';
+import type { AgentTurnRequest, SessionPlugin, StepType } from '../src/runner/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { manifest, reply, scriptedProvider, TEST_AGENT_STEP } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';
