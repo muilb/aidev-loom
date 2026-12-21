@@ -17,6 +17,7 @@ export type {
   GuardCall, GuardInput, GuardScriptHost, GuardSpec, GuardTrust, GuardVerdict, SessionGuards, SessionGuardsOptions, SnapshotGuard,
 } from './scripts.ts';
 export { sensitiveName } from './sensitive.ts';
+export { STRUCTURED_OUTPUT_TOOL } from './chain.ts';
 export type { ShellDialect, ShellInspection, ShellInspector } from './shell-port.ts';
 
 /** Đăng ký handler command / query của module (README §5). Guard Phase 1 không có handler (nút "Thử guard" là Phase 2). */
@@ -59,6 +60,8 @@ export interface ToolGuardOptions {
   pluginDir?: string | undefined;
   /** Lượt có tool `Skill`. */
   skills?: boolean | undefined;
+  /** Lượt có `outputSchema`: cho tool nội bộ `StructuredOutput`. */
+  structuredOutput?: boolean | undefined;
   /** Bước 4: guard script của session, chỉ gọi khi bước 1–3 cho qua; `paths` = đường dẫn đã resolve. Vắng = không có bước 4. */
   scripts?(call: { tool: string; input: unknown }, paths: readonly string[]): Promise<ToolGuardDecision>;
 }
@@ -75,6 +78,7 @@ export function createToolGuard(o: ToolGuardOptions): ToolGuard {
   const cfg = {
     profile: o.profile, worktree: o.worktree, readScope: o.readScope ?? 'worktree', readAllow: o.readAllow ?? [], sensitive,
     ...(o.shell ? { shell: o.shell } : {}), ...(plugin?.ok ? { pluginKey: plugin.key } : {}), ...(o.skills ? { skills: true } : {}),
+    ...(o.structuredOutput ? { structuredOutput: true } : {}),
   };
   return async (call) => {
     try {
