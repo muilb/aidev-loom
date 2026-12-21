@@ -30,3 +30,15 @@ export function visibleCode(s: string): string {
     return ASCII_WORD.test(s.charAt(at - 1)) || ASCII_WORD.test(s.charAt(at + 1)) ? mark(c) : c;
   });
 }
+
+/**
+ * Ký tự không vẽ gì hoặc trông như dấu cách mà không thuộc `\p{Cc}` / `\p{Cf}`: chữ rỗng Hangul (U+3164…), variation
+ * selector, U+00A0, U+3000… `visibleCode` để nguyên vì chúng hợp lệ trong văn bản; trong một lệnh sắp chạy thì chúng đổi
+ * nghĩa lệnh mà người đọc không thấy.
+ */
+const HIDDEN_IN_COMMAND = /(?![ \t\n])[\p{Default_Ignorable_Code_Point}\p{Zs}\r]/gu;
+
+/** Lệnh người dùng duyệt trước khi cho chạy (màn tin cậy, F12 R2, INV-21): `visibleCode`, thêm CR và mọi ký tự vô hình / dấu cách lạ. */
+export function visibleCommand(s: string): string {
+  return visibleCode(s).replace(HIDDEN_IN_COMMAND, mark);
+}

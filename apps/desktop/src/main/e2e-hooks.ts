@@ -3,6 +3,7 @@
 import type { Cipher } from './audit-keys.ts';
 import type { HubStats, SubscriptionHub } from './bridge.ts';
 import type { EngineLink, EngineReady, EngineState } from './engine-link.ts';
+import type { OverlayState } from './overlay.ts';
 import type { ShellControls } from './shell-controls.ts';
 import type { ShellOpener } from './shell-open.ts';
 
@@ -27,6 +28,10 @@ export interface E2eHooks {
   trayVisible(): boolean;
   /** Tooltip = dòng đầu menu khay (R17) và lúc vẽ; `null` khi không có khay. */
   trayStatus(): { text: string; at: number } | null;
+  /** T-16-21: giả lập số việc Cần bạn, đi đúng đường của push `approvals`. */
+  simulateApprovals(pending: number): number;
+  /** Overlay đang đặt trên icon taskbar (R6); `null` = không có. */
+  overlay(): OverlayState | null;
   /** Bấm icon khay (R21). */
   trayClick(): void;
   /** Menu khay › Thoát (R18). */
@@ -82,6 +87,8 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     quitWaitingSteps: () => controls.lifecycle.waitingSteps(),
     trayVisible: () => controls.tray() !== null,
     trayStatus: () => controls.trayStatus(),
+    simulateApprovals: (pending) => (controls.simulateApprovals(pending), Date.now()),
+    overlay: () => controls.overlay(),
     trayClick: () => void controls.tray()?.emit('click'),
     trayQuit: () => controls.lifecycle.requestQuit(),
     shellOpened: () => [...shellOpened],

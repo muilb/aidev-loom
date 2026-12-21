@@ -7,12 +7,20 @@
     "counts": "{{running}} chạy · {{waiting}} chờ",
     "warnIcon": "⚠",
     "badgeAction": "{{name}}: {{issue}} — mở để xử lý",
+    "infoIcon": "ⓘ",
+    "infoAction": "{{name}}: {{info}} — mở để xem",
     "health": {
       "untrusted": "Chưa tin cậy",
       "needsRetrust": "Cần tin cậy lại",
       "requiresUpdate": "Cần cập nhật aidev",
       "fetchStale": "Base có thể cũ",
-      "identityMissing": "Thiếu danh tính git"
+      "identityMissing": "Thiếu danh tính git",
+      "teamConfigDiffers": "Cấu hình khác bản nhóm"
+    },
+    "note": {
+      "requiresUpdate": "Cấu hình nhóm (.aidev/) yêu cầu phiên bản aidev khác bản đang chạy. Chưa tạo được session cho project này tới khi cập nhật aidev.",
+      "fetchStale": "Base có thể cũ: chưa fetch được branch base này hoặc lần fetch gần nhất lỗi. Lệnh và cấu hình đang đọc có thể không phải bản mới nhất của nhóm.",
+      "teamConfigDiffers": "Cấu hình .aidev/ trên máy khác bản nhóm trên origin."
     },
     "tabsLabel": "Chi tiết project",
     "tab": {
@@ -66,7 +74,25 @@
       "later": "Để sau",
       "open": "Xem và tin cậy",
       "close": "Đóng",
-      "conflict": "Lệnh trong .aidev/ vừa đổi — đã tải lại danh sách lệnh mới. Xem lại rồi bấm Tin cậy."
+      "conflict": "Lệnh trong .aidev/ vừa đổi — đã tải lại danh sách lệnh mới. Xem lại rồi bấm Tin cậy.",
+      "configCommit": "Commit cấu hình:",
+      "configCommitUnknown": "không đọc được.",
+      "diff": "Lệnh đã đổi so với lần tin cậy trước",
+      "changed": "Đổi ({{n}})",
+      "added": "Thêm ({{n}})",
+      "removed": "Bỏ ({{n}})",
+      "before": "Lệnh đã tin cậy",
+      "after": "Lệnh mới",
+      "lastCommit": "Commit gần nhất đổi file:",
+      "lastCommitUnknown": "Không đọc được commit và tác giả gần nhất đổi file này.",
+      "diffProblem": {
+        "missing": "Không có dữ liệu so sánh với lần tin cậy trước. Đọc toàn bộ lệnh ở dưới trước khi tin cậy.",
+        "empty": "Tập lệnh khác lần tin cậy trước nhưng không tìm thấy phần đổi. Đọc toàn bộ lệnh ở dưới trước khi tin cậy.",
+        "duplicate": "Có lệnh trùng tên trong cùng một file nên phần so sánh có thể thiếu. Đọc toàn bộ lệnh ở dưới trước khi tin cậy."
+      },
+      "truncated": "Có lệnh quá dài hoặc quá nhiều lệnh nên có thể không hiện đủ. Không tin cậy được project này tới khi rút ngắn lệnh trong .aidev/ (ví dụ chuyển vào file script).",
+      "read": "Tôi đã đọc hết các lệnh trên",
+      "failed": "Không tin cậy được project (mã {{code}})."
     },
     "overview": {
       "name": "Tên hiển thị",
@@ -85,7 +111,19 @@
         "untrusted": "Chưa tin cậy",
         "trusted": "Đã tin cậy",
         "needs_retrust": "Cần tin cậy lại (lệnh đã đổi)"
-      }
+      },
+      "fetching": "Đang fetch…",
+      "fetched": "Đã fetch.",
+      "fetchFailed": "Fetch lỗi. Kiểm tra mạng và quyền truy cập remote."
+    },
+    "namespace": {
+      "label": "Namespace của branch",
+      "save": "Lưu namespace",
+      "use": "Dùng {{slug}}",
+      "invalid": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang ở giữa, tối đa {{max}} ký tự.",
+      "reserved": "Tên này là tên thiết bị của Windows, không dùng được.",
+      "preview": "Branch của session mới bắt đầu bằng {{prefix}}",
+      "auto": "Để trống = tự xác định khi tạo session: login GitHub (gh), không có thì phần trước @ của user.email. App chưa hiện được tên tự xác định."
     },
     "remove": {
       "action": "Gỡ khỏi app",
@@ -266,6 +304,40 @@
         "title": "Quy tắc sử dụng"
       }
     },
+    "readScope": {
+      "title": "Phạm vi đọc của agent",
+      "value": {
+        "worktree": "Chỉ trong worktree (mặc định)",
+        "unrestricted": "Không giới hạn"
+      },
+      "explain": {
+        "worktree": "Agent chỉ đọc file trong worktree của session (chat: thư mục project).",
+        "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở dưới."
+      },
+      "active": "Phạm vi đọc đang không giới hạn: agent đọc được file ngoài project, kể cả repo khác và tài liệu cá nhân.",
+      "applies": "Áp dụng cho mọi project, từ lần chạy tiếp theo của mỗi session. Session đang chạy dở giữ phạm vi cũ. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
+      "confirm": {
+        "title": "Bỏ giới hạn phạm vi đọc?",
+        "body": "Áp dụng cho mọi project trong app. Hậu quả:",
+        "risk": {
+          "1": "Agent đọc được file ngoài project: repo khác, tài liệu cá nhân, file cấu hình của app khác.",
+          "2": "Nội dung agent đọc được gửi tới provider AI và có thể lọt vào code, commit hoặc PR.",
+          "3": "File bí mật không nằm trong danh sách nhạy cảm (ví dụ passwords.txt) không còn được chặn.",
+          "4": "Chọn được cả provider không chặn được từng lần đọc (Codex); với provider đó danh sách nhạy cảm cũng không được bảo đảm."
+        },
+        "cancel": "Giữ giới hạn",
+        "yes": "Bỏ giới hạn"
+      }
+    },
+    "sensitive": {
+      "title": "Danh sách nhạy cảm (luôn chặn)",
+      "hint": "Agent không đọc, không sửa được các đường dẫn này bằng tool file, ở mọi phạm vi đọc (trừ provider không chặn được từng lần đọc như Codex). Ngoại lệ: .env.example, .env.sample, .env.template và worktree của chính session. Danh sách có sẵn trong app, chỉ xem, không tắt được."
+    },
+    "protectedPaths": {
+      "title": "Đường dẫn bảo vệ mặc định",
+      "hint": "Agent sửa các đường dẫn này thì bước policy báo vi phạm trước khi tạo PR. Chỉ xem; project thêm được trong .aidev/policy.yaml, không bớt được."
+    },
+    "listMissing": "Engine chưa trả danh sách này nên app không hiện được.",
     "auditKey": {
       "title": "Khoá audit",
       "status": {
