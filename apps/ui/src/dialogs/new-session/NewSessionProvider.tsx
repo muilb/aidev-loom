@@ -29,9 +29,11 @@ export interface NewSessionDialogProviderProps {
   onCreated?(session: SessionDetail): void;
   /** Lỗi `audit_unavailable` → mở Settings › Bảo mật (F12 R12b). */
   onOpenSecurity?(): void;
+  /** Project cần tin cậy (lại) → mở màn tin cậy của project (F02 R7). */
+  onOpenTrust?(projectId: string): void;
 }
 
-export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity }: NewSessionDialogProviderProps) {
+export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity, onOpenTrust }: NewSessionDialogProviderProps) {
   const [state, setState] = useState<{ open: boolean; opts: OpenNewSessionOptions; n: number }>({ open: false, opts: {}, n: 0 });
   const open = useCallback((opts: OpenNewSessionOptions = {}) => setState((s) => ({ open: true, opts, n: s.n + 1 })), []);
   const close = useCallback(() => setState((s) => ({ ...s, open: false })), []);
@@ -49,6 +51,7 @@ export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity }
         {...(state.opts.request === undefined ? {} : { request: state.opts.request })}
         {...(onCreated ? { onCreated } : {})}
         {...(onOpenSecurity ? { onOpenSecurity } : {})}
+        {...(onOpenTrust ? { onOpenTrust } : {})}
       />
     </Ctx.Provider>
   );
