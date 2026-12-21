@@ -1,49 +1,19 @@
-// Màn tin cậy (F12 R2, R2b; AC-12-37, AC-12-38) — dùng lúc thêm project và từ tab Tổng quan: đọc `project.trustInfo`
-// (commit cấu hình, toàn bộ lệnh, hai hash), bấm Tin cậy → `project.trust` gửi lại đúng `configSha` + `commandsHash`
-// đã hiện. Lệnh đổi trong lúc xem → engine trả `conflict` (không ghi đè hash cũ) → tải lại `trustInfo`, báo người dùng.
-import type { TrustCommand } from '@aidev/contracts';
+// Màn tin cậy (F12 R2, R2b; AC-12-25, AC-12-37, AC-12-38; INV-21) — dùng lúc thêm project và từ tab Tổng quan: đọc
+// `project.trustInfo` (commit cấu hình, toàn bộ lệnh, diff khi cần tin cậy lại), bấm Tin cậy → `project.trust` gửi lại
+// đúng `configSha` + `commandsHash` đang hiện. Lệnh đổi trong lúc xem → engine trả `conflict` → tải lại, báo người dùng.
+// Tin cậy lại, hoặc bản hiện vừa bị thay trong lúc xem → phải đánh dấu "đã đọc" cho đúng bản đó mới bấm được, nên một cú
+// bấm nhắm vào bản cũ không tin cậy bản mới. Không có `<form>`, không `autoFocus`: Enter không tin cậy hộ.
+import type { TrustInfo, TrustState } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useProjectCommand } from './hooks.ts';
+import { TrustCommands } from './TrustCommands.tsx';
+import { isTruncated, trustVersion } from './trust-model.ts';
 
 const trustInfoKey = (projectId: string) => ['project.trustInfo', { projectId }] as const;
-
-function CommandList({ files, commands }: { files: string[]; commands: TrustCommand[] }) {
-  const { t } = useTranslation('f12');
-  return (
-    <>
-      <h4>{t('projects.review.config')}</h4>
-      {files.length === 0 ? (
-        <p className="pj-hint">{t('projects.review.noConfig')}</p>
-      ) : (
-        <ul>
-          {files.map((f) => (
-            <li key={f}>
-              <code>{f}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h4>{t('projects.review.commands')}</h4>
-      {commands.length === 0 ? (
-        <p className="pj-hint">{t('projects.review.noCommands')}</p>
-      ) : (
-        <>
-          <p className="pj-warn">{t('projects.review.commandsWarn')}</p>
-          <ul className="pj-commands">
-            {commands.map((c) => (
-              <li key={`${c.kind}:${c.name}:${c.file}`}>
-                {t(`projects.review.kind.${c.kind}`, { name: c.name })} <code>{c.run}</code> <span className="pj-hint">{c.file}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </>
-  );
-}
 
 export interface TrustPanelProps {
   projectId: string;
@@ -51,26 +21,60 @@ export interface TrustPanelProps {
   onDone(): void;
   /** Nút phụ: "Để sau" (lúc thêm) hoặc "Đóng" (tab Tổng quan). */
   secondary: { label: string; onClick(): void };
+  /** Trạng thái engine vừa tính lại khi đọc `trustInfo` (có thể khác bản trong danh sách project). */
+  onState?(state: TrustState): void;
 }
 
-export function TrustPanel({ projectId, onDone, secondary }: TrustPanelProps) {
-  const { t } = useTranslation('f12');
+/** Bản đang hiện và "đã đọc": đổi bản trong lúc xem → `changed`, dấu "đã đọc" của bản cũ mất hiệu lực. */
+function useReviewed(info: TrustInfo | undefined) {
+  const version = info ? trustVersion(info) : null;
+  const [shown, setShown] = useState<string | null>(null);
+  const [changed, setChanged] = useState(false);
+  const [read, setRead] = useState<string | null>(null);
+  if (version !== null && version !== shown) {
+    setShown(version);
+    if (shown !== null) setChanged(true);
+  }
+  return { changed, isRead: version !== null && read === version, setRead: (on: boolean) => setRead(on ? version : null) };
+}
+
+/** `trustInfo` của project: mỗi lần mở đọc lại từ engine, không dùng bản nhớ từ lần xem trước. */
+function useTrustInfo(projectId: string, onState: TrustPanelProps['onState']) {
   const engine = useEngine();
+  const info = useQuery({ queryKey: trustInfoKey(projectId), queryFn: () => engine.call('project.trustInfo', { projectId }), staleTime: 0, gcTime: 0 });
+  const state = info.data?.state;
+  useEffect(() => {
+    // Chỉ chạy khi engine trả trạng thái khác, không phải mỗi lần render có `onState` mới.
+    if (state !== undefined) onState?.(state);
+  }, [state]);
+  return info;
+}
+
+function Alert({ children }: { children: string }) {
+  return (
+    <p className="pj-error" role="alert">
+      {children}
+    </p>
+  );
+}
+
+export function TrustPanel({ projectId, onDone, secondary, onState }: TrustPanelProps) {
+  const { t } = useTranslation('f12');
   const qc = useQueryClient();
-  const info = useQuery({ queryKey: trustInfoKey(projectId), queryFn: () => engine.call('project.trustInfo', { projectId }) });
+  const info = useTrustInfo(projectId, onState);
   const trust = useProjectCommand('project.trust');
+  const reviewed = useReviewed(info.data);
   const conflict = trust.isError && toApiError(trust.error).code === 'conflict';
+  const mustRead = info.data?.state === 'needs_retrust' || reviewed.changed;
+  const ready = info.isSuccess && !info.isFetching && !trust.isPending && !isTruncated(info.data) && (!mustRead || reviewed.isRead);
 
   function submit() {
-    if (!info.data) return;
+    if (!info.data || !ready) return;
     const { configSha, commandsHash } = info.data;
     trust.mutate(
       { projectId, configSha, commandsHash },
       {
-        onSuccess: () => {
-          void qc.invalidateQueries({ queryKey: trustInfoKey(projectId) });
-          onDone();
-        },
+        onSuccess: onDone,
         // AC-12-38: lệnh vừa đổi → đọc lại danh sách lệnh mới; người dùng xem lại rồi bấm lần nữa.
         onError: (err) => {
           if (toApiError(err).code === 'conflict') void qc.invalidateQueries({ queryKey: trustInfoKey(projectId) });
@@ -84,19 +88,19 @@ export function TrustPanel({ projectId, onDone, secondary }: TrustPanelProps) {
       {info.isPending ? (
         <p role="status">{t('common:status.loading')}</p>
       ) : info.isError ? (
-        <p className="pj-error" role="alert">
-          {t('projects.loadError', { code: toApiError(info.error).code })}
-        </p>
+        <Alert>{t('projects.loadError', { code: toApiError(info.error).code })}</Alert>
       ) : (
-        <CommandList files={info.data.files} commands={info.data.commands} />
+        <TrustCommands info={info.data} />
       )}
-      {trust.isError && (
-        <p className="pj-error" role="alert">
-          {conflict ? t('projects.review.conflict') : t('projects.register.failed', { code: toApiError(trust.error).code })}
-        </p>
+      {(conflict || reviewed.changed) && <Alert>{t('projects.review.conflict')}</Alert>}
+      {trust.isError && !conflict && <Alert>{t('projects.review.failed', { code: toApiError(trust.error).code })}</Alert>}
+      {info.isSuccess && mustRead && (
+        <label className="pj-check">
+          <input type="checkbox" checked={reviewed.isRead} onChange={(e) => reviewed.setRead(e.target.checked)} /> {t('projects.review.read')}
+        </label>
       )}
       <div className="pj-row">
-        <button type="button" className="pj-primary" disabled={!info.isSuccess || info.isFetching || trust.isPending} onClick={submit}>
+        <button type="button" className="pj-primary" disabled={!ready} onClick={submit}>
           {t('projects.review.trust')}
         </button>
         <button type="button" onClick={secondary.onClick}>

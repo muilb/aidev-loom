@@ -166,3 +166,67 @@
   padding-inline-start: var(--space-4);
   overflow-wrap: anywhere;
 }
+
+.pj-badge-info {
+  color: var(--fg-muted);
+}
+
+.pj-line {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.pj-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pj-trust {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+
+.pj-trust h4,
+.pj-trust h5 {
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+.pj-commands {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pj-commands li {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.pj-cmd-label {
+  display: block;
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
+
+/* Lệnh người dùng duyệt: hiện đủ (không cắt, không cuộn ngang), giữ dấu cách và xuống dòng, chữ theo đúng thứ tự trong lệnh. */
+.pj-cmd {
+  display: block;
+  margin: 2px 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
+.pj-cmd mark {
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline 2px var(--warning);
+  text-underline-offset: 3px;
+}

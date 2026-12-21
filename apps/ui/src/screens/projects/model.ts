@@ -34,6 +34,11 @@ export function healthIssues(h: ProjectHealth, trust?: { state: TrustState }): A
   return ISSUE_TABS.filter((i) => on[i.key]);
 }
 
+/** Badge ⓘ (R22): thông tin, không chặn gì, không quyết định tab mở khi bấm ⚠. */
+export function healthInfos(h: ProjectHealth): Array<{ key: 'teamConfigDiffers'; tab: ProjectTab }> {
+  return h.teamConfigDiffers ? [{ key: 'teamConfigDiffers', tab: 'overview' }] : [];
+}
+
 /** AC-12-30: tab chứa lý do ⚠ đầu tiên; không có ⚠ → Tổng quan. */
 export function tabForHealth(h: ProjectHealth, trust?: { state: TrustState }): ProjectTab {
   return healthIssues(h, trust)[0]?.tab ?? 'overview';

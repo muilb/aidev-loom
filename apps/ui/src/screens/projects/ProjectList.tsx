@@ -1,7 +1,7 @@
 // Danh sách project (F12 R22): tên, đường dẫn, số session chạy / chờ, badge sức khoẻ. Bấm ⚠ → mở đúng tab (R24).
 import type { ApiOutput } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
-import { healthIssues, type ProjectTab } from './model.ts';
+import { healthInfos, healthIssues, type ProjectTab } from './model.ts';
 
 type Item = ApiOutput<'projects.list'>['items'][number];
 
@@ -37,6 +37,17 @@ export function ProjectList({ items, selectedId, onSelect, onAdd }: ProjectListP
                 onClick={() => onSelect(p.id, i.tab)}
               >
                 <span aria-hidden="true">{t('projects.warnIcon')}</span> {t(`projects.health.${i.key}`)}
+              </button>
+            ))}
+            {healthInfos(p.health).map((i) => (
+              <button
+                key={i.key}
+                type="button"
+                className="pj-badge pj-badge-info"
+                aria-label={t('projects.infoAction', { name: p.name, info: t(`projects.health.${i.key}`) })}
+                onClick={() => onSelect(p.id, i.tab)}
+              >
+                <span aria-hidden="true">{t('projects.infoIcon')}</span> {t(`projects.health.${i.key}`)}
               </button>
             ))}
           </li>
