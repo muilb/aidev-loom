@@ -44,6 +44,8 @@
     "archive": "Lưu trữ",
     "stop": "Huỷ",
     "openWindow": "Mở trong cửa sổ mới",
+    "openPr": "Mở PR",
+    "copyBranch": "Sao chép tên branch",
     "copyRequest": "Sao chép yêu cầu"
   },
   "dialog": {

@@ -1,5 +1,5 @@
 // Menu chuột phải của session trong cây (F01 R8 — mục Phase 1: Đổi tên, Ghim, Lưu trữ, Huỷ khi chạy, Mở trong cửa
-// sổ mới, Sao chép yêu cầu). Mở bằng chuột phải hoặc `Shift+F10` / phím Menu (AC-01-07): Radix DropdownMenu có điều
+// sổ mới, Sao chép yêu cầu; Phase 2, T-01-13: Mở PR, Sao chép tên branch). Mở bằng chuột phải hoặc `Shift+F10` / phím Menu (AC-01-07): Radix DropdownMenu có điều
 // khiển, neo tại điểm bấm / dòng đang focus; mũi tên + Enter chọn mục, Escape đóng và trả focus về cây.
 import { TERMINAL_STATES, type SessionNode } from '@aidev/contracts';
 import { DropdownMenu } from 'radix-ui';
@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { tKey } from '../../../i18n/keys.ts';
 import { displayState } from '../common/status.ts';
 
-export type SessionMenuAction = 'rename' | 'pin' | 'unpin' | 'archive' | 'stop' | 'openWindow' | 'copyRequest';
+export type SessionMenuAction = 'rename' | 'pin' | 'unpin' | 'archive' | 'stop' | 'openWindow' | 'openPr' | 'copyBranch' | 'copyRequest';
 
 const LABEL: Record<SessionMenuAction, string> = {
   rename: tKey('f01:menu.rename'),
@@ -16,15 +16,19 @@ const LABEL: Record<SessionMenuAction, string> = {
   archive: tKey('f01:menu.archive'),
   stop: tKey('f01:menu.stop'),
   openWindow: tKey('f01:menu.openWindow'),
+  openPr: tKey('f01:menu.openPr'),
+  copyBranch: tKey('f01:menu.copyBranch'),
   copyRequest: tKey('f01:menu.copyRequest'),
 };
 
-/** Mục hiện cho một session. Huỷ chỉ khi chưa kết thúc và không phải chat đang rảnh; cửa sổ mới khi khung hỗ trợ. */
+/** Mục hiện cho một session. Huỷ chỉ khi chưa kết thúc và không phải chat đang rảnh; cửa sổ mới khi khung hỗ trợ; PR / branch khi có. */
 export function sessionMenuActions(node: SessionNode, opts: { canOpenWindow: boolean }): SessionMenuAction[] {
   const out: SessionMenuAction[] = ['rename', node.pinned ? 'unpin' : 'pin'];
   if (!node.archived) out.push('archive');
   if (!TERMINAL_STATES.includes(node.state) && displayState(node) !== 'idle') out.push('stop');
   if (opts.canOpenWindow) out.push('openWindow');
+  if (node.prUrl) out.push('openPr');
+  if (node.branch) out.push('copyBranch');
   out.push('copyRequest');
   return out;
 }

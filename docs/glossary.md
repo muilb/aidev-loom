@@ -166,6 +166,15 @@ Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; 
 | namespace (branch) | namespace | 名前空間 | `aidev/<user>/` (F10 R1) |
 | open trust screen | Mở màn tin cậy | 信頼の確認画面を開く | F12 R2b |
 
+Settings › Bảo mật Phase 2 (F12 R11, R15; T-12-37). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| read scope: worktree / unrestricted | Chỉ trong worktree / Không giới hạn | ワークツリー内のみ / 制限なし | `readScope` cấp app |
+| remove limit / keep limit | Bỏ giới hạn / Giữ giới hạn | 制限を解除 / 制限を維持 | hộp xác nhận `unrestricted` |
+| sensitive list | danh sách nhạy cảm | 機密リスト | 02 §7.3 bước 2, luôn chặn |
+| protected paths | đường dẫn bảo vệ | 保護パス | `protected_paths` (02 §8.1) |
+
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
@@ -178,6 +187,18 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | remove (worktree) / delete (branch) | Gỡ / Xoá | 削除 | |
 | PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
 | not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
+
+Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22; T-12-27). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| trusted command / new command | Lệnh đã tin cậy / Lệnh mới | 信頼済みのコマンド / 新しいコマンド | cặp cũ / mới của mục "Đổi" |
+| changed / added / removed (commands) | Đổi / Thêm / Bỏ | 変更 / 追加 / 削除 | `diff` của `project.trustInfo` |
+| config commit | commit cấu hình | 設定コミット | 02 §3.9 |
+| last commit changing the file | Commit gần nhất đổi file | ファイルを最後に変更したコミット | `git log -1`, kèm tác giả (作成者) |
+| I have read all commands above | Tôi đã đọc hết các lệnh trên | 上のコマンドをすべて読みました | không chọn sẵn |
+| config differs from team (badge ⓘ) | Cấu hình khác bản nhóm | 設定がチーム版と異なります | cùng cách nói với F02 R6 |
+| fetch again / fetched / fetch failed | Fetch lại / Đã fetch / Fetch lỗi | 再 fetch / fetch しました / fetch に失敗しました | |
 
 ## 4. Thao tác
 
@@ -195,6 +216,7 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | Test model | Kiểm tra model | モデルをテスト |
 | Preview | Xem trước | プレビュー |
 | View | Xem | 表示 |
+| Open PR | Mở PR | PR を開く |
 | Copy branch name | Sao chép tên branch | ブランチ名をコピー |
 | Send | Gửi | 送信 |
 | Export diagnostic bundle | Xuất gói chẩn đoán | 診断パッケージをエクスポート |
