@@ -62,8 +62,15 @@ function boot() {
   fs.writeFileSync(path.join(wfDir, 'ghost.yaml'), workflow('ghost', 'ghost'));
   fs.writeFileSync(path.join(wfDir, 'rv.yaml'), workflow('rv', 'reviewer'));
   fs.writeFileSync(path.join(wfDir, 'secchat.yaml'), workflow('secchat', 'sec-review', 'chat'));
+  const own = (id: string, role: string, extra: string) => fs.writeFileSync(path.join(wfDir, `${id}.yaml`), `${workflow(id, role)}      agent: codex/fake-large\n${extra}`);
+  own('cximpl', 'fixer', '');
+  own('cxturns', 'planner', '      max_turns: 3\n');
   const providers = createProviderRegistry();
-  providers.register(createFakeProvider({ script: echoScript }));
+  const fake = createFakeProvider({ script: echoScript });
+  providers.register(fake);
+  // Giả Codex: không ghi file, không áp được max_turns.
+  const { manifest } = fake;
+  providers.register({ ...fake, manifest: { ...manifest, id: 'codex', roles: ['planner', 'reviewer', 'assistant'], capabilities: { ...manifest.capabilities, write: false, maxTurns: false } } });
   const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
   engines.push(engine);
   let seq = 0;
@@ -161,5 +168,20 @@ describe('engine-host — vai trò tuỳ chỉnh ở catalog / session.create (T
     const blocked = await create('rv', restricted);
     expect(blocked.error).toMatchObject({ code: 'validation_failed', reason: 'agent_unavailable', agentErrors: { reviewer: [{ ref: FAKE, reason: 'team_restricted' }] } });
     expect(errors).toEqual([]);
+  });
+
+  it('AC-06-11, AC-06-34 (T-06-33): bước ép Codex cho vai trò base implementer → Xem trước và session.create cùng lỗi; max_turns với Codex → chỉ cảnh báo, vẫn tạo được session', async () => {
+    const { call, register, preview, create, snapshotAgents, sessionsCount, errors } = boot();
+    expect((await call('command', 'role.save', { id: 'fixer', base: 'implementer', label: 'Sửa' })).ok).toBe(true);
+    const projectId = await register(repo());
+    const bad = { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.agent': 'provider_cannot_write' } };
+    for (const pid of [undefined, projectId]) {
+      expect((await preview('cximpl', pid)).error).toMatchObject(bad);
+      expect((await create('cximpl', pid)).error).toMatchObject(bad);
+    }
+    expect([sessionsCount(), errors]).toEqual([0, []]);
+    expect(agentsOf(await preview('cxturns', projectId))).toMatchObject([{ selected: { provider: 'codex' } }]);
+    expect(errors.map(String)).toEqual([expect.stringContaining('cxturns.yaml, cảnh báo: bước s: Codex không áp được max_turns')]);
+    expect(snapshotAgents(sessionId(await create('cxturns', projectId)))['planner']?.ref).toMatchObject({ provider: 'codex' });
   });
 });
