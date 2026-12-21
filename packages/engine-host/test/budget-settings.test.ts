@@ -26,7 +26,7 @@ ${budget}steps:
       prompt: "{{ session.request }}"
 `;
 
-type Budget = { tokens: number; turns: number; minutes: number | null };
+type Budget = { tokens: number; turns: number; minutes: number | null; decisions?: { calls: number; memoryCalls: number } };
 type Res = { ok: boolean; output?: Record<string, unknown>; error?: { code: string; reason?: string; fieldErrors?: Record<string, string> } };
 
 const engines: Engine[] = [];
@@ -66,7 +66,7 @@ async function boot() {
     vi.waitFor(async () => expect(await get(sessionId)).toMatchObject(state), { timeout: 8_000, interval: 20 });
   const sessions = () => engine.services.db.prepare('SELECT COUNT(*) AS n FROM sessions').get<{ n: number }>()?.n;
   expect(await call('command', 'settings.update', { agents: { roles: { assistant: { chain: FAKE }, implementer: { chain: FAKE } } } })).toMatchObject({ ok: true });
-  return { call, setBudget, create, created, preview, get, waitState, sessions, errors };
+  return { call, setBudget, create, created, preview, get, waitState, sessions, errors, db: () => engine.services.db };
 }
 
 const OVER = (...fields: string[]) => ({
@@ -125,6 +125,28 @@ describe('engine-host — budget theo Settings (T-12-25, F12 R9)', () => {
     expect(await resume(2_500_000)).toMatchObject({ ok: true });
     await e.waitState(id, { state: 'waiting', waitingFor: 'input' });
     expect((await e.get(id)).budget.tokens).toBe(2_500_000);
+    expect(e.errors).toEqual([]);
+  }, 20_000);
+
+  it('AC-14-16, F12 R18 (T-14-16): decisions.callsPerSession chốt vào budget lúc tạo; đổi Settings chỉ áp cho session mới; resume tăng token giữ nguyên; session cũ không có trường này → 50', async () => {
+    const e = await boot();
+    const setCalls = async (callsPerSession: number) =>
+      expect(await e.call('command', 'settings.update', { decisions: { callsPerSession } })).toMatchObject({ ok: true });
+    await setCalls(5);
+    const chat = e.created(await e.create('chat', { tokens: 1000, minutes: 60 }));
+    expect(chat.budget.decisions).toEqual({ calls: 5, memoryCalls: 5 }); // `memoryCalls` không vượt `calls`
+    expect(e.created(await e.create('plain')).budget.decisions).toEqual({ calls: 5, memoryCalls: 5 });
+    await setCalls(1000);
+    expect(e.created(await e.create('plain')).budget.decisions).toEqual({ calls: 1000, memoryCalls: 10 });
+
+    // Session tạo trước khi có trường này: `budget_json` không có `decisions`, resume không tự chép cài đặt hiện tại vào.
+    const old = e.created(await e.create('chat', { tokens: 1000, minutes: 60 }));
+    for (const id of [chat.id, old.id]) await e.waitState(id, { state: 'failed', stateReason: 'budget_exceeded' });
+    e.db().prepare(`UPDATE sessions SET budget_json = json_remove(budget_json, '$.decisions') WHERE id = ?`).run(old.id);
+    for (const [id, decisions] of [[chat.id, { calls: 5, memoryCalls: 5 }], [old.id, DEFAULT_DECISION_BUDGET]] as const) {
+      expect(await e.call('command', 'session.resume', { sessionId: id, budget: { tokens: 50_000, turns: 60, minutes: 90 } })).toMatchObject({ ok: true });
+      expect((await e.get(id)).budget).toEqual({ tokens: 50_000, turns: 60, minutes: 90, decisions });
+    }
     expect(e.errors).toEqual([]);
   }, 20_000);
 

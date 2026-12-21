@@ -62,6 +62,8 @@ export interface RuntimeSettings {
   maxPerProject?(): number;
   /** Mặc định chat + trần session (F12 R9, 02 §14.2); vắng = `DEFAULT_CHAT_BUDGET` / `APP_BUDGET_CAP`. */
   budget?(): Pick<BudgetSettings, 'chat' | 'session'>;
+  /** `decisions.callsPerSession` (F12 R18), đọc một lần lúc tạo session; vắng = `DEFAULT_DECISION_BUDGET.calls`. */
+  decisionCalls?(): number;
   locale(): Locale;
   /** Guard cấp app đang bật (F12 R17): chỉ dùng khi snapshot không ghi guard (`Snapshot.guards` null); vắng → chặn mọi tool. */
   guards?(): readonly GuardDef[];
