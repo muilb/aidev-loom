@@ -47,6 +47,28 @@ function GuardTable({ items }: { items: ProjectConfigOutput['guards']['items'] }
   );
 }
 
+/** Bảng guard của project và mục sai; dùng chung với Settings › Bảo mật › Guard (T-12-38). */
+export function ProjectGuardList({ guards }: { guards: ProjectConfigOutput['guards'] }) {
+  const { t } = useTranslation('f12');
+  return (
+    <>
+      {guards.items.length === 0 ? <p>{t('projects.security.guards.empty')}</p> : <GuardTable items={guards.items} />}
+      {guards.errors.length > 0 && (
+        <div role="alert" className="pj-error">
+          <p>{t('projects.security.guards.errors')}</p>
+          <ul>
+            {guards.errors.map((e, i) => (
+              <li key={i}>
+                <code>{`${e.file} ${e.path}`.trim()}</code>: {e.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function ProjectRules({ config: { guards, files } }: { config: ProjectConfigOutput }) {
   const { t } = useTranslation('f12');
   const id = useId();
@@ -56,19 +78,7 @@ export function ProjectRules({ config: { guards, files } }: { config: ProjectCon
         <h3 id={`${id}-guards`}>{t('projects.security.guards.title')}</h3>
         <p className="pj-hint">{t('projects.security.guards.hint', { file: GUARDS_FILE })}</p>
         <Uncommitted files={files} path={GUARDS_FILE} />
-        {guards.items.length === 0 ? <p>{t('projects.security.guards.empty')}</p> : <GuardTable items={guards.items} />}
-        {guards.errors.length > 0 && (
-          <div role="alert" className="pj-error">
-            <p>{t('projects.security.guards.errors')}</p>
-            <ul>
-              {guards.errors.map((e, i) => (
-                <li key={i}>
-                  <code>{`${e.file} ${e.path}`.trim()}</code>: {e.message}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <ProjectGuardList guards={guards} />
       </section>
       <section className="pj-group" aria-labelledby={`${id}-policy`}>
         <h3 id={`${id}-policy`}>{t('projects.security.policy.title')}</h3>
