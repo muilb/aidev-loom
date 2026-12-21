@@ -1,7 +1,7 @@
 // T-08-04: đọc diff cho policy (F08 R8–R9) và `session.diff` (F03 R5): `diff --raw -z` (mode, rename, gitlink 160000) +
 // numstat, nội dung file ở một commit, danh sách commit trong khoảng, patch theo file. Chỉ đọc, không khoá repo.
 import type { AbortSignalLike } from '@aidev/contracts';
-import type { GitClient } from './git.ts';
+import { type GitClient, GitCommandError } from './git.ts';
 
 export type DiffStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
 
@@ -106,6 +106,21 @@ export async function commitsBetween(git: GitClient, dir: string, from: string, 
 }
 
 /**
+ * stdout của lệnh có thể quá trần đầu ra; `null` = quá trần (runner chỉ giữ phần cuối nên không dùng được). Có hai đường tới
+ * cùng kết quả, tuỳ tốc độ máy: git tự thoát trước nhịp theo dõi → `truncated`; chạy lâu hơn → runner kill, `git.run` ném
+ * `output_limit`. Lỗi khác (timeout, huỷ, exit ≠ 0) vẫn ném.
+ */
+async function outOrTooBig(git: GitClient, dir: string, args: readonly string[], o: DiffReadOptions): Promise<string | null> {
+  try {
+    const res = await git.run(dir, args, o);
+    return res.truncated ? null : res.stdout;
+  } catch (err) {
+    if (err instanceof GitCommandError && err.result.outcome === 'output_limit') return null;
+    throw err;
+  }
+}
+
+/**
  * Patch của các file `show` trong `from..to`, một lần gọi git; `hide` luôn thắng `show`. Đường dẫn so nguyên văn (tên file có
  * `*` hay `[` không khớp file khác). `null` khi git trả quá trần đầu ra (phần đầu đã mất).
  */
@@ -115,8 +130,7 @@ export async function rangePatch(
   const { from, to } = range;
   assertSha(from, to);
   const specs = [...paths.show.map((p) => `:(top,literal)${p}`), ...paths.hide.map((p) => `:(top,exclude,literal)${p}`)];
-  const res = await git.run(dir, ['-c', 'core.quotePath=false', 'diff', '-p', ...DIFF_FLAGS, '--submodule=short', from, to, '--', ...specs], o);
-  return res.truncated ? null : res.stdout;
+  return outOrTooBig(git, dir, ['-c', 'core.quotePath=false', 'diff', '-p', ...DIFF_FLAGS, '--submodule=short', from, to, '--', ...specs], o);
 }
 
 export interface FilePatch {
@@ -127,7 +141,7 @@ export interface FilePatch {
 
 /**
  * Unified diff của một file trong `from..to` (dùng chung cho `session.diff`), cắt ở `maxBytes`. File đổi tên: truyền cả
- * `oldPath` để git vẫn thấy cặp đổi tên.
+ * `oldPath` để git vẫn thấy cặp đổi tên. Quá trần đầu ra của git (phần đầu đã mất) → `patch` rỗng, `truncated`.
  */
 export async function filePatch(
   git: GitClient,
@@ -140,8 +154,8 @@ export async function filePatch(
   const { from, to } = range;
   assertSha(from, to);
   const paths = file.oldPath ? [file.oldPath, file.path] : [file.path];
-  const res = await git.run(dir, ['diff', '-p', ...DIFF_FLAGS, from, to, '--', ...paths], o);
-  const text = res.stdout;
+  const text = await outOrTooBig(git, dir, ['diff', '-p', ...DIFF_FLAGS, from, to, '--', ...paths], o);
+  if (text === null) return { patch: '', truncated: true, binary: false };
   const binary = /^Binary files .* differ$/m.test(text) && !/^@@ /m.test(text);
   if (binary) return { patch: '', truncated: false, binary: true };
   const buf = Buffer.from(text, 'utf8');
