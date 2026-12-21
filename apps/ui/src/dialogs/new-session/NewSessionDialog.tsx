@@ -1,7 +1,7 @@
 // Hộp thoại Session mới — Phase 1 (F02 R1–R3, R5, R6, R8, R9, R11; T-02-03).
 // Phase 1: ô yêu cầu, chọn workflow (lọc), project, Xem trước, phím (Ctrl+Enter / Enter với chat), tiêu đề mặc định,
 // lịch sử `↑`, workflow mặc định theo project (AC-02-09). Phase 2: form tham số (R4, T-02-08, `params.tsx`);
-// budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base (R7): T-02-09; Jev (R10): Phase 3.
+// budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base và lý do chặn (R7): T-02-09 (`base.tsx`); Jev (R10): Phase 3.
 // Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
 import { defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type SessionDetail, type SessionFieldError, type WorkflowPreview } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
@@ -9,10 +9,11 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { DIALOG_SCOPES, ProjectSelect, RequestField, WorkflowPicker } from './fields.tsx';
+import { baseError, showsBase, useBaseDraft } from './base.tsx';
 import { checkBudget, useBudgetDraft } from './budget.ts';
 import { CreateError } from './CreateError.tsx';
-import { useCreateSession, useNewSessionData, usePreview, useRequestHistory } from './hooks.ts';
-import { CHAT_WORKFLOW_ID, blockReason, isExplained, type BlockReason } from './model.ts';
+import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRefreshOnFocus, useRequestHistory } from './hooks.ts';
+import { CHAT_WORKFLOW_ID, blockReason, isExplained, isTrustBlock, serverBlock, type BlockReason } from './model.ts';
 import { ParamsForm, useParamValues } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
 import './new-session.css';
@@ -30,6 +31,8 @@ export interface NewSessionDialogProps {
   onCreated?(session: SessionDetail): void;
   /** Lỗi `audit_unavailable` (F12 R12b): nút mở Settings › Bảo mật; hộp thoại đóng trước khi gọi. */
   onOpenSecurity?(): void;
+  /** Project cần tin cậy (lại) (R7, AC-02-13): mở màn tin cậy của project; hộp thoại đóng trước khi gọi. */
+  onOpenTrust?(projectId: string): void;
 }
 
 export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDialogProps) {
@@ -57,14 +60,18 @@ interface ActionsProps {
   declared: ReadonlySet<string>;
   onCancel(): void;
   onOpenSecurity?: (() => void) | undefined;
+  onOpenTrust?: (() => void) | undefined;
 }
 
-function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity }: ActionsProps) {
+function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity, onOpenTrust }: ActionsProps) {
   const { t } = useTranslation('f02');
   const explained = isExplained(blocked);
+  const server = serverError ? serverBlock(serverError) : undefined;
+  // Engine từ chối vì đúng lý do nút Bắt đầu đang nêu → không nói hai lần.
+  const repeated = server !== undefined && (server === blocked || (isTrustBlock(server) && isTrustBlock(blocked)));
   return (
     <div className="ns-actions">
-      {serverError && <CreateError error={serverError} declared={declared} budgetCap={budgetCap} />}
+      {serverError && !repeated && <CreateError error={serverError} declared={declared} budgetCap={budgetCap} />}
       {serverError?.code === 'audit_unavailable' && onOpenSecurity && (
         <button type="button" onClick={onOpenSecurity}>
           {t('error.openSecurity')}
@@ -74,6 +81,11 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
         <p id={id} className="ns-hint ns-blocked">
           {t(`blocked.${blocked}`, { roles })}
         </p>
+      )}
+      {onOpenTrust && (isTrustBlock(blocked) || isTrustBlock(server)) && (
+        <button type="button" onClick={onOpenTrust}>
+          {t('blocked.openTrust')}
+        </button>
       )}
       <button type="button" onClick={onCancel}>
         {t('actions.cancel')}
@@ -86,30 +98,40 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
   );
 }
 
-/** Xem trước theo tham số đang nhập, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
+/** Xem trước theo tham số và base đang chọn, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
 function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typeof validateSessionInput> | null, creating: boolean) {
   const wf = d.workflow;
-  const preview = usePreview(wf, d.projectId, v?.ok ? v.value.params : undefined);
+  useRefreshOnFocus();
+  const state = useProjectState(d.project);
+  const baseProject = wf?.workspace === 'worktree' ? d.project : null;
+  const choice = useBaseDraft(baseProject);
+  const preview = usePreview(wf, d.projectId, v?.ok ? v.value.params : undefined, choice.applied);
+  const badBase = baseError(choice, preview.isError ? toApiError(preview.error) : null);
+  // Lúc đổi base, Xem trước còn giữ dữ liệu của base cũ → chưa cho bắt đầu.
+  const basePending = baseProject !== null && (choice.settling || (preview.isPlaceholderData && preview.data !== undefined && !showsBase(preview.data, baseProject, choice.applied)));
   const budgetDraft = useBudgetDraft(wf?.id);
   const budget = preview.data ? checkBudget(budgetDraft.draft, preview.data) : { value: undefined, errors: {} };
   const unresolved = preview.data?.agents.filter((a) => a.selected === null) ?? [];
   const blocked = blockReason({
     loading: d.loading,
     workflow: wf,
-    project: d.project,
+    project: state,
     projectId: d.projectId,
+    uses: preview.data?.steps.map((s) => s.uses) ?? [],
+    baseOk: badBase === undefined,
     valid: v?.ok === true,
     budgetOk: Object.keys(budget.errors).length === 0,
-    previewPending: preview.isPending,
+    previewPending: preview.isPending || basePending,
     unresolved,
     creating,
   });
-  return { preview, budgetDraft, budget, unresolved, blocked };
+  const base = baseProject && { project: baseProject, choice, error: badBase, preview: basePending ? null : (preview.data ?? null) };
+  return { preview, budgetDraft, budget, unresolved, blocked, base };
 }
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange'> & { onClose(): void };
 
-function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, onCreated, onOpenSecurity, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, onCreated, onOpenSecurity, onOpenTrust, onClose }: FormProps) {
   const ids = useId();
   const d = useNewSessionData(projectProp, workflowProp);
   const history = useRequestHistory();
@@ -127,7 +149,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
   const wf = d.workflow;
   const mode = wf?.input.request ?? 'optional';
   const v = wf ? validateSessionInput(wf, { request: mode === 'none' ? null : request, params: params.values }) : null;
-  const { preview, budgetDraft, budget, unresolved, blocked } = useStartGate(d, v, pending);
+  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v, pending);
   // Lỗi "bắt buộc" chỉ hiện sau khi người dùng đã gõ hoặc bấm gửi, tránh đỏ ngay khi mở.
   const localErr = v && !v.ok ? v.fieldErrors['request'] : undefined;
   const requestError = error?.fieldErrors?.['request'] ?? (localErr && (attempted || request !== '' || localErr !== 'required') ? localErr : undefined);
@@ -136,7 +158,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
 
   function submit() {
     setAttempted(true);
-    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, budget: budget.value, lastWorkflow: d.settings.data?.ui.lastWorkflow ?? {} });
+    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, lastWorkflow: d.settings.data?.ui.lastWorkflow ?? {} });
   }
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (!e.nativeEvent.isComposing && findShortcut(e, DIALOG_SCOPES)?.id === 'newSession.start') {
@@ -162,6 +184,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
         pending={preview.isPending}
         errorCode={preview.isError ? toApiError(preview.error).code : undefined}
         budget={{ id: `${ids}-budget`, draft: budgetDraft.draft, errors: budget.errors, onChange: budgetDraft.set }}
+        base={base && { id: `${ids}-base`, ...base }}
       />
       <Actions
         id={`${ids}-blocked`}
@@ -172,13 +195,8 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
         budgetCap={preview.data?.budgetCap}
         declared={declared}
         onCancel={onClose}
-        onOpenSecurity={
-          onOpenSecurity &&
-          (() => {
-            onClose();
-            onOpenSecurity();
-          })
-        }
+        onOpenSecurity={onOpenSecurity && (() => (onClose(), onOpenSecurity()))}
+        onOpenTrust={onOpenTrust && d.projectId !== null ? () => (onClose(), onOpenTrust(d.projectId as string)) : undefined}
       />
     </form>
   );
