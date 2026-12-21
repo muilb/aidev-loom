@@ -13,6 +13,8 @@ import { registerAuditHandlers } from '../src/index.ts';
 import { MB, memorySampler, perfEnv, type PerfEnv, seedSealedEvents, tmpDir, tsOf } from './helpers/perf.ts';
 
 const COUNT = Number(process.env.AIDEV_T1307_EVENTS ?? '100000');
+/** Ngưỡng thời gian chỉ ép ở nightly (`AIDEV_PERF=1`, file chạy riêng); trong `gates` runner tranh CPU nên chỉ in ra log. */
+const STRICT_TIME = process.env.AIDEV_PERF === '1';
 const PAD = 400;
 const LIMIT = 50 * MB;
 const TIMEOUT = Math.max(120_000, COUNT);
@@ -214,7 +216,7 @@ describe(`đo thêm truy vấn trên ${COUNT} event (T-13-07, review #259 / #263
       const countMs = timed(() => env.raw.prepare(countSql).get(...q.params, COUNT));
       report.push(`  ${name}: audit.list ${listMs} ms (${page} dòng) [${plan(listSql, q.params)}]; COUNT xuất ${countMs} ms [${plan(countSql, [...q.params, COUNT])}]`);
       expect(page).toBeGreaterThan(0);
-      expect(listMs).toBeLessThan(500);
+      if (STRICT_TIME) expect(listMs).toBeLessThan(500);
     }
     console.log(`[T-13-07] auditEventQuery trên ${COUNT} event:\n${report.join('\n')}`);
   }, TIMEOUT);
@@ -246,7 +248,7 @@ describe(`đo thêm truy vấn trên ${COUNT} event (T-13-07, review #259 / #263
       const muPlan = plan("SELECT TOTAL(tokens_est) FROM memory_usage WHERE kind = 'injected' AND created_at >= ? AND created_at <= ?", [from, to]);
       report.push(`  ${name}: usage.report ${ms} ms (Jev ${r.jev.byPoint.length} điểm); decisions [${decPlan}]; memory_usage [${muPlan}]`);
       expect(r.jev.byPoint.reduce((s, p) => s + p.calls, 0)).toBeGreaterThan(0);
-      expect(ms).toBeLessThan(2000);
+      if (STRICT_TIME) expect(ms).toBeLessThan(2000);
     }
     console.log(`[T-13-07] usage.report trên ${n} decisions + ${n} memory_usage:\n${report.join('\n')}`);
   }, TIMEOUT);

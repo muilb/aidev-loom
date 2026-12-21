@@ -1,7 +1,8 @@
 // `aidev-cli run` (F02 §6, T-04-17 / T-02-04): tạo session qua Engine API như UI — kiểm đầu vào bằng CÙNG
 // `validateSessionInput` (AC-02-08), rồi theo dõi tới khi session dừng (`waiting` / `paused` / kết thúc) và in câu trả lời.
 // T-06-36: in tiến độ từng bước (stderr) + link PR (stdout); `aidev-cli resume <id>` chạy tiếp session của CLI.
-// Không có lệnh duyệt / tin cậy (Q5-F06-5, INV-10): chờ duyệt → mã thoát riêng + hướng dẫn, người dùng duyệt rồi `resume`.
+// Không có lệnh duyệt / tin cậy (Q5-F06-5, INV-10): chờ duyệt → mã thoát riêng + hướng dẫn chạy trong app desktop (app không thấy
+// session của CLI vì `AIDEV_HOME` riêng). `resume` dùng cho session `paused` / `failed` còn chạy tiếp được.
 // Mã thoát: 0 = xong / chờ nhập (chat); 1 = failed / cancelled / paused / lỗi engine; 2 = đầu vào sai; 3 = chờ duyệt.
 import {
   ApiFailure, TERMINAL_STATES, validateSessionInput, type EngineApi, type SessionDetail, type StepView, type TranscriptEntry,
@@ -18,7 +19,7 @@ export interface RunIo {
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_INPUT = 2;
-/** Session dừng ở `waiting(approval)`: CLI không duyệt được (Q5-F06-5); duyệt xong thì `aidev-cli resume`. */
+/** Session dừng ở `waiting(approval)`: CLI không duyệt được, việc cần duyệt chạy trong app desktop (Q5-F06-5). */
 export const EXIT_WAITING_APPROVAL = 3;
 const POLL_MS = 200;
 
@@ -33,7 +34,7 @@ function printError(io: RunIo, err: unknown): number {
   if (err instanceof ApiFailure) {
     const { code, message, fieldErrors } = err.error;
     // Tin cậy lệnh của project không làm được ở CLI (Q5-F06-5, INV-21): chỉ hướng dẫn.
-    if (code === 'trust_required') io.err('project cần tin cậy lệnh của .aidev/ trước: CLI không có lệnh tin cậy, tin cậy bằng giao diện của app rồi chạy lại');
+    if (code === 'trust_required') io.err('project cần tin cậy lệnh của .aidev/ trước: CLI không có lệnh tin cậy (INV-10), hãy thêm project và chạy workflow này trong app aidev');
     io.err(JSON.stringify({ error: code, message, ...(fieldErrors ? { fieldErrors } : {}) }));
     return code === 'invalid_input' || code === 'validation_failed' ? EXIT_INPUT : EXIT_FAILED;
   }
@@ -109,7 +110,7 @@ async function report(api: EngineApi, done: SessionDetail, io: RunIo): Promise<n
   if (pr) io.out(`PR: ${pr}`);
   const approval = done.state === 'waiting' && done.waitingFor === 'approval';
   if (approval) {
-    io.err(`session ${done.id} chờ duyệt ở bước ${done.currentStepId ?? '?'}: CLI không có lệnh duyệt (INV-10). Duyệt bằng giao diện của app, rồi chạy: aidev-cli resume ${done.id}`);
+    io.err(`session ${done.id} chờ duyệt ở bước ${done.currentStepId ?? '?'}: CLI không có lệnh duyệt (INV-10) và app không mở được session của CLI. Workflow cần duyệt thì tạo và chạy trong app aidev.`);
   } else if (done.state === 'paused' || (done.state === 'failed' && done.resumable)) {
     io.err(`session ${done.id} dừng (${done.state}); chạy tiếp: aidev-cli resume ${done.id}`);
   }
