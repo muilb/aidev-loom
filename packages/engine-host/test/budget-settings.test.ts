@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput, AuditKeyring } from '@aidev/contracts';
+import { DEFAULT_DECISION_BUDGET, type AgentEvent, type AgentRunInput, type AuditKeyring } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -85,11 +85,11 @@ describe('engine-host — budget theo Settings (T-12-25, F12 R9)', () => {
     expect(e.sessions()).toBe(0);
     // Người đặt thay từng trường; trường còn lại của workflow vẫn phải trong trần.
     expect(await e.create('big', { tokens: 900_000 })).toMatchObject(OVER('minutes'));
-    expect(e.created(await e.create('big', { tokens: 900_000, minutes: 20 })).budget).toEqual({ tokens: 900_000, turns: 100, minutes: 20 });
+    expect(e.created(await e.create('big', { tokens: 900_000, minutes: 20 })).budget).toEqual({ tokens: 900_000, turns: 100, minutes: 20, decisions: DEFAULT_DECISION_BUDGET });
     expect(await e.create('plain', { tokens: 1_000_001 })).toMatchObject(OVER('tokens'));
 
     await e.setBudget({ session: { tokens: 3_000_000, turns: 100, minutes: 120 } });
-    expect(e.created(await e.create('big')).budget).toEqual({ tokens: 1_500_000, turns: 100, minutes: 60 });
+    expect(e.created(await e.create('big')).budget).toEqual({ tokens: 1_500_000, turns: 100, minutes: 60, decisions: DEFAULT_DECISION_BUDGET });
     expect(e.errors).toEqual([]);
   }, 20_000);
 
@@ -102,7 +102,7 @@ describe('engine-host — budget theo Settings (T-12-25, F12 R9)', () => {
       const p = await e.preview(id);
       expect(p.budgetCap).toEqual(session);
       expect(p.budget).toEqual(want);
-      expect(e.created(await e.create(id)).budget).toEqual(want);
+      expect(e.created(await e.create(id)).budget).toEqual({ ...want, decisions: DEFAULT_DECISION_BUDGET });
       // Trần của Xem trước cũng là trần của lệnh tạo: đúng bằng → được, hơn 1 → lỗi.
       expect(e.created(await e.create(id, { tokens: p.budgetCap.tokens })).budget.tokens).toBe(p.budgetCap.tokens);
       expect(await e.create(id, { tokens: p.budgetCap.tokens + 1 })).toMatchObject(OVER('tokens'));

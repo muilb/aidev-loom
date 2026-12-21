@@ -53,7 +53,7 @@ function script() {
 }
 
 type Res = { ok: boolean; output?: Record<string, unknown>; error?: { code: string; reason?: string } };
-type Budget = { tokens: number; turns: number; minutes: number | null };
+type Budget = { tokens: number; turns: number; minutes: number | null; decisions?: unknown };
 
 function boot() {
   const errors: unknown[] = [];
@@ -104,12 +104,13 @@ describe('engine-host — budget_changed (T-13-14, AC-13-13)', () => {
     expect(c).toMatchObject({ ok: true });
     const chat = (c.output as { session: { id: string } }).session.id;
     await waitState(chat, { state: 'failed', stateReason: 'budget_exceeded' });
-    const chatFrom = (await get(chat)).budget;
+    // `session.get` thêm `decisions` mặc định (T-14-07); event chỉ có phần đã đặt.
+    const { decisions, ...chatFrom } = (await get(chat)).budget;
     expect(chatFrom.tokens).toBe(1000);
     expect(budgetChanged(chat)).toEqual([]);
     expect(await call('command', 'session.resume', { sessionId: chat, budget: { tokens: 5000 } })).toMatchObject({ ok: true });
     await waitState(chat, { state: 'waiting', waitingFor: 'input' });
-    expect((await get(chat)).budget).toEqual({ ...chatFrom, tokens: 5000 });
+    expect((await get(chat)).budget).toEqual({ ...chatFrom, tokens: 5000, decisions });
     expect(budgetChanged(chat)).toEqual([{ actor: 'user', payload: { from: chatFrom, to: { ...chatFrom, tokens: 5000 }, reason: 'ask' } }]);
 
     // (2) Resume với budget mới: session workflow failed resumable vì lỗi khác → reason 'resume'.
@@ -119,12 +120,12 @@ describe('engine-host — budget_changed (T-13-14, AC-13-13)', () => {
     await waitState(flow, { state: 'failed' });
     const flowRow = await get(flow);
     expect(flowRow.stateReason).not.toBe('budget_exceeded');
-    const flowFrom = flowRow.budget;
+    const { decisions: _d, ...flowFrom } = flowRow.budget;
     expect(flowFrom.turns).toBe(10);
     const to = { ...flowFrom, turns: flowFrom.turns + 5 };
     expect(await call('command', 'session.resume', { sessionId: flow, budget: { turns: to.turns } })).toMatchObject({ ok: true });
     await waitState(flow, { state: 'succeeded' });
-    expect((await get(flow)).budget).toEqual(to);
+    expect((await get(flow)).budget).toEqual({ ...to, decisions });
     expect(budgetChanged(flow)).toEqual([{ actor: 'user', payload: { from: flowFrom, to, reason: 'resume' } }]);
 
     // Xuất kèm transcript: đủ hai budget_changed + transcript lượt chat; audit_exported includeTranscripts true.
