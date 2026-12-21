@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { CHECK_LIMITS, CheckRunResultSchema, PolicyStepOutputSchema } from '../checks.ts';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
 import { DecisionLabelSchema } from '../decide.ts';
+import { GIT_CONFIG_FAILURE_VIEW_LIMITS, GitConfigFailureOutputSchema } from '../git-config-snapshot.ts';
 import { MemoryLevelSchema, MemoryUsageRecordSchema, utf8Bytes } from '../memory.ts';
 import { StepRunStateSchema, STEP_RUN_STATES } from '../session.ts';
 import { StepIdSchema, StepUsesSchema, WORKFLOW_LIMITS } from '../workflow.ts';
@@ -106,6 +107,31 @@ export const SessionChecksInputSchema = z.strictObject({
   limit: limitSchema(SESSION_CHECKS_PAGE_MAX, SESSION_CHECKS_PAGE_DEFAULT),
 });
 
+// ───────────────────────── session.gitConfigFailure (F10 R2b, T-10-17) ─────────────────────────
+
+/** `stepRunId` vắng = lần chạy bước mới nhất của session. `stepRunId` không thuộc session → `not_found`. */
+export const SessionGitConfigFailureInputSchema = z.strictObject({ sessionId: IdSchema, stepRunId: IdSchema.optional() });
+
+/**
+ * Vì sao một bước dừng vì cấu hình git, để dev xem trước khi chạy tiếp hay huỷ. Engine dựng từ `step_runs.output_json`
+ * bằng `gitConfigFailureView` (che secret, cắt về trần). Query trả null khi lần chạy đó không dừng vì cấu hình git.
+ */
+export const SessionGitConfigFailureSchema = z.strictObject({
+  stepRunId: IdSchema,
+  stepId: StepIdSchema,
+  failure: GitConfigFailureOutputSchema.refine(
+    ({ gitConfig }) => {
+      const values = gitConfig?.changes.flatMap((c) => c.values ?? []) ?? [];
+      const L = GIT_CONFIG_FAILURE_VIEW_LIMITS;
+      return (gitConfig?.changes.length ?? 0) <= L.changes && values.every((v) => v.length <= L.valueChars) && values.reduce((n, v) => n + v.length, 0) <= L.totalValueChars;
+    },
+    { message: 'too_large', path: ['gitConfig'] },
+  ),
+  /** Có giá trị bị cắt ngắn hoặc bị bỏ. Số thay đổi bị cắt thì xem `failure.gitConfig.truncated`. */
+  valuesTruncated: z.boolean(),
+});
+export type SessionGitConfigFailure = z.infer<typeof SessionGitConfigFailureSchema>;
+
 // ───────────────────────── session.diff (F03 R5) ─────────────────────────
 
 /** Trần: số file mỗi lần (INV-11) và kích thước hunk của một file. */
@@ -202,6 +228,7 @@ export const sessionRunCommands = {
 export const sessionRunQueries = {
   'session.steps': endpoint(SessionRefSchema, SessionStepsOutputSchema),
   'session.checks': endpoint(SessionChecksInputSchema, pageSchema(CheckRunViewSchema, SESSION_CHECKS_PAGE_MAX)),
+  'session.gitConfigFailure': endpoint(SessionGitConfigFailureInputSchema, SessionGitConfigFailureSchema.nullable()),
   'session.diff': endpoint(SessionDiffInputSchema, SessionDiffOutputSchema),
   'session.memoryUsage': endpoint(SessionMemoryUsageInputSchema, pageSchema(SessionMemoryUsageGroupSchema, SESSION_MEMORY_USAGE_PAGE_MAX)),
 } as const;
