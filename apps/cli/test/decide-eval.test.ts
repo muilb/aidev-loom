@@ -132,7 +132,8 @@ describe('aidev-cli decide eval (T-14-12)', () => {
     const e = await boot();
     const good = JSON.stringify({ expected: true, state: { task: CONTENT, diff: CONTENT } });
     const cases: [string[], string][] = [
-      [[good, `${CONTENT} không phải JSON`], 'dòng 2: không phải JSON'],
+      // So cả câu: lỗi gốc của JSON.parse chép vài ký tự đầu của dòng.
+      [[good, `${CONTENT} không phải JSON`], '"message":"dòng 2: không phải JSON"}'],
       [[good, '', JSON.stringify({ expected: CONTENT, state: { task: 'a', diff: 'b' } })], 'dòng 3: `expected` phải là true / false'],
       [[JSON.stringify({ expected: true, state: { task: CONTENT } })], 'dòng 1: thiếu `state.diff`'],
       [[JSON.stringify({ expected: true, state: { task: 'a', diff: 'b', [CONTENT]: 'c' } })], 'dòng 1: `state` chỉ gồm task, diff'],
