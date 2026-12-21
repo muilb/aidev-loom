@@ -166,7 +166,7 @@ describe('aidev-cli — chờ duyệt, resume, tiến độ (T-06-36)', () => {
     stepId, uses, auto: false, state, attempts, durationMs: null, lastStepRunId: null, loop: null, decision: null, ...extra,
   });
 
-  it('T-06-36, Q5-F06-5: waiting(approval) → mã 3, hướng dẫn duyệt ở app rồi `aidev-cli resume`; tiến độ từng bước ra stderr', async () => {
+  it('T-06-36, Q5-F06-5: waiting(approval) → mã 3, hướng dẫn chạy workflow trong app; tiến độ từng bước ra stderr', async () => {
     const t = io();
     const steps = [step('plan', 'agent', 'passed', 1), step('code', 'agent', 'passed', 2, { loop: { count: 1, max: 3 } }), step('policy', 'policy', 'not_started', 0, { auto: true })];
     const s = stubApi(chat, { waitingFor: 'approval', steps });
@@ -174,7 +174,9 @@ describe('aidev-cli — chờ duyệt, resume, tiến độ (T-06-36)', () => {
     expect(t.err).toContain('bước plan (agent): passed, lần 1');
     expect(t.err).toContain('bước code (agent): passed, lần 2 ↺ 1/3');
     expect(t.err.join('\n')).not.toContain('bước policy');
-    expect(t.err.join('\n')).toMatch(/chờ duyệt ở bước approve.*INV-10.*aidev-cli resume 01JF0000000000000000000S01/);
+    expect(t.err.join('\n')).toMatch(/chờ duyệt ở bước approve.*INV-10.*chạy trong app aidev/);
+    // App không thấy session của CLI (`AIDEV_HOME` riêng) nên không hướng dẫn duyệt rồi `resume`.
+    expect(t.err.join('\n')).not.toContain('aidev-cli resume');
     expect(JSON.parse(t.err.at(-1) ?? '{}')).toMatchObject({ session: SID, state: 'waiting', waitingFor: 'approval', prUrl: null });
     // Không có đường duyệt nào trong CLI: không gọi approval.* / project.trust.
     expect(s.calls.filter((c) => /^approval\.|trust/.test(c.name))).toEqual([]);
