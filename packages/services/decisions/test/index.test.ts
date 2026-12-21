@@ -1,12 +1,21 @@
 import type { KernelRouter } from '@aidev/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { registerDecisionsHandlers } from '../src/index.ts';
+import { type DecisionsApiPorts, providerQuestion, registerDecisionsHandlers } from '../src/index.ts';
 
-describe('service-decisions — khung (T-06-44, ADR-014 §2)', () => {
-  it('registerDecisionsHandlers chưa đăng ký handler hay đẩy event nào', () => {
-    const router = { services: {}, handle: vi.fn(), publish: vi.fn() } as unknown as KernelRouter;
-    registerDecisionsHandlers(router);
-    expect(router.handle).not.toHaveBeenCalled();
+describe('service-decisions — API (T-14-11)', () => {
+  it('registerDecisionsHandlers đăng ký đúng ba handler, không đẩy event (hành vi: engine-host/test/decisions-wiring.test.ts)', () => {
+    const router = { services: {}, handle: vi.fn(), publish: vi.fn() };
+    registerDecisionsHandlers(router as unknown as KernelRouter, {} as DecisionsApiPorts);
+    expect(router.handle.mock.calls.map((c) => c[0] as string)).toEqual(['decisions.list', 'decisions.status', 'decision.test']);
     expect(router.publish).not.toHaveBeenCalled();
+  });
+
+  it('providerQuestion: options / levels → criteria, bỏ `other`', () => {
+    const instructions = 'Q?';
+    expect(providerQuestion({ type: 'choice', instructions, options: { a: 'x', b: null }, other: false })).toEqual({ type: 'choice', instructions, criteria: { a: 'x', b: null } });
+    expect(providerQuestion({ type: 'score', instructions, levels: ['low', 'high'] })).toEqual({ type: 'score', instructions, criteria: ['low', 'high'] });
+    expect(providerQuestion({ type: 'noul', instructions })).toEqual({ type: 'noul', instructions });
+    const criteria = { true: 't', false: 'f' };
+    expect(providerQuestion({ type: 'noul', instructions, criteria })).toEqual({ type: 'noul', instructions, criteria });
   });
 });

@@ -147,9 +147,13 @@ function volatile(win: Page): Locator[] {
   return [win.locator('time'), win.locator('[data-volatile]')];
 }
 
-/** Về trạng thái chụp ổn định: không hover / tooltip, không focus ring, không caret. */
+/**
+ * Về trạng thái chụp ổn định: không hover / tooltip, không focus ring, không caret. Chuột để ở mép phải thanh trạng
+ * thái: các mục xếp từ trái nên chỗ này luôn trống (giữa thanh thì mục cuối dài ra là bị trỏ vào).
+ */
 async function settle(win: Page): Promise<void> {
-  await win.mouse.move(640, 790);
+  await win.mouse.move(1270, 790);
+  await expect(win.locator(':is(a, button, input, select, textarea, [role="treeitem"], [role="listitem"]):hover')).toHaveCount(0);
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(win.locator('.shell-tooltip')).toHaveCount(0);
   await win.evaluate(() => document.fonts.ready.then(() => undefined));

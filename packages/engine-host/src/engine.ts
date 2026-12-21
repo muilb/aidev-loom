@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRepoInspector } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
-import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DomainEventView } from '@aidev/contracts';
+import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import {
   attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
   type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine,
@@ -34,7 +34,7 @@ import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { checksWiring } from './checks.ts';
 import { cleanupPort } from './cleanup.ts';
-import { addDecisionKeyEnv, decisionsSettingsReader } from './decisions-settings.ts';
+import { createDecisions } from './decisions.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
@@ -58,6 +58,8 @@ export interface RegistrarDeps {
   systemLocales?: readonly string[];
   /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
   diagnostics?: DiagnosticsOptions;
+  /** `decisions.*`, `decision.test` (T-14-11, `createDecisions`); vắng → `unsupported`. */
+  decisions?: HandlerRegistrar;
   /** `guard.test` ("Thử guard", F12 R17, T-12-26); vắng → `unsupported`. */
   guardTest?: HandlerRegistrar;
   onError?: (err: unknown) => void;
@@ -104,7 +106,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
         config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, onError,
         appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
       }),
-      // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ; Jev chưa nối (T-14-11) → tắt.
+      // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project.
       ...(git ? {
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db,
@@ -131,6 +133,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerApprovalViewHandlers,
     memory,
     roles,
+    ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
@@ -184,6 +187,8 @@ export interface EngineOptions {
   registrars?: readonly HandlerRegistrar[];
   /** Port người tham gia (F09, T-09-02); vắng = bản của `service-review` (T-09-03). Test ghi đè bằng port giả. */
   review?: ReviewPort;
+  /** Decision provider (F14); vắng = Jev theo cài đặt. Test / headless truyền `fakeDecisionProvider()`. */
+  decisionProvider?: DecisionProvider;
   now?: () => number;
   timers?: PushTimers;
   /** Hẹn giờ hết hạn approval (T-09-04); vắng = `setTimeout` thật. Test truyền đồng hồ giả. */
@@ -245,8 +250,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const systemLocales = opts.systemLanguages;
     const ports = { git, ...(workflows ? { workflows } : {}), ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
-    // Biến khoá Jev theo `decisions.keyEnv` (T-12-22) cũng bị che trong gói chẩn đoán (AC-12-17).
-    addDecisionKeyEnv(diagnostics, decisionsSettingsReader(services));
+    const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, onError });
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
     // Cổng tạo session theo project (T-12-18): tin cậy, ràng buộc nhóm, danh tính, `checks.yaml` (F08 R6).
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
@@ -263,14 +267,15 @@ export function startEngine(opts: EngineOptions): Engine {
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, ...ports }), services, projectAgents);
-    if (opts.review) runtime.review = opts.review;
-    else runtime.review = createReviewPort({ services });
+    runtime.decide = decisions.decide;
+    runtime.review = opts.review ?? createReviewPort({ services, decisions: decisions.recorder });
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, rolesPorts(services, { config, onError }).projectRoles);
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, decisions: decisions.register, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
     if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };

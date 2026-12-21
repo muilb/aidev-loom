@@ -1,6 +1,6 @@
 // Đọc bảng `sessions` (02 §10.1) thành dữ liệu của Engine API (`SessionDetail`, `SessionNode`) và đẩy topic.
 import {
-  ApiFailure, apiError, type AgentChoice, type Budget, type Db, type QueueReason, type SessionDetail,
+  ApiFailure, apiError, DEFAULT_DECISION_BUDGET, type AgentChoice, type Budget, type Db, type DecisionUsageTotals, type QueueReason, type SessionDetail,
   type PauseReason, type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource,
 } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
@@ -56,6 +56,8 @@ const SESSION_COLS = `id, seq, project_id AS projectId, parent_id AS parentId, w
 export const ZERO_SESSION_USAGE: SessionUsage = {
   tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
 };
+
+export const ZERO_DECISION_USAGE: DecisionUsageTotals = { calls: 0, inputTokens: 0, outputTokens: 0 };
 
 export function readSessionRow(db: Db, id: string): SessionRow | undefined {
   return db.prepare(`SELECT ${SESSION_COLS} FROM sessions WHERE id = ?`).get<SessionRow>(id);
@@ -134,8 +136,8 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     queueReason: visibleQueueReason(row.state, extras.queueReason ?? null),
     currentStepId: row.currentStepId,
     iteration: row.iteration,
-    budget: (row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget,
-    usage: (row.usageJson ? JSON.parse(row.usageJson) : ZERO_SESSION_USAGE) as SessionUsage,
+    budget: { decisions: { ...DEFAULT_DECISION_BUDGET }, ...((row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget) },
+    usage: { decision: ZERO_DECISION_USAGE, ...((row.usageJson ? JSON.parse(row.usageJson) : ZERO_SESSION_USAGE) as SessionUsage) },
     agent: extras.agent === undefined ? fallbackAgent : extras.agent,
     isolationLevel: 'A',
     pinned: row.pinned === 1,

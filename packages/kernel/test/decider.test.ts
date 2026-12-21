@@ -231,6 +231,32 @@ describe('kernel/decider — ghi cùng transaction với kết quả bước (T-
   });
 });
 
+describe('kernel/decider — usage.decision (T-14-07)', () => {
+  it('INV-09: stage cộng token vào usage.decision, trừ memo / người trả lời; lượt agent sau đó giữ nguyên usage.decision và không gộp token', async () => {
+    const run: Run = (ctx, stage) => {
+      const ledger = decisionLedger((h as ChatHarness).services);
+      expect(ledger.reserve(ctx.session.id)).toBe('ok');
+      stage({ id: did(1) });
+      stage({ id: did(2), source: 'default', cause: 'uncertain' }); // hỏi thật, không đủ chắc
+      stage({ id: did(3), source: 'memo' });
+      stage({ id: did(4), source: 'human' });
+      stage({ id: did(5), source: 'default', cause: 'error', usage: null });
+      return TEST_AGENT_STEP.run(ctx);
+    };
+    const s = await start(run, {
+      workflows: [WorkflowSchema.parse({
+        schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' },
+        steps: [{ id: 'code', uses: 'agent', with: { role: 'implementer', profile: 'read-only', prompt: 'làm' } }],
+      })],
+      agentStep: { ...TEST_AGENT_STEP, run: async (ctx) => run(ctx, (over) => decisionLedger((h as ChatHarness).services).stage(record(atOf(ctx), over))) },
+    });
+    expect(s.h.row(s.id).state).toBe('succeeded');
+    const { usage } = await s.h.call<SessionDetail>('session.get', { sessionId: s.id });
+    expect(usage).toMatchObject({ turns: 1, inputTokens: 100, outputTokens: 10, decision: { calls: 1, inputTokens: 1800, outputTokens: 122 } });
+    expect(usage.tokens).toBeLessThanOrEqual(110);
+  });
+});
+
 describe('kernel/decider — rollback (T-14-15)', () => {
   const findings = (write: ReviewWrite): FindingsPort => ({ applyFindings: () => write, selectFeedback: () => () => 'ok', feedback: () => [] });
 
