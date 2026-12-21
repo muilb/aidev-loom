@@ -159,6 +159,20 @@ async function settle(win: Page): Promise<void> {
   await win.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+/** `common:status.loading` ở VI / JA: mọi màn và khung (`Suspense` của màn nạp trễ) dùng chung câu này. */
+const LOADING_TEXT = /^(Đang tải…|読み込み中…)$/;
+
+/**
+ * Chờ màn đang mở nạp xong: khung chính của nó có nội dung và không chỗ nào còn "Đang tải…". Màn nạp trễ (`lazy`)
+ * ở lần mở đầu tiên hiện câu này, nên không chờ thì ảnh phụ thuộc tốc độ máy. Chưa xong sau 15 s → test đỏ.
+ */
+async function waitLoaded(win: Page, screen: (typeof SCREENS)[number]): Promise<void> {
+  const host = win.locator(`.shell-screen[data-screen="${screen.id}"]`);
+  await expect(host).toBeVisible();
+  await expect(win.locator('.shell').getByText(LOADING_TEXT).filter({ visible: true }), `màn ${screen.id} chưa nạp xong`).toHaveCount(0);
+  await expect(host).toHaveText(/\S/);
+}
+
 async function openScreen(win: Page, screen: (typeof SCREENS)[number]): Promise<void> {
   await win.keyboard.press(screen.key);
   await expect(win.locator(`.shell-iconbar-button[data-screen="${screen.id}"]`)).toHaveAttribute('aria-current', 'page');
@@ -229,6 +243,7 @@ test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động l
       await setLanguage(win, lang.radio);
       for (const screen of SCREENS) {
         await openScreen(win, screen);
+        await waitLoaded(win, screen);
         await settle(win);
         const name = `${lang.id}-${screen.id}.png`;
         const file = path.join(SHOTS_DIR, lang.id, `${SCREENS.indexOf(screen) + 1}-${screen.id}.png`);
