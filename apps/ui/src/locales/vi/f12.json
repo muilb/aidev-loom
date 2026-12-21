@@ -295,5 +295,61 @@
         "quit": "Thoát app"
       }
     }
+  },
+  "limits": {
+    "save": "Lưu",
+    "parallel": {
+      "title": "Chạy song song",
+      "maxParallel": "Số session chạy cùng lúc",
+      "maxPerProject": "Số session có worktree chạy cùng lúc trong một project",
+      "maxConcurrent": "Số lượt agent {{provider}} chạy cùng lúc",
+      "range": "Từ {{min}} đến {{max}}.",
+      "rangeError": "Nhập số nguyên từ {{min}} đến {{max}}.",
+      "stats": "Đang chạy {{running}} · Đang chờ {{waiting}} · Bị giới hạn tốc độ (429) {{limited}} lần trong 24 giờ qua",
+      "providersError": "Không đọc được trạng thái provider (mã {{code}})."
+    },
+    "budget": {
+      "title": "Budget",
+      "section": {
+        "session": "Trần của mỗi session",
+        "chat": "Mặc định của chat",
+        "tree": "Trần của cây session"
+      },
+      "hint": {
+        "session": "Workflow không khai budget thì dùng trần này. Workflow khai cao hơn trần thì không tạo được session.",
+        "chat": "Để trống ô Phút nếu không giới hạn thời gian của chat.",
+        "tree": "Tính chung session cha và mọi session con của bước fanout (fanout có ở phase sau)."
+      },
+      "field": {
+        "tokens": "Token",
+        "turns": "Số lượt agent",
+        "minutes": "Phút"
+      },
+      "cap": "Tối đa {{cap}}.",
+      "error": {
+        "invalid": "Nhập số nguyên dương.",
+        "over": "Vượt trần {{cap}}.",
+        "below": "Không được thấp hơn trần của mỗi session ({{cap}})."
+      },
+      "server": {
+        "budget_over_cap": "{{section}}: vượt trần cho phép.",
+        "tree_below_session": "{{section}}: thấp hơn trần của mỗi session."
+      },
+      "saved": "Đã lưu. Áp dụng cho session mới; session đã tạo giữ budget cũ."
+    },
+    "usage": {
+      "title": "Token đã dùng trong 24 giờ qua",
+      "rule": "Token tính vào budget = input không cache + ghi cache + output + 10% đọc cache.",
+      "provider": "Provider",
+      "input": "Input không cache",
+      "cacheWrite": "Ghi cache",
+      "cacheRead": "Đọc cache",
+      "output": "Output",
+      "budget": "Tính vào budget",
+      "total": "Tổng",
+      "empty": "Không có lượt agent nào trong 24 giờ qua.",
+      "unavailable": "Chưa có số liệu.",
+      "loadError": "Không đọc được số liệu token (mã {{code}})."
+    }
   }
 }

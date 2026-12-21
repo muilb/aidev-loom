@@ -30,6 +30,7 @@ import { createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
+import { createFakeUsage } from '../screens/settings/fake-usage.ts';
 import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
 import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
 
@@ -169,6 +170,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeNewSession().handlers,
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
+      ...createFakeUsage(),
     },
   });
   registerFakeTranscript(engine, new Map()); // C2: tab Hội thoại / khung chat (F03, F04).

@@ -3,13 +3,14 @@
 // lịch sử `↑`, workflow mặc định theo project (AC-02-09). Phase 2: form tham số (R4, T-02-08, `params.tsx`);
 // budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base (R7): T-02-09; Jev (R10): Phase 3.
 // Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
-import { defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type SessionDetail, type SessionFieldError } from '@aidev/contracts';
+import { defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type SessionDetail, type SessionFieldError, type WorkflowPreview } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { DIALOG_SCOPES, ProjectSelect, RequestField, WorkflowPicker } from './fields.tsx';
 import { checkBudget, useBudgetDraft } from './budget.ts';
+import { CreateError } from './CreateError.tsx';
 import { useCreateSession, useNewSessionData, usePreview, useRequestHistory } from './hooks.ts';
 import { CHAT_WORKFLOW_ID, blockReason, isExplained, type BlockReason } from './model.ts';
 import { ParamsForm, useParamValues } from './params.tsx';
@@ -52,25 +53,18 @@ interface ActionsProps {
   roles: string;
   isChat: boolean;
   serverError: ApiError | null;
+  budgetCap: WorkflowPreview['budgetCap'] | undefined;
   declared: ReadonlySet<string>;
   onCancel(): void;
   onOpenSecurity?: (() => void) | undefined;
 }
 
-function Actions({ id, blocked, roles, isChat, serverError, declared, onCancel, onOpenSecurity }: ActionsProps) {
+function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity }: ActionsProps) {
   const { t } = useTranslation('f02');
   const explained = isExplained(blocked);
-  // Lỗi tham số đã khai báo hiện tại trường (ParamsForm); ở đây chỉ còn key lạ / `params` sai kiểu.
-  const params = Object.entries(serverError?.fieldErrors ?? {}).filter(([k]) => k.startsWith('params') && !declared.has(k.replace(/^params\.?/, '')));
   return (
     <div className="ns-actions">
-      {serverError && (!serverError.fieldErrors || params.length > 0) && (
-        <p className="ns-error ns-blocked" role="alert">
-          {params.length > 0
-            ? params.map(([k, code]) => t('field.param', { name: k.replace(/^params\.?/, ''), error: t(`field.${code}`, { defaultValue: t('field.invalid') }) })).join(' ')
-            : t('error.create', { code: serverError.code })}
-        </p>
-      )}
+      {serverError && <CreateError error={serverError} declared={declared} budgetCap={budgetCap} />}
       {serverError?.code === 'audit_unavailable' && onOpenSecurity && (
         <button type="button" onClick={onOpenSecurity}>
           {t('error.openSecurity')}
@@ -175,6 +169,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
         roles={unresolved.map((a) => a.role).join(', ')}
         isChat={wf?.id === CHAT_WORKFLOW_ID}
         serverError={error?.fieldErrors?.['request'] ? null : error}
+        budgetCap={preview.data?.budgetCap}
         declared={declared}
         onCancel={onClose}
         onOpenSecurity={

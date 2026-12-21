@@ -178,3 +178,49 @@
 .st-facts dd {
   margin: 0;
 }
+
+/* Giới hạn (F12 R8, R9): ô số, bảng token theo loại. */
+.st-number {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.st-number input {
+  inline-size: 14ch;
+}
+
+.st-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.st-actions .st-status,
+.st-actions .st-error {
+  flex: 1;
+}
+
+.st-primary:disabled {
+  opacity: 0.6;
+}
+
+.st-table-wrap {
+  overflow-x: auto;
+}
+
+.st-table {
+  border-collapse: collapse;
+}
+
+.st-table th,
+.st-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: end;
+}
+
+.st-table th:first-child {
+  text-align: start;
+}

@@ -18,6 +18,7 @@
 .ss-symbol { font-weight: 600; }
 .ss-uses,
 .ss-meta { color: var(--fg-muted); font-size: 0.85em; }
+.ss-wait { color: var(--warning); font-size: 0.85em; }
 .ss-tag { font-size: 0.8em; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 4px; }
 .step-skipped .ss-name { text-decoration: line-through; }
 .step-passed .ss-symbol { color: var(--success); }

@@ -196,7 +196,8 @@
   inline-size: 12ch;
 }
 
-.ns-budget > .ns-hint {
+.ns-budget > .ns-hint,
+.ns-budget > .ns-error {
   flex-basis: 100%;
   margin: 0;
 }
