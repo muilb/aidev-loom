@@ -15,6 +15,7 @@ const WS: SessionWorkspace = {
   path: 'C:/wt/S', branch: 'aidev/u/1-x', baseSha: 'b'.repeat(40), head: () => Promise.resolve(HEAD),
   changedFiles: () => Promise.resolve(['src/a.ts', 'src/b.ts']),
 };
+const DIFF = 'M src/a.ts (+1 -0)\n\n+x';
 const WAIT = (waitFor: 'approval' | 'input'): StepWaiting => ({ status: 'waiting', waitFor, token: 'T1' });
 
 interface Opts {
@@ -22,14 +23,20 @@ interface Opts {
   signal?: AbortSignal;
   baseStatus?: () => Promise<unknown>;
   ask?: (req: DecisionAsk) => Promise<DecisionOutcome>;
+  /** null = engine chưa nối cổng đọc diff. */
+  diff?: (() => Promise<string>) | null;
 }
 
 function setup<C>(config: C, o: Opts = {}) {
-  const calls = { approval: [] as unknown[], input: [] as unknown[], ask: [] as DecisionAsk[], baseStatus: 0 };
+  const calls = { approval: [] as unknown[], input: [] as unknown[], ask: [] as DecisionAsk[], diff: [] as string[], baseStatus: 0 };
   const c: StepContext<C> = {
     ...NO_GATEWAYS,
     git: { ...NO_GATEWAYS.git, baseStatus: () => (calls.baseStatus++, (o.baseStatus ?? (() => Promise.resolve(null)))() as Promise<never>) },
     decide: { ...NO_GATEWAYS.decide, ask: (req) => (calls.ask.push(req), (o.ask ?? (() => Promise.reject(new Error('unsupported'))))(req)) },
+    checks: {
+      ...NO_GATEWAYS.checks,
+      ...(o.diff === null ? {} : { scopeDiff: (from: string, to: string) => (calls.diff.push(`${from}..${to}`), (o.diff ?? (() => Promise.resolve(DIFF)))()) }),
+    } as StepContext['checks'],
     human: {
       ...NO_GATEWAYS.human,
       requestApproval: (req) => (calls.approval.push(req), WAIT('approval')),
@@ -124,10 +131,11 @@ describe('steps/approval (T-09-06)', () => {
     expect(calls.approval).toMatchObject([{ kind: 'changes', payload: { scopeDrift: { decisionId: DEC, probability: 0.9 } } }]);
     assertPayload(calls.approval[0]);
     expect(calls.ask).toHaveLength(1);
-    expect(calls.ask[0]).toMatchObject({ point: 'approval.scope_drift', question: { type: 'noul' }, rule: { threshold: 0.7 }, onUncertain: 'safe' });
+    expect(calls.ask[0]).toMatchObject({ point: 'approval.scope_drift', question: { type: 'noul', instructions: expect.stringContaining('beyond the scope of the task') as string }, rule: { threshold: 0.7 }, onUncertain: 'safe' });
+    expect(calls.diff).toEqual([`${WS.baseSha}..${HEAD}`]);
     expect(calls.ask[0]?.state).toEqual([
       { title: 'Task', text: 'Thêm validate email\n\nChỉ sửa form đăng ký' },
-      { title: 'Diff (file đổi)', text: 'src/a.ts\nsrc/b.ts', untrusted: true },
+      { title: 'Diff', text: DIFF, untrusted: true },
     ]);
   });
 
@@ -143,6 +151,18 @@ describe('steps/approval (T-09-06)', () => {
       const { c, calls } = setup(approval({ show: ['diff'] }), { ask });
       expect(await approvalStep.run(c)).toEqual(WAIT('approval'));
       expect(calls.approval).toMatchObject([{ payload: { scopeDrift: null } }]);
+    }
+  });
+
+  it('T-14-10: không có gì để hỏi (chưa commit, diff rỗng, chưa nối cổng, đọc diff lỗi) → không gọi Jev, scopeDrift null, bước vẫn chờ', async () => {
+    const cases: Opts[] = [
+      { ws: { ...WS, head: () => Promise.resolve(WS.baseSha) } }, { diff: () => Promise.resolve('') }, { diff: null }, { diff: () => Promise.reject(new Error('git hỏng')) },
+    ];
+    for (const o of cases) {
+      const { c, calls } = setup(approval({ show: ['diff'] }), o);
+      expect(await approvalStep.run(c)).toEqual(WAIT('approval'));
+      expect(calls.ask).toEqual([]);
+      expect(calls.approval).toMatchObject([{ kind: 'changes', payload: { scopeDrift: null } }]);
     }
   });
 

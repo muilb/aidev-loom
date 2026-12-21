@@ -16,15 +16,23 @@ interface Row {
   ws: string | null;
 }
 
-export function policyPort(db: Db, git: GitClient, sessionId: string): PolicyPort {
-  const row = db.prepare('SELECT workflow_snapshot AS snapshot, workspace_json AS ws FROM sessions WHERE id = ?').get<Row>(sessionId);
+const sessionRow = (db: Db, sessionId: string): Row | undefined =>
+  db.prepare('SELECT workflow_snapshot AS snapshot, workspace_json AS ws FROM sessions WHERE id = ?').get<Row>(sessionId);
+
+/** Git ghim vào `gitDir` của worktree session; ném lỗi khi session không có worktree đã ghim. */
+export function pinnedSession(db: Db, git: GitClient, sessionId: string, row = sessionRow(db, sessionId)): () => { git: GitClient; dir: string } {
   const info = row?.ws ? WorkspaceInfoSchema.safeParse(JSON.parse(row.ws)) : null;
-  const pinned = (): { git: GitClient; dir: string } => {
-    if (!info?.success || info.data.gitDir === undefined) throw new Error('policy: session không có worktree đã ghim gitDir');
+  return () => {
+    if (!info?.success || info.data.gitDir === undefined) throw new Error('session không có worktree đã ghim gitDir');
     const { path: dir, gitDir } = info.data;
     // `<common>/worktrees/<tên>` → `<common>` (worktree do engine tạo), như `session-git.ts`.
     return { git: pinGit(git, dir, gitDir, path.dirname(path.dirname(gitDir))), dir };
   };
+}
+
+export function policyPort(db: Db, git: GitClient, sessionId: string): PolicyPort {
+  const row = sessionRow(db, sessionId);
+  const pinned = pinnedSession(db, git, sessionId, row);
   const snap = () => (row ? readSnapshot(db, row.snapshot) : null);
   return {
     snapshotPolicy: () => snap()?.slots.policy,
