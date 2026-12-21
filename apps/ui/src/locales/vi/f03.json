@@ -100,6 +100,32 @@
       "cancelled": "đã huỷ"
     }
   },
+  "gitConfig": {
+    "title": "Bước {{step}} dừng vì cấu hình git",
+    "changed": "Cấu hình git bị đổi trong lúc agent chạy, nên bước dừng lại.",
+    "allRestored": "Các thay đổi dưới đây đã được đặt lại như trước.",
+    "someLeft": "Có thay đổi chưa đặt lại được, hãy tự kiểm tra trước khi chạy tiếp.",
+    "unchecked": "Không kiểm được cấu hình git nên bước dừng lại. Hãy xử lý lỗi dưới đây rồi chạy tiếp.",
+    "kind": {
+      "added": "thêm khoá",
+      "changed": "đổi giá trị",
+      "removed": "xoá khoá",
+      "file": "file bị mất, hỏng hoặc mới có",
+      "commondir": "file commondir bị sửa"
+    },
+    "scopeRepo": "Cấu hình của repo",
+    "scopeGlobal": "Cấu hình toàn cục",
+    "restored": "đã đặt lại",
+    "notRestored": "chưa đặt lại",
+    "newValue": "Giá trị mới:",
+    "valueSecret": "Giá trị không hiện vì có thể chứa bí mật.",
+    "valueMissing": "Giá trị không hiện vì quá dài.",
+    "truncated": "Có nhiều thay đổi hơn, chỉ hiện {{count}} mục đầu.",
+    "valuesTruncated": "Một số giá trị bị cắt ngắn hoặc không hiện.",
+    "resume": "Chạy tiếp",
+    "resumeHint": "Cấu hình git hiện tại sẽ được chụp lại làm mốc. Không muốn chạy tiếp thì cứ để nguyên, session đã dừng.",
+    "loadFailed": "Không tải được lý do dừng ({{code}})."
+  },
   "failReason": {
     "step_failed": "bước thất bại",
     "policy_violation": "vi phạm policy",
