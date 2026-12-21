@@ -144,16 +144,25 @@ describe('Màn tin cậy lại (T-12-27)', () => {
   });
 
   it('F02 R7, AC-12-25 (UI): danh sách trong bộ nhớ còn ghi "đã tin cậy" (session.create vừa phát hiện lệnh đổi) → đọc sức khoẻ, mở màn tin cậy lại', async () => {
-    let stale = true;
-    await setup([cmd('unit', 'v1')], [cmd('unit', 'v2')], (s) => ({
+    // Danh sách cũ tới khi `keep()` thôi đúng; `projects.health` luôn trả trạng thái mới.
+    const staleWhile = (keep: () => boolean, onHealth = () => {}) => (s: Store): FakeHandlers => ({
       'projects.list': () => {
         const out = s.handlers['projects.list']({});
-        const old = stale;
-        stale = false;
-        return old ? { items: out.items.map((i) => ({ ...i, project: { ...i.project, trust: { state: 'trusted' as const }, health: { ...i.project.health, trustRequired: false } } })) } : out;
+        if (!keep()) return out;
+        return { items: out.items.map((i) => ({ ...i, project: { ...i.project, trust: { state: 'trusted' as const }, health: { ...i.project.health, trustRequired: false } } })) };
       },
-    }));
+      'projects.health': (i) => {
+        onHealth();
+        return s.handlers['projects.health'](i);
+      },
+    });
+    // Danh sách không bao giờ mới lại → chi tiết vẫn theo sức khoẻ vừa đọc.
+    await setup([cmd('unit', 'v1')], [cmd('unit', 'v2')], staleWhile(() => true));
     expect(await screen.findByRole('region', { name: 'Đổi (1)' })).toBeTruthy();
+    cleanup();
+    // Sức khoẻ khác danh sách → danh sách được đọc lại, badge hiện.
+    let read = false;
+    await setup([cmd('unit', 'v1')], [cmd('unit', 'v2')], staleWhile(() => !read, () => (read = true)));
     expect(await screen.findByRole('button', { name: 'api: Cần tin cậy lại — mở để xử lý' })).toBeTruthy();
   });
 
