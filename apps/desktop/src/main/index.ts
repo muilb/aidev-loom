@@ -109,6 +109,7 @@ async function onReady(): Promise<void> {
 
   const win = createMainWindow(preload, app.isPackaged, log);
   mainWindow = win;
+  controls.attachMainWindow(win);
   // R17: ✕ / Alt+F4 → khay khi còn session chạy; lifecycle tự quyết (async) nên luôn chặn trước khi chưa thoát.
   win.on('close', (e) => {
     if (!controls.lifecycle.onMainWindowClose()) e.preventDefault();
