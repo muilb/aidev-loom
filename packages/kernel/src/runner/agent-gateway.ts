@@ -5,21 +5,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type Budget, type SessionUsage, type TranscriptEntry, type TurnUsage,
-  type UsageBaseline, type DomainEventPayloads,
+  type AgentRunInput, type Budget, type SessionUsage, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 import { type Publish, requireSessionRow, ZERO_SESSION_USAGE } from '../session/repo.ts';
-import type { KernelRuntime, ProjectInfo } from '../session/runtime.ts';
+import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runtime.ts';
 import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
-import { TOOL_GUARD_MARGIN_SEC, turnGuard } from './turn-guard.ts';
+import { scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
 
 export interface GatewayDeps {
@@ -95,6 +94,7 @@ interface TurnRun {
   req: AgentTurnRequest;
   agent: AgentChoice;
   provider: AgentProvider;
+  scope: ReadScopeInfo;
   chat: ChatState | null;
   resume: ChatState['sdk'];
   /** Prompt gửi provider: prompt của bước, kèm trích đoạn khi mở phiên SDK mới giữa chat (F04 R3). */
@@ -131,11 +131,13 @@ function chatContext(
 /** Phiên SDK các lượt trước của step run (mốc usage để resume khi thử lại `output_invalid`, F06 R7). */
 type KnownSessions = Map<string, NonNullable<ChatState['sdk']>>;
 
-function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, lostBefore: number | null = null): TurnRun | Failed {
+function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, scope: ReadScopeInfo, lostBefore: number | null): TurnRun | Failed {
   const agent = turnAgent(d, req.role, req.continueSession);
   if (!agent) return failed('internal', `snapshot không có agent cho vai trò ${req.role}`, null);
   const provider = d.rt.providers.get(agent.provider);
   if (!provider) return failed('model_unavailable', `provider ${agent.provider} chưa đăng ký`, agent);
+  const refused = scopeRefusal(scope, provider.manifest);
+  if (refused) return failed('model_unavailable', refused, agent);
   const db = d.services.db;
   const row = requireSessionRow(db, d.sessionId);
   const budget = rowBudget(row);
@@ -158,13 +160,13 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, l
   const opening = [writer.append({ type: 'turn', agent }, startedAt)];
   if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
   push(opening);
-  return { req, agent, provider, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, push };
+  return { req, agent, provider, scope, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, push };
 }
 
 function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInput {
   const { req } = t;
   const profile = providerProfile(req.profile, d.project !== null);
-  const toolGuard = turnGuard(d, { id: t.agent.provider, readScope: t.provider.manifest.capabilities.readScope }, profile);
+  const toolGuard = turnGuard(d, t.scope, { id: t.agent.provider, readScope: t.provider.manifest.capabilities.readScope }, profile);
   const scriptSec = toolGuard ? (d.guards?.timeoutSec() ?? 0) : 0;
   const cwd = d.project ? realCwd(d.project.path) : emptyDir(d.rt.home);
   // T-06-28: lớp rule deny của provider, cùng nguồn danh sách nhạy cảm với `toolGuard` — luôn truyền.
@@ -363,7 +365,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     const ran = await withTurn(d.rt, agent?.provider ?? null, d.sessionId, d.signal, async () => {
       // INV-21: guard `.aidev/` chưa tin cậy → lượt không chạy; runner đổi kết quả bước thành `config_error` kèm diff.
       if (await d.guards?.prepare()) return failed('internal', 'guard trong .aidev/ chưa được tin cậy', agent);
-      const t = openTurn(d, req, known, lostBefore);
+      const t = openTurn(d, req, known, await turnScope(d), lostBefore);
       if ('ok' in t) return t;
       const events = await stream(d, t, emitEvent);
       const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);

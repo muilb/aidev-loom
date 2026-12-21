@@ -62,7 +62,7 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
       ({ ...FIX, steps: [FIX.steps[0], { id: 'x', uses: 'agent', with: { role, profile, prompt: 'x' } }] }) as unknown as Workflow;
     const tester = { id: 'tester', base: 'implementer' as const, label: 'Test' };
     const settings = { ...defaultSettings(['vi-VN']), agents: { ...defaultSettings(['vi-VN']).agents, customRoles: [tester] } };
-    const project = { overrides: {}, restrictProviders: null, roles: [{ id: 'docs', base: 'assistant' as const, label: 'Docs' }] };
+    const project = { overrides: {}, restrictProviders: null, readScope: 'worktree' as const, roles: [{ id: 'docs', base: 'assistant' as const, label: 'Docs' }] };
     expect(workflowRoleIssues(wf('tester', 'workspace-write'), { settings })).toEqual({});
     expect(workflowRoleIssues(wf('docs', 'chat'), { settings, project })).toEqual({});
     expect(workflowRoleIssues(wf('docs', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_undeclared' });

@@ -12,6 +12,7 @@ import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
 import { policyIssues } from '../runner/policy-gate.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from './ids.ts';
+import { currentReadScope } from './read-scope.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
 import type { AgentResolution, KernelRuntime, ResolveSkip } from './runtime.ts';
 
@@ -100,6 +101,7 @@ export async function createSession(
     // Base đã chốt cũng là commit cấu hình (02 §3.9): snapshot đọc ràng buộc / policy ở đúng commit mà cổng đã kiểm.
     scope: { projectId, entry, ...(pin !== null ? { configAt: pin.baseSha } : {}) },
     agents,
+    readScope: await currentReadScope(rt, projectId),
     ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),
     ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),
   });

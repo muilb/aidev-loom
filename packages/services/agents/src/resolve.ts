@@ -1,7 +1,7 @@
 // `resolveAgent(role, ctx)` (02 §7.2, 01 §3.3): một hàm duy nhất, dùng chung cho `agents.resolve`, Xem trước (F02) và
 // `session.create` (luồng A) — nên kết quả luôn giống snapshot (AC-12-08, AC-02-06).
 // Phase 2 phần F12 (T-12-20): tầng project ghi đè, vai trò tuỳ chỉnh (chuỗi rỗng → chuỗi của base), `team_restricted`.
-// Chưa có: `allowUnscopedProviders`, `readScope` theo project (đang theo app).
+// `readScope` theo project (T-06-49). Chưa có: `allowUnscopedProviders` (T-06-32) — cờ này chưa mở được provider nào.
 import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
@@ -14,6 +14,8 @@ export interface ProjectAgentLayer {
   /** Vai trò của project đã đối chiếu với cấp app (mục đổi `base` đã bị bỏ, AC-12-21). */
   roles: readonly RoleDefinition[];
   restrictProviders: readonly string[] | null;
+  /** Phạm vi đọc hiệu lực (project ghi đè > app, siết theo ràng buộc nhóm). */
+  readScope: AppSettings['security']['readScope'];
 }
 
 /** Chuỗi mặc định built-in (01 §3.3) — nay ở contracts để UI / engine dùng chung (`settings.get` `agentDefaults`). */
@@ -119,7 +121,7 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (auth.state === 'missing' || auth.state === 'invalid') return { reason: 'not_logged_in' };
   const cap = await ctx.registry.check(base, ref);
   if (!cap.ok) return { reason: CAPABILITY_TO_SKIP[cap.reason], detail: cap.detail };
-  if (ctx.settings.security.readScope === 'worktree' && cap.provider.capabilities.readScope === 'none') {
+  if ((ctx.project?.readScope ?? ctx.settings.security.readScope) === 'worktree' && cap.provider.capabilities.readScope === 'none') {
     return { reason: 'read_scope', detail: `${ref.provider} không ép được phạm vi đọc` };
   }
   if (base === 'reviewer') {

@@ -76,7 +76,7 @@ describe('steps/agent (T-06-01)', () => {
     const a = ctx(CHAT_STEP, { config: { prompt: 'A' } });
     const b = ctx(CHAT_STEP, { config: { prompt: 'B' } });
     b.c.session = { ...b.c.session, id: 'OTHER', title: 'khác' };
-    b.c.project = { id: 'P', name: 'web-shop', path: 'C:/repo/web-shop', readAllow: [] };
+    b.c.project = { id: 'P', name: 'web-shop', path: 'C:/repo/web-shop' };
     await agentStep.run(a.c);
     await agentStep.run(b.c);
     expect(a.calls[0]?.systemAppend).toBe(b.calls[0]?.systemAppend);

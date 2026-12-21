@@ -25,7 +25,6 @@ export interface StepProject {
   id: string;
   name: string;
   path: string;
-  readAllow: readonly string[];
 }
 
 export type StepRunCause = 'start' | 'goto' | 'request_changes' | 'resume' | 'retry_transient';

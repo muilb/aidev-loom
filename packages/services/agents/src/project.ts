@@ -15,11 +15,13 @@ export interface ProjectAgentConfig {
   projectRoles(projectId: string): Promise<ProjectRolesRead | null>;
   /** `restrict.providers` của ràng buộc nhóm đã áp (T-12-16); `null` = không ràng buộc. */
   restrictProviders(projectId: string): Promise<readonly string[] | null>;
+  /** Phạm vi đọc hiệu lực của project, cùng nguồn với guard của lượt agent (T-06-49). */
+  readScope(projectId: string): Promise<ProjectAgentLayer['readScope']>;
 }
 
 /** Đọc tầng project một lần (cho mọi vai trò của `agents.resolve` / `session.create`). */
 export async function loadProjectLayer(port: ProjectAgentConfig, settings: AppSettings, projectId: string): Promise<ProjectAgentLayer> {
-  const [read, restrict] = await Promise.all([port.projectRoles(projectId), port.restrictProviders(projectId)]);
+  const [read, restrict, readScope] = await Promise.all([port.projectRoles(projectId), port.restrictProviders(projectId), port.readScope(projectId)]);
   const roles = read ? checkProjectRoles(settings.agents.customRoles ?? [], read, projectId).items.map(({ overridesApp: _o, ...r }) => r) : [];
-  return { overrides: port.roleOverrides(projectId), roles, restrictProviders: restrict };
+  return { overrides: port.roleOverrides(projectId), roles, restrictProviders: restrict, readScope };
 }

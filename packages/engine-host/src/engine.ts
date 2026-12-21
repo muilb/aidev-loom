@@ -27,7 +27,7 @@ import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
-import { projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
+import { effectiveReadScope, projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { withDecideOutput } from './decide-outcome.ts';
 import { registerGuardTestHandler } from './guard-test.ts';
 import { sessionConfigWiring } from './session-config.ts';
@@ -267,7 +267,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
-    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, ...ports }), services, projectAgents);
+    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
     runtime.decide = decisions.decide;
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).

@@ -72,6 +72,12 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
   it('AC-06-13, INV-13: Glob / Grep — gốc duyệt ngoài worktree hoặc chứa mục nhạy cảm → deny', () => {
     expect(layer(ev('Glob', { pattern: 'src/**/*.ts' }))).toBe('allow');
     expect(layer(ev('Glob', { pattern: '../../../**/*' }))).toBe('readScope');
+    // readAllow không vượt được danh sách nhạy cảm: thư mục cha của mục nhạy cảm cũng không liệt kê / tìm / đọc được (T-06-49).
+    const home = { readAllow: ['C:\\Users\\dev'] };
+    expect(layer(ev('Glob', { pattern: '*', path: 'C:\\Users\\dev' }, home))).toBe('sensitive');
+    expect(layer(ev('Grep', { pattern: 'x', path: 'C:\\Users\\dev' }, home))).toBe('sensitive');
+    expect(layer(ev('Read', { file_path: 'C:\\Users\\dev\\.ssh\\id_rsa' }, home))).toBe('sensitive');
+    expect(layer(ev('Glob', { pattern: '*', path: 'C:\\docs' }))).toBe('allow');
     expect(layer(ev('Glob', { pattern: 'C:/Users/dev/.ssh/*' }, { readScope: 'unrestricted' }))).toBe('sensitive');
     expect(layer(ev('Glob', { pattern: '*', path: 'C:\\Users\\dev' }, { readScope: 'unrestricted' }))).toBe('sensitive');
     expect(layer(ev('Glob', { pattern: 'src/*/../../..' }))).toBe('parse');
