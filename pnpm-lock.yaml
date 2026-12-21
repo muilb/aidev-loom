@@ -382,6 +382,9 @@ importers:
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../services/config
+      '@aidev/service-decisions':
+        specifier: workspace:*
+        version: link:../services/decisions
       '@aidev/service-diagnostics':
         specifier: workspace:*
         version: link:../services/diagnostics
