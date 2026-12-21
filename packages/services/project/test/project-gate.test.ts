@@ -114,6 +114,25 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     expect(errorOf(await both.gate.check({ projectId: both.a.project.id, workflow: wf(AGENT), writes: true }))).toMatchObject({ reason: 'requires_unmet' });
   });
 
+  it('F02 R7: có repo → đọc lại danh tính lúc tạo session có bước ghi file (đặt / bỏ git config sau khi đăng ký); đọc lỗi → giá trị đã lưu', async () => {
+    const { cfg, a } = await setup(CHECKS, { identity: null });
+    const me = { name: 'Dev', email: 'dev@example.invalid' };
+    const reads: string[] = [];
+    let next: () => Promise<typeof me | null> = async () => me;
+    const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', repo: { identity: (root) => (reads.push(root), next()) } });
+    const check = async (writes: boolean) => errorOf(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes }));
+    expect(await check(true)).toBeNull();
+    expect(reads).toEqual([A]);
+    next = async () => null;
+    expect(await check(true)).toMatchObject({ reason: 'identity_missing' });
+    next = () => Promise.reject(new Error('git lỗi'));
+    expect(await check(true)).toMatchObject({ reason: 'identity_missing' });
+    // Không có bước ghi file → không gọi git.
+    reads.length = 0;
+    expect(await check(false)).toBeNull();
+    expect(reads).toEqual([]);
+  });
+
   it('F08 R6: bước check có tên không có trong checks.yaml / thiếu checks.yaml → fieldErrors, kiểm sau tin cậy', async () => {
     const { gate, a, trust } = await setup();
     await trust(a);

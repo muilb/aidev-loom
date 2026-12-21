@@ -71,7 +71,8 @@ export async function createSession(
   // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
   const policyErrors = policyIssues(workflow);
   if (Object.keys(policyErrors).length > 0) fail('validation_failed', 'Workflow vi phạm quy tắc 6 (policy trước git.pr)', { reason: 'workflow_invalid', fieldErrors: policyErrors });
-  if (workflow.workspace === 'worktree' && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
+  // Kể cả worktree mặc định khi có bước ghi file (02 §3.2), như Xem trước và UI (F02 R5).
+  if (usesWorktree(workflow) && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
   let pin: WorkspacePin | null = null;
   if (projectId !== null && rt.projectGate) {
     // Bước ghi file (commit) cần danh tính git (F02 R7): theo `defaults.writes` của step type đã đăng ký.
