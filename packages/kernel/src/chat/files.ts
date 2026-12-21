@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ApiFailure, apiError, type ApiParsedInput } from '@aidev/contracts';
 import { createToolGuard } from '../guard/index.ts';
 import { currentReadScope } from '../session/read-scope.ts';
- import type { KernelRuntime } from '../session/runtime.ts';
+import type { KernelRuntime } from '../session/runtime.ts';
 
 type Item = { path: string; kind: 'file' | 'dir' };
 

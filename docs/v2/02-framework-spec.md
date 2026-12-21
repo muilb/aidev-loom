@@ -473,7 +473,6 @@ Mức A không cô lập process agent, nên kiểm soát việc **đọc** dự
 3. **Phạm vi đọc** (`readScope`):
    - `worktree` (**mặc định**): chỉ đọc trong worktree của session + các đường dẫn trong `readAllow` của project (ví dụ thư mục tài liệu dùng chung, chỉ đọc).
    - `unrestricted`: đọc được mọi nơi trừ danh sách nhạy cảm.
-   - Giá trị hiệu lực = project ghi đè, không có thì theo app, rồi siết theo `min_read_scope` của nhóm (§12.1); không đọc được ràng buộc nhóm → `worktree`. Snapshot ghi giá trị lúc tạo session: nới cài đặt chỉ áp cho session mới, siết áp từ lượt agent kế tiếp của mọi session (T-06-49).
 4. **Guard hook do người dùng viết** (script), theo thứ tự khai báo.
 
 **Kết quả của hook:** chỉ `deny` hoặc không quyết định (`{}`) — **không bao giờ trả `allow`**, vì `allow` mở được tool nằm ngoài `allowedTools` khi đang `dontAsk`. Callback hook lỗi → chặn tool (Claude: matcher `onFailure: 'block'`, `timeout` = tổng timeout guard + biên). Lần gọi bị chặn ở lớp rule deny không đi qua hook: engine nhận ra từ `tool_result` lỗi để vẫn ghi event `tool_blocked`.
