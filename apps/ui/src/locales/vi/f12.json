@@ -304,6 +304,40 @@
         "title": "Quy tắc sử dụng"
       }
     },
+    "readScope": {
+      "title": "Phạm vi đọc của agent",
+      "value": {
+        "worktree": "Chỉ trong worktree (mặc định)",
+        "unrestricted": "Không giới hạn"
+      },
+      "explain": {
+        "worktree": "Agent chỉ đọc file trong worktree của session (chat: thư mục project).",
+        "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở dưới."
+      },
+      "active": "Phạm vi đọc đang không giới hạn: agent đọc được file ngoài project, kể cả repo khác và tài liệu cá nhân.",
+      "applies": "Áp dụng cho mọi project, từ lần chạy tiếp theo của mỗi session. Session đang chạy dở giữ phạm vi cũ. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
+      "confirm": {
+        "title": "Bỏ giới hạn phạm vi đọc?",
+        "body": "Áp dụng cho mọi project trong app. Hậu quả:",
+        "risk": {
+          "1": "Agent đọc được file ngoài project: repo khác, tài liệu cá nhân, file cấu hình của app khác.",
+          "2": "Nội dung agent đọc được gửi tới provider AI và có thể lọt vào code, commit hoặc PR.",
+          "3": "File bí mật không nằm trong danh sách nhạy cảm (ví dụ passwords.txt) không còn được chặn.",
+          "4": "Chọn được cả provider không chặn được từng lần đọc (Codex); với provider đó danh sách nhạy cảm cũng không được bảo đảm."
+        },
+        "cancel": "Giữ giới hạn",
+        "yes": "Bỏ giới hạn"
+      }
+    },
+    "sensitive": {
+      "title": "Danh sách nhạy cảm (luôn chặn)",
+      "hint": "Agent không đọc, không sửa được các đường dẫn này bằng tool file, ở mọi phạm vi đọc (trừ provider không chặn được từng lần đọc như Codex). Ngoại lệ: .env.example, .env.sample, .env.template và worktree của chính session. Danh sách có sẵn trong app, chỉ xem, không tắt được."
+    },
+    "protectedPaths": {
+      "title": "Đường dẫn bảo vệ mặc định",
+      "hint": "Agent sửa các đường dẫn này thì bước policy báo vi phạm trước khi tạo PR. Chỉ xem; project thêm được trong .aidev/policy.yaml, không bớt được."
+    },
+    "listMissing": "Engine chưa trả danh sách này nên app không hiện được.",
     "auditKey": {
       "title": "Khoá audit",
       "status": {
