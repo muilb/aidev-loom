@@ -322,7 +322,9 @@ describe('decision.test, decisions.status, decisions.list (T-14-11)', () => {
     expect(none.net.calls()).toBe(0);
     const hang = await boot(once, { env: { TYPESAFE_API_KEY: KEY }, route: () => 'hang' });
     await hang.ok('command', 'settings.update', { decisions: { timeoutMs: 5000 } });
+    const started = Date.now();
     expect(await hang.ok('command', 'decision.test', { state: 'x', question: QUESTION })).toMatchObject({ status: 'error', error: { code: 'timeout' } });
+    expect(Date.now() - started).toBeLessThan(13_000); // 5 s đã đặt, không phải 15 s mặc định
   }, 60_000);
 
   it('INV-15: decision.test nhận nhãn ngoài tập phương án → lỗi internal, không trả nhãn đó', async () => {
