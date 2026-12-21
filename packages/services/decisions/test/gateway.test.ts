@@ -187,7 +187,7 @@ describe('service-decisions — mọi lỗi đi on_uncertain (T-14-05)', () => {
     const s = setup();
     await expect(s.gw.ask({ ...ASK, question: { type: 'score', instructions: 'x', criteria: ['one'] } })).rejects.toThrow();
     expect(s.log).toEqual([]);
-    const bad = setup({ ledger: { stage: () => { throw new Error('ngoài step run'); } } });
+    const bad = setup({ ledger: { reserve: () => 'ok', stage: () => { throw new Error('ngoài step run'); } } });
     await expect(bad.gw.ask(ASK)).rejects.toThrow('ngoài step run');
   });
 });
