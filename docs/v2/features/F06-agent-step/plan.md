@@ -239,6 +239,11 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
   được chính lệnh đó, phá INV-10. **Owner chốt 2026-12-15:** CLI không có lệnh duyệt / tin cậy; `aidev-cli run` dừng với mã
   thoát khi chờ duyệt, người dùng duyệt / tin cậy trong app desktop rồi `aidev-cli resume`; kịch bản M1 tự động (T-06-37)
   gọi router IPC trong tiến trình test như UI (chỉ có trong test).
+  **Owner sửa 2026-12-21** (chat Claude Code): giữ quyết định CLI không có lệnh duyệt / tin cậy; bỏ câu "duyệt / tin cậy trong
+  app desktop rồi `aidev-cli resume`", vì CLI bắt buộc `AIDEV_HOME` riêng và từ chối thư mục của app nên app không thấy session
+  của CLI. CLI dùng cho test và CI. Session cần duyệt hoặc project cần tin cậy thì tạo và chạy trong app desktop. CLI gặp
+  `waiting(approval)` thì dừng với mã thoát 3 và hướng dẫn chạy trong app; `aidev-cli resume` dùng cho session `paused` hoặc
+  `failed` còn chạy tiếp được. Nửa sau M1 với Claude thật (T-06-38) chạy trong app desktop thay cho CLI.
 - **Q6-F06-6 — `continue_session` khi provider không báo `contextTokens`** (Codex: SDK không có `getContextUsage`). R15
   không nói. Đề xuất: không biết mức context → mở phiên mới kèm gói bàn giao (`reason: context_full`), vì an toàn hơn
   tiếp phiên có thể đã đầy. Hay tiếp phiên cũ?
