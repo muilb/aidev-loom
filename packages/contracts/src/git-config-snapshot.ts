@@ -1,6 +1,7 @@
 // Schema `gitDir` đã ghim và ảnh chụp cấu hình git của worktree session (review #225, #232), lưu ở
 // `sessions.workspace_json`. Port dùng chúng ở `workspace-pin.ts`.
 import { z } from 'zod';
+import { redactSecrets } from './redact.ts';
 
 /** Gitdir tuyệt đối của worktree (`<repo>/.git/worktrees/<id>`), đọc từ repo chính lúc tạo, không từ file `.git` trong cây. */
 export const GitDirSchema = z.string().min(1).max(4096);
@@ -176,3 +177,37 @@ export const GitConfigFailureOutputSchema = z
     message: 'changed_without_result', path: ['gitConfig'],
   });
 export type GitConfigFailureOutput = z.infer<typeof GitConfigFailureOutputSchema>;
+
+/** Trần của kết quả trả qua API (`session.gitConfigFailure`): kết quả lưu trong DB có thể lớn hơn nhiều (512 thay đổi × 64 giá trị). */
+export const GIT_CONFIG_FAILURE_VIEW_LIMITS = { changes: 100, valueChars: 2000, totalValueChars: 65_536 } as const;
+
+/**
+ * Rút `GitConfigFailureOutput` đã lưu về cỡ trả được qua API. Quá 100 thay đổi → giữ các mục đầu, `gitConfig.truncated`.
+ * `values` và `message` qua bộ che secret rồi cắt; `valuesTruncated` = có giá trị bị cắt ngắn hoặc bị bỏ vì hết trần.
+ * `git_config_unchecked` không kèm `gitConfig`: nếu có thì đó là kết quả của lần dừng trước.
+ */
+export function gitConfigFailureView(o: GitConfigFailureOutput): { failure: GitConfigFailureOutput; valuesTruncated: boolean } {
+  const L = GIT_CONFIG_FAILURE_VIEW_LIMITS;
+  const { cause } = o.gitConfigError;
+  const gitConfigError = { cause, message: redactSecrets(o.gitConfigError.message).slice(0, GIT_CONFIG_ERROR_MESSAGE_MAX) };
+  if (cause === 'git_config_unchecked' || o.gitConfig === undefined) return { failure: { gitConfigError }, valuesTruncated: false };
+  let room: number = L.totalValueChars;
+  let valuesTruncated = false;
+  const changes = o.gitConfig.changes.slice(0, L.changes).map(({ values, ...c }): GitConfigChange => {
+    const kept: string[] = [];
+    for (const value of values ?? []) {
+      const clean = redactSecrets(value);
+      const cut = clean.slice(0, L.valueChars);
+      if (cut.length > room) {
+        valuesTruncated = true;
+        break;
+      }
+      if (cut.length < clean.length) valuesTruncated = true;
+      room -= cut.length;
+      kept.push(cut);
+    }
+    return kept.length > 0 ? { ...c, values: kept } : c;
+  });
+  const truncated = o.gitConfig.truncated === true || o.gitConfig.changes.length > L.changes;
+  return { failure: { gitConfig: { changes, ...(truncated ? { truncated } : {}) }, gitConfigError }, valuesTruncated };
+}

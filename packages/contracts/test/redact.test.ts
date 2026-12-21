@@ -79,8 +79,42 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
     expect(redactSecrets(text)).toBe(text);
   });
 
+  describe('khoá riêng PEM', () => {
+    const body = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'BKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj', 'Zk3+x/Tail=='];
+    const pem = (kind: string, end = true, sep = '\n'): string =>
+      [j('-----BEGIN ', kind, '-----'), ...body, ...(end ? [j('-----END ', kind, '-----')] : [])].join(sep);
+
+    it.each(['PRIVATE KEY', 'RSA PRIVATE KEY', 'OPENSSH PRIVATE KEY', 'ENCRYPTED PRIVATE KEY', 'PGP PRIVATE KEY BLOCK'])('INV-12: %s → che cả khối, giữ chữ xung quanh', (kind) => {
+      for (const sep of ['\n', '\r\n', '\\n', '\n+', '\n  ']) {
+        const once = redactSecrets(`trước ${pem(kind, true, sep)} sau`);
+        expect(once).toBe(`trước ${REDACTED} sau`);
+        expect(redactSecrets(once)).toBe(once);
+      }
+    });
+
+    it('INV-12: hai khoá liền nhau không nuốt phần ở giữa', () => {
+      expect(redactSecrets(`${pem('PRIVATE KEY')}\ngiữa\n${pem('RSA PRIVATE KEY')}`)).toBe(`${REDACTED}\ngiữa\n${REDACTED}`);
+    });
+
+    it('INV-12: mất dòng END → vẫn che các dòng base64 dài', () => {
+      for (const sep of ['\n', '\\n', '\n+']) {
+        const once = redactSecrets(pem('PRIVATE KEY', false, sep));
+        expect(once.startsWith(REDACTED)).toBe(true);
+        expect(once).not.toContain(body[0]);
+        expect(once).not.toContain(body[1]);
+        expect(redactSecrets(once)).toBe(once);
+      }
+    });
+
+    it('INV-12: khoá công khai, chứng chỉ, câu văn sau dòng BEGIN không bị che', () => {
+      for (const kind of ['PUBLIC KEY', 'CERTIFICATE']) expect(redactSecrets(pem(kind))).toBe(pem(kind));
+      expect(redactSecrets(`file bắt đầu bằng ${j('-----BEGIN ', 'PRIVATE KEY-----')} là khoá riêng`)).toBe(`file bắt đầu bằng ${REDACTED} là khoá riêng`);
+    });
+  });
+
   it('INV-12: chuỗi dài không làm bộ che chậm bất thường (không neo đầu nhưng không backtrack bùng nổ)', () => {
-    const blobs = ['A'.repeat(200_000), 'a_'.repeat(100_000), 'sk-'.repeat(60_000), 'eyJ'.repeat(60_000), 'token'.repeat(40_000)];
+    const blobs = ['A'.repeat(200_000), 'a_'.repeat(100_000), 'sk-'.repeat(60_000), 'eyJ'.repeat(60_000), 'token'.repeat(40_000),
+      j('-----BEGIN ', 'PRIVATE KEY-----').repeat(7_000), `${j('-----BEGIN ', 'PRIVATE KEY-----')}${'+-'.repeat(100_000)}`];
     const t0 = Date.now();
     for (const b of blobs) redactSecrets(b);
     expect(Date.now() - t0).toBeLessThan(2000);
