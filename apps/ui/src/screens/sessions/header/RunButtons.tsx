@@ -19,7 +19,7 @@ export interface RunButtonProps {
 const COMMAND = { pause: 'session.pause', resume: 'session.resume' } as const;
 
 /** Khung gọi `onChanged` khi command trả về; nút bị gỡ khi state đổi nên không tự bật lại sau khi thành công. */
-function CommandButton({ kind, session, onChanged }: RunButtonProps & { kind: keyof typeof COMMAND }) {
+function CommandButton({ kind, session, onChanged, label }: RunButtonProps & { kind: keyof typeof COMMAND; label?: string }) {
   const { t } = useTranslation('f03');
   const engine = useEngine();
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ function CommandButton({ kind, session, onChanged }: RunButtonProps & { kind: ke
   return (
     <>
       <button type="button" className="sh-btn" disabled={busy} aria-live="polite" title={kind === 'pause' ? t('header.pauseHint') : undefined} onClick={() => void run()}>
-        {t(busy ? `header.${kind}Busy` : `header.${kind}`)}
+        {busy ? t(`header.${kind}Busy`) : (label ?? t(`header.${kind}`))}
       </button>
       {error && (
         <span className="sh-error" role="alert">
@@ -52,7 +52,8 @@ function CommandButton({ kind, session, onChanged }: RunButtonProps & { kind: ke
 }
 
 export const PauseButton = (p: RunButtonProps) => <CommandButton kind="pause" {...p} />;
-export const ResumeButton = (p: RunButtonProps) => <CommandButton kind="resume" {...p} />;
+/** `label`: nhãn khác "Tiếp tục" (session `failed` chạy tiếp, F10 R2b). */
+export const ResumeButton = (p: RunButtonProps & { label?: string }) => <CommandButton kind="resume" {...p} />;
 
 export function RerunButton({ session }: { session: SessionDetail }) {
   const { t } = useTranslation('f03');
