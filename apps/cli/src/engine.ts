@@ -2,10 +2,10 @@
 // `AIDEV_AUDIT_KEY_HEX` (02 §10.2; thiếu → không ghi event). Client nói Engine API qua cặp transport trong bộ nhớ,
 // đúng đường message như app (envelope, validate input/output ở router).
 import {
-  AGENT_ROLES, createEngineClient, type ClientMessage, type EngineClient, type EngineTransport, type SettingsPatch,
+  AGENT_ROLES, createEngineClient, type ClientMessage, type DecisionProvider, type EngineClient, type EngineTransport, type SettingsPatch,
 } from '@aidev/contracts';
 import {
-  type Engine, type EngineGit, type FakeScriptSpec, type ServerTransport, createProviders, defaultEngineGit, fakeDecisionProvider, fakeScriptRunner,
+  type DecisionEval, type Engine, type EngineGit, type FakeScriptSpec, type ServerTransport, createDecisionEval, createProviders, defaultEngineGit, fakeDecisionProvider, fakeScriptRunner,
   headlessKeyring, HeadlessError, runningAgentStep, startEngine,
 } from '@aidev/engine-host';
 
@@ -22,6 +22,8 @@ export const FAKE_AGENT_SETTINGS: SettingsPatch = {
 export interface CliEngine {
   api: EngineClient;
   engine: Engine;
+  /** `decide eval`: cùng provider quyết định với engine. */
+  evaluator: DecisionEval;
   close(): Promise<void>;
 }
 
@@ -45,6 +47,8 @@ export async function startCliEngine(opts: {
   fakeScript?: FakeScriptSpec;
   /** git của engine; vắng = git của máy (`defaultEngineGit`). Test truyền `gh` giả. */
   git?: EngineGit | null;
+  /** Thay Jev (test); vắng = Jev theo cài đặt, `fakeAgent` thì provider giả. */
+  decisionProvider?: DecisionProvider;
   onError?: (err: unknown) => void;
 }): Promise<CliEngine> {
   const aidevHome = opts.env[AIDEV_HOME_ENV];
@@ -60,7 +64,8 @@ export async function startCliEngine(opts: {
   const providers = await createProviders({ e2e: fake, fakeOnly: fake, resourcesPath: '', isPackaged: false, ...(fakeScript ? { fakeScript } : {}) });
   const git = opts.git === undefined ? defaultEngineGit(aidevHome, onError) : opts.git;
   // `--fake-agent`: Jev cũng giả, máy có khoá thật vẫn không gửi gì (T-14-11).
-  const started = startEngine({ aidevHome, keyring, providers, git, onError, ...(fake ? { decisionProvider: await fakeDecisionProvider() } : {}) });
+  const decisionProvider = opts.decisionProvider ?? (fake ? await fakeDecisionProvider() : undefined);
+  const started = startEngine({ aidevHome, keyring, providers, git, onError, ...(decisionProvider ? { decisionProvider } : {}) });
   late.engine = started;
   const t = memoryTransports();
   const disconnect = started.connect(t.server);
@@ -69,6 +74,7 @@ export async function startCliEngine(opts: {
   return {
     api,
     engine: started,
+    evaluator: createDecisionEval(started.services, decisionProvider),
     async close() {
       api.dispose();
       disconnect();

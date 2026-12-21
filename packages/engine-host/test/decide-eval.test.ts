@@ -1,0 +1,35 @@
+// T-14-12 (F14 R5, R20; ADR-010): eval đo đúng câu mà sản phẩm hỏi, và đọc được mọi dataset có nhãn trong repo.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { DecisionAsk } from '@aidev/contracts';
+import { EVAL_POINTS } from '@aidev/service-decisions';
+import { scopeDriftOf } from '@aidev/steps';
+import { describe, expect, it } from 'vitest';
+import { parseEvalDataset } from '../src/decide-eval.ts';
+
+const EVALS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../evals/decisions');
+
+describe('dataset eval (T-14-12)', () => {
+  it('AC-14-15: câu hỏi và state của approval.scope_drift trùng với bước approval gửi', async () => {
+    let asked: DecisionAsk | undefined;
+    const ctx = {
+      checks: { scopeDiff: () => Promise.resolve('+diff') }, workspace: { baseSha: 'a' }, session: { title: 'việc', request: null }, stepRunId: 'r',
+      signal: new AbortController().signal,
+      decide: { ask: (a: DecisionAsk) => ((asked = a), Promise.resolve({ kind: 'failed' })) },
+    };
+    await scopeDriftOf(ctx as unknown as Parameters<typeof scopeDriftOf>[0], 'b');
+    expect(asked?.question).toEqual(EVAL_POINTS['approval.scope_drift']?.question);
+    const [example] = parseEvalDataset('approval.scope_drift', JSON.stringify({ expected: true, state: { diff: '+diff', task: 'việc' } }));
+    expect(example?.state).toEqual(asked?.state);
+  });
+
+  it('AC-14-15: mọi file evals/decisions/<point>.jsonl đọc được, đủ dòng', () => {
+    const files = fs.readdirSync(EVALS).filter((f) => f.endsWith('.jsonl'));
+    expect(files.map((f) => f.replace('.jsonl', '')).sort()).toEqual(Object.keys(EVAL_POINTS).sort());
+    for (const f of files) {
+      const text = fs.readFileSync(path.join(EVALS, f), 'utf8');
+      expect(parseEvalDataset(f.replace('.jsonl', ''), text), f).toHaveLength(text.trim().split('\n').length);
+    }
+  });
+});

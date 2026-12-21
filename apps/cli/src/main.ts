@@ -1,4 +1,4 @@
-// Điểm vào `aidev-cli`: `node apps/cli/src/main.ts run <workflowId> …` | `resume <sessionId>` (Node ≥ 22.18 chạy thẳng
+// Điểm vào `aidev-cli`: `node apps/cli/src/main.ts run <workflowId> …` | `resume <sessionId>` | `decide eval <dataset>` (Node ≥ 22.18 chạy thẳng
 // TypeScript). Cần `AIDEV_HOME` riêng; `AIDEV_AUDIT_KEY_HEX` tuỳ chọn. Không in giá trị biến môi trường nào.
 // Engine khởi động TRƯỚC khi báo lỗi tham số: thư mục của app desktop (`audit-keys.json`) bị từ chối với mọi lệnh (INV-10).
 import fs from 'node:fs';
@@ -35,7 +35,7 @@ async function main(): Promise<number> {
   let cli: Awaited<ReturnType<typeof startCliEngine>> | undefined;
   try {
     cli = await startCliEngine({ env: process.env, fakeAgent: fake.fakeAgent, ...(fakeScript ? { fakeScript } : {}) });
-    return await runCli(argv, cli.api, { out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) });
+    return await runCli(argv, cli.api, { out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) }, cli.evaluator);
   } catch (err) {
     fail('engine_start', err);
     return EXIT_FAILED;

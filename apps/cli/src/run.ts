@@ -7,7 +7,9 @@
 import {
   ApiFailure, TERMINAL_STATES, validateSessionInput, type EngineApi, type SessionDetail, type StepView, type TranscriptEntry,
 } from '@aidev/contracts';
+import type { DecisionEval } from '@aidev/engine-host';
 import { ArgsError, parseCliArgs, type ResumeArgs, type RunArgs } from './args.ts';
+import { evalCommand } from './decide-eval.ts';
 
 export interface RunIo {
   out(line: string): void;
@@ -141,9 +143,14 @@ async function resumeCommand(api: EngineApi, args: ResumeArgs, io: RunIo): Promi
   return report(api, await follow(api, s.id, args.timeoutMs, io), io);
 }
 
-export async function runCli(argv: readonly string[], api: EngineApi, io: RunIo): Promise<number> {
+/** `evaluator`: chỉ lệnh `decide eval` cần. */
+export async function runCli(argv: readonly string[], api: EngineApi, io: RunIo, evaluator?: DecisionEval): Promise<number> {
   try {
     const args = parseCliArgs(argv);
+    if (args.command === 'decide-eval') {
+      if (!evaluator) throw new Error('chưa nối decide eval');
+      return await evalCommand(evaluator, args, io);
+    }
     return args.command === 'resume' ? await resumeCommand(api, args, io) : await runCommand(api, args, io);
   } catch (err) {
     return printError(io, err);
