@@ -171,16 +171,15 @@ export function summaryOf(e: CatalogEntry): WorkflowSummary {
 }
 
 /**
- * Budget của session mới (02 §14.2, Phase 1): chat → mặc định chat; workflow khác → trần app (mặc định workflow là Phase 2);
- * `workflow.budget` chỉ hạ xuống, không vượt trần.
+ * Budget của session mới (02 §14.2, Phase 1): chat → mặc định chat; workflow khác → trần app (mặc định workflow là Phase 2).
+ * Giá trị workflow khai giữ nguyên kể cả khi vượt trần: Xem trước báo vượt trần, `session.create` từ chối (F02 R6b, AC-12-07).
  */
 export function workflowBudget(w: Workflow, settings: AppSettings): Budget {
-  const cap = settings.budget.session;
-  const base: Budget = w.id === 'chat' ? { ...settings.budget.chat } : { ...cap };
+  const base = w.id === 'chat' ? settings.budget.chat : settings.budget.session;
   return {
-    tokens: Math.min(w.budget?.tokens ?? base.tokens, cap.tokens),
-    turns: Math.min(w.budget?.turns ?? base.turns, cap.turns),
-    minutes: w.budget?.minutes !== undefined ? Math.min(w.budget.minutes, cap.minutes ?? w.budget.minutes) : base.minutes,
+    tokens: w.budget?.tokens ?? base.tokens,
+    turns: w.budget?.turns ?? base.turns,
+    minutes: w.budget?.minutes ?? base.minutes,
   };
 }
 

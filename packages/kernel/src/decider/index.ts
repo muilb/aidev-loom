@@ -88,8 +88,9 @@ export function openDecisions(services: KernelServices, sr: { id: string; sessio
 
 const INSERT_SQL = `INSERT INTO decisions (id, session_id, step_run_id, point, question_key, question_hash, question_json, state_hash,
   state_path, truncated, provider, profile, model, option_seed, answer_json, label, probability, confidence, threshold, source,
-  error_code, latency_ms, input_tokens, output_tokens, subject_type, subject_id, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  error_code, latency_ms, input_tokens, output_tokens, subject_type, subject_id, created_at,
+  error_status, error_request_id, error_message, cause)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 /** Ghi trong transaction đang mở: mỗi bản ghi một dòng + đúng một event (có `cause` → `decision_escalated`, AC-13-08). */
 export function writeDecisions(services: KernelServices, emit: Emit, records: readonly DecisionRecord[]): void {
@@ -99,6 +100,7 @@ export function writeDecisions(services: KernelServices, emit: Emit, records: re
       r.statePath, r.truncated ? 1 : 0, r.provider, r.profile, r.model, r.optionSeed, r.answer && JSON.stringify(r.answer), r.label,
       r.probability, r.confidence, r.threshold, r.source, r.error?.code ?? null, r.latencyMs, r.usage?.inputTokens ?? null,
       r.usage?.outputTokens ?? null, r.subject?.type ?? null, r.subject?.id ?? null, r.createdAt,
+      r.error?.status ?? null, r.error?.requestId ?? null, r.error?.message ?? null, r.cause,
     );
     const at = { actor: r.source === 'human' ? 'user' : 'system', sessionId: r.sessionId } as const;
     const { id: decisionId, point, label, probability, threshold, source, model } = r;
