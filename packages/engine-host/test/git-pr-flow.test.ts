@@ -457,6 +457,7 @@ setInterval(() => undefined, 1000);
       expect(s.run('test')?.state).toBe('running');
       const t0 = Date.now();
       expect(await s.call('command', 'session.cancel', { sessionId: s.sessionId })).toMatchObject({ ok: true, output: { session: { state: 'cancelled' } } });
+      expect(s.run('test')?.state).toBe('running'); // bước còn đang kill cây tiến trình
       while (s.run('test')?.state === 'running' && Date.now() - t0 < 15_000) await new Promise((r) => setTimeout(r, 10));
       // Step run chỉ đóng khi bước đã dừng → lúc này cây tiến trình phải chết rồi, không chờ thêm.
       expect(tree.filter(alive)).toEqual([]);
