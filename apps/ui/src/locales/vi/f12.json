@@ -316,7 +316,7 @@
         "tree": "Trần của cây session"
       },
       "hint": {
-        "session": "Workflow không khai budget thì dùng trần này. Workflow khai cao hơn trần thì không tạo được session.",
+        "session": "Workflow không khai budget thì dùng trần này. Workflow khai cao hơn trần thì phải hạ xuống mới tạo được session.",
         "chat": "Để trống ô Phút nếu không giới hạn thời gian của chat.",
         "tree": "Tính chung session cha và mọi session con của bước fanout (fanout có ở phase sau)."
       },
