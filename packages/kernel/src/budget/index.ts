@@ -1,10 +1,14 @@
 // kernel/budget — ngân sách session (02 §14.2, INV-09): kiểm trước mỗi lượt agent và sau mỗi `usage`; chạm trần →
 // lượt bị dừng, session `failed: budget_exceeded` (resumable) + event `budget_exceeded {action}`; tăng budget qua
-// `session.resume({id, budget})` (chỉ tăng, ≤ trần app) + event `budget_changed`. Cây `fanout` là Phase 4.
-import { APP_BUDGET_CAP, ApiFailure, apiError, type Budget, type BudgetInput, type SessionUsage } from '@aidev/contracts';
+// `session.resume({id, budget})` (chỉ tăng, ≤ trần đang đặt) + event `budget_changed`. Cây `fanout` là Phase 4.
+// Trần và mặc định chat: `budget` của Settings (F12 R9), đọc lại mỗi lần qua `RuntimeSettings.budget` (T-12-25).
+import {
+  APP_BUDGET_CAP, ApiFailure, DEFAULT_CHAT_BUDGET, apiError, type Budget, type BudgetInput, type BudgetSettings, type SessionUsage,
+} from '@aidev/contracts';
 import type { Emit } from '../events/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { requireSessionRow, ZERO_SESSION_USAGE, type SessionRow } from '../session/repo.ts';
+import type { RuntimeSettings } from '../session/runtime.ts';
 
 export type BudgetField = keyof Budget;
 
@@ -55,26 +59,39 @@ export function emitBudgetExceeded(services: KernelServices, emit: Emit, session
   });
 }
 
-function invalid(fieldErrors: Record<string, string>): never {
-  throw new ApiFailure(apiError('validation_failed', 'budget không hợp lệ', { fieldErrors }));
+/** Budget đang đặt trong Settings (F12 R9); cổng vắng → giá trị mặc định 02 §14.2. */
+export function budgetSettings(settings: RuntimeSettings): Pick<BudgetSettings, 'chat' | 'session'> {
+  return settings.budget?.() ?? { chat: DEFAULT_CHAT_BUDGET, session: APP_BUDGET_CAP };
+}
+
+/** `v` vượt trần session đang đặt? (`null` = không giới hạn riêng: phút của chat, 02 §14.2). */
+export function overCap(v: number | null, cap: number | null): boolean {
+  return v !== null && cap !== null && v > cap;
+}
+
+/** Có trường nào `over_cap` → kèm `reason: budget_over_cap` (F12 R9, AC-12-07). */
+export function budgetInvalid(fieldErrors: Record<string, string>): never {
+  const over = Object.values(fieldErrors).includes('over_cap');
+  throw new ApiFailure(apiError('validation_failed', 'budget không hợp lệ (02 §14.2)', { ...(over ? { reason: 'budget_over_cap' } : {}), fieldErrors }));
 }
 
 /**
- * Budget mới khi resume (02 §2.5, F04 R9): từng trường chỉ tăng, không vượt trần app (F02 R6b). `minutes` đang
- * không giới hạn (`null`) thì không đặt được giới hạn mới (sẽ là giảm). Không đổi gì → trả `null`.
+ * Budget mới khi resume (02 §2.5, F04 R9): từng trường chỉ tăng, không vượt trần `cap` đang đặt (F12 R9). `minutes`
+ * đang không giới hạn (`null`) thì không đặt được giới hạn mới (sẽ là giảm). Trường gửi lại đúng giá trị cũ là không
+ * đổi, kể cả khi trần đã hạ xuống dưới nó. Không đổi gì → trả `null`.
  */
-export function raiseBudget(cur: Budget, input: BudgetInput): Budget | null {
+export function raiseBudget(cur: Budget, input: BudgetInput, cap: Budget): Budget | null {
   const errors: Record<string, string> = {};
   const next: Budget = { ...cur };
   for (const k of ['tokens', 'turns', 'minutes'] as const) {
     const v = input[k];
-    if (v === undefined) continue;
     const old = cur[k];
-    if (v > APP_BUDGET_CAP[k]) errors[`budget.${k}`] = 'over_cap';
+    if (v === undefined || v === old) continue;
+    if (overCap(v, cap[k])) errors[`budget.${k}`] = 'over_cap';
     else if (old === null || v < old) errors[`budget.${k}`] = 'decrease';
     else next[k] = v;
   }
-  if (Object.keys(errors).length > 0) invalid(errors);
+  if (Object.keys(errors).length > 0) budgetInvalid(errors);
   return next.tokens === cur.tokens && next.turns === cur.turns && next.minutes === cur.minutes ? null : next;
 }
 
