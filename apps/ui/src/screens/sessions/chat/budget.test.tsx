@@ -87,6 +87,17 @@ describe('Chat chạm trần budget (F04 R9)', () => {
     await waitFor(() => expect(engine.calls.find((c) => c.name === 'session.resume')?.input).toMatchObject({ budget: { tokens: 5_000_000, turns: 200 } }));
   });
 
+  it('F12 R9: trần đổi ở cửa sổ khác → mở lại hộp tăng budget thì đọc trần mới', async () => {
+    const user = userEvent.setup();
+    const cap = { tokens: 1_000_000, turns: 100, minutes: 240 };
+    setup(EXCEEDED, cap);
+    expect(await screen.findByText('Trần: 1.000.000')).toBeTruthy();
+    cap.tokens = 3_000_000;
+    await user.click(screen.getByRole('button', { name: 'Kết thúc' }));
+    await user.click(screen.getByRole('button', { name: 'Tăng budget…' }));
+    expect(await screen.findByText('Trần: 3.000.000')).toBeTruthy();
+  });
+
   it('F12 R9: trần đã hạ dưới budget hiện tại → trường đó giữ nguyên (không lỗi), vẫn tăng được trường kia', async () => {
     expect(proposeRaise({ tokens: 300_000, turns: 40 }, { tokens: 200_000, turns: 60 })).toEqual({ tokens: 300_000, turns: 60 });
     expect(validateRaise('300000', 300_000, 200_000)).toEqual({ value: 300_000 });

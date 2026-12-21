@@ -22,14 +22,14 @@ const claude = { ...fakeProvider('claude'), turns: { running: 1, waiting: 0, max
 async function setup(lng: 'vi' | 'ja' = 'vi', extra: FakeHandlers = {}) {
   const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'limits' } }, lng);
   const agents = createFakeAgents({ providers: [claude, fakeProvider('codex', {}, false)] });
-  const { engine } = await renderInShell({ ...settings.handlers, ...agents.handlers, ...createFakeUsage(), ...extra }, lng);
+  const { engine, queryClient } = await renderInShell({ ...settings.handlers, ...agents.handlers, ...createFakeUsage(), ...extra }, lng);
   const user = userEvent.setup();
   const replace = async (el: HTMLElement, v: string) => {
     await user.clear(el);
     if (v !== '') await user.type(el, v);
   };
   const updates = () => engine.calls.filter((c) => c.name === 'settings.update').map((c) => c.input as Record<string, unknown>).filter((i) => !('ui' in i));
-  return { settings, engine, user, replace, updates };
+  return { settings, engine, queryClient, user, replace, updates };
 }
 
 const parallel = async () => within(await screen.findByRole('form', { name: 'Chạy song song' }));
@@ -147,6 +147,16 @@ describe('Settings › Giới hạn › Budget (T-12-36)', () => {
     await env.replace(within(form.getByRole('group', { name: 'Trần của cây session' })).getByRole('textbox', { name: 'Token' }), '3000000');
     await env.user.click(save(form));
     expect(await form.findByText('Mặc định của chat: vượt trần cho phép. Trần của cây session: thấp hơn trần của mỗi session.')).toBeTruthy();
+  });
+
+  it('F12 R9: lưu xong → trần đang nhớ ở khung chat (`settings.get` không input) và Xem trước của Session mới bị đánh dấu cũ', async () => {
+    const env = await setup();
+    const form = await budget();
+    const keys = [['settings.get'], ['workflow.preview', { id: 'chat' }]];
+    for (const k of keys) env.queryClient.setQueryData(k, {});
+    await env.replace(within(form.getByRole('group', { name: 'Mặc định của chat' })).getByRole('textbox', { name: 'Số lượt agent' }), '50');
+    await env.user.click(save(form));
+    for (const k of keys) await waitFor(() => expect(env.queryClient.getQueryState(k)?.isInvalidated).toBe(true));
   });
 
   it('checkBudgetSettings khớp BudgetSettingsSchema của contracts trên các giá trị biên', () => {

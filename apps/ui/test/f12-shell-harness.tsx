@@ -27,7 +27,8 @@ export async function renderInShell(handlers: FakeHandlers, lng: 'vi' | 'ja' = '
   await Promise.all([import('../src/screens/projects/index.tsx'), import('../src/screens/settings/index.tsx'), import('../src/screens/sessions/index.tsx')]);
   const engine = createFakeEngine({ handlers });
   const i18n = createI18n(lng);
-  render(<App engine={engine} i18n={i18n} queryClient={createQueryClient()} windowMode={{ kind: 'main' }} />);
+  const queryClient = createQueryClient();
+  render(<App engine={engine} i18n={i18n} queryClient={queryClient} windowMode={{ kind: 'main' }} />);
   await screen.findByRole('navigation');
-  return { engine, i18n };
+  return { engine, i18n, queryClient };
 }
