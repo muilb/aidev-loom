@@ -10,6 +10,8 @@ import type { KernelServices, ProjectGate, ProjectGatePrepared, ProjectGateReque
 import {
   type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints, workflowChecksErrors,
 } from '@aidev/service-config';
+import { freshIdentity } from './manage.ts';
+import type { RepoInspector } from './repo-port.ts';
 import { type ProjectRow, createProjectStore, teamRefOf, trustOf } from './store.ts';
 import { type ConfigGitPort, reviewOf, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
@@ -20,6 +22,8 @@ export type { ProjectGatePrepared, ProjectGateRequest } from '@aidev/kernel';
 export interface ProjectGateDeps {
   /** Vắng = engine chưa nối đọc `.aidev/` → chỉ kiểm tin cậy (theo trạng thái đã lưu) và danh tính. */
   config?: ConfigGitPort | undefined;
+  /** Đọc lại danh tính git khi workflow có bước ghi file (dev vừa sửa `git config`); vắng → giá trị đã lưu. */
+  repo?: Pick<RepoInspector, 'identity'> | undefined;
   /** Phiên bản app cho `requires` (T-12-44); vắng → `requires` có khai coi là không thoả. */
   appVersion?: string | undefined;
   /**
@@ -108,7 +112,7 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
       ? await configGate(deps.config, fresh, workflow, deps.appVersion, pin?.baseSha)
       : { constraints: null, checks: null };
     if (cfg.constraints) return { blocked: cfg.constraints };
-    if (writes && fresh.meta.identity === null) {
+    if (writes && (await freshIdentity(deps.repo, fresh)) === null) {
       return { blocked: failure('validation_failed', 'Thiếu danh tính git (user.name / user.email) cho bước ghi file', { reason: 'identity_missing' }) };
     }
     return cfg.checks ? { blocked: cfg.checks } : { blocked: null, pin };

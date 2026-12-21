@@ -1,4 +1,4 @@
-import { ApiFailure, type SessionDetail } from '@aidev/contracts';
+import { ApiFailure, WorkflowSchema, type SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { attachRuntime, newId, registerSessionHandlers } from '../src/session/index.ts';
 import { harness, type Harness } from './helpers/phase1-db.ts';
@@ -93,6 +93,20 @@ describe('kernel/session — session.create (T-04-08)', () => {
     expect((await create('chat')).session.budget).toEqual(chat);
     session = { ...session, tokens: 60_000 };
     expect((await create('ticket')).session.budget).toEqual({ tokens: 50_000, turns: 10, minutes: 30 });
+  });
+
+  it('AC-02-05: worktree khai rõ hoặc mặc định (bước workspace-write, 02 §3.2) mà không project → project_required; workspace none → tạo được', async () => {
+    const wf = (id: string, workspace?: 'worktree' | 'none') => WorkflowSchema.parse({
+      schema: 'aidev/workflow@1', id, title: id, ...(workspace ? { workspace } : {}),
+      steps: [{ id: 'code', uses: 'agent', with: { role: 'builder', profile: workspace ? 'read-only' : 'workspace-write', prompt: 'x' } }],
+    });
+    setup({ workflows: [wf('khai-ro', 'worktree'), wf('mac-dinh'), wf('khong', 'none')] });
+    for (const workflowId of ['khai-ro', 'mac-dinh']) {
+      expect(await failure(h.call('session.create', { workflowId })), workflowId).toMatchObject({ code: 'validation_failed', reason: 'project_required' });
+    }
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+    await h.call('session.create', { workflowId: 'khong' });
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(1);
   });
 
   it('workflow / project lạ → not_found', async () => {
