@@ -1,8 +1,9 @@
 // T-08-04: cây sạch cả trong submodule (02 §6.4, INV-07) và đọc diff cho policy / session.diff (F08 R8–R9, F03 R5).
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, rangePatch, readDiff, showFile } from '../src/index.ts';
+import { type GitClient, GitCommandError, WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, rangePatch, readDiff, showFile } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
@@ -566,5 +567,40 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
     const ren = await filePatch(git, repo, { from: base, to: head }, { path: 'new.ts', oldPath: 'old.ts' }, 10_000);
     expect(ren.patch).toMatch(/rename from old\.ts/);
     expect(await filePatch(git, repo, { from: base, to: head }, { path: 'img.bin' }, 10_000)).toEqual({ patch: '', truncated: false, binary: true });
+  });
+});
+
+describe('rangePatch / filePatch: git trả quá trần đầu ra (client giả, không phụ thuộc tốc độ máy)', () => {
+  const range = { from: 'a'.repeat(40), to: 'b'.repeat(40) };
+  const result = (over: Partial<ProcessResult>): ProcessResult => ({
+    outcome: 'exited', exitCode: 0, stdout: '+phần cuối của patch\n', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...over,
+  });
+  /** Như `createGitClient`: `outcome` khác `exited` hoặc exit ≠ 0 → ném. */
+  const client = (r: ProcessResult): GitClient => {
+    const run: GitClient['run'] = (_dir, args) => (r.outcome === 'exited' && r.exitCode === 0 ? Promise.resolve(r) : Promise.reject(new GitCommandError(args, r)));
+    return { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
+  };
+  const both = (r: ProcessResult) => [
+    rangePatch(client(r), 'D:/r', range, { show: ['a.ts'], hide: [] }),
+    filePatch(client(r), 'D:/r', range, { path: 'a.ts' }, 1000),
+  ] as const;
+
+  it.each([
+    ['git tự thoát, output đã bị cắt', { truncated: true }],
+    ['bị kill vì quá trần', { outcome: 'output_limit', exitCode: null, truncated: true }],
+  ] as const)('%s → rangePatch null; filePatch rỗng và truncated (không đưa ra phần cuối như thể là phần đầu)', async (_name, over) => {
+    const [patch, file] = both(result(over));
+    expect(await patch).toBeNull();
+    expect(await file).toEqual({ patch: '', truncated: true, binary: false });
+  });
+
+  // `truncated` có thể đi kèm lỗi khác: vẫn là lỗi, không phải "quá trần".
+  it.each([
+    ['timeout', { outcome: 'timeout', exitCode: null, truncated: true }],
+    ['aborted', { outcome: 'aborted', exitCode: null, truncated: true }],
+    ['spawn_error', { outcome: 'spawn_error', exitCode: null }],
+    ['exit 128', { exitCode: 128 }],
+  ] as const)('%s → vẫn ném GitCommandError', async (_name, over) => {
+    for (const p of both(result(over))) await expect(p).rejects.toBeInstanceOf(GitCommandError);
   });
 });
