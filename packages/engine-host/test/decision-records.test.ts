@@ -197,7 +197,7 @@ describe('file state đã che (T-14-06)', () => {
     expect(row).toMatchObject({ source: 'jev', label: 'feature', state_path: `sessions/${s.id}/decisions/${String(row?.['id'])}.json` });
     expect(seen).toEqual([[`${String(row?.['id'])}.json`]]);
     const saved = JSON.parse(fs.readFileSync(path.join(s.h.rt.home, String(row?.['state_path'])), 'utf8')) as { state: string };
-    expect(saved).toEqual({ state: p.requests[0]?.state });
+    expect(saved).toEqual({ model: MODEL, state: p.requests[0]?.state });
     expect(saved.state).toContain('### Task');
     expect(JSON.stringify([s.rows(), s.batches, p.requests]) + dump(s.h.rt.home)).not.toContain(TOKEN);
   });

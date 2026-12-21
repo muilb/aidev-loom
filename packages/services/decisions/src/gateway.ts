@@ -49,8 +49,11 @@ export interface DecisionPorts {
   memo?(key: DecisionMemoKey): MaybePromise<MemoHit | null>;
   /** Bản ghi leo thang theo id (`recordHuman`); đọc trong transaction `input.submit` nên phải đồng bộ. */
   escalated?(decisionId: string): EscalatedDecision | null;
-  /** Ghi state đã che, trả đường dẫn cho bản ghi (T-14-06); chạy trước khi gửi: không lưu vết được thì không gửi. */
-  saveState?(at: { sessionId: string; decisionId: string }, text: string): MaybePromise<string>;
+  /**
+   * Ghi state đã che, trả đường dẫn cho bản ghi (T-14-06); chạy trước khi gửi: không lưu vết được thì không gửi. `model` =
+   * model yêu cầu: bản ghi chỉ giữ model thực tế (R3), `memo` cần cả hai khi provider trả tên khác (T-14-11).
+   */
+  saveState?(at: { sessionId: string; decisionId: string; model: string }, text: string): MaybePromise<string>;
 }
 
 export interface MemoHit {
@@ -80,7 +83,7 @@ interface Trace extends Pick<DecisionRecord, 'provider' | 'profile' | 'model' | 
 type Verdict = { cause: EscalateCause } | { cause: null; label: string };
 
 /** INV-15: câu trả lời đúng loại, số hợp lệ, mọi nhãn thuộc tập đã hỏi; ngược lại là lỗi provider, không giữ câu trả lời. */
-function checkedAnswer(q: Question, raw: unknown): Answer {
+export function checkedAnswer(q: Question, raw: unknown): Answer {
   const a = DecisionRecordSchema.shape.answer.safeParse(raw).data;
   const labels = labelsOf(q);
   const ok = a && a.type === q.type
@@ -92,10 +95,10 @@ function checkedAnswer(q: Question, raw: unknown): Answer {
 }
 
 /** Xác suất theo nhãn (gợi ý cho người, xác suất của nhãn được chọn). */
-const probabilitiesOf = (a: Answer): Record<string, number> => (a.type === 'noul' ? { yes: a.p, no: 1 - a.p } : a.probabilities);
+export const probabilitiesOf = (a: Answer): Record<string, number> => (a.type === 'noul' ? { yes: a.p, no: 1 - a.p } : a.probabilities);
 
 /** Lỗi lưu được (R8, ADR-010): mã, status, `request-id`, ≤ 200 ký tự đã che. Lỗi lạ có thể chứa state → không chép message. */
-function recordError(e: unknown): NonNullable<DecisionRecord['error']> {
+export function recordError(e: unknown): NonNullable<DecisionRecord['error']> {
   if (!isDecisionError(e)) return { code: 'internal', status: null, requestId: null, message: 'lỗi ngoài contract khi hỏi decision provider' };
   // Contracts chưa có `DecisionError.requestId`: adapter gắn tạm cùng tên (T-14-02, T-14-03).
   const { requestId } = e as DecisionError & { requestId?: unknown };
@@ -130,7 +133,7 @@ async function evaluate(ports: DecisionPorts, at: StepGatewayAt, a: Asked, t: Tr
     if (signal.aborted) throw signal.reason;
     // Trước khi ghi file: hết lượt thì không gửi gì, cũng không để lại file state.
     if (ports.ledger.reserve?.(sessionId) === 'exhausted') return { cause: 'budget' };
-    const statePath = (await ports.saveState?.({ sessionId, decisionId: a.decisionId }, state.text)) ?? null;
+    const statePath = (await ports.saveState?.({ sessionId, decisionId: a.decisionId, model: s.model }, state.text)) ?? null;
     if (signal.aborted) throw signal.reason;
     Object.assign(t, { source: 'jev', provider: s.provider, profile: s.profile, statePath });
     const started = ports.now();

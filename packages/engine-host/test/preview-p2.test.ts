@@ -73,7 +73,7 @@ describe('engine-host: workflow.preview Phase 2 trên git thật (T-02-07)', () 
         // Working tree (A) cũ hơn base: không phải "chưa commit / chưa push".
         warnings: [],
         teamRestrictions: { decisions: 'deny' },
-        // Chưa nối Jev (T-14-11) → tắt.
+        // Project chưa bật Jev → tắt.
         decisions: 'off',
       },
     });

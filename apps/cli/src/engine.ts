@@ -5,7 +5,7 @@ import {
   AGENT_ROLES, createEngineClient, type ClientMessage, type EngineClient, type EngineTransport, type SettingsPatch,
 } from '@aidev/contracts';
 import {
-  type Engine, type EngineGit, type FakeScriptSpec, type ServerTransport, createProviders, defaultEngineGit, fakeScriptRunner,
+  type Engine, type EngineGit, type FakeScriptSpec, type ServerTransport, createProviders, defaultEngineGit, fakeDecisionProvider, fakeScriptRunner,
   headlessKeyring, HeadlessError, runningAgentStep, startEngine,
 } from '@aidev/engine-host';
 
@@ -59,7 +59,8 @@ export async function startCliEngine(opts: {
     : undefined;
   const providers = await createProviders({ e2e: fake, fakeOnly: fake, resourcesPath: '', isPackaged: false, ...(fakeScript ? { fakeScript } : {}) });
   const git = opts.git === undefined ? defaultEngineGit(aidevHome, onError) : opts.git;
-  const started = startEngine({ aidevHome, keyring, providers, git, onError });
+  // `--fake-agent`: Jev cũng giả, máy có khoá thật vẫn không gửi gì (T-14-11).
+  const started = startEngine({ aidevHome, keyring, providers, git, onError, ...(fake ? { decisionProvider: await fakeDecisionProvider() } : {}) });
   late.engine = started;
   const t = memoryTransports();
   const disconnect = started.connect(t.server);

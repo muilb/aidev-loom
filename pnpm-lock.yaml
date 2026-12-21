@@ -361,6 +361,12 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@aidev/decision-fake':
+        specifier: workspace:*
+        version: link:../providers/decision-fake
+      '@aidev/decision-jev':
+        specifier: workspace:*
+        version: link:../providers/decision-jev
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../kernel
