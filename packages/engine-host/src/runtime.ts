@@ -16,7 +16,7 @@ import { enabledAppGuards } from './guards.ts';
 import { loadProjectLayer, type ProjectAgentConfig, resolveRole } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
-import { createSettingsStore, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
+import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
 import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
@@ -154,6 +154,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
       maxConcurrent: (provider) => providerMaxConcurrent(settings.get(), provider),
       maxPerProject: () => settings.get().limits.maxPerProject,
       budget: () => settings.get().budget,
+      decisionCalls: () => decisionsSettings(settings.get()).callsPerSession,
       locale: () => settings.get().general.language,
       guards: () => enabledAppGuards(settings.get().security.guards),
     },

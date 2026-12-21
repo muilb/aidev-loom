@@ -2,7 +2,7 @@
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
-  ApiFailure, CHAT_WORKFLOW_ID, agentSteps, apiError, assertTransition, defaultSessionTitle,
+  ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
   WorkspacePinSchema, validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
   type Workflow, type WorkspacePin,
 } from '@aidev/contracts';
@@ -93,7 +93,10 @@ export async function createSession(
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
   if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });
-  const budget = sessionBudget(workflow, input.budget, budgetSettings(rt.settings));
+  // Trần quyết định chốt ở đây (F12 R18): đổi Settings sau đó không ảnh hưởng session. `memoryCalls` không được vượt `calls`.
+  const calls = rt.settings.decisionCalls?.() ?? DEFAULT_DECISION_BUDGET.calls;
+  const decisions = { calls, memoryCalls: Math.min(DEFAULT_DECISION_BUDGET.memoryCalls, calls) };
+  const budget: Budget = { ...sessionBudget(workflow, input.budget, budgetSettings(rt.settings)), decisions };
   const agents = await resolveAgents(rt, workflow, projectId);
 
   const built = await buildSnapshot({
