@@ -1,6 +1,7 @@
 // Port DB / file của `service-decisions` (T-14-06; nối vào `KernelRuntime.decide` ở T-14-11): memo đọc bảng `decisions` (F14
 // R18), đọc bản ghi leo thang cho `recordHuman`, ghi state đã che ở `<AIDEV_HOME>/sessions/<id>/decisions/<decisionId>.json`
 // (02 §10.1) và dọn file không có dòng `decisions`. Không ghi bảng `decisions`: việc đó của lõi (INV-16).
+import { readFileSync } from 'node:fs';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Answer, DecisionRecord } from '@aidev/contracts';
@@ -11,11 +12,11 @@ export type DecisionStore = Required<Pick<DecisionPorts, 'memo' | 'escalated' | 
 
 // Cùng BƯỚC của workflow, không phải cùng step run: resume / vòng lặp tạo step run mới (02 §5b bước 3). Chỉ câu trả lời thật
 // của provider: có `answer_json`, không lỗi (dòng `default` vì không chắc / shadow vẫn giữ câu trả lời thật); không lấy dòng của người.
-const MEMO_SQL = `SELECT d.answer_json AS answer, d.model FROM decisions d JOIN step_runs r ON r.id = d.step_run_id
+const MEMO_SQL = `SELECT d.answer_json AS answer, d.model, d.state_path AS statePath FROM decisions d JOIN step_runs r ON r.id = d.step_run_id
   WHERE d.session_id = ? AND r.step_id = (SELECT step_id FROM step_runs WHERE id = ?)
-    AND d.question_hash = ? AND d.state_hash = ? AND d.model = ?
+    AND d.question_hash = ? AND d.state_hash = ?
     AND d.answer_json IS NOT NULL AND d.error_code IS NULL AND d.source <> 'human'
-  ORDER BY d.id LIMIT 1`;
+  ORDER BY d.id`;
 
 const ESCALATED_SQL = `SELECT session_id AS sessionId, step_run_id AS stepRunId, point, question_key AS questionKey,
     question_hash AS questionHash, question_json AS question, state_hash AS stateHash, truncated, option_seed AS optionSeed,
@@ -24,11 +25,24 @@ const ESCALATED_SQL = `SELECT session_id AS sessionId, step_run_id AS stepRunId,
 type EscalatedRow = Pick<DecisionRecord, 'sessionId' | 'stepRunId' | 'point' | 'questionKey' | 'questionHash' | 'stateHash' | 'optionSeed' | 'label'>
   & { question: string; truncated: number; subjectType: string | null; subjectId: string | null };
 
+/** Model yêu cầu của một lần gọi, ghi cạnh state; file mất / hỏng → null. */
+function requestedModel(aidevHome: string, statePath: string | null): unknown {
+  if (statePath === null) return null;
+  try {
+    return (JSON.parse(readFileSync(path.join(aidevHome, statePath), 'utf8')) as { model?: unknown }).model;
+  } catch {
+    return null;
+  }
+}
+
 export function decisionStore(services: Pick<KernelServices, 'db'>, aidevHome: string): DecisionStore {
   const { db } = services;
   return {
     memo(k) {
-      const r = db.prepare(MEMO_SQL).get<{ answer: string; model: string }>(k.sessionId, k.stepRunId, k.questionHash, k.stateHash, k.model);
+      // Cột `model` là model thực tế (R3). Provider có thể trả tên khác tên đã ghim (`aimlapi`: `typesafe/jev-1.14`) → so thêm
+      // với model yêu cầu ở file state, không thì resume hỏi lại và quyết định có thể lật (R18).
+      const r = db.prepare(MEMO_SQL).all<{ answer: string; model: string; statePath: string | null }>(k.sessionId, k.stepRunId, k.questionHash, k.stateHash)
+        .find((x) => x.model === k.model || requestedModel(aidevHome, x.statePath) === k.model);
       return r ? { answer: JSON.parse(r.answer) as Answer, model: r.model } : null;
     },
     escalated(decisionId) {
@@ -40,11 +54,11 @@ export function decisionStore(services: Pick<KernelServices, 'db'>, aidevHome: s
         subject: subjectType !== null && subjectId !== null ? { type: subjectType, id: subjectId } : null,
       };
     },
-    async saveState({ sessionId, decisionId }, text) {
+    async saveState({ sessionId, decisionId, model }, text) {
       const rel = `sessions/${sessionId}/decisions/${decisionId}.json`;
       const file = path.join(aidevHome, rel);
       await mkdir(path.dirname(file), { recursive: true });
-      await writeFile(file, JSON.stringify({ state: text }), { encoding: 'utf8', flag: 'wx' });
+      await writeFile(file, JSON.stringify({ model, state: text }), { encoding: 'utf8', flag: 'wx' });
       return rel;
     },
   };

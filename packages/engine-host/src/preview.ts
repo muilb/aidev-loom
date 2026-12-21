@@ -2,7 +2,7 @@
 // ràng buộc nhóm. Chỉ git cục bộ, không fetch (Q2-F02-4): `origin/<base>` của lần fetch gần nhất + `fetchedAt`; session
 // fetch và chốt base thật lúc tạo. Project đọc từ `service-project`, ràng buộc nhóm qua `service-config` (ADR-014 §2).
 import { aidevDiffers, commitOf, type GitClient, uncommittedFiles } from '@aidev/adapter-git';
-import { ApiFailure, apiError, type Db, type PreviewBase } from '@aidev/contracts';
+import { ApiFailure, apiError, type Db, DEFAULT_PROJECT_DECISIONS_SETTINGS, type PreviewBase } from '@aidev/contracts';
 import { type ConfigGitPort, isBranchName, readTeamConstraints, remoteRef } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import type { PreviewPorts, PreviewProjectInfo } from '@aidev/service-workflow-catalog';
@@ -54,6 +54,8 @@ async function aidevUnsaved(git: GitClient, root: string, configSha: string): Pr
 export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
   const store = createProjectStore(d.db);
   return {
+    // Jev theo project (T-14-11); ràng buộc nhóm do catalog áp.
+    decisions: (projectId) => store.getActive(projectId)?.meta.settings.decisions ?? DEFAULT_PROJECT_DECISIONS_SETTINGS,
     async project({ projectId, workspace, base }): Promise<PreviewProjectInfo> {
       const row = store.getActive(projectId);
       if (!row) return { base: null, warnings: [], teamRestrictions: null };

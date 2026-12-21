@@ -18,6 +18,8 @@
     "@aidev/adapter-process": "workspace:*",
     "@aidev/adapter-store": "workspace:*",
     "@aidev/contracts": "workspace:*",
+    "@aidev/decision-fake": "workspace:*",
+    "@aidev/decision-jev": "workspace:*",
     "@aidev/kernel": "workspace:*",
     "@aidev/provider-claude": "workspace:*",
     "@aidev/provider-codex": "workspace:*",
