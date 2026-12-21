@@ -6,7 +6,8 @@ import { useSettings } from '../settings/hooks.ts';
 import { useProjectCommand } from './hooks.ts';
 import { isUnrestricted, type ProjectReadScope } from './security-model.ts';
 import { SecurityConfirm } from './SecurityConfirm.tsx';
-import { SaveStatus, TeamLocked } from './SecurityParts.tsx';
+import { SaveStatus } from './SecurityParts.tsx';
+import { TeamLocked, isTeamLocked } from './TeamLocked.tsx';
 
 const SCOPES: readonly ProjectReadScope[] = [null, 'worktree', 'unrestricted'];
 /** Số hậu quả trong hộp xác nhận: dùng chung câu với Settings › Bảo mật. */
@@ -19,7 +20,7 @@ export function ProjectReadScopeSection({ project, team }: { project: Project; t
   const app = useSettings().data?.security.readScope;
   const [asking, setAsking] = useState<{ to: ProjectReadScope } | null>(null);
   const saved = project.settings.readScope;
-  const locked = team.restrict.minReadScope !== undefined;
+  const locked = isTeamLocked(team, 'minReadScope');
   const shown: ProjectReadScope = locked ? 'worktree' : saved;
   const save = (readScope: ProjectReadScope) => update.mutate({ projectId: project.id, settings: { readScope } });
 
@@ -33,7 +34,9 @@ export function ProjectReadScopeSection({ project, team }: { project: Project; t
   return (
     <fieldset className="pj-group" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
       <legend>{t('security.readScope.title')}</legend>
-      {locked && <TeamLocked source={team.source.minReadScope}>{isUnrestricted(saved, app) && t('projects.security.lockedScopeIgnored')}</TeamLocked>}
+      <TeamLocked team={team} item="minReadScope">
+        {isUnrestricted(saved, app) && t('projects.security.lockedScopeIgnored')}
+      </TeamLocked>
       {SCOPES.map((s) => (
         <label key={s ?? 'app'} className="pj-check">
           <input type="radio" name={`${id}-scope`} checked={shown === s} onChange={() => choose(s)} />{' '}

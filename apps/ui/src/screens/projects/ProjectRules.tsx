@@ -6,7 +6,8 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GUARDS_FILE, POLICY_FILE, fileState } from './security-model.ts';
 
-function Uncommitted({ files, path }: { files: ProjectConfigOutput['files']; path: string }) {
+/** Cảnh báo file `.aidev/` có thay đổi chưa commit (AC-12-13); dùng chung với tab Ràng buộc nhóm. */
+export function Uncommitted({ files, path }: { files: ProjectConfigOutput['files']; path: string }) {
   const { t } = useTranslation('f12');
   if (fileState(files, path) !== 'uncommitted') return null;
   return (

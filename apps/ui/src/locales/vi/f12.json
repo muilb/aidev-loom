@@ -144,12 +144,6 @@
       "overrideLater": "Ghi đè chuỗi agent theo project có ở phase sau."
     },
     "security": {
-      "locked": "Nhóm quy định.",
-      "lockedFrom": {
-        "team": "Khai trong .aidev/project.yaml của bản nhóm trên origin; muốn đổi thì sửa file đó.",
-        "local": "Khai trong .aidev/project.yaml ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
-        "both": "Khai trong .aidev/project.yaml (bản nhóm và bản trên máy); muốn đổi thì sửa file đó."
-      },
       "lockedScopeIgnored": "Giá trị bạn đã lưu (không giới hạn) không có hiệu lực.",
       "lockedUnscopedIgnored": "Giá trị bạn đã lưu (bật) không có hiệu lực.",
       "configError": "Không đọc được cấu hình .aidev/ của project (mã {{code}}) nên không biết nhóm quy định gì. Chưa đổi được phạm vi đọc và cờ provider.",
@@ -222,6 +216,50 @@
         "present": "Project có {{file}}.",
         "absent": "Cấu hình trên máy này không có {{file}}.",
         "hint": "Chỉ xem. App chưa hiện được nội dung policy của project; mở file trong repo để xem. Đường dẫn bảo vệ mặc định có ở Cài đặt › Bảo mật; project thêm được, không bớt được."
+      }
+    },
+    "team": {
+      "locked": "Nhóm quy định.",
+      "lockedFrom": {
+        "team": "Khai trong .aidev/project.yaml của bản nhóm trên origin; muốn đổi thì sửa file đó.",
+        "local": "Khai trong .aidev/project.yaml ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
+        "both": "Khai trong .aidev/project.yaml (bản nhóm và bản trên máy); muốn đổi thì sửa file đó."
+      },
+      "intro": "Ràng buộc đang áp cho project, khai trong {{file}}. Chỉ xem: muốn đổi thì sửa file đó trong repo. Bản trên máy chỉ siết thêm được, không bỏ được ràng buộc của nhóm.",
+      "commit": "Commit bản nhóm đã đọc:",
+      "commitUnknown": "không đọc được.",
+      "noRemote": "không có (project không có remote origin).",
+      "unknownHint": "Không đọc được bản nhóm trên origin nên chưa biết nhóm quy định gì. Bấm Fetch lại hoặc đổi branch base ở tab Tổng quan. Bảng dưới (nếu có) chỉ gồm ràng buộc khai trên máy này.",
+      "empty": "Không có ràng buộc nào đang áp.",
+      "invalidHint": "Nếu {{file}} sai định dạng thì ràng buộc trong đó không hiện ở đây, và app không cho tạo session tới khi sửa file.",
+      "loadError": "Không đọc được cấu hình .aidev/ của project (mã {{code}}) nên không biết nhóm quy định gì.",
+      "unmet": "Bản aidev đang chạy không thoả. Chưa tạo được session cho project này tới khi cập nhật aidev.",
+      "col": {
+        "item": "Mục",
+        "value": "Quy định",
+        "source": "Nguồn"
+      },
+      "source": {
+        "team": "Bản nhóm",
+        "local": "Bản trên máy",
+        "both": "Cả hai"
+      },
+      "item": {
+        "requires": "Phiên bản aidev",
+        "decisions": "Jev",
+        "providers": "Provider",
+        "minReadScope": "Phạm vi đọc",
+        "allowUnscopedProviders": "Provider không ép được phạm vi đọc",
+        "memoryProposals": "Đề xuất memory"
+      },
+      "value": {
+        "requires": "Cần {{range}}.",
+        "decisions": "Không bật được Jev cho project này.",
+        "providers": "Chỉ dùng được: {{list}}.",
+        "noProvider": "Không provider nào được dùng: hai bản khai hai danh sách không có provider chung.",
+        "minReadScope": "Chỉ trong worktree; không đặt rộng hơn được.",
+        "allowUnscopedProviders": "Không cho dùng.",
+        "memoryProposals": "Không đề xuất memory từ session; vẫn đọc memory đã có."
       }
     },
     "largeRepo": {
