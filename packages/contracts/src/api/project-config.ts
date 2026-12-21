@@ -2,6 +2,7 @@
 // query `project.config` (cấu hình `.aidev/` đã hợp) và lệnh `guard.test` ("Thử guard", R17). 02 §11.
 import { z } from 'zod';
 import { AgentRoleSchema, RoleAssignmentSchema } from '../agent.ts';
+import { PolicyFileSchema } from '../checks.ts';
 import { IdSchema } from '../common.ts';
 import { GuardNameSchema } from '../event-payloads.ts';
 import { GuardDefSchema } from '../guard.ts';
@@ -122,6 +123,27 @@ export type ConfigFileError = z.infer<typeof ConfigFileErrorSchema>;
 const ProjectGuardSchema = GuardDefSchema.extend({ source: z.enum(['team', 'local', 'both']) });
 
 /**
+ * File ràng buộc (`project.yaml`, `policy.yaml`, `guards.yaml`) không đọc được ở bản nhóm hoặc ở commit cấu hình → engine
+ * không tạo session (02 §3.9b) và từ chối nới. `team_ref_missing`: đã fetch được base mà `origin/<base>` không còn.
+ */
+export const TeamConfigProblemSchema = z.strictObject({
+  source: z.enum(['team', 'local']),
+  file: z.string().min(1).max(260),
+  reason: z.enum(['unsupported_major', 'invalid', 'team_ref_missing']),
+  message: z.string().max(1000),
+});
+
+/** Bản hợp của ba tầng (02 §8.2) có thể dài hơn trần 200 mục của một file. */
+const policyGlobs = z.array(z.string().min(1).max(500)).max(1000);
+/** Policy đang áp: mặc định ∪ bản nhóm ∪ commit cấu hình. Khoá snake_case như file YAML. */
+export const EffectivePolicySchema = PolicyFileSchema.extend({
+  protected_paths: policyGlobs,
+  runner_config: policyGlobs,
+  executables: z.strictObject({ deny_new: policyGlobs, allow: policyGlobs }),
+  tests: z.strictObject({ forbid_new_skip: z.boolean(), forbid_test_count_drop: z.boolean() }),
+});
+
+/**
  * `project.config({projectId})` (Q3 của plan F12): cấu hình `.aidev/` đã đọc ở commit cấu hình, hợp với bản nhóm cho
  * loại ràng buộc (02 §3.9). `uncommitted` = working tree khác commit cấu hình → thay đổi CHƯA có hiệu lực (AC-12-13).
  */
@@ -130,6 +152,12 @@ export const ProjectConfigOutputSchema = z.strictObject({
   guards: z.strictObject({ items: z.array(ProjectGuardSchema).max(64), errors: z.array(ConfigFileErrorSchema).max(100) }),
   roles: z.strictObject({ items: z.array(RoleDefinitionSchema).max(50), errors: z.array(ConfigFileErrorSchema).max(100) }),
   files: z.array(z.strictObject({ path: z.string().min(1).max(260), uncommitted: z.boolean() })).max(100),
+  /**
+   * Hai khoá thêm sau (T-12-30): vắng = engine chưa điền, UI không được hiểu là "không có vấn đề". `problems` rỗng = đọc được
+   * hết; có mục của `.aidev/project.yaml` → UI khoá các điều khiển nhóm có thể ràng buộc. File policy lỗi không góp vào `policy`.
+   */
+  policy: EffectivePolicySchema.optional(),
+  problems: z.array(TeamConfigProblemSchema).max(50).optional(),
 });
 export type ProjectConfigOutput = z.infer<typeof ProjectConfigOutputSchema>;
 

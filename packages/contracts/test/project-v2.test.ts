@@ -5,6 +5,9 @@ import {
   GuardTestOutputSchema,
   GuardsYamlSchema,
   PROJECT_HEALTH_INFO_KEYS,
+  DEFAULT_POLICY,
+  mergePolicy,
+  type PolicyFile,
   ProjectConfigOutputSchema,
   ProjectHealthSchema,
   ProjectSchema,
@@ -189,6 +192,24 @@ describe('T-12-45 health, project.config, guard.test', () => {
     });
     expect(out.files[0]?.uncommitted).toBe(true);
     expect(ENGINE_QUERIES['project.config'].input.safeParse({ projectId: PID }).success).toBe(true);
+  });
+
+  it('project.config: policy đang áp và lỗi đọc ràng buộc nhóm; vắng vẫn hợp lệ', () => {
+    const base = {
+      teamConstraints: { requires: null, restrict: {}, source: {}, teamConfigSha: null },
+      guards: { items: [], errors: [] }, roles: { items: [], errors: [] }, files: [],
+    };
+    const ok = (extra: object) => ProjectConfigOutputSchema.safeParse({ ...base, ...extra }).success;
+    expect(ok({})).toBe(true);
+    // Hai file đủ trần 200 mục mỗi bên: bản hợp vượt trần của một file nhưng vẫn trả được.
+    const side = (p: string): PolicyFile => ({ ...DEFAULT_POLICY, protected_paths: Array.from({ length: 200 }, (_, i) => `${p}/${i}`) });
+    const policy = mergePolicy(DEFAULT_POLICY, side('team'), side('local'));
+    expect(policy.protected_paths.length).toBeGreaterThan(400);
+    expect(ok({ policy, problems: [] })).toBe(true);
+    const problem = { source: 'team', file: '.aidev/project.yaml', reason: 'team_ref_missing', message: 'Không đọc được origin/main' };
+    expect(ok({ problems: [problem] })).toBe(true);
+    expect(ok({ problems: [{ ...problem, reason: 'other' }] })).toBe(false);
+    expect(ok({ policy: { ...policy, extra: 1 } })).toBe(false);
   });
 
   it('guard.test: tầng sau deny là skipped; guard chậm > 300 ms → cảnh báo', () => {
