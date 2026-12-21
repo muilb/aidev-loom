@@ -4,11 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { type GitClient, GitCommandError } from '@aidev/adapter-git';
 import { createFakeDecisionProvider, type FakeDecisionOptions } from '@aidev/decision-fake';
 import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
-import { isSensitivePath } from '../src/scope-diff.ts';
+import { isSensitivePath, scopeDiffText } from '../src/scope-diff.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -214,5 +215,22 @@ describe('file nhạy cảm trong repo (02 §7.3)', () => {
     for (const p of ['.env', 'a/.env.local', '.ssh/id_rsa', 'home/.aws/credentials', '.azure/x', '.config/gh/hosts.yml', '.git-credentials', 'x/.claude/.credentials.json', '.codex/auth.json', 'a/.npmrc', 'k/ID.PEM', 'a.key', 'a.pfx', 'a.p12'])
       expect(isSensitivePath(p), p).toBe(true);
     for (const p of ['src/env.ts', 'src/key.ts', 'docs/ssh/a.md', 'auth.json', 'src/a.pem.ts', 'monkey', 'npmrc']) expect(isSensitivePath(p), p).toBe(false);
+  });
+});
+
+describe('scopeDiffText khi patch quá trần đầu ra của git', () => {
+  it('git bị kill vì quá trần → vẫn có danh sách file, chỉ bỏ patch; git timeout → ném', async () => {
+    const text = (outcome: 'output_limit' | 'timeout') => {
+      const ok = (stdout: string) => ({ outcome: 'exited' as const, exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' as const });
+      const run: GitClient['run'] = (_dir, args) => {
+        if (args.includes('--raw')) return Promise.resolve(ok(':100644 100644 aaa bbb M\0src/a.ts\0'));
+        if (args.includes('--numstat')) return Promise.resolve(ok('3\t1\tsrc/a.ts\0'));
+        return Promise.reject(new GitCommandError(args, { ...ok('+phần cuối'), outcome, exitCode: null, truncated: true }));
+      };
+      const git: GitClient = { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
+      return scopeDiffText(git, 'D:/r', 'a'.repeat(40), 'b'.repeat(40), AbortSignal.timeout(60_000));
+    };
+    expect(await text('output_limit')).toBe('M src/a.ts (+3 -1)');
+    await expect(text('timeout')).rejects.toBeInstanceOf(GitCommandError);
   });
 });
