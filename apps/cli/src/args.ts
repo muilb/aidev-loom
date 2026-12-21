@@ -22,7 +22,17 @@ export interface ResumeArgs {
   timeoutMs: number;
 }
 
-export type CliArgs = ({ command: 'run' } & RunArgs) | ({ command: 'resume' } & ResumeArgs);
+/** `decide eval <dataset.jsonl> --point <id> [--yes]` (F14 R20). */
+export interface EvalArgs {
+  dataset: string;
+  point: string;
+  /** Đồng ý gửi số request đã báo. */
+  yes: boolean;
+  /** Provider quyết định giả, không ra mạng. */
+  fakeAgent: boolean;
+}
+
+export type CliArgs = ({ command: 'run' } & RunArgs) | ({ command: 'resume' } & ResumeArgs) | ({ command: 'decide-eval'; fakeScript?: undefined } & EvalArgs);
 
 export class ArgsError extends Error {
   constructor(message: string) {
@@ -36,6 +46,7 @@ export const DEFAULT_TIMEOUT_MS = 30 * 60_000;
 export const USAGE = [
   'aidev-cli run <workflowId> [--project <path>] [--request "…"] [--param key=value]… [--fake-agent | --fake-script <yaml>] [--timeout <giây>]',
   'aidev-cli resume <sessionId> [--fake-agent | --fake-script <yaml>] [--timeout <giây>]',
+  'aidev-cli decide eval <dataset.jsonl> --point <id> [--yes] [--fake-agent]',
 ].join('\n');
 
 function addParam(params: RunArgs['params'], raw: string): void {
@@ -111,7 +122,29 @@ export function parseResumeArgs(argv: readonly string[]): ResumeArgs {
   return { sessionId, ...common };
 }
 
+export function parseEvalArgs(argv: readonly string[]): EvalArgs {
+  const [cmd, sub, ...rest] = argv;
+  if (cmd !== 'decide' || sub !== 'eval') throw new ArgsError(`lệnh không hỗ trợ: ${[cmd, sub].join(' ')}\n${USAGE}`);
+  const out: Partial<EvalArgs> & { yes: boolean; fakeAgent: boolean } = { yes: false, fakeAgent: false };
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i] ?? '';
+    if (a === '--yes') out.yes = true;
+    else if (a === '--fake-agent') out.fakeAgent = true;
+    else if (a === '--point') {
+      const v = rest[++i];
+      if (v === undefined) throw new ArgsError('--point thiếu giá trị');
+      out.point = v;
+    } else if (a.startsWith('--')) throw new ArgsError(`tham số lạ: ${a}`);
+    else if (out.dataset !== undefined) throw new ArgsError(`thừa tham số: ${a}`);
+    else out.dataset = a;
+  }
+  const { dataset, point } = out;
+  if (!dataset || !point) throw new ArgsError(`thiếu ${dataset ? '--point' : 'dataset'}\n${USAGE}`);
+  return { ...out, dataset, point };
+}
+
 export function parseCliArgs(argv: readonly string[]): CliArgs {
+  if (argv[0] === 'decide') return { command: 'decide-eval', ...parseEvalArgs(argv) };
   if (argv[0] === 'resume') return { command: 'resume', ...parseResumeArgs(argv) };
   return { command: 'run', ...parseRunArgs(argv) };
 }
