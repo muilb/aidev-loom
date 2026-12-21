@@ -1,9 +1,10 @@
 // Xem trước (F02 R6, R6b): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị
-// nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), Jev bật / tắt của project, mức cô lập.
-import type { AgentResolution, WorkflowPreview } from '@aidev/contracts';
+// nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), base và ràng buộc nhóm (R7, `base.tsx`), Jev bật / tắt của project, mức cô lập.
+import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type WorkflowPreview } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { BaseField, TeamRules, previewNotices, type BaseFieldProps } from './base.tsx';
 import { BUDGET_FIELDS, budgetText, type BudgetCheck, type BudgetDraft, type BudgetField } from './budget.ts';
 
 function AgentLine({ a }: { a: AgentResolution }) {
@@ -37,6 +38,8 @@ export interface BudgetFormProps {
 function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
   const { t } = useTranslation('f02');
   const nf = useNumberFormat();
+  // Trần lượt đã ở mức tối đa của app → Settings không nâng thêm được, chỉ còn cách sửa workflow.
+  const turnsCapFixed = preview.budgetCap.turns >= SESSION_BUDGET_HARD_CAP.turns;
   return (
     <div className="ns-budget">
       {BUDGET_FIELDS.map((f) => {
@@ -69,7 +72,7 @@ function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
         );
       })}
       <p className="ns-hint">{t('budget.turns', { turns: nf.format(preview.budget.turns) })}</p>
-      {errors.turns !== undefined && <p className="ns-error">{t('budget.turnsOver', { cap: nf.format(preview.budgetCap.turns) })}</p>}
+      {errors.turns !== undefined && <p className="ns-error">{t(turnsCapFixed ? 'budget.turnsOverMax' : 'budget.turnsOver', { cap: nf.format(preview.budgetCap.turns) })}</p>}
     </div>
   );
 }
@@ -79,9 +82,11 @@ export interface PreviewPanelProps {
   pending: boolean;
   errorCode: string | undefined;
   budget: Omit<BudgetFormProps, 'preview'>;
+  /** null = không có base (không project, hoặc workflow không có worktree). */
+  base: BaseFieldProps | null;
 }
 
-export function PreviewPanel({ preview, pending, errorCode, budget }: PreviewPanelProps) {
+export function PreviewPanel({ preview, pending, errorCode, budget, base }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
   const details = useRef<HTMLDetailsElement>(null);
   // Budget sai (cả khi workflow khai vượt trần, chưa sửa ô nào) → mở phần này để thấy lỗi; người dùng vẫn đóng lại được.
@@ -89,10 +94,20 @@ export function PreviewPanel({ preview, pending, errorCode, budget }: PreviewPan
   useEffect(() => {
     if (budgetInvalid && details.current) details.current.open = true;
   }, [budgetInvalid]);
+  const notices = preview ? previewNotices(preview) : [];
   return (
     <details ref={details} className="ns-preview">
-      <summary>{t('preview.summary')}</summary>
-      {errorCode !== undefined ? (
+      <summary>
+        {t('preview.summary')}
+        {notices.length > 0 && <span className="ns-warn"> · {t('preview.notices', { n: notices.length })}</span>}
+      </summary>
+      {base && <BaseField {...base} />}
+      {notices.map((n) => (
+        <p key={n} className="ns-warn" role="note">
+          {t(`notice.${n}`)}
+        </p>
+      ))}
+      {base?.error !== undefined ? null : errorCode !== undefined ? (
         <p className="ns-error">{t('error.load', { code: errorCode })}</p>
       ) : pending || !preview ? (
         <p role="status">{t('common:status.loading')}</p>
@@ -126,6 +141,14 @@ export function PreviewPanel({ preview, pending, errorCode, budget }: PreviewPan
           <dd>
             <BudgetForm {...budget} preview={preview} />
           </dd>
+          {preview.teamRestrictions && (
+            <>
+              <dt>{t('team.label')}</dt>
+              <dd>
+                <TeamRules restrict={preview.teamRestrictions} />
+              </dd>
+            </>
+          )}
           <dt>{t('preview.jev')}</dt>
           <dd>{t(`preview.jevState.${preview.decisions}`)}</dd>
           <dt>{t('preview.isolation')}</dt>
