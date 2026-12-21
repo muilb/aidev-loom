@@ -152,14 +152,15 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     ]);
   });
 
-  it('implementer resolve trước reviewer (diversity) dù khai báo sau; budget workflow không vượt trần', async () => {
+  it('implementer resolve trước reviewer (diversity) dù khai báo sau; F02 R6b: budget workflow vượt trần giữ nguyên, budgetCap là trần', async () => {
     setup();
     const out = await env.call('workflow.preview', { id: 'fix', params: { ticket: 'A-1' } });
     expect(out.agents.map((a) => [a.role, a.selected?.model])).toEqual([
       ['reviewer', 'claude-sonnet-x'],
       ['implementer', 'claude-opus-x'],
     ]);
-    expect(out.budget).toEqual({ tokens: 2_000_000, turns: 10, minutes: 240 });
+    expect(out.budget).toEqual({ tokens: 9_999_999, turns: 10, minutes: 240 });
+    expect(out.budgetCap).toEqual({ tokens: 2_000_000, turns: 200, minutes: 240 });
   });
 
   it('T-12-20: vai trò tuỳ chỉnh cấp app ở Xem trước (base implementer resolve trước reviewer); vai trò chưa khai báo → validation_failed workflow_invalid', async () => {
@@ -180,7 +181,7 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     expect(await env.callError('workflow.preview', { id: 'ghost' })).toMatchObject({ reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.role': 'role_undeclared' } });
   });
 
-  it('step.with.agent thay cả chuỗi; budget phút của workflow bị chặn ở trần', () => {
+  it('step.with.agent thay cả chuỗi; budget phút của workflow không bị cắt xuống trần', () => {
     expect(stepChain('claude/opus')).toEqual([{ provider: 'claude', model: 'opus' }]);
     expect(stepChain([{ provider: 'claude', model: 'sonnet', effort: 'low' }, 'codex/default'])).toEqual([
       { provider: 'claude', model: 'sonnet', effort: 'low' },
@@ -188,7 +189,7 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     ]);
     expect(stepChain(undefined)).toBeUndefined();
     const w = entry({ ...FIX, budget: { minutes: 999 } });
-    expect(workflowBudget(w, defaultSettings(['vi-VN'])).minutes).toBe(240);
+    expect(workflowBudget(w, defaultSettings(['vi-VN'])).minutes).toBe(999);
   });
 });
 

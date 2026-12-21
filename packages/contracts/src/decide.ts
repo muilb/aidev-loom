@@ -187,7 +187,7 @@ export type DecisionOutcome =
 
 /**
  * Cổng quyết định trong `StepContext.decide` (02 §4). Lõi giữ khe; bản cài là điều phối của `service-decisions`,
- * `engine-host` nối; chưa nối → `escalate_human` / dự phòng với cause `disabled`. Không có đường tới
+ * `engine-host` nối; chưa nối → luôn `escalate_human` với cause `disabled`. Không có đường tới
  * `approval.decide`, policy, budget hay `readScope` (INV-15).
  */
 export interface DecisionGateway {

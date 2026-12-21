@@ -80,6 +80,8 @@ describe('engine-host — budget theo Settings (T-12-25, F12 R9)', () => {
     await e.setBudget({ session: { tokens: 1_000_000, turns: 100, minutes: 30 } });
     const rejected = await e.create('big');
     expect(rejected).toMatchObject(OVER('tokens', 'minutes'));
+    // F02 R6b: Xem trước giữ giá trị workflow khai để UI báo vượt trần ngay, không cắt xuống trần.
+    expect(await e.preview('big')).toMatchObject({ budget: { tokens: 1_500_000, turns: 100, minutes: 60 }, budgetCap: { tokens: 1_000_000, turns: 100, minutes: 30 } });
     expect(e.sessions()).toBe(0);
     // Người đặt thay từng trường; trường còn lại của workflow vẫn phải trong trần.
     expect(await e.create('big', { tokens: 900_000 })).toMatchObject(OVER('minutes'));

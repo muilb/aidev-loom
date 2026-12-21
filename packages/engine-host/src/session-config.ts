@@ -2,44 +2,49 @@
 // → `teamConstraints(projectId)` của service-config, T-12-16), policy đã hợp (khe `policy`) và tập lệnh đã tin cậy của project
 // (`service-project` lưu); lúc chạy `ctx.checks` so lại từng lệnh với tập đã tin cậy của snapshot (INV-21, F08 R1c).
 import type { StepGatewayAt, StepGateways } from '@aidev/contracts';
-import { type KernelServices, type SnapshotSlot, type SnapshotSources, readSnapshot } from '@aidev/kernel';
-import { type ConfigGitPort, type RuntimeTrust, createRuntimeTrust, sessionConfigSources, trustedChecksRunner } from '@aidev/service-config';
+import { type GuardTrust, type KernelServices, type SnapshotSlot, type SnapshotSources, readSnapshot } from '@aidev/kernel';
+import { type ConfigGitPort, type RuntimeTrust, createRuntimeTrust, guardCommand, sessionConfigSources, trustedChecksRunner } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
+import { createSettingsStore } from '@aidev/service-settings';
+import { sessionGuardSource } from './guards.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
 export interface SessionConfigWiring {
   snapshotSources: SnapshotSources;
   snapshotSlots: SnapshotSlot[];
   trust: RuntimeTrust;
+  /** So guard `.aidev/` với tập đã tin cậy của snapshot trước khi mở guard (INV-21, T-06-23). */
+  guardTrust: GuardTrust;
   /** Gateway của step run, `checks` có kiểm tin cậy trước khi chạy (bọc `base`). */
   stepGateways(at: StepGatewayAt): StepGateways;
 }
 
 export function sessionConfigWiring(
-  services: Pick<KernelServices, 'db'>,
+  services: Pick<KernelServices, 'db' | 'events'>,
   config: ConfigGitPort,
   appVersion: string | undefined,
   base: (at: StepGatewayAt) => StepGateways = unsupportedStepGateways,
 ): SessionConfigWiring {
   const store = createProjectStore(services.db);
-  const src = sessionConfigSources({
-    git: config,
-    appVersion,
-    project(id) {
-      const row = store.getActive(id);
-      if (!row) return undefined;
-      const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
-      return { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase };
-    },
-    trustedCommands: (id) => store.getActive(id)?.meta.trustedCommands ?? null,
-  });
+  const settings = createSettingsStore(services);
+  const project = (id: string) => {
+    const row = store.getActive(id);
+    if (!row) return undefined;
+    const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
+    return { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase };
+  };
+  const src = sessionConfigSources({ git: config, appVersion, project, trustedCommands: (id) => store.getActive(id)?.meta.trustedCommands ?? null });
   const trust = createRuntimeTrust((hash) => readSnapshot(services.db, hash).trustedCommands);
   const snapshotOf = (sessionId: string): string =>
     services.db.prepare('SELECT workflow_snapshot AS h FROM sessions WHERE id = ?').get<{ h: string }>(sessionId)?.h ?? '';
   return {
-    snapshotSources: { team: src.team, trustedCommands: src.trustedCommands },
+    snapshotSources: {
+      team: src.team, trustedCommands: src.trustedCommands,
+      guards: (scope) => sessionGuardSource({ git: config, project, appGuards: () => settings.get().security.guards }, scope),
+    },
     snapshotSlots: [src.policySlot],
     trust,
+    guardTrust: (r) => trust.untrusted(r.snapshotHash, r.projectId, r.guards.map(guardCommand)),
     stepGateways(at) {
       const g = base(at);
       // Snapshot không đọc được → hash rỗng → tập đã tin cậy rỗng → không chạy lệnh nào (fail-closed).

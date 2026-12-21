@@ -138,6 +138,7 @@ describe('kernel/decider — ghi cùng transaction với kết quả bước (T-
       question_json: JSON.stringify(r.question), state_hash: r.stateHash, state_path: r.statePath, truncated: 1, provider: 'jev', profile: 'typesafe',
       model: 'jev-1.14.0', option_seed: 42, answer_json: JSON.stringify(r.answer), label: 'feature', probability: 0.86, confidence: 0.9, threshold: 0.85,
       source: 'jev', error_code: null, latency_ms: 400, input_tokens: 900, output_tokens: 61, subject_type: 'approval', subject_id: APPROVAL, created_at: 123,
+      error_status: null, error_request_id: null, error_message: null, cause: null,
     }]);
     expect(decisionEvents(s.h)).toMatchObject([{
       type: 'decision_made', actor: 'system', sessionId: s.id,
@@ -160,6 +161,12 @@ describe('kernel/decider — ghi cùng transaction với kết quả bước (T-
       [did(2), 'default', 'rate_limited', 'feature', true, null, null, 0],
       [did(3), 'jev', null, null, false, 900, APPROVAL, 1],
       [did(4), 'human', null, 'feature', false, 900, APPROVAL, 1],
+    ]);
+    expect(rows(s.h).map((r) => [r['error_status'], r['error_request_id'], r['error_message'], r['cause']])).toEqual([
+      [null, null, null, null],
+      [429, 'req_1', 'quá giới hạn', 'error'],
+      [null, null, null, 'uncertain'],
+      [null, null, null, null],
     ]);
     expect(decisionEvents(s.h).map((e) => [e.type, e.actor, (e.payload as { decisionId: string }).decisionId, (e.payload as { cause?: string }).cause])).toEqual([
       ['decision_made', 'system', did(1), undefined],
