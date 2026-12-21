@@ -167,3 +167,56 @@
 .ap-finding-dismissed s {
   text-decoration: line-through;
 }
+
+/* Thẻ quyết định lên người (T-09-16): nút phương án | thanh xác suất Jev + số. */
+.ap-question-text {
+  white-space: pre-wrap;
+}
+
+.ap-options {
+  display: grid;
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-options > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.ap-options button {
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.ap-options button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ap-prob {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-prob-bar {
+  flex: 0 1 160px;
+  block-size: 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.ap-prob-bar > span {
+  display: block;
+  block-size: 100%;
+  background: var(--fg-muted);
+}

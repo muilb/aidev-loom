@@ -3,6 +3,7 @@
 import {
   ApiFailure,
   apiError,
+  decisionInputSpec,
   validateInputValues,
   MIN_REASON_CHARS,
   type CheckRunView,
@@ -14,7 +15,7 @@ import type { FakeEngine } from '../../dev/fake-engine.ts';
 import { fakeSession } from '../../screens/sessions/fake/sessions.ts';
 import { fakeId } from '../../screens/sessions/fake/transcript.ts';
 import type { ApprovalCardInfo } from './ApprovalCard.tsx';
-import type { InputPayload, PolicyPayload, ReviewPayload } from './model.ts';
+import type { DecisionPayload, InputPayload, PolicyPayload, ReviewPayload } from './model.ts';
 
 const SHA = 'a'.repeat(40);
 
@@ -122,13 +123,30 @@ export function fakeInputPayload(patch: Partial<InputPayload> = {}): InputPayloa
   };
 }
 
+export function fakeDecisionPayload(patch: Partial<DecisionPayload> = {}): DecisionPayload {
+  return {
+    kind: 'decision',
+    title: 'Phân loại yêu cầu',
+    expiresAt: null,
+    decisionId: fakeId(9004),
+    point: 'step:triage',
+    question: 'Yêu cầu này thuộc loại nào?',
+    options: [
+      { label: 'bugfix', probability: 0.31 },
+      { label: 'feature', probability: 0.62 },
+      { label: 'other', probability: 0.07 },
+    ],
+    ...patch,
+  };
+}
+
 /** `input.submit` dạng approval cho engine giả: kiểm bằng `validateInputValues` như engine, lần hai → `conflict`. */
-export function registerFakeInput(engine: FakeEngine, payload: InputPayload): Map<string, InputValues> {
+export function registerFakeInput(engine: FakeEngine, payload: InputPayload | DecisionPayload): Map<string, InputValues> {
   const answered = new Map<string, InputValues>();
   engine.handle('input.submit', (input) => {
     if (!('approvalId' in input)) throw new ApiFailure(apiError('unsupported', 'fake_not_implemented'));
     if (answered.has(input.approvalId)) throw new ApiFailure(apiError('conflict', 'approval_already_decided'));
-    const r = validateInputValues(payload.schema, input.values);
+    const r = validateInputValues(payload.kind === 'decision' ? decisionInputSpec(payload) : payload.schema, input.values);
     if (!r.ok) throw new ApiFailure(apiError('invalid_input', 'input_values'));
     answered.set(input.approvalId, r.values);
     return { session: fakeSession() };
