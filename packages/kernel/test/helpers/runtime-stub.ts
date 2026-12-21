@@ -43,6 +43,8 @@ export interface StubOptions {
   maxConcurrent?: number;
   /** `budget` của Settings (F12 R9), gọi lại mỗi lần đọc; vắng = mặc định của lõi. */
   budget?: NonNullable<KernelRuntime['settings']['budget']>;
+  /** `decisions.callsPerSession` của Settings, gọi lại mỗi lần đọc; vắng = mặc định của lõi. */
+  decisionCalls?: NonNullable<KernelRuntime['settings']['decisionCalls']>;
   home?: string;
   guardHost?: GuardHost;
   abortGraceMs?: number;
@@ -106,6 +108,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
       maxParallel: () => opts.maxParallel ?? 2,
       ...(opts.maxConcurrent !== undefined ? { maxConcurrent: () => opts.maxConcurrent ?? 2 } : {}),
       ...(opts.budget ? { budget: opts.budget } : {}),
+      ...(opts.decisionCalls ? { decisionCalls: opts.decisionCalls } : {}),
       locale: () => 'vi',
       ...(opts.appGuards !== null ? { guards: () => opts.appGuards ?? [] } : {}),
     },
