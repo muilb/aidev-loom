@@ -2,7 +2,7 @@
 # - Mọi PR / push: `gates-light` trên ubuntu, cổng tĩnh (typecheck, lint, kiến trúc, kích thước, i18n, truy vết, secret),
 #   báo lỗi sớm. Unit không chạy trên ubuntu: app chỉ cho Windows, nhiều test gọi git / đường dẫn kiểu Windows.
 # - `gates` trên windows-latest (Q0, NFR-07) cho mọi đích (main và nhánh sóng `int/**`); PR / push chỉ sửa tài liệu
-#   (docs/**, *.md) bỏ job này. E2E đóng gói: xem e2e.yml.
+#   (docs/**, *.md) bỏ job này. E2E đóng gói: xem e2e.yml. Test nặng ở mức AC: xem nightly.yml.
 # Job bị bỏ qua bằng `if` được GitHub tính là đạt cho required check. Thay đổi file này là PR mức 2 (03 §11.2).
 name: ci
 
@@ -88,6 +88,9 @@ jobs:
         run: pnpm size
       - name: Unit + contract (Vitest, coverage kernel ≥ 85 %)
         run: pnpm test:coverage
+        env:
+          # T-10-14: 3 vòng ở đây, đủ 20 vòng (AC-10-09) trong nightly.yml.
+          AIDEV_T1014_REPEAT: '3'
       - name: i18n (vi.json / ja.json)
         run: pnpm i18n
       - name: Truy vết (trace-check --phase 1, strict theo phase — 03 §2)
