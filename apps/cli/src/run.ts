@@ -93,20 +93,12 @@ function answers(entries: readonly TranscriptEntry[]): string[] {
   return out;
 }
 
-/** Link PR của session (cây sidebar mang `prUrl` từ output `git.pr`); không có → null. */
-async function prUrl(api: EngineApi, s: SessionDetail): Promise<string | null> {
-  if (s.git?.prUrl) return s.git.prUrl;
-  const tree = await api.call('session.tree', s.projectId ? { projectId: s.projectId } : {});
-  for (const p of tree.projects) for (const n of p.roots) if (n.id === s.id && n.prUrl) return n.prUrl;
-  return null;
-}
-
 /** In kết quả cuối: câu trả lời, link PR, hướng dẫn khi chờ duyệt, dòng JSON trạng thái; trả mã thoát. */
 async function report(api: EngineApi, done: SessionDetail, io: RunIo): Promise<number> {
   const page = await api.call('session.transcript', { sessionId: done.id, limit: 200 });
   for (const text of answers(page.items)) io.out(text);
   const steps = (await api.call('session.steps', { sessionId: done.id })).items;
-  const pr = steps.some((s) => s.uses === 'git.pr' && s.state === 'passed') ? await prUrl(api, done) : null;
+  const pr = steps.some((s) => s.uses === 'git.pr' && s.state === 'passed') ? (done.git?.prUrl ?? null) : null;
   if (pr) io.out(`PR: ${pr}`);
   const approval = done.state === 'waiting' && done.waitingFor === 'approval';
   if (approval) {

@@ -4,6 +4,7 @@ import {
   type PauseReason, type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource,
 } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
+import { nodeLinks, PR_OUTPUT_SQL, sessionGit } from './git-view.ts';
 
 export interface SessionRow {
   id: string;
@@ -33,6 +34,8 @@ export interface SessionRow {
   workspaceJson: string | null;
   /** Base chốt lúc tạo session (`WorkspacePinSchema`, migration 004); null = session không có worktree. */
   workspacePinJson: string | null;
+  /** Output bước `git.pr` mới nhất (`GitPrOutputSchema`); null = chưa có. Đọc qua `git-view.ts`. */
+  prOutputJson: string | null;
 }
 
 /** Phần snapshot (02 §3.10) cần để hiển thị: tiêu đề workflow, nguồn, agent đã resolve theo vai trò. */
@@ -48,7 +51,7 @@ const SESSION_COLS = `id, seq, project_id AS projectId, parent_id AS parentId, w
   params_json AS paramsJson, state, state_reason AS stateReason, waiting_for AS waitingFor, resumable,
   current_step_id AS currentStepId, iteration, budget_json AS budgetJson, usage_json AS usageJson, pinned, archived,
   created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt, pause_reason AS pauseReason,
-  workspace_json AS workspaceJson, workspace_pin_json AS workspacePinJson`;
+  workspace_json AS workspaceJson, workspace_pin_json AS workspacePinJson, ${PR_OUTPUT_SQL} AS prOutputJson`;
 
 export const ZERO_SESSION_USAGE: SessionUsage = {
   tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
@@ -141,6 +144,7 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     updatedAt: row.updatedAt,
     endedAt: row.endedAt,
     pauseReason: row.pauseReason,
+    git: sessionGit(row),
   };
 }
 
@@ -160,8 +164,7 @@ export function toNode(row: SessionRow, snap: SnapshotBrief, queueReason: QueueR
     pinned: row.pinned === 1,
     archived: row.archived === 1,
     updatedAt: row.updatedAt,
-    branch: null,
-    prUrl: null,
+    ...nodeLinks(row),
   };
 }
 
