@@ -12,6 +12,7 @@ export type { AuditEventQuery } from './audit-list.ts';
 export { CHAT_WORKFLOW_ID, listChats } from './chat-list.ts';
 export { registerDiffViewHandlers, sessionDiff, snapshotPolicy } from './diff.ts';
 export type { DiffFile, DiffPort, DiffViewDeps, DiffWorktree, FileDiff, GlobCompiler } from './diff.ts';
+export { registerGitConfigFailureHandlers, sessionGitConfigFailure } from './git-config-failure.ts';
 export { registerMemoryUsageViewHandlers, sessionMemoryUsage } from './memory-usage.ts';
 export { registerStepsViewHandlers, sessionSteps } from './steps.ts';
 export { encodeCursor, matchesFilter, normalizeText, registerTreeViewHandlers, sessionTree } from './tree.ts';
