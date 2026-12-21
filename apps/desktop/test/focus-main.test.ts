@@ -78,7 +78,7 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
     const log = vi.fn();
     installBridge({
       ipcMain: { handle: () => undefined, on: (ch: string, h: never) => void ons.set(ch, h) } as never,
-      engine: { call: vi.fn(), subscribe: () => () => undefined },
+      engine: { call: vi.fn(), subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },

@@ -72,7 +72,7 @@ describe('T-16-11 — cửa sổ phụ của session (F16 R12)', () => {
     const log = vi.fn();
     installBridge({
       ipcMain: { handle: () => undefined, on: (ch: string, h: never) => void ons.set(ch, h) } as never,
-      engine: { call: vi.fn(), subscribe: () => () => undefined },
+      engine: { call: vi.fn(), subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession,
