@@ -4,6 +4,7 @@
 > **Sửa đổi 2026-12-15:** §7, §11.2–§11.6 ghi luồng merge PR mức 0/1 đang dùng (Owner đặt ngày 2026-12-14 trong chat Claude Duet, đồng ý ghi vào 03 ngày 2026-12-15). Sửa đổi có hiệu lực khi Owner merge PR #145 (duyệt trong PR, §3); trước đó bản APPROVED vẫn ghi uỷ quyền ở chế độ shadow.
 > **Sửa đổi 2026-12-15 (2):** §3 (bước 3), §5, §6 (chỉ số sức khỏe), §7, §11.2 theo ADR-013 (tách `kernel` thành lõi + package dịch vụ `packages/services/*`; coverage và LOC theo từng package; `packages/services/views/` mức 1, package dịch vụ khác mức 2), Owner duyệt ADR 2026-12-15 trong chat Claude Duet. Sửa đổi có hiệu lực khi Owner merge PR #146 (cùng PR tách `kernel`).
 > **Sửa đổi 2026-12-16:** §5 (thêm §5.1 bộ CI theo nhánh đích), §11.4 (bước 1, thêm bước 6), thêm §11.7 (nhánh sóng) theo phương án nhánh tích hợp Owner duyệt ngày 2026-12-16 trong chat Claude Duet ("Duyệt theo đề xuất"). Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2026-12-21:** §5 (trần bundle theo ADR-015), §5.1 (test nặng chạy hằng đêm bằng `nightly.yml`), Owner duyệt 2026-12-21 trong chat Claude Code.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -100,7 +101,7 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test |
-| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1 MB |
+| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1,5 MiB (ADR-015) |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
 | Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
 
@@ -117,11 +118,15 @@ Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; khôn
 | PR hoặc push vào nhánh sóng `int/**`, có file ngoài tài liệu | `gates-light`, `gates` (windows-latest), `risk-level` (PR) | `e2e`, `shadow` |
 | PR hoặc push chỉ `docs/**` và `*.md` ở gốc repo (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates` Windows, `e2e` |
 | Chạy tay `e2e.yml` (`workflow_dispatch`) trên nhánh bất kỳ | `e2e packaged` | — |
+| Hằng đêm hoặc chạy tay `nightly.yml` | Test nặng ở mức AC: T-10-14 (20 vòng), T-13-04 (1 000 000 event), T-13-07 (gồm ngưỡng thời gian) | — |
 
 `gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret.
 Unit + coverage chỉ chạy trong `gates` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
 hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
 required check, nên PR chỉ sửa tài liệu không bị kẹt. Lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
+
+Test nặng vẫn chạy trong `gates` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
+chạy trong `nightly.yml`, vì thời gian đo trên runner chung không ổn định. Nightly đỏ là lỗi phải xử lý trước PR gom vào `main`.
 
 ## 6. Kiểm soát phạm vi
 
