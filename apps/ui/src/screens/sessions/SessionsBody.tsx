@@ -12,6 +12,7 @@ import type { Id, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenSidebar, useScreenExtra, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
+import { navigateTarget, windowNavBridge } from '../../shell/window-bridge.ts';
 import { tabForHealth } from '../projects/model.ts';
 import { ChatsList } from './chats/ChatsList.tsx';
 import { AddProjectDialog } from './tree/AddProjectDialog.tsx';
@@ -31,6 +32,13 @@ function openInWindowFn(windowKind: 'main' | 'session'): ((sessionId: Id) => voi
   if (windowKind !== 'main') return undefined;
   const open = (globalThis as WindowBridge).aidev?.window?.openSession;
   return open ? (id) => void open(id) : undefined;
+}
+
+/** Cửa sổ phụ chỉ của một session (R12): session khác mở ở cửa sổ chính; không có bridge thì mở tại chỗ. */
+function openFromSessionWindow(id: Id, openHere: (id: Id) => void): void {
+  const bridge = windowNavBridge();
+  if (bridge) bridge.focusMain(navigateTarget('sessions', id));
+  else openHere(id);
 }
 
 /** Trang trống (tiêu đề màn là `<h1>` của index.tsx). */
@@ -61,7 +69,7 @@ export default function SessionsBody() {
   };
 
   if (shell.windowKind === 'session') {
-    return sessionId !== null ? <SessionView sessionId={sessionId} /> : <EmptyState />;
+    return sessionId !== null ? <SessionView sessionId={sessionId} onOpenSession={(id) => openFromSessionWindow(id, setSessionId)} /> : <EmptyState />;
   }
 
   const openInWindow = openInWindowFn(shell.windowKind);
@@ -109,7 +117,7 @@ export default function SessionsBody() {
         />
       )}
       {sessionId !== null ? (
-        <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} />
+        <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} />
       ) : chatsView ? (
         <ChatsList onOpen={openSession} />
       ) : (

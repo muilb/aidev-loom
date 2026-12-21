@@ -198,5 +198,18 @@
       "system": "hệ thống",
       "check": "check"
     }
+  },
+  "needYou": {
+    "loadFailed": "Không tải được việc đang chờ bạn ({{code}}).",
+    "retry": "Thử lại",
+    "none": "Không tìm thấy việc đang chờ của session này.",
+    "unsupported": "\"{{title}}\": phiên bản này chưa hỗ trợ duyệt loại việc này.",
+    "closed": {
+      "decided": "\"{{title}}\" đã được trả lời.",
+      "expired": "\"{{title}}\" đã hết hạn.",
+      "cancelled": "\"{{title}}\" đã bị huỷ."
+    },
+    "children": "Chờ session con",
+    "noChildren": "Chưa có session con."
   }
 }

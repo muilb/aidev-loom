@@ -3,7 +3,7 @@
 // Danh sách đến từ `useSessionDiff` ở `SessionView` (dùng chung để đếm số file trên tab).
 import type { DiffFileView, Id } from '@aidev/contracts';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
@@ -35,13 +35,23 @@ function Hunks({ sessionId, file }: { sessionId: Id; file: string }) {
   );
 }
 
-function FileRow({ sessionId, f }: { sessionId: Id; f: DiffFileView }) {
+/** File cần mở ngay (bấm từ thẻ duyệt): object mới cho mỗi lần bấm. */
+type OpenFile = { path: string } | null;
+
+function FileRow({ sessionId, f, openFile }: { sessionId: Id; f: DiffFileView; openFile: OpenFile }) {
   const { t } = useTranslation('f03');
   const [open, setOpen] = useState(false);
   const bodyId = useId();
+  const row = useRef<HTMLButtonElement>(null);
+  const hit = openFile?.path === f.path ? openFile : null;
+  useEffect(() => {
+    if (!hit) return;
+    setOpen(true);
+    row.current?.focus();
+  }, [hit]);
   return (
     <li className={`cg-file cg-${f.status}`}>
-      <button type="button" className="cg-row" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}>
+      <button ref={row} type="button" className="cg-row" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}>
         <span className="cg-symbol" aria-hidden>
           {FILE_STATUS_SYMBOL[f.status]}
         </span>
@@ -73,7 +83,7 @@ function FileRow({ sessionId, f }: { sessionId: Id; f: DiffFileView }) {
   );
 }
 
-export function ChangesTab({ sessionId, diff }: { sessionId: Id; diff: UseQueryResult<DiffList> }) {
+export function ChangesTab({ sessionId, diff, openFile = null }: { sessionId: Id; diff: UseQueryResult<DiffList>; openFile?: OpenFile }) {
   const { t } = useTranslation('f03');
   // Làm mới lỗi tạm thời sau khi đã có danh sách: giữ danh sách cũ, báo lỗi phía trên.
   const error = diff.error ? <p className="cg-error" role="alert">{t('changes.loadFailed', { code: toApiError(diff.error).code })}</p> : null;
@@ -84,7 +94,7 @@ export function ChangesTab({ sessionId, diff }: { sessionId: Id; diff: UseQueryR
       {error}
       <ul className="cg-list" aria-label={t('changes.listLabel')}>
         {diff.data.files.map((f) => (
-          <FileRow key={f.path} sessionId={sessionId} f={f} />
+          <FileRow key={f.path} sessionId={sessionId} f={f} openFile={openFile} />
         ))}
       </ul>
       {diff.data.moreFiles > 0 && <p className="cg-note">{t('changes.moreFiles', { count: diff.data.moreFiles })}</p>}
