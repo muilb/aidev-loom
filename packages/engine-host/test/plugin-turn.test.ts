@@ -43,6 +43,9 @@ interface Seen {
 function setup() {
   const repo = tempHome('aidev repo ');
   git(repo, 'init', '-q', '-b', 'main');
+  // Namespace của branch lấy từ danh tính git: đặt ở repo vì máy CI không có cấu hình toàn cục.
+  git(repo, 'config', 'user.name', 'Dev');
+  git(repo, 'config', 'user.email', 'dev@example.invalid');
   commit(repo, {
     'README.md': 'r', 'CLAUDE.md': 'Quy tắc CŨ', '.claude/commands/hello.md': 'Chào CŨ $ARGUMENTS !`id`', '.claude/skills/review/SKILL.md': '---\nname: review\ndescription: d\n---\nđọc ref.txt',
     '.claude/skills/review/ref.txt': 'REF CŨ', '.claude/skills/review/.env': 'x', '.claude/settings.json': '{"hooks":{}}', '.mcp.json': '{}',
