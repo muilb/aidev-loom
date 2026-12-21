@@ -146,6 +146,40 @@ describe('service-settings — settings.update', () => {
     expect(after.security.guards.map((x) => x.name)).toEqual(['g1', 'g2']);
     expect((await env.call('settings.get', {})).security.readScope).toBe('unrestricted');
   });
+
+  it('F12 R17, INV-03: đổi guard cấp app → settings_changed nêu guard nào, phần nào đổi; gửi lại y nguyên → không ghi', async () => {
+    setup();
+    const g = (name: string, over = {}) => ({ name, run: ['node', `${name}.js`], mode: 'spawn' as const, timeout: 3, enabled: true, ...over });
+    const save = async (guards: unknown[], extra = {}) => {
+      const seen = env.events.length;
+      await env.call('settings.update', { security: { guards, ...extra } } as never);
+      return env.events.slice(seen).map((e) => {
+        expect(e).toMatchObject({ type: 'settings_changed', actor: 'user', sessionId: null });
+        return e.payload;
+      });
+    };
+    const keys = (...ks: string[]) => [{ keys: ks.map((k) => `security.guards.${k}`) }];
+    expect(await save([g('g1'), g('g2')])).toEqual(keys('g1.added', 'g2.added'));
+    expect(await save([g('g1'), g('g2')])).toEqual([]);
+    expect(await save([g('g1', { enabled: false }), g('g2', { run: ['node', 'x.js'], timeout: 4, mode: 'persistent', match: { tools: ['Read'] } })])).toEqual(
+      keys('g1.enabled', 'g2.match', 'g2.run', 'g2.mode', 'g2.timeout'),
+    );
+    await save([g('g1'), g('g2')]);
+    expect(await save([g('g2'), g('g1')])).toEqual(keys('order'));
+    expect(await save([g('g1')])).toEqual(keys('g2.removed'));
+    expect(await save([], { readScope: 'unrestricted' })).toEqual([{ key: 'security.readScope', before: 'worktree', after: 'unrestricted' }, ...keys('g1.removed')]);
+    // 32 guard cũ bỏ, 32 guard mới thêm = 64 khoá → hai event, mỗi event tối đa 50 khoá.
+    const many = (p: string) => Array.from({ length: 32 }, (_, i) => g(`${p}${i}`));
+    await save(many('a'));
+    expect((await save(many('b'))).map((p) => (p as { keys: string[] }).keys.length)).toEqual([50, 14]);
+  });
+
+  it('F12 R17: không có khoá audit → không đổi được guard (chốt bảo mật phải có event)', async () => {
+    setup(['vi-VN'], null);
+    const g = { name: 'g1', run: ['node', 'g.js'], mode: 'spawn', timeout: 3, enabled: true } as const;
+    await expect(env.call('settings.update', { security: { guards: [g] } })).rejects.toMatchObject({ code: 'audit_unavailable' });
+    expect((await env.call('settings.get', {})).security.guards).toEqual([]);
+  });
 });
 
 describe('service-settings — agentDefaults và "Về mặc định" (F12 R6)', () => {
