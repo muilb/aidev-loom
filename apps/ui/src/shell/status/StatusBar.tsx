@@ -1,4 +1,4 @@
-// Thanh trạng thái Phase 1 (F16 R7, R8): Slot · Provider · Giới hạn tốc độ (khi có) · Jev · Mức cô lập · Project
+// Thanh trạng thái (F16 R7, R8): Slot · từng Provider · Giới hạn tốc độ (khi có) · Jev · Mức cô lập · Project
 // đang chọn. Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
 // theo event (không poll). Cửa sổ < 800 px: chỉ Slot, Cần bạn và ⚠ (R15).
 import type { ApprovalsTopicEvent, Project, SlotsTopicEvent } from '@aidev/contracts';
@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { ScreenId } from '../../screens/ids.ts';
-import { useShell, type ShellApi } from '../context.tsx';
+import { useShell, type ScreenTarget, type ShellApi } from '../context.tsx';
 import { navigateTarget, windowNavBridge } from '../window-bridge.ts';
 import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
 import { SlotItem } from './SlotItem.tsx';
@@ -19,9 +19,9 @@ export const CMD_SESSIONS_SHOW_RUNNING = 'sessions.showRunning';
 const keepLatest = (_s: SlotsTopicEvent | null, e: SlotsTopicEvent): SlotsTopicEvent => e;
 const pendingCount = (_s: number, e: ApprovalsTopicEvent): number => e.pending;
 
-function StatusItem({ label, onClick, title, children }: { label?: string; title?: string; onClick(): void; children: ReactNode }) {
+function StatusItem({ label, onClick, title, className = '', children }: { label?: string; title?: string; className?: string; onClick(): void; children: ReactNode }) {
   return (
-    <li className="statusbar-item">
+    <li className={`statusbar-item ${className}`.trimEnd()}>
       <button type="button" className="statusbar-button" aria-label={label} title={title} onClick={onClick}>
         {children}
       </button>
@@ -52,12 +52,12 @@ function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean;
 
 /**
  * Mở đúng nơi khi bấm một mục. Cửa sổ phụ (R12) có bridge → đưa cửa sổ chính lên và mở ở đó (`focusMain`), trả `true`;
- * không thì điều hướng trong khung này.
+ * không thì điều hướng trong khung này. `target` chỉ có tác dụng trong khung này: bridge chưa chở đích (T-16-33).
  */
-function openFrom(shell: ShellApi, screen: ScreenId, location?: string): boolean {
+function openFrom(shell: ShellApi, screen: ScreenId, location?: string, target?: ScreenTarget): boolean {
   const bridge = shell.windowKind === 'session' ? windowNavBridge() : null;
   if (bridge) bridge.focusMain(navigateTarget(screen, location));
-  else shell.navigate(screen, location);
+  else shell.navigate(screen, location, target);
   return bridge !== null;
 }
 
@@ -112,11 +112,12 @@ export function StatusBar() {
   return (
     <ul className="statusbar-list">
       {slotItem}
-      {providerItems.length > 0 ? (
-        <StatusItem title={t('statusBar.providersTitle')} onClick={openSettings('agent')}>
-          {providerItems.map((p) => t(`statusBar.auth.${p.auth.state}`, { id: p.manifest.id })).join(' · ')}
+      {providerItems.map(({ manifest: { id }, auth }) => (
+        // Đích `provider`: Settings › Agent cuộn tới provider này (AC-16-05; phía màn là T-12-34).
+        <StatusItem key={id} className="statusbar-provider" title={t('statusBar.providersTitle')} onClick={() => openFrom(shell, 'settings', 'agent', { kind: 'provider', id })}>
+          {t(`statusBar.auth.${auth.state}`, { id })}
         </StatusItem>
-      ) : null}
+      ))}
       {limited.length > 0 ? (
         <StatusItem title={t('statusBar.rateLimitTitle')} onClick={openSettings('limits')}>
           {limited.map((r) => t('statusBar.rateLimited', { id: r.provider, seconds: r.seconds })).join(' · ')}

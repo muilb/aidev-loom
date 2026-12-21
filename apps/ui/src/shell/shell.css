@@ -228,6 +228,13 @@
   color: var(--border);
 }
 
+/* Các provider là một nhóm: "claude ok · codex chưa đăng nhập" (R7). */
+.statusbar-provider + .statusbar-provider::before {
+  content: '·';
+  padding: 0;
+  color: inherit;
+}
+
 .statusbar-item {
   display: flex;
   align-items: center;
