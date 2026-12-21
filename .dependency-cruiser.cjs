@@ -194,6 +194,36 @@ module.exports = {
       from: { path: '^packages/(contracts|kernel|services|steps)/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
+    // INV-15 (T-14-09): code quyết định Jev không import phần lõi có quyền. Từng tham chiếu (cả trong file được import, vd.
+    // raiseBudget ở budget) do scripts/decision-static.ts kiểm; ca vi phạm ở scripts/test/decision-static.test.ts.
+    {
+      name: 'decider-only-ledger',
+      comment: 'INV-15, AC-14-10: kernel/decider chỉ dùng budget (đếm lượt), events, services, newId; không guard / human / runner / session.',
+      severity: 'error',
+      from: { path: '^packages/kernel/src/decider/' },
+      to: { path: '^packages/kernel/', pathNot: '^packages/kernel/src/(decider/|budget/index\\.ts$|events/|services\\.ts$|session/ids\\.ts$)' },
+    },
+    {
+      name: 'steps-decide-isolated',
+      comment: 'INV-15, AC-14-10: bước decide không import bước khác (policy, approval, git…).',
+      severity: 'error',
+      from: { path: '^packages/steps/src/decide/' },
+      to: { path: '^packages/steps/', pathNot: '^packages/steps/src/decide/' },
+    },
+    {
+      name: 'decision-no-node-core',
+      comment: 'INV-15, AC-14-10: code quyết định không tự ghi file, chạy lệnh hay mở DB; chỉ được dùng crypto (hash, seed).',
+      severity: 'error',
+      from: { path: '^packages/(kernel/src/decider|services/decisions/src|steps/src/decide)/' },
+      to: { dependencyTypes: ['core'], pathNot: '^(node:)?crypto$' },
+    },
+    {
+      name: 'approval-step-only-index',
+      comment: 'AC-14-25: module hỏi approval.scope_drift chỉ được index của steps import, bước khác không đọc kết quả qua nó.',
+      severity: 'error',
+      from: { pathNot: [TEST, '^packages/steps/src/(index\\.ts$|approval/)'] },
+      to: { path: '^packages/steps/src/approval/' },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },

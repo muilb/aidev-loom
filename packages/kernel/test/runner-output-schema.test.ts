@@ -120,4 +120,28 @@ describe('runner — output_schema và resume trong step run (T-06-20)', () => {
     expect(h.fake.inputs[1]).not.toHaveProperty('resumeSessionId');
     expect(h.row(s.id).usage).toMatchObject({ turns: 2, inputTokens: 200 });
   });
+
+  it('guard của lượt: chỉ có outputSchema mới cho StructuredOutput, ở cả project và không project (profile none); tool khác vẫn bị chặn', async () => {
+    for (const projectId of [PROJECT_ID, undefined]) {
+      for (const outputSchema of [SCHEMA, undefined]) {
+        const got: string[] = [];
+        h = chatHarness({ agentStep: {
+          ...TEST_AGENT_STEP,
+          async run(ctx) {
+            await ctx.agents.run({ role: 'assistant', profile: 'chat', prompt: 'x', maxTurns: 5, timeoutMin: 1, continueSession: false, ...(outputSchema ? { outputSchema } : {}) });
+            return { status: 'passed', output: {} };
+          },
+        } });
+        h.fake.push(async function* (input) {
+          for (const tool of ['StructuredOutput', 'Bash', 'WebFetch']) got.push((await input.toolGuard?.({ tool, input: {} }))?.decision ?? 'không có guard');
+          yield* reply('xong');
+        });
+        await h.create('x', projectId ? { projectId } : {});
+        await h.settle();
+        expect(got).toEqual([outputSchema ? 'pass' : 'deny', 'deny', 'deny']);
+        h.dispose();
+      }
+    }
+    h = undefined;
+  });
 });
