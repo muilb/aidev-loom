@@ -115,6 +115,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
         }),
       } : {}),
       ...(onError ? { onInvalid: (file: string, reason: string) => onError(new Error(`engine-host: workflow ${file} bị bỏ qua: ${reason}`)) } : {}),
+      ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
   // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
   const roles: HandlerRegistrar = (r) =>
