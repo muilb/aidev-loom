@@ -19,7 +19,7 @@ import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
-import { turnGuard } from './turn-guard.ts';
+import { TOOL_GUARD_MARGIN_SEC, turnGuard } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
 
 export interface GatewayDeps {
@@ -164,6 +164,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   const { req } = t;
   const profile = providerProfile(req.profile, d.project !== null);
   const toolGuard = turnGuard(d, { id: t.agent.provider, readScope: t.provider.manifest.capabilities.readScope }, profile);
+  const scriptSec = toolGuard ? (d.guards?.timeoutSec() ?? 0) : 0;
   const cwd = d.project ? realCwd(d.project.path) : emptyDir(d.rt.home);
   // T-06-28: lớp rule deny của provider, cùng nguồn danh sách nhạy cảm với `toolGuard` — luôn truyền.
   const worktree = d.project?.path ?? cwd;
@@ -177,6 +178,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     ...(req.effort ? { effort: req.effort } : {}),
     profile,
     ...(toolGuard ? { toolGuard } : {}),
+    ...(scriptSec > 0 ? { toolGuardTimeoutSec: scriptSec + TOOL_GUARD_MARGIN_SEC } : {}),
     ...(t.resume ? { resumeSessionId: t.resume.sessionId } : {}),
     ...(req.outputSchema ? { outputSchema: req.outputSchema } : {}),
     persistSession: req.continueSession || req.outputSchema !== undefined,
