@@ -8,6 +8,7 @@ import {
 } from '@aidev/contracts';
 import { type BridgeResult, type CallResult, IPC } from '../shared/ipc.ts';
 import type { AuditKeys } from './audit.ts';
+import type { EngineLink } from './engine-link.ts';
 import type { Log } from './log.ts';
 import { isAppUrl } from './renderer-protocol.ts';
 import type { ShellBridge } from './shell-open.ts';
@@ -26,18 +27,41 @@ export interface HubStats {
 }
 
 export interface SubscriptionHub {
+  /** Nghe một topic; gọi lại với cùng cửa sổ không đăng ký thêm. Topic trạng thái: nhận ngay bản mới nhất, mỗi lần gọi. */
   add(sink: PushSink, topic: Topic): void;
   remove(sinkId: number, topic: Topic): void;
   removeAll(sinkId: number): void;
   stats(): HubStats;
 }
 
-export function createSubscriptionHub(engine: Pick<EngineApi, 'subscribe'>, onError: (err: unknown) => void = () => {}): SubscriptionHub {
-  const topics = new Map<Topic, { off: () => void; sinks: Map<number, PushSink> }>();
+/**
+ * Topic mà mỗi event là TOÀN BỘ trạng thái hiện tại. Engine chỉ đẩy trạng thái đầu một lần cho mỗi kết nối (02 §11,
+ * engine-host `snapshots.ts`), mà cả app chung một kết nối → hub giữ event mới nhất và phát lại cho lượt đăng ký tới sau.
+ * Topic dạng dòng sự kiện (`sessions`, `session:<id>`, `audit`) không có ở đây: phát lại là nhân đôi event.
+ */
+const STATE_TOPICS: ReadonlySet<Topic> = new Set<Topic>(['slots', 'approvals']);
+
+/** `isLive`: engine đã dừng thì trạng thái đang giữ là của engine cũ → không phát lại. */
+export function createSubscriptionHub(
+  engine: Pick<EngineApi, 'subscribe'>,
+  onError: (err: unknown) => void = () => {},
+  isLive: () => boolean = () => true,
+): SubscriptionHub {
+  const topics = new Map<Topic, { off: () => void; sinks: Map<number, PushSink>; latest: unknown[] }>();
+
+  function send(sink: PushSink, topic: Topic, events: unknown[]): void {
+    try {
+      sink.send(topic, events);
+    } catch (err) {
+      onError(err);
+    }
+  }
 
   function drop(topic: Topic, sinkId: number): void {
     const entry = topics.get(topic);
     if (!entry?.sinks.delete(sinkId) || entry.sinks.size > 0) return;
+    // Thôi nghe topic trạng thái là mất bản mới nhất, engine không gửi lại → giữ. Không tốn gì: engine luôn đẩy các topic này.
+    if (STATE_TOPICS.has(topic)) return;
     topics.delete(topic);
     entry.off();
   }
@@ -46,19 +70,15 @@ export function createSubscriptionHub(engine: Pick<EngineApi, 'subscribe'>, onEr
     add(sink, topic) {
       let entry = topics.get(topic);
       if (!entry) {
-        const sinks = new Map<number, PushSink>();
-        const off = engine.subscribe(topic, (events) => {
-          for (const s of [...sinks.values()]) {
-            try {
-              s.send(topic, events);
-            } catch (err) {
-              onError(err);
-            }
-          }
+        const created = { off: () => {}, sinks: new Map<number, PushSink>(), latest: [] as unknown[] };
+        created.off = engine.subscribe(topic, (events) => {
+          if (STATE_TOPICS.has(topic)) created.latest = events.slice(-1);
+          for (const s of [...created.sinks.values()]) send(s, topic, events);
         });
-        topics.set(topic, (entry = { off, sinks }));
+        topics.set(topic, (entry = created));
       }
       entry.sinks.set(sink.id, sink);
+      if (entry.latest.length > 0 && isLive()) send(sink, topic, entry.latest);
     },
     remove: (sinkId, topic) => drop(topic, sinkId),
     removeAll(sinkId) {
@@ -101,7 +121,7 @@ export function isTrustedSender(e: Pick<IpcMainEvent | IpcMainInvokeEvent, 'send
 
 export interface BridgeOptions {
   ipcMain: Pick<IpcMain, 'handle' | 'on'>;
-  engine: Pick<EngineApi, 'call' | 'subscribe'>;
+  engine: Pick<EngineLink, 'call' | 'subscribe' | 'state'>;
   pickFolder(sender: WebContents): Promise<string | null>;
   /** Cửa sổ phụ của session (F16 R12); `false` = id không hợp lệ. */
   openSession(sessionId: unknown): boolean;
@@ -126,8 +146,11 @@ export async function handleBridge<T>(fn: () => T | Promise<T>): Promise<BridgeR
 type SenderLike = Pick<WebContents, 'id' | 'send' | 'isDestroyed' | 'once' | 'on'>;
 
 export function installBridge(opts: BridgeOptions): SubscriptionHub {
-  const hub = createSubscriptionHub(opts.engine, (err) =>
-    opts.log('bridge:push-error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }));
+  const hub = createSubscriptionHub(
+    opts.engine,
+    (err) => opts.log('bridge:push-error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }),
+    () => !['failed', 'stopped'].includes(opts.engine.state()),
+  );
   const known = new Set<number>();
 
   function sinkOf(sender: SenderLike): PushSink {

@@ -32,7 +32,9 @@ function subscribe(topic: string, cb: Listener): () => void {
   if (!set) listeners.set(topic, (set = new Set()));
   const entry = { cb };
   set.add(entry);
-  if (set.size === 1) ipcRenderer.send(IPC.subscribe, topic);
+  // Gửi cho MỌI lượt nghe, không chỉ lượt đầu: main không đăng ký trùng, nhưng phát lại trạng thái mới nhất của `slots` /
+  // `approvals` để component gắn sau cũng có số.
+  ipcRenderer.send(IPC.subscribe, topic);
   let active = true;
   return () => {
     if (!active) return;

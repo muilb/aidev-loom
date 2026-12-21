@@ -228,7 +228,7 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
     const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>();
     installBridge({
       ipcMain: { handle: (ch: string, h: never) => void handlers.set(ch, h), on: () => undefined } as never,
-      engine: { call: (async () => ({})) as never, subscribe: () => () => undefined },
+      engine: { call: (async () => ({})) as never, subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       openSession: () => true,
       focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },
@@ -262,7 +262,7 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
     };
     installBridge({
       ipcMain: { handle: (ch: string, h: never) => void handlers.set(ch, h), on: () => undefined } as never,
-      engine: { call: (async () => ({})) as never, subscribe: () => () => undefined },
+      engine: { call: (async () => ({})) as never, subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       openSession: () => true,
       focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },

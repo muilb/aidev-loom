@@ -29,7 +29,7 @@ function setup(session: { git?: object | null } | ApiFailure = { git: {} }) {
   const log = vi.fn();
   installBridge({
     ipcMain: { handle: (ch: string, h: never) => void handlers.set(ch, h), on: () => undefined } as never,
-    engine: { call: vi.fn(), subscribe: () => () => undefined },
+    engine: { call: vi.fn(), subscribe: () => () => undefined, state: () => 'ready' as const },
     pickFolder: async () => null,
     audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
     openSession: () => true,
