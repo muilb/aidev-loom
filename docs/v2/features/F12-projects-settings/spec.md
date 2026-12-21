@@ -31,7 +31,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - Trạng thái tin cậy: `untrusted` (đã thêm nhưng chưa tin cậy, ví dụ bấm "Để sau"), `trusted`, `needs_retrust` (R2b). `untrusted` không tạo được session có bước `check` (AC-12-02).
   - Màn này (lúc thêm, và về sau từ tab Tổng quan) đọc query `project.trustInfo({projectId})` → `{state, configSha, commandsHash, files: string[], commands: TrustCommand[], diff?}` với `TrustCommand = {kind: 'check.run' | 'check.setup' | 'guard.run', name, run, file}` (cùng kiểu dùng cho `trust_required`, 02 §13). Chỉ đọc commit cấu hình bằng git cục bộ, không fetch; chỉ gọi khi mở màn này.
   - Bấm Tin cậy → `project.trust({projectId, configSha, commandsHash})` gửi lại đúng hai hash đã hiện. Lệch với commit cấu hình hiện tại (lệnh đổi trong lúc xem) → lỗi `conflict`, không ghi đè `commandsHash`; UI tải lại `trustInfo`.
-- R2b. **Tin cậy lại** (INV-21): mỗi lần đọc commit cấu hình (fetch, tạo session), tập lệnh có hash khác `commandsHash` → project chuyển "cần tin cậy lại".
+- R2b. **Tin cậy lại** (INV-21): mỗi lần đọc commit cấu hình (fetch, tạo session), tập lệnh có hash khác `commandsHash` → project chuyển "cần tin cậy lại". Tập lệnh gồm cả lệnh guard chỉ có ở bản nhóm (`origin/<baseBranch>`), để dev tin cậy được từ màn này (02 §7.3, T-12-50; Owner chốt 2026-12-21).
   - Không tạo được session mới cho project đó (lỗi `trust_required`); session đang chạy không bị ảnh hưởng (chạy theo snapshot với lệnh đã tin cậy).
   - Màn tin cậy lại hiện diff lệnh: thêm / đổi / bỏ, kèm file, commit và tác giả commit gần nhất đổi file đó (`git log -1`) — trường `diff: {added, changed, removed}` của `project.trustInfo`, mỗi mục kèm `{file, lastCommit: {sha, author}}`.
   - Bấm "Tin cậy" → cập nhật `commandsHash`, event `trust_granted`. Chỉ qua command UI (INV-10).
@@ -96,7 +96,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - `no_safe_storage`: chỉ báo lỗi kèm hướng xử lý (không có nút tạo khoá, vì không lưu khoá rõ).
   - Command trả `audit_unavailable` (02 §13) → UI mở thẳng mục này.
 - R15. **Phạm vi đọc** (02 §7.3): `readScope` cấp app (mặc định `worktree`); project ghi đè ở màn Projects › tab Bảo mật; `readAllow` theo project (chọn thư mục, chỉ đọc). Hiển thị danh sách nhạy cảm built-in (chỉ xem, không tắt). Đổi sang `unrestricted` → hỏi xác nhận, ghi event `settings_changed`.
-- R16. `allowUnscopedProviders` theo project: cho phép dùng provider không ép được phạm vi đọc (v1: Codex) khi `readScope: worktree`. Mặc định tắt; bật → hỏi xác nhận kèm giải thích.
+- R16. `allowUnscopedProviders` theo project: cho phép dùng provider không ép được phạm vi đọc (v1: Codex) khi `readScope: worktree`. Mặc định tắt; bật → hỏi xác nhận kèm giải thích, trong đó nói rõ guard (R17) không có tác dụng với provider này (Owner chốt 2026-12-21).
 - R17. **Guard hook**: danh sách guard cấp app (thêm / sửa / xoá / bật-tắt / đổi thứ tự: tên, `match.tools`, lệnh `run`, timeout) + danh sách guard của project (đọc từ `.aidev/guards.yaml` ở commit cấu hình, hợp với bản nhóm, chỉ xem). Nút **"Thử guard"**: chọn tool + nhập input mẫu → hiển thị quyết định của từng tầng (profile → nhạy cảm → readScope → từng guard) và thời gian chạy. Guard chạy chậm > 300 ms → cảnh báo.
 
 ### 4.4b Settings › Jev (quyết định — F14)
