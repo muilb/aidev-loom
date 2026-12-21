@@ -1,5 +1,5 @@
 // `session.resume` (02 §2.5, F03 R1 "Chạy tiếp…", F04 R9; T-06-13): session `failed` + `resumable` hoặc `paused` →
-// `queued` (đi qua scheduler); `budget` chỉ tăng, ≤ trần app, ghi `budget_changed`. `fromStepId` = bước đang dở (mặc
+// `queued` (đi qua scheduler); `budget` chỉ tăng, ≤ trần đang đặt, ghi `budget_changed`. `fromStepId` = bước đang dở (mặc
 // định) hoặc một bước đứng trước nó; `note` chờ bước agent kế tiếp (cột `resume_note`, runner đưa vào `ctx.resumeNote`).
 // Session có worktree: HEAD phải trùng commit cuối engine đã ghi (`step_runs.head_after` mới nhất, chưa có → `baseSha`),
 // khác → `conflict` (dev chọn chạy lại từ đầu = session mới). Ảnh chụp cấu hình git còn chờ (`workspace_json.gitConfig`,
@@ -7,13 +7,13 @@
 // Chat chạm trần: "Tăng budget và tiếp tục" gọi lệnh này; lượt bị dừng không chạy lại — runner thấy bước hội thoại
 // không có tin chờ nên đưa session về `waiting(input)`.
 import { ApiFailure, WorkspaceInfoSchema, apiError, type ApiParsedInput, type Db } from '@aidev/contracts';
-import { applyBudget, raiseBudget, rowBudget } from '../budget/index.ts';
+import { applyBudget, budgetSettings, raiseBudget, rowBudget } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
 import { finishStepRun, type StepRunRow } from '../runner/step-runs.ts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow, type SessionRow } from './repo.ts';
-import type { SessionWorktreePort } from './runtime.ts';
+import type { KernelRuntime, SessionWorktreePort } from './runtime.ts';
 import { transitionIn } from './transition.ts';
 
 function assertResumable(row: SessionRow): void {
@@ -76,19 +76,19 @@ function rewind(services: KernelServices, emit: Emit, row: SessionRow, target: s
 }
 
 export async function resumeSession(
-  services: KernelServices, input: ApiParsedInput<'session.resume'>, worktrees?: SessionWorktreePort,
+  services: KernelServices, input: ApiParsedInput<'session.resume'>, rt: Pick<KernelRuntime, 'settings' | 'worktrees'>,
 ): Promise<void> {
   const pre = requireSessionRow(services.db, input.sessionId);
   assertResumable(pre);
   targetStep(services, pre, input.fromStepId);
-  await assertHead(services, worktrees, pre);
+  await assertHead(services, rt.worktrees, pre);
   const note = input.note?.trim() ? input.note : null;
   services.events.transact((emit) => {
     const row = requireSessionRow(services.db, input.sessionId);
     assertResumable(row);
     const target = targetStep(services, row, input.fromStepId);
     if (input.budget) {
-      const next = raiseBudget(rowBudget(row), input.budget);
+      const next = raiseBudget(rowBudget(row), input.budget, budgetSettings(rt.settings).session);
       if (next) applyBudget(services, emit, row, next, row.stateReason === 'budget_exceeded' ? 'ask' : 'resume');
     }
     const back = target !== null && target !== (row.currentStepId ?? target);

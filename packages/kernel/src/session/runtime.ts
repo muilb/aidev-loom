@@ -4,7 +4,7 @@
 import type {
   AgentRef, AgentStep, ApiFailure, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
-  TrustCommand, Workflow, WorkflowSource, WorkspacePin,
+  BudgetSettings, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
 import type { GuardHost, ShellInspector } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
@@ -60,6 +60,8 @@ export interface RuntimeSettings {
   maxConcurrent?(provider: string): number;
   /** `limits.maxPerProject` (02 §14.1); vắng = mặc định 2. */
   maxPerProject?(): number;
+  /** Mặc định chat + trần session (F12 R9, 02 §14.2); vắng = `DEFAULT_CHAT_BUDGET` / `APP_BUDGET_CAP`. */
+  budget?(): Pick<BudgetSettings, 'chat' | 'session'>;
   locale(): Locale;
 }
 

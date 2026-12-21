@@ -85,11 +85,13 @@ describe('service-settings — settings.update', () => {
     expect((await env.call('settings.get', {})).budget.chat).toEqual(chat);
     // Mặc định chat vượt trần session; trần session vượt trần cứng; trần cây nhỏ hơn trần một session.
     const over = [
-      { chat: { ...chat, turns: APP_BUDGET_CAP.turns + 1 } },
-      { session: { ...SESSION_BUDGET_HARD_CAP, tokens: SESSION_BUDGET_HARD_CAP.tokens + 1 } },
-      { tree: { tokens: 1000, turns: 10 } },
-    ];
-    for (const budget of over) expect((await env.callError('settings.update', { budget })).code).toBe('invalid_input');
+      [{ chat: { ...chat, turns: APP_BUDGET_CAP.turns + 1 } }, 'budget_over_cap', { 'budget.chat': 'budget_over_cap' }],
+      [{ session: { ...SESSION_BUDGET_HARD_CAP, tokens: SESSION_BUDGET_HARD_CAP.tokens + 1 } }, 'budget_over_cap', { 'budget.session': 'budget_over_cap' }],
+      [{ tree: { tokens: 1000, turns: 10 } }, 'tree_below_session', { 'budget.tree': 'tree_below_session' }],
+    ] as const;
+    for (const [budget, reason, fieldErrors] of over) {
+      expect(await env.callError('settings.update', { budget })).toMatchObject({ code: 'invalid_input', reason, fieldErrors });
+    }
     expect((await env.call('settings.get', {})).budget.chat).toEqual(chat);
     expect(env.events).toEqual([]);
     // Trần session nâng được tới trần cứng (02 §14.2).
