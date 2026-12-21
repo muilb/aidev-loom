@@ -62,6 +62,30 @@ describe('kernel/runner — guard script của session (T-06-23)', () => {
     expect(log.slice(3)).toEqual([`open ${s.id} no-data#1`, 'ask no-data#1 Read fake', `close ${s.id}`]);
   });
 
+  it('02 §7.1: hạn của hook = tổng timeout mọi guard + biên; không có guard → để provider dùng mặc định', async () => {
+    const seen: (number | undefined)[] = [];
+    const turn = (input: AgentRunInput) => (seen.push(input.toolGuardTimeoutSec), readTurn(input));
+    setup([guard('slow', { source: 'app', timeout: 10 }), guard('fast', { source: 'app', timeout: 1, match: { tools: ['Bash'] } })], { guardScripts: host().h });
+    ch.fake.push(turn);
+    const s = await ch.create('một', { projectId: PROJECT_ID });
+    await ch.settle();
+    for (const text of ['hai', 'ba']) {
+      await ch.submit(s.id, text);
+      await ch.settle();
+    }
+    ch.dispose();
+    setup([]);
+    ch.fake.push(turn);
+    const t = await ch.create('một', { projectId: PROJECT_ID });
+    await ch.settle();
+    for (const text of ['hai', 'ba']) {
+      await ch.submit(t.id, text);
+      await ch.settle();
+    }
+    // (10 + 2) + (1 + 2) + 15: mỗi guard kèm biên lõi chờ host, cộng biên của hook.
+    expect(seen).toEqual([30, undefined]);
+  });
+
   it('AC-06-16, INV-14: guard trả sai định dạng → tool bị chặn; guard allow → tool chạy, không có tool_blocked', async () => {
     setup([guard('g', { source: 'app' })], { guardScripts: host(() => 'không phải verdict').h });
     await ch.create('đọc', { projectId: PROJECT_ID });

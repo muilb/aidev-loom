@@ -308,6 +308,9 @@ describe('provider-claude — riêng', () => {
     // Lỗi trong guard → ném (SDK chặn vì onFailure: 'block'), không rơi về allow.
     const thrower = preToolUseHook({ ...harness.input({ toolGuard: () => Promise.reject(new Error('boom')) }), signal: ctx.abortController.signal }, ctx);
     expect(thrower.onFailure).toBe('block');
+    // Hạn của hook theo engine (tổng timeout guard + biên, 02 §7.1); vắng → 15 s.
+    expect(thrower.timeout).toBe(15);
+    expect(preToolUseHook({ ...harness.input({ toolGuardTimeoutSec: 40 }), signal: ctx.abortController.signal }, ctx).timeout).toBe(40);
     await expect(thrower.hooks[0]?.({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {}, tool_use_id: 't' } as never, 't', { signal: new AbortController().signal })).rejects.toThrow('boom');
   });
 

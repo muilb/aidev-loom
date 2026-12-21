@@ -10,6 +10,9 @@ export interface TurnGuardDeps {
   guards: SessionGuards | null;
 }
 
+/** Biên của hook ngoài tổng timeout guard script (02 §7.1): bước 1–3 và chuyển đổi, bằng mặc định của provider. */
+export const TOOL_GUARD_MARGIN_SEC = 15;
+
 /** Chỉ khi provider chặn được từng tool và profile có tool truy cập file. */
 export function turnGuard(d: TurnGuardDeps, provider: { id: string; readScope: string }, profile: ProviderToolProfile): ToolGuard | undefined {
   if (provider.readScope !== 'enforced') return undefined;

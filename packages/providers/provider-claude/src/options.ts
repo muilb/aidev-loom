@@ -22,6 +22,9 @@ export interface ClaudeOptionsContext {
   pathToClaudeCodeExecutable?: string;
 }
 
+/** Timeout mặc định của hook (giây) khi engine không truyền `toolGuardTimeoutSec` (không có guard script). */
+const HOOK_TIMEOUT_SEC = 15;
+
 /**
  * Hook PreToolUse (02 §7.3, ADR-002): kiểm profile, rồi `input.toolGuard` của engine nếu có. Fail-closed
  * (`onFailure: 'block'`). Không bao giờ trả `allow`: qua hết → `{}` để Claude Code áp tiếp rule deny.
@@ -44,7 +47,7 @@ export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext):
     }
     return {};
   };
-  return { hooks: [hook], timeout: 15, onFailure: 'block' };
+  return { hooks: [hook], timeout: input.toolGuardTimeoutSec ?? HOOK_TIMEOUT_SEC, onFailure: 'block' };
 }
 
 export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsContext): Options {
