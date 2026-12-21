@@ -129,6 +129,8 @@ function fakeShell() {
     canGoBack: false,
     canGoForward: false,
     navigate: noop,
+    target: null,
+    consumeTarget: noop,
     selectProject: noop,
     setExtra: noop,
     toggleSidebar: noop,

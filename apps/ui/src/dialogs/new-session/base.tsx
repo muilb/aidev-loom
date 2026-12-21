@@ -2,10 +2,10 @@
 // base local, nhãn "cấu hình khác bản nhóm", ràng buộc nhóm đang áp, cảnh báo không chặn. Chưa có query liệt kê branch
 // local → ô nhập tên; branch không có thì `workflow.preview` trả `not_found` và lỗi hiện tại ô (Q2-F02-1 phương án b).
 import type { ApiError, PreviewBase, Project, SessionBase, TeamRestrict, WorkflowPreview } from '@aidev/contracts';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDebounced } from '../../screens/sessions/tree/useSessionTree.ts';
 import { relativeAgo } from '../../shell/status/format.ts';
+import { useDraftState, type Draft } from './draft.ts';
 
 /** Chờ người dùng ngừng gõ tên branch trước khi hỏi Xem trước (ms). */
 export const BASE_DEBOUNCE_MS = 300;
@@ -27,8 +27,8 @@ interface BaseDraft {
  * Lựa chọn base theo từng project. `project` null (không có project, hoặc workflow không có worktree) → không có base.
  * `applied` = giá trị gửi engine (vắng = mặc định); `settling` = tên branch vừa gõ chưa tới Xem trước.
  */
-export function useBaseDraft(project: Project | null) {
-  const [byProject, setByProject] = useState<Record<string, BaseDraft>>({});
+export function useBaseDraft(project: Project | null, store: Draft) {
+  const [byProject, setByProject] = useDraftState<Record<string, BaseDraft>>(store, 'base', {});
   const id = project?.id ?? '';
   const draft = byProject[id] ?? { local: false };
   const text = draft.branch ?? project?.baseBranch ?? '';

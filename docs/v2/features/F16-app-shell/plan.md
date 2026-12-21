@@ -79,9 +79,10 @@ Không chạm `kernel`, package dịch vụ hay `steps`.
 // apps/ui/src/shell (khung)
 /** Project của màn: vắng phần riêng của màn = project đang chọn; đổi ở màn không gọi selectProject (R5). */
 function useScreenProject(): { projectId: string | null; setProjectId(id: string | null): void; followsSelected: boolean };
-/** Đích tạm khi mở màn (cuộn tới provider, thẻ approval…); đọc một lần, không lưu `ui.*`, không vào lịch sử R9. */
-function useScreenTarget(): ScreenTarget | null;
-type ScreenTarget = { kind: 'provider'; id: string } | { kind: 'approval'; sessionId: string; approvalId: string };
+/** Đích tạm khi mở màn (cuộn tới provider, thẻ approval…); phần tử có `kind` + `id` khớp chạy `run` một lần cho mỗi lần
+ *  điều hướng, kể cả khi gắn muộn; không lưu `ui.*`, không vào lịch sử R9. */
+function useScreenTarget(kind: ScreenTarget['kind'], id: string, run: () => void): void;
+type ScreenTarget = { kind: 'provider' | 'approval'; id: string }; // session của approval là `objectId` của navigate
 // ShellApi.navigate thêm tham số thứ ba `target?: ScreenTarget`.
 
 // apps/desktop/src/main/lifecycle.ts

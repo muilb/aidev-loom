@@ -73,6 +73,13 @@
     "override": "Đã override",
     "comment": "Nhận xét: {{comment}}"
   },
+  "decision": {
+    "pick": "Phương án",
+    "probability": "Jev: {{p}}",
+    "hint": "Số bên cạnh là xác suất Jev đưa ra, chỉ để tham khảo.",
+    "sent": "Đã gửi lựa chọn.",
+    "chosen": "Đã chọn: {{label}}"
+  },
   "input": {
     "submit": "Gửi",
     "pick": "— Chọn —",
