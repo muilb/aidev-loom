@@ -129,6 +129,35 @@ describe('T-16-25 — Dừng ở ranh giới bước rồi thoát (F16 R18)', ()
     expect(t.deps.quit).not.toHaveBeenCalled();
   });
 
+  it('T-16-25: push tới giữa lúc đang pause → chạy thêm một lượt, không bỏ sót session mới', async () => {
+    const t = setup({ A: 'running' });
+    let release = (): void => {};
+    t.deps.pause.mockImplementationOnce(() => new Promise<void>((r) => (release = r)));
+    const p = t.lc.requestQuit();
+    await settle();
+    t.state.set('N', 'queued');
+    t.push();
+    release();
+    await p;
+    expect(t.state.get('N')).toBe('paused');
+  });
+
+  it('T-16-25: tắt máy giữa lúc đang pause → không pause tiếp các session còn lại', async () => {
+    const t = setup({ A: 'running', B: 'running' });
+    t.deps.pause.mockImplementationOnce(async () => t.lc.onSessionEnd());
+    await t.lc.requestQuit();
+    expect(t.calls).toEqual(['quit']);
+    expect(t.deps.pause).toHaveBeenCalledOnce();
+  });
+
+  it('T-16-25: chỉ có queued mà không đọc được danh sách → không coi là đã xong', async () => {
+    const t = setup({ Q: 'queued' });
+    t.deps.activeSessions.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('engine bận'));
+    await t.lc.requestQuit();
+    expect(t.deps.quit).not.toHaveBeenCalled();
+    expect(t.deps.showWaiting).toHaveBeenCalledOnce();
+  });
+
   it('T-16-25: pause lỗi một session → vẫn pause các session khác, ghi log', async () => {
     const t = setup({ A: 'running', B: 'running' });
     t.deps.pause.mockRejectedValueOnce(new Error('hỏng'));

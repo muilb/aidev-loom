@@ -156,7 +156,7 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
     const choice = await deps.confirmQuit(active, titles);
     deps.log('lifecycle:confirm', { choice, ...active });
     if (choice === 'quit_now') return quitNow('quit_now');
-    if (choice === 'cancel' || isQuitting) return;
+    if (choice === 'cancel') return;
     waiting = createPauseFlow(deps, { slotsRunning: () => active.running, quitting: () => isQuitting, quit: quitNow });
     await waiting.start();
   }
