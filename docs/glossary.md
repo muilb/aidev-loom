@@ -166,6 +166,15 @@ Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; 
 | namespace (branch) | namespace | 名前空間 | `aidev/<user>/` (F10 R1) |
 | open trust screen | Mở màn tin cậy | 信頼の確認画面を開く | F12 R2b |
 
+Settings › Bảo mật Phase 2 (F12 R11, R15; T-12-37). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| read scope: worktree / unrestricted | Chỉ trong worktree / Không giới hạn | ワークツリー内のみ / 制限なし | `readScope` cấp app |
+| remove limit / keep limit | Bỏ giới hạn / Giữ giới hạn | 制限を解除 / 制限を維持 | hộp xác nhận `unrestricted` |
+| sensitive list | danh sách nhạy cảm | 機密リスト | 02 §7.3 bước 2, luôn chặn |
+| protected paths | đường dẫn bảo vệ | 保護パス | `protected_paths` (02 §8.1) |
+
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

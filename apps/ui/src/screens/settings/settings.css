@@ -224,3 +224,18 @@
 .st-table th:first-child {
   text-align: start;
 }
+
+/* Bảo mật (F12 R11, R15): danh sách chỉ xem, nút xác nhận hạ mức bảo vệ. */
+.st-patterns {
+  margin: 0;
+  padding-inline-start: 1.4em;
+  overflow-wrap: anywhere;
+}
+
+.st-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-3);
+}
