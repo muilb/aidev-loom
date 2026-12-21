@@ -1,7 +1,7 @@
 // Chuẩn bị câu hỏi gửi provider (F14 R6, E7, 02 §5b bước 3–4): thêm `other`, xáo phương án có seed, thứ tự chuẩn cho
 // câu hỏi cặp; hash câu hỏi không phụ thuộc thứ tự xáo để memo (R18) ổn định.
 import { randomInt } from 'node:crypto';
-import { OTHER_LABEL, type DecisionStatePart, type Question } from '@aidev/contracts';
+import { OTHER_LABEL, redactSecrets, type DecisionStatePart, type Question } from '@aidev/contracts';
 import { sha256Hex } from './state.ts';
 
 /** PRNG mulberry32: cùng seed → cùng dãy (seed ghi vào bản ghi quyết định, AC-14-14). */
@@ -32,6 +32,18 @@ export function canonicalJson(v: unknown): string {
   return JSON.stringify(v, (_k, x: unknown) =>
     x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x,
   );
+}
+
+/** Nhãn trả lời hợp lệ của câu hỏi (INV-15). */
+export const labelsOf = (q: Question): string[] =>
+  q.type === 'choice' ? Object.keys(q.criteria) : q.type === 'noul' ? ['yes', 'no'] : q.criteria.map((_, i) => String(i));
+
+/** Che secret trong phần chữ của câu hỏi (INV-12): câu hỏi cũng được gửi đi và lưu ở `question_json`. Nhãn giữ nguyên. */
+export function redactQuestion(q: Question): Question {
+  const clean = (v: unknown): unknown =>
+    typeof v === 'string' ? redactSecrets(v) : Array.isArray(v) ? v.map(clean)
+      : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v;
+  return clean(q) as Question;
 }
 
 export interface PrepareOptions {

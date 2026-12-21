@@ -1,5 +1,6 @@
 // Điều phối một câu hỏi (F14, 02 §5b, T-14-05): bản cài của cổng `DecisionGateway`, `engine-host` nối vào `KernelRuntime.decide`
-// (T-14-11). Thứ tự: project bật → ràng buộc nhóm → còn ngân sách → dựng state → memo → `reserve` → provider → `resolveDecision`.
+// (T-14-11). Thứ tự: project bật → ràng buộc nhóm → dựng state → memo → `reserve` → file state → provider → `resolveDecision`.
+// Hết ngân sách vẫn dùng lại được quyết định cũ: chỉ `reserve` chặn, sau khi tra memo trượt (Owner chốt 2026-12-21).
 // Mọi lỗi / không chắc / tắt / shadow đi theo `on_uncertain` (R7) hoặc hướng an toàn của điểm built-in (R15). Không ghi store:
 // bản ghi giao `DecisionLedger.stage` (INV-16). Kết quả chỉ là một nhãn đã khai báo hoặc nhãn dự phòng (INV-15).
 import {
@@ -8,8 +9,9 @@ import {
   type ProjectDecisionsSettings, ProviderQuestionSchema, type Question, redactSecrets, resolveDecision, type StepGatewayAt,
 } from '@aidev/contracts';
 import { type DecisionLedger, type DecisionProviderRegistry, newId } from '@aidev/kernel';
+import { type EscalatedDecision, humanRecorder } from './human.ts';
 import { builtinPoint, type BuiltinPointSpec } from './points.ts';
-import { canonicalPairParts, prepareQuestion, type PreparedQuestion } from './question.ts';
+import { canonicalPairParts, labelsOf, prepareQuestion, type PreparedQuestion, redactQuestion } from './question.ts';
 import { buildState, type BuiltState, sha256Hex } from './state.ts';
 
 type MaybePromise<T> = T | Promise<T>;
@@ -43,12 +45,17 @@ export interface DecisionPorts {
   settings(at: DecisionProjectAt): MaybePromise<DecisionSettings>;
   /** Ràng buộc nhóm `restrict.decisions: deny` (02 §12.1); chỉ hỏi khi project bật. */
   teamDenied(at: DecisionProjectAt): MaybePromise<boolean>;
-  /** Chỉ kiểm còn ngân sách, không trừ (02 §5b bước 1, T-14-07); chưa nối → còn. */
-  hasBudget?(sessionId: string, point: string): MaybePromise<boolean>;
   /** Quyết định cũ cùng khoá (R18, T-14-06): trả câu trả lời đã lưu, ngưỡng áp lại ở đây; chưa nối → luôn trượt. */
-  memo?(key: DecisionMemoKey): MaybePromise<{ answer: Answer; model: string } | null>;
+  memo?(key: DecisionMemoKey): MaybePromise<MemoHit | null>;
+  /** Bản ghi leo thang theo id (`recordHuman`); đọc trong transaction `input.submit` nên phải đồng bộ. */
+  escalated?(decisionId: string): EscalatedDecision | null;
   /** Ghi state đã che, trả đường dẫn cho bản ghi (T-14-06); chạy trước khi gửi: không lưu vết được thì không gửi. */
   saveState?(at: { sessionId: string; decisionId: string }, text: string): MaybePromise<string>;
+}
+
+export interface MemoHit {
+  answer: Answer;
+  model: string;
 }
 
 interface Asked {
@@ -58,6 +65,8 @@ interface Asked {
   key: string;
   decisionId: string;
   spec: BuiltinPointSpec | undefined;
+  /** Câu trả lời thật trong cùng step run: bản ghi mới nằm ở bộ đệm, bảng `decisions` chưa có (AC-14-23). */
+  answered: Map<string, MemoHit>;
 }
 
 /** Những gì đã biết về lần hỏi tới lúc dừng (thành công hay lỗi). */
@@ -69,9 +78,6 @@ interface Trace extends Pick<DecisionRecord, 'provider' | 'profile' | 'model' | 
 }
 
 type Verdict = { cause: EscalateCause } | { cause: null; label: string };
-
-const labelsOf = (q: Question): string[] =>
-  q.type === 'choice' ? Object.keys(q.criteria) : q.type === 'noul' ? ['yes', 'no'] : q.criteria.map((_, i) => String(i));
 
 /** INV-15: câu trả lời đúng loại, số hợp lệ, mọi nhãn thuộc tập đã hỏi; ngược lại là lỗi provider, không giữ câu trả lời. */
 function checkedAnswer(q: Question, raw: unknown): Answer {
@@ -108,22 +114,24 @@ async function evaluate(ports: DecisionPorts, at: StepGatewayAt, a: Asked, t: Tr
   if (s.project.mode !== 'on' || (await ports.teamDenied({ ...at, projectId }))) return { cause: 'disabled' };
   // R22; điểm chưa có ngưỡng cũng không bao giờ tự quyết.
   const shadow = s.project.shadow || (a.spec !== undefined && (a.spec.mode === 'shadow' || a.spec.threshold === null));
-  if (ports.hasBudget && !(await ports.hasBudget(sessionId, a.req.point))) return { cause: 'budget' };
   const provider = ports.providers.get(s.provider);
   if (!provider) throw new DecisionError('internal', `chưa đăng ký decision provider ${s.provider}`);
 
   const { question, questionHash } = a.q;
   const state = buildState(a.req.pair ? canonicalPairParts(a.req.state, a.req.pair) : a.req.state, s.maxStateChars);
   t.state = state;
-  const hit = await ports.memo?.({ sessionId, stepRunId, questionHash, stateHash: state.hash, model: s.model });
+  const memoKey = `${questionHash} ${state.hash} ${s.model}`;
+  const hit = ports.memo && (a.answered.get(memoKey) ?? (await ports.memo({ sessionId, stepRunId, questionHash, stateHash: state.hash, model: s.model })));
   let raw: unknown;
   if (hit) {
     Object.assign(t, { source: 'memo', provider: s.provider, profile: s.profile, model: hit.model });
     raw = hit.answer;
   } else {
+    if (signal.aborted) throw signal.reason;
+    // Trước khi ghi file: hết lượt thì không gửi gì, cũng không để lại file state.
+    if (ports.ledger.reserve?.(sessionId) === 'exhausted') return { cause: 'budget' };
     const statePath = (await ports.saveState?.({ sessionId, decisionId: a.decisionId }, state.text)) ?? null;
     if (signal.aborted) throw signal.reason;
-    if (ports.ledger.reserve?.(sessionId) === 'exhausted') return { cause: 'budget' };
     Object.assign(t, { source: 'jev', provider: s.provider, profile: s.profile, statePath });
     const started = ports.now();
     try {
@@ -137,14 +145,17 @@ async function evaluate(ports: DecisionPorts, at: StepGatewayAt, a: Asked, t: Tr
     }
   }
   t.answer = checkedAnswer(question, raw);
+  a.answered.set(memoKey, { answer: t.answer, model: t.model ?? s.model });
   if (shadow) return { cause: 'shadow' };
   const r = resolveDecision(t.answer, a.rule);
   return r.outcome === 'accept' ? { cause: null, label: r.label } : { cause: 'uncertain' };
 }
 
-async function ask(ports: DecisionPorts, at: StepGatewayAt, req: DecisionAsk, signal: AbortSignalLike): Promise<DecisionOutcome> {
+async function ask(
+  ports: DecisionPorts, at: StepGatewayAt, answered: Asked['answered'], req: DecisionAsk, signal: AbortSignalLike,
+): Promise<DecisionOutcome> {
   const spec = builtinPoint(req.point);
-  const q = prepareQuestion(req.question, { other: req.rule.labels?.includes(OTHER_LABEL) ?? true, pair: req.pair !== undefined });
+  const q = prepareQuestion(redactQuestion(req.question), { other: req.rule.labels?.includes(OTHER_LABEL) ?? true, pair: req.pair !== undefined });
   ProviderQuestionSchema.parse(q.question); // sai dạng = lỗi lập trình của nơi gọi, dừng trước khi gửi gì
   // Ngưỡng của điểm built-in là hằng số trong code (R5): nơi gọi không đổi được.
   const threshold = spec ? spec.threshold : (req.rule.threshold ?? DEFAULT_THRESHOLD);
@@ -156,7 +167,7 @@ async function ask(ports: DecisionPorts, at: StepGatewayAt, req: DecisionAsk, si
   };
   let v: Verdict;
   try {
-    v = await evaluate(ports, at, { req, q, rule, key, decisionId, spec }, t, signal);
+    v = await evaluate(ports, at, { req, q, rule, key, decisionId, spec, answered }, t, signal);
   } catch (e) {
     t.error = recordError(e);
     v = { cause: t.error.code === 'timeout' ? 'timeout' : 'error' };
@@ -191,14 +202,13 @@ async function ask(ports: DecisionPorts, at: StepGatewayAt, req: DecisionAsk, si
 }
 
 /**
- * Cổng quyết định của một step run. `pendingId` khi hỏi người = id bản ghi leo thang (`recordHuman` của T-14-06 đọc lại nó).
+ * Cổng quyết định của một step run. `pendingId` khi hỏi người = id bản ghi leo thang, `recordHuman` đọc lại nó.
  * Điểm built-in không có nhãn an toàn (`safeLabel: null`) mà không quyết được → `failed`: nơi gọi hiểu là "không có kết quả".
  */
 export function createDecisionGateway(ports: DecisionPorts, at: StepGatewayAt): DecisionGateway {
+  const answered: Asked['answered'] = new Map();
   return {
-    ask: (req, signal = new AbortController().signal) => ask(ports, at, req, signal),
-    recordHuman() {
-      throw new Error('service-decisions: recordHuman chưa cài (T-14-06)');
-    },
+    ask: (req, signal = new AbortController().signal) => ask(ports, at, answered, req, signal),
+    recordHuman: humanRecorder(ports, at).recordHuman,
   };
 }

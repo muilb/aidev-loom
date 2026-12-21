@@ -7,8 +7,9 @@ export { buildState, charsPerToken, estimateTokens, sha256Hex, CHARS_PER_TOKEN, 
 export { canonicalJson, canonicalPairParts, prepareQuestion, seededShuffle, type PrepareOptions, type PreparedQuestion } from './question.ts';
 export { BUILTIN_POINTS, SCOPE_DRIFT_BANDS, builtinPoint, type BuiltinPointSpec, type PointMode } from './points.ts';
 export {
-  createDecisionGateway, type DecisionMemoKey, type DecisionPorts, type DecisionProjectAt, type DecisionSettings,
+  createDecisionGateway, type DecisionMemoKey, type DecisionPorts, type DecisionProjectAt, type DecisionSettings, type MemoHit,
 } from './gateway.ts';
+export { type EscalatedDecision, humanRecorder, type HumanRecorderPorts } from './human.ts';
 
 /** Đăng ký handler của `service-decisions` lên router. Chưa có handler nào (khung rỗng, T-06-44). */
 export function registerDecisionsHandlers(_router: KernelRouter): void {

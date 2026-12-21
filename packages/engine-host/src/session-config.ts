@@ -6,6 +6,7 @@ import { type GuardTrust, type KernelServices, type SnapshotSlot, type SnapshotS
 import { type ConfigGitPort, type RuntimeTrust, createRuntimeTrust, guardCommand, sessionConfigSources, trustedChecksRunner } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
+import type { GuardTestSource } from './guard-test.ts';
 import { sessionGuardSource } from './guards.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
@@ -15,6 +16,8 @@ export interface SessionConfigWiring {
   trust: RuntimeTrust;
   /** So guard `.aidev/` với tập đã tin cậy của snapshot trước khi mở guard (INV-21, T-06-23). */
   guardTrust: GuardTrust;
+  /** "Thử guard" (`guard.test`, T-12-26): cùng nguồn guard với snapshot, so với tập đang tin cậy của project. */
+  guardTest: GuardTestSource;
   /** Gateway của step run, `checks` có kiểm tin cậy trước khi chạy (bọc `base`). */
   stepGateways(at: StepGatewayAt): StepGateways;
 }
@@ -37,14 +40,17 @@ export function sessionConfigWiring(
   const trust = createRuntimeTrust((hash) => readSnapshot(services.db, hash).trustedCommands);
   const snapshotOf = (sessionId: string): string =>
     services.db.prepare('SELECT workflow_snapshot AS h FROM sessions WHERE id = ?').get<{ h: string }>(sessionId)?.h ?? '';
+  const guardDeps = { git: config, project, appGuards: () => settings.get().security.guards };
+  const trustedNow = createRuntimeTrust((projectId) => store.getActive(projectId)?.meta.trustedCommands ?? null);
   return {
-    snapshotSources: {
-      team: src.team, trustedCommands: src.trustedCommands,
-      guards: (scope) => sessionGuardSource({ git: config, project, appGuards: () => settings.get().security.guards }, scope),
-    },
+    snapshotSources: { team: src.team, trustedCommands: src.trustedCommands, guards: (scope) => sessionGuardSource(guardDeps, scope) },
     snapshotSlots: [src.policySlot],
     trust,
     guardTrust: (r) => trust.untrusted(r.snapshotHash, r.projectId, r.guards.map(guardCommand)),
+    guardTest: {
+      guards: (projectId) => sessionGuardSource(guardDeps, { projectId }),
+      trust: (r) => trustedNow.untrusted(r.projectId, r.projectId, r.guards.map(guardCommand)),
+    },
     stepGateways(at) {
       const g = base(at);
       // Snapshot không đọc được → hash rỗng → tập đã tin cậy rỗng → không chạy lệnh nào (fail-closed).

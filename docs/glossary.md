@@ -163,6 +163,19 @@ Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; 
 | namespace (branch) | namespace | 名前空間 | `aidev/<user>/` (F10 R1) |
 | open trust screen | Mở màn tin cậy | 信頼の確認画面を開く | F12 R2b |
 
+Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| Large repo (tab) | Repo lớn | 大規模リポジトリ | tab `large-repo` |
+| sparse (checkout) | sparse | スパース | danh sách thư mục cone mode (コーンモード) |
+| shared cache | cache dùng chung | 共有キャッシュ | F08 R1b |
+| clean up worktrees | Dọn worktree | ワークツリーを整理 | gỡ worktree của session đã kết thúc quá N ngày |
+| clean up remote branches | Dọn branch trên remote | リモートブランチを整理 | chỉ `aidev/<user>/*` của dev |
+| remove (worktree) / delete (branch) | Gỡ / Xoá | 削除 | |
+| PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
+| not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
+
 ## 4. Thao tác
 
 | EN | VI | JA |

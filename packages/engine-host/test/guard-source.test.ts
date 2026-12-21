@@ -27,7 +27,7 @@ function source(local: unknown) {
     project: (id: string) => (id === 'p1' ? { path: '/r', remote: 'https://example.invalid/r.git', baseBranch: 'main', lastFetchAt: 1 } : undefined),
     appGuards: () => [{ ...full('on'), enabled: true }, { ...full('off'), enabled: false }],
   };
-  return (projectId: string | null) => sessionGuardSource(deps, { projectId, entry: {} as never, configAt: PINNED });
+  return (projectId: string | null) => sessionGuardSource(deps, { projectId, configAt: PINNED });
 }
 
 describe('engine-host — nguồn guard của snapshot (T-06-23)', () => {

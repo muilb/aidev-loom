@@ -51,6 +51,8 @@ export interface SessionGuards {
   /** Kiểm tin cậy rồi mở guard, một lần. Trả diff khi có lệnh chưa tin cậy: không guard nào chạy, lượt agent không được chạy. */
   prepare(): Promise<TrustDiff | null>;
   untrusted(): TrustDiff | null;
+  /** Hạn cho một lần `ask` khi mọi guard đều khớp (giây), gọi sau `prepare`; 0 = không có guard. */
+  timeoutSec(): number;
   ask(call: GuardCall): Promise<ToolGuardDecision>;
   close(): void;
 }
@@ -125,6 +127,7 @@ export function createSessionGuards(o: SessionGuardsOptions): SessionGuards {
         return null;
       })),
     untrusted: () => untrusted,
+    timeoutSec: () => guards.reduce((sum, g) => sum + g.timeout + GUARD_GRACE_MS / 1000, 0),
     async ask({ provider, tool, input, paths, readScope }) {
       if (closed) return block('session đã dừng');
       if (refused !== null) return block(refused);

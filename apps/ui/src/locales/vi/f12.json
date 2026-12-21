@@ -95,6 +95,53 @@
     "agent": {
       "intro": "Agent thực tế cho từng vai trò khi tạo session trong project này.",
       "overrideLater": "Ghi đè chuỗi agent theo project có ở phase sau."
+    },
+    "largeRepo": {
+      "sparse": "Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)",
+      "sparseHint": "Agent và check chỉ thấy các thư mục đã checkout. Áp dụng cho session mới.",
+      "worktreeConfigWarn": "Bật sparse làm git ghi extensions.worktreeConfig=true vào config chung của repo. Git rất cũ (< 2.20) hoặc một số thư viện git (libgit2, JGit bản cũ) có thể không mở được repo này nữa.",
+      "worktreeSize": "Dung lượng worktree của project",
+      "cacheSize": "Dung lượng cache dùng chung",
+      "lastCreated": "Worktree tạo gần nhất",
+      "notAvailable": "chưa có",
+      "days": "Session đã kết thúc quá (ngày)",
+      "daysInvalid": "Số ngày phải là số nguyên từ 1 đến {{max}}.",
+      "worktrees": "Dọn worktree",
+      "cleanWorktrees": "Dọn worktree…",
+      "noWorktrees": "Không có worktree nào của session đã kết thúc quá {{days}} ngày.",
+      "confirmWorktrees": "Gỡ {{n}} worktree?",
+      "ignoredWarn": "Toàn bộ thư mục worktree bị xoá, kể cả file bị .gitignore (build, cache). Worktree còn thay đổi chưa commit không bị gỡ. Branch đã push không bị xoá.",
+      "removeYes": "Gỡ worktree",
+      "removed": "đã gỡ",
+      "removeFailed": "gỡ lỗi: {{error}}",
+      "endedAt": "kết thúc {{at}}",
+      "truncated": "Còn mục khác ngoài danh sách này — chạy lại sau khi dọn.",
+      "result": "Kết quả dọn",
+      "branches": "Dọn branch trên remote",
+      "cleanBranches": "Dọn branch trên remote…",
+      "branchesHint": "Chỉ branch {{prefix}}* của bạn có PR đã merge / đóng, hoặc không có PR và session kết thúc quá {{days}} ngày.",
+      "noBranches": "Không có branch nào cần dọn.",
+      "pickBranches": "Chọn branch để xoá",
+      "tooManyBranches": "Chọn tối đa {{max}} branch mỗi lần xoá.",
+      "deletePicked": "Xoá {{n}} branch đã chọn…",
+      "confirmBranches": "Xoá {{n}} branch trên remote? Không hoàn tác được.",
+      "deleteYes": "Xoá trên remote",
+      "deleted": "{{branch}}: đã xoá",
+      "deleteFailed": "{{branch}}: không xoá — {{reason}}",
+      "pr": {
+        "open": "PR đang mở",
+        "merged": "PR đã merge",
+        "closed": "PR đã đóng",
+        "none": "không có PR",
+        "unknown": "không rõ PR"
+      },
+      "deleteError": {
+        "branch_moved": "branch đã có commit mới sau khi liệt kê",
+        "pr_open": "PR đang mở",
+        "pr_unknown": "không đọc được trạng thái PR",
+        "session_active": "session chưa kết thúc",
+        "too_recent": "session kết thúc chưa đủ số ngày"
+      }
     }
   },
   "agents": {

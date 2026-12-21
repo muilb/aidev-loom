@@ -103,7 +103,7 @@ interface TeamConstraintsPort { constraints(projectId: string): Promise<TeamCons
 interface RuntimeSettings { /* Phase 1 */ maxParallel(): number; locale(): Locale;
   budgetCaps(): { session: Budget; chat: Budget }; maxConcurrent(provider: string): number; }
 
-// lõi: "Thử guard" (R17), không cần session, không ghi event
+// engine-host (T-12-26, dùng chuỗi guard của lõi): "Thử guard" (R17), không cần session, không ghi event
 function dryRunToolGuard(req: { tool: string; input: unknown; projectId?: string }): Promise<{
   layers: { layer: 'profile' | 'sensitive' | 'read_scope' | `guard:${string}`; decision: 'allow' | 'deny' | 'skipped';
             reason?: string; ms: number }[];
@@ -166,7 +166,7 @@ tính lại ở đây:
 | Snapshot định nghĩa vai trò tuỳ chỉnh | T-12-47 | ~15 |
 | Hàng FIFO theo provider `maxConcurrent`, đếm `waiting` | T-12-24 | ~80 |
 | Budget workflow so với trần đang đặt | T-12-25 | ~15 |
-| `dryRunToolGuard` (dùng lại chuỗi guard, export) | T-12-26 | ~35 |
+| `dryRunToolGuard` (đặt ở `engine-host`, dùng hàm lõi đã export) | T-12-26 | 0 |
 
 Package dịch vụ (ước lượng; trần theo ADR-014, Owner duyệt 2026-12-15): F12 thêm khoảng 180 dòng vào `service-project`
 (T-12-14, T-12-23, `projects.health`; trần 1 600) và khoảng 420 dòng vào `service-config` (T-12-15, T-12-16, T-12-17, phần
