@@ -48,7 +48,7 @@ describe('Settings › Chung (T-12-07)', () => {
     expect(await screen.findByText('Đã lưu.')).toBeTruthy();
   });
 
-  it('NFR-09: danh mục điều hướng bằng bàn phím, nhớ danh mục; Jev hiện "có ở phase sau"', async () => {
+  it('NFR-09: danh mục điều hướng bằng bàn phím, nhớ danh mục', async () => {
     const env = await setup();
     await screen.findByRole('heading', { name: 'Chung' });
     const nav = screen.getByRole('region', { name: 'Danh mục cài đặt' });
@@ -56,7 +56,6 @@ describe('Settings › Chung (T-12-07)', () => {
     screen.getByRole('button', { name: 'Jev' }).focus();
     await env.user.keyboard('{Enter}');
     expect(await screen.findByRole('heading', { name: 'Jev' })).toBeTruthy();
-    expect(screen.getByText('Tính năng này có ở phase sau.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Jev' }).getAttribute('aria-current')).toBe('page');
     await waitFor(() => expect(env.settings.current().ui.settings.category).toBe('jev'));
   });

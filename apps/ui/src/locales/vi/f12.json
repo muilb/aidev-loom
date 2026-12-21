@@ -659,6 +659,102 @@
       }
     }
   },
+  "jev": {
+    "intro": "Jev trả lời các câu hỏi quyết định nhỏ của workflow. Trang này chỉ đặt cách kết nối; Jev bật hay tắt là theo từng project, mặc định tắt.",
+    "connection": {
+      "title": "Kết nối",
+      "checking": "Đang kiểm tra khoá…",
+      "recheck": "Kiểm tra lại",
+      "free": "Kiểm tra khoá không tốn token.",
+      "loadError": "Không đọc được trạng thái Jev (mã {{code}})."
+    },
+    "key": {
+      "env": "Đọc khoá từ biến môi trường:",
+      "ok": {
+        "title": "Khoá dùng được"
+      },
+      "missing": {
+        "title": "Chưa có khoá",
+        "help": "Trong Windows, mở phần sửa biến môi trường, tạo biến {{name}} với giá trị là khoá Jev, rồi thoát hẳn aidev (kể cả ở khay hệ thống) và mở lại. App không lưu và không hiện khoá."
+      },
+      "invalid": {
+        "title": "Khoá sai",
+        "help": "Máy chủ Jev từ chối khoá trong biến {{name}}. Kiểm tra khoá có đúng với profile đang chọn không, sửa biến, rồi thoát hẳn aidev (kể cả ở khay hệ thống) và mở lại."
+      },
+      "unreachable": {
+        "title": "Không kết nối được",
+        "help": "Chưa kiểm tra được khoá trong biến {{name}}. Kiểm tra mạng, proxy hoặc tường lửa rồi bấm Kiểm tra lại. Máy chủ Jev cũng có thể đang lỗi."
+      }
+    },
+    "probe": {
+      "action": "Gửi câu hỏi thử",
+      "hint": "Gửi một câu hỏi ngắn có sẵn, không chứa dữ liệu của project, để kiểm tra cả đường gọi Jev. Request thật, tốn lượt gọi và token.",
+      "title": "Gửi một câu hỏi thật tới Jev?",
+      "cost": "Tốn ít nhất một lượt gọi (có thể tự thử lại khi máy chủ bận) và một ít token của tài khoản Jev. Lần thử không tính vào trần của session và không có trong bảng lượng dùng.",
+      "confirm": "Gửi",
+      "running": "Đang chờ Jev trả lời…",
+      "ok": "Jev trả lời được: {{model}}, {{ms}} ms, {{tokens}} token vào.",
+      "failed": "Không gửi được (mã {{code}}).",
+      "requestId": "Request id: {{id}}.",
+      "disabled": {
+        "unsaved": "Lưu hoặc hoàn lại thay đổi trước khi thử: lần thử dùng cài đặt đang lưu.",
+        "noKey": "Cần có khoá trước khi thử."
+      },
+      "error": {
+        "auth": "Khoá thiếu hoặc bị từ chối.",
+        "invalid": "Jev từ chối yêu cầu. Kiểm tra model và profile.",
+        "too_large": "Yêu cầu quá lớn.",
+        "rate_limited": "Jev đang giới hạn tốc độ. Thử lại sau.",
+        "overloaded": "Máy chủ Jev đang quá tải. Thử lại sau.",
+        "timeout": "Jev không trả lời trong thời gian chờ.",
+        "transient": "Lỗi mạng hoặc lỗi tạm thời của máy chủ Jev.",
+        "internal": "Lỗi trong aidev khi gọi Jev."
+      }
+    },
+    "usage": {
+      "title": "Lượng dùng Jev",
+      "period": "Kỳ",
+      "usageDay": "Hôm nay",
+      "usageMonth": "Tháng này",
+      "calls": "Lần gọi",
+      "input": "Token vào",
+      "hint": "Tính theo giờ của máy này. Gồm cả lần gọi lỗi."
+    },
+    "config": {
+      "title": "Cài đặt"
+    },
+    "profile": {
+      "label": "Profile endpoint",
+      "typesafe": "TypeSafe trực tiếp",
+      "aimlapi": "AIML API",
+      "unverified": "AIML API chưa được kiểm với API thật.",
+      "changes": "Sau khi lưu, dữ liệu gửi Jev của mọi project đang bật Jev sẽ đi tới {{profile}}."
+    },
+    "keyEnv": {
+      "label": "Tên biến môi trường chứa khoá",
+      "hint": "Chỉ nhập tên biến, không dán khoá vào đây.",
+      "replaced": "Đây là tên mặc định của TypeSafe. Với AIML API, app đọc biến riêng của AIML API; tên đang dùng hiện ở phần Kết nối sau khi lưu.",
+      "error": {
+        "format": "Tên biến chỉ gồm chữ không dấu, số và dấu _, không bắt đầu bằng số.",
+        "pasted": "Nội dung vừa dán không phải tên biến nên không được đưa vào ô. Không dán khoá vào đây.",
+        "decision_key_env_is_value": "Đây là giá trị khoá, không phải tên biến. App không lưu và đã bỏ nội dung khỏi ô.",
+        "decision_key_env_reserved": "Không dùng được tên biến vừa nhập: biến đó có sẵn trong môi trường của agent hoặc dành riêng cho app. Đặt khoá vào một biến khác."
+      }
+    },
+    "model": {
+      "label": "Model ghim",
+      "hint": "Bản mặc định: {{model}}. App chưa lấy được danh sách model nên cần nhập tay.",
+      "error": "Nhập tên bản model đầy đủ, ví dụ {{model}}. Alias như jev-latest không dùng được ở đây."
+    },
+    "timeout": {
+      "label": "Thời gian chờ (giây)",
+      "hint": "Từ {{min}} đến {{max}}, gồm cả các lần tự thử lại. Áp dụng từ lần gọi kế tiếp."
+    },
+    "calls": {
+      "label": "Số lần gọi tối đa mỗi session",
+      "hint": "Từ {{min}} đến {{max}}. Áp dụng cho session tạo sau."
+    }
+  },
   "limits": {
     "save": "Lưu",
     "parallel": {

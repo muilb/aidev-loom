@@ -17,6 +17,7 @@ export { workspacePrecheckPort } from './workspace-precheck.ts';
 export { cleanupPort, type CleanupDeps } from './cleanup.ts';
 export { addDecisionKeyEnv, decisionsSettingsReader, jevKeyEnv } from './decisions-settings.ts';
 export { createDecisions, type DecisionsDeps, type DecisionsWiring, fakeDecisionProvider } from './decisions.ts';
+export { createDecisionEval, type DecisionEval, EvalInputError, type EvalReport, type PreparedEval } from './decide-eval.ts';
 export { decisionStore, type DecisionStore, sweepDecisionStates } from './decision-store.ts';
 export { sessionGitPort, type SessionGitDeps } from './session-git.ts';
 export { sessionWorktreePort, type WorktreePortDeps } from './worktrees.ts';

@@ -175,6 +175,16 @@ Settings › Bảo mật Phase 2 (F12 R11, R15; T-12-37). **JA: Cần Owner duy�
 | sensitive list | danh sách nhạy cảm | 機密リスト | 02 §7.3 bước 2, luôn chặn |
 | protected paths | đường dẫn bảo vệ | 保護パス | `protected_paths` (02 §8.1) |
 
+Settings › Jev (F12 R18; T-12-39). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| endpoint profile | Profile endpoint | エンドポイントのプロファイル | `typesafe` / `aimlapi` |
+| key: ok / missing / invalid / unreachable | Khoá dùng được / Chưa có khoá / Khoá sai / Không kết nối được | キーは有効です / キーがありません / キーが正しくありません / 接続できません | `decisions.status.key` |
+| pinned model | Model ghim | 固定するモデル | tên bản đầy đủ, không phải alias |
+| environment variable | biến môi trường | 環境変数 | nơi giữ khoá Jev |
+| test question | Gửi câu hỏi thử | テスト質問を送信 | `decision.test`, request thật |
+
 Settings › Bảo mật › Guard (F12 R17; T-12-38). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

@@ -76,5 +76,36 @@
       "cancel": "キャンセル",
       "confirm": "新しいキーを作成"
     }
+  },
+  "needsYou": {
+    "list": "対応待ちの項目（古い順）",
+    "kind": {
+      "plan": "プランの承認",
+      "changes": "変更の承認",
+      "policy_override": "ポリシーのオーバーライド",
+      "input": "質問への回答",
+      "decision": "選択肢の決定",
+      "memory_proposal": "メモリーの提案"
+    },
+    "session": "セッション:",
+    "project": "プロジェクト:",
+    "projectState": {
+      "none": "プロジェクトなし",
+      "removed": "削除済みのプロジェクト",
+      "unknown": "—"
+    },
+    "waited": "{{duration}}待機中",
+    "waitedShort": "待機 1 分未満",
+    "deadline": "期限 {{at}}（残り {{duration}}）",
+    "deadlineSoon": "期限 {{at}}（残り 1 分未満）",
+    "overdue": "期限切れ（{{at}}）",
+    "count": "承認または回答が必要な項目: {{count}} 件",
+    "countOf": "承認または回答が必要な項目 {{total}} 件のうち、古い {{shown}} 件を表示中",
+    "countFirst": "古い {{shown}} 件を表示中（ほかにもあります）",
+    "countHint": "「要対応」アイコンの数字と同じく、項目ごとに数えています。セッションツリーとその絞り込み「要対応」は待機中のセッション単位のため、数が異なることがあります。",
+    "empty": "対応待ちの項目はありません。",
+    "more": "さらに読み込む",
+    "loadFailed": "対応待ちの一覧を読み込めませんでした（{{code}}）。",
+    "retry": "再試行"
   }
 }
