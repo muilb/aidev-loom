@@ -85,6 +85,10 @@ describe('Màn Sessions trong cửa sổ phụ (F16 R12, T-16-11 phần UI)', ()
       await user.keyboard('{Shift>}{F10}{/Shift}');
       await user.click(await screen.findByRole('menuitem', { name: 'Mở trong cửa sổ mới' }));
       expect(opened).toEqual([RUN.id]);
+      // F03 R1d: nút cùng việc ở góc header của session đang mở.
+      await user.click(tree().getByRole('treeitem', { name: /Sửa lỗi đăng nhập/ }));
+      await user.click(await screen.findByRole('button', { name: 'Mở trong cửa sổ mới' }));
+      expect(opened).toEqual([RUN.id, FAIL1.id]);
     } finally {
       delete g.aidev;
     }

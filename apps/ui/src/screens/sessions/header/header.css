@@ -78,3 +78,63 @@
   margin: 0;
   color: var(--danger);
 }
+
+/* Yêu cầu một dòng (R1): cắt bằng … khi thu, cuộn trong khung khi bung. */
+.sh-request-toggle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sh-request-toggle > .sh-meta {
+  flex: none;
+}
+
+.sh-request-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sh-request-full {
+  max-height: 30vh;
+  overflow: auto;
+  padding-inline-start: var(--space-4);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sh-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sh-meter-track {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.sh-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.sh-meter-text {
+  font-variant-numeric: tabular-nums;
+}

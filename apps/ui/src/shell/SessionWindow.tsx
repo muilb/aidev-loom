@@ -4,6 +4,7 @@
 import { Tooltip } from 'radix-ui';
 import { useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NewSessionDialogProvider } from '../dialogs/new-session/index.ts';
 import { ShellContext, type ShellApi } from './context.tsx';
 import { useLayoutMode } from './layout-mode.ts';
 import { initialShellState, shellReducer } from './layout-state.ts';
@@ -46,16 +47,28 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
 
   return (
     <ShellContext.Provider value={api}>
-      <Tooltip.Provider delayDuration={400}>
-        <div ref={rootRef} className="shell" data-window="session" data-layout={layout} data-sidebar="hidden">
-          <main className="shell-main" data-region="main" tabIndex={-1}>
-            <ScreenHost screen="sessions" active sidebarTarget={null} />
-          </main>
-          <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
-            <StatusBar />
-          </footer>
-        </div>
-      </Tooltip.Provider>
+      {/* "Chạy lại" (F03 R1) và "Chạy workflow…" (F04 R7) mở hộp thoại Session mới ngay ở đây; session vừa tạo mở ở cửa
+          sổ chính (cửa sổ này chỉ của một session, R12). Ctrl+N vẫn chỉ có ở cửa sổ chính. */}
+      <NewSessionDialogProvider
+        onCreated={(s) => {
+          const bridge = windowNavBridge();
+          if (bridge) bridge.focusMain(navigateTarget('sessions', s.id));
+          else api.navigate('sessions', s.id);
+        }}
+        onOpenSecurity={() => api.navigate('settings', 'security')}
+        onOpenTrust={(projectId) => api.navigate('projects', projectId)}
+      >
+        <Tooltip.Provider delayDuration={400}>
+          <div ref={rootRef} className="shell" data-window="session" data-layout={layout} data-sidebar="hidden">
+            <main className="shell-main" data-region="main" tabIndex={-1}>
+              <ScreenHost screen="sessions" active sidebarTarget={null} />
+            </main>
+            <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
+              <StatusBar />
+            </footer>
+          </div>
+        </Tooltip.Provider>
+      </NewSessionDialogProvider>
     </ShellContext.Provider>
   );
 }
