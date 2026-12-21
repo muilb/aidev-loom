@@ -6,6 +6,7 @@ import { type GuardTrust, type KernelServices, type SnapshotSlot, type SnapshotS
 import { type ConfigGitPort, type RuntimeTrust, createRuntimeTrust, guardCommand, sessionConfigSources, trustedChecksRunner } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
+import { sessionGuardSource } from './guards.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
 export interface SessionConfigWiring {
@@ -26,23 +27,21 @@ export function sessionConfigWiring(
 ): SessionConfigWiring {
   const store = createProjectStore(services.db);
   const settings = createSettingsStore(services);
-  const src = sessionConfigSources({
-    git: config,
-    appVersion,
-    project(id) {
-      const row = store.getActive(id);
-      if (!row) return undefined;
-      const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
-      return { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase };
-    },
-    trustedCommands: (id) => store.getActive(id)?.meta.trustedCommands ?? null,
-    appGuards: () => settings.get().security.guards,
-  });
+  const project = (id: string) => {
+    const row = store.getActive(id);
+    if (!row) return undefined;
+    const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
+    return { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase };
+  };
+  const src = sessionConfigSources({ git: config, appVersion, project, trustedCommands: (id) => store.getActive(id)?.meta.trustedCommands ?? null });
   const trust = createRuntimeTrust((hash) => readSnapshot(services.db, hash).trustedCommands);
   const snapshotOf = (sessionId: string): string =>
     services.db.prepare('SELECT workflow_snapshot AS h FROM sessions WHERE id = ?').get<{ h: string }>(sessionId)?.h ?? '';
   return {
-    snapshotSources: { team: src.team, trustedCommands: src.trustedCommands, guards: src.guards },
+    snapshotSources: {
+      team: src.team, trustedCommands: src.trustedCommands,
+      guards: (scope) => sessionGuardSource({ git: config, project, appGuards: () => settings.get().security.guards }, scope),
+    },
     snapshotSlots: [src.policySlot],
     trust,
     guardTrust: (r) => trust.untrusted(r.snapshotHash, r.projectId, r.guards.map(guardCommand)),

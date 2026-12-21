@@ -17,7 +17,7 @@ export { retrust, trustInfoDiff } from './retrust.ts';
 export { UntrustedCommandError, checkCommands, createRuntimeTrust, guardCommand, trustedChecksRunner } from './runtime-trust.ts';
 export type { RuntimeTrust, TrustedOf } from './runtime-trust.ts';
 // Phần snapshot của session do service-config cung cấp (T-08-12): ràng buộc nhóm, policy đã hợp, tập lệnh đã tin cậy.
-export { enabledAppGuards, sessionConfigSources } from './session-snapshot.ts';
+export { sessionConfigSources } from './session-snapshot.ts';
 export type { SessionConfigDeps, SessionConfigSources } from './session-snapshot.ts';
 export type { RetrustResult, TrustRecord } from './retrust.ts';
 // Ràng buộc nhóm `.aidev/project.yaml` (F12 R2c; T-12-16).

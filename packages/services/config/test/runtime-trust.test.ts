@@ -103,7 +103,7 @@ describe('service-config — phần snapshot của session (02 §3.10, INV-04; T
       },
     },
   });
-  const src = sessionConfigSources({ git, project: (id) => (id === 'p1' ? project : undefined), trustedCommands: (id) => (id === 'p1' ? trusted : null), appGuards: () => [] });
+  const src = sessionConfigSources({ git, project: (id) => (id === 'p1' ? project : undefined), trustedCommands: (id) => (id === 'p1' ? trusted : null) });
 
   it('INV-04, AC-12-26: ràng buộc nhóm đã áp + teamConfigSha, policy đã hợp, tập lệnh đã tin cậy', async () => {
     expect(await src.team.constraints('p1')).toEqual({
@@ -117,7 +117,7 @@ describe('service-config — phần snapshot của session (02 §3.10, INV-04; T
 
   it('02 §3.9b: file ràng buộc major lạ / sai schema → ném ApiFailure (không tạo session), project không có → not_found', async () => {
     const bad = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/project.yaml': { schema: 'aidev/project@9' }, '.aidev/policy.yaml': { schema: 'aidev/policy@1', x: 1 } } } });
-    const s = sessionConfigSources({ git: bad, project: () => project, trustedCommands: () => [], appGuards: () => [] });
+    const s = sessionConfigSources({ git: bad, project: () => project, trustedCommands: () => [] });
     const e1 = await s.team.constraints('p1').catch((e: unknown) => e);
     expect(e1).toBeInstanceOf(ApiFailure);
     expect((e1 as ApiFailure).error).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });

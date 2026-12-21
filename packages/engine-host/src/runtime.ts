@@ -12,7 +12,7 @@ import {
   type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
-import { enabledAppGuards } from '@aidev/service-config';
+import { enabledAppGuards } from './guards.ts';
 import { loadProjectLayer, type ProjectAgentConfig, resolveRole } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
