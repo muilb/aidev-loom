@@ -1,5 +1,5 @@
 // Màn một session (F03 Phase 1: R1 header, R4 tab Hội thoại, R9 đổi session, R10 chat dùng chung khung;
-// Phase 2: R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file; R6 tab Kiểm tra lọc theo bước;
+// Phase 2: R3 thẻ "Cần bạn" ghim trên tab; R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file; R6 tab Kiểm tra lọc theo bước;
 // R7 tab Sự kiện).
 // R9 / AC-03-04 — đổi qua session khác chỉ đổi thứ đang xem:
 // - `key={sessionId}` dựng lại toàn bộ cây con → state cục bộ của A (ô sửa tiêu đề, hộp thoại Huỷ, ô nhập chat) bị bỏ ngay;
@@ -16,6 +16,8 @@ import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ChangesTab } from '../changes/ChangesTab.tsx';
 import { ChecksTab } from '../checks/ChecksTab.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
+import { NeedYou } from '../need-you/NeedYou.tsx';
+import type { CardTarget } from '../../../components/approval/blocks.tsx';
 import { diffFileCount } from '../changes/model.ts';
 import { useSessionDiff } from '../changes/useSessionDiff.ts';
 import { EventsTab } from '../events/EventsTab.tsx';
@@ -55,19 +57,34 @@ function useTabs(session: SessionDetail, filter: StepFilter | null) {
   return { tabs, diff, checks };
 }
 
-type OpenWindow = { onOpenInNewWindow?: ((sessionId: Id) => void) | undefined };
+type SessionLinks = {
+  onOpenInNewWindow?: ((sessionId: Id) => void) | undefined;
+  /** Mở session khác từ màn này (session con, R3). */
+  onOpenSession?: ((sessionId: Id) => void) | undefined;
+};
 
-function WorkflowSessionView({ session, onOpenInNewWindow }: { session: SessionDetail } & OpenWindow) {
+const CARD_TAB: Record<CardTarget['kind'], TabKey> = { plan: 'conversation', diff: 'changes', checks: 'checks' };
+
+function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { session: SessionDetail } & SessionLinks) {
   const { t } = useTranslation('f03');
   const [filter, setFilter] = useState<StepFilter | null>(null);
   const [tab, setTab] = useState<TabKey>('conversation');
+  // File mở từ thẻ (dòng vi phạm policy, F08 R10); object mới cho mỗi lần bấm. Tự đổi tab thì bỏ.
+  const [openFile, setOpenFile] = useState<{ path: string } | null>(null);
   const { tabs, diff, checks } = useTabs(session, filter);
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   const events = useSessionEvents(session.id, active === 'events');
+  const openFromCard = (target: CardTarget) => {
+    // Bỏ lọc theo bước: phần thẻ nhắc tới có thể thuộc bước khác.
+    setFilter(null);
+    setTab(CARD_TAB[target.kind]);
+    setOpenFile(target.kind === 'diff' && target.file !== undefined ? { path: target.file } : null);
+  };
   return (
     <div className="sv">
       <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} />
       <StepStrip sessionId={session.id} waiting={session} selected={filter} onSelect={setFilter} />
+      <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} />
       {filter !== null && FILTERED_TABS.has(active) && (
         <p className="sv-filter" role="status">
           {t('steps.filtered', { step: filter.stepId })}
@@ -77,9 +94,9 @@ function WorkflowSessionView({ session, onOpenInNewWindow }: { session: SessionD
         </p>
       )}
       <div className="sv-body">
-        <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={setTab}>
+        <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={(key) => (setOpenFile(null), setTab(key))}>
           {active === 'changes' ? (
-            <ChangesTab sessionId={session.id} diff={diff} />
+            <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
           ) : active === 'checks' ? (
             <ChecksTab q={checks} filtered={filter !== null} />
           ) : active === 'events' ? (
@@ -93,16 +110,16 @@ function WorkflowSessionView({ session, onOpenInNewWindow }: { session: SessionD
   );
 }
 
-function SessionPane({ sessionId, onOpenInNewWindow }: { sessionId: Id } & OpenWindow) {
+function SessionPane({ sessionId, ...links }: { sessionId: Id } & SessionLinks) {
   const { t } = useTranslation('f03');
   const q = useSessionDetail(sessionId);
   const s = q.data;
-  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView session={s} /> : <WorkflowSessionView session={s} onOpenInNewWindow={onOpenInNewWindow} />;
+  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView session={s} /> : <WorkflowSessionView session={s} {...links} />;
   if (q.error) return <p role="alert">{t('view.loadFailed', { code: toApiError(q.error).code })}</p>;
   return <p role="status">{t('common:status.loading')}</p>;
 }
 
 /** Khung chính khi chọn một session (cây F01 / danh sách Chats). */
-export function SessionView({ sessionId, onOpenInNewWindow }: { sessionId: Id } & OpenWindow) {
-  return <SessionPane key={sessionId} sessionId={sessionId} onOpenInNewWindow={onOpenInNewWindow} />;
+export function SessionView(props: { sessionId: Id } & SessionLinks) {
+  return <SessionPane key={props.sessionId} {...props} />;
 }

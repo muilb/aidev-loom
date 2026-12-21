@@ -198,5 +198,18 @@
       "system": "システム",
       "check": "チェック"
     }
+  },
+  "needYou": {
+    "loadFailed": "対応待ちの項目を読み込めませんでした（{{code}}）。",
+    "retry": "再試行",
+    "none": "このセッションの対応待ちの項目が見つかりません。",
+    "unsupported": "「{{title}}」：この種類の承認は、このバージョンではまだ対応していません。",
+    "closed": {
+      "decided": "「{{title}}」は回答済みです。",
+      "expired": "「{{title}}」は期限切れです。",
+      "cancelled": "「{{title}}」はキャンセルされました。"
+    },
+    "children": "子セッション待ち",
+    "noChildren": "子セッションはまだありません。"
   }
 }
