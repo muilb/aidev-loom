@@ -8,6 +8,7 @@ import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import type { GuardTestSource } from './guard-test.ts';
 import { sessionGuardSource } from './guards.ts';
+import { type PluginSlotDeps, pluginSnapshotSlot } from './plugin-snapshot.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
 export interface SessionConfigWiring {
@@ -27,6 +28,8 @@ export function sessionConfigWiring(
   config: ConfigGitPort,
   appVersion: string | undefined,
   base: (at: StepGatewayAt) => StepGateways = unsupportedStepGateways,
+  /** Khe `plugin` (T-06-26); vắng → snapshot không có plugin. */
+  plugins?: Omit<PluginSlotDeps, 'project'>,
 ): SessionConfigWiring {
   const store = createProjectStore(services.db);
   const settings = createSettingsStore(services);
@@ -44,7 +47,7 @@ export function sessionConfigWiring(
   const trustedNow = createRuntimeTrust((projectId) => store.getActive(projectId)?.meta.trustedCommands ?? null);
   return {
     snapshotSources: { team: src.team, trustedCommands: src.trustedCommands, guards: (scope) => sessionGuardSource(guardDeps, scope) },
-    snapshotSlots: [src.policySlot],
+    snapshotSlots: [src.policySlot, ...(plugins ? [pluginSnapshotSlot({ ...plugins, project })] : [])],
     trust,
     guardTrust: (r) => trust.untrusted(r.snapshotHash, r.projectId, r.guards.map(guardCommand)),
     guardTest: {

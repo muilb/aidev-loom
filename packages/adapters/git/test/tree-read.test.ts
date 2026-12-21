@@ -1,0 +1,77 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createGitClient, readTreeFiles, type TreeFiles } from '../src/index.ts';
+import { initRepo, makeKit, tmp, write } from './helpers.ts';
+
+const LIMITS = { maxFiles: 100, maxBytes: 1024 * 1024 };
+const DIRS = ['.claude/commands', '.claude/skills', 'CLAUDE.md'];
+const files = (t: TreeFiles) => ('files' in t ? t.files : []);
+const raw = (repo: string, args: string[], input?: string) =>
+  execFileSync('git', args, { cwd: repo, ...(input === undefined ? {} : { input }), stdio: ['pipe', 'pipe', 'pipe'] }).toString().trim();
+
+describe('adapters/git — readTreeFiles (T-06-26, F06 R2b)', () => {
+  it('đọc đúng từng byte ở commit chỉ định, kể cả file nhị phân và rỗng; không đọc working tree, không áp thuộc tính git', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const bin = Buffer.from(Array.from({ length: 1024 }, (_, i) => (i * 7) % 256));
+    fs.mkdirSync(path.join(repo, '.claude/skills/ảnh'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.claude/skills/ảnh/logo.bin'), bin);
+    const sha = await initRepo(git, repo, {
+      '.claude/commands/a.md': 'dòng 1\ndòng 2', '.claude/commands/rong.md': '', 'CLAUDE.md': '# $Id$\n', '.claude/settings.json': '{}', 'src/x.ts': 'x',
+      '.gitattributes': '*.md ident eol=crlf\n.claude/skills/** export-ignore\n',
+    });
+    write(repo, { '.claude/commands/a.md': 'đã sửa', '.claude/commands/moi.md': 'mới' });
+    const got = files(await readTreeFiles(git, repo, sha, DIRS, LIMITS)).map((f) => [f.path, Buffer.from(f.data).toString('hex')]);
+    const hex = (b: string | Buffer) => Buffer.from(b as string).toString('hex');
+    expect(got).toEqual([
+      ['.claude/commands/a.md', hex('dòng 1\ndòng 2')], ['.claude/commands/rong.md', ''], ['.claude/skills/ảnh/logo.bin', hex(bin)], ['CLAUDE.md', hex('# $Id$\n')],
+    ]);
+    expect(await readTreeFiles(git, repo, sha, ['khong-co'], LIMITS)).toEqual({ files: [], skipped: [] });
+    await expect(readTreeFiles(git, repo, 'HEAD', DIRS, LIMITS)).rejects.toMatchObject({ code: 'workspace_error' });
+  }, 60_000);
+
+  it('symlink và submodule không được theo, chỉ báo trong skipped; `.claude/skills` là symlink cũng vậy', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const base = await initRepo(git, repo, { '.claude/commands/a.md': 'a', 'bi-mat.txt': 'bí mật' });
+    const link = raw(repo, ['hash-object', '-w', '--stdin'], '../../bi-mat.txt');
+    raw(repo, ['update-index', '--add', '--cacheinfo', `120000,${link},.claude/commands/link.md`]);
+    raw(repo, ['update-index', '--add', '--cacheinfo', `120000,${link},.claude/skills`]);
+    raw(repo, ['update-index', '--add', '--cacheinfo', `160000,${base},.claude/commands/sub`]);
+    await git.run(repo, ['commit', '-q', '-m', 'link']);
+    const t = await readTreeFiles(git, repo, raw(repo, ['rev-parse', 'HEAD']), DIRS, LIMITS);
+    expect(files(t).map((f) => f.path)).toEqual(['.claude/commands/a.md']);
+    expect('skipped' in t && t.skipped).toEqual([
+      { path: '.claude/commands/link.md', kind: 'symlink' }, { path: '.claude/commands/sub', kind: 'submodule' }, { path: '.claude/skills', kind: 'symlink' },
+    ]);
+  }, 60_000);
+
+  it('vượt trần số file hoặc tổng byte → tooLarge kèm số đo, không trả một phần; đúng bằng trần → đọc được', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const sha = await initRepo(git, repo, { '.claude/commands/a.md': 'aaaa', '.claude/commands/b.md': 'bb' });
+    const read = (maxFiles: number, maxBytes: number) => readTreeFiles(git, repo, sha, DIRS, { maxFiles, maxBytes });
+    expect(files(await read(2, 6))).toHaveLength(2);
+    expect(await read(1, 6)).toEqual({ tooLarge: { files: 2, bytes: 6 } });
+    expect(await read(2, 5)).toEqual({ tooLarge: { files: 2, bytes: 6 } });
+  }, 60_000);
+
+  it('byte bị biến đổi trên đường đọc (runner bỏ qua stdoutEncoding) → lỗi, không trả nội dung sai', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    fs.mkdirSync(path.join(repo, '.claude/skills'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.claude/skills/a.bin'), Buffer.from([0xff, 0xfe, 0x00, 0x80]));
+    const sha = await initRepo(git, repo);
+    const cmd = (args: readonly string[]) => args.slice(args.findIndex((a) => a === 'ls-tree' || a === 'cat-file'));
+    const lossy = createGitClient({
+      gitPath: 'git', emptyHooksDir: 'x',
+      runner: {
+        run: (r) => git.run(r.cwd, cmd(r.args), r.stdin === undefined ? {} : { stdin: r.stdin }),
+        runShell: () => Promise.reject(new Error('không dùng')),
+      },
+    });
+    await expect(readTreeFiles(lossy, repo, sha, DIRS, LIMITS)).rejects.toMatchObject({ reason: 'git_failed' });
+  }, 60_000);
+});
