@@ -13,8 +13,9 @@ import {
 import type { KernelServices, SessionWorktreePort } from '@aidev/kernel';
 import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
-import type { PolicyPort } from '@aidev/steps';
+import type { PolicyPort, ScopeDiffPort } from '@aidev/steps';
 import { policyPort } from './policy.ts';
+import { scopeDiffPort } from './scope-diff.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
 /** Số kết quả pass giữ lại (LRU theo project + HEAD + định nghĩa check). */
@@ -163,9 +164,9 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
         stepGateways(at: StepGatewayAt): StepGateways {
           const g = sc.stepGateways(at);
           const inner = g.checks as ChecksRunner;
-          const checks: CheckGateway & { policy?: PolicyPort } = {
+          const checks: CheckGateway & { policy?: PolicyPort; scopeDiff?: ScopeDiffPort } = {
             run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names),
-            ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId) } : {}), // bước `policy` (T-08-08)
+            ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId), scopeDiff: scopeDiffPort(d.services.db, d.git, at.sessionId) } : {}), // T-08-08, T-14-10
           };
           return { ...g, checks };
         },

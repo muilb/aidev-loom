@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type PushSink, createSubscriptionHub, handleCall, installBridge, isTrustedSender, toWireError,
 } from '../src/main/bridge.ts';
+import type { EngineState } from '../src/main/engine-link.ts';
 import { IPC } from '../src/shared/ipc.ts';
 
 const A = 'session:01J0000000000000000000000A' as Topic;
@@ -78,6 +79,82 @@ describe('NFR-03 — SubscriptionHub: một lượt đăng ký mỗi topic trên
     expect(ok.got).toHaveLength(1);
     expect(onError).toHaveBeenCalledOnce();
   });
+
+  it.each(['slots', 'approvals'] as const)('T-16-35: cửa sổ vào sau nhận ngay event mới nhất của topic trạng thái %s', (topic) => {
+    const f = fakeEngine();
+    const hub = createSubscriptionHub(f.engine);
+    const main = sink(-1);
+    const late = sink(1);
+    hub.add(main, topic);
+    f.emit(topic, [{ n: 1 }, { n: 2 }]);
+    f.emit(topic, [{ n: 3 }, { n: 4 }]);
+    hub.add(late, topic);
+    expect(late.got).toEqual([[topic, [{ n: 4 }]]]);
+    expect(main.got).toHaveLength(2); // cửa sổ khác không nhận lại
+    hub.add(late, topic); // component thứ hai của cùng cửa sổ
+    expect(late.got).toHaveLength(2);
+    expect(f.log).toEqual([`+${topic}`]);
+    f.emit(topic, [{ n: 5 }]);
+    expect(late.got.at(-1)).toEqual([topic, [{ n: 5 }]]);
+    expect(late.got).toHaveLength(3);
+  });
+
+  it('T-16-35: chưa có push nào → không phát lại gì', () => {
+    const f = fakeEngine();
+    const hub = createSubscriptionHub(f.engine);
+    const w = sink(1);
+    hub.add(w, 'approvals');
+    hub.add(w, 'approvals');
+    expect(w.got).toEqual([]);
+  });
+
+  it.each(['sessions', 'audit', A] as Topic[])('T-16-35: topic dòng sự kiện %s không phát lại', (topic) => {
+    const f = fakeEngine();
+    const hub = createSubscriptionHub(f.engine);
+    hub.add(sink(-1), topic);
+    f.emit(topic, [{ n: 1 }]);
+    const late = sink(1);
+    hub.add(late, topic);
+    expect(late.got).toEqual([]);
+  });
+
+  it('T-16-35: mọi cửa sổ thôi nghe topic trạng thái → vẫn giữ và cập nhật bản mới nhất', () => {
+    const f = fakeEngine();
+    const hub = createSubscriptionHub(f.engine);
+    hub.add(sink(1), 'approvals');
+    f.emit('approvals', [{ pending: 1 }]);
+    hub.remove(1, 'approvals');
+    f.emit('approvals', [{ pending: 2 }]);
+    const again = sink(1);
+    hub.add(again, 'approvals');
+    expect(again.got).toEqual([['approvals', [{ pending: 2 }]]]);
+  });
+
+  it('T-16-35: engine đã dừng → không phát lại số cũ; engine mới đẩy trạng thái → thay số cũ', () => {
+    const f = fakeEngine();
+    let live = true;
+    const hub = createSubscriptionHub(f.engine, undefined, () => live);
+    hub.add(sink(-1), 'approvals');
+    f.emit('approvals', [{ pending: 3 }]);
+    live = false;
+    const w = sink(1);
+    hub.add(w, 'approvals');
+    expect(w.got).toEqual([]);
+    live = true;
+    f.emit('approvals', [{ pending: 0 }]);
+    hub.add(w, 'approvals');
+    expect(w.got).toEqual([['approvals', [{ pending: 0 }]], ['approvals', [{ pending: 0 }]]]);
+  });
+
+  it('T-16-35: phát lại lỗi (cửa sổ vừa đóng) → báo onError, không ném', () => {
+    const f = fakeEngine();
+    const onError = vi.fn();
+    const hub = createSubscriptionHub(f.engine, onError);
+    hub.add(sink(-1), 'slots');
+    f.emit('slots', [{ n: 1 }]);
+    hub.add({ id: 1, send: () => { throw new Error('đã đóng'); } }, 'slots');
+    expect(onError).toHaveBeenCalledOnce();
+  });
 });
 
 describe('T-16-02 — call qua IPC', () => {
@@ -146,7 +223,7 @@ function fakeIpc() {
 }
 
 describe('T-16-02 — installBridge', () => {
-  function setup() {
+  function setup(state: () => EngineState = () => 'ready') {
     const ipc = fakeIpc();
     const f = fakeEngine();
     const call = vi.fn().mockResolvedValue({ pong: true, apiVersion: 1 });
@@ -154,7 +231,7 @@ describe('T-16-02 — installBridge', () => {
     const log = vi.fn();
     const openSession = vi.fn((id: unknown) => typeof id === 'string');
     const audit = { state: () => ({ status: 'ok' as const, keyCount: 1 }), rotateKey: vi.fn(), resetKey: vi.fn() };
-    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe }, pickFolder, audit, openSession, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() }, log });
+    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe, state }, pickFolder, audit, openSession, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() }, log });
     return { ipc, f, call, pickFolder, openSession, log, hub };
   }
 
@@ -176,6 +253,21 @@ describe('T-16-02 — installBridge', () => {
     expect(w2.sent).toHaveLength(1);
     w2.fire('destroyed');
     expect(f.log).toEqual([`+${A}`, `-${A}`]);
+  });
+
+  it('T-16-35: tải lại trang → trang mới nhận lại approvals hiện tại; engine đã dừng thì không', () => {
+    let state: EngineState = 'starting';
+    const { ipc, f } = setup(() => state);
+    const w = ipc.sender(1);
+    ipc.ons.get(IPC.subscribe)?.(ipc.evt(w), 'approvals');
+    f.emit('approvals', [{ type: 'approvals', pending: 2 }]);
+    w.fire('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    w.sent.length = 0;
+    // Push tới trước `ready` (hai kênh khác nhau): vẫn phát lại.
+    ipc.ons.get(IPC.subscribe)?.(ipc.evt(w), 'approvals');
+    expect(w.sent).toEqual([[IPC.push, 'approvals', [{ type: 'approvals', pending: 2 }]]]);
+    for (state of ['failed', 'stopped'] as const) ipc.ons.get(IPC.subscribe)?.(ipc.evt(w), 'approvals');
+    expect(w.sent).toHaveLength(1);
   });
 
   it('01 §6.4: IPC từ sender lạ hoặc topic sai bị bỏ, có log', async () => {

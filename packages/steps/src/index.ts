@@ -20,7 +20,7 @@ export { gitPrStep, runGitPrStep } from './git-pr/index.ts';
 export { policyStep, runPolicyStep, type PolicyCapable, type PolicyPort } from './policy/index.ts';
 export { evaluatePolicy, needsContent, type PolicyDiffEntry } from './policy/rules.ts';
 // F09 (T-09-06): `approval`, `input`.
-export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
+export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, type ScopeDiffCapable, type ScopeDiffPort, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
 export { inputStep, runInputStep } from './input/index.ts';
 // F14 (T-14-08).
 export { decideStep, runDecideStep } from './decide/index.ts';

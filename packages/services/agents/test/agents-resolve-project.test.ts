@@ -24,6 +24,8 @@ interface Fake {
   overrides: Partial<Record<string, RoleAssignment>>;
   roles: ProjectRolesRead | null;
   restrict: string[] | null;
+  /** Phạm vi đọc hiệu lực của project; null = như app. */
+  scope: 'worktree' | 'unrestricted' | null;
 }
 
 function setup(fake: Partial<Fake> = {}) {
@@ -32,11 +34,12 @@ function setup(fake: Partial<Fake> = {}) {
   registry.register(codexLike());
   env = kernelEnv({ providers: registry });
   env.db.prepare(`INSERT INTO projects (id, name, path, created_at) VALUES ('${PID}', 'web-shop', 'D:/w', 1)`).run();
-  const state: Fake = { overrides: {}, roles: null, restrict: null, ...fake };
+  const state: Fake = { overrides: {}, roles: null, restrict: null, scope: null, ...fake };
   const port: ProjectAgentConfig = {
     roleOverrides: (id) => (id === PID ? state.overrides : {}),
     projectRoles: async (id) => (id === PID ? state.roles : null),
     restrictProviders: async (id) => (id === PID ? state.restrict : null),
+    readScope: async () => state.scope ?? (await env.call('settings.get', {})).security.readScope,
   };
   registerSettingsHandlers(env.router, { systemLocales: ['vi-VN'] });
   registerAgentsHandlers(env.router, port);
@@ -49,6 +52,19 @@ const byRole = (roles: AgentResolution[], role: string) => roles.find((r) => r.r
 const unrestricted = () => env.call('settings.update', { security: { readScope: 'unrestricted' } });
 
 describe('service-agents — resolveAgent tầng project (T-12-20, 02 §7.2)', () => {
+  it('AC-06-18 (engine: một phần), T-06-49: provider không ép được phạm vi đọc theo giá trị của project, không theo app', async () => {
+    const { state } = setup();
+    state.overrides = { reviewer: { chain: [CODEX] } };
+    await unrestricted();
+    state.scope = 'worktree';
+    expect(byRole(await resolveAll(PID), 'reviewer')).toMatchObject({ selected: null, skipped: [{ ref: CODEX, reason: 'read_scope' }] });
+    await env.call('settings.update', { security: { readScope: 'worktree' } });
+    state.scope = 'unrestricted';
+    expect(byRole(await resolveAll(PID), 'reviewer')?.selected?.provider).toBe('codex');
+    // Không project → theo app.
+    expect(byRole(await resolveAll(), 'reviewer')?.skipped[0]).toMatchObject({ ref: { provider: 'codex' }, reason: 'read_scope' });
+  });
+
   it('AC-12-20: tester (base implementer, chuỗi rỗng) → agents.resolve cùng kết quả với implementer, base implementer', async () => {
     setup();
     await env.call('role.save', TESTER);

@@ -97,6 +97,12 @@ function readsPlugin(key: string, access: Access, cfg: ChainConfig): boolean {
   return access !== 'write' && cfg.pluginKey !== undefined && isWithin(key, cfg.pluginKey) && sensitiveName(win32.basename(key)) === null;
 }
 
+/** Bước 3: ghi chỉ trong worktree; đọc theo `readScope` (`worktree` = worktree + `readAllow`). */
+function inScope(key: string, access: Access, cfg: ChainConfig, env: PathEnv): boolean {
+  if (access !== 'write' && cfg.readScope === 'unrestricted') return true;
+  return scopeRoots(cfg, access).some((r) => isWithin(key, canonOrRaw(r, env)));
+}
+
 /** Kiểm một đường dẫn qua bước 2 và 3. */
 function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
   if (t.raw.startsWith('\u0000')) return { decision: 'deny', layer: 'parse', reason: t.raw.slice(1) };
@@ -105,12 +111,13 @@ function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
   if (readsPlugin(c.key, t.access, cfg)) return { decision: 'allow', paths: [c.path] };
   const hit = matchSensitive(c.key, cfg.sensitive);
   if (hit) return { decision: 'deny', layer: 'sensitive', reason: `${c.path} thuộc danh sách nhạy cảm (${hit.label})`, path: c.path };
-  if (t.access === 'search' || (t.access === 'list' && cfg.readScope === 'unrestricted')) {
+  // Liệt kê: ngoài worktree (`readAllow`, `unrestricted`) cũng không được trỏ vào thư mục chứa mục nhạy cảm.
+  const listed = t.access === 'list' && inScope(c.key, t.access, cfg, env) && (cfg.readScope === 'unrestricted' || !isWithin(c.key, canonOrRaw(cfg.worktree, env)));
+  if (t.access === 'search' || listed) {
     const inner = containsSensitive(c.key, cfg.sensitive);
     if (inner) return { decision: 'deny', layer: 'sensitive', reason: `${c.path} chứa mục nhạy cảm (${inner.label}) — thu hẹp path`, path: c.path };
   }
-  const restricted = t.access === 'write' || cfg.readScope === 'worktree';
-  if (restricted && !scopeRoots(cfg, t.access).some((r) => isWithin(c.key, canonOrRaw(r, env)))) {
+  if (!inScope(c.key, t.access, cfg, env)) {
     const what = t.access === 'write' ? 'Ghi' : 'Đọc';
     return { decision: 'deny', layer: 'readScope', reason: `${what} ngoài phạm vi (${c.path}); chỉ được trong ${cfg.worktree}`, path: c.path };
   }

@@ -22,7 +22,7 @@ async function turn(want: Want, o: { slot?: unknown; open?: ((slot: unknown) => 
   let error: string | null = null;
   const guard: string[] = [];
   const fake = scriptedProvider('fake');
-  if (o.slashCommands !== false) fake.manifest = { ...manifest('fake'), capabilities: { ...manifest('fake').capabilities, slashCommands: true } };
+  if (o.slashCommands !== false) Object.assign(fake, { manifest: { ...manifest('fake'), capabilities: { ...manifest('fake').capabilities, slashCommands: true } } });
   fake.push(async function* (input) {
     for (const c of CALLS) {
       const d = await input.toolGuard?.(c);

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, readDiff, showFile } from '../src/index.ts';
+import { WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, rangePatch, readDiff, showFile } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
@@ -533,6 +533,21 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
       { sha: c2, files: ['.aidev/memory/a.md', 'src/x.ts'] },
     ]);
     expect(await commitsBetween(git, repo, c2, c2)).toEqual([]);
+  });
+
+  it('rangePatch: chỉ file trong `show`, tên so nguyên văn, `hide` thắng cả khi đường dẫn cha nằm trong `show`; quá trần → null', async () => {
+    const repo = path.join(tmp('range patch '), 'r');
+    const base = await initRepo(git, repo, { 'cấu hình': 'cũ\n', '[ab].ts': '1\n', 'a.ts': '1\n' });
+    fs.rmSync(path.join(repo, 'cấu hình'));
+    write(repo, { 'cấu hình/.env': 'MAT=1\n', '[ab].ts': 'ngoặc\n', 'a.ts': 'khác\n' });
+    const range = { from: base, to: await commit(repo, 'c') };
+    const p = await rangePatch(git, repo, range, { show: ['cấu hình', '[ab].ts'], hide: ['cấu hình/.env'] });
+    expect(p).toContain('--- a/cấu hình');
+    expect(p).toContain('+ngoặc');
+    expect(p).not.toContain('MAT=1');
+    expect(p).not.toContain('+khác');
+    const small = { ...git, run: (d: string, a: readonly string[], o?: object) => git.run(d, a, { ...o, maxOutputBytes: 20 }) };
+    expect(await rangePatch(small, repo, range, { show: ['a.ts'], hide: [] })).toBeNull();
   });
 
   it('filePatch: hunk của một file, đổi tên, cắt ở trần, nhị phân', async () => {

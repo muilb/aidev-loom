@@ -1,7 +1,11 @@
 // `toolGuard` của một lượt agent (02 §7.3): bước 1–3 ở `createToolGuard`, bước 4 = guard script của session (T-06-23).
-import type { ProviderToolProfile, ToolGuard } from '@aidev/contracts';
+import type { ProviderManifest, ProviderToolProfile, ToolGuard } from '@aidev/contracts';
 import { createToolGuard, type SessionGuards } from '../guard/index.ts';
-import type { KernelRuntime, ProjectInfo } from '../session/runtime.ts';
+import type { KernelServices } from '../services.ts';
+import { sessionReadScope } from '../session/read-scope.ts';
+import { requireSessionRow } from '../session/repo.ts';
+import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runtime.ts';
+import type { Snapshot } from './snapshot.ts';
 import type { TurnPlugin } from './turn-plugin.ts';
 
 export interface TurnGuardDeps {
@@ -16,14 +20,27 @@ export interface TurnGuardDeps {
 /** Biên của hook ngoài tổng timeout guard script (02 §7.1): bước 1–3 và chuyển đổi, bằng mặc định của provider. */
 export const TOOL_GUARD_MARGIN_SEC = 15;
 
+/** Phạm vi đọc của lượt sắp mở (T-06-49): đọc xong mới mở lượt nên không có lượt nào chạy với giá trị tạm. */
+export function turnScope(d: { rt: KernelRuntime; services: KernelServices; snapshot: Snapshot; sessionId: string }): Promise<ReadScopeInfo> {
+  return sessionReadScope(d.rt, d.snapshot, requireSessionRow(d.services.db, d.sessionId).projectId);
+}
+
+/**
+ * Provider không ép được phạm vi đọc thì không chạy ở `worktree` (02 §7.3). Resolve lúc tạo session đã loại; ở đây chặn khi
+ * phạm vi bị siết sau đó, hoặc chỉ bản nhóm ở base của session siết. Trả lý do; null = được chạy.
+ */
+export function scopeRefusal(scope: ReadScopeInfo, m: Pick<ProviderManifest, 'id' | 'capabilities'>): string | null {
+  return scope.readScope === 'worktree' && m.capabilities.readScope === 'none' ? `${m.id} không ép được phạm vi đọc, project chỉ cho đọc trong worktree` : null;
+}
+
 /** Chỉ khi provider chặn được từng tool và profile có tool truy cập file. */
-export function turnGuard(d: TurnGuardDeps, provider: { id: string; readScope: string }, profile: ProviderToolProfile): ToolGuard | undefined {
+export function turnGuard(d: TurnGuardDeps, scope: ReadScopeInfo, provider: { id: string; readScope: string }, profile: ProviderToolProfile): ToolGuard | undefined {
   if (provider.readScope !== 'enforced') return undefined;
   const { project, guards, rt } = d;
   if (!project || !guards) return () => Promise.resolve({ decision: 'deny', rule: 'profile', reason: 'không có project → không có tool truy cập file (F06 R9b)' });
-  const readScope = project.readScope ?? 'worktree';
+  const { readScope, readAllow } = scope;
   return createToolGuard({
-    profile, worktree: project.path, readScope, readAllow: project.readAllow, aidevHome: rt.home,
+    profile, worktree: project.path, readScope, readAllow, aidevHome: rt.home,
     ...(rt.guardHost ? { host: rt.guardHost } : {}), ...(rt.shellInspector ? { shell: rt.shellInspector } : {}),
     pluginDir: d.plugin?.dir, skills: d.plugin?.skills,
     scripts: (call, paths) => guards.ask({ provider: provider.id, tool: call.tool, input: call.input, paths, readScope }),

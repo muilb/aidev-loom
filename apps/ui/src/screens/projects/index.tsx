@@ -59,7 +59,7 @@ export default function ProjectsScreen({ pickFolder = defaultPicker() }: Project
           ) : projects.isPending ? (
             <p role="status">{t('common:status.loading')}</p>
           ) : project ? (
-            <ProjectDetail project={project} tab={tab} onTabChange={(next) => setExtra({ tab: next })} onRemoved={() => select(null)} />
+            <ProjectDetail project={project} tab={tab} pickFolder={pickFolder} onTabChange={(next) => setExtra({ tab: next })} onRemoved={() => select(null)} />
           ) : (
             <p className="pj-hint">{t('projects.none')}</p>
           )}
