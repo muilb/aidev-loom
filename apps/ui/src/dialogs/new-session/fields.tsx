@@ -1,11 +1,16 @@
 // Các trường của hộp thoại Session mới: project (R5), yêu cầu (R2, R8, R11), danh sách workflow (R3).
 import { findShortcut, type Project, type RequestMode, type WorkflowSummary } from '@aidev/contracts';
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MentionList, mentionOptionId } from '../../screens/sessions/chat/MentionList.tsx';
+import { useMention } from '../../screens/sessions/chat/useMention.ts';
 import type { useRequestHistory } from './hooks.ts';
-import { filterWorkflows } from './model.ts';
+import { filterWorkflows, groupBySource } from './model.ts';
 
 export const DIALOG_SCOPES = ['new-session-dialog'] as const;
+
+/** Id danh sách gợi ý `@` của ô yêu cầu (chỉ có trong `aria-controls` khi đang mở). */
+export const REQUEST_MENTION_ID = 'ns-mention-list';
 
 export function ProjectSelect({ id, value, projects, onChange }: { id: string; value: string | null; projects: readonly Project[]; onChange(id: string | null): void }) {
   const { t } = useTranslation('f02');
@@ -33,13 +38,19 @@ export interface RequestFieldProps {
   isChat: boolean;
   error: string | undefined;
   history: ReturnType<typeof useRequestHistory>;
+  /** Project đang chọn: gợi ý đường dẫn file bằng `@` (R2); null → không gợi ý. */
+  projectId: string | null;
   onSubmit(): void;
 }
 
-export function RequestField({ id, mode, label, value, onChange, isChat, error, history, onSubmit }: RequestFieldProps) {
+export function RequestField({ id, mode, label, value, onChange, isChat, error, history, projectId, onSubmit }: RequestFieldProps) {
   const { t } = useTranslation('f02');
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const mention = useMention(projectId, value, onChange, ref);
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return; // IME tiếng Nhật: Enter xác nhận chuyển đổi, không gửi.
+    // Danh sách gợi ý đang mở nhận ↑ / ↓ / Enter / Tab / Esc trước; Ctrl+Enter vẫn là Bắt đầu.
+    if (!e.ctrlKey && mention.onKeyDown(e)) return;
     const action = findShortcut(e, DIALOG_SCOPES)?.id;
     const el = e.currentTarget;
     let next: string | undefined;
@@ -53,6 +64,7 @@ export function RequestField({ id, mode, label, value, onChange, isChat, error, 
     if (next !== undefined) {
       e.preventDefault();
       onChange(next);
+      mention.track(next, 0);
     }
   }
   return (
@@ -62,6 +74,7 @@ export function RequestField({ id, mode, label, value, onChange, isChat, error, 
         {mode === 'required' && <span className="ns-required">{t('field.requiredMark')}</span>}
       </label>
       <textarea
+        ref={ref}
         id={id}
         className="ns-request"
         rows={4}
@@ -69,15 +82,22 @@ export function RequestField({ id, mode, label, value, onChange, isChat, error, 
         autoFocus
         aria-invalid={error !== undefined}
         aria-required={mode === 'required'}
+        aria-autocomplete="list"
+        aria-controls={mention.open ? REQUEST_MENTION_ID : undefined}
+        aria-activedescendant={mention.open ? mentionOptionId(mention.active, REQUEST_MENTION_ID) : undefined}
         aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
         onChange={(e) => {
           onChange(e.target.value);
+          mention.track(e.target.value, e.target.selectionStart);
           history.reset();
         }}
+        onSelect={(e) => mention.track(e.currentTarget.value, e.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
       />
+      <MentionList mention={mention} label={t('f04:mention.label')} id={REQUEST_MENTION_ID} />
       <p id={`${id}-hint`} className="ns-hint">
         {isChat ? t('request.hintChat') : t('request.hint')}
+        {projectId !== null && ` · ${t('request.hintFile')}`}
       </p>
       {error && (
         <p id={`${id}-error`} className="ns-error" role="alert">
@@ -92,12 +112,14 @@ export interface WorkflowPickerProps {
   name: string;
   workflows: readonly WorkflowSummary[];
   selected: WorkflowSummary | undefined;
+  /** Id workflow điền sẵn mà danh sách không có. */
+  missing: string | undefined;
   onSelect(id: string): void;
   pending: boolean;
   errorCode: string | undefined;
 }
 
-export function WorkflowPicker({ name, workflows, selected, onSelect, pending, errorCode }: WorkflowPickerProps) {
+export function WorkflowPicker({ name, workflows, selected, missing, onSelect, pending, errorCode }: WorkflowPickerProps) {
   const { t } = useTranslation('f02');
   const [filter, setFilter] = useState('');
   const shown = filterWorkflows(workflows, filter);
@@ -105,6 +127,11 @@ export function WorkflowPicker({ name, workflows, selected, onSelect, pending, e
     <fieldset className="ns-workflows">
       <legend>{t('workflow.label')}</legend>
       <input type="search" className="ns-filter" aria-label={t('workflow.filter')} placeholder={t('workflow.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      {missing !== undefined && (
+        <p className="ns-warn" role="status">
+          {t('workflow.missing', { id: missing })}
+        </p>
+      )}
       {errorCode !== undefined ? (
         <p className="ns-error" role="alert">
           {t('error.load', { code: errorCode })}
@@ -112,22 +139,31 @@ export function WorkflowPicker({ name, workflows, selected, onSelect, pending, e
       ) : shown.length === 0 && !pending ? (
         <p className="ns-hint">{t('workflow.empty')}</p>
       ) : (
-        <ul className="ns-workflow-list">
-          {shown.map((w) => (
-            <li key={w.id}>
-              <label className="ns-workflow">
-                <input type="radio" name={name} value={w.id} checked={selected?.id === w.id} onChange={() => onSelect(w.id)} />
-                <span className="ns-workflow-title">{w.title}</span>
-                <span className="ns-workflow-desc">{w.description ?? ''}</span>
-                <span className="ns-workflow-meta">
-                  <span>{t('workflow.steps', { count: w.stepCount })}</span>
-                  <span>{t(`source.${w.source}`)}</span>
-                  {w.overridden && <span>{t('workflow.overridden')}</span>}
-                </span>
-              </label>
-            </li>
+        <div className="ns-workflow-list">
+          {groupBySource(shown).map(({ source, items }) => (
+            <section key={source} aria-labelledby={`${name}-${source}`}>
+              <h3 id={`${name}-${source}`} className="ns-workflow-group">
+                {t(`source.${source}`)}
+              </h3>
+              <ul>
+                {items.map((w) => (
+                  <li key={w.id}>
+                    <label className="ns-workflow">
+                      <input type="radio" name={name} value={w.id} checked={selected?.id === w.id} onChange={() => onSelect(w.id)} />
+                      <span className="ns-workflow-title">{w.title}</span>
+                      <span className="ns-workflow-desc">{w.description ?? ''}</span>
+                      <span className="ns-workflow-meta">
+                        <span>{t('workflow.steps', { count: w.stepCount })}</span>
+                        <span>{t(`source.${w.source}`)}</span>
+                        {w.overridden && <span>{t('workflow.overridden')}</span>}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </fieldset>
   );

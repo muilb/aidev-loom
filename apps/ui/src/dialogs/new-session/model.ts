@@ -13,6 +13,14 @@ export function pickWorkflow(workflows: readonly WorkflowSummary[], chosen: stri
   return workflows[0];
 }
 
+/** Thứ tự nhóm trong danh sách workflow (F02 R3). */
+const SOURCE_ORDER = ['built-in', 'user', 'project'] as const satisfies readonly WorkflowSummary['source'][];
+
+/** Nhóm theo nguồn, bỏ nhóm trống, giữ thứ tự của engine trong nhóm. */
+export function groupBySource(workflows: readonly WorkflowSummary[]): { source: WorkflowSummary['source']; items: WorkflowSummary[] }[] {
+  return SOURCE_ORDER.map((source) => ({ source, items: workflows.filter((w) => w.source === source) })).filter((g) => g.items.length > 0);
+}
+
 /** Lọc theo tên / mô tả / id (F02 R3), không phân biệt hoa thường. */
 export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: string): readonly WorkflowSummary[] {
   const q = filter.trim().toLowerCase();

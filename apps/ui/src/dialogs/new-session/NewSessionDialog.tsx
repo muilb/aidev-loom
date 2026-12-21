@@ -3,18 +3,19 @@
 // lịch sử `↑`, workflow mặc định theo project (AC-02-09). Phase 2: form tham số (R4, T-02-08, `params.tsx`);
 // budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base và lý do chặn (R7): T-02-09 (`base.tsx`); Jev (R10): Phase 3.
 // Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
-import { defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type SessionDetail, type SessionFieldError, type WorkflowPreview } from '@aidev/contracts';
+import { defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type Params, type SessionDetail, type SessionFieldError, type WorkflowPreview } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
-import { DIALOG_SCOPES, ProjectSelect, RequestField, WorkflowPicker } from './fields.tsx';
+import { useDraftState, type Draft } from './draft.ts';
+import { DIALOG_SCOPES, REQUEST_MENTION_ID, ProjectSelect, RequestField, WorkflowPicker } from './fields.tsx';
 import { baseError, showsBase, useBaseDraft } from './base.tsx';
 import { checkBudget, useBudgetDraft } from './budget.ts';
 import { CreateError } from './CreateError.tsx';
 import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRefreshOnFocus, useRequestHistory } from './hooks.ts';
 import { CHAT_WORKFLOW_ID, blockReason, isExplained, isTrustBlock, serverBlock, type BlockReason } from './model.ts';
-import { ParamsForm, useParamValues } from './params.tsx';
+import { ParamsForm, rawParams, useParamValues } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
 import './new-session.css';
 
@@ -27,6 +28,10 @@ export interface NewSessionDialogProps {
   workflowId?: string;
   /** Điền sẵn ô yêu cầu (F04 R7); người dùng vẫn sửa được trước khi bắt đầu. */
   request?: string;
+  /** Điền sẵn tham số của `workflowId` ("Chạy lại", F01 R8). */
+  params?: Params;
+  /** Kho nội dung đang nhập; vắng → mỗi lần mở một kho mới. */
+  draft?: Draft;
   /** Tạo xong (R8): nơi gọi mở session (F03) và chọn trong sidebar. */
   onCreated?(session: SessionDetail): void;
   /** Lỗi `audit_unavailable` (F12 R12b): nút mở Settings › Bảo mật; hộp thoại đóng trước khi gọi. */
@@ -41,13 +46,18 @@ export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDial
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="ns-overlay" />
-        <Dialog.Content className="ns-dialog" aria-describedby={undefined}>
+        <Dialog.Content className="ns-dialog" aria-describedby={undefined} onEscapeKeyDown={keepOpenForMention}>
           <Dialog.Title className="ns-title">{t('dialog.title')}</Dialog.Title>
           <NewSessionForm {...rest} onClose={() => onOpenChange(false)} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** Gợi ý `@` đang mở: Esc chỉ đóng danh sách (ô yêu cầu tự xử lý), không đóng hộp thoại. */
+function keepOpenForMention(e: globalThis.KeyboardEvent) {
+  if ((e.target as Element | null)?.getAttribute('aria-controls') === REQUEST_MENTION_ID) e.preventDefault();
 }
 
 interface ActionsProps {
@@ -99,17 +109,17 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
 }
 
 /** Xem trước theo tham số và base đang chọn, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
-function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typeof validateSessionInput> | null, creating: boolean) {
+function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typeof validateSessionInput> | null, creating: boolean, draft: Draft) {
   const wf = d.workflow;
   useRefreshOnFocus();
   const state = useProjectState(d.project);
   const baseProject = wf?.workspace === 'worktree' ? d.project : null;
-  const choice = useBaseDraft(baseProject);
+  const choice = useBaseDraft(baseProject, draft);
   const preview = usePreview(wf, d.projectId, v?.ok ? v.value.params : undefined, choice.applied);
   const badBase = baseError(choice, preview.isError ? toApiError(preview.error) : null);
   // Lúc đổi base, Xem trước còn giữ dữ liệu của base cũ → chưa cho bắt đầu.
   const basePending = baseProject !== null && (choice.settling || (preview.isPlaceholderData && preview.data !== undefined && !showsBase(preview.data, baseProject, choice.applied)));
-  const budgetDraft = useBudgetDraft(wf?.id);
+  const budgetDraft = useBudgetDraft(wf?.id, draft);
   const budget = preview.data ? checkBudget(budgetDraft.draft, preview.data) : { value: undefined, errors: {} };
   const unresolved = preview.data?.agents.filter((a) => a.selected === null) ?? [];
   const blocked = blockReason({
@@ -131,13 +141,14 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typ
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange'> & { onClose(): void };
 
-function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, onCreated, onOpenSecurity, onOpenTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, params: paramsProp, draft: draftProp, onCreated, onOpenSecurity, onOpenTrust, onClose }: FormProps) {
   const ids = useId();
-  const d = useNewSessionData(projectProp, workflowProp);
+  const [draft] = useState<Draft>(() => draftProp ?? new Map());
+  const d = useNewSessionData(projectProp, workflowProp, draft);
   const history = useRequestHistory();
-  const [request, setRequest] = useState(requestProp ?? '');
-  const params = useParamValues(d.workflow);
-  const [title, setTitle] = useState('');
+  const [request, setRequest] = useDraftState(draft, 'request', requestProp ?? '');
+  const params = useParamValues(d.workflow, draft, workflowProp !== undefined && paramsProp ? { [workflowProp]: rawParams(paramsProp) } : {});
+  const [title, setTitle] = useDraftState(draft, 'title', '');
   const [attempted, setAttempted] = useState(false);
   const { t } = useTranslation('f02');
   const { create, pending, error } = useCreateSession((session, a) => {
@@ -149,7 +160,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
   const wf = d.workflow;
   const mode = wf?.input.request ?? 'optional';
   const v = wf ? validateSessionInput(wf, { request: mode === 'none' ? null : request, params: params.values }) : null;
-  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v, pending);
+  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v, pending, draft);
   // Lỗi "bắt buộc" chỉ hiện sau khi người dùng đã gõ hoặc bấm gửi, tránh đỏ ngay khi mở.
   const localErr = v && !v.ok ? v.fieldErrors['request'] : undefined;
   const requestError = error?.fieldErrors?.['request'] ?? (localErr && (attempted || request !== '' || localErr !== 'required') ? localErr : undefined);
@@ -171,10 +182,10 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
     <form className="ns-form" noValidate onKeyDown={onKeyDown} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
       <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} onChange={d.setProjectId} />
       {mode !== 'none' && (
-        <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={wf?.id === CHAT_WORKFLOW_ID} error={requestError} history={history} onSubmit={submit} />
+        <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={wf?.id === CHAT_WORKFLOW_ID} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
       )}
       {wf && <ParamsForm id={`${ids}-params`} decls={wf.params} values={params.values} onChange={params.set} errors={paramErrors} />}
-      <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} />
+      <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} />
       <div className="ns-field">
         <label htmlFor={`${ids}-title`}>{t('title.label')}</label>
         <input id={`${ids}-title`} type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} onChange={(e) => setTitle(e.target.value)} />
