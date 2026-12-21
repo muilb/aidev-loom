@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ApiFailure, type ApiParsedInput, apiError, type GuardTestOutput } from '@aidev/contracts';
-import { createSessionGuards, createToolGuard, type GuardTrust, type KernelRouter, type KernelRuntime, type SnapshotGuard } from '@aidev/kernel';
+import { createSessionGuards, createToolGuard, currentReadScope, type GuardTrust, type KernelRouter, type KernelRuntime, type SnapshotGuard } from '@aidev/kernel';
 import { createSettingsStore } from '@aidev/service-settings';
 import { enabledAppGuards } from './guards.ts';
 
@@ -17,7 +17,7 @@ export interface GuardTestSource {
   trust: GuardTrust;
 }
 
-type GuardTestRuntime = Pick<KernelRuntime, 'home' | 'projects' | 'guardHost' | 'shellInspector' | 'guardScripts' | 'onError'>;
+type GuardTestRuntime = Pick<KernelRuntime, 'home' | 'projects' | 'readScope' | 'guardHost' | 'shellInspector' | 'guardScripts' | 'onError'>;
 
 /** Nơi chạy thử: thư mục đứng vai worktree, phạm vi đọc và guard áp cho nó. */
 interface Target {
@@ -124,14 +124,14 @@ export function registerGuardTestHandler(router: KernelRouter, rt: GuardTestRunt
       // Không project: chỉ tầng cấp app, "worktree" là thư mục trống riêng của engine (đường dẫn tương đối nằm trong đó).
       const dir = path.join(rt.home, 'empty');
       fs.mkdirSync(dir, { recursive: true });
-      const { readScope, guards } = settings.get().security;
-      return { projectId: '', cwd: realDir(dir), projectPath: '', readScope, readAllow: [], guards: enabledAppGuards(guards) };
+      const { guards } = settings.get().security;
+      return { projectId: '', cwd: realDir(dir), projectPath: '', ...(await currentReadScope(rt, null)), guards: enabledAppGuards(guards) };
     }
     const p = rt.projects.get(projectId);
     if (!p) throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
     if (!source) throw new ApiFailure(apiError('unsupported', 'Engine chưa nối git', { reason: 'not_configured' }));
     return {
-      projectId, cwd: realDir(p.path), projectPath: p.path, readScope: p.readScope ?? 'worktree', readAllow: p.readAllow,
+      projectId, cwd: realDir(p.path), projectPath: p.path, ...(await currentReadScope(rt, projectId)),
       guards: await source.guards(projectId), trust: source.trust,
     };
   };

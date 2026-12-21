@@ -15,11 +15,12 @@ export {
 } from './repo.ts';
 export type { DetailExtras, Publish, SessionRow, SnapshotBrief } from './repo.ts';
 export { attachRuntime, runtimeOf } from './runtime.ts';
+export { currentReadScope, sessionReadScope } from './read-scope.ts';
 export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
   AgentResolution, AgentResolver, CreatedWorktree, KernelRuntime, ProjectGate, ProjectGatePrepared, ProjectGateRequest, ProjectInfo, ProjectLookup,
-  ResolveSkip, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
+  ReadScopeInfo, ResolveSkip, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
   SnapshotSources, TeamConstraintsPort, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
 

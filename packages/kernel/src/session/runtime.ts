@@ -29,10 +29,12 @@ export interface ProjectInfo {
   name: string;
   /** Thư mục project (đã chuẩn hoá). Chat đọc working tree hiện tại (F04 R1). */
   path: string;
-  /** Đường dẫn được đọc thêm ngoài thư mục project (02 §7.3). */
+}
+
+/** Phạm vi đọc (02 §7.3): `readAllow` = đường dẫn được đọc thêm (chỉ đọc) khi `worktree`. */
+export interface ReadScopeInfo {
+  readScope: 'worktree' | 'unrestricted';
   readAllow: readonly string[];
-  /** Phạm vi đọc của project (02 §7.3); bỏ trống = `worktree` (mặc định). */
-  readScope?: 'worktree' | 'unrestricted';
 }
 
 export interface ProjectLookup {
@@ -138,6 +140,12 @@ export interface KernelRuntime {
   executorId: string;
   workflows: WorkflowLookup;
   projects: ProjectLookup;
+  /**
+   * Phạm vi đọc hiệu lực lúc gọi: project ghi đè, không thì theo app, rồi siết theo ràng buộc nhóm (02 §7.3, §12.1; T-06-49).
+   * `null` = không project. Bất đồng bộ vì đọc git, nên không nằm trong `ProjectInfo`. Dùng qua `currentReadScope` /
+   * `sessionReadScope` (bỏ trống hoặc ném lỗi → phía chặt).
+   */
+  readScope?(projectId: string | null): Promise<ReadScopeInfo>;
   agents: AgentResolver;
   providers: ProviderRegistry;
   steps: StepRegistry;

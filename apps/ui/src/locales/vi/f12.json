@@ -315,10 +315,10 @@
         "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở dưới."
       },
       "active": "Phạm vi đọc đang không giới hạn: agent đọc được file ngoài project, kể cả repo khác và tài liệu cá nhân.",
-      "applies": "Áp dụng cho mọi project, từ lần chạy tiếp theo của mỗi session. Session đang chạy dở giữ phạm vi cũ. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
+      "applies": "Áp dụng cho project không đặt phạm vi riêng và không bị ràng buộc nhóm siết. Nới ra chỉ áp cho session tạo sau; siết lại áp cho mọi session từ lượt agent kế tiếp. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
       "confirm": {
         "title": "Bỏ giới hạn phạm vi đọc?",
-        "body": "Áp dụng cho mọi project trong app. Hậu quả:",
+        "body": "Áp dụng cho session tạo sau, ở mọi project không đặt phạm vi riêng và không bị ràng buộc nhóm siết. Hậu quả:",
         "risk": {
           "1": "Agent đọc được file ngoài project: repo khác, tài liệu cá nhân, file cấu hình của app khác.",
           "2": "Nội dung agent đọc được gửi tới provider AI và có thể lọt vào code, commit hoặc PR.",

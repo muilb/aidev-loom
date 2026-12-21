@@ -7,7 +7,7 @@ import { WorkflowSchema, type AgentProvider, type GuardDef, type StepGateways, t
 import type { GuardHost } from '../../src/guard/index.ts';
 import { createProviderRegistry } from '../../src/provider-registry.ts';
 import { stepRegistry } from '../../src/runner/index.ts';
-import type { AgentResolution, KernelRuntime, ProjectInfo } from '../../src/session/index.ts';
+import type { AgentResolution, KernelRuntime, ProjectInfo, ReadScopeInfo } from '../../src/session/index.ts';
 import { TEST_AGENT_STEP, scriptedProvider } from './fake-agent.ts';
 
 export const CHAT_WORKFLOW: Workflow = WorkflowSchema.parse({
@@ -35,7 +35,8 @@ export const PROJECT_ID = '01JF0000000000000000000P01';
 
 export interface StubOptions {
   workflows?: Workflow[];
-  projects?: ProjectInfo[];
+  /** `readScope` / `readAllow` là giá trị hiệu lực của project (cổng `rt.readScope`); vắng `projects` = chưa nối cổng (chỉ worktree). */
+  projects?: (ProjectInfo & Partial<ReadScopeInfo>)[];
   resolve?: (role: string, ctx: Parameters<KernelRuntime['agents']['resolve']>[1]) => AgentResolution;
   providers?: AgentProvider[];
   maxParallel?: number;
@@ -83,7 +84,7 @@ export function tempHome(): string {
 
 export function stubRuntime(opts: StubOptions = {}): StubRuntime {
   const workflows = new Map((opts.workflows ?? [CHAT_WORKFLOW, TICKET_WORKFLOW]).map((w) => [w.id, w]));
-  const projects = new Map((opts.projects ?? [{ id: PROJECT_ID, name: 'web-shop', path: 'C:/repo/web-shop', readAllow: [] }]).map((p) => [p.id, p]));
+  const projects = new Map((opts.projects ?? [{ id: PROJECT_ID, name: 'web-shop', path: 'C:/repo/web-shop' } satisfies NonNullable<StubOptions['projects']>[number]]).map((p) => [p.id, p]));
   const providers = createProviderRegistry();
   for (const p of opts.providers ?? [scriptedProvider()]) providers.register(p);
   const closers: (() => void)[] = [];
@@ -97,6 +98,12 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
       },
     },
     projects: { get: (id) => projects.get(id) },
+    ...(opts.projects ? {
+      readScope: (id: string | null) => {
+        const p: Partial<ReadScopeInfo> | undefined = id === null ? undefined : projects.get(id);
+        return Promise.resolve({ readScope: p?.readScope ?? 'worktree' as const, readAllow: p?.readAllow ?? [] });
+      },
+    } : {}),
     agents: {
       resolve: (role, ctx) =>
         Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),

@@ -5,7 +5,7 @@ import { agentSteps, ApiFailure, type Workflow } from '@aidev/contracts';
 import type { KernelRuntime, KernelServices, ProjectGateRequest } from '@aidev/kernel';
 import { loadProjectLayer, type ProjectAgentConfig, type RolesPorts } from '@aidev/service-agents';
 import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, createTeamConstraints, parseRoles } from '@aidev/service-config';
-import { createProjectStore } from '@aidev/service-project';
+import { createProjectReadScope, createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import { assertWorkflowRoles, createWorkflowCatalog, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 
@@ -53,6 +53,12 @@ export interface ProjectAgentConfigDeps extends RolesPortsDeps {
   appVersion?: string | undefined;
 }
 
+/** Phạm vi đọc hiệu lực (T-06-49): `KernelRuntime.readScope` và `agents.resolve` / `session.create` / Xem trước dùng chung hàm này. */
+export function effectiveReadScope(services: Pick<KernelServices, 'db'>, config: ConfigGitPort | undefined): NonNullable<KernelRuntime['readScope']> {
+  const settings = createSettingsStore(services as Pick<KernelServices, 'db' | 'events'>);
+  return createProjectReadScope({ db: services.db, config, app: () => settings.get().security.readScope });
+}
+
 /**
  * Port `ProjectAgentConfig` của service-agents (T-12-20): ghi đè chuỗi theo vai trò (`service-project`), vai trò của
  * project (`.aidev/roles.yaml`, như `rolesPorts`), `restrict.providers` của ràng buộc nhóm (`service-config`
@@ -74,7 +80,9 @@ export function projectAgentConfig(services: Pick<KernelServices, 'db'>, deps: P
       },
     })
     : null;
+  const readScope = effectiveReadScope(services, git);
   return {
+    readScope: async (id) => (await readScope(id)).readScope,
     roleOverrides: (id) => store.getActive(id)?.meta.settings.agents.roles ?? {},
     projectRoles: (id) => roles.projectRoles(id),
     // Lỗi đọc git ném tiếp (không coi là "không ràng buộc").

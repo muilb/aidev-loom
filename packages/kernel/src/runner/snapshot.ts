@@ -11,7 +11,7 @@ import {
 import type { SnapshotGuard } from '../guard/index.ts';
 import { canonical } from '../events/index.ts';
 import { withPolicySteps } from './policy-gate.ts';
-import type { ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
+import type { ReadScopeInfo, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 
 export interface ResolvedRole {
   ref: AgentRef;
@@ -43,6 +43,8 @@ export interface Snapshot {
   roles: readonly RoleDefinition[];
   /** Ràng buộc nhóm đã áp + `teamConfigSha` (02 §3.9, §3.10); null = session không project hoặc chưa nối nguồn. */
   team: TeamConstraints | null;
+  /** Phạm vi đọc hiệu lực lúc tạo session (02 §7.3, T-06-49); null = snapshot cũ. Dùng qua `sessionReadScope`. */
+  readScope: ReadScopeInfo | null;
   /**
    * Tập lệnh dev đã tin cậy lúc tạo session (INV-21, T-08-12). `null` = không biết (session không project, snapshot cũ,
    * chưa nối nguồn): bên chạy lệnh `.aidev/` KHÔNG chạy lệnh nào (fail-closed).
@@ -117,6 +119,7 @@ export function snapshotHash(content: unknown): string {
 export interface BuildSnapshotInput {
   scope: SnapshotScope;
   agents: Record<string, unknown>;
+  readScope?: ReadScopeInfo;
   sources?: SnapshotSources;
   slots?: readonly SnapshotSlot[];
 }
@@ -155,7 +158,9 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   // Đã nối nguồn guard → luôn ghi `guards` (kể cả rỗng); chưa nối → không có khoá `guards` (đọc lại là `null`).
   const policyBase =
     guards !== null ? { guards, slots: policySlots } : Object.keys(policySlots).length > 0 ? { slots: policySlots } : null;
-  const policyDoc = team !== null ? { ...(policyBase ?? { slots: policySlots }), team } : policyBase;
+  const { readScope } = input;
+  const extra = { ...(team !== null ? { team } : {}), ...(readScope ? { readScope } : {}) };
+  const policyDoc = Object.keys(extra).length > 0 ? { ...(policyBase ?? { slots: policySlots }), ...extra } : policyBase;
   const memoryVersions = filled.memoryVersions ?? null;
   const memoryConfig = filled.memoryConfig ?? null;
   const hash = snapshotHash({ workflow: wfDoc, policy: policyDoc, agents: input.agents, memoryVersions, memoryConfig });
@@ -213,7 +218,7 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
   // Snapshot Phase 1 (và snapshot dựng khi engine-host chưa nối nguồn) không có `prompts` / `roles` → rỗng; không có
   // khoá `guards` trong `policy_json` → `guards: null` (chưa biết, xem `Snapshot.guards`).
   const w = JSON.parse(row.w) as WorkflowDoc;
-  const policy = row.p ? (JSON.parse(row.p) as { guards?: unknown[]; team?: unknown; slots?: Record<string, unknown> }) : {};
+  const policy = row.p ? (JSON.parse(row.p) as { guards?: unknown[]; team?: unknown; readScope?: ReadScopeInfo; slots?: Record<string, unknown> }) : {};
   const slots: Partial<Record<SnapshotSlotKey, unknown>> = { ...w.slots, ...policy.slots };
   if (row.mv) slots.memoryVersions = JSON.parse(row.mv);
   if (row.mc) slots.memoryConfig = JSON.parse(row.mc);
@@ -228,6 +233,7 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     guards: Array.isArray(policy.guards) ? parseGuards(policy.guards) : null,
     roles: RoleDefinitionSchema.array().parse(w.roles ?? []),
     team: policy.team === undefined ? null : TeamConstraintsSchema.parse(policy.team),
+    readScope: policy.readScope ?? null,
     trustedCommands: Array.isArray(w.trustedCommands) ? TrustCommandSchema.array().parse(w.trustedCommands) : null,
     slots,
   };

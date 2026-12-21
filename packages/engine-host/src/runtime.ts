@@ -81,6 +81,8 @@ export interface EngineRuntimeOptions {
   sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways' | 'guardTrust'> | undefined;
   /** Cấu hình agent của project (T-12-20, `projectAgentConfig`); vắng → resolve theo cài đặt app. */
   projectAgents?: ProjectAgentConfig | undefined;
+  /** Phạm vi đọc hiệu lực (T-06-49, `effectiveReadScope`); vắng → lõi chỉ cho đọc trong worktree. */
+  readScope?: KernelRuntime['readScope'];
   onError: (err: unknown) => void;
 }
 
@@ -141,9 +143,10 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     projects: {
       get(id) {
         const p = projects.get(id);
-        return p ? { id: p.id, name: p.name, path: p.path, readAllow: [], readScope: settings.get().security.readScope } : undefined;
+        return p ? { id: p.id, name: p.name, path: p.path } : undefined;
       },
     },
+    ...(o.readScope ? { readScope: o.readScope } : {}),
     agents: agentResolver(o.providers, settings, o.projectAgents),
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
