@@ -12,7 +12,8 @@ import { ProjectReadScopeSection } from './ProjectReadScope.tsx';
 import { ProjectRules } from './ProjectRules.tsx';
 import { ReadAllowSection, type PickFolder } from './ReadAllow.tsx';
 import { SecurityConfirm } from './SecurityConfirm.tsx';
-import { SaveStatus, TeamLocked } from './SecurityParts.tsx';
+import { SaveStatus } from './SecurityParts.tsx';
+import { TeamLocked, isTeamLocked } from './TeamLocked.tsx';
 
 const UNSCOPED_RISKS = [1, 2, 3] as const;
 
@@ -23,12 +24,14 @@ function UnscopedProviders({ project, team }: { project: Project; team: TeamCons
   const update = useProjectCommand('project.update');
   const [asking, setAsking] = useState(false);
   const saved = project.settings.allowUnscopedProviders;
-  const locked = team.restrict.allowUnscopedProviders !== undefined;
+  const locked = isTeamLocked(team, 'allowUnscopedProviders');
   const save = (allowUnscopedProviders: boolean) => update.mutate({ projectId: project.id, settings: { allowUnscopedProviders } });
   return (
     <fieldset className="pj-group" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
       <legend>{t('projects.security.unscoped.title')}</legend>
-      {locked && <TeamLocked source={team.source.allowUnscopedProviders}>{saved && t('projects.security.lockedUnscopedIgnored')}</TeamLocked>}
+      <TeamLocked team={team} item="allowUnscopedProviders">
+        {saved && t('projects.security.lockedUnscopedIgnored')}
+      </TeamLocked>
       <label className="pj-check">
         <input type="checkbox" checked={!locked && saved} onChange={() => (saved ? save(false) : setAsking(true))} /> {t('projects.security.unscoped.label')}
       </label>

@@ -20,6 +20,7 @@ export function sameFolder(a: string, b: string): boolean {
 
 export const GUARDS_FILE = '.aidev/guards.yaml';
 export const POLICY_FILE = '.aidev/policy.yaml';
+export const PROJECT_FILE = '.aidev/project.yaml';
 
 /** File `.aidev/` có trong commit cấu hình hoặc working tree không, và có thay đổi chưa commit không (AC-12-13). */
 export function fileState(files: ProjectConfigOutput['files'], path: string): 'absent' | 'committed' | 'uncommitted' {
