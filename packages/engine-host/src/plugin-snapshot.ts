@@ -1,0 +1,191 @@
+// Plugin snapshot của session (F06 R2b, ADR-004; T-06-26): khe `plugin` của snapshot lõi. Lúc tạo session đọc `.claude/commands`,
+// `.claude/skills`, `CLAUDE.md` ở commit cấu hình (adapter-git, không đọc working tree), `service-config` làm sạch và băm, rồi ghi ra
+// `<AIDEV_HOME>/plugins/<hash>/`: `plugin/` là thư mục đưa cho provider, `CLAUDE.md` (đã làm sạch) nằm ngoài nó.
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { type GitClient, commitOf, readTreeFiles } from '@aidev/adapter-git';
+import { ApiFailure, type Workflow, agentSteps, apiError } from '@aidev/contracts';
+import type { SnapshotSlot } from '@aidev/kernel';
+import {
+  type PluginChange, type PluginEntry, type PluginSnapshot, type TeamProjectRef, configRef, createPluginSnapshot, pluginHash,
+} from '@aidev/service-config';
+
+export const PLUGINS_DIR = 'plugins';
+/** Tên plugin của repo: lệnh gọi bằng `/repo:<lệnh>` (ADR-004 §5). */
+export const PLUGIN_NAME = 'repo';
+/** Trần của cây nguồn; vượt → báo lỗi, không cắt bớt. `.md` có trần riêng vì đi qua bộ làm sạch. */
+export const PLUGIN_LIMITS = { maxFiles: 1000, maxBytes: 16 * 1024 * 1024, maxMarkdownBytes: 256 * 1024 } as const;
+/** Số thay đổi ghi trong snapshot; `changeCount` luôn là tổng thật. */
+const CHANGES_MAX = 500;
+const MANIFEST = JSON.stringify({ name: PLUGIN_NAME, version: '0.0.0', description: 'Commands and skills of the project repository' });
+
+/** Giá trị khe `plugin` (`Snapshot.slots.plugin`). `error` = session không có plugin; lý do chi tiết ở log. */
+export type PluginSlot =
+  | { hash: string; configSha: string; files: number; changeCount: number; changes: PluginChange[] }
+  | { configSha: string | null; error: 'too_large' | 'failed' };
+
+const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(\.|$)/i;
+/**
+ * Đoạn đường dẫn mà Windows không giữ nguyên hoặc hiểu khác: rỗng / `.` / `..`, ký tự cấm (`\`, `:` của ổ đĩa và luồng ADS…),
+ * dấu chấm / cách ở cuối (`SKILL.md.` mở ra `SKILL.md`), tên thiết bị, dạng tên ngắn 8.3 (`SKILL~1.MD`).
+ */
+const badSegment = (s: string): boolean =>
+  // eslint-disable-next-line no-control-regex -- chặn ký tự điều khiển trong tên file
+  s === '' || /[\u0000-\u001f<>:"|?*\\\ufffd]|[. ]$|~\d/.test(s) || DEVICE.test(s);
+
+/** Bỏ mục có tên không an toàn và mục trùng với mục trước khi không phân biệt hoa thường (cả thư mục), ghi vào `changes`. */
+function safeEntries(entries: readonly PluginEntry[], changes: PluginChange[]): PluginEntry[] {
+  const seen = new Map<string, string>();
+  return entries.filter(({ path: p }) => {
+    const seg = p.split('/');
+    // Thư mục mang `/` ở cuối: khác hoa thường, hay file trùng tên thư mục, đều là hai giá trị khác nhau của cùng một khoá.
+    const own = seg.map((_, i) => seg.slice(0, i + 1).join('/') + (i < seg.length - 1 ? '/' : ''));
+    const key = (s: string) => s.replace(/\/$/, '').toLowerCase();
+    const clash = own.some((s) => seen.has(key(s)) && (seen.get(key(s)) !== s || !s.endsWith('/')));
+    const detail = seg.some(badSegment) ? 'tên không an toàn' : clash ? 'trùng tên khi không phân biệt hoa thường' : null;
+    if (detail === null) for (const s of own) seen.set(key(s), s);
+    else changes.push({ file: p, line: 0, kind: 'file_dropped', detail });
+    return detail === null;
+  });
+}
+
+export interface PluginDir {
+  /** Thư mục đã làm sạch cho `AgentRunInput.plugin.path`. */
+  path: string;
+  /** CLAUDE.md đã làm sạch; null = repo không có. */
+  projectInstructions: string | null;
+}
+
+export interface PluginStore {
+  /** Ghi bản đã làm sạch, hoặc dùng lại thư mục đã có đúng nội dung. */
+  put(s: Pick<PluginSnapshot, 'hash' | 'files' | 'projectInstructions'>): Promise<PluginDir>;
+  /** Thư mục của `hash`, đọc lại và băm lại toàn bộ; thiếu, thừa hay khác một byte → null. */
+  open(hash: string): Promise<PluginDir | null>;
+}
+
+/** File dưới `dir`; gặp thứ không phải file / thư mục thường (symlink, junction) → ném. */
+async function filesUnder(dir: string, prefix = ''): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await fs.readdir(path.join(dir, prefix), { withFileTypes: true })) {
+    const rel = prefix + e.name;
+    if (e.isDirectory()) out.push(...(await filesUnder(dir, `${rel}/`)));
+    else if (e.isFile()) out.push(rel);
+    else throw new Error(`plugin snapshot: ${rel} không phải file thường`);
+  }
+  return out;
+}
+
+export function createPluginStore(home: string): PluginStore {
+  const root = path.join(home, PLUGINS_DIR);
+  const open = async (hash: string): Promise<PluginDir | null> => {
+    if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+    const dir = path.join(root, hash);
+    try {
+      let projectInstructions: string | null = null;
+      let manifest = '';
+      const files: PluginEntry[] = [];
+      for (const rel of (await filesUnder(dir)).sort()) {
+        const data = await fs.readFile(path.join(dir, rel));
+        if (rel === 'CLAUDE.md') projectInstructions = data.toString('utf8');
+        else if (rel === 'plugin/.claude-plugin/plugin.json') manifest = data.toString('utf8');
+        else files.push({ path: rel.startsWith('plugin/') ? rel.slice(7) : `../${rel}`, data });
+      }
+      if (manifest !== MANIFEST || pluginHash(files, projectInstructions) !== hash) return null;
+      return { path: path.join(dir, 'plugin'), projectInstructions };
+    } catch {
+      return null;
+    }
+  };
+  const write = async (s: Parameters<PluginStore['put']>[0]): Promise<PluginDir> => {
+    const have = await open(s.hash);
+    if (have) return have;
+    // Ghi đủ vào thư mục tạm rồi đổi tên: không ai thấy bản đang ghi dở dưới tên `<hash>`.
+    const tmp = path.join(root, `.tmp-${randomUUID()}`);
+    const put = async (rel: string, data: string | Uint8Array): Promise<void> => {
+      const file = path.resolve(tmp, rel);
+      if (!file.startsWith(tmp + path.sep)) throw new Error(`plugin snapshot: ${rel} ra ngoài thư mục đích`);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, data, { flag: 'wx' }); // đã có → lỗi, không ghi đè
+    };
+    try {
+      await put('plugin/.claude-plugin/plugin.json', MANIFEST);
+      for (const f of s.files) await put(`plugin/${f.path}`, f.data);
+      if (s.projectInstructions !== null) await put('CLAUDE.md', s.projectInstructions);
+      const dir = path.join(root, s.hash);
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 }); // bản cũ hỏng (`open` vừa từ chối)
+      for (let left = 5; ; left--) {
+        const err = await fs.rename(tmp, dir).then(() => null, (e: unknown) => e as Error);
+        if (!err) break;
+        if (left === 0) throw err;
+        await new Promise((r) => setTimeout(r, 100)); // Windows: trình diệt virus còn giữ file vừa ghi
+      }
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true, maxRetries: 3 });
+    }
+    const done = await open(s.hash);
+    if (!done) throw new Error(`plugin snapshot: bản vừa ghi ${s.hash} không đúng nội dung`);
+    return done;
+  };
+  // Lần lượt trong engine: hai session cùng nội dung không xoá / ghi chồng thư mục của nhau.
+  let last: Promise<unknown> = Promise.resolve();
+  return { open, put: (s) => (last = last.then(() => write(s), () => write(s))) as Promise<PluginDir> };
+}
+
+export interface PluginSlotDeps {
+  git: GitClient;
+  store: PluginStore;
+  project(id: string): TeamProjectRef | undefined;
+  onError(err: unknown): void;
+}
+
+class TooLarge extends Error {}
+
+/** Workflow khai rõ là cần plugin / CLAUDE.md: không dựng được snapshot thì không tạo session. */
+function needsPlugin(w: Workflow): boolean {
+  return agentSteps(w).some(({ with: s }) => (s.skills !== undefined && s.skills !== 'off') || s.project_instructions === true || s.prompt?.trimStart().startsWith('/') === true);
+}
+
+/** Khe `plugin`: null = session không project, hoặc repo không có command, skill, CLAUDE.md. */
+export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
+  const build = async (root: string, sha: string): Promise<PluginSlot | null> => {
+    const changes: PluginChange[] = [];
+    let found = 0;
+    const reader = createPluginSnapshot({
+      async readFiles(r, at, prefixes) {
+        const { maxMarkdownBytes, ...limits } = PLUGIN_LIMITS;
+        // Bỏ `/` cuối: `.claude/skills` là symlink hay submodule thì thấy chính nó để ghi vào manifest.
+        const t = await readTreeFiles(d.git, r, at, prefixes.map((p) => p.replace(/\/$/, '')), limits);
+        if ('tooLarge' in t) throw new TooLarge(`${t.tooLarge.files} file, ${t.tooLarge.bytes} byte (trần ${limits.maxFiles} file, ${limits.maxBytes} byte)`);
+        const big = t.files.find((f) => f.path.toLowerCase().endsWith('.md') && f.data.length > maxMarkdownBytes);
+        if (big) throw new TooLarge(`${big.path} ${big.data.length} byte (trần mỗi file .md ${maxMarkdownBytes} byte)`);
+        found = t.files.length + t.skipped.length;
+        for (const s of t.skipped) changes.push({ file: s.path, line: 0, kind: 'file_dropped', detail: s.kind });
+        return safeEntries(t.files, changes);
+      },
+    });
+    const s = await reader.snapshot(root, sha);
+    if (!s || found === 0) return null;
+    await d.store.put(s);
+    const all = [...changes, ...s.changes];
+    return { hash: s.hash, configSha: sha, files: s.files.length, changeCount: all.length, changes: all.slice(0, CHANGES_MAX) };
+  };
+  return {
+    key: 'plugin',
+    async build(scope): Promise<PluginSlot | null> {
+      const p = scope.projectId === null ? undefined : d.project(scope.projectId);
+      if (!p) return null;
+      let sha: string | null = null;
+      try {
+        sha = await commitOf(d.git, p.path, configRef({ ...p, ...(scope.configAt === undefined ? {} : { configAt: scope.configAt }) }));
+        return sha === null ? null : await build(p.path, sha);
+      } catch (err) {
+        const large = err instanceof TooLarge;
+        const message = `Không dựng được plugin snapshot từ .claude/ và CLAUDE.md của repo: ${err instanceof Error ? err.message : String(err)}`.slice(0, 2000);
+        if (needsPlugin(scope.entry.workflow)) throw new ApiFailure(apiError('validation_failed', message, { reason: large ? 'plugin_too_large' : 'plugin_failed' }));
+        d.onError(new Error(`engine-host: ${message}`, { cause: err }));
+        return { configSha: sha, error: large ? 'too_large' : 'failed' };
+      }
+    },
+  };
+}
