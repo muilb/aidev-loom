@@ -12,6 +12,8 @@ pnpm --filter @aidev/desktop run e2e
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
 cửa sổ 1280×800 (`data-layout=wide`), `--force-device-scale-factor=1`.
 
+Mỗi màn chỉ được chụp khi đã nạp xong (không còn "Đang tải…" / 「読み込み中…」 trên màn hình).
+
 Mỗi lần chạy, test:
 
 1. ghi 12 ảnh vào `apps/desktop/test-results/screens/<vi|ja>/<n>-<màn>.png` — CI upload thành artifact **`e2e-screens`**
