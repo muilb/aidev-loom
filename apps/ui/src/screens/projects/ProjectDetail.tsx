@@ -1,4 +1,4 @@
-// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan + Agent; Repo lớn (T-12-32); tab khác hiện "có ở phase sau".
+// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan + Agent; Repo lớn (T-12-32); Bảo mật (T-12-30); tab khác hiện "có ở phase sau".
 // Radix Tabs: mũi tên trái / phải đổi tab, Tab vào nội dung (NFR-09).
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
@@ -8,7 +8,9 @@ import { useFreshProject, useResolve } from './hooks.ts';
 import { PHASE1_TABS, healthInfos, type ProjectTab } from './model.ts';
 import { LargeRepoTab } from './LargeRepoTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
+import type { PickFolder } from './ReadAllow.tsx';
 import { ResolveList } from './ResolveList.tsx';
+import { SecurityTab } from './SecurityTab.tsx';
 
 function AgentTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation('f12');
@@ -52,11 +54,13 @@ function HealthNotes({ project: { health } }: { project: Project }) {
 export interface ProjectDetailProps {
   project: Project;
   tab: ProjectTab;
+  /** Hộp thoại chọn thư mục của desktop (tab Bảo mật: `readAllow`). */
+  pickFolder: PickFolder;
   onTabChange(tab: ProjectTab): void;
   onRemoved(): void;
 }
 
-export function ProjectDetail({ project: listed, tab, onTabChange, onRemoved }: ProjectDetailProps) {
+export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, onRemoved }: ProjectDetailProps) {
   const { t } = useTranslation('f12');
   const project = useFreshProject(listed);
   return (
@@ -79,6 +83,8 @@ export function ProjectDetail({ project: listed, tab, onTabChange, onRemoved }: 
               <OverviewTab project={project} onRemoved={onRemoved} />
             ) : id === 'large-repo' ? (
               <LargeRepoTab project={project} />
+            ) : id === 'security' ? (
+              <SecurityTab key={project.id} project={project} pickFolder={pickFolder} />
             ) : (
               <AgentTab projectId={project.id} />
             )}

@@ -27,6 +27,7 @@ import {
 import type { EngineTransport } from '../engine/transport.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
+import { createFakeProjectConfig } from '../screens/projects/fake-config.ts';
 import { createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
@@ -168,6 +169,7 @@ export function createDevEngine(): FakeEngine {
       // Luồng D (F12, F02): dữ liệu giả của Settings, Projects, hộp thoại Session mới.
       ...createFakeSettings().handlers,
       ...createFakeProjects().handlers,
+      ...createFakeProjectConfig().handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
       ...createFakeCleanup().handlers,
       ...createFakeAgents().handlers,
