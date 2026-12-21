@@ -153,7 +153,7 @@ describe('service-decisions — mọi lỗi đi on_uncertain (T-14-05)', () => {
   });
 
   it.each<[string, unknown]>([
-    ['nhãn ngoài tập', { ...good, choice: 'c', probabilities: { c: 1 } }], ['xác suất cho nhãn lạ', { ...good, probabilities: { a: 0.9, c: 0.1 } }],
+    ['nhãn ngoài tập', { ...good, choice: 'c', probabilities: { c: 1 } }], ['nhãn ngoài tập, xác suất hợp lệ', { ...good, choice: 'c' }], ['xác suất cho nhãn lạ', { ...good, probabilities: { a: 0.9, c: 0.1 } }],
     ['xác suất ngoài [0, 1]', { ...good, probabilities: { a: 7 } }], ['sai loại', { type: 'noul', p: 0.99 }], ['vắng', undefined],
   ])('INV-15: câu trả lời hỏng (%s) → on_uncertain, không lưu câu trả lời', async (_n, bad) => {
     const s = setup({}, () => bad);
@@ -161,6 +161,21 @@ describe('service-decisions — mọi lỗi đi on_uncertain (T-14-05)', () => {
     expect(out).toMatchObject({ kind: 'escalate_human', cause: 'error' });
     expect(out).not.toHaveProperty('hints');
     expect(s.records).toMatchObject([{ answer: null, label: null, error: { code: 'internal' } }]);
+  });
+
+  it('AC-14-10, INV-15: mọi câu trả lời × on_uncertain × trúng memo → nhãn trả ra và nhãn bản ghi thuộc tập đã khai báo hoặc nhãn dự phòng', async () => {
+    const choice = (c: string, p: number) => ({ type: 'choice', choice: c, probabilities: { [c]: p }, confidence: p });
+    const labels = ['a', 'b', 'other', 'approve', '__proto__', 'constructor', ''];
+    const replies: unknown[] = [undefined, null, {}, { type: 'noul', p: 1 }, ...labels.flatMap((l) => [choice(l, 1), choice(l, 0.3)])];
+    for (const r of replies) for (const viaMemo of [false, true]) for (const onUncertain of ['human', 'fail', { default: 'b' }] as const) {
+      const s = setup(viaMemo ? { memo: () => ({ answer: r as Answer, model: 'jev-1.14.0' }) } : {}, () => r);
+      const out = await s.gw.ask({ ...ASK, onUncertain });
+      const why = JSON.stringify({ r, viaMemo, onUncertain });
+      if (out.kind === 'decided') expect(['a', 'b'], why).toContain(out.label);
+      if (out.kind === 'escalate_human') expect(Object.keys(out.hints ?? {}).every((l) => ['a', 'b', 'other'].includes(l)), why).toBe(true);
+      expect(['a', 'b', null], why).toContain(s.records[0]?.label);
+      if (r === null || r === undefined || !['a', 'b'].includes((r as { choice?: string }).choice ?? '')) expect(out.kind === 'decided' && out.source !== 'default', why).toBe(false);
+    }
   });
 
   it('`safe` ở step (nơi gọi sai) → failed, không tự chọn nhãn', async () => {

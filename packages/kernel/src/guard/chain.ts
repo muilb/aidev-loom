@@ -35,7 +35,11 @@ export interface ChainConfig {
   pluginKey?: string;
   /** Lượt có tool `Skill` (tên skill do provider lọc). */
   skills?: boolean;
+  /** Lượt có `outputSchema`: Claude Code trả kết quả qua tool nội bộ `StructuredOutput` (không chạm file, shell, mạng). */
+  structuredOutput?: boolean;
 }
+
+export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
 
 export type Layer = 'parse' | 'profile' | 'sensitive' | 'readScope' | 'shell';
 export type Verdict = { decision: 'allow'; paths: string[] } | { decision: 'deny'; layer: Layer; reason: string; path?: string };
@@ -146,7 +150,7 @@ function shellTargets(tool: string, input: unknown, cfg: ChainConfig): Target[] 
 
 /** Bước 0–3. `env.cwd`: cwd của lần gọi tool. */
 export function evaluateStatic(cfg: ChainConfig, tool: string, input: unknown, env: PathEnv): Verdict {
-  if (tool === 'Skill' && cfg.skills) return { decision: 'allow', paths: [] };
+  if ((tool === 'Skill' && cfg.skills) || (tool === STRUCTURED_OUTPUT_TOOL && cfg.structuredOutput)) return { decision: 'allow', paths: [] };
   if (!PROFILE_TOOLS[cfg.profile].includes(tool)) {
     return { decision: 'deny', layer: 'profile', reason: `tool ${tool} không thuộc profile ${cfg.profile}` };
   }
