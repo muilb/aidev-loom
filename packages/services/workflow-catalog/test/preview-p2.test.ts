@@ -96,7 +96,7 @@ describe('workflow.preview Phase 2 — when + tham số (F02 R6, T-02-07)', () =
 });
 
 describe('workflow.preview Phase 2 — budgetCap, Jev, PreviewPorts (T-02-07)', () => {
-  it('AC-02-14 (engine): budgetCap = trần app trong Settings, đổi Settings có hiệu lực ngay; budget workflow không vượt trần', async () => {
+  it('AC-02-14 (engine): budgetCap = trần app trong Settings, đổi Settings có hiệu lực ngay; workflow không khai budget → theo trần', async () => {
     setup();
     const before = await env.call('workflow.preview', { id: 'when', params: {} });
     expect(before.budgetCap).toEqual({ tokens: 2_000_000, turns: 200, minutes: 240 });

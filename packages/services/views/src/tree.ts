@@ -4,14 +4,14 @@ import {
   ApiFailure, apiError, CHAT_WORKFLOW_ID, needsUser, TREE_PAGE_ROOTS,
   type ApiOutput, type SessionDetail, type SessionFailReason, type SessionNode, type SessionState, type TreeFilter, type WaitingFor,
 } from '@aidev/contracts';
-import { failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
+import { branchOf, failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
 import { registerAuditViewHandlers } from './audit-list.ts';
 import { registerMemoryUsageViewHandlers } from './memory-usage.ts';
 import { registerStepsViewHandlers } from './steps.ts';
 import { registerUsageReportHandlers } from './usage-report.ts';
 import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
-import { attachPrUrls, attachTreePrUrls, BRANCH_SQL, branchOf } from './tree-links.ts';
+import { attachPrUrls, attachTreePrUrls, BRANCH_SQL } from './tree-links.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
 interface Row {
