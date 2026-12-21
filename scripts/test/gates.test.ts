@@ -47,9 +47,9 @@ describe('size-check', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('bảng trần theo ADR-014 §4', () => {
+  it('bảng trần theo ADR-014 §4, lõi và bundle renderer theo ADR-015', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
-      'packages/kernel': 6000,
+      'packages/kernel': 7000,
       'packages/services/project': 1600,
       'packages/services/views': 1400,
       'packages/services/agents': 1000,
@@ -62,18 +62,19 @@ describe('size-check', () => {
       'packages/services/review': 600,
       'packages/services/config': 1200,
     });
+    expect(RENDERER_BUNDLE_BUDGET).toBe(1_572_864);
   });
 
   it('vượt trần một package là lỗi, thông báo trỏ tới ADR-014', () => {
     const r0 = path.join(tmp, 'over-cap');
     write('over-cap/packages/services/settings/src/a.ts', 'x\n'.repeat(501));
-    write('over-cap/packages/kernel/src/a.ts', 'x\n'.repeat(6000));
+    write('over-cap/packages/kernel/src/a.ts', 'x\n'.repeat(7000));
     const r = measure(r0);
     expect(r.errors).toHaveLength(1);
     expect(r.errors[0]).toContain('packages/services/settings 501 > 500');
     expect(r.errors[0]).toContain('ADR-014');
     write('over-cap/packages/kernel/src/b.ts', 'x\n');
-    expect(measure(r0).errors.some((e) => e.includes('packages/kernel 6001 > 6000') && e.includes('ADR-014'))).toBe(true);
+    expect(measure(r0).errors.some((e) => e.includes('packages/kernel 7001 > 7000') && e.includes('ADR-014'))).toBe(true);
   });
 
   it('thư mục dưới packages/services/ không có trong bảng là lỗi', () => {
@@ -96,7 +97,7 @@ describe('size-check', () => {
     expect(r.warnings[0]).toContain('packages/services/agents 900 / 1000');
   });
 
-  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1 MB là lỗi (01 §3.2)', () => {
+  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1,5 MiB là lỗi (01 §3.2)', () => {
     const r0 = path.join(tmp, 'ui-budget');
     expect(measure(r0).rendererBundleBytes).toBeNull();
     expect(hasRendererBuild(r0)).toBe(false);

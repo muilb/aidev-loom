@@ -141,7 +141,7 @@ describe('aidev-cli run implement — headless với --fake-script (T-06-36, M1)
     const lines = r1.err.join('\n');
     for (const step of ['plan (agent)', 'code (agent)', 'commit (git.commit)', 'test (check)', 'approve (approval)']) expect(lines).toContain(`bước ${step}`);
     expect(lines).toContain('bước test (check): passed, lần 1');
-    expect(lines).toMatch(/chờ duyệt ở bước approve.*aidev-cli resume/);
+    expect(lines).toMatch(/chờ duyệt ở bước approve.*chạy trong app aidev/);
     expect(r1.out).toEqual(['Plan: thêm ok.txt, sửa a.ts', 'đã sửa a.ts và thêm ok.txt']);
     expect(gh.calls.some((c) => c[0] === 'pr')).toBe(false);
 
