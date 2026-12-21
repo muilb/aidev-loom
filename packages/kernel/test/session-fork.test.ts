@@ -3,6 +3,7 @@
 // project giả ghi lại yêu cầu (`forkSha`, `base`); tiền kiểm git thật với `{forkSha}` ở `services/project` + `adapters/git`.
 import { ApiFailure, WorkflowSchema, type SessionDetail, type Workflow, type WorkspacePin } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { decisionLedger } from '../src/decider/index.ts';
 import type { StepType } from '../src/runner/index.ts';
 import type { ProjectGateRequest, SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
@@ -50,7 +51,7 @@ afterEach(() => {
   h = undefined;
 });
 
-function setup(src: unknown[], commits: (string | null)[] = []) {
+function setup(src: unknown[], commits: (string | null)[] = [], decisionCalls?: () => number) {
   const gate: ProjectGateRequest[] = [];
   h = chatHarness({
     workflows: [flow('build', src), flow('review', [{ id: 'c', uses: 'git.commit' }], { title: 'Review' }), CHAT_WORKFLOW],
@@ -62,6 +63,7 @@ function setup(src: unknown[], commits: (string | null)[] = []) {
       },
     },
     worktrees,
+    ...(decisionCalls ? { decisionCalls } : {}),
     extraSteps: steps(commits),
   });
   return { h, gate };
@@ -126,6 +128,18 @@ describe('kernel — session.fork (T-10-12)', () => {
     expect(s).toMatchObject({ workflow: { id: 'review' }, title: 'Thêm validate' });
     expect(rowOf(c, s.id)).toMatchObject({ parentId: src.id, request: 'Thêm validate', params: '{}' });
     expect(pinOf(c, s.id).baseSha).toBe(C1);
+  });
+
+  it('AC-14-16 (T-14-16): fork là session mới → trần quyết định theo Settings lúc fork, đếm riêng; nguồn giữ trần của nó', async () => {
+    let calls = 1;
+    const { h: c } = setup([{ id: 'c1', uses: 'git.commit' }], [C1], () => calls);
+    const src = await create(c);
+    await c.settle();
+    calls = 2;
+    const s = await fork(c, src.id);
+    const { reserve } = decisionLedger(c.services);
+    expect([1, 2].map(() => reserve(src.id))).toEqual(['ok', 'exhausted']);
+    expect([1, 2, 3].map(() => reserve(s.id))).toEqual(['ok', 'ok', 'exhausted']);
   });
 
   it('R8: nguồn chưa ở trạng thái cuối → conflict; nguồn không có worktree → validation_failed; không có session → not_found; không tạo gì', async () => {
