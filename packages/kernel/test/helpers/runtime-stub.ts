@@ -35,7 +35,7 @@ export const PROJECT_ID = '01JF0000000000000000000P01';
 
 export interface StubOptions {
   workflows?: Workflow[];
-  /** `readScope` / `readAllow` là giá trị hiệu lực của project (cổng `rt.readScope`); vắng = chỉ worktree. */
+  /** `readScope` / `readAllow` là giá trị hiệu lực của project (cổng `rt.readScope`); vắng `projects` = chưa nối cổng (chỉ worktree). */
   projects?: (ProjectInfo & Partial<ReadScopeInfo>)[];
   resolve?: (role: string, ctx: Parameters<KernelRuntime['agents']['resolve']>[1]) => AgentResolution;
   providers?: AgentProvider[];
@@ -96,10 +96,12 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
       },
     },
     projects: { get: (id) => projects.get(id) },
-    readScope: (id) => {
-      const p: Partial<ReadScopeInfo> | undefined = id === null ? undefined : projects.get(id);
-      return Promise.resolve({ readScope: p?.readScope ?? 'worktree', readAllow: p?.readAllow ?? [] });
-    },
+    ...(opts.projects ? {
+      readScope: (id: string | null) => {
+        const p: Partial<ReadScopeInfo> | undefined = id === null ? undefined : projects.get(id);
+        return Promise.resolve({ readScope: p?.readScope ?? 'worktree' as const, readAllow: p?.readAllow ?? [] });
+      },
+    } : {}),
     agents: {
       resolve: (role, ctx) =>
         Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),

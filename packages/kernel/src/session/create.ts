@@ -101,7 +101,7 @@ export async function createSession(
     // Base đã chốt cũng là commit cấu hình (02 §3.9): snapshot đọc ràng buộc / policy ở đúng commit mà cổng đã kiểm.
     scope: { projectId, entry, ...(pin !== null ? { configAt: pin.baseSha } : {}) },
     agents,
-    readScope: await currentReadScope(rt, projectId),
+    ...(rt.readScope ? { readScope: await currentReadScope(rt, projectId) } : {}),
     ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),
     ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),
   });
