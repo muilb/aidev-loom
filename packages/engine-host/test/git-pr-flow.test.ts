@@ -242,6 +242,16 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(git(s.ws().path, 'status', '--porcelain')).toBe('');
     // T-01-09, AC-01-13 (engine): cây mang branch của worktree và URL PR `https://` từ output git.pr.
     expect(await s.treeNode()).toEqual({ branch: s.ws().branch, prUrl: PR_URL });
+    // T-03-08, AC-03-14 (engine): `session.get` qua router thật mang cùng branch / PR, base đã tiến + file xung đột.
+    expect(await s.call('query', 'session.get', { sessionId: s.sessionId })).toMatchObject({
+      ok: true,
+      output: {
+        git: {
+          branch: s.ws().branch, baseBranch: 'main', baseRef: 'origin/main', stale: false, prUrl: PR_URL, pushedSha: head,
+          baseStatus: { aheadBy: 1, conflicts: ['a.ts'], moreConflicts: 0 },
+        },
+      },
+    });
   }, 120_000);
 
   it('AC-10-02, INV-06: HEAD đổi sau khi policy chờ override (commit ngoài) → override xong, git.pr failed: workspace_error, không push', async () => {
@@ -286,6 +296,8 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
     // T-01-09: `local` → không có prUrl; branch vẫn có (menu Sao chép tên branch).
     expect(await s.treeNode()).toEqual({ branch: s.ws().branch, prUrl: null });
+    // T-03-08: `local` chưa đẩy gì → `pushedSha` null.
+    expect(await s.call('query', 'session.get', { sessionId: s.sessionId })).toMatchObject({ ok: true, output: { git: { branch: s.ws().branch, prUrl: null, pushedSha: null } } });
   }, 120_000);
 });
 
