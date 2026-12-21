@@ -147,7 +147,7 @@ describe('engine-host — lượt agent dùng plugin snapshot (T-06-27)', () => 
     expect(t.errors).toEqual([]);
   }, 90_000);
 
-  it('snapshot bị sửa hay mất trên đĩa → bước cần plugin fail nói rõ lý do, không chạy agent, không lấy từ working tree; lệnh không có → config_error', async () => {
+  it('snapshot bị sửa hay mất trên đĩa → bước cần plugin fail nói rõ lý do, không chạy agent, không lấy từ working tree', async () => {
     const t = setup();
     const e = t.boot();
     const projectId = await register(e, t.repo);
@@ -171,12 +171,33 @@ describe('engine-host — lượt agent dùng plugin snapshot (T-06-27)', () => 
       expect(t.seen).toHaveLength(2);
       expect(why(s.id)).toMatchObject({ r: 'config_error', o: expect.stringContaining('plugin snapshot của session không mở được') });
     }
-    t.seen.length = 0;
-    const la = await create(e, projectId, 'la');
-    expect(await e.settle(la.id)).toBe('failed');
-    expect(t.seen).toEqual([]);
-    expect(why(la.id)).toMatchObject({ r: 'config_error', o: expect.stringContaining('lệnh /khong-co không có trong plugin snapshot') });
   }, 120_000);
+
+  it('AC-06-02 (T-06-33): lệnh không có ở commit cấu hình → Xem trước và session.create cùng validation_failed, không tạo session hay thư mục plugin; lệnh mới chỉ ở working tree cũng vậy; commit rồi thì được', async () => {
+    const t = setup();
+    const e = t.boot();
+    const projectId = await register(e, t.repo);
+    const count = () => e.engine.services.db.prepare('SELECT COUNT(*) AS n FROM sessions').get<{ n: number }>()?.n;
+    const preview = () => e.call('query', 'workflow.preview', { id: 'la', projectId, params: {} });
+    const rejected = async () => {
+      const text = expect.stringMatching(/"validation_failed".*"reason":"workflow_invalid","fieldErrors":\{"steps\.0\.with\.prompt":"unknown_command"\}/) as unknown;
+      await expect(preview()).rejects.toMatchObject({ message: text });
+      await expect(create(e, projectId, 'la')).rejects.toMatchObject({ message: text });
+      expect([count(), fs.existsSync(path.join(t.home, 'plugins'))]).toEqual([0, false]);
+    };
+    await rejected();
+    fs.writeFileSync(path.join(t.repo, '.claude/commands/khong-co.md'), 'mới');
+    await rejected();
+    commit(t.repo, {});
+    await preview();
+    expect(fs.existsSync(path.join(t.home, 'plugins'))).toBe(false);
+    const s = await create(e, projectId, 'la');
+    expect(await e.settle(s.id)).not.toBe('failed');
+    expect(t.seen[0]?.input.prompt).toBe('/repo:khong-co');
+    // Workflow dùng CLAUDE.md và skill: Xem trước ghi log chỗ bị làm sạch, không chặn.
+    await e.call('query', 'workflow.preview', { id: 'cmd', projectId, params: {} });
+    expect(t.errors.map(String)).toEqual(['la', 'cmd'].map((id) => expect.stringMatching(new RegExp(`${id}\\.yaml, cảnh báo: .*bị làm sạch.*\\.claude/commands/hello\\.md`)) as unknown));
+  }, 90_000);
 
   it('tên lệnh và skill như Claude Code đặt', () => {
     expect(pluginEntries([

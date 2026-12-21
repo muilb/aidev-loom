@@ -6,7 +6,7 @@ import {
 } from '@aidev/contracts';
 import type { FakeDecisionOptions } from '@aidev/decision-fake';
 import { createJevProvider, LATEST_ALIAS, type JevDecisionProvider } from '@aidev/decision-jev';
-import { createDecisionProviderRegistry, decisionLedger, type HandlerRegistrar, type KernelRuntime, type KernelServices, readSnapshot } from '@aidev/kernel';
+import { createDecisionProviderRegistry, decisionLedger, type HandlerRegistrar, type KernelRuntime, type KernelServices, readSnapshot, type SnapshotScope } from '@aidev/kernel';
 import { createDecisionGateway, type DecisionPorts, humanRecorder, registerDecisionsHandlers } from '@aidev/service-decisions';
 import type { DiagnosticsOptions } from '@aidev/service-diagnostics';
 import { createProjectStore } from '@aidev/service-project';
@@ -33,7 +33,8 @@ export interface DecisionsDeps {
 }
 
 export interface DecisionsWiring {
-  decide: NonNullable<KernelRuntime['decide']>;
+  /** Nối `ctx.decide` và khe `decisions` của snapshot vào runtime; gọi trước khi session đầu tiên được tạo. */
+  attach(runtime: Pick<KernelRuntime, 'decide' | 'snapshotSlots'>): void;
   recorder: ReturnType<typeof humanRecorder>;
   register: HandlerRegistrar;
   /** Dọn file state mồ côi có trước lúc engine khởi động, ở nền; trả hàm dừng (huỷ `decision.test` đang chạy). */
@@ -66,19 +67,26 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
   const providers = createDecisionProviderRegistry();
   providers.register(provider);
   const projects = createProjectStore(services.db);
+  const ofProject = (id: string) => projects.getActive(id)?.meta.settings.decisions ?? DEFAULT_PROJECT_DECISIONS_SETTINGS;
   const ports: DecisionPorts = {
     now: services.now, providers, ledger: decisionLedger(services), ...decisionStore(services, aidevHome),
-    settings({ projectId }) {
+    settings(at) {
       const { profile, model, maxStateChars } = settings();
-      // Cài đặt project đọc mỗi lần hỏi, không theo snapshot: tắt Jev phải dừng cả session đang chạy (INV-17).
-      const project = projects.getActive(projectId)?.meta.settings.decisions ?? DEFAULT_PROJECT_DECISIONS_SETTINGS;
-      return { project, provider: provider.manifest.id, profile, model, maxStateChars };
+      // Cài đặt project đọc mỗi lần hỏi: tắt Jev, bật shadow có hiệu lực cả với session đang chạy (INV-17). Tắt shadow thì
+      // không: session tạo khi đang shadow giữ shadow tới hết (02 §3.10), Jev không bắt đầu tự quyết giữa chừng.
+      const project = ofProject(at.projectId);
+      return { project: { ...project, shadow: project.shadow || (project.mode === 'on' && createdInShadow(services, at)) }, provider: provider.manifest.id, profile, model, maxStateChars };
     },
     teamDenied: (at) => teamDenied(services, at),
   };
   const closing = new AbortController();
   return {
-    decide: (at) => createDecisionGateway(ports, at),
+    attach(runtime) {
+      runtime.decide = (at) => createDecisionGateway(ports, at);
+      // Chỉ ghi khi đang shadow: snapshot khác giữ nguyên hash, snapshot cũ đọc như "không shadow".
+      const build = ({ projectId: id }: SnapshotScope) => Promise.resolve(id !== null && ofProject(id).shadow ? { shadow: true } : null);
+      runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), { key: 'decisions', build }];
+    },
     recorder: humanRecorder(ports),
     register: (router) => registerDecisionsHandlers(router, {
       now: services.now, settings, provider, signal: closing.signal,
@@ -97,9 +105,15 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
   };
 }
 
+const snapshotOf = (services: KernelServices, { sessionId }: StepGatewayAt) =>
+  readSnapshot(services.db, services.db.prepare('SELECT workflow_snapshot AS h FROM sessions WHERE id = ?').get<{ h: string }>(sessionId)?.h ?? '');
+
+/** Project bật `decisions.shadow` lúc tạo session (T-12-23). */
+const createdInShadow = (services: KernelServices, at: StepGatewayAt): boolean =>
+  (snapshotOf(services, at).slots.decisions as { shadow?: boolean } | undefined)?.shadow === true;
+
 /** Ràng buộc nhóm theo snapshot của session (02 §12.1, INV-04). Không biết ràng buộc (chưa nối nguồn, snapshot cũ) → coi như cấm. */
 function teamDenied(services: KernelServices, at: StepGatewayAt): boolean {
-  const hash = services.db.prepare('SELECT workflow_snapshot AS h FROM sessions WHERE id = ?').get<{ h: string }>(at.sessionId)?.h ?? '';
-  const { team } = readSnapshot(services.db, hash);
+  const { team } = snapshotOf(services, at);
   return team === null || team.restrict.decisions === 'deny';
 }

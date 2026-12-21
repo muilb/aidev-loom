@@ -102,7 +102,7 @@ export function withWorkflowRoleCheck<R extends KernelRuntime>(rt: R, services: 
   rt.workflows = {
     get(id, projectId) {
       const e = lookup.get(id, projectId);
-      if (e && (projectId === null || !rt.projectGate)) assertWorkflowRoles(e.workflow, { settings: settings() });
+      if (e && (projectId === null || !rt.projectGate)) assertWorkflowRoles(e.workflow, { settings: settings(), registry: rt.providers });
       return e;
     },
   };
@@ -111,7 +111,7 @@ export function withWorkflowRoleCheck<R extends KernelRuntime>(rt: R, services: 
   const blocked = async (req: { projectId: string; workflow: Workflow }): Promise<ApiFailure | null> => {
     const s = settings();
     try {
-      assertWorkflowRoles(req.workflow, { settings: s, project: await loadProjectLayer(project, s, req.projectId) });
+      assertWorkflowRoles(req.workflow, { settings: s, registry: rt.providers, project: await loadProjectLayer(project, s, req.projectId) });
       return null;
     } catch (err) {
       if (err instanceof ApiFailure) return err;

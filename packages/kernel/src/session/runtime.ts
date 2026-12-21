@@ -71,8 +71,8 @@ export interface RuntimeSettings {
   guards?(): readonly GuardDef[];
 }
 
-/** Khe snapshot (02 §3.10, `runner/snapshot.ts`): `plugin` / `policy` → khoá trong JSON cột workflow / policy; `memory*` → cột riêng. */
-export type SnapshotSlotKey = 'plugin' | 'policy' | 'memoryVersions' | 'memoryConfig';
+/** Khe snapshot (02 §3.10, `runner/snapshot.ts`): `plugin` / `decisions` / `policy` → khoá trong JSON cột workflow / policy; `memory*` → cột riêng. */
+export type SnapshotSlotKey = 'plugin' | 'decisions' | 'policy' | 'memoryVersions' | 'memoryConfig';
 
 export interface SnapshotScope {
   projectId: string | null;
