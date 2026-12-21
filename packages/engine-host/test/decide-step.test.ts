@@ -7,7 +7,8 @@ import path from 'node:path';
 import { type DecideOutput, DecideOutputSchema } from '@aidev/contracts';
 import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultEngineGit, type Engine, fakeDecisionProvider, startEngine } from '../src/index.ts';
+import { loadCatalog } from '@aidev/service-workflow-catalog';
+import { builtInWorkflowsDir, defaultEngineGit, type Engine, fakeDecisionProvider, startEngine, yamlWorkflowSource } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -136,4 +137,43 @@ describe('bước decide trong engine (T-14-08)', () => {
     expect(d.ran()).toEqual(['do-feature']);
     expect(output(d.triage())).toMatchObject({ label: 'feature', source: 'default' });
   }, 60_000);
+
+  it('AC-14-09: threshold 0.5 → Xem trước và session.create từ chối, chỉ đúng trường, không tạo session; nhãn sai trong when → cảnh báo ở log', async () => {
+    const workflowsDir = tempHome('aidev wf ');
+    const write = (id: string, threshold: number, label: string) => fs.writeFileSync(path.join(workflowsDir, `${id}.yaml`), JSON.stringify({
+      schema: 'aidev/workflow@1', id, title: id,
+      steps: [
+        { id: 'triage', uses: 'decide', with: { state: 'x', question: { type: 'noul', instructions: 'Kind?' }, threshold, on_uncertain: 'human' } },
+        { id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: { question: 'x', schema: { a: { type: 'string' } } } },
+      ],
+    }));
+    write('low', 0.5, 'yes');
+    write('typo', 0.8, 'yess');
+    const errors: string[] = [];
+    const engine = startEngine({
+      aidevHome: tempHome(), keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: null,
+      workflowsDir, hiddenWorkflows: [], onError: (e) => errors.push(String(e)), decisionProvider: await fakeDecisionProvider({}),
+    });
+    engines.push(engine);
+    const send = (kind: 'query' | 'command', name: string, input: unknown) => engine.dispatch({ apiVersion: 1, id: name, kind, name, input } as never);
+    const refused = { ok: false, error: { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.threshold': expect.any(String) as string } } };
+    expect(await send('query', 'workflow.preview', { id: 'low' })).toMatchObject(refused);
+    expect(await send('command', 'session.create', { workflowId: 'low', request: 'x' })).toMatchObject(refused);
+    expect(await send('command', 'session.create', { workflowId: 'khong-co', request: 'x' })).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    expect(engine.services.db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+    expect(await send('query', 'workflow.preview', { id: 'typo' })).toMatchObject({ ok: true });
+    expect(errors).toEqual([
+      expect.stringContaining('low.yaml bị bỏ qua: steps.0.with.threshold: '),
+      expect.stringContaining('typo.yaml, cảnh báo: bước go: when so với nhãn "yess" không có trong bước decide triage'),
+    ]);
+  }, 60_000);
+
+  it('AC-14-09: mọi workflow built-in của repo nạp được, không lỗi, không cảnh báo', () => {
+    const said: string[] = [];
+    const say = (...a: string[]) => void said.push(a.join(' '));
+    const files = yamlWorkflowSource(builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) ?? '', (e) => say(String(e))).builtIns();
+    expect(loadCatalog(files, (f, r) => say(f, r), say).size).toBe(files.length);
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    expect(said).toEqual([]);
+  });
 });

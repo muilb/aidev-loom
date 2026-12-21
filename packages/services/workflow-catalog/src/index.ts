@@ -2,7 +2,7 @@
 // Phase 1 chỉ có nguồn `built-in`, do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
+  AGENT_ROLES, ApiFailure, agentSteps, apiError, decideLabelWarnings, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
   validateSessionInput, WorkflowSchema,
   type AgentRef, type AgentResolution, type AgentRole, type AgentStep, type ApiOutput, type AppSettings, type Budget, type Params,
   type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
@@ -14,6 +14,9 @@ import {
   roleDefinition,
 } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
+import { labelWarningText, workflowDecideIssues } from './decide.ts';
+
+export { workflowDecideIssues } from './decide.ts';
 
 /** Một file workflow đã parse (YAML → object) — engine-host đọc `<resources>/workflows/*.yaml`. */
 export interface WorkflowFile {
@@ -30,6 +33,8 @@ export interface WorkflowCatalogDeps {
   source?: WorkflowSourcePort;
   /** File bị bỏ qua (schema sai, trùng id) — để log; không ném. */
   onInvalid?: (file: string, reason: string) => void;
+  /** File vẫn dùng được nhưng có chỗ đáng ngờ (nhãn `decide` viết sai trong `when`, F14 R17) — để log. */
+  onWarning?: (file: string, message: string) => void;
   /** Phần project của Xem trước Phase 2 (T-02-07); vắng → `base` / `teamRestrictions` null, không cảnh báo, Jev tắt. */
   preview?: PreviewPorts;
   /**
@@ -129,8 +134,17 @@ export function assertWorkflowRoles(w: Workflow, ctx: Parameters<typeof workflow
   }));
 }
 
+/** Workflow đọc được `id` nhưng bước `decide` sai: đường dẫn lỗi để Xem trước / `session.create` chỉ đúng chỗ (AC-14-09). */
+export interface RejectedWorkflow {
+  id: string;
+  fieldErrors: Record<string, string>;
+}
+
 /** Nạp và kiểm built-in; file hỏng / trùng id bị bỏ qua (không làm hỏng cả danh mục). */
-export function loadCatalog(files: readonly WorkflowFile[], onInvalid: (file: string, reason: string) => void = () => {}): Map<string, CatalogEntry> {
+export function loadCatalog(
+  files: readonly WorkflowFile[], onInvalid: (file: string, reason: string, rejected?: RejectedWorkflow) => void = () => {},
+  onWarning: (file: string, message: string) => void = () => {},
+): Map<string, CatalogEntry> {
   const out = new Map<string, CatalogEntry>();
   for (const f of files) {
     const parsed = WorkflowSchema.safeParse(f.data);
@@ -144,10 +158,16 @@ export function loadCatalog(files: readonly WorkflowFile[], onInvalid: (file: st
       onInvalid(f.file, problem);
       continue;
     }
+    const fieldErrors = workflowDecideIssues(w);
+    if (Object.keys(fieldErrors).length > 0) {
+      onInvalid(f.file, Object.entries(fieldErrors).map(([at, m]) => `${at}: ${m}`).join('; ').slice(0, 500), { id: w.id, fieldErrors });
+      continue;
+    }
     if (out.has(w.id)) {
       onInvalid(f.file, `trùng id ${w.id}`);
       continue;
     }
+    for (const x of decideLabelWarnings(w.steps)) onWarning(f.file, labelWarningText(x));
     out.set(w.id, { workflow: w, source: 'built-in', hash: workflowHash(w), file: f.file });
   }
   return out;
@@ -224,25 +244,34 @@ export async function resolveWorkflowAgents(
 const notConfigured = () => new ApiFailure(apiError('unsupported', 'Engine chưa nối nguồn workflow', { reason: 'not_configured' }));
 const notFound = (id: string) => new ApiFailure(apiError('not_found', `Không có workflow ${id}`, { reason: 'workflow_not_found' }));
 
+const invalidDecide = ({ id, fieldErrors }: RejectedWorkflow) =>
+  new ApiFailure(apiError('validation_failed', `Workflow ${id} có bước decide sai (F14 R17)`, { reason: 'workflow_invalid', fieldErrors }));
+
 export interface WorkflowCatalog {
   list(): CatalogEntry[];
+  /** Không có → `not_found`; có file mà bước `decide` sai → `validation_failed` / `workflow_invalid` kèm `fieldErrors`. */
   get(id: string): CatalogEntry;
 }
 
 /** Danh mục nạp một lần lúc khởi động (built-in không đổi trong lúc chạy). */
 export function createWorkflowCatalog(deps: WorkflowCatalogDeps = {}): WorkflowCatalog {
   let cache: Map<string, CatalogEntry> | null = null;
+  const rejected = new Map<string, RejectedWorkflow>();
   const entries = () => {
     if (!deps.source) throw notConfigured();
-    cache ??= loadCatalog(deps.source.builtIns(), deps.onInvalid);
+    cache ??= loadCatalog(deps.source.builtIns(), (file, reason, bad) => {
+      if (bad) rejected.set(bad.id, bad);
+      deps.onInvalid?.(file, reason);
+    }, deps.onWarning);
     return cache;
   };
   return {
     list: () => [...entries().values()],
     get(id) {
       const e = entries().get(id);
-      if (!e) throw notFound(id);
-      return e;
+      if (e) return e;
+      const bad = rejected.get(id);
+      throw bad ? invalidDecide(bad) : notFound(id);
     },
   };
 }
