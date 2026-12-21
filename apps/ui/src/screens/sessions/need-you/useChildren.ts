@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
+import { reload } from './reload.ts';
 
 async function findRoot(engine: EngineTransport, sessionId: Id, projectId: Id | null): Promise<SessionNode | null> {
   let cursor: string | undefined;
@@ -44,7 +45,7 @@ export function useChildren({ id: sessionId, projectId }: Pick<SessionDetail, 'i
       if (mine.length === 0) return;
       // Đang đọc: bản đọc về có thể cũ hơn event → đọc lại.
       if (qc.getQueryState(queryKey)?.fetchStatus === 'fetching' || !qc.getQueryData(queryKey)) {
-        void qc.invalidateQueries({ queryKey });
+        reload(qc, queryKey);
         return;
       }
       const changed = new Set(mine.map((n) => n.id));

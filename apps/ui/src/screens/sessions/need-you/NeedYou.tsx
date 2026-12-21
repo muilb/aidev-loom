@@ -95,8 +95,8 @@ function Children({ session, onOpenSession }: { session: SessionDetail; onOpenSe
             const ds = displayState(c);
             return (
               <li key={c.id}>
-                <button type="button" className="ny-child" onClick={() => onOpenSession?.(c.id)}>
-                  <span className={`state-symbol state-${ds}`} aria-hidden="true">
+                <button type="button" className={`ny-child state-${ds}`} onClick={() => onOpenSession?.(c.id)}>
+                  <span className="state-symbol" aria-hidden="true">
                     {STATE_SYMBOL[ds]}
                   </span>{' '}
                   <bdi>{visibleName(c.title)}</bdi> <span className="ny-state">{t(STATE_LABEL[ds])}</span>

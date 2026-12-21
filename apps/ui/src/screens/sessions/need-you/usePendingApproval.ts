@@ -6,6 +6,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
+import { reload } from './reload.ts';
+
+const pendingKey = (sessionId: Id) => ['approvals.pending', 'session', sessionId] as const;
 
 async function getApproval(engine: EngineTransport, approvalId: Id): Promise<ApprovalView | null> {
   try {
@@ -36,19 +39,19 @@ export function usePendingApproval(session: Pick<SessionDetail, 'id' | 'updatedA
   const qc = useQueryClient();
   const { id: sessionId, updatedAt } = session;
 
-  useEffect(() => engine.subscribe('approvals', () => void qc.invalidateQueries({ queryKey: ['approvals.pending', 'session', sessionId] })), [engine, qc, sessionId]);
+  useEffect(() => engine.subscribe('approvals', () => reload(qc, pendingKey(sessionId))), [engine, qc, sessionId]);
   const read = useRef(updatedAt);
   useEffect(() => {
     // Lần đầu query tự đọc.
     if (read.current === updatedAt) return;
     read.current = updatedAt;
-    void qc.invalidateQueries({ queryKey: ['approvals.pending', 'session', sessionId] });
+    reload(qc, pendingKey(sessionId));
   }, [qc, sessionId, updatedAt]);
 
   return useQuery<ApprovalView | null>({
-    queryKey: ['approvals.pending', 'session', sessionId],
+    queryKey: pendingKey(sessionId),
     queryFn: async () => {
-      const shown = qc.getQueryData<ApprovalView | null>(['approvals.pending', 'session', sessionId]);
+      const shown = qc.getQueryData<ApprovalView | null>(pendingKey(sessionId));
       const again = shown ? await getApproval(engine, shown.approval.id) : null;
       if (again?.state === 'pending') return again;
       const next = await findPending(engine, sessionId);

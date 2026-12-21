@@ -12,6 +12,7 @@ import { createQueryClient } from '../../../engine/query-client.ts';
 import { createI18n } from '../../../i18n/i18n.ts';
 import { fakeSettings, registerFakeSessions } from '../fake/engine.ts';
 import { fakeSession } from '../fake/sessions.ts';
+import { fakeImplementSteps, registerFakeSteps } from '../fake/steps.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
 import { fakeNode } from '../fake/tree.ts';
 import { installFakeLayout } from '../test-utils.tsx';
@@ -45,10 +46,12 @@ interface SetupOpts {
   secondary?: Id;
   open?: Id | null;
   pageSize?: number;
+  /** Có dải bước của workflow `implement`. */
+  steps?: boolean;
 }
 
 /** Engine giả: `approvals.pending` lọc theo trạng thái trong kho, phân trang theo `pageSize`. */
-async function setup({ sessions = [A, B], views = [REVIEW_A, REVIEW_B], roots, secondary, open = A.id, pageSize = 100 }: SetupOpts = {}) {
+async function setup({ sessions = [A, B], views = [REVIEW_A, REVIEW_B], roots, secondary, open = A.id, pageSize = 100, steps = false }: SetupOpts = {}) {
   const engine = createFakeEngine();
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const store = new Map(views.map((v) => [v.approval.id, v]));
@@ -56,6 +59,7 @@ async function setup({ sessions = [A, B], views = [REVIEW_A, REVIEW_B], roots, s
   settings.ui.sessions = { view: 'session', openSessionId: open };
   registerFakeSessions(engine, { chats: 0, loose: roots ?? sessions.map((s, i) => fakeNode(i + 1, { id: s.id, title: s.title, state: s.state, waitingFor: s.waitingFor, workflowId: 'feature' })), projects: [] }, settings);
   registerFakeTranscript(engine, new Map(sessions.map((s) => [s.id, []])));
+  if (steps) registerFakeSteps(engine, new Map(sessions.map((s) => [s.id, fakeImplementSteps()])));
   const decided = registerFakeApproval(engine);
   engine.handle('session.get', ({ sessionId }) => {
     const s = byId.get(sessionId);
@@ -139,6 +143,26 @@ describe('Thẻ khi dữ liệu đổi (F03 R3, F09 R9)', () => {
     await waitFor(noCard);
   });
 
+  it('F03 R3: approval được quyết trong lúc thẻ đang đọc lần đầu → không hiện nút của bản đọc cũ', async () => {
+    const { engine, user, put, store } = await setup({ open: null });
+    let release = () => {};
+    let gate: Promise<void> | null = new Promise<void>((r) => (release = r));
+    engine.handle('approval.get', async ({ approvalId }) => {
+      const seen = store.get(approvalId);
+      if (gate) await gate;
+      if (!seen) throw new ApiFailure(apiError('not_found', 'x'));
+      return seen;
+    });
+    await user.click(await screen.findByRole('treeitem', { name: /Phiên A/ }, slow));
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'approval.get')).toBe(true));
+    put({ ...REVIEW_A, ...DECIDED });
+    gate = null;
+    act(() => engine.emit('approvals', [{ type: 'approvals', pending: 1 }]));
+    await act(async () => release());
+    expect(await screen.findByText(/Không tìm thấy việc đang chờ/)).toBeTruthy();
+    noCard();
+  });
+
   it('F09 R9: gửi quyết định gặp conflict → đọc lại approval, thẻ chuyển sang chỉ đọc', async () => {
     const { user, put, decided } = await setup();
     const c = await card('Duyệt A');
@@ -218,6 +242,17 @@ describe('Thẻ khi dữ liệu đổi (F03 R3, F09 R9)', () => {
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
     await card('Duyệt A');
   });
+
+  it('F03 R3: approval biến mất giữa hai lần đọc (not_found) → như không có việc chờ, không báo lỗi', async () => {
+    const { engine } = await setup({ open: A.id });
+    await card('Duyệt A');
+    engine.handle('approval.get', () => {
+      throw new ApiFailure(apiError('not_found', 'x'));
+    });
+    act(() => engine.emit('approvals', [{ type: 'approvals', pending: 1 }]));
+    expect(await screen.findByText(/Không tìm thấy việc đang chờ/)).toBeTruthy();
+    noCard();
+  });
 });
 
 describe('Điều hướng tới và từ thẻ', () => {
@@ -235,9 +270,13 @@ describe('Điều hướng tới và từ thẻ', () => {
 
   it('F09 §5, F08 R10: Xem kiểm tra → tab Kiểm tra; dòng vi phạm → tab Thay đổi, mở và focus đúng file', async () => {
     const s = { ...A, git: GIT };
-    const { user } = await setup({ sessions: [s], views: [REVIEW_A] });
+    const { user } = await setup({ sessions: [s], views: [REVIEW_A], steps: true });
+    // Đang lọc theo bước `plan`: xem từ thẻ thì bỏ lọc, vì phần thẻ nhắc tới thuộc bước khác.
+    await user.click(await screen.findByTitle('Lọc theo bước plan'));
+    expect(screen.getByText(/Đang lọc theo bước plan/)).toBeTruthy();
     await user.click(within(await card('Duyệt A')).getByRole('button', { name: /Xem kiểm tra/ }));
     expect(screen.getByRole('tab', { name: 'Kiểm tra' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByText(/Đang lọc theo bước plan/)).toBeNull();
     cleanup();
 
     const p = fakePolicyPayload({ violations: [{ rule: 'protected_paths', file: 'src/b.ts', detail: 'x', heuristic: false }] });
@@ -282,6 +321,39 @@ describe('waiting(children) (F03 R3)', () => {
     await waitFor(async () => expect((await rows()).map((x) => x?.slice(0, 7))).toEqual(['✓ Con 1', '● Con 2', '● Con 3']));
     await user.click(within(await list()).getByRole('button', { name: /Con 1/ }));
     expect(await screen.findByRole('heading', { name: 'Con 1' })).toBeTruthy();
+  });
+
+  it('F03 R3: con được lưu trữ → bỏ khỏi danh sách; event tới lúc đang đọc cây → đọc lại, không giữ bản cũ', async () => {
+    const { engine } = await setup({ sessions: [PARENT, C1, C2], views: [], roots: [root([child(C1, 11), child(C2, 12)])], open: null });
+    let kids = [child(C1, 11), child(C2, 12)];
+    let release = () => {};
+    let gate: Promise<void> | null = new Promise<void>((r) => (release = r));
+    engine.handle('session.tree', async () => {
+      const seen = kids;
+      if (gate) await gate;
+      return { chats: 0, loose: { roots: [root(seen)], nextCursor: null }, projects: [] };
+    });
+    await userEvent.setup().click(await screen.findByRole('treeitem', { name: /Cha(?!t)/ }, slow));
+    await list();
+    kids = [child(C1, 11, { state: 'succeeded' }), child(C2, 12)];
+    gate = null;
+    act(() => engine.emit('sessions', [{ type: 'session_upsert', projectId: null, parentId: PARENT.id, node: child(C1, 11, { state: 'succeeded' }) }]));
+    await act(async () => release());
+    await waitFor(async () => expect((await rows())[0]).toMatch(/^✓ Con 1/));
+    act(() => engine.emit('sessions', [{ type: 'session_upsert', projectId: null, parentId: PARENT.id, node: child(C2, 12, { archived: true }) }]));
+    await waitFor(async () => expect(await rows()).toHaveLength(1));
+  });
+
+  it('F12 R4: project của session đã gỡ → tìm session cha ở nhóm không thuộc project', async () => {
+    const orphan = { ...PARENT, projectId: fakeId(900) };
+    const { engine } = await setup({ sessions: [orphan], views: [], roots: [root([child(C1, 11)])], open: null });
+    const tree = { chats: 0, loose: { roots: [root([child(C1, 11)])], nextCursor: null }, projects: [] };
+    engine.handle('session.tree', ({ projectId }) => {
+      if (projectId === orphan.projectId) throw new ApiFailure(apiError('not_found', 'x', { reason: 'project_not_found' }));
+      return tree;
+    });
+    await userEvent.setup().click(await screen.findByRole('treeitem', { name: /Cha(?!t)/ }, slow));
+    await waitFor(async () => expect(await rows()).toEqual(['▶ Con 1 Đang chạy']));
   });
 
   it('F03 R3: chưa có con → nói rõ; session không có trong cây → báo lỗi, không nói "chưa có con"', async () => {
