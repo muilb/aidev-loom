@@ -5,6 +5,7 @@ import {
   ApiFailure,
   AppSettingsSchema,
   DEFAULT_CHAT_BUDGET,
+  DEFAULT_DECISIONS_APP_SETTINGS,
   SCHEDULER_LIMITS,
   TREE_BUDGET_CAP,
   apiError,
@@ -52,6 +53,7 @@ export function applySettingsPatch(cur: AppSettings, patch: SettingsPatch): AppS
     const p = patch[group];
     if (p) Object.assign(next[group], p);
   }
+  if (patch.decisions) next.decisions = { ...DEFAULT_DECISIONS_APP_SETTINGS, ...next.decisions, ...patch.decisions };
   const rolePatch = (patch.agents?.roles ?? {}) as Partial<Record<AgentRole, RoleAssignment | null>>;
   const merged = { ...next.agents.roles, ...rolePatch };
   next.agents.roles = Object.fromEntries(Object.entries(merged).filter(([, a]) => a !== null)) as AppSettings['agents']['roles'];

@@ -32,6 +32,7 @@ import { createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeGuards } from '../screens/settings/fake-guards.ts';
+import { createFakeJev } from '../screens/settings/fake-jev.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
 import { createFakeUsage } from '../screens/settings/fake-usage.ts';
 import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
@@ -171,6 +172,7 @@ export function createDevEngine(): FakeEngine {
       // Luồng D (F12, F02): dữ liệu giả của Settings, Projects, hộp thoại Session mới.
       ...settings.handlers,
       ...createFakeGuards(() => settings.current().security.guards).handlers,
+      ...createFakeJev(settings.current).handlers,
       ...createFakeProjects().handlers,
       ...createFakeProjectConfig().handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
