@@ -237,6 +237,7 @@ describe('F16 R6: cập nhật theo topic approvals', () => {
       }));
     expect((await region().findByRole('alert')).textContent).toContain('(internal)');
     expect(region().queryByText('Không có việc chờ bạn.')).toBeNull();
+    expect(region().queryByRole('status')).toBeNull();
     broken = false;
     await user.click(region().getByRole('button', { name: 'Thử lại' }));
     await waitFor(() => expect(rows()).toHaveLength(2));
