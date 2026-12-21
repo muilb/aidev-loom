@@ -6,6 +6,7 @@ import { ApiFailure, apiError, type Db, DEFAULT_PROJECT_DECISIONS_SETTINGS, type
 import { type ConfigGitPort, isBranchName, readTeamConstraints, remoteRef } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import type { PreviewPorts, PreviewProjectInfo } from '@aidev/service-workflow-catalog';
+import { pluginPreview } from './plugin-snapshot.ts';
 
 export interface PreviewWiringDeps {
   git: GitClient;
@@ -53,7 +54,13 @@ async function aidevUnsaved(git: GitClient, root: string, configSha: string): Pr
 
 export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
   const store = createProjectStore(d.db);
+  const project = (id: string) => {
+    const row = store.getActive(id);
+    return row ? { path: row.path, remote: row.meta.remote, baseBranch: row.meta.baseBranch, lastFetchAt: row.meta.lastFetchAt, fetchedBase: row.meta.fetchedBase } : undefined;
+  };
   return {
+    // Slash command của repo ở commit cấu hình (T-06-33), như khe `plugin` của `session.create`.
+    plugin: pluginPreview({ git: d.git, project }),
     // Jev theo project (T-14-11); ràng buộc nhóm do catalog áp.
     decisions: (projectId) => store.getActive(projectId)?.meta.settings.decisions ?? DEFAULT_PROJECT_DECISIONS_SETTINGS,
     async project({ projectId, workspace, base }): Promise<PreviewProjectInfo> {

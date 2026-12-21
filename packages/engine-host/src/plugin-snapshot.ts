@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type GitClient, commitOf, readTreeFiles } from '@aidev/adapter-git';
-import { ApiFailure, type Workflow, agentSteps, apiError } from '@aidev/contracts';
+import { ApiFailure, type Workflow, apiError } from '@aidev/contracts';
+import { assertWorkflowCommands, workflowNeedsPlugin, type WorkflowPlugin } from '@aidev/service-workflow-catalog';
 import { type SessionPlugin, type SnapshotSlot, sensitiveName } from '@aidev/kernel';
 import {
   type PluginChange, type PluginEntry, type PluginSnapshot, type TeamProjectRef, configRef, createPluginSnapshot, pluginHash,
@@ -168,50 +169,87 @@ export interface PluginSlotDeps {
 
 class TooLarge extends Error {}
 
-/** Workflow khai rõ là cần plugin / CLAUDE.md: không dựng được snapshot thì không tạo session. */
-function needsPlugin(w: Workflow): boolean {
-  return agentSteps(w).some(({ with: s }) => (s.skills !== undefined && s.skills !== 'off') || s.project_instructions === true || s.prompt?.trimStart().startsWith('/') === true);
+/** Đọc `.claude/` và CLAUDE.md ở một commit, lọc và làm sạch, không ghi gì; null = repo không có gì để chép. */
+async function readPlugin(git: GitClient, root: string, sha: string): Promise<{ snapshot: PluginSnapshot; changes: PluginChange[] } | null> {
+  const changes: PluginChange[] = [];
+  let found = 0;
+  const reader = createPluginSnapshot({
+    async readFiles(r, at, prefixes) {
+      const { maxMarkdownBytes, ...limits } = PLUGIN_LIMITS;
+      // Bỏ `/` cuối: `.claude/skills` là symlink hay submodule thì thấy chính nó để ghi vào manifest.
+      const t = await readTreeFiles(git, r, at, prefixes.map((p) => p.replace(/\/$/, '')), limits);
+      if ('tooLarge' in t) throw new TooLarge(`${t.tooLarge.files} file, ${t.tooLarge.bytes} byte (trần ${limits.maxFiles} file, ${limits.maxBytes} byte)`);
+      const big = t.files.find((f) => f.path.toLowerCase().endsWith('.md') && f.data.length > maxMarkdownBytes);
+      if (big) throw new TooLarge(`${big.path} ${big.data.length} byte (trần mỗi file .md ${maxMarkdownBytes} byte)`);
+      found = t.files.length + t.skipped.length;
+      for (const s of t.skipped) changes.push({ file: s.path, line: 0, kind: 'file_dropped', detail: s.kind });
+      return safeEntries(t.files, changes);
+    },
+  });
+  const s = await reader.snapshot(root, sha);
+  return !s || found === 0 ? null : { snapshot: s, changes: [...changes, ...s.changes] };
+}
+
+/** Không đọc được phần plugin mà workflow cần → `validation_failed` `plugin_too_large` / `plugin_failed`. */
+const pluginMessage = (err: unknown): string =>
+  `Không dựng được plugin snapshot từ .claude/ và CLAUDE.md của repo: ${err instanceof Error ? err.message : String(err)}`.slice(0, 2000);
+const pluginFailure = (err: unknown): ApiFailure =>
+  new ApiFailure(apiError('validation_failed', pluginMessage(err), { reason: err instanceof TooLarge ? 'plugin_too_large' : 'plugin_failed' }));
+
+const entriesOf = (s: PluginSnapshot | undefined): { name: string; commands: readonly string[] } =>
+  ({ name: PLUGIN_NAME, commands: s ? pluginEntries(s.files.map((f) => f.path)).commands : [] });
+
+const PREVIEW_CACHE_MAX = 20;
+
+/** Port `PreviewPorts.plugin` (T-06-33): cùng cách đọc với lúc tạo session, không ghi thư mục. Nội dung một commit không đổi nên nhớ lại. */
+export function pluginPreview(d: Pick<PluginSlotDeps, 'git' | 'project'>): (req: { projectId: string; sha?: string }) => Promise<WorkflowPlugin | null> {
+  const cache = new Map<string, WorkflowPlugin>();
+  return async ({ projectId, sha: at }) => {
+    const p = d.project(projectId);
+    if (!p) return null;
+    try {
+      const sha = await commitOf(d.git, p.path, configRef({ ...p, ...(at === undefined ? {} : { configAt: at }) }));
+      if (sha === null) return null;
+      const key = `${p.path}\n${sha}`;
+      const hit = cache.get(key);
+      if (hit) return hit;
+      const r = await readPlugin(d.git, p.path, sha);
+      const plugin = { ...entriesOf(r?.snapshot), changes: r?.changes ?? [] };
+      if (cache.size >= PREVIEW_CACHE_MAX) cache.clear();
+      cache.set(key, plugin);
+      return plugin;
+    } catch (err) {
+      throw pluginFailure(err);
+    }
+  };
 }
 
 /** Khe `plugin`: null = session không project, hoặc repo không có command, skill, CLAUDE.md. */
 export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
-  const build = async (root: string, sha: string): Promise<PluginSlot | null> => {
-    const changes: PluginChange[] = [];
-    let found = 0;
-    const reader = createPluginSnapshot({
-      async readFiles(r, at, prefixes) {
-        const { maxMarkdownBytes, ...limits } = PLUGIN_LIMITS;
-        // Bỏ `/` cuối: `.claude/skills` là symlink hay submodule thì thấy chính nó để ghi vào manifest.
-        const t = await readTreeFiles(d.git, r, at, prefixes.map((p) => p.replace(/\/$/, '')), limits);
-        if ('tooLarge' in t) throw new TooLarge(`${t.tooLarge.files} file, ${t.tooLarge.bytes} byte (trần ${limits.maxFiles} file, ${limits.maxBytes} byte)`);
-        const big = t.files.find((f) => f.path.toLowerCase().endsWith('.md') && f.data.length > maxMarkdownBytes);
-        if (big) throw new TooLarge(`${big.path} ${big.data.length} byte (trần mỗi file .md ${maxMarkdownBytes} byte)`);
-        found = t.files.length + t.skipped.length;
-        for (const s of t.skipped) changes.push({ file: s.path, line: 0, kind: 'file_dropped', detail: s.kind });
-        return safeEntries(t.files, changes);
-      },
-    });
-    const s = await reader.snapshot(root, sha);
-    if (!s || found === 0) return null;
+  const build = async (w: Workflow, root: string, sha: string): Promise<PluginSlot | null> => {
+    const r = await readPlugin(d.git, root, sha);
+    assertWorkflowCommands(w, entriesOf(r?.snapshot));
+    if (!r) return null;
+    const { snapshot: s, changes: all } = r;
     await d.store.put(s);
-    const all = [...changes, ...s.changes];
     return { hash: s.hash, configSha: sha, files: s.files.length, changeCount: all.length, changes: all.slice(0, CHANGES_MAX) };
   };
   return {
     key: 'plugin',
     async build(scope): Promise<PluginSlot | null> {
       const p = scope.projectId === null ? undefined : d.project(scope.projectId);
-      if (!p) return null;
+      const w = scope.entry.workflow;
+      // Session không project, hoặc repo chưa có commit cấu hình: không có lệnh nào của repo.
+      if (!p) return (assertWorkflowCommands(w, entriesOf(undefined)), null);
       let sha: string | null = null;
       try {
         sha = await commitOf(d.git, p.path, configRef({ ...p, ...(scope.configAt === undefined ? {} : { configAt: scope.configAt }) }));
-        return sha === null ? null : await build(p.path, sha);
+        return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined)), null) : await build(w, p.path, sha);
       } catch (err) {
-        const large = err instanceof TooLarge;
-        const message = `Không dựng được plugin snapshot từ .claude/ và CLAUDE.md của repo: ${err instanceof Error ? err.message : String(err)}`.slice(0, 2000);
-        if (needsPlugin(scope.entry.workflow)) throw new ApiFailure(apiError('validation_failed', message, { reason: large ? 'plugin_too_large' : 'plugin_failed' }));
-        d.onError(new Error(`engine-host: ${message}`, { cause: err }));
-        return { configSha: sha, error: large ? 'too_large' : 'failed' };
+        if (err instanceof ApiFailure) throw err;
+        if (workflowNeedsPlugin(w)) throw pluginFailure(err);
+        d.onError(new Error(`engine-host: ${pluginMessage(err)}`, { cause: err }));
+        return { configSha: sha, error: err instanceof TooLarge ? 'too_large' : 'failed' };
       }
     },
   };

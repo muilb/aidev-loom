@@ -14,8 +14,10 @@ import {
   roleDefinition,
 } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
+import { checkPreviewPlugin, maxTurnsWarnings, onceWarner, workflowAgentIssues, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
 import { labelWarningText, workflowDecideIssues } from './decide.ts';
 
+export * from './agent-step.ts';
 export { workflowDecideIssues } from './decide.ts';
 
 /** Một file workflow đã parse (YAML → object) — engine-host đọc `<resources>/workflows/*.yaml`. */
@@ -59,6 +61,11 @@ export interface PreviewProjectInfo {
  */
 export interface PreviewPorts {
   project?(req: { projectId: string; workspace: boolean; base?: SessionBase }): Promise<PreviewProjectInfo>;
+  /**
+   * Lệnh của repo ở commit cấu hình (T-06-33): `sha` = base đã chọn, vắng = commit cấu hình mặc định; null = không đọc được commit.
+   * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md.
+   */
+  plugin?(req: { projectId: string; sha?: string }): Promise<WorkflowPlugin | null>;
   /** Cài đặt Jev của project (F14); vắng = chưa có Jev → `off` (T-14-11 nối cài đặt thật). */
   decisions?(projectId: string): ProjectDecisionsSettings;
 }
@@ -111,9 +118,9 @@ function roleProblem(step: AgentStep): string | null {
 
 /**
  * Quy tắc 8 (02 §3.8) đủ ngữ cảnh: vai trò gốc hoặc vai trò tuỳ chỉnh đã khai báo (app, hoặc `.aidev/roles.yaml` của
- * project), `base` hợp profile của bước. Trả `fieldErrors` (`steps.<i>.with.role`); rỗng = hợp lệ.
+ * project), `base` hợp profile của bước. Trả `fieldErrors` (`steps.<i>.with.role`, `.agent`); rỗng = hợp lệ.
  */
-export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; project?: ProjectAgentLayer | undefined }): Record<string, string> {
+export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; project?: ProjectAgentLayer | undefined; registry?: ProviderRegistry | undefined }): Record<string, string> {
   const out: Record<string, string> = {};
   w.steps.forEach((s, i) => {
     if (!isAgentStep(s)) return;
@@ -121,6 +128,9 @@ export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; pr
     const base = isBaseRole(role) ? role : (roleDefinition(role, ctx.settings, ctx.project)?.base ?? null);
     const bad = base === null ? 'role_undeclared' : profileMismatch(s, base);
     if (bad) out[`steps.${i}.with.role`] = bad;
+    // AC-06-11: chuỗi riêng của bước chỉ gồm provider không ghi được file (Codex) thì vai trò `implementer` không có ai làm.
+    const chain = stepChain(s.with.agent);
+    if (base === 'implementer' && chain?.every((a) => ctx.registry?.get(a.provider)?.manifest.capabilities.write === false)) out[`steps.${i}.with.agent`] = 'provider_cannot_write';
   });
   return out;
 }
@@ -129,12 +139,12 @@ export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; pr
 export function assertWorkflowRoles(w: Workflow, ctx: Parameters<typeof workflowRoleIssues>[1]): void {
   const fieldErrors = workflowRoleIssues(w, ctx);
   if (Object.keys(fieldErrors).length === 0) return;
-  throw new ApiFailure(apiError('validation_failed', 'Workflow dùng vai trò chưa khai báo hoặc không hợp bước (02 §3.8 quy tắc 8); dùng vai trò gốc hoặc khai báo vai trò', {
+  throw new ApiFailure(apiError('validation_failed', 'Workflow dùng vai trò chưa khai báo, vai trò không hợp bước, hoặc agent không ghi được file cho implementer (02 §3.8 quy tắc 8)', {
     reason: 'workflow_invalid', fieldErrors,
   }));
 }
 
-/** Workflow đọc được `id` nhưng bước `decide` sai: đường dẫn lỗi để Xem trước / `session.create` chỉ đúng chỗ (AC-14-09). */
+/** Workflow đọc được `id` nhưng sai quy tắc biết được từ file (bước `decide`, bước `agent`): Xem trước / `session.create` chỉ đúng chỗ (AC-14-09). */
 export interface RejectedWorkflow {
   id: string;
   fieldErrors: Record<string, string>;
@@ -158,7 +168,7 @@ export function loadCatalog(
       onInvalid(f.file, problem);
       continue;
     }
-    const fieldErrors = workflowDecideIssues(w);
+    const fieldErrors = { ...workflowDecideIssues(w), ...workflowAgentIssues(w) };
     if (Object.keys(fieldErrors).length > 0) {
       onInvalid(f.file, Object.entries(fieldErrors).map(([at, m]) => `${at}: ${m}`).join('; ').slice(0, 500), { id: w.id, fieldErrors });
       continue;
@@ -244,12 +254,12 @@ export async function resolveWorkflowAgents(
 const notConfigured = () => new ApiFailure(apiError('unsupported', 'Engine chưa nối nguồn workflow', { reason: 'not_configured' }));
 const notFound = (id: string) => new ApiFailure(apiError('not_found', `Không có workflow ${id}`, { reason: 'workflow_not_found' }));
 
-const invalidDecide = ({ id, fieldErrors }: RejectedWorkflow) =>
-  new ApiFailure(apiError('validation_failed', `Workflow ${id} có bước decide sai (F14 R17)`, { reason: 'workflow_invalid', fieldErrors }));
+const invalidWorkflow = ({ id, fieldErrors }: RejectedWorkflow) =>
+  new ApiFailure(apiError('validation_failed', `Workflow ${id} không hợp lệ (02 §3.8): ${Object.keys(fieldErrors).slice(0, 5).join(', ')}`, { reason: 'workflow_invalid', fieldErrors }));
 
 export interface WorkflowCatalog {
   list(): CatalogEntry[];
-  /** Không có → `not_found`; có file mà bước `decide` sai → `validation_failed` / `workflow_invalid` kèm `fieldErrors`. */
+  /** Không có → `not_found`; có file mà bước `decide` / `agent` sai → `validation_failed` / `workflow_invalid` kèm `fieldErrors`. */
   get(id: string): CatalogEntry;
 }
 
@@ -271,7 +281,7 @@ export function createWorkflowCatalog(deps: WorkflowCatalogDeps = {}): WorkflowC
       const e = entries().get(id);
       if (e) return e;
       const bad = rejected.get(id);
-      throw bad ? invalidDecide(bad) : notFound(id);
+      throw bad ? invalidWorkflow(bad) : notFound(id);
     },
   };
 }
@@ -314,8 +324,9 @@ interface PreviewRequest {
 }
 
 async function preview(
-  services: AgentServices, e: CatalogEntry, req: PreviewRequest, ports: PreviewPorts = {}, agentConfig?: ProjectAgentConfig,
+  services: AgentServices, e: CatalogEntry, req: PreviewRequest, deps: Pick<WorkflowCatalogDeps, 'preview' | 'agents'>, warn: (message: string) => void,
 ): Promise<ApiOutput<'workflow.preview'>> {
+  const { preview: ports = {}, agents: agentConfig } = deps;
   const settings = createSettingsStore(services).get();
   const { projectId } = req;
   const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, settings, projectId) : undefined;
@@ -324,7 +335,14 @@ async function preview(
     ? await ports.project({ projectId, workspace, ...(workspace && req.base ? { base: req.base } : {}) })
     : { base: null, warnings: [], teamRestrictions: null };
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
-  const agents = await resolveWorkflowAgents(e.workflow, { registry: requireProviders(services), settings, project });
+  const registry = requireProviders(services);
+  const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
+  // Contracts chưa có mã cảnh báo cho hai loại dưới (`PREVIEW_WARNINGS`) → ghi log như nhãn `decide`, không chặn.
+  maxTurnsWarnings(e.workflow, agents, registry).forEach(warn);
+  // Có worktree mà chưa biết base (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
+  if (projectId !== undefined && ports.plugin && workflowNeedsPlugin(e.workflow) && (!workspace || info.base)) {
+    checkPreviewPlugin(e.workflow, await ports.plugin({ projectId, ...(info.base ? { sha: info.base.sha } : {}) }), warn);
+  }
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
   const seen = new Set<string>();
   const roles = agents.map((a) => a.resolution).filter((r) => {
@@ -350,6 +368,7 @@ async function preview(
 export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: WorkflowCatalogDeps = {}): void {
   const catalog = createWorkflowCatalog(deps);
   const services = router.services as AgentServices;
+  const warnOnce = onceWarner(deps.onWarning);
   const checkProject = (projectId: string | undefined) => {
     if (projectId !== undefined && !services.db.prepare('SELECT 1 AS x FROM projects WHERE id = ?').get(projectId)) {
       throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
@@ -372,6 +391,7 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
   });
   router.handle('workflow.preview', ({ id, projectId, source, params, base }) => {
     checkProject(projectId);
-    return preview(services, entryOf(id, source), { params, projectId, base }, deps.preview, deps.agents);
+    const e = entryOf(id, source);
+    return preview(services, e, { params, projectId, base }, deps, (message) => warnOnce(projectId ?? '', e.file, message));
   });
 }
