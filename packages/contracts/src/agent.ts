@@ -224,6 +224,11 @@ export interface AgentRunInput {
   /** false → không giữ lịch sử phiên trên đĩa nếu provider làm được (F06 R17). */
   persistSession?: boolean;
   toolGuard?: ToolGuard;
+  /**
+   * Hạn chờ một lần `toolGuard` (giây) = tổng timeout guard script + biên (02 §7.1, §7.3); provider dùng làm timeout của hook,
+   * quá hạn → chặn tool. Vắng = mặc định của provider (không có guard script).
+   */
+  toolGuardTimeoutSec?: number;
   /** `maxTurns` chỉ áp khi `manifest.capabilities.maxTurns` (01 §3.3). */
   limits: { maxTurns: number; timeoutMin: number };
   signal: AbortSignalLike;
