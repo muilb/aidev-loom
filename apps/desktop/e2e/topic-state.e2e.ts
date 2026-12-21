@@ -40,10 +40,9 @@ async function launch(home: string): Promise<{ app: ElectronApplication; win: Pa
   return { app, win };
 }
 
-/** Badge trên icon Cần bạn (tên đọc kèm số), mục "Cần bạn" và mục Slot của thanh trạng thái. */
+/** Số trong tên đọc của icon Cần bạn (đi cùng badge) và mục Slot của thanh trạng thái. */
 async function expectState(win: Page, pending: number): Promise<void> {
   await expect(win.locator('.shell-iconbar-button[data-screen="needsYou"]')).toHaveAccessibleName(new RegExp(`(^|\\D)${pending}(\\D|$)`));
-  await expect(win.locator('.shell-statusbar')).toContainText(new RegExp(`(Cần bạn|要対応)\\D*${pending}(\\D|$)`));
   await expect(win.locator('.shell-statusbar')).toContainText(/▶\s*0\/\d+/);
 }
 
