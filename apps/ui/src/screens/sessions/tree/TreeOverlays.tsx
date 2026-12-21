@@ -44,6 +44,12 @@ export function TreeOverlays({ overlay, setOverlay, commands, onOpenInNewWindow,
       case 'openWindow':
         close();
         return onOpenInNewWindow?.(node);
+      case 'openPr':
+        close();
+        return void commands.openPr(node);
+      case 'copyBranch':
+        close();
+        return void commands.copyBranch(node);
       case 'copyRequest':
         close();
         return void commands.copyRequest(node);
