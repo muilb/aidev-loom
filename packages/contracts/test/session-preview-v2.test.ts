@@ -5,12 +5,14 @@ import {
   ApiErrorSchema,
   ENGINE_COMMANDS,
   ENGINE_QUERIES,
+  PREVIEW_NOTICE_LIMITS,
   PREVIEW_WARNINGS,
   PreviewBaseSchema,
   SESSION_CREATE_BLOCK_REASONS,
   WorkflowPreviewSchema,
   WorkflowSchema,
   apiError,
+  decideLabelWarnings,
   validateSessionInput,
   type TrustDiff,
 } from '../src/index.ts';
@@ -57,6 +59,35 @@ describe('T-02-05 workflow.preview Phase 2', () => {
     expect(WorkflowPreviewSchema.safeParse({ ...preview, teamRestrictions: { providers: ['claude'], extra: 1 } }).success).toBe(false);
     const { warnings: _w, ...noWarnings } = preview;
     expect(WorkflowPreviewSchema.safeParse(noWarnings).success).toBe(false);
+  });
+
+  it('AC-06-34, AC-06-28, AC-14-09: notices nói rõ bước / file / nhãn; vắng vẫn hợp lệ; mã lạ, thiếu bước, quá trần bị từ chối', () => {
+    const ok = (notices: unknown) => WorkflowPreviewSchema.safeParse({ ...preview, notices }).success;
+    const max = { code: 'max_turns_unsupported', stepId: 'plan', provider: 'codex' };
+    const files = { code: 'plugin_files_sanitized', files: ['.claude/commands/a.md'], total: 1 };
+    const label = { code: 'unknown_decide_label', stepId: 'fix', decideStepId: 'triage', label: 'feture' };
+    expect(ok([max, files, label])).toBe(true);
+    expect(ok([])).toBe(true);
+    expect(ok([{ ...max, code: 'other' }])).toBe(false);
+    expect(ok([{ code: 'max_turns_unsupported', provider: 'codex' }])).toBe(false);
+    expect(ok([{ ...max, detail: 'x' }])).toBe(false);
+    const many = Array.from({ length: PREVIEW_NOTICE_LIMITS.files }, (_, i) => `${i}.md`);
+    expect(ok([{ ...files, files: many, total: 300 }])).toBe(true);
+    expect(ok([{ ...files, files: [...many, 'x.md'], total: 300 }])).toBe(false);
+    expect(ok([{ ...files, files: many, total: 1 }])).toBe(false);
+    expect(ok([{ ...files, files: [] }])).toBe(false);
+    expect(ok(Array.from({ length: PREVIEW_NOTICE_LIMITS.notices + 1 }, () => max))).toBe(false);
+  });
+
+  it('nhãn dài nhất mà `when` chứa được vẫn vào được notices', () => {
+    const head = "steps.triage.output.label == '";
+    const label = 'x'.repeat(200 - head.length - 1);
+    const [w] = decideLabelWarnings([
+      { id: 'triage', uses: 'decide', with: { state: 's', question: { type: 'choice', instructions: 'Loại?', options: { a: null, b: null } }, on_uncertain: 'fail' } },
+      { id: 'fix', uses: 'agent', when: `${head}${label}'` },
+    ]);
+    expect(w).toMatchObject({ code: 'unknown_decide_label', label });
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, notices: [w] }).success).toBe(true);
   });
 
   it('AC-02-12: workflow.preview nhận base (remote / local), base cần projectId', () => {

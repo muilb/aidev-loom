@@ -16,7 +16,7 @@ import {
   type OnFail,
 } from '../workflow.ts';
 import { TeamRestrictSchema } from '../team.ts';
-import { endpoint } from './endpoint.ts';
+import { endpoint, ProviderIdSchema } from './endpoint.ts';
 import { AgentResolutionSchema } from './agents.ts';
 import { SessionBaseSchema } from './session.ts';
 import { BudgetSchema } from './session-views.ts';
@@ -100,6 +100,29 @@ export const PREVIEW_WARNINGS = ['aidev_uncommitted'] as const;
 export const PreviewWarningSchema = z.enum(PREVIEW_WARNINGS);
 export type PreviewWarning = z.infer<typeof PreviewWarningSchema>;
 
+/** `total` là số thật, `files` bị cắt ở `files` mục. */
+export const PREVIEW_NOTICE_LIMITS = { notices: 100, files: 20, filePath: 1000 } as const;
+
+/**
+ * Lưu ý kèm chi tiết của Xem trước, không chặn (T-06-33). `warnings` chỉ có mã nên không nói được bước / file nào.
+ * Tên file và nhãn là chữ của repo: UI hiện như dữ liệu, không như markup.
+ */
+export const PreviewNoticeSchema = z.discriminatedUnion('code', [
+  /** Bước khai `max_turns` mà provider được chọn không áp được (AC-06-34). */
+  z.strictObject({ code: z.literal('max_turns_unsupported'), stepId: StepIdSchema, provider: ProviderIdSchema }),
+  /** File trong `.claude/` bị làm sạch hoặc bỏ khi tạo plugin snapshot (F06 R2b). */
+  z
+    .strictObject({
+      code: z.literal('plugin_files_sanitized'),
+      files: z.array(z.string().min(1).max(PREVIEW_NOTICE_LIMITS.filePath)).min(1).max(PREVIEW_NOTICE_LIMITS.files),
+      total: z.number().int().positive(),
+    })
+    .refine((n) => n.total >= n.files.length, { message: 'total_below_files', path: ['total'] }),
+  /** `when` so với nhãn mà bước `decide` không khai (F14 R17, `decideLabelWarnings`). */
+  z.strictObject({ code: z.literal('unknown_decide_label'), stepId: StepIdSchema, decideStepId: StepIdSchema, label: z.string().max(200) }),
+]);
+export type PreviewNotice = z.infer<typeof PreviewNoticeSchema>;
+
 /** Xem trước (F02 R6, R7): bước, agent đã resolve, budget, mức cô lập, Jev, base, cảnh báo, ràng buộc nhóm. */
 export const WorkflowPreviewSchema = z.strictObject({
   /** ≤ 30 bước khai báo + một `policy` kernel chèn trước mỗi `git.pr` (02 §3.8 quy tắc 6, 7). */
@@ -117,6 +140,8 @@ export const WorkflowPreviewSchema = z.strictObject({
     .array(PreviewWarningSchema)
     .max(PREVIEW_WARNINGS.length)
     .refine((w) => new Set(w).size === w.length, { message: 'duplicate_warning' }),
+  /** Lưu ý kèm chi tiết (T-06-33), không chặn; vắng = engine chưa điền. */
+  notices: z.array(PreviewNoticeSchema).max(PREVIEW_NOTICE_LIMITS.notices).optional(),
   /** Ràng buộc nhóm đang áp (02 §12.1, cùng kiểu với `project.config`); null = không có project. */
   teamRestrictions: TeamRestrictSchema.nullable(),
 });
