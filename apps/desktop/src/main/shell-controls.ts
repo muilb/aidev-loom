@@ -1,16 +1,17 @@
 // Nối lifecycle.ts (F16 R17–R19) và khay hệ thống (R21) với Electron (T-16-10).
-// Khay chỉ hiện khi cửa sổ chính đã ẩn mà app còn chạy. Số session lấy từ push `slots`, số "Cần bạn" từ `approvals`
-// — main nghe qua hub của bridge như một cửa sổ (MỘT kết nối subscribe, NFR-03).
+// Khay chỉ hiện khi cửa sổ chính đã ẩn mà app còn chạy. Số session lấy từ push `slots`, số "Cần bạn" (dòng menu khay
+// và overlay icon taskbar R6, T-16-21) từ `approvals` — main nghe qua hub của bridge như một cửa sổ (MỘT kết nối subscribe, NFR-03).
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent,
 } from '@aidev/contracts';
-import { type BrowserWindow, Menu, Notification, Tray, app, nativeImage } from 'electron';
+import { type BrowserWindow, Menu, type NativeImage, Notification, Tray, app, nativeImage } from 'electron';
 import { listActiveSessions } from './active-sessions.ts';
 import type { SubscriptionHub } from './bridge.ts';
 import { type ActiveSessions, type CloseAction, type Lifecycle, createLifecycle, keyEventsFor } from './lifecycle.ts';
 import type { Log } from './log.ts';
+import { OVERLAY_SIZE, type Overlay, type OverlayState, createOverlay, overlayBitmap } from './overlay.ts';
 import { askQuit, showWaiting } from './quit-dialog.ts';
 import { type MainStrings, TRAY_ICON_PNG_BASE64, mainStrings } from './strings.ts';
 import { TRAY_REFRESH_MS, createCoalescer } from './tray-status.ts';
@@ -41,6 +42,12 @@ export interface ShellControls {
    * CHỈ bản E2E: số session giả lập, "dính" — push `slots` thật sau đó (engine báo 0) không ghi đè. Bản phát hành bỏ qua.
    */
   simulateSlots(running: number, queued: number): void;
+  /** CHỈ bản E2E: số việc Cần bạn giả lập, "dính" như `simulateSlots`. Bản phát hành bỏ qua. */
+  simulateApprovals(pending: number): void;
+  /** Overlay đang đặt trên icon taskbar (R6); `null` = không có. */
+  overlay(): OverlayState | null;
+  /** Gắn overlay với cửa sổ chính vừa tạo. */
+  attachMainWindow(win: BrowserWindow): void;
 }
 
 interface TrayActions {
@@ -86,7 +93,7 @@ function listenTopics(
   lifecycle: Lifecycle,
   refresh: () => void,
   setApprovals: (n: number) => void,
-): Pick<ShellControls, 'slotsPushes' | 'simulateSlots'> {
+): Pick<ShellControls, 'slotsPushes' | 'simulateSlots' | 'simulateApprovals'> {
   let pushes = 0;
   let simulated: SlotsTopicEvent | null = null;
   hub.add({ id: MAIN_SINK_ID, send: (_t, events) => {
@@ -95,9 +102,10 @@ function listenTopics(
     refresh();
   } }, 'slots');
   let pending = 0;
+  let simulatedPending: number | null = null;
   hub.add({ id: MAIN_SINK_ID, send: (_t, events) => {
     pending = (events as ApprovalsTopicEvent[]).at(-1)?.pending ?? pending;
-    setApprovals(pending);
+    setApprovals(__AIDEV_E2E__ && simulatedPending !== null ? simulatedPending : pending);
     refresh();
   } }, 'approvals');
   return {
@@ -108,7 +116,34 @@ function listenTopics(
       lifecycle.onSlots([simulated]);
       refresh();
     },
+    simulateApprovals(n) {
+      if (!__AIDEV_E2E__) return;
+      simulatedPending = n;
+      setApprovals(n);
+      refresh();
+    },
   };
+}
+
+/** Overlay trên icon taskbar của cửa sổ chính (R6). Các cửa sổ gộp một nút nên một overlay là đủ. */
+function taskbarOverlay(mainWindow: ShellControlsOptions['mainWindow'], strings: () => MainStrings, refreshStrings: () => Promise<unknown>): Overlay {
+  const images = new Map<string, NativeImage>();
+  const image = (text: string): NativeImage => {
+    const cached = images.get(text) ?? nativeImage.createFromBitmap(overlayBitmap(text), { width: OVERLAY_SIZE, height: OVERLAY_SIZE });
+    images.set(text, cached);
+    return cached;
+  };
+  return createOverlay({
+    strings,
+    refreshStrings,
+    set(state) {
+      const win = mainWindow();
+      // `setOverlayIcon` chỉ có trên Windows.
+      if (process.platform !== 'win32' || !win || win.isDestroyed()) return false;
+      win.setOverlayIcon(state && image(state.text), state?.description ?? '');
+      return true;
+    },
+  });
 }
 
 export function installShellControls(opts: ShellControlsOptions): ShellControls {
@@ -184,6 +219,10 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
     log: opts.log,
   });
 
-  const topics = listenTopics(opts.hub, lifecycle, refreshTray, (n) => (pendingApprovals = n));
-  return { lifecycle, tray: () => tray, showMainWindow, trayStatus: () => trayStatus, ...topics };
+  const overlay = taskbarOverlay(opts.mainWindow, () => strings, settings);
+  const topics = listenTopics(opts.hub, lifecycle, refreshTray, (n) => (overlay.setCount(n), (pendingApprovals = n)));
+  return {
+    lifecycle, tray: () => tray, showMainWindow, trayStatus: () => trayStatus, overlay: () => overlay.state(), ...topics,
+    attachMainWindow: (win) => void win.on('show', () => overlay.onShown()).on('focus', () => overlay.reapply()),
+  };
 }
