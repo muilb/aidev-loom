@@ -8,6 +8,7 @@ import type { KernelServices } from '../services.ts';
 import { requireSessionRow } from '../session/repo.ts';
 import { transitionIn } from '../session/transition.ts';
 import type { SessionEngine } from './engine.ts';
+import { runReviewWrite } from './findings.ts';
 import { readSnapshot } from './snapshot.ts';
 import { closeCancelledRuns, finishStepRun, latestStepRun } from './step-runs.ts';
 
@@ -32,6 +33,9 @@ export function cancelSession(engine: SessionEngine, services: KernelServices, s
     const step = row.currentStepId ? readSnapshot(services.db, row.snapshot).workflow.steps.find((s) => s.id === row.currentStepId) : undefined;
     const sr = step ? latestStepRun(services.db, row.id, step.id) : undefined;
     transitionIn(services, emit, row.id, 'cancelled', { actor: 'user', from: CANCELLABLE });
+    // Đang chờ người: approval đóng cùng commit, không có lúc nào session đã huỷ mà thẻ còn trong "Cần bạn" (F09 R9, INV-03).
+    const review = engine.rt.review;
+    if (review?.closeEnded) runReviewWrite(services.db, emit, review.closeEnded(row.id));
     if (step && !isAgentStep(step) && row.state === 'running') return; // runner đóng step run khi bước dừng
     if (sr && (sr.state === 'running' || sr.state === 'pending')) finishStepRun(services, emit, sr, 'cancelled');
   });

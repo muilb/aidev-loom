@@ -60,6 +60,10 @@ function outcomeOf(row: Pick<ApprovalRow, 'state' | 'decision' | 'comment'>): Hu
   }
 }
 
+// Session không chạy tiếp được nữa (02 §2.2); `failed` resumable / `paused` giữ nguyên. Tham số null = mọi session.
+const CLOSE_ENDED = `UPDATE approvals SET state = 'cancelled' WHERE state = 'pending' AND session_id IN (SELECT id FROM sessions
+  WHERE id = COALESCE(?, id) AND (state IN ('cancelled', 'succeeded') OR (state = 'failed' AND resumable = 0)))`;
+
 export function createReviewPort(d: ReviewDeps): ReviewPort {
   const db = d.services.db;
   return {
@@ -70,6 +74,7 @@ export function createReviewPort(d: ReviewDeps): ReviewPort {
       return r ? outcomeOf(r) : null;
     },
     pending: () => db.prepare(`SELECT COUNT(*) AS n FROM approvals WHERE state = 'pending'`).get<{ n: number }>()?.n ?? 0,
+    closeEnded: (sessionId) => (w) => (w.prepare(CLOSE_ENDED).run(sessionId), 'ok'),
     submit: (input) => submitApproval(d, input),
   };
 }
