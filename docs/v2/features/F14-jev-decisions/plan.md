@@ -197,6 +197,12 @@ interface DecisionLedger {
   ADD COLUMN` ở một migration sau migration 003 (không đổi dòng cũ, không cần backfill), phiên spec ghi vào 02 §10.1.
   Nếu chốt trước khi migration 003 merge, bốn cột thêm thẳng vào 003, không cần migration mới.
   Chặn T-14-06 phần lưu lỗi tới khi chốt.
+  **Owner chốt 2026-12-21: làm theo đề xuất**, bằng migration 006 (02 §10.1); lõi ghi bốn cột khi `DecisionLedger.stage`.
+- **Bước bị huỷ hoặc engine tắt giữa lượt** (T-14-15) — quyết định đã `stage` nhưng bước không có kết quả thì không được
+  ghi, kể cả khi đã gọi Jev và tốn token (INV-16: bản ghi chỉ ghi cùng transaction với kết quả bước). Owner chấp nhận
+  2026-12-21.
+- **Cổng chưa nối** (T-14-15) — `ctx.decide` khi chưa nối luôn trả `escalate_human` cause `disabled`, không xét
+  `on_uncertain`: lõi không dựng được bản ghi mà nhánh dự phòng cần. Owner chấp nhận 2026-12-21.
 
 Không còn câu hỏi mở của F14 về ngân sách lõi hay nơi đặt. Trần `service-decisions` (900) theo ADR-014 §4 đã được Owner
 duyệt cùng ADR.
