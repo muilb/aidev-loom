@@ -16,7 +16,7 @@ export interface GuardSourceDeps {
   appGuards(): readonly AppGuard[];
 }
 
-export async function sessionGuardSource(d: GuardSourceDeps, scope: SnapshotScope): Promise<readonly SnapshotGuard[]> {
+export async function sessionGuardSource(d: GuardSourceDeps, scope: Pick<SnapshotScope, 'projectId' | 'configAt'>): Promise<readonly SnapshotGuard[]> {
   const app = enabledAppGuards(d.appGuards());
   if (scope.projectId === null) return app;
   const p = d.project(scope.projectId);

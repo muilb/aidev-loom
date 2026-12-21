@@ -6,17 +6,18 @@ import path from 'node:path';
 import {
   type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent,
 } from '@aidev/contracts';
-import { type BrowserWindow, Menu, Notification, Tray, app, dialog, nativeImage } from 'electron';
+import { type BrowserWindow, Menu, Notification, Tray, app, nativeImage } from 'electron';
+import { listActiveSessions } from './active-sessions.ts';
 import type { SubscriptionHub } from './bridge.ts';
-import { type ActiveSessions, type CloseAction, type Lifecycle, type QuitChoice, createLifecycle, keyEventsFor, titlesOf } from './lifecycle.ts';
+import { type ActiveSessions, type CloseAction, type Lifecycle, createLifecycle, keyEventsFor } from './lifecycle.ts';
 import type { Log } from './log.ts';
+import { askQuit, showWaiting } from './quit-dialog.ts';
 import { type MainStrings, TRAY_ICON_PNG_BASE64, mainStrings } from './strings.ts';
 import { TRAY_REFRESH_MS, createCoalescer } from './tray-status.ts';
 
 /** id sink của main trong hub (webContents id luôn dương). */
 export const MAIN_SINK_ID = -1;
 const NOTICE_MARKER = 'tray-notice-shown';
-const MAX_TITLES = 10;
 
 export interface ShellControlsOptions {
   engine: Pick<EngineApi, 'call'>;
@@ -74,23 +75,6 @@ function noticeOnce(userData: string, strings: MainStrings, active: ActiveSessio
   if (Notification.isSupported()) {
     new Notification({ title: strings.trayNoticeTitle, body: strings.trayNoticeBody(active.running + active.queued), silent: true }).show();
   }
-}
-
-/** Hộp xác nhận R18 (Phase 1: Thoát ngay / Huỷ). */
-async function askQuit(win: BrowserWindow | null, strings: MainStrings, active: ActiveSessions, titles: string[]): Promise<QuitChoice> {
-  const shown = titles.slice(0, MAX_TITLES);
-  const box: Electron.MessageBoxOptions = {
-    type: 'warning',
-    title: strings.quitTitle,
-    message: strings.quitMessage(active.running + active.queued),
-    detail: strings.quitDetail(shown, titles.length - shown.length),
-    buttons: [strings.quitNow, strings.cancel],
-    defaultId: 1,
-    cancelId: 1,
-    noLink: true,
-  };
-  const res = win && win.isVisible() ? await dialog.showMessageBox(win, box) : await dialog.showMessageBox(box);
-  return res.response === 0 ? 'quit_now' : 'cancel';
 }
 
 /**
@@ -178,14 +162,15 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
 
   const lifecycle = createLifecycle({
     closeAction: async () => (await settings()).closeAction,
-    async runningTitles() {
-      const tree = await opts.engine.call('session.tree', { filter: 'running' });
-      return titlesOf(tree);
+    activeSessions: () => listActiveSessions(opts.engine),
+    async pause(sessionId) {
+      await opts.engine.call('session.pause', { sessionId, reason: 'app_quit' });
     },
     async confirmQuit(active, titles) {
       await settings().catch(() => undefined);
       return askQuit(opts.mainWindow(), strings, active, titles);
     },
+    showWaiting: (steps, signal) => showWaiting(opts.mainWindow(), strings, steps, signal),
     hideToTray(active) {
       opts.mainWindow()?.hide();
       if (!tray) {

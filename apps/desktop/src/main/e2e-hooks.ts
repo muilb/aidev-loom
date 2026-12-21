@@ -4,6 +4,7 @@ import type { Cipher } from './audit-keys.ts';
 import type { HubStats, SubscriptionHub } from './bridge.ts';
 import type { EngineLink, EngineReady, EngineState } from './engine-link.ts';
 import type { ShellControls } from './shell-controls.ts';
+import type { ShellOpener } from './shell-open.ts';
 
 export const E2E_GLOBAL = '__aidevE2E';
 
@@ -21,6 +22,8 @@ export interface E2eHooks {
   simulateSlots(running: number, queued: number): number;
   /** Số push `slots` thật đã tới main; giả lập sau push đầu để push đầu (running 0) không ghi đè. */
   slotsPushes(): number;
+  /** T-16-25: số bước còn chờ khi đang "Dừng ở ranh giới bước rồi thoát"; `null` = không chờ. */
+  quitWaitingSteps(): number | null;
   trayVisible(): boolean;
   /** Tooltip = dòng đầu menu khay (R17) và lúc vẽ; `null` khi không có khay. */
   trayStatus(): { text: string; at: number } | null;
@@ -28,7 +31,22 @@ export interface E2eHooks {
   trayClick(): void;
   /** Menu khay › Thoát (R18). */
   trayQuit(): Promise<void>;
+  /** T-01-12: URL / thư mục mà main đã định mở (bản E2E không mở thật). */
+  shellOpened(): ShellOpened[];
 }
+
+export interface ShellOpened {
+  kind: 'url' | 'folder';
+  target: string;
+}
+
+const shellOpened: ShellOpened[] = [];
+
+/** Thay `electron.shell` ở bản E2E: ghi lại, không bao giờ mở trình duyệt hay Explorer. */
+export const e2eShellOpener: ShellOpener = {
+  openExternal: async (url) => void shellOpened.push({ kind: 'url', target: url }),
+  openPath: async (dir) => (shellOpened.push({ kind: 'folder', target: dir }), ''),
+};
 
 /**
  * Giả lập máy không có safeStorage (AC-13-09): `AIDEV_E2E_NO_SAFE_STORAGE=1` → `isAsyncEncryptionAvailable()` false.
@@ -61,10 +79,12 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     hubStats: () => hub.stats(),
     simulateSlots: (running, queued) => (controls.simulateSlots(running, queued), Date.now()),
     slotsPushes: () => controls.slotsPushes(),
+    quitWaitingSteps: () => controls.lifecycle.waitingSteps(),
     trayVisible: () => controls.tray() !== null,
     trayStatus: () => controls.trayStatus(),
     trayClick: () => void controls.tray()?.emit('click'),
     trayQuit: () => controls.lifecycle.requestQuit(),
+    shellOpened: () => [...shellOpened],
   };
   (globalThis as Record<string, unknown>)[E2E_GLOBAL] = hooks;
 }

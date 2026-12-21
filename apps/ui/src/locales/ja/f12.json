@@ -95,6 +95,53 @@
     "agent": {
       "intro": "このプロジェクトでセッションを作成したときに各役割で実際に使われるエージェント。",
       "overrideLater": "プロジェクトごとのエージェントチェーンの上書きは後のフェーズで提供されます。"
+    },
+    "largeRepo": {
+      "sparse": "スパースのディレクトリ（コーンモード、1 行に 1 つ。空欄 = すべてチェックアウト）",
+      "sparseHint": "エージェントとチェックはチェックアウトしたディレクトリだけを参照します。新しいセッションに適用されます。",
+      "worktreeConfigWarn": "スパースを有効にすると、Git がリポジトリ共通の設定に extensions.worktreeConfig=true を書き込みます。非常に古い Git（2.20 未満）や一部の Git ライブラリ（libgit2、古い JGit）では、このリポジトリを開けなくなる場合があります。",
+      "worktreeSize": "プロジェクトのワークツリーの容量",
+      "cacheSize": "共有キャッシュの容量",
+      "lastCreated": "最後にワークツリーを作成した日時",
+      "notAvailable": "未対応",
+      "days": "終了後の経過日数",
+      "daysInvalid": "日数は 1〜{{max}} の整数で入力してください。",
+      "worktrees": "ワークツリーの整理",
+      "cleanWorktrees": "ワークツリーを整理…",
+      "noWorktrees": "終了から {{days}} 日を超えたセッションのワークツリーはありません。",
+      "confirmWorktrees": "ワークツリー {{n}} 件を削除しますか？",
+      "ignoredWarn": "ワークツリーのフォルダー全体が削除されます。.gitignore 対象のファイル（ビルド、キャッシュ）も含みます。未コミットの変更が残っているワークツリーは削除されません。プッシュ済みのブランチは削除されません。",
+      "removeYes": "ワークツリーを削除",
+      "removed": "削除済み",
+      "removeFailed": "削除に失敗: {{error}}",
+      "endedAt": "{{at}} に終了",
+      "truncated": "この一覧以外にも対象があります。整理後にもう一度実行してください。",
+      "result": "整理の結果",
+      "branches": "リモートブランチの整理",
+      "cleanBranches": "リモートブランチを整理…",
+      "branchesHint": "自分の {{prefix}}* のうち、PR がマージ / クローズ済み、または PR がなくセッション終了から {{days}} 日を超えたブランチのみ。",
+      "noBranches": "整理するブランチはありません。",
+      "pickBranches": "削除するブランチを選択",
+      "tooManyBranches": "一度に削除できるブランチは {{max}} 件までです。",
+      "deletePicked": "選択した {{n}} 件のブランチを削除…",
+      "confirmBranches": "リモートのブランチ {{n}} 件を削除しますか？元に戻せません。",
+      "deleteYes": "リモートから削除",
+      "deleted": "{{branch}}: 削除済み",
+      "deleteFailed": "{{branch}}: 削除しませんでした — {{reason}}",
+      "pr": {
+        "open": "PR オープン中",
+        "merged": "PR マージ済み",
+        "closed": "PR クローズ済み",
+        "none": "PR なし",
+        "unknown": "PR の状態不明"
+      },
+      "deleteError": {
+        "branch_moved": "一覧の表示後に新しいコミットがあります",
+        "pr_open": "PR がオープン中です",
+        "pr_unknown": "PR の状態を取得できません",
+        "session_active": "セッションが終了していません",
+        "too_recent": "セッション終了からの日数が足りません"
+      }
     }
   },
   "agents": {

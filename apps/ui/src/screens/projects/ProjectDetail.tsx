@@ -1,4 +1,4 @@
-// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan + Agent; tab khác hiện "có ở phase sau".
+// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan + Agent; Repo lớn (T-12-32); tab khác hiện "có ở phase sau".
 // Radix Tabs: mũi tên trái / phải đổi tab, Tab vào nội dung (NFR-09).
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { useResolve } from './hooks.ts';
 import { PHASE1_TABS, type ProjectTab } from './model.ts';
+import { LargeRepoTab } from './LargeRepoTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
 import { ResolveList } from './ResolveList.tsx';
 
@@ -55,6 +56,8 @@ export function ProjectDetail({ project, tab, onTabChange, onRemoved }: ProjectD
               <p className="pj-hint">{t('common:placeholder.laterPhase')}</p>
             ) : id === 'overview' ? (
               <OverviewTab project={project} onRemoved={onRemoved} />
+            ) : id === 'large-repo' ? (
+              <LargeRepoTab project={project} />
             ) : (
               <AgentTab projectId={project.id} />
             )}

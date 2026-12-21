@@ -28,6 +28,7 @@ import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
+import { registerGuardTestHandler } from './guard-test.ts';
 import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
@@ -59,6 +60,8 @@ export interface RegistrarDeps {
   diagnostics?: DiagnosticsOptions;
   /** `decisions.*`, `decision.test` (T-14-11, `createDecisions`); vắng → `unsupported`. */
   decisions?: HandlerRegistrar;
+  /** `guard.test` ("Thử guard", F12 R17, T-12-26); vắng → `unsupported`. */
+  guardTest?: HandlerRegistrar;
   onError?: (err: unknown) => void;
   /** Đăng ký việc dừng khi tắt engine (`Engine.close`); vắng = không dừng (test). */
   onClose?: (stop: () => void) => void;
@@ -131,6 +134,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     memory,
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
+    ...(deps.guardTest ? [deps.guardTest] : []),
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
   ];
@@ -270,7 +274,7 @@ export function startEngine(opts: EngineOptions): Engine {
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, decisions: decisions.register, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, decisions: decisions.register, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);

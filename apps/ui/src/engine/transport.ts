@@ -42,7 +42,20 @@ export interface AidevBridge extends EngineApi {
     /** Cửa sổ chính nghe điều hướng từ main (target đã kiểm) rồi gọi `navigate(screen, location)`. Trả hàm huỷ. */
     onNavigate(cb: (target: NavigateTarget) => void): () => void;
   };
+  /**
+   * Mở bằng hệ điều hành (F01 plan §4 Q4, T-01-12; dùng chung với F03 R1c và F10 §5). Main kiểm lại đầu vào. Lỗi trả dạng
+   * dữ liệu, KHÔNG ném: `invalid_input` (`url_not_allowed`, `session_id`), `not_found` (`no_worktree`, `worktree_missing`),
+   * `conflict` (`worktree_invalid`), `internal` (`open_failed`), hoặc lỗi của `session.get`.
+   */
+  shell: {
+    /** Chỉ `https://`, không kèm thông tin đăng nhập. */
+    openExternal(url: string): Promise<ShellResult>;
+    /** Thư mục worktree của session; đường dẫn do main suy, renderer chỉ gửi id. */
+    openSessionFolder(sessionId: string): Promise<ShellResult>;
+  };
 }
+
+export type ShellResult = { ok: true } | { ok: false; error: ApiError };
 
 /** Kết quả `window.aidev.audit.state()` (01 §4). `status` dùng chung bộ tên `AuditKeyStatus` với kênh main ⇄ engine. */
 export interface AuditBridgeState {

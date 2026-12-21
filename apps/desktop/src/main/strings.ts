@@ -14,7 +14,13 @@ export interface MainStrings {
   quitTitle: string;
   quitMessage(n: number): string;
   quitDetail(titles: readonly string[], more: number): string;
+  /** R18: "Dừng ở ranh giới bước rồi thoát". */
+  quitPause: string;
   quitNow: string;
+  quitWaiting(steps: number): string;
+  quitWaitingDetail: string;
+  /** Ẩn hộp chờ, app vẫn chờ rồi thoát. */
+  quitWaitingHide: string;
   cancel: string;
 }
 
@@ -27,9 +33,13 @@ const VI: MainStrings = {
   trayNoticeTitle: 'aidev vẫn đang chạy',
   trayNoticeBody: (n) => `aidev vẫn chạy ${n} session ở khay hệ thống.`,
   quitTitle: 'Thoát aidev',
-  quitMessage: (n) => `Còn ${n} session đang chạy hoặc đang chờ. Thoát ngay sẽ dừng chúng (đánh dấu bị gián đoạn, chạy tiếp được khi mở lại).`,
+  quitMessage: (n) => `Còn ${n} session đang chạy hoặc đang chờ. Dừng ở ranh giới bước: chờ bước hiện tại xong rồi tạm dừng. Thoát ngay: dừng luôn (đánh dấu bị gián đoạn, chạy tiếp được khi mở lại).`,
   quitDetail: (t, more) => [...t.map((x) => `• ${x}`), ...(more > 0 ? [`… và ${more} session khác`] : [])].join('\n'),
+  quitPause: 'Dừng ở ranh giới bước rồi thoát',
   quitNow: 'Thoát ngay',
+  quitWaiting: (n) => `Đang chờ ${n} bước kết thúc…`,
+  quitWaitingDetail: 'aidev tự thoát khi xong. Ẩn hộp này thì aidev vẫn chờ rồi thoát; chọn Thoát lần nữa để hiện lại.',
+  quitWaitingHide: 'Ẩn',
   cancel: 'Huỷ',
 };
 
@@ -42,9 +52,13 @@ const JA: MainStrings = {
   trayNoticeTitle: 'aidev は実行中です',
   trayNoticeBody: (n) => `aidev はシステムトレイで ${n} 件のセッションを実行しています。`,
   quitTitle: 'aidev を終了',
-  quitMessage: (n) => `実行中または待機中のセッションが ${n} 件あります。今すぐ終了すると停止します（中断として記録され、次回起動時に再開できます）。`,
+  quitMessage: (n) => `実行中または待機中のセッションが ${n} 件あります。「ステップの区切りで停止して終了」は現在のステップの完了を待って一時停止します。「今すぐ終了」はすぐに停止します（中断として記録され、次回起動時に再開できます）。`,
   quitDetail: (t, more) => [...t.map((x) => `• ${x}`), ...(more > 0 ? [`… ほか ${more} 件`] : [])].join('\n'),
+  quitPause: 'ステップの区切りで停止して終了',
   quitNow: '今すぐ終了',
+  quitWaiting: (n) => `${n} 件のステップの完了を待っています…`,
+  quitWaitingDetail: '完了すると aidev は自動的に終了します。このダイアログを隠しても待機は続きます。もう一度「終了」を選ぶと再表示されます。',
+  quitWaitingHide: '隠す',
   cancel: 'キャンセル',
 };
 
