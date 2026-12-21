@@ -24,6 +24,11 @@ export {
 } from './guard-host.ts';
 export { SUMMARY_MAX_CHARS, TAIL_LINES, parseCheckOutput, tailFinding, tailUtf8, truncateUtf8 } from './check-output.ts';
 
+/** Thêm cho runner của package này: stdout nhị phân (vd `git cat-file --batch`), mỗi byte một ký tự latin1. */
+export interface BinaryRunRequest extends ProcessRunRequest {
+  stdoutEncoding?: 'latin1' | undefined;
+}
+
 export interface ProcessRunnerOptions {
   /** Env của engine (nguồn để lọc). Mặc định `process.env`. */
   parentEnv?: Readonly<Record<string, string | undefined>>;
@@ -66,6 +71,7 @@ export function createProcessRunner(opts: ProcessRunnerOptions = {}): ProcessRun
         signal: req.signal,
         maxOutputBytes: req.maxOutputBytes,
         stdin: req.stdin,
+        stdoutEncoding: (req as BinaryRunRequest).stdoutEncoding,
         tempDir: opts.tempDir,
       },
       killer,

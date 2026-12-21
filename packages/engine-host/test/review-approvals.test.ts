@@ -55,7 +55,7 @@ title: Quyết định lên người
 steps:
   - id: pick
     uses: decide
-    with: {}
+    with: { state: x, question: { type: noul, instructions: q }, on_uncertain: human }
 `;
 
 /** Bước thử `test.policy` (policy_override, quy tắc 6) và `decide` (T-14-08 cài thật): chỉ gọi `ctx.human`. `approval` / `input` là bước thật (T-09-06). */

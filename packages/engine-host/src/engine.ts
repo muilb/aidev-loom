@@ -27,6 +27,7 @@ import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
+import { createPluginStore } from './plugin-snapshot.ts';
 import { projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { withDecideOutput } from './decide-outcome.ts';
 import { registerGuardTestHandler } from './guard-test.ts';
@@ -115,6 +116,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
         }),
       } : {}),
       ...(onError ? { onInvalid: (file: string, reason: string) => onError(new Error(`engine-host: workflow ${file} bị bỏ qua: ${reason}`)) } : {}),
+      ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
   // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
   const roles: HandlerRegistrar = (r) =>
@@ -264,7 +266,7 @@ export function startEngine(opts: EngineOptions): Engine {
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
-    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
+    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError } : undefined) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, ...ports }), services, projectAgents);
