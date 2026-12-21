@@ -68,7 +68,7 @@ describe('steps/git-commit (T-10-10)', () => {
     expect(() => gitCommitStep.parseConfig({})).toThrow();
     expect(() => gitCommitStep.parseConfig({ message: '' })).toThrow();
     expect(() => gitCommitStep.parseConfig({ message: 'x', amend: true })).toThrow();
-    expect(gitCommitStep.defaults).toMatchObject({ resumable: true, writes: false, recordHead: true });
+    expect(gitCommitStep.defaults).toMatchObject({ resumable: true, writes: true, recordHead: true });
   });
 
   it('R4: commit với message đã render → passed, output {sha, empty: false}', async () => {

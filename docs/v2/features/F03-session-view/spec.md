@@ -27,7 +27,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R1b. **Chip trạng thái** dùng cùng ký hiệu và màu với cây session (F01 R6): `◌ queued`, `▶ running`, `● waiting`, `⏸ paused`, `✓ succeeded`, `✕ failed`, `⊘ cancelled`. Khi `queued`, cạnh chip hiện **lý do chờ** (cùng nội dung tooltip F01 R6, ví dụ "Chờ slot (2/2 đang chạy)").
 - R1c. **Dòng git** (session có workspace):
   - branch `aidev/<user>/<seq>-<slug>` (F10 R1), bấm để sao chép;
-  - base `origin/<base> @ <sha>`; base đã tiến → "Base đã tiến N commit" và file xung đột nếu có (F10 R5b, cùng dữ liệu F09 R13);
+  - base `origin/<base> @ <sha>`; base đã tiến → "Base đã tiến N commit" và file xung đột nếu có (F10 R5b, cùng dữ liệu F09 R13); chỉ có sau bước `git.pr`, trước đó xem ở thẻ duyệt (T-03-08, Owner chốt 2026-12-21);
   - link PR khi đã có (mở trình duyệt mặc định, chỉ URL `https://`).
 - R1d. Nút **Mở trong cửa sổ mới** (F16 R12) ở góc header.
 - R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động".
@@ -36,7 +36,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
 - R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
 - R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang, mới nhất trên cùng (Owner chốt 2026-12-17): trang đầu là các event mới nhất, "Tải thêm" lấy event cũ hơn, event realtime chèn lên đầu.
-- R8. **Huỷ** (`session.cancel`): xác nhận một lần — "Huỷ session này? Tiến trình đang chạy sẽ dừng, session không chạy tiếp được."; sau khi bấm, nút chuyển "Đang huỷ…" tới khi state cuối `cancelled` (≤ 10 s, NFR-05). Khác "Dừng lượt" của chat (`cancelTurn`, F04 R5) và "Tạm dừng" (R1); thuật ngữ theo `docs/glossary.md` (VI "Huỷ", JA "キャンセル").
+- R8. **Huỷ** (`session.cancel`): xác nhận một lần — "Huỷ session này? Tiến trình đang chạy sẽ dừng, session không chạy tiếp được."; sau khi bấm, nút chuyển "Đang huỷ…" tới khi state cuối `cancelled` (≤ 10 s, NFR-05). Session vào `cancelled` và nhả slot ngay khi nhận lệnh, để lệnh huỷ không mất nếu engine tắt; tiến trình của bước đang chạy có thể còn sống tối đa 10 s, step run chỉ `cancelled` khi bước đã dừng hoặc quá hạn đó (T-03-07, Owner chốt 2026-12-21). Khác "Dừng lượt" của chat (`cancelTurn`, F04 R5) và "Tạm dừng" (R1); thuật ngữ theo `docs/glossary.md` (VI "Huỷ", JA "キャンセル").
 - R9. **Đổi qua session khác chỉ đổi thứ đang xem.**
   - Session cũ **vẫn chạy** trong engine (process riêng, 01 §2): không dừng, không tạm dừng, không mất tiến độ. Cây session (F01) và thanh trạng thái (F16) vẫn cập nhật trạng thái của nó; cần người thì vẫn vào hàng Cần bạn và có thông báo OS.
   - Chỉ Tạm dừng / Huỷ (R1, R8) mới dừng session. Màn hình không bao giờ gửi command chỉ vì người dùng rời đi.

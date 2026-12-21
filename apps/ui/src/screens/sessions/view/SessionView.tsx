@@ -65,7 +65,7 @@ function WorkflowSessionView({ session }: { session: SessionDetail }) {
   return (
     <div className="sv">
       <SessionHeader session={session} />
-      <StepStrip sessionId={session.id} selected={filter} onSelect={setFilter} />
+      <StepStrip sessionId={session.id} waiting={session} selected={filter} onSelect={setFilter} />
       {filter !== null && FILTERED_TABS.has(active) && (
         <p className="sv-filter" role="status">
           {t('steps.filtered', { step: filter.stepId })}

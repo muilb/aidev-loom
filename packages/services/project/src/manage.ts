@@ -85,7 +85,7 @@ export function removeProject(services: Pick<KernelServices, 'events' | 'now'>, 
 }
 
 /** Đọc lại danh tính (cổng repo); repo không đọc được (đã xoá / di chuyển) → giữ giá trị cũ. */
-async function freshIdentity(repo: RepoInspector | undefined, row: ProjectRow): Promise<ProjectRow['meta']['identity']> {
+export async function freshIdentity(repo: Pick<RepoInspector, 'identity'> | undefined, row: ProjectRow): Promise<ProjectRow['meta']['identity']> {
   if (!repo) return row.meta.identity;
   try {
     return await repo.identity(row.path);

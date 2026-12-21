@@ -30,7 +30,7 @@ Phía engine thuộc luồng A, UI thuộc luồng U1 (chạy trên engine giả
 | Module / package | Việc | Mức dự kiến |
 |---|---|---|
 | `contracts/api/workflow.ts`, `contracts/testing/` | `workflow.preview` nhận `base?`; output `base` mở rộng (`kind`, `stale`, `configDiffersFromTeam`), `warnings`, `teamRestrictions`; mã `reason` của cổng tạo session; fixture workflow test `fix-ticket` | 2 (N-b) |
-| `kernel/session/create.ts`, `kernel/session/runtime.ts` (lõi) | Cổng tạo session Phase 2 (R5, R7): đọc lại commit cấu hình rồi kiểm tin cậy (F12 R2b), `requires` (02 §3.9b), danh tính git với workflow có bước ghi file (F10 R4), project cho `workspace: worktree`; budget ≤ min(workflow, trần app) (R6b, 02 §14.2); nhận `base` và chuyển cho F10. `ProjectLookup` thêm `gate()` (port, cài đặt ở `service-project` — cổng của F12 T-12-18; `.aidev/` ở commit cấu hình đọc qua `service-config`, ADR-014 §2) | 2 |
+| `kernel/session/create.ts`, `kernel/session/runtime.ts` (lõi) | Cổng tạo session Phase 2 (R5, R7): đọc lại commit cấu hình rồi kiểm tin cậy (F12 R2b), `requires` (02 §3.9b), danh tính git với workflow có bước ghi file (F10 R4), project cho `workspace: worktree`; budget ≤ trần app, mặc định theo workflow (R6b, 02 §14.2); nhận `base` và chuyển cho F10. `ProjectLookup` thêm `gate()` (port, cài đặt ở `service-project` — cổng của F12 T-12-18; `.aidev/` ở commit cấu hình đọc qua `service-config`, ADR-014 §2) | 2 |
 | `@aidev/service-workflow-catalog` | `workflow.preview` Phase 2: `skipped` theo `when` + tham số đang nhập, `decisions` theo cài đặt Jev của project, `budgetCap` theo trần app (F12 R9), `base` / `warnings` / `teamRestrictions` qua `PreviewPorts` (catalog không phụ thuộc `service-project`, `service-config` hay `adapters`, ADR-013 §3, ADR-014 §2) | 2 |
 | `engine-host` | Nối `PreviewPorts` (adapters/git của F10, `service-project`; `teamRestrictions`, `configDiffersFromTeam`, `.aidev/` chưa commit từ `service-config`) và `ProjectLookup.gate` | 2 |
 | `apps/ui/src/dialogs/new-session/` | Form tham số; Xem trước Phase 2 (base, base local, cảnh báo, chặn có lý do, budget, Jev, bước `when`); `@` đính kèm đường dẫn; nhóm theo nguồn; mở hộp thoại điền sẵn (cho "Chạy lại" của F01 R8, F03 R1) | 1 |
@@ -122,6 +122,8 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 90 dòng lõi của F02 đã
   ghi lúc tạo (và payload `session_created`), không đưa vào hash `workflow_snapshots`; AC-02-14 kiểm `session.get().budget`.
 - **Q2-F02-3** — R6b ghi trần "(workflow, project, app — 02 §14.2)", nhưng 02 §12 / §14.2 và F12 R9 không có trần budget
   theo project. Đề xuất: Phase 2 trần = min(budget workflow, trần app của F12 R9); trần theo project ghi vào `ideas.md`.
+  **Owner chốt 2026-12-21:** trần chỉ là trần app của F12 R9 (`budgetCap`); budget workflow là giá trị mặc định, người dùng
+  đặt cao hơn được trong trần app. Không có trần theo project ở Phase 2.
 - **Q2-F02-4** — Xem trước có fetch không? Đề xuất: không fetch khi mở hộp thoại; dùng `origin/<base>` hiện có +
   `fetchedAt`; session fetch (gộp 60 s) và chốt `baseSha` lúc tạo session theo đề xuất Q-F10-1, nên `baseSha` thật có thể
   mới hơn Xem trước và snapshot ghi sha thật. Trả lời cùng lúc với Q-F10-1. AC-02-12 dựng ref `origin/main` sẵn trong test.

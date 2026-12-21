@@ -2,10 +2,12 @@
 // Giá trị mặc định theo 02 §12, §14.2 (Q4). Engine thật (T-12-03) là nguồn chuẩn; đây chỉ để dev / test UI.
 import {
   APP_BUDGET_CAP,
+  ApiFailure,
   AppSettingsSchema,
   DEFAULT_CHAT_BUDGET,
   SCHEDULER_LIMITS,
   TREE_BUDGET_CAP,
+  apiError,
   type AgentRole,
   type AppSettings,
   type RoleAssignment,
@@ -42,18 +44,21 @@ export function defaultFakeSettings(language: AppSettings['general']['language']
 
 /**
  * Gộp patch như engine: mỗi nhóm gộp nông theo khoá (khoá vắng giữ nguyên); `agents.roles` gộp theo vai trò,
- * `null` = xoá phần đã sửa (về mặc định, F12 R6).
+ * `null` = xoá phần đã sửa (về mặc định, F12 R6). Budget sai trần → lỗi như engine (T-12-25).
  */
 export function applySettingsPatch(cur: AppSettings, patch: SettingsPatch): AppSettings {
   const next = structuredClone(cur);
-  for (const group of ['general', 'limits', 'security', 'ui'] as const) {
+  for (const group of ['general', 'limits', 'budget', 'security', 'ui'] as const) {
     const p = patch[group];
     if (p) Object.assign(next[group], p);
   }
   const rolePatch = (patch.agents?.roles ?? {}) as Partial<Record<AgentRole, RoleAssignment | null>>;
   const merged = { ...next.agents.roles, ...rolePatch };
   next.agents.roles = Object.fromEntries(Object.entries(merged).filter(([, a]) => a !== null)) as AppSettings['agents']['roles'];
-  return AppSettingsSchema.parse(next);
+  const parsed = AppSettingsSchema.safeParse(next);
+  if (parsed.success) return parsed.data;
+  const fieldErrors = Object.fromEntries(parsed.error.issues.map((i) => [i.path.join('.'), i.message]));
+  throw new ApiFailure(apiError('invalid_input', 'fake: settings', { reason: parsed.error.issues[0]?.message ?? 'settings_invalid', fieldErrors }));
 }
 
 export interface FakeSettingsStore {
