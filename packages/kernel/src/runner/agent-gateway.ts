@@ -73,6 +73,7 @@ export function turnAgent(d: Pick<GatewayDeps, 'snapshot' | 'services' | 'stepRu
 export function addUsage(u: SessionUsage, t: TurnUsage['total'], costUsd: number | undefined, ms: number): SessionUsage {
   const cost = u.costUsd === undefined && costUsd === undefined ? undefined : (u.costUsd ?? 0) + (costUsd ?? 0);
   return {
+    ...u, // giữ phần không thuộc lượt agent: `decision` (F14 R19), `memory`
     tokens: u.tokens + budgetTokens(t),
     turns: u.turns + 1,
     minutes: u.minutes + ms / 60_000,

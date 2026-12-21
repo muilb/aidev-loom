@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput, AuditKeyring, WorkspacePin } from '@aidev/contracts';
+import { DEFAULT_DECISION_BUDGET, type AgentEvent, type AgentRunInput, type AuditKeyring, type WorkspacePin } from '@aidev/contracts';
 import { FIX_TICKET_WORKFLOW } from '@aidev/contracts/testing';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
@@ -184,8 +184,8 @@ describe('engine-host — session.create Phase 2 (T-02-06)', () => {
     const e = await boot();
     const s = await e.created({ budget: { tokens: 1_000_000 } });
     const budget = { tokens: 1_000_000, turns: 200, minutes: 60 };
-    expect(s.budget).toEqual(budget);
-    expect((await e.get(s.id)).budget).toEqual(budget);
+    expect(s.budget).toEqual({ ...budget, decisions: DEFAULT_DECISION_BUDGET });
+    expect((await e.get(s.id)).budget).toEqual({ ...budget, decisions: DEFAULT_DECISION_BUDGET });
     const ev = e.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'session_created' AND session_id = ?").get<{ p: string }>(s.id);
     expect(JSON.parse(ev?.p ?? '{}')).toMatchObject({ workflowId: 'implement', budget });
     const over = (...f: string[]) => ({ code: 'validation_failed', reason: 'budget_over_cap', fieldErrors: Object.fromEntries(f.map((k) => [`budget.${k}`, 'over_cap'])) });
@@ -198,7 +198,7 @@ describe('engine-host — session.create Phase 2 (T-02-06)', () => {
     expect(await e.call('command', 'settings.update', { budget: { session: cap } })).toMatchObject({ ok: true });
     await e.blocked({}, over('tokens', 'minutes'));
     await e.blocked({ budget: { tokens: 1_500_000 } }, over('minutes'));
-    expect((await e.created({ budget: { tokens: 1_500_000, minutes: 30 } })).budget).toEqual(cap);
+    expect((await e.created({ budget: { tokens: 1_500_000, minutes: 30 } })).budget).toEqual({ ...cap, decisions: DEFAULT_DECISION_BUDGET });
   }, 90_000);
 
   it('F02 R7, F10 R1: base vắng → origin/main vừa fetch; base local → commit local; ghi vào session để tạo worktree', async () => {

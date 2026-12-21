@@ -3,11 +3,12 @@
 // `session.resume({id, budget})` (chỉ tăng, ≤ trần đang đặt) + event `budget_changed`. Cây `fanout` là Phase 4.
 // Trần và mặc định chat: `budget` của Settings (F12 R9), đọc lại mỗi lần qua `RuntimeSettings.budget` (T-12-25).
 import {
-  APP_BUDGET_CAP, ApiFailure, DEFAULT_CHAT_BUDGET, apiError, type Budget, type BudgetInput, type BudgetSettings, type SessionUsage,
+  APP_BUDGET_CAP, ApiFailure, DEFAULT_CHAT_BUDGET, DEFAULT_DECISION_BUDGET, apiError, type Budget, type BudgetInput, type BudgetSettings,
+  type DecisionUsageTotals, type SessionUsage,
 } from '@aidev/contracts';
 import type { Emit } from '../events/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
-import { requireSessionRow, ZERO_SESSION_USAGE, type SessionRow } from '../session/repo.ts';
+import { requireSessionRow, ZERO_DECISION_USAGE, ZERO_SESSION_USAGE, type SessionRow } from '../session/repo.ts';
 import type { RuntimeSettings } from '../session/runtime.ts';
 
 export type BudgetField = keyof Budget;
@@ -99,6 +100,28 @@ export function raiseBudget(cur: Budget, input: BudgetInput, cap: Budget): Budge
 export function applyBudget(services: KernelServices, emit: Emit, row: SessionRow, next: Budget, reason: 'ask' | 'resume'): void {
   services.db.prepare('UPDATE sessions SET budget_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), services.now(), row.id);
   emit({ type: 'budget_changed', actor: 'user', sessionId: row.id, payload: { from: rowBudget(row), to: next, reason } });
+}
+
+/**
+ * Cộng `usage.decision` (F14 R19), tách khỏi token agent. Đọc và ghi DB đồng bộ, ngay lúc phát sinh chứ không đợi kết quả bước:
+ * lượt đang chờ, bước chạy song song, bước bị huỷ và engine khởi động lại đều thấy cùng một số.
+ */
+export function addDecisionUsage({ db }: KernelServices, sessionId: string, add: Partial<DecisionUsageTotals>): void {
+  const usage = rowUsage(requireSessionRow(db, sessionId));
+  const cur = usage.decision ?? ZERO_DECISION_USAGE;
+  const decision: DecisionUsageTotals = {
+    calls: cur.calls + (add.calls ?? 0), inputTokens: cur.inputTokens + (add.inputTokens ?? 0), outputTokens: cur.outputTokens + (add.outputTokens ?? 0),
+  };
+  db.prepare('UPDATE sessions SET usage_json = ? WHERE id = ?').run(JSON.stringify({ ...usage, decision }), sessionId);
+}
+
+/** Trừ một lần gọi trước khi gọi decision provider; không hoàn lại khi lỗi / huỷ. `memoryCalls` chưa ép (Phase 3). */
+export function reserveDecision(services: KernelServices, sessionId: string): 'ok' | 'exhausted' {
+  const row = requireSessionRow(services.db, sessionId);
+  const { calls } = rowBudget(row).decisions ?? DEFAULT_DECISION_BUDGET;
+  if ((rowUsage(row).decision?.calls ?? 0) >= calls) return 'exhausted';
+  addDecisionUsage(services, sessionId, { calls: 1 });
+  return 'ok';
 }
 
 /** Đăng ký handler command / query của module (README §5). `session.resume` nằm ở kernel/session. */
