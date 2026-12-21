@@ -39,7 +39,11 @@ async function open({ saved, config, app, over = {}, picked }: Options = {}) {
     ...env,
     pickFolder,
     user: userEvent.setup(),
-    settings: () => store.list().find((p) => p.id === ID)?.settings,
+    settings: () => {
+      const p = store.list().find((x) => x.id === ID);
+      if (!p) throw new Error('không có project giả');
+      return p.settings;
+    },
     updates: () => env.engine.calls.filter((c) => c.name === 'project.update').map((c) => (c.input as { settings: unknown }).settings),
   };
 }
