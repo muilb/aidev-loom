@@ -4,7 +4,7 @@
 import {
   AGENT_ENV_BASE, AGENT_ENV_FORCED, APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET,
   DEFAULT_DECISION_KEY_ENV, DEFAULT_DECISIONS_APP_SETTINGS, DEFAULT_RETENTION_SETTINGS, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
-  type AppGuard, type AppSettings, type DecisionsAppSettings, type Locale, type SettingsPatch, settingsView,
+  type AppGuard, type AppSettings, type DecisionsAppSettings, type Locale, type SettingsChangedPayload, type SettingsPatch, settingsView,
 } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 
@@ -146,7 +146,7 @@ const GUARD_FIELDS = ['match', 'run', 'mode', 'timeout', 'enabled'] as const;
  * đổi>`, và `security.guards.order` khi các guard còn lại đổi thứ tự. Không đổi gì → rỗng (không ghi event).
  * Payload của contracts chưa có dạng giá trị cũ / mới cho guard, nên chỉ ghi được khoá (T-12-26, chờ PR contracts).
  */
-export function guardChangeKeys(before: readonly AppGuard[], after: readonly AppGuard[]): string[] {
+function guardChangeKeys(before: readonly AppGuard[], after: readonly AppGuard[]): string[] {
   const old = new Map(before.map((g) => [g.name, g]));
   const now = new Set(after.map((g) => g.name));
   const keys = before.filter((g) => !now.has(g.name)).map((g) => `${g.name}.removed`);
@@ -158,6 +158,15 @@ export function guardChangeKeys(before: readonly AppGuard[], after: readonly App
   const kept = after.filter((g) => old.has(g.name)).map((g) => g.name);
   if (before.filter((g) => now.has(g.name)).some((g, i) => g.name !== kept[i])) keys.push('order');
   return keys.map((k) => `security.guards.${k}`);
+}
+
+/** Payload `settings_changed` cho thay đổi bảo mật cấp app: `readScope` kèm giá trị cũ / mới, guard theo khoá. */
+function securityChanges(before: AppSettings['security'], after: AppSettings['security']): SettingsChangedPayload[] {
+  const out: SettingsChangedPayload[] = [];
+  if (before.readScope !== after.readScope) out.push({ key: 'security.readScope', before: before.readScope, after: after.readScope });
+  const keys = guardChangeKeys(before.guards, after.guards);
+  for (let i = 0; i < keys.length; i += KEYS_PER_EVENT) out.push({ keys: keys.slice(i, i + KEYS_PER_EVENT) });
+  return out;
 }
 
 export function createSettingsStore(services: Pick<KernelServices, 'db' | 'events'>, opts: SettingsStoreOptions = {}): SettingsStore {
@@ -216,23 +225,11 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
       return { before, after };
     };
     // Đổi phạm vi đọc / guard là thay đổi bảo mật → ghi `settings_changed` cùng transaction (F12 R15, R17, AC-12-11, INV-03).
-    const cur = patch.security ? get().security : undefined;
-    const scope = patch.security?.readScope;
-    const guards = patch.security?.guards;
-    if (cur && ((scope !== undefined && scope !== cur.readScope) || (guards && guardChangeKeys(cur.guards, guards).length > 0))) {
+    const cur = get().security;
+    if (patch.security && securityChanges(cur, { ...cur, ...patch.security }).length > 0) {
       return events.transact((emit) => {
         const { before, after } = apply();
-        if (before.security.readScope !== after.security.readScope) {
-          emit({
-            type: 'settings_changed',
-            actor,
-            payload: { key: 'security.readScope', before: before.security.readScope, after: after.security.readScope },
-          });
-        }
-        const keys = guardChangeKeys(before.security.guards, after.security.guards);
-        for (let i = 0; i < keys.length; i += KEYS_PER_EVENT) {
-          emit({ type: 'settings_changed', actor, payload: { keys: keys.slice(i, i + KEYS_PER_EVENT) } });
-        }
+        for (const payload of securityChanges(before.security, after.security)) emit({ type: 'settings_changed', actor, payload });
         return after;
       });
     }
