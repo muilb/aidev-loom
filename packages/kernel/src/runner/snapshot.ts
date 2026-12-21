@@ -22,6 +22,7 @@ export interface ResolvedRole {
 /** Cột lưu của mỗi khe: `workflow` / `policy` → khoá trong JSON của cột đó; `memory_*` → cả cột. */
 const SLOT_COLUMN: Record<SnapshotSlotKey, 'workflow' | 'policy' | 'memory_versions_json' | 'memory_config_json'> = {
   plugin: 'workflow',
+  decisions: 'workflow',
   policy: 'policy',
   memoryVersions: 'memory_versions_json',
   memoryConfig: 'memory_config_json',
