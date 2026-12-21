@@ -76,5 +76,36 @@
       "cancel": "Huỷ",
       "confirm": "Tạo khoá mới"
     }
+  },
+  "needsYou": {
+    "list": "Việc đang chờ bạn, cũ nhất trước",
+    "kind": {
+      "plan": "Duyệt plan",
+      "changes": "Duyệt thay đổi",
+      "policy_override": "Override policy",
+      "input": "Trả lời câu hỏi",
+      "decision": "Chọn phương án",
+      "memory_proposal": "Đề xuất memory"
+    },
+    "session": "Session:",
+    "project": "Project:",
+    "projectState": {
+      "none": "không thuộc project",
+      "removed": "project đã gỡ",
+      "unknown": "—"
+    },
+    "waited": "chờ {{duration}}",
+    "waitedShort": "chờ dưới 1 phút",
+    "deadline": "hạn {{at}} (còn {{duration}})",
+    "deadlineSoon": "hạn {{at}} (còn dưới 1 phút)",
+    "overdue": "quá hạn từ {{at}}",
+    "count": "{{count}} việc cần bạn duyệt hoặc trả lời",
+    "countOf": "Đang hiện {{shown}} việc cũ nhất trong {{total}} việc cần bạn duyệt hoặc trả lời",
+    "countFirst": "Đang hiện {{shown}} việc cũ nhất, còn việc khác",
+    "countHint": "Đếm từng việc, giống số trên icon Cần bạn. Cây session và bộ lọc \"Cần tôi\" tính theo session đang chờ, nên có thể khác số này.",
+    "empty": "Không có việc chờ bạn.",
+    "more": "Tải thêm",
+    "loadFailed": "Không tải được danh sách việc chờ bạn ({{code}}).",
+    "retry": "Thử lại"
   }
 }
