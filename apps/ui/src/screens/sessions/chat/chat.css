@@ -81,6 +81,7 @@
 .ch-hint {
   color: var(--fg-muted);
   font-size: 12px;
+}
 
 /* Gợi ý `@` (F04 R4). */
 .ch-mention {

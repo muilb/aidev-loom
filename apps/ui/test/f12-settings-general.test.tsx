@@ -48,7 +48,7 @@ describe('Settings › Chung (T-12-07)', () => {
     expect(await screen.findByText('Đã lưu.')).toBeTruthy();
   });
 
-  it('NFR-09: danh mục điều hướng bằng bàn phím, nhớ danh mục; Jev / Giới hạn hiện "có ở phase sau"', async () => {
+  it('NFR-09: danh mục điều hướng bằng bàn phím, nhớ danh mục; Jev hiện "có ở phase sau"', async () => {
     const env = await setup();
     await screen.findByRole('heading', { name: 'Chung' });
     const nav = screen.getByRole('region', { name: 'Danh mục cài đặt' });

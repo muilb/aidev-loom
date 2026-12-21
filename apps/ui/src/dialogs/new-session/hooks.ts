@@ -106,6 +106,8 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
     onError: (err) => {
       const e = toApiError(err);
       setError(e);
+      // Trần budget vừa đổi ở cửa sổ khác → Xem trước đang giữ trần cũ.
+      if (Object.keys(e.fieldErrors ?? {}).some((k) => k.startsWith('budget.'))) void qc.invalidateQueries({ queryKey: ['workflow.preview'] });
       // Project cần tin cậy lại: badge ⚠ của cây chưa biết (không có topic mang `health`, F01 Q3) → đọc lại cây.
       if (e.code === 'trust_required') void qc.invalidateQueries({ queryKey: ['session.tree'] });
     },

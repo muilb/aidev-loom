@@ -1,0 +1,41 @@
+// Lỗi `session.create` cạnh nút Bắt đầu. Lỗi tham số đã khai báo hiện tại trường (`ParamsForm`); ở đây còn key lạ /
+// `params` sai kiểu, budget vượt trần đang đặt (`budget.<trường>`: `over_cap`, T-12-25) và lỗi không gắn trường nào của
+// hộp thoại (hiện mã lỗi, để không lần từ chối nào im lặng).
+import type { ApiError, WorkflowPreview } from '@aidev/contracts';
+import { useTranslation } from 'react-i18next';
+import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { tKey } from '../../i18n/keys.ts';
+
+const BUDGET_LABEL = { tokens: tKey('f02:budget.tokens'), turns: tKey('f02:budget.turnsLabel'), minutes: tKey('f02:budget.minutes') } as const;
+
+export interface CreateErrorProps {
+  error: ApiError;
+  /** Tham số workflow khai báo. */
+  declared: ReadonlySet<string>;
+  /** Trần đang đặt, theo Xem trước. */
+  budgetCap: WorkflowPreview['budgetCap'] | undefined;
+}
+
+export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
+  const { t, i18n } = useTranslation('f02');
+  const nf = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
+  const fields = error.fieldErrors ?? {};
+  const lines: string[] = [];
+  let atField = false;
+  for (const [key, code] of Object.entries(fields)) {
+    if (!key.startsWith('params')) continue;
+    const name = key.replace(/^params\.?/, '');
+    if (declared.has(name)) atField = true;
+    else lines.push(t('field.param', { name, error: t(`field.${code}`, { defaultValue: t('field.invalid') }) }));
+  }
+  for (const f of ['tokens', 'turns', 'minutes'] as const) {
+    const cap = budgetCap?.[f];
+    if (fields[`budget.${f}`] === 'over_cap' && typeof cap === 'number') lines.push(t('budget.serverOver', { field: t(BUDGET_LABEL[f]), cap: nf.format(cap) }));
+  }
+  if (lines.length === 0 && atField) return null;
+  return (
+    <p className="ns-error ns-blocked" role="alert">
+      {lines.length > 0 ? lines.join(' ') : t('error.create', { code: error.code })}
+    </p>
+  );
+}
