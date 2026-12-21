@@ -185,6 +185,14 @@ Tab Bảo mật của màn Projects (F12 R11, R15–R17; T-12-30). **JA: Cần O
 | provider that cannot enforce read scope | Provider không ép được phạm vi đọc | 読み取り範囲を強制できないプロバイダー | `allowUnscopedProviders`; v1: Codex |
 | uncommitted | Chưa commit | 未コミット | thay đổi trong `.aidev/` chưa có hiệu lực |
 
+Tab Ràng buộc nhóm của màn Projects (F12 R2c; T-12-28). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| rule (column) / source | Quy định / Nguồn | 規定 / 定義元 | cột của bảng ràng buộc |
+| team version / local version / both | Bản nhóm / Bản trên máy / Cả hai | チーム版 / このマシンの版 / 両方 | nguồn của một mục, như bảng guard |
+| memory proposals | Đề xuất memory | メモリーの提案 | `restrict.memory_proposals` |
+
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
