@@ -1,6 +1,6 @@
 // T-04-12: budget session (02 §14.2, INV-09) — kiểm trước lượt và sau `usage`, `budget_exceeded`, `session.resume` tăng budget.
 import type { AgentEvent, AgentRunInput, SessionDetail } from '@aidev/contracts';
-import { ApiFailure } from '@aidev/contracts';
+import { ApiFailure, DEFAULT_DECISION_BUDGET as decisions } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { exhausted, overCap, overrun, raiseBudget } from '../src/budget/index.ts';
 import { chatState, latestStepRun } from '../src/runner/index.ts';
@@ -115,7 +115,7 @@ describe('kernel/budget — chat chạm trần (T-04-12)', () => {
     expect(ch.row(s.id)).toMatchObject({ state: 'waiting', waitingFor: 'input' });
     expect(ch.fake.inputs).toHaveLength(1);
     expect(events('budget_changed')).toEqual([
-      expect.objectContaining({ actor: 'user', payload: { from: { tokens: 1000, turns: 40, minutes: null }, to: { tokens: 5000, turns: 40, minutes: null }, reason: 'ask' } }),
+      expect.objectContaining({ actor: 'user', payload: { from: { tokens: 1000, turns: 40, minutes: null, decisions }, to: { tokens: 5000, turns: 40, minutes: null, decisions }, reason: 'ask' } }),
     ]);
     expect(chatState(latestStepRun(ch.db, s.id, 'chat'))).toMatchObject({ turns: 1, pendingInput: null });
     await ch.submit(s.id, 'tiếp');
