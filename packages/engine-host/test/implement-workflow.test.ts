@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   AgentStepWithSchema, ApprovalWithSchema, CheckWithSchema, GitCommitWithSchema, GitPrWithSchema, PolicyWithSchema,
-  validateWorkflow, type AuditKeyring, type Workflow,
+  validateWorkflow, type AuditKeyring, type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
-import { createProviderRegistry } from '@aidev/kernel';
+import { PROMPT_FILE_MAX_BYTES, createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { loadCatalog, workflowBudget } from '@aidev/service-workflow-catalog';
 import { defaultSettings } from '@aidev/service-settings';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HIDDEN_BUILTIN_WORKFLOWS, builtInWorkflowsDir, echoScript, type Engine, startEngine, yamlWorkflowSource } from '../src/index.ts';
+import { HIDDEN_BUILTIN_WORKFLOWS, builtInPromptFile, builtInWorkflowsDir, echoScript, type Engine, startEngine, yamlWorkflowSource } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const DIR = builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) as string;
@@ -113,7 +113,7 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     expect(b.minutes).toBe(60);
   });
 
-  it('Xem trước (workflow.preview qua engine): 7 bước, when của approve-plan, on_fail của test → code', async () => {
+  it('Xem trước (workflow.preview qua engine): 7 bước + policy tự chèn trước pr (T-02-07), when của approve-plan, on_fail của test → code', async () => {
     const providers = createProviderRegistry();
     providers.register(createFakeProvider({ script: echoScript }));
     const errors: unknown[] = [];
@@ -123,11 +123,14 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' } });
     const res = (await engine.dispatch({ apiVersion: 1, id: 'p', kind: 'query', name: 'workflow.preview', input: { id: 'implement' } } as never)) as {
       ok: boolean;
-      output: { steps: { id: string; uses: string; when: string | null; onFail: unknown }[]; budget: { tokens: number; minutes?: number } };
+      output: { steps: { id: string; uses: string; when: string | null; onFail: unknown; skipped: boolean; auto: boolean }[]; budget: { tokens: number; minutes?: number } };
     };
     expect(res.ok).toBe(true);
     const steps = res.output.steps;
-    expect(steps.map((s) => s.id)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'pr']);
+    expect(steps.map((s) => s.id)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr']);
+    // approvePlan mặc định false → approve-plan bị gạch; chỉ bước policy lõi chèn có auto.
+    expect(steps.filter((s) => s.skipped).map((s) => s.id)).toEqual(['approve-plan']);
+    expect(steps.filter((s) => s.auto).map((s) => [s.id, s.uses])).toEqual([['policy', 'policy']]);
     expect(steps.find((s) => s.id === 'approve-plan')?.when).toBe('params.approvePlan');
     expect(steps.find((s) => s.id === 'test')?.onFail).toEqual({ goto: 'code', maxAttempts: 3, feedback: 'findings' });
     expect(steps.find((s) => s.id === 'pr')?.onFail).toBe('stop');
@@ -135,18 +138,51 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     expect(errors).toEqual([]);
   });
 
-  it('implement tạm ẩn (engine-host chưa nối promptFile): không có trong workflow.list, session.create → not_found', async () => {
-    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual(['implement.yaml']);
-    expect(yamlWorkflowSource(DIR, () => {}).builtIns().map((f) => f.file)).not.toContain('implement.yaml');
+  it('T-06-36: implement hiện lại (engine nối prompt_file built-in): có trong workflow.list với cấu hình mặc định', async () => {
+    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual([]);
+    expect(yamlWorkflowSource(DIR, () => {}).builtIns().map((f) => f.file)).toContain('implement.yaml');
     const errors: unknown[] = [];
     const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', onError: (e) => errors.push(e) });
     engines.push(engine);
     const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { output: { items: { id: string }[] } };
-    const ids = list.output.items.map((i) => i.id);
-    expect(ids).toContain('chat');
-    expect(ids).not.toContain('implement');
-    const created = await engine.dispatch({ apiVersion: 1, id: 'c', kind: 'command', name: 'session.create', input: { workflowId: 'implement', request: 'x' } } as never);
-    expect(created).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    expect(list.output.items.map((i) => i.id)).toEqual(expect.arrayContaining(['chat', 'implement']));
     expect(errors).toEqual([]);
+  });
+});
+
+describe('builtInPromptFile — nguồn prompt_file của workflow built-in (T-06-36, F05 R6)', () => {
+  const scope = (source: WorkflowSource) => ({ projectId: null, entry: { workflow: {} as Workflow, source } });
+
+  it('đọc file trong thư mục workflow; workflow user / project → null (chưa có nguồn đã tin cậy)', async () => {
+    const read = builtInPromptFile(DIR);
+    expect(await read(scope('built-in'), 'prompts/plan.md')).toBe(fs.readFileSync(path.join(DIR, 'prompts', 'plan.md'), 'utf8'));
+    expect(await read(scope('built-in'), 'prompts\\implement.md')).toContain('{{session.request}}');
+    expect(await read(scope('project'), 'prompts/plan.md')).toBeNull();
+    expect(await read(scope('user'), 'prompts/plan.md')).toBeNull();
+  });
+
+  it('từ chối: .., tuyệt đối, \\\\?\\, tên thiết bị Windows (kể cả có đuôi), ADS, thư mục, file không có; junction trỏ ra ngoài', async () => {
+    const dir = tempHome('aidev prompts ');
+    const outside = tempHome('aidev ngoài ');
+    fs.writeFileSync(path.join(outside, 'secret.md'), 'BÍ MẬT');
+    fs.mkdirSync(path.join(dir, 'p'));
+    fs.writeFileSync(path.join(dir, 'p', 'ok.md'), 'được');
+    fs.symlinkSync(outside, path.join(dir, 'lien-ket'), 'junction');
+    const read = builtInPromptFile(dir);
+    const s = scope('built-in');
+    expect(await read(s, 'p/ok.md')).toBe('được');
+    for (const bad of [
+      '../x.md', 'p/../../x.md', path.join(outside, 'secret.md'), '\\\\?\\C:\\x.md', '\\\\.\\nul', 'nul', 'p/NUL.md', 'con.txt', 'com1',
+      'lpt9.md', 'p/ok.md:stream', 'p', 'p/khong-co.md', 'lien-ket/secret.md', 'p/./ok.md', '',
+    ]) {
+      expect(await read(s, bad), bad).toBeNull();
+    }
+  });
+
+  it('đọc tối đa PROMPT_FILE_MAX_BYTES + 1 byte (kernel thấy vượt trần → too_large)', async () => {
+    const dir = tempHome('aidev prompts lớn ');
+    fs.writeFileSync(path.join(dir, 'big.md'), 'a'.repeat(PROMPT_FILE_MAX_BYTES * 3));
+    const text = await builtInPromptFile(dir)(scope('built-in'), 'big.md');
+    expect(text?.length).toBe(PROMPT_FILE_MAX_BYTES + 1);
   });
 });

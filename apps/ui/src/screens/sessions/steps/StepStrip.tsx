@@ -4,10 +4,11 @@
 // chạy lần thử mới (ví dụ `on_fail.goto`) thì bộ lọc chuyển theo step run mới.
 // Nhãn + xác suất của bước `decide` (R11) thuộc T-03-17. Chat không workspace không có dải bước (R10): `SessionView`
 // chỉ dựng dải này cho session workflow.
-import type { Id, StepView } from '@aidev/contracts';
+import type { Id, QueueReason, SessionDetail, StepView } from '@aidev/contracts';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
+import { queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed } from '../common/useNow.ts';
 import { STEP_STATE_LABEL, STEP_SYMBOL } from './model.ts';
 import { useSessionSteps } from './useSessionSteps.ts';
@@ -21,12 +22,19 @@ export interface StepFilter {
 
 export interface StepStripProps {
   sessionId: Id;
+  /** Bước đang chạy và lý do chờ của session: chờ lượt agent → nhãn "Chờ lượt <provider>" trên bước đó (AC-12-24). */
+  waiting?: Pick<SessionDetail, 'state' | 'currentStepId' | 'queueReason'>;
   /** `null` = không lọc. */
   selected: StepFilter | null;
   onSelect(filter: StepFilter | null): void;
 }
 
-export function StepStrip({ sessionId, selected, onSelect }: StepStripProps) {
+/** Lý do chờ lượt của bước `stepId`; engine chỉ điền cho session `running` khi chờ hàng provider hoặc chờ hết 429 (02 §11). */
+function waitOf(w: StepStripProps['waiting'], stepId: string): QueueReason | null {
+  return w?.state === 'running' && w.currentStepId === stepId ? w.queueReason : null;
+}
+
+export function StepStrip({ sessionId, waiting, selected, onSelect }: StepStripProps) {
   const { t } = useTranslation('f03');
   const q = useSessionSteps(sessionId);
   const latest = selected === null ? undefined : q.data?.find((s) => s.stepId === selected.stepId)?.lastStepRunId;
@@ -44,11 +52,11 @@ export function StepStrip({ sessionId, selected, onSelect }: StepStripProps) {
   }
   if (!q.data || q.data.length === 0) return null;
   return (
-    <nav className="ss" aria-label={t('steps.label')}>
+    <nav className="ss-bar" aria-label={t('steps.label')}>
       <ol className="ss-list">
         {q.data.map((s) => (
           <li key={s.stepId}>
-            <StepButton step={s} pressed={s.stepId === selected?.stepId} onSelect={onSelect} />
+            <StepButton step={s} wait={waitOf(waiting, s.stepId)} pressed={s.stepId === selected?.stepId} onSelect={onSelect} />
           </li>
         ))}
       </ol>
@@ -56,8 +64,9 @@ export function StepStrip({ sessionId, selected, onSelect }: StepStripProps) {
   );
 }
 
-function StepButton({ step: s, pressed, onSelect }: { step: StepView; pressed: boolean; onSelect(f: StepFilter | null): void }) {
+function StepButton({ step: s, wait, pressed, onSelect }: { step: StepView; wait: QueueReason | null; pressed: boolean; onSelect(f: StepFilter | null): void }) {
   const { t } = useTranslation('f03');
+  const time = useClockText();
   const runId = s.lastStepRunId;
   return (
     <button
@@ -76,6 +85,7 @@ function StepButton({ step: s, pressed, onSelect }: { step: StepView; pressed: b
       <span className="ss-name">{s.stepId}</span>
       <span className="ss-uses">{s.uses}</span>
       {s.auto && <span className="ss-tag">{t('steps.auto')}</span>}
+      {wait && <span className="ss-wait">{queueReasonText(t, wait, time)}</span>}
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
       {s.durationMs !== null && <span className="ss-meta">{formatElapsed(s.durationMs)}</span>}
       {s.loop && (

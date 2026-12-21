@@ -7,18 +7,20 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
 import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
-import { AGENT_ROLES, type AgentRole } from '@aidev/contracts';
+import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import {
   type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
-import { resolveAgent } from '@aidev/service-agents';
+import { enabledAppGuards } from './guards.ts';
+import { loadProjectLayer, type ProjectAgentConfig, resolveRole } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
 import { createSettingsStore, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
 import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
+import { withBuiltInPrompts } from './prompt-files.ts';
 
 /** git dùng chung trong engine: một `GitClient` + một `RepoMutex` cho mọi repo (INV-19). */
 export interface EngineGit {
@@ -75,22 +77,34 @@ export interface EngineRuntimeOptions {
   /** `ctx.git` của session có worktree (T-10-09, `sessionGitPort`), engine.ts dựng cùng `worktrees`. */
   sessionGit?: SessionGitPort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
-  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways'> | undefined;
+  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'stepGateways' | 'guardTrust'> | undefined;
+  /** Cấu hình agent của project (T-12-20, `projectAgentConfig`); vắng → resolve theo cài đặt app. */
+  projectAgents?: ProjectAgentConfig | undefined;
   onError: (err: unknown) => void;
 }
 
 export interface EngineRuntime extends KernelRuntime {
+  /**
+   * Guard script của session (T-06-24, 02 §7.3 bước 4): lõi gọi `open` / `ask` / `close` khi T-06-23 nối bước 4 của
+   * chuỗi kiểm tra; `close()` của runtime kill cây mọi guard còn chạy.
+   */
+  guardScripts: GuardScriptHost;
   /** Chạy các việc dọn đã đăng ký qua `onClose` (dừng lượt đang chạy); lỗi từng việc báo `onError`. */
   close(): void;
 }
 
-/** `resolveAgent` của service-agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. */
-function agentResolver(registry: ProviderRegistry, settings: SettingsStore): AgentResolver {
+/**
+ * `resolveRole` của service-agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. Tầng project
+ * (ghi đè chuỗi, vai trò của project, `restrict.providers`; T-12-20) qua `project`; vai trò chưa khai báo → không dùng được.
+ */
+function agentResolver(registry: ProviderRegistry, settings: SettingsStore, project?: ProjectAgentConfig): AgentResolver {
   return {
     async resolve(role, ctx) {
-      if (!(AGENT_ROLES as readonly string[]).includes(role)) return { ok: false, skipped: [] };
+      const s = settings.get();
+      const layer = project && ctx.projectId !== null ? await loadProjectLayer(project, s, ctx.projectId) : undefined;
       const chain = stepChain(ctx.spec);
-      const r = await resolveAgent(role as AgentRole, { registry, settings: settings.get(), ...(chain ? { chain } : {}) });
+      const r = await resolveRole(role, { registry, settings: s, ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
+      if (!r) return { ok: false, skipped: [] };
       const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
       if (!r.agent) return { ok: false, skipped };
       const { provider, model, effort } = r.agent;
@@ -105,6 +119,8 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
   const catalog = createWorkflowCatalog(o.workflows ? { source: o.workflows } : {});
   const git = o.git;
   const closers: (() => void)[] = [];
+  const guardScripts = createGuardScriptHost({ processRunner: createProcessRunner() });
+  closers.push(() => void guardScripts.closeAll());
   return {
     home: o.home,
     executorId: randomUUID(),
@@ -125,20 +141,25 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
         return p ? { id: p.id, name: p.name, path: p.path, readAllow: [], readScope: settings.get().security.readScope } : undefined;
       },
     },
-    agents: agentResolver(o.providers, settings),
+    agents: agentResolver(o.providers, settings, o.projectAgents),
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
     ...(o.sessionConfig?.snapshotSources ? { snapshotSources: o.sessionConfig.snapshotSources } : {}),
+    ...withBuiltInPrompts(o.sessionConfig?.snapshotSources, o.workflows),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
     settings: {
       maxParallel: () => settings.get().limits.maxParallel,
       maxConcurrent: (provider) => providerMaxConcurrent(settings.get(), provider),
       maxPerProject: () => settings.get().limits.maxPerProject,
+      budget: () => settings.get().budget,
       locale: () => settings.get().general.language,
+      guards: () => enabledAppGuards(settings.get().security.guards),
     },
     onClose: (fn) => void closers.push(fn),
+    guardScripts,
+    ...(o.sessionConfig?.guardTrust ? { guardTrust: o.sessionConfig.guardTrust } : {}),
     onError: o.onError,
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),
     ...(o.worktrees ? { worktrees: o.worktrees } : {}),

@@ -139,14 +139,14 @@ export function usageJev(services: KernelServices, from: number, to: number): Je
  */
 const MEMORY_SQL = `SELECT
   (SELECT TOTAL(tokens_est) FROM memory_usage WHERE kind = 'injected' AND COALESCE(mode, '') <> 'shadow'
-    AND created_at >= ?1 AND created_at <= ?2) AS inject,
+    AND created_at >= ? AND created_at <= ?) AS inject,
   (SELECT TOTAL(tokens_est) FROM memory_usage WHERE kind = 'read' AND COALESCE(mode, '') <> 'shadow'
-    AND created_at >= ?1 AND created_at <= ?2) AS read,
+    AND created_at >= ? AND created_at <= ?) AS read,
   (SELECT TOTAL(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) FROM decisions WHERE substr(point, 1, 7) = 'memory.'
-    AND created_at >= ?1 AND created_at <= ?2) AS decision`;
+    AND created_at >= ? AND created_at <= ?) AS decision`;
 
 export function usageMemory(services: KernelServices, from: number, to: number, budgetTokens: number): UsageReport['memory'] {
-  const r = services.db.prepare(MEMORY_SQL).get<{ inject: number; read: number; decision: number }>(from, to);
+  const r = services.db.prepare(MEMORY_SQL).get<{ inject: number; read: number; decision: number }>(from, to, from, to, from, to);
   const injectTokensEst = whole(r?.inject ?? 0);
   const readTokensEst = whole(r?.read ?? 0);
   const consolidateTokens = 0;

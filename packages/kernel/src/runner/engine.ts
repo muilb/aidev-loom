@@ -22,8 +22,10 @@ export interface SessionEngine {
   begin(): void;
 }
 
-/** Event làm đổi dữ liệu hiển thị của session → đẩy lại `SessionDetail`. */
-const REFRESH_ON = new Set(['session_state', 'agent_turn', 'chat_agent_changed', 'budget_changed', 'agent_rate_limited']);
+/** Event làm đổi dữ liệu hiển thị của session → đẩy lại `SessionDetail` (branch từ `workspace_created`, PR từ `step_finished`). */
+const REFRESH_ON = new Set([
+  'session_state', 'agent_turn', 'chat_agent_changed', 'budget_changed', 'agent_rate_limited', 'workspace_created', 'step_finished',
+]);
 
 const engines = new WeakMap<KernelServices, SessionEngine>();
 

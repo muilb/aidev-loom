@@ -2,10 +2,11 @@
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
-  APP_BUDGET_CAP, ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_CHAT_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
-  WorkspacePinSchema, validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type SessionDetail,
+  ApiFailure, CHAT_WORKFLOW_ID, agentSteps, apiError, assertTransition, defaultSessionTitle,
+  WorkspacePinSchema, validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
   type Workflow, type WorkspacePin,
 } from '@aidev/contracts';
+import { budgetInvalid, budgetSettings, overCap } from '../budget/index.ts';
 import { usesWorktree } from '../scheduler/index.ts';
 import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
 import { policyIssues } from '../runner/policy-gate.ts';
@@ -21,25 +22,20 @@ function fail(code: ApiError['code'], message: string, extra: Omit<ApiError, 'co
 }
 
 /**
- * Budget của session (02 §14.2): chat = mặc định chat; workflow khác = budget workflow, thiếu trường thì trần app.
- * `budget` người đặt thay từng trường, không được vượt trần app (F02 R6b) → `validation_failed`.
+ * Budget của session (02 §14.2): người đặt > budget workflow > mặc định (chat: mặc định chat; khác: trần session). Mặc
+ * định và trần theo Settings lúc gọi (F12 R9). Giá trị dùng vượt trần → `validation_failed` (AC-12-07, F02 R6b).
  */
-export function sessionBudget(workflow: Workflow, input: BudgetInput | undefined): Budget {
-  const base: Budget = workflow.id === CHAT_WORKFLOW_ID
-    ? { ...DEFAULT_CHAT_BUDGET }
-    : {
-        tokens: workflow.budget?.tokens ?? APP_BUDGET_CAP.tokens,
-        turns: workflow.budget?.turns ?? APP_BUDGET_CAP.turns,
-        minutes: workflow.budget?.minutes ?? APP_BUDGET_CAP.minutes,
-      };
-  if (!input) return base;
-  const fieldErrors: Record<string, string> = {};
-  for (const k of ['tokens', 'turns', 'minutes'] as const) {
-    const v = input[k];
-    if (v !== undefined && v > APP_BUDGET_CAP[k]) fieldErrors[`budget.${k}`] = 'over_cap';
-  }
-  if (Object.keys(fieldErrors).length) fail('validation_failed', 'Budget vượt trần app (02 §14.2)', { fieldErrors });
-  return { tokens: input.tokens ?? base.tokens, turns: input.turns ?? base.turns, minutes: input.minutes ?? base.minutes };
+export function sessionBudget(workflow: Workflow, input: BudgetInput | undefined, settings: Pick<BudgetSettings, 'chat' | 'session'>): Budget {
+  const cap = settings.session;
+  const base: Budget = workflow.id === CHAT_WORKFLOW_ID ? settings.chat : cap;
+  const budget: Budget = {
+    tokens: input?.tokens ?? workflow.budget?.tokens ?? base.tokens,
+    turns: input?.turns ?? workflow.budget?.turns ?? base.turns,
+    minutes: input?.minutes ?? workflow.budget?.minutes ?? base.minutes,
+  };
+  const over = (['tokens', 'turns', 'minutes'] as const).filter((k) => overCap(budget[k], cap[k]));
+  if (over.length > 0) budgetInvalid(Object.fromEntries(over.map((k) => [`budget.${k}`, 'over_cap'])));
+  return budget;
 }
 
 /** Resolve agent cho mọi vai trò của workflow (02 §7.2); không mục nào dùng được → `validation_failed` + `agentErrors`. */
@@ -75,7 +71,8 @@ export async function createSession(
   // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
   const policyErrors = policyIssues(workflow);
   if (Object.keys(policyErrors).length > 0) fail('validation_failed', 'Workflow vi phạm quy tắc 6 (policy trước git.pr)', { reason: 'workflow_invalid', fieldErrors: policyErrors });
-  if (workflow.workspace === 'worktree' && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
+  // Kể cả worktree mặc định khi có bước ghi file (02 §3.2), như Xem trước và UI (F02 R5).
+  if (usesWorktree(workflow) && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
   let pin: WorkspacePin | null = null;
   if (projectId !== null && rt.projectGate) {
     // Bước ghi file (commit) cần danh tính git (F02 R7): theo `defaults.writes` của step type đã đăng ký.
@@ -96,7 +93,7 @@ export async function createSession(
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
   if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });
-  const budget = sessionBudget(workflow, input.budget);
+  const budget = sessionBudget(workflow, input.budget, budgetSettings(rt.settings));
   const agents = await resolveAgents(rt, workflow, projectId);
 
   const built = await buildSnapshot({

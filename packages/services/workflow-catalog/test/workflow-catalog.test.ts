@@ -3,9 +3,11 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
-  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash,
+  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
 } from '../src/index.ts';
+import type { Workflow } from '@aidev/contracts';
+import { registerRolesHandlers } from '@aidev/service-agents';
 
 // Dữ liệu giả (workflows/chat.yaml là của luồng A, T-04-10).
 const CHAT = {
@@ -50,8 +52,24 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
       ],
       (f) => bad.push(f),
     );
-    expect([...cat.keys()]).toEqual(['chat']);
-    expect(bad).toEqual(['b.yaml', 'c.yaml', 'd.yaml', 'e.yaml', 'f.yaml']);
+    // Vai trò tuỳ chỉnh (`tester`) qua lúc nạp: đã khai báo hay chưa chỉ biết khi có cài đặt (T-12-20, `workflowRoleIssues`).
+    expect([...cat.keys()]).toEqual(['chat', 'custom']);
+    expect(bad).toEqual(['b.yaml', 'c.yaml', 'd.yaml', 'f.yaml']);
+  });
+
+  it('T-12-20 quy tắc 8 (02 §3.8): vai trò tuỳ chỉnh đã khai báo (app / project) qua; chưa khai báo hoặc base không hợp bước → fieldErrors', () => {
+    const wf = (role: string, profile: 'read-only' | 'workspace-write' | 'chat') =>
+      ({ ...FIX, steps: [FIX.steps[0], { id: 'x', uses: 'agent', with: { role, profile, prompt: 'x' } }] }) as unknown as Workflow;
+    const tester = { id: 'tester', base: 'implementer' as const, label: 'Test' };
+    const settings = { ...defaultSettings(['vi-VN']), agents: { ...defaultSettings(['vi-VN']).agents, customRoles: [tester] } };
+    const project = { overrides: {}, restrictProviders: null, roles: [{ id: 'docs', base: 'assistant' as const, label: 'Docs' }] };
+    expect(workflowRoleIssues(wf('tester', 'workspace-write'), { settings })).toEqual({});
+    expect(workflowRoleIssues(wf('docs', 'chat'), { settings, project })).toEqual({});
+    expect(workflowRoleIssues(wf('docs', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_undeclared' });
+    expect(workflowRoleIssues(wf('khong-co', 'read-only'), { settings, project })).toEqual({ 'steps.1.with.role': 'role_undeclared' });
+    expect(workflowRoleIssues(wf('tester', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_assistant' });
+    expect(workflowRoleIssues(wf('docs', 'workspace-write'), { settings, project })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
+    expect(workflowRoleIssues(wf('reviewer', 'workspace-write'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
   });
 
   it('hash = SHA-256 của JSON chuẩn hoá, không phụ thuộc thứ tự khoá', () => {
@@ -134,17 +152,36 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     ]);
   });
 
-  it('implementer resolve trước reviewer (diversity) dù khai báo sau; budget workflow không vượt trần', async () => {
+  it('implementer resolve trước reviewer (diversity) dù khai báo sau; F02 R6b: budget workflow vượt trần giữ nguyên, budgetCap là trần', async () => {
     setup();
     const out = await env.call('workflow.preview', { id: 'fix', params: { ticket: 'A-1' } });
     expect(out.agents.map((a) => [a.role, a.selected?.model])).toEqual([
       ['reviewer', 'claude-sonnet-x'],
       ['implementer', 'claude-opus-x'],
     ]);
-    expect(out.budget).toEqual({ tokens: 2_000_000, turns: 10, minutes: 240 });
+    expect(out.budget).toEqual({ tokens: 9_999_999, turns: 10, minutes: 240 });
+    expect(out.budgetCap).toEqual({ tokens: 2_000_000, turns: 200, minutes: 240 });
   });
 
-  it('step.with.agent thay cả chuỗi; budget phút của workflow bị chặn ở trần', () => {
+  it('T-12-20: vai trò tuỳ chỉnh cấp app ở Xem trước (base implementer resolve trước reviewer); vai trò chưa khai báo → validation_failed workflow_invalid', async () => {
+    const custom = { ...FIX, id: 'custom', steps: [FIX.steps[0], { ...FIX.steps[1], with: { ...FIX.steps[1]?.with, role: 'tester' } }] };
+    const ghost = { ...CHAT, id: 'ghost', steps: [{ ...CHAT.steps[0], with: { ...CHAT.steps[0]?.with, role: 'ghost' } }] };
+    setup([{ file: 'custom.yaml', data: custom }, { file: 'ghost.yaml', data: ghost }]);
+    registerRolesHandlers(env.router);
+    expect(await env.callError('workflow.preview', { id: 'custom', params: { ticket: 'A-1' } })).toMatchObject({
+      code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.1.with.role': 'role_undeclared' },
+    });
+    await env.call('role.save', { id: 'tester', base: 'implementer', label: 'Test' });
+    const out = await env.call('workflow.preview', { id: 'custom', params: { ticket: 'A-1' } });
+    // Chuỗi rỗng → chuỗi của base; reviewer so `diversity` với agent của `tester` (base implementer) nên bỏ model đó.
+    expect(out.agents.map((a) => [a.role, a.base, a.selected?.model, a.skipped.map((s) => s.reason)])).toEqual([
+      ['reviewer', 'reviewer', 'claude-sonnet-x', ['unknown_provider', 'diversity']],
+      ['tester', 'implementer', 'claude-opus-x', []],
+    ]);
+    expect(await env.callError('workflow.preview', { id: 'ghost' })).toMatchObject({ reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.role': 'role_undeclared' } });
+  });
+
+  it('step.with.agent thay cả chuỗi; budget phút của workflow không bị cắt xuống trần', () => {
     expect(stepChain('claude/opus')).toEqual([{ provider: 'claude', model: 'opus' }]);
     expect(stepChain([{ provider: 'claude', model: 'sonnet', effort: 'low' }, 'codex/default'])).toEqual([
       { provider: 'claude', model: 'sonnet', effort: 'low' },
@@ -152,7 +189,7 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     ]);
     expect(stepChain(undefined)).toBeUndefined();
     const w = entry({ ...FIX, budget: { minutes: 999 } });
-    expect(workflowBudget(w, defaultSettings(['vi-VN'])).minutes).toBe(240);
+    expect(workflowBudget(w, defaultSettings(['vi-VN'])).minutes).toBe(999);
   });
 });
 

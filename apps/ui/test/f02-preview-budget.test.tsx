@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-02-10 (phần 2): ô budget trong Xem trước của hộp thoại Session mới (F02 R6b): token, phút, mặc định theo workflow,
 // lỗi tại trường khi vượt trần + nút Bắt đầu vô hiệu, gửi `budget` trong `session.create`.
-import type { SessionDetail, WorkflowPreview } from '@aidev/contracts';
+import type { ApiError, SessionDetail, WorkflowPreview } from '@aidev/contracts';
 import { APP_BUDGET_CAP, DEFAULT_CHAT_BUDGET } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -21,7 +21,7 @@ import { createFakeSettings } from '../src/screens/settings/fake.ts';
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
 
-async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: 'vi' | 'ja' = 'vi') {
+async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: 'vi' | 'ja' = 'vi', openPreview = true) {
   const settings = createFakeSettings();
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW], ...opts });
   const engine = createFakeEngine({ handlers: { ...settings.handlers, ...createFakeProjects().handlers, ...ns.handlers } });
@@ -36,7 +36,7 @@ async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: '
     </EngineProvider>,
   );
   const user = userEvent.setup();
-  await user.click(await screen.findByText(lng === 'vi' ? 'Xem trước' : 'プレビュー'));
+  if (openPreview) await user.click(await screen.findByText(lng === 'vi' ? 'Xem trước' : 'プレビュー'));
   const tokens = await screen.findByRole('textbox', { name: lng === 'vi' ? 'Token' : 'トークン' });
   return { engine, user, tokens, onCreated, creates: () => engine.calls.filter((c) => c.name === 'session.create') };
 }
@@ -128,7 +128,84 @@ describe('budget trong Xem trước (F02 R6b, T-02-10)', () => {
   });
 });
 
+describe('workflow khai budget cao hơn trần đang đặt (F02 R6b, T-12-36)', () => {
+  const cap = { tokens: 1_000_000, turns: 50, minutes: 60 };
+
+  it('AC-12-07 (UI): token / phút của workflow vượt trần → mở hộp thoại là thấy lỗi ở ô, chưa sửa gì đã khoá Bắt đầu; hạ xuống trần → gửi giá trị đã hạ', async () => {
+    const env = await open('chat', { budget: { tokens: 2_000_000, turns: 50, minutes: 240 }, budgetCap: cap }, 'vi', false);
+    const details = env.tokens.closest('details');
+    await waitFor(() => expect(details?.open).toBe(true));
+    expect(env.tokens).toHaveProperty('value', '2000000');
+    expect(env.tokens.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Vượt trần 1.000.000.')).toBeTruthy();
+    expect(screen.getByText('Vượt trần 60.')).toBeTruthy();
+    await typeRequest(env.user);
+    expect(screen.getByText('Budget vượt trần hoặc không hợp lệ (xem phần Xem trước).')).toBeTruthy();
+    await env.user.click(start());
+    expect(env.creates()).toHaveLength(0);
+    await env.user.clear(env.tokens);
+    await env.user.type(env.tokens, '1000000');
+    await env.user.clear(minutes());
+    await env.user.type(minutes(), '60');
+    await waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('false'));
+    expect(details?.open).toBe(true);
+    await env.user.click(start());
+    await waitFor(() => expect(env.creates()[0]?.input).toMatchObject({ budget: { tokens: 1_000_000, minutes: 60 } }));
+  });
+
+  it('AC-12-07 (UI): số lượt của workflow vượt trần (không có ô nhập) → hiện lỗi và khoá Bắt đầu', async () => {
+    const env = await open('chat', { budget: { tokens: 1_000_000, turns: 51, minutes: 60 }, budgetCap: cap }, 'vi', false);
+    expect(await screen.findByText('Vượt trần 50 lượt. Hạ số lượt trong workflow hoặc nâng trần ở Settings › Giới hạn.')).toBeTruthy();
+    await waitFor(() => expect(env.tokens.closest('details')?.open).toBe(true));
+    await typeRequest(env.user);
+    expect(start().getAttribute('aria-disabled')).toBe('true');
+    await env.user.click(start());
+    expect(env.creates()).toHaveLength(0);
+  });
+
+  it('checkBudget: mặc định đúng bằng trần, phút không giới hạn → hợp lệ', () => {
+    expect(checkBudget({}, { budget: { ...cap }, budgetCap: cap }).errors).toEqual({});
+    expect(checkBudget({}, { budget: { ...cap, minutes: null }, budgetCap: cap }).errors).toEqual({});
+    expect(checkBudget({}, { budget: { tokens: 1_000_001, turns: 51, minutes: 61 }, budgetCap: cap }).errors).toEqual({ tokens: 'over', turns: 'over', minutes: 'over' });
+  });
+});
+
+describe('session.create bị từ chối (T-12-25, T-12-36)', () => {
+  const reject = (error: Partial<ApiError>) => () => {
+    throw { error: { code: 'validation_failed', message: 'x', ...error } };
+  };
+
+  it('AC-12-07 (UI): fieldErrors budget.* over_cap → nêu từng trường và trần, đọc lại Xem trước', async () => {
+    const env = await open('chat', { budgetCap: { tokens: 500_000, turns: 200, minutes: 60 } });
+    env.engine.handle('session.create', reject({ reason: 'budget_over_cap', fieldErrors: { 'budget.tokens': 'over_cap', 'budget.turns': 'over_cap', 'budget.minutes': 'over_cap' } }));
+    await typeRequest(env.user);
+    await waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('false'));
+    const previews = () => env.engine.calls.filter((c) => c.name === 'workflow.preview').length;
+    const before = previews();
+    await env.user.click(start());
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Token vượt trần 500.000 đang đặt trong Settings › Giới hạn. Số lượt vượt trần 200 đang đặt trong Settings › Giới hạn. Phút vượt trần 60 đang đặt trong Settings › Giới hạn.',
+    );
+    expect(env.onCreated).not.toHaveBeenCalled();
+    await waitFor(() => expect(previews()).toBeGreaterThan(before));
+  });
+
+  it('lỗi ở trường hộp thoại không có → vẫn hiện mã lỗi, không im lặng', async () => {
+    const env = await open('chat');
+    env.engine.handle('session.create', reject({ fieldErrors: { 'steps.0.prompt_file': 'not_found' } }));
+    await typeRequest(env.user);
+    await waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('false'));
+    await env.user.click(start());
+    expect((await screen.findByRole('alert')).textContent).toBe('Không tạo được session (mã validation_failed).');
+  });
+});
+
 describe('budget tiếng Nhật', () => {
+  it('workflow vượt trần lượt', async () => {
+    await open('chat', { budget: { tokens: 1, turns: 51, minutes: 60 }, budgetCap: { tokens: 1, turns: 50, minutes: 60 } }, 'ja', false);
+    expect(await screen.findByText('上限 50 ターンを超えています。ワークフローのターン数を減らすか、設定 › 制限で上限を引き上げてください。')).toBeTruthy();
+  });
+
   it('nhãn ô phút và lỗi vượt trần', async () => {
     const env = await open('chat', {}, 'ja');
     expect(screen.getByRole('textbox', { name: '分' })).toBeTruthy();

@@ -1,0 +1,54 @@
+# Nightly — test nặng ở mức AC (03 §5.1), không chạy trên từng PR để job `gates` ngắn.
+# - T-10-14 (AC-10-09): 20 vòng × 4 session git song song.
+# - T-13-04: verify 1 000 000 event. T-13-07: xuất 100 000 event + ngưỡng thời gian truy vấn (`AIDEV_PERF=1`).
+# Mỗi file một bước, chạy riêng: phép đo thời gian không tranh CPU với test khác.
+# GitHub chỉ chạy `schedule` theo file trên nhánh mặc định, nên matrix checkout cả `main` và nhánh sóng.
+# Thay đổi file này là PR mức 2 (03 §11.2).
+name: nightly
+
+on:
+  schedule:
+    - cron: '0 18 * * *' # 01:00 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  heavy:
+    name: test nặng (${{ matrix.ref }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Đổi / bỏ nhánh sóng khi sóng kết thúc (03 §11.7).
+        ref: [main, int/p2-2a]
+    env:
+      AIDEV_PERF: '1'
+      AIDEV_T1014_REPEAT: '20'
+      AIDEV_T1304_EVENTS: '1000000'
+      AIDEV_T1307_EVENTS: '100000'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # `--passWithNoTests`: ba file này chưa có trên `main` cho tới PR gom của sóng 2a.
+      - name: T-10-14 git song song (20 vòng)
+        run: pnpm vitest run packages/engine-host/test/git-parallel.test.ts --passWithNoTests
+      - name: T-13-04 verify (1 000 000 event)
+        if: ${{ !cancelled() }}
+        run: pnpm vitest run packages/services/audit/test/verify-perf.test.ts --passWithNoTests
+      - name: T-13-07 xuất và truy vấn
+        if: ${{ !cancelled() }}
+        run: pnpm vitest run packages/services/audit/test/export-perf.test.ts --passWithNoTests

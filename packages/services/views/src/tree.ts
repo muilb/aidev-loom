@@ -4,13 +4,14 @@ import {
   ApiFailure, apiError, CHAT_WORKFLOW_ID, needsUser, TREE_PAGE_ROOTS,
   type ApiOutput, type SessionDetail, type SessionFailReason, type SessionNode, type SessionState, type TreeFilter, type WaitingFor,
 } from '@aidev/contracts';
-import { failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
+import { branchOf, failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
 import { registerAuditViewHandlers } from './audit-list.ts';
 import { registerMemoryUsageViewHandlers } from './memory-usage.ts';
 import { registerStepsViewHandlers } from './steps.ts';
 import { registerUsageReportHandlers } from './usage-report.ts';
 import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
+import { attachPrUrls, attachTreePrUrls, BRANCH_SQL } from './tree-links.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
 interface Row {
@@ -29,11 +30,13 @@ interface Row {
   updatedAt: number;
   workflowId: string | null;
   workflowTitle: string | null;
+  branch: unknown;
 }
 
 const ROWS_SQL = `SELECT s.id, s.seq, s.project_id AS projectId, s.parent_id AS parentId, s.title, s.request, s.state,
   s.state_reason AS stateReason, s.resumable, s.waiting_for AS waitingFor, s.pinned, s.archived, s.updated_at AS updatedAt,
-  json_extract(w.workflow_json, '$.workflow.id') AS workflowId, json_extract(w.workflow_json, '$.workflow.title') AS workflowTitle
+  json_extract(w.workflow_json, '$.workflow.id') AS workflowId, json_extract(w.workflow_json, '$.workflow.title') AS workflowTitle,
+  ${BRANCH_SQL}
 FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot`;
 
 const wfId = (r: Row) => r.workflowId ?? 'unknown';
@@ -86,7 +89,8 @@ function toNode(r: Row, children: Row[], shown: Row[] = children): SessionNode {
     pinned: r.pinned === 1,
     archived: r.archived === 1,
     updatedAt: r.updatedAt,
-    branch: null,
+    branch: branchOf(r.branch),
+    // Điền sau bằng một truy vấn cho cả trang (`attachPrUrls`, T-01-09).
     prUrl: null,
   };
   return shown.length > 0 ? { ...base, children: shown.map((c) => toNode(c, [])) } : base;
@@ -126,10 +130,13 @@ function page(roots: Row[], cursor: string | undefined): { page: Row[]; nextCurs
   return { page: out, nextCursor: rest.length > TREE_PAGE_ROOTS && last ? encodeCursor(last) : null };
 }
 
-export function sessionTree(
-  services: Pick<KernelServices, 'db'>,
-  input: { filter: TreeFilter; query?: string | undefined; projectId?: string | null | undefined; cursor?: string | undefined },
-): ApiOutput<'session.tree'> {
+type TreeInput = { filter: TreeFilter; query?: string | undefined; projectId?: string | null | undefined; cursor?: string | undefined };
+
+export function sessionTree(services: Pick<KernelServices, 'db'>, input: TreeInput): ApiOutput<'session.tree'> {
+  return attachTreePrUrls(services, buildTree(services, input));
+}
+
+function buildTree(services: Pick<KernelServices, 'db'>, input: TreeInput): ApiOutput<'session.tree'> {
   const rows = services.db.prepare(ROWS_SQL).all<Row>();
   const q = input.query?.trim() ? normalizeText(input.query.trim()) : null;
   const children = new Map<string, Row[]>();
@@ -211,7 +218,9 @@ function upsertEvent(services: Pick<KernelServices, 'db'>, sessionId: string): S
   const r = services.db.prepare(`${ROWS_SQL} WHERE s.id = ?`).get<Row>(sessionId);
   if (!r) return null;
   const kids = services.db.prepare(`${ROWS_SQL} WHERE s.parent_id = ? ORDER BY s.seq`).all<Row>(sessionId);
-  return toNode(r, kids);
+  const node = toNode(r, kids);
+  attachPrUrls(services, [node]);
+  return node;
 }
 
 export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDeps = {}): void {

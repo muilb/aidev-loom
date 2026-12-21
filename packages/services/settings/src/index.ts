@@ -2,9 +2,9 @@
 // mỗi nhóm của `AppSettings` một dòng (`general`, `limits`, `budget`, `agents`, `security`, `ui`, `decisions`, `retention`).
 // Giá trị không lưu = mặc định. `budget` sửa được từ Phase 2 (F12 R9): mặc định ≤ trần, kiểm bằng `BudgetSettingsSchema`.
 import {
-  APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET, DEFAULT_DECISIONS_APP_SETTINGS,
-  DEFAULT_RETENTION_SETTINGS, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
-  type AppSettings, type Locale, type SettingsPatch, settingsView,
+  AGENT_ENV_BASE, AGENT_ENV_FORCED, APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET,
+  DEFAULT_DECISION_KEY_ENV, DEFAULT_DECISIONS_APP_SETTINGS, DEFAULT_RETENTION_SETTINGS, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
+  type AppSettings, type DecisionsAppSettings, type Locale, type SettingsPatch, settingsView,
 } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 
@@ -65,9 +65,50 @@ export function providerMaxConcurrent(settings: AppSettings, provider: string): 
   return settings.limits.providers[provider]?.maxConcurrent ?? SCHEDULER_LIMITS.defaultMaxConcurrent;
 }
 
+/**
+ * Nhóm `decisions` đang dùng (F12 R18, F14 R1–R3): vắng = mặc định. engine-host đọc mỗi lần để tạo provider Jev (T-14-11)
+ * và che biến khoá trong gói chẩn đoán. Chỉ có TÊN biến khoá; giá trị khoá không bao giờ ở settings (F14 R2, AC-12-17).
+ */
+export function decisionsSettings(settings: AppSettings): DecisionsAppSettings {
+  return settings.decisions ?? { ...DEFAULT_DECISIONS_APP_SETTINGS };
+}
+
+/**
+ * Tên biến không được làm biến khoá Jev (AC-12-17): biến luôn có trong env process agent (02 §5 `AGENT_ENV_BASE`, biến ép)
+ * — đặt khoá vào đó thì khoá lọt sang agent — và khoá audit (ADR-007), đặt vào đó thì khoá audit bị gửi tới host Jev.
+ */
+const RESERVED_KEY_ENVS = new Set([...AGENT_ENV_BASE, ...Object.keys(AGENT_ENV_FORCED), 'AIDEV_AUDIT_KEY_HEX'].map((k) => k.toUpperCase()));
+export function decisionKeyEnvReserved(name: string): boolean {
+  return RESERVED_KEY_ENVS.has(name.toUpperCase());
+}
+
 export interface SettingsStoreOptions {
   /** Ngôn ngữ ưu tiên của hệ thống (đầu = ưu tiên nhất); vắng = ICU của tiến trình. */
   systemLocales?: readonly string[];
+  /** Env của tiến trình engine (vắng = `process.env`): chỉ để nhận ra khoá Jev bị dán nhầm vào ô tên biến. */
+  env?: Readonly<Record<string, string | undefined>>;
+}
+
+/**
+ * Kiểm tên biến khoá mới (F12 R18, AC-12-17). Dán nhầm giá trị khoá vào ô tên biến (khoá chỉ gồm chữ / số / `_` vẫn qua
+ * regex tên biến) → từ chối, không lưu vào DB; message / details không chứa giá trị.
+ */
+function checkKeyEnv(next: string, before: DecisionsAppSettings, env: Readonly<Record<string, string | undefined>>): void {
+  const invalid = (reason: string) => new ApiFailure(apiError('invalid_input', 'Tên biến khoá Jev không hợp lệ', { reason }));
+  if (decisionKeyEnvReserved(next)) throw invalid('decision_key_env_reserved');
+  const keys = new Set([before.keyEnv, DEFAULT_DECISION_KEY_ENV].map((k) => env[k]).filter((v) => v !== undefined && v !== ''));
+  if (keys.has(next)) throw invalid('decision_key_env_is_value');
+}
+
+const BUDGET_REASONS: readonly string[] = ['budget_over_cap', 'tree_below_session'];
+
+/** Nhóm `budget` sai trần (F12 R9) → `reason` là lỗi đầu, `fieldErrors` nêu từng mục (`budget.session`…); còn lại `settings_invalid`. */
+function invalidSettings(issues: readonly { path: readonly PropertyKey[]; message: string }[]): ApiFailure {
+  const budget = issues.filter((i) => i.path[0] === 'budget' && BUDGET_REASONS.includes(i.message));
+  const first = budget[0];
+  if (!first) return new ApiFailure(apiError('invalid_input', 'Cài đặt không hợp lệ', { reason: 'settings_invalid' }));
+  const fieldErrors = Object.fromEntries(budget.map((i) => [i.path.join('.'), i.message]));
+  return new ApiFailure(apiError('invalid_input', 'Budget không hợp lệ', { reason: first.message, fieldErrors }));
 }
 
 export interface SettingsStore {
@@ -141,8 +182,10 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
         if (p) Object.assign(next, { [g]: g === 'agents' ? patchAgents(before.agents, patch.agents ?? {}) : { ...before[g], ...p } });
       }
       const parsed = AppSettingsSchema.safeParse(next);
-      if (!parsed.success) throw new ApiFailure(apiError('invalid_input', 'Cài đặt không hợp lệ', { reason: 'settings_invalid' }));
+      if (!parsed.success) throw invalidSettings(parsed.error.issues);
       const after = parsed.data;
+      const keyEnv = patch.decisions?.keyEnv;
+      if (keyEnv !== undefined) checkKeyEnv(keyEnv, decisionsSettings(before), opts.env ?? process.env);
       const stmt = db.prepare(UPSERT_SQL);
       for (const g of STORED_SETTINGS_GROUPS) {
         if (patch[g]) stmt.run(g, JSON.stringify(after[g]));

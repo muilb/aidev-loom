@@ -1,9 +1,10 @@
 // Xem trước (F02 R6, R6b): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị
-// nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần), Jev bật / tắt của project, mức cô lập.
+// nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), Jev bật / tắt của project, mức cô lập.
 import type { AgentResolution, WorkflowPreview } from '@aidev/contracts';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
-import { BUDGET_FIELDS, budgetText, type BudgetDraft, type BudgetError, type BudgetField } from './budget.ts';
+import { BUDGET_FIELDS, budgetText, type BudgetCheck, type BudgetDraft, type BudgetField } from './budget.ts';
 
 function AgentLine({ a }: { a: AgentResolution }) {
   const { t } = useTranslation('f02');
@@ -28,7 +29,7 @@ export interface BudgetFormProps {
   id: string;
   preview: WorkflowPreview;
   draft: BudgetDraft;
-  errors: Partial<Record<BudgetField, BudgetError>>;
+  errors: BudgetCheck['errors'];
   onChange(f: BudgetField, v: string): void;
 }
 
@@ -68,6 +69,7 @@ function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
         );
       })}
       <p className="ns-hint">{t('budget.turns', { turns: nf.format(preview.budget.turns) })}</p>
+      {errors.turns !== undefined && <p className="ns-error">{t('budget.turnsOver', { cap: nf.format(preview.budgetCap.turns) })}</p>}
     </div>
   );
 }
@@ -81,8 +83,14 @@ export interface PreviewPanelProps {
 
 export function PreviewPanel({ preview, pending, errorCode, budget }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
+  const details = useRef<HTMLDetailsElement>(null);
+  // Budget sai (cả khi workflow khai vượt trần, chưa sửa ô nào) → mở phần này để thấy lỗi; người dùng vẫn đóng lại được.
+  const budgetInvalid = Object.keys(budget.errors).length > 0;
+  useEffect(() => {
+    if (budgetInvalid && details.current) details.current.open = true;
+  }, [budgetInvalid]);
   return (
-    <details className="ns-preview">
+    <details ref={details} className="ns-preview">
       <summary>{t('preview.summary')}</summary>
       {errorCode !== undefined ? (
         <p className="ns-error">{t('error.load', { code: errorCode })}</p>

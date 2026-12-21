@@ -1,0 +1,88 @@
+// Bộ che secret (02 §5, INV-12): khoá dính liền chữ / số / `_` phía trước hoặc phía sau vẫn bị che; từ thường thì không.
+import { describe, expect, it } from 'vitest';
+import { REDACTED, redactSecrets } from '../src/index.ts';
+
+// Secret giả ghép lúc chạy để cổng secret-scan không bắt nhầm.
+const j = (...p: string[]): string => p.join('');
+const KEYS: Record<string, string> = {
+  'sk-ant': j('sk', '-ant-api03-', 'A1b2C3d4'.repeat(5)),
+  'sk-proj': j('sk', '-proj-', 'Zz9Yy8Xx'.repeat(5)),
+  'sk- chung': j('sk', '-', 'Ab3Cd4Ef5'.repeat(5)),
+  ghp: j('gh', 'p_', 'A1b2C3d4'.repeat(5)),
+  gho: j('gh', 'o_', 'A1b2C3d4'.repeat(5)),
+  ghs: j('gh', 's_', 'A1b2C3d4'.repeat(5)),
+  github_pat: j('github', '_pat_', 'A1b2C3d4_'.repeat(4)),
+  xoxb: j('xo', 'xb-', '1234567890-abcdefghij'),
+  AKIA: j('AK', 'IA', 'ABCDEFGH12345678'),
+  JWT: j('ey', 'JhbGciOiJIUzI1NiJ9', '.', 'eyJzdWIiOiIxMjM0In0', '.', 'sigABCdef123'),
+};
+
+/** Đuôi khoá — phần chắc chắn không được còn trong output. */
+const tail = (k: string): string => k.slice(-10);
+
+const CONTEXTS: Record<string, (k: string) => string> = {
+  'đứng riêng': (k) => `lỗi: ${k} hết hạn`,
+  'dính chữ trước': (k) => `abc${k}`,
+  'dính số trước': (k) => `123${k}`,
+  'dính _ trước': (k) => `MY_${k}`,
+  'dính chữ sau': (k) => `${k}xyz`,
+  'dính chữ hoa sau': (k) => `${k}ZZZ`,
+  'trong JSON': (k) => JSON.stringify({ msg: `bad ${k}`, nested: { v: `x${k}` } }),
+  'trong URL': (k) => `https://example.test/api?key=${k}&other=1 https://example.test/p/${k}/q`,
+  'dính chữ trong URL': (k) => `https://example.test/cb#access${k}`,
+};
+
+describe('redactSecrets — khoá dính chữ (INV-12)', () => {
+  for (const [name, key] of Object.entries(KEYS)) {
+    for (const [ctx, wrap] of Object.entries(CONTEXTS)) {
+      it(`INV-12: ${name} — ${ctx} → bị che, idempotent`, () => {
+        const once = redactSecrets(wrap(key));
+        expect(once).not.toContain(tail(key));
+        expect(once).toContain(REDACTED);
+        expect(redactSecrets(once)).toBe(once);
+      });
+    }
+  }
+
+  it.each([
+    ['GITHUB_ACCESS_TOKEN=abcd1234efgh', 'GITHUB_ACCESS_TOKEN=[REDACTED]'],
+    ['DB_PASSWORD=hunter22', 'DB_PASSWORD=[REDACTED]'],
+    ['CLIENT_SECRET: "abcd1234"', 'CLIENT_SECRET: "[REDACTED]"'],
+    ['userPassword=hunter22', 'userPassword=[REDACTED]'],
+    ['SECRET_KEY=abcd1234', 'SECRET_KEY=[REDACTED]'],
+    ['ANTHROPIC_API_KEY=zzzzzzzzzzzz', 'ANTHROPIC_API_KEY=[REDACTED]'],
+    ['{"npmAuthToken":"abcd1234"}', '{"npmAuthToken":"[REDACTED]"}'],
+    ['x_Bearer abcdefghijkl', 'x_Bearer [REDACTED]'],
+    ['KEY_sk-live-abcdefghij', 'KEY_[REDACTED]'],
+    ['=sk-live-abcdefghij', '=[REDACTED]'],
+    ['Authorization:Bearer abcdefghijkl', 'Authorization:Bearer [REDACTED]'],
+  ])('INV-12: gán / header có tiền tố dính: %s', (input, expected) => {
+    expect(redactSecrets(input)).toBe(expected);
+    expect(redactSecrets(expected)).toBe(expected);
+  });
+
+  it.each([
+    'model claude-x does not exist',
+    'task-runner-implementation failed at disk-usage-monitor',
+    'risk-assessment-report and kiosk-mode-settings',
+    'p2/coord/task-10-13-contracts-cleanup-expected-sha',
+    'desk-0123456789abcd',
+    'ask-question-about-flask-sqlalchemy-integration',
+    'laughs_and highs_lows ghp_short',
+    'maxTokens: 4096, output_tokens=1234, token_count=5000, tokens: 12345',
+    'the secretary said nonbasic understanding is fine',
+    'AKIA alone, ASIAN market, AKIAshort',
+    'eyJ is the base64 of {"',
+    'xoxo-hugs',
+    'github_pat_short',
+  ])('INV-12: không che từ thường: %s', (text) => {
+    expect(redactSecrets(text)).toBe(text);
+  });
+
+  it('INV-12: chuỗi dài không làm bộ che chậm bất thường (không neo đầu nhưng không backtrack bùng nổ)', () => {
+    const blobs = ['A'.repeat(200_000), 'a_'.repeat(100_000), 'sk-'.repeat(60_000), 'eyJ'.repeat(60_000), 'token'.repeat(40_000)];
+    const t0 = Date.now();
+    for (const b of blobs) redactSecrets(b);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});

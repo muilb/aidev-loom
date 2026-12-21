@@ -22,7 +22,8 @@ export function useUpdateSettings() {
     mutationFn: (patch: SettingsPatch) => engine.call('settings.update', patch),
     onSuccess: (next: AppSettings) => {
       qc.setQueryData<SettingsView>(SETTINGS_QUERY_KEY, (prev) => ({ ...settingsView(next), ...(prev ? { agentDefaults: prev.agentDefaults } : {}) }));
-      void qc.invalidateQueries({ queryKey: SETTINGS_QUERY_KEY });
+      // Tiền tố chung: cây session và khung chat đọc `settings.get` với khoá không có input.
+      void qc.invalidateQueries({ queryKey: ['settings.get'] });
     },
   });
 }

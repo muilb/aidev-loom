@@ -4,8 +4,7 @@ import { CHAT_WORKFLOW_ID, TERMINAL_STATES, type SessionDetail } from '@aidev/co
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
-import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText } from '../common/status.ts';
+import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed, useNow } from '../common/useNow.ts';
 import { StopButton } from './StopButton.tsx';
 import { TitleEditor } from './TitleEditor.tsx';
@@ -26,10 +25,9 @@ export function headerActions(s: Pick<SessionDetail, 'state' | 'workflow'>): Hea
 }
 
 export function StateChip({ session }: { session: SessionDetail }) {
-  const { t, i18n } = useTranslation('f03');
+  const { t } = useTranslation('f03');
   const ds = displayState({ ...session, workflowId: session.workflow.id });
-  const lng = isLanguage(i18n.language) ? i18n.language : 'vi';
-  const time = (ts: number) => new Date(ts).toLocaleTimeString(intlLocale(lng), { hour: '2-digit', minute: '2-digit' });
+  const time = useClockText();
   // `queued` hoặc `running` đang chờ lượt agent (engine chỉ điền hai trường hợp này, 02 §11).
   const reason = session.queueReason ? queueReasonText(t, session.queueReason, time) : null;
   return (

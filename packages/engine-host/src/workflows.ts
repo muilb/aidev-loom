@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WorkflowFile, WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { parse } from 'yaml';
+import { builtInPromptFile, type PromptFileSource } from './prompt-files.ts';
 
 export const WORKFLOWS_DIR = 'workflows';
 /** Dấu hiệu gốc repo khi đi ngược thư mục lúc dev. */
@@ -29,20 +30,20 @@ export function builtInWorkflowsDir(o: { isPackaged: boolean; resourcesPath: str
 }
 
 /**
- * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). `implement.yaml` dùng
- * `prompt_file` mà engine-host chưa nối nguồn đọc prompt (`KernelRuntime.promptFile`), nên `session.create` sẽ lỗi
- * "Không đọc được prompt_file". Bật lại: bỏ tên khỏi danh sách này trong cùng PR nối `promptFile`.
+ * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). Rỗng từ T-06-36:
+ * `implement.yaml` hiện lại vì engine nối nguồn `prompt_file` của workflow built-in (`builtInPromptFile`).
  */
-export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = ['implement.yaml'];
+export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = [];
 
 /**
  * Đọc `*.yaml` / `*.yml` theo thứ tự tên, trừ file trong `hidden`. File YAML lỗi → bỏ qua + `onError` (catalog báo
- * file sai schema).
+ * file sai schema). `promptFile`: nguồn `prompt_file` của workflow built-in trong cùng thư mục (T-06-36).
  */
 export function yamlWorkflowSource(
   dir: string, onError: (err: unknown) => void, hidden: readonly string[] = HIDDEN_BUILTIN_WORKFLOWS,
-): WorkflowSourcePort {
+): WorkflowSourcePort & PromptFileSource {
   return {
+    promptFile: builtInPromptFile(dir),
     builtIns() {
       let names: string[];
       try {

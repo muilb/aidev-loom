@@ -1,4 +1,4 @@
-import { ApiFailure, type SessionDetail } from '@aidev/contracts';
+import { ApiFailure, WorkflowSchema, type SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { attachRuntime, newId, registerSessionHandlers } from '../src/session/index.ts';
 import { harness, type Harness } from './helpers/phase1-db.ts';
@@ -79,6 +79,34 @@ describe('kernel/session — session.create (T-04-08)', () => {
     expect(s.budget).toEqual({ tokens: 50_000, turns: 7, minutes: 240 });
     const over = await failure(h.call('session.create', { workflowId: 'chat', request: 'x', budget: { tokens: 2_000_001 } }));
     expect(over).toMatchObject({ code: 'validation_failed', fieldErrors: { 'budget.tokens': 'over_cap' } });
+  });
+
+  it('AC-12-07 (engine): budget workflow vượt trần đang đặt → validation_failed, không tạo gì; trần và mặc định chat đọc lại mỗi lần gọi', async () => {
+    const chat = { tokens: 20_000, turns: 5, minutes: null };
+    let session = { tokens: 40_000, turns: 10, minutes: 30 };
+    setup({ budget: () => ({ chat, session }) });
+    const create = (workflowId: string, budget?: object) =>
+      h.call<{ session: SessionDetail }>('session.create', { workflowId, ...(workflowId === 'chat' ? { request: 'x' } : { params: { ticket: 'AB-12' } }), ...(budget ? { budget } : {}) });
+    expect(await failure(create('ticket'))).toMatchObject({ code: 'validation_failed', reason: 'budget_over_cap', fieldErrors: { 'budget.tokens': 'over_cap' } });
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+    expect((await create('ticket', { tokens: 30_000 })).session.budget).toEqual({ tokens: 30_000, turns: 10, minutes: 30 });
+    expect((await create('chat')).session.budget).toEqual(chat);
+    session = { ...session, tokens: 60_000 };
+    expect((await create('ticket')).session.budget).toEqual({ tokens: 50_000, turns: 10, minutes: 30 });
+  });
+
+  it('AC-02-05: worktree khai rõ hoặc mặc định (bước workspace-write, 02 §3.2) mà không project → project_required; workspace none → tạo được', async () => {
+    const wf = (id: string, workspace?: 'worktree' | 'none') => WorkflowSchema.parse({
+      schema: 'aidev/workflow@1', id, title: id, ...(workspace ? { workspace } : {}),
+      steps: [{ id: 'code', uses: 'agent', with: { role: 'builder', profile: workspace ? 'read-only' : 'workspace-write', prompt: 'x' } }],
+    });
+    setup({ workflows: [wf('khai-ro', 'worktree'), wf('mac-dinh'), wf('khong', 'none')] });
+    for (const workflowId of ['khai-ro', 'mac-dinh']) {
+      expect(await failure(h.call('session.create', { workflowId })), workflowId).toMatchObject({ code: 'validation_failed', reason: 'project_required' });
+    }
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+    await h.call('session.create', { workflowId: 'khong' });
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(1);
   });
 
   it('workflow / project lạ → not_found', async () => {

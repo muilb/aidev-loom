@@ -15,3 +15,4 @@ export * from './recover/index.ts';
 export * from './guard/index.ts';
 export * from './chat/index.ts';
 export * from './human/index.ts';
+export { createDecisionProviderRegistry, type DecisionLedger, decisionLedger, type DecisionProviderRegistry } from './decider/index.ts';

@@ -7,5 +7,6 @@ import { migration002 } from './002_agent_turns_cost.ts';
 import { migration003 } from './003_phase2.ts';
 import { migration004 } from './004_workspace_pin.ts';
 import { migration005 } from './005_resume_note.ts';
+import { migration006 } from './006_decision_errors.ts';
 
-export const MIGRATIONS: readonly Migration[] = [migration001, migration002, migration003, migration004, migration005];
+export const MIGRATIONS: readonly Migration[] = [migration001, migration002, migration003, migration004, migration005, migration006];

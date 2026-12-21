@@ -106,6 +106,9 @@
     "noCap": "Không có trần",
     "invalid": "Nhập số nguyên dương.",
     "over": "Vượt trần {{cap}}.",
-    "turns": "{{turns}} lượt (theo workflow)"
+    "turns": "{{turns}} lượt (theo workflow)",
+    "serverOver": "{{field}} vượt trần {{cap}} đang đặt trong Settings › Giới hạn.",
+    "turnsLabel": "Số lượt",
+    "turnsOver": "Vượt trần {{cap}} lượt. Hạ số lượt trong workflow hoặc nâng trần ở Settings › Giới hạn."
   }
 }

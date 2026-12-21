@@ -13,25 +13,32 @@ import {
   registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
 import { registerAgentsHandlers } from '@aidev/service-agents';
+import { registerRolesHandlers, withProjectRoleCheck } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerMemoryHandlers } from '@aidev/service-memory';
 import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
 import { createReviewPort, registerReviewHandlers } from '@aidev/service-review';
+import { type ExpiryTimers, startApprovalExpiry } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
+import { registerApprovalViewHandlers } from '@aidev/service-views';
 import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import type { PushTimers } from './push.ts';
+import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
+import { projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { checksWiring } from './checks.ts';
 import { cleanupPort } from './cleanup.ts';
+import { addDecisionKeyEnv, decisionsSettingsReader } from './decisions-settings.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
+import { previewPorts } from './preview.ts';
 import { sessionGitPort } from './session-git.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
@@ -76,7 +83,12 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
   const audit: HandlerRegistrar = (r) => {
-    const jobs = registerAuditHandlers(r, onError ? { onError } : {});
+    // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
+    const home = diagnostics?.home?.root;
+    const anchors = home ? { anchors: anchorFileReader(path.join(home, ANCHORS_FILE)) } : {};
+    // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
+    const exportPorts = { home, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
+    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts });
     deps.onClose?.(() => jobs.close());
   };
   // F15 (T-15-02): khung rỗng; cổng MemoryTreeReader / DB nối ở T-15-03 trở đi.
@@ -84,15 +96,39 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       ...(workflows ? { source: workflows } : {}),
+      // Xem trước resolve theo tầng project như `session.create` (T-12-20, AC-02-06).
+      agents: projectAgentConfig(r.services, {
+        config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, onError,
+        appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+      }),
+      // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ; Jev chưa nối (T-14-11) → tắt.
+      ...(git ? {
+        preview: previewPorts({
+          git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db,
+          appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+        }),
+      } : {}),
       ...(onError ? { onInvalid: (file: string, reason: string) => onError(new Error(`engine-host: workflow ${file} bị bỏ qua: ${reason}`)) } : {}),
     });
+  // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
+  const roles: HandlerRegistrar = (r) =>
+    registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
+  // `agents.resolve({projectId})` theo tầng project (T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
+  const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
+  const agents: HandlerRegistrar = (r) =>
+    registerAgentsHandlers(r, projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError }));
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
-    project, settings, registerAgentsHandlers, diag,
+    project, settings, agents, diag,
     tree, catalog, registerReviewHandlers,
+    // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report`
+    // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
+    registerApprovalViewHandlers,
     memory,
+    roles,
+    // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
   ];
 }
@@ -146,6 +182,8 @@ export interface EngineOptions {
   review?: ReviewPort;
   now?: () => number;
   timers?: PushTimers;
+  /** Hẹn giờ hết hạn approval (T-09-04); vắng = `setTimeout` thật. Test truyền đồng hồ giả. */
+  expiryTimers?: ExpiryTimers;
   onError?: (err: unknown) => void;
 }
 
@@ -203,6 +241,8 @@ export function startEngine(opts: EngineOptions): Engine {
     const systemLocales = opts.systemLanguages;
     const ports = { git, ...(workflows ? { workflows } : {}), ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
+    // Biến khoá Jev theo `decisions.keyEnv` (T-12-22) cũng bị che trong gói chẩn đoán (AC-12-17).
+    addDecisionKeyEnv(diagnostics, decisionsSettingsReader(services));
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
     // Cổng tạo session theo project (T-12-18): tin cậy, ràng buộc nhóm, danh tính, `checks.yaml` (F08 R6).
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
@@ -211,15 +251,18 @@ export function startEngine(opts: EngineOptions): Engine {
     const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome }) : undefined;
     const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
-    const projectGate = config ? createProjectGate(services, { config, appVersion, workspace }) : undefined;
+    const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
-    const runtime = createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, ...ports });
+    const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
+    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, ...ports }), services, projectAgents);
     if (opts.review) runtime.review = opts.review;
     else runtime.review = createReviewPort({ services });
+    // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
+    if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, rolesPorts(services, { config, onError }).projectRoles);
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
@@ -229,6 +272,10 @@ export function startEngine(opts: EngineOptions): Engine {
     if (sessions) services.slots = { snapshot: () => sessions.scheduler.slots() };
     const review = runtime.review;
     if (sessions && review) services.approvals = { snapshot: () => ({ type: 'approvals', pending: review.pending() }) };
+    // Hết hạn approval (F09 R6, T-09-04): bật SAU `recover()` (chạy trong vòng register ở trên), quét ngay bản ghi quá hạn
+    // trong lúc engine tắt rồi hẹn giờ theo `expiresAt`; đóng engine thì bỏ hẹn giờ.
+    const expiry = sessions ? startApprovalExpiry(services, { onError, ...(opts.expiryTimers ? { timers: opts.expiryTimers } : {}) }) : undefined;
+    expiry?.sweep();
     bus.subscribe((evs) => forwardSessionEvents(host.router, evs));
     let closed = false;
     return {
@@ -243,6 +290,7 @@ export function startEngine(opts: EngineOptions): Engine {
         if (closed) return;
         closed = true;
         for (const stop of closers.splice(0)) stop();
+        expiry?.close();
         runtime.close();
         host.close();
         events.close();

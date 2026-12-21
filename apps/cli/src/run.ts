@@ -1,10 +1,13 @@
 // `aidev-cli run` (F02 §6, T-04-17 / T-02-04): tạo session qua Engine API như UI — kiểm đầu vào bằng CÙNG
-// `validateSessionInput` (AC-02-08), rồi chờ session dừng (`waiting` / kết thúc) và in câu trả lời của agent.
-// Mã thoát: 0 = xong / chờ người dùng; 1 = session failed / cancelled / lỗi engine; 2 = đầu vào sai.
+// `validateSessionInput` (AC-02-08), rồi theo dõi tới khi session dừng (`waiting` / `paused` / kết thúc) và in câu trả lời.
+// T-06-36: in tiến độ từng bước (stderr) + link PR (stdout); `aidev-cli resume <id>` chạy tiếp session của CLI.
+// Không có lệnh duyệt / tin cậy (Q5-F06-5, INV-10): chờ duyệt → mã thoát riêng + hướng dẫn chạy trong app desktop (app không thấy
+// session của CLI vì `AIDEV_HOME` riêng). `resume` dùng cho session `paused` / `failed` còn chạy tiếp được.
+// Mã thoát: 0 = xong / chờ nhập (chat); 1 = failed / cancelled / paused / lỗi engine; 2 = đầu vào sai; 3 = chờ duyệt.
 import {
-  ApiFailure, TERMINAL_STATES, validateSessionInput, type EngineApi, type SessionDetail, type TranscriptEntry,
+  ApiFailure, TERMINAL_STATES, validateSessionInput, type EngineApi, type SessionDetail, type StepView, type TranscriptEntry,
 } from '@aidev/contracts';
-import { ArgsError, parseRunArgs, type RunArgs } from './args.ts';
+import { ArgsError, parseCliArgs, type ResumeArgs, type RunArgs } from './args.ts';
 
 export interface RunIo {
   out(line: string): void;
@@ -16,6 +19,8 @@ export interface RunIo {
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_INPUT = 2;
+/** Session dừng ở `waiting(approval)`: CLI không duyệt được, việc cần duyệt chạy trong app desktop (Q5-F06-5). */
+export const EXIT_WAITING_APPROVAL = 3;
 const POLL_MS = 200;
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -28,6 +33,8 @@ function printError(io: RunIo, err: unknown): number {
   }
   if (err instanceof ApiFailure) {
     const { code, message, fieldErrors } = err.error;
+    // Tin cậy lệnh của project không làm được ở CLI (Q5-F06-5, INV-21): chỉ hướng dẫn.
+    if (code === 'trust_required') io.err('project cần tin cậy lệnh của .aidev/ trước: CLI không có lệnh tin cậy (INV-10), hãy thêm project và chạy workflow này trong app aidev');
     io.err(JSON.stringify({ error: code, message, ...(fieldErrors ? { fieldErrors } : {}) }));
     return code === 'invalid_input' || code === 'validation_failed' ? EXIT_INPUT : EXIT_FAILED;
   }
@@ -35,19 +42,45 @@ function printError(io: RunIo, err: unknown): number {
   return EXIT_FAILED;
 }
 
+/** Project của `--project`: đăng ký lần đầu; đã có trong `AIDEV_HOME` của CLI (`conflict: duplicate`) → dùng lại. */
 async function projectId(api: EngineApi, args: RunArgs): Promise<string | undefined> {
   if (args.project === undefined) return undefined;
-  const { project } = await api.call('project.register', { path: args.project });
-  return project.id;
+  try {
+    const { project } = await api.call('project.register', { path: args.project });
+    return project.id;
+  } catch (err) {
+    const e = err instanceof ApiFailure ? err.error : null;
+    const id = e?.code === 'conflict' && e.reason === 'duplicate' ? e.details?.['projectId'] : undefined;
+    if (typeof id === 'string') return id;
+    throw err;
+  }
 }
 
-async function waitSettled(api: EngineApi, id: string, args: RunArgs, io: RunIo): Promise<SessionDetail> {
+/** Dòng tiến độ của một bước khi trạng thái / số lần chạy đổi so với lần xem trước. */
+function progress(prev: Map<string, string>, steps: readonly StepView[], io: RunIo): void {
+  for (const s of steps) {
+    const key = `${s.state}#${s.attempts}`;
+    if (prev.get(s.stepId) === key) continue;
+    prev.set(s.stepId, key);
+    if (s.state === 'not_started') continue;
+    const loop = s.loop ? ` ↺ ${s.loop.count}/${s.loop.max}` : '';
+    io.err(`bước ${s.stepId} (${s.uses}${s.auto ? ', tự chèn' : ''}): ${s.state}, lần ${s.attempts}${loop}`);
+  }
+}
+
+const stopped = (s: SessionDetail) => s.state === 'waiting' || s.state === 'paused' || TERMINAL_STATES.includes(s.state);
+
+/** Theo dõi tới khi session dừng; in tiến độ bước. */
+async function follow(api: EngineApi, id: string, timeoutMs: number, io: RunIo): Promise<SessionDetail> {
   const sleep = io.sleep ?? realSleep;
   const now = io.now ?? Date.now;
-  const end = now() + args.timeoutMs;
+  const end = now() + timeoutMs;
+  const seen = new Map<string, string>();
   for (;;) {
     const s = await api.call('session.get', { sessionId: id });
-    if (s.state === 'waiting' || TERMINAL_STATES.includes(s.state)) return s;
+    const { items } = await api.call('session.steps', { sessionId: id });
+    progress(seen, items, io);
+    if (stopped(s)) return s;
     if (now() >= end) throw new Error(`hết hạn chờ session ${id} (${s.state})`);
     await sleep(POLL_MS);
   }
@@ -60,25 +93,58 @@ function answers(entries: readonly TranscriptEntry[]): string[] {
   return out;
 }
 
+/** In kết quả cuối: câu trả lời, link PR, hướng dẫn khi chờ duyệt, dòng JSON trạng thái; trả mã thoát. */
+async function report(api: EngineApi, done: SessionDetail, io: RunIo): Promise<number> {
+  const page = await api.call('session.transcript', { sessionId: done.id, limit: 200 });
+  for (const text of answers(page.items)) io.out(text);
+  const steps = (await api.call('session.steps', { sessionId: done.id })).items;
+  const pr = steps.some((s) => s.uses === 'git.pr' && s.state === 'passed') ? (done.git?.prUrl ?? null) : null;
+  if (pr) io.out(`PR: ${pr}`);
+  const approval = done.state === 'waiting' && done.waitingFor === 'approval';
+  if (approval) {
+    io.err(`session ${done.id} chờ duyệt ở bước ${done.currentStepId ?? '?'}: CLI không có lệnh duyệt (INV-10) và app không mở được session của CLI. Workflow cần duyệt thì tạo và chạy trong app aidev.`);
+  } else if (done.state === 'paused' || (done.state === 'failed' && done.resumable)) {
+    io.err(`session ${done.id} dừng (${done.state}); chạy tiếp: aidev-cli resume ${done.id}`);
+  }
+  io.err(JSON.stringify({
+    session: done.id, state: done.state, stateReason: done.stateReason ?? null, waitingFor: done.waitingFor ?? null,
+    currentStepId: done.currentStepId, prUrl: pr,
+  }));
+  if (approval) return EXIT_WAITING_APPROVAL;
+  return done.state === 'failed' || done.state === 'cancelled' || done.state === 'paused' ? EXIT_FAILED : EXIT_OK;
+}
+
+async function runCommand(api: EngineApi, args: RunArgs, io: RunIo): Promise<number> {
+  const pid = await projectId(api, args);
+  const { workflow } = await api.call('workflow.get', { id: args.workflowId, ...(pid ? { projectId: pid } : {}) });
+  const checked = validateSessionInput(workflow, { request: args.request ?? null, params: args.params });
+  if (!checked.ok) {
+    io.err(JSON.stringify({ error: checked.code, fieldErrors: checked.fieldErrors }));
+    return EXIT_INPUT;
+  }
+  const { session } = await api.call('session.create', {
+    workflowId: args.workflowId, ...(pid ? { projectId: pid } : {}),
+    ...(checked.value.request !== null ? { request: checked.value.request } : {}), params: checked.value.params,
+  });
+  io.err(`session ${session.id}: ${args.workflowId}`);
+  return report(api, await follow(api, session.id, args.timeoutMs, io), io);
+}
+
+/**
+ * `resume <id>`: session của CLI (cùng `AIDEV_HOME`). Còn chờ duyệt → in lại hướng dẫn, mã 3 (không có đường duyệt ở
+ * đây). `paused` / `failed` chạy tiếp được → `session.resume`. Đang chạy / xếp hàng (recover khi khởi động) → theo dõi.
+ */
+async function resumeCommand(api: EngineApi, args: ResumeArgs, io: RunIo): Promise<number> {
+  const s = await api.call('session.get', { sessionId: args.sessionId });
+  if (s.state === 'paused' || (s.state === 'failed' && s.resumable)) await api.call('session.resume', { sessionId: s.id });
+  else if (stopped(s)) return report(api, s, io);
+  return report(api, await follow(api, s.id, args.timeoutMs, io), io);
+}
+
 export async function runCli(argv: readonly string[], api: EngineApi, io: RunIo): Promise<number> {
   try {
-    const args = parseRunArgs(argv);
-    const pid = await projectId(api, args);
-    const { workflow } = await api.call('workflow.get', { id: args.workflowId, ...(pid ? { projectId: pid } : {}) });
-    const checked = validateSessionInput(workflow, { request: args.request ?? null, params: args.params });
-    if (!checked.ok) {
-      io.err(JSON.stringify({ error: checked.code, fieldErrors: checked.fieldErrors }));
-      return EXIT_INPUT;
-    }
-    const { session } = await api.call('session.create', {
-      workflowId: args.workflowId, ...(pid ? { projectId: pid } : {}),
-      ...(checked.value.request !== null ? { request: checked.value.request } : {}), params: checked.value.params,
-    });
-    const done = await waitSettled(api, session.id, args, io);
-    const page = await api.call('session.transcript', { sessionId: session.id, limit: 200 });
-    for (const text of answers(page.items)) io.out(text);
-    io.err(JSON.stringify({ session: done.id, state: done.state, stateReason: done.stateReason ?? null, waitingFor: done.waitingFor ?? null }));
-    return done.state === 'failed' || done.state === 'cancelled' ? EXIT_FAILED : EXIT_OK;
+    const args = parseCliArgs(argv);
+    return args.command === 'resume' ? await resumeCommand(api, args, io) : await runCommand(api, args, io);
   } catch (err) {
     return printError(io, err);
   }
