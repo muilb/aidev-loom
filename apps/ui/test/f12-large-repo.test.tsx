@@ -12,6 +12,16 @@ afterEach(cleanup);
 
 const ENDED = Date.UTC(2026, 9, 1, 9);
 const SHA = { a: 'a'.repeat(40), b: 'b'.repeat(40), c: 'c'.repeat(40) };
+const SID = '01JF0000000000000000000009';
+const payload = (durationMs: number) => ({
+  path: 'D:\\aidev\\worktrees\\s9',
+  branch: 'aidev/dev/9-s9',
+  baseSha: SHA.a,
+  baseBranch: 'main',
+  baseRef: 'origin/main',
+  durationMs,
+});
+const lastCreated = () => screen.getByText('Worktree tạo gần nhất').nextElementSibling?.textContent;
 
 async function setup(seed: FakeCleanupSeed = {}) {
   const store = createFakeProjects();
@@ -46,11 +56,58 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     expect(updates.at(-1)).toEqual({ projectId: FAKE_PROJECT_IDS.webShop, settings: { sparse: null } });
   });
 
-  it('F12 R3d: dung lượng / thời gian tạo worktree chưa có API → hiện "chưa có"', async () => {
-    await setup();
-    for (const label of ['Dung lượng worktree của project', 'Dung lượng cache dùng chung', 'Worktree tạo gần nhất']) {
+  it('F12 R3d: dung lượng worktree / cache chưa có API → "chưa có"; chưa có event workspace_created → "chưa ghi nhận"', async () => {
+    const env = await setup();
+    for (const label of ['Dung lượng worktree của project', 'Dung lượng cache dùng chung']) {
       expect(screen.getByText(label).nextElementSibling?.textContent).toBe('chưa có');
     }
+    await waitFor(() => expect(screen.getByText('Worktree tạo gần nhất').nextElementSibling?.textContent).toBe('chưa ghi nhận lần tạo nào'));
+    expect(env.engine.calls.filter((c) => c.name === 'audit.list').map((c) => c.input)).toEqual([
+      { filter: { projectId: FAKE_PROJECT_IDS.webShop, types: ['workspace_created'] }, limit: 1 },
+    ]);
+  });
+
+  it('F12 R3d: worktree tạo gần nhất = event workspace_created mới nhất của project: lúc tạo + thời gian tạo (durationMs)', async () => {
+    const ts = Date.UTC(2026, 11, 20, 3, 15);
+    await setup({ workspaceCreated: { projectId: FAKE_PROJECT_IDS.webShop, sessionId: SID, ts, payload: payload(3200) } });
+    const at = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(ts);
+    await waitFor(() => expect(lastCreated()).toBe(`${at} (tạo mất 3,2 giây)`));
+  });
+
+  it('F12 R3d: tạo dưới 1 giây hiện mili giây', async () => {
+    await setup({ workspaceCreated: { projectId: FAKE_PROJECT_IDS.webShop, sessionId: SID, ts: ENDED, payload: payload(450) } });
+    await waitFor(() => expect(lastCreated()).toMatch(/\(tạo mất 450 mili giây\)$/));
+  });
+
+  it('F12 R3d: event của project khác không tính → "chưa ghi nhận"', async () => {
+    await setup({ workspaceCreated: { projectId: '01JF00000000000000000000ZZ', sessionId: SID, ts: ENDED, payload: payload(3200) } });
+    await waitFor(() => expect(lastCreated()).toBe('chưa ghi nhận lần tạo nào'));
+  });
+
+  it('F12 R3d: payload thiếu durationMs → chỉ hiện lúc tạo, không bịa thời gian tạo', async () => {
+    const bad = { ...payload(1), durationMs: undefined };
+    await setup({ workspaceCreated: { projectId: FAKE_PROJECT_IDS.webShop, sessionId: SID, ts: ENDED, payload: bad } });
+    const at = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(ENDED);
+    await waitFor(() => expect(lastCreated()).toBe(at));
+  });
+
+  it('F12 R3d: audit.list lỗi → báo mã lỗi; engine chưa hỗ trợ (unsupported) → "chưa có"', async () => {
+    await setup({ auditFail: 'internal' });
+    await waitFor(() => expect(lastCreated()).toBe('không đọc được (mã internal)'));
+    cleanup();
+    await setup({ auditFail: 'unsupported' });
+    await waitFor(() => expect(lastCreated()).toBe('chưa có'));
+  });
+
+  it('F12 R3d (JA): worktree tạo gần nhất hiện bằng tiếng Nhật', async () => {
+    const ts = Date.UTC(2026, 11, 20, 3, 15);
+    const store = createFakeProjects();
+    const fake = createFakeCleanup({ workspaceCreated: { projectId: FAKE_PROJECT_IDS.webShop, sessionId: SID, ts, payload: payload(3200) } });
+    const settings = seededSettings({ lastScreen: 'projects', projects: { projectId: FAKE_PROJECT_IDS.webShop, tab: 'large-repo' } }, 'ja');
+    await renderInShell({ ...store.handlers, ...settings.handlers, ...fake.handlers }, 'ja');
+    const at = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'medium', timeStyle: 'short' }).format(ts);
+    const dt = await screen.findByText('最後にワークツリーを作成した日時');
+    await waitFor(() => expect(dt.nextElementSibling?.textContent).toBe(`${at}（作成に 3.2 秒）`));
   });
 
   it('F10 R9: "Dọn worktree" liệt kê (dryRun) → hộp xác nhận nói rõ file bị ignore cũng bị xoá → Gỡ (dryRun false)', async () => {
