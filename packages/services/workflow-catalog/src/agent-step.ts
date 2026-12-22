@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentResolution, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, type Workflow,
+  type AgentResolution, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, type Workflow, type WorkflowStep,
 } from '@aidev/contracts';
 import type { ProviderRegistry } from '@aidev/kernel';
 
@@ -77,6 +77,22 @@ export function sanitizedNotice(plugin: Pick<WorkflowPlugin, 'changes'>): Previe
 /** `when` so với nhãn bước `decide` không khai (F14 R17); log đã ghi lúc nạp, đây là bản cho màn Xem trước. */
 export function labelNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
   return decideLabelWarnings(w.steps).map((x) => ({ code: 'unknown_decide_label', stepId: x.stepId, decideStepId: x.decideStepId, label: x.label.slice(0, 200) }));
+}
+
+/**
+ * `approval` này chắc đã được duyệt mỗi khi `pr` chạy: luôn chạy, hoặc cùng `when` với `pr` (`when` của `approval` chỉ theo
+ * `params`, cố định cả session), hoặc `pr` tự đòi nó `passed`. `on_fail: continue` thì bước trượt vẫn đi tiếp nên không chắc.
+ */
+function surelyApproved(approval: WorkflowStep, pr: WorkflowStep): boolean {
+  const same = (a: string | undefined, b: string | undefined) => JSON.stringify(parseWhen(a ?? '')) === JSON.stringify(parseWhen(b ?? ''));
+  if (same(pr.when, `steps.${approval.id}.status == passed`)) return true;
+  return approval.on_fail !== 'continue' && (approval.when === undefined || same(approval.when, pr.when));
+}
+
+/** Lưu ý biết được ngay từ file: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d, chỉ báo, không chặn). */
+export function staticNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
+  const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyApproved(a, s)));
+  return [...labelNotices(w), ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id }))];
 }
 
 /** Một dòng log cho người viết workflow (engine không có i18n). */

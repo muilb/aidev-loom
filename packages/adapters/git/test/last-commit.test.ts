@@ -27,4 +27,15 @@ describe('adapters/git — commit gần nhất đổi file (F12 R2b, T-12-15)', 
     expect(await lastCommitOf(git, root, third.slice(0, 12), '.aidev/checks.yaml')).toBeNull();
     expect(await lastCommitOf(git, root, third.toUpperCase(), '.aidev/checks.yaml')).toBeNull();
   }, 60_000);
+
+  it('T-05-11 F12 R2d: tên file có ký tự mẫu là đúng file đó, không lấy tác giả của file khác khớp mẫu', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo mẫu');
+    const first = await initRepo(git, root, { 'w/[ab].md': 'mẫu', 'w/a.md': 'a' });
+    write(root, { 'w/a.md': 'a2' });
+    await git.run(root, ['commit', '-q', '-am', 'đổi a']);
+    const second = await git.out(root, ['rev-parse', 'HEAD']);
+    expect((await lastCommitOf(git, root, second, 'w/[ab].md'))?.sha).toBe(first);
+    expect((await lastCommitOf(git, root, second, 'w/a.md'))?.sha).toBe(second);
+  }, 60_000);
 });

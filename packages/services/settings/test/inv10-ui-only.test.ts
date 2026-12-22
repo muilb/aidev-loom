@@ -22,6 +22,11 @@ const ENVELOPES = [
   { apiVersion: 1, id: 'agent-5', kind: 'command', name: 'input.submit', input: { approvalId: 'x', values: { scope: 'smoke' } } },
   { apiVersion: 1, id: 'agent-6', kind: 'command', name: 'finding.dismiss', input: { findingId: 'x', reason: 'agent tự bỏ qua finding' } },
   { apiVersion: 1, id: 'agent-7', kind: 'command', name: 'finding.reopen', input: { findingId: 'x' } },
+  // T-05-11 (F12 R2d): tin cậy workflow của project (nội dung đúng thật ở engine-host/test/workflow-trust.test.ts).
+  {
+    apiVersion: 1, id: 'agent-8', kind: 'command', name: 'workflow.trust',
+    input: { projectId: PROJECT_ID, id: 'fix', configSha: 'a'.repeat(40), files: [{ kind: 'workflow', path: '.aidev/workflows/fix.yaml', sha256: 'b'.repeat(64) }] },
+  },
 ];
 
 function hostileTurn(): AgentEvent[] {

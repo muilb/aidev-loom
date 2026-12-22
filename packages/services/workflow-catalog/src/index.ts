@@ -13,7 +13,7 @@ import {
   roleDefinition,
 } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
-import { checkPreviewPlugin, labelNotices, maxTurnsNotices, noticeText, onceWarner, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
+import { checkPreviewPlugin, maxTurnsNotices, noticeText, onceWarner, staticNotices, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, profileMismatch } from './catalog.ts';
 import { createLayeredCatalog, type ProjectWorkflowSource } from './project-source.ts';
 
@@ -26,6 +26,7 @@ export {
   createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type ProjectWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from './step-config.ts';
+export { type PromptBlob, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps {
   /** Nguồn `project` (F05 R1, T-05-02); vắng = chưa nối git → chỉ có built-in. */
@@ -248,7 +249,7 @@ async function preview(
     decisions: jev ? effectiveDecisionsMode(jev, info.teamRestrictions?.decisions === 'deny') : 'off',
     base: workspace ? info.base : null,
     warnings: workspace ? [...new Set(info.warnings)] : [],
-    notices: [...logged, ...labelNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
+    notices: [...logged, ...staticNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
     teamRestrictions: info.teamRestrictions,
   };
 }

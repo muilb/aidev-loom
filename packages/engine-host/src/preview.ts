@@ -23,7 +23,7 @@ type Meta = NonNullable<ReturnType<ReturnType<typeof createProjectStore>['getAct
  * chỉ khi lần fetch được gần nhất là của branch này; chưa fetch được / lần fetch gần nhất lỗi → `stale` ("base có thể cũ").
  * `origin/<b>` chưa có ở máy → null (session fetch lúc tạo). Branch local không có → `not_found`.
  */
-async function previewBase(git: GitClient, row: Meta, base: { kind: 'remote' | 'local'; branch: string } | undefined): Promise<PreviewBase | null> {
+export async function previewBase(git: GitClient, row: Meta, base: { kind: 'remote' | 'local'; branch: string } | undefined): Promise<PreviewBase | null> {
   const m = row.meta;
   const branch = base?.branch ?? m.baseBranch;
   if (branch === null) return null;

@@ -10,7 +10,7 @@ import { PROMPT_FILE_MAX_BYTES, type SnapshotSources } from '@aidev/kernel';
 const DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 /** Đoạn đường dẫn bị từ chối: rỗng / `.` / `..`, tên thiết bị Windows (kể cả có đuôi), ký tự `:` (luồng ADS). */
-function badSegment(seg: string): boolean {
+export function badSegment(seg: string): boolean {
   const s = seg.replace(/[. ]+$/, '');
   return seg === '' || seg === '.' || seg === '..' || DEVICE.test(s) || seg.includes(':');
 }

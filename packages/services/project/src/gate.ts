@@ -2,10 +2,10 @@
 // thì trước hết chốt base (fetch, base = commit cấu hình, Q-F10-1), namespace, `git lfs` → `base_unavailable` /
 // `namespace_missing` / `lfs_missing`. Mỗi lần tạo session đọc lại commit
 // cấu hình (F12 R2b), rồi chặn theo thứ tự 02 §13: `trust_required` (cần tin cậy lại; chưa tin cậy + bước `check`,
-// AC-12-02) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02 §3.9b, AC-12-27) → file ràng buộc
+// AC-12-02; workflow của project chưa tin cậy đúng nội dung, F12 R2d) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02 §3.9b, AC-12-27) → file ràng buộc
 // sai schema (`constraints_invalid`) → `identity_missing` (bước ghi file, F02 R7, AC-12-31) → `fieldErrors` của bước `check` (F08 R6).
 // Chỉ chặn project đang tạo session; project khác không bị ảnh hưởng.
-import { ApiFailure, apiError, type Workflow, type WorkspacePin } from '@aidev/contracts';
+import { ApiFailure, apiError, type Workflow, type WorkflowSource, type WorkspacePin } from '@aidev/contracts';
 import type { KernelServices, ProjectGate, ProjectGatePrepared, ProjectGateRequest } from '@aidev/kernel';
 import {
   type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints, workflowChecksErrors,
@@ -16,6 +16,7 @@ import { type ProjectRow, createProjectStore, reviewMeta, teamRefOf, trustOf } f
 import { type ConfigGitPort, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
 import { readTrustReview } from './trust-read.ts';
+import { type WorkflowFilesPort, workflowTrustGate } from './workflow-trust.ts';
 import { type WorkspacePrecheckPort, precheckWorkspace } from './workspace-precheck.ts';
 
 export type { ProjectGatePrepared, ProjectGateRequest } from '@aidev/kernel';
@@ -32,6 +33,17 @@ export interface ProjectGateDeps {
    * đọc ở commit cấu hình của project như trước.
    */
   workspace?: WorkspacePrecheckPort | undefined;
+  /** Đọc file workflow của project để so với tập đã tin cậy (F12 R2d); vắng → workflow của project bị chặn. */
+  workflows?: WorkflowFilesPort | undefined;
+}
+
+/**
+ * Nguồn của `workflow` và commit đã tra nó (F12 R2d). Lõi chưa truyền vì chỉ chạy built-in; T-05-12 truyền từ `WorkflowEntry`
+ * cùng lúc với việc tra workflow của project. `configAt` chỉ dùng khi không có base đã chốt.
+ */
+export interface WorkflowOrigin {
+  source?: WorkflowSource;
+  configAt?: string;
 }
 
 export interface ProjectGateFull extends ProjectGate {
@@ -39,7 +51,8 @@ export interface ProjectGateFull extends ProjectGate {
    * Như `check`, kèm tiền kiểm workspace và base đã chốt để lõi lưu cho lúc tạo worktree (F10 R1, Q-F10-1). Lõi chỉ gọi
    * cho workflow có worktree; `check` (workflow không worktree, vd. chat) không fetch, không chốt base.
    */
-  prepare(req: ProjectGateRequest): Promise<ProjectGatePrepared>;
+  prepare(req: ProjectGateRequest & WorkflowOrigin): Promise<ProjectGatePrepared>;
+  check(req: Parameters<ProjectGate['check']>[0] & WorkflowOrigin): Promise<ApiFailure | null>;
 }
 
 const failure = (code: 'trust_required' | 'validation_failed' | 'not_found', message: string, details: Record<string, unknown>) =>
@@ -90,7 +103,7 @@ async function trustAt(config: ConfigGitPort, row: ProjectRow, at: string): Prom
 
 export function createProjectGate(services: Pick<KernelServices, 'db' | 'events' | 'now'>, deps: ProjectGateDeps = {}): ProjectGateFull {
   const store = createProjectStore(services.db);
-  async function gate({ projectId, workflow, writes, base, forkSha }: ProjectGateRequest, precheck: boolean): Promise<ProjectGatePrepared> {
+  async function gate({ projectId, workflow, writes, base, forkSha, source, configAt }: ProjectGateRequest & WorkflowOrigin, precheck: boolean): Promise<ProjectGatePrepared> {
     const row = store.getActive(projectId);
     if (!row) return { blocked: failure('not_found', 'Không có project', { reason: 'project_not_found' }) };
     let pin: WorkspacePin | null = null;
@@ -109,6 +122,8 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
     const trust = trustGate(fresh, workflow);
     // Không đọc được bản nhóm: vẫn chặn, nhưng báo đúng nguyên nhân (`constraints_invalid`) trước; diff lệnh khi đó không đủ.
     if (trust && fresh.meta.teamUnreadable === null) return { blocked: trust };
+    const content = source === 'project' ? await workflowTrustGate(store, deps.workflows, fresh, workflow, pin?.baseSha ?? configAt) : null;
+    if (content) return { blocked: content };
     const cfg = deps.config
       ? await configGate(deps.config, fresh, workflow, deps.appVersion, pin?.baseSha)
       : { constraints: null, checks: null };
