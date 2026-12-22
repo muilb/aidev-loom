@@ -47,6 +47,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   - `.aidev/` ở working tree có thay đổi chưa commit hoặc chưa push — session dùng commit cấu hình, không dùng bản đó (02 §3.9);
   - chọn base local mà `.aidev/` khác bản nhóm → nhãn "cấu hình khác bản nhóm" (ràng buộc nhóm vẫn áp);
   - fetch lỗi → "base có thể cũ".
+  - lưu ý kèm chi tiết của validate (`WorkflowPreview.notices`, 02 §3.8): bước có `max_turns` mà provider không áp được (F06 R12), file `.claude/` bị làm sạch khi dựng plugin snapshot (F06 R2b, tối đa 20 tên file + tổng số), `when` so với nhãn `decide` không khai (F14 R17). Tên file và nhãn hiện như dữ liệu.
 
   Chặn (nút Bắt đầu vô hiệu, có lý do): project cần tin cậy lại (F12 R2b), `requires` không thoả, thiếu danh tính git cho workflow có bước ghi file.
 - R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Tạo xong → mở session (F03) và chọn nó trong sidebar. Workflow chạy tự động theo snapshot.
@@ -84,7 +85,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - Query:
   - `workflow.list({projectId})` → `[{id, title, description, source, stepCount, input, params, overridden}]`
   - `workflow.get({id, projectId})`
-  - `workflow.preview({id, projectId, params})` → bước, agent đã resolve, budget, mức cô lập.
+  - `workflow.preview({id, projectId, params})` → bước, agent đã resolve, budget, mức cô lập, base, `warnings` (mã), `notices?` (lưu ý kèm chi tiết, R7; vắng = engine chưa điền), ràng buộc nhóm.
 - Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}, budget?: {tokens?, turns?, minutes?}})` (`budget` có trong contract từ Phase 1, engine validate ≤ trần app; ô nhập ở R6b từ Phase 2) → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
 - Validate tham số là hàm thuần trong `contracts` (`validateSessionInput(workflow, {request, params})`), dùng chung UI + engine + CLI.
 - CLI: `aidev-cli run <workflowId> --project <path> --request "…" --param key=value` (cho test, CI).

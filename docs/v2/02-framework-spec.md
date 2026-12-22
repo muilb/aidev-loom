@@ -191,6 +191,13 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 8. `role` của mỗi bước phải là vai trò gốc hoặc vai trò tuỳ chỉnh đã khai báo (app hoặc `.aidev/roles.yaml` ở commit cấu hình, §3.9); vai trò gốc (`base`) phải hợp với bước: `profile: workspace-write` cần base `implementer`, `review` cần base `reviewer`, `chat` cần base `assistant`. Vai trò chưa khai báo → lỗi, không âm thầm dùng vai trò gốc.
 9. `output_schema` của step `agent` và schema output của `review` thuộc **tập con strict**: mọi khoá bắt buộc, khoá tuỳ chọn viết thành nullable, `additionalProperties: false` (ADR-003). Mục tĩnh trong `context.files` của `review` không khớp danh sách nhạy cảm (§7.3).
 
+Cảnh báo không chặn (vẫn tạo được session) trả trong `WorkflowPreview.notices` của `workflow.preview` (§11, F02 R7), mỗi mục có mã và chi tiết:
+- `max_turns_unsupported {stepId, provider}`: bước khai `max_turns` mà provider được chọn không áp được (F06 R12, AC-06-34);
+- `plugin_files_sanitized {files, total}`: file `.claude/` bị làm sạch hoặc bỏ khi dựng plugin snapshot (F06 R2b); `files` tối đa 20 đường dẫn, `total` là số thật;
+- `unknown_decide_label {stepId, decideStepId, label}`: `when` so với nhãn mà bước `decide` không khai (F14 R17).
+
+Trần (`PREVIEW_NOTICE_LIMITS`): 100 mục, 20 file mỗi mục, đường dẫn ≤ 1 000 ký tự. Đường dẫn và nhãn là chữ của repo: UI hiện như dữ liệu, không như markup. `notices` vắng = engine chưa điền (khác mảng rỗng = không có lưu ý). `warnings` (chỉ có mã, ví dụ `aidev_uncommitted`) giữ nguyên.
+
 ### 3.9 Nguồn nạp, commit cấu hình và thứ tự ưu tiên
 Một repo có thể có nhiều dev cùng làm, mỗi người một bản aidev trên máy mình. Phần dùng chung của nhóm chỉ là remote git và thư mục `.aidev/` được commit.
 
@@ -658,31 +665,42 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | Loại | Tên | Mô tả |
 |---|---|---|
 | command | `project.register / update / remove` | F12 |
-| command | `session.create / cancel / pause / resume / fork / rename / pin / archive` | F02, F03 |
+| command | `session.create / cancel / pause / resume / fork / rename / pin / archive`, `session.cancelTurn` (dừng lượt chat) | F02, F03, F04 |
+| query | `approvals.pending({cursor, limit})` (cũ nhất trước), `approval.get({approvalId})` | F09, F16 |
 | command | `approval.decide`, `input.submit({sessionId, text} \| {approvalId, values})` (một lệnh, hai dạng `.strict()`: chat F04, bước `input` F09), `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F04, F09 |
 | command | `workflow.save / delete / validate` | F05 |
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
 | query | `settings.get` (kèm `agentDefaults` chỉ đọc + `agentRoleSources: Record<role, 'default' \| 'custom'>`) | F12 |
 | query | `projects.list`, `projects.health({projectId?})` (cả hai kèm `trust.state`), `project.trustInfo({projectId})` | F12 |
+| query | `project.config({projectId})` (cấu hình `.aidev/` đã hợp với bản nhóm), `project.checks({projectId})`, `project.remoteBranches({projectId})` | F08, F10, F12 |
+| command | `project.fetch({projectId})`, `project.selfTestChecks`, `project.cleanupWorktrees`, `project.deleteRemoteBranches`, `guard.test` (chạy lệnh guard, không ghi event) | F08, F10, F12 |
+| query | `providers.status()`, `isolation.status()` | F12, F16 |
 | command | `diagnostics.export({targetDir, includeTranscripts?})` → `{path, bytes}` | F12 |
 | command | `chat.setAgent({sessionId, provider, model})` | F04 |
 | query | `chat.list({query, cursor})`, `project.files({projectId, prefix, limit})` (gợi ý `@`, chỉ trong `readScope`, bỏ file nhạy cảm §7.3) | F04 |
 | query | `roles.list({projectId?})`, `agents.resolve({projectId})` | F12 |
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
-| query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({sessionId, states?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})` | F03 |
+| query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({sessionId, states?, cursor})`, `session.transcript(id, stepRunId, cursor)`, `session.diff({id, from?, to?})`, `session.checks({sessionId, stepRunId?, cursor})`, `session.events({sessionId, cursor, order})`, `session.memoryUsage({sessionId, stepRunId?, cursor})`, `session.gitConfigFailure({sessionId, stepRunId?})` | F03, F10, F15 |
 | query | `workflow.list / get / preview` | F02, F05 |
 | query | `audit.list(filter, cursor)`, `usage.report({groupBy, range})` | F13 |
-| command | `audit.verify()` (chạy nền, huỷ được), `audit.export({filter, path, includeTranscripts})` | F13 |
+| command | `audit.verify()` (chạy nền, huỷ được), `audit.export({filter, path, includeTranscripts})`, `audit.cancel({jobId})`, `data.cleanup({planId})` (`audit.verify`, `audit.export`, `data.cleanup` chạy nền, trả `jobId`, tiến độ và kết quả qua topic `audit`; `audit.cancel` trả `{cancelled}`) | F12, F13 |
+| query | `data.cleanupPreview()` → kế hoạch dọn (số mục, dung lượng theo loại, `planId`) | F12, F13 |
 | query | `decisions.list({sessionId?, point?, cursor})`, `decisions.status()` | F14 |
 | command | `decision.test({state, question})` (tốn token, có xác nhận) | F14 |
-| query | `memory.list / get / usage / proposals / tryRetrieve` | F15 |
+| query | `memory.list / get / usage / proposals / tryRetrieve / metrics / lint` | F15 |
+| command | `memory.eval.run` | F15 |
 | command | `memory.proposal.decide`, `memory.restoreHidden`, `memory.createPr`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
-| subscribe | `sessions` (thay đổi trạng thái), `session:<id>` (tiến độ + transcript mới), `approvals`, `slots` | |
+| query | `ping()` → `{pong, apiVersion}` (kiểm kết nối và phiên bản API, 01 §4) | |
+| subscribe | `sessions` (thay đổi trạng thái), `session:<id>` (tiến độ + transcript mới), `approvals`, `slots`, `audit` (tiến độ và kết quả job nền của F13) | |
 
 Quy tắc: command trả lỗi có `code` thuộc §13; input lạ (key không khai báo) → lỗi `invalid_input` (schema `.strict()`).
 
 `queueReason` của `SessionDetail` / `SessionNode` (topic `sessions`, `session:<id>`): session `queued` → lý do chờ slot / fanout / check (§14.1, §6.1); session `running` mà bước đang chờ lượt agent → `provider` (hàng `maxConcurrent`, §5) hoặc `rate_limited` (đang chờ 429, §5), về null khi bước được lượt; trạng thái khác → null. Engine đẩy lại session khi lý do đổi (Owner chốt 2026-12-18, T-12-24).
+
+Trường tuỳ chọn của `SessionDetail` (`session.get`, topic `sessions`, `session:<id>`, kết quả các command session). Vắng = engine chưa biết, UI ẩn phần đó:
+- `pausePending?: boolean`: `session.pause` đã nhận, session còn `running` và chờ hết bước đang chạy (F03 R1). Chỉ engine đang chạy session biết; session chạy ở executor khác → `false`. Session rời `running` (`paused`, huỷ, trạng thái cuối) → `false`. Lệnh pause chỉ đánh dấu thì engine tự đẩy `SessionDetail` mới lên topic, vì không có event đổi state nào.
+- `pendingApprovalId?: Id | null`: approval `pending` mà session `waiting(approval | input)` đang chờ (F03 R3), đọc bằng `approval.get`. `null` khi session không chờ người, hoặc approval đã có quyết định mà session chưa chạy lại. Vắng khi engine không nối `ReviewPort` (F09). Có `approval_decided` → engine đẩy lại `SessionDetail`.
 
 ## 12. Cấu hình
 
