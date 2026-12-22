@@ -182,7 +182,8 @@ async function openScreen(win: Page, screen: (typeof SCREENS)[number]): Promise<
     await win.getByRole('list', { name: /^(Chats|チャット)$/ }).getByRole('listitem').filter({ hasText: MESSAGE }).first().click();
     await expect(win.getByText(`fake: ${MESSAGE}`).first()).toBeVisible();
   } else if (screen.id === 'projects') {
-    await win.locator('.shell-sidebar').getByText(PROJECT, { exact: true }).first().click();
+    // Chỉ phần tử đang hiện: sidebar của màn ẩn (Workflows có ô đổi project, F16 R5) cũng nằm trong `.shell-sidebar`.
+    await win.locator('.shell-sidebar').getByText(PROJECT, { exact: true }).filter({ visible: true }).first().click();
   } else if (screen.id === 'settings') {
     await win.getByRole('button', { name: /^(Chung|一般)$/ }).click();
   }
