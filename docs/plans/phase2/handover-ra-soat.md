@@ -2,7 +2,7 @@
 
 > Ghi ngày 2026-12-22 (giờ VN). Người ghi: agent local điều phối (phiên Claude Code "Ra Soat" trên máy Owner).
 > Mục đích: kênh Duet đọc bằng git rồi tạo task tiếp quản. **Chưa dừng làn nào**: Owner quyết sau khi xem kế hoạch chuyển giao.
-> Số liệu đọc lúc ghi: `int/p2-2a` @ `ececd421` (sau #428), `main` @ `8ad33105` (sau #431); int đi trước main 850 commit.
+> Số liệu đọc lúc ghi: `int/p2-2a` @ `8df84837` (sau #429), `main` @ `8ad33105` (sau #431); int đi trước main 850 commit.
 
 ## 1. Các làn
 
@@ -13,7 +13,7 @@ là phần còn dở từ đợt trước, không ai đang làm.
 | Làn | Task đang làm | Nhánh | PR | Trạng thái lúc ghi | Phần còn lại |
 |---|---|---|---|---|---|
 | A | T-13-15 màn Audit (thay trang giữ chỗ, lọc project / session / loại event, project qua `useScreenProject`) | chưa đẩy | chưa có | Giao 22/12 sau khi merge #426, #428 | Cả task |
-| B | T-16-33 thông báo OS cho việc chờ người, bấm mở đúng thẻ (desktop main process, rủi ro m2) | `p2/B/T-16-33-os-notify` | #429, head `ef739cb4`, Ready | CI `gates (windows-latest)` đang chạy; sub chưa báo xong; **chưa review** | Review + kiểm trên bản đóng gói (T-16-28, T-04-27 chờ task này) |
+| B | Trống (T-16-33 xong: #429 đã merge `8df84837` ngày 22/12) | — | — | Chờ giao việc | Kiểm toast trên bản cài NSIS thật: app chưa gọi `app.setAppUserModelId` (mục 123) |
 | D | T-05-04 màn Workflows: nhóm theo nguồn, tiêu đề / id / mô tả / số bước / nhãn ghi đè; chưa có project vẫn hiện built-in (Owner chốt 22/12) | `p2/D/T-05-04-workflows-list` | #434, head `6ce274cd`, draft | Đang làm; **chưa review** | Cả task |
 | E | T-03-14 dòng git trên header session (branch chép được, base, base đã tiến + file xung đột, link PR, Mở thư mục) | `p2/E/T-03-14-git-line` | #432, head `decf9722`, draft | Đang làm; **chưa review** | Cả task |
 
@@ -128,7 +128,7 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
   - đầu file có quy ước khi Owner vắng;
   - `## Nhật ký merge`: bảng, dòng mới chèn ngay dưới tiêu đề bảng (dòng 17), mới nhất ở trên;
   - `## Owner đã chốt 2026-12-21`: tóm đợt chốt lớn;
-  - `## Cần Owner quyết`: mục đánh số, hiện tới **122**; mục đã chốt hoặc đã sửa không xoá mà thêm đuôi `**→ Owner đồng ý <ngày>**` / `**→ Đã sửa ở #N.**`;
+  - `## Cần Owner quyết`: mục đánh số, hiện tới **123**; mục đã chốt hoặc đã sửa không xoá mà thêm đuôi `**→ Owner đồng ý <ngày>**` / `**→ Đã sửa ở #N.**`;
   - dòng trạng thái "Đợt trước đã merge…" ghi làn nào đang làm gì;
   - `## Đã tự chọn thay Owner (có thể đảo lại)`.
 - Dòng nhật ký: `| <ngày> (VN) | #N | int/main | <nội dung>, merge \`sha\` | <CI, mutation, cây gộp, mục liên quan> |`.
@@ -137,7 +137,7 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
 
 ### 5.1 Đề xuất làm tiếp
 
-1. Review và merge #429 (B), #432 (E), #434 (D), PR của A khi sub báo xong.
+1. Review và merge #432 (E), #434 (D), PR của A khi sub báo xong. Làn B đang trống.
 2. Task sẵn sàng còn lại có thể giao:
    - T-01-14: menu Chạy lại / Mở thư mục ở cây session.
    - T-12-32: tab Repo lớn, PR cũ #312 đã chặn vì trần bundle.
@@ -173,7 +173,7 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
 
 - **Windows thật** (CI `windows-latest` không thay được):
   - T-10-16: AC-10-05, AC-10-17 trên ổ có tên 8.3.
-  - Kiểm bằng mắt bản đóng gói: thông báo OS của #429, overlay taskbar T-16-21, hộp Thoát.
+  - Kiểm bằng mắt bản đóng gói: thông báo OS của #429 (cần `app.setAppUserModelId`, mục 123), overlay taskbar T-16-21, hộp Thoát.
   - Font JA hiện chữ Việt bị tách dấu (mục 59a, 110).
 - **Tài khoản thật / khoá thật**:
   - Claude thật: T-06-29 ghi fixture (`AIDEV_RECORD=1`), T-06-38, T-06-40 (`AIDEV_REAL=1`).
