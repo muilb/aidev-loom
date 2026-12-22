@@ -104,6 +104,7 @@ Màn Workflows (F05 R1, R5; T-05-04, T-05-05).
 | on fail, go back (`on_fail.goto`) | ✕→ <bước> tối đa N lần | ✕→ <ステップ> 最大 N 回 | trình đọc màn hình: "Trượt thì quay lại bước …" / 失敗した場合はステップ … に戻ります; T-05-05, **JA: Cần Owner duyệt** |
 | on fail, continue (`on_fail: continue`) | trượt vẫn chạy tiếp | 失敗しても続行 | T-05-05, **JA: Cần Owner duyệt** |
 | skipped workflow file | file workflow bị bỏ qua | スキップされたワークフローファイル | file hỏng hoặc app chưa hỗ trợ nên không nạp (02 §3.9b); khác bước "bỏ qua" (`when` sai); T-05-02, **JA: Cần Owner duyệt** |
+| view only, not runnable in a session yet | Hiện chỉ xem, chưa chạy được trong session | 現在は表示のみで、セッションではまだ実行できません | nhóm project của màn Workflows và tab Workflows của project; chữ tạm tới T-05-13; T-05-10, **JA: Cần Owner duyệt** |
 | needs aidev with workflow@N support | Cần aidev hỗ trợ workflow@N | workflow@N に対応した aidev が必要です | 02 §3.9b; T-05-02, **JA: Cần Owner duyệt** |
 
 ## 3. Trạng thái session (02 §2.2)
