@@ -236,6 +236,7 @@ export const SCOPE_DRIFT_FILES: Readonly<Record<string, string>> = {
   'apps/ui/src/components/approval/blocks.tsx': 'thẻ duyệt',
   'apps/ui/src/components/approval/model.ts': 'thẻ duyệt',
   'apps/ui/src/components/approval/fake.ts': 'dữ liệu giả của thẻ duyệt',
+  'apps/ui/src/screens/settings/jev-playground-model.ts': 'mẫu câu hỏi của "Thử câu hỏi" (F12 R20), chỉ dựng đầu vào `decision.test`, không đọc kết quả của điểm',
 };
 
 /** Kết quả còn đọc được qua bảng `decisions`: mỗi file có truy vấn phải nêu vì sao không lái được luồng nào. */

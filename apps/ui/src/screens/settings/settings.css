@@ -167,6 +167,14 @@
   border-radius: var(--radius);
 }
 
+/* Jev (F12 R21): hộp "Quyết định gần đây" có bảng nhiều cột. */
+.st-dialog-wide {
+  top: 10vh;
+  width: min(760px, calc(100vw - 32px));
+  max-height: 80vh;
+  overflow: auto;
+}
+
 /* Khoá audit (F12 R12b): mã khoá · ngày tạo · số khoá. */
 .st-facts {
   display: grid;

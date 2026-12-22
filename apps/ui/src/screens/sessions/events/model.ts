@@ -17,12 +17,12 @@ function scalar(v: unknown): string {
   return String(v);
 }
 
-/** `stepId=code · attempt=1 · tools=[2]`; payload không phải object → giá trị của nó; rỗng → ''. */
-export function payloadSummary(payload: unknown): string {
+/** `stepId=code · attempt=1 · tools=[2]`, tối đa `max` ký tự; payload không phải object → giá trị của nó; rỗng → ''. */
+export function payloadSummary(payload: unknown, max: number = SUMMARY_MAX): string {
   if (payload === undefined || payload === null) return '';
-  if (typeof payload !== 'object' || Array.isArray(payload)) return visibleCode(clip(scalar(payload), SUMMARY_MAX));
+  if (typeof payload !== 'object' || Array.isArray(payload)) return visibleCode(clip(scalar(payload), max));
   const parts = Object.entries(payload).map(([k, v]) => `${k}=${scalar(v)}`);
-  return visibleCode(clip(parts.join(' · '), SUMMARY_MAX));
+  return visibleCode(clip(parts.join(' · '), max));
 }
 
 export function payloadJson(payload: unknown): string {

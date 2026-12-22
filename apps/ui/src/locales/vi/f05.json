@@ -19,5 +19,16 @@
   },
   "main": {
     "pick": "Chọn một workflow để xem trước"
+  },
+  "preview": {
+    "loadFailed": "Không đọc được xem trước của workflow ({{code}}).",
+    "autoHint": "Bước tự chèn do app thêm khi chạy, không tính vào số bước của workflow."
+  },
+  "step": {
+    "auto": "tự chèn",
+    "when": "Chỉ chạy khi",
+    "max": "tối đa {{max}} lần",
+    "goto": "Trượt thì quay lại bước {{step}}, tối đa {{max}} lần",
+    "continue": "trượt vẫn chạy tiếp"
   }
 }

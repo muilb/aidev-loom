@@ -11,6 +11,12 @@ import { visibleName } from '../sessions/common/visibleText.ts';
 import { overrideReason } from './filter.ts';
 import type { useAuditList } from './useAuditList.ts';
 
+/**
+ * Tóm tắt đủ ngắn để nằm một dòng trong cột Chi tiết (audit.css): đường dẫn / sha dài ngắn khác nhau không làm dòng cao
+ * thấp khác nhau. Rút gọn bằng chữ, không bằng `text-overflow`: AC-16-10 coi chữ bị khung cắt là lỗi. Bấm mở → JSON đủ.
+ */
+const SUMMARY_MAX = 40;
+
 type AuditQuery = ReturnType<typeof useAuditList>;
 type SessionRef = NonNullable<AuditEventView['session']> & { id: string };
 
@@ -23,7 +29,7 @@ function Actor({ e }: { e: AuditEventView }) {
 function Details({ e }: { e: AuditEventView }) {
   const { t } = useTranslation('f13');
   const reason = overrideReason(e.type, e.payload);
-  const summary = payloadSummary(e.payload);
+  const summary = payloadSummary(e.payload, SUMMARY_MAX);
   // JSON chỉ dựng khi mở: `<pre>` trong `<details>` đóng vẫn có khung layout (Chromium) và lấn ra ngoài cửa sổ (AC-16-10).
   const [open, setOpen] = useState(false);
   return (

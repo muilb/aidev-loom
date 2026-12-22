@@ -1,9 +1,11 @@
 // Engine giả của màn Workflows (F05 R1; T-05-04): `workflow.list` gộp built-in < user < project như catalog thật
 // (T-05-02): trùng `id` → cả hai dòng `overridden`, dòng bị che `effective: false`; `includeShadowed` vắng thì chỉ trả
-// dòng có hiệu lực (hộp thoại Session mới, F02). Project trong `failing` → lỗi đọc, như engine không đọc được commit cấu hình.
+// dòng có hiệu lực (hộp thoại Session mới, F02). `workflow.preview` (R5; T-05-05) trả bước của đúng dòng `source`, vắng thì
+// của dòng có hiệu lực; bước tự chèn viết sẵn trong dữ liệu (hàm chèn thật ở kernel, UI không import). Project trong
+// `failing` → lỗi đọc, như engine không đọc được commit cấu hình.
 import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type WorkflowSummary } from '@aidev/contracts';
-import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW } from '../../dialogs/new-session/fake.ts';
-import { SOURCE_ORDER } from './model.ts';
+import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
+import { SOURCE_ORDER, workflowKey } from './model.ts';
 
 export interface FakeWorkflowsOptions {
   builtIn?: WorkflowSummary[];
@@ -11,10 +13,44 @@ export interface FakeWorkflowsOptions {
   /** Workflow `.aidev/workflows/` theo project; vắng = project không có workflow riêng. */
   project?: (projectId: string) => WorkflowSummary[];
   failing?: ReadonlySet<string>;
+  /** Bước của Xem trước theo `workflowKey` (`<nguồn>:<id>`), thêm vào / đè `FAKE_STEPS`. */
+  steps?: Partial<Record<string, FakeStep[]>>;
 }
 
+/** Built-in `implement` như `workflows/implement.yaml` (7 bước khai báo). */
+export const FAKE_BUILT_IN_IMPLEMENT: WorkflowSummary = {
+  ...FAKE_IMPLEMENT_WORKFLOW,
+  description: 'Lập plan, sửa code, kiểm tra, chờ duyệt, tạo PR',
+  stepCount: 7,
+  params: { approvePlan: { type: 'boolean', default: false, label: 'Duyệt plan trước khi code' } },
+};
+
 /** Bản nhóm của `implement` (project ghi đè built-in) — để màn có cặp "ghi đè" khi chạy `vite dev`. */
-export const FAKE_TEAM_IMPLEMENT: WorkflowSummary = { ...FAKE_IMPLEMENT_WORKFLOW, source: 'project', title: 'Thực hiện (bản nhóm)', stepCount: 6 };
+export const FAKE_TEAM_IMPLEMENT: WorkflowSummary = { ...FAKE_IMPLEMENT_WORKFLOW, source: 'project', title: 'Thực hiện (bản nhóm)', description: 'code → commit → lint → test → approve → pr', stepCount: 6 };
+
+/** Bước theo dòng; số bước không `auto` bằng `stepCount`. Bước `policy` tự chèn đứng ngay trước `pr` (02 §3.8 quy tắc 6). */
+export const FAKE_STEPS: Readonly<Record<string, FakeStep[]>> = {
+  'built-in:implement': [
+    { id: 'plan' },
+    { id: 'approve-plan', uses: 'approval', when: 'params.approvePlan' },
+    { id: 'code' },
+    { id: 'commit', uses: 'git.commit' },
+    { id: 'test', uses: 'check', onFail: { goto: 'code', maxAttempts: 3, feedback: 'findings' } },
+    { id: 'approve', uses: 'approval' },
+    { id: 'policy', uses: 'policy', auto: true },
+    { id: 'pr', uses: 'git.pr' },
+  ],
+  'project:implement': [
+    { id: 'code' },
+    { id: 'commit', uses: 'git.commit' },
+    { id: 'lint', uses: 'check', onFail: 'continue' },
+    { id: 'test', uses: 'check', onFail: { goto: 'code', maxAttempts: 5, feedback: 'findings' } },
+    { id: 'approve', uses: 'approval' },
+    { id: 'policy', uses: 'policy', auto: true },
+    { id: 'pr', uses: 'git.pr' },
+  ],
+  'project:fix-ticket': [{ id: 'main' }],
+};
 
 /** Gộp các lớp theo thứ tự nạp, tính `overridden` / `effective` (02 §3.9, AC-05-08). */
 export function mergeFakeLayers(rows: readonly WorkflowSummary[]): WorkflowSummary[] {
@@ -26,15 +62,22 @@ export function mergeFakeLayers(rows: readonly WorkflowSummary[]): WorkflowSumma
 }
 
 export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
-  const builtIn = opts.builtIn ?? [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW];
+  const builtIn = opts.builtIn ?? [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT];
+  const rowsOf = (projectId: string | undefined) => {
+    if (projectId !== undefined && opts.failing?.has(projectId)) throw new ApiFailure(apiError('internal', `fake: không đọc được .aidev/ của ${projectId}`));
+    return mergeFakeLayers([...builtIn, ...(opts.user ?? []), ...(projectId === undefined ? [] : (opts.project?.(projectId) ?? []))]);
+  };
   return {
     handlers: {
       'workflow.list': (input: ApiParsedInput<'workflow.list'>): ApiOutput<'workflow.list'> => {
-        const { projectId } = input;
-        if (projectId !== undefined && opts.failing?.has(projectId)) throw new ApiFailure(apiError('internal', `fake: không đọc được .aidev/ của ${projectId}`));
-        const project = projectId === undefined ? [] : (opts.project?.(projectId) ?? []);
-        const items = mergeFakeLayers([...builtIn, ...(opts.user ?? []), ...project]);
+        const items = rowsOf(input.projectId);
         return { items: input.includeShadowed ? items : items.filter((w) => w.effective) };
+      },
+      'workflow.preview': (input: ApiParsedInput<'workflow.preview'>): ApiOutput<'workflow.preview'> => {
+        const row = rowsOf(input.projectId).find((w) => w.id === input.id && (input.source === undefined ? w.effective : w.source === input.source));
+        if (!row) throw new ApiFailure(apiError('not_found', `fake: workflow ${input.source ?? ''}:${input.id}`, { reason: 'workflow_not_found' }));
+        const steps = opts.steps?.[workflowKey(row)] ?? FAKE_STEPS[workflowKey(row)];
+        return fakePreview(row, input, steps ? { steps: { [row.id]: steps } } : {});
       },
     },
   };

@@ -67,6 +67,18 @@ describe('màn Audit (T-13-15)', () => {
     await waitFor(() => expect(row.querySelector('pre')?.textContent).toContain('"checkedSha": "beef002"'));
   });
 
+  it('AC-16-10: tóm tắt payload dài (đường dẫn, sha) rút gọn bằng chữ còn ≤ 40 ký tự để nằm một dòng; mở ra vẫn thấy JSON đủ', async () => {
+    const path = `C:\\Users\\dev\\AppData\\Local\\Temp\\aidev p1 home\\${'x'.repeat(80)}`;
+    const t = await open({ events: [fakeAuditEvent(1, 'project_registered', 'user', { projectId: WEB, path, configSha: 'a'.repeat(40) }, null)] });
+    await screen.findByRole('table');
+    const row = t.rows()[0] as HTMLElement;
+    const summary = row.querySelector('summary') as HTMLElement;
+    expect(summary.textContent).toHaveLength(40);
+    expect(summary.textContent).toMatch(/^projectId=.*…$/);
+    await t.user.click(summary);
+    await waitFor(() => expect(JSON.parse(row.querySelector('pre')?.textContent ?? '{}')).toEqual({ projectId: WEB, path, configSha: 'a'.repeat(40) }));
+  });
+
   it('F13 R5: lọc actor, nhóm decision_*, khoảng ngày (ngày địa phương, tính cả hai đầu); "Xoá bộ lọc" về mặc định', async () => {
     const t = await open();
     await screen.findByRole('table');

@@ -70,6 +70,21 @@ Message tiếng Việt, ngắn, có mã task. Cuối message:
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
+## Bảng điều phối và kiểm tra nhanh
+
+Ba phiên (Duet, Ra Soat, Cloud) phối hợp qua issue [#447 "Điều phối làn Phase 2"](https://github.com/muilb/aidev-loom/issues/447):
+mẫu bình luận, quy tắc (repo công khai: không ghi chi tiết bảo mật, khoá, đường dẫn máy cá nhân) và nhãn `lane:<làn>`,
+`can-review`, `review-dat`, `san-sang-merge`, `cho-owner` ghi trong thân issue. Khi bắt đầu một lượt làm việc, chạy:
+
+```
+python -I docs/plans/phase2/lane-board.py            # PR mở vào int/main, merge 24 giờ qua, 8 bình luận mới nhất của #447
+python -I docs/plans/phase2/lane-board.py --since 3h # chỉ những gì mới từ mốc này
+```
+
+Script chỉ dùng thư viện chuẩn Python 3.9+, chạy được trên Windows và Linux; dùng `gh api` nếu có, không thì gọi GitHub REST
+API không cần token (60 lệnh gọi/giờ, mỗi lần chạy khoảng 3 lệnh mỗi PR mở + 5). `--self-test` tự kiểm các hàm xử lý.
+Kết quả review ghi trên PR với dòng đầu `` ## Review Duet cho #<số> — head `<sha>` — **Đạt** `` (hoặc `**Chưa đạt**`) để script đọc.
+
 ## Báo cáo cuối
 
 Ghi **trong mô tả PR** (để điều phối ở bất kỳ đâu cũng đọc được) và gửi cho phiên đã giao việc:
