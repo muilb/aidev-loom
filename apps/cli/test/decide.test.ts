@@ -75,7 +75,7 @@ function clientOf(engine: Engine): EngineClient {
   return api;
 }
 
-type Row = { source: string; cause: string | null; label: string | null; answer: string | null; error: string | null; status: number | null };
+type Row = { source: string; cause: string | null; label: string | null; answer: string | null; error: string | null; status: number | null; model: string | null };
 
 /** `provider` vắng = adapter Jev thật (mạng phải bị thay trước). */
 async function boot(provider?: DecisionProvider) {
@@ -116,10 +116,10 @@ async function boot(provider?: DecisionProvider) {
     return { code, out, ...last };
   };
   return {
-    api, agent, errors, cli,
+    api, agent, errors, cli, root,
     run: (workflow: string) => cli('run', workflow, '--project', root, '--request', 'sửa README'),
     jev: (mode: 'on' | 'off', shadow = false) => api.call('project.update', { projectId: project.id, settings: { decisions: { mode, shadow } } }),
-    rows: (id: string) => db.prepare(`SELECT source, cause, label, answer_json AS answer, error_code AS error, error_status AS status FROM decisions WHERE session_id = ? ORDER BY id`).all<Row>(id),
+    rows: (id: string) => db.prepare(`SELECT source, cause, label, answer_json AS answer, error_code AS error, error_status AS status, model FROM decisions WHERE session_id = ? ORDER BY id`).all<Row>(id),
     /** Kiểu và cause của event quyết định trong session. */
     events: (id: string) => db.prepare(`SELECT type, json_extract(payload_json, '$.cause') AS cause FROM events WHERE session_id = ? AND type LIKE 'decision_%' ORDER BY id`).all<{ type: string; cause: string | null }>(id),
     /** Nhánh đã chạy: các bước agent `passed`. */
@@ -246,4 +246,71 @@ describe('aidev-cli run với bước decide (T-14-13)', () => {
     expect(rows[50]).toMatchObject({ source: 'default', cause: 'budget', answer: null, error: null });
     expect(e.events(first.session).at(-1)).toEqual({ type: 'decision_escalated', cause: 'budget' });
   }, 120_000);
+});
+
+// T-14-14 (tiêu chí thoát 5) THẬT: adapter Jev thật gọi mạng thật với `TYPESAFE_API_KEY` của Owner (Owner tự đặt trong terminal,
+// agent không nhập khoá). Chỉ chạy khi AIDEV_REAL=1:
+//   AIDEV_REAL=1 npx vitest run test/decide.test.ts -t "T-14-14" --pool=threads --maxWorkers=1
+// Không in khoá, state hay câu trả lời thô ra log; chỉ so nhãn, nguồn, model và số request.
+const REAL_KEY = process.env['TYPESAFE_API_KEY'] ?? '';
+const DOCS_REQUEST = 'Update the README: fix a typo in the installation section. Documentation only, no code changes.';
+
+describe.skipIf(process.env['AIDEV_REAL'] !== '1')('T-14-14 thật: Jev thật với workflow fixture', () => {
+  it('khoá thật → decide rẽ đúng nhánh, model jev-1.14.0; khoá sai → 401; shadow; tắt Jev / bỏ khoá → 0 request', async () => {
+    expect(REAL_KEY.length, 'TYPESAFE_API_KEY trống hoặc quá ngắn (dán khoá bị hụt?)').toBeGreaterThanOrEqual(20);
+    const realFetch = globalThis.fetch;
+    const net = vi.fn((...a: Parameters<typeof fetch>) => realFetch(...a));
+    vi.stubGlobal('fetch', net);
+    vi.stubEnv('TYPESAFE_API_KEY', REAL_KEY);
+    const e = await boot();
+    await e.jev('on');
+    const docs = (workflow: string) => e.cli('run', workflow, '--project', e.root, '--request', DOCS_REQUEST);
+
+    // Khoá thật: Jev chắc chắn → nhánh docs, bản ghi có model ghim.
+    const real = await docs('triage');
+    // In nguồn / lỗi / status của quyết định (không có khoá) để biết vì sao không xong.
+    const diag = e.rows(real.session).map(({ source, cause, label, error, status, model }) => ({ source, cause, label, error, status, model }));
+    expect({ state: real.state, decisions: diag }).toMatchObject({ state: 'succeeded' });
+    expect(real.code).toBe(EXIT_OK);
+    expect(e.ran(real.session)).toEqual(['do-docs']);
+    expect(e.rows(real.session)).toMatchObject([{ source: 'jev', cause: null, label: 'docs', error: null, model: 'jev-1.14.0' }]);
+    expect(net.mock.calls.map(([u]) => new URL(String(u)).host)).toEqual(['api.typesafe.ai']);
+
+    // Khoá sai: 401 thật sau đúng 1 request, đi nhánh dự phòng.
+    net.mockClear();
+    vi.stubEnv('TYPESAFE_API_KEY', 'khoa-sai-t-14-14');
+    const wrong = await docs('triage-default');
+    expect(wrong).toMatchObject({ code: EXIT_OK, state: 'succeeded' });
+    expect(e.ran(wrong.session)).toEqual(['do-feature']);
+    expect(e.rows(wrong.session)).toMatchObject([{ source: 'default', cause: 'error', label: 'feature', error: 'auth', status: 401 }]);
+    expect(net).toHaveBeenCalledTimes(1);
+
+    // Shadow: Jev thật vẫn được hỏi và ghi câu trả lời, nhưng session đi theo on_uncertain.
+    net.mockClear();
+    vi.stubEnv('TYPESAFE_API_KEY', REAL_KEY);
+    await e.jev('on', true);
+    const shadow = await docs('triage-default');
+    expect(shadow).toMatchObject({ code: EXIT_OK, state: 'succeeded' });
+    expect(e.ran(shadow.session)).toEqual(['do-feature']);
+    const [row] = e.rows(shadow.session);
+    expect(row).toMatchObject({ source: 'default', cause: 'shadow', label: 'feature', model: 'jev-1.14.0' });
+    expect(JSON.parse(row?.answer ?? 'null')).toMatchObject({ choice: 'docs' });
+    expect(net).toHaveBeenCalledTimes(1);
+
+    // Tắt Jev cho project: 0 request.
+    net.mockClear();
+    await e.jev('off');
+    const off = await docs('triage-default');
+    expect(off).toMatchObject({ code: EXIT_OK, state: 'succeeded' });
+    expect(e.rows(off.session)).toMatchObject([{ source: 'default', cause: 'disabled', label: 'feature', error: null }]);
+
+    // Bật lại nhưng bỏ khoá: 0 request.
+    await e.jev('on');
+    vi.stubEnv('TYPESAFE_API_KEY', '');
+    const missing = await docs('triage-default');
+    expect(missing).toMatchObject({ code: EXIT_OK, state: 'succeeded' });
+    expect(e.rows(missing.session)).toMatchObject([{ source: 'default', cause: 'error', label: 'feature', error: 'auth', status: null }]);
+    expect(net).not.toHaveBeenCalled();
+    expect(e.errors).toEqual([]);
+  }, 300_000);
 });
