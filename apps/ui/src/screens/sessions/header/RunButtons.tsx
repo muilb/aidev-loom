@@ -1,7 +1,7 @@
 // Nút Tạm dừng / Tiếp tục / Chạy lại của header (F03 R1).
 // - Tạm dừng (`session.pause`) có hiệu lực ở ranh giới bước: engine nhận lệnh nhưng session còn `running`, nên nút giữ
-//   "Đang tạm dừng…" tới khi state đổi (khi đó header gỡ nút này). Contract không có trường "đang chờ tạm dừng": mở lại
-//   màn trong lúc chờ thì nút về "Tạm dừng", bấm lần nữa không hại gì.
+//   "Đang tạm dừng…" tới khi state đổi (khi đó header gỡ nút này). Mở lại màn trong lúc chờ: `SessionDetail.pausePending`
+//   giữ nút ở trạng thái đó; engine chưa điền trường này (vắng) thì nút về "Tạm dừng", bấm lần nữa không hại gì.
 // - Tiếp tục = `session.resume` không kèm bước / budget (session `paused`).
 // - Chạy lại không gửi command nào: chỉ mở hộp thoại Session mới điền sẵn (T-02-11), người dùng bấm Bắt đầu ở đó.
 import type { ApiError, SessionDetail } from '@aidev/contracts';
@@ -24,6 +24,7 @@ function CommandButton({ kind, session, onChanged, label }: RunButtonProps & { k
   const engine = useEngine();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const waiting = busy || (kind === 'pause' && session.pausePending === true);
 
   const run = async () => {
     setBusy(true);
@@ -39,8 +40,8 @@ function CommandButton({ kind, session, onChanged, label }: RunButtonProps & { k
 
   return (
     <>
-      <button type="button" className="sh-btn" disabled={busy} aria-live="polite" title={kind === 'pause' ? t('header.pauseHint') : undefined} onClick={() => void run()}>
-        {busy ? t(`header.${kind}Busy`) : (label ?? t(`header.${kind}`))}
+      <button type="button" className="sh-btn" disabled={waiting} aria-live="polite" title={kind === 'pause' ? t('header.pauseHint') : undefined} onClick={() => void run()}>
+        {waiting ? t(`header.${kind}Busy`) : (label ?? t(`header.${kind}`))}
       </button>
       {error && (
         <span className="sh-error" role="alert">

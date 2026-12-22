@@ -10,7 +10,7 @@ import { gotoStep, settleStep } from '../runner/flow.ts';
 import { runReviewWrite, type FindingsPort, type ReviewWrite } from '../runner/findings.ts';
 import type { ApprovalRequest } from './port.ts';
 import type { Snapshot } from '../runner/snapshot.ts';
-import { finishStepRun, type StepRunRow } from '../runner/step-runs.ts';
+import { finishStepRun, latestStepRun, type StepRunRow } from '../runner/step-runs.ts';
 import type { StepRunCause, StepType } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow, type SessionRow } from '../session/repo.ts';
@@ -91,6 +91,18 @@ export function settleHumanWait(
     sessionId: sr.sessionId, write: p.write, session: p.waitFor === 'approval' ? 'waiting_approval' : 'waiting_input', actor: 'system',
   });
   return true;
+}
+
+/**
+ * `SessionDetail.pendingApprovalId` (F03 R3): approval mà session `waiting(approval | input)` đang chờ — dấu chờ của step
+ * run mới nhất ở bước hiện tại, chưa có quyết định. Trạng thái khác / đã quyết (chờ chạy lại) → `null`. `waiting_for` chỉ
+ * khác null khi `waiting` (`transitionIn` xoá khi chuyển state).
+ */
+export function pendingApprovalOf(db: Db, port: ReviewPort, row: SessionRow): string | null {
+  if ((row.waitingFor !== 'approval' && row.waitingFor !== 'input') || row.currentStepId === null) return null;
+  const sr = latestStepRun(db, row.id, row.currentStepId);
+  const wait = sr ? humanWaitOf(sr) : null;
+  return wait && port.outcome(wait.token) === null ? wait.token : null;
 }
 
 function humanWaitOf(sr: StepRunRow): HumanWait | null {

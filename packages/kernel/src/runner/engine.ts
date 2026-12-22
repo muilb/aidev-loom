@@ -2,7 +2,7 @@
 // `session:<id>`). Tạo một lần theo `KernelServices` khi runtime đã gắn; module session / runner / recover dùng chung.
 import type { DomainEventView, SessionDetail } from '@aidev/contracts';
 import { createScheduler, type Scheduler } from '../scheduler/index.ts';
-import { watchApprovals } from '../human/index.ts';
+import { pendingApprovalOf, watchApprovals } from '../human/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, type SessionRow, toDetail } from '../session/repo.ts';
 import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
@@ -22,9 +22,13 @@ export interface SessionEngine {
   begin(): void;
 }
 
-/** Event làm đổi dữ liệu hiển thị của session → đẩy lại `SessionDetail` (branch từ `workspace_created`, PR từ `step_finished`). */
+/**
+ * Event làm đổi dữ liệu hiển thị của session → đẩy lại `SessionDetail` (branch từ `workspace_created`, PR từ `step_finished`,
+ * `pendingApprovalId` từ `approval_decided`).
+ */
 const REFRESH_ON = new Set([
   'session_state', 'agent_turn', 'chat_agent_changed', 'budget_changed', 'agent_rate_limited', 'workspace_created', 'step_finished',
+  'approval_decided',
 ]);
 
 const engines = new WeakMap<KernelServices, SessionEngine>();
@@ -59,10 +63,15 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     maxPerProject: () => rt.settings.maxPerProject?.(),
   });
   // Lý do chờ: `queued` → scheduler; `running` đang chờ lượt agent → hàng provider / 429 (Owner chọn 2026-12-18).
+  // `pausePending` chỉ biết được ở engine chạy session; `pendingApprovalId` cần `ReviewPort` (vắng → field vắng).
   const extras = (row: SessionRow) => {
     const agent = currentAgent(services, row.id, row.currentStepId);
     const queueReason = row.state === 'running' ? turnWaitReason(services, rt, row.id) : scheduler.queueReason(row.id);
-    return { queueReason, ...(agent ? { agent } : {}) };
+    const review = rt.review;
+    return {
+      queueReason, ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id),
+      ...(review ? { pendingApprovalId: pendingApprovalOf(services.db, review, row) } : {}),
+    };
   };
   const engine: SessionEngine = {
     rt, scheduler, runner,

@@ -43,6 +43,7 @@ export function StateChip({ session }: { session: SessionDetail }) {
       </span>{' '}
       {t(STATE_LABEL[ds])}
       {reason !== null && <span className="sh-chip-reason"> · {reason}</span>}
+      {session.state === 'running' && session.pausePending === true && <span className="sh-chip-reason"> · {t('header.pausePending')}</span>}
       {session.state === 'failed' && session.stateReason && (
         <span className="sh-chip-reason"> · {t(`f03:failReason.${session.stateReason}`)}</span>
       )}
@@ -68,9 +69,11 @@ export interface SessionHeaderProps {
   extra?: ReactNode;
   /** Mở session này trong cửa sổ mới (R1d). Vắng = không mở được (cửa sổ phụ, không có bridge) → không có nút. */
   onOpenInNewWindow?: ((sessionId: string) => void) | undefined;
+  /** Đưa tới thẻ duyệt của `pendingApprovalId` (F03 R3). Vắng, hoặc engine không điền id → không có nút. */
+  onOpenApproval?: (() => void) | undefined;
 }
 
-export function SessionHeader({ session, extra, onOpenInNewWindow }: SessionHeaderProps) {
+export function SessionHeader({ session, extra, onOpenInNewWindow, onOpenApproval }: SessionHeaderProps) {
   const { t } = useTranslation('f03');
   const qc = useQueryClient();
   // Command trả lời sau event mới hơn (vd. đã `paused` trước khi `session.pause` trả về) → giữ bản mới, không lùi lại.
@@ -104,6 +107,11 @@ export function SessionHeader({ session, extra, onOpenInNewWindow }: SessionHead
         <StateChip session={session} />
         <Elapsed session={session} />
         {!chat && <BudgetMeters session={session} />}
+        {onOpenApproval && session.state === 'waiting' && typeof session.pendingApprovalId === 'string' && (
+          <button type="button" className="sh-btn" onClick={onOpenApproval}>
+            {t('header.openApproval')}
+          </button>
+        )}
         {actions.length > 0 && (
           <div className="sh-actions">
             {actions.includes('pause') && <PauseButton session={session} onChanged={onChanged} />}

@@ -60,6 +60,8 @@
     "pause": "Tạm dừng",
     "pauseBusy": "Đang tạm dừng…",
     "pauseHint": "Dừng sau khi bước đang chạy xong; chạy tiếp được.",
+    "pausePending": "Tạm dừng sau bước này",
+    "openApproval": "Mở thẻ duyệt",
     "resume": "Tiếp tục",
     "resumeBusy": "Đang tiếp tục…",
     "rerun": "Chạy lại",
