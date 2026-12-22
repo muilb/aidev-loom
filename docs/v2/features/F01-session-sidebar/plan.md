@@ -151,6 +151,6 @@ chọn (b) hoặc (c), task không sửa lõi và hạ về mức 1. Plan F10 (P
   xuất: F01 làm (T-01-12, luồng U1), F03 và F10 phụ thuộc task này.
 - **Q5 (đã chốt). Lọc khi có bộ lọc khác "Cần tôi".** AC-01-04 chỉ nói "Cần tôi". Đề xuất: mọi bộ lọc và ô tìm dùng cùng quy tắc
   (cha giữ ngữ cảnh, chỉ kèm con khớp), cho dễ đoán. **Owner chốt 2026-12-17:** theo đề xuất.
-- **Q6. Trạng thái hiện "Chạy lại".** R8 không giới hạn; F03 R1 chỉ có Chạy lại ở trạng thái cuối. Đề xuất: theo R8, hiện
+- **Q6 (đã chốt). Trạng thái hiện "Chạy lại".** R8 không giới hạn; F03 R1 chỉ có Chạy lại ở trạng thái cuối. Đề xuất: theo R8, hiện
   ở mọi trạng thái (chỉ mở hộp thoại, không có tác dụng phụ). "Mở thư mục worktree" chỉ hiện khi session có worktree;
-  worktree đã dọn (F10 R9) → báo lỗi có lý do.
+  worktree đã dọn (F10 R9) → báo lỗi có lý do. **Owner chốt 2026-12-22:** theo đề xuất (T-01-14, #439).
