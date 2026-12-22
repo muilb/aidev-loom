@@ -40,7 +40,7 @@ async function setup() {
   return { dir, port, a, b };
 }
 
-/** Hai worktree, mỗi cái có submodule `libs/con` đã khởi tạo (gitdir ở `<gitdir worktree>/modules/libs/con`). */
+/** Hai worktree, mỗi cái có submodule `libs/chung` đã khởi tạo (gitdir ở `<gitdir worktree>/modules/libs/chung`). */
 async function setupSubmodule() {
   const home = tempHome('aidev repo ');
   const [dir, lib] = [path.join(home, 'dự án'), path.join(home, 'lib')];
@@ -51,14 +51,14 @@ async function setupSubmodule() {
     git(d, 'add', '-A');
     git(d, 'commit', '-q', '-m', 'một');
   }
-  git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', lib, 'libs/con');
+  git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', lib, 'libs/chung');
   git(dir, 'commit', '-q', '-m', 'thêm submodule');
   const g = createDefaultGit({ emptyHooksDir: path.join(home, 'hooks'), extraConfig: { 'protocol.file.allow': 'always' } });
   const port = sessionWorktreePort({ git: g.git, workspace: g.workspace, aidevHome: home });
   const mk = async (name: string) => {
     const wt = path.join(home, name);
     const { gitDir } = await g.workspace.addWorktree({ repo: dir, path: wt, branch: `aidev/dev/${name}`, startSha: git(dir, 'rev-parse', 'HEAD'), submodules: true });
-    return { path: wt, gitDir, sub: path.join(wt, 'libs', 'con'), config: () => fs.readFileSync(path.join(gitDir, 'modules', 'libs', 'con', 'config'), 'utf8') };
+    return { path: wt, gitDir, sub: path.join(wt, 'libs', 'chung'), config: () => fs.readFileSync(path.join(gitDir, 'modules', 'libs', 'chung', 'config'), 'utf8') };
   };
   return { port, a: await mk('1-a'), b: await mk('2-b') };
 }
@@ -148,7 +148,7 @@ describe('T-10-18: ảnh chụp cấu hình git dùng chung theo repo khi lượ
     }
     const snap = await port.captureConfig(a);
     const added = path.join(a.gitDir, 'modules', 'moi');
-    fs.cpSync(path.join(a.gitDir, 'modules', 'libs', 'con'), added, { recursive: true });
+    fs.cpSync(path.join(a.gitDir, 'modules', 'libs', 'chung'), added, { recursive: true });
     const { changes } = await port.enforceConfig({ ...a, snapshot: snap });
     expect(changes.map((c) => c.key).sort()).toEqual(expect.arrayContaining(['core.worktree', 'remote.origin.url']));
     expect(changes.every((c) => c.file.startsWith(added))).toBe(true);
