@@ -98,6 +98,7 @@ export function withWorkflowRoleCheck<R extends KernelRuntime>(rt: R, services: 
   const settings = () => createSettingsStore(services).get();
   const lookup = rt.workflows;
   rt.workflows = {
+    byCommit: (id) => lookup.byCommit(id),
     async get(id, at) {
       const e = await lookup.get(id, at);
       if (e && (at.projectId === null || !rt.projectGate)) assertWorkflowRoles(e.workflow, { settings: settings(), registry: rt.providers });

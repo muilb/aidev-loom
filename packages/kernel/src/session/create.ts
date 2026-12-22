@@ -67,7 +67,7 @@ export async function createSession(
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
-  const { entry, pin: base, configAt } = await resolveWorkflow(rt, input, projectId, fork?.forkSha);
+  const { entry, base, pin, configAt } = await resolveWorkflow(rt, input, projectId, fork?.forkSha);
   const { workflow } = entry;
   const at = configAt === undefined ? {} : { configAt };
   // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
@@ -75,7 +75,6 @@ export async function createSession(
   if (Object.keys(policyErrors).length > 0) fail('validation_failed', 'Workflow vi phạm quy tắc 6 (policy trước git.pr)', { reason: 'workflow_invalid', fieldErrors: policyErrors });
   // Kể cả worktree mặc định khi có bước ghi file (02 §3.2), như Xem trước và UI (F02 R5).
   if (usesWorktree(workflow) && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
-  const pin = usesWorktree(workflow) ? base : null;
   // Fork chỉ có nghĩa khi session mới có worktree trên đúng commit nguồn (F10 R8).
   if (fork && pin === null) fail('validation_failed', 'Fork cần workflow có worktree', { reason: 'fork_needs_worktree' });
   if (fork && pin?.baseSha !== fork.forkSha) throw new Error(`kernel: cổng project chốt base ${pin?.baseSha ?? '-'}, không phải commit fork ${fork.forkSha}`);

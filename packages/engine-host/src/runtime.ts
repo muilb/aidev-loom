@@ -131,6 +131,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     home: o.home,
     executorId: randomUUID(),
     workflows: {
+      byCommit: (id) => o.catalog.byCommit(id),
       async get(id, { projectId, sha }) {
         if (!o.workflows) return undefined;
         try {

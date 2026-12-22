@@ -355,6 +355,16 @@ describe('bản mà session chạy: `effective`, `workflow.list / get / preview`
     expect(await e.callError('workflow.list', { projectId: PID, base: { ...base, branch: 'la' } })).toMatchObject({ reason: 'config_commit_not_found' });
   });
 
+  it('cờ tắt: Xem trước của built-in không có worktree bỏ qua base như session; có worktree thì nhận base', async () => {
+    const asked: unknown[] = [];
+    const { e } = setup({
+      source: { builtIns: () => [...BUILT_IN, { file: 'ghi.yaml', data: { ...write('Ghi'), id: 'ghi' } }] }, project: fakeSource({}).source,
+      preview: { project: async (r) => (asked.push([r.workspace, r.base?.branch]), info(r.workspace ? SHA_B : null)) },
+    });
+    for (const id of ['implement', 'ghi']) await e.call('workflow.preview', { id, projectId: PID, params: {}, base: { kind: 'local', branch: 'dev' } });
+    expect(asked).toEqual([[false, undefined], [true, 'dev']]);
+  });
+
   it('cờ tắt: `base` không làm hộp thoại thấy bản project; Xem trước trả bản built-in, không cần tin cậy; màn Workflows vẫn xem được bản project', async () => {
     const src = fakeSource({ [SHA_A]: [file('i.yaml', wf('implement', 'Bản A'))], [SHA_B]: [file('i.yaml', wf('implement', 'Bản B'))] });
     const { e, rows } = setup({ project: src.source, preview: { project: async (r) => info(r.workspace ? SHA_B : null), baseSha: async () => SHA_B, trusted: async () => true } });

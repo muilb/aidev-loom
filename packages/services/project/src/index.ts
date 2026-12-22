@@ -20,7 +20,6 @@ export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type Workflow
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export type { CleanupPort } from './cleanup.ts';
 export type { ProjectGateDeps } from './gate.ts';
-export { precheckWorkspace } from './workspace-precheck.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
 import { registerConfigHandlers } from '@aidev/service-config';

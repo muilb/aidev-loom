@@ -1,7 +1,7 @@
 // Tiền kiểm workspace khi tạo session (T-10-08, F10 R1, R1c, R1e; Q-F10-1): chốt base lúc tạo session, cấu hình đọc ở
 // đúng commit đã chốt, tin cậy lại sau fetch, namespace / git lfs.
 import path from 'node:path';
-import { type ApiFailure, type SessionBase, type Workflow, WorkspacePinSchema } from '@aidev/contracts';
+import { type ApiFailure, type SessionBase, type Workflow, type WorkspacePin, WorkspacePinSchema } from '@aidev/contracts';
 import type { ProjectGatePinned } from '@aidev/kernel';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -122,9 +122,12 @@ async function setup() {
   const gate = {
     real,
     check: (req: { projectId: string; workflow: Workflow; writes: boolean }) => real.check({ projectId: req.projectId, entry: entry(req.workflow), writes: req.writes, pin: null }),
-    /** Như lõi: chốt base rồi kiểm ở đó. */
-    async prepare(req: { projectId: string; workflow: Workflow; writes: boolean; base?: SessionBase; forkSha?: string }): Promise<ProjectGatePinned> {
-      const r = await real.pin(req);
+    /** Như lõi với workflow có worktree: chốt base, kiểm phần của worktree rồi kiểm ở đó. */
+    async prepare(req: { projectId: string; workflow: Workflow; writes: boolean; base?: SessionBase; forkSha?: string }): Promise<ProjectGatePinned<WorkspacePin | null>> {
+      const p = await real.pin(req);
+      if (p.blocked) return p;
+      if (p.pin === null) return { blocked: null, pin: null };
+      const r = await real.workspace({ projectId: req.projectId, pin: p.pin });
       if (r.blocked) return r;
       const blocked = await real.check({ projectId: req.projectId, entry: entry(req.workflow), writes: req.writes, pin: r.pin });
       return blocked ? { blocked } : r;
@@ -284,6 +287,22 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     cfg.reads.length = 0;
     expect(await at(OLD)).toBeNull();
     expect(cfg.reads.filter((x) => x.startsWith('read '))).toHaveLength(1);
+  });
+
+  it('chốt commit base không kiểm namespace, git lfs (chỉ worktree cần); hai kiểm đó ở `workspace`, trên đúng commit đã chốt', async () => {
+    const { gate, ws, id } = await setup();
+    Object.assign(ws.state, { user: null, lfs: true });
+    const r = await gate.real.pin({ projectId: id });
+    expect(r).toEqual({ blocked: null, pin: { baseSha: OLD, baseBranch: 'main', baseRef: 'origin/main', fetchedAt: 5_000, projectBase: true } });
+    expect(ws.state.calls).toEqual(['resolve remote main']);
+    if (r.blocked || !r.pin) throw new Error('bị chặn');
+    const pin = r.pin;
+    expect(blockedOf(await gate.real.workspace({ projectId: id, pin }))).toMatchObject({ reason: 'namespace_missing' });
+    ws.state.user = 'mui';
+    expect(blockedOf(await gate.real.workspace({ projectId: id, pin }))).toMatchObject({ reason: 'lfs_missing', details: { baseSha: OLD } });
+    expect(ws.state.calls.filter((x) => x.startsWith('resolve'))).toHaveLength(1);
+    await env.call('project.remove', { projectId: id });
+    expect(blockedOf(await gate.real.workspace({ projectId: id, pin }))).toMatchObject({ code: 'not_found' });
   });
 
   it('project bị gỡ giữa lúc chốt base và lúc kiểm → not_found', async () => {

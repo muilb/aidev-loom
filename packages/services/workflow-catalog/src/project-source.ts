@@ -32,6 +32,8 @@ export interface LayeredCatalogDeps extends Pick<BuiltInCatalogDeps, 'onInvalid'
 
 export interface LayeredCatalog {
   readonly projectInSessions: boolean;
+  /** `effective` của `id` có đọc nguồn project không: cờ bật, đã nối nguồn, không phải chat. */
+  byCommit(id: string): boolean;
   /** `projectId` vắng = chỉ built-in; `at` như `find`. Không đọc được commit cấu hình → ném (màn Workflows báo ở nhóm project, F05 R1). */
   view(projectId?: string, at?: string): Promise<CatalogView>;
   /**
@@ -114,8 +116,10 @@ export function createLayeredCatalog(base: WorkflowCatalog, deps: LayeredCatalog
     if (source === 'project') throw notFound(id);
     return base.get(id);
   };
+  const byCommit = (id: string) => deps.projectInSessions === true && deps.project !== undefined && id !== CHAT_WORKFLOW_ID;
   return {
     projectInSessions: deps.projectInSessions === true,
+    byCommit,
     find,
     async view(projectId, at) {
       const builtIn = base.list();
@@ -124,7 +128,7 @@ export function createLayeredCatalog(base: WorkflowCatalog, deps: LayeredCatalog
       return { entries: mergeLayers([builtIn, p.entries]), skipped: p.skipped };
     },
     async effective(id, { projectId, at }) {
-      if (deps.projectInSessions !== true || projectId === undefined || !deps.project || id === CHAT_WORKFLOW_ID) return base.get(id);
+      if (projectId === undefined || !deps.project || !byCommit(id)) return base.get(id);
       const sha = at ?? (await deps.project.configSha(projectId));
       if (sha !== null) return { ...(await find(id, { projectId, at: sha })), configSha: sha };
       // Chưa có commit cấu hình ở máy (chưa fetch lần nào): workflow có worktree sẽ fetch và được tra lại ở base đã chốt.

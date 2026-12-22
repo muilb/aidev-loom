@@ -99,6 +99,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     home: opts.home ?? tempHome(),
     executorId: 'exec-test',
     workflows: opts.lookup ?? {
+      byCommit: () => false,
       get: (id) => {
         const workflow = workflows.get(id);
         return Promise.resolve(workflow ? { workflow, source: 'built-in', hash: testHash(workflow) } : undefined);

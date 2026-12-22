@@ -1,5 +1,6 @@
 // Cổng tạo session theo project (T-12-18; port `ProjectGate` của lõi, engine-host nối), hai bước vì lõi phải biết commit base
-// mới tra được workflow (T-05-12). `pin`: chốt base (fetch, base = commit cấu hình, Q-F10-1), namespace, `git lfs`. `check`: đọc lại
+// mới tra được workflow (T-05-12). `pin`: chốt base (fetch, base = commit cấu hình, Q-F10-1). `workspace`: namespace, `git lfs`, chỉ
+// cho session có worktree. `check`: đọc lại
 // commit cấu hình của session (F12 R2b), rồi chặn theo thứ tự 02 §13: `trust_required` (cần tin cậy lại; chưa tin cậy + bước `check`,
 // AC-12-02; workflow của project chưa tin cậy đúng nội dung, F12 R2d) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02 §3.9b, AC-12-27) → file ràng buộc
 // sai schema (`constraints_invalid`) → `identity_missing` (bước ghi file, F02 R7, AC-12-31) → `fieldErrors` của bước `check` (F08 R6).
@@ -16,7 +17,7 @@ import { type ConfigGitPort, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
 import { readTrustReview } from './trust-read.ts';
 import { type WorkflowFilesPort, workflowTrustGate } from './workflow-trust.ts';
-import { type WorkspacePrecheckPort, precheckWorkspace } from './workspace-precheck.ts';
+import { type WorkspacePrecheckPort, checkWorkspace, pinBase } from './workspace-precheck.ts';
 
 export interface ProjectGateDeps {
   /** Vắng = engine chưa nối đọc `.aidev/` → chỉ kiểm tin cậy (theo trạng thái đã lưu) và danh tính. */
@@ -87,7 +88,13 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
     async pin({ projectId, base, forkSha }) {
       const row = store.getActive(projectId);
       if (!row) return { blocked: gone() };
-      return deps.workspace ? precheckWorkspace(services, store, deps.workspace, row, base, forkSha) : { blocked: null, pin: null };
+      return deps.workspace ? pinBase(services, store, deps.workspace, row, base, forkSha) : { blocked: null, pin: null };
+    },
+    async workspace({ projectId, pin }) {
+      const row = store.getActive(projectId);
+      if (!row) return { blocked: gone() };
+      if (!deps.workspace) throw new Error('service-project: chưa nối tiền kiểm workspace mà đã có base');
+      return checkWorkspace(deps.workspace, row, pin);
     },
     async check({ projectId, entry, writes, pin }) {
       const { workflow, source } = entry;

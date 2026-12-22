@@ -1,7 +1,7 @@
 // @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get / preview` (F02 R3, R6; 02 §3.9, §3.10; Q8).
 // Nguồn `built-in` và `project` (T-05-02) do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import {
-  ApiFailure, CHAT_WORKFLOW_ID, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
+  ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
   validateSessionInput,
   type AgentRef, type AgentResolution, type AgentStep, type ApiOutput, type ApiParsedInput, type AppSettings, type Budget, type Params,
   type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
@@ -206,18 +206,20 @@ interface PreviewRequest {
 }
 
 /**
- * Dòng cần xem và phần đọc từ project, cùng thứ tự với `session.create` (AC-02-06): có chọn base thì biết base trước rồi tra ở đó;
- * không thì tra ở commit cấu hình mặc định, có worktree thì tra lại ở base bất kể ra nguồn nào.
+ * Dòng cần xem và phần đọc từ project, cùng thứ tự với `session.create` (AC-02-06): có chọn base mà bản có thể khác theo commit
+ * (`baseFirst`) thì biết base trước rồi tra ở đó; không thì tra ở commit cấu hình mặc định, có worktree thì tra lại ở base bất kể ra
+ * nguồn nào, không có worktree thì bỏ qua base.
  */
-async function lookup(find: (at?: string) => Promise<CatalogEntry>, id: string, { projectId, base }: PreviewRequest, ports: PreviewPorts | undefined): Promise<{ e: CatalogEntry; info: PreviewProjectInfo }> {
+async function lookup(find: (at?: string) => Promise<CatalogEntry>, baseFirst: boolean, { projectId, base }: PreviewRequest, ports: PreviewPorts | undefined): Promise<{ e: CatalogEntry; info: PreviewProjectInfo }> {
   const read = async (workspace: boolean, chosen?: SessionBase): Promise<PreviewProjectInfo> =>
     projectId === undefined || !ports?.project ? { base: null, warnings: [], teamRestrictions: null } : ports.project({ projectId, workspace, ...(chosen ? { base: chosen } : {}) });
-  if (base && id !== CHAT_WORKFLOW_ID) {
+  if (base && baseFirst) {
     const info = await read(true, base);
     return { e: await find(info.base?.sha), info };
   }
   const e = await find();
-  const info = await read(workspaceOf(e.workflow) === 'worktree');
+  const workspace = workspaceOf(e.workflow) === 'worktree';
+  const info = await read(workspace, workspace ? base : undefined);
   return { e: info.base && info.base.sha !== e.configSha ? await find(info.base.sha) : e, info };
 }
 
@@ -304,7 +306,7 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
   router.handle('workflow.preview', async ({ id, projectId, source, params, base }) => {
     checkProject(projectId);
     const req: PreviewRequest = { params, projectId, base };
-    const { e, info } = await lookup((at) => entryOf({ id, projectId, source }, at), id, req, deps.preview);
+    const { e, info } = await lookup((at) => entryOf({ id, projectId, source }, at), source === undefined ? catalog.byCommit(id) : source === 'project', req, deps.preview);
     const { file } = e;
     return preview(services, e, info, req, deps, (message) => warnOnce(projectId ?? '', file, message));
   });

@@ -154,6 +154,20 @@ async function boot(files: Files = FIX, o: { remote?: false; on?: boolean | null
   return { repo, first, push, workflowErrors, hook, projectId, send, ok, create, blocked, snapshot, trust, preview, seen, restart, cancel, state: (id: string) => db().prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state, engine: () => engine };
 }
 
+/** Lần lượt dựng ba lý do của tiền kiểm workspace, mỗi lý do kèm base để chọn; lượt sau bỏ lý do trước. */
+async function* missing(e: Awaited<ReturnType<typeof boot>>): AsyncGenerator<[string, SessionBase]> {
+  yield ['base_unavailable', { kind: 'local', branch: 'khong-co' }];
+  git(e.repo, 'config', 'user.email', '');
+  yield ['namespace_missing', LOCAL];
+  git(e.repo, 'config', 'user.email', 'dev@example.invalid');
+  commit(e.repo, { '.gitattributes': '*.bin filter=lfs diff=lfs merge=lfs -text\n' });
+  e.hook.run = (args) => {
+    if (args[0] === 'lfs') throw new Error('máy không có git lfs');
+  };
+  yield ['lfs_missing', LOCAL];
+  delete e.hook.run;
+}
+
 const CHANGED = { code: 'conflict', reason: 'workflow_changed' };
 const why = (e: ApiError | undefined) => e?.trust?.workflow?.files.map((f) => [f.path.slice(DIR.length), f.reason]);
 const LOCAL: SessionBase = { kind: 'local', branch: 'main' };
@@ -262,6 +276,17 @@ describe('session.create chạy workflow của project (T-05-12, cờ bật)', (
     expect(e.snapshot(await e.create('chat', { request: 'hỏi', base: LOCAL }))).toMatchObject({ source: 'built-in', base: null });
   }, 90_000);
 
+  it('`workspace: none` chọn base: không chốt được commit thì bị chặn, thiếu namespace hay git lfs thì vẫn tạo được; workflow có worktree bị chặn ở cả ba', async () => {
+    const e = await boot({ [`${DIR}xem.yaml`]: flow('xem', 'Bản nhóm', { none: true }), [`${DIR}fix.yaml`]: flow('fix', 'Có worktree') });
+    await e.trust('xem');
+    await e.trust('fix');
+    for await (const [reason, base] of missing(e)) {
+      expect(await e.blocked('fix', { base }), reason).toMatchObject({ reason });
+      if (reason === 'base_unavailable') expect(await e.blocked('xem', { base })).toMatchObject({ reason });
+      else expect(e.snapshot(await e.create('xem', { base })), reason).toMatchObject({ source: 'project', title: 'Bản nhóm', base: null });
+    }
+  }, 90_000);
+
   it('F10 R8, INV-21: fork chạy bản ở commit nguồn, không phải bản mới nhất, và cũng phải tin cậy đúng nội dung đó', async () => {
     const e = await boot({ [`${DIR}demo.yaml`]: flow('demo', 'Bản 1') });
     await e.trust('demo');
@@ -363,4 +388,12 @@ describe('cờ `projectInSessions` tắt (mặc định): như trước T-05-12'
     expect(await e.preview('demo', { source: 'project' })).toMatchObject({ trust: 'trusted', workflow: { source: 'project', configSha: e.first } });
     expect(e.workflowErrors()).toEqual([]);
   }, 120_000);
+
+  it('built-in `workspace: none` bỏ qua base đã chọn: ba lý do của tiền kiểm workspace không chặn nó, chỉ chặn workflow có worktree', async () => {
+    const e = await boot(FIX, { on: null });
+    for await (const [reason, base] of missing(e)) {
+      expect(e.snapshot(await e.create('xem', { base })), reason).toMatchObject({ source: 'built-in', title: 'Gốc xem', base: null });
+      expect(await e.blocked('demo', { base }), reason).toMatchObject({ reason });
+    }
+  }, 90_000);
 });

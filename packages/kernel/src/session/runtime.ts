@@ -30,6 +30,8 @@ export interface WorkflowLookup {
    * Mỗi lần gọi trả một object mới: bên cài nhận ra đúng bản cổng đã kiểm theo object này.
    */
   get(id: string, at: { projectId: string | null; sha?: string }): Promise<WorkflowEntry | undefined>;
+  /** Bản của `id` có thể khác nhau theo commit của project không; false (vd. chat, chỉ chạy built-in) → `get` không đọc project. */
+  byCommit(id: string): boolean;
 }
 
 export interface ProjectInfo {
@@ -222,11 +224,13 @@ export interface KernelRuntime {
  * `requires_unmet` → `identity_missing` → `fieldErrors` của bước `check` (R6). Trả null = cho tạo.
  */
 export interface ProjectGate {
-  /**
-   * Chốt base (F10 R1, T-10-08): fetch gộp (Q-F10-1), namespace, `git lfs` → `base_unavailable` / `namespace_missing` /
-   * `lfs_missing`. Lõi lưu `pin` ở `sessions.workspace_pin_json`; null (chưa nối tiền kiểm) hoặc vắng → session không có worktree.
-   */
+  /** Chốt commit base (F10 R1, T-10-08): fetch gộp (Q-F10-1) → `base_unavailable`. null (chưa nối tiền kiểm) hoặc vắng → session không có worktree. */
   pin?(req: ProjectGatePinRequest): Promise<ProjectGatePinned>;
+  /**
+   * Kiểm phần chỉ session có worktree cần, ở base đã chốt: `namespace_missing` / `lfs_missing`. Lõi lưu kết quả ở
+   * `sessions.workspace_pin_json`. Vắng → `pin` đã trả đủ `WorkspacePin`.
+   */
+  workspace?(req: { projectId: string; pin: SessionBasePin }): Promise<ProjectGatePinned<WorkspacePin>>;
   /** Kiểm bản workflow sắp chạy, mọi file `.aidev/` đọc ở `pin.baseSha`, không có `pin` thì ở `entry.configAt`. */
   check(req: ProjectGateCheckRequest): Promise<ApiFailure | null>;
 }
@@ -244,11 +248,14 @@ export interface ProjectGateCheckRequest {
   /** Nguồn (`source`) luôn có: workflow của project phải được tin cậy đúng nội dung (INV-21). */
   entry: WorkflowEntry;
   writes: boolean;
-  pin: WorkspacePin | null;
+  pin: SessionBasePin | null;
 }
 
+/** Commit base đã chốt, chưa có phần chỉ worktree cần. */
+export type SessionBasePin = Omit<WorkspacePin, 'user' | 'lfs' | 'submodules' | 'sparse'>;
+
 /** Bị chặn, hoặc qua kèm base đã chốt (null khi chưa nối tiền kiểm workspace). */
-export type ProjectGatePinned = { blocked: ApiFailure } | { blocked: null; pin: WorkspacePin | null };
+export type ProjectGatePinned<P = SessionBasePin | null> = { blocked: ApiFailure } | { blocked: null; pin: P };
 
 /** Worktree vừa tạo (`<AIDEV_HOME>/worktrees/<sessionId>`, branch `aidev/<user>/<seq>-<slug>`, F10 R1). */
 export interface CreatedWorktree {

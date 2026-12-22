@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 /** `at`: bản ở từng commit (`default` = commit cấu hình mặc định `OLD`); vắng = không có workflow. */
-function setup(at: Record<string, Version | undefined>, o: { pinSha?: string; blocked?: 'pin' | 'check'; gate?: false; noPin?: true; fails?: string; configAt?: string | null; extraSteps?: StepType[] } = {}) {
+function setup(at: Record<string, Version | undefined>, o: { pinSha?: string; blocked?: 'pin' | 'check'; gate?: false; noPin?: true; fails?: string; configAt?: string | null; byCommit?: false; workspace?: 'ok' | 'namespace_missing' | 'lfs_missing'; extraSteps?: StepType[] } = {}) {
   const log: string[] = [];
   const checks: ProjectGateCheckRequest[] = [];
   const scopes: SnapshotScope[] = [];
@@ -44,6 +44,7 @@ function setup(at: Record<string, Version | undefined>, o: { pinSha?: string; bl
   const name = (sha: string | undefined) => (sha === undefined ? 'mặc định' : sha[0]);
   h = chatHarness({
     lookup: {
+      byCommit: (id) => o.byCommit !== false && id !== 'chat',
       get(id, q) {
         log.push(`tra ${name(q.sha)}`);
         if (o.fails === name(q.sha)) return Promise.reject(new Error('git lỗi'));
@@ -59,6 +60,12 @@ function setup(at: Record<string, Version | undefined>, o: { pinSha?: string; bl
           pin: (req) => {
             log.push(`chốt ${req.forkSha?.[0] ?? req.base?.branch ?? 'mặc định'}`);
             return Promise.resolve(o.blocked === 'pin' ? { blocked: denied('validation_failed', 'base_unavailable') } : { blocked: null, pin: { ...PIN, baseSha: req.forkSha ?? o.pinSha ?? NEW } });
+          },
+        }),
+        ...(o.workspace === undefined ? {} : {
+          workspace: (req) => {
+            log.push(`worktree ${req.pin.baseSha[0] ?? '-'}`);
+            return Promise.resolve(o.workspace === 'ok' ? { blocked: null, pin: { ...PIN, ...req.pin, user: 'khac' } } : { blocked: denied('validation_failed', o.workspace ?? '') });
           },
         }),
         check: (req) => {
@@ -129,6 +136,40 @@ describe('kernel — workflow của session tra ở commit base đã chốt (T-0
     expect(stored(none.h, (await create(none.h, { base: { kind: 'local', branch: 'dev' } })).id)).toEqual(['project', 'Ở nhánh', null]);
     expect(none.checks[0]?.pin?.baseSha).toBe(NEW);
     expect([none.scopes[0]?.configAt, ...none.agents]).toEqual([NEW, NEW]);
+  });
+
+  it('namespace, git lfs chỉ kiểm khi có worktree, sau khi chốt bản workflow và trước phần tin cậy; kết quả lưu vào session', async () => {
+    const base = { kind: 'local', branch: 'dev' };
+    const versions = { default: { workflow: flow('Cũ') }, [NEW]: { workflow: flow('Mới') } };
+    const t = setup(versions, { workspace: 'ok' });
+    const s = await create(t.h);
+    expect(t.log).toEqual(['tra mặc định', 'chốt mặc định', 'tra b', 'worktree b', 'kiểm Mới b']);
+    expect(JSON.parse(t.h.db.prepare('SELECT workspace_pin_json AS p FROM sessions WHERE id = ?').get<{ p: string }>(s.id)?.p ?? '{}')).toMatchObject({ user: 'khac', baseSha: NEW });
+    t.h.dispose();
+    for (const workspace of ['namespace_missing', 'lfs_missing'] as const) {
+      const e = setup({ ...versions, [NEW]: { workflow: flow('Mới') } }, { workspace, blocked: 'check' });
+      for (const extra of [{}, { base }]) expect(await fails(create(e.h, extra)), workspace).toMatchObject({ reason: workspace });
+      expect([e.checks, count(e.h)]).toEqual([[], 0]);
+      e.h.dispose();
+      const none = setup({ [NEW]: { workflow: flow('Xem', NONE) } }, { workspace });
+      expect(stored(none.h, (await create(none.h, { base })).id)).toEqual(['project', 'Xem', null]);
+      expect(none.log).toEqual(['chốt dev', 'tra b', 'kiểm Xem b']);
+      none.h.dispose();
+    }
+    h = undefined;
+  });
+
+  it('chỉ chạy built-in (cờ tắt): workflow không có worktree bỏ qua base đã chọn; có worktree thì chốt đúng base đó', async () => {
+    const builtIn = (w: Workflow): Version => ({ workflow: w, source: 'built-in' });
+    const base = { kind: 'local', branch: 'dev' };
+    const none = setup({ default: builtIn(flow('Xem', NONE)) }, { byCommit: false, configAt: null, blocked: 'pin' });
+    expect(stored(none.h, (await create(none.h, { base })).id)).toEqual(['built-in', 'Xem', null]);
+    expect(none.log).toEqual(['tra mặc định', 'kiểm Xem -']);
+    expect(none.scopes[0]?.configAt).toBeUndefined();
+    none.h.dispose();
+    const wt = setup({ default: builtIn(flow('Gốc')), [NEW]: builtIn(flow('Gốc')) }, { byCommit: false, configAt: null });
+    expect(stored(wt.h, (await create(wt.h, { base })).id)).toEqual(['built-in', 'Gốc', NEW]);
+    expect(wt.log).toEqual(['tra mặc định', 'chốt dev', 'tra b', 'kiểm Gốc b']);
   });
 
   it('02 §3.9: `workspace: none` và chat không chốt base (không fetch); nguồn snapshot đọc ở commit đã tra workflow', async () => {
