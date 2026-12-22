@@ -275,9 +275,10 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
       'http.sslVerify', 'http.https://x.example/.sslVerify', 'http.extraHeader', 'core.bare',
       'uploadpack.packObjectsHook', 'init.templateDir', 'trace2.eventTarget', 'trace2.normalTarget', 'hook.lint.command',
       'submodule.lib.url', 'submodule.lib.update', 'http.saveCookies', 'http.https://x.example/.cookieFile', 'alias.ap', 'Alias.X',
+      'core.autocrlf', 'core.eol', 'core.symlinks', 'core.fileMode', 'core.attributesFile', 'attr.tree',
     ];
     for (const k of risky) expect(isRiskyConfigKey(k), k).toBe(true);
-    for (const k of ['user.name', 'branch.main.remote', 'remote.origin.fetch', 'core.autocrlf', 'hook.lint.event']) expect(isRiskyConfigKey(k), k).toBe(false);
+    for (const k of ['user.name', 'branch.main.remote', 'remote.origin.fetch', 'core.ignorecase', 'hook.lint.event']) expect(isRiskyConfigKey(k), k).toBe(false);
     for (const k of ['remote.origin.url', 'credential.helper', 'http.https://x/.extraHeader', 'url.https://t@x/.insteadOf', 'submodule.lib.url']) expect(isSecretConfigKey(k), k).toBe(true);
     for (const k of ['filter.x.clean', 'core.sshCommand', 'http.sslVerify']) expect(isSecretConfigKey(k), k).toBe(false);
   });

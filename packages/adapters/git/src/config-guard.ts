@@ -26,8 +26,14 @@ import { pinGit, type GitClient } from './git.ts';
 
 export { GitConfigChangedError, GitConfigLimitError, describeGitConfigChanges, type GitConfigScope } from './config-result.ts';
 
-/** Khoá chọn nơi git đọc thuộc tính ngoài `.gitattributes` của cây (T-08-04, `attributes-guard.ts`). */
-const ATTRIBUTE_KEYS: readonly RegExp[] = [/^core\.attributesfile$/, /^attr\.tree$/];
+/**
+ * Khoá quyết định git chuyển đổi file thế nào khi so với HEAD (T-08-04): nơi đọc thuộc tính ngoài `.gitattributes` của cây
+ * (`attributes-guard.ts`), CRLF, symlink và quyền chạy. Ảnh chụp cũ còn lưu không ghi các khoá này.
+ */
+const CONVERSION_KEYS: readonly RegExp[] = [/^core\.(attributesfile|autocrlf|eol|symlinks|filemode)$/, /^attr\.tree$/];
+/** Giá trị `git init` tự ghi vào config của mọi repo: ảnh chụp cũ mà nay thấy đúng giá trị này thì không coi là đổi. */
+const INIT_VALUES: Readonly<Record<string, string>> = process.platform === 'win32' ? { 'core.filemode': 'false', 'core.symlinks': 'false' } : { 'core.filemode': 'true' };
+const isInitValue = (key: string, now: readonly GitConfigValue[] | undefined): boolean => now?.length === 1 && now[0] === INIT_VALUES[key];
 
 /**
  * Khoá làm git chạy chương trình, đổi gốc cây, nạp file cấu hình khác, đổi nơi push / fetch (agent trỏ `origin` sang
@@ -68,7 +74,7 @@ const RISKY_KEYS: readonly RegExp[] = [
   // alias sống trong config dùng chung: session sau gọi `git ap` = `apply --unsafe-paths` (ghi file ra ngoài worktree), hay
   // alias `!…` chạy lệnh shell (review #239).
   /^alias\./,
-  ...ATTRIBUTE_KEYS,
+  ...CONVERSION_KEYS,
 ];
 
 export const isRiskyConfigKey = (key: string): boolean => RISKY_KEYS.some((re) => re.test(key.toLowerCase()));
@@ -295,6 +301,7 @@ export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, sig
   const known = new Map(snap.files.filter((f) => !(FILE_KEY in f.entries)).map((f) => [f.path, f]));
   const extra = moduleConfigs(snap.modulesDirs).filter((p) => !known.has(p));
   const changes: ConfigDiff[] = [];
+  const legacy = isLegacySnapshot(snap);
   for (const file of [...known.keys(), ...extra]) {
     const orig = known.get(file);
     const scope: GitConfigScope = orig?.scope ?? 'repo';
@@ -307,7 +314,7 @@ export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, sig
     const now = toStored(snap.salt, read ?? {}).stored;
     for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
       if (isAttributeKey(key)) continue;
-      if (sameValues(before[key], now[key])) continue;
+      if (sameValues(before[key], now[key]) || (legacy && before[key] === undefined && isInitValue(key, now[key]))) continue;
       const kind: GitConfigChangeKind = before[key] === undefined ? 'added' : now[key] === undefined ? 'removed' : 'changed';
       changes.push({ file, scope, kind, key, ...(now[key] !== undefined ? { now: now[key] } : {}) });
     }
@@ -341,7 +348,7 @@ export async function restoreGitConfig(
       continue;
     }
     // Ảnh chụp cũ không ghi các khoá này: có thể là của dev, chỉ báo.
-    if (legacy && ATTRIBUTE_KEYS.some((re) => re.test(key))) continue;
+    if (legacy && CONVERSION_KEYS.some((re) => re.test(key))) continue;
     const orig = known.get(file);
     if (key === '') {
       if (orig?.exists !== true) fs.rmSync(file, { force: true });
