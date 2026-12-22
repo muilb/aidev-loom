@@ -1,7 +1,7 @@
 // T-08-04: đọc diff cho policy (F08 R8–R9) và `session.diff` (F03 R5): `diff --raw -z` (mode, rename, gitlink 160000) +
 // numstat, nội dung file ở một commit, danh sách commit trong khoảng, patch theo file. Chỉ đọc, không khoá repo.
 import type { AbortSignalLike } from '@aidev/contracts';
-import { type GitClient, GitCommandError } from './git.ts';
+import { type GitClient, GitCommandError, WorkspaceError } from './git.ts';
 
 export type DiffStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
 
@@ -70,11 +70,21 @@ export function parseNumstat(out: string): { path: string; added: number | null;
   return res;
 }
 
-/** Diff `from..to` (sha đầy đủ) với mode, đổi tên, gitlink và numstat. */
+/**
+ * stdout đầy đủ của lệnh liệt kê (diff, rev-list, diff-tree). Runner chỉ giữ phần cuối khi quá trần đầu ra: dùng phần đó thì
+ * mất phần đầu danh sách mà không ai biết, nên ném `git_failed` (bước `policy` fail thay vì coi là sạch).
+ */
+async function fullOut(git: GitClient, dir: string, args: readonly string[], o: DiffReadOptions): Promise<string> {
+  const res = await git.run(dir, args, o);
+  if (res.truncated) throw new WorkspaceError('git_failed', `git ${args.slice(0, 2).join(' ')}: output quá trần, danh sách file không đầy đủ`);
+  return res.stdout;
+}
+
+/** Diff `from..to` (sha đầy đủ) với mode, đổi tên, gitlink và numstat. Danh sách quá trần đầu ra → ném. */
 export async function readDiff(git: GitClient, dir: string, from: string, to: string, o: DiffReadOptions = {}): Promise<RawDiffEntry[]> {
   assertSha(from, to);
-  const raw = parseRaw(await git.out(dir, ['diff', '--raw', '-z', ...DIFF_FLAGS, from, to, '--'], o));
-  const nums = parseNumstat((await git.run(dir, ['diff', '--numstat', '-z', ...DIFF_FLAGS, from, to, '--'], o)).stdout);
+  const raw = parseRaw(await fullOut(git, dir, ['diff', '--raw', '-z', ...DIFF_FLAGS, from, to, '--'], o));
+  const nums = parseNumstat(await fullOut(git, dir, ['diff', '--numstat', '-z', ...DIFF_FLAGS, from, to, '--'], o));
   const byPath = new Map(nums.map((n) => [n.path, n]));
   return raw.map((r) => {
     const n = byPath.get(r.path);
@@ -92,14 +102,14 @@ export async function showFile(git: GitClient, dir: string, sha: string, path: s
   return (await git.run(dir, ['cat-file', 'blob', spec], o)).stdout;
 }
 
-/** Commit trong `from..to` (cũ trước), mỗi commit kèm file nó chạm (để kiểm ngoại lệ memory, Q-F08-2). */
+/** Commit trong `from..to` (cũ trước), mỗi commit kèm file nó chạm (để kiểm ngoại lệ memory, Q-F08-2). Danh sách quá trần → ném. */
 export async function commitsBetween(git: GitClient, dir: string, from: string, to: string, o: DiffReadOptions = {}): Promise<{ sha: string; files: string[] }[]> {
   assertSha(from, to);
-  const list = await git.out(dir, ['rev-list', '--reverse', `${from}..${to}`], o);
+  const list = await fullOut(git, dir, ['rev-list', '--reverse', `${from}..${to}`], o);
   const shas = list.split('\n').filter((s) => s !== '');
   const res: { sha: string; files: string[] }[] = [];
   for (const sha of shas) {
-    const files = await git.out(dir, ['diff-tree', '--no-commit-id', '-r', '-z', '--name-only', '-m', '--root', sha], o);
+    const files = await fullOut(git, dir, ['diff-tree', '--no-commit-id', '-r', '-z', '--name-only', '-m', '--root', sha], o);
     res.push({ sha, files: [...new Set(files.split('\0').filter((f) => f !== ''))] });
   }
   return res;

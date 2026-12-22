@@ -604,3 +604,38 @@ describe('rangePatch / filePatch: git trả quá trần đầu ra (client giả,
     for (const p of both(result(over))) await expect(p).rejects.toBeInstanceOf(GitCommandError);
   });
 });
+
+describe('readDiff / commitsBetween: danh sách quá trần đầu ra → ném, không trả danh sách thiếu (bước policy fail)', () => {
+  const A = 'a'.repeat(40);
+  const B = 'b'.repeat(40);
+  const ok = (stdout: string, truncated = false): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated, durationMs: 1, treeKill: 'job-object' });
+  /** Lệnh `cut` (`--raw`, `--numstat`, `rev-list`, `diff-tree`) trả output đã bị cắt (git tự thoát trước nhịp theo dõi). */
+  const client = (cut: string): GitClient => {
+    const run: GitClient['run'] = (_d, args) => {
+      const out = args.includes('--raw') ? ':100644 100644 x y M\0b.ts\0' : args.includes('--numstat') ? '1\t0\tb.ts\0' : args.includes('rev-list') ? `${B}\n` : 'b.ts\0';
+      return Promise.resolve(ok(out, args.includes(cut)));
+    };
+    return { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
+  };
+
+  it.each(['--raw', '--numstat'])('readDiff: %s bị cắt → WorkspaceError git_failed', async (cut) => {
+    expect(await readDiff(client('khong-co'), 'D:/r', A, B)).toEqual([{ status: 'M', path: 'b.ts', oldPath: null, oldMode: '100644', newMode: '100644', added: 1, deleted: 0 }]);
+    await expect(readDiff(client(cut), 'D:/r', A, B)).rejects.toMatchObject({ name: WorkspaceError.name, reason: 'git_failed', message: expect.stringContaining('không đầy đủ') });
+  });
+
+  it.each(['rev-list', 'diff-tree'])('commitsBetween: %s bị cắt → WorkspaceError git_failed', async (cut) => {
+    expect(await commitsBetween(client('khong-co'), 'D:/r', A, B)).toEqual([{ sha: B, files: ['b.ts'] }]);
+    await expect(commitsBetween(client(cut), 'D:/r', A, B)).rejects.toMatchObject({ reason: 'git_failed' });
+  });
+
+  it('git thật, trần nhỏ: dù git tự thoát (truncated) hay bị kill (output_limit) đều ném, không bao giờ trả danh sách', async () => {
+    const repo = path.join(tmp('diff cut '), 'r');
+    const base = await initRepo(git, repo);
+    write(repo, Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/tệp-${i}.ts`, `${i}\n`])));
+    const head = await commit(repo, 'nhiều file');
+    const small: GitClient = { ...git, run: (d, a, o) => git.run(d, a, { ...o, maxOutputBytes: 200 }) };
+    expect(await readDiff(git, repo, base, head)).toHaveLength(40);
+    await expect(readDiff(small, repo, base, head)).rejects.toBeInstanceOf(Error);
+    await expect(commitsBetween(small, repo, base, head)).rejects.toBeInstanceOf(Error);
+  }, 60_000);
+});
