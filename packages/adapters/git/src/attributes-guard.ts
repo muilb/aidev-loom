@@ -17,6 +17,7 @@ import type { AbortSignalLike, GitConfigFileSnapshot, GitConfigSnapshot, GitConf
 import { LIMITS, saltedHash, sameValue, type ConfigDiff, type GitConfigScope } from './config-result.ts';
 import type { GitClient } from './git.ts';
 import { entryAt } from './gitlink-dir.ts';
+import { gitDirsUnder, isGitDir } from './module-dirs.ts';
 
 export const INFO_KEY = 'info/attributes';
 export const FILE_KEY = 'attributes';
@@ -89,33 +90,11 @@ async function systemFallback(git: GitClient, worktree: string, signal?: AbortSi
   return ['../..', '../../..'].map((up) => path.join(exec, up, 'etc', 'gitattributes'));
 }
 
-/** Thư mục là gitdir (đủ để git nhận), không phải nhánh ref trùng tên. */
-const isGitDir = (dir: string): boolean => ['HEAD', 'objects', 'refs'].every((n) => fs.existsSync(path.join(dir, n)));
-
 /** File cấu hình mang `INFO_KEY`: file đầu của mỗi thư mục chung / gitdir (`own`), và `config` của gitdir dưới `modules/`. */
 export function infoConfigs(own: readonly string[], modules: readonly string[]): Set<string> {
   const byDir = new Map<string, string>();
-  for (const f of [...own, ...modules.filter((m) => isGitDir(path.dirname(m)))]) if (!byDir.has(path.dirname(f))) byDir.set(path.dirname(f), f);
+  for (const f of [...own, ...modules]) if (!byDir.has(path.dirname(f))) byDir.set(path.dirname(f), f);
   return new Set(byDir.values());
-}
-
-/** Mọi gitdir dưới các thư mục `modules/` (tên submodule có thể có `/`, submodule lồng nằm trong `modules/` của nó). */
-function moduleGitDirs(modulesDirs: readonly string[]): string[] {
-  const found: string[] = [];
-  const walk = (dir: string, depth: number): void => {
-    let ents: fs.Dirent[];
-    try {
-      ents = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    const own = isGitDir(dir);
-    if (own) found.push(path.normalize(dir));
-    if (depth === 0) return;
-    for (const e of ents) if (e.isDirectory() && !(own && ['objects', 'refs', 'logs', 'info', 'hooks'].includes(e.name))) walk(path.join(dir, e.name), depth - 1);
-  };
-  for (const d of modulesDirs) walk(d, 32);
-  return found;
 }
 
 /**
@@ -135,7 +114,7 @@ export function diffAttributes(snap: GitConfigSnapshot): ConfigDiff[] {
   const legacy = isLegacySnapshot(snap);
   const pairs = snap.files.map((f) => ({ file: f.path, scope: f.scope, key: keyOf(f, legacy), before: f.entries }));
   const known = new Set(pairs.filter((p) => p.key !== undefined).map((p) => p.file));
-  for (const dir of moduleGitDirs(snap.modulesDirs)) {
+  for (const dir of gitDirsUnder(snap.modulesDirs)) {
     const file = path.join(dir, 'config');
     if (!known.has(file)) pairs.push({ file, scope: 'repo', key: INFO_KEY, before: {} });
   }

@@ -61,6 +61,33 @@ describe('engine-host sessionWorktreePort (T-10-08, F10 R1)', () => {
   }, 60_000);
 });
 
+describe('engine-host sessionWorktreePort: worktree có submodule (F10 R2b)', () => {
+  it('INV-07: đọc file đổi chỉ khi submodule dùng gitdir của worktree; không thì từ chối trước khi chạy git', async () => {
+    const r = repo();
+    const home = tempHome();
+    const g = defaultEngineGit(home, () => {});
+    if (!g?.workspace) throw new Error('không có git');
+    const allow = ['-c', 'protocol.file.allow=always'];
+    git(r.dir, ...allow, 'submodule', 'add', '-q', repo().dir, 'thư viện/con');
+    git(r.dir, 'commit', '-q', '-m', 'submodule');
+    const wt = path.join(tempHome(), 'cây');
+    const startSha = git(r.dir, 'rev-parse', 'HEAD');
+    const { gitDir } = await g.workspace.addWorktree({ repo: r.dir, path: wt, branch: 'aidev/dev/1-x', startSha });
+    git(wt, ...allow, 'submodule', 'update', '--init', '-q');
+    const port = sessionWorktreePort({ git: g.git, workspace: g.workspace, aidevHome: home });
+    const pinned = { path: wt, gitDir, baseSha: startSha };
+    const sub = path.join(wt, 'thư viện', 'con');
+    expect(await port.changedFiles(pinned)).toEqual([]);
+    fs.writeFileSync(path.join(sub, 'a.txt'), 'sửa\n');
+    expect(await port.changedFiles(pinned)).toEqual(['thư viện/con']);
+    const own = git(sub, 'rev-parse', '--absolute-git-dir');
+    fs.rmSync(path.join(sub, '.git'));
+    fs.cpSync(own, path.join(sub, '.git'), { recursive: true });
+    await expect(port.changedFiles(pinned)).rejects.toMatchObject({ reason: 'dirty_tree' });
+    await expect(port.fileStates?.(pinned)).rejects.toMatchObject({ reason: 'dirty_tree' });
+  }, 60_000);
+});
+
 describe('engine-host sessionWorktreePort: cấu hình git và nhận lại worktree (T-10-08)', () => {
   const setup = () => {
     const r = repo();

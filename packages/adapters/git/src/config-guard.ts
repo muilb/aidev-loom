@@ -18,11 +18,15 @@ import {
   FILE_KEY, attributesFileTargets, attributesFiles, defaultAttributesFiles, diffAttributes, infoConfigs, infoEntry, isAttributeKey, isLegacySnapshot,
   restoreAttributes,
 } from './attributes-guard.ts';
-import { MAX_SUBMODULE_DEPTH, commonDirOk, initializedSubmodules } from './clean.ts';
+import {
+  commonDirChanges, configLocations, linkChanges, moduleConfigs, restoreCommonDir, submoduleChanges, type RiskyEntries,
+} from './config-locations.ts';
 import {
   GitConfigChangedError, GitConfigLimitError, LIMITS, assertFileWithinLimits, diffId, sameValue, saltedHash as hash, toChange, type ConfigDiff, type GitConfigScope,
 } from './config-result.ts';
 import { pinGit, type GitClient } from './git.ts';
+import { ModuleDirsError } from './module-dirs.ts';
+import { rootCommonDir, walkSubmodules } from './submodule-links.ts';
 
 export { GitConfigChangedError, GitConfigLimitError, describeGitConfigChanges, type GitConfigScope } from './config-result.ts';
 
@@ -79,9 +83,6 @@ const RISKY_KEYS: readonly RegExp[] = [
 
 export const isRiskyConfigKey = (key: string): boolean => RISKY_KEYS.some((re) => re.test(key.toLowerCase()));
 
-/** Khoá nguy hiểm của một file → các giá trị nguyên văn (đúng thứ tự). Khoá `''` = file không đọc được. */
-type RiskyEntries = Record<string, string[]>;
-
 /** Giá trị dễ chứa bí mật: `isSecretGitConfigKey` của contracts (so không phân biệt hoa thường, #234, #245). */
 export const isSecretConfigKey = isSecretGitConfigKey;
 const URL_SECTIONS = new Set(GIT_CONFIG_URL_SECTIONS);
@@ -111,7 +112,6 @@ function toStored(salt: string, entries: RiskyEntries): { stored: Record<string,
   }
   return { stored, realKey };
 }
-
 
 /** Đọc khoá nguy hiểm của `file` bằng `git config --file … --list -z` (không theo include, không chạy chương trình nào). */
 async function readRisky(git: GitClient, file: string, signal?: AbortSignalLike): Promise<RiskyEntries | null> {
@@ -151,54 +151,6 @@ async function globalConfigFiles(git: GitClient, signal?: AbortSignalLike): Prom
   return [path.join(xdg, 'git', 'config'), path.join(os.homedir(), '.gitconfig')];
 }
 
-/** Gitdir và thư mục chung (common dir) của cây `dir` theo client `git` (đã ghim hay chưa), đường dẫn tuyệt đối. */
-async function gitDirs(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<{ gitDir: string; commonDir: string }> {
-  const gitDir = path.normalize(await git.out(dir, ['rev-parse', '--absolute-git-dir'], { signal }));
-  const common = await git.out(dir, ['rev-parse', '--git-common-dir'], { signal });
-  return { gitDir, commonDir: path.normalize(path.resolve(dir, common)) };
-}
-
-/**
- * Các file cấu hình git áp cho worktree và submodule đã khởi tạo, cùng thư mục `modules/` của từng gitdir. Gốc dùng
- * `gitDir` đã ghim (không theo file `.git` trong cây); submodule đọc lúc chụp, trước khi agent chạy.
- */
-async function configLocations(git: GitClient, worktree: string, gitDir: string, signal?: AbortSignalLike): Promise<{ files: string[]; modulesDirs: string[] }> {
-  const files: string[] = [];
-  const modulesDirs: string[] = [];
-  const visit = async (client: GitClient, dir: string, depth: number): Promise<void> => {
-    const d = await gitDirs(client, dir, signal);
-    files.push(path.join(d.commonDir, 'config'), path.join(d.commonDir, 'config.worktree'), path.join(d.gitDir, 'config.worktree'));
-    modulesDirs.push(path.join(d.gitDir, 'modules'));
-    if (depth >= MAX_SUBMODULE_DEPTH) return;
-    for (const rel of await initializedSubmodules(client, dir, signal)) await visit(git, path.join(dir, rel), depth + 1);
-  };
-  await visit(pinGit(git, worktree, gitDir, rootCommonDir(gitDir)), worktree, 0);
-  return { files: [...new Set(files)], modulesDirs };
-}
-
-/** Mọi file tên `name` dưới các thư mục `modules/` (gitdir của submodule, kể cả lồng nhau). */
-function moduleFiles(modulesDirs: readonly string[], name: string): string[] {
-  const found: string[] = [];
-  const walk = (dir: string, depth: number): void => {
-    if (depth > MAX_SUBMODULE_DEPTH * 4) return;
-    let ents: fs.Dirent[];
-    try {
-      ents = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of ents) {
-      const p = path.join(dir, e.name);
-      if (e.isFile() && e.name === name) found.push(path.normalize(p));
-      else if (e.isDirectory() && !e.isSymbolicLink() && e.name !== 'objects') walk(p, depth + 1);
-    }
-  };
-  for (const d of modulesDirs) walk(d, 0);
-  return found;
-}
-
-const moduleConfigs = (modulesDirs: readonly string[]): string[] => moduleFiles(modulesDirs, 'config');
-
 export interface CaptureGitConfigOptions {
   worktree: string;
   /** Gitdir của worktree từ `addWorktree` / `createSessionWorktree` (không đọc lại file `.git` trong cây). */
@@ -210,52 +162,24 @@ export interface CaptureGitConfigOptions {
   signal?: AbortSignalLike;
 }
 
-/**
- * Thư mục chung của gitdir gốc (engine tạo: `<common>/worktrees/<tên>`), suy từ đường dẫn; gitdir khác (repo thường)
- * → `undefined`. Chỉ dùng cho gốc: gitdir submodule có thể nằm dưới `modules/…/worktrees/` (review Duet #225).
- */
-function rootCommonDir(gitDir: string): string | undefined {
-  return path.basename(path.dirname(gitDir)) === 'worktrees' ? path.dirname(path.dirname(gitDir)) : undefined;
+/** Trạng thái không được lấy làm gốc để so: từ chối chụp. */
+function assertUnchanged(bad: readonly ConfigDiff[]): void {
+  if (bad.length > 0) throw new GitConfigChangedError({ changes: bad.slice(0, LIMITS.changes).map((d) => ({ file: d.file, scope: d.scope, kind: d.kind, key: d.key, restored: false })) });
 }
-
-
-/**
- * `commondir` của gitdir đã ghim trỏ sai (bản chép `.git` chung có config của agent, review local #225) hay gitdir
- * submodule dưới `modules/` có `commondir` → các thay đổi tương ứng. Git đọc `commondir` cả khi ghim `--git-dir`.
- */
-function commonDirChanges(gitDir: string, modulesDirs: readonly string[]): ConfigDiff[] {
-  const out: ConfigDiff[] = [];
-  const diff = (file: string): ConfigDiff => ({ file, scope: 'repo', kind: 'commondir', key: 'commondir' });
-  let real: string;
-  try {
-    real = fs.realpathSync.native(gitDir);
-  } catch {
-    return [diff(path.join(gitDir, 'commondir'))];
-  }
-  if (!commonDirOk(real, rootCommonDir(real) !== undefined)) out.push(diff(path.join(gitDir, 'commondir')));
-  for (const f of moduleFiles(modulesDirs, 'commondir')) out.push(diff(f));
-  return out;
-}
-
-/** Ghi lại `commondir` đúng của gitdir worktree (`../..`, như git ghi); xoá `commondir` trong gitdir submodule. */
-function restoreCommonDir(gitDir: string, change: ConfigDiff): void {
-  fs.rmSync(change.file, { force: true });
-  if (path.normalize(change.file) === path.normalize(path.join(gitDir, 'commondir'))) fs.writeFileSync(change.file, '../..\n');
-}
-
 
 /**
  * Chụp khoá nguy hiểm trong mọi file cấu hình git áp cho `worktree`: `config` / `config.worktree` của repo (dùng chung
  * với checkout của dev), của worktree và của từng submodule đã khởi tạo, file toàn cục, và các file chúng `include`.
- * Gọi ngay trước mỗi bước agent (sau `submodule update` lúc tạo). `commondir` của gitdir sai → `GitConfigChangedError`;
+ * Gọi ngay trước mỗi bước agent (sau `submodule update` lúc tạo). `commondir` của gitdir sai, hay submodule có file `.git`
+ * không trỏ tới gitdir đã liệt kê (`linkChanges`) → `GitConfigChangedError`;
  * vượt trần của ảnh chụp (`GIT_CONFIG_SNAPSHOT_LIMITS`, vd hơn 512 khoá nguy hiểm trong một file) → `GitConfigLimitError`:
  * không cắt bớt ảnh chụp (review #245).
  */
 export async function captureGitConfig(git: GitClient, opts: CaptureGitConfigOptions): Promise<GitConfigSnapshot> {
   const { worktree } = opts;
-  const bad = commonDirChanges(opts.gitDir, []);
-  if (bad.length > 0) throw new GitConfigChangedError({ changes: bad.map((d) => ({ file: d.file, scope: d.scope, kind: d.kind, key: d.key, restored: false })) });
-  const loc = await configLocations(git, worktree, opts.gitDir, opts.signal);
+  assertUnchanged(commonDirChanges(opts.gitDir, []));
+  const walk = await walkSubmodules(git, worktree, opts.gitDir, opts.signal);
+  const loc = await configLocations(git, worktree, opts.gitDir, walk.submodules, opts.signal);
   if (loc.modulesDirs.length > LIMITS.modulesDirs) {
     throw new GitConfigLimitError('', `Worktree có ${loc.modulesDirs.length} gitdir submodule, quá trần ${LIMITS.modulesDirs} của ảnh chụp cấu hình git`);
   }
@@ -272,18 +196,21 @@ export async function captureGitConfig(git: GitClient, opts: CaptureGitConfigOpt
   const salt = randomBytes(16).toString('hex');
   const files: GitConfigFileSnapshot[] = [];
   const seen = new Set<string>();
+  const read = new Map<string, RiskyEntries | null>();
   while (queue.length > 0) {
     const { file, scope } = queue.shift() as { file: string; scope: GitConfigScope };
     if (seen.has(file)) continue;
     seen.add(file);
     if (files.length >= LIMITS.files) throw new GitConfigLimitError(file, `Hơn ${LIMITS.files} file cấu hình git áp cho worktree (kể cả file include): quá trần của ảnh chụp`);
     const entries = (await readRisky(git, file, opts.signal)) ?? {};
+    read.set(file, entries);
     const stored = { ...toStored(salt, entries).stored, ...(infoOwners.has(file) ? infoEntry(salt, file) : {}) };
     assertFileWithinLimits(file, stored);
     files.push({ path: file, scope, exists: fs.existsSync(file), entries: stored });
     queue.push(...includeTargets(file, entries).map((f) => ({ file: f, scope })));
     attributes.push(...attributesFileTargets(worktree, entries).map((f) => ({ file: f, scope })));
   }
+  assertUnchanged(await linkChanges(walk, (file) => read.get(file) ?? null));
   files.push(...attributesFiles(salt, [...attributes.filter((a) => a.scope === 'repo'), ...attributes, ...defaults.map((file) => ({ file, scope: 'global' as const }))], seen));
   if (files.length > LIMITS.files) throw new GitConfigLimitError('', `Hơn ${LIMITS.files} file cấu hình và thuộc tính git áp cho worktree: quá trần của ảnh chụp`);
   const snap = GitConfigSnapshotSchema.safeParse({ worktree, salt, files, modulesDirs: loc.modulesDirs });
@@ -296,8 +223,11 @@ const sameValues = (a: readonly GitConfigValue[] | undefined, b: readonly GitCon
 
 export type GitConfigDiff = ConfigDiff;
 
-/** Các khoá nguy hiểm khác với ảnh chụp (thêm, đổi, xoá), kể cả trong file `config` mới dưới `modules/`; file bị xoá → `file`. */
-export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, signal?: AbortSignalLike): Promise<GitConfigDiff[]> {
+/**
+ * Các khoá nguy hiểm khác với ảnh chụp (thêm, đổi, xoá), kể cả trong file cấu hình mới của gitdir dưới `modules/`; file bị
+ * xoá → `file`. `seen`: nhận các khoá vừa đọc theo file.
+ */
+export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, signal?: AbortSignalLike, seen?: Map<string, RiskyEntries | null>): Promise<GitConfigDiff[]> {
   const known = new Map(snap.files.filter((f) => !(FILE_KEY in f.entries)).map((f) => [f.path, f]));
   const extra = moduleConfigs(snap.modulesDirs).filter((p) => !known.has(p));
   const changes: ConfigDiff[] = [];
@@ -306,6 +236,7 @@ export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, sig
     const orig = known.get(file);
     const scope: GitConfigScope = orig?.scope ?? 'repo';
     const read = await readRisky(git, file, signal);
+    seen?.set(file, read);
     if ((read === null && orig?.exists === true) || (read !== null && '' in read)) {
       changes.push({ file, scope, kind: 'file', key: '' });
       continue;
@@ -370,27 +301,47 @@ export interface EnforceGitConfigRequest {
   signal?: AbortSignalLike;
 }
 
-
 /**
  * Gọi sau mỗi bước agent, trước mọi lệnh git khác của engine trên worktree. Kiểm `commondir` (gitdir đã ghim và gitdir
- * submodule), rồi so khoá nguy hiểm. Có thay đổi → khôi phục những gì khôi phục được (config repo), rồi trả kết quả có cấu
- * trúc (`GitConfigEnforceResult` của contracts: từng thay đổi, đã khôi phục chưa; hơn 512 thay đổi → `truncated`). Không ném vì
- * có thay đổi; `changes` rỗng = không đổi. Lỗi khác (git không chạy được) vẫn ném.
+ * submodule), so khoá nguy hiểm, khôi phục những gì khôi phục được (config repo), rồi kiểm submodule nào cũng đi vào gitdir
+ * vừa so (`submoduleChanges`, chỉ báo). Trả kết quả có cấu trúc (`GitConfigEnforceResult` của contracts: từng thay đổi, đã khôi
+ * phục chưa; hơn 512 thay đổi → `truncated`). Không ném vì có thay đổi; `changes` rỗng = không đổi. Lỗi khác (git không
+ * chạy được) vẫn ném.
  */
 export async function enforceGitConfig(git: GitClient, req: EnforceGitConfigRequest): Promise<GitConfigEnforceResult> {
-  const { snapshot: snap, gitDir, signal } = req;
-  const common = commonDirChanges(gitDir, snap.modulesDirs);
+  const { gitDir, signal } = req;
+  let snap = req.snapshot;
+  let common: ConfigDiff[];
+  try {
+    common = commonDirChanges(gitDir, snap.modulesDirs);
+  } catch (e) {
+    if (!(e instanceof ModuleDirsError)) throw e;
+    // `submoduleChanges` báo chỗ không liệt kê được; ở đây vẫn so và khôi phục các file đã biết.
+    snap = { ...snap, modulesDirs: [] };
+    common = commonDirChanges(gitDir, []);
+  }
   // `commondir` sai thì đọc config qua git cũng sai chỗ: sửa nó trước, rồi mới so.
   for (const c of common) restoreCommonDir(gitDir, c);
-  const diffs = [...common, ...(await diffGitConfig(git, snap, signal))];
-  if (diffs.length === 0) return { changes: [] };
-  let left: Set<string> | null;
-  try {
-    await restoreGitConfig(git, snap, diffs.filter((c) => c.kind !== 'commondir'), signal);
-    left = new Set([...commonDirChanges(gitDir, snap.modulesDirs), ...(await diffGitConfig(git, snap, signal))].map(diffId));
-  } catch {
-    left = null;
+  let entries = new Map<string, RiskyEntries | null>();
+  const diffs = [...common, ...(await diffGitConfig(git, snap, signal, entries))];
+  let left: Set<string> | null = new Set();
+  if (diffs.length > 0) {
+    try {
+      entries = new Map();
+      await restoreGitConfig(git, snap, diffs.filter((c) => c.kind !== 'commondir'), signal);
+      left = new Set([...commonDirChanges(gitDir, snap.modulesDirs), ...(await diffGitConfig(git, snap, signal, entries))].map(diffId));
+    } catch {
+      left = null;
+    }
   }
+  const current = async (file: string): Promise<RiskyEntries | null> => (entries.has(file) ? (entries.get(file) ?? null) : readRisky(git, file, signal));
+  try {
+    diffs.push(...(await submoduleChanges(git, snap.worktree, gitDir, current, signal)));
+  } catch (e) {
+    // Đã có thay đổi (vd config bị ghi hỏng nên git không chạy được): bước dừng rồi, và lần chụp sau kiểm lại từ đầu.
+    if (diffs.length === 0) throw e;
+  }
+  if (diffs.length === 0) return { changes: [] };
   const changes = diffs.map((d) => toChange(d, left));
   const truncated = changes.length > LIMITS.changes;
   return GitConfigEnforceResultSchema.parse({ changes: changes.slice(0, LIMITS.changes), ...(truncated ? { truncated: true } : {}) });

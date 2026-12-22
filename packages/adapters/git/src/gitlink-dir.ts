@@ -16,14 +16,15 @@ export function entryAt(p: fs.PathLike): fs.Stats | null | 'error' {
 /**
  * - `initialized`: có `.git` (file, thư mục hay link), cần kiểm tiếp gitdir của nó.
  * - `empty`: chưa khởi tạo: không có trên đĩa, hoặc là thư mục rỗng.
- * - `unknown`: không có `.git` mà có nội dung, không đọc được, hay tên không phải UTF-8 (giải mã mất byte, không tìm được
- *   trên đĩa). Git không nhìn vào thư mục này và `clean` không xoá gì ở đó, nên không kiểm được.
+ * - `unknown`: không có `.git` mà có nội dung. Git không nhìn vào thư mục này và `clean` không xoá gì ở đó.
+ * - `unchecked`: không đọc được, hay tên không phải UTF-8 (giải mã mất byte, không tìm được trên đĩa) nên không biết có
+ *   `.git` hay không.
  */
-export function gitlinkState(root: string, rel: string): 'initialized' | 'empty' | 'unknown' {
-  if (rel.includes('\uFFFD')) return 'unknown';
+export function gitlinkState(root: string, rel: string): 'initialized' | 'empty' | 'unknown' | 'unchecked' {
+  if (rel.includes('\uFFFD')) return 'unchecked';
   const sub = path.join(root, rel);
   const dotGit = entryAt(path.join(sub, '.git'));
-  if (dotGit !== null) return dotGit === 'error' ? 'unknown' : 'initialized';
+  if (dotGit !== null) return dotGit === 'error' ? 'unchecked' : 'initialized';
   const st = entryAt(sub);
   if (st === null) return 'empty';
   try {

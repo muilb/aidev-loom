@@ -97,7 +97,7 @@ export function createBaseResolver(c: FetchCtx): BaseResolver {
       at,
       promise: c
         .locked(repo, undefined, () =>
-          c.write(repo, ['fetch', '--no-tags', 'origin', `+refs/heads/${b}:refs/remotes/origin/${b}`], {
+          c.write(repo, ['fetch', '--no-tags', '--recurse-submodules=no', 'origin', `+refs/heads/${b}:refs/remotes/origin/${b}`], {
             timeoutMs: FETCH_TIMEOUT_MS,
           }),
         )
