@@ -1,0 +1,98 @@
+/* Màn Audit (F13 §5). Màu chỉ từ CSS variables; chữ dài xuống dòng, không cuộn ngang cả màn. */
+.au {
+  max-width: 1200px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.au h1 {
+  margin: 0;
+}
+
+.au-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.au-field,
+.au-check,
+.au-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.au-field select {
+  max-width: 100%;
+}
+
+.au-chip {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.au-error {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--danger);
+}
+
+.au-note {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.au-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.au-table th {
+  text-align: start;
+  font-weight: 600;
+  color: var(--fg-muted);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.au-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.au-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-session,
+.au-details {
+  overflow-wrap: anywhere;
+}
+
+.au-reason {
+  margin: 0;
+}
+
+.au-details summary {
+  cursor: pointer;
+}
+
+.au-details pre {
+  margin: var(--space-1) 0 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.au-more {
+  align-self: flex-start;
+}

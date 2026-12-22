@@ -1,0 +1,122 @@
+// Danh sách màn Audit (F13 R5, §5): mỗi dòng một event — giờ, actor, loại, session `#seq` + tiêu đề, lý do của
+// `policy_override` (AC-13-04), tóm tắt payload bung ra JSON. Mới trước; "Tải thêm" lấy trang cũ hơn.
+// Phần đổi theo lần chạy (giờ trong `<time>`, payload có đường dẫn / sha) đánh `data-volatile` để E2E che khi so ảnh.
+import type { AuditEventView } from '@aidev/contracts';
+import { useTranslation } from 'react-i18next';
+import { toApiError } from '../../engine/transport.ts';
+import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { actorLabel, payloadJson, payloadSummary } from '../sessions/events/model.ts';
+import { visibleName } from '../sessions/common/visibleText.ts';
+import { overrideReason } from './filter.ts';
+import type { useAuditList } from './useAuditList.ts';
+
+type AuditQuery = ReturnType<typeof useAuditList>;
+type SessionRef = NonNullable<AuditEventView['session']> & { id: string };
+
+function Actor({ e }: { e: AuditEventView }) {
+  const { t } = useTranslation('f13');
+  const a = actorLabel(e.actor);
+  return a.kind === 'agent' ? <code>{e.actor}</code> : <>{t(`actor.${a.kind}`)}</>;
+}
+
+function Details({ e }: { e: AuditEventView }) {
+  const { t } = useTranslation('f13');
+  const reason = overrideReason(e.type, e.payload);
+  const summary = payloadSummary(e.payload);
+  return (
+    <>
+      {reason !== null && (
+        <p className="au-reason">
+          {t('row.reason')} <q>{visibleName(reason)}</q>
+        </p>
+      )}
+      {summary === '' ? (
+        reason === null && '—'
+      ) : (
+        <details data-volatile>
+          <summary>{summary}</summary>
+          <pre>{payloadJson(e.payload)}</pre>
+        </details>
+      )}
+    </>
+  );
+}
+
+function Row({ e, fmt, onSession }: { e: AuditEventView; fmt: Intl.DateTimeFormat; onSession(s: SessionRef): void }) {
+  const { t } = useTranslation('f13');
+  const s = e.session && e.sessionId !== null ? { ...e.session, id: e.sessionId } : null;
+  return (
+    <tr className={`au-row au-${e.type}`}>
+      <td className="au-time">
+        <time dateTime={new Date(e.ts).toISOString()}>{fmt.format(e.ts)}</time>
+      </td>
+      <td>
+        <Actor e={e} />
+      </td>
+      <td>
+        <code>{e.type}</code>
+      </td>
+      <td className="au-session">
+        {s ? (
+          <>
+            #{s.seq} <bdi>{visibleName(s.title)}</bdi>{' '}
+            <button type="button" className="sh-btn au-only" aria-label={t('row.onlySession', { seq: s.seq })} onClick={() => onSession(s)}>
+              {t('row.only')}
+            </button>
+          </>
+        ) : (
+          '—'
+        )}
+      </td>
+      <td className="au-details">
+        <Details e={e} />
+      </td>
+    </tr>
+  );
+}
+
+export function AuditList({ q, onSession }: { q: AuditQuery; onSession(s: SessionRef): void }) {
+  const { t, i18n } = useTranslation('f13');
+  const lng = isLanguage(i18n.language) ? i18n.language : 'vi';
+  const fmt = new Intl.DateTimeFormat(intlLocale(lng), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const error = q.error ? (
+    <p className="au-error" role="alert">
+      {t('list.loadFailed', { code: toApiError(q.error).code })}{' '}
+      <button type="button" className="sh-btn" onClick={() => void q.refetch()}>
+        {t('list.retry')}
+      </button>
+    </p>
+  ) : null;
+  if (!q.data) return error ?? <p role="status">{t('common:status.loading')}</p>;
+  if (q.data.length === 0) return error ?? <p role="status" className="au-note">{t('list.empty')}</p>;
+  // Lỗi khi đã có bảng: giữ bảng; lỗi của "Tải thêm" hiện cạnh nút ở cuối.
+  const moreFailed = q.isFetchNextPageError;
+  return (
+    <>
+      {!moreFailed && error}
+      <table className="au-table">
+        <caption className="visually-hidden">{t('list.table')}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('list.time')}</th>
+            <th scope="col">{t('list.actor')}</th>
+            <th scope="col">{t('list.type')}</th>
+            <th scope="col">{t('list.session')}</th>
+            <th scope="col">{t('list.details')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {q.data.map((e) => (
+            <Row key={e.id} e={e} fmt={fmt} onSession={onSession} />
+          ))}
+        </tbody>
+      </table>
+      {moreFailed && error}
+      {q.hasNextPage && (
+        <button type="button" className="sh-btn au-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+          {t('list.loadMore')}
+        </button>
+      )}
+    </>
+  );
+}

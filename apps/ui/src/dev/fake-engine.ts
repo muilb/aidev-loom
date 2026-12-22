@@ -26,6 +26,7 @@ import {
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
+import { createFakeAudit } from '../screens/audit/fake.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { createFakeProjectConfig } from '../screens/projects/fake-config.ts';
 import { createFakeProjects } from '../screens/projects/fake.ts';
@@ -180,6 +181,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
       ...createFakeUsage(),
+      ...createFakeAudit().handlers,
     },
   });
   registerFakeTranscript(engine, new Map()); // C2: tab Hội thoại / khung chat (F03, F04).
