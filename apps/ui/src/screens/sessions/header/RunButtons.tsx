@@ -7,7 +7,7 @@
 import type { ApiError, SessionDetail } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
+import { rerunOptions, useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 
@@ -63,7 +63,7 @@ export function RerunButton({ session }: { session: SessionDetail }) {
     <button
       type="button"
       className="sh-btn"
-      onClick={() => open({ projectId: session.projectId, workflowId: session.workflow.id, request: session.request ?? '', params: session.params })}
+      onClick={() => open(rerunOptions(session))}
     >
       {t('header.rerun')}
     </button>
