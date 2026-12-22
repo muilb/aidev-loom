@@ -172,6 +172,14 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
 | decided approval card | thẻ duyệt (đã quyết định) | 承認カード | hàng `approval_decided` bung ra hiện lại thẻ chỉ đọc (F09 R8); không đọc được: "Không đọc được thẻ duyệt" / 承認カードを読み込めませんでした, không còn: "Không còn thẻ duyệt này" / この承認カードはもうありません |
 
+Quyết định Jev trên màn session (F03 R11; T-03-17). Kết quả, xác suất, ngưỡng, nguồn, lý do lên người, lỗi, độ trễ, tên điểm built-in dùng lại từ của Settings › Jev. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| decision card | thẻ quyết định; "Quyết định của bước triage" | 判断; 「ステップ triage の判断」 | mở khi chọn bước `decide` ở dải bước hoặc bung hàng `decision_*` của tab Sự kiện |
+| no result (decision) | Chưa có kết quả | 結果なし | bản ghi không có nhãn (Jev không chắc, chờ người) |
+| reason (escalated) | Lý do | 理由 | `cause` của bản ghi |
+
 Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
