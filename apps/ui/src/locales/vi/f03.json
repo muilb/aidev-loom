@@ -256,6 +256,17 @@
       "check": "check"
     }
   },
+  "decision": {
+    "stepLabel": "Quyết định của bước {{step}}",
+    "open": "Xem quyết định và lọc theo bước {{step}}",
+    "close": "Đóng quyết định và bỏ lọc bước {{step}}",
+    "noLabel": "Chưa có kết quả",
+    "reason": "Lý do",
+    "error": "Lỗi",
+    "empty": "Bước này chưa có quyết định nào được ghi.",
+    "missing": "Không còn bản ghi quyết định này.",
+    "loadFailed": "Không đọc được quyết định ({{code}})."
+  },
   "needYou": {
     "loadFailed": "Không tải được việc đang chờ bạn ({{code}}).",
     "retry": "Thử lại",

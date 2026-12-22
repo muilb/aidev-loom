@@ -36,8 +36,7 @@ import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeGuards } from '../screens/settings/fake-guards.ts';
 import { createFakeJev } from '../screens/settings/fake-jev.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
-import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
-import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
+import { DEV_DECISIONS, registerDevSession } from '../screens/sessions/fake/dev-session.ts';
 import { FAKE_BUILT_IN_IMPLEMENT, devFakeWorkflows } from '../screens/workflows/fake.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
@@ -169,12 +168,10 @@ export function createDevEngine(): FakeEngine {
       ping: () => ({ pong: true, apiVersion: API_VERSION }),
       // F16 R6: Phase 1 chưa có approval → luôn trang rỗng.
       'approvals.pending': () => ({ items: [], nextCursor: null }),
-      // U1: tab Sự kiện (F03 R7) — chưa có event nào cho tới khi có engine thật.
-      'session.events': () => ({ items: [], nextCursor: null }),
       // Luồng D (F12, F02): dữ liệu giả của Settings, Projects, hộp thoại Session mới.
       ...settings.handlers,
       ...createFakeGuards(() => settings.current().security.guards).handlers,
-      ...createFakeJev(settings.current).handlers,
+      ...createFakeJev(settings.current, {}, DEV_DECISIONS).handlers,
       ...createFakeProjects().handlers,
       ...createFakeProjectConfig().handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
@@ -188,7 +185,6 @@ export function createDevEngine(): FakeEngine {
       ...devFakeWorkflows().handlers,
     },
   });
-  registerFakeTranscript(engine, new Map()); // C2: tab Hội thoại / khung chat (F03, F04).
-  registerFakeSteps(engine, new Map()); // U1: dải bước (F03 R2) — chưa có bước nào cho tới khi có engine thật.
+  registerDevSession(engine); // Luồng C, U1: một session mẫu trong cây, có dải bước, tab Sự kiện và quyết định Jev (F03 R2, R7, R11).
   return engine;
 }
