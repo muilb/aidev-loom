@@ -17,10 +17,11 @@ export interface WorkflowCatalog {
   retry(): void;
 }
 
-export function useWorkflowCatalog(projectId: string | null): WorkflowCatalog {
+/** `fresh`: đọc lại mỗi lần gắn (tab Workflows của project: `.aidev/` và bản fetch đổi ngoài app), như `useProjectConfig`. */
+export function useWorkflowCatalog(projectId: string | null, { fresh = false }: { fresh?: boolean } = {}): WorkflowCatalog {
   const engine = useEngine();
   const read = (id: string | null) => () => engine.call('workflow.list', { includeShadowed: true, ...(id === null ? {} : { projectId: id }) });
-  const main = useQuery({ queryKey: catalogKey(projectId), queryFn: read(projectId) });
+  const main = useQuery({ queryKey: catalogKey(projectId), queryFn: read(projectId), ...(fresh ? { staleTime: 0 } : {}) });
   const fallback = useQuery({ queryKey: catalogKey(null), queryFn: read(null), enabled: projectId !== null && main.isError });
   if (projectId === null || !main.isError) {
     return { items: main.data?.items, error: main.error, projectError: null, retry: () => void main.refetch() };
