@@ -142,7 +142,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
   - Nhãn phương án khớp `[a-z0-9_-]{1,40}`.
   - Không trùng nhãn với `other`.
   - `default` là nhãn hợp lệ.
-  - `when` tham chiếu nhãn có tồn tại (cảnh báo nếu sai chính tả).
+  - `when` tham chiếu nhãn có tồn tại (cảnh báo nếu sai chính tả; Xem trước nhận lưu ý `unknown_decide_label {stepId, decideStepId, label}`, 02 §3.8).
 - R18. **Ghi nhớ** (idempotent khi resume): cùng session + bước + hash câu hỏi + hash state + model → dùng lại quyết định cũ (`source: memo`), không gọi lại. Resume không làm quyết định "lật".
 
 ### 4.6 Ngân sách, chi phí
