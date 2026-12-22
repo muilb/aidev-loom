@@ -31,6 +31,17 @@ export function write(dir: string, files: Record<string, string>): void {
   }
 }
 
+/** Chép thư mục bằng JS: `fs.cpSync` của Node 22 làm worker sập (0xC0000409) trên Windows với đường dẫn Unicode. */
+export function copyDir(from: string, to: string): void {
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, e.name);
+    const dst = path.join(to, e.name);
+    if (e.isDirectory()) copyDir(src, dst);
+    else fs.copyFileSync(src, dst);
+  }
+}
+
 /** Repo mới (`main`) có commit đầu; trả sha. */
 export async function initRepo(git: GitClient, dir: string, files: Record<string, string> = { 'README.md': '# s6\n' }): Promise<string> {
   fs.mkdirSync(dir, { recursive: true });

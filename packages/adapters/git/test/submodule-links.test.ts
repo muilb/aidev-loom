@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type GitClient, GitConfigChangedError, type GitConfigSnapshot, WorkspaceError, assertSubmodulesSafe, cleanTree } from '../src/index.ts';
-import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { copyDir, initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
 let n = 0;
@@ -49,12 +49,16 @@ async function setup(init = true): Promise<Setup> {
   return { ...s, snap: await capture(s) };
 }
 const enforce = async (s: Setup) => (await ws.enforceConfig({ snapshot: s.snap, gitDir: s.gitDir })).changes;
-const point = (sub: string, gitDir: string): void => fs.writeFileSync(path.join(sub, '.git'), `gitdir: ${gitDir}\n`);
+/** Trỏ `.git` của `sub` sang `gitDir`. Git trên Windows đặt file này ở chế độ ẩn, ghi đè bị EPERM: xoá rồi tạo lại. */
+function point(sub: string, gitDir: string): void {
+  fs.rmSync(path.join(sub, '.git'));
+  fs.writeFileSync(path.join(sub, '.git'), `gitdir: ${gitDir}\n`);
+}
 /** Chép gitdir của `sub` sang `to` và trỏ `sub` tới đó. */
 async function moveTo(sub: string, to: string): Promise<void> {
   const from = await git.out(sub, ['rev-parse', '--absolute-git-dir']);
   const copy = path.join(tmp('chép '), 'g');
-  fs.cpSync(from, copy, { recursive: true });
+  copyDir(from, copy);
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.renameSync(copy, to);
   await git.run(from, ['config', '--file', path.join(to, 'config'), 'core.worktree', sub]);
@@ -97,9 +101,12 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
   });
 
   it('INV-07: gitdir mới nằm đúng trong modules/ → được liệt kê: khoá và thuộc tính lạ bị gỡ trước khi git vào', async () => {
-    for (const at of ['objects', 'info/refs/x', Array.from({ length: 40 }, () => 'n').join('/')]) {
+    for (const at of ['objects', 'info/refs/x', Array.from({ length: 34 }, () => 'n').join('/')]) {
       const s = await setup();
-      await moveTo(s.two, path.join(s.modules, at));
+      const to = path.join(s.modules, at);
+      // Git trên Windows không mở được đường dẫn quá 260 ký tự; dài nhất trong gitdir là tên pack (~65).
+      if (process.platform === 'win32') expect(to.length + 65).toBeLessThan(260);
+      await moveTo(s.two, to);
       const ran = await armed(s.two);
       const keys = (await enforce(s)).map((c) => c.key);
       expect(keys, at).toEqual(expect.arrayContaining(['filter.e.clean', 'info/attributes']));
@@ -125,7 +132,7 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
       const ran = await armed(s.two);
       const dotGit = path.join(s.two, '.git');
       fs.rmSync(dotGit);
-      if (how === 'thư mục') fs.cpSync(from, dotGit, { recursive: true });
+      if (how === 'thư mục') copyDir(from, dotGit);
       else if (how === 'link') fs.symlinkSync(from, dotGit, 'junction');
       else fs.writeFileSync(dotGit, `gitdir: ${from}\n/x\n`);
       await expectClosed(s, s.two, ran);
