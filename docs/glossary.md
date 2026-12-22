@@ -184,6 +184,7 @@ Settings › Jev (F12 R18; T-12-39). **JA: Cần Owner duyệt.**
 | pinned model | Model ghim | 固定するモデル | tên bản đầy đủ, không phải alias |
 | environment variable | biến môi trường | 環境変数 | nơi giữ khoá Jev |
 | test question | Gửi câu hỏi thử | テスト質問を送信 | `decision.test`, request thật |
+| confirm variable name | Đúng là tên biến, lưu / Bỏ nội dung vừa nhập | 変数名として保存 / 入力内容を破棄 | hộp hỏi lại khi tên trông giống khoá |
 
 Settings › Bảo mật › Guard (F12 R17; T-12-38). **JA: Cần Owner duyệt.**
 
