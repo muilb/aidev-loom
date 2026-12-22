@@ -16,7 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
 
-type Hooks = { engineReady(): Promise<unknown> };
+type Hooks = { engineReady(): Promise<unknown>; notices(): unknown[] };
 
 const MESSAGE = 'xin chào M2';
 
@@ -110,6 +110,9 @@ test('M2: thêm project (tin cậy) → Ctrl+N chat → câu trả lời của p
     await expect(win.getByRole('treeitem', { name: new RegExp(MESSAGE) })).toHaveCount(0);
     await win.getByRole('treeitem', { name: /^Chats\s*1$/ }).click();
     await expect(win.getByRole('list', { name: 'Chats' }).getByRole('listitem').filter({ hasText: MESSAGE })).toBeVisible();
+
+    // AC-04-06 (một phần, T-16-33): chat chờ lượt sau không tạo thông báo OS — móc E2E ghi lại mọi thông báo main định gửi.
+    expect(await app.evaluate(() => (globalThis as unknown as { __aidevE2E: Hooks }).__aidevE2E.notices())).toEqual([]);
   } finally {
     await app.close();
     fs.rmSync(repo, { recursive: true, force: true });

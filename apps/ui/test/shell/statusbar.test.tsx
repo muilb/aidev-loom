@@ -232,11 +232,11 @@ describe('AC-16-05 (UI): mỗi provider một mục bấm riêng', () => {
     expect(bar().getAllByRole('button').map((b) => b.textContent)).toEqual(['▶ —', 'Cần bạn 0']);
   });
 
-  it('F16 R12: cửa sổ phụ → mở Settings › Agent ở cửa sổ chính', async () => {
+  it('F16 R12: cửa sổ phụ → mở Settings › Agent ở cửa sổ chính, kèm đích provider (T-16-33)', async () => {
     const focusMain = vi.fn();
     (globalThis as { aidev?: unknown }).aidev = { window: { focusMain, onNavigate: () => () => {} } };
     render(<App engine={engineWithStatus()} i18n={createI18n('vi')} queryClient={createQueryClient()} windowMode={{ kind: 'session', sessionId: null }} />);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'codex chưa đăng nhập' }));
-    expect(focusMain.mock.calls).toEqual([[{ screen: 'settings', location: 'agent' }]]);
+    expect(focusMain.mock.calls).toEqual([[{ screen: 'settings', location: 'agent', target: { kind: 'provider', id: 'codex' } }]]);
   });
 });

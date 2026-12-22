@@ -52,11 +52,11 @@ function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean;
 
 /**
  * Mở đúng nơi khi bấm một mục. Cửa sổ phụ (R12) có bridge → đưa cửa sổ chính lên và mở ở đó (`focusMain`), trả `true`;
- * không thì điều hướng trong khung này. `target` chỉ có tác dụng trong khung này: bridge chưa chở đích (T-16-33).
+ * không thì điều hướng trong khung này. Bridge chở cả `target` sang cửa sổ chính (T-16-33).
  */
 function openFrom(shell: ShellApi, screen: ScreenId, location?: string, target?: ScreenTarget): boolean {
   const bridge = shell.windowKind === 'session' ? windowNavBridge() : null;
-  if (bridge) bridge.focusMain(navigateTarget(screen, location));
+  if (bridge) bridge.focusMain(navigateTarget(screen, location, target));
   else shell.navigate(screen, location, target);
   return bridge !== null;
 }

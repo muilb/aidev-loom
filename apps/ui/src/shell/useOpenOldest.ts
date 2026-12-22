@@ -4,20 +4,29 @@ import type { ApprovalSummary } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../engine/EngineProvider.tsx';
 import type { ShellApi } from './context.tsx';
-import { navigateTarget, windowNavBridge } from './window-bridge.ts';
+import { type MainWindowNavigation, navigateTarget, windowNavBridge } from './window-bridge.ts';
 
-/** Mở session của một approval, kèm đích là thẻ của nó. */
+/** Mở session của một approval, kèm đích là thẻ của nó. Dùng chung: `Ctrl+Shift+N`, màn Cần bạn, thông báo OS (R11). */
 export function openApproval(shell: ShellApi, a: Pick<ApprovalSummary, 'id' | 'sessionId' | 'projectId'>): void {
   if (shell.windowKind === 'session' && shell.state.locations.sessions !== a.sessionId) {
-    // Cửa sổ phụ chỉ của một session (R12): session khác mở ở cửa sổ chính, không thay session của cửa sổ này.
-    // Bridge chưa chở đích thẻ (T-16-33), nên bên kia chỉ mở session.
-    windowNavBridge()?.focusMain(navigateTarget('sessions', a.sessionId));
+    // Cửa sổ phụ chỉ của một session (R12): session khác mở ở cửa sổ chính (kèm thẻ), không thay session của cửa sổ này.
+    windowNavBridge()?.focusMain(navigateTarget('sessions', a.sessionId, { kind: 'approval', id: a.id }, a.projectId));
     return;
   }
   // Như bấm session trong cây: project của nó thành project đang chọn (R5).
   if (a.projectId !== null) shell.selectProject(a.projectId);
   shell.setExtra({ sessions: { view: 'session' } });
   shell.navigate('sessions', a.sessionId, { kind: 'approval', id: a.id });
+}
+
+/**
+ * Cửa sổ chính nhận điều hướng qua main (cửa sổ phụ, thông báo OS — R11, R12). Thẻ approval đi cùng lệnh mở với
+ * `Ctrl+Shift+N` / màn Cần bạn (chọn project, view session, đích thẻ); còn lại là `navigate`.
+ */
+export function openFromMain(shell: ShellApi, { screen, location, target, projectId }: MainWindowNavigation): void {
+  if (screen === 'sessions' && location && target?.kind === 'approval') {
+    openApproval(shell, { id: target.id, sessionId: location, projectId: projectId ?? null });
+  } else shell.navigate(screen, location, target);
 }
 
 export function useOpenOldest(shell: ShellApi): void {

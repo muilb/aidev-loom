@@ -212,10 +212,15 @@ describe('F16 R12: Ctrl+Shift+N ở cửa sổ phụ', () => {
     return focusMain;
   };
 
-  it('việc của session khác → mở ở cửa sổ chính, cửa sổ phụ giữ session của mình', async () => {
+  it('việc của session khác → mở ở cửa sổ chính kèm thẻ và project (T-16-33), cửa sổ phụ giữ session của mình', async () => {
     const focusMain = await renderWindow([approval(A2, S2)]);
-    await waitFor(() => expect(focusMain).toHaveBeenCalledWith({ screen: 'sessions', location: S2 }));
+    await waitFor(() => expect(focusMain).toHaveBeenCalledWith({ screen: 'sessions', location: S2, target: { kind: 'approval', id: A2 }, projectId: P1 }));
     expect(open()).toBe(S1);
+  });
+
+  it('việc không gắn project → không gửi projectId', async () => {
+    const focusMain = await renderWindow([approval(A2, S2, null)]);
+    await waitFor(() => expect(focusMain).toHaveBeenCalledWith({ screen: 'sessions', location: S2, target: { kind: 'approval', id: A2 } }));
   });
 
   it('việc của chính session này → thẻ nhận focus tại chỗ', async () => {
@@ -227,5 +232,48 @@ describe('F16 R12: Ctrl+Shift+N ở cửa sổ phụ', () => {
   it('không có việc chờ → màn Cần bạn ở cửa sổ chính', async () => {
     const focusMain = await renderWindow([]);
     await waitFor(() => expect(focusMain).toHaveBeenCalledWith({ screen: 'needsYou' }));
+  });
+});
+
+describe('F16 R11 (T-16-33): cửa sổ chính nhận đích thẻ qua onNavigate (thông báo OS, cửa sổ phụ)', () => {
+  type Nav = { screen: string; location?: string; target?: { kind: string; id: string }; projectId?: string };
+  const listen = () => {
+    const listeners = new Set<(t: Nav) => void>();
+    (globalThis as { aidev?: unknown }).aidev = {
+      window: { focusMain: () => {}, onNavigate: (cb: (t: Nav) => void) => (listeners.add(cb), () => listeners.delete(cb)) },
+    };
+    return (t: Nav) => act(() => listeners.forEach((cb) => cb(t)));
+  };
+
+  it('đích approval → như Ctrl+Shift+N: mở session, chọn project, view session, thẻ nhận focus', async () => {
+    const emit = listen();
+    await renderShellApp('vi', { engine: engineWith([]).engine });
+    act(() => shell.setExtra({ sessions: { view: 'chats' } }));
+    emit({ screen: 'sessions', location: S2, target: { kind: 'approval', id: A1 }, projectId: P1 });
+    await waitFor(() => expect(focused()).toBe(A1));
+    expect(activeIcon()).toBe('sessions');
+    expect(open()).toBe(S2);
+    expect(shell.selectedProjectId).toBe(P1);
+    expect(shell.state.extras.sessions?.view).toBe('session');
+    expect(ran.mock.calls).toEqual([[A1]]);
+  });
+
+  it('đích approval không kèm project → vẫn mở session và thẻ, project đang chọn giữ nguyên', async () => {
+    const emit = listen();
+    await renderShellApp('vi', { engine: engineWith([]).engine });
+    const before = shell.selectedProjectId;
+    emit({ screen: 'sessions', location: S1, target: { kind: 'approval', id: A2 } });
+    await waitFor(() => expect(focused()).toBe(A2));
+    expect(open()).toBe(S1);
+    expect(shell.selectedProjectId).toBe(before);
+  });
+
+  it('đích approval thiếu session → chỉ mở màn, không có thẻ nào chạy', async () => {
+    const emit = listen();
+    await renderShellApp('vi', { engine: engineWith([]).engine });
+    emit({ screen: 'sessions', target: { kind: 'approval', id: A1 } });
+    await waitFor(() => expect(activeIcon()).toBe('sessions'));
+    expect(open()).toBe('empty');
+    expect(ran).not.toHaveBeenCalled();
   });
 });
