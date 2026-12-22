@@ -37,6 +37,7 @@ import { createFakeSettings } from '../screens/settings/fake.ts';
 import { createFakeUsage } from '../screens/settings/fake-usage.ts';
 import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
 import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
+import { devFakeWorkflows } from '../screens/workflows/fake.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
 export type FakeHandlers = { [N in ApiName]?: FakeHandler<N> };
@@ -180,6 +181,8 @@ export function createDevEngine(): FakeEngine {
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
       ...createFakeUsage(),
+      // F05 R1 (T-05-04): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list` của hộp thoại Session mới.
+      ...devFakeWorkflows().handlers,
     },
   });
   registerFakeTranscript(engine, new Map()); // C2: tab Hội thoại / khung chat (F03, F04).

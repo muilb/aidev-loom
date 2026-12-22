@@ -67,8 +67,8 @@ describe('App với engine giả', () => {
     expect(screen.getByRole('navigation', { name: 'メインナビゲーション' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'セッション' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '要対応' })).toBeTruthy();
-    // Sessions đã là màn thật (C2): kiểm chuỗi giữ chỗ tiếng Nhật ở Workflows ("có ở phase sau", F16 §7).
-    await act(async () => screen.getByRole('button', { name: 'ワークフロー' }).click());
+    // Sessions, Workflows đã là màn thật: kiểm chuỗi giữ chỗ tiếng Nhật ở Audit ("có ở phase sau", F16 §7).
+    await act(async () => screen.getByRole('button', { name: '監査' }).click());
     expect(await screen.findByText('この機能は今後のフェーズで提供されます。', undefined, LAZY)).toBeTruthy();
   });
 });
