@@ -17,6 +17,13 @@
     "projectEmpty": "Project này chưa có workflow riêng.",
     "retry": "Thử lại"
   },
+  "skipped": {
+    "title": "{{count}} file workflow bị bỏ qua",
+    "invalid": "Nội dung không hợp lệ.",
+    "unsupported_major": "Cần aidev hỗ trợ workflow@{{major}}.",
+    "duplicate_id": "Trùng id với một file khác của project; file kia được dùng.",
+    "too_large": "File lớn hơn {{kb}} KB."
+  },
   "main": {
     "pick": "Chọn một workflow để xem trước"
   },

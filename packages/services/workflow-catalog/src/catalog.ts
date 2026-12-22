@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import {
   AGENT_ROLES, ApiFailure, agentSteps, apiError, checkSchemaVersion, decideLabelWarnings, WorkflowSchema,
-  type AgentRole, type AgentStep, type Workflow, type WorkflowSource,
+  type AgentRole, type AgentStep, type Workflow, type WorkflowSkipped, type WorkflowSource,
 } from '@aidev/contracts';
 import { workflowAgentIssues } from './agent-step.ts';
 import { labelWarningText, workflowDecideIssues } from './decide.ts';
@@ -71,15 +71,13 @@ export interface RejectedWorkflow {
   fieldErrors: Record<string, string>;
 }
 
-/**
- * Vì sao một file workflow bị bỏ qua (02 §3.9b): `invalid` = YAML, schema hoặc quy tắc sai; `too_large` = quá 02 §3.8 quy
- * tắc 7. Cùng mã với trường `skipped` của `workflow.list` (T-05-08).
- */
-export const SKIP_REASONS = ['invalid', 'unsupported_major', 'duplicate_id', 'too_large'] as const;
-export type SkipReason = (typeof SKIP_REASONS)[number];
+type Cause<T> = T extends unknown ? Omit<T, 'file' | 'message'> : never;
+/** Vì sao một file workflow bị bỏ qua (02 §3.9b): mã của `skipped` trong `workflow.list`, kèm `major` khi `unsupported_major`. */
+export type SkipCause = Cause<WorkflowSkipped>;
+const INVALID: SkipCause = { reason: 'invalid' };
 
 export interface InvalidFile {
-  code: SkipReason;
+  cause: SkipCause;
   rejected?: RejectedWorkflow;
 }
 
@@ -88,18 +86,18 @@ type Checked<T> = T | { message: string; invalid: InvalidFile };
 /** Kiểm một file: workflow dùng được, hoặc lý do bỏ qua. */
 function checkFile(f: WorkflowFile): Checked<{ workflow: Workflow }> {
   const version = checkSchemaVersion(f.data, 'workflow');
-  if (!version.ok && version.reason === 'unsupported_major') return { message: `Cần aidev hỗ trợ workflow@${version.major}`, invalid: { code: 'unsupported_major' } };
+  if (!version.ok && version.reason === 'unsupported_major') return { message: `Cần aidev hỗ trợ workflow@${version.major}`, invalid: { cause: { reason: 'unsupported_major', major: version.major } } };
   const parsed = WorkflowSchema.safeParse(f.data);
   if (!parsed.success) {
-    return { message: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 500), invalid: { code: 'invalid' } };
+    return { message: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 500), invalid: { cause: INVALID } };
   }
   const w = parsed.data;
   const problem = agentSteps(w).map(roleProblem).find((p) => p !== null);
-  if (problem) return { message: problem, invalid: { code: 'invalid' } };
+  if (problem) return { message: problem, invalid: { cause: INVALID } };
   const fieldErrors = { ...workflowDecideIssues(w), ...workflowAgentIssues(w) };
   if (Object.keys(fieldErrors).length > 0) {
     const message = Object.entries(fieldErrors).map(([at, m]) => `${at}: ${m}`).join('; ').slice(0, 500);
-    return { message, invalid: { code: 'invalid', rejected: { id: w.id, fieldErrors } } };
+    return { message, invalid: { cause: INVALID, rejected: { id: w.id, fieldErrors } } };
   }
   return { workflow: w };
 }
@@ -111,7 +109,7 @@ function checkedFile(f: WorkflowFile): Checked<{ workflow: Workflow; hash: strin
     return 'invalid' in r ? r : { workflow: r.workflow, hash: workflowHash(r.workflow) };
   } catch (err) {
     if (!(err instanceof RangeError)) throw err;
-    return { message: 'cấu trúc lồng quá sâu hoặc lặp vòng', invalid: { code: 'invalid' } };
+    return { message: 'cấu trúc lồng quá sâu hoặc lặp vòng', invalid: { cause: INVALID } };
   }
 }
 
@@ -129,7 +127,7 @@ export function loadCatalog(
     }
     const w = r.workflow;
     if (out.has(w.id)) {
-      onInvalid(f.file, `trùng id ${w.id}`, { code: 'duplicate_id' });
+      onInvalid(f.file, `trùng id ${w.id}`, { cause: { reason: 'duplicate_id' } });
       continue;
     }
     for (const x of decideLabelWarnings(w.steps)) onWarning(f.file, labelWarningText(x));

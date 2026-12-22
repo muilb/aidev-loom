@@ -61,6 +61,7 @@ export default function WorkflowsScreen() {
               items={catalog.items}
               project={projectId === null ? null : { id: projectId, name: projectName }}
               projectError={catalog.projectError}
+              skipped={catalog.skipped}
               selectedKey={chosen ? workflowKey(chosen) : null}
               onSelect={(w) => setExtra({ workflow: { source: w.source, id: w.id } })}
               onRetry={catalog.retry}
