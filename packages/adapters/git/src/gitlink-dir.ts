@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** `lstat`; không có (kể cả khi một thư mục cha là file) → null; lỗi khác (quyền, I/O) → 'error'. */
-function entryAt(p: string): fs.Stats | null | 'error' {
+export function entryAt(p: string): fs.Stats | null | 'error' {
   try {
     return fs.lstatSync(p);
   } catch (e) {

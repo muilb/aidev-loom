@@ -184,6 +184,19 @@ Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab
 | details | Chi tiết | 詳細 | tóm tắt payload, bung ra JSON |
 | load more | Tải thêm | さらに読み込む | trang cũ hơn (INV-11) |
 
+Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính vào budget", nguồn quyết định dùng lại từ của Settings. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| usage report | Báo cáo usage | 使用量レポート | nút và tiêu đề; VI theo spec F13 §5 |
+| group by | Nhóm theo | 集計単位 | project / workflow / provider / ngày |
+| input (raw) | Input (gồm cache) | 入力（キャッシュ込み） | `agent_turns.input_tokens`; khác "Input không cache" ở Settings › Giới hạn |
+| cost (estimate) | Chi phí (ước tính) | 費用（概算） | `costUsdEstimate`; không có số → "—" |
+| excluding N turns without cost | chưa gồm N lượt không có chi phí | 費用不明の N ターンを含まない | AC-13-14 |
+| estimated / measured | ước lượng / đo chính xác | 推定 / 実測 | cách tính từng khoản Memory (F15 R48) |
+| consolidator | Consolidator | コンソリデーター | lượt gom memory (F15 R34) |
+| latency p50 / p95 | Độ trễ p50 / p95 | レイテンシ p50 / p95 | thời gian gọi Jev |
+
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
