@@ -39,7 +39,7 @@ export interface AidevBridge extends EngineApi {
      * nhận nó qua `onNavigate`. Target sai dạng → main bỏ qua cả lệnh.
      */
     focusMain(target?: NavigateTarget): void;
-    /** Cửa sổ chính nghe điều hướng từ main (target đã kiểm) rồi gọi `navigate(screen, location)`. Trả hàm huỷ. */
+    /** Cửa sổ chính nghe điều hướng từ main (target đã kiểm) rồi mở màn / vị trí / đích. Trả hàm huỷ. */
     onNavigate(cb: (target: NavigateTarget) => void): () => void;
   };
   /**
@@ -70,10 +70,14 @@ export interface AuditBridgeState {
  * Đích điều hướng giữa cửa sổ (`focusMain` / `onNavigate`). `screen`: id màn trong `screens/registry.ts`
  * (`^[a-z][A-Za-z0-9]{0,31}$`). `location`: chuỗi như `navigate(screen, location?)` / `useScreenLocation()` hiểu
  * (sessionId, projectId, danh mục Settings…), khớp `^[A-Za-z0-9_-]{1,64}$` — vd. `{ screen: 'sessions', location: sessionId }`.
+ * `target`: chỗ cần tới trong màn (`ScreenTarget` của khung: thẻ approval, provider); `projectId`: project của session để
+ * mở như bấm trong cây (F16 R5). Cùng dạng với `location`. Thông báo OS (F16 R11, T-16-33) gửi đủ cả bốn.
  */
 export interface NavigateTarget {
   screen: string;
   location?: string;
+  target?: { kind: 'approval' | 'provider'; id: string };
+  projectId?: string;
 }
 
 declare global {

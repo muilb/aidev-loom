@@ -1,5 +1,7 @@
-// Chuỗi giao diện do main tự vẽ (khay, hộp xác nhận thoát, thông báo OS — F16 R17, R18, R21), VI + JA.
+// Chuỗi giao diện do main tự vẽ (khay, hộp xác nhận thoát, thông báo OS — F16 R17, R18, R21; F09 R1), VI + JA.
 // Renderer dùng i18next (apps/ui/src/locales); main không nạp được bundle đó nên giữ bảng nhỏ ở đây.
+import type { ApprovalKind } from '@aidev/contracts';
+
 export type MainLocale = 'vi' | 'ja';
 
 export interface MainStrings {
@@ -24,7 +26,15 @@ export interface MainStrings {
   /** Ẩn hộp chờ, app vẫn chờ rồi thoát. */
   quitWaitingHide: string;
   cancel: string;
+  /** F09 R1 (T-16-33): tiêu đề thông báo OS của một việc chờ người; thân là tiêu đề của việc. */
+  notifyTitle(kind: ApprovalKind, session: string): string;
 }
+
+/** Cùng chữ với cột loại của màn Cần bạn (`needsYou.kind` trong f16.json của renderer). */
+const VI_KIND: Record<ApprovalKind, string> = {
+  plan: 'Duyệt plan', changes: 'Duyệt thay đổi', policy_override: 'Override policy', input: 'Trả lời câu hỏi',
+  decision: 'Chọn phương án', memory_proposal: 'Đề xuất memory',
+};
 
 const VI: MainStrings = {
   trayTooltip: (r, q) => `aidev — ${r} đang chạy · ${q} đang chờ`,
@@ -44,6 +54,11 @@ const VI: MainStrings = {
   quitWaitingDetail: 'aidev tự thoát khi xong. Ẩn hộp này thì aidev vẫn chờ rồi thoát; chọn Thoát lần nữa để hiện lại.',
   quitWaitingHide: 'Ẩn',
   cancel: 'Huỷ',
+  notifyTitle: (kind, session) => `${VI_KIND[kind]} · ${session}`,
+};
+
+const JA_KIND: Record<ApprovalKind, string> = {
+  plan: 'プランの承認', changes: '変更の承認', policy_override: 'ポリシーのオーバーライド', input: '質問への回答', decision: '選択肢の決定', memory_proposal: 'メモリーの提案',
 };
 
 const JA: MainStrings = {
@@ -64,6 +79,7 @@ const JA: MainStrings = {
   quitWaitingDetail: '完了すると aidev は自動的に終了します。このダイアログを隠しても待機は続きます。もう一度「終了」を選ぶと再表示されます。',
   quitWaitingHide: '隠す',
   cancel: 'キャンセル',
+  notifyTitle: (kind, session) => `${JA_KIND[kind]} · ${session}`,
 };
 
 export function mainStrings(locale: string): MainStrings {

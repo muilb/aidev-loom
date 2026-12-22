@@ -81,6 +81,31 @@
       "body": "Tiến trình đang chạy của \"{{title}}\" sẽ dừng, session không chạy tiếp được.",
       "cancel": "Không huỷ",
       "confirm": "Huỷ session"
+    },
+    "git": {
+      "copyBranch": "Bấm để chép tên branch",
+      "copyBranchLabel": "Chép branch {{branch}}",
+      "copied": "Đã chép tên branch.",
+      "copyFailed": "Không chép được tên branch.",
+      "base": "base {{ref}} @ {{sha}}",
+      "stale": "base có thể cũ",
+      "staleAt": "base có thể cũ (fetch lần cuối lúc {{at}})",
+      "ahead": "Base đã tiến {{count}} commit",
+      "conflicts": ", xung đột:",
+      "moreConflicts": "và {{count}} file khác",
+      "openPr": "Mở PR",
+      "prText": "PR: {{url}}",
+      "compareText": "So sánh: {{url}}",
+      "local": "Chỉ có branch local (commit {{sha}}), chưa đẩy lên remote.",
+      "openFolder": "Mở thư mục",
+      "error": {
+        "no_shell": "Chỉ mở được trong ứng dụng desktop.",
+        "no_worktree": "Session không có worktree.",
+        "worktree_missing": "Thư mục worktree không còn.",
+        "worktree_invalid": "Thư mục worktree không hợp lệ.",
+        "url_not_allowed": "Chỉ mở được link https://.",
+        "open_failed": "Hệ điều hành không mở được."
+      }
     }
   },
   "steps": {
