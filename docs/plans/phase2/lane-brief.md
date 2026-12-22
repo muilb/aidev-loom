@@ -33,13 +33,26 @@ riêng; chỉ sửa trong đó.
 8. Chạy trước khi chuyển Ready: typecheck package bị đụng, `pnpm lint`, vitest **chỉ các file liên quan**
    (`--pool=threads --maxWorkers=1` hoặc `2` trên máy Owner, vì máy đang quá tải), `node scripts/size-check.ts`,
    `node scripts/trace-check.ts --phase 1`, depcruise. Test git / UI / đo thời gian có thể chập chờn khi máy tải nặng: chạy
-   riêng file đó lại trước khi kết luận (danh sách đã biết ở handover §5.2). Ghi lệnh và kết quả vào mô tả PR.
+   riêng file đó lại trước khi kết luận (danh sách ở mục "Test chập chờn đã biết"). Ghi lệnh và kết quả vào mô tả PR.
 9. PR đổi màn có ảnh chuẩn E2E (AC-16-10, `apps/desktop/e2e/__screenshots__/`) hoặc thanh trạng thái: chạy `e2e.yml` bằng
    `workflow_dispatch` với `update_screenshots`, xem ảnh, chỉ commit ảnh của màn mình đổi; ảnh khác lệch thì ghi vào PR.
 10. Trước khi chuyển Ready: `git merge origin/<base>` (merge commit, **không rebase, không force-push**), giải xung đột nếu có,
     kiểm không còn dấu xung đột: `git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- docs packages apps` phải rỗng.
 11. Chờ CI xanh (`gh pr checks <n>`; đợi bằng khoảng dài, không gọi API dồn dập: giới hạn API GitHub dùng chung 5 000/giờ).
     Job `gates (windows-latest)` phải xanh. CI đỏ thì sửa. Xanh thì `gh pr ready <n>`.
+
+## Test chập chờn đã biết
+
+Đỏ một lần thì chạy riêng file đó lại; đạt riêng và CI chạy lại xanh thì không chặn PR. Đỏ lặp lại thì báo.
+
+| Test | Hiện tượng | Ghi chú |
+|---|---|---|
+| `packages/services/views/test/tree.test.ts` AC-01-09 | Vượt ngưỡng 100 ms (đã thấy 110, 131, 161 ms trên CI Windows) | Không liên quan PR nào; chạy lại xanh |
+| `apps/ui/src/screens/sessions/header/header-full.test.tsx` "cửa sổ phụ — Chạy lại" | Quá 5 s khi chạy chung nhiều file | Chạy riêng đạt |
+| `apps/ui/src/screens/sessions/need-you/need-you.test.tsx` "thẻ duyệt của đúng session dù approval nằm ở trang sau" | Quá 5 s khi máy tải nặng | Chạy riêng 28/28 |
+| `packages/engine-host/test/catalog-roles-wiring*` | 2 ca hết giờ 20 s khi chạy chung | Chạy riêng 4/4 |
+| `packages/adapters/git/test/clean-diff.test.ts` | Git chậm làm chạm trần đầu ra | Đã sửa lỗi thật ở #416, #426; đỏ lại thì là lỗi mới |
+| vitest pool `forks` trên máy Owner | Worker không khởi động khi máy quá tải | Dùng `--pool=threads --maxWorkers=1` |
 
 ## Không được làm
 

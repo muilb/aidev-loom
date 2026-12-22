@@ -137,7 +137,7 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
 
 ### 5.1 Đề xuất làm tiếp
 
-1. Review và merge PR của A (T-13-15) khi sub báo xong. Làn B, D, E đang trống.
+1. Phiên local review và merge #435 (A) khi sub báo xong. Làn B, D, E đã chuyển sang Duet (§7).
 2. Task sẵn sàng còn lại có thể giao:
    - T-01-14: menu Chạy lại / Mở thư mục ở cây session.
    - T-12-32: tab Repo lớn, PR cũ #312 đã chặn vì trần bundle.
@@ -187,21 +187,27 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
 
 ## 7. Chuyển giao từng phần
 
-Owner chốt 2026-12-22: **phần nào xong thì chuyển giao phần đó**, không chờ một mốc chung. Bảng dưới là sổ chuyển giao; bên
-nhận hoặc bên giao cập nhật dòng khi một phần đổi chủ. Giới hạn 4 làn tính chung cho làn local và thread Duet: đếm theo cột
-"Làn đang chạy" ở §7.2.
+Owner chốt 2026-12-22:
+- **Làn nào ở phiên local xong việc thì chuyển làn đó sang Duet.** Phiên local không giao task mới cho làn đã chuyển; Duet mở
+  thread cho việc mới ở các chỗ đó.
+- **Review và merge PR vào `int/p2-2a`, và đồng bộ `main` → int, ở lại phiên local "Ra Soat"** (Owner: "phần merged thì để lại
+  phiên này làm"). Duet không merge vào int, nên không cần quyền tự merge cho Duet. PR của thread Duet cũng do phiên local
+  review và merge theo §2.2, khi PR đã Ready và CI xanh.
+- PR vào `main` vẫn chờ Owner từng PR một (§2.1).
+
+Giới hạn 4 làn tính chung cho làn local và thread Duet: đếm theo §7.2.
 
 ### 7.1 Sổ chuyển giao
 
 | Phần | Trạng thái | Chủ hiện tại | Ghi chú |
 |---|---|---|---|
-| Làn B (sau #429) | **Đã chuyển** 22/12 | Duet | Chỗ trống: Duet mở thread việc mới được |
+| Làn B (sau #429) | **Đã chuyển** 22/12 | Duet | Chỗ trống: Duet mở thread việc mới |
 | Làn D (sau #434) | **Đã chuyển** 22/12 | Duet | Như trên |
 | Làn E (sau #432) | **Đã chuyển** 22/12 | Duet | Như trên |
-| Brief chung + script liệt kê task | **Đã chuyển** 22/12 | Repo ([lane-brief.md](lane-brief.md)) | Có hiệu lực cho cả local và Duet khi #436 vào `main`; đọc được ngay từ nhánh |
-| Làn A, #435 (T-13-15) | Đang làm ở local | Phiên "Ra Soat" | Sub local làm nốt. Ai review / merge: theo dòng "Review và merge PR vào int" |
-| Review và merge PR vào int, đồng bộ `main` → int | Chưa chuyển | Phiên "Ra Soat" | Chuyển khi Owner cho task review ở Duet quyền tự merge. Từ lúc đó phiên local thôi merge; PR đầu tiên Duet nhận ghi vào cột ghi chú |
-| File theo dõi `owner-review-2026-12-18.md` | Chưa chuyển | Máy Owner (không commit) | Chờ Owner chốt chép vào repo (PR mức 0) hay Duet mở file mới; sau khi chuyển chỉ sửa trong repo |
+| Làn A | Đang làm #435 (T-13-15) | Phiên local | Phiên local review và merge #435 như thường lệ; sau đó làn A chuyển sang Duet, phiên local không giao task mới |
+| Brief chung + script liệt kê task + test chập chờn | **Đã chuyển** 22/12 | Repo ([lane-brief.md](lane-brief.md)) | Đọc được ngay từ nhánh; có hiệu lực trong `main` khi #436 merge |
+| Review và merge PR vào int, đồng bộ `main` → int | **Ở lại** | Phiên local "Ra Soat" | Theo §2.2, §2.3; ghi nhật ký vào file theo dõi |
+| File theo dõi `owner-review-2026-12-18.md` | Ở lại máy Owner (không commit) | Phiên local | Owner chưa chốt chép vào repo; phiên local vẫn ghi nhật ký merge và mục cần Owner ở đây |
 | Việc ở máy Owner (§6) | Không chuyển | Owner / phiên local | Kết quả ghi vào file theo dõi |
 
 ### 7.2 Làn đang chạy
@@ -210,17 +216,15 @@ nhận hoặc bên giao cập nhật dòng khi một phần đổi chủ. Giới
 |---|---|---|---|
 | A | local (subagent của phiên "Ra Soat") | T-13-15 | #435 |
 
-Ba chỗ còn lại (tối đa 4) thuộc Duet. Việc mới đề xuất: T-01-14, T-12-32, T-12-40, T-16-34 (lưu ý ở §5.1: T-16-34 kéo theo tạo
-lại ảnh chuẩn, T-12-32 có thể chạm trần bundle).
+Ba chỗ còn lại (tối đa 4) thuộc Duet; thread Duet tự ghi vào bảng này khi mở. Việc mới đề xuất: T-01-14, T-12-32, T-12-40,
+T-16-34 (lưu ý ở §5.1: T-16-34 kéo theo tạo lại ảnh chuẩn, T-12-32 có thể chạm trần bundle).
 
-### 7.3 Điều cần biết khi tiếp quản
+### 7.3 Điều thread Duet cần biết
 
-- **Sub local sống trong phiên "Ra Soat".** Phiên đó đóng thì sub dừng theo. Báo cáo của sub về phiên đó; brief đã yêu cầu sub
-  ghi đủ báo cáo trong mô tả PR để Duet đọc trên GitHub.
-- **Windows:** test chỉ có nghĩa trên Windows (junction, tên 8.3, tiến trình con, khoá file) không chạy được ở cloud: coi job
-  `gates (windows-latest)` xanh là điều kiện bắt buộc; nếu bước 4 của §2.2 chỉ chạy trên Linux thì ghi rõ trong dòng nhật ký.
-  Test đo thời gian (§5.2) có thể chập chờn khác đi trên máy cloud.
-- **E2E:** cần `gh workflow run e2e.yml` và tải artifact để xem ảnh. Ba ảnh `ja-sessions`, `ja-settings`, `vi-projects` đang
-  lệch ảnh chuẩn (mục 125).
-- **Một bên merge:** trước khi Duet nhận dòng "Review và merge", phiên local vẫn merge PR của làn local; sau đó thì không. Không
-  bên nào merge PR mà dòng chủ trong §7.1 không phải mình.
+- Làm theo [lane-brief.md](lane-brief.md): draft PR vào `int/p2-2a`, không tự merge, ghi đủ báo cáo trong mô tả PR (phiên local
+  đọc trên GitHub để review), chuyển Ready khi CI xanh.
+- **Windows:** test chỉ có nghĩa trên Windows (junction, tên 8.3, tiến trình con, khoá file) không chạy được ở cloud: job
+  `gates (windows-latest)` phải xanh. Test đo thời gian có thể chập chờn khác đi trên máy cloud (danh sách ở lane-brief).
+- **E2E và ảnh chuẩn:** cần `gh workflow run e2e.yml` (`update_screenshots`) và tải artifact để xem ảnh. Ba ảnh `ja-sessions`,
+  `ja-settings`, `vi-projects` đang lệch ảnh chuẩn (mục 125).
+- Phiên local vẫn có thể đóng hoặc nén ngữ cảnh: nếu PR Ready lâu không ai review, báo Owner.
