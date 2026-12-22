@@ -25,7 +25,7 @@ import {
   type TopicEvent,
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
-import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
+import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
 import { createFakeAudit } from '../screens/audit/fake.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { createFakeProjectConfig } from '../screens/projects/fake-config.ts';
@@ -38,7 +38,7 @@ import { createFakeSettings } from '../screens/settings/fake.ts';
 import { createFakeUsage } from '../screens/settings/fake-usage.ts';
 import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
 import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
-import { devFakeWorkflows } from '../screens/workflows/fake.ts';
+import { FAKE_BUILT_IN_IMPLEMENT, devFakeWorkflows } from '../screens/workflows/fake.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
 export type FakeHandlers = { [N in ApiName]?: FakeHandler<N> };
@@ -177,13 +177,14 @@ export function createDevEngine(): FakeEngine {
       ...createFakeJev(settings.current).handlers,
       ...createFakeProjects().handlers,
       ...createFakeProjectConfig().handlers,
-      ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
+      ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
       ...createFakeCleanup().handlers,
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
       ...createFakeUsage(),
       ...createFakeAudit().handlers,
-      // F05 R1 (T-05-04): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list` của hộp thoại Session mới.
+      // F05 R1, R5 (T-05-04, T-05-05): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list`, `workflow.preview`
+      // của hộp thoại Session mới.
       ...devFakeWorkflows().handlers,
     },
   });

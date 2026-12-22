@@ -97,3 +97,69 @@
 .wf-selected h2 {
   margin: 0 0 var(--space-1);
 }
+
+/* Khung xem trước (F05 R5). Bước tự chèn "mờ" bằng `--fg-muted` + viền đứt, không dùng opacity: giữ tương phản AA. */
+.wf-preview {
+  margin-top: var(--space-4);
+  max-width: 48rem;
+}
+
+.wf-preview h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1em;
+}
+
+.wf-steps {
+  margin: 0 0 var(--space-2);
+  padding-inline-start: 2.2em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wf-step {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.wf-step::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-step[data-auto='true'] {
+  border-style: dashed;
+  color: var(--fg-muted);
+}
+
+.wf-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.wf-step-name {
+  font-weight: 600;
+}
+
+.wf-step[data-auto='true'] .wf-step-name {
+  font-weight: 400;
+}
+
+.wf-step-auto {
+  font-size: 0.85em;
+  padding: 0 var(--space-1);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.wf-step-arrow {
+  color: var(--danger);
+}
+
+.wf-step-note {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
