@@ -1,5 +1,6 @@
 // Kết quả so cấu hình git (contracts `GitConfigEnforceResult`, review #234, #245) và trần của ảnh chụp (fail-closed): tách
 // khỏi `config-guard.ts` (chụp / so / khôi phục) cho gọn.
+import { createHash } from 'node:crypto';
 import {
   GIT_CONFIG_SNAPSHOT_LIMITS, isSecretGitConfigKey, type GitConfigChange, type GitConfigChangeKind, type GitConfigEnforceResult,
   type GitConfigValue,
@@ -64,6 +65,11 @@ export class GitConfigChangedError extends Error {
 }
 
 export const LIMITS = GIT_CONFIG_SNAPSHOT_LIMITS;
+
+export const saltedHash = (salt: string, v: string): string => createHash('sha256').update(salt).update(v).digest('hex');
+
+const valueKey = (v: GitConfigValue): string => (typeof v === 'string' ? `s:${v}` : `h:${v.sha256}`);
+export const sameValue = (a: GitConfigValue, b: GitConfigValue): boolean => valueKey(a) === valueKey(b);
 
 /** Kiểm trần của một file trước khi đưa vào ảnh chụp: vượt → `GitConfigLimitError` (không cắt bớt). */
 export function assertFileWithinLimits(file: string, entries: Record<string, GitConfigValue[]>): void {

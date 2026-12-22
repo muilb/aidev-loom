@@ -6,7 +6,7 @@
 // đổi → chỉ báo lỗi, không khôi phục: dev cũng có thể sửa nó lúc session chạy (review local #232). Khoá thường khác (branch.*, user.*…) không
 // bị so. Giá trị dễ chứa bí mật (remote url, credential, http.extraHeader…) chỉ lưu băm (Owner 2026-12-17, #234):
 // phát hiện được khi bị đổi nhưng không đặt lại được giá trị cũ, dev tự sửa.
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,13 +14,26 @@ import {
   GIT_CONFIG_URL_SECTIONS, GitConfigEnforceResultSchema, GitConfigSnapshotSchema, isSecretGitConfigKey, type AbortSignalLike, type GitConfigChange,
   type GitConfigChangeKind, type GitConfigEnforceResult, type GitConfigFileSnapshot, type GitConfigSnapshot, type GitConfigValue,
 } from '@aidev/contracts';
+import {
+  FILE_KEY, attributesFileTargets, attributesFiles, defaultAttributesFiles, diffAttributes, infoConfigs, infoEntry, isAttributeKey, isLegacySnapshot,
+  restoreAttributes,
+} from './attributes-guard.ts';
 import { MAX_SUBMODULE_DEPTH, commonDirOk, initializedSubmodules } from './clean.ts';
 import {
-  GitConfigChangedError, GitConfigLimitError, LIMITS, assertFileWithinLimits, diffId, toChange, type ConfigDiff, type GitConfigScope,
+  GitConfigChangedError, GitConfigLimitError, LIMITS, assertFileWithinLimits, diffId, sameValue, saltedHash as hash, toChange, type ConfigDiff, type GitConfigScope,
 } from './config-result.ts';
 import { pinGit, type GitClient } from './git.ts';
 
 export { GitConfigChangedError, GitConfigLimitError, describeGitConfigChanges, type GitConfigScope } from './config-result.ts';
+
+/**
+ * Khoá quyết định git chuyển đổi file thế nào khi so với HEAD (T-08-04): nơi đọc thuộc tính ngoài `.gitattributes` của cây
+ * (`attributes-guard.ts`), CRLF, symlink và quyền chạy. Ảnh chụp cũ còn lưu không ghi các khoá này.
+ */
+const CONVERSION_KEYS: readonly RegExp[] = [/^core\.(attributesfile|autocrlf|eol|symlinks|filemode)$/, /^attr\.tree$/];
+/** Giá trị `git init` tự ghi vào config của mọi repo: ảnh chụp cũ mà nay thấy đúng giá trị này thì không coi là đổi. */
+const INIT_VALUES: Readonly<Record<string, string>> = process.platform === 'win32' ? { 'core.filemode': 'false', 'core.symlinks': 'false' } : { 'core.filemode': 'true' };
+const isInitValue = (key: string, now: readonly GitConfigValue[] | undefined): boolean => now?.length === 1 && now[0] === INIT_VALUES[key];
 
 /**
  * Khoá làm git chạy chương trình, đổi gốc cây, nạp file cấu hình khác, đổi nơi push / fetch (agent trỏ `origin` sang
@@ -61,6 +74,7 @@ const RISKY_KEYS: readonly RegExp[] = [
   // alias sống trong config dùng chung: session sau gọi `git ap` = `apply --unsafe-paths` (ghi file ra ngoài worktree), hay
   // alias `!…` chạy lệnh shell (review #239).
   /^alias\./,
+  ...CONVERSION_KEYS,
 ];
 
 export const isRiskyConfigKey = (key: string): boolean => RISKY_KEYS.some((re) => re.test(key.toLowerCase()));
@@ -77,8 +91,6 @@ const URL_SECTIONS = new Set(GIT_CONFIG_URL_SECTIONS);
  * giữ (`workspace_json.gitConfig`), không ghi vào cây hay gitdir.
  */
 export type { GitConfigChange, GitConfigEnforceResult, GitConfigFileSnapshot, GitConfigSnapshot, GitConfigValue };
-
-const hash = (salt: string, v: string): string => createHash('sha256').update(salt).update(v).digest('hex');
 
 /** Khoá như lưu trong ảnh chụp: subsection của `http.<url>.*`, `credential.<url>.*`, `url.<base>.*` → `sha256:<hex>`. */
 function storedKey(salt: string, key: string): string {
@@ -193,6 +205,8 @@ export interface CaptureGitConfigOptions {
   gitDir: string;
   /** File cấu hình toàn cục cần so; bỏ trống = hỏi git. `[]` = không so cấu hình toàn cục. */
   globalFiles?: readonly string[];
+  /** File thuộc tính toàn cục / hệ thống cần so; bỏ trống = hỏi git, hoặc không so nếu `globalFiles` được truyền. */
+  globalAttributes?: readonly string[];
   signal?: AbortSignalLike;
 }
 
@@ -246,11 +260,15 @@ export async function captureGitConfig(git: GitClient, opts: CaptureGitConfigOpt
     throw new GitConfigLimitError('', `Worktree có ${loc.modulesDirs.length} gitdir submodule, quá trần ${LIMITS.modulesDirs} của ảnh chụp cấu hình git`);
   }
   const globals = opts.globalFiles ? opts.globalFiles.map((p) => path.normalize(p)) : await globalConfigFiles(git, opts.signal);
+  const defaults = opts.globalAttributes?.map((p) => path.normalize(p)) ?? (opts.globalFiles ? [] : await defaultAttributesFiles(pinGit(git, worktree, opts.gitDir, rootCommonDir(opts.gitDir)), worktree, opts.signal));
   // File include kế thừa phạm vi của file include nó; file vừa của repo vừa toàn cục → `repo` (xếp trước).
   const queue: { file: string; scope: GitConfigScope }[] = [
     ...[...loc.files, ...moduleConfigs(loc.modulesDirs)].map((file) => ({ file, scope: 'repo' as const })),
     ...globals.map((file) => ({ file, scope: 'global' as const })),
   ];
+  // Một file cấu hình của mỗi thư mục chung / gitdir mang nội dung `info/attributes` của thư mục đó.
+  const infoOwners = infoConfigs(loc.files, moduleConfigs(loc.modulesDirs));
+  const attributes: typeof queue = [];
   const salt = randomBytes(16).toString('hex');
   const files: GitConfigFileSnapshot[] = [];
   const seen = new Set<string>();
@@ -260,27 +278,30 @@ export async function captureGitConfig(git: GitClient, opts: CaptureGitConfigOpt
     seen.add(file);
     if (files.length >= LIMITS.files) throw new GitConfigLimitError(file, `Hơn ${LIMITS.files} file cấu hình git áp cho worktree (kể cả file include): quá trần của ảnh chụp`);
     const entries = (await readRisky(git, file, opts.signal)) ?? {};
-    const stored = toStored(salt, entries).stored;
+    const stored = { ...toStored(salt, entries).stored, ...(infoOwners.has(file) ? infoEntry(salt, file) : {}) };
     assertFileWithinLimits(file, stored);
     files.push({ path: file, scope, exists: fs.existsSync(file), entries: stored });
     queue.push(...includeTargets(file, entries).map((f) => ({ file: f, scope })));
+    attributes.push(...attributesFileTargets(worktree, entries).map((f) => ({ file: f, scope })));
   }
+  files.push(...attributesFiles(salt, [...attributes.filter((a) => a.scope === 'repo'), ...attributes, ...defaults.map((file) => ({ file, scope: 'global' as const }))], seen));
+  if (files.length > LIMITS.files) throw new GitConfigLimitError('', `Hơn ${LIMITS.files} file cấu hình và thuộc tính git áp cho worktree: quá trần của ảnh chụp`);
   const snap = GitConfigSnapshotSchema.safeParse({ worktree, salt, files, modulesDirs: loc.modulesDirs });
   if (!snap.success) throw new GitConfigLimitError('', `Ảnh chụp cấu hình git không hợp lệ: ${snap.error.issues[0]?.message ?? ''}`);
   return snap.data;
 }
 
-const valueKey = (v: GitConfigValue): string => (typeof v === 'string' ? `s:${v}` : `h:${v.sha256}`);
 const sameValues = (a: readonly GitConfigValue[] | undefined, b: readonly GitConfigValue[] | undefined): boolean =>
-  (a ?? []).length === (b ?? []).length && (a ?? []).every((v, i) => valueKey(v) === valueKey((b ?? [])[i] as GitConfigValue));
+  (a ?? []).length === (b ?? []).length && (a ?? []).every((v, i) => sameValue(v, (b ?? [])[i] as GitConfigValue));
 
 export type GitConfigDiff = ConfigDiff;
 
 /** Các khoá nguy hiểm khác với ảnh chụp (thêm, đổi, xoá), kể cả trong file `config` mới dưới `modules/`; file bị xoá → `file`. */
 export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, signal?: AbortSignalLike): Promise<GitConfigDiff[]> {
-  const known = new Map(snap.files.map((f) => [f.path, f]));
+  const known = new Map(snap.files.filter((f) => !(FILE_KEY in f.entries)).map((f) => [f.path, f]));
   const extra = moduleConfigs(snap.modulesDirs).filter((p) => !known.has(p));
   const changes: ConfigDiff[] = [];
+  const legacy = isLegacySnapshot(snap);
   for (const file of [...known.keys(), ...extra]) {
     const orig = known.get(file);
     const scope: GitConfigScope = orig?.scope ?? 'repo';
@@ -292,12 +313,13 @@ export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, sig
     const before = orig?.entries ?? {};
     const now = toStored(snap.salt, read ?? {}).stored;
     for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
-      if (sameValues(before[key], now[key])) continue;
+      if (isAttributeKey(key)) continue;
+      if (sameValues(before[key], now[key]) || (legacy && before[key] === undefined && isInitValue(key, now[key]))) continue;
       const kind: GitConfigChangeKind = before[key] === undefined ? 'added' : now[key] === undefined ? 'removed' : 'changed';
       changes.push({ file, scope, kind, key, ...(now[key] !== undefined ? { now: now[key] } : {}) });
     }
   }
-  return changes;
+  return [...changes, ...diffAttributes(snap)];
 }
 
 /**
@@ -309,6 +331,7 @@ export async function restoreGitConfig(
   git: GitClient, snap: GitConfigSnapshot, changes: readonly Pick<ConfigDiff, 'file' | 'scope' | 'key'>[], signal?: AbortSignalLike,
 ): Promise<void> {
   const known = new Map(snap.files.map((f) => [f.path, f]));
+  const legacy = isLegacySnapshot(snap);
   const current = new Map<string, Map<string, string>>();
   const realKeys = async (file: string): Promise<Map<string, string>> => {
     let m = current.get(file);
@@ -320,6 +343,12 @@ export async function restoreGitConfig(
   };
   for (const { file, scope, key } of changes) {
     if (scope === 'global') continue;
+    if (isAttributeKey(key)) {
+      restoreAttributes(snap, file, key);
+      continue;
+    }
+    // Ảnh chụp cũ không ghi các khoá này: có thể là của dev, chỉ báo.
+    if (legacy && CONVERSION_KEYS.some((re) => re.test(key))) continue;
     const orig = known.get(file);
     if (key === '') {
       if (orig?.exists !== true) fs.rmSync(file, { force: true });

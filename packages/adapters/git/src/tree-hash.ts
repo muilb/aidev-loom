@@ -3,7 +3,7 @@
 // Mọi chuỗi vào / ra là latin1, mỗi ký tự một byte (đường dẫn trong git không nhất thiết là UTF-8).
 import { createHash } from 'node:crypto';
 
-type ObjectType = 'commit' | 'tree';
+type ObjectType = 'blob' | 'commit' | 'tree';
 
 /** Oid của object git (`<loại> <độ dài>\0<nội dung>`); thuật toán theo độ dài oid cần so (40 → SHA-1, 64 → SHA-256). */
 export function objectHash(type: ObjectType, body: string, oidLength: number): string {
@@ -114,23 +114,35 @@ function parseTree(body: string, oidLength: number): Entry[] | null {
 
 const sameEntry = (a: Entry, b: Entry | undefined): boolean => a.mode === b?.mode && a.name === b.name && a.oid === b.oid;
 
+/** Nội dung từng object trong output `cat-file --batch` cho `oids` (cùng thứ tự), đã kiểm loại và mã băm; sai → null. */
+function batchBodies(type: ObjectType, oids: readonly string[], batch: string): string[] | null {
+  const bodies: string[] = [];
+  let at = 0;
+  for (const oid of oids) {
+    const eol = batch.indexOf('\n', at);
+    const [, found, size] = /^[0-9a-f]+ (\w+) (\d+)$/.exec(batch.slice(at, Math.max(eol, at))) ?? [];
+    if (found !== type) return null;
+    const body = batch.slice(eol + 1, eol + 1 + Number(size));
+    at = eol + Number(size) + 2;
+    if (objectHash(type, body, oid.length) !== oid) return null;
+    bodies.push(body);
+  }
+  return bodies;
+}
+
+/** Output `cat-file --batch` cho `oids` có đủ và đúng nội dung của từng object không. */
+export const batchMatches = (type: ObjectType, oids: readonly string[], batch: string): boolean => batchBodies(type, oids, batch) !== null;
+
 /**
  * Các thư mục mà `treeMatches` không khớp vì object ghi mode không chuẩn: `batch` là output `cat-file --batch` cho oid của
  * chúng, cùng thứ tự. Nội dung thô phải đúng oid, và đọc ra đúng các mục đã liệt kê.
  */
 export function rawTreesMatch(trees: readonly ListedTree[], batch: string): boolean {
-  let at = 0;
-  for (const { oid, entries } of trees) {
-    const eol = batch.indexOf('\n', at);
-    const size = Number(/^[0-9a-f]+ tree (\d+)$/.exec(batch.slice(at, Math.max(eol, at)))?.[1] ?? NaN);
-    if (Number.isNaN(size)) return false;
-    const body = batch.slice(eol + 1, eol + 1 + size);
-    at = eol + size + 2;
-    if (objectHash('tree', body, oid.length) !== oid) return false;
-    const real = parseTree(body, oid.length);
-    if (real?.length !== entries.length || !entries.every((e, i) => sameEntry(e, real[i]))) return false;
-  }
-  return true;
+  const bodies = batchBodies('tree', trees.map((t) => t.oid), batch);
+  return bodies !== null && trees.every(({ oid, entries }, k) => {
+    const real = parseTree(bodies[k] ?? '', oid.length);
+    return real?.length === entries.length && entries.every((e, i) => sameEntry(e, real[i]));
+  });
 }
 
 /** Hai danh sách `ls-files --stage -z` có cùng các mục không, không kể thứ tự. */
