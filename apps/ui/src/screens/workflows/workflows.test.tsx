@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-// T-05-04: màn Workflows chỉ đọc (F05 R1, AC-05-15 phần UI) trong khung F16 thật với engine giả.
-import { ApiFailure, apiError, type AppSettings, type WorkflowSummary } from '@aidev/contracts';
+// T-05-04, T-05-05: màn Workflows chỉ đọc (F05 R1, R5; AC-05-09, AC-05-15 phần UI) trong khung F16 thật với engine giả.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ApiFailure, apiError, type ApiOutput, type AppSettings, type WorkflowSummary } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -10,7 +13,7 @@ import { createFakeEngine, type FakeHandlers } from '../../dev/fake-engine.ts';
 import { SAVE_DEBOUNCE_MS } from '../../shell/PersistedShell.tsx';
 import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects } from '../projects/fake.ts';
 import { createFakeSettings, defaultFakeSettings } from '../settings/fake.ts';
-import { FAKE_TEAM_IMPLEMENT, createFakeWorkflows, mergeFakeLayers, type FakeWorkflowsOptions } from './fake.ts';
+import { FAKE_BUILT_IN_IMPLEMENT, FAKE_STEPS, FAKE_TEAM_IMPLEMENT, createFakeWorkflows, mergeFakeLayers, type FakeWorkflowsOptions } from './fake.ts';
 import { counterpart, groupBySource } from './model.ts';
 
 const { webShop: WEB, api: API } = FAKE_PROJECT_IDS;
@@ -37,6 +40,7 @@ async function open({ ui = {}, lng = 'vi', workflows = { project: (id) => (id ==
     user: userEvent.setup(),
     ui: () => settings.current().ui,
     calls: () => engine.calls.filter((c) => c.name === 'workflow.list').map((c) => c.input),
+    previews: () => engine.calls.filter((c) => c.name === 'workflow.preview').map((c) => c.input),
   };
 }
 
@@ -166,7 +170,226 @@ describe('Chọn workflow, project của màn (F16 R4, R5)', () => {
   });
 });
 
+/** Mở màn với workflow đã chọn sẵn (khung nhớ, F16 R4). */
+const openOn = (source: 'built-in' | 'project', id: string, o: OpenOpts = {}) => open({ ...o, ui: { workflows: { projectId: null, workflow: { source, id } }, ...o.ui } });
+const stepList = (name = 'Các bước') => screen.findByRole('list', { name }, { timeout: 3000 });
+function stepOf(list: HTMLElement, id: string): HTMLElement {
+  const el = list.querySelector<HTMLElement>(`[data-step="${id}"]`);
+  if (!el) throw new Error(`không có bước ${id}`);
+  return el;
+}
+const stepIds = (list: HTMLElement) => within(list).getAllByRole('listitem').map((li) => li.dataset.step);
+/** Chữ trình đọc màn hình đọc: bỏ phần `aria-hidden`. */
+function spoken(el: HTMLElement): string {
+  const copy = el.cloneNode(true) as HTMLElement;
+  for (const h of copy.querySelectorAll('[aria-hidden="true"]')) h.remove();
+  return copy.textContent ?? '';
+}
+/** Chữ mắt thấy: bỏ phần chỉ dành cho trình đọc màn hình. */
+function visible(el: HTMLElement): string {
+  const copy = el.cloneNode(true) as HTMLElement;
+  for (const h of copy.querySelectorAll('.visually-hidden')) h.remove();
+  return copy.textContent ?? '';
+}
+
+describe('Khung xem trước (F05 R5)', () => {
+  it('AC-05-09 (UI): `implement` — bước đánh số theo thứ tự, `test ✕→ code` kèm số lần tối đa, `policy` tự chèn ngay trước `pr`', async () => {
+    await openOn('built-in', 'implement');
+    const list = await stepList();
+    expect(list.tagName).toBe('OL');
+    expect(stepIds(list)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr']);
+    const test = stepOf(list, 'test');
+    expect(visible(test)).toContain('test✕→ code tối đa 3 lần');
+    expect(spoken(test)).toContain('Trượt thì quay lại bước code, tối đa 3 lần');
+    expect(spoken(test)).not.toContain('✕');
+    expect(list.textContent?.match(/✕→/g)).toHaveLength(1);
+    // Mờ + chữ "tự chèn", chỉ ở bước `auto`.
+    expect(list.querySelectorAll('[data-auto="true"]')).toHaveLength(1);
+    expect(stepOf(list, 'policy').dataset.auto).toBe('true');
+    expect(within(stepOf(list, 'policy')).getByText('tự chèn')).toBeTruthy();
+    expect(within(list).getAllByText('tự chèn')).toHaveLength(1);
+    expect(screen.getByText('Bước tự chèn do app thêm khi chạy, không tính vào số bước của workflow.')).toBeTruthy();
+  });
+
+  it('AC-05-09 (UI): bước có `when` hiện điều kiện, không gạch theo tham số; bước không có thì không ghi', async () => {
+    await openOn('built-in', 'implement');
+    const list = await stepList();
+    const step = stepOf(list, 'approve-plan');
+    expect(step.textContent).toBe('approve-planapproval · Chỉ chạy khi params.approvePlan');
+    expect(step.querySelector('code')?.textContent).toBe('params.approvePlan');
+    expect(list.querySelector('s')).toBeNull();
+    expect(within(list).getAllByText(/Chỉ chạy khi/)).toHaveLength(1);
+  });
+
+  it('AC-05-09 (UI): bước tự chèn mờ bằng màu đạt AA (`--fg-muted`), không giảm opacity', () => {
+    const css = readFileSync(resolve(fileURLToPath(import.meta.url), '../workflows.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+    expect(css).toMatch(/\.wf-step\[data-auto='true'\] \{[^}]*color: var\(--fg-muted\)/);
+    expect(css).not.toMatch(/opacity\s*:/);
+  });
+
+  it('AC-05-15 (UI): xem trước cả built-in lẫn project, không có nút Lưu / Nhân bản / Dry-run', async () => {
+    const t = await open();
+    const article = async (g: string, row: RegExp) => {
+      await t.user.click(within(await group(g)).getByRole('button', { name: row }));
+      await stepList();
+      return screen.getByRole('article');
+    };
+    for (const [g, row, first] of [['built-in', /^Chat/, 'chat'], ['project:web-shop', /fix-ticket/, 'main'], ['project:web-shop', /bản nhóm/, 'code']] as const) {
+      const a = await article(g, row);
+      expect(stepIds(within(a).getByRole('list', { name: 'Các bước' }))[0]).toBe(first);
+      expect(within(a).queryAllByRole('button')).toEqual([]);
+      for (const name of [/Lưu/, /Nhân bản/, /Dry-run/]) expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    // `on_fail: continue` ghi bằng chữ, không vẽ mũi tên; không có bước tự chèn thì không có dòng giải thích.
+    const lint = stepOf(await stepList(), 'lint');
+    expect(lint.textContent).toBe('linttrượt vẫn chạy tiếpcheck');
+    await article('built-in', /^Chat/);
+    expect(screen.queryByText(/Bước tự chèn/)).toBeNull();
+  });
+
+  it('AC-05-15 (UI): gọi `workflow.preview` đúng `source` (kể cả dòng bị che) và project của màn; chưa chọn → không gọi', async () => {
+    const t = await open();
+    const shadowed = within(await group('built-in')).getByRole('button', { name: /Thực hiện một thay đổi/ });
+    expect(t.previews()).toEqual([]);
+    expect(screen.queryByRole('heading', { name: 'Xem trước' })).toBeNull();
+    await t.user.click(shadowed);
+    expect(stepIds(await stepList())).toContain('plan');
+    expect(t.previews()).toEqual([{ id: 'implement', source: 'built-in', projectId: WEB }]);
+    await t.user.click(within(await group('project:web-shop')).getByRole('button', { name: /bản nhóm/ }));
+    await waitFor(async () => expect(stepIds(await stepList())).toContain('lint'));
+    expect(t.previews().at(-1)).toEqual({ id: 'implement', source: 'project', projectId: WEB });
+    cleanup();
+    // Project của màn khác project đang chọn; và chưa có project nào.
+    const other = await openOn('built-in', 'chat', { ui: { workflows: { projectId: API, workflow: { source: 'built-in', id: 'chat' } } } });
+    await stepList();
+    expect(other.previews()).toEqual([{ id: 'chat', source: 'built-in', projectId: API }]);
+    cleanup();
+    const none = await openOn('built-in', 'chat', { projects: [], ui: { selectedProjectId: null, workflows: { projectId: null, workflow: { source: 'built-in', id: 'chat' } } } });
+    await stepList();
+    expect(none.previews()).toEqual([{ id: 'chat', source: 'built-in' }]);
+  });
+
+  it('project đọc lỗi → built-in vẫn xem trước được (đọc không kèm project, như danh sách)', async () => {
+    const t = await openOn('built-in', 'implement', { workflows: { failing: new Set([WEB]) } });
+    expect(stepIds(await stepList())).toContain('plan');
+    expect(t.previews()).toEqual([{ id: 'implement', source: 'built-in' }]);
+    expect(screen.getAllByRole('alert')).toHaveLength(1); // chỉ lỗi ở nhóm project
+  });
+
+  it('đang tải → "Đang tải…"; lỗi → báo kèm mã; Thử lại bằng bàn phím → giữ focus ở khung, đọc lại', async () => {
+    const fake = createFakeWorkflows().handlers['workflow.preview'];
+    const pending: { resolve(v: ApiOutput<'workflow.preview'>): void; reject(e: unknown): void }[] = [];
+    const out = fake({ id: 'implement', source: 'built-in', params: {} });
+    const t = await openOn('built-in', 'implement', { over: { 'workflow.preview': () => new Promise((resolve, reject) => pending.push({ resolve, reject })) } });
+    const panel = await screen.findByRole('region', { name: 'Xem trước' });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(within(panel).getByRole('status').textContent).toBe('Đang tải…');
+    act(() => pending[0]?.reject(new ApiFailure(apiError('internal', 'x'))));
+    expect((await within(panel).findByRole('alert')).textContent).toContain('Không đọc được xem trước của workflow (internal).');
+    expect(within(panel).queryByRole('status')).toBeNull();
+    within(panel).getByRole('button', { name: 'Thử lại' }).focus();
+    await t.user.keyboard('{Enter}');
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(document.activeElement).toBe(panel);
+    expect((await within(panel).findByRole('status')).textContent).toBe('Đang tải…');
+    expect(within(panel).queryByRole('alert')).toBeNull();
+    act(() => pending[1]?.resolve(out));
+    expect(stepIds(await stepList())).toHaveLength(8);
+  });
+
+  it('chọn lại dòng đã đọc → đọc lại (`staleTime: 0`); lần đọc lại lỗi → báo lỗi thay vì bước cũ, Thử lại → "Đang tải…"', async () => {
+    const fake = createFakeWorkflows().handlers['workflow.preview'];
+    let mode: 'ok' | 'fail' | 'hang' = 'ok';
+    const t = await openOn('built-in', 'implement', {
+      over: {
+        'workflow.preview': (input) => {
+          if (mode === 'fail') throw new ApiFailure(apiError('internal', 'x'));
+          return mode === 'hang' ? new Promise(() => {}) : fake(input);
+        },
+      },
+    });
+    await stepList();
+    const pick = async (name: RegExp) => t.user.click(within(await group('built-in')).getByRole('button', { name }));
+    await pick(/^Chat/);
+    await waitFor(async () => expect(stepIds(await stepList())).toEqual(['chat']));
+    mode = 'fail';
+    await pick(/Thực hiện một thay đổi/);
+    const panel = screen.getByRole('region', { name: 'Xem trước' });
+    const alert = await within(panel).findByRole('alert');
+    expect(screen.queryByRole('list', { name: 'Các bước' })).toBeNull();
+    mode = 'hang';
+    await t.user.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect((await within(panel).findByRole('status')).textContent).toBe('Đang tải…');
+    expect(within(panel).queryByRole('alert')).toBeNull();
+  });
+
+  it('đổi workflow nhanh: kết quả về muộn của dòng cũ không đè dòng mới', async () => {
+    const fake = createFakeWorkflows({ project: () => PROJECT_ROWS }).handlers['workflow.preview'];
+    const waiting = new Map<string, () => void>();
+    const t = await open({ over: { 'workflow.preview': (input) => new Promise((resolve) => waiting.set(`${input.source}:${input.id}`, () => resolve(fake(input)))) } });
+    await t.user.click(within(await group('built-in')).getByRole('button', { name: /Thực hiện một thay đổi/ }));
+    await waitFor(() => expect(waiting.has('built-in:implement')).toBe(true));
+    await t.user.click(within(await group('project:web-shop')).getByRole('button', { name: /bản nhóm/ }));
+    await waitFor(() => expect(waiting.has('project:implement')).toBe(true));
+    act(() => waiting.get('project:implement')?.());
+    expect(stepIds(await stepList())).toContain('lint');
+    await act(async () => {
+      waiting.get('built-in:implement')?.();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(stepIds(await stepList())).toEqual(['code', 'commit', 'lint', 'test', 'approve', 'policy', 'pr']);
+    // Sang dòng chưa có dữ liệu: "đang tải", không để bước của dòng trước dưới tên dòng mới.
+    await t.user.click(within(await group('project:web-shop')).getByRole('button', { name: /fix-ticket/ }));
+    expect(screen.queryByRole('list', { name: 'Các bước' })).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Xem trước' })).getByRole('status').textContent).toBe('Đang tải…');
+  });
+
+  it('`when`, loại bước là chữ của repo: hiện như dữ liệu, ký tự vô hình thành dạng thấy được', async () => {
+    const when = "params.a == '<img src=x onerror=alert(1)>\u202e'";
+    await openOn('built-in', 'implement', { workflows: { steps: { 'built-in:implement': [{ id: 'code', uses: '<b>x</b>\u200b', when }] } } });
+    const step = stepOf(await stepList(), 'code');
+    expect(step.querySelector('img, b')).toBeNull();
+    expect(step.querySelector('code')?.textContent).toBe("params.a == '<img src=x onerror=alert(1)>⟨U+202E⟩'");
+    expect(step.textContent).toContain('<b>x</b>⟨U+200B⟩');
+  });
+
+  it('bàn phím (NFR-09): Tab tới dòng, Enter chọn → xem trước; focus giữ ở dòng', async () => {
+    const t = await open();
+    const row = within(await group('built-in')).getByRole('button', { name: /Thực hiện một thay đổi/ });
+    for (let i = 0; i < 30 && document.activeElement !== row; i++) await t.user.tab();
+    expect(document.activeElement).toBe(row);
+    await t.user.keyboard('{Enter}');
+    expect(stepIds(await stepList())).toContain('policy');
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('JA: mũi tên, điều kiện, tự chèn, lỗi', async () => {
+    await openOn('built-in', 'implement', { lng: 'ja' });
+    const list = await stepList('ステップ');
+    expect(screen.getByRole('region', { name: 'プレビュー' })).toBeTruthy();
+    expect(visible(stepOf(list, 'test'))).toContain('✕→ code 最大 3 回');
+    expect(spoken(stepOf(list, 'test'))).toContain('失敗した場合はステップ code に戻ります（最大 3 回）');
+    expect(stepOf(list, 'approve-plan').textContent).toContain('実行条件 params.approvePlan');
+    expect(within(stepOf(list, 'policy')).getByText('自動挿入')).toBeTruthy();
+    cleanup();
+    await openOn('project', 'implement', { lng: 'ja' });
+    expect(stepOf(await stepList('ステップ'), 'lint').textContent).toContain('失敗しても続行');
+    cleanup();
+    await openOn('built-in', 'implement', { lng: 'ja', over: { 'workflow.preview': () => { throw new ApiFailure(apiError('internal', 'x')); } } });
+    expect((await screen.findByRole('alert')).textContent).toContain('ワークフローのプレビューを読み込めません（internal）。');
+  });
+});
+
 describe('model / engine giả', () => {
+  it('bước giả khớp số bước khai báo của dòng; `source` vắng → dòng có hiệu lực; nguồn không có → not_found', () => {
+    for (const w of [FAKE_BUILT_IN_IMPLEMENT, FAKE_TEAM_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW]) {
+      expect(FAKE_STEPS[`${w.source}:${w.id}`]?.filter((s) => !s.auto)).toHaveLength(w.stepCount);
+    }
+    const preview = createFakeWorkflows({ project: () => PROJECT_ROWS }).handlers['workflow.preview'];
+    expect(preview({ id: 'implement', projectId: WEB, params: {} }).steps.map((s) => s.id)).toContain('lint');
+    expect(() => preview({ id: 'chat', projectId: WEB, source: 'project', params: {} })).toThrow();
+  });
+
   it('groupBySource theo thứ tự nạp, bỏ nhóm rỗng; counterpart trả nguồn của dòng kia', () => {
     const items = mergeFakeLayers([FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, FAKE_TEAM_IMPLEMENT]);
     expect(groupBySource([...items].reverse()).map((g) => g.source)).toEqual(['built-in', 'project']);

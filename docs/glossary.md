@@ -91,7 +91,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | loading | Đang tải… | 読み込み中… | `common:status.loading` |
 | coming in a later phase | Tính năng này có ở phase sau. | この機能は今後のフェーズで提供されます。 | `common:placeholder.laterPhase` |
 
-Màn Workflows (F05 R1; T-05-04).
+Màn Workflows (F05 R1, R5; T-05-04, T-05-05).
 
 | EN | VI | JA | Ghi chú |
 |---|---|---|---|
@@ -99,6 +99,10 @@ Màn Workflows (F05 R1; T-05-04).
 | overridden (workflow) | ghi đè | 上書き | trùng `id` với nguồn khác (02 §3.9, AC-05-08); khác "Override" của vi phạm policy |
 | N steps | N bước | N ステップ | số bước của workflow |
 | pick a workflow to preview | Chọn một workflow để xem trước | プレビューするワークフローを選択してください | khung chính khi chưa chọn |
+| auto-inserted (step) | tự chèn | 自動挿入 | bước `policy` app thêm trước `git.pr` (02 §3.8 quy tắc 6), ở khung xem trước; dải bước của session ghi "tự động" / 自動; T-05-05, **JA: Cần Owner duyệt** |
+| only runs when (`when`) | Chỉ chạy khi | 実行条件 | đứng trước điều kiện của bước; T-05-05, **JA: Cần Owner duyệt** |
+| on fail, go back (`on_fail.goto`) | ✕→ <bước> tối đa N lần | ✕→ <ステップ> 最大 N 回 | trình đọc màn hình: "Trượt thì quay lại bước …" / 失敗した場合はステップ … に戻ります; T-05-05, **JA: Cần Owner duyệt** |
+| on fail, continue (`on_fail: continue`) | trượt vẫn chạy tiếp | 失敗しても続行 | T-05-05, **JA: Cần Owner duyệt** |
 
 ## 3. Trạng thái session (02 §2.2)
 
