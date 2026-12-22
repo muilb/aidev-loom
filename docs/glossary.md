@@ -167,6 +167,7 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | type | Loại | 種類 | |
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
+| decided approval card | thẻ duyệt (đã quyết định) | 承認カード | hàng `approval_decided` bung ra hiện lại thẻ chỉ đọc (F09 R8); không đọc được: "Không đọc được thẻ duyệt" / 承認カードを読み込めませんでした, không còn: "Không còn thẻ duyệt này" / この承認カードはもうありません |
 
 Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
 

@@ -103,7 +103,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
           ) : active === 'checks' ? (
             <ChecksTab q={checks} filtered={filter !== null} />
           ) : active === 'events' ? (
-            <EventsTab q={events} />
+            <EventsTab q={events} onOpen={openFromCard} />
           ) : (
             <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
           )}
