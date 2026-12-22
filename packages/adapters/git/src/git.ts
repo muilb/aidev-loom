@@ -161,3 +161,13 @@ export function createGitClient(o: GitClientOptions): GitClient {
     out: async (cwd, args, opts) => (await run(cwd, args, opts)).stdout.trim(),
   };
 }
+
+/** Trần output cho lệnh liệt kê file: lớn hơn mặc định của runner, vì mất một dòng là bỏ sót một file. */
+const LIST_BYTES = 256 * 1024 * 1024;
+
+/** Chạy lệnh liệt kê, trả stdout đủ. Output vẫn quá trần (runner chỉ giữ phần cuối) → lỗi, không dùng danh sách thiếu. */
+export async function listAll(git: GitClient, dir: string, args: readonly string[], opts: GitRunOptions): Promise<ProcessResult> {
+  const res = await git.run(dir, args, { ...opts, maxOutputBytes: LIST_BYTES });
+  if (res.truncated) throw new WorkspaceError('git_failed', `git ${args[0] ?? ''} ở ${dir}: danh sách file quá dài, không kiểm được cây`);
+  return res;
+}
