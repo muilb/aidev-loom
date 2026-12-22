@@ -8,6 +8,7 @@ export interface MainStrings {
   /** R17: tooltip và dòng đầu menu khay (không bấm được), luôn đủ hai số. */
   trayTooltip(running: number, queued: number): string;
   trayOpen: string;
+  /** R17 + glossary "needs you": cùng tên màn Cần bạn (VI Cần bạn, JA 要対応; T-16-21, câu hỏi mở 7 của plan F16). */
   trayNeedsYou(n: number): string;
   trayNewSession: string;
   /** R6: mô tả overlay taskbar cho trình đọc màn hình, cùng câu với badge của thanh icon. */
@@ -64,7 +65,7 @@ const JA_KIND: Record<ApprovalKind, string> = {
 const JA: MainStrings = {
   trayTooltip: (r, q) => `aidev — 実行中 ${r} 件 · 待機中 ${q} 件`,
   trayOpen: 'aidev を開く',
-  trayNeedsYou: (n) => `対応待ち (${n})`,
+  trayNeedsYou: (n) => `要対応 (${n})`,
   trayNewSession: '新しいセッション',
   overlayNeedsYou: (n) => `要対応、対応待ち ${n} 件`,
   trayQuit: '終了',

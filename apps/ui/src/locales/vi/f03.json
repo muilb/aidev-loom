@@ -248,6 +248,8 @@
     "empty": "Chưa có sự kiện nào.",
     "loadFailed": "Không tải được sự kiện ({{code}}).",
     "loadMore": "Tải thêm",
+    "cardFailed": "Không đọc được thẻ duyệt ({{code}}).",
+    "cardMissing": "Không còn thẻ duyệt này.",
     "actorKind": {
       "user": "người dùng",
       "system": "hệ thống",

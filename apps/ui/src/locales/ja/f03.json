@@ -248,6 +248,8 @@
     "empty": "イベントはまだありません。",
     "loadFailed": "イベントを読み込めませんでした（{{code}}）。",
     "loadMore": "さらに読み込む",
+    "cardFailed": "承認カードを読み込めませんでした（{{code}}）。",
+    "cardMissing": "この承認カードはもうありません。",
     "actorKind": {
       "user": "ユーザー",
       "system": "システム",

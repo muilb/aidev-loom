@@ -169,6 +169,7 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | type | Loại | 種類 | |
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
+| decided approval card | thẻ duyệt (đã quyết định) | 承認カード | hàng `approval_decided` bung ra hiện lại thẻ chỉ đọc (F09 R8); không đọc được: "Không đọc được thẻ duyệt" / 承認カードを読み込めませんでした, không còn: "Không còn thẻ duyệt này" / この承認カードはもうありません |
 
 Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
 
@@ -344,5 +345,6 @@ Tên ngôn ngữ luôn hiển thị bằng chính ngôn ngữ đó ở mọi gia
 1. Giao diện **VI** giữ tên màn bằng tiếng Anh như spec (Sessions, Workflows, Projects, Memory, Audit, Settings) hay
    dịch (Cài đặt, Bộ nhớ, Nhật ký kiểm tra…)? Bản hiện tại theo spec (F16 R2, F12 "Settings › Chung").
 2. "Cần bạn" trong JA: 要対応 (đã chọn — ngắn, vừa thanh icon) hay 対応待ち / あなたの対応が必要?
+   **Owner chốt 2026-12-22:** 要対応 (Owner duyệt toàn bộ chuỗi tiếng Nhật); menu khay dùng cùng chữ (T-16-21).
 3. `queued` vs `waiting` trong JA: キュー待ち / 待機中 có đủ phân biệt với người dùng không?
 4. Màn Audit trong JA: 監査 hay 監査ログ?
