@@ -18,8 +18,9 @@ import {
 import { TeamRestrictSchema } from '../team.ts';
 import { endpoint, ProviderIdSchema } from './endpoint.ts';
 import { AgentResolutionSchema } from './agents.ts';
-import { SessionBaseSchema } from './session.ts';
+import { ExpectedWorkflowSchema, SessionBaseSchema } from './session.ts';
 import { BudgetSchema } from './session-views.ts';
+import { CommitShaSchema, WorkflowTrustStateSchema } from './trust.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
@@ -135,8 +136,20 @@ export const PreviewNoticeSchema = z.discriminatedUnion('code', [
     .refine((n) => n.total >= n.files.length, { message: 'total_below_files', path: ['total'] }),
   /** `when` so với nhãn mà bước `decide` không khai (F14 R17, `decideLabelWarnings`). */
   z.strictObject({ code: z.literal('unknown_decide_label'), stepId: StepIdSchema, decideStepId: StepIdSchema, label: z.string().max(200) }),
+  /** Bước `git.pr` mà không chắc có bước `approval` chạy trước: PR có thể được tạo khi chưa có người duyệt (F12 R2d). */
+  z.strictObject({ code: z.literal('pr_without_approval'), stepId: StepIdSchema }),
 ]);
 export type PreviewNotice = z.infer<typeof PreviewNoticeSchema>;
+
+/**
+ * Bản workflow mà Xem trước đã đọc; `source` + `hash` gửi lại ở `session.create.expectedWorkflow`. `configSha`: commit đã tra
+ * (base đã chọn, hoặc commit cấu hình mặc định); null = không có project. Workflow của project luôn có commit.
+ */
+export const PreviewWorkflowSchema = ExpectedWorkflowSchema.extend({ configSha: CommitShaSchema.nullable() }).refine(
+  (w) => w.source !== 'project' || w.configSha !== null,
+  { message: 'project_needs_commit', path: ['configSha'] },
+);
+export type PreviewWorkflow = z.infer<typeof PreviewWorkflowSchema>;
 
 /** Xem trước (F02 R6, R7): bước, agent đã resolve, budget, mức cô lập, Jev, base, cảnh báo, ràng buộc nhóm. */
 export const WorkflowPreviewSchema = z.strictObject({
@@ -159,13 +172,27 @@ export const WorkflowPreviewSchema = z.strictObject({
   notices: z.array(PreviewNoticeSchema).max(PREVIEW_NOTICE_LIMITS.notices).optional(),
   /** Ràng buộc nhóm đang áp (02 §12.1, cùng kiểu với `project.config`); null = không có project. */
   teamRestrictions: TeamRestrictSchema.nullable(),
-});
+  /** `workflow` và `trust` luôn đi cùng nhau; vắng cả hai = engine chưa điền (T-05-09). */
+  workflow: PreviewWorkflowSchema.optional(),
+  /** Tin cậy của đúng bản ở `workflow` (F12 R2d); `untrusted` → `session.create` sẽ trả `trust_required`. */
+  trust: WorkflowTrustStateSchema.optional(),
+})
+  .refine((p) => (p.workflow === undefined) === (p.trust === undefined), { message: 'workflow_with_trust', path: ['trust'] })
+  .refine((p) => p.workflow === undefined || (p.workflow.source === 'project') === (p.trust !== 'not_required'), {
+    message: 'trust_only_for_project',
+    path: ['trust'],
+  });
 export type WorkflowPreview = z.infer<typeof WorkflowPreviewSchema>;
 
 export const workflowQueries = {
-  /** `includeShadowed` vắng / false: chỉ dòng có hiệu lực (hộp thoại F02); true: cả dòng bị che (màn Workflows, F05 R1). */
+  /**
+   * `includeShadowed` vắng / false: chỉ dòng có hiệu lực (hộp thoại F02); true: cả dòng bị che (màn Workflows, F05 R1).
+   * `base` (F02 R7): đọc workflow của project ở base này, vắng = commit cấu hình mặc định; cần `projectId`.
+   */
   'workflow.list': endpoint(
-    z.strictObject({ projectId: IdSchema.optional(), includeShadowed: z.boolean().optional() }),
+    z
+      .strictObject({ projectId: IdSchema.optional(), includeShadowed: z.boolean().optional(), base: SessionBaseSchema.optional() })
+      .refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] }),
     z.strictObject({
       items: z.array(WorkflowSummarySchema).max(500),
       /** File workflow của project bị bỏ qua, để màn Workflows cảnh báo; `[]` = không có, vắng = engine chưa điền. */
