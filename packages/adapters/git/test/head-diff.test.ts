@@ -50,6 +50,17 @@ function stealth(file: string): void {
   fs.writeFileSync(file, 'X'.repeat(st.size));
   fs.utimesSync(file, st.atime, st.mtime);
 }
+/** Như `initRepo` cho hàng nghìn file: `fast-import` ghi một pack, không ghi từng object (`git add` 2 300 file mất ~20 s trên Windows). */
+async function bulkRepo(dir: string, files: Record<string, string>): Promise<void> {
+  fs.mkdirSync(dir, { recursive: true });
+  await git.run(dir, ['init', '-q', '-b', 'main']);
+  await git.run(dir, ['config', 'user.name', 'S6 Test']);
+  await git.run(dir, ['config', 'user.email', 's6@example.invalid']);
+  const data = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}\n`;
+  const stdin = `commit refs/heads/main\ncommitter S6 <s6@example.invalid> 0 +0000\n${data('base')}${Object.entries(files).map(([f, text]) => `M 100644 inline ${f}\n${data(text)}`).join('')}`;
+  await git.run(dir, ['fast-import', '--quiet'], { stdin });
+  await git.run(dir, ['reset', '-q', '--hard']);
+}
 const leftovers = (): string[] => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('aidev-clean-index-'));
 
 let root: string;
@@ -57,7 +68,7 @@ let repo: string;
 beforeAll(async () => {
   root = tmp('head diff ');
   repo = path.join(root, 'repo');
-  await initRepo(git, repo, {
+  await bulkRepo(repo, {
     ...Object.fromEntries(Array.from({ length: FILES }, (_, i) => [rel(i), `nội dung ${i}\n`])),
     'crlf.auto': 'một\r\nhai\r\n',
   });
@@ -136,13 +147,14 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     fs.rmSync(path.join(wt, rel(101)));
     fs.mkdirSync(path.join(wt, rel(101)));
     write(wt, { 'a.hoa': 'chu khac !\n', 'crlf.auto': 'một\r\nba\r\n' });
-    // Cả thư mục chuyển ra ngoài rồi trỏ junction về: nội dung đọc qua link vẫn đúng nhưng cây không còn là HEAD.
+    // Cả thư mục chuyển ra ngoài rồi trỏ junction về: nội dung đọc qua link vẫn đúng nhưng cây không còn là HEAD. Git trên
+    // Windows không coi junction là symlink nên không báo; ở đó chỉ đòi kết quả bằng cách một process.
     const moved = path.join(tmp('head diff ngoài '), 'g6');
     fs.renameSync(path.join(wt, 'gói 6'), moved);
     fs.symlinkSync(moved, path.join(wt, 'gói 6'), 'junction');
     const got = await diff(wt);
     expect(got).toEqual(await oracle(wt));
-    for (const p of [...same, rel(100), rel(101), 'a.hoa', 'crlf.auto', rel(6)]) expect(got.map((l) => l.slice(3)), p).toContain(p);
+    for (const p of [...same, rel(100), rel(101), 'a.hoa', 'crlf.auto', ...(process.platform === 'win32' ? [] : [rel(6)])]) expect(got.map((l) => l.slice(3)), p).toContain(p);
   });
 
   it('INV-07: phần nào cũng được so: chỉ sửa một file, lần lượt ở từng phần → bắt được', async () => {
@@ -299,7 +311,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
 
   it('filter đọc file khác từ index (`git show :…`) → phần thiếu file đó so lại một process, cây sạch vẫn sạch', async () => {
     const r = path.join(tmp('head diff filter index '), 'repo');
-    await initRepo(git, r, { 'khoá.txt': 'K1\n', '.gitattributes': '*.enc filter=enc\n', ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${i}.txt`, `v${i}\n`])) });
+    await bulkRepo(r, { 'khoá.txt': 'K1\n', '.gitattributes': '*.enc filter=enc\n', ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${i}.txt`, `v${i}\n`])) });
     await git.run(r, ['config', 'filter.enc.clean', 'k=$(git show :khoá.txt) || exit 1; sed "s/^/$k:/"']);
     write(r, Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`e/${i}.enc`, `p${i}\n`])));
     await git.run(r, ['add', '-A']);
@@ -313,7 +325,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
 
   it('INV-07: filter lỗi vì index từng phần thiếu file nó cần, file trên đĩa trùng byte thô của blob → vẫn báo khác như cách một process', async () => {
     const r = path.join(tmp('head diff filter thô '), 'repo');
-    await initRepo(git, r, { 'a/x.enc': 'p\n', 'khoá.txt': 'K1\n', ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${1000 + i}.txt`, `v${i}\n`])) });
+    await bulkRepo(r, { 'a/x.enc': 'p\n', 'khoá.txt': 'K1\n', ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${1000 + i}.txt`, `v${i}\n`])) });
     await git.run(r, ['config', 'filter.enc.clean', 'k=$(git show :khoá.txt) || exit 1; sed "s/^/$k:/"']);
     fs.writeFileSync(path.join(r, '.git', 'info', 'attributes'), '*.enc filter=enc\n');
     // Điều kiện của ca này: `x.enc` và `khoá.txt` ở hai phần khác nhau.
@@ -327,7 +339,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     const r = path.join(tmp('head diff filter khoá '), 'repo');
     // File `.enc` ở hai chỗ xa nhau để có thể rơi vào hai phần chạy cùng lúc.
     const enc = (d: string): Record<string, string> => Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`${d}/${i}.enc`, `v${i}\n`]));
-    await initRepo(git, r, { ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${1000 + i}.txt`, `v${i}\n`])), '.gitattributes': '*.enc filter=enc\n' });
+    await bulkRepo(r, { ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${1000 + i}.txt`, `v${i}\n`])), '.gitattributes': '*.enc filter=enc\n' });
     const lock = path.join(r, '.git', 'khoá').replace(/\\/g, '/');
     await git.run(r, ['config', 'filter.enc.clean', `mkdir "${lock}" || exit 1; sleep 0.05; tr a-z A-Z; rmdir "${lock}"`]);
     write(r, { ...enc('a'), ...enc('d/f1063') });
@@ -353,7 +365,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     const r = path.join(tmp('head diff sparse thuộc tính '), 'repo');
     const files = Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`ngoài/f${1000 + i}.txt`, `v${i}\n`]));
     // Blob giữ CRLF, commit trước khi có `text`: đúng byte trên đĩa mà HEAD vẫn khác, trừ khi git không thấy thuộc tính.
-    await initRepo(git, r, { 'trong/x.ts': 'x', ...files, 'ngoài/zz.txt': 'một\r\nhai\r\n' });
+    await bulkRepo(r, { 'trong/x.ts': 'x', ...files, 'ngoài/zz.txt': 'một\r\nhai\r\n' });
     write(r, { 'ngoài/.gitattributes': '*.txt text\n' });
     await git.run(r, ['add', 'ngoài/.gitattributes']);
     await git.run(r, ['commit', '-q', '-m', 'thuộc tính']);
