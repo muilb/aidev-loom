@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
-import { listAll, type GitClient } from './git.ts';
+import { WorkspaceError, listAll, type GitClient } from './git.ts';
+import { parseListing, rawTreesMatch, sameStage, treeMatches, type TreeListing } from './tree-hash.ts';
 
 /** Trần số process git băm cùng lúc cho một cây. */
 const MAX_HASH_WORKERS = 8;
@@ -20,10 +21,28 @@ const BLOCK = 64;
  */
 const PART_CONFIG = ['core.ignoreStat=false', 'core.splitIndex=false', 'core.sparseCheckout=false', 'index.sparse=false'].flatMap((c) => ['-c', c]);
 
+/** Index luôn liệt kê đủ từng file: dạng thưa ghi cả thư mục bằng một mục tree, và git đọc lại tree đó từ kho object. */
+export const FULL_INDEX = ['-c', 'index.sparse=false'];
+
 /** `ls-tree -r -z` của HEAD (`<mode> <type> <sha>\t<path>`), luôn đủ (`listAll`); HEAD chưa có (repo rỗng, git thoát 128) → null. */
 export async function headTree(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string | null> {
   const res = await listAll(git, dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
   return res.exitCode === 0 ? res.stdout : null;
+}
+
+/**
+ * Cây của HEAD, đã chứng minh là cây có oid `root` (lấy từ commit đã kiểm mã băm): mọi thư mục dựng lại từ danh sách phải
+ * đúng oid. Thư mục không khớp (tree cũ ghi mode không chuẩn, `ls-tree` không cho thấy) thì đọc nội dung thô để kiểm.
+ * Không đọc được hay không khớp → null.
+ */
+export async function provenHeadTree(git: GitClient, dir: string, root: string, signal?: AbortSignalLike): Promise<TreeListing | null> {
+  const opts = { signal, stdoutEncoding: 'latin1' } as const;
+  const res = await listAll(git, dir, ['ls-tree', '-r', '-t', '-z', '--full-tree', 'HEAD'], { ...opts, okCodes: [0, 1, 128] });
+  const listing = res.exitCode === 0 ? parseListing(res.stdout, root) : null;
+  const odd = listing?.trees.filter((t) => !treeMatches(t)) ?? [];
+  if (listing === null || odd.length === 0) return listing;
+  const raw = await listAll(git, dir, ['cat-file', '--batch'], { ...opts, okCodes: [0, 128], stdin: odd.map((t) => `${t.oid}\n`).join('') });
+  return raw.exitCode === 0 && rawTreesMatch(odd, raw.stdout) ? listing : null;
 }
 
 export function hashWorkers(files: number, cpus: number = os.availableParallelism()): number {
@@ -75,6 +94,8 @@ export function indexEntries(file: string): number {
 export interface HeadDiffOptions {
   /** Cây của HEAD (`headTree`, phải đủ file), để kiểm nhanh bằng nhiều process; không có thì chỉ so bằng một process. */
   tree?: string | null | undefined;
+  /** Danh sách đã chứng minh (`TreeListing.stage`): index tạm của lượt một process phải khớp; không có thì không so. */
+  stage?: string | undefined;
   /** Dòng thay đổi được bỏ qua (file ngoài cone của worktree sparse). */
   ignore?: ((line: string) => boolean) | undefined;
   signal?: AbortSignalLike | undefined;
@@ -90,7 +111,7 @@ async function partClean(git: GitClient, dir: string, records: readonly string[]
   await git.run(dir, [...PART_CONFIG, 'update-index', '-z', '--index-info'], { ...opts, stdin: records.map((r) => `${r}\0`).join('') });
   if (indexEntries(index) !== records.length) return false;
   // `--really-refresh`: so cả mục mang cờ assume-unchanged (lớp chặn thứ hai cho `core.ignoreStat`).
-  const refresh = await git.run(dir, [...PART_CONFIG, 'update-index', '--really-refresh'], { ...opts, okCodes: [0, 1] });
+  const refresh = await listAll(git, dir, [...PART_CONFIG, 'update-index', '--really-refresh'], { ...opts, okCodes: [0, 1] });
   // Filter lỗi (vd đọc file nằm ở phần khác) mà không `required`: git in lỗi rồi băm byte thô, có thể ra "sạch" giả.
   if (refresh.stderr !== '') return false;
   if (refresh.exitCode === 0) return true;
@@ -109,7 +130,7 @@ async function partClean(git: GitClient, dir: string, records: readonly string[]
  * `status` có stderr, vì filter và cảnh báo của git cũng in ra đó.
  */
 async function unreadable(git: GitClient, dir: string, changed: readonly string[], env: Readonly<Record<string, string>>, signal?: AbortSignalLike): Promise<string[]> {
-  const res = await listAll(git, dir, ['-c', 'core.ignoreStat=false', 'update-index', '--really-refresh'], { signal, env, okCodes: [0, 1] });
+  const res = await listAll(git, dir, [...FULL_INDEX, '-c', 'core.ignoreStat=false', 'update-index', '--really-refresh'], { signal, env, okCodes: [0, 1] });
   if (res.exitCode === 0) return [];
   const known = new Set(changed.map((rec) => rec.slice(3)));
   const suffix = ': needs update';
@@ -138,9 +159,14 @@ export async function diffFromHead(git: GitClient, dir: string, o: HeadDiffOptio
     }
     // Đã huỷ → runner từ chối chạy lệnh này, lỗi ném ra ngoài.
     const env = { GIT_INDEX_FILE: path.join(tmp, 'index') };
-    await git.run(dir, ['read-tree', 'HEAD'], { signal, env });
+    await git.run(dir, [...FULL_INDEX, 'read-tree', 'HEAD'], { signal, env });
+    if (o.stage !== undefined) {
+      // `read-tree` đọc lại kho object, có thể gặp bản khác của cùng một tree.
+      const list = await listAll(git, dir, [...FULL_INDEX, 'ls-files', '--stage', '-z'], { signal, env, stdoutEncoding: 'latin1' });
+      if (!sameStage(list.stdout, o.stage)) throw new WorkspaceError('dirty_tree', `Không làm sạch '${dir}': kho object đọc ra cây khác với HEAD.`);
+    }
     // `run` (không `out`): `out` cắt khoảng trắng đầu, làm hỏng cột `XY` của bản ghi đầu.
-    const { stdout, stderr } = await listAll(git, dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
+    const { stdout, stderr } = await listAll(git, dir, [...FULL_INDEX, 'status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
     const changed = stdout.split('\0').filter((rec) => rec.length > 3);
     const unread = stderr === '' ? [] : await unreadable(git, dir, changed, env, signal);
     return [...unread, ...changed.filter((rec) => !(o.ignore?.(rec) ?? false))];
