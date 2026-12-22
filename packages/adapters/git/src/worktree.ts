@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { AbortSignalLike, Workspace } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
-import { WorkspaceError, assertFullSha, pinGit, type GitClient } from './git.ts';
+import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -180,8 +180,8 @@ export async function adoptSessionWorktree(
   try {
     await ws.cleanTree({ worktree: target, gitDir, keepDirs: [], ...(req.sparse ? { sparse: req.sparse } : {}), ...sig });
     if (submodules) {
-      // `run` (không `out`): khoảng trắng đầu dòng là dấu "đúng commit", `out` cắt mất ở dòng đầu.
-      const { stdout } = await pinGit(git, target, gitDir, path.dirname(path.dirname(gitDir))).run(target, ['submodule', 'status', '--recursive'], sig);
+      // stdout nguyên (không `out`): khoảng trắng đầu dòng là dấu "đúng commit", `out` cắt mất ở dòng đầu.
+      const { stdout } = await listAll(pinGit(git, target, gitDir, path.dirname(path.dirname(gitDir))), target, ['submodule', 'status', '--recursive'], sig);
       const bad = stdout.split('\n').filter((l) => l !== '' && !l.startsWith(' '));
       if (bad.length > 0) throw new Error(`submodule chưa khởi tạo / lệch commit: ${bad.slice(0, 5).join('; ')}`);
     }
