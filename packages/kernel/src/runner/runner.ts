@@ -47,6 +47,8 @@ export interface Runner {
    * huỷ). Gọi lại khi đang chờ → giữ lý do mới nhất. `false` nếu session không chạy ở engine này.
    */
   pause(sessionId: string, reason: PauseReason): boolean;
+  /** Đã nhận `session.pause`, đang chờ ranh giới bước ở engine này (`SessionDetail.pausePending`). */
+  pausePending(sessionId: string): boolean;
   /** Dừng lượt đang chạy của session; `false` nếu session không có lượt nào đang chạy ở engine này. */
   abort(sessionId: string, why: AbortWhy): boolean;
   /** Dừng mọi lượt đang chạy (tắt engine). */
@@ -324,6 +326,10 @@ export function createRunner(deps: RunnerDeps): Runner {
       if (!a) return false;
       if (a.why === null) a.pause = reason; // đang huỷ / tắt engine: lệnh đó quyết định trạng thái
       return true;
+    },
+    pausePending(id) {
+      const a = active.get(id);
+      return a !== undefined && a.why === null && a.pause !== null;
     },
     abort(id, why) {
       const a = active.get(id);

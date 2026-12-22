@@ -60,6 +60,8 @@
     "pause": "一時停止",
     "pauseBusy": "一時停止を待っています…",
     "pauseHint": "実行中のステップが終わってから停止します。後で再開できます。",
+    "pausePending": "このステップの後で一時停止",
+    "openApproval": "承認カードを開く",
     "resume": "再開",
     "resumeBusy": "再開中…",
     "resumeFrom": "続きから実行…",

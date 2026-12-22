@@ -7,7 +7,7 @@
 // - effect subscribe `session:<A>` huỷ khi unmount, mở `session:<B>` (cùng một kết nối, NFR-03);
 // - rời A không gửi command nào cho A (chỉ Dừng / Dừng lượt do người dùng bấm mới gửi).
 import { CHAT_WORKFLOW_ID, type Id, type SessionDetail } from '@aidev/contracts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { ChatView } from '../chat/ChatView.tsx';
@@ -17,7 +17,7 @@ import { ChangesTab } from '../changes/ChangesTab.tsx';
 import { ChecksTab } from '../checks/ChecksTab.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
 import { GitConfigFailure } from '../git-config/GitConfigFailure.tsx';
-import { NeedYou } from '../need-you/NeedYou.tsx';
+import { focusApprovalCard, NeedYou } from '../need-you/NeedYou.tsx';
 import type { CardTarget } from '../../../components/approval/blocks.tsx';
 import { diffFileCount } from '../changes/model.ts';
 import { useSessionDiff } from '../changes/useSessionDiff.ts';
@@ -75,6 +75,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
   const { tabs, diff, checks } = useTabs(session, filter);
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   const events = useSessionEvents(session.id, active === 'events');
+  const needYou = useRef<HTMLDivElement>(null);
   const openFromCard = (target: CardTarget) => {
     // Bỏ lọc theo bước: phần thẻ nhắc tới có thể thuộc bước khác.
     setFilter(null);
@@ -83,10 +84,10 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
   };
   return (
     <div className="sv">
-      <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} />
+      <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApprovalCard(needYou.current)} />
       <StepStrip sessionId={session.id} waiting={session} selected={filter} onSelect={setFilter} />
       <GitConfigFailure session={session} />
-      <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} />
+      <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} rootRef={needYou} />
       {filter !== null && FILTERED_TABS.has(active) && (
         <p className="sv-filter" role="status">
           {t('steps.filtered', { step: filter.stepId })}

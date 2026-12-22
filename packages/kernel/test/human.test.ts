@@ -347,6 +347,49 @@ describe('kernel/human — cổng người tham gia (T-09-02)', () => {
     expect(h?.row(id)).toMatchObject({ state: 'waiting', waitingFor: 'children' });
   });
 
+  it('F03 R3: session.get pendingApprovalId = approval đang chờ (approval); đã có quyết định hay rời waiting → null', async () => {
+    const review = fakeReview();
+    const get = async (sessionId: string) => (await h?.call<SessionDetail>('session.get', { sessionId }))?.pendingApprovalId;
+    const id = await start(review, CODE_APPROVE_DONE);
+    const aid = approvalId(id);
+    expect(await get(id)).toBe(aid);
+    // Quyết định đã ghi, session chưa chạy lại: không còn việc chờ.
+    review.outcomes.set(aid, { decision: 'approve' });
+    expect(await get(id)).toBeNull();
+    review.outcomes.delete(aid);
+    await decide(review, id, { decision: 'approve' });
+    expect(h?.row(id).state).toBe('succeeded');
+    expect(await get(id)).toBeNull();
+  });
+
+  it('F03 R3: approval_decided (session chưa chạy lại) → đẩy SessionDetail mới, pendingApprovalId null', async () => {
+    const review = fakeReview();
+    const id = await start(review, CODE_APPROVE_DONE);
+    const aid = approvalId(id);
+    const pushed = () => (h as ChatHarness).published.filter((p) => p.topic === `session:${id}`).flatMap((p) => (p.events as { session: SessionDetail }[]).map((e) => e.session));
+    expect(pushed().at(-1)?.pendingApprovalId).toBe(aid);
+    // Chỉ phần ghi của dịch vụ (event approval_decided), không chuyển state.
+    h?.services.events.transact((emit) => review.decideWrite(aid, { decision: 'approve' })(h?.db as never, emit));
+    await h?.settle();
+    expect(h?.row(id).state).toBe('waiting');
+    expect(pushed().at(-1)).toMatchObject({ state: 'waiting', pendingApprovalId: null });
+  });
+
+  it('F03 R3: pendingApprovalId của waiting(input)', async () => {
+    const review = fakeReview();
+    const get = async (sessionId: string) => (await h?.call<SessionDetail>('session.get', { sessionId }))?.pendingApprovalId;
+    const ask = await start(review, wf([{ id: 'ask', uses: 'test.ask' }]));
+    expect(h?.row(ask)).toMatchObject({ state: 'waiting', waitingFor: 'input' });
+    expect(await get(ask)).toBe(approvalId(ask));
+  });
+
+  it('F03 R3: pendingApprovalId theo bước hiện tại — step run cũ của bước khác không tính', async () => {
+    const review = fakeReview();
+    const id = await start(review, CODE_APPROVE_DONE);
+    h?.db.prepare('UPDATE sessions SET current_step_id = ? WHERE id = ?').run('code', id);
+    expect((await h?.call<SessionDetail>('session.get', { sessionId: id }))?.pendingApprovalId).toBeNull();
+  });
+
   it('topic approvals: đẩy số đang chờ sau commit khi đổi', async () => {
     const review = fakeReview();
     const id = await start(review, CODE_APPROVE_DONE);

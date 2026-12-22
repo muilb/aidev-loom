@@ -255,6 +255,67 @@ describe('Thẻ khi dữ liệu đổi (F03 R3, F09 R9)', () => {
   });
 });
 
+describe('pendingApprovalId của session.get (F03 R3)', () => {
+  it('F03 R3: có id → đọc thẳng approval.get, không dò approvals.pending; nút "Mở thẻ duyệt" đưa focus vào thẻ', async () => {
+    const s = { ...A, pendingApprovalId: REVIEW_A.approval.id };
+    // approvals.pending cố tình trả approval khác của cùng session: thẻ phải theo id engine báo.
+    const other = view(9, A, fakeReviewPayload({ title: 'Duyệt cũ' }));
+    const { user, calls } = await setup({ sessions: [s], views: [other, REVIEW_A] });
+    const c = await card('Duyệt A');
+    expect(calls('approvals.pending')).toEqual([]);
+    expect(c.contains(document.activeElement)).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Mở thẻ duyệt' }));
+    expect(document.activeElement).toBe(c);
+  });
+
+  it('F03 R3: form input → nút đưa focus vào ô đầu tiên', async () => {
+    const v = view(1, A, fakeInputPayload());
+    const { user } = await setup({ sessions: [{ ...A, pendingApprovalId: v.approval.id }], views: [v] });
+    const c = await card(v.payload.title);
+    await user.click(screen.getByRole('button', { name: 'Mở thẻ duyệt' }));
+    expect(c.contains(document.activeElement) && document.activeElement !== c).toBe(true);
+  });
+
+  it('F03 R3: id null → không có việc chờ, không dò approvals.pending, không có nút; id đổi theo event → thẻ mới', async () => {
+    const s = { ...A, pendingApprovalId: null };
+    const { calls, push } = await setup({ sessions: [s], views: [REVIEW_A] });
+    expect(await screen.findByText(/Không tìm thấy việc đang chờ/, {}, slow)).toBeTruthy();
+    expect(calls('approvals.pending')).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Mở thẻ duyệt' })).toBeNull();
+    push(A.id, { pendingApprovalId: REVIEW_A.approval.id });
+    await card('Duyệt A');
+    expect(calls('approvals.pending')).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Mở thẻ duyệt' })).toBeTruthy();
+  });
+
+  it('F03 R3: id đổi mà updatedAt giữ nguyên (engine đẩy sau approval_decided) → vẫn đọc lại', async () => {
+    const s = { ...A, pendingApprovalId: REVIEW_A.approval.id };
+    const { engine, put } = await setup({ sessions: [s], views: [REVIEW_A] });
+    await card('Duyệt A');
+    put({ ...REVIEW_A, ...DECIDED });
+    act(() => engine.emit(`session:${A.id}`, [{ type: 'session', session: { ...s, pendingApprovalId: null } }]));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Duyệt/ })).toBeNull());
+  });
+
+  it('F03 R3: thẻ đang mở được quyết ở nơi khác, engine báo null → thẻ chỉ đọc, không tìm approval khác', async () => {
+    const s = { ...A, pendingApprovalId: REVIEW_A.approval.id };
+    const { put, push, calls } = await setup({ sessions: [s], views: [REVIEW_A] });
+    await card('Duyệt A');
+    put({ ...REVIEW_A, ...DECIDED });
+    push(A.id, { pendingApprovalId: null });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Duyệt/ })).toBeNull());
+    expect(await card('Duyệt A')).toBeTruthy();
+    expect(calls('approvals.pending')).toEqual([]);
+  });
+
+  it('F03 R3: engine chưa điền (vắng) → dò approvals.pending như trước; không có nút', async () => {
+    const { calls } = await setup({ views: [REVIEW_A] });
+    await card('Duyệt A');
+    expect(calls('approvals.pending').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Mở thẻ duyệt' })).toBeNull();
+  });
+});
+
 describe('Điều hướng tới và từ thẻ', () => {
   it('AC-16-04: Ctrl+Shift+N mở session của việc cũ nhất và focus vào thẻ; form input thì vào ô đầu tiên', async () => {
     for (const payload of [fakeReviewPayload({ title: 'Duyệt A' }), fakeInputPayload()]) {
