@@ -81,6 +81,31 @@
       "body": "「{{title}}」の実行中のプロセスは停止し、セッションは再開できなくなります。",
       "cancel": "キャンセルしない",
       "confirm": "セッションをキャンセル"
+    },
+    "git": {
+      "copyBranch": "クリックしてブランチ名をコピー",
+      "copyBranchLabel": "ブランチ {{branch}} をコピー",
+      "copied": "ブランチ名をコピーしました。",
+      "copyFailed": "ブランチ名をコピーできませんでした。",
+      "base": "ベース {{ref}} @ {{sha}}",
+      "stale": "ベースが古い可能性があります",
+      "staleAt": "ベースが古い可能性があります（最終 fetch: {{at}}）",
+      "ahead": "ベースが {{count}} コミット進んでいます",
+      "conflicts": "、競合:",
+      "moreConflicts": "ほか {{count}} ファイル",
+      "openPr": "PR を開く",
+      "prText": "PR: {{url}}",
+      "compareText": "比較: {{url}}",
+      "local": "ローカルブランチのみです（コミット {{sha}}）。リモートには push されていません。",
+      "openFolder": "フォルダーを開く",
+      "error": {
+        "no_shell": "デスクトップアプリでのみ開けます。",
+        "no_worktree": "このセッションにはワークツリーがありません。",
+        "worktree_missing": "ワークツリーのフォルダーがありません。",
+        "worktree_invalid": "ワークツリーのフォルダーが正しくありません。",
+        "url_not_allowed": "https:// のリンクのみ開けます。",
+        "open_failed": "OS で開けませんでした。"
+      }
     }
   },
   "steps": {

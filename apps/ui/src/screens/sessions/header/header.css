@@ -179,3 +179,23 @@
 .rs-alert {
   margin-top: var(--space-3);
 }
+
+/* Dòng git (F03 R1c, T-03-14). */
+.sh-git {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.sh-git-branch {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: copy;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.sh-git-warn {
+  color: var(--warning);
+}
