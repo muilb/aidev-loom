@@ -164,6 +164,19 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
 
+Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| filter | Bộ lọc | フィルター | thanh lọc của màn Audit |
+| all projects | Mọi project | すべてのプロジェクト | bỏ project của màn, gồm cả event không thuộc project |
+| decision events | Quyết định (decision_*) | 判断 (decision_*) | nhóm `decision_made` + `decision_escalated` (F13 R8) |
+| agent (any role) | Agent (mọi vai trò) | エージェント（すべてのロール） | bộ lọc actor `agent` = mọi `agent:<role>` |
+| only this session | Chỉ session này | このセッションのみ | lọc theo session của dòng |
+| reason (override) | Lý do | 理由 | lý do của `policy_override` |
+| details | Chi tiết | 詳細 | tóm tắt payload, bung ra JSON |
+| load more | Tải thêm | さらに読み込む | trang cũ hơn (INV-11) |
+
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

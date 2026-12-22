@@ -1,0 +1,39 @@
+{
+  "filter": {
+    "label": "Bộ lọc",
+    "allProjects": "Mọi project",
+    "type": "Loại",
+    "actor": "Actor",
+    "any": "Tất cả",
+    "decisionGroup": "Quyết định (decision_*)",
+    "from": "Từ ngày",
+    "to": "đến ngày",
+    "session": "Session #{{seq}}",
+    "clearSession": "Bỏ lọc session",
+    "reset": "Xoá bộ lọc",
+    "rangeInvalid": "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."
+  },
+  "actor": {
+    "user": "Người dùng",
+    "agent": "Agent (mọi vai trò)",
+    "system": "Hệ thống",
+    "check": "Check"
+  },
+  "row": {
+    "reason": "Lý do:",
+    "only": "Chỉ session này",
+    "onlySession": "Chỉ xem event của session #{{seq}}"
+  },
+  "list": {
+    "table": "Event audit",
+    "time": "Thời điểm",
+    "actor": "Actor",
+    "type": "Loại",
+    "session": "Session",
+    "details": "Chi tiết",
+    "empty": "Không có event nào khớp bộ lọc.",
+    "loadFailed": "Không tải được danh sách event ({{code}}).",
+    "retry": "Thử lại",
+    "loadMore": "Tải thêm"
+  }
+}
