@@ -1,0 +1,71 @@
+/* Báo cáo usage (F13 R7, T-13-17). Số giữ một dòng, căn phải để so theo cột; tên nhóm và tiêu đề cột dài thì xuống dòng.
+   Luật cho bảng đứng dưới `.au-usage` để thắng `.au-table` của audit.css ở mọi thứ tự nạp CSS. */
+.au-usage,
+.au-usage section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.au-usage section {
+  margin-top: var(--space-2);
+}
+
+.au-usage h2,
+.au-usage h3 {
+  margin: 0;
+}
+
+/* `auto-phrase`: chữ Nhật xuống dòng theo cụm, không tách giữa từ ("ター / ン数"). */
+.au-usage .au-usage-table {
+  word-break: auto-phrase;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-usage .au-usage-table th:first-child {
+  min-width: 10em;
+  overflow-wrap: anywhere;
+}
+
+.au-usage .au-usage-table tbody th {
+  color: inherit;
+  font-weight: inherit;
+  vertical-align: top;
+}
+
+.au-usage .au-usage-table thead th {
+  vertical-align: bottom;
+}
+
+.au-usage .au-usage-table td,
+.au-usage .au-usage-table thead th:not(:first-child) {
+  text-align: end;
+}
+
+/* Lề hẹp: tổng cỡ nghìn tỉ token ở cả bốn cột vẫn vừa cửa sổ 1000 px. */
+.au-usage .au-usage-table td,
+.au-usage .au-usage-table thead th:not(:first-child) {
+  padding-inline: var(--space-1);
+}
+
+.au-usage .au-usage-table td {
+  white-space: nowrap;
+}
+
+.au-usage-total {
+  font-weight: 600;
+}
+
+.au-usage-sub {
+  display: block;
+  color: var(--fg-muted);
+  font-weight: normal;
+  white-space: normal;
+}
+
+.au-usage-cut {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

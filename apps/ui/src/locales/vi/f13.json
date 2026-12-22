@@ -35,5 +35,57 @@
     "loadFailed": "Không tải được danh sách event ({{code}}).",
     "retry": "Thử lại",
     "loadMore": "Tải thêm"
+  },
+  "usage": {
+    "open": "Báo cáo usage",
+    "back": "Quay lại danh sách event",
+    "title": "Báo cáo usage",
+    "scope": "Tính trên mọi project và cả session không thuộc project. Bộ lọc của danh sách event không áp dụng ở đây.",
+    "options": "Tuỳ chọn báo cáo",
+    "groupBy": {
+      "label": "Nhóm theo",
+      "project": "Project",
+      "workflow": "Workflow",
+      "provider": "Provider",
+      "day": "Ngày"
+    },
+    "rangeTooLong": "Nhóm theo ngày chỉ xem được tối đa 366 ngày. Hãy rút ngắn khoảng ngày hoặc chọn cách nhóm khác.",
+    "loadFailed": "Không tải được báo cáo usage ({{code}}).",
+    "tokens": "Token và chi phí",
+    "empty": "Không có lượt agent nào trong khoảng ngày này.",
+    "cut": "Chỉ hiện {{max}} nhóm dùng nhiều token nhất; {{n}} lượt của các nhóm khác không có trong bảng. Dòng Tổng vẫn tính đủ mọi lượt.",
+    "total": "Tổng",
+    "withoutCost": "chưa gồm {{n}} lượt không có chi phí",
+    "col": {
+      "turns": "Lượt",
+      "input": "Input (gồm cache)",
+      "cost": "Chi phí (ước tính)"
+    },
+    "key": {
+      "noWorkflow": "Không rõ workflow",
+      "ofProject": "project:"
+    },
+    "jev": {
+      "title": "Jev",
+      "empty": "Không có quyết định nào trong khoảng ngày này.",
+      "calls": "Số lần gọi",
+      "inputTokens": "Token vào",
+      "times": "{{n}} lần",
+      "p50": "Độ trễ p50",
+      "p95": "Độ trễ p95"
+    },
+    "memory": {
+      "title": "Memory",
+      "item": "Khoản",
+      "value": "Token",
+      "measure": "Cách tính",
+      "inject": "Memory chèn vào prompt",
+      "read": "Agent đọc file memory",
+      "consolidate": "Consolidator",
+      "decision": "Jev cho memory (điểm memory.*)",
+      "share": "Tỉ lệ trên tổng token tính vào budget",
+      "estimate": "ước lượng",
+      "exact": "đo chính xác"
+    }
   }
 }
