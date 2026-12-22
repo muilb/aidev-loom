@@ -1,0 +1,241 @@
+// File thuộc tính git ngoài cây được chụp và so quanh bước agent (02 §6.4, F10 R2b).
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { GIT_CONFIG_SNAPSHOT_LIMITS, GitConfigEnforceResultSchema, GitConfigSnapshotSchema } from '@aidev/contracts';
+import { describe, expect, it } from 'vitest';
+import { attributesFileTargets, defaultAttributesFiles } from '../src/attributes-guard.ts';
+import { type GitClient, type GitConfigSnapshot, isRiskyConfigKey } from '../src/index.ts';
+import { initRepo, makeKit, tmp, write } from './helpers.ts';
+
+const { git, ws } = makeKit();
+let n = 0;
+interface Session {
+  repo: string;
+  wt: string;
+  gitDir: string;
+  /** Thư mục `.git` chung, như git trả. */
+  common: string;
+  info: string;
+}
+async function session(before?: (repo: string) => Promise<void> | void): Promise<Session> {
+  const root = tmp('attr guard ');
+  const repo = path.join(root, 'repo dev');
+  await initRepo(git, repo, { 'a.ts': 'a\n' });
+  await before?.(repo);
+  const wt = path.join(root, 'worktree phiên');
+  const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: `aidev/s6/attr-${++n}`, startSha: await git.out(repo, ['rev-parse', 'HEAD']) });
+  const common = path.normalize(fs.realpathSync.native(path.join(repo, '.git')));
+  return { repo, wt, gitDir, common, info: path.join(common, 'info', 'attributes') };
+}
+const capture = (s: Session, globalAttributes: string[] = []): Promise<GitConfigSnapshot> => ws.captureConfig({ worktree: s.wt, gitDir: s.gitDir, globalFiles: [], globalAttributes });
+const enforce = async (s: Session, snapshot: GitConfigSnapshot) => {
+  // Ảnh chụp đi qua DB dạng JSON.
+  const r = await ws.enforceConfig({ snapshot: GitConfigSnapshotSchema.parse(JSON.parse(JSON.stringify(snapshot))), gitDir: s.gitDir });
+  return GitConfigEnforceResultSchema.parse(r).changes;
+};
+const read = (f: string): string | null => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
+const put = (f: string, text: string | Buffer): void => {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, text);
+};
+const forward = (p: string): string => p.replace(/\\/g, '/');
+
+describe('info/attributes của repo (F10 R2b)', { timeout: 60_000 }, () => {
+  it.each([
+    [null, '* ident\n', 'added'], ['*.a text\n', '*.a text\n* ident\n', 'changed'], ['*.a text\n', null, 'removed'], ['', '* ident\n', 'added'],
+  ])('AC-10-18: lúc chụp %j, sau bước agent %j → báo `%s`, đặt lại như cũ', async (old, now, kind) => {
+    const s = await session((repo) => (old === null ? undefined : put(path.join(repo, '.git', 'info', 'attributes'), old)));
+    const snap = await capture(s);
+    expect(await enforce(s, snap)).toEqual([]);
+    if (now === null) fs.rmSync(s.info);
+    else put(s.info, now);
+    expect(await enforce(s, snap)).toEqual([
+      { file: path.join(s.common, 'config'), scope: 'repo', kind, key: 'info/attributes', ...(now === null ? {} : { values: [now] }), restored: true },
+    ]);
+    expect(read(s.info) ?? '').toBe(old ?? '');
+    expect(await enforce(s, snap)).toEqual([]);
+  });
+
+  it('nội dung dài hay không phải UTF-8: phát hiện được, không đặt lại được thì giữ nguyên và báo đúng; agent thêm mới thì vẫn xoá', async () => {
+    const long = `${'# dài\n'.repeat(GIT_CONFIG_SNAPSHOT_LIMITS.value)}* text\n`;
+    for (const old of [long, Buffer.from([0x2a, 0xff, 0x0a])]) {
+      const s = await session((repo) => put(path.join(repo, '.git', 'info', 'attributes'), old));
+      const snap = await capture(s);
+      expect(JSON.stringify(snap).length).toBeLessThan(20_000);
+      expect(await enforce(s, snap)).toEqual([]);
+      put(s.info, '* ident\n');
+      expect(await enforce(s, snap)).toMatchObject([{ kind: 'changed', values: ['* ident\n'], restored: false }]);
+      expect(read(s.info)).toBe('* ident\n');
+    }
+    const s = await session();
+    const snap = await capture(s);
+    put(s.info, long);
+    const [c] = await enforce(s, snap);
+    expect(c).toMatchObject({ kind: 'added', restored: true });
+    expect(c?.values).toBeUndefined();
+    expect(read(s.info)).toBeNull();
+  });
+
+  it('thư mục info là link, hay không phải file thường → báo; không đụng thư mục đích', async () => {
+    const s = await session();
+    const snap = await capture(s);
+    const other = tmp('info khác ');
+    put(path.join(other, 'attributes'), '* ident\n');
+    fs.rmSync(path.dirname(s.info), { recursive: true });
+    fs.symlinkSync(other, path.dirname(s.info), 'junction');
+    expect(await enforce(s, snap)).toMatchObject([{ key: 'info/attributes', restored: false }]);
+    expect(read(path.join(other, 'attributes'))).toBe('* ident\n');
+    fs.rmSync(path.dirname(s.info));
+    fs.mkdirSync(path.dirname(s.info));
+    if (process.platform === 'win32') return;
+    execFileSync('mkfifo', [s.info]);
+    expect(await enforce(s, snap)).toMatchObject([{ kind: 'added', restored: true }]);
+  });
+
+  it('file attributes là link → gỡ link, không ghi xuyên qua', async (ctx) => {
+    const s = await session((repo) => put(path.join(repo, '.git', 'info', 'attributes'), '*.a text\n'));
+    const snap = await capture(s);
+    const other = path.join(tmp('đích '), 'x');
+    fs.writeFileSync(other, '* ident\n');
+    fs.rmSync(s.info);
+    try {
+      fs.symlinkSync(other, s.info, 'file');
+    } catch {
+      return ctx.skip(); // Windows không có quyền tạo symlink.
+    }
+    expect(await enforce(s, snap)).toMatchObject([{ kind: 'changed', restored: true }]);
+    expect([read(other), read(s.info), fs.lstatSync(s.info).isFile()]).toEqual(['* ident\n', '*.a text\n', true]);
+  });
+
+  it('submodule đã khởi tạo và gitdir mới dưới modules/; ref trùng tên thì bỏ qua', async () => {
+    const lib = path.join(tmp('attr lib '), 'lib');
+    await initRepo(git, lib, { 'l.ts': 'l\n' });
+    const s = await session(async (repo) => {
+      await git.run(repo, ['submodule', 'add', '-q', lib, 'vendor/lib']);
+      await git.run(repo, ['commit', '-q', '-m', 'sub']);
+    });
+    await git.run(s.wt, ['submodule', 'update', '--init', '-q']);
+    const sub = path.join(s.gitDir, 'modules', 'vendor', 'lib');
+    put(path.join(sub, 'info', 'attributes'), '*.a text\n');
+    const snap = await capture(s);
+    // Không thêm mục file nào cho submodule.
+    expect(snap.files.filter((f) => f.path.endsWith('attributes'))).toEqual([]);
+    await git.run(sub, ['update-ref', 'refs/remotes/origin/info/attributes', 'HEAD']);
+    await git.run(sub, ['update-ref', 'refs/heads/info/attributes', 'HEAD']);
+    expect(await enforce(s, snap)).toEqual([]);
+    put(path.join(sub, 'info', 'attributes'), '* ident\n');
+    const fresh = path.join(s.gitDir, 'modules', 'mới');
+    await git.run(s.wt, ['init', '-q', '--bare', fresh]);
+    fs.rmSync(path.join(fresh, 'config'));
+    put(path.join(fresh, 'info', 'attributes'), '* ident\n');
+    const changes = await enforce(s, snap);
+    expect(changes.map((c) => [path.basename(path.dirname(c.file)), c.kind, c.key, c.restored]).sort()).toEqual([
+      ['lib', 'changed', 'info/attributes', true], ['mới', 'added', 'info/attributes', true],
+    ]);
+    expect(read(path.join(sub, 'info', 'attributes'))).toBe('*.a text\n');
+    expect(read(path.join(fresh, 'info', 'attributes'))).toBeNull();
+  });
+});
+
+describe('core.attributesFile, file toàn cục và hệ thống (F10 R2b)', { timeout: 60_000 }, () => {
+  it('khoá chọn nguồn thuộc tính là khoá nguy hiểm: agent đặt → gỡ', async () => {
+    for (const k of ['core.attributesFile', 'attr.tree']) expect(isRiskyConfigKey(k), k).toBe(true);
+    const s = await session();
+    const snap = await capture(s);
+    await git.run(s.wt, ['config', 'core.attributesFile', forward(path.join(s.repo, 'x'))]);
+    await git.run(s.wt, ['config', 'attr.tree', 'HEAD']);
+    expect((await enforce(s, snap)).map((c) => [c.key, c.kind, c.restored]).sort()).toEqual([['attr.tree', 'added', true], ['core.attributesfile', 'added', true]]);
+    expect(await enforce(s, snap)).toEqual([]);
+  });
+
+  it('đích đặt trong config repo: đổi → đặt lại, thêm → xoá; nằm trong worktree → chỉ báo', async () => {
+    const file = path.join(tmp('đích attr '), 'thuộc tính');
+    const s = await session(async (repo) => void (await git.run(repo, ['config', 'core.attributesFile', forward(file)])));
+    // Cùng file vừa là đích của config repo vừa là file toàn cục → phạm vi repo.
+    const none = await capture(s, [file]);
+    expect(none.files.filter((f) => f.path === file)).toEqual([{ path: file, scope: 'repo', exists: false, entries: { attributes: [''] } }]);
+    fs.writeFileSync(file, '* ident\n');
+    expect(await enforce(s, none)).toEqual([{ file, scope: 'repo', kind: 'added', key: 'attributes', values: ['* ident\n'], restored: true }]);
+    expect(read(file)).toBeNull();
+    fs.writeFileSync(file, '*.a text\n');
+    const some = await capture(s);
+    fs.writeFileSync(file, '* ident\n');
+    expect(await enforce(s, some)).toMatchObject([{ kind: 'changed', restored: true }]);
+    expect(read(file)).toBe('*.a text\n');
+    await git.run(s.repo, ['config', 'core.attributesFile', 'thuộc-tính-riêng']);
+    const inTree = await capture(s);
+    write(s.wt, { 'thuộc-tính-riêng': '* ident\n' });
+    expect(await enforce(s, inTree)).toMatchObject([{ file: path.join(s.wt, 'thuộc-tính-riêng'), kind: 'added', restored: false }]);
+    expect(read(path.join(s.wt, 'thuộc-tính-riêng'))).toBe('* ident\n');
+  });
+
+  it('file toàn cục / hệ thống, và đích đặt trong config toàn cục: thêm, đổi, xoá → chỉ báo, không khôi phục', async () => {
+    const dir = tmp('toàn cục attr ');
+    const [a, b, c, cfg] = ['a', 'b', 'c', 'gitconfig'].map((f) => path.join(dir, f)) as [string, string, string, string];
+    fs.writeFileSync(b, 'cũ\n');
+    fs.writeFileSync(c, 'cũ\n');
+    await git.run(dir, ['config', '--file', cfg, 'core.attributesFile', forward(c)]);
+    const s = await session();
+    const snap = await ws.captureConfig({ worktree: s.wt, gitDir: s.gitDir, globalFiles: [cfg], globalAttributes: [a, b] });
+    expect(await enforce(s, snap)).toEqual([]);
+    fs.writeFileSync(a, 'mới\n');
+    fs.rmSync(b);
+    fs.writeFileSync(c, 'mới\n');
+    expect((await enforce(s, snap)).map((x) => [x.file, x.scope, x.kind, x.restored]).sort()).toEqual([[a, 'global', 'added', false], [b, 'global', 'removed', false], [c, 'global', 'changed', false]]);
+    expect([read(a), read(b), read(c)]).toEqual(['mới\n', null, 'mới\n']);
+  });
+
+  it('vị trí mặc định: theo git; git cũ không có `git var GIT_ATTR_*` → vị trí thường dùng', async () => {
+    const s = await session();
+    const files = await defaultAttributesFiles(git, s.wt);
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    for (const f of files) expect(path.isAbsolute(f), f).toBe(true);
+    const old: GitClient = { ...git, run: async (cwd, args, o) => ({ ...(await git.run(cwd, args.includes('var') ? ['--version'] : args, o)), ...(args.includes('var') ? { exitCode: 129, stdout: '' } : {}) }) };
+    const fallback = await defaultAttributesFiles(old, s.wt);
+    expect(fallback[0]).toBe(path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'git', 'attributes'));
+    expect(fallback.slice(1).every((f) => path.isAbsolute(f) && path.basename(f) === 'gitattributes')).toBe(true);
+    expect(fallback.length).toBeGreaterThan(1);
+    // Ảnh chụp không truyền gì: có các file đó.
+    const snap = await ws.captureConfig({ worktree: s.wt, gitDir: s.gitDir });
+    expect(snap.files.filter((f) => 'attributes' in f.entries).map((f) => f.path)).toEqual(expect.arrayContaining(files));
+  });
+
+  it('attributesFileTargets: ~/, tuyệt đối, tương đối theo gốc cây; giá trị rỗng = tắt', () => {
+    const wt = path.resolve('/cây');
+    expect(attributesFileTargets(wt, { 'core.attributesfile': ['~/x', 'a/b', '', path.resolve('/y')], 'core.pager': ['less'] })).toEqual([path.join(os.homedir(), 'x'), path.join(wt, 'a', 'b'), path.resolve('/y')]);
+  });
+});
+
+describe('ảnh chụp cũ và ảnh chụp dùng chung theo repo (F10 R2b)', { timeout: 60_000 }, () => {
+  const strip = (snap: GitConfigSnapshot): GitConfigSnapshot => ({
+    ...snap,
+    files: snap.files.filter((f) => !('attributes' in f.entries)).map((f) => ({ ...f, entries: Object.fromEntries(Object.entries(f.entries).filter(([k]) => !['info/attributes', 'core.attributesfile'].includes(k))) })),
+  });
+
+  it('ảnh chụp lưu trước khi có phần này: không có file nào → không báo; có → báo một lần, giữ nguyên file và khoá', async () => {
+    const plain = await session();
+    expect(await enforce(plain, strip(await capture(plain)))).toEqual([]);
+    const s = await session(async (repo) => {
+      put(path.join(repo, '.git', 'info', 'attributes'), '*.a text\n');
+      await git.run(repo, ['config', 'core.attributesFile', '~/của-dev']);
+    });
+    const old = strip(await capture(s));
+    expect((await enforce(s, old)).map((c) => [c.key, c.restored]).sort()).toEqual([['core.attributesfile', false], ['info/attributes', false]]);
+    expect(read(s.info)).toBe('*.a text\n');
+    expect(await git.out(s.wt, ['config', 'core.attributesFile'])).toBe('~/của-dev');
+    expect(await enforce(s, await capture(s))).toEqual([]);
+  });
+
+  it('so từng phần của ảnh chụp (file dùng chung / file riêng của worktree) → mỗi phần vẫn là ảnh chụp mới', async () => {
+    const s = await session();
+    const snap = await capture(s);
+    const own = snap.files.filter((f) => f.path.startsWith(path.normalize(s.gitDir)));
+    expect(own.length).toBeGreaterThan(0);
+    await git.run(s.wt, ['config', '--file', path.join(s.gitDir, 'config.worktree'), 'core.attributesFile', '/x']);
+    put(s.info, '* ident\n');
+    expect(await enforce(s, { ...snap, files: own })).toMatchObject([{ key: 'core.attributesfile', restored: true }]);
+    expect(await enforce(s, { ...snap, files: snap.files.filter((f) => !own.includes(f)), modulesDirs: [] })).toMatchObject([{ key: 'info/attributes', restored: true }]);
+  });
+});

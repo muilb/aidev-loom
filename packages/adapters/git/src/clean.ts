@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
+import { diffWithAttributes } from './attributes.ts';
 import { WorkspaceError, listAll, pinGit, type GitClient } from './git.ts';
 import { entryAt, gitlinkState } from './gitlink-dir.ts';
 import { FULL_INDEX, diffFromHead, headTree, provenHeadTree } from './head-diff.ts';
@@ -354,7 +355,8 @@ function differsFromHead(t: TrustedTree, sparse: readonly string[] | undefined, 
  * 3. `status` trên index thật của từng cây: không có thay đổi staged hay chưa staged (gồm file mới đã `add`). Rồi index phải
  *    có đúng các mục của danh sách đã chứng minh: `status` dựa vào kho object và phần đệm trong index, còn `clean` giữ mọi
  *    file có trong index.
- * 4. Từng cây so với HEAD trên index tạm (`differsFromHead`): bắt cách giấu qua stat / cờ mà bước 3 bỏ qua.
+ * 4. Từng cây so với HEAD trên index tạm (`differsFromHead`): bắt cách giấu qua stat / cờ mà bước 3 bỏ qua. Git so sau khi
+ *    chuyển đổi theo thuộc tính, nên kiểm cả thuộc tính của cây (`diffWithAttributes`).
  * 5. `clean -ffdxq` ở worktree và từng submodule. `-ff` xoá cả repo git lồng (agent tạo `x/.git` để giấu file, spike
  *    S6); `-x` xoá cả file bị ignore; `-e <dir>` giữ `cache_dirs` (cùng mẫu áp trong submodule, vd `node_modules`).
  * Mọi lệnh git chạy với `core.fsmonitor=false` (`safetyConfig`) và ghim `--git-dir` / `--work-tree` (`pinGit`).
@@ -381,7 +383,8 @@ export async function cleanTree(git: GitClient, req: CleanTreeRequest): Promise<
     if (t.lists === undefined || !sameStage(t.lists.index, t.lists.stage)) throw refuse(t.dir, 'index của git không khớp danh sách file của HEAD');
   }
   for (const t of trees) {
-    const diff = await differsFromHead(t, t === root ? req.sparse : undefined, req.signal);
+    const compare = (): Promise<string[]> => differsFromHead(t, t === root ? req.sparse : undefined, req.signal);
+    const diff = await diffWithAttributes(t.git, t.dir, t.lists?.stage ?? '', compare, req.signal);
     if (diff.length > 0) throw new WorkspaceError('dirty_tree', `Cây khác HEAD (so trên index tạm), chưa commit: ${t.dir}\n${diff.join('\n').slice(0, 2000)}`);
   }
   const keep = req.keepDirs.flatMap((d) => ['-e', d]);
