@@ -1,5 +1,5 @@
 // Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan + Agent; Repo lớn (T-12-32); Bảo mật (T-12-30); Ràng buộc nhóm (T-12-28);
-// tab khác hiện "có ở phase sau".
+// Workflows (T-12-48); tab khác hiện "có ở phase sau".
 // Radix Tabs: mũi tên trái / phải đổi tab, Tab vào nội dung (NFR-09).
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
@@ -13,6 +13,7 @@ import type { PickFolder } from './ReadAllow.tsx';
 import { ResolveList } from './ResolveList.tsx';
 import { SecurityTab } from './SecurityTab.tsx';
 import { TeamTab } from './TeamTab.tsx';
+import { WorkflowsTab } from './WorkflowsTab.tsx';
 
 function AgentTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation('f12');
@@ -89,6 +90,8 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
               <SecurityTab key={project.id} project={project} pickFolder={pickFolder} />
             ) : id === 'team' ? (
               <TeamTab key={project.id} project={project} />
+            ) : id === 'workflows' ? (
+              <WorkflowsTab project={project} />
             ) : (
               <AgentTab projectId={project.id} />
             )}

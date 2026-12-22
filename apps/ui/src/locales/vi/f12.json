@@ -218,6 +218,10 @@
         "hint": "Chỉ xem. App chưa hiện được nội dung policy của project; mở file trong repo để xem. Đường dẫn bảo vệ mặc định có ở Cài đặt › Bảo mật; project thêm được, không bớt được."
       }
     },
+    "workflows": {
+      "intro": "Workflow khai trong {{dir}} của repo, đọc từ commit cấu hình; ở đây chỉ xem. Chọn một workflow để mở màn Workflows với project này.",
+      "emptyHint": "Muốn có workflow riêng: thêm file .yaml vào {{dir}}, commit vào branch base (có remote thì push rồi bấm Fetch lại ở tab Tổng quan)."
+    },
     "team": {
       "locked": "Nhóm quy định.",
       "lockedFrom": {

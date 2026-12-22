@@ -12,7 +12,7 @@ import { installDomStubs } from './shell/helpers.tsx';
 // Dựng cả App (khung + engine giả) nặng hơn render một màn: `findBy*` chờ tới 3 s thay vì 1 s khi máy tải nặng.
 configure({ asyncUtilTimeout: 3000 });
 
-type UiSeed = Partial<Pick<AppSettings['ui'], 'lastScreen' | 'selectedProjectId' | 'projects' | 'settings'>>;
+type UiSeed = Partial<Pick<AppSettings['ui'], 'lastScreen' | 'selectedProjectId' | 'projects' | 'settings' | 'workflows'>>;
 
 /** Cài đặt giả với `ui.*` gieo sẵn (màn mở lúc khởi động, project / tab, danh mục Settings). */
 export function seededSettings(ui: UiSeed, language: 'vi' | 'ja' = 'vi') {
