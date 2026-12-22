@@ -17,17 +17,17 @@ export const MAX_SUBMODULE_DEPTH = 8;
  * sau `add -A`, xem `assertCommitSafe`).
  */
 export async function initializedSubmodules(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string[]> {
-  return submodulesIn(git, dir, await headTree(git, dir, signal), signal);
+  return submodulesIn(git, dir, (await headTree(git, dir, signal)).out, signal);
 }
 
-async function submodulesIn(git: GitClient, dir: string, head: string | null, signal?: AbortSignalLike): Promise<string[]> {
+async function submodulesIn(git: GitClient, dir: string, head: string, signal?: AbortSignalLike): Promise<string[]> {
   const rels = new Set<string>();
   const out = await git.out(dir, ['ls-files', '--stage', '-z'], { signal });
   for (const rec of out.split('\0')) {
     const tab = rec.indexOf('\t');
     if (tab >= 0 && rec.startsWith(`${GITLINK} `)) rels.add(rec.slice(tab + 1));
   }
-  for (const rec of (head ?? '').split('\0')) {
+  for (const rec of head.split('\0')) {
     const tab = rec.indexOf('\t');
     if (tab >= 0 && rec.startsWith(`${GITLINK} commit `)) rels.add(rec.slice(tab + 1));
   }
@@ -128,8 +128,8 @@ export async function worktreeGitDir(git: GitClient, repo: string, worktree: str
 interface TrustedTree {
   dir: string;
   git: GitClient;
-  /** Cây của HEAD (`headTree`) đã đọc lúc tìm submodule, dùng lại khi so; chưa đọc (quá `MAX_SUBMODULE_DEPTH`) → undefined. */
-  head?: string | null;
+  /** Cây của HEAD (`headTree`) đã đọc lúc tìm submodule, để chia việc khi so; chưa đọc hay không đủ → undefined. */
+  head?: string;
 }
 
 /**
@@ -184,8 +184,8 @@ async function submoduleTrees(
     if (depth >= MAX_SUBMODULE_DEPTH) return;
     const modules = realDir(path.join(gitDirOf, 'modules'));
     const head = await headTree(tree.git, tree.dir, signal);
-    tree.head = head;
-    for (const rel of await submodulesIn(tree.git, tree.dir, head, signal)) {
+    if (head.complete) tree.head = head.out;
+    for (const rel of await submodulesIn(tree.git, tree.dir, head.out, signal)) {
       const sub = path.join(tree.dir, rel);
       const subReal = realSubdir(sub, rootReal, action);
       const subGit = gitfileTarget(sub);
@@ -278,10 +278,9 @@ export function inSparseCone(rel: string, dirs: readonly string[]): boolean {
  * `sparse` (thư mục cone lưu lúc tạo worktree, không đọc file sparse-checkout agent sửa được): file ngoài cone không có
  * trên đĩa là bình thường, bỏ qua; file ngoài cone có trên đĩa vẫn bị so. Trả các dòng thay đổi (`XY path`).
  */
-async function differsFromHead(t: TrustedTree, sparse: readonly string[] | undefined, signal?: AbortSignalLike): Promise<string[]> {
-  const head = t.head === undefined ? await headTree(t.git, t.dir, signal) : t.head;
-  const changed = await diffFromHead(t.git, t.dir, head, signal);
-  return changed.filter((rec) => !(sparse && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse)));
+function differsFromHead(t: TrustedTree, sparse: readonly string[] | undefined, signal?: AbortSignalLike): Promise<string[]> {
+  const ignore = (rec: string): boolean => sparse !== undefined && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse);
+  return diffFromHead(t.git, t.dir, { tree: t.head, ignore, signal });
 }
 
 /**
