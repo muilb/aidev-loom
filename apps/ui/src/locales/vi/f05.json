@@ -8,12 +8,13 @@
   "row": {
     "steps": "{{count}} bước",
     "overridden": "ghi đè",
-    "overrides": "Dùng thay bản {{source}} cùng id.",
-    "shadowed": "Không dùng: bản {{source}} cùng id được dùng thay."
+    "overrides": "Cùng id với bản {{source}}. Session mới hiện vẫn chạy bản built-in.",
+    "shadowed": "Cùng id với bản {{source}}. Session mới hiện vẫn chạy bản này."
   },
   "list": {
     "loadFailed": "Không đọc được danh sách workflow ({{code}}).",
     "projectFailed": "Không đọc được workflow của project ({{code}}).",
+    "projectViewOnly": "Hiện chỉ xem, chưa chạy được trong session.",
     "projectEmpty": "Project này chưa có workflow riêng.",
     "retry": "Thử lại"
   },

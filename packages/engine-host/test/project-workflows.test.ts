@@ -147,6 +147,31 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     expect(fixed.skipped).toEqual([]);
   });
 
+  it('T-05-10 F05 R1, 02 §3.8: file ở origin/main sai quy tắc, `id: chat`, khai policy → skipped kèm lý do qua API thật; không che file đúng cùng id hay built-in; chat vẫn là built-in', async () => {
+    const steps = (body: string) => `schema: aidev/workflow@1\nid: fix\ntitle: Sai\nsteps:\n${body}`;
+    const agent = (id: string, more = '') => `  - { id: ${id}, uses: agent, with: { role: reviewer, profile: read-only, prompt: x }${more} }\n`;
+    const e = await boot({
+      [`${DIR}a.yaml`]: steps(agent('a', ', on_fail: { goto: b, max_attempts: 1, feedback: none }') + agent('b')),
+      [`${DIR}b.yaml`]: steps(`${agent('a')}  - { id: ok, uses: approval, when: steps.a.output.ok, with: { title: Duyệt } }\n`),
+      [`${DIR}c.yaml`]: steps('  - { id: t, uses: check, with: { check: [unit] } }\n'),
+      [`${DIR}chat.yaml`]: yaml('chat', 'Chat của repo'),
+      [`${DIR}demo.yaml`]: `${yaml('demo', 'Bản nhóm')}policy: chat-che\n`,
+      [`${DIR}fix.yaml`]: yaml('fix', 'Sửa'),
+    });
+    const { items, skipped } = await e.ok<{ items: { source: string; id: string; title: string; overridden: boolean; effective: boolean }[]; skipped: { file: string; reason: string; message: string }[] }>(
+      'query', 'workflow.list', { projectId: e.projectId, includeShadowed: true });
+    expect(items.map((i) => [i.source, i.id, i.title, i.overridden, i.effective])).toEqual([DEMO, ['project', 'fix', 'Sửa', false, true]]);
+    expect(skipped.every((s) => s.reason === 'invalid')).toBe(true);
+    expect(skipped.map((s) => [s.file.slice(DIR.length), s.message])).toEqual([
+      ['a.yaml', 'steps.0.on_fail.goto: bước a: goto "b" không phải bước đứng trước'],
+      ['b.yaml', 'steps.1.when: bước ok: when của approval chỉ được tham chiếu params.*'],
+      ['c.yaml', expect.stringMatching(/^steps\.0\.with\.checks: bước t: .+; steps\.0\.with: bước t: .*"check"$/)],
+      ['chat.yaml', 'id: id "chat" dành riêng cho chat của app, hãy đặt id khác'],
+      ['demo.yaml', 'policy: chưa hỗ trợ policy cấp workflow, hãy bỏ trường này'],
+    ]);
+    expect(await e.send('query', 'workflow.get', { id: 'chat', projectId: e.projectId, source: 'project' })).toMatchObject({ ok: false, error: { reason: 'workflow_invalid', fieldErrors: { id: 'reserved_id' } } });
+  });
+
   it('AC-05-15 (engine): không đọc được commit cấu hình → workflow.list của project lỗi, built-in vẫn đọc được', async () => {
     const e = await boot({ [`${DIR}fix.yaml`]: yaml('fix', 'Sửa') });
     git(e.work, 'update-ref', '-d', 'refs/remotes/origin/main');

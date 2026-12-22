@@ -2,7 +2,7 @@
 // `ProjectWorkflowSource`; ở đây kiểm, gộp với built-in, giữ danh sách file bị bỏ qua, cache theo (projectId, configSha).
 import { ApiFailure, apiError, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
 import {
-  type BuiltInCatalogDeps, type CatalogEntry, invalidWorkflow, loadCatalog, notFound, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile,
+  type BuiltInCatalogDeps, type CatalogEntry, clean, invalidWorkflow, loadCatalog, notFound, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile,
 } from './catalog.ts';
 
 /** Cổng do engine-host cài (git + parse YAML). Lỗi đọc git thì ném. */
@@ -39,8 +39,6 @@ export function mergeLayers(layers: readonly (readonly CatalogEntry[])[]): Catal
 const SKIPPED_LIMITS = { items: 500, file: 1024, message: 300 } as const;
 /** Mỗi project thường có một commit cấu hình; thừa vài mục cho Xem trước ở base khác. */
 const CACHE_MAX = 16;
-
-const clean = (s: string, max: number) => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').slice(0, max);
 
 interface Loaded {
   entries: CatalogEntry[];

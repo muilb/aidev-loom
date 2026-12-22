@@ -183,7 +183,8 @@ describe('file bị bỏ qua (02 §3.9b, Owner 2026-12-22)', () => {
     const { entries, skipped } = await layered(src.source).view(PID);
     expect(entries.at(-1)?.workflow.id).toBe('ok');
     expect(skipped).toHaveLength(500);
-    expect(skipped[0]).toMatchObject({ reason: 'invalid', file: expect.stringMatching(/^.{1024}$/), message: expect.stringMatching(/^.{300}$/) });
+    expect(skipped[0]).toMatchObject({ reason: 'invalid', file: expect.stringMatching(/^.{1023}…$/), message: expect.stringMatching(/^Unrecognized key: "a k{120,}…$/) });
+    expect(skipped[0]?.message.length).toBeLessThanOrEqual(160);
     expect(skipped[1]).toEqual({ file: `${DIR}loop.yaml`, reason: 'invalid', message: 'cấu trúc lồng quá sâu hoặc lặp vòng' });
     expect(skipped.map((s) => s.file + s.message).join('')).not.toMatch(/[\p{Cc}\p{Cf}]/u);
     // Repo cố tình đặt tên dài, nhiều file: output vẫn qua schema, danh sách workflow không bị hỏng theo.

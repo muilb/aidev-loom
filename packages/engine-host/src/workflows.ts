@@ -55,7 +55,8 @@ export function yamlWorkflowSource(
       const files: WorkflowFile[] = [];
       for (const name of names) {
         try {
-          files.push({ file: name, data: parse(fs.readFileSync(path.join(dir, name), 'utf8')) as unknown });
+          const text = fs.readFileSync(path.join(dir, name));
+          files.push({ file: name, data: parse(text.toString('utf8')) as unknown, bytes: text.length });
         } catch (err) {
           onError(new Error(`engine-host: workflow ${name} không đọc được: ${err instanceof Error ? err.message : String(err)}`));
         }
