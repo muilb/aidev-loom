@@ -19,7 +19,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - Phase 3 (đi cùng F07): R12, R13.
 
 - R1. **Header**: tiêu đề (sửa được), yêu cầu (một dòng, bấm để bung đầy đủ), workflow + nguồn, project, nhãn mức cô lập, chip trạng thái (+ lý do khi failed), đồng hồ thời gian chạy, thanh budget (token / phút đã dùng so với trần), nút điều khiển theo trạng thái:
-  - `running`: Tạm dừng (ở ranh giới bước), Huỷ.
+  - `running`: Tạm dừng (ở ranh giới bước), Huỷ. Đã bấm Tạm dừng mà bước chưa xong (`SessionDetail.pausePending`, kể cả khi mở lại màn) → nút "Đang tạm dừng…" khoá, chip thêm "Tạm dừng sau bước này".
   - `waiting` / `queued`: Huỷ.
   - `paused`: Tiếp tục, Huỷ.
   - `failed` + resumable: Chạy tiếp… (chọn bước theo 02 §2.5, ghi chú, budget).
@@ -31,7 +31,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - link PR khi đã có (mở trình duyệt mặc định, chỉ URL `https://`).
 - R1d. Nút **Mở trong cửa sổ mới** (F16 R12) ở góc header.
 - R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động".
-- R3. **Thẻ "Cần bạn"** (khi `waiting`): ghim trên cùng; nội dung theo loại approval (F09). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
+- R3. **Thẻ "Cần bạn"** (khi `waiting`): ghim trên cùng; nội dung theo loại approval (F09), approval lấy theo `SessionDetail.pendingApprovalId`. Header có nút "Mở thẻ duyệt" khi có id: cuộn tới thẻ và focus như Ctrl+Shift+N (F16 R13). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
 - R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
 - R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
 - R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
@@ -85,6 +85,9 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 
 ## 6. Dữ liệu và API
 - Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})`, `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor, order: asc | desc})`.
+- `SessionDetail` có hai trường tuỳ chọn (02 §11). Vắng = engine chưa biết, UI giữ cách cũ (nút về "Tạm dừng"; tìm approval trong `approvals.pending`):
+  - `pausePending`: chờ tạm dừng ở ranh giới bước (R1). Chỉ engine đang chạy session biết; session ở executor khác trả `false`.
+  - `pendingApprovalId`: approval đang chờ (R3). `null` khi không chờ người hoặc đã có quyết định; vắng khi engine không có `ReviewPort`.
 - Command `session.pause / cancel / resume({fromStepId?, note?, budget?}) / fork / rename`.
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 

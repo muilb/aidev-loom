@@ -54,7 +54,7 @@ with:
     - mọi đoạn shell nhúng `` !`…` `` (kể cả trong code fence) bị thay bằng `[aidev: shell nhúng đã bị tắt]` (02 §7.3);
     - frontmatter chỉ giữ `name`, `description`, `argument-hint`; khoá khác (`allowed-tools`, `model`, `hooks`…) bị bỏ;
     - file không parse được frontmatter → bỏ khỏi snapshot;
-    - mỗi thay đổi ghi vào manifest của snapshot (file, dòng, loại) và hiện cảnh báo lúc validate workflow.
+    - mỗi thay đổi ghi vào manifest của snapshot (file, dòng, loại) và hiện cảnh báo lúc validate workflow; Xem trước (F02 R7) nhận lưu ý `plugin_files_sanitized {files, total}` (tối đa 20 file, `total` là số thật; 02 §3.8).
 
     File không phải `.md` (script đi kèm skill) chép nguyên; chúng chỉ chạy được qua Bash/PowerShell, tức đi qua hook.
   - Prompt bắt đầu bằng `/<lệnh>`: lệnh phải có trong snapshot (kiểm lúc validate, không có → `validation_failed`); engine viết lại thành `/<plugin>:<lệnh>`; transcript ghi cả hai dạng.
@@ -80,7 +80,7 @@ with:
 ### 4.3 Lượt, cache và context
 - R12. **Điều khiển lượt**:
   - `max_turns` → `maxTurns` của SDK; SDK báo vượt (`error_max_turns`) → error `max_turns` → step `failed` reason `max_turns` (để `on_fail` xử lý). Số vòng đếm theo số lần gọi API (SDK báo `num_turns` = `maxTurns` + 1); lỗi iterator ném ngay sau message `result` thuộc cùng kết quả, không phải lỗi thứ hai *(S1)*.
-  - Provider không áp được `maxTurns` (`capabilities.maxTurns: false`, Codex): validate cảnh báo; chỉ budget và `timeoutMin` dừng bước.
+  - Provider không áp được `maxTurns` (`capabilities.maxTurns: false`, Codex): validate cảnh báo (lưu ý `max_turns_unsupported {stepId, provider}` ở Xem trước, 02 §3.8); chỉ budget và `timeoutMin` dừng bước.
   - `task_budget` (tuỳ chọn) → ngân sách token mà model được biết để tự điều tiết; kernel vẫn ép budget cứng (INV-09). Dùng được với haiku, sonnet *(S1)*; option SDK còn alpha.
   - `effort` theo bước; dừng theo R8.
 - R13. **Giữ phần đầu prompt ổn định để dùng chung cache** (prompt cache khớp theo phần đầu request: tools → system prompt → messages):
@@ -110,6 +110,7 @@ Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, ro
 ## 6. Dữ liệu và API
 - Bảng `agent_turns` (thêm `cacheReadTokens`, `cacheWriteTokens`, `costUsdEstimate`, `sdkSessionId`, `compactions`); file `sessions/<id>/transcript/*.jsonl`.
 - Interface `AgentProvider` (02 §5); `AgentGateway.run(role, input)` trong `StepContext` (kernel áp budget, resolve agent, ghi transcript).
+- `WorkflowPreview.notices` (02 §3.8): `max_turns_unsupported` (R12), `plugin_files_sanitized` (R2b); trần `PREVIEW_NOTICE_LIMITS`.
 
 ## 7. Tiêu chí chấp nhận
 - AC-06-01: Profile `read-only`, agent gọi Write → bị từ chối, event `tool_blocked`, không file nào đổi.
