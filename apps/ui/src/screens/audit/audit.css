@@ -78,12 +78,27 @@
   overflow-wrap: anywhere;
 }
 
+.au-details {
+  width: 28em;
+}
+
+.au-only {
+  white-space: nowrap;
+}
+
+/* Độ rộng các cột không tính theo payload: nội dung đổi thì bảng không xê dịch. */
+.au-details details {
+  contain: inline-size;
+}
+
 .au-reason {
   margin: 0;
 }
 
+/* Đơn cách: số ký tự (`SUMMARY_MAX`) quyết định độ rộng, chữ hoa rộng hay hẹp cũng vừa một dòng. */
 .au-details summary {
   cursor: pointer;
+  font-family: var(--font-mono);
 }
 
 .au-details pre {
