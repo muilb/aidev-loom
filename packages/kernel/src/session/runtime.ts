@@ -17,11 +17,19 @@ import type { KernelServices } from '../services.ts';
 export interface WorkflowEntry {
   workflow: Workflow;
   source: WorkflowSource;
+  /** Mã nội dung (`expectedWorkflow.hash`): SHA-256 của workflow đã parse. */
+  hash: string;
+  /** Commit đã đọc nguồn project để chọn bản này, kể cả khi ra built-in; vắng = không đọc nguồn project. */
+  configAt?: string;
 }
 
 /** Nguồn workflow theo thứ tự ưu tiên 02 §3.9 (built-in < user < project). */
 export interface WorkflowLookup {
-  get(id: string, projectId: string | null): WorkflowEntry | undefined;
+  /**
+   * `sha` vắng = commit cấu hình mặc định, không fetch. Không có → undefined; lỗi đọc git thì ném, không trả bản của nguồn khác.
+   * Mỗi lần gọi trả một object mới: bên cài nhận ra đúng bản cổng đã kiểm theo object này.
+   */
+  get(id: string, at: { projectId: string | null; sha?: string }): Promise<WorkflowEntry | undefined>;
 }
 
 export interface ProjectInfo {
@@ -52,7 +60,8 @@ export type AgentResolution =
   | { ok: false; skipped: ResolveSkip[] };
 
 export interface AgentResolver {
-  resolve(role: string, ctx: { projectId: string | null; spec?: AgentStep['with']['agent'] }): Promise<AgentResolution>;
+  /** `configAt`: đọc vai trò và `restrict` của project ở commit này; vắng = commit cấu hình mặc định. */
+  resolve(role: string, ctx: { projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent'] }): Promise<AgentResolution>;
 }
 
 /** Cài đặt app mà luồng phiên đọc (F12; Phase 1 do luồng B giữ). Đọc mỗi lần dùng để đổi có hiệu lực ngay. */
@@ -78,9 +87,8 @@ export interface SnapshotScope {
   projectId: string | null;
   entry: WorkflowEntry;
   /**
-   * Commit cấu hình đã chốt của session (= `baseSha` của `workspace_pin_json`, 02 §3.9; T-10-08): nguồn đọc `.aidev/` của
-   * commit cấu hình ở đúng commit này, cùng commit mà cổng tạo session đã kiểm. Vắng (session không có base đã chốt) →
-   * bên cài đọc commit cấu hình như ngoài session.
+   * Commit cấu hình đã chốt của session (02 §3.9; T-10-08, T-05-12): nguồn đọc `.aidev/` ở đúng commit này, cùng commit mà cổng
+   * tạo session đã kiểm. Vắng → bên cài đọc commit cấu hình như ngoài session.
    */
   configAt?: string;
 }
@@ -214,28 +222,33 @@ export interface KernelRuntime {
  * `requires_unmet` → `identity_missing` → `fieldErrors` của bước `check` (R6). Trả null = cho tạo.
  */
 export interface ProjectGate {
-  check(req: { projectId: string; workflow: Workflow; writes: boolean }): Promise<ApiFailure | null>;
   /**
-   * Như `check`, kèm tiền kiểm workspace (F10 R1, T-10-08) cho workflow có worktree: chốt base (fetch gộp, Q-F10-1),
-   * namespace, `git lfs` → `base_unavailable` / `namespace_missing` / `lfs_missing` (đứng trước `trust_required`), rồi
-   * đọc cấu hình `.aidev/` ở commit đã chốt. Trả base đã chốt (`pin`, null = chưa nối tiền kiểm) để lõi lưu ở
-   * `sessions.workspace_pin_json`. Vắng → lõi gọi `check`, session không có worktree.
+   * Chốt base (F10 R1, T-10-08): fetch gộp (Q-F10-1), namespace, `git lfs` → `base_unavailable` / `namespace_missing` /
+   * `lfs_missing`. Lõi lưu `pin` ở `sessions.workspace_pin_json`; null (chưa nối tiền kiểm) hoặc vắng → session không có worktree.
    */
-  prepare?(req: ProjectGateRequest): Promise<ProjectGatePrepared>;
+  pin?(req: ProjectGatePinRequest): Promise<ProjectGatePinned>;
+  /** Kiểm bản workflow sắp chạy, mọi file `.aidev/` đọc ở `pin.baseSha`, không có `pin` thì ở `entry.configAt`. */
+  check(req: ProjectGateCheckRequest): Promise<ApiFailure | null>;
 }
 
-/** Yêu cầu của cổng có tiền kiểm workspace; `base` là tham số `base` của `session.create` (F10 R1). */
-export interface ProjectGateRequest {
+export interface ProjectGatePinRequest {
   projectId: string;
-  workflow: Workflow;
-  writes: boolean;
+  /** Tham số `base` của `session.create` (F10 R1). */
   base?: SessionBase | undefined;
   /** Fork (F10 R8, T-10-12): base = commit này của session nguồn, không fetch (`base.branch` = branch base của nguồn). */
   forkSha?: string | undefined;
 }
 
+export interface ProjectGateCheckRequest {
+  projectId: string;
+  /** Nguồn (`source`) luôn có: workflow của project phải được tin cậy đúng nội dung (INV-21). */
+  entry: WorkflowEntry;
+  writes: boolean;
+  pin: WorkspacePin | null;
+}
+
 /** Bị chặn, hoặc qua kèm base đã chốt (null khi chưa nối tiền kiểm workspace). */
-export type ProjectGatePrepared = { blocked: ApiFailure } | { blocked: null; pin: WorkspacePin | null };
+export type ProjectGatePinned = { blocked: ApiFailure } | { blocked: null; pin: WorkspacePin | null };
 
 /** Worktree vừa tạo (`<AIDEV_HOME>/worktrees/<sessionId>`, branch `aidev/<user>/<seq>-<slug>`, F10 R1). */
 export interface CreatedWorktree {

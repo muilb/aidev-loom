@@ -5,7 +5,7 @@ import { ApiFailure, WorkflowSchema, type SessionDetail, type Workflow, type Wor
 import { afterEach, describe, expect, it } from 'vitest';
 import { decisionLedger } from '../src/decider/index.ts';
 import type { StepType } from '../src/runner/index.ts';
-import type { ProjectGateRequest, SessionWorktreePort } from '../src/session/index.ts';
+import type { ProjectGatePinRequest, SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { CHAT_WORKFLOW, PROJECT_ID } from './helpers/runtime-stub.ts';
 
@@ -52,12 +52,12 @@ afterEach(() => {
 });
 
 function setup(src: unknown[], commits: (string | null)[] = [], decisionCalls?: () => number) {
-  const gate: ProjectGateRequest[] = [];
+  const gate: ProjectGatePinRequest[] = [];
   h = chatHarness({
     workflows: [flow('build', src), flow('review', [{ id: 'c', uses: 'git.commit' }], { title: 'Review' }), CHAT_WORKFLOW],
     projectGate: {
       check: () => Promise.resolve(null),
-      prepare: (req) => {
+      pin: (req) => {
         gate.push(req);
         return Promise.resolve({ blocked: null, pin: { ...PIN, ...(req.forkSha ? { baseSha: req.forkSha, projectBase: false } : {}) } });
       },

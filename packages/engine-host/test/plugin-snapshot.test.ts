@@ -84,7 +84,7 @@ function setup(repo: string) {
   });
   const build = async (o: { configAt?: string; workflow?: Workflow; projectId?: string | null } = {}) =>
     (await slot.build({
-      projectId: o.projectId === undefined ? 'p' : o.projectId, entry: { workflow: o.workflow ?? flow(), source: 'built-in' },
+      projectId: o.projectId === undefined ? 'p' : o.projectId, entry: { workflow: o.workflow ?? flow(), source: 'built-in', hash: '' },
       ...(o.configAt === undefined ? {} : { configAt: o.configAt }),
     })) as PluginSlot | null;
   const ok = async (o: Parameters<typeof build>[0] = {}) => {

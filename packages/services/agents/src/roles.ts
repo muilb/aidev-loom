@@ -25,7 +25,7 @@ export interface RolesPorts {
   /** Project còn trong app: id, tên, vai trò project đang ghi đè chuỗi (`settings.agents.roles`, R6b). */
   projects(): readonly { id: string; name: string; overrides: readonly string[] }[];
   /** Vai trò của project; vắng (chưa nối git) hoặc `null` (không đọc được) = project không có vai trò. */
-  projectRoles?(projectId: string): Promise<ProjectRolesRead | null>;
+  projectRoles?(projectId: string, at?: string): Promise<ProjectRolesRead | null>;
   /** Vai trò dùng ở bước agent của từng workflow (app + project); vắng = không đếm được (0). */
   workflowRoles?(): readonly (readonly string[])[];
 }
@@ -179,7 +179,7 @@ export function withProjectRoleCheck(
   return {
     async resolve(role, ctx) {
       if (!isBase(role) && ctx.projectId !== null) {
-        const read = await projectRoles(ctx.projectId);
+        const read = await projectRoles(ctx.projectId, ctx.configAt);
         const bad = read && checkProjectRoles(appCustomRoles(createSettingsStore(services).get()), read, ctx.projectId).errors.find((e) => e.reason === 'base_changed' && e.roleId === role);
         if (bad) throw fail('validation_failed', bad.message, { reason: 'role_base_changed', details: { roleId: role, file: bad.file } });
       }

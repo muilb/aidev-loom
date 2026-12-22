@@ -23,7 +23,7 @@ import { type ExpiryTimers, startApprovalExpiry } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
 import { registerApprovalViewHandlers } from '@aidev/service-views';
-import { registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
+import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
@@ -43,9 +43,9 @@ import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { previewPorts } from './preview.ts';
 import { gitMemoryTree } from './memory-tree.ts';
-import { projectWorkflowSource } from './project-workflows.ts';
+import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
-import { registerWorkflowTrustHandlers, workflowFilesPort } from './workflow-trust.ts';
+import { type CheckedWorkflowFiles, checkedWorkflowFiles, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
@@ -60,6 +60,9 @@ export interface RegistrarDeps {
   dispatch?: RouterHost['dispatch'];
   /** Vắng → `workflow.*` trả `unsupported` reason `not_configured`. */
   workflows?: WorkflowSourcePort;
+  /** Danh mục nhiều nguồn và cổng đọc file workflow, chung với session (T-05-12); vắng → dựng riêng từ `workflows`, `git`. */
+  catalog?: LayeredCatalog;
+  workflowFiles?: CheckedWorkflowFiles | undefined;
   systemLocales?: readonly string[];
   /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
   diagnostics?: DiagnosticsOptions;
@@ -105,7 +108,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { ...(onError ? { onError } : {}), ...(git ? { tree: gitMemoryTree(git.git) } : {}) });
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
-      ...(workflows ? { source: workflows } : {}),
+      catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
       // Xem trước resolve theo tầng project như `session.create` (T-12-20, AC-02-06).
       agents: projectAgentConfig(r.services, {
         config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, onError,
@@ -113,18 +116,15 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       }),
       // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project.
       ...(git ? {
-        // Workflow của project (T-05-02): màn Workflows xem được; `session.create` chưa chạy được nên không bật `projectInSessions`.
-        project: projectWorkflowSource({ git, db: r.services.db }),
         preview: previewPorts({
-          git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db,
+          git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
           appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
         }),
       } : {}),
-      ...(onError ? { onInvalid: (file: string, reason: string) => onError(new Error(`engine-host: workflow ${file} bị bỏ qua: ${reason}`)) } : {}),
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
   // Tin cậy workflow của project theo nội dung (F12 R2d, T-05-11): cần git; vắng → `unsupported`.
-  const workflowTrust: HandlerRegistrar[] = git ? [(r) => registerWorkflowTrustHandlers(r, { git, onError })] : [];
+  const workflowTrust: HandlerRegistrar[] = git ? [(r) => registerWorkflowTrustHandlers(r, { git, catalog: deps.catalog, onError })] : [];
   // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
@@ -187,6 +187,8 @@ export interface EngineOptions {
   workflowsDir?: string | null;
   /** File workflow built-in ẩn khỏi catalog; vắng = `HIDDEN_BUILTIN_WORKFLOWS`. Test truyền `[]` để kiểm workflow đang ẩn. */
   hiddenWorkflows?: readonly string[];
+  /** Session chạy được workflow của project (`LayeredCatalogDeps.projectInSessions`); vắng = tắt. T-05-13 bật mặc định. */
+  projectInSessions?: boolean;
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`); vắng = ICU của tiến trình. */
   systemLanguages?: readonly string[];
   /** Phiên bản app (init `appVersion`, `app.getVersion()` của main); vắng = `unknown`. Đi vào gói chẩn đoán. */
@@ -241,6 +243,15 @@ function forwardSessionEvents(router: KernelRouter, events: readonly DomainEvent
   }
 }
 
+/** Một danh mục và một cổng đọc file cho `workflow.*`, tin cậy workflow và session: bản xem trước, bản đã tin cậy, bản chạy là một. */
+function workflowPorts(opts: EngineOptions, db: KernelServices['db'], git: EngineGit | null, onError: (err: unknown) => void) {
+  const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
+  const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
+  const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions, onError });
+  const workflowFiles = git ? checkedWorkflowFiles({ git, db, catalog, onError }) : undefined;
+  return { catalog, workflowFiles, ...(workflows ? { workflows } : {}) };
+}
+
 export function startEngine(opts: EngineOptions): Engine {
   const onError = opts.onError ?? (() => {});
   const now = opts.now ?? Date.now;
@@ -255,10 +266,9 @@ export function startEngine(opts: EngineOptions): Engine {
     const services: KernelServices & SnapshotServices & { providers: ProviderRegistry } = { db, events, bus, now, providers };
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
     const git = opts.git ?? null;
-    const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
-    const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
     const systemLocales = opts.systemLanguages;
-    const ports = { git, ...(workflows ? { workflows } : {}), ...(systemLocales ? { systemLocales } : {}) };
+    const workflow = workflowPorts(opts, db, git, onError);
+    const ports = { git, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
     const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, onError });
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
@@ -269,7 +279,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome }) : undefined;
     const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
-    const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflowFilesPort({ git, db, onError }), repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
+    const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflow.workflowFiles, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;

@@ -1,7 +1,8 @@
 // Tiền kiểm workspace khi tạo session (T-10-08, F10 R1, R1c, R1e; Q-F10-1): chốt base lúc tạo session, cấu hình đọc ở
 // đúng commit đã chốt, tin cậy lại sau fetch, namespace / git lfs.
 import path from 'node:path';
-import { type ApiFailure, type Workflow, WorkspacePinSchema } from '@aidev/contracts';
+import { type ApiFailure, type SessionBase, type Workflow, WorkspacePinSchema } from '@aidev/contracts';
+import type { ProjectGatePinned } from '@aidev/kernel';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -116,7 +117,19 @@ async function setup() {
   const a = await env.call('project.register', { path: A });
   await env.call('project.trust', { projectId: a.project.id, configSha: a.trust.configSha, commandsHash: a.trust.commandsHash });
   const ws = fakeWorkspace();
-  const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port });
+  const real = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port });
+  const entry = (workflow: Workflow) => ({ workflow, source: 'built-in' as const, hash: '' });
+  const gate = {
+    real,
+    check: (req: { projectId: string; workflow: Workflow; writes: boolean }) => real.check({ projectId: req.projectId, entry: entry(req.workflow), writes: req.writes, pin: null }),
+    /** Như lõi: chốt base rồi kiểm ở đó. */
+    async prepare(req: { projectId: string; workflow: Workflow; writes: boolean; base?: SessionBase; forkSha?: string }): Promise<ProjectGatePinned> {
+      const r = await real.pin(req);
+      if (r.blocked) return r;
+      const blocked = await real.check({ projectId: req.projectId, entry: entry(req.workflow), writes: req.writes, pin: r.pin });
+      return blocked ? { blocked } : r;
+    },
+  };
   const store = createProjectStore(env.services.db);
   const project = async () => {
     const row = store.get(a.project.id);
@@ -252,6 +265,34 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(ws.state.calls).toEqual([]);
     expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({ reason: 'namespace_missing' });
     expect(ws.state.calls).toContain('resolve remote main');
+  });
+
+  it('S4 (T-05-12): không có base đã chốt → mọi file `.aidev/` đọc ở `entry.configAt`; khác commit cấu hình hiện tại thì so tập lệnh ở đó, không ghi vào project', async () => {
+    const { gate, cfg, id, project } = await setup();
+    cfg.set(FEAT, FEAT, checks('pnpm lint'));
+    const at = (configAt: string, workflow = wf(AGENT)) => gate.real.check({ projectId: id, entry: { workflow, source: 'built-in', hash: '', configAt }, writes: false, pin: null });
+    expect((await at(FEAT))?.error).toMatchObject({ code: 'trust_required', trust: { changed: [{ after: { run: 'pnpm lint' } }] } });
+    expect((await project()).trust.state).toBe('trusted');
+    cfg.set(FEAT, FEAT, { ...checks('pnpm test'), '.aidev/project.yaml': { schema: 'aidev/project@1', requires: '>=99' } });
+    expect((await at(FEAT))?.error).toMatchObject({ reason: 'requires_unmet' });
+    cfg.set(FEAT, FEAT, checks('pnpm test'));
+    cfg.reads.length = 0;
+    expect(await at(FEAT, wf(AGENT, CHECK))).toBeNull();
+    expect(cfg.reads).toContain(`doc ${FEAT} .aidev/checks.yaml`);
+    expect(cfg.reads.some((x) => x.startsWith('doc main ') || x === 'doc origin/main .aidev/checks.yaml')).toBe(false);
+    // Đúng commit cấu hình hiện tại: chỉ đọc tập lệnh một lần.
+    cfg.reads.length = 0;
+    expect(await at(OLD)).toBeNull();
+    expect(cfg.reads.filter((x) => x.startsWith('read '))).toHaveLength(1);
+  });
+
+  it('project bị gỡ giữa lúc chốt base và lúc kiểm → not_found', async () => {
+    const { gate, id } = await setup();
+    const r = await gate.real.pin({ projectId: id });
+    if (r.blocked) throw new Error('bị chặn');
+    await env.call('project.remove', { projectId: id });
+    expect((await gate.real.check({ projectId: id, entry: { workflow: wf(AGENT), source: 'built-in', hash: '' }, writes: false, pin: r.pin }))?.error).toMatchObject({ code: 'not_found', reason: 'project_not_found' });
+    expect(blockedOf(await gate.real.pin({ projectId: id }))).toMatchObject({ code: 'not_found' });
   });
 
   it('pin của prepare hợp WorkspacePinSchema (contracts), không có sparse khi project không đặt', async () => {

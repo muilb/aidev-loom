@@ -7,7 +7,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { failureOutput } from '../src/runner/git-config-guard.ts';
 import type { StepContext, StepType } from '../src/runner/index.ts';
-import type { ProjectGate, ProjectGateRequest, SessionWorktreePort } from '../src/session/index.ts';
+import type { ProjectGate, ProjectGatePinRequest, SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP, fail, reply } from './helpers/fake-agent.ts';
 import { CHAT_WORKFLOW, PROJECT_ID } from './helpers/runtime-stub.ts';
@@ -33,10 +33,10 @@ const PIN: WorkspacePin = {
 
 function gate(pin: WorkspacePin | null = PIN) {
   const calls: string[] = [];
-  const reqs: ProjectGateRequest[] = [];
+  const reqs: ProjectGatePinRequest[] = [];
   const g: ProjectGate = {
-    check: (req) => (calls.push(`check ${req.workflow.id}`), Promise.resolve(null)),
-    prepare: (req) => (calls.push(`prepare ${req.workflow.id}`), reqs.push(req), Promise.resolve({ blocked: null, pin })),
+    check: (req) => (calls.push(`check ${req.entry.workflow.id} ${req.pin?.baseSha.slice(0, 4) ?? '-'}`), Promise.resolve(null)),
+    pin: (req) => (calls.push('pin'), reqs.push(req), Promise.resolve({ blocked: null, pin })),
   };
   return { g, calls, reqs };
 }
@@ -108,24 +108,24 @@ const cols = (c: ChatHarness, id: string) =>
   c.db.prepare('SELECT workspace_pin_json AS pin, workspace_json AS ws FROM sessions WHERE id = ?').get<{ pin: string | null; ws: string | null }>(id);
 
 describe('kernel — workspace của session (T-10-08)', () => {
-  it('AC-10-15 (engine): workflow worktree → prepare (kèm base của session.create), pin ghi cùng transaction tạo session; chat → check, không pin', async () => {
+  it('AC-10-15 (engine): workflow worktree → chốt base (kèm base của session.create) rồi kiểm, pin ghi cùng transaction tạo session; chat → chỉ kiểm, không chốt base', async () => {
     const { h: c, g } = setup({});
     const s = await create(c, 'build', { base: { kind: 'local', branch: 'main' } });
-    expect(g.calls).toEqual(['prepare build']);
+    expect(g.calls).toEqual(['pin', 'check build bbbb']);
     expect(g.reqs[0]?.base).toEqual({ kind: 'local', branch: 'main' });
     expect(JSON.parse(cols(c, s.id)?.pin ?? 'null')).toEqual(PIN);
     const chat = await create(c, 'chat');
-    expect(g.calls).toEqual(['prepare build', 'check chat']);
+    expect(g.calls).toEqual(['pin', 'check build bbbb', 'check chat -']);
     expect(cols(c, chat.id)?.pin).toBeNull();
   });
 
-  it('cổng prepare chặn → không tạo session; pin sai WorkspacePinSchema → không tạo session', async () => {
+  it('chốt base bị chặn → không tạo session; pin sai WorkspacePinSchema → không tạo session', async () => {
     const blocked = new ApiFailure({ code: 'validation_failed', message: 'x', reason: 'base_unavailable' });
-    h = chatHarness({ workflows: [BUILD], projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked }) } });
+    h = chatHarness({ workflows: [BUILD], projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked }) } });
     await expect(create(h)).rejects.toMatchObject({ error: { reason: 'base_unavailable' } });
     h.dispose();
     const bad = { ...PIN, baseSha: 'main' };
-    h = chatHarness({ workflows: [BUILD], projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked: null, pin: bad }) } });
+    h = chatHarness({ workflows: [BUILD], projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin: bad }) } });
     await expect(create(h)).rejects.toThrow();
     expect(h.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
   });

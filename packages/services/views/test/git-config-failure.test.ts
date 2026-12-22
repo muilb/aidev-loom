@@ -142,7 +142,7 @@ describe('service-views/git-config-failure (T-10-17, F10 R2b)', () => {
         schema: 'aidev/workflow@1', id: 'build', title: 'Build', workspace: 'worktree',
         steps: [{ id: 'code', uses: 'agent', with: { role: 'builder', profile: 'workspace-write', prompt: 'x' } }],
       })],
-      projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked: null, pin }) },
+      projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin }) },
       worktrees: {
         create: () => Promise.resolve({ path: wt, branch: 'aidev/dev/1-x', headSha: pin.baseSha, gitDir: 'D:/repo/.git/worktrees/x', durationMs: 1 }),
         readHead: () => Promise.resolve(pin.baseSha),

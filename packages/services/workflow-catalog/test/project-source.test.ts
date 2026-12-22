@@ -259,3 +259,110 @@ describe('workflow.preview của nguồn project: cùng commit với base (02 §
     expect((await setup({ project: src.source, preview: ports(EMPTY) }).e.callError('workflow.preview', input)).code).toBe('not_found');
   });
 });
+
+describe('bản mà session chạy: `effective`, `workflow.list / get / preview` ở base (T-05-12)', () => {
+  const write = (title: string, id = 's') => wf('fix', title, { steps: [step(id, { role: 'implementer', profile: 'workspace-write' })] });
+  const make = (src: ReturnType<typeof fakeSource>, projectInSessions = true) =>
+    createLayeredCatalog(createWorkflowCatalog({ source: { builtIns: () => [...BUILT_IN, { file: 'chat.yaml', data: wf('chat', 'Chat') }, { file: 'ghi.yaml', data: { ...write('Ghi'), id: 'ghi' } }] } }), { project: src.source, projectInSessions });
+
+  it('AC-05-16 (danh mục): bật cờ → bản project che built-in ở đúng commit hỏi; kết quả mang commit đã đọc, kể cả khi ra built-in; hash là mã của bản đó', async () => {
+    const src = fakeSource({ [SHA_A]: [file('i.yaml', wf('implement', 'Bản A'))], [SHA_B]: [] });
+    const cat = make(src);
+    const at = async (id: string, sha?: string) => {
+      const e = await cat.effective(id, { projectId: PID, at: sha });
+      return [e.source, e.workflow.title, e.configSha];
+    };
+    expect(await at('implement')).toEqual(['project', 'Bản A', SHA_A]);
+    expect(await at('implement', SHA_B)).toEqual(['built-in', 'Gốc', SHA_B]);
+    expect(await at('review')).toEqual(['built-in', 'Review', SHA_A]);
+    expect((await cat.effective('implement', { projectId: PID })).hash).not.toBe((await cat.effective('implement', { projectId: PID, at: SHA_B })).hash);
+    await expect(at('khong')).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
+    // Không project: chỉ built-in, không đọc git.
+    src.reads.length = 0;
+    expect(await cat.effective('implement', {})).toMatchObject({ source: 'built-in' });
+    expect(src.reads).toEqual([]);
+  });
+
+  it('AC-05-19 (danh mục): chat không đọc nguồn project, cả khi git lỗi', async () => {
+    const src = fakeSource({ [SHA_A]: [file('chat.yaml', wf('chat', 'Của repo'))] });
+    src.fail = true;
+    const e = await make(src).effective('chat', { projectId: PID, at: SHA_A });
+    expect([e.source, e.workflow.title, e.configSha, src.reads]).toEqual(['built-in', 'Chat', undefined, []]);
+  });
+
+  it('cờ tắt → `effective` chỉ thấy built-in, không đọc project, không có commit', async () => {
+    const src = fakeSource({ [SHA_A]: [file('i.yaml', wf('implement', 'Bản A'))] });
+    const e = await make(src, false).effective('implement', { projectId: PID, at: SHA_A });
+    expect([e.source, e.workflow.title, e.configSha, src.reads]).toEqual(['built-in', 'Gốc', undefined, []]);
+  });
+
+  it('02 §3.9: đọc git lỗi → ném, không trả built-in cùng id; chưa có commit cấu hình → chỉ workflow có worktree đi tiếp (sẽ tra lại ở base sau khi fetch)', async () => {
+    const src = fakeSource({ [SHA_A]: [] });
+    src.fail = true;
+    await expect(make(src).effective('implement', { projectId: PID })).rejects.toThrow('git hỏng');
+    src.fail = false;
+    src.head = null;
+    expect(await make(src).effective('ghi', { projectId: PID })).toMatchObject({ source: 'built-in' });
+    expect((await make(src).effective('ghi', { projectId: PID })).configSha).toBeUndefined();
+    for (const id of ['implement', 'fix']) await expect(make(src).effective(id, { projectId: PID }), id).rejects.toMatchObject({ error: { reason: 'config_commit_not_found' } });
+  });
+
+  const info = (sha: string | null) => ({ base: sha === null ? null : { kind: 'remote' as const, ref: 'origin/x', sha, fetchedAt: null, stale: true, configDiffersFromTeam: false }, warnings: [], teamRestrictions: null });
+
+  it('AC-02-06: Xem trước tra ở base bất kể nguồn (base thêm hoặc bỏ bản project); trả đúng bản và tin cậy của nó', async () => {
+    const src = fakeSource({ [SHA_A]: [], [SHA_B]: [file('g.yaml', { ...write('Bản nhóm', 'moi'), id: 'ghi' })] });
+    const builtIns = () => [{ file: 'ghi.yaml', data: { ...write('Ghi', 'cu'), id: 'ghi' } }];
+    let base: string | null = SHA_B;
+    let trusted = false;
+    const asked: unknown[] = [];
+    const layers: (string | undefined)[] = [];
+    const { e } = setup({
+      source: { builtIns }, project: src.source, projectInSessions: true,
+      preview: { project: async () => info(base), trusted: async (r) => (asked.push([r.projectId, r.entry.workflow.title, r.sha]), trusted) },
+      agents: { roleOverrides: () => ({}), projectRoles: async (_id, at) => (layers.push(at), null), restrictProviders: async (_id, at) => (layers.push(at), null), readScope: async (_id, at) => (layers.push(at), 'worktree') },
+    });
+    const preview = async (over: object = {}) => {
+      const p = await e.call('workflow.preview', { id: 'ghi', projectId: PID, params: {}, ...over });
+      expect(ENGINE_QUERIES['workflow.preview'].output.safeParse(p).error).toBeUndefined();
+      return [p.steps[0]?.id, p.workflow?.source, p.workflow?.configSha, p.trust];
+    };
+    expect(await preview()).toEqual(['moi', 'project', SHA_B, 'untrusted']);
+    trusted = true;
+    expect(await preview()).toEqual(['moi', 'project', SHA_B, 'trusted']);
+    expect(asked[0]).toEqual([PID, 'Bản nhóm', SHA_B]);
+    // Vai trò, ràng buộc đọc ở cùng commit.
+    expect(new Set(layers)).toEqual(new Set([SHA_B]));
+    src.head = SHA_B;
+    base = SHA_A;
+    expect(await preview()).toEqual(['cu', 'built-in', SHA_A, 'not_required']);
+    expect(await preview({ source: 'built-in' })).toEqual(['cu', 'built-in', SHA_A, 'not_required']);
+    // Mã trả về đúng là mã của `workflow.get`, để gửi lại ở `expectedWorkflow`.
+    base = SHA_B;
+    const { hash } = await e.call('workflow.get', { id: 'ghi', projectId: PID });
+    expect((await e.call('workflow.preview', { id: 'ghi', projectId: PID, params: {} })).workflow?.hash).toBe(hash);
+  });
+
+  it('chọn base → biết base trước rồi mới tra: workflow chỉ có ở nhánh đó vẫn xem được, kể cả không có worktree; chưa nối phép kiểm → untrusted', async () => {
+    const src = fakeSource({ [SHA_A]: [], [SHA_B]: [file('x.yaml', wf('xem', 'Chỉ ở nhánh'))] });
+    const { e, rows } = setup({ project: src.source, projectInSessions: true, preview: { project: async (r) => info(r.base ? SHA_B : null), baseSha: async (_id, b) => (b.branch === 'dev' ? SHA_B : null) } });
+    const base = { kind: 'remote', branch: 'dev' } as const;
+    expect(await e.call('workflow.preview', { id: 'xem', projectId: PID, params: {}, base })).toMatchObject({ base: null, trust: 'untrusted', workflow: { source: 'project', configSha: SHA_B } });
+    expect((await e.callError('workflow.preview', { id: 'xem', projectId: PID, params: {} })).code).toBe('not_found');
+    // `workflow.list` nhận `base` như vậy.
+    const ids = async (input: object) => (await rows({ projectId: PID, ...input } as never)).map((r) => r[1]);
+    expect(await ids({})).toEqual(['implement', 'review']);
+    expect(await ids({ base })).toEqual(['implement', 'review', 'xem']);
+    expect(await e.callError('workflow.list', { projectId: PID, base: { ...base, branch: 'la' } })).toMatchObject({ reason: 'config_commit_not_found' });
+  });
+
+  it('cờ tắt: `base` không làm hộp thoại thấy bản project; Xem trước trả bản built-in, không cần tin cậy; màn Workflows vẫn xem được bản project', async () => {
+    const src = fakeSource({ [SHA_A]: [file('i.yaml', wf('implement', 'Bản A'))], [SHA_B]: [file('i.yaml', wf('implement', 'Bản B'))] });
+    const { e, rows } = setup({ project: src.source, preview: { project: async (r) => info(r.workspace ? SHA_B : null), baseSha: async () => SHA_B, trusted: async () => true } });
+    const base = { kind: 'remote', branch: 'dev' } as const;
+    expect((await rows({ projectId: PID, base } as never)).map((r) => r[2])).toEqual(['Gốc', 'Review']);
+    expect(await e.call('workflow.preview', { id: 'implement', projectId: PID, params: {}, base })).toMatchObject({ trust: 'not_required', workflow: { source: 'built-in' } });
+    expect(src.reads).toEqual([]);
+    expect((await rows({ projectId: PID, includeShadowed: true, base } as never)).map((r) => r[2])).toEqual(['Gốc', 'Review', 'Bản B']);
+    expect(await e.call('workflow.preview', { id: 'implement', projectId: PID, source: 'project', params: {}, base })).toMatchObject({ trust: 'trusted', workflow: { source: 'project', configSha: SHA_B } });
+  });
+});

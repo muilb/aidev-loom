@@ -1,10 +1,10 @@
-// `session.create` (02 §2, §3.10; F02 §6, F04 §6): resolve workflow, `validateSessionInput`, resolve agent,
+// `session.create` (02 §2, §3.10; F02 §6, F04 §6): chọn workflow ở commit base (`workflow.ts`), `validateSessionInput`, resolve agent,
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
   ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
-  WorkspacePinSchema, validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
-  type Workflow, type WorkspacePin,
+  validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
+  type Workflow,
 } from '@aidev/contracts';
 import { budgetInvalid, budgetSettings, overCap } from '../budget/index.ts';
 import { usesWorktree } from '../scheduler/index.ts';
@@ -15,6 +15,7 @@ import { newId } from './ids.ts';
 import { currentReadScope } from './read-scope.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
 import type { AgentResolution, KernelRuntime, ResolveSkip } from './runtime.ts';
+import { resolveWorkflow } from './workflow.ts';
 
 type CreateInput = ApiParsedInput<'session.create'>;
 
@@ -40,13 +41,13 @@ export function sessionBudget(workflow: Workflow, input: BudgetInput | undefined
 }
 
 /** Resolve agent cho mọi vai trò của workflow (02 §7.2); không mục nào dùng được → `validation_failed` + `agentErrors`. */
-async function resolveAgents(rt: KernelRuntime, workflow: Workflow, projectId: string | null): Promise<Record<string, AgentResolution & { ok: true }>> {
+async function resolveAgents(rt: KernelRuntime, workflow: Workflow, at: { projectId: string | null; configAt?: string }): Promise<Record<string, AgentResolution & { ok: true }>> {
   const out: Record<string, AgentResolution & { ok: true }> = {};
   const errors: Record<string, ResolveSkip[]> = {};
   for (const step of agentSteps(workflow)) {
     const role = step.with.role;
     if (out[role] || errors[role]) continue;
-    const r = await rt.agents.resolve(role, { projectId, ...(step.with.agent !== undefined ? { spec: step.with.agent } : {}) });
+    const r = await rt.agents.resolve(role, { ...at, ...(step.with.agent !== undefined ? { spec: step.with.agent } : {}) });
     if (r.ok) out[role] = r;
     else errors[role] = r.skipped;
   }
@@ -66,31 +67,24 @@ export async function createSession(
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
-  const entry = rt.workflows.get(input.workflowId, projectId);
-  if (!entry) fail('not_found', `Không có workflow ${input.workflowId}`);
+  const { entry, pin: base, configAt } = await resolveWorkflow(rt, input, projectId, fork?.forkSha);
   const { workflow } = entry;
+  const at = configAt === undefined ? {} : { configAt };
   // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
   const policyErrors = policyIssues(workflow);
   if (Object.keys(policyErrors).length > 0) fail('validation_failed', 'Workflow vi phạm quy tắc 6 (policy trước git.pr)', { reason: 'workflow_invalid', fieldErrors: policyErrors });
   // Kể cả worktree mặc định khi có bước ghi file (02 §3.2), như Xem trước và UI (F02 R5).
   if (usesWorktree(workflow) && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
-  let pin: WorkspacePin | null = null;
-  if (projectId !== null && rt.projectGate) {
-    // Bước ghi file (commit) cần danh tính git (F02 R7): theo `defaults.writes` của step type đã đăng ký.
-    const writes = workflow.steps.some((s) => rt.steps.get(s.uses)?.defaults.writes === true);
-    const gate = rt.projectGate;
-    if (gate.prepare && usesWorktree(workflow)) {
-      const r = await gate.prepare({ projectId, workflow, writes, base: input.base, ...(fork ? { forkSha: fork.forkSha } : {}) });
-      if (r.blocked) throw r.blocked;
-      pin = r.pin === null ? null : WorkspacePinSchema.parse(r.pin);
-    } else {
-      const blocked = await gate.check({ projectId, workflow, writes });
-      if (blocked) throw blocked;
-    }
-  }
+  const pin = usesWorktree(workflow) ? base : null;
   // Fork chỉ có nghĩa khi session mới có worktree trên đúng commit nguồn (F10 R8).
   if (fork && pin === null) fail('validation_failed', 'Fork cần workflow có worktree', { reason: 'fork_needs_worktree' });
   if (fork && pin?.baseSha !== fork.forkSha) throw new Error(`kernel: cổng project chốt base ${pin?.baseSha ?? '-'}, không phải commit fork ${fork.forkSha}`);
+  if (projectId !== null && rt.projectGate) {
+    // Bước ghi file (commit) cần danh tính git (F02 R7): theo `defaults.writes` của step type đã đăng ký.
+    const writes = workflow.steps.some((s) => rt.steps.get(s.uses)?.defaults.writes === true);
+    const blocked = await rt.projectGate.check({ projectId, entry, writes, pin: base });
+    if (blocked) throw blocked;
+  }
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
   if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });
@@ -98,11 +92,11 @@ export async function createSession(
   const calls = rt.settings.decisionCalls?.() ?? DEFAULT_DECISION_BUDGET.calls;
   const decisions = { calls, memoryCalls: Math.min(DEFAULT_DECISION_BUDGET.memoryCalls, calls) };
   const budget: Budget = { ...sessionBudget(workflow, input.budget, budgetSettings(rt.settings)), decisions };
-  const agents = await resolveAgents(rt, workflow, projectId);
+  const agents = await resolveAgents(rt, workflow, { projectId, ...at });
 
   const built = await buildSnapshot({
-    // Base đã chốt cũng là commit cấu hình (02 §3.9): snapshot đọc ràng buộc / policy ở đúng commit mà cổng đã kiểm.
-    scope: { projectId, entry, ...(pin !== null ? { configAt: pin.baseSha } : {}) },
+    // Snapshot đọc prompt, ràng buộc, policy ở đúng commit mà cổng đã kiểm (02 §3.9).
+    scope: { projectId, entry, ...at },
     agents,
     ...(rt.readScope ? { readScope: await currentReadScope(rt, projectId) } : {}),
     ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),

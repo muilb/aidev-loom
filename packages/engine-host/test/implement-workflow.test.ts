@@ -177,9 +177,9 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
 });
 
 describe('builtInPromptFile — nguồn prompt_file của workflow built-in (T-06-36, F05 R6)', () => {
-  const scope = (source: WorkflowSource) => ({ projectId: null, entry: { workflow: {} as Workflow, source } });
+  const scope = (source: WorkflowSource) => ({ projectId: null, entry: { workflow: {} as Workflow, source, hash: '' } });
 
-  it('đọc file trong thư mục workflow; workflow user / project → null (chưa có nguồn đã tin cậy)', async () => {
+  it('đọc file trong thư mục workflow; workflow user / project → null (không phải nguồn của nó)', async () => {
     const read = builtInPromptFile(DIR);
     expect(await read(scope('built-in'), 'prompts/plan.md')).toBe(fs.readFileSync(path.join(DIR, 'prompts', 'plan.md'), 'utf8'));
     expect(await read(scope('built-in'), 'prompts\\implement.md')).toContain('{{session.request}}');

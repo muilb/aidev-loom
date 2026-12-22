@@ -43,7 +43,7 @@ async function start(pin: WorkspacePin | null = PIN) {
   };
   h = chatHarness({
     workflows: [FLOW, CHAT_WORKFLOW], worktrees,
-    projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked: null, pin }) },
+    projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin }) },
     extraSteps: [step('git.pr', wait), ...['check', 'policy'].map((x) => step(x, () => Promise.resolve({ status: 'passed', output: {} }))), step('test.gate', wait)],
   });
   const ch = h;

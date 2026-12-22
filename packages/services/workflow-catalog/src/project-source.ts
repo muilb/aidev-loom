@@ -1,6 +1,7 @@
 // Nguồn workflow `project` (F05 R1, R3; 02 §3.9, §3.9b; T-05-02): engine-host đọc `.aidev/workflows/` ở commit cấu hình qua
 // `ProjectWorkflowSource`; ở đây kiểm, gộp với built-in, giữ danh sách file bị bỏ qua, cache theo (projectId, configSha).
-import { ApiFailure, apiError, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
+import { ApiFailure, apiError, CHAT_WORKFLOW_ID, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
+import { usesWorktree } from '@aidev/kernel';
 import {
   type BuiltInCatalogDeps, type CatalogEntry, clean, invalidWorkflow, loadCatalog, notFound, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile,
 } from './catalog.ts';
@@ -19,11 +20,27 @@ export interface CatalogView {
   skipped: readonly WorkflowSkipped[];
 }
 
+export interface LayeredCatalogDeps extends Pick<BuiltInCatalogDeps, 'onInvalid' | 'onWarning'> {
+  /** Nguồn `project` (F05 R1, T-05-02); vắng = chưa nối git → chỉ có built-in. */
+  project?: ProjectWorkflowSource;
+  /**
+   * Session chạy được workflow của project chưa. Mặc định `false`: `effective` chỉ thấy built-in và không đọc project, nên hộp thoại
+   * Session mới, CLI và session cùng một bản. Bật ở T-05-13, cùng màn tin cậy workflow.
+   */
+  projectInSessions?: boolean;
+}
+
 export interface LayeredCatalog {
-  /** `projectId` vắng = chỉ built-in. Không đọc được commit cấu hình → ném (màn Workflows báo ở nhóm project, F05 R1). */
-  view(projectId?: string): Promise<CatalogView>;
+  readonly projectInSessions: boolean;
+  /** `projectId` vắng = chỉ built-in; `at` như `find`. Không đọc được commit cấu hình → ném (màn Workflows báo ở nhóm project, F05 R1). */
+  view(projectId?: string, at?: string): Promise<CatalogView>;
+  /**
+   * Bản mà session mới của project chạy (02 §3.9), dùng chung cho `session.create`, `workflow.get` và Xem trước. Không đọc được git
+   * → ném, không trả bản built-in thay. `configSha` của kết quả là commit đã đọc; vắng = không đọc nguồn project.
+   */
+  effective(id: string, o: { projectId?: string | undefined; at?: string | undefined }): Promise<CatalogEntry>;
   /** `source` vắng = dòng có hiệu lực. `at`: đọc nguồn project ở đúng commit này thay vì commit cấu hình mặc định. */
-  find(id: string, o: { projectId?: string | undefined; source?: WorkflowSource | undefined; at?: string }): Promise<CatalogEntry>;
+  find(id: string, o: { projectId?: string | undefined; source?: WorkflowSource | undefined; at?: string | undefined }): Promise<CatalogEntry>;
 }
 
 /** Gộp theo thứ tự nạp (nguồn sau che nguồn trước); trả cả dòng bị che. Trùng `id` → mọi dòng `overridden`, chỉ dòng cuối `effective`. */
@@ -46,7 +63,7 @@ interface Loaded {
   skipped: WorkflowSkipped[];
 }
 
-const noConfigCommit = () =>
+export const noConfigCommit = () =>
   new ApiFailure(apiError('not_found', 'Không đọc được commit cấu hình của project (02 §3.9)', { reason: 'config_commit_not_found' }));
 
 async function load(source: ProjectWorkflowSource, projectId: string, sha: string, deps: Pick<BuiltInCatalogDeps, 'onInvalid' | 'onWarning'>): Promise<Loaded> {
@@ -68,7 +85,7 @@ async function load(source: ProjectWorkflowSource, projectId: string, sha: strin
 }
 
 /** Danh mục nhiều nguồn trên danh mục built-in `base`; `deps.project` vắng → chỉ built-in. */
-export function createLayeredCatalog(base: WorkflowCatalog, deps: Pick<BuiltInCatalogDeps, 'onInvalid' | 'onWarning'> & { project?: ProjectWorkflowSource }): LayeredCatalog {
+export function createLayeredCatalog(base: WorkflowCatalog, deps: LayeredCatalogDeps): LayeredCatalog {
   const cache = new Map<string, Promise<Loaded>>();
   const project = async (projectId: string, at?: string): Promise<Loaded> => {
     const source = deps.project;
@@ -85,24 +102,35 @@ export function createLayeredCatalog(base: WorkflowCatalog, deps: Pick<BuiltInCa
     for (const old of [...cache.keys()].slice(0, -CACHE_MAX)) cache.delete(old);
     return fresh;
   };
+  const find: LayeredCatalog['find'] = async (id, { projectId, source, at }) => {
+    if (source === 'user') throw notFound(id);
+    if (source !== 'built-in' && projectId !== undefined) {
+      const p = await project(projectId, at);
+      const e = p.entries.find((x) => x.workflow.id === id);
+      if (e) return e;
+      const bad = source === 'project' ? p.rejected.get(id) : undefined;
+      if (bad) throw invalidWorkflow(bad);
+    }
+    if (source === 'project') throw notFound(id);
+    return base.get(id);
+  };
   return {
-    async view(projectId) {
+    projectInSessions: deps.projectInSessions === true,
+    find,
+    async view(projectId, at) {
       const builtIn = base.list();
       if (projectId === undefined) return { entries: builtIn, skipped: [] };
-      const p = await project(projectId);
+      const p = await project(projectId, at);
       return { entries: mergeLayers([builtIn, p.entries]), skipped: p.skipped };
     },
-    async find(id, { projectId, source, at }) {
-      if (source === 'user') throw notFound(id);
-      if (source !== 'built-in' && projectId !== undefined) {
-        const p = await project(projectId, at);
-        const e = p.entries.find((x) => x.workflow.id === id);
-        if (e) return e;
-        const bad = source === 'project' ? p.rejected.get(id) : undefined;
-        if (bad) throw invalidWorkflow(bad);
-      }
-      if (source === 'project') throw notFound(id);
-      return base.get(id);
+    async effective(id, { projectId, at }) {
+      if (deps.projectInSessions !== true || projectId === undefined || !deps.project || id === CHAT_WORKFLOW_ID) return base.get(id);
+      const sha = at ?? (await deps.project.configSha(projectId));
+      if (sha !== null) return { ...(await find(id, { projectId, at: sha })), configSha: sha };
+      // Chưa có commit cấu hình ở máy (chưa fetch lần nào): workflow có worktree sẽ fetch và được tra lại ở base đã chốt.
+      const e = base.list().find((x) => x.workflow.id === id);
+      if (!e || !usesWorktree(e.workflow)) throw noConfigCommit();
+      return e;
     },
   };
 }

@@ -1,7 +1,7 @@
 // Runtime của kernel do engine-host gắn một lần lúc khởi động (`attachRuntime`, TRƯỚC vòng `register` vì
 // `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký). Kernel chỉ biết interface (01 §3.1).
-// Nối: provider (`createProviders`), project (RepoInspector + `gitIgnored`, chung `git`), workflow built-in (catalog
-// `service-workflow-catalog` trên YAML do engine-host đọc), `resolveAgent` của `service-agents`, `service-settings` (ADR-013),
+// Nối: provider (`createProviders`), project (RepoInspector + `gitIgnored`, chung `git`), workflow (danh mục nhiều nguồn
+// `engineCatalog`, dùng chung với `workflow.*`), `resolveAgent` của `service-agents`, `service-settings` (ADR-013),
 // vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type Git
 import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import {
-  type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, stepRegistry,
+  type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, type SnapshotSources, stepRegistry,
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
 import { enabledAppGuards } from './guards.ts';
@@ -18,10 +18,10 @@ import { loadProjectLayer, type ProjectAgentConfig, resolveRole } from '@aidev/s
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
 import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
-import { createWorkflowCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
+import { type LayeredCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
-import { withBuiltInPrompts } from './prompt-files.ts';
+import { withPrompts } from './prompt-files.ts';
 
 /** git dùng chung trong engine: một `GitClient` + một `RepoMutex` cho mọi repo (INV-19). */
 export interface EngineGit {
@@ -69,6 +69,10 @@ export interface EngineRuntimeOptions {
   git: EngineGit | null;
   /** Workflow built-in (`yamlWorkflowSource`); vắng → session không tìm thấy workflow nào. */
   workflows?: WorkflowSourcePort;
+  /** Danh mục nhiều nguồn trên `workflows` (`engineCatalog`), chung với `workflow.*`. */
+  catalog: LayeredCatalog;
+  /** Prompt của workflow project: đúng nội dung cổng tạo session đã kiểm (`checkedWorkflowFiles`). */
+  workflowFiles?: Required<Pick<SnapshotSources, 'promptFile'>> | undefined;
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`) → ngôn ngữ mặc định của settings (F12 R13). */
   systemLocales?: readonly string[];
   /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
@@ -104,7 +108,7 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
   return {
     async resolve(role, ctx) {
       const s = settings.get();
-      const layer = project && ctx.projectId !== null ? await loadProjectLayer(project, s, ctx.projectId) : undefined;
+      const layer = project && ctx.projectId !== null ? await loadProjectLayer(project, s, ctx.projectId, ctx.configAt) : undefined;
       const chain = stepChain(ctx.spec);
       const r = await resolveRole(role, { registry, settings: s, ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
       if (!r) return { ok: false, skipped: [] };
@@ -119,7 +123,6 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
 export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
   const projects = createProjectService(o.services);
   const settings = createSettingsStore(o.services, o.systemLocales ? { systemLocales: o.systemLocales } : {});
-  const catalog = createWorkflowCatalog(o.workflows ? { source: o.workflows } : {});
   const git = o.git;
   const closers: (() => void)[] = [];
   const guardScripts = createGuardScriptHost({ processRunner: createProcessRunner() });
@@ -128,15 +131,15 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     home: o.home,
     executorId: randomUUID(),
     workflows: {
-      get(id) {
+      async get(id, { projectId, sha }) {
         if (!o.workflows) return undefined;
         try {
-          const e = catalog.get(id);
-          return { workflow: e.workflow, source: e.source };
+          const { workflow, source, hash, configSha } = await o.catalog.effective(id, { projectId: projectId ?? undefined, at: sha });
+          return { workflow, source, hash, ...(configSha === undefined ? {} : { configAt: configSha }) };
         } catch (err) {
-          // Bước `decide` sai (AC-14-09): báo đúng trường, không báo "không có workflow".
-          if (err instanceof ApiFailure && err.error.code === 'validation_failed') throw err;
-          return undefined;
+          // Chỉ "không có workflow" là vắng. Bước `decide` sai (AC-14-09), không đọc được git: báo đúng lỗi đó.
+          if (err instanceof ApiFailure && err.error.reason === 'workflow_not_found') return undefined;
+          throw err;
         }
       },
     },
@@ -151,8 +154,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
-    ...(o.sessionConfig?.snapshotSources ? { snapshotSources: o.sessionConfig.snapshotSources } : {}),
-    ...withBuiltInPrompts(o.sessionConfig?.snapshotSources, o.workflows),
+    snapshotSources: withPrompts(o.sessionConfig?.snapshotSources, o.workflows, o.workflowFiles?.promptFile),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     ...(o.sessionConfig?.openPlugin ? { openPlugin: o.sessionConfig.openPlugin } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),

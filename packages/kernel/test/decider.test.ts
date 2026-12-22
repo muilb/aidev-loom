@@ -204,7 +204,7 @@ describe('kernel/decider — ghi cùng transaction với kết quả bước (T-
       enforceConfig: () => Promise.reject(new Error('không so được')),
     };
     const s = await start(() => passed, {
-      worktrees, projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked: null, pin }) },
+      worktrees, projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin }) },
       workflows: [WorkflowSchema.parse({
         schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', workspace: 'worktree', input: { request: 'optional' },
         steps: [{ id: 'code', uses: 'agent', with: { role: 'builder', profile: 'workspace-write', prompt: 'làm' } }],

@@ -31,7 +31,7 @@ export interface CatalogEntry {
   overridden: boolean;
   /** false = bị nguồn nạp sau che. */
   effective: boolean;
-  /** Commit cấu hình đã đọc file (nguồn `project`, 02 §3.9). */
+  /** Commit đã đọc nguồn `project` để ra dòng này (02 §3.9); `LayeredCatalog.effective` điền cả khi ra dòng built-in. */
   configSha?: string;
 }
 

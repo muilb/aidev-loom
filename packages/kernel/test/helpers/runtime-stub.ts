@@ -1,5 +1,6 @@
 // Runtime giả cho test kernel: workflow `chat` (bản test, khớp `workflows/chat.yaml`), project, resolve agent cố định,
 // provider giả, step type tối giản. Thay phần của luồng B (workflow-catalog, project, resolveAgent) cho tới khi B merge.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,6 +61,8 @@ export interface StubOptions {
   snapshotSlots?: KernelRuntime['snapshotSlots'];
   openPlugin?: KernelRuntime['openPlugin'];
   projectGate?: KernelRuntime['projectGate'];
+  /** Thay cách tra workflow (vắng: chỉ `workflows`, nguồn built-in, không theo commit). */
+  lookup?: KernelRuntime['workflows'];
   worktrees?: KernelRuntime['worktrees'];
   sessionGit?: KernelRuntime['sessionGit'];
   onError?: KernelRuntime['onError'];
@@ -83,6 +86,9 @@ export function tempHome(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-kernel-'));
 }
 
+/** Mã nội dung giả của workflow (danh mục thật ở `service-workflow-catalog`). */
+export const testHash = (w: Workflow): string => createHash('sha256').update(JSON.stringify(w)).digest('hex');
+
 export function stubRuntime(opts: StubOptions = {}): StubRuntime {
   const workflows = new Map((opts.workflows ?? [CHAT_WORKFLOW, TICKET_WORKFLOW]).map((w) => [w.id, w]));
   const projects = new Map((opts.projects ?? [{ id: PROJECT_ID, name: 'web-shop', path: 'C:/repo/web-shop' } satisfies NonNullable<StubOptions['projects']>[number]]).map((p) => [p.id, p]));
@@ -92,10 +98,10 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
   return {
     home: opts.home ?? tempHome(),
     executorId: 'exec-test',
-    workflows: {
+    workflows: opts.lookup ?? {
       get: (id) => {
         const workflow = workflows.get(id);
-        return workflow ? { workflow, source: 'built-in' } : undefined;
+        return Promise.resolve(workflow ? { workflow, source: 'built-in', hash: testHash(workflow) } : undefined);
       },
     },
     projects: { get: (id) => projects.get(id) },
