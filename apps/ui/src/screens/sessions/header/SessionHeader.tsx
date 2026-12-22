@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed, useNow } from '../common/useNow.ts';
 import { ResumeFromButton } from './ResumeDialog.tsx';
+import { GitLine } from './GitLine.tsx';
 import { PauseButton, RerunButton, ResumeButton } from './RunButtons.tsx';
 import { BudgetMeters, IsolationLabel, ProjectName, RequestLine } from './SessionFacts.tsx';
 import { StopButton } from './StopButton.tsx';
@@ -105,6 +106,7 @@ export function SessionHeader({ session, extra, onOpenInNewWindow, onOpenApprova
         )}
       </div>
       {!chat && session.request !== null && session.request.trim() !== '' && <RequestLine request={session.request} />}
+      {!chat && session.git && <GitLine session={session} git={session.git} />}
       <div className="sh-line">
         <StateChip session={session} />
         <Elapsed session={session} />
