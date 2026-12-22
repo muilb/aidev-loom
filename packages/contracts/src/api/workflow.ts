@@ -42,6 +42,21 @@ export const WorkflowSummarySchema = z.strictObject({
 }).refine((w) => w.effective || w.overridden, { message: 'shadowed_must_be_overridden', path: ['effective'] });
 export type WorkflowSummary = z.infer<typeof WorkflowSummarySchema>;
 
+/**
+ * File workflow của project bị bỏ qua khi nạp (F05 R1, 02 §3.9b): `invalid` = YAML hoặc schema sai, `unsupported_major` =
+ * major app chưa hỗ trợ, `duplicate_id` = trùng `id` với file khác cùng nguồn, `too_large` = quá 02 §3.8 quy tắc 7.
+ * `major`: major file khai, chỉ có (và luôn có) với `unsupported_major`, để UI tự dựng câu "cần aidev hỗ trợ
+ * workflow@<major>" theo ngôn ngữ của app. `message`: câu lý do ngắn của engine, một ngôn ngữ, dùng làm chi tiết. `file` và
+ * `message` có chữ của repo: UI hiện như dữ liệu, không như markup.
+ */
+export const WORKFLOW_SKIP_REASONS = ['invalid', 'unsupported_major', 'duplicate_id', 'too_large'] as const;
+const skippedBase = { file: z.string().min(1).max(1024), message: z.string().max(1000) };
+export const WorkflowSkippedSchema = z.discriminatedUnion('reason', [
+  z.strictObject({ ...skippedBase, reason: z.enum(WORKFLOW_SKIP_REASONS).exclude(['unsupported_major']) }),
+  z.strictObject({ ...skippedBase, reason: z.literal('unsupported_major'), major: z.number().int().min(0).max(9999) }),
+]);
+export type WorkflowSkipped = z.infer<typeof WorkflowSkippedSchema>;
+
 /** `source` vắng = dòng có hiệu lực; có `source` = xem đúng dòng của nguồn đó, kể cả dòng bị che (F05 R1, R5). */
 const WorkflowRefInputSchema = z.strictObject({ id: WorkflowIdSchema, projectId: IdSchema.optional(), source: WorkflowSourceSchema.optional() });
 
@@ -151,7 +166,11 @@ export const workflowQueries = {
   /** `includeShadowed` vắng / false: chỉ dòng có hiệu lực (hộp thoại F02); true: cả dòng bị che (màn Workflows, F05 R1). */
   'workflow.list': endpoint(
     z.strictObject({ projectId: IdSchema.optional(), includeShadowed: z.boolean().optional() }),
-    z.strictObject({ items: z.array(WorkflowSummarySchema).max(500) }),
+    z.strictObject({
+      items: z.array(WorkflowSummarySchema).max(500),
+      /** File workflow của project bị bỏ qua, để màn Workflows cảnh báo; `[]` = không có, vắng = engine chưa điền. */
+      skipped: z.array(WorkflowSkippedSchema).max(500).optional(),
+    }),
   ),
   'workflow.get': endpoint(WorkflowRefInputSchema, z.strictObject({ workflow: WorkflowSchema, source: WorkflowSourceSchema, hash: sha256 })),
   /** `base` vắng = mặc định `origin/<branch base>` (F10 R1); có `base` mà không có `projectId` → `invalid_input`. */
