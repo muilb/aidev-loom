@@ -1,5 +1,5 @@
 // T-06-33: validate workflow phần F06 (02 §3.8 quy tắc 5, 8, 9; F06 R2b, R5, R7) — lúc nạp, Xem trước.
-import { WorkflowSchema, type Workflow } from '@aidev/contracts';
+import { ENGINE_QUERIES, PREVIEW_NOTICE_LIMITS, WorkflowSchema, type Workflow } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
@@ -23,7 +23,7 @@ afterEach(() => {
   env = undefined;
 });
 
-function setup(data: unknown, preview?: PreviewPorts) {
+function setup(data: unknown, ports?: PreviewPorts) {
   const providers = createProviderRegistry();
   providers.register(claudeLike());
   providers.register(codexLike());
@@ -31,9 +31,11 @@ function setup(data: unknown, preview?: PreviewPorts) {
   const e = env;
   registerSettingsHandlers(e.router, { systemLocales: ['vi-VN'] });
   const warnings: string[] = [];
-  registerWorkflowCatalogHandlers(e.router, { source: { builtIns: () => [{ file: 'f.yaml', data }] }, onWarning: (f, m) => warnings.push(`${f}: ${m}`), ...(preview ? { preview } : {}) });
+  registerWorkflowCatalogHandlers(e.router, { source: { builtIns: () => [{ file: 'f.yaml', data }] }, onWarning: (f, m) => warnings.push(`${f}: ${m}`), ...(ports ? { preview: ports } : {}) });
   e.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 1)').run(PID, 'p', 'D:/p');
-  return { warnings, preview: (o: { projectId?: string } = {}) => e.call('workflow.preview', { id: 'flow', params: {}, ...o }) };
+  // Kết quả phải hợp schema của contracts (trần của `notices`).
+  const preview = async (o: { projectId?: string } = {}) => ENGINE_QUERIES['workflow.preview'].output.parse(await e.call('workflow.preview', { id: 'flow', params: {}, ...o }));
+  return { warnings, preview };
 }
 
 describe('lúc nạp (T-06-33)', () => {
@@ -95,6 +97,20 @@ describe('slash command theo plugin snapshot (AC-06-02, T-06-33)', () => {
     await t.preview({ projectId: PID });
     await t.preview({ projectId: PID });
     expect(t.warnings).toEqual(['f.yaml: 2 file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: .claude/commands/a.md, CLAUDE.md']);
+    expect((await t.preview({ projectId: PID })).notices).toEqual([{ code: 'plugin_files_sanitized', files: ['.claude/commands/a.md', 'CLAUDE.md'], total: 2 }]);
+  });
+
+  it('T-06-33: lưu ý file bị làm sạch theo trần của contracts: files cắt, total là số thật, đường dẫn dài bị cắt', async () => {
+    const L = PREVIEW_NOTICE_LIMITS;
+    const changes = Array.from({ length: L.files + 5 }, (_, i) => ({ file: `.claude/commands/${i === 0 ? 'x'.repeat(L.filePath + 50) : i}.md`, line: 1, kind: 'shell_disabled' }));
+    const t = setup(flow([step('a', { project_instructions: true })]), { plugin: () => Promise.resolve({ ...plugin, changes }) });
+    const [n] = (await t.preview({ projectId: PID })).notices ?? [];
+    expect(n).toMatchObject({ code: 'plugin_files_sanitized', total: L.files + 5 });
+    expect(n?.code === 'plugin_files_sanitized' && [n.files.length, n.files[0]?.length]).toEqual([L.files, L.filePath]);
+  });
+
+  it('T-06-33: không có gì đáng lưu ý → notices rỗng', async () => {
+    expect((await setup(flow([step('a')])).preview()).notices).toEqual([]);
   });
 
   it('workflowNeedsPlugin: skills, project_instructions, prompt `/…`', () => {
@@ -111,6 +127,7 @@ describe('agent của bước (T-06-33)', () => {
     await env?.call('settings.update', { security: { readScope: 'unrestricted' } } as never);
     expect((await t.preview()).agents.map((a) => a.selected?.provider)).toContain('codex');
     expect(t.warnings).toEqual(['f.yaml: bước a: Codex không áp được max_turns']);
+    expect((await t.preview()).notices).toEqual([{ code: 'max_turns_unsupported', stepId: 'a', provider: 'codex' }]);
   });
 
   it('AC-06-11: vai trò implementer mà chuỗi của bước chỉ có Codex → lỗi ở `agent`; có Claude trong chuỗi, hoặc vai trò khác → được', async () => {
@@ -122,5 +139,15 @@ describe('agent của bước (T-06-33)', () => {
       env?.close();
       await expect(setup(w).preview()).resolves.toBeDefined();
     }
+  });
+});
+
+describe('lưu ý nhãn decide ở Xem trước (T-06-33, F14 R17)', () => {
+  it('when so với nhãn bước decide không khai → notice kèm bước, bước decide, nhãn; nhãn đúng → không có', async () => {
+    const decide = { id: 'triage', uses: 'decide', with: { state: '{{session.request}}', question: { type: 'choice', instructions: 'Loại?', options: { bug: null, docs: null } }, on_uncertain: 'human' } };
+    const go = (label: string) => ({ id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: {} });
+    expect((await setup(flow([decide, go('docs')])).preview()).notices).toEqual([]);
+    env?.close();
+    expect((await setup(flow([decide, go('dosc')])).preview()).notices).toEqual([{ code: 'unknown_decide_label', stepId: 'go', decideStepId: 'triage', label: 'dosc' }]);
   });
 });

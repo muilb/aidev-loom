@@ -1,7 +1,9 @@
 // Validate phần F06 của workflow (02 §3.8 quy tắc 5, 9; F06 R2b, R7; T-06-33): `workspace` của bước ghi file, tập con strict của
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
-import { type AgentResolution, ApiFailure, apiError, checkStrictJsonSchema, isAgentStep, type Workflow } from '@aidev/contracts';
+import {
+  type AgentResolution, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, type Workflow,
+} from '@aidev/contracts';
 import type { ProviderRegistry } from '@aidev/kernel';
 
 /** Lệnh gọi được của repo ở commit cấu hình, và các chỗ bị làm sạch lúc tạo snapshot. */
@@ -56,27 +58,39 @@ export function assertWorkflowCommands(w: Pick<Workflow, 'steps'>, plugin: Pick<
   }));
 }
 
-/** Bước khai `max_turns` mà agent được chọn là provider không áp được (AC-06-34): cảnh báo, không chặn. */
-export function maxTurnsWarnings(w: Pick<Workflow, 'steps'>, agents: readonly { step: string; resolution: AgentResolution }[], registry: ProviderRegistry): string[] {
-  return w.steps.flatMap((s) => {
+/** Bước khai `max_turns` mà agent được chọn là provider không áp được (AC-06-34): lưu ý, không chặn. */
+export function maxTurnsNotices(w: Pick<Workflow, 'steps'>, agents: readonly { step: string; resolution: AgentResolution }[], registry: ProviderRegistry): PreviewNotice[] {
+  return w.steps.flatMap((s): PreviewNotice[] => {
     const id = isAgentStep(s) && s.with.max_turns !== undefined ? agents.find((a) => a.step === s.id)?.resolution.selected?.provider : undefined;
     const m = id === undefined ? undefined : registry.get(id)?.manifest;
-    return m?.capabilities.maxTurns === false ? [`bước ${s.id}: ${m.id === 'codex' ? 'Codex' : m.id} không áp được max_turns`] : [];
+    return m?.capabilities.maxTurns === false ? [{ code: 'max_turns_unsupported', stepId: s.id, provider: m.id }] : [];
   });
 }
 
-/** File của `.claude/` bị sửa hoặc bỏ lúc làm sạch, gộp theo file. */
-export function sanitizedWarning(plugin: Pick<WorkflowPlugin, 'changes'>): string | null {
-  const files = [...new Set(plugin.changes.map((c) => c.file))];
-  return files.length ? `${files.length} file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: ${files.slice(0, 10).join(', ')}${files.length > 10 ? ', …' : ''}` : null;
+/** File của `.claude/` bị sửa hoặc bỏ lúc làm sạch, gộp theo file; `files` cắt theo trần của contracts, `total` là số thật. */
+export function sanitizedNotice(plugin: Pick<WorkflowPlugin, 'changes'>): PreviewNotice | null {
+  const L = PREVIEW_NOTICE_LIMITS;
+  const all = [...new Set(plugin.changes.map((c) => c.file).filter((f) => f !== ''))];
+  return all.length ? { code: 'plugin_files_sanitized', files: all.slice(0, L.files).map((f) => f.slice(0, L.filePath)), total: all.length } : null;
 }
 
-/** Phần plugin của Xem trước: lệnh lạ → lỗi, file bị làm sạch → cảnh báo; null = không đọc được commit cấu hình, chưa kết luận. */
-export function checkPreviewPlugin(w: Pick<Workflow, 'steps'>, plugin: WorkflowPlugin | null, warn: (message: string) => void): void {
-  if (!plugin) return;
+/** `when` so với nhãn bước `decide` không khai (F14 R17); log đã ghi lúc nạp, đây là bản cho màn Xem trước. */
+export function labelNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
+  return decideLabelWarnings(w.steps).map((x) => ({ code: 'unknown_decide_label', stepId: x.stepId, decideStepId: x.decideStepId, label: x.label.slice(0, 200) }));
+}
+
+/** Một dòng log cho người viết workflow (engine không có i18n). */
+export function noticeText(n: PreviewNotice): string {
+  if (n.code === 'max_turns_unsupported') return `bước ${n.stepId}: ${n.provider === 'codex' ? 'Codex' : n.provider} không áp được max_turns`;
+  if (n.code === 'plugin_files_sanitized') return `${n.total} file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: ${n.files.slice(0, 10).join(', ')}${n.total > 10 ? ', …' : ''}`;
+  return `bước ${n.stepId}: when so với nhãn "${n.label}" không có trong bước decide ${n.decideStepId}`;
+}
+
+/** Phần plugin của Xem trước: lệnh lạ → lỗi, file bị làm sạch → lưu ý; null = không đọc được commit cấu hình, chưa kết luận. */
+export function checkPreviewPlugin(w: Pick<Workflow, 'steps'>, plugin: WorkflowPlugin | null): PreviewNotice | null {
+  if (!plugin) return null;
   assertWorkflowCommands(w, plugin);
-  const cleaned = sanitizedWarning(plugin);
-  if (cleaned) warn(cleaned);
+  return sanitizedNotice(plugin);
 }
 
 /** Xem trước chạy lại mỗi lần đổi ô nhập: mỗi cảnh báo của một project chỉ ghi một lần. */

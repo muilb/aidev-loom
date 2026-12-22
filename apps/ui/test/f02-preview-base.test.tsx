@@ -121,6 +121,33 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     await enabled();
   });
 
+  it('T-06-33: lưu ý kèm chi tiết của engine (max_turns, file bị làm sạch, nhãn decide) hiện từng dòng, đếm chung với cảnh báo base, vẫn bắt đầu được', async () => {
+    const files = Array.from({ length: 20 }, (_, i) => (i === 0 ? '.claude/commands/a\u202e.md' : `.claude/skills/s${i}/SKILL.md`));
+    await open({
+      warnings: ['aidev_uncommitted'],
+      notices: [
+        { code: 'max_turns_unsupported', stepId: 'code', provider: 'codex' },
+        { code: 'plugin_files_sanitized', files, total: 23 },
+        { code: 'unknown_decide_label', stepId: 'go', decideStepId: 'triage', label: 'dosc' },
+      ],
+    });
+    expect(screen.getByText(/4 cảnh báo/)).toBeTruthy();
+    const notes = screen.getAllByRole('note').map((n) => n.textContent);
+    expect(notes).toEqual([
+      expect.stringMatching(/^\.aidev\/ có thay đổi chưa commit/),
+      'Bước code: codex không áp được giới hạn số lượt (max_turns). Bước vẫn chạy, nhưng không bị giới hạn số lượt.',
+      expect.stringMatching(/^23 file trong \.claude\/ sẽ bị làm sạch hoặc bỏ khi chép cho session:\.claude\/commands\/a⟨U\+202E⟩\.md\.claude\/skills\/s1\/SKILL\.md.*và 3 file khác$/),
+      'Bước go: điều kiện when so với nhãn "dosc", nhưng bước decide triage không có nhãn này. Kiểm tra lại tên nhãn.',
+    ]);
+    await enabled();
+  });
+
+  it('T-06-33: engine cũ không có notices / notices rỗng → không thêm dòng nào', async () => {
+    await open({ notices: [] });
+    expect(screen.queryAllByRole('note')).toEqual([]);
+    expect(screen.queryByText(/cảnh báo/)).toBeNull();
+  });
+
   it('F02 R7: origin/main chưa có ở máy → báo sẽ fetch khi tạo; workflow không worktree → không có phần base', async () => {
     const env = await open({ base: () => null });
     expect(baseBox().getByText('origin/main chưa có ở máy; app sẽ fetch khi tạo session.')).toBeTruthy();
