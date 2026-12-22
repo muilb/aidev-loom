@@ -311,6 +311,18 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     expect(await diff(r)).toEqual([' M e/3.enc']);
   });
 
+  it('INV-07: filter lỗi vì index từng phần thiếu file nó cần, file trên đĩa trùng byte thô của blob → vẫn báo khác như cách một process', async () => {
+    const r = path.join(tmp('head diff filter thô '), 'repo');
+    await initRepo(git, r, { 'a/x.enc': 'p\n', 'khoá.txt': 'K1\n', ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${1000 + i}.txt`, `v${i}\n`])) });
+    await git.run(r, ['config', 'filter.enc.clean', 'k=$(git show :khoá.txt) || exit 1; sed "s/^/$k:/"']);
+    fs.writeFileSync(path.join(r, '.git', 'info', 'attributes'), '*.enc filter=enc\n');
+    // Điều kiện của ca này: `x.enc` và `khoá.txt` ở hai phần khác nhau.
+    const part = splitTree((await headTree(git, r)).out, 2)?.find((p) => p.some((l) => l.endsWith('x.enc')));
+    expect(part?.some((l) => l.endsWith('khoá.txt'))).toBe(false);
+    expect(await oracle(r)).toEqual([' M a/x.enc']);
+    expect(await diff(r)).toEqual([' M a/x.enc']);
+  });
+
   it('filter không chạy song song được (khoá độc quyền) → so lại một process, cây sạch vẫn sạch', async () => {
     const r = path.join(tmp('head diff filter khoá '), 'repo');
     // File `.enc` ở hai chỗ xa nhau để có thể rơi vào hai phần chạy cùng lúc.

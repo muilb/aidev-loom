@@ -95,6 +95,8 @@ async function partClean(git: GitClient, dir: string, records: readonly string[]
   if (indexEntries(index) !== records.length) return false;
   // `--really-refresh`: so cả mục mang cờ assume-unchanged (lớp chặn thứ hai cho `core.ignoreStat`).
   const refresh = await git.run(dir, [...PART_CONFIG, 'update-index', '--really-refresh'], { ...opts, okCodes: [0, 1] });
+  // Filter lỗi (vd đọc file nằm ở phần khác) mà không `required`: git in lỗi rồi băm byte thô, có thể ra "sạch" giả.
+  if (refresh.stderr !== '') return false;
   if (refresh.exitCode === 0) return true;
   const { ignore } = o;
   if (ignore === undefined) return false;
