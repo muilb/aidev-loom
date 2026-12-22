@@ -343,5 +343,6 @@ Tên ngôn ngữ luôn hiển thị bằng chính ngôn ngữ đó ở mọi gia
 1. Giao diện **VI** giữ tên màn bằng tiếng Anh như spec (Sessions, Workflows, Projects, Memory, Audit, Settings) hay
    dịch (Cài đặt, Bộ nhớ, Nhật ký kiểm tra…)? Bản hiện tại theo spec (F16 R2, F12 "Settings › Chung").
 2. "Cần bạn" trong JA: 要対応 (đã chọn — ngắn, vừa thanh icon) hay 対応待ち / あなたの対応が必要?
+   **Owner chốt 2026-12-22:** 要対応 (Owner duyệt toàn bộ chuỗi tiếng Nhật); menu khay dùng cùng chữ (T-16-21).
 3. `queued` vs `waiting` trong JA: キュー待ち / 待機中 có đủ phân biệt với người dùng không?
 4. Màn Audit trong JA: 監査 hay 監査ログ?
