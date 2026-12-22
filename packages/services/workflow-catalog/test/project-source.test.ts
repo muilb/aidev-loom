@@ -1,13 +1,13 @@
 // T-05-02 (F05 R1, R3; 02 §3.9, §3.9b): nguồn `project`, gộp built-in < project, file bị bỏ qua, cache theo commit cấu hình,
 // `workflow.list / get / preview` theo nguồn. Git thật ở engine-host (`project-workflows.test.ts`).
-import { ENGINE_QUERIES } from '@aidev/contracts';
+import { ENGINE_QUERIES, type WorkflowSkipped } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createLayeredCatalog, createWorkflowCatalog, type PreviewPorts, type ProjectWorkflowSource, registerWorkflowCatalogHandlers,
-  type SkippedWorkflow, type WorkflowCatalogDeps, type WorkflowFile,
+  type WorkflowCatalogDeps, type WorkflowFile,
 } from '../src/index.ts';
 
 const PID = '01JF0000000000000000000001';
@@ -22,7 +22,7 @@ const file = (name: string, data: unknown): WorkflowFile => ({ file: `${DIR}${na
 const BUILT_IN = [{ file: 'implement.yaml', data: wf('implement', 'Gốc') }, { file: 'review.yaml', data: wf('review', 'Review') }];
 
 /** Nguồn giả: `commits` theo sha, `head` = commit cấu hình hiện tại, `fail` = git lỗi; ghi lại mọi lần đọc. */
-function fakeSource(commits: Record<string, WorkflowFile[]>, skipped: SkippedWorkflow[] = []) {
+function fakeSource(commits: Record<string, WorkflowFile[]>, skipped: WorkflowSkipped[] = []) {
   const s = { head: SHA_A as string | null, fail: false, reads: [] as string[] };
   const source: ProjectWorkflowSource = {
     configSha: async () => s.head,
@@ -112,7 +112,7 @@ describe('gộp nguồn built-in < project (F05 R1, 02 §3.9)', () => {
 });
 
 describe('file bị bỏ qua (02 §3.9b, Owner 2026-12-22)', () => {
-  it('F05 R1: sai schema, major lạ, trùng id cùng nguồn, sai quy tắc, quá lớn → skipped { file, reason, message }; file tốt vẫn có', async () => {
+  it('F05 R1: sai schema, major lạ, trùng id cùng nguồn, sai quy tắc, quá lớn → skipped { file, reason, message, major chỉ khi major lạ }; file tốt vẫn có', async () => {
     const src = fakeSource({
       [SHA_A]: [
         file('a.yaml', wf('fix', 'Sửa')),
@@ -132,14 +132,33 @@ describe('file bị bỏ qua (02 §3.9b, Owner 2026-12-22)', () => {
       ['lon.yaml', 'too_large'], ['b.yaml', 'duplicate_id'], ['c.yaml', 'invalid'], ['d.yaml', 'unsupported_major'],
       ['e.yaml', 'invalid'], ['f.yaml', 'invalid'], ['g.yaml', 'invalid'], ['h.yaml', 'invalid'],
     ]);
-    // Đúng ba trường của `skipped` trong contract (T-05-08, schema strict).
-    for (const s of skipped) expect(Object.keys(s)).toEqual(['file', 'reason', 'message']);
+    // Đúng trường của contract (T-05-08, schema strict): `major` có và chỉ có ở `unsupported_major`.
+    expect(skipped.flatMap((s) => ('major' in s ? [[s.reason, s.major]] : []))).toEqual([['unsupported_major', 2]]);
+    expect(ENGINE_QUERIES['workflow.list'].output.safeParse({ items: [], skipped }).error).toBeUndefined();
     const message = (name: string) => skipped.find((s) => s.file === `${DIR}${name}`)?.message;
     expect(message('b.yaml')).toBe('trùng id fix');
     expect(message('d.yaml')).toBe('Cần aidev hỗ trợ workflow@2');
     expect(message('e.yaml')).toBe('workspace: write_needs_worktree');
     expect(message('f.yaml')).toContain('role_needs_implementer');
     expect(log).toEqual(skipped.map((s) => `${s.file} ${s.message}`));
+  });
+
+  it('F05 R1, 02 §3.9b: workflow.list trả skipped khi includeShadowed (kể cả []); lời gọi của hộp thoại Session mới không có trường này', async () => {
+    const bad = [file('hong.yaml', null), file('moi.yaml', wf('moi', 'Mới', { schema: 'aidev/workflow@9999' }))];
+    const src = fakeSource({ [SHA_A]: bad, [SHA_B]: [file('ok.yaml', wf('ok', 'Tốt'))] });
+    const { e } = setup({ project: src.source });
+    const all = { projectId: PID, includeShadowed: true } as const;
+    expect((await e.call('workflow.list', all)).skipped).toEqual([
+      { file: `${DIR}hong.yaml`, reason: 'invalid', message: expect.any(String) },
+      { file: `${DIR}moi.yaml`, reason: 'unsupported_major', major: 9999, message: 'Cần aidev hỗ trợ workflow@9999' },
+    ]);
+    expect(await e.call('workflow.list', { projectId: PID })).not.toHaveProperty('skipped');
+    expect((await e.call('workflow.list', { includeShadowed: true })).skipped).toEqual([]);
+    src.head = SHA_B;
+    expect((await e.call('workflow.list', all)).skipped).toEqual([]);
+    // Bật `projectInSessions`: hộp thoại đọc nguồn project nhưng vẫn không nhận danh sách này.
+    src.head = SHA_A;
+    expect(await setup({ project: src.source, projectInSessions: true }).e.call('workflow.list', { projectId: PID })).not.toHaveProperty('skipped');
   });
 
   it('F05 R1: bản project hỏng cùng id không che built-in; xem đúng dòng project → workflow_invalid kèm fieldErrors', async () => {
@@ -167,6 +186,8 @@ describe('file bị bỏ qua (02 §3.9b, Owner 2026-12-22)', () => {
     expect(skipped[0]).toMatchObject({ reason: 'invalid', file: expect.stringMatching(/^.{1024}$/), message: expect.stringMatching(/^.{300}$/) });
     expect(skipped[1]).toEqual({ file: `${DIR}loop.yaml`, reason: 'invalid', message: 'cấu trúc lồng quá sâu hoặc lặp vòng' });
     expect(skipped.map((s) => s.file + s.message).join('')).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    // Repo cố tình đặt tên dài, nhiều file: output vẫn qua schema, danh sách workflow không bị hỏng theo.
+    expect(ENGINE_QUERIES['workflow.list'].output.safeParse({ items: [], skipped }).error).toBeUndefined();
   });
 });
 

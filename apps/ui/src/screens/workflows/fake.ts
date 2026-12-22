@@ -3,8 +3,9 @@
 // dòng có hiệu lực (hộp thoại Session mới, F02). `workflow.preview` (R5; T-05-05) trả bước của đúng dòng `source`, vắng thì
 // của dòng có hiệu lực; bước tự chèn viết sẵn trong dữ liệu (hàm chèn thật ở kernel, UI không import). Project trong
 // `failing` → lỗi đọc, như engine không đọc được commit cấu hình.
-import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type WorkflowSummary } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
+import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { SOURCE_ORDER, workflowKey } from './model.ts';
 
 export interface FakeWorkflowsOptions {
@@ -13,6 +14,8 @@ export interface FakeWorkflowsOptions {
   /** Workflow `.aidev/workflows/` theo project; vắng = project không có workflow riêng. */
   project?: (projectId: string) => WorkflowSummary[];
   failing?: ReadonlySet<string>;
+  /** File bị bỏ qua theo project (02 §3.9b); như engine: chỉ trả khi `includeShadowed`, không có thì `[]`. */
+  skipped?: (projectId: string) => WorkflowSkipped[];
   /** Bước của Xem trước theo `workflowKey` (`<nguồn>:<id>`), thêm vào / đè `FAKE_STEPS`. */
   steps?: Partial<Record<string, FakeStep[]>>;
 }
@@ -71,7 +74,8 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
     handlers: {
       'workflow.list': (input: ApiParsedInput<'workflow.list'>): ApiOutput<'workflow.list'> => {
         const items = rowsOf(input.projectId);
-        return { items: input.includeShadowed ? items : items.filter((w) => w.effective) };
+        if (!input.includeShadowed) return { items: items.filter((w) => w.effective) };
+        return { items, skipped: input.projectId === undefined ? [] : (opts.skipped?.(input.projectId) ?? []) };
       },
       'workflow.preview': (input: ApiParsedInput<'workflow.preview'>): ApiOutput<'workflow.preview'> => {
         const row = rowsOf(input.projectId).find((w) => w.id === input.id && (input.source === undefined ? w.effective : w.source === input.source));
@@ -83,5 +87,14 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
   };
 }
 
-/** Dữ liệu cho `vite dev`: mọi project có `fix-ticket` và bản nhóm của `implement`. */
-export const devFakeWorkflows = () => createFakeWorkflows({ project: () => [FAKE_FIX_TICKET_WORKFLOW, FAKE_TEAM_IMPLEMENT] });
+/** Đủ bốn lý do bỏ qua; `message` như engine viết. */
+export const FAKE_SKIPPED: WorkflowSkipped[] = [
+  { file: '.aidev/workflows/ban-sao.yaml', reason: 'duplicate_id', message: 'trùng id fix-ticket' },
+  { file: '.aidev/workflows/kiem-tra-truoc-khi-phat-hanh-ban-chinh-thuc-cho-khach-hang.yaml', reason: 'invalid', message: 'steps.0.with.prompt: Invalid input: expected string, received undefined' },
+  { file: '.aidev/workflows/release-v2.yaml', reason: 'unsupported_major', major: 2, message: 'Cần aidev hỗ trợ workflow@2' },
+  { file: '.aidev/workflows/tat-ca.yaml', reason: 'too_large', message: 'File lớn hơn 64 KB' },
+];
+
+/** Dữ liệu cho `vite dev`: mọi project có `fix-ticket` và bản nhóm của `implement`; `web-shop` có thêm file bị bỏ qua. */
+export const devFakeWorkflows = () =>
+  createFakeWorkflows({ project: () => [FAKE_FIX_TICKET_WORKFLOW, FAKE_TEAM_IMPLEMENT], skipped: (id) => (id === FAKE_PROJECT_IDS.webShop ? FAKE_SKIPPED : []) });

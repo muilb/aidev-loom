@@ -1,32 +1,22 @@
 // Nguồn workflow `project` (F05 R1, R3; 02 §3.9, §3.9b; T-05-02): engine-host đọc `.aidev/workflows/` ở commit cấu hình qua
 // `ProjectWorkflowSource`; ở đây kiểm, gộp với built-in, giữ danh sách file bị bỏ qua, cache theo (projectId, configSha).
-import { ApiFailure, apiError, type WorkflowSource } from '@aidev/contracts';
+import { ApiFailure, apiError, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
 import {
-  type BuiltInCatalogDeps, type CatalogEntry, invalidWorkflow, loadCatalog, notFound, type RejectedWorkflow, type SkipReason, type WorkflowCatalog, type WorkflowFile,
+  type BuiltInCatalogDeps, type CatalogEntry, invalidWorkflow, loadCatalog, notFound, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile,
 } from './catalog.ts';
-
-/**
- * File `.aidev/workflows/` bị bỏ qua, đúng dạng `skipped` của `workflow.list` (T-05-08). `file`, `message` có chữ của repo (đã
- * bỏ ký tự điều khiển, cắt ngắn): chỉ là dữ liệu.
- */
-export interface SkippedWorkflow {
-  file: string;
-  reason: SkipReason;
-  message: string;
-}
 
 /** Cổng do engine-host cài (git + parse YAML). Lỗi đọc git thì ném. */
 export interface ProjectWorkflowSource {
   /** Commit cấu hình của branch base mặc định ở lần fetch gần nhất (02 §3.9, không fetch); null = project hoặc commit không còn. */
   configSha(projectId: string): Promise<string | null>;
   /** File dưới `.aidev/workflows/` ở đúng commit `sha`, không đọc working tree; `skipped` = file quá lớn, YAML lỗi. */
-  read(projectId: string, sha: string): Promise<{ files: readonly WorkflowFile[]; skipped: readonly SkippedWorkflow[] } | null>;
+  read(projectId: string, sha: string): Promise<{ files: readonly WorkflowFile[]; skipped: readonly WorkflowSkipped[] } | null>;
 }
 
 /** Danh mục nhìn từ một project: mọi dòng (cả dòng bị che) theo thứ tự nạp, và file bị bỏ qua của project. */
 export interface CatalogView {
   entries: CatalogEntry[];
-  skipped: readonly SkippedWorkflow[];
+  skipped: readonly WorkflowSkipped[];
 }
 
 export interface LayeredCatalog {
@@ -45,7 +35,8 @@ export function mergeLayers(layers: readonly (readonly CatalogEntry[])[]): Catal
   return all.map((e) => ({ ...e, overridden: (count.get(e.workflow.id) ?? 0) > 1, effective: last.get(e.workflow.id) === e }));
 }
 
-export const SKIPPED_LIMITS = { items: 500, file: 1024, message: 300 } as const;
+/** Trần của `skipped`, không vượt schema của `workflow.list`: tên file do repo đặt, dài quá thì cắt chứ không làm hỏng output. */
+const SKIPPED_LIMITS = { items: 500, file: 1024, message: 300 } as const;
 /** Mỗi project thường có một commit cấu hình; thừa vài mục cho Xem trước ở base khác. */
 const CACHE_MAX = 16;
 
@@ -54,7 +45,7 @@ const clean = (s: string, max: number) => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/
 interface Loaded {
   entries: CatalogEntry[];
   rejected: ReadonlyMap<string, RejectedWorkflow>;
-  skipped: SkippedWorkflow[];
+  skipped: WorkflowSkipped[];
 }
 
 const noConfigCommit = () =>
@@ -64,16 +55,16 @@ async function load(source: ProjectWorkflowSource, projectId: string, sha: strin
   const raw = await source.read(projectId, sha);
   if (!raw) throw noConfigCommit();
   const rejected = new Map<string, RejectedWorkflow>();
-  const skipped: SkippedWorkflow[] = [];
-  const skip = (file: string, reason: SkipReason, message: string) => {
-    const s = { file: clean(file, SKIPPED_LIMITS.file), reason, message: clean(message, SKIPPED_LIMITS.message) };
+  const skipped: WorkflowSkipped[] = [];
+  const skip = (file: string, cause: SkipCause, message: string) => {
+    const s = { ...cause, file: clean(file, SKIPPED_LIMITS.file), message: clean(message, SKIPPED_LIMITS.message) };
     if (skipped.length < SKIPPED_LIMITS.items) skipped.push(s);
     deps.onInvalid?.(s.file, s.message);
   };
-  for (const s of raw.skipped) skip(s.file, s.reason, s.message);
-  const entries = loadCatalog(raw.files, (file, message, { code, rejected: bad }) => {
+  for (const { file, message, ...cause } of raw.skipped) skip(file, cause, message);
+  const entries = loadCatalog(raw.files, (file, message, { cause, rejected: bad }) => {
     if (bad) rejected.set(bad.id, bad);
-    skip(file, code, message);
+    skip(file, cause, message);
   }, deps.onWarning, 'project');
   return { entries: [...entries.values()].map((e) => ({ ...e, configSha: sha })), rejected, skipped };
 }

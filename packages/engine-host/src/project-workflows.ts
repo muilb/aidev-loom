@@ -1,15 +1,15 @@
 // Nguồn workflow của project (F05 R3, 02 §3.9; T-05-02): `.aidev/workflows/*.yaml` ở commit cấu hình (adapter-git
 // `readConfigTree`, không đọc working tree, không fetch) + parse YAML, đưa object cho `service-workflow-catalog`.
 import { AIDEV_DIR, commitOf, MAX_CONFIG_BYTES, readConfigTree } from '@aidev/adapter-git';
-import type { Db } from '@aidev/contracts';
+import type { Db, WorkflowSkipped } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
-import type { ProjectWorkflowSource, SkippedWorkflow, WorkflowFile } from '@aidev/service-workflow-catalog';
+import type { ProjectWorkflowSource, WorkflowFile } from '@aidev/service-workflow-catalog';
 import { parse, YAMLParseError } from 'yaml';
 import type { EngineGit } from './runtime.ts';
 
 /** Lý do chỉ có số dòng: message của `yaml` trích nội dung file. `logLevel: 'error'`: cảnh báo YAML không in ra tiến trình. */
-function parseWorkflow(file: string, text: string): WorkflowFile | SkippedWorkflow {
+function parseWorkflow(file: string, text: string): WorkflowFile | WorkflowSkipped {
   try {
     return { file, data: parse(text, { logLevel: 'error' }) as unknown };
   } catch (err) {
