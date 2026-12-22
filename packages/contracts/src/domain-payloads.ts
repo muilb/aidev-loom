@@ -10,13 +10,13 @@ import { z } from 'zod';
 import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
-import { CommitShaSchema, TrustDiffSchema } from './api/trust.ts';
+import { CommitShaSchema, TrustDiffSchema, WorkflowTrustPathSchema } from './api/trust.ts';
 import { AuditKeyIdSchema } from './audit.ts';
 import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
-import { StepIdSchema } from './workflow.ts';
+import { StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema } from './workflow.ts';
 import { BaseConflictPayloadSchema } from './workspace.ts';
 
 const count = z.number().int().nonnegative();
@@ -46,7 +46,21 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500) }),
   memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64) }),
   trust_required: TrustDiffSchema,
-  trust_granted: z.strictObject({ projectId: IdSchema, commandsHash: hex64, configSha: CommitShaSchema.nullable() }),
+  /**
+   * `project.trust` ghi `commandsHash`; `workflow.trust` ghi `workflow` (T-05-09). Mỗi event đúng một phần, để tin cậy một
+   * workflow không bị đọc thành đã tin cậy lệnh. Danh sách prompt có thể quá 8 KB (R2) nên chỉ ghi số file và `filesHash`
+   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`.
+   */
+  trust_granted: z.union([
+    z.strictObject({ projectId: IdSchema, commandsHash: hex64, configSha: CommitShaSchema.nullable() }),
+    z.strictObject({
+      projectId: IdSchema,
+      configSha: CommitShaSchema,
+      workflow: z.strictObject({
+        id: WorkflowIdSchema, file: WorkflowTrustPathSchema, hash: hex64, prompts: count.max(WORKFLOW_LIMITS.maxSteps), filesHash: hex64,
+      }),
+    }),
+  ]),
   chat_context_reset: z.strictObject({
     stepRunId: IdSchema, reason: z.enum(['sdk_session_lost', 'provider_changed', 'no_sdk_session']),
   }),
