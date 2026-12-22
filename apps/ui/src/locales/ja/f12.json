@@ -720,6 +720,170 @@
       "input": "入力トークン",
       "hint": "このマシンの時刻で集計します。失敗した呼び出しも含みます。"
     },
+    "test": {
+      "title": "質問をテスト",
+      "hint": "ワークフローの decide ステップと同じ形で質問を作り、実際に Jev に送信して、Jev の回答と aidev の判断を確認します。呼び出し回数とトークンを消費します。セッションの上限には含まれず、判断の一覧にも記録されません。",
+      "template": {
+        "label": "テンプレート",
+        "custom": "自分で作成",
+        "hint": "組み込みの判断ポイントを選ぶと、そのポイントで aidev が送る質問、例の state、現在のしきい値を入力します。"
+      },
+      "kind": {
+        "label": "質問の種類",
+        "noul": "はい / いいえ",
+        "choice": "選択肢",
+        "score": "段階評価"
+      },
+      "instructions": {
+        "label": "質問"
+      },
+      "criteria": {
+        "label": "基準（任意）",
+        "hint": "「はい」と「いいえ」になる条件を書きます。両方入力するか、両方空欄にしてください。",
+        "yes": "「はい」の条件",
+        "no": "「いいえ」の条件"
+      },
+      "options": {
+        "label": "選択肢",
+        "hint": "ラベルは半角英小文字、数字、- と _ のみで 40 文字まで。説明は Jev が選択肢を理解するためのもので、空欄でも構いません。",
+        "name": "ラベル {{n}}",
+        "description": "説明 {{n}}",
+        "remove": "選択肢 {{n}} を削除",
+        "add": "選択肢を追加",
+        "other": "どの選択肢も合わないとき Jev が「other」を選べるようにする"
+      },
+      "levels": {
+        "label": "段階",
+        "hint": "段階 0 から順に各段階を説明します。Jev は段階と信頼度を返します。",
+        "name": "段階 {{n}}",
+        "add": "段階を追加",
+        "remove": "最後の段階を削除"
+      },
+      "state": {
+        "label": "一緒に送る state",
+        "hint": "Jev が回答のために読むデータです（例：タスクの説明と差分）。aidev は送信前にシークレットを伏せ、文字数の上限で切り詰めます。外部に送りたくないデータは貼り付けないでください。"
+      },
+      "threshold": {
+        "label": "しきい値",
+        "hint": "{{min}}〜{{max}}。空欄の場合は既定のしきい値 0.8 を使います。"
+      },
+      "minConfidence": {
+        "label": "最低信頼度",
+        "hint": "0〜1。空欄の場合は既定の 0.5 を使います。"
+      },
+      "model": {
+        "label": "モデル",
+        "pinned": "保存済みの固定モデル",
+        "latest": "jev-latest（最新版。ここでのみ使用可）"
+      },
+      "send": "Jev に送信",
+      "disabled": {
+        "unsaved": "質問は保存済みの設定で送信します。先に変更を保存するか元に戻してください。",
+        "noKey": "質問を送信するにはキーが必要です。"
+      },
+      "confirm": {
+        "title": "この質問を Jev に送信しますか？",
+        "cost": "質問と state は保存済みのプロファイルに従って Jev のサーバーに送信されます。呼び出しを 1 回以上（サーバーが混雑しているときは自動で再試行します）と、state の長さに応じたトークンを消費します。"
+      },
+      "error": {
+        "instructions": "質問を 2000 文字以内で入力してください。",
+        "criteria": "基準は両方入力するか、両方空欄にしてください（各 2000 文字まで）。",
+        "optionsCount": "選択肢は 2〜{{maxOptions}} 個必要です。",
+        "optionLabel": "形式が正しくないラベルがあります。半角英小文字、数字、- と _ のみで 1〜40 文字にしてください。",
+        "optionOther": "ラベル「other」は aidev が追加するため、選択肢には使えません。",
+        "optionDuplicate": "同じラベルの選択肢があります。",
+        "levelsCount": "段階は 2〜{{maxLevels}} 個必要です。",
+        "levelEmpty": "すべての段階に説明を入力してください（各 2000 文字まで）。",
+        "state": "state を 100,000 文字以内で入力してください。",
+        "threshold": "しきい値は {{min}}〜{{max}} の数値で入力してください。",
+        "minConfidence": "最低信頼度は 0〜1 の数値で入力してください。"
+      },
+      "result": {
+        "accept": "自動判断：{{label}}",
+        "uncertain": "判断できません。ワークフローは on_uncertain に従います。",
+        "ruleNoul": "しきい値 {{value}}：「yes」の確率が {{value}} 以上なら「はい」、{{lower}} 以下なら「いいえ」。",
+        "ruleChoice": "しきい値 {{value}}：確率が {{value}} 以上の選択肢を選びます（「other」を除く）。",
+        "ruleScore": "最低信頼度 {{value}}。",
+        "probabilities": "選択肢ごとの確率",
+        "option": "選択肢",
+        "probability": "確率",
+        "score": "段階：{{score}}。",
+        "confidence": "信頼度：{{value}}。",
+        "model": "回答したモデル",
+        "latency": "応答時間",
+        "ms": "{{ms}} ms",
+        "tokens": "トークン",
+        "tokenCounts": "入力 {{input}}、出力 {{output}}",
+        "truncated": "state が上限を超えたため、送信前に切り詰めました。"
+      }
+    },
+    "points": {
+      "title": "組み込みの判断ポイント",
+      "hint": "aidev が自動で Jev に質問する箇所です。しきい値とモードはアプリに固定されており、評価レポートを付けた ADR でのみ変更します。割合は直近 {{days}} 日間、全プロジェクトの集計です。",
+      "col": {
+        "point": "ポイント",
+        "threshold": "しきい値",
+        "mode": "モード",
+        "auto": "自動判断（{{days}} 日）",
+        "escalated": "人に回した（{{days}} 日）",
+        "recent": "判断"
+      },
+      "name": {
+        "approval": {
+          "scope_drift": "タスクの範囲外の変更"
+        },
+        "review": {
+          "finding_resolved": "指摘が解決したか",
+          "same_finding": "2 つの指摘が同じか"
+        },
+        "workflow": {
+          "route": "依頼に合うワークフローの選択"
+        },
+        "memory": {
+          "relevant": "メモリがタスクに関係するか",
+          "worth_keeping": "メモリに残す価値があるか",
+          "same": "既存のメモリと同じか",
+          "conflicts": "既存のメモリと矛盾するか",
+          "still_valid": "メモリがまだ正しいか"
+        }
+      },
+      "noThreshold": "未設定",
+      "mode": {
+        "active": "有効",
+        "shadow": "記録のみ"
+      },
+      "none": "なし",
+      "rate": "{{pct}}%（{{n}} 回）",
+      "recent": {
+        "open": "最近の判断",
+        "openFor": "最近の判断を表示：{{name}}",
+        "title": "最近の判断：{{name}}",
+        "hint": "全プロジェクトの最新の判断を最大 {{n}} 件表示します。",
+        "empty": "このポイントの判断はまだありません。",
+        "more": "最新の {{n}} 件のみ表示しています。",
+        "loadError": "判断の一覧を読み込めませんでした（コード {{code}}）。",
+        "close": "閉じる",
+        "time": "日時",
+        "label": "結果",
+        "probability": "確率",
+        "by": "判断元",
+        "model": "モデル",
+        "source": {
+          "jev": "Jev",
+          "human": "人が選択",
+          "default": "既定値",
+          "memo": "前回の判断を再利用"
+        },
+        "cause": {
+          "uncertain": "判断できない",
+          "error": "エラー",
+          "timeout": "時間切れ",
+          "disabled": "Jev オフ",
+          "budget": "回数の上限",
+          "shadow": "記録のみ"
+        }
+      }
+    },
     "config": {
       "title": "設定"
     },

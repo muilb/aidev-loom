@@ -720,6 +720,170 @@
       "input": "Token vào",
       "hint": "Tính theo giờ của máy này. Gồm cả lần gọi lỗi."
     },
+    "test": {
+      "title": "Thử câu hỏi",
+      "hint": "Soạn một câu hỏi như step decide của workflow rồi gửi thật tới Jev để xem Jev trả lời và aidev quyết định thế nào. Tốn lượt gọi và token; không tính vào trần của session, không ghi vào danh sách quyết định.",
+      "template": {
+        "label": "Mẫu sẵn",
+        "custom": "Tự soạn",
+        "hint": "Chọn một điểm built-in để điền đúng câu hỏi aidev gửi ở điểm đó, một state ví dụ và ngưỡng đang áp."
+      },
+      "kind": {
+        "label": "Loại câu hỏi",
+        "noul": "Có / không",
+        "choice": "Chọn phương án",
+        "score": "Chấm mức"
+      },
+      "instructions": {
+        "label": "Câu hỏi"
+      },
+      "criteria": {
+        "label": "Tiêu chí (tuỳ chọn)",
+        "hint": "Mô tả khi nào là có và khi nào là không. Điền cả hai hoặc bỏ trống cả hai.",
+        "yes": "Có khi",
+        "no": "Không khi"
+      },
+      "options": {
+        "label": "Phương án",
+        "hint": "Nhãn chỉ gồm chữ thường không dấu, số, - và _, tối đa 40 ký tự. Mô tả giúp Jev hiểu phương án, có thể bỏ trống.",
+        "name": "Nhãn {{n}}",
+        "description": "Mô tả {{n}}",
+        "remove": "Bỏ phương án {{n}}",
+        "add": "Thêm phương án",
+        "other": "Cho Jev chọn \"other\" khi không phương án nào hợp"
+      },
+      "levels": {
+        "label": "Các mức",
+        "hint": "Mô tả từng mức, từ mức 0. Jev trả về mức và độ tin cậy.",
+        "name": "Mức {{n}}",
+        "add": "Thêm mức",
+        "remove": "Bỏ mức cuối"
+      },
+      "state": {
+        "label": "State gửi kèm",
+        "hint": "Dữ liệu Jev đọc để trả lời, ví dụ mô tả task và diff. aidev che secret và cắt theo giới hạn ký tự trước khi gửi. Không dán dữ liệu không muốn gửi ra ngoài."
+      },
+      "threshold": {
+        "label": "Ngưỡng",
+        "hint": "Từ {{min}} đến {{max}}. Bỏ trống thì dùng ngưỡng mặc định 0,8."
+      },
+      "minConfidence": {
+        "label": "Độ tin cậy tối thiểu",
+        "hint": "Từ 0 đến 1. Bỏ trống thì dùng mặc định 0,5."
+      },
+      "model": {
+        "label": "Model",
+        "pinned": "Model ghim đang lưu",
+        "latest": "jev-latest (bản mới nhất, chỉ dùng được ở đây)"
+      },
+      "send": "Gửi tới Jev",
+      "disabled": {
+        "unsaved": "Lưu hoặc hoàn lại thay đổi trước khi gửi: câu hỏi được gửi bằng cài đặt đang lưu.",
+        "noKey": "Cần có khoá trước khi gửi câu hỏi."
+      },
+      "confirm": {
+        "title": "Gửi câu hỏi này tới Jev?",
+        "cost": "Câu hỏi và state được gửi tới máy chủ Jev theo profile đang lưu. Tốn ít nhất một lượt gọi (có thể tự thử lại khi máy chủ bận) và token theo độ dài state."
+      },
+      "error": {
+        "instructions": "Nhập câu hỏi, tối đa 2000 ký tự.",
+        "criteria": "Điền cả hai tiêu chí hoặc bỏ trống cả hai (mỗi tiêu chí tối đa 2000 ký tự).",
+        "optionsCount": "Cần từ 2 đến {{maxOptions}} phương án.",
+        "optionLabel": "Có nhãn sai mẫu: chỉ chữ thường không dấu, số, - và _, từ 1 đến 40 ký tự.",
+        "optionOther": "Nhãn \"other\" do aidev thêm, không đặt cho phương án.",
+        "optionDuplicate": "Hai phương án trùng nhãn.",
+        "levelsCount": "Cần từ 2 đến {{maxLevels}} mức.",
+        "levelEmpty": "Mô tả mọi mức, mỗi mức tối đa 2000 ký tự.",
+        "state": "Nhập state, tối đa 100 000 ký tự.",
+        "threshold": "Ngưỡng là số từ {{min}} đến {{max}}.",
+        "minConfidence": "Độ tin cậy tối thiểu là số từ 0 đến 1."
+      },
+      "result": {
+        "accept": "Tự quyết: {{label}}",
+        "uncertain": "Không chắc: workflow sẽ đi theo on_uncertain.",
+        "ruleNoul": "Ngưỡng {{value}}: có khi xác suất \"yes\" từ {{value}} trở lên, không khi từ {{lower}} trở xuống.",
+        "ruleChoice": "Ngưỡng {{value}}: chọn phương án có xác suất từ {{value}} trở lên (trừ \"other\").",
+        "ruleScore": "Độ tin cậy tối thiểu {{value}}.",
+        "probabilities": "Xác suất từng phương án",
+        "option": "Phương án",
+        "probability": "Xác suất",
+        "score": "Mức: {{score}}.",
+        "confidence": "Độ tin cậy: {{value}}.",
+        "model": "Model trả lời",
+        "latency": "Độ trễ",
+        "ms": "{{ms}} ms",
+        "tokens": "Token",
+        "tokenCounts": "{{input}} vào, {{output}} ra",
+        "truncated": "State dài hơn giới hạn nên đã bị cắt trước khi gửi."
+      }
+    },
+    "points": {
+      "title": "Điểm quyết định built-in",
+      "hint": "Những chỗ aidev tự hỏi Jev. Ngưỡng và chế độ cố định trong app, chỉ đổi qua ADR kèm báo cáo đo. Tỉ lệ tính trên {{days}} ngày gần nhất, mọi project.",
+      "col": {
+        "point": "Điểm",
+        "threshold": "Ngưỡng",
+        "mode": "Chế độ",
+        "auto": "Tự quyết ({{days}} ngày)",
+        "escalated": "Lên người ({{days}} ngày)",
+        "recent": "Quyết định"
+      },
+      "name": {
+        "approval": {
+          "scope_drift": "Thay đổi vượt phạm vi task"
+        },
+        "review": {
+          "finding_resolved": "Finding đã được sửa chưa",
+          "same_finding": "Hai finding có trùng nhau không"
+        },
+        "workflow": {
+          "route": "Chọn workflow cho yêu cầu"
+        },
+        "memory": {
+          "relevant": "Memory có liên quan đến task không",
+          "worth_keeping": "Có đáng lưu vào memory không",
+          "same": "Có trùng memory đã có không",
+          "conflicts": "Có mâu thuẫn với memory đã có không",
+          "still_valid": "Memory còn đúng không"
+        }
+      },
+      "noThreshold": "Chưa đặt",
+      "mode": {
+        "active": "Đang dùng",
+        "shadow": "Chỉ ghi lại"
+      },
+      "none": "Chưa có",
+      "rate": "{{pct}}% ({{n}} lần)",
+      "recent": {
+        "open": "Xem gần đây",
+        "openFor": "Xem quyết định gần đây: {{name}}",
+        "title": "Quyết định gần đây: {{name}}",
+        "hint": "Tối đa {{n}} quyết định mới nhất, mọi project.",
+        "empty": "Chưa có quyết định nào ở điểm này.",
+        "more": "Chỉ hiện {{n}} quyết định mới nhất.",
+        "loadError": "Không đọc được danh sách quyết định (mã {{code}}).",
+        "close": "Đóng",
+        "time": "Thời điểm",
+        "label": "Kết quả",
+        "probability": "Xác suất",
+        "by": "Nguồn",
+        "model": "Model",
+        "source": {
+          "jev": "Jev",
+          "human": "Người chọn",
+          "default": "Mặc định",
+          "memo": "Nhớ từ lần trước"
+        },
+        "cause": {
+          "uncertain": "không chắc",
+          "error": "lỗi",
+          "timeout": "hết giờ",
+          "disabled": "Jev tắt",
+          "budget": "hết lượt",
+          "shadow": "chỉ ghi lại"
+        }
+      }
+    },
     "config": {
       "title": "Cài đặt"
     },
