@@ -6,7 +6,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { installDomStubs, renderShellApp } from '../../../test/shell/helpers.tsx';
 import { App } from '../../app/App.tsx';
-import { createFakeEngine } from '../../dev/fake-engine.ts';
+import { createDevEngine, createFakeEngine } from '../../dev/fake-engine.ts';
 import { createQueryClient } from '../../engine/query-client.ts';
 import { createI18n } from '../../i18n/i18n.ts';
 import { registerFakeSessions } from './fake/engine.ts';
@@ -115,5 +115,24 @@ describe('Màn Sessions trong cửa sổ phụ (F16 R12, T-16-11 phần UI)', ()
     } finally {
       delete g.aidev;
     }
+  });
+});
+
+describe('Chạy lại ở menu cây (F01 R8, T-01-14)', () => {
+  it('AC-01-07, Q6: Shift+F10 → Chạy lại → hộp thoại Session mới điền sẵn yêu cầu của session, không tạo session', async () => {
+    const old = fakeSession({ n: 4, title: 'Sửa giỏ hàng', state: 'cancelled', request: 'Sửa lỗi giỏ hàng', workflow: { ...fakeSession().workflow, id: 'implement' } });
+    const engine = createDevEngine();
+    registerFakeSessions(engine, { chats: 0, loose: [fakeNode(4, { id: old.id, title: old.title, state: old.state, workflowId: 'implement' })], projects: [] });
+    engine.handle('session.get', () => old);
+    const user = userEvent.setup();
+    await renderShellApp('vi', { engine });
+    (await screen.findByRole('treeitem', { name: /Sửa giỏ hàng/ }, { timeout: 5000 })).focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    await screen.findByRole('menu');
+    for (let i = 0; i < 10 && document.activeElement?.textContent !== 'Chạy lại'; i++) await user.keyboard('{ArrowDown}');
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    expect(await within(dialog).findByDisplayValue('Sửa lỗi giỏ hàng')).toBeTruthy();
+    expect(engine.calls.map((c) => c.name)).not.toContain('session.create');
   });
 });

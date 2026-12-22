@@ -4,6 +4,7 @@ import { TreeFilterSchema, type Id, type ProjectHealth, type SessionNode, type T
 import { ToggleGroup } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { tKey } from '../../../i18n/keys.ts';
 import '../common/controls.css';
 import { SessionTreeView } from './SessionTreeView.tsx';
@@ -56,6 +57,8 @@ export function SessionSidebar(props: SessionSidebarProps) {
   }, [reloadKey, reload]);
   const { collapsed, toggle } = useCollapsedProjects();
   const commands = useTreeCommands();
+  // "Chạy lại" ở menu cây (F01 R8, Q6): mở hộp thoại Session mới điền sẵn (một hộp thoại cho cả cửa sổ, F02 T-02-11).
+  const { open: openNewSession } = useNewSessionDialog();
 
   return (
     // Dòng tiêu đề "Sessions" do khung vẽ (F16 R2); ở đây chỉ còn nhãn vùng + nút `+` (F01 R1).
@@ -104,6 +107,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
             onToggleProject={toggle}
             onLoadMore={data.loadMore}
             onNewSession={(projectId) => props.onNewSession(projectId)}
+            onRerun={openNewSession}
           />
         ) : (
           !data.error && <p role="status">{t('common:status.loading')}</p>
