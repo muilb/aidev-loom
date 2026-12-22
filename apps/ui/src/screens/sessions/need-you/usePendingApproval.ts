@@ -1,6 +1,7 @@
-// Approval đang chờ của một session (F03 R3). `SessionDetail` không có id approval nên tìm trong `approvals.pending`
-// (theo trang, cũ nhất trước) rồi đọc `approval.get`. Làm mới theo event, không poll: session đổi (`updatedAt`), topic
-// `approvals`, và khoá `approvals.pending` mà thẻ tự làm mới sau khi quyết / gặp `conflict`.
+// Approval đang chờ của một session (F03 R3): id lấy từ `SessionDetail.pendingApprovalId` rồi đọc `approval.get`. Engine
+// chưa điền trường này (vắng) → tìm trong `approvals.pending` (theo trang, cũ nhất trước). Làm mới theo event, không poll:
+// session đổi (`updatedAt`, `pendingApprovalId`), topic `approvals`, và khoá `approvals.pending` mà thẻ tự làm mới sau
+// khi quyết / gặp `conflict`.
 import { APPROVALS_PAGE_MAX, type ApprovalView, type Id, type SessionDetail } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
@@ -34,26 +35,31 @@ async function findPending(engine: EngineTransport, sessionId: Id): Promise<Id |
  * `null` = session chưa có approval nào đang chờ. Approval đang hiện mà vừa được quyết / hết hạn ở nơi khác thì vẫn trả nó
  * với trạng thái mới (thẻ chuyển sang chỉ đọc) cho tới khi session rời `waiting` hoặc có approval khác.
  */
-export function usePendingApproval(session: Pick<SessionDetail, 'id' | 'updatedAt'>) {
+export function usePendingApproval(session: Pick<SessionDetail, 'id' | 'updatedAt' | 'pendingApprovalId'>) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const { id: sessionId, updatedAt } = session;
+  const { id: sessionId, updatedAt, pendingApprovalId: known } = session;
 
   useEffect(() => engine.subscribe('approvals', () => reload(qc, pendingKey(sessionId))), [engine, qc, sessionId]);
-  const read = useRef(updatedAt);
+  const version = `${updatedAt}|${String(known)}`;
+  const read = useRef(version);
   useEffect(() => {
     // Lần đầu query tự đọc.
-    if (read.current === updatedAt) return;
-    read.current = updatedAt;
+    if (read.current === version) return;
+    read.current = version;
     reload(qc, pendingKey(sessionId));
-  }, [qc, sessionId, updatedAt]);
+  }, [qc, sessionId, version]);
 
   return useQuery<ApprovalView | null>({
     queryKey: pendingKey(sessionId),
     queryFn: async () => {
       const shown = qc.getQueryData<ApprovalView | null>(pendingKey(sessionId));
+      if (typeof known === 'string' && known !== shown?.approval.id) {
+        const view = await getApproval(engine, known);
+        if (view) return view;
+      }
       const again = shown ? await getApproval(engine, shown.approval.id) : null;
-      if (again?.state === 'pending') return again;
+      if (again?.state === 'pending' || known !== undefined) return again;
       const next = await findPending(engine, sessionId);
       return next === null ? again : await getApproval(engine, next);
     },

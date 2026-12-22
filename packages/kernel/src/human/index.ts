@@ -6,7 +6,7 @@ import type { KernelServices } from '../services.ts';
 import type { ReviewPort } from './port.ts';
 
 export { applyHuman, applyHumanIn, type HumanApply, type HumanSessionChange } from './apply.ts';
-export { createHumanGateway, HUMAN_FEEDBACK_MAX_BYTES, humanFeedbackOf, REQUEST_CHANGES_MAX_ATTEMPTS } from './gateway.ts';
+export { createHumanGateway, HUMAN_FEEDBACK_MAX_BYTES, humanFeedbackOf, pendingApprovalOf, REQUEST_CHANGES_MAX_ATTEMPTS } from './gateway.ts';
 export type { ApprovalRequest, HumanRequest, InputRequest, ReviewPort } from './port.ts';
 
 /** Event có thể đổi số approval đang chờ (tạo, quyết định, hết hạn / huỷ qua `session_state`). */
