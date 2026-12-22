@@ -1,7 +1,7 @@
 # Bàn giao điều phối sóng 2a: phiên local "Ra Soat" → kênh aidev-loom (Claude Duet)
 
 > Ghi ngày 2026-12-22 (giờ VN). Người ghi: agent local điều phối (phiên Claude Code "Ra Soat" trên máy Owner).
-> Mục đích: kênh Duet đọc bằng git rồi tạo task tiếp quản. **Chưa dừng làn nào**: Owner quyết sau khi xem kế hoạch chuyển giao.
+> Mục đích: kênh Duet đọc bằng git rồi tạo task tiếp quản. **Chưa dừng làn nào.** Owner chốt 22/12: phần nào xong thì chuyển giao phần đó (§7).
 > Số liệu đọc lúc ghi: `int/p2-2a` @ `742f6586` (sau #434), `main` @ `8ad33105` (sau #431); int đi trước main 850 commit.
 
 ## 1. Các làn
@@ -12,7 +12,7 @@ là phần còn dở từ đợt trước, không ai đang làm.
 
 | Làn | Task đang làm | Nhánh | PR | Trạng thái lúc ghi | Phần còn lại |
 |---|---|---|---|---|---|
-| A | T-13-15 màn Audit (thay trang giữ chỗ, lọc project / session / loại event, project qua `useScreenProject`) | chưa đẩy | chưa có | Giao 22/12 sau khi merge #426, #428 | Cả task |
+| A | T-13-15 màn Audit (thay trang giữ chỗ, lọc project / session / loại event, project qua `useScreenProject`) | `p2/A/T-13-15-audit-screen` | #435, head `29ebfe59`, Ready | Sub chưa báo xong; GitHub báo xung đột với int sau #434, CI đang chạy; **chưa review** | Sub đưa int mới vào nhánh; review + merge (xem §7) |
 | B | Trống (T-16-33 xong: #429 đã merge `8df84837` ngày 22/12) | — | — | Chờ giao việc | Kiểm toast trên bản cài NSIS thật: app chưa gọi `app.setAppUserModelId` (mục 123) |
 | D | Trống (T-05-04 xong: #434 đã merge `742f6586` ngày 22/12) | — | — | Chờ giao việc | Ô chọn project JA bị cắt chữ; 3 ảnh chuẩn khác lệch (mục 125) |
 | E | Trống (T-03-14 xong: #432 đã merge `5fabd5ea` ngày 22/12) | — | — | Chờ giao việc | Dòng chữ PR khi không có link `https://` chỉ tìm trong 200 event mới nhất (mục 124) |
@@ -52,7 +52,7 @@ Sau khi Owner merge một PR vào `main`: tạo nhánh `sync/main-into-int-p2-2a
 
 ### 2.4 Quy tắc cho sub (brief chung)
 
-Brief chung đưa cho mỗi sub đang nằm ở scratchpad của phiên local (không có trong repo). Nội dung chính:
+Brief chung đầy đủ nay ở [lane-brief.md](lane-brief.md) (kèm script liệt kê task sẵn sàng ở phụ lục A). Nội dung chính:
 - Nhánh `p2/<làn>/<task>` từ `origin/int/p2-2a` mới nhất; một task một PR; không mix code với sửa spec.
 - Không đổi contracts / spec / ADR, không thêm migration; thiếu thì dừng và báo.
 - Chạy test chỉ các file liên quan, `--maxWorkers=2` (máy Owner: ổ D: là HDD, ESET quét, VS Code chạy ripgrep).
@@ -184,3 +184,43 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
 - **"bench #225"**: điều phối không tìm thấy benchmark nào mang số này. Trong repo, #225 là PR T-08-04 (sửa `cleanTree` với submodule
   junction), đã merge. Owner cho biết benchmark nào để kênh Duet ghi đúng; nếu đó là lượt đo trên máy Owner, nó thuộc nhóm việc ở lại máy này.
 - Mọi việc cần quyền Owner: merge vào `main`, duyệt plan F15, duyệt chuỗi JA, cấp secret CI.
+
+## 7. Chuyển giao từng phần
+
+Owner chốt 2026-12-22: **phần nào xong thì chuyển giao phần đó**, không chờ một mốc chung. Bảng dưới là sổ chuyển giao; bên
+nhận hoặc bên giao cập nhật dòng khi một phần đổi chủ. Giới hạn 4 làn tính chung cho làn local và thread Duet: đếm theo cột
+"Làn đang chạy" ở §7.2.
+
+### 7.1 Sổ chuyển giao
+
+| Phần | Trạng thái | Chủ hiện tại | Ghi chú |
+|---|---|---|---|
+| Làn B (sau #429) | **Đã chuyển** 22/12 | Duet | Chỗ trống: Duet mở thread việc mới được |
+| Làn D (sau #434) | **Đã chuyển** 22/12 | Duet | Như trên |
+| Làn E (sau #432) | **Đã chuyển** 22/12 | Duet | Như trên |
+| Brief chung + script liệt kê task | **Đã chuyển** 22/12 | Repo ([lane-brief.md](lane-brief.md)) | Có hiệu lực cho cả local và Duet khi #436 vào `main`; đọc được ngay từ nhánh |
+| Làn A, #435 (T-13-15) | Đang làm ở local | Phiên "Ra Soat" | Sub local làm nốt. Ai review / merge: theo dòng "Review và merge PR vào int" |
+| Review và merge PR vào int, đồng bộ `main` → int | Chưa chuyển | Phiên "Ra Soat" | Chuyển khi Owner cho task review ở Duet quyền tự merge. Từ lúc đó phiên local thôi merge; PR đầu tiên Duet nhận ghi vào cột ghi chú |
+| File theo dõi `owner-review-2026-12-18.md` | Chưa chuyển | Máy Owner (không commit) | Chờ Owner chốt chép vào repo (PR mức 0) hay Duet mở file mới; sau khi chuyển chỉ sửa trong repo |
+| Việc ở máy Owner (§6) | Không chuyển | Owner / phiên local | Kết quả ghi vào file theo dõi |
+
+### 7.2 Làn đang chạy
+
+| Làn | Nơi chạy | Task | PR |
+|---|---|---|---|
+| A | local (subagent của phiên "Ra Soat") | T-13-15 | #435 |
+
+Ba chỗ còn lại (tối đa 4) thuộc Duet. Việc mới đề xuất: T-01-14, T-12-32, T-12-40, T-16-34 (lưu ý ở §5.1: T-16-34 kéo theo tạo
+lại ảnh chuẩn, T-12-32 có thể chạm trần bundle).
+
+### 7.3 Điều cần biết khi tiếp quản
+
+- **Sub local sống trong phiên "Ra Soat".** Phiên đó đóng thì sub dừng theo. Báo cáo của sub về phiên đó; brief đã yêu cầu sub
+  ghi đủ báo cáo trong mô tả PR để Duet đọc trên GitHub.
+- **Windows:** test chỉ có nghĩa trên Windows (junction, tên 8.3, tiến trình con, khoá file) không chạy được ở cloud: coi job
+  `gates (windows-latest)` xanh là điều kiện bắt buộc; nếu bước 4 của §2.2 chỉ chạy trên Linux thì ghi rõ trong dòng nhật ký.
+  Test đo thời gian (§5.2) có thể chập chờn khác đi trên máy cloud.
+- **E2E:** cần `gh workflow run e2e.yml` và tải artifact để xem ảnh. Ba ảnh `ja-sessions`, `ja-settings`, `vi-projects` đang
+  lệch ảnh chuẩn (mục 125).
+- **Một bên merge:** trước khi Duet nhận dòng "Review và merge", phiên local vẫn merge PR của làn local; sau đó thì không. Không
+  bên nào merge PR mà dòng chủ trong §7.1 không phải mình.
