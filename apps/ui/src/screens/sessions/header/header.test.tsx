@@ -52,6 +52,8 @@ describe('header session (T-03-01)', () => {
       expect(headerActions(fakeSession({ state })), state).toEqual(expected[state]);
       expect(headerActions(fakeSession({ state, chat: true })), `chat ${state}`).toEqual([]);
     }
+    expect(headerActions(fakeSession({ state: 'failed', resumable: true }))).toEqual(['resumeFrom', 'rerun']);
+    expect(headerActions(fakeSession({ state: 'failed', resumable: true, chat: true }))).toEqual([]);
   });
 
   it('AC-03-06: session kết thúc không hiện nút Huỷ; đang chạy thì có', async () => {

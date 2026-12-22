@@ -63,6 +63,7 @@
     "resume": "Tiếp tục",
     "resumeBusy": "Đang tiếp tục…",
     "rerun": "Chạy lại",
+    "resumeFrom": "Chạy tiếp…",
     "openWindow": "Mở trong cửa sổ mới",
     "workflowSource": "{{title}} ({{source}})",
     "request": "Yêu cầu",
@@ -238,5 +239,35 @@
     },
     "children": "Chờ session con",
     "noChildren": "Chưa có session con."
+  },
+  "resume": {
+    "title": "Chạy tiếp session",
+    "description": "Session \"{{title}}\" chạy tiếp trên worktree hiện có và xếp hàng chờ slot như mọi session.",
+    "step": "Chạy tiếp từ bước",
+    "current": "bước đang dở",
+    "stepsLoading": "Đang tải danh sách bước…",
+    "stepsFailed": "Không tải được danh sách bước ({{code}}).",
+    "note": "Ghi chú",
+    "noteHint": "Không bắt buộc. Ghi chú được đưa vào prompt của bước agent kế tiếp.",
+    "budget": "Budget (chỉ tăng)",
+    "field": {
+      "tokens": "Token tối đa",
+      "turns": "Số lượt tối đa",
+      "minutes": "Số phút tối đa"
+    },
+    "cap": "Trần: {{cap}}",
+    "unlimited": "Không giới hạn, không đổi được ở đây.",
+    "error": {
+      "not_number": "Nhập số nguyên dương.",
+      "not_higher": "Chỉ được tăng (hiện tại {{current}}).",
+      "over_cap": "Vượt trần {{cap}}."
+    },
+    "head_moved": "Worktree đã có commit khác với commit cuối engine ghi nhận, nên không chạy tiếp được. Hãy chạy lại từ đầu bằng một session mới.",
+    "workspace_missing": "Không đọc được worktree của session, nên không chạy tiếp được. Hãy chạy lại từ đầu bằng một session mới.",
+    "rerunNew": "Chạy lại từ đầu (session mới)",
+    "failed": "Không chạy tiếp được ({{code}}).",
+    "cancel": "Không chạy tiếp",
+    "submit": "Chạy tiếp",
+    "busy": "Đang gửi…"
   }
 }

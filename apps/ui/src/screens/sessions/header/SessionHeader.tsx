@@ -7,6 +7,7 @@ import { useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed, useNow } from '../common/useNow.ts';
+import { ResumeFromButton } from './ResumeDialog.tsx';
 import { PauseButton, RerunButton, ResumeButton } from './RunButtons.tsx';
 import { BudgetMeters, IsolationLabel, ProjectName, RequestLine } from './SessionFacts.tsx';
 import { StopButton } from './StopButton.tsx';
@@ -15,16 +16,17 @@ import { sessionKey } from './useSessionDetail.ts';
 import '../common/controls.css';
 import './header.css';
 
-/** Nút điều khiển (F03 R1). Chưa có: "Chạy tiếp…" của `failed` resumable (T-03-15), Fork (chờ chốt Q2-F03-1). */
-export type HeaderAction = 'pause' | 'resume' | 'rerun' | 'stop';
+/** Nút điều khiển (F03 R1). `resumeFrom` = "Chạy tiếp…" của `failed` resumable (T-03-15). Chưa có: Fork (chờ chốt Q2-F03-1). */
+export type HeaderAction = 'pause' | 'resume' | 'resumeFrom' | 'rerun' | 'stop';
 
 /**
  * Nút hợp lệ theo trạng thái (AC-03-06): `running` → Tạm dừng, Huỷ; `queued` / `waiting` → Huỷ; `paused` → Tiếp tục,
- * Huỷ; trạng thái cuối → Chạy lại. Chat dừng bằng
+ * Huỷ; `failed` resumable → Chạy tiếp…, Chạy lại; trạng thái cuối khác → Chạy lại. Chat dừng bằng
  * "Dừng lượt" ở khung chat (F04 R5), header chat chỉ có nút đó, không có Huỷ (F04 R5).
  */
-export function headerActions(s: Pick<SessionDetail, 'state' | 'workflow'>): HeaderAction[] {
+export function headerActions(s: Pick<SessionDetail, 'state' | 'workflow' | 'resumable'>): HeaderAction[] {
   if (s.workflow.id === CHAT_WORKFLOW_ID) return [];
+  if (s.state === 'failed' && s.resumable) return ['resumeFrom', 'rerun'];
   if (TERMINAL_STATES.includes(s.state)) return ['rerun'];
   if (s.state === 'running') return ['pause', 'stop'];
   return s.state === 'paused' ? ['resume', 'stop'] : ['stop'];
@@ -108,6 +110,7 @@ export function SessionHeader({ session, extra, onOpenInNewWindow }: SessionHead
           <div className="sh-actions">
             {actions.includes('pause') && <PauseButton session={session} onChanged={onChanged} />}
             {actions.includes('resume') && <ResumeButton session={session} onChanged={onChanged} />}
+            {actions.includes('resumeFrom') && <ResumeFromButton session={session} onChanged={onChanged} />}
             {actions.includes('rerun') && <RerunButton session={session} />}
             {actions.includes('stop') && <StopButton session={session} onChanged={onChanged} />}
           </div>
