@@ -1,10 +1,10 @@
 // T-08-04: cây sạch cho check (02 §6.4, F08 R1) — `clean -ffdx` trong worktree và mọi submodule đã khởi tạo,
 // giữ `cache_dirs`; file đã track bị sửa → `dirty_tree`. Không qua shell (không `submodule foreach`).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
 import { WorkspaceError, pinGit, type GitClient } from './git.ts';
+import { diffFromHead, headTree } from './head-diff.ts';
 
 const GITLINK = '160000';
 /** Trần độ sâu submodule lồng nhau (chặn vòng lặp do symlink / cấu hình lạ). */
@@ -17,19 +17,19 @@ export const MAX_SUBMODULE_DEPTH = 8;
  * sau `add -A`, xem `assertCommitSafe`).
  */
 export async function initializedSubmodules(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string[]> {
+  return submodulesIn(git, dir, await headTree(git, dir, signal), signal);
+}
+
+async function submodulesIn(git: GitClient, dir: string, head: string | null, signal?: AbortSignalLike): Promise<string[]> {
   const rels = new Set<string>();
   const out = await git.out(dir, ['ls-files', '--stage', '-z'], { signal });
   for (const rec of out.split('\0')) {
     const tab = rec.indexOf('\t');
     if (tab >= 0 && rec.startsWith(`${GITLINK} `)) rels.add(rec.slice(tab + 1));
   }
-  // HEAD chưa có (repo rỗng) → git thoát 128, bỏ qua.
-  const head = await git.run(dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
-  if (head.exitCode === 0) {
-    for (const rec of head.stdout.split('\0')) {
-      const tab = rec.indexOf('\t');
-      if (tab >= 0 && rec.startsWith(`${GITLINK} commit `)) rels.add(rec.slice(tab + 1));
-    }
+  for (const rec of (head ?? '').split('\0')) {
+    const tab = rec.indexOf('\t');
+    if (tab >= 0 && rec.startsWith(`${GITLINK} commit `)) rels.add(rec.slice(tab + 1));
   }
   return [...rels].filter((rel) => fs.existsSync(path.join(dir, rel, '.git')));
 }
@@ -128,6 +128,8 @@ export async function worktreeGitDir(git: GitClient, repo: string, worktree: str
 interface TrustedTree {
   dir: string;
   git: GitClient;
+  /** Cây của HEAD (`headTree`) đã đọc lúc tìm submodule, dùng lại khi so; chưa đọc (quá `MAX_SUBMODULE_DEPTH`) → undefined. */
+  head?: string | null;
 }
 
 /**
@@ -181,7 +183,9 @@ async function submoduleTrees(
   const collect = async (tree: TrustedTree, gitDirOf: string, depth: number): Promise<void> => {
     if (depth >= MAX_SUBMODULE_DEPTH) return;
     const modules = realDir(path.join(gitDirOf, 'modules'));
-    for (const rel of await initializedSubmodules(tree.git, tree.dir, signal)) {
+    const head = await headTree(tree.git, tree.dir, signal);
+    tree.head = head;
+    for (const rel of await submodulesIn(tree.git, tree.dir, head, signal)) {
       const sub = path.join(tree.dir, rel);
       const subReal = realSubdir(sub, rootReal, action);
       const subGit = gitfileTarget(sub);
@@ -191,7 +195,7 @@ async function submoduleTrees(
       if (!commonDirOk(subGit, false)) throw refuse(sub, 'gitdir của submodule có file commondir trỏ sang thư mục .git khác', action);
       // `git status` / `add -A` của gốc vào submodule theo file `.git` + `core.worktree` của nó: kiểm git nhận đúng thư mục.
       await assertTopLevel(git, sub, subReal, action, signal);
-      const subTree = { dir: sub, git: pinGit(git, sub, subGit) };
+      const subTree: TrustedTree = { dir: sub, git: pinGit(git, sub, subGit) };
       trees.push(subTree);
       await collect(subTree, subGit, depth + 1);
     }
@@ -267,27 +271,17 @@ export function inSparseCone(rel: string, dirs: readonly string[]): boolean {
 }
 
 /**
- * Cây khác HEAD, so trên một index tạm dựng mới từ HEAD (`GIT_INDEX_FILE` + `read-tree HEAD`), không dùng index thật.
- * Index tạm không có thông tin stat hay cờ nên git phải băm lại mọi file đã track: bắt được file sửa giữ nguyên kích
- * thước và đặt lại mtime cũ (stat khớp index thật → `status` thật bỏ qua) và file mang cờ assume-unchanged /
- * skip-worktree rồi bị xoá (review #225). Submodule chỉ so commit (`dirty`): nội dung bên trong do cây submodule tự so.
+ * Cây khác HEAD, so trên index tạm dựng mới từ HEAD (`diffFromHead`), không dùng index thật. Index tạm không có thông
+ * tin stat hay cờ nên git phải băm lại mọi file đã track: bắt được file sửa giữ nguyên kích thước và đặt lại mtime cũ
+ * (stat khớp index thật → `status` thật bỏ qua) và file mang cờ assume-unchanged / skip-worktree rồi bị xoá (review
+ * #225). Submodule chỉ so commit (`dirty`): nội dung bên trong do cây submodule tự so.
  * `sparse` (thư mục cone lưu lúc tạo worktree, không đọc file sparse-checkout agent sửa được): file ngoài cone không có
  * trên đĩa là bình thường, bỏ qua; file ngoài cone có trên đĩa vẫn bị so. Trả các dòng thay đổi (`XY path`).
  */
 async function differsFromHead(t: TrustedTree, sparse: readonly string[] | undefined, signal?: AbortSignalLike): Promise<string[]> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-clean-index-'));
-  try {
-    const env = { GIT_INDEX_FILE: path.join(dir, 'index') };
-    await t.git.run(t.dir, ['read-tree', 'HEAD'], { signal, env });
-    // `run` (không `out`): `out` cắt khoảng trắng đầu, làm hỏng cột `XY` của bản ghi đầu.
-    const { stdout } = await t.git.run(t.dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
-    return stdout
-      .split('\0')
-      .filter((rec) => rec.length > 3)
-      .filter((rec) => !(sparse && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse)));
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const head = t.head === undefined ? await headTree(t.git, t.dir, signal) : t.head;
+  const changed = await diffFromHead(t.git, t.dir, head, signal);
+  return changed.filter((rec) => !(sparse && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse)));
 }
 
 /**
@@ -300,7 +294,8 @@ async function differsFromHead(t: TrustedTree, sparse: readonly string[] | undef
  * 5. `clean -ffdxq` ở worktree và từng submodule. `-ff` xoá cả repo git lồng (agent tạo `x/.git` để giấu file, spike
  *    S6); `-x` xoá cả file bị ignore; `-e <dir>` giữ `cache_dirs` (cùng mẫu áp trong submodule, vd `node_modules`).
  * Mọi lệnh git chạy với `core.fsmonitor=false` (`safetyConfig`) và ghim `--git-dir` / `--work-tree` (`pinGit`).
- * Bước 4 băm lại toàn bộ file đã track (kể cả qua filter LFS), nên tốn thời gian tỉ lệ với kích thước cây.
+ * Bước 4 băm lại toàn bộ file đã track (kể cả qua filter LFS), nên tốn thời gian tỉ lệ với kích thước cây; phần băm
+ * chia cho nhiều process git (T-08-14).
  * Worktree sparse: truyền `sparse` (thư mục cone đã lưu lúc tạo); thiếu thì file ngoài cone bị coi là đã xoá → `dirty_tree`.
  *
  * Giả định: gọi sau khi step agent đã kết thúc và cây process của agent đã bị dừng. Giữa bước kiểm và bước `clean`
