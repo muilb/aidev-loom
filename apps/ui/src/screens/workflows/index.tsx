@@ -8,6 +8,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { ScreenSidebar, useScreenExtra } from '../../shell/context.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
 import { useProjectList, useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
+import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import { workflowKey } from './model.ts';
 import { StepsPreview } from './StepsPreview.tsx';
 import { useWorkflowCatalog } from './useWorkflowCatalog.ts';
@@ -20,14 +21,14 @@ function Selected({ w, projectName, projectId }: { w: WorkflowSummary; projectNa
   return (
     <article className="wf-selected" aria-labelledby="wf-selected-title">
       <h2 id="wf-selected-title">
-        <bdi>{w.title}</bdi>
+        <bdi>{visibleName(w.title)}</bdi>
       </h2>
       <p className="wf-item-meta">
         <code>{w.id}</code> · {source} · {t('row.steps', { count: w.stepCount })}
       </p>
       {w.description !== null && w.description !== '' && (
         <p>
-          <bdi>{w.description}</bdi>
+          <bdi>{visibleCode(w.description)}</bdi>
         </p>
       )}
       <StepsPreview workflow={w} projectId={projectId} />
@@ -60,6 +61,7 @@ export default function WorkflowsScreen() {
               items={catalog.items}
               project={projectId === null ? null : { id: projectId, name: projectName }}
               projectError={catalog.projectError}
+              skipped={catalog.skipped}
               selectedKey={chosen ? workflowKey(chosen) : null}
               onSelect={(w) => setExtra({ workflow: { source: w.source, id: w.id } })}
               onRetry={catalog.retry}

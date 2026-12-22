@@ -177,7 +177,10 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
 5. **AC-16-05, ai sửa Settings › Agent**: F16 làm đích tạm của khung; phần `ProviderList` cuộn tới provider theo đích nằm ở
    `screens/settings` (F12, luồng `U2`, sóng 2b). Đề xuất một task nhỏ trong plan F12; phương án khác: cho `U1` sửa chỗ đó.
 6. **Overlay khi số lớn**: R6 ghi "cùng số". Đề xuất vẽ đúng số tới 99, từ 100 hiện "99+" (icon overlay 16 px).
+   **Owner chốt 2026-12-22:** giữ "99+" theo đề xuất, đã làm ở T-16-21 (#386).
 7. **Chuỗi tiếng Nhật của menu khay** "対応待ち" (Phase 1, `strings.ts`) khác `docs/glossary.md` (要対応, câu hỏi 2 của
    glossary vẫn mở). Đề xuất sửa theo glossary trong T-16-21 khi chạm `strings.ts`.
+   **Owner chốt 2026-12-22:** duyệt toàn bộ chuỗi tiếng Nhật ("tiếng Nhật thì duyệt luôn") → theo đề xuất, mục Cần bạn
+   của menu khay là `要対応 (N)` như glossary (T-16-21); câu hỏi 2 của glossary đóng với 要対応.
 8. **Màn theo project khi chưa có project** (R5 "trang trống có nút Thêm project") áp cho Workflows thì mất danh sách
    built-in của F05 (AC-05-15). Đề xuất ngoại lệ cho Workflows; xem câu hỏi mở 2 của plan F05.

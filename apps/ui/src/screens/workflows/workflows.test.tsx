@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ApiFailure, apiError, type ApiOutput, type AppSettings, type WorkflowSummary } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiOutput, type AppSettings, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { createFakeEngine, type FakeHandlers } from '../../dev/fake-engine.ts';
 import { SAVE_DEBOUNCE_MS } from '../../shell/PersistedShell.tsx';
 import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects } from '../projects/fake.ts';
 import { createFakeSettings, defaultFakeSettings } from '../settings/fake.ts';
-import { FAKE_BUILT_IN_IMPLEMENT, FAKE_STEPS, FAKE_TEAM_IMPLEMENT, createFakeWorkflows, mergeFakeLayers, type FakeWorkflowsOptions } from './fake.ts';
+import { FAKE_BUILT_IN_IMPLEMENT, FAKE_SKIPPED, FAKE_STEPS, FAKE_TEAM_IMPLEMENT, createFakeWorkflows, mergeFakeLayers, type FakeWorkflowsOptions } from './fake.ts';
 import { counterpart, groupBySource } from './model.ts';
 
 const { webShop: WEB, api: API } = FAKE_PROJECT_IDS;
@@ -120,6 +120,106 @@ describe('Danh sách theo nguồn (F05 R1)', () => {
     fail = false;
     await t.user.click(screen.getByRole('button', { name: 'Thử lại' }));
     await group('built-in');
+  });
+});
+
+describe('File workflow của project bị bỏ qua (02 §3.9b, Owner chốt 2026-12-22)', () => {
+  const skipped = (files: WorkflowSkipped[], project: WorkflowSummary[] = PROJECT_ROWS): OpenOpts => ({ workflows: { project: (id) => (id === WEB ? project : []), skipped: (id) => (id === WEB ? files : []) } });
+  const lines = (toggle: HTMLElement) => within(document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement).getAllByRole('listitem').map((li) => li.textContent);
+
+  it('F05 R1: một dòng cảnh báo ở nhóm project; mở bằng bàn phím → tên file và lý do theo mã; message của engine chỉ hiện với invalid', async () => {
+    const t = await open(skipped(FAKE_SKIPPED));
+    const project = await group('project:web-shop');
+    const toggle = within(project).getByRole('button', { name: '4 file workflow bị bỏ qua' });
+    expect(toggle.textContent).toContain('⚠');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(project).queryByText(/ban-sao/)).toBeNull();
+    toggle.focus();
+    await t.user.keyboard('{Enter}');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(lines(toggle)).toEqual([
+      'ban-sao.yaml Trùng id với một file khác của project; file kia được dùng.',
+      'kiem-tra-truoc-khi-phat-hanh-ban-chinh-thuc-cho-khach-hang.yaml Nội dung không hợp lệ.steps.0.with.prompt: Invalid input: expected string, received undefined',
+      'release-v2.yaml Cần aidev hỗ trợ workflow@2.',
+      'tat-ca.yaml File lớn hơn 64 KB.',
+    ]);
+    await t.user.keyboard('{Enter}');
+    expect(within(project).queryByText(/ban-sao/)).toBeNull();
+    // Dòng workflow của project vẫn đủ; nhóm built-in không có cảnh báo.
+    expect(within(project).getByRole('button', { name: /fix-ticket/ })).toBeTruthy();
+    expect(within(await group('built-in')).queryByText(/bị bỏ qua/)).toBeNull();
+  });
+
+  it('F05 R1: project chỉ có file hỏng → vẫn cảnh báo, không nói là chưa có workflow riêng; [] hoặc vắng → không cảnh báo', async () => {
+    await open(skipped(FAKE_SKIPPED.slice(0, 1), []));
+    const project = await group('project:web-shop');
+    expect(within(project).getByRole('button', { name: '1 file workflow bị bỏ qua' })).toBeTruthy();
+    expect(within(project).queryByText('Project này chưa có workflow riêng.')).toBeNull();
+    cleanup();
+    await open(skipped([], []));
+    expect(within(await group('project:web-shop')).getByText('Project này chưa có workflow riêng.')).toBeTruthy();
+    expect(screen.queryByText(/bị bỏ qua/)).toBeNull();
+    cleanup();
+    await open({ over: { 'workflow.list': () => ({ items: mergeFakeLayers([FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW]) }) } });
+    expect(within(await group('project:web-shop')).getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByText(/bị bỏ qua/)).toBeNull();
+  });
+
+  it('F16 R5: đổi project của màn → cảnh báo theo project mới, danh sách đang mở đóng lại', async () => {
+    const t = await open({ workflows: { skipped: (id) => FAKE_SKIPPED.slice(0, id === WEB ? 2 : 3) } });
+    await t.user.click(await within(await group('project:web-shop')).findByRole('button', { name: '2 file workflow bị bỏ qua' }));
+    const combo = screen.getByRole('combobox', { name: 'Project của màn này' });
+    await t.user.selectOptions(combo, await within(combo).findByRole('option', { name: 'api' }));
+    const toggle = await within(await group('project:api')).findByRole('button', { name: '3 file workflow bị bỏ qua' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    // Về lại project đã đọc (có sẵn trong cache, không qua "Đang tải…").
+    await t.user.click(toggle);
+    await t.user.selectOptions(combo, 'web-shop');
+    expect(within(await group('project:web-shop')).getByRole('button', { name: '2 file workflow bị bỏ qua' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('đọc lại project bị lỗi khi cache còn file bị bỏ qua → chỉ báo lỗi, không giữ cảnh báo cũ', async () => {
+    const list = createFakeWorkflows({ project: () => PROJECT_ROWS, skipped: () => FAKE_SKIPPED }).handlers['workflow.list'];
+    let fail = false;
+    const t = await open({
+      ui: { projects: { projectId: WEB, tab: 'workflows' } },
+      over: {
+        'workflow.list': (input) => {
+          if (fail && input.projectId !== undefined) throw new ApiFailure(apiError('internal', 'x'));
+          return list(input);
+        },
+      },
+    });
+    await within(await group('project:web-shop')).findByRole('button', { name: /bị bỏ qua/ });
+    fail = true;
+    await t.user.keyboard('{Control>}3{/Control}'); // Tab Workflows của project đọc lại cùng cache.
+    await waitFor(() => expect(screen.getAllByText(/Không đọc được workflow của project/).length).toBeGreaterThan(1), { timeout: 3000 });
+    expect(screen.queryByText(/bị bỏ qua/)).toBeNull();
+  });
+
+  it('tên file, message là chữ của repo: hiện như dữ liệu, ký tự vô hình thành dạng thấy được; hai file cùng tên sau khi cắt vẫn đủ hai dòng', async () => {
+    const evil: WorkflowSkipped = { file: '.aidev/workflows/<b>a</b>\u202egnp.yaml', reason: 'invalid', message: '<img src=x>\u200b' };
+    const t = await open(skipped([evil, evil, { ...evil, file: 'khac/x.yaml', message: '' }]));
+    const toggle = within(await group('project:web-shop')).getByRole('button', { name: '3 file workflow bị bỏ qua' });
+    await t.user.click(toggle);
+    const line = '<b>a</b>⟨U+202E⟩gnp.yaml Nội dung không hợp lệ.<img src=x>⟨U+200B⟩';
+    expect(lines(toggle)).toEqual([line, line, 'khac/x.yaml Nội dung không hợp lệ.']);
+    expect(toggle.parentElement?.querySelector('b, img')).toBeNull();
+    expect(toggle.parentElement?.querySelectorAll('bdi')).toHaveLength(5);
+  });
+
+  it('JA: dòng cảnh báo và từng lý do; tên file dài xuống dòng, không cắt', async () => {
+    const t = await open({ ...skipped(FAKE_SKIPPED), lng: 'ja' });
+    const toggle = within(await group('プロジェクト:web-shop')).getByRole('button', { name: '4 件のワークフローファイルがスキップされました' });
+    await t.user.click(toggle);
+    const [dup, invalid, major, large] = lines(toggle);
+    expect(dup).toContain('ID が重複しているため');
+    expect(invalid).toContain('内容が正しくありません。');
+    expect(major).toBe('release-v2.yaml workflow@2 に対応した aidev が必要です。');
+    expect(large).toContain('64 KB を超えています');
+    const css = readFileSync(resolve(fileURLToPath(import.meta.url), '../workflows.css'), 'utf8');
+    expect(css).toMatch(/\.wf-skipped \{[^}]*overflow-wrap: anywhere/);
+    expect(css).not.toMatch(/text-overflow|line-clamp/);
   });
 });
 

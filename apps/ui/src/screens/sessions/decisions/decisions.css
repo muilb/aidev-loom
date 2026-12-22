@@ -1,0 +1,16 @@
+/* Thẻ quyết định Jev (F03 R11). Thanh chỉ minh hoạ, số luôn đứng cạnh (NFR-09). */
+.dc-step { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); flex: none; max-block-size: 40vh; overflow: auto; padding: var(--space-2); border-bottom: 1px solid var(--border); }
+.dc-step > p { margin: 0; }
+.dc-card { flex: 1 1 320px; max-inline-size: 560px; min-inline-size: 0; margin: var(--space-1) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow-wrap: anywhere; }
+.dc-card h3 { margin: 0 0 var(--space-1); font-size: 1em; }
+.dc-card h3 code { color: var(--fg-muted); font-weight: 400; font-size: 0.85em; }
+.dc-rows { margin: 0; }
+.dc-rows > div { display: flex; gap: var(--space-2); }
+.dc-rows dt { flex: 0 0 88px; color: var(--fg-muted); }
+.dc-rows dd { flex: 1; min-inline-size: 0; margin: 0; font-variant-numeric: tabular-nums; }
+.dc-label { font-weight: 600; }
+.dc-prob { display: flex; align-items: center; gap: var(--space-2); }
+.dc-bar { flex: 0 1 160px; block-size: 8px; border: 1px solid var(--fg-muted); border-radius: 4px; overflow: hidden; }
+.dc-bar > span { display: block; block-size: 100%; background: var(--accent); }
+.dc-note { color: var(--fg-muted); margin: var(--space-1) 0 0; }
+.dc-error { color: var(--danger); margin: var(--space-1) 0; }

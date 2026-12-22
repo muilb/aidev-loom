@@ -103,6 +103,8 @@ Màn Workflows (F05 R1, R5; T-05-04, T-05-05).
 | only runs when (`when`) | Chỉ chạy khi | 実行条件 | đứng trước điều kiện của bước; T-05-05, **JA: Cần Owner duyệt** |
 | on fail, go back (`on_fail.goto`) | ✕→ <bước> tối đa N lần | ✕→ <ステップ> 最大 N 回 | trình đọc màn hình: "Trượt thì quay lại bước …" / 失敗した場合はステップ … に戻ります; T-05-05, **JA: Cần Owner duyệt** |
 | on fail, continue (`on_fail: continue`) | trượt vẫn chạy tiếp | 失敗しても続行 | T-05-05, **JA: Cần Owner duyệt** |
+| skipped workflow file | file workflow bị bỏ qua | スキップされたワークフローファイル | file hỏng hoặc app chưa hỗ trợ nên không nạp (02 §3.9b); khác bước "bỏ qua" (`when` sai); T-05-02, **JA: Cần Owner duyệt** |
+| needs aidev with workflow@N support | Cần aidev hỗ trợ workflow@N | workflow@N に対応した aidev が必要です | 02 §3.9b; T-05-02, **JA: Cần Owner duyệt** |
 
 ## 3. Trạng thái session (02 §2.2)
 
@@ -167,6 +169,15 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | type | Loại | 種類 | |
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
+| decided approval card | thẻ duyệt (đã quyết định) | 承認カード | hàng `approval_decided` bung ra hiện lại thẻ chỉ đọc (F09 R8); không đọc được: "Không đọc được thẻ duyệt" / 承認カードを読み込めませんでした, không còn: "Không còn thẻ duyệt này" / この承認カードはもうありません |
+
+Quyết định Jev trên màn session (F03 R11; T-03-17). Kết quả, xác suất, ngưỡng, nguồn, lý do lên người, lỗi, độ trễ, tên điểm built-in dùng lại từ của Settings › Jev. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| decision card | thẻ quyết định; "Quyết định của bước triage" | 判断; 「ステップ triage の判断」 | mở khi chọn bước `decide` ở dải bước hoặc bung hàng `decision_*` của tab Sự kiện |
+| no result (decision) | Chưa có kết quả | 結果なし | bản ghi không có nhãn (Jev không chắc, chờ người) |
+| reason (escalated) | Lý do | 理由 | `cause` của bản ghi |
 
 Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
 
@@ -180,6 +191,19 @@ Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab
 | reason (override) | Lý do | 理由 | lý do của `policy_override` |
 | details | Chi tiết | 詳細 | tóm tắt payload, bung ra JSON |
 | load more | Tải thêm | さらに読み込む | trang cũ hơn (INV-11) |
+
+Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính vào budget", nguồn quyết định dùng lại từ của Settings. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| usage report | Báo cáo usage | 使用量レポート | nút và tiêu đề; VI theo spec F13 §5 |
+| group by | Nhóm theo | 集計単位 | project / workflow / provider / ngày |
+| input (raw) | Input (gồm cache) | 入力（キャッシュ込み） | `agent_turns.input_tokens`; khác "Input không cache" ở Settings › Giới hạn |
+| cost (estimate) | Chi phí (ước tính) | 費用（概算） | `costUsdEstimate`; không có số → "—" |
+| excluding N turns without cost | chưa gồm N lượt không có chi phí | 費用不明の N ターンを含まない | AC-13-14 |
+| estimated / measured | ước lượng / đo chính xác | 推定 / 実測 | cách tính từng khoản Memory (F15 R48) |
+| consolidator | Consolidator | コンソリデーター | lượt gom memory (F15 R34) |
+| latency p50 / p95 | Độ trễ p50 / p95 | レイテンシ p50 / p95 | thời gian gọi Jev |
 
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
@@ -342,5 +366,6 @@ Tên ngôn ngữ luôn hiển thị bằng chính ngôn ngữ đó ở mọi gia
 1. Giao diện **VI** giữ tên màn bằng tiếng Anh như spec (Sessions, Workflows, Projects, Memory, Audit, Settings) hay
    dịch (Cài đặt, Bộ nhớ, Nhật ký kiểm tra…)? Bản hiện tại theo spec (F16 R2, F12 "Settings › Chung").
 2. "Cần bạn" trong JA: 要対応 (đã chọn — ngắn, vừa thanh icon) hay 対応待ち / あなたの対応が必要?
+   **Owner chốt 2026-12-22:** 要対応 (Owner duyệt toàn bộ chuỗi tiếng Nhật); menu khay dùng cùng chữ (T-16-21).
 3. `queued` vs `waiting` trong JA: キュー待ち / 待機中 có đủ phân biệt với người dùng không?
 4. Màn Audit trong JA: 監査 hay 監査ログ?

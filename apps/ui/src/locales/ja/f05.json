@@ -17,6 +17,13 @@
     "projectEmpty": "このプロジェクトには独自のワークフローがありません。",
     "retry": "再試行"
   },
+  "skipped": {
+    "title": "{{count}} 件のワークフローファイルがスキップされました",
+    "invalid": "内容が正しくありません。",
+    "unsupported_major": "workflow@{{major}} に対応した aidev が必要です。",
+    "duplicate_id": "プロジェクト内の別のファイルと ID が重複しているため、そちらが使われます。",
+    "too_large": "ファイルサイズが {{kb}} KB を超えています。"
+  },
   "main": {
     "pick": "プレビューするワークフローを選択してください"
   },
