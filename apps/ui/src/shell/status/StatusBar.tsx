@@ -1,15 +1,17 @@
-// Thanh trạng thái (F16 R7, R8): Slot · từng Provider · Giới hạn tốc độ (khi có) · Jev · Mức cô lập · Project
-// đang chọn. Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
+// Thanh trạng thái (F16 R7, R8): Slot · từng Provider · Giới hạn tốc độ (khi có) · Jev (theo project đang chọn,
+// `jev.ts`) · Mức cô lập · Project đang chọn. Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
 // theo event (không poll). Cửa sổ < 800 px: chỉ Slot, Cần bạn và ⚠ (R15).
 import type { ApprovalsTopicEvent, Project, SlotsTopicEvent } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { ScreenId } from '../../screens/ids.ts';
 import { useShell, type ScreenTarget, type ShellApi } from '../context.tsx';
 import { navigateTarget, windowNavBridge } from '../window-bridge.ts';
 import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
+import { useJevStatus, type JevStatus } from './jev.ts';
 import { SlotItem } from './SlotItem.tsx';
 import { useCoalescedTopic, useNow } from './useCoalescedTopic.ts';
 
@@ -50,6 +52,12 @@ function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean;
   );
 }
 
+function jevLabel(t: TFunction<'f16'>, jev: JevStatus): string {
+  if (jev.mode === 'shadow') return t('statusBar.jevShadow');
+  if (jev.mode === 'off') return t('statusBar.jevOff');
+  return jev.callsToday === null ? t('statusBar.jevOnNoCount') : t('statusBar.jevOn', { count: jev.callsToday });
+}
+
 /**
  * Mở đúng nơi khi bấm một mục. Cửa sổ phụ (R12) có bridge → đưa cửa sổ chính lên và mở ở đó (`focusMain`), trả `true`;
  * không thì điều hướng trong khung này. Bridge chở cả `target` sang cửa sổ chính (T-16-33).
@@ -78,11 +86,26 @@ export function StatusBar() {
   const limited = rateLimited(slots, providerItems, now);
   const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
   const warn = project ? Object.values(project.health).some(Boolean) : false;
+  const jev = useJevStatus(project);
 
   const openSettings = (category: string) => () => openFrom(shell, 'settings', category);
   const openProject = (): void => {
     openFrom(shell, 'projects', project ? project.id : undefined);
   };
+  // R7: project đang chọn ghi đè Jev → Projects › tab Agent của project đó; không thì Settings › Jev. Cửa sổ phụ chỉ mở
+  // được project ở cửa sổ chính (đích điều hướng giữa cửa sổ không chở tab).
+  const openJev = (): void => {
+    if (!project || !jev.overridden) {
+      openFrom(shell, 'settings', 'jev');
+      return;
+    }
+    if (!openFrom(shell, 'projects', project.id)) shell.setExtra({ projects: { tab: 'agent' } });
+  };
+  const jevTitle = jev.teamDenied
+    ? t('statusBar.jevTeamDeniedTitle', { name: project?.name ?? '' })
+    : project && jev.overridden
+      ? t('statusBar.jevProjectTitle', { name: project.name })
+      : t('statusBar.jevTitle');
   const slotItem = (
     <SlotItem
       slots={slots}
@@ -123,8 +146,8 @@ export function StatusBar() {
           {limited.map((r) => t('statusBar.rateLimited', { id: r.provider, seconds: r.seconds })).join(' · ')}
         </StatusItem>
       ) : null}
-      <StatusItem title={t('statusBar.jevTitle')} onClick={openSettings('jev')}>
-        {t('statusBar.jevOff')}
+      <StatusItem title={jevTitle} onClick={openJev}>
+        {jevLabel(t, jev)}
       </StatusItem>
       {isolation.data ? (
         <StatusItem title={t('statusBar.isolationTitle')} onClick={openSettings('security')}>

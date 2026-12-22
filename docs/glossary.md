@@ -76,6 +76,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | sidebar | sidebar | サイドバー | |
 | main area | khung chính | メイン領域 | |
 | status bar | thanh trạng thái | ステータスバー | |
+| Jev off / on · N today / shadow (status bar) | Jev tắt / Jev bật · N lần hôm nay / Jev shadow | Jev オフ / Jev オン · 今日 N 回 / Jev シャドー | F16 R7; T-16-34, **JA: Cần Owner duyệt** (`Jev オフ` có từ T-16-07; `シャドー` như `f02`) |
 | system tray | khay hệ thống | 通知領域 | Thuật ngữ Windows tiếng Nhật |
 | screen's own project | Project của màn này | この画面のプロジェクト | F16 R5; T-16-19, **JA: Cần Owner duyệt** |
 | follow selected project | Theo project đang chọn | 選択中のプロジェクトに従う | F16 R5; T-16-19, **JA: Cần Owner duyệt** |
