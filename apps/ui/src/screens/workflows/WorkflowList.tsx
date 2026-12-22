@@ -1,19 +1,22 @@
 // Sidebar màn Workflows (F05 R1; T-05-04): nhóm theo nguồn (`built-in` / `của tôi` / `project:<tên>`), mỗi dòng tiêu đề,
-// id, mô tả, số bước, nhãn "ghi đè" kèm cảnh báo (AC-05-08). Lỗi đọc project chỉ báo ở nhóm project. Tên, id, mô tả là
+// id, mô tả, số bước, nhãn "ghi đè" kèm cảnh báo (AC-05-08). Lỗi đọc project và file bị bỏ qua chỉ báo ở nhóm project. Tên, id, mô tả là
 // chữ của repo: hiện như dữ liệu (React escape, ký tự vô hình thành dạng thấy được), `<bdi>` để chữ RTL không đảo dòng.
 // `WorkflowRows` dùng chung với tab Workflows của project (F12 R23, T-12-48).
-import type { WorkflowSource, WorkflowSummary } from '@aidev/contracts';
+import type { WorkflowSkipped, WorkflowSource, WorkflowSummary } from '@aidev/contracts';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import { counterpart, groupBySource, workflowKey, type WorkflowGroup } from './model.ts';
+import { SkippedFiles } from './SkippedFiles.tsx';
 
 export interface WorkflowListProps {
   items: readonly WorkflowSummary[];
   /** Project của màn; null = không có nhóm project. */
   project: { id: string; name: string | null } | null;
   projectError: unknown;
+  /** File workflow của project bị bỏ qua (02 §3.9b). */
+  skipped: readonly WorkflowSkipped[];
   selectedKey: string | null;
   onSelect(w: WorkflowSummary): void;
   onRetry(): void;
@@ -73,12 +76,13 @@ function Group({ group, props, sourceName }: { group: WorkflowGroup; props: Work
   return (
     <section className="wf-group" aria-labelledby={id}>
       <h2 id={id}>{sourceName(group.source)}</h2>
+      {group.source === 'project' && <SkippedFiles key={props.project?.id} files={props.skipped} />}
       <WorkflowRows items={group.items} all={props.items} project={props.project} selectedKey={props.selectedKey} onSelect={props.onSelect} />
     </section>
   );
 }
 
-/** Nhóm project khi không có dòng nào: lỗi đọc (kèm Thử lại) hoặc project chưa có workflow riêng. */
+/** Nhóm project khi không có dòng nào: lỗi đọc (kèm Thử lại), chỉ có file bị bỏ qua, hoặc project chưa có workflow riêng. */
 function EmptyProjectGroup(props: WorkflowListProps & { sourceName(s: WorkflowSource): string }) {
   const { t } = useTranslation('f05');
   const id = useId();
@@ -92,6 +96,8 @@ function EmptyProjectGroup(props: WorkflowListProps & { sourceName(s: WorkflowSo
             {t('list.retry')}
           </button>
         </p>
+      ) : props.skipped.length > 0 ? (
+        <SkippedFiles key={props.project?.id} files={props.skipped} />
       ) : (
         <p className="wf-hint">{t('list.projectEmpty')}</p>
       )}

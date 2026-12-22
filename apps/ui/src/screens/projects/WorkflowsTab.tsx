@@ -1,6 +1,7 @@
 // Tab Workflows của project (F12 R23; T-12-48), chỉ đọc: các dòng nguồn `project` của `workflow.list` (commit cấu hình), dùng
 // lại danh sách của màn Workflows (F05 R1). Chọn một dòng → mở màn Workflows với project này là project của màn và đúng dòng
 // đó đang xem (khung xem trước ở đó, F05 R5); chỉ ghi `ui.workflows`, không đổi project đang chọn của app (F16 R5).
+// File bị bỏ qua báo như ở màn Workflows (02 §3.9b).
 // Sửa, nhân bản, chạy thử không có ở đây: app không ghi vào repo (F05 R3).
 import type { Project, WorkflowSummary } from '@aidev/contracts';
 import { useIsFetching } from '@tanstack/react-query';
@@ -8,6 +9,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { useScreenExtra, useShell } from '../../shell/context.tsx';
+import { SkippedFiles } from '../workflows/SkippedFiles.tsx';
 import { catalogKey, useWorkflowCatalog } from '../workflows/useWorkflowCatalog.ts';
 import { WorkflowRows } from '../workflows/WorkflowList.tsx';
 import '../workflows/workflows.css';
@@ -46,13 +48,16 @@ export function WorkflowsTab({ project }: { project: Project }) {
         </p>
       ) : catalog.projectError || !catalog.items ? (
         <p role="status">{t('common:status.loading')}</p>
-      ) : own.length === 0 ? (
+      ) : own.length === 0 && catalog.skipped.length === 0 ? (
         <>
           <p>{t('f05:list.projectEmpty')}</p>
           <p className="pj-hint">{t('projects.workflows.emptyHint', { dir: WORKFLOWS_DIR })}</p>
         </>
       ) : (
-        <WorkflowRows items={own} all={catalog.items} project={project} selectedKey={null} onSelect={open} />
+        <>
+          <SkippedFiles key={project.id} files={catalog.skipped} />
+          {own.length > 0 && <WorkflowRows items={own} all={catalog.items} project={project} selectedKey={null} onSelect={open} />}
+        </>
       )}
     </div>
   );

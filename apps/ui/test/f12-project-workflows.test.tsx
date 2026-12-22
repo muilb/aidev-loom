@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW } from '../src/dialogs/new-session/fake.ts';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
-import { FAKE_TEAM_IMPLEMENT, createFakeWorkflows, type FakeWorkflowsOptions } from '../src/screens/workflows/fake.ts';
+import { FAKE_SKIPPED, FAKE_TEAM_IMPLEMENT, createFakeWorkflows, type FakeWorkflowsOptions } from '../src/screens/workflows/fake.ts';
 import { SAVE_DEBOUNCE_MS } from '../src/shell/PersistedShell.tsx';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
@@ -91,6 +91,21 @@ describe('Tab Workflows của project (T-12-48)', () => {
     expect(within(env.panel).getByText(/thêm file \.yaml vào \.aidev\/workflows\//)).toBeTruthy();
     expect(within(env.panel).queryAllByRole('button')).toEqual([]);
     expect(within(env.panel).queryByRole('alert')).toBeNull();
+  });
+
+  it('F12 R23, 02 §3.9b: có file bị bỏ qua → dòng cảnh báo mở ra từng file, cả khi project không còn workflow nào dùng được (không nói là rỗng)', async () => {
+    const env = await open({ workflows: { ...ROWS, skipped: (id) => (id === API ? FAKE_SKIPPED : []) } });
+    const toggle = await row(env.panel, /4 file workflow bị bỏ qua/);
+    expect(await row(env.panel, /fix-ticket/)).toBeTruthy();
+    toggle.focus();
+    await env.user.keyboard('{Enter}');
+    expect(within(env.panel).getByText('release-v2.yaml')).toBeTruthy();
+    expect(within(env.panel).getByText('Cần aidev hỗ trợ workflow@2.')).toBeTruthy();
+    expect(activeScreen()).toBe('projects');
+    cleanup();
+    const broken = await open({ workflows: { skipped: () => FAKE_SKIPPED.slice(0, 1) } });
+    expect(await row(broken.panel, /1 file workflow bị bỏ qua/)).toBeTruthy();
+    expect(within(broken.panel).queryByText(/chưa có workflow riêng|Muốn có workflow riêng/)).toBeNull();
   });
 
   it('F12 R23: đang tải → "Đang tải…"; lỗi → báo kèm mã, không nói là rỗng; Thử lại bằng bàn phím → giữ focus trong tab, đọc lại', async () => {
