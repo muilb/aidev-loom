@@ -146,3 +146,226 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 7. **Luồng của phần engine**: đề xuất `U2` (lý do ở mục 7); phương án khác: luồng A.
 8. **Ảnh chuẩn. Đã chốt (Owner 2026-12-15):** theo cách chung: thread Duet của T-05-04 tự sinh và commit ảnh chuẩn vào
    cùng PR.
+
+## 11. Đề xuất: `session.create` chạy workflow của project
+
+Trạng thái: **đề xuất, chờ Owner duyệt** (2026-12-22). Task: T-05-09 đến T-05-13. Chỉ là thiết kế, chưa có code. Dòng code
+dẫn theo nhánh T-05-02 (PR #457, `f873432`); đường dẫn bỏ tiền tố `packages/`. Chỗ ghi *(suy luận)* là chưa chạy thử.
+
+**Vì sao.** 02 §3.9 cho workflow project che built-in cùng `id`, đọc ở commit base của session. T-05-02 mới làm phần xem.
+Session vẫn lấy workflow từ danh mục built-in riêng (`engine-host/src/runtime.ts:122`, `:130`), nên cờ `projectInSessions`
+đang tắt.
+
+**Tóm tắt đề xuất:** tra workflow bất đồng bộ ở đúng commit base đã chốt; tách cổng project thành "chốt base" và "kiểm";
+workflow và `prompt_file` của project phải được dev tin cậy theo nội dung trước khi chạy; bật cờ ở task cuối.
+
+### 11.1 Đường đi hiện tại
+
+`session.create` và `session.fork` cùng đi qua `createSession` (`kernel/src/session/create.ts`):
+
+| # | Bước | Chỗ | Cần workflow? |
+|---|---|---|---|
+| 1 | Tìm project | `create.ts:67` | không |
+| 2 | Tra workflow, chỉ built-in, đồng bộ | `create.ts:69` | **tra ở đây, chưa có base** |
+| 3 | Quy tắc 6, `project_required` | `create.ts:73`, `:76` | có |
+| 4 | Vai trò (quy tắc 8), đọc `roles.yaml` ở commit cấu hình mặc định, **trước fetch** | `engine-host/src/roles.ts:30`, `:125` | có |
+| 5 | Có worktree: fetch, chốt base, namespace, LFS | `create.ts:82`, `services/project/src/workspace-precheck.ts:65`–`:87` | chỉ cần biết có worktree không |
+| 6 | Tin cậy lệnh, `requires`, ràng buộc, danh tính, `checks.yaml` | `services/project/src/gate.ts:106`–`:120` | có (`check`, bước ghi) |
+| 7 | Tham số, budget, resolve agent | `create.ts:95`–`:101` | có |
+| 8 | Snapshot: `prompt_file`, guard, ràng buộc, lệnh đã tin cậy, policy, plugin; chèn bước `policy` | `create.ts:103`, `kernel/src/runner/snapshot.ts:140`–`:157` | có |
+| 9 | Ghi snapshot + session + event trong một transaction | `create.ts:118` | — |
+
+Bước 6 và 8 đã đọc ở commit base (`configAt`, `create.ts:105`). Chưa đọc ở đó: workflow (2), vai trò (4), `roles.yaml` và
+`restrict.providers` lúc resolve agent (7; `roles.ts:84`–`:89` không nhận commit).
+
+Sau khi tạo, mọi chỗ đọc snapshot, không tra danh mục: `resume` (`resume.ts:26`), khôi phục sau khởi động lại
+(`kernel/src/recover/index.ts:21`), tạo worktree lần đầu (`kernel/src/runner/workspace.ts:46`), scheduler
+(`kernel/src/scheduler/index.ts:110`). Các đường này **không phải đổi** (INV-04).
+
+### 11.2 Thứ tự mới
+
+Có vòng lặp: phải đọc workflow mới biết có cần worktree, mà phải chốt base mới đọc đúng workflow. Gỡ bằng tra hai lượt:
+
+1. Tìm project.
+2. Fork, hoặc người dùng chọn `base`: chốt base trước (bước 4), rồi tra một lần ở đó. Còn lại: tra **tạm** ở commit cấu
+   hình mặc định, không fetch.
+3. Không có → `not_found`. Bản tạm không dùng worktree → giữ bản này, `configAt` = commit vừa đọc, bỏ qua bước 4.
+4. `gate.pin`: fetch, chốt base, namespace, LFS.
+5. Base khác commit đã đọc → **tra lại ở `baseSha`**. Không còn, hoặc không còn dùng worktree → `conflict` /
+   `workflow_changed`.
+6. So với bản đã xem trước (`expectedWorkflow {source, hash}`, tuỳ chọn) → lệch thì `conflict` / `workflow_changed`.
+7. Kiểm trên bản cuối: 02 §3.8 (gồm quy tắc 8 với `roles.yaml` ở cùng commit), `project_required`, tham số.
+8. `gate.check` ở cùng commit: tin cậy lệnh, **tin cậy workflow**, `requires`, ràng buộc, danh tính, `checks.yaml`.
+9. Budget, resolve agent, snapshot (kể cả `prompt_file`) ở cùng commit, rồi transaction.
+
+Thứ tự lỗi vẫn khớp 02 §13: ba lý do workspace đứng trước `trust_required`.
+
+| Trường hợp | Cách xử lý |
+|---|---|
+| `workspace: none` | Không fetch như nay. `configAt` là commit cấu hình mặc định, chốt một lần, dùng cho mọi nguồn của snapshot. Người dùng có chọn `base` thì chỉ giữ commit, không tạo worktree |
+| Chat | `id: chat` luôn là built-in (11.4), không đọc git để tra workflow |
+| Không project | Chỉ built-in |
+| Project không remote, base local | Base = HEAD branch local (02 §3.9). Đọc git lỗi → báo lỗi, không âm thầm dùng built-in |
+| Fork | Tra ở commit nguồn (F10 R8). `id` có thể ra bản khác bản nguồn đã chạy; tin cậy theo nội dung vẫn áp |
+| File project hỏng, trùng `id` built-in | Theo 02 §3.9b: bỏ qua file, bản có hiệu lực là built-in. Bước 6 chặn nếu người dùng đã xem trước bản khác |
+| "Chạy lại" | Là session mới: tra lại, không lấy snapshot cũ |
+| Tiếp tục, khởi động lại | Theo snapshot |
+| `aidev-cli run` | `workflow.get` (`apps/cli/src/run.ts:121`) đã trả `source`, `hash` → gửi kèm `expectedWorkflow`. CLI không có lệnh tin cậy (INV-10, Q5-F06-5) nên workflow project chưa tin cậy trong `AIDEV_HOME` của CLI thì dừng ở `trust_required` |
+
+### 11.3 Thay đổi lõi
+
+| Phương án | Lõi *(ước lượng)* | Nhận xét |
+|---|---|---|
+| **A. `WorkflowLookup` bất đồng bộ, nhận commit; tách `gate.prepare` thành `pin` + `check`** | +45 đến +60 | Thứ tự nằm một chỗ, test được bằng port giả; fork dùng chung; lõi không biết git |
+| B. Cổng project tự tra workflow, trả `{entry, pin}` | +15 đến +25 | Hai đường tra (có / không có project). Đẩy luật workflow vào `service-project` (1 488 / 1 600); phải nối `service-workflow-catalog` qua engine-host |
+| C. engine-host chốt base và tra trước khi gọi lõi | ~0 | Fork phải làm lại; base chốt hai lần; lõi không còn bảo đảm workflow và snapshot cùng commit |
+
+**Chọn A.** Lý do: điều cần bảo đảm là "bản đã kiểm = bản đã tin cậy = bản vào snapshot". A giữ điều đó ở một hàm trong
+lõi.
+
+```ts
+// kernel/src/session/runtime.ts
+export interface WorkflowEntry { workflow: Workflow; source: WorkflowSource; hash: string; configAt?: string }
+export interface WorkflowLookup {
+  /** `sha` vắng = commit cấu hình mặc định, không fetch. */
+  get(id: string, at: { projectId: string | null; sha?: string }): Promise<WorkflowEntry | undefined>;
+}
+export interface ProjectGate {
+  pin?(req: { projectId: string; base?: SessionBase; forkSha?: string }): Promise<ProjectGatePrepared>;
+  check(req: { projectId: string; entry: WorkflowEntry; writes: boolean; pin: WorkspacePin | null }): Promise<ApiFailure | null>;
+}
+```
+
+- **Trần.** Lõi đang 6 757 / 7 000 (đo `size-check` trên nhánh trên), đã qua mức cảnh báo 6 300 của ADR-015. Thêm việc này
+  còn khoảng 6 820. Chưa cần ADR nâng trần. Task lõi khác làm chật thì dùng đòn bẩy sẵn có của ADR-014 §3 (dời
+  `events/verify.ts`).
+- `createSession` dài 78 dòng, trần ESLint là 80: tách phần tra + chốt base ra file riêng (đã tính trong ước lượng).
+- `service-config` còn 3 dòng (1 197 / 1 200): **không** đặt code mới ở đó. Phần tin cậy workflow chia cho
+  `service-project` (lưu, cổng, khoảng +70) và `service-workflow-catalog` (724 / 1 000, liệt kê file của một workflow,
+  khoảng +80); engine-host nối.
+- engine-host dùng **một** danh mục nhiều nguồn cho cả `workflow.*` lẫn session, thay cho hai danh mục như nay.
+
+### 11.4 An toàn
+
+01 §6.1 coi repo là **bán tin cậy**. Workflow project là dữ liệu của repo, nhưng quyết định agent làm gì và với quyền nào.
+
+| Thứ workflow quyết định | Kiểm soát đang có | Đủ chưa |
+|---|---|---|
+| Bước `check` | Chỉ gọi theo tên; lệnh ở `checks.yaml` phải tin cậy, kiểm cả lúc chạy (INV-21) | đủ |
+| Guard | Không khai trong workflow; guard nhóm và app vẫn áp | đủ |
+| Bước `policy` (INV-08) | Lõi tự chèn trước mọi `git.pr`, cả lúc dựng lẫn đọc snapshot; luật lấy từ bản nhóm ∪ commit base | đủ |
+| Provider, model | `restrict.providers` loại mục ngoài danh sách | đủ, khi đọc ở đúng commit (11.1) |
+| Budget | Không vượt trần app | đủ |
+| Jev (`decide`) | Tắt mặc định, bật theo project (INV-17) | đủ |
+| **Profile `workspace-write` + nội dung prompt** | Profile cố định trong lõi, nhưng mức A không cô lập shell (02 §7.1) | **thiếu tin cậy** |
+| **Bước duyệt trước `git.pr`** | Quy tắc 6 chỉ đòi `check` hoặc `review`; bước `approval` là tuỳ workflow | **thiếu hiển thị** |
+| **Logic bước** (`goto`, `when` của `approval`, template, `with`) | `validateWorkflow` có luật nhưng chưa gọi ở đâu ngoài test; lúc chạy, `when` không kiểm gốc tham chiếu (`kernel/src/runner/flow.ts:63`) | **thiếu** |
+| `policy:` cấp workflow | Schema nhận; chưa thấy chỗ nào đọc | **bị bỏ qua im lặng** |
+
+**Tin cậy hiện có không phủ workflow.** Tập tin cậy chỉ gồm lệnh trong `checks.yaml`, `guards.yaml`
+(`adapters/git/src/config-read.ts:8`, `services/config/src/trust-commands.ts:28`). Project `untrusted` vẫn tạo được
+session nếu workflow không có bước `check` (`gate.ts:52`). Màn tin cậy có liệt kê tên file workflow (F12 R2) nhưng không
+hiện nội dung và không theo dõi thay đổi.
+
+**Yêu cầu trước khi bật:**
+
+- **S1. Tin cậy theo nội dung.** Session dùng workflow `source: project` chỉ tạo được khi workflow đó và **mọi
+  `prompt_file` nó dùng** khớp nội dung dev đã tin cậy trên máy này. Áp cho cả project `untrusted`, base khác, base local,
+  fork. Lệch, thiếu, không đọc được → `trust_required`, không tạo gì. Mã nội dung: `hash` của workflow đã parse (có sẵn ở
+  danh mục), SHA-256 của từng prompt.
+- **S2. Tập riêng, cộng dồn.** Lưu cặp (file, mã nội dung) trong `projects.settings_json`, giữ tối đa 500 mục mới nhất,
+  không gộp vào `commandsHash`. Bản cũ đã tin cậy vẫn dùng lại được. Lý do: sửa một workflow không khoá mọi session của
+  project như `needs_retrust`; và bản ở branch khác tin cậy được mà không làm bản ở base mặc định thành "đã đổi". Nay
+  `project.trustInfo` chỉ đọc commit mặc định, nên lệnh khác ở base khác chưa có cách tin cậy; workflow sẽ gặp việc này
+  thường xuyên (dev thử workflow mới trên branch của mình).
+- **S3. Dev thấy cái mình tin cậy.** Màn tin cậy hiện các bước, profile, toàn văn prompt, commit và tác giả gần nhất. Xác
+  nhận gửi lại đúng mã nội dung đã hiện; đổi giữa chừng → `conflict` (như AC-12-38). Chỉ từ UI (INV-10).
+- **S4. Một commit.** Workflow, prompt, vai trò, ràng buộc, checks đọc ở cùng `configAt`. Prompt đọc từ object git: chỉ
+  file thường, dưới `.aidev/workflows/`, ≤ 64 KB, giữ luật đường dẫn của `prompt-files.ts`. Không đọc working tree.
+- **S5. Validate khi nạp.** Gọi `validateWorkflow` (quy tắc 2–4, 6, 7) cho **mọi** nguồn, kể cả built-in. Sai → bỏ file
+  kèm lý do. Luật "`when` của `approval` chỉ theo `params`" phải có hiệu lực thật. File khai `policy:` → từ chối tới khi
+  có chỗ áp.
+- **S6. Giữ `chat`.** File project có `id: chat` bị bỏ qua kèm lý do: luồng chat, budget chat và giao diện chat đều nhận
+  theo `id` này.
+- **S7. Nói rõ khi không có người duyệt.** Workflow có `git.pr` mà không chắc có `approval` đứng trước → lưu ý ở Xem trước
+  và màn tin cậy. Không chặn.
+
+**Ràng buộc nhóm (02 §12.1).** Workflow là loại chức năng, theo commit cấu hình, không hợp với bản nhóm. Dev có thể chạy
+bản nới hơn ở base local. Đề xuất giữ vậy: cổng của nhóm là policy, CI và branch protection (02 §3.9). `restrict.*`,
+policy, guard vẫn áp hợp với bản nhóm.
+
+**Giới hạn còn lại.** `.claude/` và CLAUDE.md mà workflow bật (`skills`, `project_instructions`) đã được làm sạch
+(ADR-004) nhưng không nằm trong tập tin cậy. Dev có thể bấm tin cậy mà không đọc (rủi ro đã ghi ở 01 §6.3).
+
+**Nếu bật cờ mà chưa làm S1–S6:**
+
+| Rủi ro | Mức |
+|---|---|
+| Nội dung repo chưa ai xem điều khiển agent có quyền ghi và shell trên máy dev, kể cả project chưa tin cậy; INV-21 không chặn vì không phải "lệnh khai báo" | cao |
+| Fork hoặc base local đọc workflow ở commit do agent tạo, chưa qua `policy` | cao |
+| Workflow project trùng `id` built-in bỏ bước duyệt mà người dùng không biết; PR vẫn qua `policy` nhưng không có người xem | cao |
+| Bản chạy khác bản xem trước vì fetch xen giữa | vừa |
+| Workflow sai luật vẫn chạy: bước duyệt có thể bị bỏ qua, hoặc session dừng giữa chừng | vừa |
+| `id: chat` trong repo đổi hành vi mọi chat của project | vừa |
+
+### 11.5 Hiển thị
+
+- **Session mới, CLI.** Bật cờ thì `workflow.list` / `get` / `preview` trả bản có hiệu lực. Xem trước hiện nguồn; bấm Bắt
+  đầu gửi `expectedWorkflow`. `workflow_changed` → tải lại xem trước, giữ nội dung đã nhập. Chưa tin cậy → nút Bắt đầu
+  tắt, có link mở màn tin cậy (như AC-02-13).
+- **Xem trước đúng bản sẽ chạy.** Handler nay chỉ đọc lại ở base khi bản tìm được là của project
+  (`services/workflow-catalog/src/index.ts:286`). Khi bật cờ phải tra ở base **bất kể** nguồn: base có thể thêm hoặc bỏ
+  bản project. `workflow.list` nhận thêm `base?` để thấy workflow chỉ có ở branch đã chọn.
+- **Màn Workflows, tạm thời: nên đổi chữ.** "Không dùng: bản … được dùng thay" và "Dùng thay bản …" đang sai với bản sẽ
+  chạy. Đổi tạm `row.shadowed` thành "Cùng id với bản {{source}}. Session mới hiện vẫn chạy bản này.", `row.overrides`
+  thành "Cùng id với bản {{source}}. Session mới hiện vẫn chạy bản built-in."; nhóm project thêm một dòng "Hiện chỉ xem,
+  chưa chạy được trong session." Làm ở T-05-10, trả chữ cũ ở T-05-13. JA soạn cùng PR.
+
+### 11.6 Contracts, spec, ADR, migration
+
+| Thứ | Thay đổi | Nhánh đích |
+|---|---|---|
+| contracts | `session.create`: `expectedWorkflow?`. `WorkflowPreview`: `workflow {source, hash, configSha}`, `trust`; mã lưu ý `pr_without_approval`. `workflow.list`: `base?`. Query `workflow.trustInfo({projectId, id, base?})`, command `workflow.trust({projectId, id, configSha, files})`. `trust_required` và event `trust_granted`: thêm phần file workflow (tuỳ chọn) | `main` (T-05-09) |
+| 02 | §3.9: tra ở base, `chat` dành riêng. §3.8: nơi chạy validate, `policy:` chưa hỗ trợ. §13: `workflow_changed`, `trust_required` cho workflow. §15 INV-21: câu chữ dưới | `main` (T-05-09) |
+| F05, F12, F13, 01 §6.1, §6.3 | F05: AC mới. F12 R2, R2b: tin cậy workflow. F13 R1: payload `trust_granted`. 01: dòng repo đích | `main` (T-05-09) |
+| ADR | Không cần *(suy luận)*: không nâng trần, không thêm loại event (F13 R1 đòi ADR khi thêm loại) | — |
+| Migration | Không: khoá mới trong JSON `projects.settings_json`, vắng = rỗng (`services/project/src/store.ts:74`) | — |
+| Code | T-05-10 đến T-05-13 | nhánh sóng `int/p2-*` |
+
+INV-21, thêm vế *(đề xuất)*: "…; không session nào được tạo từ workflow hay `prompt_file` của project khi đúng nội dung đó
+chưa được dev tin cậy trên máy này".
+
+AC đề xuất cho F05. Thêm vào spec ở T-05-09 sau khi Owner duyệt; số và phase theo câu hỏi 1:
+
+- AC-05-16: `origin/main` có `.aidev/workflows/x.yaml` và prompt đã tin cậy, working tree có bản khác → session chạy đúng
+  bản ở base đã chốt, snapshot ghi `source: project`. Sửa file rồi khởi động lại app → session vẫn theo snapshot (INV-04).
+- AC-05-17 (INV-21): Workflow project hoặc một `prompt_file` của nó chưa tin cậy đúng nội dung (project chưa tin cậy, đồng
+  đội vừa đổi, base local, fork) → `trust_required`, không có session, worktree hay lượt agent. Tin cậy xong → tạo được.
+  Session dùng workflow khác không bị chặn.
+- AC-05-18: Bản ở base vừa fetch khác bản đã xem trước → `conflict` / `workflow_changed`, không tạo session; hộp thoại
+  hiện bản mới, giữ nội dung đã nhập.
+- AC-05-19: File project có `id: chat`, `goto` tiến, `when` của `approval` không theo `params`, hoặc `with` sai → bị bỏ
+  qua kèm lý do; chat vẫn là built-in.
+
+### 11.7 Thứ tự làm và test
+
+1. T-05-10 làm ngay được sau T-05-02: có ích cho cả built-in, không chờ quyết định về tin cậy (trừ câu hỏi 4).
+2. T-05-09 sau khi Owner trả lời. Rồi T-05-11, T-05-12 (cờ vẫn tắt). T-05-13 bật cờ, **sau cùng**.
+
+Test chính: lõi với port giả (tra lại khi base đổi, không tra lại khi trùng, fork, `workspace: none` không fetch);
+engine-host với git thật và remote bare (đồng đội đẩy bản mới giữa xem trước và tạo; base local; repo không remote; prompt
+là symlink, quá lớn, thiếu); thử bỏ từng điều kiện S1–S6 để chắc test bắt được.
+
+### 11.8 Câu hỏi cho Owner
+
+1. **Làm ở phase nào?** Đề xuất: Phase 2, sóng 2b, không phải điều kiện ra Phase 2 (AC Phase 2 của F05 chỉ cần xem). Không
+   kịp thì dời Phase 3, cờ vẫn tắt.
+2. **Tin cậy workflow theo nội dung, tập riêng (S1, S2)?** Đề xuất: có. Phương án khác: gộp vào `commandsHash`, ít code
+   hơn, nhưng mỗi lần sửa prompt sẽ khoá mọi session của project, kể cả chat.
+3. **Sửa câu chữ INV-21** hay thêm INV mới? Đề xuất: sửa INV-21, vì cùng một ý và cùng cổng.
+4. **Dành riêng `chat` và từ chối `policy:` cấp workflow** tới khi có chỗ áp? Đề xuất: có cả hai.
+5. **PR không có bước duyệt**: chỉ lưu ý hay chặn? Đề xuất: lưu ý. Chặn thì phải đổi quy tắc 6 cho mọi nguồn.
+6. **Đổi chữ tạm ở màn Workflows** (11.5)? Đề xuất: có.
+7. **CLI** không chạy được workflow project chưa tin cậy, và không thêm lệnh tin cậy. Đề xuất: chấp nhận, giữ Q5-F06-5.
+8. **Đưa `.claude/` và CLAUDE.md mà workflow bật vào tập tin cậy?** Đề xuất: chưa, ghi là giới hạn; xem lại khi có người
+   dùng thật.
