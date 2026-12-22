@@ -192,7 +192,7 @@ Owner chốt 2026-12-22:
   thread cho việc mới ở các chỗ đó.
 - **Review và merge PR vào `int/p2-2a`, và đồng bộ `main` → int, ở lại phiên local "Ra Soat"** (Owner: "phần merged thì để lại
   phiên này làm"). Duet không merge vào int, nên không cần quyền tự merge cho Duet. PR của thread Duet cũng do phiên local
-  review và merge theo §2.2, khi PR đã Ready và CI xanh.
+  review và merge theo §2.2, khi PR đã Ready và CI xanh. Duet ghi review của mình trên PR; phiên local đọc review đó, kiểm lại theo §2.2 rồi merge.
 - PR vào `main` vẫn chờ Owner từng PR một (§2.1).
 
 Giới hạn 4 làn tính chung cho làn local và thread Duet: đếm theo §7.2.
