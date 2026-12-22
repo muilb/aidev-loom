@@ -122,10 +122,11 @@ export function BaseField({ id, project, choice, error, preview }: BaseFieldProp
   );
 }
 
-export type PreviewNotice = 'stale' | 'aidevUncommitted';
+/** Cảnh báo về base (R7); lưu ý kèm chi tiết của engine (`WorkflowPreview.notices`) ở `PreviewPanel`. */
+export type BaseNotice = 'stale' | 'aidevUncommitted';
 
 /** Cảnh báo không chặn (R7). */
-export function previewNotices(p: Pick<WorkflowPreview, 'base' | 'warnings'>): PreviewNotice[] {
+export function previewNotices(p: Pick<WorkflowPreview, 'base' | 'warnings'>): BaseNotice[] {
   return [...(p.base?.stale ? (['stale'] as const) : []), ...(p.warnings.includes('aidev_uncommitted') ? (['aidevUncommitted'] as const) : [])];
 }
 

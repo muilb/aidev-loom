@@ -2,7 +2,7 @@
 // Phase 1 chỉ có nguồn `built-in`, do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, agentSteps, apiError, decideLabelWarnings, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
+  AGENT_ROLES, ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, decideLabelWarnings, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
   validateSessionInput, WorkflowSchema,
   type AgentRef, type AgentResolution, type AgentRole, type AgentStep, type ApiOutput, type AppSettings, type Budget, type Params,
   type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
@@ -14,7 +14,7 @@ import {
   roleDefinition,
 } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
-import { checkPreviewPlugin, maxTurnsWarnings, onceWarner, workflowAgentIssues, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
+import { checkPreviewPlugin, labelNotices, maxTurnsNotices, noticeText, onceWarner, workflowAgentIssues, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
 import { labelWarningText, workflowDecideIssues } from './decide.ts';
 
 export * from './agent-step.ts';
@@ -337,12 +337,12 @@ async function preview(
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
   const registry = requireProviders(services);
   const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
-  // Contracts chưa có mã cảnh báo cho hai loại dưới (`PREVIEW_WARNINGS`) → ghi log như nhãn `decide`, không chặn.
-  maxTurnsWarnings(e.workflow, agents, registry).forEach(warn);
-  // Có worktree mà chưa biết base (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
-  if (projectId !== undefined && ports.plugin && workflowNeedsPlugin(e.workflow) && (!workspace || info.base)) {
-    checkPreviewPlugin(e.workflow, await ports.plugin({ projectId, ...(info.base ? { sha: info.base.sha } : {}) }), warn);
-  }
+  // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
+  // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
+  const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow) && (!workspace || info.base) ? ports.plugin : undefined;
+  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...(info.base ? { sha: info.base.sha } : {}) })) : null;
+  const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
+  logged.forEach((n) => warn(noticeText(n)));
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
   const seen = new Set<string>();
   const roles = agents.map((a) => a.resolution).filter((r) => {
@@ -360,6 +360,7 @@ async function preview(
     decisions: jev ? effectiveDecisionsMode(jev, info.teamRestrictions?.decisions === 'deny') : 'off',
     base: workspace ? info.base : null,
     warnings: workspace ? [...new Set(info.warnings)] : [],
+    notices: [...logged, ...labelNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
     teamRestrictions: info.teamRestrictions,
   };
 }

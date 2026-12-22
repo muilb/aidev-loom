@@ -144,7 +144,11 @@
   },
   "notice": {
     "stale": "Base có thể cũ: lần fetch gần nhất lỗi hoặc chưa fetch branch này. App sẽ fetch lại khi tạo session.",
-    "aidevUncommitted": ".aidev/ có thay đổi chưa commit hoặc chưa có trong base. Session dùng cấu hình ở commit base, không dùng bản đó."
+    "aidevUncommitted": ".aidev/ có thay đổi chưa commit hoặc chưa có trong base. Session dùng cấu hình ở commit base, không dùng bản đó.",
+    "maxTurns": "Bước {{step}}: {{provider}} không áp được giới hạn số lượt (max_turns). Bước vẫn chạy, nhưng không bị giới hạn số lượt.",
+    "decideLabel": "Bước {{step}}: điều kiện when so với nhãn \"{{label}}\", nhưng bước decide {{decide}} không có nhãn này. Kiểm tra lại tên nhãn.",
+    "sanitized": "{{count}} file trong .claude/ sẽ bị làm sạch hoặc bỏ khi chép cho session:",
+    "sanitizedMore": "và {{count}} file khác"
   },
   "team": {
     "label": "Ràng buộc nhóm",

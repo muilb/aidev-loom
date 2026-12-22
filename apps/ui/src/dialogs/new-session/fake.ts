@@ -91,6 +91,8 @@ export interface FakeNewSessionOptions {
   /** Base của workflow có worktree khi có project (R7); vắng → `fakeBase`. */
   base?: (base: SessionBase | undefined) => PreviewBase | null;
   warnings?: WorkflowPreview['warnings'];
+  /** Lưu ý kèm chi tiết (T-06-33); vắng → không có. */
+  notices?: WorkflowPreview['notices'];
   /** Ràng buộc nhóm khi có project; vắng → không mục nào. */
   teamRestrictions?: NonNullable<WorkflowPreview['teamRestrictions']>;
 }
@@ -142,6 +144,7 @@ function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base }: Pick
     decisions: opts.decisions ?? 'off',
     base: worktree ? (opts.base ?? fakeBase)(base) : null,
     warnings: worktree ? (opts.warnings ?? []) : [],
+    ...(opts.notices ? { notices: opts.notices } : {}),
     teamRestrictions: projectId === undefined ? null : (opts.teamRestrictions ?? {}),
   };
 }
