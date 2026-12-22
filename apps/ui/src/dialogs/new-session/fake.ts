@@ -10,6 +10,7 @@ import {
   parseWhen,
   validateSessionInput,
   type PreviewBase,
+  type PreviewOnFail,
   type SessionBase,
   type SessionDetail,
   type WorkflowPreview,
@@ -116,14 +117,18 @@ function fakeId(n: number): string {
   return `01JS00000000000000${'00'}${s}`;
 }
 
-interface FakeStep {
+export interface FakeStep {
   id: string;
   uses?: string;
   when?: string;
+  /** Vắng → `stop`. */
+  onFail?: PreviewOnFail;
+  /** Bước tự chèn (02 §3.8 quy tắc 6). */
+  auto?: boolean;
 }
 
-/** Xem trước giả: bước có `when` tính trên `{params}` (R6), vai trò `assistant` (có thể không resolve), budget, Jev. */
-function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base }: Pick<ApiParsedInput<'workflow.preview'>, 'params' | 'projectId' | 'base'>, opts: FakeNewSessionOptions): WorkflowPreview {
+/** Xem trước giả: bước có `when` tính trên `{params}` (R6), vai trò `assistant` (có thể không resolve), budget, Jev. Dùng chung với màn Workflows. */
+export function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base }: Pick<ApiParsedInput<'workflow.preview'>, 'params' | 'projectId' | 'base'>, opts: FakeNewSessionOptions): WorkflowPreview {
   const worktree = wf.workspace === 'worktree' && projectId !== undefined;
   const role = 'assistant';
   const decl: FakeStep[] = opts.steps?.[wf.id] ?? (wf.id === FAKE_IMPLEMENT_WORKFLOW.id ? FAKE_IMPLEMENT_STEPS : undefined) ?? Array.from({ length: wf.stepCount }, (_, i) => ({ id: i === 0 ? 'chat' : `step-${i + 1}` }));
@@ -132,7 +137,7 @@ function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base }: Pick
     return expr !== null && !evalWhen(expr, { params });
   };
   return {
-    steps: decl.map((s) => ({ id: s.id, uses: s.uses ?? 'agent', skipped: skipped(s.when), auto: true, when: s.when ?? null, onFail: 'stop' })),
+    steps: decl.map((s) => ({ id: s.id, uses: s.uses ?? 'agent', skipped: skipped(s.when), auto: s.auto ?? false, when: s.when ?? null, onFail: s.onFail ?? 'stop' })),
     agents: [
       opts.unresolvedRoles?.includes(role)
         ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [] }
