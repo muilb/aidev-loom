@@ -147,3 +147,35 @@
 .sh-meter-text {
   font-variant-numeric: tabular-nums;
 }
+
+/* Hộp thoại "Chạy tiếp…" (F03 R1, T-03-15). */
+.rs-group {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.rs-step {
+  display: block;
+  padding: 2px 0;
+}
+
+.rs-field {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--space-2);
+}
+
+.rs-field textarea {
+  resize: vertical;
+}
+
+.rs-hint {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.rs-alert {
+  margin-top: var(--space-3);
+}

@@ -90,6 +90,37 @@ describe('kernel/runner — session.pause (T-03-06)', () => {
     expect(detail).toMatchObject({ state: 'paused', pauseReason: 'user', currentStepId: 'b' });
   });
 
+  it('F03 R1: pausePending — true từ lúc nhận lệnh tới ranh giới bước (session.get, kết quả lệnh, topic); paused → false', async () => {
+    const g = setup();
+    const id = await create();
+    await until(() => g.started.length === 1);
+    const get = async () => (await call('session.get', { sessionId: id })) as unknown as SessionDetail;
+    expect(await get()).toMatchObject({ state: 'running', pausePending: false });
+    // Không nối ReviewPort → không biết approval đang chờ: trường vắng.
+    expect(await get()).not.toHaveProperty('pendingApprovalId');
+    const { session } = await pause(id);
+    expect(session).toMatchObject({ state: 'running', pausePending: true });
+    expect(await get()).toMatchObject({ state: 'running', pausePending: true });
+    // Chờ ranh giới bước không có event: lệnh tự đẩy trạng thái lên topic của session.
+    const pushed = (h as ChatHarness).published.filter((p) => p.topic === `session:${id}`).flatMap((p) => (p.events as { session: SessionDetail }[]).map((e) => e.session));
+    expect(pushed.at(-1)).toMatchObject({ state: 'running', pausePending: true });
+    g.release('a');
+    await h?.settle();
+    expect(await get()).toMatchObject({ state: 'paused', pausePending: false });
+  });
+
+  it('F03 R1: pausePending — huỷ khi đang chờ ranh giới → false', async () => {
+    const g = setup();
+    const id = await create();
+    await until(() => g.started.length === 1);
+    await pause(id);
+    expect(h?.engine.runner.pausePending(id)).toBe(true);
+    await call('session.cancel', { sessionId: id });
+    expect(h?.engine.runner.pausePending(id)).toBe(false);
+    g.release('a');
+    await h?.settle();
+  });
+
   it('F16 R18: running + app_quit → pause_reason app_quit; gọi lại khi đang chờ giữ lý do mới nhất', async () => {
     const g = setup();
     const id = await create();

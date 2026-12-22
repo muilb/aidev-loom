@@ -2,7 +2,7 @@
 // và nối nút xem chi tiết với tab; duyệt, gửi form, phím A / C / R, `conflict` là việc của thẻ (components/approval).
 // Đích `approval` của lần điều hướng (Ctrl+Shift+N, F16 R13) → focus vào thẻ.
 import type { ApprovalView, Id, SessionDetail } from '@aidev/contracts';
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApprovalCard } from '../../../components/approval/ApprovalCard.tsx';
 import type { OpenTarget } from '../../../components/approval/blocks.tsx';
@@ -47,10 +47,17 @@ function Card({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }) {
   return <p role="status">{t(`needYou.closed.${view.state}`, { title: visibleName(approval.title) })}</p>;
 }
 
-/** Thẻ + focus khi là đích điều hướng: thẻ có nút thì vào thẻ (để dùng phím A / C / R), form thì vào ô đầu tiên. */
+/** Focus vào thẻ trong `root`: thẻ có nút thì vào thẻ (để dùng phím A / C / R), form thì vào ô đầu tiên. */
+export function focusApprovalCard(root: HTMLElement | null): void {
+  const el = root?.querySelector<HTMLElement>('.ap-card[tabindex="0"], .ap-card :is(input, textarea, select)');
+  el?.scrollIntoView?.({ block: 'nearest' });
+  el?.focus();
+}
+
+/** Thẻ + focus khi là đích điều hướng. */
 function TargetCard({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }) {
   const ref = useRef<HTMLDivElement>(null);
-  useScreenTarget('approval', view.approval.id, () => ref.current?.querySelector<HTMLElement>('.ap-card[tabindex="0"], .ap-card :is(input, textarea, select)')?.focus());
+  useScreenTarget('approval', view.approval.id, () => focusApprovalCard(ref.current));
   return (
     <div ref={ref}>
       <Card view={view} onOpen={onOpen} />
@@ -116,13 +123,15 @@ export interface NeedYouProps {
   onOpen: OpenTarget;
   /** Mở session con. */
   onOpenSession?: ((id: Id) => void) | undefined;
+  /** Khung thẻ, cho nút "Mở thẻ duyệt" của header (`focusApprovalCard`). */
+  rootRef?: RefObject<HTMLDivElement | null>;
 }
 
 /** Vẽ khi session `waiting`; trạng thái khác → không có gì (thẻ và nhận xét đang gõ bị bỏ). */
-export function NeedYou({ session, onOpen, onOpenSession }: NeedYouProps) {
+export function NeedYou({ session, onOpen, onOpenSession, rootRef }: NeedYouProps) {
   if (session.state !== 'waiting' || session.waitingFor === null) return null;
   return (
-    <div className="ny">
+    <div className="ny" ref={rootRef}>
       {session.waitingFor === 'children' ? <Children session={session} onOpenSession={onOpenSession} /> : <PendingApproval session={session} onOpen={onOpen} />}
     </div>
   );

@@ -62,6 +62,34 @@ describe('Nút theo trạng thái (F03 R1)', () => {
     expect(btn('Huỷ')).not.toBeNull();
   });
 
+  it('F03 R1: mở lại màn khi engine báo pausePending → nút "Đang tạm dừng…" khoá, chip ghi "Tạm dừng sau bước này"', async () => {
+    const s = fakeSession({ state: 'running', pausePending: true });
+    const { push } = setup(s);
+    const busy = await screen.findByRole('button', { name: 'Đang tạm dừng…' });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect(btn('Tạm dừng')).toBeNull();
+    expect(screen.getByText(/Tạm dừng sau bước này/)).toBeTruthy();
+    // Engine không còn chờ (vd. huỷ lệnh ở nơi khác) → nút bấm lại được, chip bỏ dòng chờ.
+    push({ pausePending: false });
+    await screen.findByRole('button', { name: 'Tạm dừng' });
+    expect(screen.queryByText(/Tạm dừng sau bước này/)).toBeNull();
+  });
+
+  it('F03 R1: pausePending vắng / false → như cũ; chỉ hiện khi running', async () => {
+    for (const s of [fakeSession({ state: 'running' }), fakeSession({ state: 'running', pausePending: false }), fakeSession({ state: 'paused', pausePending: true })]) {
+      setup(s);
+      await screen.findByRole('button', { name: s.state === 'paused' ? 'Tiếp tục' : 'Tạm dừng' });
+      expect(screen.queryByText(/Tạm dừng sau bước này/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('JA: 一時停止待ち', async () => {
+    setup(fakeSession({ state: 'running', pausePending: true }), { lng: 'ja' });
+    expect(await screen.findByRole('button', { name: '一時停止を待っています…' })).toBeTruthy();
+    expect(screen.getByText(/このステップの後で一時停止/)).toBeTruthy();
+  });
+
   it('AC-03-06: event paused tới trước khi session.pause trả về → không lùi về running', async () => {
     const s = fakeSession({ state: 'running' });
     const { engine, push } = setup(s);
