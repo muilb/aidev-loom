@@ -149,7 +149,7 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 
 ## 11. Đề xuất: `session.create` chạy workflow của project
 
-Trạng thái: **đề xuất, chờ Owner duyệt** (2026-12-22). Task: T-05-09 đến T-05-13. Chỉ là thiết kế, chưa có code. Dòng code
+Trạng thái: **Owner đồng ý hướng làm và cả 8 điểm ở §11.8** (2026-12-22). Task: T-05-09 đến T-05-13. Chỉ là thiết kế, chưa có code. Dòng code
 dẫn theo nhánh T-05-02 (PR #457, `f873432`); đường dẫn bỏ tiền tố `packages/`. Chỗ ghi *(suy luận)* là chưa chạy thử.
 
 **Vì sao.** 02 §3.9 cho workflow project che built-in cùng `id`, đọc ở commit base của session. T-05-02 mới làm phần xem.
@@ -335,7 +335,7 @@ policy, guard vẫn áp hợp với bản nhóm.
 INV-21, thêm vế *(đề xuất)*: "…; không session nào được tạo từ workflow hay `prompt_file` của project khi đúng nội dung đó
 chưa được dev tin cậy trên máy này".
 
-AC đề xuất cho F05. Thêm vào spec ở T-05-09 sau khi Owner duyệt; số và phase theo câu hỏi 1:
+AC đề xuất cho F05. Thêm vào spec ở T-05-09 (Phase 2, §11.8 mục 1):
 
 - AC-05-16: `origin/main` có `.aidev/workflows/x.yaml` và prompt đã tin cậy, working tree có bản khác → session chạy đúng
   bản ở base đã chốt, snapshot ghi `source: project`. Sửa file rồi khởi động lại app → session vẫn theo snapshot (INV-04).
@@ -349,23 +349,22 @@ AC đề xuất cho F05. Thêm vào spec ở T-05-09 sau khi Owner duyệt; số
 
 ### 11.7 Thứ tự làm và test
 
-1. T-05-10 làm ngay được sau T-05-02: có ích cho cả built-in, không chờ quyết định về tin cậy (trừ câu hỏi 4).
-2. T-05-09 sau khi Owner trả lời. Rồi T-05-11, T-05-12 (cờ vẫn tắt). T-05-13 bật cờ, **sau cùng**.
+1. T-05-10 làm ngay được sau T-05-02: có ích cho cả built-in, không chờ phần tin cậy.
+2. T-05-09 song song với T-05-10 (câu chữ spec, contracts chờ Owner duyệt ở PR đó). Rồi T-05-11, T-05-12 (cờ vẫn tắt). T-05-13 bật cờ, **sau cùng**.
 
 Test chính: lõi với port giả (tra lại khi base đổi, không tra lại khi trùng, fork, `workspace: none` không fetch);
 engine-host với git thật và remote bare (đồng đội đẩy bản mới giữa xem trước và tạo; base local; repo không remote; prompt
 là symlink, quá lớn, thiếu); thử bỏ từng điều kiện S1–S6 để chắc test bắt được.
 
-### 11.8 Câu hỏi cho Owner
+### 11.8 Quyết định của Owner (2026-12-22)
 
-1. **Làm ở phase nào?** Đề xuất: Phase 2, sóng 2b, không phải điều kiện ra Phase 2 (AC Phase 2 của F05 chỉ cần xem). Không
-   kịp thì dời Phase 3, cờ vẫn tắt.
-2. **Tin cậy workflow theo nội dung, tập riêng (S1, S2)?** Đề xuất: có. Phương án khác: gộp vào `commandsHash`, ít code
-   hơn, nhưng mỗi lần sửa prompt sẽ khoá mọi session của project, kể cả chat.
-3. **Sửa câu chữ INV-21** hay thêm INV mới? Đề xuất: sửa INV-21, vì cùng một ý và cùng cổng.
-4. **Dành riêng `chat` và từ chối `policy:` cấp workflow** tới khi có chỗ áp? Đề xuất: có cả hai.
-5. **PR không có bước duyệt**: chỉ lưu ý hay chặn? Đề xuất: lưu ý. Chặn thì phải đổi quy tắc 6 cho mọi nguồn.
-6. **Đổi chữ tạm ở màn Workflows** (11.5)? Đề xuất: có.
-7. **CLI** không chạy được workflow project chưa tin cậy, và không thêm lệnh tin cậy. Đề xuất: chấp nhận, giữ Q5-F06-5.
-8. **Đưa `.claude/` và CLAUDE.md mà workflow bật vào tập tin cậy?** Đề xuất: chưa, ghi là giới hạn; xem lại khi có người
-   dùng thật.
+1. Làm ở **Phase 2, sóng 2b**, không phải điều kiện ra Phase 2 (AC Phase 2 của F05 chỉ cần xem). Không kịp thì dời Phase 3,
+   cờ vẫn tắt.
+2. **Tin cậy workflow theo nội dung, tập riêng** (S1, S2). Không gộp vào `commandsHash`: gộp thì mỗi lần sửa prompt sẽ khoá
+   mọi session của project, kể cả chat.
+3. **Sửa câu chữ INV-21**, không thêm INV mới: cùng một ý và cùng cổng.
+4. **Dành riêng `chat`** và **từ chối `policy:` cấp workflow** tới khi có chỗ áp.
+5. PR không có bước duyệt: **chỉ lưu ý**, không chặn. Chặn thì phải đổi quy tắc 6 cho mọi nguồn.
+6. **Đổi chữ tạm** ở màn Workflows (11.5).
+7. **CLI** không chạy workflow project chưa tin cậy và không thêm lệnh tin cậy (giữ Q5-F06-5).
+8. **Chưa** đưa `.claude/` và CLAUDE.md mà workflow bật vào tập tin cậy; ghi là giới hạn, xem lại khi có người dùng thật.
