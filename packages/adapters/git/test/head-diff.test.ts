@@ -288,6 +288,17 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     expect(leftovers().filter((n) => !before.includes(n))).toEqual([]);
   });
 
+  it('danh sách file thiếu của một phần (`--really-refresh`) có trần lớn; bị cắt → so lại cả cây', async () => {
+    const { wt } = await worktree('refresh bị cắt');
+    const limits: (number | undefined)[] = [];
+    const c = counting((_cwd, args, o) => {
+      if (args.includes('--really-refresh')) limits.push(o?.maxOutputBytes);
+    });
+    const g: GitClient = { ...git, run: async (cwd, args, o) => ({ ...(await c.g.run(cwd, args, o)), ...(args.includes('--really-refresh') ? { truncated: true } : {}) }) };
+    expect(await diff(wt, g)).toEqual([]);
+    if (many) expect([limits.every((n) => (n ?? 0) >= 100 * 1024 * 1024), c.whole()]).toEqual([true, 1]);
+  });
+
   it('huỷ giữa chừng → ném lỗi, không coi là sạch', async () => {
     const { wt } = await worktree('huỷ');
     const ac = new AbortController();

@@ -40,9 +40,19 @@ Tổng: lượt đủ file 21/21 đạt; lượt lọc 4/4 đạt (17 bỏ qua d
   khi chạy (gỡ junction bằng `rmdir` trước, không đi theo link). Nên sửa `cleanup` của test: gỡ junction trước rồi thử lại vài lần.
 - Lượt này không tốn nhiều: mỗi ca một lượt ngắn với `haiku`.
 
-## Chưa kiểm bằng Claude thật
+## INV-13 với guard thật của kernel (bổ sung cùng ngày)
 
-- INV-13 với **guard thật của kernel** nối vào provider (Read / Grep / Glob ngoài worktree; Grep duyệt thư mục chứa mục nhạy cảm): test thật
-  chỉ dùng một `toolGuard` giả luôn chặn để chứng minh đường hook → `tool_blocked`. Quyết định của guard kernel được kiểm ở
-  `packages/kernel/test/guard-chain.test.ts` và `guard-paths.win.test.ts` (NTFS thật: junction, 8.3, `\\?\`, ADS), không qua SDK thật.
-  Muốn đóng hẳn phần này: thêm một ca thật dùng guard của kernel (`readScope` worktree) và gọi Grep / Glob ở thư mục cha.
+`packages/engine-host/test/claude-guard-real.test.ts` (chỉ chạy khi `AIDEV_REAL=1`): `createToolGuard` của kernel (profile
+`read-only`, `readScope` worktree) nối vào `provider-claude` thật, **không** truyền `denyRules`, nên chỉ có lớp hook. Thư mục
+"home" là thư mục tạm (host giả của guard).
+
+| Ca | Kết quả |
+|---|---|
+| Read đường dẫn tuyệt đối ngoài worktree → `tool_blocked` tầng `readScope`, không lọt nội dung | **đạt** |
+| Read bằng `../` ra ngoài worktree → `readScope` | **đạt** |
+| Grep với `path` là thư mục cha của worktree → chặn (`readScope` / `sensitive`), không lọt nội dung | **đạt** |
+| Glob `../**/*` → chặn, không lộ tên file ngoài worktree | **đạt** |
+| `readAllow` chứa home: Grep duyệt home (có `.ssh`) → `sensitive` chặn (đọc gián tiếp); Read file thường trong home → đọc được | **đạt** |
+
+Tổng 5/5 đạt (`haiku`, khoảng 32 s). Kiểm ngược: thay guard bằng hàm luôn cho qua → ca Read tuyệt đối và ca Glob **đỏ** (2/2
+bắt được), nên test thật sự phát hiện khi guard không chặn.
