@@ -17,21 +17,37 @@ export const MAX_SUBMODULE_DEPTH = 8;
  * sau `add -A`, xem `assertCommitSafe`).
  */
 export async function initializedSubmodules(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string[]> {
-  const rels = new Set<string>();
+  return [...(await submoduleLinks(git, dir, signal)).keys()];
+}
+
+/** Như `initializedSubmodules`, kèm sha mà gitlink trong cây của HEAD ghim (null: gitlink chỉ có trong index). */
+async function submoduleLinks(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<Map<string, string | null>> {
+  const links = new Map<string, string | null>();
   const out = await git.out(dir, ['ls-files', '--stage', '-z'], { signal });
   for (const rec of out.split('\0')) {
     const tab = rec.indexOf('\t');
-    if (tab >= 0 && rec.startsWith(`${GITLINK} `)) rels.add(rec.slice(tab + 1));
+    if (tab >= 0 && rec.startsWith(`${GITLINK} `)) links.set(rec.slice(tab + 1), null);
   }
   // HEAD chưa có (repo rỗng) → git thoát 128, bỏ qua.
   const head = await git.run(dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
   if (head.exitCode === 0) {
     for (const rec of head.stdout.split('\0')) {
       const tab = rec.indexOf('\t');
-      if (tab >= 0 && rec.startsWith(`${GITLINK} commit `)) rels.add(rec.slice(tab + 1));
+      const prefix = `${GITLINK} commit `;
+      if (tab >= 0 && rec.startsWith(prefix)) links.set(rec.slice(tab + 1), rec.slice(prefix.length, tab));
     }
   }
-  return [...rels].filter((rel) => fs.existsSync(path.join(dir, rel, '.git')));
+  return new Map([...links].filter(([rel]) => fs.existsSync(path.join(dir, rel, '.git'))));
+}
+
+/**
+ * Sha mà đúng ref `HEAD` của gitdir trỏ tới; HEAD không phân giải được → null. Không dùng `rev-parse HEAD`: khi HEAD hỏng nó
+ * tìm tiếp `refs/tags/HEAD`, `refs/heads/HEAD`…, là ref agent tạo được. Qua được bước này thì chữ `HEAD` trong các lệnh git
+ * sau là HEAD thật.
+ */
+async function realHead(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string | null> {
+  const res = await git.run(dir, ['show-ref', '--verify', '--hash', 'HEAD'], { signal, okCodes: [0, 1, 128] });
+  return res.exitCode === 0 ? res.stdout.trim() : null;
 }
 
 /** `child` nằm trong `root` (cả hai đã realpath), kể cả chính `root`. Windows so không phân biệt hoa thường. */
@@ -160,13 +176,15 @@ async function trustedTrees(
   }
   // Gitdir đã ghim luôn là `<common>/worktrees/<tên>` (worktreeGitDir): thư mục chung suy từ đường dẫn, không từ file.
   const root: TrustedTree = { dir: worktree, git: pinGit(git, worktree, pinned, path.dirname(path.dirname(pinned))) };
+  if ((await realHead(root.git, root.dir, signal)) === null) throw refuse(worktree, 'HEAD của worktree không trỏ tới commit nào', action);
   return [root, ...(await submoduleTrees(git, root, pinned, rootReal, action, signal))];
 }
 
 /**
  * Mọi submodule đã khởi tạo dưới `root` (đệ quy, tới `MAX_SUBMODULE_DEPTH`): thư mục thật trong worktree; file `.git`
  * trỏ tới gitdir nằm trong `modules/` của gitdir cha (git tự tạo, ngoài worktree); gitdir không có `commondir`; git
- * nhận đúng thư mục làm gốc cây. Thư mục `.git` agent tự tạo (có thể đặt `core.fsmonitor`, `filter.*`… chạy chương
+ * nhận đúng thư mục làm gốc cây; HEAD trỏ tới commit có thật, và khi làm sạch thì đúng commit mà HEAD của cây cha ghim
+ * (check phải chạy trên thứ PR ghim). Thư mục `.git` agent tự tạo (có thể đặt `core.fsmonitor`, `filter.*`… chạy chương
  * trình) hay file `.git` trỏ sang checkout khác đều bị từ chối.
  */
 async function submoduleTrees(
@@ -181,7 +199,7 @@ async function submoduleTrees(
   const collect = async (tree: TrustedTree, gitDirOf: string, depth: number): Promise<void> => {
     if (depth >= MAX_SUBMODULE_DEPTH) return;
     const modules = realDir(path.join(gitDirOf, 'modules'));
-    for (const rel of await initializedSubmodules(tree.git, tree.dir, signal)) {
+    for (const [rel, pinnedSha] of await submoduleLinks(tree.git, tree.dir, signal)) {
       const sub = path.join(tree.dir, rel);
       const subReal = realSubdir(sub, rootReal, action);
       const subGit = gitfileTarget(sub);
@@ -192,6 +210,9 @@ async function submoduleTrees(
       // `git status` / `add -A` của gốc vào submodule theo file `.git` + `core.worktree` của nó: kiểm git nhận đúng thư mục.
       await assertTopLevel(git, sub, subReal, action, signal);
       const subTree = { dir: sub, git: pinGit(git, sub, subGit) };
+      const head = await realHead(subTree.git, sub, signal);
+      if (head === null) throw refuse(sub, 'HEAD của submodule không trỏ tới commit nào', action);
+      if (action === 'clean' && head !== pinnedSha) throw refuse(sub, 'submodule không ở commit mà repo cha ghim', action);
       trees.push(subTree);
       await collect(subTree, subGit, depth + 1);
     }
@@ -267,6 +288,21 @@ export function inSparseCone(rel: string, dirs: readonly string[]): boolean {
 }
 
 /**
+ * File mà git không đọc được trạng thái (lỗi khác "không có file"): `status` chỉ in lỗi ra stderr rồi bỏ qua, còn
+ * `update-index --really-refresh` vẫn báo. Trả các file lệnh đó báo mà `changed` (các dòng của `status`) không có. Chỉ gọi khi
+ * `status` có stderr, vì filter và cảnh báo của git cũng in ra đó.
+ */
+async function unreadable(t: TrustedTree, changed: readonly string[], env: Readonly<Record<string, string>>, signal?: AbortSignalLike): Promise<string[]> {
+  const res = await t.git.run(t.dir, ['-c', 'core.ignoreStat=false', 'update-index', '--really-refresh'], { signal, env, okCodes: [0, 1] });
+  if (res.exitCode === 0) return [];
+  const known = new Set(changed.map((rec) => rec.slice(3)));
+  const suffix = ': needs update';
+  const missed = res.stdout.split('\n').filter((l) => l !== '' && !(l.endsWith(suffix) && known.has(l.slice(0, -suffix.length))));
+  if (missed.length > 0) return missed.map((l) => `?? ${l}`);
+  return res.truncated || known.size === 0 ? ['?? (git không đọc được trạng thái của một số file)'] : [];
+}
+
+/**
  * Cây khác HEAD, so trên một index tạm dựng mới từ HEAD (`GIT_INDEX_FILE` + `read-tree HEAD`), không dùng index thật.
  * Index tạm không có thông tin stat hay cờ nên git phải băm lại mọi file đã track: bắt được file sửa giữ nguyên kích
  * thước và đặt lại mtime cũ (stat khớp index thật → `status` thật bỏ qua) và file mang cờ assume-unchanged /
@@ -280,11 +316,10 @@ async function differsFromHead(t: TrustedTree, sparse: readonly string[] | undef
     const env = { GIT_INDEX_FILE: path.join(dir, 'index') };
     await t.git.run(t.dir, ['read-tree', 'HEAD'], { signal, env });
     // `run` (không `out`): `out` cắt khoảng trắng đầu, làm hỏng cột `XY` của bản ghi đầu.
-    const { stdout } = await t.git.run(t.dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
-    return stdout
-      .split('\0')
-      .filter((rec) => rec.length > 3)
-      .filter((rec) => !(sparse && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse)));
+    const { stdout, stderr } = await t.git.run(t.dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
+    const changed = stdout.split('\0').filter((rec) => rec.length > 3);
+    const unread = stderr === '' ? [] : await unreadable(t, changed, env, signal);
+    return [...unread, ...changed.filter((rec) => !(sparse && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse)))];
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -292,7 +327,8 @@ async function differsFromHead(t: TrustedTree, sparse: readonly string[] | undef
 
 /**
  * Làm sạch cây trước khi chạy check, sao cho cây đúng bằng HEAD (commit sẽ chứa đúng thứ check chạy trên):
- * 1. Kiểm từng cây (`trustedTrees`): gitdir ghim, `commondir`, submodule nằm trong `modules/`.
+ * 1. Kiểm từng cây (`trustedTrees`): gitdir ghim, `commondir`, HEAD trỏ tới commit có thật, submodule nằm trong `modules/`
+ *    và ở đúng commit mà cây cha ghim.
  * 2. Từ chối file đã track mang cờ assume-unchanged / skip-worktree mà vẫn có trên đĩa (`hiddenByIndexFlags`): git
  *    clean coi chúng là đã track nên không xoá.
  * 3. `status` trên index thật: không có thay đổi staged hay chưa staged (gồm file mới đã `add`).
