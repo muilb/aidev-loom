@@ -148,7 +148,9 @@ describe('T-10-18: ảnh chụp cấu hình git dùng chung theo repo khi lượ
     }
     const snap = await port.captureConfig(a);
     const added = path.join(a.gitDir, 'modules', 'moi');
-    fs.cpSync(path.join(a.gitDir, 'modules', 'libs', 'chung'), added, { recursive: true });
+    // Không dùng `fs.cpSync`: Node 22 trên Windows sập khi đường dẫn có dấu.
+    git(a.sub, 'clone', '-q', '--bare', '.', added);
+    git(added, 'config', 'core.worktree', a.sub);
     const { changes } = await port.enforceConfig({ ...a, snapshot: snap });
     expect(changes.map((c) => c.key).sort()).toEqual(expect.arrayContaining(['core.worktree', 'remote.origin.url']));
     expect(changes.every((c) => c.file.startsWith(added))).toBe(true);
