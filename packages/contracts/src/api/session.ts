@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
-import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema } from '../workflow.ts';
+import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
 import {
   DomainEventViewSchema,
@@ -54,6 +54,16 @@ export const SESSION_CREATE_BLOCK_REASONS = [
 export const SessionCreateBlockReasonSchema = z.enum(SESSION_CREATE_BLOCK_REASONS);
 export type SessionCreateBlockReason = z.infer<typeof SessionCreateBlockReasonSchema>;
 
+/** Bản workflow người dùng đã xem (`workflow.preview`, `workflow.get`): `hash` = mã nội dung của workflow đã parse. */
+export const ExpectedWorkflowSchema = z.strictObject({ source: WorkflowSourceSchema, hash: z.string().regex(/^[0-9a-f]{64}$/) });
+export type ExpectedWorkflow = z.infer<typeof ExpectedWorkflowSchema>;
+
+/**
+ * `reason` của lỗi `conflict` khi nội dung workflow khác bản người dùng đã xem (02 §13, AC-05-18): `session.create` có bản ở
+ * base đã chốt khác `expectedWorkflow` (hoặc không còn), `workflow.trust` có file khác danh sách đã hiện. Không tạo, không ghi gì.
+ */
+export const WORKFLOW_CHANGED = 'workflow_changed' as const;
+
 /**
  * `session.create` (F02 §6, F04 §6). `params` validate theo workflow bằng `validateSessionInput`:
  * key không khai báo → `invalid_input` (AC-02-07); sai giá trị / thiếu yêu cầu → `validation_failed` + `fieldErrors`.
@@ -68,6 +78,8 @@ export const SessionCreateInputSchema = z.strictObject({
   base: SessionBaseSchema.optional(),
   /** Budget của session (F02 §6, R6b): engine validate ≤ trần app (từng session, 02 §14.2); vắng = mặc định. */
   budget: BudgetInputSchema.optional(),
+  /** Bản đã xem trước; bản ở base đã chốt khác → `conflict` reason `workflow_changed`. Vắng = không so (tin cậy vẫn kiểm). */
+  expectedWorkflow: ExpectedWorkflowSchema.optional(),
 }).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 

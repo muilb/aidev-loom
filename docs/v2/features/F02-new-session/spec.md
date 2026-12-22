@@ -86,7 +86,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   - `workflow.list({projectId})` → `[{id, title, description, source, stepCount, input, params, overridden}]`
   - `workflow.get({id, projectId})`
   - `workflow.preview({id, projectId, params})` → bước, agent đã resolve, budget, mức cô lập, base, `warnings` (mã), `notices?` (lưu ý kèm chi tiết, R7; vắng = engine chưa điền), ràng buộc nhóm.
-- Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}, budget?: {tokens?, turns?, minutes?}})` (`budget` có trong contract từ Phase 1, engine validate ≤ trần app; ô nhập ở R6b từ Phase 2) → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
+- Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}, budget?: {tokens?, turns?, minutes?}, expectedWorkflow?: {source, hash}})` (`expectedWorkflow` = bản đã xem trước, bản sẽ chạy khác → `conflict` / `workflow_changed`, 02 §3.9; `budget` có trong contract từ Phase 1, engine validate ≤ trần app; ô nhập ở R6b từ Phase 2) → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
 - Validate tham số là hàm thuần trong `contracts` (`validateSessionInput(workflow, {request, params})`), dùng chung UI + engine + CLI.
 - CLI: `aidev-cli run <workflowId> --project <path> --request "…" --param key=value` (cho test, CI).
 

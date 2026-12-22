@@ -16,6 +16,7 @@ import { sessionCommands, sessionQueries } from './session.ts';
 import { sessionRunCommands, sessionRunQueries } from './session-run.ts';
 import type { TopicEvent } from './topics.ts';
 import { workflowQueries } from './workflow.ts';
+import { workflowTrustCommands, workflowTrustQueries } from './workflow-trust.ts';
 
 /** Command: đổi trạng thái (đi qua kernel, trong transaction — INV-03). */
 export const ENGINE_COMMANDS = {
@@ -30,6 +31,7 @@ export const ENGINE_COMMANDS = {
   ...humanCommands,
   ...auditCommands,
   ...roleCommands,
+  ...workflowTrustCommands,
 } as const;
 
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
@@ -41,6 +43,7 @@ export const ENGINE_QUERIES = {
   ...projectQueries,
   ...agentQueries,
   ...workflowQueries,
+  ...workflowTrustQueries,
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,
