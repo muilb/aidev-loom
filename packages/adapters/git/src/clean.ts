@@ -3,12 +3,21 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AbortSignalLike } from '@aidev/contracts';
-import { WorkspaceError, pinGit, type GitClient } from './git.ts';
+import type { AbortSignalLike, ProcessResult } from '@aidev/contracts';
+import { WorkspaceError, pinGit, type GitClient, type GitRunOptions } from './git.ts';
 
 const GITLINK = '160000';
 /** Trần độ sâu submodule lồng nhau (chặn vòng lặp do symlink / cấu hình lạ). */
 export const MAX_SUBMODULE_DEPTH = 8;
+/** Trần output cho lệnh liệt kê file: lớn hơn mặc định của runner, vì mất một dòng là bỏ sót một file. */
+const LIST_BYTES = 256 * 1024 * 1024;
+
+/** Chạy lệnh liệt kê, trả stdout đủ. Output vẫn quá trần (runner chỉ giữ phần cuối) → lỗi, không dùng danh sách thiếu. */
+async function listAll(git: GitClient, dir: string, args: readonly string[], opts: GitRunOptions): Promise<ProcessResult> {
+  const res = await git.run(dir, args, { ...opts, maxOutputBytes: LIST_BYTES });
+  if (res.truncated) throw new WorkspaceError('git_failed', `git ${args[0] ?? ''} ở ${dir}: danh sách file quá dài, không kiểm được cây`);
+  return res;
+}
 
 /**
  * Đường dẫn (tương đối, `/`) của submodule đã khởi tạo trong `dir`: gitlink trong index hoặc trong cây của HEAD, và có
@@ -17,19 +26,19 @@ export const MAX_SUBMODULE_DEPTH = 8;
  * sau `add -A`, xem `assertCommitSafe`).
  */
 export async function initializedSubmodules(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string[]> {
-  return [...(await submoduleLinks(git, dir, signal)).keys()];
+  return [...(await submoduleLinks(git, dir, signal)).keys()].filter((rel) => fs.existsSync(path.join(dir, rel, '.git')));
 }
 
-/** Như `initializedSubmodules`, kèm sha mà gitlink trong cây của HEAD ghim (null: gitlink chỉ có trong index). */
+/** Mọi gitlink trong index hoặc trong cây của HEAD (kể cả chưa khởi tạo), kèm sha mà HEAD ghim (null: chỉ có trong index). */
 async function submoduleLinks(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<Map<string, string | null>> {
   const links = new Map<string, string | null>();
-  const out = await git.out(dir, ['ls-files', '--stage', '-z'], { signal });
-  for (const rec of out.split('\0')) {
+  const index = await listAll(git, dir, ['ls-files', '--stage', '-z'], { signal });
+  for (const rec of index.stdout.split('\0')) {
     const tab = rec.indexOf('\t');
     if (tab >= 0 && rec.startsWith(`${GITLINK} `)) links.set(rec.slice(tab + 1), null);
   }
   // HEAD chưa có (repo rỗng) → git thoát 128, bỏ qua.
-  const head = await git.run(dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
+  const head = await listAll(git, dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
   if (head.exitCode === 0) {
     for (const rec of head.stdout.split('\0')) {
       const tab = rec.indexOf('\t');
@@ -37,17 +46,30 @@ async function submoduleLinks(git: GitClient, dir: string, signal?: AbortSignalL
       if (tab >= 0 && rec.startsWith(prefix)) links.set(rec.slice(tab + 1), rec.slice(prefix.length, tab));
     }
   }
-  return new Map([...links].filter(([rel]) => fs.existsSync(path.join(dir, rel, '.git'))));
+  return links;
 }
 
 /**
- * Sha mà đúng ref `HEAD` của gitdir trỏ tới; HEAD không phân giải được → null. Không dùng `rev-parse HEAD`: khi HEAD hỏng nó
+ * Sha của commit mà đúng ref `HEAD` của gitdir trỏ tới; HEAD không phân giải được hay không phải commit → null. Không dùng `rev-parse HEAD`: khi HEAD hỏng nó
  * tìm tiếp `refs/tags/HEAD`, `refs/heads/HEAD`…, là ref agent tạo được. Qua được bước này thì chữ `HEAD` trong các lệnh git
  * sau là HEAD thật.
  */
 async function realHead(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string | null> {
   const res = await git.run(dir, ['show-ref', '--verify', '--hash', 'HEAD'], { signal, okCodes: [0, 1, 128] });
-  return res.exitCode === 0 ? res.stdout.trim() : null;
+  if (res.exitCode !== 0) return null;
+  const sha = res.stdout.trim();
+  return (await git.out(dir, ['cat-file', '-t', sha], { signal })) === 'commit' ? sha : null;
+}
+
+/** Thư mục của một gitlink không có `.git`: không có trên đĩa, hoặc là thư mục rỗng (submodule chưa khởi tạo). */
+function isUninitialized(sub: string): boolean {
+  const st = fs.lstatSync(sub, { throwIfNoEntry: false });
+  if (!st) return true;
+  try {
+    return st.isDirectory() && fs.readdirSync(sub).length === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** `child` nằm trong `root` (cả hai đã realpath), kể cả chính `root`. Windows so không phân biệt hoa thường. */
@@ -176,7 +198,7 @@ async function trustedTrees(
   }
   // Gitdir đã ghim luôn là `<common>/worktrees/<tên>` (worktreeGitDir): thư mục chung suy từ đường dẫn, không từ file.
   const root: TrustedTree = { dir: worktree, git: pinGit(git, worktree, pinned, path.dirname(path.dirname(pinned))) };
-  if ((await realHead(root.git, root.dir, signal)) === null) throw refuse(worktree, 'HEAD của worktree không trỏ tới commit nào', action);
+  if (action === 'clean' && (await realHead(root.git, root.dir, signal)) === null) throw refuse(worktree, 'HEAD của worktree không trỏ tới commit nào', action);
   return [root, ...(await submoduleTrees(git, root, pinned, rootReal, action, signal))];
 }
 
@@ -197,10 +219,19 @@ async function submoduleTrees(
 ): Promise<TrustedTree[]> {
   const trees: TrustedTree[] = [];
   const collect = async (tree: TrustedTree, gitDirOf: string, depth: number): Promise<void> => {
-    if (depth >= MAX_SUBMODULE_DEPTH) return;
+    const links = await submoduleLinks(tree.git, tree.dir, signal);
+    if (depth >= MAX_SUBMODULE_DEPTH) {
+      if (action === 'clean' && links.size > 0) throw refuse(tree.dir, `submodule lồng quá ${MAX_SUBMODULE_DEPTH} cấp`, action);
+      return;
+    }
     const modules = realDir(path.join(gitDirOf, 'modules'));
-    for (const [rel, pinnedSha] of await submoduleLinks(tree.git, tree.dir, signal)) {
+    for (const [rel, pinnedSha] of links) {
       const sub = path.join(tree.dir, rel);
+      if (!fs.lstatSync(path.join(sub, '.git'), { throwIfNoEntry: false })) {
+        // Git không nhìn vào thư mục của gitlink thiếu `.git`, `clean` cũng không xoá gì ở đó: có file là không kiểm được.
+        if (action === 'clean' && !isUninitialized(sub)) throw refuse(sub, 'submodule không có .git mà thư mục không rỗng', action);
+        continue;
+      }
       const subReal = realSubdir(sub, rootReal, action);
       const subGit = gitfileTarget(sub);
       if (subGit === null || modules === null || subGit === modules || !isInside(modules, subGit) || isInside(rootReal, subGit)) {
@@ -261,7 +292,7 @@ export interface CleanTreeRequest {
  * File mang cờ mà không có trên đĩa thì `differsFromHead` bắt (thấy là bị xoá).
  */
 async function hiddenByIndexFlags(t: TrustedTree, signal?: AbortSignalLike): Promise<string[]> {
-  const out = await t.git.out(t.dir, ['ls-files', '-v', '-z'], { signal });
+  const { stdout: out } = await listAll(t.git, t.dir, ['ls-files', '-v', '-z'], { signal });
   const hidden: string[] = [];
   for (const rec of out.split('\0')) {
     if (rec.length < 3 || rec[1] !== ' ') continue;
@@ -293,13 +324,15 @@ export function inSparseCone(rel: string, dirs: readonly string[]): boolean {
  * `status` có stderr, vì filter và cảnh báo của git cũng in ra đó.
  */
 async function unreadable(t: TrustedTree, changed: readonly string[], env: Readonly<Record<string, string>>, signal?: AbortSignalLike): Promise<string[]> {
-  const res = await t.git.run(t.dir, ['-c', 'core.ignoreStat=false', 'update-index', '--really-refresh'], { signal, env, okCodes: [0, 1] });
+  const res = await listAll(t.git, t.dir, ['-c', 'core.ignoreStat=false', 'update-index', '--really-refresh'], { signal, env, okCodes: [0, 1] });
   if (res.exitCode === 0) return [];
   const known = new Set(changed.map((rec) => rec.slice(3)));
   const suffix = ': needs update';
-  const missed = res.stdout.split('\n').filter((l) => l !== '' && !(l.endsWith(suffix) && known.has(l.slice(0, -suffix.length))));
+  const lines = res.stdout.split('\n').filter((l) => l !== '');
+  const missed = lines.filter((l) => !(l.endsWith(suffix) && known.has(l.slice(0, -suffix.length))));
   if (missed.length > 0) return missed.map((l) => `?? ${l}`);
-  return res.truncated || known.size === 0 ? ['?? (git không đọc được trạng thái của một số file)'] : [];
+  // Tên file có xuống dòng tách thành nhiều dòng trùng tên file khác: số dòng phải khớp.
+  return lines.length !== known.size ? ['?? (git không đọc được trạng thái của một số file)'] : [];
 }
 
 /**
@@ -316,7 +349,7 @@ async function differsFromHead(t: TrustedTree, sparse: readonly string[] | undef
     const env = { GIT_INDEX_FILE: path.join(dir, 'index') };
     await t.git.run(t.dir, ['read-tree', 'HEAD'], { signal, env });
     // `run` (không `out`): `out` cắt khoảng trắng đầu, làm hỏng cột `XY` của bản ghi đầu.
-    const { stdout, stderr } = await t.git.run(t.dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
+    const { stdout, stderr } = await listAll(t.git, t.dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
     const changed = stdout.split('\0').filter((rec) => rec.length > 3);
     const unread = stderr === '' ? [] : await unreadable(t, changed, env, signal);
     return [...unread, ...changed.filter((rec) => !(sparse && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse)))];
@@ -331,7 +364,7 @@ async function differsFromHead(t: TrustedTree, sparse: readonly string[] | undef
  *    và ở đúng commit mà cây cha ghim.
  * 2. Từ chối file đã track mang cờ assume-unchanged / skip-worktree mà vẫn có trên đĩa (`hiddenByIndexFlags`): git
  *    clean coi chúng là đã track nên không xoá.
- * 3. `status` trên index thật: không có thay đổi staged hay chưa staged (gồm file mới đã `add`).
+ * 3. `status` trên index thật của từng cây: không có thay đổi staged hay chưa staged (gồm file mới đã `add`).
  * 4. Từng cây so với HEAD trên index tạm (`differsFromHead`): bắt cách giấu qua stat / cờ mà bước 3 bỏ qua.
  * 5. `clean -ffdxq` ở worktree và từng submodule. `-ff` xoá cả repo git lồng (agent tạo `x/.git` để giấu file, spike
  *    S6); `-x` xoá cả file bị ignore; `-e <dir>` giữ `cache_dirs` (cùng mẫu áp trong submodule, vd `node_modules`).
@@ -351,8 +384,11 @@ export async function cleanTree(git: GitClient, req: CleanTreeRequest): Promise<
     if (hidden.length > 0) throw refuse(t.dir, `file đã track mang cờ assume-unchanged / skip-worktree mà vẫn có trên đĩa: ${hidden.slice(0, 20).join(', ')}`);
   }
   // Chỉ ghi vào thư mục worktree (không đụng phần dùng chung) → không cần khoá repo.
-  const dirty = await root.git.out(root.dir, ['status', '--porcelain=v1', '--untracked-files=no', '--ignore-submodules=untracked'], sig);
-  if (dirty !== '') throw new WorkspaceError('dirty_tree', `File đã track bị sửa, chưa commit:\n${dirty.slice(0, 2000)}`);
+  // Từng cây, không chỉ gốc: config `submodule.<tên>.ignore` làm `status` ở cây cha không báo thay đổi bên trong.
+  for (const t of trees) {
+    const dirty = await t.git.out(t.dir, ['status', '--porcelain=v1', '--untracked-files=no', '--ignore-submodules=untracked'], sig);
+    if (dirty !== '') throw new WorkspaceError('dirty_tree', `File đã track bị sửa, chưa commit${t === root ? '' : ` (${t.dir})`}:\n${dirty.slice(0, 2000)}`);
+  }
   for (const t of trees) {
     const diff = await differsFromHead(t, t === root ? req.sparse : undefined, req.signal);
     if (diff.length > 0) throw new WorkspaceError('dirty_tree', `Cây khác HEAD (so trên index tạm), chưa commit: ${t.dir}\n${diff.join('\n').slice(0, 2000)}`);

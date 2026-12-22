@@ -66,6 +66,14 @@ describe('cleanTree: HEAD thật của từng cây (02 §6.4)', { timeout: 60_00
     await expectRefused(wt, gitDir, 'HEAD của worktree');
   });
 
+  it('INV-07: HEAD của gốc là object tree, không phải commit → từ chối', async () => {
+    const { wt, gitDir } = await setup();
+    write(wt, { 'a.ts': 'khác\n' });
+    await git.run(wt, ['add', 'a.ts']);
+    fs.writeFileSync(path.join(gitDir, 'HEAD'), `${await git.out(wt, ['write-tree'])}\n`);
+    await expectRefused(wt, gitDir, 'HEAD của worktree');
+  });
+
   it('đối chứng: submodule ở đúng commit, HEAD là branch hay detached, có thêm ref tên HEAD → làm sạch bình thường', async () => {
     const { wt, gitDir, sub } = await setup();
     await git.run(sub, ['update-ref', 'refs/tags/HEAD', 'HEAD']);
@@ -78,6 +86,60 @@ describe('cleanTree: HEAD thật của từng cây (02 §6.4)', { timeout: 60_00
       await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
       expect(fs.existsSync(path.join(sub, 'x.tmp')), String(branch)).toBe(false);
     }
+  });
+});
+
+describe('cleanTree: không cây con nào bị bỏ sót (02 §6.4)', { timeout: 60_000 }, () => {
+  it.each([['xoá'], ['link treo']])('INV-07: submodule mất .git (%s) mà thư mục còn file → từ chối; chưa khởi tạo (thư mục rỗng) → làm sạch được', async (how) => {
+    const { wt, gitDir, sub } = await setup();
+    fs.rmSync(path.join(sub, '.git'));
+    if (how === 'link treo') fs.symlinkSync(path.join(wt, 'không-có'), path.join(sub, '.git'), 'junction');
+    write(sub, { 'lib.ts': 'khác\n', 'mới.ts': 'x\n' });
+    await expectRefused(wt, gitDir, 'sm');
+    fs.rmSync(sub, { recursive: true });
+    fs.mkdirSync(sub);
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
+  });
+
+  it('INV-07: submodule lồng: file mới đã add ở cấp 2, config cấp 1 bảo bỏ qua nó → từ chối; mất .git ở cấp 2 → từ chối', async () => {
+    const root = tmp('clean lồng ');
+    const inner = path.join(root, 'trong');
+    await initRepo(git, inner, { 'i.ts': 'i\n' });
+    const outer = path.join(root, 'ngoài');
+    await initRepo(git, outer, { 'o.ts': 'o\n' });
+    await git.run(outer, ['submodule', 'add', '-q', inner, 'in']);
+    await git.run(outer, ['commit', '-q', '-m', 'in']);
+    const repo = path.join(root, 'repo');
+    await initRepo(git, repo, { 'a.ts': 'a\n' });
+    await git.run(repo, ['submodule', 'add', '-q', outer, 'sm']);
+    await git.run(repo, ['commit', '-q', '-m', 'sm']);
+    const wt = path.join(root, 'wt');
+    await git.run(repo, ['worktree', 'add', '-q', '--detach', wt, 'HEAD']);
+    await git.run(wt, ['submodule', 'update', '--init', '--recursive', '-q']);
+    const gitDir = await worktreeGitDir(git, repo, wt);
+    await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
+    const deep = path.join(wt, 'sm', 'in');
+    await git.run(path.join(wt, 'sm'), ['config', 'submodule.in.ignore', 'all']);
+    write(deep, { 'mới.ts': 'x\n' });
+    await git.run(deep, ['add', 'mới.ts']);
+    await expectRefused(wt, gitDir, 'chưa commit');
+    await git.run(deep, ['reset', '-q', '--hard']);
+    fs.rmSync(path.join(deep, '.git'));
+    await expectRefused(wt, gitDir, 'không có .git');
+  });
+
+  it.each([['ls-files', '--stage'], ['ls-tree', '-r'], ['ls-files', '-v']])('INV-07: %s %s quá trần output (chỉ còn phần cuối) → lỗi, không kiểm trên danh sách thiếu', async (cmd, flag) => {
+    const { wt, gitDir } = await setup();
+    const limits: (number | undefined)[] = [];
+    const run: GitClient['run'] = async (cwd, args, o) => {
+      const hit = args.includes(cmd) && args.includes(flag);
+      if (hit) limits.push(o?.maxOutputBytes);
+      return { ...(await git.run(cwd, args, o)), ...(hit ? { stdout: '', truncated: true } : {}) };
+    };
+    const cut: GitClient = { run, out: async (cwd, args, o) => (await run(cwd, args, o)).stdout.trim() };
+    await expect(cleanTree(cut, { worktree: wt, gitDir, keepDirs: [] })).rejects.toMatchObject({ reason: 'git_failed' });
+    // Trần mặc định của runner (10 MB) quá nhỏ cho repo lớn: phải nâng, không thì repo sạch bị chặn oan.
+    expect(limits[0]).toBeGreaterThanOrEqual(100 * 1024 * 1024);
   });
 });
 
@@ -112,6 +174,17 @@ describe('cleanTree: file git không đọc được (02 §6.4)', { timeout: 60_
     const req = { worktree: wt, gitDir, keepDirs: [], sparse: ['sm'] };
     await cleanTree(noisy('warning: chuyện vặt\n'), req);
     await expect(cleanTree(noisy('error: a.ts\n', 'a.ts: needs update\n'), req)).rejects.toThrow('a.ts');
+  });
+
+  it('INV-07: tên file có xuống dòng ghép thành tên hai file ngoài cone → vẫn từ chối', async () => {
+    const { repo } = await setup();
+    write(repo, { 'out/a': 'a', 'out/b': 'b' });
+    await git.run(repo, ['add', 'out']);
+    await git.run(repo, ['commit', '-q', '-m', 'out']);
+    const wt = path.join(path.dirname(repo), 'wt xuống dòng');
+    const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: 'aidev/s6/sparse-nl', startSha: await git.out(repo, ['rev-parse', 'HEAD']), sparse: ['sm'] });
+    const g = noisy('error: đọc file\n', 'out/a: needs update\nout/b: needs update\n');
+    await expect(cleanTree(g, { worktree: wt, gitDir, keepDirs: [], sparse: ['sm'] })).rejects.toMatchObject({ reason: 'dirty_tree' });
   });
 
   it('INV-07: thư mục không có quyền đọc (git thật) → từ chối', async (ctx) => {
