@@ -1,10 +1,13 @@
-// Tab Repo lớn (F12 R3d, F10 R1d, R9): `sparse` (cảnh báo `extensions.worktreeConfig`), dung lượng / thời gian tạo
-// worktree (engine chưa có API → "chưa có"), "Dọn worktree" và "Dọn branch trên remote" có xác nhận.
+// Tab Repo lớn (F12 R3d, F10 R1d, R9): `sparse` (cảnh báo `extensions.worktreeConfig`), dung lượng worktree / cache dùng
+// chung (engine chưa có API → "chưa có"), worktree tạo gần nhất (event `workspace_created` mới nhất của project qua
+// `audit.list`: lúc tạo + `durationMs`), "Dọn worktree" và "Dọn branch trên remote" có xác nhận.
 // Dọn worktree: `dryRun: true` liệt kê → xác nhận (nói rõ file bị ignore cũng mất, review #250) → `dryRun: false`.
 // Dọn branch: chỉ hiện khi mở (gọi `ls-remote` + `gh`); xoá gửi `expectedShas` = sha đã hiện cho dev (#303).
-import { CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, type ApiOutput, type Project } from '@aidev/contracts';
+import { CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, WorkspaceCreatedPayloadSchema, type ApiInput, type ApiOutput, type Project } from '@aidev/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useCleanupFormats } from './cleanup-format.ts';
 import { useProjectCommand } from './hooks.ts';
@@ -44,6 +47,30 @@ function SparseForm({ project }: { project: Project }) {
       </span>
     </form>
   );
+}
+
+/**
+ * Worktree tạo gần nhất (R3d): event `workspace_created` mới nhất của project (`audit.list` trả `id` giảm dần, lấy 1).
+ * Đọc lại mỗi lần mở tab. Không có event → "chưa ghi nhận" (engine không ghi event khi thiếu khoá audit, F13 R4b, nên
+ * không khẳng định là chưa tạo worktree nào). Payload sai schema → chỉ hiện lúc tạo.
+ */
+function LastWorktree({ projectId }: { projectId: string }) {
+  const { t } = useTranslation('f12');
+  const f = useCleanupFormats();
+  const engine = useEngine();
+  const input: ApiInput<'audit.list'> = { filter: { projectId, types: ['workspace_created'] }, limit: 1 };
+  const q = useQuery({ queryKey: ['audit.list', input], queryFn: () => engine.call('audit.list', input), staleTime: 0 });
+  if (q.isPending) return <dd aria-busy="true">{t('projects.largeRepo.loading')}</dd>;
+  if (q.isError) {
+    const code = toApiError(q.error).code;
+    // Engine cũ chưa có `audit.list` → như hai số liệu chưa có API, không báo lỗi.
+    if (code === 'unsupported') return <dd>{t('projects.largeRepo.notAvailable')}</dd>;
+    return <dd className="pj-error">{t('projects.largeRepo.readError', { code })}</dd>;
+  }
+  const ev = q.data.items[0];
+  if (ev === undefined) return <dd>{t('projects.largeRepo.noneRecorded')}</dd>;
+  const p = WorkspaceCreatedPayloadSchema.safeParse(ev.payload);
+  return <dd>{p.success ? t('projects.largeRepo.lastCreatedValue', { at: f.date(ev.ts), duration: f.duration(p.data.durationMs) }) : f.date(ev.ts)}</dd>;
 }
 
 function WorktreeCleanup({ projectId, days }: { projectId: string; days: number }) {
@@ -118,7 +145,7 @@ export function LargeRepoTab({ project }: { project: Project }) {
         <dt>{t('projects.largeRepo.cacheSize')}</dt>
         <dd>{na}</dd>
         <dt>{t('projects.largeRepo.lastCreated')}</dt>
-        <dd>{na}</dd>
+        <LastWorktree key={project.id} projectId={project.id} />
       </dl>
       <label htmlFor={`${id}-days`}>{t('projects.largeRepo.days')}</label>{' '}
       <input
