@@ -26,6 +26,7 @@ import {
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
+import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
 import { createFakeAudit } from '../screens/audit/fake.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { createFakeProjectConfig } from '../screens/projects/fake-config.ts';
@@ -35,7 +36,6 @@ import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeGuards } from '../screens/settings/fake-guards.ts';
 import { createFakeJev } from '../screens/settings/fake-jev.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
-import { createFakeUsage } from '../screens/settings/fake-usage.ts';
 import { registerFakeSteps } from '../screens/sessions/fake/steps.ts';
 import { registerFakeTranscript } from '../screens/sessions/fake/transcript.ts';
 import { FAKE_BUILT_IN_IMPLEMENT, devFakeWorkflows } from '../screens/workflows/fake.ts';
@@ -181,7 +181,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeCleanup().handlers,
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
-      ...createFakeUsage(),
+      ...createFakeUsageReport(),
       ...createFakeAudit().handlers,
       // F05 R1, R5 (T-05-04, T-05-05): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list`, `workflow.preview`
       // của hộp thoại Session mới.
