@@ -92,7 +92,11 @@ function noticeOnce(userData: string, strings: MainStrings, active: ActiveSessio
   }
 }
 
-/** Thông báo OS đang hiện: giữ tham chiếu để Windows còn gọi `click` (đối tượng bị dọn thì mất sự kiện). */
+/**
+ * Thông báo OS chưa bấm: giữ tham chiếu để Windows còn gọi `click` (đối tượng bị dọn thì mất sự kiện), kể cả khi toast
+ * đã vào Action Center (`close` không bỏ). Giữ tối đa chừng này cái mới nhất.
+ */
+const LIVE_NOTICES_MAX = 50;
 const liveNotices = new Set<Notification>();
 
 /** Gửi thông báo thật (bản phát hành). */
@@ -100,9 +104,9 @@ function showOsNotice(notice: OsNotice, onClick: () => void): void {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title: notice.title, body: notice.body });
   liveNotices.add(n);
+  if (liveNotices.size > LIVE_NOTICES_MAX) liveNotices.delete(liveNotices.values().next().value as Notification);
   const done = (): void => void liveNotices.delete(n);
   n.on('click', () => (done(), onClick()));
-  n.on('close', done);
   n.on('failed', done);
   n.show();
 }
