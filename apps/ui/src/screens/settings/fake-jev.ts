@@ -2,10 +2,10 @@
 // `service-decisions/src/handlers.ts` (T-14-11).
 import { BUILTIN_DECISION_POINTS, DEFAULT_DECISIONS_APP_SETTINGS, type AppSettings, type ApiInput, type ApiOutput, type DecisionListItem, type DecisionsStatus } from '@aidev/contracts';
 
-/** Hai quyết định mẫu của `approval.scope_drift` cho dev server: một lần tự quyết, một lần lên người. */
+/** Hai quyết định mẫu của `review.finding_resolved` cho dev server: một lần tự quyết, một lần lên người. */
 const SAMPLE_DECISIONS: DecisionListItem[] = [
-  { id: '01JFAKEDEC0000000000000002', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'approval.scope_drift', label: 'yes', probability: 0.91, threshold: 0.7, source: 'jev', cause: null, model: 'jev-1.14.0', error: null, latencyMs: 812, truncated: false, createdAt: Date.UTC(2026, 11, 20, 9, 30) },
-  { id: '01JFAKEDEC0000000000000001', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'approval.scope_drift', label: null, probability: 0.55, threshold: 0.7, source: 'jev', cause: 'uncertain', model: 'jev-1.14.0', error: null, latencyMs: 640, truncated: false, createdAt: Date.UTC(2026, 11, 19, 14, 5) },
+  { id: '01JFAKEDEC0000000000000002', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'review.finding_resolved', label: 'yes', probability: 0.95, threshold: 0.9, source: 'jev', cause: null, model: 'jev-1.14.0', error: null, latencyMs: 812, truncated: false, createdAt: Date.UTC(2026, 11, 20, 9, 30) },
+  { id: '01JFAKEDEC0000000000000001', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'review.finding_resolved', label: null, probability: 0.55, threshold: 0.9, source: 'jev', cause: 'uncertain', model: 'jev-1.14.0', error: null, latencyMs: 640, truncated: false, createdAt: Date.UTC(2026, 11, 19, 14, 5) },
 ];
 
 export function createFakeJev(settings: () => AppSettings, over: Partial<DecisionsStatus> = {}, decisions: readonly DecisionListItem[] = SAMPLE_DECISIONS) {
