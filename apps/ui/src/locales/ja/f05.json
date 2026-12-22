@@ -1,0 +1,23 @@
+{
+  "group": {
+    "built-in": "組み込み",
+    "user": "マイ",
+    "project": "プロジェクト:{{name}}",
+    "projectUnknown": "（名前不明）"
+  },
+  "row": {
+    "steps": "{{count}} ステップ",
+    "overridden": "上書き",
+    "overrides": "同じ ID の{{source}}版の代わりに使われます。",
+    "shadowed": "使われません：同じ ID の{{source}}版が優先されます。"
+  },
+  "list": {
+    "loadFailed": "ワークフローの一覧を読み込めません（{{code}}）。",
+    "projectFailed": "プロジェクトのワークフローを読み込めません（{{code}}）。",
+    "projectEmpty": "このプロジェクトには独自のワークフローがありません。",
+    "retry": "再試行"
+  },
+  "main": {
+    "pick": "プレビューするワークフローを選択してください"
+  }
+}

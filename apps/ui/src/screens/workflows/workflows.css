@@ -1,0 +1,99 @@
+/* Màn Workflows (F05 R1, §5). Màu chỉ từ CSS variables; nhãn "ghi đè" có chữ + ⚠, không chỉ dựa vào màu (NFR-09). */
+.wf-title {
+  margin: 0 0 var(--space-3);
+}
+
+.wf-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+
+.wf-group h2 {
+  margin: 0 0 var(--space-1);
+  font-size: 0.9em;
+  font-weight: 600;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.wf-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wf-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.wf-item:hover {
+  background: var(--surface);
+}
+
+.wf-item[aria-current='true'] {
+  background: var(--surface-raised);
+  outline: 1px solid var(--accent);
+}
+
+.wf-item[data-shadowed='true'] .wf-item-title {
+  color: var(--fg-muted);
+}
+
+.wf-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wf-badge {
+  font-weight: 400;
+  font-size: 0.85em;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  color: var(--warning);
+}
+
+.wf-item-meta,
+.wf-item-desc,
+.wf-hint {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.wf-item-warn {
+  color: var(--warning);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.wf-error {
+  color: var(--danger);
+}
+
+.wf-main {
+  min-width: 0;
+}
+
+.wf-selected h2 {
+  margin: 0 0 var(--space-1);
+}

@@ -90,6 +90,15 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | loading | Đang tải… | 読み込み中… | `common:status.loading` |
 | coming in a later phase | Tính năng này có ở phase sau. | この機能は今後のフェーズで提供されます。 | `common:placeholder.laterPhase` |
 
+Màn Workflows (F05 R1; T-05-04).
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| workflow source group | built-in / của tôi / project:<tên> | 組み込み / マイ / プロジェクト:<名前> | nhóm theo nguồn, cùng chữ với nguồn ở F02 (`f02:source.*`) |
+| overridden (workflow) | ghi đè | 上書き | trùng `id` với nguồn khác (02 §3.9, AC-05-08); khác "Override" của vi phạm policy |
+| N steps | N bước | N ステップ | số bước của workflow |
+| pick a workflow to preview | Chọn một workflow để xem trước | プレビューするワークフローを選択してください | khung chính khi chưa chọn |
+
 ## 3. Trạng thái session (02 §2.2)
 
 | EN (`state`) | VI | JA | Ghi chú |

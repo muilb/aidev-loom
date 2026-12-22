@@ -1,0 +1,23 @@
+{
+  "group": {
+    "built-in": "built-in",
+    "user": "của tôi",
+    "project": "project:{{name}}",
+    "projectUnknown": "(không rõ tên)"
+  },
+  "row": {
+    "steps": "{{count}} bước",
+    "overridden": "ghi đè",
+    "overrides": "Dùng thay bản {{source}} cùng id.",
+    "shadowed": "Không dùng: bản {{source}} cùng id được dùng thay."
+  },
+  "list": {
+    "loadFailed": "Không đọc được danh sách workflow ({{code}}).",
+    "projectFailed": "Không đọc được workflow của project ({{code}}).",
+    "projectEmpty": "Project này chưa có workflow riêng.",
+    "retry": "Thử lại"
+  },
+  "main": {
+    "pick": "Chọn một workflow để xem trước"
+  }
+}
