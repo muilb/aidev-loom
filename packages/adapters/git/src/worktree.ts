@@ -180,8 +180,9 @@ export async function adoptSessionWorktree(
   try {
     await ws.cleanTree({ worktree: target, gitDir, keepDirs: [], ...(req.sparse ? { sparse: req.sparse } : {}), ...sig });
     if (submodules) {
-      const st = await pinGit(git, target, gitDir, path.dirname(path.dirname(gitDir))).out(target, ['submodule', 'status', '--recursive'], sig);
-      const bad = st.split('\n').filter((l) => l !== '' && !l.startsWith(' '));
+      // `run` (không `out`): khoảng trắng đầu dòng là dấu "đúng commit", `out` cắt mất ở dòng đầu.
+      const { stdout } = await pinGit(git, target, gitDir, path.dirname(path.dirname(gitDir))).run(target, ['submodule', 'status', '--recursive'], sig);
+      const bad = stdout.split('\n').filter((l) => l !== '' && !l.startsWith(' '));
       if (bad.length > 0) throw new Error(`submodule chưa khởi tạo / lệch commit: ${bad.slice(0, 5).join('; ')}`);
     }
   } catch (e) {
