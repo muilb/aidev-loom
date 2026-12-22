@@ -46,7 +46,7 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
     const errors: unknown[] = [];
     const dir = workflowDir({ 'b.yaml': 'id: b\n', 'a lỗi.yml': 'id: [\n', 'ghi chú.md': '# không phải workflow' });
     const files = yamlWorkflowSource(dir, (e) => errors.push(e)).builtIns();
-    expect(files).toEqual([{ file: 'b.yaml', data: { id: 'b' } }]);
+    expect(files).toEqual([{ file: 'b.yaml', data: { id: 'b' }, bytes: 6 }]);
     expect(String(errors[0])).toContain('a lỗi.yml');
     expect(yamlWorkflowSource(path.join(dir, 'không có'), (e) => errors.push(e)).builtIns()).toEqual([]);
     expect(errors).toHaveLength(2);

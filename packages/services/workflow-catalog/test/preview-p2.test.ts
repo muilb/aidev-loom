@@ -40,7 +40,7 @@ const PR = {
 
 const CHAT = {
   schema: 'aidev/workflow@1', id: 'chat', title: 'Chat', input: { request: 'required' },
-  steps: [{ id: 'chat', uses: 'agent', loop: 'input', with: { role: 'assistant', profile: 'chat', prompt: '{{request}}' } }],
+  steps: [{ id: 'chat', uses: 'agent', loop: 'input', with: { role: 'assistant', profile: 'chat', prompt: '{{session.request}}' } }],
 };
 
 let env: KernelEnv;

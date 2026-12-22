@@ -18,14 +18,14 @@ id: stuck-flow
 title: Kẹt
 steps:
   - id: review
-    uses: test.stuck
-    with: {}
+    uses: check
+    with: { checks: [unit] }
 `;
 const MESSAGES = ['a', 'b', 'c', 'd', 'e'].map((m) => `lỗi ${m}`);
 const REPORTED: Finding[] = MESSAGES.map((message, i) => ({ file: 'src/a.ts', line: i + 1, severity: 'major', message, source: 'review' }));
-/** Bước thử: báo 5 finding rồi `failed: stuck` (F07 R6). */
+/** Bước thử thế chỗ `check` (danh mục chỉ nhận step type đã đăng ký, 02 §3.8 quy tắc 2): báo 5 finding rồi `failed: stuck` (F07 R6). */
 const STUCK: StepType = {
-  id: 'test.stuck', parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 1, resumable: true, writes: false },
+  id: 'check', parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 1, resumable: true, writes: false },
   run: () => Promise.resolve({ status: 'failed', reason: 'stuck', findings: REPORTED }),
 };
 
@@ -40,7 +40,7 @@ async function boot() {
   engines.push(engine);
   const rt = runtimeOf(engine.services);
   if (!rt) throw new Error('chưa gắn runtime');
-  rt.steps = stepRegistry([...BUILTIN_STEP_TYPES, STUCK]);
+  rt.steps = stepRegistry([...BUILTIN_STEP_TYPES.filter((s) => s.id !== STUCK.id), STUCK]);
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>
     (await engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as {
