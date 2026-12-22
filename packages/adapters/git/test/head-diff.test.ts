@@ -169,6 +169,25 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
   });
 
+  it('INV-07: worktree sparse, agent tạo lại file ngoài cone, gỡ cờ rồi sửa giữ kích thước + mtime → dirty_tree', async () => {
+    const r = path.join(tmp('head diff ngoài cone '), 'repo');
+    await initRepo(git, r, { 'trong/x.ts': 'x', 'ngoài/y.ts': 'yyyy' });
+    await git.run(r, ['config', 'core.trustctime', 'false']);
+    const wt = path.join(path.dirname(r), 'wt');
+    const { gitDir } = await ws.addWorktree({ repo: r, path: wt, branch: 'aidev/s6/sparse-stat', startSha: await git.out(r, ['rev-parse', 'HEAD']), sparse: ['trong'] });
+    const old = new Date('2020-01-01T00:00:00Z');
+    const file = path.join(wt, 'ngoài', 'y.ts');
+    write(wt, { 'ngoài/y.ts': 'yyyy' });
+    fs.utimesSync(file, old, old);
+    await git.run(wt, ['update-index', '--no-skip-worktree', 'ngoài/y.ts']);
+    await git.run(wt, ['update-index', '-q', '--refresh']);
+    fs.writeFileSync(file, 'XXXX');
+    fs.utimesSync(file, old, old);
+    // Index thật không thấy gì (không cờ, stat khớp): chỉ bước so trên index tạm bắt được.
+    expect(await git.out(wt, ['status', '--porcelain', '--untracked-files=no'])).toBe('');
+    await expect(cleanTree(git, { worktree: wt, gitDir, keepDirs: [], sparse: ['trong'] })).rejects.toThrow('ngoài/y.ts');
+  });
+
   // Windows và macOS không cho tạo tên file có byte không phải UTF-8.
   it.runIf(process.platform === 'linux')('đường dẫn không phải UTF-8 → vẫn so đúng', async () => {
     const r = path.join(tmp('head diff latin1 '), 'repo');
