@@ -1,9 +1,10 @@
 // Xem trước (F02 R6, R6b): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị
 // nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), base và ràng buộc nhóm (R7, `base.tsx`), Jev bật / tắt của project, mức cô lập.
-import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type WorkflowPreview } from '@aidev/contracts';
+import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { visibleName } from '../../screens/sessions/common/visibleText.ts';
 import { BaseField, TeamRules, previewNotices, type BaseFieldProps } from './base.tsx';
 import { BUDGET_FIELDS, budgetText, type BudgetCheck, type BudgetDraft, type BudgetField } from './budget.ts';
 
@@ -18,6 +19,32 @@ function AgentLine({ a }: { a: AgentResolution }) {
         </span>
       ))}
     </li>
+  );
+}
+
+/**
+ * Lưu ý kèm chi tiết của engine (T-06-33): không chặn. Tên bước / file / nhãn là chữ của repo: hiện như dữ liệu, ký tự
+ * vô hình thành dạng thấy được.
+ */
+function NoticeLine({ n }: { n: PreviewNotice }) {
+  const { t } = useTranslation('f02');
+  if (n.code === 'max_turns_unsupported') return <>{t('notice.maxTurns', { step: visibleName(n.stepId), provider: n.provider })}</>;
+  if (n.code === 'unknown_decide_label') {
+    return <>{t('notice.decideLabel', { step: visibleName(n.stepId), decide: visibleName(n.decideStepId), label: visibleName(n.label) })}</>;
+  }
+  const more = n.total - n.files.length;
+  return (
+    <>
+      {t('notice.sanitized', { count: n.total })}
+      <ul className="ns-files">
+        {n.files.map((f) => (
+          <li key={f}>
+            <bdi>{visibleName(f)}</bdi>
+          </li>
+        ))}
+        {more > 0 && <li>{t('notice.sanitizedMore', { count: more })}</li>}
+      </ul>
+    </>
   );
 }
 
@@ -95,17 +122,24 @@ export function PreviewPanel({ preview, pending, errorCode, budget, base }: Prev
     if (budgetInvalid && details.current) details.current.open = true;
   }, [budgetInvalid]);
   const notices = preview ? previewNotices(preview) : [];
+  const engineNotices = preview?.notices ?? [];
+  const count = notices.length + engineNotices.length;
   return (
     <details ref={details} className="ns-preview">
       <summary>
         {t('preview.summary')}
-        {notices.length > 0 && <span className="ns-warn"> · {t('preview.notices', { n: notices.length })}</span>}
+        {count > 0 && <span className="ns-warn"> · {t('preview.notices', { n: count })}</span>}
       </summary>
       {base && <BaseField {...base} />}
       {notices.map((n) => (
         <p key={n} className="ns-warn" role="note">
           {t(`notice.${n}`)}
         </p>
+      ))}
+      {engineNotices.map((n, i) => (
+        <div key={i} className="ns-warn" role="note">
+          <NoticeLine n={n} />
+        </div>
       ))}
       {base?.error !== undefined ? null : errorCode !== undefined ? (
         <p className="ns-error">{t('error.load', { code: errorCode })}</p>
