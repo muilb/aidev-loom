@@ -26,6 +26,7 @@ import {
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
+import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
 import { createFakeAudit } from '../screens/audit/fake.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
@@ -188,6 +189,7 @@ export function createDevEngine(): FakeEngine {
       ...devFakeWorkflows().handlers,
     },
   });
+  registerFakeAuditJobs(engine); // T-13-16: xác minh chuỗi, xuất JSONL (F13 R4, R6).
   registerFakeTranscript(engine, new Map()); // C2: tab Hội thoại / khung chat (F03, F04).
   registerFakeSteps(engine, new Map()); // U1: dải bước (F03 R2) — chưa có bước nào cho tới khi có engine thật.
   return engine;

@@ -195,6 +195,19 @@ Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính v�
 | consolidator | Consolidator | コンソリデーター | lượt gom memory (F15 R34) |
 | latency p50 / p95 | Độ trễ p50 / p95 | レイテンシ p50 / p95 | thời gian gọi Jev |
 
+Xác minh chuỗi và xuất JSONL của màn Audit (F13 R4, R6; T-13-16). Mã lý do gãy (`mac_mismatch`…) hiện nguyên văn cạnh câu giải thích. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| verify chain | Xác minh chuỗi | ハッシュ連鎖を検証 | VI theo spec F13 §5; JA cùng từ với hộp tạo khoá audit mới |
+| intact / broken at / truncated after | nguyên vẹn / bị gãy tại `#id` / bị cắt sau `#id` | 問題はありません / `#id` で途切れています / `#id` より後で切り取られています | `VerifyResult.status` |
+| hash-only events | event chỉ kiểm được hash | ハッシュのみ検証したイベント | `macUnverified`: khoá cũ không còn giải mã được |
+| anchor file | file neo | アンカーファイル | `logs/audit-anchors.log` |
+| signature (MAC) | chữ ký | 署名 | HMAC của event |
+| export JSONL | Xuất JSONL | JSONL をエクスポート | |
+| include transcripts | Kèm transcript | トランスクリプトを含める | cùng chữ với gói chẩn đoán |
+| audit history | lịch sử audit | 監査履歴 | ghi chú khi `auditRecorded: false` |
+
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
