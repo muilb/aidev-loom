@@ -10,3 +10,6 @@
 .ev-note { color: var(--fg-muted); padding: var(--space-2); }
 .ev-error { color: var(--danger); }
 .ev-more { align-self: flex-start; }
+/* Thẻ duyệt đã quyết định trong hàng `approval_decided` (F09 R8). */
+.ev-card { margin: var(--space-1) 0; max-width: 720px; }
+.ev-card-note { color: var(--fg-muted); margin: var(--space-1) 0; }
