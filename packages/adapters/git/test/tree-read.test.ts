@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createGitClient, readTreeFiles, type TreeFiles } from '../src/index.ts';
+import { createGitClient, pathOidAt, readTreeFiles, type TreeFiles } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const LIMITS = { maxFiles: 100, maxBytes: 1024 * 1024 };
@@ -56,6 +56,25 @@ describe('adapters/git — readTreeFiles (T-06-26, F06 R2b)', () => {
     expect(files(await read(2, 6))).toHaveLength(2);
     expect(await read(1, 6)).toEqual({ tooLarge: { files: 2, bytes: 6 } });
     expect(await read(2, 5)).toEqual({ tooLarge: { files: 2, bytes: 6 } });
+  }, 60_000);
+
+  it('T-15-03: `only` và `maxFileBytes` lọc trước khi tính trần; file quá lớn báo trong skipped, đúng bằng trần thì đọc', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const sha = await initRepo(git, repo, { '.claude/commands/a.md': 'aaaa', '.claude/commands/b.md': 'bbbbb', '.claude/commands/c.bin': 'cccccccc' });
+    const t = await readTreeFiles(git, repo, sha, DIRS, { maxFiles: 1, maxBytes: 4, maxFileBytes: 4, only: (p) => p.endsWith('.md') });
+    expect(t).toMatchObject({ files: [{ path: '.claude/commands/a.md' }], skipped: [{ path: '.claude/commands/b.md', kind: 'too_large' }] });
+  }, 60_000);
+
+  it('T-15-03: pathOidAt trả oid của thư mục / file ở commit, không có → null, commit không đọc được → ném', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const sha = await initRepo(git, repo, { 'thư mục/a.md': 'a' });
+    expect(await pathOidAt(git, path.join(repo, 'thư mục'), sha, 'thư mục')).toBe(raw(repo, ['rev-parse', `${sha}:thư mục`]));
+    expect(await pathOidAt(git, repo, sha, 'thư mục/a.md')).toBe(raw(repo, ['rev-parse', `${sha}:thư mục/a.md`]));
+    expect(await pathOidAt(git, repo, sha, 'khong-co')).toBeNull();
+    await expect(pathOidAt(git, repo, '0'.repeat(40), 'thư mục')).rejects.toThrow();
+    await expect(pathOidAt(git, repo, 'HEAD', 'thư mục')).rejects.toMatchObject({ code: 'workspace_error' });
   }, 60_000);
 
   it('byte bị biến đổi trên đường đọc (runner bỏ qua stdoutEncoding) → lỗi, không trả nội dung sai', async () => {
