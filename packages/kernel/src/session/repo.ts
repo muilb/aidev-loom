@@ -95,6 +95,10 @@ export interface DetailExtras {
   queueReason?: QueueReason | null;
   /** Agent hiện tại (chat đổi bằng `chat.setAgent`); vắng = agent của vai trò bước đầu trong snapshot. */
   agent?: AgentChoice | null;
+  /** `session.pause` đang chờ ranh giới bước (F03 R1; runner chỉ giữ khi `running`); vắng = không biết. */
+  pausePending?: boolean;
+  /** Approval đang chờ (F03 R3); vắng = không biết. */
+  pendingApprovalId?: string | null;
 }
 
 /**
@@ -147,6 +151,8 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     endedAt: row.endedAt,
     pauseReason: row.pauseReason,
     git: sessionGit(row),
+    ...(extras.pausePending === undefined ? {} : { pausePending: extras.pausePending }),
+    ...(extras.pendingApprovalId === undefined ? {} : { pendingApprovalId: extras.pendingApprovalId }),
   };
 }
 
