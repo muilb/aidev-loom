@@ -6,10 +6,8 @@ import type { AbortSignalLike } from '@aidev/contracts';
 import type { ConfigDiff } from './config-result.ts';
 import { pinGit, type GitClient } from './git.ts';
 import { ModuleDirsError, gitDirsUnder, resolvePointer } from './module-dirs.ts';
+import type { RiskyEntries } from './risky-read.ts';
 import { commonDirOk, rootCommonDir, walkSubmodules, type SubmoduleWalk } from './submodule-links.ts';
-
-/** Khoá nguy hiểm của một file → các giá trị nguyên văn (đúng thứ tự). Khoá `''` = file không đọc được. */
-export type RiskyEntries = Record<string, string[]>;
 
 /** Gitdir và thư mục chung (common dir) của cây `dir` theo client `git` (đã ghim hay chưa), đường dẫn tuyệt đối. */
 async function gitDirs(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<{ gitDir: string; commonDir: string }> {

@@ -92,7 +92,7 @@ describe('service-project — project.cleanupWorktrees (F10 R9)', () => {
     const run = await env.call('project.cleanupWorktrees', { projectId: t.project.id, olderThanDays: 30, dryRun: false });
     expect(run.items.map((i) => [i.path, i.removed, i.error])).toEqual([
       [old, true, undefined],
-      [dirty, false, 'dirty_tree'],
+      [dirty, false, 'dirty_tree: còn thay đổi'],
     ]);
     expect(t.state.calls).toEqual([`remove ${old}`, `remove ${dirty}`]);
   });

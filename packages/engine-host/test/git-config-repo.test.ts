@@ -34,7 +34,8 @@ async function setup() {
   const pin: WorkspacePin = { user: 'dev', baseSha: base, baseBranch: 'main', baseRef: 'main', lfs: false, submodules: false, projectBase: false };
   const mk = async (sessionId: string, seq: number) => {
     const wt = await port.create({ repo: dir, sessionId, seq, title: sessionId, workflowId: 'implement', pin, signal: new AbortController().signal });
-    return { path: wt.path, gitDir: wt.gitDir };
+    // Đường dẫn thật, không lấy `wt.path` (chuẩn hoá theo Windows): để các ca này chạy được cả trên Linux.
+    return { path: path.join(home, 'worktrees', sessionId), gitDir: wt.gitDir };
   };
   const [a, b] = [await mk('SA', 1), await mk('SB', 2)];
   return { dir, port, a, b };

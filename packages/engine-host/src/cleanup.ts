@@ -9,6 +9,8 @@ export interface CleanupDeps {
   workspace: Pick<GitWorkspace, 'removeWorktree' | 'listRemoteBranches' | 'deleteRemoteBranches'>;
   /** `gh` để lấy login làm namespace; vắng → bỏ qua bước đó (R1). Trạng thái PR đọc bằng `gh` của workspace. */
   gh?: GhClient | null;
+  /** So ảnh chụp cấu hình git còn chờ của worktree trước khi chạy git trên đó (`EngineWorktreePort.beforeGit`). */
+  beforeGit?: ((at: string) => Promise<void>) | undefined;
 }
 
 export function cleanupPort(d: CleanupDeps): CleanupPort {
@@ -24,7 +26,10 @@ export function cleanupPort(d: CleanupDeps): CleanupPort {
         return { exists: true, sizeBytes: null };
       }
     },
-    removeWorktree: (req) => d.workspace.removeWorktree(req),
+    async removeWorktree(req) {
+      await d.beforeGit?.(req.path);
+      await d.workspace.removeWorktree(req);
+    },
     listRemoteBranches: (req) => d.workspace.listRemoteBranches(req),
     deleteRemoteBranches: (req) => d.workspace.deleteRemoteBranches(req),
   };

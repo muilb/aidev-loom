@@ -49,7 +49,7 @@ function readInfo(services: KernelServices, sessionId: string): WorkspaceInfo | 
 }
 
 /** Ghi (hoặc gỡ, `null`) ảnh chụp đang chờ so vào `workspace_json.gitConfig`. */
-function storeSnapshot(services: KernelServices, sessionId: string, snap: GitConfigSnapshot | null): void {
+export function storeSnapshot(services: KernelServices, sessionId: string, snap: GitConfigSnapshot | null): void {
   const info = readInfo(services, sessionId);
   if (!info) return;
   const { gitConfig: _old, ...rest } = info;

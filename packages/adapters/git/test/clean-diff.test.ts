@@ -540,6 +540,23 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
     expect(await rangePatch(small, repo, range, { show: ['a.ts'], hide: [] })).toBeNull();
   });
 
+  it('filePatch: submodule đổi commit → hai sha, bất kể `diff.submodule` trong config', async () => {
+    const repo = path.join(tmp('diff submodule '), 'repo');
+    const one = await initRepo(git, repo, { 'a.ts': 'a\n' });
+    const link = async (sha: string): Promise<string> => {
+      await git.run(repo, ['update-index', '--add', '--cacheinfo', `160000,${sha},sm`]);
+      await git.run(repo, ['commit', '-q', '-m', sha.slice(0, 7)]);
+      return git.out(repo, ['rev-parse', 'HEAD']);
+    };
+    const from = await link(one);
+    const to = await link(from);
+    for (const v of ['log', 'diff']) {
+      await git.run(repo, ['config', 'diff.submodule', v]);
+      const { patch } = await filePatch(git, repo, { from, to }, { path: 'sm' }, 10_000);
+      expect(patch, v).toContain(`-Subproject commit ${one}\n+Subproject commit ${from}`);
+    }
+  });
+
   it('filePatch: hunk của một file, đổi tên, cắt ở trần, nhị phân', async () => {
     const repo = path.join(tmp('patch '), 'r');
     const base = await initRepo(git, repo, { 'a.ts': 'a\n', 'old.ts': 'x\n'.repeat(30) });

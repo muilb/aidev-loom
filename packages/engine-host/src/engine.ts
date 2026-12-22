@@ -45,6 +45,7 @@ import { previewPorts } from './preview.ts';
 import { gitMemoryTree } from './memory-tree.ts';
 import { projectWorkflowSource } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
+import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
@@ -66,6 +67,8 @@ export interface RegistrarDeps {
   decisions?: HandlerRegistrar;
   /** `guard.test` ("Thử guard", F12 R17, T-12-26); vắng → `unsupported`. */
   guardTest?: HandlerRegistrar;
+  /** Trước lệnh git trên worktree của session (`EngineWorktreePort.beforeGit`). */
+  beforeGit?: ((at: string) => Promise<void>) | undefined;
   onError?: (err: unknown) => void;
   /** Đăng ký việc dừng khi tắt engine (`Engine.close`); vắng = không dừng (test). */
   onClose?: (stop: () => void) => void;
@@ -81,7 +84,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
       appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
-      cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined,
+      cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
     })
     : (r) => registerProjectHandlers(r);
   const tree: HandlerRegistrar = (r) => {
@@ -264,7 +267,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const config = git ? gitConfigReader(git, onError) : undefined;
     // Tiền kiểm workspace (F10 R1, T-10-08): chốt base, namespace, `git lfs`; worktree tạo khi session chạy lần đầu.
     const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
-    const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome }) : undefined;
+    const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome, pending: pendingConfigStore(services), onError }) : undefined;
     const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
     const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
@@ -281,7 +284,7 @@ export function startEngine(opts: EngineOptions): Engine {
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, diagnostics, decisions: decisions.register, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);

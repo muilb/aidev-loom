@@ -171,5 +171,5 @@ export async function walkSubmodules(git: GitClient, worktree: string, gitDir: s
 /** Trước một lệnh git của engine có thể vào submodule (`status`, `diff` trên worktree): mọi submodule phải qua `walkSubmodules`. */
 export async function assertSubmodulesSafe(git: GitClient, worktree: string, gitDir: string, signal?: AbortSignalLike): Promise<void> {
   const [bad] = (await walkSubmodules(git, worktree, gitDir, signal)).problems;
-  if (bad) throw new WorkspaceError('dirty_tree', `Không chạy git trên '${worktree}': ${bad.file}: ${bad.why}`);
+  if (bad) throw new WorkspaceError('dirty_tree', `Không chạy git trên '${worktree}': ${bad.file}: ${bad.why}. Sửa hoặc xoá thư mục submodule đó rồi thử lại; chỉ cần gỡ worktree thì chạy: git worktree remove --force "${worktree}"`);
 }
