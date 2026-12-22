@@ -1,0 +1,162 @@
+// T-05-02 trên engine thật + git thật (F05 R1, R3; 02 §3.9, §3.9b): workflow của project đọc ở commit cấu hình
+// (`origin/main` lần fetch gần nhất), không đọc working tree; file hỏng bị bỏ qua; `session.create` vẫn chạy đúng bản mà
+// hộp thoại Session mới thấy (built-in), không chạy workflow của project.
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AuditKeyring } from '@aidev/contracts';
+import { createProviderRegistry } from '@aidev/kernel';
+import { createFakeProvider } from '@aidev/provider-fake';
+import { afterEach, describe, expect, it } from 'vitest';
+import { defaultEngineGit, echoScript, type Engine, projectWorkflowSource, startEngine } from '../src/index.ts';
+import { tempHome } from './helpers.ts';
+
+const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const DIR = '.aidev/workflows/';
+
+const yaml = (id: string, title: string, o: { step?: string; schema?: string; write?: boolean } = {}) => `schema: ${o.schema ?? 'aidev/workflow@1'}
+id: ${id}
+title: ${title}
+workspace: ${o.write ? 'worktree' : 'none'}
+steps:
+  - id: ${o.step ?? 's'}
+    uses: agent
+    with: { role: ${o.write ? 'implementer' : 'reviewer'}, profile: ${o.write ? 'workspace-write' : 'read-only'}, prompt: "xem" }
+`;
+
+const engines: Engine[] = [];
+afterEach(() => engines.splice(0).forEach((e) => e.close()));
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+function put(root: string, files: Record<string, string>): void {
+  for (const [f, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), body);
+  }
+}
+
+function commit(root: string, files: Record<string, string>): string {
+  put(root, files);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'c');
+  return git(root, 'rev-parse', 'HEAD');
+}
+
+/** `upstream` là remote; `work` là clone đã đăng ký làm project. */
+async function boot(files: Record<string, string>) {
+  const upstream = tempHome('aidev wf upstream ');
+  git(upstream, 'init', '-q', '-b', 'main');
+  commit(upstream, { 'a.txt': '1\n', ...files });
+  const work = path.join(tempHome('aidev wf clone '), 'dự án');
+  git(path.dirname(work), 'clone', '-q', upstream, work);
+  const errors: string[] = [];
+  const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
+  const g = defaultEngineGit(tempHome(), onError);
+  if (!g) throw new Error('không có git');
+  const workflowsDir = tempHome('aidev wf ');
+  put(workflowsDir, { 'demo.yaml': yaml('demo', 'Gốc') });
+  const providers = createProviderRegistry();
+  providers.register(createFakeProvider({ script: echoScript }));
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir, onError });
+  engines.push(engine);
+  let seq = 0;
+  const send = (kind: 'query' | 'command', name: string, input: unknown) =>
+    engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<{ ok: boolean; output?: never; error?: { code: string; reason?: string } }>;
+  const ok = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {
+    const r = await send(kind, name, input);
+    if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
+    return r.output as T;
+  };
+  const { project } = await ok<{ project: { id: string } }>('command', 'project.register', { path: work });
+  const projectId = project.id;
+  const rows = async (input: Record<string, unknown> = { includeShadowed: true }) =>
+    (await ok<{ items: { source: string; id: string; title: string; overridden: boolean; effective: boolean }[] }>('query', 'workflow.list', { projectId, ...input }))
+      .items.map((i) => [i.source, i.id, i.title, i.overridden, i.effective]);
+  return { upstream, work, g, engine, errors, projectId, send, ok, rows };
+}
+
+const DEMO = ['built-in', 'demo', 'Gốc', false, true];
+
+describe('engine-host: workflow của project ở commit cấu hình (T-05-02)', () => {
+  it('AC-05-15 (engine) F05 R3: đọc ở origin/main, không đọc working tree, không đọc commit chưa push; fetch xong commit đổi → nạp lại', async () => {
+    const e = await boot({ [`${DIR}demo.yaml`]: yaml('demo', 'Bản nhóm'), [`${DIR}fix.yaml`]: yaml('fix', 'Sửa') });
+    const first = [['built-in', 'demo', 'Gốc', true, false], ['project', 'demo', 'Bản nhóm', true, true], ['project', 'fix', 'Sửa', false, true]];
+    expect(await e.rows()).toEqual(first);
+
+    // Commit local chưa push, rồi sửa / thêm / xoá chưa commit: không có hiệu lực.
+    commit(e.work, { [`${DIR}fix.yaml`]: yaml('fix', 'Commit local') });
+    put(e.work, { [`${DIR}fix.yaml`]: yaml('fix', 'Working tree'), [`${DIR}moi.yaml`]: yaml('moi', 'Chưa commit') });
+    fs.rmSync(path.join(e.work, `${DIR}demo.yaml`));
+    expect(await e.rows()).toEqual(first);
+    expect(await e.ok('query', 'workflow.get', { id: 'fix', projectId: e.projectId, source: 'project' })).toMatchObject({ source: 'project', workflow: { title: 'Sửa' } });
+
+    // Đồng đội đẩy bản mới: chưa fetch thì chưa đổi, fetch xong thì đổi.
+    commit(e.upstream, { [`${DIR}fix.yaml`]: yaml('fix', 'Sửa bản 2') });
+    expect(await e.rows()).toEqual(first);
+    await e.ok('command', 'project.fetch', { projectId: e.projectId });
+    expect((await e.rows()).at(-1)).toEqual(['project', 'fix', 'Sửa bản 2', false, true]);
+    expect(e.errors).toEqual([]);
+  });
+
+  it('F05 R1 (02 §3.9b): YAML lỗi, major lạ, quá 64 KB, trùng id, alias lặp vòng → bỏ qua kèm lý do ngắn không trích nội dung file; file tốt vẫn hiện', async () => {
+    const e = await boot({
+      [`${DIR}a.yaml`]: yaml('fix', 'Sửa'),
+      [`${DIR}b.yaml`]: yaml('fix', 'Trùng'),
+      [`${DIR}hong.yaml`]: 'schema: aidev/workflow@1\nid: x\ntitle: [bi-mat-trong-file\n',
+      [`${DIR}lon.yaml`]: `${yaml('lon', 'Lớn')}# ${'x'.repeat(64 * 1024)}\n`,
+      [`${DIR}moi.yaml`]: yaml('moi', 'Mới', { schema: 'aidev/workflow@2' }),
+      [`${DIR}vong.yaml`]: 'schema: aidev/workflow@1\nid: vong\ntitle: Vòng\nsteps:\n  - id: s\n    uses: x\n    with: &a { x: *a }\n',
+      '.aidev/checks.yaml': `# ${'x'.repeat(64 * 1024)}\n`,
+    });
+    expect(await e.rows()).toEqual([DEMO, ['project', 'fix', 'Sửa', false, true]]);
+    const source = projectWorkflowSource({ git: e.g, db: e.engine.services.db });
+    const sha = git(e.upstream, 'rev-parse', 'HEAD');
+    expect(await source.configSha(e.projectId)).toBe(sha);
+    const raw = await source.read(e.projectId, sha);
+    expect(raw?.skipped).toEqual([
+      { file: `${DIR}lon.yaml`, reason: 'too_large', message: 'File lớn hơn 64 KB' },
+      { file: `${DIR}hong.yaml`, reason: 'invalid', message: expect.stringMatching(/^YAML không đọc được \(dòng \d+\)$/) },
+    ]);
+    const logged = e.errors.filter((m) => m.includes('bị bỏ qua'));
+    expect(logged.map((m) => /workflows\/(\w+)\.yaml bị bỏ qua: \S/.exec(m)?.[1])).toEqual(['lon', 'hong', 'b', 'moi', 'vong']);
+    expect(logged.join('\n')).not.toContain('bi-mat');
+    expect(await source.configSha('01JF0000000000000000000000')).toBeNull();
+  });
+
+  it('AC-05-15 (engine): không đọc được commit cấu hình → workflow.list của project lỗi, built-in vẫn đọc được', async () => {
+    const e = await boot({ [`${DIR}fix.yaml`]: yaml('fix', 'Sửa') });
+    git(e.work, 'update-ref', '-d', 'refs/remotes/origin/main');
+    expect(await e.send('query', 'workflow.list', { projectId: e.projectId, includeShadowed: true })).toMatchObject({ ok: false, error: { code: 'not_found', reason: 'config_commit_not_found' } });
+    expect(await e.ok('query', 'workflow.list', { includeShadowed: true })).toMatchObject({ items: [{ id: 'demo', source: 'built-in' }] });
+  });
+
+  it('F05 R5: xem trước dòng project ở base người chọn → bước của đúng commit base đó', async () => {
+    const e = await boot({ [`${DIR}fix.yaml`]: yaml('fix', 'Sửa', { step: 'cu', write: true }) });
+    const local = commit(e.work, { [`${DIR}fix.yaml`]: yaml('fix', 'Sửa', { step: 'moi', write: true }) });
+    const preview = async (extra: object) => {
+      const out = await e.ok<{ steps: { id: string }[]; base: { sha: string } }>('query', 'workflow.preview', { id: 'fix', projectId: e.projectId, source: 'project', ...extra });
+      return [out.steps.map((s) => s.id), out.base.sha];
+    };
+    expect(await preview({})).toEqual([['cu'], git(e.upstream, 'rev-parse', 'HEAD')]);
+    expect(await preview({ base: { kind: 'local', branch: 'main' } })).toEqual([['moi'], local]);
+  });
+
+  it('F05 R1, F02 R3: session.create chưa chạy workflow của project — hộp thoại, xem trước và session cùng bản built-in; id chỉ có ở project → not_found, không tạo session', async () => {
+    const e = await boot({ [`${DIR}demo.yaml`]: yaml('demo', 'Bản nhóm', { step: 'nhom' }), [`${DIR}fix.yaml`]: yaml('fix', 'Sửa') });
+    await e.ok('command', 'settings.update', { agents: { roles: { reviewer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } });
+    expect(await e.rows({})).toEqual([DEMO]);
+    const { steps } = await e.ok<{ steps: { id: string }[] }>('query', 'workflow.preview', { id: 'demo', projectId: e.projectId });
+    expect(steps.map((s) => s.id)).toEqual(['s']);
+    await e.ok('command', 'session.create', { workflowId: 'demo', projectId: e.projectId, request: 'x' });
+    const { db } = e.engine.services;
+    const snap = db.prepare('SELECT workflow_json AS w FROM workflow_snapshots').all<{ w: string }>();
+    expect(snap).toHaveLength(1);
+    expect(snap[0]?.w).toContain('"title":"Gốc"');
+    expect(snap[0]?.w).not.toContain('Bản nhóm');
+    expect(await e.send('command', 'session.create', { workflowId: 'fix', projectId: e.projectId, request: 'x' })).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 1 });
+  });
+});

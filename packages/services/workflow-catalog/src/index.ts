@@ -1,12 +1,11 @@
 // @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get / preview` (F02 R3, R6; 02 §3.9, §3.10; Q8).
-// Phase 1 chỉ có nguồn `built-in`, do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
-import { createHash } from 'node:crypto';
+// Nguồn `built-in` và `project` (T-05-02) do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import {
-  AGENT_ROLES, ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, decideLabelWarnings, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
-  validateSessionInput, WorkflowSchema,
-  type AgentRef, type AgentResolution, type AgentRole, type AgentStep, type ApiOutput, type AppSettings, type Budget, type Params,
+  ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
+  validateSessionInput,
+  type AgentRef, type AgentResolution, type AgentStep, type ApiOutput, type ApiParsedInput, type AppSettings, type Budget, type Params,
   type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
-  type Workflow, type WorkflowSource, type WorkflowStep, type WorkflowSummary,
+  type Workflow, type WorkflowStep, type WorkflowSummary,
 } from '@aidev/contracts';
 import { type KernelRouter, type ProviderRegistry, withPolicySteps } from '@aidev/kernel';
 import {
@@ -14,29 +13,30 @@ import {
   roleDefinition,
 } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
-import { checkPreviewPlugin, labelNotices, maxTurnsNotices, noticeText, onceWarner, workflowAgentIssues, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
-import { labelWarningText, workflowDecideIssues } from './decide.ts';
+import { checkPreviewPlugin, labelNotices, maxTurnsNotices, noticeText, onceWarner, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
+import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, profileMismatch } from './catalog.ts';
+import { createLayeredCatalog, type ProjectWorkflowSource } from './project-source.ts';
 
 export * from './agent-step.ts';
+export {
+  canonicalJson, createWorkflowCatalog, loadCatalog, SKIP_REASONS, workflowHash,
+  type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipReason, type WorkflowCatalog, type WorkflowFile, type WorkflowSourcePort,
+} from './catalog.ts';
 export { workflowDecideIssues } from './decide.ts';
+export {
+  createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type ProjectWorkflowSource, type SkippedWorkflow,
+} from './project-source.ts';
 
-/** Một file workflow đã parse (YAML → object) — engine-host đọc `<resources>/workflows/*.yaml`. */
-export interface WorkflowFile {
-  file: string;
-  data: unknown;
-}
-
-export interface WorkflowSourcePort {
-  builtIns(): readonly WorkflowFile[];
-}
-
-export interface WorkflowCatalogDeps {
-  /** Vắng = engine chưa nối nguồn workflow → `workflow.*` trả `unsupported` reason `not_configured`. */
-  source?: WorkflowSourcePort;
-  /** File bị bỏ qua (schema sai, trùng id) — để log; không ném. */
-  onInvalid?: (file: string, reason: string) => void;
-  /** File vẫn dùng được nhưng có chỗ đáng ngờ (nhãn `decide` viết sai trong `when`, F14 R17) — để log. */
-  onWarning?: (file: string, message: string) => void;
+export interface WorkflowCatalogDeps extends BuiltInCatalogDeps {
+  /** Nguồn `project` (F05 R1, T-05-02); vắng = chưa nối git → chỉ có built-in. */
+  project?: ProjectWorkflowSource;
+  /**
+   * `session.create` chạy được workflow của project chưa. Mặc định `false`: lời gọi của hộp thoại Session mới và CLI
+   * (`workflow.list` không `includeShadowed`, `get` / `preview` không `source`) chỉ thấy built-in, đúng bản session sẽ
+   * chạy. Bật khi `session.create` đọc workflow ở commit base đã chốt; bật sớm hơn thì xem trước bản project mà chạy bản
+   * built-in cùng `id`.
+   */
+  projectInSessions?: boolean;
   /** Phần project của Xem trước Phase 2 (T-02-07); vắng → `base` / `teamRestrictions` null, không cảnh báo, Jev tắt. */
   preview?: PreviewPorts;
   /**
@@ -70,50 +70,9 @@ export interface PreviewPorts {
   decisions?(projectId: string): ProjectDecisionsSettings;
 }
 
-export interface CatalogEntry {
-  workflow: Workflow;
-  source: 'built-in';
-  /** SHA-256 hex của JSON chuẩn hoá (khoá sắp xếp). */
-  hash: string;
-  file: string;
-}
-
-/** JSON chuẩn hoá: khoá object sắp theo thứ tự, mảng giữ thứ tự — hash không phụ thuộc thứ tự khoá trong YAML. */
-export function canonicalJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
-  if (v !== null && typeof v === 'object') {
-    const o = v as Record<string, unknown>;
-    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(v);
-}
-
-export function workflowHash(w: Workflow): string {
-  return createHash('sha256').update(canonicalJson(w), 'utf8').digest('hex');
-}
-
 /** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
 export function workspaceOf(w: Workflow): 'worktree' | 'none' {
   return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
-}
-
-const isBaseRole = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
-
-/** Vai trò gốc phải hợp với profile của bước (02 §3.8 quy tắc 8); null = hợp. */
-function profileMismatch(step: AgentStep, base: AgentRole): 'role_needs_implementer' | 'role_needs_assistant' | null {
-  if (step.with.profile === 'workspace-write' && base !== 'implementer') return 'role_needs_implementer';
-  if (step.with.profile === 'chat' && base !== 'assistant') return 'role_needs_assistant';
-  return null;
-}
-
-/**
- * Quy tắc 8 lúc nạp: vai trò gốc phải hợp profile. Vai trò tuỳ chỉnh chỉ biết đã khai báo hay chưa (và `base` của nó) khi có
- * cài đặt app / project → kiểm ở `workflowRoleIssues` lúc Xem trước và `session.create` (T-12-20).
- */
-function roleProblem(step: AgentStep): string | null {
-  const role = step.with.role;
-  const bad = isBaseRole(role) ? profileMismatch(step, role) : null;
-  return bad ? `bước ${step.id}: ${step.with.profile} không dùng được vai trò ${role} (${bad})` : null;
 }
 
 /**
@@ -144,45 +103,6 @@ export function assertWorkflowRoles(w: Workflow, ctx: Parameters<typeof workflow
   }));
 }
 
-/** Workflow đọc được `id` nhưng sai quy tắc biết được từ file (bước `decide`, bước `agent`): Xem trước / `session.create` chỉ đúng chỗ (AC-14-09). */
-export interface RejectedWorkflow {
-  id: string;
-  fieldErrors: Record<string, string>;
-}
-
-/** Nạp và kiểm built-in; file hỏng / trùng id bị bỏ qua (không làm hỏng cả danh mục). */
-export function loadCatalog(
-  files: readonly WorkflowFile[], onInvalid: (file: string, reason: string, rejected?: RejectedWorkflow) => void = () => {},
-  onWarning: (file: string, message: string) => void = () => {},
-): Map<string, CatalogEntry> {
-  const out = new Map<string, CatalogEntry>();
-  for (const f of files) {
-    const parsed = WorkflowSchema.safeParse(f.data);
-    if (!parsed.success) {
-      onInvalid(f.file, parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ').slice(0, 500));
-      continue;
-    }
-    const w = parsed.data;
-    const problem = agentSteps(w).map(roleProblem).find((p) => p !== null);
-    if (problem) {
-      onInvalid(f.file, problem);
-      continue;
-    }
-    const fieldErrors = { ...workflowDecideIssues(w), ...workflowAgentIssues(w) };
-    if (Object.keys(fieldErrors).length > 0) {
-      onInvalid(f.file, Object.entries(fieldErrors).map(([at, m]) => `${at}: ${m}`).join('; ').slice(0, 500), { id: w.id, fieldErrors });
-      continue;
-    }
-    if (out.has(w.id)) {
-      onInvalid(f.file, `trùng id ${w.id}`);
-      continue;
-    }
-    for (const x of decideLabelWarnings(w.steps)) onWarning(f.file, labelWarningText(x));
-    out.set(w.id, { workflow: w, source: 'built-in', hash: workflowHash(w), file: f.file });
-  }
-  return out;
-}
-
 export function summaryOf(e: CatalogEntry): WorkflowSummary {
   const w = e.workflow;
   return {
@@ -194,9 +114,8 @@ export function summaryOf(e: CatalogEntry): WorkflowSummary {
     input: { request: requestMode(w), ...(w.input?.label ? { label: w.input.label } : {}), ...(w.input?.help ? { help: w.input.help } : {}) },
     params: w.params ?? {},
     workspace: workspaceOf(w),
-    // Phase 1 chỉ có nguồn built-in nên không có dòng trùng id; gộp nguồn project là việc của F05 (T-05-02).
-    overridden: false,
-    effective: true,
+    overridden: e.overridden,
+    effective: e.effective,
   };
 }
 
@@ -251,41 +170,6 @@ export async function resolveWorkflowAgents(
   return steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) }));
 }
 
-const notConfigured = () => new ApiFailure(apiError('unsupported', 'Engine chưa nối nguồn workflow', { reason: 'not_configured' }));
-const notFound = (id: string) => new ApiFailure(apiError('not_found', `Không có workflow ${id}`, { reason: 'workflow_not_found' }));
-
-const invalidWorkflow = ({ id, fieldErrors }: RejectedWorkflow) =>
-  new ApiFailure(apiError('validation_failed', `Workflow ${id} không hợp lệ (02 §3.8): ${Object.keys(fieldErrors).slice(0, 5).join(', ')}`, { reason: 'workflow_invalid', fieldErrors }));
-
-export interface WorkflowCatalog {
-  list(): CatalogEntry[];
-  /** Không có → `not_found`; có file mà bước `decide` / `agent` sai → `validation_failed` / `workflow_invalid` kèm `fieldErrors`. */
-  get(id: string): CatalogEntry;
-}
-
-/** Danh mục nạp một lần lúc khởi động (built-in không đổi trong lúc chạy). */
-export function createWorkflowCatalog(deps: WorkflowCatalogDeps = {}): WorkflowCatalog {
-  let cache: Map<string, CatalogEntry> | null = null;
-  const rejected = new Map<string, RejectedWorkflow>();
-  const entries = () => {
-    if (!deps.source) throw notConfigured();
-    cache ??= loadCatalog(deps.source.builtIns(), (file, reason, bad) => {
-      if (bad) rejected.set(bad.id, bad);
-      deps.onInvalid?.(file, reason);
-    }, deps.onWarning);
-    return cache;
-  };
-  return {
-    list: () => [...entries().values()],
-    get(id) {
-      const e = entries().get(id);
-      if (e) return e;
-      const bad = rejected.get(id);
-      throw bad ? invalidWorkflow(bad) : notFound(id);
-    },
-  };
-}
-
 /**
  * Tham số đang nhập như `session.create` nhận (ép kiểu, mặc định; F02 R4): kiểm từng tham số riêng để một ô sai (đang gõ
  * dở) không làm mất giá trị các ô khác. Ô sai / trống không mặc định → vắng.
@@ -323,17 +207,21 @@ interface PreviewRequest {
   base?: SessionBase | undefined;
 }
 
+async function projectInfo(e: CatalogEntry, { projectId, base }: PreviewRequest, ports: PreviewPorts | undefined): Promise<PreviewProjectInfo> {
+  if (projectId === undefined || !ports?.project) return { base: null, warnings: [], teamRestrictions: null };
+  const workspace = workspaceOf(e.workflow) === 'worktree';
+  return ports.project({ projectId, workspace, ...(workspace && base ? { base } : {}) });
+}
+
 async function preview(
-  services: AgentServices, e: CatalogEntry, req: PreviewRequest, deps: Pick<WorkflowCatalogDeps, 'preview' | 'agents'>, warn: (message: string) => void,
+  services: AgentServices, e: CatalogEntry, info: PreviewProjectInfo, req: PreviewRequest, deps: Pick<WorkflowCatalogDeps, 'preview' | 'agents'>,
+  warn: (message: string) => void,
 ): Promise<ApiOutput<'workflow.preview'>> {
   const { preview: ports = {}, agents: agentConfig } = deps;
   const settings = createSettingsStore(services).get();
   const { projectId } = req;
   const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, settings, projectId) : undefined;
   const workspace = workspaceOf(e.workflow) === 'worktree';
-  const info: PreviewProjectInfo = projectId !== undefined && ports.project
-    ? await ports.project({ projectId, workspace, ...(workspace && req.base ? { base: req.base } : {}) })
-    : { base: null, warnings: [], teamRestrictions: null };
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
   const registry = requireProviders(services);
   const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
@@ -365,9 +253,9 @@ async function preview(
   };
 }
 
-/** Đăng ký `workflow.list / get / preview` (README §5). `deps.source` do engine-host nối. */
+/** Đăng ký `workflow.list / get / preview` (README §5). `deps.source`, `deps.project` do engine-host nối. */
 export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: WorkflowCatalogDeps = {}): void {
-  const catalog = createWorkflowCatalog(deps);
+  const catalog = createLayeredCatalog(createWorkflowCatalog(deps), deps);
   const services = router.services as AgentServices;
   const warnOnce = onceWarner(deps.onWarning);
   const checkProject = (projectId: string | undefined) => {
@@ -375,24 +263,28 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
       throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
     }
   };
-  router.handle('workflow.list', ({ projectId }) => {
+  router.handle('workflow.list', async ({ projectId, includeShadowed }) => {
     checkProject(projectId);
-    return { items: catalog.list().slice(0, 500).map(summaryOf) };
+    const all = includeShadowed === true;
+    const { entries } = await catalog.view(all || deps.projectInSessions ? projectId : undefined);
+    return { items: entries.filter((e) => all || e.effective).slice(0, 500).map(summaryOf) };
   });
-  // `source` vắng = dòng có hiệu lực; có `source` mà dòng có hiệu lực thuộc nguồn khác → không có (chưa có dòng bị che).
-  const entryOf = (id: string, source: WorkflowSource | undefined) => {
-    const e = catalog.get(id);
-    if (source !== undefined && e.source !== source) throw notFound(id);
-    return e;
-  };
-  router.handle('workflow.get', ({ id, projectId, source }) => {
-    checkProject(projectId);
-    const e = entryOf(id, source);
+  // `source` vắng = dòng `session.create` sẽ chạy; có `source` = đúng dòng của nguồn đó, kể cả dòng bị che (F05 R1, R5).
+  const entryOf = ({ id, projectId, source }: ApiParsedInput<'workflow.get'>) =>
+    catalog.find(id, { source, projectId: source !== undefined || deps.projectInSessions ? projectId : undefined });
+  router.handle('workflow.get', async (input) => {
+    checkProject(input.projectId);
+    const e = await entryOf(input);
     return { workflow: e.workflow, source: e.source, hash: e.hash };
   });
-  router.handle('workflow.preview', ({ id, projectId, source, params, base }) => {
+  router.handle('workflow.preview', async ({ id, projectId, source, params, base }) => {
     checkProject(projectId);
-    const e = entryOf(id, source);
-    return preview(services, e, { params, projectId, base }, deps, (message) => warnOnce(projectId ?? '', e.file, message));
+    const req: PreviewRequest = { params, projectId, base };
+    let e = await entryOf({ id, projectId, source });
+    const info = await projectInfo(e, req, deps.preview);
+    // Commit cấu hình = base của session (02 §3.9): base khác commit đã đọc (base người chọn, vừa fetch) → đọc lại ở base.
+    if (e.source === 'project' && info.base && info.base.sha !== e.configSha) e = await catalog.find(id, { projectId, source: 'project', at: info.base.sha });
+    const { file } = e;
+    return preview(services, e, info, req, deps, (message) => warnOnce(projectId ?? '', file, message));
   });
 }

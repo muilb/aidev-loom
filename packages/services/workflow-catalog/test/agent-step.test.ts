@@ -13,7 +13,7 @@ const flow = (steps: unknown[], over: Record<string, unknown> = {}) => ({ schema
 const parse = (steps: unknown[]): Workflow => WorkflowSchema.parse(flow(steps));
 const issues = (data: unknown): Record<string, string> => {
   let out = {};
-  loadCatalog([{ file: 'f.yaml', data }], (_f, _r, bad) => { out = bad?.fieldErrors ?? {}; });
+  loadCatalog([{ file: 'f.yaml', data }], (_f, _r, { rejected }) => { out = rejected?.fieldErrors ?? {}; });
   return out;
 };
 
