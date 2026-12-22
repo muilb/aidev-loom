@@ -3,7 +3,7 @@
 //
 //   <NewSessionDialogProvider onCreated={(s) => openSession(s.id)}> … </NewSessionDialogProvider>
 //   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat', request: 'điền sẵn' });
-//   "Chạy lại" (F01 R8, F03 R1): open({ projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params });
+//   "Chạy lại" (F01 R8, F03 R1): open(rerunOptions(await engine.call('session.get', { sessionId })));
 import type { Params, SessionDetail } from '@aidev/contracts';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Draft } from './draft.ts';
@@ -18,6 +18,11 @@ export interface OpenNewSessionOptions {
   request?: string;
   /** Điền sẵn form tham số của `workflowId` ("Chạy lại"); tham số workflow không còn khai báo thì bỏ. */
   params?: Params;
+}
+
+/** "Chạy lại" (F01 R8, F03 R1): cùng project, workflow, yêu cầu, tham số của session đã có. */
+export function rerunOptions(s: Pick<SessionDetail, 'projectId' | 'workflow' | 'request' | 'params'>): OpenNewSessionOptions {
+  return { projectId: s.projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params };
 }
 
 const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined;

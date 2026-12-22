@@ -43,10 +43,20 @@
     "unpin": "ピン留めを解除",
     "archive": "アーカイブ",
     "stop": "キャンセル",
+    "rerun": "再実行",
     "openWindow": "新しいウィンドウで開く",
+    "openFolder": "ワークツリーのフォルダーを開く",
     "openPr": "PR を開く",
     "copyBranch": "ブランチ名をコピー",
-    "copyRequest": "依頼内容をコピー"
+    "copyRequest": "依頼内容をコピー",
+    "error": {
+      "no_shell": "デスクトップアプリでのみ開けます。",
+      "no_worktree": "このセッションにはワークツリーがありません。",
+      "worktree_missing": "ワークツリーのフォルダーがありません。",
+      "worktree_invalid": "ワークツリーのフォルダーが正しくありません。",
+      "url_not_allowed": "https:// のリンクのみ開けます。",
+      "open_failed": "OS で開けませんでした。"
+    }
   },
   "dialog": {
     "cancel": "やめる"
