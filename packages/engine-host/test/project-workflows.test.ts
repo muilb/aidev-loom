@@ -126,6 +126,27 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     expect(await source.configSha('01JF0000000000000000000000')).toBeNull();
   });
 
+  it('F05 R1, 02 §3.9b: workflow.list trả file tốt và skipped (major 2, sai schema) qua API thật; sửa, đẩy lên rồi fetch → hết skipped; hộp thoại Session mới không nhận', async () => {
+    const e = await boot({
+      [`${DIR}fix.yaml`]: yaml('fix', 'Sửa'),
+      [`${DIR}moi.yaml`]: yaml('moi', 'Mới', { schema: 'aidev/workflow@2' }),
+      [`${DIR}sai.yaml`]: yaml('sai', 'Sai').replace('uses: agent', 'dung: agent'),
+    });
+    const list = (input: object = { includeShadowed: true }) => e.ok<{ items: { source: string; id: string }[]; skipped?: unknown }>('query', 'workflow.list', { projectId: e.projectId, ...input });
+    const out = await list();
+    expect(out.items.map((i) => [i.source, i.id])).toEqual([['built-in', 'demo'], ['project', 'fix']]);
+    expect(out.skipped).toEqual([
+      { file: `${DIR}moi.yaml`, reason: 'unsupported_major', major: 2, message: 'Cần aidev hỗ trợ workflow@2' },
+      { file: `${DIR}sai.yaml`, reason: 'invalid', message: expect.stringContaining('steps.0') },
+    ]);
+    expect(await list({})).not.toHaveProperty('skipped');
+    commit(e.upstream, { [`${DIR}moi.yaml`]: yaml('moi', 'Mới'), [`${DIR}sai.yaml`]: yaml('sai', 'Sai') });
+    await e.ok('command', 'project.fetch', { projectId: e.projectId });
+    const fixed = await list();
+    expect(fixed.items.map((i) => i.id)).toEqual(['demo', 'fix', 'moi', 'sai']);
+    expect(fixed.skipped).toEqual([]);
+  });
+
   it('AC-05-15 (engine): không đọc được commit cấu hình → workflow.list của project lỗi, built-in vẫn đọc được', async () => {
     const e = await boot({ [`${DIR}fix.yaml`]: yaml('fix', 'Sửa') });
     git(e.work, 'update-ref', '-d', 'refs/remotes/origin/main');

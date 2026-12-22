@@ -103,6 +103,8 @@ Màn Workflows (F05 R1, R5; T-05-04, T-05-05).
 | only runs when (`when`) | Chỉ chạy khi | 実行条件 | đứng trước điều kiện của bước; T-05-05, **JA: Cần Owner duyệt** |
 | on fail, go back (`on_fail.goto`) | ✕→ <bước> tối đa N lần | ✕→ <ステップ> 最大 N 回 | trình đọc màn hình: "Trượt thì quay lại bước …" / 失敗した場合はステップ … に戻ります; T-05-05, **JA: Cần Owner duyệt** |
 | on fail, continue (`on_fail: continue`) | trượt vẫn chạy tiếp | 失敗しても続行 | T-05-05, **JA: Cần Owner duyệt** |
+| skipped workflow file | file workflow bị bỏ qua | スキップされたワークフローファイル | file hỏng hoặc app chưa hỗ trợ nên không nạp (02 §3.9b); khác bước "bỏ qua" (`when` sai); T-05-02, **JA: Cần Owner duyệt** |
+| needs aidev with workflow@N support | Cần aidev hỗ trợ workflow@N | workflow@N に対応した aidev が必要です | 02 §3.9b; T-05-02, **JA: Cần Owner duyệt** |
 
 ## 3. Trạng thái session (02 §2.2)
 
@@ -168,6 +170,14 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
 | decided approval card | thẻ duyệt (đã quyết định) | 承認カード | hàng `approval_decided` bung ra hiện lại thẻ chỉ đọc (F09 R8); không đọc được: "Không đọc được thẻ duyệt" / 承認カードを読み込めませんでした, không còn: "Không còn thẻ duyệt này" / この承認カードはもうありません |
+
+Quyết định Jev trên màn session (F03 R11; T-03-17). Kết quả, xác suất, ngưỡng, nguồn, lý do lên người, lỗi, độ trễ, tên điểm built-in dùng lại từ của Settings › Jev. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| decision card | thẻ quyết định; "Quyết định của bước triage" | 判断; 「ステップ triage の判断」 | mở khi chọn bước `decide` ở dải bước hoặc bung hàng `decision_*` của tab Sự kiện |
+| no result (decision) | Chưa có kết quả | 結果なし | bản ghi không có nhãn (Jev không chắc, chờ người) |
+| reason (escalated) | Lý do | 理由 | `cause` của bản ghi |
 
 Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
 

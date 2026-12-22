@@ -19,12 +19,12 @@ import { createLayeredCatalog, type ProjectWorkflowSource } from './project-sour
 
 export * from './agent-step.ts';
 export {
-  canonicalJson, createWorkflowCatalog, loadCatalog, SKIP_REASONS, workflowHash,
-  type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipReason, type WorkflowCatalog, type WorkflowFile, type WorkflowSourcePort,
+  canonicalJson, createWorkflowCatalog, loadCatalog, workflowHash,
+  type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile, type WorkflowSourcePort,
 } from './catalog.ts';
 export { workflowDecideIssues } from './decide.ts';
 export {
-  createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type ProjectWorkflowSource, type SkippedWorkflow,
+  createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type ProjectWorkflowSource,
 } from './project-source.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps {
@@ -266,8 +266,10 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
   router.handle('workflow.list', async ({ projectId, includeShadowed }) => {
     checkProject(projectId);
     const all = includeShadowed === true;
-    const { entries } = await catalog.view(all || deps.projectInSessions ? projectId : undefined);
-    return { items: entries.filter((e) => all || e.effective).slice(0, 500).map(summaryOf) };
+    const { entries, skipped } = await catalog.view(all || deps.projectInSessions ? projectId : undefined);
+    const items = entries.filter((e) => all || e.effective).slice(0, 500).map(summaryOf);
+    // File bị bỏ qua chỉ cho màn Workflows (F05 R1, 02 §3.9b); hộp thoại Session mới không hiện.
+    return all ? { items, skipped: [...skipped] } : { items };
   });
   // `source` vắng = dòng `session.create` sẽ chạy; có `source` = đúng dòng của nguồn đó, kể cả dòng bị che (F05 R1, R5).
   const entryOf = ({ id, projectId, source }: ApiParsedInput<'workflow.get'>) =>
