@@ -1,0 +1,69 @@
+// Session mẫu của bản dev (`vite dev`): workflow có hai bước `decide` — một bước Jev tự quyết, một bước Jev không chắc nên
+// người chọn — cùng quyết định của điểm built-in. Event dựng từ chính các bản ghi như lõi làm khi ghi `decisions`.
+import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type DecisionListItem, type DomainEventView, type Id } from '@aidev/contracts';
+import { FAKE_PROJECT_IDS } from '../../projects/fake.ts';
+import { SAMPLE_DECISIONS } from '../../settings/fake-jev.ts';
+import { fakeEvent, registerFakeEvents, type EventsHandlerHost } from './events.ts';
+import { fakeSession } from './sessions.ts';
+import { fakeStep, registerFakeSteps, type StepsHandlerHost } from './steps.ts';
+import { fakeId, fakeTranscript, registerFakeTranscript, type TranscriptHandlerHost } from './transcript.ts';
+import { fakeNode, fakeTree } from './tree.ts';
+
+const SESSION = fakeSession({ id: '01JFAKESES0000000000000001', title: 'Thêm validate email', projectId: FAKE_PROJECT_IDS.webShop });
+const T0 = SESSION.createdAt;
+
+/** Bản ghi `decisions` giả: Jev tự quyết, đủ số; `patch` cho các nguồn khác. */
+export function fakeDecision(n: number, patch: Partial<DecisionListItem> = {}): DecisionListItem {
+  return {
+    id: fakeId(n, '01JFAKEDEC1'), sessionId: SESSION.id, stepRunId: null, point: 'step:triage', label: 'feature', probability: 0.86, threshold: 0.85, source: 'jev',
+    cause: null, model: 'jev-1.14.0', error: null, latencyMs: 412, truncated: false, createdAt: T0 + n * 1000, ...patch,
+  };
+}
+
+/** Event đúng dạng lõi phát cho một bản ghi: có `cause` → `decision_escalated`. */
+export function fakeDecisionEvent(id: number, d: DecisionListItem): DomainEventView {
+  const { id: decisionId, point, label, probability, threshold, source, model, cause } = d;
+  const actor = source === 'human' ? 'user' : 'system';
+  return cause !== null
+    ? fakeEvent(d.sessionId ?? SESSION.id, id, 'decision_escalated', actor, { decisionId, point, cause })
+    : fakeEvent(d.sessionId ?? SESSION.id, id, 'decision_made', actor, { decisionId, point, label: label ?? '', probability, threshold, source, model });
+}
+
+const OF_SESSION = [
+  fakeDecision(1, { stepRunId: fakeId(1, '01R') }),
+  fakeDecision(2, { stepRunId: fakeId(2, '01R'), point: 'step:risk', label: null, probability: null, threshold: 0.8, cause: 'uncertain', latencyMs: 655, truncated: true }),
+  fakeDecision(3, { stepRunId: fakeId(2, '01R'), point: 'step:risk', label: 'needs-review', probability: null, threshold: null, source: 'human', model: null, latencyMs: null }),
+  fakeDecision(4, { stepRunId: fakeId(3, '01R'), point: 'review.finding_resolved', label: 'yes', probability: 0.9375, threshold: 0.9, latencyMs: 812 }),
+  fakeDecision(5, {
+    stepRunId: fakeId(3, '01R'), point: 'review.same_finding', label: 'no', probability: null, threshold: 0.85, source: 'default', cause: 'error', model: null, latencyMs: 9120,
+    error: { code: 'rate_limited', status: 429, requestId: 'req_01fake', message: 'Too many requests' },
+  }),
+];
+export const DEV_DECISIONS: readonly DecisionListItem[] = [...SAMPLE_DECISIONS, ...OF_SESSION];
+
+const STEPS = [
+  fakeStep('triage', { run: 1, uses: 'decide', state: 'passed', attempts: 1, durationMs: 1_000, decision: { label: 'feature', probability: 0.86 } }),
+  fakeStep('risk', { run: 2, uses: 'decide', state: 'passed', attempts: 1, durationMs: 64_000, decision: { label: 'needs-review', probability: null } }),
+  fakeStep('review', { run: 3, state: 'running', attempts: 1 }),
+  fakeStep('policy', { uses: 'policy', auto: true }),
+  fakeStep('pr', { uses: 'git.pr' }),
+];
+
+/** Phần của engine giả cần ở đây (không import `dev/fake-engine.ts`: file đó gọi hàm này). */
+interface TreeHandlerHost {
+  handle<N extends 'session.tree' | 'session.get'>(name: N, fn: (input: ApiParsedInput<N>) => ApiOutput<N>): void;
+}
+
+export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHost & StepsHandlerHost & EventsHandlerHost): void {
+  const of = <T>(v: T): Map<Id, T> => new Map([[SESSION.id, v]]);
+  engine.handle('session.tree', () =>
+    fakeTree({ projects: [{ project: { id: FAKE_PROJECT_IDS.webShop, name: 'web-shop', path: 'D:\\repos\\web shop' }, roots: [fakeNode(1, { id: SESSION.id, title: SESSION.title, state: SESSION.state })] }] }),
+  );
+  engine.handle('session.get', ({ sessionId }) => {
+    if (sessionId !== SESSION.id) throw new ApiFailure(apiError('not_found', `session ${sessionId}`));
+    return SESSION;
+  });
+  registerFakeTranscript(engine, of(fakeTranscript(SESSION.id, 1)));
+  registerFakeSteps(engine, of(STEPS));
+  registerFakeEvents(engine, of([fakeEvent(SESSION.id, 1, 'session_created', 'user', { workflowId: SESSION.workflow.id, title: SESSION.title }), ...OF_SESSION.map((d, i) => fakeDecisionEvent(i + 2, d))]));
+}

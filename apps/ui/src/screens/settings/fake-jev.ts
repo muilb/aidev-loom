@@ -3,7 +3,7 @@
 import { BUILTIN_DECISION_POINTS, DEFAULT_DECISIONS_APP_SETTINGS, type AppSettings, type ApiInput, type ApiOutput, type DecisionListItem, type DecisionsStatus } from '@aidev/contracts';
 
 /** Hai quyết định mẫu của `review.finding_resolved` cho dev server: một lần tự quyết, một lần lên người. */
-const SAMPLE_DECISIONS: DecisionListItem[] = [
+export const SAMPLE_DECISIONS: DecisionListItem[] = [
   { id: '01JFAKEDEC0000000000000002', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'review.finding_resolved', label: 'yes', probability: 0.95, threshold: 0.9, source: 'jev', cause: null, model: 'jev-1.14.0', error: null, latencyMs: 812, truncated: false, createdAt: Date.UTC(2026, 11, 20, 9, 30) },
   { id: '01JFAKEDEC0000000000000001', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'review.finding_resolved', label: null, probability: 0.55, threshold: 0.9, source: 'jev', cause: 'uncertain', model: 'jev-1.14.0', error: null, latencyMs: 640, truncated: false, createdAt: Date.UTC(2026, 11, 19, 14, 5) },
 ];
@@ -36,7 +36,9 @@ export function createFakeJev(settings: () => AppSettings, over: Partial<Decisio
     truncated: false,
   });
   const list = (input: ApiInput<'decisions.list'>): ApiOutput<'decisions.list'> => {
-    const rows = decisions.filter((d) => (input.point === undefined || d.point === input.point) && (input.sessionId === undefined || d.sessionId === input.sessionId));
+    // Như engine: mới nhất trước, cursor = id của dòng cuối trang trước.
+    const sorted = [...decisions].sort((a, b) => (a.id < b.id ? 1 : -1)).filter((d) => input.cursor === undefined || d.id < input.cursor);
+    const rows = sorted.filter((d) => (input.point === undefined || d.point === input.point) && (input.sessionId === undefined || d.sessionId === input.sessionId));
     const limit = input.limit ?? 50;
     return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? (rows[limit - 1]?.id ?? null) : null };
   };
