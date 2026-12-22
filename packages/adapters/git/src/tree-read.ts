@@ -13,15 +13,34 @@ export interface TreeFile {
 export interface TreeLimits {
   maxFiles: number;
   maxBytes: number;
+  /** File lớn hơn thì không đọc, báo trong `skipped`, không tính vào hai trần trên. */
+  maxFileBytes?: number;
+  /** Chỉ đọc file thường có đường dẫn khớp; file khác bỏ qua không báo, không tính vào trần. */
+  only?: (path: string) => boolean;
 }
 
-/** `skipped`: symlink (không theo) và submodule (không đọc). Vượt trần → không đọc file nào, chỉ báo số đo. */
+export interface TreeSkipped {
+  path: string;
+  kind: 'symlink' | 'submodule' | 'too_large';
+}
+
+/** `skipped`: symlink (không theo), submodule (không đọc), file quá `maxFileBytes`. Vượt trần → không đọc file nào, chỉ báo số đo. */
 export type TreeFiles =
-  | { files: TreeFile[]; skipped: { path: string; kind: 'symlink' | 'submodule' }[] }
+  | { files: TreeFile[]; skipped: TreeSkipped[] }
   | { tooLarge: { files: number; bytes: number } };
 
 const ENTRY = /^(\d{6}) (blob|commit|tree) ([0-9a-f]+) +(-|BAD|\d+)\t([\s\S]+)$/;
 const failed = (message: string) => new WorkspaceError('git_failed', message);
+
+/** Oid của mục `path` (thư mục, file, symlink…) ở commit `sha`; không có → null. Không đọc được commit → ném, không coi là không có. */
+export async function pathOidAt(git: GitClient, root: string, sha: string, path: string): Promise<string | null> {
+  assertFullSha(sha);
+  const out = await git.out(root, ['ls-tree', '-z', '--full-tree', sha, '--', path]);
+  if (out === '') return null;
+  const oid = /^\d{6} [a-z]+ ([0-9a-f]+)\t/.exec(out)?.[1];
+  if (oid === undefined) throw failed(`git ls-tree: dòng lạ ${out.slice(0, 100)}`);
+  return oid;
+}
 
 /** Tách output của `cat-file --batch` theo thứ tự đã hỏi; băm lại từng blob để chắc byte không bị biến đổi trên đường đọc. */
 function splitBatch(out: Buffer, oids: readonly string[]): Uint8Array[] {
@@ -56,7 +75,7 @@ export async function readTreeFiles(git: GitClient, root: string, sha: string, p
   const list = await git.run(root, ['ls-tree', '-r', '-l', '-z', '--full-tree', sha, '--', ...paths]);
   if (list.truncated) throw failed('git ls-tree: danh sách file quá dài');
   const blobs: { path: string; oid: string }[] = [];
-  const skipped: { path: string; kind: 'symlink' | 'submodule' }[] = [];
+  const skipped: TreeSkipped[] = [];
   let bytes = 0;
   for (const line of list.stdout.split('\0')) {
     if (line === '') continue;
@@ -65,6 +84,8 @@ export async function readTreeFiles(git: GitClient, root: string, sha: string, p
     const [, mode = '', type, oid = '', size, path = ''] = m;
     if (type === 'commit') skipped.push({ path, kind: 'submodule' });
     else if (!mode.startsWith('100')) skipped.push({ path, kind: 'symlink' });
+    else if (limits.only && !limits.only(path)) continue;
+    else if (Number(size) > (limits.maxFileBytes ?? Infinity)) skipped.push({ path, kind: 'too_large' });
     else {
       blobs.push({ path, oid });
       bytes += Number(size);
