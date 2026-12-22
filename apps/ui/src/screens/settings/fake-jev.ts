@@ -1,8 +1,14 @@
-// `decisions.status` và `decision.test` giả cho dev server và test UI (F12 R18): không gọi Jev. Engine thật:
+// `decisions.status`, `decision.test` và `decisions.list` giả cho dev server và test UI (F12 R18, R20, R21): không gọi Jev. Engine thật:
 // `service-decisions/src/handlers.ts` (T-14-11).
-import { BUILTIN_DECISION_POINTS, DEFAULT_DECISIONS_APP_SETTINGS, type AppSettings, type ApiOutput, type DecisionsStatus } from '@aidev/contracts';
+import { BUILTIN_DECISION_POINTS, DEFAULT_DECISIONS_APP_SETTINGS, type AppSettings, type ApiInput, type ApiOutput, type DecisionListItem, type DecisionsStatus } from '@aidev/contracts';
 
-export function createFakeJev(settings: () => AppSettings, over: Partial<DecisionsStatus> = {}) {
+/** Hai quyết định mẫu của `review.finding_resolved` cho dev server: một lần tự quyết, một lần lên người. */
+const SAMPLE_DECISIONS: DecisionListItem[] = [
+  { id: '01JFAKEDEC0000000000000002', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'review.finding_resolved', label: 'yes', probability: 0.95, threshold: 0.9, source: 'jev', cause: null, model: 'jev-1.14.0', error: null, latencyMs: 812, truncated: false, createdAt: Date.UTC(2026, 11, 20, 9, 30) },
+  { id: '01JFAKEDEC0000000000000001', sessionId: '01JFAKESES0000000000000001', stepRunId: null, point: 'review.finding_resolved', label: null, probability: 0.55, threshold: 0.9, source: 'jev', cause: 'uncertain', model: 'jev-1.14.0', error: null, latencyMs: 640, truncated: false, createdAt: Date.UTC(2026, 11, 19, 14, 5) },
+];
+
+export function createFakeJev(settings: () => AppSettings, over: Partial<DecisionsStatus> = {}, decisions: readonly DecisionListItem[] = SAMPLE_DECISIONS) {
   const status = (): DecisionsStatus => {
     const { profile, keyEnv, model } = settings().decisions ?? DEFAULT_DECISIONS_APP_SETTINGS;
     return {
@@ -29,5 +35,10 @@ export function createFakeJev(settings: () => AppSettings, over: Partial<Decisio
     usage: { inputTokens: 57, outputTokens: 0 },
     truncated: false,
   });
-  return { handlers: { 'decisions.status': status, 'decision.test': test } };
+  const list = (input: ApiInput<'decisions.list'>): ApiOutput<'decisions.list'> => {
+    const rows = decisions.filter((d) => (input.point === undefined || d.point === input.point) && (input.sessionId === undefined || d.sessionId === input.sessionId));
+    const limit = input.limit ?? 50;
+    return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? (rows[limit - 1]?.id ?? null) : null };
+  };
+  return { handlers: { 'decisions.status': status, 'decision.test': test, 'decisions.list': list } };
 }

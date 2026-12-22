@@ -200,7 +200,7 @@ Settings › Bảo mật Phase 2 (F12 R11, R15; T-12-37). **JA: Cần Owner duy�
 | sensitive list | danh sách nhạy cảm | 機密リスト | 02 §7.3 bước 2, luôn chặn |
 | protected paths | đường dẫn bảo vệ | 保護パス | `protected_paths` (02 §8.1) |
 
-Settings › Jev (F12 R18; T-12-39). **JA: Cần Owner duyệt.**
+Settings › Jev (F12 R18, R20, R21; T-12-39, T-12-40). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
 |---|---|---|---|
@@ -210,6 +210,14 @@ Settings › Jev (F12 R18; T-12-39). **JA: Cần Owner duyệt.**
 | environment variable | biến môi trường | 環境変数 | nơi giữ khoá Jev |
 | test question | Gửi câu hỏi thử | テスト質問を送信 | `decision.test`, request thật |
 | confirm variable name | Đúng là tên biến, lưu / Bỏ nội dung vừa nhập | 変数名として保存 / 入力内容を破棄 | hộp hỏi lại khi tên trông giống khoá |
+| try a question | Thử câu hỏi | 質問をテスト | F12 R20, `decision.test` với câu hỏi tự soạn (T-12-40) |
+| question type: yes-no / choice / score | Có / không / Chọn phương án / Chấm mức | はい / いいえ / 選択肢 / 段階評価 | `noul` / `choice` / `score` |
+| template (of a built-in point) | Mẫu sẵn / Tự soạn | テンプレート / 自分で作成 | điền câu hỏi của điểm built-in |
+| threshold / minimum confidence | Ngưỡng / Độ tin cậy tối thiểu | しきい値 / 最低信頼度 | `threshold` / `minConfidence` |
+| built-in decision point | Điểm quyết định built-in | 組み込みの判断ポイント | F12 R21, F14 §4.4 |
+| decided automatically / escalated to a person | Tự quyết / Lên người | 自動判断 / 人に回した | tỉ lệ 30 ngày |
+| point mode: active / shadow | Đang dùng / Chỉ ghi lại | 有効 / 記録のみ | `mode` của điểm built-in (F14 R22) |
+| recent decisions | Quyết định gần đây | 最近の判断 | `decisions.list` |
 
 Settings › Bảo mật › Guard (F12 R17; T-12-38). **JA: Cần Owner duyệt.**
 

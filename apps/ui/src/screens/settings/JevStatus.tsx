@@ -1,5 +1,6 @@
 // Settings › Jev: kết nối và lượng dùng (F12 R18, AC-12-14; T-12-39). `decisions.status` không tốn token và chỉ trả tên biến +
 // trạng thái khoá. "Gửi câu hỏi thử" gọi `decision.test`: request thật, tốn lượt gọi → chỉ chạy sau khi người dùng xác nhận.
+// Dưới lượng dùng: "Thử câu hỏi" và danh sách điểm built-in (F12 R20, R21; T-12-40), dùng chung kết quả `decisions.status`.
 import type { ApiOutput, DecisionsAppSettings, DecisionsStatus } from '@aidev/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
@@ -8,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { JevPlayground } from './JevPlayground.tsx';
+import { JevPoints } from './JevPoints.tsx';
 import { PROBE } from './jev-model.ts';
 
 function useNumber() {
@@ -130,6 +133,7 @@ export function JevStatus({ settings, unsaved }: { settings: DecisionsAppSetting
   const id = useId();
   const engine = useEngine();
   const q = useQuery({ queryKey: ['decisions.status', {}], queryFn: () => engine.call('decisions.status', {}), refetchOnMount: 'always' });
+  const disabled = unsaved ? 'unsaved' : q.data?.key === 'missing' ? 'noKey' : null;
   return (
     <>
       <section className="st-group" aria-labelledby={id}>
@@ -149,9 +153,11 @@ export function JevStatus({ settings, unsaved }: { settings: DecisionsAppSetting
           </button>
         </div>
         <p className="st-hint">{t('jev.connection.free')}</p>
-        <Probe key={JSON.stringify(settings)} disabled={unsaved ? 'unsaved' : q.data?.key === 'missing' ? 'noKey' : null} />
+        <Probe key={JSON.stringify(settings)} disabled={disabled} />
       </section>
       {q.data && <Usage status={q.data} />}
+      <JevPlayground points={q.data?.points} disabled={disabled} settingsKey={JSON.stringify(settings)} />
+      {q.data && <JevPoints points={q.data.points} />}
     </>
   );
 }
