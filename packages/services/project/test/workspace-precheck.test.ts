@@ -301,6 +301,7 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     ws.state.user = 'mui';
     expect(blockedOf(await gate.real.workspace({ projectId: id, pin }))).toMatchObject({ reason: 'lfs_missing', details: { baseSha: OLD } });
     expect(ws.state.calls.filter((x) => x.startsWith('resolve'))).toHaveLength(1);
+    expect(ws.state.calls).toContain('features a');
     await env.call('project.remove', { projectId: id });
     expect(blockedOf(await gate.real.workspace({ projectId: id, pin }))).toMatchObject({ code: 'not_found' });
   });
