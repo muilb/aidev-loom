@@ -99,7 +99,7 @@ export function staticNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
 export function noticeText(n: PreviewNotice): string {
   if (n.code === 'max_turns_unsupported') return `bước ${n.stepId}: ${n.provider === 'codex' ? 'Codex' : n.provider} không áp được max_turns`;
   if (n.code === 'plugin_files_sanitized') return `${n.total} file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: ${n.files.slice(0, 10).join(', ')}${n.total > 10 ? ', …' : ''}`;
-  if (n.code === 'pr_without_approval') return `bước ${n.stepId}: tạo PR mà không chắc có bước approval chạy trước`;
+  if (n.code === 'pr_without_approval') return `bước ${n.stepId}: mở PR mà có thể không có bước approval nào chạy trước`;
   return `bước ${n.stepId}: when so với nhãn "${n.label}" không có trong bước decide ${n.decideStepId}`;
 }
 

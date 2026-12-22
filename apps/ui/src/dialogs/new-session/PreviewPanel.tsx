@@ -32,7 +32,7 @@ function NoticeLine({ n }: { n: PreviewNotice }) {
   if (n.code === 'unknown_decide_label') {
     return <>{t('notice.decideLabel', { step: visibleName(n.stepId), decide: visibleName(n.decideStepId), label: visibleName(n.label) })}</>;
   }
-  if (n.code === 'pr_without_approval') return null; // Engine chưa trả mã này; chữ VI / JA ở T-05-13.
+  if (n.code === 'pr_without_approval') return <>{t('notice.prWithoutApproval', { step: visibleName(n.stepId) })}</>;
   const more = n.total - n.files.length;
   return (
     <>
