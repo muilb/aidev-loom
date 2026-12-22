@@ -69,6 +69,33 @@ function openFrom(shell: ShellApi, screen: ScreenId, location?: string, target?:
   return bridge !== null;
 }
 
+/**
+ * Mục Jev (R7, T-16-34): project đang chọn ghi đè Jev → Projects › tab Agent của project đó; không thì Settings › Jev.
+ * Cửa sổ phụ chỉ mở được project ở cửa sổ chính (đích điều hướng giữa cửa sổ không chở tab).
+ */
+function JevItem({ project }: { project: Project | undefined }) {
+  const { t } = useTranslation('f16');
+  const shell = useShell();
+  const jev = useJevStatus(project);
+  const open = (): void => {
+    if (!project || !jev.overridden) {
+      openFrom(shell, 'settings', 'jev');
+      return;
+    }
+    if (!openFrom(shell, 'projects', project.id)) shell.setExtra({ projects: { tab: 'agent' } });
+  };
+  const title = jev.teamDenied
+    ? t('statusBar.jevTeamDeniedTitle', { name: project?.name ?? '' })
+    : project && jev.overridden
+      ? t('statusBar.jevProjectTitle', { name: project.name })
+      : t('statusBar.jevTitle');
+  return (
+    <StatusItem title={title} onClick={open}>
+      {jevLabel(t, jev)}
+    </StatusItem>
+  );
+}
+
 export function StatusBar() {
   const { t } = useTranslation('f16');
   const engine = useEngine();
@@ -86,26 +113,11 @@ export function StatusBar() {
   const limited = rateLimited(slots, providerItems, now);
   const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
   const warn = project ? Object.values(project.health).some(Boolean) : false;
-  const jev = useJevStatus(project);
 
   const openSettings = (category: string) => () => openFrom(shell, 'settings', category);
   const openProject = (): void => {
     openFrom(shell, 'projects', project ? project.id : undefined);
   };
-  // R7: project đang chọn ghi đè Jev → Projects › tab Agent của project đó; không thì Settings › Jev. Cửa sổ phụ chỉ mở
-  // được project ở cửa sổ chính (đích điều hướng giữa cửa sổ không chở tab).
-  const openJev = (): void => {
-    if (!project || !jev.overridden) {
-      openFrom(shell, 'settings', 'jev');
-      return;
-    }
-    if (!openFrom(shell, 'projects', project.id)) shell.setExtra({ projects: { tab: 'agent' } });
-  };
-  const jevTitle = jev.teamDenied
-    ? t('statusBar.jevTeamDeniedTitle', { name: project?.name ?? '' })
-    : project && jev.overridden
-      ? t('statusBar.jevProjectTitle', { name: project.name })
-      : t('statusBar.jevTitle');
   const slotItem = (
     <SlotItem
       slots={slots}
@@ -146,9 +158,7 @@ export function StatusBar() {
           {limited.map((r) => t('statusBar.rateLimited', { id: r.provider, seconds: r.seconds })).join(' · ')}
         </StatusItem>
       ) : null}
-      <StatusItem title={jevTitle} onClick={openJev}>
-        {jevLabel(t, jev)}
-      </StatusItem>
+      <JevItem project={project} />
       {isolation.data ? (
         <StatusItem title={t('statusBar.isolationTitle')} onClick={openSettings('security')}>
           {t('statusBar.isolation', { level: isolation.data.level })}
