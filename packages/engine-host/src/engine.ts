@@ -42,6 +42,7 @@ import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { previewPorts } from './preview.ts';
+import { projectWorkflowSource } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
@@ -110,6 +111,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       }),
       // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project.
       ...(git ? {
+        // Workflow của project (T-05-02): màn Workflows xem được; `session.create` chưa chạy được nên không bật `projectInSessions`.
+        project: projectWorkflowSource({ git, db: r.services.db }),
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db,
           appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],

@@ -16,10 +16,10 @@ AC-05-09, AC-05-15 ([Theo phase, spec §7](spec.md#7-tiêu-chí-chấp-nhận)).
 | AC-05-09 | Xem trước `implement`: mũi tên `test ✕→ code`, bước `policy` tự chèn hiện mờ (R5) | `workflow.preview` trả `when`, `on_fail`, bước tự chèn | Khung xem trước |
 | AC-05-15 | Màn Workflows hiện danh sách và xem trước của built-in và project; không có nút Lưu, Nhân bản, Dry-run | Nguồn `project` đọc từ commit cấu hình (R3, 02 §3.9), nhãn "ghi đè" | Màn Workflows, danh sách nhóm theo nguồn |
 
-AC-05-08 (workflow **user** trùng `id` với built-in) xếp vào Phase 3: Phase 1 chỉ nạp nguồn `built-in`
+AC-05-08 (workflow **user** trùng `id` với built-in) ở Phase 3 (Owner chốt 2026-12-22): Phase 1 chỉ nạp nguồn `built-in`
 (`WorkflowSourcePort.builtIns()` ở `kernel/src/workflow-catalog`), chưa đọc `<AIDEV_HOME>/workflows/`, và workflow user
 chỉ sinh ra qua Nhân bản / Lưu (R2, R8) hoặc thư mục user (R10), đều thuộc Phase 3. Nhãn "ghi đè" giữa project và
-built-in vẫn làm ở Phase 2 (R1), test gắn với AC-05-15. Xem câu hỏi mở 1.
+built-in vẫn làm ở Phase 2 (R1), test gắn với AC-05-15. Phase 2 không đọc thư mục workflow của user (mục 10 câu 1).
 
 ## 2. Module chạm tới
 
@@ -39,12 +39,20 @@ built-in vẫn làm ở Phase 2 (R1), test gắn với AC-05-15. Xem câu hỏi 
 ```ts
 // service-workflow-catalog: port nguồn project; engine-host cài bằng ConfigReader + parse YAML
 export interface ProjectWorkflowSource {
-  /** Workflow dưới `.aidev/workflows/` ở commit cấu hình của branch base mặc định (lần fetch gần nhất, 02 §3.9). */
-  read(projectId: string): Promise<{ configSha: string; files: WorkflowFile[] } | null>;
+  /** Commit cấu hình của branch base mặc định (lần fetch gần nhất, 02 §3.9); null = không có. Tách khỏi `read` để cache. */
+  configSha(projectId: string): Promise<string | null>;
+  /** Workflow dưới `.aidev/workflows/` ở đúng commit `sha`; `skipped` = file quá lớn, YAML lỗi. */
+  read(projectId: string, sha: string): Promise<{ files: WorkflowFile[]; skipped: SkippedWorkflow[] } | null>;
+}
+export interface SkippedWorkflow {      // cùng dạng `skipped` của `workflow.list` (mục 5)
+  file: string;
+  reason: 'invalid' | 'unsupported_major' | 'duplicate_id' | 'too_large';
+  message: string;
 }
 export interface WorkflowCatalogDeps {
   source?: WorkflowSourcePort;          // built-in (Phase 1)
   project?: ProjectWorkflowSource;      // mới
+  projectInSessions?: boolean;          // mặc định false, xem dưới
   onInvalid?: (file: string, reason: string) => void;
 }
 export interface CatalogEntry {
@@ -54,10 +62,17 @@ export interface CatalogEntry {
   file: string;
   overridden: boolean;                  // dòng này có cùng id với dòng ở nguồn khác (cả hai dòng)
   effective: boolean;                   // false = bị nguồn sau che
+  configSha?: string;                   // commit đã đọc (nguồn project)
 }
 /** Gộp theo thứ tự nạp built-in < user < project; trả cả dòng bị che. */
-export function mergeLayers(layers: { source: WorkflowSource; entries: Map<string, CatalogEntry> }[]): CatalogEntry[];
+export function mergeLayers(layers: CatalogEntry[][]): CatalogEntry[];
 ```
+
+`projectInSessions`: `session.create` lấy workflow từ danh mục built-in, tra **trước** khi fetch và chốt base, nên chưa chạy
+được workflow của project ở đúng commit cấu hình. Khi cờ này còn `false`, lời gọi của hộp thoại Session mới và CLI
+(`workflow.list` không `includeShadowed`; `get` / `preview` không `source`) chỉ trả built-in, đúng bản session sẽ chạy; màn
+Workflows (`includeShadowed: true`, có `source`) thấy đủ hai nguồn. Bật cờ trong cùng PR làm `session.create` chạy được
+workflow của project.
 
 Bước tự chèn: preview dùng **cùng một hàm** với runner (02 §3.8 quy tắc 6, `INV-08`), không tự viết lại logic chèn.
 Đề xuất hàm thuần trong `contracts` (mục 5); nếu luồng A đặt ở lõi thì lõi export hàm đó qua `@aidev/kernel`.
@@ -81,8 +96,8 @@ Luồng N-b làm: T-05-08 (phần API workflow dưới đây), T-16-32 (khoá `u
 - `WorkflowSummarySchema`: `overridden` đúng cho **cả hai** dòng trùng `id` (R1, AC-05-08); thêm `effective: boolean`
   (false = bị nguồn sau che).
 - `workflow.list` input thêm `includeShadowed?: boolean` (mặc định false: hộp thoại F02 giữ hành vi cũ, chỉ thấy dòng có
-  hiệu lực); output thêm `skipped: { file: string; reason: string }[]` (file workflow project bị bỏ qua, 02 §3.9b) nếu
-  Owner chọn hiện ở Phase 2 (câu hỏi mở 5).
+  hiệu lực); output thêm `skipped?: { file: string; reason: 'invalid' | 'unsupported_major' | 'duplicate_id' | 'too_large';
+  message: string }[]` (file workflow project bị bỏ qua, 02 §3.9b; hiện ở Phase 2, Owner chốt 2026-12-22, mục 10 câu 5).
 - `workflow.get` / `workflow.preview` input thêm `source?: WorkflowSource` để xem dòng bị che (vắng = dòng có hiệu lực).
 - `UiSettingsSchema` thêm `workflows: { projectId: Id | null; workflow: { source: WorkflowSource; id: WorkflowId } | null }`
   (F16 R4, R5; khoá `projectId` dùng chung khuôn với `ui.memory`, `ui.audit` của F16).
@@ -133,15 +148,15 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 
 ## 10. Câu hỏi mở cho Owner
 
-1. **AC-05-08 ở Phase 3** (đề xuất): Phase 2 không đọc thư mục user. Nếu Owner muốn AC-05-08 ở Phase 2, T-05-02 thêm
-   nguồn `user` chỉ đọc (`<AIDEV_HOME>/workflows/`, khoảng 80 dòng) và dòng "Theo phase" đổi thành `Phase 2: AC 08, 09, 15`.
+1. **AC-05-08 ở Phase 3. Đã chốt (Owner 2026-12-22):** AC-05-08 làm ở Phase 3; Phase 2 không đọc thư mục workflow của
+   user (`<AIDEV_HOME>/workflows/`).
 2. **Màn Workflows khi chưa có project nào**: F16 R5 ghi "các màn theo project hiện trang trống có nút Thêm project", còn
    AC-05-15 cần danh sách built-in. Đề xuất: vẫn hiện nhóm built-in, nhóm project thay bằng dòng có nút "Thêm project".
 3. **Nơi đặt hàm chèn bước tự động** (đã đóng): theo T-08-08 của PR #148, hàm nằm trong lõi; F05 chỉ gọi qua API công khai.
 4. **`workflow.list` trả cả dòng bị che** bằng `includeShadowed` (đã chốt: Owner chọn phương án này khi merge PR #175,
    2026-12-16), để F02 không đổi. Phương án không chọn: luôn trả cả hai dòng và F02 lọc theo `effective`.
-5. **File workflow project bị bỏ qua** (sai schema, major lạ; 02 §3.9b ghi UI hiện "cần aidev hỗ trợ …"): đề xuất hiện một
-   dòng cảnh báo trong nhóm project ở Phase 2 (`skipped`); không có AC Phase 2 riêng. Hoặc để Phase 3 cùng validate.
+5. **File workflow project bị bỏ qua** (sai schema, major lạ; 02 §3.9b ghi UI hiện "cần aidev hỗ trợ …"). **Đã chốt (Owner
+   2026-12-22):** hiện một dòng cảnh báo trong nhóm project ở Phase 2 (`skipped`); không có AC Phase 2 riêng.
 6. **Nhãn "ghi đè" project – built-in** thuộc R1 nhưng AC-05-15 không nhắc; test gắn với AC-05-15. Owner đồng ý?
 7. **Luồng của phần engine**: đề xuất `U2` (lý do ở mục 7); phương án khác: luồng A.
 8. **Ảnh chuẩn. Đã chốt (Owner 2026-12-15):** theo cách chung: thread Duet của T-05-04 tự sinh và commit ảnh chuẩn vào
