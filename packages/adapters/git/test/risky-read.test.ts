@@ -20,12 +20,14 @@ const UNREADABLE = { '': ['(không đọc được)'] };
 describe('readRisky, warmRisky', () => {
   it('một process cho nhiều file, lần sau không chạy git; nội dung đổi thì đọc lại', async () => {
     const dir = tmp('risky ');
+    // Trong file cấu hình git `\` là ký tự thoát: đường dẫn viết bằng `/`. `at` làm nội dung khác với mọi lần chạy khác.
+    const at = dir.replace(/\\/g, '/');
     const files = Array.from({ length: 6 }, (_, i) => path.join(dir, `c${i}`));
-    for (const [i, f] of files.entries()) fs.writeFileSync(f, `[alias]\n\ta${i} = "x ${dir}"\n[user]\n\tname = u\n[filter "tên ${i}"]\n\tclean = c\n\tclean = d`);
+    for (const [i, f] of files.entries()) fs.writeFileSync(f, `[alias]\n\ta${i} = "x ${at}"\n[user]\n\tname = u\n[filter "tên ${i}"]\n\tclean = c\n\tclean = d`);
     const c = counting();
     await warmRisky(c.g, [...files, path.join(dir, 'không có'), dir]);
     expect(c.calls()).toBe(1);
-    for (const [i, f] of files.entries()) expect(await readRisky(c.g, f)).toEqual({ [`alias.a${i}`]: [`x ${dir}`], [`filter.tên ${i}.clean`]: ['c', 'd'] });
+    for (const [i, f] of files.entries()) expect(await readRisky(c.g, f)).toEqual({ [`alias.a${i}`]: [`x ${at}`], [`filter.tên ${i}.clean`]: ['c', 'd'] });
     expect(c.calls()).toBe(1);
     fs.writeFileSync(files[0] ?? '', '[core]\n\tpager = p\n');
     expect(await readRisky(c.g, files[0] ?? '')).toEqual({ 'core.pager': ['p'] });
