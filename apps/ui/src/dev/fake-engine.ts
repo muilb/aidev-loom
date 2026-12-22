@@ -26,6 +26,7 @@ import {
 } from '@aidev/contracts';
 import type { EngineTransport } from '../engine/transport.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
+import { createFakeAudit } from '../screens/audit/fake.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { createFakeProjectConfig } from '../screens/projects/fake-config.ts';
 import { createFakeProjects } from '../screens/projects/fake.ts';
@@ -181,6 +182,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
       ...createFakeUsage(),
+      ...createFakeAudit().handlers,
       // F05 R1 (T-05-04): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list` của hộp thoại Session mới.
       ...devFakeWorkflows().handlers,
     },

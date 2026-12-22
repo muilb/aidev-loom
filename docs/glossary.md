@@ -76,6 +76,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | sidebar | sidebar | サイドバー | |
 | main area | khung chính | メイン領域 | |
 | status bar | thanh trạng thái | ステータスバー | |
+| Jev off / on · N today / shadow (status bar) | Jev tắt / Jev bật · N lần hôm nay / Jev shadow | Jev オフ / Jev オン · 今日 N 回 / Jev シャドー | F16 R7; T-16-34, **JA: Cần Owner duyệt** (`Jev オフ` có từ T-16-07; `シャドー` như `f02`) |
 | system tray | khay hệ thống | 通知領域 | Thuật ngữ Windows tiếng Nhật |
 | screen's own project | Project của màn này | この画面のプロジェクト | F16 R5; T-16-19, **JA: Cần Owner duyệt** |
 | follow selected project | Theo project đang chọn | 選択中のプロジェクトに従う | F16 R5; T-16-19, **JA: Cần Owner duyệt** |
@@ -162,6 +163,19 @@ Tab Sự kiện của màn session (F03 R7; `DomainEventView`):
 | type | Loại | 種類 | |
 | actor | Actor | 実行者 | `user` = người dùng / ユーザー, `system` = hệ thống / システム, `check` = check / チェック; `agent:<role>` giữ nguyên |
 | summary | Tóm tắt | 概要 | `khoá=giá trị` của payload, bung ra JSON |
+
+Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| filter | Bộ lọc | フィルター | thanh lọc của màn Audit |
+| all projects | Mọi project | すべてのプロジェクト | bỏ project của màn, gồm cả event không thuộc project |
+| decision events | Quyết định (decision_*) | 判断 (decision_*) | nhóm `decision_made` + `decision_escalated` (F13 R8) |
+| agent (any role) | Agent (mọi vai trò) | エージェント（すべてのロール） | bộ lọc actor `agent` = mọi `agent:<role>` |
+| only this session | Chỉ session này | このセッションのみ | lọc theo session của dòng |
+| reason (override) | Lý do | 理由 | lý do của `policy_override` |
+| details | Chi tiết | 詳細 | tóm tắt payload, bung ra JSON |
+| load more | Tải thêm | さらに読み込む | trang cũ hơn (INV-11) |
 
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
