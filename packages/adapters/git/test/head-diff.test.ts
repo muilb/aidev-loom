@@ -5,7 +5,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GitClient } from '../src/index.ts';
 import { cleanTree, worktreeGitDir } from '../src/index.ts';
-import { type HeadDiffOptions, diffFromHead, hashWorkers, headTree, skipLists, splittablePaths } from '../src/head-diff.ts';
+import { type HeadDiffOptions, diffFromHead, hashWorkers, headTree, indexEntries, splitTree } from '../src/head-diff.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
@@ -24,17 +24,25 @@ const diff = async (dir: string, g: GitClient = git, o: HeadDiffOptions = {}): P
   sorted(await diffFromHead(g, dir, { tree: (await headTree(git, dir)).out, ...o }));
 
 type Run = GitClient['run'];
-/** Client đếm lệnh `status` theo index: phần (`index-<k>`) và cả cây (`index`). */
+/** Client đếm số lần so: theo phần (`--really-refresh` trên `index-<k>`) và cả cây (`status` trên `index`). */
 function counting(before?: (...a: Parameters<Run>) => void): { g: GitClient; parts: () => number; whole: () => number } {
   const seen: string[] = [];
   const run: Run = async (cwd, args, o) => {
     before?.(cwd, args, o);
-    if (args.includes('status')) seen.push(path.basename(o?.env?.['GIT_INDEX_FILE'] ?? ''));
+    if (args.includes('status') || args.includes('--really-refresh')) seen.push(path.basename(o?.env?.['GIT_INDEX_FILE'] ?? ''));
     return git.run(cwd, args, o);
   };
   return { g: { ...git, run }, parts: () => seen.filter((n) => n.startsWith('index-')).length, whole: () => seen.filter((n) => n === 'index').length };
 }
 const many = os.availableParallelism() > 1;
+/** Client sửa kết quả của lệnh có đối số `cmd`. */
+const altered = (cmd: string, change: (out: string) => { stdout?: string; truncated?: boolean }): GitClient => ({
+  ...git,
+  run: async (cwd, args, o) => {
+    const res = await git.run(cwd, args, o);
+    return args.includes(cmd) ? { ...res, ...change(res.stdout) } : res;
+  },
+});
 
 /** Sửa file giữ nguyên kích thước và mtime (index thật không thấy khi `core.trustctime=false`). */
 function stealth(file: string): void {
@@ -70,20 +78,39 @@ async function worktree(name: string): Promise<{ wt: string; gitDir: string }> {
 describe('chia cây (T-08-14)', () => {
   const rec = (p: string): string => `100644 blob ${'a'.repeat(40)}\t${p}`;
 
-  it('INV-07: mỗi đường dẫn được đúng một phần kiểm (thiếu trong đúng một danh sách bỏ qua)', () => {
-    const paths = Array.from({ length: 1000 }, (_, i) => rel(i));
-    for (const parts of [2, 3, 8]) {
-      const lists = skipLists(paths, parts).map((l) => new Set(l));
-      expect(lists).toHaveLength(parts);
-      for (const p of paths) expect(lists.filter((l) => !l.has(p)), p).toHaveLength(1);
-      for (const l of lists) expect(l.size).toBeLessThan(paths.length);
+  const join = (paths: string[]): string => paths.map((p) => `${rec(p)}\0`).join('');
+
+  it('INV-07: mỗi bản ghi nằm trong đúng một phần; .gitattributes nằm trong mọi phần', () => {
+    const files = Array.from({ length: 1000 }, (_, i) => rel(i));
+    const attrs = ['.gitattributes', 'a/b/.gitattributes'].map(rec);
+    for (const n of [2, 3, 8]) {
+      const parts = splitTree(join([...files, '.gitattributes', 'a/b/.gitattributes']), n) ?? [];
+      expect(parts).toHaveLength(n);
+      expect(parts.flatMap((p) => p.filter((r) => !attrs.includes(r))).sort()).toEqual(files.map(rec).sort());
+      for (const p of parts) {
+        expect(p).toEqual(expect.arrayContaining(attrs));
+        expect(p.length).toBeGreaterThan(attrs.length);
+      }
     }
   });
 
-  it('INV-07: đường dẫn trùng chỉ tính một lần; đường dẫn git có thể hiểu khác, bản ghi cụt → không chia (mọi phần đều kiểm)', () => {
-    const odd = ['a\\b.ts', 'caf\uFFFD', './a.ts', 'a/../b.ts', 'a//b.ts', 'a/.', ''];
-    const tree = [...['a.ts', 'a.ts', '.x/..y.ts', 'có\ttab.ts'], ...odd].map((p) => `${rec(p)}\0`).join('');
-    expect(splittablePaths(`ckages/cụt.ts\0${tree}`)).toEqual(['a.ts', '.x/..y.ts', 'có\ttab.ts']);
+  it('INV-07: đường dẫn trùng hay git có thể hiểu khác, bản ghi cụt, danh sách không kết thúc bằng NUL, cây nhỏ → không chia', () => {
+    const ok = ['a.ts', '.x/..y.ts', 'c.d/...', 'có dấu cách.ts'];
+    expect(splitTree(join(ok), 2)).not.toBeNull();
+    for (const odd of ['a.ts', 'a\\b.ts', 'caf\uFFFD', './a.ts', 'b/../b.ts', 'b//b.ts', 'b/.', '..', 'b/', '']) expect(splitTree(join([...ok, odd]), 2), odd).toBeNull();
+    expect(splitTree(`ckages/cụt.ts\0${join(ok)}`, 2)).toBeNull();
+    expect(splitTree(join(ok).slice(0, -1), 2)).toBeNull();
+    expect(splitTree('', 2)).toBeNull();
+    expect(splitTree(join(ok))).toBeNull();
+  });
+
+  it('indexEntries: đọc số mục ở đầu index; không có file, file cụt, sai chữ ký → -1', async () => {
+    const r = tmp('head diff index ');
+    await initRepo(git, r, { 'a.ts': 'a', 'b/c.ts': 'c' });
+    expect(indexEntries(path.join(r, '.git', 'index'))).toBe(2);
+    expect(indexEntries(path.join(r, 'không có'))).toBe(-1);
+    write(r, { cụt: 'DIRC', lạ: 'x'.repeat(64) });
+    expect([indexEntries(path.join(r, 'cụt')), indexEntries(path.join(r, 'lạ'))]).toEqual([-1, -1]);
   });
 
   it('số process: ít file → 1; không quá số CPU, không quá 8', () => {
@@ -118,6 +145,19 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     for (const p of [...same, rel(100), rel(101), 'a.hoa', 'crlf.auto', rel(6)]) expect(got.map((l) => l.slice(3)), p).toContain(p);
   });
 
+  it('INV-07: phần nào cũng được so: chỉ sửa một file, lần lượt ở từng phần → bắt được', async () => {
+    const { wt } = await worktree('từng phần');
+    const parts = splitTree((await headTree(git, wt)).out) ?? [];
+    if (many) expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) {
+      const p = part.at(-1)?.split('\t')[1] ?? '';
+      const before = fs.readFileSync(path.join(wt, p));
+      stealth(path.join(wt, p));
+      expect(await diff(wt), p).toEqual([` M ${p}`]);
+      fs.writeFileSync(path.join(wt, p), before);
+    }
+  });
+
   it('INV-07: file qua filter đổi trên đĩa nhưng ra cùng blob → vẫn sạch, như cách một process', async () => {
     const { wt } = await worktree('filter');
     write(wt, { 'a.hoa': 'CHU thuong\n' });
@@ -135,13 +175,14 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     await git.run(wt, ['update-index', '-q', '--refresh']);
     await git.run(repo, ['config', key, 'true']);
     try {
+      // Lượt nhanh không ghi phần chung của index vào gitdir (lượt một process và `status` trên index thật thì có thể).
+      expect(await diff(wt)).toEqual([]);
+      if (many) expect(fs.readdirSync(gitDir).filter((n) => n.startsWith('sharedindex.'))).toEqual([]);
       const size = fs.statSync(full).size;
       fs.writeFileSync(full, 'X'.repeat(size));
       fs.utimesSync(full, old, old);
       write(wt, { 'x.tmp': 'x' });
       expect(await diff(wt)).toEqual([` M ${rel(1234)}`]);
-      // Index tạm không ghi phần chung vào gitdir (kiểm trước `cleanTree`: `status` trên index thật thì có thể ghi).
-      expect(fs.readdirSync(gitDir).filter((n) => n.startsWith('sharedindex.'))).toEqual([]);
       await expect(cleanTree(git, { worktree: wt, gitDir, keepDirs: [] })).rejects.toMatchObject({ reason: 'dirty_tree' });
       expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
     } finally {
@@ -150,44 +191,51 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     }
   });
 
-  it('INV-07: danh sách chia thiếu file, có bản ghi trùng hay cụt → vẫn bắt được file sửa', async () => {
+  it('INV-07: danh sách có bản ghi trùng hay cụt → vẫn bắt được file sửa', async () => {
     const { wt } = await worktree('danh sách hỏng');
     const file = rel(9);
     stealth(path.join(wt, file));
     const recs = (await headTree(git, wt)).out.split('\0');
     const own = recs.find((r) => r.endsWith(`\t${file}`)) ?? '';
     const rest = recs.filter((r) => r !== own);
-    for (const [name, list] of Object.entries({ thiếu: rest, trùng: [own, ...rest, own], cụt: [own.slice(60), ...rest] })) {
+    for (const [name, list] of Object.entries({ trùng: [own, own, ...rest], cụt: [own.slice(60), ...rest] })) {
       expect(await diff(wt, git, { tree: list.join('\0') }), name).toEqual([` M ${file}`]);
     }
   });
 
   it('INV-07: ls-tree bị cắt mất phần đầu (output quá trần) → không dùng để chia; file sửa → dirty_tree, cây sạch → làm sạch được', async () => {
     const { wt, gitDir } = await worktree('ls-tree bị cắt');
-    let cut = 0;
-    const truncating: GitClient = {
-      ...git,
-      run: async (cwd, args, o) => {
-        const res = await git.run(cwd, args, o);
-        if (!args.includes('ls-tree')) return res;
-        cut++;
-        return { ...res, stdout: res.stdout.slice(res.stdout.length >> 1), truncated: true };
-      },
-    };
+    // Chỉ mất phần nhỏ ở đầu: phần còn lại vẫn đủ lớn để chia.
+    const truncating = altered('ls-tree', (out) => ({ stdout: out.slice(out.indexOf('\0', out.length >> 4) + 1), truncated: true }));
     expect(await headTree(truncating, wt)).toMatchObject({ complete: false });
     write(wt, { 'x.tmp': 'x' });
     await cleanTree(truncating, { worktree: wt, gitDir, keepDirs: [] });
     expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
-    write(wt, { '.gitattributes': 'agent sửa' });
-    await expect(cleanTree(truncating, { worktree: wt, gitDir, keepDirs: [] })).rejects.toMatchObject({ reason: 'dirty_tree' });
-    expect(cut).toBeGreaterThan(2);
+    // File đầu danh sách, sửa giấu: index thật không thấy, danh sách bị cắt cũng không có nó.
+    const old = new Date('2020-01-01T00:00:00Z');
+    fs.utimesSync(path.join(wt, '.gitattributes'), old, old);
+    await git.run(repo, ['config', 'core.trustctime', 'false']);
+    try {
+      await git.run(wt, ['update-index', '-q', '--refresh']);
+      stealth(path.join(wt, '.gitattributes'));
+      expect(await git.out(wt, ['status', '--porcelain', '--untracked-files=no'])).toBe('');
+      await expect(cleanTree(truncating, { worktree: wt, gitDir, keepDirs: [] })).rejects.toMatchObject({ reason: 'dirty_tree' });
+    } finally {
+      await git.run(repo, ['config', '--unset', 'core.trustctime']);
+    }
   });
 
   it('danh sách thay đổi bị cắt mà phần còn lại đều được bỏ qua → không coi là sạch', async () => {
     const { wt } = await worktree('status bị cắt');
     fs.rmSync(path.join(wt, rel(3)));
-    const truncating: GitClient = { ...git, run: async (cwd, args, o) => ({ ...(await git.run(cwd, args, o)), ...(args.includes('status') ? { truncated: true } : {}) }) };
-    expect(await diff(wt, truncating, { ignore: () => true })).toHaveLength(1);
+    const cut = (): { truncated: boolean } => ({ truncated: true });
+    expect(await diff(wt, altered('status', cut), { tree: undefined, ignore: () => true })).toHaveLength(1);
+    // Lượt nhanh: danh sách của một phần bị cắt hay trống dù git báo có file khác → so lại cả cây.
+    const ignore = (l: string): boolean => l === ` D ${rel(3)}`;
+    stealth(path.join(wt, rel(4)));
+    for (const g of [altered('diff-files', () => ({ stdout: `D\0${rel(3)}\0`, truncated: true })), altered('diff-files', () => ({ stdout: '' }))]) {
+      expect(await diff(wt, g, { ignore })).toEqual([` M ${rel(4)}`]);
+    }
   });
 
   it('INV-07: đường dẫn git từ chối (`git~1`, agent commit khi tắt core.protectNTFS) → lỗi, không bỏ sót file', async () => {
@@ -224,7 +272,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
           while (running === 0) await new Promise((r) => setTimeout(r, 1));
           throw new Error('hỏng phần 0');
         }
-        if (args.includes('status') && index === 'index') seenAtWhole.push(running);
+        if (args.includes('read-tree')) seenAtWhole.push(running);
         running++;
         try {
           return await git.run(cwd, args, o);
@@ -249,7 +297,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     await expect(diff(wt, c.g, { signal: ac.signal })).rejects.toThrow();
   });
 
-  it('filter đọc file khác từ index (`git show :…`) → cây sạch vẫn sạch, không phải so lại', async () => {
+  it('filter đọc file khác từ index (`git show :…`) → phần thiếu file đó so lại một process, cây sạch vẫn sạch', async () => {
     const r = path.join(tmp('head diff filter index '), 'repo');
     await initRepo(git, r, { 'khoá.txt': 'K1\n', '.gitattributes': '*.enc filter=enc\n', ...Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`d/f${i}.txt`, `v${i}\n`])) });
     await git.run(r, ['config', 'filter.enc.clean', 'k=$(git show :khoá.txt) || exit 1; sed "s/^/$k:/"']);
@@ -258,7 +306,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     await git.run(r, ['commit', '-q', '-m', 'enc']);
     const c = counting();
     expect(await diff(r, c.g)).toEqual([]);
-    if (many) expect(c.whole()).toBe(0);
+    if (many) expect(c.whole()).toBe(1);
     stealth(path.join(r, 'e/3.enc'));
     expect(await diff(r)).toEqual([' M e/3.enc']);
   });
@@ -287,6 +335,23 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     await git.run(wt, ['update-index', '--no-skip-worktree', 'ngoài/y.txt']);
     await cleanTree(git, { worktree: wt, gitDir, keepDirs: [], sparse: ['trong'] });
     expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
+  });
+
+  it('INV-07: worktree sparse nhiều phần: file ngoài cone cần .gitattributes chỉ có trong index → so như cách một process', async () => {
+    const r = path.join(tmp('head diff sparse thuộc tính '), 'repo');
+    const files = Object.fromEntries(Array.from({ length: 2300 }, (_, i) => [`ngoài/f${1000 + i}.txt`, `v${i}\n`]));
+    // Blob giữ CRLF, commit trước khi có `text`: đúng byte trên đĩa mà HEAD vẫn khác, trừ khi git không thấy thuộc tính.
+    await initRepo(git, r, { 'trong/x.ts': 'x', ...files, 'ngoài/zz.txt': 'một\r\nhai\r\n' });
+    write(r, { 'ngoài/.gitattributes': '*.txt text\n' });
+    await git.run(r, ['add', 'ngoài/.gitattributes']);
+    await git.run(r, ['commit', '-q', '-m', 'thuộc tính']);
+    const wt = path.join(path.dirname(r), 'wt');
+    await ws.addWorktree({ repo: r, path: wt, branch: 'aidev/s6/sparse-attr2', startSha: await git.out(r, ['rev-parse', 'HEAD']), sparse: ['trong'] });
+    const ignore = (l: string): boolean => l.startsWith(' D ngoài/');
+    expect(await diff(wt, git, { ignore })).toEqual([]);
+    write(wt, { 'ngoài/zz.txt': 'một\r\nhai\r\n' });
+    expect((await oracle(wt)).filter((l) => !ignore(l))).toEqual([' M ngoài/zz.txt']);
+    expect(await diff(wt, git, { ignore })).toEqual([' M ngoài/zz.txt']);
   });
 
   it('INV-07: worktree sparse, agent tạo lại file ngoài cone, gỡ cờ rồi sửa giữ kích thước + mtime → dirty_tree', async () => {

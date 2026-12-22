@@ -128,7 +128,7 @@ export async function worktreeGitDir(git: GitClient, repo: string, worktree: str
 interface TrustedTree {
   dir: string;
   git: GitClient;
-  /** Cây của HEAD (`headTree`) đã đọc lúc tìm submodule, để chia việc khi so; chưa đọc hay không đủ → undefined. */
+  /** Cây của HEAD (`headTree`) đã đọc lúc tìm submodule, để so bằng nhiều process; chưa đọc hay không đủ → undefined. */
   head?: string;
 }
 
@@ -279,7 +279,8 @@ export function inSparseCone(rel: string, dirs: readonly string[]): boolean {
  * trên đĩa là bình thường, bỏ qua; file ngoài cone có trên đĩa vẫn bị so. Trả các dòng thay đổi (`XY path`).
  */
 function differsFromHead(t: TrustedTree, sparse: readonly string[] | undefined, signal?: AbortSignalLike): Promise<string[]> {
-  const ignore = (rec: string): boolean => sparse !== undefined && sparse.length > 0 && rec.startsWith(' D ') && !inSparseCone(rec.slice(3), sparse);
+  const cone = sparse && sparse.length > 0 ? sparse : undefined;
+  const ignore = cone && ((rec: string): boolean => rec.startsWith(' D ') && !inSparseCone(rec.slice(3), cone));
   return diffFromHead(t.git, t.dir, { tree: t.head, ignore, signal });
 }
 

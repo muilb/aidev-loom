@@ -13,19 +13,16 @@ const MIN_FILES_PER_WORKER = 1000;
 const BLOCK = 64;
 
 /**
- * Config cho index tạm, đè config repo mà agent đặt được:
- * - `core.ignoreStat=true` làm `update-index` đánh assume-unchanged mục nó thêm. Ở đây index dựng bằng `read-tree`, không
- *   thêm mục nào bằng `update-index`; vẫn tắt để không phụ thuộc điều đó.
+ * Config cho index từng phần, đè config repo mà agent đặt được:
+ * - `core.ignoreStat=true` làm `update-index --index-info` đánh assume-unchanged mọi mục → không file nào được so.
  * - `core.splitIndex=true` ghi phần chung của index vào gitdir, nơi các process chạy song song có thể xoá của nhau.
- * - `core.sparseCheckout=true` làm git tự gỡ cờ skip-worktree của file có trên đĩa (các phần làm trùng việc nhau).
- * `index.skipHash`: bỏ checksum của index tạm cho nhanh (git cũ hơn 2.40 không biết khoá này thì bỏ qua).
+ * - `core.sparseCheckout` / `index.sparse`: index từng phần luôn liệt kê đủ từng file.
  */
-const INDEX_CONFIG = ['core.ignoreStat=false', 'core.splitIndex=false', 'core.sparseCheckout=false', 'index.skipHash=true'].flatMap((c) => ['-c', c]);
-const STATUS = [...INDEX_CONFIG, 'status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'];
+const PART_CONFIG = ['core.ignoreStat=false', 'core.splitIndex=false', 'core.sparseCheckout=false', 'index.sparse=false'].flatMap((c) => ['-c', c]);
 
 /**
  * `ls-tree -r -z` của HEAD (`<mode> <type> <sha>\t<path>`). `complete` = false khi HEAD chưa có (repo rỗng, git thoát
- * 128) hoặc runner cắt output (chỉ giữ phần cuối, `truncated`): danh sách thiếu, không dùng để chia việc.
+ * 128) hoặc runner cắt output (chỉ giữ phần cuối, `truncated`): danh sách thiếu file, không dùng để so được.
  */
 export async function headTree(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<{ out: string; complete: boolean }> {
   const res = await git.run(dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
@@ -37,27 +34,50 @@ export function hashWorkers(files: number, cpus: number = os.availableParallelis
   return Math.max(1, Math.min(MAX_HASH_WORKERS, cpus, Math.floor(files / MIN_FILES_PER_WORKER)));
 }
 
+/** Đoạn đường dẫn rỗng / `.` / `..` (quét cả danh sách một lần; đường dẫn có tab có thể bị bắt nhầm, chỉ mất lượt nhanh). */
+const ODD_SEGMENT = /[\t/]\.{0,2}[/\0]/;
+
 /**
- * Đường dẫn chia được, mỗi đường dẫn một lần (đường dẫn trùng sẽ bị mọi phần bỏ qua). Loại đường dẫn mà git có thể hiểu
- * thành tên khác khi đọc lại từ stdin: byte không phải UTF-8 (U+FFFD), `\` (Windows đổi thành `/`), đoạn rỗng / `.` / `..`.
+ * Chia bản ghi `ls-tree -z` thành `parts` phần (mặc định theo số file). `.gitattributes` nằm trong mọi phần: git đọc nó
+ * từ index khi trên đĩa không có (worktree sparse), thiếu thì file bị băm sai filter / eol và có thể ra "sạch" giả.
+ * null: cây nhỏ, không đáng chia; hoặc không dùng được để so: bản ghi cụt, đường dẫn trùng, hay đường dẫn git có thể hiểu
+ * thành tên khác khi đọc lại (byte không phải UTF-8, `\` trên Windows, đoạn rỗng / `.` / `..`).
  */
-export function splittablePaths(tree: string): string[] {
-  const paths = new Set<string>();
-  for (const rec of tree.split('\0')) {
+export function splitTree(tree: string, parts?: number): string[][] | null {
+  if (!tree.endsWith('\0') || tree.includes('\uFFFD') || tree.includes('\\') || ODD_SEGMENT.test(tree)) return null;
+  const recs = tree.slice(0, -1).split('\0');
+  const n = parts ?? hashWorkers(recs.length);
+  if (n < 2) return null;
+  const out: string[][] = Array.from({ length: n }, () => []);
+  const seen = new Set<string>();
+  let i = 0;
+  for (const rec of recs) {
     const tab = rec.indexOf('\t');
-    const p = rec.slice(tab + 1);
-    if (tab >= 0 && !/[\uFFFD\\]|(^|\/)\.{0,2}(\/|$)/.test(p)) paths.add(p);
+    if (tab < 0) return null;
+    seen.add(rec.slice(tab + 1));
+    if (rec.endsWith('.gitattributes')) for (const part of out) part.push(rec);
+    else out[Math.floor(i++ / BLOCK) % n]?.push(rec);
   }
-  return [...paths];
+  return seen.size === recs.length ? out : null;
 }
 
-/** Với mỗi phần: các đường dẫn thuộc phần khác, tức những file phần này không băm. Mỗi đường dẫn thiếu trong đúng một phần. */
-export function skipLists(paths: readonly string[], parts: number): string[][] {
-  return Array.from({ length: parts }, (_, k) => paths.filter((_p, i) => Math.floor(i / BLOCK) % parts !== k));
+/** Số mục ghi ở đầu file index (`DIRC`, version, số mục; uint32 big-endian). Không đọc được → -1. */
+export function indexEntries(file: string): number {
+  const head = Buffer.alloc(12);
+  try {
+    const fd = fs.openSync(file, 'r');
+    try {
+      return fs.readSync(fd, head, 0, 12, 0) === 12 && head.toString('latin1', 0, 4) === 'DIRC' ? head.readUInt32BE(8) : -1;
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return -1;
+  }
 }
 
 export interface HeadDiffOptions {
-  /** Cây của HEAD (`headTree`, đủ). Chỉ để chia việc; thiếu thì so bằng một process. */
+  /** Cây của HEAD (`headTree` có `complete`), để kiểm nhanh bằng nhiều process; thiếu thì chỉ so bằng một process. */
   tree?: string | undefined;
   /** Dòng thay đổi được bỏ qua (file ngoài cone của worktree sparse). */
   ignore?: ((line: string) => boolean) | undefined;
@@ -65,42 +85,49 @@ export interface HeadDiffOptions {
 }
 
 /**
- * Các file đã track khác HEAD (dòng `XY path` của `git status`), so trên index tạm dựng bằng `read-tree HEAD`: không có
- * stat hay cờ nên git băm lại mọi file. Git băm tuần tự trong một process, nên cây lớn được kiểm trước bằng nhiều process:
- * mỗi process một bản chép của index tạm, đánh skip-worktree các file thuộc phần khác. Danh sách chia chỉ bớt việc: file
- * không có trong đó thì không mang cờ, và mọi phần đều kiểm nó.
- * Mọi phần sạch → cây sạch. Có phần thấy khác hoặc lỗi (vd filter không chạy song song được) → một process so lại cả cây
- * và kết quả đó là kết luận.
+ * Một phần của cây có đúng HEAD không. Index tạm bắt đầu trống và chỉ nhận `records`, không có stat nên git băm từng file.
+ * `update-index --index-info` lặng lẽ bỏ qua đường dẫn không hợp lệ; mỗi bản ghi thêm tối đa một mục, nên số mục bằng số
+ * bản ghi nghĩa là không thiếu file nào.
+ */
+async function partClean(git: GitClient, dir: string, records: readonly string[], index: string, o: HeadDiffOptions): Promise<boolean> {
+  const opts = { signal: o.signal, env: { GIT_INDEX_FILE: index } };
+  await git.run(dir, [...PART_CONFIG, 'update-index', '-z', '--index-info'], { ...opts, stdin: records.map((r) => `${r}\0`).join('') });
+  if (indexEntries(index) !== records.length) return false;
+  // `--really-refresh`: so cả mục mang cờ assume-unchanged (lớp chặn thứ hai cho `core.ignoreStat`).
+  const refresh = await git.run(dir, [...PART_CONFIG, 'update-index', '--really-refresh'], { ...opts, okCodes: [0, 1] });
+  if (refresh.exitCode === 0) return true;
+  const { ignore } = o;
+  if (ignore === undefined) return false;
+  const res = await git.run(dir, [...PART_CONFIG, 'diff-files', '--name-status', '-z', '--no-renames', '--ignore-submodules=dirty'], opts);
+  const f = res.stdout.split('\0');
+  const lines = Array.from({ length: f.length >> 1 }, (_, i) => ` ${f[2 * i] ?? ''} ${f[2 * i + 1] ?? ''}`);
+  return !res.truncated && lines.length > 0 && lines.every(ignore);
+}
+
+/**
+ * Các file đã track khác HEAD (dòng `XY path` của `git status`), so trên index tạm dựng mới từ HEAD: không có stat hay cờ
+ * nên git băm lại mọi file. Git băm tuần tự trong một process, nên cây lớn được kiểm trước bằng nhiều process
+ * (`partClean`). Mọi phần sạch → cây sạch. Có phần khác, lỗi hay đáng ngờ → bỏ kết quả đó, một process so lại cả cây và
+ * đó là kết luận.
  */
 export async function diffFromHead(git: GitClient, dir: string, o: HeadDiffOptions = {}): Promise<string[]> {
   const { signal } = o;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-clean-index-'));
-  const base = path.join(tmp, 'index');
-  const status = async (index: string): Promise<string[]> => {
-    // `run` (không `out`): `out` cắt khoảng trắng đầu, làm hỏng cột `XY` của bản ghi đầu.
-    const res = await git.run(dir, STATUS, { signal, env: { GIT_INDEX_FILE: index, GIT_OPTIONAL_LOCKS: '0' } });
-    const changed = res.stdout.split('\0').filter((rec) => rec.length > 3 && !(o.ignore?.(rec) ?? false));
-    // Output bị cắt mất phần đầu: dòng còn lại có thể đều được bỏ qua, nên không coi là sạch.
-    return res.truncated && changed.length === 0 ? ['?? (danh sách thay đổi quá dài, bị cắt)'] : changed;
-  };
-  const partClean = async (skip: readonly string[], k: number): Promise<boolean> => {
-    const index = `${base}-${k}`;
-    await fs.promises.copyFile(base, index);
-    const stdin = skip.map((p) => `${p}\0`).join('');
-    await git.run(dir, [...INDEX_CONFIG, 'update-index', '--skip-worktree', '-z', '--stdin'], { signal, env: { GIT_INDEX_FILE: index }, stdin });
-    return (await status(index)).length === 0;
-  };
   try {
-    await git.run(dir, [...INDEX_CONFIG, 'read-tree', 'HEAD'], { signal, env: { GIT_INDEX_FILE: base } });
-    const paths = splittablePaths(o.tree ?? '');
-    const parts = hashWorkers(paths.length);
-    if (parts > 1) {
+    const parts = splitTree(o.tree ?? '');
+    if (parts !== null) {
       // Chờ mọi process xong rồi mới đi tiếp / xoá thư mục tạm: Windows không xoá được file đang mở.
-      const done = await Promise.allSettled(skipLists(paths, parts).map(partClean));
+      const done = await Promise.allSettled(parts.map((recs, k) => partClean(git, dir, recs, path.join(tmp, `index-${k}`), o)));
       if (done.every((r) => r.status === 'fulfilled' && r.value)) return [];
     }
     // Đã huỷ → runner từ chối chạy lệnh này, lỗi ném ra ngoài.
-    return await status(base);
+    const env = { GIT_INDEX_FILE: path.join(tmp, 'index') };
+    await git.run(dir, ['read-tree', 'HEAD'], { signal, env });
+    // `run` (không `out`): `out` cắt khoảng trắng đầu, làm hỏng cột `XY` của bản ghi đầu.
+    const res = await git.run(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
+    const changed = res.stdout.split('\0').filter((rec) => rec.length > 3 && !(o.ignore?.(rec) ?? false));
+    // Output bị cắt mất phần đầu: dòng còn lại có thể đều được bỏ qua, nên không coi là sạch.
+    return res.truncated && changed.length === 0 ? ['?? (danh sách thay đổi quá dài, bị cắt)'] : changed;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
   }
