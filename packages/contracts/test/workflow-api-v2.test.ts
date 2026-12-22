@@ -1,11 +1,12 @@
 // T-05-08: contract F05 (api/workflow.ts): bước Xem trước có when / onFail, dòng trùng id (overridden + effective),
-// workflow.list includeShadowed, workflow.get / preview theo source.
+// workflow.list includeShadowed / skipped, workflow.get / preview theo source.
 import { describe, expect, it } from 'vitest';
 import {
   ENGINE_QUERIES,
   PreviewOnFailSchema,
   PreviewStepSchema,
   WORKFLOW_LIMITS,
+  WORKFLOW_SKIP_REASONS,
   WorkflowPreviewSchema,
   WorkflowSummarySchema,
   previewOnFail,
@@ -60,6 +61,26 @@ describe('T-05-08 dòng trùng id giữa các nguồn', () => {
     expect(ENGINE_QUERIES['workflow.get'].input.safeParse({ id: 'implement', source: 'built-in' }).success).toBe(true);
     expect(ENGINE_QUERIES['workflow.get'].input.safeParse({ id: 'implement', source: 'team' }).success).toBe(false);
     expect(ENGINE_QUERIES['workflow.preview'].input.safeParse({ id: 'implement', source: 'project' }).success).toBe(true);
+  });
+});
+
+describe('T-05-08 file workflow bị bỏ qua', () => {
+  const output = ENGINE_QUERIES['workflow.list'].output;
+  const skipped = { file: '.aidev/workflows/a.yaml', reason: 'unsupported_major', message: 'cần aidev hỗ trợ workflow@2' };
+
+  it('F05 R1, 02 §3.9b: workflow.list trả skipped; vắng vẫn hợp lệ (engine chưa điền)', () => {
+    expect(output.safeParse({ items: [] }).success).toBe(true);
+    expect(output.safeParse({ items: [], skipped: [] }).success).toBe(true);
+    for (const reason of WORKFLOW_SKIP_REASONS) expect(output.safeParse({ items: [], skipped: [{ ...skipped, reason }] }).success, reason).toBe(true);
+  });
+
+  it('INV-11: lý do lạ, thiếu trường, trường thừa, quá dài, quá 500 mục → bị từ chối', () => {
+    const { message: _message, ...noMessage } = skipped;
+    for (const bad of [{ ...skipped, reason: 'khác' }, noMessage, { ...skipped, extra: 1 }, { ...skipped, file: '' }, { ...skipped, message: 'x'.repeat(1001) }]) {
+      expect(output.safeParse({ items: [], skipped: [bad] }).success).toBe(false);
+    }
+    expect(output.safeParse({ items: [], skipped: Array.from({ length: 500 }, () => skipped) }).success).toBe(true);
+    expect(output.safeParse({ items: [], skipped: Array.from({ length: 501 }, () => skipped) }).success).toBe(false);
   });
 });
 
