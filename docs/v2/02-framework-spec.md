@@ -78,7 +78,7 @@ Kèm `cause_step_run_id` = step run gây ra lần chạy này. **Vòng** (`itera
 ### 2.4 Quan hệ cha – con
 - Session con được tạo **chỉ** bởi step `fanout` (F11) hoặc thao tác "Fork" của người dùng (F03).
 - Cha ở `waiting(children)` **không** giữ slot thực thi (`INV-05`).
-- Huỷ cha → huỷ mọi con chưa kết thúc (hỏi xác nhận ở UI).
+- Huỷ cha → huỷ mọi con chưa kết thúc do `fanout` tạo (hỏi xác nhận ở UI, F11 R8). Session tạo bằng Fork là việc độc lập: không bị huỷ theo nguồn (nguồn đã ở trạng thái cuối khi fork, F10 R8).
 
 ### 2.5 Resume
 - Chỉ session `failed` có `resumable = true` hoặc `paused`.
