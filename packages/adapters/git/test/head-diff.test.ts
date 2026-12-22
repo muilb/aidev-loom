@@ -21,7 +21,7 @@ async function oracle(dir: string): Promise<string[]> {
 }
 const sorted = (lines: string[]): string[] => [...lines].sort((a, b) => (a.slice(3) < b.slice(3) ? -1 : 1));
 const diff = async (dir: string, g: GitClient = git, o: HeadDiffOptions = {}): Promise<string[]> =>
-  sorted(await diffFromHead(g, dir, { tree: (await headTree(git, dir)).out, ...o }));
+  sorted(await diffFromHead(g, dir, { tree: await headTree(git, dir), ...o }));
 
 type Run = GitClient['run'];
 /** Client đếm số lần so: theo phần (`--really-refresh` trên `index-<k>`) và cả cây (`status` trên `index`). */
@@ -36,7 +36,7 @@ function counting(before?: (...a: Parameters<Run>) => void): { g: GitClient; par
 }
 const many = os.availableParallelism() > 1;
 /** Client sửa kết quả của lệnh có đối số `cmd`. */
-const altered = (cmd: string, change: (out: string) => { stdout?: string; truncated?: boolean }): GitClient => ({
+const altered = (cmd: string, change: (out: string) => { stdout?: string; stderr?: string; truncated?: boolean }): GitClient => ({
   ...git,
   run: async (cwd, args, o) => {
     const res = await git.run(cwd, args, o);
@@ -159,7 +159,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
 
   it('INV-07: phần nào cũng được so: chỉ sửa một file, lần lượt ở từng phần → bắt được', async () => {
     const { wt } = await worktree('từng phần');
-    const parts = splitTree((await headTree(git, wt)).out) ?? [];
+    const parts = splitTree((await headTree(git, wt)) ?? '') ?? [];
     if (many) expect(parts.length).toBeGreaterThan(1);
     for (const part of parts) {
       const p = part.at(-1)?.split('\t')[1] ?? '';
@@ -207,7 +207,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     const { wt } = await worktree('danh sách hỏng');
     const file = rel(9);
     stealth(path.join(wt, file));
-    const recs = (await headTree(git, wt)).out.split('\0');
+    const recs = ((await headTree(git, wt)) ?? '').split('\0');
     const own = recs.find((r) => r.endsWith(`\t${file}`)) ?? '';
     const rest = recs.filter((r) => r !== own);
     for (const [name, list] of Object.entries({ trùng: [own, own, ...rest], cụt: [own.slice(60), ...rest] })) {
@@ -215,37 +215,25 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     }
   });
 
-  it('INV-07: ls-tree bị cắt mất phần đầu (output quá trần) → không dùng để chia; file sửa → dirty_tree, cây sạch → làm sạch được', async () => {
+  it('INV-07: ls-tree bị cắt mất phần đầu (output quá trần) → lỗi, không so trên danh sách thiếu', async () => {
     const { wt, gitDir } = await worktree('ls-tree bị cắt');
     // Chỉ mất phần nhỏ ở đầu: phần còn lại vẫn đủ lớn để chia.
     const truncating = altered('ls-tree', (out) => ({ stdout: out.slice(out.indexOf('\0', out.length >> 4) + 1), truncated: true }));
-    expect(await headTree(truncating, wt)).toMatchObject({ complete: false });
+    await expect(headTree(truncating, wt)).rejects.toMatchObject({ reason: 'git_failed' });
     write(wt, { 'x.tmp': 'x' });
-    await cleanTree(truncating, { worktree: wt, gitDir, keepDirs: [] });
-    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(false);
-    // File đầu danh sách, sửa giấu: index thật không thấy, danh sách bị cắt cũng không có nó.
-    const old = new Date('2020-01-01T00:00:00Z');
-    fs.utimesSync(path.join(wt, '.gitattributes'), old, old);
-    await git.run(repo, ['config', 'core.trustctime', 'false']);
-    try {
-      await git.run(wt, ['update-index', '-q', '--refresh']);
-      stealth(path.join(wt, '.gitattributes'));
-      expect(await git.out(wt, ['status', '--porcelain', '--untracked-files=no'])).toBe('');
-      await expect(cleanTree(truncating, { worktree: wt, gitDir, keepDirs: [] })).rejects.toMatchObject({ reason: 'dirty_tree' });
-    } finally {
-      await git.run(repo, ['config', '--unset', 'core.trustctime']);
-    }
+    await expect(cleanTree(truncating, { worktree: wt, gitDir, keepDirs: [] })).rejects.toMatchObject({ reason: 'git_failed' });
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
   });
 
   it('danh sách thay đổi bị cắt mà phần còn lại đều được bỏ qua → không coi là sạch', async () => {
     const { wt } = await worktree('status bị cắt');
     fs.rmSync(path.join(wt, rel(3)));
     const cut = (): { truncated: boolean } => ({ truncated: true });
-    expect(await diff(wt, altered('status', cut), { tree: undefined, ignore: () => true })).toHaveLength(1);
+    await expect(diff(wt, altered('status', cut), { tree: undefined, ignore: () => true })).rejects.toMatchObject({ reason: 'git_failed' });
     // Lượt nhanh: danh sách của một phần bị cắt hay trống dù git báo có file khác → so lại cả cây.
     const ignore = (l: string): boolean => l === ` D ${rel(3)}`;
     stealth(path.join(wt, rel(4)));
-    for (const g of [altered('diff-files', () => ({ stdout: `D\0${rel(3)}\0`, truncated: true })), altered('diff-files', () => ({ stdout: '' }))]) {
+    for (const g of [altered('diff-files', () => ({ stdout: `D\0${rel(3)}\0`, truncated: true })), altered('diff-files', () => ({ stdout: '' })), altered('diff-files', () => ({ stdout: `D\0${rel(3)}\0`, stderr: 'error: đọc file\n' }))]) {
       expect(await diff(wt, g, { ignore })).toEqual([` M ${rel(4)}`]);
     }
   });
@@ -261,7 +249,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
       await git.run(wt, ['commit', '-q', '-m', 'agent']);
       stealth(path.join(wt, p));
       await git.run(repo, ['config', 'core.protectNTFS', 'true']);
-      expect((await headTree(git, wt)).out).toContain(p);
+      expect(await headTree(git, wt)).toContain(p);
       await expect(diff(wt)).rejects.toThrow('invalid path');
       await expect(cleanTree(git, { worktree: wt, gitDir, keepDirs: [] })).rejects.toThrow();
     } finally {
@@ -329,7 +317,7 @@ describe('diffFromHead (02 §6.4, F08 R1)', { timeout: 60_000 }, () => {
     await git.run(r, ['config', 'filter.enc.clean', 'k=$(git show :khoá.txt) || exit 1; sed "s/^/$k:/"']);
     fs.writeFileSync(path.join(r, '.git', 'info', 'attributes'), '*.enc filter=enc\n');
     // Điều kiện của ca này: `x.enc` và `khoá.txt` ở hai phần khác nhau.
-    const part = splitTree((await headTree(git, r)).out, 2)?.find((p) => p.some((l) => l.endsWith('x.enc')));
+    const part = splitTree((await headTree(git, r)) ?? '', 2)?.find((p) => p.some((l) => l.endsWith('x.enc')));
     expect(part?.some((l) => l.endsWith('khoá.txt'))).toBe(false);
     expect(await oracle(r)).toEqual([' M a/x.enc']);
     expect(await diff(r)).toEqual([' M a/x.enc']);

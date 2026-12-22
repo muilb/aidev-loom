@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
-import type { GitClient } from './git.ts';
+import { listAll, type GitClient } from './git.ts';
 
 /** Trần số process git băm cùng lúc cho một cây. */
 const MAX_HASH_WORKERS = 8;
@@ -20,14 +20,10 @@ const BLOCK = 64;
  */
 const PART_CONFIG = ['core.ignoreStat=false', 'core.splitIndex=false', 'core.sparseCheckout=false', 'index.sparse=false'].flatMap((c) => ['-c', c]);
 
-/**
- * `ls-tree -r -z` của HEAD (`<mode> <type> <sha>\t<path>`). `complete` = false khi HEAD chưa có (repo rỗng, git thoát
- * 128) hoặc runner cắt output (chỉ giữ phần cuối, `truncated`): danh sách thiếu file, không dùng để so được.
- */
-export async function headTree(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<{ out: string; complete: boolean }> {
-  const res = await git.run(dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
-  const ok = res.exitCode === 0;
-  return { out: ok ? res.stdout : '', complete: ok && !res.truncated };
+/** `ls-tree -r -z` của HEAD (`<mode> <type> <sha>\t<path>`), luôn đủ (`listAll`); HEAD chưa có (repo rỗng, git thoát 128) → null. */
+export async function headTree(git: GitClient, dir: string, signal?: AbortSignalLike): Promise<string | null> {
+  const res = await listAll(git, dir, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], { signal, okCodes: [0, 128] });
+  return res.exitCode === 0 ? res.stdout : null;
 }
 
 export function hashWorkers(files: number, cpus: number = os.availableParallelism()): number {
@@ -77,8 +73,8 @@ export function indexEntries(file: string): number {
 }
 
 export interface HeadDiffOptions {
-  /** Cây của HEAD (`headTree` có `complete`), để kiểm nhanh bằng nhiều process; thiếu thì chỉ so bằng một process. */
-  tree?: string | undefined;
+  /** Cây của HEAD (`headTree`, phải đủ file), để kiểm nhanh bằng nhiều process; không có thì chỉ so bằng một process. */
+  tree?: string | null | undefined;
   /** Dòng thay đổi được bỏ qua (file ngoài cone của worktree sparse). */
   ignore?: ((line: string) => boolean) | undefined;
   signal?: AbortSignalLike | undefined;
@@ -100,10 +96,28 @@ async function partClean(git: GitClient, dir: string, records: readonly string[]
   if (refresh.exitCode === 0) return true;
   const { ignore } = o;
   if (ignore === undefined) return false;
-  const res = await git.run(dir, [...PART_CONFIG, 'diff-files', '--name-status', '-z', '--no-renames', '--ignore-submodules=dirty'], opts);
+  const res = await listAll(git, dir, [...PART_CONFIG, 'diff-files', '--name-status', '-z', '--no-renames', '--ignore-submodules=dirty'], opts);
   const f = res.stdout.split('\0');
   const lines = Array.from({ length: f.length >> 1 }, (_, i) => ` ${f[2 * i] ?? ''} ${f[2 * i + 1] ?? ''}`);
-  return !res.truncated && lines.length > 0 && lines.every(ignore);
+  // stderr: có file git không đọc được, `diff-files` bỏ qua nó.
+  return res.stderr === '' && lines.length > 0 && lines.every(ignore);
+}
+
+/**
+ * File mà git không đọc được trạng thái (lỗi khác "không có file"): `status` chỉ in lỗi ra stderr rồi bỏ qua, còn
+ * `update-index --really-refresh` vẫn báo. Trả các file lệnh đó báo mà `changed` (các dòng của `status`) không có. Chỉ gọi khi
+ * `status` có stderr, vì filter và cảnh báo của git cũng in ra đó.
+ */
+async function unreadable(git: GitClient, dir: string, changed: readonly string[], env: Readonly<Record<string, string>>, signal?: AbortSignalLike): Promise<string[]> {
+  const res = await listAll(git, dir, ['-c', 'core.ignoreStat=false', 'update-index', '--really-refresh'], { signal, env, okCodes: [0, 1] });
+  if (res.exitCode === 0) return [];
+  const known = new Set(changed.map((rec) => rec.slice(3)));
+  const suffix = ': needs update';
+  const lines = res.stdout.split('\n').filter((l) => l !== '');
+  const missed = lines.filter((l) => !(l.endsWith(suffix) && known.has(l.slice(0, -suffix.length))));
+  if (missed.length > 0) return missed.map((l) => `?? ${l}`);
+  // Tên file có xuống dòng tách thành nhiều dòng trùng tên file khác: số dòng phải khớp.
+  return lines.length !== known.size ? ['?? (git không đọc được trạng thái của một số file)'] : [];
 }
 
 /**
@@ -126,10 +140,10 @@ export async function diffFromHead(git: GitClient, dir: string, o: HeadDiffOptio
     const env = { GIT_INDEX_FILE: path.join(tmp, 'index') };
     await git.run(dir, ['read-tree', 'HEAD'], { signal, env });
     // `run` (không `out`): `out` cắt khoảng trắng đầu, làm hỏng cột `XY` của bản ghi đầu.
-    const res = await git.run(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
-    const changed = res.stdout.split('\0').filter((rec) => rec.length > 3 && !(o.ignore?.(rec) ?? false));
-    // Output bị cắt mất phần đầu: dòng còn lại có thể đều được bỏ qua, nên không coi là sạch.
-    return res.truncated && changed.length === 0 ? ['?? (danh sách thay đổi quá dài, bị cắt)'] : changed;
+    const { stdout, stderr } = await listAll(git, dir, ['status', '--porcelain=v1', '-z', '--untracked-files=no', '--ignore-submodules=dirty'], { signal, env });
+    const changed = stdout.split('\0').filter((rec) => rec.length > 3);
+    const unread = stderr === '' ? [] : await unreadable(git, dir, changed, env, signal);
+    return [...unread, ...changed.filter((rec) => !(o.ignore?.(rec) ?? false))];
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
   }
