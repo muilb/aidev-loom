@@ -36,6 +36,63 @@
     "retry": "Thử lại",
     "loadMore": "Tải thêm"
   },
+  "job": {
+    "preparing": "Đang chuẩn bị…",
+    "progress": "{{done}} / {{total}} event",
+    "cancelling": "Đang huỷ…",
+    "cancelFailed": "Không huỷ được ({{code}}). Có thể thử lại.",
+    "at": "Xong lúc {{time}}"
+  },
+  "verify": {
+    "action": "Xác minh chuỗi",
+    "running": "Đang xác minh chuỗi",
+    "cancel": "Huỷ xác minh",
+    "other": "Đã có một lần xác minh chạy từ trước nên không chạy thêm lần mới. Dưới đây là lần đang có đó.",
+    "cancelled": "Đã huỷ xác minh, không có kết quả.",
+    "lost": "Engine không còn chạy lần xác minh này và không có kết quả. Hãy xác minh lại.",
+    "failed": "Không xác minh được chuỗi ({{code}}).",
+    "noKey": "Không xác minh được vì app không dùng được khoá audit. Xem Settings › Bảo mật.",
+    "ok": "Chuỗi nguyên vẹn: đã kiểm {{n}} event, tới #{{id}}.",
+    "empty": "Chưa có event nào để xác minh.",
+    "macUnverified": "Số event chỉ kiểm được hash vì khoá cũ không còn giải mã được: {{n}}.",
+    "broken": "Chuỗi bị gãy tại #{{id}}.",
+    "truncated": "Chuỗi bị cắt sau #{{id}}: file neo ghi từng có event #{{anchor}}.",
+    "truncatedAll": "Chuỗi không còn event nào, nhưng file neo ghi từng có event #{{anchor}}.",
+    "checked": "Số event đã kiểm và còn nguyên vẹn: {{n}}.",
+    "reason": {
+      "chain_broken": "không nối với event liền trước, có event bị xoá hoặc chèn vào giữa",
+      "hash_mismatch": "nội dung event đã đổi sau khi ghi",
+      "mac_mismatch": "chữ ký không khớp, event bị sửa và tính lại hash mà không có khoá",
+      "unknown_key": "event ký bằng khoá không có trong app",
+      "key_mismatch": "event ký bằng khoá không phải khoá đang hiệu lực lúc đó",
+      "rotation_invalid": "bằng chứng đổi khoá không hợp lệ",
+      "anchor_mismatch": "hash của event khác hash đã ghi trong file neo"
+    }
+  },
+  "export": {
+    "action": "Xuất JSONL",
+    "scope": "Xuất mọi event khớp bộ lọc đang chọn, kể cả phần chưa tải trong danh sách.",
+    "transcripts": "Kèm transcript",
+    "confirm": {
+      "title": "Kèm transcript vào file xuất?",
+      "body": "File sẽ có toàn bộ transcript của các session có event khớp bộ lọc. Secret đã được che, nhưng transcript vẫn có thể chứa đoạn mã, đường dẫn và nội dung bạn đã trao đổi với agent.",
+      "no": "Không kèm"
+    },
+    "dir": "Thư mục lưu",
+    "pick": "Chọn thư mục và xuất",
+    "start": "Bắt đầu xuất",
+    "running": "Đang xuất JSONL",
+    "finishing": "Đã ghi hết event, đang hoàn tất file…",
+    "cancel": "Huỷ xuất",
+    "other": "Đã có một lần xuất chạy từ trước nên lần vừa yêu cầu không chạy. Dưới đây là lần đang có đó.",
+    "cancelled": "Đã huỷ xuất, không giữ lại file dở.",
+    "lost": "Engine không còn chạy lần xuất này và không có kết quả. Hãy xuất lại.",
+    "failed": "Không xuất được ({{code}}).",
+    "exists": "Không xuất được vì trong thư mục đã có file cùng tên. Hãy thử lại.",
+    "notWritable": "Không ghi được vào thư mục đã chọn. Hãy chọn thư mục khác.",
+    "done": "Đã xuất {{n}} event ra file:",
+    "notRecorded": "Lần xuất này không được ghi vào lịch sử audit vì app chưa ghi được bằng khoá audit."
+  },
   "usage": {
     "open": "Báo cáo usage",
     "back": "Quay lại danh sách event",

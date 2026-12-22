@@ -219,6 +219,17 @@ describe('Báo cáo usage (T-13-17)', () => {
     expect((screen.getByRole('combobox', { name: 'Nhóm theo' }) as HTMLSelectElement).value).toBe('provider');
   });
 
+  it('F13 R7: đóng rồi mở lại báo cáo → đọc lại engine, hiện số mới (không giữ số đã cache)', async () => {
+    let turns = [turn()];
+    const t = await setup({ over: { 'usage.report': (input) => createFakeUsageReport({ turns })['usage.report'](input) } });
+    expect(cells(await table())[0]?.[1]).toBe('1');
+    turns = [turn(), turn(), turn()];
+    await t.user.click(screen.getByRole('button', { name: 'Quay lại danh sách event' }));
+    await t.user.click(screen.getByRole('button', { name: 'Báo cáo usage' }));
+    await waitFor(async () => expect(cells(await table())[0]?.[1]).toBe('3'));
+    expect(t.calls()).toHaveLength(2);
+  });
+
   it('F13 R7: hai project cùng tên → kèm đường dẫn; ký tự ẩn trong tên thấy được', async () => {
     const projects = [...defaultFakeProjects(), fakeProject({ id: GONE, name: 'api', path: 'E:\\cu\\api' })].map((p) => (p.id === WEB ? { ...p, name: 'web\u200bshop' } : p));
     await setup({ data: { turns: [turn({ input: 9000 }), turn({ projectId: API, input: 8000 }), turn({ projectId: GONE })] }, over: { 'projects.list': () => ({ items: projects.map((project) => ({ project, running: 0, waiting: 0 })) }) } });
