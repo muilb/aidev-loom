@@ -3,7 +3,7 @@
 import { DECISION_POINT_STATS_DAYS, type BuiltinDecisionPoint, type DecisionListItem, type DecisionsStatus } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
@@ -37,7 +37,7 @@ function RecentRow({ item }: { item: DecisionListItem }) {
   );
 }
 
-/** Quyết định gần đây của một điểm, mới nhất trước; chỉ đọc khi hộp mở. */
+/** Quyết định gần đây của một điểm, mới nhất trước; chỉ đọc khi hộp mở (Radix chỉ gắn nội dung hộp lúc mở). */
 function Recent({ point }: { point: BuiltinDecisionPoint }) {
   const { t } = useTranslation('f12');
   const engine = useEngine();
@@ -76,10 +76,9 @@ function Recent({ point }: { point: BuiltinDecisionPoint }) {
 
 function RecentButton({ point }: { point: BuiltinDecisionPoint }) {
   const { t } = useTranslation('f12');
-  const [open, setOpen] = useState(false);
   const name = t(`jev.points.name.${point}`);
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root>
       <Dialog.Trigger asChild>
         <button type="button" aria-label={t('jev.points.recent.openFor', { name })}>
           {t('jev.points.recent.open')}
@@ -90,7 +89,7 @@ function RecentButton({ point }: { point: BuiltinDecisionPoint }) {
         <Dialog.Content className="st-dialog st-dialog-wide">
           <Dialog.Title>{t('jev.points.recent.title', { name })}</Dialog.Title>
           <Dialog.Description className="st-hint">{t('jev.points.recent.hint', { n: RECENT_LIMIT })}</Dialog.Description>
-          {open && <Recent point={point} />}
+          <Recent point={point} />
           <div className="st-actions">
             <Dialog.Close asChild>
               <button type="button">{t('jev.points.recent.close')}</button>

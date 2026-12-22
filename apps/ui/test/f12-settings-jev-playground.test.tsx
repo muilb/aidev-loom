@@ -205,7 +205,8 @@ describe('Settings › Jev › Thử câu hỏi (T-12-40)', () => {
     expect(env.send().disabled).toBe(true);
   });
 
-  it('F12 R20: chưa có khoá / cài đặt chưa lưu → không gửi được; sửa form → bỏ kết quả cũ', async () => {
+  it('F12 R20: chưa có khoá / cài đặt chưa lưu → không gửi được; sửa form hoặc lưu cài đặt → bỏ kết quả cũ', async () => {
+    const tpl0 = TEMPLATES['review.same_finding'];
     const noKey = await open({ status: { key: 'missing' } });
     await pickTemplate(noKey, 'Hai finding có trùng nhau không');
     expect(noKey.send().disabled).toBe(true);
@@ -219,9 +220,17 @@ describe('Settings › Jev › Thử câu hỏi (T-12-40)', () => {
     await within(env.section).findByText('Tự quyết: yes');
     env.type('State gửi kèm', 'changed');
     expect(within(env.section).queryByText('Tự quyết: yes')).toBeNull();
+    env.type('State gửi kèm', tpl0.state);
+    await env.confirm();
+    await within(env.section).findByText('Tự quyết: yes');
     fireEvent.change(screen.getByLabelText('Thời gian chờ (giây)'), { target: { value: '20' } });
     expect(env.send().disabled).toBe(true);
     expect(within(env.section).getByText(/câu hỏi được gửi bằng cài đặt đang lưu/)).toBeTruthy();
+    expect(within(env.section).getByText('Tự quyết: yes')).toBeTruthy();
+    await env.user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(env.send().disabled).toBe(false)); // lưu xong: form giữ, kết quả của cài đặt cũ bỏ
+    expect(within(env.section).queryByText('Tự quyết: yes')).toBeNull();
+    expect(env.field('State gửi kèm').value).toBe(tpl0.state);
   });
 
   it('F14 R8: lỗi → nghĩa của mã, HTTP status, request id; không hiện message của máy chủ', async () => {
