@@ -323,18 +323,19 @@ describe('service-memory — episodes theo vòng đời thật của engine (T-1
   it('đổi tên, bỏ qua / mở lại finding, lưu trữ, chạy tiếp qua lệnh của engine', async () => {
     const dir = path.join(tempHome('aidev resources '), WORKFLOWS_DIR);
     fs.mkdirSync(dir);
-    fs.writeFileSync(path.join(dir, 'ket.yaml'), 'schema: aidev/workflow@1\nid: ket\ntitle: Kẹt\nsteps:\n  - id: review\n    uses: test.stuck\n    with: {}\n');
+    fs.writeFileSync(path.join(dir, 'ket.yaml'), 'schema: aidev/workflow@1\nid: ket\ntitle: Kẹt\nsteps:\n  - id: review\n    uses: check\n    with: { checks: [unit] }\n');
     const ring: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
     const engine = startEngine({ aidevHome: tempHome(), keyring: ring, dbFile: ':memory:', workflowsDir: dir });
     closers.push(() => engine.close());
     const rt = runtimeOf(engine.services);
     if (!rt) throw new Error('chưa gắn runtime');
     let status: 'failed' | 'passed' = 'failed';
+    // Bước thử thế chỗ `check`: danh mục chỉ nhận step type đã đăng ký (02 §3.8 quy tắc 2).
     const stuck: StepType = {
-      id: 'test.stuck', parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 1, resumable: true, writes: false },
+      id: 'check', parseConfig: (raw) => raw ?? {}, defaults: { timeoutMin: 1, resumable: true, writes: false },
       run: () => Promise.resolve(status === 'passed' ? { status, output: {} } : { status, reason: 'stuck', findings: [{ file: TOKEN, line: 1, severity: 'major', message: 'thiếu test race', source: 'review' }] }),
     };
-    rt.steps = stepRegistry([...BUILTIN_STEP_TYPES, stuck]);
+    rt.steps = stepRegistry([...BUILTIN_STEP_TYPES.filter((t) => t.id !== 'check'), stuck]);
     const call = async (kind: 'query' | 'command', name: string, input: unknown) => {
       const r = (await engine.dispatch({ apiVersion: 1, id: name, kind, name, input } as never)) as { ok: boolean; output?: { session?: { id: string } }; error?: unknown };
       expect(r, name).toMatchObject({ ok: true });
