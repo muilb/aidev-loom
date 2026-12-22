@@ -8,8 +8,9 @@ import {
 } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
-import { loadCatalog, workflowBudget } from '@aidev/service-workflow-catalog';
+import { loadCatalog, WORKFLOW_STEP_TYPES, workflowBudget } from '@aidev/service-workflow-catalog';
 import { defaultSettings } from '@aidev/service-settings';
+import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HIDDEN_BUILTIN_WORKFLOWS, builtInPromptFile, builtInWorkflowsDir, echoScript, type Engine, startEngine, yamlWorkflowSource } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -34,6 +35,31 @@ function implementRaw(): Record<string, unknown> {
   expect(file).toBeDefined();
   return file?.data as Record<string, unknown>;
 }
+
+describe('workflow built-in của repo lúc nạp (T-05-10, 02 §3.8)', () => {
+  it('mọi file trong workflows/ hợp lệ, không cảnh báo, không khai policy; danh sách khớp với thư mục', () => {
+    const said: string[] = [];
+    const files = yamlWorkflowSource(DIR, (e) => said.push(String(e)), []).builtIns();
+    const cat = loadCatalog(files, (f, r) => said.push(`${f}: ${r}`), (f, m) => said.push(`${f}: ${m}`));
+    expect(said).toEqual([]);
+    expect([...cat.keys()]).toEqual(['chat', 'implement']);
+    expect(files.map((f) => f.file)).toEqual(fs.readdirSync(DIR).filter((n) => /\.ya?ml$/i.test(n)).sort());
+    expect(files.map((f) => f.bytes)).toEqual(files.map((f) => fs.statSync(path.join(DIR, f.file)).size));
+    expect([...cat.values()].filter((e) => e.workflow.policy !== undefined)).toEqual([]);
+  });
+
+  it('file built-in quá 64 KB (quy tắc 7) → bị bỏ kèm lý do', () => {
+    const dir = tempHome('aidev wf ');
+    fs.writeFileSync(path.join(dir, 'to.yaml'), `${fs.readFileSync(path.join(DIR, 'chat.yaml'), 'utf8')}# ${'x'.repeat(64 * 1024)}\n`);
+    const said: string[] = [];
+    expect(loadCatalog(yamlWorkflowSource(dir, (e) => said.push(String(e)), []).builtIns(), (f, r) => said.push(`${f}: ${r}`)).size).toBe(0);
+    expect(said).toEqual(['to.yaml: file > 65536 byte']);
+  });
+
+  it('danh mục nhận đúng các step type engine đăng ký (quy tắc 2)', () => {
+    expect([...WORKFLOW_STEP_TYPES].sort()).toEqual(BUILTIN_STEP_TYPES.map((s) => s.id).sort());
+  });
+});
 
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));

@@ -23,6 +23,59 @@
   gap: var(--space-2);
 }
 
+.au-actions .sh-btn[aria-disabled='true'],
+.au-panel .sh-btn[aria-disabled='true'] {
+  cursor: default;
+  color: var(--fg-muted);
+}
+
+/* Xác minh chuỗi, xuất JSONL (T-13-16): khung riêng dưới hàng nút, trên danh sách. */
+.au-panel,
+.au-job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.au-panel {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.au-panel p {
+  margin: 0;
+}
+
+.au-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.au-progress progress {
+  width: min(240px, 100%);
+  accent-color: var(--accent);
+}
+
+.au-ok {
+  color: var(--success);
+}
+
+.au-bad {
+  color: var(--danger);
+}
+
+.au-warn {
+  color: var(--warning);
+}
+
+.au-path {
+  overflow-wrap: anywhere;
+}
+
 .au-field,
 .au-check,
 .au-chip {

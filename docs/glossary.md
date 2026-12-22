@@ -104,6 +104,7 @@ Màn Workflows (F05 R1, R5; T-05-04, T-05-05).
 | on fail, go back (`on_fail.goto`) | ✕→ <bước> tối đa N lần | ✕→ <ステップ> 最大 N 回 | trình đọc màn hình: "Trượt thì quay lại bước …" / 失敗した場合はステップ … に戻ります; T-05-05, **JA: Cần Owner duyệt** |
 | on fail, continue (`on_fail: continue`) | trượt vẫn chạy tiếp | 失敗しても続行 | T-05-05, **JA: Cần Owner duyệt** |
 | skipped workflow file | file workflow bị bỏ qua | スキップされたワークフローファイル | file hỏng hoặc app chưa hỗ trợ nên không nạp (02 §3.9b); khác bước "bỏ qua" (`when` sai); T-05-02, **JA: Cần Owner duyệt** |
+| view only, not runnable in a session yet | Hiện chỉ xem, chưa chạy được trong session | 現在は表示のみで、セッションではまだ実行できません | nhóm project của màn Workflows và tab Workflows của project; chữ tạm tới T-05-13; T-05-10, **JA: Cần Owner duyệt** |
 | needs aidev with workflow@N support | Cần aidev hỗ trợ workflow@N | workflow@N に対応した aidev が必要です | 02 §3.9b; T-05-02, **JA: Cần Owner duyệt** |
 
 ## 3. Trạng thái session (02 §2.2)
@@ -204,6 +205,19 @@ Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính v�
 | estimated / measured | ước lượng / đo chính xác | 推定 / 実測 | cách tính từng khoản Memory (F15 R48) |
 | consolidator | Consolidator | コンソリデーター | lượt gom memory (F15 R34) |
 | latency p50 / p95 | Độ trễ p50 / p95 | レイテンシ p50 / p95 | thời gian gọi Jev |
+
+Xác minh chuỗi và xuất JSONL của màn Audit (F13 R4, R6; T-13-16). Mã lý do gãy (`mac_mismatch`…) hiện nguyên văn cạnh câu giải thích. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| verify chain | Xác minh chuỗi | ハッシュ連鎖を検証 | VI theo spec F13 §5; JA cùng từ với hộp tạo khoá audit mới |
+| intact / broken at / truncated after | nguyên vẹn / bị gãy tại `#id` / bị cắt sau `#id` | 問題はありません / `#id` で途切れています / `#id` より後で切り取られています | `VerifyResult.status` |
+| hash-only events | event chỉ kiểm được hash | ハッシュのみ検証したイベント | `macUnverified`: khoá cũ không còn giải mã được |
+| anchor file | file neo | アンカーファイル | `logs/audit-anchors.log` |
+| signature (MAC) | chữ ký | 署名 | HMAC của event |
+| export JSONL | Xuất JSONL | JSONL をエクスポート | |
+| include transcripts | Kèm transcript | トランスクリプトを含める | cùng chữ với gói chẩn đoán |
+| audit history | lịch sử audit | 監査履歴 | ghi chú khi `auditRecorded: false` |
 
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
