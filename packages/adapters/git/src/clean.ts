@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike, ProcessResult } from '@aidev/contracts';
 import { WorkspaceError, pinGit, type GitClient, type GitRunOptions } from './git.ts';
+import { gitlinkState } from './gitlink-dir.ts';
 
 const GITLINK = '160000';
 /** Trần độ sâu submodule lồng nhau (chặn vòng lặp do symlink / cấu hình lạ). */
@@ -59,17 +60,6 @@ async function realHead(git: GitClient, dir: string, signal?: AbortSignalLike): 
   if (res.exitCode !== 0) return null;
   const sha = res.stdout.trim();
   return (await git.out(dir, ['cat-file', '-t', sha], { signal })) === 'commit' ? sha : null;
-}
-
-/** Thư mục của một gitlink không có `.git`: không có trên đĩa, hoặc là thư mục rỗng (submodule chưa khởi tạo). */
-function isUninitialized(sub: string): boolean {
-  const st = fs.lstatSync(sub, { throwIfNoEntry: false });
-  if (!st) return true;
-  try {
-    return st.isDirectory() && fs.readdirSync(sub).length === 0;
-  } catch {
-    return false;
-  }
 }
 
 /** `child` nằm trong `root` (cả hai đã realpath), kể cả chính `root`. Windows so không phân biệt hoa thường. */
@@ -227,9 +217,9 @@ async function submoduleTrees(
     const modules = realDir(path.join(gitDirOf, 'modules'));
     for (const [rel, pinnedSha] of links) {
       const sub = path.join(tree.dir, rel);
-      if (!fs.lstatSync(path.join(sub, '.git'), { throwIfNoEntry: false })) {
-        // Git không nhìn vào thư mục của gitlink thiếu `.git`, `clean` cũng không xoá gì ở đó: có file là không kiểm được.
-        if (action === 'clean' && !isUninitialized(sub)) throw refuse(sub, 'submodule không có .git mà thư mục không rỗng', action);
+      const state = gitlinkState(tree.dir, rel);
+      if (state !== 'initialized') {
+        if (action === 'clean' && state === 'unknown') throw refuse(sub, 'submodule không có .git (hoặc không đọc được) mà thư mục không rỗng; xoá thư mục đó hoặc chạy `git submodule update --init`', action);
         continue;
       }
       const subReal = realSubdir(sub, rootReal, action);

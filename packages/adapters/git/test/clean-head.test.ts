@@ -1,5 +1,6 @@
 // cleanTree: HEAD của từng cây phải là commit có thật, submodule ở đúng commit repo cha ghim, file không đọc được không
 // coi là sạch (02 §6.4, INV-07).
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -99,6 +100,36 @@ describe('cleanTree: không cây con nào bị bỏ sót (02 §6.4)', { timeout:
     fs.rmSync(sub, { recursive: true });
     fs.mkdirSync(sub);
     await cleanTree(git, { worktree: wt, gitDir, keepDirs: [] });
+  });
+
+  it('thay submodule bằng file, hay thay thư mục cha bằng file → commit được như thay đổi thường, rồi làm sạch được', async () => {
+    const { repo, wt, gitDir, sub } = await setup();
+    await git.run(wt, ['mv', 'sm', 'thư mục/sm']);
+    await git.run(wt, ['commit', '-q', '-m', 'chuyển sm']);
+    const other = path.join(path.dirname(repo), 'wt 2');
+    await git.run(repo, ['worktree', 'add', '-q', '--detach', other, 'HEAD']);
+    fs.rmSync(path.join(wt, 'thư mục'), { recursive: true });
+    fs.rmSync(path.join(other, 'sm'), { recursive: true });
+    write(wt, { 'thư mục': 'nay là file\n' });
+    write(other, { sm: 'nay là file\n' });
+    expect(fs.existsSync(sub)).toBe(false);
+    for (const [dir, gd] of [[wt, gitDir], [other, await worktreeGitDir(git, repo, other)]] as const) {
+      await expect(cleanTree(git, { worktree: dir, gitDir: gd, keepDirs: [] })).rejects.toMatchObject({ reason: 'dirty_tree' });
+      expect((await ws.commitAll({ worktree: dir, message: 'thay bằng file', gitDir: gd })).sha).toMatch(/^[0-9a-f]{40}$/);
+      await cleanTree(git, { worktree: dir, gitDir: gd, keepDirs: [] });
+    }
+  });
+
+  // Windows và macOS không cho tạo tên có byte không phải UTF-8.
+  it.runIf(process.platform === 'linux')('INV-07: gitlink có tên không phải UTF-8, thư mục còn file → từ chối', async () => {
+    const { wt, gitDir, sub } = await setup();
+    const name = Buffer.concat([Buffer.from(`${wt}/lib`), Buffer.from([0xff])]);
+    fs.renameSync(Buffer.from(sub), name);
+    const sha = await git.out(wt, ['rev-parse', 'HEAD:sm']);
+    fs.writeFileSync(path.join(wt, 'x.sh'), `git rm -q --cached sm && git update-index --add --cacheinfo "160000,${sha},$(printf 'lib\\377')" && rm "$(printf 'lib\\377')/.git" x.sh\n`);
+    execFileSync('sh', ['x.sh'], { cwd: wt });
+    await git.run(wt, ['commit', '-q', '-m', 'đổi tên']);
+    await expectRefused(wt, gitDir, 'submodule không có .git');
   });
 
   it('INV-07: submodule lồng: file mới đã add ở cấp 2, config cấp 1 bảo bỏ qua nó → từ chối; mất .git ở cấp 2 → từ chối', async () => {
