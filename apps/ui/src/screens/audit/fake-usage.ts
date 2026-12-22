@@ -79,7 +79,7 @@ export function defaultFakeUsageData(now = Date.now()): FakeUsageData {
       turn(100, '01JF0000000000000000000009', { source: 'project', id: 'fix-ticket' }, 96_000, 0.11),
     ],
     jev: [
-      { point: 'approval.scope_drift', calls: 48, inputTokens: 61_200, sources: { jev: 39, human: 6, default: 1, memo: 2 }, p50Ms: 640, p95Ms: 2_150 },
+      { point: 'review.finding_resolved', calls: 48, inputTokens: 61_200, sources: { jev: 39, human: 6, default: 1, memo: 2 }, p50Ms: 640, p95Ms: 2_150 },
       { point: 'workflow.route', calls: 5, inputTokens: 4_100, sources: { jev: 0, human: 5, default: 0, memo: 0 }, p50Ms: null, p95Ms: null },
     ],
     memory: { injectTokensEst: 18_400, readTokensEst: 5_200, consolidateTokens: 0, decisionTokens: 3_900, shareOfBudgetTokens: 0.027 },
