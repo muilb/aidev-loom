@@ -26,7 +26,7 @@ export function useWorkflowCatalog(projectId: string | null): WorkflowCatalog {
     return { items: main.data?.items, error: main.error, projectError: null, retry: () => void main.refetch() };
   }
   return {
-    items: fallback.data?.items.filter((w) => w.source !== 'project'),
+    items: fallback.data?.items,
     error: fallback.error,
     projectError: main.error,
     retry: () => {
