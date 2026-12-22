@@ -129,15 +129,17 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
         { code: 'max_turns_unsupported', stepId: 'code', provider: 'codex' },
         { code: 'plugin_files_sanitized', files, total: 23 },
         { code: 'unknown_decide_label', stepId: 'go', decideStepId: 'triage', label: 'dosc' },
+        { code: 'pr_without_approval', stepId: 'pr' },
       ],
     });
-    expect(screen.getByText(/4 cảnh báo/)).toBeTruthy();
+    expect(screen.getByText(/5 cảnh báo/)).toBeTruthy();
     const notes = screen.getAllByRole('note').map((n) => n.textContent);
     expect(notes).toEqual([
       expect.stringMatching(/^\.aidev\/ có thay đổi chưa commit/),
       'Bước code: codex không áp được giới hạn số lượt (max_turns). Bước vẫn chạy, nhưng không bị giới hạn số lượt.',
       expect.stringMatching(/^23 file trong \.claude\/ sẽ bị làm sạch hoặc bỏ khi chép cho session:\.claude\/commands\/a⟨U\+202E⟩\.md\.claude\/skills\/s1\/SKILL\.md.*và 3 file khác$/),
       'Bước go: điều kiện when so với nhãn "dosc", nhưng bước decide triage không có nhãn này. Kiểm tra lại tên nhãn.',
+      'Bước pr mở PR, nhưng có thể không có bước duyệt (approval) nào chạy trước nó.',
     ]);
     await enabled();
   });

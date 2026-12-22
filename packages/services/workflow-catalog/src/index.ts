@@ -22,10 +22,10 @@ export {
   canonicalJson, createWorkflowCatalog, loadCatalog, workflowHash,
   type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile, type WorkflowSourcePort,
 } from './catalog.ts';
-export { workflowDecideIssues } from './decide.ts';
 export {
   createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type ProjectWorkflowSource,
 } from './project-source.ts';
+export { WORKFLOW_STEP_TYPES } from './step-config.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps {
   /** Nguồn `project` (F05 R1, T-05-02); vắng = chưa nối git → chỉ có built-in. */

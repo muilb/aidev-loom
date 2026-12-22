@@ -42,6 +42,7 @@ export * from './api/project-config.ts';
 export * from './api/roles.ts';
 export * from './api/agents.ts';
 export * from './api/workflow.ts';
+export * from './api/workflow-trust.ts';
 export * from './api/app.ts';
 export * from './api/index.ts';
 export * from './session-input.ts';

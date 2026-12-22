@@ -2,6 +2,7 @@
 // lỗi API `trust_required` (02 §13) và lỗi lúc chạy `untrusted_command` (INV-21 phía engine, F08 R1c).
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
+import { WORKFLOW_LIMITS, WorkflowIdSchema } from '../workflow.ts';
 
 /** Một lệnh sẽ chạy trên máy (check `run` / `setup`, guard `run`). */
 export const TrustCommandSchema = z.strictObject({
@@ -23,6 +24,74 @@ export const TrustDiffSchema = z.strictObject({
   removed: z.array(TrustCommandSchema).max(500),
 });
 export type TrustDiff = z.infer<typeof TrustDiffSchema>;
+
+// ───────────────────────── Tin cậy workflow của project theo nội dung (F12 R2d, INV-21; T-05-09) ─────────────────────────
+
+/**
+ * Trần của phần tin cậy workflow. `promptBytes` (một `prompt_file`), `promptTotalBytes` (mọi `prompt_file` của một workflow): bằng
+ * trần lúc dựng snapshot, vượt thì không chạy được nên cũng không tin cậy được. `promptHead`: số ký tự đầu của file quá lớn trả
+ * về để xem. `files`: file workflow + tối đa một `prompt_file` mỗi bước.
+ */
+export const WORKFLOW_TRUST_LIMITS = {
+  promptBytes: WORKFLOW_LIMITS.maxFileBytes,
+  promptTotalBytes: 4 * WORKFLOW_LIMITS.maxFileBytes,
+  promptHead: 4096,
+  files: WORKFLOW_LIMITS.maxSteps + 1,
+  path: 1024,
+} as const;
+
+/**
+ * Tin cậy của workflow sẽ chạy: `not_required` = built-in hoặc của user (không phải dữ liệu của repo); `untrusted` = workflow
+ * project mà file workflow hoặc một `prompt_file` chưa được tin cậy đúng nội dung, kể cả khi không đọc được.
+ */
+export const WORKFLOW_TRUST_STATES = ['not_required', 'trusted', 'untrusted'] as const;
+export const WorkflowTrustStateSchema = z.enum(WORKFLOW_TRUST_STATES);
+export type WorkflowTrustState = z.infer<typeof WorkflowTrustStateSchema>;
+
+/** Đường dẫn trong repo, dấu `/`, dưới `.aidev/workflows/`; không có đoạn `.` / `..`, `\`, ký tự điều khiển hay ký tự ẩn. */
+export const WorkflowTrustPathSchema = z
+  .string()
+  .max(WORKFLOW_TRUST_LIMITS.path)
+  .regex(/^\.aidev\/workflows(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+$/u);
+
+/**
+ * Một mục của tập đã tin cậy: file + mã nội dung. `sha256` của `workflow` = `hash` của workflow đã parse (như `workflow.get`),
+ * của `prompt` = SHA-256 các byte của file ở commit.
+ */
+export const WorkflowTrustFileSchema = z.strictObject({
+  kind: z.enum(['workflow', 'prompt']),
+  path: WorkflowTrustPathSchema,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type WorkflowTrustFile = z.infer<typeof WorkflowTrustFileSchema>;
+
+/**
+ * Phần file workflow của lỗi `trust_required`: các file chưa tin cậy được của đúng workflow mà session định chạy, đọc ở
+ * `configSha`. `new` = chưa từng tin cậy file này, `changed` = đã tin cậy nội dung khác, `unreadable` = không đọc được đủ
+ * (thiếu, quá lớn, không phải file thường). `path` có chữ của repo: chỉ là dữ liệu; `prompt_file` khai sai thì là nguyên văn.
+ */
+export const WorkflowTrustRequiredSchema = z.strictObject({
+  id: WorkflowIdSchema,
+  configSha: z.string().regex(/^[0-9a-f]{40,64}$/),
+  files: z
+    .array(
+      z.strictObject({
+        kind: WorkflowTrustFileSchema.shape.kind,
+        path: z.string().min(1).max(WORKFLOW_TRUST_LIMITS.path),
+        reason: z.enum(['new', 'changed', 'unreadable']),
+      }),
+    )
+    .min(1)
+    .max(WORKFLOW_TRUST_LIMITS.files),
+});
+export type WorkflowTrustRequired = z.infer<typeof WorkflowTrustRequiredSchema>;
+
+/**
+ * Dữ liệu của lỗi API `trust_required` (02 §13): diff lệnh, và `workflow` khi cổng chặn vì workflow của project (khi đó diff
+ * lệnh có thể rỗng). Event `trust_required` và `untrusted_command` chỉ nói về lệnh nên vẫn dùng `TrustDiffSchema`.
+ */
+export const TrustRequiredSchema = TrustDiffSchema.extend({ workflow: WorkflowTrustRequiredSchema.optional() });
+export type TrustRequired = z.infer<typeof TrustRequiredSchema>;
 
 /** Mã lỗi lúc chạy của lệnh `.aidev/` chưa tin cậy (INV-21 phía engine; 02 §6.3, §7.3, §13). Không phải mã lỗi API. */
 export const UNTRUSTED_COMMAND = 'untrusted_command' as const;

@@ -3,7 +3,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
-  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowDecideIssues, workflowHash, workflowRoleIssues,
+  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
 } from '../src/index.ts';
 import type { Workflow } from '@aidev/contracts';
@@ -12,7 +12,7 @@ import { registerRolesHandlers } from '@aidev/service-agents';
 // Dữ liệu giả (workflows/chat.yaml là của luồng A, T-04-10).
 const CHAT = {
   schema: 'aidev/workflow@1', id: 'chat', title: 'Chat', input: { request: 'required' },
-  steps: [{ id: 'chat', uses: 'agent', loop: 'input', with: { role: 'assistant', profile: 'chat', prompt: '{{request}}' } }],
+  steps: [{ id: 'chat', uses: 'agent', loop: 'input', with: { role: 'assistant', profile: 'chat', prompt: '{{session.request}}' } }],
 };
 const FIX = {
   schema: 'aidev/workflow@1', id: 'fix', title: 'Sửa lỗi', description: 'Sửa và review',
@@ -88,9 +88,13 @@ describe('bước decide lúc nạp (F14 R17, AC-14-09)', () => {
   const withOf = (over: Record<string, unknown> = {}) => ({ state: '{{session.request}}', question, on_uncertain: 'human', ...over });
   const triage = (over?: Record<string, unknown>, label = 'docs', id = 'triage') => ({
     schema: 'aidev/workflow@1', id, title: 'Triage', params: { d: { type: 'string', default: 'docs' } },
-    steps: [{ ...CHAT.steps[0], loop: undefined, id: 'plan' }, { id: 'triage', uses: 'decide', with: withOf(over) }, { id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: {} }],
+    steps: [{ ...CHAT.steps[0], loop: undefined, id: 'plan' }, { id: 'triage', uses: 'decide', with: withOf(over) }, { id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: { question: 'x', schema: { a: { type: 'string' } } } }],
   });
-  const issues = (over: Record<string, unknown>) => Object.keys(workflowDecideIssues(triage(over) as unknown as Workflow));
+  const issues = (over: Record<string, unknown>) => {
+    const out: string[] = [];
+    loadCatalog([{ file: 'w.yaml', data: triage(over) }], (_f, _r, { rejected }) => out.push(...Object.keys(rejected?.fieldErrors ?? { chuaQuaSchema: '' })));
+    return out;
+  };
 
   it.each<[string, Record<string, unknown>, string[]]>([
     ['threshold 0.5', { threshold: 0.5 }, ['threshold']],

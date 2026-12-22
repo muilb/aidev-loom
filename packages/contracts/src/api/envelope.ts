@@ -2,7 +2,7 @@
 // Mọi message mang `apiVersion`; engine từ chối version không khớp (mã `unsupported`).
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
-import { TrustDiffSchema } from './trust.ts';
+import { TrustRequiredSchema } from './trust.ts';
 
 /** Phiên bản contract Engine API. Tăng khi đổi không tương thích (sau M0: PR contracts riêng, Owner duyệt). */
 export const API_VERSION = 1;
@@ -51,8 +51,8 @@ export const ApiErrorSchema = z
   agentErrors: z.record(z.string(), z.array(z.strictObject({ ref: AgentRefLite, reason: ResolveSkipReasonSchema }))).optional(),
   /** Dữ liệu phụ để hiển thị (ví dụ `{ repoRoot: 'D:\\repo' }` cho AC-12-01). */
   details: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
-  /** Bắt buộc với `trust_required` (02 §13, F12 R2b): diff lệnh so với tập đã tin cậy. */
-  trust: TrustDiffSchema.optional(),
+  /** Bắt buộc với `trust_required` (02 §13, F12 R2b): diff lệnh so với tập đã tin cậy, và file workflow chưa tin cậy (nếu có). */
+  trust: TrustRequiredSchema.optional(),
 })
   .refine((e) => (e.code === 'trust_required') === (e.trust !== undefined), { message: 'trust_iff_trust_required', path: ['trust'] })
   .refine((e) => e.code !== 'audit_unavailable' || AUDIT_UNAVAILABLE_REASONS.some((r) => r === e.reason), {

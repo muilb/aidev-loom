@@ -145,7 +145,7 @@ describe('agent của bước (T-06-33)', () => {
 describe('lưu ý nhãn decide ở Xem trước (T-06-33, F14 R17)', () => {
   it('when so với nhãn bước decide không khai → notice kèm bước, bước decide, nhãn; nhãn đúng → không có', async () => {
     const decide = { id: 'triage', uses: 'decide', with: { state: '{{session.request}}', question: { type: 'choice', instructions: 'Loại?', options: { bug: null, docs: null } }, on_uncertain: 'human' } };
-    const go = (label: string) => ({ id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: {} });
+    const go = (label: string) => ({ id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: { question: 'x', schema: { a: { type: 'string' } } } });
     expect((await setup(flow([decide, go('docs')])).preview()).notices).toEqual([]);
     env?.close();
     expect((await setup(flow([decide, go('dosc')])).preview()).notices).toEqual([{ code: 'unknown_decide_label', stepId: 'go', decideStepId: 'triage', label: 'dosc' }]);
