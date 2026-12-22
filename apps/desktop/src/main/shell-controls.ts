@@ -1,17 +1,21 @@
 // Nối lifecycle.ts (F16 R17–R19) và khay hệ thống (R21) với Electron (T-16-10).
 // Khay chỉ hiện khi cửa sổ chính đã ẩn mà app còn chạy. Số session lấy từ push `slots`, số "Cần bạn" (dòng menu khay
 // và overlay icon taskbar R6, T-16-21) từ `approvals` — main nghe qua hub của bridge như một cửa sổ (MỘT kết nối subscribe, NFR-03).
+// Thông báo OS cho việc chờ người (F09 R1, F16 R11, T-16-33): os-notify.ts, cùng hub.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent,
+  type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent, redactSecrets,
 } from '@aidev/contracts';
 import { type BrowserWindow, Menu, type NativeImage, Notification, Tray, app, nativeImage } from 'electron';
+import { IPC } from '../shared/ipc.ts';
 import { listActiveSessions } from './active-sessions.ts';
 import type { SubscriptionHub } from './bridge.ts';
+import { focusMainWindow } from './focus-main.ts';
 import { type ActiveSessions, type CloseAction, type Lifecycle, createLifecycle, keyEventsFor } from './lifecycle.ts';
 import type { Log } from './log.ts';
 import { OVERLAY_SIZE, type Overlay, type OverlayState, createOverlay, overlayBitmap } from './overlay.ts';
+import { type OsNotice, createNotifier } from './os-notify.ts';
 import { askQuit, showWaiting } from './quit-dialog.ts';
 import { type MainStrings, TRAY_ICON_PNG_BASE64, mainStrings } from './strings.ts';
 import { TRAY_REFRESH_MS, createCoalescer } from './tray-status.ts';
@@ -48,6 +52,10 @@ export interface ShellControls {
   overlay(): OverlayState | null;
   /** Gắn overlay với cửa sổ chính vừa tạo. */
   attachMainWindow(win: BrowserWindow): void;
+  /** CHỈ bản E2E: thông báo OS đã định gửi (bản E2E ghi lại, không gửi thật). Bản phát hành trả `[]`. */
+  notices(): OsNotice[];
+  /** CHỈ bản E2E: bấm thông báo của một approval như người dùng; `false` = không có. */
+  clickNotice(approvalId: string): boolean;
 }
 
 interface TrayActions {
@@ -82,6 +90,55 @@ function noticeOnce(userData: string, strings: MainStrings, active: ActiveSessio
   if (Notification.isSupported()) {
     new Notification({ title: strings.trayNoticeTitle, body: strings.trayNoticeBody(active.running + active.queued), silent: true }).show();
   }
+}
+
+/**
+ * Thông báo OS chưa bấm: giữ tham chiếu để Windows còn gọi `click` (đối tượng bị dọn thì mất sự kiện), kể cả khi toast
+ * đã vào Action Center (`close` không bỏ). Giữ tối đa chừng này cái mới nhất.
+ */
+const LIVE_NOTICES_MAX = 50;
+const liveNotices = new Set<Notification>();
+
+/** Gửi thông báo thật (bản phát hành). */
+function showOsNotice(notice: OsNotice, onClick: () => void): void {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: notice.title, body: notice.body });
+  liveNotices.add(n);
+  if (liveNotices.size > LIVE_NOTICES_MAX) liveNotices.delete(liveNotices.values().next().value as Notification);
+  const done = (): void => void liveNotices.delete(n);
+  n.on('click', () => (done(), onClick()));
+  n.on('failed', done);
+  n.show();
+}
+
+/** F09 R1, R11: thông báo OS cho việc chờ người; bấm → cửa sổ chính lên trước (bỏ khay như bấm icon khay), mở session + thẻ. */
+function approvalNotices(
+  opts: ShellControlsOptions,
+  settings: () => Promise<{ notifications: boolean; language: string }>,
+  showMainWindow: () => void,
+): Pick<ShellControls, 'notices' | 'clickNotice'> {
+  const recorded: { notice: OsNotice; onClick: () => void }[] = [];
+  createNotifier({
+    hub: opts.hub,
+    sinkId: MAIN_SINK_ID,
+    settings,
+    pending: async () => (await opts.engine.call('approvals.pending', { limit: 100 })).items,
+    // Bản E2E chỉ ghi lại (T-04-27, T-16-28 đếm qua móc), không gửi thông báo thật.
+    show: __AIDEV_E2E__ ? (notice, onClick) => void recorded.push({ notice, onClick }) : showOsNotice,
+    open(target) {
+      showMainWindow();
+      focusMainWindow(opts.mainWindow(), target, IPC.navigate);
+    },
+    onError: (err) => opts.log('notify:error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }),
+  });
+  return {
+    notices: () => recorded.map((r) => r.notice),
+    clickNotice(approvalId) {
+      const r = recorded.find((x) => x.notice.approvalId === approvalId);
+      r?.onClick();
+      return r !== undefined;
+    },
+  };
 }
 
 /**
@@ -151,10 +208,9 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
   let pendingApprovals = 0;
   let strings: MainStrings = mainStrings(app.getLocale());
 
-  async function settings(): Promise<{ closeAction: CloseAction; language: string }> {
-    const s = await opts.engine.call('settings.get', {});
-    strings = mainStrings(s.general.language);
-    return { closeAction: s.general.closeAction, language: s.general.language };
+  async function settings(): Promise<{ closeAction: CloseAction; language: string; notifications: boolean }> {
+    const { general } = await opts.engine.call('settings.get', {});
+    return (strings = mainStrings(general.language)), general;
   }
 
   function sendShortcut(id: string): void {
@@ -223,6 +279,7 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
   const topics = listenTopics(opts.hub, lifecycle, refreshTray, (n) => (overlay.setCount(n), (pendingApprovals = n)));
   return {
     lifecycle, tray: () => tray, showMainWindow, trayStatus: () => trayStatus, overlay: () => overlay.state(), ...topics,
+    ...approvalNotices(opts, settings, showMainWindow),
     attachMainWindow: (win) => void win.on('show', () => overlay.onShown()).on('focus', () => overlay.reapply()),
   };
 }

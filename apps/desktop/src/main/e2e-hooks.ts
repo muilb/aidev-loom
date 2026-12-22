@@ -3,6 +3,7 @@
 import type { Cipher } from './audit-keys.ts';
 import type { HubStats, SubscriptionHub } from './bridge.ts';
 import type { EngineLink, EngineReady, EngineState } from './engine-link.ts';
+import type { OsNotice } from './os-notify.ts';
 import type { OverlayState } from './overlay.ts';
 import type { ShellControls } from './shell-controls.ts';
 import type { ShellOpener } from './shell-open.ts';
@@ -38,6 +39,10 @@ export interface E2eHooks {
   trayQuit(): Promise<void>;
   /** T-01-12: URL / thư mục mà main đã định mở (bản E2E không mở thật). */
   shellOpened(): ShellOpened[];
+  /** T-16-33 (F09 R1): thông báo OS main đã định gửi, theo thứ tự (bản E2E ghi lại, không gửi thật). */
+  notices(): OsNotice[];
+  /** Bấm thông báo của một approval (R11): cửa sổ chính lên trước, mở session + thẻ. `false` = không có thông báo đó. */
+  clickNotice(approvalId: string): boolean;
 }
 
 export interface ShellOpened {
@@ -92,6 +97,8 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     trayClick: () => void controls.tray()?.emit('click'),
     trayQuit: () => controls.lifecycle.requestQuit(),
     shellOpened: () => [...shellOpened],
+    notices: () => controls.notices(),
+    clickNotice: (approvalId) => controls.clickNotice(approvalId),
   };
   (globalThis as Record<string, unknown>)[E2E_GLOBAL] = hooks;
 }

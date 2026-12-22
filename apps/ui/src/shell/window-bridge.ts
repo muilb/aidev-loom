@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { AidevBridge, NavigateTarget } from '../engine/transport.ts';
 import { isScreenId, type ScreenId } from '../screens/ids.ts';
+import type { ScreenTarget } from './context.tsx';
 
 export type WindowNavBridge = Pick<AidevBridge['window'], 'focusMain' | 'onNavigate'>;
 
@@ -15,20 +16,39 @@ export function windowNavBridge(): WindowNavBridge | null {
   return w && typeof w.focusMain === 'function' && typeof w.onNavigate === 'function' ? (w as WindowNavBridge) : null;
 }
 
-/** Đích gửi sang cửa sổ chính; `location` sai dạng → chỉ mở màn. */
-export function navigateTarget(screen: ScreenId, location?: string | null): NavigateTarget {
-  return location && LOCATION_RE.test(location) ? { screen, location } : { screen };
+const valid = (v: string | null | undefined): v is string => typeof v === 'string' && LOCATION_RE.test(v);
+
+/**
+ * Đích gửi sang cửa sổ chính; `location` sai dạng → chỉ mở màn. Đích thẻ / project sai dạng thì bỏ riêng phần đó
+ * (main từ chối cả lệnh nếu có phần sai).
+ */
+export function navigateTarget(
+  screen: ScreenId, location?: string | null, target?: ScreenTarget, projectId?: string | null,
+): NavigateTarget {
+  if (!valid(location)) return { screen };
+  const out: NavigateTarget = { screen, location };
+  if (target && valid(target.id)) out.target = { kind: target.kind, id: target.id };
+  if (valid(projectId)) out.projectId = projectId;
+  return out;
 }
 
-/** Cửa sổ chính: nhận điều hướng từ cửa sổ phụ (qua main) → `navigate(screen, location)`. */
-export function useMainWindowNavigation(navigate: (screen: ScreenId, objectId?: string | null) => void): void {
-  const nav = useRef(navigate);
-  nav.current = navigate;
+/** Điều hướng cửa sổ chính nhận được: màn đã kiểm là màn có thật. */
+export interface MainWindowNavigation {
+  screen: ScreenId;
+  location?: string;
+  target?: ScreenTarget;
+  projectId?: string;
+}
+
+/** Cửa sổ chính: nhận điều hướng từ cửa sổ phụ hoặc thông báo OS (qua main) → `open`; màn lạ bị bỏ qua. */
+export function useMainWindowNavigation(open: (nav: MainWindowNavigation) => void): void {
+  const ref = useRef(open);
+  ref.current = open;
   useEffect(() => {
     const bridge = windowNavBridge();
     if (!bridge) return undefined;
-    return bridge.onNavigate(({ screen, location }) => {
-      if (isScreenId(screen)) nav.current(screen, location);
+    return bridge.onNavigate(({ screen, ...rest }) => {
+      if (isScreenId(screen)) ref.current({ screen, ...rest });
     });
   }, []);
 }
