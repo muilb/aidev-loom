@@ -9,6 +9,7 @@ import {
   WORKFLOW_SKIP_REASONS,
   WorkflowPreviewSchema,
   WorkflowSummarySchema,
+  checkSchemaVersion,
   previewOnFail,
 } from '../src/index.ts';
 
@@ -66,12 +67,27 @@ describe('T-05-08 dòng trùng id giữa các nguồn', () => {
 
 describe('T-05-08 file workflow bị bỏ qua', () => {
   const output = ENGINE_QUERIES['workflow.list'].output;
-  const skipped = { file: '.aidev/workflows/a.yaml', reason: 'unsupported_major', message: 'cần aidev hỗ trợ workflow@2' };
+  const skipped = { file: '.aidev/workflows/a.yaml', reason: 'invalid', message: 'steps.0.id: Required' };
 
   it('F05 R1, 02 §3.9b: workflow.list trả skipped; vắng vẫn hợp lệ (engine chưa điền)', () => {
     expect(output.safeParse({ items: [] }).success).toBe(true);
     expect(output.safeParse({ items: [], skipped: [] }).success).toBe(true);
-    for (const reason of WORKFLOW_SKIP_REASONS) expect(output.safeParse({ items: [], skipped: [{ ...skipped, reason }] }).success, reason).toBe(true);
+    for (const reason of WORKFLOW_SKIP_REASONS) {
+      const major = reason === 'unsupported_major' ? { major: 2 } : {};
+      expect(output.safeParse({ items: [], skipped: [{ ...skipped, reason, ...major }] }).success, reason).toBe(true);
+    }
+  });
+
+  it('02 §3.9b: major có và chỉ có khi unsupported_major, là số mà checkSchemaVersion trả', () => {
+    const ok = (s: object) => output.safeParse({ items: [], skipped: [{ ...skipped, ...s }] }).success;
+    expect(ok({ reason: 'unsupported_major' })).toBe(false);
+    for (const reason of WORKFLOW_SKIP_REASONS) if (reason !== 'unsupported_major') expect(ok({ reason, major: 2 }), reason).toBe(false);
+    for (const tag of ['aidev/workflow@0', 'aidev/workflow@2', 'aidev/workflow@9999']) {
+      const v = checkSchemaVersion({ schema: tag }, 'workflow');
+      expect(v).toMatchObject({ ok: false, reason: 'unsupported_major' });
+      expect(ok({ reason: 'unsupported_major', major: 'major' in v ? v.major : -1 }), tag).toBe(true);
+    }
+    for (const major of [-1, 1.5, 10_000, '2']) expect(ok({ reason: 'unsupported_major', major }), String(major)).toBe(false);
   });
 
   it('INV-11: lý do lạ, thiếu trường, trường thừa, quá dài, quá 500 mục → bị từ chối', () => {

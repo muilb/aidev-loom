@@ -45,14 +45,16 @@ export type WorkflowSummary = z.infer<typeof WorkflowSummarySchema>;
 /**
  * File workflow của project bị bỏ qua khi nạp (F05 R1, 02 §3.9b): `invalid` = YAML hoặc schema sai, `unsupported_major` =
  * major app chưa hỗ trợ, `duplicate_id` = trùng `id` với file khác cùng nguồn, `too_large` = quá 02 §3.8 quy tắc 7.
- * `message`: câu lý do ngắn của engine. `file` và `message` có chữ của repo: UI hiện như dữ liệu, không như markup.
+ * `major`: major file khai, chỉ có (và luôn có) với `unsupported_major`, để UI tự dựng câu "cần aidev hỗ trợ
+ * workflow@<major>" theo ngôn ngữ của app. `message`: câu lý do ngắn của engine, một ngôn ngữ, dùng làm chi tiết. `file` và
+ * `message` có chữ của repo: UI hiện như dữ liệu, không như markup.
  */
 export const WORKFLOW_SKIP_REASONS = ['invalid', 'unsupported_major', 'duplicate_id', 'too_large'] as const;
-export const WorkflowSkippedSchema = z.strictObject({
-  file: z.string().min(1).max(1024),
-  reason: z.enum(WORKFLOW_SKIP_REASONS),
-  message: z.string().max(1000),
-});
+const skippedBase = { file: z.string().min(1).max(1024), message: z.string().max(1000) };
+export const WorkflowSkippedSchema = z.discriminatedUnion('reason', [
+  z.strictObject({ ...skippedBase, reason: z.enum(WORKFLOW_SKIP_REASONS).exclude(['unsupported_major']) }),
+  z.strictObject({ ...skippedBase, reason: z.literal('unsupported_major'), major: z.number().int().min(0).max(9999) }),
+]);
 export type WorkflowSkipped = z.infer<typeof WorkflowSkippedSchema>;
 
 /** `source` vắng = dòng có hiệu lực; có `source` = xem đúng dòng của nguồn đó, kể cả dòng bị che (F05 R1, R5). */
