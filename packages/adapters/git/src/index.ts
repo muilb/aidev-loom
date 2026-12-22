@@ -55,7 +55,7 @@ export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
 export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConfig, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt, treeHasPath } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
-export { type TreeFile, type TreeFiles, type TreeLimits, readTreeFiles } from './tree-read.ts';
+export { pathOidAt, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped, readTreeFiles } from './tree-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { uncommittedFiles } from './uncommitted.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
