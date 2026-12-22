@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** `lstat`; không có (kể cả khi một thư mục cha là file) → null; lỗi khác (quyền, I/O) → 'error'. */
-export function entryAt(p: string): fs.Stats | null | 'error' {
+export function entryAt(p: fs.PathLike): fs.Stats | null | 'error' {
   try {
-    return fs.lstatSync(p);
+    // Không ném khi không có: `cleanTree` hỏi tới hàng chục nghìn đường dẫn thường không có.
+    return fs.lstatSync(p, { throwIfNoEntry: false }) ?? null;
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     return code === 'ENOENT' || code === 'ENOTDIR' ? null : 'error';
