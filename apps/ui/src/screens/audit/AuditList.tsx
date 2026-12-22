@@ -2,6 +2,7 @@
 // `policy_override` (AC-13-04), tóm tắt payload bung ra JSON. Mới trước; "Tải thêm" lấy trang cũ hơn.
 // Phần đổi theo lần chạy (giờ trong `<time>`, payload có đường dẫn / sha) đánh `data-volatile` để E2E che khi so ảnh.
 import type { AuditEventView } from '@aidev/contracts';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
@@ -23,6 +24,8 @@ function Details({ e }: { e: AuditEventView }) {
   const { t } = useTranslation('f13');
   const reason = overrideReason(e.type, e.payload);
   const summary = payloadSummary(e.payload);
+  // JSON chỉ dựng khi mở: `<pre>` trong `<details>` đóng vẫn có khung layout (Chromium) và lấn ra ngoài cửa sổ (AC-16-10).
+  const [open, setOpen] = useState(false);
   return (
     <>
       {reason !== null && (
@@ -33,9 +36,9 @@ function Details({ e }: { e: AuditEventView }) {
       {summary === '' ? (
         reason === null && '—'
       ) : (
-        <details data-volatile>
+        <details data-volatile onToggle={(ev) => setOpen(ev.currentTarget.open)}>
           <summary>{summary}</summary>
-          <pre>{payloadJson(e.payload)}</pre>
+          {open && <pre>{payloadJson(e.payload)}</pre>}
         </details>
       )}
     </>

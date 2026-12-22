@@ -60,6 +60,11 @@ describe('màn Audit (T-13-15)', () => {
     expect(a?.slice(1, 4)).toEqual(['Người dùng', 'policy_override', '#42 Sửa lỗi ABC-123 Chỉ session này']);
     expect(a?.[4]).toMatch(/^Lý do: “?cần sửa workflow CI theo ticket 123/);
     expect(b?.[4]).toMatch(/ticket 120/);
+    // JSON của payload chỉ dựng khi mở (AC-16-10: `<pre>` ẩn vẫn lấn ra ngoài cửa sổ).
+    const row = t.rows()[0] as HTMLElement;
+    expect(row.querySelector('pre')).toBeNull();
+    await t.user.click(within(row).getByText(/^approvalId=a2/));
+    await waitFor(() => expect(row.querySelector('pre')?.textContent).toContain('"checkedSha": "beef002"'));
   });
 
   it('F13 R5: lọc actor, nhóm decision_*, khoảng ngày (ngày địa phương, tính cả hai đầu); "Xoá bộ lọc" về mặc định', async () => {
