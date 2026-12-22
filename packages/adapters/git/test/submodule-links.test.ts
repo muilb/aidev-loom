@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type GitClient, GitConfigChangedError, type GitConfigSnapshot, WorkspaceError, assertSubmodulesSafe, cleanTree } from '../src/index.ts';
+import { linkCheck, openSubmodule } from '../src/submodule-links.ts';
 import { copyDir, initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
@@ -137,6 +138,30 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
       else fs.writeFileSync(dotGit, `gitdir: ${from}\n/x\n`);
       await expectClosed(s, s.two, ran);
     }
+  });
+
+  it('INV-07: thư mục submodule là link trong worktree, hay thư mục cha là link ra ngoài, gitdir vẫn đúng → báo, từ chối', async () => {
+    for (const how of ['chính nó', 'thư mục cha']) {
+      const s = await setup();
+      const ran = await armed(s.two);
+      // Đường dẫn tuyệt đối: chuyển chỗ rồi vẫn trỏ đúng gitdir đã liệt kê, nên chỉ còn vị trí thư mục là sai.
+      point(s.two, await git.out(s.two, ['rev-parse', '--absolute-git-dir']));
+      const from = how === 'chính nó' ? s.two : path.dirname(s.two);
+      const to = how === 'chính nó' ? path.join(s.wt, 'chuyển') : path.join(tmp('ngoài '), 'libs');
+      copyDir(from, to);
+      fs.rmSync(from, { recursive: true, force: true });
+      fs.symlinkSync(to, from, 'junction');
+      await expectClosed(s, s.two, ran);
+      expect(fs.existsSync(how === 'chính nó' ? path.join(to, 'a.ts') : path.join(to, 'hai', 'a.ts')), how).toBe(true);
+    }
+  });
+
+  it('INV-07: gitdir nằm trong chính cây đang kiểm → không nhận, dù có trong danh sách', async () => {
+    const s = await setup();
+    const real = (p: string): string => fs.realpathSync.native(p);
+    const top = real(s.gitDir);
+    expect(openSubmodule(linkCheck(real(s.wt), top), s.two, top)).toMatchObject({ real: real(s.two) });
+    expect(openSubmodule(linkCheck(real(s.root), top), s.two, top)).toMatchObject({ why: expect.stringContaining('modules/') });
   });
 
   it('INV-07: submodule lồng trỏ tới gitdir không thuộc submodule chứa nó → báo, từ chối', async () => {
