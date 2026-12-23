@@ -15,7 +15,7 @@ import {
   type AuthStatus,
   type ModelInfo,
 } from '@aidev/contracts';
-import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexSupportsProfile, toModelInfo, type CodexCatalogModel } from './manifest.ts';
+import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexModels, codexSupportsProfile, type CodexCatalogModel } from './manifest.ts';
 import { codexError, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
 import { codexSessionFiles, type CodexThreadDelete } from './session-files.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
@@ -46,17 +46,23 @@ export interface CodexProviderOptions {
 
 export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvider {
   const env = opts.env ?? process.env;
+  const auth = (): AuthStatus => codexAuthStatus(env, opts.homeDir ?? os.homedir());
   let models: Promise<ModelInfo[]> | undefined;
+  let modelsFor: AuthStatus['state'] | undefined;
   return {
     manifest: CODEX_MANIFEST,
     listModels() {
+      // Catalog đọc lúc chưa đăng nhập là bản đi kèm Codex, không phải của tài khoản: đăng nhập / đăng xuất thì đọc lại.
+      const { state } = auth();
+      if (state !== modelsFor) models = undefined;
+      modelsFor = state;
       models ??= (opts.catalog ?? (() => codexCatalog(env, undefined, opts.codexPathOverride)))()
-        .then((list) => list.map(toModelInfo).filter((m): m is ModelInfo => m !== undefined))
+        .then(codexModels)
         .then((list) => (list.length ? list : CODEX_STATIC_MODELS))
         .catch(() => CODEX_STATIC_MODELS);
       return models;
     },
-    authStatus: () => Promise.resolve(codexAuthStatus(env, opts.homeDir ?? os.homedir())),
+    authStatus: () => Promise.resolve(auth()),
     run: (input) => runCodex(input, opts, env),
     // F06 R17, F13 R9: dọn rollout của các thread aidev đã ghi (T-06-43).
     ...codexSessionFiles({

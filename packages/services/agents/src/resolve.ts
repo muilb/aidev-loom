@@ -4,7 +4,7 @@
 // `readScope` theo project (T-06-49) và `allowUnscopedProviders` (T-06-32): luật ở `scopeRefusal` của lõi, dùng chung với lượt agent.
 import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
-  type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
+  type ProviderManifest, type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
 import { type CapabilityRejection, type ProviderRegistry, runsUnscoped, scopeRefusal } from '@aidev/kernel';
 
@@ -112,6 +112,12 @@ function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo,
   return null;
 }
 
+/** Chi tiết cho dev: chưa đăng nhập hay đăng nhập hết hiệu lực, kèm lệnh đăng nhập. Không chép `auth.detail` (có thể lẫn khoá, AC-12-06). */
+function notLoggedIn({ id, auth: { loginCommand } }: ProviderManifest, state: 'missing' | 'invalid'): Skip {
+  const what = state === 'invalid' ? 'đăng nhập không còn hợp lệ' : 'chưa đăng nhập';
+  return { reason: 'not_logged_in', detail: `${id} ${what}${loginCommand ? `, chạy: ${loginCommand}` : ''}` };
+}
+
 /** Kiểm một mục của chuỗi theo năng lực của `base`; null = dùng được. */
 async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, diversity: RoleAssignment['diversity']): Promise<Skip | { model: ModelInfo; unscoped: boolean }> {
   const allowed = ctx.project?.restrictProviders;
@@ -125,7 +131,7 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
     auth = { state: 'unknown' };
   }
   // `unknown` không chặn: kiểm không tốn token nên có lúc không biết chắc (PoC D-60); lỗi thật sẽ ra `auth` lúc chạy.
-  if (auth.state === 'missing' || auth.state === 'invalid') return { reason: 'not_logged_in' };
+  if (auth.state === 'missing' || auth.state === 'invalid') return notLoggedIn(provider.manifest, auth.state);
   const cap = await ctx.registry.check(base, ref);
   if (!cap.ok) return { reason: CAPABILITY_TO_SKIP[cap.reason], detail: cap.detail };
   // Không project → theo app, không có cờ mở (F12 R16: cờ theo project).
