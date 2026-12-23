@@ -10,6 +10,7 @@ import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
 import { isSensitivePath, scopeDiffText } from '../src/scope-diff.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -24,8 +25,7 @@ const write = (dir: string, files: Record<string, string>) => {
   }
 };
 
-function repo(): string {
-  const root = tempHome('aidev scope ');
+const repo = (): string => path.join(fixture('aidev scope ', '', (root) => {
   const upstream = path.join(root, 'upstream');
   fs.mkdirSync(upstream);
   git(upstream, 'init', '-q', '-b', 'main');
@@ -37,8 +37,7 @@ function repo(): string {
   // Máy CI không có danh tính git toàn cục: thiếu thì `session.create` từ chối (`namespace_missing`).
   git(work, 'config', 'user.name', 'T');
   git(work, 'config', 'user.email', 't@example.invalid');
-  return work;
-}
+}), 'work');
 
 interface Opts {
   fake?: FakeDecisionOptions;
