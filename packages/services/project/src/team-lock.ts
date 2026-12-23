@@ -15,7 +15,7 @@ export interface TeamLock {
 }
 
 /** Ràng buộc chặt nhất mà `project.update` kiểm được: dùng khi không đọc được file nhóm (không nới cái mình không hiểu). */
-const STRICTEST: TeamRestrict = { decisions: 'deny', providers: [], minReadScope: 'worktree', allowUnscopedProviders: false };
+export const STRICTEST: TeamRestrict = { decisions: 'deny', providers: [], minReadScope: 'worktree', allowUnscopedProviders: false };
 
 /**
  * Đọc ràng buộc ở bản nhóm + commit cấu hình. Lỗi git hay file không đọc được → `unreadable` (02 §3.9b).

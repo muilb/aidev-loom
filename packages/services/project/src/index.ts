@@ -1,6 +1,6 @@
 // @aidev/service-project — đăng ký và quản lý project (F12 R1–R4, R22). Kiểm repo qua cổng `RepoInspector` (adapters/git),
 // đọc `.aidev/` ở commit cấu hình qua cổng `ConfigGitPort` của `service-config` (engine-host ghép adapters/git + parse YAML).
-import type { ApiOutput, Project, TrustInfo } from '@aidev/contracts';
+import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from './cleanup.ts';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
@@ -35,6 +35,8 @@ export interface ProjectDeps {
   appVersion?: string | undefined;
   /** Dọn worktree / branch remote (F10 R9); vắng → ba lệnh dọn dẹp trả `unsupported` reason `not_configured`. */
   cleanup?: CleanupPort | undefined;
+  /** Kiểm ghi đè chuỗi agent trước khi ghi (AC-06-11, T-06-32; `implementerChainCheck`): ném → không ghi gì. Vắng = không kiểm. */
+  checkRoles?: ((roles: NonNullable<NonNullable<ProjectSettingsPatch['agents']>['roles']>, field: string, projectId: string) => Promise<void>) | undefined;
 }
 
 function requireCleanup(deps: ProjectDeps): CleanupPort {
@@ -115,12 +117,14 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     const config = deps.config;
     // Đổi base cùng lệnh → ràng buộc của base mới (`origin/<base mới>`) quyết định, không phải của base cũ.
     let team: TeamLock | undefined;
+    const roles = input.settings?.agents?.roles;
     // Tên base sai (`main~1`…) → từ chối trước khi đọc git (review #261).
     assertBaseBranch(input.baseBranch);
     if (input.settings !== undefined && config) {
       const row = requireActive(store, input.projectId);
       team = await readTeamLock(config, { ...row, meta: withBaseBranch(row.meta, input.baseBranch) }, row.meta.baseBranch);
     }
+    if (roles) await deps.checkRoles?.(roles, 'settings.agents.roles', requireActive(store, input.projectId).id);
     return { project: updateProject(router.services, store, input, team) };
   });
   router.handle('project.remove', ({ projectId }) => {
