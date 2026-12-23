@@ -48,6 +48,8 @@ import { sessionGitPort } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
+import { selfTestPort } from './self-test.ts';
+import type { SelfTestPort } from '@aidev/service-project';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
 export function registerAppHandlers(router: KernelRouter): void {
@@ -71,6 +73,8 @@ export interface RegistrarDeps {
   decisions?: HandlerRegistrar;
   /** `guard.test` ("Thử guard", F12 R17, T-12-26); vắng → `unsupported`. */
   guardTest?: HandlerRegistrar;
+  /** Self-test check (`project.selfTestChecks`, F08 R7, T-08-09): worktree tạm ở HEAD, cùng runner (khoá `exclusive`) với check của session; vắng → `unsupported`. */
+  selfTest?: SelfTestPort | undefined;
   /** Trước lệnh git trên worktree của session (`EngineWorktreePort.beforeGit`). */
   beforeGit?: ((at: string) => Promise<void>) | undefined;
   onError?: (err: unknown) => void;
@@ -93,6 +97,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       appVersion,
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
       cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
+      selfTest: deps.selfTest,
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
   const tree: HandlerRegistrar = (r) => {
@@ -297,7 +302,7 @@ export function startEngine(opts: EngineOptions): Engine {
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
