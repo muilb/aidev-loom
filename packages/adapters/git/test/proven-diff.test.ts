@@ -140,6 +140,13 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
     expect(await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 100)).toEqual({ patch: '', truncated: false, binary: true });
   });
 
+  it('F08 R9: `lines` đếm mọi kiểu xuống dòng (`\\n`, `\\r\\n`, `\\r`)', async () => {
+    const repo = path.join(tmp('diff xuống dòng '), 'r');
+    const from = await initRepo(git, repo, { 'a.ts': '1\n' });
+    const to = commit(repo, { 'cr.bin': `\0\r${'x\r'.repeat(30)}`, 'crlf.bin': `\0\r\n${'x\r\n'.repeat(30)}`, 'lẫn.bin': '\0\r\n\r\n\n\r\rx' });
+    expect((await readDiff(fresh(), repo, from, to)).map((e) => [e.path, e.lines])).toEqual([['cr.bin', 31], ['crlf.bin', 31], ['lẫn.bin', 6]]);
+  });
+
   it('F08 R9: tên file không phải UTF-8 → ném, hai tên không gộp thành một; file đổi mà git trả patch rỗng → ném', async () => {
     const repo = path.join(tmp('diff tên '), 'r');
     const from = await initRepo(git, repo, { 'a.ts': '1\n' });

@@ -179,7 +179,12 @@ export async function withDiffStore<T>(git: GitClient, dir: string, range: Prove
 const COUNT_BATCH_BYTES = 32 * 1024 * 1024;
 const COUNT_TOTAL_BYTES = 512 * 1024 * 1024;
 
-/** Số dòng (ký tự xuống dòng, và dòng cuối chưa kết thúc) của các blob không quá `DIFF_FILE_BYTES`; blob vắng trong kết quả = không đếm. */
+/** Số dòng của một nội dung: mỗi `\n`, `\r\n` hay `\r` đơn là một dòng, cộng dòng cuối chưa kết thúc. */
+function lineCount(body: string): number {
+  return (body.match(/\r\n?|\n/g)?.length ?? 0) + (body === '' || /[\r\n]$/.test(body) ? 0 : 1);
+}
+
+/** Số dòng (`lineCount`) của các blob không quá `DIFF_FILE_BYTES`; blob vắng trong kết quả = không đếm. */
 export async function countLines(store: DiffStore, oids: readonly string[], signal?: AbortSignalLike): Promise<Map<string, number>> {
   const lines = new Map<string, number>();
   const todo = [...new Set(oids)].filter((oid) => (store.sizes.get(oid) ?? Infinity) <= DIFF_FILE_BYTES);
@@ -193,7 +198,7 @@ export async function countLines(store: DiffStore, oids: readonly string[], sign
     }
     total += bytes;
     const res = await store.git.run(store.dir, ['cat-file', '--batch', '--buffer'], { signal, stdin: batch.map((oid) => `${oid}\n`).join(''), stdoutEncoding: 'latin1', maxOutputBytes: bytes + batch.length * 100 });
-    for (const { oid, type, body } of hashedObjects(res.stdout)) if (type === 'blob') lines.set(oid, (body.match(/\n/g)?.length ?? 0) + (body === '' || body.endsWith('\n') ? 0 : 1));
+    for (const { oid, type, body } of hashedObjects(res.stdout)) if (type === 'blob') lines.set(oid, lineCount(body));
   }
   return lines;
 }
