@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, Owner chốt 2026-12-23)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -131,7 +131,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R19. Ngôn ngữ tuỳ nhóm (VI / JA / EN). `tags`, `paths` và liên kết không phụ thuộc ngôn ngữ, là tín hiệu chính để tìm chéo ngôn ngữ ở v1.
 - R20. Kho xem được bằng Obsidian (wiki link `[[id]]`, frontmatter YAML). aidev không tạo hay đòi hỏi `.obsidian/`.
 - R21. **Lint tất định** (`aidev-cli memory lint`, chạy trong `aidev-cli verify` và màn Memory, không tốn token):
-  - lỗi (fail ở `verify`): sai định dạng R15, `id` trùng, link hỏng, `supersedes` thành vòng;
+  - lỗi (fail ở `verify` khi PR chạm kho memory; PR không chạm thì chỉ là cảnh báo, 01 §6.5 mục 2): sai định dạng R15, `id` trùng, link hỏng, `supersedes` thành vòng;
   - cảnh báo: mục `active` không thuộc MOC nào và không có liên kết nào (mồ côi; liên kết gồm `related`, `[[id]]` trong thân và `supersedes`, tính cho cả mục trỏ và mục được trỏ), mục `active` có glob trong `paths` không khớp file nào ở commit base, MOC thiếu mục có `paths` thuộc module, hai mục `active` cùng `title`. Mục `deprecated` / `superseded` không bị cảnh báo mồ côi hay `paths` không khớp.
 
 ### 4.4 Lấy ra
@@ -325,8 +325,8 @@ Thử truy xuất:
 - AC-15-25: Resume session → khối memory của bước đang dở giống snapshot từng byte, không chọn lại.
 - AC-15-26: Index 1 000 mục dựng lần đầu < 3 s; version không đổi → dùng cache; chọn mục cho một bước < 100 ms (không tính Jev và shadow).
 - AC-15-27: Hai dev cùng thêm mục memory khác nhau trên hai branch, cả hai PR merge → không xung đột; session sau fetch thấy cả hai mục.
-- AC-15-28: `aidev-cli memory lint`: link `[[khong-ton-tai]]` → lỗi, `verify` fail; mục mồ côi → cảnh báo, `verify` không fail.
-- AC-15-29: CI chạy `aidev-cli verify` trên PR có commit memory → báo "cần người review memory" và chạy lint; mục sai định dạng → fail.
+- AC-15-28: `aidev-cli memory lint`: link `[[khong-ton-tai]]` → lỗi; `verify` trên PR chạm kho memory → fail, trên PR không chạm → chỉ cảnh báo; mục mồ côi → cảnh báo, `verify` không fail.
+- AC-15-29: CI chạy `aidev-cli verify` trên PR có commit memory → báo "cần người review memory" và chạy lint; mục sai định dạng → fail. Thay đổi memory chỉ có trên nhánh đích (sau điểm tách nhánh) không tính vào PR; clone nông thiếu lịch sử để tìm điểm tách nhánh → không kiểm được, nêu cách sửa.
 - AC-15-30: Báo cáo usage có cột Memory; tổng `consolidateTokens` + `decisionTokens` khớp `agent_turns` + `decisions`; phần ước lượng có nhãn "ước lượng".
 - AC-15-31: `aidev-cli memory eval --strategy score@1,navigate@1` trên dataset 20 dòng → báo cáo recall / precision / tỉ lệ stale / token cho từng chiến lược, ghi `memory_eval_runs`; không gọi mạng.
 - AC-15-32: `holdout: 10` trên 200 session (seed cố định) → 15–25 session không có khối memory và có `memoryHoldout: true` trong snapshot.
