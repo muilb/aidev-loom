@@ -1,39 +1,18 @@
-// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan + Agent; Repo lớn (T-12-32); Bảo mật (T-12-30); Ràng buộc nhóm (T-12-28);
+// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan; Agent (T-12-29); Repo lớn (T-12-32); Bảo mật (T-12-30); Ràng buộc nhóm (T-12-28);
 // Workflows (T-12-48); tab khác hiện "có ở phase sau".
 // Radix Tabs: mũi tên trái / phải đổi tab, Tab vào nội dung (NFR-09).
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { toApiError } from '../../engine/transport.ts';
-import { useFreshProject, useResolve } from './hooks.ts';
+import { AgentTab } from './AgentTab.tsx';
+import { useFreshProject } from './hooks.ts';
 import { PHASE1_TABS, healthInfos, type ProjectTab } from './model.ts';
 import { LargeRepoTab } from './LargeRepoTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
 import type { PickFolder } from './ReadAllow.tsx';
-import { ResolveList } from './ResolveList.tsx';
 import { SecurityTab } from './SecurityTab.tsx';
 import { TeamTab } from './TeamTab.tsx';
 import { WorkflowsTab } from './WorkflowsTab.tsx';
-
-function AgentTab({ projectId }: { projectId: string }) {
-  const { t } = useTranslation('f12');
-  const resolve = useResolve(projectId);
-  return (
-    <div>
-      <p className="pj-hint">{t('projects.agent.intro')}</p>
-      {resolve.isPending ? (
-        <p role="status">{t('common:status.loading')}</p>
-      ) : resolve.isError ? (
-        <p className="pj-error" role="alert">
-          {t('projects.loadError', { code: toApiError(resolve.error).code })}
-        </p>
-      ) : (
-        <ResolveList roles={resolve.data.roles} />
-      )}
-      <p className="pj-hint">{t('projects.agent.overrideLater')}</p>
-    </div>
-  );
-}
 
 /** Giải thích badge không có chỗ riêng trong tab (R22): việc cần làm, hiện ở mọi tab. */
 function HealthNotes({ project: { health } }: { project: Project }) {
@@ -93,7 +72,7 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
             ) : id === 'workflows' ? (
               <WorkflowsTab project={project} />
             ) : (
-              <AgentTab projectId={project.id} />
+              <AgentTab key={project.id} project={project} />
             )}
           </Tabs.Content>
         ))}
