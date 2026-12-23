@@ -157,6 +157,7 @@ function covers(names: ReadonlySet<string>, path: string): boolean {
 
 /**
  * `git diff -p` của các file `show` trừ `hide`; đường dẫn so nguyên văn. `big`: có file quá lớn nên chỉ có dòng "Binary files".
+ * Có file đổi mà git không ra gì → ném.
  */
 async function patchOf(
   git: GitClient, dir: string, range: { from: string; to: string }, paths: { show: readonly string[]; hide: readonly string[] }, config: readonly string[], o: DiffReadOptions,
@@ -169,6 +170,7 @@ async function patchOf(
   const specs = [...paths.show.map((p) => `:(top,literal)${p}`), ...paths.hide.map((p) => `:(top,exclude,literal)${p}`)];
   return withDiffStore(git, dir, proven, { ...o, want: (p) => names.has(p) }, async (store) => {
     const text = await outOrTooBig(store.git, store.dir, [...config, 'diff', '-p', ...DIFF_FLAGS, '--submodule=short', proven.from, proven.to, '--', ...specs], o);
+    if (text === '') throw new WorkspaceError('git_failed', `git không trả patch của file đã đổi: ${wanted.slice(0, 5).map((c) => c.path).join(', ')}`);
     return { text, big: wanted.some((c) => [c.before, c.after].some((s) => s !== null && (store.sizes.get(s.oid) ?? 0) > DIFF_FILE_BYTES)) };
   });
 }

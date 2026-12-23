@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
 import { WorkspaceError, listAll, type GitClient } from './git.ts';
 import { MAX_DEPTH, MAX_ENTRIES, RepoObjectError, TREE_MODE, provenCommits, treeEntries } from './proven-objects.ts';
-import { decodeUtf8, hashedObjects, type Entry } from './tree-hash.ts';
+import { hashedObjects, type Entry } from './tree-hash.ts';
 
 type Side = Pick<Entry, 'mode' | 'oid'>;
 
@@ -44,6 +44,17 @@ export function stopIfAborted(signal: AbortSignalLike | undefined): void {
 }
 const byPath = (a: { path: string }, b: { path: string }): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
+/**
+ * Đường dẫn dạng byte → chuỗi. Không phải UTF-8 thì ném: giải mã lỏng làm hai tên khác nhau thành một, và tên đã đổi không dùng để
+ * hỏi lại git được.
+ */
+function utf8Path(bytes: string): string {
+  const raw = Buffer.from(bytes, 'latin1');
+  const text = raw.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(raw)) throw new WorkspaceError('git_failed', `Tên file không phải UTF-8, không so được: ${text.slice(0, 300)}. Đổi tên file rồi chạy lại.`);
+  return text;
+}
+
 /** So từng cặp cây. Chỉ đọc thư mục có oid khác nhau; mọi cặp đi cùng lúc, mỗi tầng thư mục một lần đọc. */
 export async function compareTrees(git: GitClient, root: string, pairs: readonly TreePair[], signal?: AbortSignalLike): Promise<ComparedTrees[]> {
   const out = pairs.map((): ComparedTrees => ({ changes: [], trees: new Set() }));
@@ -73,7 +84,7 @@ export async function compareTrees(git: GitClient, root: string, pairs: readonly
     }
     level = next;
   }
-  for (const o of out) o.changes = o.changes.sort(byPath).map((c) => ({ ...c, path: decodeUtf8(c.path) }));
+  for (const o of out) o.changes = o.changes.sort(byPath).map((c) => ({ ...c, path: utf8Path(c.path) }));
   return out;
 }
 

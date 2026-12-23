@@ -127,6 +127,19 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
     expect(await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 100)).toEqual({ patch: '', truncated: false, binary: true });
   });
 
+  it('F08 R9: tên file không phải UTF-8 → ném, hai tên không gộp thành một; file đổi mà git trả patch rỗng → ném', async () => {
+    const repo = path.join(tmp('diff tên '), 'r');
+    const from = await initRepo(git, repo, { 'a.ts': '1\n' });
+    const blob = at(repo, 'HEAD:a.ts');
+    raw(repo, ['update-index', '-z', '--index-info'], Buffer.from(['\xfe', '\xff'].map((c) => `100644 ${blob}\ta${c}\0`).join(''), 'latin1'));
+    raw(repo, ['commit', '-q', '-m', 'c']);
+    for (const read of [readDiff, commitsBetween]) await expect(read(fresh(), repo, from, at(repo, 'HEAD'))).rejects.toMatchObject({ reason: 'git_failed', message: expect.stringContaining('UTF-8') });
+    raw(repo, ['reset', '-q', '--hard', from]);
+    const to = commit(repo, { 'a.ts': '2\n' });
+    const silent: GitClient = { ...git, run: async (cwd, args, o) => ({ ...(await git.run(cwd, args, o)), ...(args.includes('-p') ? { stdout: '' } : {}) }) };
+    await expect(filePatch(silent, repo, { from, to }, { path: 'a.ts' }, 100)).rejects.toMatchObject({ reason: 'git_failed' });
+    expect(await filePatch(silent, repo, { from, to }, { path: 'khác.ts' }, 100)).toEqual({ patch: '', truncated: false, binary: false });
+  });
 });
 
 it('F08 R11: isAncestorOf theo commit cha ghi trong nội dung, không theo grafts', { timeout: 60_000 }, async () => {
