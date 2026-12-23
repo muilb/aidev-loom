@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentEvent, AgentRunInput } from '@aidev/contracts';
+import type { ClaudeQueryFn } from '@aidev/provider-claude';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_EXE_PACKAGED, claudeExecutable, CODEX_EXE_PACKAGED, codexExecutable, createProviders } from '../src/providers.ts';
+import { CLAUDE_CONFIG_SUBDIR, CLAUDE_EXE_PACKAGED, claudeExecutable, CODEX_EXE_PACKAGED, codexExecutable, createProviders } from '../src/providers.ts';
 import { tempHome } from './helpers.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,34 @@ describe('engine-host — createProviders (T-04-16)', () => {
     const input = { prompt: 'xin chào', signal: new AbortController().signal, limits: { maxTurns: 5, timeoutMin: 1 } } as unknown as AgentRunInput;
     const events = await collect(fake?.run(input) ?? (async function* () {})());
     expect(events.at(-1)).toMatchObject({ type: 'done', finalText: 'fake: xin chào' });
+  });
+
+  it('T-06-47 (F06 R17): có aidevHome → provider-claude chạy CLI với CLAUDE_CONFIG_DIR = <AIDEV_HOME>/claude; chưa đăng nhập thì status báo thư mục đã tìm', async () => {
+    const aidevHome = tempHome('aidev cfg ');
+    const home = path.join(aidevHome, 'fake-user-home');
+    const seen: Record<string, string | undefined>[] = [];
+    const query: ClaudeQueryFn = ({ options }) => {
+      seen.push(options?.env ?? {});
+      return {
+        close: () => undefined,
+        async *[Symbol.asyncIterator]() {
+          yield { type: 'result', subtype: 'success', is_error: false, result: 'OK', session_id: 's', uuid: 'u', usage: { input_tokens: 1, output_tokens: 1 }, errors: [] } as never;
+        },
+      };
+    };
+    const reg = await createProviders({ e2e: false, resourcesPath: RES, isPackaged: false, aidevHome, claude: { query, env: { PATH: 'x' }, homeDir: home } });
+    const claude = reg.get('claude');
+    const input = { cwd: aidevHome, prompt: 'x', model: 'haiku', profile: 'read-only', signal: new AbortController().signal, limits: { maxTurns: 2, timeoutMin: 1 } } as unknown as AgentRunInput;
+    const events = await collect(claude?.run(input) ?? (async function* () {})());
+    expect(events.at(-1)).toMatchObject({ type: 'done' });
+    const configDir = path.join(aidevHome, CLAUDE_CONFIG_SUBDIR);
+    expect(seen.at(-1)).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, CLAUDE_SECURESTORAGE_CONFIG_DIR: path.join(home, '.claude'), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+    expect(fs.statSync(configDir).isDirectory()).toBe(true);
+    expect(await claude?.authStatus()).toEqual({ state: 'missing', detail: path.join(home, '.claude') });
+    // Không truyền aidevHome (test cũ, công cụ ngoài engine) → không đặt biến nào.
+    const plain = await createProviders({ e2e: false, resourcesPath: RES, isPackaged: false, claude: { query, env: { PATH: 'x' }, homeDir: home } });
+    await collect(plain.get('claude')?.run(input) ?? (async function* () {})());
+    expect(seen.at(-1)).not.toHaveProperty('CLAUDE_CONFIG_DIR');
   });
 
   it('ADR-001: claude.exe — đóng gói ở <resources>/app.asar.unpacked/out/vendor/claude; dev resolve qua provider-claude', () => {

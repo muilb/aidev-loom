@@ -25,6 +25,36 @@ export interface ClaudeOptionsContext {
   /** Biến thêm được phép (project settings, hoặc biến hệ thống mà Claude Code trên Windows cần — xem S9). */
   envAllow: readonly string[];
   pathToClaudeCodeExecutable?: string;
+  /** Thư mục cấu hình riêng của aidev + thư mục đăng nhập của dev (F06 R17, T-06-47); vắng → CLI dùng mặc định. */
+  dirs?: ClaudeDirs;
+}
+
+export interface ClaudeDirs {
+  /** `<AIDEV_HOME>/claude`: `CLAUDE_CONFIG_DIR` của CLI (file phiên, `.claude.json`, backup). */
+  configDir: string;
+  /** Thư mục đăng nhập Claude của dev: `CLAUDE_SECURESTORAGE_CONFIG_DIR` (CLI đọc / ghi `.credentials.json` ở đây). */
+  loginDir: string;
+}
+
+/** Biến env do adapter đặt khi chạy với thư mục cấu hình riêng (F06 R17, H8, S1). */
+export const CLAUDE_DIR_ENV = ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'] as const;
+
+/**
+ * Đặt thư mục cấu hình / đăng nhập vào env của process CLI. Bỏ trước mọi khoá trùng tên khác hoa thường (env Windows
+ * không phân biệt hoa thường; `envAllow` của project có thể mang `claude_config_dir`), để giá trị của adapter luôn thắng.
+ * `CLAUDE_SECURESTORAGE_CONFIG_DIR` chưa có trong tài liệu SDK: nâng SDK phải chạy lại test contract và kiểm thật (ADR-001).
+ */
+export function withClaudeDirs(env: Record<string, string>, dirs: ClaudeDirs | undefined): Record<string, string> {
+  if (!dirs) return env;
+  const drop = new Set<string>(CLAUDE_DIR_ENV);
+  const out = Object.fromEntries(Object.entries(env).filter(([k]) => !drop.has(k.toUpperCase())));
+  return {
+    ...out,
+    CLAUDE_CONFIG_DIR: dirs.configDir,
+    CLAUDE_SECURESTORAGE_CONFIG_DIR: dirs.loginDir,
+    // aidev có memory riêng (F15); không tắt thì `persistSession: false` vẫn tạo `memory/` (S1).
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+  };
 }
 
 /**
@@ -138,12 +168,15 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     ...(input.outputSchema ? { outputFormat: { type: 'json_schema', schema: input.outputSchema } } : {}),
     ...(input.resumeSessionId ? { resume: input.resumeSessionId } : {}),
     ...(input.persistSession !== undefined ? { persistSession: input.persistSession } : {}),
-    env: {
-      ...pickAgentEnv(ctx.env, [...CLAUDE_AUTH_ENV, ...ctx.envAllow]),
-      CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev',
-      // 02 §5, ADR-003: CLI tự thử lại structured output tối đa 2 lần (mặc định 5); engine thử thêm 1 lần bằng resume.
-      MAX_STRUCTURED_OUTPUT_RETRIES: String(MAX_STRUCTURED_OUTPUT_RETRIES),
-    },
+    env: withClaudeDirs(
+      {
+        ...pickAgentEnv(ctx.env, [...CLAUDE_AUTH_ENV, ...ctx.envAllow]),
+        CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev',
+        // 02 §5, ADR-003: CLI tự thử lại structured output tối đa 2 lần (mặc định 5); engine thử thêm 1 lần bằng resume.
+        MAX_STRUCTURED_OUTPUT_RETRIES: String(MAX_STRUCTURED_OUTPUT_RETRIES),
+      },
+      ctx.dirs,
+    ),
     stderr: ctx.stderr,
     ...(ctx.pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable: ctx.pathToClaudeCodeExecutable } : {}),
   };
