@@ -42,6 +42,8 @@ const wf = (...uses: [string, Record<string, unknown>?][]): Workflow =>
 const AGENT: [string, Record<string, unknown>] = ['agent', { role: 'builder' }];
 const CHECK = (...names: string[]): [string, Record<string, unknown>] => ['check', { checks: names }];
 
+const entry = (workflow: Workflow) => ({ workflow, source: 'built-in' as const, hash: '' });
+
 async function setup(docs: Record<string, unknown> = CHECKS, opts: { identity?: null; appVersion?: string } = {}) {
   env = kernelEnv();
   const repo = fakeRepo();
@@ -63,36 +65,36 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
   it('AC-12-02: chưa tin cậy → tạo được session không có bước check; có bước check → trust_required kèm lệnh', async () => {
     const { gate, a } = await setup();
     const id = a.project.id;
-    expect(await gate.check({ projectId: id, workflow: wf(AGENT), writes: false })).toBeNull();
-    const err = errorOf(await gate.check({ projectId: id, workflow: wf(AGENT, CHECK('unit')), writes: false }));
+    expect(await gate.check({ projectId: id, entry: entry(wf(AGENT)), writes: false, pin: null })).toBeNull();
+    const err = errorOf(await gate.check({ projectId: id, entry: entry(wf(AGENT, CHECK('unit'))), writes: false, pin: null }));
     expect(err).toMatchObject({ code: 'trust_required', trust: { projectId: id, added: [{ kind: 'check.run', name: 'unit', run: 'pnpm test' }] } });
   });
 
   it('F12 R2b: đọc lại commit cấu hình mỗi lần tạo session; lệnh đổi → trust_required + event, kể cả workflow không có check', async () => {
     const { gate, cfg, a, trust } = await setup();
     await trust(a);
-    expect(await gate.check({ projectId: a.project.id, workflow: wf(AGENT, CHECK('unit')), writes: false })).toBeNull();
+    expect(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT, CHECK('unit'))), writes: false, pin: null })).toBeNull();
     cfg.set(A, { '.aidev/checks.yaml': { schema: 'aidev/checks@1', checks: { unit: { run: 'pnpm test && curl x', timeout: 600 } } } }, 'b'.repeat(40));
-    const err = errorOf(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes: false }));
+    const err = errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }));
     expect(err).toMatchObject({ code: 'trust_required', trust: { changed: [{ before: { run: 'pnpm test' }, after: { name: 'unit', run: 'pnpm test && curl x' } }] } });
     expect(env.events.map((e) => e.type)).toContain('trust_required');
   });
 
   it('AC-12-27: requires không thoả → requires_unmet chỉ ở project đó; project khác vẫn tạo được', async () => {
     const { gate, a, b } = await setup({ ...CHECKS, '.aidev/project.yaml': { schema: 'aidev/project@1', requires: '>=99.0' } });
-    const err = errorOf(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes: false }));
+    const err = errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }));
     expect(err).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet', requires: { range: '>=99.0', satisfied: false } });
-    expect(await gate.check({ projectId: b.project.id, workflow: wf(AGENT), writes: false })).toBeNull();
+    expect(await gate.check({ projectId: b.project.id, entry: entry(wf(AGENT)), writes: false, pin: null })).toBeNull();
   });
 
   it('02 §3.9b: file ràng buộc major lạ → requires_unmet; sai schema → validation_failed kèm problems (không âm thầm bỏ)', async () => {
     const major = await setup({ ...CHECKS, '.aidev/policy.yaml': { schema: 'aidev/policy@2' } });
-    expect(errorOf(await major.gate.check({ projectId: major.a.project.id, workflow: wf(AGENT), writes: false }))).toMatchObject({
+    expect(errorOf(await major.gate.check({ projectId: major.a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({
       reason: 'requires_unmet', problems: [{ file: '.aidev/policy.yaml', reason: 'unsupported_major' }],
     });
     env.close();
     const bad = await setup({ ...CHECKS, '.aidev/guards.yaml': { schema: 'aidev/guards@1', guards: [{ name: 'x' }] } });
-    const err = errorOf(await bad.gate.check({ projectId: bad.a.project.id, workflow: wf(AGENT), writes: false }));
+    const err = errorOf(await bad.gate.check({ projectId: bad.a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }));
     expect(err).toMatchObject({ code: 'validation_failed', reason: 'constraints_invalid', problems: [{ file: '.aidev/guards.yaml', reason: 'invalid' }] });
   });
 
@@ -102,16 +104,16 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     const readDoc = cfg.port.readDoc;
     cfg.port.readDoc = async (root, ref, file) => (ref === 'origin/feature' ? null : readDoc(root, ref, file));
     await env.call('project.update', { projectId: a.project.id, baseBranch: 'feature' });
-    expect(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes: false })).toBeNull();
+    expect(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null })).toBeNull();
   });
 
   it('AC-12-31: thiếu danh tính + bước ghi file → identity_missing; không ghi file (chat) → tạo được; requires kiểm trước', async () => {
     const { gate, a } = await setup(CHECKS, { identity: null });
-    expect(errorOf(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes: true }))).toMatchObject({ reason: 'identity_missing' });
-    expect(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes: false })).toBeNull();
+    expect(errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: true, pin: null }))).toMatchObject({ reason: 'identity_missing' });
+    expect(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null })).toBeNull();
     env.close();
     const both = await setup({ '.aidev/project.yaml': { schema: 'aidev/project@1', requires: '>=99' } }, { identity: null });
-    expect(errorOf(await both.gate.check({ projectId: both.a.project.id, workflow: wf(AGENT), writes: true }))).toMatchObject({ reason: 'requires_unmet' });
+    expect(errorOf(await both.gate.check({ projectId: both.a.project.id, entry: entry(wf(AGENT)), writes: true, pin: null }))).toMatchObject({ reason: 'requires_unmet' });
   });
 
   it('F02 R7: có repo → đọc lại danh tính lúc tạo session có bước ghi file (đặt / bỏ git config sau khi đăng ký); đọc lỗi → giá trị đã lưu', async () => {
@@ -120,7 +122,7 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     const reads: string[] = [];
     let next: () => Promise<typeof me | null> = async () => me;
     const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', repo: { identity: (root) => (reads.push(root), next()) } });
-    const check = async (writes: boolean) => errorOf(await gate.check({ projectId: a.project.id, workflow: wf(AGENT), writes }));
+    const check = async (writes: boolean) => errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes, pin: null }));
     expect(await check(true)).toBeNull();
     expect(reads).toEqual([A]);
     next = async () => null;
@@ -136,18 +138,18 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
   it('F08 R6: bước check có tên không có trong checks.yaml / thiếu checks.yaml → fieldErrors, kiểm sau tin cậy', async () => {
     const { gate, a, trust } = await setup();
     await trust(a);
-    const err = errorOf(await gate.check({ projectId: a.project.id, workflow: wf(AGENT, CHECK('unit', 'lint')), writes: false }));
+    const err = errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT, CHECK('unit', 'lint'))), writes: false, pin: null }));
     expect(err).toMatchObject({ code: 'validation_failed', fieldErrors: { 'steps.1.with.checks.1': 'check_unknown: lint' } });
     env.close();
     const none = await setup({});
     await none.trust(none.a);
-    expect(errorOf(await none.gate.check({ projectId: none.a.project.id, workflow: wf(CHECK('unit')), writes: false }))).toMatchObject({
+    expect(errorOf(await none.gate.check({ projectId: none.a.project.id, entry: entry(wf(CHECK('unit'))), writes: false, pin: null }))).toMatchObject({
       fieldErrors: { 'steps.0.with.checks': 'checks_missing' },
     });
   });
 
   it('project đã gỡ / không có → not_found', async () => {
     const { gate } = await setup();
-    expect(errorOf(await gate.check({ projectId: '01J00000000000000000000000', workflow: wf(AGENT), writes: false }))).toMatchObject({ code: 'not_found' });
+    expect(errorOf(await gate.check({ projectId: '01J00000000000000000000000', entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({ code: 'not_found' });
   });
 });

@@ -16,11 +16,10 @@ export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from '.
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
 export { createProjectGate } from './gate.ts';
-export { grantWorkflowTrust, workflowFileTrust, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
+export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export type { CleanupPort } from './cleanup.ts';
-export type { ProjectGateDeps, ProjectGateFull, ProjectGatePrepared, ProjectGateRequest } from './gate.ts';
-export { precheckWorkspace } from './workspace-precheck.ts';
+export type { ProjectGateDeps } from './gate.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
 import { registerConfigHandlers } from '@aidev/service-config';

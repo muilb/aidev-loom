@@ -6,13 +6,11 @@ import {
   ApiFailure, apiError, PREVIEW_NOTICE_LIMITS, TERMINAL_STATES, WORKFLOW_CHANGED, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, WorkspacePinSchema,
   type ApiParsedInput, type Db, type WorkflowTrustInfo,
 } from '@aidev/contracts';
-import { forkBase, type KernelRouter, type KernelServices, requireSessionRow } from '@aidev/kernel';
+import { forkBase, type KernelRouter, type KernelServices, requireSessionRow, type SnapshotSources, type WorkflowEntry } from '@aidev/kernel';
 import { createProjectStore, grantWorkflowTrust, workflowFileTrust, type WorkflowFilesPort } from '@aidev/service-project';
-import {
-  createLayeredCatalog, createWorkflowCatalog, type PromptBlob, staticNotices, workflowContent, type WorkflowPromptPort,
-} from '@aidev/service-workflow-catalog';
+import { type LayeredCatalog, type PromptBlob, staticNotices, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
 import { previewBase } from './preview.ts';
-import { projectWorkflowSource } from './project-workflows.ts';
+import { engineCatalog, projectWorkflowSource } from './project-workflows.ts';
 import { badSegment } from './prompt-files.ts';
 import type { EngineGit } from './runtime.ts';
 
@@ -30,6 +28,8 @@ export function promptRepoPath(promptFile: string): string | null {
 export interface WorkflowTrustDeps {
   git: EngineGit;
   db: Db;
+  /** Danh mục của engine; vắng (test) → dựng riêng. */
+  catalog?: LayeredCatalog | undefined;
   onError?: ((err: unknown) => void) | undefined;
 }
 
@@ -56,25 +56,31 @@ export function projectPromptPort({ git, db, onError }: WorkflowTrustDeps): Work
 }
 
 function reader(d: WorkflowTrustDeps) {
-  const source = projectWorkflowSource(d);
-  const catalog = createLayeredCatalog(createWorkflowCatalog(), { project: source });
-  const prompts = projectPromptPort(d);
-  return { source, catalog, prompts };
+  return { source: projectWorkflowSource(d), catalog: d.catalog ?? engineCatalog(d), prompts: projectPromptPort(d) };
+}
+
+export interface CheckedWorkflowFiles extends WorkflowFilesPort {
+  /** Nguồn prompt của snapshot: nội dung `read` vừa băm cho đúng `scope.entry` này, không đọc lại git. Chưa qua `read` → null. */
+  promptFile: NonNullable<SnapshotSources['promptFile']>;
 }
 
 /** Cổng đọc file workflow của `createProjectGate`: mã nội dung tính trên đúng workflow sắp chạy, prompt đọc ở cùng commit. */
-export function workflowFilesPort(d: WorkflowTrustDeps): WorkflowFilesPort {
+export function checkedWorkflowFiles(d: WorkflowTrustDeps): CheckedWorkflowFiles {
   const { catalog, prompts } = reader(d);
+  const texts = new WeakMap<WorkflowEntry, ReadonlyMap<string, string>>();
   return {
-    async read({ projectId, workflow, sha }) {
+    async read({ projectId, entry, sha }) {
       try {
-        const { file } = await catalog.find(workflow.id, { projectId, source: 'project', at: sha });
-        return (await workflowContent(prompts, { projectId, sha, file }, workflow)).files;
+        const { file } = await catalog.find(entry.workflow.id, { projectId, source: 'project', at: sha });
+        const c = await workflowContent(prompts, { projectId, sha, file }, entry.workflow);
+        texts.set(entry, new Map(c.prompts.flatMap((p) => (p.status === 'complete' ? [[p.promptFile, p.text] as const] : []))));
+        return c.files;
       } catch (err) {
         d.onError?.(err);
         throw err;
       }
     },
+    promptFile: (scope, file) => Promise.resolve(texts.get(scope.entry)?.get(file) ?? null),
   };
 }
 

@@ -108,7 +108,7 @@ function setup(steps: unknown[], o: GitScript & { head?: () => string } = {}) {
   const git = gitPort(o);
   h = chatHarness({
     workflows: [flow(steps)],
-    projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked: null, pin: PIN }) },
+    projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin: PIN }) },
     worktrees: worktrees(o.head ?? (() => C1)),
     sessionGit: git.port,
     agentStep: AGENT,

@@ -1,5 +1,5 @@
 // T-05-11 trên engine thật + git thật (F12 R2d, INV-21, INV-10; F05 AC-05-17 phần engine): `workflow.trustInfo`,
-// `workflow.trust` và cổng tạo session với workflow của project. Cổng gọi trực tiếp (lõi nối ở T-05-12).
+// `workflow.trust` và cổng tạo session với workflow của project. Cổng gọi trực tiếp; đường qua `session.create` ở `project-sessions.test.ts`.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { createProjectGate } from '@aidev/service-project';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRouter, defaultEngineGit, echoScript, type Engine, projectPromptPort, projectWorkflowSource, promptRepoPath, startEngine, workflowFilesPort } from '../src/index.ts';
+import { createRouter, defaultEngineGit, echoScript, type Engine, projectPromptPort, projectWorkflowSource, promptRepoPath, startEngine, checkedWorkflowFiles } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -93,11 +93,11 @@ async function boot(files: Record<string, string | Buffer> = FIX) {
   const saved = () => (JSON.parse(services.db.prepare('SELECT settings_json AS j FROM projects WHERE id = ?').get<{ j: string }>(projectId)?.j ?? '{}') as { trustedWorkflowFiles?: WorkflowTrustFile[] }).trustedWorkflowFiles ?? [];
   const granted = () => services.db.prepare("SELECT actor, payload_json AS p FROM events WHERE type = 'trust_granted' ORDER BY id").all<{ actor: string; p: string }>().map((e) => ({ actor: e.actor, ...(JSON.parse(e.p) as object) }));
   const source = projectWorkflowSource({ git: g, db: services.db });
-  const gate = createProjectGate(services, { workflows: workflowFilesPort({ git: g, db: services.db, onError }) });
-  /** Cổng với đúng workflow đọc ở commit `sha`, như T-05-12 sẽ gọi. */
+  const gate = createProjectGate(services, { workflows: checkedWorkflowFiles({ git: g, db: services.db, onError }) });
+  /** Cổng với đúng workflow đọc ở commit `sha`, như lõi gọi (T-05-12). */
   const gateAt = async (sha: string, id = 'fix', over: Partial<Workflow> = {}) => {
     const file = (await source.read(projectId, sha))?.files.find((f) => (f.data as { id: string }).id === id);
-    const r = await gate.check({ projectId, workflow: { ...(file?.data as Workflow), ...over }, writes: false, source: 'project', configAt: sha });
+    const r = await gate.check({ projectId, entry: { workflow: { ...(file?.data as Workflow), ...over }, source: 'project', hash: '', configAt: sha }, writes: false, pin: null });
     return r?.error ?? null;
   };
   const fetch = () => ok('command', 'project.fetch', { projectId });
@@ -314,7 +314,7 @@ describe('T-05-11 đọc prompt_file từ object git (F12 R2d, plan §11.4 S4)',
     expect(i.prompts).toEqual([{ promptFile: 'prompts/a.md', status: 'unreadable', problem: 'read_failed' }]);
     expect(reasons(await e.gateAt(sha))).toEqual([['prompt', `${DIR}prompts/a.md`, 'unreadable']]);
     // Commit không có trong repo: không đọc được cả workflow.
-    const none = await e.gate.check({ projectId: e.projectId, workflow: ok.workflow, writes: false, source: 'project', configAt: 'e'.repeat(40) });
+    const none = await e.gate.check({ projectId: e.projectId, entry: { workflow: ok.workflow, source: 'project', hash: '', configAt: 'e'.repeat(40) }, writes: false, pin: null });
     expect(reasons(none?.error ?? null)).toEqual([['workflow', '.aidev/workflows', 'unreadable']]);
   }, 60_000);
 

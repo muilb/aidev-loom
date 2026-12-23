@@ -22,6 +22,8 @@ export interface ConfigTree {
   workflows: { path: string; text: string }[];
   /** File bị bỏ vì lớn hơn 64 KB (cả `TRUST_FILES` lẫn workflow). */
   tooLarge: string[];
+  /** File workflow có trong tree mà không đọc được nội dung (object mất khỏi repo); vắng = đọc được hết. */
+  unreadableWorkflows?: string[];
 }
 
 function isWorkflowFile(file: string): boolean {
@@ -88,16 +90,18 @@ export async function readConfigTree(git: GitClient, root: string, ref: string):
   const texts: ConfigTree['texts'] = [];
   const tooLarge: string[] = [];
   const workflows: ConfigTree['workflows'] = [];
+  const unreadable: string[] = [];
   const read = async (path: string, into: { path: string; text: string }[]): Promise<void> => {
     const f = await readFileAt(git, root, sha, path);
-    if (f === null) return;
-    if ('tooLarge' in f) tooLarge.push(path);
+    if (f === null) {
+      if (into === workflows) unreadable.push(path);
+    } else if ('tooLarge' in f) tooLarge.push(path);
     else into.push({ path, text: f.text });
   };
   // Đọc theo đường dẫn, không dựa vào `files` (bị cắt ở 500 file).
   for (const path of TRUST_FILES) await read(path, texts);
   for (const path of await listWorkflowFilesAt(git, root, sha)) await read(path, workflows);
-  return { sha, files, texts, workflows, tooLarge };
+  return { sha, files, texts, workflows, tooLarge, ...(unreadable.length > 0 ? { unreadableWorkflows: unreadable } : {}) };
 }
 
 export interface TeamConfigCompare {

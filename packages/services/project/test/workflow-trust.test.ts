@@ -2,6 +2,7 @@
 // session. File đọc qua cổng giả; git thật ở `engine-host/test/workflow-trust.test.ts`.
 import path from 'node:path';
 import type { ApiFailure, Workflow, WorkflowTrustFile } from '@aidev/contracts';
+import type { WorkflowEntry } from '@aidev/kernel';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -19,6 +20,8 @@ const h = (n: number) => n.toString(16).padStart(64, '0');
 const file = (kind: 'workflow' | 'prompt', name: string, n: number): WorkflowTrustFile => ({ kind, path: `.aidev/workflows/${name}`, sha256: h(n) });
 const FIX = [file('workflow', 'fix.yaml', 1), file('prompt', 'a.md', 2)];
 const wf = (uses = 'agent'): Workflow => ({ schema: 'aidev/workflow@1', id: 'fix', title: 'W', steps: [{ id: 's', uses, ...(uses === 'check' ? { with: { checks: ['unit'] } } : {}) }] }) as Workflow;
+
+const entry = (over: Partial<WorkflowEntry> = {}): WorkflowEntry => ({ workflow: wf(), source: 'project', hash: h(1), configAt: AT, ...over });
 
 async function setup(o: { docs?: Record<string, unknown>; port?: WorkflowFilesPort | null } = {}) {
   env = kernelEnv();
@@ -43,8 +46,7 @@ async function setup(o: { docs?: Record<string, unknown>; port?: WorkflowFilesPo
     },
   };
   const gate = createProjectGate(env.services, { config, appVersion: '2.1.0', ...(o.port === null ? {} : { workflows: o.port ?? port }) });
-  const check = async (over: { source?: 'project' | 'built-in' | 'user'; configAt?: string; workflow?: Workflow } = {}) =>
-    ((await gate.check({ projectId, workflow: wf(), writes: false, source: 'project', configAt: AT, ...over })) as ApiFailure | null)?.error ?? null;
+  const check = async (over: Partial<WorkflowEntry> = {}) => ((await gate.check({ projectId, entry: entry(over), writes: false, pin: null })) as ApiFailure | null)?.error ?? null;
   const grant = (files: readonly WorkflowTrustFile[] = FIX, root = A) => grantWorkflowTrust(env.services, { projectId, root, id: 'fix', configSha: AT, files });
   const trustCommands = () => env.call('project.trust', { projectId, configSha: reg.trust.configSha, commandsHash: reg.trust.commandsHash });
   const store = createProjectStore(env.db);
@@ -62,10 +64,8 @@ describe('service-project — tin cậy workflow theo nội dung (T-05-11)', () 
       code: 'trust_required',
       trust: { projectId: t.projectId, added: [], changed: [], removed: [], workflow: { id: 'fix', configSha: AT, files: [{ kind: 'workflow', path: '.aidev/workflows/fix.yaml', reason: 'new' }, { kind: 'prompt', reason: 'new' }] } },
     });
-    expect(t.state.asked).toEqual([{ projectId: t.projectId, workflow: wf(), sha: AT }]);
+    expect(t.state.asked).toEqual([{ projectId: t.projectId, entry: entry(), sha: AT }]);
     for (const source of ['built-in', 'user'] as const) expect(await t.check({ source })).toBeNull();
-    // Lõi hôm nay không truyền `source`: chỉ chạy built-in.
-    expect(await t.gate.check({ projectId: t.projectId, workflow: wf(), writes: false })).toBeNull();
     expect(t.state.asked).toHaveLength(1);
     t.grant();
     expect(await t.check()).toBeNull();
@@ -102,7 +102,8 @@ describe('service-project — tin cậy workflow theo nội dung (T-05-11)', () 
     const t = await setup({ port: { read: () => Promise.reject(new Error('git lỗi')) } });
     t.grant();
     expect(part(await t.check())).toEqual([['workflows', 'unreadable']]);
-    await expect(t.gate.check({ projectId: t.projectId, workflow: wf(), writes: false, source: 'project' })).rejects.toThrow(/thiếu commit/);
+    const { configAt: _at, ...unknown } = entry();
+    await expect(t.gate.check({ projectId: t.projectId, entry: unknown, writes: false, pin: null })).rejects.toThrow(/thiếu commit/);
     env.close();
     const none = await setup({ port: null });
     none.grant();
@@ -119,7 +120,7 @@ describe('service-project — tin cậy workflow theo nội dung (T-05-11)', () 
     expect(await t.check()).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });
   });
 
-  it('prepare: đọc ở base đã chốt, không ở commit bên gọi đưa', async () => {
+  it('đọc ở base đã chốt; base chọn cho workflow không có worktree cũng vậy', async () => {
     const t = await setup();
     const pinned = 'd'.repeat(40);
     const gate = createProjectGate(env.services, {
@@ -128,10 +129,14 @@ describe('service-project — tin cậy workflow theo nội dung (T-05-11)', () 
         namespace: async () => 'dev', resolveBase: async () => ({ baseSha: pinned, baseRef: 'main', stale: false }), baseFeatures: async () => ({ lfs: false, submodules: false }), lfsAvailable: async () => true,
       },
     });
-    const req = { projectId: t.projectId, workflow: wf(), writes: false, source: 'project', configAt: AT } as const;
-    expect((await gate.prepare(req)).blocked?.error.trust?.workflow?.configSha).toBe(pinned);
+    const { projectId } = t;
+    const r = await gate.pin({ projectId });
+    if (r.blocked || !r.pin) throw new Error('không chốt được base');
+    expect(r.pin.baseSha).toBe(pinned);
+    const req = { projectId, entry: entry({ configAt: pinned }), writes: false, pin: r.pin };
+    expect((await gate.check(req))?.error.trust?.workflow?.configSha).toBe(pinned);
     t.grant();
-    expect(await gate.prepare(req)).toMatchObject({ blocked: null, pin: { baseSha: pinned } });
+    expect(await gate.check(req)).toBeNull();
     expect(t.state.asked).toEqual([pinned, pinned]);
   });
 

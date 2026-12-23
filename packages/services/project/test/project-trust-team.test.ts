@@ -64,7 +64,7 @@ async function setup(local: Record<string, unknown>, team: Record<string, unknow
       const { configSha, commandsHash } = await info();
       return env.call('project.trust', { projectId, configSha, commandsHash });
     },
-    check: async () => (await gate.check({ projectId, workflow, writes: false }))?.error ?? null,
+    check: async () => (await gate.check({ projectId, entry: { workflow, source: 'built-in', hash: '' }, writes: false, pin: null }))?.error ?? null,
     state: async () => (await env.call('projects.list', {})).items[0]?.project.trust.state,
     required: () => env.events.filter((e) => e.type === 'trust_required'),
   };

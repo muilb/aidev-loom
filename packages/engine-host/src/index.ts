@@ -12,8 +12,8 @@ export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.t
 export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 export { gitConfigReader } from './config.ts';
 export { gitMemoryTree } from './memory-tree.ts';
-export { projectWorkflowSource } from './project-workflows.ts';
-export { projectPromptPort, promptRepoPath, workflowFilesPort, type WorkflowTrustDeps } from './workflow-trust.ts';
+export { engineCatalog, type EngineCatalogDeps, projectWorkflowSource } from './project-workflows.ts';
+export { projectPromptPort, promptRepoPath, checkedWorkflowFiles, type WorkflowTrustDeps } from './workflow-trust.ts';
 export { PLUGINS_DIR, PLUGIN_LIMITS, PLUGIN_NAME, createPluginStore, pluginEntries, pluginSnapshotSlot, sessionPluginOpener } from './plugin-snapshot.ts';
 export type { PluginDir, PluginSlot, PluginSlotDeps, PluginStore } from './plugin-snapshot.ts';
 export { workspacePrecheckPort } from './workspace-precheck.ts';
