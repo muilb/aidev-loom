@@ -47,7 +47,7 @@ describe('size-check', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('bảng trần theo ADR-014 §4, lõi và bundle renderer theo ADR-015', () => {
+  it('bảng trần theo ADR-014 §4, lõi và bundle renderer theo ADR-015, memory theo ADR-016', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
       'packages/kernel': 7000,
       'packages/services/project': 1600,
@@ -56,7 +56,7 @@ describe('size-check', () => {
       'packages/services/workflow-catalog': 1000,
       'packages/services/diagnostics': 600,
       'packages/services/settings': 500,
-      'packages/services/memory': 2000,
+      'packages/services/memory': 3000,
       'packages/services/decisions': 900,
       'packages/services/audit': 1000,
       'packages/services/review': 600,
