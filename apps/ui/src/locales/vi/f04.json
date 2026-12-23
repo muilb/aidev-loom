@@ -18,6 +18,7 @@
     "optionDisabled": "{{provider}} · {{model}} — {{reason}}",
     "nextTurn": "Áp dụng từ lượt sau.",
     "failed": "Không đổi được model ({{code}}).",
+    "refused": "Không đổi được model: {{reason}}.",
     "reason": {
       "not_logged_in": "chưa đăng nhập",
       "model_not_found": "không tìm thấy model",
