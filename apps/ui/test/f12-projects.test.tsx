@@ -163,6 +163,9 @@ describe('Projects (T-12-06)', () => {
     screen.getByRole('tab', { name: 'Tổng quan' }).focus();
     await env.user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Checks' }).getAttribute('aria-selected')).toBe('true');
+    // Checks (T-12-31), Workflows (T-12-48) đã là tab thật; Memory còn giữ chỗ.
+    await env.user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Memory' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('Tính năng này có ở phase sau.')).toBeTruthy();
   });
 

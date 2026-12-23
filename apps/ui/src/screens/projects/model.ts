@@ -2,8 +2,8 @@
 import type { PROJECT_TABS, ProjectHealth, TrustState } from '@aidev/contracts';
 
 export type ProjectTab = (typeof PROJECT_TABS)[number];
-/** Tab đã làm (F12 R23: Phase 1 + Repo lớn T-12-32 + Bảo mật T-12-30 + Ràng buộc nhóm T-12-28 + Workflows T-12-48); tab khác hiện "có ở phase sau". */
-export const PHASE1_TABS: ReadonlySet<ProjectTab> = new Set(['overview', 'agent', 'large-repo', 'security', 'team', 'workflows']);
+/** Tab đã làm (F12 R23: Phase 1 + Repo lớn T-12-32 + Bảo mật T-12-30 + Ràng buộc nhóm T-12-28 + Workflows T-12-48 + Checks T-12-31); tab khác hiện "có ở phase sau". */
+export const PHASE1_TABS: ReadonlySet<ProjectTab> = new Set(['overview', 'agent', 'large-repo', 'security', 'team', 'workflows', 'checks']);
 
 /** Lý do ⚠ của project (R22): tin cậy theo `trust.state` (R2, R2b) + các cờ còn lại của `health`. */
 /** `teamConfigDiffers` là badge ⓘ (thông tin), không phải lý do ⚠. */

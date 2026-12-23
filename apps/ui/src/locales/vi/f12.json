@@ -284,6 +284,50 @@
       "intro": "Workflow khai trong {{dir}} của repo, đọc từ commit cấu hình; ở đây chỉ xem. Chọn một workflow để mở màn Workflows với project này.",
       "emptyHint": "Muốn có workflow riêng: thêm file .yaml vào {{dir}}, commit vào branch base (có remote thì push rồi bấm Fetch lại ở tab Tổng quan)."
     },
+    "checks": {
+      "intro": "Check khai trong {{file}} của repo, đọc từ commit cấu hình; ở đây chỉ xem. Muốn đổi check thì sửa file đó, commit vào branch base (có remote thì push rồi bấm Fetch lại ở tab Tổng quan).",
+      "configCommit": "Commit cấu hình:",
+      "noCommit": "chưa đọc được",
+      "problem": {
+        "missing": "Repo chưa có {{file}}. Workflow có bước check sẽ không tạo được session tới khi thêm file này.",
+        "invalid": "{{file}} sai định dạng nên app bỏ qua file. Workflow có bước check sẽ không tạo được session tới khi sửa file.",
+        "unsupported_major": "{{file}} dùng phiên bản định dạng mà bản aidev này chưa hỗ trợ nên app bỏ qua file. Workflow có bước check sẽ không tạo được session tới khi cập nhật aidev hoặc sửa file."
+      },
+      "empty": "{{file}} chưa khai check nào.",
+      "tableCaption": "{{count}} check",
+      "col": {
+        "name": "Tên",
+        "command": "Lệnh",
+        "options": "Tuỳ chọn"
+      },
+      "setup": "Chuẩn bị:",
+      "run": "Chạy:",
+      "timeout": "Tối đa {{sec}} giây",
+      "continueOnFail": "Không đạt vẫn chạy check sau",
+      "retryOnFlaky": "Chạy lại tối đa {{count}} lần nếu chập chờn",
+      "exclusive": "Không chạy cùng lúc với check khác trong nhóm {{group}}",
+      "sharedCache": "Cache dùng chung (shared_cache)",
+      "sharedCacheHint": "Biến môi trường trỏ tới thư mục cache dùng chung giữa mọi worktree của project. Chỉ dành cho cache gói an toàn khi chạy đồng thời, không dùng cho node_modules hay thư mục build.",
+      "noSharedCache": "Không khai cache dùng chung.",
+      "cachePath": "<thư mục aidev>/cache/<project>/{{dir}}",
+      "cacheDirs": "Thư mục giữ lại trong worktree (cache_dirs)",
+      "cacheDirsHint": "Giữ lại khi làm sạch worktree trước mỗi lần chạy check.",
+      "noCacheDirs": "Không khai thư mục giữ lại.",
+      "selfTest": "Self-test",
+      "selfTestHint": "Chạy check trên HEAD hiện tại của repo trong một worktree tạm, để kiểm tra cấu hình trước khi giao cho agent. Self-test đọc {{file}} ở HEAD, có thể khác bản ở commit cấu hình. Không đổi gì trong thư mục đang làm việc.",
+      "selfTestAll": "Self-test tất cả",
+      "selfTestOne": "Self-test từng check",
+      "runOne": "Chỉ chạy {{name}}",
+      "running": "Đang chạy self-test…",
+      "selfTestUnavailable": "Bản aidev này chưa chạy được Self-test.",
+      "untrusted": "Lệnh check ở HEAD chưa được tin cậy nên không chạy. Xem và tin cậy lại ở tab Tổng quan.",
+      "openOverview": "Mở tab Tổng quan",
+      "selfTestError": "Self-test không chạy được (mã {{code}}).",
+      "result": "Kết quả self-test",
+      "resultAt": "Kết quả trên HEAD {{sha}}.",
+      "headDiffers": "Commit cấu hình là {{sha}}: session mới vẫn dùng check ở commit cấu hình.",
+      "noResults": "Không có check nào để chạy ở HEAD."
+    },
     "team": {
       "locked": "Nhóm quy định.",
       "lockedFrom": {
