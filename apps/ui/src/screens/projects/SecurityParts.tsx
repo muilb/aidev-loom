@@ -1,4 +1,4 @@
-// Phần dùng chung của tab Bảo mật: trạng thái lưu (T-12-30). Nhãn "nhóm quy định" ở `TeamLocked.tsx`.
+// Phần dùng chung của tab Bảo mật và tab Agent: trạng thái lưu (T-12-30). Nhãn "nhóm quy định" ở `TeamLocked.tsx`.
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import type { useProjectCommand } from './hooks.ts';
@@ -14,7 +14,7 @@ export function SaveStatus({ update }: { update: Update }) {
   return (
     <>
       <p className="pj-hint" role="status">
-        {update.isPending ? t('common:status.loading') : update.isSuccess ? t('settings.saved') : ''}
+        {update.isPending ? t('settings.saving') : update.isSuccess ? t('settings.saved') : ''}
       </p>
       {error && (
         <p className="pj-error" role="alert">

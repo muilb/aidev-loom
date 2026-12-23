@@ -15,6 +15,13 @@ export function useResolve(projectId: string | undefined) {
   return useQuery({ queryKey: ['agents.resolve', input], queryFn: () => engine.call('agents.resolve', input) });
 }
 
+/** Vai trò gốc, cấp app và của project (F12 R6b, R6c); đọc lại mỗi lần mở (`.aidev/roles.yaml` đổi ngoài app). */
+export function useProjectRoles(projectId: string) {
+  const engine = useEngine();
+  const input = { projectId };
+  return useQuery({ queryKey: ['roles.list', input], queryFn: () => engine.call('roles.list', input), staleTime: 0 });
+}
+
 /** Cấu hình `.aidev/` đã hợp với bản nhóm; đọc lại mỗi lần mở (file và bản nhóm đổi ngoài app). */
 export function useProjectConfig(projectId: string) {
   const engine = useEngine();
@@ -24,6 +31,8 @@ export function useProjectConfig(projectId: string) {
 
 /** Badge dùng chung (F12 R22, F01 R3b): danh sách project, sức khoẻ, cây session. */
 const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as const;
+/** Đọc từ cấu hình project: màn tin cậy, ràng buộc nhóm, vai trò và agent được chọn (F12 R7). */
+const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve'] as const;
 
 /**
  * Command làm thay đổi project → làm mới dữ liệu badge và màn tin cậy đang mở (commit cấu hình có thể đã đổi).
@@ -32,7 +41,7 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const refresh = () => Promise.all([...PROJECT_KEYS, 'project.trustInfo', 'project.config'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {

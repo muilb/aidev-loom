@@ -364,7 +364,7 @@ Chi tiết ở F14 §4.4.
 |---|---|---|
 | Người dùng + UI | Tin cậy | Nguồn duy nhất của lệnh duyệt / thay đổi cấu hình |
 | Engine | Tin cậy | Chạy code của app |
-| Repo đích (code, `.aidev/`) | **Bán tin cậy** | Cấu hình chỉ lấy từ commit cấu hình (02 §3.9); lệnh trong `.aidev/` phải được tin cậy khi đăng ký **và mỗi khi đổi**, kể cả do đồng đội commit; workflow và `prompt_file` phải được tin cậy theo nội dung trước khi chạy (INV-21) |
+| Repo đích (code, `.aidev/`) | **Bán tin cậy** | Cấu hình chỉ lấy từ commit cấu hình (02 §3.9); lệnh trong `.aidev/` phải được tin cậy khi đăng ký **và mỗi khi đổi**, kể cả do đồng đội commit; workflow, `prompt_file` và file lệnh mà prompt gọi phải được tin cậy theo nội dung trước khi chạy (INV-21) |
 | aidev trên máy dev khác (nhìn từ phía nhóm) | **Không tin cậy** cho mục đích nhóm | Dev có toàn quyền trên máy mình (sửa app, override, bỏ qua finding). Nhóm chỉ tin CI + branch protection + `aidev-cli verify` (§6.5) |
 | Kho memory nhóm (`.aidev/memory/` ở commit base) | **Bán tin cậy** | Đã qua người duyệt + review PR; vẫn có thể chứa chỉ thị độc hại lọt qua → luôn đưa vào prompt trong khung dữ liệu (INV-20) |
 | Agent + mọi thứ nó tạo ra (file, output, process) | **Không tin cậy** | Có thể bị prompt injection |
@@ -401,7 +401,7 @@ Chi tiết ở F14 §4.4.
 | Prompt injection lưu lâu dài qua memory (một mục độc hại được đưa vào prompt của mọi session về sau) | Agent không ghi được memory (protected path + ngoại lệ chỉ cho commit memory của engine khớp nội dung đã duyệt); người duyệt đề xuất + review PR; khung dữ liệu, chống đóng khung sớm; chỉ đưa `summary` ngắn, thân mục agent phải tự đọc (INV-20) | Người duyệt và người review cùng bỏ sót → nhãn "có thể mâu thuẫn" (Jev), màn Memory lọc mục mới, quy tắc review PR có thay đổi `.aidev/memory/` |
 | Dev sửa `.aidev/policy.yaml` / `guards.yaml` trên branch của mình để nới quy tắc nhóm | Ràng buộc = hợp của bản nhóm (`origin/<base>`) và bản local (02 §3.9); `aidev-cli verify` trong CI dùng policy ở **base** của PR | Dev sửa chính app trên máy mình → chỉ CI chặn được |
 | Đồng đội (hoặc tài khoản bị chiếm) commit check / guard chạy lệnh độc hại trên máy người khác | Tin cậy lại khi lệnh đổi, hiện diff lệnh + tác giả commit (INV-21, F12 R2b) | Dev bấm tin cậy mà không đọc |
-| Workflow hoặc `prompt_file` trong repo điều khiển agent theo ý người viết | Session chỉ chạy đúng nội dung dev đã tin cậy trên máy này (INV-21, F12 R2d); màn tin cậy hiện các bước, profile, toàn văn prompt, commit, tác giả; lưu ý khi PR không có bước duyệt; `policy` vẫn tự chèn trước `git.pr` (INV-08) | Dev bấm tin cậy mà không đọc; `.claude/` và CLAUDE.md mà workflow bật được làm sạch (ADR-004) nhưng chưa nằm trong tập tin cậy |
+| Workflow, `prompt_file` hoặc file lệnh trong repo điều khiển agent theo ý người viết | Session chỉ chạy đúng nội dung dev đã tin cậy trên máy này (INV-21, F12 R2d); màn tin cậy hiện các bước, profile, toàn văn prompt và file lệnh, commit, tác giả; lưu ý khi PR không có bước duyệt; `policy` vẫn tự chèn trước `git.pr` (INV-08) | Dev bấm tin cậy mà không đọc; skill và CLAUDE.md mà workflow bật được làm sạch (ADR-004) nhưng chưa nằm trong tập tin cậy |
 | Branch của dev này đè branch của dev khác trên remote | Namespace `aidev/<user>/`, kiểm `ls-remote`, adapter chỉ push vào namespace của mình, không force (F10 R1, R7) | — |
 | Khoá Jev lọt sang agent | Khoá chỉ có trong env của engine; env agent là allowlist (02 §5) | — |
 
