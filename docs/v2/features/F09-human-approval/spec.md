@@ -1,5 +1,5 @@
 # F09 — Người tham gia: `approval` và `input`
-Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17)   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17; §7 "Theo phase": AC-09-13 sang Phase 3, Owner chốt 2026-12-23 (Q-F09-3))   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
 
 ## 1. Mục tiêu
 Người dùng quyết định ở những điểm workflow khai báo; quyết định chỉ có thể đến từ người, qua UI.
@@ -86,6 +86,8 @@ Phím `A`/`C`/`R` chỉ hoạt động khi thẻ đang được focus (tránh du
 - AC-09-11: Không có đường nào từ process agent gọi `finding.dismiss` (cùng test với AC-09-04).
 - AC-09-12: Base tiến 2 commit có xung đột ở `a.ts` → thẻ hiện dòng base kèm `a.ts`; approval vẫn `pending`, các nút không đổi.
 - AC-09-13: Thẻ `show: [diff, memory]` có 2 đề xuất; Chấp nhận 1, Bỏ 1, rồi Duyệt → có đúng một commit memory chứa đề xuất được chấp nhận, trước bước `policy`.
+
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12. Phase 3: AC 13 (cần đề xuất và commit memory của F15, Phase 3; Q-F09-3).
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Thông báo OS: mặc định bật cho approval (và input của workflow), tắt cho chat (R1).
