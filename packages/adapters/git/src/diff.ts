@@ -4,7 +4,8 @@
 import type { AbortSignalLike } from '@aidev/contracts';
 import { type GitClient, GitCommandError, WorkspaceError, isFullSha } from './git.ts';
 import { readFileAt } from './config-read.ts';
-import { type DiffStore, type TreeChange, DIFF_FILE_BYTES, compareCommits, countLines, isAncestor, provenHistory, sameChanges, stopIfAborted, withDiffStore } from './proven-diff.ts';
+import { type DiffStore, type TreeChange, DIFF_FILE_BYTES, compareCommits, countLines, isAncestor, provenHistory, sameChanges, stopIfAborted, storedBlobs, withDiffStore } from './proven-diff.ts';
+import { looksTextual } from './text-like.ts';
 import { RepoObjectError } from './proven-objects.ts';
 
 export type DiffStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
@@ -157,16 +158,27 @@ function covers(names: ReadonlySet<string>, path: string): boolean {
 
 /**
  * Patch có đủ mọi file git liệt kê không: mỗi cặp một khối `diff --git`, đổi loại (file ↔ symlink ↔ gitlink) thành hai khối.
- * Dòng nội dung luôn có tiền tố (` `, `+`, `-`, `\`) nên không bắt đầu bằng `diff --git`.
+ * Dòng nội dung luôn có tiền tố (` `, `+`, `-`, `\`) nên không bắt đầu bằng `diff --git`; chỉ tính đầu dòng sau `\n`.
  */
 function patchCovers(text: string, listed: string): boolean {
   const pairs = parseRaw(listed);
-  const blocks = text.match(/^diff --git /gm)?.length ?? 0;
+  const blocks = text.match(/(?<![^\n])diff --git /g)?.length ?? 0;
   return blocks >= pairs.length + pairs.filter((p) => p.status === 'T').length;
+}
+
+/** Patch chỉ có dòng "Binary files … differ", không có nội dung. */
+const binaryOnly = (text: string): boolean => /^Binary files .* differ$/m.test(text) && !/^@@ /m.test(text);
+
+/** Có file đổi nào (một phía là đủ) nên hiện như văn bản không (`looksTextual`). */
+async function anyTextual(store: DiffStore, wanted: readonly TreeChange[], signal: AbortSignalLike | undefined): Promise<boolean> {
+  const paths = new Map(wanted.flatMap((c) => [c.before, c.after].flatMap((s) => (s === null ? [] : [[s.oid, c.path] as const]))));
+  for await (const { oid, body } of storedBlobs(store, [...paths.keys()], signal)) if (looksTextual(paths.get(oid) ?? '', body)) return true;
+  return false;
 }
 
 /**
  * `git diff -p` của các file `show` trừ `hide`; đường dẫn so nguyên văn. `big`: có file quá lớn nên chỉ có dòng "Binary files".
+ * Git coi là nhị phân mà nội dung nên hiện như văn bản → chạy lại với `--text`, byte NUL hiện thành `␀`.
  * Git liệt kê khác các file đổi đã kiểm, hay patch thiếu file → ném.
  */
 async function patchOf(
@@ -184,9 +196,12 @@ async function patchOf(
     const listed = await outOrTooBig(store.git, store.dir, ['diff', '--raw', '-z', '--no-abbrev', ...args], o);
     if (listed === null) return { text: null, big: false };
     if (!sameChanges(listed, wanted)) throw new RepoObjectError(dir, `git liệt kê khác với nội dung hai commit ${range.from.slice(0, 12)}, ${range.to.slice(0, 12)}`);
-    const text = await outOrTooBig(store.git, store.dir, [...config, 'diff', '-p', ...args], o);
+    const patch = async (mode: string[]) => outOrTooBig(store.git, store.dir, [...config, 'diff', '-p', ...mode, ...args], o);
+    const big = wanted.some((c) => [c.before, c.after].some((s) => s !== null && (store.sizes.get(s.oid) ?? 0) > DIFF_FILE_BYTES));
+    let text = await patch([]);
+    if (!big && text !== null && binaryOnly(text) && (await anyTextual(store, wanted, o.signal))) text = (await patch(['--text']))?.replaceAll('\0', '\u2400') ?? null;
     if (text !== null && !patchCovers(text, listed)) throw new WorkspaceError('git_failed', `git không trả đủ patch của file đã đổi: ${wanted.slice(0, 5).map((c) => c.path).join(', ')}`);
-    return { text, big: wanted.some((c) => [c.before, c.after].some((s) => s !== null && (store.sizes.get(s.oid) ?? 0) > DIFF_FILE_BYTES)) };
+    return { text, big };
   });
 }
 
@@ -222,8 +237,7 @@ export async function filePatch(
   assertSha(range.from, range.to);
   const { text, big } = await patchOf(git, dir, range, { show: file.oldPath ? [file.oldPath, file.path] : [file.path], hide: [] }, [], o);
   if (text === null) return { patch: '', truncated: true, binary: false };
-  const binary = /^Binary files .* differ$/m.test(text) && !/^@@ /m.test(text);
-  if (binary) return { patch: '', truncated: big, binary: !big };
+  if (binaryOnly(text)) return { patch: '', truncated: big, binary: !big };
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= maxBytes) return { patch: text, truncated: false, binary: false };
   return { patch: buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD+$/, ''), truncated: true, binary: false };

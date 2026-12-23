@@ -124,7 +124,7 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
 
   it('F08 R9: nhị phân thật → `lines` theo nội dung hai phía, đổi tên không sửa → 0; quá lớn → null, patch báo bị cắt', async () => {
     const repo = path.join(tmp('diff nhị phân '), 'r');
-    const from = await initRepo(git, repo, { 'a.js': '\0\n1\n2', 'cũ.bin': `\0${'z\n'.repeat(20)}`, 'bỏ.bin': '\0\n' });
+    const from = await initRepo(git, repo, { 'a.js': '\0\n1\n2', 'cũ.bin': `\0${'z\n'.repeat(20)}`, 'bỏ.bin': '\0\n', 'to.txt': '\0\n' });
     raw(repo, ['mv', 'cũ.bin', 'mới.bin']);
     raw(repo, ['rm', '-q', 'bỏ.bin']);
     const to = commit(repo, { 'a.js': `\0\n${'x\n'.repeat(40)}`, 'to.txt': 'y'.repeat(DIFF_FILE_BYTES + 1) });
@@ -137,7 +137,24 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
     const odd = raw(repo, ['commit-tree', '-m', 'x', oid]).toString().trim();
     expect((await readDiff(fresh(), repo, to, odd)).find((e) => e.path === 'd')).toMatchObject({ added: null, lines: null });
     expect(await filePatch(fresh(), repo, { from, to }, { path: 'to.txt' }, 100)).toEqual({ patch: '', truncated: true, binary: false });
-    expect(await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 100)).toEqual({ patch: '', truncated: false, binary: true });
+  });
+
+  it('F08 R10: file văn bản mà git coi là nhị phân → patch hiện nội dung, ký tự NUL hiện thành ␀; nhị phân thật vẫn là nhị phân', async () => {
+    const repo = path.join(tmp('diff văn bản lạ '), 'r');
+    const from = await initRepo(git, repo, { 'z.ts': '1\n' });
+    const bytes = (...parts: (string | number[])[]): Buffer => Buffer.concat(parts.map((x) => (typeof x === 'string' ? Buffer.from(x) : Buffer.from(x))));
+    const files: Record<string, Buffer> = {
+      'a.js': bytes('//', [0], '\nx\n'), 'ghi chú': bytes('ý', [0], '\r\nmột\n'), 'chạy': bytes('#!/bin/sh\n', [0xff, 0], '\nlệnh\n'),
+      'ảnh.png': bytes([0x89], 'PNG\r\n', [0x1a, 10, 0, 0xff], '\nlệnh\n'), 'dữ liệu': bytes([0, 0xff, 0xfe], '\nlệnh\n'), '.ẩn': bytes([0, 1, 0xff], 'lệnh\n'),
+    };
+    for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(repo, name), body);
+    const to = commit(repo);
+    const show = async (file: string, max = 10_000) => filePatch(fresh(), repo, { from, to }, { path: file }, max);
+    expect(await show('a.js')).toEqual({ patch: expect.stringMatching(/\n@@ -0,0 \+1,2 @@\n\+\/\/␀\n\+x\n$/), truncated: false, binary: false });
+    expect(await show('ghi chú')).toMatchObject({ patch: expect.stringContaining('+ý␀\r\n+một\n'), binary: false });
+    for (const file of ['chạy', '.ẩn']) expect(await show(file)).toMatchObject({ patch: expect.stringContaining('lệnh\n'), binary: false });
+    for (const file of ['ảnh.png', 'dữ liệu']) expect(await show(file)).toEqual({ patch: '', truncated: false, binary: true });
+    expect(await show('a.js', 20)).toMatchObject({ truncated: true, binary: false });
   });
 
   it('F08 R9: `lines` đếm mọi kiểu xuống dòng (`\\n`, `\\r\\n`, `\\r`)', async () => {
@@ -242,9 +259,9 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
     // Git trả patch thiếu một file trong khi danh sách đủ.
     const half: GitClient = { ...git, run: async (cwd, args, o) => {
       const res = await git.run(cwd, args, o);
-      return args.includes('-p') ? { ...res, stdout: res.stdout.slice(0, res.stdout.indexOf('diff --git', 1)) } : res;
+      return args.includes('-p') ? { ...res, stdout: res.stdout.slice(0, res.stdout.indexOf('\ndiff --git') + 1) } : res;
     } };
-    write(repo, { m: '2\n', s: '2\n' });
+    write(repo, { m: '2\rdiff --git x\n', s: '2\n' });
     raw(repo, ['add', '-A']);
     raw(repo, ['update-index', '--cacheinfo', `120000,${two},z`]);
     raw(repo, ['commit', '-q', '-m', 'c']);
