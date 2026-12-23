@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createDefaultGit } from '@aidev/adapter-git';
 import type { WorkspacePin } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { defaultEngineGit, sessionWorktreePort } from '../src/index.ts';
@@ -37,6 +38,29 @@ async function setup() {
   };
   const [a, b] = [await mk('SA', 1), await mk('SB', 2)];
   return { dir, port, a, b };
+}
+
+/** Hai worktree, mỗi cái có submodule `libs/chung` đã khởi tạo (gitdir ở `<gitdir worktree>/modules/libs/chung`). */
+async function setupSubmodule() {
+  const home = tempHome('aidev repo ');
+  const [dir, lib] = [path.join(home, 'dự án'), path.join(home, 'lib')];
+  for (const d of [lib, dir]) {
+    fs.mkdirSync(d);
+    git(d, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(d, 'a.txt'), '1\n');
+    git(d, 'add', '-A');
+    git(d, 'commit', '-q', '-m', 'một');
+  }
+  git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', lib, 'libs/chung');
+  git(dir, 'commit', '-q', '-m', 'thêm submodule');
+  const g = createDefaultGit({ emptyHooksDir: path.join(home, 'hooks'), extraConfig: { 'protocol.file.allow': 'always' } });
+  const port = sessionWorktreePort({ git: g.git, workspace: g.workspace, aidevHome: home });
+  const mk = async (name: string) => {
+    const wt = path.join(home, name);
+    const { gitDir } = await g.workspace.addWorktree({ repo: dir, path: wt, branch: `aidev/dev/${name}`, startSha: git(dir, 'rev-parse', 'HEAD'), submodules: true });
+    return { path: wt, gitDir, sub: path.join(wt, 'libs', 'chung'), config: () => fs.readFileSync(path.join(gitDir, 'modules', 'libs', 'chung', 'config'), 'utf8') };
+  };
+  return { port, a: await mk('1-a'), b: await mk('2-b') };
 }
 
 describe('T-10-18: ảnh chụp cấu hình git dùng chung theo repo khi lượt agent của nhiều session chồng nhau (AC-10-18)', () => {
@@ -95,5 +119,40 @@ describe('T-10-18: ảnh chụp cấu hình git dùng chung theo repo khi lượ
     expect((await port.enforceConfig({ ...a, snapshot: snapA3 })).changes).toHaveLength(1);
     const snapB2 = await port.captureConfig(b);
     expect(await port.enforceConfig({ ...b, snapshot: snapB2 })).toEqual({ changes: [] });
+  }, 60_000);
+
+  it('submodule đã khởi tạo, agent không đổi gì → không báo, config submodule còn nguyên; một lượt hay hai lượt chồng nhau', async () => {
+    const { port, a, b } = await setupSubmodule();
+    const before = [a.config(), b.config()];
+    expect(before[0]).toContain('worktree = ');
+    for (let turn = 0; turn < 2; turn++) expect(await port.enforceConfig({ ...a, snapshot: await port.captureConfig(a) })).toEqual({ changes: [] });
+    const snapA = await port.captureConfig(a);
+    const snapB = await port.captureConfig(b);
+    expect(await port.enforceConfig({ ...b, snapshot: snapB })).toEqual({ changes: [] });
+    expect(await port.enforceConfig({ ...a, snapshot: snapA })).toEqual({ changes: [] });
+    expect([a.config(), b.config()]).toEqual(before);
+    expect(git(a.sub, 'remote')).toBe('origin');
+  }, 60_000);
+
+  it('agent đổi config submodule của mình → chỉ lượt đó dừng, đặt lại như cũ; submodule mới dưới modules/ vẫn bị báo', async () => {
+    const { port, a, b } = await setupSubmodule();
+    const { sub } = a;
+    const url = get(sub, 'remote.origin.url');
+    for (const other of [false, true]) {
+      const snapB = other ? await port.captureConfig(b) : null;
+      const snapA = await port.captureConfig(a);
+      git(sub, 'config', 'filter.x.clean', 'x');
+      expect((await port.enforceConfig({ ...a, snapshot: snapA })).changes).toEqual([expect.objectContaining({ kind: 'added', key: 'filter.x.clean', restored: true })]);
+      expect([get(sub, 'filter.x.clean'), get(sub, 'remote.origin.url')]).toEqual([null, url]);
+      if (snapB) expect(await port.enforceConfig({ ...b, snapshot: snapB })).toEqual({ changes: [] });
+    }
+    const snap = await port.captureConfig(a);
+    const added = path.join(a.gitDir, 'modules', 'moi');
+    // Không dùng `fs.cpSync`: Node 22 trên Windows sập khi đường dẫn có dấu.
+    git(a.sub, 'clone', '-q', '--bare', '.', added);
+    git(added, 'config', 'core.worktree', a.sub);
+    const { changes } = await port.enforceConfig({ ...a, snapshot: snap });
+    expect(changes.map((c) => c.key).sort()).toEqual(expect.arrayContaining(['core.worktree', 'remote.origin.url']));
+    expect(changes.every((c) => c.file.startsWith(added))).toBe(true);
   }, 60_000);
 });
