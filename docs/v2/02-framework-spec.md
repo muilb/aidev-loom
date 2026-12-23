@@ -307,6 +307,7 @@ type AgentEvent =
   | { type: 'tool_blocked'; id: string; name: string; rule: string; reason: string }
   | { type: 'usage'; scope: 'call' | 'session_total'; input: number; output: number; cacheRead: number; cacheWrite: number; costUsd?: number }
   | { type: 'compacted'; trigger: 'auto' | 'manual'; preTokens: number; postTokens?: number; durationMs?: number }
+  | { type: 'plugins_loaded'; plugins: { name: string; path?: string }[]; skills: string[]; truncated?: true } // F06 R2b, chỉ ghi transcript
   | { type: 'done'; sdkSessionId: string; finalText: string; structured?: unknown }
   | { type: 'error'; code: AgentErrorCode; message: string; retryable: boolean; retryAfterMs?: number };
 ```

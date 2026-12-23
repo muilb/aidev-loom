@@ -2,7 +2,7 @@
 // `.aidev/roles.yaml` ở commit cấu hình (`service-config`, chỉ commit — thay đổi chưa commit không có hiệu lực, chỉ gắn cờ),
 // vai trò dùng trong workflow (`service-workflow-catalog`). service-agents không import các package đó (ADR-013 §3).
 import { agentSteps, ApiFailure } from '@aidev/contracts';
-import type { KernelRuntime, KernelServices, ProjectGate } from '@aidev/kernel';
+import { type KernelRuntime, type KernelServices, type ProjectGate, type ReadScopeInfo, teamReadScope } from '@aidev/kernel';
 import { loadProjectLayer, type ProjectAgentConfig, type RolesPorts } from '@aidev/service-agents';
 import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, parseRoles, readTeamConstraints } from '@aidev/service-config';
 import { createProjectReadScope, createProjectStore } from '@aidev/service-project';
@@ -68,23 +68,26 @@ export function projectAgentConfig(services: Pick<KernelServices, 'db'>, deps: P
   const store = createProjectStore(services.db);
   const roles = rolesPorts(services, deps);
   const git = deps.config;
-  const restrict = async (id: string, at: string | undefined) => {
+  const teamAt = async (id: string, at: string | undefined) => {
     const row = store.getActive(id);
     if (!row || !git) return undefined;
     const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
     const ref = { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase, ...(at === undefined ? {} : { configAt: at }) };
-    return (await readTeamConstraints(git, ref, deps.appVersion)).constraints.restrict;
+    return readTeamConstraints(git, ref, deps.appVersion);
   };
   const readScope = effectiveReadScope(services, git);
   return {
-    async readScope(id, at) {
-      const now = (await readScope(id)).readScope;
-      return now === 'unrestricted' && at !== undefined && (await restrict(id, at))?.minReadScope === 'worktree' ? 'worktree' : now;
+    async readScope(id, at): Promise<Pick<ReadScopeInfo, 'readScope' | 'allowUnscoped'>> {
+      const now = await readScope(id);
+      if (at === undefined || (now.readScope === 'worktree' && !now.allowUnscoped)) return now;
+      // Ràng buộc ở commit cấu hình của session chỉ siết thêm; không đọc được → chặt nhất.
+      const team = await teamAt(id, at);
+      return teamReadScope(now, team && team.problems.length === 0 ? team.constraints.restrict : { minReadScope: 'worktree', allowUnscopedProviders: false });
     },
     roleOverrides: (id) => store.getActive(id)?.meta.settings.agents.roles ?? {},
     projectRoles: (id, at) => roles.projectRoles(id, at),
     // Lỗi đọc git ném tiếp (không coi là "không ràng buộc").
-    restrictProviders: async (id, at) => (await restrict(id, at))?.providers ?? null,
+    restrictProviders: async (id, at) => (await teamAt(id, at))?.constraints.restrict.providers ?? null,
   };
 }
 
@@ -110,7 +113,7 @@ export function withWorkflowRoleCheck<R extends KernelRuntime>(rt: R, services: 
   const roleError = async ({ projectId, entry, pin }: Parameters<ProjectGate['check']>[0]): Promise<ApiFailure | null> => {
     const s = settings();
     try {
-      assertWorkflowRoles(entry.workflow, { settings: s, registry: rt.providers, project: await loadProjectLayer(project, s, projectId, pin?.baseSha ?? entry.configAt) });
+      assertWorkflowRoles(entry.workflow, { settings: s, registry: rt.providers, project: await loadProjectLayer(project, { settings: s, registry: rt.providers }, projectId, pin?.baseSha ?? entry.configAt) });
       return null;
     } catch (err) {
       if (err instanceof ApiFailure) return err;

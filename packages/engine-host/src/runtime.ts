@@ -108,14 +108,14 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
   return {
     async resolve(role, ctx) {
       const s = settings.get();
-      const layer = project && ctx.projectId !== null ? await loadProjectLayer(project, s, ctx.projectId, ctx.configAt) : undefined;
+      const layer = project && ctx.projectId !== null ? await loadProjectLayer(project, { settings: s, registry }, ctx.projectId, ctx.configAt) : undefined;
       const chain = stepChain(ctx.spec);
       const r = await resolveRole(role, { registry, settings: s, ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
       if (!r) return { ok: false, skipped: [] };
       const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
       if (!r.agent) return { ok: false, skipped };
-      const { provider, model, effort } = r.agent;
-      return { ok: true, ref: { provider, model, ...(effort ? { effort } : {}) }, skipped, rest: [...r.resolution.remaining] };
+      const { provider, model, effort, unscoped } = r.agent;
+      return { ok: true, ref: { provider, model, ...(effort ? { effort } : {}) }, skipped, rest: [...r.resolution.remaining], ...(unscoped ? { unscoped } : {}) };
     },
   };
 }
