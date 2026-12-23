@@ -156,3 +156,48 @@ describe('T-05-10 luật riêng của file project (plan F05 §11.4 S5, S6)', ()
     }
   });
 });
+
+describe('T-12-21: các bước cùng vai trò phải khai cùng agent (Owner chốt 2026-12-23)', () => {
+  const OPUS = 'claude/opus';
+  const ref = { provider: 'claude', model: 'opus' };
+  const step = (id: string, role: string, spec?: unknown): Obj => agent(id, { with: { role, profile: 'read-only', prompt: 'x', ...(spec === undefined ? {} : { agent: spec }) } });
+  const errorsOf = (...steps: Obj[]) => load(wf(steps), 'built-in')?.errors ?? null;
+  const at = (...i: number[]) => Object.fromEntries(i.map((n) => [`steps.${n}.with.agent`, 'role_agent_conflict']));
+
+  it.each<[string, unknown, unknown]>([
+    ['hai agent khác nhau', OPUS, 'codex/default'],
+    ['bước sau không khai', OPUS, undefined],
+    ['bước đầu không khai', undefined, OPUS],
+    ['chuỗi khác thứ tự', [OPUS, 'claude/sonnet'], ['claude/sonnet', OPUS]],
+    ['chuỗi dài hơn', OPUS, [OPUS, 'claude/sonnet']],
+    ['khác effort', ref, { ...ref, effort: 'high' }],
+  ])('%s → lỗi ở bước sau, nêu vai trò và hai bước', (_name, a, b) => {
+    const r = load(wf([step('r1', 'reviewer', a), step('r2', 'reviewer', b)]), 'built-in');
+    expect(r).toEqual({ message: 'steps.1.with.agent: vai trò reviewer: bước r2 phải khai agent giống bước r1', reason: 'invalid', errors: at(1) });
+  });
+
+  it.each<[string, unknown, unknown]>([
+    ['cùng không khai', undefined, undefined],
+    ['cùng một agent', OPUS, OPUS],
+    ['cùng chuỗi, cùng thứ tự', [OPUS, 'codex/default'], [OPUS, 'codex/default']],
+    ['chuỗi một mục và viết thẳng', OPUS, [OPUS]],
+    ['dạng object và dạng chữ', { model: 'opus', provider: 'claude' }, [OPUS]],
+  ])('%s → hợp lệ', (_name, a, b) => {
+    expect(errorsOf(step('r1', 'reviewer', a), step('r2', 'reviewer', b))).toBeNull();
+  });
+
+  it('vai trò khác nhau thì khai khác nhau được; bước loại khác đứng giữa; mọi bước so với bước đầu cùng vai trò', () => {
+    expect(errorsOf(step('p', 'planner', 'codex/default'), step('r', 'reviewer', OPUS))).toBeNull();
+    expect(errorsOf(step('a', 'reviewer', OPUS), check, step('p', 'planner'), step('b', 'reviewer', 'claude/sonnet'), step('c', 'reviewer', OPUS), step('d', 'reviewer'))).toEqual(at(3, 5));
+  });
+
+  it('gộp với lỗi khác của file; file project cũng bị bỏ và nêu lý do trong danh sách', async () => {
+    const bad = [step('r1', 'reviewer', OPUS), step('r2', 'reviewer')];
+    expect(load(wf(bad, { policy: 'chat-che' }), 'project')?.errors).toEqual({ policy: 'policy_unsupported', ...at(1) });
+    const cat = layered([], [project('hai.yaml', wf(bad))]);
+    expect(await cat.view(PID)).toEqual({ entries: [], skipped: [{ file: `${DIR}hai.yaml`, reason: 'invalid', message: 'steps.1.with.agent: vai trò reviewer: bước r2 phải khai agent giống bước r1' }] });
+    await expect(cat.find('flow', { projectId: PID, source: 'project' })).rejects.toMatchObject({
+      error: { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: at(1), message: expect.stringContaining('bước r2 phải khai agent giống bước r1') },
+    });
+  });
+});
