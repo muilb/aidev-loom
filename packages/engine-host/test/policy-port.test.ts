@@ -3,13 +3,14 @@
 // worktree (không tin file `.git` trong cây); bước `policy` thật chạy trên cổng này (AC-08-02, AC-08-06).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { MEMORY_DB, openStore } from '@aidev/adapter-store';
 import { DEFAULT_POLICY, type HumanGateway, type WorkspaceInfo, type WorkspacePin } from '@aidev/contracts';
 import type { StepContext } from '@aidev/kernel';
 import { policyStep } from '@aidev/steps';
-import { describe, expect, it } from 'vitest';
-import { defaultEngineGit, sessionWorktreePort } from '../src/index.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { defaultEngineGit, sessionWorktreePort, startEngine } from '../src/index.ts';
 import { policyPort } from '../src/policy.ts';
 import { tempHome } from './helpers.ts';
 
@@ -124,4 +125,21 @@ describe('engine-host policyPort (T-08-08, git thật)', () => {
     expect(await policyStep.run(ctx(s.port(), s.wt, s.base, on, []))).toMatchObject({ status: 'passed', output: { checkedSha: on } });
     expect(await policyStep.run(ctx(s.port(), s.wt, s.base, aside, []))).toMatchObject({ status: 'failed', reason: 'unchecked_commit' });
   });
+});
+
+it('F08 R8: engine khởi động dọn repo tạm cũ mà lần đọc diff dở để lại, giữ repo tạm mới', async () => {
+  const dir = tempHome('thư mục tạm ');
+  const [old, fresh] = ['aidev-diff-Old123', 'aidev-diff-New123'].map((n) => path.join(dir, n)) as [string, string];
+  for (const d of [old, fresh]) fs.mkdirSync(path.join(d, 'repo'), { recursive: true });
+  const long = new Date(Date.now() - 7 * 60 * 60 * 1000);
+  fs.utimesSync(old, long, long);
+  const tmpdir = vi.spyOn(os, 'tmpdir').mockReturnValue(dir);
+  const engine = startEngine({ aidevHome: tempHome(), keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: 'ab'.repeat(32) }] }, dbFile: ':memory:', workflowsDir: null });
+  tmpdir.mockRestore();
+  try {
+    await vi.waitFor(() => expect(fs.existsSync(old)).toBe(false));
+    expect(fs.existsSync(fresh)).toBe(true);
+  } finally {
+    engine.close();
+  }
 });

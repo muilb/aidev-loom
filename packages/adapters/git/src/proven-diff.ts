@@ -102,6 +102,10 @@ export async function compareCommits(git: GitClient, dir: string, from: string, 
   return { from: a, to: b, compared };
 }
 
+/** Tên repo tạm: tiền tố và 6 ký tự `mkdtemp` thêm vào. */
+const STORE_PREFIX = 'aidev-diff-';
+const STORE_NAME = /^aidev-diff-[A-Za-z0-9]{6}$/;
+
 /** Xoá thư mục tạm; file pack để chỉ đọc, Windows không xoá được file chỉ đọc. */
 function removeStore(tmp: string): void {
   for (const f of fs.readdirSync(tmp, { recursive: true, withFileTypes: true })) if (f.isFile()) fs.chmodSync(path.join(f.parentPath, f.name), 0o600);
@@ -166,13 +170,41 @@ export async function withDiffStore<T>(git: GitClient, dir: string, range: Prove
   const { changes, trees } = range.compared;
   const blobs = changes.filter((c) => o.want?.(c.path) ?? true).flatMap((c) => [c.before, c.after]).flatMap((s) => (s === null || s.mode === GITLINK ? [] : [s.oid]));
   const oids = [...new Set([range.from, range.to, ...trees, ...blobs])];
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-diff-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), STORE_PREFIX));
   try {
     const stored = openStore(git, tmp, range.from.length);
     return await fn({ ...stored, sizes: await fillStore(git, dir, tmp, stored, oids, o.signal) });
   } finally {
     removeStore(tmp);
   }
+}
+
+/**
+ * Repo tạm cũ hơn mức này (theo mtime của thư mục) là của engine đã dừng giữa lúc đọc diff: một lần đọc chỉ kéo dài vài lệnh git,
+ * mỗi lệnh có timeout vài phút.
+ */
+export const STALE_STORE_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Xoá các repo tạm cũ (`STALE_STORE_MS`) do engine dừng giữa chừng để lại trong `dir` (mặc định thư mục tạm của hệ điều hành).
+ * Chỉ xoá thư mục thật (không theo symlink) đúng mẫu tên, và trên POSIX của chính người dùng này; repo tạm của engine khác đang
+ * chạy luôn mới nên không bị đụng. Lỗi (thư mục vừa bị xoá, không có quyền) thì bỏ qua. Trả số thư mục đã xoá.
+ */
+export async function sweepDiffStores(now = Date.now(), dir = os.tmpdir()): Promise<number> {
+  const names = await fs.promises.readdir(dir).catch(() => [] as string[]);
+  let removed = 0;
+  for (const name of names.filter((n) => STORE_NAME.test(n))) {
+    const at = path.join(dir, name);
+    try {
+      const st = await fs.promises.lstat(at);
+      if (!st.isDirectory() || (process.getuid !== undefined && st.uid !== process.getuid()) || now - st.mtimeMs < STALE_STORE_MS) continue;
+      removeStore(at);
+      removed++;
+    } catch {
+      // Engine khác vừa xoá, hay không có quyền: lần khởi động sau thử lại.
+    }
+  }
+  return removed;
 }
 
 /** Tổng nội dung đọc mỗi lần khi đếm dòng, và tối đa cho cả diff. */

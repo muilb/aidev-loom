@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type GitClient,
+  RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, sweepDiffStores, type GitClient,
 } from '../src/index.ts';
-import { DIFF_FILE_BYTES, sameChanges } from '../src/proven-diff.ts';
+import { DIFF_FILE_BYTES, STALE_STORE_MS, sameChanges } from '../src/proven-diff.ts';
 import { objectHash } from '../src/tree-hash.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 import { dropLoose, putLoose, raw, store } from './object-store.ts';
@@ -293,6 +293,24 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
     const hint: GitClient = { ...git, run: async (cwd, args, o) => ({ ...(await git.run(cwd, args, o)), ...(args.includes('--ancestry-path') ? { stdout: `${from}\n` } : {}) }) };
     await expect(commitsBetween(hint, repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
   });
+});
+
+it('sweepDiffStores: chỉ xoá repo tạm cũ đúng mẫu tên, kể cả file chỉ đọc; thư mục mới, tên khác, file, symlink thì giữ', async () => {
+  const dir = tmp('dọn repo tạm ');
+  const outside = tmp('ngoài ');
+  const pack = path.join(dir, 'aidev-diff-Ab12Cd', 'repo', 'objects', 'pack');
+  fs.mkdirSync(pack, { recursive: true });
+  fs.writeFileSync(path.join(pack, 'pack-1.pack'), 'x');
+  fs.chmodSync(path.join(pack, 'pack-1.pack'), 0o444);
+  for (const name of ['aidev-diff-Ab12Cde', 'aidev-clean-Ab12Cd']) fs.mkdirSync(path.join(dir, name));
+  fs.writeFileSync(path.join(dir, 'aidev-diff-file01'), 'x');
+  fs.symlinkSync(outside, path.join(dir, 'aidev-diff-link01'), 'junction');
+  const now = Date.now();
+  expect(await sweepDiffStores(now + STALE_STORE_MS - 60_000, dir)).toBe(0);
+  expect(await sweepDiffStores(now + STALE_STORE_MS + 60_000, dir)).toBe(1);
+  expect(fs.readdirSync(dir).sort()).toEqual(['aidev-clean-Ab12Cd', 'aidev-diff-Ab12Cde', 'aidev-diff-file01', 'aidev-diff-link01']);
+  expect(fs.existsSync(outside)).toBe(true);
+  expect(await sweepDiffStores(now, path.join(dir, 'không có'))).toBe(0);
 });
 
 it('sameChanges: thiếu, thừa, khác oid hay mode → false; cặp đổi tên tính là một xoá và một thêm', () => {

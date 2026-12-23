@@ -59,6 +59,7 @@ export type { GhClient, GhClientOptions } from './gh.ts';
 export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConfig, configCommitOf, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { RepoObjectError } from './proven-objects.ts';
+export { sweepDiffStores } from './proven-diff.ts';
 export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { uncommittedFiles } from './uncommitted.ts';
