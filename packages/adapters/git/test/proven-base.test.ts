@@ -38,12 +38,12 @@ describe('LFS và submodule ở commit base', { timeout: 60_000 }, () => {
   });
 
   it('INV-21: file, thư mục hay commit khác nội dung, thiếu → ném, không phải "không có"; trả lại thì đọc được', async () => {
-    const t = await repoOf({ '.gitattributes': 'a\n', 'con/.gitattributes': LFS, '.gitmodules': '[submodule "x"]\n', 'b.txt': '1\n' });
+    const t = await repoOf({ '.gitattributes': 'a\n', 'trong/.gitattributes': LFS, '.gitmodules': '[submodule "x"]\n', 'b.txt': '1\n' });
     const entry = (name: string, oid: string): Buffer => Buffer.concat([Buffer.from(`100644 ${name}\0`), Buffer.from(oid, 'hex')]);
     const plain = Buffer.from(entry('b.txt', t.oid('HEAD:b.txt')));
     const spoiled: [string, 'commit' | 'tree' | 'blob', Buffer, ((repo: string, sha: string) => Promise<unknown>)[]][] = [
-      ['HEAD:con/.gitattributes', 'blob', Buffer.from('b\n'), [(r, s) => lfsRequiredAt(fresh(), r, s)]],
-      ['HEAD:con', 'tree', plain, [(r, s) => lfsRequiredAt(fresh(), r, s)]],
+      ['HEAD:trong/.gitattributes', 'blob', Buffer.from('b\n'), [(r, s) => lfsRequiredAt(fresh(), r, s)]],
+      ['HEAD:trong', 'tree', plain, [(r, s) => lfsRequiredAt(fresh(), r, s)]],
       ['HEAD^{tree}', 'tree', plain, [(r, s) => lfsRequiredAt(fresh(), r, s), (r, s) => hasSubmodulesAt(fresh(), r, s)]],
       ['HEAD', 'commit', raw(t.repo, ['cat-file', 'commit', 'HEAD']).subarray(0, -1), [(r, s) => lfsRequiredAt(fresh(), r, s), (r, s) => hasSubmodulesAt(fresh(), r, s)]],
     ];
@@ -89,9 +89,55 @@ describe('tác giả của commit gần nhất đổi file', { timeout: 60_000 }
     putLoose(t.objects, t.sha, 'commit', real);
     expect(await lastCommitOf(fresh(), t.repo, t.oid('HEAD'), 'a.txt')).toEqual({ sha: t.sha, author: 'S6 Test <s6@example.invalid>' });
   });
+
+  it('INV-21: cây của một commit cũ khác nội dung → ném, không trả tác giả của commit khác; file bị xoá, merge → như git', async () => {
+    const t = await repoOf({ 'kho/a.txt': '0\n' });
+    const save = (text: string, name: string): string => {
+      write(t.repo, { 'kho/a.txt': text });
+      raw(t.repo, ['-c', `user.name=${name}`, 'commit', '-qam', name]);
+      return t.oid('HEAD');
+    };
+    const first = save('1\n', 'Một');
+    const second = save('2\n', 'Hai');
+    expect(await lastCommitOf(fresh(), t.repo, second, 'kho/a.txt')).toEqual({ sha: second, author: 'Hai <s6@example.invalid>' });
+    const old = t.oid(`${first}:kho`);
+    const real = raw(t.repo, ['cat-file', 'tree', old]);
+    // Engine đã nhớ cây thật từ trước, hay chưa nhớ: cả hai đều không nhận commit sai.
+    const warm = fresh();
+    await lastCommitOf(warm, t.repo, first, 'kho/a.txt');
+    putLoose(t.objects, old, 'tree', raw(t.repo, ['cat-file', 'tree', `${second}:kho`]));
+    for (const git of [warm, fresh()]) await expect(lastCommitOf(git, t.repo, second, 'kho/a.txt')).rejects.toBeInstanceOf(RepoObjectError);
+    putLoose(t.objects, old, 'tree', real);
+    raw(t.repo, ['checkout', '-q', '-b', 'nhánh', first]);
+    write(t.repo, { 'b.txt': '1\n' });
+    raw(t.repo, ['add', '-A']);
+    raw(t.repo, ['commit', '-q', '-m', 'b']);
+    raw(t.repo, ['merge', '-q', '-m', 'gộp', second]);
+    expect(await lastCommitOf(fresh(), t.repo, t.oid('HEAD'), 'kho/a.txt')).toMatchObject({ sha: second });
+    raw(t.repo, ['rm', '-q', 'kho/a.txt']);
+    raw(t.repo, ['commit', '-q', '-m', 'xoá']);
+    expect(await lastCommitOf(fresh(), t.repo, t.oid('HEAD'), 'kho/a.txt')).toMatchObject({ sha: t.oid('HEAD') });
+  });
 });
 
 describe('commitOf: file ref hỏng', { timeout: 60_000 }, () => {
+  it('ref vừa được tạo giữa hai lần hỏi → đọc lại, ra commit; lần nào cũng không đọc được → ném', async () => {
+    const t = await repoOf({ 'a.txt': '1\n' });
+    const ref = 'refs/remotes/origin/mới';
+    let asked = 0;
+    const late: typeof t.git = { ...t.git, run: async (cwd, args, o) => {
+      const res = await t.git.run(cwd, args, o);
+      if (args[0] === 'show-ref' && asked++ === 0) raw(t.repo, ['update-ref', ref, t.sha]);
+      return res;
+    } };
+    expect(await commitOf(late, t.repo, ref)).toBe(t.sha);
+    const never: typeof t.git = { ...t.git, run: async (cwd, args, o) => {
+      const res = await t.git.run(cwd, args, o);
+      return args.includes('--hash') ? { ...res, exitCode: 1, stdout: '' } : res;
+    } };
+    await expect(commitOf(never, t.repo, ref)).rejects.toBeInstanceOf(RepoObjectError);
+  });
+
   it('INV-21: ref rỗng, toàn byte 0, rác, cụt → ném; ref không có, thư mục, symref tới ref không có → null', async () => {
     const t = await repoOf({ 'a.txt': '1\n' });
     raw(t.repo, ['update-ref', 'refs/remotes/origin/main', t.sha]);

@@ -56,7 +56,7 @@ async function brokenRef(git: GitClient, repo: string, ref: string, hops = 5): P
  * Symref dưới `refs/remotes/<r>/` (vd `origin/HEAD`) phải trỏ vào cùng `refs/remotes/<r>/`, không sang branch local.
  * Ref có mà file ref hỏng, hay commit của nó thiếu hoặc hỏng → `RepoObjectError`, không trả null như khi không có ref.
  */
-export async function commitOf(git: GitClient, repo: string, ref: string): Promise<string | null> {
+export async function commitOf(git: GitClient, repo: string, ref: string, retried = false): Promise<string | null> {
   if (ref.startsWith('-')) return null;
   const broken = (): RepoObjectError => new RepoObjectError(repo, `không đọc được commit của ${ref}`);
   let spec = ref;
@@ -72,6 +72,8 @@ export async function commitOf(git: GitClient, repo: string, ref: string): Promi
       // `-q`: mã 1 = không có ref; lỗi khác = ref trỏ tới object không có trong kho.
       const quiet = await git.run(repo, ['show-ref', '--verify', '-q', ref], { okCodes: [0, 1, 128] });
       if (quiet.exitCode === 1 && !(await brokenRef(git, repo, ref))) return null;
+      // Lần sau lại có: ref vừa được tạo (dev đang fetch) thì đọc lại một lần.
+      if (quiet.exitCode === 0 && !retried) return commitOf(git, repo, ref, true);
       throw broken();
     }
     spec = hash;
