@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ApiErrorSchema, ENGINE_COMMANDS, ENGINE_QUERIES, EVENT_PAYLOAD_MAX_BYTES, SESSION_CREATE_BLOCK_REASONS, TrustDiffSchema, UntrustedCommandDiffSchema,
-  WORKFLOW_CHANGED, WORKFLOW_LIMITS, WORKFLOW_PROMPT_PROBLEMS, WORKFLOW_TRUST_LIMITS, WorkflowPreviewSchema, WorkflowTrustInfoSchema,
-  WorkflowTrustPathSchema, WorkflowTrustRequiredSchema, apiError, apiKind, domainEventPayloadSchema, utf8Bytes, workflowFilesHashInput,
-  workflowTrustFiles, type DomainEventPayloads, type WorkflowTrustInfo,
+  CommandTrustPathSchema, WORKFLOW_CHANGED, WORKFLOW_COMMAND_PROBLEMS, WORKFLOW_LIMITS, WORKFLOW_PROMPT_PROBLEMS, WORKFLOW_TRUST_LIMITS, WorkflowPreviewSchema, WorkflowTrustInfoSchema,
+  WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustRequiredSchema, apiError, apiKind, domainEventPayloadSchema, utf8Bytes, workflowFilesHashInput,
+  slashCommandOf, workflowSlashCalls, workflowTrustFiles, type DomainEventPayloads, type WorkflowTrustInfo,
 } from '../src/index.ts';
 
 const PID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D4';
@@ -190,7 +190,7 @@ describe('T-05-09 workflow.trust', () => {
     expect(ok(input, { ...trust, base: { kind: 'local', branch: 'wip' }, forkFrom: SID })).toBe(false);
   });
 
-  it('INV-21 (một phần: contract): đúng một file workflow, không trùng, mỗi file có sha256, tối đa 31 file', () => {
+  it('INV-21 (một phần: contract): đúng một file workflow, không trùng, mỗi file có sha256, tối đa 30 prompt', () => {
     const [wf, code] = files;
     const prompt = (i: number) => ({ kind: 'prompt', path: `.aidev/workflows/p${i}.md`, sha256: H });
     const n = (k: number) => [wf, ...Array.from({ length: k }, (_, i) => prompt(i))];
@@ -264,5 +264,124 @@ describe('T-05-09 trust_required và trust_granted', () => {
     if (!first) throw new Error('thiếu file');
     for (const change of [{ sha256: H2 }, { kind: 'prompt' as const }, { path: '.aidev/workflows/khac.yaml' }]) expect(workflowFilesHashInput([{ ...first, ...change }, ...rest])).not.toBe(base);
     expect(workflowFilesHashInput(rest)).not.toBe(base);
+  });
+});
+
+describe('T-05-14 lệnh của repo mà prompt gọi trực tiếp', () => {
+  const CMD = '.claude/commands/';
+  const text = 'Kiểm bảo mật $ARGUMENTS';
+  const command = (token: string, file = `${token.replaceAll(':', '/')}.md`, trust = 'trusted') => ({
+    command: token, status: 'complete', path: `${CMD}${file}`, sha256: H, text, bytes: utf8Bytes(text), sanitized: false, trust, lastCommit,
+  });
+  /** `code.md` bắt đầu bằng `/review:ts`; bước đầu gọi `/scan`. */
+  const calling = (commands: unknown[] | undefined, state = 'trusted', prompt = '/scan {{params.module}}') => ({
+    ...info, state, workflow: { ...workflow, steps: [agent('scan', { prompt }), ...workflow.steps.slice(1)] },
+    prompts: [complete('code.md', '\n/review:ts src'), complete('docs.md')], ...(commands ? { commands } : {}),
+  });
+  const both = [command('scan'), command('review:ts')];
+  const valid = (v: unknown) => ok(WorkflowTrustInfoSchema, v);
+
+  it('slashCommandOf: xét chữ gốc; đường dẫn không phải lệnh; tên có template là dynamic', () => {
+    const cases: [string, [string, boolean] | null][] = [
+      ['/scan', ['scan', false]], ['  \n/scan x', ['scan', false]], ['\ufeff/scan', ['scan', false]], ['/a:b x', ['a:b', false]], ['/repo:scan\tx', ['repo:scan', false]], ['/scan\nx', ['scan', false]],
+      ['/scan {{params.x}}', ['scan', false]], ['/{{params.x}}', ['{{params.x}}', true]], ['/{{ params.x }} a', ['{{', true]], ['/scan-{{params.x}}', ['scan-{{params.x}}', true]], ['/{{params.x}}/b', ['{{params.x}}', true]],
+      ['/etc/hosts là gì', null], ['/scan/', null], ['/', null], ['/ scan', null], ['//scan', null], ['chạy /scan', null], ['{{params.x}}', null], ['{{params.x}}/scan', null], ['', null], ['/a/{{params.x}}', null],
+    ];
+    for (const [prompt, want] of cases) expect(slashCommandOf(prompt), JSON.stringify(prompt)).toEqual(want && { token: want[0], dynamic: want[1] });
+  });
+
+  it('workflowSlashCalls: cả prompt lẫn nội dung prompt_file, mỗi cách viết một mục; prompt chưa đọc được thì bỏ qua', () => {
+    const w = parse(calling(both)).workflow;
+    expect(workflowSlashCalls(w, (f) => (f === 'prompts/code.md' ? ' /review:ts' : 'x')).map((c) => c.token)).toEqual(['scan', 'review:ts']);
+    expect(workflowSlashCalls(w, () => '/scan y').map((c) => c.token)).toEqual(['scan']);
+    expect(workflowSlashCalls(w, () => undefined).map((c) => c.token)).toEqual(['scan']);
+  });
+
+  it('INV-21, AC-05-20 (một phần: contract): mọi lệnh prompt gọi đều phải có mặt, đúng một mục, không thừa; thiếu cả trường cũng bị từ chối', () => {
+    expect(valid(calling(both))).toBe(true);
+    const [scan, review] = both;
+    for (const bad of [undefined, [], [scan], [scan, scan], [scan, command('khac')], [...both, command('khac')], [...both, review]]) expect(valid(calling(bad)), JSON.stringify(bad?.map((c) => c?.command))).toBe(false);
+    // Không gọi lệnh nào: vắng (như trước T-05-14) hoặc rỗng.
+    expect(valid(info)).toBe(true);
+    expect(valid({ ...info, commands: [] })).toBe(true);
+    expect(valid({ ...info, commands: [command('scan')] })).toBe(false);
+    // Prompt không hiện đủ thì chưa biết nó gọi gì.
+    expect(valid({ ...calling([scan], 'untrusted'), prompts: [{ ...unreadable, promptFile: 'prompts/code.md' }, complete('docs.md')] })).toBe(true);
+  });
+
+  it('INV-21 (một phần: contract): lệnh chưa tin cậy, không đọc được hay tên có template thì workflow chưa tin cậy và không dựng được danh sách', () => {
+    for (const trust of ['new', 'changed']) {
+      const list = [command('scan', 'scan.md', trust), both[1]];
+      expect([valid(calling(list)), valid(calling(list, 'untrusted'))]).toEqual([false, true]);
+    }
+    const bad = [
+      { command: 'scan', status: 'truncated', text: 'đầu', bytes: WORKFLOW_TRUST_LIMITS.promptBytes + 1 },
+      ...WORKFLOW_COMMAND_PROBLEMS.filter((p) => p !== 'dynamic_name').map((problem) => ({ command: 'scan', status: 'unreadable', problem })),
+    ];
+    for (const c of bad) {
+      const i = calling([c, both[1]], 'untrusted');
+      expect(workflowTrustFiles(parse(i)), JSON.stringify(c)).toBeNull();
+      expect(valid({ ...i, state: 'trusted' })).toBe(false);
+      expect(valid(calling([{ ...c, sha256: H }, both[1]], 'untrusted'))).toBe(false);
+    }
+    const dynamic = { command: '{{params.x}}', status: 'unreadable', problem: 'dynamic_name' };
+    const at = (c: object, state = 'untrusted') => calling([c, both[1]], state, '/{{params.x}} a');
+    expect(workflowTrustFiles(parse(at(dynamic)))).toBeNull();
+    expect(valid(at({ ...dynamic, problem: 'missing' }))).toBe(false);
+    expect(valid(at({ ...command('scan'), command: '{{params.x}}' }, 'trusted'))).toBe(false);
+    expect(valid(calling([{ ...dynamic, command: 'scan' }, both[1]], 'untrusted'))).toBe(false);
+  });
+
+  it('chữ hiện ra là bản đã làm sạch, đủ byte; trần 256 KB tính chung prompt và file lệnh', () => {
+    const one = (c: object) => valid(calling([{ ...both[0], ...c }, both[1]]));
+    expect(one({ sanitized: true })).toBe(true);
+    for (const c of [{ sanitized: undefined }, { bytes: 1 }, { text: 'x' }, { path: '.claude/commands/scan' }, { path: '.aidev/workflows/scan.md' }]) expect(one(c), JSON.stringify(c)).toBe(false);
+    const max = 'x'.repeat(WORKFLOW_TRUST_LIMITS.promptBytes);
+    const names = ['a', 'b', 'c'];
+    const big = (extra: string) => ({
+      ...info, workflow: { ...workflow, steps: [agent('scan', { prompt: '/scan' }), ...names.map((x) => agent(x, { prompt_file: `prompts/${x}` }))] },
+      prompts: names.map((x) => complete(x, max)), commands: [{ ...command('scan'), text: max.slice(extra.length) + extra, bytes: max.length }],
+    });
+    expect(valid(big(''))).toBe(true);
+    expect(valid({ ...big(''), prompts: [...names.map((x) => complete(x, max)), complete('d', 'x')], workflow: { ...big('').workflow, steps: [...big('').workflow.steps, agent('d', { prompt_file: 'prompts/d' })] } })).toBe(false);
+  });
+
+  it('INV-21 (một phần: contract): file lệnh vào danh sách gửi lại, một lần mỗi file; đường dẫn phải đúng loại', () => {
+    const list = workflowTrustFiles(parse(calling([command('scan'), command('review:ts')])));
+    expect(list?.slice(-2)).toEqual([{ kind: 'command', path: `${CMD}scan.md`, sha256: H }, { kind: 'command', path: `${CMD}review/ts.md`, sha256: H }]);
+    const { input } = ENGINE_COMMANDS['workflow.trust'];
+    expect(ok(input, { projectId: PID, id: 'fix', configSha: SHA, files: list })).toBe(true);
+    const twice = calling([command('scan'), command('repo:scan', 'scan.md')]);
+    twice.prompts = [complete('code.md', '/repo:scan'), complete('docs.md')];
+    expect(workflowTrustFiles(parse(twice))?.filter((f) => f.kind === 'command')).toHaveLength(1);
+    const [wf] = workflowTrustFiles(parse(info)) ?? [];
+    const cmds = (n: number) => [wf, ...Array.from({ length: n }, (_, i) => ({ kind: 'command', path: `${CMD}c${i}.md`, sha256: H }))];
+    expect([30, 31].map((n) => ok(input, { projectId: PID, id: 'fix', configSha: SHA, files: cmds(n) }))).toEqual([true, false]);
+    // Mỗi bước tối đa một prompt_file và một file lệnh.
+    const prompts = Array.from({ length: 30 }, (_, i) => ({ kind: 'prompt', path: `.aidev/workflows/p${i}.md`, sha256: H }));
+    expect(ok(input, { projectId: PID, id: 'fix', configSha: SHA, files: [...cmds(30), ...prompts] })).toBe(true);
+    const file = (kind: string, path: string) => ok(WorkflowTrustFileSchema, { kind, path, sha256: H });
+    expect([file('command', `${CMD}a.md`), file('command', '.aidev/workflows/a.md'), file('prompt', `${CMD}a.md`), file('workflow', `${CMD}a.md`), file('skill', `${CMD}a.md`)]).toEqual([true, false, false, false, false]);
+  });
+
+  it('đường dẫn file lệnh: chỉ `.md` dưới `.claude/commands/`; phần khác của `.claude/` không qua; luật cho workflow không nới', () => {
+    for (const good of ['a.md', 'a/b.md', 'kiểm tra.md', 'x/SKILL.md', '..a.md']) expect(ok(CommandTrustPathSchema, CMD + good), good).toBe(true);
+    for (const bad of ['', '.md', 'a', 'a.MD', 'a.md/', 'a.md/b', 'a/.md', '../a.md', 'a/../b.md', './a.md', 'a//b.md', 'a\\b.md', 'a\nb.md', 'a\u202eb.md', 'a\u200bb.md', 'a.md\n', `${'x'.repeat(WORKFLOW_TRUST_LIMITS.path)}.md`]) {
+      expect(ok(CommandTrustPathSchema, CMD + bad), JSON.stringify(bad)).toBe(false);
+    }
+    for (const bad of ['.claude/skills/a/SKILL.md', '.claude/settings.json', '.claude/agents/a.md', '.claude/a.md', 'x/.claude/commands/a.md', '.Claude/commands/a.md', 'Xclaude/commands/a.md', 'CLAUDE.md']) expect(ok(CommandTrustPathSchema, bad), bad).toBe(false);
+    expect(ok(WorkflowTrustPathSchema, `${CMD}a.md`)).toBe(false);
+  });
+
+  it('trust_required nhận file lệnh; trust_granted ghi số file lệnh, event và filesHash cũ giữ nguyên', () => {
+    const need = (f: object) => ok(WorkflowTrustRequiredSchema, { id: 'fix', configSha: SHA, files: [f] });
+    expect(need({ kind: 'command', path: `${CMD}scan.md`, reason: 'new' })).toBe(true);
+    expect(need({ kind: 'command', path: '{{params.x}}', reason: 'unreadable' })).toBe(true);
+    const granted = domainEventPayloadSchema('trust_granted');
+    const event = (extra: object) => ({ projectId: PID, configSha: SHA, workflow: { id: 'fix', file: '.aidev/workflows/fix.yaml', hash: H, prompts: 2, filesHash: H, ...extra } });
+    expect([{}, { commands: 0 }, { commands: 30 }, { commands: 31 }, { commands: -1 }].map((x) => ok(granted, event(x)))).toEqual([true, true, true, false, false]);
+    expect(workflowFilesHashInput(workflowTrustFiles(parse(info)) ?? [])).toBe(JSON.stringify([
+      `prompt\n.aidev/workflows/prompts/code.md\n${H2}`, `prompt\n.aidev/workflows/prompts/docs.md\n${H2}`, `workflow\n.aidev/workflows/fix.yaml\n${H}`,
+    ]));
   });
 });

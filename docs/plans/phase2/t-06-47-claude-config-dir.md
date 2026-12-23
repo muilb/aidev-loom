@@ -77,4 +77,15 @@ Xong mục 1–3 (và 5) thì chuyển dòng T-06-47 trong `tasks.md` sang `done
 
 ## 5. Kết quả trên Windows
 
-(Ra Soat điền.)
+Ra Soat kiểm ngày 2026-12-23 trên máy Windows 10 của Owner, cây int/p2-2a + #494 + #498 (`11a21bce`). Không commit khoá, state hay log thật.
+
+| Mục | Kết quả |
+|---|---|
+| 1. Test thật | Đạt: `T-06-47 thật` 1 passed (11,7 s). |
+| 2. App thật | Đạt với bản đóng gói (`pack:dir`): Settings › Agent hiện Claude "Đã đăng nhập"; chat ngắn với Claude trả lời được. File phiên mới nằm trong `<AIDEV_HOME>\claude\projects\<repo>\<id>.jsonl`; `%USERPROFILE%\.claude\projects` không có thư mục mới, không có file của phiên đó, thư mục cùng repo không có file nào đổi sau lúc mở app; không có thư mục `memory\`. Đổi model trong chat (sonnet → haiku) cũng ghi vào cùng thư mục riêng. |
+| 3. Nơi lưu đăng nhập | Đạt: có `%USERPROFILE%\.claude\.credentials.json` (chỉ kiểm có file, không đọc). |
+| 4. Chưa đăng nhập | Bỏ qua (cần tạm đăng xuất). |
+| 5. Lệnh `claude` | Máy Owner có (Claude Code 2.1.332). Câu hỏi cho Owner còn mở: máy chỉ cài aidev, không cài Claude Code, thì đăng nhập Claude thế nào. |
+| 6. Token hết hạn | Bỏ qua (tuỳ chọn). |
+
+Ghi chú: bản dev (`node build/build.ts && electron .`) không chạy được lượt Claude nào: engine đã bundle (`out/engine.mjs`) không resolve được `@aidev/provider-claude` nên `claudeExecutable` trả `undefined`, SDK báo "Native CLI binary for win32-x64 not found". Lỗi có từ trước, không do PR này; bản đóng gói chạy đúng. Cần task riêng.
