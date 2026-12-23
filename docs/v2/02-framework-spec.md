@@ -216,7 +216,7 @@ Một repo có thể có nhiều dev cùng làm, mỗi người một bản aide
   - `teamConfigSha` được ghi vào snapshot (§3.10).
 - Thứ tự nạp workflow: `built-in` < `user` (`<AIDEV_HOME>/workflows/`) < `project` (`.aidev/workflows/`). Trùng `id` → nguồn sau ghi đè, UI hiển thị nhãn nguồn và cảnh báo ghi đè. `id: chat` dành riêng cho built-in: file project khai `id` này bị bỏ qua kèm lý do.
 - **Session chạy workflow nào:** tra ở commit base đã chốt, bất kể nguồn. Workflow, `prompt_file`, vai trò, ràng buộc và checks của một session đọc ở cùng commit đó. Workflow không dùng worktree thì không fetch, dùng commit cấu hình mặc định. Đọc git lỗi → báo lỗi, không âm thầm chạy bản built-in. Bản tìm được khác bản người dùng đã xem trước (`expectedWorkflow`) → `conflict` / `workflow_changed` (§13).
-- **Tin cậy workflow của project** (INV-21, F12 R2d): file workflow và mọi `prompt_file` nó dùng phải khớp nội dung dev đã tin cậy trên máy này, ở mọi loại base và khi fork. `prompt_file` chỉ đọc từ object git: file thường dưới `.aidev/workflows/`, ≤ 64 KB, cả workflow ≤ 256 KB.
+- **Tin cậy workflow của project** (INV-21, F12 R2d): file workflow, mọi `prompt_file` nó dùng và mọi file lệnh trong `.claude/commands` mà prompt gọi trực tiếp phải khớp nội dung dev đã tin cậy trên máy này, ở mọi loại base và khi fork. `prompt_file` chỉ đọc từ object git: file thường dưới `.aidev/workflows/`, ≤ 64 KB, cả workflow ≤ 256 KB (tính chung file lệnh). File lệnh băm theo bản đã làm sạch của plugin snapshot (F06 R2b); tên lệnh phải viết sẵn, không có template.
 - Kiểm soát trên máy dev bảo vệ **chính dev đó**; nhóm không dựa vào nó để tin một PR. Cổng của nhóm là CI + branch protection, có `aidev-cli verify` chạy lại policy trên PR (01 §6.5).
 
 ### 3.9b Phiên bản schema
@@ -799,7 +799,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 | INV-18 | Bộ đếm vòng lặp (`loop_counters`), trạng thái finding và `step_run_feedback` được ghi cùng transaction với kết quả bước gây ra chúng; resume / crash không reset bộ đếm; finding đang `dismissed` không được đưa vào feedback; chỉ người mở lại (`finding.reopen`) mới đưa nó về `reopened` |
 | INV-19 | Không có hai lệnh git của engine cùng ghi vào phần dùng chung của một repo tại cùng một thời điểm; engine không bao giờ xoá file `.lock` của git |
 | INV-20 | Kho memory nhóm chỉ thay đổi qua commit memory do engine tạo, khớp đúng nội dung người đã duyệt; process agent không ghi được memory nhóm và không quyết được đề xuất. Nội dung memory đưa vào prompt chỉ lấy từ mục ở commit base của session (hoặc memory cá nhân) và luôn nằm trong khung dữ liệu |
-| INV-21 | Không lệnh nào khai báo trong `.aidev/` (check `run` / `setup`, guard `run`) được chạy khi đúng nội dung lệnh đó chưa được dev tin cậy trên máy này; lệnh đổi (do commit của bất kỳ ai) → phải tin cậy lại trước khi chạy; không session nào được tạo từ workflow hay `prompt_file` của project khi đúng nội dung đó chưa được dev tin cậy trên máy này |
+| INV-21 | Không lệnh nào khai báo trong `.aidev/` (check `run` / `setup`, guard `run`) được chạy khi đúng nội dung lệnh đó chưa được dev tin cậy trên máy này; lệnh đổi (do commit của bất kỳ ai) → phải tin cậy lại trước khi chạy; không session nào được tạo từ workflow hay `prompt_file` của project, hay từ workflow của project có prompt gọi trực tiếp một file lệnh trong `.claude/commands`, khi đúng nội dung các file đó chưa được dev tin cậy trên máy này |
 
 ## 16. Yêu cầu phi chức năng
 
