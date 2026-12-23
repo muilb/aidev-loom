@@ -272,7 +272,7 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
         return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined), textOf), null) : await build(scope, p.path, sha, textOf);
       } catch (err) {
         if (err instanceof ApiFailure) throw err;
-        if (workflowNeedsPlugin(w)) throw pluginFailure(err);
+        if (workflowNeedsPlugin(w, textOf)) throw pluginFailure(err);
         d.onError(new Error(`engine-host: ${pluginMessage(err)}`, { cause: err }));
         return { configSha: sha, error: err instanceof TooLarge ? 'too_large' : 'failed' };
       }

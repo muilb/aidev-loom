@@ -22,6 +22,7 @@ const RAW = '---\ndescription: Quét\nallowed-tools: Bash\n---\nQuét $ARGUMENTS
 const CLEAN = '---\ndescription: Quét\n---\nQuét $ARGUMENTS [aidev: shell nhúng đã bị tắt]\n';
 const FILES = {
   [`${DIR}fix.yaml`]: flow('fix', ['/scan {{params.x}}', { file: 'p.md' }]), [`${DIR}p.md`]: '\n/docs:viet xong', [`${CMD}scan.md`]: RAW, [`${CMD}docs/viet.md`]: 'Viết tài liệu', [`${CMD}khac.md`]: 'Không ai gọi',
+  [`${DIR}la.yaml`]: flow('la', ['/scan', { file: 'la.md' }]), [`${DIR}la.md`]: '/khong-co',
 };
 type Boot = Awaited<ReturnType<typeof boot>>;
 const why = (e: ApiError | undefined) => e?.trust?.workflow?.files.map((f) => [f.kind, f.path, f.reason]);
@@ -49,6 +50,8 @@ describe('tin cậy file lệnh mà prompt gọi (T-05-14)', () => {
     await e.trust();
     expect((await info(e)).state).toBe('trusted');
     expect((await e.preview()).trust).toBe('trusted');
+    // Xem trước: lệnh lạ trong prompt_file cũng báo lỗi đúng trường, như `prompt` viết thẳng.
+    expect(await e.send('query', 'workflow.preview', { id: 'la', projectId: e.projectId, params: {} })).toMatchObject({ ok: false, error: { reason: 'workflow_invalid', fieldErrors: { 'steps.1.with.prompt_file': 'unknown_command' } } });
     const id = await e.create('fix', await e.seen());
     expect(await stored(e, id, 'scan.md')).toBe(CLEAN);
     const granted = e.engine().services.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'trust_granted' ORDER BY id DESC").get<{ p: string }>()?.p ?? '{}';
@@ -60,12 +63,11 @@ describe('tin cậy file lệnh mà prompt gọi (T-05-14)', () => {
     await e.trust();
     const old = await e.create();
     e.push({ [`${CMD}scan.md`]: RAW.replace('allowed-tools: Bash', 'allowed-tools: Read').replace('`date`', '`whoami`'), [`${CMD}khac.md`]: 'Đổi' });
-    await e.create();
+    expect((await info(e)).state).toBe('trusted');
     e.push({ [`${CMD}scan.md`]: 'Nội dung mới' });
     const err = await e.blocked();
     expect(why(err)).toEqual([['command', `${CMD}scan.md`, 'changed']]);
-    // Workflow khác không gọi lệnh đó thì không bị chặn; chat cũng vậy.
-    await e.create('demo');
+    // Chat không gọi lệnh của repo nên không bị chặn.
     await e.create('chat', { request: '/scan' });
     await e.trust();
     expect(await stored(e, await e.create(), 'scan.md')).toBe('Nội dung mới');
@@ -95,33 +97,26 @@ describe('tin cậy file lệnh mà prompt gọi (T-05-14)', () => {
   }, TIMEOUT);
 
   it('không ra đúng một file lệnh dùng được → không tin cậy được, kèm lý do; không tạo gì', async () => {
-    const e = await boot({
-      [`${CMD}ok.md`]: 'ok', [`${CMD}hai.md`]: 'a', [`${CMD}hai/SKILL.md`]: 'b', [`${CMD}trung.md`]: 'a', '.claude/skills/trung/SKILL.md': 'b', '.claude/skills/ky/SKILL.md': 'b',
-      [`${CMD}hong.md`]: '---\nkhông đóng', [`${CMD}lon.md`]: 'x'.repeat(65 * 1024), 'dich.md': 'x',
-    });
-    // Symlink ghi thẳng vào index: Windows không tạo được.
-    const oid = git(e.repo, 'rev-parse', 'HEAD:dich.md');
-    git(e.repo, 'update-index', '--add', '--cacheinfo', `120000,${oid},${CMD}lien.md`);
     const cases: [string, string, string | null][] = [
       ['/{{params.x}}', '{{params.x}}', 'dynamic_name'], ['/ok-{{params.x}} a', 'ok-{{params.x}}', 'dynamic_name'], ['/khong', 'khong', 'missing'], ['/compact', 'compact', 'missing'], ['/OK', 'OK', 'missing'], ['/ky', 'ky', 'missing'],
       ['/khac:ok', 'khac:ok', 'missing'], ['/hai', 'hai', 'ambiguous'], ['/trung', 'trung', 'ambiguous'], ['/hong', 'hong', 'dropped'], ['/lien', 'lien', 'dropped'], ['/lon', 'lon', null], ['/repo:ok', 'repo:ok', ''],
     ];
-    fs.mkdirSync(path.join(e.repo, DIR), { recursive: true });
-    cases.forEach(([prompt], n) => fs.writeFileSync(path.join(e.repo, DIR, `w${n}.yaml`), flow(`w${n}`, [prompt])));
-    git(e.repo, 'add', '.aidev');
+    const e = await boot({
+      [`${CMD}ok.md`]: 'ok', [`${CMD}hai.md`]: 'a', [`${CMD}hai/SKILL.md`]: 'b', [`${CMD}trung.md`]: 'a', '.claude/skills/trung/SKILL.md': 'b', '.claude/skills/ky/SKILL.md': 'b',
+      [`${CMD}hong.md`]: '---\nkhông đóng', [`${CMD}lon.md`]: 'x'.repeat(65 * 1024), 'dich.md': 'x',
+      // Một workflow gọi mọi lệnh: một commit, một lần đọc.
+      [`${DIR}moi.yaml`]: flow('moi', cases.map(([prompt]) => prompt)),
+    });
+    // Symlink ghi thẳng vào index: Windows không tạo được.
+    const oid = git(e.repo, 'rev-parse', 'HEAD:dich.md');
+    git(e.repo, 'update-index', '--add', '--cacheinfo', `120000,${oid},${CMD}lien.md`);
     git(e.repo, 'commit', '-q', '-m', 'c');
-    for (const [n, [prompt, command, problem]] of cases.entries()) {
-      const i = await info(e, `w${n}`, { base: LOCAL });
-      const want = problem === '' ? { status: 'complete', path: `${CMD}ok.md` } : problem === null ? { status: 'truncated', bytes: 65 * 1024 } : { status: 'unreadable', problem };
-      expect(i.commands, prompt).toMatchObject([{ command, ...want }]);
-      expect(workflowTrustFiles(i) === null, prompt).toBe(problem !== '');
-      expect(why(await e.blocked(`w${n}`, { base: LOCAL }))?.at(-1), prompt).toEqual(problem === '' ? ['command', `${CMD}ok.md`, 'new'] : ['command', problem === null ? `${CMD}lon.md` : command, 'unreadable']);
-    }
-  }, TIMEOUT);
-
-  it('Xem trước: lệnh lạ trong prompt_file cũng báo lỗi đúng trường, như `prompt` viết thẳng', async () => {
-    const e = await boot({ ...FILES, [`${DIR}p.md`]: '/khong-co' });
-    expect(await e.send('query', 'workflow.preview', { id: 'fix', projectId: e.projectId, params: {} })).toMatchObject({ ok: false, error: { reason: 'workflow_invalid', fieldErrors: { 'steps.1.with.prompt_file': 'unknown_command' } } });
+    const i = await info(e, 'moi', { base: LOCAL });
+    expect(i.commands).toMatchObject(cases.map(([, command, problem]) => ({
+      command, ...(problem === '' ? { status: 'complete', path: `${CMD}ok.md` } : problem === null ? { status: 'truncated', bytes: 65 * 1024 } : { status: 'unreadable', problem }),
+    })));
+    expect(workflowTrustFiles(i)).toBeNull();
+    expect(why(await e.blocked('moi', { base: LOCAL }))?.slice(1)).toEqual(cases.map(([, command, problem]) => (problem === '' ? ['command', `${CMD}ok.md`, 'new'] : ['command', problem === null ? `${CMD}lon.md` : command, 'unreadable'])));
   }, TIMEOUT);
 
   it('bản đã kiểm = bản vào snapshot: nội dung ở commit của khe khác bản cổng đã băm, chưa qua cổng, hay chưa nối phép so → không ghi, không tạo', async () => {
@@ -144,6 +139,10 @@ describe('tin cậy file lệnh mà prompt gọi (T-05-14)', () => {
     await expect(slot.build(scope({ entry: entry() }))).rejects.toMatchObject(changed);
     await expect(pluginSnapshotSlot(deps).build(scope({}))).rejects.toMatchObject({ error: { reason: 'plugin_failed' } });
     expect(put).toEqual([]);
+    // Ghi snapshot hỏng: workflow chỉ gọi lệnh qua `prompt_file` cũng không được tạo.
+    const viaFile = pluginSnapshotSlot({ ...deps, store: { ...store, put: () => Promise.reject(new Error('đầy đĩa')) }, promptFile: () => Promise.resolve('/scan'), assertCommands: () => {} });
+    const w = { ...checked.workflow, steps: [{ id: 's0', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt_file: 'p.md' } }] } as Workflow;
+    await expect(viaFile.build(scope({ entry: { ...checked, workflow: w } }))).rejects.toMatchObject({ error: { reason: 'plugin_failed' } });
     expect(await slot.build(scope({}))).toMatchObject({ configSha: e.first });
   }, TIMEOUT);
 });
