@@ -11,7 +11,7 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type GitClient, type GitWorkspace, adoptSessionWorktree, assertSubmodulesSafe, captureConfigFile, captureGitDirGroups, createSessionWorktree, enforceGitDirFiles,
-  filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, sessionSlug, uncommittedFiles,
+  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, sessionSlug, uncommittedFiles,
 } from '@aidev/adapter-git';
 import type { SessionWorktreePort } from '@aidev/kernel';
 import { repoConfigCoordinator } from './git-config-repo.ts';
@@ -65,7 +65,10 @@ export function sessionWorktreePort(d: WorktreePortDeps): EngineWorktreePort {
     await gate.before(r.path);
     // `git diff` với working tree vào từng submodule, và hàm này chạy cả trước lượt agent đầu tiên sau khi resume.
     await assertSubmodulesSafe(d.git, r.path, r.gitDir);
-    const files = await uncommittedFiles(pinned(d.git, r), r.path, r.baseSha, '.');
+    const git = pinned(d.git, r);
+    // `git diff` không kiểm mã băm của cây base: base đọc sai thì báo, không thành "không đổi file nào".
+    await commitListing(git, r.path, r.baseSha);
+    const files = await uncommittedFiles(git, r.path, r.baseSha, '.');
     if (files === null) throw new Error(`không đọc được thay đổi của worktree ${r.path}`);
     return files;
   };
