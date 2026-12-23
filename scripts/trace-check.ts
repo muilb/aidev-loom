@@ -3,8 +3,9 @@
 // - Mọi ID trong tên test phải trỏ tới AC / INV tồn tại.
 // Luôn FAIL khi test trỏ tới ID không tồn tại.
 // `--phase N` (CI chạy `--phase 1`, cổng thoát phase): strict theo phase — AC của các phase ≤ N (dòng "Theo phase"
-//   ở §7 của feature, §4 với F06; AC "một phần" vẫn cần ≥ 1 test) và INV áp dụng (PHASE_INVS, sao từ 03 §2)
-//   thiếu test → FAIL; dòng "Theo phase" không phân tích được hoặc trỏ AC không có → FAIL. ID ngoài tập: chỉ BÁO.
+//   ở §7 của feature, §4 với F06; AC "một phần" vẫn cần ≥ 1 test; feature không có dòng này mà đầu spec ghi đúng một
+//   phase thì mọi AC thuộc phase đó) và INV áp dụng (PHASE_INVS, sao từ 03 §2) thiếu test → FAIL; dòng "Theo phase" hoặc
+//   đầu spec không phân tích được, hay trỏ AC không có → FAIL. ID ngoài tập: chỉ BÁO.
 // `--strict`: strict toàn bộ (mọi AC approved + mọi INV) — bật khi mọi feature `done`.
 // Không cờ: chỉ BÁO thiếu test.
 // Nguồn spec: `--spec-dir <dir>` | env AIDEV_SPEC_DIR | `docs/v2` (spec nằm trong repo từ 2026-12-09). Không tìm thấy → FAIL.
@@ -12,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argValue, isTestFile, walk } from './lib/files.ts';
-import { PhaseParseError, acsUpToPhase, invsForPhase, parseFeaturePhases } from './lib/trace-phase.ts';
+import { PHASE_INVS, PhaseParseError, acsUpToPhase, invsForPhase, parseFeaturePhases, singlePhaseOf } from './lib/trace-phase.ts';
 
 export interface SpecIds {
   approvedAcs: Set<string>;
@@ -91,14 +92,21 @@ export interface PhaseSet {
   errors: string[];
 }
 
-/** Tập ID bắt buộc có test khi `--phase N`: AC theo "Theo phase" của mọi feature + INV áp dụng (03 §2). */
+/** Tập ID bắt buộc có test khi `--phase N`: AC theo "Theo phase" (hoặc phase duy nhất ở đầu spec) + INV áp dụng (03 §2). */
 export function phaseRequiredIds(spec: SpecIds, phase: number): PhaseSet {
   const ids = new Set<string>();
   const errors: string[] = [];
   for (const [feature, text] of [...spec.featureTexts].sort(([a], [b]) => a.localeCompare(b))) {
     try {
       const p = parseFeaturePhases(feature, text);
-      if (!p) continue;
+      if (!p) {
+        const only = singlePhaseOf(feature, text);
+        if (only > phase) continue;
+        const { acs } = parseFeatureSpec(text);
+        if (!acs.length) errors.push(`${feature}: thuộc Phase ${only} nhưng không đọc được AC nào trong spec`);
+        for (const ac of acs) ids.add(ac);
+        continue;
+      }
       for (const ac of acsUpToPhase(feature, p, phase)) {
         if (spec.allAcs.has(ac)) ids.add(ac);
         else errors.push(`${feature} "Theo phase": ${ac} không có trong danh sách AC của spec`);
@@ -109,7 +117,7 @@ export function phaseRequiredIds(spec: SpecIds, phase: number): PhaseSet {
     }
   }
   const invs = invsForPhase(phase);
-  if (!invs.length) errors.push(`Phase ${phase}: chưa khai báo INV áp dụng (PHASE_INVS, 03 §2)`);
+  if (!PHASE_INVS[phase]) errors.push(`Phase ${phase}: chưa khai báo INV áp dụng (PHASE_INVS, 03 §2)`);
   for (const inv of invs) {
     if (spec.invs.has(inv)) ids.add(inv);
     else errors.push(`${inv} (INV áp dụng Phase ${phase}, 03 §2) không có trong 02 §15`);
