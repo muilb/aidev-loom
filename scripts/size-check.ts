@@ -1,6 +1,6 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
-//   lõi `kernel` 7 000 theo ADR-015). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
+//   lõi `kernel` 7 000 theo ADR-015, `service-memory` 3 000 theo ADR-016). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 1,5 MiB (01 §3.2, ADR-015). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -14,7 +14,7 @@ import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
 export const UI_DIR = 'apps/ui';
 
 /**
- * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo bảng ADR-014 §4; lõi theo ADR-015. Không nâng trần nào khi chưa có ADR.
+ * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo bảng ADR-014 §4; lõi theo ADR-015, `memory` theo ADR-016. Không nâng trần nào khi chưa có ADR.
  * Package dịch vụ mới phải thêm trần ở đây trong cùng PR tạo nó (bốn package của ADR-014 §2: T-06-44).
  */
 export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
@@ -25,7 +25,7 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/workflow-catalog': 1000,
   'packages/services/diagnostics': 600,
   'packages/services/settings': 500,
-  'packages/services/memory': 2000,
+  'packages/services/memory': 3000,
   // ADR-014 §2, §4: bốn package dịch vụ mới, khung do T-06-44 tạo.
   'packages/services/decisions': 900,
   'packages/services/audit': 1000,
