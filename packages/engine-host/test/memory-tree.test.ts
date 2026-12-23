@@ -119,7 +119,7 @@ describe('engine-host: kho memory nhóm ở commit cấu hình (T-15-03)', () =>
     }
   }, 60_000);
 
-  it('T-15-05: danh sách file của kho quá 10 MB (git ls-tree vượt trần đầu ra) → nguồn báo hỏng, index đang có giữ nguyên', async () => {
+  it('T-15-05: kho có danh sách file rất dài (45 000 file, cây 9 MB) → nguồn báo hỏng, index đang có giữ nguyên', async () => {
     const e = setup({ [`${DIR}goc.md`]: md('goc') });
     const blob = git(e.root, ['hash-object', '-w', '--stdin'], md('goc'));
     const ten = 'x'.repeat(200);
@@ -132,8 +132,8 @@ describe('engine-host: kho memory nhóm ở commit cấu hình (T-15-03)', () =>
       const ix = createMemoryIndexes({ db });
       const state = (sha: string) => ix.open({ ref: e.at(sha), sources: [e.source] }, (v) => v.sources.team);
       expect(await state(e.sha)).toMatchObject({ state: 'built' });
-      // Git bị dừng vì vượt trần, hoặc kịp thoát với đầu ra bị cắt: hai lỗi khác nhau, cùng là không đọc được.
-      expect(await state(big)).toMatchObject({ state: 'failed', error: { message: expect.stringMatching(/output_limit|danh sách file quá dài/) } });
+      // Đọc cây theo object đã kiểm (T-10-08) nên dừng ở trần số file của kho, không phải trần đầu ra của git.
+      expect(await state(big)).toMatchObject({ state: 'failed', error: { message: expect.stringMatching(/Kho có 45000 file, .*vượt trần 5000 file/) } });
       expect(db.prepare('SELECT id FROM memory_units').all()).toEqual([{ id: 'goc' }]);
       expect(await state(e.sha)).toMatchObject({ state: 'reused' });
     } finally {
