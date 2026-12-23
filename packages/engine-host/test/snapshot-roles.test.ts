@@ -58,10 +58,11 @@ function repo(files: Record<string, string>): string {
 
 type Res = { ok: boolean; output?: Record<string, unknown>; error?: Record<string, unknown> & { code: string } };
 
-function boot() {
+/** `withGit`: chỉ ca có project cần git thật (CI Windows); ca không project chạy engine không git. */
+function boot(withGit = false) {
   const errors: unknown[] = [];
-  const g = defaultEngineGit(tempHome(), (e) => errors.push(e));
-  if (!g) throw new Error('không có git');
+  const g = withGit ? defaultEngineGit(tempHome(), (e) => errors.push(e)) : null;
+  if (withGit && !g) throw new Error('không có git');
   const wfDir = tempHome('aidev wf ');
   fs.writeFileSync(path.join(wfDir, 'rv.yaml'), twoSteps('rv', 'reviewer'));
   fs.writeFileSync(path.join(wfDir, 'sec.yaml'), twoSteps('sec', 'sec-review'));
@@ -135,6 +136,8 @@ describe('engine-host — snapshot vai trò và chuỗi agent lúc tạo session
     const before: RoleDefinition = { id: 'sec-review', base: 'reviewer', label: 'Bảo mật', chain: [FAKE] };
     const after: RoleDefinition = { ...before, chain: [CODEX] };
     expect((await call('command', 'role.save', before)).ok).toBe(true);
+    // Vai trò workflow không dùng thì không vào snapshot.
+    expect((await call('command', 'role.save', { id: 'docs', base: 'reviewer', label: 'Docs' })).ok).toBe(true);
     const a = await create('sec');
     // Định nghĩa vai trò tuỳ chỉnh vào snapshot ngay lúc tạo (vai trò gốc không ghi).
     expect(snapshot(a).roles).toEqual([before]);
@@ -154,7 +157,7 @@ describe('engine-host — snapshot vai trò và chuỗi agent lúc tạo session
   }, 30_000);
 
   it('02 §3.10: vai trò của project (.aidev/roles.yaml) ghi đè vai trò cùng id của app → snapshot ghi định nghĩa của project, cùng agent đã giải', async () => {
-    const { call, create, done, turns, snapshot, errors } = boot();
+    const { call, create, done, turns, snapshot, errors } = boot(true);
     expect((await call('command', 'role.save', { id: 'sec-review', base: 'reviewer', label: 'Bảo mật', chain: [FAKE] })).ok).toBe(true);
     const projectId = ((await call('command', 'project.register', {
       path: repo({ '.aidev/roles.yaml': 'schema: aidev/roles@1\nroles:\n  sec-review:\n    base: reviewer\n    label: Bảo mật dự án\n    chain: [codex/fake-large]\n' }),
