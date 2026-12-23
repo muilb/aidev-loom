@@ -3,7 +3,7 @@
 // (index theo tree hash của kho, nhãn còn theo code ở base) mà phủ lên lúc chọn. Điều kiện Jev `memory.still_valid` ở Phase 3.
 import type { IndexSet, MemoryLoadRef, MemoryUnit, RetrievalContext, RetrievalStrategy, Selection, UnitLookup } from '@aidev/contracts';
 import type { RepoFiles } from './lint.ts';
-import { type FileIndex, fileIndex, Work } from './path-glob.ts';
+import { type FileIndex, fileIndex, Work } from './glob.ts';
 import { safeLine } from './text.ts';
 
 /** Cổng git cho điều kiện "đổi > 50 % số dòng", engine-host cài bằng adapter-git, chỉ đọc. Không đọc được → ném. */
