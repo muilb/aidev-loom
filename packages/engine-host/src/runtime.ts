@@ -14,7 +14,7 @@ import {
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
 import { enabledAppGuards } from './guards.ts';
-import { loadProjectLayer, type ProjectAgentConfig, resolveRole } from '@aidev/service-agents';
+import { loadProjectLayer, type ProjectAgentConfig, resolveRole, roleDefinition } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
 import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
@@ -120,6 +120,18 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
   };
 }
 
+/**
+ * Định nghĩa vai trò tuỳ chỉnh vào snapshot (02 §3.10; T-12-47): cùng tầng và cùng commit cấu hình với `agentResolver` (project
+ * ghi đè app, bản của project bị từ chối → bỏ). Session đang chạy chỉ đọc snapshot, không đọc lại cài đặt / `.aidev/roles.yaml`.
+ */
+function customRolesSource(registry: ProviderRegistry, settings: SettingsStore, project?: ProjectAgentConfig): NonNullable<SnapshotSources['customRoles']> {
+  return async (scope, roleIds) => {
+    const s = settings.get();
+    const layer = project && scope.projectId !== null ? await loadProjectLayer(project, { settings: s, registry }, scope.projectId, scope.configAt) : undefined;
+    return roleIds.flatMap((id) => roleDefinition(id, s, layer) ?? []);
+  };
+}
+
 export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
   const projects = createProjectService(o.services);
   const settings = createSettingsStore(o.services, o.systemLocales ? { systemLocales: o.systemLocales } : {});
@@ -155,7 +167,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
-    snapshotSources: withPrompts(o.sessionConfig?.snapshotSources, o.workflows, o.workflowFiles?.promptFile),
+    snapshotSources: { ...withPrompts(o.sessionConfig?.snapshotSources, o.workflows, o.workflowFiles?.promptFile), customRoles: customRolesSource(o.providers, settings, o.projectAgents) },
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     ...(o.sessionConfig?.openPlugin ? { openPlugin: o.sessionConfig.openPlugin } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
