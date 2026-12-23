@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { WorkflowSchema, type AgentProvider, type GuardDef, type StepGateways, type Workflow } from '@aidev/contracts';
+import { AGENT_ROLES, WorkflowSchema, type AgentProvider, type AgentRole, type GuardDef, type StepGateways, type Workflow } from '@aidev/contracts';
 import type { GuardHost } from '../../src/guard/index.ts';
 import { createProviderRegistry } from '../../src/provider-registry.ts';
 import { stepRegistry } from '../../src/runner/index.ts';
@@ -39,6 +39,8 @@ export interface StubOptions {
   /** `readScope` / `readAllow` là giá trị hiệu lực của project (cổng `rt.readScope`); vắng `projects` = chưa nối cổng (chỉ worktree). */
   projects?: (ProjectInfo & Partial<ReadScopeInfo>)[];
   resolve?: (role: string, ctx: Parameters<KernelRuntime['agents']['resolve']>[1]) => AgentResolution;
+  /** `base` của vai trò tuỳ chỉnh; vắng = chưa khai báo. */
+  bases?: Record<string, AgentRole>;
   providers?: AgentProvider[];
   maxParallel?: number;
   /** `maxConcurrent` của mọi provider (02 §5); vắng = mặc định. */
@@ -115,6 +117,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     agents: {
       resolve: (role, ctx) =>
         Promise.resolve(opts.resolve ? opts.resolve(role, ctx) : { ok: true, ref: { provider: 'fake', model: 'fake-large' }, skipped: [], rest: [] }),
+      baseOf: (role) => Promise.resolve(AGENT_ROLES.find((r) => r === role) ?? opts.bases?.[role] ?? null),
     },
     providers,
     steps: stepRegistry([opts.agentStep ?? TEST_AGENT_STEP, ...(opts.extraSteps ?? [])]),

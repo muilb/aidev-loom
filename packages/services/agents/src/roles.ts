@@ -191,6 +191,7 @@ export function withProjectRoleCheck(
   projectRoles: NonNullable<RolesPorts['projectRoles']>,
 ): AgentResolver {
   return {
+    baseOf: (role, ctx) => inner.baseOf(role, ctx),
     async resolve(role, ctx) {
       if (!isBase(role) && ctx.projectId !== null) {
         const read = await projectRoles(ctx.projectId, ctx.configAt);

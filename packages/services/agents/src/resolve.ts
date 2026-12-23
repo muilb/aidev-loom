@@ -28,9 +28,13 @@ export { DEFAULT_ROLE_ASSIGNMENTS };
 /** Thứ tự resolve: implementer trước để reviewer có giá trị so `diversity` (02 §7.2). */
 export const RESOLVE_ORDER: readonly AgentRole[] = ['implementer', 'reviewer', 'planner', 'assistant'];
 
-/** Agent đã chọn kèm `family` để so `diversity`. */
-export interface ResolvedAgent extends AgentChoice {
+/** Phần của agent đã chọn mà `diversity` so. */
+export interface ImplementerAgent extends AgentChoice {
   family: string;
+}
+
+/** Agent đã chọn cho một vai trò. */
+export interface ResolvedAgent extends ImplementerAgent {
   effort?: AgentRef['effort'];
   /** Chạy ở `worktree` mà không ép được phạm vi đọc, nhờ `allowUnscopedProviders` (AC-06-18). */
   unscoped?: true;
@@ -42,7 +46,7 @@ export interface ResolveContext {
   /** `step.with.agent` — thay cả chuỗi (02 §7.2). */
   chain?: readonly AgentRef[];
   /** Agent đã resolve của các vai trò base `implementer` trong cùng session (cho `diversity`). */
-  implementers?: readonly ResolvedAgent[];
+  implementers?: readonly ImplementerAgent[];
   /** Tầng project (T-12-20); vắng = không có project. */
   project?: ProjectAgentLayer;
 }
@@ -67,6 +71,11 @@ export function roleDefinition(id: string, settings: AppSettings, project?: Proj
   return project?.roles.find((r) => r.id === id) ?? settings.agents.customRoles?.find((r) => r.id === id) ?? null;
 }
 
+/** Vai trò gốc của `role`: chính nó, hoặc `base` của vai trò tuỳ chỉnh; chưa khai báo → null. */
+export function roleBase(role: string, settings: AppSettings, project?: ProjectAgentLayer): AgentRole | null {
+  return isBase(role) ? role : (roleDefinition(role, settings, project)?.base ?? null);
+}
+
 interface Effective {
   base: AgentRole;
   chain: readonly AgentRef[];
@@ -80,7 +89,7 @@ interface Effective {
  */
 function effective(role: string, ctx: ResolveContext): Effective | null {
   const def = isBase(role) ? null : roleDefinition(role, ctx.settings, ctx.project);
-  const base = def ? def.base : isBase(role) ? role : null;
+  const base = roleBase(role, ctx.settings, ctx.project);
   if (!base) return null;
   const baseA = roleAssignment(base, ctx.settings, ctx.project);
   const own = def ? ctx.project?.overrides[role] : undefined;
@@ -104,7 +113,7 @@ const CAPABILITY_TO_SKIP: Record<CapabilityRejection, ResolveSkipReason> = {
 
 type Skip = { reason: ResolveSkipReason; detail?: string };
 
-function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo, provider: string, implementers: readonly ResolvedAgent[]): Skip | null {
+function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo, provider: string, implementers: readonly ImplementerAgent[]): Skip | null {
   for (const impl of implementers) {
     if (mode === 'provider' && impl.provider === provider) return { reason: 'diversity', detail: `cùng provider với ${impl.provider}/${impl.model}` };
     if (mode === 'model' && impl.family === model.family) return { reason: 'diversity', detail: `cùng model với ${impl.provider}/${impl.model}` };

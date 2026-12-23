@@ -23,9 +23,10 @@ function boot() {
   const wfDir = tempHome('codex wf ');
   // Reviewer đứng trước implementer: thứ tự resolve theo vai trò, không theo thứ tự bước (02 §7.2).
   fs.writeFileSync(path.join(wfDir, 'pair.yaml'), workflow('pair', step('review', 'reviewer'), step('code', 'implementer')));
+  fs.writeFileSync(path.join(wfDir, 'two.yaml'), workflow('two', step('review', 'reviewer'), step('code', 'implementer'), step('test', 'tester')));
   fs.writeFileSync(path.join(wfDir, 'solo.yaml'), workflow('solo', step('review', 'reviewer')));
   const providers = createProviderRegistry();
-  providers.register(createFakeProvider({ id: 'claude', models: [model('opus'), model('sonnet')], script: echoScript }));
+  providers.register(createFakeProvider({ id: 'claude', models: [model('opus'), model('sonnet'), model('haiku')], script: echoScript }));
   providers.register(createCodexProvider({
     env: {}, homeDir, catalog: () => Promise.resolve([{ slug: 'gpt-6-luna', priority: 7 }, { slug: 'gpt-6.2-sol', priority: 1 }]),
     codex: () => { throw new Error('test không chạy lượt Codex'); },
@@ -53,6 +54,12 @@ function boot() {
     auth: async () => (await call<{ items: { manifest: { id: string }; auth: object }[] }>('query', 'providers.status', {})).items.find((i) => i.manifest.id === 'codex')?.auth,
     resolve: async () => pick((await call<{ roles: AgentResolution[] }>('query', 'agents.resolve', {})).roles),
     preview: async (id: string) => pick((await call<{ agents: AgentResolution[] }>('query', 'workflow.preview', { id })).agents),
+    sessions: () => engine.services.db.prepare('SELECT COUNT(*) AS n FROM sessions').get<{ n: number }>()?.n,
+    /** Kết quả Xem trước của reviewer ở dạng snapshot (`SessionDetail` không có `detail`). */
+    inSnapshot: async (id: string) => {
+      const r = pick((await call<{ agents: AgentResolution[] }>('query', 'workflow.preview', { id })).agents);
+      return { ok: true, ref: r?.selected, skipped: r?.skipped.map(({ ref, reason }) => ({ ref, reason })), rest: r?.remaining };
+    },
     /** Agent của reviewer trong snapshot của session vừa tạo. */
     created: async (workflowId: string) => {
       const { session } = await call<{ session: { id: string } }>('command', 'session.create', { workflowId, request: 'x' });
@@ -73,6 +80,9 @@ describe('engine-host — Codex trong chuỗi reviewer (T-12-21)', () => {
     const before = await t.resolve();
     expect(before).toMatchObject({ selected: { provider: 'claude', model: 'claude-sonnet-x' }, skipped: [loggedOut, { reason: 'diversity' }] });
     expect(await t.preview('pair')).toEqual(before);
+    // Snapshot của session giống Xem trước, dù reviewer đứng trước implementer trong workflow.
+    expect(await t.created('pair')).toEqual(await t.inSnapshot('pair'));
+    expect(await t.created('pair')).toMatchObject({ ref: { provider: 'claude', model: 'claude-sonnet-x' }, skipped: [{ ref: CODEX, reason: 'not_logged_in' }, { reason: 'diversity' }] });
     // Workflow không có implementer: không có gì để so, Xem trước và session cùng chọn opus.
     expect(await t.preview('solo')).toMatchObject({ selected: { provider: 'claude', model: 'claude-opus-x' }, skipped: [loggedOut] });
     expect(await t.created('solo')).toMatchObject({ ref: { provider: 'claude', model: 'claude-opus-x' }, skipped: [{ ref: CODEX, reason: 'not_logged_in' }] });
@@ -85,7 +95,41 @@ describe('engine-host — Codex trong chuỗi reviewer (T-12-21)', () => {
     const after = await t.resolve();
     expect(after).toMatchObject({ selected: chosen, skipped: [] });
     expect(await t.preview('pair')).toEqual(after);
+    expect(await t.created('pair')).toEqual(await t.inSnapshot('pair'));
     expect(await t.created('solo')).toMatchObject({ ref: chosen, skipped: [] });
+  });
+
+  const claude = (alias: string) => ({ provider: 'claude', model: alias });
+  const chains = (reviewer: object, implementer: object = { chain: [claude('opus')] }) => ({ agents: { roles: { reviewer, implementer } } });
+
+  it('AC-12-18 (engine), 02 §7.2: hai vai trò base implementer (một tuỳ chỉnh) → reviewer khác cả hai; session giống Xem trước', async () => {
+    const t = boot();
+    await t.call('command', 'role.save', { id: 'tester', base: 'implementer', label: 'T', chain: [claude('sonnet')] });
+    await t.call('command', 'settings.update', chains({ chain: [claude('opus'), claude('sonnet'), claude('haiku')] }));
+    expect(await t.created('two')).toMatchObject({ ref: claude('claude-haiku-x'), skipped: [{ ref: claude('opus'), reason: 'diversity' }, { ref: claude('sonnet'), reason: 'diversity' }] });
+    expect(await t.created('two')).toEqual(await t.inSnapshot('two'));
+  });
+
+  it('02 §7.2: mọi mục của reviewer trùng implementer → validation_failed, lý do diversity từng mục, không tạo session', async () => {
+    const t = boot();
+    await t.call('command', 'role.save', { id: 'tester', base: 'implementer', label: 'T', chain: [claude('sonnet')] });
+    await t.call('command', 'settings.update', chains({ chain: [claude('opus'), claude('sonnet')] }));
+    const skipped = [{ ref: claude('opus'), reason: 'diversity' }, { ref: claude('sonnet'), reason: 'diversity' }];
+    expect(await t.preview('two')).toMatchObject({ selected: null, skipped });
+    const r = await t.raw('command', 'session.create', { workflowId: 'two', request: 'x' });
+    expect(r).toMatchObject({ ok: false, error: { code: 'validation_failed', reason: 'agent_unavailable' } });
+    expect((r.error as { agentErrors: object }).agentErrors).toEqual({ reviewer: skipped });
+    expect(t.sessions()).toBe(0);
+  });
+
+  it('02 §7.2: diversity none → được trùng; provider → bỏ mọi model Claude', async () => {
+    const t = boot();
+    await t.call('command', 'settings.update', { ...chains({ chain: [claude('opus')], diversity: 'none' }), security: { readScope: 'unrestricted' } });
+    expect(await t.created('pair')).toMatchObject({ ref: claude('claude-opus-x'), skipped: [] });
+    t.login();
+    await t.call('command', 'settings.update', chains({ chain: [claude('sonnet'), { provider: 'codex', model: 'default' }], diversity: 'provider' }));
+    expect(await t.created('pair')).toMatchObject({ ref: { provider: 'codex' }, skipped: [{ ref: claude('sonnet'), reason: 'diversity' }] });
+    expect(await t.created('pair')).toEqual(await t.inSnapshot('pair'));
   });
 
   it('AC-12-18, AC-12-19 (engine): chuỗi chỉ có Codex chưa đăng nhập → Xem trước không chọn được, session.create từ chối và nêu đúng vai trò, lý do', async () => {
