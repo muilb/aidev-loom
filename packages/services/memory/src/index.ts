@@ -12,6 +12,7 @@ export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.t
 export type { MemoryIndexDb } from './index-store.ts';
 export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
+export { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, type MemoryProjectRef, type MemorySnapshotConfig, type MemorySnapshotDeps, memorySnapshotSlots, type MemorySnapshotVersions, parseMemoryConfigFile } from './snapshot.ts';
 export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
 
 /**

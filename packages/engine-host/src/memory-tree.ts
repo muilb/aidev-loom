@@ -1,7 +1,15 @@
 // Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git (`ls-tree` +
 // `cat-file --batch`), không đọc working tree, không fetch.
-import { type GitClient, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
-import { MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryTreeReader } from '@aidev/service-memory';
+// Khe memory của snapshot (T-15-09): project + commit cấu hình, `.aidev/memory.yaml` ở commit đó, ba nguồn v1.
+import { type GitClient, commitOf, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
+import type { Db } from '@aidev/contracts';
+import { configRef } from '@aidev/service-config';
+import {
+  MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemorySnapshotDeps, type MemoryTreeReader, createEpisodeSource,
+  createPersonalSource, createTeamSource, memorySnapshotSlots,
+} from '@aidev/service-memory';
+import type { KernelRuntime } from '@aidev/kernel';
+import { createProjectStore } from '@aidev/service-project';
 
 /** null = không phải UTF-8 (giải mã lỏng sẽ đổi byte lạ thành U+FFFD mà không ai biết). */
 function utf8(data: Uint8Array): string | null {
@@ -27,4 +35,40 @@ export function gitMemoryTree(git: GitClient): MemoryTreeReader {
       };
     },
   };
+}
+
+/**
+ * Cổng của `memorySnapshotSlots` (T-15-09). Commit cấu hình như các khe khác (`configRef`: `configAt` của session, vắng →
+ * `origin/<base>` đã fetch / branch base / HEAD). Phần ghi đè memory của project trên máy chưa có (T-12-33) → `{}`.
+ */
+export function memorySnapshotDeps(d: { git: GitClient; db: Db; onError?: ((err: unknown) => void) | undefined }): MemorySnapshotDeps {
+  const store = createProjectStore(d.db);
+  return {
+    async project(id, at) {
+      const row = store.getActive(id);
+      if (!row) return null;
+      const { remote, baseBranch, lastFetchAt } = row.meta;
+      const sha = await commitOf(d.git, row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }));
+      return sha === null ? null : { root: row.path, configSha: sha, settings: {} };
+    },
+    async configFile(root, sha) {
+      const max = MEMORY_CONFIG_MAX_BYTES;
+      const t = await readTreeFiles(d.git, root, sha, [MEMORY_CONFIG_FILE], { maxFiles: 1, maxBytes: max, maxFileBytes: max, only: (p) => p === MEMORY_CONFIG_FILE });
+      if ('tooLarge' in t) return { skipped: 'too_large' };
+      const [file] = t.files;
+      if (file) {
+        const text = utf8(file.data);
+        return text === null ? { skipped: 'not_utf8' } : { text };
+      }
+      const [skip] = t.skipped;
+      return skip ? { skipped: skip.kind } : null;
+    },
+    sources: { team: createTeamSource({ reader: gitMemoryTree(d.git), onError: d.onError }), episodes: createEpisodeSource({ db: d.db }), personal: createPersonalSource({ db: d.db }) },
+    onError: d.onError,
+  };
+}
+
+/** Phiên bản nguồn + cấu hình memory vào snapshot của mọi session tạo sau (F15 R54, T-15-09); gắn sau các khe đã có. */
+export function attachMemorySnapshot(runtime: Pick<KernelRuntime, 'snapshotSlots'>, d: Parameters<typeof memorySnapshotDeps>[0]): void {
+  runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), ...memorySnapshotSlots(memorySnapshotDeps(d))];
 }
