@@ -402,7 +402,7 @@
   },
   "provider.claude": "Claude",
   "provider.codex": "Codex",
-  "provider.claude.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY.",
+  "provider.claude.loginHint": "aidev dùng chung đăng nhập với Claude Code trên máy này (thư mục ~/.claude, hoặc thư mục trong biến CLAUDE_CONFIG_DIR nếu bạn có đặt); lịch sử phiên của aidev nằm riêng trong thư mục dữ liệu của aidev. Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY, rồi mở lại màn hình này.",
   "provider.codex.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Codex, hoặc đặt biến môi trường OPENAI_API_KEY.",
   "agentSettings": {
     "providersTitle": "Provider",
