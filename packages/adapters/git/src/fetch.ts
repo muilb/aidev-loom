@@ -46,7 +46,7 @@ async function brokenRef(git: GitClient, repo: string, ref: string, hops = 5): P
   const text = fs.readFileSync(file, 'latin1').trim();
   const target = /^ref:\s*(refs\/\S+)$/.exec(text)?.[1];
   if (target !== undefined) return brokenRef(git, repo, target, hops - 1);
-  return !isFullSha(text) || /^0+$/.test(text);
+  return !isFullSha(text);
 }
 
 /**
