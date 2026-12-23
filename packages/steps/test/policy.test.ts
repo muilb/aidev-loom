@@ -28,6 +28,8 @@ interface Script {
   noPort?: boolean;
   ws?: null;
   signal?: AbortSignal;
+  /** HEAD chứa `last` không (mặc định có). */
+  ancestor?: boolean;
 }
 
 function setup(s: Script = {}) {
@@ -39,6 +41,7 @@ function setup(s: Script = {}) {
     approvedMemory: () => s.memory ?? new Map(),
     diff: (from, to) => (calls.push(`diff ${from.slice(0, 1)}..${to.slice(0, 1)}`), s.diff instanceof Error ? Promise.reject(s.diff) : Promise.resolve(s.diff ?? [])),
     show: (sha, path) => (calls.push(`show ${sha.slice(0, 1)}:${path}`), Promise.resolve(s.files?.[`${sha.slice(0, 1)}:${path}`] ?? null)),
+    isAncestor: () => Promise.resolve(s.ancestor ?? true),
     commits: (from, to) => (calls.push(`commits ${from.slice(0, 1)}..${to.slice(0, 1)}`), Promise.resolve(s.commits ?? [])),
   };
   const ws: SessionWorkspace = { path: 'C:/wt/S', branch: 'aidev/u/1-x', baseSha: BASE, head: () => Promise.resolve(s.head ?? HEAD), changedFiles: () => Promise.resolve([]) };
@@ -108,6 +111,10 @@ describe('steps/policy (T-08-08)', () => {
     expect(ok.calls).toEqual(['commits 1..e', 'diff b..e']);
     const back = setup({ last: C1, commits: [] });
     expect(await back.run()).toMatchObject({ status: 'failed', reason: 'unchecked_commit' });
+    // Commit sau đều đã duyệt, nhưng HEAD không chứa commit đã qua check.
+    const aside = setup({ last: C1, head: MEM, ancestor: false, commits: [{ sha: MEM, files: ['.aidev/memory/a.md'] }], memory: new Map([[MEM, 'h']]) });
+    expect(await aside.run()).toMatchObject({ status: 'failed', reason: 'unchecked_commit' });
+    expect(aside.calls).toEqual([]);
   });
 
   it('workflow chỉ có review (chưa có check passed) → policy kiểm trên HEAD', async () => {

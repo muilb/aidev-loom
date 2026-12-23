@@ -288,6 +288,27 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(s.events('pr_created')).toEqual([]);
   }, 120_000);
 
+  it('INV-08: kho git đọc ra base khác với `baseSha` lúc policy chạy → policy failed: workspace_error, không coi là không có thay đổi, không push', async () => {
+    // Kho đổi trong bước check: agent và commit đã xong.
+    const checkScript = `import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+const git = (...a) => execFileSync('git', a);
+const oid = git('rev-parse', 'HEAD~1^{tree}').toString().trim();
+const body = git('cat-file', 'tree', 'HEAD^{tree}');
+const file = path.join(path.resolve(git('rev-parse', '--git-common-dir').toString().trim()), 'objects', oid.slice(0, 2), oid.slice(2));
+fs.chmodSync(file, 0o600);
+fs.rmSync(file);
+fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from('tree ' + body.length + '\\0'), body])));
+`;
+    const s = await boot((cwd) => fs.writeFileSync(path.join(cwd, '.npmrc'), 'x=1\n'), { remote: true, checkScript });
+    expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'failed' });
+    expect(s.run('test')).toMatchObject({ state: 'passed' });
+    expect(s.run('policy')).toMatchObject({ state: 'failed', reason: 'workspace_error' });
+    expect([s.run('pr'), s.remoteRef(s.ws().branch), s.events('pushed')]).toEqual([undefined, '', []]);
+  }, 120_000);
+
   it('AC-10-06: project không có remote → git.pr passed, kind local, không push, không gọi gh pr create', async () => {
     const s = await boot((cwd) => fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n'), { remote: false });
     expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'succeeded' });

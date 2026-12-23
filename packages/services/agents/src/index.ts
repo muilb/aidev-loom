@@ -10,8 +10,8 @@ import { testModel } from './test-model.ts';
 
 export { type AgentServices, requireProviders } from './providers.ts';
 export {
-  DEFAULT_ROLE_ASSIGNMENTS, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleDefinition,
-  type ProjectAgentLayer, type ResolveContext, type ResolveResult, type ResolvedAgent,
+  DEFAULT_ROLE_ASSIGNMENTS, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleBase, roleDefinition,
+  type ImplementerAgent, type ProjectAgentLayer, type ResolveContext, type ResolveResult, type ResolvedAgent,
 } from './resolve.ts';
 // Tầng project của resolve (T-12-20).
 export { loadProjectLayer, type ProjectAgentConfig } from './project.ts';

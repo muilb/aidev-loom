@@ -122,6 +122,59 @@ describe('kernel/session — session.create (T-04-08)', () => {
     expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
   });
 
+  describe('02 §7.2: thứ tự resolve và agent implementer để so diversity', () => {
+    const ref = (model: string) => ({ provider: 'fake', model });
+    const step = (id: string, role: string, extra: object = {}) => ({ id, uses: 'agent', with: { role, profile: 'read-only', prompt: 'x', ...extra } });
+    const write = { profile: 'workspace-write' };
+    const wf = (...steps: object[]) => WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'wf', title: 'W', workspace: 'none', steps });
+    type Ask = [role: string, implementers: string[], spec?: unknown];
+    /** Tạo session với resolver ghi lại lời gọi; mỗi vai trò ra model cùng tên, trừ vai trò trong `fails`. */
+    const create = async (workflow: ReturnType<typeof wf>, fails: string[] = []) => {
+      const asked: Ask[] = [];
+      setup({
+        workflows: [workflow], bases: { scout: 'implementer', tester: 'implementer', docs: 'assistant' },
+        resolve: (role, ctx) => {
+          asked.push([role, (ctx.implementers ?? []).map((r) => r.model), ...(ctx.spec === undefined ? [] : [ctx.spec])] as Ask);
+          return fails.includes(role) ? { ok: false, skipped: [{ ref: ref(role), reason: 'diversity' }] } : { ok: true, ref: ref(role), skipped: [], rest: [] };
+        },
+      });
+      const done = h.call<{ session: SessionDetail }>('session.create', { workflowId: 'wf' });
+      return { asked, done };
+    };
+
+    it('AC-12-18 (engine): vai trò của bước ghi file đầu tiên trước, rồi các vai trò base implementer khác, rồi phần còn lại; vai trò sau nhận mọi agent implementer', async () => {
+      const { asked, done } = await create(wf(step('r', 'reviewer'), step('s', 'scout'), step('d', 'docs'), step('t', 'tester', write), step('c', 'implementer', write)));
+      const { session } = await done;
+      expect(asked).toEqual([
+        ['tester', []], ['implementer', ['tester']], ['scout', ['tester', 'implementer']],
+        ['reviewer', ['tester', 'implementer', 'scout']], ['docs', ['tester', 'implementer', 'scout']],
+      ]);
+      expect(Object.keys(JSON.parse(h.db.prepare('SELECT agents_json AS a FROM workflow_snapshots WHERE hash = ?').get<{ a: string }>(session.workflow.hash)?.a ?? '{}') as object).sort())
+        .toEqual(['docs', 'implementer', 'reviewer', 'scout', 'tester']);
+    });
+
+    it('không có vai trò base implementer → thứ tự bước như cũ, không có gì để so', async () => {
+      const { asked, done } = await create(wf(step('r', 'reviewer'), step('p', 'planner'), step('d', 'docs')));
+      await done;
+      expect(asked).toEqual([['reviewer', []], ['planner', []], ['docs', []]]);
+    });
+
+    it('vai trò ở nhiều bước: resolve một lần, `agent` của bước đầu tiên có vai trò đó, kể cả khi bước ghi file đứng sau', async () => {
+      const { asked, done } = await create(wf(step('a', 'implementer', { agent: 'fake/a' }), step('b', 'implementer', { ...write, agent: 'fake/b' }), step('r', 'reviewer', { agent: 'fake/r' }), step('r2', 'reviewer')));
+      await done;
+      expect(asked).toEqual([['implementer', [], 'fake/a'], ['reviewer', ['implementer'], 'fake/r']]);
+    });
+
+    it('implementer không chọn được → không đưa vào danh sách để so; agentErrors theo thứ tự bước, không tạo session', async () => {
+      const { asked, done } = await create(wf(step('r', 'reviewer'), step('t', 'tester', write), step('c', 'implementer')), ['tester', 'reviewer']);
+      const err = await failure(done);
+      expect(asked).toEqual([['tester', []], ['implementer', []], ['reviewer', ['implementer']]]);
+      expect(err).toMatchObject({ code: 'validation_failed', reason: 'agent_unavailable' });
+      expect(Object.keys(err.agentErrors ?? {})).toEqual(['reviewer', 'tester']);
+      expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+    });
+  });
+
   it('INV-03: không có khoá audit → lỗi, không có dòng session nào (rollback)', async () => {
     setup({ keyring: null });
     await expect(h.call('session.create', { workflowId: 'chat', request: 'x' })).rejects.toThrow();

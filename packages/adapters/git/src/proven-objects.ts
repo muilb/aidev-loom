@@ -2,7 +2,7 @@
 // được băm đúng trên byte vừa nhận (`tree-hash.ts`), và chỉ đi theo oid ghi trong object đã kiểm: commit → cây gốc → từng
 // thư mục → blob. Object thiếu, hỏng hay sai loại → `RepoObjectError`, không bao giờ thành "không có file". Object đã kiểm
 // được nhớ theo oid: nội dung của một oid không đổi.
-import { WorkspaceError, assertFullSha, type GitClient, type GitRunOptions } from './git.ts';
+import { GitCommandError, WorkspaceError, assertFullSha, type GitClient, type GitRunOptions } from './git.ts';
 import { decodeUtf8, hashedObjects, parseTree, treeOf, type Entry, type ObjectType } from './tree-hash.ts';
 
 /** Kho git thiếu hay hỏng object cần đọc; thông báo kèm cách kiểm và cách sửa cho dev. */
@@ -28,8 +28,8 @@ const ENTRY_COST = 6;
 /** Trần output khi đọc commit và tree: lớn hơn thì lỗi, không dùng phần đọc được. */
 const TREE_BYTES = 256 * 1024 * 1024;
 /** Trần số mục và độ sâu khi liệt kê đệ quy: cùng một tree có thể lặp lại ở nhiều chỗ. */
-const MAX_ENTRIES = 200_000;
-const MAX_DEPTH = 512;
+export const MAX_ENTRIES = 200_000;
+export const MAX_DEPTH = 512;
 
 interface Loaded {
   objects: Map<string, Proven>;
@@ -87,8 +87,15 @@ function interpret(type: ObjectType, body: string, oidLength: number): Proven | 
 }
 
 /** `git cat-file` đọc yêu cầu từ stdin; object không đọc được làm git báo thiếu, hay dừng với mã 128. */
-const catFile = (git: GitClient, root: string, mode: '--batch' | '--batch-check', names: readonly string[], opts: GitRunOptions) =>
-  git.run(root, ['cat-file', mode, '--buffer'], { ...opts, stdin: names.map((n) => `${n}\n`).join(''), stdoutEncoding: 'latin1', okCodes: [0, 128] });
+async function catFile(git: GitClient, root: string, mode: '--batch' | '--batch-check', names: readonly string[], opts: GitRunOptions) {
+  try {
+    return await git.run(root, ['cat-file', mode, '--buffer'], { ...opts, stdin: names.map((n) => `${n}\n`).join(''), stdoutEncoding: 'latin1', okCodes: [0, 128] });
+  } catch (err) {
+    // Git in nhiều hơn trần (object dài hơn cỡ đã khai): runner dừng git, hoặc git kịp thoát với đầu ra bị cắt. Cả hai như nhau.
+    if (err instanceof GitCommandError && err.result.outcome === 'output_limit') return { ...err.result, truncated: true };
+    throw err;
+  }
+}
 
 async function load(git: GitClient, root: string, names: readonly string[], maxOutputBytes: number): Promise<Loaded> {
   const res = await catFile(git, root, '--batch', names, { maxOutputBytes });
@@ -154,7 +161,8 @@ async function objects<T extends ObjectType>(
   });
 }
 
-async function treeEntries(git: GitClient, root: string, oids: readonly string[]): Promise<(readonly Entry[])[]> {
+/** Các mục của từng tree, cùng thứ tự với `oids`. */
+export async function treeEntries(git: GitClient, root: string, oids: readonly string[]): Promise<(readonly Entry[])[]> {
   return (await objects(git, root, 'tree', oids, TREE_BYTES)).map((t) => t.entries);
 }
 
@@ -172,6 +180,14 @@ export async function provenCommit(git: GitClient, root: string, sha: string): P
   const [commit] = await objects(git, root, 'commit', [sha], TREE_BYTES, [`${sha}^{tree}`]);
   if (commit === undefined) throw lost(root, 'commit', sha, '');
   return commit;
+}
+
+/** Nhiều commit cùng lúc, cùng thứ tự với `shas`: oid cây gốc và các commit cha ghi trong nội dung. */
+export async function provenCommits(git: GitClient, root: string, shas: readonly string[]): Promise<{ sha: string; tree: string; parents: string[] }[]> {
+  shas.forEach((sha) => assertFullSha(sha));
+  return (await objects(git, root, 'commit', shas, TREE_BYTES)).map(({ tree, body }, i) => ({
+    sha: shas[i] ?? '', tree, parents: [...(/^tree .+\n((?:parent .+\n)*)/.exec(body)?.[1] ?? '').matchAll(/^parent ([0-9a-f]+)$/gm)].map((m) => m[1] ?? ''),
+  }));
 }
 
 /** Mục `path` (từ gốc repo, dấu `/`, khớp nguyên văn) ở commit `sha`; commit không có đường dẫn đó → null. */

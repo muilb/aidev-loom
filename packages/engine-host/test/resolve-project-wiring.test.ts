@@ -29,6 +29,12 @@ steps:
       prompt: "xem"
 `;
 
+/** Reviewer đứng trước một vai trò chỉ có trong `.aidev/roles.yaml`. */
+const PAIR = WORKFLOW.replace('id: rv', 'id: pair') + `  - id: build
+    uses: agent
+    with: { role: builder, profile: read-only, prompt: "x" }
+`;
+
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
@@ -57,6 +63,7 @@ function boot() {
   if (!g) throw new Error('không có git');
   const wfDir = tempHome('aidev wf ');
   fs.writeFileSync(path.join(wfDir, 'rv.yaml'), WORKFLOW);
+  fs.writeFileSync(path.join(wfDir, 'pair.yaml'), PAIR);
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: echoScript }));
   const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
@@ -112,6 +119,15 @@ describe('engine-host — resolveAgent tầng project (T-12-20)', () => {
     // Bỏ ghi đè → theo app, tạo được.
     expect((await call('command', 'project.update', { projectId, settings: { agents: { roles: { reviewer: null } } } })).ok).toBe(true);
     expect((await call('command', 'session.create', { workflowId: 'rv', projectId, request: 'xem' })).ok).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  it('AC-12-18 (engine), 02 §7.2: vai trò base implementer chỉ có trong .aidev/roles.yaml → reviewer của session khác model của nó', async () => {
+    const { call, register, errors } = boot();
+    const projectId = await register(repo({ '.aidev/roles.yaml': 'schema: aidev/roles@1\nroles:\n  builder:\n    base: implementer\n    label: B\n    chain: [fake/fake-large]\n' }));
+    await call('command', 'settings.update', { agents: { roles: { reviewer: { chain: [FAKE] } } } });
+    const created = await call('command', 'session.create', { workflowId: 'pair', projectId, request: 'xem' });
+    expect(created).toMatchObject({ ok: false, error: { code: 'validation_failed', reason: 'agent_unavailable', agentErrors: { reviewer: [{ ref: FAKE, reason: 'diversity' }] } } });
     expect(errors).toEqual([]);
   });
 });
