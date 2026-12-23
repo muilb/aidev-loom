@@ -52,7 +52,8 @@ function repo(files: Record<string, string> = {}): string {
 type Res = { ok: boolean; output?: Record<string, unknown>; error?: Record<string, unknown> & { code: string; reason?: string } };
 type Snap = { ok: true; ref: { provider: string; model: string }; skipped: { ref: unknown; reason: string }[] };
 
-function boot() {
+/** `more`: file workflow thêm vào thư mục built-in của test (id → nội dung). */
+function boot(more: Record<string, string> = {}) {
   const errors: unknown[] = [];
   const g = defaultEngineGit(tempHome(), (e) => errors.push(e));
   if (!g) throw new Error('không có git');
@@ -66,6 +67,7 @@ function boot() {
   fs.writeFileSync(path.join(wfDir, 'fix.yaml'), workflow('fix', 'fixer'));
   own('cximpl', 'fixer', '');
   own('cxturns', 'planner', '      max_turns: 3\n');
+  for (const [id, body] of Object.entries(more)) fs.writeFileSync(path.join(wfDir, `${id}.yaml`), body);
   const providers = createProviderRegistry();
   const fake = createFakeProvider({ script: echoScript });
   providers.register(fake);
@@ -184,6 +186,29 @@ describe('engine-host — vai trò tuỳ chỉnh ở catalog / session.create (T
     expect(agentsOf(await preview('cxturns', projectId))).toMatchObject([{ selected: { provider: 'codex' } }]);
     expect(errors.map(String)).toEqual([expect.stringContaining('cxturns.yaml, cảnh báo: bước s: Codex không áp được max_turns')]);
     expect(snapshotAgents(sessionId(await create('cxturns', projectId)))['planner']?.ref).toMatchObject({ provider: 'codex' });
+  });
+
+  it('T-12-21: hai bước cùng vai trò khai agent khác nhau, hay chỉ một bước khai → Xem trước và session.create cùng lỗi nêu hai bước; cùng agent → tạo được, giống Xem trước', async () => {
+    const [one, two] = ['s', 's2'].map((id) => `  - id: ${id}\n    uses: agent\n    with: { role: reviewer, profile: read-only, prompt: "xem"`);
+    const twice = (id: string, a: string, b: string) => `${workflow(id, 'reviewer').split('steps:\n')[0]}steps:\n${one}${a} }\n${two}${b} }\n`;
+    const { call, register, preview, create, snapshotAgents, sessionsCount, errors } = boot({
+      haikhac: twice('haikhac', ', agent: fake/fake-large', ', agent: codex/fake-large'),
+      haithieu: twice('haithieu', ', agent: fake/fake-large', ''),
+      haigiong: twice('haigiong', ', agent: fake/fake-large', ', agent: [fake/fake-large]'),
+    });
+    await call('query', 'workflow.list', {});
+    expect(errors.map(String)).toEqual(['haikhac', 'haithieu'].map((f) => expect.stringContaining(`${f}.yaml bị bỏ qua: steps.1.with.agent: vai trò reviewer`)));
+    const projectId = await register(repo());
+    const bad = { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.1.with.agent': 'role_agent_conflict' }, message: expect.stringContaining('vai trò reviewer: bước s2 phải khai agent giống bước s') };
+    for (const pid of [undefined, projectId]) {
+      for (const id of ['haikhac', 'haithieu']) {
+        expect((await preview(id, pid)).error, id).toMatchObject(bad);
+        expect((await create(id, pid)).error, id).toMatchObject(bad);
+      }
+    }
+    expect(sessionsCount()).toBe(0);
+    expect(agentsOf(await preview('haigiong', projectId))).toMatchObject([{ role: 'reviewer', selected: FAKE }]);
+    expect(snapshotAgents(sessionId(await create('haigiong', projectId)))['reviewer']?.ref).toEqual(FAKE);
   });
 
   it('AC-06-11 (T-06-32): .aidev/roles.yaml gán Codex cho vai trò base implementer → Xem trước và session.create cùng lỗi, không lặng lẽ dùng vai trò cùng id của app', async () => {

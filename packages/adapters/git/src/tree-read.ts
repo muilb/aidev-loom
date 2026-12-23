@@ -1,8 +1,11 @@
 // Đọc nguyên byte các file dưới vài đường dẫn ở một commit (plugin snapshot, F06 R2b, T-06-26; `prompt_file` của project, F12
 // R2d, T-05-11; kho memory, T-15-03). Chỉ đọc object đã kiểm mã băm từ commit (`proven-objects.ts`): không đọc working tree,
 // không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
-import { WorkspaceError, assertFullSha, type GitClient, listAll } from './git.ts';
-import { RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, provenCommit, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
+import { WorkspaceError, assertFullSha, type GitClient } from './git.ts';
+import {
+  MAX_DEPTH, MAX_ENTRIES, RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, provenCommit, proveSizes, readBlobs, treeEntries, type FileEntry,
+} from './proven-objects.ts';
+import { decodeUtf8, type Entry } from './tree-hash.ts';
 
 export interface TreeFile {
   /** Đường dẫn từ gốc repo, dấu `/`; đúng như trong tree, chưa kiểm an toàn để ghi ra đĩa. */
@@ -103,8 +106,6 @@ export async function listPathsAt(git: GitClient, root: string, sha: string): Pr
   });
 }
 
-const failed = (message: string) => new WorkspaceError('git_failed', message);
-
 /** Một đường dẫn khác nhau giữa hai commit; mode 6 chữ số, `000000` = không có, `120000` = symlink, `160000` = submodule. */
 export interface TreeChange {
   status: 'A' | 'M' | 'D' | 'T';
@@ -113,22 +114,72 @@ export interface TreeChange {
   newMode: string;
 }
 
+type Side = Entry | undefined;
+type Pair = readonly [string | null, string | null];
+
+const failed = (message: string) => new WorkspaceError('git_failed', `so hai cây: ${message}`);
+const subtree = (e: Side): string | null => (e?.mode === TREE_MODE ? e.oid : null);
+
+/** Ghép mục của hai tree theo thứ tự của git (thư mục so như có `/` ở cuối): file `x` và thư mục `x` là hai mục khác nhau. */
+function paired(a: readonly Entry[], b: readonly Entry[]): [Side, Side][] {
+  const key = (e: Entry): string => (e.mode === TREE_MODE ? `${e.name}/` : e.name);
+  const all = new Map<string, [Side, Side]>();
+  for (const e of a) all.set(key(e), [e, undefined]);
+  for (const e of b) all.set(key(e), [all.get(key(e))?.[0], e]);
+  // Tên là byte (latin1) nên so từng ký tự là so từng byte.
+  return [...all].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([, v]) => v);
+}
+
+/** Đọc trước (đã kiểm mã băm) mọi thư mục khác nhau giữa hai cây, mỗi tầng một lần gọi git. */
+async function loadDiffering(git: GitClient, root: string, from: string, to: string): Promise<(oid: string | null) => readonly Entry[]> {
+  const trees = new Map<string, readonly Entry[]>();
+  const entries = (oid: string | null): readonly Entry[] => {
+    const got = oid === null ? [] : trees.get(oid);
+    if (got === undefined) throw failed(`chưa đọc tree ${oid ?? ''}`);
+    return got;
+  };
+  let seen = 0;
+  for (let level: Pair[] = from === to ? [] : [[from, to]], depth = 0; level.length > 0; depth++) {
+    seen += level.length;
+    if (depth > MAX_DEPTH || seen > MAX_ENTRIES) throw failed('cây quá sâu hay quá nhiều thư mục khác nhau');
+    const need = [...new Set(level.flat().filter((o): o is string => o !== null && !trees.has(o)))];
+    (await treeEntries(git, root, need)).forEach((e, i) => trees.set(need[i] as string, e));
+    const next = new Map<string, Pair>();
+    for (const [x, y] of level) {
+      for (const [p, q] of paired(entries(x), entries(y))) {
+        const pair = [subtree(p), subtree(q)] as const;
+        if (pair[0] !== pair[1]) next.set(pair.join(' '), pair);
+      }
+    }
+    level = [...next.values()];
+  }
+  return entries;
+}
+
 /**
- * Mọi đường dẫn (file, symlink, submodule) khác nhau giữa cây của hai commit, sha đầy đủ. Chỉ so tree, không cần blob; đổi tên là
- * một `D` và một `A`; đổi mode là `M`, đổi loại là `T`. Luôn đủ, thiếu object hay đọc không hết thì ném.
+ * Mọi đường dẫn (file, symlink, submodule) khác nhau giữa cây của hai commit, sha đầy đủ, thứ tự và ý nghĩa như
+ * `git diff-tree -r --no-renames`: đổi tên là một `D` và một `A`; đổi mode là `M`, đổi loại là `T`. Đọc từ object đã kiểm mã băm
+ * (`proven-objects.ts`), không theo replace object hay `.gitmodules`; chỉ so tree, không cần blob. Thiếu hay hỏng object → ném.
  */
 export async function treeChanges(git: GitClient, root: string, from: string, to: string): Promise<TreeChange[]> {
-  assertFullSha(from);
-  assertFullSha(to);
-  const { stdout } = await listAll(git, root, ['diff-tree', '-r', '-z', '--raw', '--no-renames', '--ignore-submodules=none', from, to, '--'], {});
-  const parts = stdout.split('\0');
-  if (parts.pop() !== '' || parts.length % 2 !== 0) throw failed('git diff-tree: output dở dang');
+  const a = (await provenCommit(git, root, from)).tree;
+  const b = (await provenCommit(git, root, to)).tree;
+  const entries = await loadDiffering(git, root, a, b);
   const out: TreeChange[] = [];
-  for (let i = 0; i < parts.length; i += 2) {
-    const m = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([AMDT])$/.exec(parts[i] as string);
-    if (!m) throw failed(`git diff-tree: dòng lạ ${(parts[i] as string).slice(0, 100)}`);
-    out.push({ status: m[3] as TreeChange['status'], path: parts[i + 1] as string, oldMode: m[1] as string, newMode: m[2] as string });
-  }
+  let seen = 0;
+  const walk = (dir: string, x: string | null, y: string | null): void => {
+    for (const [p, q] of paired(entries(x), entries(y))) {
+      if (++seen > MAX_ENTRIES) throw failed('quá nhiều đường dẫn khác nhau');
+      const path = `${dir}${decodeUtf8((p ?? q)?.name ?? '')}`;
+      if (subtree(p) !== null || subtree(q) !== null) {
+        if (p?.oid !== q?.oid) walk(`${path}/`, subtree(p), subtree(q));
+      } else if (p?.mode !== q?.mode || p?.oid !== q?.oid) {
+        const status = !p ? 'A' : !q ? 'D' : p.mode.slice(0, 3) === q.mode.slice(0, 3) ? 'M' : 'T';
+        out.push({ status, path, oldMode: p?.mode ?? '000000', newMode: q?.mode ?? '000000' });
+      }
+    }
+  };
+  if (a !== b) walk('', a, b);
   return out;
 }
 

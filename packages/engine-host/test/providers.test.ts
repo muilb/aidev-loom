@@ -1,5 +1,6 @@
 // T-04-16: registry provider của engine-host — `provider-claude` (claude.exe theo ADR-001), `provider-fake` chỉ ở bản
 // E2E / chạy từ mã nguồn; bản phát hành (define `__AIDEV_E2E__ = false`) không chứa nhánh fake (README Phase 1 §8 Q6).
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,15 @@ import type { AgentEvent, AgentRunInput } from '@aidev/contracts';
 import type { ClaudeQueryFn } from '@aidev/provider-claude';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_CONFIG_SUBDIR, CLAUDE_EXE_PACKAGED, claudeExecutable, CODEX_EXE_PACKAGED, codexExecutable, createProviders } from '../src/providers.ts';
+import {
+  CLAUDE_CONFIG_SUBDIR,
+  CLAUDE_EXE_PACKAGED,
+  claudeExecutable,
+  claudeNativeBinary,
+  CODEX_EXE_PACKAGED,
+  codexExecutable,
+  createProviders,
+} from '../src/providers.ts';
 import { tempHome } from './helpers.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -82,6 +91,54 @@ describe('engine-host — createProviders (T-04-16)', () => {
       expect(fs.existsSync(dev ?? '')).toBe(true);
     }
   });
+
+  it('ADR-001 (T-04-31): gói nền tảng của SDK Claude theo máy; bản phát hành là win32-x64/claude.exe', () => {
+    expect(claudeNativeBinary('win32', 'x64')).toBe('@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe');
+    expect(claudeNativeBinary('linux', 'x64')).toBe('@anthropic-ai/claude-agent-sdk-linux-x64/claude');
+  });
+
+  it('ADR-001 (T-04-31): engine chạy từ bundle bản dev (`pnpm start`) vẫn tìm được claude / codex qua @aidev/engine-host', async () => {
+    // Dựng lại bố cục apps/desktop: node_modules chỉ có @aidev/engine-host (pnpm không đưa provider lên), bundle ở out/.
+    const root = tempHome('aidev dev bundle ');
+    const link = path.join(root, 'node_modules', '@aidev', 'engine-host');
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(path.join(HERE, '..'), link, 'junction');
+    const outfile = path.join(root, 'out', 'engine.mjs');
+    // Bundle tự in kết quả; chạy bằng Node thật (vitest nạp file qua bộ chuyển mã của nó, không giống utilityProcess).
+    const probe = [
+      `import { claudeExecutable, codexExecutable, devAnchors } from ${JSON.stringify(SRC)};`,
+      `const dev = { isPackaged: false, resourcesPath: ${JSON.stringify(RES)} };`,
+      `const packaged = claudeExecutable({ isPackaged: true, resourcesPath: ${JSON.stringify(RES)} });`,
+      'console.log(JSON.stringify({ anchors: devAnchors(), claude: claudeExecutable(dev) ?? null, codex: codexExecutable(dev) ?? null, packaged }));',
+    ].join('\n');
+    await build({
+      stdin: { contents: probe, resolveDir: HERE, loader: 'ts' },
+      outfile, bundle: true, platform: 'node', target: 'node22', format: 'esm', external: ['electron', 'better-sqlite3'],
+      define: { __AIDEV_E2E__: 'false' }, minifySyntax: true, treeShaking: true, logLevel: 'silent',
+      banner: { js: "import { createRequire as __aidevCreateRequire } from 'node:module'; const require = __aidevCreateRequire(import.meta.url);" },
+    });
+    // Electron xoá đường tìm module toàn cục (NODE_PATH) trong main và utilityProcess; shim của pnpm lại đặt NODE_PATH
+    // trỏ vào kho ẩn chứa mọi gói. Bỏ nó đi để giống engine thật.
+    const env = { ...process.env };
+    delete env['NODE_PATH'];
+    const out = execFileSync(process.execPath, [outfile], { encoding: 'utf8', env }).trim().split('\n').at(-1) ?? '';
+    const bundled = JSON.parse(out) as { anchors: string[]; claude: string | null; codex: string | null; packaged: string };
+    // Điểm xuất phát thứ hai là mã nguồn engine-host (đã qua symlink), không phải thư mục tạm.
+    expect(bundled.anchors.map((a) => (a.startsWith('file:') ? fileURLToPath(a) : a))).toEqual([
+      outfile,
+      fs.realpathSync(path.join(HERE, '..', 'src', 'index.ts')),
+    ]);
+    const dev = { isPackaged: false, resourcesPath: RES };
+    const claude = claudeExecutable(dev);
+    expect(claude, 'máy CI có gói nền tảng của SDK Claude').toBeDefined();
+    expect(fs.existsSync(claude ?? '')).toBe(true);
+    expect(bundled.claude).toBe(claude);
+    const codex = codexExecutable(dev);
+    expect(codex, 'máy CI có gói native của Codex').toBeDefined();
+    expect(bundled.codex).toBe(codex);
+    // Bản đóng gói không đổi.
+    expect(bundled.packaged).toBe(path.join(RES, ...CLAUDE_EXE_PACKAGED));
+  }, 120_000);
 
   it('ADR-001 (T-06-30): codex.exe — đóng gói ở <resources>/app.asar.unpacked/out/vendor/codex/<triple>/bin; dev resolve qua @openai/codex-sdk', () => {
     expect(codexExecutable({ isPackaged: true, resourcesPath: RES })).toBe(path.join(RES, ...CODEX_EXE_PACKAGED));

@@ -1,5 +1,5 @@
 # ADR-014 — Trần lõi `kernel` 6 000 dòng (cố định) và 4 package dịch vụ mới cho Phase 2
-Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 6 000, vẫn làm phương án 2 gồm trần cố định không theo phase và 4 package dịch vụ mới, trần package dịch vụ ở §4); §1 và hàng `kernel` của bảng §4 superseded by [ADR-015](ADR-015-core-cap-7000-bundle.md) (Owner duyệt 2026-12-21 trong chat Claude Code)      Ngày: 2026-12-15
+Trạng thái: accepted (Owner duyệt 2026-12-15 trong chat Claude Duet: trần lõi 6 000, vẫn làm phương án 2 gồm trần cố định không theo phase và 4 package dịch vụ mới, trần package dịch vụ ở §4); §1 và hàng `kernel` của bảng §4 superseded by [ADR-015](ADR-015-core-cap-7000-bundle.md) (Owner duyệt 2026-12-21 trong chat Claude Code); hàng `service-memory` của bảng §4 superseded by [ADR-016](ADR-016-memory-cap-3000.md) (khi Owner merge)      Ngày: 2026-12-15
 
 Thay thế (supersedes): ADR-013 §4 (bảng trần và đoạn "Phase 2 trong lõi"). Bổ sung ADR-013 §2 (bốn hàng package mới, cạnh
 `service-project` → `service-config`). ADR-013 vẫn `accepted` cho phần còn lại; theo 03 §4.2, nội dung ADR-013 không bị sửa (chỉ dòng trạng thái ghi phần bị thay).

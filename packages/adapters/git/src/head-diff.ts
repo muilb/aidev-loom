@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
 import { WorkspaceError, listAll, type GitClient } from './git.ts';
+import { RepoObjectError, provenCommit } from './proven-objects.ts';
 import { parseListing, rawTreesMatch, sameStage, treeMatches, type TreeListing } from './tree-hash.ts';
 
 /** Trần số process git băm cùng lúc cho một cây. */
@@ -43,6 +44,14 @@ export async function provenHeadTree(git: GitClient, dir: string, root: string, 
   if (listing === null || odd.length === 0) return listing;
   const raw = await listAll(git, dir, ['cat-file', '--batch'], { ...opts, okCodes: [0, 128], stdin: odd.map((t) => `${t.oid}\n`).join('') });
   return raw.exitCode === 0 && rawTreesMatch(odd, raw.stdout) ? listing : null;
+}
+
+/** Danh sách file của commit `sha` như git đang đọc, đã chứng minh từ `sha`; thiếu, hỏng hay lệch → `RepoObjectError`. */
+export async function commitListing(git: GitClient, dir: string, sha: string, signal?: AbortSignalLike): Promise<TreeListing> {
+  const { tree } = await provenCommit(git, dir, sha);
+  const listing = await provenHeadTree(git, dir, tree, signal, sha);
+  if (listing === null) throw new RepoObjectError(dir, `không đọc được cây của commit ${sha}`);
+  return listing;
 }
 
 export function hashWorkers(files: number, cpus: number = os.availableParallelism()): number {
