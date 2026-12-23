@@ -46,7 +46,7 @@ export interface MemorySelectDeps {
 
 const NONE = { block: null, blockHash: null } as const;
 /** Đường dẫn trong yêu cầu: có `/` hoặc có đuôi file. Không dùng làm lệnh, chỉ để so `paths`. */
-const PATH_RE = /(?:^|[\s`'"(\[])((?:[\w@.-]+\/)+[\w@.-]+|[\w-]+\.[A-Za-z0-9]{1,8})(?=$|[\s`'"),;:\]])/g;
+const PATH_RE = /(?:^|[\s`'"([])((?:[\w@.-]+\/)+[\w@.-]+|[\w-]+\.[A-Za-z0-9]{1,8})(?=$|[\s`'"),;:\]])/g;
 const MAX_REQUEST_FILES = 50;
 
 /** File nhắc tới trong yêu cầu (R23). */
@@ -54,7 +54,8 @@ export function requestFiles(request: string): string[] {
   const out = new Set<string>();
   for (const m of request.matchAll(PATH_RE)) {
     const p = (m[1] ?? '').replace(/^\.\//, '').replace(/[.]+$/, '');
-    if (p !== '' && !p.startsWith('/') && !p.includes('..') && !/^\d+(\.\d+)+$/.test(p)) out.add(p);
+    // Mẫu không bắt đầu bằng `/` (đường dẫn tuyệt đối bị bỏ); số phiên bản `1.2.3` không khớp vì lookahead.
+    if (p !== '' && !p.includes('..')) out.add(p);
     if (out.size >= MAX_REQUEST_FILES) break;
   }
   return [...out].sort();
