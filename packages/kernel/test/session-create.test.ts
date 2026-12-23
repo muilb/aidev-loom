@@ -142,7 +142,7 @@ describe('kernel/session — newId', () => {
     const blocked = new ApiFailure({ code: 'validation_failed', message: 'x', reason: 'requires_unmet' });
     const projectGate: ProjectGate = {
       check: (req) => {
-        calls.push({ projectId: req.projectId, workflowId: req.workflow.id, writes: req.writes });
+        calls.push({ projectId: req.projectId, workflowId: req.entry.workflow.id, writes: req.writes });
         return Promise.resolve(blocked);
       },
     };

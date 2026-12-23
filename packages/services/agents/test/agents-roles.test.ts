@@ -187,7 +187,7 @@ describe('service-agents — withProjectRoleCheck (AC-12-21: lỗi khi tạo ses
     const reads: string[] = [];
     const inner: AgentResolver = { resolve: async (role) => (asked.push(role), { ok: true, ref: OPUS, skipped: [], rest: [] }) };
     const read: ProjectRolesRead = { items: [{ id: 'security-reviewer', base: 'implementer', label: 'x' }], errors: [], uncommitted: false };
-    const r = withProjectRoleCheck(inner, env.services, async (id) => (reads.push(id), read));
+    const r = withProjectRoleCheck(inner, env.services, async (id, at) => (reads.push(at === undefined ? id : `${id}@${at}`), read));
     await expect(r.resolve('security-reviewer', { projectId: '01HP10000000000000000000PP' })).rejects.toMatchObject({
       error: { code: 'validation_failed', reason: 'role_base_changed', details: { roleId: 'security-reviewer', file: '.aidev/roles.yaml' } },
     });
@@ -197,5 +197,8 @@ describe('service-agents — withProjectRoleCheck (AC-12-21: lỗi khi tạo ses
     // Vai trò gốc không đọc roles.yaml (không tốn git ở mọi session).
     expect(reads).toEqual(['01HP10000000000000000000PP', '01HP10000000000000000000PP']);
     expect(asked).toEqual(['reviewer', 'docs', 'security-reviewer']);
+    // Session đang tạo: đọc ở commit cấu hình của nó (T-05-12).
+    await r.resolve('docs', { projectId: '01HP10000000000000000000PP', configAt: 'abc' });
+    expect(reads.at(-1)).toBe('01HP10000000000000000000PP@abc');
   });
 });

@@ -115,7 +115,7 @@ function setup(workflow: Workflow, violations: PolicyViolation[] = []) {
   const review = fakeReview();
   h = chatHarness({
     workflows: [workflow], review: review.port, findings: findingsPort(findings), worktrees, sessionGit: gitPort(pushed),
-    projectGate: { check: () => Promise.resolve(null), prepare: () => Promise.resolve({ blocked: null, pin: PIN }) },
+    projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin: PIN }) },
     extraSteps: steps({ violations, prs }),
   });
   return { h, prs, pushed, findings, review };

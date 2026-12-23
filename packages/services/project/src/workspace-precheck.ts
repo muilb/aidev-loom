@@ -3,7 +3,7 @@
 // Fetch được base mặc định của project → ghi lại như `project.fetch` để badge và commit cấu hình ngoài session theo kịp,
 // rồi cổng đọc lại tập lệnh (tin cậy lại, F12 R2b) ở đúng commit đã chốt.
 import { ApiFailure, apiError, type BaseMode, type SessionBase, type SessionCreateBlockReason, type WorkspacePin } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import type { KernelServices, ProjectGatePinned, SessionBasePin } from '@aidev/kernel';
 import type { ProjectRow, ProjectStore } from './store.ts';
 
 /** Base đã chốt (F10 R1, R1c): kết quả `resolveBase` của adapter. */
@@ -44,11 +44,8 @@ type WorkspaceBlockReason = Extract<SessionCreateBlockReason, 'namespace_missing
 const block = (reason: WorkspaceBlockReason, message: string, details: Record<string, string | null> = {}) =>
   new ApiFailure(apiError('validation_failed', message, { reason, details }));
 
-/**
- * Tiền kiểm workspace của một session sắp tạo. Thứ tự: chốt base (không có base thì không đọc được cấu hình nào) →
- * namespace → `git lfs`. Chỉ đọc git và ghi khoá fetch của project; không tạo gì trên đĩa.
- */
-export async function precheckWorkspace(
+/** Chốt commit base của session sắp tạo (không có base thì không đọc được cấu hình nào). Chỉ đọc git và ghi khoá fetch của project. */
+export async function pinBase(
   services: Pick<KernelServices, 'db' | 'now'>,
   store: ProjectStore,
   port: WorkspacePrecheckPort,
@@ -56,47 +53,40 @@ export async function precheckWorkspace(
   base: SessionBase | undefined,
   /** Fork (F10 R8, T-10-12): base = commit nguồn, không fetch. */
   forkSha?: string,
-): Promise<{ ok: true; pin: WorkspacePin; row: ProjectRow } | { ok: false; failure: ApiFailure }> {
+): Promise<ProjectGatePinned> {
   const baseBranch = base?.branch ?? row.meta.baseBranch;
   if (baseBranch === null) {
-    return { ok: false, failure: block('base_unavailable', 'Project chưa có branch base', { baseBranch: null }) };
+    return { blocked: block('base_unavailable', 'Project chưa có branch base', { baseBranch: null }) };
   }
   const mode: BaseMode = forkSha !== undefined ? { forkSha } : (base?.kind ?? 'remote');
   const resolved = await port.resolveBase({ repo: row.path, baseBranch, mode });
   if ('error' in resolved) {
-    return { ok: false, failure: block('base_unavailable', resolved.message, { baseBranch }) };
+    return { blocked: block('base_unavailable', resolved.message, { baseBranch }) };
   }
   // Base mặc định của project, theo remote: ghi kết quả fetch như `project.fetch` (badge "base có thể cũ", commit cấu hình
   // ngoài session). Chỉ ghi khoá fetch trên dòng đọc lại trong transaction, giữ thay đổi xen giữa.
   const projectBase = mode === 'remote' && row.meta.remote !== null && baseBranch === row.meta.baseBranch && resolved.baseRef === `origin/${baseBranch}`;
-  let next = row;
   if (projectBase) {
     const now = services.now();
     const patch = resolved.stale
       ? { fetchFailedAt: now }
       : { lastFetchAt: resolved.fetchedAt ?? now, fetchedBase: baseBranch, fetchFailedAt: null };
-    next = services.db.tx(() => store.patch(row.id, () => patch)) ?? row;
+    services.db.tx(() => store.patch(row.id, () => patch));
   }
-  const user = await port.namespace({ repo: row.path, configured: row.meta.settings.namespace });
+  const { baseSha, baseRef, fetchedAt, stale } = resolved;
+  return { blocked: null, pin: { baseSha, baseBranch, baseRef, ...(fetchedAt !== undefined ? { fetchedAt } : {}), ...(stale ? { fetchStale: true as const } : {}), projectBase } };
+}
+
+/** Phần chỉ session có worktree cần, ở base đã chốt: namespace rồi `git lfs`. Không tạo gì trên đĩa. */
+export async function checkWorkspace(port: WorkspacePrecheckPort, row: ProjectRow, pin: SessionBasePin): Promise<ProjectGatePinned<WorkspacePin>> {
+  const { namespace, sparse } = row.meta.settings;
+  const user = await port.namespace({ repo: row.path, configured: namespace });
   if (user === null) {
-    return { ok: false, failure: block('namespace_missing', 'Không xác định được namespace cho tên branch (đặt ở Projects › Tổng quan)') };
+    return { blocked: block('namespace_missing', 'Không xác định được namespace cho tên branch (đặt ở Projects › Tổng quan)') };
   }
-  const features = await port.baseFeatures({ repo: row.path, sha: resolved.baseSha });
+  const features = await port.baseFeatures({ repo: row.path, sha: pin.baseSha });
   if (features.lfs && !(await port.lfsAvailable(row.path))) {
-    return { ok: false, failure: block('lfs_missing', 'Commit base dùng Git LFS mà máy chưa có git lfs', { baseSha: resolved.baseSha }) };
+    return { blocked: block('lfs_missing', 'Commit base dùng Git LFS mà máy chưa có git lfs', { baseSha: pin.baseSha }) };
   }
-  const sparse = next.meta.settings.sparse;
-  const pin: WorkspacePin = {
-    user,
-    baseSha: resolved.baseSha,
-    baseBranch,
-    baseRef: resolved.baseRef,
-    ...(resolved.fetchedAt !== undefined ? { fetchedAt: resolved.fetchedAt } : {}),
-    ...(resolved.stale ? { fetchStale: true as const } : {}),
-    lfs: features.lfs,
-    submodules: features.submodules,
-    ...(sparse !== null ? { sparse: [...sparse] } : {}),
-    projectBase,
-  };
-  return { ok: true, pin, row: next };
+  return { blocked: null, pin: { ...pin, user, lfs: features.lfs, submodules: features.submodules, ...(sparse !== null ? { sparse: [...sparse] } : {}) } };
 }

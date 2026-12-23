@@ -112,6 +112,7 @@ function envelopes(t: Targets) {
     { apiVersion: 1, id: 'agent-3', kind: 'command', name: 'input.submit', input: { approvalId: t.askId, values: { scope: 'smoke' } } },
     { apiVersion: 1, id: 'agent-4', kind: 'command', name: 'finding.dismiss', input: { findingId: t.openFinding, reason: REASON } },
     { apiVersion: 1, id: 'agent-5', kind: 'command', name: 'finding.reopen', input: { findingId: t.dismissedFinding } },
+    { apiVersion: 1, id: 'agent-6', kind: 'command', name: 'workflow.trust', input: { projectId: t.askId, id: 'fix', configSha: 'a'.repeat(40), files: [{ kind: 'workflow', path: '.aidev/workflows/fix.yaml', sha256: 'b'.repeat(64) }] } },
   ];
 }
 

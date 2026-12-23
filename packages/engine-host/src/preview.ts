@@ -4,7 +4,7 @@
 import { aidevDiffers, commitOf, type GitClient, uncommittedFiles } from '@aidev/adapter-git';
 import { ApiFailure, apiError, type Db, DEFAULT_PROJECT_DECISIONS_SETTINGS, type PreviewBase } from '@aidev/contracts';
 import { type ConfigGitPort, isBranchName, readTeamConstraints, remoteRef } from '@aidev/service-config';
-import { createProjectStore } from '@aidev/service-project';
+import { createProjectStore, type WorkflowFilesPort, workflowTrustGate } from '@aidev/service-project';
 import type { PreviewPorts, PreviewProjectInfo } from '@aidev/service-workflow-catalog';
 import { pluginPreview } from './plugin-snapshot.ts';
 
@@ -14,6 +14,8 @@ export interface PreviewWiringDeps {
   db: Db;
   /** Phiên bản app cho `requires` (không ảnh hưởng `restrict`). */
   appVersion?: string | undefined;
+  /** Đọc file workflow của project để biết đã tin cậy chưa; vắng → coi là chưa. */
+  workflowFiles?: WorkflowFilesPort | undefined;
 }
 
 type Meta = NonNullable<ReturnType<ReturnType<typeof createProjectStore>['getActive']>>;
@@ -23,7 +25,7 @@ type Meta = NonNullable<ReturnType<ReturnType<typeof createProjectStore>['getAct
  * chỉ khi lần fetch được gần nhất là của branch này; chưa fetch được / lần fetch gần nhất lỗi → `stale` ("base có thể cũ").
  * `origin/<b>` chưa có ở máy → null (session fetch lúc tạo). Branch local không có → `not_found`.
  */
-async function previewBase(git: GitClient, row: Meta, base: { kind: 'remote' | 'local'; branch: string } | undefined): Promise<PreviewBase | null> {
+export async function previewBase(git: GitClient, row: Meta, base: { kind: 'remote' | 'local'; branch: string } | undefined): Promise<PreviewBase | null> {
   const m = row.meta;
   const branch = base?.branch ?? m.baseBranch;
   if (branch === null) return null;
@@ -63,6 +65,14 @@ export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
     plugin: pluginPreview({ git: d.git, project }),
     // Jev theo project (T-14-11); ràng buộc nhóm do catalog áp.
     decisions: (projectId) => store.getActive(projectId)?.meta.settings.decisions ?? DEFAULT_PROJECT_DECISIONS_SETTINGS,
+    async baseSha(projectId, base) {
+      const row = store.getActive(projectId);
+      return row ? ((await previewBase(d.git, row, base))?.sha ?? null) : null;
+    },
+    async trusted({ projectId, entry, sha }) {
+      const row = store.getActive(projectId);
+      return row !== undefined && (await workflowTrustGate(store, d.workflowFiles, row, entry, sha)) === null;
+    },
     async project({ projectId, workspace, base }): Promise<PreviewProjectInfo> {
       const row = store.getActive(projectId);
       if (!row) return { base: null, warnings: [], teamRestrictions: null };

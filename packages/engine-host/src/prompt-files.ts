@@ -1,6 +1,6 @@
 // Nguồn `prompt_file` của snapshot (F05 R6, `SnapshotSources.promptFile`; T-06-36 nối để `implement` chạy được):
-// workflow built-in đọc từ thư mục `workflows/` của app (chỉ đọc, ngoài worktree agent sửa được). Workflow `user` /
-// `project` chưa có nguồn đã tin cậy (`.aidev/` ở commit cấu hình) → `null` (kernel báo `not_found`).
+// workflow built-in đọc từ thư mục `workflows/` của app (chỉ đọc, ngoài worktree agent sửa được); workflow `project` lấy nội dung
+// cổng tạo session đã kiểm (`workflow-trust.ts`); nguồn khác → `null` (kernel báo `not_found`).
 // Theo yêu cầu của kernel: `realpath` phải nằm trong thư mục workflow (chặn symlink / junction), từ chối tên thiết bị
 // Windows ở mọi đoạn và đường dẫn `\\?\` / `\\.\`, chỉ file thường, đọc tối đa `PROMPT_FILE_MAX_BYTES` + 1 byte.
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { PROMPT_FILE_MAX_BYTES, type SnapshotSources } from '@aidev/kernel';
 const DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 /** Đoạn đường dẫn bị từ chối: rỗng / `.` / `..`, tên thiết bị Windows (kể cả có đuôi), ký tự `:` (luồng ADS). */
-function badSegment(seg: string): boolean {
+export function badSegment(seg: string): boolean {
   const s = seg.replace(/[. ]+$/, '');
   return seg === '' || seg === '.' || seg === '..' || DEVICE.test(s) || seg.includes(':');
 }
@@ -43,13 +43,10 @@ export interface PromptFileSource {
   promptFile: NonNullable<SnapshotSources['promptFile']>;
 }
 
-/**
- * Gộp `promptFile` của nguồn workflow built-in vào `snapshotSources` của runtime; nguồn không có (test tự dựng port) →
- * `{}` (giữ nguyên `snapshotSources` sẵn có).
- */
-export function withBuiltInPrompts(sources: SnapshotSources | undefined, workflows: object | undefined): { snapshotSources?: SnapshotSources } {
-  const read = workflows && 'promptFile' in workflows ? (workflows as Partial<PromptFileSource>).promptFile : undefined;
-  return typeof read === 'function' ? { snapshotSources: { ...sources, promptFile: read } } : {};
+/** `snapshotSources` của runtime kèm `promptFile` theo nguồn của workflow: `project`, còn lại là nguồn built-in `workflows`. */
+export function withPrompts(sources: SnapshotSources | undefined, workflows: object | undefined, project: SnapshotSources['promptFile']): SnapshotSources {
+  const builtIn = workflows && 'promptFile' in workflows ? (workflows as Partial<PromptFileSource>).promptFile : undefined;
+  return { ...sources, promptFile: async (scope, file) => (await (scope.entry.source === 'project' ? project : builtIn)?.(scope, file)) ?? null };
 }
 
 /** Đọc `prompt_file` của workflow built-in trong `dir`; sai / không có → `null`. */

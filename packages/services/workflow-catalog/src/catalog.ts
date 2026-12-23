@@ -31,7 +31,7 @@ export interface CatalogEntry {
   overridden: boolean;
   /** false = bị nguồn nạp sau che. */
   effective: boolean;
-  /** Commit cấu hình đã đọc file (nguồn `project`, 02 §3.9). */
+  /** Commit đã đọc nguồn `project` để ra dòng này (02 §3.9); `LayeredCatalog.effective` điền cả khi ra dòng built-in. */
   configSha?: string;
 }
 
@@ -136,9 +136,20 @@ function budgetLeft(v: unknown, left: number): number {
   return n;
 }
 
+/**
+ * Chỉ kiểu của JSON. Tag YAML (`!!set`, ngày của YAML 1.1) và `.inf` cho giá trị mà `canonicalJson` không phân biệt được: hai nội
+ * dung khác nhau sẽ cùng `hash`, trong khi tin cậy theo nội dung dựa vào `hash` (INV-21).
+ */
+function jsonOnly(v: unknown): boolean {
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (typeof v !== 'object' || v === null) return typeof v !== 'bigint';
+  return (Array.isArray(v) || Object.prototype.toString.call(v) === '[object Object]') && Object.values(v).every(jsonOnly);
+}
+
 /** Kiểm một file: workflow dùng được, hoặc lý do bỏ qua. Quy tắc 1–4, 6, 7 ở `validateWorkflow`; 5, 9 và phần còn lại của 6, 8 ở đây. */
 function checkFile(f: WorkflowFile, source: WorkflowSource): Checked<{ workflow: Workflow }> {
   if (budgetLeft(f.data, MAX_EXPANDED) < 0) return invalidFile(null, [{ at: '', code: 'too_big', text: 'nội dung quá lớn sau khi mở alias YAML' }]);
+  if (!jsonOnly(f.data)) return invalidFile(null, [{ at: '', code: 'not_json', text: 'có giá trị không phải kiểu JSON (tag YAML, ngày, .inf)' }]);
   const version = checkSchemaVersion(f.data, 'workflow');
   if (!version.ok && version.reason === 'unsupported_major') return { message: `Cần aidev hỗ trợ workflow@${version.major}`, invalid: { cause: { reason: 'unsupported_major', major: version.major } } };
   const r = validateWorkflow(f.data, { stepConfig, ...(f.bytes === undefined ? {} : { fileBytes: f.bytes }) });
