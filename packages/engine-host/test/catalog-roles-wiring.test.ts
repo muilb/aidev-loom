@@ -63,6 +63,7 @@ function boot() {
   fs.writeFileSync(path.join(wfDir, 'rv.yaml'), workflow('rv', 'reviewer'));
   fs.writeFileSync(path.join(wfDir, 'secchat.yaml'), workflow('secchat', 'sec-review', 'chat'));
   const own = (id: string, role: string, extra: string) => fs.writeFileSync(path.join(wfDir, `${id}.yaml`), `${workflow(id, role)}      agent: codex/fake-large\n${extra}`);
+  fs.writeFileSync(path.join(wfDir, 'fix.yaml'), workflow('fix', 'fixer'));
   own('cximpl', 'fixer', '');
   own('cxturns', 'planner', '      max_turns: 3\n');
   const providers = createProviderRegistry();
@@ -183,5 +184,18 @@ describe('engine-host — vai trò tuỳ chỉnh ở catalog / session.create (T
     expect(agentsOf(await preview('cxturns', projectId))).toMatchObject([{ selected: { provider: 'codex' } }]);
     expect(errors.map(String)).toEqual([expect.stringContaining('cxturns.yaml, cảnh báo: bước s: Codex không áp được max_turns')]);
     expect(snapshotAgents(sessionId(await create('cxturns', projectId)))['planner']?.ref).toMatchObject({ provider: 'codex' });
+  });
+
+  it('AC-06-11 (T-06-32): .aidev/roles.yaml gán Codex cho vai trò base implementer → Xem trước và session.create cùng lỗi, không lặng lẽ dùng vai trò cùng id của app', async () => {
+    const { call, register, preview, create, sessionsCount, errors } = boot();
+    expect((await call('command', 'role.save', { id: 'fixer', base: 'implementer', label: 'Sửa', chain: [FAKE] })).ok).toBe(true);
+    const roles = (chain: string) => ({ '.aidev/roles.yaml': `schema: aidev/roles@1\nroles:\n  fixer:\n    base: implementer\n    label: Sửa\n    chain: [${chain}]\n` });
+    const projectId = await register(repo(roles('fake/fake-large, codex/fake-large')));
+    const bad = { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.role': 'role_capability' } };
+    expect((await preview('fix', projectId)).error).toMatchObject(bad);
+    expect((await create('fix', projectId)).error).toMatchObject(bad);
+    expect(sessionsCount()).toBe(0);
+    expect(agentsOf(await preview('fix', await register(repo(roles('fake/fake-large')))))).toMatchObject([{ role: 'fixer', selected: { provider: 'fake' } }]);
+    expect(errors).toEqual([]);
   });
 });

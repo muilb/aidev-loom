@@ -176,7 +176,7 @@
         "title": "Provider không ép được phạm vi đọc",
         "label": "Cho phép dùng provider không ép được phạm vi đọc (Codex)",
         "hint": "Mặc định tắt: khi phạm vi đọc là chỉ trong worktree, project không dùng được các provider này.",
-        "notYet": "Phiên bản này mới lưu lựa chọn, chưa áp dụng: provider này vẫn bị chặn khi phạm vi đọc là chỉ trong worktree.",
+        "applies": "Bật: chỉ áp cho session mới. Tắt: session đang mở cũng bị chặn từ lượt kế tiếp.",
         "confirm": {
           "title": "Cho phép provider không ép được phạm vi đọc?",
           "body": "Áp dụng cho project {{name}}. Hậu quả:",

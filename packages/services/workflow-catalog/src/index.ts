@@ -83,7 +83,7 @@ export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; pr
     if (!isAgentStep(s)) return;
     const role = s.with.role;
     const base = isBaseRole(role) ? role : (roleDefinition(role, ctx.settings, ctx.project)?.base ?? null);
-    const bad = base === null ? 'role_undeclared' : profileMismatch(s, base);
+    const bad = base === null ? (ctx.project?.rejected?.includes(role) ? 'role_capability' : 'role_undeclared') : profileMismatch(s, base);
     if (bad) out[`steps.${i}.with.role`] = bad;
     // AC-06-11: chuỗi riêng của bước chỉ gồm provider không ghi được file (Codex) thì vai trò `implementer` không có ai làm.
     const chain = stepChain(s.with.agent);
@@ -240,10 +240,10 @@ async function preview(
   const { projectId } = req;
   // Commit cấu hình như session sẽ dùng: base, không thì commit đã tra workflow (vắng = mặc định của từng nguồn).
   const at = info.base?.sha ?? e.configSha;
-  const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, settings, projectId, at) : undefined;
+  const registry = requireProviders(services);
+  const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, { settings, registry }, projectId, at) : undefined;
   const workspace = workspaceOf(e.workflow) === 'worktree';
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
-  const registry = requireProviders(services);
   const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
   // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
   // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
