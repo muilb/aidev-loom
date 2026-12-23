@@ -1,5 +1,5 @@
 # F13 — Audit và lịch sử
-Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R4b, AC-13-09, AC-13-11 thêm mã lỗi `audit_unavailable`, Owner duyệt 2026-12-10; R3 xoay khoá khi chuỗi rỗng, thêm AC-13-15, Owner duyệt cùng ngày; R1 `trust_granted` cho workflow (F12 R2d), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; thêm `commands?` (T-05-14), chờ duyệt trong PR)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
+Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R4b, AC-13-09, AC-13-11 thêm mã lỗi `audit_unavailable`, Owner duyệt 2026-12-10; R3 xoay khoá khi chuỗi rỗng, thêm AC-13-15, Owner duyệt cùng ngày; R1 `trust_granted` cho workflow (F12 R2d), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; thêm `commands?` (T-05-14), Owner chốt 2026-12-23)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
 
 ## 1. Mục tiêu
 Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong session nào; phát hiện được log bị sửa; xuất được để báo cáo.

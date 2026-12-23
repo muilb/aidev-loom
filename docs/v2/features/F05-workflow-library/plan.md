@@ -375,7 +375,7 @@ là symlink, quá lớn, thiếu); thử bỏ từng điều kiện S1–S6 đ�
 
 ### 11.9 File lệnh của repo mà prompt gọi (T-05-14)
 
-Trạng thái: Owner chốt nguyên tắc 2026-12-23 (§11.8 mục 8). **Chi tiết dưới đây chờ Owner duyệt trong PR.** Dẫn code theo nhánh
+Trạng thái: **Owner chốt 2026-12-23** nguyên tắc (§11.8 mục 8) và ba điểm ở cuối mục. Dẫn code theo nhánh
 sóng `int/p2-2a` (`a077782`). "Đo" = chạy Claude Code 2.1.337 (bản ghim) với model giả trên máy, xem nội dung thật sự gửi đi.
 
 **Đường đi hiện tại.** Bước `agent` nhận lệnh ở đầu prompt rồi viết lại `/<lệnh>` thành `/repo:<lệnh>` (`steps/src/agent/plugin.ts`).
@@ -418,9 +418,9 @@ dòng (đưa chữ gốc của `prompt_file` cho bước), `service-project` g�
 tên có template, tên trùng, lệnh trong `prompt_file`, đồng đội đổi file lệnh, bản đã làm sạch khác bản gốc, message không gọi lệnh mà
 bắt đầu bằng `/`; một test chạy Claude Code thật khoá các kết quả "Đo" ở trên để nâng SDK thì biết.
 
-**Câu hỏi mở cho Owner.**
+**Owner chốt 2026-12-23**, cả ba theo đề xuất:
 
-1. **Skill gọi bằng `/tên`** (`.claude/skills/<tên>/SKILL.md`). Nay không gọi được: aidev chỉ nhận lệnh trong `.claude/commands`, tên khác
-   thì từ chối. Đề xuất: giữ như vậy. Sau này muốn cho gọi thì skill đó phải tin cậy như file lệnh.
-2. **Bản đã làm sạch hay bản gốc** (bảng trên). Đề xuất: bản đã làm sạch.
-3. **Tên lệnh có template** thì từ chối thay vì tin cậy mọi lệnh. Đề xuất: từ chối.
+1. **Skill gọi bằng `/tên`** (`.claude/skills/<tên>/SKILL.md`): giữ như nay, không cho gọi; aidev chỉ nhận lệnh trong
+   `.claude/commands`. Sau này muốn cho gọi thì skill đó phải tin cậy như file lệnh.
+2. **Màn tin cậy hiện và băm bản đã làm sạch**, đúng bản sẽ chạy, kèm dấu khi khác file trong repo.
+3. **Tên lệnh có template** thì từ chối, yêu cầu viết sẵn tên; không tin cậy thay mọi lệnh của repo.
