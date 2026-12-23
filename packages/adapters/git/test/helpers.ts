@@ -68,11 +68,11 @@ export async function initRepo(git: GitClient, dir: string, files: Record<string
   return fs.readFileSync(path.join(dotGit, 'refs', 'heads', 'main'), 'utf8').trim();
 }
 
-/** Gitdir của cây `dir`, theo thư mục `.git` hay file `.git` trỏ tới; viết dấu `/` như `git rev-parse --absolute-git-dir`. */
+/** Gitdir của cây `dir`, theo thư mục `.git` hay file `.git` trỏ tới: đường dẫn thật (TEMP có thể là dạng 8.3), dấu `/`, như `git rev-parse --absolute-git-dir`. */
 export function gitDirOf(dir: string): string {
   const dotGit = path.join(dir, '.git');
   const at = fs.statSync(dotGit).isDirectory() ? dotGit : path.resolve(dir, fs.readFileSync(dotGit, 'utf8').replace(/^gitdir: /, '').trimEnd());
-  return at.replaceAll('\\', '/');
+  return fs.realpathSync.native(at).replaceAll('\\', '/');
 }
 
 /** Sau khi chép cây có sẵn: ghi lại stat của file trong index, như cây vừa checkout. */
