@@ -144,6 +144,12 @@ const tokens = z.number().int().nonnegative();
 export const USAGE_SCOPES = ['call', 'session_total'] as const;
 
 /**
+ * Trần của event `plugins_loaded` (F06 R2b). Provider cắt danh sách dài hơn và đặt `truncated: true`; tên / đường dẫn dài
+ * hơn trần → cắt.
+ */
+export const PLUGINS_LOADED_LIMITS = { plugins: 50, skills: 500, name: 200, path: 4096 } as const;
+
+/**
  * Sự kiện của một lượt (02 §5). Usage: `input` GỒM cả `cacheRead` và `cacheWrite`.
  * - `scope: 'call'`: một lần gọi model trong lượt (kernel ép budget giữa lượt, INV-09).
  * - `scope: 'session_total'`: cuối lượt, đúng một event = tổng CỘNG DỒN của phiên SDK; kernel trừ mốc (`turnUsage`).
@@ -177,6 +183,27 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     preTokens: tokens,
     postTokens: tokens.optional(),
     durationMs: tokens.optional(),
+  }),
+  /**
+   * Plugin và skill mà provider báo đã nạp khi mở lượt (F06 R2b; Claude: message `system/init`), kể cả plugin / skill ở tầng
+   * managed của máy. Chỉ để ghi transcript (kiểm lại sau), kernel không quyết định gì theo event này. Không phát khi provider
+   * không báo hoặc cả hai danh sách rỗng.
+   */
+  z.object({
+    type: z.literal('plugins_loaded'),
+    plugins: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(PLUGINS_LOADED_LIMITS.name),
+          /** Thư mục plugin provider báo (plugin snapshot của session hoặc plugin managed); vắng nếu provider không báo. */
+          path: z.string().min(1).max(PLUGINS_LOADED_LIMITS.path).optional(),
+        }),
+      )
+      .max(PLUGINS_LOADED_LIMITS.plugins),
+    /** Tên skill như provider báo (Claude: `<plugin>:<skill>` với skill của plugin). */
+    skills: z.array(z.string().min(1).max(PLUGINS_LOADED_LIMITS.name)).max(PLUGINS_LOADED_LIMITS.skills),
+    /** Có danh sách vượt `PLUGINS_LOADED_LIMITS` và đã bị cắt. */
+    truncated: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal('done'),
