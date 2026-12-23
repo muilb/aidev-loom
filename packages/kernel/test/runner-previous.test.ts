@@ -66,6 +66,8 @@ describe('kernel/runner — ctx.agents.previous (T-06-22)', () => {
     expect(seen[0]).toBeNull();
     expect(seen[1]).toMatchObject({ sdkSessionId: 'A', sameProvider: true, contextTokens: 40, finalText: 'kết quả', filesChanged: ['a.ts'], findings: [] });
     expect(seen[2]).toMatchObject({ contextTokens: 60 });
+    // Provider giả của lõi không khai cửa sổ của model → vắng, bước coi như không biết (Q6-F06-6).
+    expect(seen[1]).not.toHaveProperty('contextWindow');
     expect(c.fake.inputs.map((i) => [i.resumeSessionId, i.persistSession])).toEqual([[undefined, true], ['A', true], ['A', true]]);
     // Tổng = `session_total` cuối của phiên, không cộng chồng.
     expect(c.row(id).usage).toMatchObject({ inputTokens: 300, turns: 3 });
