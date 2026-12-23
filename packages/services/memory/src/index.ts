@@ -10,6 +10,9 @@ import { createTeamSource, type MemoryTreeReader } from './team-source.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
 export { createEpisodeSource, EPISODE_LIMITS, EPISODE_TAGS, type MemoryDb } from './episodes.ts';
+export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.ts';
+export type { MemoryIndexDb } from './index-store.ts';
+export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
 export { lintMemory, lintStore, type MemoryLintReport, type RepoFiles } from './lint.ts';
 export type { ConfigCommit } from './lint-query.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';

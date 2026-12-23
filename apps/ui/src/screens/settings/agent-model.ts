@@ -1,10 +1,13 @@
 // Logic thuần của Settings › Agent (F12 R5, R6; 01 §3.3): lọc provider / model theo năng lực vai trò, trạng thái từng dòng.
 import { ROLE_REQUIREMENTS, type AgentRef, type AgentRole, type ProviderStatus } from '@aidev/contracts';
 
-/** AC-12-10: vai trò cần ghi (implementer) chỉ nhận provider `write: true`; provider phải khai báo hỗ trợ vai trò. */
-export function eligibleProviders(role: AgentRole, providers: readonly ProviderStatus[]): ProviderStatus[] {
+/**
+ * AC-12-10: vai trò cần ghi (implementer) chỉ nhận provider `write: true`; provider phải khai báo hỗ trợ vai trò.
+ * `allowed`: provider nhóm cho dùng (`restrict.providers`, F12 R2c); vắng = không ràng buộc.
+ */
+export function eligibleProviders(role: AgentRole, providers: readonly ProviderStatus[], allowed?: readonly string[]): ProviderStatus[] {
   const req = ROLE_REQUIREMENTS[role];
-  return providers.filter((p) => p.manifest.roles.includes(role) && (!req.providerWrite || p.manifest.capabilities.write));
+  return providers.filter((p) => p.manifest.roles.includes(role) && (!req.providerWrite || p.manifest.capabilities.write) && (!allowed || allowed.includes(p.manifest.id)));
 }
 
 /** Reviewer chỉ model có `structuredOutput` (F12 R6). */
@@ -14,10 +17,11 @@ export function eligibleModels(role: AgentRole, provider: ProviderStatus | undef
   return provider.models.filter((m) => !req.structuredOutput || m.capabilities.structuredOutput);
 }
 
-/** Biểu tượng trạng thái một dòng (R6): dùng được / chưa đăng nhập / model không có / provider không có. */
-export type RowStatus = 'ok' | 'not_logged_in' | 'model_not_found' | 'unknown_provider';
+/** Biểu tượng trạng thái một dòng (R6): dùng được / chưa đăng nhập / model không có / provider không có / nhóm không cho dùng. */
+export type RowStatus = 'ok' | 'not_logged_in' | 'model_not_found' | 'unknown_provider' | 'team_restricted';
 
-export function rowStatus(ref: Pick<AgentRef, 'provider' | 'model'>, providers: readonly ProviderStatus[]): RowStatus {
+export function rowStatus(ref: Pick<AgentRef, 'provider' | 'model'>, providers: readonly ProviderStatus[], allowed?: readonly string[]): RowStatus {
+  if (allowed && !allowed.includes(ref.provider)) return 'team_restricted';
   const p = providers.find((x) => x.manifest.id === ref.provider);
   if (!p) return 'unknown_provider';
   if (p.auth.state !== 'ok') return 'not_logged_in';
