@@ -70,10 +70,11 @@ export function selfTestPort(d: SelfTestDeps): SelfTestPort {
       const out = path.join(projectDir, id);
       running.add(pathKey(wt));
       running.add(pathKey(out));
-      fs.mkdirSync(worktreesDir, { recursive: true });
-      const key = await d.workspace.repoKey(repo);
+      let key: string | undefined;
       let release: (() => void) | undefined;
       try {
+        fs.mkdirSync(worktreesDir, { recursive: true });
+        key = await d.workspace.repoKey(repo);
         const gitDir = await d.mutex.run(key, async () => {
           for (const old of await stale(repo)) await removeWorktree(repo, old);
           await quiet(() => d.git.run(repo, ['worktree', 'prune']));
@@ -90,10 +91,12 @@ export function selfTestPort(d: SelfTestDeps): SelfTestPort {
         return await fn({ path: real, runner: r.runner });
       } finally {
         release?.();
-        await d.mutex.run(key, async () => {
-          await removeWorktree(repo, wt);
-          await quiet(() => d.git.run(repo, ['worktree', 'prune']));
-        });
+        if (key !== undefined) {
+          await d.mutex.run(key, async () => {
+            await removeWorktree(repo, wt);
+            await quiet(() => d.git.run(repo, ['worktree', 'prune']));
+          });
+        }
         running.delete(pathKey(wt));
         running.delete(pathKey(out));
       }

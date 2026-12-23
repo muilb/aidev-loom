@@ -110,6 +110,41 @@ describe('engine-host Self-test (F08 R7; T-08-09)', () => {
     expect(worktreeList()).toHaveLength(2);
   });
 
+  it('worktree tên self-test-… nằm ngoài <AIDEV_HOME>/worktrees (của dev) không bị coi là đồ sót, không bị xoá', async () => {
+    const { dir, port, worktreeList } = setup();
+    const head = (await port.head(dir)) ?? '';
+    const devOwn = path.join(tempHome('aidev selftest dev '), `${SELF_TEST_PREFIX}x`);
+    git(dir, 'worktree', 'add', '-q', '--detach', devOwn, head);
+    fs.writeFileSync(path.join(devOwn, 'việc dở.txt'), 'x');
+    await port.withWorktree({ repo: dir, projectId: 'P1', sha: head }, async () => {});
+    expect(fs.readFileSync(path.join(devOwn, 'việc dở.txt'), 'utf8')).toBe('x');
+    expect(worktreeList()).toHaveLength(2);
+  });
+
+  it('hai lần Self-test chồng nhau trên cùng repo: lần sau không xoá worktree / output của lần đang chạy', async () => {
+    const { dir, port, worktreeList } = setup();
+    const head = (await port.head(dir)) ?? '';
+    const run = (wt: { path: string; runner: { run: (r: never) => Promise<{ outputPath: string }> } }) =>
+      wt.runner.run({ projectId: 'P1', sessionSeq: 0, worktree: wt.path, def: def('unit'), cacheDirs: [], sharedCache: {} } as never);
+    let firstPath = '';
+    let firstOut = '';
+    await port.withWorktree({ repo: dir, projectId: 'P1', sha: head }, async (first) => {
+      firstPath = first.path;
+      firstOut = (await run(first)).outputPath;
+      const secondOut = await port.withWorktree({ repo: dir, projectId: 'P1', sha: head }, async (second) => {
+        expect(second.path).not.toBe(firstPath);
+        return (await run(second)).outputPath;
+      });
+      expect(fs.existsSync(firstPath)).toBe(true);
+      expect(git(firstPath, 'rev-parse', 'HEAD')).toBe(head);
+      expect(fs.existsSync(firstOut)).toBe(true);
+      expect(fs.existsSync(secondOut)).toBe(true);
+      expect(worktreeList()).toHaveLength(2);
+    });
+    expect(fs.existsSync(firstPath)).toBe(false);
+    expect(worktreeList()).toHaveLength(1);
+  });
+
   it('chỉ giữ output của lần Self-test mới nhất của project', async () => {
     const { dir, port } = setup();
     const head = (await port.head(dir)) ?? '';
