@@ -193,7 +193,7 @@ export async function countLines(store: DiffStore, oids: readonly string[], sign
     }
     total += bytes;
     const res = await store.git.run(store.dir, ['cat-file', '--batch', '--buffer'], { signal, stdin: batch.map((oid) => `${oid}\n`).join(''), stdoutEncoding: 'latin1', maxOutputBytes: bytes + batch.length * 100 });
-    for (const { oid, body } of hashedObjects(res.stdout)) lines.set(oid, (body.match(/\n/g)?.length ?? 0) + (body === '' || body.endsWith('\n') ? 0 : 1));
+    for (const { oid, type, body } of hashedObjects(res.stdout)) if (type === 'blob') lines.set(oid, (body.match(/\n/g)?.length ?? 0) + (body === '' || body.endsWith('\n') ? 0 : 1));
   }
   return lines;
 }

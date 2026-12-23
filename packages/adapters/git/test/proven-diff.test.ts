@@ -7,6 +7,7 @@ import {
   RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type GitClient,
 } from '../src/index.ts';
 import { DIFF_FILE_BYTES, sameChanges } from '../src/proven-diff.ts';
+import { objectHash } from '../src/tree-hash.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 import { dropLoose, putLoose, raw, store } from './object-store.ts';
 
@@ -110,8 +111,14 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
     for (const [k, v] of [['core.bigFileThreshold', '1'], ['diff.javascript.binary', 'true'], ['diff.noprefix', 'true']] as const) raw(repo, ['config', k, v]);
     fs.mkdirSync(path.join(repo, '.git', 'info'), { recursive: true });
     fs.writeFileSync(path.join(repo, '.git', 'info', 'attributes'), '* -diff\n');
-    expect((await readDiff(fresh(), repo, from, to)).map((e) => [e.path, e.added, e.deleted])).toEqual([['.gitattributes', 1, 1], ['a.js', 50, 1]]);
-    const p = await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 10_000);
+    // Config và thuộc tính cấp máy cũng vậy.
+    const [config, attributes] = [path.join(repo, '..', 'config máy'), path.join(repo, '..', 'thuộc tính máy')];
+    fs.writeFileSync(config, '[diff]\n\tnoprefix = true\n');
+    fs.writeFileSync(attributes, '* -diff\n');
+    const run: GitClient['run'] = (cwd, args, o) => git.run(cwd, ['-c', `core.attributesFile=${attributes}`, ...args], { ...o, env: { GIT_CONFIG_GLOBAL: config, ...o?.env } });
+    const machine: GitClient = { run, out: async (cwd, args, o) => (await run(cwd, args, o)).stdout.trim() };
+    expect((await readDiff(machine, repo, from, to)).map((e) => [e.path, e.added, e.deleted])).toEqual([['.gitattributes', 1, 1], ['a.js', 50, 1]]);
+    const p = await filePatch(machine, repo, { from, to }, { path: 'a.js' }, 10_000);
     expect(p).toMatchObject({ binary: false, truncated: false, patch: expect.stringContaining('+++ b/a.js\n@@') });
   });
 
@@ -123,6 +130,12 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
     const to = commit(repo, { 'a.js': `\0\n${'x\n'.repeat(40)}`, 'to.txt': 'y'.repeat(DIFF_FILE_BYTES + 1) });
     const diff = await readDiff(fresh(), repo, from, to);
     expect(diff.map((e) => [e.path, e.added, e.lines])).toEqual([['a.js', null, 44], ['bỏ.bin', null, 1], ['mới.bin', null, 0], ['to.txt', null, null]]);
+    // Mục ghi là file mà trỏ tới một thư mục: không đếm như file.
+    const tree = Buffer.concat([Buffer.from('100644 d\0'), Buffer.from(at(repo, 'HEAD^{tree}'), 'hex')]);
+    const oid = objectHash('tree', tree.toString('latin1'), 40);
+    putLoose(store(repo), oid, 'tree', tree);
+    const odd = raw(repo, ['commit-tree', '-m', 'x', oid]).toString().trim();
+    expect((await readDiff(fresh(), repo, to, odd)).find((e) => e.path === 'd')).toMatchObject({ added: null, lines: null });
     expect(await filePatch(fresh(), repo, { from, to }, { path: 'to.txt' }, 100)).toEqual({ patch: '', truncated: true, binary: false });
     expect(await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 100)).toEqual({ patch: '', truncated: false, binary: true });
   });
