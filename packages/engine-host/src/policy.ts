@@ -2,7 +2,7 @@
 // (T-08-12, INV-04), `checkedSha` của `check` passed cuối, `memory_commits` của session, và đọc diff / nội dung / commit
 // bằng `adapters/git` (T-08-04) ghim vào `gitDir` của worktree (`workspace_json`), không tin file `.git` trong cây.
 import path from 'node:path';
-import { type GitClient, commitsBetween, pinGit, readDiff, showFile } from '@aidev/adapter-git';
+import { type GitClient, commitsBetween, isAncestorOf, pinGit, readDiff, showFile } from '@aidev/adapter-git';
 import { WorkspaceInfoSchema, type Db } from '@aidev/contracts';
 import { readSnapshot } from '@aidev/kernel';
 import type { PolicyPort } from '@aidev/steps';
@@ -22,11 +22,13 @@ const sessionRow = (db: Db, sessionId: string): Row | undefined =>
 /** Git ghim vào `gitDir` của worktree session; ném lỗi khi session không có worktree đã ghim. */
 export function pinnedSession(db: Db, git: GitClient, sessionId: string, row = sessionRow(db, sessionId)): () => { git: GitClient; dir: string } {
   const info = row?.ws ? WorkspaceInfoSchema.safeParse(JSON.parse(row.ws)) : null;
+  // Một client cho mọi lần đọc: object đã kiểm mã băm được nhớ theo client.
+  let client: { git: GitClient; dir: string } | undefined;
   return () => {
     if (!info?.success || info.data.gitDir === undefined) throw new Error('session không có worktree đã ghim gitDir');
     const { path: dir, gitDir } = info.data;
     // `<common>/worktrees/<tên>` → `<common>` (worktree do engine tạo), như `session-git.ts`.
-    return { git: pinGit(git, dir, gitDir, path.dirname(path.dirname(gitDir))), dir };
+    return (client ??= { git: pinGit(git, dir, gitDir, path.dirname(path.dirname(gitDir))), dir });
   };
 }
 
@@ -55,6 +57,10 @@ export function policyPort(db: Db, git: GitClient, sessionId: string): PolicyPor
     async show(sha, file, signal) {
       const p = pinned();
       return showFile(p.git, p.dir, sha, file, SHOW_MAX_BYTES, signal ? { signal } : {});
+    },
+    async isAncestor(ancestor, sha, signal) {
+      const p = pinned();
+      return isAncestorOf(p.git, p.dir, ancestor, sha, signal ? { signal } : {});
     },
     async commits(from, to, signal) {
       const p = pinned();

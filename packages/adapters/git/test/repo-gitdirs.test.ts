@@ -4,21 +4,33 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { captureConfigFile, captureGitDirGroups, enforceGitDirFiles, filesWithoutGitDir, gitDirGroups, packFiles } from '../src/index.ts';
-import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { gitDirOf, initRepo, makeKit, tmp, write } from './helpers.ts';
+import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
 const SALT = '0123456789abcdef'.repeat(2);
 
-/** Repo có submodule `libs/một` đã khởi tạo ở checkout chính và ở worktree `wt`. */
-async function setup() {
-  const root = fs.realpathSync.native(tmp('nhóm gitdir '));
-  const lib = path.join(root, 'lib');
+/** Repo nguồn của submodule, dùng chung, chỉ đọc. */
+const library = once(async () => {
+  const lib = path.join(fs.realpathSync.native(tmp('nhóm gitdir lib ')), 'lib');
   await initRepo(git, lib, { 'a.ts': 'a\n' });
+  return lib;
+});
+const template = once(async () => {
+  const root = fs.realpathSync.native(tmp('nhóm gitdir '));
   const repo = path.join(root, 'repo');
   await initRepo(git, repo, { 'a.ts': 'a\n' });
-  await git.run(repo, ['submodule', 'add', '-q', lib, 'libs/một']);
+  await git.run(repo, ['submodule', 'add', '-q', await library(''), 'libs/một']);
   await git.run(repo, ['commit', '-q', '-m', 'sub']);
-  const { gitDir } = await ws.addWorktree({ repo, path: path.join(root, 'wt'), branch: 'aidev/s6/nhom', startSha: await git.out(repo, ['rev-parse', 'HEAD']), submodules: true });
+  await ws.addWorktree({ repo, path: path.join(root, 'wt'), branch: 'aidev/s6/nhom', startSha: await git.out(repo, ['rev-parse', 'HEAD']), submodules: true });
+  return root;
+});
+
+/** Bản chép riêng của repo có submodule `libs/một` đã khởi tạo ở checkout chính và ở worktree `wt`. */
+async function setup() {
+  const root = copyTemplate(await template(''));
+  const [lib, repo] = [await library(''), path.join(root, 'repo')];
+  const gitDir = path.normalize(gitDirOf(path.join(root, 'wt')));
   const common = path.join(repo, '.git');
   const capture = async (group?: string) => (await captureGitDirGroups(git, group ? [group] : gitDirGroups(common), SALT)).flatMap((g) => g.files);
   return { root, lib, repo, gitDir, common, mainSub: path.join(common, 'modules', 'libs', 'một'), wtSub: path.join(gitDir, 'modules', 'libs', 'một'), capture };
@@ -28,6 +40,18 @@ const get = async (file: string, key: string): Promise<string | null> => {
   const r = await git.run(os.tmpdir(), ['config', '--file', file, '--get', key], { okCodes: [0, 1] });
   return r.exitCode === 0 ? r.stdout.trim() : null;
 };
+
+/** Giá trị cuối của mọi khoá trong `file`, đọc một lần. */
+const getAll = async (file: string): Promise<Map<string, string>> => {
+  const { stdout } = await git.run(os.tmpdir(), ['config', '--file', file, '--list', '-z']);
+  return new Map(stdout.split('\0').filter((r) => r !== '').map((r) => [r.slice(0, r.indexOf('\n')), r.slice(r.indexOf('\n') + 1)]));
+};
+/** Thêm nhiều khoá (`a.b` hay `a.<tên>.b`) vào cuối `file`, như từng lệnh `git config --add`. */
+const addAll = (file: string, entries: Record<string, string>): void =>
+  fs.appendFileSync(file, Object.entries(entries).map(([k, v]) => {
+    const [section, name, last] = [k.split('.')[0], k.split('.').slice(1, -1).join('.'), k.split('.').at(-1)];
+    return `[${section}${name === '' ? '' : ` "${name}"`}]\n\t${last} = "${v.replace(/["\\]/g, '\\$&')}"\n`;
+  }).join(''));
 
 /** Có `git lfs` thật: các giá trị nó ghi phải đúng là các giá trị được coi là chuẩn. */
 const hasLfs = await git.run(os.tmpdir(), ['lfs', 'version']).then(() => true, () => false);
@@ -103,17 +127,18 @@ describe('gitdir khác của repo (T-10-18)', { timeout: 60_000 }, () => {
     const lfs = { 'filter.lfs.clean': 'git-lfs clean -- %f', 'filter.lfs.smudge': 'git-lfs smudge --skip -- %f', 'filter.lfs.process': 'git-lfs filter-process' };
     const safe = { 'core.autocrlf': 'input', 'core.eol': 'lf', 'core.symlinks': 'false', ...lfs, 'filter.lfs.required': 'true', 'remote.fork.url': 'https://x.example.invalid/y' };
     for (const sub of [s.mainSub, s.wtSub]) {
-      for (const [k, v] of Object.entries(safe)) await config(os.tmpdir(), path.join(sub, 'config'), k, v);
+      addAll(path.join(sub, 'config'), safe);
       await config(os.tmpdir(), path.join(sub, 'config'), '--unset', 'core.pager');
     }
     const changes = await enforceGitDirFiles(git, { common: s.common, salt: SALT, files });
     const restored = (sub: string) => changes.filter((c) => c.file.startsWith(sub)).map((c) => c.restored);
     expect(restored(s.mainSub)).toEqual(Array.from({ length: 8 }, () => false));
     expect(restored(s.wtSub)).toEqual(Array.from({ length: 8 }, () => true));
+    const [main, wt] = [await getAll(path.join(s.mainSub, 'config')), await getAll(path.join(s.wtSub, 'config'))];
     for (const [k, v] of Object.entries(safe)) {
-      expect(await get(path.join(s.mainSub, 'config'), k), k).toBe(v);
+      expect(main.get(k), k).toBe(v);
       // `required` còn lại một mình thì `git add` mọi file LFS đều lỗi: gỡ cùng filter.
-      expect(await get(path.join(s.wtSub, 'config'), k), k).toBeNull();
+      expect(wt.get(k), k).toBeUndefined();
     }
     expect([await get(path.join(s.mainSub, 'config'), 'core.pager'), await get(path.join(s.wtSub, 'config'), 'core.pager')]).toEqual([null, 'less']);
   });
