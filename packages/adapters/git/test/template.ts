@@ -13,11 +13,14 @@ function rewritten(src: string, inGit: boolean, from: string, to: string): Buffe
   if (!data.includes(from)) return null;
   // Trong cây làm việc, nội dung đã commit không đổi theo được: repo mẫu không được có chỗ như vậy.
   if (!inGit) throw new Error(`bản mẫu có đường dẫn của chính nó trong ${src}`);
-  // latin1: mỗi byte một ký tự, file không phải văn bản vẫn giữ nguyên các byte khác.
-  return Buffer.from(data.toString('latin1').replaceAll(from, to), 'latin1');
+  // latin1: mỗi byte một ký tự, file không phải văn bản vẫn giữ nguyên các byte khác. Tên có dấu cũng phải đổi sang dạng byte đó.
+  const bytes = (t: string): string => Buffer.from(t).toString('latin1');
+  const out = Buffer.from(data.toString('latin1').replaceAll(bytes(from), bytes(to)), 'latin1');
+  if (out.includes(from)) throw new Error(`không đổi hết đường dẫn trong ${src}`);
+  return out;
 }
 
-function copy(src: string, dst: string, inGit: boolean, names: { from: string; to: string }): void {
+function copy(src: string, dst: string, inGit: boolean, names?: { from: string; to: string }): void {
   fs.mkdirSync(dst, { recursive: true });
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
     const [a, b] = [path.join(src, e.name), path.join(dst, e.name)];
@@ -26,7 +29,7 @@ function copy(src: string, dst: string, inGit: boolean, names: { from: string; t
     else if (!e.isFile()) throw new Error(`bản mẫu có link: ${a}`);
     else if (git && e.name.endsWith('.sample')) continue;
     else {
-      const text = src.includes(`${path.sep}objects`) ? null : rewritten(a, git, names.from, names.to);
+      const text = names === undefined || src.includes(`${path.sep}objects`) ? null : rewritten(a, git, names.from, names.to);
       // Ghi thẳng nội dung mới, không chép rồi ghi đè: git trên Windows để file `.git` ở chế độ ẩn, ghi đè bị EPERM.
       if (text === null) fs.copyFileSync(a, b);
       else fs.writeFileSync(b, text);
@@ -45,11 +48,14 @@ export function copyTemplate(template: string): string {
   return to;
 }
 
+/** Chép một thư mục `.git` không có đường dẫn tuyệt đối bên trong. */
+export const copyGitDir = (from: string, to: string): void => copy(from, to, true);
+
 /** `build` chạy một lần cho mỗi khoá, lần đầu cần tới. */
-export function once<T>(build: (key: string) => Promise<T>): (key: string) => Promise<T> {
+export function once<T, A extends unknown[]>(build: (key: string, ...args: A) => Promise<T>): (key: string, ...args: A) => Promise<T> {
   const made = new Map<string, Promise<T>>();
-  return (key) => {
-    const hit = made.get(key) ?? build(key);
+  return (key, ...args) => {
+    const hit = made.get(key) ?? build(key, ...args);
     made.set(key, hit);
     return hit;
   };
