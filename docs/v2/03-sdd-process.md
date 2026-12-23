@@ -5,6 +5,7 @@
 > **Sửa đổi 2026-12-15 (2):** §3 (bước 3), §5, §6 (chỉ số sức khỏe), §7, §11.2 theo ADR-013 (tách `kernel` thành lõi + package dịch vụ `packages/services/*`; coverage và LOC theo từng package; `packages/services/views/` mức 1, package dịch vụ khác mức 2), Owner duyệt ADR 2026-12-15 trong chat Claude Duet. Sửa đổi có hiệu lực khi Owner merge PR #146 (cùng PR tách `kernel`).
 > **Sửa đổi 2026-12-16:** §5 (thêm §5.1 bộ CI theo nhánh đích), §11.4 (bước 1, thêm bước 6), thêm §11.7 (nhánh sóng) theo phương án nhánh tích hợp Owner duyệt ngày 2026-12-16 trong chat Claude Duet ("Duyệt theo đề xuất"). Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-21:** §5 (trần bundle theo ADR-015), §5.1 (test nặng chạy hằng đêm bằng `nightly.yml`), Owner duyệt 2026-12-21 trong chat Claude Code.
+> **Sửa đổi 2026-12-23:** §2 (INV áp dụng cho Phase 2; feature thuộc trọn một phase) theo Q9-F06-9, Owner duyệt 2026-12-23 trong chat Claude Code. Sửa đổi có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -39,7 +40,8 @@ Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trê
 - Commit / PR: tiêu đề bắt đầu bằng task ID: `T-06-02: map tool_result của Claude`.
 - CI chạy `scripts/trace-check`: mọi test có ID phải trỏ tới AC/INV tồn tại (luôn bắt buộc).
   - **Strict theo phase**: mọi AC thuộc các phase đã làm (dòng "Theo phase" ở §7 của feature, hoặc §4 với F06) và mọi INV áp dụng cho phase đó phải có ≥ 1 test. Strict của một phase bật ở cuối phase (trước khi thoát phase); AC "một phần" có test phần của phase đó.
-  - INV áp dụng theo phase: Phase 1 = INV-01…05, INV-09 (chỉ budget chat), INV-10…13; phase sau ghi thêm vào đây khi duyệt kế hoạch phase.
+  - INV áp dụng theo phase: Phase 1 = INV-01…05, INV-09 (chỉ budget chat), INV-10…13. Phase 2 = INV-01…21 (đủ, gồm INV-09 cho mọi loại budget; kế hoạch Phase 2 §3 tiêu chí 3). Phase sau ghi thêm vào đây khi duyệt kế hoạch phase.
+  - Feature không có dòng "Theo phase" mà đầu spec ghi đúng một phase (ví dụ `Phase: 2`: F08, F09, F10) → mọi AC của feature thuộc phase đó.
   - Khi mọi feature `done`: strict toàn bộ — mọi AC `approved` và mọi INV trong 02 §15 phải có ≥ 1 test.
 
 ## 3. Vòng đời một feature
