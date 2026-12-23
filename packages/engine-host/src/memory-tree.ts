@@ -1,15 +1,15 @@
-// Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git (`ls-tree` +
-// `cat-file --batch`), không đọc working tree, không fetch.
+// Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git
+// (`cat-file --batch`, kiểm mã băm từ commit), không đọc working tree, không fetch.
 // Khe memory của snapshot (T-15-09): project + commit cấu hình, `.aidev/memory.yaml` ở commit đó, ba nguồn v1.
 // Cổng `ctx.memory` (T-15-10): khối đã chèn lưu ở `<AIDEV_HOME>/sessions/<id>/memory/<stepRunId>.json`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { type GitClient, commitOf, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
+import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
 import type { Db } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import {
-  MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemorySnapshotDeps, type MemoryTreeReader, type StoredBlock,
-  createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, memorySnapshotSlots,
+  MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
+  type StoredBlock, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, memorySnapshotSlots,
 } from '@aidev/service-memory';
 import type { KernelRuntime } from '@aidev/kernel';
 import { createProjectStore } from '@aidev/service-project';
@@ -36,6 +36,21 @@ export function gitMemoryTree(git: GitClient): MemoryTreeReader {
         files: read.flatMap(({ path, text }) => (text === null ? [] : [{ path, text }])),
         skipped: [...t.skipped.map((s) => ({ path: s.path, reason: s.kind })), ...read.filter((f) => f.text === null).map((f) => ({ path: f.path, reason: 'not_utf8' as const }))],
       };
+    },
+  };
+}
+
+/** Các cổng git của `registerMemoryHandlers`. Commit cấu hình của project lấy như `projectWorkflowSource` (02 §3.9, lần fetch gần nhất). */
+export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit'>> {
+  const store = createProjectStore(db);
+  return {
+    tree: gitMemoryTree(git),
+    files: (root, sha) => listPathsAt(git, root, sha),
+    async commit(projectId) {
+      const row = store.getActive(projectId);
+      if (!row) return null;
+      const { remote, baseBranch, lastFetchAt } = row.meta;
+      return { root: row.path, configSha: await configCommitOf(git, row.path, configRef({ remote, baseBranch, lastFetchAt })) };
     },
   };
 }

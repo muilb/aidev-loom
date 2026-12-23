@@ -1,7 +1,11 @@
 // Đọc `.aidev/` ở commit cấu hình (02 §3.9, F12 R2) — chỉ đọc, không bao giờ đọc working tree. Trả nội dung thô;
-// parse YAML do engine-host (adapter không có dep `yaml`), kernel/project trích lệnh cần tin cậy.
+// parse YAML do engine-host (adapter không có dep `yaml`), kernel/project trích lệnh cần tin cậy. Mọi object đọc qua
+// `proven-objects.ts`: thiếu, hỏng hay sai mã băm thì ném, không coi là không có file.
 import { checkBranch, commitOf, hasOrigin } from './fetch.ts';
-import { assertFullSha, type GitClient } from './git.ts';
+import { assertFullSha, isFullSha, type GitClient } from './git.ts';
+import { TREE_MODE, blobSizes, childrenOf, entryAt, filesUnder, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
+import { decodeUtf8 } from './tree-hash.ts';
+import { pathOidAt } from './tree-read.ts';
 
 export const AIDEV_DIR = '.aidev';
 /** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`). */
@@ -22,8 +26,6 @@ export interface ConfigTree {
   workflows: { path: string; text: string }[];
   /** File bị bỏ vì lớn hơn 64 KB (cả `TRUST_FILES` lẫn workflow). */
   tooLarge: string[];
-  /** File workflow có trong tree mà không đọc được nội dung (object mất khỏi repo); vắng = đọc được hết. */
-  unreadableWorkflows?: string[];
 }
 
 function isWorkflowFile(file: string): boolean {
@@ -35,23 +37,33 @@ function isWorkflowFile(file: string): boolean {
 
 /** File dưới `dir` ở commit `sha` (sha đầy đủ, khác → `git_failed`; đường dẫn `/`, tối đa `max`). Không đọc working tree. */
 export async function listFilesAt(git: GitClient, root: string, sha: string, dir: string, max = MAX_TREE_FILES): Promise<string[]> {
-  assertFullSha(sha);
-  const list = await git.out(root, ['ls-tree', '-r', '-z', '--name-only', sha, '--', dir]);
-  return list.split('\0').filter((f) => f.length > 0).slice(0, max);
+  const e = await entryAt(git, root, sha, dir);
+  return e ? (await filesUnder(git, root, { path: dir, mode: e.mode, oid: e.oid }, max)).map((f) => f.path) : [];
 }
 
-export type FileAt = { text: string } | { tooLarge: true; size: number };
+/** `notFile`: đường dẫn đó là thư mục hay submodule. */
+export type FileAt = { text: string } | { tooLarge: true; size: number } | { notFile: true };
+
+const isBlob = (e: { mode: string }): boolean => e.mode.startsWith('1') && e.mode !== '160000';
+
+/** Nội dung các blob theo `oid`, cùng thứ tự; lớn hơn `maxBytes` → không đọc, báo `tooLarge`. */
+async function textsOf(git: GitClient, root: string, blobs: readonly { oid: string }[], maxBytes: number): Promise<({ text: string } | { tooLarge: true; size: number })[]> {
+  const sizes = await blobSizes(git, root, blobs.map((b) => b.oid));
+  const all = blobs.map(({ oid }, i) => ({ oid, bytes: sizes[i] ?? 0 }));
+  const small = all.filter((b) => b.bytes <= maxBytes);
+  await proveSizes(git, root, all.filter((b) => b.bytes > maxBytes));
+  const data = await readBlobs(git, root, small.map((b) => b.oid), small.reduce((n, b) => n + b.bytes, 0));
+  const texts = new Map(small.map((b, i) => [b.oid, decodeUtf8(data[i] ?? '')]));
+  return all.map(({ oid, bytes }) => {
+    const text = texts.get(oid);
+    return text === undefined ? { tooLarge: true, size: bytes } : { text };
+  });
+}
 
 /**
- * Tree của commit `sha` có mục `file` không (chỉ đọc tree, không đọc blob). `readFileAt` trả null cả khi file không có
- * lẫn khi blob mất khỏi `.git/objects`; hàm này phân biệt hai trường hợp đó.
+ * Nội dung file ở commit `sha`; commit không có file đó → null; lớn hơn `maxBytes` → không đọc, báo `tooLarge`. Thiếu hay
+ * hỏng object trên đường tới file → `RepoObjectError`.
  */
-export async function treeHasPath(git: GitClient, root: string, sha: string, file: string): Promise<boolean> {
-  assertFullSha(sha);
-  return (await git.out(root, ['ls-tree', '-z', sha, '--', file])).length > 0;
-}
-
-/** Nội dung file ở commit `sha`; không có → null; lớn hơn `maxBytes` → không đọc, báo `tooLarge`. */
 export async function readFileAt(
   git: GitClient,
   root: string,
@@ -59,49 +71,52 @@ export async function readFileAt(
   file: string,
   maxBytes = MAX_CONFIG_BYTES,
 ): Promise<FileAt | null> {
-  assertFullSha(sha);
-  const spec = `${sha}:${file}`;
-  const type = await git.run(root, ['cat-file', '-t', spec], { okCodes: [0, 128] });
-  if (type.exitCode !== 0 || type.stdout.trim() !== 'blob') return null;
-  const size = Number(await git.out(root, ['cat-file', '-s', spec]));
-  if (size > maxBytes) return { tooLarge: true, size };
-  return { text: (await git.run(root, ['cat-file', 'blob', spec])).stdout };
+  const e = await entryAt(git, root, sha, file);
+  if (e === null) return null;
+  const [text = { notFile: true as const }] = isBlob(e) ? await textsOf(git, root, [e], maxBytes) : [];
+  return text;
 }
 
 /**
- * Workflow project ở commit `sha`: chỉ file thường (mode 100644 / 100755, không symlink) `*.yaml` nằm trực tiếp trong `.aidev/workflows/` (ls-tree không đệ quy),
+ * Workflow project ở commit `sha`: chỉ file thường (mode 100644 / 100755, không symlink) `*.yaml` nằm trực tiếp trong `.aidev/workflows/`,
  * liệt kê riêng để kho `.aidev/memory/**` lớn không đẩy workflow ra khỏi giới hạn 500 file của `files`.
  */
-export async function listWorkflowFilesAt(git: GitClient, root: string, sha: string, max = MAX_TREE_FILES): Promise<string[]> {
-  assertFullSha(sha);
-  const list = await git.out(root, ['ls-tree', '-z', sha, '--', `${WORKFLOWS_DIR}/`]);
-  return list
-    .split('\0')
-    .map((entry) => /^100(?:644|755) blob [0-9a-f]+\t(.+)$/s.exec(entry)?.[1] ?? '')
-    .filter(isWorkflowFile)
-    .slice(0, max);
+async function workflowEntries(git: GitClient, root: string, sha: string, max: number): Promise<FileEntry[]> {
+  const dir = await entryAt(git, root, sha, WORKFLOWS_DIR);
+  if (dir?.mode !== TREE_MODE) return [];
+  return (await childrenOf(git, root, WORKFLOWS_DIR, dir.oid)).filter((f) => f.mode.startsWith('100') && isWorkflowFile(f.path)).slice(0, max);
 }
 
-/** `ref` không tồn tại → null. */
+/** Đường dẫn các workflow project ở commit `sha` (`workflowEntries`). */
+export async function listWorkflowFilesAt(git: GitClient, root: string, sha: string, max = MAX_TREE_FILES): Promise<string[]> {
+  return (await workflowEntries(git, root, sha, max)).map((f) => f.path);
+}
+
+/** Commit để đọc cấu hình: sha đầy đủ là chính nó (commit thiếu thì lỗi khi đọc), tên ref thì `commitOf`. */
+export async function configCommitOf(git: GitClient, root: string, ref: string): Promise<string | null> {
+  return isFullSha(ref) ? ref : commitOf(git, root, ref);
+}
+
+/** `ref` không tồn tại → null. Thiếu hay hỏng object → `RepoObjectError`. */
 export async function readConfigTree(git: GitClient, root: string, ref: string): Promise<ConfigTree | null> {
-  const sha = await commitOf(git, root, ref);
+  const sha = await configCommitOf(git, root, ref);
   if (!sha) return null;
   const files = await listFilesAt(git, root, sha, AIDEV_DIR);
-  const texts: ConfigTree['texts'] = [];
-  const tooLarge: string[] = [];
-  const workflows: ConfigTree['workflows'] = [];
-  const unreadable: string[] = [];
-  const read = async (path: string, into: { path: string; text: string }[]): Promise<void> => {
-    const f = await readFileAt(git, root, sha, path);
-    if (f === null) {
-      if (into === workflows) unreadable.push(path);
-    } else if ('tooLarge' in f) tooLarge.push(path);
-    else into.push({ path, text: f.text });
-  };
   // Đọc theo đường dẫn, không dựa vào `files` (bị cắt ở 500 file).
-  for (const path of TRUST_FILES) await read(path, texts);
-  for (const path of await listWorkflowFilesAt(git, root, sha)) await read(path, workflows);
-  return { sha, files, texts, workflows, tooLarge, ...(unreadable.length > 0 ? { unreadableWorkflows: unreadable } : {}) };
+  const trust: FileEntry[] = [];
+  for (const path of TRUST_FILES) {
+    const e = await entryAt(git, root, sha, path);
+    if (e && isBlob(e)) trust.push({ path, mode: e.mode, oid: e.oid });
+  }
+  const wanted = [...trust, ...(await workflowEntries(git, root, sha, MAX_TREE_FILES))];
+  const read = await textsOf(git, root, wanted, MAX_CONFIG_BYTES);
+  const out: ConfigTree = { sha, files, texts: [], workflows: [], tooLarge: [] };
+  wanted.forEach(({ path }, i) => {
+    const f = read[i];
+    if (f && 'text' in f) (i < trust.length ? out.texts : out.workflows).push({ path, text: f.text });
+    else out.tooLarge.push(path);
+  });
+  return out;
 }
 
 export interface TeamConfigCompare {
@@ -109,12 +124,6 @@ export interface TeamConfigCompare {
   teamSha: string | null;
   /** `.aidev/` của commit cấu hình khác bản nhóm → nhãn "cấu hình khác bản nhóm" (02 §3.9). */
   differs: boolean;
-}
-
-async function aidevTree(git: GitClient, root: string, sha: string): Promise<string> {
-  assertFullSha(sha);
-  const r = await git.run(root, ['rev-parse', '--verify', '-q', `${sha}:${AIDEV_DIR}`], { okCodes: [0, 1, 128] });
-  return r.exitCode === 0 ? r.stdout.trim() : '';
 }
 
 /** So `.aidev/` của commit cấu hình với bản nhóm ở `origin/<baseBranch>` (so tree hash, không đọc working tree). */
@@ -135,6 +144,6 @@ export async function aidevDiffers(git: GitClient, repo: string, aSha: string, b
   assertFullSha(aSha);
   assertFullSha(bSha);
   if (aSha === bSha) return false;
-  const [a, b] = await Promise.all([aidevTree(git, repo, aSha), aidevTree(git, repo, bSha)]);
+  const [a, b] = await Promise.all([aSha, bSha].map((sha) => pathOidAt(git, repo, sha, AIDEV_DIR)));
   return a !== b;
 }

@@ -11,7 +11,8 @@ export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtim
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 export { gitConfigReader } from './config.ts';
-export { gitMemoryTree } from './memory-tree.ts';
+export { gitMemoryPorts, gitMemoryTree } from './memory-tree.ts';
+export { lintMemoryAt, type MemoryLintAt, MemoryLintError, type MemoryVerify, verifyMemoryAt } from './memory-lint.ts';
 export { engineCatalog, type EngineCatalogDeps, projectWorkflowSource } from './project-workflows.ts';
 export { projectPromptPort, promptRepoPath, checkedWorkflowFiles, type WorkflowTrustDeps } from './workflow-trust.ts';
 export { PLUGINS_DIR, PLUGIN_LIMITS, PLUGIN_NAME, createPluginStore, pluginEntries, pluginSnapshotSlot, sessionPluginOpener } from './plugin-snapshot.ts';

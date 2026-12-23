@@ -1,9 +1,13 @@
-// Cổng tiền kiểm workspace (T-10-08) nối adapter-git: kiểm đúng lệnh git và cách đổi lỗi chốt base. git giả (lệnh git
-// thật của các hàm adapter đã được test ở `adapters/git`).
+// Cổng tiền kiểm workspace (T-10-08) nối adapter-git: kiểm đúng lệnh git và cách đổi lỗi chốt base. git giả, riêng phần
+// đọc commit base dùng git thật.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { ProcessResult } from '@aidev/contracts';
 import { type GitClient, WorkspaceError } from '@aidev/adapter-git';
 import { describe, expect, it } from 'vitest';
-import { workspacePrecheckPort } from '../src/index.ts';
+import { defaultEngineGit, workspacePrecheckPort } from '../src/index.ts';
+import { tempHome } from './helpers.ts';
 
 const SHA = 'a'.repeat(40);
 const res = (exitCode: number, stdout = ''): ProcessResult => ({ exitCode, stdout, stderr: '', durationMs: 1 }) as ProcessResult;
@@ -53,11 +57,21 @@ describe('engine-host workspacePrecheckPort (T-10-08)', () => {
   });
 
   it('LFS / submodule ở commit base (không đọc working tree) và git lfs trên máy', async () => {
-    const git = fakeGit({ grep: res(0), 'cat-file -e': res(1), 'lfs version': res(0, 'git-lfs/3.5') });
-    const port = workspacePrecheckPort({ git, workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
-    expect(await port.baseFeatures({ repo: '/r', sha: SHA })).toEqual({ lfs: true, submodules: false });
-    expect(git.calls.some((c) => c.startsWith('grep') && c.includes(SHA))).toBe(true);
-    expect(git.calls).toContain(`cat-file -e ${SHA}:.gitmodules`);
+    // Đọc object có kiểm mã băm nên phần base dùng repo thật.
+    const repo = tempHome('aidev precheck ');
+    const raw = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+    raw('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n');
+    raw('add', '-A');
+    raw('commit', '-q', '-m', 'x');
+    fs.rmSync(path.join(repo, '.gitattributes'));
+    fs.writeFileSync(path.join(repo, '.gitmodules'), '');
+    const real = defaultEngineGit(tempHome(), () => {});
+    if (!real) throw new Error('không có git');
+    const base = workspacePrecheckPort({ git: real.git, workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
+    expect(await base.baseFeatures({ repo, sha: raw('rev-parse', 'HEAD') })).toEqual({ lfs: true, submodules: false });
+    await expect(base.baseFeatures({ repo, sha: SHA })).rejects.toMatchObject({ reason: 'git_failed', message: expect.stringContaining('git fsck') });
+    const port = workspacePrecheckPort({ git: fakeGit({ 'lfs version': res(0, 'git-lfs/3.5') }), workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
     expect(await port.lfsAvailable('/r')).toBe(true);
     const noLfs = workspacePrecheckPort({ git: fakeGit({ 'lfs version': new Error('không có git-lfs') }), workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
     expect(await noLfs.lfsAvailable('/r')).toBe(false);

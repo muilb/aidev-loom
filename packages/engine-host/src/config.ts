@@ -1,7 +1,7 @@
 // Cổng `ConfigGitPort` của service-config (F12 R2, R2b; INV-21; T-12-15): adapter-git `readConfigTree` đọc `.aidev/` ở
 // commit cấu hình (không đọc working tree), engine-host parse YAML; `lastCommitOf` (`git log -1`) cho diff tin cậy lại.
 // Parse lỗi → `data: undefined` (bỏ qua tài liệu).
-import { aidevDiffers, commitOf, lastCommitOf, readConfigTree, readFileAt, treeHasPath, uncommittedFiles } from '@aidev/adapter-git';
+import { aidevDiffers, configCommitOf, lastCommitOf, readConfigTree, readFileAt, uncommittedFiles } from '@aidev/adapter-git';
 import type { ConfigGitPort } from '@aidev/service-project';
 import { parse } from 'yaml';
 import type { EngineGit } from './runtime.ts';
@@ -31,14 +31,14 @@ export function gitConfigReader(git: EngineGit, onError: (err: unknown) => void)
       };
     },
     lastCommit: (root, sha, file) => lastCommitOf(git.git, root, sha, file),
-    // Một file YAML ở một ref (`.aidev/project.yaml`, T-12-16). Quá 64 KB, hay có trong tree mà blob không đọc được
-    // (mất khỏi `.git/objects`) → `data: undefined` (service-config coi là lỗi, không coi như không có file).
+    // Một file YAML ở một ref (`.aidev/project.yaml`, T-12-16). Quá 64 KB, hay là thư mục → `data: undefined` (service-config
+    // coi là lỗi, không coi như không có file). Kho git thiếu hay hỏng object → ném.
     async readDoc(root, ref, file) {
-      const sha = await commitOf(git.git, root, ref);
+      const sha = await configCommitOf(git.git, root, ref);
       if (!sha) return null;
       const f = await readFileAt(git.git, root, sha, file);
-      if (f === null) return { sha, present: await treeHasPath(git.git, root, sha, file) };
-      return 'tooLarge' in f ? { sha, present: true } : { sha, present: true, data: parseYaml(f.text) };
+      if (f === null) return { sha, present: false };
+      return 'text' in f ? { sha, present: true, data: parseYaml(f.text) } : { sha, present: true };
     },
     // `.aidev/` của commit cấu hình khác bản nhóm đã áp (badge ⓘ, T-12-44; cả bản dự phòng): so tree hash như workspace (F10).
     teamConfigDiffers: (root, teamSha, configSha) => aidevDiffers(git.git, root, teamSha, configSha),
