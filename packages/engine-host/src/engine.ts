@@ -12,7 +12,7 @@ import {
   registerBudgetHandlers, registerChatHandlers, registerGuardHandlers, registerRecoverHandlers, registerRunnerHandlers,
   registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
-import { registerAgentsHandlers } from '@aidev/service-agents';
+import { implementerChainCheck, registerAgentsHandlers } from '@aidev/service-agents';
 import { registerRolesHandlers, withProjectRoleCheck } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
@@ -27,7 +27,7 @@ import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSour
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
-import { effectiveReadScope, projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
+import { effectiveReadScope, projectAgentConfig, projectRolesReader, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { createPluginStore } from './plugin-snapshot.ts';
 import { withDecideOutput } from './decide-outcome.ts';
 import { registerGuardTestHandler } from './guard-test.ts';
@@ -81,21 +81,25 @@ export interface RegistrarDeps {
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
   const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
+  // Cấu hình agent của project (T-12-20): một port cho `agents.resolve`, Xem trước và kiểm chuỗi lúc lưu (AC-06-11, T-06-32).
+  const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
+  const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
   const project: HandlerRegistrar = git
     ? (r) => registerProjectHandlers(r, {
+      checkRoles: implementerChainCheck(r.services, agentConfig(r)),
       repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
       config: gitConfigReader(git, onError ?? (() => {})),
       // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
-      appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+      appVersion,
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
       cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
     })
-    : (r) => registerProjectHandlers(r);
+    : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
   const tree: HandlerRegistrar = (r) => {
     const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
     registerTreeViewHandlers(r, sessions ? { sessions } : {});
   };
-  const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, systemLocales ? { systemLocales } : {});
+  const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
   const audit: HandlerRegistrar = (r) => {
@@ -113,15 +117,12 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerWorkflowCatalogHandlers(r, {
       catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
       // Xem trước resolve theo tầng project như `session.create` (T-12-20, AC-02-06).
-      agents: projectAgentConfig(r.services, {
-        config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, onError,
-        appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
-      }),
+      agents: agentConfig(r),
       // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project.
       ...(git ? {
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
-          appVersion: diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'],
+          appVersion,
         }),
       } : {}),
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
@@ -132,9 +133,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
   // `agents.resolve({projectId})` theo tầng project (T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
-  const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
-  const agents: HandlerRegistrar = (r) =>
-    registerAgentsHandlers(r, projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError }));
+  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r));
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
@@ -293,7 +292,7 @@ export function startEngine(opts: EngineOptions): Engine {
     decisions.attach(runtime);
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
-    if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, rolesPorts(services, { config, onError }).projectRoles);
+    if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];

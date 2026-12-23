@@ -1,158 +1,12 @@
 // T-05-12 trên engine thật + git thật + remote bare: `session.create` / `session.fork` chạy workflow của project ở đúng commit base đã
 // chốt (F05 AC-05-16 đến AC-05-18 phần engine; 02 §3.9, §13; INV-04, INV-21), và khi cờ `projectInSessions` tắt thì như trước.
-import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createDefaultGit, RepoMutex } from '@aidev/adapter-git';
-import type { ApiError, AuditKeyring, SessionBase, WorkflowPreview, WorkflowTrustInfo, WorkspacePin } from '@aidev/contracts';
-import { workflowTrustFiles } from '@aidev/contracts';
-import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
-import { createFakeProvider } from '@aidev/provider-fake';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkedWorkflowFiles, echoScript, type Engine, startEngine } from '../src/index.ts';
+import type { ApiError, SessionBase } from '@aidev/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { checkedWorkflowFiles } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
-
-const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
-const DIR = '.aidev/workflows/';
-const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }] };
-type Files = Record<string, string>;
-
-/** Workflow một bước chỉ đọc; `prompt` = tên file prompt. */
-const flow = (id: string, title: string, o: { none?: boolean; prompt?: string; role?: string } = {}) => [
-  'schema: aidev/workflow@1', `id: ${id}`, `title: ${title}`, `workspace: ${o.none ? 'none' : 'worktree'}`, 'steps:',
-  `  - { id: s, uses: agent, with: { role: ${o.role ?? 'planner'}, profile: read-only, ${o.prompt ? `prompt_file: ${o.prompt}` : 'prompt: xem'} } }`, '',
-].join('\n');
-const FIX: Files = { [`${DIR}fix.yaml`]: flow('fix', 'Bản 1', { prompt: 'p.md' }), [`${DIR}p.md`]: '\ufeffnội dung 1\r\n' };
-
-const engines: Engine[] = [];
-afterEach(() => engines.splice(0).forEach((e) => e.close()));
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-
-function put(root: string, files: Files): void {
-  for (const [f, body] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
-    fs.writeFileSync(path.join(root, f), body);
-  }
-}
-function commit(root: string, files: Files): string {
-  put(root, files);
-  git(root, 'add', '-A');
-  git(root, 'commit', '-q', '-m', 'c');
-  return git(root, 'rev-parse', 'HEAD');
-}
-
-type Reply = { ok: boolean; output?: never; error?: ApiError };
-/** Xen vào lệnh git của engine: chạy trước lệnh; ném = lệnh đó lỗi. */
-type Hook = (args: readonly string[]) => unknown;
-
-interface Ctl {
-  run?: Hook;
-  /** Đồng hồ của phần gộp fetch 60 s: mỗi lần đồng đội đẩy thì tua đi, để session sau fetch lại. */
-  skew: number;
-}
-
-function engineGit(home: string, ctl: Ctl) {
-  const mutex = new RepoMutex();
-  return { ...createDefaultGit({ mutex, emptyHooksDir: path.join(home, 'hooks'), now: () => Date.now() + ctl.skew }), mutex };
-}
-
-function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[]) {
-  const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
-  const real = engineGit(home, hook);
-  const before = async (args: readonly string[]) => void (await hook.run?.(args));
-  const g = {
-    run: async (...a: Parameters<typeof real.git.run>) => (await before(a[1]), real.git.run(...a)),
-    out: async (...a: Parameters<typeof real.git.out>) => (await before(a[1]), real.git.out(...a)),
-  };
-  const workflowsDir = path.join(home, 'wf');
-  put(workflowsDir, { 'demo.yaml': flow('demo', 'Gốc'), 'xem.yaml': flow('xem', 'Gốc xem', { none: true }), 'chat.yaml': 'schema: aidev/workflow@1\nid: chat\ntitle: Chat\nsteps:\n  - { id: chat, uses: agent, loop: input, with: { role: assistant, profile: chat, prompt: x } }\n' });
-  const providers = createProviderRegistry();
-  providers.register(createFakeProvider({ script: echoScript }));
-  const engine = startEngine({
-    aidevHome: home, keyring: RING, providers, git: { ...real, git: { ...real.git, ...g }, gh: null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
-  });
-  engines.push(engine);
-  return engine;
-}
-
-/** `remote: false`: repo không có remote. `on`: cờ `projectInSessions` (mặc định bật; null = để engine tự chọn). */
-async function boot(files: Files = FIX, o: { remote?: false; on?: boolean | null } = {}) {
-  const root = tempHome('aidev ps ');
-  const repo = path.join(root, 'dự án');
-  fs.mkdirSync(repo);
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.name', 'Dev');
-  git(repo, 'config', 'user.email', 'dev@example.invalid');
-  const first = commit(repo, { 'a.txt': '1', ...files });
-  const bare = path.join(root, 'r.git');
-  if (o.remote !== false) {
-    git(root, 'init', '-q', '--bare', '-b', 'main', bare);
-    git(repo, 'remote', 'add', 'origin', bare);
-    git(repo, 'push', '-q', '-u', 'origin', 'main');
-  }
-  const errors: string[] = [];
-  const hook: Ctl = { skew: 0 };
-  /** Đồng đội đẩy commit lên branch của remote. */
-  const push = (changed: Files, branch = 'main') => {
-    const other = path.join(root, `b${randomBytes(3).toString('hex')}`);
-    git(root, 'clone', '-q', bare, other);
-    if (branch !== 'main') git(other, 'checkout', '-q', '-b', branch);
-    const sha = commit(other, changed);
-    git(other, 'push', '-q', 'origin', branch);
-    hook.skew += 61_000;
-    return sha;
-  };
-  const home = tempHome();
-  const on = o.on === undefined ? true : (o.on ?? undefined);
-  let engine = start(home, on, hook, errors);
-  let seq = 0;
-  const send = (kind: 'query' | 'command', name: string, input: unknown) => engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<Reply>;
-  const ok = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {
-    const r = await send(kind, name, input);
-    if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
-    return r.output as T;
-  };
-  await ok('command', 'settings.update', { agents: { roles: Object.fromEntries(['assistant', 'planner'].map((r) => [r, CHAIN])) } });
-  const projectId = (await ok<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
-  const db = () => engine.services.db;
-  const rows = () => db().prepare("SELECT (SELECT COUNT(*) FROM sessions) AS s, (SELECT COUNT(*) FROM workflow_snapshots) AS w, (SELECT COUNT(*) FROM events WHERE type = 'session_created') AS e").get();
-  const create = async (workflowId = 'fix', extra: object = {}) => (await ok<{ session: { id: string } }>('command', 'session.create', { workflowId, projectId, ...extra })).session.id;
-  /** Bị chặn: trả lỗi, không có session, snapshot hay event nào mới. */
-  const blocked = async (workflowId = 'fix', extra: object = {}, command = 'session.create') => {
-    const n = rows();
-    const r = await send('command', command, command === 'session.create' ? { workflowId, projectId, ...extra } : extra);
-    expect(r.ok).toBe(false);
-    expect(rows()).toEqual(n);
-    return r.error;
-  };
-  const snapshot = (id: string) => {
-    const r = db().prepare('SELECT workflow_snapshot AS h, workspace_pin_json AS p FROM sessions WHERE id = ?').get<{ h: string; p: string | null }>(id);
-    const s = readSnapshot(db(), r?.h ?? '');
-    return { source: s.source, title: s.workflow.title, prompts: { ...s.prompts }, agents: s.agents, base: r?.p ? (JSON.parse(r.p) as WorkspacePin).baseSha : null };
-  };
-  const trust = async (id = 'fix', at: { base?: SessionBase; forkFrom?: string } = {}) => {
-    const info = await ok<WorkflowTrustInfo>('query', 'workflow.trustInfo', { projectId, id, ...at });
-    await ok('command', 'workflow.trust', { projectId, id, configSha: info.configSha, files: workflowTrustFiles(info), ...at });
-    return info;
-  };
-  const preview = (id = 'fix', extra: object = {}) => ok<WorkflowPreview>('query', 'workflow.preview', { id, projectId, params: {}, ...extra });
-  /** `expectedWorkflow` của bản đang xem trước. */
-  const seen = async (id = 'fix', extra: object = {}) => {
-    const { workflow } = await preview(id, extra);
-    return { ...extra, expectedWorkflow: { source: workflow?.source, hash: workflow?.hash } };
-  };
-  const restart = () => {
-    engine.close();
-    engine = start(home, on, hook, errors);
-  };
-  const cancel = (sessionId: string) => ok('command', 'session.cancel', { sessionId });
-  /** Lỗi của phần chọn workflow (lượt chạy trong worktree không thuộc test này). */
-  const workflowErrors = () => errors.filter((m) => m.includes('workflow '));
-  return { repo, first, push, workflowErrors, hook, projectId, send, ok, create, blocked, snapshot, trust, preview, seen, restart, cancel, state: (id: string) => db().prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state, engine: () => engine };
-}
+import { boot, commit, DIR, engineGit, FIX, flow, git, LOCAL, put, type Reply } from './project-engine.ts';
 
 /** Lần lượt dựng ba lý do của tiền kiểm workspace, mỗi lý do kèm base để chọn; lượt sau bỏ lý do trước. */
 async function* missing(e: Awaited<ReturnType<typeof boot>>): AsyncGenerator<[string, SessionBase]> {
@@ -170,7 +24,6 @@ async function* missing(e: Awaited<ReturnType<typeof boot>>): AsyncGenerator<[st
 
 const CHANGED = { code: 'conflict', reason: 'workflow_changed' };
 const why = (e: ApiError | undefined) => e?.trust?.workflow?.files.map((f) => [f.path.slice(DIR.length), f.reason]);
-const LOCAL: SessionBase = { kind: 'local', branch: 'main' };
 
 describe('session.create chạy workflow của project (T-05-12, cờ bật)', () => {
   it('AC-05-16 (engine), INV-04: chạy đúng bản đã tin cậy ở base vừa chốt, không phải working tree; prompt đúng từng byte; sửa file, đẩy bản mới rồi mở lại app → vẫn theo snapshot', async () => {
@@ -334,8 +187,10 @@ describe('session.create chạy workflow của project (T-05-12, cờ bật)', (
 
   it('không đọc được git → báo lỗi, không chạy bản built-in cùng id; project bị gỡ giữa chừng → not_found; đều không tạo gì', async () => {
     const e = await boot({ [`${DIR}xem.yaml`]: flow('xem', 'Bản nhóm', { none: true }), [`${DIR}demo.yaml`]: flow('demo', 'Bản nhóm') });
+    // Mở lại: bộ nhớ chưa có object nào đã kiểm.
+    e.restart();
     e.hook.run = (args) => {
-      if (args[0] === 'ls-tree') throw new Error('git lỗi');
+      if (args[0] === 'cat-file') throw new Error('git lỗi');
     };
     for (const id of ['xem', 'demo']) expect(await e.blocked(id), id).toMatchObject({ code: 'internal' });
     delete e.hook.run;
@@ -345,14 +200,15 @@ describe('session.create chạy workflow của project (T-05-12, cờ bật)', (
     const body = fs.readFileSync(loose);
     fs.chmodSync(loose, 0o600);
     fs.rmSync(loose);
-    expect(await e.blocked('xem')).toMatchObject({ code: 'internal' });
+    e.restart();
+    expect(await e.blocked('xem')).toMatchObject({ code: 'validation_failed', reason: 'base_unavailable', message: expect.stringContaining('git fsck') });
     fs.writeFileSync(loose, body);
     await e.trust('demo');
     // Gỡ project ngay khi engine đọc workflow ở base.
     let gone: Promise<Reply> | undefined;
-    const sha = e.push({ 'b.txt': '1' });
+    e.push({ 'b.txt': '1' });
     e.hook.run = async (args) => {
-      if (args[0] === 'ls-tree' && args.includes(sha)) await (gone ??= e.send('command', 'project.remove', { projectId: e.projectId }));
+      if (args[0] === 'cat-file') await (gone ??= e.send('command', 'project.remove', { projectId: e.projectId }));
     };
     expect(await e.blocked('demo')).toMatchObject({ code: 'not_found' });
     expect((await gone)?.ok).toBe(true);

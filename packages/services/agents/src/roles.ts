@@ -2,10 +2,11 @@
 // và `roles.list({projectId?})` (vai trò gốc + cấp app + của project). Vai trò của project đọc từ `.aidev/roles.yaml` ở commit
 // cấu hình qua cổng do engine-host nối (ADR-013 §3: service-agents không import service-config / service-project).
 // Vai trò project trùng id vai trò cấp app mà khác `base` → mục đó bị bỏ, ghi lỗi `base_changed` (AC-12-21): Settings
-// thấy qua `roles.list`, tạo session thấy qua `withProjectRoleCheck`.
+// thấy qua `roles.list`, tạo session thấy qua `withProjectRoleCheck`. Vai trò base `implementer` có Codex trong chuỗi → bỏ mục,
+// ghi lỗi (AC-06-11): `roles.list({projectId})` hiện lỗi, tạo session / Xem trước báo `role_capability`.
 import {
   AGENT_ROLES, AgentSettingsSchema, ApiFailure, apiError, CUSTOM_ROLES_MAX,
-  type AgentRole, type ApiInput, type ApiOutput, type AppSettings, type ConfigFileError, type RoleConfigError, type RoleDefinition,
+  type AgentRef, type AgentRole, type ApiInput, type ApiOutput, type AppSettings, type ConfigFileError, type RoleConfigError, type RoleDefinition,
   type RoleListItem,
 } from '@aidev/contracts';
 import type { AgentResolver, KernelServices, ProviderRegistry } from '@aidev/kernel';
@@ -24,13 +25,13 @@ export interface ProjectRolesRead {
 export interface RolesPorts {
   /** Project còn trong app: id, tên, vai trò project đang ghi đè chuỗi (`settings.agents.roles`, R6b). */
   projects(): readonly { id: string; name: string; overrides: readonly string[] }[];
-  /** Vai trò của project; vắng (chưa nối git) hoặc `null` (không đọc được) = project không có vai trò. */
+  /** Vai trò của project; vắng (chưa nối git) hoặc `null` (chưa có commit cấu hình) = project không có vai trò. */
   projectRoles?(projectId: string, at?: string): Promise<ProjectRolesRead | null>;
   /** Vai trò dùng ở bước agent của từng workflow (app + project); vắng = không đếm được (0). */
   workflowRoles?(): readonly (readonly string[])[];
 }
 
-const isBase = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
+export const isBase = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
 const fail = (code: 'conflict' | 'invalid_input' | 'not_found' | 'validation_failed',message: string, extra: Parameters<typeof apiError>[2]) =>
   new ApiFailure(apiError(code, message, extra));
 
@@ -53,11 +54,13 @@ function writeCustomRoles(services: Pick<KernelServices, 'db' | 'events'>, roles
  * Mục chuỗi phải thoả năng lực của `base` (F12 R6c: base `implementer` không có Codex). Model không có trong `listModels()`
  * vẫn nhận (R6: model nhập tay, có nút "Kiểm tra model"); provider lạ / vai trò không hỗ trợ / thiếu năng lực → từ chối.
  */
-async function checkChain(registry: ProviderRegistry, def: RoleDefinition): Promise<void> {
+export async function assertChains(registry: ProviderRegistry, chains: readonly { base: AgentRole; chain: readonly AgentRef[]; field: string }[]): Promise<void> {
   const fieldErrors: Record<string, string> = {};
-  for (const [i, ref] of (def.chain ?? []).entries()) {
-    const r = await registry.check(def.base, ref);
-    if (!r.ok && r.reason !== 'model_not_found') fieldErrors[`chain.${i}`] = r.reason;
+  for (const { base, chain, field } of chains) {
+    for (const [i, ref] of chain.entries()) {
+      const r = await registry.check(base, ref);
+      if (!r.ok && r.reason !== 'model_not_found') fieldErrors[`${field}.${i}`] = r.reason;
+    }
   }
   if (Object.keys(fieldErrors).length) throw fail('invalid_input', 'Chuỗi agent không thoả năng lực của vai trò gốc', { reason: 'role_capability', fieldErrors });
 }
@@ -69,7 +72,7 @@ export async function saveRole(services: Pick<KernelServices, 'db' | 'events'>, 
   const prev = roles[i];
   if (prev && prev.base !== def.base) throw fail('conflict', 'Không đổi được vai trò gốc; xoá rồi tạo lại', { reason: 'role_base_changed' });
   if (!prev && roles.length >= CUSTOM_ROLES_MAX) throw fail('invalid_input', `Tối đa ${CUSTOM_ROLES_MAX} vai trò`, { reason: 'too_many_roles' });
-  await checkChain(registry, def);
+  await assertChains(registry, [{ base: def.base, chain: def.chain ?? [], field: 'chain' }]);
   const next = prev ? roles.map((r, k) => (k === i ? def : r)) : [...roles, def];
   writeCustomRoles(services, next, def.id);
   return def;
@@ -93,18 +96,29 @@ const reasonOf = (e: ConfigFileError): RoleConfigError['reason'] => (e.path === 
 
 /**
  * Vai trò của project đã đối chiếu với vai trò cấp app: cùng id mà khác `base` → bỏ mục, lỗi `base_changed` (AC-12-21);
- * cùng id cùng `base` → ghi đè (nhãn "ghi đè").
+ * cùng id cùng `base` → ghi đè (nhãn "ghi đè"). Base `implementer` mà chuỗi có provider đã biết là không làm được vai trò đó
+ * (Codex, `write: false`) → bỏ mục, lỗi `invalid` tại mục chuỗi, id vào `rejected` (AC-06-11, AC-06-20). Provider chưa đăng ký
+ * không phải lỗi của file: resolve bỏ qua với `unknown_provider`.
  */
-export function checkProjectRoles(appRoles: readonly RoleDefinition[], read: ProjectRolesRead, projectId: string, file = '.aidev/roles.yaml') {
+export function checkProjectRoles(appRoles: readonly RoleDefinition[], read: ProjectRolesRead, projectId: string, registry: ProviderRegistry | undefined) {
+  const file = '.aidev/roles.yaml';
+  const rejected: string[] = [];
   const errors: RoleConfigError[] = read.errors.map((e) => ({ ...e, projectId, roleId: roleIdOf(e.path), reason: reasonOf(e) }));
   const items: (RoleDefinition & { overridesApp: boolean })[] = [];
   for (const r of read.items) {
     const app = appRoles.find((a) => a.id === r.id);
+    const cannot = r.base === 'implementer' ? (r.chain ?? []).findIndex((c) => registry?.get(c.provider)?.manifest.roles.includes(r.base) === false) : -1;
     if (app && app.base !== r.base) {
       errors.push({ file, path: `/roles/${r.id}/base`, message: `Không đổi được base của vai trò ${r.id} (${app.base} → ${r.base})`, projectId, roleId: r.id, reason: 'base_changed' });
+    } else if (cannot >= 0) {
+      rejected.push(r.id);
+      errors.push({
+        file, path: `/roles/${r.id}/chain/${cannot}`, projectId, roleId: r.id, reason: 'invalid',
+        message: `${r.chain?.[cannot]?.provider} không ghi được file nên không dùng được cho vai trò ${r.id} (base implementer); vai trò này bị bỏ`,
+      });
     } else items.push({ ...r, overridesApp: app !== undefined });
   }
-  return { items, errors };
+  return { items, errors, rejected };
 }
 
 /** Vai trò dùng trong workflow → số workflow. */
@@ -133,7 +147,7 @@ function itemOf(def: RoleDefinition, source: 'app' | 'project', projectId: strin
  * `roles.list({projectId?})`. Vắng `projectId`: vai trò gốc + cấp app, `errors` = lỗi `base_changed` của mọi project (Settings
  * › Agent cảnh báo); có `projectId`: thêm vai trò của project đó và mọi lỗi file của nó.
  */
-export async function listRoles(services: Pick<KernelServices, 'db' | 'events'>, ports: RolesPorts, input: ApiInput<'roles.list'>): Promise<ApiOutput<'roles.list'>> {
+export async function listRoles(services: Pick<KernelServices, 'db' | 'events'> & { providers?: ProviderRegistry }, ports: RolesPorts, input: ApiInput<'roles.list'>): Promise<ApiOutput<'roles.list'>> {
   const projects = ports.projects();
   if (input.projectId !== undefined && !projects.some((p) => p.id === input.projectId)) {
     throw fail('not_found', 'Không có project', { reason: 'project_not_found' });
@@ -156,7 +170,7 @@ export async function listRoles(services: Pick<KernelServices, 'db' | 'events'>,
   const reads = await Promise.all(targets.map(async (id) => [id, (await ports.projectRoles?.(id)) ?? null] as const));
   for (const [projectId, read] of reads) {
     if (!read) continue;
-    const checked = checkProjectRoles(appRoles, read, projectId);
+    const checked = checkProjectRoles(appRoles, read, projectId, services.providers);
     if (input.projectId === undefined) {
       errors.push(...checked.errors.filter((e) => e.reason === 'base_changed'));
       continue;
@@ -180,7 +194,7 @@ export function withProjectRoleCheck(
     async resolve(role, ctx) {
       if (!isBase(role) && ctx.projectId !== null) {
         const read = await projectRoles(ctx.projectId, ctx.configAt);
-        const bad = read && checkProjectRoles(appCustomRoles(createSettingsStore(services).get()), read, ctx.projectId).errors.find((e) => e.reason === 'base_changed' && e.roleId === role);
+        const bad = read && checkProjectRoles(appCustomRoles(createSettingsStore(services).get()), read, ctx.projectId, undefined).errors.find((e) => e.reason === 'base_changed' && e.roleId === role);
         if (bad) throw fail('validation_failed', bad.message, { reason: 'role_base_changed', details: { roleId: role, file: bad.file } });
       }
       return inner.resolve(role, ctx);

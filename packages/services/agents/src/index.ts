@@ -1,20 +1,22 @@
 // @aidev/service-agents — provider, agent, model (F12 R5–R8, R10; 01 §3.3, 02 §7.2).
 import { ApiFailure, apiError } from '@aidev/contracts';
-import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
+import type { KernelRouter } from '@aidev/kernel';
 import { createSettingsStore } from '@aidev/service-settings';
-import { type AgentServices, isolationStatus, providersStatus } from './providers.ts';
+import { type AgentServices, isolationStatus, providersStatus, requireProviders } from './providers.ts';
 import { loadProjectLayer, type ProjectAgentConfig } from './project.ts';
 import { resolveAllRoles } from './resolve.ts';
 import { listRoles, removeRole, type RolesPorts, saveRole } from './roles.ts';
 import { testModel } from './test-model.ts';
 
-export type { AgentServices } from './providers.ts';
+export { type AgentServices, requireProviders } from './providers.ts';
 export {
   DEFAULT_ROLE_ASSIGNMENTS, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleDefinition,
   type ProjectAgentLayer, type ResolveContext, type ResolveResult, type ResolvedAgent,
 } from './resolve.ts';
 // Tầng project của resolve (T-12-20).
 export { loadProjectLayer, type ProjectAgentConfig } from './project.ts';
+// Kiểm chuỗi sắp lưu ở `settings.update` / `project.update` (AC-06-11; T-06-32).
+export { implementerChainCheck } from './chain-check.ts';
 
 // Vai trò tuỳ chỉnh (F12 R6c; T-12-19).
 export { appCustomRoles, checkProjectRoles, listRoles, removeRole, saveRole, withProjectRoleCheck, type ProjectRolesRead, type RolesPorts } from './roles.ts';
@@ -33,12 +35,6 @@ export function registerRolesHandlers(router: KernelRouter, ports: RolesPorts = 
   router.handle('roles.list', (input) => listRoles(services, ports, input));
 }
 
-/** Registry của engine; vắng → `unsupported` reason `not_configured` (engine chưa nối provider). */
-export function requireProviders(services: AgentServices): ProviderRegistry {
-  if (!services.providers) throw new ApiFailure(apiError('unsupported', 'Engine chưa nối provider registry', { reason: 'not_configured' }));
-  return services.providers;
-}
-
 /**
  * Đăng ký query / command của module (README §5). Registry lấy từ `services.providers` (engine-host dựng); cấu hình agent
  * của project qua `project` (engine-host nối; vắng = `agents.resolve` theo cài đặt app).
@@ -55,7 +51,7 @@ export function registerAgentsHandlers(router: KernelRouter, project?: ProjectAg
     }
     // Tầng project (R6b, R6c, R2c; T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
     const s = settings.get();
-    const layer = projectId !== undefined && project ? await loadProjectLayer(project, s, projectId) : undefined;
+    const layer = projectId !== undefined && project ? await loadProjectLayer(project, { settings: s, registry }, projectId) : undefined;
     return { roles: await resolveAllRoles({ registry, settings: s, ...(layer ? { project: layer } : {}) }) };
   });
   router.handle('agent.testModel', (input) => testModel(services, input));

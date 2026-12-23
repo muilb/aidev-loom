@@ -1,5 +1,5 @@
 // `toolGuard` của một lượt agent (02 §7.3): bước 1–3 ở `createToolGuard`, bước 4 = guard script của session (T-06-23).
-import type { ProviderManifest, ProviderToolProfile, ToolGuard } from '@aidev/contracts';
+import type { ProviderToolProfile, ToolGuard } from '@aidev/contracts';
 import { createToolGuard, type SessionGuards, STRUCTURED_OUTPUT_TOOL } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
 import { sessionReadScope } from '../session/read-scope.ts';
@@ -26,12 +26,9 @@ export function turnScope(d: { rt: KernelRuntime; services: KernelServices; snap
 }
 
 /**
- * Provider không ép được phạm vi đọc thì không chạy ở `worktree` (02 §7.3). Resolve lúc tạo session đã loại; ở đây chặn khi
- * phạm vi bị siết sau đó, hoặc chỉ bản nhóm ở base của session siết. Trả lý do; null = được chạy.
+ * Cùng luật với resolve lúc tạo session; ở lượt chặn thêm khi phạm vi bị siết sau đó, hoặc chỉ bản nhóm ở base của session siết.
  */
-export function scopeRefusal(scope: ReadScopeInfo, m: Pick<ProviderManifest, 'id' | 'capabilities'>): string | null {
-  return scope.readScope === 'worktree' && m.capabilities.readScope === 'none' ? `${m.id} không ép được phạm vi đọc, project chỉ cho đọc trong worktree` : null;
-}
+export { scopeRefusal } from '../session/read-scope.ts';
 
 /**
  * `structuredOutput`: lượt có `outputSchema`. Session không project không có guard script nên tool đó qua thẳng; có project thì

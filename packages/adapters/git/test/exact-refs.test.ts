@@ -5,7 +5,7 @@
 // - `git replace <commit nhóm> <commit tự do>` đổi nội dung mọi lần đọc → engine luôn đặt `core.useReplaceRefs=false`.
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { commitOf, readFileAt, treeHasPath } from '../src/index.ts';
+import { commitOf, pathOidAt, readFileAt } from '../src/index.ts';
 import { initRepo, makeKit, tmp } from './helpers.ts';
 
 const FILE = '.aidev/project.yaml';
@@ -57,7 +57,7 @@ describe('commitOf đọc đúng tên ref đầy đủ (review #261 follow-up)',
     // git không có core.useReplaceRefs=false thì đọc ra cây của commit tự do (lỗ thật).
     const plain = await git.run(repo, ['-c', 'core.useReplaceRefs=true', 'ls-tree', '--name-only', '-r', team], { okCodes: [0] });
     expect(plain.stdout).not.toContain(FILE);
-    expect(await treeHasPath(git, repo, team, FILE)).toBe(true);
+    expect(await pathOidAt(git, repo, team, FILE)).not.toBeNull();
     expect(await readFileAt(git, repo, team, FILE)).toEqual({ text: expect.stringContaining('decisions: deny') });
   }, 60_000);
 });

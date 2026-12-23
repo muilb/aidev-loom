@@ -39,7 +39,7 @@ function nextWait(res: Failed, st: RetryState): { waitMs: number } | { final: Fa
   return { waitMs: ms };
 }
 
-/** Chạy một lượt agent kèm thử lại theo F06 R5. Tin người dùng chỉ ghi transcript ở lần chạy đầu. */
+/** Chạy một lượt agent kèm thử lại theo F06 R5. Tin người dùng và event bàn giao (R15) chỉ ghi ở lần chạy đầu. */
 export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest): Promise<AgentTurnResult> {
   const st: RetryState = { transient: 0, rateWaited: 0, rateBackoff: RATE_LIMIT_FIRST_MS };
   let attemptReq = req;
@@ -51,7 +51,7 @@ export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest): Promise
     if (res.code === 'rate_limited' && res.agent) ctx.agents.noteRateLimited(res.agent, next.waitMs);
     await ctx.sleep(next.waitMs, ctx.signal);
     if (ctx.signal.aborted) return res;
-    const { userText: _shown, ...rest } = attemptReq;
+    const { userText: _shown, handoff: _noted, ...rest } = attemptReq;
     attemptReq = rest;
   }
 }

@@ -319,7 +319,7 @@ describe('bản mà session chạy: `effective`, `workflow.list / get / preview`
     const { e } = setup({
       source: { builtIns }, project: src.source, projectInSessions: true,
       preview: { project: async () => info(base), trusted: async (r) => (asked.push([r.projectId, r.entry.workflow.title, r.sha]), trusted) },
-      agents: { roleOverrides: () => ({}), projectRoles: async (_id, at) => (layers.push(at), null), restrictProviders: async (_id, at) => (layers.push(at), null), readScope: async (_id, at) => (layers.push(at), 'worktree') },
+      agents: { roleOverrides: () => ({}), projectRoles: async (_id, at) => (layers.push(at), null), restrictProviders: async (_id, at) => (layers.push(at), null), readScope: async (_id, at) => (layers.push(at), { readScope: 'worktree' }) },
     });
     const preview = async (over: object = {}) => {
       const p = await e.call('workflow.preview', { id: 'ghi', projectId: PID, params: {}, ...over });
