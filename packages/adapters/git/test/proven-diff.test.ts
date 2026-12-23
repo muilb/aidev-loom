@@ -219,6 +219,35 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
     expect(leftover()).toEqual([]);
   });
 
+  it('INV-06: patch không có đủ các file đã đổi được hỏi → ném', async () => {
+    const repo = path.join(tmp('diff đủ file '), 'r');
+    const from = await initRepo(git, repo, { z: '1\n' });
+    const [one, two] = [at(repo, 'HEAD:z'), raw(repo, ['hash-object', '-w', '--stdin'], Buffer.from('2\n')).toString().trim()];
+    const entry = (name: string, oid: string): Buffer => Buffer.concat([Buffer.from(`100644 ${name}\0`), Buffer.from(oid, 'hex')]);
+    const tree = Buffer.concat([entry('m', one), entry('z', one), entry('s', two)]);
+    const oid = objectHash('tree', tree.toString('latin1'), 40);
+    putLoose(store(repo), oid, 'tree', tree);
+    const to = raw(repo, ['commit-tree', '-m', 'x', oid]).toString().trim();
+    for (const read of [
+      () => rangePatch(fresh(), repo, { from, to }, { show: ['m', 's'], hide: [] }),
+      () => filePatch(fresh(), repo, { from, to }, { path: 's', oldPath: 'm' }, 10_000),
+    ]) await expect(read()).rejects.toMatchObject({ code: 'workspace_error', reason: 'git_failed' });
+    // Git trả patch thiếu một file trong khi danh sách đủ.
+    const half: GitClient = { ...git, run: async (cwd, args, o) => {
+      const res = await git.run(cwd, args, o);
+      return args.includes('-p') ? { ...res, stdout: res.stdout.slice(0, res.stdout.indexOf('diff --git', 1)) } : res;
+    } };
+    write(repo, { m: '2\n', s: '2\n' });
+    raw(repo, ['add', '-A']);
+    raw(repo, ['update-index', '--cacheinfo', `120000,${two},z`]);
+    raw(repo, ['commit', '-q', '-m', 'c']);
+    const both = at(repo, 'HEAD');
+    for (const show of [['m', 's'], ['z']]) {
+      expect(await rangePatch(fresh(), repo, { from, to: both }, { show, hide: [] })).toContain(`+++ b/${show.at(-1)}\n`);
+      await expect(rangePatch(half, repo, { from, to: both }, { show, hide: [] })).rejects.toMatchObject({ reason: 'git_failed' });
+    }
+  });
+
   it('INV-06, F08 R11: lịch sử git liệt kê khác với commit cha ghi trong nội dung → ném', async () => {
     const repo = path.join(tmp('lịch sử hỏng '), 'r');
     const from = await initRepo(git, repo, { 'a.ts': '1\n' });
