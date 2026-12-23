@@ -265,6 +265,56 @@ describe.skipIf(!REAL)('provider-claude — contract (THẬT)', () => {
     }
   });
 
+  // T-06-47 (F06 R17, H8): CLI chạy với CLAUDE_CONFIG_DIR riêng; đăng nhập của máy vẫn dùng được qua
+  // CLAUDE_SECURESTORAGE_CONFIG_DIR (biến chưa có trong tài liệu SDK — nâng SDK phải chạy lại ca này).
+  it('T-06-47 thật: thư mục cấu hình riêng — đăng nhập dùng chung, file phiên chỉ nằm trong thư mục riêng, resume được, không có memory/', { timeout: 240_000 }, async () => {
+    const { runTurn, assertTurnInvariants } = await import('@aidev/provider-testkit');
+    const { claudeLoginDir } = await import('../src/index.ts');
+    const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-t0647-'));
+    const loginDir = claudeLoginDir(process.env, os.homedir());
+    const findSession = (root: string, id: string): string[] => {
+      const out: string[] = [];
+      const walk = (d: string) => {
+        for (const e of fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }) : []) {
+          const f = path.join(d, e.name);
+          if (e.isDirectory()) walk(f);
+          else if (e.name === `${id}.jsonl`) out.push(f);
+        }
+      };
+      walk(path.join(root, 'projects'));
+      return out;
+    };
+    try {
+      const p = createClaudeProvider({ envAllow: ENV_ALLOW, configDir });
+      const auth = await p.authStatus();
+      if (auth.state !== 'ok') throw new Error(`máy chưa đăng nhập ở ${loginDir} (và không có biến khoá): ${JSON.stringify(auth)}`);
+      const first = await runTurn(p, harness.input({ prompt: 'Remember the codeword AIDEV-T0647. Reply with exactly OK.' }));
+      assertTurnInvariants(first.events);
+      const done = first.events.at(-1);
+      if (done?.type !== 'done') throw new Error(`lượt đầu không xong (đăng nhập không được nhận trong thư mục mới?): ${JSON.stringify(done)}`);
+      const id = done.sdkSessionId;
+      if (findSession(configDir, id).length !== 1) throw new Error(`không thấy file phiên ${id} trong ${configDir}`);
+      if (findSession(loginDir, id).length !== 0) throw new Error(`file phiên ${id} lọt vào ${loginDir}`);
+      const again = await runTurn(p, harness.input({ prompt: 'What was the codeword? Reply with the codeword only.', resumeSessionId: id }));
+      assertTurnInvariants(again.events);
+      if (!JSON.stringify(again.events).includes('AIDEV-T0647')) throw new Error('resume trong thư mục riêng không nhớ phiên cũ');
+      const off = await runTurn(p, harness.input({ persistSession: false }));
+      assertTurnInvariants(off.events);
+      const memory: string[] = [];
+      const walk = (d: string) => {
+        for (const e of fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }) : []) {
+          if (!e.isDirectory()) continue;
+          if (e.name === 'memory') memory.push(path.join(d, e.name));
+          walk(path.join(d, e.name));
+        }
+      };
+      walk(path.join(configDir, 'projects'));
+      if (memory.length) throw new Error(`auto-memory chưa tắt: ${memory.join(', ')}`);
+    } finally {
+      cleanup(configDir);
+    }
+  });
+
   it('listModels thật (supportedModels, không tốn token)', { timeout: 60_000 }, async () => {
     const models = await createClaudeProvider({ query: recordingQuery('list-models'), envAllow: ENV_ALLOW }).listModels();
     if (models.length === 0 || recordedModels === undefined) throw new Error('rỗng / không gọi supportedModels');
