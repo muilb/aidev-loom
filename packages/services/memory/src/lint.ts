@@ -3,7 +3,7 @@
 // Lỗi R15 và `id` trùng do `team-source.ts` tìm. Chữ của repo trong thông báo đi qua `safeLine` (che secret, bỏ ký tự ẩn).
 import { MEMORY_LINT_WARNINGS, type MemoryLintIssue } from '@aidev/contracts';
 import { formatIssue, MEMORY_DIR, type TeamEntry } from './entry.ts';
-import { fileIndex, globSegments, globWithin, GlobWorkError, Work } from './path-glob.ts';
+import { fileIndex, globSegments, globWithin, GlobWorkError, Work } from './glob.ts';
 import type { TeamMemory, TeamSource } from './team-source.ts';
 import { safeLine } from './text.ts';
 

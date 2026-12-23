@@ -1,7 +1,7 @@
 // Phần đọc của index memory (F15 R9; T-15-05): ba index `fts`, `paths`, `links` trên một tập version cố định. Mọi điểm chỉ tính từ các
 // version đó: project khác hay version khác trong cùng bảng không làm đổi kết quả (R10).
 import type { IndexHit, IndexQuery, IndexSet, MemoryUnit } from '@aidev/contracts';
-import { globFiles } from './glob.ts';
+import { fileIndex } from './glob.ts';
 import type { MemoryIndexDb } from './index-store.ts';
 import { countIn, foldText, likePattern, matchExpr, searchTerms } from './search-text.ts';
 
@@ -110,9 +110,9 @@ export function createIndexReader(db: MemoryIndexDb, projectId: string, versions
       return [...ranked(scores, INDEX_SIGNALS.fts, limit), ...ranked(tags, INDEX_SIGNALS.tags, limit)];
     },
     paths({ paths = [], limit }) {
-      const [counts, globs, matching] = [new Map<string, number>(), new Map<string, string[]>(), globFiles(paths)];
+      const [counts, globs, index] = [new Map<string, number>(), new Map<string, string[]>(), fileIndex(paths)];
       const filesOf = (glob: string): string[] => {
-        const hit = globs.get(glob) ?? matching(glob);
+        const hit = globs.get(glob) ?? index.files(glob);
         globs.set(glob, hit);
         return hit;
       };
