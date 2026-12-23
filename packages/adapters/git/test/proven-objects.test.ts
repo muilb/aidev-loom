@@ -209,7 +209,7 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
     expect(await readConfigTree(late.git, t.repo, t.sha)).toEqual(a);
   });
 
-  it('tree đúng mã băm mà không hợp lệ (hai mục cùng tên, tên có dấu gạch chéo) → lỗi', async () => {
+  it('tree đúng mã băm mà không hợp lệ (hai mục cùng tên, tên có dấu gạch chéo, mục trỏ tới object khác loại) → lỗi', async () => {
     const t = await repoOf();
     const entry = (name: string, oid: string): Buffer => Buffer.concat([Buffer.from(`100644 ${name}\0`), Buffer.from(oid, 'hex')]);
     const [one, two] = [t.oid('HEAD:.aidev/checks.yaml'), t.oid('HEAD:a.txt')];
@@ -218,8 +218,8 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
       putLoose(t.objects, oid, type, body);
       return oid;
     };
-    for (const inner of [[entry('checks.yaml', one), entry('checks.yaml', two)], [entry('workflows/a.yaml', one)]]) {
-      const aidev = put('tree', Buffer.concat(inner));
+    const trees = [[entry('checks.yaml', one), entry('checks.yaml', two)], [entry('workflows/a.yaml', one)], [entry('checks.yaml', t.oid('HEAD:.aidev'))]].map((inner) => put('tree', Buffer.concat(inner)));
+    for (const aidev of [...trees, one]) {
       const top = put('tree', Buffer.concat([Buffer.from('40000 .aidev\0'), Buffer.from(aidev, 'hex')]));
       const sha = put('commit', Buffer.from(`tree ${top}\nauthor a <a@x> 0 +0000\ncommitter a <a@x> 0 +0000\n\nx\n`));
       await expect(readFileAt(makeKit().git, t.repo, sha, '.aidev/checks.yaml')).rejects.toBeInstanceOf(RepoObjectError);

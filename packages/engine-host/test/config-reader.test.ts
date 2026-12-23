@@ -57,7 +57,7 @@ describe('engine-host gitConfigReader.readDoc (T-12-16)', () => {
     const obj = path.join(repo, '.git', 'objects', blob.slice(0, 2), blob.slice(2));
     fs.chmodSync(obj, 0o644);
     fs.rmSync(obj);
-    const reopened = gitConfigReader(defaultEngineGit(tempHome()) ?? engineGit, (err) => errors.push(err));
+    const reopened = gitConfigReader(defaultEngineGit(tempHome(), (err) => errors.push(err)) ?? engineGit, (err) => errors.push(err));
     await expect(reopened.readDoc(repo, withFile, FILE)).rejects.toMatchObject({ reason: 'git_failed', message: expect.stringContaining('git fsck') });
     expect(errors).toEqual([]);
   });
