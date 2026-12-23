@@ -38,12 +38,12 @@ describe('LFS và submodule ở commit base', { timeout: 60_000 }, () => {
   });
 
   it('INV-21: file, thư mục hay commit khác nội dung, thiếu → ném, không phải "không có"; trả lại thì đọc được', async () => {
-    const t = await repoOf({ '.gitattributes': 'a\n', 'con/.gitattributes': LFS, '.gitmodules': '[submodule "x"]\n', 'b.txt': '1\n' });
+    const t = await repoOf({ '.gitattributes': 'a\n', 'trong/.gitattributes': LFS, '.gitmodules': '[submodule "x"]\n', 'b.txt': '1\n' });
     const entry = (name: string, oid: string): Buffer => Buffer.concat([Buffer.from(`100644 ${name}\0`), Buffer.from(oid, 'hex')]);
     const plain = Buffer.from(entry('b.txt', t.oid('HEAD:b.txt')));
     const spoiled: [string, 'commit' | 'tree' | 'blob', Buffer, ((repo: string, sha: string) => Promise<unknown>)[]][] = [
-      ['HEAD:con/.gitattributes', 'blob', Buffer.from('b\n'), [(r, s) => lfsRequiredAt(fresh(), r, s)]],
-      ['HEAD:con', 'tree', plain, [(r, s) => lfsRequiredAt(fresh(), r, s)]],
+      ['HEAD:trong/.gitattributes', 'blob', Buffer.from('b\n'), [(r, s) => lfsRequiredAt(fresh(), r, s)]],
+      ['HEAD:trong', 'tree', plain, [(r, s) => lfsRequiredAt(fresh(), r, s)]],
       ['HEAD^{tree}', 'tree', plain, [(r, s) => lfsRequiredAt(fresh(), r, s), (r, s) => hasSubmodulesAt(fresh(), r, s)]],
       ['HEAD', 'commit', raw(t.repo, ['cat-file', 'commit', 'HEAD']).subarray(0, -1), [(r, s) => lfsRequiredAt(fresh(), r, s), (r, s) => hasSubmodulesAt(fresh(), r, s)]],
     ];
