@@ -1,7 +1,6 @@
 // Diff, nội dung và lịch sử cho bước policy đọc theo sha đã chốt: đúng như git trên repo thường, và báo lỗi khi kho git thiếu hay
 // hỏng (F08 R8, R11, INV-06; T-08-07).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,10 +11,23 @@ import { initRepo, makeKit, tmp, write } from './helpers.ts';
 import { dropLoose, putLoose, raw, store } from './object-store.ts';
 
 const { git } = makeKit();
+/** Kho tạm mà các lệnh git đã dùng. */
+const used = new Set<string>();
 /** Client với bộ nhớ trống; `before` chạy trước mỗi lệnh. */
-const fresh = (before?: (args: readonly string[]) => void): GitClient => ({
-  run: (cwd, args, o) => (before?.(args), git.run(cwd, args, o)), out: (cwd, args, o) => (before?.(args), git.out(cwd, args, o)),
-});
+const fresh = (before?: (args: readonly string[]) => void): GitClient => {
+  const run: GitClient['run'] = (cwd, args, o) => {
+    before?.(args);
+    const dir = o?.env?.['GIT_OBJECT_DIRECTORY'];
+    if (dir !== undefined) used.add(dir);
+    return git.run(cwd, args, o);
+  };
+  return { run, out: async (cwd, args, o) => (await run(cwd, args, o)).stdout.trim() };
+};
+/** Kho tạm còn trên đĩa. */
+const leftover = (): string[] => {
+  expect(used.size).toBeGreaterThan(0);
+  return [...used].filter((d) => fs.existsSync(d));
+};
 const at = (repo: string, rev: string): string => raw(repo, ['rev-parse', rev]).toString().trim();
 function commit(repo: string, files: Record<string, string> = {}): string {
   write(repo, files);
@@ -23,7 +35,6 @@ function commit(repo: string, files: Record<string, string> = {}): string {
   raw(repo, ['commit', '-q', '--allow-empty', '-m', 'c']);
   return at(repo, 'HEAD');
 }
-const stores = (): string[] => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('aidev-diff-'));
 
 describe('đúng như git trên repo thường', { timeout: 60_000 }, () => {
   it('readDiff, rangePatch: thêm, sửa, xoá, đổi tên (y hệt và có sửa), mode, đổi loại, file ↔ thư mục, nhị phân, thuộc tính, gitlink, tên có dấu và tab', async () => {
@@ -55,7 +66,7 @@ describe('đúng như git trên repo thường', { timeout: 60_000 }, () => {
       expect(await rangePatch(fresh(), repo, { from, to }, { show, hide: [] })).toBe(patch);
     }
     expect([await readDiff(git, repo, first, first), await rangePatch(git, repo, { from: first, to: first }, { show: ['a.lock'], hide: [] })]).toEqual([[], '']);
-    expect(stores()).toEqual([]);
+    expect(leftover()).toEqual([]);
   });
 
   it('commitsBetween: merge, nhánh tách từ trước `from`, commit gốc khác, commit rỗng → danh sách và file như git', async () => {
@@ -130,7 +141,13 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
     await expect(readDiff(swap, repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
     putLoose(objects, oid, 'blob', Buffer.from('2\n'));
     expect(await readDiff(fresh(), repo, from, to)).toHaveLength(2);
-    expect(stores()).toEqual([]);
+    // Danh sách của `git diff` thiếu một file so với hai cây đã kiểm.
+    const short: GitClient = { ...git, run: async (cwd, args, o) => {
+      const res = await git.run(cwd, args, o);
+      return args.includes('--raw') ? { ...res, stdout: res.stdout.slice(res.stdout.indexOf(':', 1)) } : res;
+    } };
+    await expect(readDiff(short, repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
+    expect(leftover()).toEqual([]);
   });
 
   it('INV-06, F08 R11: lịch sử git liệt kê khác với commit cha ghi trong nội dung → ném', async () => {

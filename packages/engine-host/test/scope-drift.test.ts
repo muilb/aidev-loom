@@ -226,7 +226,7 @@ describe('scopeDiffText khi patch quá trần đầu ra của git', () => {
       fs.writeFileSync(path.join(repo, 'a.ts'), body);
       git(repo, 'add', '-A');
       git(repo, 'commit', '-q', '-m', 'c');
-      return String(git(repo, 'rev-parse', 'HEAD')).trim();
+      return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
     });
     const real = defaultEngineGit(tempHome(), () => {});
     if (!real) throw new Error('không có git');
