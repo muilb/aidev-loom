@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   RepoObjectError, commitListing, commitsBetween, filePatch, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type GitClient,
 } from '../src/index.ts';
-import { sameChanges } from '../src/proven-diff.ts';
+import { DIFF_FILE_BYTES, sameChanges } from '../src/proven-diff.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 import { dropLoose, putLoose, raw, store } from './object-store.ts';
 
@@ -17,7 +17,7 @@ const used = new Set<string>();
 const fresh = (before?: (args: readonly string[]) => void): GitClient => {
   const run: GitClient['run'] = (cwd, args, o) => {
     before?.(args);
-    const dir = o?.env?.['GIT_OBJECT_DIRECTORY'];
+    const dir = args.find((a) => a.startsWith('--git-dir='))?.slice('--git-dir='.length);
     if (dir !== undefined) used.add(dir);
     return git.run(cwd, args, o);
   };
@@ -37,12 +37,12 @@ function commit(repo: string, files: Record<string, string> = {}): string {
 }
 
 describe('đúng như git trên repo thường', { timeout: 60_000 }, () => {
-  it('readDiff, rangePatch: thêm, sửa, xoá, đổi tên (y hệt và có sửa), mode, đổi loại, file ↔ thư mục, nhị phân, thuộc tính, gitlink, tên có dấu và tab', async () => {
+  it('readDiff, rangePatch: thêm, sửa, xoá, đổi tên (y hệt và có sửa), mode, đổi loại, file ↔ thư mục, nhị phân, gitlink, tên có dấu và tab', async () => {
     const repo = path.join(tmp('diff '), 'r');
     const long = (s: string): string => Array.from({ length: 30 }, (_, i) => `${s} ${i}\n`).join('');
     const first = await initRepo(git, repo, {
       'cũ/y hệt.ts': long('a'), 'cũ/sửa.ts': long('b'), 'bỏ.ts': 'x\n', 'chạy.sh': 'x\n', 'loại.ts': 'đích', 'thành thư mục': long('c'), 'thư mục/x': 'trong thư mục\n',
-      '.gitattributes': '*.lock -diff\n', 'a.lock': '1\n', 'sâu/a/b/c.ts': '1\n', 'sâu/a.ts': 'giữ\n', 'nối.ts': '1\n',
+      'a.lock': '1\n', 'sâu/a/b/c.ts': '1\n', 'sâu/a.ts': 'giữ\n', 'nối.ts': '1\n',
     });
     for (const f of ['cũ', 'bỏ.ts', 'thành thư mục', 'thư mục']) fs.rmSync(path.join(repo, f), { recursive: true });
     write(repo, {
@@ -58,7 +58,7 @@ describe('đúng như git trên repo thường', { timeout: 60_000 }, () => {
     for (const [from, to] of [[first, second], [second, first]] as const) {
       const plain = (mode: string): string => raw(repo, ['diff', mode, '-z', '-M', '--ignore-submodules=none', from, to]).toString();
       const nums = new Map(parseNumstat(plain('--numstat')).map(({ path: p, ...n }) => [p, n]));
-      const want = parseRaw(plain('--raw')).map((r) => ({ ...r, ...nums.get(r.path) }));
+      const want = parseRaw(plain('--raw')).map((r) => ({ ...r, ...nums.get(r.path), ...(r.path === 'ảnh.bin' ? { lines: 1 } : {}) }));
       expect(new Set(want.map((r) => r.status))).toEqual(new Set(['A', 'D', 'M', 'R', 'T']));
       expect(await readDiff(fresh(), repo, from, to)).toEqual(want);
       const show = ['mới/sửa.ts', 'cũ/sửa.ts', 'thư mục', 'loại.ts', 'kho con'];
@@ -100,6 +100,33 @@ describe('đúng như git trên repo thường', { timeout: 60_000 }, () => {
     expect(await readDiff(fresh(), repo, from, to)).toMatchObject([{ status: 'M', path: 'a.ts', added: 1, deleted: 1 }]);
     expect(await commitsBetween(fresh(), repo, from, to)).toEqual([{ sha: to, files: ['a.ts'] }]);
   });
+});
+
+describe('đếm dòng không phụ thuộc config và thuộc tính của repo', { timeout: 60_000 }, () => {
+  it('F08 R9: config hay thuộc tính coi file là nhị phân → vẫn đếm đủ dòng và hiện patch', async () => {
+    const repo = path.join(tmp('diff cấu hình '), 'r');
+    const from = await initRepo(git, repo, { 'a.js': '1\n', '.gitattributes': '*.js diff=javascript\n' });
+    const to = commit(repo, { 'a.js': 'x\n'.repeat(50), '.gitattributes': '* -diff\n' });
+    for (const [k, v] of [['core.bigFileThreshold', '1'], ['diff.javascript.binary', 'true'], ['diff.noprefix', 'true']] as const) raw(repo, ['config', k, v]);
+    fs.mkdirSync(path.join(repo, '.git', 'info'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'attributes'), '* -diff\n');
+    expect((await readDiff(fresh(), repo, from, to)).map((e) => [e.path, e.added, e.deleted])).toEqual([['.gitattributes', 1, 1], ['a.js', 50, 1]]);
+    const p = await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 10_000);
+    expect(p).toMatchObject({ binary: false, truncated: false, patch: expect.stringContaining('+++ b/a.js\n@@') });
+  });
+
+  it('F08 R9: nhị phân thật → `lines` theo nội dung hai phía, đổi tên không sửa → 0; quá lớn → null, patch báo bị cắt', async () => {
+    const repo = path.join(tmp('diff nhị phân '), 'r');
+    const from = await initRepo(git, repo, { 'a.js': '\0\n1\n2', 'cũ.bin': `\0${'z\n'.repeat(20)}`, 'bỏ.bin': '\0\n' });
+    raw(repo, ['mv', 'cũ.bin', 'mới.bin']);
+    raw(repo, ['rm', '-q', 'bỏ.bin']);
+    const to = commit(repo, { 'a.js': `\0\n${'x\n'.repeat(40)}`, 'to.txt': 'y'.repeat(DIFF_FILE_BYTES + 1) });
+    const diff = await readDiff(fresh(), repo, from, to);
+    expect(diff.map((e) => [e.path, e.added, e.lines])).toEqual([['a.js', null, 44], ['bỏ.bin', null, 1], ['mới.bin', null, 0], ['to.txt', null, null]]);
+    expect(await filePatch(fresh(), repo, { from, to }, { path: 'to.txt' }, 100)).toEqual({ patch: '', truncated: true, binary: false });
+    expect(await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 100)).toEqual({ patch: '', truncated: false, binary: true });
+  });
+
 });
 
 describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {

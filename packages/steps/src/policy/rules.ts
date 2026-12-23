@@ -18,6 +18,8 @@ export interface PolicyDiffEntry {
   /** Numstat; `null` = file nhị phân. */
   added: number | null;
   deleted: number | null;
+  /** Khi `added` / `deleted` null: số dòng của nội dung trước cộng sau; null hay vắng = không đếm được. */
+  lines?: number | null;
   /**
    * Nội dung ở base / ở `checkedSha` (`null` khi không có file) — chỉ cần với file `needsContent`. `undefined` = chưa nạp
    * được: quy tắc `glob#khoá` coi là đã sửa (fail closed).
@@ -186,7 +188,14 @@ function wholeDiff(input: PolicyInput, out: PolicyViolation[]): void {
     if (n.after < n.before) out.push(violation('tests.forbid_test_count_drop', null, `Số test trong các file đã sửa giảm từ ${n.before} xuống ${n.after}`));
   }
   if (policy.max_diff_lines !== undefined) {
-    const lines = diff.reduce((s, e) => s + (e.added ?? 0) + (e.deleted ?? 0), 0);
+    // File git không đếm (nhị phân, quá lớn): tính theo số dòng của nội dung; không có cả số đó thì để người duyệt xem.
+    const count = (e: PolicyDiffEntry): number | null => (e.added !== null && e.deleted !== null ? e.added + e.deleted : isGitlink(e) ? 0 : (e.lines ?? null));
+    const unknown = diff.filter((e) => count(e) === null);
+    if (unknown.length > 0) {
+      const names = unknown.slice(0, 5).map((e) => e.path).join(', ');
+      out.push(violation('max_diff_lines', unknown.length === 1 ? (unknown[0]?.path ?? null) : null, `Không đếm được số dòng đổi của ${unknown.length} file (nhị phân hoặc quá lớn): ${names}${unknown.length > 5 ? ', …' : ''}`));
+    }
+    const lines = diff.reduce((s, e) => s + (count(e) ?? 0), 0);
     if (lines > policy.max_diff_lines) out.push(violation('max_diff_lines', null, `Diff có ${lines} dòng, vượt giới hạn ${policy.max_diff_lines}`));
   }
 }

@@ -1,13 +1,14 @@
 // So hai cây và đọc lịch sử theo sha đã chốt, trên object đã kiểm mã băm (F08 R8, R11, INV-06; T-08-07). Danh sách thay đổi tính
 // từ các tree đã kiểm (`proven-objects.ts`). Đổi tên, số dòng và patch vẫn do `git diff` tính để kết quả như trước, nhưng git
-// chạy trên một kho object tạm chỉ gồm object của diff này, được `index-pack` băm lại từ nội dung lúc nạp.
+// chạy trên một repo tạm chỉ gồm object của diff này, được `index-pack` băm lại từ nội dung lúc nạp. Repo tạm có config riêng và
+// không có thuộc tính nào: config, `.gitattributes` của repo hay của máy không đổi được cách đếm dòng và cách hiện patch.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
-import { WorkspaceError, listAll, type GitClient, type GitRunOptions } from './git.ts';
+import { WorkspaceError, listAll, type GitClient } from './git.ts';
 import { MAX_DEPTH, MAX_ENTRIES, RepoObjectError, TREE_MODE, provenCommits, treeEntries } from './proven-objects.ts';
-import { decodeUtf8, type Entry } from './tree-hash.ts';
+import { decodeUtf8, hashedObjects, type Entry } from './tree-hash.ts';
 
 type Side = Pick<Entry, 'mode' | 'oid'>;
 
@@ -96,44 +97,94 @@ function removeStore(tmp: string): void {
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 }
 
+/** File lớn hơn mức này không so nội dung (git tốn bộ nhớ gấp nhiều lần cỡ file): coi như không đếm được dòng. */
+export const DIFF_FILE_BYTES = 8 * 1024 * 1024;
+
+/** Repo tạm đã nạp object của một diff. */
+export interface DiffStore {
+  /** Client git ghim vào repo tạm. */
+  git: GitClient;
+  /** Thư mục để chạy lệnh, trống. */
+  dir: string;
+  /** Cỡ của từng object đã nạp. */
+  sizes: ReadonlyMap<string, number>;
+}
+
+/** Dựng repo tạm rỗng ở `tmp`, không chạy git. */
+function openStore(git: GitClient, tmp: string, oidLength: number): Omit<DiffStore, 'sizes'> {
+  const [gitDir, dir, empty] = ['repo', 'trống', 'config rỗng'].map((n) => path.join(tmp, n)) as [string, string, string];
+  for (const d of [dir, path.join(gitDir, 'objects', 'pack'), path.join(gitDir, 'refs')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(empty, '');
+  fs.writeFileSync(path.join(gitDir, 'HEAD'), 'ref: refs/heads/main\n');
+  const format = oidLength === 64 ? '\trepositoryformatversion = 1\n[extensions]\n\tobjectformat = sha256\n' : '\trepositoryformatversion = 0\n';
+  fs.writeFileSync(path.join(gitDir, 'config'), `[core]\n\tbigFileThreshold = ${DIFF_FILE_BYTES}\n${format}`);
+  // Đứng sau tiền tố của `pinGit` nếu có: git lấy giá trị cuối.
+  const pre = [`--git-dir=${gitDir}`, `--work-tree=${dir}`, '-c', `core.attributesFile=${empty}`];
+  const env = { GIT_COMMON_DIR: gitDir, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_ATTR_NOSYSTEM: '1' };
+  const run: GitClient['run'] = (cwd, args, opts) => git.run(cwd, [...pre, ...args], { ...opts, env: { ...opts?.env, ...env } });
+  return { git: { run, out: async (cwd, args, opts) => (await run(cwd, args, opts)).stdout.trim() }, dir };
+}
+
 /**
- * Nạp `oids` vào kho tạm `tmp`: `pack-objects` chép từ kho của repo, `index-pack` lập chỉ mục theo mã băm tính từ chính nội dung
+ * Nạp `oids` vào repo tạm ở `tmp`, trả cỡ từng object: `pack-objects` chép từ kho của repo, `index-pack` lập chỉ mục theo mã băm tính từ chính nội dung
  * đã chép. Object thiếu, hay có nội dung khác (nên mang oid khác) → `RepoObjectError`.
  */
-async function fillStore(git: GitClient, dir: string, tmp: string, stored: GitClient, oids: readonly string[], signal?: AbortSignalLike): Promise<void> {
+async function fillStore(git: GitClient, dir: string, tmp: string, stored: Omit<DiffStore, 'sizes'>, oids: readonly string[], signal?: AbortSignalLike): Promise<Map<string, number>> {
   const stdin = oids.map((oid) => `${oid}\n`).join('');
   const made = await git.run(dir, ['-c', 'pack.packSizeLimit=0', 'pack-objects', '-q', '--window=0', '--compression=1', path.join(tmp, 'in')], { signal, stdin, okCodes: [0, 128] });
   const name = made.stdout.trim();
   if (made.exitCode !== 0 || !/^[0-9a-f]+$/.test(name)) throw new RepoObjectError(dir, `không đọc được dữ liệu của hai commit cần so (${made.stderr.trim()})`);
-  const pack = path.join(tmp, 'pack', `pack-${name}.pack`);
-  fs.mkdirSync(path.dirname(pack));
+  const pack = path.join(tmp, 'repo', 'objects', 'pack', `pack-${name}.pack`);
   fs.renameSync(path.join(tmp, `in-${name}.pack`), pack);
-  const indexed = await stored.run(dir, ['index-pack', '-o', pack.replace(/pack$/, 'idx'), pack], { signal, okCodes: [0, 128] });
+  const indexed = await stored.git.run(stored.dir, ['index-pack', '-o', pack.replace(/pack$/, 'idx'), pack], { signal, okCodes: [0, 128] });
   if (indexed.exitCode !== 0) throw new RepoObjectError(dir, `không đọc được dữ liệu của hai commit cần so (${indexed.stderr.trim()})`);
-  const have = await listAll(stored, dir, ['cat-file', '--batch-check=%(objectname)', '--buffer'], { signal, stdin, okCodes: [0, 128] });
+  const have = await listAll(stored.git, stored.dir, ['cat-file', '--batch-check=%(objectname) %(objectsize)', '--buffer'], { signal, stdin, okCodes: [0, 128] });
   const lines = have.stdout.split('\n');
-  const lost = oids.findIndex((oid, i) => lines[i] !== oid);
-  if (lost >= 0) throw new RepoObjectError(dir, `nội dung của ${oids[lost] ?? ''} không đúng mã băm`);
+  return new Map(oids.map((oid, i) => {
+    const [found, size] = (lines[i] ?? '').split(' ');
+    if (found !== oid || !/^\d+$/.test(size ?? '')) throw new RepoObjectError(dir, `nội dung của ${oid} không đúng mã băm`);
+    return [oid, Number(size)];
+  }));
 }
 
 /**
- * Chạy `fn` với client git chỉ thấy object của `range`, đã kiểm mã băm: mọi tree khác nhau, và nội dung các file đổi mà `want`
- * nhận (mặc định tất cả). Config và thuộc tính vẫn của repo.
+ * Chạy `fn` với repo tạm chỉ có object của `range`, đã kiểm mã băm: mọi tree khác nhau, và nội dung các file đổi mà `want`
+ * nhận (mặc định tất cả).
  */
-export async function withDiffStore<T>(git: GitClient, dir: string, range: ProvenRange, o: { signal?: AbortSignalLike | undefined; want?: (path: string) => boolean }, fn: (stored: GitClient) => Promise<T>): Promise<T> {
+export async function withDiffStore<T>(git: GitClient, dir: string, range: ProvenRange, o: { signal?: AbortSignalLike | undefined; want?: (path: string) => boolean }, fn: (store: DiffStore) => Promise<T>): Promise<T> {
   const { changes, trees } = range.compared;
   const blobs = changes.filter((c) => o.want?.(c.path) ?? true).flatMap((c) => [c.before, c.after]).flatMap((s) => (s === null || s.mode === GITLINK ? [] : [s.oid]));
   const oids = [...new Set([range.from, range.to, ...trees, ...blobs])];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-diff-'));
-  const env = { GIT_OBJECT_DIRECTORY: tmp };
-  const inStore = (opts: GitRunOptions = {}): GitRunOptions => ({ ...opts, env: { ...opts.env, ...env } });
-  const stored: GitClient = { run: (cwd, args, opts) => git.run(cwd, args, inStore(opts)), out: (cwd, args, opts) => git.out(cwd, args, inStore(opts)) };
   try {
-    await fillStore(git, dir, tmp, stored, oids, o.signal);
-    return await fn(stored);
+    const stored = openStore(git, tmp, range.from.length);
+    return await fn({ ...stored, sizes: await fillStore(git, dir, tmp, stored, oids, o.signal) });
   } finally {
     removeStore(tmp);
   }
+}
+
+/** Tổng nội dung đọc mỗi lần khi đếm dòng, và tối đa cho cả diff. */
+const COUNT_BATCH_BYTES = 32 * 1024 * 1024;
+const COUNT_TOTAL_BYTES = 512 * 1024 * 1024;
+
+/** Số dòng (ký tự xuống dòng, và dòng cuối chưa kết thúc) của các blob không quá `DIFF_FILE_BYTES`; blob vắng trong kết quả = không đếm. */
+export async function countLines(store: DiffStore, oids: readonly string[], signal?: AbortSignalLike): Promise<Map<string, number>> {
+  const lines = new Map<string, number>();
+  const todo = [...new Set(oids)].filter((oid) => (store.sizes.get(oid) ?? Infinity) <= DIFF_FILE_BYTES);
+  for (let total = 0; todo.length > 0 && total <= COUNT_TOTAL_BYTES; ) {
+    let bytes = 0;
+    const batch: string[] = [];
+    while (todo.length > 0 && (batch.length === 0 || bytes + (store.sizes.get(todo[0] ?? '') ?? 0) <= COUNT_BATCH_BYTES)) {
+      const oid = todo.shift() as string;
+      bytes += store.sizes.get(oid) ?? 0;
+      batch.push(oid);
+    }
+    total += bytes;
+    const res = await store.git.run(store.dir, ['cat-file', '--batch', '--buffer'], { signal, stdin: batch.map((oid) => `${oid}\n`).join(''), stdoutEncoding: 'latin1', maxOutputBytes: bytes + batch.length * 100 });
+    for (const { oid, body } of hashedObjects(res.stdout)) lines.set(oid, (body.match(/\n/g)?.length ?? 0) + (body === '' || body.endsWith('\n') ? 0 : 1));
+  }
+  return lines;
 }
 
 const NONE = '0';
