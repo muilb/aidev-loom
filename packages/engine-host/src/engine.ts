@@ -42,7 +42,7 @@ import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { previewPorts } from './preview.ts';
-import { gitMemoryPorts } from './memory-tree.ts';
+import { attachMemory, gitMemoryPorts } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles, registerWorkflowTrustHandlers } from './workflow-trust.ts';
@@ -290,6 +290,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
     decisions.attach(runtime);
+    if (git) attachMemory(runtime, { git: git.git, db, aidevHome: opts.aidevHome, onError });
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));

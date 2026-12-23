@@ -9,6 +9,7 @@ import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadCatalog } from '@aidev/service-workflow-catalog';
 import { builtInWorkflowsDir, defaultEngineGit, type Engine, fakeDecisionProvider, startEngine, yamlWorkflowSource } from '../src/index.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -24,16 +25,14 @@ interface Opts {
   threshold?: number;
 }
 
-function repo(): string {
-  const root = tempHome('aidev decide ');
+const repo = (): string => path.join(fixture('aidev decide ', '', (root) => {
   const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd, stdio: 'ignore' });
   const upstream = path.join(root, 'upstream');
   fs.mkdirSync(upstream);
   git(upstream, 'init', '-q', '-b', 'main');
   git(upstream, 'commit', '-q', '--allow-empty', '-m', 'một');
   git(root, 'clone', '-q', upstream, 'work');
-  return path.join(root, 'work');
-}
+}), 'work');
 
 /** Chạy workflow `triage` (Jev giả trả `docs` với xác suất `p`) tới khi session dừng ở một trong các trạng thái. */
 async function start(o: Opts = {}) {

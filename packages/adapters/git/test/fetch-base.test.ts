@@ -60,10 +60,13 @@ describe('adapters/git — fetch + base (F10 R1, R1c)', () => {
     const { git } = makeKit();
     const t = await teamAhead(git, 5);
     const ws = createGitWorkspace({ git, now: () => 1_700_000_000_000 });
+    await git.run(t.repo, ['config', 'fetch.writeCommitGraph', 'true']);
 
     const remote = await ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'remote' });
     expect(remote).toEqual({ baseSha: t.teamTip, baseRef: 'origin/main', fetchedAt: 1_700_000_000_000, stale: false });
     expect(await git.out(t.repo, ['rev-list', '--count', `${t.base}..${t.teamTip}`])).toBe('5');
+    // Fetch của engine không ghi commit-graph, dù config của repo bật.
+    expect(fs.readdirSync(path.join(t.repo, '.git', 'objects', 'info')).filter((f) => f.startsWith('commit-graph'))).toEqual([]);
 
     const local = await ws.resolveBase({ repo: t.repo, baseBranch: 'main', mode: 'local' });
     expect(local).toEqual({ baseSha: t.base, baseRef: 'main', stale: false });

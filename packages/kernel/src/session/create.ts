@@ -3,7 +3,7 @@
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
   ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
-  validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
+  validateSessionInput, type AgentRef, type AgentStep, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
   type Workflow,
 } from '@aidev/contracts';
 import { budgetInvalid, budgetSettings, overCap } from '../budget/index.ts';
@@ -40,14 +40,30 @@ export function sessionBudget(workflow: Workflow, input: BudgetInput | undefined
   return budget;
 }
 
-/** Resolve agent cho mọi vai trò của workflow (02 §7.2); không mục nào dùng được → `validation_failed` + `agentErrors`. */
+/**
+ * Resolve agent cho mọi vai trò của workflow (02 §7.2): vai trò base `implementer` trước, từ vai trò của bước ghi file đầu tiên, để
+ * các vai trò sau so `diversity` với mọi agent đó. Không mục nào dùng được → `validation_failed` + `agentErrors`.
+ */
 async function resolveAgents(rt: KernelRuntime, workflow: Workflow, at: { projectId: string | null; configAt?: string }): Promise<Record<string, AgentResolution & { ok: true }>> {
   const out: Record<string, AgentResolution & { ok: true }> = {};
   const errors: Record<string, ResolveSkip[]> = {};
-  for (const step of agentSteps(workflow)) {
-    const role = step.with.role;
-    if (out[role] || errors[role]) continue;
-    const r = await rt.agents.resolve(role, { ...at, ...(step.with.agent !== undefined ? { spec: step.with.agent } : {}) });
+  // Vai trò dùng ở nhiều bước lấy `agent` của bước đầu tiên có vai trò đó.
+  const specs = new Map<string, AgentStep['with']['agent']>();
+  for (const { with: w } of agentSteps(workflow)) if (!specs.has(w.role)) specs.set(w.role, w.agent);
+  const writers = agentSteps(workflow).filter((s) => s.with.profile === 'workspace-write').map((s) => s.with.role);
+  const impl = new Set<string>();
+  for (const role of specs.keys()) if ((await rt.agents.baseOf(role, at)) === 'implementer') impl.add(role);
+  const implementers: AgentRef[] = [];
+  const got = new Map<string, AgentResolution>();
+  for (const role of new Set([...writers, ...impl, ...specs.keys()])) {
+    const spec = specs.get(role);
+    const r = await rt.agents.resolve(role, { ...at, implementers: [...implementers], ...(spec !== undefined ? { spec } : {}) });
+    if (r.ok && impl.has(role)) implementers.push(r.ref);
+    got.set(role, r);
+  }
+  // Kết quả và lỗi giữ thứ tự bước.
+  for (const role of specs.keys()) {
+    const r = got.get(role) as AgentResolution;
     if (r.ok) out[role] = r;
     else errors[role] = r.skipped;
   }

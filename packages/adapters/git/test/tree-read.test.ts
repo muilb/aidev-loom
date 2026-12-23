@@ -152,7 +152,7 @@ describe('adapters/git — listPathsAt (T-15-13, F15 R21)', () => {
   }, 60_000);
 });
 
-describe('adapters/git — treeChanges (T-15-14, 01 §6.5)', () => {
+describe('adapters/git — treeChanges (T-15-14, T-15-21, 01 §6.5)', () => {
   it('thêm, sửa, xoá, đổi mode, đổi loại, submodule, đổi tên (xoá + thêm); chỉ so tree nên không cần blob; hai commit giống nhau → rỗng', async () => {
     const { git } = makeKit();
     const repo = path.join(tmp(), 'repo');
@@ -176,17 +176,58 @@ describe('adapters/git — treeChanges (T-15-14, 01 §6.5)', () => {
     expect(await treeChanges(git, repo, to, to)).toEqual([]);
   }, 60_000);
 
-  it('ref / sha rút gọn, commit không có, output bị cắt hay lạ → ném, không trả danh sách thiếu', async () => {
+  it('ref / sha rút gọn, commit không có, đọc bị cắt, tree thiếu → ném, không trả danh sách thiếu', async () => {
     const { git } = makeKit();
     const repo = path.join(tmp(), 'repo');
-    const sha = await initRepo(git, repo, { 'a.txt': 'a' });
+    const sha = await initRepo(git, repo, { 'a.txt': 'a', 'd/b.txt': 'b' });
     for (const bad of ['HEAD', sha.slice(0, 12), '0'.repeat(40)]) {
       await expect(treeChanges(git, repo, bad, sha)).rejects.toThrow();
       await expect(treeChanges(git, repo, sha, bad)).rejects.toThrow();
     }
-    const fake = (stdout: string, truncated = false): typeof git => ({ ...git, run: async (...a) => ({ ...(await git.run(...a)), stdout, truncated }) });
-    const one = `:000000 100644 ${'0'.repeat(40)} ${'1'.repeat(40)} A\0a.txt\0`;
-    expect(await treeChanges(fake(one), repo, sha, sha)).toHaveLength(1);
-    for (const bad of [fake(one, true), fake(one.slice(0, -1)), fake(one.slice(0, -7)), fake(one.replace(' A', ' R100'))]) await expect(treeChanges(bad, repo, sha, sha)).rejects.toMatchObject({ reason: 'git_failed' });
+    const empty = raw(repo, ['commit-tree', raw(repo, ['hash-object', '-t', 'tree', '-w', '--stdin'], ''), '-m', 'rỗng']);
+    const cut: typeof git = { ...git, run: async (...a) => ({ ...(await git.run(...a)), truncated: true }) };
+    await expect(treeChanges(cut, repo, empty, sha)).rejects.toMatchObject({ reason: 'git_failed' });
+    const dir = raw(repo, ['rev-parse', `${sha}:d`]);
+    fs.rmSync(path.join(repo, '.git/objects', dir.slice(0, 2), dir.slice(2)), { force: true });
+    await expect(treeChanges(git, repo, empty, sha)).rejects.toThrow(/thiếu hoặc hỏng/);
+  }, 60_000);
+
+  it('AC-15-29: cùng kết quả và thứ tự với `git diff-tree -r --no-renames`: file ↔ thư mục, tên gần nhau, thư mục đổi tên, tên Unicode', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const from = await initRepo(git, repo, { 'x': 'x', 'a.b': '1', 'a/c': '2', 'a-b': '3', 'p/q/r/s.txt': 's', 'p/q/t.txt': 't', 'đ/ấ.md': 'ấ', 'giu/nguyen.txt': 'g' });
+    const oid = (f: string) => raw(repo, ['rev-parse', `${from}:${f}`]);
+    const z = '0'.repeat(40);
+    raw(repo, ['update-index', '-z', '--index-info'], [
+      `0 ${z}\tx`, `100644 ${oid('x')}\tx/y`, `0 ${z}\ta/c`, `100644 ${oid('a/c')}\ta`, `0 ${z}\tp/q/r/s.txt`, `0 ${z}\tp/q/t.txt`,
+      `100644 ${oid('p/q/r/s.txt')}\tp2/q/r/s.txt`, `100644 ${oid('p/q/t.txt')}\tp2/q/t.txt`, `100755 ${oid('đ/ấ.md')}\tđ/ấ.md`, `160000 ${from}\ta.b`,
+    ].map((l) => `${l}\0`).join(''));
+    await git.run(repo, ['commit', '-q', '-m', 'đổi']);
+    const to = raw(repo, ['rev-parse', 'HEAD']);
+    const parts = execFileSync('git', ['diff-tree', '-r', '-z', '--raw', '--no-renames', from, to], { cwd: repo }).toString('utf8').split('\0');
+    const want = [];
+    for (let i = 0; i + 1 < parts.length; i += 2) {
+      const [oldMode, newMode, , , status] = (parts[i] as string).slice(1).split(' ');
+      want.push({ status, path: parts[i + 1], oldMode, newMode });
+    }
+    expect(want.length).toBeGreaterThan(8);
+    expect(await treeChanges(git, repo, from, to)).toEqual(want);
+    expect(await treeChanges(git, repo, to, from)).toHaveLength(want.length);
+  }, 60_000);
+
+  it('AC-15-29: replace object không đổi được kết quả: đọc đúng object theo mã băm, không thì ném', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const from = await initRepo(git, repo, { 'a.txt': 'a' });
+    write(repo, { '.aidev/memory/moi.md': 'm' });
+    await git.run(repo, ['add', '-A']);
+    await git.run(repo, ['commit', '-q', '-m', 'memory']);
+    const to = raw(repo, ['rev-parse', 'HEAD']);
+    raw(repo, ['replace', `${to}^{tree}`, `${from}^{tree}`]);
+    expect(raw(repo, ['diff-tree', '-r', '--name-only', from, to])).toBe('');
+    expect(await treeChanges(git, repo, from, to)).toEqual([{ status: 'A', path: '.aidev/memory/moi.md', oldMode: '000000', newMode: '100644' }]);
+    // Client bật lại replace (đè `core.useReplaceRefs=false` của safetyConfig): nội dung sai mã băm → ném, không ra "không đổi".
+    const replacing: typeof git = { ...git, run: (cwd, args, o) => git.run(cwd, ['-c', 'core.useReplaceRefs=true', ...args], o) };
+    await expect(treeChanges(replacing, repo, from, to)).rejects.toThrow(/thiếu hoặc hỏng/);
   }, 60_000);
 });

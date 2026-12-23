@@ -15,7 +15,7 @@ import {
   type AuthStatus,
   type ModelInfo,
 } from '@aidev/contracts';
-import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexSupportsProfile, toModelInfo, type CodexCatalogModel } from './manifest.ts';
+import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexModels, codexSupportsProfile, type CodexCatalogModel } from './manifest.ts';
 import { codexError, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
 import { codexSessionFiles, type CodexThreadDelete } from './session-files.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
@@ -46,17 +46,23 @@ export interface CodexProviderOptions {
 
 export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvider {
   const env = opts.env ?? process.env;
+  const auth = (): AuthStatus => codexAuthStatus(env, opts.homeDir ?? os.homedir());
   let models: Promise<ModelInfo[]> | undefined;
+  let modelsFor: AuthStatus['state'] | undefined;
   return {
     manifest: CODEX_MANIFEST,
     listModels() {
+      // Catalog đọc lúc chưa đăng nhập là bản đi kèm Codex, không phải của tài khoản: đăng nhập / đăng xuất thì đọc lại.
+      const { state } = auth();
+      if (state !== modelsFor) models = undefined;
+      modelsFor = state;
       models ??= (opts.catalog ?? (() => codexCatalog(env, undefined, opts.codexPathOverride)))()
-        .then((list) => list.map(toModelInfo).filter((m): m is ModelInfo => m !== undefined))
+        .then(codexModels)
         .then((list) => (list.length ? list : CODEX_STATIC_MODELS))
         .catch(() => CODEX_STATIC_MODELS);
       return models;
     },
-    authStatus: () => Promise.resolve(codexAuthStatus(env, opts.homeDir ?? os.homedir())),
+    authStatus: () => Promise.resolve(auth()),
     run: (input) => runCodex(input, opts, env),
     // F06 R17, F13 R9: dọn rollout của các thread aidev đã ghi (T-06-43).
     ...codexSessionFiles({
@@ -103,14 +109,17 @@ const isFile = (p: string): boolean => {
  * File chạy native của Codex đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). Gọi thẳng file này như SDK, không
  * qua `node codex.js`: trong app engine chạy bằng `utilityProcess` nên `process.execPath` là file chạy của Electron, không
  * phải `node` (review #266). Bản đóng gói dùng `codexPathOverride` (T-06-30/31).
+ * `sdkEntry`: file bất kỳ trong thư mục gói `@openai/codex-sdk` (ví dụ `package.json` của nó). Người gọi chạy từ bundle
+ * (engine-host trong `apps/desktop/out/engine.mjs`, T-04-31) truyền vào vì ở đó `import.meta` là của file bundle, không tìm
+ * được SDK. Vắng → tìm từ chính file này.
  */
-export function codexBinary(): string | undefined {
+export function codexBinary(sdkEntry?: string): string | undefined {
   const target = CODEX_NATIVE[`${process.platform}-${process.arch}`];
   if (!target) return undefined;
   try {
     // `@openai/codex-sdk` chỉ khai báo export `import`, nên `require.resolve` luôn lỗi. Tìm theo điều kiện ESM rồi đi tiếp
     // từ chỗ SDK nằm.
-    const sdk = fileURLToPath(import.meta.resolve('@openai/codex-sdk'));
+    const sdk = sdkEntry ?? fileURLToPath(import.meta.resolve('@openai/codex-sdk'));
     const codexPkg = createRequire(sdk).resolve('@openai/codex/package.json');
     const nativePkg = createRequire(codexPkg).resolve(`${target.pkg}/package.json`);
     const root = path.join(path.dirname(nativePkg), 'vendor', target.triple);

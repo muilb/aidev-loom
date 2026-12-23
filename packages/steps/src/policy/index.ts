@@ -27,15 +27,17 @@ function readPolicy(slot: unknown): PolicyFile | null {
 
 /**
  * R11 / Q-F08-2: commit được kiểm policy. Chưa có `check` passed (workflow chỉ `review`) → HEAD. HEAD khác `checkedSha`
- * của check → chỉ commit memory đã duyệt mới được nằm sau; HEAD lùi về trước / lệch nhánh → `null` (chưa qua check).
+ * của check → HEAD phải chứa commit đó, và chỉ commit memory đã duyệt mới được nằm sau; HEAD lùi về trước / lệch nhánh → chưa qua
+ * check.
  */
 async function policySha(port: PolicyPort, head: string, signal: AbortSignal): Promise<{ sha: string } | { unchecked: string[] }> {
   const last = port.lastCheckedSha();
   if (last === null || last === head) return { sha: head };
+  // HEAD không chứa commit đã kiểm (reset / đổi nhánh): commit nằm giữa có thể là cha của nó, không có trong `last..HEAD`.
+  if (!(await port.isAncestor(last, head, signal))) return { unchecked: [head] };
   const approved = port.approvedMemory();
   const after = await port.commits(last, head, signal);
   const unchecked = after.filter((c) => !approved.has(c.sha)).map((c) => c.sha);
-  // Không có commit nào trong `last..HEAD` mà HEAD ≠ `last`: HEAD không chứa commit đã kiểm (reset / đổi nhánh).
   return after.length > 0 && unchecked.length === 0 ? { sha: head } : { unchecked: unchecked.length > 0 ? unchecked : [head] };
 }
 

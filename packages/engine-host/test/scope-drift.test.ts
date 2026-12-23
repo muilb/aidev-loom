@@ -10,6 +10,7 @@ import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
 import { isSensitivePath, scopeDiffText } from '../src/scope-diff.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -24,8 +25,7 @@ const write = (dir: string, files: Record<string, string>) => {
   }
 };
 
-function repo(): string {
-  const root = tempHome('aidev scope ');
+const repo = (): string => path.join(fixture('aidev scope ', '', (root) => {
   const upstream = path.join(root, 'upstream');
   fs.mkdirSync(upstream);
   git(upstream, 'init', '-q', '-b', 'main');
@@ -37,8 +37,7 @@ function repo(): string {
   // Máy CI không có danh tính git toàn cục: thiếu thì `session.create` từ chối (`namespace_missing`).
   git(work, 'config', 'user.name', 'T');
   git(work, 'config', 'user.email', 't@example.invalid');
-  return work;
-}
+}), 'work');
 
 interface Opts {
   fake?: FakeDecisionOptions;
@@ -220,17 +219,24 @@ describe('file nhạy cảm trong repo (02 §7.3)', () => {
 
 describe('scopeDiffText khi patch quá trần đầu ra của git', () => {
   it('git bị kill vì quá trần → vẫn có danh sách file, chỉ bỏ patch; git timeout → ném', async () => {
+    const repo = tempHome('aidev scope ');
+    git(repo, 'init', '-q', '-b', 'main');
+    const shas = ['1\n', '1\n2\n'].map((body) => {
+      fs.writeFileSync(path.join(repo, 'a.ts'), body);
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'c');
+      return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+    });
+    const real = defaultEngineGit(tempHome(), () => {});
+    if (!real) throw new Error('không có git');
+    // Chỉ lệnh lấy patch bị dừng.
     const text = (outcome: 'output_limit' | 'timeout') => {
-      const ok = (stdout: string) => ({ outcome: 'exited' as const, exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' as const });
-      const run: GitClient['run'] = (_dir, args) => {
-        if (args.includes('--raw')) return Promise.resolve(ok(':100644 100644 aaa bbb M\0src/a.ts\0'));
-        if (args.includes('--numstat')) return Promise.resolve(ok('3\t1\tsrc/a.ts\0'));
-        return Promise.reject(new GitCommandError(args, { ...ok('+phần cuối'), outcome, exitCode: null, truncated: true }));
-      };
-      const git: GitClient = { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
-      return scopeDiffText(git, 'D:/r', 'a'.repeat(40), 'b'.repeat(40), AbortSignal.timeout(60_000));
+      const run: GitClient['run'] = (dir, args, o) => (args.includes('-p')
+        ? Promise.reject(new GitCommandError(args, { outcome, exitCode: null, stdout: '+phần cuối', stderr: '', truncated: true, durationMs: 1, treeKill: 'job-object' }))
+        : real.git.run(dir, args, o));
+      return scopeDiffText({ run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() }, repo, shas[0] ?? '', shas[1] ?? '', AbortSignal.timeout(60_000));
     };
-    expect(await text('output_limit')).toBe('M src/a.ts (+3 -1)');
+    expect(await text('output_limit')).toBe('M a.ts (+1 -0)');
     await expect(text('timeout')).rejects.toBeInstanceOf(GitCommandError);
   });
 });

@@ -1,4 +1,4 @@
-// T-15-14 (01 §6.5; F15 R21, AC-15-28, AC-15-29): `aidev-cli verify` phần memory trên repo git thật.
+// T-15-14, T-15-21 (01 §6.5; F15 R21, AC-15-28, AC-15-29): `aidev-cli verify` phần memory trên repo git thật.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,14 +30,25 @@ const PAIR = { [`${DIR}goc.md`]: md('goc', '[[ban]]'), [`${DIR}ban.md`]: md('ban
 
 /** Sửa thẳng index, không qua working tree: đủ mọi mode và tên file mà đĩa Windows không ghi được. `null` = xoá. */
 type Entry = string | null | { mode: string; oid: string };
-function commit(repo: string, files: Record<string, Entry>): string {
+function stage(repo: string, files: Record<string, Entry>): void {
   const lines = Object.entries(files).map(([f, v]) => {
     if (v === null) return `0 ${'0'.repeat(40)}\t${f}\0`;
     return typeof v === 'string' ? `100644 ${git(repo, ['hash-object', '-w', '--stdin'], v)}\t${f}\0` : `${v.mode} ${v.oid}\t${f}\0`;
   });
   if (lines.length > 0) git(repo, ['update-index', '-z', '--index-info'], lines.join(''));
+}
+function commit(repo: string, files: Record<string, Entry>): string {
+  stage(repo, files);
   git(repo, ['commit', '-q', '--allow-empty', '-m', 'c']);
   return git(repo, ['rev-parse', 'HEAD']);
+}
+/** Commit merge `theirs` vào `ours`; cây = cây của `ours` thêm `files`. */
+function merge(repo: string, ours: string, theirs: string, files: Record<string, Entry>): string {
+  git(repo, ['reset', '-q', '--mixed', ours]);
+  stage(repo, files);
+  const sha = git(repo, ['commit-tree', git(repo, ['write-tree']), '-p', ours, '-p', theirs, '-m', 'merge']);
+  git(repo, ['reset', '-q', '--mixed', sha]);
+  return sha;
 }
 function repoWith(files: Record<string, Entry>): { repo: string; base: string } {
   const repo = path.join(tmp(), 'dự án');
@@ -51,7 +62,7 @@ async function run(repo: string, base: string, head: string, ...more: string[]) 
   const code = await runVerify(['verify', '--project', repo, '--base', base, '--head', head, ...more], { out: (l) => out.push(l), err: (l) => err.push(l) });
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
-interface Json { result: string; base: string; head: string; notChecked: string[]; memory: { needsReview: boolean; changes: { status: string; path: string; oldMode: string; newMode: string }[]; treeHash: string | null; units: number; errors: number; warnings: number; issues: { code: string }[] } }
+interface Json { result: string; base: string; head: string; mergeBases: string[]; notChecked: string[]; memory: { needsReview: boolean; lintEnforced: boolean; changes: { status: string; path: string; oldMode: string; newMode: string }[]; treeHash: string | null; units: number; errors: number; warnings: number; issues: { code: string }[] } }
 async function json(repo: string, base: string, head: string, ...more: string[]) {
   const r = await run(repo, base, head, '--format', 'json', ...more);
   return { code: r.code, raw: r.out, v: JSON.parse(r.out) as Json };
@@ -64,30 +75,51 @@ describe('aidev-cli verify — phần memory (T-15-14)', () => {
     const r = await run(repo, base, head);
     expect([r.code, r.err]).toEqual([EXIT_OK, '']);
     expect(r.out.split('\n').filter((l) => l !== '')).toEqual([
-      '## aidev verify (chỉ phần memory): đạt', `Base \`${base}\`, head \`${head}\`.`,
+      '## aidev verify (chỉ phần memory): đạt', `Base \`${base}\`, head \`${head}\`, điểm tách nhánh \`${base}\`.`,
       '**Chưa kiểm**: policy trên diff; thay đổi cấu hình khác trong .aidev/ (policy, guards, checks, project, roles, workflows); nguồn gốc commit và PR.',
-      '### Memory', `**${REVIEW}**: 1 đường dẫn trong \`.aidev/memory\` khác giữa base và head.`, `- thêm \` ${DIR}moi.md \``,
+      '### Memory', `**${REVIEW}**: 1 đường dẫn trong \`.aidev/memory\` khác giữa điểm tách nhánh và head.`, `- thêm \` ${DIR}moi.md \``,
       'Lint ở head: 3 mục hợp lệ, 0 lỗi, 0 cảnh báo.',
     ]);
     const strict = await run(repo, base, head, '--strict-memory');
     expect([strict.code, strict.out.split('\n')[0]]).toEqual([EXIT_FAILED, '## aidev verify (chỉ phần memory): không đạt']);
     const j = await json(repo, base, head);
-    expect(j).toMatchObject({ code: EXIT_OK, v: { result: 'passed', base, head, notChecked: ['policy', 'config_change', 'provenance'], memory: { needsReview: true, units: 3, errors: 0, warnings: 0, issues: [] } } });
+    expect(j).toMatchObject({ code: EXIT_OK, v: { result: 'passed', base, head, mergeBases: [base], notChecked: ['policy', 'config_change', 'provenance'], memory: { needsReview: true, lintEnforced: true, units: 3, errors: 0, warnings: 0, issues: [] } } });
     expect(j.v.memory.changes).toEqual([{ status: 'A', path: `${DIR}moi.md`, oldMode: '000000', newMode: '100644' }]);
     expect((await json(repo, base, head, '--strict-memory')).v.result).toBe('failed');
   }, 60_000);
 
-  it('AC-15-28, AC-15-29: ở head có link hỏng hoặc mục sai định dạng → fail; chỉ có cảnh báo mồ côi → không fail; đọc head, không đọc base', async () => {
+  it('AC-15-28, AC-15-29: PR chạm memory mà ở head có link hỏng hoặc mục sai định dạng → fail; chỉ có cảnh báo mồ côi → không fail; đọc head, không đọc base', async () => {
     const { repo, base } = repoWith({ [`${DIR}goc.md`]: md('goc', '[[khong-ton-tai]]') });
     const orphan = commit(repo, { [`${DIR}goc.md`]: md('goc') });
     const warn = await run(repo, base, orphan);
     expect(warn.code).toBe(EXIT_OK);
     expect(warn.out).toContain(`- cảnh báo \`orphan\` \` ${DIR}goc.md \`: `);
-    const broken = await run(repo, orphan, base);
+    const broken = await run(repo, orphan, commit(repo, { [`${DIR}goc.md`]: md('goc', '[[khong-ton-tai]]') }));
     expect(broken.code).toBe(EXIT_FAILED);
     expect(broken.out).toContain(`- **lỗi** \`broken_link\` \` ${DIR}goc.md \`: \` body: Trỏ tới mục không có trong kho: khong-ton-tai \``);
     const bad = await json(repo, orphan, commit(repo, { [`${DIR}xau.md`]: 'hỏng' }));
-    expect(bad).toMatchObject({ code: EXIT_FAILED, v: { result: 'failed', memory: { needsReview: true, errors: 1 } } });
+    expect(bad).toMatchObject({ code: EXIT_FAILED, v: { result: 'failed', memory: { needsReview: true, lintEnforced: true, errors: 2 } } });
+  }, 60_000);
+
+  it('AC-15-28, AC-15-29: PR không chạm memory mà kho ở head đã có lỗi lint → chỉ cảnh báo, md và json nói rõ; PR chạm memory (file bất kỳ) → fail', async () => {
+    const { repo, base } = repoWith({ [`${DIR}goc.md`]: md('goc', '[[khong-ton-tai]]') });
+    const pr = commit(repo, { 'src/a.ts': '2\n' });
+    for (const more of [[], ['--strict-memory']]) {
+      const r = await run(repo, base, pr, ...more);
+      expect([r.code, r.err]).toEqual([EXIT_OK, '']);
+      expect(r.out).toContain('## aidev verify (chỉ phần memory): đạt');
+      expect(r.out).toMatch(/^Lint ở head: \d+ mục hợp lệ, 1 lỗi có sẵn, \d+ cảnh báo\.$/m);
+      expect(r.out).toContain('PR không chạm `.aidev/memory` nên 1 lỗi lint đã có từ trước ở head chỉ là cảnh báo, không làm verify không đạt.');
+      expect(r.out).toContain(`- lỗi có sẵn \`broken_link\` \` ${DIR}goc.md \``);
+      expect(r.out).not.toContain('**lỗi**');
+    }
+    expect((await json(repo, base, pr)).v).toMatchObject({ result: 'passed', memory: { needsReview: false, lintEnforced: false, errors: 1, changes: [] } });
+    const touched = commit(repo, { [`${DIR}anh.png`]: 'x' });
+    const r = await run(repo, base, touched);
+    expect(r.code).toBe(EXIT_FAILED);
+    expect(r.out).toContain(`- **lỗi** \`broken_link\` \` ${DIR}goc.md \``);
+    expect(r.out).not.toContain('lỗi có sẵn');
+    expect((await json(repo, base, touched)).v).toMatchObject({ result: 'failed', memory: { needsReview: true, lintEnforced: true, errors: 1 } });
   }, 60_000);
 
   it('AC-15-29: PR không chạm memory → không đòi review, `--strict-memory` không fail; vẫn lint kho ở head và nói rõ phần chưa kiểm', async () => {
@@ -96,7 +128,7 @@ describe('aidev-cli verify — phần memory (T-15-14)', () => {
     const r = await run(repo, base, head, '--strict-memory');
     expect(r.code).toBe(EXIT_OK);
     expect(r.out).not.toContain(REVIEW);
-    expect(r.out).toContain('Không có thay đổi trong `.aidev/memory` giữa base và head.');
+    expect(r.out).toContain('Không có thay đổi trong `.aidev/memory` giữa điểm tách nhánh và head.');
     expect(r.out).toContain('**Chưa kiểm**: policy trên diff');
     expect(r.out).toContain('Lint ở head: 2 mục hợp lệ');
     const none = repoWith({});
@@ -130,13 +162,36 @@ describe('aidev-cli verify — phần memory (T-15-14)', () => {
     expect(await touched({ '.gitmodules': `[submodule "s"]\n\tpath = ${DIR}sub\n\turl = x\n\tignore = all\n`, [`${DIR}sub`]: { mode: '160000', oid: base } })).toEqual([`A ${DIR}sub 160000`]);
   }, 120_000);
 
-  it('AC-15-29: so hai điểm: nhánh tụt sau base thì thay đổi memory mới ở base cũng tính là khác', async () => {
+  it('AC-15-29: so với điểm tách nhánh: nhánh đích đi trước (kể cả kho ở đích hỏng) không tính vào PR, `--strict-memory` không fail', async () => {
     const { repo, base } = repoWith(PAIR);
-    const next = commit(repo, { [`${DIR}moi.md`]: md('moi', '[[goc]]') });
+    const target = commit(repo, { [`${DIR}moi.md`]: md('moi', '[[khong-ton-tai]]') });
     git(repo, ['reset', '-q', '--mixed', base]);
     const pr = commit(repo, { 'src/a.ts': '2\n' });
-    expect((await json(repo, next, pr)).v.memory.changes.map((c) => [c.status, c.path])).toEqual([['D', `${DIR}moi.md`]]);
-    expect((await json(repo, base, pr)).v.memory.needsReview).toBe(false);
+    const behind = await json(repo, target, pr, '--strict-memory');
+    expect(behind).toMatchObject({ code: EXIT_OK, v: { result: 'passed', base: target, head: pr, mergeBases: [base], memory: { needsReview: false, changes: [], errors: 0 } } });
+    expect((await run(repo, target, pr)).out).toContain(`, điểm tách nhánh \`${base}\`.`);
+    // PR chạm memory khi đang tụt sau: chỉ thay đổi của PR.
+    const own = commit(repo, { [`${DIR}cua-pr.md`]: md('cua-pr', '[[goc]]') });
+    expect((await json(repo, target, own)).v.memory.changes.map((c) => [c.status, c.path])).toEqual([['A', `${DIR}cua-pr.md`]]);
+    // PR merge nhánh đích vào: kho hỏng của đích có ở head, nhưng PR không chạm → chỉ cảnh báo.
+    const merged = merge(repo, pr, target, { [`${DIR}moi.md`]: md('moi', '[[khong-ton-tai]]') });
+    const m = await json(repo, target, merged, '--strict-memory');
+    expect(m).toMatchObject({ code: EXIT_OK, v: { result: 'passed', mergeBases: [target], memory: { needsReview: false, lintEnforced: false, errors: 1 } } });
+  }, 60_000);
+});
+
+describe('aidev-cli verify — merge chéo (T-15-21)', () => {
+  it('AC-15-29: nhiều điểm tách nhánh → liệt kê đủ, thay đổi so với điểm nào cũng tính (gộp, mỗi đường dẫn một lần)', async () => {
+    const { repo, base } = repoWith(PAIR);
+    const x = commit(repo, { [`${DIR}x.md`]: md('x', '[[goc]]') });
+    git(repo, ['reset', '-q', '--mixed', base]);
+    const y = commit(repo, { 'src/a.ts': '2\n' });
+    const xy = merge(repo, x, y, { 'src/a.ts': '2\n' });
+    const yx = merge(repo, y, x, { [`${DIR}x.md`]: md('x', '[[goc]]') });
+    const { v } = await json(repo, xy, yx);
+    expect([...v.mergeBases].sort()).toEqual([x, y].sort());
+    expect(v.memory.changes.map((c) => [c.status, c.path])).toEqual([['A', `${DIR}x.md`]]);
+    expect((await run(repo, xy, yx)).out).toMatch(/, điểm tách nhánh `[0-9a-f]{40}`, `[0-9a-f]{40}`\.$/m);
   }, 60_000);
 });
 
@@ -219,6 +274,36 @@ describe('aidev-cli verify — không kiểm được thì không phải là đ�
     expect(error(r)).toEqual(missing);
     expect(r.err).toContain('fetch-depth: 0');
     expect((await run(shallow, head, head)).code).toBe(EXIT_OK);
+  }, 60_000);
+
+  it('AC-15-29: clone nông có base và head mà thiếu lịch sử để tìm chắc điểm tách nhánh → mã 4, nêu cách sửa, không so hai điểm; đủ sâu → chạy được', async () => {
+    const { repo } = repoWith(PAIR);
+    const mid = commit(repo, { 'src/a.ts': '2\n' });
+    const target = commit(repo, { [`${DIR}moi.md`]: md('moi', '[[goc]]') });
+    git(repo, ['branch', 'dich']);
+    git(repo, ['reset', '-q', '--mixed', mid]);
+    const pr = commit(repo, { 'src/a.ts': '3\n' });
+    const clone = (depth: number) => {
+      const dir = path.join(tmp(), 'w');
+      git(path.dirname(dir), ['-c', 'protocol.file.allow=always', 'clone', '-q', '--no-checkout', '--no-single-branch', `--depth=${depth}`, pathToFileURL(repo).href, dir]);
+      return dir;
+    };
+    const shallow = clone(1);
+    for (const format of ['md', 'json']) {
+      const r = await run(shallow, target, pr, '--format', format);
+      expect(error(r)).toEqual([EXIT_UNVERIFIED, '', 'history_incomplete']);
+      expect(r.err).toContain('fetch-depth: 0');
+    }
+    const deep = await json(clone(2), target, pr, '--strict-memory');
+    expect(deep).toMatchObject({ code: EXIT_OK, v: { mergeBases: [mid], memory: { needsReview: false } } });
+  }, 60_000);
+
+  it('AC-15-29: base và head không có commit chung → mã 4, không so hai điểm', async () => {
+    const { repo, base } = repoWith(PAIR);
+    const other = git(repo, ['commit-tree', git(repo, ['rev-parse', `${base}^{tree}`]), '-m', 'khác']);
+    const r = await run(repo, other, base);
+    expect(error(r)).toEqual([EXIT_UNVERIFIED, '', 'no_merge_base']);
+    expect(r.err).toContain('--base');
   }, 60_000);
 
   it('AC-15-29: thiếu tree ở base, thiếu mục ở head, clone lọc blob → mã 4, không coi là không có thay đổi', async () => {

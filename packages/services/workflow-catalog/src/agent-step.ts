@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentResolution, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, type Workflow, type WorkflowStep,
+  type AgentRef, type AgentResolution, type AgentStep, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, type Workflow, type WorkflowStep,
 } from '@aidev/contracts';
 import type { ProviderRegistry } from '@aidev/kernel';
 
@@ -12,6 +12,34 @@ export interface WorkflowPlugin {
   name: string;
   commands: readonly string[];
   changes: readonly { file: string; line: number; kind: string; detail?: string }[];
+}
+
+/** `step.with.agent` → chuỗi `AgentRef` (chuỗi `provider/model`, một ref, hoặc mảng). */
+export function stepChain(agent: AgentStep['with']['agent']): AgentRef[] | undefined {
+  if (agent === undefined) return undefined;
+  const one = (a: string | AgentRef): AgentRef => {
+    if (typeof a !== 'string') return a;
+    const [provider = '', model = ''] = a.split('/');
+    return { provider, model };
+  };
+  return Array.isArray(agent) ? agent.map(one) : [one(agent)];
+}
+
+/**
+ * Các bước cùng vai trò phải khai cùng `agent`, hoặc cùng không khai (Owner chốt 2026-12-23): session chọn agent theo vai trò, nên
+ * `agent` khác ở bước sau sẽ bị bỏ qua. So với bước đầu tiên có vai trò đó, sau khi đưa về một dạng viết.
+ */
+export function roleAgentConflicts(w: Pick<Workflow, 'steps'>): { at: string; code: 'role_agent_conflict'; text: string }[] {
+  const key = (s: AgentStep) => JSON.stringify(stepChain(s.with.agent)?.map((a) => [a.provider, a.model, a.effort ?? null]) ?? null);
+  const first = new Map<string, AgentStep>();
+  return w.steps.flatMap((s, i) => {
+    if (!isAgentStep(s)) return [];
+    const { role } = s.with;
+    const f = first.get(role);
+    if (!f) first.set(role, s);
+    if (!f || key(f) === key(s)) return [];
+    return [{ at: `steps.${i}.with.agent`, code: 'role_agent_conflict' as const, text: `vai trò ${role}: bước ${s.id} phải khai agent giống bước ${f.id}` }];
+  });
 }
 
 /** Lỗi biết được ngay từ file (lúc nạp): `fieldErrors`, rỗng = hợp lệ. */

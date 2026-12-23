@@ -8,6 +8,7 @@ import type { AuditKeyring } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultEngineGit, type Engine, gitConfigReader, startEngine } from '../src/index.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -39,25 +40,26 @@ const run = (cwd: string, ...args: string[]) =>
  * branch local `feature` xoá file; trả sha commit `free` của `feature` (không có ràng buộc).
  */
 function cloneWithTeamFile(): { work: string; teamSha: string; freeSha: string } {
-  const upstream = tempHome('aidev upstream ');
-  run(upstream, 'init', '-q', '-b', 'main');
-  // Commit đầu chưa có ràng buộc nhóm (commit cha của bản nhóm: `main~1`).
-  fs.writeFileSync(path.join(upstream, 'README.md'), '# r\n');
-  run(upstream, 'add', '-A');
-  run(upstream, 'commit', '-q', '-m', 'khởi tạo');
-  fs.mkdirSync(path.join(upstream, '.aidev'));
-  fs.writeFileSync(path.join(upstream, FILE), 'schema: aidev/project@1\nrestrict:\n  decisions: deny\n');
-  run(upstream, 'add', '-A');
-  run(upstream, 'commit', '-q', '-m', 'nhóm cấm Jev');
-  const work = path.join(tempHome('aidev clone '), 'work');
-  run(path.dirname(work), 'clone', '-q', upstream, work);
-  const teamSha = run(work, 'rev-parse', 'refs/remotes/origin/main');
-  run(work, 'checkout', '-q', '-b', 'feature');
-  run(work, 'rm', '-q', FILE);
-  run(work, 'commit', '-q', '-m', 'xoá ràng buộc');
-  const freeSha = run(work, 'rev-parse', 'HEAD');
-  run(work, 'checkout', '-q', 'main');
-  return { work, teamSha, freeSha };
+  const root = fixture('aidev clone ', '', (home) => {
+    const [upstream, work] = [path.join(home, 'upstream'), path.join(home, 'work')];
+    fs.mkdirSync(upstream);
+    run(upstream, 'init', '-q', '-b', 'main');
+    // Commit đầu chưa có ràng buộc nhóm (commit cha của bản nhóm: `main~1`).
+    fs.writeFileSync(path.join(upstream, 'README.md'), '# r\n');
+    run(upstream, 'add', '-A');
+    run(upstream, 'commit', '-q', '-m', 'khởi tạo');
+    fs.mkdirSync(path.join(upstream, '.aidev'));
+    fs.writeFileSync(path.join(upstream, FILE), 'schema: aidev/project@1\nrestrict:\n  decisions: deny\n');
+    run(upstream, 'add', '-A');
+    run(upstream, 'commit', '-q', '-m', 'nhóm cấm Jev');
+    run(home, 'clone', '-q', upstream, work);
+    run(work, 'checkout', '-q', '-b', 'feature');
+    run(work, 'rm', '-q', FILE);
+    run(work, 'commit', '-q', '-m', 'xoá ràng buộc');
+    run(work, 'checkout', '-q', 'main');
+  });
+  const work = path.join(root, 'work');
+  return { work, teamSha: run(work, 'rev-parse', 'refs/remotes/origin/main'), freeSha: run(work, 'rev-parse', 'feature') };
 }
 
 async function register(call: ReturnType<typeof boot>['call'], work: string): Promise<string> {
