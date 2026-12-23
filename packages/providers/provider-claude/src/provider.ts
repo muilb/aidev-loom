@@ -13,6 +13,7 @@ import {
   type Effort,
   type ModelInfo,
 } from '@aidev/contracts';
+import { withFixedEnv } from './fixed-env.ts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
 import { buildClaudeOptions, pluginName, withClaudeDirs, type ClaudeDirs } from './options.ts';
@@ -107,7 +108,9 @@ function safeClose(h: ClaudeQueryHandle | undefined, ac?: AbortController): void
 }
 
 export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentProvider {
-  const query: ClaudeQueryFn = opts.query ?? (sdkQuery as ClaudeQueryFn);
+  const sdk: ClaudeQueryFn = opts.query ?? (sdkQuery as ClaudeQueryFn);
+  // Một chỗ cho mọi lần mở Claude Code, sau khi env của lượt đã dựng xong: không nguồn nào ghi đè được biến cố định.
+  const query: ClaudeQueryFn = ({ prompt, options }) => sdk({ prompt, options: { ...options, env: withFixedEnv(options?.env ?? {}) } });
   const env = opts.env ?? process.env;
   let models: Promise<ModelInfo[]> | undefined;
   return {

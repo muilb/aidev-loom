@@ -26,6 +26,8 @@ interface Fake {
   restrict: string[] | null;
   /** Phạm vi đọc hiệu lực của project; null = như app. */
   scope: 'worktree' | 'unrestricted' | null;
+  /** `allowUnscopedProviders` hiệu lực (sau ràng buộc nhóm); undefined = cổng không trả. */
+  allow?: boolean;
 }
 
 function setup(fake: Partial<Fake> = {}) {
@@ -39,7 +41,9 @@ function setup(fake: Partial<Fake> = {}) {
     roleOverrides: (id) => (id === PID ? state.overrides : {}),
     projectRoles: async (id) => (id === PID ? state.roles : null),
     restrictProviders: async (id) => (id === PID ? state.restrict : null),
-    readScope: async () => state.scope ?? (await env.call('settings.get', {})).security.readScope,
+    readScope: async () => ({
+      readScope: state.scope ?? (await env.call('settings.get', {})).security.readScope, ...(state.allow === undefined ? {} : { allowUnscoped: state.allow }),
+    }),
   };
   registerSettingsHandlers(env.router, { systemLocales: ['vi-VN'] });
   registerAgentsHandlers(env.router, port);
@@ -63,6 +67,47 @@ describe('service-agents — resolveAgent tầng project (T-12-20, 02 §7.2)', (
     expect(byRole(await resolveAll(PID), 'reviewer')?.selected?.provider).toBe('codex');
     // Không project → theo app.
     expect(byRole(await resolveAll(), 'reviewer')?.skipped[0]).toMatchObject({ ref: { provider: 'codex' }, reason: 'read_scope' });
+  });
+
+  it('AC-06-18: worktree, chưa bật allowUnscopedProviders → loại Codex kèm cách bật; bật → chọn được, agent mang cờ unscoped; unrestricted → không cờ', async () => {
+    const { state, registry } = setup({ scope: 'worktree' });
+    state.overrides = { reviewer: { chain: [CODEX] } };
+    for (const allow of [undefined, false]) {
+      if (allow !== undefined) state.allow = allow;
+      expect(byRole(await resolveAll(PID), 'reviewer')).toMatchObject({
+        selected: null, skipped: [{ ref: CODEX, reason: 'read_scope', detail: expect.stringMatching(/^codex .*Projects › Bảo mật/) }],
+      });
+    }
+    state.allow = true;
+    expect(byRole(await resolveAll(PID), 'reviewer')).toMatchObject({ selected: { provider: 'codex', model: 'gpt-x' }, skipped: [] });
+    // Cờ của project không mở gì ngoài project đó.
+    expect(byRole(await resolveAll(), 'reviewer')?.skipped[0]).toMatchObject({ reason: 'read_scope' });
+
+    const settings = await env.call('settings.get', {});
+    const layer = { overrides: {}, roles: [], restrictProviders: null, readScope: 'worktree' as const, allowUnscoped: true };
+    const pick = async (project: typeof layer | (Omit<typeof layer, 'readScope'> & { readScope: 'unrestricted' }), chain = [CODEX]) =>
+      (await resolveRole('reviewer', { registry, settings, chain, project }))?.agent;
+    expect(await pick(layer)).toMatchObject({ provider: 'codex', unscoped: true });
+    expect(await pick({ ...layer, readScope: 'unrestricted' })).not.toHaveProperty('unscoped');
+    expect(await pick(layer, [SONNET])).not.toHaveProperty('unscoped');
+  });
+
+  it('INV-14: manifest không khai readScope (thiếu thông tin) → coi như không ép được, bị loại', async () => {
+    const { registry, state } = setup({ scope: 'worktree' });
+    state.overrides = { reviewer: { chain: [CODEX] } };
+    Reflect.deleteProperty(registry.get('codex')?.manifest.capabilities ?? {}, 'readScope');
+    expect(byRole(await resolveAll(PID), 'reviewer')).toMatchObject({ selected: null, skipped: [{ reason: 'read_scope' }] });
+  });
+
+  it('AC-06-11, AC-06-20: roles.yaml khai tester base implementer với Codex → bỏ vai trò, không lặng lẽ dùng bản app; base khác vẫn dùng Codex được', async () => {
+    const { state } = setup({ allow: true });
+    await env.call('role.save', { ...TESTER, chain: [OPUS] });
+    const docs: RoleDefinition = { id: 'docs', base: 'assistant', label: 'Docs', chain: [CODEX] };
+    state.roles = { items: [{ ...TESTER, chain: [SONNET, CODEX] }, docs], errors: [], uncommitted: false };
+    const roles = await resolveAll(PID);
+    expect(byRole(roles, 'tester')).toBeUndefined();
+    expect(byRole(roles, 'docs')?.selected?.provider).toBe('codex');
+    expect(byRole(await resolveAll(), 'tester')?.selected).toEqual({ provider: 'claude', model: 'claude-opus-x' });
   });
 
   it('AC-12-20: tester (base implementer, chuỗi rỗng) → agents.resolve cùng kết quả với implementer, base implementer', async () => {
