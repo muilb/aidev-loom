@@ -1,5 +1,5 @@
-// `gitConfigReader.readDoc` (T-12-16): engine-host nối adapter-git `commitOf` / `readFileAt` / `treeHasPath` cho service-config.
-// Phân biệt "không có file" với "có nhưng không đọc được" (blob mất, quá lớn, YAML lỗi): service-config coi cái sau là lỗi.
+// `gitConfigReader.readDoc` (T-12-16): engine-host nối adapter-git `commitOf` / `readFileAt` cho service-config.
+// Phân biệt "không có file" với "có nhưng không đọc được" (quá lớn, YAML lỗi): service-config coi cái sau là lỗi. Kho git thiếu object thì ném.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,12 +52,13 @@ describe('engine-host gitConfigReader.readDoc (T-12-16)', () => {
     const large = git('rev-parse', 'HEAD');
     expect(await reader.readDoc(repo, large, FILE)).toEqual({ sha: large, present: true });
 
-    // Blob của file bị xoá khỏi `.git/objects` → vẫn là "có file" (không coi như không có ràng buộc).
+    // Blob của file bị xoá khỏi `.git/objects` → ném (không coi như không có ràng buộc).
     const blob = git('rev-parse', `${withFile}:${FILE}`);
     const obj = path.join(repo, '.git', 'objects', blob.slice(0, 2), blob.slice(2));
     fs.chmodSync(obj, 0o644);
     fs.rmSync(obj);
-    expect(await reader.readDoc(repo, withFile, FILE)).toEqual({ sha: withFile, present: true });
+    const reopened = gitConfigReader(defaultEngineGit(tempHome(), (err) => errors.push(err)) ?? engineGit, (err) => errors.push(err));
+    await expect(reopened.readDoc(repo, withFile, FILE)).rejects.toMatchObject({ reason: 'git_failed', message: expect.stringContaining('git fsck') });
     expect(errors).toEqual([]);
   });
 });

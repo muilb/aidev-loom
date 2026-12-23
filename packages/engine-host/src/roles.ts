@@ -16,26 +16,39 @@ export interface RolesPortsDeps {
   onError?: ((err: unknown) => void) | undefined;
 }
 
+/**
+ * Vai trò của project (`.aidev/roles.yaml`) ở commit `at`, vắng = commit cấu hình mặc định; null = không có commit cấu hình.
+ * Không đọc được git → ném: session và Xem trước không được chạy như thể project không khai vai trò nào.
+ */
+export function projectRolesReader(services: Pick<KernelServices, 'db'>, { config: git }: Pick<RolesPortsDeps, 'config'>): Required<RolesPorts>['projectRoles'] {
+  const store = createProjectStore(services.db);
+  return async (projectId, at) => {
+    const row = store.getActive(projectId);
+    if (!row || !git) return null;
+    const { remote, baseBranch, lastFetchAt } = row.meta;
+    const doc = await git.readDoc(row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }), ROLES_YAML);
+    if (!doc) return null;
+    const issues = new ConfigIssues();
+    const items = parseRoles(doc, issues);
+    const pending = (await git.uncommitted(row.path, doc.sha, '.aidev')) ?? [];
+    return { items, errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
+  };
+}
+
 export function rolesPorts(services: Pick<KernelServices, 'db'>, deps: RolesPortsDeps): RolesPorts & Required<Pick<RolesPorts, 'projectRoles'>> {
   const store = createProjectStore(services.db);
   const catalog = deps.workflows ? createWorkflowCatalog({ source: deps.workflows }) : null;
+  const read = projectRolesReader(services, deps);
   return {
     projects: () => store.active().map((p) => ({ id: p.id, name: p.name, overrides: Object.keys(p.meta.settings.agents.roles) })),
+    // `roles.list` gộp mọi project: một repo không đọc được chỉ thành lỗi của project đó.
     async projectRoles(projectId, at) {
-      const row = store.getActive(projectId);
-      const git = deps.config;
-      if (!row || !git) return null;
-      const { remote, baseBranch, lastFetchAt } = row.meta;
       try {
-        const doc = await git.readDoc(row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }), ROLES_YAML);
-        if (!doc) return null;
-        const issues = new ConfigIssues();
-        const items = parseRoles(doc, issues);
-        const pending = (await git.uncommitted(row.path, doc.sha, '.aidev')) ?? [];
-        return { items, errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
+        return await read(projectId, at);
       } catch (err) {
         deps.onError?.(err);
-        return null;
+        const message = `Không đọc được: ${err instanceof Error ? err.message : String(err)}`.slice(0, 1000);
+        return { items: [], errors: [{ file: ROLES_YAML, path: '', message }], uncommitted: false };
       }
     },
     workflowRoles() {
@@ -66,7 +79,6 @@ export function effectiveReadScope(services: Pick<KernelServices, 'db'>, config:
  */
 export function projectAgentConfig(services: Pick<KernelServices, 'db'>, deps: ProjectAgentConfigDeps): ProjectAgentConfig {
   const store = createProjectStore(services.db);
-  const roles = rolesPorts(services, deps);
   const git = deps.config;
   const teamAt = async (id: string, at: string | undefined) => {
     const row = store.getActive(id);
@@ -85,7 +97,7 @@ export function projectAgentConfig(services: Pick<KernelServices, 'db'>, deps: P
       return teamReadScope(now, team && team.problems.length === 0 ? team.constraints.restrict : { minReadScope: 'worktree', allowUnscopedProviders: false });
     },
     roleOverrides: (id) => store.getActive(id)?.meta.settings.agents.roles ?? {},
-    projectRoles: (id, at) => roles.projectRoles(id, at),
+    projectRoles: projectRolesReader(services, deps),
     // Lỗi đọc git ném tiếp (không coi là "không ràng buộc").
     restrictProviders: async (id, at) => (await teamAt(id, at))?.constraints.restrict.providers ?? null,
   };

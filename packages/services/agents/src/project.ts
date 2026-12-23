@@ -13,7 +13,7 @@ import { checkProjectRoles, type ProjectRolesRead } from './roles.ts';
 export interface ProjectAgentConfig {
   /** Ghi đè chuỗi theo vai trò (`projects.settings_json` `agents.roles`, T-12-14); project không có → `{}`. */
   roleOverrides(projectId: string): Partial<Record<string, RoleAssignment>>;
-  /** `.aidev/roles.yaml` ở commit cấu hình; `null` = không có / không đọc được. */
+  /** `.aidev/roles.yaml` ở commit cấu hình; `null` = không có commit cấu hình. Không đọc được git → ném. */
   projectRoles(projectId: string, at?: string): Promise<ProjectRolesRead | null>;
   /** `restrict.providers` của ràng buộc nhóm đã áp (T-12-16); `null` = không ràng buộc. */
   restrictProviders(projectId: string, at?: string): Promise<readonly string[] | null>;
