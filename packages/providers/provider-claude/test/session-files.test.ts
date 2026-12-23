@@ -113,6 +113,50 @@ describe('file phiên Claude (F06 R17, F13 R9, T-06-43)', () => {
     expect(fs.existsSync(viaLink)).toBe(true);
   });
 
+  it('tên file / thư mục phiên viết hoa trên đĩa vẫn khớp id', async () => {
+    const root = tmp('aidev-claude-upper-');
+    const up = put(path.join(root, 'projects', '-tmp-wt-1', `${A.toUpperCase()}.jsonl`), 60);
+    put(path.join(root, 'session-env', A.toUpperCase(), 'env.sh'), 5);
+    const sf = claudeSessionFiles(root);
+    await expect(sf.sessionFilesSize([A])).resolves.toEqual({ bytes: 65 });
+    await expect(sf.deleteSessionFiles([A])).resolves.toEqual({ deleted: 1 });
+    expect(fs.existsSync(up)).toBe(false);
+    expect(fs.existsSync(path.join(root, 'session-env', A.toUpperCase()))).toBe(false);
+  });
+
+  it('thư mục cấp trên (`projects`, `session-env`, `file-history`) là liên kết trỏ ra ngoài → không đo, không xoá gì ở đích; `configDir` là liên kết thì vẫn dùng được', async () => {
+    // Windows tạo được junction không cần quyền quản trị; nơi khác dùng symlink thư mục.
+    const link = (target: string, at: string): void => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
+    // Thư mục của dev (như `~/.claude`) có file phiên cùng id.
+    const dev = tmp('aidev-claude-dev-');
+    const devFiles = [
+      put(path.join(dev, 'projects', '-p', `${A}.jsonl`), 300),
+      put(path.join(dev, 'projects', '-p', A, 'tool-results', 'x.txt'), 20),
+      put(path.join(dev, 'session-env', A, 'env.sh'), 10),
+      put(path.join(dev, 'file-history', A, 'a.txt@v1'), 40),
+    ];
+    const root = tmp('aidev-claude-linked-');
+    for (const d of ['projects', 'session-env', 'file-history']) link(path.join(dev, d), path.join(root, d));
+    const sf = claudeSessionFiles(root);
+    expect(claudeSessionPaths(root, new Set([A])).size).toBe(0);
+    await expect(sf.sessionFilesSize([A])).resolves.toEqual({ bytes: 0 });
+    await expect(sf.deleteSessionFiles([A])).resolves.toEqual({ deleted: 0 });
+    for (const f of devFiles) expect(fs.existsSync(f), f).toBe(true);
+    // Thư mục project bên trong `projects` thật là liên kết ra ngoài → cũng bỏ qua.
+    const real = tmp('aidev-claude-real-');
+    fs.mkdirSync(path.join(real, 'projects'));
+    link(path.join(dev, 'projects', '-p'), path.join(real, 'projects', '-p'));
+    await expect(claudeSessionFiles(real).deleteSessionFiles([A])).resolves.toEqual({ deleted: 0 });
+    for (const f of devFiles) expect(fs.existsSync(f), f).toBe(true);
+    // `configDir` (vd. `<AIDEV_HOME>` đặt qua liên kết) trỏ tới thư mục thật của aidev: chuẩn hoá rồi dọn bình thường.
+    const { root: cfg, f } = configDir();
+    const alias = path.join(tmp('aidev-claude-alias-'), 'claude');
+    link(cfg, alias);
+    await expect(claudeSessionFiles(alias).sessionFilesSize([B])).resolves.toEqual({ bytes: 400 });
+    await expect(claudeSessionFiles(alias).deleteSessionFiles([B])).resolves.toEqual({ deleted: 1 });
+    expect(fs.existsSync(f.b)).toBe(false);
+  });
+
   it('provider chỉ có cổng dọn khi có `configDir` (vắng thì CLI ghi vào `~/.claude` của dev)', async () => {
     const { root, f } = configDir();
     const without = createClaudeProvider({ env: {} });
