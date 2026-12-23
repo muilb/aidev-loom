@@ -1,8 +1,9 @@
 // Phân tích "Theo phase" cho trace-check strict theo phase — 03 §2.
 // - Nguồn AC: dòng `**Theo phase** (…): Phase 1: AC …; một phần AC … (…). Phase 2: …` ở §7 của feature spec;
 //   riêng F06 lấy khối `**Theo phase:**` ở §4 (mỗi gạch đầu dòng `- Phase N (…): … AC …`).
-// - Feature không có dòng "Theo phase" (hoặc không có AC cho phase đó) → không thuộc tập strict.
-// - Dòng có mà không phân tích được → PhaseParseError (FAIL rõ ràng, không im lặng bỏ qua).
+// - Feature không có dòng "Theo phase" mà đầu spec ghi đúng một phase (`Phase: 2`: F08, F09, F10) → mọi AC thuộc phase đó.
+// - Dòng "Theo phase" hoặc đầu spec không phân tích được, hay đầu spec ghi nhiều phase mà thiếu dòng "Theo phase"
+//   → PhaseParseError (FAIL rõ ràng, không im lặng bỏ qua).
 
 export class PhaseParseError extends Error {}
 
@@ -14,10 +15,14 @@ export interface PhaseAcs {
 
 /**
  * INV áp dụng theo phase — sao từ 03 §2 ("INV áp dụng theo phase: Phase 1 = INV-01…05, INV-09 (chỉ budget chat),
- * INV-10…13; phase sau ghi thêm vào đây khi duyệt kế hoạch phase"). Đổi 03 §2 thì sửa bảng này cùng lúc.
+ * INV-10…13. Phase 2 = INV-01…21. Phase sau ghi thêm vào đây khi duyệt kế hoạch phase"). Đổi 03 §2 thì sửa bảng này cùng lúc.
  */
 export const PHASE_INVS: Record<number, readonly string[]> = {
   1: ['INV-01', 'INV-02', 'INV-03', 'INV-04', 'INV-05', 'INV-09', 'INV-10', 'INV-11', 'INV-12', 'INV-13'],
+  2: [
+    'INV-01', 'INV-02', 'INV-03', 'INV-04', 'INV-05', 'INV-06', 'INV-07', 'INV-08', 'INV-09', 'INV-10', 'INV-11',
+    'INV-12', 'INV-13', 'INV-14', 'INV-15', 'INV-16', 'INV-17', 'INV-18', 'INV-19', 'INV-20', 'INV-21',
+  ],
 };
 
 export function invsForPhase(phase: number): string[] {
@@ -130,7 +135,7 @@ export function parseSection4Block(lines: string[], where: string): PhaseAcs {
 }
 
 /**
- * Lấy "Theo phase" của một feature spec. `null` = feature không có dòng "Theo phase" (bỏ qua).
+ * Lấy "Theo phase" của một feature spec. `null` = feature không có dòng "Theo phase" (xem `singlePhaseOf`).
  * F06 (03 §2): khối `**Theo phase:**` ở §4; feature khác: dòng `**Theo phase** (…):` (§7).
  */
 export function parseFeaturePhases(feature: string, text: string): PhaseAcs | null {
@@ -153,6 +158,44 @@ export function parseFeaturePhases(feature: string, text: string): PhaseAcs | nu
   const colon = line.indexOf('):');
   if (colon < 0) throw new PhaseParseError(`${where}: thiếu "):" sau "**Theo phase** ("`);
   return parseSection7Line(line.slice(colon + 2), `${where} §7`);
+}
+
+/**
+ * Các phase ghi ở đầu spec: trường `Phase:` của dòng `Trạng thái: …   Phase: 1 (chat), 2 (đầy đủ) — …   Liên quan: …`
+ * (các trường cách nhau ≥ 2 dấu cách). Phase nhắc trong ngoặc cũng tính: `1 (R10: phase 3)` → [1, 3].
+ */
+export function parseHeaderPhases(feature: string, text: string): number[] {
+  const where = `${feature} đầu spec`;
+  const header = text.split(/\r?\n/).find((l) => l.startsWith('Trạng thái:'));
+  if (header === undefined) throw new PhaseParseError(`${where}: không có dòng "Trạng thái: …   Phase: …"`);
+  const fields = header.split(/\s{2,}/).filter((f) => f.startsWith('Phase:'));
+  if (fields.length !== 1) throw new PhaseParseError(`${where}: cần đúng một trường "Phase:" (thấy ${fields.length})`);
+  const value = (fields[0] as string).slice('Phase:'.length).trim();
+  const out = new Set<number>();
+  for (const raw of splitTop(splitTop(value, '—')[0] as string, ',')) {
+    const m = /^(\d+)(?:\s*[–-]\s*(\d+))?(?:\s*\((.*)\))?$/.exec(raw.trim());
+    if (!m) throw new PhaseParseError(`${where}: không hiểu "Phase: ${value}"`);
+    out.add(Number(m[1]));
+    if (m[2]) out.add(Number(m[2]));
+    for (const n of (m[3] ?? '').matchAll(/phase\s+(\d+)/gi)) out.add(Number(n[1]));
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * Phase duy nhất của feature không có dòng "Theo phase" (03 §2): mọi AC của feature thuộc phase này. Ném PhaseParseError
+ * khi đầu spec không đọc được, ghi nhiều phase, hoặc spec có "Theo phase" nhưng sai dạng nên `parseFeaturePhases` không nhận.
+ */
+export function singlePhaseOf(feature: string, text: string): number {
+  if (/^\s*\**Theo phase\b/m.test(text)) {
+    const need = feature === 'F06' ? 'khối "**Theo phase:**" ở §4' : 'dòng "**Theo phase** (…): Phase N: AC …" ở §7';
+    throw new PhaseParseError(`${feature}: có "Theo phase" nhưng thiếu ${need}`);
+  }
+  const phases = parseHeaderPhases(feature, text);
+  if (phases.length !== 1) {
+    throw new PhaseParseError(`${feature}: đầu spec ghi nhiều phase (${phases.join(', ')}) mà thiếu dòng "Theo phase" (03 §2)`);
+  }
+  return phases[0] as number;
 }
 
 /** Tập AC (ID đầy đủ) của các phase ≤ `phase`. */

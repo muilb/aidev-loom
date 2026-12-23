@@ -49,10 +49,11 @@ export function clipIssues(issues: readonly string[]): string[] {
  * để kernel dùng khi không resume được. Không biết phiên (error `schema`) → phiên mới với prompt gốc kèm lỗi.
  */
 export function retryRequest(base: AgentTurnRequest, issues: readonly string[], sdkSessionId: string | null): AgentTurnRequest {
-  const { userText: _shown, ...rest } = base;
+  // Bước `continue_session`: đề bài đủ (kèm gói bàn giao) nằm ở `freshPrompt`; event bàn giao đã ghi ở lượt đầu.
+  const { userText: _shown, handoff: _noted, resumeSessionId: _old, freshPrompt, ...rest } = base;
   const lines = clipIssues(issues).map((i) => `- ${i}`);
   const fresh = [
-    base.prompt,
+    freshPrompt ?? base.prompt,
     '',
     '---',
     'Lần chạy trước của bước này trả structured output không khớp `output_schema`. Lỗi:',

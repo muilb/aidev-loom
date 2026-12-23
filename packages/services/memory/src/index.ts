@@ -13,6 +13,7 @@ export type { MemoryIndexDb } from './index-store.ts';
 export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.ts';
 export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
 export { createNavigateStrategy, NAVIGATE_ID, NAVIGATE_QUERY_LIMIT, NAVIGATE_SIGNALS, type NavigateTrace } from './navigate.ts';
+export { estimateMemoryTokens, MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
 export { runShadow, SHADOW_BUDGET_MS, type ShadowResult, type ShadowRun, type ShadowSkip, shadowUsage, type TokenEstimate } from './shadow.ts';
 export { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, type MemoryProjectRef, type MemorySnapshotConfig, type MemorySnapshotDeps, memorySnapshotSlots, type MemorySnapshotVersions, parseMemoryConfigFile } from './snapshot.ts';

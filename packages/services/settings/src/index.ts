@@ -239,9 +239,20 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
   return { get, update };
 }
 
+export interface SettingsHandlerOptions extends SettingsStoreOptions {
+  /**
+   * Kiểm `agents.roles` của patch trước khi ghi (AC-06-11, T-06-32): ném → không ghi gì. engine-host nối `implementerChainCheck`
+   * của service-agents (package này không biết provider); vắng = không kiểm, resolve vẫn loại provider không hợp vai trò.
+   */
+  checkRoles?: ((roles: NonNullable<NonNullable<SettingsPatch['agents']>['roles']>, field: string) => Promise<void>) | undefined;
+}
+
 /** Đăng ký `settings.get` / `settings.update` (README §5). */
-export function registerSettingsHandlers(router: KernelRouter, opts: SettingsStoreOptions = {}): void {
+export function registerSettingsHandlers(router: KernelRouter, opts: SettingsHandlerOptions = {}): void {
   const store = createSettingsStore(router.services, opts);
   router.handle('settings.get', () => settingsView(store.get()));
-  router.handle('settings.update', (patch) => store.update(patch));
+  router.handle('settings.update', async (patch) => {
+    if (patch.agents?.roles) await opts.checkRoles?.(patch.agents.roles, 'agents.roles');
+    return store.update(patch);
+  });
 }

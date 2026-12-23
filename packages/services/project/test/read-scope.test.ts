@@ -67,6 +67,28 @@ describe('service-project — phạm vi đọc hiệu lực (T-06-49)', () => {
     expect((await createProjectReadScope({ db: env.db, app: () => 'unrestricted' })(id)).readScope).toBe('worktree');
   });
 
+  it('AC-06-18, F12 R16: allowUnscopedProviders đi cùng phạm vi đọc; nhóm cấm, không đọc được ràng buộc, chưa nối git, project không còn → như chưa bật', async () => {
+    const { state, scope, update, id } = await setup();
+    const on = { readScope: 'worktree', readAllow: [], allowUnscoped: true };
+    const off = { readScope: 'worktree', readAllow: [] };
+    await update({ readScope: 'worktree', allowUnscopedProviders: true });
+    expect(await scope(id)).toEqual(on);
+    state.doc = () => yaml({ min_read_scope: 'worktree' });
+    expect(await scope(id)).toEqual(on);
+    for (const doc of [() => yaml({ allow_unscoped_providers: false }), () => { throw new Error('git'); }, () => yaml({ khong_co: 1 }), () => null]) {
+      state.doc = doc;
+      expect(await scope(id), String(doc)).toEqual(off);
+    }
+    state.doc = () => yaml({});
+    expect(await createProjectReadScope({ db: env.db, app: () => 'worktree' })(id)).toEqual(off);
+    expect(await scope(null)).not.toHaveProperty('allowUnscoped');
+    await update({ allowUnscopedProviders: false });
+    expect(await scope(id)).toEqual(off);
+    await update({ allowUnscopedProviders: true });
+    await env.call('project.remove', { projectId: id });
+    expect(await scope(id)).toEqual(off);
+  });
+
   it('cài đặt bị siết trong lúc đang đọc git → dùng giá trị mới; đã là worktree thì không đọc git', async () => {
     const { state, scope, id } = await setup();
     state.doc = () => {

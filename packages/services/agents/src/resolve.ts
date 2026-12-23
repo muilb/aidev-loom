@@ -1,21 +1,25 @@
 // `resolveAgent(role, ctx)` (02 §7.2, 01 §3.3): một hàm duy nhất, dùng chung cho `agents.resolve`, Xem trước (F02) và
 // `session.create` (luồng A) — nên kết quả luôn giống snapshot (AC-12-08, AC-02-06).
 // Phase 2 phần F12 (T-12-20): tầng project ghi đè, vai trò tuỳ chỉnh (chuỗi rỗng → chuỗi của base), `team_restricted`.
-// `readScope` theo project (T-06-49). Chưa có: `allowUnscopedProviders` (T-06-32) — cờ này chưa mở được provider nào.
+// `readScope` theo project (T-06-49) và `allowUnscopedProviders` (T-06-32): luật ở `scopeRefusal` của lõi, dùng chung với lượt agent.
 import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
-import type { CapabilityRejection, ProviderRegistry } from '@aidev/kernel';
+import { type CapabilityRejection, type ProviderRegistry, runsUnscoped, scopeRefusal } from '@aidev/kernel';
 
 /** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
 export interface ProjectAgentLayer {
   overrides: Partial<Record<string, RoleAssignment>>;
   /** Vai trò của project đã đối chiếu với cấp app (mục đổi `base` đã bị bỏ, AC-12-21). */
   roles: readonly RoleDefinition[];
+  /** Id vai trò bị bỏ vì chuỗi có provider không ghi được file (AC-06-11): không dùng được, kể cả khi app có vai trò cùng id. */
+  rejected?: readonly string[];
   restrictProviders: readonly string[] | null;
   /** Phạm vi đọc hiệu lực (project ghi đè > app, siết theo ràng buộc nhóm). */
   readScope: AppSettings['security']['readScope'];
+  /** `allowUnscopedProviders` của project sau ràng buộc nhóm (F12 R16); vắng = không. */
+  allowUnscoped?: boolean;
 }
 
 /** Chuỗi mặc định built-in (01 §3.3) — nay ở contracts để UI / engine dùng chung (`settings.get` `agentDefaults`). */
@@ -28,6 +32,8 @@ export const RESOLVE_ORDER: readonly AgentRole[] = ['implementer', 'reviewer', '
 export interface ResolvedAgent extends AgentChoice {
   family: string;
   effort?: AgentRef['effort'];
+  /** Chạy ở `worktree` mà không ép được phạm vi đọc, nhờ `allowUnscopedProviders` (AC-06-18). */
+  unscoped?: true;
 }
 
 export interface ResolveContext {
@@ -55,8 +61,9 @@ export function roleAssignment(role: AgentRole, settings: AppSettings, project?:
 
 const isBase = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
 
-/** Định nghĩa vai trò tuỳ chỉnh: project ghi đè app (01 §3.3); không có → null. */
+/** Định nghĩa vai trò tuỳ chỉnh: project ghi đè app (01 §3.3); không có, hoặc bản của project bị từ chối → null. */
 export function roleDefinition(id: string, settings: AppSettings, project?: ProjectAgentLayer): RoleDefinition | null {
+  if (project?.rejected?.includes(id)) return null;
   return project?.roles.find((r) => r.id === id) ?? settings.agents.customRoles?.find((r) => r.id === id) ?? null;
 }
 
@@ -106,7 +113,7 @@ function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo,
 }
 
 /** Kiểm một mục của chuỗi theo năng lực của `base`; null = dùng được. */
-async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, diversity: RoleAssignment['diversity']): Promise<Skip | { model: ModelInfo }> {
+async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, diversity: RoleAssignment['diversity']): Promise<Skip | { model: ModelInfo; unscoped: boolean }> {
   const allowed = ctx.project?.restrictProviders;
   if (allowed && !allowed.includes(ref.provider)) return { reason: 'team_restricted', detail: `ràng buộc nhóm chỉ cho ${allowed.join(', ')}` };
   const provider = ctx.registry.get(ref.provider);
@@ -121,14 +128,15 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (auth.state === 'missing' || auth.state === 'invalid') return { reason: 'not_logged_in' };
   const cap = await ctx.registry.check(base, ref);
   if (!cap.ok) return { reason: CAPABILITY_TO_SKIP[cap.reason], detail: cap.detail };
-  if ((ctx.project?.readScope ?? ctx.settings.security.readScope) === 'worktree' && cap.provider.capabilities.readScope === 'none') {
-    return { reason: 'read_scope', detail: `${ref.provider} không ép được phạm vi đọc` };
-  }
+  // Không project → theo app, không có cờ mở (F12 R16: cờ theo project).
+  const scope: Pick<ProjectAgentLayer, 'readScope' | 'allowUnscoped'> = ctx.project ?? { readScope: ctx.settings.security.readScope };
+  const refused = scopeRefusal(scope, cap.provider);
+  if (refused) return { reason: 'read_scope', detail: refused };
   if (base === 'reviewer') {
     const v = diversityViolation(diversity ?? 'model', cap.model, ref.provider, ctx.implementers ?? []);
     if (v) return v;
   }
-  return { model: cap.model };
+  return { model: cap.model, unscoped: runsUnscoped(scope, cap.provider) };
 }
 
 const choice = (r: AgentRef): AgentChoice => ({ provider: r.provider, model: r.model });
@@ -147,7 +155,7 @@ export async function resolveRole(role: string, ctx: ResolveContext): Promise<Re
     const ref = chain[i] as AgentRef;
     const r = await checkEntry(eff.base, ref, ctx, eff.diversity);
     if ('model' in r) {
-      const agent: ResolvedAgent = { provider: ref.provider, model: r.model.id, family: r.model.family, ...(ref.effort ? { effort: ref.effort } : {}) };
+      const agent: ResolvedAgent = { provider: ref.provider, model: r.model.id, family: r.model.family, ...(ref.effort ? { effort: ref.effort } : {}), ...(r.unscoped ? { unscoped: true } : {}) };
       return {
         agent, onUnavailable,
         resolution: { role, base: eff.base, selected: { provider: agent.provider, model: agent.model }, skipped, remaining: chain.slice(i + 1).map(choice) },

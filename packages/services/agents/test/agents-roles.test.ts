@@ -63,6 +63,17 @@ describe('service-agents — role.save / role.remove (F12 R6c, T-12-19)', () => 
     });
   });
 
+  it('AC-06-20, AC-06-11: đổi chuỗi tester (base implementer) thành [codex] → lỗi khi lưu, chuỗi cũ giữ nguyên, không event', async () => {
+    setup();
+    await env.call('role.save', { ...TESTER, chain: [OPUS] });
+    const n = env.events.length;
+    await expect(env.call('role.save', { ...TESTER, chain: [CODEX] })).rejects.toMatchObject({
+      error: { code: 'invalid_input', reason: 'role_capability', fieldErrors: { 'chain.0': 'role_not_supported' } },
+    });
+    expect((await appItems()).map((i) => i.chain)).toEqual([[OPUS]]);
+    expect(changed(n)).toEqual([]);
+  });
+
   it('id sai mẫu / trùng vai trò gốc → invalid_input; cùng id → sửa tại chỗ; đổi base → conflict', async () => {
     setup();
     for (const id of ['Tester', 'x', 'implementer', '9abc', 'a'.repeat(32)]) {
@@ -169,6 +180,21 @@ describe('service-agents — roles.list (F12 R6b, R6c, T-12-19)', () => {
     expect(api.items.filter((i) => i.source === 'project')).toEqual([]);
     expect(api.errors.map((e) => [e.roleId, e.reason])).toEqual([[null, 'unsupported_version'], ['security-reviewer', 'base_changed']]);
     await expect(env.call('roles.list', { projectId: '01HG0NE000000000000000000C' })).rejects.toMatchObject({ error: { code: 'not_found', reason: 'project_not_found' } });
+  });
+
+  it('AC-06-11: roles.yaml có Codex trong chuỗi base implementer → mục bị bỏ, lỗi trỏ đúng mục chuỗi; provider chưa đăng ký hay base khác thì không', async () => {
+    const chain = (...c: { provider: string; model: string }[]) => ({ label: 'x', chain: c });
+    const items: RoleDefinition[] = [
+      { id: 'tester', base: 'implementer', ...chain(OPUS, CODEX) },
+      { id: 'qa', base: 'implementer', ...chain({ provider: 'nope', model: 'x' }, OPUS) },
+      { id: 'sec', base: 'reviewer', ...chain(CODEX) },
+    ];
+    setup({ projects: () => [WEB], projectRoles: projectFiles({ [WEB.id]: { items, errors: [], uncommitted: false } }) });
+    const out = await env.call('roles.list', { projectId: WEB.id });
+    expect(out.items.filter((i) => i.source === 'project').map((i) => i.id)).toEqual(['qa', 'sec']);
+    expect(out.errors).toEqual([
+      { file: '.aidev/roles.yaml', path: '/roles/tester/chain/1', message: expect.stringContaining('codex không ghi được file'), projectId: WEB.id, roleId: 'tester', reason: 'invalid' },
+    ]);
   });
 
   it('chưa có vai trò cấp app trùng id → vai trò project không phải ghi đè, không lỗi base', async () => {

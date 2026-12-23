@@ -67,6 +67,10 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
     expect(workflowRoleIssues(wf('docs', 'chat'), { settings, project })).toEqual({});
     expect(workflowRoleIssues(wf('docs', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_undeclared' });
     expect(workflowRoleIssues(wf('khong-co', 'read-only'), { settings, project })).toEqual({ 'steps.1.with.role': 'role_undeclared' });
+    // AC-06-11: vai trò của project bị bỏ vì chuỗi có provider không ghi được file → nêu đúng lý do, kể cả khi app có vai trò cùng id.
+    const withApp = { ...settings, agents: { ...settings.agents, customRoles: [{ id: 'tester', base: 'implementer' as const, label: 'T' }] } };
+    expect(workflowRoleIssues(wf('tester', 'workspace-write'), { settings: withApp, project })).toEqual({});
+    expect(workflowRoleIssues(wf('tester', 'workspace-write'), { settings: withApp, project: { ...project, rejected: ['tester'] } })).toEqual({ 'steps.1.with.role': 'role_capability' });
     expect(workflowRoleIssues(wf('tester', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_assistant' });
     expect(workflowRoleIssues(wf('docs', 'workspace-write'), { settings, project })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
     expect(workflowRoleIssues(wf('reviewer', 'workspace-write'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
