@@ -24,7 +24,7 @@ export type { GitClient, GitClientOptions, GitRunOptions } from './git.ts';
 export { LOCK_RETRY_DELAYS_MS, LOCK_WAIT_WARN_MS, RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 export { MAX_SUBMODULE_DEPTH, assertSubmodulesSafe } from './submodule-links.ts';
 export { cleanTree, inSparseCone, initializedSubmodules, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
-export { commitsBetween, filePatch, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
+export { commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
 export { checkIgnored } from './ignore.ts';
 export {
@@ -63,6 +63,7 @@ export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, type
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { type MergeBases, mergeBasesOf } from './merge-base.ts';
 export { uncommittedFiles } from './uncommitted.ts';
+export { commitListing } from './head-diff.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
 export { baseStatus, type BaseStatusRequest } from './base-status.ts';

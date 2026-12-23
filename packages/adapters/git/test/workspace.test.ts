@@ -11,7 +11,7 @@ const win = process.platform === 'win32';
 
 describe('safetyConfig', () => {
   it('mọi lệnh: gc.auto=0, maintenance.auto=false, core.hooksPath rỗng', () => {
-    expect(safetyConfig('C:\\h')).toEqual(expect.arrayContaining(['-c', 'gc.auto=0', 'maintenance.auto=false', 'core.hooksPath=C:\\h', 'core.fsmonitor=false']));
+    expect(safetyConfig('C:\\h')).toEqual(expect.arrayContaining(['-c', 'gc.auto=0', 'maintenance.auto=false', 'core.hooksPath=C:\\h', 'core.fsmonitor=false', 'fetch.writeCommitGraph=false', 'gc.writeCommitGraph=false']));
   });
 });
 

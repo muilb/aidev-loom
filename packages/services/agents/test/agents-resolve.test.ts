@@ -113,6 +113,73 @@ describe('service-agents — agents.resolve', () => {
   });
 });
 
+describe('service-agents — Codex trong chuỗi reviewer mặc định (T-12-21)', () => {
+  const OPUS = { provider: 'claude', model: 'opus' };
+  const SONNET = { provider: 'claude', model: 'sonnet' };
+  const CODEX = { provider: 'codex', model: 'default' };
+  const role = async (id: string) => (await env.call('agents.resolve', {})).roles.find((x) => x.role === id);
+
+  it('AC-12-18 (engine): Codex chưa đăng nhập → providers.status báo missing, reviewer là model Claude kế tiếp khác implementer, có lý do từng mục', async () => {
+    const { codex } = setup();
+    codex.auth = { state: 'missing' };
+    const status = (await env.call('providers.status', {})).items.find((i) => i.manifest.id === 'codex');
+    expect(status).toMatchObject({ auth: { state: 'missing' }, manifest: { auth: { loginCommand: 'codex login' } } });
+    const expected = {
+      selected: { provider: 'claude', model: 'claude-sonnet-x' },
+      skipped: [
+        { ref: CODEX, reason: 'not_logged_in', detail: 'codex chưa đăng nhập, chạy: codex login' },
+        { ref: OPUS, reason: 'diversity', detail: 'cùng model với claude/claude-opus-x' },
+      ],
+      remaining: [],
+    };
+    // Phạm vi đọc mặc định (worktree) cũng chặn Codex, nhưng lý do báo trước là chưa đăng nhập.
+    expect(await role('reviewer')).toMatchObject(expected);
+    await env.call('settings.update', { security: { readScope: 'unrestricted' } });
+    expect(await role('implementer')).toMatchObject({ selected: { provider: 'claude', model: 'claude-opus-x' } });
+    expect(await role('reviewer')).toMatchObject(expected);
+    // Đăng nhập xong: lần resolve kế tiếp dùng Codex ngay; đăng xuất thì bỏ ngay.
+    codex.auth = { state: 'ok', method: 'cli-login' };
+    expect(await role('reviewer')).toMatchObject({ selected: { provider: 'codex', model: 'gpt-x' }, skipped: [], remaining: [OPUS, SONNET] });
+    codex.auth = { state: 'missing' };
+    expect(await role('reviewer')).toMatchObject(expected);
+  });
+
+  it('AC-12-18 (engine): implementer là sonnet → reviewer là opus; implementer không có model dùng được → không có gì để so', async () => {
+    const { codex } = setup();
+    codex.auth = { state: 'missing' };
+    await env.call('settings.update', { agents: { roles: { implementer: { chain: [SONNET] } } } });
+    expect(await role('reviewer')).toMatchObject({ selected: { provider: 'claude', model: 'claude-opus-x' }, skipped: [{ reason: 'not_logged_in' }], remaining: [SONNET] });
+    await env.call('settings.update', { agents: { roles: { implementer: { chain: [{ provider: 'claude', model: 'khong-co' }] } } } });
+    expect(await role('reviewer')).toMatchObject({ selected: { provider: 'claude', model: 'claude-opus-x' } });
+  });
+
+  it('đăng nhập hết hiệu lực → bỏ qua, nói rõ khác với chưa đăng nhập, không lộ detail của provider; chưa biết / lỗi khi hỏi → không chặn', async () => {
+    const { codex } = setup();
+    await env.call('settings.update', { security: { readScope: 'unrestricted' } });
+    codex.auth = { state: 'invalid', method: 'env-key', detail: '401 với khoá bi-mat' };
+    const r = await role('reviewer');
+    expect(r).toMatchObject({ selected: { model: 'claude-sonnet-x' }, skipped: [{ reason: 'not_logged_in', detail: 'codex đăng nhập không còn hợp lệ, chạy: codex login' }, { reason: 'diversity' }] });
+    expect(JSON.stringify(r)).not.toContain('bi-mat');
+    for (const auth of [{ state: 'unknown' as const }, new Error('mạng')]) {
+      codex.auth = auth;
+      expect((await role('reviewer'))?.selected).toEqual({ provider: 'codex', model: 'gpt-x' });
+      expect((await env.call('providers.status', {})).items.find((i) => i.manifest.id === 'codex')?.auth.state).toBe('unknown');
+    }
+  });
+
+  it('chỉ còn model trùng implementer → không chọn, đủ lý do từng mục; `diversity: none` → chọn được; provider không có lệnh đăng nhập → chỉ nêu trạng thái', async () => {
+    const { codex } = setup();
+    codex.auth = { state: 'missing' };
+    delete codex.manifest.auth.loginCommand;
+    await env.call('settings.update', { agents: { roles: { reviewer: { chain: [CODEX, OPUS] } } } });
+    expect(await role('reviewer')).toMatchObject({
+      selected: null, remaining: [], skipped: [{ ref: CODEX, reason: 'not_logged_in', detail: 'codex chưa đăng nhập' }, { ref: OPUS, reason: 'diversity' }],
+    });
+    await env.call('settings.update', { agents: { roles: { reviewer: { chain: [CODEX, OPUS], diversity: 'none' } } } });
+    expect(await role('reviewer')).toMatchObject({ selected: { provider: 'claude', model: 'claude-opus-x' }, skipped: [{ reason: 'not_logged_in' }] });
+  });
+});
+
 describe('service-agents — agent.testModel (AC-12-33 phía engine)', () => {
   it('gọi thử một lượt: không tool, không lưu phiên, đổi alias → id thật; trả usage', async () => {
     const { claude } = setup();

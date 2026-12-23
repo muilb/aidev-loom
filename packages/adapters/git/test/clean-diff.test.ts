@@ -4,7 +4,8 @@ import path from 'node:path';
 import type { ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { type GitClient, GitCommandError, WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, rangePatch, readDiff, showFile } from '../src/index.ts';
-import { copyDir, initRepo, makeKit, tmp, write } from './helpers.ts';
+import { copyDir, initRepo, makeKit, refresh, tmp, write } from './helpers.ts';
+import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
 
@@ -14,33 +15,60 @@ async function commit(dir: string, msg: string): Promise<string> {
   return git.out(dir, ['rev-parse', 'HEAD']);
 }
 
-/**
- * Repo chính có submodule `vendor/lib`, và worktree liên kết của session (`git worktree add`, submodule đã khởi tạo:
- * gitdir ở `.git/worktrees/<id>/modules/`, ngoài worktree) — như worktree thật do T-10-04 tạo.
- */
-async function withSubmodule(opts: { init?: boolean } = {}): Promise<{ repo: string; wt: string; gitDir: string; subDir: string; sub: string }> {
-  const root = tmp('clean sub ');
-  const sub = path.join(root, 'thư viện');
+const WT = 'worktree phiên';
+/** `thư viện` (nguồn của submodule), chỉ đọc; ca nào ghi vào thì dùng `ownLib`. */
+const library = once(async () => {
+  const sub = path.join(tmp('clean lib '), 'thư viện');
   await initRepo(git, sub, { '.gitignore': 'out/\n', 'lib.ts': 'export {};\n' });
+  return sub;
+});
+async function build(sub: string, init: boolean): Promise<string> {
+  const root = tmp('clean sub ');
   const repo = path.join(root, 'repo');
   await initRepo(git, repo, { '.gitignore': 'node_modules/\n', 'a.ts': 'a' });
   await git.run(repo, ['submodule', 'add', '-q', sub, 'vendor/lib']);
   await commit(repo, 'add submodule');
-  const wt = path.join(root, 'worktree phiên');
+  const wt = path.join(root, WT);
   await git.run(repo, ['worktree', 'add', '-q', '--detach', wt, 'HEAD']);
-  if (opts.init !== false) await git.run(wt, ['submodule', 'update', '--init', '-q']);
+  if (init) await git.run(wt, ['submodule', 'update', '--init', '-q']);
+  return root;
+}
+/** Khoá `init` = submodule đã khởi tạo trong worktree. */
+const template = once(async (key) => build(await library(''), key === 'init'));
+
+/**
+ * Bản chép riêng của repo chính có submodule `vendor/lib`, và worktree liên kết của session (`git worktree add`, submodule đã khởi
+ * tạo: gitdir ở `.git/worktrees/<id>/modules/`, ngoài worktree) — như worktree thật do T-10-04 tạo.
+ */
+async function withSubmodule(opts: { init?: boolean; ownLib?: boolean } = {}): Promise<{ repo: string; wt: string; gitDir: string; subDir: string; sub: string }> {
+  const init = opts.init !== false;
+  let sub = await library('');
+  let root: string;
+  if (opts.ownLib === true) {
+    sub = path.join(copyTemplate(path.dirname(sub)), path.basename(sub));
+    root = await build(sub, init);
+  } else root = copyTemplate(await template(init ? 'init' : ''));
+  const [repo, wt] = [path.join(root, 'repo'), path.join(root, WT)];
+  const subDir = path.join(wt, 'vendor', 'lib');
+  if (opts.ownLib !== true) await refresh(git, repo, wt, ...(init ? [subDir] : []));
   // Engine lấy gitdir lúc tạo worktree, trước khi agent chạy (addWorktree / createSessionWorktree trả `gitDir`).
   const gitDir = await worktreeGitDir(git, repo, wt);
-  return { repo, sub, wt, gitDir, subDir: path.join(wt, 'vendor', 'lib') };
+  return { repo, sub, wt, gitDir, subDir };
 }
 
-/** Checkout thật của dev: clone `repo` và khởi tạo submodule (gitdir ở `.git/modules`, có `core.worktree`). */
-async function userCheckout(repo: string): Promise<{ user: string; userSub: string }> {
+const userTemplate = once(async () => {
   const root = tmp('clean user ');
   const user = path.join(root, 'user');
-  await git.run(root, ['clone', '-q', repo, user]);
+  await git.run(root, ['clone', '-q', path.join(await template('init'), 'repo'), user]);
   await git.run(user, ['submodule', 'update', '--init', '-q']);
-  return { user, userSub: path.join(user, 'vendor', 'lib') };
+  return root;
+});
+/** Checkout thật của dev: bản clone có submodule đã khởi tạo (gitdir ở `.git/modules`, có `core.worktree`). */
+async function userCheckout(): Promise<{ user: string; userSub: string }> {
+  const user = path.join(copyTemplate(await userTemplate('')), 'user');
+  const userSub = path.join(user, 'vendor', 'lib');
+  await refresh(git, user, userSub);
+  return { user, userSub };
 }
 
 async function cleanError(wt: string, gitDir?: string): Promise<WorkspaceError> {
@@ -86,8 +114,8 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
   });
 
   it('thư mục submodule bị thay bằng junction tới checkout của dev → từ chối, không xoá file ngoài worktree', async () => {
-    const { repo, wt, gitDir, subDir } = await withSubmodule();
-    const { userSub } = await userCheckout(repo);
+    const { wt, gitDir, subDir } = await withSubmodule();
+    const { userSub } = await userCheckout();
     write(userSub, { 'secret.txt': 'chưa commit', 'node_modules/p/i.js': 'cache' });
     fs.rmSync(subDir, { recursive: true, force: true });
     fs.symlinkSync(userSub, subDir, 'junction');
@@ -98,8 +126,8 @@ describe('cleanTree trong submodule (02 §6.4, INV-07)', { timeout: 60_000 }, ()
   });
 
   it('file .git của submodule trỏ tới gitdir của checkout khác (core.worktree ở ngoài) → từ chối, không xoá gì ở đó', async () => {
-    const { repo, subDir, wt, gitDir } = await withSubmodule();
-    const { userSub } = await userCheckout(repo);
+    const { subDir, wt, gitDir } = await withSubmodule();
+    const { userSub } = await userCheckout();
     write(userSub, { 'secret.txt': 'chưa commit' });
     replaceGitfile(subDir, await git.out(userSub, ['rev-parse', '--absolute-git-dir']));
     expect((await cleanError(wt, gitDir)).reason).toBe('dirty_tree');
@@ -453,7 +481,7 @@ describe('commit kiểm submodule như cleanTree (review Duet #225)', { timeout:
 
 describe('readDiff (diff --raw -z + numstat)', { timeout: 60_000 }, () => {
   it('thêm / sửa / xoá / đổi tên / nhị phân / mode / gitlink, tên file có khoảng trắng và Unicode', async () => {
-    const { repo, sub } = await withSubmodule();
+    const { repo, sub } = await withSubmodule({ ownLib: true });
     write(repo, { 'đổi tên.ts': 'line\n'.repeat(20), 'bỏ.ts': 'x\n', 'run.sh': 'echo\n' });
     const base = await commit(repo, 'base');
     await git.run(repo, ['mv', 'đổi tên.ts', 'đã đổi.ts']);
@@ -536,7 +564,7 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
     expect(p).toContain('+ngoặc');
     expect(p).not.toContain('MAT=1');
     expect(p).not.toContain('+khác');
-    const small = { ...git, run: (d: string, a: readonly string[], o?: object) => git.run(d, a, { ...o, maxOutputBytes: 20 }) };
+    const small = { ...git, run: (d: string, a: readonly string[], o?: object) => git.run(d, a, { ...o, ...(a.includes('diff') ? { maxOutputBytes: 20 } : {}) }) };
     expect(await rangePatch(small, repo, range, { show: ['a.ts'], hide: [] })).toBeNull();
   });
 
@@ -576,28 +604,39 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
   });
 });
 
-describe('rangePatch / filePatch: git trả quá trần đầu ra (client giả, không phụ thuộc tốc độ máy)', () => {
-  const range = { from: 'a'.repeat(40), to: 'b'.repeat(40) };
+/** Repo hai commit (`a.ts` đổi) dùng chung cho các ca chỉ thay kết quả của lệnh `git diff` / `rev-list`; không ca nào ghi vào. */
+const twoCommits = (() => {
+  let made: Promise<{ repo: string; from: string; to: string }> | undefined;
+  return () =>
+    (made ??= (async () => {
+      const repo = path.join(tmp('two '), 'r');
+      const from = await initRepo(git, repo, { 'a.ts': '1\n' });
+      write(repo, { 'a.ts': '2\n' });
+      return { repo, from, to: await commit(repo, 'c') };
+    })());
+})();
+
+describe('rangePatch / filePatch: git trả quá trần đầu ra (kết quả `git diff` giả, không phụ thuộc tốc độ máy)', { timeout: 60_000 }, () => {
   const result = (over: Partial<ProcessResult>): ProcessResult => ({
     outcome: 'exited', exitCode: 0, stdout: '+phần cuối của patch\n', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...over,
   });
   /** Như `createGitClient`: `outcome` khác `exited` hoặc exit ≠ 0 → ném. */
   const client = (r: ProcessResult): GitClient => {
-    const run: GitClient['run'] = (_dir, args) => (r.outcome === 'exited' && r.exitCode === 0 ? Promise.resolve(r) : Promise.reject(new GitCommandError(args, r)));
+    const run: GitClient['run'] = (dir, args, o) => (!args.includes('diff') ? git.run(dir, args, o) : r.outcome === 'exited' && r.exitCode === 0 ? Promise.resolve(r) : Promise.reject(new GitCommandError(args, r)));
     return { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
   };
-  const both = (r: ProcessResult) => [
-    rangePatch(client(r), 'D:/r', range, { show: ['a.ts'], hide: [] }),
-    filePatch(client(r), 'D:/r', range, { path: 'a.ts' }, 1000),
-  ] as const;
+  const both = async (r: ProcessResult) => {
+    const { repo, ...range } = await twoCommits();
+    return { patch: () => rangePatch(client(r), repo, range, { show: ['a.ts'], hide: [] }), file: () => filePatch(client(r), repo, range, { path: 'a.ts' }, 1000) };
+  };
 
   it.each([
     ['git tự thoát, output đã bị cắt', { truncated: true }],
     ['bị kill vì quá trần', { outcome: 'output_limit', exitCode: null, truncated: true }],
   ] as const)('%s → rangePatch null; filePatch rỗng và truncated (không đưa ra phần cuối như thể là phần đầu)', async (_name, over) => {
-    const [patch, file] = both(result(over));
-    expect(await patch).toBeNull();
-    expect(await file).toEqual({ patch: '', truncated: true, binary: false });
+    const { patch, file } = await both(result(over));
+    expect(await patch()).toBeNull();
+    expect(await file()).toEqual({ patch: '', truncated: true, binary: false });
   });
 
   // `truncated` có thể đi kèm lỗi khác: vẫn là lỗi, không phải "quá trần".
@@ -607,31 +646,28 @@ describe('rangePatch / filePatch: git trả quá trần đầu ra (client giả,
     ['spawn_error', { outcome: 'spawn_error', exitCode: null }],
     ['exit 128', { exitCode: 128 }],
   ] as const)('%s → vẫn ném GitCommandError', async (_name, over) => {
-    for (const p of both(result(over))) await expect(p).rejects.toBeInstanceOf(GitCommandError);
+    const { patch, file } = await both(result(over));
+    for (const p of [patch, file]) await expect(p()).rejects.toBeInstanceOf(GitCommandError);
   });
 });
 
 describe('readDiff / commitsBetween: danh sách quá trần đầu ra → ném, không trả danh sách thiếu (bước policy fail)', () => {
-  const A = 'a'.repeat(40);
-  const B = 'b'.repeat(40);
-  const ok = (stdout: string, truncated = false): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated, durationMs: 1, treeKill: 'job-object' });
-  /** Lệnh `cut` (`--raw`, `--numstat`, `rev-list`, `diff-tree`) trả output đã bị cắt (git tự thoát trước nhịp theo dõi). */
+  /** Lệnh `cut` (`--raw`, `--numstat`, `rev-list`, `--batch`) trả output đã bị cắt (git tự thoát trước nhịp theo dõi). */
   const client = (cut: string): GitClient => {
-    const run: GitClient['run'] = (_d, args) => {
-      const out = args.includes('--raw') ? ':100644 100644 x y M\0b.ts\0' : args.includes('--numstat') ? '1\t0\tb.ts\0' : args.includes('rev-list') ? `${B}\n` : 'b.ts\0';
-      return Promise.resolve(ok(out, args.includes(cut)));
-    };
+    const run: GitClient['run'] = async (d, args, o) => ({ ...(await git.run(d, args, o)), ...(args.includes(cut) ? { truncated: true } : {}) });
     return { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
   };
 
   it.each(['--raw', '--numstat'])('readDiff: %s bị cắt → WorkspaceError git_failed', async (cut) => {
-    expect(await readDiff(client('khong-co'), 'D:/r', A, B)).toEqual([{ status: 'M', path: 'b.ts', oldPath: null, oldMode: '100644', newMode: '100644', added: 1, deleted: 0 }]);
-    await expect(readDiff(client(cut), 'D:/r', A, B)).rejects.toMatchObject({ name: WorkspaceError.name, reason: 'git_failed', message: expect.stringContaining('không đầy đủ') });
+    const { repo, from, to } = await twoCommits();
+    expect(await readDiff(client('khong-co'), repo, from, to)).toEqual([{ status: 'M', path: 'a.ts', oldPath: null, oldMode: '100644', newMode: '100644', added: 1, deleted: 1 }]);
+    await expect(readDiff(client(cut), repo, from, to)).rejects.toMatchObject({ name: WorkspaceError.name, reason: 'git_failed', message: expect.stringContaining('không đầy đủ') });
   });
 
-  it.each(['rev-list', 'diff-tree'])('commitsBetween: %s bị cắt → WorkspaceError git_failed', async (cut) => {
-    expect(await commitsBetween(client('khong-co'), 'D:/r', A, B)).toEqual([{ sha: B, files: ['b.ts'] }]);
-    await expect(commitsBetween(client(cut), 'D:/r', A, B)).rejects.toMatchObject({ reason: 'git_failed' });
+  it.each(['rev-list', '--batch'])('commitsBetween: %s bị cắt → WorkspaceError git_failed', async (cut) => {
+    const { repo, from, to } = await twoCommits();
+    expect(await commitsBetween(client('khong-co'), repo, from, to)).toEqual([{ sha: to, files: ['a.ts'] }]);
+    await expect(commitsBetween(client(cut), repo, from, to)).rejects.toMatchObject({ reason: 'git_failed' });
   });
 
   it('git thật, trần nhỏ: dù git tự thoát (truncated) hay bị kill (output_limit) đều ném, không bao giờ trả danh sách', async () => {

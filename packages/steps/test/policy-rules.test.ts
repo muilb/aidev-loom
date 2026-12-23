@@ -208,10 +208,20 @@ describe('tests.* (heuristic, "có thể sai")', () => {
 });
 
 describe('max_diff_lines', () => {
-  it('tổng thêm + xoá vượt giới hạn → vi phạm; file nhị phân không tính dòng', () => {
+  it('tổng thêm + xoá vượt giới hạn → vi phạm; file nhị phân tính theo số dòng của nội dung', () => {
     const big = mod('src/a.ts', 'a', 'b', { added: 1500, deleted: 501 });
     expect(rules([big])).toEqual(['max_diff_lines -']);
-    expect(run([mod('src/a.ts', 'a', 'b', { added: 1000, deleted: 1000 }), mod('img.png', null, null, { added: null, deleted: null })])).toEqual([]);
+    expect(run([mod('src/a.ts', 'a', 'b', { added: 1000, deleted: 1000 }), mod('img.png', null, null, { added: null, deleted: null, lines: 0 })])).toEqual([]);
+    expect(rules([mod('src/a.ts', 'a', 'b', { added: 1000, deleted: 999 }), mod('img.png', null, null, { added: null, deleted: null, lines: 2 })])).toEqual(['max_diff_lines -']);
+  });
+
+  it('file không đếm được dòng → vi phạm kèm tên file, không tính là 0; gitlink không tính', () => {
+    const big = (path: string, lines?: null) => add(path, { added: null, deleted: null, ...(lines === null ? { lines } : {}) });
+    expect(run([big('a.bin', null)])).toMatchObject([{ rule: 'max_diff_lines', file: 'a.bin', detail: expect.stringContaining('a.bin') }]);
+    expect(run([big('a.bin'), big('b.bin', null), add('src/a.ts', { added: 3000 })]).map((v) => [v.rule, v.file])).toEqual([['max_diff_lines', null], ['max_diff_lines', null]]);
+    const link = mod('sm', null, null, { oldMode: '160000', newMode: '160000', added: null, deleted: null });
+    expect(run([link], { policy: only({ max_diff_lines: 1 }) }).map((v) => v.rule)).toEqual(['protected_paths']);
+    expect(run([big('a.bin', null)], { policy: only({}) })).toEqual([]);
   });
 });
 
