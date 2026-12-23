@@ -8,7 +8,8 @@ import { pauseSession } from './pause.ts';
 import { sessionEvents, sessionTranscript } from './queries.ts';
 import { runtimeOf } from '../session/runtime.ts';
 
-export { ABORT_GRACE_MS, cachePercent, emptyDir } from './agent-gateway.ts';
+export { ABORT_GRACE_MS, emptyDir } from './agent-gateway.ts';
+export { cachePercent } from './turn-usage.ts';
 export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
 export { createRunner, realSleep, sessionReason } from './runner.ts';
@@ -23,7 +24,7 @@ export type { ChatState, StepRunRow } from './step-runs.ts';
 export { stepRegistry } from './step-type.ts';
 export { createTurnQueue, providerTurns, type TurnQueue, type TurnWaiter } from './turn-queue.ts';
 export type {
-  AgentGateway, AgentTurnRequest, AgentTurnResult, ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome,
+  AgentGateway, AgentTurnRequest, AgentTurnResult, PreviousRun, ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome,
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
   StepType, SessionWorkspace, WorkspaceHandle, SessionPlugin,
 } from './step-type.ts';
