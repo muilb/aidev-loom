@@ -49,7 +49,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   /**
    * `project.trust` ghi `commandsHash`; `workflow.trust` ghi `workflow` (T-05-09). Mỗi event đúng một phần, để tin cậy một
    * workflow không bị đọc thành đã tin cậy lệnh. Danh sách prompt có thể quá 8 KB (R2) nên chỉ ghi số file và `filesHash`
-   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`.
+   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`. `commands`: số file lệnh, vắng = không có (T-05-14).
    */
   trust_granted: z.union([
     z.strictObject({ projectId: IdSchema, commandsHash: hex64, configSha: CommitShaSchema.nullable() }),
@@ -57,7 +57,8 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
       projectId: IdSchema,
       configSha: CommitShaSchema,
       workflow: z.strictObject({
-        id: WorkflowIdSchema, file: WorkflowTrustPathSchema, hash: hex64, prompts: count.max(WORKFLOW_LIMITS.maxSteps), filesHash: hex64,
+        id: WorkflowIdSchema, file: WorkflowTrustPathSchema, hash: hex64, prompts: count.max(WORKFLOW_LIMITS.maxSteps),
+        commands: count.max(WORKFLOW_LIMITS.maxSteps).optional(), filesHash: hex64,
       }),
     }),
   ]),
