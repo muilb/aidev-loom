@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  GIT_CONFIG_URL_SECTIONS, GitConfigEnforceResultSchema, GitConfigSnapshotSchema, isSecretGitConfigKey, type AbortSignalLike, type GitConfigChange,
+  GitConfigEnforceResultSchema, GitConfigSnapshotSchema, isSecretGitConfigKey, type AbortSignalLike, type GitConfigChange,
   type GitConfigChangeKind, type GitConfigEnforceResult, type GitConfigFileSnapshot, type GitConfigSnapshot, type GitConfigValue,
 } from '@aidev/contracts';
 import {
@@ -19,115 +19,29 @@ import {
   restoreAttributes,
 } from './attributes-guard.ts';
 import {
-  commonDirChanges, configLocations, linkChanges, moduleConfigs, restoreCommonDir, submoduleChanges, type RiskyEntries,
+  commonDirChanges, configLocations, linkChanges, moduleConfigs, restoreCommonDir, submoduleChanges,
 } from './config-locations.ts';
 import {
-  GitConfigChangedError, GitConfigLimitError, LIMITS, assertFileWithinLimits, diffId, sameValue, saltedHash as hash, toChange, type ConfigDiff, type GitConfigScope,
+  GitConfigChangedError, GitConfigLimitError, LIMITS, assertFileWithinLimits, diffId, sameValue, toChange, type ConfigDiff, type GitConfigScope,
 } from './config-result.ts';
 import { pinGit, type GitClient } from './git.ts';
 import { ModuleDirsError } from './module-dirs.ts';
+import { isPacked } from './packed-files.ts';
+import { CONVERSION_KEYS, isInitValue } from './risky-keys.ts';
+import { isConfigFile, readRisky, toStored, warmRisky, type RiskyEntries } from './risky-read.ts';
 import { rootCommonDir, walkSubmodules } from './submodule-links.ts';
 
+export { isRiskyConfigKey } from './risky-keys.ts';
 export { GitConfigChangedError, GitConfigLimitError, describeGitConfigChanges, type GitConfigScope } from './config-result.ts';
-
-/**
- * Khoá quyết định git chuyển đổi file thế nào khi so với HEAD (T-08-04): nơi đọc thuộc tính ngoài `.gitattributes` của cây
- * (`attributes-guard.ts`), CRLF, symlink và quyền chạy. Ảnh chụp cũ còn lưu không ghi các khoá này.
- */
-const CONVERSION_KEYS: readonly RegExp[] = [/^core\.(attributesfile|autocrlf|eol|symlinks|filemode)$/, /^attr\.tree$/];
-/** Giá trị `git init` tự ghi vào config của mọi repo: ảnh chụp cũ mà nay thấy đúng giá trị này thì không coi là đổi. */
-const INIT_VALUES: Readonly<Record<string, string>> = process.platform === 'win32' ? { 'core.filemode': 'false', 'core.symlinks': 'false' } : { 'core.filemode': 'true' };
-const isInitValue = (key: string, now: readonly GitConfigValue[] | undefined): boolean => now?.length === 1 && now[0] === INIT_VALUES[key];
-
-/**
- * Khoá làm git chạy chương trình, đổi gốc cây, nạp file cấu hình khác, đổi nơi push / fetch (agent trỏ `origin` sang
- * máy lạ thì push và bước kiểm sau push cùng tới máy đó, review #232) hay tắt bảo vệ (ký commit, kiểm chứng chỉ TLS).
- * So trên khoá viết thường (git không phân biệt hoa thường ở section / tên khoá).
- */
-const RISKY_KEYS: readonly RegExp[] = [
-  /^filter\..+\.(clean|smudge|process)$/,
-  /^diff\.external$/,
-  /^diff\..+\.(textconv|command)$/,
-  /^merge\..+\.driver$/,
-  /^core\.(fsmonitor|hookspath|sshcommand|gitproxy|askpass|editor|pager|worktree|alternaterefscommand|bare)$/,
-  /^commit\.gpgsign$/,
-  /^tag\.gpgsign$/,
-  /^http\.(.+\.)?(sslverify|proxy|sslcainfo|sslcapath|sslbackend|extraheader)$/,
-  // Ghi cookie ra file ngoài sandbox (review Duet #232).
-  /^http\.(.+\.)?(savecookies|cookiefile)$/,
-  /^sequence\.editor$/,
-  /^pager\./,
-  /^gpg\.(.+\.)?program$/,
-  /^gpg\.ssh\.defaultkeycommand$/,
-  /^credential\.(.+\.)?helper$/,
-  /^include\.path$/,
-  /^includeif\..+\.path$/,
-  /^remote\..+\.(url|pushurl|uploadpack|receivepack|vcs|proxy)$/,
-  /^url\..+\.(insteadof|pushinsteadof)$/,
-  /^protocol\.(.+\.)?allow$/,
-  /^submodule\..+\.(update|url)$/,
-  /^ssh\.variant$/,
-  /^lfs\.(customtransfer\..+\.path|extension\..+\.(clean|smudge)|standalonetransferagent)$/,
-  // review #232: chạy chương trình khi fetch cục bộ / clone; cài hook sống sang session sau và các lần clone của dev.
-  /^uploadpack\.packobjectshook$/,
-  /^init\.templatedir$/,
-  // ghi vết của git ra file / socket bất kỳ (lộ lệnh và đối số).
-  /^trace2\.(normal|perf|event)target$/,
-  // hook khai báo bằng config (git mới); `core.hooksPath` rỗng không tắt được loại này.
-  /^hook\..+\.command$/,
-  // alias sống trong config dùng chung: session sau gọi `git ap` = `apply --unsafe-paths` (ghi file ra ngoài worktree), hay
-  // alias `!…` chạy lệnh shell (review #239).
-  /^alias\./,
-  ...CONVERSION_KEYS,
-];
-
-export const isRiskyConfigKey = (key: string): boolean => RISKY_KEYS.some((re) => re.test(key.toLowerCase()));
 
 /** Giá trị dễ chứa bí mật: `isSecretGitConfigKey` của contracts (so không phân biệt hoa thường, #234, #245). */
 export const isSecretConfigKey = isSecretGitConfigKey;
-const URL_SECTIONS = new Set(GIT_CONFIG_URL_SECTIONS);
 
 /**
  * Ảnh chụp và kết quả so có schema ở contracts (`git-config-snapshot.ts`): ảnh chụp là dữ liệu thuần (JSON được), bên gọi
  * giữ (`workspace_json.gitConfig`), không ghi vào cây hay gitdir.
  */
 export type { GitConfigChange, GitConfigEnforceResult, GitConfigFileSnapshot, GitConfigSnapshot, GitConfigValue };
-
-/** Khoá như lưu trong ảnh chụp: subsection của `http.<url>.*`, `credential.<url>.*`, `url.<base>.*` → `sha256:<hex>`. */
-function storedKey(salt: string, key: string): string {
-  const first = key.indexOf('.');
-  const last = key.lastIndexOf('.');
-  if (first < 0 || first === last || !URL_SECTIONS.has(key.slice(0, first))) return key;
-  return `${key.slice(0, first)}.sha256:${hash(salt, key.slice(first + 1, last))}${key.slice(last)}`;
-}
-
-/** Đổi các khoá đọc được sang dạng lưu: khoá đã che subsection → giá trị (bí mật thì băm), kèm khoá thật để gỡ khi khôi phục. */
-function toStored(salt: string, entries: RiskyEntries): { stored: Record<string, GitConfigValue[]>; realKey: Map<string, string> } {
-  const stored: Record<string, GitConfigValue[]> = {};
-  const realKey = new Map<string, string>();
-  for (const [key, values] of Object.entries(entries)) {
-    const k = storedKey(salt, key);
-    realKey.set(k, key);
-    stored[k] = isSecretConfigKey(key) ? values.map((v) => ({ sha256: hash(salt, v) })) : [...values];
-  }
-  return { stored, realKey };
-}
-
-/** Đọc khoá nguy hiểm của `file` bằng `git config --file … --list -z` (không theo include, không chạy chương trình nào). */
-async function readRisky(git: GitClient, file: string, signal?: AbortSignalLike): Promise<RiskyEntries | null> {
-  if (!fs.existsSync(file)) return null;
-  const res = await git.run(os.tmpdir(), ['config', '--file', file, '--list', '-z'], { signal, okCodes: [0, 1, 3, 128] });
-  if (res.exitCode !== 0) return { '': ['(không đọc được)'] };
-  const out: RiskyEntries = {};
-  for (const rec of res.stdout.split('\0')) {
-    if (rec === '') continue;
-    const nl = rec.indexOf('\n');
-    const key = nl < 0 ? rec : rec.slice(0, nl);
-    if (!isRiskyConfigKey(key)) continue;
-    (out[key] ??= []).push(nl < 0 ? '' : rec.slice(nl + 1));
-  }
-  return out;
-}
 
 /** Đích của `include.path` / `includeIf.*.path`: `~/` theo thư mục nhà, đường dẫn tương đối theo thư mục của file. */
 function includeTargets(file: string, entries: RiskyEntries): string[] {
@@ -159,7 +73,39 @@ export interface CaptureGitConfigOptions {
   globalFiles?: readonly string[];
   /** File thuộc tính toàn cục / hệ thống cần so; bỏ trống = hỏi git, hoặc không so nếu `globalFiles` được truyền. */
   globalAttributes?: readonly string[];
+  /** Muối để băm; mặc định ngẫu nhiên. Ảnh chụp của các lượt chồng nhau dùng chung muối để ghép được mục của nhau. */
+  salt?: string;
   signal?: AbortSignalLike;
+}
+
+interface ScopedFile {
+  file: string;
+  scope: GitConfigScope;
+}
+
+/**
+ * Mục ảnh chụp của các file trong `queue` và mọi file chúng `include`. `infoOwners`: file cấu hình mang nội dung
+ * `info/attributes` của thư mục nó. Quá `max` file → `GitConfigLimitError`.
+ */
+export async function readConfigFiles(
+  git: GitClient, queue: ScopedFile[], o: { salt: string; worktree: string; infoOwners: ReadonlySet<string>; max: number; signal?: AbortSignalLike | undefined },
+): Promise<{ files: GitConfigFileSnapshot[]; attributes: ScopedFile[]; read: Map<string, RiskyEntries | null>; seen: Set<string> }> {
+  const out = { files: [] as GitConfigFileSnapshot[], attributes: [] as ScopedFile[], read: new Map<string, RiskyEntries | null>(), seen: new Set<string>() };
+  await warmRisky(git, queue.map((q) => q.file), o.signal);
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const { file, scope } = next;
+    if (out.seen.has(file)) continue;
+    out.seen.add(file);
+    if (out.files.length >= o.max) throw new GitConfigLimitError(file, `Hơn ${o.max} file cấu hình git áp cho worktree (kể cả file include): quá trần của ảnh chụp`);
+    const entries = (await readRisky(git, file, o.signal)) ?? {};
+    out.read.set(file, entries);
+    const stored = { ...toStored(o.salt, entries).stored, ...(o.infoOwners.has(file) ? infoEntry(o.salt, file) : {}) };
+    assertFileWithinLimits(file, stored);
+    out.files.push({ path: file, scope, exists: fs.existsSync(file), entries: stored });
+    queue.push(...includeTargets(file, entries).map((f) => ({ file: f, scope })));
+    out.attributes.push(...attributesFileTargets(o.worktree, entries).map((f) => ({ file: f, scope })));
+  }
+  return out;
 }
 
 /** Trạng thái không được lấy làm gốc để so: từ chối chụp. */
@@ -178,6 +124,11 @@ function assertUnchanged(bad: readonly ConfigDiff[]): void {
 export async function captureGitConfig(git: GitClient, opts: CaptureGitConfigOptions): Promise<GitConfigSnapshot> {
   const { worktree } = opts;
   assertUnchanged(commonDirChanges(opts.gitDir, []));
+  // Git mở các file này ở mọi lệnh; pipe hay thiết bị thì lệnh đầu tiên đã treo.
+  const common = rootCommonDir(opts.gitDir) ?? opts.gitDir;
+  for (const f of [path.join(common, 'config'), path.join(common, 'config.worktree'), path.join(opts.gitDir, 'config.worktree')]) {
+    if (fs.existsSync(f) && !isConfigFile(f)) throw new GitConfigLimitError(f, `${f} không phải file cấu hình git đọc được: xoá hoặc sửa rồi chạy lại`);
+  }
   const walk = await walkSubmodules(git, worktree, opts.gitDir, opts.signal);
   const loc = await configLocations(git, worktree, opts.gitDir, walk.submodules, opts.signal);
   if (loc.modulesDirs.length > LIMITS.modulesDirs) {
@@ -186,30 +137,13 @@ export async function captureGitConfig(git: GitClient, opts: CaptureGitConfigOpt
   const globals = opts.globalFiles ? opts.globalFiles.map((p) => path.normalize(p)) : await globalConfigFiles(git, opts.signal);
   const defaults = opts.globalAttributes?.map((p) => path.normalize(p)) ?? (opts.globalFiles ? [] : await defaultAttributesFiles(pinGit(git, worktree, opts.gitDir, rootCommonDir(opts.gitDir)), worktree, opts.signal));
   // File include kế thừa phạm vi của file include nó; file vừa của repo vừa toàn cục → `repo` (xếp trước).
-  const queue: { file: string; scope: GitConfigScope }[] = [
+  const queue: ScopedFile[] = [
     ...[...loc.files, ...moduleConfigs(loc.modulesDirs)].map((file) => ({ file, scope: 'repo' as const })),
     ...globals.map((file) => ({ file, scope: 'global' as const })),
   ];
-  // Một file cấu hình của mỗi thư mục chung / gitdir mang nội dung `info/attributes` của thư mục đó.
+  const salt = opts.salt ?? randomBytes(16).toString('hex');
   const infoOwners = infoConfigs(loc.files, moduleConfigs(loc.modulesDirs));
-  const attributes: typeof queue = [];
-  const salt = randomBytes(16).toString('hex');
-  const files: GitConfigFileSnapshot[] = [];
-  const seen = new Set<string>();
-  const read = new Map<string, RiskyEntries | null>();
-  while (queue.length > 0) {
-    const { file, scope } = queue.shift() as { file: string; scope: GitConfigScope };
-    if (seen.has(file)) continue;
-    seen.add(file);
-    if (files.length >= LIMITS.files) throw new GitConfigLimitError(file, `Hơn ${LIMITS.files} file cấu hình git áp cho worktree (kể cả file include): quá trần của ảnh chụp`);
-    const entries = (await readRisky(git, file, opts.signal)) ?? {};
-    read.set(file, entries);
-    const stored = { ...toStored(salt, entries).stored, ...(infoOwners.has(file) ? infoEntry(salt, file) : {}) };
-    assertFileWithinLimits(file, stored);
-    files.push({ path: file, scope, exists: fs.existsSync(file), entries: stored });
-    queue.push(...includeTargets(file, entries).map((f) => ({ file: f, scope })));
-    attributes.push(...attributesFileTargets(worktree, entries).map((f) => ({ file: f, scope })));
-  }
+  const { files, attributes, read, seen } = await readConfigFiles(git, queue, { salt, worktree, infoOwners, max: LIMITS.files, signal: opts.signal });
   assertUnchanged(await linkChanges(walk, (file) => read.get(file) ?? null));
   files.push(...attributesFiles(salt, [...attributes.filter((a) => a.scope === 'repo'), ...attributes, ...defaults.map((file) => ({ file, scope: 'global' as const }))], seen));
   if (files.length > LIMITS.files) throw new GitConfigLimitError('', `Hơn ${LIMITS.files} file cấu hình và thuộc tính git áp cho worktree: quá trần của ảnh chụp`);
@@ -228,10 +162,11 @@ export type GitConfigDiff = ConfigDiff;
  * xoá → `file`. `seen`: nhận các khoá vừa đọc theo file.
  */
 export async function diffGitConfig(git: GitClient, snap: GitConfigSnapshot, signal?: AbortSignalLike, seen?: Map<string, RiskyEntries | null>): Promise<GitConfigDiff[]> {
-  const known = new Map(snap.files.filter((f) => !(FILE_KEY in f.entries)).map((f) => [f.path, f]));
+  const known = new Map(snap.files.filter((f) => !(FILE_KEY in f.entries) && !isPacked(f)).map((f) => [f.path, f]));
   const extra = moduleConfigs(snap.modulesDirs).filter((p) => !known.has(p));
   const changes: ConfigDiff[] = [];
   const legacy = isLegacySnapshot(snap);
+  await warmRisky(git, [...known.keys(), ...extra], signal);
   for (const file of [...known.keys(), ...extra]) {
     const orig = known.get(file);
     const scope: GitConfigScope = orig?.scope ?? 'repo';
@@ -264,6 +199,7 @@ export async function restoreGitConfig(
   const known = new Map(snap.files.map((f) => [f.path, f]));
   const legacy = isLegacySnapshot(snap);
   const current = new Map<string, Map<string, string>>();
+  const drivers = new Map<string, { file: string; name: string }>();
   const realKeys = async (file: string): Promise<Map<string, string>> => {
     let m = current.get(file);
     if (!m) {
@@ -289,8 +225,16 @@ export async function restoreGitConfig(
     // exit 5 = khoá không có.
     if (now !== undefined) await git.run(os.tmpdir(), ['config', '--file', file, '--unset-all', now], { signal, okCodes: [0, 5] });
     const values = orig?.entries[key] ?? [];
+    const driver = /^filter\.(.+)\.(clean|smudge|process)$/.exec(key)?.[1];
+    if (driver !== undefined && values.length === 0) drivers.set(`${file}\0${driver}`, { file, name: driver });
     if (values.some((v) => typeof v !== 'string') || key.includes('.sha256:')) continue;
     for (const v of values) await git.run(os.tmpdir(), ['config', '--file', file, '--add', key, v as string], { signal });
+  }
+  // Filter vừa gỡ hết lệnh mà còn `required` thì mọi `git add` file dùng nó đều lỗi: gỡ nốt.
+  for (const { file, name } of drivers.values()) {
+    const now = (await readRisky(git, file, signal)) ?? {};
+    if (['clean', 'smudge', 'process'].some((k) => `filter.${name}.${k}` in now)) continue;
+    await git.run(os.tmpdir(), ['config', '--file', file, '--unset-all', `filter.${name}.required`], { signal, okCodes: [0, 5] });
   }
 }
 
@@ -298,6 +242,8 @@ export interface EnforceGitConfigRequest {
   snapshot: GitConfigSnapshot;
   /** Gitdir đã ghim của worktree: kiểm `commondir` của nó. */
   gitDir: string;
+  /** Chỉ so và báo, không ghi gì (mọi thay đổi `restored: false`). */
+  readOnly?: boolean;
   signal?: AbortSignalLike;
 }
 
@@ -321,11 +267,11 @@ export async function enforceGitConfig(git: GitClient, req: EnforceGitConfigRequ
     common = commonDirChanges(gitDir, []);
   }
   // `commondir` sai thì đọc config qua git cũng sai chỗ: sửa nó trước, rồi mới so.
-  for (const c of common) restoreCommonDir(gitDir, c);
+  if (req.readOnly !== true) for (const c of common) restoreCommonDir(gitDir, c);
   let entries = new Map<string, RiskyEntries | null>();
   const diffs = [...common, ...(await diffGitConfig(git, snap, signal, entries))];
-  let left: Set<string> | null = new Set();
-  if (diffs.length > 0) {
+  let left: Set<string> | null = req.readOnly === true ? null : new Set();
+  if (diffs.length > 0 && left !== null) {
     try {
       entries = new Map();
       await restoreGitConfig(git, snap, diffs.filter((c) => c.kind !== 'commondir'), signal);
@@ -335,13 +281,18 @@ export async function enforceGitConfig(git: GitClient, req: EnforceGitConfigRequ
     }
   }
   const current = async (file: string): Promise<RiskyEntries | null> => (entries.has(file) ? (entries.get(file) ?? null) : readRisky(git, file, signal));
+  // Còn file cấu hình không đọc được thì git của worktree này không chạy được (hay treo): bước dừng rồi, khỏi kiểm tiếp.
+  if (diffs.some((c) => c.kind === 'file' && (left === null || left.has(diffId(c))))) return result(diffs, left);
   try {
     diffs.push(...(await submoduleChanges(git, snap.worktree, gitDir, current, signal)));
   } catch (e) {
     // Đã có thay đổi (vd config bị ghi hỏng nên git không chạy được): bước dừng rồi, và lần chụp sau kiểm lại từ đầu.
     if (diffs.length === 0) throw e;
   }
-  if (diffs.length === 0) return { changes: [] };
+  return result(diffs, left);
+}
+
+function result(diffs: readonly ConfigDiff[], left: ReadonlySet<string> | null): GitConfigEnforceResult {
   const changes = diffs.map((d) => toChange(d, left));
   const truncated = changes.length > LIMITS.changes;
   return GitConfigEnforceResultSchema.parse({ changes: changes.slice(0, LIMITS.changes), ...(truncated ? { truncated: true } : {}) });

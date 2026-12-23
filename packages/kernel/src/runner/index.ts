@@ -29,6 +29,7 @@ export type {
 } from './step-type.ts';
 export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { ensureWorkspace, workspaceHandle } from './workspace.ts';
+export { storeSnapshot as storeGitConfigSnapshot } from './git-config-guard.ts';
 export { createGitGateway, GitGatewayError } from './git-gateway.ts';
 export type { GitGatewayDeps } from './git-gateway.ts';
 export type { PinnedWorktree, SessionGitPort } from './git-port.ts';

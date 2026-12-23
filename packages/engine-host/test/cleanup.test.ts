@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { AuditKeyring, ProcessResult } from '@aidev/contracts';
 import { type GhClient, RepoMutex, createDefaultGit } from '@aidev/adapter-git';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupPort, type Engine, type EngineGit, startEngine } from '../src/index.ts';
+import { cleanupPort, type Engine, type EngineGit, sessionWorktreePort, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -89,6 +89,43 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     expect(git(s.repo, 'branch', '--list', 'aidev/dev/9-cu')).toContain('aidev/dev/9-cu');
     // Thư mục đã mất → không liệt kê lại.
     expect(await s.call('command', 'project.cleanupWorktrees', { projectId: s.projectId, olderThanDays: 30, dryRun: true })).toMatchObject({ output: { items: [] } });
+  }, 120_000);
+
+  it('INV-07: session dừng giữa lượt agent, ảnh chụp còn trong DB → engine mở lại so và đặt lại config trước, rồi mới dọn worktree', async () => {
+    const s = await setup();
+    const file = path.join(s.home, 'engine.db');
+    const port = sessionWorktreePort({ git: s.client, workspace: s.workspace, aidevHome: s.home });
+    const open = async () => {
+      const e = startEngine({ aidevHome: s.home, keyring: RING, dbFile: file, git: { git: s.client, mutex: new RepoMutex(), workspace: s.workspace, gh: null }, now: () => NOW, workflowsDir: null });
+      engines.push(e);
+      const call = async (name: string, input: unknown) => (await e.dispatch({ apiVersion: 1, id: 'c', kind: 'command', name, input } as never)) as { ok: boolean; output?: never };
+      return { e, call };
+    };
+    const one = await open();
+    const reg = await one.call('project.register', { path: s.repo });
+    const projectId = (reg.output as unknown as { project: { id: string } }).project.id;
+    const config = path.join(s.repo, '.git', 'config');
+    const text = fs.readFileSync(config, 'utf8');
+    const wts = [];
+    for (const n of [1, 2]) {
+      const wt = path.join(s.home, 'worktrees', `dở ${n}`);
+      const { gitDir } = await s.workspace.addWorktree({ repo: s.repo, path: wt, branch: `aidev/dev/${n}-do`, startSha: s.base });
+      const gitConfig = await port.captureConfig({ path: wt, gitDir });
+      await port.enforceConfig({ path: wt, gitDir, snapshot: gitConfig });
+      addSession(one.e, projectId, n, { path: wt, branch: `aidev/dev/${n}-do`, baseSha: s.base, ...{ gitDir, gitConfig } }, NOW - 40 * DAY);
+      wts.push({ wt, gitDir });
+    }
+    one.e.close();
+    git(s.repo, 'config', 'core.hooksPath', '/x');
+    fs.writeFileSync(path.join(wts[1]?.gitDir ?? '', 'config.worktree'), '[core\n');
+    const two = await open();
+    const run = await two.call('project.cleanupWorktrees', { projectId, olderThanDays: 30, dryRun: false });
+    expect(fs.readFileSync(config, 'utf8').trim()).toBe(text.trim());
+    const items = (run.output as unknown as { items: { path: string; removed: boolean; error?: string }[] }).items;
+    // `config.worktree` lúc chụp chưa có: file hỏng mới xuất hiện được xoá, nên cả hai đều gỡ được.
+    expect(items.map((i) => [i.path, i.removed, i.error])).toEqual(wts.map((w) => [w.wt, true, undefined]));
+    const left = two.e.services.db.prepare("SELECT count(*) AS n FROM sessions WHERE json_type(workspace_json, '$.gitConfig') IS NOT NULL").get<{ n: number }>();
+    expect(left?.n).toBe(0);
   }, 120_000);
 
   it('AC-10-19: remoteBranches chỉ branch của dev được chọn theo R9; deleteRemoteBranches kiểm lại và chỉ xoá branch đó', async () => {

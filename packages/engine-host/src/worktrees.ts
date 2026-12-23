@@ -6,14 +6,16 @@
 // (`captureConfig` / `enforceConfig` của workspace, contracts `PinnedGitWorkspacePort`); lượt của nhiều session cùng repo
 // chồng nhau dùng chung ảnh chụp gốc theo repo (T-10-18, `git-config-repo.ts`).
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, realpathSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  type GitClient, type GitWorkspace, adoptSessionWorktree, assertSubmodulesSafe, createSessionWorktree, pinGit, sessionSlug, uncommittedFiles,
+  type GitClient, type GitWorkspace, adoptSessionWorktree, assertSubmodulesSafe, captureConfigFile, captureGitDirGroups, createSessionWorktree, enforceGitDirFiles,
+  filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, sessionSlug, uncommittedFiles,
 } from '@aidev/adapter-git';
 import type { SessionWorktreePort } from '@aidev/kernel';
 import { repoConfigCoordinator } from './git-config-repo.ts';
+import { pendingConfigGate, type PendingConfigStore } from './pending-config.ts';
 
 export interface WorktreePortDeps {
   git: GitClient;
@@ -23,18 +25,44 @@ export interface WorktreePortDeps {
     'branchName' | 'addWorktree' | 'commitAll' | 'pushChecked' | 'cleanTree' | 'headSha' | 'captureConfig' | 'enforceConfig'
   >;
   aidevHome: string;
+  /** Ảnh chụp cấu hình git còn chờ trong DB; vắng (test) → không có. */
+  pending?: PendingConfigStore;
+  onError?(err: unknown): void;
+}
+
+export interface EngineWorktreePort extends SessionWorktreePort {
+  /** Gọi trước mọi lệnh git của engine trên worktree `at` không đi qua port này (`PendingConfigGate.before`). */
+  beforeGit(at: string): Promise<void>;
 }
 
 /** `<common>/worktrees/<tên>` → `<common>` (gitdir của worktree liên kết do engine tạo). */
 const pinned = (git: GitClient, r: { path: string; gitDir: string }): GitClient => pinGit(git, r.path, r.gitDir, path.dirname(path.dirname(r.gitDir)));
 
-export function sessionWorktreePort(d: WorktreePortDeps): SessionWorktreePort {
+export function sessionWorktreePort(d: WorktreePortDeps): EngineWorktreePort {
+  const onError = d.onError ?? (() => {});
+  const store: PendingConfigStore = d.pending ?? { list: () => [], replace: () => {} };
   // Lượt agent của nhiều session cùng repo chồng nhau: ảnh chụp gốc dùng chung, khoá theo repo (T-10-18).
   const config = repoConfigCoordinator({
-    capture: (r) => d.workspace.captureConfig({ worktree: r.path, gitDir: r.gitDir }),
-    enforce: (r) => d.workspace.enforceConfig({ snapshot: r.snapshot, gitDir: r.gitDir }),
+    capture: (r) => d.workspace.captureConfig({ worktree: r.path, gitDir: r.gitDir, ...(r.salt !== undefined ? { salt: r.salt } : {}) }),
+    enforce: (r) => d.workspace.enforceConfig({ snapshot: r.snapshot, gitDir: r.gitDir, ...(r.readOnly !== undefined ? { readOnly: r.readOnly } : {}) }),
+    groups: gitDirGroups,
+    captureGroups: (groups, salt) => captureGitDirGroups(d.git, groups, salt, onError),
+    captureFile: (file, salt) => captureConfigFile(d.git, file, salt),
+    enforceFiles: (r) => enforceGitDirFiles(d.git, r),
+    withoutGitDir: filesWithoutGitDir,
+    pending: store.list,
+    refresh(gitDir, salt, others) {
+      const p = store.list().find((x) => x.gitDir === gitDir && x.snapshot.salt === salt);
+      if (p) store.replace(p, { ...p.snapshot, files: [...p.snapshot.files.filter((f) => !isPacked(f)), ...others] });
+    },
+    applied(gitDir, salt) {
+      for (const p of store.list()) if (p.gitDir === gitDir && p.snapshot.salt === salt) store.replace(p, markApplied(p.snapshot));
+    },
+    onError,
   });
+  const gate = pendingConfigGate(store, config, onError);
   const changedFiles = async (r: { path: string; gitDir: string; baseSha: string }): Promise<string[]> => {
+    await gate.before(r.path);
     // `git diff` với working tree vào từng submodule, và hàm này chạy cả trước lượt agent đầu tiên sau khi resume.
     await assertSubmodulesSafe(d.git, r.path, r.gitDir);
     const files = await uncommittedFiles(pinned(d.git, r), r.path, r.baseSha, '.');
@@ -43,6 +71,7 @@ export function sessionWorktreePort(d: WorktreePortDeps): SessionWorktreePort {
   };
   return {
     async create({ repo, sessionId, seq, title, workflowId, pin, signal }) {
+      await gate.ready;
       const sparse = pin.sparse ? { sparse: pin.sparse } : {};
       const adopted = await adoptSessionWorktree(d.git, d.workspace, {
         repo, aidevHome: d.aidevHome, sessionId, branchBase: `aidev/${pin.user}/${seq}-${sessionSlug(title, workflowId)}`, startSha: pin.baseSha,
@@ -50,16 +79,18 @@ export function sessionWorktreePort(d: WorktreePortDeps): SessionWorktreePort {
       });
       if (adopted) return { path: adopted.path, branch: adopted.branch, headSha: adopted.headSha, gitDir: adopted.gitDir, durationMs: 0 };
       const branch = await d.workspace.branchName({ repo, user: pin.user, seq, title, workflowId });
-      const wt = await createSessionWorktree(d.git, d.workspace, {
+      const common = realpathSync.native(path.resolve(repo, await d.git.out(repo, ['rev-parse', '--git-common-dir'])));
+      const wt = await config.create(common, () => createSessionWorktree(d.git, d.workspace, {
         repo, aidevHome: d.aidevHome, sessionId, branch, startSha: pin.baseSha, signal, ...sparse,
-      });
+      }));
       return { path: wt.path, branch, headSha: wt.headSha, gitDir: wt.gitDir, durationMs: wt.durationMs };
     },
     readHead: (r) => pinned(d.git, r).out(r.path, ['rev-parse', 'HEAD']),
     changedFiles,
     fileStates: async (r) => worktreeFileStates(await changedFiles(r), r.path),
-    captureConfig: (r) => config.capture(r),
-    enforceConfig: (r) => config.enforce(r),
+    captureConfig: (r) => gate.ready.then(() => config.capture(r)),
+    enforceConfig: (r) => gate.ready.then(() => config.enforce(r)),
+    beforeGit: gate.before,
   };
 }
 

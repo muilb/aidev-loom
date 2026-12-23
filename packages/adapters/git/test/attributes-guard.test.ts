@@ -304,6 +304,40 @@ describe('core.attributesFile, file toàn cục và hệ thống (F10 R2b)', { t
   });
 });
 
+describe.runIf(process.platform !== 'win32')('config là pipe (F10 R2b)', { timeout: 60_000 }, () => {
+  it('INV-07: config.worktree mới là pipe → gỡ ngay; config có sẵn bị thay bằng pipe → báo, không chụp; không lệnh nào treo', async () => {
+    const s = await session();
+    const snap = await capture(s);
+    const started = Date.now();
+    const own = path.join(s.gitDir, 'config.worktree');
+    execFileSync('mkfifo', [own]);
+    expect(await enforce(s, snap)).toEqual([{ file: own, scope: 'repo', kind: 'file', key: '', restored: false }]);
+    expect(fs.existsSync(own)).toBe(false);
+    const config = path.join(s.common, 'config');
+    const text = read(config) ?? '';
+    fs.rmSync(config);
+    execFileSync('mkfifo', [config]);
+    expect(await enforce(s, snap)).toMatchObject([{ file: config, kind: 'file', restored: false }]);
+    await expect(capture(s)).rejects.toMatchObject({ reason: 'git_config_too_large', file: config });
+    expect(Date.now() - started).toBeLessThan(30_000);
+    fs.rmSync(config);
+    fs.writeFileSync(config, text);
+    expect(await enforce(s, snap)).toEqual([]);
+  });
+
+  it('chỉ đọc: báo, không ghi gì', async () => {
+    const s = await session();
+    const snapshot = await capture(s);
+    await git.run(s.wt, ['config', 'core.pager', 'x']);
+    put(s.info, '* ident\n');
+    fs.writeFileSync(path.join(s.gitDir, 'commondir'), `${s.repo}\n`);
+    const text = read(path.join(s.common, 'config'));
+    const { changes } = await ws.enforceConfig({ snapshot, gitDir: s.gitDir, readOnly: true });
+    expect(changes.map((c) => [c.key, c.restored]).sort()).toEqual([['commondir', false], ['core.pager', false], ['info/attributes', false]]);
+    expect([read(path.join(s.common, 'config')), read(s.info), read(path.join(s.gitDir, 'commondir'))]).toEqual([text, '* ident\n', `${s.repo}\n`]);
+  });
+});
+
 describe('ảnh chụp cũ và ảnh chụp dùng chung theo repo (F10 R2b)', { timeout: 60_000 }, () => {
   const strip = (snap: GitConfigSnapshot): GitConfigSnapshot => ({
     ...snap,

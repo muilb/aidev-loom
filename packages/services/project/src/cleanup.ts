@@ -56,7 +56,9 @@ function sessionWorkspaces(services: Pick<KernelServices, 'db'>, projectId: stri
 
 const errorText = (err: unknown): string => {
   const reason = (err as { reason?: unknown } | null)?.reason;
-  const text = typeof reason === 'string' ? reason : err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  // Kèm thông báo: mã lỗi không đủ để dev biết gỡ thế nào.
+  const text = typeof reason === 'string' ? `${reason}: ${message}` : message;
   return text.slice(0, 2000) || 'git_failed';
 };
 

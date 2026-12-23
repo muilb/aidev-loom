@@ -164,7 +164,7 @@ export async function filePatch(
   const { from, to } = range;
   assertSha(from, to);
   const paths = file.oldPath ? [file.oldPath, file.path] : [file.path];
-  const text = await outOrTooBig(git, dir, ['diff', '-p', ...DIFF_FLAGS, from, to, '--', ...paths], o);
+  const text = await outOrTooBig(git, dir, ['diff', '-p', ...DIFF_FLAGS, '--submodule=short', from, to, '--', ...paths], o);
   if (text === null) return { patch: '', truncated: true, binary: false };
   const binary = /^Binary files .* differ$/m.test(text) && !/^@@ /m.test(text);
   if (binary) return { patch: '', truncated: false, binary: true };

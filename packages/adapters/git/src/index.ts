@@ -35,6 +35,8 @@ export type {
   CaptureGitConfigOptions, EnforceGitConfigRequest, GitConfigChange, GitConfigDiff, GitConfigEnforceResult, GitConfigFileSnapshot, GitConfigScope, GitConfigSnapshot,
   GitConfigValue,
 } from './config-guard.ts';
+export { isApplied, isPacked, markApplied, packFiles, unpackFiles } from './packed-files.ts';
+export { captureConfigFile, captureGitDirGroups, enforceGitDirFiles, filesWithoutGitDir, gitDirGroups, type GitDirGroup } from './repo-gitdirs.ts';
 export { commitMessage, commitSession } from './commit.ts';
 export type { CommitCtx, SessionCommitRequest } from './commit.ts';
 export {
