@@ -57,6 +57,8 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | diagnostic bundle | gói chẩn đoán | 診断パッケージ | F12 R12 |
 | repository / repo | repo | リポジトリ | |
 | branch / base branch | branch / branch base | ブランチ / ベースブランチ | |
+| merge-base | điểm tách nhánh | マージベース | `aidev-cli verify` so head với điểm này (01 §6.5, T-15-21) |
+| shallow clone | clone nông | シャロークローン | thiếu lịch sử → `verify` báo lỗi, cần `fetch-depth: 0` |
 | worktree | worktree | ワークツリー | |
 | commit | commit | コミット | |
 

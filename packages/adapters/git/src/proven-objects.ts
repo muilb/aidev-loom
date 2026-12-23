@@ -161,7 +161,7 @@ async function objects<T extends ObjectType>(
   });
 }
 
-/** Các mục của từng tree, cùng thứ tự với `oids`. */
+/** Mục (tên dạng byte latin1, mode chuẩn hoá) của các tree `oids`, cùng thứ tự; đọc một lần cho cả danh sách. */
 export async function treeEntries(git: GitClient, root: string, oids: readonly string[]): Promise<(readonly Entry[])[]> {
   return (await objects(git, root, 'tree', oids, TREE_BYTES)).map((t) => t.entries);
 }

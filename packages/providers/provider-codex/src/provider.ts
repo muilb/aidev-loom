@@ -109,14 +109,17 @@ const isFile = (p: string): boolean => {
  * File chạy native của Codex đi kèm @openai/codex-sdk (không cần Codex CLI trên PATH). Gọi thẳng file này như SDK, không
  * qua `node codex.js`: trong app engine chạy bằng `utilityProcess` nên `process.execPath` là file chạy của Electron, không
  * phải `node` (review #266). Bản đóng gói dùng `codexPathOverride` (T-06-30/31).
+ * `sdkEntry`: file bất kỳ trong thư mục gói `@openai/codex-sdk` (ví dụ `package.json` của nó). Người gọi chạy từ bundle
+ * (engine-host trong `apps/desktop/out/engine.mjs`, T-04-31) truyền vào vì ở đó `import.meta` là của file bundle, không tìm
+ * được SDK. Vắng → tìm từ chính file này.
  */
-export function codexBinary(): string | undefined {
+export function codexBinary(sdkEntry?: string): string | undefined {
   const target = CODEX_NATIVE[`${process.platform}-${process.arch}`];
   if (!target) return undefined;
   try {
     // `@openai/codex-sdk` chỉ khai báo export `import`, nên `require.resolve` luôn lỗi. Tìm theo điều kiện ESM rồi đi tiếp
     // từ chỗ SDK nằm.
-    const sdk = fileURLToPath(import.meta.resolve('@openai/codex-sdk'));
+    const sdk = sdkEntry ?? fileURLToPath(import.meta.resolve('@openai/codex-sdk'));
     const codexPkg = createRequire(sdk).resolve('@openai/codex/package.json');
     const nativePkg = createRequire(codexPkg).resolve(`${target.pkg}/package.json`);
     const root = path.join(path.dirname(nativePkg), 'vendor', target.triple);
