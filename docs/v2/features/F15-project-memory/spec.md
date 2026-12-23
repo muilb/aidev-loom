@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, Owner chốt 2026-12-23)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -132,7 +132,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R20. Kho xem được bằng Obsidian (wiki link `[[id]]`, frontmatter YAML). aidev không tạo hay đòi hỏi `.obsidian/`.
 - R21. **Lint tất định** (`aidev-cli memory lint`, chạy trong `aidev-cli verify` và màn Memory, không tốn token):
   - lỗi (fail ở `verify`): sai định dạng R15, `id` trùng, link hỏng, `supersedes` thành vòng;
-  - cảnh báo: mục không thuộc MOC nào và không có liên kết nào (mồ côi), `paths` không khớp file nào ở commit base, MOC thiếu mục có `paths` thuộc module, hai mục `active` cùng `title`.
+  - cảnh báo: mục `active` không thuộc MOC nào và không có liên kết nào (mồ côi; liên kết gồm `related`, `[[id]]` trong thân và `supersedes`, tính cho cả mục trỏ và mục được trỏ), mục `active` có glob trong `paths` không khớp file nào ở commit base, MOC thiếu mục có `paths` thuộc module, hai mục `active` cùng `title`. Mục `deprecated` / `superseded` không bị cảnh báo mồ côi hay `paths` không khớp.
 
 ### 4.4 Lấy ra
 - R22. Trước lượt đầu của bước `agent` / `review` có memory bật, engine chạy chiến lược `active` trên các nguồn đã bật để chọn unit, rồi `Packer` dựng khối memory. Step type nhận kết quả qua `ctx.memory` (02 §4), không tự đọc kho.
