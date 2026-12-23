@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
-import { claudeAuthStatus, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
+import { CLAUDE_DIR_ENV, claudeAuthStatus, claudeLoginDir, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
 import { preToolUseHook, type ClaudeOptionsContext } from '../src/options.ts';
 import { CONTEXT_USAGE_TIMEOUT_MS } from '../src/provider.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
@@ -268,6 +268,70 @@ describe('provider-claude — riêng', () => {
     expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev', MAX_STRUCTURED_OUTPUT_RETRIES: '2' });
     await runTurn(provider, harness.input({ profile: 'none' }));
     expect(spy.lastOptions()?.tools).toEqual([]);
+  });
+
+  it('T-06-47 (F06 R17, H8): configDir → CLAUDE_CONFIG_DIR riêng, đăng nhập đọc ở thư mục của dev, tắt auto-memory', async () => {
+    const root = fs.mkdtempSync(path.join(FIXTURE_DIR, '..', 'tmp-cfg-'));
+    try {
+      const configDir = path.join(root, 'aidev-home', 'claude');
+      const home = path.join(root, 'home');
+      // Không có CLAUDE_CONFIG_DIR của dev → thư mục đăng nhập = ~/.claude; thư mục cấu hình được tạo trước khi mở CLI.
+      const a = claude(loadFixture('basic', CWD), {}, { env: { PATH: 'p' }, homeDir: home, configDir });
+      await runTurn(a.provider, harness.input());
+      expect(a.spy.lastOptions()?.env).toMatchObject({
+        CLAUDE_CONFIG_DIR: configDir,
+        CLAUDE_SECURESTORAGE_CONFIG_DIR: path.join(home, '.claude'),
+        CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      });
+      expect(fs.statSync(configDir).isDirectory()).toBe(true);
+      // Dev có CLAUDE_CONFIG_DIR riêng → đăng nhập đọc ở đó. `envAllow` mang khoá trùng tên khác hoa thường (env Windows)
+      // không được lọt bản thứ hai: giá trị của adapter luôn thắng.
+      const devDir = path.join(root, 'dev-claude');
+      const b = claude(loadFixture('basic', CWD), {}, {
+        env: { PATH: 'p', claude_config_dir: devDir, CLAUDE_CONFIG_DIR: devDir, claude_code_disable_auto_memory: '0' },
+        envAllow: ['claude_config_dir', 'CLAUDE_CONFIG_DIR', 'claude_code_disable_auto_memory'],
+        homeDir: home,
+        configDir,
+      });
+      await runTurn(b.provider, harness.input());
+      const env = b.spy.lastOptions()?.env ?? {};
+      expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, CLAUDE_SECURESTORAGE_CONFIG_DIR: devDir, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+      for (const k of CLAUDE_DIR_ENV) expect(Object.keys(env).filter((e) => e.toUpperCase() === k), k).toEqual([k]);
+      // listModels mở CLI với cùng thư mục (không để supportedModels ghi .claude.json vào ~/.claude).
+      const c = claude([], {}, { env: { PATH: 'p' }, homeDir: home, configDir });
+      await c.provider.listModels();
+      expect(c.spy.lastOptions()?.env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, CLAUDE_SECURESTORAGE_CONFIG_DIR: path.join(home, '.claude') });
+      // Không có configDir → như cũ: không đặt biến nào (CLI dùng thư mục mặc định).
+      const d = claude(loadFixture('basic', CWD), {}, { env: { PATH: 'p' } });
+      await runTurn(d.provider, harness.input());
+      for (const k of CLAUDE_DIR_ENV) expect(d.spy.lastOptions()?.env).not.toHaveProperty(k);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('T-06-47: authStatus với configDir — chưa đăng nhập thì báo thư mục đã tìm; file đăng nhập chỉ nằm trong configDir không tính', async () => {
+    const root = fs.mkdtempSync(path.join(FIXTURE_DIR, '..', 'tmp-auth-'));
+    try {
+      const home = path.join(root, 'home');
+      const configDir = path.join(root, 'aidev-home', 'claude');
+      const loginDir = path.join(home, '.claude');
+      expect(claudeLoginDir({}, home)).toBe(loginDir);
+      expect(claudeLoginDir({ CLAUDE_CONFIG_DIR: ' /x/dev ' }, home)).toBe('/x/dev');
+      expect(claudeAuthStatus({}, home, configDir)).toEqual({ state: 'missing', detail: loginDir });
+      // Đăng nhập bằng CLAUDE_CONFIG_DIR trỏ thẳng vào thư mục của aidev: CLI của aidev không đọc file này (đọc ở thư mục đăng nhập).
+      fs.mkdirSync(configDir, { recursive: true });
+      fs.writeFileSync(path.join(configDir, '.credentials.json'), '{}');
+      expect(claudeAuthStatus({}, home, configDir)).toEqual({ state: 'missing', detail: loginDir });
+      fs.mkdirSync(loginDir, { recursive: true });
+      fs.writeFileSync(path.join(loginDir, '.credentials.json'), '{}');
+      expect(claudeAuthStatus({}, home, configDir)).toEqual({ state: 'ok', method: 'cli-login' });
+      expect(claudeAuthStatus({ CLAUDE_CODE_OAUTH_TOKEN: 't' }, path.join(root, 'nope'), configDir)).toEqual({ state: 'ok', method: 'env-key', detail: 'CLAUDE_CODE_OAUTH_TOKEN' });
+      const p = createClaudeProvider({ query: replayQuery([]).query, env: {}, homeDir: path.join(root, 'nope'), configDir });
+      expect(await p.authStatus()).toEqual({ state: 'missing', detail: path.join(root, 'nope', '.claude') });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('T-06-28: denyRules → settings.permissions.deny (không qua managedSettings); settingSources [] nên settings của repo / user không nạp', async () => {
