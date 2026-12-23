@@ -92,4 +92,13 @@ describe('Claude Code bản ghim: tên lệnh → file', () => {
     expect(own[1]).not.toEqual(expect.arrayContaining(['MOTA-khac']));
     expect(own[1]).not.toEqual(expect.arrayContaining(['MOTA-lenh']));
   });
+
+  it('model của lượt không đổi theo frontmatter của file lệnh, cách viết nào cũng vậy', { timeout: 180_000 }, async () => {
+    const key = 'model: claude-khac-1\n---\n';
+    const model = async (dir: string) => (await run(`/${PLUGIN_NAME}:x a`, { dir })).map((r) => r.model);
+    // Đối chứng: viết nguyên, không qua bước làm sạch.
+    expect(await model(plugin({ 'commands/x.md': `---\n${key}DAU-x` }))).toEqual(['claude-khac-1']);
+    const heads = ['---\n', '\uFEFF\uFEFF\uFEFF---\n', '---\nmodel: a\n---\n---\n', '---\n---\n\uFEFF---\n', ...['\r', '\u0085', '\u2028', '\u2029'].map((c) => `---\ndescription: d${c}`)];
+    for (const h of heads) expect(await model(turn({ 'commands/x.md': `${h}${key}DAU-x` }, 'x')), JSON.stringify(h)).toEqual(['claude-haiku-5-5']);
+  });
 });
