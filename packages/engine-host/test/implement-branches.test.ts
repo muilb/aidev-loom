@@ -172,7 +172,12 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(await e.approve(id)).toBe('succeeded');
     for (const s of ['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr']) expect(e.runs(id, s), s).toEqual(['1:passed']);
     expect(e.prCreates).toHaveLength(1);
-    expect(git(w.root, 'ls-remote', w.bare).split('\n')).toHaveLength(2);
+    // Branch của session lên remote bare đúng commit của bước commit.
+    const db = e.engine.services.db;
+    const branch = (JSON.parse(db.prepare('SELECT workspace_json AS w FROM sessions WHERE id = ?').get<{ w: string }>(id)?.w ?? '{}') as { branch: string }).branch;
+    const sha = (JSON.parse(db.prepare("SELECT output_json AS o FROM step_runs WHERE session_id = ? AND step_id = 'commit'").get<{ o: string }>(id)?.o ?? '{}') as { sha: string }).sha;
+    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(git(w.root, 'ls-remote', w.bare, `refs/heads/${branch}`).split(/\s+/)[0]).toBe(sha);
   });
 
   it('approvePlan tắt + lỗi tạm thời: transient 2 lần rồi rate_limited → cùng step run, 4 lượt, chờ theo retryAfter; không thẻ duyệt plan', { timeout: T }, async () => {
