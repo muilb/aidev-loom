@@ -9,6 +9,7 @@ import { createDefaultGit, isApplied, markApplied } from '@aidev/adapter-git';
 import { describe, expect, it } from 'vitest';
 import { cleanupPort, sessionWorktreePort } from '../src/index.ts';
 import type { PendingConfig, PendingConfigStore } from '../src/pending-config.ts';
+import { copyTemplate, once } from '../../adapters/git/test/template.ts';
 import { tempHome } from './helpers.ts';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -30,9 +31,9 @@ interface Wt {
   config: string;
 }
 
-/** Repo có submodule `libs/chung`; `initMain: false` = checkout chính chưa khởi tạo submodule (như clone thường). */
-async function setup(o: { worktrees?: number; initMain?: boolean } = {}) {
-  const home = fs.realpathSync.native(tempHome('aidev repo '));
+/** `gốc` (có submodule `libs/chung`) và `lib`: remote dùng chung cho mọi ca, không ca nào ghi vào. */
+const remotes = once(async () => {
+  const home = fs.realpathSync.native(tempHome('aidev remote '));
   const [origin, lib] = [path.join(home, 'gốc'), path.join(home, 'lib')];
   for (const d of [lib, origin]) {
     fs.mkdirSync(d);
@@ -43,10 +44,31 @@ async function setup(o: { worktrees?: number; initMain?: boolean } = {}) {
   }
   git(origin, 'submodule', '--quiet', 'add', lib, 'libs/chung');
   git(origin, 'commit', '-q', '-m', 'thêm submodule');
-  const dir = path.join(home, 'dự án');
-  git(home, 'clone', '-q', ...(o.initMain === false ? [] : ['--recurse-submodules']), origin, dir);
-  const g = createDefaultGit({ emptyHooksDir: path.join(home, 'hooks'), extraConfig: { 'protocol.file.allow': 'always' } });
-  const base = git(dir, 'rev-parse', 'HEAD');
+  return Promise.resolve({ origin, head: git(origin, 'rev-parse', 'HEAD') });
+});
+const gitOf = (home: string) => createDefaultGit({ emptyHooksDir: path.join(home, 'hooks'), extraConfig: { 'protocol.file.allow': 'always' } });
+const PROJECT = 'dự án';
+/** Bản mẫu theo `<initMain>:<số worktree>`; bản nhiều worktree dựng tiếp từ bản ít hơn. */
+const template = once(async (key): Promise<string> => {
+  const [init = '', count = 0] = [key.split(':')[0], Number(key.split(':')[1])];
+  if (count === 0) {
+    const home = fs.realpathSync.native(tempHome('aidev repo '));
+    git(home, 'clone', '-q', ...(init === 'false' ? [] : ['--recurse-submodules']), (await remotes('')).origin, path.join(home, PROJECT));
+    return home;
+  }
+  const home = copyTemplate(await template(`${init}:${count - 1}`));
+  const dir = path.join(home, PROJECT);
+  await gitOf(home).workspace.addWorktree({ repo: dir, path: path.join(home, `${count}-w`), branch: `aidev/dev/${count}-w`, startSha: (await remotes('')).head, submodules: true });
+  return home;
+});
+
+/** Bản chép riêng của repo có submodule `libs/chung`; `initMain: false` = checkout chính chưa khởi tạo submodule (như clone thường). */
+async function setup(o: { worktrees?: number; initMain?: boolean } = {}) {
+  const count = o.worktrees ?? 2;
+  const home = copyTemplate(await template(`${o.initMain !== false}:${count}`));
+  const dir = path.join(home, PROJECT);
+  const g = gitOf(home);
+  const base = (await remotes('')).head;
   const rows = new Map<string, PendingConfig>();
   const store: PendingConfigStore = {
     list: () => [...rows.values()],
@@ -55,13 +77,10 @@ async function setup(o: { worktrees?: number; initMain?: boolean } = {}) {
   const errors: string[] = [];
   /** Port mới = engine khởi động lại (trạng thái trong bộ nhớ mất, `rows` là DB). */
   const start = () => sessionWorktreePort({ git: g.git, workspace: g.workspace, aidevHome: home, pending: store, onError: (e) => errors.push(String(e)) });
-  const mk = async (name: string): Promise<Wt> => {
-    const at = path.join(home, name);
-    const { gitDir } = await g.workspace.addWorktree({ repo: dir, path: at, branch: `aidev/dev/${name}`, startSha: base, submodules: true });
-    return { path: at, gitDir, config: path.join(gitDir, 'modules', 'libs', 'chung', 'config') };
-  };
-  const wts: Wt[] = [];
-  for (let i = 1; i <= (o.worktrees ?? 2); i++) wts.push(await mk(`${i}-w`));
+  const wts: Wt[] = Array.from({ length: count }, (_, i) => {
+    const gitDir = path.join(dir, '.git', 'worktrees', `${i + 1}-w`);
+    return { path: path.join(home, `${i + 1}-w`), gitDir, config: path.join(gitDir, 'modules', 'libs', 'chung', 'config') };
+  });
   /** Lưu ảnh chụp vào "DB" như lõi. */
   const save = (id: string, w: Wt, snapshot: GitConfigSnapshot): void => void rows.set(id, { sessionId: id, path: w.path, gitDir: w.gitDir, snapshot: GitConfigSnapshotSchema.parse(JSON.parse(JSON.stringify(snapshot))) });
   const cleanup = (port: ReturnType<typeof start>) => cleanupPort({ git: g.git, workspace: g.workspace, gh: null, beforeGit: port.beforeGit });
