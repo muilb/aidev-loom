@@ -1,8 +1,8 @@
 // Đọc nguyên byte các file dưới vài đường dẫn ở một commit (plugin snapshot, F06 R2b, T-06-26; `prompt_file` của project, F12
-// R2d, T-05-11): hai lệnh git cho mọi số file.
-// Chỉ đọc object: không đọc working tree, không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
-import { createHash } from 'node:crypto';
-import { WorkspaceError, assertFullSha, type GitClient } from './git.ts';
+// R2d, T-05-11; kho memory, T-15-03). Chỉ đọc object đã kiểm mã băm từ commit (`proven-objects.ts`): không đọc working tree,
+// không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
+import { assertFullSha, type GitClient } from './git.ts';
+import { RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
 
 export interface TreeFile {
   /** Đường dẫn từ gốc repo, dấu `/`; đúng như trong tree, chưa kiểm an toàn để ghi ra đĩa. */
@@ -29,100 +29,105 @@ export type TreeFiles =
   | { files: TreeFile[]; skipped: TreeSkipped[] }
   | { tooLarge: { files: number; bytes: number } };
 
-const ENTRY = /^(\d{6}) (blob|commit|tree) ([0-9a-f]+) +(-|BAD|\d+)\t([\s\S]+)$/;
-const failed = (message: string) => new WorkspaceError('git_failed', message);
+type Sized = FileEntry & { bytes: number };
+
+const isRegular = (e: { mode: string }): boolean => e.mode.startsWith('100');
+const total = (blobs: readonly Sized[]): number => blobs.reduce((n, b) => n + b.bytes, 0);
 
 /** Oid của mục `path` (thư mục, file, symlink…) ở commit `sha`; không có → null. Không đọc được commit → ném, không coi là không có. */
 export async function pathOidAt(git: GitClient, root: string, sha: string, path: string): Promise<string | null> {
-  assertFullSha(sha);
-  const out = await git.out(root, ['ls-tree', '-z', '--full-tree', sha, '--', path]);
-  if (out === '') return null;
-  const oid = /^\d{6} [a-z]+ ([0-9a-f]+)\t/.exec(out)?.[1];
-  if (oid === undefined) throw failed(`git ls-tree: dòng lạ ${out.slice(0, 100)}`);
-  return oid;
+  return (await entryAt(git, root, sha, path))?.oid ?? null;
 }
 
-/** Tách output của `cat-file --batch` theo thứ tự đã hỏi; băm lại từng blob để chắc byte không bị biến đổi trên đường đọc. */
-function splitBatch(out: Buffer, oids: readonly string[]): Uint8Array[] {
-  let at = 0;
-  return oids.map((oid) => {
-    const eol = out.indexOf(10, at);
-    const head = out.toString('latin1', at, Math.max(eol, at));
-    const size = Number(/^[0-9a-f]+ blob (\d+)$/.exec(head)?.[1] ?? NaN);
-    if (!head.startsWith(oid) || Number.isNaN(size)) throw failed(`git cat-file: không đọc được blob ${oid}`);
-    const data = out.subarray(eol + 1, eol + 1 + size);
-    at = eol + size + 2;
-    const hash = createHash(oid.length === 64 ? 'sha256' : 'sha1').update(`blob ${size}\0`).update(data).digest('hex');
-    if (hash !== oid) throw failed(`git cat-file: nội dung blob ${oid} sai hash`);
-    return data;
-  });
-}
+/** Thứ tự của git: thư mục so như có `/` ở cuối. */
+const gitOrder = (a: FileEntry, b: FileEntry): number => {
+  const key = (e: FileEntry): Buffer => Buffer.from(e.mode === TREE_MODE ? `${e.path}/` : e.path);
+  return Buffer.compare(key(a), key(b));
+};
 
-/** Byte của các blob theo thứ tự; `bytes` = tổng cỡ đã biết từ tree. */
-async function readBlobs(git: GitClient, root: string, oids: readonly string[], bytes: number): Promise<Uint8Array[]> {
-  if (oids.length === 0) return [];
-  // Mỗi blob kèm một dòng đầu (oid, loại, độ dài) và một `\n`.
-  const batch = await git.run(root, ['cat-file', '--batch'], {
-    stdin: oids.map((oid) => `${oid}\n`).join(''), stdoutEncoding: 'latin1', maxOutputBytes: bytes + oids.length * 100,
-  });
-  if (batch.truncated) throw failed('git cat-file: output bị cắt');
-  return splitBatch(Buffer.from(batch.stdout, 'latin1'), oids);
+async function sized(git: GitClient, root: string, files: readonly FileEntry[]): Promise<Sized[]> {
+  const sizes = await blobSizes(git, root, files.map((f) => f.oid));
+  return files.map((f, i) => ({ ...f, bytes: sizes[i] ?? 0 }));
 }
 
 /** File thường (kể cả có quyền chạy) dưới `paths` ở commit `sha`; đường dẫn không có thì bỏ qua. */
 export async function readTreeFiles(git: GitClient, root: string, sha: string, paths: readonly string[], limits: TreeLimits): Promise<TreeFiles> {
   assertFullSha(sha);
-  const list = await git.run(root, ['ls-tree', '-r', '-l', '-z', '--full-tree', sha, '--', ...paths]);
-  if (list.truncated) throw failed('git ls-tree: danh sách file quá dài');
-  const blobs: { path: string; oid: string }[] = [];
-  const skipped: TreeSkipped[] = [];
-  let bytes = 0;
-  for (const line of list.stdout.split('\0')) {
-    if (line === '') continue;
-    const m = ENTRY.exec(line);
-    if (!m || m[4] === 'BAD') throw failed(`git ls-tree: dòng lạ ${line.slice(0, 100)}`);
-    const [, mode = '', type, oid = '', size, path = ''] = m;
-    if (type === 'commit') skipped.push({ path, kind: 'submodule' });
-    else if (!mode.startsWith('100')) skipped.push({ path, kind: 'symlink' });
-    else if (limits.only && !limits.only(path)) continue;
-    else if (Number(size) > (limits.maxFileBytes ?? Infinity)) skipped.push({ path, kind: 'too_large' });
-    else {
-      blobs.push({ path, oid });
-      bytes += Number(size);
-    }
+  const tops: FileEntry[] = [];
+  for (const path of new Set(paths)) {
+    const e = await entryAt(git, root, sha, path);
+    if (e) tops.push({ path, mode: e.mode, oid: e.oid });
   }
-  if (blobs.length > limits.maxFiles || !(bytes <= limits.maxBytes)) return { tooLarge: { files: blobs.length, bytes } };
+  const wanted: FileEntry[] = [];
+  const kinds = new Map<string, TreeSkipped['kind']>();
+  const all: FileEntry[] = [];
+  for (const top of tops.sort(gitOrder)) all.push(...(await filesUnder(git, root, top)));
+  for (const f of all) {
+    if (f.mode === '160000') kinds.set(f.path, 'submodule');
+    else if (!isRegular(f)) kinds.set(f.path, 'symlink');
+    else if (!limits.only || limits.only(f.path)) wanted.push(f);
+  }
+  const files = await sized(git, root, wanted);
+  const big = files.filter((f) => f.bytes > (limits.maxFileBytes ?? Infinity));
+  const blobs = files.filter((f) => f.bytes <= (limits.maxFileBytes ?? Infinity));
+  await proveSizes(git, root, big);
+  const bytes = total(blobs);
+  if (blobs.length > limits.maxFiles) return { tooLarge: { files: blobs.length, bytes } };
+  if (bytes > limits.maxBytes) {
+    await proveSizes(git, root, blobs);
+    return { tooLarge: { files: blobs.length, bytes } };
+  }
+  for (const f of big) kinds.set(f.path, 'too_large');
   const data = await readBlobs(git, root, blobs.map((b) => b.oid), bytes);
-  return { files: blobs.map((b, i) => ({ path: b.path, data: data[i] as Uint8Array })), skipped };
+  return {
+    files: blobs.map((b, i) => ({ path: b.path, data: Buffer.from(data[i] ?? '', 'latin1') })),
+    skipped: all.flatMap((f) => {
+      const kind = kinds.get(f.path);
+      return kind === undefined ? [] : [{ path: f.path, kind }];
+    }),
+  };
 }
 
-/** Một đường dẫn ở commit. `data` null = file lớn hơn `maxBytes`, không đọc. `missing_blob`: có trong tree mà không có object. */
-export type PathRead = { bytes: number; data: Uint8Array | null } | { problem: 'missing' | 'not_regular_file' | 'missing_blob' };
+/**
+ * Một đường dẫn ở commit. `data` null = file lớn hơn `maxBytes`, không đọc. `missing_blob`: có trong tree mà nội dung thiếu hay
+ * hỏng (`error`).
+ */
+export type PathRead = { bytes: number; data: Uint8Array | null } | { problem: 'missing' | 'not_regular_file' } | { problem: 'missing_blob'; error: RepoObjectError };
 
 /**
  * Đọc từng đường dẫn của `paths` (từ gốc repo, dấu `/`, khớp nguyên văn) ở commit `sha`; mỗi đường dẫn có đúng một kết quả.
  * Thư mục, symlink, submodule → `not_regular_file`; symlink không được theo, kể cả khi là thư mục ở giữa đường dẫn (`missing`).
+ * Commit hay thư mục không đọc được → ném.
  */
 export async function readPathsAt(git: GitClient, root: string, sha: string, paths: readonly string[], maxBytes: number): Promise<Map<string, PathRead>> {
   assertFullSha(sha);
   const out = new Map<string, PathRead>(paths.map((p) => [p, { problem: 'missing' }]));
-  if (out.size === 0) return out;
-  const list = await git.run(root, ['ls-tree', '-l', '-z', '--full-tree', sha, '--', ...out.keys()]);
-  if (list.truncated) throw failed('git ls-tree: danh sách file quá dài');
-  const blobs: { path: string; oid: string; bytes: number }[] = [];
-  for (const line of list.stdout.split('\0')) {
-    if (line === '') continue;
-    const m = ENTRY.exec(line);
-    if (!m) throw failed(`git ls-tree: dòng lạ ${line.slice(0, 100)}`);
-    const [, mode = '', type, oid = '', size, path = ''] = m;
-    if (!out.has(path)) continue;
-    const bytes = Number(size);
-    if (type !== 'blob' || !mode.startsWith('100')) out.set(path, { problem: 'not_regular_file' });
-    else if (Number.isNaN(bytes)) out.set(path, { problem: 'missing_blob' });
-    else if (bytes > maxBytes) out.set(path, { bytes, data: null });
-    else blobs.push({ path, oid, bytes });
+  const found: FileEntry[] = [];
+  for (const path of out.keys()) {
+    const e = await entryAt(git, root, sha, path);
+    if (e && isRegular(e)) found.push({ path, mode: e.mode, oid: e.oid });
+    else if (e) out.set(path, { problem: 'not_regular_file' });
   }
-  const data = await readBlobs(git, root, blobs.map((b) => b.oid), blobs.reduce((n, b) => n + b.bytes, 0));
-  blobs.forEach((b, i) => out.set(b.path, { bytes: b.bytes, data: data[i] as Uint8Array }));
+  const read = async (files: readonly FileEntry[]): Promise<void> => {
+    const all = await sized(git, root, files);
+    const big = all.filter((f) => f.bytes > maxBytes);
+    const blobs = all.filter((f) => f.bytes <= maxBytes);
+    await proveSizes(git, root, big);
+    const data = await readBlobs(git, root, blobs.map((b) => b.oid), total(blobs));
+    for (const { path, bytes } of big) out.set(path, { bytes, data: null });
+    blobs.forEach((b, i) => out.set(b.path, { bytes: b.bytes, data: Buffer.from(data[i] ?? '', 'latin1') }));
+  };
+  try {
+    await read(found);
+  } catch (err) {
+    if (!(err instanceof RepoObjectError)) throw err;
+    // Một file hỏng không làm hỏng kết quả của các file kia: đọc lại từng file.
+    for (const f of found) {
+      await read([f]).catch((error: unknown) => {
+        if (!(error instanceof RepoObjectError)) throw error;
+        out.set(f.path, { problem: 'missing_blob', error });
+      });
+    }
+  }
   return out;
 }

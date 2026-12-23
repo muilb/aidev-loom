@@ -1,13 +1,12 @@
 // cleanTree: danh sách file phải đúng là của commit HEAD theo mã băm, không chỉ theo điều kho object đọc ra (02 §6.4, INV-07).
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { type GitClient, cleanTree, worktreeGitDir } from '../src/index.ts';
 import { assertCommitSafe } from '../src/clean.ts';
 import { diffFromHead, provenHeadTree } from '../src/head-diff.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { looseFile, packOne, putLoose, raw, store, unpack } from './object-store.ts';
 
 const { git, ws } = makeKit();
 const FILES = { 'a.ts': 'a\n', 't/x.ts': 'tốt 1\n', 't/lib/y.ts': 'y\n' };
@@ -37,36 +36,9 @@ async function setup(): Promise<Tree> {
   return worktree(repo);
 }
 
-const raw = (dir: string, args: string[], input?: Buffer): Buffer => execFileSync('git', args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], ...(input ? { input } : {}) });
-const store = async (dir: string): Promise<string> => path.join(path.resolve(dir, await git.out(dir, ['rev-parse', '--git-common-dir'])), 'objects');
-const looseFile = (objects: string, oid: string): string => path.join(objects, oid.slice(0, 2), oid.slice(2));
-
-/** Ghi `body` thành object rời mang tên `oid`, không kiểm mã băm. */
-function putLoose(objects: string, oid: string, type: string, body: Buffer): void {
-  const file = looseFile(objects, oid);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.rmSync(file, { force: true });
-  fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from(`${type} ${body.length}\0`), body])));
-}
-/** Bung mọi pack thành object rời. */
-function unpack(dir: string, objects: string): void {
-  const packs = path.join(objects, 'pack');
-  for (const name of fs.readdirSync(packs).filter((n) => n.endsWith('.pack'))) {
-    const data = fs.readFileSync(path.join(packs, name));
-    for (const ext of ['.pack', '.idx', '.rev']) fs.rmSync(path.join(packs, name.replace(/\.pack$/, ext)), { force: true });
-    raw(dir, ['unpack-objects', '-q'], data);
-  }
-}
-/** Đóng riêng `oid` vào một pack có mtime `time`, bỏ bản rời. */
-function packOne(dir: string, objects: string, oid: string, time: Date): void {
-  const name = raw(dir, ['pack-objects', '-q', path.join(objects, 'pack', `pack-${time.getTime()}`)], Buffer.from(`${oid}\n`)).toString().trim();
-  fs.rmSync(looseFile(objects, oid));
-  for (const ext of ['pack', 'idx']) fs.utimesSync(path.join(objects, 'pack', `pack-${time.getTime()}-${name}.${ext}`), time, time);
-}
-
 /** Thư mục `t` của HEAD: nội dung thật, và nội dung khác có `t/x.ts` = `OTHER` (blob của nó đã nằm trong kho). */
 async function twoBodies(dir: string): Promise<{ objects: string; oid: string; real: Buffer; other: Buffer }> {
-  const objects = await store(dir);
+  const objects = store(dir);
   unpack(dir, objects);
   const oid = await git.out(dir, ['rev-parse', 'HEAD:t']);
   const real = raw(dir, ['cat-file', 'tree', oid]);
@@ -132,7 +104,7 @@ describe('cleanTree: nội dung object không đúng mã băm (02 §6.4)', { tim
 
   it('INV-07: tree gốc của commit (không phải thư mục con) → từ chối', async () => {
     const t = await setup();
-    const objects = await store(t.wt);
+    const objects = store(t.wt);
     const oid = await git.out(t.wt, ['rev-parse', 'HEAD^{tree}']);
     const real = raw(t.wt, ['cat-file', 'tree', oid]);
     write(t.wt, { 'a.ts': 'b\n' });
@@ -148,7 +120,7 @@ describe('cleanTree: nội dung object không đúng mã băm (02 §6.4)', { tim
   it.each([['gốc'], ['submodule']])('INV-07: commit ở %s → từ chối', async (where) => {
     const t = await setup();
     const dir = where === 'gốc' ? t.wt : t.sub;
-    const objects = await store(dir);
+    const objects = store(dir);
     unpack(dir, objects);
     const sha = await git.out(dir, ['rev-parse', 'HEAD']);
     const body = raw(dir, ['cat-file', 'commit', sha]).toString();
@@ -302,7 +274,7 @@ describe('cleanTree: đối chứng, cây sạch vẫn làm sạch được (02 
       return mkTree(repo, [['100644', 'a.ts', blob], ['040000', 't', inner]]);
     });
     await expectClean(t);
-    const objects = await store(t.wt);
+    const objects = store(t.wt);
     const other = raw(t.wt, ['hash-object', '-w', '--stdin'], Buffer.from(OTHER)).toString().trim();
     putLoose(objects, inner, 'tree', raw(t.wt, ['cat-file', 'tree', mkTree(t.wt, [['100664', 'x.ts', other], ...sub.slice(1)])]));
     await follow(t.wt);

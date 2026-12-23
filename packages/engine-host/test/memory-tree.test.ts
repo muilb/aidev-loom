@@ -33,6 +33,14 @@ function commit(root: string, files: Record<string, string | Buffer> = {}): stri
 /** Thêm mục thẳng vào index: symlink, submodule, tên file mà đĩa Windows không ghi được. */
 const cacheinfo = (root: string, mode: string, oid: string, file: string) => git(root, ['update-index', '-z', '--index-info'], `${mode} ${oid}\t${file}\0`);
 
+/** Nguồn memory với bộ nhớ trống, như engine vừa mở. */
+function sourceOf(onError: (e: unknown) => void) {
+  const g = defaultEngineGit(tempHome(), onError);
+  if (!g) throw new Error('không có git');
+  const reader = gitMemoryTree(g.git);
+  return { reader, source: createTeamSource({ reader, onError }) };
+}
+
 function setup(files: Record<string, string | Buffer>) {
   const root = path.join(tempHome('aidev memory '), 'dự án');
   fs.mkdirSync(root);
@@ -40,10 +48,7 @@ function setup(files: Record<string, string | Buffer>) {
   const sha = commit(root, { 'a.txt': '1\n', ...files });
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
-  const g = defaultEngineGit(tempHome(), onError);
-  if (!g) throw new Error('không có git');
-  const reader = gitMemoryTree(g.git);
-  const source = createTeamSource({ reader, onError });
+  const { reader, source } = sourceOf(onError);
   const at = (configSha: string) => ({ projectId: 'p', root, configSha });
   const ids = async (configSha: string) => (await source.load(at(configSha))).map((u) => u.id);
   return { root, sha, reader, source, at, ids, errors };
@@ -138,15 +143,17 @@ describe('engine-host: kho memory nhóm ở commit cấu hình (T-15-03)', () =>
       await expect(e.source.version(e.at(sha))).rejects.toThrow();
       await expect(e.source.load(e.at(sha))).rejects.toThrow();
     }
+    // Engine mở lại: object đã đọc và kiểm trước đó không còn trong bộ nhớ.
+    const again = () => sourceOf(() => {}).source;
     const drop = (rev: string) => {
       const oid = git(e.root, ['rev-parse', rev]);
       fs.rmSync(path.join(e.root, '.git/objects', oid.slice(0, 2), oid.slice(2)), { force: true });
     };
     drop(`${e.sha}:${DIR}goc.md`);
-    await expect(e.source.load(e.at(e.sha))).rejects.toThrow();
+    await expect(again().load(e.at(e.sha))).rejects.toThrow('git fsck');
     drop(`${e.sha}:.aidev/memory`);
-    await expect(e.source.load(e.at(e.sha))).rejects.toThrow();
+    await expect(again().load(e.at(e.sha))).rejects.toThrow('git fsck');
     drop(`${e.sha}:.aidev`);
-    await expect(e.source.version(e.at(e.sha))).rejects.toThrow();
+    await expect(again().version(e.at(e.sha))).rejects.toThrow('git fsck');
   }, 60_000);
 });

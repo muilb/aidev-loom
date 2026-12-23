@@ -1,13 +1,12 @@
 // Fetch branch base và chọn commit base / commit cấu hình (F10 R1, R1c; 02 §3.9, §14.1).
 import type { AbortSignalLike, BaseMode, ProcessResult, ResolvedBase } from '@aidev/contracts';
-import { WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
+import { WorkspaceError, isFullSha, type GitClient, type GitRunOptions } from './git.ts';
+import { RepoObjectError } from './proven-objects.ts';
 
 /** R1c: timeout của một lần fetch. */
 export const FETCH_TIMEOUT_MS = 120_000;
 /** R1c: các yêu cầu cùng (repo, `baseBranch`) trong 60 s dùng chung một lần fetch. */
 export const FETCH_COALESCE_MS = 60_000;
-
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 export interface FetchCtx {
   git: GitClient;
@@ -37,9 +36,11 @@ export async function hasOrigin(git: GitClient, repo: string): Promise<boolean> 
  * DWIM của `rev-parse`: thiếu `refs/remotes/origin/<b>` thì `rev-parse` lại tìm `refs/heads/refs/remotes/origin/<b>`
  * hay tag cùng tên, tức branch / tag local agent tạo được trỏ tới commit không có ràng buộc nhóm (review #261 follow-up).
  * Symref dưới `refs/remotes/<r>/` (vd `origin/HEAD`) phải trỏ vào cùng `refs/remotes/<r>/`, không sang branch local.
+ * Ref có mà commit của nó thiếu hay hỏng → `RepoObjectError`, không trả null như khi không có ref.
  */
 export async function commitOf(git: GitClient, repo: string, ref: string): Promise<string | null> {
   if (ref.startsWith('-')) return null;
+  const broken = (): RepoObjectError => new RepoObjectError(repo, `không đọc được commit của ${ref}`);
   let spec = ref;
   if (ref.startsWith('refs/')) {
     const remote = /^refs\/remotes\/[^/]+\//.exec(ref)?.[0];
@@ -49,11 +50,20 @@ export async function commitOf(git: GitClient, repo: string, ref: string): Promi
     }
     const exact = await git.run(repo, ['show-ref', '--verify', '--hash', ref], { okCodes: [0, 1, 128] });
     const hash = exact.exitCode === 0 ? exact.stdout.trim() : '';
-    if (!/^[0-9a-f]{40,64}$/.test(hash)) return null;
+    if (!isFullSha(hash)) {
+      // `-q`: mã 1 = không có ref; lỗi khác = ref trỏ tới object không có trong kho.
+      const quiet = await git.run(repo, ['show-ref', '--verify', '-q', ref], { okCodes: [0, 1, 128] });
+      if (quiet.exitCode === 1) return null;
+      throw broken();
+    }
     spec = hash;
   }
   const r = await git.run(repo, ['rev-parse', '--verify', '-q', `${spec}^{commit}`], { okCodes: [0, 1, 128] });
-  return r.exitCode === 0 ? r.stdout.trim() : null;
+  if (r.exitCode === 0) return r.stdout.trim();
+  if (isFullSha(ref)) return null;
+  // Tên vẫn ra được sha: ref có, commit thì không đọc được.
+  if (spec !== ref || (await git.run(repo, ['rev-parse', '--verify', '-q', ref], { okCodes: [0, 1, 128] })).exitCode === 0) throw broken();
+  return null;
 }
 
 export async function checkBranch(git: GitClient, repo: string, branch: string): Promise<void> {
@@ -142,7 +152,7 @@ export function createBaseResolver(c: FetchCtx): BaseResolver {
       const remote = await hasOrigin(c.git, repo);
       if (typeof mode === 'object') {
         // Fork: commit nguồn là base; không fetch. `baseRef` giữ kiểu của base (origin/<b> khi có remote).
-        if (!SHA.test(mode.forkSha) || (await commitOf(c.git, repo, mode.forkSha)) !== mode.forkSha) {
+        if (!isFullSha(mode.forkSha) || (await commitOf(c.git, repo, mode.forkSha)) !== mode.forkSha) {
           throw new WorkspaceError('git_failed', `Commit nguồn của fork không có trong repo: ${mode.forkSha}`);
         }
         return { baseSha: mode.forkSha, baseRef: remote ? `origin/${b}` : b, stale: false };

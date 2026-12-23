@@ -47,7 +47,8 @@ export function projectPromptPort({ git, db, onError }: WorkflowTrustDeps): Work
         if (path === null) return { path, problem: 'invalid_path' };
         const r = read?.get(path);
         if (!r) return { path, problem: 'read_failed' };
-        if ('problem' in r) return { path, problem: r.problem === 'missing_blob' ? 'read_failed' : r.problem };
+        if ('error' in r) return onError?.(r.error), { path, problem: 'read_failed' };
+        if ('problem' in r) return { path, problem: r.problem };
         return { path, bytes: r.bytes, data: r.data ?? new Uint8Array() };
       };
       return new Map([...paths].map(([f, path]) => [f, one(path)]));

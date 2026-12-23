@@ -24,7 +24,7 @@ export interface ProjectRolesRead {
 export interface RolesPorts {
   /** Project còn trong app: id, tên, vai trò project đang ghi đè chuỗi (`settings.agents.roles`, R6b). */
   projects(): readonly { id: string; name: string; overrides: readonly string[] }[];
-  /** Vai trò của project; vắng (chưa nối git) hoặc `null` (không đọc được) = project không có vai trò. */
+  /** Vai trò của project; vắng (chưa nối git) hoặc `null` (chưa có commit cấu hình) = project không có vai trò. */
   projectRoles?(projectId: string, at?: string): Promise<ProjectRolesRead | null>;
   /** Vai trò dùng ở bước agent của từng workflow (app + project); vắng = không đếm được (0). */
   workflowRoles?(): readonly (readonly string[])[];
