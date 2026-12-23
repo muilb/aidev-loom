@@ -27,7 +27,7 @@ import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSour
 import type { PushTimers } from './push.ts';
 import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
-import { effectiveReadScope, projectAgentConfig, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
+import { effectiveReadScope, projectAgentConfig, projectRolesReader, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { createPluginStore } from './plugin-snapshot.ts';
 import { withDecideOutput } from './decide-outcome.ts';
 import { registerGuardTestHandler } from './guard-test.ts';
@@ -42,7 +42,7 @@ import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { previewPorts } from './preview.ts';
-import { gitMemoryTree } from './memory-tree.ts';
+import { gitMemoryPorts } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles, registerWorkflowTrustHandlers } from './workflow-trust.ts';
@@ -111,8 +111,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts });
     deps.onClose?.(() => jobs.close());
   };
-  // F15: chưa có handler; cổng đọc `.aidev/memory/` ở commit cấu hình (T-15-03), DB cho `episodes` / `personal` (T-15-04).
-  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? { tree: gitMemoryTree(git.git) } : {}) });
+  // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04).
+  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db) : {}) });
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
@@ -292,7 +292,7 @@ export function startEngine(opts: EngineOptions): Engine {
     decisions.attach(runtime);
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
-    if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, rolesPorts(services, { config, onError }).projectRoles);
+    if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
