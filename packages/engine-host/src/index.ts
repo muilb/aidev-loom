@@ -13,6 +13,7 @@ export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkf
 export { gitConfigReader } from './config.ts';
 export { gitMemoryTree } from './memory-tree.ts';
 export { projectWorkflowSource } from './project-workflows.ts';
+export { projectPromptPort, promptRepoPath, workflowFilesPort, type WorkflowTrustDeps } from './workflow-trust.ts';
 export { PLUGINS_DIR, PLUGIN_LIMITS, PLUGIN_NAME, createPluginStore, pluginEntries, pluginSnapshotSlot, sessionPluginOpener } from './plugin-snapshot.ts';
 export type { PluginDir, PluginSlot, PluginSlotDeps, PluginStore } from './plugin-snapshot.ts';
 export { workspacePrecheckPort } from './workspace-precheck.ts';

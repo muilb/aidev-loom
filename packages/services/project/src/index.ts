@@ -16,6 +16,7 @@ export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from '.
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
 export { createProjectGate } from './gate.ts';
+export { grantWorkflowTrust, workflowFileTrust, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export type { CleanupPort } from './cleanup.ts';
 export type { ProjectGateDeps, ProjectGateFull, ProjectGatePrepared, ProjectGateRequest } from './gate.ts';

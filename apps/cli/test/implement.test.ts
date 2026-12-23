@@ -181,7 +181,7 @@ describe('aidev-cli run implement — headless với --fake-script (T-06-36, M1)
   }, 180_000);
 
   it('Q5-F06-5, INV-10: CLI không có lệnh duyệt / tin cậy; project chưa tin cậy → trust_required + hướng dẫn, không tạo session', async () => {
-    for (const argv of [['approve', 'x'], ['approval.decide', 'x', 'approve'], ['trust', 'x'], ['project.trust']]) {
+    for (const argv of [['approve', 'x'], ['approval.decide', 'x', 'approve'], ['trust', 'x'], ['project.trust'], ['workflow.trust', 'fix']]) {
       expect(() => parseCliArgs(argv), argv.join(' ')).toThrow(/không hỗ trợ/);
     }
     const p = fixture();

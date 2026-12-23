@@ -45,6 +45,7 @@ import { previewPorts } from './preview.ts';
 import { gitMemoryTree } from './memory-tree.ts';
 import { projectWorkflowSource } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
+import { registerWorkflowTrustHandlers, workflowFilesPort } from './workflow-trust.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
 /** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
@@ -122,6 +123,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       ...(onError ? { onInvalid: (file: string, reason: string) => onError(new Error(`engine-host: workflow ${file} bị bỏ qua: ${reason}`)) } : {}),
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
+  // Tin cậy workflow của project theo nội dung (F12 R2d, T-05-11): cần git; vắng → `unsupported`.
+  const workflowTrust: HandlerRegistrar[] = git ? [(r) => registerWorkflowTrustHandlers(r, { git, onError })] : [];
   // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
@@ -134,7 +137,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, agents, diag,
-    tree, catalog, registerReviewHandlers,
+    tree, catalog, ...workflowTrust, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report`
     // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
     registerApprovalViewHandlers,
@@ -266,7 +269,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome }) : undefined;
     const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
-    const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
+    const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflowFilesPort({ git, db, onError }), repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;

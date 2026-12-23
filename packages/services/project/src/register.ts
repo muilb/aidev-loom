@@ -86,6 +86,7 @@ export async function registerProject(
     currentTeamGuards: [],
     trustedTeamGuards: [],
     teamUnreadable: null,
+    trustedWorkflowFiles: [],
     removedAt: null,
     fetchFailedAt,
     configHealth: null,

@@ -1,4 +1,5 @@
-// Đọc nguyên byte các file dưới vài đường dẫn ở một commit (plugin snapshot, F06 R2b, T-06-26): hai lệnh git cho mọi số file.
+// Đọc nguyên byte các file dưới vài đường dẫn ở một commit (plugin snapshot, F06 R2b, T-06-26; `prompt_file` của project, F12
+// R2d, T-05-11): hai lệnh git cho mọi số file.
 // Chỉ đọc object: không đọc working tree, không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
 import { createHash } from 'node:crypto';
 import { WorkspaceError, assertFullSha, type GitClient } from './git.ts';
@@ -28,7 +29,7 @@ export type TreeFiles =
   | { files: TreeFile[]; skipped: TreeSkipped[] }
   | { tooLarge: { files: number; bytes: number } };
 
-const ENTRY = /^(\d{6}) (blob|commit) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/;
+const ENTRY = /^(\d{6}) (blob|commit|tree) ([0-9a-f]+) +(-|BAD|\d+)\t([\s\S]+)$/;
 const failed = (message: string) => new WorkspaceError('git_failed', message);
 
 /** Oid của mục `path` (thư mục, file, symlink…) ở commit `sha`; không có → null. Không đọc được commit → ném, không coi là không có. */
@@ -57,6 +58,17 @@ function splitBatch(out: Buffer, oids: readonly string[]): Uint8Array[] {
   });
 }
 
+/** Byte của các blob theo thứ tự; `bytes` = tổng cỡ đã biết từ tree. */
+async function readBlobs(git: GitClient, root: string, oids: readonly string[], bytes: number): Promise<Uint8Array[]> {
+  if (oids.length === 0) return [];
+  // Mỗi blob kèm một dòng đầu (oid, loại, độ dài) và một `\n`.
+  const batch = await git.run(root, ['cat-file', '--batch'], {
+    stdin: oids.map((oid) => `${oid}\n`).join(''), stdoutEncoding: 'latin1', maxOutputBytes: bytes + oids.length * 100,
+  });
+  if (batch.truncated) throw failed('git cat-file: output bị cắt');
+  return splitBatch(Buffer.from(batch.stdout, 'latin1'), oids);
+}
+
 /** File thường (kể cả có quyền chạy) dưới `paths` ở commit `sha`; đường dẫn không có thì bỏ qua. */
 export async function readTreeFiles(git: GitClient, root: string, sha: string, paths: readonly string[], limits: TreeLimits): Promise<TreeFiles> {
   assertFullSha(sha);
@@ -68,7 +80,7 @@ export async function readTreeFiles(git: GitClient, root: string, sha: string, p
   for (const line of list.stdout.split('\0')) {
     if (line === '') continue;
     const m = ENTRY.exec(line);
-    if (!m) throw failed(`git ls-tree: dòng lạ ${line.slice(0, 100)}`);
+    if (!m || m[4] === 'BAD') throw failed(`git ls-tree: dòng lạ ${line.slice(0, 100)}`);
     const [, mode = '', type, oid = '', size, path = ''] = m;
     if (type === 'commit') skipped.push({ path, kind: 'submodule' });
     else if (!mode.startsWith('100')) skipped.push({ path, kind: 'symlink' });
@@ -80,12 +92,37 @@ export async function readTreeFiles(git: GitClient, root: string, sha: string, p
     }
   }
   if (blobs.length > limits.maxFiles || !(bytes <= limits.maxBytes)) return { tooLarge: { files: blobs.length, bytes } };
-  if (blobs.length === 0) return { files: [], skipped };
-  // Mỗi blob kèm một dòng đầu (oid, loại, độ dài) và một `\n`.
-  const batch = await git.run(root, ['cat-file', '--batch'], {
-    stdin: blobs.map((b) => `${b.oid}\n`).join(''), stdoutEncoding: 'latin1', maxOutputBytes: bytes + blobs.length * 100,
-  });
-  if (batch.truncated) throw failed('git cat-file: output bị cắt');
-  const data = splitBatch(Buffer.from(batch.stdout, 'latin1'), blobs.map((b) => b.oid));
+  const data = await readBlobs(git, root, blobs.map((b) => b.oid), bytes);
   return { files: blobs.map((b, i) => ({ path: b.path, data: data[i] as Uint8Array })), skipped };
+}
+
+/** Một đường dẫn ở commit. `data` null = file lớn hơn `maxBytes`, không đọc. `missing_blob`: có trong tree mà không có object. */
+export type PathRead = { bytes: number; data: Uint8Array | null } | { problem: 'missing' | 'not_regular_file' | 'missing_blob' };
+
+/**
+ * Đọc từng đường dẫn của `paths` (từ gốc repo, dấu `/`, khớp nguyên văn) ở commit `sha`; mỗi đường dẫn có đúng một kết quả.
+ * Thư mục, symlink, submodule → `not_regular_file`; symlink không được theo, kể cả khi là thư mục ở giữa đường dẫn (`missing`).
+ */
+export async function readPathsAt(git: GitClient, root: string, sha: string, paths: readonly string[], maxBytes: number): Promise<Map<string, PathRead>> {
+  assertFullSha(sha);
+  const out = new Map<string, PathRead>(paths.map((p) => [p, { problem: 'missing' }]));
+  if (out.size === 0) return out;
+  const list = await git.run(root, ['ls-tree', '-l', '-z', '--full-tree', sha, '--', ...out.keys()]);
+  if (list.truncated) throw failed('git ls-tree: danh sách file quá dài');
+  const blobs: { path: string; oid: string; bytes: number }[] = [];
+  for (const line of list.stdout.split('\0')) {
+    if (line === '') continue;
+    const m = ENTRY.exec(line);
+    if (!m) throw failed(`git ls-tree: dòng lạ ${line.slice(0, 100)}`);
+    const [, mode = '', type, oid = '', size, path = ''] = m;
+    if (!out.has(path)) continue;
+    const bytes = Number(size);
+    if (type !== 'blob' || !mode.startsWith('100')) out.set(path, { problem: 'not_regular_file' });
+    else if (Number.isNaN(bytes)) out.set(path, { problem: 'missing_blob' });
+    else if (bytes > maxBytes) out.set(path, { bytes, data: null });
+    else blobs.push({ path, oid, bytes });
+  }
+  const data = await readBlobs(git, root, blobs.map((b) => b.oid), blobs.reduce((n, b) => n + b.bytes, 0));
+  blobs.forEach((b, i) => out.set(b.path, { bytes: b.bytes, data: data[i] as Uint8Array }));
+  return out;
 }

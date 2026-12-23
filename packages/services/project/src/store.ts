@@ -2,7 +2,7 @@
 // danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand } from '@aidev/contracts';
+import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
 import type { GitIdentity } from './repo-port.ts';
 import { parseProjectSettings } from './settings.ts';
@@ -32,6 +32,8 @@ export interface ProjectMeta {
   trustedTeamGuards: string[];
   /** Lần đọc gần nhất không đọc được bản nhóm (INV-21): coi như chưa tin cậy tới khi đọc lại được. */
   teamUnreadable: TeamUnreadable | null;
+  /** Tập file workflow đã tin cậy (F12 R2d, `workflow-trust.ts`), mới nhất ở cuối; riêng với `trustedCommandsHash`. */
+  trustedWorkflowFiles: WorkflowTrustFile[];
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
   /** Lần fetch base lỗi gần nhất, xoá khi fetch lại được (F10 R1c): khác null → badge "base có thể cũ" (R22). */
@@ -52,7 +54,7 @@ export interface ProjectRow {
 
 const EMPTY_META: ProjectMeta = {
   remote: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, removedAt: null, fetchFailedAt: null, configHealth: null,
+  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, fetchFailedAt: null, configHealth: null,
   settings: DEFAULT_PROJECT_SETTINGS,
 };
 
@@ -71,7 +73,9 @@ function parseMeta(json: string | null): ProjectMeta {
   // `settings` đọc từng khoá theo schema (bản ghi Phase 1 chưa có → mặc định).
   // Bản ghi trước T-12-44 chưa có `fetchedBase`: đã fetch được thì là base đang lưu (khi đó chưa đổi base được).
   const fetchedBase = v.fetchedBase !== undefined ? v.fetchedBase : v.lastFetchAt ? (v.baseBranch ?? null) : null;
-  return { ...EMPTY_META, ...v, fetchedBase, settings: parseProjectSettings(v.settings) };
+  const files: unknown = v.trustedWorkflowFiles;
+  const trustedWorkflowFiles = (Array.isArray(files) ? files : []).filter((f): f is WorkflowTrustFile => typeof f === 'object' && f !== null);
+  return { ...EMPTY_META, ...v, fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
 }
 
 const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });

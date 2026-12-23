@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createGitClient, pathOidAt, readTreeFiles, type TreeFiles } from '../src/index.ts';
+import { createGitClient, pathOidAt, readPathsAt, readTreeFiles, type TreeFiles } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const LIMITS = { maxFiles: 100, maxBytes: 1024 * 1024 };
@@ -92,5 +92,35 @@ describe('adapters/git — readTreeFiles (T-06-26, F06 R2b)', () => {
       },
     });
     await expect(readTreeFiles(lossy, repo, sha, DIRS, LIMITS)).rejects.toMatchObject({ reason: 'git_failed' });
+  }, 60_000);
+});
+
+describe('adapters/git — readPathsAt (T-05-11, F12 R2d)', () => {
+  it('đọc đúng byte từng đường dẫn ở commit chỉ định, khớp nguyên văn; mỗi đường dẫn có một kết quả; không đọc working tree', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const sha = await initRepo(git, repo, { 'w/a.md': 'ă', 'w/b.md': '', 'w/lon.md': 'xxxx', 'w/n\ufffd.md': 'n' });
+    write(repo, { 'w/a.md': 'đã sửa', 'w/moi.md': 'mới' });
+    const got = await readPathsAt(git, repo, sha, ['w/a.md', 'w/b.md', 'w/lon.md', 'w/moi.md', 'w/*.md', 'w/[ab].md', 'W/a.md', 'w/a.md/x'], 3);
+    expect([...got].map(([p, r]) => [p, 'problem' in r ? r.problem : r.data && Buffer.from(r.data).toString('utf8'), 'bytes' in r && r.bytes])).toEqual([
+      ['w/a.md', 'ă', 2], ['w/b.md', '', 0], ['w/lon.md', null, 4], ['w/moi.md', 'missing', false], ['w/*.md', 'missing', false], ['w/[ab].md', 'missing', false],
+      ['W/a.md', 'missing', false], ['w/a.md/x', 'missing', false],
+    ]);
+    expect((await readPathsAt(git, repo, sha, [], 3)).size).toBe(0);
+    // Tên có nửa cặp surrogate thành U+FFFD khi gửi cho git: không lấy file có đúng tên U+FFFD đó.
+    expect([...(await readPathsAt(git, repo, sha, ['w/n\ud800.md'], 3))]).toEqual([['w/n\ud800.md', { problem: 'missing' }]]);
+    await expect(readPathsAt(git, repo, 'HEAD', ['w/a.md'], 3)).rejects.toMatchObject({ code: 'workspace_error' });
+  }, 60_000);
+
+  it('thư mục, symlink, submodule → not_regular_file; thư mục giữa đường là symlink → missing; object mất → missing_blob', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const base = await initRepo(git, repo, { 'w/p/a.md': 'a', 'w/x.sh': 'x' });
+    const link = raw(repo, ['hash-object', '-w', '--stdin'], 'p');
+    for (const entry of [`120000,${link},w/link`, `160000,${base},w/sub`, `100755,${raw(repo, ['rev-parse', 'HEAD:w/x.sh'])},w/x.sh`]) raw(repo, ['update-index', '--add', '--cacheinfo', entry]);
+    raw(repo, ['update-index', '--add', '--info-only', '--cacheinfo', `100644,${'1'.repeat(40)},w/mat.md`]);
+    const sha = raw(repo, ['commit-tree', raw(repo, ['write-tree', '--missing-ok']), '-m', 'x', '-p', base]);
+    const got = await readPathsAt(git, repo, sha, ['w/p', 'w/link', 'w/link/a.md', 'w/sub', 'w/x.sh', 'w/mat.md'], 10);
+    expect([...got.values()].map((r) => ('problem' in r ? r.problem : r.bytes))).toEqual(['not_regular_file', 'not_regular_file', 'missing', 'not_regular_file', 1, 'missing_blob']);
   }, 60_000);
 });
