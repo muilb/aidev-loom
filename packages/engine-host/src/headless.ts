@@ -60,7 +60,7 @@ export interface Headless {
 export async function startHeadless(opts: HeadlessOptions): Promise<Headless> {
   const onError = opts.onError ?? (() => {});
   const keyring = headlessKeyring(opts.aidevHome, opts.env);
-  const providers = opts.engine?.providers ?? (await createProviders({ e2e: opts.e2e ?? false, resourcesPath: '', isPackaged: false }));
+  const providers = opts.engine?.providers ?? (await createProviders({ e2e: opts.e2e ?? false, resourcesPath: '', isPackaged: false, aidevHome: opts.aidevHome }));
   const git = opts.engine?.git !== undefined ? opts.engine.git : defaultEngineGit(opts.aidevHome, onError);
   const engine = startEngine({ ...opts.engine, providers, git, aidevHome: opts.aidevHome, keyring, onError });
   const transport = stdioTransport(opts.input, opts.output, onError);
