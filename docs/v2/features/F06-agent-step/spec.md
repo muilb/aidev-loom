@@ -1,5 +1,5 @@
 # F06 — Step `agent`, provider Claude và Codex
-Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
+Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
 > Spike S1, S2, S4, S9 đã xong: option SDK ở R2, R8, R12–R17 theo ADR-001, ADR-002, ADR-004, ADR-009 (đã chấp nhận). Nâng SDK phải chạy lại test contract và ghi lại fixture.
 
 ## 1. Mục tiêu
@@ -57,7 +57,7 @@ with:
     - mỗi thay đổi ghi vào manifest của snapshot (file, dòng, loại) và hiện cảnh báo lúc validate workflow; Xem trước (F02 R7) nhận lưu ý `plugin_files_sanitized {files, total}` (tối đa 20 file, `total` là số thật; 02 §3.8).
 
     File không phải `.md` (script đi kèm skill) chép nguyên; chúng chỉ chạy được qua Bash/PowerShell, tức đi qua hook.
-  - Prompt bắt đầu bằng `/<lệnh>`: lệnh phải có trong snapshot (kiểm lúc validate, không có → `validation_failed`); engine viết lại thành `/<plugin>:<lệnh>`; transcript ghi cả hai dạng.
+  - Prompt bắt đầu bằng `/<lệnh>`: lệnh phải có trong snapshot (kiểm lúc validate, không có → `validation_failed`); engine viết lại thành `/<plugin>:<lệnh>`; transcript ghi cả hai dạng. Xét chữ gốc của `prompt` hay `prompt_file`, trước khi thay template. Với workflow của project, file lệnh đó phải được tin cậy đúng nội dung (INV-21, F12 R2d).
   - Plugin/skill ở tầng managed của máy vẫn được SDK nạp (do IT quản, chấp nhận); danh sách lấy từ message `init` được ghi vào transcript. `skills: off` thì không có tool `Skill` nên không skill nào chạy được. Codex tự nạp `AGENTS.md` và `.agents/skills` của worktree, engine không kiểm soát (ghi rõ ở Settings › Agent).
 - R3. Env của process agent: allowlist (02 §5). Không có `GH_TOKEN`, `OPENAI_API_KEY`… dù có trong env của app.
 - R4. Usage theo quy tắc 02 §5 (ADR-009):

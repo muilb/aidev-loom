@@ -149,7 +149,7 @@ nằm trong lõi, số dòng tính ở plan F08 (T-08-08).
 
 ## 11. Đề xuất: `session.create` chạy workflow của project
 
-Trạng thái: **Owner đồng ý hướng làm và cả 8 điểm ở §11.8** (2026-12-22). Task: T-05-09 đến T-05-13. Chỉ là thiết kế, chưa có code. Dòng code
+Trạng thái: **Owner đồng ý hướng làm và cả 8 điểm ở §11.8** (2026-12-22; mục 8 đổi 2026-12-23, §11.9). Task: T-05-09 đến T-05-14. Chỉ là thiết kế, chưa có code. Dòng code
 dẫn theo nhánh T-05-02 (PR #457, `f873432`); đường dẫn bỏ tiền tố `packages/`. Chỗ ghi *(suy luận)* là chưa chạy thử.
 
 **Vì sao.** 02 §3.9 cho workflow project che built-in cùng `id`, đọc ở commit base của session. T-05-02 mới làm phần xem.
@@ -272,7 +272,7 @@ hiện nội dung và không theo dõi thay đổi.
 - **S1. Tin cậy theo nội dung.** Session dùng workflow `source: project` chỉ tạo được khi workflow đó và **mọi
   `prompt_file` nó dùng** khớp nội dung dev đã tin cậy trên máy này. Áp cho cả project `untrusted`, base khác, base local,
   fork. Lệch, thiếu, không đọc được → `trust_required`, không tạo gì. Mã nội dung: `hash` của workflow đã parse (có sẵn ở
-  danh mục), SHA-256 của từng prompt.
+  danh mục), SHA-256 của từng prompt. File lệnh của repo mà prompt gọi trực tiếp cũng vậy (Owner chốt 2026-12-23, §11.9).
 - **S2. Tập riêng, cộng dồn.** Lưu cặp (file, mã nội dung) trong `projects.settings_json`, giữ tối đa 500 mục mới nhất,
   không gộp vào `commandsHash`. Bản cũ đã tin cậy vẫn dùng lại được. Lý do: sửa một workflow không khoá mọi session của
   project như `needs_retrust`; và bản ở branch khác tin cậy được mà không làm bản ở base mặc định thành "đã đổi". Nay
@@ -294,8 +294,9 @@ hiện nội dung và không theo dõi thay đổi.
 bản nới hơn ở base local. Đề xuất giữ vậy: cổng của nhóm là policy, CI và branch protection (02 §3.9). `restrict.*`,
 policy, guard vẫn áp hợp với bản nhóm.
 
-**Giới hạn còn lại.** `.claude/` và CLAUDE.md mà workflow bật (`skills`, `project_instructions`) đã được làm sạch
-(ADR-004) nhưng không nằm trong tập tin cậy. Dev có thể bấm tin cậy mà không đọc (rủi ro đã ghi ở 01 §6.3).
+**Giới hạn còn lại.** Skill và CLAUDE.md mà workflow bật (`skills`, `project_instructions`) đã được làm sạch (ADR-004) nhưng
+không nằm trong tập tin cậy; file lệnh thì có (§11.9), nhưng thứ mà file lệnh nhắc tới thì không. Dev có thể bấm tin cậy mà
+không đọc (rủi ro đã ghi ở 01 §6.3).
 
 **Nếu bật cờ mà chưa làm S1–S6:**
 
@@ -351,6 +352,7 @@ AC đề xuất cho F05. Thêm vào spec ở T-05-09 (Phase 2, §11.8 mục 1):
 
 1. T-05-10 làm ngay được sau T-05-02: có ích cho cả built-in, không chờ phần tin cậy.
 2. T-05-09 song song với T-05-10 (câu chữ spec, contracts chờ Owner duyệt ở PR đó). Rồi T-05-11, T-05-12 (cờ vẫn tắt). T-05-13 bật cờ, **sau cùng**.
+3. T-05-14 (file lệnh, §11.9) sau T-05-12 và trước T-05-13. Contracts và spec của nó vào `main` trước, code vào nhánh sóng.
 
 Test chính: lõi với port giả (tra lại khi base đổi, không tra lại khi trùng, fork, `workspace: none` không fetch);
 engine-host với git thật và remote bare (đồng đội đẩy bản mới giữa xem trước và tạo; base local; repo không remote; prompt
@@ -367,4 +369,58 @@ là symlink, quá lớn, thiếu); thử bỏ từng điều kiện S1–S6 đ�
 5. PR không có bước duyệt: **chỉ lưu ý**, không chặn. Chặn thì phải đổi quy tắc 6 cho mọi nguồn.
 6. **Đổi chữ tạm** ở màn Workflows (11.5).
 7. **CLI** không chạy workflow project chưa tin cậy và không thêm lệnh tin cậy (giữ Q5-F06-5).
-8. **Chưa** đưa `.claude/` và CLAUDE.md mà workflow bật vào tập tin cậy; ghi là giới hạn, xem lại khi có người dùng thật.
+8. File lệnh trong `.claude/commands` mà prompt của một bước gọi trực tiếp **phải nằm trong tập tin cậy**, theo nội dung như
+   `prompt_file` (Owner chốt 2026-12-23, thay một phần quyết định 2026-12-22; cách làm ở §11.9). Phần còn lại của `.claude/` và
+   CLAUDE.md giữ quyết định 2026-12-22: **chưa** đưa vào, ghi là giới hạn, xem lại khi có người dùng thật.
+
+### 11.9 File lệnh của repo mà prompt gọi (T-05-14)
+
+Trạng thái: **Owner chốt 2026-12-23** nguyên tắc (§11.8 mục 8) và ba điểm ở cuối mục. Dẫn code theo nhánh
+sóng `int/p2-2a` (`a077782`). "Đo" = chạy Claude Code 2.1.337 (bản ghim) với model giả trên máy, xem nội dung thật sự gửi đi.
+
+**Đường đi hiện tại.** Bước `agent` nhận lệnh ở đầu prompt rồi viết lại `/<lệnh>` thành `/repo:<lệnh>` (`steps/src/agent/plugin.ts`).
+Lúc tạo session, `assertWorkflowCommands` (`workflow-catalog/src/agent-step.ts`) kiểm lệnh có trong plugin snapshot, chỉ với `prompt`
+viết thẳng. `pluginEntries` (`engine-host/src/plugin-snapshot.ts`) đặt tên lệnh theo đường dẫn. Hai chỗ nhận lệnh dùng hai biểu thức
+giống nhau nhưng viết riêng, và không chỗ nào biết nội dung lệnh đã được tin cậy chưa.
+
+| Điểm | Chọn | Lý do |
+|---|---|---|
+| Khi nào là gọi trực tiếp | Chữ **gốc** của `prompt`, hoặc nội dung `prompt_file`, bắt đầu bằng `/tên` (bỏ khoảng trắng đầu). `/a/b` là đường dẫn, không phải lệnh. Một hàm `slashCommandOf` ở `contracts`, dùng lúc tin cậy, tạo session, Xem trước và chạy | Xét trước khi thay template thì giá trị lúc chạy không đổi được lệnh đã xét |
+| Tên có template (`/{{params.x}}`, `/a-{{…}}`) | Workflow project: không tin cậy được (`dynamic_name`), màn tin cậy nói rõ phải viết sẵn tên. Tham số sau tên lệnh vẫn dùng template được | Không biết trước file nào sẽ chạy. Đã xét và bỏ: tin cậy mọi lệnh của repo (dev phải đọc thứ không dùng), hỏi lại lúc chạy (dừng giữa chừng) |
+| Template sinh ra `/` ở đầu | Không phải gọi lệnh. Lúc chạy, message của bước không gọi lệnh mà bắt đầu bằng `/` thì thêm một dòng trống ở đầu | Đo: có ký tự xuống dòng phía trước thì chữ được gửi nguyên văn, không thành lệnh |
+| Tên ra file nào | `pluginEntries` trả thêm file của từng tên: `a:b` → `.claude/commands/a/b.md`, hoặc `a/b/SKILL.md`. Bỏ tiền tố `repo:` nếu có. So đúng hoa thường | Đo: Claude Code cũng theo đường dẫn; `name` trong frontmatter chỉ thêm tên gọi khác, không giành được tên đầy đủ `/repo:<đường dẫn>` |
+| Một tên ra nhiều file, hoặc trùng tên một skill | Không tin cậy được (`ambiguous`) | Đo: bản ghim chọn file lệnh, nhưng thứ tự này không được cam kết khi nâng SDK |
+| Băm bản nào | Bản **đã làm sạch** (F06 R2b), tức đúng byte ghi vào plugin snapshot. Màn tin cậy hiện bản đó, kèm dấu `sanitized` khi khác file ở commit | Dev thấy đúng chữ sẽ chạy. Nếu băm byte gốc: dev thấy cả phần không chạy, và nâng app đổi cách làm sạch thì nội dung chạy đổi mà mã không đổi |
+| Bản đã kiểm = bản chạy | Khe `plugin` nhận mã của các lệnh cổng đã kiểm, so với file sắp ghi; khác thì không tạo session. Lúc chạy thư mục được băm lại như nay | Cùng cách với prompt ở T-05-12 |
+| Không có trong repo, kể cả lệnh sẵn có của Claude (`/compact`, `/init`…) | `missing`: không tin cậy được. Built-in giữ lỗi `workflow_invalid` như nay | F06 R2b chỉ cho lệnh có trong snapshot |
+| Symlink, tên không an toàn, trùng khi không phân biệt hoa thường, frontmatter hỏng, không phải UTF-8 | `dropped`: file đã bị bỏ khỏi snapshot nên không chạy được | Theo bộ lọc đang có |
+| Cỡ | Mỗi file lệnh ≤ 64 KB; prompt và file lệnh cộng lại ≤ 256 KB một workflow | Một trần cho phần dev phải đọc |
+| Codex, provider không có slash command | Vẫn phải tin cậy. Lúc chạy vẫn từ chối như nay | Provider của bước còn đổi được (chuỗi dự phòng, cài đặt), tin cậy không nên phụ thuộc nó |
+| Nguồn áp dụng | `source: project` | Built-in không gọi lệnh của repo; khi có nguồn `user` thì áp như project |
+
+**Contracts.** Chỉ thêm, không đổi nghĩa trường cũ:
+
+- `slashCommandOf`, `workflowSlashCalls`; `CommandTrustPathSchema` (chỉ `.md` dưới `.claude/commands/`), luật đường dẫn của workflow và
+  prompt giữ nguyên.
+- `WorkflowTrustFile.kind` thêm `command`. Tập đã lưu không phải chuyển đổi: mục cũ vẫn khớp; workflow có gọi lệnh thì phải tin cậy
+  thêm file lệnh.
+- `workflow.trustInfo` thêm `commands?`, vắng = không gọi lệnh nào (kết quả y như cũ). Schema tự đối chiếu với prompt đã hiện: thiếu
+  hay thừa lệnh thì từ chối. Nên trước T-05-14, `trustInfo` của workflow có gọi lệnh sẽ lỗi, không báo nhầm là đủ.
+- `trust_required` nhận `kind: command`; `trust_granted` thêm `commands?` (số file), `filesHash` tính như cũ.
+
+Cách không đổi contracts, đã xét và không chọn: gộp nội dung lệnh vào mã của file workflow (dev không thấy nội dung lệnh, không biết
+file nào đổi), hoặc báo file lệnh như một `prompt_file` (đường dẫn không qua schema, và `promptFile` không phải chữ trong workflow).
+
+**Giới hạn.** Thứ mà file lệnh nhắc tới (`@file`, lệnh hay skill khác) không nằm trong tập tin cậy.
+
+**Code (T-05-14), ước lượng.** `service-workflow-catalog` khoảng +45 dòng, `engine-host` khoảng +60, `steps` không đổi đáng kể, lõi vài
+dòng (đưa chữ gốc của `prompt_file` cho bước), `service-project` gần như không đổi, `service-config` không thêm dòng nào. Test chính:
+tên có template, tên trùng, lệnh trong `prompt_file`, đồng đội đổi file lệnh, bản đã làm sạch khác bản gốc, message không gọi lệnh mà
+bắt đầu bằng `/`; một test chạy Claude Code thật khoá các kết quả "Đo" ở trên để nâng SDK thì biết.
+
+**Owner chốt 2026-12-23**, cả ba theo đề xuất:
+
+1. **Skill gọi bằng `/tên`** (`.claude/skills/<tên>/SKILL.md`): giữ như nay, không cho gọi; aidev chỉ nhận lệnh trong
+   `.claude/commands`. Sau này muốn cho gọi thì skill đó phải tin cậy như file lệnh.
+2. **Màn tin cậy hiện và băm bản đã làm sạch**, đúng bản sẽ chạy, kèm dấu khi khác file trong repo.
+3. **Tên lệnh có template** thì từ chối, yêu cầu viết sẵn tên; không tin cậy thay mọi lệnh của repo.
