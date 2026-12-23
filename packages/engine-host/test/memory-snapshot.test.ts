@@ -8,7 +8,9 @@ import type { AuditKeyring } from '@aidev/contracts';
 import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
+import { memorySnapshotSlots } from '@aidev/service-memory';
 import { defaultEngineGit, echoScript, type Engine, startEngine } from '../src/index.ts';
+import { memorySnapshotDeps } from '../src/memory-tree.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -53,7 +55,7 @@ async function setup(files: Record<string, string>) {
     const { session } = (await call('command', 'session.create', { workflowId: 'chat', projectId: project.id, request: 'xin chào' })) as { session: { workflow: { hash: string } } };
     return readSnapshot(engine.services.db, session.workflow.hash).slots;
   };
-  return { repo, errors, create };
+  return { repo, errors, create, engine, git: g, projectId: project.id };
 }
 
 describe('engine-host — memory trong snapshot session (T-15-09, F15 R54)', () => {
@@ -88,5 +90,25 @@ describe('engine-host — memory trong snapshot session (T-15-09, F15 R54)', () 
     const bad = await setup({ '.aidev/memory.yaml': 'schema: aidev/memory@1\nlevel: rat-sau\n' });
     expect((await bad.create()).memoryConfig).toMatchObject({ level: 'standard', fileIssue: 'invalid: level' });
     expect(bad.errors.map(String)).toEqual([expect.stringContaining('.aidev/memory.yaml')]);
+  }, 60_000);
+
+  it('đọc ở commit đã chốt của session (`configAt`: chọn base hay fork), không phải commit cấu hình mặc định của project', async () => {
+    const s = await setup({ '.aidev/memory/a-mot.md': entry('a-mot'), '.aidev/memory.yaml': 'schema: aidev/memory@1\nlevel: deep\n' });
+    const old = git(s.repo, ['rev-parse', 'HEAD']);
+    const oldTree = git(s.repo, ['rev-parse', 'HEAD:.aidev/memory']);
+    commit(s.repo, { '.aidev/memory/b-hai.md': entry('b-hai'), '.aidev/memory.yaml': 'schema: aidev/memory@1\nlevel: lean\n' });
+    const head = git(s.repo, ['rev-parse', 'HEAD']);
+    const [versions, config] = memorySnapshotSlots(memorySnapshotDeps({ git: s.git.git, db: s.engine.services.db, onError: (e) => s.errors.push(e) }));
+    const build = async (configAt?: string) => {
+      const scope = { projectId: s.projectId, entry: { workflow: {} as never, source: 'built-in' as const, hash: '' }, ...(configAt === undefined ? {} : { configAt }) };
+      return { versions: await versions?.build(scope), config: await config?.build(scope) };
+    };
+    const pinned = await build(old);
+    expect(pinned.versions).toMatchObject({ team: oldTree });
+    expect(pinned.config).toMatchObject({ level: 'deep', configSha: old });
+    const latest = await build();
+    expect(latest.versions).toMatchObject({ team: git(s.repo, ['rev-parse', 'HEAD:.aidev/memory']) });
+    expect(latest.config).toMatchObject({ level: 'lean', configSha: head });
+    expect(s.errors).toEqual([]);
   }, 60_000);
 });
