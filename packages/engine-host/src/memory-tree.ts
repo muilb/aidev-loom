@@ -96,7 +96,7 @@ export function fileBlockStore(aidevHome: string, onError?: (err: unknown) => vo
       }
       try {
         const b = JSON.parse(text) as StoredBlock;
-        return typeof b.unitsHash === 'string' && (b.text === null || typeof b.text === 'string') ? b : null;
+        return typeof b.unitsHash === 'string' && (b.text === null || typeof b.text === 'string') && Array.isArray(b.placed) && Array.isArray(b.cut) ? b : null;
       } catch (err) {
         onError?.(err);
         return null;

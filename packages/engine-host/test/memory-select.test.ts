@@ -35,19 +35,26 @@ function source(id: string, version: string, units: MemoryUnit[] = []): MemorySo
 const MODEL: ModelInfo = { id: 'fake-large', family: 'fake', capabilities: { structuredOutput: true, effort: [], contextTokens: 200_000 }, costTier: 'mid' };
 const req = (o: Partial<MemorySelectRequest> = {}): MemorySelectRequest => ({ stepRunId: 'x', stepId: 'code', role: 'implementer', profile: 'workspace-write' as MemorySelectRequest['profile'], model: MODEL, config: undefined, ...o });
 
-interface SessionSeed { config?: unknown; versions?: unknown; project?: string | null; title?: string; request?: string; files?: string[] }
+interface SessionSeed { config?: unknown; versions?: unknown; project?: string | null; title?: string; request?: string; files?: string[]; findings?: { message: string; state: string }[] }
 
-function setup(team: MemoryUnit[] = TEAM, o: { shadowClock?: () => number } = {}) {
+function setup(team: MemoryUnit[] = TEAM, o: { shadowClock?: () => number; failWrite?: boolean } = {}) {
   const db: Db = openStore(':memory:');
   closers.push(() => db.close());
   db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run('p1', 'p1', '/p1');
   const sources = { team: source('team', 't1', team), episodes: source('episodes', 'e1'), personal: source('personal', 'pe1') };
   const store = new Map<string, StoredBlock>();
-  const blocks: MemoryBlockStore = { read: (s, r) => store.get(`${s}/${r}`) ?? null, write: (s, r, b) => void store.set(`${s}/${r}`, b) };
+  const blocks: MemoryBlockStore = {
+    read: (s, r) => store.get(`${s}/${r}`) ?? null,
+    write: (s, r, b) => {
+      if (o.failWrite) throw new Error('đĩa đầy');
+      store.set(`${s}/${r}`, b);
+    },
+  };
   let n = 0;
   const errors: string[] = [];
   const gateway = createMemoryGateway({
-    db, indexes: createMemoryIndexes({ db }), sources, blocks, now: () => 1, newId: () => `u${String(++n).padStart(5, '0')}`, onError: (e) => void errors.push(String(e)), ...o,
+    db, indexes: createMemoryIndexes({ db }), sources, blocks, now: () => 1, newId: () => `u${String(++n).padStart(5, '0')}`, onError: (e) => void errors.push(String(e)),
+    ...(o.shadowClock ? { shadowClock: o.shadowClock } : {}),
   });
   let seq = 0;
   const session = (id: string, s: SessionSeed = {}) => {
@@ -61,6 +68,10 @@ function setup(team: MemoryUnit[] = TEAM, o: { shadowClock?: () => number } = {}
     const run = (runId: string, output: unknown = null) =>
       db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, 'code', 1, 1, 'passed', ?)").run(runId, id, output === null ? null : JSON.stringify(output));
     run(`${id}-r0`, { filesChanged: s.files ?? ['src/auth/token.ts'] });
+    for (const [i, f] of (s.findings ?? []).entries()) {
+      db.prepare(`INSERT INTO findings (id, session_id, fingerprint, file, line, severity, message, source, state, first_seen_run, last_seen_run, created_at, updated_at)
+        VALUES (?, ?, ?, NULL, NULL, 'major', ?, 'review', ?, ?, ?, 0, 0)`).run(`${id}-f${i}`, id, `${id}-f${i}`, f.message, f.state, `${id}-r0`, `${id}-r0`);
+    }
     return {
       select: async (runId: string, r: Partial<MemorySelectRequest> = {}) => {
         if (!db.prepare('SELECT 1 FROM step_runs WHERE id = ?').get(runId)) run(runId);
@@ -123,6 +134,9 @@ describe('MemoryService.select (F15 R22, T-15-10)', () => {
     const rows = s.usage('s1-r1').filter((x) => x.mode === 'active');
     expect(rows.map((x) => x.unitId)).toEqual(['episode:e0', 'episode:e1', 'episode:e2']);
     expect(rows.every((x) => x.reason !== 'budget')).toBe(true);
+    // Vòng 2 dùng lại khối (R27): ghi đúng như khối, không thêm episode thứ 4.
+    await s.select('s1-r2');
+    expect(s.usage('s1-r2').filter((x) => x.mode === 'active').map((x) => [x.unitId, x.level, x.reason])).toEqual(rows.map((x) => [x.unitId, x.level, x.reason]));
   });
 
   it('AC-15-25: resume cùng step run → đúng khối đã lưu, không chọn lại, không ghi thêm memory_usage', async () => {
@@ -179,6 +193,38 @@ describe('MemoryService.select (F15 R22, T-15-10)', () => {
     const rows = s.usage('s2-r1').filter((x) => x.mode === 'active');
     expect(rows.some((x) => x.reason === 'budget' && x.tokensEst === 0)).toBe(true);
     expect(rows.some((x) => x.reason !== 'budget')).toBe(true);
+    // Vòng 2 dùng lại khối: mục bị cắt vẫn ghi `budget`, cấp và token như vòng 1; mức deep ghi cấp `full`.
+    await s.select('s2-r2', { model: { ...MODEL, capabilities: { ...MODEL.capabilities, contextTokens: 8_000 } } });
+    const brief = (r: typeof rows) => r.map((x) => [x.unitId, x.level, x.reason, x.tokensEst]);
+    expect(brief(s.usage('s2-r2').filter((x) => x.mode === 'active'))).toEqual(brief(rows));
+    const d = h.session('s3');
+    await d.select('s3-r1', { config: { level: 'deep' } });
+    await d.select('s3-r2', { config: { level: 'deep' } });
+    const full = (r: string) => d.usage(r).filter((x) => x.mode === 'active' && x.level === 'full').map((x) => x.unitId);
+    expect(full('s3-r1')).toContain('auth-token-refresh');
+    expect(full('s3-r2')).toEqual(full('s3-r1'));
+  });
+
+  it('ghi file khối lỗi → memory_usage lùi lại cùng (không có dòng mồ côi), lần gọi sau chọn lại từ đầu', async () => {
+    const h = setup(TEAM, { failWrite: true });
+    const s = h.session('s1');
+    await expect(s.select('s1-r1')).rejects.toThrow('đĩa đầy');
+    expect(s.usage('s1-r1')).toEqual([]);
+  });
+
+  it('finding đã đóng không vào ngữ cảnh; snapshot thiếu một nguồn (tạo trước khi bật nguồn đó) thì không mở nguồn đó', async () => {
+    const h = setup([unit({ id: 'race-note', summary: 'Race khi hai tab' })]);
+    const quiet = { title: 'x', request: 'y', files: ['README.md'] };
+    const closed = await h.session('c', { ...quiet, findings: [{ message: 'thiếu test race', state: 'resolved' }] }).select('c-r1');
+    expect(closed.block).toBeNull();
+    const open = await h.session('o', { ...quiet, findings: [{ message: 'thiếu test race', state: 'open' }] }).select('o-r1');
+    expect(open.block).toContain('race-note');
+    const noEp = h.session('n', { versions: { team: 't1', personal: 'pe1' } });
+    vi.mocked(h.sources.episodes.version).mockClear();
+    vi.mocked(h.sources.episodes.load).mockClear();
+    await noEp.select('n-r1');
+    expect(h.sources.episodes.version).not.toHaveBeenCalled();
+    expect(h.sources.episodes.load).not.toHaveBeenCalled();
   });
 
   it('file nhắc trong yêu cầu (R23): đường dẫn có `/` hoặc đuôi file; bỏ đường dẫn tuyệt đối, `..`, số phiên bản', () => {
@@ -189,7 +235,7 @@ describe('MemoryService.select (F15 R22, T-15-10)', () => {
     const home = tempHome();
     const errors: unknown[] = [];
     const store = fileBlockStore(home, (e) => errors.push(e));
-    const block: StoredBlock = { text: 'khối', hash: 'a'.repeat(64), stepId: 'code', unitsHash: 'b'.repeat(64), shadowSkipped: [] };
+    const block: StoredBlock = { text: 'khối', hash: 'a'.repeat(64), stepId: 'code', unitsHash: 'b'.repeat(64), placed: [{ unitId: 'x', level: 'summary' }], cut: [], shadowSkipped: [] };
     expect(store.read('s1', 'r1')).toBeNull();
     store.write('s1', 'r1', block);
     expect(store.read('s1', 'r1')).toEqual(block);

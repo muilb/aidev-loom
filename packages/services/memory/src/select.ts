@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   memoryCapTokens, type MemoryGateway, type MemoryLevel, type MemoryLoadRef, type MemorySelectRequest, type MemorySource, type MemoryStrategyId, type MemoryUnit,
-  type MemoryUsageRecord, type RetrievalContext, type RetrievalStrategy, type Selection, type StepGatewayAt,
+  type MemoryUsageRecord, type RetrievalContext, type RetrievalStrategy, type Selection, type SelectionLevel, type StepGatewayAt,
 } from '@aidev/contracts';
 import type { MemoryIndexDb } from './index-store.ts';
 import type { MemoryIndexes } from './indexes.ts';
@@ -24,6 +24,9 @@ export interface StoredBlock {
   stepId: string;
   /** SHA-256 của tập unit đã chọn (đã sắp xếp), khoá ghi nhớ R27. */
   unitsHash: string;
+  /** Cấp thực đã chèn của từng unit và unit bị cắt vì trần: vòng dùng lại khối ghi `memory_usage` đúng như khối (R27, R31). */
+  placed: { unitId: string; level: SelectionLevel }[];
+  cut: string[];
   shadowSkipped: ShadowSkip[];
 }
 
@@ -110,12 +113,14 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
   const siblings = deps.db.prepare(SIBLINGS_SQL);
   const insert = deps.db.prepare(USAGE_SQL);
 
-  const write = (stepRunId: string, rows: MemoryUsageRecord[]) => {
+  /** `memory_usage` và file khối cùng thành hay cùng hỏng: ghi file lỗi thì transaction lùi lại, lần gọi sau chọn lại từ đầu. */
+  const save = (at: StepGatewayAt, block: StoredBlock, rows: MemoryUsageRecord[]) => {
     const t = now();
     deps.db.tx(() => {
       for (const r of rows) {
-        insert.run(newId(), stepRunId, r.scope, r.tier, r.unitId, r.kind, r.strategy, r.mode, r.level, r.score, JSON.stringify(r.signals), r.reason, r.tokensEst, r.bytesRead, r.decisionId, t);
+        insert.run(newId(), at.stepRunId, r.scope, r.tier, r.unitId, r.kind, r.strategy, r.mode, r.level, r.score, JSON.stringify(r.signals), r.reason, r.tokensEst, r.bytesRead, r.decisionId, t);
       }
+      deps.blocks.write(at.sessionId, at.stepRunId, block);
     });
   };
 
@@ -154,7 +159,7 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
       let activeRows: MemoryUsageRecord[];
       if (again) {
         block = { ...again, shadowSkipped: shadow.skipped };
-        activeRows = usageRows(selection, config.retrieval.active, view.unit, null);
+        activeRows = usageRows(selection, config.retrieval.active, view.unit, { placed: again.placed, cut: new Set(again.cut) });
       } else {
         const bodies = level === 'deep' ? await bodiesOf(enabled, ref, selection) : new Map<string, string>();
         const lookup = (id: string) => {
@@ -162,11 +167,10 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
           return u && bodies.has(id) ? { ...u, body: bodies.get(id) } : u;
         };
         const packed = packMemory(selection, lookup, cap, level);
-        block = { text: packed.text, hash: packed.hash, stepId: req.stepId, unitsHash: key, shadowSkipped: shadow.skipped };
+        block = { text: packed.text, hash: packed.hash, stepId: req.stepId, unitsHash: key, placed: packed.placed, cut: packed.cut, shadowSkipped: shadow.skipped };
         activeRows = usageRows(selection, config.retrieval.active, view.unit, { placed: packed.placed, cut: new Set(packed.cut) });
       }
-      deps.blocks.write(at.sessionId, at.stepRunId, block);
-      write(at.stepRunId, [...activeRows, ...shadowRows]);
+      save(at, block, [...activeRows, ...shadowRows]);
       return { block: block.text, blockHash: block.hash };
     });
   }
@@ -189,18 +193,18 @@ async function bodiesOf(sources: readonly MemorySource[], ref: MemoryLoadRef, se
 }
 
 /**
- * Dòng `memory_usage` của chiến lược `active` (R31): unit đã chèn theo cấp thực của nó; unit bị cắt vì trần `reason: budget`.
- * `packed` null = khối dùng lại từ vòng trước: cùng tập unit, ghi theo `Selection`.
+ * Dòng `memory_usage` của chiến lược `active` (R31): unit đã chèn theo cấp thực của nó (khối mới, hay khối dùng lại của vòng
+ * trước); unit bị cắt vì trần `reason: budget`; unit không có dòng theo luật cấp (episode thứ 4) không ghi.
  */
-function usageRows(sel: Selection, id: MemoryStrategyId, units: (id: string) => MemoryUnit | undefined, packed: { placed: { unitId: string; level: string }[]; cut: Set<string> } | null): MemoryUsageRecord[] {
+function usageRows(sel: Selection, id: MemoryStrategyId, units: (id: string) => MemoryUnit | undefined, packed: { placed: readonly { unitId: string; level: string }[]; cut: Set<string> }): MemoryUsageRecord[] {
   const levels = new Map<string, string>();
-  for (const p of packed?.placed ?? []) if (!levels.has(p.unitId) || p.level === 'full') levels.set(p.unitId, p.level);
+  for (const p of packed.placed) if (!levels.has(p.unitId) || p.level === 'full') levels.set(p.unitId, p.level);
   const out: MemoryUsageRecord[] = [];
   for (const it of sel.items) {
     const u = units(it.unitId);
     if (!u) continue;
-    const cut = packed?.cut.has(it.unitId) ?? false;
-    if (packed && !cut && !levels.has(it.unitId)) continue;
+    const cut = packed.cut.has(it.unitId);
+    if (!cut && !levels.has(it.unitId)) continue;
     const level = (levels.get(it.unitId) ?? it.level) as MemoryUsageRecord['level'] & string;
     out.push({
       kind: 'injected', unitId: it.unitId, scope: u.scope, tier: u.tier, tokensEst: cut ? 0 : tokensOf(u, level), decisionId: null, strategy: id, mode: 'active',
