@@ -58,7 +58,7 @@ with:
 
     File không phải `.md` (script đi kèm skill) chép nguyên; chúng chỉ chạy được qua Bash/PowerShell, tức đi qua hook.
   - Prompt bắt đầu bằng `/<lệnh>`: lệnh phải có trong snapshot (kiểm lúc validate, không có → `validation_failed`); engine viết lại thành `/<plugin>:<lệnh>`; transcript ghi cả hai dạng. Xét chữ gốc của `prompt` hay `prompt_file`, trước khi thay template. Với workflow của project, file lệnh đó phải được tin cậy đúng nội dung (INV-21, F12 R2d).
-  - Plugin/skill ở tầng managed của máy vẫn được SDK nạp (do IT quản, chấp nhận); danh sách lấy từ message `init` được ghi vào transcript. `skills: off` thì không có tool `Skill` nên không skill nào chạy được. Codex tự nạp `AGENTS.md` và `.agents/skills` của worktree, engine không kiểm soát (ghi rõ ở Settings › Agent).
+  - Plugin/skill ở tầng managed của máy vẫn được SDK nạp (do IT quản, chấp nhận); danh sách lấy từ message `init` được ghi vào transcript (event `plugins_loaded` của 02 §5; không phát khi cả hai danh sách rỗng). `skills: off` thì không có tool `Skill` nên không skill nào chạy được. Codex tự nạp `AGENTS.md` và `.agents/skills` của worktree, engine không kiểm soát (ghi rõ ở Settings › Agent).
 - R3. Env của process agent: allowlist (02 §5). Không có `GH_TOKEN`, `OPENAI_API_KEY`… dù có trong env của app.
 - R4. Usage theo quy tắc 02 §5 (ADR-009):
   - `usage {scope: 'call'}` theo từng `message.id` để kernel ép budget giữa lượt (INV-09);
