@@ -62,8 +62,8 @@ export interface AgentTurnRequest {
    * báo mất thì lõi tự ghi `session_not_found`.
    */
   handoff?: Omit<AgentHandoffPayload, 'stepRunId'>;
-  /** Prompt là slash command của repo, đã viết lại `/<plugin>:<lệnh>` (F06 R2b): lượt nạp plugin snapshot của session. */
-  slashCommand?: boolean;
+  /** Tên lệnh của repo mà prompt gọi, prompt đã viết lại `/<plugin>:<lệnh>` (F06 R2b): lượt nạp plugin có đúng file lệnh đó. */
+  slashCommand?: string;
   /** Skill của repo được dùng (F06 R2b); vắng = `off`. */
   skills?: AgentSkills;
   /** CLAUDE.md của snapshot vào `systemAppend`; repo không có CLAUDE.md → không thêm gì. */
@@ -86,7 +86,7 @@ export interface SessionPlugin {
   path: string;
   /** Tên plugin: slash command gọi bằng `/<name>:<lệnh>`. */
   name: string;
-  /** Lệnh ở `commands/` (`a/b.md` → `a:b`). */
+  /** Lệnh mà session gọi được (`a/b.md` → `a:b`); thư mục `path` chỉ có file của lệnh đã nêu lúc mở. */
   commands: readonly string[];
   /** Tên thư mục ở `skills/`. */
   skills: readonly string[];
@@ -114,7 +114,7 @@ export interface AgentGateway {
   /** Phiên của lần chạy trước cùng bước (F06 R15); gọi trước `run` thì `run` tiếp được phiên đó. Chưa có → null. */
   previous?(role: string): Promise<PreviousRun | null>;
   /** Plugin snapshot của session (F06 R2b): null = repo không có gì để chép; không mở được / sai nội dung → ném. */
-  plugin?(): Promise<SessionPlugin | null>;
+  plugin?(command?: string): Promise<SessionPlugin | null>;
   /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
   noteRateLimited(agent: AgentChoice, waitMs: number): void;
 }

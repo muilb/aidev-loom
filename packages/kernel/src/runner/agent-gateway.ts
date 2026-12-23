@@ -378,7 +378,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       // Mỗi lượt chỉ mở phiên mới một lần (02 §5): phiên mới cũng `session_not_found` → xử lý như `internal`.
       return notFoundAsInternal(second.result);
     },
-    plugin: () => sessionPlugin(d.rt, d.snapshot),
+    plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;

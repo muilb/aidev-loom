@@ -12,7 +12,7 @@ async function run(over: Record<string, unknown>, o: {
 } = {}) {
   const step: AgentStep = AgentStepSchema.parse({ id: 's', uses: 'agent', ...(o.loop ? { loop: 'input' } : {}), with: { role: 'implementer', profile: 'read-only', prompt: 'x', ...over } });
   const calls: AgentTurnRequest[] = [];
-  let opened = 0;
+  const opened: (string | undefined)[] = [];
   const results = [...(o.results ?? [])];
   const plugin = o.plugin === undefined ? PLUGIN : o.plugin;
   const ctx: StepContext<AgentStepConfig> = {
@@ -22,7 +22,7 @@ async function run(over: Record<string, unknown>, o: {
     agents: {
       run: (req) => (calls.push(req), Promise.resolve(results.shift() ?? { ok: true, finalText: 'ok', sdkSessionId: 'sdk', agent: { provider: 'f', model: 'm' } })),
       noteRateLimited: () => {},
-      plugin: () => (opened++, plugin instanceof Error ? Promise.reject(plugin) : Promise.resolve(plugin)),
+      plugin: (command) => (opened.push(command), plugin instanceof Error ? Promise.reject(plugin) : Promise.resolve(plugin)),
     },
     signal: new AbortController().signal, sleep: () => Promise.resolve(), ...o.ctx,
   };
@@ -34,7 +34,7 @@ describe('steps/agent — slash command, skill, CLAUDE.md của repo (T-06-27)',
     ['/hello world', '/repo:hello world'], ['  /hello', '/repo:hello'], ['/a:b x\ny', '/repo:a:b x\ny'], ['/repo:hello world', '/repo:hello world'],
   ])('AC-06-02: %j → %j; transcript ghi cả hai dạng', async (prompt, rewritten) => {
     const { calls } = await run({ prompt });
-    expect(calls[0]).toMatchObject({ prompt: rewritten, slashCommand: true, userText: `${prompt.trimStart()}\n→ ${rewritten}` });
+    expect(calls[0]).toMatchObject({ prompt: rewritten, slashCommand: rewritten.split(/ /)[0]?.slice('/repo:'.length), userText: `${prompt.trimStart()}\n→ ${rewritten}` });
   });
 
   it('AC-06-02: lệnh không có trong snapshot, snapshot trống hay không mở được → config_error, không gọi agent', async () => {
@@ -55,15 +55,15 @@ describe('steps/agent — slash command, skill, CLAUDE.md của repo (T-06-27)',
     ]) {
       expect(x.calls[0]).not.toHaveProperty('slashCommand');
       expect(x.calls[0]?.prompt).not.toContain('repo:');
-      expect(x.opened()).toBe(0);
+      expect(x.opened()).toEqual([]);
     }
   });
 
   it('T-05-14: prompt_file xét theo chữ gốc như `prompt`; giá trị template không thành lệnh, tên có template lấy từ chữ đã thay', async () => {
     const file = { prompt: undefined, prompt_file: 'p.md' };
     const from = async (promptText: string | undefined, rendered: string) => (await run(file, { rendered, ctx: { promptText } })).calls[0];
-    expect(await from('\n/hello {{params.x}}', '\n/hello thế giới')).toMatchObject({ prompt: '/repo:hello thế giới', slashCommand: true });
-    expect(await from('/{{params.cmd}} a', '/hello a')).toMatchObject({ prompt: '/repo:hello a', slashCommand: true });
+    expect(await from('\n/hello {{params.x}}', '\n/hello thế giới')).toMatchObject({ prompt: '/repo:hello thế giới', slashCommand: 'hello' });
+    expect(await from('/{{params.cmd}} a', '/hello a')).toMatchObject({ prompt: '/repo:hello a', slashCommand: 'hello' });
     for (const [raw, rendered] of [['{{session.request}}', '/hello x'], ['{{params.x}}/hello', '/hello'], ['/etc/{{params.x}}', '/etc/hosts'], [undefined, '/hello']] as const) {
       const call = await from(raw, rendered);
       expect(call, String(raw)).not.toHaveProperty('slashCommand');
@@ -95,9 +95,11 @@ describe('steps/agent — slash command, skill, CLAUDE.md của repo (T-06-27)',
     for (const over of [{}, { skills: 'off' }]) {
       const { calls, opened } = await run(over);
       expect(calls[0]).not.toHaveProperty('skills');
-      expect(opened()).toBe(0);
+      expect(opened()).toEqual([]);
     }
-    expect((await run({ skills: 'all' })).calls[0]).toMatchObject({ skills: 'all' });
+    const all = await run({ skills: 'all' });
+    expect(all.calls[0]).toMatchObject({ skills: 'all' });
+    expect([all.opened(), (await run({ prompt: '/hello x', skills: 'all' })).opened()]).toEqual([[undefined], ['hello']]);
     expect((await run({ skills: ['review', 'viet.v2'] })).calls[0]).toMatchObject({ skills: ['review', 'viet.v2'] });
     for (const plugin of [PLUGIN, null]) {
       const { r, calls } = await run({ skills: ['review', 'la'] }, { plugin });
@@ -115,9 +117,9 @@ describe('steps/agent — slash command, skill, CLAUDE.md của repo (T-06-27)',
     const agent = { provider: 'f', model: 'm' };
     const again = await run({ prompt: '/hello', skills: 'all' }, { results: [{ ok: false, code: 'transient', message: 'x', agent }] });
     expect(again.calls).toHaveLength(2);
-    expect(again.calls[1]).toMatchObject({ prompt: '/repo:hello', slashCommand: true, skills: 'all' });
+    expect(again.calls[1]).toMatchObject({ prompt: '/repo:hello', slashCommand: 'hello', skills: 'all' });
     const schema = { type: 'object', properties: { a: { type: 'string' } }, required: ['a'], additionalProperties: false };
     const bad = await run({ prompt: '/hello', output_schema: schema }, { results: [{ ok: true, finalText: '', structured: {}, sdkSessionId: 'sdk', agent } as AgentTurnResult] });
-    expect(bad.calls[1]).toMatchObject({ slashCommand: true, resumeSessionId: 'sdk', freshPrompt: expect.stringMatching(/^\/repo:hello\n/) });
+    expect(bad.calls[1]).toMatchObject({ slashCommand: 'hello', resumeSessionId: 'sdk', freshPrompt: expect.stringMatching(/^\/repo:hello\n/) });
   });
 });

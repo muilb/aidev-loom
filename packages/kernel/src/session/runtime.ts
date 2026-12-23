@@ -175,10 +175,10 @@ export interface KernelRuntime {
   /** Khe snapshot do task khác cài (plugin, policy nhóm, memory); chạy theo thứ tự lúc tạo session. */
   snapshotSlots?: readonly SnapshotSlot[];
   /**
-   * Mở plugin snapshot theo khe `plugin` của session (T-06-27): băm lại nội dung trước khi trả. Không mở được / sai nội dung →
+   * Mở plugin snapshot theo khe `plugin` của session cho lượt gọi `command` (T-06-27): băm lại nội dung trước khi trả. Không mở được / sai nội dung →
    * null; bỏ trống → bước cần slash command, skill hay CLAUDE.md của snapshot không chạy.
    */
-  openPlugin?(slot: unknown): Promise<SessionPlugin | null>;
+  openPlugin?(slot: unknown, command?: string): Promise<SessionPlugin | null>;
   /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
   findings?: FindingsPort;
   /**

@@ -14,25 +14,26 @@ const CMD = '.claude/commands/';
 const TIMEOUT = 120_000;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 /** Mỗi bước một prompt: chuỗi = viết thẳng, `{file}` = `prompt_file`. */
-const flow = (id: string, prompts: (string | { file: string })[], none = false) => [
+const flow = (id: string, prompts: (string | { file: string })[], none = false, more = '') => [
   'schema: aidev/workflow@1', `id: ${id}`, `title: ${id}`, `workspace: ${none ? 'none' : 'worktree'}`, 'params: { x: { type: string, default: a } }', 'steps:',
-  ...prompts.map((p, i) => `  - { id: s${i}, uses: agent, with: { role: planner, profile: read-only, ${typeof p === 'string' ? `prompt: ${JSON.stringify(p)}` : `prompt_file: ${p.file}`} } }`), '',
+  ...prompts.map((p, i) => `  - { id: s${i}, uses: agent, with: { role: planner, profile: read-only, ${typeof p === 'string' ? `prompt: ${JSON.stringify(p)}` : `prompt_file: ${p.file}`}${more} } }`), '',
 ].join('\n');
 const RAW = '---\ndescription: Quét\nallowed-tools: Bash\n---\nQuét $ARGUMENTS !`date`\n';
 const CLEAN = '---\ndescription: Quét\n---\nQuét $ARGUMENTS [aidev: shell nhúng đã bị tắt]\n';
 const FILES = {
   [`${DIR}fix.yaml`]: flow('fix', ['/scan {{params.x}}', { file: 'p.md' }]), [`${DIR}p.md`]: '\n/docs:viet xong', [`${CMD}scan.md`]: RAW, [`${CMD}docs/viet.md`]: 'Viết tài liệu', [`${CMD}khac.md`]: 'Không ai gọi',
+  [`${DIR}ky.yaml`]: flow('ky', ['làm việc'], false, ', skills: all'), '.claude/skills/ky/SKILL.md': 'Kỹ năng',
   [`${DIR}la.yaml`]: flow('la', ['/scan', { file: 'la.md' }]), [`${DIR}la.md`]: '/khong-co',
 };
 type Boot = Awaited<ReturnType<typeof boot>>;
 const why = (e: ApiError | undefined) => e?.trust?.workflow?.files.map((f) => [f.kind, f.path, f.reason]);
 const info = (e: Boot, id = 'fix', at: object = {}) => e.ok<WorkflowTrustInfo>('query', 'workflow.trustInfo', { projectId: e.projectId, id, ...at });
-/** File lệnh đã ghi vào plugin snapshot của session. */
-async function stored(e: Boot, id: string, name: string): Promise<string> {
+/** File lệnh trong plugin của lượt gọi nó; vắng `name` = mọi `.md` trong plugin của lượt không gọi lệnh. */
+async function stored(e: Boot, id: string, name?: string): Promise<string> {
   const { services } = e.engine();
   const h = services.db.prepare('SELECT workflow_snapshot AS h FROM sessions WHERE id = ?').get<{ h: string }>(id)?.h ?? '';
-  const plugin = await runtimeOf(services)?.openPlugin?.(readSnapshot(services.db, h).slots.plugin);
-  return fs.readFileSync(path.join(plugin?.path ?? '', 'commands', name), 'utf8');
+  const plugin = await runtimeOf(services)?.openPlugin?.(readSnapshot(services.db, h).slots.plugin, name?.replace(/\.md$/, ''));
+  return name === undefined ? fs.readdirSync(plugin?.path ?? '', { recursive: true }).map(String).filter((f) => f.endsWith('.md')).join() : fs.readFileSync(path.join(plugin?.path ?? '', 'commands', name), 'utf8');
 }
 
 describe('tin cậy file lệnh mà prompt gọi (T-05-14)', () => {
@@ -67,6 +68,9 @@ describe('tin cậy file lệnh mà prompt gọi (T-05-14)', () => {
     e.push({ [`${CMD}scan.md`]: 'Nội dung mới' });
     const err = await e.blocked();
     expect(why(err)).toEqual([['command', `${CMD}scan.md`, 'changed']]);
+    // Bước bật `skills` mà không gọi lệnh: plugin của lượt không có file lệnh nào, nên file lệnh đổi cũng không vào.
+    await e.trust('ky');
+    expect(await stored(e, await e.create('ky'))).toBe(path.join('skills', 'ky', 'SKILL.md'));
     // Chat không gọi lệnh của repo nên không bị chặn.
     await e.create('chat', { request: '/scan' });
     await e.trust();

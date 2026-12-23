@@ -10,7 +10,7 @@ import { createFakeProvider } from '@aidev/provider-fake';
 import { SHELL_DISABLED, pluginHash } from '@aidev/service-config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  createPluginStore, defaultEngineGit, echoScript, type Engine, type EngineGit, PLUGIN_LIMITS, type PluginSlot, pluginSnapshotSlot, startEngine,
+  createPluginStore, defaultEngineGit, echoScript, type Engine, type EngineGit, PLUGIN_LIMITS, type PluginSlot, pluginSnapshotSlot, sessionPluginOpener, startEngine,
 } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
@@ -63,9 +63,9 @@ function listFiles(dir: string, prefix = ''): string[] {
     .flatMap((e) => (e.isDirectory() ? listFiles(dir, `${prefix}${e.name}/`) : [`${prefix}${e.name}`])).sort();
 }
 
-const flow = (step: Record<string, unknown> = {}): Workflow => WorkflowSchema.parse({
+const flow = (...steps: Record<string, unknown>[]): Workflow => WorkflowSchema.parse({
   schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' },
-  steps: [{ id: 'code', uses: 'agent', with: { role: 'implementer', profile: 'read-only', prompt: 'làm', ...step } }],
+  steps: (steps.length ? steps : [{}]).map((step, i) => ({ id: `code${i}`, uses: 'agent', with: { role: 'implementer', profile: 'read-only', prompt: 'làm', ...step } })),
 });
 
 function engineGit(home: string): EngineGit {
@@ -128,7 +128,8 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
       return readSnapshot(engine.services.db, session.workflow.hash).slots.plugin as Extract<PluginSlot, { hash: string }>;
     };
     const slot = await create();
-    expect(slot).toMatchObject({ configSha: git(repo, ['rev-parse', 'HEAD']), files: 3 });
+    expect(slot).toMatchObject({ configSha: git(repo, ['rev-parse', 'HEAD']), files: 2 });
+    expect(slot).not.toHaveProperty('commands');
     expect(slot.changes).toEqual(expect.arrayContaining([
       { file: '.claude/commands/hello.md', line: 5, kind: 'shell_disabled' },
       { file: '.claude/commands/hello.md', line: 3, kind: 'frontmatter_key_removed', detail: 'allowed-tools' },
@@ -140,11 +141,10 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
     const dir = await store.open(slot.hash);
     expect(dir).toEqual({ path: path.join(home, 'plugins', slot.hash, 'plugin'), projectInstructions: `Quy tắc ${SHELL_DISABLED}\n` });
     const plugin = dir?.path ?? '';
-    expect(listFiles(plugin)).toEqual(['.claude-plugin/plugin.json', 'commands/hello.md', 'skills/review/SKILL.md', 'skills/review/run.sh']);
-    expect(fs.readFileSync(path.join(plugin, 'commands/hello.md'), 'utf8')).toBe(`---\nname: hello\n---\nChào ${SHELL_DISABLED}\n`);
+    expect(listFiles(plugin)).toEqual(['.claude-plugin/plugin.json', 'skills/review/SKILL.md', 'skills/review/run.sh']);
     expect(fs.readFileSync(path.join(plugin, 'skills/review/SKILL.md'), 'utf8')).toContain('Đọc kỹ');
 
-    commit(repo, { '.claude/commands/moi.md': 'mới' });
+    commit(repo, { '.claude/skills/moi/SKILL.md': 'mới' });
     const next = await create();
     expect(next.hash).not.toBe(slot.hash);
     expect(await store.open(slot.hash)).toEqual(dir);
@@ -152,11 +152,11 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
   }, 60_000);
 
   it('đọc đúng commit đã chốt (configAt), không phải base hiện tại; session không project / repo không có gì để chép → khe trống, không tạo thư mục', async () => {
-    const repo = newRepo({ '.claude/commands/a.md': 'cũ' });
+    const repo = newRepo({ '.claude/skills/a/SKILL.md': 'cũ' });
     const old = git(repo, ['rev-parse', 'HEAD']);
-    commit(repo, { '.claude/commands/a.md': 'mới' });
+    commit(repo, { '.claude/skills/a/SKILL.md': 'mới' });
     const s = setup(repo);
-    const read = async (hash: string) => fs.readFileSync(path.join((await s.store.open(hash))?.path ?? '', 'commands/a.md'), 'utf8');
+    const read = async (hash: string) => fs.readFileSync(path.join((await s.store.open(hash))?.path ?? '', 'skills/a/SKILL.md'), 'utf8');
     const pinned = await s.ok({ configAt: old });
     expect([pinned.configSha, await read(pinned.hash), await read((await s.ok()).hash)]).toEqual([old, 'cũ', 'mới']);
 
@@ -174,11 +174,11 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
     };
     const n = 13 + 1; // `..` có hai file
     const s = setup(repo);
-    const slot = await s.ok({ configAt: craftedCommit(repo, { '.claude': { commands: { ...bad, 'nulls.md': 'ok', 'tot.md': 'ok', 'v1.2.md': 'ok' } } }) });
+    const slot = await s.ok({ configAt: craftedCommit(repo, { '.claude': { skills: { ...bad, 'nulls.md': 'ok', 'tot.md': 'ok', 'v1.2.md': 'ok' } } }) });
     expect(slot).toMatchObject({ files: 3, changeCount: n });
     expect(slot.changes.every((c) => c.kind === 'file_dropped' && c.detail === 'tên không an toàn')).toBe(true);
     expect(listFiles(s.home).filter((f) => !f.startsWith('git-empty-hooks'))).toEqual(
-      ['.claude-plugin/plugin.json', 'commands/nulls.md', 'commands/tot.md', 'commands/v1.2.md'].map((f) => `plugins/${slot.hash}/plugin/${f}`),
+      ['.claude-plugin/plugin.json', 'skills/nulls.md', 'skills/tot.md', 'skills/v1.2.md'].map((f) => `plugins/${slot.hash}/plugin/${f}`),
     );
   }, 60_000);
 
@@ -204,7 +204,7 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
     git(repo, ['commit', '-q', '-m', 'link']);
     const s = setup(repo);
     const slot = await s.ok();
-    expect(slot).toMatchObject({ files: 1, changes: [
+    expect(slot).toMatchObject({ files: 0, changes: [
       { file: '.claude/commands/link.md', kind: 'file_dropped', detail: 'symlink' }, { file: '.claude/skills', kind: 'file_dropped', detail: 'submodule' },
     ] });
   }, 60_000);
@@ -221,6 +221,27 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
 
     const many = setup(newRepo(Object.fromEntries(Array.from({ length: PLUGIN_LIMITS.maxFiles + 1 }, (_, i) => [`.claude/skills/x/${i}.txt`, '']))));
     await expect(many.build({ workflow: flow({ skills: 'all' }) })).rejects.toMatchObject({ error: { message: expect.stringContaining(`${PLUGIN_LIMITS.maxFiles + 1} file`) } });
+  }, 60_000);
+
+  it('T-05-14: mỗi lệnh có gọi một thư mục chỉ gồm file của nó và skills/, lượt không gọi lệnh thì không có commands/; mở theo lệnh của lượt', async () => {
+    const s = setup(newRepo({
+      '.claude/commands/x.md': 'X', '.claude/commands/khac.md': 'K', '.claude/commands/a/b.md': 'AB', '.claude/commands/pack/SKILL.md': 'P', '.claude/commands/pack/ref.md': 'R', '.claude/commands/ghi-chu.txt': 'T',
+      '.claude/skills/sk/SKILL.md': 'S', 'CLAUDE.md': 'quy tắc',
+    }));
+    const slot = await s.ok({ workflow: flow({ prompt: '/x a' }, { prompt: '/repo:x b', skills: 'all' }, { prompt: '/a:b' }, { prompt: '/pack' }, { prompt: '/{{params.x}}' }, { skills: 'all' }) });
+    expect(slot.commands?.map(([n]) => n)).toEqual(['x', 'a:b', 'pack']);
+    const open = sessionPluginOpener(s.store);
+    const seen = async (command?: string) => {
+      const p = await open(slot, command);
+      expect(p).toMatchObject({ name: 'repo', commands: ['x', 'a:b', 'pack'], skills: ['sk'], projectInstructions: 'quy tắc' });
+      return listFiles(p?.path ?? '').slice(1);
+    };
+    const skill = 'skills/sk/SKILL.md';
+    expect([await seen(), await seen('khac'), await seen('X')]).toEqual([[skill], [skill], [skill]]);
+    expect([await seen('x'), await seen('repo:x'), await seen('a:b'), await seen('pack')]).toEqual([['commands/x.md', skill], ['commands/x.md', skill], ['commands/a/b.md', skill], ['commands/pack/SKILL.md', skill]]);
+    // Khe trỏ tới thư mục có file lệnh ngoài lệnh của lượt → không mở.
+    const [, own] = slot.commands?.[0] ?? [];
+    expect([await open({ ...slot, hash: own }), await open({ hash: own }, 'x'), await open({ ...slot, commands: [['x', slot.hash]] }, 'x')]).toEqual([null, null, null]);
   }, 60_000);
 
   it('manifest quá dài: chỉ giữ 500 mục nhưng changeCount là tổng thật', async () => {

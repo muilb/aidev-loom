@@ -1,13 +1,14 @@
 // T-05-14 (plan F05 §11.9): cách Claude Code (bản SDK ghim) nhận lệnh và ra file phải khớp với luật của aidev (`slashCommandOf`,
-// `commandFiles`), để nâng SDK mà cách này đổi thì biết. Chạy CLI thật với model giả trên máy, không gọi mạng ngoài.
+// `commandFiles`), và lượt chỉ nạp được file lệnh mà nó gọi, để nâng SDK mà cách này đổi thì biết. Chạy CLI thật với model giả trên máy, không gọi mạng ngoài.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentRunInput } from '@aidev/contracts';
 import { createClaudeProvider } from '@aidev/provider-claude';
+import { buildPluginSnapshot } from '@aidev/service-config';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type FakeModel, fakeModel } from '../../providers/provider-claude/test/fake-model.ts';
-import { commandFiles, PLUGIN_NAME } from '../src/plugin-snapshot.ts';
+import { type FakeModel, fakeModel, type Request } from '../../providers/provider-claude/test/fake-model.ts';
+import { commandFiles, PLUGIN_NAME, turnSnapshot } from '../src/plugin-snapshot.ts';
 
 const FILES: Record<string, string> = {
   'commands/hello.md': 'DAU-hello $ARGUMENTS', 'commands/a/b.md': 'DAU-a-b', 'commands/kiểm.md': 'DAU-kiem', 'commands/a.b.md': 'DAU-a.b', 'commands/sk/SKILL.md': '---\nname: sk\ndescription: d\n---\nDAU-sk',
@@ -16,14 +17,25 @@ const FILES: Record<string, string> = {
 };
 let root = '';
 let model: FakeModel;
+let whole = '';
+let dirs = 0;
+/** Thư mục plugin của các file này, viết nguyên. */
+function plugin(files: Record<string, string | Uint8Array>): string {
+  const dir = path.join(root, `plugin${dirs++}`);
+  for (const [f, body] of Object.entries({ ...files, '.claude-plugin/plugin.json': JSON.stringify({ name: PLUGIN_NAME, version: '0.0.0', description: 'x' }) })) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), body);
+  }
+  return dir;
+}
+/** Plugin của lượt gọi `command` (vắng = không gọi lệnh), làm sạch và chọn file như lúc tạo session. */
+const turn = (files: Record<string, string>, command?: string): string =>
+  plugin(Object.fromEntries(turnSnapshot(buildPluginSnapshot('0'.repeat(40), Object.entries(files).map(([f, t]) => ({ path: `.claude/${f}`, data: Buffer.from(t) }))), command).files.map((f) => [f.path, f.data])));
 beforeAll(async () => {
   root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-cmd-')));
-  for (const [f, body] of Object.entries({ ...FILES, '.claude-plugin/plugin.json': JSON.stringify({ name: PLUGIN_NAME, version: '0.0.0', description: 'x' }) })) {
-    fs.mkdirSync(path.dirname(path.join(root, 'plugin', f)), { recursive: true });
-    fs.writeFileSync(path.join(root, 'plugin', f), body);
-  }
   fs.mkdirSync(path.join(root, 'cwd'));
   model = await fakeModel();
+  whole = plugin(FILES);
 });
 afterAll(async () => {
   await model.close();
@@ -34,19 +46,24 @@ afterAll(async () => {
   }
 }, 60_000);
 
-/** Dấu của các file có trong request; rỗng = prompt gửi như chữ thường. */
-async function marks(prompt: string): Promise<string[]> {
+type Over = Pick<AgentRunInput, 'skills'> & { dir?: string; skill?: string };
+/** Thân các request của một lượt; `skill`: model gọi tool `Skill` với tên đó. */
+async function run(prompt: string, { dir = whole, skill, ...over }: Over = {}) {
   model.requests.length = 0;
+  if (skill !== undefined) model.replies.push([{ type: 'tool_use', id: 'tu1', name: 'Skill', input: { skill } }]);
   const home = path.join(root, 'home');
   const provider = createClaudeProvider({
     homeDir: home, envAllow: ['ANTHROPIC_BASE_URL', 'NO_PROXY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'],
     env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, ANTHROPIC_API_KEY: 'x', ANTHROPIC_BASE_URL: model.url, NO_PROXY: '127.0.0.1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
   });
-  const input: AgentRunInput = { cwd: path.join(root, 'cwd'), prompt, model: 'claude-haiku-5-5', profile: 'read-only', plugin: { path: path.join(root, 'plugin') }, persistSession: false, limits: { maxTurns: 1, timeoutMin: 2 }, signal: new AbortController().signal };
+  const input: AgentRunInput = { cwd: path.join(root, 'cwd'), prompt, model: 'claude-haiku-5-5', profile: 'read-only', plugin: { path: dir }, persistSession: false, limits: { maxTurns: skill === undefined ? 1 : 2, timeoutMin: 2 }, signal: new AbortController().signal, ...over };
   for await (const e of provider.run(input)) if (e.type === 'error') throw new Error(`${prompt}: ${e.message}`);
-  expect(model.requests, prompt).toHaveLength(1);
-  return [...new Set(JSON.stringify(model.requests[0]?.messages).match(/DAU-[\w.-]+/g) ?? [])];
+  expect(model.requests, prompt).toHaveLength(skill === undefined ? 1 : 2);
+  return model.requests as (Request & { model?: string })[];
 }
+const found = (requests: unknown, mark: RegExp): string[] => [...new Set(JSON.stringify(requests).match(mark) ?? [])];
+/** Dấu của các file có trong request; rỗng = prompt gửi như chữ thường. */
+const marks = async (prompt: string, over: Over = {}) => found((await run(prompt, over)).map((r) => r.messages), /DAU-[\w.-]+/g);
 
 describe('Claude Code bản ghim: tên lệnh → file', () => {
   it('mỗi tên trong `commandFiles` ra đúng file của nó', { timeout: 180_000 }, async () => {
@@ -57,5 +74,22 @@ describe('Claude Code bản ghim: tên lệnh → file', () => {
 
   it('dòng trống đứng trước `/`, khác hoa thường, tên không có → gửi như chữ thường, không chạy file nào', { timeout: 180_000 }, async () => {
     for (const prompt of [`\n/${PLUGIN_NAME}:hello x`, '\n/hello', `/${PLUGIN_NAME}:HELLO`, `/${PLUGIN_NAME}:khong-co`, `xem /${PLUGIN_NAME}:hello`]) expect(await marks(prompt), JSON.stringify(prompt)).toEqual([]);
+  });
+
+  it('lượt bật `skills`: chỉ skill và file lệnh mà lượt gọi vào ngữ cảnh; tên trùng ra skill', { timeout: 180_000 }, async () => {
+    const mo = (t: string) => `---\ndescription: MOTA-${t}\n---\nDAU-${t}`;
+    const files = { 'commands/hello.md': mo('hello'), 'commands/khac.md': mo('khac'), 'commands/x.md': mo('lenh'), 'commands/a-b.md': mo('lenh'), 'skills/x/SKILL.md': mo('x'), 'skills/a.b/SKILL.md': mo('ab') };
+    const see = async (dir: string, skills: AgentRunInput['skills'], skill: string, prompt = 'làm') => {
+      const r = await run(prompt, { dir, skills, skill });
+      return [found(r.map((q) => q.messages), /DAU-\w+/g), found(r, /MOTA-\w+/g).sort()];
+    };
+    const none = turn(files);
+    expect(await see(none, 'all', 'repo:khac')).toEqual([[], ['MOTA-ab', 'MOTA-x']]);
+    expect(await see(none, ['x'], 'repo:x')).toEqual([['DAU-x'], ['MOTA-x']]);
+    expect(await see(none, ['a.b'], 'repo:a-b')).toEqual([['DAU-ab'], ['MOTA-ab']]);
+    const own = await see(turn(files, 'hello'), 'all', 'repo:khac', `/${PLUGIN_NAME}:hello x`);
+    expect(own[0]).toEqual(['DAU-hello']);
+    expect(own[1]).not.toEqual(expect.arrayContaining(['MOTA-khac']));
+    expect(own[1]).not.toEqual(expect.arrayContaining(['MOTA-lenh']));
   });
 });

@@ -1,12 +1,13 @@
 // Plugin snapshot của session (F06 R2b, ADR-004; T-06-26): khe `plugin` của snapshot lõi. Lúc tạo session đọc `.claude/commands`,
 // `.claude/skills`, `CLAUDE.md` ở commit cấu hình (adapter-git, không đọc working tree), `service-config` làm sạch và băm, rồi ghi ra
-// `<AIDEV_HOME>/plugins/<hash>/`: `plugin/` là thư mục đưa cho provider, `CLAUDE.md` (đã làm sạch) nằm ngoài nó.
+// `<AIDEV_HOME>/plugins/<hash>/`: `plugin/` là thư mục đưa cho provider, `CLAUDE.md` (đã làm sạch) nằm ngoài nó. Claude Code coi mọi file
+// trong `commands/` là skill, nên mỗi lệnh có gọi một thư mục (chỉ file lệnh đó và `skills/`), lượt không gọi lệnh dùng thư mục không có `commands/`.
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type GitClient, commitOf, readTreeFiles } from '@aidev/adapter-git';
 import { agentSteps, ApiFailure, type SlashCall, apiError, workflowSlashCalls } from '@aidev/contracts';
-import { assertWorkflowCommands, type PromptTextOf, workflowNeedsPlugin, type WorkflowPlugin } from '@aidev/service-workflow-catalog';
+import { assertWorkflowCommands, commandName, type PromptTextOf, workflowNeedsPlugin, type WorkflowPlugin } from '@aidev/service-workflow-catalog';
 import { type SessionPlugin, type SnapshotScope, type SnapshotSlot, type SnapshotSources, sensitiveName, type WorkflowEntry } from '@aidev/kernel';
 import {
   type PluginChange, type PluginEntry, type PluginSnapshot, type TeamProjectRef, configRef, createPluginSnapshot, pluginHash,
@@ -21,9 +22,9 @@ export const PLUGIN_LIMITS = { maxFiles: 1000, maxBytes: 16 * 1024 * 1024, maxMa
 const CHANGES_MAX = 500;
 const MANIFEST = JSON.stringify({ name: PLUGIN_NAME, version: '0.0.0', description: 'Commands and skills of the project repository' });
 
-/** Giá trị khe `plugin` (`Snapshot.slots.plugin`). `error` = session không có plugin; lý do chi tiết ở log. */
+/** Giá trị khe `plugin` (`Snapshot.slots.plugin`). `hash`: thư mục không có lệnh; `commands`: lệnh có gọi → thư mục của nó. `error` = session không có plugin; lý do chi tiết ở log. */
 export type PluginSlot =
-  | { hash: string; configSha: string; files: number; changeCount: number; changes: PluginChange[] }
+  | { hash: string; commands?: [name: string, hash: string][]; configSha: string; files: number; changeCount: number; changes: PluginChange[] }
   | { configSha: string | null; error: 'too_large' | 'failed' };
 
 const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(\.|$)/i;
@@ -155,13 +156,24 @@ export function pluginEntries(files: readonly string[]): Pick<SessionPlugin, 'co
   return { commands: commandFiles(files).map(([n]) => n).sort(), skills: skills.sort() };
 }
 
-/** Port `KernelRuntime.openPlugin` (T-06-27): mở đúng thư mục theo `hash` trong khe của session, băm lại trước khi trả. */
-export function sessionPluginOpener(store: Pick<PluginStore, 'open'>): (slot: unknown) => Promise<SessionPlugin | null> {
-  return async (slot) => {
-    const hash = (slot as { hash?: unknown } | null)?.hash;
-    const dir = typeof hash === 'string' ? await store.open(hash) : null;
+/** Phần của snapshot cho lượt gọi lệnh `name`: đúng file của lệnh đó và `skills/`; vắng → không file lệnh nào. */
+export function turnSnapshot(s: PluginSnapshot, name?: string): Pick<PluginSnapshot, 'hash' | 'files' | 'projectInstructions'> {
+  const own = commandFiles(s.files.map((f) => f.path)).find(([n]) => n === name)?.[1];
+  const files = s.files.filter((f) => f.path === own || f.path.startsWith('skills/'));
+  return { files, projectInstructions: s.projectInstructions, hash: pluginHash(files, s.projectInstructions) };
+}
+
+/** Port `KernelRuntime.openPlugin` (T-06-27): mở thư mục của lượt theo khe của session, băm lại trước khi trả; lệnh lạ → thư mục không có lệnh. */
+export function sessionPluginOpener(store: Pick<PluginStore, 'open'>): (slot: unknown, command?: string) => Promise<SessionPlugin | null> {
+  return async (slot, command) => {
+    const { hash, commands = [] } = (slot ?? {}) as Partial<Extract<PluginSlot, { hash: string }>>;
+    const own = command === undefined ? undefined : commands.find(([n]) => n === commandName(command, PLUGIN_NAME));
+    const at = own?.[1] ?? hash;
+    const dir = typeof at === 'string' ? await store.open(at) : null;
     if (!dir) return null;
-    return { ...dir, name: PLUGIN_NAME, ...pluginEntries(await filesUnder(dir.path)) };
+    const found = pluginEntries(await filesUnder(dir.path));
+    if (found.commands.join('\n') !== (own?.[0] ?? '')) return null; // có file lệnh ngoài lệnh của lượt
+    return { ...dir, name: PLUGIN_NAME, commands: commands.map(([n]) => n), skills: found.skills };
   };
 }
 
@@ -253,8 +265,15 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
     }
     if (!r) return null;
     const { snapshot: s, changes: all } = r;
-    await d.store.put(s);
-    return { hash: s.hash, configSha: sha, files: s.files.length, changeCount: all.length, changes: all.slice(0, CHANGES_MAX) };
+    const base = turnSnapshot(s);
+    await d.store.put(base);
+    const commands: [string, string][] = [];
+    for (const name of new Set(calls.flatMap((c) => (c.dynamic ? [] : [commandName(c.token, PLUGIN_NAME)])))) {
+      const own = turnSnapshot(s, name);
+      await d.store.put(own);
+      commands.push([name, own.hash]);
+    }
+    return { hash: base.hash, ...(commands.length > 0 ? { commands } : {}), configSha: sha, files: base.files.length + commands.length, changeCount: all.length, changes: all.slice(0, CHANGES_MAX) };
   };
   return {
     key: 'plugin',

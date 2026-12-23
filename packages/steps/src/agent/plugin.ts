@@ -30,7 +30,7 @@ function stepMessage(parts: FirstMessageParts, typed: string | undefined, plugin
   if (!plugin.commands.includes(command)) return { error: `lệnh /${command} không có trong plugin snapshot của session (${list(plugin.commands)})` };
   const line = `/${plugin.name}:${command}${text.slice(typed.length + 1)}`;
   const rest = firstMessage({ ...parts, prompt: '' }).trimEnd();
-  return { prompt: rest ? `${line}\n\n${rest}` : line, slashCommand: true, userText: `${text}\n→ ${line}` };
+  return { prompt: rest ? `${line}\n\n${rest}` : line, slashCommand: command, userText: `${text}\n→ ${line}` };
 }
 
 const list = (names: readonly string[]): string => (names.length ? `có: ${names.slice(0, 20).join(', ')}${names.length > 20 ? ', …' : ''}` : 'không có mục nào');
@@ -44,7 +44,7 @@ export async function pluginRequest(
   let plugin: SessionPlugin | null = null;
   if (command !== undefined || skills !== 'off' || cfg.project_instructions) {
     try {
-      plugin = (await ctx.agents.plugin?.()) ?? null;
+      plugin = (await ctx.agents.plugin?.(command)) ?? null;
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
