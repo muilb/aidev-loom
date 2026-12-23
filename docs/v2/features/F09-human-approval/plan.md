@@ -126,6 +126,6 @@ Quyết định đồng thời: `service-review` dựng `UPDATE approvals … WH
 - **Q-F09-2 (đã chốt)** — `input.submit` Phase 1 là `{sessionId, text}` (chat, F04, đã có trong `contracts`); F09 §6 ghi
   `input.submit({approvalId, values})`. **Owner chốt 2026-12-16** theo đề xuất: một command, input là hợp (union) hai dạng
   `.strict()`, giữ nguyên dạng chat; không tách command riêng cho approval. 02 §11 đã ghi theo. T-09-01 không còn chờ câu này.
-- **Q-F09-3** — AC-09-13 (và R14) cần đề xuất + commit memory (F15 R37–R39, AC-15-17) mà F15 xếp ở Phase 3. Đề xuất thêm
+- **Q-F09-3** *(Owner chốt 2026-12-23: AC-09-13 sang Phase 3, đã thêm dòng "Theo phase" ở spec §7)* — AC-09-13 (và R14) cần đề xuất + commit memory (F15 R37–R39, AC-15-17) mà F15 xếp ở Phase 3. Đề xuất thêm
   dòng "Theo phase" cho F09: AC-09-13 → Phase 3 (change request, Owner duyệt). Trước khi có quyết định, T-09-11 giữ ở bảng
   nhưng bị chặn bởi phụ thuộc F15.
