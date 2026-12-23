@@ -148,7 +148,7 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
       await expect(commitsBetween(list(change), repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
     }
     expect(await commitsBetween(list((s) => s), repo, from, to)).toHaveLength(2);
-    fs.writeFileSync(path.join(repo, '.git', 'shallow'), `${mid}\n`);
+    fs.writeFileSync(path.join(repo, '.git', 'shallow'), `${to}\n`);
     await expect(commitsBetween(fresh(), repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
   });
 });
