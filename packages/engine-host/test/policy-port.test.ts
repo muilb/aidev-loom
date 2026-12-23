@@ -107,4 +107,21 @@ describe('engine-host policyPort (T-08-08, git thật)', () => {
     const r = await policyStep.run(ctx(s.port(), s.wt, s.base, head, []));
     expect(r).toMatchObject({ status: 'failed', reason: 'unchecked_commit' });
   });
+
+  it('F08 R11, F15 R40: sau commit đã qua check chỉ có commit memory đã duyệt → chạy trên HEAD mới; HEAD không chứa commit đã qua check → unchecked_commit', async () => {
+    const s = await setup();
+    const before = commit(s.wt.path, { 'b.txt': '1\n' }, 'chưa qua check');
+    const checked = commit(s.wt.path, { 'b.txt': '2\n' }, 'đã qua check');
+    s.run('r1', 'ck', 'passed', checked);
+    s.db.prepare(`INSERT INTO approvals (id, session_id, step_run_id, kind, state, payload_json) VALUES ('A1', 'S1', 'r1', 'memory', 'approved', '{}')`).run();
+    const memory = (from: string): string => {
+      git(s.wt.path, 'checkout', '-q', '--detach', from);
+      const sha = commit(s.wt.path, { 'ghi-nho.md': `${from}\n` }, 'memory');
+      s.db.prepare(`INSERT INTO memory_commits (sha, session_id, approval_id, content_hash, entry_ids_json, created_at) VALUES (?, 'S1', 'A1', 'h', '[]', 0)`).run(sha);
+      return sha;
+    };
+    const [on, aside] = [memory(checked), memory(before)];
+    expect(await policyStep.run(ctx(s.port(), s.wt, s.base, on, []))).toMatchObject({ status: 'passed', output: { checkedSha: on } });
+    expect(await policyStep.run(ctx(s.port(), s.wt, s.base, aside, []))).toMatchObject({ status: 'failed', reason: 'unchecked_commit' });
+  });
 });

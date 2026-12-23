@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { copyGitDir, once } from './template.ts';
 import { createDefaultGit, type GitClient, type GitWorkspace, type GitWorkspaceOptions } from '../src/index.ts';
 
 /** Thư mục tạm có khoảng trắng + Unicode (NFR-08, AC-10-05). */
@@ -46,17 +47,45 @@ export function copyDir(from: string, to: string): void {
   }
 }
 
-/** Repo mới (`main`) có commit đầu; trả sha. */
-export async function initRepo(git: GitClient, dir: string, files: Record<string, string> = { 'README.md': '# s6\n' }): Promise<string> {
-  fs.mkdirSync(dir, { recursive: true });
+const IDENTITY = '[user]\n\tname = S6 Test\n\temail = s6@example.invalid\n';
+/** `.git` của một repo `main` vừa `git init`, có sẵn tác giả: chép thay cho `init` và hai lệnh `config` ở mỗi repo. */
+const emptyRepo = once(async (_key, git: GitClient) => {
+  const dir = tmp('s6 repo rỗng ');
   await git.run(dir, ['init', '-q', '-b', 'main']);
-  await git.run(dir, ['config', 'user.name', 'S6 Test']);
-  await git.run(dir, ['config', 'user.email', 's6@example.invalid']);
+  fs.appendFileSync(path.join(dir, '.git', 'config'), IDENTITY);
+  return path.join(dir, '.git');
+});
+
+/**
+ * Repo mới (`main`) có commit đầu; trả sha. `links`: submodule khai trong commit đó (đường dẫn → repo nguồn và commit ghim), chưa khởi tạo:
+ * như bản clone của repo đã `git submodule add`, mà không phải chạy lệnh đó (một script hơn 20 process).
+ */
+export async function initRepo(git: GitClient, dir: string, files: Record<string, string> = { 'README.md': '# s6\n' }, links: Record<string, { url: string; sha: string }> = {}): Promise<string> {
+  const dotGit = path.join(dir, '.git');
+  // Ca tự `git init` trước (ví dụ repo SHA-256): giữ repo đó.
+  const own = fs.existsSync(dotGit);
+  if (own) fs.appendFileSync(path.join(dotGit, 'config'), IDENTITY);
+  else copyGitDir(await emptyRepo('', git), dotGit);
   write(dir, files);
+  const subs = Object.entries(links);
+  if (subs.length > 0) write(dir, { '.gitmodules': subs.map(([at, l]) => `[submodule "${at}"]\n\tpath = ${at}\n\turl = ${l.url.replaceAll('\\', '/')}\n`).join('') });
   await git.run(dir, ['add', '-A']);
+  if (subs.length > 0) await git.run(dir, ['update-index', '--add', ...subs.flatMap(([at, l]) => ['--cacheinfo', `160000,${l.sha},${at}`])]);
   await git.run(dir, ['commit', '-q', '-m', 'base']);
-  return git.out(dir, ['rev-parse', 'HEAD']);
+  return own ? git.out(dir, ['rev-parse', 'HEAD']) : fs.readFileSync(path.join(dotGit, 'refs', 'heads', 'main'), 'utf8').trim();
 }
+
+/** Gitdir của cây `dir`, theo thư mục `.git` hay file `.git` trỏ tới: đường dẫn thật (TEMP có thể là dạng 8.3), dấu `/`, như `git rev-parse --absolute-git-dir`. */
+export function gitDirOf(dir: string): string {
+  const dotGit = path.join(dir, '.git');
+  const at = fs.statSync(dotGit).isDirectory() ? dotGit : path.resolve(dir, fs.readFileSync(dotGit, 'utf8').replace(/^gitdir: /, '').trimEnd());
+  return fs.realpathSync.native(at).replaceAll('\\', '/');
+}
+
+/** Sau khi chép cây có sẵn: ghi lại stat của file trong index, như cây vừa checkout. */
+export const refresh = async (git: GitClient, ...dirs: string[]): Promise<void> => {
+  for (const d of dirs) await git.run(d, ['update-index', '-q', '--refresh']);
+};
 
 /** Repo + bare remote `origin`. */
 export async function repoWithRemote(git: GitClient, files?: Record<string, string>): Promise<{ root: string; repo: string; remote: string; base: string }> {

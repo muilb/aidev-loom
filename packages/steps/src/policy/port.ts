@@ -14,6 +14,8 @@ export interface PolicyPort {
   diff(from: string, to: string, signal?: AbortSignalLike): Promise<PolicyDiffEntry[]>;
   /** Nội dung `path` ở commit `sha`; `null` = không có / gitlink / quá lớn. */
   show(sha: string, path: string, signal?: AbortSignalLike): Promise<string | null>;
+  /** Commit `ancestor` nằm trong lịch sử của `sha`, kể cả chính nó. */
+  isAncestor(ancestor: string, sha: string, signal?: AbortSignalLike): Promise<boolean>;
   /** Commit trong `from..to` (cũ trước) kèm file mỗi commit chạm. */
   commits(from: string, to: string, signal?: AbortSignalLike): Promise<{ sha: string; files: string[] }[]>;
 }

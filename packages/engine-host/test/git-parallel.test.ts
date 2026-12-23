@@ -21,6 +21,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EMPTY_HOOKS_DIR, type Engine, sessionGitPort, startEngine } from '../src/index.ts';
+import { fixture, pushCommits } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -37,7 +38,7 @@ const git = (cwd: string, ...args: string[]) =>
     cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
 
-/** `par`: 5 × (agent + commit) → check → [policy] → pr. `one`: một lượt agent trong worktree. `noop`: không worktree. */
+/** `par`: 5 × (agent + commit) → check → [policy] → pr. `pr`: như `par` với một commit. `one`: một lượt agent trong worktree. `noop`: không worktree. */
 const WORKFLOWS: Record<string, string> = {
   par: `schema: aidev/workflow@1
 id: par
@@ -53,6 +54,25 @@ ${[1, 2, 3, 4, 5].map((n) => `  - id: code${n}
     uses: git.commit
     with: { message: "{{session.title}} ${n}" }
 `).join('')}  - id: test
+    uses: check
+    with: { checks: [unit] }
+  - id: pr
+    uses: git.pr
+`,
+  pr: `schema: aidev/workflow@1
+id: pr
+title: Một commit rồi PR
+workspace: worktree
+input:
+  request: required
+steps:
+  - id: code
+    uses: agent
+    with: { role: implementer, profile: workspace-write, prompt: "sửa" }
+  - id: commit
+    uses: git.commit
+    with: { message: "{{session.title}}" }
+  - id: test
     uses: check
     with: { checks: [unit] }
   - id: pr
@@ -109,21 +129,21 @@ function fakeGh(login: string | null): GhClient {
 
 /** Repo `main` (+ `checks.yaml`) đã đẩy lên remote bare `remote.git`. */
 function remoteRepo(): { root: string; bare: string; repo: string } {
-  const root = tempHome('aidev song song ');
-  const bare = path.join(root, 'remote.git');
-  const repo = path.join(root, 'dự án');
-  fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
-  git(root, 'init', '-q', '--bare', '-b', 'main', bare);
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.name', 'Dev');
-  git(repo, 'config', 'user.email', 'dev@example.invalid');
-  fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n');
-  fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
-  git(repo, 'add', '-A');
-  git(repo, 'commit', '-q', '-m', 'một');
-  git(repo, 'remote', 'add', 'origin', bare);
-  git(repo, 'push', '-q', '-u', 'origin', 'main');
-  return { root, bare, repo };
+  const root = fixture('aidev song song ', '', (home) => {
+    const [bare, repo] = [path.join(home, 'remote.git'), path.join(home, 'dự án')];
+    fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
+    git(home, 'init', '-q', '--bare', '-b', 'main', bare);
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'config', 'user.name', 'Dev');
+    git(repo, 'config', 'user.email', 'dev@example.invalid');
+    fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n');
+    fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'một');
+    git(repo, 'remote', 'add', 'origin', bare);
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+  });
+  return { root, bare: path.join(root, 'remote.git'), repo: path.join(root, 'dự án') };
 }
 
 /** Bản clone của dev (`user.email` riêng) — một máy / một bản app. */
@@ -319,10 +339,11 @@ describe('engine-host — song song + nhiều dev trên remote bare (T-10-14, 02
     for (const d of devs) {
       // `gh` không đăng nhập → namespace = phần trước `@` của `user.email` (R1).
       const e = await bootEngine({ repo: devClone(r.root, r.bare, d.name, d.email), login: null });
-      // Mỗi bản app có DB riêng: 6 session không worktree trước → session kế tiếp có seq 7.
-      const warm = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => e.start('noop', `khởi động ${n}`, null)));
-      for (const w of warm) expect(await w.waitState()).toMatchObject({ state: 'succeeded' });
-      const s = await e.start('par', 'Sửa hàm tính tổng');
+      // Mỗi bản app có DB riêng: một session không worktree mang seq 6 → session kế tiếp có seq 7.
+      const warm = await e.start('noop', 'khởi động', null);
+      expect(await warm.waitState()).toMatchObject({ state: 'succeeded' });
+      e.db.prepare('UPDATE sessions SET seq = 6 WHERE id = ?').run(warm.sessionId);
+      const s = await e.start('pr', 'Sửa hàm tính tổng');
       expect(s.seq()).toBe(7);
       expect(await s.waitState()).toMatchObject({ state: 'succeeded' });
       const { branch, path: wt, gitDir } = s.ws();
@@ -347,14 +368,7 @@ describe('engine-host — song song + nhiều dev trên remote bare (T-10-14, 02
   it('AC-10-15: main local cũ hơn origin/main 5 commit → session mặc định có baseSha = origin/main sau fetch; base local → main local', async () => {
     const r = remoteRepo();
     const localMain = git(r.repo, 'rev-parse', 'main');
-    const team = devClone(r.root, r.bare, 'bản nhóm', 'team@example.invalid');
-    for (let i = 0; i < 5; i++) {
-      fs.writeFileSync(path.join(team, `team-${i}.txt`), `${i}\n`);
-      git(team, 'add', '-A');
-      git(team, 'commit', '-q', '-m', `nhóm ${i}`);
-    }
-    git(team, 'push', '-q', 'origin', 'main');
-    const teamTip = git(team, 'rev-parse', 'HEAD');
+    const teamTip = pushCommits(r.bare, Array.from({ length: 5 }, (_, i) => ({ [`team-${i}.txt`]: `${i}\n` })));
     const e = await bootEngine({ repo: r.repo });
     const remote = await e.start('one', 'base remote', 'remote');
     const local = await e.start('one', 'base local', 'local');

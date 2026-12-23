@@ -123,7 +123,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 | Một file `.ts/.tsx` | 400 dòng (không tính test) |
 | Một hàm | 80 dòng |
 | Package `kernel` (lõi) | 7 000 dòng, không gắn với phase (ADR-015) |
-| Package dịch vụ `services/*` | `project` 1 600, `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 2 000 (giá trị khởi đầu, F15), `decisions` 900, `audit` 1 000, `review` 600, `config` 1 200 (ADR-014 §4) |
+| Package dịch vụ `services/*` | `project` 1 600, `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `decisions` 900, `audit` 1 000, `review` 600, `config` 1 200 (ADR-014 §4) |
 | Một step type | 300 dòng |
 | Component React | 250 dòng |
 | Bundle renderer (JS + CSS trong `apps/ui/dist`) | 1,5 MiB (ADR-015) |

@@ -7,20 +7,30 @@ import {
   GitConfigChangedError, GitConfigLimitError, describeGitConfigChanges, isRiskyConfigKey, isSecretConfigKey, safetyConfig, type EnforceGitConfigRequest,
   type GitConfigEnforceResult, type GitConfigSnapshot,
 } from '../src/index.ts';
-import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { gitDirOf, initRepo, makeKit, refresh, tmp, write } from './helpers.ts';
+import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
 let n = 0;
 
-/** Repo của dev và worktree session tạo bằng `addWorktree` (giữ `gitDir`), rồi chụp cấu hình như engine. */
-async function session(opts: { files?: Record<string, string>; globalFiles?: string[]; before?: (repo: string) => Promise<void> } = {}): Promise<{ repo: string; wt: string; gitDir: string; snap: GitConfigSnapshot; req: EnforceGitConfigRequest; common: string }> {
+const [REPO, WT] = ['repo dev', 'worktree phiên'];
+async function build(opts: { files?: Record<string, string>; before?: (repo: string) => Promise<void> } = {}): Promise<string> {
   const root = tmp('cfg guard ');
-  const repo = path.join(root, 'repo dev');
+  const repo = path.join(root, REPO);
   await initRepo(git, repo, { 'a.ts': 'a\n', ...(opts.files ?? {}) });
   await opts.before?.(repo);
-  const base = await git.out(repo, ['rev-parse', 'HEAD']);
-  const wt = path.join(root, 'worktree phiên');
-  const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: `aidev/s6/cfg-${++n}`, startSha: base });
+  await ws.addWorktree({ repo, path: path.join(root, WT), branch: `aidev/s6/cfg-${++n}`, startSha: await git.out(repo, ['rev-parse', 'HEAD']) });
+  return root;
+}
+const template = once(() => build());
+
+/** Repo của dev và worktree session tạo bằng `addWorktree` (giữ `gitDir`), rồi chụp cấu hình như engine. */
+async function session(opts: { files?: Record<string, string>; globalFiles?: string[]; before?: (repo: string) => Promise<void> } = {}): Promise<{ repo: string; wt: string; gitDir: string; snap: GitConfigSnapshot; req: EnforceGitConfigRequest; common: string }> {
+  const custom = opts.files !== undefined || opts.before !== undefined;
+  const root = custom ? await build(opts) : copyTemplate(await template(''));
+  const [repo, wt] = [path.join(root, REPO), path.join(root, WT)];
+  if (!custom) await refresh(git, wt);
+  const gitDir = path.normalize(gitDirOf(wt));
   const snap = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: opts.globalFiles ?? [] });
   return { repo, wt, gitDir, snap, req: { snapshot: snap, gitDir }, common: path.join(repo, '.git', 'config') };
 }

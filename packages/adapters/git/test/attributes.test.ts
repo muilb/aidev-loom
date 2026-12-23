@@ -6,7 +6,8 @@ import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { attributeSources, hasOddIdent, trackedFiles } from '../src/attributes.ts';
 import { type GitClient, cleanTree, worktreeGitDir } from '../src/index.ts';
-import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { initRepo, makeKit, refresh, tmp, write } from './helpers.ts';
+import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
 const HEX = '0123456789abcdef0123456789abcdef01234567';
@@ -23,16 +24,24 @@ async function commit(dir: string, files: Files = {}): Promise<void> {
   await git.run(dir, ['add', '-A']);
   await git.run(dir, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'đổi']);
 }
-/** Repo có `files` (ghi trước khi có thuộc tính nào), filter `hoa` dev khai sẵn, và worktree liên kết. */
-async function setup(files: Files, more: Files = {}): Promise<Tree> {
-  const repo = path.join(tmp('thuộc tính '), 'repo');
+const WT = 'worktree phiên';
+const template = once(async (_key, files: Files, more: Files) => {
+  const root = tmp('thuộc tính ');
+  const repo = path.join(root, 'repo');
   await initRepo(git, repo, { '.gitignore': '*.tmp\nnode_modules/\n', ...files });
-  await git.run(repo, ['config', 'filter.hoa.clean', 'tr a-z A-Z']);
-  await git.run(repo, ['config', 'filter.hoa.smudge', 'tr A-Z a-z']);
+  fs.appendFileSync(path.join(repo, '.git', 'config'), '[filter "hoa"]\n\tclean = tr a-z A-Z\n\tsmudge = tr A-Z a-z\n');
   if (Object.keys(more).length > 0) await commit(repo, more);
-  return worktree(repo);
+  await git.run(repo, ['worktree', 'add', '-q', '--detach', path.join(root, WT), 'HEAD']);
+  return root;
+});
+/** Repo có `files` (ghi trước khi có thuộc tính nào), filter `hoa` dev khai sẵn, và worktree liên kết. Ca cùng nội dung thì chép cùng một bản mẫu. */
+async function setup(files: Files, more: Files = {}): Promise<Tree> {
+  const root = copyTemplate(await template(JSON.stringify([files, more]), files, more));
+  const [repo, wt] = [path.join(root, 'repo'), path.join(root, WT)];
+  await refresh(git, wt);
+  return { repo, wt, gitDir: await worktreeGitDir(git, repo, wt) };
 }
-async function worktree(repo: string, name = 'worktree phiên'): Promise<Tree> {
+async function worktree(repo: string, name = WT): Promise<Tree> {
   const wt = path.join(path.dirname(repo), name);
   await git.run(repo, ['worktree', 'add', '-q', '--detach', wt, 'HEAD']);
   return { repo, wt, gitDir: await worktreeGitDir(git, repo, wt) };

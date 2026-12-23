@@ -12,6 +12,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtInWorkflowsDir, defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
+import { fixture, pushCommits } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -36,29 +37,23 @@ const checksYaml = (run: string) => `schema: aidev/checks@1\nchecks:\n  unit: { 
 
 /** Project là clone của remote bare; `push(file, text)` = đồng đội đẩy commit lên `main` của remote, trả sha. */
 function project() {
-  const root = tempHome('aidev tạo session ');
+  const root = fixture('aidev tạo session ', '', (home) => {
+    const repo = path.join(home, 'dự án');
+    fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'config', 'user.name', 'Dev');
+    git(repo, 'config', 'user.email', 'dev@example.invalid');
+    fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), checksYaml('git --version'));
+    fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'một');
+    const bare = path.join(home, 'remote.git');
+    git(home, 'init', '-q', '--bare', '-b', 'main', bare);
+    git(repo, 'remote', 'add', 'origin', bare);
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+  });
   const repo = path.join(root, 'dự án');
-  fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.name', 'Dev');
-  git(repo, 'config', 'user.email', 'dev@example.invalid');
-  fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), checksYaml('git --version'));
-  fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
-  git(repo, 'add', '-A');
-  git(repo, 'commit', '-q', '-m', 'một');
-  const bare = path.join(root, 'remote.git');
-  git(root, 'init', '-q', '--bare', '-b', 'main', bare);
-  git(repo, 'remote', 'add', 'origin', bare);
-  git(repo, 'push', '-q', '-u', 'origin', 'main');
-  const push = (file: string, text: string) => {
-    const other = path.join(root, `đồng đội ${randomBytes(3).toString('hex')}`);
-    git(root, 'clone', '-q', bare, other);
-    fs.writeFileSync(path.join(other, file), text);
-    git(other, 'commit', '-q', '-am', 'đồng đội');
-    git(other, 'push', '-q', 'origin', 'main');
-    return git(other, 'rev-parse', 'HEAD');
-  };
-  return { repo, push, localSha: git(repo, 'rev-parse', 'main') };
+  return { repo, push: (file: string, text: string) => pushCommits(path.join(root, 'remote.git'), [{ [file]: text }]), localSha: git(repo, 'rev-parse', 'main') };
 }
 
 const done = (input: AgentRunInput): FakeStep[] => {

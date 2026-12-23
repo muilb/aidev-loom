@@ -6,7 +6,7 @@ import {
   type AgentRole, type AgentStep, type Workflow, type WorkflowSkipped, type WorkflowSource,
 } from '@aidev/contracts';
 import { policyIssues } from '@aidev/kernel';
-import { labelNotices, noticeText, workflowAgentIssues } from './agent-step.ts';
+import { labelNotices, noticeText, roleAgentConflicts, workflowAgentIssues } from './agent-step.ts';
 import { stepConfig } from './step-config.ts';
 
 /** Một file workflow đã parse (YAML → object) — engine-host đọc `<resources>/workflows/*.yaml`. */
@@ -72,6 +72,8 @@ function roleProblem(step: AgentStep): string | null {
 export interface RejectedWorkflow {
   id: string;
   fieldErrors: Record<string, string>;
+  /** Vài lỗi đầu cho người viết workflow (`đường dẫn: câu`); vắng → chỉ nêu đường dẫn. */
+  detail?: string;
 }
 
 type Cause<T> = T extends unknown ? Omit<T, 'file' | 'message'> : never;
@@ -104,11 +106,12 @@ const PROBLEM_LIMITS = { count: 20, text: 160 } as const;
 /** `id` null = chưa qua schema, không biết là workflow nào. */
 function invalidFile(id: string | null, problems: readonly Problem[]): { message: string; invalid: InvalidFile } {
   const shown = problems.slice(0, PROBLEM_LIMITS.count).map((p) => ({ code: p.code, at: clean(p.at, PROBLEM_LIMITS.text), text: clean(p.text ?? p.code, PROBLEM_LIMITS.text) }));
-  const message = shown.map((p) => (p.at ? `${p.at}: ${p.text}` : p.text)).join('; ');
+  const lines = shown.map((p) => (p.at ? `${p.at}: ${p.text}` : p.text));
+  const message = lines.join('; ');
   if (id === null) return { message, invalid: { cause: INVALID } };
   const fieldErrors: Record<string, string> = {};
   for (const p of shown) fieldErrors[p.at || 'file'] ??= p.code;
-  return { message, invalid: { cause: INVALID, rejected: { id, fieldErrors } } };
+  return { message, invalid: { cause: INVALID, rejected: { id, fieldErrors, detail: lines.slice(0, 5).join('; ') } } };
 }
 
 const PROBLEM_TEXT: Readonly<Record<string, string>> = {
@@ -160,8 +163,9 @@ function checkFile(f: WorkflowFile, source: WorkflowSource): Checked<{ workflow:
   const w = r.workflow;
   const role = agentSteps(w).map(roleProblem).find((p) => p !== null);
   if (role) return { message: role, invalid: { cause: INVALID } };
-  const problems = Object.entries({ ...(source === 'project' ? projectIssues(w) : {}), ...policyIssues(w), ...workflowAgentIssues(w) });
-  return problems.length > 0 ? invalidFile(w.id, problems.map(([at, code]) => ({ at, code, text: PROBLEM_TEXT[code] }))) : { workflow: w };
+  const issues = Object.entries({ ...(source === 'project' ? projectIssues(w) : {}), ...policyIssues(w), ...workflowAgentIssues(w) });
+  const problems: Problem[] = [...issues.map(([at, code]) => ({ at, code, text: PROBLEM_TEXT[code] })), ...roleAgentConflicts(w)];
+  return problems.length > 0 ? invalidFile(w.id, problems) : { workflow: w };
 }
 
 /** Như `checkFile` kèm hash; YAML alias vòng / lồng quá sâu làm tràn stack → bỏ file đó, không hỏng cả danh mục. */
@@ -201,8 +205,8 @@ export function loadCatalog(
 const notConfigured = () => new ApiFailure(apiError('unsupported', 'Engine chưa nối nguồn workflow', { reason: 'not_configured' }));
 export const notFound = (id: string) => new ApiFailure(apiError('not_found', `Không có workflow ${id}`, { reason: 'workflow_not_found' }));
 
-export const invalidWorkflow = ({ id, fieldErrors }: RejectedWorkflow) =>
-  new ApiFailure(apiError('validation_failed', `Workflow ${id} không hợp lệ (02 §3.8): ${Object.keys(fieldErrors).slice(0, 5).join(', ')}`, { reason: 'workflow_invalid', fieldErrors }));
+export const invalidWorkflow = ({ id, fieldErrors, detail }: RejectedWorkflow) =>
+  new ApiFailure(apiError('validation_failed', `Workflow ${id} không hợp lệ (02 §3.8): ${detail ?? Object.keys(fieldErrors).slice(0, 5).join(', ')}`, { reason: 'workflow_invalid', fieldErrors }));
 
 export interface BuiltInCatalogDeps {
   /** Vắng = engine chưa nối nguồn workflow → `workflow.*` trả `unsupported` reason `not_configured`. */
