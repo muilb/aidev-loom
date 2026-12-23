@@ -67,7 +67,8 @@ jobs:
     # Chạy trừ khi scope nói rõ 'false': scope lỗi thì output rỗng và job vẫn chạy (job bỏ qua được tính là đạt).
     if: ${{ !cancelled() && needs.scope.outputs.gates_windows != 'false' }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    # Bộ unit trên runner Windows mất 20–27 phút, tuỳ máy; hết giờ thì job bị huỷ chứ không có kết quả.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
