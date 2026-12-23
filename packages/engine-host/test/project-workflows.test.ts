@@ -10,6 +10,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultEngineGit, echoScript, type Engine, projectWorkflowSource, startEngine } from '../src/index.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -47,11 +48,14 @@ function commit(root: string, files: Record<string, string>): string {
 
 /** `upstream` là remote; `work` là clone đã đăng ký làm project. */
 async function boot(files: Record<string, string>) {
-  const upstream = tempHome('aidev wf upstream ');
-  git(upstream, 'init', '-q', '-b', 'main');
-  commit(upstream, { 'a.txt': '1\n', ...files });
-  const work = path.join(tempHome('aidev wf clone '), 'dự án');
-  git(path.dirname(work), 'clone', '-q', upstream, work);
+  const root = fixture('aidev wf clone ', files, (home) => {
+    const up = path.join(home, 'upstream');
+    fs.mkdirSync(up);
+    git(up, 'init', '-q', '-b', 'main');
+    commit(up, { 'a.txt': '1\n', ...files });
+    git(home, 'clone', '-q', up, path.join(home, 'dự án'));
+  });
+  const [upstream, work] = [path.join(root, 'upstream'), path.join(root, 'dự án')];
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
   const g = defaultEngineGit(tempHome(), onError);

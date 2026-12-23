@@ -5,24 +5,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type GitClient, cleanTree, worktreeGitDir } from '../src/index.ts';
-import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { gitDirOf, initRepo, makeKit, refresh, tmp, write } from './helpers.ts';
+import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
 
-/** Repo có submodule `sm`, worktree liên kết đã khởi tạo submodule. */
-async function setup(): Promise<{ repo: string; wt: string; gitDir: string; sub: string; subGit: string }> {
-  const root = tmp('clean head ');
-  const lib = path.join(root, 'thư viện');
+const library = once(async () => {
+  const lib = path.join(tmp('clean head lib '), 'thư viện');
   await initRepo(git, lib, { 'lib.ts': 'tốt\n' });
+  return lib;
+});
+const WT = 'worktree phiên';
+const template = once(async () => {
+  const root = tmp('clean head ');
   const repo = path.join(root, 'repo');
   await initRepo(git, repo, { 'a.ts': 'a\n', 'thư mục/b c.ts': 'b\n' });
-  await git.run(repo, ['submodule', 'add', '-q', lib, 'sm']);
+  await git.run(repo, ['submodule', 'add', '-q', await library(''), 'sm']);
   await git.run(repo, ['commit', '-q', '-m', 'submodule']);
-  const wt = path.join(root, 'worktree phiên');
-  await git.run(repo, ['worktree', 'add', '-q', '--detach', wt, 'HEAD']);
-  await git.run(wt, ['submodule', 'update', '--init', '-q']);
+  await git.run(repo, ['worktree', 'add', '-q', '--detach', path.join(root, WT), 'HEAD']);
+  await git.run(path.join(root, WT), ['submodule', 'update', '--init', '-q']);
+  return root;
+});
+
+/** Bản chép riêng của repo có submodule `sm`, worktree liên kết đã khởi tạo submodule. */
+async function setup(): Promise<{ repo: string; wt: string; gitDir: string; sub: string; subGit: string }> {
+  const root = copyTemplate(await template(''));
+  const [repo, wt] = [path.join(root, 'repo'), path.join(root, WT)];
   const sub = path.join(wt, 'sm');
-  return { repo, wt, gitDir: await worktreeGitDir(git, repo, wt), sub, subGit: await git.out(sub, ['rev-parse', '--absolute-git-dir']) };
+  await refresh(git, wt, sub);
+  return { repo, wt, gitDir: await worktreeGitDir(git, repo, wt), sub, subGit: gitDirOf(sub) };
 }
 
 /** Commit nội dung khác trong `dir`; trả sha. */

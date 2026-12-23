@@ -1,15 +1,17 @@
 // Lệnh git của engine chỉ vào submodule qua gitdir mà config guard đã liệt kê và so (02 §6.4, F10 R2b, INV-07).
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { type GitClient, GitConfigChangedError, type GitConfigSnapshot, WorkspaceError, assertSubmodulesSafe, cleanTree } from '../src/index.ts';
 import { linkCheck, openSubmodule } from '../src/submodule-links.ts';
-import { copyDir, initRepo, makeKit, tmp, write } from './helpers.ts';
+import { copyDir, gitDirOf, initRepo, makeKit, refresh, tmp, write } from './helpers.ts';
+import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
-let n = 0;
 interface Setup {
   root: string;
+  /** Repo nguồn của submodule, dùng chung, chỉ đọc. */
+  libs: string;
   repo: string;
   wt: string;
   gitDir: string;
@@ -23,30 +25,39 @@ interface Setup {
 const capture = (s: Pick<Setup, 'wt' | 'gitDir'>): Promise<GitConfigSnapshot> => ws.captureConfig({ worktree: s.wt, gitDir: s.gitDir, globalFiles: [] });
 const as = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
 
-/** Repo dùng chung cho mọi ca (mỗi ca một worktree, gitdir submodule nằm riêng trong gitdir của worktree đó). */
-let shared: { root: string; repo: string };
-beforeAll(async () => {
-  const root = tmp('gitlink ');
+/** `lib1` (có `in` là `lib3`), `lib2`, `lib3`. */
+const libraries = once(async () => {
+  const root = tmp('gitlink lib ');
   const lib = async (name: string): Promise<string> => {
     await initRepo(git, path.join(root, name), { 'a.ts': `${name}\n` });
     return path.join(root, name);
   };
-  const [one, two, inner] = [await lib('lib1'), await lib('lib2'), await lib('lib3')];
+  const [one, , inner] = [await lib('lib1'), await lib('lib2'), await lib('lib3')];
   await git.run(one, ['submodule', 'add', '-q', inner, 'in']);
   await git.run(one, ['commit', '-q', '-m', 'in']);
+  return root;
+});
+const WT = 'worktree phiên';
+/** Repo có hai submodule và worktree của session; khoá `init` = submodule đã khởi tạo trong worktree. */
+const template = once(async (key) => {
+  const libs = await libraries('');
+  const root = tmp('gitlink ');
   const repo = path.join(root, 'repo');
   await initRepo(git, repo, { 'a.ts': 'a\n' });
-  await git.run(repo, ['submodule', 'add', '-q', one, 'sm']);
-  await git.run(repo, ['submodule', 'add', '-q', two, 'libs/hai']);
+  await git.run(repo, ['submodule', 'add', '-q', path.join(libs, 'lib1'), 'sm']);
+  await git.run(repo, ['submodule', 'add', '-q', path.join(libs, 'lib2'), 'libs/hai']);
   await git.run(repo, ['commit', '-q', '-m', 'sub']);
-  shared = { root, repo };
-}, 120_000);
+  await ws.addWorktree({ repo, path: path.join(root, WT), branch: 'aidev/s6/link', startSha: await git.out(repo, ['rev-parse', 'HEAD']), submodules: key === 'init' });
+  return root;
+});
 
+/** Mỗi ca một bản chép riêng của cả repo lẫn worktree. */
 async function setup(init = true): Promise<Setup> {
-  const { root, repo } = shared;
-  const wt = path.join(root, `worktree ${n + 1}`);
-  const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: `aidev/s6/link-${++n}`, startSha: await git.out(repo, ['rev-parse', 'HEAD']), submodules: init });
-  const s = { root, repo, wt, gitDir, sm: path.join(wt, 'sm'), two: path.join(wt, 'libs', 'hai'), inner: path.join(wt, 'sm', 'in'), modules: path.join(gitDir, 'modules') };
+  const root = copyTemplate(await template(init ? 'init' : ''));
+  const [repo, wt] = [path.join(root, 'repo'), path.join(root, WT)];
+  const gitDir = path.normalize(gitDirOf(wt));
+  const s = { root, libs: await libraries(''), repo, wt, gitDir, sm: path.join(wt, 'sm'), two: path.join(wt, 'libs', 'hai'), inner: path.join(wt, 'sm', 'in'), modules: path.join(gitDir, 'modules') };
+  await refresh(git, wt, ...(init ? [s.sm, s.two, s.inner] : []));
   return { ...s, snap: await capture(s) };
 }
 const enforce = async (s: Setup) => (await ws.enforceConfig({ snapshot: s.snap, gitDir: s.gitDir })).changes;
@@ -57,7 +68,7 @@ function point(sub: string, gitDir: string): void {
 }
 /** Chép gitdir của `sub` sang `to` và trỏ `sub` tới đó. */
 async function moveTo(sub: string, to: string): Promise<void> {
-  const from = await git.out(sub, ['rev-parse', '--absolute-git-dir']);
+  const from = gitDirOf(sub);
   const copy = path.join(tmp('chép '), 'g');
   copyDir(from, copy);
   fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -68,7 +79,7 @@ async function moveTo(sub: string, to: string): Promise<void> {
 /** Khai trong gitdir của `sub` một filter ghi file khi chạy, và làm git phải băm lại `a.ts`. */
 async function armed(sub: string): Promise<() => boolean> {
   const flag = path.join(tmp('dấu '), 'đã chạy').replace(/\\/g, '/');
-  const gitDir = await git.out(sub, ['rev-parse', '--absolute-git-dir']);
+  const gitDir = gitDirOf(sub);
   await git.run(sub, ['config', '--file', path.join(gitDir, 'config'), 'filter.e.clean', `echo x > "${flag}"; cat`]);
   write(gitDir, { 'info/attributes': '* filter=e\n' });
   const later = new Date(Date.now() + 5000);
@@ -129,7 +140,7 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
   it('INV-07: .git là thư mục, là link, là file có thêm dòng → báo, từ chối', async () => {
     for (const how of ['thư mục', 'link', 'thêm dòng']) {
       const s = await setup();
-      const from = await git.out(s.two, ['rev-parse', '--absolute-git-dir']);
+      const from = gitDirOf(s.two);
       const ran = await armed(s.two);
       const dotGit = path.join(s.two, '.git');
       fs.rmSync(dotGit);
@@ -145,7 +156,7 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
       const s = await setup();
       const ran = await armed(s.two);
       // Đường dẫn tuyệt đối: chuyển chỗ rồi vẫn trỏ đúng gitdir đã liệt kê, nên chỉ còn vị trí thư mục là sai.
-      point(s.two, await git.out(s.two, ['rev-parse', '--absolute-git-dir']));
+      point(s.two, gitDirOf(s.two));
       const from = how === 'chính nó' ? s.two : path.dirname(s.two);
       const to = how === 'chính nó' ? path.join(s.wt, 'chuyển') : path.join(tmp('ngoài '), 'libs');
       copyDir(from, to);
@@ -173,7 +184,7 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
 
   it('INV-07: hai submodule dùng chung một gitdir, tráo gitdir, core.worktree trỏ chỗ khác → báo, từ chối', async () => {
     const one = await setup();
-    const a = await git.out(one.sm, ['rev-parse', '--absolute-git-dir']);
+    const a = gitDirOf(one.sm);
     point(one.two, a);
     await expectClosed(one, one.sm);
     // Không khai core.worktree thì git lấy thư mục chứa file .git: vẫn không được dùng chung.
@@ -181,7 +192,7 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
     await expect(assertSubmodulesSafe(git, one.wt, one.gitDir)).rejects.toThrow('submodule khác dùng');
 
     const s = await setup();
-    const [x, y] = [await git.out(s.sm, ['rev-parse', '--absolute-git-dir']), await git.out(s.two, ['rev-parse', '--absolute-git-dir'])];
+    const [x, y] = [gitDirOf(s.sm), gitDirOf(s.two)];
     point(s.sm, y);
     point(s.two, x);
     const files = (await enforce(s)).map((c) => c.file);
@@ -190,7 +201,7 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
     await expect(ws.commitAll({ worktree: s.wt, message: 'x', gitDir: s.gitDir })).rejects.toBeInstanceOf(WorkspaceError);
 
     const t = await setup();
-    const cfg = path.join(await git.out(t.two, ['rev-parse', '--absolute-git-dir']), 'config');
+    const cfg = path.join(gitDirOf(t.two), 'config');
     await git.run(t.repo, ['config', '--file', cfg, 'core.worktree', t.root]);
     expect(await enforce(t)).toEqual([expect.objectContaining({ file: cfg, key: 'core.worktree', restored: true })]);
     await git.run(t.repo, ['config', '--file', cfg, 'core.worktree', t.root]);
@@ -246,16 +257,14 @@ describe('submodule phải dùng gitdir đã liệt kê (F10 R2b)', { timeout: 1
   it('INV-07: submodule lồng quá trần → từ chối cả khi commit', async () => {
     const root = tmp('lồng sâu ');
     let cur = path.join(root, 'd0');
-    await initRepo(git, cur, { f: '0' });
+    let sha = await initRepo(git, cur, { f: '0' });
     for (let k = 1; k <= 9; k++) {
       const next = path.join(root, `d${k}`);
-      await initRepo(git, next, { f: String(k) });
-      await git.run(next, ['submodule', 'add', '-q', cur, 's']);
-      await git.run(next, ['commit', '-q', '-m', 's']);
+      sha = await initRepo(git, next, { f: String(k) }, { s: { url: cur, sha } });
       cur = next;
     }
     const wt = path.join(root, 'w');
-    const { gitDir } = await ws.addWorktree({ repo: cur, path: wt, branch: 'aidev/s6/sau', startSha: await git.out(cur, ['rev-parse', 'HEAD']) });
+    const { gitDir } = await ws.addWorktree({ repo: cur, path: wt, branch: 'aidev/s6/sau', startSha: sha });
     let dir = wt;
     for (let k = 0; k < 8; k++) {
       await git.run(dir, ['submodule', 'update', '--init', '-q']);
@@ -302,7 +311,7 @@ describe('đối chứng: submodule dùng bình thường (F10 R2b)', { timeout:
     expect(await enforce(s)).toEqual([]);
     await assertSubmodulesSafe(git, s.wt, s.gitDir);
     await git.run(s.wt, ['submodule', 'update', '--init', '-q', 'libs/hai']);
-    await git.run(s.wt, ['submodule', 'add', '-q', path.join(s.root, 'lib3'), 'ba/bốn']);
+    await git.run(s.wt, ['submodule', 'add', '-q', path.join(s.libs, 'lib3'), 'ba/bốn']);
     const changes = await enforce(s);
     expect(changes.length).toBeGreaterThan(0);
     expect(changes.filter((c) => c.kind === 'file')).toEqual([]);

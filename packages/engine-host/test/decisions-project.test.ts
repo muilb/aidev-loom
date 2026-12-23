@@ -8,6 +8,7 @@ import type { DecisionProvider } from '@aidev/contracts';
 import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultEngineGit, type Engine, fakeDecisionProvider, startEngine } from '../src/index.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -19,8 +20,7 @@ type Uncertain = 'human' | 'fail' | { default: string };
 const PLAIN = 'schema: aidev/project@1\n';
 
 /** Repo có `origin/main` với `.aidev/project.yaml`. */
-function repo(projectYaml: string): string {
-  const root = tempHome('aidev prj ');
+const repo = (projectYaml: string): string => path.join(fixture('aidev prj ', projectYaml, (root) => {
   const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd, stdio: 'ignore' });
   const upstream = path.join(root, 'upstream');
   fs.mkdirSync(path.join(upstream, '.aidev'), { recursive: true });
@@ -29,8 +29,7 @@ function repo(projectYaml: string): string {
   git(upstream, 'add', '-A');
   git(upstream, 'commit', '-q', '-m', 'một');
   git(root, 'clone', '-q', upstream, 'work');
-  return path.join(root, 'work');
-}
+}), 'work');
 
 /** Workflow `w-<n>`: `pause` (người nhập, để đổi cài đặt giữa chừng) → `kind` (`decide`, Jev trả `docs` 0.95). */
 async function boot(uncertain: Uncertain[], projectYaml = PLAIN) {
