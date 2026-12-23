@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { type GitClient, commitOf, readTreeFiles } from '@aidev/adapter-git';
+import { type GitClient, RepoObjectError, configCommitOf, readTreeFiles } from '@aidev/adapter-git';
 import { ApiFailure, type Workflow, apiError } from '@aidev/contracts';
 import { assertWorkflowCommands, workflowNeedsPlugin, type WorkflowPlugin } from '@aidev/service-workflow-catalog';
 import { type SessionPlugin, type SnapshotSlot, sensitiveName } from '@aidev/kernel';
@@ -208,7 +208,7 @@ export function pluginPreview(d: Pick<PluginSlotDeps, 'git' | 'project'>): (req:
     const p = d.project(projectId);
     if (!p) return null;
     try {
-      const sha = await commitOf(d.git, p.path, configRef({ ...p, ...(at === undefined ? {} : { configAt: at }) }));
+      const sha = await configCommitOf(d.git, p.path, configRef({ ...p, ...(at === undefined ? {} : { configAt: at }) }));
       if (sha === null) return null;
       const key = `${p.path}\n${sha}`;
       const hit = cache.get(key);
@@ -243,11 +243,12 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
       if (!p) return (assertWorkflowCommands(w, entriesOf(undefined)), null);
       let sha: string | null = null;
       try {
-        sha = await commitOf(d.git, p.path, configRef({ ...p, ...(scope.configAt === undefined ? {} : { configAt: scope.configAt }) }));
+        sha = await configCommitOf(d.git, p.path, configRef({ ...p, ...(scope.configAt === undefined ? {} : { configAt: scope.configAt }) }));
         return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined)), null) : await build(w, p.path, sha);
       } catch (err) {
         if (err instanceof ApiFailure) throw err;
-        if (workflowNeedsPlugin(w)) throw pluginFailure(err);
+        // Kho git hỏng thì không biết repo có gì: dừng, không chạy thiếu CLAUDE.md và lệnh.
+        if (workflowNeedsPlugin(w) || err instanceof RepoObjectError) throw pluginFailure(err);
         d.onError(new Error(`engine-host: ${pluginMessage(err)}`, { cause: err }));
         return { configSha: sha, error: err instanceof TooLarge ? 'too_large' : 'failed' };
       }

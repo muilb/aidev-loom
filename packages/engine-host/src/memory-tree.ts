@@ -1,5 +1,5 @@
-// Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git (`ls-tree` +
-// `cat-file --batch`), không đọc working tree, không fetch.
+// Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git
+// (`cat-file --batch`, kiểm mã băm từ commit), không đọc working tree, không fetch.
 import { type GitClient, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
 import { MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryTreeReader } from '@aidev/service-memory';
 
