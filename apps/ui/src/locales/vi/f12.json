@@ -141,7 +141,69 @@
     },
     "agent": {
       "intro": "Agent thực tế cho từng vai trò khi tạo session trong project này.",
-      "overrideLater": "Ghi đè chuỗi agent theo project có ở phase sau."
+      "retry": "Thử lại",
+      "chains": {
+        "title": "Ghi đè chuỗi agent",
+        "hint": "Chuỗi đặt ở đây thay cho chuỗi của app, chỉ trong project này. Áp cho session tạo sau; cài đặt app không đổi.",
+        "customRole": "{{label}} ({{id}})",
+        "none": "Chưa ghi đè",
+        "set": "Project ghi đè",
+        "from": {
+          "app": "Đang dùng chuỗi của app (Cài đặt › Agent).",
+          "role": "Đang dùng chuỗi khai trong định nghĩa của vai trò này.",
+          "base": "Đang dùng chuỗi của vai trò gốc: {{base}}."
+        },
+        "inherited": "Chuỗi đang dùng",
+        "start": "Ghi đè chuỗi này",
+        "reset": "Bỏ ghi đè"
+      },
+      "roles": {
+        "title": "Vai trò của project",
+        "hint": "Khai trong .aidev/roles.yaml ở commit cấu hình. Chỉ xem: muốn đổi thì sửa file đó trong repo.",
+        "empty": "Project này chưa có vai trò riêng.",
+        "col": {
+          "role": "Vai trò",
+          "base": "Vai trò gốc",
+          "chain": "Chuỗi agent"
+        },
+        "tag": {
+          "project": "project",
+          "overrides": "ghi đè"
+        },
+        "baseChain": "Theo vai trò gốc",
+        "errors": "Mục sai trong file, đã bỏ qua:",
+        "error": {
+          "base_changed": "không đổi được vai trò gốc của vai trò đã có ở cài đặt app. Session dùng vai trò này sẽ không tạo được tới khi sửa file.",
+          "unsupported_version": "file cần bản aidev mới hơn nên cả file bị bỏ qua."
+        }
+      },
+      "jev": {
+        "title": "Jev",
+        "intro": "Jev trả lời các câu hỏi quyết định nhỏ của workflow. Khoá và profile đặt ở Cài đặt › Jev.",
+        "enable": "Bật Jev cho project này",
+        "offHint": "Đang tắt: không gửi gì. Nếu bật, dữ liệu đi tới {{host}} ({{profile}}).",
+        "sending": "Đang bật: mô tả task, diff và finding được gửi tới {{host}} ({{profile}}) mỗi khi workflow hỏi Jev.",
+        "hostAt": "Host nhận dữ liệu theo profile ở Cài đặt › Jev.",
+        "shadow": "Chỉ ghi lại câu trả lời (shadow)",
+        "shadowHint": "Vẫn hỏi Jev và vẫn gửi dữ liệu, nhưng mọi quyết định đi theo cách xử lý khi Jev không chắc (on_uncertain) của workflow. Bật có hiệu lực ngay; tắt thì session đã tạo lúc đang bật vẫn chỉ ghi lại.",
+        "suggest": "Gợi ý workflow bằng Jev",
+        "suggestHint": "Trong hộp thoại Session mới, gửi yêu cầu bạn nhập cho Jev để gợi ý workflow. Cần bật Jev.",
+        "suggestNotYet": "Phiên bản này mới lưu lựa chọn, chưa gợi ý.",
+        "teamInvalid": "Không đọc được {{file}} nên không biết nhóm quy định gì.",
+        "hostUnknown": "Không đọc được cài đặt Jev (mã {{code}}) nên không biết dữ liệu sẽ gửi tới đâu.",
+        "cannotEnable": "Chưa bật được Jev; tắt thì vẫn được.",
+        "confirm": {
+          "title": "Bật Jev cho project này?",
+          "body": "Jev là dịch vụ ngoài. Khi bật, workflow của project {{name}} gửi dữ liệu ra khỏi máy này mỗi khi hỏi Jev, kể cả session đang chạy.",
+          "data": "Dữ liệu gửi đi: mô tả task, diff (có code của bạn), finding và nội dung khác mà workflow đưa vào câu hỏi. Secret mà app nhận ra sẽ được che trước khi gửi.",
+          "host": "Host nhận: {{host}} ({{profile}}). Đổi profile ở Cài đặt › Jev thì host nhận đổi theo.",
+          "decides": "Khi Jev đủ chắc, workflow đi tiếp theo câu trả lời của Jev mà không hỏi bạn.",
+          "shadow": "Đang chọn chỉ ghi lại (shadow): dữ liệu vẫn được gửi, nhưng Jev không quyết định gì.",
+          "cost": "Mỗi lần hỏi tốn token của khoá Jev bạn đang dùng.",
+          "cancel": "Giữ tắt",
+          "yes": "Bật Jev"
+        }
+      }
     },
     "security": {
       "lockedScopeIgnored": "Giá trị bạn đã lưu (không giới hạn) không có hiệu lực.",
@@ -176,7 +238,7 @@
         "title": "Provider không ép được phạm vi đọc",
         "label": "Cho phép dùng provider không ép được phạm vi đọc (Codex)",
         "hint": "Mặc định tắt: khi phạm vi đọc là chỉ trong worktree, project không dùng được các provider này.",
-        "notYet": "Phiên bản này mới lưu lựa chọn, chưa áp dụng: provider này vẫn bị chặn khi phạm vi đọc là chỉ trong worktree.",
+        "applies": "Bật: chỉ áp cho session mới. Tắt: session đang mở cũng bị chặn từ lượt kế tiếp.",
         "confirm": {
           "title": "Cho phép provider không ép được phạm vi đọc?",
           "body": "Áp dụng cho project {{name}}. Hậu quả:",
@@ -340,7 +402,7 @@
   },
   "provider.claude": "Claude",
   "provider.codex": "Codex",
-  "provider.claude.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY.",
+  "provider.claude.loginHint": "aidev dùng chung đăng nhập với Claude Code trên máy này (thư mục ~/.claude, hoặc thư mục trong biến CLAUDE_CONFIG_DIR nếu bạn có đặt); lịch sử phiên của aidev nằm riêng trong thư mục dữ liệu của aidev. Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY, rồi mở lại màn hình này.",
   "provider.codex.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Codex, hoặc đặt biến môi trường OPENAI_API_KEY.",
   "agentSettings": {
     "providersTitle": "Provider",
@@ -363,6 +425,7 @@
     },
     "usingDefault": "Đang dùng chuỗi mặc định built-in. Thêm dòng để sửa.",
     "emptyChain": "Chuỗi trống — thêm ít nhất một dòng hoặc dùng mặc định.",
+    "chainOf": "Chuỗi agent: {{role}}",
     "provider": "Provider dòng {{n}}",
     "model": "Model dòng {{n}}",
     "effort": "Effort dòng {{n}}",
@@ -376,7 +439,8 @@
       "ok": "Dùng được",
       "not_logged_in": "Chưa đăng nhập",
       "model_not_found": "Model không có trong danh sách",
-      "unknown_provider": "Provider không có"
+      "unknown_provider": "Provider không có",
+      "team_restricted": "Nhóm không cho dùng"
     },
     "up": "↑",
     "down": "↓",
@@ -642,6 +706,7 @@
       "security": "Bảo mật"
     },
     "saved": "Đã lưu.",
+    "saving": "Đang lưu…",
     "saveError": "Không lưu được (mã {{code}}).",
     "loadError": "Không đọc được cài đặt (mã {{code}}).",
     "general": {

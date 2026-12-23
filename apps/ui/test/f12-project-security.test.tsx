@@ -205,9 +205,9 @@ describe('Tab Bảo mật: allowUnscopedProviders (T-12-30, F12 R16)', () => {
     expect(env.updates()).toEqual([{ allowUnscopedProviders: true }, { allowUnscopedProviders: false }]);
   });
 
-  it('F12 R16: nói rõ bản này chưa áp dụng cờ (T-06-32)', async () => {
+  it('F12 R16, INV-04: nói rõ bật chỉ áp cho session mới, tắt thì session đang mở cũng bị chặn (T-06-32)', async () => {
     await open();
-    expect(within(await screen.findByRole('group', { name: 'Provider không ép được phạm vi đọc' })).getByRole('note').textContent).toContain('chưa áp dụng');
+    expect(within(await screen.findByRole('group', { name: 'Provider không ép được phạm vi đọc' })).getByRole('note').textContent).toBe('Bật: chỉ áp cho session mới. Tắt: session đang mở cũng bị chặn từ lượt kế tiếp.');
   });
 
   it('F12 R2c, R16: nhóm khoá allow_unscoped_providers → ô tắt, không sửa được, kèm nguồn; phạm vi đọc không bị khoá theo', async () => {

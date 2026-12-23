@@ -18,6 +18,15 @@ export const PINNED_MODELS: Readonly<Record<DecisionProfile, string>> = {
 };
 export const TIMEOUT_SECONDS = { min: DECISION_TIMEOUT_MS.min / 1000, max: DECISION_TIMEOUT_MS.max / 1000 } as const;
 
+/**
+ * Host nhận dữ liệu của từng profile (F12 R19, F14 R1). Không API nào trả host và UI chỉ import contracts, nên chép ở đây;
+ * test so với `decision-jev/src/profiles.ts` để hai bên không lệch.
+ */
+export const JEV_HOSTS: Readonly<Record<DecisionProfile, string>> = {
+  typesafe: 'api.typesafe.ai',
+  aimlapi: 'api.aimlapi.com',
+};
+
 /** Ô đã sửa, đúng như người dùng gõ; khoá vắng = chưa sửa. */
 export interface JevDraft {
   profile?: DecisionProfile;

@@ -70,6 +70,34 @@ describe('kernel/chat — chat.setAgent (T-04-15)', () => {
     expect(events('chat_agent_changed')).toEqual([]);
   });
 
+  it('AC-06-18, INV-04: session tạo khi chưa cho provider không ép được phạm vi đọc → đổi sang nó bị từ chối ngay, dù cài đặt nay đã bật; cho từ lúc tạo thì đổi được', async () => {
+    const codex = scriptedProvider('codex');
+    codex.manifest.capabilities.readScope = 'none';
+    ch = chatHarness({ resolve, providers: [scriptedProvider('fake'), codex], register: (h) => registerChatHandlers(h.router) });
+    const at = (allowUnscoped: boolean) => () => Promise.resolve({ readScope: 'worktree' as const, readAllow: [], ...(allowUnscoped ? { allowUnscoped } : {}) });
+    ch.rt.readScope = at(false);
+    const s = await ch.create('a');
+    await ch.settle();
+    ch.rt.readScope = at(true);
+    await expect(setAgent(s.id, 'codex', 'fake-large')).rejects.toMatchObject({
+      error: { code: 'validation_failed', reason: 'agent_unavailable', agentErrors: { assistant: [{ ref: { provider: 'codex', model: 'fake-large' }, reason: 'read_scope' }] } },
+    });
+    await expect(setAgent(s.id, 'khong-co', 'x')).rejects.toMatchObject({ error: { agentErrors: { assistant: [{ reason: 'unknown_provider' }] } } });
+    expect(events('chat_agent_changed')).toEqual([]);
+
+    const later = await ch.create('b');
+    await ch.settle();
+    expect((await setAgent(later.id, 'codex', 'fake-large')).session.agent).toEqual({ provider: 'codex', model: 'fake-large' });
+    await ch.submit(later.id, 'c');
+    await ch.settle();
+    expect(codex.inputs).toHaveLength(1);
+    // Tắt cờ → lượt kế tiếp không chạy.
+    ch.rt.readScope = at(false);
+    await ch.submit(later.id, 'd');
+    await ch.settle();
+    expect(codex.inputs).toHaveLength(1);
+  });
+
   it('chọn lại đúng agent hiện tại → không có event; chat đã huỷ → conflict', async () => {
     harness();
     const s = await ch.create('a');
