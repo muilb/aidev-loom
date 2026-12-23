@@ -17,8 +17,15 @@ const MISSING = '3f1c2b9a-7d4e-4a6b-9c8d-999999999999';
 
 const dirs: string[] = [];
 afterEach(() => {
-  // Windows: CLI vừa thoát có thể còn giữ file trong thư mục tạm (EBUSY) → thử lại.
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // Windows: process Claude Code vừa xong lượt có thể còn giữ thư mục làm việc tạm một lúc (EBUSY, CI #534) → thử lại; vẫn
+  // không được thì chỉ cảnh báo, không che kết quả của ca test (như prompt-text.test.ts, review #235).
+  for (const d of dirs.splice(0)) {
+    try {
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (e) {
+      console.warn(`không dọn được ${d}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
 });
 
 function tmp(prefix: string): string {
