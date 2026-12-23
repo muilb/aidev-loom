@@ -34,7 +34,9 @@ export function globFiles(files: readonly string[]): (glob: string) => string[] 
     const g = clean(glob);
     const at = g.search(/[*?]/);
     if (at < 0) return prepared.filter((f) => f.path === g).map((f) => f.file);
-    const pattern = g.split('/');
+    const split = g.split('/');
+    // `x/**` ở cuối là mọi thứ BÊN TRONG `x` (như git): cần ít nhất một đoạn, nên `a*/**` không khớp file `a`.
+    const pattern = split.length > 1 && split.at(-1) === '**' ? [...split.slice(0, -1), '*', '**'] : split;
     // Phần chữ trước ký tự đại diện đầu tiên loại nhanh gần hết file.
     const prefix = g.slice(0, at);
     return prepared.filter((f) => f.path.startsWith(prefix) && wild(pattern, f.segments, '**', segment)).map((f) => f.file);
