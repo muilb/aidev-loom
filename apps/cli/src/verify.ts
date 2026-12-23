@@ -136,7 +136,7 @@ export async function runVerify(argv: readonly string[], io: { out(line: string)
     if (err instanceof ArgsError) return fail('invalid_args', err.message, EXIT.input);
     const message = err instanceof Error ? err.message : String(err);
     if (err instanceof MemoryLintError) return fail(err.code, `${message}; ${FULL_HISTORY}`, EXIT_UNVERIFIED);
-    if (err instanceof MemoryHistoryError) return fail(err.code, err.code === 'history_incomplete' ? `${message}; ${FULL_HISTORY}, không so hai điểm base..head thay thế` : `${message}; kiểm lại --base`, EXIT_UNVERIFIED);
+    if (err instanceof MemoryHistoryError) return fail(err.code, err.code === 'history_incomplete' ? `${message}; ${FULL_HISTORY}. Verify không thay bằng so hai điểm base..head` : `${message}; kiểm lại --base và --head`, EXIT_UNVERIFIED);
     return fail('memory_unreadable', message, EXIT_UNVERIFIED);
   }
 }

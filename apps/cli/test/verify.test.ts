@@ -277,7 +277,7 @@ describe('aidev-cli verify — không kiểm được thì không phải là đ�
   }, 60_000);
 
   it('AC-15-29: clone nông có base và head mà thiếu lịch sử để tìm chắc điểm tách nhánh → mã 4, nêu cách sửa, không so hai điểm; đủ sâu → chạy được', async () => {
-    const { repo, base } = repoWith(PAIR);
+    const { repo } = repoWith(PAIR);
     const mid = commit(repo, { 'src/a.ts': '2\n' });
     const target = commit(repo, { [`${DIR}moi.md`]: md('moi', '[[goc]]') });
     git(repo, ['branch', 'dich']);
