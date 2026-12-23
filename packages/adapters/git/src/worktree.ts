@@ -7,8 +7,8 @@ import type { AbortSignalLike, Workspace } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
-import { provenHeadTree } from './head-diff.ts';
-import { RepoObjectError, blobSizes, entryAt, provenCommit, readBlobs } from './proven-objects.ts';
+import { commitListing } from './head-diff.ts';
+import { blobSizes, entryAt, readBlobs } from './proven-objects.ts';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -37,9 +37,7 @@ const ATTRIBUTES_BYTES = 64 * 1024 * 1024;
  * hay hỏng object → `RepoObjectError`, không coi như không dùng LFS.
  */
 export async function lfsRequiredAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
-  const { tree } = await provenCommit(git, repo, sha);
-  const listing = await provenHeadTree(git, repo, tree, undefined, sha);
-  if (listing === null) throw new RepoObjectError(repo, `không đọc được cây của commit ${sha}`);
+  const listing = await commitListing(git, repo, sha);
   const oids = [...new Set([...listing.files.matchAll(/(?<![^\0])100\d{3} blob ([0-9a-f]+)\t(?:[^\0]*\/)?\.gitattributes\0/g)].map((m) => m[1] ?? ''))];
   const bytes = (await blobSizes(git, repo, oids)).reduce((n, b) => n + b, 0);
   if (bytes > ATTRIBUTES_BYTES) throw new WorkspaceError('git_failed', `Các file .gitattributes ở commit ${sha} quá lớn (${bytes} byte)`);

@@ -1,0 +1,165 @@
+// Diff, nội dung và lịch sử cho bước policy đọc theo sha đã chốt: đúng như git trên repo thường, và báo lỗi khi kho git thiếu hay
+// hỏng (F08 R8, R11, INV-06; T-08-07).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  RepoObjectError, commitListing, commitsBetween, filePatch, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type GitClient,
+} from '../src/index.ts';
+import { sameChanges } from '../src/proven-diff.ts';
+import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { dropLoose, putLoose, raw, store } from './object-store.ts';
+
+const { git } = makeKit();
+/** Client với bộ nhớ trống; `before` chạy trước mỗi lệnh. */
+const fresh = (before?: (args: readonly string[]) => void): GitClient => ({
+  run: (cwd, args, o) => (before?.(args), git.run(cwd, args, o)), out: (cwd, args, o) => (before?.(args), git.out(cwd, args, o)),
+});
+const at = (repo: string, rev: string): string => raw(repo, ['rev-parse', rev]).toString().trim();
+function commit(repo: string, files: Record<string, string> = {}): string {
+  write(repo, files);
+  raw(repo, ['add', '-A']);
+  raw(repo, ['commit', '-q', '--allow-empty', '-m', 'c']);
+  return at(repo, 'HEAD');
+}
+const stores = (): string[] => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('aidev-diff-'));
+
+describe('đúng như git trên repo thường', { timeout: 60_000 }, () => {
+  it('readDiff, rangePatch: thêm, sửa, xoá, đổi tên (y hệt và có sửa), mode, đổi loại, file ↔ thư mục, nhị phân, thuộc tính, gitlink, tên có dấu và tab', async () => {
+    const repo = path.join(tmp('diff '), 'r');
+    const long = (s: string): string => Array.from({ length: 30 }, (_, i) => `${s} ${i}\n`).join('');
+    const first = await initRepo(git, repo, {
+      'cũ/y hệt.ts': long('a'), 'cũ/sửa.ts': long('b'), 'bỏ.ts': 'x\n', 'chạy.sh': 'x\n', 'loại.ts': 'đích', 'thành thư mục': long('c'), 'thư mục/x': '1\n',
+      '.gitattributes': '*.lock -diff\n', 'a.lock': '1\n', 'sâu/a/b/c.ts': '1\n', 'sâu/a.ts': 'giữ\n', 'nối.ts': '1\n',
+    });
+    for (const f of ['cũ', 'bỏ.ts', 'thành thư mục', 'thư mục']) fs.rmSync(path.join(repo, f), { recursive: true });
+    write(repo, {
+      'mới/y hệt.ts': long('a'), 'mới/sửa.ts': `${long('b')}thêm\n`, 'thành thư mục/x': long('c'), 'thư mục': '1\n', 'a.lock': '2\n', 'ảnh.bin': '\0\x01', 'sâu/a/b/c.ts': '2\n',
+    });
+    raw(repo, ['add', '-A']);
+    raw(repo, ['update-index', '--chmod=+x', 'chạy.sh']);
+    const blob = raw(repo, ['hash-object', '-w', '--stdin'], Buffer.from('tab\n')).toString().trim();
+    raw(repo, ['update-index', '--add', '--index-info'], Buffer.from(`120000 ${at(repo, 'HEAD:loại.ts')}\tloại.ts\n160000 ${first}\tnối.ts\n160000 ${first}\tkho con\n`));
+    raw(repo, ['-c', 'core.protectNTFS=false', 'update-index', '-z', '--index-info'], Buffer.from(`100644 ${blob}\tcó\ttab\0`));
+    raw(repo, ['commit', '-q', '-m', 'c']);
+    const second = at(repo, 'HEAD');
+    for (const [from, to] of [[first, second], [second, first]] as const) {
+      const plain = (mode: string): string => raw(repo, ['diff', mode, '-z', '-M', '--ignore-submodules=none', from, to]).toString();
+      const nums = new Map(parseNumstat(plain('--numstat')).map(({ path: p, ...n }) => [p, n]));
+      const want = parseRaw(plain('--raw')).map((r) => ({ ...r, ...nums.get(r.path) }));
+      expect(new Set(want.map((r) => r.status))).toEqual(new Set(['A', 'D', 'M', 'R', 'T']));
+      expect(await readDiff(fresh(), repo, from, to)).toEqual(want);
+      const show = ['mới/sửa.ts', 'cũ/sửa.ts', 'thư mục', 'loại.ts', 'kho con'];
+      const patch = raw(repo, ['-c', 'core.quotePath=false', 'diff', '-p', '-M', '--submodule=short', from, to, '--', ...show.map((p) => `:(top,literal)${p}`)]).toString();
+      expect(await rangePatch(fresh(), repo, { from, to }, { show, hide: [] })).toBe(patch);
+    }
+    expect([await readDiff(git, repo, first, first), await rangePatch(git, repo, { from: first, to: first }, { show: ['a.lock'], hide: [] })]).toEqual([[], '']);
+    expect(stores()).toEqual([]);
+  });
+
+  it('commitsBetween: merge, nhánh tách từ trước `from`, commit gốc khác, commit rỗng → danh sách và file như git', async () => {
+    const repo = path.join(tmp('lịch sử '), 'r');
+    const root = await initRepo(git, repo, { 'a.ts': '1\n', 'd/b.ts': '1\n' });
+    raw(repo, ['branch', 'xưa']);
+    const from = commit(repo, { 'a.ts': '2\n' });
+    raw(repo, ['checkout', '-q', 'xưa']);
+    commit(repo, { 'xưa.ts': '1\n' });
+    raw(repo, ['checkout', '-q', '--orphan', 'gốc-khác']);
+    commit(repo, { 'gốc khác.ts': '1\n' });
+    raw(repo, ['checkout', '-q', 'main']);
+    raw(repo, ['merge', '-q', '--no-ff', '-m', 'm', 'xưa']);
+    raw(repo, ['merge', '-q', '-s', 'ours', '--allow-unrelated-histories', '-m', 'm', 'gốc-khác']);
+    commit(repo);
+    const to = commit(repo, { 'd/b.ts': '2\n' });
+    const listed = raw(repo, ['rev-list', '--reverse', `${from}..${to}`]).toString().trim().split('\n');
+    expect(listed).toHaveLength(6);
+    const files = (sha: string): string[] => [...new Set(raw(repo, ['diff-tree', '--no-commit-id', '-r', '-z', '--name-only', '-m', '--root', sha]).toString().split('\0').filter((f) => f !== ''))];
+    expect(await commitsBetween(fresh(), repo, from, to)).toEqual(listed.map((sha) => ({ sha, files: files(sha) })));
+    // HEAD lùi về trước, hay đứng yên: không có commit nào.
+    expect([await commitsBetween(git, repo, to, root), await commitsBetween(git, repo, to, to)]).toEqual([[], []]);
+  });
+
+  it('repo sha-256', async () => {
+    const repo = path.join(tmp('diff 256 '), 'r');
+    fs.mkdirSync(repo);
+    raw(repo, ['init', '-q', '-b', 'main', '--object-format=sha256']);
+    const from = await initRepo(git, repo, { 'a.ts': '1\n' });
+    const to = commit(repo, { 'a.ts': '2\n' });
+    expect(await readDiff(fresh(), repo, from, to)).toMatchObject([{ status: 'M', path: 'a.ts', added: 1, deleted: 1 }]);
+    expect(await commitsBetween(fresh(), repo, from, to)).toEqual([{ sha: to, files: ['a.ts'] }]);
+  });
+});
+
+describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
+  it('INV-06: commit, thư mục hay file của hai phía khác nội dung, thiếu → ném; không thành "không có thay đổi"; trả lại thì đọc được', async () => {
+    const repo = path.join(tmp('diff hỏng '), 'r');
+    const from = await initRepo(git, repo, { 'k/x.ts': '1\n', 'a.ts': '1\n' });
+    const mid = commit(repo, { 'k/x.ts': '2\n' });
+    const to = commit(repo, { 'a.ts': '2\n' });
+    const objects = store(repo);
+    const range = { from, to };
+    const reads: Record<string, (g: GitClient) => Promise<unknown>> = {
+      diff: (g) => readDiff(g, repo, from, to), patch: (g) => rangePatch(g, repo, range, { show: ['k/x.ts'], hide: [] }), file: (g) => filePatch(g, repo, range, { path: 'k/x.ts' }, 1000),
+      show: (g) => showFile(g, repo, to, 'k/x.ts'), commits: (g) => commitsBetween(g, repo, from, to), listing: (g) => commitListing(g, repo, from),
+    };
+    const cases: [string, 'commit' | 'tree' | 'blob', string | null, string[]][] = [
+      [`${from}^{tree}`, 'tree', `${to}^{tree}`, ['diff', 'patch', 'commits', 'listing']],
+      [`${from}:k`, 'tree', `${to}:k`, ['diff', 'file', 'commits', 'listing']],
+      [`${to}:k`, 'tree', `${from}:k`, ['diff', 'show']],
+      [`${to}:k/x.ts`, 'blob', `${from}:k/x.ts`, ['diff', 'patch', 'file', 'show']],
+      [`${from}:k/x.ts`, 'blob', null, ['diff', 'patch']],
+      [to, 'commit', from, ['diff', 'show', 'commits']],
+      [mid, 'commit', from, ['commits']],
+      [mid, 'commit', null, ['commits']],
+    ];
+    for (const [rev, type, other, names] of cases) {
+      const oid = at(repo, rev);
+      const real = raw(repo, ['cat-file', type, oid]);
+      const body = other === null ? null : raw(repo, ['cat-file', type, other]);
+      if (body === null) dropLoose(objects, oid);
+      else putLoose(objects, oid, type, body);
+      for (const name of names) await expect(reads[name]?.(fresh()), `${rev} ${name}`).rejects.toMatchObject({ code: 'workspace_error', reason: 'git_failed' });
+      putLoose(objects, oid, type, real);
+    }
+    // Nội dung đổi sau khi đã so cây, ngay trước lúc chép: vẫn không dùng.
+    const oid = at(repo, `${to}:k/x.ts`);
+    const swap = fresh((args) => {
+      if (args.includes('pack-objects')) putLoose(objects, oid, 'blob', Buffer.from('3\n'));
+    });
+    await expect(readDiff(swap, repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
+    putLoose(objects, oid, 'blob', Buffer.from('2\n'));
+    expect(await readDiff(fresh(), repo, from, to)).toHaveLength(2);
+    expect(stores()).toEqual([]);
+  });
+
+  it('INV-06, F08 R11: lịch sử git liệt kê khác với commit cha ghi trong nội dung → ném', async () => {
+    const repo = path.join(tmp('lịch sử hỏng '), 'r');
+    const from = await initRepo(git, repo, { 'a.ts': '1\n' });
+    const mid = commit(repo, { 'a.ts': '2\n' });
+    const to = commit(repo, { 'a.ts': '3\n' });
+    const list = (change: (shas: string[]) => string[]): GitClient => ({
+      ...git, run: async (cwd, args, o) => {
+        const res = await git.run(cwd, args, o);
+        return args.includes('--reverse') ? { ...res, stdout: change(res.stdout.split('\n').filter((s) => s !== '')).map((s) => `${s}\n`).join('') } : res;
+      },
+    });
+    for (const change of [() => [], (s: string[]) => s.filter((x) => x !== mid), (s: string[]) => s.filter((x) => x !== to), (s: string[]) => [from, ...s]]) {
+      await expect(commitsBetween(list(change), repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
+    }
+    expect(await commitsBetween(list((s) => s), repo, from, to)).toHaveLength(2);
+    fs.writeFileSync(path.join(repo, '.git', 'shallow'), `${mid}\n`);
+    await expect(commitsBetween(fresh(), repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
+  });
+});
+
+it('sameChanges: thiếu, thừa, khác oid hay mode → false; cặp đổi tên tính là một xoá và một thêm', () => {
+  const [a, b] = ['a'.repeat(40), 'b'.repeat(40)];
+  const none = '0'.repeat(40);
+  const f = (oid: string, mode = '100644') => ({ mode, oid });
+  const changes = [{ path: 'cũ', before: f(a), after: null }, { path: 'mới', before: null, after: f(b) }, { path: 'x', before: f(a), after: f(b) }];
+  const x = `:100644 100644 ${a} ${b} M\0x\0`;
+  const renamed = `:100644 100644 ${a} ${b} R090\0cũ\0mới\0`;
+  expect([sameChanges(renamed + x, changes), sameChanges(`:100644 000000 ${a} ${none} D\0cũ\0:000000 100644 ${none} ${b} A\0mới\0${x}`, changes)]).toEqual([true, true]);
+  for (const bad of [renamed, renamed + x + x, `${renamed}${x.replace(b, a)}`, `${renamed}${x.replace('100644 1', '100755 1')}`, `${renamed}${x}rác`, renamed.slice(0, -1)]) expect(sameChanges(bad, changes)).toBe(false);
+});

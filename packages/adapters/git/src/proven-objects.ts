@@ -28,8 +28,8 @@ const ENTRY_COST = 6;
 /** Trần output khi đọc commit và tree: lớn hơn thì lỗi, không dùng phần đọc được. */
 const TREE_BYTES = 256 * 1024 * 1024;
 /** Trần số mục và độ sâu khi liệt kê đệ quy: cùng một tree có thể lặp lại ở nhiều chỗ. */
-const MAX_ENTRIES = 200_000;
-const MAX_DEPTH = 512;
+export const MAX_ENTRIES = 200_000;
+export const MAX_DEPTH = 512;
 
 interface Loaded {
   objects: Map<string, Proven>;
@@ -154,7 +154,8 @@ async function objects<T extends ObjectType>(
   });
 }
 
-async function treeEntries(git: GitClient, root: string, oids: readonly string[]): Promise<(readonly Entry[])[]> {
+/** Các mục của từng tree, cùng thứ tự với `oids`. */
+export async function treeEntries(git: GitClient, root: string, oids: readonly string[]): Promise<(readonly Entry[])[]> {
   return (await objects(git, root, 'tree', oids, TREE_BYTES)).map((t) => t.entries);
 }
 
@@ -172,6 +173,14 @@ export async function provenCommit(git: GitClient, root: string, sha: string): P
   const [commit] = await objects(git, root, 'commit', [sha], TREE_BYTES, [`${sha}^{tree}`]);
   if (commit === undefined) throw lost(root, 'commit', sha, '');
   return commit;
+}
+
+/** Nhiều commit cùng lúc, cùng thứ tự với `shas`: oid cây gốc và các commit cha ghi trong nội dung. */
+export async function provenCommits(git: GitClient, root: string, shas: readonly string[]): Promise<{ sha: string; tree: string; parents: string[] }[]> {
+  shas.forEach((sha) => assertFullSha(sha));
+  return (await objects(git, root, 'commit', shas, TREE_BYTES)).map(({ tree, body }, i) => ({
+    sha: shas[i] ?? '', tree, parents: [...(/^tree .+\n((?:parent .+\n)*)/.exec(body)?.[1] ?? '').matchAll(/^parent ([0-9a-f]+)$/gm)].map((m) => m[1] ?? ''),
+  }));
 }
 
 /** Mục `path` (từ gốc repo, dấu `/`, khớp nguyên văn) ở commit `sha`; commit không có đường dẫn đó → null. */

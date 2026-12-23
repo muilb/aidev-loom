@@ -22,11 +22,13 @@ const sessionRow = (db: Db, sessionId: string): Row | undefined =>
 /** Git ghim vào `gitDir` của worktree session; ném lỗi khi session không có worktree đã ghim. */
 export function pinnedSession(db: Db, git: GitClient, sessionId: string, row = sessionRow(db, sessionId)): () => { git: GitClient; dir: string } {
   const info = row?.ws ? WorkspaceInfoSchema.safeParse(JSON.parse(row.ws)) : null;
+  // Một client cho mọi lần đọc: object đã kiểm mã băm được nhớ theo client.
+  let client: { git: GitClient; dir: string } | undefined;
   return () => {
     if (!info?.success || info.data.gitDir === undefined) throw new Error('session không có worktree đã ghim gitDir');
     const { path: dir, gitDir } = info.data;
     // `<common>/worktrees/<tên>` → `<common>` (worktree do engine tạo), như `session-git.ts`.
-    return { git: pinGit(git, dir, gitDir, path.dirname(path.dirname(gitDir))), dir };
+    return (client ??= { git: pinGit(git, dir, gitDir, path.dirname(path.dirname(gitDir))), dir });
   };
 }
 

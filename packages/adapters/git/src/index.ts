@@ -62,6 +62,7 @@ export { RepoObjectError } from './proven-objects.ts';
 export { pathOidAt, type PathRead, readPathsAt, readTreeFiles, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { uncommittedFiles } from './uncommitted.ts';
+export { commitListing } from './head-diff.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
 export { baseStatus, type BaseStatusRequest } from './base-status.ts';
