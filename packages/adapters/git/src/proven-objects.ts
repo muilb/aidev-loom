@@ -28,8 +28,8 @@ const ENTRY_COST = 6;
 /** Trần output khi đọc commit và tree: lớn hơn thì lỗi, không dùng phần đọc được. */
 const TREE_BYTES = 256 * 1024 * 1024;
 /** Trần số mục và độ sâu khi liệt kê đệ quy: cùng một tree có thể lặp lại ở nhiều chỗ. */
-const MAX_ENTRIES = 200_000;
-const MAX_DEPTH = 512;
+export const MAX_ENTRIES = 200_000;
+export const MAX_DEPTH = 512;
 
 interface Loaded {
   objects: Map<string, Proven>;
@@ -154,7 +154,8 @@ async function objects<T extends ObjectType>(
   });
 }
 
-async function treeEntries(git: GitClient, root: string, oids: readonly string[]): Promise<(readonly Entry[])[]> {
+/** Mục (tên dạng byte latin1, mode chuẩn hoá) của các tree `oids`, cùng thứ tự; đọc một lần cho cả danh sách. */
+export async function treeEntries(git: GitClient, root: string, oids: readonly string[]): Promise<(readonly Entry[])[]> {
   return (await objects(git, root, 'tree', oids, TREE_BYTES)).map((t) => t.entries);
 }
 
