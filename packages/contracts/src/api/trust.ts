@@ -28,21 +28,21 @@ export type TrustDiff = z.infer<typeof TrustDiffSchema>;
 // ───────────────────────── Tin cậy workflow của project theo nội dung (F12 R2d, INV-21; T-05-09) ─────────────────────────
 
 /**
- * Trần của phần tin cậy workflow. `promptBytes` (một `prompt_file`), `promptTotalBytes` (mọi `prompt_file` của một workflow): bằng
- * trần lúc dựng snapshot, vượt thì không chạy được nên cũng không tin cậy được. `promptHead`: số ký tự đầu của file quá lớn trả
- * về để xem. `files`: file workflow + tối đa một `prompt_file` mỗi bước.
+ * Trần của phần tin cậy workflow. `promptBytes` (một `prompt_file` hay một file lệnh), `promptTotalBytes` (tổng `prompt_file` và file
+ * lệnh của một workflow): vượt thì không tin cậy được; riêng `prompt_file` còn là trần lúc dựng snapshot. `promptHead`: số ký tự đầu
+ * của file quá lớn trả về để xem. `files`: file workflow + mỗi bước tối đa một `prompt_file` và một file lệnh nó gọi.
  */
 export const WORKFLOW_TRUST_LIMITS = {
   promptBytes: WORKFLOW_LIMITS.maxFileBytes,
   promptTotalBytes: 4 * WORKFLOW_LIMITS.maxFileBytes,
   promptHead: 4096,
-  files: WORKFLOW_LIMITS.maxSteps + 1,
+  files: 2 * WORKFLOW_LIMITS.maxSteps + 1,
   path: 1024,
 } as const;
 
 /**
  * Tin cậy của workflow sẽ chạy: `not_required` = built-in hoặc của user (không phải dữ liệu của repo); `untrusted` = workflow
- * project mà file workflow hoặc một `prompt_file` chưa được tin cậy đúng nội dung, kể cả khi không đọc được.
+ * project mà file workflow, một `prompt_file` hoặc một file lệnh nó gọi chưa được tin cậy đúng nội dung, kể cả khi không đọc được.
  */
 export const WORKFLOW_TRUST_STATES = ['not_required', 'trusted', 'untrusted'] as const;
 export const WorkflowTrustStateSchema = z.enum(WORKFLOW_TRUST_STATES);
@@ -54,21 +54,30 @@ export const WorkflowTrustPathSchema = z
   .max(WORKFLOW_TRUST_LIMITS.path)
   .regex(/^\.aidev\/workflows(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+$/u);
 
+/** File lệnh của repo (T-05-14): `.md` dưới `.claude/commands/`, cùng luật ký tự. Không nhận chỗ khác của `.claude/`. */
+export const CommandTrustPathSchema = z
+  .string()
+  .max(WORKFLOW_TRUST_LIMITS.path)
+  .regex(/^\.claude\/commands(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+(?<=[^/]\.md)$/u);
+
 /**
  * Một mục của tập đã tin cậy: file + mã nội dung. `sha256` của `workflow` = `hash` của workflow đã parse (như `workflow.get`),
- * của `prompt` = SHA-256 các byte của file ở commit.
+ * của `prompt` = SHA-256 các byte của file ở commit, của `command` = SHA-256 bản đã làm sạch (F06 R2b), đúng bản đưa cho provider.
  */
-export const WorkflowTrustFileSchema = z.strictObject({
-  kind: z.enum(['workflow', 'prompt']),
-  path: WorkflowTrustPathSchema,
-  sha256: z.string().regex(/^[0-9a-f]{64}$/),
-});
+export const WorkflowTrustFileSchema = z
+  .strictObject({
+    kind: z.enum(['workflow', 'prompt', 'command']),
+    path: z.union([WorkflowTrustPathSchema, CommandTrustPathSchema]),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .refine((f) => (f.kind === 'command') === CommandTrustPathSchema.safeParse(f.path).success, { message: 'path_not_for_kind', path: ['path'] });
 export type WorkflowTrustFile = z.infer<typeof WorkflowTrustFileSchema>;
 
 /**
  * Phần file workflow của lỗi `trust_required`: các file chưa tin cậy được của đúng workflow mà session định chạy, đọc ở
  * `configSha`. `new` = chưa từng tin cậy file này, `changed` = đã tin cậy nội dung khác, `unreadable` = không đọc được đủ
- * (thiếu, quá lớn, không phải file thường). `path` có chữ của repo: chỉ là dữ liệu; `prompt_file` khai sai thì là nguyên văn.
+ * (thiếu, quá lớn, không phải file thường). `path` có chữ của repo: chỉ là dữ liệu; `prompt_file` khai sai, hay lệnh không ra được
+ * đúng một file, thì là nguyên văn.
  */
 export const WorkflowTrustRequiredSchema = z.strictObject({
   id: WorkflowIdSchema,

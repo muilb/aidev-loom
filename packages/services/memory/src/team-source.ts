@@ -34,6 +34,8 @@ export interface TeamMemory {
   units: readonly MemoryUnit[];
   /** Mọi lỗi R15 của kho (màn Memory, `memory.lint`). */
   issues: readonly MemoryLintIssue[];
+  /** Cả kho vượt `MEMORY_STORE_LIMITS`: chưa đọc mục nào, khác với kho rỗng. */
+  tooLarge?: true;
 }
 
 export interface TeamSource extends MemorySource {
@@ -57,7 +59,7 @@ async function load(tree: MemoryTree, treeHash: string): Promise<TeamMemory> {
   if ('tooLarge' in tree) {
     const { maxFiles, maxBytes } = MEMORY_STORE_LIMITS;
     const message = `Kho có ${tree.tooLarge.files} file, ${tree.tooLarge.bytes} byte, vượt trần ${maxFiles} file / ${maxBytes / 1024 / 1024} MB: không đọc mục nào`;
-    return { treeHash, entries: [], units: [], issues: [formatIssue(MEMORY_DIR, message)] };
+    return { treeHash, entries: [], units: [], issues: [formatIssue(MEMORY_DIR, message)], tooLarge: true };
   }
   const issues = tree.skipped.map((s) => formatIssue(s.path, SKIP_REASONS[s.reason]));
   const byId = new Map<string, TeamEntry[]>();
@@ -104,6 +106,11 @@ export function createTeamSource({ reader, onError }: { reader: MemoryTreeReader
     tier: 'semantic',
     inspect,
     version: async (ref) => (await reader.treeHash(ref.root, ref.configSha)) ?? NO_STORE_VERSION,
-    load: async (ref) => [...(await inspect(ref)).units],
+    load: async (ref) => {
+      const m = await inspect(ref);
+      // Kho vượt trần: ném, để index không lưu nhầm thành kho rỗng (R9). Màn Memory và lint vẫn có lỗi này ở `inspect().issues`.
+      if (m.tooLarge) throw new Error(`memory nhóm ${(m.treeHash ?? '').slice(0, 12)}: ${m.issues[0]?.message ?? 'kho quá lớn'}`);
+      return [...m.units];
+    },
   };
 }
