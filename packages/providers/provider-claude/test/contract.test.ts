@@ -265,7 +265,7 @@ describe('provider-claude — riêng', () => {
     expect(o).toMatchObject({ effort: 'high', resume: 'sess-1', persistSession: false, maxTurns: 4, model: 'haiku', cwd: CWD });
     expect(o?.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', excludeDynamicSections: true, append: 'X' });
     expect(o?.outputFormat).toEqual({ type: 'json_schema', schema: { type: 'object' } });
-    expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev', MAX_STRUCTURED_OUTPUT_RETRIES: '2' });
+    expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev', MAX_STRUCTURED_OUTPUT_RETRIES: '2', CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' });
     await runTurn(provider, harness.input({ profile: 'none' }));
     expect(spy.lastOptions()?.tools).toEqual([]);
   });
