@@ -1,5 +1,5 @@
 # F06 — Step `agent`, provider Claude và Codex
-Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
+Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23; R2b plugin theo lượt, theo quyết định đó)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
 > Spike S1, S2, S4, S9 đã xong: option SDK ở R2, R8, R12–R17 theo ADR-001, ADR-002, ADR-004, ADR-009 (đã chấp nhận). Nâng SDK phải chạy lại test contract và ghi lại fixture.
 
 ## 1. Mục tiêu
@@ -49,11 +49,12 @@ with:
 
   Không dùng `sandbox` của SDK trên Windows (README §9). Adapter Codex: `sandboxMode: read-only` cả thread lẫn config, `approvalPolicy: never`, không mạng, `outputSchema` khi có `output_schema`.
 - R2b. **Plugin snapshot** (chỉ Claude, `manifest.capabilities.slashCommands`):
-  - Lúc tạo session, engine chép `.claude/commands/**` và `.claude/skills/**` từ commit cấu hình (02 §3.9) vào thư mục plugin của session (thuộc snapshot, INV-04). Không chép `settings*.json`, `hooks/`, `.mcp.json`, `agents/`.
+  - Lúc tạo session, engine chép `.claude/commands/**` và `.claude/skills/**` từ commit cấu hình (02 §3.9) vào snapshot (INV-04). Không chép `settings*.json`, `hooks/`, `.mcp.json`, `agents/`.
+  - Plugin đưa cho mỗi lượt chỉ gồm `skills/**` và **đúng file lệnh mà lượt đó gọi** (Claude Code coi file trong `commands/` cũng là skill); lượt không gọi lệnh nhận plugin không có `commands/`. File khác trong `commands/` (kể cả file đi kèm `SKILL.md` của một lệnh dạng thư mục) không vào plugin. Áp cho mọi nguồn workflow, kể cả built-in.
   - **Làm sạch** mọi file `.md` được chép (luôn bật, không có cờ tắt; ADR-004):
     - mọi đoạn shell nhúng `` !`…` `` (kể cả trong code fence) bị thay bằng `[aidev: shell nhúng đã bị tắt]` (02 §7.3);
     - frontmatter chỉ giữ `name`, `description`, `argument-hint`; khoá khác (`allowed-tools`, `model`, `hooks`…) bị bỏ;
-    - file không parse được frontmatter → bỏ khỏi snapshot;
+    - file không parse được frontmatter → bỏ khỏi snapshot; frontmatter được đọc đúng như Claude Code đọc, cách viết mơ hồ (xuống dòng không chuẩn, BOM, nhiều khối frontmatter) → bỏ file;
     - mỗi thay đổi ghi vào manifest của snapshot (file, dòng, loại) và hiện cảnh báo lúc validate workflow; Xem trước (F02 R7) nhận lưu ý `plugin_files_sanitized {files, total}` (tối đa 20 file, `total` là số thật; 02 §3.8).
 
     File không phải `.md` (script đi kèm skill) chép nguyên; chúng chỉ chạy được qua Bash/PowerShell, tức đi qua hook.
