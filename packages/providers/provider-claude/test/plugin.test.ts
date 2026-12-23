@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentRunInput, AgentSkills } from '@aidev/contracts';
+import { PLUGINS_LOADED_LIMITS, type AgentRunInput, type AgentSkills } from '@aidev/contracts';
 import { runTurn } from '@aidev/provider-testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createClaudeProvider } from '../src/index.ts';
@@ -87,5 +87,37 @@ describe('provider-claude — plugin snapshot (T-06-27)', () => {
     expect(lost.events.some((e) => e.type === 'tool_call')).toBe(false);
     const broken = await turn({ plugin: { path: path.join(dir, 'khong-co') }, skills: 'all' });
     expect(broken.events.at(-1)).toMatchObject({ type: 'error', code: 'internal' });
+  });
+
+  it('F06 R2b: init → plugins_loaded (plugin snapshot + managed, skill) đứng đầu lượt; init rỗng hoặc thiếu trường → không phát', async () => {
+    const it2 = { name: 'it-tools', path: '/managed/it', version: '9' };
+    const { events } = await turn({ plugin: { path: dir }, skills: ['review'] }, [init({ plugins: [{ name: 'repo', path: dir }, it2], skills: ['repo:review', 'it-tools:audit'] }), done]);
+    expect(events[0]).toEqual({ type: 'plugins_loaded', plugins: [{ name: 'repo', path: dir }, { name: 'it-tools', path: '/managed/it' }], skills: ['repo:review', 'it-tools:audit'] });
+    expect(events.filter((e) => e.type === 'plugins_loaded')).toHaveLength(1);
+    for (const over of [{ plugins: [], skills: [] }, { plugins: undefined, skills: undefined }]) {
+      const r = await turn({}, [init(over), done]);
+      expect(r.events.some((e) => e.type === 'plugins_loaded')).toBe(false);
+    }
+  });
+
+  it('F06 R2b: plugins_loaded bỏ ký tự điều khiển / đảo chiều, bỏ mục không tên, cắt theo trần và đặt truncated', async () => {
+    const many = Array.from({ length: PLUGINS_LOADED_LIMITS.plugins + 3 }, (_, i) => ({ name: `p${i}`, path: `/x/${i}` }));
+    const skills = ['ok\u202Eevil\u0007', '', 'y'.repeat(PLUGINS_LOADED_LIMITS.name + 10), ...Array.from({ length: PLUGINS_LOADED_LIMITS.skills }, (_, i) => `s${i}`)];
+    const { events } = await turn({}, [init({ plugins: [{ name: '\u200F', path: '/z' }, { name: 'a\nb' }, ...many], skills }), done]);
+    const e = events.find((x) => x.type === 'plugins_loaded');
+    if (e?.type !== 'plugins_loaded') throw new Error('thiếu plugins_loaded');
+    expect(e.truncated).toBe(true);
+    expect(e.plugins).toHaveLength(PLUGINS_LOADED_LIMITS.plugins);
+    expect(e.plugins[0]).toEqual({ name: 'ab' });
+    expect(e.skills).toHaveLength(PLUGINS_LOADED_LIMITS.skills);
+    expect(e.skills.slice(0, 2)).toEqual(['okevil', 'y'.repeat(PLUGINS_LOADED_LIMITS.name)]);
+    const small = await turn({}, [init({ plugins: [{ name: 'repo', path: dir }], skills: ['repo:a'] }), done]);
+    expect(small.events[0]).not.toHaveProperty('truncated');
+  });
+
+  it('F06 R2b: plugin snapshot không nạp được → plugins_loaded của cái đã nạp vẫn ghi, rồi mới tới lỗi', async () => {
+    const { events } = await turn({ plugin: { path: dir } }, [init({ plugins: [{ name: 'it-tools', path: '/managed/it' }], skills: ['it-tools:audit'] }), call('Read', {}), done]);
+    expect(events[0]).toMatchObject({ type: 'plugins_loaded', plugins: [{ name: 'it-tools' }] });
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'internal', message: expect.stringMatching(/không nạp được plugin snapshot "repo"/) });
   });
 });

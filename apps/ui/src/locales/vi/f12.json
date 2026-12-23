@@ -238,7 +238,7 @@
         "title": "Provider không ép được phạm vi đọc",
         "label": "Cho phép dùng provider không ép được phạm vi đọc (Codex)",
         "hint": "Mặc định tắt: khi phạm vi đọc là chỉ trong worktree, project không dùng được các provider này.",
-        "notYet": "Phiên bản này mới lưu lựa chọn, chưa áp dụng: provider này vẫn bị chặn khi phạm vi đọc là chỉ trong worktree.",
+        "applies": "Bật: chỉ áp cho session mới. Tắt: session đang mở cũng bị chặn từ lượt kế tiếp.",
         "confirm": {
           "title": "Cho phép provider không ép được phạm vi đọc?",
           "body": "Áp dụng cho project {{name}}. Hậu quả:",
@@ -402,7 +402,7 @@
   },
   "provider.claude": "Claude",
   "provider.codex": "Codex",
-  "provider.claude.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY.",
+  "provider.claude.loginHint": "aidev dùng chung đăng nhập với Claude Code trên máy này (thư mục ~/.claude, hoặc thư mục trong biến CLAUDE_CONFIG_DIR nếu bạn có đặt); lịch sử phiên của aidev nằm riêng trong thư mục dữ liệu của aidev. Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY, rồi mở lại màn hình này.",
   "provider.codex.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Codex, hoặc đặt biến môi trường OPENAI_API_KEY.",
   "agentSettings": {
     "providersTitle": "Provider",

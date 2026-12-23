@@ -15,7 +15,7 @@ export {
 } from './repo.ts';
 export type { DetailExtras, Publish, SessionRow, SnapshotBrief } from './repo.ts';
 export { attachRuntime, runtimeOf } from './runtime.ts';
-export { currentReadScope, sessionReadScope } from './read-scope.ts';
+export { currentReadScope, runsUnscoped, scopeRefusal, sessionReadScope, teamReadScope } from './read-scope.ts';
 export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {

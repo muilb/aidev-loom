@@ -45,6 +45,8 @@ export interface ProjectInfo {
 export interface ReadScopeInfo {
   readScope: 'worktree' | 'unrestricted';
   readAllow: readonly string[];
+  /** `allowUnscopedProviders` của project sau ràng buộc nhóm (02 §7.3, F12 R16; T-06-32). Chỉ `true` mới cho; vắng = không. */
+  allowUnscoped?: boolean;
 }
 
 export interface ProjectLookup {
@@ -56,9 +58,12 @@ export interface ResolveSkip {
   reason: ResolveSkipReason;
 }
 
-/** Kết quả `resolveAgent(role, ctx)` (02 §7.2): mục chọn + lý do bỏ qua các mục trước + phần còn lại của chuỗi. */
+/**
+ * Kết quả `resolveAgent(role, ctx)` (02 §7.2): mục chọn + lý do bỏ qua các mục trước + phần còn lại của chuỗi. `unscoped`: chạy
+ * ở `worktree` mà không ép được phạm vi đọc (nhờ `allowUnscoped`); vào snapshot để UI hiện nhãn cảnh báo (AC-06-18).
+ */
 export type AgentResolution =
-  | { ok: true; ref: AgentRef; skipped: ResolveSkip[]; rest: AgentRef[] }
+  | { ok: true; ref: AgentRef; skipped: ResolveSkip[]; rest: AgentRef[]; unscoped?: true }
   | { ok: false; skipped: ResolveSkip[] };
 
 export interface AgentResolver {

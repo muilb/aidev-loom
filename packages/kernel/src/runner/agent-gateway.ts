@@ -16,9 +16,11 @@ import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runti
 import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
+import { previousRun } from './previous.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
+import { addUsage, cachePercent, sessionBaseline } from './turn-usage.ts';
 import { scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
 
@@ -71,26 +73,6 @@ export function turnAgent(d: Pick<GatewayDeps, 'snapshot' | 'services' | 'stepRu
   return r ? { provider: r.ref.provider, model: r.ref.model } : null;
 }
 
-export function addUsage(u: SessionUsage, t: TurnUsage['total'], costUsd: number | undefined, ms: number): SessionUsage {
-  const cost = u.costUsd === undefined && costUsd === undefined ? undefined : (u.costUsd ?? 0) + (costUsd ?? 0);
-  return {
-    ...u, // giữ phần không thuộc lượt agent: `decision` (F14 R19), `memory`
-    tokens: u.tokens + budgetTokens(t),
-    turns: u.turns + 1,
-    minutes: u.minutes + ms / 60_000,
-    inputTokens: u.inputTokens + t.input,
-    outputTokens: u.outputTokens + t.output,
-    cacheReadTokens: u.cacheReadTokens + t.cacheRead,
-    cacheWriteTokens: u.cacheWriteTokens + t.cacheWrite,
-    ...(cost !== undefined ? { costUsd: cost } : {}),
-  };
-}
-
-/** "cache N %" của thẻ lượt (F06 R14): `cacheRead / input` (`input` đã gồm cache, 02 §5); lượt không có input → null. */
-export function cachePercent(u: Pick<TurnUsage['total'], 'input' | 'cacheRead'>): number | null {
-  return u.input > 0 ? Math.round((u.cacheRead / u.input) * 100) : null;
-}
-
 /** Một lượt đang chạy. */
 interface TurnRun {
   req: AgentTurnRequest;
@@ -130,7 +112,7 @@ function chatContext(
   return { resume: null, prompt: `${excerpt}\n\n${req.prompt}` };
 }
 
-/** Phiên SDK các lượt trước của step run (mốc usage để resume khi thử lại `output_invalid`, F06 R7). */
+/** Phiên SDK resume được (kèm mốc usage): các lượt trước của step run (F06 R7), phiên của lần chạy trước cùng bước (R15). */
 type KnownSessions = Map<string, NonNullable<ChatState['sdk']>>;
 
 function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, scope: ReadScopeInfo, lostBefore: number | null): TurnRun | Failed {
@@ -149,7 +131,7 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
   const turn = (db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE step_run_id = ?').get<{ n: number }>(d.stepRun.id)?.n ?? 0) + 1;
   const ctx = chatContext(d, req, chat, agent, turn, lostBefore);
-  // Thử lại trong step run (F06 R7): resume phiên đã biết cùng provider; phiên vừa mất (`lostBefore`) thì không. Không
+  // Thử lại trong step run (F06 R7), tiếp phiên của lần chạy trước (R15): resume phiên đã biết cùng provider; phiên vừa mất (`lostBefore`) thì không. Không
   // resume được → phiên mới với `freshPrompt` (đủ đề bài).
   const wantsPrior = !req.continueSession && req.resumeSessionId !== undefined;
   const prior = wantsPrior && lostBefore === null && req.resumeSessionId !== undefined ? known.get(req.resumeSessionId) : undefined;
@@ -186,7 +168,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     ...(scriptSec > 0 ? { toolGuardTimeoutSec: scriptSec + TOOL_GUARD_MARGIN_SEC } : {}),
     ...(t.resume ? { resumeSessionId: t.resume.sessionId } : {}),
     ...(req.outputSchema ? { outputSchema: req.outputSchema } : {}),
-    persistSession: req.continueSession || req.outputSchema !== undefined,
+    persistSession: req.continueSession || req.outputSchema !== undefined || req.persistSession === true,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
     denyRules, signal,
     ...d.plugin?.input,
@@ -283,7 +265,8 @@ function conclude(events: AgentEvent[], baseline: UsageBaseline | undefined, age
     const usage = turnUsage(events, baseline);
     const last = events.findLast((e) => e.type === 'done' || e.type === 'error');
     if (last?.type === 'done') {
-      return { usage, result: { ok: true, finalText: last.finalText, sdkSessionId: last.sdkSessionId, agent, ...(last.structured !== undefined ? { structured: last.structured } : {}) } };
+      return { usage, result: { ok: true, finalText: last.finalText, sdkSessionId: last.sdkSessionId, agent,
+        ...(last.structured !== undefined ? { structured: last.structured } : {}), ...(last.contextTokens !== undefined ? { contextTokens: last.contextTokens } : {}) } };
     }
     if (last?.type === 'error') return { usage, result: failed(last.code, last.message, agent, last.retryAfterMs) };
     return { usage, result: failed('internal', 'lượt kết thúc mà không có done / error', agent) };
@@ -353,9 +336,10 @@ function notFoundAsInternal(r: AgentTurnResult): AgentTurnResult {
 }
 
 export function createAgentGateway(d: GatewayDeps): AgentGateway {
-  const emitEvent = <T extends 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited'>(type: T, payload: DomainEventPayloads[T]) =>
+  const emitEvent = <T extends 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited' | 'agent_handoff'>(type: T, payload: DomainEventPayloads[T]) =>
     d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload } as Parameters<typeof emit>[0]));
   const known: KnownSessions = new Map();
+  let carried: string | null = null;
   const once = async (req: AgentTurnRequest, lostBefore: number | null): Promise<{ t: TurnRun; result: AgentTurnResult; lost: boolean } | Failed> => {
     // Hàng lượt theo provider (02 §5): chờ FIFO trước khi mở lượt; huỷ khi đang chờ → `aborted`, không mở lượt.
     const agent = turnAgent(d, req.role, req.continueSession);
@@ -366,6 +350,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       if (await d.guards?.prepare()) return failed('internal', 'guard trong .aidev/ chưa được tin cậy', agent);
       const t = openTurn(d, req, known, await turnScope(d), lostBefore);
       if ('ok' in t) return t;
+      if (req.handoff) emitEvent('agent_handoff', { stepRunId: d.stepRun.id, ...req.handoff });
       const events = await stream({ ...d, plugin }, t, emitEvent);
       const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
       const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
@@ -387,12 +372,22 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
         writeChatState(d.services.db, d.stepRun.id, { ...cur, sdk: null });
       } else if (req.resumeSessionId !== undefined) known.delete(req.resumeSessionId);
       const { userText: _shown, ...again } = req;
-      const second = await once(again, first.t.turn);
+      const handoff = req.resumeSessionId === carried && carried !== null ? { fromSdkSession: carried, reason: 'session_not_found' as const } : null;
+      const second = await once(handoff ? { ...again, handoff } : again, first.t.turn);
       if ('ok' in second) return second;
       // Mỗi lượt chỉ mở phiên mới một lần (02 §5): phiên mới cũng `session_not_found` → xử lý như `internal`.
       return notFoundAsInternal(second.result);
     },
     plugin: () => sessionPlugin(d.rt, d.snapshot),
+    async previous(role) {
+      const agent = turnAgent(d, role, false);
+      if (!agent) return null;
+      const prev = await previousRun(d.services.db, d.rt, d.stepRun, agent);
+      if (!prev?.sameProvider) return prev;
+      carried = prev.sdkSessionId;
+      known.set(carried, { provider: agent.provider, sessionId: carried, baseline: sessionBaseline(d.services.db, d.stepRun, agent.provider, carried) });
+      return prev;
+    },
     noteRateLimited(agent, waitMs) {
       emitEvent('agent_rate_limited', { provider: agent.provider, model: agent.model, waitMs, retryAt: d.services.now() + waitMs });
     },

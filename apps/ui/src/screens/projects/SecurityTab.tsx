@@ -17,7 +17,7 @@ import { TeamLocked, isTeamLocked } from './TeamLocked.tsx';
 
 const UNSCOPED_RISKS = [1, 2, 3] as const;
 
-/** Cho dùng provider không ép được phạm vi đọc (R16). Engine chưa dùng cờ này (T-06-32) → nói rõ, không hứa có hiệu lực. */
+/** Cho dùng provider không ép được phạm vi đọc (R16). Bật chỉ áp cho session mới, tắt áp từ lượt kế tiếp (T-06-32, INV-04). */
 function UnscopedProviders({ project, team }: { project: Project; team: TeamConstraints }) {
   const { t } = useTranslation('f12');
   const id = useId();
@@ -39,7 +39,7 @@ function UnscopedProviders({ project, team }: { project: Project; team: TeamCons
         {t('projects.security.unscoped.hint')}
       </p>
       <p className="pj-warn" role="note">
-        {t('projects.security.unscoped.notYet')}
+        {t('projects.security.unscoped.applies')}
       </p>
       <SaveStatus update={update} />
       <SecurityConfirm

@@ -1,5 +1,11 @@
-// trace-check --phase (T-16-15): phân tích "Theo phase" (03 §2) — khoảng, "một phần", F06 §4, INV theo phase.
-import { describe, expect, it } from 'vitest';
+// trace-check --phase (T-16-15, T-06-42): phân tích "Theo phase" (03 §2) — khoảng, "một phần", F06 §4, phase ở đầu spec,
+// INV theo phase. Tên test ở file này không ghi thêm ID AC / INV: trace-check đọc cả file này và sẽ tính là đã phủ.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   PhaseParseError,
   type PhaseAcs,
@@ -7,9 +13,13 @@ import {
   invsForPhase,
   parseAcList,
   parseFeaturePhases,
+  parseHeaderPhases,
   parsePhaseBody,
+  singlePhaseOf,
 } from '../lib/trace-phase.ts';
-import { phaseRequiredIds, type SpecIds } from '../trace-check.ts';
+import { loadSpec, phaseRequiredIds, type SpecIds } from '../trace-check.ts';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const must = (feature: string, text: string): PhaseAcs => {
   const p = parseFeaturePhases(feature, text);
@@ -17,6 +27,8 @@ const must = (feature: string, text: string): PhaseAcs => {
   return p;
 };
 const sec7 = (body: string): string => `# F99\n## 7\n**Theo phase** (trace-check strict theo phase, 03 §2): ${body}\n`;
+const head = (phase: string, note = 'Owner duyệt 2026-12-09'): string =>
+  `# F99\nTrạng thái: approved (${note})   Phase: ${phase}   Liên quan: F01, 02 §3\n`;
 
 describe('trace-phase: danh sách AC', () => {
   it('số lẻ, khoảng (gạch ngang dài và ngắn), chú thích "(đủ)"', () => {
@@ -54,7 +66,7 @@ describe('trace-phase: dòng §7', () => {
     ]);
   });
 
-  it('feature không có dòng "Theo phase" → null (bỏ qua); chỉ khối §4 không tính với feature khác F06', () => {
+  it('feature không có dòng "Theo phase" → null; chỉ khối §4 không tính với feature khác F06', () => {
     expect(parseFeaturePhases('F07', '# F07\n## 7\n- AC-07-01: x\n')).toBeNull();
     expect(parseFeaturePhases('F05', '**Theo phase:**\n- Phase 1–2: R1, R5.\n')).toBeNull();
   });
@@ -95,12 +107,57 @@ describe('trace-phase: F06 §4', () => {
   });
 });
 
+describe('trace-phase: phase ở đầu spec (feature không có dòng "Theo phase")', () => {
+  it('đúng một phase, có hoặc không có chú thích', () => {
+    expect(singlePhaseOf('F08', head('2'))).toBe(2);
+    expect(singlePhaseOf('F08', head('2 (nền tảng, check)'))).toBe(2);
+    expect(singlePhaseOf('F08', head('3 — xem đầu §4'))).toBe(3);
+    expect(singlePhaseOf('F08', head('2').replaceAll('\n', '\r\n'))).toBe(2);
+  });
+
+  it('chữ "Phase" trong ghi chú của Owner không bị đọc là trường Phase', () => {
+    expect(parseHeaderPhases('F08', head('2', '§7 chia theo Phase 1, Phase: 3 bỏ'))).toEqual([2]);
+  });
+
+  it('các dạng nhiều phase trong spec hiện có', () => {
+    expect(parseHeaderPhases('F02', head('1 (tối thiểu: chat), 2 (đầy đủ)'))).toEqual([1, 2]);
+    expect(parseHeaderPhases('F03', head('1 (tối thiểu cho chat), 2, 3 (xem đầu §4)'))).toEqual([1, 2, 3]);
+    expect(parseHeaderPhases('F05', head('2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4'))).toEqual([2, 3]);
+    expect(parseHeaderPhases('F12', head('2–3'))).toEqual([2, 3]);
+    expect(parseHeaderPhases('F04', head('1 (R10: phase 3)'))).toEqual([1, 3]);
+  });
+
+  it('nhiều phase mà thiếu dòng "Theo phase" → lỗi nêu feature và các phase', () => {
+    expect(() => singlePhaseOf('F02', head('1 (chat), 2 (đầy đủ)'))).toThrow(PhaseParseError);
+    expect(() => singlePhaseOf('F02', head('1 (chat), 2 (đầy đủ)'))).toThrow(/^F02: .*nhiều phase \(1, 2\)/);
+    expect(() => singlePhaseOf('F04', head('1 (R10: phase 3)'))).toThrow(/nhiều phase \(1, 3\)/);
+  });
+
+  it('đầu spec không đọc được → lỗi, không bỏ qua', () => {
+    expect(() => singlePhaseOf('F08', '# F08\n')).toThrow(/không có dòng "Trạng thái/);
+    expect(() => singlePhaseOf('F08', '# F08\nTrạng thái: approved\n')).toThrow(/đúng một trường "Phase:" \(thấy 0\)/);
+    expect(() => singlePhaseOf('F08', head('2   Phase: 3'))).toThrow(/thấy 2/);
+    for (const bad of ['', 'n', 'hai', '2 và 3', '2 (x) 3', '2,']) {
+      expect(() => singlePhaseOf('F08', head(bad)), bad).toThrow(PhaseParseError);
+    }
+  });
+
+  it('có "Theo phase" nhưng sai dạng → lỗi, không rơi về phase ở đầu spec', () => {
+    expect(() => singlePhaseOf('F08', `${head('3')}**Theo phase**: Phase 2: AC 01.\n`)).toThrow(/F08.*ở §7/);
+    expect(() => singlePhaseOf('F08', `${head('3')}**Theo phase:**\n- Phase 2: R1.\n`)).toThrow(/F08.*ở §7/);
+    expect(() => singlePhaseOf('F06', `${head('3')}**Theo phase** (x): Phase 2: AC 01.\n`)).toThrow(/F06.*ở §4/);
+  });
+});
+
 describe('trace-phase: INV theo phase và tập bắt buộc', () => {
   it('Phase 1 = INV-01…05, INV-09, INV-10…13 (03 §2); phase sau cộng dồn', () => {
     expect(invsForPhase(1)).toEqual([
       'INV-01', 'INV-02', 'INV-03', 'INV-04', 'INV-05', 'INV-09', 'INV-10', 'INV-11', 'INV-12', 'INV-13',
     ]);
-    expect(invsForPhase(2)).toEqual(invsForPhase(1));
+  });
+
+  it('Phase 2 = đủ 21 INV (03 §2)', () => {
+    expect(invsForPhase(2)).toEqual(Array.from({ length: 21 }, (_, i) => `INV-${String(i + 1).padStart(2, '0')}`));
   });
 
   const spec = (features: Record<string, string>, acs: string[], invs: string[]): SpecIds => ({
@@ -109,11 +166,11 @@ describe('trace-phase: INV theo phase và tập bắt buộc', () => {
     invs: new Set(invs),
     featureTexts: new Map(Object.entries(features)),
   });
-  const allInvs = Array.from({ length: 13 }, (_, i) => `INV-${String(i + 1).padStart(2, '0')}`);
+  const allInvs = Array.from({ length: 21 }, (_, i) => `INV-${String(i + 1).padStart(2, '0')}`);
 
-  it('gom AC Phase ≤ N của mọi feature + INV áp dụng; feature không có dòng thì bỏ qua', () => {
+  it('gom AC Phase ≤ N của mọi feature + INV áp dụng; feature thuộc trọn phase sau thì chưa tính', () => {
     const s = spec(
-      { F01: sec7('Phase 1: AC 01; một phần AC 02 (x). Phase 2: AC 03.'), F07: '# F07' },
+      { F01: sec7('Phase 1: AC 01; một phần AC 02 (x). Phase 2: AC 03.'), F07: head('3') },
       ['AC-01-01', 'AC-01-02', 'AC-01-03', 'AC-07-01'],
       allInvs,
     );
@@ -129,5 +186,76 @@ describe('trace-phase: INV theo phase và tập bắt buộc', () => {
     expect(r.errors.some((e) => e.includes('AC-01-09'))).toBe(true);
     expect(r.errors.some((e) => e.startsWith('F02'))).toBe(true);
     expect(r.errors.some((e) => e.startsWith('INV-10'))).toBe(true);
+  });
+
+  it('feature thuộc trọn một phase: mọi AC vào tập từ phase đó trở đi, không sớm hơn', () => {
+    const f08 = `${head('2')}- AC-08-01: a\n- AC-08-02 (x): b\n`;
+    const s = spec({ F08: f08 }, ['AC-08-01', 'AC-08-02'], allInvs);
+    const acs = (phase: number): string[] => [...phaseRequiredIds(s, phase).ids].filter((x) => x.startsWith('AC-'));
+    expect(acs(1)).toEqual([]);
+    expect(acs(2)).toEqual(['AC-08-01', 'AC-08-02']);
+    expect(acs(3)).toEqual(['AC-08-01', 'AC-08-02']);
+    expect(phaseRequiredIds(s, 1).errors).toEqual([]);
+    expect(phaseRequiredIds(s, 2).errors).toEqual([]);
+  });
+
+  it('có dòng "Theo phase" thì theo dòng đó, không theo phase ở đầu spec', () => {
+    const text = `${head('1')}- AC-16-01: a\n- AC-16-02: b\n${sec7('Phase 1: AC 01. Phase 3: AC 02.')}`;
+    const r = phaseRequiredIds(spec({ F16: text }, ['AC-16-01', 'AC-16-02'], allInvs), 2);
+    expect(r.errors).toEqual([]);
+    expect([...r.ids].filter((x) => x.startsWith('AC-'))).toEqual(['AC-16-01']);
+  });
+
+  it('gom lỗi đầu spec của từng feature, vẫn tính các feature khác', () => {
+    const s = spec(
+      { F02: head('1, 2'), F08: '# F08', F09: `${head('2')}- AC-09-01: a\n`, F10: head('2'), F11: head('4') },
+      ['AC-09-01'],
+      allInvs,
+    );
+    const r = phaseRequiredIds(s, 2);
+    expect(r.errors.map((e) => e.slice(0, 3))).toEqual(['F02', 'F08', 'F10']);
+    expect(r.errors[2]).toMatch(/không đọc được AC nào/);
+    expect(r.ids.has('AC-09-01')).toBe(true);
+  });
+
+  it('phase chưa khai báo INV → lỗi, không lặng lẽ dùng INV của phase trước', () => {
+    expect(phaseRequiredIds(spec({}, [], allInvs), 3).errors).toEqual([expect.stringMatching(/^Phase 3: chưa khai báo INV/)]);
+  });
+
+  it('spec thật trong docs/v2: đọc được cho Phase 1 và Phase 2', () => {
+    const real = loadSpec(path.join(repo, 'docs/v2'));
+    expect(phaseRequiredIds(real, 1).errors).toEqual([]);
+    expect(phaseRequiredIds(real, 2).errors).toEqual([]);
+  });
+});
+
+describe('trace-check --phase 2 (chạy lệnh)', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-trace-'));
+  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const write = (rel: string, text: string): void => {
+    fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
+    fs.writeFileSync(path.join(tmp, rel), text);
+  };
+  const run = (phase: string): { status: number | null; out: string } => {
+    const r = spawnSync(process.execPath, [path.join(repo, 'scripts/trace-check.ts'), '--phase', phase, '--spec-dir', 'docs/v2'], {
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+    return { status: r.status, out: r.stdout + r.stderr };
+  };
+  // Ghép chuỗi để trace-check chạy trên repo này không đọc các tên test giả thành ID đã phủ.
+  const testFile = (ids: string[]): string => ids.map((id) => `${'it'}('${id}: x', () => {});`).join('\n');
+
+  it('thiếu test của feature Phase 2 → chỉ báo ở --phase 1, FAIL ở --phase 2; đủ test → xanh', () => {
+    const invs = invsForPhase(2);
+    write('docs/v2/02-framework-spec.md', invs.map((i) => `| ${i} | x |`).join('\n'));
+    write('docs/v2/features/F08-x/spec.md', `${head('2')}- AC-08-01: a\n- AC-08-02: b\n`);
+    write('a.test.ts', testFile([...invs, 'AC-08-01']));
+    expect(run('1')).toMatchObject({ status: 0, out: expect.stringContaining('Ngoài Phase ≤ 1, chưa có test: 1 ID') });
+    const p2 = run('2');
+    expect(p2.status).toBe(1);
+    expect(p2.out).toContain('Phase 2 chưa có test: 1 ID (AC-08-02)');
+    write('b.test.ts', testFile(['AC-08-02']));
+    expect(run('2')).toMatchObject({ status: 0, out: expect.stringContaining('strict theo Phase ≤ 2') });
   });
 });
