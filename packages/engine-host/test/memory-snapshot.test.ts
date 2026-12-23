@@ -62,7 +62,7 @@ describe('engine-host — memory trong snapshot session (T-15-09, F15 R54)', () 
     const first = await s.create();
     const tree1 = git(s.repo, ['rev-parse', 'HEAD:.aidev/memory']);
     expect(first.memoryVersions).toEqual({ team: tree1, episodes: expect.any(String), personal: expect.any(String) });
-    expect(first.memoryConfig).toMatchObject({ enabled: true, level: 'deep', retrieval: { active: 'score@1', shadow: ['navigate@1'] }, memoryHoldout: false });
+    expect(first.memoryConfig).toMatchObject({ enabled: true, level: 'deep', retrieval: { active: 'score@1', shadow: ['navigate@1'] }, configSha: git(s.repo, ['rev-parse', 'HEAD']), memoryHoldout: false });
 
     // Working tree (chưa commit) không vào snapshot.
     fs.writeFileSync(path.join(s.repo, '.aidev/memory/b-hai.md'), entry('b-hai'));
