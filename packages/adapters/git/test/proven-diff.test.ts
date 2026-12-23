@@ -41,7 +41,7 @@ describe('đúng như git trên repo thường', { timeout: 60_000 }, () => {
     const repo = path.join(tmp('diff '), 'r');
     const long = (s: string): string => Array.from({ length: 30 }, (_, i) => `${s} ${i}\n`).join('');
     const first = await initRepo(git, repo, {
-      'cũ/y hệt.ts': long('a'), 'cũ/sửa.ts': long('b'), 'bỏ.ts': 'x\n', 'chạy.sh': 'x\n', 'loại.ts': 'đích', 'thành thư mục': long('c'), 'thư mục/x': '1\n',
+      'cũ/y hệt.ts': long('a'), 'cũ/sửa.ts': long('b'), 'bỏ.ts': 'x\n', 'chạy.sh': 'x\n', 'loại.ts': 'đích', 'thành thư mục': long('c'), 'thư mục/x': 'trong thư mục\n',
       '.gitattributes': '*.lock -diff\n', 'a.lock': '1\n', 'sâu/a/b/c.ts': '1\n', 'sâu/a.ts': 'giữ\n', 'nối.ts': '1\n',
     });
     for (const f of ['cũ', 'bỏ.ts', 'thành thư mục', 'thư mục']) fs.rmSync(path.join(repo, f), { recursive: true });
@@ -167,6 +167,9 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
     expect(await commitsBetween(list((s) => s), repo, from, to)).toHaveLength(2);
     fs.writeFileSync(path.join(repo, '.git', 'shallow'), `${to}\n`);
     await expect(commitsBetween(fresh(), repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
+    // Gợi ý về tổ tiên của `from` cũng phải nối được bằng commit cha.
+    const hint: GitClient = { ...git, run: async (cwd, args, o) => ({ ...(await git.run(cwd, args, o)), ...(args.includes('--ancestry-path') ? { stdout: `${from}\n` } : {}) }) };
+    await expect(commitsBetween(hint, repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
   });
 });
 

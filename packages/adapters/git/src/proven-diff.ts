@@ -29,8 +29,6 @@ export interface ComparedTrees {
   changes: TreeChange[];
   /** Mọi tree đã đọc để so. */
   trees: Set<string>;
-  /** Blob `.gitattributes` trong các tree đó. */
-  attributes: Set<string>;
 }
 
 const GITLINK = '160000';
@@ -47,7 +45,7 @@ const byPath = (a: { path: string }, b: { path: string }): number => (a.path < b
 
 /** So từng cặp cây. Chỉ đọc thư mục có oid khác nhau; mọi cặp đi cùng lúc, mỗi tầng thư mục một lần đọc. */
 export async function compareTrees(git: GitClient, root: string, pairs: readonly TreePair[], signal?: AbortSignalLike): Promise<ComparedTrees[]> {
-  const out = pairs.map((): ComparedTrees => ({ changes: [], trees: new Set(), attributes: new Set() }));
+  const out = pairs.map((): ComparedTrees => ({ changes: [], trees: new Set() }));
   // `path` ở đây là byte (latin1): so và sắp xếp như git.
   let level = pairs.flatMap((p, i) => (p.before === p.after ? [] : [{ ...p, to: out[i] as ComparedTrees, path: '' }]));
   let found = 0;
@@ -61,7 +59,6 @@ export async function compareTrees(git: GitClient, root: string, pairs: readonly
     for (const { before, after, to, path: dir } of level) {
       const [a, b] = [before, after].map((oid) => entries.get(oid ?? '') ?? new Map<string, Entry>()) as [Map<string, Entry>, Map<string, Entry>];
       for (const oid of [before, after]) if (oid !== null) to.trees.add(oid);
-      for (const e of [a.get('.gitattributes'), b.get('.gitattributes')]) if (e?.mode.startsWith('100')) to.attributes.add(e.oid);
       for (const name of new Set([...a.keys(), ...b.keys()])) {
         const [x, y] = [a.get(name), b.get(name)];
         if (x?.oid === y?.oid && x?.mode === y?.mode) continue;
@@ -124,9 +121,9 @@ async function fillStore(git: GitClient, dir: string, tmp: string, stored: GitCl
  * nhận (mặc định tất cả). Config và thuộc tính vẫn của repo.
  */
 export async function withDiffStore<T>(git: GitClient, dir: string, range: ProvenRange, o: { signal?: AbortSignalLike | undefined; want?: (path: string) => boolean }, fn: (stored: GitClient) => Promise<T>): Promise<T> {
-  const { changes, trees, attributes } = range.compared;
+  const { changes, trees } = range.compared;
   const blobs = changes.filter((c) => o.want?.(c.path) ?? true).flatMap((c) => [c.before, c.after]).flatMap((s) => (s === null || s.mode === GITLINK ? [] : [s.oid]));
-  const oids = [...new Set([range.from, range.to, ...trees, ...attributes, ...blobs])];
+  const oids = [...new Set([range.from, range.to, ...trees, ...blobs])];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-diff-'));
   const env = { GIT_OBJECT_DIRECTORY: tmp };
   const inStore = (opts: GitRunOptions = {}): GitRunOptions => ({ ...opts, env: { ...opts.env, ...env } });
