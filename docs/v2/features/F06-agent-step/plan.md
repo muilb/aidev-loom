@@ -244,9 +244,9 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
   của CLI. CLI dùng cho test và CI. Session cần duyệt hoặc project cần tin cậy thì tạo và chạy trong app desktop. CLI gặp
   `waiting(approval)` thì dừng với mã thoát 3 và hướng dẫn chạy trong app; `aidev-cli resume` dùng cho session `paused` hoặc
   `failed` còn chạy tiếp được. Nửa sau M1 với Claude thật (T-06-38) chạy trong app desktop thay cho CLI.
-- **Q6-F06-6 — `continue_session` khi provider không báo `contextTokens`** (Codex: SDK không có `getContextUsage`). R15
-  không nói. Đề xuất: không biết mức context → mở phiên mới kèm gói bàn giao (`reason: context_full`), vì an toàn hơn
-  tiếp phiên có thể đã đầy. Hay tiếp phiên cũ?
+- **Q6-F06-6 (đã chốt) — `continue_session` khi provider không báo `contextTokens`** (Codex: SDK không có
+  `getContextUsage`). **Owner chốt 2026-12-23** theo đề xuất: không biết mức context → mở phiên mới kèm gói bàn giao
+  (`reason: context_full`), vì an toàn hơn tiếp phiên có thể đã đầy. Đã ghi ở R15, AC-06-25. T-06-22 không còn chờ câu này.
 - **Q7-F06-7 — `task_budget` (R12, §4.1).** Không có trong danh sách Phase 2 của §4 và không có AC; option SDK còn alpha.
   Phase 2 có thêm trường vào schema `with` không (schema `.strict()` nên workflow có trường này sẽ lỗi validate)?
   Đề xuất: chưa thêm.
@@ -256,7 +256,6 @@ lời gọi ghi finding, resume, budget) phải chạy trong transaction của l
 - **Q10-F06-10 — 02 còn ghi vòng đời finding "do kernel quản lý"** (§3.7, §10.3), trong khi ADR-014 §2 dời sang
   `service-review` (T-06-12; lõi giữ `applyHuman`). Việc của phiên spec: sửa câu đó trong 02 (cùng đợt sửa Decider ở
   Q1-F14-4).
-- **Q9-F06-9 — Strict `trace-check --phase 2` cần 03 §2.** 03 §2 chưa có danh sách INV áp dụng cho Phase 2 (tiêu chí thoát
-  3 của kế hoạch: mọi INV-01…INV-21), và F08 / F09 / F10 thuộc trọn Phase 2 nên không có dòng "Theo phase" (script hiện
-  bỏ qua feature không có dòng này). Việc của phiên spec: thêm danh sách INV Phase 2 vào 03 §2 và quy tắc cho feature
-  thuộc trọn một phase; T-06-42 chỉ sửa script theo đó.
+- **Q9-F06-9 (đã chốt) — Strict `trace-check --phase 2` cần 03 §2.** **Owner chốt 2026-12-23** theo đề xuất: 03 §2 ghi
+  Phase 2 = INV-01…INV-21 (tiêu chí thoát 3 của kế hoạch), và feature thuộc trọn một phase (F08, F09, F10) thì mọi AC thuộc
+  phase đó. T-06-42 sửa script theo; CI chỉ chuyển sang `--phase 2` ở cuối phase.
