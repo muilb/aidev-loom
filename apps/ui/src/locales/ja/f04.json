@@ -18,6 +18,7 @@
     "optionDisabled": "{{provider}} · {{model}} — {{reason}}",
     "nextTurn": "次のターンから適用されます。",
     "failed": "モデルを変更できませんでした（{{code}}）。",
+    "refused": "モデルを変更できません：{{reason}}。",
     "reason": {
       "not_logged_in": "未ログイン",
       "model_not_found": "モデルが見つかりません",
