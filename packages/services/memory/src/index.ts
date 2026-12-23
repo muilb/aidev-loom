@@ -22,6 +22,7 @@ export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
 export { createScoreStrategy, SCORE_ID, SCORE_WEIGHTS, SCORE_ZONES, type ScoreTrace } from './score.ts';
 export { runShadow, SHADOW_BUDGET_MS, type ShadowResult, type ShadowRun, type ShadowSkip, shadowUsage, type TokenEstimate } from './shadow.ts';
 export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
+export { createVerifyMarker, retrieveVerified, VERIFY_LIMITS, type VerifyGit, type VerifyMarker, type VerifyMarks, withVerify } from './verify.ts';
 
 /**
  * Cổng engine-host nối cho `service-memory`; task sau thêm trường tuỳ chọn.
