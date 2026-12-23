@@ -402,7 +402,7 @@
   },
   "provider.claude": "Claude",
   "provider.codex": "Codex",
-  "provider.claude.loginHint": "ターミナルを開き、下のコマンドを実行して Claude Code にログインするか、環境変数 ANTHROPIC_API_KEY を設定してください。",
+  "provider.claude.loginHint": "aidev はこのマシンの Claude Code とログインを共有します（~/.claude フォルダー、または環境変数 CLAUDE_CONFIG_DIR を設定している場合はそのフォルダー）。aidev のセッション履歴は aidev のデータフォルダーに別に保存されます。ターミナルを開き、下のコマンドを実行して Claude Code にログインするか、環境変数 ANTHROPIC_API_KEY を設定してから、この画面を開き直してください。",
   "provider.codex.loginHint": "ターミナルを開き、下のコマンドを実行して Codex にログインするか、環境変数 OPENAI_API_KEY を設定してください。",
   "agentSettings": {
     "providersTitle": "プロバイダー",

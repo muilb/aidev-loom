@@ -3,8 +3,8 @@
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { runTurnWithRetry } from './errors.ts';
+import { sessionRequest } from './handoff.ts';
 import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
-import { pluginRequest } from './plugin.ts';
 import { systemAppendFor } from './prompt.ts';
 
 export type AgentStepConfig = AgentStep['with'];
@@ -17,6 +17,8 @@ export interface AgentStepOutput {
   structured?: unknown;
   sdkSessionId: string;
   filesChanged: string[];
+  /** Token context cuối phiên (provider báo): lần chạy sau của bước `continue_session` dùng để quyết định tiếp phiên (F06 R15). */
+  contextTokens?: number;
 }
 
 export const AGENT_DEFAULTS = { timeoutMin: 60, resumable: true, writes: false, maxTurns: 50 } as const;
@@ -53,7 +55,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: `prompt_file ${cfg.prompt_file ?? ''} không có trong snapshot` };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
   // Lượt người dùng của chat chỉ gửi tin nhắn; khối feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
-  const message = await pluginRequest(ctx, cfg, userTurn ? null : {
+  const message = await sessionRequest(ctx, userTurn ? null : {
     prompt,
     ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
     ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
@@ -132,6 +134,7 @@ async function passed(
   }
   const output: AgentStepOutput = {
     finalText: res.finalText, sdkSessionId: res.sdkSessionId, filesChanged, ...(structured !== undefined ? { structured } : {}),
+    ...(res.contextTokens !== undefined ? { contextTokens: res.contextTokens } : {}),
   };
   if (before !== null && filesChanged.length === 0) {
     return { status: 'failed', reason: 'no_changes', findings: [], output, message: 'agent không đổi file nào trong worktree ở lượt này' };
@@ -161,7 +164,7 @@ async function runWithSchema(
     if (i >= 1 || ctx.signal.aborted) {
       return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${clipIssues(issues).join('; ')}` };
     }
-    attempt = retryRequest(req, issues, res.ok ? res.sdkSessionId : null);
+    attempt = retryRequest(req, issues, res.ok ? res.sdkSessionId : (attempt.resumeSessionId ?? null));
   }
 }
 
