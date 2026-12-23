@@ -66,6 +66,8 @@ function boot(withGit = false) {
   const wfDir = tempHome('aidev wf ');
   fs.writeFileSync(path.join(wfDir, 'rv.yaml'), twoSteps('rv', 'reviewer'));
   fs.writeFileSync(path.join(wfDir, 'sec.yaml'), twoSteps('sec', 'sec-review'));
+  // Có worktree: session chốt base (commit cấu hình) theo branch người dùng chọn.
+  fs.writeFileSync(path.join(wfDir, 'secwt.yaml'), twoSteps('secwt', 'sec-review').replace('workspace: none', 'workspace: worktree'));
   // Bước "chờ" giữ lượt 600 ms: đủ để đổi cài đặt trong lúc session A đang chạy, trước bước s2.
   const script = (input: AgentRunInput): FakeStep[] => [...(input.prompt.includes('chờ') ? [{ kind: 'delay', ms: 600 } as const] : []), ...echoScript(input)];
   const providers = createProviderRegistry();
@@ -79,8 +81,8 @@ function boot(withGit = false) {
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>
     (await engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as Res;
-  const create = async (workflowId: string, projectId?: string) => {
-    const r = await call('command', 'session.create', { workflowId, request: 'xem', ...(projectId ? { projectId } : {}) });
+  const create = async (workflowId: string, projectId?: string, extra: Record<string, unknown> = {}) => {
+    const r = await call('command', 'session.create', { workflowId, request: 'xem', ...(projectId ? { projectId } : {}), ...extra });
     expect(r.error).toBeUndefined();
     return (r.output as { session: { id: string } }).session.id;
   };
@@ -173,4 +175,26 @@ describe('engine-host — snapshot vai trò và chuỗi agent lúc tạo session
     expect(turns(p).map((t) => t.provider)).toEqual(['codex', 'codex']);
     expect(errors).toEqual([]);
   }, 30_000);
+
+  it('02 §3.9, §3.10: vai trò của project đọc ở commit cấu hình đã chốt của session (base chọn), không phải commit cấu hình mặc định', async () => {
+    const { call, create, done, snapshot, errors } = boot(true);
+    const roles = (label: string, chain: string) => `schema: aidev/roles@1\nroles:\n  sec-review:\n    base: reviewer\n    label: ${label}\n    chain: [${chain}]\n`;
+    const work = repo({ '.aidev/roles.yaml': roles('Bản main', 'codex/fake-large') });
+    git(work, 'config', 'user.name', 'Dev');
+    git(work, 'config', 'user.email', 'dev@example.invalid');
+    git(work, 'checkout', '-q', '-b', 'khac');
+    fs.writeFileSync(path.join(work, '.aidev/roles.yaml'), roles('Bản nhánh khác', 'fake/fake-large'));
+    git(work, 'commit', '-q', '-am', 'hai');
+    git(work, 'checkout', '-q', 'main');
+    const projectId = ((await call('command', 'project.register', { path: work })).output as { project: { id: string } }).project.id;
+    const s = await create('secwt', projectId, { base: { kind: 'local', branch: 'khac' } });
+    expect(snapshot(s).roles).toEqual([{ id: 'sec-review', base: 'reviewer', label: 'Bản nhánh khác', chain: [FAKE] }]);
+    expect(snapshot(s).agents['sec-review']?.ref).toEqual(FAKE);
+    // Không chọn base → commit cấu hình mặc định (main).
+    const m = await create('secwt', projectId);
+    expect(snapshot(m).roles).toEqual([{ id: 'sec-review', base: 'reviewer', label: 'Bản main', chain: [CODEX] }]);
+    await done(s);
+    await done(m);
+    expect(errors).toEqual([]);
+  }, 60_000);
 });
