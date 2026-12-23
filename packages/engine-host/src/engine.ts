@@ -100,8 +100,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts });
     deps.onClose?.(() => jobs.close());
   };
-  // F15: chưa có handler; cổng đọc `.aidev/memory/` ở commit cấu hình (T-15-03), DB nối ở T-15-04 trở đi.
-  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { ...(onError ? { onError } : {}), ...(git ? { tree: gitMemoryTree(git.git) } : {}) });
+  // F15: chưa có handler; cổng đọc `.aidev/memory/` ở commit cấu hình (T-15-03), DB cho `episodes` / `personal` (T-15-04).
+  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? { tree: gitMemoryTree(git.git) } : {}) });
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       ...(workflows ? { source: workflows } : {}),

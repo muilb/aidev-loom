@@ -3,19 +3,24 @@
 // Khung do T-15-02 tạo (ADR-013 §2, §4: trần `size-check` 2 000 dòng, mức rủi ro 2). Phụ thuộc theo Q1-F15-1: chỉ
 // `@aidev/contracts`, `@aidev/kernel` (API công khai), npm `yaml`; không import package dịch vụ nào (`services-dag`).
 import type { KernelRouter } from '@aidev/kernel';
+import type { MemoryDb } from './episodes.ts';
 import type { MemoryTreeReader } from './team-source.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
+export { createEpisodeSource, EPISODE_LIMITS, EPISODE_TAGS, type MemoryDb } from './episodes.ts';
+export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
 export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
 
 /**
- * Cổng engine-host nối cho `service-memory`; task sau thêm trường tuỳ chọn: DB / `ProjectLookup` (T-15-04 trở đi).
+ * Cổng engine-host nối cho `service-memory`; task sau thêm trường tuỳ chọn.
  */
 export interface MemoryDeps {
   /** Lỗi không làm hỏng request (ví dụ mục memory sai định dạng, F15 R18): engine-host ghi log. */
   readonly onError?: (err: unknown) => void;
   /** Đọc `.aidev/memory/` ở một commit (T-15-03) cho `createTeamSource`; vắng = engine chưa nối git. */
   readonly tree?: MemoryTreeReader;
+  /** DB của engine cho `createEpisodeSource`, `createPersonalSource` (T-15-04). */
+  readonly db?: MemoryDb;
 }
 
 /** Đăng ký handler của `service-memory` lên router. Chưa có handler nào (khung rỗng, T-15-02). */
