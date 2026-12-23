@@ -17,7 +17,8 @@ export class RepoObjectError extends WorkspaceError {
   }
 }
 
-type Proven = { type: 'commit'; tree: string } | { type: 'tree'; entries: readonly Entry[] } | { type: 'blob'; data: string };
+/** `body`: nội dung thô của commit. */
+type Proven = { type: 'commit'; tree: string; body: string } | { type: 'tree'; entries: readonly Entry[] } | { type: 'blob'; data: string };
 
 /** Trần bộ nhớ của object đã kiểm (ước lượng), và số blob lớn đã kiểm cỡ. */
 const CACHE_BYTES = 32 * 1024 * 1024;
@@ -77,10 +78,12 @@ function interpret(type: ObjectType, body: string, oidLength: number): Proven | 
   if (type === 'blob') return { type, data: body };
   if (type === 'commit') {
     const tree = treeOf(body, oidLength);
-    return tree === null ? null : { type, tree };
+    return tree === null ? null : { type, tree, body };
   }
   const entries = parseTree(body, oidLength);
-  return entries === null || entries.some((e) => e.name.includes('/')) ? null : { type, entries };
+  if (entries === null || entries.some((e) => e.name.includes('/'))) return null;
+  // Hai mục cùng tên: đọc theo tên và liệt kê có thể ra hai file khác nhau.
+  return new Set(entries.map((e) => e.name)).size === entries.length ? { type, entries } : null;
 }
 
 /** `git cat-file` đọc yêu cầu từ stdin; object không đọc được làm git báo thiếu, hay dừng với mã 128. */
@@ -93,15 +96,19 @@ async function load(git: GitClient, root: string, names: readonly string[], maxO
   // Runner chỉ giữ phần cuối khi quá trần: không biết phần đó bắt đầu ở đâu.
   if (res.truncated) return { objects, why: () => 'dữ liệu dài hơn cỡ đã khai' };
   const store = storeOf(git);
+  const invalid = new Set<string>();
   for (const { oid, type, body } of hashedObjects(res.stdout)) {
     const value = interpret(type, body, oid.length);
-    if (value === null) continue;
+    if (value === null) {
+      invalid.add(oid);
+      continue;
+    }
     objects.set(oid, value);
     remember(store, oid, value, body.length);
   }
   const said = decodeUtf8(res.stderr).trim();
   const absent = (oid: string): boolean => res.stdout.includes(`${oid} missing\n`);
-  return { objects, why: (oid) => said || (absent(oid) ? 'không có trong kho' : 'nội dung không đúng mã băm') };
+  return { objects, why: (oid) => (invalid.has(oid) ? 'nội dung không hợp lệ' : said || (absent(oid) ? 'không có trong kho' : 'nội dung không đúng mã băm')) };
 }
 
 const lost = (root: string, type: ObjectType, oid: string, why: string): RepoObjectError =>
@@ -159,18 +166,22 @@ function pathBytes(path: string): string | null {
 
 export const TREE_MODE = '040000';
 
-/** Mục `path` (từ gốc repo, dấu `/`, khớp nguyên văn) ở commit `sha`; commit không có đường dẫn đó → null. */
-export async function entryAt(git: GitClient, root: string, sha: string, path: string): Promise<Entry | null> {
+/** Commit `sha`: oid cây gốc và nội dung thô (latin1). */
+export async function provenCommit(git: GitClient, root: string, sha: string): Promise<{ tree: string; body: string }> {
   assertFullSha(sha);
   const [commit] = await objects(git, root, 'commit', [sha], TREE_BYTES, [`${sha}^{tree}`]);
-  let at: Entry = { mode: TREE_MODE, name: '', oid: commit?.tree ?? '' };
+  if (commit === undefined) throw lost(root, 'commit', sha, '');
+  return commit;
+}
+
+/** Mục `path` (từ gốc repo, dấu `/`, khớp nguyên văn) ở commit `sha`; commit không có đường dẫn đó → null. */
+export async function entryAt(git: GitClient, root: string, sha: string, path: string): Promise<Entry | null> {
+  let at: Entry | undefined = { mode: TREE_MODE, name: '', oid: (await provenCommit(git, root, sha)).tree };
   for (const name of pathBytes(path)?.split('/') ?? ['']) {
     if (at.mode !== TREE_MODE) return null;
     const [entries = []] = await treeEntries(git, root, [at.oid]);
-    const same = entries.filter((e) => e.name === name);
-    if (same.length > 1) throw new RepoObjectError(root, `tree ${at.oid} có hai mục cùng tên`);
-    if (same[0] === undefined) return null;
-    at = same[0];
+    at = entries.find((e) => e.name === name);
+    if (at === undefined) return null;
   }
   return at;
 }

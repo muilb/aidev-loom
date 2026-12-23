@@ -7,6 +7,8 @@ import type { AbortSignalLike, Workspace } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
+import { provenHeadTree } from './head-diff.ts';
+import { RepoObjectError, blobSizes, entryAt, provenCommit, readBlobs } from './proven-objects.ts';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -27,13 +29,21 @@ export function sessionWorktreePath(aidevHome: string, sessionId: string): strin
   return path.join(aidevHome, 'worktrees', sessionId);
 }
 
-/** Commit `sha` có `.gitattributes` (ở bất kỳ thư mục nào) chứa `filter=lfs` (R1e). Tìm bằng `git grep` trên commit. */
+/** Trần tổng cỡ các `.gitattributes` của một commit. */
+const ATTRIBUTES_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Commit `sha` có `.gitattributes` (ở bất kỳ thư mục nào) chứa `filter=lfs` (R1e). Mọi object đọc đều kiểm mã băm; kho thiếu
+ * hay hỏng object → `RepoObjectError`, không coi như không dùng LFS.
+ */
 export async function lfsRequiredAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
-  assertFullSha(sha);
-  const r = await git.run(repo, ['grep', '-q', '-E', '(^|[[:space:]])filter=lfs([[:space:]]|$)', sha, '--', ':(glob)**/.gitattributes'], {
-    okCodes: [0, 1],
-  });
-  return r.exitCode === 0;
+  const { tree } = await provenCommit(git, repo, sha);
+  const listing = await provenHeadTree(git, repo, tree, undefined, sha);
+  if (listing === null) throw new RepoObjectError(repo, `không đọc được cây của commit ${sha}`);
+  const oids = [...new Set([...listing.files.matchAll(/(?<![^\0])100\d{3} blob ([0-9a-f]+)\t(?:[^\0]*\/)?\.gitattributes\0/g)].map((m) => m[1] ?? ''))];
+  const bytes = (await blobSizes(git, repo, oids)).reduce((n, b) => n + b, 0);
+  if (bytes > ATTRIBUTES_BYTES) throw new WorkspaceError('git_failed', `Các file .gitattributes ở commit ${sha} quá lớn (${bytes} byte)`);
+  return (await readBlobs(git, repo, oids, bytes)).some((text) => /(?:^|[ \t\r\v\f])filter=lfs(?:[ \t\r\v\f]|$)/m.test(text));
 }
 
 /** `git lfs` có chạy được không. */
@@ -46,11 +56,9 @@ export async function lfsAvailable(git: GitClient, repo: string): Promise<boolea
   }
 }
 
-/** Commit `sha` có `.gitmodules` ở gốc. */
+/** Commit `sha` có `.gitmodules` ở gốc; không đọc được commit → ném. */
 export async function hasSubmodulesAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
-  assertFullSha(sha);
-  const r = await git.run(repo, ['cat-file', '-e', `${sha}:.gitmodules`], { okCodes: [0, 1, 128] });
-  return r.exitCode === 0;
+  return (await entryAt(git, repo, sha, '.gitmodules')) !== null;
 }
 
 /** Tổng byte các file dưới `dir` (không theo symlink / junction). */

@@ -1,4 +1,6 @@
 // Fetch branch base và chọn commit base / commit cấu hình (F10 R1, R1c; 02 §3.9, §14.1).
+import fs from 'node:fs';
+import path from 'node:path';
 import type { AbortSignalLike, BaseMode, ProcessResult, ResolvedBase } from '@aidev/contracts';
 import { WorkspaceError, isFullSha, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoObjectError } from './proven-objects.ts';
@@ -32,11 +34,27 @@ export async function hasOrigin(git: GitClient, repo: string): Promise<boolean> 
 }
 
 /**
+ * File của ref có mà nội dung không phải sha hay symref (rỗng, cụt, rác): git coi như không có ref. Symref thì xét ref nó trỏ
+ * tới; trỏ tới ref không có là chuyện thường (`origin/HEAD` sau khi remote đổi branch mặc định).
+ */
+async function brokenRef(git: GitClient, repo: string, ref: string, hops = 5): Promise<boolean> {
+  if (hops === 0 || ref.includes('..')) return false;
+  const at = await git.run(repo, ['rev-parse', '--git-path', ref], { okCodes: [0, 128] });
+  if (at.exitCode !== 0) return true;
+  const file = path.resolve(repo, at.stdout.replace(/\r?\n$/, ''));
+  if (fs.statSync(file, { throwIfNoEntry: false })?.isFile() !== true) return false;
+  const text = fs.readFileSync(file, 'latin1').trim();
+  const target = /^ref:\s*(refs\/\S+)$/.exec(text)?.[1];
+  if (target !== undefined) return brokenRef(git, repo, target, hops - 1);
+  return !isFullSha(text) || /^0+$/.test(text);
+}
+
+/**
  * sha commit của `ref`, không có → null. Ref đầy đủ (`refs/…`) đọc **đúng tên** bằng `show-ref --verify`, không qua
  * DWIM của `rev-parse`: thiếu `refs/remotes/origin/<b>` thì `rev-parse` lại tìm `refs/heads/refs/remotes/origin/<b>`
  * hay tag cùng tên, tức branch / tag local agent tạo được trỏ tới commit không có ràng buộc nhóm (review #261 follow-up).
  * Symref dưới `refs/remotes/<r>/` (vd `origin/HEAD`) phải trỏ vào cùng `refs/remotes/<r>/`, không sang branch local.
- * Ref có mà commit của nó thiếu hay hỏng → `RepoObjectError`, không trả null như khi không có ref.
+ * Ref có mà file ref hỏng, hay commit của nó thiếu hoặc hỏng → `RepoObjectError`, không trả null như khi không có ref.
  */
 export async function commitOf(git: GitClient, repo: string, ref: string): Promise<string | null> {
   if (ref.startsWith('-')) return null;
@@ -53,7 +71,7 @@ export async function commitOf(git: GitClient, repo: string, ref: string): Promi
     if (!isFullSha(hash)) {
       // `-q`: mã 1 = không có ref; lỗi khác = ref trỏ tới object không có trong kho.
       const quiet = await git.run(repo, ['show-ref', '--verify', '-q', ref], { okCodes: [0, 1, 128] });
-      if (quiet.exitCode === 1) return null;
+      if (quiet.exitCode === 1 && !(await brokenRef(git, repo, ref))) return null;
       throw broken();
     }
     spec = hash;
@@ -63,6 +81,7 @@ export async function commitOf(git: GitClient, repo: string, ref: string): Promi
   if (isFullSha(ref)) return null;
   // Tên vẫn ra được sha: ref có, commit thì không đọc được.
   if (spec !== ref || (await git.run(repo, ['rev-parse', '--verify', '-q', ref], { okCodes: [0, 1, 128] })).exitCode === 0) throw broken();
+  if (ref === 'HEAD' && (await brokenRef(git, repo, ref))) throw broken();
   return null;
 }
 

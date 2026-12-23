@@ -98,6 +98,22 @@ describe('kho git của project hỏng (T-10-08)', { timeout: 180_000 }, () => {
     expect(e.snapshot(await e.create('demo'))).toMatchObject({ source: 'project', title: 'Bản nhóm' });
   });
 
+  it('INV-21: .gitattributes của base khác nội dung, file ref của branch base hỏng → báo repo hỏng, không tạo session', async () => {
+    const e = await boot({ ...FILES, '.gitattributes': '*.bin filter=lfs\n' }, { remote: false });
+    await e.trust('demo');
+    const real = objectAt(e.repo, 'HEAD:.gitattributes');
+    putObject(e.repo, real.oid, real.type, Buffer.from('# x\n'));
+    e.restart();
+    expect(await e.blocked('demo')).toMatchObject(BROKEN);
+    putObject(e.repo, real.oid, real.type, real.body);
+    const ref = path.join(e.repo, '.git/refs/heads/main');
+    const text = fs.readFileSync(ref);
+    fs.writeFileSync(ref, '');
+    e.restart();
+    for (const id of ['demo', 'xem']) expect(await e.blocked(id)).toMatchObject({ code: 'validation_failed', reason: 'base_unavailable' });
+    fs.writeFileSync(ref, text);
+  });
+
   it('INV-21: màn đọc cấu hình báo lỗi repo; danh sách vai trò của mọi project vẫn mở được', async () => {
     const e = await boot(FILES);
     const input = { projectId: e.projectId };

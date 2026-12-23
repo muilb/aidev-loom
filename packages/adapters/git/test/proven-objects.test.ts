@@ -224,6 +224,13 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
       const sha = put('commit', Buffer.from(`tree ${top}\nauthor a <a@x> 0 +0000\ncommitter a <a@x> 0 +0000\n\nx\n`));
       await expect(readFileAt(makeKit().git, t.repo, sha, '.aidev/checks.yaml')).rejects.toBeInstanceOf(RepoObjectError);
     }
+    // Hai mục cùng tên: đọc file khác, liệt kê và đọc cả cây cũng từ chối như nhau.
+    const dup = put('tree', Buffer.concat([Buffer.from('40000 .aidev\0'), Buffer.from(trees[0] ?? '', 'hex')]));
+    const sha = put('commit', Buffer.from(`tree ${dup}\nauthor a <a@x> 0 +0000\ncommitter a <a@x> 0 +0000\n\nx\n`));
+    for (const read of [
+      () => readFileAt(makeKit().git, t.repo, sha, '.aidev/khac.yaml'), () => listFilesAt(makeKit().git, t.repo, sha, '.aidev'), () => readConfigTree(makeKit().git, t.repo, sha),
+      () => readTreeFiles(makeKit().git, t.repo, sha, ['.aidev'], LIMITS),
+    ]) await expect(read()).rejects.toThrow('không hợp lệ');
   });
 
   it('kho mượn object (alternates), clone nông, clone một phần (object chưa tải thì tải rồi mới kiểm) → đọc đúng', async () => {

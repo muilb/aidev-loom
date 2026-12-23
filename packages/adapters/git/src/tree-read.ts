@@ -61,7 +61,10 @@ export async function readTreeFiles(git: GitClient, root: string, sha: string, p
   const wanted: FileEntry[] = [];
   const kinds = new Map<string, TreeSkipped['kind']>();
   const all: FileEntry[] = [];
-  for (const top of tops.sort(gitOrder)) all.push(...(await filesUnder(git, root, top)));
+  for (const top of tops.sort(gitOrder)) {
+    // Không `push(...files)`: danh sách dài quá số đối số của một lời gọi hàm.
+    for (const f of await filesUnder(git, root, top)) all.push(f);
+  }
   for (const f of all) {
     if (f.mode === '160000') kinds.set(f.path, 'submodule');
     else if (!isRegular(f)) kinds.set(f.path, 'symlink');
