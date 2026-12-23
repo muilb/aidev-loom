@@ -1,5 +1,5 @@
 # F06 — Step `agent`, provider Claude và Codex
-Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23; R2b plugin theo lượt, theo quyết định đó)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
+Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23; §4.1 `agent` theo vai trò, Owner chốt 2026-12-23; R2b plugin theo lượt, theo quyết định đó)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
 > Spike S1, S2, S4, S9 đã xong: option SDK ở R2, R8, R12–R17 theo ADR-001, ADR-002, ADR-004, ADR-009 (đã chấp nhận). Nâng SDK phải chạy lại test contract và ghi lại fixture.
 
 ## 1. Mục tiêu
@@ -35,6 +35,7 @@ with:
   skills: off                  # off (mặc định) | all | [tên skill] — skill của repo từ plugin snapshot (R2b)
   project_instructions: false  # true → CLAUDE.md của repo (từ commit cấu hình) vào systemAppend
 ```
+- Agent được resolve **một lần cho mỗi vai trò** của session (02 §7.2) và ghi vào snapshot theo vai trò. Vì vậy các bước cùng `role` phải khai cùng một `agent` (hoặc cùng không khai); khác nhau → workflow không hợp lệ (`validation_failed`, `workflow_invalid`), Xem trước và `session.create` cùng báo. Muốn hai bước dùng hai agent khác nhau thì dùng vai trò tuỳ chỉnh (F12 R6). *(Owner chốt 2026-12-23.)*
 
 ### 4.2 Quy tắc
 - R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R26), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [prompt đã render]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
@@ -153,4 +154,5 @@ Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, ro
 - AC-06-37: Bước `continue_session: true`, provider giả trả `session_not_found` → mở phiên SDK mới, message đầu có gói bàn giao, event `agent_handoff` reason `session_not_found`, bước chạy tiếp; phiên mới cũng trả `session_not_found` → step `failed` như `internal`, không mở phiên lần thứ ba.
 
 ## 8. Câu hỏi mở
+- (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.
 - (Để sau) Allowlist mạng: phase 5, cùng mức cô lập B/C.
