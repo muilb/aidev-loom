@@ -3,7 +3,7 @@
 import {
   ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
   validateSessionInput,
-  type AgentRef, type AgentResolution, type AgentStep, type ApiOutput, type ApiParsedInput, type AppSettings, type Budget, type Params,
+  type AgentResolution, type AgentStep, type ApiOutput, type ApiParsedInput, type AppSettings, type Budget, type Params,
   type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
   type Workflow, type WorkflowStep, type WorkflowSummary,
 } from '@aidev/contracts';
@@ -13,7 +13,7 @@ import {
   roleDefinition,
 } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
-import { checkPreviewPlugin, maxTurnsNotices, noticeText, onceWarner, staticNotices, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
+import { checkPreviewPlugin, maxTurnsNotices, noticeText, onceWarner, staticNotices, stepChain, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, profileMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
 
@@ -130,17 +130,6 @@ export function workflowBudget(w: Workflow, settings: AppSettings): Budget {
     turns: w.budget?.turns ?? base.turns,
     minutes: w.budget?.minutes ?? base.minutes,
   };
-}
-
-/** `step.with.agent` → chuỗi `AgentRef` (chuỗi `provider/model`, một ref, hoặc mảng). */
-export function stepChain(agent: AgentStep['with']['agent']): AgentRef[] | undefined {
-  if (agent === undefined) return undefined;
-  const one = (a: string | AgentRef): AgentRef => {
-    if (typeof a !== 'string') return a;
-    const [provider = '', model = ''] = a.split('/');
-    return { provider, model };
-  };
-  return Array.isArray(agent) ? agent.map(one) : [one(agent)];
 }
 
 /**

@@ -132,7 +132,7 @@ describe('slash command theo plugin snapshot (AC-06-02, T-06-33)', () => {
 describe('agent của bước (T-06-33)', () => {
   it('AC-06-34: max_turns ở bước chạy Codex → cảnh báo, vẫn Xem trước được; Claude hoặc không khai → không', async () => {
     const codex = { role: 'planner', agent: 'codex/default' };
-    const t = setup(flow([step('a', { ...codex, max_turns: 5 }), step('b', codex), step('c', { role: 'planner', agent: 'claude/opus', max_turns: 5 })]));
+    const t = setup(flow([step('a', { ...codex, max_turns: 5 }), step('b', codex), step('c', { role: 'assistant', agent: 'claude/opus', max_turns: 5 })]));
     // Codex không ép được phạm vi đọc: chỉ chọn được khi app cho `unrestricted`.
     await env?.call('settings.update', { security: { readScope: 'unrestricted' } } as never);
     expect((await t.preview()).agents.map((a) => a.selected?.provider)).toContain('codex');

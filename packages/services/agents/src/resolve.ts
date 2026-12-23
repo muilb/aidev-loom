@@ -4,7 +4,7 @@
 // `readScope` theo project (T-06-49) và `allowUnscopedProviders` (T-06-32): luật ở `scopeRefusal` của lõi, dùng chung với lượt agent.
 import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
-  type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
+  type ProviderManifest, type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
 import { type CapabilityRejection, type ProviderRegistry, runsUnscoped, scopeRefusal } from '@aidev/kernel';
 
@@ -28,9 +28,13 @@ export { DEFAULT_ROLE_ASSIGNMENTS };
 /** Thứ tự resolve: implementer trước để reviewer có giá trị so `diversity` (02 §7.2). */
 export const RESOLVE_ORDER: readonly AgentRole[] = ['implementer', 'reviewer', 'planner', 'assistant'];
 
-/** Agent đã chọn kèm `family` để so `diversity`. */
-export interface ResolvedAgent extends AgentChoice {
+/** Phần của agent đã chọn mà `diversity` so. */
+export interface ImplementerAgent extends AgentChoice {
   family: string;
+}
+
+/** Agent đã chọn cho một vai trò. */
+export interface ResolvedAgent extends ImplementerAgent {
   effort?: AgentRef['effort'];
   /** Chạy ở `worktree` mà không ép được phạm vi đọc, nhờ `allowUnscopedProviders` (AC-06-18). */
   unscoped?: true;
@@ -42,7 +46,7 @@ export interface ResolveContext {
   /** `step.with.agent` — thay cả chuỗi (02 §7.2). */
   chain?: readonly AgentRef[];
   /** Agent đã resolve của các vai trò base `implementer` trong cùng session (cho `diversity`). */
-  implementers?: readonly ResolvedAgent[];
+  implementers?: readonly ImplementerAgent[];
   /** Tầng project (T-12-20); vắng = không có project. */
   project?: ProjectAgentLayer;
 }
@@ -67,6 +71,11 @@ export function roleDefinition(id: string, settings: AppSettings, project?: Proj
   return project?.roles.find((r) => r.id === id) ?? settings.agents.customRoles?.find((r) => r.id === id) ?? null;
 }
 
+/** Vai trò gốc của `role`: chính nó, hoặc `base` của vai trò tuỳ chỉnh; chưa khai báo → null. */
+export function roleBase(role: string, settings: AppSettings, project?: ProjectAgentLayer): AgentRole | null {
+  return isBase(role) ? role : (roleDefinition(role, settings, project)?.base ?? null);
+}
+
 interface Effective {
   base: AgentRole;
   chain: readonly AgentRef[];
@@ -80,7 +89,7 @@ interface Effective {
  */
 function effective(role: string, ctx: ResolveContext): Effective | null {
   const def = isBase(role) ? null : roleDefinition(role, ctx.settings, ctx.project);
-  const base = def ? def.base : isBase(role) ? role : null;
+  const base = roleBase(role, ctx.settings, ctx.project);
   if (!base) return null;
   const baseA = roleAssignment(base, ctx.settings, ctx.project);
   const own = def ? ctx.project?.overrides[role] : undefined;
@@ -104,12 +113,18 @@ const CAPABILITY_TO_SKIP: Record<CapabilityRejection, ResolveSkipReason> = {
 
 type Skip = { reason: ResolveSkipReason; detail?: string };
 
-function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo, provider: string, implementers: readonly ResolvedAgent[]): Skip | null {
+function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo, provider: string, implementers: readonly ImplementerAgent[]): Skip | null {
   for (const impl of implementers) {
     if (mode === 'provider' && impl.provider === provider) return { reason: 'diversity', detail: `cùng provider với ${impl.provider}/${impl.model}` };
     if (mode === 'model' && impl.family === model.family) return { reason: 'diversity', detail: `cùng model với ${impl.provider}/${impl.model}` };
   }
   return null;
+}
+
+/** Chi tiết cho dev: chưa đăng nhập hay đăng nhập hết hiệu lực, kèm lệnh đăng nhập. Không chép `auth.detail` (có thể lẫn khoá, AC-12-06). */
+function notLoggedIn({ id, auth: { loginCommand } }: ProviderManifest, state: 'missing' | 'invalid'): Skip {
+  const what = state === 'invalid' ? 'đăng nhập không còn hợp lệ' : 'chưa đăng nhập';
+  return { reason: 'not_logged_in', detail: `${id} ${what}${loginCommand ? `, chạy: ${loginCommand}` : ''}` };
 }
 
 /** Kiểm một mục của chuỗi theo năng lực của `base`; null = dùng được. */
@@ -125,7 +140,7 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
     auth = { state: 'unknown' };
   }
   // `unknown` không chặn: kiểm không tốn token nên có lúc không biết chắc (PoC D-60); lỗi thật sẽ ra `auth` lúc chạy.
-  if (auth.state === 'missing' || auth.state === 'invalid') return { reason: 'not_logged_in' };
+  if (auth.state === 'missing' || auth.state === 'invalid') return notLoggedIn(provider.manifest, auth.state);
   const cap = await ctx.registry.check(base, ref);
   if (!cap.ok) return { reason: CAPABILITY_TO_SKIP[cap.reason], detail: cap.detail };
   // Không project → theo app, không có cờ mở (F12 R16: cờ theo project).

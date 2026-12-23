@@ -16,6 +16,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultEngineGit, type Engine, sessionGitPort, startEngine } from '../src/index.ts';
+import { fixture, pushCommits } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -59,7 +60,15 @@ interface ProjectOpts {
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
 function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: string | null; root: string } {
-  const root = o.root ?? tempHome('aidev pr ');
+  const { root: own, ...content } = o;
+  const build = (home: string): void => buildProject(home, remote, content);
+  // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
+  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null], build);
+  if (own !== undefined) build(own);
+  return { repo: path.join(root, 'dự án'), bare: remote ? path.join(root, 'remote.git') : null, root };
+}
+
+function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root'>): void {
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'main');
@@ -74,13 +83,12 @@ function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: st
   }
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'một');
-  if (!remote) return { repo, bare: null, root };
+  if (!remote) return;
   const bare = path.join(root, 'remote.git');
   git(root, 'init', '-q', '--bare', '-b', 'main', bare);
   git(repo, 'remote', 'add', 'origin', bare);
   git(repo, 'push', '-q', '-u', 'origin', 'main');
   git(repo, 'fetch', '-q', 'origin');
-  return { repo, bare, root };
 }
 
 /** `gh` giả: login `dev-a`, chưa có label, `pr create` in link PR; ghi lại đối số + body (stdin). */
@@ -207,20 +215,14 @@ const hasLfs = (() => {
   }
 })();
 
-/** "PR 1 đã merge vào base": một bản clone khác sửa cùng dòng `a.ts` rồi đẩy lên `main` của remote. */
-const mergeOther = (root: string, bare: string) => {
-  const other = path.join(root, `bản khác ${randomBytes(3).toString('hex')}`);
-  git(root, 'clone', '-q', bare, other);
-  fs.writeFileSync(path.join(other, 'a.ts'), 'export const a = 3;\n');
-  git(other, 'commit', '-q', '-am', 'PR 1');
-  git(other, 'push', '-q', 'origin', 'main');
-};
+/** "PR 1 đã merge vào base": `main` của remote có thêm commit sửa cùng dòng `a.ts`. */
+const mergeOther = (bare: string): void => void pushCommits(bare, [{ 'a.ts': 'export const a = 3;\n' }]);
 
 describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R5–R6)', () => {
   it('AC-10-03, AC-10-12 (engine), INV-06, INV-08: PR đẩy đúng checkedSha của policy; base tiến + xung đột → base_conflict + mục trong body, PR vẫn tạo', async () => {
     const s = await boot((cwd, p) => {
       fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n');
-      mergeOther(p.root, p.bare ?? '');
+      mergeOther(p.bare ?? '');
     }, { remote: true });
     expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'succeeded' });
     const head = git(s.ws().path, 'rev-parse', 'HEAD');
@@ -284,6 +286,27 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(s.run('pr')).toBeUndefined();
     expect(s.remoteRef(s.ws().branch)).toBe('');
     expect(s.events('pr_created')).toEqual([]);
+  }, 120_000);
+
+  it('INV-08: kho git đọc ra base khác với `baseSha` lúc policy chạy → policy failed: workspace_error, không coi là không có thay đổi, không push', async () => {
+    // Kho đổi trong bước check: agent và commit đã xong.
+    const checkScript = `import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+const git = (...a) => execFileSync('git', a);
+const oid = git('rev-parse', 'HEAD~1^{tree}').toString().trim();
+const body = git('cat-file', 'tree', 'HEAD^{tree}');
+const file = path.join(path.resolve(git('rev-parse', '--git-common-dir').toString().trim()), 'objects', oid.slice(0, 2), oid.slice(2));
+fs.chmodSync(file, 0o600);
+fs.rmSync(file);
+fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from('tree ' + body.length + '\\0'), body])));
+`;
+    const s = await boot((cwd) => fs.writeFileSync(path.join(cwd, '.npmrc'), 'x=1\n'), { remote: true, checkScript });
+    expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'failed' });
+    expect(s.run('test')).toMatchObject({ state: 'passed' });
+    expect(s.run('policy')).toMatchObject({ state: 'failed', reason: 'workspace_error' });
+    expect([s.run('pr'), s.remoteRef(s.ws().branch), s.events('pushed')]).toEqual([undefined, '', []]);
   }, 120_000);
 
   it('AC-10-06: project không có remote → git.pr passed, kind local, không push, không gọi gh pr create', async () => {

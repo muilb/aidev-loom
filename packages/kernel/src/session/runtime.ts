@@ -2,7 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
@@ -67,8 +67,13 @@ export type AgentResolution =
   | { ok: false; skipped: ResolveSkip[] };
 
 export interface AgentResolver {
-  /** `configAt`: đọc vai trò và `restrict` của project ở commit này; vắng = commit cấu hình mặc định. */
-  resolve(role: string, ctx: { projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent'] }): Promise<AgentResolution>;
+  /**
+   * `configAt`: đọc vai trò và `restrict` của project ở commit này; vắng = commit cấu hình mặc định. `implementers`: agent đã chọn
+   * của các vai trò base `implementer` trong cùng session, để so `diversity`.
+   */
+  resolve(role: string, ctx: { projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent']; implementers?: readonly AgentRef[] }): Promise<AgentResolution>;
+  /** Vai trò gốc của `role` (cùng nguồn với `resolve`); null = chưa khai báo. */
+  baseOf(role: string, ctx: { projectId: string | null; configAt?: string }): Promise<AgentRole | null>;
 }
 
 /** Cài đặt app mà luồng phiên đọc (F12; Phase 1 do luồng B giữ). Đọc mỗi lần dùng để đổi có hiệu lực ngay. */

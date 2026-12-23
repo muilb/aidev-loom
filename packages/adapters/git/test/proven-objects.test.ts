@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  RepoObjectError, aidevDiffers, commitOf, listFilesAt, listWorkflowFilesAt, pathOidAt, readConfigTree, readFileAt, readPathsAt, readTreeFiles, type GitClient,
+  GitCommandError, RepoObjectError, aidevDiffers, commitOf, listFilesAt, listWorkflowFilesAt, pathOidAt, readConfigTree, readFileAt, readPathsAt, readTreeFiles, type GitClient,
 } from '../src/index.ts';
 import { objectHash } from '../src/tree-hash.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
@@ -190,6 +190,20 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
       await expect(readFileAt(c.git, t.repo, t.sha, '.aidev/checks.yaml')).rejects.toBeInstanceOf(RepoObjectError);
       putLoose(t.objects, blob, 'blob', Buffer.from(FILES['.aidev/checks.yaml']));
     }
+  });
+
+  it('INV-21: runner dừng git vì vượt trần đầu ra (như trên Windows) → lỗi kho, không phải lỗi lệnh git', async () => {
+    const t = await repoOf();
+    const { git } = makeKit();
+    const stopped: GitClient = {
+      out: git.out,
+      run: async (cwd, args, o) => {
+        const res = await git.run(cwd, args, o);
+        if (!args.includes('--batch')) return res;
+        throw new GitCommandError(args, { ...res, outcome: 'output_limit', exitCode: null, truncated: true });
+      },
+    };
+    await expect(readFileAt(stopped, t.repo, t.sha, '.aidev/checks.yaml')).rejects.toBeInstanceOf(RepoObjectError);
   });
 
   it('nhớ theo sha: đọc lại không chạy git, cả khi kho bị đổi sau đó; hai lời gọi cùng lúc đọc một lần; lỗi không nhớ', async () => {

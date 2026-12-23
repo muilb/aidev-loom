@@ -7,7 +7,8 @@ import { GIT_CONFIG_SNAPSHOT_LIMITS, GitConfigEnforceResultSchema, GitConfigSnap
 import { describe, expect, it } from 'vitest';
 import { attributesFileTargets, defaultAttributesFiles } from '../src/attributes-guard.ts';
 import { type GitClient, type GitConfigSnapshot } from '../src/index.ts';
-import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { gitDirOf, initRepo, makeKit, refresh, tmp, write } from './helpers.ts';
+import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
 let n = 0;
@@ -19,15 +20,29 @@ interface Session {
   common: string;
   info: string;
 }
-async function session(before?: (repo: string) => Promise<void> | void): Promise<Session> {
+const [REPO, WT] = ['repo dev', 'worktree phiên'];
+async function build(before?: (repo: string) => Promise<void> | void): Promise<string> {
   const root = tmp('attr guard ');
-  const repo = path.join(root, 'repo dev');
-  await initRepo(git, repo, { 'a.ts': 'a\n' });
+  const repo = path.join(root, REPO);
+  const base = await initRepo(git, repo, { 'a.ts': 'a\n' });
   await before?.(repo);
-  const wt = path.join(root, 'worktree phiên');
-  const { gitDir } = await ws.addWorktree({ repo, path: wt, branch: `aidev/s6/attr-${++n}`, startSha: await git.out(repo, ['rev-parse', 'HEAD']) });
+  // `before` có thể đã commit thêm.
+  const startSha = before === undefined ? base : await git.out(repo, ['rev-parse', 'HEAD']);
+  await ws.addWorktree({ repo, path: path.join(root, WT), branch: `aidev/s6/attr-${++n}`, startSha });
+  return root;
+}
+const template = once(() => build());
+/** `before` chạy trước khi tạo worktree. `info`: `info/attributes` dev có sẵn; ca chỉ cần chừng đó thì dùng bản chép của repo mẫu. */
+async function session(before?: ((repo: string) => Promise<void> | void) | { info: string | Buffer | null }): Promise<Session> {
+  const custom = typeof before === 'function';
+  const root = custom ? await build(before) : copyTemplate(await template(''));
+  const [repo, wt] = [path.join(root, REPO), path.join(root, WT)];
+  if (!custom) {
+    if (before && before.info !== null) put(path.join(repo, '.git', 'info', 'attributes'), before.info);
+    await refresh(git, wt);
+  }
   const common = path.normalize(fs.realpathSync.native(path.join(repo, '.git')));
-  return { repo, wt, gitDir, common, info: path.join(common, 'info', 'attributes') };
+  return { repo, wt, gitDir: path.normalize(gitDirOf(wt)), common, info: path.join(common, 'info', 'attributes') };
 }
 const capture = (s: Session, globalAttributes: string[] = []): Promise<GitConfigSnapshot> => ws.captureConfig({ worktree: s.wt, gitDir: s.gitDir, globalFiles: [], globalAttributes });
 const enforce = async (s: Session, snapshot: GitConfigSnapshot) => {
@@ -46,7 +61,7 @@ describe('info/attributes của repo (F10 R2b)', { timeout: 60_000 }, () => {
   it.each([
     [null, '* ident\n', 'added'], ['*.a text\n', '*.a text\n* ident\n', 'changed'], ['*.a text\n', null, 'removed'], ['', '* ident\n', 'added'],
   ])('AC-10-18: lúc chụp %j, sau bước agent %j → báo `%s`, đặt lại như cũ', async (old, now, kind) => {
-    const s = await session((repo) => (old === null ? undefined : put(path.join(repo, '.git', 'info', 'attributes'), old)));
+    const s = await session({ info: old });
     const snap = await capture(s);
     expect(await enforce(s, snap)).toEqual([]);
     if (now === null) fs.rmSync(s.info);
@@ -61,7 +76,7 @@ describe('info/attributes của repo (F10 R2b)', { timeout: 60_000 }, () => {
   it('nội dung dài hay không phải UTF-8: phát hiện được, không đặt lại được thì giữ nguyên và báo đúng; agent thêm mới thì vẫn xoá', async () => {
     const long = `${'# dài\n'.repeat(GIT_CONFIG_SNAPSHOT_LIMITS.value)}* text\n`;
     for (const old of [long, Buffer.from([0x2a, 0xff, 0x0a])]) {
-      const s = await session((repo) => put(path.join(repo, '.git', 'info', 'attributes'), old));
+      const s = await session({ info: old });
       const snap = await capture(s);
       expect(JSON.stringify(snap).length).toBeLessThan(20_000);
       expect(await enforce(s, snap)).toEqual([]);
@@ -95,7 +110,7 @@ describe('info/attributes của repo (F10 R2b)', { timeout: 60_000 }, () => {
   });
 
   it('file attributes là link → gỡ link, không ghi xuyên qua', async (ctx) => {
-    const s = await session((repo) => put(path.join(repo, '.git', 'info', 'attributes'), '*.a text\n'));
+    const s = await session({ info: '*.a text\n' });
     const snap = await capture(s);
     const other = path.join(tmp('đích '), 'x');
     fs.writeFileSync(other, '* ident\n');

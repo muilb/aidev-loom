@@ -4,7 +4,9 @@
 // `@aidev/contracts`, `@aidev/kernel` (API công khai), npm `yaml`; không import package dịch vụ nào (`services-dag`).
 import type { KernelRouter } from '@aidev/kernel';
 import type { MemoryDb } from './episodes.ts';
-import type { MemoryTreeReader } from './team-source.ts';
+import type { RepoFiles } from './lint.ts';
+import { type ConfigCommit, lintHandler } from './lint-query.ts';
+import { createTeamSource, type MemoryTreeReader } from './team-source.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
 export { createEpisodeSource, EPISODE_LIMITS, EPISODE_TAGS, type MemoryDb } from './episodes.ts';
@@ -12,10 +14,14 @@ export { contextFiles, tagMatcher } from './context.ts';
 export type { MemoryIndexDb } from './index-store.ts';
 export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.ts';
 export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
+export { lintMemory, lintStore, type MemoryLintReport, type RepoFiles } from './lint.ts';
+export type { ConfigCommit } from './lint-query.ts';
 export { createNavigateStrategy, NAVIGATE_ID, NAVIGATE_QUERY_LIMIT, NAVIGATE_SIGNALS, type NavigateTrace } from './navigate.ts';
 export { estimateMemoryTokens, MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
+export { createScoreStrategy, SCORE_ID, SCORE_WEIGHTS, SCORE_ZONES, type ScoreTrace } from './score.ts';
 export { runShadow, SHADOW_BUDGET_MS, type ShadowResult, type ShadowRun, type ShadowSkip, shadowUsage, type TokenEstimate } from './shadow.ts';
+export { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, type MemoryProjectRef, type MemorySnapshotConfig, type MemorySnapshotDeps, memorySnapshotSlots, type MemorySnapshotVersions, parseMemoryConfigFile } from './snapshot.ts';
 export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
 
 /**
@@ -28,9 +34,14 @@ export interface MemoryDeps {
   readonly tree?: MemoryTreeReader;
   /** DB của engine cho `createEpisodeSource`, `createPersonalSource` (T-15-04). */
   readonly db?: MemoryDb;
+  /** Mọi đường dẫn ở một commit, cho lint `paths` (T-15-13). */
+  readonly files?: RepoFiles;
+  /** Commit cấu hình hiện tại của project (T-15-13). */
+  readonly commit?: ConfigCommit;
 }
 
-/** Đăng ký handler của `service-memory` lên router. Chưa có handler nào (khung rỗng, T-15-02). */
-export function registerMemoryHandlers(_router: KernelRouter, _deps: MemoryDeps = {}): void {
-  // Chưa có handler: `memory.list / get / usage / tryRetrieve / metrics / lint`, `memory.eval.run` do task F15 thêm.
+/** Đăng ký handler của `service-memory` lên router. `memory.list / get / usage / tryRetrieve / metrics`, `memory.eval.run` do task F15 sau thêm. */
+export function registerMemoryHandlers(router: KernelRouter, deps: MemoryDeps = {}): void {
+  const team = deps.tree ? createTeamSource({ reader: deps.tree, onError: deps.onError }) : undefined;
+  router.handle('memory.lint', lintHandler({ team, files: deps.files, commit: deps.commit, onError: deps.onError }));
 }

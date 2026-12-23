@@ -43,7 +43,7 @@ import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { previewPorts } from './preview.ts';
-import { gitMemoryTree } from './memory-tree.ts';
+import { attachMemorySnapshot, gitMemoryPorts } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles, previewPromptText, registerWorkflowTrustHandlers } from './workflow-trust.ts';
@@ -112,8 +112,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts });
     deps.onClose?.(() => jobs.close());
   };
-  // F15: chưa có handler; cổng đọc `.aidev/memory/` ở commit cấu hình (T-15-03), DB cho `episodes` / `personal` (T-15-04).
-  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? { tree: gitMemoryTree(git.git) } : {}) });
+  // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04).
+  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db) : {}) });
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
@@ -292,6 +292,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
     decisions.attach(runtime);
+    if (git) attachMemorySnapshot(runtime, { git: git.git, db, onError });
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
