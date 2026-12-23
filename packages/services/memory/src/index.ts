@@ -8,6 +8,9 @@ import type { MemoryTreeReader } from './team-source.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
 export { createEpisodeSource, EPISODE_LIMITS, EPISODE_TAGS, type MemoryDb } from './episodes.ts';
+export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.ts';
+export type { MemoryIndexDb } from './index-store.ts';
+export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
 export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
 
