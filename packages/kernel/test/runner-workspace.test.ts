@@ -245,7 +245,7 @@ describe('kernel — chặn agent đổi cấu hình git dùng chung (T-10-08, r
 
   it('agent đổi core.hooksPath → bước failed workspace_error, output_json.gitConfig = kết quả so; session failed resumable; chạy tiếp = chụp lại', async () => {
     const wt = worktrees({ guard: { enforce: [HOOKS] } });
-    const { h: c } = setup({ wt });
+    const { h: c, seen } = setup({ wt });
     const s = await create(c);
     await c.settle();
     expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error', resumable: 1 });
@@ -261,6 +261,8 @@ describe('kernel — chặn agent đổi cấu hình git dùng chung (T-10-08, r
     await c.settle();
     expect(c.row(s.id).state).toBe('succeeded');
     expect(wt.guard.filter((g) => g.startsWith('capture'))).toHaveLength(2);
+    // F06 R15 (T-06-22): lớp bọc chuyển tiếp `previous` — lần chạy hai thấy phiên của lần đầu.
+    expect(await seen[1]?.agents.previous?.('builder')).toMatchObject({ sdkSessionId: 'sdk-fake', sameProvider: true });
   });
 
   it('chụp không được (vd hơn 512 khoá nguy hiểm, fail-closed) → agent không chạy, bước failed workspace_error kèm lý do rõ', async () => {

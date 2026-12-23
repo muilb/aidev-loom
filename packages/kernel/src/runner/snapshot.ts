@@ -17,6 +17,8 @@ export interface ResolvedRole {
   ref: AgentRef;
   skipped: ResolveSkip[];
   rest: AgentRef[];
+  /** Agent không ép được phạm vi đọc, chạy nhờ `allowUnscopedProviders` (AC-06-18): UI hiện nhãn cảnh báo. */
+  unscoped?: true;
 }
 
 /** Cột lưu của mỗi khe: `workflow` / `policy` → khoá trong JSON của cột đó; `memory_*` → cả cột. */

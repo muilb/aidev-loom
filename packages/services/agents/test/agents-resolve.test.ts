@@ -126,6 +126,16 @@ describe('service-agents — agent.testModel (AC-12-33 phía engine)', () => {
     expect(claude.runs[0]).toMatchObject({ model: 'claude-opus-x', profile: 'none', persistSession: false, limits: { maxTurns: 1 } });
   });
 
+  it('AC-06-18, 02 §7.3: thử model theo phạm vi đọc cấp app — worktree → không gọi provider không ép được phạm vi, nêu lý do; unrestricted → gọi', async () => {
+    const { codex } = setup();
+    codex.script = [{ type: 'done', sdkSessionId: 's', finalText: 'OK' }];
+    const test = () => env.call('agent.testModel', { provider: 'codex', model: 'default' });
+    expect(await test()).toMatchObject({ ok: false, error: { code: 'model_unavailable', message: expect.stringContaining('không ép được phạm vi đọc') } });
+    expect(codex.runs).toEqual([]);
+    await env.call('settings.update', { security: { readScope: 'unrestricted' } });
+    expect(await test()).toMatchObject({ ok: true, model: 'gpt-x' });
+  });
+
   it('lỗi provider / model nhập tay / không có provider / không done / ném / quá giờ', async () => {
     const { claude } = setup();
     claude.script = [{ type: 'error', code: 'model_unavailable', message: 'no model x-1', retryable: false }];

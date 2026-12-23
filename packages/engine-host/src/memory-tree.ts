@@ -1,6 +1,6 @@
-// Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git (`ls-tree` +
-// `cat-file --batch`), không đọc working tree, không fetch.
-import { commitOf, type GitClient, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
+// Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git
+// (`cat-file --batch`, kiểm mã băm từ commit), không đọc working tree, không fetch.
+import { configCommitOf, type GitClient, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
 import type { Db } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import { MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryDeps, type MemoryTreeReader } from '@aidev/service-memory';
@@ -42,7 +42,7 @@ export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps
       const row = store.getActive(projectId);
       if (!row) return null;
       const { remote, baseBranch, lastFetchAt } = row.meta;
-      return { root: row.path, configSha: await commitOf(git, row.path, configRef({ remote, baseBranch, lastFetchAt })) };
+      return { root: row.path, configSha: await configCommitOf(git, row.path, configRef({ remote, baseBranch, lastFetchAt })) };
     },
   };
 }

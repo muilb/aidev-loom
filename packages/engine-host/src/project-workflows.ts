@@ -34,9 +34,6 @@ export function projectWorkflowSource({ git, db }: { git: EngineGit; db: Db }): 
       const row = store.getActive(projectId);
       const tree = row ? await readConfigTree(git.git, row.path, sha) : null;
       if (!tree) return null;
-      // Không biết `id` của file đó nên không biết nó có thay built-in không: báo lỗi, không bỏ qua (02 §3.9).
-      const [lost] = tree.unreadableWorkflows ?? [];
-      if (lost !== undefined) throw new Error(`engine-host: không đọc được ${lost} ở commit ${sha.slice(0, 12)} (thiếu object git)`);
       const parsed = tree.workflows.map((w) => parseWorkflow(w.path, w.text));
       const tooLarge = tree.tooLarge.filter((f) => f.startsWith(`${AIDEV_DIR}/workflows/`));
       return {

@@ -21,8 +21,11 @@ const offline = (git: GitClient): GitClient => {
 };
 
 async function commitAt(git: GitClient, root: string, ref: string): Promise<string> {
+  const notFound = () => new MemoryLintError(`không đọc được commit ${ref} (thư mục không phải repo git, hoặc repo không có commit này)`);
+  // Không phải repo git: `commitOf` coi là kho hỏng (`RepoObjectError`), ở đây là "không có commit".
+  if ((await git.run(root, ['rev-parse', '--git-dir'], { okCodes: [0, 128] })).exitCode !== 0) throw notFound();
   const sha = await commitOf(git, root, ref);
-  if (sha === null) throw new MemoryLintError(`không đọc được commit ${ref} (thư mục không phải repo git, hoặc repo không có commit này)`);
+  if (sha === null) throw notFound();
   return sha;
 }
 
