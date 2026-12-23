@@ -1,6 +1,6 @@
 // Một file trong `.aidev/memory/` → mục đã kiểm (F15 R15, R18, R20; T-15-03). Nội dung file là dữ liệu của repo, bán tin
 // cậy: lỗi chỉ nêu trường và lý do (tối đa một số dòng), không trích nội dung; message của `yaml` / zod không được dùng lại.
-import { memoryBodyIssue, MemoryFrontmatterSchema, memoryWikiLinks, type MemoryFrontmatter, type MemoryLintIssue } from '@aidev/contracts';
+import { memoryBodyIssue, MemoryFrontmatterSchema, memoryWikiLinks, redactSecrets, type MemoryFrontmatter, type MemoryLintIssue } from '@aidev/contracts';
 import { Lexer, parse, Parser, YAMLParseError } from 'yaml';
 
 /** Kho memory nhóm trong repo (R2). */
@@ -26,9 +26,9 @@ export interface TeamEntry {
 /** Chữ của repo (tên file) trong thông báo: bỏ ký tự điều khiển, ký tự ẩn và ký tự đảo chiều, cắt ngắn. */
 export const cleanText = (s: string, max: number): string => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').slice(0, max);
 
-/** Lỗi định dạng của một file, đúng dạng `issues` của `memory.lint`. */
+/** Lỗi định dạng của một file, đúng dạng `issues` của `memory.lint`. Tên file đã che secret; `id` trông như khoá thì bỏ trống. */
 export const formatIssue = (file: string, message: string, o: { field?: string; unitId?: string; code?: MemoryLintIssue['code'] } = {}): MemoryLintIssue => ({
-  severity: 'error', code: o.code ?? 'invalid_format', file: cleanText(file, 500), unitId: o.unitId ?? null, field: o.field ? o.field.slice(0, 200) : null, message: message.slice(0, 500),
+  severity: 'error', code: o.code ?? 'invalid_format', file: cleanText(redactSecrets(file), 500), unitId: o.unitId === undefined || redactSecrets(o.unitId) !== o.unitId ? null : o.unitId, field: o.field ? o.field.slice(0, 200) : null, message: message.slice(0, 500),
 });
 
 function tooComplex(yaml: string): boolean {

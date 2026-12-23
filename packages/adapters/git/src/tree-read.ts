@@ -2,7 +2,7 @@
 // R2d, T-05-11): hai lệnh git cho mọi số file.
 // Chỉ đọc object: không đọc working tree, không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
 import { createHash } from 'node:crypto';
-import { WorkspaceError, assertFullSha, type GitClient } from './git.ts';
+import { WorkspaceError, assertFullSha, type GitClient, listAll } from './git.ts';
 
 export interface TreeFile {
   /** Đường dẫn từ gốc repo, dấu `/`; đúng như trong tree, chưa kiểm an toàn để ghi ra đĩa. */
@@ -94,6 +94,18 @@ export async function readTreeFiles(git: GitClient, root: string, sha: string, p
   if (blobs.length > limits.maxFiles || !(bytes <= limits.maxBytes)) return { tooLarge: { files: blobs.length, bytes } };
   const data = await readBlobs(git, root, blobs.map((b) => b.oid), bytes);
   return { files: blobs.map((b, i) => ({ path: b.path, data: data[i] as Uint8Array })), skipped };
+}
+
+/** Mọi đường dẫn ở commit `sha` (sha đầy đủ), từ gốc repo, dấu `/`; submodule có `/` ở cuối. Luôn đủ, không thì ném. */
+export async function listPathsAt(git: GitClient, root: string, sha: string): Promise<string[]> {
+  assertFullSha(sha);
+  const { stdout } = await listAll(git, root, ['ls-tree', '-r', '-z', '--full-tree', sha], {});
+  return stdout.split('\0').flatMap((line) => {
+    if (line === '') return [];
+    const m = /^(\d{6}) [a-z]+ [0-9a-f]+\t([\s\S]+)$/.exec(line);
+    if (!m) throw failed(`git ls-tree: dòng lạ ${line.slice(0, 100)}`);
+    return [m[1] === '160000' ? `${m[2]}/` : (m[2] as string)];
+  });
 }
 
 /** Một đường dẫn ở commit. `data` null = file lớn hơn `maxBytes`, không đọc. `missing_blob`: có trong tree mà không có object. */
