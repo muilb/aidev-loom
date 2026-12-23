@@ -1,6 +1,6 @@
 # F15 — Memory dự án: plan Phase 2
 
-> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+> Trạng thái: **approved** — Owner duyệt 2026-12-22, theo các đề xuất ở mục 7 (plan chạm kernel / contracts, 03 §3 bước 3).
 
 Phase 2 theo F15 (header: contract, lấy ra, đo): package mới `@aidev/service-memory` (ADR-013, trần khởi đầu 2 000 dòng)
 cài đặt các interface của ADR-011; tầng M2 / M3 / M4 + memory cá nhân (chỉ đọc); index `fts`, `paths`, `links`; chiến
@@ -122,12 +122,13 @@ interface MemoryTreeReader {
 - Khối memory làm đổi message đầu của bước: cache prompt chỉ giữ khi khối tất định (R27); test so từng byte.
 - Kho lớn trên Windows: đọc bằng một lần `cat-file --batch`, không mở từng file; đo ở AC-15-26.
 
-## 7. Câu hỏi mở cho Owner
+## 7. Câu hỏi cho Owner (đã chốt 2026-12-22)
 
 - **Q1-F15-1** — Phụ thuộc được phép của `@aidev/service-memory` (ADR-013 §2: "do plan F15 chốt, Owner duyệt"). Đề xuất:
   ngoài `@aidev/contracts`, `@aidev/kernel`: **không** package dịch vụ nào (thông tin project và cấu hình đọc qua cổng của
   lõi); npm: `yaml` (đã có trong repo, cùng bản `2.8.1`, để parse frontmatter và `.aidev/memory.yaml`) — thêm vào danh
   sách dependency của T-06-09. Glob cho `paths` tự cài (tập con `*`, `**`, `?`), không thêm thư viện.
+  **Owner chốt 2026-12-22:** theo đề xuất.
 - **Q1-F15-2 (đã chốt)** — Chat có project nhận memory `lean` (R14, R33) ngay Phase 2? **Owner chốt 2026-12-15:** Phase 2
   chỉ bật memory cho bước `agent` của workflow; memory cho chat dời sang Phase 3 (phiên spec sửa dòng R10 của F04 cho khớp).
 - **Q1-F15-3** — AC-15-28 (`verify` fail khi lint lỗi) và AC-15-29 (CI chạy `aidev-cli verify` trên PR có commit memory)
@@ -135,11 +136,22 @@ interface MemoryTreeReader {
   làm `aidev-cli verify --base --head` tối thiểu, chỉ phần memory (lint + "cần người review memory" khi diff chạm
   `.aidev/memory/**`), phần policy của `verify` để Phase 3 — đề xuất; hay (b) dời phần `verify` của AC-15-28 và AC-15-29
   sang Phase 3 (sửa dòng "Theo phase" của F15).
+  **Owner chốt 2026-12-22:** (a), làm bản tối thiểu ở Phase 2.
 - **Q1-F15-4** — INV-20 Phase 2 chỉ test nửa đọc (AC-15-02, AC-15-19). Nửa "agent không ghi được memory nhóm" đã có lưới
   từ `protected_paths: .aidev/**` của F08 (AC-15-16 ở Phase 3). Có cần thêm ở Phase 2 một test tên `INV-20` cho trường hợp
   agent sửa `.aidev/memory/**` → policy vi phạm (dùng policy của F08, không cần commit memory) để tiêu chí thoát 3 phủ cả
   hai nửa không? Đề xuất: có, thêm vào task kịch bản T-15-18 khi F08 có `protected_paths`.
+  **Owner chốt 2026-12-22:** có, thêm vào T-15-18.
 - **Q1-F15-5** — Chốt trần memory (2 / 5 / 10 %) và mức mặc định bằng ADR sau khi có số đo của T-15-19 và 2–4 tuần shadow
   (F15 §8, ADR-011). Đây là việc của Owner; plan không đặt task cho ADR.
+  **Owner chốt 2026-12-22:** chốt sau, khi có số đo và 2–4 tuần shadow; Phase 2 dùng giá trị khởi đầu.
 - **Q1-F15-6** — 02 §12 (bảng cấu hình, tầng Project) còn ghi `memory: on|off + k / max_tokens`, khác F15 R14 (mức
   `lean|standard|deep`, chiến lược). Phiên spec sửa 02 §12 theo F15 trong PR riêng mức 2?
+  **Owner chốt 2026-12-22:** có, sửa 02 §12 trong PR riêng.
+
+Owner chốt thêm khi review T-15-03 (2026-12-22; spec chưa nêu):
+
+- Trần kho memory nhóm: 32 KB mỗi file; 5 000 file và 16 MB cả kho. File quá lớn thì bỏ riêng file đó; cả kho vượt trần thì
+  không đọc mục nào và báo lỗi.
+- Hai mục trùng `id`: bỏ mọi bản trùng và báo lỗi, không tự chọn một bản.
+- Link tới `id` không có: giữ mục, chỉ bỏ link; lint (T-15-13) báo link hỏng.
