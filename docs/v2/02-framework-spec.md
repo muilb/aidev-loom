@@ -714,7 +714,7 @@ Trường tuỳ chọn của `SessionDetail` (`session.get`, topic `sessions`, `
 | Tầng | Nơi | Ví dụ |
 |---|---|---|
 | App | bảng `settings` | agent mặc định theo role, vai trò tuỳ chỉnh, trần budget, maxParallel, `providers.<id>.maxConcurrent`, ngôn ngữ, decision provider (profile, model ghim, timeout) |
-| Project | `projects.settings_json` (UI) + `.aidev/*.yaml` (repo, đọc từ commit cấu hình — §3.9) | checks, policy bổ sung, workflow của project, vai trò tuỳ chỉnh (`.aidev/roles.yaml`), env cho phép, `decisions: on\|off`, `decisions.shadow` (chỉ UI, không đọc từ repo), `memory: on\|off` + `k` / `max_tokens` mặc định (UI); kho memory `.aidev/memory/` (repo, F15); ràng buộc nhóm `.aidev/project.yaml` (§12.1); `sparse`, `shared_cache`; branch base mặc định |
+| Project | `projects.settings_json` (UI) + `.aidev/*.yaml` (repo, đọc từ commit cấu hình — §3.9) | checks, policy bổ sung, workflow của project, vai trò tuỳ chỉnh (`.aidev/roles.yaml`), env cho phép, `decisions: on\|off`, `decisions.shadow` (chỉ UI, không đọc từ repo), cấu hình memory `.aidev/memory.yaml` (repo), bật / tắt và ghi đè ở UI: mức `lean\|standard\|deep`, chiến lược `active` / `shadow`, consolidator, holdout (F15 R14, F12 R3b); kho memory `.aidev/memory/` (repo, F15); ràng buộc nhóm `.aidev/project.yaml` (§12.1); `sparse`, `shared_cache`; branch base mặc định |
 | Workflow | YAML | params, budget, bước |
 | Session | params lúc tạo | giá trị tham số |
 
