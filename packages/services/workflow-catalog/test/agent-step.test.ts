@@ -66,6 +66,16 @@ describe('slash command theo plugin snapshot (AC-06-02, T-06-33)', () => {
     expect(workflowCommandIssues(parse([step('a'), step('b', { prompt })]), plugin)).toEqual(bad ? { 'steps.1.with.prompt': 'unknown_command' } : {});
   });
 
+  it('T-05-14: lệnh ở đầu nội dung prompt_file kiểm như `prompt`, lỗi đúng trường; chưa đọc được file thì bỏ qua', () => {
+    const w = parse([step('a', { prompt: undefined, prompt_file: 'p.md' }), step('b', { prompt: '/hello' })]);
+    const text = (t: string) => () => t;
+    expect(workflowCommandIssues(w, plugin, text('\n/khong-co x'))).toEqual({ 'steps.0.with.prompt_file': 'unknown_command' });
+    for (const ok of ['/a:b', '/{{params.x}}', '/etc/hosts', 'chạy /khong-co']) expect(workflowCommandIssues(w, plugin, text(ok)), ok).toEqual({});
+    expect(workflowCommandIssues(w, plugin)).toEqual({});
+    const only = parse([step('a', { prompt: undefined, prompt_file: 'p.md' })]);
+    expect([workflowNeedsPlugin(only), workflowNeedsPlugin(only, text('/x')), workflowNeedsPlugin(only, text('x'))]).toEqual([false, true, false]);
+  });
+
   it('Xem trước: hỏi lệnh ở đúng base, lệnh lạ → validation_failed; chỉ hỏi khi workflow dùng .claude/ hoặc CLAUDE.md', async () => {
     const asked: unknown[] = [];
     const base = { kind: 'remote' as const, ref: 'origin/main', sha: 'a'.repeat(40), fetchedAt: 1, stale: false, configDiffersFromTeam: false };

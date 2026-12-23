@@ -5,9 +5,9 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type GitClient, commitOf, readTreeFiles } from '@aidev/adapter-git';
-import { ApiFailure, type Workflow, apiError } from '@aidev/contracts';
-import { assertWorkflowCommands, workflowNeedsPlugin, type WorkflowPlugin } from '@aidev/service-workflow-catalog';
-import { type SessionPlugin, type SnapshotSlot, sensitiveName } from '@aidev/kernel';
+import { agentSteps, ApiFailure, type SlashCall, apiError, workflowSlashCalls } from '@aidev/contracts';
+import { assertWorkflowCommands, type PromptTextOf, workflowNeedsPlugin, type WorkflowPlugin } from '@aidev/service-workflow-catalog';
+import { type SessionPlugin, type SnapshotScope, type SnapshotSlot, type SnapshotSources, sensitiveName, type WorkflowEntry } from '@aidev/kernel';
 import {
   type PluginChange, type PluginEntry, type PluginSnapshot, type TeamProjectRef, configRef, createPluginSnapshot, pluginHash,
 } from '@aidev/service-config';
@@ -134,20 +134,25 @@ export function createPluginStore(home: string): PluginStore {
 }
 
 /**
- * Lệnh và skill gọi được, đặt tên như Claude Code (2.1.337): `commands/a/b.md` → `a:b`; thư mục trong `commands/` có `SKILL.md`
- * là một lệnh mang tên thư mục; skill là thư mục con trực tiếp của `skills/` có `SKILL.md`.
+ * Lệnh gọi được và file của nó, đặt tên như Claude Code (2.1.337): `commands/a/b.md` → `a:b`; thư mục trong `commands/` có `SKILL.md`
+ * là một lệnh mang tên thư mục. Một tên có thể có nhiều dòng.
  */
-export function pluginEntries(files: readonly string[]): Pick<SessionPlugin, 'commands' | 'skills'> {
+export function commandFiles(files: readonly string[]): [name: string, file: string][] {
   const isSkill = (f: string): boolean => /\/skill\.md$/i.test(f);
   const cmds = files.filter((f) => f.startsWith('commands/') && f.endsWith('.md')).map((f) => f.slice('commands'.length));
   const skillDirs = new Set(cmds.filter(isSkill).map((f) => path.posix.dirname(f)));
-  const names = cmds.flatMap((f) => {
+  const names = cmds.flatMap((f): [string, string][] => {
     const dir = path.posix.dirname(f);
-    if (skillDirs.has(dir)) return isSkill(f) && dir !== '/' ? [dir] : [];
-    return [...skillDirs].some((d) => f.startsWith(`${d}/`)) ? [] : [f.slice(0, -'.md'.length)];
+    if (skillDirs.has(dir)) return isSkill(f) && dir !== '/' ? [[dir, f]] : [];
+    return [...skillDirs].some((d) => f.startsWith(`${d}/`)) ? [] : [[f.slice(0, -'.md'.length), f]];
   });
+  return names.map(([n, f]) => [n.slice(1).replaceAll('/', ':'), `commands${f}`]);
+}
+
+/** Lệnh và skill gọi được; skill là thư mục con trực tiếp của `skills/` có `SKILL.md`. */
+export function pluginEntries(files: readonly string[]): Pick<SessionPlugin, 'commands' | 'skills'> {
   const skills = files.flatMap((f) => /^skills\/([^/]+)\/skill\.md$/i.exec(f)?.[1] ?? []);
-  return { commands: names.map((n) => n.slice(1).replaceAll('/', ':')).sort(), skills: skills.sort() };
+  return { commands: commandFiles(files).map(([n]) => n).sort(), skills: skills.sort() };
 }
 
 /** Port `KernelRuntime.openPlugin` (T-06-27): mở đúng thư mục theo `hash` trong khe của session, băm lại trước khi trả. */
@@ -165,13 +170,21 @@ export interface PluginSlotDeps {
   store: PluginStore;
   project(id: string): TeamProjectRef | undefined;
   onError(err: unknown): void;
+  /** Nội dung `prompt_file` như lõi ghi vào snapshot; vắng → chỉ xét `prompt` viết thẳng. */
+  promptFile?: SnapshotSources['promptFile'] | undefined;
+  /** Ném khi file lệnh trong `read` khác bản cổng tạo session đã kiểm cho đúng `entry` này; vắng → workflow của project không gọi được lệnh. */
+  assertCommands?: ((entry: WorkflowEntry, calls: readonly SlashCall[], read: PluginRead | null) => void) | undefined;
 }
 
 class TooLarge extends Error {}
 
+/** `raw`: byte ở commit theo đường dẫn trong repo, trước khi làm sạch. */
+export interface PluginRead { snapshot: PluginSnapshot; changes: PluginChange[]; raw: ReadonlyMap<string, Uint8Array> }
+
 /** Đọc `.claude/` và CLAUDE.md ở một commit, lọc và làm sạch, không ghi gì; null = repo không có gì để chép. */
-async function readPlugin(git: GitClient, root: string, sha: string): Promise<{ snapshot: PluginSnapshot; changes: PluginChange[] } | null> {
+export async function readPlugin(git: GitClient, root: string, sha: string): Promise<PluginRead | null> {
   const changes: PluginChange[] = [];
+  const raw = new Map<string, Uint8Array>();
   let found = 0;
   const reader = createPluginSnapshot({
     async readFiles(r, at, prefixes) {
@@ -183,11 +196,12 @@ async function readPlugin(git: GitClient, root: string, sha: string): Promise<{ 
       if (big) throw new TooLarge(`${big.path} ${big.data.length} byte (trần mỗi file .md ${maxMarkdownBytes} byte)`);
       found = t.files.length + t.skipped.length;
       for (const s of t.skipped) changes.push({ file: s.path, line: 0, kind: 'file_dropped', detail: s.kind });
+      for (const f of t.files) raw.set(f.path, f.data);
       return safeEntries(t.files, changes);
     },
   });
   const s = await reader.snapshot(root, sha);
-  return !s || found === 0 ? null : { snapshot: s, changes: [...changes, ...s.changes] };
+  return !s || found === 0 ? null : { snapshot: s, changes: [...changes, ...s.changes], raw };
 }
 
 /** Không đọc được phần plugin mà workflow cần → `validation_failed` `plugin_too_large` / `plugin_failed`. */
@@ -226,9 +240,17 @@ export function pluginPreview(d: Pick<PluginSlotDeps, 'git' | 'project'>): (req:
 
 /** Khe `plugin`: null = session không project, hoặc repo không có command, skill, CLAUDE.md. */
 export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
-  const build = async (w: Workflow, root: string, sha: string): Promise<PluginSlot | null> => {
-    const r = await readPlugin(d.git, root, sha);
-    assertWorkflowCommands(w, entriesOf(r?.snapshot));
+  const build = async ({ entry }: SnapshotScope, root: string, sha: string, textOf: PromptTextOf): Promise<PluginSlot | null> => {
+    const w = entry.workflow;
+    const calls = workflowSlashCalls(w, textOf);
+    const r = await readPlugin(d.git, root, sha).catch((err: unknown) => {
+      throw calls.length > 0 ? pluginFailure(err) : err;
+    });
+    assertWorkflowCommands(w, entriesOf(r?.snapshot), textOf);
+    if (entry.source === 'project' && calls.length > 0) {
+      if (!d.assertCommands) throw pluginFailure(new Error('chưa nối phép kiểm file lệnh'));
+      d.assertCommands(entry, calls, r);
+    }
     if (!r) return null;
     const { snapshot: s, changes: all } = r;
     await d.store.put(s);
@@ -239,12 +261,15 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
     async build(scope): Promise<PluginSlot | null> {
       const p = scope.projectId === null ? undefined : d.project(scope.projectId);
       const w = scope.entry.workflow;
+      const texts = new Map<string, string | null | undefined>();
+      for (const f of agentSteps(w).flatMap((s) => s.with.prompt_file ?? [])) if (!texts.has(f)) texts.set(f, await d.promptFile?.(scope, f));
+      const textOf = (f: string) => texts.get(f) ?? undefined;
       // Session không project, hoặc repo chưa có commit cấu hình: không có lệnh nào của repo.
-      if (!p) return (assertWorkflowCommands(w, entriesOf(undefined)), null);
+      if (!p) return (assertWorkflowCommands(w, entriesOf(undefined), textOf), null);
       let sha: string | null = null;
       try {
         sha = await commitOf(d.git, p.path, configRef({ ...p, ...(scope.configAt === undefined ? {} : { configAt: scope.configAt }) }));
-        return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined)), null) : await build(w, p.path, sha);
+        return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined), textOf), null) : await build(scope, p.path, sha, textOf);
       } catch (err) {
         if (err instanceof ApiFailure) throw err;
         if (workflowNeedsPlugin(w)) throw pluginFailure(err);

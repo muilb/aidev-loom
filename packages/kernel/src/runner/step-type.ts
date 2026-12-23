@@ -111,6 +111,8 @@ export interface StepContext<C = unknown> extends StepContextPorts {
   /** `with` đã render template (02 §3.5). */
   config: C;
   step: WorkflowStep;
+  /** Nội dung gốc của `prompt_file` trong snapshot, trước khi thay template (`config.prompt` là bản đã thay); vắng = bước không dùng. */
+  promptText?: string | undefined;
   session: StepSession;
   project: StepProject | null;
   stepRunId: string;

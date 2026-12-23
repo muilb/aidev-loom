@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentResolution, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, type Workflow, type WorkflowStep,
+  type AgentResolution, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
 import type { ProviderRegistry } from '@aidev/kernel';
 
@@ -27,30 +27,37 @@ export function workflowAgentIssues(w: Pick<Workflow, 'steps' | 'workspace'>): R
   return out;
 }
 
+/** Nội dung `prompt_file` theo tên khai trong bước; undefined = chưa đọc được, bỏ qua. */
+export type PromptTextOf = (promptFile: string) => string | undefined;
+const unread: PromptTextOf = () => undefined;
+
 /** Bước dùng nội dung `.claude/` hoặc CLAUDE.md của repo. */
-export function workflowNeedsPlugin(w: Pick<Workflow, 'steps'>): boolean {
-  return w.steps.some((s) => isAgentStep(s)
-    && ((s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true || s.with.prompt?.trimStart().startsWith('/') === true));
+export function workflowNeedsPlugin(w: Pick<Workflow, 'steps'>, textOf = unread): boolean {
+  return workflowSlashCalls(w, textOf).length > 0
+    || w.steps.some((s) => isAgentStep(s) && ((s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true));
 }
 
+/** Tên lệnh trong plugin của chữ viết sau `/` (có thể kèm tiền tố plugin). */
+export const commandName = (token: string, plugin: string): string => (token.startsWith(`${plugin}:`) ? token.slice(plugin.length + 1) : token);
+
 /**
- * Prompt `/<lệnh>` không có trong plugin snapshot (cùng quy tắc nhận lệnh với bước `agent`: `/etc/hosts …` không phải lệnh).
- * Tên lệnh có `{{…}}` thì chưa biết, để bước kiểm lúc chạy; `prompt_file` cũng vậy.
+ * Prompt (hoặc nội dung `prompt_file`) gọi lệnh không có trong plugin snapshot. Tên có `{{…}}` thì chưa biết: workflow của project bị
+ * chặn ở phần tin cậy (F12 R2d), nguồn khác để bước kiểm lúc chạy.
  */
-export function workflowCommandIssues(w: Pick<Workflow, 'steps'>, plugin: Pick<WorkflowPlugin, 'name' | 'commands'>): Record<string, string> {
+export function workflowCommandIssues(w: Pick<Workflow, 'steps'>, plugin: Pick<WorkflowPlugin, 'name' | 'commands'>, textOf = unread): Record<string, string> {
   const out: Record<string, string> = {};
   w.steps.forEach((s, i) => {
-    const typed = isAgentStep(s) ? /^\s*\/([^\s/]+)(?=\s|$)/.exec(s.with.prompt ?? '')?.[1] : undefined;
-    if (typed === undefined || typed.includes('{{')) return;
-    const command = typed.startsWith(`${plugin.name}:`) ? typed.slice(plugin.name.length + 1) : typed;
-    if (!plugin.commands.includes(command)) out[`steps.${i}.with.prompt`] = 'unknown_command';
+    if (!isAgentStep(s)) return;
+    const { prompt, prompt_file: file } = s.with;
+    const call = slashCommandOf(prompt ?? (file === undefined ? undefined : textOf(file)) ?? '');
+    if (call && !call.dynamic && !plugin.commands.includes(commandName(call.token, plugin.name))) out[`steps.${i}.with.${prompt === undefined ? 'prompt_file' : 'prompt'}`] = 'unknown_command';
   });
   return out;
 }
 
 /** `workflowCommandIssues` có lỗi → `validation_failed` reason `workflow_invalid`; dùng chung cho Xem trước và `session.create`. */
-export function assertWorkflowCommands(w: Pick<Workflow, 'steps'>, plugin: Pick<WorkflowPlugin, 'name' | 'commands'>): void {
-  const fieldErrors = workflowCommandIssues(w, plugin);
+export function assertWorkflowCommands(w: Pick<Workflow, 'steps'>, plugin: Pick<WorkflowPlugin, 'name' | 'commands'>, textOf = unread): void {
+  const fieldErrors = workflowCommandIssues(w, plugin, textOf);
   if (Object.keys(fieldErrors).length === 0) return;
   const known = plugin.commands.slice(0, 20).join(', ');
   throw new ApiFailure(apiError('validation_failed', `Workflow gọi slash command không có trong .claude/commands ở commit cấu hình (${known ? `có: ${known}` : 'repo không có lệnh nào'})`, {
@@ -104,9 +111,9 @@ export function noticeText(n: PreviewNotice): string {
 }
 
 /** Phần plugin của Xem trước: lệnh lạ → lỗi, file bị làm sạch → lưu ý; null = không đọc được commit cấu hình, chưa kết luận. */
-export function checkPreviewPlugin(w: Pick<Workflow, 'steps'>, plugin: WorkflowPlugin | null): PreviewNotice | null {
+export function checkPreviewPlugin(w: Pick<Workflow, 'steps'>, plugin: WorkflowPlugin | null, textOf = unread): PreviewNotice | null {
   if (!plugin) return null;
-  assertWorkflowCommands(w, plugin);
+  assertWorkflowCommands(w, plugin, textOf);
   return sanitizedNotice(plugin);
 }
 

@@ -59,6 +59,30 @@ describe('steps/agent — slash command, skill, CLAUDE.md của repo (T-06-27)',
     }
   });
 
+  it('T-05-14: prompt_file xét theo chữ gốc như `prompt`; giá trị template không thành lệnh, tên có template lấy từ chữ đã thay', async () => {
+    const file = { prompt: undefined, prompt_file: 'p.md' };
+    const from = async (promptText: string | undefined, rendered: string) => (await run(file, { rendered, ctx: { promptText } })).calls[0];
+    expect(await from('\n/hello {{params.x}}', '\n/hello thế giới')).toMatchObject({ prompt: '/repo:hello thế giới', slashCommand: true });
+    expect(await from('/{{params.cmd}} a', '/hello a')).toMatchObject({ prompt: '/repo:hello a', slashCommand: true });
+    for (const [raw, rendered] of [['{{session.request}}', '/hello x'], ['{{params.x}}/hello', '/hello'], ['/etc/{{params.x}}', '/etc/hosts'], [undefined, '/hello']] as const) {
+      const call = await from(raw, rendered);
+      expect(call, String(raw)).not.toHaveProperty('slashCommand');
+      expect(call?.prompt, String(raw)).toBe(`\n${rendered}`);
+    }
+    expect((await run(file, { rendered: '/khong-co', ctx: { promptText: '/khong-co' } })).r).toMatchObject({ reason: 'config_error', message: expect.stringContaining('/khong-co') });
+  });
+
+  it('T-05-14: message không gọi lệnh mà bắt đầu bằng `/` có dòng trống đứng trước; message khác và chat giữ đúng chữ đã gõ', async () => {
+    const chat = (input: string | null, over: object = {}) => run({ prompt: '{{ session.request }}', ...over }, { loop: true, rendered: '/compact', ctx: { turn: { index: 2, input } } });
+    expect((await run({ prompt: '{{ session.request }}' }, { rendered: '/compact' })).calls[0]?.prompt).toBe('\n/compact');
+    expect((await run({ prompt: 'x' }, { rendered: 'sửa /a/b' })).calls[0]?.prompt).toBe('sửa /a/b');
+    // Khối khác đứng trước thì `/` không còn ở đầu.
+    expect((await run({ prompt: '{{ session.request }}' }, { rendered: '/x', ctx: { resumeNote: 'ghi chú' } })).calls[0]?.prompt).toMatch(/^Ghi chú/);
+    for (const c of [await chat(null), await chat('/compact')]) expect(c.calls[0]).toMatchObject({ prompt: '/compact', userText: '/compact' });
+    // Bước hội thoại có bật skill thì lượt nạp plugin: chữ gõ vào không được thành lệnh của repo.
+    expect((await chat('/repo:hello', { skills: 'all' })).calls[0]).toMatchObject({ prompt: '\n/repo:hello', userText: '/repo:hello' });
+  });
+
   it('feedback, yêu cầu sửa và ghi chú đứng sau lệnh (lệnh phải ở đầu message)', async () => {
     const { calls } = await run({ prompt: '/hello world' }, { ctx: { humanFeedback: { comment: 'đổi tên hàm' }, resumeNote: 'engine đã dừng' } as never });
     expect(calls[0]?.prompt.startsWith('/repo:hello world\n\n')).toBe(true);

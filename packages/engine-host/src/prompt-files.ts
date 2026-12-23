@@ -43,10 +43,10 @@ export interface PromptFileSource {
   promptFile: NonNullable<SnapshotSources['promptFile']>;
 }
 
-/** `snapshotSources` của runtime kèm `promptFile` theo nguồn của workflow: `project`, còn lại là nguồn built-in `workflows`. */
-export function withPrompts(sources: SnapshotSources | undefined, workflows: object | undefined, project: SnapshotSources['promptFile']): SnapshotSources {
+/** `promptFile` của session theo nguồn của workflow: `project`, còn lại là nguồn built-in `workflows`. */
+export function promptSource(workflows: object | undefined, project: SnapshotSources['promptFile']): NonNullable<SnapshotSources['promptFile']> {
   const builtIn = workflows && 'promptFile' in workflows ? (workflows as Partial<PromptFileSource>).promptFile : undefined;
-  return { ...sources, promptFile: async (scope, file) => (await (scope.entry.source === 'project' ? project : builtIn)?.(scope, file)) ?? null };
+  return async (scope, file) => (await (scope.entry.source === 'project' ? project : builtIn)?.(scope, file)) ?? null;
 }
 
 /** Đọc `prompt_file` của workflow built-in trong `dir`; sai / không có → `null`. */

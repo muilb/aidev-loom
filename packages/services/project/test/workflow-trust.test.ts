@@ -160,9 +160,13 @@ describe('service-project — ghi tập đã tin cậy (T-05-11, F12 R2d, F13 R1
     t.grant();
     expect(t.saved()).toEqual(FIX);
     expect(t.granted()).toMatchObject([{ actor: 'user', payload: { projectId: t.projectId, configSha: AT, workflow: { id: 'fix', file: '.aidev/workflows/fix.yaml', hash: h(1), prompts: 1 } } }]);
+    expect((t.granted()[0]?.payload as { workflow: object }).workflow).not.toHaveProperty('commands');
     const failing = { db: env.db, events: { ...env.services.events, transact: ((fn: (emit: () => void) => unknown) => env.services.events.transact(() => fn(() => { throw new Error('không ghi được event'); }))) as never } };
     expect(() => grantWorkflowTrust(failing, { projectId: t.projectId, root: A, id: 'fix', configSha: AT, files: [file('workflow', 'b.yaml', 5)] })).toThrow('không ghi được event');
     expect(t.saved()).toEqual(FIX);
+    // T-05-14: event đếm riêng file lệnh.
+    t.grant([...FIX, { kind: 'command', path: '.claude/commands/a.md', sha256: h(3) }]);
+    expect(t.granted()[1]).toMatchObject({ payload: { workflow: { prompts: 1, commands: 1 } } });
   });
 
   it('cộng dồn: bản cũ vẫn tin cậy; tin cậy lại không ghi trùng mà đưa lên mới nhất; tin cậy lệnh, đổi cấu hình không làm mất tập', async () => {
