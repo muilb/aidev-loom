@@ -254,13 +254,14 @@ async function* runClaude(
       const h = query({ prompt: prompt.messages, options });
       handle = h;
       for await (const msg of untilStopped(h, ctl)) {
+        // `init` → `plugins_loaded` phát trước cả khi plugin snapshot không nạp được: transcript vẫn ghi cái đã nạp.
+        const events = mapMessage(msg, st);
+        yield* blockedQueue.after(events);
         const notLoaded = pluginNotLoaded(msg, input);
         if (notLoaded) {
           st.terminal = agentError('internal', notLoaded);
           break;
         }
-        const events = mapMessage(msg, st);
-        yield* blockedQueue.after(events);
         if (!st.terminal) continue;
         if (st.terminal.type === 'done' && !ctl.reason()) {
           doneBeforeStop = true;
