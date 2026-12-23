@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -51,8 +51,8 @@ Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai
 
   Màn Projects › tab Memory cảnh báo khi file lõi M0 > 8 KB ("nên chuyển bớt sang kho memory").
 - R2. **Kho memory nhóm** (M3 + M4): `.aidev/memory/**/*.md`, một mục một file, thư mục con tuỳ ý (ví dụ theo module). Đọc từ **commit cấu hình** của session (02 §3.9: mặc định `origin/<baseBranch>`), không đọc working tree, như mọi cấu hình `.aidev/` khác. Phiên bản nguồn = tree hash của `.aidev/memory`.
-- R3. **M2 Episodic**: engine dựng **tóm tắt episode tất định** (không dùng LLM) cho mỗi session của project đã tới trạng thái kết thúc (F02): tiêu đề, yêu cầu (≤ 500 ký tự), workflow, danh sách file đã đổi, finding (tiêu đề + severity + đã xử lý hay chưa), kết quả check, PR, kết quả cuối. Qua bộ che secret. Chỉ có trên máy này (DB cục bộ), không lên repo, không gửi Jev. Phiên bản nguồn = id session lớn nhất đã đưa vào.
-- R4. **Memory cá nhân**: trong SQLite trên máy, phạm vi một project hoặc mọi project; không lên repo, không bao giờ gửi tới Jev. Là lớp phủ lên M3 / M4: cùng định dạng (trừ `sources` không bắt buộc), chỉ chấm bằng điểm engine.
+- R3. **M2 Episodic**: engine dựng **tóm tắt episode tất định** (không dùng LLM) cho mỗi session của project đã tới trạng thái kết thúc (F02): tiêu đề, yêu cầu (≤ 500 ký tự), workflow, danh sách file đã đổi, finding (tiêu đề + severity + đã xử lý hay chưa), kết quả check, PR, kết quả cuối. Qua bộ che secret. Chỉ có trên máy này (DB cục bộ), không lên repo, không gửi Jev. Lấy 1 000 session mới nhất đã kết thúc. Phiên bản nguồn = `<id session lớn nhất đã đưa vào>.<mã băm>`; mã băm tính trên những gì còn đổi được của mỗi session sau khi kết thúc (tiêu đề, kết quả, lần kết thúc, trạng thái finding), vì riêng id lớn nhất không đổi khi session cũ kết thúc sau session mới, đổi tên, hay finding được xử lý sau.
+- R4. **Memory cá nhân**: trong SQLite trên máy, phạm vi một project hoặc mọi project; không lên repo, không bao giờ gửi tới Jev. Là lớp phủ lên M3 / M4: cùng định dạng (trừ `sources` không bắt buộc), chỉ chấm bằng điểm engine. Bảng `personal_memory` (02 §10.1) chưa có cột loại, trạng thái, liên kết: Phase 2 coi mọi mục là `type: domain`, `active`, không có liên kết; Phase 3 thêm cột cùng phần ghi (R59).
 - R5. **M5** chưa có ở v1. Contract giữ sẵn `tier: code_map` và cấp `map` của `Packer` (R11) để thêm sau không đổi interface.
 - R6. **Nguồn `wiki`** (tuỳ chọn, mặc định tắt, phase 3): vault của [project-wiki](https://github.com/muilb/project-wiki) (repo git, markdown + frontmatter) làm nguồn **chỉ đọc** cho tri thức nghiệp vụ / quyết định với khách hàng.
   - Cấu hình ở màn Projects › tab Memory (trên máy, không trong repo): đường dẫn bản clone của vault + ref (mặc định `HEAD` của branch chính). Phiên bản nguồn = sha của commit vault.
