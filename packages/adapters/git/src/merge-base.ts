@@ -11,8 +11,9 @@ import { WorkspaceError, assertFullSha, isFullSha, listAll, type GitClient } fro
 export type MergeBases = { bases: string[] } | { problem: 'shallow' | 'unrelated' };
 
 /**
- * Bỏ replace object (`refs/replace/*`): commit cha lấy từ chính commit. Giới hạn: git vẫn theo `info/grafts` (đã lỗi thời) và tin
- * commit-graph của kho; commit cha không được băm lại như `proven-objects.ts`.
+ * Bỏ replace object (`refs/replace/*`): commit cha lấy từ chính commit. `safetyConfig` đã đặt `core.useReplaceRefs=false`; biến env
+ * giữ đúng cả khi client khác bật lại. Giới hạn: git vẫn theo `info/grafts` (đã lỗi thời) và tin commit-graph của kho; commit cha
+ * không được băm lại như `proven-objects.ts`.
  */
 const NO_REPLACE = { GIT_NO_REPLACE_OBJECTS: '1' } as const;
 

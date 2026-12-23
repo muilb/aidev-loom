@@ -26,12 +26,9 @@ export class MemoryHistoryError extends Error {
   }
 }
 
-/**
- * Bản clone thiếu object (`--filter`) thì git tự tải khi đọc: chặn, để thiếu là lỗi chứ không ra mạng. Bỏ replace object
- * (`refs/replace/*`): đọc đúng object có mã băm đó.
- */
+/** Bản clone thiếu object (`--filter`) thì git tự tải khi đọc: chặn, để thiếu là lỗi chứ không ra mạng. */
 const offline = (git: GitClient): GitClient => {
-  const env = (o: GitRunOptions | undefined): GitRunOptions => ({ ...o, env: { ...o?.env, GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' } });
+  const env = (o: GitRunOptions | undefined): GitRunOptions => ({ ...o, env: { ...o?.env, GIT_NO_LAZY_FETCH: '1' } });
   return { run: (cwd, args, o) => git.run(cwd, args, env(o)), out: (cwd, args, o) => git.out(cwd, args, env(o)) };
 };
 
