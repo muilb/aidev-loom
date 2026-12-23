@@ -124,7 +124,7 @@ export function createRepoInspector(o: RepoInspectorOptions) {
       const common = await git.out(root, ['rev-parse', '--git-common-dir']);
       const key = real(path.resolve(root, common)).toLowerCase();
       await mutex.run(key, () =>
-        git.run(root, ['fetch', '--no-tags', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], {
+        git.run(root, ['fetch', '--no-tags', '--recurse-submodules=no', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], {
           timeoutMs: NETWORK_TIMEOUT_MS,
         }),
       );

@@ -6,10 +6,12 @@ import {
   type RemoteBranchDeleteResult,
 } from '@aidev/contracts';
 import { pathKey } from '@aidev/adapter-process';
+import { worktreeGitDir } from './clean.ts';
 import { hasOrigin } from './fetch.ts';
 import { ghOk, type GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError } from './git.ts';
 import { assertOwnBranch, type PushCtx } from './push.ts';
+import { assertSubmodulesSafe } from './submodule-links.ts';
 
 /** Số PR tối đa đọc qua `gh pr list`; chạm trần mà không thấy branch → `unknown` thay vì `none`. */
 export const PR_LIST_LIMIT = 1000;
@@ -32,7 +34,7 @@ async function worktreePaths(c: PushCtx, repo: string, signal?: AbortSignalLike)
 
 /**
  * `worktree remove` trong khoá repo (INV-19); branch giữ nguyên (R9). Worktree còn thay đổi chưa commit (kể cả file
- * chưa track, trong submodule) → `dirty_tree`, không gỡ. `--force` chỉ để gỡ được worktree có submodule hoặc thư mục
+ * chưa track, trong submodule), hay submodule không kiểm được (`assertSubmodulesSafe`) → `dirty_tree`, không gỡ. `--force` chỉ để gỡ được worktree có submodule hoặc thư mục
  * đã mất; file bị ignore (build, cache) bị xoá cùng worktree.
  */
 export async function removeWorktree(c: PushCtx, req: { repo: string; path: string; signal?: AbortSignalLike }): Promise<void> {
@@ -47,6 +49,8 @@ export async function removeWorktree(c: PushCtx, req: { repo: string; path: stri
     const target = paths[idx] ?? req.path;
     // Thư mục đã mất → chỉ dọn bản ghi worktree.
     if (fs.existsSync(target)) {
+      // `status` vào từng submodule: session có thể đã dừng vì cấu hình git và chưa ai dọn.
+      await assertSubmodulesSafe(c.git, target, await worktreeGitDir(c.git, req.repo, target, req.signal), req.signal);
       const st = await c.git.run(target, ['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'], sig);
       if (st.stdout.trim() !== '') throw new WorkspaceError('dirty_tree', `Worktree "${target}" còn thay đổi chưa commit — không gỡ (R9)`);
     }
