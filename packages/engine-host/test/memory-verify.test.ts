@@ -71,6 +71,21 @@ describe('engine-host: cổng VerifyGit trên git thật (T-15-07)', () => {
     await expect(port.changedRatio(root, 'HEAD', c, ['src/**'])).rejects.toThrow('sha đầy đủ');
     expect(globPathspec('./src/[id]/**')).toBe(':(glob)src/\\[id\\]/**');
   });
+
+  it('không chạy lệnh do repo cấu hình: diff có --no-ext-diff, --no-textconv; textconv của repo không đổi kết quả', async () => {
+    const { root, client, port } = setup();
+    const a = commit(root, { '.gitattributes': '*.ts diff=same\n', 'src/a.ts': lines(10) });
+    const b = commit(root, { 'src/a.ts': lines(6, 'x') + lines(10).split('\n').slice(6).join('\n') });
+    // Driver biến mọi phiên bản file thành cùng một dòng: nếu được dùng thì không còn dòng nào đổi.
+    git(root, ['config', 'diff.same.textconv', 'echo same; :']);
+    const seen: (readonly string[])[] = [];
+    const spy = gitVerify({ run: (cwd, args, o) => (seen.push(args), client.run(cwd, args, o)), out: (cwd, args, o) => (seen.push(args), client.out(cwd, args, o)) });
+    expect(await spy.changedRatio(root, a, b, ['src/**'])).toBeCloseTo(0.6);
+    expect(await port.changedRatio(root, a, b, ['src/**'])).toBeCloseTo(0.6);
+    const diff = seen.find((x) => x[0] === 'diff') ?? [];
+    expect(diff).toEqual(expect.arrayContaining(['--no-ext-diff', '--no-textconv']));
+    expect(diff.slice(diff.indexOf('--'))).toEqual(['--', ':(glob)src/**']);
+  });
 });
 
 describe('engine-host: nhãn cần xác minh của kho nhóm ở commit base (F15 R42, T-15-07)', () => {

@@ -87,6 +87,23 @@ describe('cần xác minh (F15 R42, T-15-07)', () => {
     expect([s.calls.files, s.calls.ratio.length]).toEqual([2, 3]);
   });
 
+  it('mục có `sources[].sha` mà không có `paths` (ví dụ `decision` chỉ trích commit): không hỏi git, không đo trên cả repo', async () => {
+    const s = setup(['src/a.ts'], 0.9);
+    expect((await s.mark(REF, [unit('chi-commit', { kind: 'decision' }, [{ sha: '1234567' }])])).size).toBe(0);
+    expect([s.calls.newest.length, s.calls.ratio.length]).toEqual([0, 0]);
+  });
+
+  it(`bộ nhớ kết quả giữ tối đa ${VERIFY_LIMITS.cache} dòng: dòng cũ nhất bị bỏ và kiểm lại, dòng mới vẫn dùng lại`, async () => {
+    const s = setup(['src/a.ts'], 0.1);
+    const units = Array.from({ length: VERIFY_LIMITS.cache + 1 }, (_, i) => unit(`muc-${i}`, { paths: ['src/a.ts'] }, [{ sha: '1234567' }]));
+    await s.mark(REF, units);
+    expect(s.calls.ratio).toHaveLength(VERIFY_LIMITS.cache + 1);
+    await s.mark(REF, [units.at(-1) as MemoryUnit]);
+    expect(s.calls.ratio).toHaveLength(VERIFY_LIMITS.cache + 1);
+    await s.mark(REF, [units[0] as MemoryUnit]);
+    expect(s.calls.ratio).toHaveLength(VERIFY_LIMITS.cache + 2);
+  });
+
   it('danh sách file ở commit base đọc lỗi: không nhãn, lần sau đọc lại', async () => {
     let n = 0;
     const errors: unknown[] = [];
