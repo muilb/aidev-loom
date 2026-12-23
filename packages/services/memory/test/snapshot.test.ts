@@ -35,7 +35,7 @@ describe('memory trong snapshot session (F15 R54, T-15-09)', () => {
     expect(h.keys).toEqual(['memoryVersions', 'memoryConfig']);
     const r = await h.build({ configAt: 'pin1' });
     expect(r.versions).toEqual({ team: 'team@pin1', episodes: 'episodes@pin1', personal: 'personal@pin1' });
-    expect(r.config).toEqual({ ...DEFAULT_MEMORY_CONFIG, enabled: true, memoryHoldout: false });
+    expect(r.config).toEqual({ ...DEFAULT_MEMORY_CONFIG, enabled: true, configSha: 'pin1', memoryHoldout: false });
     expect(h.deps.project).toHaveBeenCalledTimes(1);
     expect(h.deps.project).toHaveBeenCalledWith('p', 'pin1');
     expect(h.deps.configFile).toHaveBeenCalledWith('/r', 'pin1');

@@ -33,6 +33,8 @@ export interface MemorySnapshotDeps {
 /** Khe `memoryConfig`: cấu hình đã gộp lúc tạo session (R14, R54). */
 export interface MemorySnapshotConfig extends MemoryConfig {
   enabled: boolean;
+  /** Commit cấu hình đã đọc (02 §3.9): `select` (T-15-10) nạp lại nguồn ở đúng commit này khi index không còn phiên bản đã chốt. */
+  configSha: string;
   /** Holdout (R52) là Phase 3: Phase 2 không chọn session nào chạy không memory. */
   memoryHoldout: false;
   /** `.aidev/memory.yaml` sai hay major chưa hỗ trợ (02 §3.9b): file bị bỏ qua, dùng mặc định; lý do ngắn, không trích nội dung. */
@@ -77,7 +79,7 @@ async function build(deps: MemorySnapshotDeps, scope: SnapshotScope): Promise<Bu
   if (!p) return null;
   const read = parseMemoryConfigFile(await deps.configFile(p.root, p.configSha));
   if (read.issue) deps.onError?.(new Error(`${MEMORY_CONFIG_FILE} ở ${p.configSha.slice(0, 12)} bị bỏ qua (${read.issue}), dùng cấu hình mặc định`));
-  const config: MemorySnapshotConfig = { ...resolveMemoryConfig(read.file, p.settings), memoryHoldout: false, ...(read.issue ? { fileIssue: read.issue } : {}) };
+  const config: MemorySnapshotConfig = { ...resolveMemoryConfig(read.file, p.settings), configSha: p.configSha, memoryHoldout: false, ...(read.issue ? { fileIssue: read.issue } : {}) };
   if (!config.enabled) return { config, versions: null };
   const ref: MemoryLoadRef = { projectId: scope.projectId, root: p.root, configSha: p.configSha };
   const { team, episodes, personal } = deps.sources;
