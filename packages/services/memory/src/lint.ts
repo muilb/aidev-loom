@@ -3,7 +3,7 @@
 // Lỗi R15 và `id` trùng do `team-source.ts` tìm. Chữ của repo trong thông báo đi qua `safeLine` (che secret, bỏ ký tự ẩn).
 import { MEMORY_LINT_WARNINGS, type MemoryLintIssue } from '@aidev/contracts';
 import { formatIssue, MEMORY_DIR, type TeamEntry } from './entry.ts';
-import { fileIndex, globSegments, globWithin, GlobWorkError, Work } from './path-glob.ts';
+import { fileIndex, globSegments, globWithin, GlobWorkError, Work } from './glob.ts';
 import type { TeamMemory, TeamSource } from './team-source.ts';
 import { safeLine } from './text.ts';
 
@@ -68,11 +68,20 @@ function supersedesCycles(entries: readonly TeamEntry[]): MemoryLintIssue[] {
   return [...cycles].map(([id, ring]) => issue(byId.get(id) as TeamEntry, 'supersedes_cycle', 'supersedes', `Thành vòng: ${names([...ring, ...ring.slice(0, 1)], ' → ')}`));
 }
 
-/** Mồ côi: không mục nào (kể cả MOC) trỏ tới, và không trỏ tới mục nào có trong kho. */
+/** Mục đã bỏ (`deprecated`, `superseded`): giữ lại để tra cứu, không cần thuộc MOC hay còn khớp file (Owner chốt 2026-12-23; T-15-20). */
+const retired = (e: TeamEntry): boolean => e.frontmatter.status !== 'active';
+
+/**
+ * Mồ côi: mục `active` mà không mục nào (kể cả MOC, kể cả mục đã bỏ) trỏ tới, và không trỏ tới mục nào có trong kho. Liên kết là
+ * `related`, `[[id]]` trong thân và `supersedes`: mục cũ chỉ được mục mới trỏ qua `supersedes` thì không mồ côi.
+ */
 function orphans(entries: readonly TeamEntry[], stored: ReadonlySet<string>): MemoryLintIssue[] {
   const linked = new Set<string>();
-  for (const e of entries) for (const id of e.links) if (stored.has(id)) linked.add(id).add(e.frontmatter.id);
-  return entries.filter((e) => !linked.has(e.frontmatter.id)).map((e) => issue(e, 'orphan', undefined, 'Không thuộc trang mục lục (moc) nào và không có liên kết nào'));
+  for (const e of entries) {
+    const { id: self, supersedes } = e.frontmatter;
+    for (const id of [...e.links, ...supersedes]) if (id !== self && stored.has(id)) linked.add(id).add(self);
+  }
+  return entries.filter((e) => !retired(e) && !linked.has(e.frontmatter.id)).map((e) => issue(e, 'orphan', undefined, 'Không thuộc trang mục lục (moc) nào và không có liên kết nào'));
 }
 
 function duplicateTitles(entries: readonly TeamEntry[]): MemoryLintIssue[] {
@@ -94,7 +103,7 @@ async function deadPaths(entries: readonly TeamEntry[], files: readonly string[]
   const index = fileIndex(files);
   const known = new Map<string, boolean>();
   const out: MemoryLintIssue[] = [];
-  for (const e of entries) {
+  for (const e of entries.filter((x) => !retired(x))) {
     const dead: string[] = [];
     for (const g of e.frontmatter.paths) {
       const hit = known.get(g) ?? (await index.matches(g, work));

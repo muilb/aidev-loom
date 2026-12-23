@@ -1,12 +1,15 @@
 // Cổng `MemoryTreeReader` (F15 R2, 02 §3.9; T-15-03): `.aidev/memory/**/*.md` ở đúng một commit bằng adapter-git
 // (`cat-file --batch`, kiểm mã băm từ commit), không đọc working tree, không fetch.
 // Khe memory của snapshot (T-15-09): project + commit cấu hình, `.aidev/memory.yaml` ở commit đó, ba nguồn v1.
+// Cổng `ctx.memory` (T-15-10): khối đã chèn lưu ở `<AIDEV_HOME>/sessions/<id>/memory/<stepRunId>.json`.
+import fs from 'node:fs';
+import path from 'node:path';
 import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
 import type { Db } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import {
-  MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
-  createEpisodeSource, createPersonalSource, createTeamSource, memorySnapshotSlots,
+  MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
+  type StoredBlock, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, memorySnapshotSlots,
 } from '@aidev/service-memory';
 import type { KernelRuntime } from '@aidev/kernel';
 import { createProjectStore } from '@aidev/service-project';
@@ -86,4 +89,49 @@ export function memorySnapshotDeps(d: { git: GitClient; db: Db; onError?: ((err:
 /** Phiên bản nguồn + cấu hình memory vào snapshot của mọi session tạo sau (F15 R54, T-15-09); gắn sau các khe đã có. */
 export function attachMemorySnapshot(runtime: Pick<KernelRuntime, 'snapshotSlots'>, d: Parameters<typeof memorySnapshotDeps>[0]): void {
   runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), ...memorySnapshotSlots(memorySnapshotDeps(d))];
+}
+
+const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
+
+/** Khối memory đã chèn của từng step run, cạnh transcript của session; ghi file tạm rồi đổi tên. */
+export function fileBlockStore(aidevHome: string, onError?: (err: unknown) => void): MemoryBlockStore {
+  const file = (sessionId: string, stepRunId: string): string => {
+    if (!SAFE_ID.test(sessionId) || !SAFE_ID.test(stepRunId)) throw new Error('memory: id session / step run không hợp lệ');
+    return path.join(aidevHome, 'sessions', sessionId, 'memory', `${stepRunId}.json`);
+  };
+  return {
+    read(sessionId, stepRunId) {
+      const f = file(sessionId, stepRunId);
+      let text: string;
+      try {
+        text = fs.readFileSync(f, 'utf8');
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') onError?.(err);
+        return null;
+      }
+      try {
+        const b = JSON.parse(text) as StoredBlock;
+        return typeof b.unitsHash === 'string' && (b.text === null || typeof b.text === 'string') && Array.isArray(b.placed) && Array.isArray(b.cut) ? b : null;
+      } catch (err) {
+        onError?.(err);
+        return null;
+      }
+    },
+    write(sessionId, stepRunId, block) {
+      const f = file(sessionId, stepRunId);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      const tmp = `${f}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(block));
+      fs.renameSync(tmp, f);
+    },
+  };
+}
+
+/** Memory của engine: hai khe snapshot (T-15-09) và cổng `ctx.memory` của mọi step run (T-15-10), dùng chung nguồn. */
+export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'stepGateways'>, d: Parameters<typeof memorySnapshotDeps>[0] & { aidevHome: string }): void {
+  const deps = memorySnapshotDeps(d);
+  runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), ...memorySnapshotSlots(deps)];
+  const gateway = createMemoryGateway({ db: d.db, indexes: createMemoryIndexes({ db: d.db, onError: d.onError }), sources: deps.sources, blocks: fileBlockStore(d.aidevHome, d.onError), onError: d.onError });
+  const base = runtime.stepGateways.bind(runtime);
+  runtime.stepGateways = (at) => ({ ...base(at), memory: gateway(at) });
 }
