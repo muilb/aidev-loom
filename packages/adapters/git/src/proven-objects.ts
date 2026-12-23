@@ -2,7 +2,7 @@
 // được băm đúng trên byte vừa nhận (`tree-hash.ts`), và chỉ đi theo oid ghi trong object đã kiểm: commit → cây gốc → từng
 // thư mục → blob. Object thiếu, hỏng hay sai loại → `RepoObjectError`, không bao giờ thành "không có file". Object đã kiểm
 // được nhớ theo oid: nội dung của một oid không đổi.
-import { WorkspaceError, assertFullSha, type GitClient, type GitRunOptions } from './git.ts';
+import { GitCommandError, WorkspaceError, assertFullSha, type GitClient, type GitRunOptions } from './git.ts';
 import { decodeUtf8, hashedObjects, parseTree, treeOf, type Entry, type ObjectType } from './tree-hash.ts';
 
 /** Kho git thiếu hay hỏng object cần đọc; thông báo kèm cách kiểm và cách sửa cho dev. */
@@ -87,8 +87,15 @@ function interpret(type: ObjectType, body: string, oidLength: number): Proven | 
 }
 
 /** `git cat-file` đọc yêu cầu từ stdin; object không đọc được làm git báo thiếu, hay dừng với mã 128. */
-const catFile = (git: GitClient, root: string, mode: '--batch' | '--batch-check', names: readonly string[], opts: GitRunOptions) =>
-  git.run(root, ['cat-file', mode, '--buffer'], { ...opts, stdin: names.map((n) => `${n}\n`).join(''), stdoutEncoding: 'latin1', okCodes: [0, 128] });
+async function catFile(git: GitClient, root: string, mode: '--batch' | '--batch-check', names: readonly string[], opts: GitRunOptions) {
+  try {
+    return await git.run(root, ['cat-file', mode, '--buffer'], { ...opts, stdin: names.map((n) => `${n}\n`).join(''), stdoutEncoding: 'latin1', okCodes: [0, 128] });
+  } catch (err) {
+    // Git in nhiều hơn trần (object dài hơn cỡ đã khai): runner dừng git, hoặc git kịp thoát với đầu ra bị cắt. Cả hai như nhau.
+    if (err instanceof GitCommandError && err.result.outcome === 'output_limit') return { ...err.result, truncated: true };
+    throw err;
+  }
+}
 
 async function load(git: GitClient, root: string, names: readonly string[], maxOutputBytes: number): Promise<Loaded> {
   const res = await catFile(git, root, '--batch', names, { maxOutputBytes });
