@@ -61,7 +61,7 @@ export async function startCliEngine(opts: {
   const fakeScript = opts.fakeScript
     ? fakeScriptRunner(opts.fakeScript, (cwd) => (late.engine ? runningAgentStep(late.engine.services.db, cwd) : null))
     : undefined;
-  const providers = await createProviders({ e2e: fake, fakeOnly: fake, resourcesPath: '', isPackaged: false, ...(fakeScript ? { fakeScript } : {}) });
+  const providers = await createProviders({ e2e: fake, fakeOnly: fake, resourcesPath: '', isPackaged: false, aidevHome, ...(fakeScript ? { fakeScript } : {}) });
   const git = opts.git === undefined ? defaultEngineGit(aidevHome, onError) : opts.git;
   // `--fake-agent`: Jev cũng giả, máy có khoá thật vẫn không gửi gì (T-14-11).
   const decisionProvider = opts.decisionProvider ?? (fake ? await fakeDecisionProvider() : undefined);

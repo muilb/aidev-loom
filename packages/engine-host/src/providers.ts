@@ -2,6 +2,8 @@
 // - `provider-claude` luôn có; đường dẫn `claude.exe` theo ADR-001:
 //   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/claude/claude.exe`;
 //   dev → gói nền tảng `@anthropic-ai/claude-agent-sdk-win32-x64` resolve đi từ `@aidev/provider-claude`.
+//   Có `aidevHome` → CLI chạy với thư mục cấu hình riêng `<AIDEV_HOME>/claude` (F06 R17, T-06-47): file phiên của aidev
+//   không lẫn với `~/.claude` của dev; đăng nhập vẫn dùng chung với Claude Code của dev.
 // - `provider-codex` (T-06-30) luôn có, chỉ đọc; luôn truyền `codexPathOverride` (ADR-001):
 //   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/codex/x86_64-pc-windows-msvc/bin/codex.exe` (T-06-31 chép vendor);
 //   dev → file chạy native resolve qua `@openai/codex-sdk` (`codexBinary`). Provider tự thêm `codex-path/` vào PATH.
@@ -30,6 +32,11 @@ export interface CreateProvidersOptions {
   /** `process.resourcesPath` của Electron (init `resourcesPath`). */
   resourcesPath: string;
   isPackaged: boolean;
+  /**
+   * `<AIDEV_HOME>` (01 §5.1). Có → provider-claude dùng `<AIDEV_HOME>/claude` làm `CLAUDE_CONFIG_DIR` (F06 R17, T-06-47).
+   * Vắng (test cũ) → CLI dùng thư mục cấu hình mặc định.
+   */
+  aidevHome?: string;
   /** Kịch bản của provider giả; mặc định trả lời lặp lại tin nhắn (`fake: <prompt>`). */
   fakeScript?: (input: AgentRunInput) => readonly { kind: 'event'; event: AgentEvent }[];
   /**
@@ -42,6 +49,9 @@ export interface CreateProvidersOptions {
   /** Cùng `e2e`: CHỈ đăng ký provider giả (aidev-cli `--fake-agent`, test headless) để chuỗi agent không chọn Claude thật. */
   fakeOnly?: boolean;
 }
+
+/** Thư mục con của `<AIDEV_HOME>` làm `CLAUDE_CONFIG_DIR` của provider-claude (F06 R17). */
+export const CLAUDE_CONFIG_SUBDIR = 'claude';
 
 /** `claude.exe` theo ADR-001; dev không tìm thấy (máy không phải win32-x64) → `undefined`, SDK tự tìm. */
 export function claudeExecutable(o: Pick<CreateProvidersOptions, 'resourcesPath' | 'isPackaged'>): string | undefined {
@@ -84,7 +94,13 @@ export async function createProviders(o: CreateProvidersOptions): Promise<Provid
   // `fakeOnly` chỉ có tác dụng khi provider giả đã được bật (bản phát hành không bao giờ bỏ Claude).
   if (!(fake && o.fakeOnly)) {
     const exe = claudeExecutable(o);
-    registry.register(createClaudeProvider({ ...(exe ? { pathToClaudeCodeExecutable: exe } : {}), ...o.claude }));
+    registry.register(
+      createClaudeProvider({
+        ...(exe ? { pathToClaudeCodeExecutable: exe } : {}),
+        ...(o.aidevHome ? { configDir: path.join(o.aidevHome, CLAUDE_CONFIG_SUBDIR) } : {}),
+        ...o.claude,
+      }),
+    );
     const codexExe = codexExecutable(o);
     registry.register(createCodexProvider({ ...(codexExe ? { codexPathOverride: codexExe } : {}), ...o.codex }));
   }

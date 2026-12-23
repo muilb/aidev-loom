@@ -15,7 +15,7 @@ import {
 } from '@aidev/contracts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
-import { buildClaudeOptions, pluginName } from './options.ts';
+import { buildClaudeOptions, pluginName, withClaudeDirs, type ClaudeDirs } from './options.ts';
 import { turnControl, untilStopped, type TurnControl } from './turn-control.ts';
 
 /** Phần của `Query` mà provider dùng — chỗ cắm cho fixture replay. */
@@ -39,6 +39,13 @@ export interface ClaudeProviderOptions {
   stopGraceMs?: number;
   pathToClaudeCodeExecutable?: string;
   homeDir?: string;
+  /**
+   * Thư mục cấu hình Claude riêng của aidev, `<AIDEV_HOME>/claude` (F06 R17, H8, T-06-47): CLI chạy với
+   * `CLAUDE_CONFIG_DIR` = thư mục này nên file phiên, `.claude.json`, backup của aidev không lẫn với `~/.claude` của dev.
+   * Đăng nhập vẫn đọc ở thư mục đăng nhập của dev qua `CLAUDE_SECURESTORAGE_CONFIG_DIR` (xem `claudeLoginDir`).
+   * Vắng (test cũ, công cụ ngoài engine) → CLI dùng thư mục mặc định như trước.
+   */
+  configDir?: string;
   /** Hạn chờ `supportedModels()` (ms). */
   listModelsTimeoutMs?: number;
 }
@@ -109,7 +116,7 @@ export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentPro
       models ??= fetchModels(query, env, opts).catch(() => CLAUDE_STATIC_MODELS);
       return models;
     },
-    authStatus: () => Promise.resolve(claudeAuthStatus(env, opts.homeDir ?? os.homedir())),
+    authStatus: () => Promise.resolve(claudeAuthStatus(env, opts.homeDir ?? os.homedir(), opts.configDir)),
     run: (input) => runClaude(input, query, env, opts),
   };
 }
@@ -124,7 +131,10 @@ async function fetchModels(query: ClaudeQueryFn, env: Readonly<Record<string, st
     await new Promise<void>((r) => setTimeout(r, opts.listModelsTimeoutMs ?? 30_000));
   };
   const ac = new AbortController();
-  const q = query({ prompt: idle(), options: { abortController: ac, settingSources: [], env: { ...pickEnv(env, opts), CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' } } });
+  const q = query({
+    prompt: idle(),
+    options: { abortController: ac, settingSources: [], env: withClaudeDirs({ ...pickEnv(env, opts), CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' }, claudeDirs(env, opts)) },
+  });
   try {
     if (!q.supportedModels) return CLAUDE_STATIC_MODELS;
     const list = await withTimeout(q.supportedModels(), opts.listModelsTimeoutMs ?? 30_000);
@@ -134,6 +144,13 @@ async function fetchModels(query: ClaudeQueryFn, env: Readonly<Record<string, st
     ac.abort();
     q.close();
   }
+}
+
+/** Thư mục cấu hình / đăng nhập cho một lần mở CLI; vắng `configDir` → `undefined` (CLI dùng mặc định). Tạo thư mục nếu chưa có. */
+function claudeDirs(env: Readonly<Record<string, string | undefined>>, opts: ClaudeProviderOptions): ClaudeDirs | undefined {
+  if (!opts.configDir) return undefined;
+  fs.mkdirSync(opts.configDir, { recursive: true });
+  return { configDir: opts.configDir, loginDir: claudeLoginDir(env, opts.homeDir ?? os.homedir()) };
 }
 
 function pickEnv(env: Readonly<Record<string, string | undefined>>, opts: ClaudeProviderOptions): Record<string, string> {
@@ -154,16 +171,29 @@ export function toModelInfo(m: SdkModelInfo): ModelInfo | undefined {
 }
 
 /**
- * Không tốn token: chỉ xem biến môi trường có mặt và file đăng nhập có tồn tại (không đọc nội dung). Không có câu chữ
- * cứng (NFR-10, 01 §3.3): `detail` chỉ là tên biến env (nguyên văn); hướng dẫn đăng nhập do UI dịch từ
- * `manifest.auth.loginHintKey` kèm `loginCommand` (AC-12-41).
+ * Thư mục đăng nhập Claude của dev: nơi `claude` chạy trong terminal ghi `.credentials.json` (Windows / Linux) —
+ * `CLAUDE_CONFIG_DIR` của dev nếu có, không thì `~/.claude`. Khi aidev đổi `CLAUDE_CONFIG_DIR` sang thư mục riêng, CLI
+ * vẫn đọc đăng nhập ở đây nhờ `CLAUDE_SECURESTORAGE_CONFIG_DIR` (F06 R17, S1).
  */
-export function claudeAuthStatus(env: Readonly<Record<string, string | undefined>>, home: string): AuthStatus {
+export function claudeLoginDir(env: Readonly<Record<string, string | undefined>>, home: string): string {
+  return env['CLAUDE_CONFIG_DIR']?.trim() || path.join(home, '.claude');
+}
+
+/**
+ * Không tốn token: chỉ xem biến môi trường có mặt và file đăng nhập có tồn tại (không đọc nội dung). Không có câu chữ
+ * cứng (NFR-10, 01 §3.3): `detail` chỉ là tên biến env, hoặc (khi chưa đăng nhập) đường dẫn thư mục đã tìm — nguyên văn;
+ * hướng dẫn đăng nhập do UI dịch từ `manifest.auth.loginHintKey` kèm `loginCommand` (AC-12-41).
+ *
+ * Có `configDir` (T-06-47): đăng nhập CLI vẫn chỉ tính ở thư mục đăng nhập của dev — chính nơi CLI của aidev đọc qua
+ * `CLAUDE_SECURESTORAGE_CONFIG_DIR`. File `.credentials.json` lỡ nằm trong `configDir` (đăng nhập bằng `CLAUDE_CONFIG_DIR`
+ * trỏ thẳng vào thư mục của aidev) CLI không đọc, nên không tính là đã đăng nhập.
+ */
+export function claudeAuthStatus(env: Readonly<Record<string, string | undefined>>, home: string, configDir?: string): AuthStatus {
   const key = CLAUDE_AUTH_ENV.find((k) => (env[k] ?? '').trim() !== '');
   if (key) return { state: 'ok', method: 'env-key', detail: key };
-  const dir = env['CLAUDE_CONFIG_DIR']?.trim() || path.join(home, '.claude');
+  const dir = claudeLoginDir(env, home);
   if (fs.existsSync(path.join(dir, '.credentials.json'))) return { state: 'ok', method: 'cli-login' };
-  return { state: 'missing' };
+  return configDir ? { state: 'missing', detail: dir } : { state: 'missing' };
 }
 
 /**
@@ -240,6 +270,7 @@ async function* runClaude(
   const prompt = promptInput(input.prompt);
   try {
     if (!ctl.reason()) {
+      const dirs = claudeDirs(env, opts);
       const options = buildClaudeOptions(input, {
         abortController: ctl.controller,
         onBlocked: (b) => {
@@ -249,6 +280,7 @@ async function* runClaude(
         stderr: (s) => (stderr = (stderr + s).slice(-STDERR_TAIL)),
         env,
         envAllow: opts.envAllow ?? [],
+        ...(dirs ? { dirs } : {}),
         ...(opts.pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable: opts.pathToClaudeCodeExecutable } : {}),
       });
       const h = query({ prompt: prompt.messages, options });
