@@ -29,8 +29,11 @@ export function parseMemoryLintArgs(argv: readonly string[]): MemoryLintArgs {
   return out;
 }
 
-/** Chữ của repo không điều khiển được terminal: bỏ ký tự điều khiển (kể cả xuống dòng), ký tự ẩn và ký tự đảo chiều; che secret. */
-const plain = (s: string): string => redactSecrets(s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' '));
+/**
+ * Chữ của repo không điều khiển được terminal hay CI: bỏ ký tự điều khiển (kể cả xuống dòng), ký tự ẩn và ký tự đảo chiều; che secret;
+ * tách `##[…` / `##vso[…`, vì log của GitHub Actions và Azure Pipelines coi đó là lệnh dù đứng giữa dòng.
+ */
+export const plain = (s: string): string => redactSecrets(s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ')).replace(/##(?=\w*\[)/g, '# #');
 
 const line = (i: Issue): string =>
   plain(`${i.severity === 'error' ? 'lỗi' : 'cảnh báo'} ${i.file ?? '-'} [${i.code}]${i.field === null ? '' : ` ${i.field}`}: ${i.message}`);

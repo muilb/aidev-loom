@@ -48,6 +48,7 @@ export const USAGE = [
   'aidev-cli resume <sessionId> [--fake-agent | --fake-script <yaml>] [--timeout <giây>]',
   'aidev-cli decide eval <dataset.jsonl> --point <id> [--yes] [--fake-agent]',
   'aidev-cli memory lint [--project <path>] [--at <commit>]',
+  'aidev-cli verify --base <commit> --head <commit> [--project <path>] [--format md|json] [--strict-memory]',
 ].join('\n');
 
 function addParam(params: RunArgs['params'], raw: string): void {

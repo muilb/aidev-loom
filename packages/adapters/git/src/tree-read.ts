@@ -108,6 +108,33 @@ export async function listPathsAt(git: GitClient, root: string, sha: string): Pr
   });
 }
 
+/** Một đường dẫn khác nhau giữa hai commit; mode 6 chữ số, `000000` = không có, `120000` = symlink, `160000` = submodule. */
+export interface TreeChange {
+  status: 'A' | 'M' | 'D' | 'T';
+  path: string;
+  oldMode: string;
+  newMode: string;
+}
+
+/**
+ * Mọi đường dẫn (file, symlink, submodule) khác nhau giữa cây của hai commit, sha đầy đủ. Chỉ so tree, không cần blob; đổi tên là
+ * một `D` và một `A`; đổi mode là `M`, đổi loại là `T`. Luôn đủ, thiếu object hay đọc không hết thì ném.
+ */
+export async function treeChanges(git: GitClient, root: string, from: string, to: string): Promise<TreeChange[]> {
+  assertFullSha(from);
+  assertFullSha(to);
+  const { stdout } = await listAll(git, root, ['diff-tree', '-r', '-z', '--raw', '--no-renames', '--ignore-submodules=none', from, to, '--'], {});
+  const parts = stdout.split('\0');
+  if (parts.pop() !== '' || parts.length % 2 !== 0) throw failed('git diff-tree: output dở dang');
+  const out: TreeChange[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const m = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([AMDT])$/.exec(parts[i] as string);
+    if (!m) throw failed(`git diff-tree: dòng lạ ${(parts[i] as string).slice(0, 100)}`);
+    out.push({ status: m[3] as TreeChange['status'], path: parts[i + 1] as string, oldMode: m[1] as string, newMode: m[2] as string });
+  }
+  return out;
+}
+
 /** Một đường dẫn ở commit. `data` null = file lớn hơn `maxBytes`, không đọc. `missing_blob`: có trong tree mà không có object. */
 export type PathRead = { bytes: number; data: Uint8Array | null } | { problem: 'missing' | 'not_regular_file' | 'missing_blob' };
 

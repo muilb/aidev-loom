@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createGitClient, listPathsAt, pathOidAt, readPathsAt, readTreeFiles, type TreeFiles } from '../src/index.ts';
+import { createGitClient, listPathsAt, pathOidAt, readPathsAt, readTreeFiles, treeChanges, type TreeFiles } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const LIMITS = { maxFiles: 100, maxBytes: 1024 * 1024 };
@@ -149,5 +149,42 @@ describe('adapters/git — listPathsAt (T-15-13, F15 R21)', () => {
     for (const bad of ['HEAD', sha.slice(0, 12), '0'.repeat(40)]) await expect(listPathsAt(git, repo, bad)).rejects.toThrow();
     const cut: typeof git = { ...git, run: async (...a) => ({ ...(await git.run(...a)), truncated: true }) };
     await expect(listPathsAt(cut, repo, sha)).rejects.toMatchObject({ reason: 'git_failed' });
+  }, 60_000);
+});
+
+describe('adapters/git — treeChanges (T-15-14, 01 §6.5)', () => {
+  it('thêm, sửa, xoá, đổi mode, đổi loại, submodule, đổi tên (xoá + thêm); chỉ so tree nên không cần blob; hai commit giống nhau → rỗng', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const from = await initRepo(git, repo, { 'a.txt': 'a', 'b.txt': 'b', 'c/d ấ.txt': 'nội dung', 'e.txt': 'e', 'f.txt': 'f' });
+    const oid = (f: string) => raw(repo, ['rev-parse', `${from}:${f}`]);
+    raw(repo, ['update-index', '-z', '--index-info'], [
+      `0 ${'0'.repeat(40)}\ta.txt`, `100755 ${oid('b.txt')}\tb.txt`, `0 ${'0'.repeat(40)}\tc/d ấ.txt`, `100644 ${oid('c/d ấ.txt')}\tz\nmới.txt`,
+      `120000 ${oid('e.txt')}\te.txt`, `160000 ${from}\tsub`, `100644 ${oid('a.txt')}\tf.txt`,
+    ].map((l) => `${l}\0`).join(''));
+    await git.run(repo, ['commit', '-q', '-m', 'đổi']);
+    const to = raw(repo, ['rev-parse', 'HEAD']);
+    const gone = oid('a.txt');
+    fs.rmSync(path.join(repo, '.git/objects', gone.slice(0, 2), gone.slice(2)), { force: true });
+    const c = (status: string, p: string, oldMode: string, newMode: string) => ({ status, path: p, oldMode, newMode });
+    expect(await treeChanges(git, repo, from, to)).toEqual([
+      c('D', 'a.txt', '100644', '000000'), c('M', 'b.txt', '100644', '100755'), c('D', 'c/d ấ.txt', '100644', '000000'), c('T', 'e.txt', '100644', '120000'),
+      c('M', 'f.txt', '100644', '100644'), c('A', 'sub', '000000', '160000'), c('A', 'z\nmới.txt', '000000', '100644'),
+    ]);
+    expect(await treeChanges(git, repo, to, to)).toEqual([]);
+  }, 60_000);
+
+  it('ref / sha rút gọn, commit không có, output bị cắt hay lạ → ném, không trả danh sách thiếu', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const sha = await initRepo(git, repo, { 'a.txt': 'a' });
+    for (const bad of ['HEAD', sha.slice(0, 12), '0'.repeat(40)]) {
+      await expect(treeChanges(git, repo, bad, sha)).rejects.toThrow();
+      await expect(treeChanges(git, repo, sha, bad)).rejects.toThrow();
+    }
+    const fake = (stdout: string, truncated = false): typeof git => ({ ...git, run: async (...a) => ({ ...(await git.run(...a)), stdout, truncated }) });
+    const one = `:000000 100644 ${'0'.repeat(40)} ${'1'.repeat(40)} A\0a.txt\0`;
+    expect(await treeChanges(fake(one), repo, sha, sha)).toHaveLength(1);
+    for (const bad of [fake(one, true), fake(one.slice(0, -1)), fake(one.slice(0, -7)), fake(one.replace(' A', ' R100'))]) await expect(treeChanges(bad, repo, sha, sha)).rejects.toMatchObject({ reason: 'git_failed' });
   }, 60_000);
 });
