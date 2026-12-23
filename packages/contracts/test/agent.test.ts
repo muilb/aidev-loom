@@ -9,10 +9,12 @@ import {
   UsageAccountingError,
   classifyErrorText,
   pickAgentEnv,
+  PLUGINS_LOADED_LIMITS,
   ProviderManifestSchema,
   redactSecrets,
   REDACTED,
   ROLE_REQUIREMENTS,
+  TranscriptEntrySchema,
 } from '../src/index.ts';
 
 // Secret giả ghép lúc chạy để cổng secret-scan không bắt nhầm.
@@ -146,5 +148,19 @@ describe('agent contract — usage và profile (02 §5, §7.1, §14.2)', () => {
     expect(AgentEventSchema.safeParse({ type: 'usage', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }).success).toBe(false);
     expect(AgentEventSchema.safeParse({ type: 'compacted', trigger: 'auto', preTokens: 10, postTokens: 2 }).success).toBe(true);
     expect(agentError('max_turns', 'x').retryable).toBe(false);
+  });
+
+  it('schema: plugins_loaded (F06 R2b) — tên / đường dẫn có trần, danh sách có trần, vào được transcript', () => {
+    const ok = { type: 'plugins_loaded', plugins: [{ name: 'repo', path: '/tmp/plugin' }, { name: 'it-tools' }], skills: ['repo:review', 'it-tools:x'] };
+    expect(AgentEventSchema.safeParse(ok).success).toBe(true);
+    expect(AgentEventSchema.safeParse({ ...ok, truncated: true }).success).toBe(true);
+    expect(AgentEventSchema.safeParse({ ...ok, truncated: false }).success).toBe(false);
+    expect(AgentEventSchema.safeParse({ ...ok, plugins: [{ name: '' }] }).success).toBe(false);
+    expect(AgentEventSchema.safeParse({ ...ok, skills: ['x'.repeat(PLUGINS_LOADED_LIMITS.name + 1)] }).success).toBe(false);
+    const many = Array.from({ length: PLUGINS_LOADED_LIMITS.plugins + 1 }, (_, i) => ({ name: `p${i}` }));
+    expect(AgentEventSchema.safeParse({ ...ok, plugins: many }).success).toBe(false);
+    expect(AgentEventSchema.safeParse({ type: 'plugins_loaded', plugins: [] }).success).toBe(false);
+    const entry = { id: 't1:3', stepRunId: '01JZ0000000000000000000000', turn: 1, ts: 1_798_000_000_000, item: ok };
+    expect(TranscriptEntrySchema.safeParse(entry).success).toBe(true);
   });
 });

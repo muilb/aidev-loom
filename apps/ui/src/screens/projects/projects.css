@@ -252,9 +252,68 @@
   left: 50%;
   transform: translateX(-50%);
   width: min(480px, calc(100vw - 32px));
+  max-height: 75vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: var(--space-4);
   background: var(--surface-raised);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+/* Tab Agent (T-12-29): mục, nhãn nguồn của vai trò, công tắc Jev. */
+.pj-group > h3 {
+  margin: 0 0 var(--space-1);
+}
+
+.pj-agent .st-group {
+  margin: var(--space-3) 0 0;
+  min-inline-size: 0;
+}
+
+.pj-agent .st-group p {
+  margin: 0;
+}
+
+.pj-plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.pj-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-block: 2px;
+}
+
+.pj-tag {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.pj-roles th[scope='row'] {
+  overflow-wrap: anywhere;
+}
+
+.pj-roles .pj-hint {
+  margin: 0;
+  font-weight: 400;
+}
+
+.pj-line-block {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.pj-toggle .pj-hint {
+  margin: 0 0 var(--space-2);
+  padding-inline-start: 24px;
 }
