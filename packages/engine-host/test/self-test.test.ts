@@ -29,7 +29,7 @@ function fakeProcess() {
   const runner: ProcessRunner = {
     run: () => Promise.reject(new Error('không dùng')),
     runShell(req: ShellRunRequest): Promise<ProcessResult> {
-      seen.push({ cmd: req.commandLine, cwd: req.cwd, files: fs.readdirSync(req.cwd).sort(), a: fs.readFileSync(path.join(req.cwd, 'a.txt'), 'utf8') });
+      seen.push({ cmd: req.commandLine, cwd: req.cwd, files: fs.readdirSync(req.cwd).sort(), a: fs.readFileSync(path.join(req.cwd, 'a.txt'), 'utf8').trim() });
       if (req.commandLine.includes('junk')) fs.writeFileSync(path.join(req.cwd, 'rác.log'), 'x');
       return Promise.resolve({ outcome: 'exited', exitCode: 0, stdout: '', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
     },
@@ -68,7 +68,7 @@ describe('engine-host Self-test (F08 R7; T-08-09)', () => {
       expect(git(wt.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
       return [await wt.runner.run({ projectId: 'P1', sessionSeq: 0, worktree: wt.path, def: def('unit'), cacheDirs: [], sharedCache: {} })];
     });
-    expect(proc.seen.map((s) => [s.cmd, s.a, s.files.includes('mới.txt')])).toEqual([['npm run unit', '2\n', false]]);
+    expect(proc.seen.map((s) => [s.cmd, s.a, s.files.includes('mới.txt')])).toEqual([['npm run unit', '2', false]]);
     expect(results[0]?.status).toBe('passed');
     expect(fs.existsSync(seenPath)).toBe(false);
     expect(worktreeList()).toHaveLength(1);
