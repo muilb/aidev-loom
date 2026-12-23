@@ -2,7 +2,7 @@
 // R2d, T-05-11; kho memory, T-15-03). Chỉ đọc object đã kiểm mã băm từ commit (`proven-objects.ts`): không đọc working tree,
 // không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
 import { assertFullSha, type GitClient } from './git.ts';
-import { RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
+import { RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, provenCommit, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
 
 export interface TreeFile {
   /** Đường dẫn từ gốc repo, dấu `/`; đúng như trong tree, chưa kiểm an toàn để ghi ra đĩa. */
@@ -89,6 +89,18 @@ export async function readTreeFiles(git: GitClient, root: string, sha: string, p
       return kind === undefined ? [] : [{ path: f.path, kind }];
     }),
   };
+}
+
+/**
+ * Mọi đường dẫn không phải thư mục ở commit `sha` (file, symlink; submodule có `/` ở cuối), thứ tự như `git ls-tree -r`. Đọc từ
+ * object đã kiểm mã băm từ commit (lint memory, T-15-13); thiếu hay hỏng object → `RepoObjectError`, không trả danh sách thiếu.
+ */
+export async function listPathsAt(git: GitClient, root: string, sha: string): Promise<string[]> {
+  const { tree } = await provenCommit(git, root, sha);
+  return (await filesUnder(git, root, { path: '', mode: TREE_MODE, oid: tree })).map((f) => {
+    const path = f.path.slice(1);
+    return f.mode === '160000' ? `${path}/` : path;
+  });
 }
 
 /**

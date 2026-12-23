@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createGitClient, pathOidAt, readPathsAt, readTreeFiles, type TreeFiles } from '../src/index.ts';
+import { createGitClient, listPathsAt, pathOidAt, readPathsAt, readTreeFiles, type TreeFiles } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const LIMITS = { maxFiles: 100, maxBytes: 1024 * 1024 };
@@ -122,5 +122,32 @@ describe('adapters/git — readPathsAt (T-05-11, F12 R2d)', () => {
     const sha = raw(repo, ['commit-tree', raw(repo, ['write-tree', '--missing-ok']), '-m', 'x', '-p', base]);
     const got = await readPathsAt(git, repo, sha, ['w/p', 'w/link', 'w/link/a.md', 'w/sub', 'w/x.sh', 'w/mat.md'], 10);
     expect([...got.values()].map((r) => ('problem' in r ? r.problem : r.bytes))).toEqual(['not_regular_file', 'not_regular_file', 'missing', 'not_regular_file', 1, 'missing_blob']);
+  }, 60_000);
+});
+
+describe('adapters/git — listPathsAt (T-15-13, F15 R21)', () => {
+  it('mọi đường dẫn ở commit, chạy từ thư mục con vẫn tính từ gốc; submodule có `/` ở cuối; không đọc working tree, index', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const base = await initRepo(git, repo, { 'a.txt': 'a', 'Có dấu/サブ/nhat ký.md': 'x' });
+    raw(repo, ['update-index', '--add', '--cacheinfo', `160000,${base},vendor/lib`]);
+    raw(repo, ['update-index', '--add', '--cacheinfo', `120000,${raw(repo, ['hash-object', '-w', '--stdin'], 'a.txt')},link`]);
+    await git.run(repo, ['commit', '-q', '-m', 'sub']);
+    const sha = raw(repo, ['rev-parse', 'HEAD']);
+    write(repo, { 'moi.txt': 'm' });
+    raw(repo, ['add', 'moi.txt']);
+    const want = ['Có dấu/サブ/nhat ký.md', 'a.txt', 'link', 'vendor/lib/'];
+    expect(await listPathsAt(git, repo, sha)).toEqual(want);
+    expect(await listPathsAt(git, path.join(repo, 'Có dấu'), sha)).toEqual(want);
+    expect(await listPathsAt(git, repo, base)).toEqual(['Có dấu/サブ/nhat ký.md', 'a.txt']);
+  }, 60_000);
+
+  it('sha rút gọn / ref, commit không có, danh sách bị cắt → ném, không trả danh sách thiếu', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    const sha = await initRepo(git, repo, { 'a.txt': 'a' });
+    for (const bad of ['HEAD', sha.slice(0, 12), '0'.repeat(40)]) await expect(listPathsAt(git, repo, bad)).rejects.toThrow();
+    const cut: typeof git = { ...git, run: async (...a) => ({ ...(await git.run(...a)), truncated: true }) };
+    await expect(listPathsAt(cut, repo, sha)).rejects.toMatchObject({ reason: 'git_failed' });
   }, 60_000);
 });
