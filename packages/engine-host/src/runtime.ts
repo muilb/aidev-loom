@@ -5,7 +5,7 @@
 // vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { ApiFailure } from '@aidev/contracts';
+import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings } from '@aidev/contracts';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
 import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
@@ -14,7 +14,7 @@ import {
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
 import { enabledAppGuards } from './guards.ts';
-import { loadProjectLayer, type ProjectAgentConfig, resolveRole, roleDefinition } from '@aidev/service-agents';
+import { type ImplementerAgent, loadProjectLayer, type ProjectAgentConfig, resolveRole, roleBase, roleDefinition } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
 import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
@@ -103,14 +103,28 @@ export interface EngineRuntime extends KernelRuntime {
 /**
  * `resolveRole` của service-agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. Tầng project
  * (ghi đè chuỗi, vai trò của project, `restrict.providers`; T-12-20) qua `project`; vai trò chưa khai báo → không dùng được.
+ * Agent implementer của session (id thật đã resolve) tra lại `family` ở registry để so `diversity`, như Xem trước.
  */
 function agentResolver(registry: ProviderRegistry, settings: SettingsStore, project?: ProjectAgentConfig): AgentResolver {
+  const layerOf = async (s: AppSettings, ctx: { projectId: string | null; configAt?: string }) =>
+    project && ctx.projectId !== null ? await loadProjectLayer(project, { settings: s, registry }, ctx.projectId, ctx.configAt) : undefined;
+  const withFamily = async ({ provider, model }: AgentRef): Promise<ImplementerAgent> => {
+    const info = await registry.findModel(provider, model);
+    if (!info) throw new Error(`engine-host: không còn model ${provider}/${model} vừa chọn cho implementer`);
+    return { provider, model, family: info.family };
+  };
   return {
+    // Vai trò gốc không cần đọc cấu hình project (git).
+    async baseOf(role, ctx) {
+      const s = settings.get();
+      return AGENT_ROLES.find((r) => r === role) ?? roleBase(role, s, await layerOf(s, ctx));
+    },
     async resolve(role, ctx) {
       const s = settings.get();
-      const layer = project && ctx.projectId !== null ? await loadProjectLayer(project, { settings: s, registry }, ctx.projectId, ctx.configAt) : undefined;
+      const layer = await layerOf(s, ctx);
+      const implementers = await Promise.all((ctx.implementers ?? []).map(withFamily));
       const chain = stepChain(ctx.spec);
-      const r = await resolveRole(role, { registry, settings: s, ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
+      const r = await resolveRole(role, { registry, settings: s, implementers, ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
       if (!r) return { ok: false, skipped: [] };
       const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
       if (!r.agent) return { ok: false, skipped };

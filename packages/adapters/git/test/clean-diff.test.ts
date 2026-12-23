@@ -564,7 +564,7 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
     expect(p).toContain('+ngoặc');
     expect(p).not.toContain('MAT=1');
     expect(p).not.toContain('+khác');
-    const small = { ...git, run: (d: string, a: readonly string[], o?: object) => git.run(d, a, { ...o, maxOutputBytes: 20 }) };
+    const small = { ...git, run: (d: string, a: readonly string[], o?: object) => git.run(d, a, { ...o, ...(a.includes('diff') ? { maxOutputBytes: 20 } : {}) }) };
     expect(await rangePatch(small, repo, range, { show: ['a.ts'], hide: [] })).toBeNull();
   });
 
@@ -604,28 +604,39 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
   });
 });
 
-describe('rangePatch / filePatch: git trả quá trần đầu ra (client giả, không phụ thuộc tốc độ máy)', () => {
-  const range = { from: 'a'.repeat(40), to: 'b'.repeat(40) };
+/** Repo hai commit (`a.ts` đổi) dùng chung cho các ca chỉ thay kết quả của lệnh `git diff` / `rev-list`; không ca nào ghi vào. */
+const twoCommits = (() => {
+  let made: Promise<{ repo: string; from: string; to: string }> | undefined;
+  return () =>
+    (made ??= (async () => {
+      const repo = path.join(tmp('two '), 'r');
+      const from = await initRepo(git, repo, { 'a.ts': '1\n' });
+      write(repo, { 'a.ts': '2\n' });
+      return { repo, from, to: await commit(repo, 'c') };
+    })());
+})();
+
+describe('rangePatch / filePatch: git trả quá trần đầu ra (kết quả `git diff` giả, không phụ thuộc tốc độ máy)', { timeout: 60_000 }, () => {
   const result = (over: Partial<ProcessResult>): ProcessResult => ({
     outcome: 'exited', exitCode: 0, stdout: '+phần cuối của patch\n', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...over,
   });
   /** Như `createGitClient`: `outcome` khác `exited` hoặc exit ≠ 0 → ném. */
   const client = (r: ProcessResult): GitClient => {
-    const run: GitClient['run'] = (_dir, args) => (r.outcome === 'exited' && r.exitCode === 0 ? Promise.resolve(r) : Promise.reject(new GitCommandError(args, r)));
+    const run: GitClient['run'] = (dir, args, o) => (!args.includes('diff') ? git.run(dir, args, o) : r.outcome === 'exited' && r.exitCode === 0 ? Promise.resolve(r) : Promise.reject(new GitCommandError(args, r)));
     return { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
   };
-  const both = (r: ProcessResult) => [
-    rangePatch(client(r), 'D:/r', range, { show: ['a.ts'], hide: [] }),
-    filePatch(client(r), 'D:/r', range, { path: 'a.ts' }, 1000),
-  ] as const;
+  const both = async (r: ProcessResult) => {
+    const { repo, ...range } = await twoCommits();
+    return { patch: () => rangePatch(client(r), repo, range, { show: ['a.ts'], hide: [] }), file: () => filePatch(client(r), repo, range, { path: 'a.ts' }, 1000) };
+  };
 
   it.each([
     ['git tự thoát, output đã bị cắt', { truncated: true }],
     ['bị kill vì quá trần', { outcome: 'output_limit', exitCode: null, truncated: true }],
   ] as const)('%s → rangePatch null; filePatch rỗng và truncated (không đưa ra phần cuối như thể là phần đầu)', async (_name, over) => {
-    const [patch, file] = both(result(over));
-    expect(await patch).toBeNull();
-    expect(await file).toEqual({ patch: '', truncated: true, binary: false });
+    const { patch, file } = await both(result(over));
+    expect(await patch()).toBeNull();
+    expect(await file()).toEqual({ patch: '', truncated: true, binary: false });
   });
 
   // `truncated` có thể đi kèm lỗi khác: vẫn là lỗi, không phải "quá trần".
@@ -635,31 +646,28 @@ describe('rangePatch / filePatch: git trả quá trần đầu ra (client giả,
     ['spawn_error', { outcome: 'spawn_error', exitCode: null }],
     ['exit 128', { exitCode: 128 }],
   ] as const)('%s → vẫn ném GitCommandError', async (_name, over) => {
-    for (const p of both(result(over))) await expect(p).rejects.toBeInstanceOf(GitCommandError);
+    const { patch, file } = await both(result(over));
+    for (const p of [patch, file]) await expect(p()).rejects.toBeInstanceOf(GitCommandError);
   });
 });
 
 describe('readDiff / commitsBetween: danh sách quá trần đầu ra → ném, không trả danh sách thiếu (bước policy fail)', () => {
-  const A = 'a'.repeat(40);
-  const B = 'b'.repeat(40);
-  const ok = (stdout: string, truncated = false): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated, durationMs: 1, treeKill: 'job-object' });
-  /** Lệnh `cut` (`--raw`, `--numstat`, `rev-list`, `diff-tree`) trả output đã bị cắt (git tự thoát trước nhịp theo dõi). */
+  /** Lệnh `cut` (`--raw`, `--numstat`, `rev-list`, `--batch`) trả output đã bị cắt (git tự thoát trước nhịp theo dõi). */
   const client = (cut: string): GitClient => {
-    const run: GitClient['run'] = (_d, args) => {
-      const out = args.includes('--raw') ? ':100644 100644 x y M\0b.ts\0' : args.includes('--numstat') ? '1\t0\tb.ts\0' : args.includes('rev-list') ? `${B}\n` : 'b.ts\0';
-      return Promise.resolve(ok(out, args.includes(cut)));
-    };
+    const run: GitClient['run'] = async (d, args, o) => ({ ...(await git.run(d, args, o)), ...(args.includes(cut) ? { truncated: true } : {}) });
     return { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
   };
 
   it.each(['--raw', '--numstat'])('readDiff: %s bị cắt → WorkspaceError git_failed', async (cut) => {
-    expect(await readDiff(client('khong-co'), 'D:/r', A, B)).toEqual([{ status: 'M', path: 'b.ts', oldPath: null, oldMode: '100644', newMode: '100644', added: 1, deleted: 0 }]);
-    await expect(readDiff(client(cut), 'D:/r', A, B)).rejects.toMatchObject({ name: WorkspaceError.name, reason: 'git_failed', message: expect.stringContaining('không đầy đủ') });
+    const { repo, from, to } = await twoCommits();
+    expect(await readDiff(client('khong-co'), repo, from, to)).toEqual([{ status: 'M', path: 'a.ts', oldPath: null, oldMode: '100644', newMode: '100644', added: 1, deleted: 1 }]);
+    await expect(readDiff(client(cut), repo, from, to)).rejects.toMatchObject({ name: WorkspaceError.name, reason: 'git_failed', message: expect.stringContaining('không đầy đủ') });
   });
 
-  it.each(['rev-list', 'diff-tree'])('commitsBetween: %s bị cắt → WorkspaceError git_failed', async (cut) => {
-    expect(await commitsBetween(client('khong-co'), 'D:/r', A, B)).toEqual([{ sha: B, files: ['b.ts'] }]);
-    await expect(commitsBetween(client(cut), 'D:/r', A, B)).rejects.toMatchObject({ reason: 'git_failed' });
+  it.each(['rev-list', '--batch'])('commitsBetween: %s bị cắt → WorkspaceError git_failed', async (cut) => {
+    const { repo, from, to } = await twoCommits();
+    expect(await commitsBetween(client('khong-co'), repo, from, to)).toEqual([{ sha: to, files: ['a.ts'] }]);
+    await expect(commitsBetween(client(cut), repo, from, to)).rejects.toMatchObject({ reason: 'git_failed' });
   });
 
   it('git thật, trần nhỏ: dù git tự thoát (truncated) hay bị kill (output_limit) đều ném, không bao giờ trả danh sách', async () => {

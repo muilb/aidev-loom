@@ -85,6 +85,9 @@ export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<strin
   const pairs: Record<string, string> = {
     'gc.auto': '0',
     'maintenance.auto': 'false',
+    // Không ghi commit-graph sau fetch / gc: git đi hết lịch sử để ghi, và treo khi lịch sử trong kho hỏng.
+    'fetch.writeCommitGraph': 'false',
+    'gc.writeCommitGraph': 'false',
     'credential.interactive': 'false',
     ...extra,
     // Hai khoá dưới đứng sau `extra` để cấu hình thêm của engine không đè được.

@@ -1,7 +1,11 @@
 // T-08-04: đọc diff cho policy (F08 R8–R9) và `session.diff` (F03 R5): `diff --raw -z` (mode, rename, gitlink 160000) +
-// numstat, nội dung file ở một commit, danh sách commit trong khoảng, patch theo file. Chỉ đọc, không khoá repo.
+// numstat, nội dung file ở một commit, danh sách commit trong khoảng, patch theo file. Chỉ đọc, không khoá repo. Mọi commit,
+// thư mục và nội dung file dùng ở đây đã kiểm mã băm từ sha được đưa (`proven-diff.ts`); không đọc được thì ném.
 import type { AbortSignalLike } from '@aidev/contracts';
-import { type GitClient, GitCommandError, WorkspaceError } from './git.ts';
+import { type GitClient, GitCommandError, WorkspaceError, isFullSha } from './git.ts';
+import { readFileAt } from './config-read.ts';
+import { type DiffStore, type TreeChange, DIFF_FILE_BYTES, compareCommits, countLines, isAncestor, provenHistory, sameChanges, stopIfAborted, withDiffStore } from './proven-diff.ts';
+import { RepoObjectError } from './proven-objects.ts';
 
 export type DiffStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
 
@@ -18,18 +22,22 @@ export interface RawDiffEntry {
   /** Numstat; `null` = nhị phân. */
   added: number | null;
   deleted: number | null;
+  /**
+   * Chỉ có khi `added` / `deleted` null: số dòng của nội dung trước cộng sau (0 khi nội dung không đổi); null = file quá lớn, không
+   * đếm được.
+   */
+  lines?: number | null;
 }
 
 export interface DiffReadOptions {
   signal?: AbortSignalLike;
 }
 
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 /** Tuỳ chọn cố định: phát hiện đổi tên, không diff ngoài / textconv / màu (không chạy lệnh do repo cấu hình). */
 const DIFF_FLAGS = ['-M', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=none'];
 
 function assertSha(...shas: string[]): void {
-  for (const s of shas) if (!SHA.test(s)) throw new Error(`Không phải sha đầy đủ: ${s}`);
+  for (const s of shas) if (!isFullSha(s)) throw new Error(`Không phải sha đầy đủ: ${s}`);
 }
 
 /** Phân tích `git diff --raw -z`: `:old new oldSha newSha S[score]\0path\0[path2\0]`. */
@@ -80,39 +88,50 @@ async function fullOut(git: GitClient, dir: string, args: readonly string[], o: 
   return res.stdout;
 }
 
-/** Diff `from..to` (sha đầy đủ) với mode, đổi tên, gitlink và numstat. Danh sách quá trần đầu ra → ném. */
-export async function readDiff(git: GitClient, dir: string, from: string, to: string, o: DiffReadOptions = {}): Promise<RawDiffEntry[]> {
-  assertSha(from, to);
-  const raw = parseRaw(await fullOut(git, dir, ['diff', '--raw', '-z', ...DIFF_FLAGS, from, to, '--'], o));
-  const nums = parseNumstat(await fullOut(git, dir, ['diff', '--numstat', '-z', ...DIFF_FLAGS, from, to, '--'], o));
-  const byPath = new Map(nums.map((n) => [n.path, n]));
-  return raw.map((r) => {
-    const n = byPath.get(r.path);
-    return { ...r, added: n?.added ?? null, deleted: n?.deleted ?? null };
+/** Điền `lines` cho các dòng git không đếm (`binary`). */
+async function addBinaryLines(store: DiffStore, changes: readonly TreeChange[], binary: readonly RawDiffEntry[], signal: AbortSignalLike | undefined): Promise<void> {
+  const at = new Map(changes.map((c) => [c.path, c]));
+  const sides = binary.map((e) => [e.status === 'A' ? undefined : at.get(e.oldPath ?? e.path)?.before?.oid, e.status === 'D' ? undefined : at.get(e.path)?.after?.oid] as const);
+  const counted = await countLines(store, sides.flat().filter((oid) => oid !== undefined), signal);
+  const linesOf = (oid: string | undefined): number | null => (oid === undefined ? 0 : (counted.get(oid) ?? null));
+  binary.forEach((e, i) => {
+    const [a, b] = sides[i] ?? [];
+    const [x, y] = [linesOf(a), linesOf(b)];
+    e.lines = a === b ? 0 : x === null || y === null ? null : x + y;
   });
 }
 
-/** Nội dung `path` ở commit `sha`; `null` khi không có file đó, là gitlink / thư mục, hoặc lớn hơn `maxBytes`. */
+/** Diff `from..to` (sha đầy đủ) với mode, đổi tên, gitlink và numstat. Danh sách quá trần đầu ra → ném. */
+export async function readDiff(git: GitClient, dir: string, from: string, to: string, o: DiffReadOptions = {}): Promise<RawDiffEntry[]> {
+  assertSha(from, to);
+  const range = await compareCommits(git, dir, from, to, o.signal);
+  if (range.compared.changes.length === 0) return [];
+  const { changes } = range.compared;
+  return withDiffStore(git, dir, range, o, async (store) => {
+    const diff = async (mode: string[]): Promise<string> => fullOut(store.git, store.dir, ['diff', ...mode, '-z', ...DIFF_FLAGS, range.from, range.to, '--'], o);
+    const list = await diff(['--raw', '--no-abbrev']);
+    if (!sameChanges(list, changes)) throw new RepoObjectError(dir, `git liệt kê khác với nội dung hai commit ${from.slice(0, 12)}, ${to.slice(0, 12)}`);
+    const byPath = new Map(parseNumstat(await diff(['--numstat'])).map((n) => [n.path, n]));
+    const entries: RawDiffEntry[] = parseRaw(list).map((r) => ({ ...r, added: byPath.get(r.path)?.added ?? null, deleted: byPath.get(r.path)?.deleted ?? null }));
+    const binary = entries.filter((e) => e.added === null || e.deleted === null);
+    if (binary.length === 0) return entries;
+    await addBinaryLines(store, changes, binary, o.signal);
+    return entries;
+  });
+}
+
+/** Nội dung `path` ở commit `sha`; `null` khi không có file đó, là gitlink / thư mục, hoặc lớn hơn `maxBytes`; kho thiếu hay hỏng object → ném. */
 export async function showFile(git: GitClient, dir: string, sha: string, path: string, maxBytes = 1024 * 1024, o: DiffReadOptions = {}): Promise<string | null> {
   assertSha(sha);
-  const spec = `${sha}:${path}`;
-  const type = await git.run(dir, ['cat-file', '-t', spec], { ...o, okCodes: [0, 128] });
-  if (type.exitCode !== 0 || type.stdout.trim() !== 'blob') return null;
-  if (Number(await git.out(dir, ['cat-file', '-s', spec], o)) > maxBytes) return null;
-  return (await git.run(dir, ['cat-file', 'blob', spec], o)).stdout;
+  stopIfAborted(o.signal);
+  const f = await readFileAt(git, dir, sha, path, maxBytes);
+  return f && 'text' in f ? f.text : null;
 }
 
 /** Commit trong `from..to` (cũ trước), mỗi commit kèm file nó chạm (để kiểm ngoại lệ memory, Q-F08-2). Danh sách quá trần → ném. */
 export async function commitsBetween(git: GitClient, dir: string, from: string, to: string, o: DiffReadOptions = {}): Promise<{ sha: string; files: string[] }[]> {
   assertSha(from, to);
-  const list = await fullOut(git, dir, ['rev-list', '--reverse', `${from}..${to}`], o);
-  const shas = list.split('\n').filter((s) => s !== '');
-  const res: { sha: string; files: string[] }[] = [];
-  for (const sha of shas) {
-    const files = await fullOut(git, dir, ['diff-tree', '--no-commit-id', '-r', '-z', '--name-only', '-m', '--root', sha], o);
-    res.push({ sha, files: [...new Set(files.split('\0').filter((f) => f !== ''))] });
-  }
-  return res;
+  return provenHistory(git, dir, from, to, o.signal);
 }
 
 /**
@@ -130,6 +149,32 @@ async function outOrTooBig(git: GitClient, dir: string, args: readonly string[],
   }
 }
 
+/** `path` hay một thư mục cha của nó có trong `names`. */
+function covers(names: ReadonlySet<string>, path: string): boolean {
+  for (let at = path; at !== ''; at = at.slice(0, Math.max(0, at.lastIndexOf('/')))) if (names.has(at)) return true;
+  return false;
+}
+
+/**
+ * `git diff -p` của các file `show` trừ `hide`; đường dẫn so nguyên văn. `big`: có file quá lớn nên chỉ có dòng "Binary files".
+ * Có file đổi mà git không ra gì → ném.
+ */
+async function patchOf(
+  git: GitClient, dir: string, range: { from: string; to: string }, paths: { show: readonly string[]; hide: readonly string[] }, config: readonly string[], o: DiffReadOptions,
+): Promise<{ text: string | null; big: boolean }> {
+  const proven = await compareCommits(git, dir, range.from, range.to, o.signal);
+  const [show, hide] = [new Set(paths.show), new Set(paths.hide)];
+  const wanted = proven.compared.changes.filter((c) => covers(show, c.path) && !covers(hide, c.path));
+  if (wanted.length === 0) return { text: '', big: false };
+  const names = new Set(wanted.map((c) => c.path));
+  const specs = [...paths.show.map((p) => `:(top,literal)${p}`), ...paths.hide.map((p) => `:(top,exclude,literal)${p}`)];
+  return withDiffStore(git, dir, proven, { ...o, want: (p) => names.has(p) }, async (store) => {
+    const text = await outOrTooBig(store.git, store.dir, [...config, 'diff', '-p', ...DIFF_FLAGS, '--submodule=short', proven.from, proven.to, '--', ...specs], o);
+    if (text === '') throw new WorkspaceError('git_failed', `git không trả patch của file đã đổi: ${wanted.slice(0, 5).map((c) => c.path).join(', ')}`);
+    return { text, big: wanted.some((c) => [c.before, c.after].some((s) => s !== null && (store.sizes.get(s.oid) ?? 0) > DIFF_FILE_BYTES)) };
+  });
+}
+
 /**
  * Patch của các file `show` trong `from..to`, một lần gọi git; `hide` luôn thắng `show`. Đường dẫn so nguyên văn (tên file có
  * `*` hay `[` không khớp file khác). `null` khi git trả quá trần đầu ra (phần đầu đã mất).
@@ -137,10 +182,8 @@ async function outOrTooBig(git: GitClient, dir: string, args: readonly string[],
 export async function rangePatch(
   git: GitClient, dir: string, range: { from: string; to: string }, paths: { show: readonly string[]; hide: readonly string[] }, o: DiffReadOptions = {},
 ): Promise<string | null> {
-  const { from, to } = range;
-  assertSha(from, to);
-  const specs = [...paths.show.map((p) => `:(top,literal)${p}`), ...paths.hide.map((p) => `:(top,exclude,literal)${p}`)];
-  return outOrTooBig(git, dir, ['-c', 'core.quotePath=false', 'diff', '-p', ...DIFF_FLAGS, '--submodule=short', from, to, '--', ...specs], o);
+  assertSha(range.from, range.to);
+  return (await patchOf(git, dir, range, paths, ['-c', 'core.quotePath=false'], o)).text;
 }
 
 export interface FilePatch {
@@ -151,7 +194,7 @@ export interface FilePatch {
 
 /**
  * Unified diff của một file trong `from..to` (dùng chung cho `session.diff`), cắt ở `maxBytes`. File đổi tên: truyền cả
- * `oldPath` để git vẫn thấy cặp đổi tên. Quá trần đầu ra của git (phần đầu đã mất) → `patch` rỗng, `truncated`.
+ * `oldPath` để git vẫn thấy cặp đổi tên. File quá lớn, hay quá trần đầu ra của git (phần đầu đã mất) → `patch` rỗng, `truncated`.
  */
 export async function filePatch(
   git: GitClient,
@@ -161,14 +204,18 @@ export async function filePatch(
   maxBytes: number,
   o: DiffReadOptions = {},
 ): Promise<FilePatch> {
-  const { from, to } = range;
-  assertSha(from, to);
-  const paths = file.oldPath ? [file.oldPath, file.path] : [file.path];
-  const text = await outOrTooBig(git, dir, ['diff', '-p', ...DIFF_FLAGS, '--submodule=short', from, to, '--', ...paths], o);
+  assertSha(range.from, range.to);
+  const { text, big } = await patchOf(git, dir, range, { show: file.oldPath ? [file.oldPath, file.path] : [file.path], hide: [] }, [], o);
   if (text === null) return { patch: '', truncated: true, binary: false };
   const binary = /^Binary files .* differ$/m.test(text) && !/^@@ /m.test(text);
-  if (binary) return { patch: '', truncated: false, binary: true };
+  if (binary) return { patch: '', truncated: big, binary: !big };
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= maxBytes) return { patch: text, truncated: false, binary: false };
   return { patch: buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD+$/, ''), truncated: true, binary: false };
+}
+
+/** Commit `ancestor` có nằm trong lịch sử của `sha` (kể cả chính nó) không, theo commit cha đã kiểm mã băm. */
+export async function isAncestorOf(git: GitClient, dir: string, ancestor: string, sha: string, o: DiffReadOptions = {}): Promise<boolean> {
+  assertSha(ancestor, sha);
+  return isAncestor(git, dir, ancestor, sha, o.signal);
 }
