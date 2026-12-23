@@ -9,6 +9,7 @@ import { createNetworkMock, type NetworkAnswer, type NetworkRequest } from '@aid
 import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDecisions, defaultEngineGit, type Engine, fakeDecisionProvider, jevKeyEnv, startEngine } from '../src/index.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -34,8 +35,7 @@ const once: Run = async (ask) => (await ask(), undefined);
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-function repo(projectYaml: string): string {
-  const root = tempHome('aidev jev ');
+const repo = (projectYaml: string): string => path.join(fixture('aidev jev ', projectYaml, (root) => {
   const upstream = path.join(root, 'upstream');
   fs.mkdirSync(path.join(upstream, '.aidev'), { recursive: true });
   git(upstream, 'init', '-q', '-b', 'main');
@@ -43,8 +43,7 @@ function repo(projectYaml: string): string {
   git(upstream, 'add', '-A');
   git(upstream, 'commit', '-q', '-m', 'một');
   git(root, 'clone', '-q', upstream, 'work');
-  return path.join(root, 'work');
-}
+}), 'work');
 
 /** Jev trả lời mọi câu `choice`: `docs` với xác suất `p`. */
 const jevReply = (model: string, p = 0.9) => (r: NetworkRequest): NetworkAnswer => {

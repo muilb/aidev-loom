@@ -9,6 +9,7 @@ import type { AuditKeyring } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
+import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -32,14 +33,17 @@ function commitFile(dir: string, file: string, text: string, msg: string): strin
 
 /** Upstream: A (`.aidev/` không ràng buộc) → B (nhóm cấm Jev). Clone rồi kéo `main` local về A: cũ hơn `origin/main`. */
 function repo(): { work: string; upstream: string; oldSha: string; newSha: string } {
-  const upstream = tempHome('aidev upstream ');
-  run(upstream, 'init', '-q', '-b', 'main');
-  const oldSha = commitFile(upstream, FILE, 'schema: aidev/project@1\n', 'A');
-  const newSha = commitFile(upstream, FILE, 'schema: aidev/project@1\nrestrict:\n  decisions: deny\n', 'B: nhóm cấm Jev');
-  const work = path.join(tempHome('aidev clone '), 'work');
-  run(path.dirname(work), 'clone', '-q', upstream, work);
-  run(work, 'reset', '-q', '--hard', oldSha);
-  return { work, upstream, oldSha, newSha };
+  const root = fixture('aidev clone ', '', (home) => {
+    const [up, clone] = [path.join(home, 'upstream'), path.join(home, 'work')];
+    fs.mkdirSync(up);
+    run(up, 'init', '-q', '-b', 'main');
+    const old = commitFile(up, FILE, 'schema: aidev/project@1\n', 'A');
+    commitFile(up, FILE, 'schema: aidev/project@1\nrestrict:\n  decisions: deny\n', 'B: nhóm cấm Jev');
+    run(home, 'clone', '-q', up, clone);
+    run(clone, 'reset', '-q', '--hard', old);
+  });
+  const [upstream, work] = [path.join(root, 'upstream'), path.join(root, 'work')];
+  return { work, upstream, oldSha: run(work, 'rev-parse', 'HEAD'), newSha: run(upstream, 'rev-parse', 'HEAD') };
 }
 
 async function boot(work: string) {

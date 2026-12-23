@@ -2,6 +2,7 @@
 // 30–60 ms và `git submodule` là script chạy hàng chục process, nên dựng lại repo ở từng ca là phần lớn thời gian của các test này.
 // Các ca không dùng chung gì với nhau: bản mẫu chỉ được đọc.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const MAX_TEXT = 64 * 1024;
@@ -46,6 +47,22 @@ export function copyTemplate(template: string): string {
   const to = fs.mkdtempSync(path.join(path.dirname(template), from.slice(0, -6)));
   copy(template, to, false, { from, to: path.basename(to) });
   return to;
+}
+
+const fixtures = new Map<string, string>();
+/**
+ * Bản chép riêng của thư mục (tên bắt đầu bằng `prefix`) mà `build` dựng. `build` chạy một lần cho mỗi `key`: mọi thứ làm nội dung khác
+ * đi phải có trong `key`.
+ */
+export function fixture(prefix: string, key: unknown, build: (root: string) => void): string {
+  const id = JSON.stringify([prefix, key]);
+  let template = fixtures.get(id);
+  if (template === undefined) {
+    template = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    build(template);
+    fixtures.set(id, template);
+  }
+  return copyTemplate(template);
 }
 
 /** Chép một thư mục `.git` không có đường dẫn tuyệt đối bên trong. */
