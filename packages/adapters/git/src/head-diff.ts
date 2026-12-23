@@ -31,13 +31,13 @@ export async function headTree(git: GitClient, dir: string, signal?: AbortSignal
 }
 
 /**
- * Cây của HEAD, đã chứng minh là cây có oid `root` (lấy từ commit đã kiểm mã băm): mọi thư mục dựng lại từ danh sách phải
+ * Cây của commit `rev` (mặc định HEAD), đã chứng minh là cây có oid `root` (lấy từ commit đã kiểm mã băm): mọi thư mục dựng lại từ danh sách phải
  * đúng oid. Thư mục không khớp (tree cũ ghi mode không chuẩn, `ls-tree` không cho thấy) thì đọc nội dung thô để kiểm.
  * Không đọc được hay không khớp → null.
  */
-export async function provenHeadTree(git: GitClient, dir: string, root: string, signal?: AbortSignalLike): Promise<TreeListing | null> {
+export async function provenHeadTree(git: GitClient, dir: string, root: string, signal?: AbortSignalLike, rev = 'HEAD'): Promise<TreeListing | null> {
   const opts = { signal, stdoutEncoding: 'latin1' } as const;
-  const res = await listAll(git, dir, ['ls-tree', '-r', '-t', '-z', '--full-tree', 'HEAD'], { ...opts, okCodes: [0, 1, 128] });
+  const res = await listAll(git, dir, ['ls-tree', '-r', '-t', '-z', '--full-tree', rev], { ...opts, okCodes: [0, 1, 128] });
   const listing = res.exitCode === 0 ? parseListing(res.stdout, root) : null;
   const odd = listing?.trees.filter((t) => !treeMatches(t)) ?? [];
   if (listing === null || odd.length === 0) return listing;

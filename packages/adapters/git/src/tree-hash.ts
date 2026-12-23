@@ -3,7 +3,7 @@
 // Mọi chuỗi vào / ra là latin1, mỗi ký tự một byte (đường dẫn trong git không nhất thiết là UTF-8).
 import { createHash } from 'node:crypto';
 
-type ObjectType = 'blob' | 'commit' | 'tree';
+export type ObjectType = 'blob' | 'commit' | 'tree';
 
 /** Oid của object git (`<loại> <độ dài>\0<nội dung>`); thuật toán theo độ dài oid cần so (40 → SHA-1, 64 → SHA-256). */
 export function objectHash(type: ObjectType, body: string, oidLength: number): string {
@@ -11,14 +11,19 @@ export function objectHash(type: ObjectType, body: string, oidLength: number): s
   return createHash(oidLength === 64 ? 'sha256' : 'sha1').update(`${type} ${data.length}\0`).update(data).digest('hex');
 }
 
+/** Oid cây ghi trong nội dung của một commit có oid dài `oidLength`; không có → null. */
+export function treeOf(body: string, oidLength: number): string | null {
+  const tree = /^tree ([0-9a-f]+)\n/.exec(body)?.[1];
+  return tree?.length === oidLength ? tree : null;
+}
+
 /** Oid cây của commit `sha`, nếu `body` (`git cat-file commit`) đúng là nội dung của `sha`; không thì null. */
 export function commitTree(sha: string, body: string): string | null {
-  const tree = /^tree ([0-9a-f]+)\n/.exec(body)?.[1];
-  return tree?.length === sha.length && objectHash('commit', body, sha.length) === sha ? tree : null;
+  return objectHash('commit', body, sha.length) === sha ? treeOf(body, sha.length) : null;
 }
 
 /** Một mục của tree; `mode` dạng chuẩn 6 chữ số như `ls-tree` in. */
-interface Entry {
+export interface Entry {
   mode: string;
   name: string;
   oid: string;
@@ -97,7 +102,7 @@ function canonMode(raw: string): string {
 }
 
 /** Các mục trong nội dung thô của một object tree; cụt hay lạ → null. */
-function parseTree(body: string, oidLength: number): Entry[] | null {
+export function parseTree(body: string, oidLength: number): Entry[] | null {
   const entries: Entry[] = [];
   const head = /([0-7]+) ([^\0]+)\0/y;
   for (let at = 0; at < body.length; ) {
@@ -114,20 +119,34 @@ function parseTree(body: string, oidLength: number): Entry[] | null {
 
 const sameEntry = (a: Entry, b: Entry | undefined): boolean => a.mode === b?.mode && a.name === b.name && a.oid === b.oid;
 
+/** Object đọc từ kho mà nội dung đúng mã băm. */
+export interface HashedObject {
+  oid: string;
+  type: ObjectType;
+  body: string;
+}
+
+/** Các object trong output `cat-file --batch`; bỏ dòng báo thiếu và object có nội dung không đúng oid của nó. */
+export function hashedObjects(batch: string): HashedObject[] {
+  const found: HashedObject[] = [];
+  for (let at = 0; at < batch.length; ) {
+    const eol = batch.indexOf('\n', at);
+    if (eol < 0) break;
+    const [, oid = '', type, size] = /^([0-9a-f]+) (blob|commit|tree) (\d+)$/.exec(batch.slice(at, eol)) ?? [];
+    at = eol + 1;
+    if (type === undefined) continue;
+    const body = batch.slice(at, at + Number(size));
+    at += Number(size) + 1;
+    if (objectHash(type as ObjectType, body, oid.length) === oid) found.push({ oid, type: type as ObjectType, body });
+  }
+  return found;
+}
+
 /** Nội dung từng object trong output `cat-file --batch` cho `oids` (cùng thứ tự), đã kiểm loại và mã băm; sai → null. */
 function batchBodies(type: ObjectType, oids: readonly string[], batch: string): string[] | null {
-  const bodies: string[] = [];
-  let at = 0;
-  for (const oid of oids) {
-    const eol = batch.indexOf('\n', at);
-    const [, found, size] = /^[0-9a-f]+ (\w+) (\d+)$/.exec(batch.slice(at, Math.max(eol, at))) ?? [];
-    if (found !== type) return null;
-    const body = batch.slice(eol + 1, eol + 1 + Number(size));
-    at = eol + Number(size) + 2;
-    if (objectHash(type, body, oid.length) !== oid) return null;
-    bodies.push(body);
-  }
-  return bodies;
+  const byOid = new Map(hashedObjects(batch).filter((o) => o.type === type).map((o) => [o.oid, o.body]));
+  const bodies = oids.map((oid) => byOid.get(oid));
+  return bodies.every((b) => b !== undefined) ? bodies : null;
 }
 
 /** Output `cat-file --batch` cho `oids` có đủ và đúng nội dung của từng object không. */

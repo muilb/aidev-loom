@@ -23,8 +23,12 @@ export function makeKit(opts: Omit<GitWorkspaceOptions, 'git'> = {}): Kit {
   return { git, ws: workspace };
 }
 
+/** Tên thiết bị của Windows (`con`, `aux`, `nul.txt`…): không tạo được file hay thư mục mang tên này. */
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+
 export function write(dir: string, files: Record<string, string>): void {
   for (const [rel, content] of Object.entries(files)) {
+    if (rel.split('/').some((x) => RESERVED.test(x))) throw new Error(`tên Windows giữ riêng, test sẽ hỏng trên CI: ${rel}`);
     const p = path.join(dir, rel);
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, content);
