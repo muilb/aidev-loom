@@ -158,8 +158,10 @@ describe('adapters/git — treeChanges (T-15-14, 01 §6.5)', () => {
     const repo = path.join(tmp(), 'repo');
     const from = await initRepo(git, repo, { 'a.txt': 'a', 'b.txt': 'b', 'c/d ấ.txt': 'nội dung', 'e.txt': 'e', 'f.txt': 'f' });
     const oid = (f: string) => raw(repo, ['rev-parse', `${from}:${f}`]);
+    // Git trên Windows không nhận tên có ký tự xuống dòng.
+    const added = process.platform === 'win32' ? 'z mới.txt' : 'z\nmới.txt';
     raw(repo, ['update-index', '-z', '--index-info'], [
-      `0 ${'0'.repeat(40)}\ta.txt`, `100755 ${oid('b.txt')}\tb.txt`, `0 ${'0'.repeat(40)}\tc/d ấ.txt`, `100644 ${oid('c/d ấ.txt')}\tz\nmới.txt`,
+      `0 ${'0'.repeat(40)}\ta.txt`, `100755 ${oid('b.txt')}\tb.txt`, `0 ${'0'.repeat(40)}\tc/d ấ.txt`, `100644 ${oid('c/d ấ.txt')}\t${added}`,
       `120000 ${oid('e.txt')}\te.txt`, `160000 ${from}\tsub`, `100644 ${oid('a.txt')}\tf.txt`,
     ].map((l) => `${l}\0`).join(''));
     await git.run(repo, ['commit', '-q', '-m', 'đổi']);
@@ -169,7 +171,7 @@ describe('adapters/git — treeChanges (T-15-14, 01 §6.5)', () => {
     const c = (status: string, p: string, oldMode: string, newMode: string) => ({ status, path: p, oldMode, newMode });
     expect(await treeChanges(git, repo, from, to)).toEqual([
       c('D', 'a.txt', '100644', '000000'), c('M', 'b.txt', '100644', '100755'), c('D', 'c/d ấ.txt', '100644', '000000'), c('T', 'e.txt', '100644', '120000'),
-      c('M', 'f.txt', '100644', '100644'), c('A', 'sub', '000000', '160000'), c('A', 'z\nmới.txt', '000000', '100644'),
+      c('M', 'f.txt', '100644', '100644'), c('A', 'sub', '000000', '160000'), c('A', added, '000000', '100644'),
     ]);
     expect(await treeChanges(git, repo, to, to)).toEqual([]);
   }, 60_000);
