@@ -2,7 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createTeamSource, MEMORY_STORE_LIMITS, NO_STORE_VERSION } from '@aidev/service-memory';
+import { openStore } from '@aidev/adapter-store';
+import { createMemoryIndexes, createTeamSource, MEMORY_STORE_LIMITS, NO_STORE_VERSION } from '@aidev/service-memory';
 import { describe, expect, it } from 'vitest';
 import { defaultEngineGit, gitMemoryTree } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -84,6 +85,55 @@ describe('engine-host: kho memory nhóm ở commit cấu hình (T-15-03)', () =>
     git(e.root, ['merge', '-q', '--no-edit', 'b1']);
     expect(await e.ids(git(e.root, ['rev-parse', 'HEAD']))).toEqual(['goc', 'hai', 'mot']);
     expect(git(e.root, ['status', '--porcelain', '--ignored'])).toBe('');
+  }, 60_000);
+
+  it('AC-15-03 (T-15-05): dựng index ở base cũ rồi ở commit đã merge hai branch → thấy đủ, repo không có file nào mới, kể cả trong .git', async () => {
+    const e = setup({ [`${DIR}goc.md`]: md('goc') });
+    git(e.root, ['checkout', '-q', '-b', 'b1']);
+    commit(e.root, { [`${DIR}mot.md`]: md('mot', '[[goc]]') });
+    git(e.root, ['checkout', '-q', '-b', 'b2', 'main']);
+    commit(e.root, { [`${DIR}hai.md`]: md('hai') });
+    git(e.root, ['merge', '-q', '--no-edit', 'b1']);
+    const head = git(e.root, ['rev-parse', 'HEAD']);
+    const files = () => (fs.readdirSync(e.root, { recursive: true }) as string[]).sort();
+    const before = files();
+    const db = openStore(':memory:');
+    try {
+      db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', '/p', 0)").run();
+      const ix = createMemoryIndexes({ db });
+      const look = (sha: string) => ix.open({ ref: e.at(sha), sources: [e.source] }, (v) => [v.sources.team?.state, v.indexes.fts.query({ text: 'thân goc hai mot' }).map((h) => h.unitId).sort(), v.indexes.links.query({ unitIds: ['goc'] }).map((h) => `${h.signal} ${h.unitId}`)]);
+      expect(await look(e.sha)).toEqual(['built', ['goc'], []]);
+      expect(await look(head)).toEqual(['built', ['goc', 'hai', 'mot'], ['backlink mot']]);
+      // Mục chỉ có ở working tree không vào index.
+      put(e.root, { [`${DIR}nhap.md`]: md('nhap', 'thân') });
+      expect(await look(head)).toEqual(['reused', ['goc', 'hai', 'mot'], ['backlink mot']]);
+      fs.rmSync(path.join(e.root, `${DIR}nhap.md`));
+      expect(files()).toEqual(before);
+    } finally {
+      db.close();
+    }
+  }, 60_000);
+
+  it('T-15-05: danh sách file của kho quá 10 MB (git ls-tree vượt trần đầu ra) → nguồn báo hỏng, index đang có giữ nguyên', async () => {
+    const e = setup({ [`${DIR}goc.md`]: md('goc') });
+    const blob = git(e.root, ['hash-object', '-w', '--stdin'], md('goc'));
+    const ten = 'x'.repeat(200);
+    const list = Array.from({ length: 45_000 }, (_, i) => `100644 blob ${blob}\t${String(i).padStart(6, '0')}${ten}.md\n`).join('');
+    const tree = (name: string, oid: string) => git(e.root, ['mktree'], `040000 tree ${oid}\t${name}\n`);
+    const big = git(e.root, ['commit-tree', '-m', 'to', tree('.aidev', tree('memory', git(e.root, ['mktree'], list)))]);
+    const db = openStore(':memory:');
+    try {
+      db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', '/p', 0)").run();
+      const ix = createMemoryIndexes({ db });
+      const state = (sha: string) => ix.open({ ref: e.at(sha), sources: [e.source] }, (v) => v.sources.team);
+      expect(await state(e.sha)).toMatchObject({ state: 'built' });
+      // Git bị dừng vì vượt trần, hoặc kịp thoát với đầu ra bị cắt: hai lỗi khác nhau, cùng là không đọc được.
+      expect(await state(big)).toMatchObject({ state: 'failed', error: { message: expect.stringMatching(/output_limit|danh sách file quá dài/) } });
+      expect(db.prepare('SELECT id FROM memory_units').all()).toEqual([{ id: 'goc' }]);
+      expect(await state(e.sha)).toMatchObject({ state: 'reused' });
+    } finally {
+      db.close();
+    }
   }, 60_000);
 
   it('AC-15-04 (engine): mục sai, symlink, submodule, quá lớn, không phải UTF-8, tên lạ → lỗi riêng từng file; file không phải .md bỏ qua', async () => {

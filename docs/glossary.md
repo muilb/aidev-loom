@@ -301,6 +301,16 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
 | not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
 
+Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| override chain (per project) | ghi đè chuỗi | チェーンの上書き | `projects.settings_json` `agents.roles`; cùng từ với "ghi đè" workflow |
+| not overridden / overridden by project | Chưa ghi đè / Project ghi đè | 上書きなし / プロジェクトで上書き中 | nhãn của từng vai trò |
+| base role | vai trò gốc | 基本の役割 | `base` (01 §3.3) |
+| data sent / receiving host | dữ liệu gửi đi / host nhận | 送信するデータ / 送信先 | hộp xác nhận bật Jev |
+| record only (shadow) | chỉ ghi lại (shadow) | 記録するだけ（シャドー） | `decisions.shadow` của project |
+
 Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22; T-12-27). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

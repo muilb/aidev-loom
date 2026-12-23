@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { utf8Bytes } from '../memory.ts';
 import { agentSteps, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSchema, type Workflow } from '../workflow.ts';
+import { slashCommandOf, type SlashCall } from '../slash-command.ts';
 import { endpoint, OkOutputSchema } from './endpoint.ts';
 import { SessionBaseSchema } from './session.ts';
 import {
-  CommitShaSchema, TrustLastCommitSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustStateSchema,
+  CommandTrustPathSchema, CommitShaSchema, TrustLastCommitSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustStateSchema,
   type WorkflowTrustFile,
 } from './trust.ts';
 import { PREVIEW_NOTICE_LIMITS, PreviewNoticeSchema } from './workflow.ts';
@@ -48,12 +49,66 @@ export const WorkflowTrustPromptSchema = z.discriminatedUnion('status', [
 ]);
 export type WorkflowTrustPrompt = z.infer<typeof WorkflowTrustPromptSchema>;
 
+/**
+ * Vì sao không có nội dung file lệnh: tên có template (`dynamic_name`), không có lệnh đó ở commit, tên ra nhiều file hoặc trùng tên
+ * một skill (`ambiguous`), file bị bỏ khi làm sạch (`dropped`: tên không an toàn, symlink, frontmatter hỏng, không phải UTF-8), tổng
+ * nội dung quá trần, lỗi đọc.
+ */
+export const WORKFLOW_COMMAND_PROBLEMS = ['dynamic_name', 'missing', 'ambiguous', 'dropped', 'total_too_large', 'read_failed'] as const;
+
+/** `command`: nguyên văn sau `/` trong prompt (`slashCommandOf`). */
+const called = { command: z.string().min(1).max(WORKFLOW_LIMITS.maxFileBytes) };
+
+/**
+ * Một lệnh của repo mà prompt của bước gọi trực tiếp (T-05-14). `text`, `bytes`, `sha256` là của bản đã làm sạch (F06 R2b), tức đúng
+ * chữ sẽ chạy; `sanitized` = khác file ở commit (`text` đã bỏ shell nhúng hay khoá frontmatter). Như prompt, chỉ `complete` mới có mã.
+ */
+export const WorkflowTrustCommandSchema = z.discriminatedUnion('status', [
+  z
+    .strictObject({
+      ...called, status: z.literal('complete'), path: CommandTrustPathSchema, sha256,
+      text: z.string().max(WORKFLOW_TRUST_LIMITS.promptBytes),
+      bytes: z.number().int().nonnegative().max(WORKFLOW_TRUST_LIMITS.promptBytes), sanitized: z.boolean(), ...reviewed,
+    })
+    .refine((c) => utf8Bytes(c.text) === c.bytes, { message: 'text_incomplete', path: ['text'] }),
+  z.strictObject({
+    ...called, status: z.literal('truncated'), text: z.string().max(WORKFLOW_TRUST_LIMITS.promptHead),
+    bytes: z.number().int().gt(WORKFLOW_TRUST_LIMITS.promptBytes),
+  }),
+  z.strictObject({ ...called, status: z.literal('unreadable'), problem: z.enum(WORKFLOW_COMMAND_PROBLEMS) }),
+]);
+export type WorkflowTrustCommand = z.infer<typeof WorkflowTrustCommandSchema>;
+
+/**
+ * Các lệnh mà workflow gọi trực tiếp, mỗi cách viết một mục, theo thứ tự bước. `textOf` trả nội dung `prompt_file`; undefined =
+ * không đọc được đủ (workflow khi đó đã không tin cậy được) nên bỏ qua.
+ */
+export function workflowSlashCalls(w: Pick<Workflow, 'steps'>, textOf: (promptFile: string) => string | undefined): SlashCall[] {
+  const calls = new Map<string, SlashCall>();
+  for (const s of agentSteps(w)) {
+    const text = s.with.prompt ?? (s.with.prompt_file === undefined ? undefined : textOf(s.with.prompt_file));
+    const call = text === undefined ? null : slashCommandOf(text);
+    if (call) calls.set(call.token, call);
+  }
+  return [...calls.values()];
+}
+
+/** `commands` có đúng một mục cho mỗi lệnh trong prompt đã hiện; tên có template thì luôn không tin cậy được. */
+function commandsMatch(i: { workflow: Workflow; prompts: WorkflowTrustPrompt[]; commands?: WorkflowTrustCommand[] | undefined }): boolean {
+  const texts = new Map(i.prompts.flatMap((p) => (p.status === 'complete' ? [[p.promptFile, p.text] as const] : [])));
+  const want = new Map(workflowSlashCalls(i.workflow, (f) => texts.get(f)).map((c) => [c.token, c.dynamic]));
+  const have = i.commands ?? [];
+  return have.length === want.size && new Set(have.map((c) => c.command)).size === want.size
+    && have.every((c) => want.get(c.command) === (c.status === 'unreadable' && c.problem === 'dynamic_name'));
+}
+
 const promptFilesOf = (w: Workflow): Set<string> => new Set(agentSteps(w).flatMap((s) => s.with.prompt_file ?? []));
 
 /**
  * `workflow.trustInfo`: đúng những gì sẽ được tin cậy, đọc ở một commit bằng git cục bộ (không fetch, không đọc working tree).
  * `workflow` là bản đã parse mà `file.sha256` tính trên đó: các bước, profile, `prompt` viết thẳng trong bước. `prompts` có đúng
- * một mục cho mỗi `prompt_file` khác nhau. `state` `trusted` khi và chỉ khi mọi file đã được tin cậy đúng nội dung.
+ * một mục cho mỗi `prompt_file` khác nhau, `commands` cho mỗi lệnh của repo mà prompt gọi trực tiếp (vắng = không gọi lệnh nào).
+ * `state` `trusted` khi và chỉ khi mọi file đã được tin cậy đúng nội dung.
  */
 export const WorkflowTrustInfoSchema = z
   .strictObject({
@@ -62,6 +117,7 @@ export const WorkflowTrustInfoSchema = z
     file: z.strictObject({ path: WorkflowTrustPathSchema, sha256, ...reviewed }),
     workflow: WorkflowSchema,
     prompts: z.array(WorkflowTrustPromptSchema).max(WORKFLOW_LIMITS.maxSteps),
+    commands: z.array(WorkflowTrustCommandSchema).max(WORKFLOW_LIMITS.maxSteps).optional(),
     /** Như `workflow.preview`; màn tin cậy cần ít nhất `pr_without_approval`. */
     notices: z.array(PreviewNoticeSchema).max(PREVIEW_NOTICE_LIMITS.notices),
   })
@@ -72,27 +128,30 @@ export const WorkflowTrustInfoSchema = z
     },
     { message: 'prompts_must_match_workflow', path: ['prompts'] },
   )
-  .refine((i) => i.prompts.reduce((n, p) => n + (p.status === 'complete' ? p.bytes : 0), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
+  .refine(commandsMatch, { message: 'commands_must_match_workflow', path: ['commands'] })
+  .refine((i) => [...i.prompts, ...(i.commands ?? [])].reduce((n, p) => n + (p.status === 'complete' ? p.bytes : 0), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
     message: 'prompts_too_large',
     path: ['prompts'],
   })
   .refine(
-    (i) => (i.state === 'trusted') === (i.file.trust === 'trusted' && i.prompts.every((p) => p.status === 'complete' && p.trust === 'trusted')),
+    (i) => (i.state === 'trusted') === (i.file.trust === 'trusted' && [...i.prompts, ...(i.commands ?? [])].every((p) => p.status === 'complete' && p.trust === 'trusted')),
     { message: 'state_mismatch', path: ['state'] },
   );
 export type WorkflowTrustInfo = z.infer<typeof WorkflowTrustInfoSchema>;
 
 /**
- * Danh sách `files` mà `workflow.trust` phải gửi, dựng từ `trustInfo` đã hiện; null = có prompt không hiện đủ, không tin cậy
- * được. Hai cách viết `prompt_file` trỏ cùng một file chỉ tính một lần.
+ * Danh sách `files` mà `workflow.trust` phải gửi, dựng từ `trustInfo` đã hiện; null = có prompt hay file lệnh không hiện đủ, không
+ * tin cậy được. Hai cách viết trỏ cùng một file chỉ tính một lần.
  */
-export function workflowTrustFiles(info: Pick<WorkflowTrustInfo, 'file' | 'prompts'>): WorkflowTrustFile[] | null {
-  const prompts = new Map<string, WorkflowTrustFile>();
-  for (const p of info.prompts) {
-    if (p.status !== 'complete') return null;
-    prompts.set(p.path, { kind: 'prompt', path: p.path, sha256: p.sha256 });
+export function workflowTrustFiles(info: Pick<WorkflowTrustInfo, 'file' | 'prompts' | 'commands'>): WorkflowTrustFile[] | null {
+  const files = new Map<string, WorkflowTrustFile>();
+  for (const [kind, list] of [['prompt', info.prompts], ['command', info.commands ?? []]] as const) {
+    for (const f of list) {
+      if (f.status !== 'complete') return null;
+      files.set(f.path, { kind, path: f.path, sha256: f.sha256 });
+    }
   }
-  return [{ kind: 'workflow', path: info.file.path, sha256: info.file.sha256 }, ...prompts.values()];
+  return [{ kind: 'workflow', path: info.file.path, sha256: info.file.sha256 }, ...files.values()];
 }
 
 /** Chuỗi để băm SHA-256 thành `filesHash` của event `trust_granted`: không phụ thuộc thứ tự của `files`. */
@@ -119,6 +178,7 @@ export const WorkflowTrustInputSchema = z
   .strictObject({ ...at, configSha: CommitShaSchema, files: z.array(WorkflowTrustFileSchema).min(1).max(WORKFLOW_TRUST_LIMITS.files) })
   .refine(oneCommit, oneCommitError)
   .refine((i) => i.files.filter((f) => f.kind === 'workflow').length === 1, { message: 'one_workflow_file', path: ['files'] })
+  .refine((i) => (['prompt', 'command'] as const).every((k) => i.files.filter((f) => f.kind === k).length <= WORKFLOW_LIMITS.maxSteps), { message: 'too_many_files', path: ['files'] })
   .refine((i) => new Set(i.files.map((f) => `${f.kind}:${f.path}`)).size === i.files.length, { message: 'duplicate_file', path: ['files'] });
 
 export const workflowTrustCommands = {
