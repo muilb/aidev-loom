@@ -30,8 +30,9 @@ import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
 import { createFakeAudit } from '../screens/audit/fake.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
-import { createFakeProjectConfig } from '../screens/projects/fake-config.ts';
-import { createFakeProjects } from '../screens/projects/fake.ts';
+import { fakeProjectConfig } from '../screens/projects/fake-config.ts';
+import { DEV_PROJECT_ROLES, createFakeRoles } from '../screens/projects/fake-roles.ts';
+import { FAKE_PROJECT_IDS, createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeGuards } from '../screens/settings/fake-guards.ts';
@@ -157,6 +158,7 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
 /** Engine giả cho `vite dev` (không có `window.aidev`). Handler mẫu thêm dần theo màn ở làn 1. */
 export function createDevEngine(): FakeEngine {
   const settings = createFakeSettings();
+  const projects = createFakeProjects();
   const engine = createFakeEngine({
     latencyMs: 50,
     // C1 (F16 R7): như engine-host, đẩy trạng thái Slot / Cần bạn ngay khi subscribe.
@@ -173,8 +175,10 @@ export function createDevEngine(): FakeEngine {
       ...settings.handlers,
       ...createFakeGuards(() => settings.current().security.guards).handlers,
       ...createFakeJev(settings.current, {}, DEV_DECISIONS).handlers,
-      ...createFakeProjects().handlers,
-      ...createFakeProjectConfig().handlers,
+      ...projects.handlers,
+      // web-shop có `.aidev/roles.yaml` với thay đổi chưa commit (F12 R6c, T-12-29).
+      'project.config': ({ projectId }) => fakeProjectConfig(projectId === FAKE_PROJECT_IDS.webShop ? { roles: { items: [...(DEV_PROJECT_ROLES.items ?? [])], errors: [] }, files: [{ path: '.aidev/roles.yaml', uncommitted: true }] } : {}),
+      ...createFakeRoles({ settings: settings.current, projects: projects.list, roles: { [FAKE_PROJECT_IDS.webShop]: DEV_PROJECT_ROLES } }).handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
       ...createFakeCleanup().handlers,
       ...createFakeAgents().handlers,
