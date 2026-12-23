@@ -8,14 +8,14 @@ vi.mock('@aidev/service-memory', async (original) => ({ ...(await original<objec
 
 const { defaultEngineGit, handlerRegistrars } = await import('../src/index.ts');
 
-describe('engine-host nối dây service-memory (T-15-02)', () => {
-  it('handlerRegistrars gọi registerMemoryHandlers đúng một lần với router và onError của engine', () => {
+describe('engine-host nối dây service-memory (T-15-02, T-15-04)', () => {
+  it('handlerRegistrars gọi registerMemoryHandlers đúng một lần với router, onError và DB của engine', () => {
     const onError = vi.fn();
     const env = kernelEnv();
     try {
       for (const reg of handlerRegistrars({ git: null, onError })) reg(env.router);
       expect(registerMemoryHandlers).toHaveBeenCalledTimes(1);
-      expect(registerMemoryHandlers).toHaveBeenCalledWith(env.router, { onError });
+      expect(registerMemoryHandlers).toHaveBeenCalledWith(env.router, { onError, db: env.router.services.db });
     } finally {
       env.close();
     }
@@ -27,7 +27,7 @@ describe('engine-host nối dây service-memory (T-15-02)', () => {
     const env = kernelEnv();
     try {
       for (const reg of handlerRegistrars({ git })) reg(env.router);
-      expect(registerMemoryHandlers).toHaveBeenCalledExactlyOnceWith(env.router, { tree: { treeHash: expect.any(Function), read: expect.any(Function) } });
+      expect(registerMemoryHandlers).toHaveBeenCalledExactlyOnceWith(env.router, { db: env.router.services.db, tree: { treeHash: expect.any(Function), read: expect.any(Function) } });
     } finally {
       env.close();
     }

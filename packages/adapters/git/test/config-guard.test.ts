@@ -204,7 +204,7 @@ describe('chặn agent đổi cấu hình git dùng chung', { timeout: 60_000 },
     await git.run(wt, ['submodule', 'update', '--init', '-q']);
     const snap = await ws.captureConfig({ worktree: wt, gitDir, globalFiles: [] });
     await git.run(path.join(wt, 'vendor', 'lib'), ['config', 'core.pager', marker().command]);
-    write(path.join(gitDir, 'modules', 'giả'), { config: '[filter "y"]\n\tsmudge = sh\n' });
+    write(path.join(gitDir, 'modules', 'giả'), { HEAD: 'ref: refs/heads/main\n', config: '[filter "y"]\n\tsmudge = sh\n' });
     const err = await enforceError({ snapshot: snap, gitDir });
     expect(err.changes.map((c) => c.key).sort()).toEqual(['core.pager', 'filter.y.smudge']);
     expect(err.restored).toBe(true);

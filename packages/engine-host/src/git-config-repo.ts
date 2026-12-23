@@ -109,10 +109,14 @@ export function repoConfigCoordinator(d: RepoConfigDeps): RepoConfigDeps {
           const own = r.snapshot;
           const baseline = s.baseline;
           const basePaths = new Set(baseline.files.map((f) => norm(f.path)));
-          const shared = new Set(own.files.map((f) => norm(f.path)).filter((p) => basePaths.has(p)));
+          // Config submodule nằm dưới `modules/` của gitdir worktree nên luôn là của riêng lượt này, kể cả khi ảnh gốc chính là
+          // ảnh của lượt này: tách nó khỏi `mine` thì config sẵn có dưới `modulesDirs` bị coi là mới và bị gỡ khoá.
+          const inModules = (p: string): boolean => own.modulesDirs.some((m) => p.startsWith(norm(m) + path.sep));
+          const shared = new Set(own.files.map((f) => norm(f.path)).filter((p) => basePaths.has(p) && !inModules(p)));
           // File dùng chung: so với ảnh chụp gốc của repo (không có khoá agent lượt khác đặt trước khi lượt này chụp).
+          // `worktree` là của lượt này: ảnh gốc có thể do lượt của worktree khác chụp, còn `r.gitDir` luôn là của lượt này.
           const common = await d.enforce({
-            ...r, snapshot: { ...baseline, files: baseline.files.filter((f) => shared.has(norm(f.path))), modulesDirs: [] },
+            ...r, snapshot: { ...baseline, worktree: own.worktree, files: baseline.files.filter((f) => shared.has(norm(f.path))), modulesDirs: [] },
           });
           // File riêng của worktree này (gitdir, submodule, include riêng): so với ảnh chụp của chính lượt.
           const mine = await d.enforce({ ...r, snapshot: { ...own, files: own.files.filter((f) => !shared.has(norm(f.path))) } });

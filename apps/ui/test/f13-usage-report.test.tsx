@@ -37,7 +37,8 @@ async function setup(opts: { lng?: 'vi' | 'ja'; data?: FakeUsageData; over?: Fak
   await renderShellApp(opts.lng ?? 'vi', { engine });
   const user = userEvent.setup();
   const calls = () => engine.calls.filter((c) => c.name === 'usage.report').map((c) => c.input as ReportInput);
-  await user.click(await screen.findByRole('button', { name: opts.lng === 'ja' ? '使用量レポート' : 'Báo cáo usage' }));
+  // Lần dựng App đầu tiên của file nạp màn lazy, máy CI Windows có thể mất hơn 1 s mặc định (như `app.test.tsx`).
+  await user.click(await screen.findByRole('button', { name: opts.lng === 'ja' ? '使用量レポート' : 'Báo cáo usage' }, { timeout: 5000 }));
   return {
     engine,
     user,

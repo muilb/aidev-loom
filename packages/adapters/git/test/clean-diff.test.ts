@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { type GitClient, GitCommandError, WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, rangePatch, readDiff, showFile } from '../src/index.ts';
-import { initRepo, makeKit, tmp, write } from './helpers.ts';
+import { copyDir, initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const { git, ws } = makeKit();
 
@@ -47,17 +47,6 @@ async function cleanError(wt: string, gitDir?: string): Promise<WorkspaceError> 
   const err = await cleanTree(git, { worktree: wt, ...(gitDir !== undefined ? { gitDir } : {}), keepDirs: [] }).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(WorkspaceError);
   return err as WorkspaceError;
-}
-
-/** Chép thư mục bằng JS: `fs.cpSync` của Node 22 làm worker sập (0xC0000409) trên Windows với đường dẫn Unicode. */
-function copyDir(from: string, to: string): void {
-  fs.mkdirSync(to, { recursive: true });
-  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
-    const src = path.join(from, e.name);
-    const dst = path.join(to, e.name);
-    if (e.isDirectory()) copyDir(src, dst);
-    else fs.copyFileSync(src, dst);
-  }
 }
 
 /** Git trên Windows đặt `.git` ở chế độ ẩn; ghi đè file ẩn bị EPERM nên xoá rồi tạo lại. */
