@@ -9,6 +9,7 @@ import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
 import { echoScript, type Engine, startEngine } from '../src/index.ts';
+import { fixture, pushCommits } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -78,28 +79,26 @@ function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[
 
 /** `remote: false`: repo không có remote. `on`: cờ `projectInSessions` (mặc định bật; null = để engine tự chọn). */
 export async function boot(files: Files = FIX, o: { remote?: false; on?: boolean | null } = {}) {
-  const root = tempHome('aidev ps ');
-  const repo = path.join(root, 'dự án');
-  fs.mkdirSync(repo);
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.name', 'Dev');
-  git(repo, 'config', 'user.email', 'dev@example.invalid');
-  const first = commit(repo, { 'a.txt': '1', ...files });
-  const bare = path.join(root, 'r.git');
-  if (o.remote !== false) {
-    git(root, 'init', '-q', '--bare', '-b', 'main', bare);
-    git(repo, 'remote', 'add', 'origin', bare);
-    git(repo, 'push', '-q', '-u', 'origin', 'main');
-  }
+  const root = fixture('aidev ps ', [files, o.remote !== false], (at) => {
+    const dir = path.join(at, 'dự án');
+    fs.mkdirSync(dir);
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.name', 'Dev');
+    git(dir, 'config', 'user.email', 'dev@example.invalid');
+    commit(dir, { 'a.txt': '1', ...files });
+    if (o.remote === false) return;
+    const remote = path.join(at, 'r.git');
+    git(at, 'init', '-q', '--bare', '-b', 'main', remote);
+    git(dir, 'remote', 'add', 'origin', remote);
+    git(dir, 'push', '-q', '-u', 'origin', 'main');
+  });
+  const [repo, bare] = [path.join(root, 'dự án'), path.join(root, 'r.git')];
+  const first = git(repo, 'rev-parse', 'HEAD');
   const errors: string[] = [];
   const hook: Ctl = { skew: 0 };
   /** Đồng đội đẩy commit lên branch của remote. */
   const push = (changed: Files, branch = 'main') => {
-    const other = path.join(root, `b${randomBytes(3).toString('hex')}`);
-    git(root, 'clone', '-q', bare, other);
-    if (branch !== 'main') git(other, 'checkout', '-q', '-b', branch);
-    const sha = commit(other, changed);
-    git(other, 'push', '-q', 'origin', branch);
+    const sha = pushCommits(bare, [changed], branch);
     hook.skew += 61_000;
     return sha;
   };
