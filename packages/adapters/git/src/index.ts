@@ -62,6 +62,7 @@ export { RepoObjectError } from './proven-objects.ts';
 export { sweepDiffStores } from './proven-diff.ts';
 export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
+export { type MergeBases, mergeBasesOf } from './merge-base.ts';
 export { uncommittedFiles } from './uncommitted.ts';
 export { commitListing } from './head-diff.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
