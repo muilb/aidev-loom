@@ -4,7 +4,7 @@
 import type { AbortSignalLike } from '@aidev/contracts';
 import { type GitClient, GitCommandError, WorkspaceError, isFullSha } from './git.ts';
 import { readFileAt } from './config-read.ts';
-import { type DiffStore, type TreeChange, DIFF_FILE_BYTES, compareCommits, countLines, provenHistory, sameChanges, stopIfAborted, withDiffStore } from './proven-diff.ts';
+import { type DiffStore, type TreeChange, DIFF_FILE_BYTES, compareCommits, countLines, isAncestor, provenHistory, sameChanges, stopIfAborted, withDiffStore } from './proven-diff.ts';
 import { RepoObjectError } from './proven-objects.ts';
 
 export type DiffStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
@@ -210,4 +210,10 @@ export async function filePatch(
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= maxBytes) return { patch: text, truncated: false, binary: false };
   return { patch: buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD+$/, ''), truncated: true, binary: false };
+}
+
+/** Commit `ancestor` có nằm trong lịch sử của `sha` (kể cả chính nó) không, theo commit cha đã kiểm mã băm. */
+export async function isAncestorOf(git: GitClient, dir: string, ancestor: string, sha: string, o: DiffReadOptions = {}): Promise<boolean> {
+  assertSha(ancestor, sha);
+  return isAncestor(git, dir, ancestor, sha, o.signal);
 }

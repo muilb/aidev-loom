@@ -223,8 +223,8 @@ async function revList(git: GitClient, dir: string, args: readonly string[], sig
   return res.stdout.split('\n').filter((s) => s !== '');
 }
 
-/** Có đường đi theo commit cha từ `from` về `sha` không; git chỉ gợi ý các commit nằm giữa. */
-async function isAncestor(git: GitClient, dir: string, sha: string, from: string, signal?: AbortSignalLike): Promise<boolean> {
+/** Có đường đi theo commit cha từ `from` về `sha` không, trên commit đã kiểm mã băm; git chỉ gợi ý các commit nằm giữa. */
+export async function isAncestor(git: GitClient, dir: string, sha: string, from: string, signal?: AbortSignalLike): Promise<boolean> {
   if (sha === from) return true;
   const between = await revList(git, dir, ['--ancestry-path', `${sha}..${from}`], signal);
   const commits = new Map((await provenCommits(git, dir, between)).map((c) => [c.sha, c.parents]));

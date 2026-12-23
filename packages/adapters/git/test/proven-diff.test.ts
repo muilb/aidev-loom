@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  RepoObjectError, commitListing, commitsBetween, filePatch, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type GitClient,
+  RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type GitClient,
 } from '../src/index.ts';
 import { DIFF_FILE_BYTES, sameChanges } from '../src/proven-diff.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
@@ -127,6 +127,22 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
     expect(await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 100)).toEqual({ patch: '', truncated: false, binary: true });
   });
 
+});
+
+it('F08 R11: isAncestorOf theo commit cha ghi trong nội dung, không theo grafts', { timeout: 60_000 }, async () => {
+  const repo = path.join(tmp('tổ tiên '), 'r');
+  const base = await initRepo(git, repo, { 'a.ts': '1\n' });
+  const last = commit(repo, { 'a.ts': '2\n' });
+  raw(repo, ['checkout', '-q', '--detach', base]);
+  const aside = commit(repo, { 'b.ts': '1\n' });
+  const is = (a: string, b: string) => isAncestorOf(fresh(), repo, a, b);
+  const want = [true, true, true, false, false, false];
+  const all = async () => [await is(base, last), await is(last, last), await is(base, aside), await is(last, aside), await is(last, base), await is(aside, last)];
+  expect(await all()).toEqual(want);
+  fs.mkdirSync(path.join(repo, '.git', 'info'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.git', 'info', 'grafts'), `${aside} ${last}\n`);
+  expect(await is(last, aside)).toBe(false);
+  await expect(is('main', aside)).rejects.toThrow(/sha/);
 });
 
 describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
