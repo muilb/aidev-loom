@@ -1,5 +1,5 @@
 # F05 — Thư viện và editor workflow
-Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §7 thêm dòng Theo phase theo kế hoạch Phase 2 (G3), chờ Owner duyệt trong PR #147; §6, §7 thêm AC-05-16 đến AC-05-19 (session chạy workflow của project, plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §7 thêm dòng Theo phase theo kế hoạch Phase 2 (G3), chờ Owner duyệt trong PR #147; §6, §7 thêm AC-05-16 đến AC-05-19 (session chạy workflow của project, plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; AC-05-20 (file lệnh của repo mà prompt gọi, plan §11.9), Owner chốt nguyên tắc 2026-12-23, chi tiết chờ duyệt trong PR)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
 
 ## 1. Mục tiêu
 Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản, sửa YAML có gợi ý + kiểm tra lỗi tức thì, chạy thử với agent giả.
@@ -74,6 +74,7 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - AC-05-17 (INV-21): Workflow project hoặc một `prompt_file` của nó chưa tin cậy đúng nội dung (project chưa tin cậy, đồng đội vừa đổi, base local, fork) → `trust_required`, không có session, worktree hay lượt agent. Tin cậy xong → tạo được. Session dùng workflow khác không bị chặn.
 - AC-05-18: Bản ở base vừa fetch khác bản đã xem trước → `conflict` / `workflow_changed`, không tạo session; hộp thoại hiện bản mới, giữ nội dung đã nhập.
 - AC-05-19: File project có `id: chat`, `goto` tiến, `when` của `approval` không theo `params`, hoặc `with` sai → bị bỏ qua kèm lý do; chat vẫn là built-in.
+- AC-05-20 (INV-21): Prompt của một bước (viết thẳng hoặc trong `prompt_file`) gọi `/lệnh` của repo mà file lệnh chưa tin cậy đúng nội dung → `trust_required` kèm file lệnh, không tạo gì; màn tin cậy hiện toàn văn bản sẽ chạy. Tên lệnh có template, không có trong repo, hoặc ra nhiều file → không tin cậy được, kèm lý do. Workflow không gọi lệnh → như cũ.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Form editor (không YAML): để sau, khi YAML ổn định — ghi ở `ideas.md`.
