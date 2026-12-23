@@ -46,7 +46,7 @@ describe('service-memory — glob của `paths` (T-15-05, Q1-F15-1)', () => {
   const hit = (glob: string, file: string) => globFiles([file])(glob).length === 1;
 
   it.each([
-    ['src/auth/**', 'src/auth/a/b.ts', true], ['src/auth/**', 'src/auth/a.ts', true], ['src/auth/**', 'src/authz/a.ts', false], ['src/auth/**', 'src/auth', false],
+    ['src/auth/**', 'src/auth/a/b.ts', true], ['src/auth/**', 'src/auth/a.ts', true], ['src/auth/**', 'src/authz/a.ts', false], ['src/auth/**', 'src/auth', false], ['src/a*/**', 'src/auth', false], ['?/**', 'a', false], ['a*/**', 'ab/c', true],
     ['src/*.ts', 'src/a.ts', true], ['src/*.ts', 'src/a/b.ts', false], ['src/*/b.ts', 'src/a/b.ts', true], ['src/?.ts', 'src/a.ts', true], ['src/?.ts', 'src/ab.ts', false], ['src/?.ts', 'src/.ts', false],
     ['**/x.ts', 'x.ts', true], ['**/x.ts', 'a/b/x.ts', true], ['**/x.ts', 'a/yx.ts', false], ['a/**/z/*.ts', 'a/z/1.ts', true], ['a/**/z/*.ts', 'a/z/q/z/1.ts', true], ['a/**/z/*.ts', 'a/b/1.ts', false],
     ['a/x**y', 'a/x1y', true], ['a/x**y', 'a/x/y', false], ['**', 'a/b', true], ['*', 'a/b', false],
