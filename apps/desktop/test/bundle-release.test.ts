@@ -23,6 +23,12 @@ describe('Q6 — hằng số build __AIDEV_E2E__', () => {
     expect(text).not.toContain('__AIDEV_E2E__');
   });
 
+  it('Q6, T-06-41: bundle E2E của engine đọc kịch bản provider giả và `gh` giả từ env (test phát hành ở trên không rỗng nghĩa)', async () => {
+    const text = await bundleText('engine', { e2e: true });
+    for (const marker of ['AIDEV_E2E_FAKE_SCRIPT', 'AIDEV_E2E_GH']) expect(text).toContain(marker);
+    expect(text).not.toContain('__AIDEV_E2E__');
+  });
+
   it('ADR-005: engine.mjs là entry engine-host, better-sqlite3 để external (không bundle phần JS của gói)', async () => {
     const text = await bundleText('engine', { e2e: false });
     expect(text).toMatch(/from ["']better-sqlite3["']/);
