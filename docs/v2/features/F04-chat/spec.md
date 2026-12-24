@@ -39,6 +39,7 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
 - R9. Budget mặc định của chat thấp hơn workflow (cấu hình ở F12; giá trị mặc định ở 02 §14.2 — Phase 1 dùng cố định, chưa có UI sửa); chạm trần → lượt đang chạy dừng, session `failed: budget_exceeded` (resume được, 02 §14.2); khung chat hỏi:
   - "Tăng budget và tiếp tục" → `session.resume({id, budget})` (chỉ tăng, không vượt trần project / app, như F02 R6b), ghi `budget_changed {reason: 'ask'}` (F13 R1); lượt bị dừng không chạy lại, người dùng gửi tin nhắn tiếp.
   - "Kết thúc" → không làm gì thêm; chat giữ `failed: budget_exceeded`, mở lại được bằng cách tăng budget sau.
+- R9b. Chat `failed` vì lý do khác budget mà chạy tiếp được (hết hạn mức, lỗi đăng nhập, app tắt giữa lượt…): khung chat hiện nút "Tiếp tục chat" → `session.resume({id})`, lịch sử giữ nguyên. Lượt đã báo lỗi không chạy lại, chat về chờ tin nhắn ngay; app tắt giữa lượt (`interrupted`) thì tin chưa được trả lời chạy lại, xong mới chờ tin nhắn. Hộp nói rõ trường hợp nào. Đổi provider / model trước hay sau khi bấm đều được (R6). *(Owner chốt 2026-12-24)*
 - R10. **Memory dự án** (phase 3, F15; dời từ phase 2 theo Q1-F15-2, Owner chốt 2026-12-15): chat có project nhận memory mức `lean` (F15 R33: chỉ kho nhóm + cá nhân, chỉ điểm engine) liên quan đến tin nhắn của lượt đó, trong khung dữ liệu; mỗi lượt hiện dòng "Memory: N mục" như F03 R14. Project tắt memory → không có. Chat không có project → không có memory dự án.
 
 ## 5. Giao diện
@@ -74,6 +75,7 @@ Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút D�
 - AC-04-10: Chat chạm trần budget → session `failed: budget_exceeded`, khung chat hỏi "tăng / kết thúc"; ô tăng không cho vượt trần project / app; chọn tăng → `session.resume` với budget mới, gửi tin tiếp được; chọn kết thúc → không gọi lệnh nào, session giữ `failed: budget_exceeded`, lịch sử còn nguyên, sau này tăng budget vẫn mở lại được.
 - AC-04-11: Sửa file `a.ts` trong project mà chưa commit, hỏi chat về `a.ts` → agent đọc được nội dung đã sửa; hỏi file ngoài thư mục project (không có trong `readAllow`) → bị từ chối, hiển thị.
 - AC-04-12: Provider giả trả `session_not_found` khi resume → engine mở phiên SDK mới, prompt có trích đoạn ≤ 20 lượt gần nhất, có event `chat_context_reset`, lượt đó trả lời bình thường; phiên mới cũng trả `session_not_found` → lượt báo lỗi, không mở phiên lần thứ ba.
+- AC-04-13: Lượt chat ra lỗi `quota` → session `failed: agent_quota`, ô gửi khoá, có nút "Tiếp tục chat"; đổi sang provider khác, bấm nút → gửi tin tiếp được trong cùng chat. App tắt giữa lượt → cùng nút đó, hộp báo tin vừa rồi sẽ chạy lại. Chạm trần budget → chỉ hỏi budget (AC-04-10), không có nút này.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Thời hạn giữ chat: giữ vô thời hạn; người dùng tự lưu trữ (R8).
