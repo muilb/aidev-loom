@@ -1,6 +1,6 @@
 // T-05-02 trên engine thật + git thật (F05 R1, R3; 02 §3.9, §3.9b): workflow của project đọc ở commit cấu hình
-// (`origin/main` lần fetch gần nhất), không đọc working tree; file hỏng bị bỏ qua; `session.create` vẫn chạy đúng bản mà
-// hộp thoại Session mới thấy (built-in), không chạy workflow của project.
+// (`origin/main` lần fetch gần nhất), không đọc working tree; file hỏng bị bỏ qua; hộp thoại Session mới, xem
+// trước và `session.create` cùng một bản (T-05-13: bản của project, sau khi tin cậy).
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -194,19 +194,14 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     expect(await preview({ base: { kind: 'local', branch: 'main' } })).toEqual([['moi'], local]);
   });
 
-  it('F05 R1, F02 R3: session.create chưa chạy workflow của project — hộp thoại, xem trước và session cùng bản built-in; id chỉ có ở project → not_found, không tạo session', async () => {
+  it('F05 R1, F02 R3 (T-05-13): engine mặc định — hộp thoại và xem trước thấy bản project; chưa tin cậy → trust_required, không tạo gì, không rơi về built-in cùng id', async () => {
     const e = await boot({ [`${DIR}demo.yaml`]: yaml('demo', 'Bản nhóm', { step: 'nhom' }), [`${DIR}fix.yaml`]: yaml('fix', 'Sửa') });
-    await e.ok('command', 'settings.update', { agents: { roles: { reviewer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } });
-    expect(await e.rows({})).toEqual([DEMO]);
+    expect((await e.rows({})).map((r) => [r[0], r[1]])).toEqual([['project', 'demo'], ['project', 'fix']]);
     const { steps } = await e.ok<{ steps: { id: string }[] }>('query', 'workflow.preview', { id: 'demo', projectId: e.projectId });
-    expect(steps.map((s) => s.id)).toEqual(['s']);
-    await e.ok('command', 'session.create', { workflowId: 'demo', projectId: e.projectId, request: 'x' });
-    const { db } = e.engine.services;
-    const snap = db.prepare('SELECT workflow_json AS w FROM workflow_snapshots').all<{ w: string }>();
-    expect(snap).toHaveLength(1);
-    expect(snap[0]?.w).toContain('"title":"Gốc"');
-    expect(snap[0]?.w).not.toContain('Bản nhóm');
-    expect(await e.send('command', 'session.create', { workflowId: 'fix', projectId: e.projectId, request: 'x' })).toMatchObject({ ok: false, error: { code: 'not_found' } });
-    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 1 });
+    expect(steps.map((s) => s.id)).toEqual(['nhom']);
+    for (const workflowId of ['demo', 'fix']) {
+      expect(await e.send('command', 'session.create', { workflowId, projectId: e.projectId, request: 'x' })).toMatchObject({ ok: false, error: { code: 'trust_required', trust: { workflow: { id: workflowId } } } });
+    }
+    expect(e.engine.services.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
   });
 });

@@ -72,7 +72,6 @@ export function WorkflowRows({ items, all, project, selectedKey, onSelect }: Wor
 }
 
 function Group({ group, props, sourceName }: { group: WorkflowGroup; props: WorkflowListProps; sourceName(s: WorkflowSource): string }) {
-  const { t } = useTranslation('f05');
   const id = useId();
   return (
     <section className="wf-group" aria-labelledby={id}>
