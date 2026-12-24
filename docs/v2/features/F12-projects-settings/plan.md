@@ -231,8 +231,8 @@ Phase 2 §10; file chung (`index.ts`, `register*.ts`) chỉ thêm dòng export /
   tin cậy lại sang `service-config`.
 - **Q6 (thứ tự UI):** Task U2 ghi phụ thuộc vào task engine (như Phase 1). Có cho U2 bắt đầu trên engine giả ngay khi
   M0 xong (như U1) để chạy song song không? Đề xuất: có, giữ phụ thuộc engine cho bước chuyển draft sang Ready for review.
-- **Q7 (nhãn vai trò):** F12 R6c ghi nhãn VI/JA, 01 §3.3 ghi `label: string`. Đề xuất: `label: {vi, ja}` trong
-  `RoleDefinitionSchema` cho vai trò cấp app; `.aidev/roles.yaml` nhận chuỗi hoặc `{vi, ja}`.
+- **Q7 (nhãn vai trò, đã đóng 24/12):** F12 R6c ghi nhãn VI/JA, 01 §3.3 ghi `label: string`. Chốt: `label: string | {vi, ja?}`
+  (`RoleLabelSchema`) cho cả cấp app và `.aidev/roles.yaml`; chuỗi cũ vẫn hợp lệ; hiện qua `roleLabelText` (thiếu `ja` → `vi`).
 - **Q8 (tab Memory, R3b):** Nguồn `wiki` và consolidator thuộc Phase 3 của F15 (R6, ghi vào). Đề xuất: Phase 2 tab Memory
   hiện bật / tắt, mức, chiến lược, holdout, chi phí 30 ngày, cảnh báo `CLAUDE.md` / `AGENTS.md` > 8 KB; hai mục kia ghi
   "có ở Phase 3".

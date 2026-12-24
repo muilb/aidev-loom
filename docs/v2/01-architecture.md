@@ -222,7 +222,7 @@ Ví dụ: máy chỉ có Claude, implementer resolve ra `claude/opus`. Reviewer 
 interface RoleDefinition {
   id: string;                          // [a-z][a-z0-9-]{1,30}; không trùng 4 vai trò gốc
   base: 'implementer' | 'reviewer' | 'planner' | 'assistant';
-  label: string;                       // hiển thị
+  label: string | { vi: string; ja?: string };  // hiển thị; chuỗi = một nhãn cho mọi ngôn ngữ; thiếu ja → vi
   description?: string;
   chain?: AgentRef[];                  // bỏ trống = dùng chuỗi của vai trò gốc
   diversity?: 'model' | 'provider' | 'none';   // chỉ khi base = reviewer; bỏ trống = của vai trò gốc
@@ -236,6 +236,7 @@ schema: aidev/roles@1
 roles:
   tester:            { base: implementer, label: Viết test,     chain: [claude/sonnet, claude/opus] }
   security-reviewer: { base: reviewer,    label: Review bảo mật, chain: [claude/opus, codex] }
+  db-reviewer:       { base: reviewer,    label: { vi: Review CSDL, ja: DBレビュー } }
 ```
 
 Quy tắc vai trò tuỳ chỉnh:
