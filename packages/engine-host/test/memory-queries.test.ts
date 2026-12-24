@@ -183,16 +183,6 @@ describe('engine-host: memory.list (T-15-16)', () => {
     const rest = await e.ask('memory.usage', { limit: 3, cursor: first.nextCursor });
     expect([...first.items, ...rest.items, rest.nextCursor]).toEqual([...usage.items, null]);
   }, 90_000);
-
-  it('F15 R47: `decisions` điểm memory.* của project vào decisionCalls / decisionTokens, điểm khác thì không', async () => {
-    const e = await boot({});
-    const s = e.session();
-    for (const [i, point, ago] of [[1, 'memory.relevant', 0], [2, 'scope.drift', 0], [3, 'memory.same', 40]] as const) {
-      e.db.prepare("INSERT INTO decisions (id, session_id, point, question_hash, question_json, source, input_tokens, output_tokens, created_at) VALUES (?, ?, ?, 'q', '{}', 'jev', 100, 5, ?)").run(ulid(9000 + i), s.id, point, Date.now() - ago * DAY);
-    }
-    expect((await e.ask('memory.usage')).totals).toMatchObject({ decisionCalls: 1, decisionTokens: 105 });
-    expect((await e.ask('memory.usage', { range: '90d' })).totals).toMatchObject({ decisionCalls: 2, decisionTokens: 210 });
-  }, 90_000);
 });
 
 describe('engine-host: memory.get, che secret, lỗi (T-15-16)', () => {

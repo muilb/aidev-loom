@@ -23,8 +23,6 @@ const REPORT_SQL = `SELECT mu.scope, mu.unit_id AS id, ${n(INJECTED)} AS selecte
     ${n("mu.kind = 'injected' AND mu.mode = 'active' AND mu.reason = 'budget'")} AS cutByBudget, ${n(READ)} AS read, max(CASE WHEN ${INJECTED} OR ${READ} THEN mu.created_at END) AS lastAt
   ${OF_PROJECT} AND (? IS NULL OR mu.unit_id = ?) GROUP BY mu.scope, mu.unit_id`;
 const TOKENS_SQL = `SELECT total(mu.tokens_est) FILTER (WHERE ${INJECTED}) AS inject, total(mu.tokens_est) FILTER (WHERE ${READ}) AS read ${OF_PROJECT}`;
-const DECISIONS_SQL = `SELECT count(*) AS calls, total(coalesce(d.input_tokens, 0) + coalesce(d.output_tokens, 0)) AS tokens
-  FROM sessions s JOIN decisions d ON d.session_id = s.id WHERE s.project_id = ? AND d.created_at >= ? AND substr(d.point, 1, 7) = 'memory.'`;
 
 export interface UnitCounts { injected: number; read: number }
 interface UnitRef { scope: MemoryScope; id: string }
@@ -40,15 +38,14 @@ export interface UsageReader {
 }
 
 export function createUsageReader(db: MemoryDb, now: () => number): UsageReader {
-  const [counts, last, report, tokens, decisions] = [COUNTS_SQL, LAST_SQL, REPORT_SQL, TOKENS_SQL, DECISIONS_SQL].map((sql) => db.prepare(sql)) as [Stmt, Stmt, Stmt, Stmt, Stmt];
+  const [counts, last, report, tokens] = [COUNTS_SQL, LAST_SQL, REPORT_SQL, TOKENS_SQL].map((sql) => db.prepare(sql)) as [Stmt, Stmt, Stmt, Stmt];
   const project = db.prepare('SELECT 1 FROM projects WHERE id = ?');
   const since = (days: number): number => now() - days * DAY;
 
   const totals = (projectId: string, from: number): MemoryUsageTotals => {
     const t = tokens.get<{ inject: number; read: number }>(projectId, from);
-    const d = decisions.get<{ calls: number; tokens: number }>(projectId, from);
-    // Consolidator (R34) có ở Phase 3.
-    return { injectTokensEst: Math.round(t?.inject ?? 0), readTokensEst: Math.round(t?.read ?? 0), consolidateTokens: 0, decisionCalls: d?.calls ?? 0, decisionTokens: Math.round(d?.tokens ?? 0) };
+    // Phase 2: memory không hỏi Jev (R28) và chưa có consolidator (R34). Bảng quyết định của Jev chỉ vài file được đọc (INV-15).
+    return { injectTokensEst: Math.round(t?.inject ?? 0), readTokensEst: Math.round(t?.read ?? 0), consolidateTokens: 0, decisionCalls: 0, decisionTokens: 0 };
   };
 
   return {
