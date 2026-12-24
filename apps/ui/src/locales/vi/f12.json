@@ -1170,6 +1170,7 @@
     },
     "notTrustable": "Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.",
     "trusted": "Workflow này đã được tin cậy đúng nội dung đang hiện.",
+    "replaces": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới của project này sẽ chạy bản của project thay cho bản {{source}}.",
     "read": "Tôi đã đọc hết cấu hình, các bước, prompt và file lệnh trên",
     "trust": "Tin cậy workflow này",
     "back": "Quay lại",

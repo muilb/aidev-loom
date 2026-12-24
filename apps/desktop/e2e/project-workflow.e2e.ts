@@ -99,6 +99,8 @@ test('AC-05-17, AC-05-16: workflow của project chưa tin cậy → xem và tin
     await expect(trust.getByRole('region', { name: 'Tham số' })).toContainText('tổng quan');
     await expect(trust.getByRole('region', { name: 'Các bước' })).toContainText('Thời gian chờ tối đa: 6 phút');
     await expect(trust.getByRole('region', { name: 'File prompt' })).toContainText(PROMPT.trim());
+    // Id này không trùng bản built-in nào của app.
+    await expect(trust.getByText(/trùng id/)).toHaveCount(0);
     const button = trust.getByRole('button', { name: 'Tin cậy workflow này' });
     await expect(button).toBeDisabled();
     await trust.getByRole('checkbox', { name: /Tôi đã đọc hết/ }).check();

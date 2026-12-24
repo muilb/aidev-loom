@@ -351,6 +351,7 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | zero-width character / control character / lone CR | ký tự không độ rộng / ký tự điều khiển / ký tự CR đứng riêng | ゼロ幅文字 / 制御文字 / 単独の CR | tên nhóm khi rê chuột lên ⟨U+XXXX⟩ |
 | profile (of an agent step) | profile | プロファイル | `with.profile` của bước `agent` |
 | general settings (of a workflow) | Cấu hình chung | 全般設定 | màn tin cậy workflow: phần khai ngoài `steps` (T-05-13) |
+| same id as a built-in workflow | trùng id với bản built-in | 組み込み版と ID が同じ | cảnh báo ở màn tin cậy workflow (T-05-13) |
 | not declared | Không khai | 指定なし | trường vắng trong workflow, app dùng mặc định |
 | extra policy | Policy bổ sung | 追加ポリシー | `policy` cấp workflow (02 §3.2) |
 | timeout (of a step) | Thời gian chờ tối đa | タイムアウト | `timeout` của bước, tính bằng phút |
