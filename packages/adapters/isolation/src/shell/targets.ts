@@ -5,12 +5,13 @@
  */
 import { OPAQUE_CMDS, SEARCH_DEFAULT_CWD, findExecs, planArgs, progName, stripControl, unwrap } from './commands.ts';
 import { interpUse } from './interp.ts';
-import { perlRubyCodeRisky } from './scripts.ts';
+import { inlineWritesFiles, perlRubyCodeRisky } from './scripts.ts';
 import { REGISTRY_PATH } from './writes.ts';
-import { LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
-import { GIT_CONFIG_ENV, PS_GIT_CONFIG_ENV, gitRisk } from './git.ts';
+import { type Dialect, LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
+import { GIT_CONFIG_ENV, PS_GIT_CONFIG_ENV, gitRisk, gitSkip } from './git.ts';
+import { calleeRisk, dotCallRisk, psAssign, splitsBeforeName } from './callee.ts';
+import { commandRisk, inlineOutbound, wrappedRisk } from './outbound.ts';
 import { assignment, expandAll, expandArg, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
-import type { Dialect } from './lex.ts';
 
 export interface ShellTarget {
   raw: string;
@@ -29,10 +30,10 @@ export interface ShellTargets {
   opaque: string[];
 }
 
-/** PowerShell chạy chuỗi / scriptblock như lệnh ngoài `iex` (review #211 lần 3): không phân tích được đối số. */
 /** `[Environment]::SetEnvironmentVariable(n, v, 'User'|'Machine')` (giống `setx`); 2 đối số = chỉ tiến trình. */
 const PS_ENV_PERSIST = /\[(system\.)?environment\]::setenvironmentvariable\s*\([^)]*,[^)]*,/i;
-const PS_EVAL = /\$executioncontext\b|\.invokescript\s*\(|\.expandstring\s*\(|\.newscriptblock\s*\(|\.addscript\s*\(|\.addcommand\s*\(|\[scriptblock\]|\[(system\.)?management\.automation\.|process\]::start|\[activator\]|\.invoke(returnasis)?\s*\(|&\s*\(\s*\[/i;
+/** PowerShell chạy chuỗi / scriptblock như lệnh ngoài `iex` (review #211 lần 3). */
+const PS_EVAL = /\$executioncontext\b|\.invokescript\s*\(|\.expandstring\s*\(|\.newscriptblock\s*\(|\.addscript\s*\(|\.addcommand\s*\(|\[scriptblock\]|\[(system\.)?management\.automation\.|process\]::start|\[activator\]|\.invoke(returnasis)?\s*\(|&\s*\(\s*\[|startinfo\b|diagnostics\.process\b|new-object\b[^;|\n]*\s-c|win32_process/i;
 const CD = new Set(['cd', 'set-location', 'sl', 'chdir', 'pushd', 'push-location']);
 const SENSITIVE_WORD = /(^|[\\/])(\.env[^\\/]*|id_[a-z0-9]+|[^\\/]+\.(pem|key|pfx|p12)|\.git-credentials|\.npmrc|credentials(\.json)?|auth\.json)$/i;
 const DEV_NULL = /^(\/dev\/(null|stdout|stderr)|nul|\$null)$/i;
@@ -40,8 +41,8 @@ const DEV_NULL = /^(\/dev\/(null|stdout|stderr)|nul|\$null)$/i;
 const LIST_ONLY = new Set(['ls', 'dir', 'gci', 'get-childitem', 'rm', 'rmdir', 'rd', 'del', 'erase', 'remove-item', 'ri', 'mkdir', 'md', 'new-item', 'ni', 'touch', 'du', 'stat', 'test-path']);
 /** Lệnh khai biến của bash: đối số `NAME=value` là phép gán. */
 const DECLARE = new Set(['export', 'declare', 'local', 'readonly', 'typeset']);
-/** Lệnh con git có `-m <message>` (message không phải đường dẫn). */
-const GIT_MESSAGE = new Set(['commit', 'tag', 'merge', 'stash', 'notes']);
+/** Lệnh bash gán biến có tên ở đối số. */
+const SETS_VARS = new Set(['read', 'mapfile', 'readarray', 'getopts', 'unset']);
 /** Lệnh luôn đọc đệ quy thư mục đối số. */
 const ALWAYS_RECURSIVE = new Set(['rg', 'ag', 'ack', 'fd', 'find', 'tar', 'zip', '7z', 'robocopy', 'xcopy', 'rsync', 'compress-archive']);
 /**
@@ -174,23 +175,12 @@ function assign(a: { name: string; value: string }, w: Walk): void {
   w.local.set(a.name, r.values.length === 1 ? (r.values[0] ?? null) : r.values);
 }
 
-/** Chỉ số đối số của git không phải đường dẫn: message sau `-m` / `--message` (commit, tag, merge…). */
-function gitSkip(args: readonly string[]): Set<number> {
-  const skip = new Set<number>();
-  if (!args.some((a) => GIT_MESSAGE.has(a))) return skip;
-  for (const [i, a] of args.entries()) {
-    if (/^-[a-zA-Z]*m$/.test(a) || a === '--message') skip.add(i + 1);
-    else if (/^-m./.test(a) || a.startsWith('--message=')) skip.add(i);
-  }
-  return skip;
-}
-
 /** Lệnh lồng / code inline của trình thông dịch; trả `true` nếu đã xử lý (không xét đối số như đường dẫn nữa). */
 function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): boolean {
   const u = interpUse(name, words, stdin);
   if (u.kind === 'none') return false;
   if (u.kind === 'opaque') opaque(w, u.reason);
-  else if (u.kind === 'code' && (inlineWritesFiles(u.code) || perlRubyCodeRisky(name, u.code))) opaque(w, `code inline của ${name} ghi file / chạy lệnh`);
+  else if (u.kind === 'code' && (inlineWritesFiles(u.code) || inlineOutbound(u.code) || perlRubyCodeRisky(name, u.code))) opaque(w, `code inline của ${name} ghi file / chạy lệnh`);
   else if (u.kind === 'shell') walk(u.code, { ...w, dialect: u.dialect, depth: w.depth + 1 });
   else {
     w.out.inline.push({ interp: name, code: u.code });
@@ -227,7 +217,20 @@ function stripAssignments(words: readonly string[], w: Walk): string[] | null {
       return null;
     }
     w.local.set(name, null);
-    return rest.slice(2);
+    return stripAssignments(rest.slice(2), w);
+  }
+  const ps = w.dialect === 'powershell' && (rest.length > 1 || !assignment(rest[0] ?? '', 'powershell')) ? psAssign(rest) : null;
+  if (ps) {
+    for (const n of ps.names) w.local.set(n, null);
+    if (ps.rest.length > 1) return stripAssignments(ps.rest, w);
+    for (const a of ps.rest) if (!a.includes('\u0000')) considerWord(a, w, { print: true });
+    return null;
+  }
+  // `x+=…`: nối vào giá trị cũ.
+  const plus = w.dialect === 'bash' ? /^([A-Za-z_]\w*)\+=/.exec(rest[0] ?? '') : null;
+  if (plus) {
+    w.local.set((plus[1] ?? '').toUpperCase(), null);
+    return stripAssignments(rest.slice(1), w);
   }
   for (let a = assignment(rest[0] ?? '', w.dialect); a; a = assignment(rest[0] ?? '', w.dialect)) {
     assign(a, w);
@@ -267,16 +270,19 @@ function loopValues(items: readonly string[], w: Walk): string[] | null {
   return out.length > 0 ? out : null;
 }
 
-/** Tên lệnh là biến / substitution: chỉ nhận một giá trị tĩnh. PowerShell `$x…` đầu câu là biểu thức (in ra). */
-function progWord(prog: string, args: readonly string[], w: Walk): string | null {
-  if (prog.includes('\u0000')) return (opaque(w, 'tên lệnh là kết quả substitution'), null);
-  if (w.dialect === 'powershell' && prog.startsWith('$')) {
+/** Tên lệnh, `null` nếu cả đoạn là biểu thức PowerShell (`$x…` đầu câu: in ra) hay không biết lệnh nào chạy. */
+function progWord(prog: string, args: readonly string[], w: Walk, called: boolean): string | null {
+  const why = calleeRisk(prog, args, w.dialect, called);
+  if (why) return (opaque(w, why), null);
+  if (w.dialect === 'powershell' && prog.startsWith('$') && !called) {
     for (const a of [prog, ...args]) if (!a.includes('\u0000')) considerWord(a, w, { print: true });
     return null;
   }
   if (!hasVarRef(prog, w.dialect)) return prog;
+  // Thư mục nằm trong biến: một giá trị, không bị bash tách từ (biến môi trường của máy thì tin).
   const r = expandAll(prog, w.dialect, w.vars, w.local);
-  if ('values' in r && r.values.length === 1) return r.values[0] ?? null;
+  const env = expandAll(prog, w.dialect, w.vars, new Map());
+  if ('values' in r && r.values.length === 1 && ('values' in env || !/\s/.test(r.values[0] ?? ''))) return r.values[0] ?? null;
   return (opaque(w, `tên lệnh là biến không tĩnh: ${shown(prog)}`), null);
 }
 
@@ -288,7 +294,8 @@ function walkArgs(name: string, args: readonly string[], w: Walk): void {
     }
     return;
   }
-  if (name === 'read') {
+  // `printf -v x …`, `read x`…: gán biến theo cách không theo được.
+  if (SETS_VARS.has(name) || (name === 'printf' && args[0]?.startsWith('-v'))) {
     for (const a of args) if (/^[A-Za-z_]\w*$/.test(a)) w.local.set(a.toUpperCase(), null);
     return;
   }
@@ -331,20 +338,25 @@ function findExec(cmd: string[], root: string | null, w: Walk): void {
 function walkSegment(seg: Segment, words: string[], w: Walk): void {
   for (const r of seg.redirects) addPath(r.target, w, r.write ? 'write' : 'read');
   if (forLoop(words, w)) return;
-  const un = unwrap(stripAssignments(words, w) ?? []);
+  const own = stripAssignments(words, w) ?? [];
+  const un = unwrap(own);
   if ('opaque' in un) return opaque(w, un.opaque);
   for (const a of un.assigns) {
     const asg = assignment(a, 'bash');
     if (asg) assign(asg, w);
   }
   const [first, ...rest] = un.words;
-  const prog = first === undefined ? null : progWord(first, rest, w);
+  const expand = (a: string) => expandArg(a, w.dialect, w.vars, w.local);
+  if (w.dialect === 'bash' && splitsBeforeName(own.slice(0, own.length - un.words.length), expand)) return opaque(w, 'biến không tĩnh trước tên lệnh');
+  const dotRisk = w.dialect === 'powershell' ? dotCallRisk(words) : null;
+  if (dotRisk) return opaque(w, dotRisk);
+  const prog = first === undefined ? null : progWord(first, rest, w, (!!seg.called && first === seg.words[0]) || un.words.length < own.length);
   if (prog === null) return;
   // `git-update-ref …` (trong `git --exec-path`, có bản cài đặt lên PATH) chạy như `git update-ref …` (review #264).
   const dashed = /^git-([a-z0-9][a-z0-9-]*)$/.exec(progName(prog));
   const name = dashed ? 'git' : progName(prog);
   const args = dashed ? [dashed[1] ?? '', ...rest] : rest;
-  const why = OPAQUE_CMDS[name];
+  const why = OPAQUE_CMDS[name] ?? commandRisk(name, args) ?? wrappedRisk([prog, ...args], w.dialect, expand, (a) => gitRisk(a, expand));
   if (why) return opaque(w, why);
   if (CD.has(name)) return changeDir(args, w);
   // `eval`: nối đối số thành lệnh rồi xét như lệnh lồng.
@@ -378,22 +390,4 @@ export function extractShellTargets(command: string, dialect: Dialect, vars: Rea
   const out: ShellTargets = { paths: [], inline: [], opaque: [] };
   walk(command, { cwd: '', vars, local: new Map(), dialect, out, depth: 0 });
   return out;
-}
-
-/** Code inline có dấu hiệu đọc file / gọi process (JS, Python, PowerShell…). */
-export function inlineReadsFiles(code: string): boolean {
-  return /readFile|createReadStream|openSync|\bopen\s*\(|fs\.|require\(['"](node:)?fs|child_process|execSync|spawn|subprocess|os\.system|Path\(|pathlib|Get-Content|\[IO\.File\]/i.test(code);
-}
-
-/**
- * Code inline ghi file / đổi quyền: lõi chỉ chặn code inline đọc file ở `readScope: worktree`, còn đích ghi luôn phải
- * trong worktree nên code ghi file không phân tích được ở mọi chế độ.
- */
-export function inlineWritesFiles(code: string): boolean {
-  return /write(File|FileSync|_text|_bytes|lines|AllText|AllBytes|AllLines)?\s*\(|appendFile|createWriteStream|copyFile|rename(Sync)?\s*\(|unlink|rmSync|rmdir|mkdir|chmod|symlink|shutil\.|os\.(remove|replace|makedirs)|\bopen\s*\([^)]*,\s*['"]?[wax+]|Out-File|Set-Content|Add-Content|\[IO\.(File|Directory)\]::(Write|Append|Create|Copy|Move|Delete)|File\.(Write|Append|Create|Copy|Move|Delete)|fopen|file_put_contents|IO\.write|File\.open/i.test(code);
-}
-
-/** Code inline nhắc tới mục nhạy cảm built-in (dùng khi `readScope: unrestricted`). */
-export function inlineMentionsSensitive(code: string): boolean {
-  return /\.ssh|\.aws|\.azure|id_rsa|id_ed25519|\.env\b|credentials|\.npmrc|auth\.json|\.git-credentials/i.test(code);
 }

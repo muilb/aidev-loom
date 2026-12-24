@@ -35,5 +35,6 @@ code (0 lần chạy lại) → commit → test → approve → policy (tự ch�
    `unsupported`); cần xem thêm vì sao phần diff cũng báo `unsupported` dù `session.diff` có trong `service-views`.
 2. **Agent không chạy được lệnh shell**: ở bước code, `PowerShell node test.js` và `Bash node test.js` đều bị chặn với lý do "chưa có
    bộ kiểm lệnh shell (fail-closed)". An toàn, nhưng agent không tự chạy test được; bước check của workflow vẫn chạy và đạt.
+   Đã nối ở T-06-52 (#552); chưa chạy lại với Claude thật.
 3. Khi `pr_created` là `local`, màn session không nói rõ nhánh đã được đẩy lên remote và không có PR: người dùng chờ link PR mà
    không thấy.

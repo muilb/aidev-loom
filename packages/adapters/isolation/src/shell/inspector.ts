@@ -17,7 +17,6 @@
  *  - `patch -B <ngoài>/` (tiền tố bản sao lưu).
  *  - Đối số ra ở vị trí: `uniq a <ngoài>`, `csplit -f <ngoài>/p a 1`, `sqlite3 <ngoài>/db …` (tạo file).
  *  - Windows: `certutil -urlcache -split -f URL <ngoài>`, `certutil -decode a <ngoài>`, `bitsadmin /transfer j URL <ngoài>`.
- *  - Từ Git Bash: `cmd //c mklink /J h C:\Users\dev` (dạng `cmd /c` đã chặn, dạng `//c` thì chưa).
  *  - Script sed lấy từ biến môi trường có sẵn: `sed "$SCRIPT" a` (gán trong cùng dòng thì đã chặn).
  * Chặn nhầm đã biết: đích tương đối của `ln -s ../x src/x` tính từ cwd thay vì thư mục chứa link; `xargs … < list`;
  * `npm run build -- --base=/app/` ở `readScope: worktree`.
@@ -26,7 +25,8 @@
  * tĩnh của `git apply`, alias / include đặt qua `-c`, `--config-env`, `GIT_CONFIG_*` hay `git config` cũng không phân tích
  * được (`git.ts`). Alias có sẵn trong config trước session, hoặc ghi vào `.git/config` bằng cách khác, không thuộc lớp này.
  */
-import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
+import { inlineMentionsSensitive, inlineReadsFiles } from './scripts.ts';
+import { extractShellTargets, isAbsolute, type ShellTarget } from './targets.ts';
 
 export type ShellDialect = 'bash' | 'powershell';
 

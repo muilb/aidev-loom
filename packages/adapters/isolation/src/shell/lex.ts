@@ -21,6 +21,8 @@ export interface Segment {
   redirects: Redirect[];
   /** Đoạn đứng sau `|` (không phải `||`): stdin là output của lệnh trước. */
   pipedIn?: true;
+  /** PowerShell: đoạn đứng sau toán tử gọi `&` (từ đầu là tên lệnh, kể cả khi là biến). */
+  called?: true;
 }
 
 export interface Lexed {
@@ -126,6 +128,10 @@ class Lexer {
     this.seg.pipedIn = true;
   }
 
+  callNext(): void {
+    this.seg.called = true;
+  }
+
   endSeg(): void {
     this.endWord();
     if (this.seg.words.length || this.seg.redirects.length) this.segments.push(this.seg);
@@ -155,12 +161,23 @@ function redirect(lx: Lexer, src: string, i: number): number {
   return i;
 }
 
+/** Từ khoá PowerShell viết dính ngoặc (`if(…)`): ngoặc là từ riêng. */
+const PS_KEYWORD = /^(if|elseif|while|foreach|switch|until|for|in)$/i;
+/** Gọi phương thức (`$x.Foo(`, `[Math]::Max(`): trong ngoặc là đối số, lệnh chỉ nằm ở ngoặc bên trong. */
+const isMemberCall = (word: string): boolean => /(\.|::)\w+$/.test(word) && (/[$[\])]/.test(word) || word.includes('\u0000'));
+
+/** PowerShell: ngoặc dính sau từ khác (`[void](…)`, `$x=(…)`, `-not(…)`, `a,(…)`) vẫn chạy lệnh bên trong. */
+function innerParen(lx: Lexer, src: string, i: number): void {
+  if (!isMemberCall(lx.word)) lx.substitutions.push(src.slice(i + 1, matchParen(src, i)));
+}
+
 /** Lex một dòng lệnh. `dialect: powershell` → không có backslash escape (backtick là escape của PS). */
 export function lexShell(src: string, dialect: Dialect): Lexed {
   const esc = dialect === 'bash';
   const lx = new Lexer();
   for (let i = 0; i < src.length; i++) {
     const c = src[i] ?? '';
+    if (c === '(' && dialect === 'powershell' && PS_KEYWORD.test(lx.word)) lx.endWord();
     if (c === '$' && src[i + 1] === "'" && esc) {
       // `$'…'` của bash: giải escape (`\x7e` = `~`) để được giá trị tĩnh.
       const e = ansiEnd(src, i + 2);
@@ -176,8 +193,8 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
       if (nl > 0) i += nl;
       else if (i + 1 < src.length) lx.add(src[++i] ?? '');
       else lx.add(c === '\\' ? c : '');
-    } else if ((c === '$' && src[i + 1] === '(') || (c === '(' && dialect === 'powershell' && (!lx.inWord || lx.word === '@'))) {
-      // `$(…)`; PowerShell còn có `(…)` / `@(…)` đầu từ (biểu thức con, `(Join-Path $HOME x)`).
+    } else if ((c === '$' && src[i + 1] === '(') || (esc && (c === '<' || c === '>') && src[i + 1] === '(') || (c === '(' && dialect === 'powershell' && (!lx.inWord || lx.word === '@'))) {
+      // `$(…)`, `<(…)` / `>(…)` của bash; PowerShell còn có `(…)` / `@(…)` đầu từ (biểu thức con, `(Join-Path $HOME x)`).
       if (c === '(') i--;
       const e = matchParen(src, i + 1);
       lx.substitutions.push(src.slice(i + 2, e));
@@ -190,7 +207,7 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
       i = e < 0 ? src.length : e;
     } else if (c === '>' || c === '<') {
       i = redirect(lx, src, i);
-    } else if (c === '|' && src[i + 1] === '|') {
+    } else if ((c === '|' || c === '&') && src[i + 1] === c) {
       lx.endSeg();
       i++;
     } else if (SEP.has(c)) {
@@ -198,12 +215,14 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
       const piped = c === '|' || (c === '&' && src[i - 1] === '|');
       lx.endSeg();
       if (piped) lx.pipeNext();
+      if (c === '&' && dialect === 'powershell') lx.callNext();
     } else if (c === ' ' || c === '\t' || c === '\r') {
       lx.endWord();
     } else if (c === '#' && !lx.inWord && dialect !== 'cmd') {
       const e = src.indexOf('\n', i);
       i = e < 0 ? src.length : e - 1;
     } else {
+      if (c === '(' && dialect === 'powershell') innerParen(lx, src, i);
       lx.add(c);
     }
   }

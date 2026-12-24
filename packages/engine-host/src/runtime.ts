@@ -22,6 +22,7 @@ import { type LayeredCatalog, stepChain, type WorkflowSourcePort } from '@aidev/
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
 import { promptSource } from './prompt-files.ts';
+import { engineShellInspector } from './shell-inspector.ts';
 
 /** git dùng chung trong engine: một `GitClient` + một `RepoMutex` cho mọi repo (INV-19). */
 export interface EngineGit {
@@ -199,6 +200,8 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     },
     onClose: (fn) => void closers.push(fn),
     guardScripts,
+    // Bước shell của chuỗi guard (T-06-52): Bash / PowerShell qua được khi mọi đường dẫn của lệnh nằm trong phạm vi.
+    shellInspector: engineShellInspector(),
     ...(o.sessionConfig?.guardTrust ? { guardTrust: o.sessionConfig.guardTrust } : {}),
     onError: o.onError,
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),

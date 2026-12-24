@@ -109,10 +109,10 @@ describe('ghi cấu hình / cài đặt ở home → ghi `~/…` (lõi chặn); 
     ['go install example.com/x@latest', 'bash', ['read:example.com/x@latest', 'write:~']],
     ['Install-Module Foo', 'powershell', ['write:~']],
     ['code --install-extension x', 'bash', ['write:~/.vscode']],
-    ['gh extension install a/b', 'bash', ['read:a/b', 'write:~/.config/gh']],
-    ['gh config set editor vim', 'bash', ['write:~/.config/gh']],
+    ['gh extension install a/b', 'bash', 'unparsable'],
+    ['gh config set editor vim', 'bash', 'unparsable'],
     ['gh auth token', 'bash', 'unparsable'],
-    ['gh pr list', 'bash', []],
+    ['gh pr list', 'bash', 'unparsable'],
   ]);
 });
 

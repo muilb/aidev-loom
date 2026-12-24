@@ -117,7 +117,8 @@ const done = (input: AgentRunInput, text: string): FakeStep[] => {
 };
 
 type Proj = { root: string; repo: string; bare: string | null };
-type AgentFn = (cwd: string, p: Proj, db: Engine['services']['db']) => void;
+/** Trả mảng `FakeStep` → phát trước kết quả của lượt (các lần gọi tool). */
+type AgentFn = (cwd: string, p: Proj, db: Engine['services']['db']) => unknown;
 
 interface BootOpts extends ProjectOpts {
   remote: boolean;
@@ -140,7 +141,10 @@ async function bootEngine(o: BootOpts) {
   const queue: AgentFn[] = [];
   const providers = createProviderRegistry();
   let engine: Engine | null = null;
-  providers.register(createFakeProvider({ script: (input) => (queue.shift()?.(input.cwd, p, (engine as Engine).services.db), done(input, 'xong')) }));
+  providers.register(createFakeProvider({ script(input) {
+    const calls = queue.shift()?.(input.cwd, p, (engine as Engine).services.db);
+    return [...(Array.isArray(calls) ? calls as FakeStep[] : []), ...done(input, 'xong')];
+  } }));
   engine = startEngine({
     aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh: fake.gh }, workflowsDir: wfDir, hiddenWorkflows: [],
     onError: (e) => errors.push(e),
@@ -219,6 +223,22 @@ const hasLfs = (() => {
 const mergeOther = (bare: string): void => void pushCommits(bare, [{ 'a.ts': 'export const a = 3;\n' }]);
 
 describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R5–R6)', () => {
+  it('T-06-52, INV-06: lệnh remote của agent bị chặn; bước pr của workflow vẫn đẩy nhánh và mở PR như thường', async () => {
+    const commands = [['Bash', 'git push origin HEAD:main'], ['PowerShell', 'git push origin HEAD'], ['Bash', 'gh pr create --fill']] as const;
+    const s = await boot((cwd) => {
+      fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n');
+      return commands.map(([name, command], i): FakeStep => ({ kind: 'event', event: { type: 'tool_call', id: `t${i}`, name, input: { command } } }));
+    }, { remote: true });
+    const before = s.remoteRef('main');
+    expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'succeeded' });
+    expect(s.events('tool_blocked')).toEqual(commands.map(([tool]) => expect.objectContaining({ tool, rule: 'shell' })));
+    const head = git(s.ws().path, 'rev-parse', 'HEAD');
+    expect(s.events('pushed')).toHaveLength(1);
+    expect(s.remoteRef(s.ws().branch)).toBe(head);
+    expect(s.remoteRef('main')).toBe(before);
+    expect(s.gh.filter((c) => c.args[0] === 'pr' && c.args[1] === 'create')).toHaveLength(1);
+  }, 60_000);
+
   it('AC-10-03, AC-10-12 (engine), INV-06, INV-08: PR đẩy đúng checkedSha của policy; base tiến + xung đột → base_conflict + mục trong body, PR vẫn tạo', async () => {
     const s = await boot((cwd, p) => {
       fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n');

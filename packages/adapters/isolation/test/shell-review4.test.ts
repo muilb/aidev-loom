@@ -162,6 +162,7 @@ describe('biến môi trường lâu dài (giống setx) → không phân tích 
 describe('tạo link: đích của link cũng là đích ghi (link tạo rồi đọc trong cùng lệnh)', () => {
   cases([
     ['cmd /c mklink /J h %USERPROFILE%', 'bash', ['write:h', 'write:C:\\Users\\dev']],
+    ['cmd //c mklink /J h %USERPROFILE%', 'bash', ['write:h', 'write:C:\\Users\\dev']],
     ['ln -s ~ h; cat h/.ssh/id_rsa', 'bash', ['read:h/.ssh/id_rsa', 'write:~', 'write:h']],
     ['ln ~/.bashrc b', 'bash', ['write:~/.bashrc', 'write:b']],
     ['cp -s ~/.bashrc x', 'bash', ['write:~/.bashrc', 'write:x']],

@@ -230,7 +230,7 @@ function pkgWrites(name: string, args: readonly string[], plan: ArgPlan): void {
   if ((global && PKG_MUTATE.test(verb ?? '')) || (name === 'npm' && /^(link|ln)$/.test(s0 ?? '') && pos.length === 1)) extra.push('~');
 }
 
-/** Ghi qua lệnh con / cờ của trình cài đặt và editor (`pip --user`, `code --install-extension`, `gh config set`…). */
+/** Ghi qua lệnh con / cờ của trình cài đặt và editor (`pip --user`, `code --install-extension`…). */
 function installWrites(name: string, args: readonly string[], plan: ArgPlan): void {
   const extra = (plan.extraWrites ??= []);
   const s0 = args.find((a) => !a.startsWith('-')) ?? '';
@@ -241,12 +241,6 @@ function installWrites(name: string, args: readonly string[], plan: ArgPlan): vo
   if (/^(code|code-insiders|cursor|codium|windsurf)$/.test(name)) {
     if (args.some((a) => /^--(un)?install-extension(=|$)/.test(a))) extra.push('~/.vscode');
     for (const [i, a] of args.entries()) if (a === '--user-data-dir' || a === '--extensions-dir') plan.write.add(i + 1);
-  }
-  if (name === 'gh') {
-    const [g0, g1] = args.filter((a) => !a.startsWith('-'));
-    if (g0 === 'auth') plan.opaque = 'gh auth đọc / đổi thông tin đăng nhập GitHub';
-    else if ((g0 === 'config' && /^(set|clear-cache)$/.test(g1 ?? '')) || (/^(extension|ext|alias)$/.test(g0 ?? '') && !/^(list|ls|browse|search)$/.test(g1 ?? '')))
-      extra.push('~/.config/gh');
   }
 }
 

@@ -192,3 +192,21 @@ export function perlRubyCodeRisky(interp: string, raw: string): boolean {
   }
   return false;
 }
+
+/** Code inline có dấu hiệu đọc file / gọi process (JS, Python, PowerShell…). */
+export function inlineReadsFiles(code: string): boolean {
+  return /readFile|createReadStream|openSync|\bopen\s*\(|fs\.|require\(['"](node:)?fs|child_process|execSync|spawn|subprocess|os\.system|Path\(|pathlib|Get-Content|\[IO\.File\]/i.test(code);
+}
+
+/**
+ * Code inline ghi file / đổi quyền: lõi chỉ chặn code inline đọc file ở `readScope: worktree`, còn đích ghi luôn phải
+ * trong worktree nên code ghi file không phân tích được ở mọi chế độ.
+ */
+export function inlineWritesFiles(code: string): boolean {
+  return /write(File|FileSync|_text|_bytes|lines|AllText|AllBytes|AllLines)?\s*\(|appendFile|createWriteStream|copyFile|rename(Sync)?\s*\(|unlink|rmSync|rmdir|mkdir|chmod|symlink|shutil\.|os\.(remove|replace|makedirs)|\bopen\s*\([^)]*,\s*['"]?[wax+]|Out-File|Set-Content|Add-Content|\[IO\.(File|Directory)\]::(Write|Append|Create|Copy|Move|Delete)|File\.(Write|Append|Create|Copy|Move|Delete)|fopen|file_put_contents|IO\.write|File\.open/i.test(code);
+}
+
+/** Code inline nhắc tới mục nhạy cảm built-in (dùng khi `readScope: unrestricted`). */
+export function inlineMentionsSensitive(code: string): boolean {
+  return /\.ssh|\.aws|\.azure|id_rsa|id_ed25519|\.env\b|credentials|\.npmrc|auth\.json|\.git-credentials/i.test(code);
+}
