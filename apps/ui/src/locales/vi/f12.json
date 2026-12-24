@@ -1099,5 +1099,48 @@
       "unavailable": "Chưa có số liệu.",
       "loadError": "Không đọc được số liệu token (mã {{code}})."
     }
+  },
+  "workflowTrust": {
+    "intro": "Workflow này là dữ liệu của repo: nó quyết định agent làm gì và với quyền nào trên máy bạn. Đọc hết các bước, prompt và file lệnh dưới đây trước khi tin cậy.",
+    "title": "Tin cậy workflow",
+    "commit": "Commit đã đọc:",
+    "steps": "Các bước",
+    "agent": "Vai trò {{role}}, profile {{profile}}",
+    "promptFile": "Prompt lấy từ file",
+    "prompts": "File prompt",
+    "commands": "File lệnh mà prompt gọi",
+    "sanitized": "Đây là bản đã làm sạch, đúng chữ sẽ chạy; khác file trong repo.",
+    "truncated": "File quá lớn nên chỉ hiện phần đầu; chưa tin cậy được workflow này.",
+    "hiddenCount": "Có {{count}} ký tự ẩn hoặc ký tự đảo chiều, hiện thành ⟨U+…⟩ có màu.",
+    "fileTrust": {
+      "trusted": "Đã tin cậy",
+      "changed": "Khác bản đã tin cậy",
+      "new": "Chưa tin cậy"
+    },
+    "problem": {
+      "invalid_path": "Đường dẫn khai trong workflow không hợp lệ.",
+      "missing": "Không có file này ở commit đã đọc.",
+      "not_regular_file": "Không phải file thường (ví dụ symlink).",
+      "not_utf8": "File không phải UTF-8.",
+      "total_too_large": "Tổng prompt và file lệnh của workflow quá 256 KB.",
+      "read_failed": "Không đọc được file.",
+      "dynamic_name": "Tên lệnh có template. Hãy viết sẵn tên lệnh trong prompt.",
+      "ambiguous": "Tên lệnh ra nhiều file, hoặc trùng tên một skill.",
+      "dropped": "File lệnh bị bỏ khi làm sạch (tên không an toàn, symlink, frontmatter hỏng hoặc không phải UTF-8)."
+    },
+    "hidden": {
+      "bidi": "Ký tự đổi hướng chữ",
+      "zeroWidth": "Ký tự không độ rộng",
+      "cr": "Ký tự CR đứng riêng (xuống dòng với agent)",
+      "control": "Ký tự điều khiển",
+      "other": "Ký tự định dạng hoặc ký tự vô hình"
+    },
+    "notTrustable": "Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.",
+    "trusted": "Workflow này đã được tin cậy đúng nội dung đang hiện.",
+    "read": "Tôi đã đọc hết các bước, prompt và file lệnh trên",
+    "trust": "Tin cậy workflow này",
+    "back": "Quay lại",
+    "conflict": "Workflow vừa đổi, đã tải lại bản mới. Xem lại rồi bấm Tin cậy.",
+    "failed": "Không tin cậy được workflow (mã {{code}})."
   }
 }

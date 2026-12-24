@@ -93,7 +93,9 @@
     "untrusted": "Project chưa được tin cậy, chưa chạy được workflow có bước check.",
     "requiresUnmet": "Project cần bản aidev mới hơn. Hãy cập nhật aidev.",
     "identityMissing": "Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.",
-    "openTrust": "Mở màn tin cậy"
+    "openTrust": "Mở màn tin cậy",
+    "workflowUntrusted": "Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.",
+    "openWorkflowTrust": "Xem và tin cậy workflow"
   },
   "actions": {
     "cancel": "Huỷ",
@@ -110,7 +112,8 @@
       "namespace_missing": "Không xác định được tên người dùng cho branch aidev/<user>/. Đăng nhập gh, đặt git config user.email hoặc namespace của project.",
       "lfs_missing": "Repo dùng Git LFS nhưng máy chưa cài git lfs.",
       "constraints_invalid": "File ràng buộc nhóm trong .aidev/ không hợp lệ. Sửa file, commit rồi thử lại."
-    }
+    },
+    "workflowChanged": "Workflow ở base vừa đổi so với bản bạn đã xem. Xem trước đã tải lại bản mới; xem lại rồi bấm Bắt đầu."
   },
   "budget": {
     "tokens": "Token",
@@ -160,5 +163,9 @@
     "minReadScope": "Agent chỉ đọc trong worktree",
     "allowUnscopedProviders": "Không dùng provider không giới hạn được phạm vi đọc",
     "memoryProposals": "Không tạo đề xuất memory"
+  },
+  "version": {
+    "label": "Bản sẽ chạy: {{source}}",
+    "commit": "commit {{sha}}"
   }
 }

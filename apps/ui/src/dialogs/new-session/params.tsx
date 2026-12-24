@@ -143,3 +143,17 @@ function ParamField({ id, name, decl, value, onChange, error }: ParamFieldProps)
     </div>
   );
 }
+
+/**
+ * Lỗi tham số hiện tại trường: lỗi `validateSessionInput` tại chỗ, lỗi của engine (`params.<tên>`) đè lên. "Bắt buộc"
+ * chỉ hiện sau khi người dùng đã sửa trường hoặc bấm Bắt đầu (như ô yêu cầu); lỗi khác (pattern, kiểu…) hiện ngay.
+ */
+export function visibleParamErrors(local: Record<string, SessionFieldError>, server: Record<string, string>, shown: (name: string) => boolean): Partial<Record<string, SessionFieldError>> {
+  const out: Partial<Record<string, SessionFieldError>> = {};
+  for (const [k, code] of Object.entries(local)) {
+    const name = k.replace(/^params\./, '');
+    if (k.startsWith('params.') && (code !== 'required' || shown(name))) out[name] = code;
+  }
+  for (const [k, code] of Object.entries(server)) if (k.startsWith('params.')) out[k.slice('params.'.length)] = code as SessionFieldError;
+  return out;
+}

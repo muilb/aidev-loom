@@ -28,18 +28,30 @@ export const ProviderStatusSchema = z.strictObject({
 });
 export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
 
-/** Kết quả resolve của một vai trò (02 §7.2) — UI hiển thị nguyên văn, không tính lại (AC-02-06, AC-12-08). */
-export const AgentResolutionSchema = z.strictObject({
-  /** Vai trò gốc hoặc vai trò tuỳ chỉnh. */
-  role: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
-  base: AgentRoleSchema,
-  /** null = không mục nào dùng được. */
-  selected: AgentChoiceSchema.nullable(),
-  /** Các mục đứng trước mục được chọn (hoặc cả chuỗi khi không chọn được) và lý do bỏ qua. */
-  skipped: z.array(z.strictObject({ ref: AgentChoiceSchema, reason: ResolveSkipReasonSchema, detail: z.string().max(500).optional() })).max(20),
-  /** Phần còn lại của chuỗi sau mục được chọn (dự phòng lúc chạy). */
-  remaining: z.array(AgentChoiceSchema).max(20),
-});
+/**
+ * Kết quả resolve của một vai trò (02 §7.2) — UI hiển thị nguyên văn, không tính lại (AC-02-06, AC-12-08). Dùng chung cho
+ * `agents.resolve` (Settings › Agent, F12 R7) và `workflow.preview.agents` (Xem trước, F02 R6).
+ */
+export const AgentResolutionSchema = z
+  .strictObject({
+    /** Vai trò gốc hoặc vai trò tuỳ chỉnh. */
+    role: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
+    base: AgentRoleSchema,
+    /** null = không mục nào dùng được. */
+    selected: AgentChoiceSchema.nullable(),
+    /** Các mục đứng trước mục được chọn (hoặc cả chuỗi khi không chọn được) và lý do bỏ qua. */
+    skipped: z.array(z.strictObject({ ref: AgentChoiceSchema, reason: ResolveSkipReasonSchema, detail: z.string().max(500).optional() })).max(20),
+    /** Phần còn lại của chuỗi sau mục được chọn (dự phòng lúc chạy). */
+    remaining: z.array(AgentChoiceSchema).max(20),
+    /**
+     * `selected` chỉ được chọn nhờ `allowUnscopedProviders` của project (F12 R16): provider khai `capabilities.readScope`
+     * khác `'enforced'` (v1: Codex) trong khi phạm vi đọc hiệu lực là `worktree` (02 §7.3) → UI hiện nhãn cảnh báo
+     * "provider này không bị giới hạn đọc" (AC-06-18). Vắng = không cần nhãn (provider ép được phạm vi đọc, hoặc phạm vi là
+     * `unrestricted`). Chỉ có khi `selected` khác null.
+     */
+    unscoped: z.literal(true).optional(),
+  })
+  .refine((r) => r.unscoped === undefined || r.selected !== null, { message: 'unscoped_needs_selected', path: ['unscoped'] });
 export type AgentResolution = z.infer<typeof AgentResolutionSchema>;
 
 export const AgentsResolveOutputSchema = z.strictObject({ roles: z.array(AgentResolutionSchema).max(100) });

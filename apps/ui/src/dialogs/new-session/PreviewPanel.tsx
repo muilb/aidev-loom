@@ -26,7 +26,7 @@ function AgentLine({ a }: { a: AgentResolution }) {
  * Lưu ý kèm chi tiết của engine (T-06-33): không chặn. Tên bước / file / nhãn là chữ của repo: hiện như dữ liệu, ký tự
  * vô hình thành dạng thấy được.
  */
-function NoticeLine({ n }: { n: PreviewNotice }) {
+export function NoticeLine({ n }: { n: PreviewNotice }) {
   const { t } = useTranslation('f02');
   if (n.code === 'max_turns_unsupported') return <>{t('notice.maxTurns', { step: visibleName(n.stepId), provider: n.provider })}</>;
   if (n.code === 'unknown_decide_label') {
@@ -46,6 +46,18 @@ function NoticeLine({ n }: { n: PreviewNotice }) {
         {more > 0 && <li>{t('notice.sanitizedMore', { count: more })}</li>}
       </ul>
     </>
+  );
+}
+
+/** Bản sẽ chạy (plan F05 §11.5): nguồn, và commit đã đọc khi là workflow của project; `source` + `hash` gửi ở `expectedWorkflow`. */
+function VersionLine({ w }: { w: NonNullable<WorkflowPreview['workflow']> }) {
+  const { t } = useTranslation('f02');
+  return (
+    <span className="ns-hint">
+      {' · '}
+      {t('version.label', { source: t(`source.${w.source}`) })}
+      {w.source === 'project' && w.configSha !== null && <code title={w.configSha}> {t('version.commit', { sha: w.configSha.slice(0, 12) })}</code>}
+    </span>
   );
 }
 
@@ -129,6 +141,7 @@ export function PreviewPanel({ preview, pending, errorCode, budget, base }: Prev
     <details ref={details} className="ns-preview">
       <summary>
         {t('preview.summary')}
+        {preview?.workflow && <VersionLine w={preview.workflow} />}
         {count > 0 && <span className="ns-warn"> · {t('preview.notices', { n: count })}</span>}
       </summary>
       {base && <BaseField {...base} />}

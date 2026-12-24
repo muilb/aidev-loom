@@ -93,7 +93,9 @@
     "untrusted": "プロジェクトが未信頼のため、check ステップを含むワークフローは実行できません。",
     "requiresUnmet": "このプロジェクトには新しいバージョンの aidev が必要です。aidev を更新してください。",
     "identityMissing": "ファイルを書き込むステップを含むワークフローには git の ID が必要です。git config user.name / user.email で設定してください。",
-    "openTrust": "信頼の確認画面を開く"
+    "openTrust": "信頼の確認画面を開く",
+    "workflowUntrusted": "プロジェクトのワークフローがこの内容で信頼されていません。実行する前に確認して信頼してください。",
+    "openWorkflowTrust": "ワークフローを確認して信頼"
   },
   "actions": {
     "cancel": "キャンセル",
@@ -110,7 +112,8 @@
       "namespace_missing": "ブランチ aidev/<user>/ のユーザー名を特定できません。gh にログインするか、git config user.email またはプロジェクトの名前空間を設定してください。",
       "lfs_missing": "リポジトリは Git LFS を使用していますが、git lfs がインストールされていません。",
       "constraints_invalid": ".aidev/ のチームの制約ファイルが正しくありません。修正してコミットし、もう一度お試しください。"
-    }
+    },
+    "workflowChanged": "ベースのワークフローが、確認した版から変更されました。プレビューに新しい版を読み込み直したので、確認してから「開始」を押してください。"
   },
   "budget": {
     "tokens": "トークン",
@@ -160,5 +163,9 @@
     "minReadScope": "エージェントの読み取りはワークツリー内のみ",
     "allowUnscopedProviders": "読み取り範囲を制限できないプロバイダーは使用不可",
     "memoryProposals": "メモリの提案は作成不可"
+  },
+  "version": {
+    "label": "実行される版：{{source}}",
+    "commit": "コミット {{sha}}"
   }
 }

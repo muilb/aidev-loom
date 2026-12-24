@@ -3,7 +3,7 @@
 // adapter store nên test nằm ở engine-host.
 import { openStore } from '@aidev/adapter-store';
 import { MemoryUsageRecordSchema, type Db, type MemorySelectRequest, type MemorySource, type MemoryUnit, type ModelInfo } from '@aidev/contracts';
-import { createMemoryGateway, createMemoryIndexes, type MemoryBlockStore, requestFiles, type StoredBlock } from '@aidev/service-memory';
+import { createMemoryGateway, createMemoryIndexes, type MemoryBlockStore, requestFiles, type StoredBlock, type VerifyMarker } from '@aidev/service-memory';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,7 @@ const req = (o: Partial<MemorySelectRequest> = {}): MemorySelectRequest => ({ st
 
 interface SessionSeed { config?: unknown; versions?: unknown; project?: string | null; title?: string; request?: string; files?: string[]; findings?: { message: string; state: string }[] }
 
-function setup(team: MemoryUnit[] = TEAM, o: { shadowClock?: () => number; failWrite?: boolean } = {}) {
+function setup(team: MemoryUnit[] = TEAM, o: { shadowClock?: () => number; failWrite?: boolean; verify?: VerifyMarker } = {}) {
   const db: Db = openStore(':memory:');
   closers.push(() => db.close());
   db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run('p1', 'p1', '/p1');
@@ -55,6 +55,7 @@ function setup(team: MemoryUnit[] = TEAM, o: { shadowClock?: () => number; failW
   const gateway = createMemoryGateway({
     db, indexes: createMemoryIndexes({ db }), sources, blocks, now: () => 1, newId: () => `u${String(++n).padStart(5, '0')}`, onError: (e) => void errors.push(String(e)),
     ...(o.shadowClock ? { shadowClock: o.shadowClock } : {}),
+    ...(o.verify ? { verify: o.verify } : {}),
   });
   let seq = 0;
   const session = (id: string, s: SessionSeed = {}) => {
@@ -102,6 +103,24 @@ describe('MemoryService.select (F15 R22, T-15-10)', () => {
     expect(rows.filter((x) => x.mode === 'shadow').map((x) => x.strategy)).toEqual(expect.arrayContaining(['navigate@1']));
     // Đúng phiên bản trong snapshot: không hỏi version hiện tại của nguồn khi index đã có.
     expect(h.sources.team.load).toHaveBeenCalledTimes(1);
+    expect(h.errors).toEqual([]);
+  });
+
+  it('AC-15-22 (T-15-07): mục cần xác minh ở commit base bị trừ 2 điểm, khối có nhãn, memory_usage có tín hiệu; chỉ kiểm mục có thể được chọn', async () => {
+    const asked: { ref: unknown; ids: string[] }[] = [];
+    const verify: VerifyMarker = async (ref, units) => {
+      asked.push({ ref, ids: units.map((u) => u.id).sort() });
+      return new Map(units.filter((u) => u.id === 'auth-token-refresh').map((u) => [u.id, { reason: 'Không còn file nào khớp `paths` ở commit base: src/auth/token.ts' }]));
+    };
+    const h = setup(TEAM, { verify });
+    const s = h.session('s1');
+    const r = await s.select('s1-r1');
+    expect(r.block).toContain('- [auth-token-refresh] (pitfall, cần xác minh) Không gọi /oauth/refresh trực tiếp');
+    expect(asked).toEqual([{ ref: { projectId: 'p1', root: '/p1', configSha: CONFIG_SHA }, ids: ['auth-moc', 'auth-token-refresh'] }]);
+    const row = s.usage('s1-r1').find((x) => x.mode === 'active' && x.unitId === 'auth-token-refresh');
+    // paths 3 + fts 2 + tags 1, trừ 2 vì cần xác minh.
+    expect(row?.signals.map((x) => `${x.name}=${x.value}`).sort()).toEqual(['fts=2', 'needs_verify=-2', 'paths=3', 'tags=1']);
+    expect(row?.score).toBe(4);
     expect(h.errors).toEqual([]);
   });
 

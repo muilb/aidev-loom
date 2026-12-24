@@ -134,6 +134,65 @@ describe('aidev-cli run — luồng chạy (T-04-17)', () => {
   });
 });
 
+describe('aidev-cli run — workflow của project (T-05-13)', () => {
+  const chat = SESSION_INPUT_CASES[0]?.workflow as Workflow;
+  const SHA = 'c'.repeat(40);
+  const trust = (workflow: boolean, commands: boolean) =>
+    new ApiFailure(apiError('trust_required', 'chặn', {
+      trust: {
+        projectId: '01JF0000000000000000000P01',
+        added: commands ? [{ kind: 'check.run', name: 'test', run: 'pnpm test', file: '.aidev/checks.yaml' }] : [],
+        changed: [],
+        removed: [],
+        ...(workflow ? { workflow: { id: chat.id, configSha: SHA, files: [{ kind: 'prompt' as const, path: '.aidev/workflows/p\u001b[2J.md', reason: 'changed' as const }] } } : {}),
+      },
+    }));
+
+  it('AC-05-18: session.create gửi expectedWorkflow = source + hash của workflow.get vừa đọc', async () => {
+    const s = stubApi(chat);
+    expect(await runCli(['run', chat.id, '--request', 'x', '--project', 'C:/repo'], s.api, io().io)).toBe(EXIT_OK);
+    const get = s.calls.find((c) => c.name === 'workflow.get');
+    const create = s.calls.find((c) => c.name === 'session.create')?.input as { expectedWorkflow?: unknown };
+    expect(get?.input).toEqual({ id: chat.id, projectId: '01JF0000000000000000000P01' });
+    expect(create.expectedWorkflow).toEqual({ source: 'builtin', hash: '0'.repeat(64) });
+  });
+
+  it('AC-05-17, INV-10: workflow chưa tin cậy → mã 1, nói rõ file chưa tin cậy và hướng dẫn mở app; không gọi lệnh tin cậy, không theo dõi session', async () => {
+    const s = stubApi(chat, { failCreate: trust(true, false) });
+    const t = io();
+    expect(await runCli(['run', chat.id, '--request', 'x', '--project', 'C:/repo'], s.api, t.io)).toBe(EXIT_FAILED);
+    expect(t.err[0]).toContain(`workflow "${chat.id}" của project chưa được tin cậy đúng nội dung ở commit ${SHA.slice(0, 12)}`);
+    expect(t.err[0]).toContain('prompt ".aidev/workflows/p\\u001b[2J.md" (changed)');
+    expect(t.err[0]).toContain('trong app aidev');
+    expect(t.err[0]).not.toContain('lệnh của .aidev/');
+    // Tên file của repo không đưa ký tự điều khiển vào terminal.
+    expect(t.err.join('\n')).not.toContain('\u001b');
+    expect(JSON.parse(t.err[1] ?? '{}')).toMatchObject({ error: 'trust_required' });
+    expect(s.calls.map((c) => c.name)).not.toContain('workflow.trust');
+    expect(s.calls.map((c) => c.name)).not.toContain('session.get');
+  });
+
+  it('INV-21: chỉ lệnh của .aidev/ cần tin cậy → câu cũ; cả lệnh và workflow → nói cả hai', async () => {
+    const only = io();
+    expect(await runCli(['run', chat.id, '--request', 'x'], stubApi(chat, { failCreate: trust(false, true) }).api, only.io)).toBe(EXIT_FAILED);
+    expect(only.err[0]).toMatch(/^project cần tin cậy lệnh của \.aidev\/ trước\. CLI không có lệnh tin cậy/);
+    const both = io();
+    expect(await runCli(['run', chat.id, '--request', 'x'], stubApi(chat, { failCreate: trust(true, true) }).api, both.io)).toBe(EXIT_FAILED);
+    expect(both.err[0]).toMatch(/^project cần tin cậy lệnh của \.aidev\/ trước; workflow /);
+  });
+
+  it('AC-05-18: workflow_changed → mã 1, báo workflow vừa đổi và chạy lại lệnh; không tạo gì', async () => {
+    const changed = new ApiFailure(apiError('conflict', 'đổi', { reason: 'workflow_changed' }));
+    const s = stubApi(chat, { failCreate: changed });
+    const t = io();
+    expect(await runCli(['run', chat.id, '--request', 'x'], s.api, t.io)).toBe(EXIT_FAILED);
+    expect(t.err[0]).toContain('workflow vừa đổi ở base');
+    expect(t.err[0]).toContain('chạy lại lệnh');
+    expect(JSON.parse(t.err[1] ?? '{}')).toMatchObject({ error: 'conflict' });
+    expect(s.calls.map((c) => c.name)).not.toContain('session.get');
+  });
+});
+
 describe('aidev-cli — engine headless trong process', () => {
   it('cần AIDEV_HOME riêng; từ chối thư mục của app desktop (có audit-keys.json)', async () => {
     await expect(startCliEngine({ env: {}, fakeAgent: true })).rejects.toMatchObject({ code: 'aidev_home_missing' });
