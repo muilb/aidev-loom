@@ -3,7 +3,7 @@
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { runTurnWithRetry } from './errors.ts';
-import { sessionRequest } from './handoff.ts';
+import { sessionRequest, unfinishedBlock } from './handoff.ts';
 import { memoryBlock } from './memory.ts';
 import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
 import { systemAppendFor } from './prompt.ts';
@@ -55,6 +55,15 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   // `prompt_file`: lõi render nội dung file trong snapshot vào `prompt` (02 §3.10); còn `prompt_file` = snapshot thiếu file.
   if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: `prompt_file ${cfg.prompt_file ?? ''} không có trong snapshot` };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
+  // Trạng thái worktree trước lượt (bước ghi): so với sau lượt ra `filesChanged` của chính lượt này.
+  let before: Baseline | null = null;
+  if (writes(ctx)) {
+    try {
+      before = { files: await fileStates(ctx), unfinished: await unfinishedFiles(ctx) };
+    } catch (err) {
+      return workspaceFailed(err);
+    }
+  }
   // Lượt người dùng của chat chỉ gửi tin nhắn; khối memory / feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
   const message = await sessionRequest(ctx, userTurn ? null : {
     memoryBlock: await memoryBlock(ctx),
@@ -62,6 +71,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
     ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
     ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
+    ...(before?.unfinished.length ? { unfinished: unfinishedBlock(before.unfinished) } : {}),
   }, prompt);
   // Lõi chưa lưu `message` của bước fail: lý do vào output để còn xem lại được ở `step_runs.output_json`.
   if ('error' in message) return { status: 'failed', reason: 'config_error', findings: [], message: message.error, output: { pluginError: message.error } };
@@ -77,15 +87,6 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(loop ? { userText: prompt } : {}),
     ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
   };
-  // Trạng thái worktree trước lượt (bước ghi): so với sau lượt ra `filesChanged` của chính lượt này.
-  let before: FileStates | null = null;
-  if (writes(ctx)) {
-    try {
-      before = await fileStates(ctx);
-    } catch (err) {
-      return workspaceFailed(err);
-    }
-  }
   if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema, before);
   const res = await runTurnWithRetry(ctx, req);
   if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
@@ -93,6 +94,8 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
 }
 
 type FileStates = Readonly<Record<string, string | null>>;
+/** Worktree trước lượt: trạng thái file, và việc dở của lần chạy trước (rỗng = không chạy tiếp hay không còn gì). */
+interface Baseline { files: FileStates; unfinished: readonly string[] }
 
 /** Bước ghi trên worktree (F06 R7): chỉ profile `workspace-write` khi session có worktree. */
 const writes = (ctx: StepContext<AgentStepConfig>): boolean => ctx.config.profile === 'workspace-write' && ctx.workspace !== undefined;
@@ -103,6 +106,15 @@ async function fileStates(ctx: StepContext<AgentStepConfig>): Promise<FileStates
   if (!ws) return {};
   if (ws.fileStates) return ws.fileStates();
   return Object.fromEntries((await ws.changedFiles()).map((f) => [f, '']));
+}
+
+/**
+ * File lần chạy trước để lại khi chưa xong (F06 R7, T-06-56). Chỉ step run mở để chạy tiếp (`resume`, `retry_transient`): `goto` và lần
+ * đầu vẫn phải tự đổi file, để vòng sửa không qua nhờ thay đổi của vòng trước.
+ */
+async function unfinishedFiles(ctx: StepContext<AgentStepConfig>): Promise<readonly string[]> {
+  if (ctx.cause !== 'resume' && ctx.cause !== 'retry_transient') return [];
+  return (await ctx.workspace?.pendingFiles?.()) ?? [];
 }
 
 /** File đổi TRONG lượt: có ở một phía mà không ở phía kia, hoặc băm nội dung khác (thứ tự theo đường dẫn). */
@@ -121,15 +133,18 @@ const workspaceFailed = (err: unknown): StepResult<AgentStepOutput> => ({
  * (so trạng thái worktree trước / sau lượt: đường dẫn + băm nội dung của file đổi so với base đã chốt), KHÔNG cộng dồn
  * so với `baseSha` — `GitGateway.commit` (T-10-09) dựng trailer `AI-Agent` từ `filesChanged` khác rỗng. Rỗng →
  * `failed: no_changes` (AC-06-09, để `on_fail.goto` xử lý), output vẫn giữ. Không đọc được worktree → `workspace_error`.
+ * Chạy tiếp lần chạy dở: tính cả file lần đó để lại mà nay vẫn chưa commit, nên agent rà lại thấy đủ thì bước qua (AC-06-38).
  * Profile khác / không có worktree → `filesChanged` rỗng.
  */
 async function passed(
-  ctx: StepContext<AgentStepConfig>, before: FileStates | null, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown,
+  ctx: StepContext<AgentStepConfig>, before: Baseline | null, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown,
 ): Promise<StepResult<AgentStepOutput>> {
   let filesChanged: string[] = [];
   if (before !== null) {
     try {
-      filesChanged = changedDuringTurn(before, await fileStates(ctx));
+      const during = changedDuringTurn(before.files, await fileStates(ctx));
+      const left = before.unfinished.length ? await unfinishedFiles(ctx) : [];
+      filesChanged = [...new Set([...during, ...left])].sort();
     } catch (err) {
       return workspaceFailed(err);
     }
@@ -149,7 +164,7 @@ async function passed(
  * `structured` sai / thiếu → thử lại 1 lần (resume phiên vừa xong khi biết), vẫn lỗi → `output_invalid`.
  */
 async function runWithSchema(
-  ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema, before: FileStates | null,
+  ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema, before: Baseline | null,
 ): Promise<StepResult<AgentStepOutput>> {
   const validator = outputValidator(schema);
   if (!validator) return { status: 'failed', reason: 'config_error', findings: [], message: 'output_schema ngoài tập con strict (ADR-003)' };

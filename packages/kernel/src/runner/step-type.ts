@@ -13,6 +13,11 @@ export interface SessionWorkspace extends WorkspaceHandle {
    * đổi trong lượt. Port không cài `fileStates` → băm rỗng (chỉ so danh sách đường dẫn).
    */
   fileStates?(): Promise<Readonly<Record<string, string | null>>>;
+  /**
+   * File đổi so với commit cuối engine đã ghi nhận (02 §2.5; T-06-56): việc lượt trước để lại mà chưa qua bước commit, kể cả khi agent
+   * đã tự `git commit` rồi mới bị ngắt.
+   */
+  pendingFiles?(): Promise<readonly string[]>;
 }
 
 /** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */

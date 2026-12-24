@@ -2,7 +2,7 @@
 // Chuỗi sửa bằng cùng editor với vai trò gốc (lọc năng lực theo `base`, AC-12-20); bỏ chuỗi riêng = dùng chuỗi của vai trò gốc.
 // `diversity` chỉ khi base là `reviewer`, `onUnavailable` luôn có. Không có ô đổi `base` (01 §3.3: xoá rồi tạo lại).
 // Nhãn và mô tả do người dùng viết → hiện ký tự vô hình thành dạng thấy được.
-import type { AgentRef, AgentRole, ProviderStatus, RoleDefinition, RoleListItem } from '@aidev/contracts';
+import { type AgentRef, type AgentRole, type ProviderStatus, type RoleDefinition, type RoleListItem, roleLabelText } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import type { ReadScope } from './agent-model.ts';
@@ -36,9 +36,9 @@ function useCustomText(base: AgentRole): ChainText {
 }
 
 function CustomRole({ role, base, baseChain, providers, readScope, saving, onSave, onRemove }: Omit<CustomRoleListProps, 'items'> & { role: RoleListItem }) {
-  const { t } = useTranslation('f12');
+  const { t, i18n } = useTranslation('f12');
   const text = useCustomText(base);
-  const name = visibleName(role.label ?? role.id);
+  const name = visibleName(role.label === null ? role.id : roleLabelText(role.label, i18n.language));
   return (
     <li>
       <RoleChainEditor

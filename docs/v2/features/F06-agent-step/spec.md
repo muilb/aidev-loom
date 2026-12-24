@@ -38,7 +38,7 @@ with:
 - Agent được resolve **một lần cho mỗi vai trò** của session (02 §7.2) và ghi vào snapshot theo vai trò. Vì vậy các bước cùng `role` phải khai cùng một `agent` (hoặc cùng không khai); khác nhau → workflow không hợp lệ (`validation_failed`, `workflow_invalid`), Xem trước và `session.create` cùng báo. Muốn hai bước dùng hai agent khác nhau thì dùng vai trò tuỳ chỉnh (F12 R6). *(Owner chốt 2026-12-23.)*
 
 ### 4.2 Quy tắc
-- R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R26), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [prompt đã render]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
+- R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R26), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [khối việc dở nếu chạy tiếp một lần chạy chưa xong, R7] + [prompt đã render]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
   - `systemAppend` chỉ chứa chỉ dẫn **cố định theo vai trò + profile**, cộng CLAUDE.md khi bật `project_instructions` (cố định theo commit cấu hình) — không memory, không feedback, không thời gian, không id, không đường dẫn — để phần đầu prompt giống hệt nhau giữa các bước và session (R13).
 - R2. Adapter Claude ánh xạ profile → option SDK *(ADR-002, ADR-004)*:
   - `tools` = đúng tool của profile, `disallowedTools` = phần còn lại, `allowedTools` = profile, `permissionMode: 'dontAsk'` (02 §7.1);
@@ -72,6 +72,7 @@ with:
   - `auth` (provider chưa đăng nhập hoặc hết phiên) → reason `provider_auth`; thẻ lỗi ở F03 có nút "Đăng nhập <provider>" mở Settings › Agent; thanh trạng thái (F16 R7) hiện cùng cảnh báo.
 - R6. Transcript: mọi event ghi JSONL theo lượt (đã che secret, INV-12); `agent_turns` lưu tổng hợp.
 - R7. Kết thúc lượt: `output = {finalText, structured?, sdkSessionId, filesChanged}`. Đề xuất memory **không** nằm trong output của bước: engine tạo bằng consolidator riêng (F15 R34–R35); agent không ghi file memory. Profile ghi mà không có thay đổi file nào → step `failed` reason `no_changes` (để `on_fail.goto` xử lý).
+  - **Chạy tiếp lần chạy chưa xong** (step run mở vì `resume` hay thử lại lỗi tạm; Owner chốt 2026-12-24): worktree còn file đổi so với commit cuối engine đã ghi nhận (02 §2.5) → message đầu có khối việc dở: danh sách file đó và yêu cầu agent rà soát lại toàn bộ theo yêu cầu và plan, sửa chỗ sai, làm nốt phần thiếu. `filesChanged` gồm cả các file đó, nên agent rà xong thấy đủ, không sửa gì thêm → step qua, không `no_changes`. Không còn file nào như vậy → như lần chạy thường. Lần chạy do `goto` không tính thay đổi của vòng trước.
   - Có `output_schema` *(ADR-003)*: engine validate lại `structured` bằng zod. Không hợp lệ (zod lỗi, lượt không có `structured`, error `schema`) → thử lại 1 lần bằng resume kèm tối đa 5 lỗi validate; vẫn lỗi → step `failed: output_invalid`. Vendor từ chối schema → `failed: config_error`, không thử lại.
 - R8. Abort (Dừng / budget / timeout): đóng query SDK, kill cây tiến trình, step `cancelled`/`failed` trong ≤ 5 s. Claude: `interrupt()` (≈ 1 s) → quá 3 s thì `close()` (≈ 2 s); `abortController.abort()` (≈ 7 s) chỉ là đường cuối *(spike S1)*.
 - R9. Phase plan / read-only: không có tool ghi, không Bash; bị từ chối nếu agent cố gọi.
@@ -155,6 +156,7 @@ Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, ro
 - AC-06-35: `output_schema` có khoá không bắt buộc → lỗi validate workflow; fixture trả `structured` sai schema hai lần → `failed: output_invalid`, có đúng một lượt thử lại bằng resume.
 - AC-06-36: `provider-testkit`, với fixture của từng provider: SDK báo phiên không tồn tại khi resume → error `session_not_found`, `retryable: false`; các lỗi khác (mạng, HTTP 500, thông điệp lạ) → không bao giờ là `session_not_found`.
 - AC-06-37: Bước `continue_session: true`, provider giả trả `session_not_found` → mở phiên SDK mới, message đầu có gói bàn giao, event `agent_handoff` reason `session_not_found`, bước chạy tiếp; phiên mới cũng trả `session_not_found` → step `failed` như `internal`, không mở phiên lần thứ ba.
+- AC-06-38: Engine dừng giữa lượt `code` khi agent đã ghi file; mở lại, resume; agent rà lại và không sửa gì thêm → step `passed`, `filesChanged` có file của lượt bị ngắt, message đầu có khối việc dở. Resume khi worktree sạch và agent không sửa gì → `failed: no_changes`.
 
 ## 8. Câu hỏi mở
 - (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.

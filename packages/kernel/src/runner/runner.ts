@@ -20,7 +20,7 @@ import { chatState, closeCancelledRuns, finishStepRun, gotoOrigin, latestStepRun
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
 import { isAgentStep } from '@aidev/contracts';
-import { clearResumeNote, readResumeNote } from '../session/resume.ts';
+import { clearResumeNote, readResumeNote, recordedHead } from '../session/resume.ts';
 import { createHumanGateway, humanFeedbackOf, resumeHumanWait, settleHumanWait, takeHumanWait } from '../human/gateway.ts';
 import { ensureWorkspace, workspaceHandle } from './workspace.ts';
 import { disabledDecisionGateway, openDecisions, writeDecisions } from '../decider/index.ts';
@@ -125,7 +125,7 @@ function buildContext(
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
     ...resumeNoteOf(services, row.id, step),
-    ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws) } : {}),
+    ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws, () => recordedHead(services.db, row.id)) } : {}),
     // `ctx.git` thật cho session có worktree (T-10-09); đứng sau `stepGateways` nên thay bản `unsupported`.
     ...(ws && rt.worktrees && rt.sessionGit
       ? { git: createGitGateway({ services, worktrees: rt.worktrees, git: rt.sessionGit, row, stepRunId: sr.id, snap, ws, signal: a.ac.signal, onError: d.onError }) }

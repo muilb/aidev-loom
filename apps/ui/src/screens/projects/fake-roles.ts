@@ -20,11 +20,11 @@ export interface FakeRolesSources {
   workflowRoles?(): readonly (readonly string[])[];
 }
 
-/** Vai trò mẫu của dev server: một vai trò trùng id với cấp app nếu app có `security-reviewer`, một vai trò dùng chuỗi của gốc. */
+/** Vai trò mẫu của dev server: một vai trò trùng id với cấp app nếu app có `security-reviewer`, một vai trò dùng chuỗi của gốc (nhãn VI / JA). */
 export const DEV_PROJECT_ROLES: FakeProjectRoles = {
   items: [
     { id: 'security-reviewer', base: 'reviewer', label: 'Reviewer bảo mật', description: 'Soát quyền truy cập, secret, dữ liệu người dùng.', chain: [{ provider: 'claude', model: 'opus' }] },
-    { id: 'tester', base: 'implementer', label: 'Tester' },
+    { id: 'tester', base: 'implementer', label: { vi: 'Kiểm thử', ja: 'テスト担当' } },
   ],
   uncommitted: true,
 };

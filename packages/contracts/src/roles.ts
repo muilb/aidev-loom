@@ -11,7 +11,29 @@ export const CustomRoleIdSchema = z
   // Tên có sẵn của Object.prototype khớp regex (`constructor`): tra `roles[id]` trên object thường sẽ ra hàm thay vì vắng.
   .refine((id) => id !== 'constructor', { message: 'id dành riêng' });
 
-const label = z.string().trim().min(1).max(60);
+const labelText = z.string().trim().min(1).max(60);
+
+/**
+ * Nhãn vai trò tuỳ chỉnh (F12 R6c, Q7 của plan F12): chuỗi (dạng cũ, 01 §3.3 — dữ liệu và `.aidev/roles.yaml` cũ vẫn hợp lệ)
+ * hoặc `{vi?, ja?}` có ít nhất một ô (Owner 24/12: chỉ cần một trong hai). Ô trống → hiện ô kia. Hiện nhãn qua
+ * `roleLabelText`, không đọc thẳng.
+ */
+export const RoleLabelSchema = z.union([
+  labelText,
+  z
+    .strictObject({ vi: labelText.optional(), ja: labelText.optional() })
+    .refine((l) => l.vi !== undefined || l.ja !== undefined, { message: 'cần nhãn VI hoặc JA' }),
+]);
+export type RoleLabel = z.infer<typeof RoleLabelSchema>;
+
+/** Nhãn hiển thị theo ngôn ngữ (`ja` → `ja`, thiếu thì `vi`; còn lại → `vi`, thiếu thì `ja`); nhãn chuỗi trả nguyên. */
+export function roleLabelText(label: RoleLabel, language: string): string {
+  if (typeof label === 'string') return label;
+  const [first, second] = language === 'ja' ? [label.ja, label.vi] : [label.vi, label.ja];
+  return first ?? second ?? '';
+}
+
+const label = RoleLabelSchema;
 const description = z.string().max(500);
 const DiversitySchema = z.enum(['model', 'provider', 'none']);
 const OnUnavailableSchema = z.enum(['fail', 'next']);
@@ -20,8 +42,8 @@ const OnUnavailableSchema = z.enum(['fail', 'next']);
 const diversityOnlyForReviewer = (r: { base: string; diversity?: unknown }) => r.diversity === undefined || r.base === 'reviewer';
 
 /**
- * Định nghĩa vai trò tuỳ chỉnh (01 §3.3). `chain` vắng = dùng chuỗi của vai trò gốc. Nhãn là chuỗi như 01 §3.3
- * (Q7 của plan F12 — nhãn `{vi, ja}` — chưa chốt; đổi sau là mở rộng thêm, không phá dữ liệu cũ).
+ * Định nghĩa vai trò tuỳ chỉnh (01 §3.3). `chain` vắng = dùng chuỗi của vai trò gốc. Nhãn: chuỗi hoặc `{vi?, ja?}` (ít nhất một ô)
+ * (`RoleLabelSchema`, Q7 của plan F12); lưu nguyên dạng đã nhận, không đổi dạng.
  */
 export const RoleDefinitionSchema = z
   .strictObject({
