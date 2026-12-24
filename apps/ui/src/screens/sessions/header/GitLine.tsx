@@ -1,19 +1,17 @@
 // Dòng git của header (F03 R1c, F10 §5, AC-03-14): branch bấm để chép đúng chuỗi, base `origin/<base> @ <sha>`, "base có
 // thể cũ", "Base đã tiến N commit" + file xung đột (engine gửi ≤ 5, còn lại đếm), link PR (chỉ `https://`, mở bằng trình
 // duyệt mặc định qua bridge), nút Mở thư mục (T-01-12). Chỉ hiện khi `SessionDetail.git` có giá trị (session có worktree).
-// Đã push mà `prUrl` null (compare / PR có URL không phải `https://`, hoặc chỉ có branch local) → text từ event `pr_created`.
-import { ApiFailure, apiError, PrCreatedPayloadSchema, type ApiError, type SessionDetail, type SessionGitView } from '@aidev/contracts';
-import { useQuery } from '@tanstack/react-query';
+// `prUrl` null (compare / PR có URL không phải `https://`, branch đã đẩy mà remote không phải GitHub, hoặc chỉ có branch
+// local) → text từ event `pr_created` / `pushed` (`PrText.tsx`, T-03-29).
+import { ApiFailure, apiError, type ApiError, type SessionDetail, type SessionGitView } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type AidevBridge } from '../../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
+import { PrText } from './PrText.tsx';
 
 /** Lỗi của bridge có câu riêng; lý do khác hiện theo mã. */
 const SHELL_REASONS = new Set(['no_shell', 'no_worktree', 'worktree_missing', 'worktree_invalid', 'url_not_allowed', 'open_failed']);
-/** Số event mới nhất đọc để tìm `pr_created` (bước `git.pr` là một trong các bước cuối). */
-const PR_EVENT_SCAN = 200;
 
 function shellBridge(): Pick<AidevBridge, 'shell'>['shell'] | undefined {
   return (globalThis as { aidev?: Partial<Pick<AidevBridge, 'shell'>> }).aidev?.shell;
@@ -88,7 +86,7 @@ export function GitLine({ session, git, clipboard = globalThis.navigator?.clipbo
           {t('header.git.openPr')}
         </a>
       ) : (
-        git.pushedSha !== null && <PrText sessionId={session.id} pushedSha={git.pushedSha} />
+        <PrText sessionId={session.id} />
       )}
       {shellBridge() && (
         <button type="button" className="sh-btn" onClick={() => void run(() => viaShell((s) => s.openSessionFolder(session.id)))}>
@@ -124,28 +122,6 @@ function BaseAhead({ status }: { status: NonNullable<SessionGitView['baseStatus'
           {status.moreConflicts > 0 && ` ${t('header.git.moreConflicts', { count: status.moreConflicts })}`}
         </>
       )}
-    </span>
-  );
-}
-
-/** Đã push nhưng không có link `https://`: đọc `pr_created` mới nhất; URL khác scheme chỉ hiện dạng chữ, không mở. */
-function PrText({ sessionId, pushedSha }: { sessionId: string; pushedSha: string }) {
-  const { t } = useTranslation('f03');
-  const engine = useEngine();
-  const q = useQuery({
-    queryKey: ['session.events', sessionId, 'pr_created', pushedSha],
-    queryFn: async () => {
-      const page = await engine.call('session.events', { sessionId, order: 'desc', limit: PR_EVENT_SCAN });
-      const ev = page.items.find((e) => e.type === 'pr_created');
-      const p = ev ? PrCreatedPayloadSchema.safeParse(ev.payload) : null;
-      return p?.success ? p.data : null;
-    },
-  });
-  if (!q.data) return null;
-  const p = q.data;
-  return (
-    <span className="sh-meta">
-      {p.kind === 'local' ? t('header.git.local', { sha: pushedSha.slice(0, 7) }) : t(`header.git.${p.kind}Text`, { url: p.url ?? '' })}
     </span>
   );
 }
