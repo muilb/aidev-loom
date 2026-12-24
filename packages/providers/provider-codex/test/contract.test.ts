@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { AgentRunInput, ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
-import { codexAuthStatus, codexFamily, codexModels, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
+import { codexAuthStatus, codexFamily, codexModels, codexUsage, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
 import { loadFixture, replayCodex } from './replay-codex.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -190,6 +190,17 @@ describe('provider-codex — riêng', () => {
     fs.writeFileSync(path.join(homeDir, '.codex', 'auth.json'), '{}');
     expect([await ids(), await ids(), reads]).toEqual([['tai-khoan'], ['tai-khoan'], 2]);
     fs.rmSync(homeDir, { recursive: true, force: true });
+  });
+
+  it('AC-06-24 (T-06-53): cache_write_input_tokens = token GHI cache, nằm trong input, tách khỏi cache đọc', () => {
+    // codex-rs 0.174: lấy nguyên `usage.input_tokens_details.cache_write_tokens` của Responses API; TUI tính
+    // "input khác" = input − cached − cache_write. Lượt cache nguội ghi gần hết input vào cache (Ra Soat, lượt 2 và 4).
+    const u = (input: number, cached: number, write: number) => codexUsage({ input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: write, output_tokens: 8 });
+    expect(u(12_285, 0, 12_282)).toEqual({ input: 12_285, output: 8, cacheRead: 0, cacheWrite: 12_282 });
+    expect(u(15_953, 0, 15_950)).toMatchObject({ cacheRead: 0, cacheWrite: 15_950 });
+    expect(u(100, 40, 60)).toMatchObject({ cacheRead: 40, cacheWrite: 60 }); // ca mẫu trong test của codex-api
+    expect(u(100, 40, 90)).toMatchObject({ cacheRead: 40, cacheWrite: 60 }); // báo vượt → chặn ở input − cacheRead
+    expect(codexUsage({ input_tokens: 10, cached_input_tokens: 2 })).toMatchObject({ cacheWrite: 0 }); // CLI cũ không có trường
   });
 
   it('AC-12-41: authStatus env key, CODEX_HOME/auth.json (chỉ kiểm tồn tại), thiếu — không có câu chữ cứng', () => {
