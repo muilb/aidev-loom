@@ -2,6 +2,7 @@
 // Hiển thị nguyên văn `agents.resolve`, không tính lại — UI không bao giờ khác cái chạy thật (AC-12-08).
 import type { AgentResolution } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import { UnscopedBadge } from '../../components/UnscopedBadge.tsx';
 
 export function ResolveList({ roles }: { roles: readonly AgentResolution[] }) {
   const { t } = useTranslation('f12');
@@ -21,7 +22,10 @@ export function ResolveList({ roles }: { roles: readonly AgentResolution[] }) {
               {r.role}
               {r.role !== r.base && <span className="pj-hint"> {t('agents.baseOf', { base: r.base })}</span>}
             </th>
-            <td>{r.selected ? `${r.selected.provider} / ${r.selected.model}` : <span className="pj-error">{t('agents.none')}</span>}</td>
+            <td>
+              {r.selected ? `${r.selected.provider} / ${r.selected.model}` : <span className="pj-error">{t('agents.none')}</span>}
+              {r.selected && r.unscoped && <UnscopedBadge />}
+            </td>
             <td>
               {r.skipped.length === 0
                 ? t('agents.noSkipped')

@@ -5,6 +5,7 @@ import { CHAT_WORKFLOW_ID, TERMINAL_STATES, type SessionDetail } from '@aidev/co
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed, useNow } from '../common/useNow.ts';
 import { ResumeFromButton } from './ResumeDialog.tsx';
@@ -95,6 +96,7 @@ export function SessionHeader({ session, extra, onOpenInNewWindow, onOpenApprova
         </span>
         {session.projectId !== null && <ProjectName projectId={session.projectId} />}
         {!chat && <IsolationLabel level={session.isolationLevel} />}
+        {session.agent && session.agentUnscoped && <UnscopedBadge />}
         {extra}
         {!chat && onOpenInNewWindow && (
           <>

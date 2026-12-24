@@ -8,5 +8,9 @@
   "placeholder": {
     "building": "Màn này đang được xây dựng.",
     "laterPhase": "Tính năng này có ở phase sau."
+  },
+  "unscoped": {
+    "label": "Provider này không bị giới hạn đọc",
+    "hint": "Provider không ép được phạm vi đọc; chỉ chạy được vì project cho phép. Agent có thể đọc được file ngoài worktree."
   }
 }
