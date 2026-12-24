@@ -303,6 +303,16 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
 | not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
 
+Tab Checks của màn Projects (F12 R23, F08 R1b, R7; T-12-31). Chuỗi JA theo duyệt chung của Owner (2026-12-22).
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| self-test (checks) | Self-test | セルフテスト | chạy check trên HEAD trong worktree tạm (F08 R7) |
+| kept directories (`cache_dirs`) | thư mục giữ lại trong worktree | ワークツリー内で保持するフォルダー | không xoá khi làm sạch cây trước khi chạy check |
+| setup (command) / run | Chuẩn bị / Chạy | 準備 / 実行 | `setup`, `run` của một check |
+| retry if flaky | chạy lại nếu chập chờn | 不安定な場合は再実行 | `retry_on_flaky` |
+| not run together (exclusive group) | không chạy cùng lúc với check khác trong nhóm | グループの他のチェックと同時に実行しない | `exclusive` |
+
 Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |

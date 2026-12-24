@@ -29,6 +29,7 @@ import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } fr
 import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
 import { createFakeAudit } from '../screens/audit/fake.ts';
+import { createFakeChecks } from '../screens/projects/fake-checks.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { fakeProjectConfig } from '../screens/projects/fake-config.ts';
 import { DEV_PROJECT_ROLES, createFakeRoles } from '../screens/projects/fake-roles.ts';
@@ -181,6 +182,8 @@ export function createDevEngine(): FakeEngine {
       ...createFakeRoles({ settings: settings.current, projects: projects.list, roles: { [FAKE_PROJECT_IDS.webShop]: DEV_PROJECT_ROLES } }).handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
       ...createFakeCleanup().handlers,
+      // Tab Checks của project (T-12-31): check ở commit cấu hình và Self-test giả.
+      ...createFakeChecks().handlers,
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
       ...createFakeUsageReport(),
