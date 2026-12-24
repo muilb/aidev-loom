@@ -154,6 +154,13 @@ describe('kernel — workspace của session (T-10-08)', () => {
     expect(await w?.head()).toBe(BASE);
     expect(await w?.changedFiles()).toEqual(['src/a.ts']);
     expect(wt?.pinned).toEqual([`head ${WT_PATH} ${GIT_DIR}`, `changed ${WT_PATH} ${GIT_DIR} ${BASE}`]);
+    // T-06-56: việc dở = file đổi so với commit cuối engine đã ghi (02 §2.5); chưa ghi commit nào → so với baseSha.
+    const head = 'c'.repeat(40);
+    c.db.prepare('UPDATE step_runs SET head_after = NULL WHERE session_id = ?').run(s.id);
+    expect(await w?.pendingFiles?.()).toEqual(['src/a.ts']);
+    c.db.prepare('UPDATE step_runs SET head_after = ? WHERE session_id = ?').run(head, s.id);
+    await w?.pendingFiles?.();
+    expect(wt?.pinned.slice(2)).toEqual([`changed ${WT_PATH} ${GIT_DIR} ${BASE}`, `changed ${WT_PATH} ${GIT_DIR} ${head}`]);
     // Agent chạy trong worktree, không phải thư mục project của dev; ctx.project giữ project thật.
     expect(c.fake.inputs[0]?.cwd).toBe(WT_PATH);
     expect(seen[0]?.project?.path).toBe('C:/repo/web-shop');

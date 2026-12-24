@@ -10,6 +10,8 @@ import { CustomRoleIdSchema, RoleDefinitionSchema } from '../roles.ts';
 import { TeamConstraintsSchema } from '../team.ts';
 import { BranchUserSchema } from '../workspace.ts';
 import { DEFAULT_PROJECT_DECISIONS_SETTINGS, ProjectDecisionsSettingsSchema } from './decisions.ts';
+import { type ProjectMemorySettings, ProjectMemorySettingsSchema } from './memory.ts';
+import { memoryConfigShape } from '../memory.ts';
 
 /** Namespace `<user>` của branch (F10 R1, F12 R3c): slug ≤ 20 ký tự, không trùng tên thiết bị Windows. */
 export const NamespaceSchema = BranchUserSchema;
@@ -48,6 +50,8 @@ export const ProjectSettingsV2Schema = z.strictObject({
   decisions: ProjectDecisionsSettingsSchema,
   /** "Gợi ý workflow bằng Jev" trong hộp thoại Session mới (R19, F02 R10), mặc định tắt. */
   workflowSuggest: z.boolean(),
+  /** Ghi đè memory của project (tab Memory, R3b; F15 R14): khoá vắng = theo `.aidev/memory.yaml` / mặc định. */
+  memory: ProjectMemorySettingsSchema,
 });
 export type ProjectSettingsV2 = z.infer<typeof ProjectSettingsV2Schema>;
 
@@ -60,11 +64,21 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsV2 = {
   agents: { roles: {} },
   decisions: DEFAULT_PROJECT_DECISIONS_SETTINGS,
   workflowSuggest: false,
+  memory: {},
 };
+
+/** Merge-patch của phần `memory`: khoá `null` = bỏ ghi đè đó (về `.aidev/memory.yaml` / mặc định); `retrieval` thay nguyên. */
+export const ProjectMemorySettingsPatchSchema = z.strictObject({
+  enabled: z.boolean().nullable().optional(),
+  level: memoryConfigShape.level.nullable().optional(),
+  retrieval: memoryConfigShape.retrieval.nullable().optional(),
+  consolidate: memoryConfigShape.consolidate.nullable().optional(),
+  holdout: memoryConfigShape.holdout.nullable().optional(),
+});
 
 /**
  * Merge-patch (RFC 7396) của `project.update.settings`: khoá vắng = giữ nguyên, `null` = về mặc định (theo app);
- * `agents.roles.<vai trò>: null` = bỏ ghi đè vai trò đó. Mảng thay nguyên mảng.
+ * `agents.roles.<vai trò>: null` = bỏ ghi đè vai trò đó; `memory: null` = bỏ mọi ghi đè memory. Mảng thay nguyên mảng.
  */
 export const ProjectSettingsPatchSchema = z.strictObject({
   namespace: NamespaceSchema.nullable().optional(),
@@ -75,6 +89,7 @@ export const ProjectSettingsPatchSchema = z.strictObject({
   agents: z.strictObject({ roles: z.partialRecord(RoleKeySchema, RoleAssignmentSchema.nullable()).optional() }).nullable().optional(),
   decisions: z.strictObject({ mode: z.enum(['on', 'off']).optional(), shadow: z.boolean().optional() }).nullable().optional(),
   workflowSuggest: z.boolean().nullable().optional(),
+  memory: ProjectMemorySettingsPatchSchema.nullable().optional(),
 });
 export type ProjectSettingsPatch = z.infer<typeof ProjectSettingsPatchSchema>;
 
@@ -97,6 +112,11 @@ export function applyProjectSettingsPatch(cur: ProjectSettingsV2, patch: Project
     roles = next as ProjectSettingsV2['agents']['roles'];
   }
   const decisions = patch.decisions === null ? d.decisions : { ...cur.decisions, ...(patch.decisions ?? {}) };
+  const memory: Record<string, unknown> = patch.memory === null ? {} : { ...cur.memory };
+  for (const [k, v] of Object.entries(patch.memory ?? {})) {
+    if (v === null) Reflect.deleteProperty(memory, k);
+    else if (v !== undefined) memory[k] = v;
+  }
   return {
     namespace: pick('namespace'),
     sparse: pick('sparse'),
@@ -106,6 +126,7 @@ export function applyProjectSettingsPatch(cur: ProjectSettingsV2, patch: Project
     agents: { roles },
     decisions,
     workflowSuggest: pick('workflowSuggest'),
+    memory: memory as ProjectMemorySettings,
   };
 }
 

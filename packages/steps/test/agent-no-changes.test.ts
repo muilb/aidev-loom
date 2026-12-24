@@ -127,6 +127,59 @@ describe('steps/agent — no_changes (T-06-19, F06 R7)', () => {
   });
 });
 
+describe('steps/agent — chạy tiếp lần chạy dở (T-06-56, F06 R7, AC-06-38)', () => {
+  /** Lượt chạy lại với lý do `cause`; `pending` lần lượt là file chưa commit trước / sau lượt. */
+  async function rerun(cause: StepContext['cause'], pending: (string[] | Error)[], states: States[] = [{ 'a.ts': 'h1' }], step = CODE, result = OK) {
+    const prompts: string[] = [];
+    let asked = 0;
+    const ws: SessionWorkspace = {
+      ...workspace([...states], []),
+      pendingFiles: () => {
+        const next = pending[Math.min(asked++, pending.length - 1)] ?? [];
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+      },
+    };
+    const c = ctx(step, ws, result);
+    const r = await agentStep.run({ ...c, cause, agents: { ...c.agents, run: (req) => (prompts.push(req.prompt), Promise.resolve(result)) } });
+    return { r, prompt: prompts[0], asked };
+  }
+
+  it.each(['resume', 'retry_transient'] as const)('%s, worktree còn việc dở, agent không sửa thêm → passed, filesChanged có file của lần chạy dở, prompt có khối việc dở', async (cause) => {
+    const { r, prompt } = await rerun(cause, [['a.ts']]);
+    expect(r).toMatchObject({ status: 'passed', output: { filesChanged: ['a.ts'] } });
+    expect(prompt).toContain('<data source="unfinished">\na.ts\n</data>');
+    expect(prompt?.endsWith('\n\nsửa lỗi')).toBe(true);
+  });
+
+  it('agent làm nốt phần thiếu → filesChanged gồm cả file cũ lẫn file mới, không lặp', async () => {
+    const { r } = await rerun('resume', [['a.ts', 'b.ts'], ['a.ts', 'b.ts', 'c.ts']], [{ 'a.ts': 'h1', 'b.ts': 'h2' }, { 'a.ts': 'h1', 'b.ts': 'h2b', 'c.ts': 'h3' }]);
+    expect(r).toMatchObject({ status: 'passed', output: { filesChanged: ['a.ts', 'b.ts', 'c.ts'] } });
+  });
+
+  it('worktree sạch, agent không sửa gì → vẫn no_changes, prompt không có khối việc dở', async () => {
+    const { r, prompt } = await rerun('resume', [[]]);
+    expect(r).toMatchObject({ status: 'failed', reason: 'no_changes' });
+    expect(prompt).toBe('sửa lỗi');
+  });
+
+  it.each(['start', 'goto', 'request_changes'] as const)('%s: không hỏi việc dở, không đổi file → no_changes (vòng sửa không qua nhờ thay đổi của vòng trước)', async (cause) => {
+    const { r, prompt, asked } = await rerun(cause, [['a.ts']]);
+    expect(r).toMatchObject({ status: 'failed', reason: 'no_changes' });
+    expect([prompt, asked]).toEqual(['sửa lỗi', 0]);
+  });
+
+  it('output_schema cũng qua khi agent rà lại thấy đủ; bước read-only không hỏi việc dở', async () => {
+    const judged = await rerun('resume', [['a.ts']], [{ 'a.ts': 'h1' }], JUDGE, { ...OK, structured: { ok: true } });
+    expect(judged.r).toMatchObject({ status: 'passed', output: { filesChanged: ['a.ts'], structured: { ok: true } } });
+    expect((await rerun('resume', [['a.ts']], [{}], PLAN)).asked).toBe(0);
+  });
+
+  it('không đọc được việc dở trước / sau lượt → workspace_error', async () => {
+    expect((await rerun('resume', [new Error('index.lock')])).r).toMatchObject({ status: 'failed', reason: 'workspace_error' });
+    expect((await rerun('resume', [['a.ts'], new Error('index.lock')])).r).toMatchObject({ status: 'failed', reason: 'workspace_error' });
+  });
+});
+
 describe('steps/agent — recordHead (T-06-19 × T-10-10)', () => {
   it('02 §2.5: defaults.recordHead bật → lõi ghi head_before / head_after quanh bước agent (agent tự commit trong lượt không làm resume head_moved)', () => {
     expect(agentStep.defaults).toMatchObject({ resumable: true, recordHead: true });
