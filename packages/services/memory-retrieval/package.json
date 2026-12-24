@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "F15 phần truy xuất memory: hàm dùng chung, index, chiến lược, đóng khối; chỉ phụ thuộc contracts (ADR-018). Khung do T-15-26 tạo.",
+  "description": "F15 phần truy xuất memory: index, chiến lược, nhãn cần xác minh, đóng khối, chọn, thử truy xuất; chỉ phụ thuộc contracts (ADR-018). Khung do T-15-26 tạo.",
   "exports": {
     ".": "./src/index.ts"
   },
