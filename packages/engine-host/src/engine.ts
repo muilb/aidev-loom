@@ -198,7 +198,7 @@ export interface EngineOptions {
   workflowsDir?: string | null;
   /** File workflow built-in ẩn khỏi catalog; vắng = `HIDDEN_BUILTIN_WORKFLOWS`. Test truyền `[]` để kiểm workflow đang ẩn. */
   hiddenWorkflows?: readonly string[];
-  /** Session chạy được workflow của project (`LayeredCatalogDeps.projectInSessions`); vắng = tắt. T-05-13 bật mặc định. */
+  /** Session chạy được workflow của project (`LayeredCatalogDeps.projectInSessions`); vắng = bật (T-05-13), `false` = chỉ built-in. */
   projectInSessions?: boolean;
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`); vắng = ICU của tiến trình. */
   systemLanguages?: readonly string[];
@@ -258,7 +258,7 @@ function forwardSessionEvents(router: KernelRouter, events: readonly DomainEvent
 function workflowPorts(opts: EngineOptions, db: KernelServices['db'], git: EngineGit | null, onError: (err: unknown) => void) {
   const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
   const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
-  const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions, onError });
+  const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions ?? true, onError });
   const workflowFiles = git ? checkedWorkflowFiles({ git, db, catalog, onError }) : undefined;
   return { catalog, workflowFiles, ...(workflows ? { workflows } : {}) };
 }

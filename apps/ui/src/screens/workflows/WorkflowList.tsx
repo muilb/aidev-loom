@@ -1,7 +1,6 @@
 // Sidebar màn Workflows (F05 R1; T-05-04): nhóm theo nguồn (`built-in` / `của tôi` / `project:<tên>`), mỗi dòng tiêu đề,
 // id, mô tả, số bước, nhãn "ghi đè" kèm cảnh báo (AC-05-08). Lỗi đọc project và file bị bỏ qua chỉ báo ở nhóm project. Tên, id, mô tả là
 // chữ của repo: hiện như dữ liệu (React escape, ký tự vô hình thành dạng thấy được), `<bdi>` để chữ RTL không đảo dòng.
-// Chữ tạm tới khi session chạy được workflow của project (T-05-13): nhóm project chỉ để xem, session mới vẫn chạy bản built-in.
 // `WorkflowRows` dùng chung với tab Workflows của project (F12 R23, T-12-48).
 import type { WorkflowSkipped, WorkflowSource, WorkflowSummary } from '@aidev/contracts';
 import { useId } from 'react';
@@ -78,7 +77,6 @@ function Group({ group, props, sourceName }: { group: WorkflowGroup; props: Work
   return (
     <section className="wf-group" aria-labelledby={id}>
       <h2 id={id}>{sourceName(group.source)}</h2>
-      {group.source === 'project' && <p className="wf-hint">{t('list.projectViewOnly')}</p>}
       {group.source === 'project' && <SkippedFiles key={props.project?.id} files={props.skipped} />}
       <WorkflowRows items={group.items} all={props.items} project={props.project} selectedKey={props.selectedKey} onSelect={props.onSelect} />
     </section>

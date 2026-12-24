@@ -8,13 +8,12 @@
   "row": {
     "steps": "{{count}} ステップ",
     "overridden": "上書き",
-    "overrides": "{{source}}版と ID が同じです。新しいセッションで実行されるのは、現時点では組み込み版です。",
-    "shadowed": "{{source}}版と ID が同じです。新しいセッションで実行されるのは、現時点ではこの版です。"
+    "overrides": "同じ ID の{{source}}版の代わりに使われます。",
+    "shadowed": "使われません：同じ ID の{{source}}版が優先されます。"
   },
   "list": {
     "loadFailed": "ワークフローの一覧を読み込めません（{{code}}）。",
     "projectFailed": "プロジェクトのワークフローを読み込めません（{{code}}）。",
-    "projectViewOnly": "現在は表示のみで、セッションではまだ実行できません。",
     "projectEmpty": "このプロジェクトには独自のワークフローがありません。",
     "retry": "再試行"
   },

@@ -25,7 +25,7 @@ async function* missing(e: Awaited<ReturnType<typeof boot>>): AsyncGenerator<[st
 const CHANGED = { code: 'conflict', reason: 'workflow_changed' };
 const why = (e: ApiError | undefined) => e?.trust?.workflow?.files.map((f) => [f.path.slice(DIR.length), f.reason]);
 
-describe('session.create chạy workflow của project (T-05-12, cờ bật)', () => {
+describe('session.create chạy workflow của project (T-05-12, T-05-13: mặc định)', () => {
   it('AC-05-16 (engine), INV-04: chạy đúng bản đã tin cậy ở base vừa chốt, không phải working tree; prompt đúng từng byte; sửa file, đẩy bản mới rồi mở lại app → vẫn theo snapshot', async () => {
     const e = await boot();
     put(e.repo, { [`${DIR}fix.yaml`]: flow('fix', 'Working tree'), [`${DIR}p.md`]: 'khác' });
@@ -226,9 +226,9 @@ describe('session.create chạy workflow của project (T-05-12, cờ bật)', (
   }, 60_000);
 });
 
-describe('cờ `projectInSessions` tắt (mặc định): như trước T-05-12', () => {
+describe('cờ `projectInSessions` tắt: như trước T-05-12', () => {
   it('F05 R1, F02 R3: hộp thoại, xem trước và session chỉ thấy built-in, kể cả khi bản project đã tin cậy hay chọn base', async () => {
-    const e = await boot({ ...FIX, [`${DIR}demo.yaml`]: flow('demo', 'Bản nhóm'), [`${DIR}xem.yaml`]: flow('xem', 'Bản nhóm', { none: true }) }, { on: null });
+    const e = await boot({ ...FIX, [`${DIR}demo.yaml`]: flow('demo', 'Bản nhóm'), [`${DIR}xem.yaml`]: flow('xem', 'Bản nhóm', { none: true }) }, { on: false });
     await e.trust('demo');
     for (const base of [undefined, LOCAL, { kind: 'remote', branch: 'main' } as const]) {
       const at = base ? { base } : {};
@@ -246,7 +246,7 @@ describe('cờ `projectInSessions` tắt (mặc định): như trước T-05-12'
   }, 120_000);
 
   it('built-in `workspace: none` bỏ qua base đã chọn: ba lý do của tiền kiểm workspace không chặn nó, chỉ chặn workflow có worktree', async () => {
-    const e = await boot(FIX, { on: null });
+    const e = await boot(FIX, { on: false });
     for await (const [reason, base] of missing(e)) {
       expect(e.snapshot(await e.create('xem', { base })), reason).toMatchObject({ source: 'built-in', title: 'Gốc xem', base: null });
       expect(await e.blocked('demo', { base }), reason).toMatchObject({ reason });

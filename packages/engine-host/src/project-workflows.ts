@@ -48,7 +48,7 @@ export interface EngineCatalogDeps {
   db: Db;
   git: EngineGit | null;
   workflows?: WorkflowSourcePort | undefined;
-  /** Xem `LayeredCatalogDeps.projectInSessions`; vắng = tắt. */
+  /** Xem `LayeredCatalogDeps.projectInSessions`; vắng = tắt (`startEngine` luôn truyền, mặc định bật). */
   projectInSessions?: boolean | undefined;
   onError?: ((err: unknown) => void) | undefined;
 }

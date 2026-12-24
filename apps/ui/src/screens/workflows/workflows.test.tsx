@@ -69,24 +69,13 @@ describe('Danh sách theo nguồn (F05 R1)', () => {
     await open();
     const shadowed = within(await group('built-in')).getByRole('button', { name: /Thực hiện một thay đổi/ });
     expect(shadowed.textContent).toContain('ghi đè');
-    expect(shadowed.textContent).toContain('⚠ Cùng id với bản project:web-shop. Session mới hiện vẫn chạy bản này.');
+    expect(shadowed.textContent).toContain('⚠ Không dùng: bản project:web-shop cùng id được dùng thay.');
     expect(shadowed.getAttribute('data-shadowed')).toBe('true');
     const used = within(await group('project:web-shop')).getByRole('button', { name: /bản nhóm/ });
-    expect(used.textContent).toContain('⚠ Cùng id với bản built-in. Session mới hiện vẫn chạy bản built-in.');
+    expect(used.textContent).toContain('⚠ Dùng thay bản built-in cùng id.');
     expect(used.getAttribute('data-shadowed')).toBeNull();
     // Không trùng → không nhãn.
     expect(within(await group('built-in')).getByRole('button', { name: /^Chat/ }).textContent).not.toContain('ghi đè');
-  });
-
-  it('T-05-10: nhóm project nói rõ chỉ để xem, chưa chạy được trong session; built-in và nhóm project không có dòng nào thì không', async () => {
-    const note = 'Hiện chỉ xem, chưa chạy được trong session.';
-    await open();
-    expect(within(await group('project:web-shop')).getByText(note)).toBeTruthy();
-    expect(screen.getAllByText(note)).toHaveLength(1);
-    cleanup();
-    await open({ workflows: { skipped: () => FAKE_SKIPPED } });
-    await within(await group('project:web-shop')).findByRole('button', { name: /bị bỏ qua/ });
-    expect(screen.queryByText(note)).toBeNull();
   });
 
   it('Owner chốt 2026-12-22: chưa có project nào → vẫn hiện built-in, không trang trống, không nhóm project', async () => {
@@ -275,12 +264,11 @@ describe('Chọn workflow, project của màn (F16 R4, R5)', () => {
     const builtIn = await group('組み込み');
     const shadowed = within(builtIn).getByRole('button', { name: /Thực hiện một thay đổi/ });
     expect(shadowed.textContent).toContain('上書き');
-    expect(shadowed.textContent).toContain('プロジェクト:web-shop版と ID が同じです。新しいセッションで実行されるのは、現時点ではこの版です。');
+    expect(shadowed.textContent).toContain('使われません：同じ ID のプロジェクト:web-shop版が優先されます。');
     const project = await group('プロジェクト:web-shop');
     const team = within(project).getByRole('button', { name: /bản nhóm/ }).textContent;
     expect(team).toContain('6 ステップ');
-    expect(team).toContain('組み込み版と ID が同じです。新しいセッションで実行されるのは、現時点では組み込み版です。');
-    expect(within(project).getByText('現在は表示のみで、セッションではまだ実行できません。')).toBeTruthy();
+    expect(team).toContain('同じ ID の組み込み版の代わりに使われます。');
     expect(screen.getByText('プレビューするワークフローを選択してください')).toBeTruthy();
   });
 });

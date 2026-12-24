@@ -106,7 +106,6 @@ Màn Workflows (F05 R1, R5; T-05-04, T-05-05).
 | on fail, go back (`on_fail.goto`) | ✕→ <bước> tối đa N lần | ✕→ <ステップ> 最大 N 回 | trình đọc màn hình: "Trượt thì quay lại bước …" / 失敗した場合はステップ … に戻ります; T-05-05, **JA: Cần Owner duyệt** |
 | on fail, continue (`on_fail: continue`) | trượt vẫn chạy tiếp | 失敗しても続行 | T-05-05, **JA: Cần Owner duyệt** |
 | skipped workflow file | file workflow bị bỏ qua | スキップされたワークフローファイル | file hỏng hoặc app chưa hỗ trợ nên không nạp (02 §3.9b); khác bước "bỏ qua" (`when` sai); T-05-02, **JA: Cần Owner duyệt** |
-| view only, not runnable in a session yet | Hiện chỉ xem, chưa chạy được trong session | 現在は表示のみで、セッションではまだ実行できません | nhóm project của màn Workflows và tab Workflows của project; chữ tạm tới T-05-13; T-05-10, **JA: Cần Owner duyệt** |
 | needs aidev with workflow@N support | Cần aidev hỗ trợ workflow@N | workflow@N に対応した aidev が必要です | 02 §3.9b; T-05-02, **JA: Cần Owner duyệt** |
 
 ## 3. Trạng thái session (02 §2.2)
@@ -351,6 +350,10 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | hidden character / bidirectional control character | ký tự ẩn / ký tự đảo chiều (đổi hướng chữ) | 不可視文字 / 双方向制御文字 | hiện thành ⟨U+XXXX⟩ có màu |
 | zero-width character / control character / lone CR | ký tự không độ rộng / ký tự điều khiển / ký tự CR đứng riêng | ゼロ幅文字 / 制御文字 / 単独の CR | tên nhóm khi rê chuột lên ⟨U+XXXX⟩ |
 | profile (of an agent step) | profile | プロファイル | `with.profile` của bước `agent` |
+| general settings (of a workflow) | Cấu hình chung | 全般設定 | màn tin cậy workflow: phần khai ngoài `steps` (T-05-13) |
+| not declared | Không khai | 指定なし | trường vắng trong workflow, app dùng mặc định |
+| extra policy | Policy bổ sung | 追加ポリシー | `policy` cấp workflow (02 §3.2) |
+| timeout (of a step) | Thời gian chờ tối đa | タイムアウト | `timeout` của bước, tính bằng phút |
 
 ## 4. Thao tác
 
