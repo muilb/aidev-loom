@@ -1,0 +1,204 @@
+/* Màn Memory (F15 R55 phần Phase 2; T-15-17). Màu chỉ từ CSS variables; nhãn "cần xác minh", trạng thái có chữ, không chỉ
+   dựa vào màu (NFR-09). Chữ dài (đường dẫn, id, glob) xuống dòng, không cắt (AC-16-10). */
+.mm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mm h1 {
+  margin: 0;
+}
+
+.mm-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+
+.mm-filters {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.mm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mm-field input,
+.mm-field select {
+  min-width: 0;
+}
+
+.mm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mm-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.mm-item:hover {
+  background: var(--surface);
+}
+
+.mm-item[aria-current='true'] {
+  background: var(--surface-raised);
+  outline: 1px solid var(--accent);
+}
+
+.mm-item[data-status='deprecated'] .mm-item-title,
+.mm-item[data-status='superseded'] .mm-item-title {
+  color: var(--fg-muted);
+}
+
+.mm-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mm-badge {
+  font-weight: 400;
+  font-size: 0.85em;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+}
+
+.mm-badge.mm-verify {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.mm-item-meta,
+.mm-item-desc,
+.mm-hint {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.mm-tag {
+  margin-inline-end: var(--space-1);
+}
+
+.mm-item-warn {
+  color: var(--warning);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.mm-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.mm-main {
+  min-width: 0;
+  max-width: 56rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mm-main p {
+  margin: 0;
+}
+
+/* Lỗi kho (R18): khung riêng trên chi tiết mục. */
+.mm-lint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+}
+
+.mm-lint h2,
+.mm-detail h2 {
+  margin: 0;
+  font-size: 1.1em;
+}
+
+.mm-issue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mm-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mm-summary {
+  overflow-wrap: anywhere;
+}
+
+.mm-body {
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mm-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.mm-facts dt {
+  color: var(--fg-muted);
+}
+
+.mm-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mm-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.mm-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

@@ -29,6 +29,7 @@ import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } fr
 import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
 import { createFakeAudit } from '../screens/audit/fake.ts';
+import { createFakeMemory } from '../screens/memory/fake.ts';
 import { createFakeChecks } from '../screens/projects/fake-checks.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { fakeProjectConfig } from '../screens/projects/fake-config.ts';
@@ -191,6 +192,8 @@ export function createDevEngine(): FakeEngine {
       // F05 R1, R5 (T-05-04, T-05-05): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list`, `workflow.preview`
       // của hộp thoại Session mới.
       ...devFakeWorkflows().handlers,
+      // F15 R55, R18 (T-15-17): màn Memory — kho của web-shop có mục cần xác minh và một file sai định dạng.
+      ...createFakeMemory().handlers,
     },
   });
   registerFakeAuditJobs(engine); // T-13-16: xác minh chuỗi, xuất JSONL (F13 R4, R6).

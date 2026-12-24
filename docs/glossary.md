@@ -223,6 +223,21 @@ Xác minh chuỗi và xuất JSONL của màn Audit (F13 R4, R6; T-13-16). Mã l
 | include transcripts | Kèm transcript | トランスクリプトを含める | cùng chữ với gói chẩn đoán |
 | audit history | lịch sử audit | 監査履歴 | ghi chú khi `auditRecorded: false` |
 
+Màn Memory tối thiểu Phase 2 (F15 R18, R42, R55; T-15-17). Loại mục (`convention`, `pitfall`…), `paths`, `supersedes`, MOC hiện nguyên văn. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| memory entry | mục memory | メモリ項目 | một file `.aidev/memory/*.md` hay mục cá nhân |
+| memory store | kho memory | メモリストア | `.aidev/memory` ở commit cấu hình |
+| needs verification | cần xác minh | 要確認 | nhãn R42, kèm lý do |
+| active / deprecated / superseded | Đang dùng / Đã bỏ / Đã thay thế | 有効 / 廃止 / 置き換え済み | `status` của mục |
+| team / personal / episode | Nhóm / Cá nhân / Episode (máy này) | チーム / 個人 / エピソード（このマシン） | phạm vi (`scope`) |
+| invalid format | Sai định dạng | 形式エラー | lint R21 `invalid_format`; mục không vào index (R18) |
+| broken link / orphan | Liên kết gãy / Mồ côi | リンク切れ / 孤立 | mã lint R21 |
+| applies to (paths) | Áp dụng cho | 適用先 | `paths` của mục |
+| backlinks | Được liên kết từ | 被リンク | mục khác trỏ tới mục này |
+| injected / read (30 days) | chèn / đọc (30 ngày) | 挿入 / 読み取り（30 日間） | số đếm trên máy này |
+
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
