@@ -38,7 +38,7 @@ describe('T-06-54: lời ghi commit nhiều dòng', () => {
     // Không phải `git commit` gõ thẳng: chữ có thể được chạy lại như lệnh.
     `eval git commit -m "${doc('$(git push)')}"`, `bash -c "${doc('git push')}"`, `sh -c x git commit -m "${doc('x')}" ; git push`, `git push -m "${doc('x')}"`,
     `setsid git commit -m "${doc('x')}"`, `git(){ bash; }; git commit -F - <<'EOF'\ngit push\nEOF`,
-    "source /dev/stdin <<'EOF'\ngit push\nEOF", "bash <<'EOF'\nls\nEOF", "cat <<'EOF' | bash\nls\nEOF",
+    "source /dev/stdin <<'EOF'\ngit push\nEOF", "source commit -F - <<'EOF'\ngit push\nEOF", "bash <<'EOF'\nls\nEOF", "cat <<'EOF' | bash\nls\nEOF",
   ])('vẫn không phân tích được: %s', (c) => expect(denied(c, 'bash')).toBe(true));
 
   it('PowerShell: here-string làm lời ghi', () => {
@@ -62,7 +62,7 @@ describe('T-06-54: chuỗi, ngoặc, chú thích, here-doc kết thúc đúng ch
   ])('PowerShell: %s', (c) => expect(denied(c, 'powershell')).toBe(true));
 
   it('chữ trong nháy vẫn là chữ', () => {
-    for (const c of ['echo "$(echo " ; git push ; echo ")"', 'echo "a \\$(git push)"', "echo '$(git push)'", 'echo $((1 << 2)); ls', 'echo "a" # it\'s', "cat <<'EOF' > a.txt\ndon't\nEOF", 'echo a#b', 'echo $#', 'x=$(ls | wc -l); echo $x', 'for ((i=0;i<3;i++)); do echo $i; done # it\'s']) expect(denied(c, 'bash'), c).toBe(false);
+    for (const c of ['echo "$(echo " ; git push ; echo ")"', 'echo "$(echo ")")"',  'echo "a \\$(git push)"', "echo '$(git push)'", 'echo $((1 << 2)); ls', 'echo "a" # it\'s', "cat <<'EOF' > a.txt\ndon't\nEOF", 'echo a#b', 'echo $#', 'x=$(ls | wc -l); echo $x', 'for ((i=0;i<3;i++)); do echo $i; done # it\'s']) expect(denied(c, 'bash'), c).toBe(false);
     for (const c of ['echo "a""; git push"', "echo 'it''s; git push'", 'echo "`$(git push)"', "echo a # it's", '<# it\'s #> ls', "echo a#b'c'"]) expect(denied(c, 'powershell'), c).toBe(false);
   });
 
