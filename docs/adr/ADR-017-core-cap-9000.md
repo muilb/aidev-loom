@@ -29,3 +29,4 @@ dịch vụ) giữ nguyên. Nội dung ADR-015 không sửa, chỉ dòng trạng
 - `scripts/size-check.ts` và `scripts/test/gates.test.ts` sửa trong một PR code riêng như ADR-015, ADR-016 (03 §7).
 - Sau khi cả hai PR vào `main` và đồng bộ xuống `int/p2-2a`, #553 và #558 vào được theo thứ tự bất kỳ. Lõi khoảng 7 005 / 9 000
   (~78 %), dưới mức cảnh báo.
+- Cái mất đi: trần rộng hơn thì ít sức ép tách lõi sớm. Việc tách xét lại khi soạn plan Phase 3 (xem Phương án).
