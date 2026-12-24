@@ -84,7 +84,7 @@ describe('check — cây sạch và vòng sửa (T-08-10)', () => {
   });
 });
 
-/** Script ghi mốc bắt đầu / kết thúc; `unit` chờ tới khi cả hai session cùng đang chạy nó; `e2e` chạy `ms` rồi thoát. */
+/** Script ghi mốc bắt đầu / kết thúc; `unit` chờ tới khi cả hai session cùng đang chạy nó; `e2e` chạy `ms` rồi thoát, `ms` = 0 thì chạy tới khi có file `nha`. */
 const PROBE = `import fs from 'node:fs';
 import path from 'node:path';
 const [, , name, dir, ms] = process.argv;
@@ -96,6 +96,7 @@ if (name === 'unit') {
 } else {
   fs.appendFileSync(path.join(dir, 'bat-dau.log'), JSON.stringify({ cwd: process.cwd() }) + '\\n');
   await sleep(Number(ms));
+  while (ms === '0' && !fs.existsSync(path.join(dir, 'nha'))) await sleep(20);
 }
 fs.appendFileSync(path.join(dir, name + '.log'), JSON.stringify({ cwd: process.cwd(), start, end: Date.now() }) + '\\n');
 `;
@@ -116,7 +117,7 @@ describe('check — khoá exclusive giữa hai session (T-08-10, F08 R2b)', () =
       // Nội dung khác nhau theo worktree: hai session cùng HEAD thì lần sau lấy kết quả từ cache (R5), không chạy.
       agent: (t) => ({ 'a.ts': `export const a = ${JSON.stringify(path.basename(t.cwd))};\n` }),
     });
-    return { s, log: (name: string) => readLog<Span>(path.join(dir, `${name}.log`)) };
+    return { s, letGo: () => fs.writeFileSync(path.join(dir, 'nha'), ''), log: (name: string) => readLog<Span>(path.join(dir, `${name}.log`)) };
   };
 
   it('AC-08-10: e2e (exclusive: db) của hai session không chồng thời gian, unit chạy song song, thời gian chờ không tính vào timeout', { timeout: T }, async () => {
@@ -131,14 +132,17 @@ describe('check — khoá exclusive giữa hai session (T-08-10, F08 R2b)', () =
   });
 
   it('F08 R2b: huỷ session đang chờ khoá → bỏ chờ, lệnh không chạy; session giữ khoá chạy xong và khoá được nhả cho session sau', { timeout: T }, async () => {
-    const { s, log } = await boot(['e2e'], 5_000, 60);
+    const { s, log, letGo } = await boot(['e2e'], 0, 120);
     const holder = await s.create('kiem');
     await expect.poll(() => log('bat-dau').length, { timeout: 60_000 }).toBe(1);
     const waiter = await s.create('kiem');
     await expect.poll(() => waiter.states('test'), { timeout: 60_000 }).toEqual(['1:running']);
+    // Không có dấu hiệu nào ở ngoài cho biết bước đã vào hàng chờ khoá: để nó chạy thêm một lúc rồi mới huỷ.
+    await new Promise((r) => setTimeout(r, 2_000));
     await s.call('command', 'session.cancel', { sessionId: waiter.id });
-    await expect.poll(() => waiter.states('test'), { timeout: 4_000 }).toEqual(['1:cancelled']);
+    await expect.poll(() => waiter.states('test'), { timeout: 10_000 }).toEqual(['1:cancelled']);
     expect(holder.states('test')).toEqual(['1:running']);
+    letGo();
     expect(await holder.settled()).toBe('succeeded');
     const next = await s.create('kiem');
     expect(await next.settled()).toBe('succeeded');
