@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
+import type { JevOptions } from '@aidev/decision-jev';
 import {
   attachRuntime, type AuditAnchor, createEventBus, createEventLog, createProviderRegistry, type HandlerRegistrar,
   type KernelRouter, type KernelServices, type ProviderRegistry, sessionEngine,
@@ -212,6 +213,8 @@ export interface EngineOptions {
   review?: ReviewPort;
   /** Decision provider (F14); vắng = Jev theo cài đặt. Test / headless truyền `fakeDecisionProvider()`. */
   decisionProvider?: DecisionProvider;
+  /** `fetch` của Jev theo cài đặt (bản đóng gói E2E: `AIDEV_E2E_JEV_URL`, `e2e-deps.ts`); vắng = `fetch` toàn cục. */
+  jevFetch?: JevOptions['fetch'];
   now?: () => number;
   timers?: PushTimers;
   /** Hẹn giờ hết hạn approval (T-09-04); vắng = `setTimeout` thật. Test truyền đồng hồ giả. */
@@ -287,7 +290,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const workflow = workflowPorts(opts, db, git, onError);
     const ports = { git, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
-    const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, onError });
+    const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, fetch: opts.jevFetch, onError });
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
     // Cổng tạo session theo project (T-12-18): tin cậy, ràng buộc nhóm, danh tính, `checks.yaml` (F08 R6).
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
