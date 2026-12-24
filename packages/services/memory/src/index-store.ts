@@ -43,6 +43,9 @@ export interface IndexStore {
   hold(projectId: string, source: string, version: string): () => void;
 }
 
+/** Version đang được giữ, theo DB: bước chọn memory và query "thử truy xuất" có index riêng nhưng dùng chung bảng. */
+const HOLDS = new WeakMap<MemoryIndexDb, Map<string, number>>();
+
 export function createIndexStore(db: MemoryIndexDb): IndexStore {
   const built = db.prepare(`SELECT 1 FROM memory_units WHERE ${AT} AND json_extract(provenance_json, '$.format') = ${FORMAT} LIMIT 1`);
   const versionsOf = db.prepare(`SELECT version, max(rowid) AS last FROM memory_units WHERE project_id = ? AND source = ? GROUP BY version ORDER BY last DESC`);
@@ -58,7 +61,8 @@ export function createIndexStore(db: MemoryIndexDb): IndexStore {
   const addFts = db.prepare(`INSERT INTO memory_fts (rowid, ${FTS.join(', ')}) VALUES (?, ?, ?, ?, ?)`);
   const addLink = db.prepare('INSERT INTO memory_links (project_id, source, version, from_id, to_id) VALUES (?, ?, ?, ?, ?)');
 
-  const holds = new Map<string, number>();
+  const holds = HOLDS.get(db) ?? new Map<string, number>();
+  HOLDS.set(db, holds);
   const holdKey = (...parts: string[]): string => JSON.stringify(parts);
   const has: IndexStore['has'] = (...at) => built.get(...at) !== undefined;
   const drop = (rids: Iterable<number>): void => {

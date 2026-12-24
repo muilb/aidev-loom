@@ -21,6 +21,16 @@ const CHARS_PER_TOKEN = { en: 3.68, vi: 3.24, ja: 2.14 } as const;
 const JA_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
 const VI_RE = /[ăâđêôơưĂÂĐÊÔƠƯ\u1ea0-\u1ef9]/;
 
+/**
+ * Ngôn ngữ của một mục (R19), đoán theo chữ viết: chữ Nhật nhiều hơn chữ có dấu tiếng Việt → `ja`, có chữ tiếng Việt → `vi`, còn lại
+ * `en`. Mục tiếng Việt viết không dấu ra `en`.
+ */
+export function langOf(text: string): 'vi' | 'ja' | 'en' {
+  const count = (re: RegExp) => text.normalize('NFC').match(new RegExp(re, 'gu'))?.length ?? 0;
+  const [ja, vi] = [count(JA_RE), count(VI_RE)];
+  return ja > vi ? 'ja' : vi > 0 ? 'vi' : 'en';
+}
+
 /** Token ước lượng của một đoạn chữ (R11). */
 export function estimateMemoryTokens(text: string): number {
   return new TokenMeter().add(text).tokens;

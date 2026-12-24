@@ -8,7 +8,8 @@ export function contextFiles(ctx: RetrievalContext): string[] {
   return [...new Set(all.filter((f) => f !== ''))].sort();
 }
 
-const norm = (s: string): string => s.normalize('NFKC').toLowerCase().trim();
+/** Chữ để so tag: NFKC, chữ thường, bỏ khoảng trắng hai đầu. */
+export const norm = (s: string): string => s.normalize('NFKC').toLowerCase().trim();
 /** Chữ Hán, kana, Hangul: không tách từ bằng khoảng trắng, nên so tag bằng chuỗi con. */
 const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 

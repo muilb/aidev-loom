@@ -97,7 +97,7 @@ const json = <T>(s: string | null): T | null => {
 };
 
 /** Chiến lược built-in theo `id` (R14): thêm chiến lược = code + ADR. */
-function strategy(id: MemoryStrategyId, units: (id: string) => MemoryUnit | undefined): RetrievalStrategy | null {
+export function strategy(id: MemoryStrategyId, units: (id: string) => MemoryUnit | undefined): RetrievalStrategy | null {
   if (id === 'score@1') return createScoreStrategy(units);
   if (id === 'navigate@1') return createNavigateStrategy(units);
   return null;
@@ -191,7 +191,7 @@ function tokensOf(u: MemoryUnit | undefined, level: string): number {
 }
 
 /** Thân đầy đủ cho cấp toàn văn (mức `deep`): index không giữ thân, lấy từ nguồn (nguồn `team` có cache theo tree hash). */
-async function bodiesOf(sources: readonly MemorySource[], ref: MemoryLoadRef, sel: Selection): Promise<Map<string, string>> {
+export async function bodiesOf(sources: readonly MemorySource[], ref: MemoryLoadRef, sel: Selection): Promise<Map<string, string>> {
   const want = new Set(sel.items.map((i) => i.unitId));
   const out = new Map<string, string>();
   for (const s of sources) for (const u of await s.load(ref)) if (want.has(u.id) && u.body) out.set(u.id, u.body);
@@ -202,7 +202,7 @@ async function bodiesOf(sources: readonly MemorySource[], ref: MemoryLoadRef, se
  * Dòng `memory_usage` của chiến lược `active` (R31): unit đã chèn theo cấp thực của nó (khối mới, hay khối dùng lại của vòng
  * trước); unit bị cắt vì trần `reason: budget`; unit không có dòng theo luật cấp (episode thứ 4) không ghi.
  */
-function usageRows(sel: Selection, id: MemoryStrategyId, units: (id: string) => MemoryUnit | undefined, packed: { placed: readonly { unitId: string; level: string }[]; cut: Set<string> }): MemoryUsageRecord[] {
+export function usageRows(sel: Selection, id: MemoryStrategyId, units: (id: string) => MemoryUnit | undefined, packed: { placed: readonly { unitId: string; level: string }[]; cut: Set<string> }): MemoryUsageRecord[] {
   const levels = new Map<string, string>();
   for (const p of packed.placed) if (!levels.has(p.unitId) || p.level === 'full') levels.set(p.unitId, p.level);
   const out: MemoryUsageRecord[] = [];

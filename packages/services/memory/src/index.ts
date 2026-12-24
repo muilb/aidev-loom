@@ -2,11 +2,21 @@
 // `Packer`, đo `memory_usage`, lint, eval; cài đặt interface của ADR-011 (khai ở `contracts`).
 // Khung do T-15-02 tạo (ADR-013 §2, §4: trần `size-check` 2 000 dòng, mức rủi ro 2). Phụ thuộc theo Q1-F15-1: chỉ
 // `@aidev/contracts`, `@aidev/kernel` (API công khai), npm `yaml`; không import package dịch vụ nào (`services-dag`).
+import { type ApiParsedInput, resolveMemoryConfig } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
-import type { MemoryDb } from './episodes.ts';
+import { type BrowseDeps, getMemory, listMemory } from './browse.ts';
+import { createEpisodeSource } from './episodes.ts';
+import type { MemoryIndexDb } from './index-store.ts';
+import { createMemoryIndexes } from './indexes.ts';
 import type { RepoFiles } from './lint.ts';
-import { type ConfigCommit, lintHandler } from './lint-query.ts';
-import { createTeamSource, type MemoryTreeReader } from './team-source.ts';
+import { atConfig, type ConfigCommit, lintHandler, notConfigured } from './lint-query.ts';
+import { createPersonalSource } from './personal.ts';
+import { fail } from './public.ts';
+import { MEMORY_CONFIG_FILE, type MemorySnapshotDeps, parseMemoryConfigFile } from './snapshot.ts';
+import { createTeamSource, type MemoryTreeReader, type TeamSource } from './team-source.ts';
+import { tryRetrieve } from './try-retrieve.ts';
+import { createUsageReader, type UsageReader } from './usage-query.ts';
+import { createVerifyMarker, type VerifyGit } from './verify.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
 export { createEpisodeSource, EPISODE_LIMITS, EPISODE_TAGS, type MemoryDb } from './episodes.ts';
@@ -34,16 +44,54 @@ export interface MemoryDeps {
   readonly onError?: (err: unknown) => void;
   /** Đọc `.aidev/memory/` ở một commit (T-15-03) cho `createTeamSource`; vắng = engine chưa nối git. */
   readonly tree?: MemoryTreeReader;
-  /** DB của engine cho `createEpisodeSource`, `createPersonalSource` (T-15-04). */
-  readonly db?: MemoryDb;
-  /** Mọi đường dẫn ở một commit, cho lint `paths` (T-15-13). */
+  /** DB của engine: `createEpisodeSource`, `createPersonalSource` (T-15-04), index và `memory_usage` (T-15-16). */
+  readonly db?: MemoryIndexDb;
+  /** Mọi đường dẫn ở một commit, cho lint `paths` (T-15-13) và nhãn "cần xác minh" (T-15-07). */
   readonly files?: RepoFiles;
   /** Commit cấu hình hiện tại của project (T-15-13). */
   readonly commit?: ConfigCommit;
+  /** `.aidev/memory.yaml` ở một commit, cho `memory.tryRetrieve` (T-15-16). */
+  readonly configFile?: MemorySnapshotDeps['configFile'];
+  /** Git cho nhãn "cần xác minh" (T-15-07); vắng = không gắn nhãn. */
+  readonly verify?: VerifyGit;
+  readonly now?: () => number;
 }
 
-/** Đăng ký handler của `service-memory` lên router. `memory.list / get / usage / tryRetrieve / metrics`, `memory.eval.run` do task F15 sau thêm. */
+/** Phần cần cả git lẫn DB; dựng ở lần hỏi đầu tiên, không phải lúc mở engine. */
+function createQueries(deps: MemoryDeps, team: TeamSource | undefined, usage: () => UsageReader) {
+  const { db, files, commit, configFile, onError } = deps;
+  if (!db || !team || !files || !commit || !configFile) throw notConfigured();
+  const sources = { team, episodes: createEpisodeSource({ db }), personal: createPersonalSource({ db }) };
+  const verify = deps.verify ? createVerifyMarker({ files, git: deps.verify, onError }) : undefined;
+  const browse: BrowseDeps = { sources, files, verify, usage: usage() };
+  const indexes = createMemoryIndexes({ db, onError });
+  return {
+    list: (input: ApiParsedInput<'memory.list'>) => atConfig(commit, input.projectId, onError, (at) => listMemory(browse, at, input)),
+    get: (input: ApiParsedInput<'memory.get'>) => atConfig(commit, input.projectId, onError, (at) => getMemory(browse, at, input.id)),
+    tryRetrieve: (input: ApiParsedInput<'memory.tryRetrieve'>) => atConfig(commit, input.projectId, onError, async (at) => {
+      const { file, issue } = parseMemoryConfigFile(await configFile(at.root, at.configSha));
+      if (issue !== undefined) onError?.(new Error(`${MEMORY_CONFIG_FILE} ở ${at.configSha.slice(0, 12)} bị bỏ qua (${issue}), dùng cấu hình mặc định`));
+      return tryRetrieve({ sources, indexes, verify }, at, resolveMemoryConfig(file, at.settings), input);
+    }),
+  };
+}
+
+const once = <T>(make: () => T): (() => T) => {
+  let made: { value: T } | undefined;
+  return () => (made ??= { value: make() }).value;
+};
+
+/** Đăng ký handler của `service-memory` lên router. `memory.metrics`, `memory.eval.run` do task F15 sau thêm. */
 export function registerMemoryHandlers(router: KernelRouter, deps: MemoryDeps = {}): void {
   const team = deps.tree ? createTeamSource({ reader: deps.tree, onError: deps.onError }) : undefined;
+  const usage = once(() => {
+    if (!deps.db) throw fail('unsupported', 'not_configured', 'Engine chưa nối DB cho memory');
+    return createUsageReader(deps.db, deps.now ?? Date.now);
+  });
+  const queries = once(() => createQueries(deps, team, usage));
   router.handle('memory.lint', lintHandler({ team, files: deps.files, commit: deps.commit, onError: deps.onError }));
+  router.handle('memory.list', async (input) => queries().list(input));
+  router.handle('memory.get', async (input) => queries().get(input));
+  router.handle('memory.usage', async (input) => usage().report(input));
+  router.handle('memory.tryRetrieve', async (input) => queries().tryRetrieve(input));
 }

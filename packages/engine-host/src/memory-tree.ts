@@ -41,12 +41,28 @@ export function gitMemoryTree(git: GitClient): MemoryTreeReader {
   };
 }
 
+/** `.aidev/memory.yaml` ở một commit, cho snapshot (T-15-09) và `memory.tryRetrieve` (T-15-16). */
+async function memoryConfigFile(git: GitClient, root: string, sha: string): ReturnType<MemorySnapshotDeps['configFile']> {
+  const max = MEMORY_CONFIG_MAX_BYTES;
+  const t = await readTreeFiles(git, root, sha, [MEMORY_CONFIG_FILE], { maxFiles: 1, maxBytes: max, maxFileBytes: max, only: (p) => p === MEMORY_CONFIG_FILE });
+  if ('tooLarge' in t) return { skipped: 'too_large' };
+  const [file] = t.files;
+  if (file) {
+    const text = utf8(file.data);
+    return text === null ? { skipped: 'not_utf8' } : { text };
+  }
+  const [skip] = t.skipped;
+  return skip ? { skipped: skip.kind } : null;
+}
+
 /** Các cổng git của `registerMemoryHandlers`. Commit cấu hình của project lấy như `projectWorkflowSource` (02 §3.9, lần fetch gần nhất). */
-export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit'>> {
+export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit' | 'configFile' | 'verify'>> {
   const store = createProjectStore(db);
   return {
     tree: gitMemoryTree(git),
     files: (root, sha) => listPathsAt(git, root, sha),
+    configFile: (root, sha) => memoryConfigFile(git, root, sha),
+    verify: gitVerify(git),
     async commit(projectId) {
       const row = store.getActive(projectId);
       if (!row) return null;
@@ -70,18 +86,7 @@ export function memorySnapshotDeps(d: { git: GitClient; db: Db; onError?: ((err:
       const sha = await commitOf(d.git, row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }));
       return sha === null ? null : { root: row.path, configSha: sha, settings: {} };
     },
-    async configFile(root, sha) {
-      const max = MEMORY_CONFIG_MAX_BYTES;
-      const t = await readTreeFiles(d.git, root, sha, [MEMORY_CONFIG_FILE], { maxFiles: 1, maxBytes: max, maxFileBytes: max, only: (p) => p === MEMORY_CONFIG_FILE });
-      if ('tooLarge' in t) return { skipped: 'too_large' };
-      const [file] = t.files;
-      if (file) {
-        const text = utf8(file.data);
-        return text === null ? { skipped: 'not_utf8' } : { text };
-      }
-      const [skip] = t.skipped;
-      return skip ? { skipped: skip.kind } : null;
-    },
+    configFile: (root, sha) => memoryConfigFile(d.git, root, sha),
     sources: { team: createTeamSource({ reader: gitMemoryTree(d.git), onError: d.onError }), episodes: createEpisodeSource({ db: d.db }), personal: createPersonalSource({ db: d.db }) },
     onError: d.onError,
   };
