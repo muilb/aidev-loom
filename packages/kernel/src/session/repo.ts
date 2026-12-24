@@ -5,6 +5,7 @@ import {
 } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
 import { nodeLinks, PR_OUTPUT_SQL, sessionGit } from './git-view.ts';
+import { runsUnscoped } from './read-scope.ts';
 
 export interface SessionRow {
   id: string;
@@ -45,6 +46,8 @@ export interface SnapshotBrief {
   source: WorkflowSource;
   agents: Record<string, AgentChoice>;
   firstRole: string | null;
+  /** Phạm vi đọc ghi lúc tạo (`policy_json`); null = snapshot cũ / chưa nối nguồn. */
+  readScope: Parameters<typeof runsUnscoped>[0] | null;
 }
 
 const SESSION_COLS = `id, seq, project_id AS projectId, parent_id AS parentId, workflow_snapshot AS snapshot, title, request,
@@ -72,11 +75,12 @@ export function requireSessionRow(db: Db, id: string): SessionRow {
 interface SnapshotRow {
   workflowJson: string;
   agentsJson: string | null;
+  policyJson: string | null;
 }
 
 export function readSnapshotBrief(db: Db, hash: string): SnapshotBrief {
   const row = db
-    .prepare('SELECT workflow_json AS workflowJson, agents_json AS agentsJson FROM workflow_snapshots WHERE hash = ?')
+    .prepare('SELECT workflow_json AS workflowJson, agents_json AS agentsJson, policy_json AS policyJson FROM workflow_snapshots WHERE hash = ?')
     .get<SnapshotRow>(hash);
   if (!row) throw new Error(`kernel: thiếu snapshot ${hash}`);
   const wf = JSON.parse(row.workflowJson) as { workflow: { id: string; title: string; steps: { uses: string; with?: { role?: string } }[] }; source: WorkflowSource };
@@ -88,6 +92,7 @@ export function readSnapshotBrief(db: Db, hash: string): SnapshotBrief {
     agents: Object.fromEntries(Object.entries(agents).map(([role, a]) => [role, { provider: a.ref.provider, model: a.ref.model }])),
     // Vai trò của bước agent đầu tiên (bước khác `agent` không có `with.role`).
     firstRole: wf.workflow.steps.find((s) => s.uses === 'agent')?.with?.role ?? null,
+    readScope: (row.policyJson ? (JSON.parse(row.policyJson) as { readScope?: SnapshotBrief['readScope'] }).readScope : undefined) ?? null,
   };
 }
 
@@ -99,6 +104,8 @@ export interface DetailExtras {
   pausePending?: boolean;
   /** Approval đang chờ (F03 R3); vắng = không biết. */
   pendingApprovalId?: string | null;
+  /** Manifest provider, để báo `agentUnscoped` (AC-06-18) theo phạm vi đọc lúc tạo (session chỉ bị siết); vắng = không báo. */
+  manifest?: (provider: string) => Parameters<typeof runsUnscoped>[1] | undefined;
 }
 
 /**
@@ -125,6 +132,8 @@ export function visibleQueueReason(state: SessionState, r: QueueReason | null): 
 
 export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {
   const fallbackAgent = snap.firstRole ? (snap.agents[snap.firstRole] ?? null) : null;
+  const agent = extras.agent === undefined ? fallbackAgent : extras.agent;
+  const m = agent && snap.readScope ? extras.manifest?.(agent.provider) : undefined;
   return {
     id: row.id,
     seq: row.seq,
@@ -142,7 +151,8 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     iteration: row.iteration,
     budget: { decisions: { ...DEFAULT_DECISION_BUDGET }, ...((row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget) },
     usage: { decision: ZERO_DECISION_USAGE, ...((row.usageJson ? JSON.parse(row.usageJson) : ZERO_SESSION_USAGE) as SessionUsage) },
-    agent: extras.agent === undefined ? fallbackAgent : extras.agent,
+    agent,
+    ...(m && snap.readScope && runsUnscoped(snap.readScope, m) ? { agentUnscoped: true as const } : {}),
     isolationLevel: 'A',
     pinned: row.pinned === 1,
     archived: row.archived === 1,

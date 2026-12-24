@@ -279,6 +279,7 @@ Tab Bảo mật của màn Projects (F12 R11, R15–R17; T-12-30). **JA: Cần O
 | follow app setting | Theo cài đặt app | アプリの設定に従う | `readScope: null` |
 | extra readable folders | Thư mục được đọc thêm | 追加で読み取れるフォルダー | `readAllow`, chỉ đọc |
 | provider that cannot enforce read scope | Provider không ép được phạm vi đọc | 読み取り範囲を強制できないプロバイダー | `allowUnscopedProviders`; v1: Codex |
+| unscoped provider label | Provider này không bị giới hạn đọc | このプロバイダーは読み取りが制限されません | nhãn cảnh báo AC-06-18 (`unscoped`, `agentUnscoped`; T-06-50) |
 | uncommitted | Chưa commit | 未コミット | thay đổi trong `.aidev/` chưa có hiệu lực |
 
 Tab Ràng buộc nhóm của màn Projects (F12 R2c; T-12-28). **JA: Cần Owner duyệt.**

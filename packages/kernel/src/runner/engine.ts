@@ -69,7 +69,7 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     const queueReason = row.state === 'running' ? turnWaitReason(services, rt, row.id) : scheduler.queueReason(row.id);
     const review = rt.review;
     return {
-      queueReason, ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id),
+      queueReason, ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id), manifest: (p: string) => rt.providers.get(p)?.manifest,
       ...(review ? { pendingApprovalId: pendingApprovalOf(services.db, review, row) } : {}),
     };
   };

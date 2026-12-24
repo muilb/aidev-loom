@@ -3,16 +3,18 @@
 import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UnscopedBadge } from '../../components/UnscopedBadge.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { visibleName } from '../../screens/sessions/common/visibleText.ts';
 import { BaseField, TeamRules, previewNotices, type BaseFieldProps } from './base.tsx';
 import { BUDGET_FIELDS, budgetText, type BudgetCheck, type BudgetDraft, type BudgetField } from './budget.ts';
 
-function AgentLine({ a }: { a: AgentResolution }) {
+export function AgentLine({ a }: { a: AgentResolution }) {
   const { t } = useTranslation('f02');
   return (
     <li>
       {a.selected ? t('preview.agent', { role: a.role, provider: a.selected.provider, model: a.selected.model }) : t('preview.agentNone', { role: a.role })}
+      {a.selected && a.unscoped && <UnscopedBadge />}
       {a.skipped.map((s) => (
         <span key={`${s.ref.provider}/${s.ref.model}`} className="ns-hint ns-skip">
           {t('preview.skipped', { provider: s.ref.provider, model: s.ref.model, reason: t(`skipReason.${s.reason}`) })}
