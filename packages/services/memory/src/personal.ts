@@ -2,9 +2,9 @@
 // thêm / sửa / xoá ở Phase 3 (R59). Không lên repo, không gửi Jev (R28).
 import { createHash } from 'node:crypto';
 import { MEMORY_ENTRY_LIMITS, type MemorySource, type MemoryUnit } from '@aidev/contracts';
+import { clipBytes, safeLine, safeText, usablePath } from '@aidev/service-memory-retrieval';
 import type { MemoryDb } from './episodes.ts';
 import { NO_STORE_VERSION } from './team-source.ts';
-import { clipBytes, safeLine, safeText, usablePath } from './text.ts';
 
 /** Số mục mới nhất được đọc (spec không nêu). Từng mục theo giới hạn R15 (`MEMORY_ENTRY_LIMITS`), phần vượt bị cắt. */
 export const PERSONAL_MAX = 500;

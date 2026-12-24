@@ -18,6 +18,8 @@
 /packages/services/config/            @muilb
 # ADR-013 §2: package dịch vụ memory (T-15-02, F15).
 /packages/services/memory/            @muilb
+# ADR-018 §4: phần truy xuất memory (T-15-26).
+/packages/services/memory-retrieval/  @muilb
 /packages/adapters/isolation/         @muilb
 /packages/adapters/process/           @muilb
 /packages/adapters/store/             @muilb

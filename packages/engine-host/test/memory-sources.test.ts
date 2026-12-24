@@ -6,9 +6,10 @@ import path from 'node:path';
 import { openStore } from '@aidev/adapter-store';
 import { type AuditKeyring, type Db, type MemoryUnit, MemoryUnitSchema, utf8Bytes } from '@aidev/contracts';
 import { runtimeOf, stepRegistry, type StepType } from '@aidev/kernel';
-import { createEpisodeSource, createPersonalSource, EPISODE_LIMITS, EPISODE_TAGS, NO_STORE_VERSION, PERSONAL_MAX } from '@aidev/service-memory';
+import { createEpisodeSource, createPersonalSource, EPISODE_LIMITS, NO_STORE_VERSION, PERSONAL_MAX } from '@aidev/service-memory';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EPISODE_TAGS } from '@aidev/service-memory-retrieval';
 import { startEngine, WORKFLOWS_DIR } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 

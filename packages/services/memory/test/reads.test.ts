@@ -2,7 +2,8 @@
 // khoảng trắng và cắt ở ~300 ký tự (02 §5). Kiểm trên file thật, bảng thật: engine-host/test/agent-memory.test.ts.
 import { MemoryUsageRecordSchema } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { createReadMeter, estimateMemoryTokens, type MemoryDb } from '../src/index.ts';
+import { estimateMemoryTokens } from '@aidev/service-memory-retrieval';
+import { createReadMeter, type MemoryDb } from '../src/index.ts';
 
 const md = (id: string, body: string, type = 'pitfall') => `---\nid: ${id}\ntitle: ${id}\nsummary: s\ntype: ${type}\nsources: [{ pr: 1 }]\n---\n${body}\n`;
 const DIR = '.aidev/memory/';

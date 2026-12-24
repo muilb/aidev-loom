@@ -1,18 +1,17 @@
 // @aidev/service-memory — memory dự án (F15): nguồn `team` / `episodes` / `personal`, index, `score@1` / `navigate@1`,
 // `Packer`, đo `memory_usage`, lint, eval; cài đặt interface của ADR-011 (khai ở `contracts`).
-// Khung do T-15-02 tạo (ADR-013 §2, §4: trần `size-check` 2 000 dòng, mức rủi ro 2). Phụ thuộc theo Q1-F15-1: chỉ
-// `@aidev/contracts`, `@aidev/kernel` (API công khai), npm `yaml`; không import package dịch vụ nào (`services-dag`).
+// Khung do T-15-02 tạo (ADR-013 §2, §4: trần `size-check` theo ADR-016, mức rủi ro 2). Phụ thuộc theo Q1-F15-1 và
+// ADR-018: `@aidev/contracts`, `@aidev/kernel` (API công khai), `@aidev/service-memory-retrieval`, npm `yaml` (`services-dag`).
 import { type ApiParsedInput, resolveMemoryConfig } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { fail, type RepoFiles } from '@aidev/service-memory-retrieval';
 import { type BrowseDeps, getMemory, listMemory } from './browse.ts';
 import { configHandler, type CoreFileSizes } from './config-query.ts';
 import { createEpisodeSource } from './episodes.ts';
 import type { MemoryIndexDb } from './index-store.ts';
 import { createMemoryIndexes } from './indexes.ts';
-import type { RepoFiles } from './lint.ts';
 import { atConfig, type ConfigCommit, lintHandler, notConfigured } from './lint-query.ts';
 import { createPersonalSource } from './personal.ts';
-import { fail } from './public.ts';
 import { MEMORY_CONFIG_FILE, type MemorySnapshotDeps, parseMemoryConfigFile } from './snapshot.ts';
 import { createTeamSource, type MemoryTreeReader, type TeamSource } from './team-source.ts';
 import { tryRetrieve } from './try-retrieve.ts';
@@ -20,16 +19,15 @@ import { createUsageReader, type ProjectMemoryTotals, type UsageReader } from '.
 import { createVerifyMarker, type VerifyGit } from './verify.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
-export { createEpisodeSource, EPISODE_LIMITS, EPISODE_TAGS, type MemoryDb } from './episodes.ts';
-export { contextFiles, tagMatcher } from './context.ts';
+export { createEpisodeSource, EPISODE_LIMITS, type MemoryDb } from './episodes.ts';
 export type { MemoryIndexDb } from './index-store.ts';
 export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.ts';
 export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
-export { lintMemory, lintStore, type MemoryLintReport, type RepoFiles } from './lint.ts';
+export { lintMemory, lintStore, type MemoryLintReport } from './lint.ts';
 export type { ConfigCommit } from './lint-query.ts';
 export type { CoreFileSizes } from './config-query.ts';
 export { createNavigateStrategy, NAVIGATE_ID, NAVIGATE_QUERY_LIMIT, NAVIGATE_SIGNALS, type NavigateTrace } from './navigate.ts';
-export { estimateMemoryTokens, MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
+export { MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
 export { createReadMeter, type ReadMeterDeps, type WorktreeMemoryFile } from './reads.ts';
 export { createScoreStrategy, SCORE_ID, SCORE_WEIGHTS, SCORE_ZONES, type ScoreTrace } from './score.ts';

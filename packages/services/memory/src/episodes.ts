@@ -3,8 +3,8 @@
 import { createHash } from 'node:crypto';
 import { type Db, GitPrOutputSchema, type MemorySource, type MemoryUnit, TERMINAL_STATES } from '@aidev/contracts';
 import { branchOf } from '@aidev/kernel';
+import { clip, EPISODE_TAGS, safeLine, usablePath, within } from '@aidev/service-memory-retrieval';
 import { NO_STORE_VERSION } from './team-source.ts';
-import { clip, safeLine, usablePath, within } from './text.ts';
 
 /** Cổng DB của `service-memory`: engine-host truyền DB của engine; nguồn memory chỉ có câu `SELECT`. */
 export type MemoryDb = Pick<Db, 'prepare'>;
@@ -14,8 +14,6 @@ export const EPISODE_LIMITS = {
   episodes: 1000, titleChars: 200, requestChars: 500, summaryChars: 400, lineChars: 200, pathChars: 300,
   findings: 10, checks: 20, files: 20, paths: 100, pathsBytes: 8 * 1024, bodyBytes: 8 * 1024,
 } as const;
-/** Tag cho tín hiệu "episode có finding hoặc check fail" (R24). Có `:` nên không trùng từ nào trong yêu cầu. */
-export const EPISODE_TAGS = { finding: 'episode:finding', checkFailed: 'episode:check-failed' } as const;
 
 /** Tăng khi đổi cách tóm tắt hay bộ che secret: index đã lưu (R9) theo version cũ không được dùng lại. */
 const FORMAT = 1;

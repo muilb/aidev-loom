@@ -2,8 +2,9 @@
 // "Được chèn" là dòng `mode: active` không bị cắt vì trần; shadow và mục bị cắt không vào prompt nên đếm riêng. Dòng `kind: read`
 // do `reads.ts` ghi. Tổng chi phí (R47) lấy qua cổng `totals`: phần Jev nằm ở bảng quyết định, gói này không được đọc (INV-15).
 import { type ApiOutput, type ApiParsedInput, MEMORY_PAGE_MAX, type MemoryScope, type MemoryUsageTotals } from '@aidev/contracts';
+import { fail, publicId } from '@aidev/service-memory-retrieval';
 import type { MemoryDb } from './episodes.ts';
-import { byKey, decodeCursor, encodeCursor, fail, publicId, sortKey } from './public.ts';
+import { byKey, decodeCursor, encodeCursor, sortKey } from './public.ts';
 
 const DAY = 86_400_000;
 const RANGE_DAYS = { '7d': 7, '30d': 30, '90d': 90 } as const;

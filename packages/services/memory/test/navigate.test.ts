@@ -2,7 +2,8 @@
 // so glob của unit với file, `links` trả lân cận 1 bước cả hai chiều. Index thật (T-15-05) thay vào ở T-15-10.
 import { MemoryUsageRecordSchema, type IndexHit, type IndexQuery, type IndexSet, type MemoryIndex, type MemoryUnit, type RetrievalContext, type RetrievalStrategy, type Selection } from '@aidev/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { contextFiles, createNavigateStrategy, NAVIGATE_ID, runShadow, SHADOW_BUDGET_MS, shadowUsage, tagMatcher } from '../src/index.ts';
+import { contextFiles, tagMatcher } from '@aidev/service-memory-retrieval';
+import { createNavigateStrategy, NAVIGATE_ID, runShadow, SHADOW_BUDGET_MS, shadowUsage } from '../src/index.ts';
 
 const unit = (id: string, o: Partial<MemoryUnit> = {}): MemoryUnit => ({
   id, tier: 'semantic', scope: 'team', kind: 'pitfall', title: id, summary: `tóm tắt ${id}`, paths: [], tags: [], links: [], status: 'active',

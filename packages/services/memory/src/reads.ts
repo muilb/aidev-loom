@@ -5,9 +5,9 @@
 // File sai định dạng không phải unit (R18) nên không ghi. Đọc bằng lệnh shell (`cat`, mọi lần đọc của Codex) không đếm được.
 import { randomUUID } from 'node:crypto';
 import type { ExecutedToolCall } from '@aidev/kernel';
+import { estimateMemoryTokens } from '@aidev/service-memory-retrieval';
 import { parseEntry } from './entry.ts';
 import type { MemoryDb } from './episodes.ts';
-import { estimateMemoryTokens } from './packer.ts';
 
 /** File của kho memory mà `file` (tuyệt đối, hay tương đối với `cwd`) trỏ tới trong worktree `cwd`; không phải mục của kho → null. */
 export type WorktreeMemoryFile = (cwd: string, file: string) => { path: string; text: string } | null;

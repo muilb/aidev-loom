@@ -128,7 +128,8 @@ interface MemoryTreeReader {
   ngoài `@aidev/contracts`, `@aidev/kernel`: **không** package dịch vụ nào (thông tin project và cấu hình đọc qua cổng của
   lõi); npm: `yaml` (đã có trong repo, cùng bản `2.8.1`, để parse frontmatter và `.aidev/memory.yaml`) — thêm vào danh
   sách dependency của T-06-09. Glob cho `paths` tự cài (tập con `*`, `**`, `?`), không thêm thư viện.
-  **Owner chốt 2026-12-22:** theo đề xuất.
+  **Owner chốt 2026-12-22:** theo đề xuất. Sửa bởi ADR-018 (Owner duyệt 2026-12-24): được import thêm
+  `@aidev/service-memory-retrieval`.
 - **Q1-F15-2 (đã chốt)** — Chat có project nhận memory `lean` (R14, R33) ngay Phase 2? **Owner chốt 2026-12-15:** Phase 2
   chỉ bật memory cho bước `agent` của workflow; memory cho chat dời sang Phase 3 (phiên spec sửa dòng R10 của F04 cho khớp).
 - **Q1-F15-3** — AC-15-28 (`verify` fail khi lint lỗi) và AC-15-29 (CI chạy `aidev-cli verify` trên PR có commit memory)

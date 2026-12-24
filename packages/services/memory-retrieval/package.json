@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/service-memory-retrieval",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F15 phần truy xuất memory: hàm dùng chung, index, chiến lược, đóng khối; chỉ phụ thuộc contracts (ADR-018). Khung do T-15-26 tạo.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}
