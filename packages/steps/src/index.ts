@@ -18,7 +18,7 @@ export { checkStep, runCheckStep } from './check/index.ts';
 export { gitCommitStep, runGitCommitStep } from './git-commit/index.ts';
 export { gitPrStep, runGitPrStep } from './git-pr/index.ts';
 export { policyStep, runPolicyStep, type PolicyCapable, type PolicyPort } from './policy/index.ts';
-export { evaluatePolicy, needsContent, type PolicyDiffEntry } from './policy/rules.ts';
+export { evaluatePolicy, needsContent, policyGlob, type PolicyDiffEntry } from './policy/rules.ts';
 // F09 (T-09-06): `approval`, `input`.
 export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, type ScopeDiffCapable, type ScopeDiffPort, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
 export { inputStep, runInputStep } from './input/index.ts';

@@ -49,7 +49,7 @@ export const projectSettingKey = (projectId: string, key: string) => `project.${
 /**
  * Event cho thay đổi cấu hình (F12 R15, R16, R19; `SettingsChangedPayloadSchema`):
  * - `readScope`, `allowUnscopedProviders`, `decisions` → mỗi khoá một `settings_changed` ghi giá trị cũ / mới;
- * - khoá khác (namespace, sparse, readAllow, workflowSuggest, ghi đè vai trò) → một `settings_changed {keys}`.
+ * - khoá khác (namespace, sparse, readAllow, workflowSuggest, memory, ghi đè vai trò) → một `settings_changed {keys}`.
  * Không đổi gì → không có event.
  */
 export function settingsChangeEvents(projectId: string, before: ProjectSettingsV2, after: ProjectSettingsV2): EventInput[] {
@@ -62,7 +62,7 @@ export function settingsChangeEvents(projectId: string, before: ProjectSettingsV
   }
   if (!same(before.decisions, after.decisions)) valued('project.decisions', before.decisions, after.decisions);
   const keys: string[] = [];
-  for (const k of ['namespace', 'sparse', 'readAllow', 'workflowSuggest'] as const) {
+  for (const k of ['namespace', 'sparse', 'readAllow', 'workflowSuggest', 'memory'] as const) {
     if (!same(before[k], after[k])) keys.push(projectSettingKey(projectId, k));
   }
   const roles = new Set([...Object.keys(before.agents.roles), ...Object.keys(after.agents.roles)]);

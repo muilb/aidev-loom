@@ -8,7 +8,7 @@ describe('service-memory — đăng ký handler (T-15-02, T-15-13)', () => {
     const handle = vi.fn<(name: string, h: (input: { projectId: string }) => Promise<unknown>) => void>();
     const publish = vi.fn();
     registerMemoryHandlers({ services: {}, handle, publish } as unknown as KernelRouter, deps);
-    expect(handle.mock.calls.map((c) => c[0])).toEqual(['memory.lint', 'memory.list', 'memory.get', 'memory.usage', 'memory.tryRetrieve']);
+    expect(handle.mock.calls.map((c) => c[0])).toEqual(['memory.lint', 'memory.list', 'memory.get', 'memory.usage', 'memory.tryRetrieve', 'memory.config']);
     expect(publish).not.toHaveBeenCalled();
     return (handle.mock.calls[0] as (typeof handle.mock.calls)[number])[1]({ projectId: 'p1' });
   };

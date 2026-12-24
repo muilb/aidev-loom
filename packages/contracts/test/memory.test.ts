@@ -18,6 +18,7 @@ import {
   memoryBodyIssue,
   memoryCapTokens,
   memoryWikiLinks,
+  MEMORY_CORE_WARN_BYTES,
   resolveMemoryConfig,
   utf8Bytes,
   type MemoryGateway,
@@ -250,7 +251,7 @@ describe('eval, đề xuất, cổng (F15 R12, R13, R34, R50)', () => {
 
 describe('API memory Phase 2 (F15 §6)', () => {
   it('đúng loại query / command', () => {
-    for (const q of ['memory.list', 'memory.get', 'memory.usage', 'memory.tryRetrieve', 'memory.metrics', 'memory.lint'] as const) {
+    for (const q of ['memory.list', 'memory.get', 'memory.usage', 'memory.tryRetrieve', 'memory.metrics', 'memory.lint', 'memory.config'] as const) {
       expect(apiKind(q)).toBe('query');
     }
     expect(apiKind('memory.eval.run')).toBe('command');
@@ -285,6 +286,25 @@ describe('API memory Phase 2 (F15 §6)', () => {
     expect(MemoryLintIssueSchema.safeParse(i).success).toBe(true);
     expect(MemoryLintIssueSchema.safeParse({ ...i, severity: 'warning', code: 'orphan' }).success).toBe(true);
     expect(MemoryLintIssueSchema.safeParse({ ...i, code: 'typo' }).success).toBe(false);
+  });
+
+  it('memory.config (F12 R3b): cấu hình đã gộp, file, ghi đè, kích thước file lõi', () => {
+    const s = ENGINE_QUERIES['memory.config'].output;
+    const effective = { ...resolveMemoryConfig({ schema: 'aidev/memory@1', level: 'lean' }, { holdout: 5 }) };
+    const out = {
+      configSha: 'a'.repeat(40),
+      effective,
+      file: { present: true, values: { schema: 'aidev/memory@1', level: 'lean' }, issue: null },
+      project: { holdout: 5 },
+      coreFiles: [{ path: 'CLAUDE.md', bytes: 9000 }, { path: 'AGENTS.md', bytes: null }],
+    };
+    expect(s.safeParse(out).success).toBe(true);
+    expect(effective).toMatchObject({ enabled: true, level: 'lean', holdout: 5 });
+    expect(s.safeParse({ ...out, coreFiles: [{ path: 'README.md', bytes: 1 }] }).success).toBe(false);
+    expect(s.safeParse({ ...out, coreFiles: [{ path: 'CLAUDE.md', bytes: 1, text: 'x' }] }).success).toBe(false);
+    expect(s.safeParse({ ...out, project: { wiki: true } }).success).toBe(false);
+    expect(MEMORY_CORE_WARN_BYTES).toBe(8192);
+    expect(ENGINE_QUERIES['memory.config'].input.safeParse({ projectId: PID, extra: 1 }).success).toBe(false);
   });
 
   it('memory.eval.run: 1–5 chiến lược, mức tuỳ chọn', () => {

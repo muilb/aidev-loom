@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { AgentRefSchema, AgentRoleSchema } from '../agent.ts';
 import { IdSchema } from '../common.ts';
-import { CustomRoleIdSchema, RoleDefinitionSchema } from '../roles.ts';
+import { CustomRoleIdSchema, RoleDefinitionSchema, RoleLabelSchema } from '../roles.ts';
 import { ConfigFileErrorSchema } from './project-config.ts';
 import { endpoint, OkOutputSchema } from './endpoint.ts';
 
@@ -21,7 +21,7 @@ export const RoleListSourceSchema = z.enum(ROLE_LIST_SOURCES);
 const ProjectRefNameSchema = z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(200) });
 
 /**
- * Một vai trò ở `roles.list`. `label` = `null` với vai trò gốc (UI lấy nhãn theo ngôn ngữ). `chain` = `null` → dùng chuỗi của
+ * Một vai trò ở `roles.list`. `label` = `null` với vai trò gốc (UI lấy nhãn theo ngôn ngữ); vai trò tuỳ chỉnh giữ nguyên dạng đã lưu. `chain` = `null` → dùng chuỗi của
  * `base` (01 §3.3). `overridesApp` = vai trò project trùng id vai trò cấp app (nhãn "ghi đè"). `uncommitted` = định nghĩa ở
  * working tree khác commit cấu hình (chưa có hiệu lực, chỉ nguồn `project`).
  */
@@ -31,7 +31,8 @@ export const RoleListItemSchema = z.strictObject({
   source: RoleListSourceSchema,
   /** Project của vai trò nguồn `project`; `null` với nguồn khác. */
   projectId: IdSchema.nullable(),
-  label: z.string().max(60).nullable(),
+  /** Chuỗi hoặc `{vi?, ja?}` như định nghĩa (`roleLabelText` để hiện). */
+  label: RoleLabelSchema.nullable(),
   description: z.string().max(500).optional(),
   chain: z.array(AgentRefSchema).max(10).nullable(),
   diversity: z.enum(['model', 'provider', 'none']).optional(),

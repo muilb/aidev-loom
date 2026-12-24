@@ -1,7 +1,7 @@
 // Vai trò của project (F12 R6c; T-12-29), chỉ xem: đọc từ `.aidev/roles.yaml` ở commit cấu hình qua `roles.list({projectId})`. Nhãn
 // "project"; trùng id với vai trò cấp app → thêm nhãn "ghi đè". File có thay đổi chưa commit → cảnh báo. Mục sai hiện kèm lý do.
 // Nhãn và mô tả do người trong nhóm viết → hiện ký tự vô hình thành dạng thấy được.
-import type { ProjectConfigOutput, RoleConfigError, RoleListItem, RolesListOutput } from '@aidev/contracts';
+import { roleLabelText, type ProjectConfigOutput, type RoleConfigError, type RoleListItem, type RolesListOutput } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { Uncommitted } from './ProjectRules.tsx';
@@ -9,11 +9,11 @@ import { ROLES_FILE } from './roles-model.ts';
 import { fileState } from './security-model.ts';
 
 function RoleRow({ role }: { role: RoleListItem }) {
-  const { t } = useTranslation('f12');
+  const { t, i18n } = useTranslation('f12');
   return (
     <tr>
       <th scope="row">
-        {visibleName(role.label ?? role.id)} <code>{role.id}</code>
+        {visibleName(role.label === null ? role.id : roleLabelText(role.label, i18n.language))} <code>{role.id}</code>
         <span className="pj-tags">
           <span className="pj-tag">{t('projects.agent.roles.tag.project')}</span>
           {role.overridesApp && <span className="pj-tag">{t('projects.agent.roles.tag.overrides')}</span>}
