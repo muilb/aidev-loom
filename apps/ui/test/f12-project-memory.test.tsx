@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-// T-12-33: tab Memory của project (F12 R3b) trong khung thật với engine giả: cấu hình chỉ xem (contracts chưa có ghi đè memory
-// trong cài đặt project), nguồn wiki / consolidator "có ở Phase 3", ràng buộc nhóm `memoryProposals`, chi phí 30 ngày
-// (`memory.usage`, `memory.metrics`), mở màn Memory với project này (F16 R5).
-import { ApiFailure, apiError, EMPTY_MEMORY_USAGE, type ApiOutput } from '@aidev/contracts';
-import { act, cleanup, screen, within } from '@testing-library/react';
+// T-12-33: tab Memory của project (F12 R3b) trong khung thật với engine giả: cấu hình từ `memory.config` (giá trị hiệu lực +
+// nguồn từng ô), đặt / bỏ ghi đè qua `project.update.settings.memory`, lỗi theo ô, file lõi > 8 KB, nguồn wiki / consolidator
+// "có ở Phase 3", ràng buộc nhóm `memoryProposals`, chi phí 30 ngày (`memory.usage`, `memory.metrics`), mở màn Memory (F16 R5).
+import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, EMPTY_MEMORY_USAGE, type ApiOutput, type ProjectMemorySettings } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createFakeProjectConfig, type FakeConfigSeed } from '../src/screens/projects/fake-config.ts';
+import { createFakeMemoryConfig, type FakeMemoryConfigSeed } from '../src/screens/projects/fake-memory-config.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
 import { SAVE_DEBOUNCE_MS } from '../src/shell/PersistedShell.tsx';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
@@ -18,10 +19,21 @@ const { webShop: WEB, api: API } = FAKE_PROJECT_IDS;
 const TOTALS = { injectTokensEst: 12_345, readTokensEst: 678, consolidateTokens: 0, decisionCalls: 3, decisionTokens: 900 };
 const usage = (): ApiOutput<'memory.usage'> => ({ totals: TOTALS, items: [], nextCursor: null });
 
-async function open({ over = {}, config = {}, lng = 'vi' }: { over?: FakeHandlers; config?: FakeConfigSeed; lng?: 'vi' | 'ja' } = {}) {
-  const projects = createFakeProjects([fakeProject({ id: WEB, name: 'web-shop', path: 'D:\\repos\\web shop' }), fakeProject({ id: API, name: 'api', path: 'D:\\repos\\api' })]);
+interface OpenOptions {
+  over?: FakeHandlers;
+  config?: FakeConfigSeed;
+  lng?: 'vi' | 'ja';
+  /** Ghi đè memory đang lưu trên máy của project `api`. */
+  memory?: ProjectMemorySettings;
+  mem?: FakeMemoryConfigSeed;
+}
+
+async function open({ over = {}, config = {}, lng = 'vi', memory = {}, mem = {} }: OpenOptions = {}) {
+  const apiProject = fakeProject({ id: API, name: 'api', path: 'D:\\repos\\api', settings: { ...structuredClone(DEFAULT_PROJECT_SETTINGS), memory } });
+  const projects = createFakeProjects([fakeProject({ id: WEB, name: 'web-shop', path: 'D:\\repos\\web shop' }), apiProject]);
   const settings = seededSettings({ lastScreen: 'projects', selectedProjectId: WEB, projects: { projectId: API, tab: 'memory' } }, lng);
-  const env = await renderInShell({ ...projects.handlers, ...settings.handlers, ...createFakeProjectConfig(config).handlers, 'memory.usage': usage, ...over }, lng);
+  const memoryConfig = createFakeMemoryConfig(projects.list, { [API]: mem }).handlers;
+  const env = await renderInShell({ ...projects.handlers, ...settings.handlers, ...createFakeProjectConfig(config).handlers, ...memoryConfig, 'memory.usage': usage, ...over }, lng);
   const panel = await screen.findByRole('tabpanel', { name: lng === 'vi' ? 'Memory' : 'メモリー' });
   const inputs = (name: string) => env.engine.calls.filter((c) => c.name === name).map((c) => c.input);
   return { ...env, panel, user: userEvent.setup(), inputs, ui: () => settings.current().ui };
@@ -30,23 +42,160 @@ async function open({ over = {}, config = {}, lng = 'vi' }: { over?: FakeHandler
 const activeScreen = () => document.querySelector('.shell-screen:not([hidden])')?.getAttribute('data-screen');
 /** Giá trị `<dd>` ngay sau `<dt>` có nhãn `label`. */
 const value = (panel: HTMLElement, label: string) => within(panel).getByText(label, { selector: 'dt' }).nextElementSibling?.textContent;
+/** Ô cấu hình memory theo nhãn; `shown` = [giá trị hiệu lực, nguồn]. */
+const group = (panel: HTMLElement, name: string) => within(panel).getByRole('group', { name });
+const findGroup = (panel: HTMLElement, name: string) => within(panel).findByRole('group', { name });
+const shown = (g: HTMLElement) => [g.querySelector('.pj-mem-value')?.textContent, g.querySelector('.pj-mem-value + .pj-hint')?.textContent];
 
 describe('Tab Memory của project (T-12-33)', () => {
-  it('F12 R3b, F15 R14: cấu hình chỉ xem theo mặc định + chỉ tới .aidev/memory.yaml; không có ô sửa; wiki và consolidator "Có ở Phase 3."', async () => {
-    const env = await open();
-    expect(env.panel.textContent).toContain('.aidev/memory.yaml');
-    expect(value(env.panel, 'Bật / tắt')).toBe('Bật (mặc định)');
-    expect(value(env.panel, 'Mức')).toBe('standard');
-    expect(value(env.panel, 'Chiến lược')).toBe('active score@1 · shadow navigate@1');
-    expect(value(env.panel, 'Holdout')).toBe('0 % session chạy không memory');
+  it('F12 R3b, F15 R14: mỗi ô hiện giá trị hiệu lực và nguồn (ghi đè trên máy / .aidev/memory.yaml / mặc định); wiki, consolidator "Phase 3"', async () => {
+    const env = await open({ mem: { file: { schema: 'aidev/memory@1', level: 'lean', holdout: 10 } }, memory: { retrieval: { active: 'navigate@1', shadow: [] } } });
+    const enabled = await findGroup(env.panel, 'Bật / tắt');
+    expect(shown(enabled)).toEqual(['Bật', 'mặc định']);
+    expect(within(enabled).queryByRole('button', { name: /Bỏ ghi đè/ })).toBeNull();
+    expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo .aidev/memory.yaml']);
+    const strategy = group(env.panel, 'Chiến lược');
+    expect(shown(strategy)).toEqual(['active navigate@1 · shadow —', 'ghi đè trên máy']);
+    // Khoá không có trong file → bỏ ghi đè thì về mặc định.
+    expect(within(strategy).getByRole('button', { name: 'Bỏ ghi đè (về mặc định)' })).toBeTruthy();
+    const holdout = group(env.panel, 'Holdout');
+    expect(shown(holdout)).toEqual(['10 % session chạy không memory', 'theo .aidev/memory.yaml']);
+    // F15 R52: bật holdout → cảnh báo; Phase 2 chỉ lưu.
+    expect(holdout.textContent).toContain('10 % session sẽ chạy không có memory.');
+    expect(holdout.textContent).toContain('Phase 2 chỉ lưu giá trị, chưa chạy holdout');
+    const consolidator = group(env.panel, 'Consolidator');
+    expect(shown(consolidator)).toEqual(['session_end@1', 'mặc định']);
+    expect(consolidator.textContent).toContain('Consolidator có ở Phase 3');
     expect(value(env.panel, 'Nguồn wiki')).toBe('Có ở Phase 3.');
-    expect(within(env.panel).getAllByText('Consolidator', { selector: 'dt' })[0]?.nextElementSibling?.textContent).toBe('Có ở Phase 3.');
-    // F15 R1: chưa API nào trả kích thước file lõi → "chưa có", vẫn nêu ngưỡng 8 KB.
-    expect(value(env.panel, 'Kích thước CLAUDE.md / AGENTS.md')).toBe('chưa có');
-    expect(env.panel.textContent).toContain('8 KB');
-    expect(env.panel.querySelectorAll('input, select, textarea')).toHaveLength(0);
+    expect(within(env.panel).getByText('CLAUDE.md', { selector: 'code' }).parentElement?.textContent).toBe('CLAUDE.md 1.200 byte');
+    expect(within(env.panel).getByRole('button', { name: 'Bỏ mọi ghi đè memory trên máy' })).toBeTruthy();
     expect(within(env.panel).queryByText('Nhóm quy định.')).toBeNull();
+    expect(env.inputs('memory.config')).toContainEqual({ projectId: API });
     expect(env.inputs('project.update')).toEqual([]);
+  });
+
+  it('F12 R3b: đặt ghi đè gửi merge-patch đúng khoá, đọc lại memory.config; bỏ ghi đè từng ô gửi null và về giá trị file', async () => {
+    const env = await open({ mem: { file: { schema: 'aidev/memory@1', level: 'lean' } } });
+    const level = await findGroup(env.panel, 'Mức');
+    const reads = env.inputs('memory.config').length;
+    await env.user.selectOptions(within(level).getByRole('combobox', { name: 'Mức' }), 'deep');
+    await env.user.click(within(level).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['deep', 'ghi đè trên máy']));
+    expect(env.inputs('memory.config').length).toBeGreaterThan(reads);
+    await env.user.click(within(group(env.panel, 'Mức')).getByRole('button', { name: 'Bỏ ghi đè (theo .aidev/memory.yaml)' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo .aidev/memory.yaml']));
+
+    const enabled = group(env.panel, 'Bật / tắt');
+    await env.user.selectOptions(within(enabled).getByRole('combobox'), 'off');
+    await env.user.click(within(enabled).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Bật / tắt'))).toEqual(['Tắt', 'ghi đè trên máy']));
+
+    const strategy = group(env.panel, 'Chiến lược');
+    // Đổi active sang chiến lược đang là shadow → bỏ nó khỏi shadow (contracts cấm active nằm trong shadow).
+    await env.user.selectOptions(within(strategy).getByRole('combobox', { name: 'Chiến lược active' }), 'navigate@1');
+    expect(within(strategy).queryByRole('checkbox', { name: 'navigate@1' })).toBeNull();
+    await env.user.click(within(strategy).getByRole('checkbox', { name: 'score@1' }));
+    await env.user.click(within(strategy).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Chiến lược'))).toEqual(['active navigate@1 · shadow score@1', 'ghi đè trên máy']));
+
+    const holdout = group(env.panel, 'Holdout');
+    await env.user.clear(within(holdout).getByRole('textbox', { name: 'Holdout (%)' }));
+    await env.user.type(within(holdout).getByRole('textbox', { name: 'Holdout (%)' }), '20');
+    await env.user.click(within(holdout).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Holdout'))).toEqual(['20 % session chạy không memory', 'ghi đè trên máy']));
+
+    const consolidator = group(env.panel, 'Consolidator');
+    await env.user.selectOptions(within(consolidator).getByRole('combobox'), 'off');
+    await env.user.click(within(consolidator).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Consolidator'))).toEqual(['tắt (off)', 'ghi đè trên máy']));
+
+    expect(env.inputs('project.update')).toEqual([
+      { projectId: API, settings: { memory: { level: 'deep' } } },
+      { projectId: API, settings: { memory: { level: null } } },
+      { projectId: API, settings: { memory: { enabled: false } } },
+      { projectId: API, settings: { memory: { retrieval: { active: 'navigate@1', shadow: ['score@1'] } } } },
+      { projectId: API, settings: { memory: { holdout: 20 } } },
+      { projectId: API, settings: { memory: { consolidate: 'off' } } },
+    ]);
+  });
+
+  it('F12 R3b: "Bỏ mọi ghi đè" gửi memory: null; mọi ô về file / mặc định, nút biến mất', async () => {
+    const env = await open({ memory: { level: 'deep', holdout: 5 } });
+    expect(shown(await findGroup(env.panel, 'Mức'))).toEqual(['deep', 'ghi đè trên máy']);
+    await env.user.click(within(env.panel).getByRole('button', { name: 'Bỏ mọi ghi đè memory trên máy' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['standard', 'mặc định']));
+    expect(shown(group(env.panel, 'Holdout'))).toEqual(['0 % session chạy không memory', 'mặc định']);
+    expect(within(env.panel).queryByRole('button', { name: 'Bỏ mọi ghi đè memory trên máy' })).toBeNull();
+    expect(env.inputs('project.update')).toEqual([{ projectId: API, settings: { memory: null } }]);
+  });
+
+  it('F12 R3b: invalid_input hiện tại đúng ô theo fieldErrors settings.memory.<khoá>; holdout không phải số → báo, không gọi engine', async () => {
+    const env = await open();
+    const holdout = await findGroup(env.panel, 'Holdout');
+    const box = within(holdout).getByRole('textbox', { name: 'Holdout (%)' });
+    await env.user.clear(box);
+    await env.user.type(box, 'abc');
+    await env.user.click(within(holdout).getByRole('button', { name: 'Lưu' }));
+    expect(within(holdout).getByRole('alert').textContent).toBe('Nhập số nguyên từ 0 đến 100.');
+    expect(env.inputs('project.update')).toEqual([]);
+    // 150 > 100: engine (zod của project.update) trả invalid_input với fieldErrors `settings.memory.holdout`.
+    await env.user.clear(box);
+    await env.user.type(box, '150');
+    await env.user.click(within(holdout).getByRole('button', { name: 'Lưu' }));
+    expect((await within(holdout).findByRole('alert')).textContent).toBe('Giá trị không hợp lệ.');
+    expect(within(group(env.panel, 'Mức')).queryByRole('alert')).toBeNull();
+    expect(env.inputs('project.update')).toEqual([{ projectId: API, settings: { memory: { holdout: 150 } } }]);
+    cleanup();
+    const reject = (fieldErrors?: Record<string, string>) => () => Promise.reject(new ApiFailure(apiError(fieldErrors ? 'invalid_input' : 'internal', 'x', fieldErrors ? { fieldErrors } : {})));
+    const other = await open({ over: { 'project.update': reject({ 'settings.memory.retrieval.shadow': 'active_in_shadow' }) } });
+    const strategy = await findGroup(other.panel, 'Chiến lược');
+    await other.user.click(within(strategy).getByRole('button', { name: 'Lưu' }));
+    expect((await within(strategy).findByRole('alert')).textContent).toBe('Giá trị không hợp lệ.');
+    cleanup();
+    const broken = await open({ over: { 'project.update': reject() } });
+    const level = await findGroup(broken.panel, 'Mức');
+    await broken.user.click(within(level).getByRole('button', { name: 'Lưu' }));
+    expect((await within(level).findByRole('alert')).textContent).toBe('Không thực hiện được (mã internal).');
+  });
+
+  it('F15 R1: file lõi > 8 KB (MEMORY_CORE_WARN_BYTES) → cảnh báo; đúng 8 KB không cảnh báo; bytes null = không phải file thường; không có file', async () => {
+    const env = await open({ mem: { coreFiles: [{ path: 'CLAUDE.md', bytes: 8193 }, { path: 'AGENTS.md', bytes: null }] } });
+    const big = await within(env.panel).findByRole('note');
+    expect(big.textContent).toBe('8.193 byte, lớn hơn 8 KB');
+    expect(within(env.panel).getByText('AGENTS.md', { selector: 'code' }).parentElement?.textContent).toBe('AGENTS.md không phải file thường');
+    cleanup();
+    const edge = await open({ mem: { coreFiles: [{ path: 'AGENTS.md', bytes: 8192 }] } });
+    expect((await within(edge.panel).findByText('AGENTS.md', { selector: 'code' })).parentElement?.textContent).toBe('AGENTS.md 8.192 byte');
+    expect(within(edge.panel).queryByRole('note')).toBeNull();
+    cleanup();
+    const none = await open({ mem: { coreFiles: [] } });
+    expect(await within(none.panel).findByText('Không có CLAUDE.md / AGENTS.md ở commit cấu hình.')).toBeTruthy();
+  });
+
+  it('F15 R14: .aidev/memory.yaml bị bỏ qua → lý do ngắn, các ô theo mặc định', async () => {
+    const env = await open({ mem: { file: null, issue: 'yaml_invalid' } });
+    expect((await within(env.panel).findByRole('note')).textContent).toBe('.aidev/memory.yaml bị bỏ qua, đang dùng mặc định (yaml_invalid).');
+    expect(shown(group(env.panel, 'Mức'))).toEqual(['standard', 'mặc định']);
+  });
+
+  it('F15 §6: memory.config lỗi → một câu gọn theo mã, tab vẫn dùng được (chi phí, nút mở màn Memory)', async () => {
+    const fail = (code: 'unsupported' | 'not_found' | 'internal', reason?: string) => () => Promise.reject(new ApiFailure(apiError(code, 'x', reason ? { reason } : {})));
+    const cfgSection = (panel: HTMLElement) => within(panel).getByRole('heading', { name: 'Cấu hình memory' }).parentElement as HTMLElement;
+    const env = await open({ over: { 'memory.config': fail('unsupported', 'not_configured') } });
+    expect(await within(env.panel).findByText('Engine chưa trả cấu hình memory.')).toBeTruthy();
+    expect(within(cfgSection(env.panel)).queryByRole('alert')).toBeNull();
+    expect(await within(env.panel).findByText('12.345 token (ước lượng)')).toBeTruthy();
+    expect(within(env.panel).getByRole('button', { name: 'Mở màn Memory' })).toBeTruthy();
+    cleanup();
+    const noCommit = await open({ over: { 'memory.config': fail('not_found', 'config_commit_not_found') } });
+    expect((await within(cfgSection(noCommit.panel)).findByRole('alert')).textContent).toBe('Chưa có commit cấu hình của project trên máy này.');
+    cleanup();
+    const gone = await open({ over: { 'memory.config': fail('not_found', 'project_not_found') } });
+    expect((await within(cfgSection(gone.panel)).findByRole('alert')).textContent).toBe('Không tìm thấy project.');
+    cleanup();
+    const broken = await open({ over: { 'memory.config': fail('internal') } });
+    expect((await within(cfgSection(broken.panel)).findByRole('alert')).textContent).toBe('không đọc được (mã internal)');
+    expect(within(broken.panel).queryByRole('group')).toBeNull();
   });
 
   it('F15 R47, R49: chi phí 30 ngày từ memory.usage của đúng project, phần ước lượng có nhãn; engine chưa có memory.metrics → câu "chưa có", không báo lỗi', async () => {
@@ -94,6 +243,8 @@ describe('Tab Memory của project (T-12-33)', () => {
     expect(note.textContent).toContain('Nhóm quy định.');
     expect(note.textContent).toContain('bản nhóm trên origin');
     expect(note.textContent).toContain('Không đề xuất memory từ session; vẫn đọc memory đã có.');
+    expect(note.textContent).toContain('Consolidator không chạy dù cấu hình đặt gì.');
+    expect(group(env.panel, 'Consolidator').contains(note)).toBe(true);
     cleanup();
     const broken = await open({ over: { 'project.config': () => Promise.reject(new ApiFailure(apiError('internal', 'x'))) } });
     expect((await within(broken.panel).findByText(/Không đọc được ràng buộc nhóm/)).textContent).toContain('mã internal');
@@ -114,6 +265,7 @@ describe('Tab Memory của project (T-12-33)', () => {
     const env = await open({ lng: 'ja' });
     expect(await within(env.panel).findByText('12,345 トークン（推定）')).toBeTruthy();
     expect(value(env.panel, 'wiki ソース')).toBe('Phase 3 で対応します。');
+    expect(shown(await findGroup(env.panel, 'レベル'))).toEqual(['standard', '既定']);
     expect(within(env.panel).getByRole('button', { name: 'メモリ画面を開く' })).toBeTruthy();
   });
 });

@@ -33,6 +33,7 @@ import { createFakeMemory } from '../screens/memory/fake.ts';
 import { createFakeChecks } from '../screens/projects/fake-checks.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { fakeProjectConfig } from '../screens/projects/fake-config.ts';
+import { createFakeMemoryConfig } from '../screens/projects/fake-memory-config.ts';
 import { DEV_PROJECT_ROLES, createFakeRoles } from '../screens/projects/fake-roles.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../screens/projects/fake.ts';
 import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
@@ -194,6 +195,10 @@ export function createDevEngine(): FakeEngine {
       ...devFakeWorkflows().handlers,
       // F15 R55, R18 (T-15-17): màn Memory — kho của web-shop có mục cần xác minh và một file sai định dạng.
       ...createFakeMemory().handlers,
+      // F12 R3b (T-12-33): tab Memory của project — web-shop có `.aidev/memory.yaml` đặt `lean` và CLAUDE.md > 8 KB.
+      ...createFakeMemoryConfig(projects.list, {
+        [FAKE_PROJECT_IDS.webShop]: { file: { schema: 'aidev/memory@1', level: 'lean' }, coreFiles: [{ path: 'CLAUDE.md', bytes: 9500 }, { path: 'AGENTS.md', bytes: 2100 }] },
+      }).handlers,
     },
   });
   registerFakeAuditJobs(engine); // T-13-16: xác minh chuỗi, xuất JSONL (F13 R4, R6).

@@ -208,6 +208,9 @@ Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính v�
 | holdout | Holdout | ホールドアウト | % session chạy không memory để đo (F15 R52); tab Memory của project (T-12-33) |
 | wiki source | Nguồn wiki | wiki ソース | nguồn memory chỉ đọc, Phase 3 (F15 R6) |
 | memory store | Kho memory | メモリストア | `.aidev/memory/` (F15 R2); gợi ý khi `CLAUDE.md` / `AGENTS.md` > 8 KB |
+| local override (memory) | ghi đè trên máy | この端末で上書き | nguồn của ô cấu hình memory khi khoá có trong `settings.memory` của project (T-12-33); hai nguồn kia: "theo `.aidev/memory.yaml`", "mặc định" (既定) |
+| clear override / clear all overrides | Bỏ ghi đè / Bỏ mọi ghi đè | 上書きを解除 / 上書きをすべて解除 | merge-patch `null` cho một khoá / `memory: null` (T-12-33) |
+| core file | file lõi | コアファイル | `CLAUDE.md` / `AGENTS.md` ở gốc repo (F15 R1, M0); cảnh báo khi > 8 KB |
 | latency p50 / p95 | Độ trễ p50 / p95 | レイテンシ p50 / p95 | thời gian gọi Jev |
 
 Xác minh chuỗi và xuất JSONL của màn Audit (F13 R4, R6; T-13-16). Mã lý do gãy (`mac_mismatch`…) hiện nguyên văn cạnh câu giải thích. **JA: Cần Owner duyệt.**
