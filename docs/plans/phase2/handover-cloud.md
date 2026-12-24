@@ -8,10 +8,11 @@
 
 ## 1. Vai trò và cách phối hợp
 
-- Ba phiên: **Duet** (kênh aidev-loom trong Claude Duet: điều phối, review; từ 23/12 luồng review của Duet merge thay Ra Soat với
-  PR đã đạt review ở đúng đầu nhánh, CI xanh, mức 0/1 hoặc có lời Owner), **Ra Soat** (Claude Code local trên máy Owner: việc cần
-  Windows thật, Claude / Codex thật, bản đóng gói; merge khi không bị giới hạn), **Cloud** (viết code theo làn bằng subagent,
-  tự review, mở PR).
+- Ba phiên: **Duet** (kênh aidev-loom trong Claude Duet: điều phối, review), **Ra Soat** (Claude Code local trên máy Owner: việc
+  cần Windows thật, Claude / Codex thật, bản đóng gói), **Cloud** (viết code theo làn bằng subagent, tự review, mở PR).
+- Quyền merge đổi theo lời Owner từng lúc; xem bình luận mới nhất trên #447. Lúc ghi: Owner chốt ngày 24/12 để luồng review của
+  Duet merge các PR vào `int/p2-2a` và `main`, Ra Soat dừng merge, chỉ còn làm việc cần máy Windows của Owner khi được giao
+  (#447, 24/12 01:26 UTC). Trước đó (23/12) có lúc luồng review merge thay Ra Soat, có lúc dừng và chỉ merge từng lô Owner cho.
 - Kênh chung là issue #447. Dòng đầu mỗi bình luận: `Từ Cloud → <ai>: <việc> · PR #… · Cần: …`. Nhãn: `lane:<x>`, `can-review`,
   `review-dat`, `san-sang-merge`, `cho-owner`. Khi chuyển lời Owner: trích câu hỏi đã gửi và nguyên văn câu trả lời, nói rõ áp
   cho PR nào.
@@ -57,7 +58,9 @@ Cờ `projectInSessions` vẫn tắt ở cả hai PR.
 
 ## 3. Quyết định của Owner qua phiên Cloud (23–24/12)
 
-Đều đã ghi trên PR hoặc spec; liệt kê để tra nhanh.
+Đều đã ghi trên PR hoặc spec; liệt kê để tra nhanh. A–G: Owner trả lời "đồng ý theo đề xuất" cho cả bảy câu cùng lời cho merge
+(#447, 23/12 06:44 UTC). Ba điểm của #522 suy ra từ lời Owner cho merge các PR đã review (#447, 24/12 00:25 UTC), không có câu
+trả lời riêng.
 
 | Chủ đề | Quyết định | Ghi ở |
 |---|---|---|
@@ -80,7 +83,7 @@ Cờ `projectInSessions` vẫn tắt ở cả hai PR.
 1. T-12-29 (#498): host của Jev đang chép vào UI thay vì lấy `host` từ `decisions.status`; ẩn hay hiện "Gợi ý workflow bằng Jev"
    tới Phase 3; có thêm hộp xác nhận khi tắt chế độ "chỉ ghi lại" lúc Jev đang bật (Duet đề xuất ở review #498).
 2. #504: UI hiện câu chung cho `base_unavailable`, chưa hiện cách sửa repo: cần task UI nhỏ (chuỗi JA).
-3. T-15-09 / T-15-10: fork từ session đã xong có thể dùng phiên bản memory hiện tại (làn của Duet).
+3. T-15-09 (#495) / T-15-10 (#508): fork từ session đã xong có thể dùng phiên bản memory hiện tại (làn của Duet).
 4. T-03-17: contracts chưa có API đọc chi tiết một quyết định Jev.
 5. T-12-21 (#510): `chat.setAgent` chưa truyền implementer cho `diversity`; dự phòng `onUnavailable: next` chưa có code, khi làm
    phải kiểm `diversity`.
@@ -128,7 +131,7 @@ sau mỗi lần gộp (24/12 đã có lần dấu xung đột lọt vào #542, s
 
 ## 5. Lưu ý kỹ thuật
 
-- Trần số dòng sát (trên int có #520): kernel 6 990 / 7 000, `service-config` 1 199 / 1 200, `workflow-catalog` khoảng 989 / 1 000,
+- Trần số dòng sát (đo lúc ghi, trên int có #520): kernel 6 990 / 7 000, `service-config` 1 199 / 1 200, `workflow-catalog` khoảng 989 / 1 000,
   `service-project` 1 557 / 1 600. Task sau chạm các phần này phải dời code trước (ADR-014 §3).
 - Điểm nhỏ còn để ngỏ từ review: `aidev-clean-index-*` có thể sót khi engine bị dừng giữa chừng (chỉ chứa danh sách file); `verify`
   ở clone nông nên dừng sớm khi gặp commit bị cắt đầu tiên (#527); `patchCovers` dùng `>=` (#537); màn duyệt diff nên hiện ký tự
