@@ -8,7 +8,7 @@ import { interpUse } from './interp.ts';
 import { inlineWritesFiles, perlRubyCodeRisky } from './scripts.ts';
 import { REGISTRY_PATH } from './writes.ts';
 import { type Dialect, LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
-import { GIT_CONFIG_ENV, PS_GIT_CONFIG_ENV, gitRisk, gitSkip } from './git.ts';
+import { GIT_CONFIG_ENV, GIT_HOME_ENV, gitRisk, gitSkip, psGitEnv } from './git.ts';
 import { calleeRisk, dotCallRisk, psAssign, splitsBeforeName } from './callee.ts';
 import { commandRisk, inlineOutbound, wrappedRisk } from './outbound.ts';
 import { assignment, expandAll, expandArg, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
@@ -93,6 +93,8 @@ interface Walk {
 }
 
 const shown = (s: string): string => s.replaceAll(LITERAL_DOLLAR, '$').slice(0, 80);
+/** Chữ trong nháy được chạy lại như lệnh (`bash -c '…$x…'`, `eval`): `$` lại là biến / substitution. */
+const unquoted = (s: string): string => s.replaceAll(LITERAL_DOLLAR, '$');
 const opaque = (w: Walk, reason: string): void => void w.out.opaque.push(reason);
 
 /** Mảnh đáng ngại trong một từ "giống code": tuyệt đối, `~`, biến, `..`, đoạn bắt đầu bằng `.` (`.ssh`, `.env`), tên nhạy cảm. */
@@ -181,7 +183,7 @@ function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): b
   if (u.kind === 'none') return false;
   if (u.kind === 'opaque') opaque(w, u.reason);
   else if (u.kind === 'code' && (inlineWritesFiles(u.code) || inlineOutbound(u.code) || perlRubyCodeRisky(name, u.code))) opaque(w, `code inline của ${name} ghi file / chạy lệnh`);
-  else if (u.kind === 'shell') walk(u.code, { ...w, dialect: u.dialect, depth: w.depth + 1 });
+  else if (u.kind === 'shell') walk(unquoted(u.code), { ...w, dialect: u.dialect, depth: w.depth + 1 });
   else {
     w.out.inline.push({ interp: name, code: u.code });
     // Đối số còn lại của code inline (`perl -ne '…' file`) vẫn là đường dẫn; `perl -pi` / `ruby -i` sửa tại chỗ → ghi.
@@ -286,7 +288,7 @@ function progWord(prog: string, args: readonly string[], w: Walk, called: boolea
   return (opaque(w, `tên lệnh là biến không tĩnh: ${shown(prog)}`), null);
 }
 
-function walkArgs(name: string, args: readonly string[], w: Walk): void {
+function walkArgs(name: string, args: readonly string[], w: Walk, gitWhy: string | null): void {
   if (DECLARE.has(name) || (name === 'set' && w.dialect === 'cmd')) {
     for (const a of args) {
       const asg = assignment(a, 'bash');
@@ -299,7 +301,6 @@ function walkArgs(name: string, args: readonly string[], w: Walk): void {
     for (const a of args) if (/^[A-Za-z_]\w*$/.test(a)) w.local.set(a.toUpperCase(), null);
     return;
   }
-  const gitWhy = name === 'git' ? gitRisk(args, (a) => expandArg(a, w.dialect, w.vars, w.local)) : null;
   if (gitWhy) return opaque(w, gitWhy);
   const plan = planArgs(name, args);
   if (plan.opaque) return opaque(w, plan.opaque);
@@ -356,24 +357,27 @@ function walkSegment(seg: Segment, words: string[], w: Walk): void {
   const dashed = /^git-([a-z0-9][a-z0-9-]*)$/.exec(progName(prog));
   const name = dashed ? 'git' : progName(prog);
   const args = dashed ? [dashed[1] ?? '', ...rest] : rest;
-  const why = OPAQUE_CMDS[name] ?? commandRisk(name, args) ?? wrappedRisk([prog, ...args], w.dialect, expand, (a) => gitRisk(a, expand));
+  const git = (a: readonly string[], program: boolean): string | null =>
+    !program && GIT_HOME_ENV.some((k) => w.local.has(k)) ? 'đổi thư mục home trước khi gọi git (cấu hình git khác)' : gitRisk(a, expand, program);
+  const why = OPAQUE_CMDS[name] ?? commandRisk(name, args) ?? wrappedRisk([prog, ...args], w.dialect, expand, git);
   if (why) return opaque(w, why);
   if (CD.has(name)) return changeDir(args, w);
   // `eval`: nối đối số thành lệnh rồi xét như lệnh lồng.
-  if (name === 'eval') return walk(args.join(' '), { ...w, depth: w.depth + 1 });
+  if (name === 'eval') return walk(unquoted(args.join(' ')), { ...w, depth: w.depth + 1 });
   // cmd `for /f … in (file)` đọc nội dung file, `for %x in (…)` lặp: không mở tĩnh.
   if (w.dialect === 'cmd' && name === 'for') return opaque(w, 'cmd for');
   if (pathLike(prog)) addPath(prog, w);
   if (handleInterp(name, args, w, !!seg.pipedIn || seg.redirects.some((r) => !r.write))) return;
-  walkArgs(name, args, w);
+  walkArgs(name, args, w, name === 'git' ? git(args, dashed !== null) : null);
 }
 
 function walk(src: string, w: Walk): void {
   if (w.depth > MAX_DEPTH) return opaque(w, 'lồng quá sâu');
   if (w.dialect === 'powershell' && PS_EVAL.test(src)) return opaque(w, 'PowerShell chạy chuỗi / scriptblock như lệnh');
   if (w.dialect === 'powershell' && PS_ENV_PERSIST.test(src)) return opaque(w, 'SetEnvironmentVariable ghi biến môi trường của người dùng / máy');
-  if (w.dialect === 'powershell' && PS_GIT_CONFIG_ENV.test(src)) return opaque(w, 'đặt biến môi trường GIT_CONFIG_* / GIT_WORK_TREE / GIT_DIR (alias, include, thư mục git ghi file ra)');
+  if (w.dialect === 'powershell' && psGitEnv(src)) return opaque(w, 'đặt biến môi trường đổi cấu hình git, thư mục home hay thư mục git ghi file ra');
   const lx = lexShell(src, w.dialect);
+  for (const r of lx.unclosed ? [...lx.risks, 'chuỗi hay ngoặc chưa đóng'] : lx.risks) opaque(w, r);
   for (const s of lx.substitutions) walk(s, { ...w, depth: w.depth + 1 });
   // bash `( … )`: cwd đổi trong subshell không ra ngoài.
   const saved: string[] = [];

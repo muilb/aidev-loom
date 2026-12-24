@@ -49,6 +49,7 @@ describe('kernel/guard — bước shell qua port ShellInspector (T-06-25)', () 
   it('redirect ghi ra ngoài worktree → deny kể cả readScope unrestricted (ghi chỉ trong worktree, 02 §7.1)', () => {
     expect(deny(ev('Bash', ok({ writes: ['C:\\docs\\out.txt'] }), { readScope: 'unrestricted' }))).toMatch(/^readScope: Ghi ngoài phạm vi/);
     expect(deny(ev('Bash', ok({ writes: ['out.txt'] })))).toBe('allow');
+    expect(deny(ev('Bash', ok({ writes: ['.git'] }), { readScope: 'unrestricted' }))).toMatch(/^readScope: Không được sửa .*\.git/);
   });
 
   it('đọc đệ quy (searches): thư mục chứa mục nhạy cảm → deny ở cả readScope unrestricted (như Grep); thư mục thường → cho', () => {
