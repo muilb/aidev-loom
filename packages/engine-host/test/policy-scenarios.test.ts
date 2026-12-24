@@ -34,7 +34,7 @@ describe('policy trước git.pr (T-08-11)', () => {
     expect(x.pending()?.kind).toBe('policy_override');
     nothingOut(s, x);
     expect(await decide(s, x, 'override', 'file này do nhóm yêu cầu')).toMatchObject({ ok: true });
-    await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+    expect(await x.settled()).toBe('succeeded');
     const head = git(x.workspace().path, 'rev-parse', 'HEAD');
     expect(x.runs('policy').map((r) => [r.state, r.out])).toEqual([['passed', expect.objectContaining({ checkedSha: head, overridden: true })]]);
     expect(s.remoteRef(x.workspace().branch)).toBe(head);
@@ -135,12 +135,12 @@ describe('tin cậy lệnh của .aidev/ (T-08-11, F12 R2b)', () => {
     expect(await s.send('command', 'session.create', s.input('kiem'))).toMatchObject({ ok: false, error: { code: 'trust_required' } });
     await s.trust();
     expect(await decide(s, old, 'approve', 'ok')).toMatchObject({ ok: true });
-    await expect.poll(() => old.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+    expect(await old.settled()).toBe('succeeded');
     expect(ran()).toEqual(['ban-1']);
     const next = await s.create('kiem');
     expect(await next.settled()).toBe('waiting');
     expect(await decide(s, next, 'approve', 'ok')).toMatchObject({ ok: true });
-    await expect.poll(() => next.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+    expect(await next.settled()).toBe('succeeded');
     expect(ran()).toEqual(['ban-1', 'ban-2']);
   });
 });
