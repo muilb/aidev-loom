@@ -112,6 +112,16 @@ function removeStore(tmp: string): void {
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 }
 
+/** Chạy `fn` với một thư mục tạm mới, xoá khi xong. Tên theo `STORE_NAME` để `sweepDiffStores` dọn được nếu engine dừng giữa chừng. */
+export async function withScratchDir<T>(fn: (tmp: string) => Promise<T>): Promise<T> {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), STORE_PREFIX));
+  try {
+    return await fn(tmp);
+  } finally {
+    removeStore(tmp);
+  }
+}
+
 /** File lớn hơn mức này không so nội dung (git tốn bộ nhớ gấp nhiều lần cỡ file): coi như không đếm được dòng. */
 export const DIFF_FILE_BYTES = 8 * 1024 * 1024;
 
@@ -170,13 +180,10 @@ export async function withDiffStore<T>(git: GitClient, dir: string, range: Prove
   const { changes, trees } = range.compared;
   const blobs = changes.filter((c) => o.want?.(c.path) ?? true).flatMap((c) => [c.before, c.after]).flatMap((s) => (s === null || s.mode === GITLINK ? [] : [s.oid]));
   const oids = [...new Set([range.from, range.to, ...trees, ...blobs])];
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), STORE_PREFIX));
-  try {
+  return withScratchDir(async (tmp) => {
     const stored = openStore(git, tmp, range.from.length);
-    return await fn({ ...stored, sizes: await fillStore(git, dir, tmp, stored, oids, o.signal) });
-  } finally {
-    removeStore(tmp);
-  }
+    return fn({ ...stored, sizes: await fillStore(git, dir, tmp, stored, oids, o.signal) });
+  });
 }
 
 /**

@@ -29,6 +29,7 @@ import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } fr
 import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
 import { createFakeAudit } from '../screens/audit/fake.ts';
+import { createFakeMemory } from '../screens/memory/fake.ts';
 import { createFakeChecks } from '../screens/projects/fake-checks.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { fakeProjectConfig } from '../screens/projects/fake-config.ts';
@@ -179,7 +180,7 @@ export function createDevEngine(): FakeEngine {
       ...projects.handlers,
       // web-shop có `.aidev/roles.yaml` với thay đổi chưa commit (F12 R6c, T-12-29).
       'project.config': ({ projectId }) => fakeProjectConfig(projectId === FAKE_PROJECT_IDS.webShop ? { roles: { items: [...(DEV_PROJECT_ROLES.items ?? [])], errors: [] }, files: [{ path: '.aidev/roles.yaml', uncommitted: true }] } : {}),
-      ...createFakeRoles({ settings: settings.current, projects: projects.list, roles: { [FAKE_PROJECT_IDS.webShop]: DEV_PROJECT_ROLES } }).handlers,
+      ...createFakeRoles({ settings: settings.current, setCustomRoles: settings.setCustomRoles, projects: projects.list, roles: { [FAKE_PROJECT_IDS.webShop]: DEV_PROJECT_ROLES } }).handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
       ...createFakeCleanup().handlers,
       // Tab Checks của project (T-12-31): check ở commit cấu hình và Self-test giả.
@@ -191,6 +192,8 @@ export function createDevEngine(): FakeEngine {
       // F05 R1, R5 (T-05-04, T-05-05): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list`, `workflow.preview`
       // của hộp thoại Session mới.
       ...devFakeWorkflows().handlers,
+      // F15 R55, R18 (T-15-17): màn Memory — kho của web-shop có mục cần xác minh và một file sai định dạng.
+      ...createFakeMemory().handlers,
     },
   });
   registerFakeAuditJobs(engine); // T-13-16: xác minh chuỗi, xuất JSONL (F13 R4, R6).

@@ -205,6 +205,9 @@ Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính v�
 | excluding N turns without cost | chưa gồm N lượt không có chi phí | 費用不明の N ターンを含まない | AC-13-14 |
 | estimated / measured | ước lượng / đo chính xác | 推定 / 実測 | cách tính từng khoản Memory (F15 R48) |
 | consolidator | Consolidator | コンソリデーター | lượt gom memory (F15 R34) |
+| holdout | Holdout | ホールドアウト | % session chạy không memory để đo (F15 R52); tab Memory của project (T-12-33) |
+| wiki source | Nguồn wiki | wiki ソース | nguồn memory chỉ đọc, Phase 3 (F15 R6) |
+| memory store | Kho memory | メモリストア | `.aidev/memory/` (F15 R2); gợi ý khi `CLAUDE.md` / `AGENTS.md` > 8 KB |
 | latency p50 / p95 | Độ trễ p50 / p95 | レイテンシ p50 / p95 | thời gian gọi Jev |
 
 Xác minh chuỗi và xuất JSONL của màn Audit (F13 R4, R6; T-13-16). Mã lý do gãy (`mac_mismatch`…) hiện nguyên văn cạnh câu giải thích. **JA: Cần Owner duyệt.**
@@ -219,6 +222,21 @@ Xác minh chuỗi và xuất JSONL của màn Audit (F13 R4, R6; T-13-16). Mã l
 | export JSONL | Xuất JSONL | JSONL をエクスポート | |
 | include transcripts | Kèm transcript | トランスクリプトを含める | cùng chữ với gói chẩn đoán |
 | audit history | lịch sử audit | 監査履歴 | ghi chú khi `auditRecorded: false` |
+
+Màn Memory tối thiểu Phase 2 (F15 R18, R42, R55; T-15-17). Loại mục (`convention`, `pitfall`…), `paths`, `supersedes`, MOC hiện nguyên văn. **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| memory entry | mục memory | メモリ項目 | một file `.aidev/memory/*.md` hay mục cá nhân |
+| memory store | kho memory | メモリストア | `.aidev/memory` ở commit cấu hình |
+| needs verification | cần xác minh | 要確認 | nhãn R42, kèm lý do |
+| active / deprecated / superseded | Đang dùng / Đã bỏ / Đã thay thế | 有効 / 廃止 / 置き換え済み | `status` của mục |
+| team / personal / episode | Nhóm / Cá nhân / Episode (máy này) | チーム / 個人 / エピソード（このマシン） | phạm vi (`scope`) |
+| invalid format | Sai định dạng | 形式エラー | lint R21 `invalid_format`; mục không vào index (R18) |
+| broken link / orphan | Liên kết gãy / Mồ côi | リンク切れ / 孤立 | mã lint R21 |
+| applies to (paths) | Áp dụng cho | 適用先 | `paths` của mục |
+| backlinks | Được liên kết từ | 被リンク | mục khác trỏ tới mục này |
+| injected / read (30 days) | chèn / đọc (30 ngày) | 挿入 / 読み取り（30 日間） | số đếm trên máy này |
 
 Base và ràng buộc nhóm trong Xem trước của Session mới (F02 R6, R7; T-02-09). **JA: Cần Owner duyệt.**
 
@@ -320,6 +338,8 @@ Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner du
 | override chain (per project) | ghi đè chuỗi | チェーンの上書き | `projects.settings_json` `agents.roles`; cùng từ với "ghi đè" workflow |
 | not overridden / overridden by project | Chưa ghi đè / Project ghi đè | 上書きなし / プロジェクトで上書き中 | nhãn của từng vai trò |
 | base role | vai trò gốc | 基本の役割 | `base` (01 §3.3) |
+| custom role | vai trò tuỳ chỉnh | カスタム役割 | F12 R6c; `role.save` / `role.remove` (T-12-35). Màn F12 gọi role là 役割 |
+| own chain / base role's chain | chuỗi riêng / chuỗi của vai trò gốc | 独自のチェーン / 基本の役割のチェーン | vai trò tuỳ chỉnh không có `chain` = dùng chuỗi của base |
 | data sent / receiving host | dữ liệu gửi đi / host nhận | 送信するデータ / 送信先 | hộp xác nhận bật Jev |
 | record only (shadow) | chỉ ghi lại (shadow) | 記録するだけ（シャドー） | `decisions.shadow` của project |
 

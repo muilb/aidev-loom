@@ -16,7 +16,7 @@ import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runti
 import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
-import { previousRun } from './previous.ts';
+import { previousRun, stepModel } from './previous.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
@@ -379,6 +379,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       return notFoundAsInternal(second.result);
     },
     plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
+    model: (role) => stepModel(d.rt, turnAgent(d, role, false)),
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;

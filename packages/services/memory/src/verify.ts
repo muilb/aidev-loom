@@ -6,12 +6,18 @@ import type { RepoFiles } from './lint.ts';
 import { type FileIndex, fileIndex, Work } from './glob.ts';
 import { safeLine } from './text.ts';
 
-/** Cổng git cho điều kiện "đổi > 50 % số dòng", engine-host cài bằng adapter-git, chỉ đọc. Không đọc được → ném. */
+/** Hỏi cho một mục: đổi bao nhiêu từ commit mới nhất trong `shas`, trong phạm vi `globs`. */
+export interface ChangeQuery { shas: readonly string[]; globs: readonly string[] }
+/** `ratio`: số dòng đổi (mỗi file lấy số lớn hơn giữa thêm và bớt) chia tổng số dòng ở `from` (sha đầy đủ) của file khớp `globs`. */
+export interface ChangedSince { from: string; ratio: number }
+
+/** Cổng git cho điều kiện "đổi > 50 % số dòng", engine-host cài bằng adapter-git, chỉ đọc. */
 export interface VerifyGit {
-  /** Sha đầy đủ của commit có ngày commit mới nhất trong `shas`, bỏ sha không có ở repo; null = không còn cái nào. */
-  newest(root: string, shas: readonly string[]): Promise<string | null>;
-  /** Số dòng đổi từ `from` tới `to` (mỗi file lấy số lớn hơn giữa thêm và bớt) chia tổng số dòng ở `from` của file khớp `globs`. */
-  changedRatio(root: string, from: string, to: string, globs: readonly string[]): Promise<number>;
+  /**
+   * Hỏi một lượt cho nhiều mục, trả cùng thứ tự. Bỏ sha không có ở repo; không còn sha nào → null. Mục nào không đọc được git thì
+   * `Error` ở chỗ của mục đó, các mục khác vẫn có kết quả.
+   */
+  changedSince(root: string, to: string, items: readonly ChangeQuery[]): Promise<readonly (ChangedSince | null | Error)[]>;
 }
 
 export type VerifyMarks = ReadonlyMap<string, { reason: string }>;
@@ -26,7 +32,7 @@ const reason = (label: string, items: readonly string[]) =>
 export function createVerifyMarker({ files, git, onError }: { files: RepoFiles; git: VerifyGit; onError?: ((err: unknown) => void) | undefined }): VerifyMarker {
   const cache = new Map<string, { reason: string } | null>();
   let base: { key: string; at: Promise<FileIndex> } | null = null;
-  async function check(u: MemoryUnit, { root, configSha }: Pick<MemoryLoadRef, 'root' | 'configSha'>) {
+  async function check(u: MemoryUnit, { root, configSha }: Pick<MemoryLoadRef, 'root' | 'configSha'>): Promise<{ reason: string } | ChangeQuery | null> {
     const key = `${root}\0${configSha}`;
     if (base?.key !== key) {
       const loading = files(root, configSha).then(fileIndex);
@@ -44,28 +50,37 @@ export function createVerifyMarker({ files, git, onError }: { files: RepoFiles; 
     for (const { doc } of sources) if (doc !== undefined && !(await at.matches(doc.replace(/^(?:\.?\/)+/, ''), work))) docs.push(doc);
     if (docs.length > 0) return { reason: reason('Tài liệu nguồn không còn ở commit base', docs) };
     const shas = sources.flatMap((s) => (s.sha === undefined ? [] : [s.sha]));
-    if (u.paths.length === 0 || shas.length === 0) return null;
-    const from = await git.newest(root, shas);
-    if (from === null || from === configSha) return null;
-    const ratio = await git.changedRatio(root, from, configSha, u.paths);
-    return ratio > VERIFY_LIMITS.changedRatio ? { reason: `File trong \`paths\` đổi ${Math.round(ratio * 100)} % số dòng từ ${from.slice(0, 7)}` } : null;
+    return u.paths.length === 0 || shas.length === 0 ? null : { shas, globs: u.paths };
   }
 
   return async (ref, units) => {
-    const marks = new Map<string, { reason: string }>();
-    for (const u of units) {
-      if (u.kind === 'episode' || u.status !== 'active') continue;
-      const key = `${ref.root}\0${ref.configSha}\0${u.provenance.source}\0${u.provenance.version}\0${u.id}`;
+    const wanted = units.filter((u) => u.kind !== 'episode' && u.status === 'active')
+      .map((u) => ({ u, key: `${ref.root}\0${ref.configSha}\0${u.provenance.source}\0${u.provenance.version}\0${u.id}` }));
+    const found = new Map<string, { reason: string } | null>();
+    const failed = (u: MemoryUnit, cause: unknown): void => onError?.(new Error(`memory: không kiểm được "cần xác minh" cho ${u.id}, bỏ nhãn ở lượt này`, { cause }));
+    const ask: { u: MemoryUnit; key: string; q: ChangeQuery }[] = [];
+    for (const { u, key } of wanted) {
       try {
-        const m = cache.has(key) ? cache.get(key) : await check(u, ref);
-        cache.set(key, m ?? null);
-        if (m) marks.set(u.id, m);
+        const r = cache.get(key) ?? (cache.has(key) ? null : await check(u, ref));
+        if (r && 'shas' in r) ask.push({ u, key, q: r });
+        else found.set(key, r);
       } catch (err) {
-        onError?.(new Error(`memory: không kiểm được "cần xác minh" cho ${u.id}, bỏ nhãn ở lượt này`, { cause: err }));
+        failed(u, err);
       }
     }
+    // Hỏi git một lượt cho mọi mục còn lại: mỗi lệnh git tốn hàng chục ms, hỏi từng mục thì kho lớn mất nhiều giây (T-15-24).
+    const answers = ask.length === 0 ? [] : await git.changedSince(ref.root, ref.configSha, ask.map((a) => a.q)).catch((err: unknown) => ask.map(() => new Error('git', { cause: err })));
+    ask.forEach(({ u, key }, i) => {
+      const a = answers[i] ?? null;
+      if (a instanceof Error) failed(u, a);
+      else found.set(key, a && a.ratio > VERIFY_LIMITS.changedRatio ? { reason: `File trong \`paths\` đổi ${Math.round(a.ratio * 100)} % số dòng từ ${a.from.slice(0, 7)}` } : null);
+    });
+    for (const [key, m] of found) cache.set(key, m);
     for (const old of [...cache.keys()].slice(0, -VERIFY_LIMITS.cache)) cache.delete(old);
-    return marks;
+    return new Map(wanted.flatMap(({ u, key }) => {
+      const m = found.get(key);
+      return m ? [[u.id, m] as const] : [];
+    }));
   };
 }
 

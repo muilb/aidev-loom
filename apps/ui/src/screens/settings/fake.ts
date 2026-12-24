@@ -65,6 +65,8 @@ export function applySettingsPatch(cur: AppSettings, patch: SettingsPatch): AppS
 
 export interface FakeSettingsStore {
   current(): AppSettings;
+  /** Thay vai trò tuỳ chỉnh cấp app (cho `role.save` / `role.remove` giả, fake-roles.ts). */
+  setCustomRoles(roles: NonNullable<AppSettings['agents']['customRoles']>): void;
   handlers: Pick<FakeHandlers, 'settings.get' | 'settings.update'>;
 }
 
@@ -72,6 +74,9 @@ export function createFakeSettings(initial: AppSettings = defaultFakeSettings())
   let state = initial;
   return {
     current: () => state,
+    setCustomRoles: (customRoles) => {
+      state = AppSettingsSchema.parse({ ...state, agents: { ...state.agents, customRoles } });
+    },
     handlers: {
       'settings.get': () => settingsView(state),
       'settings.update': (patch) => {

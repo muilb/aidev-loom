@@ -157,16 +157,17 @@ describe('Projects (T-12-06)', () => {
     expect(screen.getByText('claude / claude-opus-5-5')).toBeTruthy();
   });
 
-  it('NFR-09: đổi tab bằng phím mũi tên; tab Phase 2 hiện "có ở phase sau"', async () => {
+  it('NFR-09: đổi tab bằng phím mũi tên; mọi tab đều là tab thật', async () => {
     const env = await setup();
     await screen.findByRole('heading', { name: 'web-shop' });
     screen.getByRole('tab', { name: 'Tổng quan' }).focus();
     await env.user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Checks' }).getAttribute('aria-selected')).toBe('true');
-    // Checks (T-12-31), Workflows (T-12-48) đã là tab thật; Memory còn giữ chỗ.
+    // Checks (T-12-31), Workflows (T-12-48), Memory (T-12-33) đều là tab thật: không còn chuỗi giữ chỗ.
     await env.user.keyboard('{ArrowRight}{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Memory' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText('Tính năng này có ở phase sau.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mở màn Memory' })).toBeTruthy();
+    expect(screen.queryByText('Tính năng này có ở phase sau.')).toBeNull();
   });
 
   it('F12 R3, R4: đổi tên + branch base; gỡ project có xác nhận', async () => {

@@ -37,6 +37,7 @@ import { sessionConfigWiring } from './session-config.ts';
 import { createSessionPort } from './session-port.ts';
 import { createRouter, type RouterHost, type ServerTransport, sessionTopic } from './router.ts';
 import { checksWiring } from './checks.ts';
+import { checkOutputPort } from './check-output.ts';
 import { cleanupPort } from './cleanup.ts';
 import { createDecisions } from './decisions.ts';
 import { createEngineRuntime, type EngineGit } from './runtime.ts';
@@ -47,6 +48,7 @@ import { previewPorts } from './preview.ts';
 import { attachMemory, gitMemoryPorts } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
+import { sessionDiffDeps } from './session-diff.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles, previewPromptText, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
@@ -84,6 +86,21 @@ export interface RegistrarDeps {
   onClose?: (stop: () => void) => void;
 }
 
+/**
+ * Read model cây session + màn session (`registerTreeViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
+ * (T-03-12) đọc diff qua git ghim gitdir; tab Kiểm tra đọc đuôi output check trong `<AIDEV_HOME>/sessions/<id>/`.
+ */
+function treeRegistrar(git: EngineGit | null, dispatch: RouterHost['dispatch'] | undefined, home: string | undefined): HandlerRegistrar {
+  return (r) => {
+    const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
+    registerTreeViewHandlers(r, {
+      ...(sessions ? { sessions } : {}),
+      ...(git ? { diff: sessionDiffDeps({ git: git.git, db: r.services.db }) } : {}),
+      ...(home ? { checkOutput: checkOutputPort(home) } : {}),
+    });
+  };
+}
+
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
   const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
@@ -102,10 +119,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       selfTest: deps.selfTest,
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
-  const tree: HandlerRegistrar = (r) => {
-    const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
-    registerTreeViewHandlers(r, sessions ? { sessions } : {});
-  };
+  const tree = treeRegistrar(git, dispatch, diagnostics?.home?.root);
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
@@ -121,7 +135,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     deps.onClose?.(() => jobs.close());
   };
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04).
-  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db) : {}) });
+  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) });
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
@@ -150,8 +164,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, settings, agents, diag,
     tree, catalog, ...workflowTrust, registerReviewHandlers,
-    // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report`
-    // đăng ký cùng `tree`; `session.diff` (T-03-11) chưa nối vì engine-host chưa có `DiffPort` git.
+    // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
+    // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
     memory,
     roles,

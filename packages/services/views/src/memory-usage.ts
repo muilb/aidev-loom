@@ -38,8 +38,9 @@ const RECORDS_SQL = `SELECT kind, unit_id AS unitId, scope, tier, tokens_est AS 
   level, score, signals_json AS signalsJson, reason, bytes_read AS bytesRead
   FROM memory_usage WHERE step_run_id = ? ORDER BY created_at, id LIMIT ?`;
 
-const encodeCursor = (stepRunId: string) => Buffer.from(JSON.stringify({ r: stepRunId }), 'utf8').toString('base64url');
-function decodeCursor(c: string): string {
+/** Cursor theo id step run (mới nhất trước), dùng chung với `session.checks`. */
+export const encodeRunCursor = (stepRunId: string) => Buffer.from(JSON.stringify({ r: stepRunId }), 'utf8').toString('base64url');
+export function decodeRunCursor(c: string): string {
   try {
     const v = JSON.parse(Buffer.from(c, 'base64url').toString('utf8')) as { r?: unknown };
     if (typeof v.r === 'string' && v.r !== '') return v.r;
@@ -93,7 +94,7 @@ export function sessionMemoryUsage(services: KernelServices, input: ApiParsedInp
   }
   if (input.cursor !== undefined) {
     filter += ' AND sr.id < ?';
-    params.push(decodeCursor(input.cursor));
+    params.push(decodeRunCursor(input.cursor));
   }
   const groups = db.prepare(GROUPS_SQL(filter)).all<GroupRow>(...params, input.limit + 1);
   const page = groups.slice(0, input.limit);
@@ -106,7 +107,7 @@ export function sessionMemoryUsage(services: KernelServices, input: ApiParsedInp
     moreRecords: Math.max(0, g.n - SESSION_MEMORY_RECORDS_MAX),
   }));
   const last = page.at(-1);
-  return { items, nextCursor: groups.length > input.limit && last ? encodeCursor(last.id) : null };
+  return { items, nextCursor: groups.length > input.limit && last ? encodeRunCursor(last.id) : null };
 }
 
 /** Đăng ký query `session.memoryUsage` (F03 R14): chỉ cần DB. */

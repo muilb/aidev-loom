@@ -1,7 +1,7 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, AgentHandoffPayload, AgentSkills, Effort, Finding, JSONSchema, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
+  AgentChoice, AgentErrorCode, AgentHandoffPayload, AgentSkills, Effort, Finding, JSONSchema, ModelInfo, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
 
 /** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
@@ -113,6 +113,11 @@ export interface AgentGateway {
   run(req: AgentTurnRequest): Promise<AgentTurnResult>;
   /** Phiên của lần chạy trước cùng bước (F06 R15); gọi trước `run` thì `run` tiếp được phiên đó. Chưa có → null. */
   previous?(role: string): Promise<PreviousRun | null>;
+  /**
+   * Model mà bước (không phải chat) sẽ chạy với vai trò này, theo snapshot (F15 R46, T-15-23). Provider không liệt kê được model đó
+   * → chỉ có id, không có `contextTokens`. Snapshot không có agent cho vai trò → null.
+   */
+  model?(role: string): Promise<ModelInfo | null>;
   /** Plugin snapshot của session (F06 R2b): null = repo không có gì để chép; không mở được / sai nội dung → ném. */
   plugin?(command?: string): Promise<SessionPlugin | null>;
   /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
