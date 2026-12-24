@@ -10,7 +10,7 @@ import { type AuditJobEvent, AuditJobEventSchema, type CleanupPlan } from '@aide
 import { readTurnText } from '@aidev/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  type AuditJobs, type AuditPorts, IDLE_AFTER_MS, IDLE_CHECK_MS, IDLE_EVERY_MS, idleGzip, prepareExport, PROVIDER_FAILS_MAX, registerAuditHandlers, runExport,
+  type AuditJobs, type AuditPorts, IDLE_AFTER_MS, IDLE_CHECK_MS, IDLE_EVERY_MS, idleGzip, prepareExport, PROVIDER_FAILS_MAX, registerAuditHandlers, runExport, scanCleanup,
 } from '../src/index.ts';
 import { DAY, id, NOW, providers, sessionFiles, setup, tmp, tree } from './helpers/cleanup.ts';
 
@@ -102,6 +102,32 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
     // Không bao giờ xoá event hay dòng DB nào: chỉ thêm ba event và session vừa thêm trong lúc chờ.
     expect(counts(s)).toEqual([(events ?? 0) + 3, ...rest.map((n) => (n ?? 0) + 1)]);
     expect(t.errors).toEqual([]);
+  });
+
+  it('F13 R9 (Owner chốt 2026-12-24): bản xem trước và lúc dọn chọn cùng một tập mục, với mọi trạng thái session', async () => {
+    const s = setup();
+    s.retention(30);
+    // [trạng thái, chạy tiếp được, ghim, có thuộc diện dọn không]
+    const cases: [string, boolean, boolean, boolean][] = [
+      ['succeeded', false, false, true], ['cancelled', false, false, true], ['failed', false, false, true],
+      ['failed', true, false, false], ['failed', false, true, false], ['succeeded', false, true, false],
+      ['paused', true, false, false], ['running', false, false, false], ['waiting', false, false, false], ['queued', false, false, false],
+    ];
+    const seeds = [10, 100].flatMap((endedDaysAgo) => cases.map(([state, resumable, pinned, due]) => {
+      const sdk = `${state} ${String(resumable)} ${String(pinned)} ${endedDaysAgo}`;
+      return { sdk, due, endedDaysAgo, sid: s.add({ state, resumable, pinned, endedDaysAgo, turns: [{ sdk, file: 'x' }] }) };
+    }));
+    const claude = deletable(Object.fromEntries(seeds.map((x) => [x.sdk, 1])));
+    const ports = { home: s.home, providers: providers({ claude }) };
+    const due = seeds.filter((x) => x.due);
+    const seen = (await scanCleanup(s.e.services, ports)).items;
+    expect(seen.transcripts.map((x) => [x.kind, x.sessionId])).toEqual(due.map((x) => [x.endedDaysAgo === 10 ? 'transcript_gzip' : 'transcript_purge', x.sid]));
+    expect(seen.sdkSessions.map((x) => x.sdkSessionId).sort()).toEqual(due.map((x) => x.sdk).sort());
+    const r = await start(s, ports).clean();
+    expect(r.e.result).toEqual({ kinds: r.plan.kinds.map((k) => ({ ...k, skipped: 0 })) });
+    // Tệp gốc biến mất đúng ở các mục đã xem trước, không hơn không kém.
+    expect(seeds.filter((x) => !fs.existsSync(turn(s, x.sid, 1))).map((x) => x.sid)).toEqual(seen.transcripts.map((x) => x.sessionId));
+    expect(claude.deleted).toEqual(seen.sdkSessions.map((x) => x.sdkSessionId));
   });
 
   it('F13 R9: dọn xong thì không còn mục nào; loại không dọn được gì thì không ghi event', async () => {
