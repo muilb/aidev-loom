@@ -122,3 +122,11 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Trạng thái tin cậy ở màn Workflows và tab Workflows của project (T-05-15). */
+.wt-status {
+  margin: 0;
+  padding: 0 var(--space-2);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}

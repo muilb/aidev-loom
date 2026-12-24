@@ -3,7 +3,7 @@
 // chữ của repo: hiện như dữ liệu (React escape, ký tự vô hình thành dạng thấy được), `<bdi>` để chữ RTL không đảo dòng.
 // `WorkflowRows` dùng chung với tab Workflows của project (F12 R23, T-12-48).
 import type { WorkflowSkipped, WorkflowSource, WorkflowSummary } from '@aidev/contracts';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
@@ -28,7 +28,7 @@ function useSourceName(project: WorkflowListProps['project']) {
     source === 'project' ? t('group.project', { name: project?.name ?? t('group.projectUnknown') }) : t(`group.${source}`);
 }
 
-function Row({ w, all, selected, onSelect, sourceName }: { w: WorkflowSummary; all: readonly WorkflowSummary[]; selected: boolean; onSelect(): void; sourceName(s: WorkflowSource): string }) {
+function Row({ w, all, selected, onSelect, sourceName, extra }: { w: WorkflowSummary; all: readonly WorkflowSummary[]; selected: boolean; onSelect(): void; sourceName(s: WorkflowSource): string; extra?: ReactNode }) {
   const { t } = useTranslation('f05');
   const other = counterpart(w, all);
   const warning = !w.overridden ? null : w.effective ? t('row.overrides', { source: other ? sourceName(other) : '' }) : t('row.shadowed', { source: other ? sourceName(other) : '' });
@@ -49,6 +49,7 @@ function Row({ w, all, selected, onSelect, sourceName }: { w: WorkflowSummary; a
         )}
         {warning !== null && <span className="wf-item-warn">⚠ {warning}</span>}
       </button>
+      {extra}
     </li>
   );
 }
@@ -58,14 +59,16 @@ export interface WorkflowRowsProps extends Pick<WorkflowListProps, 'project' | '
   items: readonly WorkflowSummary[];
   /** Cả danh sách engine trả: tìm dòng kia của cặp "ghi đè" (AC-05-08). */
   all: readonly WorkflowSummary[];
+  /** Phần thêm dưới nút của dòng, ngoài nút (tab Workflows của project: trạng thái tin cậy, T-05-15). */
+  extra?(w: WorkflowSummary): ReactNode;
 }
 
-export function WorkflowRows({ items, all, project, selectedKey, onSelect }: WorkflowRowsProps) {
+export function WorkflowRows({ items, all, project, selectedKey, onSelect, extra }: WorkflowRowsProps) {
   const sourceName = useSourceName(project);
   return (
     <ul>
       {items.map((w) => (
-        <Row key={workflowKey(w)} w={w} all={all} selected={selectedKey === workflowKey(w)} onSelect={() => onSelect(w)} sourceName={sourceName} />
+        <Row key={workflowKey(w)} w={w} all={all} selected={selectedKey === workflowKey(w)} onSelect={() => onSelect(w)} sourceName={sourceName} extra={extra?.(w)} />
       ))}
     </ul>
   );
