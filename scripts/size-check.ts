@@ -33,7 +33,7 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/config': 1200,
 };
 export const SERVICES_DIR = 'packages/services';
-/** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 6 300, ADR-015). */
+/** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 8 100, ADR-017). */
 export const LOC_WARN_PERCENT = 90;
 export const RENDERER_BUNDLE_BUDGET = 1.5 * 1024 * 1024;
 const CODE = /\.(ts|tsx)$/;
