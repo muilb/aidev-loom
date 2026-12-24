@@ -322,6 +322,15 @@ Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner du
 | data sent / receiving host | dữ liệu gửi đi / host nhận | 送信するデータ / 送信先 | hộp xác nhận bật Jev |
 | record only (shadow) | chỉ ghi lại (shadow) | 記録するだけ（シャドー） | `decisions.shadow` của project |
 
+Settings › Agent Phase 2 (F12 R6, R6b; T-12-34). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| diversity from implementer | khác biệt với implementer | implementer との違い | `diversity` của reviewer: khác model / khác provider / không yêu cầu |
+| when unavailable at run time | khi model lỗi lúc chạy | 実行中にモデルが使えないとき | `onUnavailable`: dừng bước / thử mục kế tiếp trong chuỗi |
+| blocked by read scope | bị chặn bởi phạm vi đọc | 読み取り範囲によりブロック | dòng chuỗi có provider không ép được `readScope` khi chỉ cho đọc trong worktree |
+| X is overriding this chain | X đang ghi đè chuỗi này | X がこのチェーンを上書きしています | chú thích ở Settings (AC-12-29), không có ô sửa |
+
 Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22; T-12-27). **JA: Cần Owner duyệt.**
 
 | EN | VI | JA | Ghi chú |
