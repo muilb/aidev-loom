@@ -90,7 +90,7 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
 
 **Chặn task / cần chốt sớm**
 - Mục 6: plan F15 (Memory) chưa duyệt → T-15-03, T-15-04… không giao được.
-- Q6-F06-6 (chặn T-06-22 `continue_session`), Q9-F06-9 (chặn T-06-42 `trace-check --phase 2`), Q-F08-2 (mục 4, T-08-08 giữ `doing`), Q2-F03-1 nút Fork (mục 92), Q2-F03-3 thuật ngữ Tiếp tục / Chạy tiếp (mục 58, 93).
+- Q6-F06-6 (chặn T-06-22 `continue_session`), Q9-F06-9 (chặn T-06-42 `trace-check --phase 2`), Q2-F03-1 nút Fork (mục 92), Q2-F03-3 thuật ngữ Tiếp tục / Chạy tiếp (mục 58, 93).
 - Trần dòng: `services/config` 1 197 / 1 200 (mục 12), `services/review` 597 / 600 (mục 9, 116). Việc sau chạm hai package này phải tách hoặc nâng trần trước.
 - Mục 91: body PR có ghi nhãn `approval.scope_drift` (trái AC-14-25). Đề xuất bỏ khỏi body.
 - Mục 97: bật shadow giữa chừng có hiệu lực ngay, trái chữ 02 §12. Đề xuất giữ và ghi ngoại lệ vào 02 §12.
