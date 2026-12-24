@@ -25,6 +25,12 @@ const commit = (cwd: string, files: Record<string, string>, msg: string): string
   return git(cwd, 'rev-parse', 'HEAD');
 };
 
+/** File `.git` của worktree bị ẩn trên Windows: mở ghi kiểu `w` bị EPERM, nên cắt rồi ghi `r+` (như `session-git.test.ts`). */
+const rewrite = (file: string, text: string) => {
+  fs.truncateSync(file, 0);
+  fs.writeFileSync(file, text, { flag: 'r+' });
+};
+
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
@@ -95,14 +101,14 @@ describe('engine nối DiffPort vào session.diff (F03 R5, T-03-12)', () => {
     fs.mkdirSync(fake, { recursive: true });
     git(fake, 'init', '-q', '-b', 'main');
     commit(fake, { 'z.txt': 'z\n' }, 'giả');
-    fs.writeFileSync(path.join(s.wt.path, '.git'), `gitdir: ${path.join(fake, '.git')}\n`);
+    rewrite(path.join(s.wt.path, '.git'), `gitdir: ${path.join(fake, '.git')}\n`);
     const out = await s.diff() as { files: FileRow[] };
     expect(out.files.map((f) => f.path).sort()).toEqual(['Infra/main.tf', 'a.txt', 'new.txt', 'src/b.ts']);
   });
 
   it('session cũ chưa ghim gitDir: lấy lại từ repo chính, không theo file `.git` trong cây', async () => {
     const s = await setup({ pinned: false });
-    fs.writeFileSync(path.join(s.wt.path, '.git'), 'gitdir: không-có\n');
+    rewrite(path.join(s.wt.path, '.git'), 'gitdir: không-có\n');
     const out = await s.diff() as { files: FileRow[] };
     expect(out.files.map((f) => f.path).sort()).toEqual(['Infra/main.tf', 'a.txt', 'new.txt', 'src/b.ts']);
     const one = await s.diff({ file: 'new.txt' }) as { file: { hunks: string } };
