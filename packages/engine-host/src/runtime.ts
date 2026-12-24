@@ -36,10 +36,13 @@ export interface EngineGit {
   gh?: GhClient | null;
 }
 
-/** `gh` theo PATH đã lọc của process con; không có → null (R1: bỏ bước login, R6: dùng link compare). */
-function defaultGh(): GhClient | null {
+/**
+ * `gh` theo PATH đã lọc của process con; không có → null (R1: bỏ bước login, R6: dùng link compare). `ghPath` (tuyệt đối)
+ * thay cho PATH: chỉ bản đóng gói E2E truyền (`gh` giả, T-06-41).
+ */
+function defaultGh(ghPath?: string): GhClient | null {
   try {
-    return createGhClient({ runner: createProcessRunner(), ghPath: resolveExecutable('gh', buildChildEnv(process.env)) });
+    return createGhClient({ runner: createProcessRunner(), ghPath: ghPath ?? resolveExecutable('gh', buildChildEnv(process.env)) });
   } catch {
     return null;
   }
@@ -49,10 +52,10 @@ function defaultGh(): GhClient | null {
 export const EMPTY_HOOKS_DIR = 'git-empty-hooks';
 
 /** git thật của máy (Job Object, env allowlist, hook rỗng). Không có git trong PATH → `null` + `onError`. */
-export function defaultEngineGit(aidevHome: string, onError: (err: unknown) => void): EngineGit | null {
+export function defaultEngineGit(aidevHome: string, onError: (err: unknown) => void, ghPath?: string): EngineGit | null {
   try {
     const mutex = new RepoMutex();
-    const gh = defaultGh();
+    const gh = defaultGh(ghPath);
     const { git, workspace } = createDefaultGit({ mutex, emptyHooksDir: path.join(aidevHome, EMPTY_HOOKS_DIR), ...(gh ? { gh } : {}) });
     return { git, mutex, workspace, gh };
   } catch (err) {

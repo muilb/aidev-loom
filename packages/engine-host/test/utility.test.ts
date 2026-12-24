@@ -95,6 +95,18 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     b.send(init(home), [electronPair()[0]]);
     await vi.waitFor(() => expect(b.statuses[0]).toMatchObject({ type: 'fatal', code: 'store_open_failed' }));
   });
+
+  it('T-06-41: env E2E sai (kịch bản provider giả không có) → fatal lúc khởi động, không chạy tiếp với provider khác', async () => {
+    vi.stubEnv('AIDEV_E2E_FAKE_SCRIPT', path.join(tempHome(), 'không-có.yaml'));
+    try {
+      const { parent, statuses, send } = fakeParent();
+      runUtilityProcess(parent, { engine: { dbFile: ':memory:', git: null } });
+      send(init(tempHome()), [electronPair()[0]]);
+      await vi.waitFor(() => expect(statuses).toEqual([{ type: 'fatal', code: 'engine_start_failed', message: expect.stringContaining('AIDEV_E2E_FAKE_SCRIPT') }]));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe('engine-host headless (stdio, ADR-007 Quyết định 8)', () => {

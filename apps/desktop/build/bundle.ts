@@ -21,8 +21,11 @@ export interface Variant {
 
 export type TargetName = 'main' | 'preload' | 'engine';
 
-/** Chuỗi chỉ có trong nhánh E2E — test bundle-release kiểm bản phát hành không chứa chuỗi nào trong số này. */
-export const E2E_MARKERS = ['__aidevE2E', 'installE2eHooks', 'shellOpened', '__AIDEV_E2E__'] as const;
+/**
+ * Chuỗi chỉ có trong nhánh E2E — test bundle-release kiểm bản phát hành không chứa chuỗi nào trong số này. Hai biến env
+ * cuối: engine bản E2E nhận kịch bản provider giả và `gh` giả qua đó (engine-host `e2e-deps.ts`, T-06-41).
+ */
+export const E2E_MARKERS = ['__aidevE2E', 'installE2eHooks', 'shellOpened', '__AIDEV_E2E__', 'AIDEV_E2E_FAKE_SCRIPT', 'AIDEV_E2E_GH'] as const;
 
 function common(v: Variant): BuildOptions {
   return {
