@@ -50,7 +50,7 @@ describe('ghi qua cờ đích của lệnh: đích là đích ghi (ngoài worktr
     ['cd /c/docs && unzip x.zip', 'bash', ['read:/c/docs', 'write:/c/docs/.']],
     ['git worktree add ~/x', 'bash', ['write:~/x']],
     ['git worktree add -b feat ../wt', 'bash', ['write:../wt']],
-    ['git worktree move wt /c/docs/wt', 'bash', ['write:wt', 'write:/c/docs/wt']],
+    ['git worktree add /c/docs/wt', 'bash', ['write:/c/docs/wt']],
     ['pnpm install --prefix /c/docs', 'bash', ['write:/c/docs']],
     ['npm install --prefix=/c/docs', 'bash', ['write:/c/docs']],
     ['pnpm -C /c/docs install', 'bash', ['write:/c/docs']],

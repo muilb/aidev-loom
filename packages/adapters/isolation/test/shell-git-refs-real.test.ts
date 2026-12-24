@@ -172,7 +172,7 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
       ['git fetch . free:feature', ['fetch', '-q', '.', 'free:feature']],
       ['git remote add upstream .', ['remote', 'add', 'upstream', '.']],
       ['git fetch upstream', ['fetch', '-q', 'upstream']],
-      ['git branch -D 1.2', ['branch', '-q', '-D', '1.2']],
+      ['git branch moi', ['branch', '-q', 'moi']],
     ] as const) {
       expect(ins.paths(cmd, 'bash')).not.toHaveProperty('unparsable');
       git(dir, args);

@@ -23,7 +23,8 @@
  * `git apply --unsafe-paths` (cả dạng viết tắt) không phân tích được ở mọi `readScope`: đích ghi nằm trong file patch,
  * mà file patch có thể nằm ngay trong worktree (review #211, #239). Cờ được so sau khi mở biến / brace; đối số không
  * tĩnh của `git apply`, alias / include đặt qua `-c`, `--config-env`, `GIT_CONFIG_*` hay `git config` cũng không phân tích
- * được (`git.ts`). Alias có sẵn trong config trước session, hoặc ghi vào `.git/config` bằng cách khác, không thuộc lớp này.
+ * được (`git.ts`). Lệnh con git phải là lệnh có thật của git, và không được xoá / ghi đè nhánh, tag, stash dùng chung với repo chính
+ * (`shared-refs.ts`, T-06-54). Chuỗi / ngoặc không đóng → không phân tích được (`quotes.ts`).
  */
 import { inlineMentionsSensitive, inlineReadsFiles } from './scripts.ts';
 import { extractShellTargets, isAbsolute, type ShellTarget } from './targets.ts';

@@ -134,7 +134,7 @@ describe('lệnh git thường vẫn phân tích được', () => {
     'git config core.excludesFile "*.tmp"',
     'git status',
     'git log --oneline -5',
-    'git co main',
+    'git checkout main',
     'X=1 git status',
     'f=p.diff; git apply $f',
     'git apply \\\np.diff',
