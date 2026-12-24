@@ -38,4 +38,7 @@ không đọc file này) và thao tác chat trong app. Không commit log, transc
    `<assistant agent="codex/gpt-6-luna">`) và nói rõ các lượt trước có thể do agent khác trả lời.
 2. **Số cache của Codex**: lượt 2 và lượt 4 (cache đọc 0 %) ghi `cacheWriteTokens` gần bằng toàn bộ input (12 282, 15 950); Codex không báo token ghi cache, nên con số
    này có thể là cách quy đổi chưa đúng.
+   Kết luận T-06-53: quy đổi đúng. `cache_write_input_tokens` là token ghi cache do Responses API báo (codex-rs 0.174 lấy
+   nguyên `input_tokens_details.cache_write_tokens`); lượt đầu của thread Codex mới có cache nguội nên ghi gần hết input,
+   lượt sau đọc lại đúng phần đó (lượt 3 và 5: 100 %).
 3. Lượt Codex chậm hơn Claude nhiều (36–38 s cho câu trả lời rất ngắn).
