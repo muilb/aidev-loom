@@ -3,7 +3,7 @@
 Ra Soat đo ngày 2026-12-24 trên máy Windows 10 của Owner. Đầu vào cho ADR chốt trần memory (Q1-F15-5, R46). Không commit
 transcript, log hay state thật.
 
-**Task chưa xong:** còn thiếu phần `CLAUDE.md` mẫu, xem "Chưa đo được". Phần memory đo ở lần hai, sau khi #570 (T-15-23) vào `int`.
+Đã đo đủ: phần cố định và vòng sửa (lần một), memory (lần hai, sau khi #570 vào `int`), `CLAUDE.md` mẫu (lần ba).
 
 ## Cách chạy (lần một, chưa có memory)
 
@@ -91,7 +91,7 @@ Với model `opus`, chữ Việt được khoảng 1,9–2,0 ký tự / token. N
 có thể tốn khoảng 16 000–17 000 token thật. Đây là phép suy ra từ khối nhỏ, chưa đo khối đầy trần; chưa đo tiếng Anh và tiếng Nhật.
 ADR chốt trần nên tính tới sai số này.
 
-### Lỗi thấy khi đo
+### Lỗi thấy khi đo (đã sửa: 1 ở #580, 2 ở #581)
 
 1. **`tokens_est` bằng 0 cho mục chèn toàn văn (mức `deep`).** `usageRows` đếm trên `unit.body`, nhưng unit lấy từ index không có thân,
    nên cả ba mục toàn văn ghi 0. Thống kê token của memory ở mức `deep` vì vậy quá thấp. Khối gửi đi vẫn đúng.
@@ -99,8 +99,22 @@ ADR chốt trần nên tính tới sai số này.
    thúc. Resume chạy lại `code`, agent thấy việc đã xong nên không đổi gì; R7 so file trước / sau lượt nên ra `failed: no_changes` và
    session hỏng. Thay đổi đúng vẫn nằm trong worktree. Không liên quan tới memory. Thấy ở một lần chạy.
 
-## Chưa đo được
+## `CLAUDE.md` mẫu (lần ba, `int/p2-2a` @ `e2a09459`)
 
-**`CLAUDE.md` mẫu.** `implement` không đặt `project_instructions`, mặc định là `false`, nên `CLAUDE.md` của repo không vào prompt: ở lần
-một, A có `CLAUDE.md`, B không có, và bước `plan` bắt đầu ở 5 358 và 5 360 token. Muốn đo cần workflow của repo có
-`project_instructions: true`, và người phải tin cậy workflow đó trên UI (INV-10).
+`implement` có sẵn không đặt `project_instructions` (mặc định `false`) nên không đưa `CLAUDE.md` vào prompt. Lần này dùng workflow của
+repo thử, giống `implement` nhưng thêm `project_instructions: true` cho `plan` và `code`, bỏ bước `pr`. **Owner tự tin cậy workflow,
+chạy session và duyệt thẻ trên UI.** Lần đối chứng chạy `implement` có sẵn bằng script trên bản sao repo, huỷ sau lượt `code` đầu.
+Hai lần cùng yêu cầu, cùng khối memory (501 ký tự, cùng hash). `CLAUDE.md` mẫu dài 437 ký tự tiếng Việt.
+
+| Lần chạy | plan, lần gọi đầu | code, lần gọi đầu | code, vòng sửa, lần gọi đầu |
+|---|---|---|---|
+| Không có `CLAUDE.md` | 5 589 | 13 033 | – |
+| Có `CLAUDE.md` | 5 822 (**+233**) | 13 446 (+413) | 13 718 |
+
+- Cột `plan` là số sạch: 437 ký tự thành 233 token, khoảng 1,9 ký tự / token, khớp với phần memory ở trên. Cột `code` còn chứa plan của
+  bước trước, mỗi lần một khác.
+- Chi phí session có `CLAUDE.md`: 0,301 USD (`plan` 0,067, `code` 0,153, vòng sửa 0,081). Lần gọi đầu của `code` không đọc được gì từ
+  cache nên lượt đó đắt hơn; không dùng số này để so chi phí có và không có `CLAUDE.md`.
+- Mỗi cấu hình một lần chạy.
+- Cùng session, Jev thật được hỏi `approval.scope_drift` một lần (828 token vào, 202 ms), trả 0,44. Giá trị nằm giữa 0,3 và 0,7 nên thẻ
+  duyệt không hiện gì, đúng F14 R13.
