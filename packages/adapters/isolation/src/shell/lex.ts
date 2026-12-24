@@ -176,8 +176,8 @@ export function lexShell(src: string, dialect: Dialect): Lexed {
       if (nl > 0) i += nl;
       else if (i + 1 < src.length) lx.add(src[++i] ?? '');
       else lx.add(c === '\\' ? c : '');
-    } else if ((c === '$' && src[i + 1] === '(') || (c === '(' && dialect === 'powershell' && (!lx.inWord || lx.word === '@'))) {
-      // `$(…)`; PowerShell còn có `(…)` / `@(…)` đầu từ (biểu thức con, `(Join-Path $HOME x)`).
+    } else if ((c === '$' && src[i + 1] === '(') || (esc && (c === '<' || c === '>') && src[i + 1] === '(') || (c === '(' && dialect === 'powershell' && (!lx.inWord || lx.word === '@'))) {
+      // `$(…)`, `<(…)` / `>(…)` của bash; PowerShell còn có `(…)` / `@(…)` đầu từ (biểu thức con, `(Join-Path $HOME x)`).
       if (c === '(') i--;
       const e = matchParen(src, i + 1);
       lx.substitutions.push(src.slice(i + 2, e));

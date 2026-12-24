@@ -7,10 +7,10 @@ import { OPAQUE_CMDS, SEARCH_DEFAULT_CWD, findExecs, planArgs, progName, stripCo
 import { interpUse } from './interp.ts';
 import { perlRubyCodeRisky } from './scripts.ts';
 import { REGISTRY_PATH } from './writes.ts';
-import { LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
-import { GIT_CONFIG_ENV, PS_GIT_CONFIG_ENV, gitRisk } from './git.ts';
+import { type Dialect, LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
+import { GIT_CONFIG_ENV, PS_GIT_CONFIG_ENV, gitRisk, gitSkip } from './git.ts';
+import { commandRisk, inlineOutbound, variableCall, wrappedRisk } from './outbound.ts';
 import { assignment, expandAll, expandArg, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
-import type { Dialect } from './lex.ts';
 
 export interface ShellTarget {
   raw: string;
@@ -29,9 +29,9 @@ export interface ShellTargets {
   opaque: string[];
 }
 
-/** PowerShell chạy chuỗi / scriptblock như lệnh ngoài `iex` (review #211 lần 3): không phân tích được đối số. */
 /** `[Environment]::SetEnvironmentVariable(n, v, 'User'|'Machine')` (giống `setx`); 2 đối số = chỉ tiến trình. */
 const PS_ENV_PERSIST = /\[(system\.)?environment\]::setenvironmentvariable\s*\([^)]*,[^)]*,/i;
+/** PowerShell chạy chuỗi / scriptblock như lệnh ngoài `iex` (review #211 lần 3). */
 const PS_EVAL = /\$executioncontext\b|\.invokescript\s*\(|\.expandstring\s*\(|\.newscriptblock\s*\(|\.addscript\s*\(|\.addcommand\s*\(|\[scriptblock\]|\[(system\.)?management\.automation\.|process\]::start|\[activator\]|\.invoke(returnasis)?\s*\(|&\s*\(\s*\[/i;
 const CD = new Set(['cd', 'set-location', 'sl', 'chdir', 'pushd', 'push-location']);
 const SENSITIVE_WORD = /(^|[\\/])(\.env[^\\/]*|id_[a-z0-9]+|[^\\/]+\.(pem|key|pfx|p12)|\.git-credentials|\.npmrc|credentials(\.json)?|auth\.json)$/i;
@@ -40,8 +40,6 @@ const DEV_NULL = /^(\/dev\/(null|stdout|stderr)|nul|\$null)$/i;
 const LIST_ONLY = new Set(['ls', 'dir', 'gci', 'get-childitem', 'rm', 'rmdir', 'rd', 'del', 'erase', 'remove-item', 'ri', 'mkdir', 'md', 'new-item', 'ni', 'touch', 'du', 'stat', 'test-path']);
 /** Lệnh khai biến của bash: đối số `NAME=value` là phép gán. */
 const DECLARE = new Set(['export', 'declare', 'local', 'readonly', 'typeset']);
-/** Lệnh con git có `-m <message>` (message không phải đường dẫn). */
-const GIT_MESSAGE = new Set(['commit', 'tag', 'merge', 'stash', 'notes']);
 /** Lệnh luôn đọc đệ quy thư mục đối số. */
 const ALWAYS_RECURSIVE = new Set(['rg', 'ag', 'ack', 'fd', 'find', 'tar', 'zip', '7z', 'robocopy', 'xcopy', 'rsync', 'compress-archive']);
 /**
@@ -174,23 +172,12 @@ function assign(a: { name: string; value: string }, w: Walk): void {
   w.local.set(a.name, r.values.length === 1 ? (r.values[0] ?? null) : r.values);
 }
 
-/** Chỉ số đối số của git không phải đường dẫn: message sau `-m` / `--message` (commit, tag, merge…). */
-function gitSkip(args: readonly string[]): Set<number> {
-  const skip = new Set<number>();
-  if (!args.some((a) => GIT_MESSAGE.has(a))) return skip;
-  for (const [i, a] of args.entries()) {
-    if (/^-[a-zA-Z]*m$/.test(a) || a === '--message') skip.add(i + 1);
-    else if (/^-m./.test(a) || a.startsWith('--message=')) skip.add(i);
-  }
-  return skip;
-}
-
 /** Lệnh lồng / code inline của trình thông dịch; trả `true` nếu đã xử lý (không xét đối số như đường dẫn nữa). */
 function handleInterp(name: string, words: string[], w: Walk, stdin: boolean): boolean {
   const u = interpUse(name, words, stdin);
   if (u.kind === 'none') return false;
   if (u.kind === 'opaque') opaque(w, u.reason);
-  else if (u.kind === 'code' && (inlineWritesFiles(u.code) || perlRubyCodeRisky(name, u.code))) opaque(w, `code inline của ${name} ghi file / chạy lệnh`);
+  else if (u.kind === 'code' && (inlineWritesFiles(u.code) || inlineOutbound(u.code) || perlRubyCodeRisky(name, u.code))) opaque(w, `code inline của ${name} ghi file / chạy lệnh`);
   else if (u.kind === 'shell') walk(u.code, { ...w, dialect: u.dialect, depth: w.depth + 1 });
   else {
     w.out.inline.push({ interp: name, code: u.code });
@@ -271,6 +258,10 @@ function loopValues(items: readonly string[], w: Walk): string[] | null {
 function progWord(prog: string, args: readonly string[], w: Walk): string | null {
   if (prog.includes('\u0000')) return (opaque(w, 'tên lệnh là kết quả substitution'), null);
   if (w.dialect === 'powershell' && prog.startsWith('$')) {
+    const r = expandAll(prog, w.dialect, w.vars, w.local);
+    const tool = mentionsPsAuto(prog, w.dialect) ? undefined : variableCall('values' in r ? r.values : null, args);
+    if (tool === null) opaque(w, `tên lệnh là biến không tĩnh: ${shown(prog)}`);
+    if (tool !== undefined) return tool;
     for (const a of [prog, ...args]) if (!a.includes('\u0000')) considerWord(a, w, { print: true });
     return null;
   }
@@ -344,7 +335,8 @@ function walkSegment(seg: Segment, words: string[], w: Walk): void {
   const dashed = /^git-([a-z0-9][a-z0-9-]*)$/.exec(progName(prog));
   const name = dashed ? 'git' : progName(prog);
   const args = dashed ? [dashed[1] ?? '', ...rest] : rest;
-  const why = OPAQUE_CMDS[name];
+  const expand = (a: string) => expandArg(a, w.dialect, w.vars, w.local);
+  const why = OPAQUE_CMDS[name] ?? commandRisk(name, args) ?? wrappedRisk([prog, ...args], w.dialect, expand, (a) => gitRisk(a, expand));
   if (why) return opaque(w, why);
   if (CD.has(name)) return changeDir(args, w);
   // `eval`: nối đối số thành lệnh rồi xét như lệnh lồng.

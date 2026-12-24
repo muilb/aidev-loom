@@ -170,7 +170,6 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
     const { dir, team } = repo();
     for (const [cmd, args] of [
       ['git fetch . free:feature', ['fetch', '-q', '.', 'free:feature']],
-      ['git push . free:refs/heads/x', ['push', '-q', '.', 'free:refs/heads/x']],
       ['git remote add upstream .', ['remote', 'add', 'upstream', '.']],
       ['git fetch upstream', ['fetch', '-q', 'upstream']],
       ['git branch -D 1.2', ['branch', '-q', '-D', '1.2']],

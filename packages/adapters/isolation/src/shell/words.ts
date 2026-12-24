@@ -192,3 +192,6 @@ export function expandArg(a: string, dialect: Dialect, vars: Readonly<Record<str
   }
   return out;
 }
+
+/** Giá trị đã mở của một đối số; `null` = không tĩnh. */
+export type ExpandArg = (a: string) => readonly string[] | null;

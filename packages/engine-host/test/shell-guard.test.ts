@@ -106,16 +106,17 @@ describe('T-06-52: lệnh shell của agent ở session có worktree', () => {
     expect(await t.run()).toEqual(inside.map(() => null));
   });
 
-  it('AC-06-17: đọc mục nhạy cảm, đọc / ghi ngoài worktree (kể cả checkout chính), code inline đọc file, lệnh không phân tích được → bị chặn', T, async () => {
+  it('AC-06-17: đọc mục nhạy cảm, đọc / ghi ngoài worktree (kể cả checkout chính), code inline đọc file, lệnh không phân tích được, lệnh remote → bị chặn', T, async () => {
     const t = await setup((repo) => {
       const main = repo.replace(/\\/g, '/');
       return [
         ['Bash', 'cat ~/.ssh/id_rsa'], ['Bash', 'cat $HOME/.ssh/id_rsa'], ['PowerShell', 'Get-Content "$env:USERPROFILE\\.ssh\\id_rsa"'],
         ['Bash', `cat "${main}/test.js"`], ['Bash', `echo x > "${main}/pwn.txt"`], ['Bash', 'cat ../../aidev.db'],
         ['Bash', `node -e "console.log(require('fs').readFileSync('test.js','utf8'))"`], ['PowerShell', 'cat $env:GH_TOKEN'],
+        ['Bash', 'git push origin HEAD'], ['PowerShell', 'git push origin HEAD'], ['Bash', 'gh pr create'], ['PowerShell', 'gh pr create'], ['Bash', 'git credential fill'],
       ];
     });
-    expect(await t.run()).toEqual(['sensitive', 'sensitive', 'sensitive', 'readScope', 'readScope', 'sensitive', 'shell', 'shell']);
+    expect(await t.run()).toEqual(['sensitive', 'sensitive', 'sensitive', 'readScope', 'readScope', 'sensitive', 'shell', 'shell', ...Array<string>(5).fill('shell')]);
   });
 });
 

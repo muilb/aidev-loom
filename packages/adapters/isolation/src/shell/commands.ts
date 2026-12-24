@@ -78,7 +78,10 @@ const WRAPPERS: Record<string, { values: string; skip?: number }> = {
   sudo: { values: 'ugCDhprTU' },
 };
 
-/** Lệnh chạy tiến trình mà đối số không kiểm được (lệnh lấy từ stdin, máy Linux khác, tiến trình tách rời). */
+/**
+ * Lệnh chạy tiến trình mà đối số không kiểm được (lệnh lấy từ stdin, máy Linux khác, tiến trình tách rời, tên khác
+ * của lệnh).
+ */
 export const OPAQUE_CMDS: Record<string, string> = {
   xargs: 'xargs lấy đối số từ stdin',
   parallel: 'parallel lấy đối số từ stdin',
@@ -94,6 +97,12 @@ export const OPAQUE_CMDS: Record<string, string> = {
   sajb: 'Start-Job chạy scriptblock',
   'start-threadjob': 'Start-ThreadJob chạy scriptblock',
   'add-type': 'Add-Type biên dịch code',
+  alias: 'alias đặt tên khác cho lệnh',
+  'set-alias': 'Set-Alias đặt tên khác cho lệnh',
+  sal: 'Set-Alias đặt tên khác cho lệnh',
+  'new-alias': 'New-Alias đặt tên khác cho lệnh',
+  nal: 'New-Alias đặt tên khác cho lệnh',
+  doskey: 'doskey đặt tên khác cho lệnh',
 };
 
 /**

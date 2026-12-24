@@ -17,7 +17,6 @@
  *  - `patch -B <ngoài>/` (tiền tố bản sao lưu).
  *  - Đối số ra ở vị trí: `uniq a <ngoài>`, `csplit -f <ngoài>/p a 1`, `sqlite3 <ngoài>/db …` (tạo file).
  *  - Windows: `certutil -urlcache -split -f URL <ngoài>`, `certutil -decode a <ngoài>`, `bitsadmin /transfer j URL <ngoài>`.
- *  - Từ Git Bash: `cmd //c mklink /J h C:\Users\dev` (dạng `cmd /c` đã chặn, dạng `//c` thì chưa).
  *  - Script sed lấy từ biến môi trường có sẵn: `sed "$SCRIPT" a` (gán trong cùng dòng thì đã chặn).
  * Chặn nhầm đã biết: đích tương đối của `ln -s ../x src/x` tính từ cwd thay vì thư mục chứa link; `xargs … < list`;
  * `npm run build -- --base=/app/` ở `readScope: worktree`.

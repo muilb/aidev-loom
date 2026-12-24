@@ -75,9 +75,10 @@ function findPowerShell(words: readonly string[]): Found {
   return null;
 }
 
+/** Git Bash đổi `//c` thành `/c` khi gọi chương trình Windows. */
 function findCmd(words: readonly string[]): Found {
   for (const [i, w] of words.entries()) {
-    const m = /^\/([ck])(.*)$/is.exec(w);
+    const m = /^\/{1,2}([ck])(.*)$/is.exec(w);
     if (m) return m[2] ? { code: m[2], i } : { at: i + 1 };
   }
   return null;
