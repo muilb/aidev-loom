@@ -150,6 +150,10 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
    - Ba số liệu tab Repo lớn (mục 46).
    - Profile / model Jev vào snapshot session (mục 55), cần trước khi chạy Jev thật.
 4. Phần còn lại của T-06-27 (danh sách plugin / skill vào transcript) cần kiểu contracts mới.
+5. Ghi chú cho spec 02 từ ghi chú Duet ngày 17/12, kiểm lại ngày 24/12 (sửa spec bằng PR vào `main`, Owner duyệt):
+   - 02 §3.1 ví dụ YAML ghi `budget: { tokens: 2_000_000, … }`: YAML 1.2 không nhận dấu `_` trong số nên đọc thành chuỗi; nên ghi `2000000`.
+   - 02 §10.1 chưa liệt kê trạng thái approval (`APPROVAL_STATES` ở `contracts/src/human.ts`: `pending`, `decided`, `expired`, `cancelled`).
+   - Đã có trên git, bỏ khỏi danh sách: `project.config`, `guard.test` trong 02 §11; gộp guard kiểm trùng tên (T-12-17, `service-config`).
 
 ### 5.2 Còn chặn gộp int → `main`
 
