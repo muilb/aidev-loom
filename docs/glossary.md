@@ -323,7 +323,7 @@ Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner du
 | data sent / receiving host | dữ liệu gửi đi / host nhận | 送信するデータ / 送信先 | hộp xác nhận bật Jev |
 | record only (shadow) | chỉ ghi lại (shadow) | 記録するだけ（シャドー） | `decisions.shadow` của project |
 
-Settings › Agent Phase 2 (F12 R6, R6b; T-12-34). **JA: Cần Owner duyệt.**
+Settings › Agent Phase 2 (F12 R6, R6b; T-12-34). JA: Owner cho duyệt luôn chuỗi tiếng Nhật (Duet dẫn ở review #562).
 
 | EN | VI | JA | Ghi chú |
 |---|---|---|---|
