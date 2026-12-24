@@ -21,13 +21,13 @@ describe('engine-host nối dây service-memory (T-15-02, T-15-04)', () => {
     }
   });
 
-  it('T-15-03, T-15-13: engine có git thì nối cổng đọc `.aidev/memory/`, danh sách file và commit cấu hình', () => {
+  it('T-15-03, T-15-13, T-15-16: engine có git thì nối cổng đọc `.aidev/memory/`, danh sách file, commit cấu hình, `memory.yaml` và git cho "cần xác minh"', () => {
     registerMemoryHandlers.mockClear();
     const git = defaultEngineGit(tempHome(), () => {});
     const env = kernelEnv();
     try {
       for (const reg of handlerRegistrars({ git })) reg(env.router);
-      expect(registerMemoryHandlers).toHaveBeenCalledExactlyOnceWith(env.router, { db: env.router.services.db, tree: { treeHash: expect.any(Function), read: expect.any(Function) }, files: expect.any(Function), commit: expect.any(Function) });
+      expect(registerMemoryHandlers).toHaveBeenCalledExactlyOnceWith(env.router, { db: env.router.services.db, tree: { treeHash: expect.any(Function), read: expect.any(Function) }, files: expect.any(Function), commit: expect.any(Function), configFile: expect.any(Function), verify: { newest: expect.any(Function), changedRatio: expect.any(Function) } });
     } finally {
       env.close();
     }

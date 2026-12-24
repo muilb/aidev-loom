@@ -227,6 +227,15 @@ describe('service-memory — dựng index không để lại trạng thái nửa
     await ix.open({ ref: REF, sources: [b.source] }, () => {});
     expect(new Set(rows(db).map((r) => r.version))).toEqual(new Set(['v3']));
   });
+
+  it('T-15-16: version đang mở cũng không bị bộ index khác trên cùng DB xoá ("thử truy xuất" chạy cạnh bước chọn memory)', async () => {
+    const db = openDb();
+    const [step, query] = [createMemoryIndexes({ db }), createMemoryIndexes({ db })];
+    await step.open({ ref: REF, sources: [fake('v1', V1).source] }, async (v) => {
+      await query.open({ ref: REF, sources: [fake('v2', V2).source] }, () => {});
+      expect(ids(v, 'mot')).toEqual(['muc-a']);
+    });
+  });
 });
 
 describe('service-memory — version cũ mà session còn cần (T-15-05, F15 R54, 02 §3.10)', () => {
