@@ -187,7 +187,7 @@ describe('Tab Agent: ghi đè chuỗi theo vai trò (T-12-29, F12 R6b)', () => {
     const env = await open();
     const box = await role('Reviewer (review)');
     expect(within(box).getByText('Chưa ghi đè')).toBeTruthy();
-    expect(within(within(box).getByRole('list', { name: 'Chuỗi đang dùng' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['codex / default', 'claude / opus', 'claude / sonnet']);
+    expect(within(within(box).getByRole('list', { name: 'Chuỗi đang dùng' })).getAllByRole('listitem').map((li) => li.querySelector('code')?.textContent)).toEqual(['codex / default', 'claude / opus', 'claude / sonnet']);
     const resolves = env.inputs('agents.resolve').length;
     await press(env, box, 'Ghi đè chuỗi này');
     await press(env, box, 'Xoá dòng 2');

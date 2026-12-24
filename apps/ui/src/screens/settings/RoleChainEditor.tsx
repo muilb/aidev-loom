@@ -2,10 +2,11 @@
 // chỉ liệt kê cặp thoả năng lực vai trò (AC-12-10); model nhập tay được + "Kiểm tra model" (AC-12-33).
 // Nhãn "mặc định" (hiện chuỗi `agentDefaults`) / "đã sửa" + "Về mặc định" (AC-12-40).
 // Dùng chung với Projects › tab Agent (ghi đè theo project, R6b; T-12-29): nơi đó truyền `title`, `text` và `allowed`.
+// Cảnh báo ngay khi chuỗi đang thấy rỗng hoặc không mục nào dùng được (AC-12-19, phía Settings; T-12-34).
 import { EffortSchema, type AgentRef, type AgentRole, type ProviderStatus } from '@aidev/contracts';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { eligibleModels, eligibleProviders, move, rowStatus } from './agent-model.ts';
+import { chainProblem, eligibleModels, eligibleProviders, move, rowStatus, USABLE_STATUSES, type ReadScope, type RowStatus } from './agent-model.ts';
 import { useProviderText } from './ProviderList.tsx';
 import { TestModelButton } from './TestModelButton.tsx';
 
@@ -30,6 +31,10 @@ export interface RoleChainEditorProps {
   text?: ChainText;
   /** Provider nhóm cho dùng (`restrict.providers`); vắng = không ràng buộc. */
   allowed?: readonly string[] | undefined;
+  /** Phạm vi đọc đang áp, để hiện "bị chặn bởi `readScope`" (R6); vắng = không xét. */
+  readScope?: ReadScope | undefined;
+  /** Nội dung thêm dưới nhãn nguồn: chú thích "project X đang ghi đè", tuỳ chọn của reviewer (R6b). */
+  children?: ReactNode;
   /** Chuỗi đã sửa; null = vai trò đang dùng mặc định built-in (`agentRoleSources` = `default`, 01 §3.3). */
   chain: readonly AgentRef[] | null;
   /** Chuỗi mặc định của vai trò (`agentDefaults`, chỉ đọc). */
@@ -41,13 +46,18 @@ export interface RoleChainEditorProps {
   onEdit?(): void;
 }
 
-function Row({ role, index, row, count, providers, allowed, onChange, onMove, onRemove }: { role: AgentRole; index: number; row: AgentRef; count: number; providers: readonly ProviderStatus[]; allowed: readonly string[] | undefined; onChange(r: AgentRef): void; onMove(to: number): void; onRemove(): void }) {
+function StatusBadge({ status }: { status: RowStatus }) {
+  const { t } = useTranslation('f12');
+  return <span className={status === 'ok' ? 'st-ok' : USABLE_STATUSES.has(status) ? 'st-warn' : 'st-error'}>{t(`agentSettings.status.${status}`)}</span>;
+}
+
+function Row({ role, index, row, count, providers, allowed, readScope, onChange, onMove, onRemove }: { role: AgentRole; index: number; row: AgentRef; count: number; providers: readonly ProviderStatus[]; allowed: readonly string[] | undefined; readScope: ReadScope | undefined; onChange(r: AgentRef): void; onMove(to: number): void; onRemove(): void }) {
   const { t } = useTranslation('f12');
   const text = useProviderText();
   const id = useId();
   const eligible = eligibleProviders(role, providers, allowed);
   const models = eligibleModels(role, providers.find((p) => p.manifest.id === row.provider));
-  const status = rowStatus(row, providers, allowed);
+  const status = rowStatus(row, providers, allowed, readScope);
   const n = index + 1;
   return (
     <li className="st-chain-row">
@@ -74,7 +84,7 @@ function Row({ role, index, row, count, providers, allowed, onChange, onMove, on
           </option>
         ))}
       </select>
-      <span className={status === 'ok' ? 'st-ok' : 'st-error'}>{t(`agentSettings.status.${status}`)}</span>
+      <StatusBadge status={status} />
       <button type="button" aria-label={t('agentSettings.moveUp', { n })} disabled={index === 0} onClick={() => onMove(index - 1)}>
         {t('agentSettings.up')}
       </button>
@@ -89,7 +99,14 @@ function Row({ role, index, row, count, providers, allowed, onChange, onMove, on
   );
 }
 
-function DefaultChain({ chain, text }: { chain: readonly AgentRef[]; text: ChainText }) {
+interface StatusSource {
+  providers: readonly ProviderStatus[];
+  allowed: readonly string[] | undefined;
+  readScope: ReadScope | undefined;
+}
+
+/** Chuỗi đang dùng khi chưa sửa, mỗi mục kèm trạng thái (R6; AC-12-18: Codex chưa đăng nhập trong chuỗi reviewer mặc định). */
+function DefaultChain({ chain, text, providers, allowed, readScope }: { chain: readonly AgentRef[]; text: ChainText } & StatusSource) {
   return (
     <>
       <p className="st-hint">{text.hint}</p>
@@ -98,11 +115,24 @@ function DefaultChain({ chain, text }: { chain: readonly AgentRef[]; text: Chain
           <li key={i}>
             <code>
               {r.provider} / {r.model}
-            </code>
+            </code>{' '}
+            <StatusBadge status={rowStatus(r, providers, allowed, readScope)} />
           </li>
         ))}
       </ol>
     </>
+  );
+}
+
+/** Chuỗi đang thấy (đang sửa, hoặc chuỗi đang dùng khi chưa sửa) rỗng hoặc toàn mục không dùng được → cảnh báo ngay. */
+function ChainWarning({ rows, providers, allowed, readScope }: { rows: readonly AgentRef[] } & StatusSource) {
+  const { t } = useTranslation('f12');
+  const problem = chainProblem(rows, providers, allowed, readScope);
+  if (problem === null) return null;
+  return (
+    <p className="st-error" role="alert">
+      {t(problem === 'empty' ? 'agentSettings.emptyChain' : 'agentSettings.unusableChain')}
+    </p>
   );
 }
 
@@ -132,7 +162,7 @@ function useRows(chain: readonly AgentRef[] | null, onEdit: (() => void) | undef
   return [rows, edit] as const;
 }
 
-export function RoleChainEditor({ role, title, text: given, chain, defaultChain, providers, allowed, saving, onSave, onEdit }: RoleChainEditorProps) {
+export function RoleChainEditor({ role, title, text: given, chain, defaultChain, providers, allowed, readScope, children, saving, onSave, onEdit }: RoleChainEditorProps) {
   const { t } = useTranslation('f12');
   const settingsText = useSettingsText();
   const text = given ?? settingsText;
@@ -154,7 +184,8 @@ export function RoleChainEditor({ role, title, text: given, chain, defaultChain,
       <p>
         <span className={chain === null ? 'st-ok' : 'st-warn'}>{chain === null ? text.none : text.set}</span>
       </p>
-      {untouched && <DefaultChain chain={defaultChain} text={text} />}
+      {children}
+      {untouched && <DefaultChain chain={defaultChain} text={text} providers={providers} allowed={allowed} readScope={readScope} />}
       <ol className="st-chain" ref={list} tabIndex={-1} aria-label={t('agentSettings.chainOf', { role: name })}>
         {rows.map((r, i) => (
           <Row
@@ -165,13 +196,14 @@ export function RoleChainEditor({ role, title, text: given, chain, defaultChain,
             count={rows.length}
             providers={providers}
             allowed={allowed}
+            readScope={readScope}
             onChange={(nr) => edit(rows.map((x, j) => (j === i ? nr : x)))}
             onMove={(to) => edit(move(rows, i, to))}
             onRemove={() => edit(rows.filter((_, j) => j !== i))}
           />
         ))}
       </ol>
-      {rows.length === 0 && chain !== null && <p className="st-error">{t('agentSettings.emptyChain')}</p>}
+      <ChainWarning rows={untouched ? defaultChain : rows} providers={providers} allowed={allowed} readScope={readScope} />
       <div className="st-actions">
         {untouched && text.start !== undefined && defaultChain.length > 0 ? (
           <button type="button" onClick={fromButton(() => edit(defaultChain))}>

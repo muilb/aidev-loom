@@ -41,7 +41,8 @@ describe('Settings › Agent (T-12-08)', () => {
   it('F12 R5: provider từ registry + trạng thái đăng nhập + hướng dẫn, không hiện chi tiết khoá', async () => {
     await setup();
     expect(await screen.findByText('Codex')).toBeTruthy();
-    expect(screen.getByText('Chưa đăng nhập')).toBeTruthy();
+    // Chuỗi reviewer mặc định cũng ghi "Chưa đăng nhập" cạnh `codex / default` (T-12-34): xét trong mục provider.
+    expect(within(screen.getByRole('listitem', { name: 'Codex' })).getByText('Chưa đăng nhập')).toBeTruthy();
     expect(screen.getByText(/Cách đăng nhập: Mở terminal và chạy lệnh dưới đây để đăng nhập Codex/)).toBeTruthy();
     expect(screen.queryByText(/không có khoá/)).toBeNull();
   });
@@ -107,7 +108,7 @@ describe('Settings › Agent (T-12-08)', () => {
     expect(within(impl).getByText('Mặc định')).toBeTruthy();
     expect(within(impl).queryByRole('button', { name: 'Về mặc định' })).toBeNull();
     const defaults = within(within(impl).getByRole('list', { name: 'Chuỗi mặc định' })).getAllByRole('listitem');
-    expect(defaults.map((li) => li.textContent)).toEqual(['claude / opus', 'claude / sonnet']);
+    expect(defaults.map((li) => li.querySelector('code')?.textContent)).toEqual(['claude / opus', 'claude / sonnet']);
     // Sửa implementer + reviewer.
     await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
     await env.user.click(within(impl).getByRole('button', { name: 'Lưu' }));
@@ -126,7 +127,7 @@ describe('Settings › Agent (T-12-08)', () => {
     expect(updates.at(-1)).toEqual({ agents: { roles: { implementer: null } } });
     const implAfter = await group('Implementer (viết code)');
     expect(await within(implAfter).findByText('Mặc định')).toBeTruthy();
-    expect(within(within(implAfter).getByRole('list', { name: 'Chuỗi mặc định' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['claude / opus', 'claude / sonnet']);
+    expect(within(within(implAfter).getByRole('list', { name: 'Chuỗi mặc định' })).getAllByRole('listitem').map((li) => li.querySelector('code')?.textContent)).toEqual(['claude / opus', 'claude / sonnet']);
     expect(env.settings.current().agents.roles.reviewer?.chain).toEqual(reviewerChain);
     expect(within(await group('Reviewer (review)')).getByText('Đã sửa')).toBeTruthy();
   });
