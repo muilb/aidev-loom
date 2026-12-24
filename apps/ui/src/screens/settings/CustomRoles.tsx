@@ -1,12 +1,14 @@
 // Vai trò tuỳ chỉnh cấp app ở Settings › Agent (F12 R6c; T-12-35), hiện lồng dưới vai trò gốc của nó, kèm số workflow đang dùng.
 // Chuỗi sửa bằng cùng editor với vai trò gốc (lọc năng lực theo `base`, AC-12-20); bỏ chuỗi riêng = dùng chuỗi của vai trò gốc.
 // `diversity` chỉ khi base là `reviewer`, `onUnavailable` luôn có. Không có ô đổi `base` (01 §3.3: xoá rồi tạo lại).
-// Nhãn và mô tả do người dùng viết → hiện ký tự vô hình thành dạng thấy được.
+// Nhãn hiện theo ngôn ngữ (`roleLabelText`), sửa ở hộp "Sửa nhãn" (VI / JA). Nhãn và mô tả do người dùng viết → hiện ký tự
+// vô hình thành dạng thấy được.
 import { type AgentRef, type AgentRole, type ProviderStatus, type RoleDefinition, type RoleListItem, roleLabelText } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import type { ReadScope } from './agent-model.ts';
 import { definitionOf } from './custom-role-model.ts';
+import { EditRoleLabelDialog } from './EditRoleLabelDialog.tsx';
 import { OverriddenBy } from './OverriddenBy.tsx';
 import { RemoveRoleDialog } from './RemoveRoleDialog.tsx';
 import { ReviewerOptions } from './ReviewerOptions.tsx';
@@ -60,6 +62,7 @@ function CustomRole({ role, base, baseChain, providers, readScope, saving, onSav
         <OverriddenBy projects={role.overriddenBy} />
         <ReviewerOptions assignment={role} showDiversity={base === 'reviewer'} saving={saving} onSave={(patch) => onSave(definitionOf(role, patch))} />
         <div className="st-actions">
+          <EditRoleLabelDialog role={role} name={name} disabled={saving} />
           <RemoveRoleDialog role={role} name={name} saving={saving} onRemove={() => onRemove(role.id)} />
         </div>
       </RoleChainEditor>
