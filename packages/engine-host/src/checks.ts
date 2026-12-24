@@ -43,6 +43,11 @@ export interface ChecksWiring {
   base(at: StepGatewayAt): StepGateways;
   /** Gắn `prepare` vào `ctx.checks` đã bọc tin cậy (lớp ngoài cùng). */
   withPrepare<T extends { stepGateways(at: StepGatewayAt): StepGateways }>(sc: T): T;
+  /**
+   * Runner cho worktree tạm của Self-test (F08 R7, T-08-09): cùng khoá `exclusive` với check của session, hook làm sạch
+   * cây ghim `gitDir` của worktree tạm; không dùng cache kết quả pass. `release` bỏ ghim khi gỡ worktree.
+   */
+  selfTest(dir: string, pin: { path: string; gitDir: string }): { runner: ChecksRunner; release(): void };
 }
 
 interface CacheEntry {
@@ -103,7 +108,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
       d.services.db.prepare('SELECT project_id AS projectId, workspace_json AS ws FROM sessions WHERE id = ?').get<{ projectId: string | null; ws: string | null }>(id));
   const max = d.cacheMax ?? CHECK_CACHE_MAX;
   /** Worktree (pathKey) → thông tin đã lưu lúc tạo: hook làm sạch cây ghim `gitDir` / sparse theo đây. */
-  const pins = new Map<string, WorkspaceInfo>();
+  const pins = new Map<string, Pick<WorkspaceInfo, 'gitDir' | 'sparse'>>();
   const cleanTree = (r: { worktree: string; keepDirs: readonly string[]; signal?: AbortSignal | undefined }): Promise<void> => {
     const pin = pins.get(pathKey(r.worktree));
     // Không có `gitDir` → adapters/git từ chối (không tin file `.git` trong cây).
@@ -115,7 +120,6 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
   const runners = createCheckRunners({ aidevHome: d.aidevHome, processRunner: d.processRunner ?? createProcessRunner(), cleanTree });
   /** `project \0 HEAD \0 hash định nghĩa` → kết quả pass + hash lockfile lúc đó (R5). */
   const cache = new Map<string, CacheEntry>();
-
   const readSession = (sessionId: string): SessionWs => sessionWs(sessionRow(sessionId));
 
   async function run(info: WorkspaceInfo | null, dir: string, runner: ChecksRunner, req: CheckRunRequest, signal?: AbortSignal): Promise<CheckRunResult> {
@@ -158,6 +162,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
       const checks: ChecksRunner = { run: (req, signal) => run(info, dir, runner, req, signal as AbortSignal | undefined) };
       return { ...unsupportedStepGateways(at), checks };
     },
+    selfTest: (dir, pin) => (pins.set(pathKey(pin.path), { gitDir: pin.gitDir }), { runner: runners.at(dir), release: () => void pins.delete(pathKey(pin.path)) }),
     withPrepare(sc) {
       return {
         ...sc,

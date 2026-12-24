@@ -10,6 +10,7 @@ import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBran
 import type { ConfigGitPort } from './trust-config.ts';
 import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
+import { type SelfTestPort, selfTestChecks } from './self-test.ts';
 
 export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts';
 export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
@@ -19,6 +20,7 @@ export { createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export type { CleanupPort } from './cleanup.ts';
+export type { SelfTestPort } from './self-test.ts';
 export type { ProjectGateDeps } from './gate.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
@@ -36,6 +38,8 @@ export interface ProjectDeps {
   /** Dọn worktree / branch remote (F10 R9); vắng → ba lệnh dọn dẹp trả `unsupported` reason `not_configured`. */
   cleanup?: CleanupPort | undefined;
   /** Kiểm ghi đè chuỗi agent trước khi ghi (AC-06-11, T-06-32; `implementerChainCheck`): ném → không ghi gì. Vắng = không kiểm. */
+  /** Self-test check (F08 R7, T-08-09): worktree tạm + runner; vắng (hoặc vắng `config`) → `unsupported` reason `not_configured`. */
+  selfTest?: SelfTestPort | undefined;
   checkRoles?: ((roles: NonNullable<NonNullable<ProjectSettingsPatch['agents']>['roles']>, field: string, projectId: string) => Promise<void>) | undefined;
 }
 
@@ -141,6 +145,10 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('project.deleteRemoteBranches', (input) =>
     deleteRemoteBranches(services, requireCleanup(deps), requireActive(store, input.projectId), input),
   );
+  router.handle('project.selfTestChecks', (input) => {
+    if (!deps.selfTest || !deps.config) throw projectFail('unsupported', 'Engine chưa nối Self-test', { reason: 'not_configured' });
+    return selfTestChecks(deps.selfTest, deps.config, requireActive(store, input.projectId), input);
+  });
   // `project.config` thuộc `service-config` (T-12-17); nối ở đây vì chỉ `service-project` biết project (cạnh project → config).
   const config = deps.config;
   if (config) {

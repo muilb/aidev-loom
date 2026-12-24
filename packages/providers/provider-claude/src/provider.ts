@@ -17,6 +17,7 @@ import { withFixedEnv } from './fixed-env.ts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
 import { buildClaudeOptions, pluginName, withClaudeDirs, type ClaudeDirs } from './options.ts';
+import { claudeSessionFiles } from './session-files.ts';
 import { turnControl, untilStopped, type TurnControl } from './turn-control.ts';
 
 /** Phần của `Query` mà provider dùng — chỗ cắm cho fixture replay. */
@@ -121,6 +122,9 @@ export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentPro
     },
     authStatus: () => Promise.resolve(claudeAuthStatus(env, opts.homeDir ?? os.homedir(), opts.configDir)),
     run: (input) => runClaude(input, query, env, opts),
+    // F06 R17, F13 R9 (T-06-43): chỉ có cổng dọn khi file phiên nằm trong thư mục riêng của aidev; vắng `configDir` thì
+    // CLI ghi vào `~/.claude` của dev, nơi aidev không được xoá gì.
+    ...(opts.configDir ? claudeSessionFiles(opts.configDir) : {}),
   };
 }
 
