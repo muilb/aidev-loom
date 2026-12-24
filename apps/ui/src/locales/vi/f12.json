@@ -1101,11 +1101,44 @@
     }
   },
   "workflowTrust": {
-    "intro": "Workflow này là dữ liệu của repo: nó quyết định agent làm gì và với quyền nào trên máy bạn. Đọc hết các bước, prompt và file lệnh dưới đây trước khi tin cậy.",
+    "intro": "Workflow này là dữ liệu của repo: nó quyết định agent làm gì và với quyền nào trên máy bạn. Đọc hết cấu hình, các bước, prompt và file lệnh dưới đây trước khi tin cậy.",
     "title": "Tin cậy workflow",
     "commit": "Commit đã đọc:",
+    "settings": "Cấu hình chung",
+    "workspace": {
+      "label": "Workspace",
+      "worktree": "worktree: chạy trong một worktree riêng",
+      "none": "none: không dùng worktree",
+      "unset": "Không khai: dùng worktree riêng nếu có bước profile workspace-write, nếu không thì không dùng"
+    },
+    "request": {
+      "label": "Ô yêu cầu",
+      "required": "bắt buộc nhập",
+      "optional": "không bắt buộc nhập",
+      "none": "không có"
+    },
+    "budget": {
+      "label": "Budget",
+      "unset": "Không khai: theo mặc định của app",
+      "tokens": "{{n}} token",
+      "turns": "{{n}} lượt",
+      "minutes": "{{n}} phút"
+    },
+    "policy": "Policy bổ sung",
+    "params": "Tham số",
+    "param": {
+      "required": "bắt buộc"
+    },
     "steps": "Các bước",
     "agent": "Vai trò {{role}}, profile {{profile}}",
+    "timeout": "Thời gian chờ tối đa: {{count}} phút",
+    "loop": {
+      "input": "Lặp: sau mỗi lượt, bước chờ tin nhắn tiếp theo của bạn (loop: input)"
+    },
+    "feedback": {
+      "findings": "Khi quay lại, agent nhận kèm các vấn đề mà bước này tìm ra",
+      "none": "Khi quay lại, agent không nhận các vấn đề mà bước này tìm ra"
+    },
     "promptFile": "Prompt lấy từ file",
     "prompts": "File prompt",
     "commands": "File lệnh mà prompt gọi",
@@ -1137,7 +1170,8 @@
     },
     "notTrustable": "Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.",
     "trusted": "Workflow này đã được tin cậy đúng nội dung đang hiện.",
-    "read": "Tôi đã đọc hết các bước, prompt và file lệnh trên",
+    "replaces": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới của project này sẽ chạy bản của project thay cho bản {{source}}.",
+    "read": "Tôi đã đọc hết cấu hình, các bước, prompt và file lệnh trên",
     "trust": "Tin cậy workflow này",
     "back": "Quay lại",
     "conflict": "Workflow vừa đổi, đã tải lại bản mới. Xem lại rồi bấm Tin cậy.",

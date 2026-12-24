@@ -2,13 +2,14 @@
 // T-05-13: màn tin cậy workflow của project (F12 R2d, INV-21, INV-10; F05 AC-05-17, AC-05-20; plan F05 §11.4 S3, §11.9): các bước,
 // profile, toàn văn prompt và file lệnh, commit, tác giả, lưu ý `pr_without_approval`; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩`;
 // Tin cậy gửi đúng `configSha` và mã nội dung đang hiện; bản đổi trong lúc xem → phải đọc lại.
-import { workflowTrustFiles, type WorkflowTrustInfo } from '@aidev/contracts';
+import { ApiFailure, apiError, workflowTrustFiles, type WorkflowSummary, type WorkflowTrustInfo } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../src/dev/fake-engine.ts';
+import { FAKE_CHAT_WORKFLOW } from '../src/dialogs/new-session/fake.ts';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
@@ -21,8 +22,13 @@ afterEach(cleanup);
 const PROJECT = '01JF0000000000000000000001';
 const TARGET: WorkflowTrustTarget = { projectId: PROJECT, id: 'review-x' };
 
-function setup(info: WorkflowTrustInfo = trustInfo(), target: WorkflowTrustTarget = TARGET, lang: 'vi' | 'ja' = 'vi') {
+/** Danh mục không kèm project: chỉ built-in; mặc định không bản nào trùng `review-x`. */
+type BuiltIns = () => { items: WorkflowSummary[] };
+const SAME_ID: BuiltIns = () => ({ items: [FAKE_CHAT_WORKFLOW, { ...FAKE_CHAT_WORKFLOW, id: 'review-x', title: 'Review gốc' }] });
+
+function setup(info: WorkflowTrustInfo = trustInfo(), target: WorkflowTrustTarget = TARGET, lang: 'vi' | 'ja' = 'vi', builtIns: BuiltIns = () => ({ items: [FAKE_CHAT_WORKFLOW] })) {
   const engine = createFakeEngine();
+  engine.handle('workflow.list', builtIns);
   const state = { info };
   handleWorkflowTrust(engine, state);
   const onDone = vi.fn();
@@ -96,6 +102,46 @@ describe('Màn tin cậy workflow hiện đúng thứ sẽ chạy (F12 R2d, plan
     setup(trustInfo(), TARGET, 'ja');
     expect(await screen.findByRole('region', { name: 'プロンプトが呼び出すコマンドファイル' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'このワークフローを信頼する' })).toBeTruthy();
+  });
+});
+
+describe('Trùng id với bản built-in (F05 R1, Owner chốt 2026-12-24)', () => {
+  const VI = '⚠ Workflow này trùng id với bản built-in “Review gốc” (review-x). Session mới của project này sẽ chạy bản của project thay cho bản built-in.';
+
+  it('trùng → cảnh báo ngay trước ô "đã đọc" và nút Tin cậy; vẫn tin cậy được', async () => {
+    const env = setup(trustInfo(), TARGET, 'vi', SAME_ID);
+    const note = await screen.findByText(VI);
+    expect(note.getAttribute('role')).toBe('note');
+    // Đứng sau nội dung workflow, liền trước ô "đã đọc".
+    expect(note.nextElementSibling?.contains(readBox())).toBe(true);
+    await env.user.click(readBox());
+    await env.user.click(trustButton());
+    await waitFor(() => expect(env.onDone).toHaveBeenCalledOnce());
+    expect(env.calls('workflow.list')).toEqual([{}]);
+  });
+
+  it('không trùng → không cảnh báo; dòng nguồn project cùng id trong danh sách không tính là bản bị thay', async () => {
+    const own = (): ReturnType<BuiltIns> => ({ items: [FAKE_CHAT_WORKFLOW, { ...FAKE_CHAT_WORKFLOW, id: 'review-x', source: 'project' }] });
+    const env = setup(trustInfo(), TARGET, 'vi', own);
+    await screen.findByText('Review X');
+    await env.user.click(readBox());
+    await waitFor(() => expect(trustButton().disabled).toBe(false));
+    expect(screen.queryByText(/trùng id/)).toBeNull();
+  });
+
+  it('không đọc được danh mục built-in → nói rõ và chưa cho tin cậy, vì chưa biết có thay bản nào không', async () => {
+    const env = setup(trustInfo(), TARGET, 'vi', () => {
+      throw new ApiFailure(apiError('internal', 'fake'));
+    });
+    expect(await screen.findByText('Không đọc được danh sách workflow (internal).')).toBeTruthy();
+    await screen.findByText('Review X');
+    await env.user.click(readBox());
+    expect(trustButton().disabled).toBe(true);
+  });
+
+  it('tiếng Nhật', async () => {
+    setup(trustInfo(), TARGET, 'ja', SAME_ID);
+    expect(await screen.findByText('⚠ このワークフローは組み込み版の「Review gốc」（review-x）と ID が同じです。このプロジェクトの新しいセッションでは、組み込み版の代わりにプロジェクト版が実行されます。')).toBeTruthy();
   });
 });
 
@@ -179,6 +225,7 @@ describe('HiddenText (INV-21): từng nhóm ký tự hiện thành dạng thấy
     ['CR đơn', 'a\rb', 'cr'],
     ['C0 (NUL, ESC, DEL)', '\u0000\u001b\u007f', 'control'],
     ['C1 (NEL, CSI)', '\u0085\u009b', 'control'],
+    ['ngắt dòng / đoạn U+2028, U+2029', '\u2028\u2029', 'other'],
     ['ký tự tag, variation selector', '\u{e0041}\u{e0100}', 'other'],
   ])('%s', (_name, text, kind) => {
     const { container } = render(

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
+import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
 import { TrustContent } from './TrustContent.tsx';
 import './workflow-trust.css';
 
@@ -47,6 +48,9 @@ export function WorkflowTrustPanel({ target, onDone, onBack }: WorkflowTrustPane
   const key = ['workflow.trustInfo', input] as const;
   const info = useQuery({ queryKey: key, queryFn: () => engine.call('workflow.trustInfo', input), staleTime: 0, gcTime: 0 });
   const reviewed = useReviewed(info.data);
+  // Bản built-in cùng `id` mà bản này sẽ thay (F05 R1). Chưa biết có hay không thì chưa cho bấm.
+  const builtIns = useQuery(engineQuery(engine, 'workflow.list', {}));
+  const replaced = builtIns.data?.items.find((w) => w.id === target.id && w.source !== 'project');
   const trust = useMutation({
     mutationFn: (v: { configSha: string; files: Files }) => engine.call('workflow.trust', { ...input, ...v }),
     onSuccess: async () => {
@@ -60,7 +64,7 @@ export function WorkflowTrustPanel({ target, onDone, onBack }: WorkflowTrustPane
   });
   const files = info.data ? workflowTrustFiles(info.data) : null;
   const trusted = info.data?.state === 'trusted';
-  const ready = info.isSuccess && !info.isFetching && !trust.isPending && files !== null && !trusted && reviewed.isRead;
+  const ready = builtIns.isSuccess && info.isSuccess && !info.isFetching && !trust.isPending && files !== null && !trusted && reviewed.isRead;
   const error = trust.isError ? toApiError(trust.error) : null;
   const conflict = error?.reason === WORKFLOW_CHANGED;
 
@@ -79,6 +83,12 @@ export function WorkflowTrustPanel({ target, onDone, onBack }: WorkflowTrustPane
       {error && !conflict && <p className="wt-error" role="alert">{t('workflowTrust.failed', { code: error.code })}</p>}
       {info.isSuccess && trusted && <p role="status">{t('workflowTrust.trusted')}</p>}
       {info.isSuccess && !trusted && files === null && <p className="wt-error">{t('workflowTrust.notTrustable')}</p>}
+      {builtIns.isError && <p className="wt-error" role="alert">{t('f05:list.loadFailed', { code: toApiError(builtIns.error).code })}</p>}
+      {replaced && (
+        <p className="wt-warn wt-replaces" role="note">
+          ⚠ {t('workflowTrust.replaces', { title: replaced.title, id: replaced.id, source: t(`f05:group.${replaced.source}`) })}
+        </p>
+      )}
       {info.isSuccess && !trusted && files !== null && (
         <label className="wt-check">
           <input type="checkbox" checked={reviewed.isRead} onChange={(e) => reviewed.setRead(e.target.checked)} /> {t('workflowTrust.read')}

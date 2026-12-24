@@ -52,7 +52,7 @@ export interface SkippedWorkflow {      // cùng dạng `skipped` của `workflo
 export interface WorkflowCatalogDeps {
   source?: WorkflowSourcePort;          // built-in (Phase 1)
   project?: ProjectWorkflowSource;      // mới
-  projectInSessions?: boolean;          // mặc định false, xem dưới
+  projectInSessions?: boolean;          // danh mục: vắng = false; engine bật mặc định từ T-05-13, xem dưới
   onInvalid?: (file: string, reason: string) => void;
 }
 export interface CatalogEntry {
@@ -72,7 +72,7 @@ export function mergeLayers(layers: CatalogEntry[][]): CatalogEntry[];
 được workflow của project ở đúng commit cấu hình. Khi cờ này còn `false`, lời gọi của hộp thoại Session mới và CLI
 (`workflow.list` không `includeShadowed`; `get` / `preview` không `source`) chỉ trả built-in, đúng bản session sẽ chạy; màn
 Workflows (`includeShadowed: true`, có `source`) thấy đủ hai nguồn. Bật cờ trong cùng PR làm `session.create` chạy được
-workflow của project.
+workflow của project: T-05-13 (#551) bật mặc định ở `startEngine`, sau khi làm xong §11.
 
 Bước tự chèn: preview dùng **cùng một hàm** với runner (02 §3.8 quy tắc 6, `INV-08`), không tự viết lại logic chèn.
 Đề xuất hàm thuần trong `contracts` (mục 5); nếu luồng A đặt ở lõi thì lõi export hàm đó qua `@aidev/kernel`.

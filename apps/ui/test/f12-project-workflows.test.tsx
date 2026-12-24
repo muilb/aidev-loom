@@ -49,10 +49,9 @@ describe('Tab Workflows của project (T-12-48)', () => {
     // Mọi nút trong tab là dòng workflow: không có hành động nào khác.
     expect(buttons).toEqual([
       expect.stringContaining('fix-ticket · 1 bước'),
-      expect.stringMatching(/^Thực hiện \(bản nhóm\)ghi đèimplement · 6 bước.*⚠ Cùng id với bản built-in\. Session mới hiện vẫn chạy bản built-in\.$/),
+      expect.stringMatching(/^Thực hiện \(bản nhóm\)ghi đèimplement · 6 bước.*⚠ Dùng thay bản built-in cùng id\.$/),
     ]);
     expect(env.panel.querySelectorAll('input, select, textarea')).toHaveLength(0);
-    expect(within(env.panel).getAllByText('Hiện chỉ xem, chưa chạy được trong session.')).toHaveLength(1);
     expect(env.panel.textContent).toContain('.aidev/workflows/');
     expect(env.lists()).toEqual([{ projectId: API, includeShadowed: true }]);
     expect(env.previews()).toEqual([]);
@@ -106,7 +105,7 @@ describe('Tab Workflows của project (T-12-48)', () => {
     cleanup();
     const broken = await open({ workflows: { skipped: () => FAKE_SKIPPED.slice(0, 1) } });
     expect(await row(broken.panel, /1 file workflow bị bỏ qua/)).toBeTruthy();
-    expect(within(broken.panel).queryByText(/chưa có workflow riêng|Muốn có workflow riêng|Hiện chỉ xem/)).toBeNull();
+    expect(within(broken.panel).queryByText(/chưa có workflow riêng|Muốn có workflow riêng/)).toBeNull();
   });
 
   it('F12 R23: đang tải → "Đang tải…"; lỗi → báo kèm mã, không nói là rỗng; Thử lại bằng bàn phím → giữ focus trong tab, đọc lại', async () => {
@@ -189,7 +188,6 @@ describe('Tab Workflows của project (T-12-48)', () => {
     const env = await open({ lng: 'ja' });
     expect((await row(env.panel, /implement/)).textContent).toContain('6 ステップ');
     expect(env.panel.textContent).toContain('ここでは表示のみです');
-    expect(env.panel.textContent).toContain('現在は表示のみで、セッションではまだ実行できません。');
     cleanup();
     const empty = await open({ lng: 'ja', workflows: {} });
     expect(await within(empty.panel).findByText('このプロジェクトには独自のワークフローがありません。')).toBeTruthy();

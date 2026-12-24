@@ -24,7 +24,12 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
   const projectItems = projects.data?.items.map((i) => i.project) ?? [];
   const project = projectItems.find((p) => p.id === projectId) ?? null;
 
-  const workflowsQ = useQuery(engineQuery(engine, 'workflow.list', projectInput(projectId)));
+  // `.aidev/` và lần fetch đổi ngoài app → mở hộp thoại là đọc lại. Đọc workflow của project lỗi (git, chưa có commit cấu hình) → đọc
+  // lại không kèm project để vẫn chọn được built-in, nhất là chat (AC-05-19); lý do hiện ở danh sách.
+  const own = useQuery({ ...engineQuery(engine, 'workflow.list', projectInput(projectId)), staleTime: 0 });
+  const failed = projectId !== null && own.isError;
+  const builtIn = useQuery({ ...engineQuery(engine, 'workflow.list', {}), enabled: failed });
+  const workflowsQ = failed ? builtIn : own;
   const workflows = workflowsQ.data?.items ?? [];
   const [workflowChoice, setWorkflowChoice] = useDraftState<string | undefined>(draft, 'workflow', workflowProp);
   // Workflow điền sẵn không có trong danh sách (đã xoá, project khác): không lặng lẽ thay bằng workflow khác.
@@ -38,6 +43,7 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
     projectItems,
     setProjectId: (id: string | null) => setProjectChoice(id),
     workflowsQ,
+    projectWorkflowsError: failed ? toApiError(own.error).code : undefined,
     workflows,
     workflow,
     missingWorkflow,
@@ -57,12 +63,12 @@ export function useProjectState(project: Project | null): Pick<Project, 'health'
   return q.data?.items.find((i) => i.projectId === project.id) ?? project;
 }
 
-/** Quay lại cửa sổ (vừa sửa `git config`, commit, push ở terminal) → đọc lại lý do chặn, base và cảnh báo (R7). */
+/** Quay lại cửa sổ (vừa sửa `git config`, commit, push ở terminal) → đọc lại lý do chặn, base, cảnh báo (R7) và danh sách workflow. */
 export function useRefreshOnFocus() {
   const qc = useQueryClient();
   useEffect(() => {
     const run = () => {
-      for (const key of ['projects.health', 'workflow.preview']) void qc.invalidateQueries({ queryKey: [key] });
+      for (const key of ['projects.health', 'workflow.preview', 'workflow.list']) void qc.invalidateQueries({ queryKey: [key] });
     };
     window.addEventListener('focus', run);
     return () => window.removeEventListener('focus', run);

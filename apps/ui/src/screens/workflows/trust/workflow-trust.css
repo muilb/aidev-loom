@@ -49,6 +49,34 @@
   gap: var(--space-2);
 }
 
+/* Thay bản built-in cùng id: ngay trên ô "đã đọc", thấy trước khi bấm Tin cậy. */
+.wt-replaces {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Cấu hình chung: nhãn trái, giá trị phải; chữ dài xuống dòng. */
+.wt-settings {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(8em, max-content) 1fr;
+  gap: var(--space-1) var(--space-2);
+}
+
+.wt-settings dt {
+  color: var(--fg-muted);
+}
+
+.wt-settings dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Chữ của repo: hiện đủ (không cắt, không cuộn ngang), giữ dấu cách và xuống dòng, đúng thứ tự trong file. */
 .wt-text {
   margin: 2px 0;

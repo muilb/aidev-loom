@@ -76,8 +76,8 @@ function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[
   return engine;
 }
 
-/** `remote: false`: repo không có remote. `on`: cờ `projectInSessions` (mặc định bật; null = để engine tự chọn). */
-export async function boot(files: Files = FIX, o: { remote?: false; on?: boolean | null } = {}) {
+/** `remote: false`: repo không có remote. `on`: cờ `projectInSessions` (mặc định để engine tự chọn, tức bật; false = tắt). */
+export async function boot(files: Files = FIX, o: { remote?: false; on?: false } = {}) {
   const root = tempHome('aidev ps ');
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(repo);
@@ -104,8 +104,7 @@ export async function boot(files: Files = FIX, o: { remote?: false; on?: boolean
     return sha;
   };
   const home = tempHome();
-  const on = o.on === undefined ? true : (o.on ?? undefined);
-  let engine = start(home, on, hook, errors);
+  let engine = start(home, o.on, hook, errors);
   let seq = 0;
   const send = (kind: 'query' | 'command', name: string, input: unknown) => engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<Reply>;
   const ok = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {
@@ -144,7 +143,7 @@ export async function boot(files: Files = FIX, o: { remote?: false; on?: boolean
   };
   const restart = () => {
     engine.close();
-    engine = start(home, on, hook, errors);
+    engine = start(home, o.on, hook, errors);
   };
   const cancel = (sessionId: string) => ok('command', 'session.cancel', { sessionId });
   /** Lỗi của phần chọn workflow (lượt chạy trong worktree không thuộc test này). */

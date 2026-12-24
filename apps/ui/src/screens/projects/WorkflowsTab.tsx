@@ -55,7 +55,6 @@ export function WorkflowsTab({ project }: { project: Project }) {
         </>
       ) : (
         <>
-          {own.length > 0 && <p className="pj-hint">{t('f05:list.projectViewOnly')}</p>}
           <SkippedFiles key={project.id} files={catalog.skipped} />
           {own.length > 0 && <WorkflowRows items={own} all={catalog.items} project={project} selectedKey={null} onSelect={open} />}
         </>

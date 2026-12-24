@@ -1,12 +1,12 @@
-// Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): các bước (profile, prompt viết trong bước, logic bước),
-// toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
+// Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): cấu hình chung và tham số (`WorkflowSettings`), các bước
+// (profile, prompt viết trong bước, logic bước, thời gian chờ, lặp), toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
 // không rút gọn; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩` (`HiddenText`).
 import { previewOnFail, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
-import { hiddenCount } from './hidden-chars.ts';
-import { HiddenText } from './HiddenText.tsx';
+import { Body, HiddenText } from './HiddenText.tsx';
+import { Rest, WorkflowSettings } from './WorkflowSettings.tsx';
 
 type Reviewed = WorkflowTrustInfo['file'];
 
@@ -29,22 +29,6 @@ function Review({ r }: { r: Pick<Reviewed, 'trust' | 'lastCommit'> }) {
   );
 }
 
-/** Toàn văn kèm số ký tự ẩn (nếu có) để dev không bỏ sót. */
-function Body({ text }: { text: string }) {
-  const { t } = useTranslation('f12');
-  const n = hiddenCount(text);
-  return (
-    <>
-      {n > 0 && (
-        <p className="wt-warn" role="note">
-          {t('workflowTrust.hiddenCount', { count: n })}
-        </p>
-      )}
-      <HiddenText text={text} block />
-    </>
-  );
-}
-
 /** Một `prompt_file` hay một file lệnh: chỉ bản hiện đủ mới có mã, bản bị cắt / không đọc được kèm lý do. */
 function FileItem({ head, f }: { head: string; f: WorkflowTrustPrompt | WorkflowTrustCommand }) {
   const { t } = useTranslation('f12');
@@ -64,16 +48,20 @@ function FileItem({ head, f }: { head: string; f: WorkflowTrustPrompt | Workflow
 
 function StepItem({ s }: { s: WorkflowStep }) {
   const { t } = useTranslation('f12');
-  const { role, profile, prompt, prompt_file: promptFile, ...rest } = (s.uses === 'agent' ? s.with : {}) as Record<string, unknown>;
-  const other = s.uses === 'agent' ? rest : (s.with ?? {});
+  const { id, uses, when, on_fail: onFail, timeout, loop, with: config = {}, ...extra } = s;
+  const { role, profile, prompt, prompt_file: promptFile, ...rest } = (uses === 'agent' ? config : {}) as Record<string, unknown>;
+  const other = uses === 'agent' ? rest : config;
   return (
     <li className="wt-step">
       <p className="wt-step-head">
-        <strong><HiddenText text={s.id} /></strong> (<HiddenText text={s.uses} />) <OnFail onFail={previewOnFail(s.on_fail)} />
+        <strong><HiddenText text={id} /></strong> (<HiddenText text={uses} />) <OnFail onFail={previewOnFail(onFail)} />
       </p>
-      {s.when !== undefined && (
+      {typeof onFail === 'object' && <p className="wt-hint">{t(`workflowTrust.feedback.${onFail.feedback}`)}</p>}
+      {timeout !== undefined && <p className="wt-hint">{t('workflowTrust.timeout', { count: timeout })}</p>}
+      {loop !== undefined && <p className="wt-hint">{t(`workflowTrust.loop.${loop}`)}</p>}
+      {when !== undefined && (
         <p className="wt-hint">
-          {t('f05:step.when')} <code><HiddenText text={s.when} /></code>
+          {t('f05:step.when')} <code><HiddenText text={when} /></code>
         </p>
       )}
       {typeof role === 'string' && <p>{t('workflowTrust.agent', { role, profile })}</p>}
@@ -83,7 +71,8 @@ function StepItem({ s }: { s: WorkflowStep }) {
           {t('workflowTrust.promptFile')} <code><HiddenText text={promptFile} /></code>
         </p>
       )}
-      {Object.keys(other).length > 0 && <HiddenText text={JSON.stringify(other, null, 2)} block />}
+      <Rest value={other} />
+      <Rest value={extra} />
     </li>
   );
 }
@@ -107,6 +96,7 @@ export function TrustContent({ info }: { info: WorkflowTrustInfo }) {
           <NoticeLine n={n} />
         </div>
       ))}
+      <WorkflowSettings workflow={w} />
       <section aria-label={t('workflowTrust.steps')}>
         <h5>{t('workflowTrust.steps')}</h5>
         <ol className="wt-steps">{w.steps.map((s) => <StepItem key={s.id} s={s} />)}</ol>

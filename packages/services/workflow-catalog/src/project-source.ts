@@ -24,8 +24,8 @@ export interface LayeredCatalogDeps extends Pick<BuiltInCatalogDeps, 'onInvalid'
   /** Nguồn `project` (F05 R1, T-05-02); vắng = chưa nối git → chỉ có built-in. */
   project?: ProjectWorkflowSource;
   /**
-   * Session chạy được workflow của project chưa. Mặc định `false`: `effective` chỉ thấy built-in và không đọc project, nên hộp thoại
-   * Session mới, CLI và session cùng một bản. Bật ở T-05-13, cùng màn tin cậy workflow.
+   * Session chạy được workflow của project không. Vắng / `false`: `effective` chỉ thấy built-in và không đọc project. Engine bật mặc
+   * định (`EngineOptions.projectInSessions`, T-05-13); hộp thoại Session mới, CLI và session luôn cùng một bản.
    */
   projectInSessions?: boolean;
 }
