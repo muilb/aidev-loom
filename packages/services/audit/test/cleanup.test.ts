@@ -126,6 +126,10 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
       fs.writeFileSync(turn(s, sid, 1), 'YYYY');
       fs.utimesSync(turn(s, sid, 1), 1, 1);
     }],
+    ['tệp khác cỡ, cùng thời điểm sửa', (s, sid) => {
+      fs.writeFileSync(turn(s, sid, 1), 'YYYYY');
+      fs.utimesSync(turn(s, sid, 1), 1000, 1000);
+    }],
   ];
   for (const days of [10, 100]) {
     for (const [name, change] of changes) {
@@ -133,6 +137,7 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
         const s = setup();
         s.retention(30);
         const sid = s.add({ endedDaysAgo: days, turns: [{ file: 'xxxx' }] });
+        fs.utimesSync(turn(s, sid, 1), 1000, 1000);
         const t = start(s);
         let before = {};
         const r = await t.clean(() => {
@@ -200,6 +205,7 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
     expect(fs.lstatSync(turn(s, mid, 1, '.jsonl.gz')).isFile()).toBe(true);
     expect(readTurnText(turn(s, mid, 1, '.jsonl.gz'))).toBe('nén');
     expect(fs.existsSync(turn(s, old, 1))).toBe(false);
+    for (const ext of ['.jsonl.gz', '.jsonl.gz.part']) expect(fs.lstatSync(turn(s, old, 1, ext)).isSymbolicLink()).toBe(true);
   });
 
   it('F13 R9: sai / hết hạn planId → conflict plan_expired; planId dùng một lần', async () => {
@@ -334,6 +340,24 @@ describe('service-audit — data.cleanup bị dừng giữa chừng (T-13-11)', 
     expect((await t.clean()).kinds['transcript_gzip']?.[0]).toBe(2);
   });
 
+  it('F13 R9: huỷ giữa lúc xoá thân → các tệp sau còn nguyên, phần đã xoá vẫn ghi event', async () => {
+    const s = setup();
+    s.retention(30);
+    const sid = s.add({ endedDaysAgo: 100, turns: [{ file: 'a' }, { file: 'b' }, { file: 'c' }] });
+    const t = start(s);
+    const plan = await s.e.call('data.cleanupPreview', {});
+    const ref: { jobId?: string } = {};
+    const real = fs.unlinkSync.bind(fs);
+    vi.spyOn(fs, 'unlinkSync').mockImplementationOnce(real).mockImplementationOnce((f) => {
+      real(f);
+      t.jobs.cancel(ref.jobId ?? '');
+    });
+    ref.jobId = (await s.e.call('data.cleanup', { planId: plan.planId })).jobId;
+    await vi.waitFor(() => expect(t.recorded()).toEqual([['user', { kind: 'transcript_purge', items: 2, bytes: 2 }]]));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(fs.readdirSync(path.dirname(turn(s, sid, 1))).sort()).toEqual([path.basename(turn(s, sid, 3))]);
+  });
+
   it('INV-03: tắt engine giữa chừng → event của phần đã dọn ghi xong trước khi close() trả về, sau đó không đụng DB hay file', async () => {
     const s = setup();
     const big = randomBytes(2_000_000).toString('base64');
@@ -431,6 +455,33 @@ describe('service-audit — data.cleanup, file phiên SDK (T-13-11)', () => {
   });
 });
 
+describe('service-audit — hai lượt dọn sát nhau (T-13-11)', () => {
+  it('F13 R9: lượt sau chờ lượt vừa bị huỷ dừng hẳn, không chạy chồng', async () => {
+    const s = setup();
+    s.add({ turns: [{ sdk: 'a' }, { sdk: 'b' }] });
+    const claude = deletable({ a: 4, b: 5 });
+    const t = start(s, { providers: providers({ claude }) });
+    const del = claude.deleteSessionFiles;
+    const release: (() => void)[] = [];
+    claude.deleteSessionFiles = async (ids) => {
+      await new Promise<void>((r) => release.push(r));
+      return del(ids);
+    };
+    const [p1, p2] = [await s.e.call('data.cleanupPreview', {}), await s.e.call('data.cleanupPreview', {})];
+    const one = await s.e.call('data.cleanup', { planId: p1.planId });
+    await vi.waitFor(() => expect(release).toHaveLength(1));
+    await s.e.call('audit.cancel', { jobId: one.jobId });
+    const two = await s.e.call('data.cleanup', { planId: p2.planId });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(release).toHaveLength(1);
+    release[0]?.();
+    await vi.waitFor(() => expect(release).toHaveLength(2));
+    release[1]?.();
+    expect((await t.finish(two.jobId)).result).toMatchObject({ kinds: [{}, {}, { items: 1, bytes: 5, skipped: 1 }] });
+    expect(claude.deleted).toEqual(['a', 'b']);
+  });
+});
+
 describe('service-audit — nén nền khi app rảnh (T-13-11, plan F13 Q5)', () => {
   function idleSetup(keyring?: null) {
     const s = keyring === null ? setup(tmp(), null) : setup();
@@ -489,7 +540,9 @@ describe('service-audit — nén nền khi app rảnh (T-13-11, plan F13 Q5)', (
     expect(done()).toBe(false);
     // Mở lại app: mốc lấy từ event `data_cleanup` actor=system gần nhất (lần dọn của người dùng không tính).
     const items: unknown[] = [];
+    x.s.e.setNow(t0 + DAY / 2);
     const idle = idleGzip(x.s.e.services, { home: x.s.home }, (i) => items.push(i));
+    x.s.e.setNow(t0 + DAY / 2 + IDLE_AFTER_MS);
     await idle();
     expect(items).toEqual([]);
     await x.tick(t0 + IDLE_EVERY_MS);
@@ -501,6 +554,7 @@ describe('service-audit — nén nền khi app rảnh (T-13-11, plan F13 Q5)', (
     await x.tick(NOW + IDLE_AFTER_MS);
     expect(gz(x)).toBe(false);
     expect(x.t.errors).toEqual([]);
+    expect(x.s.e.published).toEqual([]);
     x.t.jobs.close();
     expect(x.h.stopped).toBe(true);
   });

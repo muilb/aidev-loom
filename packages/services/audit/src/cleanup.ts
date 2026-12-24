@@ -75,11 +75,11 @@ function purgeTurn(file: string): void {
 /** Xoá một phiên SDK qua cổng của provider; trả số byte đã xoá, null = bỏ qua (còn session cần tới, không còn file). */
 async function deleteSdk(services: CleanupServices, ports: CleanupPorts, i: SdkSessionItem, signal: AbortSignal): Promise<number | null> {
   const p = ports.providers?.get(i.provider);
-  const inUse = () => services.db.prepare(SDK_IN_USE_SQL).get(i.provider, i.sdkSessionId) !== undefined;
-  if (!p?.sessionFilesSize || !p.deleteSessionFiles || inUse()) return null;
+  if (!p?.sessionFilesSize || !p.deleteSessionFiles) return null;
   const { bytes } = await p.sessionFilesSize([i.sdkSessionId]);
   if (signal.aborted) throw abortError();
-  if (bytes === 0 || inUse()) return null; // ghim trong lúc đo
+  // Kiểm sau khi đo, sát lúc xoá: session có thể được ghim, chạy tiếp trong lúc đo.
+  if (bytes === 0 || services.db.prepare(SDK_IN_USE_SQL).get(i.provider, i.sdkSessionId)) return null;
   const { deleted } = await p.deleteSessionFiles([i.sdkSessionId]);
   if (deleted === 0) throw new Error(`provider ${i.provider} không xoá được file phiên`);
   return bytes;

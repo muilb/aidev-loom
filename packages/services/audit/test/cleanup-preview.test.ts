@@ -90,6 +90,18 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
   });
 
+  it.skipIf(process.platform === 'win32')('F13 R9: tệp lượt là liên kết → không tính, không đụng', async () => {
+    const s = setup();
+    s.retention(30);
+    const target = path.join(tmp(), 'x.jsonl');
+    fs.writeFileSync(target, 'của người khác');
+    for (const endedDaysAgo of [10, 100]) {
+      const sid = s.add({ endedDaysAgo, turns: [{}] });
+      fs.symlinkSync(target, path.join(s.home, 'sessions', sid, 'transcript', `${sid.replace('01JFS', '01JFR')}-1.jsonl`));
+    }
+    expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
+  });
+
   it('F13 R9: <AIDEV_HOME> tự nó là liên kết → vẫn quét như thường', async () => {
     const s = setup();
     s.add({ turns: [{ file: 'x' }] });
