@@ -109,6 +109,7 @@ describe('engine-host: memory.list (T-15-16)', () => {
     });
     expect(items.find((i) => i.id === 'mat-file')?.needsVerify).toContain('src/khong-con/*.ts');
     expect(items.at(-1)).toMatchObject({ scope: 'personal', kind: 'domain', path: null });
+    expect((await e.ask('memory.get', { id: 'mat-file' })).unit.needsVerify?.reason).toContain('src/khong-con/*.ts');
 
     // Từng bộ lọc của R55.
     const cases: [Record<string, unknown>, string[]][] = [
