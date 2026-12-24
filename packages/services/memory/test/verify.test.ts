@@ -12,15 +12,18 @@ const REF = { root: '/repo', configSha: 'b'.repeat(40) };
 const OLD = 'a'.repeat(40);
 
 function setup(files: string[], ratio = 0, newest: string | null = OLD) {
-  const calls = { files: 0, newest: [] as string[][], ratio: [] as string[][] };
+  const calls = { files: 0, asks: 0, newest: [] as string[][], ratio: [] as string[][] };
   const errors: unknown[] = [];
   let fail = false;
   const git: VerifyGit = {
-    newest: async (_root, shas) => (calls.newest.push([...shas]), newest),
-    changedRatio: async (_root, from, to, globs) => {
-      calls.ratio.push([from, to, ...globs]);
-      if (fail) throw new Error('git hỏng');
-      return ratio;
+    changedSince: async (_root, to, items) => {
+      calls.asks++;
+      return items.map(({ shas, globs }) => {
+        calls.newest.push([...shas]);
+        if (newest === null || newest === to) return newest === null ? null : { from: newest, ratio: 0 };
+        calls.ratio.push([newest, to, ...globs]);
+        return fail || globs.includes('src/hong.ts') ? new Error('git hỏng') : { from: newest, ratio };
+      });
     },
   };
   const mark = createVerifyMarker({ files: async () => (calls.files++, files), git, onError: (e) => errors.push(e) });
@@ -104,10 +107,31 @@ describe('cần xác minh (F15 R42, T-15-07)', () => {
     expect(s.calls.ratio).toHaveLength(VERIFY_LIMITS.cache + 2);
   });
 
+  it('T-15-24: nhiều mục hỏi git đúng một lượt; mục lỗi chỉ mình nó mất nhãn và được hỏi lại; cả lượt lỗi thì báo cho từng mục, không ném', async () => {
+    const s = setup(['src/a.ts', 'src/hong.ts'], 0.9);
+    const units = [
+      ...Array.from({ length: 20 }, (_, i) => unit(`doi-${i}`, { paths: ['src/a.ts'] }, [{ sha: '1234567' }])),
+      unit('hong', { paths: ['src/hong.ts'] }, [{ sha: '1234567' }]),
+      unit('mat', { paths: ['src/x.ts'] }),
+    ];
+    const m = await s.mark(REF, units);
+    expect([s.calls.asks, s.calls.ratio.length]).toEqual([1, 21]);
+    // Thứ tự nhãn theo thứ tự mục đưa vào, không theo lượt hỏi.
+    expect([...m.keys()]).toEqual([...units.slice(0, 20).map((u) => u.id), 'mat']);
+    expect(s.errors.map(String)).toEqual([expect.stringContaining('cho hong')]);
+    await s.mark(REF, units);
+    expect([s.calls.asks, s.calls.ratio.length]).toEqual([2, 22]);
+
+    const errors: unknown[] = [];
+    const broken = createVerifyMarker({ files: async () => ['src/a.ts'], git: { changedSince: () => Promise.reject(new Error('git chết')) }, onError: (e) => errors.push(e) });
+    expect([...(await broken(REF, units)).keys()]).toEqual(['hong', 'mat']);
+    expect(errors).toHaveLength(20);
+  });
+
   it('danh sách file ở commit base đọc lỗi: không nhãn, lần sau đọc lại', async () => {
     let n = 0;
     const errors: unknown[] = [];
-    const git: VerifyGit = { newest: async () => null, changedRatio: async () => 0 };
+    const git: VerifyGit = { changedSince: async (_root, _to, items) => items.map(() => null) };
     const mark = createVerifyMarker({ files: async () => (n++ === 0 ? Promise.reject(new Error('ls-tree hỏng')) : []), git, onError: (e) => errors.push(e) });
     expect((await mark(REF, [unit('a', { paths: ['src/a.ts'] })])).size).toBe(0);
     expect(errors).toHaveLength(1);

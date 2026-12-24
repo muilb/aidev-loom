@@ -56,13 +56,13 @@ async function memoryConfigFile(git: GitClient, root: string, sha: string): Retu
 }
 
 /** Các cổng git của `registerMemoryHandlers`. Commit cấu hình của project lấy như `projectWorkflowSource` (02 §3.9, lần fetch gần nhất). */
-export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit' | 'configFile' | 'verify'>> {
+export function gitMemoryPorts(git: GitClient, db: Db, onError?: (err: unknown) => void): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit' | 'configFile' | 'verify'>> {
   const store = createProjectStore(db);
   return {
     tree: gitMemoryTree(git),
     files: (root, sha) => listPathsAt(git, root, sha),
     configFile: (root, sha) => memoryConfigFile(git, root, sha),
-    verify: gitVerify(git),
+    verify: gitVerify(git, onError),
     async commit(projectId) {
       const row = store.getActive(projectId);
       if (!row) return null;
@@ -155,7 +155,7 @@ export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'ste
   const deps = memorySnapshotDeps(d);
   runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), ...memorySnapshotSlots(deps)];
   // Nhãn "cần xác minh" (R42, T-15-07) đọc file và diff ở commit base qua git.
-  const verify = createVerifyMarker({ files: (root, sha) => listPathsAt(d.git, root, sha), git: gitVerify(d.git), onError: d.onError });
+  const verify = createVerifyMarker({ files: (root, sha) => listPathsAt(d.git, root, sha), git: gitVerify(d.git, d.onError), onError: d.onError });
   const gateway = createMemoryGateway({ db: d.db, indexes: createMemoryIndexes({ db: d.db, onError: d.onError }), sources: deps.sources, blocks: fileBlockStore(d.aidevHome, d.onError), verify, onError: d.onError });
   const base = runtime.stepGateways.bind(runtime);
   runtime.stepGateways = (at) => ({ ...base(at), memory: orNoMemory(gateway(at), at, d.onError) });
