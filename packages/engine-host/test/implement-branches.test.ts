@@ -262,6 +262,41 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(second.of('plan')).toEqual([]);
   });
 
+  /** Đóng engine khi lượt code thứ `n` đang treo rồi mở lại với `code` mới, resume; trả engine mới. */
+  async function crashAt(w: World, first: Run, id: string, n: number, code: () => Plan): Promise<Run> {
+    await expect.poll(() => first.of('code').length, { timeout: 60_000 }).toBe(n);
+    engines.splice(engines.indexOf(first.engine), 1);
+    first.engine.close();
+    await new Promise((r) => setTimeout(r, 500));
+    const second = start(w, byCode(code));
+    expect(await second.settled(id)).toBe('failed:interrupted');
+    await second.call('command', 'session.resume', { sessionId: id });
+    return second;
+  }
+
+  it('AC-06-38: crash khi lượt code đã ghi file → resume: agent nhận khối việc dở, rà lại không sửa gì → bước qua, commit và check chạy trên file đó', { timeout: T }, async () => {
+    const w = world();
+    const first = start(w, byCode(() => ({ ...OK_FILES, hang: true })));
+    const id = await begin(w, first);
+    const second = await crashAt(w, first, id, 1, () => ({}));
+    expect(await second.settled(id)).toBe('waiting');
+    expect(second.runs(id, 'code')).toEqual(['1:failed:interrupted', '2:passed']);
+    expect(second.runs(id, 'test')).toEqual(['1:passed']);
+    expect(second.of('code')[0]?.prompt).toContain('<data source="unfinished">\nok.txt\n</data>');
+    const out = second.engine.services.db.prepare("SELECT output_json AS o FROM step_runs WHERE session_id = ? AND step_id = 'code' AND attempt = 2").get<{ o: string }>(id)?.o ?? '{}';
+    expect((JSON.parse(out) as { filesChanged: string[] }).filesChanged).toEqual(['ok.txt']);
+  });
+
+  it('AC-06-38: vòng sửa bị ngắt khi chưa ghi gì, vòng trước đã commit → resume mà agent không sửa gì vẫn no_changes', { timeout: T }, async () => {
+    const w = world();
+    const first = start(w, byCode((n) => (n === 1 ? { files: { 'a.ts': 'export const a = 2;\n' } } : { hang: true })));
+    const id = await begin(w, first);
+    const second = await crashAt(w, first, id, 2, () => ({}));
+    expect(await second.settled(id)).toBe('failed:step_failed');
+    expect(second.runs(id, 'code')).toEqual(['1:passed', '2:failed:interrupted', '3:failed:no_changes']);
+    expect(second.of('code')[0]?.prompt).not.toContain('source="unfinished"');
+  });
+
   it('continue_session: check trượt → code tiếp phiên cũ → session_not_found → phiên mới kèm bàn giao → check qua', { timeout: T }, async () => {
     const w = world();
     const plan = (n: number): Plan => (n === 1 ? { files: { 'a.ts': 'export const a = 2;\n' } } : n === 2 ? { fail: 'session_not_found' } : OK_FILES);
