@@ -55,7 +55,7 @@ describe('engine-host router', () => {
     });
     expect(await req('nope.call', {})).toMatchObject({ error: { code: 'not_found' } });
     expect(await req('ping', {}, 'command')).toMatchObject({ error: { code: 'invalid_input', reason: 'kind' } });
-    // `session.diff` (T-03-11) chưa nối `DiffPort` git ở engine-host → chưa có handler ở bản này.
+    // `session.diff` cần git (T-03-12 nối `DiffPort` khi có `git`): engine không git → chưa có handler.
     expect(await req('session.diff', { sessionId: SID }, 'query')).toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
     expect(await req('ping', { a: 1 }, 'query')).toMatchObject({ error: { code: 'invalid_input', fieldErrors: { a: 'unknown' } } });
   });
