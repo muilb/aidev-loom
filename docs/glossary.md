@@ -339,6 +339,7 @@ Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner du
 | not overridden / overridden by project | Chưa ghi đè / Project ghi đè | 上書きなし / プロジェクトで上書き中 | nhãn của từng vai trò |
 | base role | vai trò gốc | 基本の役割 | `base` (01 §3.3) |
 | custom role | vai trò tuỳ chỉnh | カスタム役割 | F12 R6c; `role.save` / `role.remove` (T-12-35). Màn F12 gọi role là 役割 |
+| role label (VI / JA) | nhãn (VI) / nhãn (JA) | ラベル（VI） / ラベル（JA） | nhãn vai trò tuỳ chỉnh `{vi?, ja?}`, chỉ cần một ô; ngôn ngữ thiếu thì hiện ô kia (`roleLabelText`, Q7 plan F12) |
 | own chain / base role's chain | chuỗi riêng / chuỗi của vai trò gốc | 独自のチェーン / 基本の役割のチェーン | vai trò tuỳ chỉnh không có `chain` = dùng chuỗi của base |
 | data sent / receiving host | dữ liệu gửi đi / host nhận | 送信するデータ / 送信先 | hộp xác nhận bật Jev |
 | record only (shadow) | chỉ ghi lại (shadow) | 記録するだけ（シャドー） | `decisions.shadow` của project |
