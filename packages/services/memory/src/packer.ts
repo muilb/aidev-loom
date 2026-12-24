@@ -4,7 +4,7 @@
 // Tất định (R27): cùng tập unit, cùng trần, cùng mức → cùng khối từng byte. Token là ước lượng cục bộ, không gọi API.
 import { createHash } from 'node:crypto';
 import type { MemoryLevel, MemoryUnit, Packer, PackedBlock, Selection, SelectionItem, SelectionLevel, UnitLookup } from '@aidev/contracts';
-import { safeLine, safeText } from './text.ts';
+import { estimateMemoryTokens, safeLine, safeText, TokenMeter } from '@aidev/service-memory-retrieval';
 
 /** Mở khung dữ liệu: nhắc thứ tự thẩm quyền (R17). */
 export const MEMORY_BLOCK_OPEN =
@@ -15,48 +15,6 @@ const HEADINGS = { map: '## Mục lục liên quan', summary: '## Ghi nhớ', ep
 
 /** Số episode tối đa ở "Lần trước", phần trần dành cho toàn văn (R26); một dòng ≤ `summary` dài nhất của `MemoryUnit`. */
 export const PACKER_LIMITS = { episodes: 3, fullShare: 0.3, lineChars: 1000 } as const;
-
-/** Ký tự / token theo chữ viết (cùng hệ số spike S10 của bộ ước lượng Jev): khối có chữ Việt / Nhật dùng hệ số nhỏ nhất. */
-const CHARS_PER_TOKEN = { en: 3.68, vi: 3.24, ja: 2.14 } as const;
-const JA_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
-const VI_RE = /[ăâđêôơưĂÂĐÊÔƠƯ\u1ea0-\u1ef9]/;
-
-/**
- * Ngôn ngữ của một mục (R19), đoán theo chữ viết: chữ Nhật nhiều hơn chữ có dấu tiếng Việt → `ja`, có chữ tiếng Việt → `vi`, còn lại
- * `en`. Mục tiếng Việt viết không dấu ra `en`.
- */
-export function langOf(text: string): 'vi' | 'ja' | 'en' {
-  const count = (re: RegExp) => text.normalize('NFC').match(new RegExp(re, 'gu'))?.length ?? 0;
-  const [ja, vi] = [count(JA_RE), count(VI_RE)];
-  return ja > vi ? 'ja' : vi > 0 ? 'vi' : 'en';
-}
-
-/** Token ước lượng của một đoạn chữ (R11). */
-export function estimateMemoryTokens(text: string): number {
-  return new TokenMeter().add(text).tokens;
-}
-
-/** Đếm dần, cho cùng kết quả với ước lượng cả khối (hệ số theo chữ viết của toàn bộ nội dung). */
-class TokenMeter {
-  chars = 0;
-  vi = false;
-  ja = false;
-  add(s: string): this {
-    this.chars += s.length;
-    this.vi ||= VI_RE.test(s);
-    this.ja ||= JA_RE.test(s);
-    return this;
-  }
-  get tokens(): number {
-    const ratio = Math.min(CHARS_PER_TOKEN.en, this.vi ? CHARS_PER_TOKEN.vi : Infinity, this.ja ? CHARS_PER_TOKEN.ja : Infinity);
-    return Math.ceil(this.chars / ratio);
-  }
-  peek(s: string): number {
-    const m = new TokenMeter();
-    Object.assign(m, { chars: this.chars, vi: this.vi, ja: this.ja });
-    return m.add(s).tokens;
-  }
-}
 
 /** Thẻ của khung trong nội dung (mở hay đóng, có khoảng trắng hay thuộc tính) → bỏ, để nội dung không đóng khung sớm (AC-15-19). */
 const FRAME_TAG = /<\s*\/?\s*project-memory\b[^>]*>?/gi;

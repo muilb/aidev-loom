@@ -2,7 +2,7 @@
 // trong DB trên máy, dựng lại được; không ghi file nào vào repo (AC-15-03). Một lần dựng là một transaction: version hoặc có đủ mục,
 // hoặc chưa có mục nào, kể cả khi engine dừng giữa chừng.
 import { type Db, type MemoryUnit, TERMINAL_STATES } from '@aidev/contracts';
-import { foldText } from './search-text.ts';
+import { foldText } from '@aidev/service-memory-retrieval';
 
 /** Cổng DB của index: ghi trong transaction. */
 export type MemoryIndexDb = Pick<Db, 'prepare' | 'tx'>;

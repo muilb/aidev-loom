@@ -2,7 +2,7 @@
 // mục MOC đó liệt kê có `paths` hoặc `tags` khớp → liên kết 1 bước của các mục đó. Tất định, không dùng FTS, không gọi Jev.
 // Mặc định chạy ở chế độ `shadow` (R29, `shadow.ts`): kết quả chỉ để so với `score@1`, không chèn vào prompt.
 import type { IndexSet, MemoryUnit, RetrievalContext, RetrievalStrategy, Selection, SelectionItem, UnitLookup } from '@aidev/contracts';
-import { contextFiles, tagMatcher } from './context.ts';
+import { contextFiles, tagMatcher } from '@aidev/service-memory-retrieval';
 
 export const NAVIGATE_ID = 'navigate@1';
 /** Trần số kết quả mỗi lần hỏi index (spec không nêu): đủ cho kho 5 000 mục, chặn một glob `**` kéo cả kho. */

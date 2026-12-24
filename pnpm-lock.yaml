@@ -397,6 +397,9 @@ importers:
       '@aidev/service-memory':
         specifier: workspace:*
         version: link:../services/memory
+      '@aidev/service-memory-retrieval':
+        specifier: workspace:*
+        version: link:../services/memory-retrieval
       '@aidev/service-project':
         specifier: workspace:*
         version: link:../services/project
@@ -576,9 +579,18 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-memory-retrieval':
+        specifier: workspace:*
+        version: link:../memory-retrieval
       yaml:
         specifier: 2.8.1
         version: 2.8.1
+
+  packages/services/memory-retrieval:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
 
   packages/services/project:
     dependencies:

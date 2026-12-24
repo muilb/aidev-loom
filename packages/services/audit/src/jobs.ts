@@ -10,6 +10,8 @@ export type AuditJobResult<K extends AuditJobKind> = NonNullable<Extract<AuditJo
 /** Khoảng tối thiểu giữa hai lần đẩy tiến độ của một job: ≤ 10 lần/s (NFR-03). */
 export const PROGRESS_INTERVAL_MS = 100;
 const ERROR_MESSAGE_MAX = 2000;
+/** `signal.reason` khi tắt engine (khác huỷ bằng `audit.cancel`): DB đóng ngay sau đó, job phải ghi xong phần của mình trong `abort`. */
+export const ENGINE_CLOSED = 'engine_closed';
 
 export interface JobContext {
   readonly jobId: string;
@@ -122,7 +124,7 @@ export function createAuditJobs(publish: (event: AuditJobEvent) => void, o: Audi
     close() {
       for (const j of [...running.values()]) {
         end(j);
-        j.ac.abort();
+        j.ac.abort(ENGINE_CLOSED);
       }
     },
   };

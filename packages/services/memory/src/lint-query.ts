@@ -1,8 +1,8 @@
 // Commit cấu hình cho các query memory, và query `memory.lint` (F15 R21, §6; T-15-13): kho ở commit cấu hình hiện tại của project,
 // không đọc working tree, không fetch.
 import { ApiFailure, MEMORY_PAGE_MAX, type ApiInput, type ApiOutput, type ProjectMemorySettings } from '@aidev/contracts';
-import { lintStore, type RepoFiles } from './lint.ts';
-import { fail } from './public.ts';
+import { fail, type RepoFiles } from '@aidev/service-memory-retrieval';
+import { lintStore } from './lint.ts';
 import type { TeamSource } from './team-source.ts';
 
 /**
