@@ -8,7 +8,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeRoles, type FakeProjectRoles } from '../src/screens/projects/fake-roles.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
-import { definitionOf, roleIdProblem, toDefinition, usesRole, EMPTY_ROLE_FORM } from '../src/screens/settings/custom-role-model.ts';
+import { definitionOf, labelErrors, labelFieldsOf, labelValid, roleIdProblem, toDefinition, toLabel, usesRole, EMPTY_ROLE_FORM } from '../src/screens/settings/custom-role-model.ts';
 import { createFakeAgents, fakeProvider } from '../src/screens/settings/fake-agents.ts';
 import { FAKE_BUILT_IN_IMPLEMENT } from '../src/screens/workflows/fake.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
@@ -32,8 +32,8 @@ const workflowHandlers = {
   }),
 };
 
-async function setup({ roles = [], project }: { roles?: RoleDefinition[]; project?: FakeProjectRoles } = {}) {
-  const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'agent' } });
+async function setup({ roles = [], project, lng = 'vi' }: { roles?: RoleDefinition[]; project?: FakeProjectRoles; lng?: 'vi' | 'ja' } = {}) {
+  const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'agent' } }, lng);
   settings.setCustomRoles(roles);
   const projects = createFakeProjects();
   const env = await renderInShell({
@@ -42,7 +42,7 @@ async function setup({ roles = [], project }: { roles?: RoleDefinition[]; projec
     ...projects.handlers,
     ...createFakeRoles({ settings: settings.current, setCustomRoles: settings.setCustomRoles, projects: projects.list, workflowRoles: () => Object.values(WORKFLOWS), roles: project ? { [FAKE_PROJECT_IDS.webShop]: project } : {} }).handlers,
     ...workflowHandlers,
-  });
+  }, lng);
   const calls = (name: string) => env.engine.calls.filter((c) => c.name === name).map((c) => c.input);
   return { ...env, settings, calls, user: userEvent.setup() };
 }
@@ -66,9 +66,9 @@ describe('custom-role-model (T-12-35)', () => {
   });
 
   it('F12 R6c: định nghĩa gửi đi bỏ phần trống; `diversity` chỉ khi base reviewer; chuỗi trống = dùng chuỗi của base', () => {
-    expect(toDefinition({ ...EMPTY_ROLE_FORM, id: 'tester', label: ' Tester ', description: '  ', diversity: 'none' })).toEqual({ id: 'tester', base: 'implementer', label: 'Tester' });
-    expect(toDefinition({ ...EMPTY_ROLE_FORM, id: 'sec', label: 'S', base: 'reviewer', diversity: 'provider', onUnavailable: 'next', chain: [{ provider: 'claude', model: ' opus ' }] })).toEqual({
-      id: 'sec', base: 'reviewer', label: 'S', chain: [{ provider: 'claude', model: 'opus' }], diversity: 'provider', onUnavailable: 'next',
+    expect(toDefinition({ ...EMPTY_ROLE_FORM, id: 'tester', labelVi: ' Tester ', labelJa: '  ', description: '  ', diversity: 'none' })).toEqual({ id: 'tester', base: 'implementer', label: { vi: 'Tester' } });
+    expect(toDefinition({ ...EMPTY_ROLE_FORM, id: 'sec', labelJa: 'S', base: 'reviewer', diversity: 'provider', onUnavailable: 'next', chain: [{ provider: 'claude', model: ' opus ' }] })).toEqual({
+      id: 'sec', base: 'reviewer', label: { ja: 'S' }, chain: [{ provider: 'claude', model: 'opus' }], diversity: 'provider', onUnavailable: 'next',
     });
     const item = { ...SEC, source: 'app', projectId: null, chain: SEC.chain ?? null, overridesApp: false, workflowsUsing: 0, overriddenBy: [], uncommitted: false } as RoleListItem;
     expect(definitionOf(item)).toEqual(SEC);
@@ -84,7 +84,7 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
     const env = await setup();
     const dlg = await openAdd(env.user);
     await env.user.type(within(dlg).getByLabelText('Id'), 'tester');
-    await env.user.type(within(dlg).getByLabelText('Nhãn'), 'Tester');
+    await env.user.type(within(dlg).getByLabelText('Nhãn (VI)'), 'Tester');
     await env.user.click(within(dlg).getByRole('button', { name: 'Thêm dòng' }));
     expect(providerOptions(dlg)).toEqual(['claude']);
     // Đổi base sang reviewer → bỏ dòng cũ; dòng mới có Codex (reviewer nhận provider không ghi file).
@@ -95,7 +95,7 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
     await env.user.selectOptions(within(dlg).getByLabelText('Vai trò gốc'), 'implementer');
     expect(within(dlg).queryByRole('combobox', { name: 'Khác biệt với implementer' })).toBeNull();
     await env.user.click(within(dlg).getByRole('button', { name: 'Tạo vai trò' }));
-    await waitFor(() => expect(env.calls('role.save')).toEqual([{ id: 'tester', base: 'implementer', label: 'Tester' }]));
+    await waitFor(() => expect(env.calls('role.save')).toEqual([{ id: 'tester', base: 'implementer', label: { vi: 'Tester' } }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const nested = await screen.findByRole('list', { name: 'Vai trò tuỳ chỉnh dựa trên Implementer (viết code)' });
     const box = within(nested).getByRole('group', { name: 'Tester (tester)' });
@@ -118,19 +118,19 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
     await env.user.clear(within(dlg).getByLabelText('Id'));
     await env.user.type(within(dlg).getByLabelText('Id'), 'security-reviewer');
     expect(within(dlg).getByText('Đã có vai trò với id này.')).toBeTruthy();
-    await env.user.type(within(dlg).getByLabelText('Nhãn'), 'X');
+    await env.user.type(within(dlg).getByLabelText('Nhãn (VI)'), 'X');
     expect(create.disabled).toBe(true);
     await env.user.clear(within(dlg).getByLabelText('Id'));
     await env.user.type(within(dlg).getByLabelText('Id'), 'qa');
     expect(create.disabled).toBe(false);
-    await env.user.clear(within(dlg).getByLabelText('Nhãn'));
+    await env.user.clear(within(dlg).getByLabelText('Nhãn (VI)'));
     expect(create.disabled).toBe(true);
     expect(env.calls('role.save')).toEqual([]);
     // Engine từ chối (ví dụ chuỗi không thoả năng lực) → báo mã, hộp vẫn mở với nội dung cũ.
     env.engine.handle('role.save', () => {
       throw new ApiFailure(apiError('invalid_input', 'chuỗi', { reason: 'role_capability' }));
     });
-    await env.user.type(within(dlg).getByLabelText('Nhãn'), 'QA');
+    await env.user.type(within(dlg).getByLabelText('Nhãn (VI)'), 'QA');
     await env.user.click(create);
     expect((await within(dlg).findByRole('alert')).textContent).toMatch(/Không lưu được vai trò tuỳ chỉnh/);
     expect(within(dlg).getByLabelText<HTMLInputElement>('Id').value).toBe('qa');
@@ -140,13 +140,13 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
     const env = await setup();
     const dlg = await openAdd(env.user);
     await env.user.type(within(dlg).getByLabelText('Id'), 'sec');
-    await env.user.type(within(dlg).getByLabelText('Nhãn'), 'Sec');
+    await env.user.type(within(dlg).getByLabelText('Nhãn (VI)'), 'Sec');
     await env.user.selectOptions(within(dlg).getByLabelText('Vai trò gốc'), 'reviewer');
     await env.user.selectOptions(within(dlg).getByRole('combobox', { name: 'Khác biệt với implementer' }), 'none');
     await env.user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Bỏ yêu cầu' }));
     await env.user.selectOptions(within(dlg).getByRole('combobox', { name: 'Khi model lỗi lúc chạy (không dùng được / hết hạn mức)' }), 'next');
     await env.user.click(within(dlg).getByRole('button', { name: 'Tạo vai trò' }));
-    await waitFor(() => expect(env.settings.current().agents.customRoles).toEqual([{ id: 'sec', base: 'reviewer', label: 'Sec', diversity: 'none', onUnavailable: 'next' }]));
+    await waitFor(() => expect(env.settings.current().agents.customRoles).toEqual([{ id: 'sec', base: 'reviewer', label: { vi: 'Sec' }, diversity: 'none', onUnavailable: 'next' }]));
   });
 
   it('F12 R6c: sửa vai trò đã có — chuỗi riêng / về chuỗi của base / onUnavailable, giữ nhãn, mô tả, base', async () => {
@@ -208,5 +208,82 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
     expect(within(row).getByText('ghi đè')).toBeTruthy();
     expect(table.querySelectorAll('input, select, button, textarea')).toHaveLength(0);
     expect(within(section).getByRole('note').textContent).toMatch(/\.aidev\/roles\.yaml/);
+  });
+});
+
+describe('Nhãn VI / JA của vai trò tuỳ chỉnh (T-12-35, Q7 của plan F12)', () => {
+  it('Owner 24/12: chỉ cần một ô; ô trống bỏ hẳn khoá; nhãn chuỗi cũ vào ô VI; lỗi engine theo khoá `label` / `label.vi` / `label.ja`', () => {
+    expect(toLabel({ labelVi: ' Kiểm thử ', labelJa: '' })).toEqual({ vi: 'Kiểm thử' });
+    expect(toLabel({ labelVi: '  ', labelJa: 'テスター' })).toEqual({ ja: 'テスター' });
+    expect(toLabel({ labelVi: 'A', labelJa: 'B' })).toEqual({ vi: 'A', ja: 'B' });
+    expect(labelValid({ labelVi: ' ', labelJa: '  ' })).toBe(false);
+    expect(labelValid({ labelVi: '', labelJa: 'B' })).toBe(true);
+    expect(labelFieldsOf('Tester')).toEqual({ labelVi: 'Tester', labelJa: '' });
+    expect(labelFieldsOf({ ja: 'テスター' })).toEqual({ labelVi: '', labelJa: 'テスター' });
+    expect(labelFieldsOf(null)).toEqual({ labelVi: '', labelJa: '' });
+    expect(labelErrors(apiError('invalid_input', 'x', { fieldErrors: { 'label.vi': 'too_big', label: 'invalid_union', id: 'x' } }))).toEqual({ vi: 'too_big', all: 'invalid_union' });
+    expect(labelErrors(null)).toEqual({});
+  });
+
+  it('Thêm vai trò: chỉ JA → `{ja}`; cả hai → `{vi, ja}`; cả hai trống (kể cả chỉ có dấu cách) → không tạo được', async () => {
+    const env = await setup();
+    let dlg = await openAdd(env.user);
+    const create = () => within(dlg).getByRole<HTMLButtonElement>('button', { name: 'Tạo vai trò' });
+    await env.user.type(within(dlg).getByLabelText('Id'), 'tester');
+    expect(create().disabled).toBe(true);
+    await env.user.type(within(dlg).getByLabelText('Nhãn (VI)'), '   ');
+    expect(create().disabled).toBe(true);
+    await env.user.clear(within(dlg).getByLabelText('Nhãn (VI)'));
+    await env.user.type(within(dlg).getByLabelText('Nhãn (JA)'), 'テスター');
+    expect(create().disabled).toBe(false);
+    await env.user.click(create());
+    await waitFor(() => expect(env.calls('role.save')).toEqual([{ id: 'tester', base: 'implementer', label: { ja: 'テスター' } }]));
+    // Giao diện VI, nhãn chỉ có JA → hiện nhãn JA.
+    expect(await screen.findByRole('group', { name: 'テスター (tester)' })).toBeTruthy();
+
+    dlg = await openAdd(env.user);
+    await env.user.type(within(dlg).getByLabelText('Id'), 'qa');
+    await env.user.type(within(dlg).getByLabelText('Nhãn (VI)'), 'Kiểm thử');
+    await env.user.type(within(dlg).getByLabelText('Nhãn (JA)'), '品質');
+    await env.user.click(create());
+    await waitFor(() => expect(env.settings.current().agents.customRoles?.[1]).toEqual({ id: 'qa', base: 'implementer', label: { vi: 'Kiểm thử', ja: '品質' } }));
+    expect(await screen.findByRole('group', { name: 'Kiểm thử (qa)' })).toBeTruthy();
+  });
+
+  it('Sửa nhãn vai trò có nhãn chuỗi cũ: chuỗi vào ô VI, ô JA trống; lưu `{vi, ja}` giữ phần khác; cả hai trống → không lưu; lỗi engine hiện đúng ô', async () => {
+    const env = await setup({ roles: [SEC] });
+    const box = await screen.findByRole('group', { name: 'Reviewer bảo mật (security-reviewer)' }, LAZY);
+    await env.user.click(within(box).getByRole('button', { name: 'Sửa nhãn' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Sửa nhãn vai trò Reviewer bảo mật' });
+    const vi = within(dlg).getByLabelText<HTMLInputElement>('Nhãn (VI)');
+    const ja = within(dlg).getByLabelText<HTMLInputElement>('Nhãn (JA)');
+    const saveBtn = within(dlg).getByRole<HTMLButtonElement>('button', { name: 'Lưu' });
+    expect([vi.value, ja.value]).toEqual(['Reviewer bảo mật', '']);
+    await env.user.clear(vi);
+    expect(saveBtn.disabled).toBe(true);
+    await env.user.type(vi, 'Soát bảo mật');
+    await env.user.type(ja, 'セキュリティ');
+    // Engine từ chối ô JA → lỗi ở ô JA, hộp giữ nội dung.
+    env.engine.handle('role.save', () => {
+      throw new ApiFailure(apiError('invalid_input', 'nhãn', { fieldErrors: { 'label.ja': 'too_big' } }));
+    });
+    await env.user.click(saveBtn);
+    expect((await within(dlg).findByRole('alert')).textContent).toMatch(/mã invalid_input/);
+    expect(ja.getAttribute('aria-invalid')).toBe('true');
+    expect(vi.getAttribute('aria-invalid')).toBe('false');
+    expect(document.getElementById(ja.getAttribute('aria-describedby')?.split(' ')[0] ?? '')?.textContent).toMatch(/Nhãn không hợp lệ \(mã too_big\)/);
+    expect(ja.value).toBe('セキュリティ');
+    env.engine.handle('role.save', (def: ApiParsedInput<'role.save'>) => def);
+    await env.user.click(saveBtn);
+    await waitFor(() => expect(env.calls('role.save').at(-1)).toEqual({ ...SEC, label: { vi: 'Soát bảo mật', ja: 'セキュリティ' } }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('hiện nhãn theo ngôn ngữ giao diện (JA → ô JA, thiếu thì VI; nhãn chuỗi cũ giữ nguyên)', async () => {
+    await setup({ lng: 'ja', roles: [{ id: 'tester', base: 'implementer', label: { vi: 'Kiểm thử', ja: 'テスター' } }, { id: 'qa', base: 'implementer', label: { vi: 'Chất lượng' } }, { id: 'old', base: 'implementer', label: 'Cũ' }] });
+    expect(await screen.findByRole('group', { name: 'テスター (tester)' }, LAZY)).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Chất lượng (qa)' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Cũ (old)' })).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'テスター (tester)' })).getByRole('button', { name: 'ラベルを編集' })).toBeTruthy();
   });
 });

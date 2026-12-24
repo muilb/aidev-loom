@@ -1,8 +1,8 @@
 // Hộp "Thêm vai trò" ở Settings › Agent (F12 R6c; T-12-35): id (`[a-z][a-z0-9-]{1,30}`, không trùng vai trò gốc / vai trò cấp
-// app khác), nhãn, mô tả, vai trò gốc, chuỗi agent lọc theo năng lực của vai trò gốc (AC-12-20: base `implementer` không có
+// app khác), nhãn VI / JA (chỉ cần một ô), mô tả, vai trò gốc, chuỗi agent lọc theo năng lực của vai trò gốc (AC-12-20: base `implementer` không có
 // Codex; bỏ trống = dùng chuỗi của vai trò gốc), `diversity` khi base là `reviewer` (`none` hỏi xác nhận), `onUnavailable`.
 // Đổi vai trò gốc trong hộp → bỏ các dòng chuỗi đã chọn (năng lực khác). Lưu bằng `role.save`; lỗi thì giữ nguyên nội dung hộp.
-import { AGENT_ROLES, type AgentRole, type ProviderStatus, type RoleListItem } from '@aidev/contracts';
+import { AGENT_ROLES, type AgentRole, type ApiError, type ProviderStatus, type RoleListItem } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import { ChainRows, ChainWarning, firstRow } from './ChainRows.tsx';
 import { EMPTY_ROLE_FORM, formValid, roleIdProblem, toDefinition, type RoleForm } from './custom-role-model.ts';
 import { useRoleMutations } from './hooks.ts';
 import { ReviewerOptions } from './ReviewerOptions.tsx';
+import { RoleLabelFields } from './RoleLabelFields.tsx';
 
 export interface AddRoleDialogProps {
   items: readonly RoleListItem[];
@@ -33,7 +34,7 @@ function Field({ id, label, error, children }: { id: string; label: string; erro
   );
 }
 
-function RoleFields({ form, set, items }: { form: RoleForm; set(patch: Partial<RoleForm>): void; items: readonly RoleListItem[] }) {
+function RoleFields({ form, set, items, error }: { form: RoleForm; set(patch: Partial<RoleForm>): void; items: readonly RoleListItem[]; error: ApiError | null }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const idProblem = form.id === '' ? null : roleIdProblem(form.id, items);
@@ -43,9 +44,7 @@ function RoleFields({ form, set, items }: { form: RoleForm; set(patch: Partial<R
         <input id={`${id}-id`} value={form.id} aria-invalid={idProblem !== null} aria-describedby={idProblem ? `${id}-id-error` : undefined} onChange={(e) => set({ id: e.target.value.trim() })} />
       </Field>
       <p className="st-hint">{t('agentSettings.custom.idHint')}</p>
-      <Field id={`${id}-label`} label={t('agentSettings.custom.label')}>
-        <input id={`${id}-label`} value={form.label} maxLength={60} onChange={(e) => set({ label: e.target.value })} />
-      </Field>
+      <RoleLabelFields value={form} error={error} onChange={set} />
       <Field id={`${id}-desc`} label={t('agentSettings.custom.description')}>
         <textarea id={`${id}-desc`} value={form.description} maxLength={500} onChange={(e) => set({ description: e.target.value })} />
       </Field>
@@ -111,7 +110,7 @@ export function AddRoleDialog({ items, providers, readScope }: AddRoleDialogProp
               if (valid) save.mutate(toDefinition(form), { onSuccess: () => openChange(false) });
             }}
           >
-            <RoleFields form={form} set={set} items={items} />
+            <RoleFields form={form} set={set} items={items} error={save.isError ? toApiError(save.error) : null} />
             <ChainFields form={form} set={set} providers={providers} readScope={readScope} />
             <ReviewerOptions assignment={form} showDiversity={form.base === 'reviewer'} saving={save.isPending} onSave={set} />
             {save.isError && (

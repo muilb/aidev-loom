@@ -3,7 +3,7 @@
 // adapter store nên test nằm ở engine-host.
 import { openStore } from '@aidev/adapter-store';
 import { MemoryUsageRecordSchema, type Db, type MemorySelectRequest, type MemorySource, type MemoryUnit, type ModelInfo } from '@aidev/contracts';
-import { createMemoryGateway, createMemoryIndexes, type MemoryBlockStore, requestFiles, type StoredBlock, type VerifyMarker } from '@aidev/service-memory';
+import { createMemoryGateway, createMemoryIndexes, estimateMemoryTokens, type MemoryBlockStore, requestFiles, type StoredBlock, type VerifyMarker } from '@aidev/service-memory';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -251,6 +251,10 @@ describe('MemoryService.select (F15 R22, T-15-10)', () => {
     const full = (r: string) => d.usage(r).filter((x) => x.mode === 'active' && x.level === 'full').map((x) => x.unitId);
     expect(full('s3-r1')).toContain('auth-token-refresh');
     expect(full('s3-r2')).toEqual(full('s3-r1'));
+    // T-15-25 (R31): mục toàn văn ghi token của cả dòng tóm tắt lẫn thân, ở lần chọn đầu và khi dùng lại khối.
+    const tokens = (r: string) => d.usage(r).find((x) => x.mode === 'active' && x.unitId === 'auth-token-refresh')?.tokensEst;
+    const line = '- [auth-token-refresh] (pitfall) Không gọi /oauth/refresh trực tiếp\n### [auth-token-refresh]\nthân auth-token-refresh\n';
+    expect([tokens('s3-r1'), tokens('s3-r2')]).toEqual([estimateMemoryTokens(line), estimateMemoryTokens(line)]);
   });
 
   it('ghi file khối lỗi → memory_usage lùi lại cùng (không có dòng mồ côi), lần gọi sau chọn lại từ đầu', async () => {

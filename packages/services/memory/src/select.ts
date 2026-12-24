@@ -192,20 +192,21 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
 
       // R27: vòng sửa sau của cùng bước, cùng tập unit → dùng lại đúng từng byte, không đóng khối lại.
       const again = siblings.all<{ id: string }>(at.sessionId, req.stepId, at.stepRunId).map((r) => deps.blocks.read(at.sessionId, r.id)).find((b) => b?.unitsHash === key);
+      // Index không giữ thân: khối và `tokens_est` của cấp toàn văn đều cần thân lấy từ nguồn, cả khi dùng lại khối cũ (T-15-25).
+      const bodies = level === 'deep' ? await bodiesOf(enabled, ref, selection) : new Map<string, string>();
+      const lookup = (id: string) => {
+        const u = marked(id);
+        return u && bodies.has(id) ? { ...u, body: bodies.get(id) } : u;
+      };
       let block: StoredBlock;
       let activeRows: MemoryUsageRecord[];
       if (again) {
         block = { ...again, shadowSkipped: shadow.skipped };
-        activeRows = usageRows(selection, config.retrieval.active, view.unit, { placed: again.placed, cut: new Set(again.cut) });
+        activeRows = usageRows(selection, config.retrieval.active, lookup, { placed: again.placed, cut: new Set(again.cut) });
       } else {
-        const bodies = level === 'deep' ? await bodiesOf(enabled, ref, selection) : new Map<string, string>();
-        const lookup = (id: string) => {
-          const u = marked(id);
-          return u && bodies.has(id) ? { ...u, body: bodies.get(id) } : u;
-        };
         const packed = packMemory(selection, lookup, cap, level);
         block = { text: packed.text, hash: packed.hash, stepId: req.stepId, unitsHash: key, placed: packed.placed, cut: packed.cut, shadowSkipped: shadow.skipped };
-        activeRows = usageRows(selection, config.retrieval.active, view.unit, { placed: packed.placed, cut: new Set(packed.cut) });
+        activeRows = usageRows(selection, config.retrieval.active, lookup, { placed: packed.placed, cut: new Set(packed.cut) });
       }
       save(at, block, [...activeRows, ...shadowRows]);
       return { block: block.text, blockHash: block.hash };
@@ -215,10 +216,11 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
   return (at) => ({ select: (req) => select(at, req) });
 }
 
-/** Token ước lượng của một unit ở cấp chèn (cùng bộ đếm với `Packer`); shadow chỉ ước lượng. */
+/** Token ước lượng của một unit ở cấp chèn (cùng bộ đếm với `Packer`); mục toàn văn có cả dòng tóm tắt lẫn thân trong khối. */
 function tokensOf(u: MemoryUnit | undefined, level: string): number {
   if (!u) return 0;
-  return estimateMemoryTokens(level === 'full' ? (u.body ?? '') : `- [${u.id}] (${u.kind}) ${u.summary || u.title}\n`);
+  const line = `- [${u.id}] (${u.kind}) ${u.summary || u.title}\n`;
+  return estimateMemoryTokens(level === 'full' ? `${line}### [${u.id}]\n${u.body ?? ''}\n` : line);
 }
 
 /** Thân đầy đủ cho cấp toàn văn (mức `deep`): index không giữ thân, lấy từ nguồn (nguồn `team` có cache theo tree hash). */
