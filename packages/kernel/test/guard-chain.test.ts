@@ -69,6 +69,15 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
     expect(layer(ev('Edit', { file_path: 'src\\new\\file.ts', old_string: '', new_string: '' }))).toBe('allow');
   });
 
+  it('T-06-54: không ghi được `.git` ở gốc worktree (mọi cách viết); đọc nó, và file tên gần giống, vẫn được', () => {
+    for (const p of ['.git', '.GIT', '.git.', '.git\\config', 'src\\..\\.git', 'C:\\aidev\\wt\\s1\\.git', '/c/aidev/wt/s1/.git']) {
+      expect(layer(ev('Write', { file_path: p, content: '' })), p).toBe('readScope');
+      expect(layer(ev('Edit', { file_path: p, old_string: '', new_string: '' }, { readScope: 'unrestricted' })), p).toBe('readScope');
+    }
+    expect(layer(ev('Read', { file_path: '.git' }))).toBe('allow');
+    for (const p of ['.gitignore', '.github\\a.yml', 'src\\.gitkeep']) expect(layer(ev('Write', { file_path: p, content: '' })), p).toBe('allow');
+  });
+
   it('AC-06-13, INV-13: Glob / Grep — gốc duyệt ngoài worktree hoặc chứa mục nhạy cảm → deny', () => {
     expect(layer(ev('Glob', { pattern: 'src/**/*.ts' }))).toBe('allow');
     expect(layer(ev('Glob', { pattern: '../../../**/*' }))).toBe('readScope');

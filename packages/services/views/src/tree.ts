@@ -11,6 +11,7 @@ import { registerMemoryUsageViewHandlers } from './memory-usage.ts';
 import { registerGitConfigFailureHandlers } from './git-config-failure.ts';
 import { registerStepsViewHandlers } from './steps.ts';
 import { registerUsageReportHandlers } from './usage-report.ts';
+import { registerChecksViewHandlers, type CheckOutputPort } from './checks.ts';
 import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
 import { attachPrUrls, attachTreePrUrls, BRANCH_SQL } from './tree-links.ts';
 
@@ -214,6 +215,8 @@ export interface TreeViewDeps {
   sessions?: SessionPort;
   /** Port diff + glob của policy (T-03-12 nối). Vắng → `session.diff` không được đăng ký (`unsupported` `not_implemented`). */
   diff?: DiffViewDeps;
+  /** Đuôi output của check (T-03-12 nối). Vắng → `session.checks` vẫn trả kết quả, `outputTail: null`. */
+  checkOutput?: CheckOutputPort;
 }
 
 const ACTIVE: readonly SessionState[] = ['queued', 'running', 'waiting', 'paused'];
@@ -238,6 +241,8 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   registerAuditViewHandlers(router);
   // Báo cáo usage (F13 R7, T-13-08/09): đọc `agent_turns`, `decisions`, `memory_usage`.
   registerUsageReportHandlers(router);
+  // Tab Kiểm tra / thẻ duyệt (F03 R6, T-03-10): chỉ cần DB; đuôi output qua port tuỳ chọn.
+  registerChecksViewHandlers(router, deps.checkOutput);
   if (deps.diff) registerDiffViewHandlers(router, deps.diff);
   // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
   // engine-host đang kiểm cho `session.rename`).

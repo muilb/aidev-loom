@@ -1,6 +1,6 @@
 // Phiên SDK của lần chạy trước CÙNG bước (`continue_session`, F06 R15; T-06-22). Lõi chỉ đọc dữ liệu đã ghi; `steps/agent`
 // quyết định tiếp phiên hay bàn giao và dựng gói bàn giao.
-import type { AgentChoice, Db, Finding } from '@aidev/contracts';
+import type { AgentChoice, Db, Finding, ModelInfo } from '@aidev/contracts';
 import type { KernelRuntime } from '../session/runtime.ts';
 import type { StepRunRow } from './step-runs.ts';
 import type { PreviousRun } from './step-type.ts';
@@ -34,4 +34,10 @@ export async function previousRun(db: Db, rt: Pick<KernelRuntime, 'providers'>, 
     filesChanged: Array.isArray(out.filesChanged) ? out.filesChanged.filter((f) => typeof f === 'string') : [],
     findings: db.prepare(OPEN_FINDINGS_SQL).all<Finding>(sr.sessionId),
   };
+}
+
+/** Model của bước theo agent đã chọn (`ctx.agents.model`, F15 R46); không có trong `listModels()` → chỉ có id, coi như không biết năng lực. */
+export async function stepModel(rt: Pick<KernelRuntime, 'providers'>, agent: AgentChoice | null): Promise<ModelInfo | null> {
+  if (!agent) return null;
+  return (await rt.providers.findModel(agent.provider, agent.model)) ?? { id: agent.model, family: agent.model, capabilities: { structuredOutput: false, effort: [] }, costTier: 'mid' };
 }

@@ -205,6 +205,9 @@ Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính v�
 | excluding N turns without cost | chưa gồm N lượt không có chi phí | 費用不明の N ターンを含まない | AC-13-14 |
 | estimated / measured | ước lượng / đo chính xác | 推定 / 実測 | cách tính từng khoản Memory (F15 R48) |
 | consolidator | Consolidator | コンソリデーター | lượt gom memory (F15 R34) |
+| holdout | Holdout | ホールドアウト | % session chạy không memory để đo (F15 R52); tab Memory của project (T-12-33) |
+| wiki source | Nguồn wiki | wiki ソース | nguồn memory chỉ đọc, Phase 3 (F15 R6) |
+| memory store | Kho memory | メモリストア | `.aidev/memory/` (F15 R2); gợi ý khi `CLAUDE.md` / `AGENTS.md` > 8 KB |
 | latency p50 / p95 | Độ trễ p50 / p95 | レイテンシ p50 / p95 | thời gian gọi Jev |
 
 Xác minh chuỗi và xuất JSONL của màn Audit (F13 R4, R6; T-13-16). Mã lý do gãy (`mac_mismatch`…) hiện nguyên văn cạnh câu giải thích. **JA: Cần Owner duyệt.**
@@ -323,7 +326,7 @@ Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner du
 | data sent / receiving host | dữ liệu gửi đi / host nhận | 送信するデータ / 送信先 | hộp xác nhận bật Jev |
 | record only (shadow) | chỉ ghi lại (shadow) | 記録するだけ（シャドー） | `decisions.shadow` của project |
 
-Settings › Agent Phase 2 (F12 R6, R6b; T-12-34). **JA: Cần Owner duyệt.**
+Settings › Agent Phase 2 (F12 R6, R6b; T-12-34). JA: Owner cho duyệt luôn chuỗi tiếng Nhật (Duet dẫn ở review #562).
 
 | EN | VI | JA | Ghi chú |
 |---|---|---|---|

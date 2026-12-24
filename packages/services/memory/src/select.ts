@@ -1,8 +1,8 @@
 // `MemoryService.select` (F15 R14, R22, R27, R29, R31, R54; T-15-10): cổng `ctx.memory` của một step run. Đọc cấu hình và
 // phiên bản nguồn đã chốt trong snapshot (T-15-09), mở index đúng các phiên bản đó (T-15-05), chạy chiến lược `active`
 // rồi `Packer` (T-15-08), chạy các chiến lược `shadow` (chỉ ghi `memory_usage`), ghi nhớ khối theo `(session, bước, tập unit)`.
-// Resume cùng step run → trả lại đúng khối đã lưu, không chọn lại (R54, INV-04). Chat không nhận memory ở Phase 2 (Q1-F15-2):
-// cổng chỉ nối cho step run, và bước agent quyết định có gọi hay không.
+// Resume (cùng step run, hay step run mới nối tiếp bước bị ngắt, T-15-23) → trả lại đúng khối đã lưu, không chọn lại (R54, INV-04).
+// Chat không nhận memory ở Phase 2 (Q1-F15-2): cổng chỉ nối cho step run, và bước agent quyết định có gọi hay không.
 import { createHash, randomUUID } from 'node:crypto';
 import {
   memoryCapTokens, type MemoryGateway, type MemoryLevel, type MemoryLoadRef, type MemorySelectRequest, type MemorySource, type MemoryStrategyId, type MemoryUnit,
@@ -74,6 +74,11 @@ const FILES_SQL = `SELECT DISTINCT j.value AS path FROM step_runs r, json_each(C
   WHERE r.session_id = ? AND j.type = 'text' ORDER BY path LIMIT 500`;
 const FINDINGS_SQL = `SELECT message, file FROM findings WHERE session_id = ? AND state IN ('open', 'reopened') ORDER BY id LIMIT 100`;
 const SIBLINGS_SQL = `SELECT id FROM step_runs WHERE session_id = ? AND step_id = ? AND id <> ? ORDER BY rowid DESC LIMIT 50`;
+/** Step run mà step run này chạy tiếp: `session.resume` mở step run mới cho bước dở (02 §2.3). */
+const RESUMED_SQL = `SELECT cause_step_run_id AS id FROM step_runs WHERE id = ? AND cause IN ('resume', 'retry_transient')`;
+const INJECTED_SQL = `SELECT id FROM memory_usage WHERE step_run_id = ? AND kind = 'injected' AND mode = 'active' ORDER BY rowid`;
+const COPY_SQL = `INSERT INTO memory_usage (id, step_run_id, scope, tier, unit_id, kind, strategy, mode, level, score, signals_json, reason, tokens_est, bytes_read, decision_id, created_at)
+  SELECT ?, ?, scope, tier, unit_id, kind, strategy, mode, level, score, signals_json, reason, tokens_est, bytes_read, decision_id, ? FROM memory_usage WHERE id = ?`;
 const USAGE_SQL = `INSERT INTO memory_usage (id, step_run_id, scope, tier, unit_id, kind, strategy, mode, level, score, signals_json, reason, tokens_est, bytes_read, decision_id, created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
@@ -106,6 +111,31 @@ export function strategy(id: MemoryStrategyId, units: (id: string) => MemoryUnit
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 export const unitsHash = (sel: Selection): string => sha(JSON.stringify([...new Set(sel.items.map((i) => i.unitId))].sort()));
 
+/**
+ * Bước dở chạy tiếp ở step run mới (R54): đúng khối của lần chạy trước, kể cả "không có mục nào", và ghi lại phần đã chèn cho step run
+ * này. Lần chạy trước dừng trước khi chọn xong thì nhìn tiếp lần trước nó; không lần nào có → null (chọn như lần đầu).
+ */
+function createCarry(deps: MemorySelectDeps, now: () => number, newId: () => string): (at: StepGatewayAt) => StoredBlock | null {
+  const resumed = deps.db.prepare(RESUMED_SQL);
+  const injected = deps.db.prepare(INJECTED_SQL);
+  const copy = deps.db.prepare(COPY_SQL);
+  const before = (id: string) => resumed.get<{ id: string | null }>(id)?.id;
+  return (at) => {
+    for (let from = before(at.stepRunId); from; from = before(from)) {
+      const source = from;
+      const block = deps.blocks.read(at.sessionId, source);
+      if (!block) continue;
+      const t = now();
+      deps.db.tx(() => {
+        for (const r of injected.all<{ id: string }>(source)) copy.run(newId(), at.stepRunId, t, r.id);
+        deps.blocks.write(at.sessionId, at.stepRunId, { ...block, shadowSkipped: [] });
+      });
+      return block;
+    }
+    return null;
+  };
+}
+
 /** Cổng `ctx.memory` cho từng step run (engine-host gắn vào `StepContext`). */
 export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt) => MemoryGateway {
   const now = deps.now ?? Date.now;
@@ -115,6 +145,7 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
   const findings = deps.db.prepare(FINDINGS_SQL);
   const siblings = deps.db.prepare(SIBLINGS_SQL);
   const insert = deps.db.prepare(USAGE_SQL);
+  const carry = createCarry(deps, now, newId);
 
   /** `memory_usage` và file khối cùng thành hay cùng hỏng: ghi file lỗi thì transaction lùi lại, lần gọi sau chọn lại từ đầu. */
   const save = (at: StepGatewayAt, block: StoredBlock, rows: MemoryUsageRecord[]) => {
@@ -129,7 +160,7 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
 
   async function select(at: StepGatewayAt, req: MemorySelectRequest): Promise<{ block: string | null; blockHash: string | null }> {
     // Resume (hay gọi lại) cùng step run: đúng khối đã lưu, không chọn lại, không ghi thêm `memory_usage`.
-    const stored = deps.blocks.read(at.sessionId, at.stepRunId);
+    const stored = deps.blocks.read(at.sessionId, at.stepRunId) ?? carry(at);
     if (stored) return { block: stored.text, blockHash: stored.hash };
     if (req.config === 'off') return NONE;
     const s = session.get<SessionRow>(at.sessionId);

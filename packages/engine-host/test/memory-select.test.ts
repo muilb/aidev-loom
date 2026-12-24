@@ -168,6 +168,35 @@ describe('MemoryService.select (F15 R22, T-15-10)', () => {
     expect(s.usage('s1-r1')).toHaveLength(n);
   });
 
+  it('AC-15-25 (T-15-23): resume mở step run mới (`cause: resume`) → khối của lần chạy trước, kể cả khi lần giữa dừng trước lúc chọn hay lần trước không có mục nào; `goto` và session khác thì chọn mới', async () => {
+    const h = setup();
+    const s = h.session('s1');
+    const next = (id: string, cause: string, from: string) =>
+      h.db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, cause, cause_step_run_id) VALUES (?, 's1', 'code', 1, 1, 'running', ?, ?)").run(id, cause, from);
+    const first = await s.select('s1-r1');
+    // Tập mục nay đã khác: không còn file nào trong ngữ cảnh.
+    h.db.prepare("UPDATE step_runs SET output_json = NULL").run();
+    h.db.prepare("UPDATE sessions SET title = 'x', request = 'y'").run();
+    next('s1-r2', 'resume', 's1-r1');
+    next('s1-r3', 'resume', 's1-r2');
+    expect(await s.select('s1-r3')).toEqual(first);
+    const brief = (r: string) => s.usage(r).filter((x) => x.mode === 'active').map(({ unitId, level, score, reason, tokensEst, signals }) => ({ unitId, level, score, reason, tokensEst, signals })).sort((a, b) => (a.unitId < b.unitId ? -1 : 1));
+    expect(brief('s1-r3')).toEqual(brief('s1-r1'));
+    expect(s.usage('s1-r3').some((x) => x.mode === 'shadow')).toBe(false);
+    expect(s.usage('s1-r2')).toEqual([]);
+    // Gọi lại cùng step run: không ghi thêm lần nữa.
+    await s.select('s1-r3');
+    expect(brief('s1-r3')).toEqual(brief('s1-r1'));
+    next('s1-r4', 'goto', 's1-r3');
+    expect(await s.select('s1-r4')).toEqual({ block: null, blockHash: null });
+    // Lần trước đã chọn và không có mục nào: giữ nguyên, dù chọn lại nay sẽ có.
+    h.db.prepare("UPDATE sessions SET title = 'Sửa lỗi refresh', request = 'Sửa src/auth/token.ts'").run();
+    next('s1-r5', 'resume', 's1-r4');
+    expect(await s.select('s1-r5')).toEqual({ block: null, blockHash: null });
+    next('s1-r6', 'goto', 's1-r5');
+    expect((await s.select('s1-r6')).block).toContain('auth-token-refresh');
+  });
+
   it('AC-15-09: bật / tắt shadow → khối giống hệt từng byte; shadow ghi `mode: shadow`, không chèn', async () => {
     const h = setup();
     const on = await h.session('s-on').select('s-on-r1');
