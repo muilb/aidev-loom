@@ -4,11 +4,11 @@
 // Cổng `ctx.memory` (T-15-10): khối đã chèn lưu ở `<AIDEV_HOME>/sessions/<id>/memory/<stepRunId>.json`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
-import type { Db } from '@aidev/contracts';
+import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readPathsAt, readTreeFiles } from '@aidev/adapter-git';
+import { type Db, MEMORY_CORE_FILES } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import {
-  MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
+  type CoreFileSizes, MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
   type StoredBlock, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, createVerifyMarker, memorySnapshotSlots,
 } from '@aidev/service-memory';
 import type { KernelRuntime } from '@aidev/kernel';
@@ -55,11 +55,24 @@ async function memoryConfigFile(git: GitClient, root: string, sha: string): Retu
   return skip ? { skipped: skip.kind } : null;
 }
 
+/** Kích thước file lõi M0 ở commit (`memory.config`, F12 R3b): chỉ đọc mục tree và cỡ blob, không trả nội dung (trần 0 byte). */
+export function gitCoreFileSizes(git: GitClient): CoreFileSizes {
+  return async (root, sha) => {
+    const read = await readPathsAt(git, root, sha, MEMORY_CORE_FILES, 0);
+    return MEMORY_CORE_FILES.flatMap((path) => {
+      const r = read.get(path);
+      if (!r || ('problem' in r && r.problem === 'missing')) return [];
+      return [{ path, bytes: 'bytes' in r ? r.bytes : null }];
+    });
+  };
+}
+
 /** Các cổng git của `registerMemoryHandlers`. Commit cấu hình của project lấy như `projectWorkflowSource` (02 §3.9, lần fetch gần nhất). */
-export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit' | 'configFile' | 'verify'>> {
+export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit' | 'configFile' | 'verify' | 'coreFiles'>> {
   const store = createProjectStore(db);
   return {
     tree: gitMemoryTree(git),
+    coreFiles: gitCoreFileSizes(git),
     files: (root, sha) => listPathsAt(git, root, sha),
     configFile: (root, sha) => memoryConfigFile(git, root, sha),
     verify: gitVerify(git),
@@ -67,14 +80,14 @@ export function gitMemoryPorts(git: GitClient, db: Db): Required<Pick<MemoryDeps
       const row = store.getActive(projectId);
       if (!row) return null;
       const { remote, baseBranch, lastFetchAt } = row.meta;
-      return { root: row.path, configSha: await configCommitOf(git, row.path, configRef({ remote, baseBranch, lastFetchAt })) };
+      return { root: row.path, configSha: await configCommitOf(git, row.path, configRef({ remote, baseBranch, lastFetchAt })), settings: row.meta.settings.memory };
     },
   };
 }
 
 /**
  * Cổng của `memorySnapshotSlots` (T-15-09). Commit cấu hình như các khe khác (`configRef`: `configAt` của session, vắng →
- * `origin/<base>` đã fetch / branch base / HEAD). Phần ghi đè memory của project trên máy chưa có (T-12-33) → `{}`.
+ * `origin/<base>` đã fetch / branch base / HEAD). Ghi đè memory của project trên máy (`settings.memory`, F12 R3b) đọc lúc tạo session.
  */
 export function memorySnapshotDeps(d: { git: GitClient; db: Db; onError?: ((err: unknown) => void) | undefined }): MemorySnapshotDeps {
   const store = createProjectStore(d.db);
@@ -84,7 +97,7 @@ export function memorySnapshotDeps(d: { git: GitClient; db: Db; onError?: ((err:
       if (!row) return null;
       const { remote, baseBranch, lastFetchAt } = row.meta;
       const sha = await commitOf(d.git, row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }));
-      return sha === null ? null : { root: row.path, configSha: sha, settings: {} };
+      return sha === null ? null : { root: row.path, configSha: sha, settings: row.meta.settings.memory };
     },
     configFile: (root, sha) => memoryConfigFile(d.git, root, sha),
     sources: { team: createTeamSource({ reader: gitMemoryTree(d.git), onError: d.onError }), episodes: createEpisodeSource({ db: d.db }), personal: createPersonalSource({ db: d.db }) },
