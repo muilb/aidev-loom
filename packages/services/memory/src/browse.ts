@@ -21,8 +21,8 @@ export interface BrowseDeps {
 
 /** Số ngày của số đếm (R55) và của "có thể bỏ" (R44). */
 const DAYS = { counted: 30, unused: 90 } as const;
-/** Số mục xét giữa hai lần nhường event loop, và số lượt kiểm "cần xác minh" chạy song song (mỗi lượt gọi git). */
-const [BATCH, LANES] = [100, 4];
+/** Số mục xét giữa hai lần nhường event loop. Lọc theo "cần xác minh" thì lô lớn hơn: mỗi lô một lượt gọi git, tốn gần như nhau. */
+const [BATCH, VERIFY_BATCH] = [100, 500];
 /** Mâu thuẫn mà lint R21 tìm được (R43); `memory.conflicts` của Jev có ở Phase 3. */
 const CONFLICTS: ReadonlySet<string> = new Set(['supersedes_cycle', 'duplicate_title']);
 const ORPHANS: ReadonlySet<string> = new Set(['orphan']);
@@ -58,11 +58,7 @@ function textCheck(text: string): Check {
 
 const chunk = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
-async function marksOf({ verify }: BrowseDeps, ref: MemoryLoadRef, units: readonly MemoryUnit[]): Promise<VerifyMarks> {
-  if (!verify || units.length === 0) return new Map();
-  const lanes = chunk(units, Math.ceil(units.length / LANES));
-  return new Map((await Promise.all(lanes.map((l) => verify(ref, l)))).flatMap((m) => [...m]));
-}
+const marksOf = async ({ verify }: BrowseDeps, ref: MemoryLoadRef, units: readonly MemoryUnit[]): Promise<VerifyMarks> => (verify && units.length > 0 ? verify(ref, units) : new Map());
 
 /** Vắng `scope` = mục nhóm + cá nhân (R55); episode chỉ khi hỏi rõ `local`; `wiki` có ở Phase 3. */
 async function unitsOf({ sources }: BrowseDeps, ref: MemoryLoadRef, scope: MemoryScope | undefined): Promise<MemoryUnit[]> {
@@ -121,7 +117,7 @@ async function page(d: BrowseDeps, ref: MemoryLoadRef, { filter: f = {}, cursor,
   const found: MemoryUnit[] = [];
   const marks = new Map<string, { reason: string }>();
   // Dừng khi đủ một trang và biết còn trang sau: không kiểm "cần xác minh" cho cả kho khi không cần.
-  for (const batch of chunk(all, BATCH)) {
+  for (const batch of chunk(all, f.needsVerify === undefined ? BATCH : VERIFY_BATCH)) {
     if (found.length > max) break;
     await new Promise<void>((r) => setImmediate(r));
     const some = await passing(batch, checks);
