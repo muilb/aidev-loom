@@ -1,7 +1,7 @@
 // Ghi đè chuỗi agent theo vai trò cho project (F12 R6b, AC-12-29; T-12-29): dùng lại editor của Settings › Agent (T-12-08). Vai trò
 // gốc và vai trò tuỳ chỉnh đều ghi đè được; lưu qua `project.update` (merge-patch, chỉ vai trò vừa sửa; `null` = bỏ ghi đè),
 // không đụng cài đặt app. Mỗi vai trò lưu riêng nên lỗi hiện ngay dưới vai trò đó và giữ nguyên các dòng đang sửa.
-import type { Project, ProviderStatus, RoleListItem, RolesListOutput, TeamConstraints } from '@aidev/contracts';
+import { roleLabelText, type Project, type ProviderStatus, type RoleListItem, type RolesListOutput, type TeamConstraints } from '@aidev/contracts';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -22,7 +22,7 @@ interface ChainProps {
 }
 
 function RoleOverride({ project, role, items, providers, allowed }: ChainProps) {
-  const { t } = useTranslation('f12');
+  const { t, i18n } = useTranslation('f12');
   const update = useProjectCommand('project.update');
   const overrides: RoleOverrides = project.settings.agents.roles;
   const current = overrides[role.id];
@@ -32,7 +32,7 @@ function RoleOverride({ project, role, items, providers, allowed }: ChainProps) 
     <div>
       <RoleChainEditor
         role={role.base}
-        title={role.label === null ? base : t('projects.agent.chains.customRole', { label: visibleName(role.label), id: role.id })}
+        title={role.label === null ? base : t('projects.agent.chains.customRole', { label: visibleName(roleLabelText(role.label, i18n.language)), id: role.id })}
         text={{
           none: t('projects.agent.chains.none'),
           set: t('projects.agent.chains.set'),

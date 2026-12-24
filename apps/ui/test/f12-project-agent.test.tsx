@@ -339,6 +339,26 @@ describe('Tab Agent: vai trò của project (T-12-29, F12 R6c)', () => {
     expect(alert.textContent).toContain('không đổi được vai trò gốc');
   });
 
+  it('Q7 của plan F12: nhãn {vi, ja} theo ngôn ngữ đang dùng; thiếu ja hoặc nhãn chuỗi cũ → giữ nguyên', async () => {
+    const env = await open({
+      roles: {
+        items: [
+          { id: 'db-reviewer', base: 'reviewer', label: { vi: 'Review CSDL', ja: 'DBレビュー' } },
+          { id: 'tester', base: 'implementer', label: { vi: 'Kiểm thử' } },
+          { id: 'docs-writer', base: 'implementer', label: 'Docs' },
+        ],
+      },
+    });
+    const section = await screen.findByRole('region', { name: 'Vai trò của project' }, LAZY);
+    expect((await within(section).findByRole('row', { name: /db-reviewer/ })).textContent).toContain('Review CSDL');
+    expect(await role('Review CSDL (db-reviewer)')).toBeTruthy();
+    await act(() => env.i18n.changeLanguage('ja'));
+    expect(within(section).getByRole('row', { name: /db-reviewer/ }).textContent).toContain('DBレビュー');
+    expect(await role('DBレビュー（db-reviewer）')).toBeTruthy();
+    expect(await role('Kiểm thử（tester）')).toBeTruthy();
+    expect(await role('Docs（docs-writer）')).toBeTruthy();
+  });
+
   it('AC-12-09: đổi sang 日本語 → tab Agent và hộp xác nhận Jev hiện tiếng Nhật', async () => {
     const env = await open();
     await jevBox();

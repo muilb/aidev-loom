@@ -110,6 +110,19 @@ describe('service-agents — role.save / role.remove (F12 R6c, T-12-19)', () => 
     expect((await appItems()).map((i) => i.id)).toEqual(['security-reviewer']);
     await expect(env.call('role.remove', { id: 'tester' })).rejects.toMatchObject({ error: { code: 'not_found', reason: 'role_not_found' } });
   });
+
+  it('Q7 của plan F12: nhãn {vi, ja} lưu và trả nguyên dạng; vai trò cũ nhãn chuỗi vẫn đọc được; nhãn sai → invalid_input', async () => {
+    setup();
+    await env.call('role.save', TESTER);
+    const label = { vi: 'Review CSDL', ja: 'DBレビュー' };
+    expect(await env.call('role.save', { ...SEC, id: 'db-reviewer', label })).toMatchObject({ label });
+    expect((await appItems()).map((i) => [i.id, i.label])).toEqual([['tester', 'Tester'], ['db-reviewer', label]]);
+    expect((await env.call('settings.get', {})).agents.customRoles?.map((r) => r.label)).toEqual(['Tester', label]);
+    // Sửa vai trò cũ sang nhãn mới (và ngược lại) tại chỗ.
+    await env.call('role.save', { ...TESTER, label: { vi: 'Viết test' } });
+    expect((await appItems()).map((i) => i.label)).toEqual([{ vi: 'Viết test' }, label]);
+    await expect(env.call('role.save', { ...TESTER, label: {} })).rejects.toMatchObject({ error: { code: 'invalid_input' } });
+  });
 });
 
 const WEB = { id: '01HWEB0000000000000000000A', name: 'web-shop', overrides: ['reviewer', 'security-reviewer'] };
