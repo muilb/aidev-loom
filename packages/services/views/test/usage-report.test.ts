@@ -2,12 +2,12 @@
 // khoảng thời gian, token tính budget (02 §14.2), token thô 4 loại, `costUsd` chỉ cộng lượt có số; phần Jev từ `decisions`;
 // cột Memory (F15 R47–R48).
 import {
-  DECISION_SOURCES, UsageReportInputSchema, UsageReportSchema, UsageRowSchema, budgetTokens, type UsageReport, type UsageRow,
+  DECISION_SOURCES, EMPTY_MEMORY_USAGE, MemoryUsageTotalsSchema, UsageReportInputSchema, UsageReportSchema, UsageRowSchema, budgetTokens, type UsageReport, type UsageRow,
 } from '@aidev/contracts';
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { registerTreeViewHandlers } from '../src/tree.ts';
-import { USAGE_ROWS_MAX, usageTurns } from '../src/usage-report.ts';
+import { memoryTotals, USAGE_ROWS_MAX, usageTurns } from '../src/usage-report.ts';
 
 const P1 = '01JF00000000000000000000P1';
 const P2 = '01JF00000000000000000000P2';
@@ -214,24 +214,25 @@ interface Dec {
   input?: number | null;
   output?: number | null;
   latency?: number | null;
+  session?: string;
 }
 let decSeq = 0;
 function addDecisions(x: Harness, decs: readonly Dec[]): void {
-  const ins = x.db.prepare(`INSERT INTO decisions (id, session_id, point, question_hash, question_json, source, input_tokens, output_tokens,
-    latency_ms, created_at) VALUES (?, ?, ?, 'qh', '{}', ?, ?, ?, ?, ?)`);
+  const ins = x.db.prepare(`INSERT INTO decisions (id, session_id, step_run_id, point, question_hash, question_json, source, input_tokens, output_tokens,
+    latency_ms, created_at) VALUES (?, ?, ?, ?, 'qh', '{}', ?, ?, ?, ?, ?)`);
   for (const d of decs) {
     decSeq += 1;
-    ins.run(`dec-${decSeq}`, S1, d.point, d.source, d.input ?? null, d.output ?? null, d.latency ?? null, d.at);
+    ins.run(`dec-${decSeq}`, d.session ?? S1, `run-${d.session ?? S1}`, d.point, d.source, d.input ?? null, d.output ?? null, d.latency ?? null, d.at);
   }
 }
 
 let muSeq = 0;
-function addMemoryUsage(x: Harness, rows: readonly { kind: string; mode: string | null; tokens: number | null; at: number }[]): void {
-  const ins = x.db.prepare(`INSERT INTO memory_usage (id, step_run_id, scope, unit_id, kind, mode, tokens_est, created_at)
-    VALUES (?, ?, 'team', 'u1', ?, ?, ?, ?)`);
+function addMemoryUsage(x: Harness, rows: readonly { kind: string; mode: string | null; tokens: number | null; at: number; reason?: string; session?: string }[]): void {
+  const ins = x.db.prepare(`INSERT INTO memory_usage (id, step_run_id, scope, unit_id, kind, mode, reason, tokens_est, created_at)
+    VALUES (?, ?, 'team', 'u1', ?, ?, ?, ?, ?)`);
   for (const r of rows) {
     muSeq += 1;
-    ins.run(`mu-${muSeq}`, `run-${S1}`, r.kind, r.mode, r.tokens, r.at);
+    ins.run(`mu-${muSeq}`, `run-${r.session ?? S1}`, r.kind, r.mode, r.reason ?? null, r.tokens, r.at);
   }
 }
 
@@ -305,6 +306,42 @@ describe('usage.report phần Jev + cột Memory (F13 R7, F15 R47–R48, T-13-09
       decisionTokens: 155,
       shareOfBudgetTokens: 1150 / budget,
     });
+  });
+
+  it('AC-15-30 (engine: tổng khớp), F15 R47: `usage.memory` theo step run, session, project cộng lại đúng bảng; Jev khớp `decisions`, consolidator 0 vì `agent_turns` không có lượt nào của nó; phần ước lượng mang tên `*Est`', () => {
+    const x = seed();
+    addTurns(x, [turn(S1, 'claude', T0, 1, 0.1), turn(S3, 'codex', T0 + 1, 2, null)]);
+    addMemoryUsage(x, [
+      { kind: 'injected', mode: 'active', tokens: 600, at: T0 },
+      { kind: 'injected', mode: 'shadow', tokens: 900, at: T0 },
+      { kind: 'injected', mode: 'active', reason: 'budget', tokens: 800, at: T0 },
+      { kind: 'read', mode: null, tokens: 150, at: T0 + 5 },
+      { kind: 'injected', mode: 'active', tokens: 70, at: T0, session: S3 },
+      { kind: 'read', mode: null, tokens: 5, at: T0 + DAY, session: S3 },
+      { kind: 'read', mode: null, tokens: 40, at: T0, session: S2 },
+    ]);
+    addDecisions(x, [
+      { point: 'memory.relevant', source: 'jev', at: T0, input: 100, output: 20, latency: 50 },
+      { point: 'memory.relevant', source: 'memo', at: T0 + 1, input: null },
+      { point: 'review.same_finding', source: 'jev', at: T0 + 2, input: 999, output: 99, latency: 70 },
+      { point: 'memory.same', source: 'jev', at: T0 + 3, input: 30, output: 5, latency: 70, session: S3 },
+      { point: 'memory.same', source: 'jev', at: T0 + 3, input: 1, output: 1, latency: 70, session: S2 },
+    ]);
+    const s1 = { injectTokensEst: 600, readTokensEst: 150, consolidateTokens: 0, decisionCalls: 2, decisionTokens: 120 };
+    const s3 = { injectTokensEst: 70, readTokensEst: 5, consolidateTokens: 0, decisionCalls: 1, decisionTokens: 35 };
+    expect(MemoryUsageTotalsSchema.parse(memoryTotals(x.services, { sessionId: S1 }))).toEqual(s1);
+    expect(memoryTotals(x.services, { stepRunId: `run-${S1}` })).toEqual(s1);
+    expect(memoryTotals(x.services, { sessionId: S3 })).toEqual(s3);
+    const p1 = { injectTokensEst: 670, readTokensEst: 155, consolidateTokens: 0, decisionCalls: 3, decisionTokens: 155 };
+    expect(memoryTotals(x.services, { projectId: P1 })).toEqual(p1);
+    expect(memoryTotals(x.services, { projectId: P1, from: T0 + 1, to: T0 + 5 })).toEqual({ ...EMPTY_MEMORY_USAGE, readTokensEst: 150, decisionCalls: 2, decisionTokens: 35 });
+    expect(memoryTotals(x.services, { sessionId: S5 })).toEqual(EMPTY_MEMORY_USAGE);
+    // Đối chiếu với hai bảng gốc (AC-15-30): mọi bản ghi điểm `memory.*`, và lượt agent của consolidator (chưa có ở Phase 2).
+    const all = memoryTotals(x.services, {});
+    const d = x.db.prepare("SELECT COUNT(*) AS n, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS t FROM decisions WHERE point LIKE 'memory.%'").get<{ n: number; t: number }>();
+    const turns = x.db.prepare("SELECT COUNT(*) AS n FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id WHERE r.step_id <> 'code'").get<{ n: number }>();
+    expect([all.decisionCalls, all.decisionTokens, turns?.n, all.consolidateTokens]).toEqual([d?.n, d?.t, 0, 0]);
+    expect(all.consolidateTokens + all.decisionTokens).toBe(157);
   });
 
   it('khoảng tính cả mốc `to` cho `decisions` và `memory_usage`; ngay sau `to` bị bỏ (review #263)', async () => {

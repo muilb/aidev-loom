@@ -18,7 +18,7 @@ export { registerGitConfigFailureHandlers, sessionGitConfigFailure } from './git
 export { registerMemoryUsageViewHandlers, sessionMemoryUsage } from './memory-usage.ts';
 export { registerStepsViewHandlers, sessionSteps } from './steps.ts';
 export { encodeCursor, matchesFilter, normalizeText, registerTreeViewHandlers, sessionTree } from './tree.ts';
-export { registerUsageReportHandlers, USAGE_ROWS_MAX, usageJev, usageMemory, usageReport, usageTurns } from './usage-report.ts';
+export { memoryTotals, type MemoryTotalsScope, registerUsageReportHandlers, USAGE_ROWS_MAX, usageJev, usageMemory, usageReport, usageTurns } from './usage-report.ts';
 export type { SessionPort, TreeViewDeps } from './tree.ts';
 
 /** Đăng ký query `chat.list` (F04 R8): chỉ cần DB, không cần runtime. `chat.setAgent` / `project.files` ở lõi (`registerChatHandlers`). */

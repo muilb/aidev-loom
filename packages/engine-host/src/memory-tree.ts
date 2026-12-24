@@ -9,10 +9,11 @@ import type { Db, MemoryGateway, StepGatewayAt } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import {
   MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
-  type StoredBlock, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, createVerifyMarker, memorySnapshotSlots,
+  type StoredBlock, type WorktreeMemoryFile, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createReadMeter, createTeamSource, createVerifyMarker, memorySnapshotSlots,
 } from '@aidev/service-memory';
 import type { KernelRuntime } from '@aidev/kernel';
 import { createProjectStore } from '@aidev/service-project';
+import { memoryTotals } from '@aidev/service-views';
 import { gitVerify } from './memory-verify.ts';
 
 /** null = không phải UTF-8 (giải mã lỏng sẽ đổi byte lạ thành U+FFFD mà không ai biết). */
@@ -150,8 +151,28 @@ function orNoMemory(gateway: MemoryGateway, at: StepGatewayAt, onError?: (err: u
   };
 }
 
-/** Memory của engine: hai khe snapshot (T-15-09) và cổng `ctx.memory` của mọi step run (T-15-10), dùng chung nguồn. */
-export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'stepGateways'>, d: Parameters<typeof memorySnapshotDeps>[0] & { aidevHome: string }): void {
+/**
+ * File memory mà agent vừa đọc trong worktree (T-15-12), để đếm byte: so bằng đường dẫn thật nên tên 8.3, symlink trong worktree hay
+ * chữ hoa / thường trên Windows vẫn ra đúng mục, còn file ngoài worktree thì không. Không đọc được, quá trần của kho → null.
+ */
+export const worktreeMemoryFile: WorktreeMemoryFile = (cwd, file) => {
+  try {
+    const real = fs.realpathSync.native(path.resolve(cwd, file));
+    const rel = path.relative(fs.realpathSync.native(cwd), real).split(path.sep).join('/');
+    if (!rel.startsWith(`${MEMORY_DIR}/`) || !rel.endsWith('.md')) return null;
+    const st = fs.statSync(real);
+    const text = st.isFile() && st.size <= MEMORY_STORE_LIMITS.maxFileBytes ? utf8(fs.readFileSync(real)) : null;
+    return text === null ? null : { path: rel, text };
+  } catch {
+    return null; // file vừa bị xoá hay đổi tên
+  }
+};
+
+/**
+ * Memory của engine: hai khe snapshot (T-15-09), cổng `ctx.memory` của mọi step run (T-15-10), đo lần agent tự đọc kho và
+ * `usage.memory` của session (T-15-12).
+ */
+export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'stepGateways' | 'onToolDone' | 'memoryUsage'>, d: Parameters<typeof memorySnapshotDeps>[0] & { aidevHome: string }): void {
   const deps = memorySnapshotDeps(d);
   runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), ...memorySnapshotSlots(deps)];
   // Nhãn "cần xác minh" (R42, T-15-07) đọc file và diff ở commit base qua git.
@@ -159,4 +180,7 @@ export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'ste
   const gateway = createMemoryGateway({ db: d.db, indexes: createMemoryIndexes({ db: d.db, onError: d.onError }), sources: deps.sources, blocks: fileBlockStore(d.aidevHome, d.onError), verify, onError: d.onError });
   const base = runtime.stepGateways.bind(runtime);
   runtime.stepGateways = (at) => ({ ...base(at), memory: orNoMemory(gateway(at), at, d.onError) });
+  const meter = createReadMeter({ db: d.db, file: worktreeMemoryFile });
+  runtime.onToolDone = (at, call) => meter(at.stepRunId, call);
+  runtime.memoryUsage = (sessionId) => memoryTotals(d, { sessionId });
 }

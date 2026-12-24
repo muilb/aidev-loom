@@ -1,6 +1,6 @@
 // Đọc bảng `sessions` (02 §10.1) thành dữ liệu của Engine API (`SessionDetail`, `SessionNode`) và đẩy topic.
 import {
-  ApiFailure, apiError, DEFAULT_DECISION_BUDGET, type AgentChoice, type Budget, type Db, type DecisionUsageTotals, type QueueReason, type SessionDetail,
+  ApiFailure, apiError, DEFAULT_DECISION_BUDGET, type AgentChoice, type Budget, type Db, type DecisionUsageTotals, type MemoryUsageTotals, type QueueReason, type SessionDetail,
   type PauseReason, type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource,
 } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
@@ -104,6 +104,8 @@ export interface DetailExtras {
   pausePending?: boolean;
   /** Approval đang chờ (F03 R3); vắng = không biết. */
   pendingApprovalId?: string | null;
+  /** `usage.memory` (F15 R47); vắng = engine không nối memory. */
+  memory?: MemoryUsageTotals;
   /** Manifest provider, để báo `agentUnscoped` (AC-06-18) theo phạm vi đọc lúc tạo (session chỉ bị siết); vắng = không báo. */
   manifest?: (provider: string) => Parameters<typeof runsUnscoped>[1] | undefined;
 }
@@ -150,7 +152,7 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     currentStepId: row.currentStepId,
     iteration: row.iteration,
     budget: { decisions: { ...DEFAULT_DECISION_BUDGET }, ...((row.budgetJson ? JSON.parse(row.budgetJson) : { tokens: 0, turns: 0, minutes: null }) as Budget) },
-    usage: { decision: ZERO_DECISION_USAGE, ...((row.usageJson ? JSON.parse(row.usageJson) : ZERO_SESSION_USAGE) as SessionUsage) },
+    usage: { decision: ZERO_DECISION_USAGE, ...((row.usageJson ? JSON.parse(row.usageJson) : ZERO_SESSION_USAGE) as SessionUsage), ...(extras.memory ? { memory: extras.memory } : {}) },
     agent,
     ...(m && snap.readScope && runsUnscoped(snap.readScope, m) ? { agentUnscoped: true as const } : {}),
     isolationLevel: 'A',

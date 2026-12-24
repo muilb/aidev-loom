@@ -1,6 +1,6 @@
 // Số lần dùng memory trên máy này (F15 R31, R44, R47, R55; T-15-16) từ `memory_usage`, và query `memory.usage`. Chỉ đọc DB.
 // "Được chèn" là dòng `mode: active` không bị cắt vì trần; shadow và mục bị cắt không vào prompt nên đếm riêng. Dòng `kind: read`
-// do T-15-12 ghi: trước đó mọi số lần đọc là 0.
+// do `reads.ts` ghi. Tổng chi phí (R47) lấy qua cổng `totals`: phần Jev nằm ở bảng quyết định, gói này không được đọc (INV-15).
 import { type ApiOutput, type ApiParsedInput, MEMORY_PAGE_MAX, type MemoryScope, type MemoryUsageTotals } from '@aidev/contracts';
 import type { MemoryDb } from './episodes.ts';
 import { byKey, decodeCursor, encodeCursor, fail, publicId, sortKey } from './public.ts';
@@ -22,7 +22,6 @@ const OF_PROJECT = 'FROM sessions s JOIN step_runs sr ON sr.session_id = s.id JO
 const REPORT_SQL = `SELECT mu.scope, mu.unit_id AS id, ${n(INJECTED)} AS selected, ${n("mu.kind = 'injected' AND mu.mode = 'shadow'")} AS shadowSelected,
     ${n("mu.kind = 'injected' AND mu.mode = 'active' AND mu.reason = 'budget'")} AS cutByBudget, ${n(READ)} AS read, max(CASE WHEN ${INJECTED} OR ${READ} THEN mu.created_at END) AS lastAt
   ${OF_PROJECT} AND (? IS NULL OR mu.unit_id = ?) GROUP BY mu.scope, mu.unit_id`;
-const TOKENS_SQL = `SELECT total(mu.tokens_est) FILTER (WHERE ${INJECTED}) AS inject, total(mu.tokens_est) FILTER (WHERE ${READ}) AS read ${OF_PROJECT}`;
 
 export interface UnitCounts { injected: number; read: number }
 interface UnitRef { scope: MemoryScope; id: string }
@@ -37,16 +36,13 @@ export interface UsageReader {
   report(input: ApiParsedInput<'memory.usage'>): ApiOutput<'memory.usage'>;
 }
 
-export function createUsageReader(db: MemoryDb, now: () => number): UsageReader {
-  const [counts, last, report, tokens] = [COUNTS_SQL, LAST_SQL, REPORT_SQL, TOKENS_SQL].map((sql) => db.prepare(sql)) as [Stmt, Stmt, Stmt, Stmt];
+/** Chi phí memory của project từ mốc `from` (R47); engine-host nối `memoryTotals` của `service-views`. */
+export type ProjectMemoryTotals = (projectId: string, from: number) => MemoryUsageTotals;
+
+export function createUsageReader(db: MemoryDb, now: () => number, totals?: ProjectMemoryTotals): UsageReader {
+  const [counts, last, report] = [COUNTS_SQL, LAST_SQL, REPORT_SQL].map((sql) => db.prepare(sql)) as [Stmt, Stmt, Stmt];
   const project = db.prepare('SELECT 1 FROM projects WHERE id = ?');
   const since = (days: number): number => now() - days * DAY;
-
-  const totals = (projectId: string, from: number): MemoryUsageTotals => {
-    const t = tokens.get<{ inject: number; read: number }>(projectId, from);
-    // Phase 2: memory không hỏi Jev (R28) và chưa có consolidator (R34). Bảng quyết định của Jev chỉ vài file được đọc (INV-15).
-    return { injectTokensEst: Math.round(t?.inject ?? 0), readTokensEst: Math.round(t?.read ?? 0), consolidateTokens: 0, decisionCalls: 0, decisionTokens: 0 };
-  };
 
   return {
     counts(projectId, units, days) {
@@ -56,6 +52,7 @@ export function createUsageReader(db: MemoryDb, now: () => number): UsageReader 
     },
     lastSession: (projectId, u) => last.get<{ id: string }>(u.scope, u.id, projectId)?.id ?? null,
     report({ projectId, entryId = null, range, cursor, limit }) {
+      if (!totals) throw fail('unsupported', 'not_configured', 'Engine chưa nối phần tính chi phí memory');
       if (!project.get(projectId)) throw fail('not_found', 'project_not_found', 'Không có project');
       const [from, after] = [since(RANGE_DAYS[range]), decodeCursor(cursor)];
       const rows = report.all<ReportRow>(projectId, from, entryId, entryId).map((r) => ({ key: sortKey(r.scope, r.id), r })).filter((x) => x.key > after).sort(byKey);

@@ -22,7 +22,7 @@ import { createProjectGate, registerProjectHandlers } from '@aidev/service-proje
 import { createReviewPort, registerReviewHandlers } from '@aidev/service-review';
 import { type ExpiryTimers, startApprovalExpiry } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
-import { registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
+import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers } from '@aidev/service-views';
 import { registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import type { PushTimers } from './push.ts';
@@ -135,7 +135,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     deps.onClose?.(() => jobs.close());
   };
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04).
-  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) });
+  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, totals: (projectId, from) => memoryTotals(r.services, { projectId, from }), ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) });
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),

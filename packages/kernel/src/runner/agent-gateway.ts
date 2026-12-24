@@ -18,6 +18,7 @@ import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { previousRun, stepModel } from './previous.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
+import { toolReporter } from './tool-report.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
 import { addUsage, cachePercent, sessionBaseline } from './turn-usage.ts';
@@ -230,6 +231,7 @@ async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promis
   else d.signal.addEventListener('abort', onAbort, { once: true });
   const deadline = abortDeadline(ac.signal, d.rt.abortGraceMs ?? ABORT_GRACE_MS);
   const events: AgentEvent[] = [];
+  const report = toolReporter(d);
   const it = t.provider.run(runInput(d, t, ac.signal))[Symbol.asyncIterator]();
   try {
     for (;;) {
@@ -244,6 +246,7 @@ async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promis
       if (r.done) break;
       events.push(r.value);
       onEvent(d, t, r.value, emitEvent);
+      report(r.value);
       if (budgetHit(d, t, r.value)) ac.abort('budget');
       if (r.value.type === 'done' || r.value.type === 'error') {
         await it.return?.(undefined);

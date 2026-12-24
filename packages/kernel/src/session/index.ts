@@ -19,7 +19,7 @@ export { currentReadScope, runsUnscoped, scopeRefusal, sessionReadScope, teamRea
 export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
-  AgentResolution, AgentResolver, CreatedWorktree, KernelRuntime, ProjectGate, ProjectGateCheckRequest, ProjectGatePinned, ProjectGatePinRequest, ProjectInfo, ProjectLookup,
+  AgentResolution, AgentResolver, CreatedWorktree, ExecutedToolCall, KernelRuntime, ProjectGate, ProjectGateCheckRequest, ProjectGatePinned, ProjectGatePinRequest, ProjectInfo, ProjectLookup,
   ReadScopeInfo, ResolveSkip, SessionBasePin, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
   SnapshotSources, TeamConstraintsPort, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
