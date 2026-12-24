@@ -95,6 +95,28 @@ describe('service-project — cấu hình project Phase 2 (T-12-14)', () => {
     expect(await listed()).toEqual(DEFAULT_PROJECT_SETTINGS);
   });
 
+  it('F12 R3b: settings.memory lưu / đọc lại, settings_changed {keys} có khoá memory; bản cũ không có memory hay memory sai → {}', async () => {
+    const a = await setup();
+    const n = env.events.length;
+    await env.call('project.update', { projectId: a.id, settings: { memory: { enabled: false, level: 'lean' } } });
+    expect((await listed())?.memory).toEqual({ enabled: false, level: 'lean' });
+    await env.call('project.update', { projectId: a.id, settings: { memory: { level: null, holdout: 20 } } });
+    expect((await listed())?.memory).toEqual({ enabled: false, holdout: 20 });
+    expect(env.events.slice(n).map((e) => e.payload)).toEqual([
+      { keys: [projectSettingKey(a.id, 'memory')] },
+      { keys: [projectSettingKey(a.id, 'memory')] },
+    ]);
+    const err = await env.callError('project.update', { projectId: a.id, settings: { memory: { holdout: 200 } } });
+    expect(err.code).toBe('invalid_input');
+    const meta = JSON.parse(storedJson(a.id));
+    delete meta.settings.memory;
+    env.db.prepare('UPDATE projects SET settings_json = ? WHERE id = ?').run(JSON.stringify(meta), a.id);
+    expect((await listed())?.memory).toEqual({});
+    meta.settings.memory = { level: 'huge', enabled: false };
+    env.db.prepare('UPDATE projects SET settings_json = ? WHERE id = ?').run(JSON.stringify(meta), a.id);
+    expect(await listed()).toEqual(DEFAULT_PROJECT_SETTINGS);
+  });
+
   it('AC-12-32 (engine): namespace sai (dấu, khoảng trắng, /, > 20 ký tự) → invalid_input tại settings.namespace, không lưu', async () => {
     const a = await setup();
     const n = env.events.length;
