@@ -28,7 +28,7 @@
  * không nằm trong phạm vi; khoá / biến chạy lệnh để task riêng.
  */
 import { outboundGit } from './outbound.ts';
-import { type ExpandArg, hasGlob } from './words.ts';
+import { type ExpandArg, hasGlob, LITERAL_DOLLAR } from './words.ts';
 
 /**
  * `GIT_CONFIG_COUNT` / `_KEY_n` / `_VALUE_n`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL`…: đặt alias / include cho git.
@@ -259,13 +259,29 @@ function refsRisk(sub: string, rest: readonly string[], expand: ExpandArg): stri
   return null;
 }
 
+/** Giá trị một đối số khi khác chữ đã viết (có biến), không thì `null`. */
+const fromVar = (a: string, expand: ExpandArg): string | null => {
+  const v = expand(a)?.join(' ');
+  return v === undefined || v === a.replaceAll(LITERAL_DOLLAR, '$') ? null : v;
+};
+
 /** Lý do không phân tích được của một lệnh git (đối số sau tên `git`), hoặc `null`. */
 export function gitRisk(args: readonly string[], expand: ExpandArg): string | null {
+  // Biến không nháy có khoảng trắng: bash tách thành nhiều đối số (`git -C $x status`).
+  const split = args.flatMap((a) => {
+    const v = fromVar(a, expand);
+    return v !== null && /\s/.test(v) ? v.trim().split(/\s+/) : [a];
+  });
+  return commandRisk(args, expand) ?? (split.length > args.length ? commandRisk(split, expand) : null);
+}
+
+function commandRisk(args: readonly string[], expand: ExpandArg): string | null {
   const g = globals(args, expand);
   if ('risk' in g) return g.risk;
   if (g.sub < 0) return null;
   // Windows không phân biệt hoa thường khi git tìm `git-<lệnh con>.exe`.
   const sub = (expand(args[g.sub] ?? '')?.[0] ?? '').toLowerCase();
+  if (fromVar(args[g.sub] ?? '', expand) !== null) return 'git: lệnh con nằm trong biến, viết thẳng lệnh con';
   const rest = args.slice(g.sub + 1);
   const out = outboundGit(sub, rest, expand);
   if (out) return out;

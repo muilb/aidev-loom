@@ -102,6 +102,8 @@ export const OPAQUE_CMDS: Record<string, string> = {
   sal: 'Set-Alias đặt tên khác cho lệnh',
   'new-alias': 'New-Alias đặt tên khác cho lệnh',
   nal: 'New-Alias đặt tên khác cho lệnh',
+  'import-alias': 'Import-Alias đặt tên khác cho lệnh',
+  ipal: 'Import-Alias đặt tên khác cho lệnh',
   doskey: 'doskey đặt tên khác cho lệnh',
 };
 

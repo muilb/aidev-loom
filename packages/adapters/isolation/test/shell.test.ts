@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lexShell } from '../src/shell/lex.ts';
-import { extractShellTargets, inlineReadsFiles, pathLike } from '../src/shell/targets.ts';
+import { inlineReadsFiles } from '../src/shell/scripts.ts';
+import { extractShellTargets, pathLike } from '../src/shell/targets.ts';
 import { createShellInspector } from '../src/index.ts';
 
 const vars = { HOME: 'C:\\Users\\dev', USERPROFILE: 'C:\\Users\\dev', APPDATA: 'C:\\Users\\dev\\AppData\\Roaming' };

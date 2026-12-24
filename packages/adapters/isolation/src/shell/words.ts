@@ -22,7 +22,8 @@ const REF: Record<Dialect, RegExp> = {
 const BAD_REF: Record<Dialect, RegExp | null> = {
   bash: /\$\{(?![A-Za-z_]\w*\})|\$[0-9@*#?$!-]/,
   powershell: /\$\{(?!(?:env:)?[A-Za-z_]\w*\})/i,
-  cmd: null,
+  // `%x:~0,3%`, `%x:a=b%`: cắt / thay chuỗi.
+  cmd: /%\w+:[~\w*][^%]*%|!\w+:[~\w*][^!]*!/,
 };
 /** Biến tự động của PowerShell: từ nhắc tới chúng không phải đường dẫn tĩnh (`$_.FullName`, `$true`, `$?`, `$$`). */
 const PS_AUTO = new Set(['_', 'PSITEM', 'TRUE', 'FALSE', 'NULL', 'ARGS', 'INPUT', 'LASTEXITCODE', 'MATCHES', 'ERROR', 'HOST', 'THIS']);
@@ -133,7 +134,7 @@ const FILE_NAMES = [
   'id_rsa', 'id_ed25519', 'id_ecdsa', 'credentials', 'credentials.json', 'auth.json',
 ];
 
-function segmentRegex(seg: string): RegExp {
+export function segmentRegex(seg: string): RegExp {
   let re = '';
   for (let i = 0; i < seg.length; i++) {
     const c = seg[i] ?? '';

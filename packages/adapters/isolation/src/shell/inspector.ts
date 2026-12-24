@@ -25,7 +25,8 @@
  * tĩnh của `git apply`, alias / include đặt qua `-c`, `--config-env`, `GIT_CONFIG_*` hay `git config` cũng không phân tích
  * được (`git.ts`). Alias có sẵn trong config trước session, hoặc ghi vào `.git/config` bằng cách khác, không thuộc lớp này.
  */
-import { extractShellTargets, inlineMentionsSensitive, inlineReadsFiles, isAbsolute, type ShellTarget } from './targets.ts';
+import { inlineMentionsSensitive, inlineReadsFiles } from './scripts.ts';
+import { extractShellTargets, isAbsolute, type ShellTarget } from './targets.ts';
 
 export type ShellDialect = 'bash' | 'powershell';
 
