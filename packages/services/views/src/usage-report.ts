@@ -3,7 +3,7 @@
 // (T-13-09). Mỗi phần là truy vấn tổng hợp SQL (không quét event), trả ≤ 500 dòng (INV-11).
 import {
   DECISION_SOURCES, DecisionPointSchema,
-  type ApiOutput, type ApiParsedInput, type DecisionSource, type UsageGroupBy, type UsageReport, type UsageRow,
+  type ApiOutput, type ApiParsedInput, type DecisionSource, type MemoryUsageTotals, type UsageGroupBy, type UsageReport, type UsageRow,
 } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 
@@ -130,34 +130,49 @@ export function usageJev(services: KernelServices, from: number, to: number): Je
 
 // ───────────────────────── Memory ─────────────────────────
 
+/** Phạm vi của `memoryTotals`; điều kiện vắng = không giới hạn. `from` / `to` gồm hai đầu, theo `created_at`. */
+export interface MemoryTotalsScope {
+  from?: number;
+  to?: number;
+  projectId?: string;
+  sessionId?: string;
+  stepRunId?: string;
+}
+
+/** Điều kiện theo phạm vi: [cột của `memory_usage`, cột của `decisions`]. */
+const MEMORY_SCOPE: Readonly<Record<keyof MemoryTotalsScope, readonly [string, string]>> = {
+  from: ['created_at >= ?', 'created_at >= ?'],
+  to: ['created_at <= ?', 'created_at <= ?'],
+  projectId: ['step_run_id IN (SELECT r.id FROM step_runs r JOIN sessions s ON s.id = r.session_id WHERE s.project_id = ?)', 'session_id IN (SELECT id FROM sessions WHERE project_id = ?)'],
+  sessionId: ['step_run_id IN (SELECT id FROM step_runs WHERE session_id = ?)', 'session_id = ?'],
+  stepRunId: ['step_run_id = ?', 'step_run_id = ?'],
+};
+
 /**
- * Cột Memory (F15 R47–R48) trong khoảng: `injectTokensEst` / `readTokensEst` = tổng `tokens_est` của `memory_usage`
- * `kind: injected` / `read` (ước lượng; bỏ bản ghi `mode: shadow` vì shadow không chèn, không tốn token);
- * `decisionTokens` = token vào + ra của `decisions` điểm `memory.*` (chính xác); `consolidateTokens` = 0 ở Phase 2 (chưa
- * có consolidator, T-15-12). `shareOfBudgetTokens` = phần memory nằm trong token tính budget của agent (chèn + đọc +
+ * Chi phí memory (`usage.memory`, F15 R47; T-15-12), một cách tính cho session, step run, project và báo cáo. `*TokensEst` = tổng
+ * `tokens_est` của `memory_usage`, là **ước lượng**: khối đã chèn (bỏ `mode: shadow` và mục bị cắt, không vào prompt) và phần
+ * agent tự đọc. `decision*` = số bản ghi và token vào + ra của `decisions` điểm `memory.*` (chính xác, chỉ đếm, không đọc nhãn).
+ * `consolidateTokens` = 0 ở Phase 2: chưa có consolidator (R34) nên `agent_turns` không có lượt nào của nó.
+ */
+export function memoryTotals({ db }: Pick<KernelServices, 'db'>, scope: MemoryTotalsScope): MemoryUsageTotals {
+  const on = (Object.keys(MEMORY_SCOPE) as (keyof MemoryTotalsScope)[]).filter((k) => scope[k] !== undefined);
+  const args = on.map((k) => scope[k] as string | number);
+  const where = (table: 0 | 1) => ['1', ...on.map((k) => MEMORY_SCOPE[k][table])].join(' AND ');
+  const u = db.prepare(`SELECT TOTAL(tokens_est) FILTER (WHERE kind = 'injected' AND mode IS NOT 'shadow' AND reason IS NOT 'budget') AS inject,
+    TOTAL(tokens_est) FILTER (WHERE kind = 'read') AS read FROM memory_usage WHERE ${where(0)}`).get<{ inject: number; read: number }>(...args);
+  const d = db.prepare(`SELECT COUNT(*) AS calls, TOTAL(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS tokens
+    FROM decisions WHERE substr(point, 1, 7) = 'memory.' AND ${where(1)}`).get<{ calls: number; tokens: number }>(...args);
+  return { injectTokensEst: whole(u?.inject ?? 0), readTokensEst: whole(u?.read ?? 0), consolidateTokens: 0, decisionCalls: d?.calls ?? 0, decisionTokens: whole(d?.tokens ?? 0) };
+}
+
+/**
+ * Cột Memory (F15 R48) trong khoảng. `shareOfBudgetTokens` = phần memory nằm trong token tính budget của agent (chèn + đọc +
  * consolidator; token Jev không tính vào budget agent, 02 §14.2) chia tổng token tính budget, chặn ở 1; tổng 0 → `null`.
  */
-const MEMORY_SQL = `SELECT
-  (SELECT TOTAL(tokens_est) FROM memory_usage WHERE kind = 'injected' AND COALESCE(mode, '') <> 'shadow'
-    AND created_at >= ? AND created_at <= ?) AS inject,
-  (SELECT TOTAL(tokens_est) FROM memory_usage WHERE kind = 'read' AND COALESCE(mode, '') <> 'shadow'
-    AND created_at >= ? AND created_at <= ?) AS read,
-  (SELECT TOTAL(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) FROM decisions WHERE substr(point, 1, 7) = 'memory.'
-    AND created_at >= ? AND created_at <= ?) AS decision`;
-
 export function usageMemory(services: KernelServices, from: number, to: number, budgetTokens: number): UsageReport['memory'] {
-  const r = services.db.prepare(MEMORY_SQL).get<{ inject: number; read: number; decision: number }>(from, to, from, to, from, to);
-  const injectTokensEst = whole(r?.inject ?? 0);
-  const readTokensEst = whole(r?.read ?? 0);
-  const consolidateTokens = 0;
-  const inBudget = injectTokensEst + readTokensEst + consolidateTokens;
-  return {
-    injectTokensEst,
-    readTokensEst,
-    consolidateTokens,
-    decisionTokens: whole(r?.decision ?? 0),
-    shareOfBudgetTokens: budgetTokens > 0 ? Math.min(1, inBudget / budgetTokens) : null,
-  };
+  const { decisionCalls: _calls, ...m } = memoryTotals(services, { from, to });
+  const inBudget = m.injectTokensEst + m.readTokensEst + m.consolidateTokens;
+  return { ...m, shareOfBudgetTokens: budgetTokens > 0 ? Math.min(1, inBudget / budgetTokens) : null };
 }
 
 // ───────────────────────── usage.report ─────────────────────────

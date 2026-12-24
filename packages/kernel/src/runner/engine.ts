@@ -71,6 +71,7 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     return {
       queueReason, ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id), manifest: (p: string) => rt.providers.get(p)?.manifest,
       ...(review ? { pendingApprovalId: pendingApprovalOf(services.db, review, row) } : {}),
+      ...(rt.memoryUsage ? { memory: rt.memoryUsage(row.id) } : {}),
     };
   };
   const engine: SessionEngine = {

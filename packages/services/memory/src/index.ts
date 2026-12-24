@@ -16,7 +16,7 @@ import { fail } from './public.ts';
 import { MEMORY_CONFIG_FILE, type MemorySnapshotDeps, parseMemoryConfigFile } from './snapshot.ts';
 import { createTeamSource, type MemoryTreeReader, type TeamSource } from './team-source.ts';
 import { tryRetrieve } from './try-retrieve.ts';
-import { createUsageReader, type UsageReader } from './usage-query.ts';
+import { createUsageReader, type ProjectMemoryTotals, type UsageReader } from './usage-query.ts';
 import { createVerifyMarker, type VerifyGit } from './verify.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
@@ -31,6 +31,7 @@ export type { CoreFileSizes } from './config-query.ts';
 export { createNavigateStrategy, NAVIGATE_ID, NAVIGATE_QUERY_LIMIT, NAVIGATE_SIGNALS, type NavigateTrace } from './navigate.ts';
 export { estimateMemoryTokens, MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
+export { createReadMeter, type ReadMeterDeps, type WorktreeMemoryFile } from './reads.ts';
 export { createScoreStrategy, SCORE_ID, SCORE_WEIGHTS, SCORE_ZONES, type ScoreTrace } from './score.ts';
 export { createMemoryGateway, type MemoryBlockStore, type MemorySelectDeps, requestFiles, type StoredBlock, unitsHash } from './select.ts';
 export { runShadow, SHADOW_BUDGET_MS, type ShadowResult, type ShadowRun, type ShadowSkip, shadowUsage, type TokenEstimate } from './shadow.ts';
@@ -56,6 +57,8 @@ export interface MemoryDeps {
   readonly configFile?: MemorySnapshotDeps['configFile'];
   /** Git cho nhãn "cần xác minh" (T-15-07); vắng = không gắn nhãn. */
   readonly verify?: VerifyGit;
+  /** Chi phí memory của project (R47, T-15-12) cho `memory.usage`; vắng = query trả `not_configured`. */
+  readonly totals?: ProjectMemoryTotals;
   /** Kích thước `CLAUDE.md` / `AGENTS.md` ở commit cấu hình, cho `memory.config` (T-12-33); vắng = query trả `not_configured`. */
   readonly coreFiles?: CoreFileSizes;
   readonly now?: () => number;
@@ -90,7 +93,7 @@ export function registerMemoryHandlers(router: KernelRouter, deps: MemoryDeps = 
   const team = deps.tree ? createTeamSource({ reader: deps.tree, onError: deps.onError }) : undefined;
   const usage = once(() => {
     if (!deps.db) throw fail('unsupported', 'not_configured', 'Engine chưa nối DB cho memory');
-    return createUsageReader(deps.db, deps.now ?? Date.now);
+    return createUsageReader(deps.db, deps.now ?? Date.now, deps.totals);
   });
   const queries = once(() => createQueries(deps, team, usage));
   router.handle('memory.lint', lintHandler({ team, files: deps.files, commit: deps.commit, onError: deps.onError }));

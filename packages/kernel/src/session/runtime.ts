@@ -2,7 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, MemoryUsageTotals, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
@@ -153,6 +153,14 @@ export interface TeamConstraintsPort {
   constraints(projectId: string, configAt?: string): Promise<TeamConstraints>;
 }
 
+/** `cwd` = thư mục agent chạy; `summary` = phần đầu kết quả tool, đã che secret (`tool_result.summary`, 02 §5). */
+export interface ExecutedToolCall {
+  tool: string;
+  input: unknown;
+  cwd: string;
+  summary: string;
+}
+
 export interface KernelRuntime {
   /** `<AIDEV_HOME>` (01 §5.1): transcript ở `sessions/<id>/transcript/`. */
   home: string;
@@ -196,6 +204,13 @@ export interface KernelRuntime {
    * → `disabledDecisionGateway` (`decide` của `stepGateways` không dùng).
    */
   decide?(at: StepGatewayAt): DecisionGateway;
+  /**
+   * Báo từng tool call agent đã chạy xong, không lỗi (F15 R31, T-15-12). Chỉ để đo: cổng ném lỗi → ghi log, lượt chạy tiếp.
+   * Bỏ trống, hoặc session không project → không báo.
+   */
+  onToolDone?(at: StepGatewayAt, call: ExecutedToolCall): void;
+  /** `usage.memory` của session (F15 R47), đọc từ DB mỗi lần dựng `SessionDetail`; bỏ trống → `usage` không có `memory`. */
+  memoryUsage?(sessionId: string): MemoryUsageTotals;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;
