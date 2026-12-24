@@ -31,7 +31,7 @@ export const RoleListItemSchema = z.strictObject({
   source: RoleListSourceSchema,
   /** Project của vai trò nguồn `project`; `null` với nguồn khác. */
   projectId: IdSchema.nullable(),
-  /** Chuỗi hoặc `{vi, ja?}` như định nghĩa (`roleLabelText` để hiện). */
+  /** Chuỗi hoặc `{vi?, ja?}` như định nghĩa (`roleLabelText` để hiện). */
   label: RoleLabelSchema.nullable(),
   description: z.string().max(500).optional(),
   chain: z.array(AgentRefSchema).max(10).nullable(),

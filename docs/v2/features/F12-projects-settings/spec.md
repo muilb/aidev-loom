@@ -76,7 +76,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - Mặc định theo bảng 01 §3.3: `settings.get` trả `agentDefaults` (chỉ đọc) và `agentRoleSources: Record<role, 'default' | 'custom'>` cho biết vai trò nào đang dùng mặc định, vai trò nào đã sửa. Vai trò `custom` có nút "Về mặc định" → `settings.update({agents: {roles: {<role>: null}}})` (merge-patch: `null` xoá phần đã sửa của vai trò đó).
 - R6b. Reviewer có thêm `diversity` (`model` mặc định | `provider` | `none`, đặt `none` phải xác nhận) và `onUnavailable` (`fail` mặc định | `next`). Project ghi đè được cả chuỗi — sửa ở màn Projects › tab Agent; Settings hiện chú thích "project X đang ghi đè".
 - R6c. **Vai trò tuỳ chỉnh** (01 §3.3): nút "Thêm vai trò" ở Settings › Agent.
-  - Nhập id (`[a-z][a-z0-9-]{1,30}`, không trùng vai trò gốc hay vai trò khác), nhãn (VI/JA; lưu `label: {vi, ja?}`, thiếu JA → hiện VI; nhãn chuỗi cũ vẫn hợp lệ và hiện cho mọi ngôn ngữ), mô tả, chọn **vai trò gốc** (`base`), chuỗi agent (bỏ trống = dùng chuỗi của base), `diversity` (chỉ khi base là `reviewer`), `onUnavailable`.
+  - Nhập id (`[a-z][a-z0-9-]{1,30}`, không trùng vai trò gốc hay vai trò khác), nhãn (VI/JA; lưu `label: {vi?, ja?}`, cần ít nhất một ô (Owner 24/12), ô trống → hiện ô kia; nhãn chuỗi cũ vẫn hợp lệ và hiện cho mọi ngôn ngữ), mô tả, chọn **vai trò gốc** (`base`), chuỗi agent (bỏ trống = dùng chuỗi của base), `diversity` (chỉ khi base là `reviewer`), `onUnavailable`.
   - Ô chọn agent áp cùng lọc năng lực như vai trò gốc (base `implementer` không có Codex).
   - Hiển thị lồng dưới vai trò gốc của nó, kèm số workflow đang dùng vai trò.
   - Đổi `base` sau khi tạo: không cho; phải xoá và tạo lại. Xoá vai trò đang được workflow dùng → cảnh báo kèm danh sách workflow sẽ lỗi validate.

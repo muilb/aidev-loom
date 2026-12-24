@@ -121,7 +121,7 @@ describe('service-agents — role.save / role.remove (F12 R6c, T-12-19)', () => 
     // Sửa vai trò cũ sang nhãn mới (và ngược lại) tại chỗ.
     await env.call('role.save', { ...TESTER, label: { vi: 'Viết test' } });
     expect((await appItems()).map((i) => i.label)).toEqual([{ vi: 'Viết test' }, label]);
-    await expect(env.call('role.save', { ...TESTER, label: { ja: 'テスト' } as unknown as string })).rejects.toMatchObject({ error: { code: 'invalid_input' } });
+    await expect(env.call('role.save', { ...TESTER, label: {} })).rejects.toMatchObject({ error: { code: 'invalid_input' } });
   });
 });
 

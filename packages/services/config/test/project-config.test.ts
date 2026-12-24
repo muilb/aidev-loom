@@ -121,19 +121,24 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
     await expect(projectConfig({ git, project: () => undefined }, 'p2')).rejects.toMatchObject({ error: { code: 'not_found' } });
   });
 
-  it('Q7 của plan F12: roles.yaml cũ (nhãn chuỗi) và mới ({vi, ja}) cùng đọc được; nhãn thiếu vi → bỏ mục đó', async () => {
+  it('Q7 của plan F12: roles.yaml cũ (nhãn chuỗi) và mới ({vi, ja}) cùng đọc được; chỉ JA cũng được; nhãn object rỗng → bỏ mục đó', async () => {
     const doc = {
       schema: 'aidev/roles@1',
       roles: {
         tester: { base: 'implementer', label: 'Viết test' },
         'db-reviewer': { base: 'reviewer', label: { vi: 'Review CSDL', ja: 'DBレビュー' } },
         'ja-only': { base: 'reviewer', label: { ja: 'レビュー' } },
+        empty: { base: 'reviewer', label: {} },
       },
     };
     const git = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/roles.yaml': doc } } });
     const out = await projectConfig({ git, project: () => ({ ...project, lastFetchAt: 1 }) }, 'p1');
-    expect(out.roles.items.map((r) => [r.id, r.label])).toEqual([['tester', 'Viết test'], ['db-reviewer', { vi: 'Review CSDL', ja: 'DBレビュー' }]]);
-    expect(out.roles.errors).toEqual([expect.objectContaining({ file: '.aidev/roles.yaml', path: expect.stringMatching(/^\/roles\/ja-only\/label/) })]);
+    expect(out.roles.items.map((r) => [r.id, r.label])).toEqual([
+      ['tester', 'Viết test'],
+      ['db-reviewer', { vi: 'Review CSDL', ja: 'DBレビュー' }],
+      ['ja-only', { ja: 'レビュー' }],
+    ]);
+    expect(out.roles.errors).toEqual([expect.objectContaining({ file: '.aidev/roles.yaml', path: expect.stringMatching(/^\/roles\/empty\/label/) })]);
   });
 
   it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config, project.checks', () => {

@@ -222,7 +222,7 @@ Ví dụ: máy chỉ có Claude, implementer resolve ra `claude/opus`. Reviewer 
 interface RoleDefinition {
   id: string;                          // [a-z][a-z0-9-]{1,30}; không trùng 4 vai trò gốc
   base: 'implementer' | 'reviewer' | 'planner' | 'assistant';
-  label: string | { vi: string; ja?: string };  // hiển thị; chuỗi = một nhãn cho mọi ngôn ngữ; thiếu ja → vi
+  label: string | { vi?: string; ja?: string };  // hiển thị; chuỗi = một nhãn cho mọi ngôn ngữ; object cần ít nhất một ô, ô trống → hiện ô kia
   description?: string;
   chain?: AgentRef[];                  // bỏ trống = dùng chuỗi của vai trò gốc
   diversity?: 'model' | 'provider' | 'none';   // chỉ khi base = reviewer; bỏ trống = của vai trò gốc
