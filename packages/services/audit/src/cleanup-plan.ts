@@ -1,13 +1,14 @@
 // `data.cleanupPreview` (F13 R9, F12 R14b, T-13-10; AC-12-34 phần xem trước): quét xem dọn được gì, không đổi gì trên đĩa
 // hay trong DB. Ba loại: nén transcript > 7 ngày, xoá thân transcript > N ngày (khi bật `retention.purgeTranscripts`), xoá
-// file phiên SDK của session không chạy tiếp được nữa. Session đã ghim không bao giờ vào danh sách. Các mục của bản xem
-// trước giữ trong bộ nhớ theo `planId` để `data.cleanup` (T-13-11) làm đúng các mục đó.
+// file phiên SDK. Session đã ghim và session `failed` còn chạy tiếp được không bao giờ vào danh sách (Owner chốt 2026-12-24).
+// Các mục của bản xem trước giữ trong bộ nhớ theo `planId` để `data.cleanup` (`cleanup.ts`, T-13-11) làm đúng các mục đó.
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   ApiFailure, apiError, CLEANUP_KINDS, type CleanupKind, type CleanupPlan, DEFAULT_RETENTION_SETTINGS, MAX_PAGE_LIMIT,
   type ProviderSessionFiles, TERMINAL_STATES,
 } from '@aidev/contracts';
-import { type KernelServices, listTurnFiles, newId, type TurnFile } from '@aidev/kernel';
+import { type KernelServices, listTurnFiles, newId, transcriptDir, type TurnFile } from '@aidev/kernel';
 import { createSettingsStore } from '@aidev/service-settings';
 import { yieldLoop } from './verify.ts';
 
@@ -23,11 +24,15 @@ const SESSIONS_PER_YIELD = 20;
 /** Trần số lần hỏi thêm cổng của một provider để biết id nào còn file (mỗi lần cổng duyệt cả cây thư mục phiên). */
 export const SPLIT_CALLS_MAX = 200;
 
-/** Một tệp lượt sẽ nén / xoá; `bytes` là cỡ lúc xem trước. */
-export interface TranscriptItem extends TurnFile {
+/** Một tệp lượt sẽ nén / xoá; `bytes`, `mtimeMs` là số đo lúc xem trước (khác đi → mục đã đổi, lúc dọn bỏ qua). */
+export interface TranscriptItem extends TurnFile, TurnStat {
   kind: 'transcript_gzip' | 'transcript_purge';
   sessionId: string;
+}
+
+export interface TurnStat {
   bytes: number;
+  mtimeMs: number;
 }
 
 /** Một phiên SDK sẽ xoá qua cổng của provider; `sessionIds` = session aidev đã dùng phiên đó (T-13-11 kiểm lại). */
@@ -51,41 +56,65 @@ export interface CleanupPorts {
   onError?: (err: unknown) => void;
 }
 
-type Services = Pick<KernelServices, 'db' | 'events' | 'now'>;
+export type CleanupServices = Pick<KernelServices, 'db' | 'events' | 'now'>;
 
-const ENDED = `s.state IN (${TERMINAL_STATES.map((s) => `'${s}'`).join(', ')}) AND s.pinned = 0`;
-const SESSIONS_SQL = `SELECT s.id, s.ended_at AS endedAt FROM sessions s WHERE s.id > ? AND ${ENDED} AND s.ended_at < ? ORDER BY s.id LIMIT ?`;
-const SDK_SQL = `SELECT t.id, t.provider, t.sdk_session_id AS sdk, r.session_id AS sessionId, (${ENDED} AND s.resumable = 0) AS done
+/** Điều kiện chung cho cả ba loại (R9): session (bảng `s`) đã kết thúc, không ghim, không còn chạy tiếp được. */
+export const DONE_SQL = `(s.state IN (${TERMINAL_STATES.map((s) => `'${s}'`).join(', ')}) AND s.pinned = 0 AND s.resumable = 0)`;
+const SESSIONS_SQL = `SELECT s.id, s.ended_at AS endedAt FROM sessions s WHERE s.id > ? AND ${DONE_SQL} AND s.ended_at < ? ORDER BY s.id LIMIT ?`;
+const SDK_SQL = `SELECT t.id, t.provider, t.sdk_session_id AS sdk, r.session_id AS sessionId, ${DONE_SQL} AS done
   FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id JOIN sessions s ON s.id = r.session_id
   WHERE t.id > ? AND t.sdk_session_id IS NOT NULL ORDER BY t.id LIMIT ?`;
 
-/** Cỡ file thường; thiếu file, symlink, thư mục → null. */
-function fileBytes(file: string): number | null {
+/** File thường; thiếu file, symlink, thư mục → null. */
+export function regularFile(file: string): fs.Stats | null {
   const st = fs.lstatSync(file, { throwIfNoEntry: false });
-  return st?.isFile() ? st.size : null;
+  return st?.isFile() ? st : null;
 }
 
-/** Transcript của session đã kết thúc > 7 ngày: quá N ngày và đang bật xoá → `transcript_purge`, còn lại chưa nén → `transcript_gzip`. */
-async function scanTranscripts(services: Services, home: string, onError: (err: unknown) => void): Promise<TranscriptItem[]> {
+/** Đo một tệp lượt, null khi không còn là file thường. Nén dở (còn cả `.jsonl` lẫn `.jsonl.gz`): xoá thân thì xoá cả hai. */
+export function turnStat(kind: TranscriptItem['kind'], file: string): TurnStat | null {
+  const st = regularFile(file);
+  if (!st) return null;
+  const twin = kind === 'transcript_purge' && file.endsWith('.jsonl') ? (regularFile(`${file}.gz`)?.size ?? 0) : 0;
+  return { bytes: st.size + twin, mtimeMs: st.mtimeMs };
+}
+
+const samePath = (a: string, b: string): boolean => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+
+/** Thư mục transcript nằm thật trong `home`: không cấp nào dưới `home` là symlink / junction trỏ đi chỗ khác. */
+export function ownTranscriptDir(home: string, sessionId: string): boolean {
+  try {
+    const dir = transcriptDir(fs.realpathSync.native(home), sessionId);
+    return path.basename(sessionId) === sessionId && samePath(fs.realpathSync.native(dir), dir);
+  } catch {
+    return false; // không có thư mục
+  }
+}
+
+/** Loại dọn transcript theo tuổi và cài đặt lúc này: quá N ngày và đang bật xoá → xoá thân, quá 7 ngày → nén, còn lại → null. */
+export function transcriptRule(services: CleanupServices): (endedAt: number) => TranscriptItem['kind'] | null {
   const now = services.now();
   const { purgeTranscripts } = createSettingsStore(services).get().retention ?? DEFAULT_RETENTION_SETTINGS;
   const purgeBefore = purgeTranscripts.enabled ? now - purgeTranscripts.days * DAY_MS : -Infinity;
+  return (endedAt) => (endedAt < purgeBefore ? 'transcript_purge' : endedAt < now - GZIP_AFTER_DAYS * DAY_MS ? 'transcript_gzip' : null);
+}
+
+/** Các tệp lượt đến hạn nén / xoá (tệp đã nén chỉ tính khi xoá). */
+export async function scanTranscripts(services: CleanupServices, home: string, onError: (err: unknown) => void): Promise<TranscriptItem[]> {
+  const before = services.now() - GZIP_AFTER_DAYS * DAY_MS;
+  const rule = transcriptRule(services);
   const page = services.db.prepare(SESSIONS_SQL);
   const items: TranscriptItem[] = [];
   let after = '';
   for (let seen = 0; ; ) {
-    const rows = page.all<{ id: string; endedAt: number }>(after, now - GZIP_AFTER_DAYS * DAY_MS, MAX_PAGE_LIMIT);
+    const rows = page.all<{ id: string; endedAt: number }>(after, before, MAX_PAGE_LIMIT);
     for (const s of rows) {
-      const purge = s.endedAt < purgeBefore;
+      const kind = rule(s.endedAt);
       try {
-        for (const t of listTurnFiles(home, s.id)) {
-          const raw = t.file.endsWith('.jsonl');
-          if (!purge && !raw) continue; // đã nén
-          const bytes = fileBytes(t.file);
-          if (bytes === null) continue;
-          // Nén dở (còn cả `.jsonl` lẫn `.jsonl.gz`): xoá thân thì xoá cả hai.
-          const twin = purge && raw ? (fileBytes(`${t.file}.gz`) ?? 0) : 0;
-          items.push({ ...t, kind: purge ? 'transcript_purge' : 'transcript_gzip', sessionId: s.id, bytes: bytes + twin });
+        for (const t of kind && ownTranscriptDir(home, s.id) ? listTurnFiles(home, s.id) : []) {
+          if (!kind || (kind === 'transcript_gzip' && t.file.endsWith('.gz'))) continue; // đã nén
+          const st = turnStat(kind, t.file);
+          if (st) items.push({ ...t, ...st, kind, sessionId: s.id });
         }
       } catch (err) {
         onError(err);
@@ -101,7 +130,7 @@ async function scanTranscripts(services: Services, home: string, onError: (err: 
  * Phiên SDK do aidev ghi (`agent_turns.sdk_session_id`) mà mọi session dùng nó đều đã kết thúc, không ghim và không chạy
  * tiếp được. Phiên còn một session khác cần tới thì giữ.
  */
-async function endedSdkSessions(services: Services): Promise<Map<string, SdkSessionItem[]>> {
+async function endedSdkSessions(services: CleanupServices): Promise<Map<string, SdkSessionItem[]>> {
   const page = services.db.prepare(SDK_SQL);
   const all = new Map<string, { item: SdkSessionItem; keep: boolean }>();
   let after = '';
@@ -163,7 +192,7 @@ async function withFiles(items: readonly SdkSessionItem[], sizeOf: ProviderSessi
 }
 
 /** Quét một lượt, trả các mục và số liệu theo loại (đủ ba loại, loại không có gì = 0). Chỉ đọc. */
-export async function scanCleanup(services: Services, ports: CleanupPorts): Promise<{ items: CleanupItems; kinds: CleanupPlan['kinds'] }> {
+export async function scanCleanup(services: CleanupServices, ports: CleanupPorts): Promise<{ items: CleanupItems; kinds: CleanupPlan['kinds'] }> {
   const { home, providers } = ports;
   if (!home) throw new ApiFailure(apiError('unsupported', 'Engine chưa biết thư mục dữ liệu', { reason: 'not_configured' }));
   const onError = ports.onError ?? (() => {});
@@ -192,12 +221,15 @@ export async function scanCleanup(services: Services, ports: CleanupPorts): Prom
 export interface CleanupPlans {
   /** Quét và giữ bản xem trước mới. */
   preview(): Promise<CleanupPlan>;
-  /** Lấy các mục của bản xem trước, dùng một lần; sai `planId`, đã dùng, hết hạn → `conflict` `plan_expired`. */
-  take(planId: string): CleanupItems;
+  /**
+   * Giao các mục của bản xem trước cho `use`, dùng một lần; sai `planId`, đã dùng, hết hạn → `conflict` `plan_expired`.
+   * `use` ném (đang có job dọn khác) → bản xem trước còn nguyên, bấm lại được.
+   */
+  take<T>(planId: string, use: (items: CleanupItems) => T): T;
 }
 
 /** Kho bản xem trước trong bộ nhớ engine: mỗi bản sống `PLAN_TTL_MS`, tối đa `PLANS_MAX` bản. */
-export function createCleanupPlans(services: Services, ports: CleanupPorts): CleanupPlans {
+export function createCleanupPlans(services: CleanupServices, ports: CleanupPorts): CleanupPlans {
   const plans = new Map<string, { expiresAt: number; items: CleanupItems }>();
   const prune = () => {
     for (const [id, p] of plans) if (p.expiresAt <= services.now()) plans.delete(id);
@@ -212,12 +244,13 @@ export function createCleanupPlans(services: Services, ports: CleanupPorts): Cle
       for (const id of [...plans.keys()].slice(0, -PLANS_MAX)) plans.delete(id);
       return { planId, expiresAt, kinds };
     },
-    take(planId) {
+    take(planId, use) {
       prune();
       const p = plans.get(planId);
       if (!p) throw new ApiFailure(apiError('conflict', 'Bản xem trước đã hết hạn, hãy xem lại', { reason: 'plan_expired' }));
+      const out = use(p.items);
       plans.delete(planId);
-      return p.items;
+      return out;
     },
   };
 }

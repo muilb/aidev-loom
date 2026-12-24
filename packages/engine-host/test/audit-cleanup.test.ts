@@ -1,0 +1,118 @@
+// T-13-11: `data.cleanup` qua engine thật (DB file better-sqlite3, provider Claude thật trỏ vào thư mục tạm). AC-12-34 phần
+// engine: xác nhận → dọn đúng các mục đã xem trước, có event `data_cleanup`; transcript đã nén vẫn xem được
+// (`session.transcript`), chuỗi audit vẫn nguyên; phiên của dev và session đã ghim không bị đụng; tắt engine giữa chừng rồi
+// mở lại thì dữ liệu còn đủ.
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { type AuditJobEvent, type AuditKeyring, createEngineClient } from '@aidev/contracts';
+import { readTurnText } from '@aidev/kernel';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createProviders, type Engine, startEngine } from '../src/index.ts';
+import { tempHome, transportPair } from './helpers.ts';
+
+const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = 1_800_000_000_000;
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const id = (p: string, n: number) => `01JF00000000000000000000${p}${n}`;
+const line = (text: string) => `${JSON.stringify({ ts: 1, item: { type: 'text', text } })}\n`;
+
+const engines: Engine[] = [];
+afterEach(() => engines.splice(0).forEach((e) => e.close()));
+
+function write(file: string, text: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+async function open(home: string, codexHome: string) {
+  const providers = await createProviders({ e2e: false, isPackaged: false, resourcesPath: '', aidevHome: home, codex: { env: { CODEX_HOME: codexHome } } });
+  const errors: unknown[] = [];
+  const engine = startEngine({ aidevHome: home, keyring: RING, workflowsDir: null, providers, now: () => NOW, onError: (e) => errors.push(e) });
+  engines.push(engine);
+  const pair = transportPair();
+  engine.connect(pair.server);
+  const client = createEngineClient(pair.client);
+  const got: AuditJobEvent[] = [];
+  client.subscribe('audit', (evs) => got.push(...evs));
+  const finish = (jobId: string) => vi.waitFor(() => {
+    const last = got.filter((e) => e.jobId === jobId).at(-1);
+    if (!last || last.state === 'running') throw new Error('job chưa xong');
+    return last;
+  }, { timeout: 10_000, interval: 10 });
+  return { engine, client, finish, errors };
+}
+
+function seed(engine: Engine, home: string, n: number, texts: string[], o: { pinned?: boolean; sdk?: string } = {}): string[] {
+  const { db } = engine.services;
+  db.prepare("INSERT OR IGNORE INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h1', '{}', 0)").run();
+  db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, pinned, created_at, updated_at, ended_at)
+    VALUES (?, ?, 'h1', 't', '{}', 'succeeded', ?, 0, 0, ?)`).run(id('S', n), n, o.pinned ? 1 : 0, NOW - 8 * DAY);
+  db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES (?, ?, 'a', 1, 1, 'passed')").run(id('R', n), id('S', n));
+  return texts.map((text, i) => {
+    db.prepare("INSERT INTO agent_turns (id, step_run_id, provider, sdk_session_id) VALUES (?, ?, 'claude', ?)").run(id('T', n * 3 + i), id('R', n), o.sdk ?? null);
+    const file = path.join(home, 'sessions', id('S', n), 'transcript', `${id('R', n)}-${i + 1}.jsonl`);
+    write(file, text);
+    return file;
+  });
+}
+
+const cleanups = (engine: Engine) => engine.services.db.prepare("SELECT actor, payload_json AS p FROM events WHERE type = 'data_cleanup' ORDER BY id")
+  .all<{ actor: string; p: string }>().map((r) => [r.actor, JSON.parse(r.p) as unknown]);
+
+describe('engine-host — data.cleanup (T-13-11)', () => {
+  it('AC-12-34: dọn đúng các mục đã xem trước; transcript nén vẫn xem được, chuỗi audit ok, phiên của dev và session ghim còn nguyên', async () => {
+    const home = tempHome();
+    const codexHome = tempHome('codex home ');
+    const { engine, client, finish, errors } = await open(home, codexHome);
+    const [turn = ''] = seed(engine, home, 1, [line('xin chào')], { sdk: uuid(1) });
+    const [pinned = ''] = seed(engine, home, 2, [line('ghim')], { sdk: uuid(3), pinned: true });
+    const claude = (n: number) => path.join(home, 'claude', 'projects', 'C--w', `${uuid(n)}.jsonl`);
+    const dev = path.join(codexHome, 'sessions', '2026', '12', '01', `rollout-2026-12-01T00-00-00-${uuid(8)}.jsonl`);
+    for (const f of [claude(1), claude(3), claude(9), dev]) write(f, 'x'.repeat(50)); // 9 và rollout: không do aidev ghi
+    const before = await client.call('session.transcript', { sessionId: id('S', 1) });
+
+    const plan = await client.call('data.cleanupPreview', {});
+    const { jobId } = await client.call('data.cleanup', { planId: plan.planId });
+    const last = await finish(jobId);
+    expect(last).toMatchObject({ state: 'done', kind: 'cleanup', result: { kinds: plan.kinds.map((k) => ({ ...k, skipped: 0 })) } });
+    expect(plan.kinds.map((k) => k.items)).toEqual([1, 0, 1]);
+    expect([turn, `${turn}.gz`, pinned, claude(1), claude(3), claude(9), dev].map((f) => fs.existsSync(f))).toEqual([false, true, true, false, true, true, true]);
+    expect(await client.call('session.transcript', { sessionId: id('S', 1) })).toEqual(before);
+    expect(JSON.stringify(before)).toContain('xin chào');
+    expect(cleanups(engine)).toEqual([
+      ['user', { kind: 'transcript_gzip', items: 1, bytes: Buffer.byteLength(line('xin chào')) }],
+      ['user', { kind: 'sdk_session', items: 1, bytes: 50 }],
+    ]);
+    const verify = await client.call('audit.verify', {});
+    expect((await finish(verify.jobId)).result).toMatchObject({ status: 'ok', count: 2 });
+    expect(errors).toEqual([]);
+  });
+
+  it('F13 R9, INV-03: tắt engine giữa lúc nén → phần đã nén có event, phần còn lại nguyên văn; mở lại dọn tiếp được', async () => {
+    const home = tempHome();
+    const codexHome = tempHome('codex home ');
+    const a = await open(home, codexHome);
+    const big = line(randomBytes(3_000_000).toString('base64'));
+    const texts = [line('một'), big, line('ba')];
+    const files = seed(a.engine, home, 1, texts);
+    const plan = await a.client.call('data.cleanupPreview', {});
+    await a.client.call('data.cleanup', { planId: plan.planId });
+    await vi.waitFor(() => expect(fs.existsSync(`${files[1]}.gz.part`)).toBe(true), { timeout: 10_000, interval: 1 });
+    a.engine.close();
+    await vi.waitFor(() => expect(fs.existsSync(`${files[1]}.gz.part`)).toBe(false), { timeout: 10_000, interval: 5 });
+    const read = () => files.map((f) => readTurnText(fs.existsSync(f) ? f : `${f}.gz`));
+    expect(read()).toEqual(texts);
+    expect(files.map((f) => fs.existsSync(f))).toEqual([false, true, true]);
+    expect(a.errors).toEqual([]);
+
+    const b = await open(home, codexHome);
+    expect(cleanups(b.engine)).toEqual([['user', { kind: 'transcript_gzip', items: 1, bytes: Buffer.byteLength(texts[0] ?? '') }]]);
+    const again = await b.client.call('data.cleanupPreview', {});
+    const { jobId } = await b.client.call('data.cleanup', { planId: again.planId });
+    expect((await b.finish(jobId)).result).toMatchObject({ kinds: [{ items: 2, skipped: 0 }, {}, {}] });
+    expect(read()).toEqual(texts);
+    expect(files.map((f) => fs.existsSync(f))).toEqual([false, false, false]);
+  });
+});
