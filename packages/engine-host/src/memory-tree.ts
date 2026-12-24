@@ -141,5 +141,13 @@ export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'ste
   const verify = createVerifyMarker({ files: (root, sha) => listPathsAt(d.git, root, sha), git: gitVerify(d.git), onError: d.onError });
   const gateway = createMemoryGateway({ db: d.db, indexes: createMemoryIndexes({ db: d.db, onError: d.onError }), sources: deps.sources, blocks: fileBlockStore(d.aidevHome, d.onError), verify, onError: d.onError });
   const base = runtime.stepGateways.bind(runtime);
-  runtime.stepGateways = (at) => ({ ...base(at), memory: gateway(at) });
+  runtime.stepGateways = (at) => {
+    const memory = gateway(at);
+    // Bước agent chạy tiếp không có khối khi `select` lỗi (T-06-55): lỗi phải ra log ở đây, không thì không ai thấy.
+    const select: typeof memory.select = (req) => memory.select(req).catch((err: unknown) => {
+      d.onError?.(new Error(`memory: không chọn được khối cho bước ${req.stepId}: ${err instanceof Error ? err.message : String(err)}`, { cause: err }));
+      throw err;
+    });
+    return { ...base(at), memory: { select } };
+  };
 }

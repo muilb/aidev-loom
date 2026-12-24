@@ -263,6 +263,8 @@ describe('kernel — chặn agent đổi cấu hình git dùng chung (T-10-08, r
     expect(wt.guard.filter((g) => g.startsWith('capture'))).toHaveLength(2);
     // F06 R15 (T-06-22): lớp bọc chuyển tiếp `previous` — lần chạy hai thấy phiên của lần đầu.
     expect(await seen[1]?.agents.previous?.('builder')).toMatchObject({ sdkSessionId: 'sdk-fake', sameProvider: true });
+    // T-06-55: và `model` (trần memory).
+    expect(await seen[1]?.agents.model?.('builder')).toMatchObject({ id: 'fake-large' });
   });
 
   it('T-05-14: bước trong worktree mở plugin của lượt theo đúng lệnh nó gọi', async () => {

@@ -379,6 +379,10 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       return notFoundAsInternal(second.result);
     },
     plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
+    async model(role) {
+      const agent = turnAgent(d, role, false);
+      return (agent && (await d.rt.providers.findModel(agent.provider, agent.model))) ?? null;
+    },
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;

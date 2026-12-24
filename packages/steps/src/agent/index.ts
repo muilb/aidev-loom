@@ -4,6 +4,7 @@ import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReaso
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { runTurnWithRetry } from './errors.ts';
 import { sessionRequest } from './handoff.ts';
+import { memoryBlock } from './memory.ts';
 import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
 import { systemAppendFor } from './prompt.ts';
 
@@ -54,9 +55,10 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   // `prompt_file`: lõi render nội dung file trong snapshot vào `prompt` (02 §3.10); còn `prompt_file` = snapshot thiếu file.
   if (!userTurn && cfg.prompt === undefined) return { status: 'failed', reason: 'config_error', findings: [], message: `prompt_file ${cfg.prompt_file ?? ''} không có trong snapshot` };
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
-  // Lượt người dùng của chat chỉ gửi tin nhắn; khối feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
+  // Lượt người dùng của chat chỉ gửi tin nhắn; khối memory / feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
   const message = await sessionRequest(ctx, userTurn ? null : {
     prompt,
+    memoryBlock: await memoryBlock(ctx),
     ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
     ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
     ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),

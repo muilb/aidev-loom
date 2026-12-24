@@ -37,4 +37,20 @@ describe('runner — gateway của StepContext (T-06-16)', () => {
     expect(ctx?.feedback).toBeUndefined();
     expect(ctx?.humanFeedback).toBeUndefined();
   });
+
+  it('T-06-55: ctx.agents.model trả thông tin model đã chọn cho vai trò; vai trò không có agent, model không được liệt kê → null', async () => {
+    const seen: StepContext[] = [];
+    const agentStep = { ...TEST_AGENT_STEP, run: (ctx: StepContext) => (seen.push(ctx), TEST_AGENT_STEP.run(ctx)) };
+    h = chatHarness({ agentStep });
+    await h.create('xin chào', { projectId: PROJECT_ID });
+    await h.settle();
+    const agents = seen[0]?.agents;
+    expect(await agents?.model?.('assistant')).toMatchObject({ id: 'fake-large' });
+    expect(await agents?.model?.('khong-co')).toBeNull();
+    h.dispose();
+    h = chatHarness({ agentStep, resolve: () => ({ ok: true, ref: { provider: 'fake', model: 'la' }, skipped: [], rest: [] }) });
+    await h.create('xin chào', { projectId: PROJECT_ID });
+    await h.settle();
+    expect(await seen[1]?.agents.model?.('assistant')).toBeNull();
+  });
 });

@@ -42,7 +42,7 @@ interface Turn { step: string; attempt: number; resume?: string; prompt: string 
 const SCHEMA = 'output_schema: { type: object, properties: { ok: { type: boolean } }, required: [ok], additionalProperties: false }';
 
 /** Bản sao `workflows/` của repo + hai biến thể của `implement`; check `unit` chỉ qua khi `ok.txt` đã commit. */
-function world() {
+function world(files: Record<string, string> = {}) {
   const root = tempHome('aidev t0639 ');
   const wf = path.join(root, 'wf');
   fs.cpSync(builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) as string, wf, { recursive: true });
@@ -60,6 +60,10 @@ function world() {
   git(repo, 'config', 'user.email', 'dev@example.invalid');
   fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git ls-files --error-unmatch ok.txt", timeout: 60 }\n');
   fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
+  for (const [f, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+    fs.writeFileSync(path.join(repo, f), body);
+  }
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'một');
   const bare = path.join(root, 'remote.git');
@@ -273,5 +277,44 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(code[2]?.prompt).toContain('<data source="handoff">');
     expect(e.events(id, 'agent_handoff').map((x) => x['reason'])).toEqual(['session_not_found']);
     expect(e.runs(id, 'test')).toEqual(['1:failed:step_failed', '2:passed']);
+  });
+});
+
+/** Mục memory nhóm khớp yêu cầu `thêm ok.txt` qua `paths` (file chưa có ở commit base nên có nhãn R42), và một mục không liên quan. */
+const entry = (id: string, summary: string, paths: string) =>
+  `---\nid: ${id}\ntitle: ${id}\nsummary: ${summary}\ntype: pitfall\npaths: ["${paths}"]\ntags: []\nrelated: []\nstatus: active\nsupersedes: []\nsources:\n  - { doc: a.ts }\ncreated: 2026-12-24\nupdated: 2026-12-24\n---\nThân ${id}.\n`;
+const MEMORY = {
+  '.aidev/memory.yaml': 'schema: aidev/memory@1\nretrieval: { active: score@1, shadow: [] }\n',
+  '.aidev/memory/ok-mot-dong.md': entry('ok-mot-dong', 'File ok.txt chỉ có một dòng', 'ok.txt'),
+  '.aidev/memory/giao-dien.md': entry('giao-dien', 'Màu lấy từ token thiết kế', 'apps/ui/**'),
+};
+const blockOf = (prompt: string | undefined) => /<project-memory[\s\S]*?<\/project-memory>/.exec(prompt ?? '')?.[0];
+
+describe('implement — memory vào bước agent (T-06-55, F15 R22, R27, R31)', () => {
+  it('mục khớp nằm đầu message của plan và code, vòng sửa dùng đúng khối cũ từng byte; ghi memory_usage', { timeout: T }, async () => {
+    const w = world(MEMORY);
+    const e = start(w, byCode((n) => (n === 1 ? { files: { 'a.ts': 'export const a = 2;\n' } } : OK_FILES)));
+    const id = await begin(w, e);
+    expect(await e.settled(id)).toBe('waiting');
+    const [first, second] = e.of('code');
+    for (const t of [e.of('plan')[0], first, second]) expect(t?.prompt.startsWith('<project-memory ')).toBe(true);
+    expect(blockOf(first?.prompt)).toContain('- [ok-mot-dong] (pitfall, cần xác minh) File ok.txt chỉ có một dòng');
+    expect(blockOf(first?.prompt)).not.toContain('giao-dien');
+    expect(second?.prompt).toContain('<data source="feedback">');
+    expect(blockOf(second?.prompt)).toBe(blockOf(first?.prompt));
+    const used = e.engine.services.db.prepare(`SELECT r.step_id || '#' || r.attempt AS run, m.unit_id AS unit, m.mode AS mode, m.strategy AS strategy FROM memory_usage m
+      JOIN step_runs r ON r.id = m.step_run_id WHERE r.session_id = ? ORDER BY r.rowid`).all<Record<string, string>>(id);
+    expect(used).toEqual(['plan#1', 'code#1', 'code#2'].map((run) => ({ run, unit: 'ok-mot-dong', mode: 'active', strategy: 'score@1' })));
+    expect(e.errors).toEqual([]);
+  });
+
+  it('chọn memory lỗi → session vẫn chạy tới thẻ duyệt, message không có khối, lỗi ra onError', { timeout: T }, async () => {
+    const w = world(MEMORY);
+    const e = start(w, byCode(() => OK_FILES));
+    e.engine.services.db.exec('DROP TABLE memory_usage');
+    const id = await begin(w, e);
+    expect(await e.settled(id)).toBe('waiting');
+    expect(e.turns.map((t) => blockOf(t.prompt))).toEqual([undefined, undefined]);
+    expect(e.errors.map(String).filter((m) => m.includes('memory: không chọn được khối cho bước'))).toHaveLength(2);
   });
 });

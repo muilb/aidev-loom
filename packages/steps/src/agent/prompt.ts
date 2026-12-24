@@ -77,7 +77,7 @@ export const escapeData = (s: string): string => s.replace(/&/g, '&amp;').replac
 export const framedRaw = (source: string, escaped: string): string => `<data source="${source}">\n${escaped}\n</data>`;
 
 export interface FirstMessageParts {
-  /** Khối memory do `ctx.memory.select` (F15 R26, T-15-10) dựng sẵn trong khung `<project-memory>`; vắng / `null` = không chèn. */
+  /** Khối memory do `ctx.memory.select` (F15 R26, T-06-55) dựng sẵn trong khung `<project-memory>`; vắng / `null` = không chèn. */
   memoryBlock?: string | null;
   /** Gói bàn giao của `continue_session` (F06 R15, `handoffBlock`), đã đóng khung; chỉ khi mở phiên mới thay phiên cũ. */
   handoff?: string;
