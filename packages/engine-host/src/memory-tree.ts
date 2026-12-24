@@ -15,6 +15,7 @@ import type { KernelRuntime } from '@aidev/kernel';
 import { createProjectStore } from '@aidev/service-project';
 import { memoryTotals } from '@aidev/service-views';
 import { gitVerify } from './memory-verify.ts';
+import { gitCoreFileSizes } from './memory-core-files.ts';
 
 /** null = không phải UTF-8 (giải mã lỏng sẽ đổi byte lạ thành U+FFFD mà không ai biết). */
 function utf8(data: Uint8Array): string | null {
@@ -57,10 +58,11 @@ async function memoryConfigFile(git: GitClient, root: string, sha: string): Retu
 }
 
 /** Các cổng git của `registerMemoryHandlers`. Commit cấu hình của project lấy như `projectWorkflowSource` (02 §3.9, lần fetch gần nhất). */
-export function gitMemoryPorts(git: GitClient, db: Db, onError?: (err: unknown) => void): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit' | 'configFile' | 'verify'>> {
+export function gitMemoryPorts(git: GitClient, db: Db, onError?: (err: unknown) => void): Required<Pick<MemoryDeps, 'tree' | 'files' | 'commit' | 'configFile' | 'verify' | 'coreFiles'>> {
   const store = createProjectStore(db);
   return {
     tree: gitMemoryTree(git),
+    coreFiles: gitCoreFileSizes(git),
     files: (root, sha) => listPathsAt(git, root, sha),
     configFile: (root, sha) => memoryConfigFile(git, root, sha),
     verify: gitVerify(git, onError),
@@ -68,14 +70,14 @@ export function gitMemoryPorts(git: GitClient, db: Db, onError?: (err: unknown) 
       const row = store.getActive(projectId);
       if (!row) return null;
       const { remote, baseBranch, lastFetchAt } = row.meta;
-      return { root: row.path, configSha: await configCommitOf(git, row.path, configRef({ remote, baseBranch, lastFetchAt })) };
+      return { root: row.path, configSha: await configCommitOf(git, row.path, configRef({ remote, baseBranch, lastFetchAt })), settings: row.meta.settings.memory };
     },
   };
 }
 
 /**
  * Cổng của `memorySnapshotSlots` (T-15-09). Commit cấu hình như các khe khác (`configRef`: `configAt` của session, vắng →
- * `origin/<base>` đã fetch / branch base / HEAD). Phần ghi đè memory của project trên máy chưa có (T-12-33) → `{}`.
+ * `origin/<base>` đã fetch / branch base / HEAD). Ghi đè memory của project trên máy (`settings.memory`, F12 R3b) đọc lúc tạo session.
  */
 export function memorySnapshotDeps(d: { git: GitClient; db: Db; onError?: ((err: unknown) => void) | undefined }): MemorySnapshotDeps {
   const store = createProjectStore(d.db);
@@ -85,7 +87,7 @@ export function memorySnapshotDeps(d: { git: GitClient; db: Db; onError?: ((err:
       if (!row) return null;
       const { remote, baseBranch, lastFetchAt } = row.meta;
       const sha = await commitOf(d.git, row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }));
-      return sha === null ? null : { root: row.path, configSha: sha, settings: {} };
+      return sha === null ? null : { root: row.path, configSha: sha, settings: row.meta.settings.memory };
     },
     configFile: (root, sha) => memoryConfigFile(d.git, root, sha),
     sources: { team: createTeamSource({ reader: gitMemoryTree(d.git), onError: d.onError }), episodes: createEpisodeSource({ db: d.db }), personal: createPersonalSource({ db: d.db }) },

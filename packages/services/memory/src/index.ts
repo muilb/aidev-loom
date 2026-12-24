@@ -5,6 +5,7 @@
 import { type ApiParsedInput, resolveMemoryConfig } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { type BrowseDeps, getMemory, listMemory } from './browse.ts';
+import { configHandler, type CoreFileSizes } from './config-query.ts';
 import { createEpisodeSource } from './episodes.ts';
 import type { MemoryIndexDb } from './index-store.ts';
 import { createMemoryIndexes } from './indexes.ts';
@@ -26,6 +27,7 @@ export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.t
 export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
 export { lintMemory, lintStore, type MemoryLintReport, type RepoFiles } from './lint.ts';
 export type { ConfigCommit } from './lint-query.ts';
+export type { CoreFileSizes } from './config-query.ts';
 export { createNavigateStrategy, NAVIGATE_ID, NAVIGATE_QUERY_LIMIT, NAVIGATE_SIGNALS, type NavigateTrace } from './navigate.ts';
 export { estimateMemoryTokens, MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
@@ -57,6 +59,8 @@ export interface MemoryDeps {
   readonly verify?: VerifyGit;
   /** Chi phí memory của project (R47, T-15-12) cho `memory.usage`; vắng = query trả `not_configured`. */
   readonly totals?: ProjectMemoryTotals;
+  /** Kích thước `CLAUDE.md` / `AGENTS.md` ở commit cấu hình, cho `memory.config` (T-12-33); vắng = query trả `not_configured`. */
+  readonly coreFiles?: CoreFileSizes;
   readonly now?: () => number;
 }
 
@@ -97,4 +101,5 @@ export function registerMemoryHandlers(router: KernelRouter, deps: MemoryDeps = 
   router.handle('memory.get', async (input) => queries().get(input));
   router.handle('memory.usage', async (input) => usage().report(input));
   router.handle('memory.tryRetrieve', async (input) => queries().tryRetrieve(input));
+  router.handle('memory.config', configHandler({ commit: deps.commit, configFile: deps.configFile, coreFiles: deps.coreFiles, onError: deps.onError }));
 }

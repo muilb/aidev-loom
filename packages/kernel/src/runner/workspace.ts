@@ -78,8 +78,11 @@ export async function ensureWorkspace(
   return signal.aborted ? 'stop' : info;
 }
 
-/** `ctx.workspace` từ `workspace_json`; lệnh git chạy với `gitDir` đã ghim (thiếu → lỗi, không tin file `.git` trong cây). */
-export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo): SessionWorkspace {
+/**
+ * `ctx.workspace` từ `workspace_json`; lệnh git chạy với `gitDir` đã ghim (thiếu → lỗi, không tin file `.git` trong cây). `lastHead` =
+ * commit cuối engine đã ghi nhận, null = chưa có (dùng `baseSha`).
+ */
+export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo, lastHead: () => string | null): SessionWorkspace {
   const pinned = () => {
     if (info.gitDir === undefined) throw new Error('kernel: workspace_json thiếu gitDir');
     return { path: info.path, gitDir: info.gitDir };
@@ -90,6 +93,7 @@ export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo):
     baseSha: info.baseSha,
     head: () => port.readHead(pinned()),
     changedFiles: () => port.changedFiles({ ...pinned(), baseSha: info.baseSha }),
+    pendingFiles: async () => port.changedFiles({ ...pinned(), baseSha: lastHead() ?? info.baseSha }),
     fileStates: async () => {
       const req = { ...pinned(), baseSha: info.baseSha };
       if (port.fileStates) return port.fileStates(req);
