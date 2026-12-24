@@ -484,7 +484,9 @@
       "not_logged_in": "Chưa đăng nhập",
       "model_not_found": "Model không có trong danh sách",
       "unknown_provider": "Provider không có",
-      "team_restricted": "Nhóm không cho dùng"
+      "team_restricted": "Nhóm không cho dùng",
+      "auth_unknown": "Không rõ đăng nhập (vẫn thử)",
+      "read_scope": "Bị chặn bởi phạm vi đọc (readScope)"
     },
     "up": "↑",
     "down": "↓",
@@ -518,6 +520,27 @@
     "source": {
       "default": "Mặc định",
       "custom": "Đã sửa"
+    },
+    "unusableChain": "Không mục nào trong chuỗi dùng được — session cần vai trò này sẽ không tạo được.",
+    "overriddenBy": "{{names}} đang ghi đè chuỗi này (sửa ở Projects › tab Agent của project).",
+    "overriddenByMore": "{{names}} và {{count}} project khác đang ghi đè chuỗi này (sửa ở Projects › tab Agent của project).",
+    "overriddenByError": "Không đọc được project nào đang ghi đè (mã {{code}}).",
+    "reviewer": {
+      "diversity": "Khác biệt với implementer",
+      "diversityValue": {
+        "model": "Khác model (mặc định)",
+        "provider": "Khác provider",
+        "none": "Không yêu cầu"
+      },
+      "noneActive": "Reviewer có thể dùng cùng model với implementer.",
+      "onUnavailable": "Khi model lỗi lúc chạy (không dùng được / hết hạn mức)",
+      "onUnavailableValue": {
+        "fail": "Dừng bước (mặc định)",
+        "next": "Thử mục kế tiếp trong chuỗi"
+      },
+      "noneTitle": "Bỏ yêu cầu khác biệt cho reviewer?",
+      "noneWarning": "Reviewer có thể dùng đúng model đã viết code, nên dễ bỏ sót lỗi của chính model đó. Chỉ áp cho session tạo sau.",
+      "noneConfirm": "Bỏ yêu cầu"
     }
   },
   "security": {

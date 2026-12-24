@@ -1,8 +1,10 @@
 // Settings › Agent (F12 R5–R7; T-12-08): provider từ registry + trạng thái đăng nhập (không tốn token, không hiện
 // giá trị key) + hướng dẫn; chuỗi agent theo vai trò gốc; kết quả resolve thực tế cho một project.
 // Nhãn "mặc định" / "đã sửa" theo `agentRoleSources`; "Về mặc định" → `settings.update({agents:{roles:{<role>:null}}})`
-// (AC-12-40). Phase 1: chưa có diversity / onUnavailable (R6b), vai trò tuỳ chỉnh (R6c).
-import { AGENT_ROLES, type AgentRef, type AgentRole, type SettingsView } from '@aidev/contracts';
+// (AC-12-40). Phase 2 (T-12-34): reviewer có `diversity` / `onUnavailable` (R6b); dòng bị chặn bởi `readScope` cấp app;
+// cảnh báo ngay khi chuỗi rỗng / toàn mục không dùng được (AC-12-19); chú thích "project X đang ghi đè" (AC-12-29);
+// đích `provider:<id>` của khung cuộn tới provider (AC-16-05). Vai trò tuỳ chỉnh (R6c): T-12-35.
+import { AGENT_ROLES, type AgentRef, type AgentRole, type RoleAssignment, type SettingsView } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +13,9 @@ import { toApiError } from '../../engine/transport.ts';
 import { useProjects, useResolve } from '../projects/hooks.ts';
 import { ResolveList } from '../projects/ResolveList.tsx';
 import { useUpdateSettings } from './hooks.ts';
+import { OverriddenBy } from './OverriddenBy.tsx';
 import { ProviderList } from './ProviderList.tsx';
+import { ReviewerOptions, type ReviewerPatch } from './ReviewerOptions.tsx';
 import { RoleChainEditor } from './RoleChainEditor.tsx';
 
 function ResolveSection() {
@@ -37,19 +41,25 @@ function ResolveSection() {
   );
 }
 
-export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'agentDefaults' | 'agentRoleSources'> }) {
+export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'agentDefaults' | 'agentRoleSources' | 'security'> }) {
   const { agents } = view;
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const providers = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}) });
+  // `overriddenBy` xét mọi project; project đổi ghi đè → `project.update` làm mới khoá `roles.list` (projects/hooks.ts).
+  const roles = useQuery({ queryKey: ['roles.list', {}], queryFn: () => engine.call('roles.list', {}) });
   const update = useUpdateSettings();
   const qc = useQueryClient();
 
   /** Merge-patch theo vai trò: chỉ gửi vai trò vừa đổi; `null` = về mặc định. Chuỗi đổi → kết quả resolve đổi (R7). */
-  function save(role: AgentRole, chain: AgentRef[] | null) {
-    const assignment = chain === null ? null : { ...agents.roles[role], chain };
+  function send(role: AgentRole, assignment: RoleAssignment | null) {
     update.mutate({ agents: { roles: { [role]: assignment } } }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ['agents.resolve'] }) });
   }
+  const save = (role: AgentRole, chain: AgentRef[] | null) => send(role, chain === null ? null : { ...agents.roles[role], chain });
+  /** Vai trò reviewer đang dùng (đã sửa, hoặc mặc định built-in). Đổi tuỳ chọn khi đang mặc định → lưu kèm chuỗi mặc định. */
+  const reviewer = agents.roles.reviewer ?? view.agentDefaults.roles.reviewer;
+  const saveReviewer = (patch: ReviewerPatch) => send('reviewer', { ...reviewer, ...patch });
+  const overriddenBy = (role: AgentRole) => roles.data?.items.find((r) => r.id === role && r.source === 'builtin')?.overriddenBy ?? [];
 
   if (providers.isPending) return <p role="status">{t('common:status.loading')}</p>;
   if (providers.isError) return <p className="st-error">{t('settings.loadError', { code: toApiError(providers.error).code })}</p>;
@@ -58,6 +68,7 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
       <h3>{t('agentSettings.providersTitle')}</h3>
       <ProviderList items={providers.data.items} />
       <h3>{t('agentSettings.rolesTitle')}</h3>
+      {roles.isError && <p className="st-hint">{t('agentSettings.overriddenByError', { code: toApiError(roles.error).code })}</p>}
       {AGENT_ROLES.map((role) => (
         <RoleChainEditor
           key={`${role}:${view.agentRoleSources[role]}`}
@@ -65,9 +76,13 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
           chain={view.agentRoleSources[role] === 'custom' ? (agents.roles[role]?.chain ?? null) : null}
           defaultChain={view.agentDefaults.roles[role].chain}
           providers={providers.data.items}
+          readScope={view.security.readScope}
           saving={update.isPending}
           onSave={(c) => save(role, c)}
-        />
+        >
+          <OverriddenBy projects={overriddenBy(role)} />
+          {role === 'reviewer' && <ReviewerOptions assignment={reviewer} saving={update.isPending} onSave={saveReviewer} />}
+        </RoleChainEditor>
       ))}
       <p className="st-status" role="status" aria-live="polite">
         {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('agentSettings.savedForNew') : ''}

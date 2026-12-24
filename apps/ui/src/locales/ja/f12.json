@@ -484,7 +484,9 @@
       "not_logged_in": "未ログイン",
       "model_not_found": "一覧にないモデル",
       "unknown_provider": "プロバイダーがありません",
-      "team_restricted": "チームの制約により使用不可"
+      "team_restricted": "チームの制約により使用不可",
+      "auth_unknown": "ログイン状態不明（試行します）",
+      "read_scope": "読み取り範囲（readScope）によりブロック"
     },
     "up": "↑",
     "down": "↓",
@@ -518,6 +520,27 @@
     "source": {
       "default": "既定",
       "custom": "変更済み"
+    },
+    "unusableChain": "チェーンに使用可能な項目がありません — この役割が必要なセッションは作成できません。",
+    "overriddenBy": "{{names}} がこのチェーンを上書きしています（プロジェクト › エージェント タブで変更）。",
+    "overriddenByMore": "{{names}} ほか {{count}} 件のプロジェクトがこのチェーンを上書きしています（プロジェクト › エージェント タブで変更）。",
+    "overriddenByError": "上書き中のプロジェクトを読み込めませんでした（コード {{code}}）。",
+    "reviewer": {
+      "diversity": "implementer との違い",
+      "diversityValue": {
+        "model": "別モデル（既定）",
+        "provider": "別プロバイダー",
+        "none": "求めない"
+      },
+      "noneActive": "reviewer が implementer と同じモデルを使う場合があります。",
+      "onUnavailable": "実行中にモデルが使えないとき（利用不可 / クォータ超過）",
+      "onUnavailableValue": {
+        "fail": "ステップを停止（既定）",
+        "next": "チェーンの次の項目を試す"
+      },
+      "noneTitle": "reviewer の違いの要件を外しますか？",
+      "noneWarning": "reviewer がコードを書いたのと同じモデルを使う場合があり、そのモデル自身の誤りを見落としやすくなります。今後作成するセッションにのみ適用されます。",
+      "noneConfirm": "要件を外す"
     }
   },
   "security": {
