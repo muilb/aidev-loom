@@ -1,10 +1,10 @@
-// Khung kịch bản check / policy (T-08-10, T-08-11): engine thật, git thật, provider giả ghi file theo bước, check chạy lệnh thật qua
+// Khung kịch bản check / policy / nhật ký (T-08-10, T-08-11, T-13-12): engine thật, git thật, provider giả ghi file theo bước, check chạy lệnh thật qua
 // `ProcessRunner` thật. `gh` giả; `remote` → repo có remote bare cục bộ.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, ProcessResult } from '@aidev/contracts';
+import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ProcessResult } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
@@ -58,20 +58,25 @@ export type Agent = (t: Turn) => Files | undefined;
 export interface ScenarioOptions {
   /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
   files: (root: string) => Files;
-  workflows: Record<string, readonly object[]>;
+  /** Vắng = workflow built-in của repo (`workflows/`). */
+  workflows?: Record<string, readonly object[]>;
   agent: Agent;
+  /** Lời agent (mặc định `xong`) và các lần gọi tool phát trước lời đó. */
+  say?: (t: Turn) => { text: string; tools?: AgentEvent[] } | undefined;
   remote?: boolean;
+  decisionProvider?: DecisionProvider;
 }
 
 interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, tools = [] }: { text: string; tools?: AgentEvent[] } = { text: 'xong' }): FakeStep[] {
   const events: AgentEvent[] = [
-    { type: 'text', text: 'xong' },
+    ...tools,
+    { type: 'text', text },
     { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: 'xong' },
+    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text },
   ];
   return events.map((event) => ({ kind: 'event', event }));
 }
@@ -97,7 +102,7 @@ export async function scenario(o: ScenarioOptions) {
   const { repo, bare } = buildRepo(root, o.files(root), o.remote === true);
   const home = path.join(root, 'home');
   const wfDir = path.join(root, 'wf');
-  put(wfDir, Object.fromEntries(Object.entries(o.workflows).map(([id, steps]) => [`${id}.yaml`, workflow(id, steps)])));
+  put(wfDir, Object.fromEntries(Object.entries(o.workflows ?? {}).map(([id, steps]) => [`${id}.yaml`, workflow(id, steps)])));
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
   const turns: Turn[] = [];
@@ -108,7 +113,7 @@ export async function scenario(o: ScenarioOptions) {
     const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
-    return turnEvents(input);
+    return turnEvents(input, o.say?.(turn));
   } }));
   fs.mkdirSync(home);
   const real = defaultEngineGit(home, onError);
@@ -119,7 +124,10 @@ export async function scenario(o: ScenarioOptions) {
     if (create) prCreates.push(args);
     return Promise.resolve(ok(args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : ''));
   } };
-  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh }, workflowsDir: wfDir, hiddenWorkflows: [], onError });
+  const engine = startEngine({
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh }, hiddenWorkflows: [], onError,
+    ...(o.workflows ? { workflowsDir: wfDir } : {}), ...(o.decisionProvider ? { decisionProvider: o.decisionProvider } : {}),
+  });
   ref.engine = engine;
   engines.push(engine);
 
@@ -131,7 +139,7 @@ export async function scenario(o: ScenarioOptions) {
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
     return r.output as R;
   };
-  await call('command', 'settings.update', { agents: { roles: { implementer: CHAIN } } });
+  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN } } });
   const projectId = (await call<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
   /** Dev xem rồi tin cậy tập lệnh ở commit cấu hình hiện tại. */
   const trust = async () => {
