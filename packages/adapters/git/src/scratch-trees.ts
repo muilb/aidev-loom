@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { WorkspaceError, listAll, type GitClient } from './git.ts';
-import type { Item, Side } from './glob-walk.ts';
+import { breather, type Item, type Side } from './glob-walk.ts';
 import { withScratchDir } from './proven-diff.ts';
 import { objectHash } from './tree-hash.ts';
 
@@ -24,7 +24,8 @@ interface Layer {
 const parentsOf = (p: string): string[] => p.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'));
 
 /** Xếp `items` vào ít lớp: hai bản cũ của một file, hay file `a` và file `a/b` của hai commit khác nhau, phải ở hai lớp. */
-function layersOf(items: Iterable<Item>): Layer[] {
+async function layersOf(items: Iterable<Item>): Promise<Layer[]> {
+  const rest = breather();
   const layers: Layer[] = [];
   /** Lớp đầu tiên còn có thể nhận từng đường dẫn. */
   const next = new Map<string, number>();
@@ -38,6 +39,8 @@ function layersOf(items: Iterable<Item>): Layer[] {
     layer.files.set(item.path, item);
     for (const d of parents) layer.dirs.add(d);
     next.set(item.path, at + 1);
+    const due = rest();
+    if (due) await due;
   }
   return layers;
 }
@@ -86,13 +89,13 @@ function packOf(made: readonly Made[], oidLength: number): Buffer {
   const parts = [head];
   for (const o of made) {
     const body = Buffer.from(o.body, 'latin1');
-    // Loại 1 = commit, 2 = tree; cỡ ghi 4 bit đầu rồi từng 7 bit.
+    // Loại 1 = commit, 2 = tree; cỡ ghi 4 bit đầu rồi từng 7 bit. Không nén: pack chỉ sống vài trăm ms.
     const size = [((o.type === 'commit' ? 1 : 2) << 4) | (body.length & 15)];
     for (let n = body.length >>> 4; n > 0; n >>>= 7) {
       size[size.length - 1] = (size.at(-1) as number) | 0x80;
       size.push(n & 0x7f);
     }
-    parts.push(Buffer.from(size), deflateSync(body, { level: 1 }));
+    parts.push(Buffer.from(size), deflateSync(body, { level: 0 }));
   }
   const all = Buffer.concat(parts);
   return Buffer.concat([all, createHash(oidLength === 64 ? 'sha256' : 'sha1').update(all).digest()]);
@@ -123,14 +126,22 @@ const strange = (what: string): WorkspaceError => new WorkspaceError('git_failed
 
 /** Đếm dòng đổi của `changes` và số dòng bản cũ của `files`, mọi file trong một lượt. `oidLength`: 40 hoặc 64. */
 export async function countAll(git: GitClient, root: string, oidLength: number, changes: Iterable<Item>, files: Iterable<Item>): Promise<LineCounts> {
-  const [diffLayers, lineLayers] = [layersOf(distinct(changes, changeKey)), layersOf(distinct(files, lineKey))];
+  const [diffLayers, lineLayers] = [await layersOf(distinct(changes, changeKey)), await layersOf(distinct(files, lineKey))];
+  const rest = breather();
   const made = new Map<string, Made>();
   const treeOf = (layer: Layer, side: 'before' | 'after'): string =>
     writeTree([...layer.files].flatMap(([p, i]) => (i[side] === null ? [] : [[p, i[side]] as const])), oidLength, made);
-  const pairs = new Map(diffLayers.map((l) => [`${treeOf(l, 'before')} ${treeOf(l, 'after')}`, l]));
+  const [pairs, roots] = [new Map<string, Layer>(), new Map<string, Layer>()];
+  for (const l of diffLayers) {
+    pairs.set(`${treeOf(l, 'before')} ${treeOf(l, 'after')}`, l);
+    await rest();
+  }
   // `git grep` chỉ xét thuộc tính (file nào là nhị phân) khi được đưa commit, không phải khi được đưa cây.
   const commitOf = (tree: string): string => add(made, 'commit', `tree ${tree}\nauthor aidev <> 0 +0000\ncommitter aidev <> 0 +0000\n\n`, oidLength);
-  const roots = new Map(lineLayers.map((l) => [commitOf(treeOf(l, 'before')), l]));
+  for (const l of lineLayers) {
+    roots.set(commitOf(treeOf(l, 'before')), l);
+    await rest();
+  }
   const [changed, lines] = [new Map<string, number>(), new Map<string, number>()];
   const [objects, config] = await Promise.all([git.out(root, ['rev-parse', '--git-path', 'objects']), diffConfig(git, root)]);
 

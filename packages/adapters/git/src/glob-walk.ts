@@ -1,6 +1,7 @@
 // Đi cây git theo glob của `paths` mà không gọi git cho từng glob (F15 R42, T-15-24). Khớp đúng như pathspec `:(glob)` của git: so
 // theo byte (tên là latin1, mỗi ký tự một byte), `*` và `?` trong một đoạn, `**` là cả một đoạn, đường dẫn không có ký tự glob thì
 // khớp cả thư mục trùng tên. Dạng glob mà git hiểu khác (`a**`, `a//b`, `..`) không đi đường này: xem `isPlainGlob`.
+// Khác git ở một chỗ: thư mục có tên đúng là chữ của glob, như thư mục `a*` với glob `a*` (Windows không tạo được tên này).
 import { WorkspaceError, type GitClient } from './git.ts';
 import { TREE_MODE, treeEntries } from './proven-objects.ts';
 import type { Entry } from './tree-hash.ts';
@@ -27,8 +28,14 @@ export interface WalkNode {
 
 /** Trần số nút và đường dẫn của một lượt đi: quá thì ném, bên gọi hỏi git từng glob. */
 const MAX_WALK = 400_000;
-/** Số nút giữa hai lần nhường event loop. */
-const SLICE = 2_000;
+/** Số thư mục mỗi lần đọc: đọc xong thì băm và tách liền một mạch, nên lô quá lớn làm engine đứng. */
+const READ = 2_000;
+
+/** Nhường event loop khi đã chạy liền quá 15 ms: kho lớn có hàng trăm nghìn mục mà engine còn phải trả lời việc khác. */
+export function breather(): () => Promise<void> | undefined {
+  let mark = performance.now();
+  return () => (performance.now() - mark < 15 ? undefined : new Promise<void>((r) => setImmediate(r)).then(() => void (mark = performance.now())));
+}
 
 const clean = (glob: string): string => glob.replace(/^(?:\.?\/)+/, '');
 
@@ -141,9 +148,16 @@ export function createTreeWalk(git: GitClient, repo: string): TreeWalk {
       for (let level = [...roots]; level.length > 0; ) {
         const fresh = [...new Set(level)].filter((n) => !expanded.has(n));
         const need = [...new Set(fresh.flatMap((n) => [n.before, n.after]))].filter((o): o is string => o !== null && !trees.has(o));
-        (await treeEntries(git, repo, need)).forEach((es, i) => trees.set(need[i] as string, new Map(es.map((e) => [e.name, e]))));
-        for (const [i, n] of fresh.entries()) {
-          if (i % SLICE === SLICE - 1) await new Promise<void>((r) => setImmediate(r));
+        const rest = breather();
+        for (let at = 0; at < need.length; at += READ) {
+          const some = need.slice(at, at + READ);
+          for (const [i, es] of (await treeEntries(git, repo, some)).entries()) {
+            trees.set(some[i] as string, new Map(es.map((e) => [e.name, e])));
+            await rest();
+          }
+        }
+        for (const n of fresh) {
+          await rest();
           open(n);
           expanded.add(n);
         }
