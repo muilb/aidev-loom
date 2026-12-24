@@ -1,5 +1,5 @@
 // Logic thuần của hộp thoại Session mới: chọn workflow mặc định (F02 R3, AC-02-09), lọc, lý do chặn nút Bắt đầu.
-import type { AgentResolution, ApiError, ProjectHealth, TrustState, WorkflowSummary } from '@aidev/contracts';
+import type { AgentResolution, ApiError, ProjectHealth, TrustState, WorkflowSummary, WorkflowTrustState } from '@aidev/contracts';
 
 /** Id workflow built-in chat: `Enter` gửi, `Shift+Enter` xuống dòng (F02 R8); mặc định lần đầu (R3). */
 export const CHAT_WORKFLOW_ID = 'chat';
@@ -29,13 +29,15 @@ export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: s
 
 /** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`); `loading`, `creating` không hiện chữ. */
 export type BlockReason =
-  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating';
+  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating';
 
 export interface BlockInput {
   loading: boolean;
   workflow: WorkflowSummary | undefined;
   /** Sức khoẻ và tin cậy của project đang chọn; null = không có project. */
   project: { health: ProjectHealth; trust: { state: TrustState } } | null;
+  /** Tin cậy của đúng bản workflow Xem trước đã đọc (F12 R2d); vắng = engine chưa điền. */
+  workflowTrust?: WorkflowTrustState | undefined;
   projectId: string | null;
   /** `uses` của mọi bước trong Xem trước (kể cả bước bị bỏ qua: engine cũng xét cả workflow). */
   uses: readonly string[];
@@ -60,6 +62,8 @@ export function blockReason(s: BlockInput): BlockReason | null {
     ['trustRequired', health?.trustRequired === true || trust === 'needs_retrust'],
     // Chưa tin cậy chỉ chặn workflow có bước `check` (AC-12-02).
     ['untrusted', trust === 'untrusted' && s.uses.includes('check')],
+    // Cùng cổng với tin cậy lệnh (`gate.check`, plan F05 §11.2 bước 8).
+    ['workflowUntrusted', s.workflowTrust === 'untrusted'],
     ['requiresUnmet', health?.requiresUpdate === true],
     ['needsProject', s.workflow?.workspace === 'worktree' && s.projectId === null],
     // Bước ghi file cần danh tính = `git.commit` (`defaults.writes` của step type, như cổng của engine).
@@ -74,12 +78,16 @@ export function blockReason(s: BlockInput): BlockReason | null {
 }
 
 /** Lý do chặn tương ứng với lỗi `session.create` (cùng câu chữ); undefined = lỗi khác. */
-export function serverBlock(e: Pick<ApiError, 'code' | 'reason'>): BlockReason | undefined {
-  if (e.code === 'trust_required') return 'trustRequired';
+export function serverBlock(e: Pick<ApiError, 'code' | 'reason' | 'trust'>): BlockReason | undefined {
+  // Cổng chặn chỉ vì workflow (diff lệnh rỗng) → màn tin cậy workflow, không phải màn tin cậy lệnh của project.
+  if (e.code === 'trust_required') return e.trust?.workflow && e.trust.added.length + e.trust.changed.length + e.trust.removed.length === 0 ? 'workflowUntrusted' : 'trustRequired';
   if (e.reason === 'requires_unmet') return 'requiresUnmet';
   if (e.reason === 'project_required') return 'needsProject';
   return e.reason === 'identity_missing' ? 'identityMissing' : undefined;
 }
+
+/** Engine báo workflow của project chưa tin cậy (kể cả khi lệnh cũng cần tin cậy lại): có nút mở màn tin cậy workflow. */
+export const needsWorkflowTrust = (e: Pick<ApiError, 'code' | 'trust'> | null): boolean => e?.code === 'trust_required' && e.trust?.workflow !== undefined;
 
 /** Lý do xử lý được ở màn tin cậy của project (R7: có link mở). */
 export const isTrustBlock = (r: BlockReason | null | undefined): boolean => r === 'trustRequired' || r === 'untrusted';

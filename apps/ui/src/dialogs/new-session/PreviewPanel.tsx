@@ -26,7 +26,7 @@ function AgentLine({ a }: { a: AgentResolution }) {
  * Lưu ý kèm chi tiết của engine (T-06-33): không chặn. Tên bước / file / nhãn là chữ của repo: hiện như dữ liệu, ký tự
  * vô hình thành dạng thấy được.
  */
-function NoticeLine({ n }: { n: PreviewNotice }) {
+export function NoticeLine({ n }: { n: PreviewNotice }) {
   const { t } = useTranslation('f02');
   if (n.code === 'max_turns_unsupported') return <>{t('notice.maxTurns', { step: visibleName(n.stepId), provider: n.provider })}</>;
   if (n.code === 'unknown_decide_label') {

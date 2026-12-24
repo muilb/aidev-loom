@@ -93,7 +93,9 @@
     "untrusted": "プロジェクトが未信頼のため、check ステップを含むワークフローは実行できません。",
     "requiresUnmet": "このプロジェクトには新しいバージョンの aidev が必要です。aidev を更新してください。",
     "identityMissing": "ファイルを書き込むステップを含むワークフローには git の ID が必要です。git config user.name / user.email で設定してください。",
-    "openTrust": "信頼の確認画面を開く"
+    "openTrust": "信頼の確認画面を開く",
+    "workflowUntrusted": "プロジェクトのワークフローがこの内容で信頼されていません。実行する前に確認して信頼してください。",
+    "openWorkflowTrust": "ワークフローを確認して信頼"
   },
   "actions": {
     "cancel": "キャンセル",

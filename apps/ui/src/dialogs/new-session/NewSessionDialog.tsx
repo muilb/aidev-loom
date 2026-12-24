@@ -2,10 +2,10 @@
 // Phase 1: ô yêu cầu, chọn workflow (lọc), project, Xem trước, phím (Ctrl+Enter / Enter với chat), tiêu đề mặc định,
 // lịch sử `↑`, workflow mặc định theo project (AC-02-09). Phase 2: form tham số (R4, T-02-08, `params.tsx`);
 // budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base và lý do chặn (R7): T-02-09 (`base.tsx`); Jev (R10): Phase 3.
-// Workflow của project (plan F05 §11.5, T-05-13): gửi `expectedWorkflow` của bản đã xem; `workflow_changed` → đọc lại Xem trước,
-// chưa cho bắt đầu tới khi có bản mới, nội dung đã nhập giữ nguyên.
+// Workflow của project (plan F05 §11.5, T-05-13): gửi `expectedWorkflow` của bản đã xem; chưa tin cậy → màn tin cậy workflow ngay
+// trong hộp thoại (nội dung đã nhập giữ trong `draft`); `workflow_changed` → đọc lại Xem trước, chưa cho bắt đầu tới khi có bản mới.
 // Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
-import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type Params, type SessionDetail, type SessionFieldError, type WorkflowPreview } from '@aidev/contracts';
+import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type Params, type SessionDetail, type WorkflowPreview } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,10 +16,13 @@ import { baseError, showsBase, useBaseDraft } from './base.tsx';
 import { checkBudget, useBudgetDraft } from './budget.ts';
 import { CreateError } from './CreateError.tsx';
 import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRefreshOnFocus, useRequestHistory } from './hooks.ts';
-import { CHAT_WORKFLOW_ID, blockReason, isExplained, isTrustBlock, serverBlock, type BlockReason } from './model.ts';
-import { ParamsForm, rawParams, useParamValues } from './params.tsx';
+import { CHAT_WORKFLOW_ID, blockReason, isExplained, isTrustBlock, needsWorkflowTrust, serverBlock, type BlockReason } from './model.ts';
+import { ParamsForm, rawParams, useParamValues, visibleParamErrors } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
+import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../../screens/workflows/trust/WorkflowTrustPanel.tsx';
 import './new-session.css';
+
+export { visibleParamErrors } from './params.tsx';
 
 export interface NewSessionDialogProps {
   open: boolean;
@@ -44,13 +47,20 @@ export interface NewSessionDialogProps {
 
 export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDialogProps) {
   const { t } = useTranslation('f02');
+  // Màn tin cậy workflow thay chỗ form; quay lại thì form dựng lại từ `draft` (cùng kho của NewSessionProvider).
+  const [trust, setTrust] = useState<WorkflowTrustTarget | null>(null);
+  const [draft] = useState<Draft>(() => rest.draft ?? new Map());
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="ns-overlay" />
         <Dialog.Content className="ns-dialog" aria-describedby={undefined} onEscapeKeyDown={keepOpenForMention}>
-          <Dialog.Title className="ns-title">{t('dialog.title')}</Dialog.Title>
-          <NewSessionForm {...rest} onClose={() => onOpenChange(false)} />
+          <Dialog.Title className="ns-title">{t(trust ? 'f12:workflowTrust.title' : 'dialog.title')}</Dialog.Title>
+          {trust ? (
+            <WorkflowTrustPanel target={trust} onDone={() => setTrust(null)} onBack={() => setTrust(null)} />
+          ) : (
+            <NewSessionForm {...rest} draft={draft} onClose={() => onOpenChange(false)} onOpenWorkflowTrust={setTrust} />
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -73,9 +83,10 @@ interface ActionsProps {
   onCancel(): void;
   onOpenSecurity?: (() => void) | undefined;
   onOpenTrust?: (() => void) | undefined;
+  onOpenWorkflowTrust?: (() => void) | undefined;
 }
 
-function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity, onOpenTrust }: ActionsProps) {
+function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust }: ActionsProps) {
   const { t } = useTranslation('f02');
   const explained = isExplained(blocked);
   const server = serverError ? serverBlock(serverError) : undefined;
@@ -97,6 +108,11 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
       {onOpenTrust && (isTrustBlock(blocked) || isTrustBlock(server)) && (
         <button type="button" onClick={onOpenTrust}>
           {t('blocked.openTrust')}
+        </button>
+      )}
+      {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || needsWorkflowTrust(serverError)) && (
+        <button type="button" onClick={onOpenWorkflowTrust}>
+          {t('blocked.openWorkflowTrust')}
         </button>
       )}
       <button type="button" onClick={onCancel}>
@@ -128,6 +144,7 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typ
     loading: d.loading,
     workflow: wf,
     project: state,
+    workflowTrust: preview.data?.trust,
     projectId: d.projectId,
     uses: preview.data?.steps.map((s) => s.uses) ?? [],
     baseOk: badBase === undefined,
@@ -142,11 +159,10 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typ
   return { preview, budgetDraft, budget, unresolved, blocked, base };
 }
 
-type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange'> & { onClose(): void };
+type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, params: paramsProp, draft: draftProp, onCreated, onOpenSecurity, onOpenTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, onCreated, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
-  const [draft] = useState<Draft>(() => draftProp ?? new Map());
   const d = useNewSessionData(projectProp, workflowProp, draft);
   const history = useRequestHistory();
   const [request, setRequest] = useDraftState(draft, 'request', requestProp ?? '');
@@ -154,7 +170,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
   const [title, setTitle] = useDraftState(draft, 'title', '');
   const [attempted, setAttempted] = useState(false);
   const { t } = useTranslation('f02');
-  const { create, pending, error } = useCreateSession((session, a) => {
+  const { create, pending, error, clearError } = useCreateSession((session, a) => {
     if (a.request) history.remember(a.request);
     onCreated?.(session);
     onClose();
@@ -211,21 +227,8 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
         onCancel={onClose}
         onOpenSecurity={onOpenSecurity && (() => (onClose(), onOpenSecurity()))}
         onOpenTrust={onOpenTrust && d.projectId !== null ? () => (onClose(), onOpenTrust(d.projectId as string)) : undefined}
+        onOpenWorkflowTrust={wf && d.projectId !== null ? () => (clearError(), onOpenWorkflowTrust({ projectId: d.projectId as string, id: wf.id, base: base?.choice.applied })) : undefined}
       />
     </form>
   );
-}
-
-/**
- * Lỗi tham số hiện tại trường: lỗi `validateSessionInput` tại chỗ, lỗi của engine (`params.<tên>`) đè lên. "Bắt buộc"
- * chỉ hiện sau khi người dùng đã sửa trường hoặc bấm Bắt đầu (như ô yêu cầu); lỗi khác (pattern, kiểu…) hiện ngay.
- */
-export function visibleParamErrors(local: Record<string, SessionFieldError>, server: Record<string, string>, shown: (name: string) => boolean): Partial<Record<string, SessionFieldError>> {
-  const out: Partial<Record<string, SessionFieldError>> = {};
-  for (const [k, code] of Object.entries(local)) {
-    const name = k.replace(/^params\./, '');
-    if (k.startsWith('params.') && (code !== 'required' || shown(name))) out[name] = code;
-  }
-  for (const [k, code] of Object.entries(server)) if (k.startsWith('params.')) out[k.slice('params.'.length)] = code as SessionFieldError;
-  return out;
 }

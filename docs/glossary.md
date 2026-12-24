@@ -332,6 +332,15 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 |---|---|---|---|
 | version to run | Bản sẽ chạy | 実行される版 | nguồn + commit ở Xem trước; gửi lại ở `expectedWorkflow` |
 | workflow changed (at base) | Workflow ở base vừa đổi | ベースのワークフローが変更されました | `conflict` / `workflow_changed` (AC-05-18) |
+| trust workflow / trust this workflow | Tin cậy workflow / Tin cậy workflow này | ワークフローの信頼 / このワークフローを信頼する | tin cậy theo nội dung, riêng với tin cậy lệnh của project; chỉ từ UI (INV-10) |
+| view and trust workflow | Xem và tin cậy workflow | ワークフローを確認して信頼 | nút ở hộp thoại Session mới khi workflow project chưa tin cậy |
+| prompt file | file prompt | プロンプトファイル | `prompt_file` |
+| command file called by a prompt | file lệnh mà prompt gọi | プロンプトが呼び出すコマンドファイル | `.claude/commands/*.md` (plan F05 §11.9) |
+| sanitized (version) | bản đã làm sạch | 無害化済みの内容 | F06 R2b; cùng chữ 無害化 với `f02:notice.sanitized` |
+| untrusted / trusted / differs from trusted version (file) | Chưa tin cậy / Đã tin cậy / Khác bản đã tin cậy | 未信頼 / 信頼済み / 信頼済みの版と異なります | trạng thái từng file ở màn tin cậy workflow |
+| hidden character / bidirectional control character | ký tự ẩn / ký tự đảo chiều (đổi hướng chữ) | 不可視文字 / 双方向制御文字 | hiện thành ⟨U+XXXX⟩ có màu |
+| zero-width character / control character / lone CR | ký tự không độ rộng / ký tự điều khiển / ký tự CR đứng riêng | ゼロ幅文字 / 制御文字 / 単独の CR | tên nhóm khi rê chuột lên ⟨U+XXXX⟩ |
+| profile (of an agent step) | profile | プロファイル | `with.profile` của bước `agent` |
 
 ## 4. Thao tác
 

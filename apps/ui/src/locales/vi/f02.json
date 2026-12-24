@@ -93,7 +93,9 @@
     "untrusted": "Project chưa được tin cậy, chưa chạy được workflow có bước check.",
     "requiresUnmet": "Project cần bản aidev mới hơn. Hãy cập nhật aidev.",
     "identityMissing": "Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.",
-    "openTrust": "Mở màn tin cậy"
+    "openTrust": "Mở màn tin cậy",
+    "workflowUntrusted": "Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.",
+    "openWorkflowTrust": "Xem và tin cậy workflow"
   },
   "actions": {
     "cancel": "Huỷ",
