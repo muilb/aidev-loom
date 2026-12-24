@@ -317,3 +317,17 @@
   margin: 0 0 var(--space-2);
   padding-inline-start: 24px;
 }
+
+/* Tab Checks (T-12-31): danh sách gọn, hàng nút Self-test. */
+.pj-ck-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pj-ck-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
