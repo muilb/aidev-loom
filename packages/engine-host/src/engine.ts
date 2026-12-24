@@ -12,7 +12,7 @@ import {
   registerBudgetHandlers, registerChatHandlers, registerGuardHandlers, registerRecoverHandlers, registerRunnerHandlers,
   registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
-import { implementerChainCheck, registerAgentsHandlers } from '@aidev/service-agents';
+import { type AgentServices, implementerChainCheck, registerAgentsHandlers } from '@aidev/service-agents';
 import { registerRolesHandlers, withProjectRoleCheck } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
@@ -114,7 +114,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     const anchors = home ? { anchors: anchorFileReader(path.join(home, ANCHORS_FILE)) } : {};
     // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
     const exportPorts = { home, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
-    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts });
+    // `data.cleanupPreview` (T-13-10): file phiên SDK đo qua cổng của provider (F06 R17), không tự duyệt thư mục của SDK.
+    const { providers } = r.services as AgentServices;
+    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers });
     deps.onClose?.(() => jobs.close());
   };
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04).

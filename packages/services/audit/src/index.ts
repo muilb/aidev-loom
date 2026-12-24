@@ -6,6 +6,7 @@ import type { KernelRouter } from '@aidev/kernel';
 import { type AuditJobs, type AuditJobsOptions, createAuditJobs } from './jobs.ts';
 import { type AnchorSource, prepareVerify, runVerify } from './verify.ts';
 import { type ExportPorts, prepareExport, runExport } from './export.ts';
+import { type CleanupPorts, createCleanupPlans } from './cleanup-plan.ts';
 
 export {
   type AuditJobKind, type AuditJobResult, type AuditJobs, type AuditJobsOptions, createAuditJobs, type JobContext, jobError,
@@ -13,15 +14,19 @@ export {
 } from './jobs.ts';
 export { type AnchorSource, prepareVerify, runVerify } from './verify.ts';
 export { eventLine, type ExportJob, type ExportPorts, prepareExport, runExport } from './export.ts';
+export {
+  type CleanupItems, type CleanupPlans, type CleanupPorts, createCleanupPlans, GZIP_AFTER_DAYS, PLAN_TTL_MS, PLANS_MAX, scanCleanup,
+  type SdkSessionItem, SPLIT_CALLS_MAX, type TranscriptItem,
+} from './cleanup-plan.ts';
 
 /** Cổng engine-host nối vào service-audit. */
-export interface AuditPorts extends AuditJobsOptions, ExportPorts {
+export interface AuditPorts extends AuditJobsOptions, ExportPorts, CleanupPorts {
   /** Neo `logs/audit-anchors.log` (F13 R3, R4); vắng = không neo. */
   anchors?: AnchorSource;
 }
 
 /**
- * Đăng ký handler của `service-audit` (`audit.cancel`, `audit.verify`, `audit.export`) và dựng bộ chạy job nền đẩy topic
+ * Đăng ký handler của `service-audit` (`audit.cancel`, `audit.verify`, `audit.export`, `data.cleanupPreview`) và dựng bộ chạy job nền đẩy topic
  * `audit`. Trả bộ chạy để engine-host gọi `close()` khi tắt (job dở bị bỏ).
  */
 export function registerAuditHandlers(router: KernelRouter, ports: AuditPorts = {}): AuditJobs {
@@ -35,5 +40,7 @@ export function registerAuditHandlers(router: KernelRouter, ports: AuditPorts = 
     const job = prepareExport(router.services, input, ports);
     return jobs.start('export', (ctx) => runExport(router.services, job, ctx, ports));
   });
+  const plans = createCleanupPlans(router.services, ports);
+  router.handle('data.cleanupPreview', () => plans.preview());
   return jobs;
 }
