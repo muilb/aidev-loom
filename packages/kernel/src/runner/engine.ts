@@ -48,11 +48,7 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
   const turns = turnQueueOf(rt, (_provider, sessionId) =>
     defer(() => {
       publish('slots', [scheduler.slots()]);
-      try {
-        engine.refresh(sessionId);
-      } catch (err) {
-        onError(err);
-      }
+      push(sessionId);
     }),
   );
   const scheduler: Scheduler = createScheduler({
@@ -62,17 +58,26 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     })),
     maxPerProject: () => rt.settings.maxPerProject?.(),
   });
-  // Lý do chờ: `queued` → scheduler; `running` đang chờ lượt agent → hàng provider / 429 (Owner chọn 2026-12-18).
+  // Lý do chờ: `queued` → scheduler; `running` đang chờ lượt agent → hàng provider / 429 (Owner chọn 2026-12-18), không thì
+  // khoá `exclusive` của check (02 §6.1, T-08-17).
   // `pausePending` chỉ biết được ở engine chạy session; `pendingApprovalId` cần `ReviewPort` (vắng → field vắng).
   const extras = (row: SessionRow) => {
     const agent = currentAgent(services, row.id, row.currentStepId);
-    const queueReason = row.state === 'running' ? turnWaitReason(services, rt, row.id) : scheduler.queueReason(row.id);
+    const queueReason = row.state === 'running' ? (turnWaitReason(services, rt, row.id) ?? rt.stepWaits?.reason(row.id) ?? null) : scheduler.queueReason(row.id);
     const review = rt.review;
     return {
       queueReason, ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id), manifest: (p: string) => rt.providers.get(p)?.manifest,
       ...(review ? { pendingApprovalId: pendingApprovalOf(services.db, review, row) } : {}),
       ...(rt.memoryUsage ? { memory: rt.memoryUsage(row.id) } : {}),
     };
+  };
+  /** `refresh` trong callback của bus / hàng chờ: lỗi chỉ ghi log. */
+  const push = (id: string): void => {
+    try {
+      engine.refresh(id);
+    } catch (err) {
+      onError(err);
+    }
   };
   const engine: SessionEngine = {
     rt, scheduler, runner,
@@ -89,20 +94,16 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
       const off = scheduler.attach();
       const offRefresh = services.bus.subscribe((events: readonly DomainEventView[]) => {
         const ids = new Set(events.filter((e) => e.sessionId !== null && REFRESH_ON.has(e.type)).map((e) => e.sessionId as string));
-        for (const id of ids) {
-          try {
-            engine.refresh(id);
-          } catch (err) {
-            onError(err);
-          }
-        }
+        for (const id of ids) push(id);
       });
+      const offWaits = rt.stepWaits?.watch((id) => defer(() => push(id)));
       // Topic `approvals` (F09, T-09-02): số approval đang chờ, đẩy sau commit khi đổi.
       const offApprovals = rt.review ? watchApprovals(services, rt.review, publish, onError) : () => {};
       rt.onClose(() => {
         closed = true;
         off();
         offRefresh();
+        offWaits?.();
         offApprovals();
         runner.abortAll('shutdown');
       });

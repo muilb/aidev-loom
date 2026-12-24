@@ -86,7 +86,7 @@ export interface EngineRuntimeOptions {
   /** `ctx.git` của session có worktree (T-10-09, `sessionGitPort`), engine.ts dựng cùng `worktrees`. */
   sessionGit?: SessionGitPort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
-  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'openPlugin' | 'stepGateways' | 'guardTrust'> | undefined;
+  sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'openPlugin' | 'stepGateways' | 'stepWaits' | 'guardTrust'> | undefined;
   /** Cấu hình agent của project (T-12-20, `projectAgentConfig`); vắng → resolve theo cài đặt app. */
   projectAgents?: ProjectAgentConfig | undefined;
   /** Phạm vi đọc hiệu lực (T-06-49, `effectiveReadScope`); vắng → lõi chỉ cho đọc trong worktree. */
@@ -202,6 +202,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     guardScripts,
     // Bước shell của chuỗi guard (T-06-52): Bash / PowerShell qua được khi mọi đường dẫn của lệnh nằm trong phạm vi.
     shellInspector: engineShellInspector(),
+    ...(o.sessionConfig?.stepWaits ? { stepWaits: o.sessionConfig.stepWaits } : {}),
     ...(o.sessionConfig?.guardTrust ? { guardTrust: o.sessionConfig.guardTrust } : {}),
     onError: o.onError,
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),
