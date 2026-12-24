@@ -2,6 +2,7 @@
 // tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lỗi agent. Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
 import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
@@ -62,6 +63,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         <>
           <p className="tr-turn">
             {t('transcript.turn', { provider: row.agent.provider, model: row.agent.model, turn: row.turn })}
+            {row.unscoped && <UnscopedBadge />}
           </p>
           {extra}
         </>
