@@ -4,10 +4,14 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { listPathsAt } from '@aidev/adapter-git';
+import { openStore } from '@aidev/adapter-store';
+import type { MemorySelectRequest, ModelInfo } from '@aidev/contracts';
 import { createTeamSource, createVerifyMarker } from '@aidev/service-memory';
 import { describe, expect, it } from 'vitest';
 import { defaultEngineGit, gitMemoryTree } from '../src/index.ts';
+import { attachMemory } from '../src/memory-tree.ts';
 import { globPathspec, gitVerify } from '../src/memory-verify.ts';
+import { UNSUPPORTED_STEP_GATEWAYS } from '../src/step-gateways.ts';
 import { tempHome } from './helpers.ts';
 
 let clock = Date.parse('2026-01-01T00:00:00Z') / 1000;
@@ -117,5 +121,35 @@ describe('engine-host: nhãn cần xác minh của kho nhóm ở commit base (F1
     expect((await mark({ root, configSha: b }, units)).size).toBe(0);
     expect(errors).toEqual([]);
     expect(git(root, ['status', '--porcelain'])).toBe('');
+  });
+});
+
+describe('engine-host: bước chọn memory gắn nhãn cần xác minh (F15 R42, R24, R26; T-15-07)', () => {
+  it('AC-15-22: cổng ctx.memory của engine đọc kho ở commit base đã xoá src/auth/token.ts → khối có "(pitfall, cần xác minh)", điểm bị trừ', async () => {
+    const { root, client } = setup();
+    const md = '---\nid: auth-token-refresh\ntitle: Refresh token\nsummary: Không gọi /oauth/refresh trực tiếp\ntype: pitfall\n'
+      + 'paths: [src/auth/token.ts, src/auth/client.ts]\ntags: [refresh]\nsources: [{ pr: 812 }]\n---\nthân\n';
+    commit(root, { 'src/auth/token.ts': lines(5), 'src/auth/client.ts': lines(5), '.aidev/memory/auth-token-refresh.md': md });
+    const base = commit(root, { 'src/auth/token.ts': null });
+    const treeHash = git(root, ['rev-parse', `${base}:.aidev/memory`]);
+
+    const db = openStore(':memory:');
+    db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run('p1', 'p1', root);
+    const config = { level: 'standard', retrieval: { active: 'score@1', shadow: [] }, consolidate: 'off', types: [], sources: { episodes: false }, holdout: 0, enabled: true, configSha: base, memoryHoldout: false };
+    db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, memory_config_json, memory_versions_json, created_at) VALUES (?, ?, ?, ?, 0)')
+      .run('h1', JSON.stringify({ workflow: { id: 'implement', title: 'Implement', steps: [{ id: 'code', uses: 'agent' }] } }), JSON.stringify(config), JSON.stringify({ team: treeHash }));
+    db.prepare(`INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, request, params_json, state, created_at, updated_at) VALUES ('s1', 1, 'p1', 'h1', 'Sửa lỗi', 'Sửa lỗi refresh token', '{}', 'running', 0, 0)`).run();
+    db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES ('r0', 's1', 'code', 1, 1, 'passed', ?)").run(JSON.stringify({ filesChanged: ['src/auth/client.ts'] }));
+    db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES ('r1', 's1', 'code', 1, 2, 'running', NULL)").run();
+
+    const errors: unknown[] = [];
+    const runtime = { snapshotSlots: undefined as undefined | unknown[], stepGateways: (_at: unknown) => UNSUPPORTED_STEP_GATEWAYS };
+    attachMemory(runtime as never, { git: client, db, aidevHome: tempHome(), onError: (e) => errors.push(e) });
+    const model: ModelInfo = { id: 'fake', family: 'fake', capabilities: { structuredOutput: true, effort: [], contextTokens: 200_000 }, costTier: 'mid' };
+    const req: MemorySelectRequest = { stepRunId: 'r1', stepId: 'code', role: 'implementer', profile: 'workspace-write' as MemorySelectRequest['profile'], model, config: undefined };
+    const r = await runtime.stepGateways({ sessionId: 's1', stepRunId: 'r1', projectId: 'p1' }).memory.select(req);
+    db.close();
+    expect(r.block).toContain('- [auth-token-refresh] (pitfall, cần xác minh) Không gọi /oauth/refresh trực tiếp');
+    expect(errors).toEqual([]);
   });
 });
