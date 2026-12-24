@@ -117,9 +117,11 @@ export interface WorkflowPickerProps {
   onSelect(id: string): void;
   pending: boolean;
   errorCode: string | undefined;
+  /** Không đọc được workflow của project: danh sách chỉ còn built-in. */
+  projectErrorCode?: string | undefined;
 }
 
-export function WorkflowPicker({ name, workflows, selected, missing, onSelect, pending, errorCode }: WorkflowPickerProps) {
+export function WorkflowPicker({ name, workflows, selected, missing, onSelect, pending, errorCode, projectErrorCode }: WorkflowPickerProps) {
   const { t } = useTranslation('f02');
   const [filter, setFilter] = useState('');
   const shown = filterWorkflows(workflows, filter);
@@ -130,6 +132,11 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
       {missing !== undefined && (
         <p className="ns-warn" role="status">
           {t('workflow.missing', { id: missing })}
+        </p>
+      )}
+      {projectErrorCode !== undefined && (
+        <p className="ns-warn" role="status">
+          {t('f05:list.projectFailed', { code: projectErrorCode })}
         </p>
       )}
       {errorCode !== undefined ? (

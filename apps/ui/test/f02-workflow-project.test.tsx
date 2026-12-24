@@ -2,7 +2,7 @@
 // T-05-13: hộp thoại Session mới với workflow của project (plan F05 §11.5; F02 R3, R6, R7; F12 R2d): Xem trước hiện bản sẽ chạy,
 // mọi lần tạo gửi `expectedWorkflow`; `workflow_changed` đọc lại Xem trước và giữ nội dung đã nhập (AC-05-18); chưa tin cậy →
 // nút Bắt đầu tắt, mở màn tin cậy workflow ngay trong hộp thoại, tin cậy xong quay lại tạo được (AC-05-17).
-import type { WorkflowSummary } from '@aidev/contracts';
+import { ApiFailure, apiError, type WorkflowSummary } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -163,5 +163,37 @@ describe('Workflow project chưa tin cậy (AC-05-17, F12 R2d)', () => {
     await screen.findByRole('dialog', { name: 'Session mới' });
     expect(request().value).toBe('Xem lại PR');
     expect(env.created).toHaveLength(0);
+  });
+
+  it('AC-05-19 (UI): không đọc được workflow của project → nêu lý do, vẫn chọn được chat built-in và bắt đầu', async () => {
+    const env = setup();
+    env.engine.handle('workflow.list', (input) => {
+      if (input.projectId !== undefined) throw new ApiFailure(apiError('not_found', 'fake', { reason: 'config_commit_not_found' }));
+      return { items: [FAKE_CHAT_WORKFLOW] };
+    });
+    await env.open();
+    expect(await screen.findByText('Không đọc được workflow của project (not_found).')).toBeTruthy();
+    await env.user.click(await screen.findByRole('radio', { name: /Chat/ }));
+    await env.user.type(request(), 'chào');
+    await enabled();
+    await env.user.click(start());
+    await waitFor(() => expect(env.created).toHaveLength(1));
+    expect(env.calls('session.create')[0]).toMatchObject({ workflowId: 'chat', projectId: WEB, expectedWorkflow: { source: 'built-in' } });
+  });
+
+  it('F05 R1: workflow mới của project (vừa fetch) hiện khi mở lại hộp thoại hoặc quay lại cửa sổ, không cần mở lại app', async () => {
+    const env = setup();
+    let items = [FAKE_CHAT_WORKFLOW];
+    env.engine.handle('workflow.list', () => ({ items }));
+    await env.open();
+    await screen.findByRole('radio', { name: /Chat/ });
+    expect(screen.queryByRole('radio', { name: /Review X/ })).toBeNull();
+    items = [FAKE_CHAT_WORKFLOW, REVIEW];
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByRole('radio', { name: /Review X/ })).toBeTruthy();
+    await env.user.click(screen.getByRole('button', { name: 'Huỷ' }));
+    items = [FAKE_CHAT_WORKFLOW, { ...REVIEW, title: 'Review Y' }];
+    await env.open();
+    expect(await screen.findByRole('radio', { name: /Review Y/ })).toBeTruthy();
   });
 });
