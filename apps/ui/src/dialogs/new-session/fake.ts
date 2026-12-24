@@ -6,6 +6,7 @@ import {
   APP_BUDGET_CAP,
   apiError,
   defaultSessionTitle,
+  WORKFLOW_CHANGED,
   evalWhen,
   parseWhen,
   validateSessionInput,
@@ -96,6 +97,10 @@ export interface FakeNewSessionOptions {
   notices?: WorkflowPreview['notices'];
   /** Ràng buộc nhóm khi có project; vắng → không mục nào. */
   teamRestrictions?: NonNullable<WorkflowPreview['teamRestrictions']>;
+  /** Workflow project chưa tin cậy (F12 R2d): Xem trước `untrusted`, `session.create` có project → `trust_required`. */
+  untrusted?: (wf: WorkflowSummary) => boolean;
+  /** Mã nội dung hiện tại của workflow (`expectedWorkflow`); vắng → `HASH`. Đổi giữa Xem trước và tạo → `workflow_changed`. */
+  hash?: (wf: WorkflowSummary) => string;
 }
 
 export interface FakeNewSessionStore {
@@ -151,7 +156,21 @@ export function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base 
     warnings: worktree ? (opts.warnings ?? []) : [],
     ...(opts.notices ? { notices: opts.notices } : {}),
     teamRestrictions: projectId === undefined ? null : (opts.teamRestrictions ?? {}),
+    workflow: { source: wf.source, hash: opts.hash?.(wf) ?? HASH, configSha: projectId === undefined && wf.source !== 'project' ? null : FAKE_BASE_SHA[base?.kind ?? 'remote'] },
+    trust: wf.source !== 'project' ? 'not_required' : opts.untrusted?.(wf) ? 'untrusted' : 'trusted',
   };
+}
+
+/** Như cổng của engine: bản đã xem khác bản hiện tại → `workflow_changed`; workflow project chưa tin cậy → `trust_required`. */
+function fakeGate(wf: WorkflowSummary, input: ApiParsedInput<'session.create'>, opts: FakeNewSessionOptions): string {
+  const hash = opts.hash?.(wf) ?? HASH;
+  const seen = input.expectedWorkflow;
+  if (seen && (seen.hash !== hash || seen.source !== wf.source)) throw new ApiFailure(apiError('conflict', 'fake: workflow đã đổi', { reason: WORKFLOW_CHANGED }));
+  if (input.projectId !== undefined && wf.source === 'project' && opts.untrusted?.(wf)) {
+    const workflow = { id: wf.id, configSha: FAKE_BASE_SHA.remote, files: [{ kind: 'workflow' as const, path: `.aidev/workflows/${wf.id}.yaml`, reason: 'new' as const }] };
+    throw new ApiFailure(apiError('trust_required', 'fake: workflow chưa tin cậy', { trust: { projectId: input.projectId, added: [], changed: [], removed: [], workflow } }));
+  }
+  return hash;
 }
 
 export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewSessionStore {
@@ -170,6 +189,8 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
       'workflow.preview': (input) => fakePreview(find(input.id), input, opts),
       'session.create': (input) => {
         const wf = find(input.workflowId);
+        // Thứ tự như engine (T-05-12): so bản đã xem, tin cậy, rồi mới tới tham số.
+        const hash = fakeGate(wf, input, opts);
         const v = validateSessionInput(wf, { request: input.request ?? null, params: input.params });
         if (!v.ok) throw new ApiFailure(apiError(v.code, 'fake: session input', { fieldErrors: v.fieldErrors }));
         const now = Date.now();
@@ -179,7 +200,7 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
           title: input.title ?? defaultSessionTitle(wf, v.value.request, v.value.params),
           projectId: input.projectId ?? null,
           parentId: null,
-          workflow: { id: wf.id, title: wf.title, source: wf.source, hash: HASH },
+          workflow: { id: wf.id, title: wf.title, source: wf.source, hash },
           request: v.value.request,
           params: v.value.params,
           state: 'queued',

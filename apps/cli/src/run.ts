@@ -3,9 +3,11 @@
 // T-06-36: in tiến độ từng bước (stderr) + link PR (stdout); `aidev-cli resume <id>` chạy tiếp session của CLI.
 // Không có lệnh duyệt / tin cậy (Q5-F06-5, INV-10): chờ duyệt → mã thoát riêng + hướng dẫn chạy trong app desktop (app không thấy
 // session của CLI vì `AIDEV_HOME` riêng). `resume` dùng cho session `paused` / `failed` còn chạy tiếp được.
+// T-05-13: `session.create` gửi `expectedWorkflow` = bản `workflow.get` vừa đọc (plan F05 §11.2); workflow của project chưa tin cậy
+// hay vừa đổi → dừng kèm hướng dẫn, CLI không tin cậy hộ (§11.8 mục 7).
 // Mã thoát: 0 = xong / chờ nhập (chat); 1 = failed / cancelled / paused / lỗi engine; 2 = đầu vào sai; 3 = chờ duyệt.
 import {
-  ApiFailure, TERMINAL_STATES, validateSessionInput, type EngineApi, type SessionDetail, type StepView, type TranscriptEntry,
+  ApiFailure, TERMINAL_STATES, validateSessionInput, WORKFLOW_CHANGED, type ApiError, type EngineApi, type SessionDetail, type StepView, type TranscriptEntry,
 } from '@aidev/contracts';
 import type { DecisionEval } from '@aidev/engine-host';
 import { ArgsError, parseCliArgs, type ResumeArgs, type RunArgs } from './args.ts';
@@ -27,6 +29,23 @@ const POLL_MS = 200;
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/**
+ * Hướng dẫn kèm lỗi mà CLI không tự xử lý được: tin cậy chỉ làm trong app (Q5-F06-5, INV-10, INV-21); workflow đổi giữa lúc đọc và
+ * lúc tạo (AC-05-18). Tên file là chữ của repo: in qua `JSON.stringify` để ký tự điều khiển không vào terminal nguyên dạng.
+ */
+function guidance(e: ApiError): string | null {
+  if (e.code === 'conflict' && e.reason === WORKFLOW_CHANGED) {
+    return 'workflow vừa đổi ở base giữa lúc đọc và lúc tạo session (ví dụ fetch được bản mới): chưa tạo gì, chạy lại lệnh để dùng bản mới';
+  }
+  if (e.code !== 'trust_required') return null;
+  const wf = e.trust?.workflow;
+  const commands = e.trust ? e.trust.added.length + e.trust.changed.length + e.trust.removed.length : 0;
+  const lines: string[] = [];
+  if (commands > 0 || !wf) lines.push('project cần tin cậy lệnh của .aidev/ trước');
+  if (wf) lines.push(`workflow ${JSON.stringify(wf.id)} của project chưa được tin cậy đúng nội dung ở commit ${wf.configSha.slice(0, 12)}: ${wf.files.map((f) => `${f.kind} ${JSON.stringify(f.path)} (${f.reason})`).join(', ')}`);
+  return `${lines.join('; ')}. CLI không có lệnh tin cậy (INV-10): hãy thêm project và chạy workflow này trong app aidev để xem và tin cậy`;
+}
+
 /** Lỗi in ra stderr dạng một dòng JSON `{error, message, fieldErrors?}` (máy đọc được, giống envelope API). */
 function printError(io: RunIo, err: unknown): number {
   if (err instanceof ArgsError) {
@@ -35,8 +54,8 @@ function printError(io: RunIo, err: unknown): number {
   }
   if (err instanceof ApiFailure) {
     const { code, message, fieldErrors } = err.error;
-    // Tin cậy lệnh của project không làm được ở CLI (Q5-F06-5, INV-21): chỉ hướng dẫn.
-    if (code === 'trust_required') io.err('project cần tin cậy lệnh của .aidev/ trước: CLI không có lệnh tin cậy (INV-10), hãy thêm project và chạy workflow này trong app aidev');
+    const hint = guidance(err.error);
+    if (hint) io.err(hint);
     io.err(JSON.stringify({ error: code, message, ...(fieldErrors ? { fieldErrors } : {}) }));
     return code === 'invalid_input' || code === 'validation_failed' ? EXIT_INPUT : EXIT_FAILED;
   }
@@ -118,7 +137,7 @@ async function report(api: EngineApi, done: SessionDetail, io: RunIo): Promise<n
 
 async function runCommand(api: EngineApi, args: RunArgs, io: RunIo): Promise<number> {
   const pid = await projectId(api, args);
-  const { workflow } = await api.call('workflow.get', { id: args.workflowId, ...(pid ? { projectId: pid } : {}) });
+  const { workflow, source, hash } = await api.call('workflow.get', { id: args.workflowId, ...(pid ? { projectId: pid } : {}) });
   const checked = validateSessionInput(workflow, { request: args.request ?? null, params: args.params });
   if (!checked.ok) {
     io.err(JSON.stringify({ error: checked.code, fieldErrors: checked.fieldErrors }));
@@ -127,6 +146,7 @@ async function runCommand(api: EngineApi, args: RunArgs, io: RunIo): Promise<num
   const { session } = await api.call('session.create', {
     workflowId: args.workflowId, ...(pid ? { projectId: pid } : {}),
     ...(checked.value.request !== null ? { request: checked.value.request } : {}), params: checked.value.params,
+    expectedWorkflow: { source, hash },
   });
   io.err(`session ${session.id}: ${args.workflowId}`);
   return report(api, await follow(api, session.id, args.timeoutMs, io), io);
