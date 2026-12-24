@@ -12,7 +12,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 
 /** Nhánh khi bước trượt: ký hiệu cho mắt, câu đầy đủ cho trình đọc màn hình. `stop` là mặc định nên không ghi. */
-function OnFail({ onFail }: { onFail: PreviewOnFail }) {
+export function OnFail({ onFail }: { onFail: PreviewOnFail }) {
   const { t } = useTranslation('f05');
   if (onFail === 'stop') return null;
   if (onFail === 'continue') return <span className="wf-step-note">{t('step.continue')}</span>;

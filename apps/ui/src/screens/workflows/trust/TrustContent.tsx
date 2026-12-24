@@ -1,0 +1,128 @@
+// Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): các bước (profile, prompt viết trong bước, logic bước),
+// toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
+// không rút gọn; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩` (`HiddenText`).
+import { previewOnFail, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt } from '@aidev/contracts';
+import { useTranslation } from 'react-i18next';
+import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
+import { OnFail } from '../StepsPreview.tsx';
+import { hiddenCount } from './hidden-chars.ts';
+import { HiddenText } from './HiddenText.tsx';
+
+type Reviewed = WorkflowTrustInfo['file'];
+
+/** Trạng thái tin cậy và commit gần nhất đổi file; engine không đọc được `git log` thì tác giả rỗng. */
+function Review({ r }: { r: Pick<Reviewed, 'trust' | 'lastCommit'> }) {
+  const { t } = useTranslation('f12');
+  return (
+    <p className="wt-meta">
+      <span className="wt-badge" data-trust={r.trust}>
+        {t(`workflowTrust.fileTrust.${r.trust}`)}
+      </span>{' '}
+      {r.lastCommit.author === '' ? (
+        <span className="wt-warn">{t('projects.review.lastCommitUnknown')}</span>
+      ) : (
+        <>
+          {t('projects.review.lastCommit')} <code title={r.lastCommit.sha}>{r.lastCommit.sha.slice(0, 12)}</code> · <HiddenText text={r.lastCommit.author} />
+        </>
+      )}
+    </p>
+  );
+}
+
+/** Toàn văn kèm số ký tự ẩn (nếu có) để dev không bỏ sót. */
+function Body({ text }: { text: string }) {
+  const { t } = useTranslation('f12');
+  const n = hiddenCount(text);
+  return (
+    <>
+      {n > 0 && (
+        <p className="wt-warn" role="note">
+          {t('workflowTrust.hiddenCount', { count: n })}
+        </p>
+      )}
+      <HiddenText text={text} block />
+    </>
+  );
+}
+
+/** Một `prompt_file` hay một file lệnh: chỉ bản hiện đủ mới có mã, bản bị cắt / không đọc được kèm lý do. */
+function FileItem({ head, f }: { head: string; f: WorkflowTrustPrompt | WorkflowTrustCommand }) {
+  const { t } = useTranslation('f12');
+  return (
+    <li className="wt-file">
+      <h5>
+        <HiddenText text={head} /> {f.status === 'complete' && <code className="wt-path"><HiddenText text={f.path} /></code>}
+      </h5>
+      {f.status === 'complete' && <Review r={f} />}
+      {f.status === 'complete' && 'sanitized' in f && f.sanitized && <p className="wt-hint">{t('workflowTrust.sanitized')}</p>}
+      {f.status === 'unreadable' && <p className="wt-warn">{t(`workflowTrust.problem.${f.problem}`)}</p>}
+      {f.status === 'truncated' && <p className="wt-warn">{t('workflowTrust.truncated')}</p>}
+      {f.status !== 'unreadable' && <Body text={f.text} />}
+    </li>
+  );
+}
+
+function StepItem({ s }: { s: WorkflowStep }) {
+  const { t } = useTranslation('f12');
+  const { role, profile, prompt, prompt_file: promptFile, ...rest } = (s.uses === 'agent' ? s.with : {}) as Record<string, unknown>;
+  const other = s.uses === 'agent' ? rest : (s.with ?? {});
+  return (
+    <li className="wt-step">
+      <p className="wt-step-head">
+        <strong><HiddenText text={s.id} /></strong> (<HiddenText text={s.uses} />) <OnFail onFail={previewOnFail(s.on_fail)} />
+      </p>
+      {s.when !== undefined && (
+        <p className="wt-hint">
+          {t('f05:step.when')} <code><HiddenText text={s.when} /></code>
+        </p>
+      )}
+      {typeof role === 'string' && <p>{t('workflowTrust.agent', { role, profile })}</p>}
+      {typeof prompt === 'string' && <Body text={prompt} />}
+      {typeof promptFile === 'string' && (
+        <p>
+          {t('workflowTrust.promptFile')} <code><HiddenText text={promptFile} /></code>
+        </p>
+      )}
+      {Object.keys(other).length > 0 && <HiddenText text={JSON.stringify(other, null, 2)} block />}
+    </li>
+  );
+}
+
+export function TrustContent({ info }: { info: WorkflowTrustInfo }) {
+  const { t } = useTranslation('f12');
+  const w = info.workflow;
+  return (
+    <div className="wt-content">
+      <p className="wt-warn">{t('workflowTrust.intro')}</p>
+      <h4>
+        <HiddenText text={w.title} /> <code className="wt-path"><HiddenText text={info.file.path} /></code>
+      </h4>
+      {w.description !== undefined && <p className="wt-hint"><HiddenText text={w.description} /></p>}
+      <p className="wt-meta">
+        {t('workflowTrust.commit')} <code title={info.configSha}>{info.configSha.slice(0, 12)}</code>
+      </p>
+      <Review r={info.file} />
+      {info.notices.map((n, i) => (
+        <div key={i} className="wt-warn" role="note">
+          <NoticeLine n={n} />
+        </div>
+      ))}
+      <section aria-label={t('workflowTrust.steps')}>
+        <h5>{t('workflowTrust.steps')}</h5>
+        <ol className="wt-steps">{w.steps.map((s) => <StepItem key={s.id} s={s} />)}</ol>
+      </section>
+      {info.prompts.length > 0 && (
+        <section aria-label={t('workflowTrust.prompts')}>
+          <h5>{t('workflowTrust.prompts')}</h5>
+          <ul className="wt-files">{info.prompts.map((p) => <FileItem key={p.promptFile} head={p.promptFile} f={p} />)}</ul>
+        </section>
+      )}
+      {info.commands && info.commands.length > 0 && (
+        <section aria-label={t('workflowTrust.commands')}>
+          <h5>{t('workflowTrust.commands')}</h5>
+          <ul className="wt-files">{info.commands.map((c) => <FileItem key={c.command} head={`/${c.command}`} f={c} />)}</ul>
+        </section>
+      )}
+    </div>
+  );
+}

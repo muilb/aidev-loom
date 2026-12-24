@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// T-05-13: hộp thoại Session mới với workflow của project (plan F05 §11.5; F02 R3, R6, R7): Xem trước hiện bản sẽ chạy, mọi lần
-// tạo gửi `expectedWorkflow`; `workflow_changed` đọc lại Xem trước và giữ nội dung đã nhập (AC-05-18).
-import { WORKFLOW_SCHEMA, type Workflow, type WorkflowSummary } from '@aidev/contracts';
+// T-05-13: hộp thoại Session mới với workflow của project (plan F05 §11.5; F02 R3, R6, R7; F12 R2d): Xem trước hiện bản sẽ chạy,
+// mọi lần tạo gửi `expectedWorkflow`; `workflow_changed` đọc lại Xem trước và giữ nội dung đã nhập (AC-05-18); chưa tin cậy →
+// nút Bắt đầu tắt, mở màn tin cậy workflow ngay trong hộp thoại, tin cậy xong quay lại tạo được (AC-05-17).
+import type { WorkflowSummary } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -15,18 +16,19 @@ import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
 import { createFakeSettings } from '../src/screens/settings/fake.ts';
+import { handleWorkflowTrust, trustInfo } from './workflow-trust-fixture.ts';
 
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
 
 const WEB = FAKE_PROJECT_IDS.webShop;
 const REVIEW: WorkflowSummary = { ...FAKE_CHAT_WORKFLOW, id: 'review-x', title: 'Review X', source: 'project', input: { request: 'optional' } };
-const REVIEW_YAML: Workflow = { schema: WORKFLOW_SCHEMA, id: 'review-x', title: 'Review X', steps: [{ id: 'chat', uses: 'agent', with: { role: 'assistant', profile: 'read-only', prompt: 'Xem lại' } }] };
 
 function setup(o: { untrusted?: boolean; bareFake?: boolean } = {}) {
   const live = { hash: 'a'.repeat(64), untrusted: o.untrusted ?? false, hold: null as Promise<void> | null };
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, REVIEW], untrusted: () => live.untrusted, hash: () => live.hash });
   const engine = createFakeEngine({ handlers: { ...createFakeSettings().handlers, ...createFakeProjects().handlers, ...ns.handlers } });
+  handleWorkflowTrust(engine, { info: trustInfo(), onTrusted: () => (live.untrusted = false) });
   // `hold`: giữ câu trả lời Xem trước để thấy trạng thái lúc đang đọc lại.
   engine.handle('workflow.preview', async (input) => {
     await live.hold;
@@ -38,7 +40,7 @@ function setup(o: { untrusted?: boolean; bareFake?: boolean } = {}) {
       const { workflow: _w, trust: _t, ...rest } = ns.handlers['workflow.preview'](input);
       return rest;
     });
-    engine.handle('workflow.get', () => ({ workflow: REVIEW_YAML, source: 'project', hash: live.hash }));
+    engine.handle('workflow.get', () => ({ workflow: trustInfo().workflow, source: 'project', hash: live.hash }));
   }
   const onOpenTrust = vi.fn();
   let api: NewSessionDialogApi | undefined;
@@ -124,5 +126,42 @@ describe('Bản sẽ chạy và expectedWorkflow (plan F05 §11.5)', () => {
     await env.user.click(start());
     await waitFor(() => expect(env.created).toHaveLength(1));
     expect(env.calls('session.create').at(-1)?.['expectedWorkflow']).toEqual({ source: 'project', hash: 'b'.repeat(64) });
+  });
+});
+
+describe('Workflow project chưa tin cậy (AC-05-17, F12 R2d)', () => {
+  it('nút Bắt đầu tắt kèm lý do; mở màn tin cậy trong hộp thoại; tin cậy xong quay lại form, giữ nội dung, tạo được', async () => {
+    const env = setup({ untrusted: true });
+    await env.open();
+    await env.user.type(request(), 'Xem lại PR');
+    expect(await screen.findByText('Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.')).toBeTruthy();
+    expect(start().getAttribute('aria-disabled')).toBe('true');
+    await env.user.click(screen.getByRole('button', { name: 'Xem và tin cậy workflow' }));
+    expect(await screen.findByRole('dialog', { name: 'Tin cậy workflow' })).toBeTruthy();
+    expect(env.calls('workflow.trustInfo')).toEqual([{ projectId: WEB, id: 'review-x' }]);
+    await env.user.click(await screen.findByRole('checkbox', { name: /Tôi đã đọc hết/ }));
+    await env.user.click(screen.getByRole('button', { name: 'Tin cậy workflow này' }));
+    await screen.findByRole('dialog', { name: 'Session mới' });
+    expect(request().value).toBe('Xem lại PR');
+    await enabled();
+    await env.user.click(start());
+    await waitFor(() => expect(env.created).toHaveLength(1));
+  });
+
+  it('Xem trước nói đã tin cậy nhưng engine chặn (đồng đội vừa đổi) → trust_required kèm workflow → nút mở màn tin cậy workflow; Quay lại giữ nội dung', async () => {
+    const env = setup();
+    await env.open();
+    await env.user.type(request(), 'Xem lại PR');
+    await enabled();
+    env.live.untrusted = true;
+    await env.user.click(start());
+    // Chỉ workflow chưa tin cậy (diff lệnh rỗng): nói về workflow, không đưa tới màn tin cậy lệnh của project.
+    expect(await screen.findByText('Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mở màn tin cậy' })).toBeNull();
+    await env.user.click(screen.getByRole('button', { name: 'Xem và tin cậy workflow' }));
+    await env.user.click(await screen.findByRole('button', { name: 'Quay lại' }));
+    await screen.findByRole('dialog', { name: 'Session mới' });
+    expect(request().value).toBe('Xem lại PR');
+    expect(env.created).toHaveLength(0);
   });
 });
