@@ -4,9 +4,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_POLICY, type WorkspaceInfo, type WorkspacePin } from '@aidev/contracts';
+import { worktreeGitDir } from '@aidev/adapter-git';
+import { DEFAULT_POLICY, type WorkspaceInfo } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultEngineGit, type Engine, sessionWorktreePort, startEngine } from '../src/index.ts';
+import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const SID = '01JF0000000000000000000D01';
@@ -34,10 +35,12 @@ async function setup(opts: { pinned: boolean }) {
   const base = commit(repo, { 'a.txt': '1\n', 'old.txt': 'cũ\n' }, 'một');
   const home = tempHome('aidev diff home ');
   const g = defaultEngineGit(home, () => {});
-  if (!g?.workspace) throw new Error('không có git');
-  const worktrees = sessionWorktreePort({ git: g.git, workspace: g.workspace, aidevHome: home });
-  const pin: WorkspacePin = { user: 't', baseSha: base, baseBranch: 'main', baseRef: 'main', lfs: false, submodules: false, projectBase: false };
-  const wt = await worktrees.create({ repo, sessionId: SID, seq: 1, title: 'x', workflowId: 'build', pin, signal: new AbortController().signal });
+  if (!g) throw new Error('không có git');
+  // Worktree liên kết như engine tạo (`<common>/worktrees/<tên>`); gitdir đọc từ repo chính.
+  const branch = 'aidev/t/1-x';
+  const wtPath = path.join(home, 'worktrees', SID);
+  git(repo, 'worktree', 'add', '-q', '-b', branch, wtPath, base);
+  const wt = { path: fs.realpathSync.native(wtPath), branch, gitDir: await worktreeGitDir(g.git, repo, fs.realpathSync.native(wtPath)) };
   const head = commit(wt.path, { 'a.txt': '1\n2\n', 'Infra/main.tf': 'x\n', 'src/b.ts': 'export {};\n' }, 'hai');
   git(wt.path, 'mv', 'old.txt', 'new.txt');
   git(wt.path, 'commit', '-q', '-m', 'ba');

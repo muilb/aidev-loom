@@ -72,6 +72,8 @@ describe('checkOutputPort (F03 R6, T-03-12)', () => {
     await expect(port.tail(SID, outside, 100)).rejects.toThrow('ngoài thư mục session');
     await expect(port.tail(SID, path.join('..', OTHER, 'artifacts', 'checks', 'test-1.log'), 100)).rejects.toThrow('ngoài thư mục session');
     await expect(port.tail(SID, path.join(h.root, 'sessions', SID), 100)).rejects.toThrow('ngoài thư mục session');
+    // Ngoài thư mục session mà chưa có file: vẫn từ chối, không trả null.
+    await expect(port.tail(SID, path.join(h.root, 'nope.log'), 100)).rejects.toThrow('ngoài thư mục session');
     await expect(port.tail('..', outside, 100)).rejects.toThrow('mã session');
     await expect(port.tail(`${SID}${path.sep}..`, outside, 100)).rejects.toThrow('mã session');
     // Thư mục, không phải file → null.
