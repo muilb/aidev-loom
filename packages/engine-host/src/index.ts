@@ -19,6 +19,7 @@ export { PLUGINS_DIR, PLUGIN_LIMITS, PLUGIN_NAME, createPluginStore, pluginEntri
 export type { PluginDir, PluginSlot, PluginSlotDeps, PluginStore } from './plugin-snapshot.ts';
 export { workspacePrecheckPort } from './workspace-precheck.ts';
 export { cleanupPort, type CleanupDeps } from './cleanup.ts';
+export { SELF_TEST_PREFIX, selfTestPort, type SelfTestDeps } from './self-test.ts';
 export { addDecisionKeyEnv, decisionsSettingsReader, jevKeyEnv } from './decisions-settings.ts';
 export { createDecisions, type DecisionsDeps, type DecisionsWiring, fakeDecisionProvider } from './decisions.ts';
 export { createDecisionEval, type DecisionEval, EvalInputError, type EvalReport, type PreparedEval } from './decide-eval.ts';
