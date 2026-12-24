@@ -63,6 +63,11 @@ const glob = (patterns: string | readonly string[], opts: GlobOpts = GLOB): ((p:
   const m = picomatch(list, opts);
   return (p) => m(p);
 };
+/**
+ * Glob của `protected_paths` / `runner_config` → hàm khớp đường dẫn, đúng cách bước `policy` so (`{dot: true, nocase: true}`).
+ * Dùng chung cho tab Thay đổi (`session.diff`, T-03-12) để đánh dấu đúng những file bước `policy` sẽ chặn. Glob rỗng → ném.
+ */
+export const policyGlob = (patterns: readonly string[]): ((p: string) => boolean) => glob(patterns);
 const isMemory = glob(MEMORY_GLOB);
 const isGitlink = (e: PolicyDiffEntry): boolean => e.oldMode === GITLINK_MODE || e.newMode === GITLINK_MODE;
 const paths = (e: PolicyDiffEntry): string[] => (e.oldPath === null ? [e.path] : [e.oldPath, e.path]);

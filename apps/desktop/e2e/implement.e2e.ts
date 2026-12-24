@@ -101,9 +101,9 @@ test('T-06-41, M2: implement từ UI với provider giả → check pass → duy
     });
     expect(await stepStates(win, sessionId)).toMatchObject({ plan: 'passed', 'approve-plan': 'skipped', code: 'passed', commit: 'passed', test: 'passed' });
     expect((await stepItems(win, sessionId)).find((s) => s.stepId === 'test')?.attempts).toBe(1);
-    // Tóm tắt diff ("Thay đổi: 2 file") và kết quả check trên thẻ cần engine nối `session.diff` / `session.checks` (T-03-12,
-    // T-03-10, còn `todo`): bản đóng gói hiện báo `unsupported`. Check đạt kiểm qua `session.steps` ở trên, hai file kiểm trên
-    // remote bare ở cuối; khi hai task đó xong thì thêm kiểm trên thẻ.
+    // Thẻ duyệt: tóm tắt diff qua `session.diff` và kết quả check qua `session.checks` (engine nối ở T-03-12).
+    await expect(card).toContainText('Thay đổi: 2 file');
+    await expect(card).toContainText('đạt');
     // Chưa duyệt → chưa đẩy branch, chưa gọi `gh pr create`.
     expect(gh.calls().some((c) => c.args[0] === 'pr' && c.args[1] === 'create')).toBe(false);
 
