@@ -21,7 +21,7 @@ import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
 import { addUsage, cachePercent, sessionBaseline } from './turn-usage.ts';
-import { scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
+import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
 
 export interface GatewayDeps {
@@ -141,7 +141,7 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const writer = openTranscript(d.rt.home, d.sessionId, d.stepRun.id, turn);
   const topic = `session:${d.sessionId}` as const;
   const push = (entries: TranscriptEntry[]) => d.publish(topic, [{ type: 'transcript', entries }]);
-  const opening = [writer.append({ type: 'turn', agent }, startedAt)];
+  const opening = [writer.append({ type: 'turn', agent, ...(runsUnscoped(scope, provider.manifest) ? { unscoped: true as const } : {}) }, startedAt)];
   if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
   push(opening);
   return { req, agent, provider, scope, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, push };
