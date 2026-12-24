@@ -127,3 +127,33 @@ describe('kernel/runner — ctx.agents.previous (T-06-22)', () => {
     expect(c.committed.filter((e) => e.type === 'agent_handoff').map((e) => e.payload)).toEqual([expect.objectContaining({ fromSdkSession: 'A', reason: 'session_not_found' })]);
   });
 });
+
+describe('kernel/runner — ctx.agents.model (T-15-23, F15 R46)', () => {
+  it('model theo snapshot, không theo cài đặt lúc hỏi; provider không liệt kê model đó → chỉ có id, không có cửa sổ; vai trò không có trong snapshot → null', async () => {
+    const seen: unknown[] = [];
+    const step: StepType = {
+      ...TEST_AGENT_STEP,
+      async run(ctx) {
+        for (const role of ['planner', 'khac']) seen.push(await ctx.agents.model?.(role));
+        return { status: 'passed', output: { finalText: 'x' } };
+      },
+    };
+    let model = 'fake-large';
+    const c = chatHarness({ workflows: [flow()], agentStep: step, extraSteps: [stop()], resolve: () => ({ ok: true, ref: { provider: 'fake', model }, skipped: [], rest: [] }) });
+    h = c;
+    const create = async () => {
+      const { session } = await c.call<{ session: SessionDetail }>('session.create', { workflowId: 'flow', request: 'r', projectId: PROJECT_ID });
+      await c.settle();
+      return session.id;
+    };
+    const id = await create();
+    model = 'nhap-tay';
+    await c.call('session.resume', { sessionId: id, fromStepId: 'code' });
+    await c.settle();
+    await create();
+    expect(seen).toEqual([
+      expect.objectContaining({ id: 'fake-large' }), null, expect.objectContaining({ id: 'fake-large' }), null,
+      { id: 'nhap-tay', family: 'nhap-tay', capabilities: { structuredOutput: false, effort: [] }, costTier: 'mid' }, null,
+    ]);
+  });
+});

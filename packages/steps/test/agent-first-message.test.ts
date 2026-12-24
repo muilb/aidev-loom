@@ -1,5 +1,5 @@
-// Message đầu của bước agent đủ F06 R1 (T-06-18): memory, feedback, yêu cầu sửa của người duyệt, ghi chú resume, prompt.
-import { AgentStepSchema, type AgentStep, type Finding } from '@aidev/contracts';
+// Message đầu của bước agent đủ F06 R1 (T-06-18, T-15-23): memory, feedback, yêu cầu sửa của người duyệt, ghi chú resume, prompt.
+import { AgentStepSchema, type AgentStep, type Finding, type MemorySelectRequest, type ModelInfo } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
@@ -168,5 +168,58 @@ describe('steps/agent message đầu (T-06-18, F06 R1)', () => {
     const { c, calls } = ctx(step);
     expect(await agentStep.run(c)).toMatchObject({ status: 'failed', reason: 'config_error', message: 'prompt_file p.md không có trong snapshot' });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('steps/agent hỏi khối memory (T-15-23, F15 R22)', () => {
+  const PROJECT = { id: 'P', name: 'p', path: '/p' };
+  const MODEL: ModelInfo = { id: 'm', family: 'm', capabilities: { structuredOutput: true, effort: [], contextTokens: 32_000 }, costTier: 'mid' };
+  const BLOCK = '<project-memory note="x">\n- [m1] ghi nhớ\n</project-memory>';
+  function withMemory(step: AgentStep, o: { block?: string | null; model?: ModelInfo | null; project?: typeof PROJECT | null; results?: AgentTurnResult[]; extra?: Partial<StepContext<AgentStepConfig>> } = {}) {
+    const asked: MemorySelectRequest[] = [];
+    const roles: string[] = [];
+    const calls: AgentTurnRequest[] = [];
+    const results = [...(o.results ?? [])];
+    const { c } = ctx(step, {
+      project: o.project === undefined ? PROJECT : o.project,
+      memory: { select: (r) => (asked.push(r), Promise.resolve({ block: o.block === undefined ? BLOCK : o.block, blockHash: null })) },
+      agents: { run: (req) => (calls.push(req), Promise.resolve(results.shift() ?? OK)), noteRateLimited: () => {}, model: (role) => (roles.push(role), Promise.resolve(o.model === undefined ? MODEL : o.model)) },
+      ...o.extra,
+    });
+    return { c, asked, roles, calls };
+  }
+  const PLAN_LEAN: AgentStep = AgentStepSchema.parse({ id: 'plan', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt: 'Lập kế hoạch', memory: { level: 'lean' } } });
+
+  it('hỏi đúng một lần với bước, vai trò, profile, model và `memory` của bước; khối đứng đầu, trước feedback; systemAppend không đổi (AC-06-23)', async () => {
+    const h = withMemory(PLAN_LEAN, { extra: { feedback: FINDINGS } });
+    await agentStep.run(h.c);
+    expect(h.asked).toEqual([{ stepRunId: 'R', stepId: 'plan', role: 'planner', profile: 'read-only', model: MODEL, config: { level: 'lean' } }]);
+    expect(h.roles).toEqual(['planner']);
+    expect(h.calls[0]?.prompt.startsWith(`${BLOCK}\n\nCác vấn đề còn mở`)).toBe(true);
+    expect(h.calls[0]?.prompt.endsWith('\n\nLập kế hoạch')).toBe(true);
+    const plain = ctx(PLAN);
+    await agentStep.run(plain.c);
+    expect(h.calls[0]?.systemAppend).toBe(plain.calls[0]?.systemAppend);
+  });
+
+  it('thử lại sau lỗi tạm: cùng message, không hỏi lại; cổng trả null → đúng bằng prompt', async () => {
+    const transient: AgentTurnResult = { ok: false, code: 'transient', message: 'x', agent: null };
+    const h = withMemory(PLAN, { results: [transient] });
+    await agentStep.run(h.c);
+    expect(h.calls.map((r) => r.prompt)).toEqual([`${BLOCK}\n\nLập kế hoạch`, `${BLOCK}\n\nLập kế hoạch`]);
+    expect(h.asked).toHaveLength(1);
+    const none = withMemory(PLAN, { block: null });
+    await agentStep.run(none.c);
+    expect(none.calls[0]?.prompt).toBe('Lập kế hoạch');
+  });
+
+  it('không hỏi: chat ở cả lượt đầu lẫn lượt sau (Q1-F15-2), session không project, vai trò không có agent', async () => {
+    const cases = [
+      withMemory(CHAT), withMemory(CHAT, { extra: { turn: { index: 2, input: 'tiếp' } } }),
+      withMemory(PLAN, { project: null }), withMemory(PLAN, { model: null }),
+    ];
+    for (const h of cases) await agentStep.run(h.c);
+    expect(cases.map((h) => h.asked.length)).toEqual([0, 0, 0, 0]);
+    expect(cases.map((h) => h.calls[0]?.prompt)).toEqual(['hỏi', 'tiếp', 'Lập kế hoạch', 'Lập kế hoạch']);
   });
 });
