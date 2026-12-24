@@ -141,21 +141,21 @@ describe('trích đoạn hội thoại (F04 R3) — tất định, không gọi 
       const run = '01JABCDEFGHJKMNPQRSTVWXYZ0';
       const early = '01JABCDEFGHJKMNPQRSTVWXYZ1';
       const done = (finalText: string) => ({ type: 'done', finalText, sdkSessionId: 's' }) as const;
-      const write = (turn: number, ...items: TranscriptItem[]) => {
-        const w = openTranscript(home, 's1', turn === 0 ? early : run, Math.max(turn, 1));
+      const write = (stepRun: string, turn: number, ...items: TranscriptItem[]) => {
+        const w = openTranscript(home, 's1', stepRun, turn);
         items.forEach((i) => w.append(i, 0));
       };
       const claude = { type: 'turn', agent: { provider: 'claude', model: 'sonnet' } } as const;
       const codex = { type: 'turn', agent: { provider: 'codex', model: 'gpt-6-luna' } } as const;
-      write(1, claude, { type: 'user', text: 'một' }, { type: 'error', code: 'internal', message: 'x', retryable: false });
-      write(2, codex, done('lại một'));
-      write(3, claude, { type: 'user', text: 'hai' }, { type: 'error', code: 'internal', message: 'x', retryable: false });
-      write(4, { type: 'user', text: 'ba' }, done('đáp ba'));
+      write(run, 1, claude, { type: 'user', text: 'một' }, { type: 'error', code: 'internal', message: 'x', retryable: false });
+      write(run, 2, codex, done('lại một'));
+      write(run, 3, claude, { type: 'user', text: 'hai' }, { type: 'error', code: 'internal', message: 'x', retryable: false });
+      write(run, 4, { type: 'user', text: 'ba' }, done('đáp ba'));
       expect(excerptTurns(home, 's1', run, 5)).toEqual([
         { user: 'một', answer: 'lại một', agent: 'codex/gpt-6-luna' }, { user: 'hai', answer: '' }, { user: 'ba', answer: 'đáp ba', agent: undefined },
       ]);
       // Câu trả lời không có tin người dùng đi trước vẫn ghi agent.
-      write(0, codex, done('tự nói'));
+      write(early, 1, codex, done('tự nói'));
       expect(excerptTurns(home, 's1', early, 5)).toEqual([{ user: '', answer: 'tự nói', agent: 'codex/gpt-6-luna' }]);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
