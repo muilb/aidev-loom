@@ -3,9 +3,9 @@
 Ra Soat đo ngày 2026-12-24 trên máy Windows 10 của Owner. Đầu vào cho ADR chốt trần memory (Q1-F15-5, R46). Không commit
 transcript, log hay state thật.
 
-**Task chưa xong:** hai phần của T-15-19 chưa đo được, xem "Chưa đo được".
+**Task chưa xong:** còn thiếu phần `CLAUDE.md` mẫu, xem "Chưa đo được". Phần memory đo ở lần hai, sau khi #570 (T-15-23) vào `int`.
 
-## Cách chạy
+## Cách chạy (lần một, chưa có memory)
 
 - App: bản đóng gói (`pnpm pack:dir`) từ `int/p2-2a` @ `434035bd`, `AIDEV_HOME` riêng cho mỗi lần chạy, đăng nhập claude.ai.
 - Repo thử: `src/math.js` có `add`, một file test, remote bare trên máy. Yêu cầu: thêm `multiply(a, b)` và assert cho nó.
@@ -55,14 +55,52 @@ Tính với cửa sổ 200 000 token, giá trị R46 dùng khi chưa biết cử
 | `standard` 5 % | 10 000 | +187 % | +77 % |
 | `deep` 10 % | 20 000 | +373 % | +154 % |
 
-Đây là phép tính khi khối memory đầy trần, không phải số đo. Khối nằm ở message đầu nên có mặt trong mọi lần gọi API của lượt
+Đây là phép tính khi khối memory đầy trần, không phải số đo; số đo ở phần "Memory" bên dưới. Khối nằm ở message đầu nên có mặt trong mọi lần gọi API của lượt
 (4–5 lần ở bước `code`), các lần sau chủ yếu đọc từ cache.
+
+## Memory (lần hai, `int/p2-2a` @ `5cbb6587`)
+
+Cùng repo thử, workflow và script với lần một, app đóng gói lại. Kho mẫu có một mục lục và ba mục ngắn; `retrieval` là active
+`score@1`, shadow `navigate@1`. Bốn lần chạy, mỗi cấu hình một lần:
+
+| Lần chạy | Mức | Khối memory | plan, lần gọi đầu | code, lần gọi đầu | code, vòng sửa, lần gọi đầu |
+|---|---|---|---|---|---|
+| Không có kho memory | – | không có | 5 358 | 12 778 | 12 968 |
+| Có memory | `standard` | 572 ký tự | 5 649 (+291) | 13 115 (+337) | 13 304 (+336) |
+| Có memory, mục dài | `deep` | 2 987 ký tự | 6 927 (+1 569) | 14 531 (+1 753) | 14 802 (+1 834) |
+| Có memory, tắt app giữa `code` rồi resume | `standard` | 572 ký tự | 5 647 (+289) | 13 223 | 13 317 (sau resume) |
+
+- Cột `plan` là số sạch nhất cho cỡ khối. Bước `code` còn chứa plan của bước trước, mỗi lần chạy một khác.
+- `active` và `shadow` đều ghi `memory_usage` ở mọi lần chọn, không lần nào có `shadow_skipped`; hai chiến lược chọn cùng bốn mục.
+  Lượt `code` sau resume chỉ có dòng `active`, vì dùng lại khối cũ và không chạy shadow (T-15-23).
+- Trong một session, khối có cùng hash ở `plan`, `code` và vòng sửa (R27), và ở `code` trước và sau resume (R54).
+- Chi phí cả session (`plan` + hai lượt `code`): không memory 0,268 USD, `standard` 0,195 USD, `deep` 0,245 USD. **Không dùng để so:**
+  lần không memory gặp cache nguội ở bước `code` (0,153 USD riêng lượt đó), và số lần gọi API mỗi lượt khác nhau.
+
+### Bộ đếm token thấp hơn thực tế với tiếng Việt
+
+`Packer` ước lượng 3,24 ký tự / token cho chữ Việt (hệ số của spike S10, bộ đếm của Jev). So với token thật ở bước `plan`:
+
+| Khối | Ước lượng | Thật | Thật / ước lượng |
+|---|---|---|---|
+| 501 ký tự (chạy thử ở #571) | 155 | 252 | 1,6 |
+| 572 ký tự | 177 | 291 | 1,6 |
+| 2 987 ký tự | 922 | 1 569 | 1,7 |
+
+Với model `opus`, chữ Việt được khoảng 1,9–2,0 ký tự / token. Nếu giữ hệ số này, khối tiếng Việt đầy trần `standard` (10 000 ước lượng)
+có thể tốn khoảng 16 000–17 000 token thật. Đây là phép suy ra từ khối nhỏ, chưa đo khối đầy trần; chưa đo tiếng Anh và tiếng Nhật.
+ADR chốt trần nên tính tới sai số này.
+
+### Lỗi thấy khi đo
+
+1. **`tokens_est` bằng 0 cho mục chèn toàn văn (mức `deep`).** `usageRows` đếm trên `unit.body`, nhưng unit lấy từ index không có thân,
+   nên cả ba mục toàn văn ghi 0. Thống kê token của memory ở mức `deep` vì vậy quá thấp. Khối gửi đi vẫn đúng.
+2. **Resume có thể làm hỏng bước `code` với `no_changes` dù việc đã xong.** App bị tắt sau khi agent đã sửa đủ hai file nhưng lượt chưa kết
+   thúc. Resume chạy lại `code`, agent thấy việc đã xong nên không đổi gì; R7 so file trước / sau lượt nên ra `failed: no_changes` và
+   session hỏng. Thay đổi đúng vẫn nằm trong worktree. Không liên quan tới memory. Thấy ở một lần chạy.
 
 ## Chưa đo được
 
-1. **Memory `active` + `shadow`.** Repo ở lần chạy thử có `.aidev/memory.yaml` (`score@1`, shadow `navigate@1`) và bốn mục, nhưng
-   `memory_usage` và `memory_units` đều trống. Engine đã có `ctx.memory.select` (T-15-10) và `firstMessage` đã có chỗ
-   `memoryBlock` (T-06-18), nhưng không bước nào gọi `select`. T-06-18 ghi phần nối thuộc T-15-10, T-15-10 ghi thuộc F06.
-2. **`CLAUDE.md` mẫu.** `implement` không đặt `project_instructions`, mặc định là `false`, nên `CLAUDE.md` của repo không vào
-   prompt: A có `CLAUDE.md`, B không có, và bước `plan` bắt đầu ở 5 358 và 5 360 token. Muốn đo cần workflow của repo có
-   `project_instructions: true`, và người phải tin cậy workflow đó trên UI (INV-10).
+**`CLAUDE.md` mẫu.** `implement` không đặt `project_instructions`, mặc định là `false`, nên `CLAUDE.md` của repo không vào prompt: ở lần
+một, A có `CLAUDE.md`, B không có, và bước `plan` bắt đầu ở 5 358 và 5 360 token. Muốn đo cần workflow của repo có
+`project_instructions: true`, và người phải tin cậy workflow đó trên UI (INV-10).
