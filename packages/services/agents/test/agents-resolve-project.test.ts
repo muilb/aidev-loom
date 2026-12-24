@@ -92,6 +92,18 @@ describe('service-agents — resolveAgent tầng project (T-12-20, 02 §7.2)', (
     expect(await pick(layer, [SONNET])).not.toHaveProperty('unscoped');
   });
 
+  it('AC-06-18 (T-06-50): agents.resolve báo unscoped ở mục được chọn nhờ cờ; mục dự phòng, unrestricted, provider ép được → không', async () => {
+    const { state } = setup({ scope: 'worktree', allow: true });
+    state.overrides = { reviewer: { chain: [CODEX, SONNET] }, planner: { chain: [SONNET, CODEX] } };
+    const roles = await resolveAll(PID);
+    expect(byRole(roles, 'reviewer')).toMatchObject({ selected: { provider: 'codex' }, unscoped: true, remaining: [SONNET] });
+    expect(byRole(roles, 'planner')?.selected?.provider).toBe('claude');
+    expect(byRole(roles, 'planner')).not.toHaveProperty('unscoped');
+    state.scope = 'unrestricted';
+    expect(byRole(await resolveAll(PID), 'reviewer')).toMatchObject({ selected: { provider: 'codex' } });
+    expect(byRole(await resolveAll(PID), 'reviewer')).not.toHaveProperty('unscoped');
+  });
+
   it('INV-14: manifest không khai readScope (thiếu thông tin) → coi như không ép được, bị loại', async () => {
     const { registry, state } = setup({ scope: 'worktree' });
     state.overrides = { reviewer: { chain: [CODEX] } };

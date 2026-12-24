@@ -25,6 +25,8 @@ export interface TurnRow {
   agent: AgentChoice;
   turn: number;
   stepRunId: string;
+  /** Lượt chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (AC-06-18) → nhãn cảnh báo. */
+  unscoped?: true;
 }
 
 export type TranscriptRow =
@@ -79,7 +81,7 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
         rows.push({ kind: 'user', key: e.id, text: it.text });
         break;
       case 'turn':
-        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId });
+        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId, ...(it.unscoped ? { unscoped: true } : {}) });
         break;
       case 'text':
         if (it.text.trim() !== '') rows.push({ kind: 'text', key: e.id, text: it.text });

@@ -173,7 +173,11 @@ export async function resolveRole(role: string, ctx: ResolveContext): Promise<Re
       const agent: ResolvedAgent = { provider: ref.provider, model: r.model.id, family: r.model.family, ...(ref.effort ? { effort: ref.effort } : {}), ...(r.unscoped ? { unscoped: true } : {}) };
       return {
         agent, onUnavailable,
-        resolution: { role, base: eff.base, selected: { provider: agent.provider, model: agent.model }, skipped, remaining: chain.slice(i + 1).map(choice) },
+        resolution: {
+          role, base: eff.base, selected: { provider: agent.provider, model: agent.model }, skipped, remaining: chain.slice(i + 1).map(choice),
+          // Nhãn cảnh báo (AC-06-18): chỉ mục được chọn mang cờ, mục dự phòng không.
+          ...(r.unscoped ? { unscoped: true as const } : {}),
+        },
       };
     }
     skipped.push({ ref: choice(ref), reason: r.reason, ...(r.detail ? { detail: r.detail.slice(0, 500) } : {}) });

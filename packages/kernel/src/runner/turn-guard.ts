@@ -28,7 +28,7 @@ export function turnScope(d: { rt: KernelRuntime; services: KernelServices; snap
 /**
  * Cùng luật với resolve lúc tạo session; ở lượt chặn thêm khi phạm vi bị siết sau đó, hoặc chỉ bản nhóm ở base của session siết.
  */
-export { scopeRefusal } from '../session/read-scope.ts';
+export { runsUnscoped, scopeRefusal } from '../session/read-scope.ts';
 
 /**
  * `structuredOutput`: lượt có `outputSchema`. Session không project không có guard script nên tool đó qua thẳng; có project thì
