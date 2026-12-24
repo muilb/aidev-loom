@@ -46,10 +46,12 @@ describe('Tab Workflows của project (T-12-48)', () => {
     const env = await open();
     await row(env.panel, /fix-ticket/);
     const buttons = within(env.panel).getAllByRole('button').map((b) => b.textContent);
-    // Mọi nút trong tab là dòng workflow: không có hành động nào khác.
+    // Nút trong tab chỉ là dòng workflow và lối vào màn tin cậy của từng dòng (T-05-15): không có hành động nào khác.
     expect(buttons).toEqual([
       expect.stringContaining('fix-ticket · 1 bước'),
+      'Xem và tin cậy',
       expect.stringMatching(/^Thực hiện \(bản nhóm\)ghi đèimplement · 6 bước.*⚠ Dùng thay bản built-in cùng id\.$/),
+      'Xem và tin cậy',
     ]);
     expect(env.panel.querySelectorAll('input, select, textarea')).toHaveLength(0);
     expect(env.panel.textContent).toContain('.aidev/workflows/');

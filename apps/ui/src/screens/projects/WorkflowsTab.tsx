@@ -1,7 +1,8 @@
 // Tab Workflows của project (F12 R23; T-12-48), chỉ đọc: các dòng nguồn `project` của `workflow.list` (commit cấu hình), dùng
 // lại danh sách của màn Workflows (F05 R1). Chọn một dòng → mở màn Workflows với project này là project của màn và đúng dòng
 // đó đang xem (khung xem trước ở đó, F05 R5); chỉ ghi `ui.workflows`, không đổi project đang chọn của app (F16 R5).
-// File bị bỏ qua báo như ở màn Workflows (02 §3.9b).
+// File bị bỏ qua báo như ở màn Workflows (02 §3.9b). Mỗi dòng kèm trạng thái tin cậy và nút mở màn tin cậy ngay trong tab
+// (F12 R2d; T-05-15); tin cậy xong thì quay lại danh sách với trạng thái mới.
 // Sửa, nhân bản, chạy thử không có ở đây: app không ghi vào repo (F05 R3).
 import type { Project, WorkflowSummary } from '@aidev/contracts';
 import { useIsFetching } from '@tanstack/react-query';
@@ -12,6 +13,8 @@ import { useScreenExtra, useShell } from '../../shell/context.tsx';
 import { SkippedFiles } from '../workflows/SkippedFiles.tsx';
 import { catalogKey, useWorkflowCatalog } from '../workflows/useWorkflowCatalog.ts';
 import { WorkflowRows } from '../workflows/WorkflowList.tsx';
+import { WorkflowTrustPanel } from '../workflows/trust/WorkflowTrustPanel.tsx';
+import { WorkflowTrustStatus, useWorkflowTrustEntry } from '../workflows/trust/WorkflowTrustStatus.tsx';
 import '../workflows/workflows.css';
 
 const WORKFLOWS_DIR = '.aidev/workflows/';
@@ -25,6 +28,7 @@ export function WorkflowsTab({ project }: { project: Project }) {
   const reading = useIsFetching({ queryKey: catalogKey(project.id), exact: true }) > 0;
   const panel = useRef<HTMLDivElement>(null);
   const own = catalog.items?.filter((w) => w.source === 'project') ?? [];
+  const trust = useWorkflowTrustEntry(() => panel.current?.focus());
 
   const open = (w: WorkflowSummary) => {
     setWorkflows({ projectId: project.id, workflow: { source: w.source, id: w.id } });
@@ -35,6 +39,14 @@ export function WorkflowsTab({ project }: { project: Project }) {
     panel.current?.focus();
     catalog.retry();
   };
+
+  if (trust.target) {
+    return (
+      <div ref={panel} tabIndex={-1} className="wf-group">
+        <WorkflowTrustPanel target={trust.target} onDone={trust.done} onBack={trust.back} />
+      </div>
+    );
+  }
 
   return (
     <div ref={panel} tabIndex={-1} className="wf-group">
@@ -56,7 +68,16 @@ export function WorkflowsTab({ project }: { project: Project }) {
       ) : (
         <>
           <SkippedFiles key={project.id} files={catalog.skipped} />
-          {own.length > 0 && <WorkflowRows items={own} all={catalog.items} project={project} selectedKey={null} onSelect={open} />}
+          {own.length > 0 && (
+            <WorkflowRows
+              items={own}
+              all={catalog.items}
+              project={project}
+              selectedKey={null}
+              onSelect={open}
+              extra={(w) => <WorkflowTrustStatus projectId={project.id} id={w.id} onOpen={trust.open} />}
+            />
+          )}
         </>
       )}
     </div>

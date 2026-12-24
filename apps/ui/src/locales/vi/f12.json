@@ -1175,6 +1175,13 @@
     "trust": "Tin cậy workflow này",
     "back": "Quay lại",
     "conflict": "Workflow vừa đổi, đã tải lại bản mới. Xem lại rồi bấm Tin cậy.",
-    "failed": "Không tin cậy được workflow (mã {{code}})."
+    "failed": "Không tin cậy được workflow (mã {{code}}).",
+    "entry": {
+      "trusted": "Đã tin cậy đúng nội dung ở commit cấu hình.",
+      "untrusted": "Chưa tin cậy, hoặc đã đổi từ lần tin cậy trước: session chưa chạy được workflow này.",
+      "loadError": "Không đọc được trạng thái tin cậy (mã {{code}}).",
+      "open": "Xem và tin cậy",
+      "review": "Xem nội dung đã tin cậy"
+    }
   }
 }
