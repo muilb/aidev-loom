@@ -120,6 +120,11 @@ export const SessionDetailSchema = z.strictObject({
   usage: SessionUsageSchema,
   /** Agent hiện tại của bước đang chạy / của chat (F04 R6); null khi chưa resolve. */
   agent: AgentChoiceSchema.nullable(),
+  /**
+   * `agent` chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (cùng nghĩa `AgentResolution.unscoped`, AC-06-18) →
+   * header session hiện nhãn cảnh báo. Vắng = không cần nhãn (hoặc engine chưa điền). Chỉ có khi `agent` khác null.
+   */
+  agentUnscoped: z.literal(true).optional(),
   isolationLevel: IsolationLevelSchema,
   pinned: z.boolean(),
   archived: z.boolean(),
@@ -136,7 +141,7 @@ export const SessionDetailSchema = z.strictObject({
   pausePending: z.boolean().optional(),
   /** Approval `pending` mà session đang chờ (F03 R3), đọc bằng `approval.get`; null = không có. Vắng = chưa biết. */
   pendingApprovalId: IdSchema.nullable().optional(),
-});
+}).refine((s) => s.agentUnscoped === undefined || s.agent !== null, { message: 'unscoped_needs_agent', path: ['agentUnscoped'] });
 export type SessionDetail = z.infer<typeof SessionDetailSchema>;
 
 /** Một dòng trong cây sidebar (F01 §6). Con chỉ sâu một mức (fanout độ sâu 1, 02 §14.1). */
@@ -193,10 +198,14 @@ export type ProjectHealth = z.infer<typeof ProjectHealthSchema>;
 export const ProjectBriefSchema = z.strictObject({ id: IdSchema, name: z.string().min(1).max(200), path: z.string().min(1).max(4096) });
 export type ProjectBrief = z.infer<typeof ProjectBriefSchema>;
 
-/** Một mục transcript (F03 R4). `agent` = event provider đã che secret (INV-12); `user` = tin nhắn người dùng; `turn` = mở lượt. */
+/**
+ * Một mục transcript (F03 R4). `agent` = event provider đã che secret (INV-12); `user` = tin nhắn người dùng; `turn` = mở lượt
+ * (thẻ lượt, F06 §5). `turn.unscoped`: lượt này chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (cùng nghĩa
+ * `AgentResolution.unscoped`, AC-06-18), tính lúc mở lượt; vắng = không cần nhãn (transcript cũ không có trường này).
+ */
 export const TranscriptItemSchema = z.union([
   z.strictObject({ type: z.literal('user'), text: z.string() }),
-  z.strictObject({ type: z.literal('turn'), agent: AgentChoiceSchema }),
+  z.strictObject({ type: z.literal('turn'), agent: AgentChoiceSchema, unscoped: z.literal(true).optional() }),
   AgentEventSchema,
 ]);
 export const TranscriptEntrySchema = z.strictObject({
