@@ -68,7 +68,8 @@ contracts ◀── service-memory-retrieval ◀── service-memory ◀── 
 | Cho | Export |
 |---|---|
 | `engine-host` (bước agent) | `createMemoryGateway`, `createMemoryIndexes`, `createVerifyMarker`; kiểu `MemoryBlockStore`, `StoredBlock`, `VerifyGit`, `ChangeQuery`, `ChangedSince` |
-| `service-memory` (query, lint, nguồn) | `createMemoryIndexes`, `createVerifyMarker`, `tryRetrieve`; `EPISODE_TAGS`, `MemorySnapshotConfig`, `RepoFiles`, `fail`, `publicId`; bộ so glob; hàm che và cắt chữ của `text`; `foldText`, `norm`, `langOf`, `estimateMemoryTokens` |
+| `service-memory` (query, lint, nguồn) | `createMemoryIndexes`, `createVerifyMarker`, `tryRetrieve`; `EPISODE_TAGS`, `MemorySnapshotConfig`, `RepoFiles`, `fail`, `publicId`; bộ so glob; hàm che và cắt chữ của `text`; `foldText`, `norm`, `langOf`, `estimateMemoryTokens`; kiểu `MemoryIndexDb`, `VerifyGit`, `VerifyMarker`, `VerifyMarks` |
+| Test của `engine-host` (ngoài các tên trên) | `INDEX_LIMITS`, `requestFiles`; kiểu `MemoryView` |
 | Eval (T-15-15) | `createMemoryIndexes`, `strategy`, `retrieveVerified`, `packMemory`, `estimateMemoryTokens`; task đó chốt lại danh sách |
 
 `service-memory` không export lại API của gói mới: nơi dùng import thẳng từ gói sở hữu.
