@@ -8,7 +8,9 @@ import {
 } from '@aidev/contracts';
 import { forkBase, type KernelRouter, type KernelServices, requireSessionRow, type SnapshotSources, type WorkflowEntry } from '@aidev/kernel';
 import { createProjectStore, grantWorkflowTrust, workflowFileTrust, type WorkflowFilesPort } from '@aidev/service-project';
-import { type LayeredCatalog, type PromptBlob, staticNotices, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
+import { type LayeredCatalog, type PreviewPorts, type PromptBlob, staticNotices, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
+import { assertCheckedCommands, type CheckedCommands, commandBlob } from './command-files.ts';
+import { type PluginSlotDeps, readPlugin } from './plugin-snapshot.ts';
 import { previewBase } from './preview.ts';
 import { engineCatalog, projectWorkflowSource } from './project-workflows.ts';
 import { badSegment } from './prompt-files.ts';
@@ -33,7 +35,7 @@ export interface WorkflowTrustDeps {
   onError?: ((err: unknown) => void) | undefined;
 }
 
-/** Đọc `prompt_file` của project từ object git. Lỗi git → `read_failed`, không coi như không có file. */
+/** Đọc `prompt_file` và file lệnh của project từ object git. Lỗi git → `read_failed`, không coi như không có file. */
 export function projectPromptPort({ git, db, onError }: WorkflowTrustDeps): WorkflowPromptPort {
   const store = createProjectStore(db);
   return {
@@ -53,6 +55,11 @@ export function projectPromptPort({ git, db, onError }: WorkflowTrustDeps): Work
       };
       return new Map([...paths].map(([f, path]) => [f, one(path)]));
     },
+    async commands(projectId, sha, tokens) {
+      const row = store.getActive(projectId);
+      const plugin = row ? await readPlugin(git.git, row.path, sha).catch((err: unknown) => void onError?.(err)) : undefined;
+      return new Map(tokens.map((t) => [t, plugin === undefined ? { path: null, problem: 'read_failed' as const } : commandBlob(t, plugin)]));
+    },
   };
 }
 
@@ -63,18 +70,22 @@ function reader(d: WorkflowTrustDeps) {
 export interface CheckedWorkflowFiles extends WorkflowFilesPort {
   /** Nguồn prompt của snapshot: nội dung `read` vừa băm cho đúng `scope.entry` này, không đọc lại git. Chưa qua `read` → null. */
   promptFile: NonNullable<SnapshotSources['promptFile']>;
+  /** So file lệnh sắp ghi vào snapshot với bản `read` vừa băm cho đúng `entry` này; chưa qua `read` → ném. */
+  assertCommands: NonNullable<PluginSlotDeps['assertCommands']>;
 }
 
 /** Cổng đọc file workflow của `createProjectGate`: mã nội dung tính trên đúng workflow sắp chạy, prompt đọc ở cùng commit. */
 export function checkedWorkflowFiles(d: WorkflowTrustDeps): CheckedWorkflowFiles {
   const { catalog, prompts } = reader(d);
   const texts = new WeakMap<WorkflowEntry, ReadonlyMap<string, string>>();
+  const commands = new WeakMap<WorkflowEntry, CheckedCommands>();
   return {
     async read({ projectId, entry, sha }) {
       try {
         const { file } = await catalog.find(entry.workflow.id, { projectId, source: 'project', at: sha });
         const c = await workflowContent(prompts, { projectId, sha, file }, entry.workflow);
         texts.set(entry, new Map(c.prompts.flatMap((p) => (p.status === 'complete' ? [[p.promptFile, p.text] as const] : []))));
+        commands.set(entry, new Map(c.commands.flatMap((x) => (x.status === 'complete' ? [[x.path, x.sha256] as const] : []))));
         return c.files;
       } catch (err) {
         d.onError?.(err);
@@ -82,6 +93,17 @@ export function checkedWorkflowFiles(d: WorkflowTrustDeps): CheckedWorkflowFiles
       }
     },
     promptFile: (scope, file) => Promise.resolve(texts.get(scope.entry)?.get(file) ?? null),
+    assertCommands: (entry, calls, plugin) => assertCheckedCommands(calls, plugin, commands.get(entry)),
+  };
+}
+
+/** `PreviewPorts.promptText`: nội dung `prompt_file` ở Xem trước, đọc như lúc tin cậy; `builtIn` cho nguồn khác project. */
+export function previewPromptText(d: WorkflowTrustDeps, builtIn: NonNullable<SnapshotSources['promptFile']>): NonNullable<PreviewPorts['promptText']> {
+  const port = projectPromptPort(d);
+  return async ({ projectId, sha, entry, file }) => {
+    if (entry.source !== 'project') return builtIn({ projectId, entry }, file);
+    const blob = sha === undefined ? undefined : (await port.read(projectId, sha, [file])).get(file);
+    return blob && 'data' in blob && blob.data.length === blob.bytes ? Buffer.from(blob.data).toString('utf8') : null;
   };
 }
 
@@ -130,7 +152,7 @@ export function registerWorkflowTrustHandlers(router: KernelRouter, d: Omit<Work
     const last = new Map(await Promise.all(c.files.flatMap((f) => (f.sha256 === null ? [] : [lastOf(f.path).then((l) => [f.path, l] as const)]))));
     // Tập tin cậy đọc sau cùng, một lần cho mọi file.
     const { meta } = active(input.projectId);
-    const review = (kind: 'workflow' | 'prompt', f: { path: string; sha256: string }) => {
+    const review = (kind: 'workflow' | 'prompt' | 'command', f: { path: string; sha256: string }) => {
       const trust = workflowFileTrust(meta, { kind, path: f.path, sha256: f.sha256 });
       return { trust: trust === 'unreadable' ? ('new' as const) : trust, lastCommit: last.get(f.path) ?? { sha: configSha, author: '' } };
     };
@@ -140,6 +162,7 @@ export function registerWorkflowTrustHandlers(router: KernelRouter, d: Omit<Work
       file: { ...c.file, ...review('workflow', c.file) },
       workflow: c.workflow,
       prompts: c.prompts.map((p) => (p.status === 'complete' ? { ...p, ...review('prompt', p) } : p)),
+      ...(c.commands.length > 0 ? { commands: c.commands.map((x) => (x.status === 'complete' ? { ...x, ...review('command', x) } : x)) } : {}),
       notices: staticNotices(c.workflow).slice(0, PREVIEW_NOTICE_LIMITS.notices),
     };
   });

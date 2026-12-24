@@ -19,7 +19,7 @@ export interface PluginTreeReader { readFiles(root: string, sha: string, prefixe
 const drop = (file: string, changes: PluginChange[], detail: string): null => (changes.push({ file, line: 0, kind: 'file_dropped', detail }), null);
 /** Làm sạch một `.md`: frontmatter chỉ giữ `name`, `description`, `argument-hint`; mọi shell nhúng → placeholder; hỏng → null. */
 export function sanitizeMarkdown(file: string, text: string, changes: PluginChange[]): string | null {
-  const lines = text.replace(/^\uFEFF/, '').split('\n');
+  const lines = text.replace(/^\uFEFF+/, '').split('\n');
   const removed = new Set<number>();
   if (lines[0]?.trimEnd() === '---') {
     const end = lines.findIndex((l, i) => i > 0 && l.trimEnd() === '---');
@@ -28,13 +28,15 @@ export function sanitizeMarkdown(file: string, text: string, changes: PluginChan
     let key = '';
     for (let i = 1; i < end; i++) {
       const l = lines[i] ?? '';
+      if (/\r(?!$)/.test(l)) return drop(file, changes, 'frontmatter hỏng'); // YAML coi `\r` đơn là xuống dòng
       const m = /^([A-Za-z0-9_-]+)[ \t]*:(?:[ \t]|\r?$)/.exec(l);
       if (m) key = m[1] ?? '';
       else if (!/^([ \t]|#|- |\r?$)/.test(l)) return drop(file, changes, 'frontmatter hỏng');
       if (m && !KEEP_KEYS.has(key)) changes.push({ file, line: i + 1, kind: 'frontmatter_key_removed', detail: key });
       if (!KEEP_KEYS.has(key)) removed.add(i);
     }
-    if (removed.size < end + 1) { removed.delete(0); removed.delete(end); }
+    // Giữ hai dòng rào khi còn khoá, hay khi thân bắt đầu bằng `---` (nếu bỏ thì đoạn đó thành frontmatter).
+    if (removed.size < end + 1 || /^\uFEFF*---/.test(lines[end + 1] ?? '')) { removed.delete(0); removed.delete(end); }
   }
   const kept = lines.map((_, i) => i).filter((i) => !removed.has(i));
   const body = kept.map((i) => lines[i]).join('\n');

@@ -100,6 +100,22 @@ describe('service-memory — lint: cảnh báo (T-15-13)', () => {
     ]);
   });
 
+  it('AC-15-28 (T-15-20): mục `deprecated` / `superseded` không bị cảnh báo mồ côi hay `paths` không khớp; `supersedes` tính là liên kết', async () => {
+    const issues = await lint([
+      file('bo-roi', { status: 'deprecated', paths: ['mat/**'], related: ['nho-bo-roi'] }), file('nho-bo-roi'), file('da-thay', { status: 'superseded', paths: ['cu.ts'] }),
+      moc('moc-cu', [], { status: 'deprecated', paths: ['khong/**'] }),
+      // Mục cũ quên đổi `status` vẫn không mồ côi khi chỉ mục mới trỏ tới qua `supersedes`; mục mới cũng có liên kết.
+      file('moi', { supersedes: ['cu-roi'] }), file('cu-roi'),
+      // Mục `active` vẫn bị báo như cũ; `supersedes` tới mục không có hay tới chính nó không phải liên kết.
+      file('con-song', { paths: ['mat/**', 'a.ts'] }), file('thay-mat', { supersedes: ['khong-co'] }), file('tu-thay', { supersedes: ['tu-thay'] }),
+    ], ['a.ts']);
+    expect(issues.map((i) => [i.severity, i.code, i.unitId, i.field])).toEqual([
+      ['error', 'broken_link', 'thay-mat', 'supersedes'], ['error', 'supersedes_cycle', 'tu-thay', 'supersedes'],
+      ['warning', 'orphan', 'con-song', null], ['warning', 'paths_no_match', 'con-song', 'paths'], ['warning', 'orphan', 'thay-mat', null], ['warning', 'orphan', 'tu-thay', null],
+    ]);
+    expect(only(issues, 'paths_no_match')[0]?.message).toBe('Không khớp file nào ở commit này (glob chỉ có *, **, ?): mat/**');
+  });
+
   it('F15 R16, R21: MOC thiếu mục có `paths` thuộc module → một cảnh báo ở MOC; MOC con, mục rộng hơn module, mục đã bỏ không tính', async () => {
     const repo = ['src/auth/token.ts', 'src/auth/web/login.ts', 'src/api/client.ts'];
     const gaps = async (...f: { path: string; text: string }[]) => (await lint(f, repo)).filter((i) => i.severity === 'error' || i.code === 'moc_missing_entry').map((i) => [i.severity, i.unitId, i.field, i.message]);
@@ -163,9 +179,10 @@ describe('service-memory — lint: đầu ra và kho xấu (T-15-13)', () => {
   });
 
   it('F15 R21: glob dựng khéo → dừng sau số bước cố định, báo lỗi chưa kiểm được thay vì sạch; các phép kiểm khác vẫn chạy', async () => {
-    const evil = (i: number) => `${'*a'.repeat(60)}${i}*b`;
+    // Tên file cùng chữ cuối `b` để qua phép lọc nhanh; không file nào có `c` nên không glob nào khớp.
+    const evil = (i: number) => `${'*a'.repeat(60)}${i}*c*b`;
     const files = [moc('muc-luc', [], { paths: ['**/x/**/y/**/z'] }), file('doc', { paths: Array.from({ length: 20 }, (_, i) => evil(i)), body: '[[khong-co]]' })];
-    const repo = Array.from({ length: 1000 }, (_, i) => `${'a'.repeat(200)}${i}`);
+    const repo = Array.from({ length: 1000 }, (_, i) => `${'a'.repeat(200)}${i}b`);
     let turns = 0;
     let done = false;
     const count = () => void (done || (turns++, setImmediate(count)));
@@ -195,6 +212,17 @@ describe('service-memory — lint: đầu ra và kho xấu (T-15-13)', () => {
     console.log(`lint 5,8 triệu cặp glob: ${ms.toFixed(0)} ms`);
     expect(ms).toBeLessThan(10_000);
   }, 60_000);
+
+  it('AC-15-28 (T-15-22): repo 100 000 file, 21 glob `**/*.ext` không khớp → kiểm xong trong trần bước, cảnh báo đúng từng glob', async () => {
+    const exts = ['ts', 'tsx', 'js', 'json', 'md', 'css', 'go', 'py'];
+    const repo = Array.from({ length: 100_000 }, (_, i) => `packages/p${i % 40}/src/m${i % 300}/session-header-component-${i}${i % 3 ? '.test' : ''}.${exts[i % 8]}`);
+    const missing = ['rs', 'java', 'kt', 'swift', 'rb', 'php', 'cs', 'cpp', 'c', 'h', 'scala', 'lua', 'dart', 'ex', 'erl', 'hs', 'ml', 'clj', 'vue', 'svelte', 'sql'].map((e) => `**/*.${e}`);
+    const issues = await lint([file('mot', { paths: [...missing.slice(0, 20)], related: ['hai'] }), file('hai', { paths: [missing[20] as string, '**/*.tsx', '**/m7/*-7.test.py'] })], repo);
+    expect(issues.map((i) => [i.severity, i.code, i.unitId, i.message.slice(0, 66)])).toEqual([
+      ['warning', 'paths_no_match', 'hai', 'Không khớp file nào ở commit này (glob chỉ có *, **, ?): **/*.sql'],
+      ['warning', 'paths_no_match', 'mot', 'Không khớp file nào ở commit này (glob chỉ có *, **, ?): **/*.rs, '],
+    ]);
+  }, 30_000);
 
   it('F15 R21: kho 1 000 mục, repo 20 000 file → lint dưới 5 s (đo: vài trăm ms)', async () => {
     const n = 1000;

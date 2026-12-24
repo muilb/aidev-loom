@@ -14,7 +14,7 @@ const MAX_FILES = 500;
 export type WorkflowFileRead = Omit<WorkflowTrustFile, 'sha256'> & { sha256: string | null };
 
 export interface WorkflowFilesPort {
-  /** File của đúng workflow này và mọi `prompt_file` nó dùng, ở commit `sha` (object git, không fetch). Lỗi đọc thì ném. */
+  /** File của đúng workflow này, mọi `prompt_file` nó dùng và file lệnh mà prompt gọi, ở commit `sha` (object git, không fetch). Lỗi đọc thì ném. */
   read(req: { projectId: string; entry: WorkflowEntry; sha: string }): Promise<readonly WorkflowFileRead[]>;
 }
 
@@ -63,7 +63,9 @@ export function grantWorkflowTrust(
     if (row.path !== req.root || !main) throw new ApiFailure(apiError('conflict', 'Project đã đổi từ lúc xem workflow', { reason: WORKFLOW_CHANGED }));
     const kept = row.meta.trustedWorkflowFiles.filter((t) => !files.some((f) => f.kind === t.kind && f.path === t.path && f.sha256 === t.sha256));
     store.patch(projectId, () => ({ trustedWorkflowFiles: [...kept, ...files].slice(-MAX_FILES) }));
+    const count = (kind: WorkflowTrustFile['kind']) => files.filter((f) => f.kind === kind).length;
+    const commands = count('command');
     const filesHash = createHash('sha256').update(workflowFilesHashInput(files)).digest('hex');
-    emit({ type: 'trust_granted', actor: 'user', payload: { projectId, configSha, workflow: { id: req.id, file: main.path, hash: main.sha256, prompts: files.length - 1, filesHash } } });
+    emit({ type: 'trust_granted', actor: 'user', payload: { projectId, configSha, workflow: { id: req.id, file: main.path, hash: main.sha256, prompts: count('prompt'), ...(commands > 0 ? { commands } : {}), filesHash } } });
   });
 }

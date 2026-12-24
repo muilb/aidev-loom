@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { type Workflow, WORKFLOW_TRUST_LIMITS as L } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { loadCatalog, type PromptBlob, staticNotices, workflowContent, workflowHash } from '../src/index.ts';
+import { type CommandBlob, loadCatalog, type PromptBlob, staticNotices, workflowContent, workflowHash } from '../src/index.ts';
 
 type Obj = Record<string, unknown>;
 const agent = (id: string, over: Obj): Obj => ({ id, uses: 'agent', with: { role: 'reviewer', profile: 'read-only', ...over } });
@@ -61,6 +61,42 @@ describe('workflowContent (T-05-11)', () => {
     expect(over.files.slice(1)).toEqual([{ kind: 'prompt', path: `${DIR}x`, sha256: null }]);
     const first = await content(reads('x', 'y'), { x: { path: `${DIR}x`, problem: 'read_failed' }, y: blob('x', 'A') });
     expect(first.files.slice(1)).toEqual([{ kind: 'prompt', path: `${DIR}x`, sha256: null }]);
+  });
+
+  it('T-05-14, INV-21: mỗi lệnh prompt gọi là một mục, đọc cùng commit; băm bản đã làm sạch; không hỏi khi không gọi lệnh', async () => {
+    const asked: unknown[] = [];
+    const cmd = (name: string, s: string, sanitized = false): CommandBlob => ({ path: `.claude/commands/${name}.md`, bytes: bytes(s).length, data: bytes(s), sanitized });
+    const run = (w: Workflow, found: Record<string, CommandBlob>, blobs: Record<string, PromptBlob> = {}) =>
+      workflowContent({ read: async () => new Map(Object.entries(blobs)), commands: async (...r) => (asked.push(r), new Map(Object.entries(found))) }, AT, w);
+    const w = wf([agent('a', { prompt: '/scan {{params.p}}' }), agent('b', { prompt_file: 'a.md' }), agent('c', { prompt: '/{{params.p}}' }), agent('d', { prompt: '/repo:scan' })]);
+    const c = await run(w, { scan: cmd('scan', 'S', true), 'x:y': cmd('x/y', 'Y'), 'repo:scan': cmd('scan', 'S', true) }, { 'a.md': blob('a.md', '\n/x:y') });
+    expect(asked).toEqual([['p', AT.sha, ['scan', 'x:y', 'repo:scan']]]);
+    expect(c.commands).toEqual([
+      { command: 'scan', status: 'complete', path: '.claude/commands/scan.md', sha256: hash('S'), text: 'S', bytes: 1, sanitized: true },
+      { command: 'x:y', status: 'complete', path: '.claude/commands/x/y.md', sha256: hash('Y'), text: 'Y', bytes: 1, sanitized: false },
+      { command: '{{params.p}}', status: 'unreadable', problem: 'dynamic_name' }, expect.objectContaining({ command: 'repo:scan', status: 'complete' }),
+    ]);
+    expect(c.files.slice(1)).toEqual([
+      { kind: 'prompt', path: `${DIR}a.md`, sha256: hash('\n/x:y') }, { kind: 'command', path: '.claude/commands/scan.md', sha256: hash('S') },
+      { kind: 'command', path: '.claude/commands/x/y.md', sha256: hash('Y') }, { kind: 'command', path: '{{params.p}}', sha256: null },
+    ]);
+    asked.length = 0;
+    expect((await run(reads('a.md'), {}, { 'a.md': blob('a.md', 'không gọi /scan') })).commands).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('T-05-14: cổng không trả lời hay chưa nối → read_failed; quá 64 KB → cắt; trần 256 KB tính chung với prompt; prompt không đọc được thì chưa biết lệnh', async () => {
+    const call = wf([agent('a', { prompt: '/scan' })]);
+    const path = '.claude/commands/scan.md';
+    const max = 'x'.repeat(L.promptBytes);
+    expect((await content(call, {})).commands).toEqual([{ command: 'scan', status: 'unreadable', problem: 'read_failed' }]);
+    const one = async (w: Workflow, b: CommandBlob, blobs: Record<string, PromptBlob> = {}) => workflowContent({ read: async () => new Map(Object.entries(blobs)), commands: async () => new Map([['scan', b]]) }, AT, w);
+    expect(await one(call, { path, bytes: L.promptBytes + 1, data: bytes(`${max}x`), sanitized: false })).toMatchObject({ commands: [{ status: 'truncated', bytes: L.promptBytes + 1 }], files: [{}, { path, sha256: null }] });
+    for (const problem of ['missing', 'ambiguous', 'dropped'] as const) expect((await one(call, { path: null, problem })).files[1]).toEqual({ kind: 'command', path: 'scan', sha256: null });
+    const names = ['a', 'b', 'c', 'd'];
+    const full = wf([agent('s', { prompt: '/scan' }), ...names.map((n) => agent(n, { prompt_file: n }))]);
+    expect((await one(full, { path, bytes: 1, data: bytes('y'), sanitized: false }, Object.fromEntries(names.map((n) => [n, blob(n, max)])))).commands).toEqual([{ command: 'scan', status: 'unreadable', problem: 'total_too_large' }]);
+    expect((await one(reads('a.md'), { path, bytes: 1, data: bytes('y'), sanitized: false }, { 'a.md': { path: null, problem: 'missing' } })).commands).toEqual([]);
   });
 
   it('tên file workflow có ký tự ẩn → workflow_invalid, không có cách tin cậy', async () => {

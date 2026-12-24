@@ -26,7 +26,7 @@ export {
   createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from './step-config.ts';
-export { type PromptBlob, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
+export { type CommandBlob, type PromptBlob, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps, LayeredCatalogDeps {
   /** Danh mục dùng chung với `session.create` (engine-host, T-05-12); vắng → dựng từ `source`, `project`, `projectInSessions`. */
@@ -64,6 +64,8 @@ export interface PreviewPorts {
    * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md.
    */
   plugin?(req: { projectId: string; sha?: string }): Promise<WorkflowPlugin | null>;
+  /** Nội dung `prompt_file` của `entry`, để biết prompt gọi lệnh nào; null = không đọc được. `sha` như `plugin`. */
+  promptText?(req: { projectId: string; sha?: string; entry: CatalogEntry; file: string }): Promise<string | null>;
   /** Cài đặt Jev của project (F14); vắng = chưa có Jev → `off` (T-14-11 nối cài đặt thật). */
   decisions?(projectId: string): ProjectDecisionsSettings;
 }
@@ -236,8 +238,13 @@ async function preview(
   const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
   // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
   // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
-  const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow) && (!workspace || info.base) ? ports.plugin : undefined;
-  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...(at === undefined ? {} : { sha: at }) })) : null;
+  const commit = at === undefined ? {} : { sha: at };
+  const files = projectId !== undefined && ports.promptText && (!workspace || info.base) ? new Set(agentSteps(e.workflow).flatMap((s) => s.with.prompt_file ?? [])) : [];
+  const texts = new Map<string, string | null | undefined>();
+  for (const file of files) texts.set(file, await ports.promptText?.({ projectId: projectId ?? '', ...commit, entry: e, file }));
+  const textOf = (file: string) => texts.get(file) ?? undefined;
+  const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow, textOf) && (!workspace || info.base) ? ports.plugin : undefined;
+  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit }), textOf) : null;
   const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
   logged.forEach((n) => warn(noticeText(n)));
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.

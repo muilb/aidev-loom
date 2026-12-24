@@ -2,7 +2,7 @@
 // Dùng chung cho utilityProcess (Electron) và headless (aidev-cli / stdio).
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRepoInspector } from '@aidev/adapter-git';
+import { createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import {
@@ -29,6 +29,7 @@ import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
 import { effectiveReadScope, projectAgentConfig, projectRolesReader, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { createPluginStore } from './plugin-snapshot.ts';
+import { promptSource } from './prompt-files.ts';
 import { withDecideOutput } from './decide-outcome.ts';
 import { registerGuardTestHandler } from './guard-test.ts';
 import { sessionConfigWiring } from './session-config.ts';
@@ -42,10 +43,10 @@ import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { previewPorts } from './preview.ts';
-import { attachMemorySnapshot, gitMemoryPorts } from './memory-tree.ts';
+import { attachMemory, gitMemoryPorts } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
-import { type CheckedWorkflowFiles, checkedWorkflowFiles, registerWorkflowTrustHandlers } from './workflow-trust.ts';
+import { type CheckedWorkflowFiles, checkedWorkflowFiles, previewPromptText, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
@@ -122,6 +123,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       ...(git ? {
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
+          promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined)),
           appVersion,
         }),
       } : {}),
@@ -254,10 +256,16 @@ function workflowPorts(opts: EngineOptions, db: KernelServices['db'], git: Engin
   return { catalog, workflowFiles, ...(workflows ? { workflows } : {}) };
 }
 
+/** Tạo thư mục của engine; dọn nền (không chặn khởi động) repo tạm mà lần đọc diff dở của engine trước bị dừng để lại (T-08-16). */
+function prepareHome(home: string): void {
+  fs.mkdirSync(home, { recursive: true });
+  void sweepDiffStores();
+}
+
 export function startEngine(opts: EngineOptions): Engine {
   const onError = opts.onError ?? (() => {});
   const now = opts.now ?? Date.now;
-  fs.mkdirSync(opts.aidevHome, { recursive: true });
+  prepareHome(opts.aidevHome);
   const db = openStore(opts.dbFile ?? path.join(opts.aidevHome, DB_FILE));
   try {
     const bus = createEventBus(onError);
@@ -285,12 +293,12 @@ export function startEngine(opts: EngineOptions): Engine {
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
-    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError } : undefined) : undefined;
+    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: promptSource(workflow.workflows, workflow.workflowFiles?.promptFile), assertCommands: workflow.workflowFiles?.assertCommands } : undefined) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
     decisions.attach(runtime);
-    if (git) attachMemorySnapshot(runtime, { git: git.git, db, onError });
+    if (git) attachMemory(runtime, { git: git.git, db, aidevHome: opts.aidevHome, onError });
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));

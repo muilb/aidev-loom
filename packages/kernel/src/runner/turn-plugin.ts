@@ -18,11 +18,11 @@ export interface TurnPlugin {
 type PluginRequest = Pick<AgentTurnRequest, 'slashCommand' | 'skills' | 'projectInstructions' | 'systemAppend'>;
 type Refused = { refused: 'internal' | 'model_unavailable'; message: string };
 
-/** Plugin của session: null = commit cấu hình không có gì để chép. Có mà không mở được / sai nội dung → ném. */
-export async function sessionPlugin(rt: Pick<KernelRuntime, 'openPlugin'>, snapshot: Pick<Snapshot, 'slots'>): Promise<SessionPlugin | null> {
+/** Plugin của session cho lượt gọi `command` (vắng = lượt không gọi lệnh, thư mục không có file lệnh nào): null = commit cấu hình không có gì để chép. Có mà không mở được / sai nội dung → ném. */
+export async function sessionPlugin(rt: Pick<KernelRuntime, 'openPlugin'>, snapshot: Pick<Snapshot, 'slots'>, command?: string): Promise<SessionPlugin | null> {
   const slot = snapshot.slots.plugin ?? null;
   if (slot === null) return null;
-  const p = await rt.openPlugin?.(slot);
+  const p = await rt.openPlugin?.(slot, command);
   if (!p) throw new Error('plugin snapshot của session không mở được hoặc sai nội dung (tạo session mới để dựng lại)');
   return p;
 }
@@ -36,7 +36,7 @@ export async function turnPlugin(
   if (!req.slashCommand && !skills && !req.projectInstructions) return { input: {} };
   let p: SessionPlugin | null;
   try {
-    p = await sessionPlugin(d.rt, d.snapshot);
+    p = await sessionPlugin(d.rt, d.snapshot, req.slashCommand);
   } catch (err) {
     return { refused: 'internal', message: err instanceof Error ? err.message : String(err) };
   }

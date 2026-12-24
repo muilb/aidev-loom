@@ -16,6 +16,8 @@ export interface PreviewWiringDeps {
   appVersion?: string | undefined;
   /** Đọc file workflow của project để biết đã tin cậy chưa; vắng → coi là chưa. */
   workflowFiles?: WorkflowFilesPort | undefined;
+  /** Nội dung `prompt_file` của `entry` ở một commit, để biết prompt gọi lệnh nào; vắng → chỉ xét `prompt` viết thẳng. */
+  promptText?: PreviewPorts['promptText'] | undefined;
 }
 
 type Meta = NonNullable<ReturnType<ReturnType<typeof createProjectStore>['getActive']>>;
@@ -65,6 +67,7 @@ export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
     plugin: pluginPreview({ git: d.git, project }),
     // Jev theo project (T-14-11); ràng buộc nhóm do catalog áp.
     decisions: (projectId) => store.getActive(projectId)?.meta.settings.decisions ?? DEFAULT_PROJECT_DECISIONS_SETTINGS,
+    ...(d.promptText ? { promptText: d.promptText } : {}),
     async baseSha(projectId, base) {
       const row = store.getActive(projectId);
       return row ? ((await previewBase(d.git, row, base))?.sha ?? null) : null;

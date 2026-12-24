@@ -1,7 +1,9 @@
-// Nội dung cần tin cậy của một workflow của project ở một commit (F12 R2d, INV-21; T-05-11): file workflow và mọi `prompt_file`
-// nó dùng, kèm mã nội dung. Byte của prompt do engine-host đọc từ object git; trần, UTF-8 và mã nội dung tính ở đây.
+// Nội dung cần tin cậy của một workflow của project ở một commit (F12 R2d, INV-21; T-05-11, T-05-14): file workflow, mọi `prompt_file`
+// nó dùng và mọi file lệnh của repo mà prompt gọi trực tiếp, kèm mã nội dung. Byte của prompt do engine-host đọc từ object git; trần, UTF-8 và mã nội dung tính ở đây.
 import { createHash } from 'node:crypto';
-import { agentSteps, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, type Workflow, type WorkflowTrustFile, type WorkflowTrustPrompt } from '@aidev/contracts';
+import {
+  agentSteps, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, workflowSlashCalls, type Workflow, type WorkflowTrustCommand, type WorkflowTrustFile, type WorkflowTrustPrompt,
+} from '@aidev/contracts';
 import { invalidWorkflow, workflowHash } from './catalog.ts';
 
 type PromptProblem = Extract<WorkflowTrustPrompt, { status: 'unreadable' }>['problem'];
@@ -11,9 +13,18 @@ export type PromptBlob =
   | { path: string; bytes: number; data: Uint8Array }
   | { path: string | null; problem: Extract<PromptProblem, 'invalid_path' | 'missing' | 'not_regular_file' | 'read_failed'> };
 
+type CommandProblem = Extract<WorkflowTrustCommand, { status: 'unreadable' }>['problem'];
+
+/** File lệnh ứng với một tên: `data` là bản đã làm sạch (F06 R2b), `sanitized` = khác file ở commit. */
+export type CommandBlob =
+  | { path: string; bytes: number; data: Uint8Array; sanitized: boolean }
+  | { path: string | null; problem: Exclude<CommandProblem, 'total_too_large'> };
+
 export interface WorkflowPromptPort {
   /** Kết quả của từng `prompt_file` (nguyên văn trong workflow) ở commit `sha`: chỉ object git, không working tree, không fetch. */
   read(projectId: string, sha: string, files: readonly string[]): Promise<ReadonlyMap<string, PromptBlob>>;
+  /** File lệnh của từng tên (nguyên văn sau `/` trong prompt) ở cùng commit; vắng → mọi lệnh là không đọc được. */
+  commands?(projectId: string, sha: string, tokens: readonly string[]): Promise<ReadonlyMap<string, CommandBlob>>;
 }
 
 type WithoutReview<P> = P extends unknown ? Omit<P, 'trust' | 'lastCommit'> : never;
@@ -22,6 +33,8 @@ export interface WorkflowContent {
   file: { path: string; sha256: string };
   /** Một mục cho mỗi `prompt_file` khác nhau, theo thứ tự bước; `complete` có toàn văn. */
   prompts: WithoutReview<WorkflowTrustPrompt>[];
+  /** Một mục cho mỗi lệnh mà prompt gọi (`workflowSlashCalls`). */
+  commands: WithoutReview<WorkflowTrustCommand>[];
   /** Mọi file phải tin cậy, mỗi file một lần; `sha256` null = không đọc được đủ. File workflow đứng đầu. */
   files: (Omit<WorkflowTrustFile, 'sha256'> & { sha256: string | null })[];
 }
@@ -29,18 +42,20 @@ export interface WorkflowContent {
 /** Giữ BOM và ký tự ẩn: chữ hiện ra và chữ sẽ chạy phải đúng là nội dung đã băm. */
 const utf8 = (data: Uint8Array, fatal: boolean): string => new TextDecoder('utf-8', { fatal, ignoreBOM: true }).decode(data);
 
-/** `used`: số byte các prompt trước đã dùng. */
-function promptOf(promptFile: string, blob: PromptBlob | undefined, used: number): WorkflowContent['prompts'][number] {
+type Read<P extends string> = { status: 'complete'; path: string; sha256: string; text: string; bytes: number } | { status: 'truncated'; text: string; bytes: number } | { status: 'unreadable'; problem: P };
+
+/** `used`: số byte các file trước đã dùng (trần chung của prompt và file lệnh). */
+function readBlob<P extends string>(blob: { path: string; bytes: number; data: Uint8Array } | { problem: P } | undefined, used: number): Read<P | 'read_failed' | 'total_too_large' | 'not_utf8'> {
   const L = WORKFLOW_TRUST_LIMITS;
-  const bad = (problem: PromptProblem) => ({ promptFile, status: 'unreadable' as const, problem });
+  const bad = (problem: P | 'read_failed' | 'total_too_large' | 'not_utf8') => ({ status: 'unreadable' as const, problem });
   if (!blob) return bad('read_failed');
   if ('problem' in blob) return bad(blob.problem);
   const { path, bytes, data } = blob;
-  if (bytes > L.promptBytes) return { promptFile, status: 'truncated', text: utf8(data.subarray(0, 4 * L.promptHead), false).slice(0, L.promptHead), bytes };
+  if (bytes > L.promptBytes) return { status: 'truncated', text: utf8(data.subarray(0, 4 * L.promptHead), false).slice(0, L.promptHead), bytes };
   if (data.length !== bytes) return bad('read_failed');
   if (used + bytes > L.promptTotalBytes) return bad('total_too_large');
   try {
-    return { promptFile, status: 'complete', path, sha256: createHash('sha256').update(data).digest('hex'), text: utf8(data, true), bytes };
+    return { status: 'complete', path, sha256: createHash('sha256').update(data).digest('hex'), text: utf8(data, true), bytes };
   } catch {
     return bad('not_utf8');
   }
@@ -53,18 +68,32 @@ function promptOf(promptFile: string, blob: PromptBlob | undefined, used: number
 export async function workflowContent(port: WorkflowPromptPort, at: { projectId: string; sha: string; file: string }, workflow: Workflow): Promise<WorkflowContent> {
   if (!WorkflowTrustPathSchema.safeParse(at.file).success) throw invalidWorkflow({ id: workflow.id, fieldErrors: { file: 'invalid_path' } });
   const file = { path: at.file, sha256: workflowHash(workflow) };
+  let used = 0;
+  const files = new Map<string, WorkflowContent['files'][number]>();
+  // Hai cách viết cùng một file tính một mục; một cách không đọc được đủ thì cả mục không tin cậy được.
+  const add = (kind: 'prompt' | 'command', path: string, r: Read<string>) => {
+    const key = `${kind}\n${path}`;
+    files.set(key, { kind, path, sha256: r.status === 'complete' && files.get(key)?.sha256 !== null ? r.sha256 : null });
+    if (r.status === 'complete') used += r.bytes;
+  };
   const names = [...new Set(agentSteps(workflow).flatMap((s) => s.with.prompt_file ?? []))];
   const blobs = names.length > 0 ? await port.read(at.projectId, at.sha, names) : new Map<string, PromptBlob>();
-  let used = 0;
-  const prompts: WorkflowContent['prompts'] = [];
-  const shas = new Map<string, string | null>();
-  for (const name of names) {
-    const p = promptOf(name, blobs.get(name), used);
-    prompts.push(p);
-    // Hai cách viết cùng một file tính một mục; một cách không đọc được đủ thì cả mục không tin cậy được.
-    const path = blobs.get(name)?.path ?? name;
-    shas.set(path, p.status === 'complete' && shas.get(path) !== null ? p.sha256 : null);
-    if (p.status === 'complete') used += p.bytes;
-  }
-  return { file, prompts, files: [{ kind: 'workflow', ...file }, ...[...shas].map(([path, sha256]) => ({ kind: 'prompt' as const, path, sha256 }))] };
+  const prompts = names.map((promptFile) => {
+    const r = readBlob(blobs.get(promptFile), used);
+    add('prompt', blobs.get(promptFile)?.path ?? promptFile, r);
+    return { promptFile, ...r };
+  });
+  const texts = new Map(prompts.flatMap((p) => (p.status === 'complete' ? [[p.promptFile, p.text]] : [])));
+  const calls = workflowSlashCalls(workflow, (f) => texts.get(f));
+  const known = calls.filter((c) => !c.dynamic).map((c) => c.token);
+  const found = known.length > 0 ? await port.commands?.(at.projectId, at.sha, known) : undefined;
+  const commands = calls.map(({ token: command, dynamic }): WorkflowContent['commands'][number] => {
+    const blob: CommandBlob | undefined = dynamic ? { path: null, problem: 'dynamic_name' } : found?.get(command);
+    const r = readBlob(blob, used);
+    add('command', (blob?.path ?? command).slice(0, WORKFLOW_TRUST_LIMITS.path), r);
+    if (r.status === 'complete') return { command, ...r, sanitized: blob !== undefined && 'sanitized' in blob && blob.sanitized };
+    // Bản đã làm sạch luôn là UTF-8: khác đi là đọc hỏng.
+    return r.status === 'truncated' ? { command, ...r } : { command, status: r.status, problem: r.problem === 'not_utf8' ? 'read_failed' : r.problem };
+  });
+  return { file, prompts, commands, files: [{ kind: 'workflow', ...file }, ...files.values()] };
 }
