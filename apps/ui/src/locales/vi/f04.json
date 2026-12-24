@@ -52,6 +52,13 @@
     "label": "Gợi ý file"
   },
   "runWorkflow": "Chạy workflow…",
+  "resume": {
+    "title": "Chat đã dừng vì lỗi",
+    "hint": "Lượt vừa rồi không chạy lại. Đổi model nếu cần, bấm Tiếp tục chat rồi nhắn tiếp.",
+    "hintInterrupted": "Tin nhắn vừa rồi chưa được trả lời xong. Bấm Tiếp tục chat để chạy lại tin đó; muốn dùng model khác thì đổi trước khi bấm.",
+    "action": "Tiếp tục chat",
+    "failed": "Không tiếp tục được chat ({{code}})."
+  },
   "budget": {
     "title": "Chat đã chạm trần budget",
     "reached": "Đã dùng {{tokens}} / {{maxTokens}} token, {{turns}} / {{maxTurns}} lượt. Lượt vừa rồi đã dừng.",
