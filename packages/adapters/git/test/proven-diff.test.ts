@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type GitClient,
+  RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, sweepDiffStores, type GitClient,
 } from '../src/index.ts';
-import { DIFF_FILE_BYTES, sameChanges } from '../src/proven-diff.ts';
+import { DIFF_FILE_BYTES, STALE_STORE_MS, sameChanges } from '../src/proven-diff.ts';
 import { objectHash } from '../src/tree-hash.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 import { dropLoose, putLoose, raw, store } from './object-store.ts';
@@ -124,7 +124,7 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
 
   it('F08 R9: nhị phân thật → `lines` theo nội dung hai phía, đổi tên không sửa → 0; quá lớn → null, patch báo bị cắt', async () => {
     const repo = path.join(tmp('diff nhị phân '), 'r');
-    const from = await initRepo(git, repo, { 'a.js': '\0\n1\n2', 'cũ.bin': `\0${'z\n'.repeat(20)}`, 'bỏ.bin': '\0\n' });
+    const from = await initRepo(git, repo, { 'a.js': '\0\n1\n2', 'cũ.bin': `\0${'z\n'.repeat(20)}`, 'bỏ.bin': '\0\n', 'to.txt': '\0\n' });
     raw(repo, ['mv', 'cũ.bin', 'mới.bin']);
     raw(repo, ['rm', '-q', 'bỏ.bin']);
     const to = commit(repo, { 'a.js': `\0\n${'x\n'.repeat(40)}`, 'to.txt': 'y'.repeat(DIFF_FILE_BYTES + 1) });
@@ -137,7 +137,31 @@ describe('đếm dòng không phụ thuộc config và thuộc tính của repo'
     const odd = raw(repo, ['commit-tree', '-m', 'x', oid]).toString().trim();
     expect((await readDiff(fresh(), repo, to, odd)).find((e) => e.path === 'd')).toMatchObject({ added: null, lines: null });
     expect(await filePatch(fresh(), repo, { from, to }, { path: 'to.txt' }, 100)).toEqual({ patch: '', truncated: true, binary: false });
-    expect(await filePatch(fresh(), repo, { from, to }, { path: 'a.js' }, 100)).toEqual({ patch: '', truncated: false, binary: true });
+  });
+
+  it('F08 R10: file văn bản mà git coi là nhị phân → patch hiện nội dung, ký tự NUL hiện thành ␀; nhị phân thật vẫn là nhị phân', async () => {
+    const repo = path.join(tmp('diff văn bản lạ '), 'r');
+    const from = await initRepo(git, repo, { 'z.ts': '1\n' });
+    const bytes = (...parts: (string | number[])[]): Buffer => Buffer.concat(parts.map((x) => (typeof x === 'string' ? Buffer.from(x) : Buffer.from(x))));
+    const files: Record<string, Buffer> = {
+      'a.js': bytes('//', [0], '\nx\n'), 'ghi chú': bytes('ý', [0], '\r\nmột\n'), 'chạy': bytes('#!/bin/sh\n', [0xff, 0], '\nlệnh\n'),
+      'ảnh.png': bytes([0x89], 'PNG\r\n', [0x1a, 10, 0, 0xff], '\nlệnh\n'), 'dữ liệu': bytes([0, 0xff, 0xfe], '\nlệnh\n'), '.ẩn': bytes([0, 1, 0xff], 'lệnh\n'),
+    };
+    for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(repo, name), body);
+    const to = commit(repo);
+    const show = async (file: string, max = 10_000) => filePatch(fresh(), repo, { from, to }, { path: file }, max);
+    expect(await show('a.js')).toEqual({ patch: expect.stringMatching(/\n@@ -0,0 \+1,2 @@\n\+\/\/␀\n\+x\n$/), truncated: false, binary: false });
+    expect(await show('ghi chú')).toMatchObject({ patch: expect.stringContaining('+ý␀\r\n+một\n'), binary: false });
+    for (const file of ['chạy', '.ẩn']) expect(await show(file)).toMatchObject({ patch: expect.stringContaining('lệnh\n'), binary: false });
+    for (const file of ['ảnh.png', 'dữ liệu']) expect(await show(file)).toEqual({ patch: '', truncated: false, binary: true });
+    expect(await show('a.js', 20)).toMatchObject({ truncated: true, binary: false });
+  });
+
+  it('F08 R9: `lines` đếm mọi kiểu xuống dòng (`\\n`, `\\r\\n`, `\\r`)', async () => {
+    const repo = path.join(tmp('diff xuống dòng '), 'r');
+    const from = await initRepo(git, repo, { 'a.ts': '1\n' });
+    const to = commit(repo, { 'cr.bin': `\0\r${'x\r'.repeat(30)}`, 'crlf.bin': `\0\r\n${'x\r\n'.repeat(30)}`, 'lẫn.bin': '\0\r\n\r\n\n\r\rx' });
+    expect((await readDiff(fresh(), repo, from, to)).map((e) => [e.path, e.lines])).toEqual([['cr.bin', 31], ['crlf.bin', 31], ['lẫn.bin', 6]]);
   });
 
   it('F08 R9: tên file không phải UTF-8 → ném, hai tên không gộp thành một; file đổi mà git trả patch rỗng → ném', async () => {
@@ -219,6 +243,35 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
     expect(leftover()).toEqual([]);
   });
 
+  it('INV-06: patch không có đủ các file đã đổi được hỏi → ném', async () => {
+    const repo = path.join(tmp('diff đủ file '), 'r');
+    const from = await initRepo(git, repo, { z: '1\n' });
+    const [one, two] = [at(repo, 'HEAD:z'), raw(repo, ['hash-object', '-w', '--stdin'], Buffer.from('2\n')).toString().trim()];
+    const entry = (name: string, oid: string): Buffer => Buffer.concat([Buffer.from(`100644 ${name}\0`), Buffer.from(oid, 'hex')]);
+    const tree = Buffer.concat([entry('m', one), entry('z', one), entry('s', two)]);
+    const oid = objectHash('tree', tree.toString('latin1'), 40);
+    putLoose(store(repo), oid, 'tree', tree);
+    const to = raw(repo, ['commit-tree', '-m', 'x', oid]).toString().trim();
+    for (const read of [
+      () => rangePatch(fresh(), repo, { from, to }, { show: ['m', 's'], hide: [] }),
+      () => filePatch(fresh(), repo, { from, to }, { path: 's', oldPath: 'm' }, 10_000),
+    ]) await expect(read()).rejects.toMatchObject({ code: 'workspace_error', reason: 'git_failed' });
+    // Git trả patch thiếu một file trong khi danh sách đủ.
+    const half: GitClient = { ...git, run: async (cwd, args, o) => {
+      const res = await git.run(cwd, args, o);
+      return args.includes('-p') ? { ...res, stdout: res.stdout.slice(0, res.stdout.indexOf('\ndiff --git') + 1) } : res;
+    } };
+    write(repo, { m: '2\rdiff --git x\n', s: '2\n' });
+    raw(repo, ['add', '-A']);
+    raw(repo, ['update-index', '--cacheinfo', `120000,${two},z`]);
+    raw(repo, ['commit', '-q', '-m', 'c']);
+    const both = at(repo, 'HEAD');
+    for (const show of [['m', 's'], ['z']]) {
+      expect(await rangePatch(fresh(), repo, { from, to: both }, { show, hide: [] })).toContain(`+++ b/${show.at(-1)}\n`);
+      await expect(rangePatch(half, repo, { from, to: both }, { show, hide: [] })).rejects.toMatchObject({ reason: 'git_failed' });
+    }
+  });
+
   it('INV-06, F08 R11: lịch sử git liệt kê khác với commit cha ghi trong nội dung → ném', async () => {
     const repo = path.join(tmp('lịch sử hỏng '), 'r');
     const from = await initRepo(git, repo, { 'a.ts': '1\n' });
@@ -240,6 +293,24 @@ describe('kho git thiếu hay hỏng', { timeout: 60_000 }, () => {
     const hint: GitClient = { ...git, run: async (cwd, args, o) => ({ ...(await git.run(cwd, args, o)), ...(args.includes('--ancestry-path') ? { stdout: `${from}\n` } : {}) }) };
     await expect(commitsBetween(hint, repo, from, to)).rejects.toBeInstanceOf(RepoObjectError);
   });
+});
+
+it('sweepDiffStores: chỉ xoá repo tạm cũ đúng mẫu tên, kể cả file chỉ đọc; thư mục mới, tên khác, file, symlink thì giữ', async () => {
+  const dir = tmp('dọn repo tạm ');
+  const outside = tmp('ngoài ');
+  const pack = path.join(dir, 'aidev-diff-Ab12Cd', 'repo', 'objects', 'pack');
+  fs.mkdirSync(pack, { recursive: true });
+  fs.writeFileSync(path.join(pack, 'pack-1.pack'), 'x');
+  fs.chmodSync(path.join(pack, 'pack-1.pack'), 0o444);
+  for (const name of ['aidev-diff-Ab12Cde', 'aidev-clean-Ab12Cd']) fs.mkdirSync(path.join(dir, name));
+  fs.writeFileSync(path.join(dir, 'aidev-diff-file01'), 'x');
+  fs.symlinkSync(outside, path.join(dir, 'aidev-diff-link01'), 'junction');
+  const now = Date.now();
+  expect(await sweepDiffStores(now + STALE_STORE_MS - 60_000, dir)).toBe(0);
+  expect(await sweepDiffStores(now + STALE_STORE_MS + 60_000, dir)).toBe(1);
+  expect(fs.readdirSync(dir).sort()).toEqual(['aidev-clean-Ab12Cd', 'aidev-diff-Ab12Cde', 'aidev-diff-file01', 'aidev-diff-link01']);
+  expect(fs.existsSync(outside)).toBe(true);
+  expect(await sweepDiffStores(now, path.join(dir, 'không có'))).toBe(0);
 });
 
 it('sameChanges: thiếu, thừa, khác oid hay mode → false; cặp đổi tên tính là một xoá và một thêm', () => {

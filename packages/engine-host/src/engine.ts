@@ -2,7 +2,7 @@
 // Dùng chung cho utilityProcess (Electron) và headless (aidev-cli / stdio).
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRepoInspector } from '@aidev/adapter-git';
+import { createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
 import { openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import {
@@ -256,10 +256,16 @@ function workflowPorts(opts: EngineOptions, db: KernelServices['db'], git: Engin
   return { catalog, workflowFiles, ...(workflows ? { workflows } : {}) };
 }
 
+/** Tạo thư mục của engine; dọn nền (không chặn khởi động) repo tạm mà lần đọc diff dở của engine trước bị dừng để lại (T-08-16). */
+function prepareHome(home: string): void {
+  fs.mkdirSync(home, { recursive: true });
+  void sweepDiffStores();
+}
+
 export function startEngine(opts: EngineOptions): Engine {
   const onError = opts.onError ?? (() => {});
   const now = opts.now ?? Date.now;
-  fs.mkdirSync(opts.aidevHome, { recursive: true });
+  prepareHome(opts.aidevHome);
   const db = openStore(opts.dbFile ?? path.join(opts.aidevHome, DB_FILE));
   try {
     const bus = createEventBus(onError);
