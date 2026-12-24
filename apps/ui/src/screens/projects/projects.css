@@ -331,3 +331,21 @@
   gap: 0.5rem;
   align-items: center;
 }
+
+.pj-mem-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.pj-mem-label {
+  font-weight: 600;
+  min-width: 10em;
+}
+
+.pj-mem-field .pj-edit {
+  flex-basis: 100%;
+  margin: 0;
+}

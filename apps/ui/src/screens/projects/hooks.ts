@@ -31,8 +31,8 @@ export function useProjectConfig(projectId: string) {
 
 /** Badge dùng chung (F12 R22, F01 R3b): danh sách project, sức khoẻ, cây session. */
 const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as const;
-/** Đọc từ cấu hình project: màn tin cậy, ràng buộc nhóm, vai trò và agent được chọn (F12 R7). */
-const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve'] as const;
+/** Đọc từ cấu hình project: màn tin cậy, ràng buộc nhóm, vai trò và agent được chọn (F12 R7), cấu hình memory (R3b). */
+const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
 /**
  * Command làm thay đổi project → làm mới dữ liệu badge và màn tin cậy đang mở (commit cấu hình có thể đã đổi).
