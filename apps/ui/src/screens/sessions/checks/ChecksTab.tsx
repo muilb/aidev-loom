@@ -13,7 +13,8 @@ import './checks.css';
 
 const short = (sha: string) => sha.slice(0, 7);
 
-function CheckRow({ r }: { r: CheckResultView }) {
+/** Một kết quả check; tab Checks của project (Self-test, T-12-31) dùng lại. */
+export function CheckRow({ r }: { r: CheckResultView }) {
   const { t } = useTranslation('f03');
   return (
     <li className={`ck-check ck-${r.status}`}>
