@@ -265,6 +265,20 @@ describe('kernel — chặn agent đổi cấu hình git dùng chung (T-10-08, r
     expect(await seen[1]?.agents.previous?.('builder')).toMatchObject({ sdkSessionId: 'sdk-fake', sameProvider: true });
   });
 
+  it('T-05-14: bước trong worktree mở plugin của lượt theo đúng lệnh nó gọi', async () => {
+    const seen: StepContext[] = [];
+    const opened: unknown[] = [];
+    h = chatHarness({
+      workflows: [CHAT_WORKFLOW, BUILD], projectGate: gate().g, worktrees: worktrees().port,
+      snapshotSlots: [{ key: 'plugin', build: () => Promise.resolve({ hash: 'h1' }) }], openPlugin: (slot, command) => (opened.push([slot, command]), Promise.resolve(null)),
+      agentStep: { ...TEST_AGENT_STEP, run: (ctx) => (seen.push(ctx), TEST_AGENT_STEP.run(ctx)) },
+    });
+    await create(h);
+    await h.settle();
+    await expect(seen[0]?.agents.plugin?.('hello')).rejects.toThrow('plugin snapshot');
+    expect(opened).toEqual([[{ hash: 'h1' }, 'hello']]);
+  });
+
   it('chụp không được (vd hơn 512 khoá nguy hiểm, fail-closed) → agent không chạy, bước failed workspace_error kèm lý do rõ', async () => {
     const limit = Object.assign(new Error('Cấu hình git C:/x/config có 513 khoá nguy hiểm, quá trần 512'), { code: 'workspace_error', reason: 'git_config_too_large' });
     const wt = worktrees({ guard: { capture: [limit] } });

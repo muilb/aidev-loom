@@ -121,6 +121,7 @@ function buildContext(
     // `ctx.human` của lõi trên port `ReviewPort` (F09, T-09-02); chưa nối port → gateway của engine-host.
     ...(rt.review ? { human: createHumanGateway(services, rt.review, { sessionId: row.id, stepRunId: sr.id }) } : {}),
     ...(humanFeedback ? { humanFeedback } : {}),
+    promptText: snap.prompts[(step.with as { prompt_file?: string } | undefined)?.prompt_file ?? ''],
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
     ...resumeNoteOf(services, row.id, step),

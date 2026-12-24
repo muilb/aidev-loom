@@ -68,8 +68,21 @@ describe('service-config — frontmatter (ADR-004 §2, §8; T-06-26)', () => {
     ]);
   });
 
+  it('T-05-14: frontmatter có `\\r` không đi kèm `\\n` → bỏ file; CRLF và `\\r` trong thân thì không', () => {
+    for (const bad of ['---\ndescription: d\rkhac: x\n---\nThân', '---\nkhac: a\r\r\n---\nThân']) {
+      expect(clean(bad)).toEqual({ out: null, changes: [{ file: 'c.md', line: 0, kind: 'file_dropped', detail: 'frontmatter hỏng' }] });
+    }
+    for (const ok of ['---\r\ndescription: d\r\n---\r\nThân\r\n', '---\ndescription: d\n---\na\rb']) expect(clean(ok)).toEqual({ out: ok, changes: [] });
+  });
+
+  it('T-05-14: thân bắt đầu bằng `---` → vẫn là thân dù frontmatter rỗng hay bị bỏ hết', () => {
+    const body = '---\nmodel: b\n---\nThân';
+    for (const head of ['---\nmodel: a\n---\n', '---\n---\n']) for (const bom of ['', '\uFEFF']) expect(clean(head + bom + body).out).toBe(`---\n---\n${bom}${body}`);
+  });
+
   it('frontmatter chỉ có khoá lạ → bỏ cả khối; CRLF + BOM vẫn nhận', () => {
     expect(clean('\uFEFF---\r\nmodel: x\r\n---\r\nThân').out).toBe('Thân');
+    expect(clean('\uFEFF\uFEFF\uFEFF---\nmodel: x\n---\nThân').out).toBe('Thân');
   });
 
   it('shell nhúng trong giá trị khoá được giữ cũng bị thay', () => {

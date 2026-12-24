@@ -18,6 +18,7 @@ type Want = Pick<AgentTurnRequest, 'slashCommand' | 'skills' | 'projectInstructi
 
 async function turn(want: Want, o: { slot?: unknown; open?: ((slot: unknown) => Promise<SessionPlugin | null>) | null; slashCommands?: boolean } = {}) {
   const slots: unknown[] = [];
+  const commands: unknown[] = [];
   let error: string | null = null;
   const guard: string[] = [];
   const fake = scriptedProvider('fake');
@@ -43,17 +44,17 @@ async function turn(want: Want, o: { slot?: unknown; open?: ((slot: unknown) => 
     providers: [fake], agentStep: step, home: 'C:\\aidev',
     guardHost: { home: 'C:\\Users\\dev', appData: 'C:\\Users\\dev\\AppData', realpath: (p) => p, listDir: () => [] },
     snapshotSlots: [{ key: 'plugin', build: () => Promise.resolve(o.slot === undefined ? { hash: 'h1' } : o.slot) }],
-    ...(open ? { openPlugin: (s: unknown) => (slots.push(s), open(s)) } : {}),
+    ...(open ? { openPlugin: (s: unknown, c?: string) => (slots.push(s), commands.push(c), open(s)) } : {}),
   });
   await ch.create('x', { projectId: PROJECT_ID });
   await ch.settle();
-  return { input: fake.inputs[0], runs: fake.inputs.length, slots, error, guard };
+  return { input: fake.inputs[0], runs: fake.inputs.length, slots, commands, error, guard };
 }
 
 describe('kernel/runner — plugin của lượt (T-06-27)', () => {
   it('AC-06-02 (engine): lượt slash command mang `plugin` mở từ khe của session; guard mở đọc đúng thư mục đó; không có `skills`', async () => {
-    const r = await turn({ slashCommand: true });
-    expect(r.slots).toEqual([{ hash: 'h1' }]);
+    const r = await turn({ slashCommand: 'hello' });
+    expect([r.slots, r.commands]).toEqual([[{ hash: 'h1' }], ['hello']]);
     expect(r.input).toMatchObject({ prompt: '/repo:hello', plugin: { path: PLUGIN.path } });
     expect(r.input).not.toHaveProperty('skills');
     expect(r.guard).toEqual(['pass', 'sensitive', 'profile']);
@@ -63,6 +64,7 @@ describe('kernel/runner — plugin của lượt (T-06-27)', () => {
 
   it('AC-06-31: `skills` khác off → chuyển plugin + danh sách; off / vắng → không mở snapshot, không mở quyền đọc', async () => {
     const on = await turn({ skills: ['review'] });
+    expect(on.commands).toEqual([undefined]);
     expect(on.input).toMatchObject({ plugin: { path: PLUGIN.path }, skills: ['review'] });
     expect(on.guard).toEqual(['pass', 'sensitive', 'pass']);
     ch.dispose();
@@ -81,13 +83,13 @@ describe('kernel/runner — plugin của lượt (T-06-27)', () => {
     expect(on.input?.systemAppend).toMatch(/^Vai trò\n\n.*\nQuy tắc repo$/s);
     expect(on.input).not.toHaveProperty('plugin');
     ch.dispose();
-    const off = await turn({ slashCommand: true, skills: 'all', systemAppend: 'Vai trò' });
+    const off = await turn({ slashCommand: 'hello', skills: 'all', systemAppend: 'Vai trò' });
     expect(off.input?.systemAppend).toBe('Vai trò');
     ch.dispose();
     expect((await turn({ projectInstructions: true, systemAppend: 'V' }, { open: () => Promise.resolve({ ...PLUGIN, projectInstructions: null }) })).input?.systemAppend).toBe('V');
   });
 
-  it.each<[string, Want]>([['slash command', { slashCommand: true }], ['skills all', { skills: 'all' }], ['skills [tên]', { skills: ['review'] }], ['project_instructions', { projectInstructions: true }]])(
+  it.each<[string, Want]>([['slash command', { slashCommand: 'hello' }], ['skills all', { skills: 'all' }], ['skills [tên]', { skills: ['review'] }], ['project_instructions', { projectInstructions: true }]])(
     'INV-04: %s mà snapshot không mở được (mất, sai hash, khe ghi lỗi, port chưa nối) → lượt không chạy, lỗi nói rõ', async (_n, want) => {
       for (const o of [{ open: () => Promise.resolve(null) }, { slot: { error: 'too_large' }, open: () => Promise.resolve(null) }, { open: null }]) {
         const r = await turn(want, o);
@@ -103,7 +105,7 @@ describe('kernel/runner — plugin của lượt (T-06-27)', () => {
       expect([r.runs, r.input?.plugin, r.input?.skills]).toEqual([1, undefined, undefined]);
       ch.dispose();
     }
-    for (const want of [{ slashCommand: true }, { skills: ['review'] }]) {
+    for (const want of [{ slashCommand: 'hello' }, { skills: ['review'] }]) {
       const r = await turn(want, { slot: null });
       expect([r.runs, r.error]).toEqual([0, expect.stringContaining('không có plugin snapshot')]);
       ch.dispose();
@@ -111,7 +113,7 @@ describe('kernel/runner — plugin của lượt (T-06-27)', () => {
   });
 
   it('provider không chạy được slash command (Codex) → model_unavailable, không gửi prompt `/…` như chữ thường', async () => {
-    for (const want of [{ slashCommand: true }, { skills: 'all' as const }]) {
+    for (const want of [{ slashCommand: 'hello' }, { skills: 'all' as const }]) {
       const r = await turn(want, { slashCommands: false });
       expect([r.runs, r.error]).toEqual([0, expect.stringContaining('model_unavailable: provider fake không chạy được slash command')]);
       ch.dispose();

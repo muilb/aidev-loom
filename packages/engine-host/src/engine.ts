@@ -29,6 +29,7 @@ import { anchorFileReader } from './audit.ts';
 import { gitConfigReader } from './config.ts';
 import { effectiveReadScope, projectAgentConfig, projectRolesReader, rolesPorts, withWorkflowRoleCheck } from './roles.ts';
 import { createPluginStore } from './plugin-snapshot.ts';
+import { promptSource } from './prompt-files.ts';
 import { withDecideOutput } from './decide-outcome.ts';
 import { registerGuardTestHandler } from './guard-test.ts';
 import { sessionConfigWiring } from './session-config.ts';
@@ -45,7 +46,7 @@ import { previewPorts } from './preview.ts';
 import { attachMemory, gitMemoryPorts } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
-import { type CheckedWorkflowFiles, checkedWorkflowFiles, registerWorkflowTrustHandlers } from './workflow-trust.ts';
+import { type CheckedWorkflowFiles, checkedWorkflowFiles, previewPromptText, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 
@@ -122,6 +123,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       ...(git ? {
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
+          promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined)),
           appVersion,
         }),
       } : {}),
@@ -285,7 +287,7 @@ export function startEngine(opts: EngineOptions): Engine {
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
-    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError } : undefined) : undefined;
+    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: promptSource(workflow.workflows, workflow.workflowFiles?.promptFile), assertCommands: workflow.workflowFiles?.assertCommands } : undefined) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);

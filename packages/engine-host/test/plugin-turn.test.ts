@@ -118,6 +118,9 @@ const create = async (e: ReturnType<ReturnType<typeof setup>['boot']>, projectId
   return { id: session.id, slot: readSnapshot(e.engine.services.db, session.workflow.hash).slots.plugin as Extract<PluginSlot, { hash: string }> };
 };
 
+/** Thư mục của lệnh `/hello`. */
+const dirOf = (slot: Extract<PluginSlot, { hash: string }>) => slot.commands?.find(([n]) => n === 'hello')?.[1] ?? '';
+
 describe('engine-host — lượt agent dùng plugin snapshot (T-06-27)', () => {
   it('AC-06-02, AC-06-31, INV-04: repo đổi, bước lỗi, engine khởi động lại rồi resume → vẫn lệnh, skill, CLAUDE.md lúc tạo session', async () => {
     const t = setup();
@@ -137,7 +140,7 @@ describe('engine-host — lượt agent dùng plugin snapshot (T-06-27)', () => 
 
     expect(t.seen).toHaveLength(3);
     for (const turn of t.seen.slice(1)) {
-      expect(turn.input).toMatchObject({ plugin: { path: path.join(t.home, 'plugins', s.slot.hash, 'plugin') }, skills: ['review'] });
+      expect(turn.input).toMatchObject({ plugin: { path: path.join(t.home, 'plugins', dirOf(s.slot), 'plugin') }, skills: ['review'] });
       expect(turn.input.prompt).toMatch(/^\/repo:hello world(\n|$)/);
       expect(turn.input.systemAppend).toContain('Quy tắc CŨ');
       expect(turn.files).toEqual({ 'commands/hello.md': 'Chào CŨ $ARGUMENTS [aidev: shell nhúng đã bị tắt]', 'skills/review/ref.txt': 'REF CŨ', 'skills/review/.env': '', '../CLAUDE.md': 'Quy tắc CŨ' });
@@ -164,7 +167,7 @@ describe('engine-host — lượt agent dùng plugin snapshot (T-06-27)', () => 
       const s = await create(e, projectId);
       expect(await e.settle(s.id)).toBe('failed');
       expect(t.seen).toHaveLength(2);
-      b(path.join(t.home, 'plugins', s.slot.hash));
+      b(path.join(t.home, 'plugins', dirOf(s.slot)));
       t.failAt.clear();
       await e.call('command', 'session.resume', { sessionId: s.id });
       expect(await e.settle(s.id)).toBe('failed');
