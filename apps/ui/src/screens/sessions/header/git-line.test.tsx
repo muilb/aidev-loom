@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Dòng git của header (T-03-14): F03 R1c, F10 §5, AC-03-14 (UI). Engine giả; bridge `window.aidev.shell` giả.
+// Dòng git của header (T-03-14, T-03-29): F03 R1c, F10 §5, AC-03-14 (UI). Engine giả; bridge `window.aidev.shell` giả.
 import type { DomainEventView, SessionDetail } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -51,7 +51,9 @@ function setup(patch: Partial<SessionDetail>, o: { lng?: Language; events?: Doma
 }
 
 const gitLine = async () => (await screen.findByRole('button', { name: `Chép branch ${BRANCH}` })).closest('.sh-git') as HTMLElement;
-const prEvent = (payload: object): DomainEventView => ({ id: 9, ts: 1, sessionId: fakeSession().id, type: 'pr_created', actor: 'system', payload });
+let evId = 0;
+const prEvent = (payload: object): DomainEventView => ({ id: ++evId, ts: 1, sessionId: fakeSession().id, type: 'pr_created', actor: 'system', payload });
+const pushedEvent = (payload: object): DomainEventView => ({ id: ++evId, ts: 1, sessionId: fakeSession().id, type: 'pushed', actor: 'system', payload });
 
 describe('Dòng git (F03 R1c, T-03-14)', () => {
   it('AC-03-14 (UI): branch bấm chép đúng chuỗi; base origin/main @ sha; link PR mở bằng trình duyệt mặc định, không điều hướng cửa sổ', async () => {
@@ -124,24 +126,66 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     expect((await within(bare).findByRole('alert')).textContent).toBe('Chỉ mở được trong ứng dụng desktop.');
   });
 
-  it('F10 §5: đã push mà không có link https → text từ pr_created (URL khác scheme không thành link); branch local → câu riêng', async () => {
+  it('F10 §5: không có link https → text từ pr_created (URL khác scheme không thành link)', async () => {
     setup({ git: fakeGit({ branch: BRANCH, prUrl: null, pushedSha: 'e'.repeat(40) }) }, {
       events: [prEvent({ kind: 'compare', url: 'http://git.internal/acme/web/compare/main...x', branch: BRANCH, baseBranch: 'main' })],
     });
     const line = await gitLine();
     await waitFor(() => expect(line.textContent).toContain('So sánh: http://git.internal/acme/web/compare/main...x'));
     expect(within(line).queryByRole('link')).toBeNull();
-    cleanup();
-    const { engine } = setup({ git: fakeGit({ branch: BRANCH, prUrl: null, pushedSha: 'e'.repeat(40) }) }, {
-      events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' })],
-    });
-    const local = await gitLine();
-    await waitFor(() => expect(local.textContent).toContain('Chỉ có branch local (commit eeeeeee), chưa đẩy lên remote.'));
-    expect(engine.calls.find((c) => c.name === 'session.events')?.input).toMatchObject({ order: 'desc' });
+    expect(within(line).getByText('http://git.internal/acme/web/compare/main...x').closest('bdi')).not.toBeNull();
   });
 
-  it('chưa push → không đọc event; không có worktree (git null / vắng) hoặc chat → không có dòng git', async () => {
-    const { engine } = setup({});
+  it('T-03-29: pr_created kind local sau pushed → nói rõ branch đã lên remote (tên branch, commit) và không có PR', async () => {
+    const { engine } = setup({}, {
+      events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })],
+    });
+    const line = await gitLine();
+    await waitFor(() =>
+      expect(line.textContent).toContain(`Đã đẩy branch lên remote: ${BRANCH} (commit eeeeeee). Không có PR: remote không phải GitHub nên app không tạo PR.`),
+    );
+    expect(within(line.querySelector('.sh-git-pushed') as HTMLElement).getByText(BRANCH).closest('bdi')).not.toBeNull();
+    expect(line.textContent).not.toContain('chưa đẩy');
+    expect(within(line).queryByRole('link')).toBeNull();
+    expect(engine.calls.find((c) => c.name === 'session.events')?.input).toMatchObject({ order: 'desc', limit: 200 });
+  });
+
+  it('T-03-29: pr_created kind local không có pushed (repo không có remote) → "chưa đẩy lên remote"; pushed của lượt cũ không tính', async () => {
+    setup({}, { events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' })] });
+    const line = await gitLine();
+    await waitFor(() => expect(line.textContent).toContain('Chỉ có branch local, chưa đẩy lên remote (repo không có remote origin) nên không có PR.'));
+    cleanup();
+    setup({}, {
+      events: [
+        prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' }),
+        prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' }),
+        pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false }),
+      ],
+    });
+    const again = await gitLine();
+    await waitFor(() => expect(again.textContent).toContain('chưa đẩy lên remote'));
+  });
+
+  it('T-03-29: header đang mở, pr_created tới qua topic session → đọc lại event, dòng git đổi không cần tải lại màn', async () => {
+    const events: DomainEventView[] = [];
+    const engine = createFakeEngine();
+    const s = fakeSession({ git: fakeGit({ branch: BRANCH }) });
+    engine.handle('session.get', () => s);
+    engine.handle('session.events', () => ({ items: [...events], nextCursor: null }));
+    renderWithEngine(<Connected id={s.id} />, { engine });
+    const line = await gitLine();
+    await waitFor(() => expect(engine.calls.filter((c) => c.name === 'session.events')).toHaveLength(1));
+    expect(line.textContent).not.toContain('PR');
+    const pushed = pushedEvent({ branch: BRANCH, sha: 'f'.repeat(40), lfs: false });
+    const pr = prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' });
+    events.unshift(pushed);
+    events.unshift(pr);
+    engine.emit(`session:${s.id}`, [{ type: 'event', event: pushed }, { type: 'event', event: pr }]);
+    await waitFor(() => expect(line.textContent).toContain('Không có PR: remote không phải GitHub'));
+  });
+
+  it('có link https → không đọc event; không có worktree (git null / vắng) hoặc chat → không có dòng git', async () => {
+    const { engine } = setup({ git: fakeGit({ branch: BRANCH, prUrl: PR, pushedSha: 'd'.repeat(40) }) });
     await gitLine();
     expect(engine.calls.some((c) => c.name === 'session.events')).toBe(false);
     for (const patch of [{ git: null }, { git: undefined }, { chat: true }] as const) {
@@ -150,6 +194,18 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
       await screen.findByRole('banner');
       expect(screen.queryByRole('button', { name: /Chép branch/ })).toBeNull();
     }
+  });
+
+  it('i18n JA (T-03-29): branch đã push, không có PR; chỉ có branch local', async () => {
+    setup({}, { lng: 'ja', events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })] });
+    const line = (await screen.findByRole('button', { name: `ブランチ ${BRANCH} をコピー` })).closest('.sh-git') as HTMLElement;
+    await waitFor(() =>
+      expect(line.textContent).toContain(`ブランチをリモートに push しました: ${BRANCH} （コミット eeeeeee）。 PR はありません: リモートが GitHub ではないため、PR は作成しません。`),
+    );
+    cleanup();
+    setup({}, { lng: 'ja', events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' })] });
+    const local = (await screen.findByRole('button', { name: `ブランチ ${BRANCH} をコピー` })).closest('.sh-git') as HTMLElement;
+    await waitFor(() => expect(local.textContent).toContain('ローカルブランチのみです。リモート（origin）がないため push しておらず、PR はありません。'));
   });
 
   it('i18n JA: base, base cũ, base đã tiến, nút', async () => {
