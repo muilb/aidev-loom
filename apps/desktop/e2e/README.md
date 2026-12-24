@@ -19,6 +19,17 @@ biến env, **chỉ đọc khi hằng build `__AIDEV_E2E__` bật** (engine-host
 
 Giá trị sai (tương đối, thiếu file, YAML lỗi) → engine báo `fatal` lúc khởi động.
 
+## Cấu hình nhóm và khoá Jev — T-12-42 (`team-config.e2e.ts`, `jev-key.e2e.ts`)
+
+- `team-config.e2e.ts`: đồng đội đẩy commit đổi lệnh check lên remote bare → Fetch lại → tin cậy lại (AC-12-25, INV-21);
+  `restrict.decisions: deny` ở bản nhóm → ô Jev khoá (AC-12-26).
+- `jev-key.e2e.ts`: workflow có bước `decide`, Jev là máy chủ HTTP giả trong process test, khoá giả qua env; quét
+  `<AIDEV_HOME>`, gói chẩn đoán và env của process bước check (AC-12-17). Bản E2E nhận thêm biến
+  `AIDEV_E2E_JEV_URL` (`http://127.0.0.1:<cổng>`, chỉ loopback): adapter Jev thật gửi request tới đó thay cho host của
+  profile. Cũng chỉ đọc khi `__AIDEV_E2E__` bật, tên biến nằm trong `E2E_MARKERS`.
+
+Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `packaged.ts`.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
