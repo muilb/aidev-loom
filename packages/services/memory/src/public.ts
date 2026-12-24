@@ -1,12 +1,7 @@
 // Mặt ngoài của query memory (F15 R55, R57; INV-11, INV-12; T-15-16): che secret trước khi trả về, cursor, mã lỗi chung.
 // Unit của nguồn `team` giữ nguyên chữ trong repo (`Packer` mới che lúc chèn), nên mọi chữ ra khỏi query phải đi qua đây.
-import { ApiFailure, apiError, type ApiErrorCode, type MemoryScope, type MemoryUnit, redactSecrets, type SourceRef } from '@aidev/contracts';
-import { safeLine, safeText } from './text.ts';
-
-export const fail = (code: ApiErrorCode, reason: string, message: string) => new ApiFailure(apiError(code, message, { reason }));
-
-/** `id` do người viết đặt: trông như khoá thì che (như `formatIssue`). Mục đó vẫn hiện trong danh sách nhưng không mở được. */
-export const publicId = (id: string): string => redactSecrets(id).slice(0, 200);
+import type { MemoryScope, MemoryUnit, SourceRef } from '@aidev/contracts';
+import { fail, publicId, safeLine, safeText } from '@aidev/service-memory-retrieval';
 
 function cited(s: SourceRef): SourceRef[] {
   const text = (k: 'session' | 'doc' | 'wiki', max: number) => {

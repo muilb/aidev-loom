@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto';
 import { memoryCapTokens, type MemoryUnit, type Selection } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { estimateMemoryTokens, MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, packMemory } from '../src/index.ts';
+import { estimateMemoryTokens } from '@aidev/service-memory-retrieval';
+import { MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, packMemory } from '../src/index.ts';
 
 const unit = (id: string, o: Partial<MemoryUnit> = {}): MemoryUnit => ({
   id, tier: 'semantic', scope: 'team', kind: 'pitfall', title: id, summary: `tóm tắt ${id}`, paths: [], tags: [], links: [], status: 'active',

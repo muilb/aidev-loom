@@ -241,3 +241,6 @@ export function fileIndex(files: readonly string[]): FileIndex {
     },
   };
 }
+
+/** Mọi đường dẫn ở một commit, từ gốc repo, dấu `/`; submodule có `/` ở cuối. Không đọc đủ được → ném. */
+export type RepoFiles = (root: string, sha: string) => Promise<readonly string[]>;

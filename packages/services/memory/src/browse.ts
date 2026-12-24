@@ -1,12 +1,9 @@
 // Query `memory.list` và `memory.get` (F15 R55; T-15-16) cho màn Memory: mục ở commit cấu hình của project như `memory.lint`, không
 // đọc working tree. Đọc thẳng từ nguồn, không qua index. Mục sai định dạng không có ở đây mà ở `memory.lint` (R18).
 import { type ApiOutput, type ApiParsedInput, MEMORY_PAGE_MAX, type MemoryLoadRef, type MemoryScope, type MemorySource, type MemoryUnit } from '@aidev/contracts';
-import { norm } from './context.ts';
-import { fileIndex, globSegments, globWithin, GlobWorkError, Work } from './glob.ts';
-import { LINT_WORK, lintMemory, type RepoFiles } from './lint.ts';
-import { langOf } from './packer.ts';
-import { byKey, decodeCursor, encodeCursor, fail, publicId, publicUnit, sortKey } from './public.ts';
-import { foldText } from './search-text.ts';
+import { fail, fileIndex, foldText, globSegments, globWithin, GlobWorkError, langOf, norm, publicId, type RepoFiles, Work } from '@aidev/service-memory-retrieval';
+import { LINT_WORK, lintMemory } from './lint.ts';
+import { byKey, decodeCursor, encodeCursor, publicUnit, sortKey } from './public.ts';
 import type { TeamSource } from './team-source.ts';
 import type { UsageReader } from './usage-query.ts';
 import type { VerifyMarker, VerifyMarks } from './verify.ts';

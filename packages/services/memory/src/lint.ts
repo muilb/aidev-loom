@@ -2,13 +2,10 @@
 // commit: không DB, không git, không LLM; `memory.lint`, `aidev-cli memory lint` và `verify` (T-15-14) dùng chung.
 // Lỗi R15 và `id` trùng do `team-source.ts` tìm. Chữ của repo trong thông báo đi qua `safeLine` (che secret, bỏ ký tự ẩn).
 import { MEMORY_LINT_WARNINGS, type MemoryLintIssue } from '@aidev/contracts';
+import { fileIndex, globSegments, globWithin, GlobWorkError, type RepoFiles, safeLine, Work } from '@aidev/service-memory-retrieval';
 import { formatIssue, MEMORY_DIR, type TeamEntry } from './entry.ts';
-import { fileIndex, globSegments, globWithin, GlobWorkError, Work } from './glob.ts';
 import type { TeamMemory, TeamSource } from './team-source.ts';
-import { safeLine } from './text.ts';
 
-/** Mọi đường dẫn ở một commit, từ gốc repo, dấu `/`; submodule có `/` ở cuối. Không đọc đủ được → ném. */
-export type RepoFiles = (root: string, sha: string) => Promise<readonly string[]>;
 
 /** Trần số bước so glob cho mỗi phép kiểm (chống `paths` dựng khéo). Quá trần → lỗi, không coi là sạch. */
 export const LINT_WORK = 50_000_000;

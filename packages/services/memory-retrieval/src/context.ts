@@ -27,3 +27,6 @@ export function tagMatcher(ctx: RetrievalContext): (tag: string) => boolean {
     return words.has(t) || exact.has(t) || (NO_SPACES.test(t) && request.includes(t));
   };
 }
+
+/** Tag cho tín hiệu "episode có finding hoặc check fail" (R24). Có `:` nên không trùng từ nào trong yêu cầu. */
+export const EPISODE_TAGS = { finding: 'episode:finding', checkFailed: 'episode:check-failed' } as const;

@@ -16,8 +16,9 @@ const SERVICE_DEPS = {
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
   config: ['settings'],
-  // Q1-F15-1 (plan F15 §7): service-memory không import package dịch vụ nào (project / cấu hình đọc qua cổng của lõi).
-  memory: [],
+  // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
+  memory: ['memory-retrieval'],
+  'memory-retrieval': [],
 };
 const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
 
@@ -90,6 +91,13 @@ module.exports = {
       to: { path: '^packages/kernel/', pathNot: ['^packages/kernel/src/index\\.ts$', '^packages/kernel/test/helpers/'] },
     },
     ...serviceDagRules,
+    {
+      name: 'memory-retrieval-only-contracts',
+      comment: 'ADR-018 §2: phần truy xuất memory chỉ dựa vào contracts, kể cả test; nguồn, DB, git truyền vào qua tham số.',
+      severity: 'error',
+      from: { path: '^packages/services/memory-retrieval/' },
+      to: { path: '^(packages|apps)/', pathNot: ['^packages/services/memory-retrieval/', '^packages/contracts/'] },
+    },
     {
       name: 'kernel-testing-only-in-tests',
       comment: 'ADR-013 bước 5: chỉ file test được import @aidev/kernel/testing (packages/kernel/test/).',

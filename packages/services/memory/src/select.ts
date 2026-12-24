@@ -8,10 +8,11 @@ import {
   memoryCapTokens, type MemoryGateway, type MemoryLevel, type MemoryLoadRef, type MemorySelectRequest, type MemorySource, type MemoryStrategyId, type MemoryUnit,
   type MemoryUsageRecord, type RetrievalContext, type RetrievalStrategy, type Selection, type SelectionLevel, type StepGatewayAt,
 } from '@aidev/contracts';
+import { estimateMemoryTokens } from '@aidev/service-memory-retrieval';
 import type { MemoryIndexDb } from './index-store.ts';
 import type { MemoryIndexes } from './indexes.ts';
 import { createNavigateStrategy } from './navigate.ts';
-import { estimateMemoryTokens, packMemory } from './packer.ts';
+import { packMemory } from './packer.ts';
 import { createScoreStrategy } from './score.ts';
 import { runShadow, type ShadowSkip, shadowUsage } from './shadow.ts';
 import type { MemorySnapshotConfig } from './snapshot.ts';
