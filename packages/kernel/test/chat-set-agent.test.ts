@@ -55,9 +55,33 @@ describe('kernel/chat — chat.setAgent (T-04-15)', () => {
     await ch.submit(s.id, 'câu 2');
     await ch.settle();
     expect(other.inputs.at(-1)).not.toHaveProperty('resumeSessionId');
-    expect(other.inputs.at(-1)?.prompt).toMatch(/<user>câu 1<\/user>[\s\S]*câu 2$/);
+    expect(other.inputs.at(-1)?.prompt).toMatch(/<user>câu 1<\/user>\n<assistant agent="fake\/fake-large">một<\/assistant>[\s\S]*câu 2$/);
     expect(events('chat_agent_changed')).toHaveLength(1);
     expect(events('chat_context_reset').map((e) => e.payload)).toEqual([expect.objectContaining({ reason: 'provider_changed' })]);
+  });
+
+  it('AC-04-07: đổi provider rồi đổi lại → trích đoạn ghi đúng agent đã viết từng câu trả lời, kể cả đổi model cùng provider (T-04-32)', async () => {
+    harness();
+    const fake = ch.rt.providers.get('fake') as ReturnType<typeof scriptedProvider>;
+    fake.push(() => reply('mình là large', { sdk: 'sdk-A' }), () => reply('mình là small', { sdk: 'sdk-A', total: { input: 300, output: 20 } }));
+    other.push(() => reply('mình là other', { sdk: 'sdk-O' }));
+    const s = await ch.create('câu 1');
+    await ch.settle();
+    const say = async (text: string, provider: string, model: string) => {
+      await setAgent(s.id, provider, model);
+      await ch.submit(s.id, text);
+      await ch.settle();
+    };
+    await say('câu 2', 'fake', 'small');
+    await say('câu 3', 'other', 'fake-large');
+    await say('câu 4', 'fake', 'fake-large');
+    const prompt = fake.inputs.at(-1)?.prompt ?? '';
+    expect(fake.inputs.at(-1)).not.toHaveProperty('resumeSessionId');
+    expect([...prompt.matchAll(/<user>([^<]*)<\/user>\n<assistant agent="([^"]*)">([^<]*)</g)].map((m) => m.slice(1))).toEqual([
+      ['câu 1', 'fake/fake-large', 'mình là large'], ['câu 2', 'fake/fake-small', 'mình là small'], ['câu 3', 'other/fake-large', 'mình là other'],
+    ]);
+    // Câu dẫn nói rõ: câu trả lời của agent khác không phải của agent đang chạy.
+    expect(prompt.split('\n')[0]).toMatch(/names the agent \(provider\/model\) that wrote it\. When that is not you, the answer is not yours/);
   });
 
   it('provider không dùng được → validation_failed kèm lý do; agent giữ nguyên', async () => {

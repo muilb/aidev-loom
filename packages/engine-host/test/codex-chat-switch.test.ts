@@ -123,7 +123,7 @@ describe('engine-host — chat đổi sang Codex (T-04-28)', () => {
     await e.say(s, 'câu hai', 2);
     // Không resume phiên của provider khác: thread Codex mới, prompt = trích đoạn ≤ 20 lượt (F04 R3) + câu mới.
     expect(e.calls).toEqual([expect.objectContaining({ kind: 'start', model: 'gpt-6-luna' })]);
-    expect(e.calls[0]?.prompt).toMatch(/<user>câu một<\/user>[\s\S]*câu hai$/);
+    expect(e.calls[0]?.prompt).toMatch(/<user>câu một<\/user>\n<assistant agent="fake\/fake-large">[\s\S]*câu hai$/);
     expect(e.events(s, 'chat_agent_changed')).toEqual([{ from: FAKE, to: { provider: 'codex', model: 'gpt-6-luna' } }]);
     expect(e.events(s, 'chat_context_reset')).toEqual([expect.objectContaining({ reason: 'provider_changed' })]);
 
@@ -140,6 +140,8 @@ describe('engine-host — chat đổi sang Codex (T-04-28)', () => {
     expect(last).not.toHaveProperty('resumeSessionId');
     expect(last?.prompt).toMatch(/<user>câu ba<\/user>[\s\S]*câu bốn$/);
     expect(last?.prompt).toContain('could not create');
+    // Mỗi câu trả lời ghi agent đã viết, nên agent mới không nhận câu của Codex là của mình (T-04-32).
+    expect([...(last?.prompt ?? '').matchAll(/<assistant agent="([^"]*)">/g)].map((m) => m[1])).toEqual(['fake/fake-large', 'codex/gpt-6-luna', 'codex/gpt-6-sol']);
     expect(e.events(s, 'chat_agent_changed').map((p) => p['to'])).toEqual([
       { provider: 'codex', model: 'gpt-6-luna' }, { provider: 'codex', model: 'gpt-6-sol' }, FAKE,
     ]);
