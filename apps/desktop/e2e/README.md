@@ -7,6 +7,18 @@ pnpm --filter @aidev/desktop run pack:dir:e2e
 pnpm --filter @aidev/desktop run e2e
 ```
 
+## `implement` với `gh` giả — T-06-41 (`implement.e2e.ts`)
+
+Không mạng (plan F10 Q8): remote là repo bare cục bộ, `gh` là script giả do test sinh vào thư mục tạm. Bản E2E nhận hai
+biến env, **chỉ đọc khi hằng build `__AIDEV_E2E__` bật** (engine-host `src/e2e-deps.ts`; bản phát hành không chứa tên biến,
+`test/bundle-release.test.ts` kiểm):
+
+- `AIDEV_E2E_FAKE_SCRIPT`: đường dẫn tuyệt đối file kịch bản provider giả `aidev/fake-script@1` (cùng định dạng
+  `aidev-cli --fake-script`, engine-host `src/fake-script.ts`);
+- `AIDEV_E2E_GH`: đường dẫn tuyệt đối của `gh` giả (`.cmd` trên Windows), thay cho `gh` tìm theo PATH.
+
+Giá trị sai (tương đối, thiếu file, YAML lỗi) → engine báo `fatal` lúc khởi động.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
