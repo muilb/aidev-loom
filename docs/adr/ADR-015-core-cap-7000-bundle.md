@@ -1,5 +1,5 @@
 # ADR-015 — Trần lõi `kernel` 7 000 dòng và bundle renderer 1,5 MiB
-Trạng thái: accepted (Owner duyệt 2026-12-21 trong chat Claude Code: "Đồng ý tất cả" cho đề xuất trần lõi 7 000 và bundle 1,5 MiB)      Ngày: 2026-12-21
+Trạng thái: accepted (Owner duyệt 2026-12-21 trong chat Claude Code: "Đồng ý tất cả" cho đề xuất trần lõi 7 000 và bundle 1,5 MiB); §1, §2 (trần lõi) superseded by [ADR-017](ADR-017-core-cap-9000.md) (khi Owner merge)      Ngày: 2026-12-21
 
 Thay thế (supersedes): ADR-014 §1 (trần lõi 6 000, mức cảnh báo 5 400) và hàng `kernel` của bảng ADR-014 §4. Phần còn lại của
 ADR-014 giữ nguyên, gồm trần của mọi package dịch vụ. Nội dung ADR-014 không sửa, chỉ dòng trạng thái (03 §4.2).
