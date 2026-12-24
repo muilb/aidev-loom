@@ -55,6 +55,28 @@ describe('adapters/git — dọn worktree (F10 R9)', () => {
     expect(await git.out(repo, ['branch', '--list', 'aidev/dev/3-mat'])).toContain('aidev/dev/3-mat');
   }, 120_000);
 
+  it('T-06-54: file `.git` trong cây trỏ sang repo khác → vẫn xét thay đổi theo repo thật, không gỡ worktree còn dở', async () => {
+    const { git, ws } = makeKit();
+    const root = tmp();
+    const repo = path.join(root, 'repo');
+    const base = await initRepo(git, repo);
+    const wt = path.join(root, 'wt');
+    await ws.addWorktree({ repo, path: wt, branch: 'aidev/dev/1-a', startSha: base });
+    write(wt, { 'moi.ts': 'chưa commit\n' });
+    // Repo khác coi mọi file là bỏ qua: `status` ở đó luôn sạch.
+    const other = path.join(root, 'khác');
+    fs.mkdirSync(other);
+    await git.run(other, ['init', '-q']);
+    fs.mkdirSync(path.join(other, '.git', 'info'), { recursive: true });
+    fs.writeFileSync(path.join(other, '.git', 'info', 'exclude'), '*\n');
+    const dotGit = path.join(wt, '.git');
+    fs.writeFileSync(dotGit, `gitdir: ${path.join(other, '.git')}\n`, { flag: 'r+' });
+    fs.truncateSync(dotGit, Buffer.byteLength(`gitdir: ${path.join(other, '.git')}\n`));
+    expect(await git.out(wt, ['status', '--porcelain'])).toBe('');
+    expect(await reason(ws.removeWorktree({ repo, path: wt }))).toBe('dirty_tree');
+    expect(fs.existsSync(path.join(wt, 'moi.ts'))).toBe(true);
+  }, 60_000);
+
   it('INV-19: gỡ worktree chờ khoá repo', async () => {
     const mutex = new RepoMutex();
     const { git, ws } = makeKit({ mutex });

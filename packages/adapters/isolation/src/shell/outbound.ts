@@ -30,14 +30,20 @@ const TEXT = new Set([
   'echo', 'printf', 'write', 'write-output', 'write-host', 'write-verbose', 'write-error', 'write-warning',
   'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'findstr', 'select-string', 'sls', 'sed', 'awk', 'gawk', 'mawk',
 ]);
+/** Lệnh nhận tên file / thư mục: `cp -r src/git src/b`, `ls git src` không gọi git. */
+const FILES = new Set([
+  'cp', 'mv', 'rm', 'ls', 'dir', 'cat', 'head', 'tail', 'wc', 'mkdir', 'rmdir', 'touch', 'find', 'fd', 'tree', 'du', 'stat', 'diff', 'test', '[', '[[', 'chmod', 'tar', 'zip',
+  'npm', 'pnpm', 'yarn', 'npx', 'node', 'vitest', 'tsc', 'eslint', 'prettier', 'code', 'get-childitem', 'gci', 'get-content', 'gc', 'type', 'copy-item', 'cpi', 'copy',
+  'move-item', 'mi', 'move', 'remove-item', 'ri', 'del', 'new-item', 'ni', 'test-path', 'which', 'where', 'where.exe', 'command', 'get-command', 'gcm', 'winget', 'apt', 'brew',
+]);
 const GH_NEXT =
   /^(-.*|pr|api|repo|auth|release|issue|run|workflow|secret|variable|gist|codespace|cs|extensions?|ext|search|ssh-key|gpg-key|label|ruleset|org|project|cache|config|alias|browse|status|attestation|co|copilot|agent-task|preview)$/i;
 
 /**
  * git / `gh` đứng sau lệnh khác: lệnh bọc chưa biết (`setsid git …`, `npx git …`), thân hàm, scriptblock PowerShell
- * (`% { git … }`). `git`: hàm xét một lệnh git (đối số sau tên `git`).
+ * (`% { git … }`). `git`: hàm xét một lệnh git (đối số sau tên `git`; `program`: xem `gitRisk`).
  */
-export function wrappedRisk(words: readonly string[], dialect: Dialect, expand: ExpandArg, git: (args: readonly string[]) => string | null): string | null {
+export function wrappedRisk(words: readonly string[], dialect: Dialect, expand: ExpandArg, git: (args: readonly string[], program: boolean) => string | null): string | null {
   const name = progName(words[0] ?? '');
   if (name === 'git' || TEXT.has(name)) return null;
   // `script -c 'git …'`: lệnh nằm gọn trong một đối số.
@@ -51,8 +57,10 @@ export function wrappedRisk(words: readonly string[], dialect: Dialect, expand: 
     const vs = expand(w);
     // Từ không tĩnh hay glob có thể là `git`: chỉ xét lệnh con đứng ngay sau.
     if ((vs === null || vs.some(toolGlob)) && rest[0] !== undefined && outboundGit(rest[0].toLowerCase(), rest.slice(1), expand)) return PUSHES;
-    for (const p of (vs ?? []).map(progName)) {
-      const why = p === 'git' ? git(rest) : p.startsWith('git-') ? git([p.slice(4), ...rest]) : p === 'gh' && GH_NEXT.test(rest[0] ?? '') ? GH : null;
+    for (const v of vs ?? []) {
+      const p = progName(v);
+      const program = FILES.has(name) || !/^(git(\.exe)?$|[a-z]:|[\\/~])/i.test(v);
+      const why = p === 'git' ? git(rest, program) : p.startsWith('git-') ? git([p.slice(4), ...rest], true) : p === 'gh' && (GH_NEXT.test(rest[0] ?? '') || '$@\u0000'.includes(rest[0]?.[0] ?? '-')) ? GH : null;
       if (why) return why;
     }
   }
@@ -67,9 +75,12 @@ const TOOL_FILE = /(^|=)(\/|~|[a-z]:).*[\\/](git|gh)(-[\w-]+)?(\.exe)?$|(^|[\\/=
 export function commandRisk(name: string, args: readonly string[]): string | null {
   if (args.some((a) => /(^|[:=\\])(alias|function):/i.test(a))) return 'đặt alias / hàm qua ổ alias: / function:';
   if (COPY.has(name) && args.some((a) => TOOL_FILE.test(a))) return `${name}: tạo bản sao / tên khác của git hay gh`;
+  if (COPY.has(name) && args.some((a) => /(^|[\\/])\.git[\\/]*$/i.test(a))) return `${name}: chép / chuyển .git (file chỉ worktree sang thư mục git)`;
   if (/^(declare|local|typeset)$/.test(name) && args.some((a) => /^-[a-zA-Z]*n/.test(a))) return `${name} -n: tên khác của biến`;
   if (name === 'hash' && args.some((a) => /^-[a-z]*p/.test(a))) return 'hash -p đặt tên khác cho lệnh';
   if (name === 'gh') return GH;
+  // `git() { … }`, `function git { … }`: lệnh `git` phía sau không còn là git.
+  if (/^(git|gh)\(/.test(name) || (name === 'git' && args[0]?.startsWith('(')) || (name === 'function' && /^(git|gh)\b/i.test(args[0] ?? ''))) return 'đặt hàm trùng tên git / gh';
   const runs = /^(source|\.|(ba|z|da|k|fi)?sh|node|nodejs|python[\d.]*|perl|ruby)$/.test(name);
   return runs && args.some((a) => a.startsWith('\u0000')) ? `${name} chạy nội dung của substitution` : null;
 }

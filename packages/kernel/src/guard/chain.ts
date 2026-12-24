@@ -3,14 +3,14 @@
  *   0. parse đầu vào tool (thiếu / sai kiểu → deny, fail-closed)
  *   1. tool profile (§7.1)
  *   2. danh sách nhạy cảm built-in
- *   3. readScope (worktree + readAllow) — và ghi chỉ trong worktree (§7.1)
+ *   3. readScope (worktree + readAllow) — và ghi chỉ trong worktree (§7.1), trừ `.git` ở gốc worktree
  * Bash / PowerShell: bước shell gọi port `ShellInspector` (T-06-25, AC-06-17, best-effort) rồi kiểm từng đường dẫn
  * qua bước 2–3; chưa nối port → luôn chặn (fail-closed). Guard script của người dùng (bước 4): `scripts.ts`.
  * Hàm thuần + `realpath` tiêm vào.
  */
 import { win32 } from 'node:path';
 import type { ProviderToolProfile } from '@aidev/contracts';
-import { canonicalize, globBase, isWithin, type PathEnv } from './paths.ts';
+import { canonicalize, globBase, isWithin, pathKey, type PathEnv } from './paths.ts';
 import { containsSensitive, matchSensitive, sensitiveName, type SensitiveSet } from './sensitive.ts';
 import type { ShellInspector } from './shell-port.ts';
 
@@ -96,6 +96,11 @@ function canonOrRaw(p: string, env: PathEnv): string {
   return c.ok ? c.path : p;
 }
 
+function canonKey(p: string, env: PathEnv): string {
+  const c = canonicalize(p, env);
+  return c.ok ? c.key : pathKey(p);
+}
+
 /** Đọc trong thư mục plugin của lượt: được dù nằm trong `<AIDEV_HOME>`; tên nhạy cảm và mọi lần ghi vẫn qua bước 2, 3. */
 function readsPlugin(key: string, access: Access, cfg: ChainConfig): boolean {
   return access !== 'write' && cfg.pluginKey !== undefined && isWithin(key, cfg.pluginKey) && sensitiveName(win32.basename(key)) === null;
@@ -124,6 +129,10 @@ function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
   if (!inScope(c.key, t.access, cfg, env)) {
     const what = t.access === 'write' ? 'Ghi' : 'Đọc';
     return { decision: 'deny', layer: 'readScope', reason: `${what} ngoài phạm vi (${c.path}); chỉ được trong ${cfg.worktree}`, path: c.path };
+  }
+  // `.git` của worktree chỉ sang thư mục git của session: đổi nó là lệnh git chạy vào repo khác.
+  if (t.access === 'write' && isWithin(c.key, win32.join(canonKey(cfg.worktree, env), '.git'))) {
+    return { decision: 'deny', layer: 'readScope', reason: `Không được sửa ${c.path}: file này chỉ worktree sang thư mục git của session`, path: c.path };
   }
   return { decision: 'allow', paths: [c.path] };
 }
