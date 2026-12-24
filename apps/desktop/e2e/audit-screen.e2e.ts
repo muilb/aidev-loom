@@ -131,7 +131,8 @@ test('AC-13-04 (E2E): màn Audit — lọc theo loại, xác minh chuỗi ok, xu
     // Xác minh chuỗi (F13 R4): nguyên vẹn, MAC kiểm được hết (khoá của lần chạy này).
     await win.getByRole('button', { name: 'Xác minh chuỗi' }).click();
     const verify = win.getByRole('region', { name: 'Xác minh chuỗi' });
-    await expect(verify.getByText(/^Chuỗi nguyên vẹn: đã kiểm \d+ event, tới #\d+\.$/)).toBeVisible({ timeout: 30_000 });
+    // Dòng kết quả bắt đầu bằng ký hiệu "✓ " (aria-hidden, vẫn nằm trong textContent); số event định dạng theo ngôn ngữ.
+    await expect(verify.getByText(/Chuỗi nguyên vẹn: đã kiểm [\d.,\u00a0\u202f]+ event, tới #\d+\.$/)).toBeVisible({ timeout: 30_000 });
     await expect(verify.getByText(/^Số event chỉ kiểm được hash .*: 0\.$/)).toBeVisible();
     await expect(verify.getByText(/Chuỗi bị (gãy|cắt)/)).toHaveCount(0);
 
