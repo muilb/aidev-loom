@@ -1,0 +1,126 @@
+/// <reference lib="dom" />
+// Phần dùng chung của E2E trên bản đóng gói có engine thật + git thật (T-06-41, T-12-42): khởi động exe, gọi Engine API qua
+// bridge của trang, thư mục tạm, git có danh tính riêng, repo clone từ remote bare cục bộ (plan F10 Q8, không mạng).
+// File này không khớp `*.e2e.ts` nên Playwright không chạy nó như test.
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron, expect } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
+
+export type Hooks = { engineReady(): Promise<unknown>; shellOpened(): { kind: string; target: string }[] };
+type Bridge = { aidev: { call(name: string, input: unknown): Promise<unknown> } };
+
+/** Gọi Engine API từ trang (cùng đường với UI). Lỗi API → promise bị từ chối với `{error: {code, reason}}`. */
+export const call = <T>(win: Page, name: string, input: unknown): Promise<T> =>
+  win.evaluate(([n, i]) => (window as unknown as Bridge).aidev.call(n as string, i), [name, input] as const) as Promise<T>;
+
+/** Mã lỗi API của một lần gọi (`ok` nếu thành công). */
+export const callError = (win: Page, name: string, input: unknown): Promise<{ code: string; reason?: string } | 'ok'> =>
+  win.evaluate(
+    ([n, i]) =>
+      (window as unknown as Bridge).aidev.call(n as string, i).then(
+        () => 'ok' as const,
+        (e: unknown) => {
+          const err = (e as { error?: { code?: string; reason?: string } }).error ?? {};
+          return { code: err.code ?? 'unknown', ...(err.reason ? { reason: err.reason } : {}) };
+        },
+      ),
+    [name, input] as const,
+  );
+
+/** Thư mục tạm; `cleanupTmp()` (trong `afterAll`) xoá hết. */
+const dirs: string[] = [];
+export const tmp = (prefix: string): string => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  dirs.push(d);
+  return d;
+};
+export function cleanupTmp(): void {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+
+/** git có danh tính riêng (máy CI không có `user.name` toàn cục), không ký commit. */
+export const git = (cwd: string, ...args: string[]): string =>
+  execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=aidev e2e', '-c', 'user.email=e2e@example.test', ...args], {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+
+/**
+ * Repo `repo e2e` (đường dẫn có khoảng trắng) với các file `files` đã commit lên `main` và đẩy lên remote bare cục bộ
+ * `remote.git`. Trả thư mục gốc repo đúng như git báo (tránh lệch 8.3 / hoa thường so với `project.register`).
+ */
+export function repoWithRemote(prefix: string, files: Record<string, string>): { root: string; repo: string; bare: string } {
+  const root = tmp(prefix);
+  const dir = path.join(root, 'repo e2e');
+  fs.mkdirSync(dir, { recursive: true });
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.name', 'aidev e2e');
+  git(dir, 'config', 'user.email', 'e2e@example.test');
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  }
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'init');
+  const bare = path.join(root, 'remote.git');
+  git(root, 'init', '-q', '--bare', '-b', 'main', bare);
+  git(dir, 'remote', 'add', 'origin', bare);
+  git(dir, 'push', '-q', '-u', 'origin', 'main');
+  return { root, repo: git(dir, 'rev-parse', '--show-toplevel').replaceAll('/', path.sep), bare };
+}
+
+/** Khởi động bản E2E với `env` thêm vào env của test (bỏ token `gh` của máy), cửa sổ 1280×800. */
+export async function launch(env: Record<string, string>): Promise<{ app: ElectronApplication; win: Page }> {
+  expect(fs.existsSync(EXE), `thiếu ${EXE} — chạy pack:dir:e2e trước`).toBe(true);
+  // Không để `gh` thật của máy (nếu có) thấy token.
+  const drop = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GH_HOST']);
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !drop.has(k.toUpperCase())));
+  const app = await electron.launch({
+    executablePath: EXE,
+    env: { ...base, ...env, AIDEV_AUDIT_KEY_HEX: randomBytes(32).toString('hex') },
+  });
+  const win = await app.firstWindow();
+  await app.evaluate(() => (globalThis as unknown as { __aidevE2E: Hooks }).__aidevE2E.engineReady());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
+  await expect(win.locator('.shell')).toHaveAttribute('data-layout', 'wide');
+  return { app, win };
+}
+
+/** Tiếng Việt, vai trò → provider giả, project đã thêm và tin cậy lệnh `.aidev/`; mở lại trang để UI đọc cài đặt mới. */
+export async function prepare(win: Page, repo: string, roles: readonly string[], settings: Record<string, unknown> = {}): Promise<string> {
+  const fake = { chain: [{ provider: 'fake', model: 'small' }] };
+  await call(win, 'settings.update', { ...settings, general: { language: 'vi' }, agents: { roles: Object.fromEntries(roles.map((r) => [r, fake])) } });
+  const { project } = await call<{ project: { id: string } }>(win, 'project.register', { path: repo });
+  const info = await call<{ configSha: string; commandsHash: string }>(win, 'project.trustInfo', { projectId: project.id });
+  await call(win, 'project.trust', { projectId: project.id, configSha: info.configSha, commandsHash: info.commandsHash });
+  await win.reload();
+  await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+  return project.id;
+}
+
+/** Màn Projects › project `name` › tab `tab`. */
+export async function openProjectTab(win: Page, name: string, tab: string): Promise<void> {
+  await win.keyboard.press('Control+3');
+  await expect(win.locator('.shell-iconbar-button[data-screen="projects"]')).toHaveAttribute('aria-current', 'page');
+  await win.locator('.shell-sidebar').getByText(name, { exact: true }).filter({ visible: true }).first().click();
+  await win.getByRole('tab', { name: tab }).click();
+  await expect(win.getByRole('tab', { name: tab, selected: true })).toBeVisible();
+}
+
+type Steps = { items: { stepId: string; state: string; attempts: number }[] };
+export const stepItems = async (win: Page, sessionId: string): Promise<Steps['items']> => (await call<Steps>(win, 'session.steps', { sessionId })).items;
+export const stepStates = async (win: Page, sessionId: string): Promise<Record<string, string>> =>
+  Object.fromEntries((await stepItems(win, sessionId)).map((s) => [s.stepId, s.state]));
+
+/** Id các session gốc của project. */
+export async function sessionIds(win: Page, projectId: string): Promise<string[]> {
+  const { projects } = await call<{ projects: { roots: { id: string }[] }[] }>(win, 'session.tree', { projectId });
+  return projects.flatMap((x) => x.roots.map((r) => r.id));
+}

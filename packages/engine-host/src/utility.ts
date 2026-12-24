@@ -42,8 +42,8 @@ async function runtimeDeps(
   override: UtilityOptions['engine'],
   onError: (err: unknown) => void,
   current: () => Engine | null,
-): Promise<Pick<EngineOptions, 'providers' | 'git' | 'workflowsDir' | 'systemLanguages' | 'appVersion'>> {
-  // Bản đóng gói E2E (T-06-41): kịch bản provider giả + `gh` giả theo env; bản phát hành gấp điều kiện thành `false`.
+): Promise<Pick<EngineOptions, 'providers' | 'git' | 'workflowsDir' | 'systemLanguages' | 'appVersion' | 'jevFetch'>> {
+  // Bản đóng gói E2E (T-06-41, T-12-42): kịch bản provider giả, `gh` giả, máy chủ Jev giả theo env; bản phát hành gấp điều kiện thành `false`.
   const e2e = typeof __AIDEV_E2E__ === 'undefined' || __AIDEV_E2E__ ? e2eDeps(process.env, () => current()?.services.db ?? null) : undefined;
   const fakeScript = e2e?.fakeScript;
   // `e2e: true`: provider giả chỉ thật sự có ở bản đóng gói E2E — bản phát hành gấp `__AIDEV_E2E__` thành false.
@@ -52,7 +52,8 @@ async function runtimeDeps(
     (await createProviders({ e2e: true, resourcesPath: init.resourcesPath, isPackaged: init.isPackaged, aidevHome: init.aidevHome, ...(fakeScript ? { fakeScript } : {}) }));
   const git = override?.git !== undefined ? override.git : defaultEngineGit(init.aidevHome, onError, e2e?.ghPath);
   const workflowsDir = override?.workflowsDir !== undefined ? override.workflowsDir : builtInWorkflowsDir(init);
-  return { providers, git, workflowsDir, systemLanguages: init.systemLanguages, ...(init.appVersion ? { appVersion: init.appVersion } : {}) };
+  const jevFetch = e2e?.jevFetch;
+  return { providers, git, workflowsDir, systemLanguages: init.systemLanguages, ...(init.appVersion ? { appVersion: init.appVersion } : {}), ...(jevFetch ? { jevFetch } : {}) };
 }
 
 /** Chạy engine theo giao thức parentPort. Trả về hàm lấy engine hiện tại (test). */

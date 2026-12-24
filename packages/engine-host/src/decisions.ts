@@ -5,7 +5,7 @@ import {
   type DecisionProvider, type DecisionsAppSettings, DEFAULT_PROJECT_DECISIONS_SETTINGS, type StepGatewayAt,
 } from '@aidev/contracts';
 import type { FakeDecisionOptions } from '@aidev/decision-fake';
-import { createJevProvider, LATEST_ALIAS, type JevDecisionProvider } from '@aidev/decision-jev';
+import { createJevProvider, LATEST_ALIAS, type JevDecisionProvider, type JevOptions } from '@aidev/decision-jev';
 import { createDecisionProviderRegistry, decisionLedger, type HandlerRegistrar, type KernelRuntime, type KernelServices, readSnapshot, type SnapshotScope } from '@aidev/kernel';
 import { createDecisionGateway, type DecisionPorts, humanRecorder, registerDecisionsHandlers } from '@aidev/service-decisions';
 import type { DiagnosticsOptions } from '@aidev/service-diagnostics';
@@ -29,6 +29,8 @@ export interface DecisionsDeps {
   diagnostics: DiagnosticsOptions;
   /** Thay Jev thật (test, chạy thử headless). */
   provider?: DecisionProvider | undefined;
+  /** Thay `fetch` của Jev theo cài đặt (bản đóng gói E2E: máy chủ giả trên loopback); vắng = `fetch` toàn cục. */
+  fetch?: JevOptions['fetch'] | undefined;
   onError(err: unknown): void;
 }
 
@@ -42,10 +44,10 @@ export interface DecisionsWiring {
 }
 
 /** Jev theo cài đặt đọc mỗi lần gọi: đổi profile, biến khoá, timeout có hiệu lực ngay. */
-function jevBySettings(read: () => DecisionsAppSettings): { provider: DecisionProvider; build(allowLatest?: boolean): JevDecisionProvider } {
+function jevBySettings(read: () => DecisionsAppSettings, fetch: JevOptions['fetch']): { provider: DecisionProvider; build(allowLatest?: boolean): JevDecisionProvider } {
   const build = (allowLatest = false) => {
     const s = read();
-    return createJevProvider({ profile: s.profile, envKey: s.keyEnv, timeoutMs: s.timeoutMs, allowLatest });
+    return createJevProvider({ profile: s.profile, envKey: s.keyEnv, timeoutMs: s.timeoutMs, allowLatest, ...(fetch ? { fetch } : {}) });
   };
   return {
     build,
@@ -62,7 +64,7 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
     return { ...s, keyEnv: jevKeyEnv(s) };
   };
   addDecisionKeyEnv(d.diagnostics, stored);
-  const jev = jevBySettings(settings);
+  const jev = jevBySettings(settings, d.fetch);
   const provider = d.provider ?? jev.provider;
   const providers = createDecisionProviderRegistry();
   providers.register(provider);
