@@ -15,6 +15,7 @@ import { estimateMemoryTokens, packMemory } from './packer.ts';
 import { createScoreStrategy } from './score.ts';
 import { runShadow, type ShadowSkip, shadowUsage } from './shadow.ts';
 import type { MemorySnapshotConfig } from './snapshot.ts';
+import { retrieveVerified, type VerifyMarker } from './verify.ts';
 
 /** Khối đã chèn của một step run, lưu cạnh session (`sessions/<id>/memory/<stepRunId>`). */
 export interface StoredBlock {
@@ -44,6 +45,8 @@ export interface MemorySelectDeps {
   newId?: () => string;
   /** Đồng hồ (ms) đo trần 200 ms của shadow; test truyền đồng hồ giả. */
   shadowClock?: () => number;
+  /** Nhãn "cần xác minh" ở commit base (R42, T-15-07); vắng = không gắn nhãn. */
+  verify?: VerifyMarker;
   onError?: ((err: unknown) => void) | undefined;
 }
 
@@ -147,7 +150,10 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
     return deps.indexes.open({ ref, sources: enabled, versions }, async (view) => {
       const active = strategy(config.retrieval.active, view.unit);
       if (!active) throw new Error(`memory: chiến lược ${config.retrieval.active} không có`);
-      const selection = active.retrieve(ctx, view.indexes, cap);
+      const verify = deps.verify;
+      const { selection, units: marked } = verify
+        ? await retrieveVerified((u) => strategy(config.retrieval.active, u) ?? active, view.unit, (us) => verify(ref, us), ctx, view.indexes, cap)
+        : { selection: active.retrieve(ctx, view.indexes, cap), units: view.unit };
       const key = unitsHash(selection);
       const shadow = runShadow(config.retrieval.shadow.flatMap((id) => strategy(id, view.unit) ?? []), ctx, view.indexes, cap, deps.shadowClock);
       const shadowRows = shadow.runs.flatMap((r) => shadowUsage(r, view.unit, (id, lv) => tokensOf(view.unit(id), lv)));
@@ -163,7 +169,7 @@ export function createMemoryGateway(deps: MemorySelectDeps): (at: StepGatewayAt)
       } else {
         const bodies = level === 'deep' ? await bodiesOf(enabled, ref, selection) : new Map<string, string>();
         const lookup = (id: string) => {
-          const u = view.unit(id);
+          const u = marked(id);
           return u && bodies.has(id) ? { ...u, body: bodies.get(id) } : u;
         };
         const packed = packMemory(selection, lookup, cap, level);

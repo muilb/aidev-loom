@@ -9,10 +9,11 @@ import type { Db } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import {
   MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
-  type StoredBlock, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, memorySnapshotSlots,
+  type StoredBlock, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, createVerifyMarker, memorySnapshotSlots,
 } from '@aidev/service-memory';
 import type { KernelRuntime } from '@aidev/kernel';
 import { createProjectStore } from '@aidev/service-project';
+import { gitVerify } from './memory-verify.ts';
 
 /** null = không phải UTF-8 (giải mã lỏng sẽ đổi byte lạ thành U+FFFD mà không ai biết). */
 function utf8(data: Uint8Array): string | null {
@@ -131,7 +132,9 @@ export function fileBlockStore(aidevHome: string, onError?: (err: unknown) => vo
 export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'stepGateways'>, d: Parameters<typeof memorySnapshotDeps>[0] & { aidevHome: string }): void {
   const deps = memorySnapshotDeps(d);
   runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), ...memorySnapshotSlots(deps)];
-  const gateway = createMemoryGateway({ db: d.db, indexes: createMemoryIndexes({ db: d.db, onError: d.onError }), sources: deps.sources, blocks: fileBlockStore(d.aidevHome, d.onError), onError: d.onError });
+  // Nhãn "cần xác minh" (R42, T-15-07) đọc file và diff ở commit base qua git.
+  const verify = createVerifyMarker({ files: (root, sha) => listPathsAt(d.git, root, sha), git: gitVerify(d.git), onError: d.onError });
+  const gateway = createMemoryGateway({ db: d.db, indexes: createMemoryIndexes({ db: d.db, onError: d.onError }), sources: deps.sources, blocks: fileBlockStore(d.aidevHome, d.onError), verify, onError: d.onError });
   const base = runtime.stepGateways.bind(runtime);
   runtime.stepGateways = (at) => ({ ...base(at), memory: gateway(at) });
 }
