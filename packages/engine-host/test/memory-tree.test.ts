@@ -3,8 +3,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openStore } from '@aidev/adapter-store';
-import { createMemoryIndexes, createTeamSource, MEMORY_STORE_LIMITS, NO_STORE_VERSION } from '@aidev/service-memory';
+import { createTeamSource, MEMORY_STORE_LIMITS, NO_STORE_VERSION } from '@aidev/service-memory';
 import { describe, expect, it } from 'vitest';
+import { createMemoryIndexes } from '@aidev/service-memory-retrieval';
 import { defaultEngineGit, gitMemoryTree } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
