@@ -4,16 +4,17 @@
 // Cổng `ctx.memory` (T-15-10): khối đã chèn lưu ở `<AIDEV_HOME>/sessions/<id>/memory/<stepRunId>.json`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readPathsAt, readTreeFiles } from '@aidev/adapter-git';
-import { type Db, MEMORY_CORE_FILES } from '@aidev/contracts';
+import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
+import type { Db } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import {
-  type CoreFileSizes, MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
+  MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
   type StoredBlock, createEpisodeSource, createMemoryGateway, createMemoryIndexes, createPersonalSource, createTeamSource, createVerifyMarker, memorySnapshotSlots,
 } from '@aidev/service-memory';
 import type { KernelRuntime } from '@aidev/kernel';
 import { createProjectStore } from '@aidev/service-project';
 import { gitVerify } from './memory-verify.ts';
+import { gitCoreFileSizes } from './memory-core-files.ts';
 
 /** null = không phải UTF-8 (giải mã lỏng sẽ đổi byte lạ thành U+FFFD mà không ai biết). */
 function utf8(data: Uint8Array): string | null {
@@ -53,18 +54,6 @@ async function memoryConfigFile(git: GitClient, root: string, sha: string): Retu
   }
   const [skip] = t.skipped;
   return skip ? { skipped: skip.kind } : null;
-}
-
-/** Kích thước file lõi M0 ở commit (`memory.config`, F12 R3b): chỉ đọc mục tree và cỡ blob, không trả nội dung (trần 0 byte). */
-export function gitCoreFileSizes(git: GitClient): CoreFileSizes {
-  return async (root, sha) => {
-    const read = await readPathsAt(git, root, sha, MEMORY_CORE_FILES, 0);
-    return MEMORY_CORE_FILES.flatMap((path) => {
-      const r = read.get(path);
-      if (!r || ('problem' in r && r.problem === 'missing')) return [];
-      return [{ path, bytes: 'bytes' in r ? r.bytes : null }];
-    });
-  };
 }
 
 /** Các cổng git của `registerMemoryHandlers`. Commit cấu hình của project lấy như `projectWorkflowSource` (02 §3.9, lần fetch gần nhất). */
