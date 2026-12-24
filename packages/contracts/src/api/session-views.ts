@@ -48,8 +48,11 @@ export const QueueReasonSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('project_slots'), running: count, max: count }),
   z.strictObject({ kind: z.literal('fanout'), running: count, max: count }),
   z.strictObject({ kind: z.literal('provider'), provider: ProviderIdSchema, running: count, max: count }),
-  /** `check`, `sessionSeq` = check và số session đang giữ khoá `exclusive` (`CheckRunRequest.onWait`), không phải của session này. */
-  z.strictObject({ kind: z.literal('exclusive_check'), check: z.string().min(1).max(100), sessionSeq: z.number().int().positive() }),
+  /**
+   * `check`, `sessionSeq` = check và số session đang giữ khoá `exclusive` (`CheckRunRequest.onWait`), không phải của session
+   * này. `sessionSeq: null` = Self-test của project (F08 R7) đang giữ khoá.
+   */
+  z.strictObject({ kind: z.literal('exclusive_check'), check: z.string().min(1).max(100), sessionSeq: z.number().int().positive().nullable() }),
   z.strictObject({ kind: z.literal('rate_limited'), provider: ProviderIdSchema, retryAt: TimestampSchema }),
 ]);
 export type QueueReason = z.infer<typeof QueueReasonSchema>;
