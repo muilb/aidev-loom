@@ -1,5 +1,5 @@
 # F13 — Audit và lịch sử
-Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R4b, AC-13-09, AC-13-11 thêm mã lỗi `audit_unavailable`, Owner duyệt 2026-12-10; R3 xoay khoá khi chuỗi rỗng, thêm AC-13-15, Owner duyệt cùng ngày; R1 `trust_granted` cho workflow (F12 R2d), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; thêm `commands?` (T-05-14), Owner chốt 2026-12-23)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
+Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R4b, AC-13-09, AC-13-11 thêm mã lỗi `audit_unavailable`, Owner duyệt 2026-12-10; R3 xoay khoá khi chuỗi rỗng, thêm AC-13-15, Owner duyệt cùng ngày; R1 `trust_granted` cho workflow (F12 R2d), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; thêm `commands?` (T-05-14), Owner chốt 2026-12-23; R9 giữ session `failed` còn chạy tiếp được, Owner chốt 2026-12-24)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
 
 ## 1. Mục tiêu
 Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong session nào; phát hiện được log bị sửa; xuất được để báo cáo.
@@ -38,6 +38,7 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
   - Tuỳ chọn (mặc định tắt; bật thì N mặc định 90): xoá thân transcript của session kết thúc > N ngày; giữ event, `agent_turns`, chuỗi audit.
   - File phiên SDK (F06 R17) của session đã kết thúc và không còn chạy tiếp được → xoá; chỉ xoá `sdkSessionId` do aidev ghi.
   - Session đã ghim: không nén, không xoá.
+  - Session `failed` còn chạy tiếp được (`resumable`, 02 §2.5): giữ nguyên transcript và file phiên SDK, không nén, không xoá, dù đã quá số ngày ở trên. Chỉ dọn sau khi session được chạy tiếp rồi kết thúc và không còn chạy tiếp được. *(Owner chốt 2026-12-24.)*
   - Xoá luôn có xem trước (số mục, dung lượng), xác nhận, và ghi event `data_cleanup`; không bao giờ xoá event.
 
 ## 5. Giao diện
