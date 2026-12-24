@@ -33,7 +33,7 @@ Package nội bộ xuất thẳng mã nguồn TS (`exports: ./src/index.ts`); im
 | `pnpm typecheck` | `tsc --noEmit` strict, từng package + scripts |
 | `pnpm lint` | ESLint; `max-lines` 400/file, 300/step, 250/component; 80/hàm (01 §3.2) |
 | `pnpm deps` | dependency-cruiser, quy tắc 01 §3.1 (`.dependency-cruiser.cjs`) |
-| `pnpm size` | LOC lõi `kernel` ≤ 7 000 (ADR-015) và từng package dịch vụ ≤ trần ADR-014 (01 §3.2), bundle renderer ≤ 1,5 MiB, chỉ số sức khỏe |
+| `pnpm size` | LOC lõi `kernel` ≤ 9 000 (ADR-017) và từng package dịch vụ ≤ trần ADR-014 (01 §3.2), bundle renderer ≤ 1,5 MiB, chỉ số sức khỏe |
 | `pnpm test:coverage` | Vitest; coverage `kernel` và `packages/services/*` ≥ 85 % dòng |
 | `pnpm i18n` | `apps/ui/src/locales/{vi,ja}.json` đủ khoá |
 | `pnpm trace` | `trace-check --phase 1`: strict cho AC / INV của Phase 1 (03 §2, T-16-15); spec ở `docs/v2` hoặc `AIDEV_SPEC_DIR` |
