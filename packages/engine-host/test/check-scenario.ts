@@ -1,0 +1,187 @@
+// Khung kịch bản check / policy (T-08-10, T-08-11): engine thật, git thật, provider giả ghi file theo bước, check chạy lệnh thật qua
+// `ProcessRunner` thật. `gh` giả; `remote` → repo có remote bare cục bộ.
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, ProcessResult } from '@aidev/contracts';
+import { createProviderRegistry } from '@aidev/kernel';
+import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
+import { afterEach, expect } from 'vitest';
+import { defaultEngineGit, type Engine, runningAgentStep, startEngine } from '../src/index.ts';
+import { tempHome } from './helpers.ts';
+
+const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }] };
+export const PR_URL = 'https://github.example/o/r/pull/8';
+type Files = Record<string, string>;
+
+const engines: Engine[] = [];
+afterEach(() => engines.splice(0).forEach((e) => e.close()));
+
+export const git = (cwd: string, ...args: string[]): string =>
+  execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+
+export function put(root: string, files: Files): void {
+  for (const [f, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), body);
+  }
+}
+
+export function commit(repo: string, files: Files): string {
+  put(repo, files);
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'c');
+  return git(repo, 'rev-parse', 'HEAD');
+}
+
+/** `.aidev/checks.yaml` (JSON là YAML hợp lệ, giữ nguyên `\` và nháy của lệnh Windows). */
+export const checksYaml = (checks: Record<string, object>, rest: object = {}): Files => ({
+  '.aidev/checks.yaml': JSON.stringify({ schema: 'aidev/checks@1', checks, ...rest }),
+});
+
+/** Bước của workflow test: `agent` ghi file, `commit`, `check`, và mọi bước khác viết thẳng. */
+export const agentStep = (id = 'code') => ({ id, uses: 'agent', with: { role: 'implementer', profile: 'workspace-write', prompt: 'sửa' } });
+export const commitStep = (id = 'commit') => ({ id, uses: 'git.commit', with: { message: id } });
+export const checkStep = (checks: string[], extra: object = {}) => ({ id: 'test', uses: 'check', with: { checks }, ...extra });
+export const PR_STEP = { id: 'pr', uses: 'git.pr' };
+
+const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
+
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string }
+/** Lượt agent: ghi file vào worktree. */
+export type Agent = (t: Turn) => Files | undefined;
+
+export interface ScenarioOptions {
+  /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
+  files: (root: string) => Files;
+  workflows: Record<string, readonly object[]>;
+  agent: Agent;
+  remote?: boolean;
+}
+
+interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
+
+const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
+
+function turnEvents(input: AgentRunInput): FakeStep[] {
+  const events: AgentEvent[] = [
+    { type: 'text', text: 'xong' },
+    { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: 'xong' },
+  ];
+  return events.map((event) => ({ kind: 'event', event }));
+}
+
+function buildRepo(root: string, files: Files, remote: boolean): { repo: string; bare: string } {
+  const repo = path.join(root, 'dự án');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'user.name', 'Dev');
+  git(repo, 'config', 'user.email', 'dev@example.invalid');
+  commit(repo, { 'a.ts': 'export const a = 1;\n', ...files });
+  const bare = path.join(root, 'remote.git');
+  if (remote) {
+    git(root, 'init', '-q', '--bare', '-b', 'main', bare);
+    git(repo, 'remote', 'add', 'origin', bare);
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+  }
+  return { repo, bare };
+}
+
+export async function scenario(o: ScenarioOptions) {
+  const root = tempHome('aidev check ');
+  const { repo, bare } = buildRepo(root, o.files(root), o.remote === true);
+  const home = path.join(root, 'home');
+  const wfDir = path.join(root, 'wf');
+  put(wfDir, Object.fromEntries(Object.entries(o.workflows).map(([id, steps]) => [`${id}.yaml`, workflow(id, steps)])));
+  const errors: string[] = [];
+  const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
+  const turns: Turn[] = [];
+  const ref: { engine?: Engine } = {};
+  const providers = createProviderRegistry();
+  providers.register(createFakeProvider({ script(input) {
+    const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd };
+    turns.push(turn);
+    put(input.cwd, o.agent(turn) ?? {});
+    return turnEvents(input);
+  } }));
+  fs.mkdirSync(home);
+  const real = defaultEngineGit(home, onError);
+  if (!real) throw new Error(`không có git: ${errors.join('; ')}`);
+  const prCreates: (readonly string[])[] = [];
+  const gh = { run(_cwd: string, args: readonly string[]) {
+    const create = args[0] === 'pr' && args[1] === 'create';
+    if (create) prCreates.push(args);
+    return Promise.resolve(ok(args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : ''));
+  } };
+  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh }, workflowsDir: wfDir, hiddenWorkflows: [], onError });
+  ref.engine = engine;
+  engines.push(engine);
+
+  let seq = 0;
+  const send = (kind: 'query' | 'command', name: string, input: unknown) =>
+    engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<{ ok: boolean; output?: never; error?: ApiError }>;
+  const call = async <R = Record<string, unknown>>(kind: 'query' | 'command', name: string, input: unknown): Promise<R> => {
+    const r = await send(kind, name, input);
+    if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
+    return r.output as R;
+  };
+  await call('command', 'settings.update', { agents: { roles: { implementer: CHAIN } } });
+  const projectId = (await call<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
+  /** Dev xem rồi tin cậy tập lệnh ở commit cấu hình hiện tại. */
+  const trust = async () => {
+    const { configSha, commandsHash } = await call<{ configSha: string; commandsHash: string }>('query', 'project.trustInfo', { projectId });
+    await call('command', 'project.trust', { projectId, configSha, commandsHash });
+  };
+  await trust();
+  const base = { kind: o.remote ? 'remote' : 'local', branch: 'main' };
+  const input = (workflowId: string, extra: object = {}) => ({ workflowId, projectId, request: 'sửa a', base, ...extra });
+  const create = async (workflowId: string, extra: object = {}) =>
+    view(engine, errors, (await call<{ session: { id: string } }>('command', 'session.create', input(workflowId, extra))).session.id);
+  const remoteRef = (branch: string) => git(root, 'ls-remote', bare, `refs/heads/${branch}`).split(/\s+/)[0] ?? '';
+  return { root, repo, home, engine, db: engine.services.db, errors, turns, prCreates, projectId, send, call, trust, input, create, remoteRef };
+}
+
+/** Đọc một session: chờ dừng, step run, finding, event. */
+function view(engine: Engine, errors: readonly string[], id: string) {
+  const db = engine.services.db;
+  const session = () => db.prepare('SELECT state, state_reason AS reason, resumable FROM sessions WHERE id = ?').get<{ state: string; reason: string | null; resumable: number }>(id);
+  const pending = () => db.prepare("SELECT id, kind, payload_json AS p FROM approvals WHERE session_id = ? AND state = 'pending'").get<{ id: string; kind: string; p: string }>(id);
+  /** Chờ session kết thúc hoặc chờ người; trả `state` hoặc `failed:<lý do>`. */
+  const settled = async (timeout = 90_000): Promise<string> => {
+    const stop = () => /succeeded|failed|cancelled/.test(session()?.state ?? '') || (session()?.state === 'waiting' && pending() !== undefined);
+    await expect.poll(stop, { timeout, interval: 50, message: `session chưa dừng: ${errors.join('; ')}` }).toBe(true);
+    const s = session();
+    return s?.state === 'failed' ? `failed:${s.reason ?? ''}` : (s?.state ?? '');
+  };
+  const runs = (step: string): CheckRow[] => db.prepare('SELECT attempt, state, reason, output_json AS out FROM step_runs WHERE session_id = ? AND step_id = ? ORDER BY rowid')
+    .all<{ attempt: number; state: string; reason: string | null; out: string | null }>(id, step).map((r) => ({ ...r, out: r.out === null ? null : JSON.parse(r.out) as CheckStepOutput }));
+  const states = (step: string) => runs(step).map((r) => `${r.attempt}:${r.state}${r.reason ? `:${r.reason}` : ''}`);
+  const events = (type: string) => db.prepare('SELECT payload_json AS p FROM events WHERE session_id = ? AND type = ? ORDER BY id').all<{ p: string }>(id, type).map((e) => JSON.parse(e.p) as Record<string, unknown>);
+  const findings = () => db.prepare('SELECT id, message, source, state, resolved_by AS by FROM findings WHERE session_id = ? ORDER BY message')
+    .all<{ id: string; message: string; source: string; state: string; by: string | null }>(id);
+  /** Finding đã đưa vào prompt của lần chạy `attempt` của bước `step` (`step_run_feedback`). */
+  const feedback = (step: string, attempt: number) => db.prepare(
+    `SELECT f.message AS m FROM step_run_feedback b JOIN findings f ON f.id = b.finding_id JOIN step_runs r ON r.id = b.step_run_id
+      WHERE r.session_id = ? AND r.step_id = ? AND r.attempt = ? ORDER BY f.message`,
+  ).all<{ m: string }>(id, step, attempt).map((r) => r.m);
+  const workspace = () => JSON.parse(db.prepare('SELECT workspace_json AS w FROM sessions WHERE id = ?').get<{ w: string | null }>(id)?.w ?? '{}') as { path: string; branch: string };
+  return { id, session, pending, settled, runs, states, events, findings, feedback, workspace };
+}
+export type SessionView = ReturnType<typeof view>;
+
+/** Đặt script Node ở ngoài repo; trả dòng lệnh chạy nó (mọi đối số trong nháy kép). */
+export function tool(root: string, name: string, source: string): (...args: string[]) => string {
+  put(path.join(root, 'tools'), { [`${name}.mjs`]: source });
+  const file = path.join(root, 'tools', `${name}.mjs`);
+  return (...args) => ['node', `"${file}"`, ...args.map((a) => `"${a}"`)].join(' ');
+}
+
+/** Log JSON mỗi dòng mà script của test ghi ra. */
+export const readLog = <T>(file: string): T[] =>
+  fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as T) : [];
