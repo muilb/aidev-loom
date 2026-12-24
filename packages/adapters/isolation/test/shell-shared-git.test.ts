@@ -1,0 +1,95 @@
+// T-06-54: lệnh con git phải là lệnh có thật (alias → không phân tích được); lệnh xoá / ghi đè nhánh, tag, stash và dọn kho object
+// dùng chung với repo chính cũng vậy, ở mọi `readScope`. Git thường ngày trong worktree của session vẫn chạy.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createShellInspector } from '../src/index.ts';
+import { knownSub } from '../src/shell/shared-refs.ts';
+
+type Shell = 'bash' | 'powershell';
+const inspector = createShellInspector({ vars: { HOME: 'C:\\Users\\dev', USERPROFILE: 'C:\\Users\\dev' } });
+const denied = (cmd: string, shell: Shell): boolean => 'unparsable' in inspector.paths(cmd, shell);
+const both = (cmds: string[]): [Shell, string][] => cmds.flatMap((c) => [['bash', c], ['powershell', c]] as [Shell, string][]);
+
+describe('T-06-54: alias git → không phân tích được', () => {
+  it.each(both([
+    'git p', 'git co main', 'git p origin HEAD', 'git Status', 'git PUSH', 'git -C src p', 'git --no-pager p', 'git send-email x', 'git replay x', 'cmd /c git p',
+  ]))('%s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
+
+  it.each([
+    'HOME=. git status', 'export HOME=.; git status', 'env HOME=. git fetch', 'XDG_CONFIG_HOME=cfg git lfs ls-files', 'GIT_COMMON_DIR=x git status', 'timeout 5 git p',
+    'setsid git p', "bash -c 'git p'", 'x=p; git $x', 'git() { ls; }; git status', 'function git { ls; }; git status', 'cmd /c "set HOME=.& git status"', 'HOME=. setsid git status',
+  ])('Bash: %s', (c) => expect(denied(c, 'bash')).toBe(true));
+
+  it.each([
+    "$env:HOME='.'; git status", "$env:XDG_CONFIG_HOME = 'cfg'; git status", 'Set-Item env:HOME .; git status', "[Environment]::SetEnvironmentVariable('HOME','.'); git status",
+    "[Environment]::SetEnvironmentVariable('GIT_CONFIG_COUNT','1')", "[Environment]::SetEnvironmentVariable($n,'1')", "$env:GIT_COMMON_DIR='x'", 'Set-Item env:GIT_COMMON_DIR x',
+    '% { git p }', 'function git { ls }; git status', '1 | % { gh @a }', '% -End { gh @input }', '% { gh $x }',
+  ])('PowerShell: %s', (c) => expect(denied(c, 'powershell')).toBe(true));
+
+  it('git của máy có các lệnh con được phép, nên alias trùng tên không có tác dụng', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev alias '));
+    const run = (args: string[]): string => {
+      try {
+        return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch (err) {
+        return String((err as { stderr?: unknown }).stderr);
+      }
+    };
+    run(['init', '-q']);
+    const real = new Set(run(['--list-cmds=main,others']).split(/\s+/));
+    expect([...real].filter(knownSub).length).toBeGreaterThan(90);
+    for (const n of ['status', 'commit', 'stash', 'worktree', 'rebase', 'bisect', 'submodule']) expect(real.has(n), n).toBe(true);
+    run(['config', 'alias.status', '!echo ALIAS']);
+    run(['config', 'alias.la', '!echo ALIAS']);
+    expect(run(['status'])).not.toContain('ALIAS');
+    expect(run(['la'])).toContain('ALIAS');
+  }, 60_000);
+});
+
+describe('T-06-54: xoá / ghi đè nhánh, tag, stash, kho object chung → không phân tích được', () => {
+  it.each(both([
+    'git branch -d x', 'git branch -D x', 'git branch -qD x', 'git branch --delete x', 'git branch --del x', 'git branch -m x', 'git branch -M a b', 'git branch --move a b',
+    'git branch -f main HEAD', 'git branch --force main HEAD', 'git branch -C a b', 'git -C src branch -D x', 'git checkout -B main', 'git checkout -fB main HEAD',
+    'git switch -C main', 'git switch --force-create main', 'git switch --force-c main', 'git tag -d v1', 'git tag --delete v1', 'git tag -f v1', 'git tag -af v1',
+    'git stash pop', 'git stash drop', 'git stash clear', 'git stash branch x', 'git stash export --to-ref refs/heads/x', 'git reflog expire --expire=now --all',
+    'git reflog delete x', 'git gc', 'git gc --prune=now', 'git prune', 'git repack -ad', 'git maintenance run', 'git worktree remove abc', 'git worktree prune',
+    'git worktree move a b', 'git worktree repair', 'git worktree unlock a', 'git worktree add -B x sub', 'git worktree add -f sub main', 'git update-ref refs/heads/x HEAD',
+    'git update-ref -d refs/heads/x', 'git update-ref -d HEAD', 'git update-ref refs/Heads/x HEAD', 'git update-ref refs/stash HEAD', 'git update-ref main-worktree/HEAD HEAD',
+    'git symbolic-ref refs/heads/main refs/heads/x', 'git symbolic-ref -d HEAD', 'git fetch origin +main:main', 'git fetch -f origin main:main', 'git fetch --force origin a:heads/b',
+    'git fetch -p origin refs/heads/x:refs/heads/x', 'git fetch -P', 'git fetch --prune-tags', 'git fetch -u origin main:main', 'git fetch --tags -f', 'git pull origin +a:b',
+    'git rebase --update-refs main', 'git rebase main other', 'git -c gc.auto=1 commit -m x', 'git -c rebase.updateRefs=true rebase main', 'git config core.logAllRefUpdates false',
+    'git init --separate-git-dir=x', 'npx git stash drop',
+  ]))('%s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
+
+  it('bash: qua lệnh bọc, tham số không biết trước, chép file .git', () => {
+    for (const c of ['for b in a b; do git branch -D $b; done', 'timeout 5 git stash drop', "bash -c 'git branch -D x'", 'git branch $(echo -D) x', 'git stash dr*', 'cp fake/.git .', 'mv fake/.git .']) expect(denied(c, 'bash'), c).toBe(true);
+  });
+
+  it('lý do chỉ cách làm khác', () => {
+    expect(inspector.paths('git stash pop', 'bash')).toMatchObject({ reason: expect.stringContaining('git stash apply') as unknown });
+    expect(inspector.paths('git checkout -B x', 'bash')).toMatchObject({ reason: expect.stringContaining('dùng -b') as unknown });
+  });
+});
+
+describe('T-06-54: git thường ngày trong worktree vẫn phân tích được', () => {
+  it.each(both([
+    'git status', 'git status -sb', 'git diff', 'git diff --stat HEAD~1', 'git log --oneline -5', 'git log --all --graph', 'git show HEAD', 'git blame a.ts', 'git add -A', 'git add -p',
+    'git commit -m x', 'git commit -am x', 'git commit --amend --no-edit', 'git commit --fixup abc', 'git reset --hard HEAD~1', 'git reset a.ts', 'git restore a.ts',
+    'git restore --staged a.ts', 'git rm a.ts', 'git mv a.ts b.ts', 'git clean -fd', 'git revert abc', 'git cherry-pick abc', 'git merge main', 'git merge --abort', 'git rebase main',
+    'git rebase -i HEAD~3', 'git rebase --onto main a', 'git rebase --continue', 'git rebase -X theirs main', 'git pull', 'git pull --rebase origin main', 'git fetch',
+    'git fetch origin', 'git fetch --all --prune', 'git fetch --tags', 'git fetch --depth 1 origin main', 'git fetch origin main:moi', 'git branch', 'git branch -vv', 'git branch -a',
+    'git branch moi', 'git branch --show-current', 'git branch --merged main', 'git branch --sort=-committerdate', 'git branch --contains abc', 'git checkout -b moi',
+    'git checkout main', 'git checkout -- a.ts', 'git checkout -f', 'git switch -c moi', 'git switch --force main', 'git switch -', 'git tag', 'git tag v1', 'git tag -a v1 -m delete',
+    'git tag -mfix v1', 'git tag -n5', 'git stash', 'git stash -u', 'git stash -m drop', 'git stash push -m x', 'git stash list', 'git stash show -p', 'git stash apply',
+    'git reflog', 'git reflog show main', 'git worktree list', 'git worktree add sub -b moi', 'git update-ref HEAD abc', 'git symbolic-ref HEAD', 'git rev-parse HEAD', 'git ls-files',
+    'git grep -n x', 'git bisect start', 'git submodule update --init', 'git lfs ls-files', 'git config user.name x', 'git config --get alias.co', 'git --version', 'git help stash',
+    'cp -r src/git src/b', 'ls git src', 'cat git-notes.md', 'npm test git', 'node git a',
+  ]))('%s: %s', (shell, c) => expect(inspector.paths(c, shell)).not.toHaveProperty('unparsable'));
+
+  it('PowerShell: đọc biến home, đặt biến thường', () => {
+    for (const c of ['Get-Content $env:USERPROFILE/x', "[Environment]::SetEnvironmentVariable('CI','1'); npm test", "$env:CI='1'; git status", 'Get-Command gh', 'gci env:']) expect(denied(c, 'powershell'), c).toBe(false);
+  });
+});

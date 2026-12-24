@@ -1,8 +1,9 @@
 // Đọc / ghi cài đặt app qua Engine API (`settings.get`, `settings.update`, F12 §6). Một khoá cache cho cả UI:
 // `['settings.get', {}]` (cùng dạng `[tên API, input]` với các query khác của luồng D).
-import { settingsView, type AppSettings, type SettingsPatch, type SettingsView } from '@aidev/contracts';
+import { settingsView, type AppSettings, type RoleDefinition, type SettingsPatch, type SettingsView } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { usesRole } from './custom-role-model.ts';
 
 export const SETTINGS_QUERY_KEY = ['settings.get', {}] as const;
 
@@ -24,6 +25,39 @@ export function useUpdateSettings() {
       qc.setQueryData<SettingsView>(SETTINGS_QUERY_KEY, (prev) => ({ ...settingsView(next), ...(prev ? { agentDefaults: prev.agentDefaults } : {}) }));
       // Tiền tố chung: cây session và khung chat đọc `settings.get` với khoá không có input.
       void qc.invalidateQueries({ queryKey: ['settings.get'] });
+    },
+  });
+}
+
+/**
+ * `role.save` / `role.remove` (vai trò tuỳ chỉnh cấp app, F12 R6c; T-12-35). Xong thì đọc lại danh sách vai trò, cài đặt
+ * (`agents.customRoles`) và kết quả resolve (vai trò mới có ở R7).
+ */
+export function useRoleMutations() {
+  const engine = useEngine();
+  const qc = useQueryClient();
+  const refresh = () => {
+    for (const key of ['roles.list', 'settings.get', 'agents.resolve']) void qc.invalidateQueries({ queryKey: [key] });
+  };
+  const save = useMutation({ mutationFn: (def: RoleDefinition) => engine.call('role.save', def), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: (id: string) => engine.call('role.remove', { id }), onSuccess: refresh });
+  return { save, remove };
+}
+
+/**
+ * Workflow cấp app (built-in, của người dùng) có bước dùng vai trò `id`, để cảnh báo trước khi xoá (R6c). `roles.list` chỉ trả
+ * số đếm nên đọc từng workflow; chỉ chạy khi hộp xoá mở và vai trò đang được dùng.
+ */
+export function useWorkflowsUsing(id: string, enabled: boolean) {
+  const engine = useEngine();
+  return useQuery({
+    queryKey: ['roles.workflowsUsing', id],
+    enabled,
+    staleTime: 0,
+    queryFn: async () => {
+      const { items } = await engine.call('workflow.list', {});
+      const read = async (w: (typeof items)[number]) => ({ id: w.id, title: w.title, uses: usesRole((await engine.call('workflow.get', { id: w.id, source: w.source })).workflow, id) });
+      return (await Promise.all(items.map(read))).filter((w) => w.uses).map(({ id: wid, title }) => ({ id: wid, title }));
     },
   });
 }

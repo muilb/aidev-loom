@@ -34,7 +34,7 @@ function RoleRow({ role }: { role: RoleListItem }) {
   );
 }
 
-function RoleErrors({ errors }: { errors: readonly RoleConfigError[] }) {
+export function RoleErrors({ errors }: { errors: readonly RoleConfigError[] }) {
   const { t } = useTranslation('f12');
   return (
     <div role="alert" className="pj-error">

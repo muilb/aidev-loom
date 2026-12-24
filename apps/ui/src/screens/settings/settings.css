@@ -262,3 +262,11 @@
   box-sizing: border-box;
   font-family: var(--font-mono, monospace);
 }
+
+/* Vai trò tuỳ chỉnh (F12 R6c; T-12-35): lồng dưới vai trò gốc. */
+.st-custom-roles {
+  list-style: none;
+  margin: 0 0 var(--space-3) var(--space-4);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border);
+}

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
-import type { Db } from '@aidev/contracts';
+import type { Db, MemoryGateway, StepGatewayAt } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import {
   MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader,
@@ -133,6 +133,23 @@ export function fileBlockStore(aidevHome: string, onError?: (err: unknown) => vo
   };
 }
 
+/**
+ * Memory chỉ là ngữ cảnh thêm: đọc git, DB hay ghi file khối lỗi thì ghi log và bước chạy không memory, như lúc tạo session
+ * (`memorySnapshotSlots`), không làm bước fail (T-15-23).
+ */
+function orNoMemory(gateway: MemoryGateway, at: StepGatewayAt, onError?: (err: unknown) => void): MemoryGateway {
+  return {
+    async select(req) {
+      try {
+        return await gateway.select(req);
+      } catch (err) {
+        onError?.(new Error(`memory: không chọn được memory cho step run ${at.stepRunId}, bước chạy không memory`, { cause: err }));
+        return { block: null, blockHash: null };
+      }
+    },
+  };
+}
+
 /** Memory của engine: hai khe snapshot (T-15-09) và cổng `ctx.memory` của mọi step run (T-15-10), dùng chung nguồn. */
 export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'stepGateways'>, d: Parameters<typeof memorySnapshotDeps>[0] & { aidevHome: string }): void {
   const deps = memorySnapshotDeps(d);
@@ -141,5 +158,5 @@ export function attachMemory(runtime: Pick<KernelRuntime, 'snapshotSlots' | 'ste
   const verify = createVerifyMarker({ files: (root, sha) => listPathsAt(d.git, root, sha), git: gitVerify(d.git), onError: d.onError });
   const gateway = createMemoryGateway({ db: d.db, indexes: createMemoryIndexes({ db: d.db, onError: d.onError }), sources: deps.sources, blocks: fileBlockStore(d.aidevHome, d.onError), verify, onError: d.onError });
   const base = runtime.stepGateways.bind(runtime);
-  runtime.stepGateways = (at) => ({ ...base(at), memory: gateway(at) });
+  runtime.stepGateways = (at) => ({ ...base(at), memory: orNoMemory(gateway(at), at, d.onError) });
 }

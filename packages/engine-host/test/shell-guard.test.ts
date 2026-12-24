@@ -100,6 +100,9 @@ describe('T-06-52: lệnh shell của agent ở session có worktree', () => {
   const inside: Call[] = [
     ['Bash', 'node test.js'], ['PowerShell', 'node test.js'], ['Bash', 'git status && git diff'], ['Bash', 'cat test.js | head -n 5 > out.txt'],
     ['PowerShell', 'Get-Content ./test.js'],
+    // T-06-54: git thường ngày, lời ghi commit nhiều dòng.
+    ['Bash', "git add -A && git commit -m \"$(cat <<'EOF'\nsửa a/b\n\ndon't dùng `x`\nEOF\n)\""], ['PowerShell', "git commit -m @'\nsửa a\n\nb\n'@"],
+    ['Bash', 'git switch -c moi && git stash && git stash apply'], ['PowerShell', 'git fetch origin; git rebase main'],
   ];
   it('AC-06-17: chạy test, git, đọc / ghi trong worktree → không lệnh nào bị chặn', T, async () => {
     const t = await setup(() => inside);
@@ -114,9 +117,11 @@ describe('T-06-52: lệnh shell của agent ở session có worktree', () => {
         ['Bash', `cat "${main}/test.js"`], ['Bash', `echo x > "${main}/pwn.txt"`], ['Bash', 'cat ../../aidev.db'],
         ['Bash', `node -e "console.log(require('fs').readFileSync('test.js','utf8'))"`], ['PowerShell', 'cat $env:GH_TOKEN'],
         ['Bash', 'git push origin HEAD'], ['PowerShell', 'git push origin HEAD'], ['Bash', 'gh pr create'], ['PowerShell', 'gh pr create'], ['Bash', 'git credential fill'],
+        // T-06-54: alias, nhánh / stash dùng chung với repo chính, file `.git` của worktree.
+        ['Bash', 'git co main'], ['PowerShell', 'git co main'], ['Bash', 'git branch -D x'], ['PowerShell', 'git stash drop'], ['Bash', 'echo x > .git'],
       ];
     });
-    expect(await t.run()).toEqual(['sensitive', 'sensitive', 'sensitive', 'readScope', 'readScope', 'sensitive', 'shell', 'shell', ...Array<string>(5).fill('shell')]);
+    expect(await t.run()).toEqual(['sensitive', 'sensitive', 'sensitive', 'readScope', 'readScope', 'sensitive', 'shell', 'shell', ...Array<string>(9).fill('shell'), 'readScope']);
   });
 });
 

@@ -6,7 +6,8 @@
  *    `include.*` / `includeIf.*` cũng vậy (kéo config — có alias — từ file khác).
  * Đối số được so sau khi mở biến và brace expansion; đối số không mở tĩnh được (`$(…)`, `${X:-…}`, biến lạ, PowerShell
  * `@splat`) ở chỗ có thể là cờ / khoá → không phân tích được. Biến môi trường `GIT_CONFIG_*` do `targets.ts` chặn.
- * Alias đã có sẵn trong config trước khi session chạy (do người dùng đặt) không nằm trong phạm vi lớp này.
+ * Alias có sẵn trong config: lệnh con không phải lệnh có thật của git thì không phân tích được. Nhánh, tag, stash, kho object dùng chung
+ * với repo chính: `shared-refs.ts` (T-06-54).
  *
  * Ghi ref nhóm (review #261 follow-up, review agent local #264): ràng buộc nhóm đọc ở `refs/remotes/origin/<base>`
  * (02 §3.9). Lệnh đổi được ref đó, hay đổi nơi / cách fetch vào đó, không phân tích được: `update-ref` / `symbolic-ref`
@@ -28,6 +29,7 @@
  * không nằm trong phạm vi; khoá / biến chạy lệnh để task riêng.
  */
 import { outboundGit } from './outbound.ts';
+import { knownSub, SHARED_KEY, sharedRefRisk } from './shared-refs.ts';
 import { type ExpandArg, hasGlob, LITERAL_DOLLAR } from './words.ts';
 
 /**
@@ -35,9 +37,21 @@ import { type ExpandArg, hasGlob, LITERAL_DOLLAR } from './words.ts';
  * `GIT_WORK_TREE` / `GIT_DIR`: đổi thư mục git ghi file ra (worktree đặt trong `.git/refs/remotes/origin` thì `checkout`
  * ghi thẳng ref nhóm); `GIT_ALLOW_PROTOCOL` (bật transport `ext::` chạy lệnh tuỳ ý), review #264.
  */
-export const GIT_CONFIG_ENV = /^(GIT_CONFIG(_|$)|GIT_WORK_TREE$|GIT_DIR$|GIT_ALLOW_PROTOCOL$)/i;
-/** PowerShell `Set-Item env:GIT_CONFIG_COUNT 1`, `New-Item -Path Env:\\GIT_CONFIG_KEY_0`… (`$env:X = …` đi qua phép gán). */
-export const PS_GIT_CONFIG_ENV = /env:[\\/]?(GIT_CONFIG|GIT_WORK_TREE\b|GIT_DIR\b|GIT_ALLOW_PROTOCOL\b)/i;
+export const GIT_CONFIG_ENV = /^(GIT_CONFIG(_|$)|GIT_WORK_TREE$|GIT_(COMMON_)?DIR$|GIT_ALLOW_PROTOCOL$)/i;
+/** Biến chọn thư mục có cấu hình git của người dùng (`~/.gitconfig`): đặt lại rồi gọi git là dùng cấu hình (alias, `url.*`) khác. */
+export const GIT_HOME_ENV = ['HOME', 'XDG_CONFIG_HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH'];
+const PS_GIT_NAMES = 'GIT_CONFIG|GIT_WORK_TREE\\b|GIT_(COMMON_)?DIR\\b|GIT_ALLOW_PROTOCOL\\b';
+const PS_HOME_NAMES = `(${GIT_HOME_ENV.join('|')})\\b`;
+/**
+ * PowerShell `Set-Item env:GIT_CONFIG_COUNT 1`, `New-Item -Path Env:\\GIT_CONFIG_KEY_0`…, `[Environment]::SetEnvironmentVariable('GIT_DIR', …)` (tên
+ * không viết thẳng cũng vậy); biến home thì chỉ khi câu lệnh có gọi git. `$env:X = …` đi qua phép gán.
+ */
+export function psGitEnv(src: string): boolean {
+  const set = (names: string): RegExp => new RegExp(`(?<![$\\w{])env:[\\\\/]?(${names})|setenvironmentvariable["']?\\s*\\(\\s*["'](${names})`, 'i');
+  if (new RegExp(`env:[\\\\/]?(${PS_GIT_NAMES})`, 'i').test(src) || set(PS_GIT_NAMES).test(src)) return true;
+  if (/setenvironmentvariable["']?\s*\(\s*(?!'[^']*'\s*,|"[^"$`]*"\s*,)/i.test(src)) return true;
+  return /\bgit\b/i.test(src) && set(PS_HOME_NAMES).test(src);
+}
 
 const UNSAFE = '--unsafe-paths';
 /** Tiền tố git nhận như `--unsafe-paths` (`--un` còn trùng `--unidiff-zero`, git báo lỗi). */
@@ -66,7 +80,7 @@ function globMatches(pattern: string, candidates: readonly string[]): boolean {
 }
 
 const isUnsafe = (v: string): boolean => (hasGlob(v) ? globMatches(v, UNSAFE_PREFIXES) : UNSAFE_PREFIXES.includes(v));
-const riskyKey = (v: string): boolean => RISKY_KEY.test(v) || (hasGlob(v) && /^[a-z*?[]/i.test(v));
+const riskyKey = (v: string): boolean => RISKY_KEY.test(v) || SHARED_KEY.test(v) || (hasGlob(v) && /^[a-z*?[]/i.test(v));
 
 /** Khoá trong `-c KEY=VAL` / `--config-env=KEY=ENV`. */
 function configKeyRisk(word: string, expand: ExpandArg): string | null {
@@ -209,6 +223,8 @@ function refsRisk(sub: string, rest: readonly string[], expand: ExpandArg): stri
   // (đều bị chặn). Thêm lớp: lệnh có URL / repo chặn `ext::` ở đầu đối số hay sau `=` (`--repo=ext::…`, `--remote=…`);
   // lệnh khác (`commit -m "ext::x"`, `log --grep`) không xét, review #264.
   if (URL_SUBS.has(sub) && all.some((v) => /(^|=)ext::/i.test(v))) return `git ${sub} với URL ext:: (chạy lệnh tuỳ ý)`;
+  const shared = sharedRefRisk(sub, rest, expand);
+  if (shared) return shared;
   if (sub === 'replace') {
     return all.every((v) => v === '-l' || v === '--list' || v.startsWith('--format')) ? null : 'git replace đổi nội dung object khi đọc';
   }
@@ -265,26 +281,31 @@ const fromVar = (a: string, expand: ExpandArg): string | null => {
   return v === undefined || v === a.replaceAll(LITERAL_DOLLAR, '$') ? null : v;
 };
 
-/** Lý do không phân tích được của một lệnh git (đối số sau tên `git`), hoặc `null`. */
-export function gitRisk(args: readonly string[], expand: ExpandArg): string | null {
+/**
+ * Lý do không phân tích được của một lệnh git (đối số sau tên `git`), hoặc `null`. `program`: gọi thẳng file `git-<tên>` (không qua
+ * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn.
+ */
+export function gitRisk(args: readonly string[], expand: ExpandArg, program = false): string | null {
   // Biến không nháy có khoảng trắng: bash tách thành nhiều đối số (`git -C $x status`).
   const split = args.flatMap((a) => {
     const v = fromVar(a, expand);
     return v !== null && /\s/.test(v) ? v.trim().split(/\s+/) : [a];
   });
-  return commandRisk(args, expand) ?? (split.length > args.length ? commandRisk(split, expand) : null);
+  return commandRisk(args, expand, program) ?? (split.length > args.length ? commandRisk(split, expand, program) : null);
 }
 
-function commandRisk(args: readonly string[], expand: ExpandArg): string | null {
+function commandRisk(args: readonly string[], expand: ExpandArg, program: boolean): string | null {
   const g = globals(args, expand);
   if ('risk' in g) return g.risk;
   if (g.sub < 0) return null;
   // Windows không phân biệt hoa thường khi git tìm `git-<lệnh con>.exe`.
-  const sub = (expand(args[g.sub] ?? '')?.[0] ?? '').toLowerCase();
+  const typed = expand(args[g.sub] ?? '')?.[0] ?? '';
+  const sub = typed.toLowerCase();
   if (fromVar(args[g.sub] ?? '', expand) !== null) return 'git: lệnh con nằm trong biến, viết thẳng lệnh con';
   const rest = args.slice(g.sub + 1);
   const out = outboundGit(sub, rest, expand);
   if (out) return out;
+  if (!program && !knownSub(typed) && ALWAYS[sub] === undefined) return `git ${typed}: không phải lệnh có sẵn của git (có thể là alias), viết thẳng lệnh git`;
   if (sub === 'config') return configRisk(rest, expand);
   const refs = refsRisk(sub, rest, expand);
   if (refs) return refs;
