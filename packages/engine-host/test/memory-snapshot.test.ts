@@ -92,6 +92,23 @@ describe('engine-host — memory trong snapshot session (T-15-09, F15 R54)', () 
     expect(bad.errors.map(String)).toEqual([expect.stringContaining('.aidev/memory.yaml')]);
   }, 60_000);
 
+  it('F12 R3b: ghi đè memory của project (`project.update` settings.memory) thắng `.aidev/memory.yaml`; tắt → không có phiên bản nguồn', async () => {
+    const s = await setup({ '.aidev/memory/a-mot.md': entry('a-mot'), '.aidev/memory.yaml': 'schema: aidev/memory@1\nlevel: deep\nholdout: 5\n' });
+    const update = async (memory: Record<string, unknown> | null) => {
+      const r = (await s.engine.dispatch({ apiVersion: 1, id: 'u', kind: 'command', name: 'project.update', input: { projectId: s.projectId, settings: { memory } } } as never)) as { ok: boolean };
+      expect(r).toMatchObject({ ok: true });
+    };
+    await update({ level: 'lean', consolidate: 'off' });
+    expect((await s.create()).memoryConfig).toMatchObject({ enabled: true, level: 'lean', consolidate: 'off', holdout: 5 });
+    await update({ enabled: false });
+    const off = await s.create();
+    expect(off.memoryConfig).toMatchObject({ enabled: false, level: 'lean' });
+    expect(off.memoryVersions ?? null).toBeNull();
+    await update(null);
+    expect((await s.create()).memoryConfig).toMatchObject({ enabled: true, level: 'deep', consolidate: 'session_end@1' });
+    expect(s.errors).toEqual([]);
+  }, 60_000);
+
   it('đọc ở commit đã chốt của session (`configAt`: chọn base hay fork), không phải commit cấu hình mặc định của project', async () => {
     const s = await setup({ '.aidev/memory/a-mot.md': entry('a-mot'), '.aidev/memory.yaml': 'schema: aidev/memory@1\nlevel: deep\n' });
     const old = git(s.repo, ['rev-parse', 'HEAD']);
