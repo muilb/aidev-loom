@@ -1,5 +1,5 @@
 # F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
 
 ## 1. Mục tiêu
 Tạo session nhanh:
@@ -37,7 +37,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - R5. Project: đổi được trong hộp thoại. Workflow có `workspace: worktree` mà không chọn project → nút Bắt đầu bị vô hiệu, có lý do.
 - R6. **Xem trước** (mở rộng được):
   - danh sách bước sẽ chạy (bước có `when` sai bị gạch);
-  - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
+  - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; mục được chọn chỉ nhờ `allowUnscopedProviders` (`unscoped`, F12 R16) → nhãn cảnh báo "provider này không bị giới hạn đọc" (AC-06-18); vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
   - budget;
   - mức cô lập thực tế (v1: "Mức A — agent có quyền như tài khoản của bạn");
   - Jev bật/tắt cho project;
