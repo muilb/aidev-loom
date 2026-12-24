@@ -48,9 +48,10 @@ function grepParts(input: Record<string, unknown>, summary: string): [string, st
   return typeof input['path'] === 'string' && !NO_MATCH.test(summary) ? [[input['path'], summary]] : [];
 }
 
+/** Xuống dòng tính là `\n`: git trên Windows đổi thành `\r\n` lúc checkout, nên cùng một mục phải ra cùng số byte trên mọi máy. */
 function readPart(input: Record<string, unknown>, text: string): string {
   const from = (whole(input['offset'], 1) ?? 1) - 1;
-  return text.split('\n').slice(from, from + (whole(input['limit'], 1) ?? READ_LINES)).join('\n');
+  return text.split(/\r?\n/).slice(from, from + (whole(input['limit'], 1) ?? READ_LINES)).join('\n');
 }
 
 /** Nhận từng tool call đã chạy xong (`KernelRuntime.onToolDone`); mỗi mục một dòng cho mỗi lần gọi tool. */

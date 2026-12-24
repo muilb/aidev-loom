@@ -9,6 +9,7 @@ const DIR = '.aidev/memory/';
 const FILES: Record<string, string> = {
   [`${DIR}auth-token.md`]: md('auth-token', 'Refresh token phải qua TokenService\ndòng 9\ndòng 10'),
   [`${DIR}ui/ui-mau.md`]: md('ui-mau', 'Màu lấy từ bảng màu', 'howto'),
+  [`${DIR}crlf.md`]: md('crlf', 'một\nhai').replaceAll('\n', '\r\n'),
   [`${DIR}hong.md`]: 'không có frontmatter\n',
 };
 type Row = { id: string; run: string; tier: string; unit: string; tokens: number; bytes: number; at: number };
@@ -61,6 +62,16 @@ describe('service-memory — đo lần agent tự đọc (F15 R31, T-15-12)', ()
     expect(m.use('Read', { file_path, offset: 0, limit: 0 })).toEqual([['auth-token', all]]);
     expect(m.use('Read', { file_path, offset: '9', limit: 1.5 })).toEqual([['auth-token', all]]);
     expect(m.use('Read', { file_path, offset: 500 })).toEqual([]);
+  });
+
+  it('file `\\r\\n` (git trên Windows đổi lúc checkout) ra cùng số byte và token với file `\\n`', () => {
+    const m = meter();
+    const file_path = `${DIR}crlf.md`;
+    const text = md('crlf', 'một\nhai');
+    expect(FILES[file_path]).toContain('\r\n');
+    expect(m.use('Read', { file_path })).toEqual([['crlf', size(text)]]);
+    expect(m.rows[0]?.tokens).toBe(estimateMemoryTokens(text));
+    expect(m.use('Read', { file_path, offset: 9, limit: 1 })).toEqual([['crlf', size('hai')]]);
   });
 
   it('Read mà Claude Code trả "nội dung đã có trong phiên" → agent không nhận thêm chữ nào nên không ghi', () => {
