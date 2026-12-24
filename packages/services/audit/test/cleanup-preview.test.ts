@@ -1,95 +1,12 @@
 // T-13-10: `data.cleanupPreview` (F13 R9; AC-12-34 phần engine, xem trước) — chọn đúng mục theo loại, session ghim không vào
 // danh sách, chỉ đọc, kho bản xem trước có hạn. Mọi file nằm trong thư mục tạm.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import type { CleanupPlan } from '@aidev/contracts';
-import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  type AuditPorts, type CleanupPorts, createCleanupPlans, PLAN_TTL_MS, PLANS_MAX, registerAuditHandlers, scanCleanup, SPLIT_CALLS_MAX,
+  type AuditPorts, type CleanupItems, type CleanupPlans, createCleanupPlans, PLAN_TTL_MS, PLANS_MAX, registerAuditHandlers, scanCleanup, SPLIT_CALLS_MAX,
 } from '../src/index.ts';
-
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = 1_800_000_000_000;
-
-let env: KernelEnv | undefined;
-const dirs: string[] = [];
-afterEach(() => {
-  env?.close();
-  env = undefined;
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
-});
-
-function tmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev dọn '));
-  dirs.push(d);
-  return d;
-}
-
-/** Id 26 ký tự hợp lệ cho tên tệp lượt, tăng dần theo `n`. */
-const id = (prefix: string, n: number) => `01JF${prefix}${String(n).padStart(22 - prefix.length, '0')}`;
-
-interface SessionSeed {
-  state?: string;
-  endedDaysAgo?: number | null;
-  pinned?: boolean;
-  resumable?: boolean;
-  /** Lượt: `sdk` = id phiên SDK, `file` = nội dung tệp lượt. */
-  turns?: { sdk?: string | null; provider?: string; file?: string; gz?: string }[];
-}
-
-function setup(home = tmp()) {
-  const e = kernelEnv();
-  env = e;
-  e.setNow(NOW);
-  e.db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h1', '{}', 0)").run();
-  let n = 0;
-  const add = (o: SessionSeed = {}): string => {
-    n += 1;
-    const sid = id('S', n);
-    const run = id('R', n);
-    const ended = o.endedDaysAgo === undefined ? 10 : o.endedDaysAgo;
-    e.db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, resumable, pinned, created_at, updated_at, ended_at)
-      VALUES (?, ?, 'h1', 't', '{}', ?, ?, ?, 0, 0, ?)`).run(sid, n, o.state ?? 'succeeded', o.resumable ? 1 : 0, o.pinned ? 1 : 0, ended === null ? null : NOW - ended * DAY);
-    e.db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES (?, ?, 'a', 1, 1, 'passed')").run(run, sid);
-    (o.turns ?? []).forEach((t, i) => {
-      e.db.prepare('INSERT INTO agent_turns (id, step_run_id, provider, sdk_session_id) VALUES (?, ?, ?, ?)').run(id('T', n * 1000 + i), run, t.provider ?? 'claude', t.sdk ?? null);
-      const dir = path.join(home, 'sessions', sid, 'transcript');
-      fs.mkdirSync(dir, { recursive: true });
-      if (t.file !== undefined) fs.writeFileSync(path.join(dir, `${run}-${i + 1}.jsonl`), t.file);
-      if (t.gz !== undefined) fs.writeFileSync(path.join(dir, `${run}-${i + 1}.jsonl.gz`), t.gz);
-    });
-    return sid;
-  };
-  const retention = (days: number, enabled = true) =>
-    e.db.prepare("INSERT INTO settings (key, value_json) VALUES ('retention', ?)").run(JSON.stringify({ purgeTranscripts: { enabled, days } }));
-  return { e, home, add, retention };
-}
-
-/** Provider giả: id → số byte trên đĩa; ghi lại mọi danh sách được hỏi, xoá thì lỗi (bản xem trước không được xoá). */
-function sessionFiles(sizes: Record<string, number>) {
-  const asked: (readonly string[])[] = [];
-  return {
-    asked,
-    sessionFilesSize: (ids: readonly string[]) => {
-      asked.push(ids);
-      return Promise.resolve({ bytes: ids.reduce((sum, i) => sum + (sizes[i] ?? 0), 0) });
-    },
-    deleteSessionFiles: () => Promise.reject(new Error('xem trước không được xoá')),
-  };
-}
-
-const providers = (map: Record<string, ReturnType<typeof sessionFiles>>): NonNullable<CleanupPorts['providers']> => ({ get: (k) => map[k] });
-const kind = (p: Pick<CleanupPlan, 'kinds'>, k: string) => p.kinds.find((x) => x.kind === k);
-
-/** Ảnh chụp cây thư mục: đường dẫn → nội dung. */
-function tree(dir: string): Record<string, string> {
-  return Object.fromEntries(
-    fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile())
-      .map((d) => path.join(d.parentPath, d.name)).sort().map((f) => [f, fs.readFileSync(f, 'utf8')]),
-  );
-}
+import { id, kind, NOW, providers, sessionFiles, setup, tmp, tree } from './helpers/cleanup.ts';
 
 describe('service-audit — data.cleanupPreview (T-13-10)', () => {
   it('AC-12-34: trả số mục, dung lượng đủ ba loại, planId và hạn; không đổi file, DB, không ghi event', async () => {
@@ -126,7 +43,8 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     s.add({ endedDaysAgo: 7, turns: [{ file: 'đúng 7 ngày' }] });
     s.add({ state: 'running', endedDaysAgo: null, turns: [{ file: 'x' }] });
     s.add({ state: 'paused', endedDaysAgo: 30, resumable: true, turns: [{ file: 'x' }] });
-    const failed = s.add({ state: 'failed', resumable: true, turns: [{ file: 'bbb' }] });
+    s.add({ state: 'failed', resumable: true, turns: [{ file: 'còn chạy tiếp được' }] });
+    const failed = s.add({ state: 'failed', turns: [{ file: 'bbb' }] });
     const cancelled = s.add({ state: 'cancelled', turns: [{ file: 'c' }] });
     s.add({}); // không có thư mục transcript
     // Mục mang tên tệp lượt nhưng không phải file thường (thư mục, liên kết) → không đụng.
@@ -147,6 +65,49 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
       ['transcript_purge', old, 1, 2], ['transcript_purge', old, 2, 3], ['transcript_purge', old, 3, 5], ['transcript_gzip', mid, 1, 1],
     ]);
     expect(kind(r, 'transcript_purge')).toEqual({ kind: 'transcript_purge', items: 3, bytes: 10 });
+  });
+
+  it('F13 R9 (Owner chốt 2026-12-24): session failed còn chạy tiếp được → giữ nguyên, không nén, không xoá thân dù rất cũ', async () => {
+    const s = setup();
+    s.retention(30);
+    s.add({ state: 'failed', resumable: true, endedDaysAgo: 4000, turns: [{ sdk: 'a', file: 'x' }, { gz: 'z' }] });
+    s.add({ state: 'failed', resumable: true, endedDaysAgo: 10, turns: [{ file: 'x' }] });
+    const claude = sessionFiles({ a: 1 });
+    const r = await scanCleanup(s.e.services, { home: s.home, providers: providers({ claude }) });
+    expect(r.items).toEqual({ transcripts: [], sdkSessions: [] });
+  });
+
+  it('F13 R9: thư mục session / transcript là liên kết trỏ ra ngoài → không đụng tới', async () => {
+    const s = setup();
+    const out = tmp();
+    fs.mkdirSync(path.join(out, 'transcript'));
+    const a = s.add({});
+    const b = s.add({});
+    for (const [n, dir] of [[1, path.join(out, 'transcript')], [2, out]] as const) fs.writeFileSync(path.join(dir, `${id('R', n)}-1.jsonl`), 'của người khác');
+    fs.mkdirSync(path.join(s.home, 'sessions', b), { recursive: true });
+    fs.symlinkSync(out, path.join(s.home, 'sessions', a), 'junction');
+    fs.symlinkSync(out, path.join(s.home, 'sessions', b, 'transcript'), 'junction');
+    expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32')('F13 R9: tệp lượt là liên kết → không tính, không đụng', async () => {
+    const s = setup();
+    s.retention(30);
+    const target = path.join(tmp(), 'x.jsonl');
+    fs.writeFileSync(target, 'của người khác');
+    for (const endedDaysAgo of [10, 100]) {
+      const sid = s.add({ endedDaysAgo, turns: [{}] });
+      fs.symlinkSync(target, path.join(s.home, 'sessions', sid, 'transcript', `${sid.replace('01JFS', '01JFR')}-1.jsonl`));
+    }
+    expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
+  });
+
+  it('F13 R9: <AIDEV_HOME> tự nó là liên kết → vẫn quét như thường', async () => {
+    const s = setup();
+    s.add({ turns: [{ file: 'x' }] });
+    const link = path.join(tmp(), 'home');
+    fs.symlinkSync(s.home, link, 'junction');
+    expect((await scanCleanup(s.e.services, { home: link })).items.transcripts).toHaveLength(1);
   });
 
   it('F13 R9: tuỳ chọn xoá thân transcript đang tắt → không có mục transcript_purge dù session rất cũ', async () => {
@@ -237,15 +198,17 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
 describe('service-audit — kho bản xem trước (T-13-10, dùng cho T-13-11)', () => {
   const expired = expect.objectContaining({ error: expect.objectContaining({ code: 'conflict', reason: 'plan_expired' }) });
 
+  const take = (plans: CleanupPlans, planId: string): CleanupItems => plans.take(planId, (items) => items);
+
   it('AC-12-34: planId trả đúng các mục đã xem trước, dùng một lần; sai id → conflict plan_expired', async () => {
     const s = setup();
     const sid = s.add({ turns: [{ file: 'x' }] });
     const plans = createCleanupPlans(s.e.services, { home: s.home });
     const { planId } = await plans.preview();
     s.add({ turns: [{ file: 'mới, không có trong bản xem trước' }] });
-    expect(() => plans.take(id('X', 1))).toThrow(expired);
-    expect(plans.take(planId).transcripts.map((t) => t.sessionId)).toEqual([sid]);
-    expect(() => plans.take(planId)).toThrow(expired);
+    expect(() => take(plans, id('X', 1))).toThrow(expired);
+    expect(take(plans, planId).transcripts.map((t) => t.sessionId)).toEqual([sid]);
+    expect(() => take(plans, planId)).toThrow(expired);
   });
 
   it('F13 R9: hết hạn đúng ở expiresAt; giữ tối đa PLANS_MAX bản, bỏ bản cũ nhất', async () => {
@@ -254,12 +217,12 @@ describe('service-audit — kho bản xem trước (T-13-10, dùng cho T-13-11)'
     const a = await plans.preview();
     const b = await plans.preview();
     s.e.setNow(a.expiresAt - 1);
-    expect(plans.take(a.planId)).toEqual({ transcripts: [], sdkSessions: [] });
+    expect(take(plans, a.planId)).toEqual({ transcripts: [], sdkSessions: [] });
     s.e.setNow(b.expiresAt);
-    expect(() => plans.take(b.planId)).toThrow(expired);
+    expect(() => take(plans, b.planId)).toThrow(expired);
     const ids: string[] = [];
     for (let i = 0; i <= PLANS_MAX; i++) ids.push((await plans.preview()).planId);
-    expect(() => plans.take(ids[0] ?? '')).toThrow(expired);
-    for (const p of ids.slice(1)) expect(plans.take(p)).toBeDefined();
+    expect(() => take(plans, ids[0] ?? '')).toThrow(expired);
+    for (const p of ids.slice(1)) expect(take(plans, p)).toBeDefined();
   });
 });
