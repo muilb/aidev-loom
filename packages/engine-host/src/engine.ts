@@ -101,6 +101,13 @@ function treeRegistrar(git: EngineGit | null, dispatch: RouterHost['dispatch'] |
   };
 }
 
+/** Hẹn lặp không giữ process sống; trả hàm dừng. */
+function repeat(fn: () => void, ms: number): () => void {
+  const t = setInterval(fn, ms);
+  t.unref();
+  return () => clearInterval(t);
+}
+
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
   const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
@@ -129,9 +136,10 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     const anchors = home ? { anchors: anchorFileReader(path.join(home, ANCHORS_FILE)) } : {};
     // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
     const exportPorts = { home, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
-    // `data.cleanupPreview` (T-13-10): file phiên SDK đo qua cổng của provider (F06 R17), không tự duyệt thư mục của SDK.
+    // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
+    // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
-    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers });
+    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: deps.onClose && repeat });
     deps.onClose?.(() => jobs.close());
   };
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04).

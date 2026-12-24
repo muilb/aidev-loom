@@ -105,13 +105,25 @@ async function writeEvents(db: KernelServices['db'], job: ExportJob, out: fs.Wri
   return done;
 }
 
+/** Nội dung tệp lượt; tệp vừa được nén / xoá khi dọn dữ liệu (chạy song song) → đọc bản nén, không còn bản nào → rỗng. */
+function turnText(file: string): string {
+  for (const f of [file, `${file}.gz`]) {
+    try {
+      return readTurnText(f);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+  }
+  return '';
+}
+
 /** Transcript của các session có event trong bản xuất, từng tệp lượt, mỗi chuỗi đã che lại (INV-12). */
 async function writeTranscripts(home: string, sessions: Set<string>, out: fs.WriteStream, ctx: JobContext, scrub: (s: string) => string) {
   for (const sessionId of [...sessions].sort()) {
     for (const t of listTurnFiles(home, sessionId)) {
       if (ctx.signal.aborted) throw abortError();
       const lines: string[] = [];
-      for (const raw of readTurnText(t.file).split('\n')) {
+      for (const raw of turnText(t.file).split('\n')) {
         if (raw.trim() === '') continue;
         let l: { ts?: unknown; item?: unknown };
         try {
