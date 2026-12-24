@@ -57,7 +57,8 @@ describe('App với engine giả', () => {
     expect(screen.getByRole('button', { name: 'Workflows' }).getAttribute('aria-current')).toBe('page');
 
     await user.click(screen.getByRole('button', { name: 'Memory' }));
-    expect(await screen.findByText('Tính năng này có ở phase sau.', undefined, LAZY)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Memory' }, LAZY)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Memory' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('AC-12-09: đổi VI → JA thì giao diện đổi ngay, không dựng lại App', { timeout: 20_000 }, async () => {
@@ -67,8 +68,8 @@ describe('App với engine giả', () => {
     expect(screen.getByRole('navigation', { name: 'メインナビゲーション' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'セッション' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '要対応' })).toBeTruthy();
-    // Sessions, Workflows, Audit đã là màn thật: kiểm chuỗi giữ chỗ tiếng Nhật ở Memory ("có ở phase sau", F16 §7).
+    // Màn nạp lười sau khi đổi ngôn ngữ cũng ra tiếng Nhật (Memory là màn thật từ T-15-17, không còn chuỗi giữ chỗ).
     await act(async () => screen.getByRole('button', { name: 'メモリ' }).click());
-    expect(await screen.findByText('この機能は今後のフェーズで提供されます。', undefined, LAZY)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'メモリ' }, LAZY)).toBeTruthy();
   });
 });
