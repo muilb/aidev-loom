@@ -1,5 +1,5 @@
 # F06 — Step `agent`, provider Claude và Codex
-Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23; §4.1 `agent` theo vai trò, Owner chốt 2026-12-23)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
+Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23; §4.1 `agent` theo vai trò, Owner chốt 2026-12-23; AC-06-18, §5, §6 thêm trường cho nhãn cảnh báo "provider này không bị giới hạn đọc" (T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
 > Spike S1, S2, S4, S9 đã xong: option SDK ở R2, R8, R12–R17 theo ADR-001, ADR-002, ADR-004, ADR-009 (đã chấp nhận). Nâng SDK phải chạy lại test contract và ghi lại fixture.
 
 ## 1. Mục tiêu
@@ -106,12 +106,13 @@ with:
   - `CLAUDE_SECURESTORAGE_CONFIG_DIR` chưa có trong tài liệu SDK: test contract phải phủ, nâng SDK phải chạy lại.
 
 ## 5. Giao diện
-Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, role, bước, lượt thứ, usage, cache %; vạch "Đã nén" khi có R16).
+Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, role, bước, lượt thứ, usage, cache %; vạch "Đã nén" khi có R16; nhãn cảnh báo "provider này không bị giới hạn đọc" khi lượt chạy nhờ `allowUnscopedProviders`, AC-06-18).
 
 ## 6. Dữ liệu và API
 - Bảng `agent_turns` (thêm `cacheReadTokens`, `cacheWriteTokens`, `costUsdEstimate`, `sdkSessionId`, `compactions`); file `sessions/<id>/transcript/*.jsonl`.
 - Interface `AgentProvider` (02 §5); `AgentGateway.run(role, input)` trong `StepContext` (kernel áp budget, resolve agent, ghi transcript).
 - `WorkflowPreview.notices` (02 §3.8): `max_turns_unsupported` (R12), `plugin_files_sanitized` (R2b); trần `PREVIEW_NOTICE_LIMITS`.
+- Nhãn cảnh báo AC-06-18: provider khai `capabilities.readScope` khác `'enforced'` (v1: Codex) chỉ được chọn / chạy nhờ `allowUnscopedProviders` khi phạm vi đọc hiệu lực là `worktree` (02 §7.3) → engine điền `unscoped: true` ở `AgentResolution` (`agents.resolve`, `workflow.preview.agents`), ở item `turn` của transcript (tính lúc mở lượt) và `agentUnscoped: true` ở `SessionDetail` (agent hiện tại). Vắng = không cần nhãn; phạm vi `unrestricted` không có nhãn.
 
 ## 7. Tiêu chí chấp nhận
 - AC-06-01: Profile `read-only`, agent gọi Write → bị từ chối, event `tool_blocked`, không file nào đổi.
@@ -131,7 +132,7 @@ Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, ro
 - AC-06-15: Guard script trả `{"decision":"deny","reason":"x"}` → tool bị chặn, agent nhận lý do "x".
 - AC-06-16 (INV-14): Guard script timeout / exit 1 / in JSON sai → deny.
 - AC-06-17: `readScope: worktree`, Bash `cat ~/.ssh/id_rsa` hoặc `node -e "...readFileSync(...)"` → deny (best-effort, có test cho các dạng phổ biến).
-- AC-06-18: Project `readScope: worktree`, `allowUnscopedProviders: false` → không chọn được Codex cho session; bật lên → session hiện nhãn cảnh báo.
+- AC-06-18: Project `readScope: worktree`, `allowUnscopedProviders: false` → không chọn được Codex cho session; bật lên → chọn được, và nhãn cảnh báo "provider này không bị giới hạn đọc" hiện ở Settings › Agent (kết quả resolve, F12 R7), Xem trước (F02 R6), thẻ lượt và header session (engine báo bằng `AgentResolution.unscoped`, `turn.unscoped`, `SessionDetail.agentUnscoped`, §6).
 - AC-06-19: Chat trong project `web-shop`, agent Read file ở thư mục cha của project (không có trong `readAllow`) → deny, event `tool_blocked`.
 - AC-06-20: Đổi chuỗi của vai trò tuỳ chỉnh `tester` (`base: implementer`) thành `[codex]` → lỗi khi lưu, chuỗi cũ giữ nguyên.
 - AC-06-21: Provider trả `auth` → step `failed: provider_auth`, thẻ lỗi có nút "Đăng nhập claude" mở Settings › Agent; thanh trạng thái hiện `claude chưa đăng nhập`.
