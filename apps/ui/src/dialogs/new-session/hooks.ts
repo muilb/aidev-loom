@@ -1,5 +1,5 @@
 // Dữ liệu + hành động của hộp thoại Session mới, qua Engine API (TanStack Query; khoá cache `[tên API, input]`).
-import type { ApiError, ApiInput, ApiName, ApiOutput, BudgetInput, Params, Project, SessionBase, SessionDetail, WorkflowPreview, WorkflowSummary } from '@aidev/contracts';
+import { WORKFLOW_CHANGED, type ApiError, type ApiInput, type ApiName, type ApiOutput, type BudgetInput, type ExpectedWorkflow, type Params, type Project, type SessionBase, type SessionDetail, type WorkflowPreview, type WorkflowSummary } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -104,6 +104,15 @@ export interface CreateArgs {
   base?: SessionBase | undefined;
   /** `ui.lastWorkflow` hiện tại, để gộp khi lưu workflow vừa dùng. */
   lastWorkflow: Partial<Record<string, string>>;
+  /** Bản Xem trước đã đọc (`preview.workflow`, AC-05-18); vắng (engine chưa điền) → bản `workflow.get` trả lúc bấm. */
+  expected?: ExpectedWorkflow | undefined;
+}
+
+/** `expectedWorkflow` gửi ở mọi lần tạo (plan F05 §11.5): bản đã xem trước, không có thì bản có hiệu lực lúc bấm. */
+async function expectedOf(engine: EngineTransport, a: CreateArgs): Promise<ExpectedWorkflow> {
+  if (a.expected) return { source: a.expected.source, hash: a.expected.hash };
+  const { source, hash } = await engine.call('workflow.get', { id: a.workflow.id, ...projectInput(a.projectId) });
+  return { source, hash };
 }
 
 /** `session.create`; xong thì nhớ workflow theo project (AC-02-09) rồi gọi `onDone`. Lỗi → `error` (ApiError). */
@@ -121,6 +130,7 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
         ...(a.title.trim() === '' ? {} : { title: a.title.trim() }),
         ...(a.budget === undefined ? {} : { budget: a.budget }),
         ...(a.base === undefined ? {} : { base: a.base }),
+        expectedWorkflow: await expectedOf(engine, a),
       });
       return session;
     },
@@ -144,9 +154,11 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
       if (e.code === 'trust_required') void qc.invalidateQueries({ queryKey: ['session.tree'] });
       // Engine vừa đọc lại project và fetch base: lý do chặn, dòng base đang hiện có thể đã cũ.
       if (e.code === 'trust_required' || e.reason !== undefined) for (const k of ['projects.health', 'workflow.preview']) void qc.invalidateQueries({ queryKey: [k] });
+      // AC-05-18: bản ở base khác bản đã xem → đọc lại danh sách (tham số có thể đổi) và Xem trước; nội dung đã nhập giữ nguyên.
+      if (e.reason === WORKFLOW_CHANGED) void qc.invalidateQueries({ queryKey: ['workflow.list'] });
     },
   });
-  return { create: mutation.mutate, pending: mutation.isPending, error };
+  return { create: mutation.mutate, pending: mutation.isPending, error, clearError: () => setError(null) };
 }
 
 /** Lịch sử yêu cầu (F02 R11): `prev` / `next` trả nội dung cần đặt vào ô, `undefined` = không đổi. */

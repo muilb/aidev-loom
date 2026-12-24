@@ -110,7 +110,8 @@
       "namespace_missing": "ブランチ aidev/<user>/ のユーザー名を特定できません。gh にログインするか、git config user.email またはプロジェクトの名前空間を設定してください。",
       "lfs_missing": "リポジトリは Git LFS を使用していますが、git lfs がインストールされていません。",
       "constraints_invalid": ".aidev/ のチームの制約ファイルが正しくありません。修正してコミットし、もう一度お試しください。"
-    }
+    },
+    "workflowChanged": "ベースのワークフローが、確認した版から変更されました。プレビューに新しい版を読み込み直したので、確認してから「開始」を押してください。"
   },
   "budget": {
     "tokens": "トークン",
@@ -160,5 +161,9 @@
     "minReadScope": "エージェントの読み取りはワークツリー内のみ",
     "allowUnscopedProviders": "読み取り範囲を制限できないプロバイダーは使用不可",
     "memoryProposals": "メモリの提案は作成不可"
+  },
+  "version": {
+    "label": "実行される版：{{source}}",
+    "commit": "コミット {{sha}}"
   }
 }

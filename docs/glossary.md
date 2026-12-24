@@ -326,6 +326,13 @@ Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22;
 | config differs from team (badge ⓘ) | Cấu hình khác bản nhóm | 設定がチーム版と異なります | cùng cách nói với F02 R6 |
 | fetch again / fetched / fetch failed | Fetch lại / Đã fetch / Fetch lỗi | 再 fetch / fetch しました / fetch に失敗しました | |
 
+Workflow của project ở hộp thoại Session mới và màn tin cậy workflow (F12 R2d; plan F05 §11.5, §11.9; T-05-13). **JA: Cần Owner duyệt.**
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| version to run | Bản sẽ chạy | 実行される版 | nguồn + commit ở Xem trước; gửi lại ở `expectedWorkflow` |
+| workflow changed (at base) | Workflow ở base vừa đổi | ベースのワークフローが変更されました | `conflict` / `workflow_changed` (AC-05-18) |
+
 ## 4. Thao tác
 
 | EN | VI | JA |

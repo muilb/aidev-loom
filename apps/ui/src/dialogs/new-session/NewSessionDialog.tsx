@@ -2,8 +2,10 @@
 // Phase 1: ô yêu cầu, chọn workflow (lọc), project, Xem trước, phím (Ctrl+Enter / Enter với chat), tiêu đề mặc định,
 // lịch sử `↑`, workflow mặc định theo project (AC-02-09). Phase 2: form tham số (R4, T-02-08, `params.tsx`);
 // budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base và lý do chặn (R7): T-02-09 (`base.tsx`); Jev (R10): Phase 3.
+// Workflow của project (plan F05 §11.5, T-05-13): gửi `expectedWorkflow` của bản đã xem; `workflow_changed` → đọc lại Xem trước,
+// chưa cho bắt đầu tới khi có bản mới, nội dung đã nhập giữ nguyên.
 // Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
-import { defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type Params, type SessionDetail, type SessionFieldError, type WorkflowPreview } from '@aidev/contracts';
+import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type Params, type SessionDetail, type SessionFieldError, type WorkflowPreview } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -109,7 +111,7 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
 }
 
 /** Xem trước theo tham số và base đang chọn, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
-function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typeof validateSessionInput> | null, creating: boolean, draft: Draft) {
+function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typeof validateSessionInput> | null, creating: boolean, draft: Draft, changed: boolean) {
   const wf = d.workflow;
   useRefreshOnFocus();
   const state = useProjectState(d.project);
@@ -131,7 +133,8 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typ
     baseOk: badBase === undefined,
     valid: v?.ok === true,
     budgetOk: Object.keys(budget.errors).length === 0,
-    previewPending: preview.isPending || basePending,
+    // Sau `workflow_changed`: chờ Xem trước đọc xong bản mới (AC-05-18).
+    previewPending: preview.isPending || basePending || (changed && preview.isFetching),
     unresolved,
     creating,
   });
@@ -160,7 +163,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
   const wf = d.workflow;
   const mode = wf?.input.request ?? 'optional';
   const v = wf ? validateSessionInput(wf, { request: mode === 'none' ? null : request, params: params.values }) : null;
-  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v, pending, draft);
+  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v, pending, draft, error?.reason === WORKFLOW_CHANGED);
   // Lỗi "bắt buộc" chỉ hiện sau khi người dùng đã gõ hoặc bấm gửi, tránh đỏ ngay khi mở.
   const localErr = v && !v.ok ? v.fieldErrors['request'] : undefined;
   const requestError = error?.fieldErrors?.['request'] ?? (localErr && (attempted || request !== '' || localErr !== 'required') ? localErr : undefined);
@@ -169,7 +172,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
 
   function submit() {
     setAttempted(true);
-    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, lastWorkflow: d.settings.data?.ui.lastWorkflow ?? {} });
+    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, lastWorkflow: d.settings.data?.ui.lastWorkflow ?? {}, expected: preview.data?.workflow });
   }
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (!e.nativeEvent.isComposing && findShortcut(e, DIALOG_SCOPES)?.id === 'newSession.start') {

@@ -49,6 +49,18 @@ function NoticeLine({ n }: { n: PreviewNotice }) {
   );
 }
 
+/** Bản sẽ chạy (plan F05 §11.5): nguồn, và commit đã đọc khi là workflow của project; `source` + `hash` gửi ở `expectedWorkflow`. */
+function VersionLine({ w }: { w: NonNullable<WorkflowPreview['workflow']> }) {
+  const { t } = useTranslation('f02');
+  return (
+    <span className="ns-hint">
+      {' · '}
+      {t('version.label', { source: t(`source.${w.source}`) })}
+      {w.source === 'project' && w.configSha !== null && <code title={w.configSha}> {t('version.commit', { sha: w.configSha.slice(0, 12) })}</code>}
+    </span>
+  );
+}
+
 function useNumberFormat() {
   const { i18n } = useTranslation('f02');
   return new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
@@ -129,6 +141,7 @@ export function PreviewPanel({ preview, pending, errorCode, budget, base }: Prev
     <details ref={details} className="ns-preview">
       <summary>
         {t('preview.summary')}
+        {preview?.workflow && <VersionLine w={preview.workflow} />}
         {count > 0 && <span className="ns-warn"> · {t('preview.notices', { n: count })}</span>}
       </summary>
       {base && <BaseField {...base} />}
