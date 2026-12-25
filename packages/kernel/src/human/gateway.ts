@@ -8,6 +8,7 @@ import { PolicyOverrideApprovalPayloadSchema, type Db, type Finding, type HumanG
 import type { Emit } from '../events/index.ts';
 import { gotoStep, settleStep } from '../runner/flow.ts';
 import { runReviewWrite, type FindingsPort, type ReviewWrite } from '../runner/findings.ts';
+import { emitPolicyResult } from '../runner/result-events.ts';
 import type { ApprovalRequest } from './port.ts';
 import type { Snapshot } from '../runner/snapshot.ts';
 import { finishStepRun, latestStepRun, type StepRunRow } from '../runner/step-runs.ts';
@@ -85,6 +86,7 @@ export function settleHumanWait(
   if (!p || result.status !== 'waiting' || result.token !== p.token || result.waitFor !== p.waitFor) return false;
   const wait: HumanWait = { token: p.token, waitFor: p.waitFor, ...(p.onChanges ? { onChanges: p.onChanges } : {}), ...(p.policy ? { policy: p.policy } : {}) };
   services.db.prepare('UPDATE step_runs SET output_json = ? WHERE id = ?').run(JSON.stringify({ humanWait: wait }), sr.id);
+  if (p.policy) emitPolicyResult(emit, sr, p.policy);
   // Vi phạm policy vào bảng `findings` nguồn `policy` cùng transaction (02 §10.3, F08 R3b).
   if (p.policy && findings) runReviewWrite(services.db, emit, findings.applyFindings(sr, policyFindings(p.policy), 'full'));
   applyHumanIn(services, emit, {
