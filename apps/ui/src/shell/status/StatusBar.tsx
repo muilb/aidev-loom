@@ -96,6 +96,17 @@ function JevItem({ project }: { project: Project | undefined }) {
   );
 }
 
+/** `Mức A` (R7), kèm ⚠ khi engine đang dừng tiến trình bằng cách dự phòng (F12 R10, T-08-21). Vắng `level` = cửa sổ hẹp, chỉ còn ⚠. */
+function IsolationItem({ level, fallbackKill, onClick }: { level?: 'A' | 'B' | 'C'; fallbackKill: boolean; onClick(): void }) {
+  const { t } = useTranslation('f16');
+  return (
+    <StatusItem title={t(fallbackKill ? 'statusBar.treeKillTitle' : 'statusBar.isolationTitle')} onClick={onClick}>
+      {level ? t('statusBar.isolation', { level }) : null}
+      {fallbackKill ? <WarnMark label={t('statusBar.treeKillWarning')} /> : null}
+    </StatusItem>
+  );
+}
+
 export function StatusBar() {
   const { t } = useTranslation('f16');
   const engine = useEngine();
@@ -114,9 +125,7 @@ export function StatusBar() {
   const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
   const warn = project ? Object.values(project.health).some(Boolean) : false;
 
-  /** Engine đang dừng tiến trình bằng cách dự phòng (F12 R10, T-08-21). */
   const fallbackKill = isolation.data?.treeKill === 'taskkill';
-
   const openSettings = (category: string) => () => openFrom(shell, 'settings', category);
   const openProject = (): void => {
     openFrom(shell, 'projects', project ? project.id : undefined);
@@ -138,11 +147,7 @@ export function StatusBar() {
         <StatusItem title={t('statusBar.needsYouTitle')} onClick={() => openFrom(shell, 'needsYou')}>
           {t('statusBar.needsYou', { count: pending })}
         </StatusItem>
-        {fallbackKill ? (
-          <StatusItem title={t('statusBar.treeKillTitle')} onClick={openSettings('security')}>
-            <WarnMark label={t('statusBar.treeKillWarning')} />
-          </StatusItem>
-        ) : null}
+        {fallbackKill ? <IsolationItem fallbackKill onClick={openSettings('security')} /> : null}
         {warn ? (
           <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>
             <WarnMark label={t('statusBar.projectWarning')} />
@@ -167,12 +172,7 @@ export function StatusBar() {
         </StatusItem>
       ) : null}
       <JevItem project={project} />
-      {isolation.data ? (
-        <StatusItem title={t(fallbackKill ? 'statusBar.treeKillTitle' : 'statusBar.isolationTitle')} onClick={openSettings('security')}>
-          {t('statusBar.isolation', { level: isolation.data.level })}
-          {fallbackKill ? <WarnMark label={t('statusBar.treeKillWarning')} /> : null}
-        </StatusItem>
-      ) : null}
+      {isolation.data ? <IsolationItem level={isolation.data.level} fallbackKill={fallbackKill} onClick={openSettings('security')} /> : null}
       <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>
         {project ? <ProjectLabel project={project} warn={warn} now={now} /> : t('statusBar.noProject')}
       </StatusItem>
