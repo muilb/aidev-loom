@@ -1,18 +1,10 @@
-// Kill cây tiến trình trên Windows: Job Object qua koffi (FFI), dự phòng `taskkill /T /F`. Spike S6 — ADR-006.
-import { spawn } from 'node:child_process';
+// Kill cây tiến trình trên Windows: Job Object qua koffi (FFI), dự phòng `taskkill /T /F` (`taskkill.ts`). Spike S6 — ADR-006.
 import { createRequire } from 'node:module';
-import path from 'node:path';
 import type { TreeKillMethod } from '@aidev/contracts';
 import type * as Koffi from 'koffi';
+import { pidAlive, type ProcessTree, taskkillTree } from './taskkill.ts';
 
-/** Một cây tiến trình đang theo dõi. */
-export interface ProcessTree {
-  readonly method: TreeKillMethod;
-  /** Kill mọi process trong cây (kể cả cháu đã mất cha, process `detached`). Gọi nhiều lần được. */
-  kill(): void;
-  /** Kill phần còn lại (nếu có) và giải phóng handle. */
-  dispose(): void;
-}
+export type { ProcessTree } from './taskkill.ts';
 
 export interface TreeKiller {
   readonly method: TreeKillMethod;
@@ -41,12 +33,49 @@ const JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION = 0x400;
 const PROCESS_TERMINATE = 0x0001;
 const PROCESS_SET_QUOTA = 0x0100;
 
+/** Vì sao engine không dùng được Job Object (T-08-19). */
+export interface TreeKillFallback {
+  /** `koffi_unavailable`: không nạp được koffi (thiếu file, bị phần mềm diệt virus chặn…); `job_rejected`: Windows từ chối gán process vào job. */
+  reason: 'koffi_unavailable' | 'job_rejected';
+  message: string;
+}
+
+let fallback: TreeKillFallback | null = null;
+const fallbackListeners = new Set<(f: TreeKillFallback) => void>();
+
+/** Ghi lần đầu engine phải dùng `taskkill`; lần sau bỏ qua (một cảnh báo cho cả lần chạy). */
+function setFallback(f: TreeKillFallback): void {
+  if (fallback || process.platform !== 'win32') return;
+  fallback = f;
+  for (const cb of [...fallbackListeners]) cb(f);
+}
+
+/** Đang phải dùng cách dự phòng? `null` = Job Object chạy bình thường (hoặc không phải Windows). */
+export function treeKillFallback(): TreeKillFallback | null {
+  loadKernel32();
+  return fallback;
+}
+
+/** Gọi `cb` một lần khi engine phải dùng cách dự phòng: ngay nếu đã biết, không thì lúc xảy ra. Trả hàm huỷ. */
+export function onTreeKillFallback(cb: (f: TreeKillFallback) => void): () => void {
+  const known = treeKillFallback();
+  if (known) cb(known);
+  else fallbackListeners.add(cb);
+  return () => void fallbackListeners.delete(cb);
+}
+
+/** Dòng đầu của lỗi nạp koffi (phần sau là danh sách đường dẫn). */
+const firstLine = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split(/\r?\n/, 1)[0] ?? '';
+
 let cached: Kernel32 | null | undefined;
 
 function loadKernel32(): Kernel32 | null {
   if (cached !== undefined) return cached;
   cached = null;
-  if (process.platform !== 'win32' || process.arch !== 'x64') return cached;
+  if (process.platform !== 'win32' || process.arch !== 'x64') {
+    setFallback({ reason: 'koffi_unavailable', message: `không hỗ trợ ${process.arch}` });
+    return cached;
+  }
   try {
     const koffi = createRequire(import.meta.url)('koffi') as typeof Koffi;
     const k = koffi.load('kernel32.dll');
@@ -60,8 +89,9 @@ function loadKernel32(): Kernel32 | null {
       CloseHandle: f('bool __stdcall CloseHandle(void *h)'),
       GetLastError: f('uint32_t __stdcall GetLastError()'),
     };
-  } catch {
+  } catch (e) {
     cached = null;
+    setFallback({ reason: 'koffi_unavailable', message: firstLine(e) });
   }
   return cached;
 }
@@ -94,20 +124,10 @@ function jobTree(k: Kernel32, pid: number): ProcessTree | null {
   };
 }
 
-/** `taskkill /T /F`: đi theo PID cha → bỏ sót cháu đã mất cha; không dọn được gì sau khi process gốc thoát. */
-function taskkillTree(pid: number): ProcessTree {
-  const exe = path.win32.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe');
-  let done = false;
-  return {
-    method: 'taskkill',
-    kill: () => {
-      if (done) return;
-      done = true;
-      const k = spawn(exe, ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-      k.on('error', () => undefined);
-    },
-    dispose: () => undefined,
-  };
+/** Gán job không được. Process đã thoát ngay (lệnh rất ngắn) thì không phải lỗi, không báo. */
+function rejected(pid: number): ProcessTree {
+  if (pidAlive(pid)) setFallback({ reason: 'job_rejected', message: 'Windows không cho gán process vào Job Object' });
+  return taskkillTree(pid);
 }
 
 /** Job Object nếu nạp được koffi (Windows x64), ngược lại `taskkill`. `prefer` để test so sánh. */
@@ -116,6 +136,6 @@ export function createTreeKiller(prefer: TreeKillMethod = 'job-object'): TreeKil
   if (!k) return { method: 'taskkill', attach: taskkillTree };
   return {
     method: 'job-object',
-    attach: (pid) => jobTree(k, pid) ?? taskkillTree(pid),
+    attach: (pid) => jobTree(k, pid) ?? rejected(pid),
   };
 }

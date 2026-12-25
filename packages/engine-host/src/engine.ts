@@ -40,7 +40,7 @@ import { checksWiring } from './checks.ts';
 import { checkOutputPort } from './check-output.ts';
 import { cleanupPort } from './cleanup.ts';
 import { createDecisions } from './decisions.ts';
-import { createEngineRuntime, type EngineGit } from './runtime.ts';
+import { createEngineRuntime, type EngineGit, treeKillState } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
@@ -165,7 +165,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
   // `agents.resolve({projectId})` theo tầng project (T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
-  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r));
+  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r), treeKillState);
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,

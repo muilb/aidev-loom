@@ -114,6 +114,18 @@ describe('Thanh trạng thái Phase 1 (F16 R7)', () => {
     expect(bar().getByText('▶ 2/2 chạy · 3 chờ')).toBeTruthy();
   });
 
+  it('T-08-21, F16 R7: ⚠ ở Mức cô lập chỉ khi engine dừng tiến trình bằng cách dự phòng', async () => {
+    for (const treeKill of [undefined, 'job-object', 'taskkill'] as const) {
+      const engine = engineWithStatus();
+      engine.handle('isolation.status', () => ({ level: 'A', supported: ['A'], sensitive: [], protectedPaths: [], ...(treeKill ? { treeKill } : {}) }));
+      await renderShellApp('vi', { engine });
+      const item = (await bar().findByText(/^Mức A/)).closest('button');
+      expect(item?.querySelector('[role="img"]')?.getAttribute('aria-label') ?? null).toBe(treeKill === 'taskkill' ? 'Dừng tiến trình bằng cách dự phòng' : null);
+      expect(item?.title).toContain(treeKill === 'taskkill' ? 'có thể sót tiến trình con' : 'Mức cô lập');
+      cleanup();
+    }
+  });
+
   it('R8: gộp cập nhật slots tối đa 10 lần/giây, giữ giá trị mới nhất', async () => {
     const engine = engineWithStatus();
     await renderShellApp('vi', { engine });
