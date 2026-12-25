@@ -2,7 +2,7 @@
 // finding + event `actor=user` qua `applyHuman` một transaction, không đổi state session (`session` vắng): có hiệu lực ở
 // mọi state session (`failed: stuck` resume được ngay). `dismissed` không vào feedback (INV-18, `readFeedback`).
 import { ApiFailure, apiError, type FindingDismissedPayload, type FindingReopenedPayload } from '@aidev/contracts';
-import { applyHuman, type KernelServices } from '@aidev/kernel';
+import { applyHuman, eventText, type KernelServices } from '@aidev/kernel';
 
 /** `reason` có → bỏ qua (≥ 10 ký tự, schema kiểm); null → mở lại. Sai state → `conflict`; không có → `not_found`. */
 export function setFindingDismissed(services: KernelServices, findingId: string, reason: string | null): void {
@@ -18,7 +18,7 @@ export function setFindingDismissed(services: KernelServices, findingId: string,
                        WHERE id = ? AND state IN ('open', 'reopened', 'marked_resolved')`).run(reason, now, findingId);
       if (r.changes === 0) return 'conflict';
       const reopened: FindingReopenedPayload = { findingId };
-      const dismissed: FindingDismissedPayload | null = reason === null ? null : { findingId, reason };
+      const dismissed: FindingDismissedPayload | null = reason === null ? null : { findingId, reason: eventText(reason) }; // bản đủ ở `resolution_note`
       emit(dismissed ? { type: 'finding_dismissed', actor: 'user', sessionId, payload: { ...dismissed } }
         : { type: 'finding_reopened', actor: 'user', sessionId, payload: { ...reopened } });
       return 'ok';

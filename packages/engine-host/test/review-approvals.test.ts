@@ -4,8 +4,8 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AuditKeyring } from '@aidev/contracts';
-import { createProviderRegistry, runtimeOf, stepRegistry, type StepType } from '@aidev/kernel';
+import { type AuditKeyring, COMMENT_MAX_CHARS } from '@aidev/contracts';
+import { createProviderRegistry, EVENT_TEXT_CUT, eventText, runtimeOf, stepRegistry, type StepType } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { createReviewPort } from '@aidev/service-review';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
@@ -238,6 +238,23 @@ describe('service-review: approval / input qua engine (T-09-03)', () => {
       { actor: 'user', approvalId: card?.id, kind: 'policy_override', decision: 'override', comment: 'đã thống nhất với team bảo mật' },
     ]);
     await waitState(id, { state: 'succeeded' });
+  });
+
+  it('F13 R2, F09 R3: lời dài hết mức app cho nhập (8 000 ký tự có dấu) → quyết định vẫn ghi được; bản đủ ở `approvals`, event giữ phần đầu', async () => {
+    const { call, approval, events, waitState, create, errors } = await boot();
+    const long = 'Lý do rất dài, có dấu tiếng Việt.\n'.repeat(400).slice(0, COMMENT_MAX_CHARS - 1).trimEnd();
+    const id = await create('policy-flow');
+    await waitState(id, { state: 'waiting', waitingFor: 'approval' });
+    const card = approval(id);
+    expect(await call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: long })).toMatchObject({ ok: true });
+    await waitState(id, { state: 'succeeded' });
+    expect(approval(id)).toMatchObject({ state: 'decided', decision: 'override', comment: long });
+    expect(await call('query', 'approval.get', { approvalId: card?.id })).toMatchObject({ ok: true, output: { decision: { comment: long } } });
+    for (const text of [events(id, 'approval_decided')[0]?.['comment'], events(id, 'policy_override')[0]?.['reason']]) {
+      expect(text).toBe(eventText(long));
+      expect(String(text).endsWith(EVENT_TEXT_CUT)).toBe(true);
+    }
+    expect(errors).toEqual([]);
   });
 
   it('R11: thẻ decision trả lời bằng input.submit {choice}, kiểm theo decisionInputSpec, ghi recordHuman cùng transaction', async () => {

@@ -129,7 +129,8 @@ describe('engine-host — Codex trong chuỗi reviewer (T-12-21)', () => {
     t.login();
     await t.call('command', 'settings.update', chains({ chain: [claude('sonnet'), { provider: 'codex', model: 'default' }], diversity: 'provider' }));
     expect(await t.created('pair')).toMatchObject({ ref: { provider: 'codex' }, skipped: [{ ref: claude('sonnet'), reason: 'diversity' }] });
-    expect(await t.created('pair')).toEqual(await t.inSnapshot('pair'));
+    // Snapshot ghi thêm `diversity` khác mặc định, để dự phòng lúc chạy (F06 R5b) so đúng mức.
+    expect(await t.created('pair')).toEqual({ ...(await t.inSnapshot('pair')), diversity: 'provider' });
   });
 
   it('AC-12-18, AC-12-19 (engine): chuỗi chỉ có Codex chưa đăng nhập → Xem trước không chọn được, session.create từ chối và nêu đúng vai trò, lý do', async () => {

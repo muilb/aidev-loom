@@ -10,11 +10,11 @@ import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type Git
 import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import {
-  type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, type SnapshotSources, stepRegistry,
+  type AgentResolution, type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, type SnapshotSources, stepRegistry,
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
 import { enabledAppGuards } from './guards.ts';
-import { type ImplementerAgent, loadProjectLayer, type ProjectAgentConfig, resolveRole, roleBase, roleDefinition } from '@aidev/service-agents';
+import { type ImplementerAgent, loadProjectLayer, type ProjectAgentConfig, resolveRole, type ResolveResult, roleBase, roleDefinition } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
 import { createFindingsPort } from '@aidev/service-review';
 import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
@@ -104,6 +104,11 @@ export interface EngineRuntime extends KernelRuntime {
   close(): void;
 }
 
+/** Phần cho dự phòng lúc chạy (F06 R5b), chỉ ghi giá trị khác mặc định: snapshot của session không dùng tới giữ nguyên hash. */
+const fallbackOf = ({ onUnavailable, diversity = 'model' }: ResolveResult): Pick<Extract<AgentResolution, { ok: true }>, 'onUnavailable' | 'diversity'> => ({
+  ...(onUnavailable === 'next' ? { onUnavailable } : {}), ...(diversity === 'model' ? {} : { diversity }),
+});
+
 /**
  * `resolveRole` của service-agents (02 §7.2) theo cài đặt đọc mỗi lần — đổi Settings có hiệu lực ngay. Tầng project
  * (ghi đè chuỗi, vai trò của project, `restrict.providers`; T-12-20) qua `project`; vai trò chưa khai báo → không dùng được.
@@ -133,7 +138,7 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
       const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
       if (!r.agent) return { ok: false, skipped };
       const { provider, model, effort, unscoped } = r.agent;
-      return { ok: true, ref: { provider, model, ...(effort ? { effort } : {}) }, skipped, rest: [...r.resolution.remaining], ...(unscoped ? { unscoped } : {}) };
+      return { ok: true, ref: { provider, model, ...(effort ? { effort } : {}) }, skipped, rest: [...r.resolution.remaining], ...(unscoped ? { unscoped } : {}), ...fallbackOf(r) };
     },
   };
 }

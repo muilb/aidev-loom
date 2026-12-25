@@ -6,6 +6,7 @@ import { pendingApprovalOf, watchApprovals } from '../human/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, type SessionRow, toDetail } from '../session/repo.ts';
 import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
+import { switchedAgent } from './agent-fallback.ts';
 import { createRunner, type Runner } from './runner.ts';
 import { chatState, latestStepRun } from './step-runs.ts';
 import { providerLimit, rateLimitedUntil, turnQueueOf, turnWaitReason } from './turn-queue.ts';
@@ -28,14 +29,17 @@ export interface SessionEngine {
  */
 const REFRESH_ON = new Set([
   'session_state', 'agent_turn', 'chat_agent_changed', 'budget_changed', 'agent_rate_limited', 'workspace_created', 'step_finished',
-  'approval_decided',
+  'approval_decided', 'agent_fallback',
 ]);
 
 const engines = new WeakMap<KernelServices, SessionEngine>();
 
-function currentAgent(services: KernelServices, sessionId: string, stepId: string | null) {
-  if (!stepId) return undefined;
-  return chatState(latestStepRun(services.db, sessionId, stepId)).agent ?? undefined;
+/** Agent hiện tại khi khác snapshot: chat đã đổi, hoặc vai trò của bước agent đầu tiên đã chuyển dự phòng (F06 R5b). */
+function currentAgent(services: KernelServices, row: SessionRow) {
+  const chosen = row.currentStepId ? chatState(latestStepRun(services.db, row.id, row.currentStepId)).agent : null;
+  if (chosen) return chosen;
+  const role = readSnapshotBrief(services.db, row.snapshot).firstRole;
+  return (role ? switchedAgent(services.db, row.id, role) : null) ?? undefined;
 }
 
 function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publish): SessionEngine {
@@ -62,7 +66,7 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
   // khoá `exclusive` của check (02 §6.1, T-08-17).
   // `pausePending` chỉ biết được ở engine chạy session; `pendingApprovalId` cần `ReviewPort` (vắng → field vắng).
   const extras = (row: SessionRow) => {
-    const agent = currentAgent(services, row.id, row.currentStepId);
+    const agent = currentAgent(services, row);
     const queueReason = row.state === 'running' ? (turnWaitReason(services, rt, row.id) ?? rt.stepWaits?.reason(row.id) ?? null) : scheduler.queueReason(row.id);
     const review = rt.review;
     return {
