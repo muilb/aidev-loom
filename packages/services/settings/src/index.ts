@@ -2,7 +2,7 @@
 // mỗi nhóm của `AppSettings` một dòng (`general`, `limits`, `budget`, `agents`, `security`, `ui`, `decisions`, `retention`).
 // Giá trị không lưu = mặc định. `budget` sửa được từ Phase 2 (F12 R9): mặc định ≤ trần, kiểm bằng `BudgetSettingsSchema`.
 import {
-  AGENT_ENV_BASE, AGENT_ENV_FORCED, APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, DEFAULT_CHAT_BUDGET,
+  AGENT_ENV_BASE, AGENT_ENV_FORCED, APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, applyUiPatch, DEFAULT_CHAT_BUDGET,
   DEFAULT_DECISION_KEY_ENV, DEFAULT_DECISIONS_APP_SETTINGS, DEFAULT_RETENTION_SETTINGS, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
   type AppGuard, type AppSettings, type DecisionsAppSettings, type Locale, type SettingsChangedPayload, type SettingsPatch, settingsView,
 } from '@aidev/contracts';
@@ -211,8 +211,11 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
       const next: AppSettings = { ...before };
       for (const g of STORED_SETTINGS_GROUPS) {
         const p = patch[g];
-        if (p) Object.assign(next, { [g]: g === 'agents' ? patchAgents(before.agents, patch.agents ?? {}) : { ...before[g], ...p } });
+        if (p) Object.assign(next, { [g]: { ...before[g], ...p } });
       }
+      // Hai nhóm gộp sâu hơn một mức: `agents` theo vai trò, `ui.projectWindows` theo project (F16 R25).
+      if (patch.agents) next.agents = patchAgents(before.agents, patch.agents);
+      if (patch.ui) next.ui = applyUiPatch(before.ui, patch.ui);
       const parsed = AppSettingsSchema.safeParse(next);
       if (!parsed.success) throw invalidSettings(parsed.error.issues);
       const after = parsed.data;
