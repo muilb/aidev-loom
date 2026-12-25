@@ -131,8 +131,8 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
   - Settings là cài đặt cấp app: bấm icon hoặc `Ctrl+,` → cửa sổ chính hiện lên ở màn Settings. Banner gián đoạn (R20) chỉ có ở cửa sổ chính.
   - Phím tắt (R13) tác động lên cửa sổ đang focus.
 - R25. **Vị trí và cài đặt**:
-  - Mỗi cửa sổ project nhớ riêng màn, session đang mở, sidebar, tab và bộ lọc; không ghi vào vị trí của cửa sổ chính (R4, R10) và ngược lại.
-  - Thoát app rồi mở lại → cửa sổ chính luôn mở, kèm các cửa sổ project đang mở lúc thoát, đúng vị trí cũ trong app. Cửa sổ người dùng đã tự đóng thì không mở lại, nhưng lần sau mở project đó vẫn về vị trí cũ.
+  - Mỗi cửa sổ project nhớ riêng màn, session đang mở, sidebar, tab project và workflow đang xem; không ghi vào vị trí của cửa sổ chính (R4, R10) và ngược lại.
+  - Thoát app rồi mở lại → cửa sổ chính luôn mở, kèm các cửa sổ project đang mở lúc thoát, đúng vị trí cũ trong app. Cửa sổ người dùng đã tự đóng thì không mở lại, nhưng lần sau mở project đó vẫn về vị trí cũ. Cửa sổ project đóng sau cùng (R27: đóng là thoát app hoặc xuống khay) tính là đang mở lúc thoát.
   - Đổi cài đặt (ngôn ngữ, giao diện, giới hạn…) hoặc đổi dữ liệu dùng chung (thêm / gỡ / đổi tên project, tin cậy) ở một cửa sổ → các cửa sổ khác cập nhật trong ≤ 1 s, không cần mở lại.
 - R26. **Mở đúng cửa sổ**: bấm thông báo OS (R11), mục Cần bạn, `Ctrl+Shift+N`, hoặc liên kết từ cửa sổ phụ của session (R12) → project của session có cửa sổ riêng đang mở thì dùng cửa sổ đó, không thì cửa sổ chính.
   - Cửa sổ chính vẫn xem được session của project đang có cửa sổ riêng. Hai cửa sổ cùng quyết định một approval → cái sau nhận `conflict` (F09 R9).
@@ -170,7 +170,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - Subscribe: `sessions`, `approvals`, `slots`; query `approvals.pending({cursor})`, `providers.status`, `decisions.status`, `isolation.status`, `projects.health({projectId?})` (badge F12 R22).
 - Bảng phím tắt: `contracts/shortcuts.ts`.
 - `ui.projectWindows` (R25): theo `projectId`, `open` và vị trí cùng dạng với phần `ui.*` của cửa sổ chính; gỡ project → xoá mục đó. Vắng ở dữ liệu cũ = không có cửa sổ project.
-- Cửa sổ project nạp cùng trang `aidev://app` với `?window=project&projectId=<id>`, cùng hardening và bridge; bridge `window.openProject(projectId)`.
+- Cửa sổ project nạp cùng trang `aidev://app` với `?window=project&projectId=<id>`, cùng hardening và bridge; bridge `window.openProject(projectId)`, `window.onChanged(cb)` nhận `settings` hoặc `projects`.
 - R25 cập nhật chéo: main báo cho các cửa sổ khác sau mỗi command thành công đi qua bridge làm đổi cài đặt hoặc project; không thêm kết nối, không poll.
 
 ## 7. Tiêu chí chấp nhận
@@ -192,7 +192,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - AC-16-14: Có 1 session `running` với check đang chạy, Thoát › Thoát ngay → app thoát trong ≤ 10 s, không còn tiến trình con; mở lại → session `failed` reason `interrupted`, `resumable`; banner "1 session bị gián đoạn"; "Chạy tiếp tất cả" chạy lại từ đầu bước đang dở.
 - AC-16-15: Chỉ có session `waiting` → đóng cửa sổ chính thoát app không hỏi (theo R17); mở lại → session vẫn `waiting`, approval còn nguyên.
 - AC-16-16: Giả lập tắt máy (`session-end` của Electron) khi có session `running` → không hiện hộp xác nhận; lần mở sau session là `interrupted`.
-- AC-16-17: App đang chạy (cửa sổ mở hoặc ở khay), mở exe lần nữa với cùng `AIDEV_HOME` → lần mở sau tự thoát, cửa sổ chính của app đang chạy hiện lên; vẫn chỉ có một engine.
+- AC-16-17: App đang chạy (cửa sổ mở hoặc ở khay), mở exe lần nữa với cùng `AIDEV_HOME` → lần mở sau tự thoát, cửa sổ dùng gần nhất của app đang chạy hiện lên (không có cửa sổ project thì là cửa sổ chính, R23); vẫn chỉ có một engine.
 - AC-16-18: Engine thứ hai trên cùng `AIDEV_HOME` → lỗi `engine_already_running`; session `running` và lease của engine đầu không đổi. Engine đầu đóng → mở được.
 - AC-16-19: "Mở project trong cửa sổ mới" ở `web-shop` → cửa sổ mới có tiêu đề chứa `web-shop`, cây chỉ có `web-shop`, Memory và Workflows theo `web-shop`; làm lại lần nữa → cửa sổ đó lên trước, không có cửa sổ thứ hai; app vẫn một engine, một kết nối subscribe.
 - AC-16-20: Cửa sổ `web-shop` mở session X, cửa sổ chính mở session Y của `api-server` → chuyển màn ở cửa sổ này không đổi vị trí cửa sổ kia; thoát app rồi mở lại → cả hai cửa sổ hiện, đúng X và Y. Đóng riêng cửa sổ `web-shop` rồi thoát, mở lại → chỉ có cửa sổ chính.
