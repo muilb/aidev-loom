@@ -56,7 +56,7 @@ và phần tử có thuộc tính `data-volatile`.
 `shots.ts` gom cách chụp trên cho các E2E khác: `setLanguage` đổi VI / JA, `shot(win, lang, name)` ghi
 `test-results/screens/<file test>/<lang>-<name>.png` và trên CI so với `e2e/__screenshots__/<file test>/<lang>-<name>.png`.
 Test dùng `shot` phải khởi động app với `SHOT_ARGS` và gắn tag `SHOTS_TAG` (`@AC-16-10`): lệnh sinh ảnh lọc
-`--grep AC-16-10`, tag giúp test đó cũng được chạy. Đang dùng: `new-session.e2e.ts` (T-02-12).
+`--grep AC-16-10`, tag giúp test đó cũng được chạy. Đang dùng: `new-session.e2e.ts` (T-02-12), `session-view.e2e.ts` (T-03-23).
 
 ### Cập nhật ảnh chuẩn (khi đổi giao diện / chữ có chủ đích)
 
