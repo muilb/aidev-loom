@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "F15 memory dự án: nguồn team / episodes / personal, index, chiến lược lấy ra, đo sử dụng (ADR-013 §2, ADR-011). Khung do T-15-02 tạo.",
+  "description": "F15 memory dự án: nguồn team / episodes / personal, lint, cấu hình, snapshot, đo sử dụng, query (ADR-013 §2, ADR-011, ADR-018). Khung do T-15-02 tạo.",
   "exports": {
     ".": "./src/index.ts"
   },
