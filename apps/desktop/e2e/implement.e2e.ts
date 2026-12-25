@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { type Hooks, call, cleanupTmp, git, launch, prepare, repoWithRemote, sessionIds, stepItems, stepStates, tmp } from './packaged.ts';
+import { type Hooks, call, cleanupTmp, fakeGh, git, launch, prepare, repoWithRemote, sessionIds, stepItems, stepStates, tmp } from './packaged.ts';
 
 const PR_URL = 'https://github.example/o/r/pull/41';
 const REQUEST = 'E2E implement: add ok.txt';
@@ -24,45 +24,11 @@ steps:
         ok.txt: "ok\\n"
 `;
 
-/** `gh` giả: login `dev-a`, chưa có nhãn / PR, `pr create` in link PR; mọi lần gọi ghi một dòng JSON vào `log`. */
-const FAKE_GH = `import fs from 'node:fs';
-const [cfgPath, ...args] = process.argv.slice(2);
-const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-const stdin = args.includes('--body-file=-') ? fs.readFileSync(0, 'utf8') : '';
-fs.appendFileSync(cfg.log, JSON.stringify({ args, stdin }) + '\\n');
-const cmd = args.slice(0, 2).join(' ');
-if (cmd === 'api user') process.stdout.write('dev-a\\n');
-else if (cmd === 'label list') process.stdout.write('');
-else if (cmd === 'pr list') process.stdout.write('[]');
-else if (cmd === 'pr create') process.stdout.write('Creating pull request\\n' + cfg.url + '\\n');
-else { process.stderr.write('fake gh: ' + cmd + '\\n'); process.exitCode = 2; }
-`;
-
 /** Repo (clone của remote bare cục bộ): check `unit` đạt khi `ok.txt` đã commit. */
 const fixture = () => repoWithRemote('aidev impl ', {
   '.aidev/checks.yaml': 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git ls-files --error-unmatch ok.txt", timeout: 60 }\n',
   'a.ts': 'export const a = 1;\n',
 });
-
-/** Shim `gh` (`.cmd` trên Windows) gọi node với script giả; thư mục ASCII để `.cmd` không vướng bảng mã. */
-function fakeGh(): { ghPath: string; calls: () => { args: string[]; stdin: string }[] } {
-  const dir = tmp('aidev-gh-');
-  const log = path.join(dir, 'calls.jsonl');
-  const cfg = path.join(dir, 'cfg.json');
-  const script = path.join(dir, 'fake-gh.mjs');
-  fs.writeFileSync(cfg, JSON.stringify({ log, url: PR_URL }));
-  fs.writeFileSync(script, FAKE_GH);
-  let ghPath: string;
-  if (process.platform === 'win32') {
-    ghPath = path.join(dir, 'gh.cmd');
-    fs.writeFileSync(ghPath, `@"${process.execPath}" "${script}" "${cfg}" %*\r\n`);
-  } else {
-    ghPath = path.join(dir, 'gh');
-    fs.writeFileSync(ghPath, `#!/bin/sh\nexec "${process.execPath}" "${script}" "${cfg}" "$@"\n`, { mode: 0o755 });
-  }
-  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { args: string[]; stdin: string }) : []);
-  return { ghPath, calls };
-}
 
 // Khởi động exe dưới Playwright mất tới ~30 s trên máy dev; worktree + check + push thêm vài chục giây.
 test.describe.configure({ timeout: 240_000 });
@@ -71,7 +37,7 @@ test.afterAll(cleanupTmp);
 
 test('T-06-41, M2: implement từ UI với provider giả → check pass → duyệt trên thẻ → PR qua `gh` giả, thấy link PR (remote bare, không mạng)', async () => {
   const p = fixture();
-  const gh = fakeGh();
+  const gh = fakeGh(PR_URL);
   const scriptFile = path.join(tmp('aidev impl script '), 'kịch bản.yaml');
   fs.writeFileSync(scriptFile, SCRIPT);
   const home = tmp('aidev impl home ');
