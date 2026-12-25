@@ -59,6 +59,7 @@ export interface StubOptions {
   extraSteps?: Parameters<typeof stepRegistry>[0];
   findings?: KernelRuntime['findings'];
   review?: KernelRuntime['review'];
+  stepWaits?: KernelRuntime['stepWaits'];
   snapshotSources?: KernelRuntime['snapshotSources'];
   snapshotSlots?: KernelRuntime['snapshotSlots'];
   openPlugin?: KernelRuntime['openPlugin'];
@@ -133,6 +134,7 @@ export function stubRuntime(opts: StubOptions = {}): StubRuntime {
     onClose: (fn) => closers.push(fn),
     ...(opts.findings ? { findings: opts.findings } : {}),
     ...(opts.review ? { review: opts.review } : {}),
+    ...(opts.stepWaits ? { stepWaits: opts.stepWaits } : {}),
     ...(opts.snapshotSources ? { snapshotSources: opts.snapshotSources } : {}),
     ...(opts.snapshotSlots ? { snapshotSlots: opts.snapshotSlots } : {}),
     ...(opts.openPlugin ? { openPlugin: opts.openPlugin } : {}),

@@ -123,12 +123,12 @@ export function failInfo(row: { state: SessionState; stateReason: SessionFailRea
 }
 
 /**
- * Lý do chờ hiển thị (02 §11, F01 R6): `queued` → mọi loại; `running` → chỉ chờ lượt agent (`provider`, `rate_limited`,
- * Owner chọn 2026-12-18: bước hiện "Chờ lượt <provider>" mà không đổi schema); trạng thái khác → null.
+ * Lý do chờ hiển thị (02 §11, F01 R6): `queued` → mọi loại; `running` → chờ lượt agent (`provider`, `rate_limited`, Owner chọn
+ * 2026-12-18) hoặc chờ khoá của check (`exclusive_check`, 02 §6.1); trạng thái khác → null.
  */
 export function visibleQueueReason(state: SessionState, r: QueueReason | null): QueueReason | null {
   if (state === 'queued') return r;
-  if (state === 'running' && (r?.kind === 'provider' || r?.kind === 'rate_limited')) return r;
+  if (state === 'running' && (r?.kind === 'provider' || r?.kind === 'rate_limited' || r?.kind === 'exclusive_check')) return r;
   return null;
 }
 

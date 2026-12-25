@@ -46,8 +46,9 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
 
   - **Ngoại lệ chat** (F04 R2b): chat ở `waiting(input)` giữa hai lượt là "rảnh" — ký hiệu `○` xám, không tính là cần bạn.
   - Session cha có con đang cần người → cha hiện thêm chấm cam nhỏ ở cuối dòng.
-  - `queued`: tooltip hiện **lý do chờ** — hết slot (`maxParallel` / `maxPerProject`), giới hạn `max_parallel` của fanout, chờ lượt provider, chờ check `exclusive`, chờ giới hạn tốc độ 429 (02 §5, §6.1, §14.1).
+  - `queued`: tooltip hiện **lý do chờ** — hết slot (`maxParallel` / `maxPerProject`), giới hạn `max_parallel` của fanout (02 §14.1).
   - `running` mà bước đang chờ lượt agent (hàng `maxConcurrent` của provider hoặc chờ 429): tooltip hiện cùng chuỗi lý do "Chờ lượt <provider>" / giới hạn tốc độ, lấy từ `queueReason` (02 §5, §11; Owner chốt 2026-12-18). Được lượt → hết lý do.
+  - `running` mà bước check đang chờ khoá `exclusive`: tooltip hiện "Chờ check `<tên>` của session #<seq>", Self-test của project đang giữ khoá thì "của lần Self-test" (02 §6.1, F08 R2b; T-08-17). Được khoá hoặc bị huỷ → hết lý do.
   - Trình đọc màn hình đọc tên trạng thái, không đọc ký hiệu.
 - R7. Nút lọc: `Tất cả` | `Cần tôi` | `Đang chạy` | `Lỗi` | `Đã lưu trữ`; ô tìm theo tiêu đề / yêu cầu / tên workflow (lọc phía engine, `session.tree({filter})`).
 - R8. Menu chuột phải: Đổi tên, Ghim, Lưu trữ, Huỷ (khi chạy — `session.cancel`, hộp xác nhận như F03 R8), Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Mở trong cửa sổ mới (F16 R12), Mở thư mục worktree, **Mở PR** (khi đã có PR), **Sao chép tên branch** (`aidev/<user>/…`, F10 R1), Sao chép yêu cầu. Thao tác huỷ/lưu trữ có xác nhận nếu session đang chạy.

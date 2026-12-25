@@ -1,6 +1,6 @@
 // T-12-24: hàng lượt agent theo provider (02 §5, F12 R8): tối đa `maxConcurrent` lượt cùng chạy trên mọi session, phần
 // còn lại chờ FIFO; `providers.status.turns.waiting` và topic `slots` đọc số thật; test lặp 20 lần.
-import { type AgentEvent, type SessionDetail, type SlotsTopicEvent, WorkflowSchema } from '@aidev/contracts';
+import { type AgentEvent, type QueueReason, type SessionDetail, type SlotsTopicEvent, WorkflowSchema } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTurnQueue, providerTurns, type StepType } from '../src/runner/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
@@ -307,3 +307,33 @@ async function rateLimitedFlow(
   for (let i = 0; i < 5; i++) await flush();
   return { h: c, session };
 }
+
+describe('lý do chờ khoá của check (02 §6.1, F08 R2b, T-08-17)', () => {
+  it('F08 R2b: bên nối báo session đang chờ → đẩy lại session với lý do đó; chờ lượt agent được ưu tiên; hết chờ → null; session không `running` → null', async () => {
+    const reasons = new Map<string, QueueReason>();
+    let notify: (id: string) => void = () => {};
+    const stepWaits = { reason: (id: string) => reasons.get(id) ?? null, watch: (fn: (id: string) => void) => ((notify = fn), () => void (notify = () => {})) };
+    h = chatHarness({ maxParallel: 4, maxConcurrent: 1, stepWaits });
+    const log = { active: 0, peak: 0, started: [] as string[], open: [] as (() => void)[] };
+    h.fake.push(gated(log, '1'), gated(log, '2'));
+    const a = (await h.create('a')).id;
+    const b = (await h.create('b')).id;
+    for (let i = 0; i < 20 && providerTurns(h.services, 'fake').waiting < 1; i++) await flush();
+    const wait: QueueReason = { kind: 'exclusive_check', check: 'e2e', sessionSeq: 12 };
+    for (const id of [a, b]) reasons.set(id, wait);
+    notify(a);
+    for (let i = 0; i < 5; i++) await flush();
+    expect(lastNodeReason(a)).toEqual(wait);
+    expect(h.engine.detail(a)).toMatchObject({ state: 'running', queueReason: wait });
+    expect(h.engine.detail(b)).toMatchObject({ state: 'running', queueReason: { kind: 'provider' } });
+    reasons.delete(a);
+    notify(a);
+    for (let i = 0; i < 5; i++) await flush();
+    expect(lastNodeReason(a)).toBeNull();
+    log.open.shift()?.();
+    for (let i = 0; i < 20 && log.started.length < 2; i++) await flush();
+    log.open.shift()?.();
+    await h.settle();
+    expect(h.engine.detail(b)).toMatchObject({ state: 'waiting', queueReason: null });
+  });
+});

@@ -10,10 +10,11 @@ import {
   type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, type ChecksRunner, type ProcessRunner, type StepGatewayAt,
   type StepGateways, type WorkspaceInfo, WorkspaceInfoSchema, planChecks,
 } from '@aidev/contracts';
-import type { KernelServices, SessionWorktreePort } from '@aidev/kernel';
+import type { KernelServices, SessionWorktreePort, StepWaits } from '@aidev/kernel';
 import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import type { ScopeDiffPort } from '@aidev/steps';
+import { exclusiveWaits } from './check-waits.ts';
 import { policyPort } from './policy.ts';
 import { scopeDiffPort } from './scope-diff.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
@@ -41,8 +42,8 @@ export interface ChecksWiringDeps {
 export interface ChecksWiring {
   /** Gateway gốc của step run (`checks` thật), truyền cho `sessionConfigWiring` để bọc kiểm tin cậy. */
   base(at: StepGatewayAt): StepGateways;
-  /** Gắn `prepare` vào `ctx.checks` đã bọc tin cậy (lớp ngoài cùng). */
-  withPrepare<T extends { stepGateways(at: StepGatewayAt): StepGateways }>(sc: T): T;
+  /** Gắn `prepare` vào `ctx.checks` đã bọc tin cậy (lớp ngoài cùng); `stepWaits` = session đang chờ khoá `exclusive` nào (F08 R2b, T-08-17). */
+  withPrepare<T extends { stepGateways(at: StepGatewayAt): StepGateways }>(sc: T): T & { stepWaits: StepWaits };
   /**
    * Runner cho worktree tạm của Self-test (F08 R7, T-08-09): cùng khoá `exclusive` với check của session, hook làm sạch
    * cây ghim `gitDir` của worktree tạm; không dùng cache kết quả pass. `release` bỏ ghim khi gỡ worktree.
@@ -106,7 +107,6 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     d.sessionRow ??
     ((id: string) =>
       d.services.db.prepare('SELECT project_id AS projectId, workspace_json AS ws FROM sessions WHERE id = ?').get<{ projectId: string | null; ws: string | null }>(id));
-  const max = d.cacheMax ?? CHECK_CACHE_MAX;
   /** Worktree (pathKey) → thông tin đã lưu lúc tạo: hook làm sạch cây ghim `gitDir` / sparse theo đây. */
   const pins = new Map<string, Pick<WorkspaceInfo, 'gitDir' | 'sparse'>>();
   const cleanTree = (r: { worktree: string; keepDirs: readonly string[]; signal?: AbortSignal | undefined }): Promise<void> => {
@@ -117,7 +117,8 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
       ...(pin?.gitDir ? { gitDir: pin.gitDir } : {}), ...(pin?.sparse ? { sparse: pin.sparse } : {}), ...(r.signal ? { signal: r.signal } : {}),
     });
   };
-  const runners = createCheckRunners({ aidevHome: d.aidevHome, processRunner: d.processRunner ?? createProcessRunner(), cleanTree });
+  const { locks, waits } = exclusiveWaits((seq) => d.services.db.prepare('SELECT id FROM sessions WHERE seq = ?').get<{ id: string }>(seq)?.id);
+  const runners = createCheckRunners({ aidevHome: d.aidevHome, processRunner: d.processRunner ?? createProcessRunner(), cleanTree, locks });
   /** `project \0 HEAD \0 hash định nghĩa` → kết quả pass + hash lockfile lúc đó (R5). */
   const cache = new Map<string, CacheEntry>();
   const readSession = (sessionId: string): SessionWs => sessionWs(sessionRow(sessionId));
@@ -141,7 +142,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     if (key && r.status === 'passed' && !r.cached) {
       cache.delete(key);
       cache.set(key, { lock: lockfileHash(req.worktree), result: r, at: Date.now() });
-      if (cache.size > max) cache.delete(cache.keys().next().value as string);
+      if (cache.size > (d.cacheMax ?? CHECK_CACHE_MAX)) cache.delete(cache.keys().next().value as string);
     }
     return r;
   }
@@ -165,7 +166,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     selfTest: (dir, pin) => (pins.set(pathKey(pin.path), { gitDir: pin.gitDir }), { runner: runners.at(dir), release: () => void pins.delete(pathKey(pin.path)) }),
     withPrepare(sc) {
       return {
-        ...sc,
+        ...sc, stepWaits: waits,
         stepGateways(at: StepGatewayAt): StepGateways {
           const g = sc.stepGateways(at);
           const inner = g.checks as ChecksRunner;

@@ -6,8 +6,10 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import type { SessionDetail, SessionNode } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentStep, checksYaml, checkStep, commitStep, readLog, scenario, tool } from './check-scenario.ts';
+import { agentStep, checksYaml, checkStep, commitStep, readLog, scenario, type SessionView, tool } from './check-scenario.ts';
+import { transportPair } from './helpers.ts';
 
 const T = 180_000;
 const FLOW = [agentStep(), commitStep(), checkStep(['unit'], { on_fail: { goto: 'code', max_attempts: 3, feedback: 'findings' } })];
@@ -131,22 +133,39 @@ describe('check — khoá exclusive giữa hai session (T-08-10, F08 R2b)', () =
     expect(second?.start).toBeGreaterThanOrEqual(first?.end ?? Infinity);
   });
 
-  it('F08 R2b: huỷ session đang chờ khoá → bỏ chờ, lệnh không chạy; session giữ khoá chạy xong và khoá được nhả cho session sau', { timeout: T }, async () => {
+  it('F08 R2b, F01 R6: session chờ khoá hiện check và session đang giữ; huỷ session đang chờ → bỏ chờ, lệnh không chạy; session giữ khoá chạy xong và khoá được nhả cho session sau', { timeout: T }, async () => {
     const { s, log, letGo } = await boot(['e2e'], 0, 120);
+    const pair = transportPair();
+    s.engine.connect(pair.server);
+    /** Trạng thái và lý do chờ của mỗi lần engine đẩy session lên topic `sessions` (cây session đọc từ đây). */
+    const pushes = (x: SessionView) => (pair.sentToClient as { topic?: string; events?: { type: string; node?: SessionNode }[] }[]).filter((p) => p.topic === 'sessions')
+      .flatMap((p) => p.events ?? []).flatMap((e) => (e.type === 'session_upsert' && e.node?.id === x.id ? [[e.node.state, e.node.queueReason]] : []));
+    const pushed = (x: SessionView) => pushes(x).at(-1)?.[1];
     const holder = await s.create('kiem');
     await expect.poll(() => log('bat-dau').length, { timeout: 60_000 }).toBe(1);
     const waiter = await s.create('kiem');
     await expect.poll(() => waiter.states('test'), { timeout: 60_000 }).toEqual(['1:running']);
-    // Không có dấu hiệu nào ở ngoài cho biết bước đã vào hàng chờ khoá: để nó chạy thêm một lúc rồi mới huỷ.
-    await new Promise((r) => setTimeout(r, 2_000));
+    // T-08-17: session đang chờ nói rõ chờ check nào của session nào; session giữ khoá thì không.
+    const reason = async (x: SessionView) => (await s.call<SessionDetail>('query', 'session.get', { sessionId: x.id })).queueReason;
+    const waiting = { kind: 'exclusive_check', check: 'e2e', sessionSeq: (await s.call<SessionDetail>('query', 'session.get', { sessionId: holder.id })).seq };
+    await expect.poll(() => reason(waiter), { timeout: 60_000 }).toEqual(waiting);
+    expect(await reason(holder)).toBeNull();
+    await expect.poll(() => pushed(waiter), { timeout: 10_000 }).toEqual(waiting);
     await s.call('command', 'session.cancel', { sessionId: waiter.id });
     await expect.poll(() => waiter.states('test'), { timeout: 10_000 }).toEqual(['1:cancelled']);
+    expect(await reason(waiter)).toBeNull();
+    // Session chờ thứ hai: nhận khoá khi session giữ xong.
+    const heir = await s.create('kiem');
+    await expect.poll(() => pushed(heir), { timeout: 60_000 }).toEqual(waiting);
     expect(holder.states('test')).toEqual(['1:running']);
     letGo();
     expect(await holder.settled()).toBe('succeeded');
-    const next = await s.create('kiem');
-    expect(await next.settled()).toBe('succeeded');
-    expect(log('bat-dau').map((r) => path.basename(r.cwd))).toEqual([holder, next].map((x) => path.basename(x.workspace().path)));
+    expect(await heir.settled()).toBe('succeeded');
+    expect(await reason(heir)).toBeNull();
+    // Các lần đẩy của session chờ: có lý do rồi về null khi vẫn `running` (không đợi tới lúc session xong).
+    const steps = () => pushes(heir).filter((v, i, all) => JSON.stringify(v) !== JSON.stringify(all[i - 1]));
+    await expect.poll(steps, { timeout: 10_000 }).toEqual([['queued', null], ['running', null], ['running', waiting], ['running', null], ['succeeded', null]]);
+    expect(log('bat-dau').map((r) => path.basename(r.cwd))).toEqual([holder, heir].map((x) => path.basename(x.workspace().path)));
   });
 });
 

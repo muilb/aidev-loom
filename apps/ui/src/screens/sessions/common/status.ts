@@ -45,7 +45,7 @@ export function useClockText(): (ts: number) => string {
   return (ts) => new Date(ts).toLocaleTimeString(intlLocale(lng), { hour: '2-digit', minute: '2-digit' });
 }
 
-/** Lý do chờ của session `queued` / `running` chờ lượt agent (F01 R6 tooltip, F03 R1b cạnh chip, F03 R2 dải bước), cùng một chuỗi ở mọi nơi. */
+/** Lý do chờ của session `queued` / `running` chờ lượt agent hoặc khoá của check (F01 R6 tooltip, F03 R1b cạnh chip, F03 R2 dải bước), cùng một chuỗi ở mọi nơi. */
 export function queueReasonText(t: TFunction, r: QueueReason, formatTime: (ts: number) => string): string {
   switch (r.kind) {
     case 'slots':
@@ -57,7 +57,7 @@ export function queueReasonText(t: TFunction, r: QueueReason, formatTime: (ts: n
     case 'provider':
       return t('f01:queue.provider', { provider: r.provider, running: r.running, max: r.max });
     case 'exclusive_check':
-      return t('f01:queue.exclusiveCheck', { check: r.check });
+      return r.sessionSeq === null ? t('f01:queue.exclusiveSelfTest', { check: r.check }) : t('f01:queue.exclusiveCheck', { check: r.check, seq: r.sessionSeq });
     case 'rate_limited':
       return t('f01:queue.rateLimited', { provider: r.provider, time: formatTime(r.retryAt) });
   }
