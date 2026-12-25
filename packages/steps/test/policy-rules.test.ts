@@ -1,8 +1,8 @@
 // T-08-07: quy tắc policy v1 (F08 R9, 02 §8) trên diff mẫu — mỗi quy tắc một nhóm, gitlink, rename,
 // `package.json#scripts`, `pyproject.toml#tool.pytest`, ngoại lệ memory (02 §8.2, F15 R40).
-import { DEFAULT_POLICY, mergePolicy, type PolicyFile, PolicyViolationSchema, POLICY_SCHEMA } from '@aidev/contracts';
+import { DEFAULT_POLICY, mergePolicy, type PolicyDiffEntry, type PolicyFile, PolicyViolationSchema, POLICY_SCHEMA } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { evaluatePolicy, MAX_VIOLATIONS, needsContent, type PolicyDiffEntry, type PolicyInput } from '../src/policy/rules.ts';
+import { evaluatePolicy, MAX_VIOLATIONS, needsContent, type PolicyInput } from '../src/policy/rules.ts';
 
 const add = (path: string, extra: Partial<PolicyDiffEntry> = {}): PolicyDiffEntry => ({
   status: 'A', path, oldPath: null, oldMode: '000000', newMode: '100644', added: 1, deleted: 0, ...extra,

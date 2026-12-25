@@ -26,7 +26,7 @@ const SCOPE_DRIFT_QUESTION: Question = {
 
 /** Văn bản diff đã commit `from..to` để hỏi phạm vi, đã bỏ nội dung file nhạy cảm; rỗng = không có gì đổi. */
 export type ScopeDiffPort = (from: string, to: string, signal: AbortSignal) => Promise<string>;
-/** Khai tạm trên `ctx.checks` như `PolicyCapable`: `StepContextPorts` của contracts chưa có cổng này. `engine-host` cài. */
+/** Khai tạm trên `ctx.checks`: `CheckGateway` / `StepContextPorts` của contracts chưa có cổng này. `engine-host` cài. */
 export type ScopeDiffCapable = CheckRunner & { scopeDiff?: ScopeDiffPort };
 
 export interface ScopeDrift {
