@@ -188,6 +188,8 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
 
     // Ảnh chuẩn VI / JA: màn session đã có PR (B, C vẫn chờ duyệt nên cây và thanh trạng thái không đổi nữa).
     for (const lang of LANGS) {
+      // Fetch lại ngay trước khi mở lại trang: thanh trạng thái luôn ghi "main bây giờ", không đổi theo máy nhanh hay chậm.
+      await call(win, 'project.fetch', { projectId });
       await setLanguage(win, lang);
       await openSession(win, 'Phiên A');
       await expect(header(win).locator('.sh-git-pr')).toHaveAttribute('href', PR_URL);
