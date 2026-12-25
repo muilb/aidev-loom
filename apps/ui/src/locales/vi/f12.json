@@ -651,6 +651,11 @@
     }
   },
   "security": {
+    "treeKill": {
+      "title": "Đang dừng tiến trình bằng cách dự phòng",
+      "body": "App không dùng được cách dừng tiến trình chính của Windows (Job Object). Nguyên nhân hay gặp nhất là phần mềm diệt virus chặn file koffi.node của app. Dừng session hoặc thoát app vẫn dừng lệnh đang chạy, nhưng có thể sót tiến trình con mà lệnh đó đã mở.",
+      "fix": "Cách xử lý: xem phần mềm diệt virus có chặn file của app không, cho phép rồi mở lại app. Nếu vẫn còn cảnh báo thì cài lại app. Lý do cụ thể có trong log của app."
+    },
     "isolation": {
       "title": "Mức cô lập agent",
       "level": {

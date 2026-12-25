@@ -39,6 +39,8 @@
     "jevTeamDeniedTitle": "Jev tắt vì cấu hình nhóm của {{name}} không cho dùng — mở Projects › {{name}} › tab Agent",
     "isolation": "Mức {{level}}",
     "isolationTitle": "Mức cô lập — mở Settings › Bảo mật",
+    "treeKillWarning": "Dừng tiến trình bằng cách dự phòng",
+    "treeKillTitle": "Đang dừng tiến trình bằng cách dự phòng, có thể sót tiến trình con — mở Settings › Bảo mật",
     "noProject": "Chưa chọn project",
     "neverFetched": "chưa fetch",
     "projectTitle": "Project đang chọn — mở Projects",

@@ -39,6 +39,8 @@
     "jevTeamDeniedTitle": "{{name}} のチーム設定で禁止されているため Jev はオフ — プロジェクト › {{name}} › エージェントタブを開く",
     "isolation": "レベル {{level}}",
     "isolationTitle": "分離レベル — 設定 › セキュリティを開く",
+    "treeKillWarning": "予備の方法でプロセスを停止",
+    "treeKillTitle": "予備の方法でプロセスを停止しています。子プロセスが残ることがあります — 設定 › セキュリティを開く",
     "noProject": "プロジェクト未選択",
     "neverFetched": "未フェッチ",
     "projectTitle": "選択中のプロジェクト — プロジェクトを開く",

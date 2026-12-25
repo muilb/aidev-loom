@@ -5,9 +5,9 @@
 // vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings } from '@aidev/contracts';
+import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings, type TreeKillMethod } from '@aidev/contracts';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
-import { buildChildEnv, createProcessRunner, finishTreeKills, onTreeKillFallback, resolveExecutable } from '@aidev/adapter-process';
+import { buildChildEnv, createProcessRunner, finishTreeKills, onTreeKillFallback, resolveExecutable, treeKillFallback } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import {
   type AgentResolution, type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, type SnapshotSources, stepRegistry,
@@ -168,6 +168,12 @@ function treeKillClosers(onError: (err: unknown) => void): (() => void)[] {
       onError(new Error(`engine-host: không dùng được Job Object (${f.reason}: ${f.message}), dừng tiến trình bằng taskkill, có thể sót tiến trình con`)),
     ),
   ];
+}
+
+/** Cách engine đang dừng cây tiến trình, cho `isolation.status` (T-08-21); ngoài Windows không có Job Object nên không báo. */
+export function treeKillState(): TreeKillMethod | undefined {
+  if (process.platform !== 'win32') return undefined;
+  return treeKillFallback() ? 'taskkill' : 'job-object';
 }
 
 export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
