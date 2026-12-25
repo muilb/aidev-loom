@@ -1,17 +1,18 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
 
 ## 2. Phạm vi
-- Trong: thanh icon, sidebar, khung chính, thanh trạng thái; 6 màn + hàng "Cần bạn"; project đang chọn; phím tắt toàn cục; lùi/tiến; khôi phục bố cục; cửa sổ hẹp; cửa sổ phụ cho một session; điều hướng từ thông báo OS; đóng cửa sổ / thoát app khi còn session đang chạy, khay hệ thống.
-- Ngoài: nhiều tab session trong một cửa sổ, chia đôi màn hình, kéo thả tuỳ biến bố cục, command palette (`Ctrl+K`) — để sau v1.
+- Trong: thanh icon, sidebar, khung chính, thanh trạng thái; 6 màn + hàng "Cần bạn"; project đang chọn; phím tắt toàn cục; lùi/tiến; khôi phục bố cục; cửa sổ hẹp; cửa sổ phụ cho một session; cửa sổ riêng cho một project; điều hướng từ thông báo OS; đóng cửa sổ / thoát app khi còn session đang chạy, khay hệ thống.
+- Ngoài: nhớ vị trí và kích thước cửa sổ trên màn hình, một cửa sổ cho nhiều project tự chọn, nhiều tab session trong một cửa sổ, chia đôi màn hình, kéo thả tuỳ biến bố cục, command palette (`Ctrl+K`) — để sau v1.
 
 ## 3. User story
 - Là người dùng, tôi muốn chuyển giữa Sessions, Workflows, Projects, Memory, Audit, Settings bằng một cú bấm hoặc một phím.
 - Là người dùng, tôi muốn luôn thấy có bao nhiêu việc đang chờ tôi và nhảy tới việc cũ nhất.
 - Là người dùng, tôi muốn liếc thanh dưới cùng là biết có bao nhiêu session đang chạy, provider nào chưa đăng nhập, Jev có bật không.
+- Là người dùng làm hai project cùng lúc, tôi muốn mỗi project một cửa sổ để đặt cạnh nhau, không phải chuyển qua lại trong cây.
 
 ## 4. Hành vi
 
@@ -113,8 +114,34 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
   - Thông báo OS (F09) vẫn hoạt động khi app ở khay.
 
 - R22. **Một app, một engine mỗi thư mục dữ liệu** (`AIDEV_HOME`): engine khởi động coi mọi session `running` là của engine đã chết (01 §7.2), nên hai engine trên cùng thư mục làm hỏng session của nhau.
-  - Mở exe khi app đã chạy trên cùng `AIDEV_HOME` → lần mở sau thoát ngay, app đang chạy hiện lại cửa sổ chính (kể cả đang ở khay). `AIDEV_HOME` khác nhau vẫn chạy song song.
+  - Mở exe khi app đã chạy trên cùng `AIDEV_HOME` → lần mở sau thoát ngay, app đang chạy hiện lại cửa sổ chính (kể cả đang ở khay); khi có cửa sổ project thì theo R23. `AIDEV_HOME` khác nhau vẫn chạy song song.
   - Engine giữ khoá `engine.lock` từ trước khi mở DB tới khi đóng; engine khác trên cùng thư mục (kể cả CLI) chờ tối đa 5 s rồi báo lỗi `engine_already_running`, không đụng dữ liệu. Tiến trình chết thì hệ điều hành nhả khoá.
+
+### 4.9 Cửa sổ theo project
+Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project chỉ để nhìn và thao tác hai project cạnh nhau: vẫn một app, một engine, một kết nối subscribe (R22, NFR-03), nên không làm session chạy nhanh hơn hay thêm slot.
+
+- R23. **Mở**: menu chuột phải của thư mục project trong cây (F01 R3b) và nút ở chi tiết project (F12 R23) có "Mở project trong cửa sổ mới".
+  - Mỗi project tối đa một cửa sổ; đã mở thì đưa cửa sổ đó lên trước.
+  - Tiêu đề `web-shop — aidev` (cửa sổ chính: `aidev`), để phân biệt ở taskbar và `Alt+Tab`. Project đổi tên → tiêu đề đổi theo.
+  - Mở exe lần nữa (R22) → hiện cửa sổ dùng gần nhất, không tạo cửa sổ mới.
+- R24. **Nội dung**: cùng bố cục 4 vùng, project của cửa sổ là project đang chọn (R5) và không đổi được.
+  - Sessions: cây chỉ có project đó; mục Chats chỉ có chat của project đó. Workflows, Projects, Memory, Audit mở theo project đó, không có ô đổi project.
+  - Session mới chọn sẵn project đó, không đổi được; session tạo ra mở ngay trong cửa sổ này.
+  - Cần bạn: số trên icon và danh sách vẫn của **cả app** (R6), để không bỏ sót việc của project khác. Bấm một mục → mở theo R26.
+  - Settings là cài đặt cấp app: bấm icon hoặc `Ctrl+,` → cửa sổ chính hiện lên ở màn Settings. Banner gián đoạn (R20) chỉ có ở cửa sổ chính.
+  - Phím tắt (R13) tác động lên cửa sổ đang focus.
+- R25. **Vị trí và cài đặt**:
+  - Mỗi cửa sổ project nhớ riêng màn, session đang mở, sidebar, tab project và workflow đang xem; không ghi vào vị trí của cửa sổ chính (R4, R10) và ngược lại.
+  - Thoát app rồi mở lại → cửa sổ chính luôn mở, kèm các cửa sổ project đang mở lúc thoát, đúng vị trí cũ trong app. Cửa sổ người dùng đã tự đóng thì không mở lại, nhưng lần sau mở project đó vẫn về vị trí cũ. Cửa sổ project đóng sau cùng (R27: đóng là thoát app hoặc xuống khay) tính là đang mở lúc thoát.
+  - Đổi cài đặt (ngôn ngữ, giao diện, giới hạn…) hoặc đổi dữ liệu dùng chung (thêm / gỡ / đổi tên project, tin cậy) ở một cửa sổ → các cửa sổ khác cập nhật trong ≤ 1 s, không cần mở lại.
+- R26. **Mở đúng cửa sổ**: bấm thông báo OS (R11), mục Cần bạn, `Ctrl+Shift+N`, hoặc liên kết từ cửa sổ phụ của session (R12) → project của session có cửa sổ riêng đang mở thì dùng cửa sổ đó, không thì cửa sổ chính.
+  - Cửa sổ chính vẫn xem được session của project đang có cửa sổ riêng. Hai cửa sổ cùng quyết định một approval → cái sau nhận `conflict` (F09 R9).
+- R27. **Đóng**: cửa sổ làm việc = cửa sổ chính và cửa sổ project.
+  - Còn cửa sổ làm việc khác đang hiện → chỉ đóng cửa sổ đó, không hỏi, không dừng session. Với cửa sổ chính là ẩn đi; nó hiện lại khi cần (R24 Settings, R26, icon "Cửa sổ chính" trên thanh icon của cửa sổ project).
+  - Đóng cửa sổ làm việc cuối cùng → theo R17 (thu xuống khay, hoặc thoát). Cửa sổ phụ của session không tính, như R17.
+  - Thoát hẳn (R18) và tắt máy (R19) áp cho cả app. Bấm icon khay (R21) → hiện cửa sổ làm việc đóng sau cùng.
+  - Overlay số Cần bạn (R6) đặt trên mọi cửa sổ làm việc.
+- R28. **Gỡ project** (F12 R4) khi cửa sổ của nó đang mở → cửa sổ đó đóng. Nếu là cửa sổ làm việc duy nhất đang hiện → cửa sổ chính hiện lên trước khi đóng, app không thoát.
 
 ## 5. Giao diện
 ```
@@ -142,9 +169,12 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - Trạng thái bố cục (màn cuối, độ rộng sidebar, project đang chọn, thư mục thu gọn, vị trí từng màn) lưu bằng `settings.update` với nhóm khoá `ui.*` (schema `.strict()`).
 - Subscribe: `sessions`, `approvals`, `slots`; query `approvals.pending({cursor})`, `providers.status`, `decisions.status`, `isolation.status`, `projects.health({projectId?})` (badge F12 R22).
 - Bảng phím tắt: `contracts/shortcuts.ts`.
+- `ui.projectWindows` (R25): theo `projectId`, `open` và vị trí cùng dạng với phần `ui.*` của cửa sổ chính; gỡ project → xoá mục đó. Vắng ở dữ liệu cũ = không có cửa sổ project.
+- Cửa sổ project nạp cùng trang `aidev://app` với `?window=project&projectId=<id>`, cùng hardening và bridge; bridge `window.openProject(projectId)`, `window.onChanged(cb)` nhận `settings` hoặc `projects`.
+- R25 cập nhật chéo: main báo cho các cửa sổ khác sau mỗi command thành công đi qua bridge làm đổi cài đặt hoặc project; không thêm kết nối, không poll.
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
 
 - AC-16-01: Mở app lần đầu → màn Sessions, thanh icon có đủ 5 màn trên + Cần bạn + Settings, mỗi icon có tooltip VI/JA.
 - AC-16-02: `Ctrl+1`…`Ctrl+5`, `Ctrl+,`, `Ctrl+Shift+U` mở đúng màn; `F6` đi vòng qua 4 vùng.
@@ -162,8 +192,15 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - AC-16-14: Có 1 session `running` với check đang chạy, Thoát › Thoát ngay → app thoát trong ≤ 10 s, không còn tiến trình con; mở lại → session `failed` reason `interrupted`, `resumable`; banner "1 session bị gián đoạn"; "Chạy tiếp tất cả" chạy lại từ đầu bước đang dở.
 - AC-16-15: Chỉ có session `waiting` → đóng cửa sổ chính thoát app không hỏi (theo R17); mở lại → session vẫn `waiting`, approval còn nguyên.
 - AC-16-16: Giả lập tắt máy (`session-end` của Electron) khi có session `running` → không hiện hộp xác nhận; lần mở sau session là `interrupted`.
-- AC-16-17: App đang chạy (cửa sổ mở hoặc ở khay), mở exe lần nữa với cùng `AIDEV_HOME` → lần mở sau tự thoát, cửa sổ chính của app đang chạy hiện lên; vẫn chỉ có một engine.
+- AC-16-17: App đang chạy (cửa sổ mở hoặc ở khay), mở exe lần nữa với cùng `AIDEV_HOME` → lần mở sau tự thoát, cửa sổ dùng gần nhất của app đang chạy hiện lên (không có cửa sổ project thì là cửa sổ chính, R23); vẫn chỉ có một engine.
 - AC-16-18: Engine thứ hai trên cùng `AIDEV_HOME` → lỗi `engine_already_running`; session `running` và lease của engine đầu không đổi. Engine đầu đóng → mở được.
+- AC-16-19: "Mở project trong cửa sổ mới" ở `web-shop` → cửa sổ mới có tiêu đề chứa `web-shop`, cây chỉ có `web-shop`, Memory và Workflows theo `web-shop`; làm lại lần nữa → cửa sổ đó lên trước, không có cửa sổ thứ hai; app vẫn một engine, một kết nối subscribe.
+- AC-16-20: Cửa sổ `web-shop` mở session X, cửa sổ chính mở session Y của `api-server` → chuyển màn ở cửa sổ này không đổi vị trí cửa sổ kia; thoát app rồi mở lại → cả hai cửa sổ hiện, đúng X và Y. Đóng riêng cửa sổ `web-shop` rồi thoát, mở lại → chỉ có cửa sổ chính.
+- AC-16-21: Approval mới của `web-shop`, bấm thông báo → cửa sổ `web-shop` lên trước, đúng thẻ; `web-shop` không có cửa sổ riêng → cửa sổ chính.
+- AC-16-22: Có session `running`, hai cửa sổ làm việc đang hiện → đóng một cửa sổ (chính hoặc project) không hỏi, session vẫn chạy, không có icon khay; đóng nốt cửa sổ còn lại → khay theo R17. Không có session chạy, đóng cửa sổ cuối → app thoát.
+- AC-16-23: Đổi ngôn ngữ ở cửa sổ chính → cửa sổ project đổi theo trong ≤ 1 s.
+- AC-16-24: Gỡ project có cửa sổ riêng, cửa sổ chính đang ẩn → cửa sổ chính hiện, cửa sổ project đóng, app không thoát.
+- AC-16-25: Ở cửa sổ project, bấm icon Settings khi cửa sổ chính đang ẩn → cửa sổ chính hiện ở màn Settings.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).
