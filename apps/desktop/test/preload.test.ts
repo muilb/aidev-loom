@@ -5,7 +5,10 @@ import { IPC } from '../src/shared/ipc.ts';
 const el = vi.hoisted(() => ({
   sent: [] as unknown[][],
   on: new Map<string, (...args: unknown[]) => void>(),
-  api: null as { subscribe(topic: string, cb: (events: unknown[]) => void): () => void } | null,
+  api: null as {
+    subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
+    window: { openProject(id: unknown): void; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
+  } | null,
 }));
 vi.mock('electron', () => ({
   ipcRenderer: { on: (ch: string, l: () => void) => void el.on.set(ch, l), send: (...a: unknown[]) => void el.sent.push(a), invoke: vi.fn() },
@@ -29,5 +32,25 @@ describe('T-16-35 — preload subscribe', () => {
     offB?.();
     expect(el.sent.at(-1)).toEqual([IPC.unsubscribe, 'approvals']);
     expect(el.sent).toHaveLength(3);
+  });
+});
+
+describe('T-16-40 — cửa sổ project qua preload (F16 R23, R25)', () => {
+  it('openProject gửi id; onChanged và onNavigate là hai kênh riêng, lỗi của một listener không chặn listener khác, huỷ được', () => {
+    const w = el.api?.window;
+    w?.openProject('p1');
+    w?.openProject(42);
+    expect(el.sent).toEqual([[IPC.openProject, 'p1']]);
+    const got: unknown[] = [];
+    w?.onChanged(() => {
+      throw new Error('hỏng');
+    });
+    const off = w?.onChanged((k) => got.push(k));
+    w?.onNavigate((t) => got.push(t));
+    el.on.get(IPC.changed)?.({}, 'settings');
+    el.on.get(IPC.navigate)?.({}, { screen: 'audit' });
+    off?.();
+    el.on.get(IPC.changed)?.({}, 'projects');
+    expect(got).toEqual(['settings', { screen: 'audit' }]);
   });
 });

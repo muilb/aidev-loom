@@ -6,18 +6,17 @@ import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session, sh
 import { openAuditKeys } from './audit.ts';
 import { installBridge } from './bridge.ts';
 import { e2eCipher, e2eFirstKey, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
-import { installShellControls } from './shell-controls.ts';
+import { type ShellControls, installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
-import { IPC } from '../shared/ipc.ts';
-import { focusMainWindow } from './focus-main.ts';
 import { createSessionWindows } from './session-window.ts';
 import { claimSingleInstance } from './single-instance.ts';
 import { createShellBridge } from './shell-open.ts';
-import { createMainWindow, createSessionWindow } from './window.ts';
+import { createSessionWindow } from './window.ts';
+import { setupWorkWindows } from './work-window-setup.ts';
 
 const T0 = Date.now();
 const OUT_DIR = __dirname;
@@ -71,7 +70,8 @@ async function onReady(): Promise<void> {
   const preload = path.join(OUT_DIR, 'preload.cjs');
   // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
   const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
-  let mainWindow: BrowserWindow | null = null;
+  // Cửa sổ chính và cửa sổ theo project (F16 §4.9, T-16-40).
+  const work = setupWorkWindows({ preload, isPackaged: app.isPackaged, engine, controls: (): ShellControls => controls, log });
   const hub = installBridge({
     ipcMain,
     engine,
@@ -80,13 +80,15 @@ async function onReady(): Promise<void> {
     // Bản E2E chỉ ghi lại, không mở trình duyệt / Explorer thật.
     shell: createShellBridge({ engine, aidevHome: home.aidevHome, opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
     openSession: (id) => sessionWindows.open(id),
-    // Cửa sổ phụ → cửa sổ chính + điều hướng (F16 R7/R8).
-    focusMain: (target) => focusMainWindow(mainWindow, target, IPC.navigate),
+    openProject: (id) => work.windows.openProject(id),
+    // Cửa sổ khác → cửa sổ của project nếu đang mở, không thì cửa sổ chính (F16 R7, R8, R26).
+    focusMain: (target) => work.windows.navigate(target),
+    onCommand: work.commandDone,
     log,
   });
   // Đóng / thoát / khay (F16 R17–R21, T-16-10).
-  const controls = installShellControls({ engine, hub, mainWindow: () => mainWindow, userData: app.getPath('userData'), log });
-  instance.onSecond(() => void (controls.lifecycle.quitting() || controls.showMainWindow()));
+  const controls = installShellControls({ engine, hub, windows: work.windows, userData: app.getPath('userData'), log });
+  instance.onSecond(() => void (controls.lifecycle.quitting() || controls.showWindow()));
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome, controls);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
@@ -111,16 +113,7 @@ async function onReady(): Promise<void> {
     })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
-  const win = createMainWindow(preload, app.isPackaged, log);
-  mainWindow = win;
-  controls.attachMainWindow(win);
-  // R17: ✕ / Alt+F4 → khay khi còn session chạy; lifecycle tự quyết (async) nên luôn chặn trước khi chưa thoát.
-  win.on('close', (e) => {
-    if (!controls.lifecycle.onMainWindowClose()) e.preventDefault();
-  });
-  // R19: tắt máy / đăng xuất Windows → Thoát ngay, không hỏi.
-  win.on('session-end', () => controls.lifecycle.onSessionEnd());
-  win.on('closed', () => (mainWindow = null));
+  work.start();
 }
 
 if (instance.primary) void app.whenReady().then(onReady);

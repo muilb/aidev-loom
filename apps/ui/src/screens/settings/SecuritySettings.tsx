@@ -1,5 +1,6 @@
 // Settings › Bảo mật (F12 R10; T-12-09): mức cô lập đang dùng (`isolation.status`, v1: Mức A) với giải thích
 // ngắn: ngăn được gì, không ngăn được gì, quy tắc sử dụng (README §9). Chưa có lựa chọn mức khác ở v1.
+// Engine đang dừng tiến trình bằng cách dự phòng (`treeKill`, T-08-21) → cảnh báo kèm cách xử lý.
 // Khoá audit (R12b, T-12-13): `AuditKeySection`. "Xuất gói chẩn đoán" (R12): `DiagnosticsSection`.
 // Phase 2 (T-12-37): phạm vi đọc cấp app (R15, `ReadScopeSection`); danh sách nhạy cảm built-in (R15) và đường dẫn bảo vệ
 // mặc định (R11) chỉ xem, lấy từ `isolation.status` (cùng nguồn với engine). Guard (R17, T-12-38): `GuardSection`.
@@ -53,7 +54,19 @@ function PatternList({ kind, items }: { kind: 'sensitive' | 'protectedPaths'; it
   );
 }
 
-function IsolationSection({ level }: { level: 'A' | 'B' | 'C' }) {
+/** Engine không dùng được Job Object (ADR-006): dừng session / thoát app có thể sót tiến trình con. */
+function TreeKillWarning() {
+  const { t } = useTranslation('f12');
+  return (
+    <div className="st-warn" role="note" aria-label={t('security.treeKill.title')}>
+      <strong>{t('security.treeKill.title')}</strong>
+      <p>{t('security.treeKill.body')}</p>
+      <p>{t('security.treeKill.fix')}</p>
+    </div>
+  );
+}
+
+function IsolationSection({ level, fallbackKill }: { level: 'A' | 'B' | 'C'; fallbackKill: boolean }) {
   const { t } = useTranslation('f12');
   return (
     <section className="st-group" aria-labelledby="st-iso-title">
@@ -61,6 +74,7 @@ function IsolationSection({ level }: { level: 'A' | 'B' | 'C' }) {
       <p>
         <strong>{t(`security.isolation.level.${level}`)}</strong>
       </p>
+      {fallbackKill && <TreeKillWarning />}
       <p className="st-hint">{t('security.isolation.onlyA')}</p>
       {level === 'A' && (
         <>
@@ -85,7 +99,7 @@ export function SecuritySettings({ security }: { security: AppSettings['security
           {t('settings.loadError', { code: toApiError(iso.error).code })}
         </p>
       ) : (
-        <IsolationSection level={iso.data.level} />
+        <IsolationSection level={iso.data.level} fallbackKill={iso.data.treeKill === 'taskkill'} />
       )}
       <ReadScopeSection value={security.readScope} />
       {iso.isSuccess && (

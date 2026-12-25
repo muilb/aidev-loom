@@ -89,6 +89,17 @@ describe('service-agents — providers.status (F12 R5, R8)', () => {
 });
 
 describe('service-agents — isolation.status (F12 R10)', () => {
+  it('T-08-21: treeKill đọc lại mỗi lần hỏi; engine-host không biết → bỏ trường', async () => {
+    env = kernelEnv({});
+    let method: 'job-object' | 'taskkill' | undefined = 'job-object';
+    registerAgentsHandlers(env.router, undefined, () => method);
+    expect(await env.call('isolation.status', {})).toMatchObject({ treeKill: 'job-object' });
+    method = 'taskkill';
+    expect(await env.call('isolation.status', {})).toMatchObject({ treeKill: 'taskkill' });
+    method = undefined;
+    expect(await env.call('isolation.status', {})).not.toHaveProperty('treeKill');
+  });
+
   it('v1: Mức A', async () => {
     setup();
     expect(await env.call('isolation.status', {})).toEqual({ level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] });
