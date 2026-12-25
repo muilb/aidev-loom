@@ -253,9 +253,10 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
    transcript và file phiên SDK. Đề xuất: Phase 2 `data.cleanupPreview` gồm ba loại của F13 R9; worktree và cache check giữ
    nút riêng ở tab project (F12 R3d, F10 R9). Cách khác: thêm cổng `CleanupSource` để F10, F08 đăng ký loại của mình (thêm
    khoảng 25 dòng ở `service-audit`).
-5. **Chạy nền khi rảnh.** R9 đòi mọi lần xoá có xem trước và xác nhận. Đề xuất: chạy nền chỉ nén gzip (ghi `data_cleanup`
-   `kind: transcript_gzip`, `actor=system`); xoá thân transcript và file phiên SDK chỉ qua "Dọn ngay". "Rảnh" là không có
-   session `running` trong 5 phút, tối đa một lần mỗi ngày. Khoá audit không ghi được thì không nén.
+5. **Chạy nền khi rảnh (đã đóng).** R9 đòi mọi lần xoá có xem trước và xác nhận. Owner chốt 2026-12-24 theo đề xuất (đã
+   làm ở T-13-11, #595): chạy nền chỉ nén gzip (ghi `data_cleanup` `kind: transcript_gzip`, `actor=system`); xoá thân
+   transcript và file phiên SDK chỉ qua "Dọn ngay". "Rảnh" là không có session `running` trong 5 phút, tối đa một lần mỗi
+   24 giờ. Khoá audit không ghi được thì không nén.
 6. **Xuất khi khoá audit không ghi được.** R4b nói xuất vẫn chạy; R1 và AC-13-13 đòi event `audit_exported`. Đề xuất: vẫn
    xuất, không ghi event, kết quả có `auditRecorded: false` và UI ghi rõ bản xuất này không có trong lịch sử audit.
 7. **Chọn file xuất.** R6 nói "file người dùng chọn"; bridge desktop chỉ có `dialog.pickFolder` (01 §4). Đề xuất A: chọn
