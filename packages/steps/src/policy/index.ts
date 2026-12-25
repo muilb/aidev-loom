@@ -4,13 +4,12 @@
 // với policy đã hợp trong snapshot. Có vi phạm → approval `policy_override` qua `ctx.human` (R10, không `goto`); lõi áp
 // quyết định: Override → `passed` (`overridden: true`), Từ chối → `failed: policy_violation`. Finding nguồn `policy`.
 import {
-  DEFAULT_POLICY, PolicyFileSchema, PolicyWithSchema, mergePolicy, type PolicyFile, type PolicyStepOutput, type PolicyViolation,
+  DEFAULT_POLICY, PolicyFileSchema, PolicyWithSchema, mergePolicy, type CheckGateway, type PolicyDiffEntry, type PolicyFile, type PolicyPort,
+  type PolicyStepOutput, type PolicyViolation,
 } from '@aidev/contracts';
 import type { StepContext, StepResult, StepType } from '@aidev/kernel';
-import type { PolicyCapable, PolicyPort } from './port.ts';
-import { evaluatePolicy, needsContent, type PolicyDiffEntry } from './rules.ts';
+import { evaluatePolicy, needsContent } from './rules.ts';
 
-export type { PolicyCapable, PolicyPort } from './port.ts';
 type PolicyWith = Record<string, never>;
 type Out = StepResult<PolicyStepOutput>;
 type Reason = 'config_error' | 'internal_error' | 'workspace_error' | 'interrupted' | 'unchecked_commit';
@@ -60,7 +59,7 @@ async function withContent(port: PolicyPort, policy: PolicyFile, base: string, s
 export async function runPolicyStep(ctx: StepContext<PolicyWith>): Promise<Out> {
   const ws = ctx.workspace;
   if (!ws) return fail('config_error', 'Bước policy cần session có worktree');
-  const port = (ctx.checks as PolicyCapable).policy;
+  const port = (ctx.checks as CheckGateway).policy;
   if (!port) return fail('internal_error', 'ctx.checks chưa nối cổng policy (engine-host)');
   const policy = readPolicy(port.snapshotPolicy());
   if (!policy) return fail('config_error', 'Policy trong snapshot sai schema aidev/policy@1');

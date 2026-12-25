@@ -10,7 +10,7 @@ import { RepoObjectError } from './proven-objects.ts';
 
 export type DiffStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
 
-/** Một file của diff `from..to`. Cùng hình với `PolicyDiffEntry` của `steps/policy` (chưa gồm nội dung). */
+/** Một file của diff `from..to`. Cùng hình với `PolicyDiffEntry` của contracts (chưa gồm nội dung). */
 export interface RawDiffEntry {
   status: DiffStatus;
   /** Đường dẫn sau (với D: đường dẫn đã xoá), `/`, tương đối gốc repo. */
