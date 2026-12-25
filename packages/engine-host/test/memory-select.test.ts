@@ -3,11 +3,10 @@
 // adapter store nên test nằm ở engine-host.
 import { openStore } from '@aidev/adapter-store';
 import { MemoryUsageRecordSchema, type Db, type MemorySelectRequest, type MemorySource, type MemoryUnit, type ModelInfo } from '@aidev/contracts';
-import { createMemoryGateway, createMemoryIndexes, type MemoryBlockStore, requestFiles, type StoredBlock, type VerifyMarker } from '@aidev/service-memory';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { estimateMemoryTokens } from '@aidev/service-memory-retrieval';
+import { createMemoryGateway, createMemoryIndexes, estimateMemoryTokens, type MemoryBlockStore, requestFiles, type StoredBlock, type VerifyMarker } from '@aidev/service-memory-retrieval';
 import { defaultEngineGit } from '../src/index.ts';
 import { attachMemory, fileBlockStore } from '../src/memory-tree.ts';
 import { UNSUPPORTED_STEP_GATEWAYS } from '../src/step-gateways.ts';

@@ -2,8 +2,8 @@
 // `link` (chiều đi) + `backlink`.
 import type { IndexHit, IndexQuery, IndexSet, MemoryIndex, MemoryUnit, RetrievalContext, Selection } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { EPISODE_TAGS } from '@aidev/service-memory-retrieval';
-import { createScoreStrategy, SCORE_ID, SCORE_WEIGHTS, SCORE_ZONES } from '../src/index.ts';
+import { EPISODE_TAGS } from '../src/context.ts';
+import { createScoreStrategy, SCORE_ID, SCORE_WEIGHTS, SCORE_ZONES } from '../src/score.ts';
 
 const unit = (id: string, o: Partial<MemoryUnit> = {}): MemoryUnit => ({
   id, tier: 'semantic', scope: 'team', kind: 'pitfall', title: id, summary: `tóm tắt ${id}`, paths: [], tags: [], links: [], status: 'active',

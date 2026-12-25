@@ -1,7 +1,7 @@
 // Settings › Agent (F12 R5–R7; T-12-08): provider từ registry + trạng thái đăng nhập (không tốn token, không hiện
 // giá trị key) + hướng dẫn; chuỗi agent theo vai trò gốc; kết quả resolve thực tế cho một project.
 // Nhãn "mặc định" / "đã sửa" theo `agentRoleSources`; "Về mặc định" → `settings.update({agents:{roles:{<role>:null}}})`
-// (AC-12-40). Phase 2 (T-12-34): reviewer có `diversity` / `onUnavailable` (R6b); dòng bị chặn bởi `readScope` cấp app;
+// (AC-12-40). Phase 2 (T-12-34): reviewer có `diversity`, vai trò của workflow có `onUnavailable` (R6b; T-12-51); dòng bị chặn bởi `readScope` cấp app;
 // cảnh báo ngay khi chuỗi rỗng / toàn mục không dùng được (AC-12-19); chú thích "project X đang ghi đè" (AC-12-29);
 // đích `provider:<id>` của khung cuộn tới provider (AC-16-05). Vai trò tuỳ chỉnh (R6c; T-12-35): hộp "Thêm vai trò", lồng dưới
 // vai trò gốc kèm số workflow, xoá có cảnh báo; vai trò của project chỉ xem, lỗi `.aidev/roles.yaml` (AC-12-20, AC-12-21 UI).
@@ -62,9 +62,9 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
     update.mutate({ agents: { roles: { [role]: assignment } } }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ['agents.resolve'] }) });
   }
   const save = (role: AgentRole, chain: AgentRef[] | null) => send(role, chain === null ? null : { ...agents.roles[role], chain });
-  /** Vai trò reviewer đang dùng (đã sửa, hoặc mặc định built-in). Đổi tuỳ chọn khi đang mặc định → lưu kèm chuỗi mặc định. */
-  const reviewer = agents.roles.reviewer ?? view.agentDefaults.roles.reviewer;
-  const saveReviewer = (patch: ReviewerPatch) => send('reviewer', { ...reviewer, ...patch });
+  /** Cách gán vai trò đang dùng (đã sửa, hoặc mặc định built-in). Đổi tuỳ chọn khi đang mặc định → lưu kèm chuỗi mặc định. */
+  const assignmentOf = (role: AgentRole) => agents.roles[role] ?? view.agentDefaults.roles[role];
+  const saveOptions = (role: AgentRole, patch: ReviewerPatch) => send(role, { ...assignmentOf(role), ...patch });
   const items = roles.data?.items ?? [];
   const overriddenBy = (role: AgentRole) => items.find((r) => r.id === role && r.source === 'builtin')?.overriddenBy ?? [];
   /** Chuỗi đang dùng của vai trò gốc: vai trò tuỳ chỉnh không có chuỗi riêng thì dùng chuỗi này (01 §3.3). */
@@ -92,7 +92,8 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
             onSave={(c) => save(role, c)}
           >
             <OverriddenBy projects={overriddenBy(role)} />
-            {role === 'reviewer' && <ReviewerOptions assignment={reviewer} saving={update.isPending} onSave={saveReviewer} />}
+            {/* `assistant` không có: chat không tự chuyển agent (F06 R5b), người dùng đổi rồi bấm Tiếp tục chat. */}
+            {role !== 'assistant' && <ReviewerOptions assignment={assignmentOf(role)} showDiversity={role === 'reviewer'} saving={update.isPending} onSave={(patch) => saveOptions(role, patch)} />}
           </RoleChainEditor>
           <CustomRoleList
             base={role}

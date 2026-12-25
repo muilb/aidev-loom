@@ -2,7 +2,9 @@
 // `engine-host/test/memory-verify.test.ts`.
 import type { IndexHit, IndexQuery, IndexSet, MemoryIndex, MemoryUnit, RetrievalContext, SourceRef } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { createScoreStrategy, createVerifyMarker, packMemory, retrieveVerified, SCORE_WEIGHTS, VERIFY_LIMITS, type VerifyGit, withVerify } from '../src/index.ts';
+import { packMemory } from '../src/packer.ts';
+import { createScoreStrategy, SCORE_WEIGHTS } from '../src/score.ts';
+import { createVerifyMarker, retrieveVerified, VERIFY_LIMITS, type VerifyGit, withVerify } from '../src/verify.ts';
 
 const unit = (id: string, o: Partial<MemoryUnit> = {}, sources?: SourceRef[]): MemoryUnit => Object.freeze<MemoryUnit>({
   id, tier: 'semantic', scope: 'team', kind: 'pitfall', title: id, summary: `tóm tắt ${id}`, paths: [], tags: [], links: [], status: 'active',

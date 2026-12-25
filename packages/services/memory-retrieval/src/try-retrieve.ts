@@ -3,10 +3,11 @@
 import {
   type ApiOutput, type ApiParsedInput, MEMORY_PAGE_MAX, memoryCapTokens, type MemoryConfig, type MemoryLoadRef, type MemorySource, redactSecrets, type RetrievalContext,
 } from '@aidev/contracts';
-import { fail, publicId, safeLine } from '@aidev/service-memory-retrieval';
-import type { MemoryIndexes } from './indexes.ts';
 import { packMemory } from './packer.ts';
 import { bodiesOf, requestFiles, strategy, usageRows } from './select.ts';
+import type { MemoryIndexes } from './indexes.ts';
+import { fail, publicId } from './public.ts';
+import { safeLine } from './text.ts';
 import { retrieveVerified, type VerifyMarker } from './verify.ts';
 
 export interface TryRetrieveDeps {

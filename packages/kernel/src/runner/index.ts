@@ -9,6 +9,7 @@ import { sessionEvents, sessionTranscript } from './queries.ts';
 import { runtimeOf } from '../session/runtime.ts';
 
 export { ABORT_GRACE_MS, emptyDir } from './agent-gateway.ts';
+export { diversityConflict } from './agent-fallback.ts';
 export { cachePercent } from './turn-usage.ts';
 export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';

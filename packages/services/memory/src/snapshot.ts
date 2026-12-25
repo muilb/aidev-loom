@@ -2,8 +2,9 @@
 // `memoryConfig` (cấu hình đã gộp + chiến lược `active` / `shadow` + `memoryHoldout`). Lõi lưu và băm khe (T-06-45,
 // `runner/snapshot.ts`), không cần cổng lõi riêng. `MemoryService.select` (T-15-10) đọc lại hai khe này để chọn mục đúng
 // phiên bản đã chốt lúc tạo session, kể cả khi resume.
-import { MEMORY_CONFIG_SCHEMA, MemoryConfigFileSchema, resolveMemoryConfig, type MemoryConfig, type MemoryConfigFile, type MemoryLoadRef, type MemorySource, type ProjectMemorySettings } from '@aidev/contracts';
+import { MEMORY_CONFIG_SCHEMA, MemoryConfigFileSchema, resolveMemoryConfig, type MemoryConfigFile, type MemoryLoadRef, type MemorySource, type ProjectMemorySettings } from '@aidev/contracts';
 import type { SnapshotScope, SnapshotSlot } from '@aidev/kernel';
+import type { MemorySnapshotConfig } from '@aidev/service-memory-retrieval';
 import { parse } from 'yaml';
 import { cleanText } from './entry.ts';
 
@@ -28,17 +29,6 @@ export interface MemorySnapshotDeps {
   /** Nguồn v1 (R8); `wiki` ở Phase 3. */
   sources: { team: MemorySource; episodes: MemorySource; personal: MemorySource };
   onError?: ((err: unknown) => void) | undefined;
-}
-
-/** Khe `memoryConfig`: cấu hình đã gộp lúc tạo session (R14, R54). */
-export interface MemorySnapshotConfig extends MemoryConfig {
-  enabled: boolean;
-  /** Commit cấu hình đã đọc (02 §3.9): `select` (T-15-10) nạp lại nguồn ở đúng commit này khi index không còn phiên bản đã chốt. */
-  configSha: string;
-  /** Holdout (R52) là Phase 3: Phase 2 không chọn session nào chạy không memory. */
-  memoryHoldout: false;
-  /** `.aidev/memory.yaml` sai hay major chưa hỗ trợ (02 §3.9b): file bị bỏ qua, dùng mặc định; lý do ngắn, không trích nội dung. */
-  fileIssue?: string;
 }
 
 /** Khe `memoryVersions`: phiên bản của từng nguồn đã bật (tree hash `.aidev/memory`, mốc episode, memory cá nhân). */
