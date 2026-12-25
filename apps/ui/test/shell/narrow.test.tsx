@@ -82,4 +82,15 @@ describe('AC-16-09: cửa sổ hẹp', () => {
     await userEvent.setup().click(bar().getByText('Cần bạn 3'));
     expect(screen.getByRole('button', { name: 'Cần bạn, 3 việc đang chờ' }).getAttribute('aria-current')).toBe('page');
   });
+
+  it('T-08-21, F16 R7: engine dừng tiến trình bằng cách dự phòng → 760 px vẫn còn ⚠, bấm mở Settings', async () => {
+    setWindowWidth(760, false);
+    const engine = createFakeEngine();
+    engine.handle('isolation.status', () => ({ level: 'A', supported: ['A'], sensitive: [], protectedPaths: [], treeKill: 'taskkill' }));
+    await renderShellApp('vi', { engine });
+    const mark = await bar().findByRole('img', { name: 'Dừng tiến trình bằng cách dự phòng' });
+    expect(bar().queryByText('Mức A')).toBeNull();
+    await userEvent.setup().click(mark);
+    expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+  });
 });

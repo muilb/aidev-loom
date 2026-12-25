@@ -12,6 +12,7 @@ import {
 import type { DecisionEval } from '@aidev/engine-host';
 import { ArgsError, parseCliArgs, type ResumeArgs, type RunArgs } from './args.ts';
 import { evalCommand } from './decide-eval.ts';
+import { isMemoryEval, memoryEvalCommand } from './memory-eval.ts';
 
 export interface RunIo {
   out(line: string): void;
@@ -63,11 +64,14 @@ function printError(io: RunIo, err: unknown): number {
   return EXIT_FAILED;
 }
 
-/** Project của `--project`: đăng ký lần đầu; đã có trong `AIDEV_HOME` của CLI (`conflict: duplicate`) → dùng lại. */
 async function projectId(api: EngineApi, args: RunArgs): Promise<string | undefined> {
-  if (args.project === undefined) return undefined;
+  return args.project === undefined ? undefined : registerProject(api, args.project);
+}
+
+/** Project của `--project`: đăng ký lần đầu; đã có trong `AIDEV_HOME` của CLI (`conflict: duplicate`) → dùng lại. */
+export async function registerProject(api: EngineApi, path: string): Promise<string> {
   try {
-    const { project } = await api.call('project.register', { path: args.project });
+    const { project } = await api.call('project.register', { path });
     return project.id;
   } catch (err) {
     const e = err instanceof ApiFailure ? err.error : null;
@@ -166,6 +170,7 @@ async function resumeCommand(api: EngineApi, args: ResumeArgs, io: RunIo): Promi
 /** `evaluator`: chỉ lệnh `decide eval` cần. */
 export async function runCli(argv: readonly string[], api: EngineApi, io: RunIo, evaluator?: DecisionEval): Promise<number> {
   try {
+    if (isMemoryEval(argv)) return await memoryEvalCommand(api, argv, (p) => registerProject(api, p), io);
     const args = parseCliArgs(argv);
     if (args.command === 'decide-eval') {
       if (!evaluator) throw new Error('chưa nối decide eval');

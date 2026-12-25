@@ -125,8 +125,12 @@ export interface BridgeOptions {
   pickFolder(sender: WebContents): Promise<string | null>;
   /** Cửa sổ phụ của session (F16 R12); `false` = id không hợp lệ. */
   openSession(sessionId: unknown): boolean;
-  /** Đưa cửa sổ chính lên trước + điều hướng (focus-main.ts); `false` = target sai dạng. */
+  /** Cửa sổ của project (F16 R23); `false` = id không hợp lệ. */
+  openProject(projectId: unknown): boolean;
+  /** Đưa cửa sổ của project trong target, không có thì cửa sổ chính, lên trước + điều hướng (R26); `false` = target sai dạng. */
   focusMain(target: unknown): boolean;
+  /** Lệnh engine của một cửa sổ vừa thành công (R25, R28). */
+  onCommand(name: string, input: unknown, senderId: number): void;
   /** Bridge khoá audit (01 §4, T-16-12). */
   audit: Pick<AuditKeys, 'state' | 'rotateKey' | 'resetKey'>;
   /** Mở URL `https:` / thư mục worktree (F01 Q4, T-01-12). */
@@ -173,12 +177,15 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
     opts.log('bridge:untrusted-sender', { channel });
   }
 
-  opts.ipcMain.handle(IPC.call, (e, name: unknown, input: unknown) => {
+  opts.ipcMain.handle(IPC.call, async (e, name: unknown, input: unknown) => {
     if (!isTrustedSender(e)) {
       rejected(IPC.call);
       return { ok: false, error: apiError('unsupported', 'Sender không hợp lệ', { reason: 'untrusted_sender' }) } satisfies CallResult;
     }
-    return handleCall(opts.engine, name, input);
+    const senderId = e.sender.id;
+    const res = await handleCall(opts.engine, name, input);
+    if (res.ok) opts.onCommand(name as string, input, senderId);
+    return res;
   });
   opts.ipcMain.on(IPC.subscribe, (e, raw: unknown) => {
     const topic = TopicSchema.safeParse(raw);
@@ -199,6 +206,9 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
   });
   opts.ipcMain.on(IPC.openSession, (e, sessionId: unknown) => {
     if (!isTrustedSender(e) || !opts.openSession(sessionId)) rejected(IPC.openSession);
+  });
+  opts.ipcMain.on(IPC.openProject, (e, projectId: unknown) => {
+    if (!isTrustedSender(e) || !opts.openProject(projectId)) rejected(IPC.openProject);
   });
   opts.ipcMain.on(IPC.focusMain, (e, target: unknown) => {
     if (!isTrustedSender(e) || !opts.focusMain(target)) rejected(IPC.focusMain);

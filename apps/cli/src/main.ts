@@ -1,4 +1,4 @@
-// Điểm vào `aidev-cli`: `node apps/cli/src/main.ts run <workflowId> …` | `resume <sessionId>` | `decide eval <dataset>` | `memory lint` | `verify` (Node ≥ 22.18 chạy thẳng
+// Điểm vào `aidev-cli`: `node apps/cli/src/main.ts run <workflowId> …` | `resume <sessionId>` | `decide eval <dataset>` | `memory lint` | `memory eval` | `verify` (Node ≥ 22.18 chạy thẳng
 // TypeScript). Cần `AIDEV_HOME` riêng; `AIDEV_AUDIT_KEY_HEX` tuỳ chọn. Không in giá trị biến môi trường nào.
 // Engine khởi động TRƯỚC khi báo lỗi tham số: thư mục của app desktop (`audit-keys.json`) bị từ chối với mọi lệnh (INV-10).
 // Riêng `memory lint` và `verify` chỉ đọc git, không mở engine và không đụng `AIDEV_HOME`.

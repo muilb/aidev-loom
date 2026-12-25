@@ -56,30 +56,40 @@ function openSession(sessionId: string): void {
   if (typeof sessionId === 'string') ipcRenderer.send(IPC.openSession, sessionId);
 }
 
-/** Từ cửa sổ phụ: đưa cửa sổ chính lên trước, rồi (nếu có `target`) cửa sổ chính nhận `onNavigate` (F16 R7/R8). */
+/** "Mở project trong cửa sổ mới" (F16 R23): main kiểm `projectId`, đã có cửa sổ của project đó thì đưa lên trước. */
+function openProject(projectId: string): void {
+  if (typeof projectId === 'string') ipcRenderer.send(IPC.openProject, projectId);
+}
+
+/** Từ cửa sổ khác: đưa cửa sổ của project trong `target` (R26), không có thì cửa sổ chính lên trước, rồi (nếu có `target`) cửa sổ chính nhận `onNavigate` (F16 R7/R8). */
 function focusMain(target?: unknown): void {
   ipcRenderer.send(IPC.focusMain, target);
 }
 
-type NavigateListener = (target: unknown) => void;
-const navigateListeners = new Set<{ cb: NavigateListener }>();
-ipcRenderer.on(IPC.navigate, (_e, target: unknown) => {
-  for (const entry of [...navigateListeners]) {
-    try {
-      entry.cb(target);
-    } catch {
-      // Lỗi của một listener không chặn listener khác.
+/** Nghe một kênh một giá trị main → renderer; trả hàm đăng ký, mỗi lượt đăng ký trả hàm huỷ. */
+function channelListener(channel: string, name: string): (cb: (value: unknown) => void) => () => void {
+  const entries = new Set<{ cb: (value: unknown) => void }>();
+  ipcRenderer.on(channel, (_e, value: unknown) => {
+    for (const entry of [...entries]) {
+      try {
+        entry.cb(value);
+      } catch {
+        // Lỗi của một listener không chặn listener khác.
+      }
     }
-  }
-});
-
-/** Cửa sổ chính nghe điều hướng do main gửi (target đã được main kiểm). Trả hàm huỷ. */
-function onNavigate(cb: NavigateListener): () => void {
-  if (typeof cb !== 'function') throw new TypeError('onNavigate(cb)');
-  const entry = { cb };
-  navigateListeners.add(entry);
-  return () => void navigateListeners.delete(entry);
+  });
+  return (cb) => {
+    if (typeof cb !== 'function') throw new TypeError(`${name}(cb)`);
+    const entry = { cb };
+    entries.add(entry);
+    return () => void entries.delete(entry);
+  };
 }
+
+/** Cửa sổ chính và cửa sổ project nghe điều hướng do main gửi (target đã được main kiểm). */
+const onNavigate = channelListener(IPC.navigate, 'onNavigate');
+/** Cài đặt hoặc project vừa đổi ở cửa sổ khác: `'settings' | 'projects'` (F16 R25). */
+const onChanged = channelListener(IPC.changed, 'onChanged');
 
 /** Bridge khoá audit (01 §4, F12 R12b): main xử lý safeStorage; kết quả không chứa vật liệu khoá. */
 async function auditInvoke(channel: string, ...args: unknown[]): Promise<unknown> {
@@ -107,7 +117,7 @@ contextBridge.exposeInMainWorld(
     subscribe,
     dialog: Object.freeze({ pickFolder }),
     audit,
-    window: Object.freeze({ openSession, focusMain, onNavigate }),
+    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged }),
     shell,
   }),
 );

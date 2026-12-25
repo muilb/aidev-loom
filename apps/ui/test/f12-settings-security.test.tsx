@@ -104,6 +104,17 @@ describe('Settings › Bảo mật Phase 2 (T-12-37)', () => {
     }
   });
 
+  it('T-08-21, F12 R10: engine dừng tiến trình bằng cách dự phòng → cảnh báo kèm cách xử lý; bình thường thì không có', async () => {
+    const status = { level: 'A' as const, supported: ['A' as const], sensitive: [], protectedPaths: [] };
+    await open('worktree', { 'isolation.status': () => ({ ...status, treeKill: 'taskkill' }) });
+    const note = within(screen.getByRole('region', { name: 'Mức cô lập agent' })).getByRole('note');
+    expect(note.textContent).toContain('có thể sót tiến trình con');
+    expect(note.textContent).toContain('Cách xử lý');
+    cleanup();
+    await open('worktree', { 'isolation.status': () => ({ ...status, treeKill: 'job-object' }) });
+    expect(within(screen.getByRole('region', { name: 'Mức cô lập agent' })).queryByRole('note')).toBeNull();
+  });
+
   it('F12 R11, R15: engine trả danh sách rỗng → nói rõ chưa có; isolation.status lỗi → vẫn đổi được phạm vi đọc', async () => {
     await open('worktree', { 'isolation.status': () => ({ level: 'A', supported: ['A'], sensitive: [], protectedPaths: [] }) });
     expect(screen.getAllByText('Engine chưa trả danh sách này nên app không hiện được.')).toHaveLength(2);

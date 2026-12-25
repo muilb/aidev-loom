@@ -107,7 +107,7 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
-      focusMain,
+      openProject: () => true, onCommand: () => undefined, focusMain,
       log,
     });
     const h = ons.get(IPC.focusMain);

@@ -1,6 +1,7 @@
 // `data.cleanup` (F13 R9, F12 R14b, T-13-11; AC-12-34 phần engine): dọn đúng các mục của bản xem trước. Trước khi đụng
 // từng mục thì kiểm lại; mục đã đổi (session được ghim, chạy lại; tệp khác cỡ / thời điểm sửa, thành liên kết, không còn)
-// → bỏ qua, đếm vào `skipped`. Mỗi loại một event `data_cleanup`; không bao giờ xoá event. Tắt engine hay huỷ giữa chừng:
+// → bỏ qua, đếm vào `skipped`. Nén: một event `data_cleanup` mỗi lượt; hai loại xoá: một event mỗi lô `CLEANUP_BATCH` mục
+// (T-13-22), mất điện giữa chừng thì các lô đã xong vẫn có dấu vết. Không bao giờ xoá event. Tắt engine hay huỷ giữa chừng:
 // tệp gốc chỉ mất sau khi bản nén đã ghi xong, đọc lại đúng và đổi tên xong.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -16,6 +17,8 @@ import { abortError, yieldLoop } from './verify.ts';
 
 /** Provider xoá hỏng liên tiếp chừng này phiên (CLI treo, không chạy được) → bỏ các phiên còn lại của provider đó. */
 export const PROVIDER_FAILS_MAX = 3;
+/** Hai loại xoá (thân transcript, phiên SDK) ghi `data_cleanup` sau mỗi lô chừng này mục; nén không mất dữ liệu nên ghi một lần. */
+export const CLEANUP_BATCH = 20;
 
 const SESSION_SQL = `SELECT s.ended_at AS endedAt FROM sessions s WHERE s.id = ? AND ${DONE_SQL}`;
 const SDK_IN_USE_SQL = `SELECT 1 AS n FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id JOIN sessions s ON s.id = r.session_id
@@ -94,15 +97,21 @@ interface KindRun {
   onError: (err: unknown) => void;
 }
 
-/** Dọn hết các mục của một loại rồi ghi event, cả khi bị huỷ giữa chừng (phần đã dọn vẫn được ghi). */
+/**
+ * Dọn hết các mục của một loại, ghi event cho phần đã dọn: loại xoá sau mỗi lô `CLEANUP_BATCH` mục, còn lại lúc kết thúc, cả
+ * khi bị huỷ giữa chừng. Tổng `items` / `bytes` các event của một lượt bằng kết quả trả về.
+ */
 async function runKind(services: CleanupServices, k: KindRun, signal: AbortSignal): Promise<CleanupKindResult> {
   const { kind, jobs, actor, step, onError } = k;
   const r: CleanupKindResult = { kind, items: 0, bytes: 0, skipped: 0 };
-  let recorded = false;
+  const batch = kind === 'transcript_gzip' ? Infinity : CLEANUP_BATCH;
+  let pending = { items: 0, bytes: 0 };
+  let closed = false; // DB đã đóng: không ghi thêm
   const record = () => {
-    if (recorded) return;
-    recorded = true;
-    if (r.items > 0) services.events.transact((emit) => emit({ type: 'data_cleanup', actor, payload: { kind, items: r.items, bytes: r.bytes } }));
+    if (closed || pending.items === 0) return;
+    const payload = { kind, ...pending };
+    services.events.transact((emit) => emit({ type: 'data_cleanup', actor, payload }));
+    pending = { items: 0, bytes: 0 };
   };
   // Tắt engine: DB đóng ngay sau tín hiệu, nên ghi phần đã làm luôn tại đây.
   const onAbort = () => {
@@ -112,6 +121,7 @@ async function runKind(services: CleanupServices, k: KindRun, signal: AbortSigna
     } catch (err) {
       onError(err);
     }
+    closed = true;
   };
   signal.addEventListener('abort', onAbort);
   try {
@@ -124,12 +134,14 @@ async function runKind(services: CleanupServices, k: KindRun, signal: AbortSigna
         else {
           r.items += 1;
           r.bytes += bytes;
+          pending = { items: pending.items + 1, bytes: pending.bytes + bytes };
         }
       } catch (err) {
         if (signal.aborted) break;
         r.skipped += 1;
         onError(err);
       }
+      if (pending.items >= batch) record();
       step();
       await yieldLoop();
     }
