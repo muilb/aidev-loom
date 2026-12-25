@@ -144,5 +144,13 @@
       "estimate": "ước lượng",
       "exact": "đo chính xác"
     }
+  },
+  "cleanup": {
+    "running": "Đang dọn dữ liệu",
+    "progress": "{{done}} / {{total}} mục",
+    "cancel": "Dừng dọn",
+    "other": "Đã có một lượt dọn khác đang chạy (có thể là lượt app tự nén khi rảnh) nên lượt vừa yêu cầu không chạy. Dưới đây là lượt đang có đó.",
+    "cancelled": "Đã dừng dọn. Phần đã dọn không hoàn lại, phần còn lại giữ nguyên.",
+    "lost": "Engine không còn chạy lượt dọn này và không có kết quả. Bấm \"Dọn ngay\" để xem còn gì cần dọn."
   }
 }

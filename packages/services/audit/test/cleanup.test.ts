@@ -523,11 +523,17 @@ describe('service-audit — nén nền khi app rảnh (T-13-11, plan F13 Q5)', (
       h.fn?.();
       await new Promise((r) => setTimeout(r, 40));
     };
+    /** Nhịp phải nén: chờ đúng lúc lượt này ghi xong event (máy CI chậm có thể mất hơn 40 ms), rồi test mới đổi giờ tiếp. */
+    const tickGzip = async (at: number) => {
+      const before = t.recorded().length;
+      await tick(at);
+      await vi.waitFor(() => expect(t.recorded()).toHaveLength(before + 1), { timeout: 5000, interval: 2 });
+    };
     const state = (ts: number) => {
       s.e.setNow(ts);
       s.e.services.events.transact((emit) => emit({ type: 'session_state', actor: 'system', payload: { from: 'running', to: 'succeeded' } } as never));
     };
-    return { s, t, h, mid, old, claude, tick, state };
+    return { s, t, h, mid, old, claude, tick, tickGzip, state };
   }
   const gz = (x: ReturnType<typeof idleSetup>) => fs.existsSync(turn(x.s, x.mid, 1, '.jsonl.gz'));
 
@@ -536,7 +542,7 @@ describe('service-audit — nén nền khi app rảnh (T-13-11, plan F13 Q5)', (
     expect(x.h.ms).toBe(IDLE_CHECK_MS);
     await x.tick(NOW + IDLE_AFTER_MS - 1);
     expect(gz(x)).toBe(false);
-    await x.tick(NOW + IDLE_AFTER_MS);
+    await x.tickGzip(NOW + IDLE_AFTER_MS);
     expect(readTurnText(turn(x.s, x.mid, 1, '.jsonl.gz'))).toBe('nén');
     expect(fs.existsSync(turn(x.s, x.old, 1))).toBe(true);
     expect(x.claude.asked).toEqual([]);
@@ -552,14 +558,14 @@ describe('service-audit — nén nền khi app rảnh (T-13-11, plan F13 Q5)', (
     x.state(NOW + DAY / 2);
     await x.tick(NOW + DAY / 2 + IDLE_AFTER_MS - 1);
     expect(gz(x)).toBe(false);
-    await x.tick(NOW + DAY / 2 + IDLE_AFTER_MS);
+    await x.tickGzip(NOW + DAY / 2 + IDLE_AFTER_MS);
     expect(gz(x)).toBe(true);
   });
 
   it('F13 R9: tối đa một lần mỗi 24 giờ, kể cả sau khi mở lại app', async () => {
     const x = idleSetup();
     const t0 = NOW + IDLE_AFTER_MS;
-    await x.tick(t0);
+    await x.tickGzip(t0);
     const next = x.s.add({ turns: [{ file: 'sau' }] });
     const done = () => fs.existsSync(turn(x.s, next, 1, '.jsonl.gz'));
     await x.tick(t0 + IDLE_EVERY_MS - 1);
@@ -571,7 +577,7 @@ describe('service-audit — nén nền khi app rảnh (T-13-11, plan F13 Q5)', (
     x.s.e.setNow(t0 + DAY / 2 + IDLE_AFTER_MS);
     await idle();
     expect(items).toEqual([]);
-    await x.tick(t0 + IDLE_EVERY_MS);
+    await x.tickGzip(t0 + IDLE_EVERY_MS);
     expect(done()).toBe(true);
   });
 

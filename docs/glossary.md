@@ -320,6 +320,10 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | shared cache | cache dùng chung | 共有キャッシュ | F08 R1b |
 | clean up worktrees | Dọn worktree | ワークツリーを整理 | gỡ worktree của session đã kết thúc quá N ngày |
 | clean up remote branches | Dọn branch trên remote | リモートブランチを整理 | chỉ `aidev/<user>/*` của dev |
+| clean up data | Dọn dữ liệu | データの整理 | Settings › Chung: nén / xoá transcript và file phiên cũ (F12 R14b) |
+| clean up now | Dọn ngay | 今すぐ整理 | luôn mở bản xem trước, chưa dọn gì |
+| delete transcript content | Xoá nội dung transcript | トランスクリプトの内容を削除 | event và số liệu lượt vẫn giữ (F13 R9) |
+| provider session files | File phiên Claude / Codex | Claude / Codex のセッションファイル | lịch sử phiên do CLI tự ghi ra đĩa (F06 R17) |
 | remove (worktree) / delete (branch) | Gỡ / Xoá | 削除 | |
 | PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
 | not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
