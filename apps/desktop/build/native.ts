@@ -42,3 +42,47 @@ export function stageBetterSqlite(repoRoot: string, appRoot: string): { dir: str
   const files = fs.readdirSync(dst, { recursive: true, encoding: 'utf8' }).map((f) => f.split(path.sep).join('/'));
   return { dir: dst, files: files.sort() };
 }
+
+export const KOFFI_REL = path.join(NATIVE_MODULES_REL, 'koffi');
+
+/** Gói DUY NHẤT dùng koffi (`job-object.ts`) — lấy đúng bản của nó. */
+export function processAdapterPackageJson(repoRoot: string): string {
+  return path.join(repoRoot, 'packages', 'adapters', 'process', 'package.json');
+}
+
+/** JS cần để nạp koffi (bỏ doc/, vendor/, lib/ và mã C++): `*.js`, `*.cjs`, package.json, giấy phép. */
+const KOFFI_FILE = /(^|\/)(package\.json|LICENSE\.txt)$|\.c?js$/;
+const KOFFI_SKIP = /^(doc|vendor|lib)\//;
+
+function copyMatching(src: string, dst: string, keep: (rel: string) => boolean): string[] {
+  const files = (fs.readdirSync(src, { recursive: true, encoding: 'utf8' }) as string[])
+    .map((f) => f.split(path.sep).join('/'))
+    .filter((f) => keep(f) && fs.statSync(path.join(src, f)).isFile());
+  for (const f of files) place(path.join(src, f), path.join(dst, f));
+  return files;
+}
+
+/**
+ * Chép koffi vào `out/node_modules` (sau `stageBetterSqlite`, vì hàm đó xoá thư mục). `strict` (build đóng gói `--vendor`):
+ * thiếu prebuild win32-x64 thì báo lỗi thay vì ra bản cài không có Job Object.
+ */
+export function stageKoffi(repoRoot: string, appRoot: string, strict: boolean): { dir: string; files: string[] } {
+  // `koffi` có `exports` không gồm package.json → đi theo symlink pnpm của gói adapters/process.
+  const src = fs.realpathSync(path.join(path.dirname(processAdapterPackageJson(repoRoot)), 'node_modules', 'koffi'));
+  const dst = path.join(appRoot, KOFFI_REL);
+  fs.rmSync(dst, { recursive: true, force: true });
+  const files = copyMatching(src, dst, (f) => KOFFI_FILE.test(f) && !KOFFI_SKIP.test(f));
+  const req = createRequire(path.join(src, 'package.json'));
+  for (const target of prebuildTargets()) {
+    const name = `@koromix/koffi-${target}`;
+    let pkg: string;
+    try {
+      pkg = path.dirname(req.resolve(`${name}/package.json`));
+    } catch {
+      if (strict && target === PACKAGE_PLATFORM) throw new Error(`koffi thiếu prebuild ${name}`);
+      continue;
+    }
+    for (const f of copyMatching(pkg, path.join(appRoot, NATIVE_MODULES_REL, name), (r) => r !== 'README.md')) files.push(`../${name}/${f}`);
+  }
+  return { dir: dst, files: files.sort() };
+}

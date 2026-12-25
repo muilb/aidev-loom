@@ -1,5 +1,5 @@
 // Smoke test BẢN PHÁT HÀNH (fuse đầy đủ, không Playwright — ADR-008): khởi động exe với AIDEV_HOME tạm
-// (đường dẫn có khoảng trắng), kiểm <resources>/workflows và vendor Codex (T-06-31) có trong gói, đợi log JSON của main có `engine:pong`, rồi tắt cây process.
+// (đường dẫn có khoảng trắng), kiểm <resources>/workflows, vendor Codex (T-06-31) và koffi (T-16-37) có trong gói, đợi log JSON của main có `engine:pong`, rồi tắt cây process.
 // `node scripts/smoke-release.ts [--exe <path>]` — mặc định release/prod/win-unpacked/aidev.exe (chạy pack:dir trước).
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { devCodexVendorDir, providerCodexPackageJson } from '../build/vendor.ts';
-import { checkPackagedCodex, checkPackagedWorkflows } from './package-check.ts';
+import { checkPackagedCodex, checkPackagedKoffi, checkPackagedWorkflows } from './package-check.ts';
 import { findMainLog, readLogEvents, verdict } from './smoke-log.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,6 +36,14 @@ if (!codex.ok) {
   process.exit(1);
 }
 console.log(`vendor Codex trong gói: ${codex.packaged.length} file`);
+
+// koffi (ADR-006, T-16-37): không có thì engine mất Job Object, Thoát ngay để sót cây tiến trình check.
+const koffi = checkPackagedKoffi(path.join(path.dirname(exe), 'resources'));
+if (koffi.length > 0) {
+  console.error(`smoke bản phát hành: FAIL — koffi trong gói: ${koffi.join('; ')}`);
+  process.exit(1);
+}
+console.log('koffi trong gói: có prebuild win32-x64');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev smoke '));
 const t0 = performance.now();

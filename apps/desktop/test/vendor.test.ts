@@ -1,11 +1,14 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { CODEX_EXE_PACKAGED } from '@aidev/engine-host';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { DESKTOP_ROOT } from '../build/bundle.ts';
-import { BETTER_SQLITE_REL, PACKAGE_PLATFORM, prebuildTargets, stageBetterSqlite, storePackageJson } from '../build/native.ts';
+import {
+  BETTER_SQLITE_REL, KOFFI_REL, PACKAGE_PLATFORM, prebuildTargets, processAdapterPackageJson, stageBetterSqlite, stageKoffi, storePackageJson,
+} from '../build/native.ts';
 import {
   CLAUDE_EXE_REL, CODEX_EXCLUDE, CODEX_EXE_REL, CODEX_VENDOR_REL, devClaudeExe, devCodexVendorDir, listVendorFiles, place, providerClaudePackageJson,
   providerCodexPackageJson, vendorCodex,
@@ -113,5 +116,50 @@ describe('ADR-005 — better-sqlite3 (prebuild N-API, không rebuild)', () => {
   it('ADR-005: prebuild gồm nền tảng đóng gói win32-x64 + nền tảng đang chạy', () => {
     expect(prebuildTargets('win32', 'x64')).toEqual(['win32-x64']);
     expect(prebuildTargets('darwin', 'arm64')).toEqual(['win32-x64', 'darwin-arm64']);
+  });
+});
+
+describe('T-16-37 — koffi trong gói (Job Object kill cây tiến trình, ADR-006)', () => {
+  it('T-16-37, AC-16-14: engine.mjs ở out/ nạp được koffi sau khi stage (trước đó: không tìm thấy → rơi về taskkill)', () => {
+    const app = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev koffi '));
+    // Như job-object.ts sau khi bundle: `createRequire(import.meta.url)('koffi')` với import.meta.url = out/engine.mjs.
+    const fromEngine = createRequire(path.join(app, 'out', 'engine.mjs'));
+    // Trên Windows (gói cài): không có NODE_PATH → MODULE_NOT_FOUND; máy dev có thể thấy koffi toàn cục nên so đường dẫn.
+    const inApp = (): boolean => {
+      try {
+        return fromEngine.resolve('koffi').startsWith(path.join(app, KOFFI_REL) + path.sep);
+      } catch {
+        return false;
+      }
+    };
+    stageBetterSqlite(REPO_ROOT, app);
+    expect(inApp()).toBe(false);
+    const { dir, files } = stageKoffi(REPO_ROOT, app, false);
+    expect(dir).toBe(path.join(app, KOFFI_REL));
+    expect(files).toContain('index.cjs');
+    expect(files.filter((f) => /^(doc|vendor|lib)\/|\.(cc|hh)$/.test(f))).toEqual([]);
+    // Còn better-sqlite3 (stageKoffi không xoá out/node_modules).
+    expect(fs.existsSync(path.join(app, BETTER_SQLITE_REL, 'package.json'))).toBe(true);
+    expect(inApp()).toBe(true);
+    // Prebuild của nền tảng đang chạy được chép cạnh koffi → nạp được thật (Windows CI: win32-x64, Job Object dùng được).
+    const koffi = fromEngine('koffi') as { load?: unknown; version?: unknown };
+    expect(typeof koffi.load).toBe('function');
+    fs.rmSync(app, { recursive: true, force: true });
+  });
+
+  it('T-16-37: build đóng gói (strict) thiếu prebuild win32-x64 → báo lỗi, không ra bản cài thiếu Job Object', () => {
+    const app = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev koffi '));
+    const hasWin = (() => {
+      try {
+        const src = fs.realpathSync(path.join(path.dirname(processAdapterPackageJson(REPO_ROOT)), 'node_modules', 'koffi'));
+        createRequire(path.join(src, 'package.json')).resolve(`@koromix/koffi-${PACKAGE_PLATFORM}/package.json`);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+    if (hasWin) expect(stageKoffi(REPO_ROOT, app, true).files.some((f) => f.endsWith('/koffi.node'))).toBe(true);
+    else expect(() => stageKoffi(REPO_ROOT, app, true)).toThrow(`koffi thiếu prebuild @koromix/koffi-${PACKAGE_PLATFORM}`);
+    fs.rmSync(app, { recursive: true, force: true });
   });
 });
