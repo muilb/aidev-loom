@@ -1,8 +1,10 @@
 // Contract F08 phía engine: `.aidev/checks.yaml` (`aidev/checks@1`, 02 §6.1, Q-F08-1), `.aidev/policy.yaml`
 // (`aidev/policy@1`, 02 §8.1) + mặc định built-in + hợp chỉ thêm (02 §8.2, §3.9), `with` / output của step `check` và
-// `policy` (F08 §6), port `CheckRunner` (cài ở `adapters/process`). Chỉ type + schema + hàm thuần.
+// `policy` (F08 §6), port `CheckRunner` (cài ở `adapters/process`), `CheckGateway` / `PolicyPort` (cài ở `engine-host`).
+// Chỉ type + schema + hàm thuần.
 import { z } from 'zod';
 import { CommitShaSchema, UntrustedCommandDiffSchema } from './api/trust.ts';
+import type { AbortSignalLike } from './common.ts';
 import { utf8Bytes } from './memory.ts';
 import { FindingSeveritySchema, type CheckRunner } from './step.ts';
 
@@ -198,9 +200,12 @@ export const CHECK_UNKNOWN = 'check_unknown';
  * sửa `.aidev/` trong worktree không đổi được check). `prepare` reject hay trả `ok: false` → bước `failed: config_error`.
  * `prepare` tuỳ chọn để gateway chưa nối (step type khác, fake trong test) vẫn hợp `StepContextPorts.checks`; bước
  * `check` gặp gateway thiếu `prepare` → `failed: internal_error`.
+ * `policy` (F08 R8, R11; T-08-08): cổng dữ liệu của bước `policy` (`PolicyPort`), cũng tuỳ chọn; bước `policy` gặp
+ * gateway thiếu `policy` → `failed: internal_error`.
  */
 export interface CheckGateway extends ChecksRunner {
   prepare?(names: readonly string[]): Promise<CheckPrepared>;
+  policy?: PolicyPort;
 }
 
 /**
@@ -303,3 +308,48 @@ export const PolicyStepOutputSchema = z.strictObject({
   overridden: z.boolean(),
 });
 export type PolicyStepOutput = z.infer<typeof PolicyStepOutputSchema>;
+
+/** Một dòng của `git diff --raw -z` + numstat (+ nội dung khi cần) cho bước `policy`. Đường dẫn theo git: `/`, tương đối gốc repo. */
+export interface PolicyDiffEntry {
+  /** A thêm, M sửa, D xoá, R đổi tên, C chép, T đổi loại (vd file ↔ gitlink). */
+  status: 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
+  /** Đường dẫn sau (với D: đường dẫn đã xoá). */
+  path: string;
+  /** Đường dẫn trước khi đổi tên / chép; `null` với A / M / D / T. */
+  oldPath: string | null;
+  /** Mode git 6 chữ số (`000000` khi chưa có / đã xoá, `160000` = gitlink submodule). */
+  oldMode: string;
+  newMode: string;
+  /** Numstat; `null` = file nhị phân. */
+  added: number | null;
+  deleted: number | null;
+  /** Khi `added` / `deleted` null: số dòng của nội dung trước cộng sau; null hay vắng = không đếm được. */
+  lines?: number | null;
+  /**
+   * Nội dung ở base / ở `checkedSha` (`null` khi không có file) — chỉ cần với file quy tắc cần nội dung. `undefined` = chưa
+   * nạp được: quy tắc `glob#khoá` coi là đã sửa (fail closed).
+   */
+  before?: string | null;
+  after?: string | null;
+}
+
+/**
+ * Dữ liệu bước `policy` cần (`CheckGateway.policy`, F08 R8, R11; T-08-08), engine-host cài: khe `policy` của snapshot,
+ * `checkedSha` của `check` passed cuối, `memory_commits`, và đọc diff / nội dung / commit qua git ghim vào worktree session.
+ */
+export interface PolicyPort {
+  /** Khe `policy` của snapshot session (policy đã hợp lúc tạo, T-08-12; INV-04). `undefined` = snapshot không có khe. */
+  snapshotPolicy(): unknown;
+  /** `checkedSha` của step run `check` passed gần nhất của session; `null` = chưa có (workflow chỉ có `review`). */
+  lastCheckedSha(): string | null;
+  /** `memory_commits` của session: sha → `content_hash` đã duyệt (02 §8.2; Phase 2 rỗng, F15 là Phase 3). */
+  approvedMemory(): ReadonlyMap<string, string>;
+  /** Diff `from..to` (`diff --raw -z` + numstat, chưa có nội dung). */
+  diff(from: string, to: string, signal?: AbortSignalLike): Promise<PolicyDiffEntry[]>;
+  /** Nội dung `path` ở commit `sha`; `null` = không có / gitlink / quá lớn. */
+  show(sha: string, path: string, signal?: AbortSignalLike): Promise<string | null>;
+  /** Commit `ancestor` nằm trong lịch sử của `sha`, kể cả chính nó. */
+  isAncestor(ancestor: string, sha: string, signal?: AbortSignalLike): Promise<boolean>;
+  /** Commit trong `from..to` (cũ trước) kèm file mỗi commit chạm. */
+  commits(from: string, to: string, signal?: AbortSignalLike): Promise<{ sha: string; files: string[] }[]>;
+}
