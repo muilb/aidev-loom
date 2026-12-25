@@ -62,7 +62,7 @@ export default function SettingsScreen() {
           ) : category === 'security' ? (
             <SecuritySettings security={settings.data.security} />
           ) : category === 'general' ? (
-            <GeneralSettings general={settings.data.general} />
+            <GeneralSettings general={settings.data.general} retention={settings.data.retention} />
           ) : (
             <p className="st-hint">{t('common:placeholder.building')}</p>
           )}

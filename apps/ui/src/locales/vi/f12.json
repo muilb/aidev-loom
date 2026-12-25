@@ -903,6 +903,49 @@
         "tray": "Thu xuống khay",
         "quit": "Thoát app"
       }
+    },
+    "cleanup": {
+      "title": "Dọn dữ liệu",
+      "hint": "Transcript của session đã kết thúc quá 7 ngày được nén lại, vẫn xem và xuất được. App tự nén khi rảnh.",
+      "kept": "Session đã ghim và session lỗi còn chạy tiếp được luôn được giữ nguyên. Nhật ký audit không bao giờ bị xoá.",
+      "purge": "Cho phép xoá nội dung transcript cũ",
+      "purgeHint": "App không tự xoá. Nội dung chỉ bị xoá khi bạn bấm \"Dọn ngay\" và xác nhận.",
+      "days": "Xoá khi session đã kết thúc quá (ngày)",
+      "daysHint": "Từ {{min}} đến {{max}} ngày.",
+      "daysInvalid": "Số ngày phải là số nguyên từ {{min}} đến {{max}}.",
+      "saveDays": "Lưu số ngày",
+      "action": "Dọn ngay…",
+      "unsaved": "Lưu số ngày trước khi dọn.",
+      "elsewhere": "Worktree và branch cũ dọn riêng cho từng project, ở Projects › Repo lớn.",
+      "previewTitle": "Dọn dữ liệu cũ?",
+      "previewError": "Không xem trước được (mã {{code}}). Chưa có gì bị dọn.",
+      "measuring": "Đang tính số mục và dung lượng…",
+      "nothing": "Không có gì cần dọn.",
+      "col": {
+        "kind": "Loại",
+        "items": "Số mục",
+        "size": "Dung lượng"
+      },
+      "kind": {
+        "transcript_gzip": "Nén transcript cũ",
+        "transcript_purge": "Xoá nội dung transcript quá {{days}} ngày",
+        "sdk_session": "Xoá file phiên Claude / Codex không còn dùng"
+      },
+      "gzipSize": "Dung lượng của phần nén là cỡ trước khi nén.",
+      "irreversible": "Phần bị xoá không khôi phục được.",
+      "cancel": "Huỷ",
+      "close": "Đóng",
+      "confirm": "Dọn {{n}} mục",
+      "done": {
+        "transcript_gzip": "Đã nén {{n}} tệp transcript ({{size}} trước khi nén).",
+        "transcript_purge": "Đã xoá nội dung {{n}} tệp transcript ({{size}}).",
+        "sdk_session": "Đã xoá file của {{n}} phiên Claude / Codex ({{size}})."
+      },
+      "doneNothing": "Không có mục nào được dọn.",
+      "skipped": "Số mục bỏ qua vì đã thay đổi sau khi xem trước hoặc không xoá được: {{n}}.",
+      "expired": "Bản xem trước đã hết hạn nên chưa dọn gì. Bấm \"Dọn ngay\" để xem lại.",
+      "noKey": "Không dọn được vì app không dùng được khoá audit. Xem Settings › Bảo mật.",
+      "failed": "Không dọn xong được (mã {{code}}). Có thể bấm \"Dọn ngay\" để làm tiếp phần còn lại."
     }
   },
   "jev": {

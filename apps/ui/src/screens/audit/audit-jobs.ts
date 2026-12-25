@@ -1,7 +1,8 @@
-// Job nền của màn Audit (F13 R4, R6; T-13-16): `audit.verify` / `audit.export` trả `jobId`, tiến độ và kết quả tới qua topic
+// Job nền của màn Audit (F13 R4, R6; T-13-16) và nút "Dọn ngay" ở Settings › Chung (F13 R9; T-12-41): `audit.verify` /
+// `audit.export` / `data.cleanup` trả `jobId`, tiến độ và kết quả tới qua topic
 // `audit`. Trạng thái nằm ngoài component, theo từng engine: rời màn hoặc màn bị gỡ giữa chừng (hết project) thì job vẫn
 // chạy, quay lại thấy tiến độ hoặc kết quả kèm giờ xong. Bắt đầu lần mới là bỏ kết quả cũ ngay, nên kết quả cũ không bị hiểu nhầm là của lần mới.
-import type { AuditJobEvent, ExportResult, VerifyResult } from '@aidev/contracts';
+import type { AuditJobEvent, CleanupKindResult, ExportResult, VerifyResult } from '@aidev/contracts';
 import { useSyncExternalStore } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../engine/transport.ts';
@@ -9,6 +10,7 @@ import { toApiError, type EngineTransport } from '../../engine/transport.ts';
 interface Results {
   verify: VerifyResult;
   export: ExportResult;
+  cleanup: { kinds: CleanupKindResult[] };
 }
 export type JobKind = keyof Results;
 
@@ -109,11 +111,11 @@ function createRunner<K extends JobKind>(engine: EngineTransport, kind: K): JobR
 type Runners = { [K in JobKind]: JobRunner<Results[K]> };
 const byEngine = new WeakMap<EngineTransport, Runners>();
 
-/** Job xác minh / xuất của engine đang dùng, và trạng thái hiện tại của nó. */
+/** Job xác minh / xuất / dọn dữ liệu của engine đang dùng, và trạng thái hiện tại của nó. */
 export function useAuditJob<K extends JobKind>(kind: K): { job: Runners[K]; view: JobView<Results[K]> } {
   const engine = useEngine();
   let runners = byEngine.get(engine);
-  if (!runners) byEngine.set(engine, (runners = { verify: createRunner(engine, 'verify'), export: createRunner(engine, 'export') }));
+  if (!runners) byEngine.set(engine, (runners = { verify: createRunner(engine, 'verify'), export: createRunner(engine, 'export'), cleanup: createRunner(engine, 'cleanup') }));
   const job = runners[kind];
   return { job, view: useSyncExternalStore(job.subscribe, job.get as () => JobView<Results[K]>) };
 }

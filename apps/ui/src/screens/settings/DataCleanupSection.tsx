@@ -1,0 +1,148 @@
+// Settings › Chung › Dọn dữ liệu (F12 R14b, F13 R9; T-12-41): tuỳ chọn xoá nội dung transcript theo số ngày
+// (`retention.purgeTranscripts`), nút "Dọn ngay" → xem trước (`data.cleanupPreview`) → xác nhận → `data.cleanup` chạy nền, tiến
+// độ và kết quả qua topic `audit` như màn Audit. Bật tuỳ chọn xoá không xoá gì ngay: chỉ "Dọn ngay" mới xoá.
+import { PURGE_TRANSCRIPT_DAYS, type CleanupKindResult, type RetentionSettings } from '@aidev/contracts';
+import { useMutation } from '@tanstack/react-query';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError } from '../../engine/transport.ts';
+import { JobStatus } from '../audit/JobStatus.tsx';
+import { isBusy, useAuditJob } from '../audit/audit-jobs.ts';
+import '../audit/audit.css';
+import { useUsageFormats } from '../audit/useUsageFormats.ts';
+import { useCleanupFormats } from '../projects/cleanup-format.ts';
+import { DataCleanupDialog } from './DataCleanupDialog.tsx';
+import { NumberField } from './NumberField.tsx';
+import { useUpdateSettings } from './hooks.ts';
+import { parseCount } from './limits-model.ts';
+
+type Purge = RetentionSettings['purgeTranscripts'];
+const { min, max } = PURGE_TRANSCRIPT_DAYS;
+
+/** Bật / tắt lưu ngay; số ngày lưu bằng nút. `draft` ≠ null = số ngày đang gõ chưa lưu (màn ngoài chặn "Dọn ngay"). */
+function RetentionForm({ purge, draft, setDraft }: { purge: Purge; draft: string | null; setDraft(v: string | null): void }) {
+  const { t } = useTranslation('f12');
+  const id = useId();
+  const { count } = useUsageFormats();
+  const update = useUpdateSettings();
+  const days = draft === null ? purge.days : parseCount(draft);
+  const valid = days !== null && days >= min && days <= max;
+  const save = (next: Purge) => update.mutate({ retention: { purgeTranscripts: next } }, { onSuccess: () => setDraft(null) });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (draft !== null && valid && !update.isPending) save({ ...purge, days });
+  }
+  return (
+    <form noValidate onSubmit={submit}>
+      <label className="st-option">
+        <input type="checkbox" checked={purge.enabled} disabled={update.isPending} aria-describedby={`${id}-hint`} onChange={(e) => save({ ...purge, enabled: e.target.checked })} />
+        {t('settings.cleanup.purge')}
+      </label>
+      <p id={`${id}-hint`} className="st-hint">
+        {t('settings.cleanup.purgeHint')}
+      </p>
+      {purge.enabled && (
+        <>
+          <NumberField
+            id={`${id}-days`}
+            label={t('settings.cleanup.days')}
+            value={draft ?? String(purge.days)}
+            hint={t('settings.cleanup.daysHint', { min: count(min), max: count(max) })}
+            error={valid ? undefined : t('settings.cleanup.daysInvalid', { min: count(min), max: count(max) })}
+            onChange={(v) => {
+              update.reset();
+              setDraft(v === String(purge.days) ? null : v);
+            }}
+          />
+          <button type="submit" disabled={draft === null || !valid || update.isPending}>
+            {t('settings.cleanup.saveDays')}
+          </button>
+        </>
+      )}
+      <p className="st-status" role="status">
+        {update.isSuccess ? t('settings.saved') : ''}
+      </p>
+      {update.isError && (
+        <p className="st-error" role="alert">
+          {t('settings.saveError', { code: toApiError(update.error).code })}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function CleanupResultList({ kinds }: { kinds: readonly CleanupKindResult[] }) {
+  const { t } = useTranslation('f12');
+  const { size } = useCleanupFormats();
+  const { count } = useUsageFormats();
+  const cleaned = kinds.filter((k) => k.items > 0);
+  const skipped = kinds.reduce((n, k) => n + k.skipped, 0);
+  return (
+    <>
+      {cleaned.length === 0 && <p>{t('settings.cleanup.doneNothing')}</p>}
+      {cleaned.map((k) => (
+        <p key={k.kind} className="st-ok">
+          <span aria-hidden="true">✓ </span>
+          {t(`settings.cleanup.done.${k.kind}`, { n: count(k.items), size: size(k.bytes) })}
+        </p>
+      ))}
+      {skipped > 0 && <p>{t('settings.cleanup.skipped', { n: count(skipped) })}</p>}
+    </>
+  );
+}
+
+export function DataCleanupSection({ retention }: { retention: RetentionSettings }) {
+  const { t } = useTranslation('f12');
+  const id = useId();
+  const engine = useEngine();
+  const button = useRef<HTMLButtonElement>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const preview = useMutation({ mutationFn: () => engine.call('data.cleanupPreview', {}) });
+  const { job, view } = useAuditJob('cleanup');
+  const busy = isBusy(view);
+  const unsaved = draft !== null;
+
+  function ask() {
+    if (busy || unsaved) return;
+    setOpen(true);
+    preview.mutate();
+  }
+  function confirm(planId: string) {
+    setOpen(false);
+    void job.start(() => engine.call('data.cleanup', { planId }));
+  }
+  const failure = (code: string, reason: string | undefined) =>
+    reason === 'plan_expired' ? t('settings.cleanup.expired') : code === 'audit_unavailable' ? t('settings.cleanup.noKey') : t('settings.cleanup.failed', { code });
+
+  return (
+    <section className="st-group" aria-labelledby={`${id}-title`}>
+      <h3 id={`${id}-title`}>{t('settings.cleanup.title')}</h3>
+      <p className="st-hint">{t('settings.cleanup.hint')}</p>
+      <p className="st-hint">{t('settings.cleanup.kept')}</p>
+      <RetentionForm purge={retention.purgeTranscripts} draft={draft} setDraft={setDraft} />
+      <div>
+        <button ref={button} type="button" className="sh-btn" aria-disabled={busy || unsaved} aria-describedby={unsaved ? `${id}-unsaved` : undefined} onClick={ask}>
+          {t('settings.cleanup.action')}
+        </button>
+      </div>
+      {unsaved && (
+        <p id={`${id}-unsaved`} className="st-hint">
+          {t('settings.cleanup.unsaved')}
+        </p>
+      )}
+      <JobStatus kind="cleanup" job={job} view={view} back={button} result={(r) => <CleanupResultList kinds={r.kinds} />} failure={failure} />
+      <p className="st-hint">{t('settings.cleanup.elsewhere')}</p>
+      <DataCleanupDialog
+        open={open}
+        plan={preview.data ?? null}
+        error={preview.isError ? toApiError(preview.error).code : null}
+        days={retention.purgeTranscripts.days}
+        onClose={() => setOpen(false)}
+        onConfirm={confirm}
+        onReturnFocus={() => button.current?.focus()}
+      />
+    </section>
+  );
+}
