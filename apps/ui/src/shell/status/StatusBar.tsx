@@ -114,6 +114,9 @@ export function StatusBar() {
   const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
   const warn = project ? Object.values(project.health).some(Boolean) : false;
 
+  /** Engine đang dừng tiến trình bằng cách dự phòng (F12 R10, T-08-21). */
+  const fallbackKill = isolation.data?.treeKill === 'taskkill';
+
   const openSettings = (category: string) => () => openFrom(shell, 'settings', category);
   const openProject = (): void => {
     openFrom(shell, 'projects', project ? project.id : undefined);
@@ -135,6 +138,11 @@ export function StatusBar() {
         <StatusItem title={t('statusBar.needsYouTitle')} onClick={() => openFrom(shell, 'needsYou')}>
           {t('statusBar.needsYou', { count: pending })}
         </StatusItem>
+        {fallbackKill ? (
+          <StatusItem title={t('statusBar.treeKillTitle')} onClick={openSettings('security')}>
+            <WarnMark label={t('statusBar.treeKillWarning')} />
+          </StatusItem>
+        ) : null}
         {warn ? (
           <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>
             <WarnMark label={t('statusBar.projectWarning')} />
@@ -160,8 +168,9 @@ export function StatusBar() {
       ) : null}
       <JevItem project={project} />
       {isolation.data ? (
-        <StatusItem title={t('statusBar.isolationTitle')} onClick={openSettings('security')}>
+        <StatusItem title={t(fallbackKill ? 'statusBar.treeKillTitle' : 'statusBar.isolationTitle')} onClick={openSettings('security')}>
           {t('statusBar.isolation', { level: isolation.data.level })}
+          {fallbackKill ? <WarnMark label={t('statusBar.treeKillWarning')} /> : null}
         </StatusItem>
       ) : null}
       <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>

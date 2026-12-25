@@ -94,7 +94,13 @@ export async function providersStatus(services: AgentServices): Promise<ApiOutpu
   return { items };
 }
 
-/** v1 chỉ có Mức A (F12 R10, README §9); danh sách nhạy cảm built-in chỉ xem (F12 R15). */
-export function isolationStatus(): ApiOutput<'isolation.status'> {
-  return { level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] };
+/**
+ * v1 chỉ có Mức A (F12 R10, README §9); danh sách nhạy cảm built-in chỉ xem (F12 R15). `treeKill`: cách engine đang dừng cây tiến
+ * trình (ADR-006, T-08-21), vắng khi engine-host không biết.
+ */
+export function isolationStatus(treeKill?: TreeKillMethod): ApiOutput<'isolation.status'> {
+  return {
+    level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths],
+    ...(treeKill ? { treeKill } : {}),
+  };
 }
