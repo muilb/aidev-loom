@@ -2,7 +2,7 @@
 // và tỉ lệ dòng đổi của các file khớp `paths` giữa commit đó và commit base. Nhiều mục thì hỏi git chung một lượt; ít mục, glob mà
 // git hiểu khác, hay lượt chung bị lỗi thì hỏi riêng từng mục (`diff --numstat` + `grep -c` ở commit cũ).
 import { changedRatios, type GitClient, isPlainGlob, parseNumstat } from '@aidev/adapter-git';
-import type { ChangedSince, ChangeQuery, VerifyGit } from '@aidev/service-memory';
+import type { ChangedSince, ChangeQuery, VerifyGit } from '@aidev/service-memory-retrieval';
 
 const HEX = /^[0-9a-f]{7,64}$/;
 const FULL = /^[0-9a-f]{40}([0-9a-f]{24})?$/;

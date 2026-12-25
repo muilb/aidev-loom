@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openStore } from '@aidev/adapter-store';
 import type { Db, MemorySource, MemoryUnit } from '@aidev/contracts';
-import { createEpisodeSource, createMemoryIndexes, createPersonalSource, createTeamSource, INDEX_LIMITS, type MemoryIndexDb, type MemoryView, NO_STORE_VERSION } from '@aidev/service-memory';
+import { createEpisodeSource, createPersonalSource, createTeamSource, NO_STORE_VERSION } from '@aidev/service-memory';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryIndexes, INDEX_LIMITS, type MemoryIndexDb, type MemoryView } from '@aidev/service-memory-retrieval';
 import { tempHome } from './helpers.ts';
 
 const closers: (() => void)[] = [];

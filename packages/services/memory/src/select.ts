@@ -8,15 +8,9 @@ import {
   memoryCapTokens, type MemoryGateway, type MemoryLevel, type MemoryLoadRef, type MemorySelectRequest, type MemorySource, type MemoryStrategyId, type MemoryUnit,
   type MemoryUsageRecord, type RetrievalContext, type RetrievalStrategy, type Selection, type SelectionLevel, type StepGatewayAt,
 } from '@aidev/contracts';
-import { estimateMemoryTokens } from '@aidev/service-memory-retrieval';
-import type { MemoryIndexDb } from './index-store.ts';
-import type { MemoryIndexes } from './indexes.ts';
-import { createNavigateStrategy } from './navigate.ts';
+import { createNavigateStrategy, createScoreStrategy, estimateMemoryTokens, type MemoryIndexDb, type MemoryIndexes, retrieveVerified, runShadow, type ShadowSkip, shadowUsage, type VerifyMarker } from '@aidev/service-memory-retrieval';
 import { packMemory } from './packer.ts';
-import { createScoreStrategy } from './score.ts';
-import { runShadow, type ShadowSkip, shadowUsage } from './shadow.ts';
 import type { MemorySnapshotConfig } from './snapshot.ts';
-import { retrieveVerified, type VerifyMarker } from './verify.ts';
 
 /** Khối đã chèn của một step run, lưu cạnh session (`sessions/<id>/memory/<stepRunId>`). */
 export interface StoredBlock {
