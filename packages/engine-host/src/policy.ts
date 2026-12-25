@@ -3,9 +3,8 @@
 // bằng `adapters/git` (T-08-04) ghim vào `gitDir` của worktree (`workspace_json`), không tin file `.git` trong cây.
 import path from 'node:path';
 import { type GitClient, commitsBetween, isAncestorOf, pinGit, readDiff, showFile } from '@aidev/adapter-git';
-import { WorkspaceInfoSchema, type Db } from '@aidev/contracts';
+import { WorkspaceInfoSchema, type Db, type PolicyPort } from '@aidev/contracts';
 import { readSnapshot } from '@aidev/kernel';
-import type { PolicyPort } from '@aidev/steps';
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 /** Nội dung file lớn hơn mức này không nạp (quy tắc cần nội dung coi như đã sửa — fail closed). */

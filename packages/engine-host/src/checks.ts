@@ -13,7 +13,7 @@ import {
 import type { KernelServices, SessionWorktreePort, StepWaits } from '@aidev/kernel';
 import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
-import type { PolicyPort, ScopeDiffPort } from '@aidev/steps';
+import type { ScopeDiffPort } from '@aidev/steps';
 import { exclusiveWaits } from './check-waits.ts';
 import { policyPort } from './policy.ts';
 import { scopeDiffPort } from './scope-diff.ts';
@@ -170,7 +170,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
         stepGateways(at: StepGatewayAt): StepGateways {
           const g = sc.stepGateways(at);
           const inner = g.checks as ChecksRunner;
-          const checks: CheckGateway & { policy?: PolicyPort; scopeDiff?: ScopeDiffPort } = {
+          const checks: CheckGateway & { scopeDiff?: ScopeDiffPort } = {
             run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names),
             ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId), scopeDiff: scopeDiffPort(d.services.db, d.git, at.sessionId) } : {}), // T-08-08, T-14-10
           };
