@@ -2,8 +2,10 @@
 // `<resources>/workflows/` (electron-builder `extraResources`). Engine-host đọc `<resourcesPath>/workflows/*.yaml`
 // ở bản đóng gói, đọc từ gốc repo khi dev; `prompt_file` của workflow built-in nằm trong `prompts/*.md` (F05 R6).
 // Vendor Codex (T-06-31, ADR-001) nằm đủ trong app.asar.unpacked, đã bỏ `codex-resources/voice`.
+// Prebuild koffi win32-x64 (T-16-37, ADR-006) nằm trong app.asar.unpacked: thiếu → engine không có Job Object.
 import fs from 'node:fs';
 import path from 'node:path';
+import { NATIVE_MODULES_REL, PACKAGE_PLATFORM } from '../build/native.ts';
 import { CODEX_EXCLUDE, CODEX_VENDOR_REL, listVendorFiles } from '../build/vendor.ts';
 
 /** File workflow engine đọc. */
@@ -76,4 +78,15 @@ export function checkPackagedCodex(srcVendorDir: string, resourcesDir: string): 
   }
   for (const e of CODEX_EXCLUDE) if (fs.existsSync(path.join(target, ...e.split('/')))) problems.push(`không được đóng gói: ${e}`);
   return { ok: problems.length === 0, packaged, problems };
+}
+
+/**
+ * T-16-37 (ADR-006): `<resources>/app.asar.unpacked/out/node_modules/@koromix/koffi-win32-x64` có `koffi.node`. Thiếu thì
+ * engine rơi về `taskkill` và Thoát ngay để sót cây tiến trình check (AC-16-14). Trả danh sách lỗi (rỗng = ok).
+ */
+export function checkPackagedKoffi(resourcesDir: string): string[] {
+  const dir = path.join(resourcesDir, 'app.asar.unpacked', NATIVE_MODULES_REL, '@koromix', `koffi-${PACKAGE_PLATFORM}`);
+  if (!fs.existsSync(dir)) return [`thiếu thư mục ${dir}`];
+  const found = (fs.readdirSync(dir, { recursive: true }) as string[]).some((f) => path.basename(f) === 'koffi.node');
+  return found ? [] : [`thiếu koffi.node trong ${dir}`];
 }

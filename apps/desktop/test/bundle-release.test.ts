@@ -36,6 +36,11 @@ describe('Q6 — hằng số build __AIDEV_E2E__', () => {
     expect(text).toContain('process.parentPort');
   });
 
+  it('T-16-37: koffi KHÔNG bundle — engine.mjs nạp nó lúc chạy từ out/node_modules (build/native.ts stageKoffi)', async () => {
+    const text = await bundleText('engine', { e2e: false });
+    expect(text).toMatch(/createRequire\(import\.meta\.url\)\(["']koffi["']\)/);
+  });
+
   it('T-16-02: preload không kéo contracts / zod vào (chỉ chuyển tiếp IPC)', async () => {
     const text = await bundleText('preload', { e2e: false });
     expect(text).toContain('exposeInMainWorld');
