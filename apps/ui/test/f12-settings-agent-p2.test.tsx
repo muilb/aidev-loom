@@ -2,7 +2,7 @@
 // T-12-34: Settings › Agent Phase 2 trên engine giả — Codex trong chuỗi reviewer và trạng thái đăng nhập (AC-12-18 UI), cảnh
 // báo ngay khi chuỗi rỗng / toàn mục không dùng được (AC-12-19 UI), chú thích "project X đang ghi đè" (AC-12-29 UI), reviewer
 // `diversity` / `onUnavailable` (F12 R6b), dòng bị chặn bởi `readScope` (F12 R6), đích `provider:<id>` của khung (AC-16-05).
-import type { AppSettings, ProviderStatus } from '@aidev/contracts';
+import { type AppSettings, DEFAULT_ROLE_ASSIGNMENTS, type ProviderStatus } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -141,6 +141,26 @@ describe('Settings › Agent Phase 2 (T-12-34)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     // Tuỳ chọn reviewer chỉ có ở reviewer.
     expect(within(await screen.findByRole('group', { name: 'Implementer (viết code)' })).queryByRole('combobox', { name: 'Khác biệt với implementer' })).toBeNull();
+  });
+
+  it('F12 R6b (T-12-51): implementer, planner chọn được onUnavailable, lưu kèm chuỗi đang dùng; sửa chuỗi sau đó giữ nguyên; assistant không có', async () => {
+    const env = await setup();
+    const UNAVAILABLE = 'Khi model lỗi lúc chạy (không dùng được / hết hạn mức)';
+    const group = (name: string) => screen.findByRole('group', { name }, LAZY);
+    const pick = async (name: string) => within(await group(name)).getByRole<HTMLSelectElement>('combobox', { name: UNAVAILABLE });
+    const names = { implementer: 'Implementer (viết code)', planner: 'Planner (lập kế hoạch)' } as const;
+    for (const role of ['implementer', 'planner'] as const) {
+      expect((await pick(names[role])).value).toBe('fail');
+      expect(within(await group(names[role])).queryByRole('combobox', { name: 'Khác biệt với implementer' })).toBeNull();
+      await env.user.selectOptions(await pick(names[role]), 'next');
+      await waitFor(() => expect(env.settings.current().agents.roles[role]).toEqual({ chain: DEFAULT_ROLE_ASSIGNMENTS[role].chain, onUnavailable: 'next' }));
+      await waitFor(async () => expect((await pick(names[role])).value).toBe('next'));
+    }
+    const box = await group(names.planner);
+    await env.user.click(within(box).getByRole('button', { name: 'Xoá dòng 1' }));
+    await env.user.click(within(box).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(env.settings.current().agents.roles.planner).toEqual({ chain: DEFAULT_ROLE_ASSIGNMENTS.planner.chain.slice(1), onUnavailable: 'next' }));
+    expect(within(await group('Assistant (chat)')).queryByRole('combobox', { name: UNAVAILABLE })).toBeNull();
   });
 
   it('AC-12-29 (UI): project web-shop ghi đè chuỗi reviewer → Settings hiện "web-shop đang ghi đè", không có ô sửa theo project', async () => {
