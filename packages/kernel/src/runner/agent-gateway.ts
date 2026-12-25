@@ -24,6 +24,7 @@ import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
 import { addUsage, cachePercent, sessionBaseline } from './turn-usage.ts';
 import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
+import { switchAgent, turnAgent } from './agent-fallback.ts';
 
 export interface GatewayDeps {
   services: KernelServices;
@@ -62,16 +63,6 @@ export function realCwd(p: string): string {
   } catch {
     return p;
   }
-}
-
-/** Agent của lượt: chat đã đổi bằng `chat.setAgent` → agent đó; không thì kết quả resolve trong snapshot. */
-export function turnAgent(d: Pick<GatewayDeps, 'snapshot' | 'services' | 'stepRun'>, role: string, loop: boolean): AgentChoice | null {
-  if (loop) {
-    const chosen = chatState(readStepRun(d.services.db, d.stepRun.id)).agent;
-    if (chosen) return chosen;
-  }
-  const r = d.snapshot.agents[role];
-  return r ? { provider: r.ref.provider, model: r.ref.model } : null;
 }
 
 /** Một lượt đang chạy. */
@@ -383,6 +374,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     },
     plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
     model: (role) => stepModel(d.rt, turnAgent(d, role, false)),
+    fallback: (role, reason) => switchAgent(d, role, reason),
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;
