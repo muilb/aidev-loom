@@ -2,7 +2,7 @@
 // vùng không chắc đi theo nhánh "không được hỏi" của R28 — đưa vào theo điểm, `Packer` cắt khi hết trần). Trọng số và mốc vùng
 // là hằng số; đổi bằng ADR kèm báo cáo eval (R53). Tín hiệu lấy từ index `fts`, `paths`, `links` (T-15-05) và dữ liệu của unit.
 import type { IndexSet, MemoryUnit, RetrievalContext, RetrievalStrategy, Selection, SelectionItem, UnitLookup } from '@aidev/contracts';
-import { contextFiles, EPISODE_TAGS, tagMatcher } from '@aidev/service-memory-retrieval';
+import { contextFiles, EPISODE_TAGS, tagMatcher } from './context.ts';
 
 export const SCORE_ID = 'score@1';
 
