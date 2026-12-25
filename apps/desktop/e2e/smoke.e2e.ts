@@ -206,7 +206,7 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
     const a = (window as unknown as BridgeWindow).aidev;
     return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog), window: Object.keys(a.window).sort() };
   });
-  expect(shape).toEqual({ keys: ['audit', 'call', 'dialog', 'shell', 'subscribe', 'window'], dialog: ['pickFolder'], window: ['focusMain', 'onNavigate', 'openSession'] });
+  expect(shape).toEqual({ keys: ['audit', 'call', 'dialog', 'shell', 'subscribe', 'window'], dialog: ['pickFolder'], window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession'] });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {

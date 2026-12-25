@@ -26,7 +26,7 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
 - R3b. **Thao tác trên thư mục project**:
   - Nút hiện khi hover hoặc focus: `+` (Session mới cho project này), `⚙` (mở màn Projects ở project này).
   - **Badge ⚠** (luôn hiện khi có, F12 R22): cần tin cậy lại, cần cập nhật aidev (`requires`), base có thể cũ (fetch lỗi), thiếu danh tính git. Tooltip liệt kê lý do; bấm → màn Projects đúng tab.
-  - Menu chuột phải: Session mới, Cài đặt project, Mở Memory, Mở thư mục repo, Fetch lại, Gỡ project (F12 R4, có xác nhận).
+  - Menu chuột phải: Session mới, Mở project trong cửa sổ mới (F16 R23), Cài đặt project, Mở Memory, Mở thư mục repo, Fetch lại, Gỡ project (F12 R4, có xác nhận).
 - R4. Trong thư mục: session gốc (không có cha) sắp theo `updatedAt` giảm dần. Session con thụt vào một mức dưới cha, bullet nhỏ hơn, sắp theo `seq` tăng dần (thứ tự fanout).
 - R5. Nhãn session = `title`.
   - Mặc định `title` = dòng đầu của yêu cầu (F02 R9), ví dụ "Thêm validate email".

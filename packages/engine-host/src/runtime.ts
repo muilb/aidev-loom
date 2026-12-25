@@ -5,9 +5,9 @@
 // vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings } from '@aidev/contracts';
+import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings, type TreeKillMethod } from '@aidev/contracts';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
-import { buildChildEnv, createProcessRunner, resolveExecutable } from '@aidev/adapter-process';
+import { buildChildEnv, createProcessRunner, finishTreeKills, onTreeKillFallback, resolveExecutable, treeKillFallback } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import {
   type AgentResolution, type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, type SnapshotSources, stepRegistry,
@@ -155,11 +155,32 @@ function customRolesSource(registry: ProviderRegistry, settings: SettingsStore, 
   };
 }
 
+/**
+ * Dự phòng khi không có Job Object (ADR-006, T-08-19): ghi log một lần lúc phát hiện; lúc đóng, chờ `taskkill` dọn xong rồi
+ * engine mới thoát. `close()` chạy ngược thứ tự đăng ký nên việc chờ đứng đầu danh sách: chạy sau khi mọi lượt đã huỷ.
+ */
+function treeKillClosers(onError: (err: unknown) => void): (() => void)[] {
+  return [
+    () => {
+      if (!finishTreeKills()) onError(new Error('engine-host: chưa dọn xong tiến trình con khi tắt, có thể còn tiến trình sót lại'));
+    },
+    onTreeKillFallback((f) =>
+      onError(new Error(`engine-host: không dùng được Job Object (${f.reason}: ${f.message}), dừng tiến trình bằng taskkill, có thể sót tiến trình con`)),
+    ),
+  ];
+}
+
+/** Cách engine đang dừng cây tiến trình, cho `isolation.status` (T-08-21); ngoài Windows không có Job Object nên không báo. */
+export function treeKillState(): TreeKillMethod | undefined {
+  if (process.platform !== 'win32') return undefined;
+  return treeKillFallback() ? 'taskkill' : 'job-object';
+}
+
 export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
   const projects = createProjectService(o.services);
   const settings = createSettingsStore(o.services, o.systemLocales ? { systemLocales: o.systemLocales } : {});
   const git = o.git;
-  const closers: (() => void)[] = [];
+  const closers = treeKillClosers(o.onError);
   const guardScripts = createGuardScriptHost({ processRunner: createProcessRunner() });
   closers.push(() => void guardScripts.closeAll());
   return {

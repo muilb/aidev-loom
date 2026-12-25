@@ -47,6 +47,15 @@ describe('một engine mỗi AIDEV_HOME (T-16-38)', () => {
     open(dir);
   });
 
+  it('không mở được DB → nhả khoá ngay, sửa xong mở lại được', () => {
+    const dir = home();
+    const db = path.join(dir, 'aidev.db');
+    fs.mkdirSync(db);
+    expect(() => open(dir)).toThrow(expect.objectContaining({ code: expect.not.stringMatching('engine_already_running') as string }));
+    fs.rmdirSync(db);
+    open(dir);
+  });
+
   it('DB trong bộ nhớ (test) không dùng chung dữ liệu → không khoá, không tạo file', () => {
     const dir = home();
     open(dir, { dbFile: MEMORY_DB });
