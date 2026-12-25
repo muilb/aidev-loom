@@ -17,7 +17,6 @@ import { type AgentServices, implementerChainCheck, registerAgentsHandlers } fro
 import { registerRolesHandlers, withProjectRoleCheck } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
-import { registerMemoryHandlers } from '@aidev/service-memory';
 import { createProjectGate, registerProjectHandlers } from '@aidev/service-project';
 import { createReviewPort, registerReviewHandlers } from '@aidev/service-review';
 import { type ExpiryTimers, startApprovalExpiry } from '@aidev/service-review';
@@ -46,6 +45,7 @@ import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { previewPorts } from './preview.ts';
 import { attachMemory, gitMemoryPorts } from './memory-tree.ts';
+import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
 import { sessionDiffDeps } from './session-diff.ts';
@@ -142,8 +142,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: deps.onClose && repeat });
     deps.onClose?.(() => jobs.close());
   };
-  // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04).
-  const memory: HandlerRegistrar = (r) => registerMemoryHandlers(r, { db: r.services.db, totals: (projectId, from) => memoryTotals(r.services, { projectId, from }), ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) });
+  // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
+  // `memory.eval.run` (T-15-15).
+  const memory: HandlerRegistrar = (r) => registerMemoryWithEval(r, { db: r.services.db, totals: (projectId, from) => memoryTotals(r.services, { projectId, from }), ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) }, git?.git);
   const catalog: HandlerRegistrar = (r) =>
     registerWorkflowCatalogHandlers(r, {
       catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
