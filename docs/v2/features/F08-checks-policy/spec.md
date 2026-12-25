@@ -1,5 +1,5 @@
 # F08 — Step `check` và `policy`
-Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287; §6 thêm `ctx.checks.policy` (`PolicyPort` của contracts, không đổi hành vi; T-08-18), duyệt khi merge PR #PR)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287; §6 thêm `ctx.checks.policy` (`PolicyPort` của contracts, không đổi hành vi; T-08-18), duyệt khi merge PR #611)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
 
 ## 1. Mục tiêu
 Kiểm tra tự động **không thể bị agent làm giả**: check chạy trên cây sạch của commit; policy hậu kiểm diff quyết định có được tạo PR hay không.
