@@ -3,7 +3,7 @@
 // lỗi `audit_unavailable` → Settings › Bảo mật (F12 R12b); project cần tin cậy lại → Projects › Tổng quan (F02 R7). Khung render component này bên trong `ShellContext`.
 // `children` (tuỳ chọn) dùng được `useNewSessionDialog()` để mở với workflow chọn sẵn.
 import type { ReactNode } from 'react';
-import { useShell, useShortcutCommand } from '../../shell/context.tsx';
+import { useLockedProjectId, useShell, useShortcutCommand } from '../../shell/context.tsx';
 import { NewSessionDialogProvider, useNewSessionDialog } from './NewSessionProvider.tsx';
 
 function SessionNewCommand() {
@@ -17,6 +17,7 @@ export function NewSessionShellBinding({ children }: { children?: ReactNode }) {
   const shell = useShell();
   return (
     <NewSessionDialogProvider
+      lockedProjectId={useLockedProjectId() ?? undefined}
       onCreated={(s) => {
         if (s.projectId !== null) shell.selectProject(s.projectId);
         shell.navigate('sessions', s.id);

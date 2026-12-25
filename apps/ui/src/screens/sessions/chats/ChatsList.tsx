@@ -18,6 +18,8 @@ const ROW_PX = 56;
 export interface ChatsListProps {
   /** Mở chat ở khung chính. */
   onOpen(id: Id): void;
+  /** Cửa sổ project (F16 R24): chỉ chat của project này. */
+  onlyProject?: Id | undefined;
 }
 
 function isMenuKey(e: KeyboardEvent): boolean {
@@ -51,10 +53,10 @@ function ChatItemView({ chat, onOpen, onMenu }: { chat: ChatListItem; onOpen(id:
   );
 }
 
-export function ChatsList({ onOpen }: ChatsListProps) {
+export function ChatsList({ onOpen, onlyProject }: ChatsListProps) {
   const { t } = useTranslation(['f04', 'common']);
   const [raw, setRaw] = useState('');
-  const { items, query, query$ } = useChatList(raw);
+  const { items, query, query$ } = useChatList(raw, onlyProject);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menu = useChatMenu(scrollRef);
   const virtualizer = useVirtualizer({

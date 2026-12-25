@@ -126,6 +126,21 @@ describe('service-views/tree — session.tree (F01 R1, R4, R9)', () => {
     expect(t.projects[0]?.roots).toEqual([]);
   });
 
+  it('F16 R24, AC-16-19: hỏi một thư mục → chỉ thư mục đó và số chat của nó', async () => {
+    setup();
+    addSession({ workflow: 'chat' });
+    addSession({ workflow: 'chat', project: P1 });
+    addSession({ workflow: 'chat', project: P1 });
+    addSession({ workflow: 'chat', project: P2 });
+    const own = addSession({ project: P1 });
+    addSession({ project: P2 });
+    const t = await env.call('session.tree', { projectId: P1 });
+    expect(t.chats).toBe(2);
+    expect(t.projects.map((p) => p.roots.map((r) => r.id))).toEqual([[own]]);
+    expect((await env.call('session.tree', { projectId: null })).chats).toBe(1);
+    expect((await env.call('session.tree', {})).chats).toBe(4);
+  });
+
   it('AC-01-05: 120 gốc → trang 50 + "Xem thêm" 50 + 20; không trang nào quá 50', async () => {
     setup();
     for (let i = 0; i < 120; i++) addSession({ project: P1, updatedAt: 1000 - i });

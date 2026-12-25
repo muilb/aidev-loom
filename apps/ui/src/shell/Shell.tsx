@@ -12,11 +12,12 @@ import { IconBar } from './IconBar.tsx';
 import { InterruptedBanner } from './InterruptedBanner.tsx';
 import { useLayoutMode } from './layout-mode.ts';
 import { initialShellState, shellReducer, sidebarOf, type ShellState } from './layout-state.ts';
+import { useProjectWindowApi } from './project-window.ts';
 import { SidebarResizer } from './SidebarResizer.tsx';
 import { StatusBar } from './status/StatusBar.tsx';
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
 import { openFromMain, useOpenOldest } from './useOpenOldest.ts';
-import { useShellApi } from './useShellApi.ts';
+import { MAIN_WINDOW, useShellApi } from './useShellApi.ts';
 import { useMainWindowNavigation } from './window-bridge.ts';
 import './shell.css';
 
@@ -28,20 +29,22 @@ export interface ShellProps {
   showIconLabels?: boolean;
   /** Gọi mỗi khi trạng thái khung đổi (lưu bố cục `ui.*`, T-16-09). */
   onStateChange?(state: ShellState): void;
+  /** Cửa sổ của một project (F16 §4.9): khoá theo project này. Vắng = cửa sổ chính. */
+  projectId?: string | undefined;
 }
 
 const SIDEBAR_ID = 'shell-sidebar';
 
-export function Shell({ initialScreen, initialState, showIconLabels = false, onStateChange }: ShellProps) {
+export function Shell({ initialScreen, initialState, showIconLabels = false, onStateChange, projectId }: ShellProps) {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(shellReducer, initialState ?? initialShellState(initialScreen));
   const targets = useSidebarTargets();
   const layout = useLayoutMode();
-  const api = useShellApi(state, dispatch, layout);
+  const api = useProjectWindowApi(useShellApi(state, dispatch, layout, projectId === undefined ? MAIN_WINDOW : { kind: 'project', projectId }));
   const rootRef = useRef<HTMLDivElement>(null);
   useGlobalShortcuts(rootRef, api);
   useOpenOldest(api);
-  // Cửa sổ chính nhận điều hướng từ cửa sổ phụ (focusMain → onNavigate, R12) và từ thông báo OS (R11).
+  // Nhận điều hướng từ cửa sổ khác (focusMain → onNavigate, R12, R26) và từ thông báo OS (R11).
   useMainWindowNavigation((nav) => openFromMain(api, nav));
   const onChange = useRef(onStateChange);
   onChange.current = onStateChange;
@@ -70,7 +73,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
         {/* Hộp thoại Session mới (F02, luồng D): lệnh `session.new` (Ctrl+N, nút + của sidebar); màn mở bằng `useNewSessionDialog()`. */}
         <NewSessionShellBinding>
           <Tooltip.Provider delayDuration={400}>
-            <div ref={rootRef} className="shell" data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'}>
+            <div ref={rootRef} className="shell" data-window={api.windowKind} data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'}>
               <IconBar showLabels={showIconLabels} />
               <aside
                 id={SIDEBAR_ID}
@@ -94,7 +97,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
               ) : null}
               <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={closeOverlay}>
                 <AuditKeyBanner />
-                <InterruptedBanner />
+                {api.windowKind === 'main' ? <InterruptedBanner /> : null}
                 {state.visited.map((id) => (
                   <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
                 ))}

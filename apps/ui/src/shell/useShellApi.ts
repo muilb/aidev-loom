@@ -6,7 +6,14 @@ import type { LayoutMode } from './layout-mode.ts';
 import { canGoBack, canGoForward, isSidebarVisible, type ShellAction, type ShellState } from './layout-state.ts';
 import { getScreen } from '../screens/registry.ts';
 
-export function useShellApi(state: ShellState, dispatch: (action: ShellAction) => void, layout: LayoutMode, windowKind: ShellApi['windowKind'] = 'main'): ShellApi {
+/** Loại cửa sổ và project của nó (xem `ShellApi`). */
+export interface ShellWindow {
+  kind: ShellApi['windowKind'];
+  projectId: string | null;
+}
+export const MAIN_WINDOW: ShellWindow = { kind: 'main', projectId: null };
+
+export function useShellApi(state: ShellState, dispatch: (action: ShellAction) => void, layout: LayoutMode, { kind: windowKind, projectId: windowProjectId }: ShellWindow = MAIN_WINDOW): ShellApi {
   const commands = useRef(new Map<string, Array<() => void>>());
   const [overlayOpen, setOverlayOpen] = useState(false);
   // Ngoài reducer: đích tạm không thuộc trạng thái được lưu (R10) hay lịch sử (R9).
@@ -34,6 +41,7 @@ export function useShellApi(state: ShellState, dispatch: (action: ShellAction) =
     () => ({
       state,
       windowKind,
+      windowProjectId,
       layout,
       sidebarShown,
       activeScreen: state.active,
@@ -65,6 +73,6 @@ export function useShellApi(state: ShellState, dispatch: (action: ShellAction) =
       registerCommand,
       runCommand,
     }),
-    [state, target, consumeTarget, windowKind, layout, sidebarShown, overlay, dispatch, registerCommand, runCommand],
+    [state, target, consumeTarget, windowKind, windowProjectId, layout, sidebarShown, overlay, dispatch, registerCommand, runCommand],
   );
 }

@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
-import { ScreenSidebar, useScreenExtra, useScreenLocation } from '../../shell/context.tsx';
+import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation } from '../../shell/context.tsx';
 import { AddProject } from './AddProject.tsx';
 import { useProjects } from './hooks.ts';
 import type { ProjectTab } from './model.ts';
@@ -30,7 +30,9 @@ export default function ProjectsScreen({ pickFolder = defaultPicker() }: Project
   const [extra, setExtra] = useScreenExtra('projects');
   const [adding, setAdding] = useState(false);
 
-  const items = projects.data?.items ?? [];
+  // Cửa sổ project (F16 R24): chỉ project của cửa sổ, không thêm project ở đây.
+  const locked = useLockedProjectId();
+  const items = (projects.data?.items ?? []).filter((i) => locked === null || i.project.id === locked);
   const tab: ProjectTab = extra.tab ?? 'overview';
   const project = items.find((i) => i.project.id === projectId)?.project ?? items[0]?.project ?? null;
 
@@ -47,7 +49,7 @@ export default function ProjectsScreen({ pickFolder = defaultPicker() }: Project
       </h1>
       <div className="pj-layout">
         <ScreenSidebar>
-          <ProjectList items={items} selectedId={adding ? null : (project?.id ?? null)} onSelect={(id, next) => select(id, next)} onAdd={() => setAdding(true)} />
+          <ProjectList items={items} selectedId={adding ? null : (project?.id ?? null)} onSelect={(id, next) => select(id, next)} onAdd={locked === null ? () => setAdding(true) : undefined} />
         </ScreenSidebar>
         <div className="pj-main">
           {projects.isError ? (

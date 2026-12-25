@@ -52,7 +52,8 @@ export function useTreeReloadSignal(onReload: () => void): void {
   }, [data, onReload]);
 }
 
-export function useSessionTree(filter: TreeFilter, rawQuery: string): SessionTreeData {
+/** `onlyProject`: chỉ thư mục project đó (cửa sổ project, F16 R24); mục Chats khi đó đếm chat của project. */
+export function useSessionTree(filter: TreeFilter, rawQuery: string, onlyProject?: Id): SessionTreeData {
   const engine = useEngine();
   const query = useDebounced(rawQuery.trim(), SEARCH_DEBOUNCE_MS);
   const [tree, setTree] = useState<SessionTree | null>(null);
@@ -61,7 +62,7 @@ export function useSessionTree(filter: TreeFilter, rawQuery: string): SessionTre
   // Mỗi lần đổi bộ lọc là một "thế hệ": kết quả của thế hệ cũ bị bỏ.
   const gen = useRef(0);
   const busy = useRef(new Set<string>());
-  const args = useCallback((extra: object = {}) => ({ filter, ...(query ? { query } : {}), ...extra }), [filter, query]);
+  const args = useCallback((extra: object = {}) => ({ filter, ...(query ? { query } : {}), ...(onlyProject ? { projectId: onlyProject } : {}), ...extra }), [filter, query, onlyProject]);
 
   useEffect(() => {
     const my = ++gen.current;
@@ -108,7 +109,9 @@ export function useSessionTree(filter: TreeFilter, rawQuery: string): SessionTre
       clearTimeout(timer);
       timer = setTimeout(() => setReloadTick((n) => n + 1), REFETCH_DEBOUNCE_MS);
     };
-    const off = engine.subscribe('sessions', (events) => {
+    const off = engine.subscribe('sessions', (all) => {
+      const events = onlyProject ? all.filter((e) => e.projectId === onlyProject) : all;
+      if (events.length === 0) return;
       if (filter !== 'all' || query !== '') return refetch();
       setTree((t) => {
         if (!t) return t;
@@ -122,7 +125,7 @@ export function useSessionTree(filter: TreeFilter, rawQuery: string): SessionTre
       clearTimeout(timer);
       off();
     };
-  }, [engine, filter, query]);
+  }, [engine, filter, query, onlyProject]);
 
   return { tree, error, loadMore, reload };
 }

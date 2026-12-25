@@ -108,8 +108,6 @@ export interface CreateArgs {
   budget?: BudgetInput | undefined;
   /** Base local đã chọn (R7); vắng = `origin/<branch base>`. */
   base?: SessionBase | undefined;
-  /** `ui.lastWorkflow` hiện tại, để gộp khi lưu workflow vừa dùng. */
-  lastWorkflow: Partial<Record<string, string>>;
   /** Bản Xem trước đã đọc (`preview.workflow`, AC-05-18); vắng (engine chưa điền) → bản `workflow.get` trả lúc bấm. */
   expected?: ExpectedWorkflow | undefined;
 }
@@ -143,7 +141,9 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
     onMutate: () => setError(null),
     onSuccess: async (session, a) => {
       try {
-        const lastWorkflow = { ...a.lastWorkflow, [a.projectId ?? 'none']: session.workflow.id };
+        // Đọc lại: cửa sổ khác có thể vừa ghi mục của project khác (F16 §4.9), bản trong cache của cửa sổ này là bản cũ.
+        const saved = (await engine.call('settings.get', {})).ui.lastWorkflow;
+        const lastWorkflow = { ...saved, [a.projectId ?? 'none']: session.workflow.id };
         await engine.call('settings.update', { ui: { lastWorkflow } });
         await qc.invalidateQueries({ queryKey: ['settings.get'] });
       } catch {

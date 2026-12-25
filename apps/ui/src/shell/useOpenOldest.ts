@@ -6,13 +6,25 @@ import { useEngine } from '../engine/EngineProvider.tsx';
 import type { ShellApi } from './context.tsx';
 import { type MainWindowNavigation, navigateTarget, windowNavBridge } from './window-bridge.ts';
 
-/** Mở session của một approval, kèm đích là thẻ của nó. Dùng chung: `Ctrl+Shift+N`, màn Cần bạn, thông báo OS (R11). */
-export function openApproval(shell: ShellApi, a: Pick<ApprovalSummary, 'id' | 'sessionId' | 'projectId'>): void {
-  if (shell.windowKind === 'session' && shell.state.locations.sessions !== a.sessionId) {
-    // Cửa sổ phụ chỉ của một session (R12): session khác mở ở cửa sổ chính (kèm thẻ), không thay session của cửa sổ này.
-    windowNavBridge()?.focusMain(navigateTarget('sessions', a.sessionId, { kind: 'approval', id: a.id }, a.projectId));
-    return;
-  }
+type ApprovalRef = Pick<ApprovalSummary, 'id' | 'sessionId' | 'projectId'>;
+
+/** Approval mở ngay ở cửa sổ này, không hỏi main. Cửa sổ chính: chỉ khi không có project (không thể có cửa sổ riêng). */
+function opensHere(shell: ShellApi, a: ApprovalRef): boolean {
+  if (shell.windowKind === 'session') return shell.state.locations.sessions === a.sessionId;
+  return a.projectId === shell.windowProjectId;
+}
+
+/**
+ * Mở session của một approval, kèm đích là thẻ của nó, ở đúng cửa sổ (R26): cửa sổ riêng của project nếu đang mở, không thì
+ * cửa sổ chính; main chọn cửa sổ. Dùng chung: `Ctrl+Shift+N`, màn Cần bạn. Không có bridge: cửa sổ chính mở tại chỗ.
+ */
+export function openApproval(shell: ShellApi, a: ApprovalRef): void {
+  const bridge = windowNavBridge();
+  if (opensHere(shell, a) || (shell.windowKind === 'main' && !bridge)) showApproval(shell, a);
+  else bridge?.focusMain(navigateTarget('sessions', a.sessionId, { kind: 'approval', id: a.id }, a.projectId));
+}
+
+function showApproval(shell: ShellApi, a: ApprovalRef): void {
   // Như bấm session trong cây: project của nó thành project đang chọn (R5).
   if (a.projectId !== null) shell.selectProject(a.projectId);
   shell.setExtra({ sessions: { view: 'session' } });
@@ -20,13 +32,19 @@ export function openApproval(shell: ShellApi, a: Pick<ApprovalSummary, 'id' | 's
 }
 
 /**
- * Cửa sổ chính nhận điều hướng qua main (cửa sổ phụ, thông báo OS — R11, R12). Thẻ approval đi cùng lệnh mở với
- * `Ctrl+Shift+N` / màn Cần bạn (chọn project, view session, đích thẻ); còn lại là `navigate`.
+ * Cửa sổ chính / cửa sổ project nhận điều hướng qua main (cửa sổ khác, thông báo OS — R11, R12, R26). Main đã chọn cửa sổ nên
+ * luôn mở tại chỗ, không gửi lại. Session mở như bấm trong cây: project của nó thành project đang chọn (R5).
  */
 export function openFromMain(shell: ShellApi, { screen, location, target, projectId }: MainWindowNavigation): void {
   if (screen === 'sessions' && location && target?.kind === 'approval') {
-    openApproval(shell, { id: target.id, sessionId: location, projectId: projectId ?? null });
-  } else shell.navigate(screen, location, target);
+    showApproval(shell, { id: target.id, sessionId: location, projectId: projectId ?? null });
+    return;
+  }
+  if (screen === 'sessions' && location) {
+    if (projectId) shell.selectProject(projectId);
+    shell.setExtra({ sessions: { view: 'session' } });
+  }
+  shell.navigate(screen, location, target);
 }
 
 export function useOpenOldest(shell: ShellApi): void {

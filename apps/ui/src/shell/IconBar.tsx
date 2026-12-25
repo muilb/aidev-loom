@@ -6,7 +6,8 @@ import { Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { SCREENS, type ScreenDef } from '../screens/registry.ts';
 import { useShell } from './context.tsx';
-import { ScreenIcon } from './icons.tsx';
+import { MainWindowIcon, ScreenIcon } from './icons.tsx';
+import { windowNavBridge } from './window-bridge.ts';
 import { useCoalescedTopic } from './status/useCoalescedTopic.ts';
 
 const pendingCount = (_s: number, e: ApprovalsTopicEvent): number => e.pending;
@@ -20,6 +21,7 @@ export interface IconBarProps {
 
 export function IconBar({ showLabels = false }: IconBarProps) {
   const { t } = useTranslation('f16');
+  const { windowKind } = useShell();
   const pending = useCoalescedTopic('approvals', 0, pendingCount);
   return (
     <nav className="shell-iconbar" aria-label={t('iconBar.label')} data-region="iconbar">
@@ -30,9 +32,39 @@ export function IconBar({ showLabels = false }: IconBarProps) {
               <IconButton screen={s} showLabel={showLabels} badge={s.id === 'needsYou' ? pending : 0} />
             </li>
           ))}
+          {placement === 'bottom' && windowKind === 'project' ? (
+            <li>
+              <MainWindowButton showLabel={showLabels} />
+            </li>
+          ) : null}
         </ul>
       ))}
     </nav>
+  );
+}
+
+/** "Cửa sổ chính" ở cửa sổ project (R27): hiện lại cửa sổ chính, kể cả khi nó đang ẩn. */
+function MainWindowButton({ showLabel }: { showLabel: boolean }) {
+  const { t } = useTranslation('f16');
+  const name = t('iconBar.mainWindow');
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>
+        <button type="button" className="shell-iconbar-button" aria-label={name} onClick={() => windowNavBridge()?.focusMain()}>
+          <MainWindowIcon />
+          {showLabel ? (
+            <span className="shell-iconbar-label" aria-hidden="true">
+              {name}
+            </span>
+          ) : null}
+        </button>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="shell-tooltip" side="right" sideOffset={6}>
+          {name}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   );
 }
 
@@ -49,6 +81,8 @@ function IconButton({ screen, showLabel, badge }: { screen: ScreenDef; showLabel
       return;
     }
     shell.navigate(screen.id);
+    // Settings của cửa sổ project mở ở cửa sổ chính (R24): khung này không đổi màn.
+    if (screen.id === 'settings' && shell.windowKind === 'project') return;
     // Cửa sổ hẹp: icon màn mở luôn sidebar lớp phủ của màn đó (R15).
     if (shell.layout !== 'wide' && screen.hasSidebar) shell.toggleSidebar(false);
   };

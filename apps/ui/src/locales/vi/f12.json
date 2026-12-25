@@ -480,7 +480,8 @@
         "session_active": "session chưa kết thúc",
         "too_recent": "session kết thúc chưa đủ số ngày"
       }
-    }
+    },
+    "openWindow": "Mở project trong cửa sổ mới"
   },
   "agents": {
     "role": "Vai trò",

@@ -54,7 +54,7 @@ function sessionRows(roots: readonly SessionNode[], projectId: Id | null, rootLe
  * → "+ Thêm project". "Xem thêm" (R11) cuối nhóm còn trang tiếp. Thư mục bung mà không có session → dòng gợi ý
  * `emptyProject` (B1 chạy thử Phase 1: thư mục chỉ có chat trông như lỗi).
  */
-export function flattenTree(tree: SessionTree, collapsed: ReadonlySet<Id>, locale: string): TreeRow[] {
+export function flattenTree(tree: SessionTree, collapsed: ReadonlySet<Id>, locale: string, { canAddProject = true }: { canAddProject?: boolean } = {}): TreeRow[] {
   const rows: TreeRow[] = [{ kind: 'chats', key: 'chats', count: tree.chats }];
   rows.push(...sessionRows(tree.loose.roots, null, 1));
   if (tree.loose.nextCursor !== null) rows.push({ kind: 'more', key: 'more:loose', projectId: null, level: 1 });
@@ -67,7 +67,8 @@ export function flattenTree(tree: SessionTree, collapsed: ReadonlySet<Id>, local
     rows.push(...sessionRows(p.roots, p.project.id, 2));
     if (p.nextCursor !== null) rows.push({ kind: 'more', key: `more:${p.project.id}`, projectId: p.project.id, level: 2 });
   });
-  rows.push({ kind: 'addProject', key: 'addProject' });
+  // Cửa sổ project (F16 R24) không có dòng thêm project.
+  if (canAddProject) rows.push({ kind: 'addProject', key: 'addProject' });
   return rows;
 }
 

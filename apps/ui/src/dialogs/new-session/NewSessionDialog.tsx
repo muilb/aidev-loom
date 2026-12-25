@@ -29,6 +29,8 @@ export interface NewSessionDialogProps {
   onOpenChange(open: boolean): void;
   /** Project mặc định = project đang chọn ở sidebar (F02 R1); vắng → `settings.ui.selectedProjectId`. */
   projectId?: string | null;
+  /** Không cho đổi project (cửa sổ project, F16 R24). */
+  projectLocked?: boolean;
   /** Chọn sẵn workflow (ví dụ "Chạy workflow…"); vắng → workflow dùng lần trước trong project (R3). */
   workflowId?: string;
   /** Điền sẵn ô yêu cầu (F04 R7); người dùng vẫn sửa được trước khi bắt đầu. */
@@ -161,7 +163,7 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typ
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, onCreated, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, onCreated, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
   const d = useNewSessionData(projectProp, workflowProp, draft);
   const history = useRequestHistory();
@@ -188,7 +190,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
 
   function submit() {
     setAttempted(true);
-    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, lastWorkflow: d.settings.data?.ui.lastWorkflow ?? {}, expected: preview.data?.workflow });
+    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, expected: preview.data?.workflow });
   }
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (!e.nativeEvent.isComposing && findShortcut(e, DIALOG_SCOPES)?.id === 'newSession.start') {
@@ -199,7 +201,7 @@ function NewSessionForm({ projectId: projectProp, workflowId: workflowProp, requ
 
   return (
     <form className="ns-form" noValidate onKeyDown={onKeyDown} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
-      <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} onChange={d.setProjectId} />
+      <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} locked={projectLocked} onChange={d.setProjectId} />
       {mode !== 'none' && (
         <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={wf?.id === CHAT_WORKFLOW_ID} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
       )}

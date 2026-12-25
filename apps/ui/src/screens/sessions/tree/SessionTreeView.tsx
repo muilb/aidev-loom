@@ -22,6 +22,10 @@ export interface SessionTreeViewProps extends TreeActions {
   /** Session / project đang mở (đánh dấu `aria-selected`). */
   selectedSessionId: Id | null;
   chatsSelected?: boolean;
+  /** Có dòng "+ Thêm project"; cửa sổ project thì không (F16 R24). */
+  canAddProject?: boolean;
+  /** Mở project trong cửa sổ mới (F16 R23, F01 R3b) — vắng = thư mục project không có menu. */
+  onOpenProjectWindow?: ((projectId: Id) => void) | undefined;
   /** Lệnh của menu chuột phải (`useTreeCommands`). */
   commands: TreeCommands;
   /** Mở trong cửa sổ mới (F16 R12) — chỉ hiện mục menu khi khung hỗ trợ. */
@@ -57,7 +61,8 @@ function isSelected(row: TreeRow, p: SessionTreeViewProps): boolean {
 
 export function SessionTreeView(props: SessionTreeViewProps) {
   const { t, i18n } = useTranslation('f01');
-  const rows = useMemo(() => flattenTree(props.tree, props.collapsed, i18n.language), [props.tree, props.collapsed, i18n.language]);
+  const { tree, collapsed, canAddProject = true } = props;
+  const rows = useMemo(() => flattenTree(tree, collapsed, i18n.language, { canAddProject }), [tree, collapsed, i18n.language, canAddProject]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -66,7 +71,7 @@ export function SessionTreeView(props: SessionTreeViewProps) {
     getItemKey: (i) => rows[i]?.key ?? i,
     overscan: 10,
   });
-  const ui = useTreeInteraction(rows, scrollRef, virtualizer, props);
+  const ui = useTreeInteraction(rows, scrollRef, virtualizer, props, props.onOpenProjectWindow !== undefined);
 
   return (
     <div ref={scrollRef} className="st-scroll vscroll">
@@ -105,6 +110,7 @@ export function SessionTreeView(props: SessionTreeViewProps) {
         setOverlay={ui.setOverlay}
         commands={props.commands}
         onOpenInNewWindow={props.onOpenInNewWindow}
+        onOpenProjectWindow={props.onOpenProjectWindow}
         onRerun={props.onRerun}
         refocus={ui.focusActive}
       />
