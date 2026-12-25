@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
-import { openStore } from '@aidev/adapter-store';
+import { MEMORY_DB, acquireEngineLock, openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import type { JevOptions } from '@aidev/decision-jev';
 import {
@@ -206,6 +206,8 @@ export function diagnosticsOptions(aidevHome: string, appVersion: string | undef
 }
 
 export const DB_FILE = 'aidev.db';
+/** Khoá một engine mỗi thư mục dữ liệu, cạnh DB (01 §5.1). */
+const LOCK_FILE = 'engine.lock';
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
 
 export interface EngineOptions {
@@ -237,6 +239,8 @@ export interface EngineOptions {
   decisionProvider?: DecisionProvider;
   /** `fetch` của Jev theo cài đặt (bản đóng gói E2E: `AIDEV_E2E_JEV_URL`, `e2e-deps.ts`); vắng = `fetch` toàn cục. */
   jevFetch?: JevOptions['fetch'];
+  /** Chờ engine trước trên cùng thư mục tắt hẳn (T-16-38); vắng = 5 s. */
+  lockWaitMs?: number;
   now?: () => number;
   timers?: PushTimers;
   /** Hẹn giờ hết hạn approval (T-09-04); vắng = `setTimeout` thật. Test truyền đồng hồ giả. */
@@ -294,11 +298,24 @@ function prepareHome(home: string): void {
   void sweepDiffStores();
 }
 
+/** Khoá thư mục dữ liệu rồi mới mở DB: engine thứ hai không được tới migration hay `recover()` (01 §7.2, T-16-38). */
+function openHome(opts: EngineOptions): { db: KernelServices['db']; closeDb(): void } {
+  prepareHome(opts.aidevHome);
+  const file = opts.dbFile ?? path.join(opts.aidevHome, DB_FILE);
+  const lock = file === MEMORY_DB ? null : acquireEngineLock(path.join(path.dirname(file), LOCK_FILE), opts.lockWaitMs);
+  try {
+    const db = openStore(file);
+    return { db, closeDb: () => (db.close(), lock?.release()) };
+  } catch (err) {
+    lock?.release();
+    throw err;
+  }
+}
+
 export function startEngine(opts: EngineOptions): Engine {
   const onError = opts.onError ?? (() => {});
   const now = opts.now ?? Date.now;
-  prepareHome(opts.aidevHome);
-  const db = openStore(opts.dbFile ?? path.join(opts.aidevHome, DB_FILE));
+  const { db, closeDb } = openHome(opts);
   try {
     const bus = createEventBus(onError);
     const anchor = anchorFileSink(path.join(opts.aidevHome, ANCHORS_FILE));
@@ -366,11 +383,11 @@ export function startEngine(opts: EngineOptions): Engine {
         runtime.close();
         host.close();
         events.close();
-        db.close();
+        closeDb();
       },
     };
   } catch (err) {
-    db.close();
+    closeDb();
     throw err;
   }
 }

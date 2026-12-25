@@ -15,6 +15,7 @@ import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
 import { IPC } from '../shared/ipc.ts';
 import { focusMainWindow } from './focus-main.ts';
 import { createSessionWindows } from './session-window.ts';
+import { claimSingleInstance } from './single-instance.ts';
 import { createShellBridge } from './shell-open.ts';
 import { createMainWindow, createSessionWindow } from './window.ts';
 
@@ -31,6 +32,8 @@ app.enableSandbox();
 hardenWebContents(app);
 
 const log = createLog(mainLogFile(home.aidevHome), T0);
+// Đã có app trên thư mục dữ liệu này → lần mở này thoát, app đó hiện cửa sổ (F16 R22, T-16-38).
+const instance = claimSingleInstance(app, log);
 
 /** `dialog.pickFolder` của bridge (README Phase 1 §8 Q7): hộp thoại hệ thống, gắn vào cửa sổ gọi. */
 async function pickFolder(sender: Electron.WebContents): Promise<string | null> {
@@ -83,6 +86,7 @@ async function onReady(): Promise<void> {
   });
   // Đóng / thoát / khay (F16 R17–R21, T-16-10).
   const controls = installShellControls({ engine, hub, mainWindow: () => mainWindow, userData: app.getPath('userData'), log });
+  instance.onSecond(() => void (controls.lifecycle.quitting() || controls.showMainWindow()));
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome, controls);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
@@ -119,6 +123,6 @@ async function onReady(): Promise<void> {
   win.on('closed', () => (mainWindow = null));
 }
 
-void app.whenReady().then(onReady);
+if (instance.primary) void app.whenReady().then(onReady);
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => log('app:will-quit', {}));
