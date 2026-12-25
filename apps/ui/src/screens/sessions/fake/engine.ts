@@ -6,6 +6,7 @@ import {
   TREE_BUDGET_CAP,
   TREE_PAGE_ROOTS,
   type AppSettings,
+  applyUiPatch,
   type Id,
   type ProjectBrief,
   type SessionNode,
@@ -75,7 +76,7 @@ export function registerFakeSessions(engine: FakeEngine, store: FakeTreeStore, s
   let current = settings;
   engine.handle('settings.get', () => settingsView(current));
   engine.handle('settings.update', (patch) => {
-    current = { ...current, ui: { ...current.ui, ...patch.ui } };
+    current = { ...current, ui: applyUiPatch(current.ui, patch.ui ?? {}) };
     return current;
   });
 }
