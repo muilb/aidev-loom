@@ -53,7 +53,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | Provider | `claude ok · codex chưa đăng nhập` | Settings › Agent |
   | Giới hạn tốc độ | `claude chờ 429 (40 s)` (chỉ khi có) | Settings › Giới hạn |
   | Jev | `Jev tắt` / `Jev bật · 12 lần hôm nay` / `Jev shadow` | Settings › Jev hoặc Projects › tab Agent |
-  | Mức cô lập | `Mức A` | Settings › Bảo mật |
+  | Mức cô lập | `Mức A` (⚠ khi engine đang dừng tiến trình bằng cách dự phòng, F12 R10; cửa sổ hẹp chỉ còn ⚠) | Settings › Bảo mật |
   | Project đang chọn | `web-shop · origin/main 2 phút trước` (⚠ nếu có badge) | Projects › project đó |
 
 - R8. Thanh trạng thái gộp cập nhật tối đa 10 lần/giây (NFR-03); không poll, chỉ subscribe.
