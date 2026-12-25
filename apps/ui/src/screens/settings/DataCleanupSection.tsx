@@ -117,10 +117,9 @@ export function DataCleanupSection({ retention }: { retention: RetentionSettings
     reason === 'plan_expired' ? t('settings.cleanup.expired') : code === 'audit_unavailable' ? t('settings.cleanup.noKey') : t('settings.cleanup.failed', { code });
 
   return (
-    <section className="st-group" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`}>{t('settings.cleanup.title')}</h3>
+    <fieldset className="st-group">
+      <legend>{t('settings.cleanup.title')}</legend>
       <p className="st-hint">{t('settings.cleanup.hint')}</p>
-      <p className="st-hint">{t('settings.cleanup.kept')}</p>
       <RetentionForm purge={retention.purgeTranscripts} draft={draft} setDraft={setDraft} />
       <div>
         <button ref={button} type="button" className="sh-btn" aria-disabled={busy || unsaved} aria-describedby={unsaved ? `${id}-unsaved` : undefined} onClick={ask}>
@@ -143,6 +142,6 @@ export function DataCleanupSection({ retention }: { retention: RetentionSettings
         onConfirm={confirm}
         onReturnFocus={() => button.current?.focus()}
       />
-    </section>
+    </fieldset>
   );
 }

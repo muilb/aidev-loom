@@ -906,8 +906,7 @@
     },
     "cleanup": {
       "title": "Dọn dữ liệu",
-      "hint": "Transcript của session đã kết thúc quá 7 ngày được nén lại, vẫn xem và xuất được. App tự nén khi rảnh.",
-      "kept": "Session đã ghim và session lỗi còn chạy tiếp được luôn được giữ nguyên. Nhật ký audit không bao giờ bị xoá.",
+      "hint": "Transcript của session đã kết thúc quá 7 ngày được nén lại, vẫn xem và xuất được. App tự nén khi rảnh. Session đã ghim và session lỗi còn chạy tiếp được luôn được giữ nguyên. Nhật ký audit không bao giờ bị xoá.",
       "purge": "Cho phép xoá nội dung transcript cũ",
       "purgeHint": "App không tự xoá. Nội dung chỉ bị xoá khi bạn bấm \"Dọn ngay\" và xác nhận.",
       "days": "Xoá khi session đã kết thúc quá (ngày)",

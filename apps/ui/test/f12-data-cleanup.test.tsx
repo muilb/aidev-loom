@@ -32,7 +32,7 @@ async function setup(over: FakeHandlers = {}, lng: 'vi' | 'ja' = 'vi') {
     { ...settings.handlers, 'data.cleanupPreview': () => plan(), 'data.cleanup': () => ({ jobId: J1 }), 'audit.cancel': () => ({ cancelled: true }), ...over },
     lng,
   );
-  const section = await screen.findByRole('region', { name: lng === 'vi' ? 'Dọn dữ liệu' : 'データの整理' });
+  const section = await screen.findByRole('group', { name: lng === 'vi' ? 'Dọn dữ liệu' : 'データの整理' });
   const user = userEvent.setup();
   const emit = (state: AuditJobEvent['state'], done: number, extra: object = {}, jobId = J1) =>
     act(async () => engine.emit('audit', [{ type: 'job', jobId, kind: 'cleanup', state, progress: { done, total: 1203 }, ...extra } as AuditJobEvent]));
