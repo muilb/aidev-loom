@@ -1,9 +1,9 @@
 // S6: kill cả cây tiến trình (Job Object vs taskkill), NFR-05 (dừng hẳn ≤ 10 s), output qua file tạm.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createProcessRunner, createTreeKiller } from '../src/index.ts';
+import { createProcessRunner, createTreeKiller, finishTreeKills, treeKillFallback } from '../src/index.ts';
 import { CHAIN, FIXTURES, PRINT, alive, killAll, readPids, sleep, tempDir, waitDead, waitPids } from './helpers.ts';
 
 const win = process.platform === 'win32';
@@ -85,6 +85,46 @@ describe.runIf(win)('kill cây tiến trình (Windows)', () => {
     leftovers.push(...pids);
     engine.kill();
     expect(await waitDead(pids, 5_000)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe.runIf(win)('T-08-19: dự phòng taskkill khi không nạp được koffi (Windows)', () => {
+  /** Chạy fixture tới khi "engine" thoát; trả các dòng JSON nó in ra và pid của cây check (cmd.exe → node → node). */
+  function quit(mode: 'abort-exit' | 'exit' | 'close') {
+    const pidfile = path.join(tempDir(), 'pids.txt');
+    const t0 = Date.now();
+    const r = spawnSync(process.execPath, [path.join(FIXTURES, 'engine-fallback.ts'), mode, pidfile], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+    const pids = readPids(pidfile);
+    leftovers.push(...pids);
+    return { pids, ms: Date.now() - t0, stderr: r.stderr, lines: r.stdout.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l) as unknown) };
+  }
+  const warning = { reason: 'koffi_unavailable', message: 'koffi bị chặn (fixture)' };
+
+  // Trước T-08-19 hai ca đầu để sót cả hai process node: engine thoát thì Windows giết luôn `taskkill` vừa gọi (AC-16-14).
+  for (const mode of ['abort-exit', 'exit', 'close'] as const) {
+    it(`T-08-19, AC-16-14: engine thoát (${mode}) → không còn process nào của check; có báo cảnh báo`, async () => {
+      const r = quit(mode);
+      expect(r.stderr).toBe('');
+      expect(r.lines).toEqual(mode === 'close' ? [warning, { finished: true }] : [warning]);
+      expect(r.pids).toHaveLength(2);
+      expect(await waitDead(r.pids, 1_000)).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  it('T-08-19, AC-08-07: huỷ lúc engine đang chạy → taskkill giết cả cây khi không ai mất cha', async () => {
+    const r = await runChain('tree', 'taskkill');
+    expect(r.result).toMatchObject({ outcome: 'aborted', treeKill: 'taskkill' });
+    expect(r.survivors).toEqual([]);
+  });
+
+  it('T-08-19: Job Object dùng được → không cảnh báo, kể cả khi gán job hụt vì process đã thoát; không có gì phải chờ', async () => {
+    const child = spawn(process.execPath, ['-e', '0'], { stdio: 'ignore', windowsHide: true });
+    await new Promise((resolve) => child.on('exit', resolve));
+    const tree = createTreeKiller().attach(child.pid as number);
+    expect(tree.method).toBe('taskkill');
+    tree.dispose();
+    expect(treeKillFallback()).toBeNull();
+    expect(finishTreeKills(0)).toBe(true);
   });
 });
 

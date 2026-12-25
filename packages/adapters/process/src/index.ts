@@ -11,7 +11,10 @@ export const PACKAGE_NAME = '@aidev/adapter-process';
 export { BASE_ENV_ALLOWLIST, FORCED_ENV, buildChildEnv, getEnvCI } from './env.ts';
 export { ExecutableNotFoundError, isBatchFile, resolveExecutable, searchDirs } from './resolve.ts';
 export { UnsafeArgumentError, cmdExePath, quoteCmdArg } from './cmd.ts';
-export { createTreeKiller, type ProcessTree, type TreeKiller } from './job-object.ts';
+export {
+  type ProcessTree, type TreeKiller, type TreeKillFallback, createTreeKiller, onTreeKillFallback, treeKillFallback,
+} from './job-object.ts';
+export { FINISH_KILLS_MAX_MS, finishTreeKills } from './taskkill.ts';
 export { DEFAULT_MAX_OUTPUT_BYTES, KILL_GRACE_MS } from './run.ts';
 export { canonicalPath, isInside, pathKey, stripLongPrefix } from './paths.ts';
 export {
