@@ -56,7 +56,7 @@ describe('F16 R7: dữ liệu tooltip Slot', () => {
     const updates = new Map([
       [id(2), node(2, 'running', null, 5)],
       [id(3), node(3, 'running', null, 0)], // cũ hơn bản trong cây → bỏ qua
-      [id(7), node(7, 'queued', { kind: 'exclusive_check', check: 'migration' }, 5)],
+      [id(7), node(7, 'queued', { kind: 'exclusive_check', check: 'migration', sessionSeq: 12 }, 5)],
     ]);
     expect(mergeQueued(base, updates).map((s) => s.seq)).toEqual([3, 4, 7]);
   });
@@ -70,7 +70,7 @@ describe('F16 R7: dữ liệu tooltip Slot', () => {
       { kind: 'project_slots', running: 1, max: 1 },
       { kind: 'fanout', running: 3, max: 3 },
       { kind: 'provider', provider: 'claude', running: 2, max: 2 },
-      { kind: 'exclusive_check', check: 'migration' },
+      { kind: 'exclusive_check', check: 'migration', sessionSeq: 12 },
       { kind: 'rate_limited', provider: 'claude', retryAt },
       null,
     ] as const;
