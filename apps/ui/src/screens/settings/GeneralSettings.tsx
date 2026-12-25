@@ -1,11 +1,12 @@
 // Settings › Chung (F12 R13, R14; T-12-07): ngôn ngữ đổi ngay (AC-12-09), theme, thông báo, nhãn dưới icon (F16 R2),
-// hành vi khi đóng cửa sổ (F16 R17). Mỗi thay đổi lưu ngay qua `settings.update`; ngôn ngữ / theme áp trước khi lưu
+// hành vi khi đóng cửa sổ (F16 R17), dọn dữ liệu (R14b, `DataCleanupSection`). Mỗi thay đổi lưu ngay qua `settings.update`; ngôn ngữ / theme áp trước khi lưu
 // để giao diện đổi tức thì.
-import { LOCALES, type AppSettings } from '@aidev/contracts';
+import { DEFAULT_RETENTION_SETTINGS, LOCALES, type AppSettings } from '@aidev/contracts';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { THEME_MODES } from '../../theme/tokens.ts';
+import { DataCleanupSection } from './DataCleanupSection.tsx';
 import { applyGeneralSettings, applyThemeMode } from './apply.ts';
 import { useUpdateSettings } from './hooks.ts';
 
@@ -45,7 +46,7 @@ function RadioGroup<V extends string>({
   );
 }
 
-export function GeneralSettings({ general }: { general: General }) {
+export function GeneralSettings({ general, retention }: Pick<AppSettings, 'general' | 'retention'>) {
   const { t, i18n } = useTranslation('f12');
   const update = useUpdateSettings();
   const ids = useId();
@@ -104,6 +105,7 @@ export function GeneralSettings({ general }: { general: General }) {
             ? t('settings.saved')
             : ''}
       </p>
+      <DataCleanupSection retention={retention ?? DEFAULT_RETENTION_SETTINGS} />
     </div>
   );
 }

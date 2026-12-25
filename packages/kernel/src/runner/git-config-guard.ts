@@ -89,6 +89,7 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
         plugin: (command) => agents.plugin?.(command) ?? Promise.resolve(null),
         previous: (role) => agents.previous?.(role) ?? Promise.resolve(null),
         model: (role) => agents.model?.(role) ?? Promise.resolve(null),
+        fallback: (role, reason) => agents.fallback?.(role, reason) ?? Promise.resolve(null),
         async run(req) {
           if (failed) return stop(null);
           let snapshot: GitConfigSnapshot;

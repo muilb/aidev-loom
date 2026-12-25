@@ -1,7 +1,8 @@
 // Tuỳ chọn riêng của reviewer ở Settings › Agent (F12 R6b; T-12-34): `diversity` (`model` mặc định | `provider` | `none`) và
 // `onUnavailable` (`fail` mặc định | `next`). Đặt `none` phải xác nhận: reviewer có thể trùng model với implementer.
 // Đổi là lưu ngay (merge-patch vai trò reviewer, giữ chuỗi đang dùng); huỷ hộp xác nhận thì không gửi gì.
-// Vai trò tuỳ chỉnh (R6c; T-12-35) dùng lại: `diversity` chỉ hiện khi base là `reviewer` (`showDiversity`), `onUnavailable` luôn có.
+// Vai trò tuỳ chỉnh (R6c; T-12-35), `implementer` và `planner` (T-12-51) dùng lại: `diversity` chỉ hiện khi base là `reviewer`
+// (`showDiversity`), `onUnavailable` luôn có.
 import type { RoleAssignment } from '@aidev/contracts';
 import { AlertDialog } from 'radix-ui';
 import { useId, useState } from 'react';

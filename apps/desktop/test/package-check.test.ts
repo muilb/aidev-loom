@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { NATIVE_MODULES_REL } from '../build/native.ts';
 import { CODEX_VENDOR_REL } from '../build/vendor.ts';
-import { checkPackagedCodex, checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
+import { checkPackagedCodex, checkPackagedKoffi, checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -114,5 +115,17 @@ describe('T-06-31 — vendor Codex trong gói (app.asar.unpacked)', () => {
     write(path.join(src, 'codex', 'codex.exe'), 'codex/codex.exe');
     const { res } = packaged(['codex/codex.exe']);
     expect(checkPackagedCodex(src, res).problems).toEqual(['thiếu bin/codex.exe', 'thiếu codex-path/']);
+  });
+});
+
+describe('T-16-37 — prebuild koffi trong gói (app.asar.unpacked)', () => {
+  it('T-16-37: có win32_x64/koffi.node → ok; thiếu thư mục / thiếu .node → báo lỗi', () => {
+    const res = tmp();
+    expect(checkPackagedKoffi(res)).toHaveLength(1);
+    const dir = path.join(res, 'app.asar.unpacked', NATIVE_MODULES_REL, '@koromix', 'koffi-win32-x64');
+    write(path.join(dir, 'index.js'), 'x');
+    expect(checkPackagedKoffi(res)).toEqual([`thiếu koffi.node trong ${dir}`]);
+    write(path.join(dir, 'win32_x64', 'koffi.node'), 'x');
+    expect(checkPackagedKoffi(res)).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@ import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ProviderManifest, type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
-import { type CapabilityRejection, type ProviderRegistry, runsUnscoped, scopeRefusal } from '@aidev/kernel';
+import { type CapabilityRejection, diversityConflict, type ProviderRegistry, runsUnscoped, scopeRefusal } from '@aidev/kernel';
 
 /** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
 export interface ProjectAgentLayer {
@@ -56,6 +56,8 @@ export interface ResolveResult {
   agent: ResolvedAgent | null;
   /** `onUnavailable` hiệu lực (theo base nếu vai trò không tự khai, 02 §7.2) cho dự phòng lúc chạy. */
   onUnavailable: 'fail' | 'next';
+  /** `diversity` hiệu lực; chỉ vai trò base `reviewer`. */
+  diversity?: RoleAssignment['diversity'];
 }
 
 /** Phân giải `RoleAssignment` của vai trò gốc theo tầng: (project) > app settings > built-in (step đè chuỗi riêng). */
@@ -113,10 +115,9 @@ const CAPABILITY_TO_SKIP: Record<CapabilityRejection, ResolveSkipReason> = {
 
 type Skip = { reason: ResolveSkipReason; detail?: string };
 
-function diversityViolation(mode: RoleAssignment['diversity'], model: ModelInfo, provider: string, implementers: readonly ImplementerAgent[]): Skip | null {
+function diversityViolation(mode: NonNullable<RoleAssignment['diversity']>, model: ModelInfo, provider: string, implementers: readonly ImplementerAgent[]): Skip | null {
   for (const impl of implementers) {
-    if (mode === 'provider' && impl.provider === provider) return { reason: 'diversity', detail: `cùng provider với ${impl.provider}/${impl.model}` };
-    if (mode === 'model' && impl.family === model.family) return { reason: 'diversity', detail: `cùng model với ${impl.provider}/${impl.model}` };
+    if (diversityConflict(mode, { provider, family: model.family }, impl)) return { reason: 'diversity', detail: `cùng ${mode} với ${impl.provider}/${impl.model}` };
   }
   return null;
 }
@@ -165,14 +166,14 @@ export async function resolveRole(role: string, ctx: ResolveContext): Promise<Re
   if (!eff) return null;
   const chain = eff.chain.slice(0, 20);
   const skipped: AgentResolution['skipped'] = [];
-  const { onUnavailable } = eff;
+  const fallback = { onUnavailable: eff.onUnavailable, ...(eff.base === 'reviewer' && eff.diversity ? { diversity: eff.diversity } : {}) };
   for (let i = 0; i < chain.length; i++) {
     const ref = chain[i] as AgentRef;
     const r = await checkEntry(eff.base, ref, ctx, eff.diversity);
     if ('model' in r) {
       const agent: ResolvedAgent = { provider: ref.provider, model: r.model.id, family: r.model.family, ...(ref.effort ? { effort: ref.effort } : {}), ...(r.unscoped ? { unscoped: true } : {}) };
       return {
-        agent, onUnavailable,
+        agent, ...fallback,
         resolution: {
           role, base: eff.base, selected: { provider: agent.provider, model: agent.model }, skipped, remaining: chain.slice(i + 1).map(choice),
           // Nhãn cảnh báo (AC-06-18): chỉ mục được chọn mang cờ, mục dự phòng không.
@@ -182,7 +183,7 @@ export async function resolveRole(role: string, ctx: ResolveContext): Promise<Re
     }
     skipped.push({ ref: choice(ref), reason: r.reason, ...(r.detail ? { detail: r.detail.slice(0, 500) } : {}) });
   }
-  return { agent: null, onUnavailable, resolution: { role, base: eff.base, selected: null, skipped, remaining: [] } };
+  return { agent: null, ...fallback, resolution: { role, base: eff.base, selected: null, skipped, remaining: [] } };
 }
 
 /** `resolveRole` cho vai trò gốc (luôn có định nghĩa). */

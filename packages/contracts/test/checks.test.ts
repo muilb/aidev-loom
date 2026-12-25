@@ -26,7 +26,9 @@ import {
   planChecks,
   validateWorkflow,
   type CheckGateway,
+  type PolicyDiffEntry,
   type PolicyFile,
+  type PolicyPort,
   type StepContextPorts,
 } from '../src/index.ts';
 import { PARAMS_WORKFLOW } from '@aidev/contracts/testing';
@@ -130,6 +132,25 @@ describe('step check / policy (F08 §4, §6)', () => {
     const v = { rule: 'executables.deny_new', file: 'npm.cmd', detail: 'file thực thi mới', heuristic: false };
     expect(PolicyStepOutputSchema.safeParse({ checkedSha: SHA, violations: [v], overridden: false }).success).toBe(true);
     expect(PolicyStepOutputSchema.safeParse({ checkedSha: SHA, violations: [{ ...v, rule: 'secrets' }], overridden: false }).success).toBe(false);
+  });
+
+  it('F08 R8, R11: PolicyPort gắn vào CheckGateway.policy (tuỳ chọn), gán được vào ctx.checks của StepContextPorts', async () => {
+    const entry: PolicyDiffEntry = { status: 'A', path: 'npm.cmd', oldPath: null, oldMode: '000000', newMode: '100644', added: 1, deleted: 0 };
+    const port: PolicyPort = {
+      snapshotPolicy: () => undefined,
+      lastCheckedSha: () => SHA,
+      approvedMemory: () => new Map(),
+      diff: () => Promise.resolve([entry]),
+      show: () => Promise.resolve(null),
+      isAncestor: () => Promise.resolve(true),
+      commits: () => Promise.resolve([]),
+    };
+    const gw: CheckGateway = { run: () => Promise.reject(new Error('không chạy')), policy: port };
+    const ports: Pick<StepContextPorts, 'checks'> = { checks: gw };
+    expect(ports.checks).toBe(gw);
+    expect(await gw.policy?.diff(SHA, SHA)).toEqual([entry]);
+    const bare: CheckGateway = { run: gw.run };
+    expect(bare.policy).toBeUndefined();
   });
 
   it('INV-21 lúc chạy: lỗi untrusted_command (F08 R1c) dùng TrustDiff, chỉ added / changed, removed rỗng', () => {

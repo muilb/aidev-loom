@@ -1,11 +1,11 @@
 // Bước `policy` (T-08-08, F08 R8, R10, R11 theo Q-F08-2; 02 §8.2) + test contract step type (02 §4: output đúng schema,
 // không ghi gì). `ctx.checks.policy` là cổng giả: policy của snapshot, `checkedSha` của check cuối, commit, diff, nội dung.
 import {
-  DEFAULT_POLICY, PolicyStepOutputSchema, type HumanGateway, type PolicyFile, type StepWaiting,
+  DEFAULT_POLICY, PolicyStepOutputSchema, type HumanGateway, type PolicyDiffEntry, type PolicyFile, type PolicyPort, type StepWaiting,
 } from '@aidev/contracts';
 import type { SessionWorkspace, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_STEP_TYPES, policyStep, type PolicyDiffEntry, type PolicyPort } from '../src/index.ts';
+import { BUILTIN_STEP_TYPES, policyStep } from '../src/index.ts';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
 
 const BASE = 'b'.repeat(40);

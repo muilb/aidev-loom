@@ -1,32 +1,8 @@
 // T-08-07: quy tắc policy v1 (F08 R9, 02 §8) — hàm thuần trên dữ liệu diff `base..checkedSha`. Bước `policy` (T-08-08)
 // đọc diff qua adapters/git (T-08-04), nạp nội dung các file `needsContent` rồi gọi `evaluatePolicy`.
-import { HEURISTIC_POLICY_RULES, type PolicyFile, type PolicyRule, type PolicyViolation } from '@aidev/contracts';
+import { HEURISTIC_POLICY_RULES, type PolicyDiffEntry, type PolicyFile, type PolicyRule, type PolicyViolation } from '@aidev/contracts';
 import picomatch from 'picomatch';
 import { configKeyChanged, countSkips, countTests, isTestFile } from './content.ts';
-
-/** Một dòng của `git diff --raw -z` + numstat (+ nội dung khi cần). Đường dẫn theo git: `/`, tương đối gốc repo. */
-export interface PolicyDiffEntry {
-  /** A thêm, M sửa, D xoá, R đổi tên, C chép, T đổi loại (vd file ↔ gitlink). */
-  status: 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
-  /** Đường dẫn sau (với D: đường dẫn đã xoá). */
-  path: string;
-  /** Đường dẫn trước khi đổi tên / chép; `null` với A / M / D / T. */
-  oldPath: string | null;
-  /** Mode git 6 chữ số (`000000` khi chưa có / đã xoá, `160000` = gitlink submodule). */
-  oldMode: string;
-  newMode: string;
-  /** Numstat; `null` = file nhị phân. */
-  added: number | null;
-  deleted: number | null;
-  /** Khi `added` / `deleted` null: số dòng của nội dung trước cộng sau; null hay vắng = không đếm được. */
-  lines?: number | null;
-  /**
-   * Nội dung ở base / ở `checkedSha` (`null` khi không có file) — chỉ cần với file `needsContent`. `undefined` = chưa nạp
-   * được: quy tắc `glob#khoá` coi là đã sửa (fail closed).
-   */
-  before?: string | null;
-  after?: string | null;
-}
 
 /** Commit trong `base..checkedSha` có chạm `.aidev/memory/**` (ngoại lệ memory, 02 §8.2, F15 R40). */
 export interface MemoryCommitInRange {

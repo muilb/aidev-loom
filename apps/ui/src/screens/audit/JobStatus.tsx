@@ -1,4 +1,4 @@
-// Phần chung của xác minh chuỗi và xuất JSONL (F13 R4, R6; T-13-16): tiến độ + Huỷ, đã huỷ, mất job, giờ xong. Tiến độ đổi
+// Phần chung của xác minh chuỗi, xuất JSONL và dọn dữ liệu (F13 R4, R6, R9; T-13-16, T-12-41): tiến độ + Huỷ, đã huỷ, mất job, giờ xong. Tiến độ đổi
 // nhiều lần mỗi giây nên nằm ngoài vùng `role="status"`: trình đọc màn hình chỉ đọc lúc bắt đầu và lúc xong.
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -63,7 +63,7 @@ export function JobStatus<R>({ kind, job, view, back, result, failure }: JobStat
         <div className="au-progress">
           {/* Chưa biết tổng (`total` 0) → thanh không có giá trị, không vẽ thành 0 % hay 100 %. */}
           <progress aria-label={t(`${kind}.running`)} {...(total > 0 ? { value: done, max: total } : {})} />
-          <span>{kind === 'export' && total > 0 && done >= total ? t('export.finishing') : t('job.progress', { done: count(done), total: count(total) })}</span>
+          <span>{kind === 'export' && total > 0 && done >= total ? t('export.finishing') : t(kind === 'cleanup' ? 'cleanup.progress' : 'job.progress', { done: count(done), total: count(total) })}</span>
           <CancelButton kind={kind} job={job} cancelling={running.cancelling} back={back} />
         </div>
       )}

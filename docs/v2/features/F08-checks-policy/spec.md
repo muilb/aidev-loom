@@ -1,5 +1,5 @@
 # F08 — Step `check` và `policy`
-Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287; §6 thêm `ctx.checks.policy` (`PolicyPort` của contracts, không đổi hành vi; T-08-18), duyệt khi merge PR #611)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
 
 ## 1. Mục tiêu
 Kiểm tra tự động **không thể bị agent làm giả**: check chạy trên cây sạch của commit; policy hậu kiểm diff quyết định có được tạo PR hay không.
@@ -49,6 +49,7 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
 ## 6. Dữ liệu và API
 - `step_runs.output_json = {checkedSha, results: [{name, status, exitCode, durationMs, summary, findings, outputPath, cached}], untrustedCommand?}`; `untrustedCommand` = diff lệnh chưa tin cậy `{projectId, added, changed, removed: []}`, chỉ có khi bước `failed: config_error` theo R1c.
 - `ctx.checks` của bước `check` = `CheckGateway` (`contracts/checks.ts`): `run(req, signal)` (`ChecksRunner`, đã bọc kiểm tin cậy R1c và cache R5) và `prepare(names)` → `{ok: true, defs, cacheDirs, sharedCache}` đọc `checks.yaml` ở commit cấu hình của session (02 §3.9, §6.1; không đọc cây làm việc), `defs` theo đúng thứ tự `with.checks`; file thiếu / sai schema, tên lạ (`check_unknown: <tên>`) → `{ok: false, message}` → bước `failed: config_error`.
+- `ctx.checks` của bước `policy` = `CheckGateway` có `policy` (`PolicyPort`, `contracts/checks.ts`; R8, R11): `snapshotPolicy()` (khe `policy` của snapshot), `lastCheckedSha()` (`checkedSha` của `check` passed cuối, `null` = chưa có), `approvedMemory()` (`memory_commits`: sha → `contentHash`), `diff(from, to)` (`PolicyDiffEntry[]`), `show(sha, path)`, `isAncestor(a, sha)`, `commits(from, to)`; đọc git qua worktree đã ghim của session. Thiếu `policy` → bước `failed: internal_error`.
 - Query `project.checks({projectId})`; command `project.selfTestChecks`.
 
 ## 7. Tiêu chí chấp nhận

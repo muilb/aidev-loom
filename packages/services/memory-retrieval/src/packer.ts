@@ -4,7 +4,8 @@
 // Tất định (R27): cùng tập unit, cùng trần, cùng mức → cùng khối từng byte. Token là ước lượng cục bộ, không gọi API.
 import { createHash } from 'node:crypto';
 import type { MemoryLevel, MemoryUnit, Packer, PackedBlock, Selection, SelectionItem, SelectionLevel, UnitLookup } from '@aidev/contracts';
-import { estimateMemoryTokens, safeLine, safeText, TokenMeter } from '@aidev/service-memory-retrieval';
+import { safeLine, safeText } from './text.ts';
+import { estimateMemoryTokens, TokenMeter } from './tokens.ts';
 
 /** Mở khung dữ liệu: nhắc thứ tự thẩm quyền (R17). */
 export const MEMORY_BLOCK_OPEN =

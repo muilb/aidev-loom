@@ -5,12 +5,28 @@
 // Chat không nhận memory ở Phase 2 (Q1-F15-2): cổng chỉ nối cho step run, và bước agent quyết định có gọi hay không.
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  memoryCapTokens, type MemoryGateway, type MemoryLevel, type MemoryLoadRef, type MemorySelectRequest, type MemorySource, type MemoryStrategyId, type MemoryUnit,
+  memoryCapTokens, type MemoryConfig, type MemoryGateway, type MemoryLevel, type MemoryLoadRef, type MemorySelectRequest, type MemorySource, type MemoryStrategyId, type MemoryUnit,
   type MemoryUsageRecord, type RetrievalContext, type RetrievalStrategy, type Selection, type SelectionLevel, type StepGatewayAt,
 } from '@aidev/contracts';
-import { createNavigateStrategy, createScoreStrategy, estimateMemoryTokens, type MemoryIndexDb, type MemoryIndexes, retrieveVerified, runShadow, type ShadowSkip, shadowUsage, type VerifyMarker } from '@aidev/service-memory-retrieval';
 import { packMemory } from './packer.ts';
-import type { MemorySnapshotConfig } from './snapshot.ts';
+import type { MemoryIndexDb } from './index-store.ts';
+import type { MemoryIndexes } from './indexes.ts';
+import { createNavigateStrategy } from './navigate.ts';
+import { createScoreStrategy } from './score.ts';
+import { runShadow, type ShadowSkip, shadowUsage } from './shadow.ts';
+import { estimateMemoryTokens } from './tokens.ts';
+import { retrieveVerified, type VerifyMarker } from './verify.ts';
+
+/** Khe `memoryConfig`: cấu hình đã gộp lúc tạo session (R14, R54). */
+export interface MemorySnapshotConfig extends MemoryConfig {
+  enabled: boolean;
+  /** Commit cấu hình đã đọc (02 §3.9): `select` (T-15-10) nạp lại nguồn ở đúng commit này khi index không còn phiên bản đã chốt. */
+  configSha: string;
+  /** Holdout (R52) là Phase 3: Phase 2 không chọn session nào chạy không memory. */
+  memoryHoldout: false;
+  /** `.aidev/memory.yaml` sai hay major chưa hỗ trợ (02 §3.9b): file bị bỏ qua, dùng mặc định; lý do ngắn, không trích nội dung. */
+  fileIssue?: string;
+}
 
 /** Khối đã chèn của một step run, lưu cạnh session (`sessions/<id>/memory/<stepRunId>`). */
 export interface StoredBlock {

@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import {
   GUARDS_MAX, GuardDefSchema, RoleDefinitionSchema, TeamConstraintsSchema, TrustCommandSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef,
-  type Db, type RoleDefinition, type TeamConstraints, type TrustCommand,
+  type Db, type RoleAssignment, type RoleDefinition, type TeamConstraints, type TrustCommand,
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
 import type { SnapshotGuard } from '../guard/index.ts';
@@ -19,6 +19,10 @@ export interface ResolvedRole {
   rest: AgentRef[];
   /** Agent không ép được phạm vi đọc, chạy nhờ `allowUnscopedProviders` (AC-06-18): UI hiện nhãn cảnh báo. */
   unscoped?: true;
+  /** Dự phòng lúc chạy (02 §7.2, F06 R5b); vắng = `fail`. */
+  onUnavailable?: 'next';
+  /** `diversity` hiệu lực của vai trò base `reviewer`; vắng = `model`. */
+  diversity?: RoleAssignment['diversity'];
 }
 
 /** Cột lưu của mỗi khe: `workflow` / `policy` → khoá trong JSON của cột đó; `memory_*` → cả cột. */
