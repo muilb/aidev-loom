@@ -334,6 +334,10 @@ describe('aidev-cli run implement với memory của project (T-15-18)', () => {
       const answers = Object.fromEntries(Object.keys(questions).map((q) => [q, { type: 'noul', noul: 0.1 }]));
       return Promise.resolve(new Response(JSON.stringify({ model: 'jev-1.14.0', answers, usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } }));
     });
+    // Đọc diff cho gợi ý bị bỏ sau 5 s (`SCOPE_DIFF_TIMEOUT_MS` của engine-host); máy CI chậm có thể lâu hơn. Test này đếm request, không đo giờ → nới hạn đó.
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const slow = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout(ms === 5000 ? 60_000 : ms));
+    cleanups.push(() => slow.mockRestore());
     const p = project(AUTH);
     const code = [...RETRY];
     const e = await open(p, code);

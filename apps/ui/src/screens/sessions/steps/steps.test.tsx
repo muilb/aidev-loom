@@ -152,6 +152,11 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     await waitFor(() => expect(strip().querySelector('.ss-wait')).toBeNull());
     push({ queueReason: { kind: 'rate_limited', provider: 'claude', retryAt: 1_000 } });
     await waitFor(() => expect(step('review').textContent).toMatch(/claude giới hạn tốc độ, thử lại lúc \d{2}:\d{2}/));
+    // F08 R2b (T-08-17): bước check chờ khoá `exclusive` của session khác, hoặc của lần Self-test.
+    push({ queueReason: { kind: 'exclusive_check', check: 'e2e', sessionSeq: 12 } });
+    await waitFor(() => expect(step('review').textContent).toContain('Chờ check e2e của session #12'));
+    push({ queueReason: { kind: 'exclusive_check', check: 'e2e', sessionSeq: null } });
+    await waitFor(() => expect(step('review').textContent).toContain('Chờ check e2e của lần Self-test'));
     // Chờ slot là lý do của cả session (chip ở header), không phải của bước.
     push({ state: 'queued', queueReason: { kind: 'slots', running: 2, max: 2 } });
     await waitFor(() => expect(strip().querySelector('.ss-wait')).toBeNull());
