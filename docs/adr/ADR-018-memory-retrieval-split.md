@@ -1,5 +1,5 @@
 # ADR-018 — Tách phần truy xuất memory thành package `service-memory-retrieval`
-Trạng thái: proposed (Owner đồng ý hướng tách ngày 2026-12-24 trong chat Claude Duet; trần dòng, mức rủi ro và thời điểm làm là đề xuất trong ADR này, accepted khi Owner duyệt và merge PR)      Ngày: 2026-12-24
+Trạng thái: accepted (Owner duyệt 2026-12-24 trong chat Claude Duet: chọn phương án 1, trần 2 400 cho gói mới và giữ 3 000 cho `service-memory`, mức rủi ro 2, tách trước PR gom vào `main`)      Ngày: 2026-12-24
 
 Bổ sung: ADR-013 §2 và bảng trần ADR-014 §4, mỗi chỗ một hàng cho package mới. Trần `service-memory` 3 000 của ADR-016 giữ nguyên.
 Đây là bản tách mà ADR-016 §Quyết định 2 để dành. ADR này chỉ chốt quyết định, chưa chuyển code.
@@ -114,7 +114,7 @@ Mỗi bước một PR mức 2, không đổi hành vi, không sửa logic kèm 
 Chưa có dữ liệu nào phải chuyển: tên bảng, khoá cache và `FORMAT` của index giữ nguyên.
 
 ### 6. Thời điểm
-Đề xuất: làm **trên `int/p2-2a`, trước PR gom vào `main`**, do một làn làm liền ba bước, khi không có PR nào khác đang sửa `packages/services/memory`.
+Làm **trên `int/p2-2a`, trước PR gom vào `main`**, do một làn làm liền ba bước, khi không có PR nào khác đang sửa `packages/services/memory`.
 - `main` chưa có `service-memory`, nên code vào `main` một lần ở đúng chỗ cuối cùng, không phải mở thêm ba PR mức 2 vào `main`.
 - Lỗi memory thấy khi chạy thật ở cuối Phase 2 sẽ không vướng 70 dòng còn lại.
 - T-15-15 chỉ dùng API công khai nên xong trước hay sau đều được; chỉ tránh chạy cùng lúc với bước 2, 3.
@@ -136,7 +136,9 @@ T-15-19 đo với Claude thật: bộ đếm của `Packer` thấp hơn token th
 - Hàm che secret `text.ts` nằm ở gói truy xuất trong khi các nguồn cũng dùng: sửa hàm này phải chạy test của cả hai gói.
 - 01 §3, §3.1, §3.2 ghi gói mới (cùng PR với ADR này). Khi ADR accepted, thêm ba task cho §5 vào `tasks.md` của F15 trên `int/p2-2a`.
 
-## Owner cần chọn
-- **Trần dòng:** gói truy xuất 2 400 và giữ `service-memory` 3 000 (đề xuất), hay hạ `service-memory` xuống 2 000.
-- **Mức rủi ro:** gói mới ở mức 2 (đề xuất).
-- **Thời điểm:** trước PR gom vào `main` (đề xuất), hay để tới đầu Phase 3.
+## Owner đã chốt (2026-12-24)
+- **Trần dòng:** gói truy xuất 2 400, giữ `service-memory` 3 000.
+- **Mức rủi ro:** gói mới ở mức 2.
+- **Thời điểm:** trước PR gom vào `main`.
+
+Ba bước của §5 đã xong trên `int/p2-2a` ngày 2026-12-25 (#598, #600, #606): `service-memory` 1 280 / 3 000 dòng, gói truy xuất 1 653 / 2 400.
