@@ -76,14 +76,49 @@ export function repoWithRemote(prefix: string, files: Record<string, string>): {
   return { root, repo: git(dir, 'rev-parse', '--show-toplevel').replaceAll('/', path.sep), bare };
 }
 
-/** Khởi động bản E2E với `env` thêm vào env của test (bỏ token `gh` của máy), cửa sổ 1280×800. */
-export async function launch(env: Record<string, string>): Promise<{ app: ElectronApplication; win: Page }> {
+/** `gh` giả: login `dev-a`, chưa có nhãn / PR, `pr create` in link PR; mọi lần gọi ghi một dòng JSON vào `log`. */
+const FAKE_GH = `import fs from 'node:fs';
+const [cfgPath, ...args] = process.argv.slice(2);
+const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+const stdin = args.includes('--body-file=-') ? fs.readFileSync(0, 'utf8') : '';
+fs.appendFileSync(cfg.log, JSON.stringify({ args, stdin }) + '\\n');
+const cmd = args.slice(0, 2).join(' ');
+if (cmd === 'api user') process.stdout.write('dev-a\\n');
+else if (cmd === 'label list') process.stdout.write('');
+else if (cmd === 'pr list') process.stdout.write('[]');
+else if (cmd === 'pr create') process.stdout.write('Creating pull request\\n' + cfg.url + '\\n');
+else { process.stderr.write('fake gh: ' + cmd + '\\n'); process.exitCode = 2; }
+`;
+
+/** Shim `gh` (`.cmd` trên Windows) gọi node với script giả, `pr create` in `url`; thư mục ASCII để `.cmd` không vướng bảng mã. */
+export function fakeGh(url: string): { ghPath: string; calls: () => { args: string[]; stdin: string }[] } {
+  const dir = tmp('aidev-gh-');
+  const log = path.join(dir, 'calls.jsonl');
+  const cfg = path.join(dir, 'cfg.json');
+  const script = path.join(dir, 'fake-gh.mjs');
+  fs.writeFileSync(cfg, JSON.stringify({ log, url }));
+  fs.writeFileSync(script, FAKE_GH);
+  let ghPath: string;
+  if (process.platform === 'win32') {
+    ghPath = path.join(dir, 'gh.cmd');
+    fs.writeFileSync(ghPath, `@"${process.execPath}" "${script}" "${cfg}" %*\r\n`);
+  } else {
+    ghPath = path.join(dir, 'gh');
+    fs.writeFileSync(ghPath, `#!/bin/sh\nexec "${process.execPath}" "${script}" "${cfg}" "$@"\n`, { mode: 0o755 });
+  }
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { args: string[]; stdin: string }) : []);
+  return { ghPath, calls };
+}
+
+/** Khởi động bản E2E với `env` thêm vào env của test (bỏ token `gh` của máy) và đối số dòng lệnh `args`, cửa sổ 1280×800. */
+export async function launch(env: Record<string, string>, args: string[] = []): Promise<{ app: ElectronApplication; win: Page }> {
   expect(fs.existsSync(EXE), `thiếu ${EXE} — chạy pack:dir:e2e trước`).toBe(true);
   // Không để `gh` thật của máy (nếu có) thấy token.
   const drop = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GH_HOST']);
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !drop.has(k.toUpperCase())));
   const app = await electron.launch({
     executablePath: EXE,
+    args,
     env: { ...base, ...env, AIDEV_AUDIT_KEY_HEX: randomBytes(32).toString('hex') },
   });
   const win = await app.firstWindow();
@@ -103,6 +138,12 @@ export async function prepare(win: Page, repo: string, roles: readonly string[],
   await win.reload();
   await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
   return project.id;
+}
+
+/** Tin cậy workflow project `id` ở commit cấu hình mặc định; chỉ dùng cho workflow viết prompt thẳng trong bước, không gọi lệnh của repo. */
+export async function trustWorkflow(win: Page, projectId: string, id: string): Promise<void> {
+  const info = await call<{ configSha: string; file: { path: string; sha256: string } }>(win, 'workflow.trustInfo', { projectId, id });
+  await call(win, 'workflow.trust', { projectId, id, configSha: info.configSha, files: [{ kind: 'workflow', path: info.file.path, sha256: info.file.sha256 }] });
 }
 
 /** Màn Projects › project `name` › tab `tab`. */
