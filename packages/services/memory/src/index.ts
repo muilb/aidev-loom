@@ -4,38 +4,28 @@
 // ADR-018: `@aidev/contracts`, `@aidev/kernel` (API công khai), `@aidev/service-memory-retrieval`, npm `yaml` (`services-dag`).
 import { type ApiParsedInput, resolveMemoryConfig } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
-import { fail, type RepoFiles } from '@aidev/service-memory-retrieval';
+import { createMemoryIndexes, createVerifyMarker, fail, type MemoryIndexDb, type RepoFiles, type VerifyGit } from '@aidev/service-memory-retrieval';
 import { type BrowseDeps, getMemory, listMemory } from './browse.ts';
 import { configHandler, type CoreFileSizes } from './config-query.ts';
 import { createEpisodeSource } from './episodes.ts';
-import type { MemoryIndexDb } from './index-store.ts';
-import { createMemoryIndexes } from './indexes.ts';
 import { atConfig, type ConfigCommit, lintHandler, notConfigured } from './lint-query.ts';
 import { createPersonalSource } from './personal.ts';
 import { MEMORY_CONFIG_FILE, type MemorySnapshotDeps, parseMemoryConfigFile } from './snapshot.ts';
 import { createTeamSource, type MemoryTreeReader, type TeamSource } from './team-source.ts';
 import { tryRetrieve } from './try-retrieve.ts';
 import { createUsageReader, type ProjectMemoryTotals, type UsageReader } from './usage-query.ts';
-import { createVerifyMarker, type VerifyGit } from './verify.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
 export { createEpisodeSource, EPISODE_LIMITS, type MemoryDb } from './episodes.ts';
-export type { MemoryIndexDb } from './index-store.ts';
-export { INDEX_LIMITS, INDEX_SIGNALS, type MemoryIndexSet } from './index-view.ts';
-export { createMemoryIndexes, type MemoryIndexes, type MemoryView, type OpenOptions, type SourceState } from './indexes.ts';
 export { lintMemory, lintStore, type MemoryLintReport } from './lint.ts';
 export type { ConfigCommit } from './lint-query.ts';
 export type { CoreFileSizes } from './config-query.ts';
-export { createNavigateStrategy, NAVIGATE_ID, NAVIGATE_QUERY_LIMIT, NAVIGATE_SIGNALS, type NavigateTrace } from './navigate.ts';
 export { MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
 export { createReadMeter, type ReadMeterDeps, type WorktreeMemoryFile } from './reads.ts';
-export { createScoreStrategy, SCORE_ID, SCORE_WEIGHTS, SCORE_ZONES, type ScoreTrace } from './score.ts';
 export { createMemoryGateway, type MemoryBlockStore, type MemorySelectDeps, requestFiles, type StoredBlock, unitsHash } from './select.ts';
-export { runShadow, SHADOW_BUDGET_MS, type ShadowResult, type ShadowRun, type ShadowSkip, shadowUsage, type TokenEstimate } from './shadow.ts';
 export { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, type MemoryProjectRef, type MemorySnapshotConfig, type MemorySnapshotDeps, memorySnapshotSlots, type MemorySnapshotVersions, parseMemoryConfigFile } from './snapshot.ts';
 export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
-export { type ChangedSince, type ChangeQuery, createVerifyMarker, retrieveVerified, VERIFY_LIMITS, type VerifyGit, type VerifyMarker, type VerifyMarks, withVerify } from './verify.ts';
 
 /**
  * Cổng engine-host nối cho `service-memory`; task sau thêm trường tuỳ chọn.
