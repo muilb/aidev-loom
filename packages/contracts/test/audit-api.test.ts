@@ -6,17 +6,23 @@ import {
   AuditJobEventSchema,
   BREAK_REASONS,
   BaseConflictPayloadSchema,
+  CHECK_LIMITS,
   CLEANUP_KINDS,
+  CheckResultPayloadSchema,
   DEFAULT_RETENTION_SETTINGS,
   DOMAIN_EVENT_PAYLOAD_SCHEMAS,
   DOMAIN_EVENT_TYPES,
   ENGINE_COMMANDS,
   ENGINE_QUERIES,
+  EVENT_PAYLOAD_MAX_BYTES,
+  POLICY_RULES,
+  PolicyResultPayloadSchema,
   SettingsPatchSchema,
   ToolBlockedPayloadSchema,
   TopicSchema,
   domainEventPayloadSchema,
   topicEventSchema,
+  utf8Bytes,
   type DomainEventPayloads,
 } from '../src/index.ts';
 
@@ -135,6 +141,32 @@ describe('payload theo loại event (F13 R1)', () => {
     // kernel/runner/agent-gateway.ts ghi tool_blocked {stepRunId, tool, rule, reason}.
     const blocked = { stepRunId: ID, tool: 'Bash', rule: 'permission', reason: 'denied' };
     expect(domainEventPayloadSchema('tool_blocked')?.safeParse(blocked).success).toBe(true);
+  });
+
+  it('T-13-24: `check_result` chỉ có số liệu; dòng dài nhất vẫn ≤ 8 KB; kèm output, finding hay đường dẫn thì bị từ chối', () => {
+    expect(domainEventPayloadSchema('check_result')).toBe(CheckResultPayloadSchema);
+    const one = { name: 'unit', status: 'failed', exitCode: 1, durationMs: 12, cached: false, flaky: false, findings: 2 } as const;
+    const p: DomainEventPayloads['check_result'] = { stepRunId: ID, stepId: 'test', checkedSha: 'a'.repeat(40), status: 'failed', results: [one] };
+    expect(CheckResultPayloadSchema.safeParse(p).success).toBe(true);
+    for (const extra of [{ summary: 'x' }, { outputPath: 'C:/x.log' }, { findings: [{ message: 'x' }] }, { run: 'npm test' }]) {
+      expect(CheckResultPayloadSchema.safeParse({ ...p, results: [{ ...one, ...extra }] }).success).toBe(false);
+    }
+    expect(CheckResultPayloadSchema.safeParse({ ...p, results: [] }).success).toBe(false);
+    const longest = { ...one, name: 'n'.repeat(40), status: 'cancelled', exitCode: Number.MIN_SAFE_INTEGER, durationMs: Number.MAX_SAFE_INTEGER, reason: 'output_limit', findings: 200 };
+    const max = { ...p, stepId: `s${'t'.repeat(63)}`, checkedSha: 'a'.repeat(64), results: Array.from({ length: CHECK_LIMITS.maxPerStep }, () => longest) };
+    expect(CheckResultPayloadSchema.safeParse({ ...max, stepId: 'test' }).success).toBe(true);
+    expect(utf8Bytes(JSON.stringify(max))).toBeLessThan(EVENT_PAYLOAD_MAX_BYTES);
+  });
+
+  it('T-13-24: `policy_result` chỉ có số vi phạm và tên quy tắc; `status` khớp số vi phạm', () => {
+    expect(domainEventPayloadSchema('policy_result')).toBe(PolicyResultPayloadSchema);
+    const base = { stepRunId: ID, stepId: 'policy', checkedSha: 'b'.repeat(40) };
+    const found: DomainEventPayloads['policy_result'] = { ...base, status: 'violations', violations: 3, rules: ['protected_paths'] };
+    const clean: DomainEventPayloads['policy_result'] = { ...base, status: 'passed', violations: 0, rules: [] };
+    for (const p of [found, clean, { ...found, violations: 500, rules: [...POLICY_RULES] }]) expect(PolicyResultPayloadSchema.safeParse(p).success).toBe(true);
+    for (const p of [
+      { ...found, status: 'passed' }, { ...clean, status: 'violations' }, { ...found, rules: [] }, { ...found, rules: ['bogus'] }, { ...found, detail: 'x' },
+    ]) expect(PolicyResultPayloadSchema.safeParse(p).success).toBe(false);
   });
 
   it('payload R1 nêu trường: đúng trường, thừa trường bị từ chối', () => {
