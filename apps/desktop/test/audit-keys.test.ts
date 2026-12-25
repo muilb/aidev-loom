@@ -231,7 +231,7 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
       engine: { call: (async () => ({})) as never, subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       openSession: () => true,
-      focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },
+      openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },
       audit: keys,
       log: (e, d) => void logs.push([e, d]),
     });
@@ -265,7 +265,7 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
       engine: { call: (async () => ({})) as never, subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       openSession: () => true,
-      focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },
+      openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },
       audit,
       log: noLog,
     });

@@ -46,13 +46,16 @@ describe('acquireEngineLock (T-16-38)', () => {
     const code = `const { acquireEngineLock } = await import(${JSON.stringify(new URL(`file:///${lockTs.replaceAll('\\', '/').replace(/^\//, '')}`).href)}); acquireEngineLock(process.argv[1]); console.log('giu'); setInterval(() => {}, 1000);`;
     const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', code, f], { stdio: ['ignore', 'pipe', 'inherit'] });
     const exited = new Promise((r) => child.once('exit', r));
-    await new Promise<void>((resolve, reject) => {
-      child.stdout.once('data', () => resolve());
-      child.once('exit', (c) => reject(new Error(`tiến trình con thoát mã ${String(c)}`)));
-    });
-    expect(() => acquireEngineLock(f, 50)).toThrow(EngineLockedError);
-    child.kill('SIGKILL');
-    await exited;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        child.stdout.once('data', () => resolve());
+        child.once('exit', (c) => reject(new Error(`tiến trình con thoát mã ${String(c)}`)));
+      });
+      expect(() => acquireEngineLock(f, 50)).toThrow(EngineLockedError);
+    } finally {
+      child.kill('SIGKILL');
+      await exited;
+    }
     acquireEngineLock(f).release();
   });
 });

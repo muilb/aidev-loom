@@ -108,6 +108,20 @@ describe('service-settings — settings.update', () => {
     expect(env.events).toEqual([]);
   });
 
+  it('T-16-40 (F16 R25): ui.projectWindows gộp theo project — hai cửa sổ lưu xen kẽ không mất của nhau; null xoá; vượt trần không lưu', async () => {
+    setup();
+    const [a, b] = ['01JF000000000000000000000A', '01JF000000000000000000000B'];
+    await env.call('settings.update', { ui: { projectWindows: { [a]: { open: true } } } });
+    await env.call('settings.update', { ui: { projectWindows: { [b]: { open: true } }, lastScreen: 'audit' } });
+    await env.call('settings.update', { ui: { projectWindows: { [a]: { lastScreen: 'memory' } } } });
+    const both = { [a]: { open: true, lastScreen: 'memory' }, [b]: { open: true } };
+    expect((await env.call('settings.get', {})).ui).toMatchObject({ lastScreen: 'audit', projectWindows: both });
+    const many = Object.fromEntries(Array.from({ length: 499 }, (_, i) => [`01JF${String(i).padStart(22, '0')}`, { open: false }]));
+    expect((await env.callError('settings.update', { ui: { projectWindows: many } })).code).toBe('invalid_input');
+    expect((await env.call('settings.update', { ui: { projectWindows: { [a]: null } } })).ui.projectWindows).toEqual({ [b]: { open: true } });
+    expect(env.events).toEqual([]);
+  });
+
   it('ui.* vẫn lưu được khi không có khoá audit (không ghi event)', async () => {
     setup(['vi-VN'], null);
     expect((await env.call('settings.update', { general: { theme: 'dark' } })).general.theme).toBe('dark');
