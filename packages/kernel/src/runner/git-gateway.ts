@@ -5,6 +5,7 @@ import {
   BaseConflictPayloadSchema, GitPrOutputSchema, PrCreatedPayloadSchema, PushedPayloadSchema, WorkspacePinSchema,
   type BaseStatus, type GitGateway, type GitPrOutput, type GitTrailer, type WorkspaceInfo,
 } from '@aidev/contracts';
+import { eventList } from '../events/fit.ts';
 import type { KernelServices } from '../services.ts';
 import type { SessionRow } from '../session/repo.ts';
 import type { SessionWorktreePort } from '../session/runtime.ts';
@@ -90,7 +91,8 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
       services.events.transact((emit) => {
         const sessionId = row.id;
         if (base && base.conflicts.length > 0) {
-          emit({ type: 'base_conflict', actor: 'system', sessionId, payload: BaseConflictPayloadSchema.parse({ aheadBy: base.aheadBy, files: base.conflicts }) });
+          // PR đã tạo ở trên: danh sách dài không được làm hỏng bước. Danh sách đủ nằm ở output của bước (`baseStatus`).
+          emit({ type: 'base_conflict', actor: 'system', sessionId, payload: BaseConflictPayloadSchema.parse({ aheadBy: base.aheadBy, files: eventList(base.conflicts) }) });
         }
         if (pushed) emit({ type: 'pushed', actor: 'system', sessionId, payload: PushedPayloadSchema.parse({ branch: ws.branch, sha: checkedSha, lfs: ws.lfs }) });
         const prPayload = { kind: output.kind, ...(output.url ? { url: output.url } : {}), branch: ws.branch, baseBranch: ws.baseBranch };

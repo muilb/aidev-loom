@@ -4,8 +4,8 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AuditKeyring, Finding } from '@aidev/contracts';
-import { runtimeOf, stepRegistry, type StepType } from '@aidev/kernel';
+import { type AuditKeyring, COMMENT_MAX_CHARS, type Finding } from '@aidev/contracts';
+import { eventText, runtimeOf, stepRegistry, type StepType } from '@aidev/kernel';
 import { createFindingsPort } from '@aidev/service-review';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -108,6 +108,15 @@ describe('service-review: finding.dismiss / finding.reopen (T-09-05, F09 R12)', 
     expect(await call('command', 'finding.reopen', { findingId: open })).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'state' } });
     // Mở lại rồi bỏ qua lần nữa được (02 §10.3).
     expect(await call('command', 'finding.dismiss', { findingId: open, reason: REASON })).toMatchObject({ ok: true });
+  });
+
+  it('F13 R2, F09 R12: lý do dài 8 000 ký tự có dấu → bỏ qua được; bản đủ ở finding, event giữ phần đầu', async () => {
+    const { call, ids, state, events } = await boot();
+    const long = 'ữ'.repeat(COMMENT_MAX_CHARS);
+    expect(await call('command', 'finding.dismiss', { findingId: ids[0], reason: long })).toMatchObject({ ok: true });
+    expect(state(ids[0])).toEqual({ state: 'dismissed', note: long });
+    expect(events('finding_dismissed')).toEqual([expect.objectContaining({ findingId: ids[0], reason: eventText(long) })]);
+    expect(eventText(long)).not.toBe(long);
   });
 
   it('INV-18: finding dismissed không vào feedback; mở lại → vào lại', async () => {

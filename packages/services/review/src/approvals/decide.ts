@@ -6,7 +6,7 @@ import {
   ApiFailure, apiError, decisionInputSpec, DECISION_INPUT_FIELD, validateInputValues, type ApiParsedInput,
   type ApprovalDecidedPayload, type ApprovalDecision, type ApprovalKind, type Db, type PolicyOverridePayload,
 } from '@aidev/contracts';
-import { applyHuman, type Emit, type KernelServices, type ReviewWrite } from '@aidev/kernel';
+import { applyHuman, type Emit, eventText, type KernelServices, type ReviewWrite } from '@aidev/kernel';
 import { readApproval, type ApprovalRow, type ReviewDeps } from './row.ts';
 
 /** Quyết định `approval.decide` nhận theo loại; `input` / `decision` trả lời bằng `input.submit` (R3, R11). */
@@ -29,7 +29,8 @@ function markDecided(db: Db, emit: Emit, row: ApprovalRow, decision: ApprovalDec
     .prepare(`UPDATE approvals SET state = 'decided', decision = ?, comment = ?, decided_at = ? WHERE id = ? AND state = 'pending'`)
     .run(decision, stored, now, row.id);
   if (r.changes === 0) return false;
-  const comment = decision === 'submit' ? null : stored;
+  // Event giữ phần đầu của lời dài (F13 R2); bản đủ ở `approvals.comment`.
+  const comment = decision === 'submit' || stored === null ? null : eventText(stored);
   const event: ApprovalDecidedPayload = { approvalId: row.id, kind: row.kind, decision, comment, actor: 'user' };
   emit({ type: 'approval_decided', actor: 'user', sessionId: row.sessionId, payload: { ...event } });
   return true;
@@ -47,7 +48,7 @@ export function decideApproval(services: KernelServices, input: ApiParsedInput<'
     if (!markDecided(db, emit, row, input.decision, comment, services.now())) return 'conflict';
     if (input.decision === 'override' && row.payload.kind === 'policy_override') {
       const event: PolicyOverridePayload = {
-        approvalId: row.id, checkedSha: row.payload.checkedSha, reason: comment ?? '', violations: row.payload.violations.length,
+        approvalId: row.id, checkedSha: row.payload.checkedSha, reason: eventText(comment ?? ''), violations: row.payload.violations.length,
       };
       emit({ type: 'policy_override', actor: 'user', sessionId: row.sessionId, payload: { ...event } });
     }
