@@ -11,6 +11,7 @@ import { requireSessionRow, type SessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';
 import { runReviewWrite, type FindingScope, type FindingsPort } from './findings.ts';
+import { emitStepResult } from './result-events.ts';
 import type { Snapshot } from './snapshot.ts';
 import { chatState, finishStepRun, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
 import type { StepResult, StepRunCause, StepType } from './step-type.ts';
@@ -185,6 +186,7 @@ export function settleStep(services: KernelServices, emit: Emit, s: Settle): boo
   const { row, step, sr, result } = s;
   if (result.status === 'passed') {
     applyFindings(services, emit, s, 'full');
+    emitStepResult(emit, step.uses, sr, 'passed', result.output);
     finishStepRun(services, emit, sr, 'passed', { output: result.output });
     return advance(services, emit, row, s.snap, step.id);
   }
@@ -195,6 +197,7 @@ export function settleStep(services: KernelServices, emit: Emit, s: Settle): boo
   const halting = HALTING.has(result.reason);
   applyFindings(services, emit, s, INCOMPLETE.has(result.reason) ? 'partial' : 'full');
   // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
+  emitStepResult(emit, step.uses, sr, 'failed', result.output);
   finishStepRun(services, emit, sr, 'failed', { reason: result.reason, ...(result.output !== undefined ? { output: result.output } : {}) });
   const onFail = halting ? 'stop' : (step.on_fail ?? 'stop');
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);

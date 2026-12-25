@@ -125,9 +125,18 @@ describe('nhật ký của một phiên implement trọn vẹn (T-13-12, F13 R1,
     expect(list(of('tool_blocked'), 'tool', 'rule')).toEqual(['Bash shell']);
     expect(list(of('decision_made'), 'point', 'label')).toEqual(['approval.scope_drift yes']);
     expect(list(of('approval_decided'), 'kind', 'decision')).toEqual(['plan request_changes', 'plan approve', 'changes approve', 'policy_override override']);
-    // Loại event của cả DB (kể cả ngoài phiên). `check_result` và `policy_result` của R1 chưa nơi nào ghi: khi ghi thì thêm vào đây.
+    // AC-13-16 (T-13-24): mỗi lần chạy check / policy một event, trước quyết định override.
+    expect(list(of('check_result'), 'stepId', 'status')).toEqual(['test failed', 'test passed']);
+    expect(of('check_result').map((r) => json(r)['results'])).toMatchObject([
+      [{ name: 'unit', status: 'failed', exitCode: 1 }], [{ name: 'unit', status: 'passed', exitCode: 0 }],
+    ]);
+    expect(list(of('policy_result'), 'stepId', 'status', 'violations', 'rules')).toEqual(['policy violations 1 executables.deny_new']);
+    expect(of('policy_result')[0]?.id).toBeLessThan(of('policy_override')[0]?.id ?? 0);
+    expect([...of('check_result'), ...of('policy_result')].map((r) => r.actor)).toEqual(['check', 'check', 'check']);
+    // Loại event của cả DB (kể cả ngoài phiên).
     expect([...new Set(run.rows.map((r) => r.type))].sort()).toEqual([
-      'agent_turn', 'approval_decided', 'approval_requested', 'base_conflict', 'decision_made', 'loop_iteration', 'policy_override', 'pr_created',
+      'agent_turn', 'approval_decided', 'approval_requested', 'base_conflict', 'check_result', 'decision_made', 'loop_iteration', 'policy_override',
+      'policy_result', 'pr_created',
       'project_registered', 'pushed', 'session_created', 'session_state', 'settings_changed', 'step_finished', 'step_started', 'tool_blocked',
       'trust_granted', 'workspace_created',
     ]);
