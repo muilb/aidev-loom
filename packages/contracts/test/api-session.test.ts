@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ApiErrorSchema,
+  QueueReasonSchema,
   SessionDetailSchema,
   SessionTreeOutputSchema,
   TRANSCRIPT_PAGE_MAX,
@@ -187,5 +188,15 @@ describe('lỗi trust_required (02 §13, F12 R2b)', () => {
     expect(ApiErrorSchema.safeParse({ code: 'trust_required', message: 'm', trust }).success).toBe(true);
     expect(ApiErrorSchema.safeParse({ code: 'trust_required', message: 'm' }).success).toBe(false);
     expect(ApiErrorSchema.safeParse({ code: 'conflict', message: 'm', trust }).success).toBe(false);
+  });
+});
+
+describe('lý do chờ khoá exclusive của check (F08 R2b, F01 R6)', () => {
+  const reason = { kind: 'exclusive_check' as const, check: 'e2e', sessionSeq: 12 };
+  it('F08 R2b: `exclusive_check` mang tên check và số session đang giữ khoá; session `running` trả được lý do này', () => {
+    expect(SessionDetailSchema.safeParse(sampleSession({ state: 'running', queueReason: reason })).success).toBe(true);
+    expect(QueueReasonSchema.safeParse({ kind: 'exclusive_check', check: 'e2e' }).success).toBe(false);
+    expect(QueueReasonSchema.safeParse({ ...reason, sessionSeq: null }).success).toBe(true); // Self-test giữ khoá
+    for (const sessionSeq of [0, -1, 1.5, '12']) expect(QueueReasonSchema.safeParse({ ...reason, sessionSeq }).success, String(sessionSeq)).toBe(false);
   });
 });
