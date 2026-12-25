@@ -19,7 +19,7 @@ export {
   type CleanupItems, type CleanupPlans, type CleanupPorts, createCleanupPlans, GZIP_AFTER_DAYS, PLAN_TTL_MS, PLANS_MAX, scanCleanup,
   type SdkSessionItem, SPLIT_CALLS_MAX, type TranscriptItem,
 } from './cleanup-plan.ts';
-export { type Cleaner, createCleaner, IDLE_AFTER_MS, IDLE_CHECK_MS, IDLE_EVERY_MS, idleGzip, PROVIDER_FAILS_MAX } from './cleanup.ts';
+export { type Cleaner, CLEANUP_BATCH, createCleaner, IDLE_AFTER_MS, IDLE_CHECK_MS, IDLE_EVERY_MS, idleGzip, PROVIDER_FAILS_MAX } from './cleanup.ts';
 
 /** Cổng engine-host nối vào service-audit. */
 export interface AuditPorts extends AuditJobsOptions, ExportPorts, CleanupPorts {
