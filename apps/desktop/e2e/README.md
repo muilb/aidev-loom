@@ -51,6 +51,13 @@ Ngưỡng (`playwright.config.ts`): `threshold: 0.2` (độ lệch màu mỗi đ
 `maxDiffPixelRatio: 0.001` (≤ ~1 000 điểm ảnh khác trên 1 024 000). Vùng đổi theo lần chạy được che: phần tử `<time>`
 và phần tử có thuộc tính `data-volatile`.
 
+### Ảnh chuẩn của màn / hộp thoại khác (`shots.ts`)
+
+`shots.ts` gom cách chụp trên cho các E2E khác: `setLanguage` đổi VI / JA, `shot(win, lang, name)` ghi
+`test-results/screens/<file test>/<lang>-<name>.png` và trên CI so với `e2e/__screenshots__/<file test>/<lang>-<name>.png`.
+Test dùng `shot` phải khởi động app với `SHOT_ARGS` và gắn tag `SHOTS_TAG` (`@AC-16-10`): lệnh sinh ảnh lọc
+`--grep AC-16-10`, tag giúp test đó cũng được chạy. Đang dùng: `new-session.e2e.ts` (T-02-12).
+
 ### Cập nhật ảnh chuẩn (khi đổi giao diện / chữ có chủ đích)
 
 Ảnh chuẩn **chỉ sinh trên runner `windows-latest`**, không sinh ở máy dev:
@@ -59,6 +66,6 @@ và phần tử có thuộc tính `data-volatile`.
    Hoặc: `gh workflow run e2e.yml --ref <nhánh> -f update_screenshots=true`.
 2. Job sinh lại ảnh (`pnpm --filter @aidev/desktop run e2e:update-screenshots`) rồi upload artifact
    **`e2e-screenshot-baselines`**.
-3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/phase1-exit.e2e.ts/` (ghi đè), **xem từng ảnh**
+3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/<file test>/` (ghi đè), **xem từng ảnh**
    (không chữ tràn / cắt, JA không ra ô vuông), rồi commit vào PR.
    Hoặc: `gh run download <run-id> -n e2e-screenshot-baselines -D apps/desktop/e2e/__screenshots__`.
