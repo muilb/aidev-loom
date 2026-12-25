@@ -14,7 +14,8 @@
     "projectSlots": "Chờ slot của project ({{running}}/{{max}} đang chạy)",
     "fanout": "Chờ giới hạn song song của fanout ({{running}}/{{max}} đang chạy)",
     "provider": "Chờ lượt {{provider}} ({{running}}/{{max}} đang chạy)",
-    "exclusiveCheck": "Chờ check độc quyền {{check}}",
+    "exclusiveCheck": "Chờ check {{check}} của session #{{seq}}",
+    "exclusiveSelfTest": "Chờ check {{check}} của lần Self-test",
     "rateLimited": "{{provider}} giới hạn tốc độ, thử lại lúc {{time}}"
   },
   "health": {

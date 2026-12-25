@@ -708,7 +708,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 
 Quy tắc: command trả lỗi có `code` thuộc §13; input lạ (key không khai báo) → lỗi `invalid_input` (schema `.strict()`).
 
-`queueReason` của `SessionDetail` / `SessionNode` (topic `sessions`, `session:<id>`): session `queued` → lý do chờ slot / fanout / check (§14.1, §6.1); session `running` mà bước đang chờ lượt agent → `provider` (hàng `maxConcurrent`, §5) hoặc `rate_limited` (đang chờ 429, §5), về null khi bước được lượt; trạng thái khác → null. Engine đẩy lại session khi lý do đổi (Owner chốt 2026-12-18, T-12-24).
+`queueReason` của `SessionDetail` / `SessionNode` (topic `sessions`, `session:<id>`): session `queued` → lý do chờ slot / fanout (§14.1); session `running` mà bước đang chờ lượt agent → `provider` (hàng `maxConcurrent`, §5) hoặc `rate_limited` (đang chờ 429, §5), về null khi bước được lượt; session `running` mà bước check đang chờ khoá `exclusive` → `exclusive_check` (§6.1, T-08-17); trạng thái khác → null. Engine đẩy lại session khi lý do đổi (Owner chốt 2026-12-18, T-12-24).
 
 Trường tuỳ chọn của `SessionDetail` (`session.get`, topic `sessions`, `session:<id>`, kết quả các command session). Vắng = engine chưa biết, UI ẩn phần đó:
 - `pausePending?: boolean`: `session.pause` đã nhận, session còn `running` và chờ hết bước đang chạy (F03 R1). Chỉ engine đang chạy session biết; session chạy ở executor khác → `false`. Session rời `running` (`paused`, huỷ, trạng thái cuối) → `false`. Lệnh pause chỉ đánh dấu thì engine tự đẩy `SessionDetail` mới lên topic, vì không có event đổi state nào.

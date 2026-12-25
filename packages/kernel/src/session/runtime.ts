@@ -4,7 +4,7 @@
 import type {
   AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, MemoryUsageTotals, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
-  BudgetSettings, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
+  BudgetSettings, QueueReason, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
 import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGuard } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
@@ -162,6 +162,14 @@ export interface ExecutedToolCall {
   summary: string;
 }
 
+/** Lý do chờ của bước đang chạy mà lõi không tự biết (khoá `exclusive` của check, F08 R2b; T-08-17). */
+export interface StepWaits {
+  /** Lý do chờ hiện tại của session; null = không chờ. */
+  reason(sessionId: string): QueueReason | null;
+  /** Gọi `fn` mỗi lần lý do của một session đổi; trả hàm bỏ nghe. */
+  watch(fn: (sessionId: string) => void): () => void;
+}
+
 export interface KernelRuntime {
   /** `<AIDEV_HOME>` (01 §5.1): transcript ở `sessions/<id>/transcript/`. */
   home: string;
@@ -210,6 +218,8 @@ export interface KernelRuntime {
    * Bỏ trống, hoặc session không project → không báo.
    */
   onToolDone?(at: StepGatewayAt, call: ExecutedToolCall): void;
+  /** Lý do chờ của session `running` ngoài lượt agent (02 §6.1, T-08-17); bỏ trống → chỉ có lý do chờ lượt agent. */
+  stepWaits?: StepWaits;
   /** `usage.memory` của session (F15 R47), đọc từ DB mỗi lần dựng `SessionDetail`; bỏ trống → `usage` không có `memory`. */
   memoryUsage?(sessionId: string): MemoryUsageTotals;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */

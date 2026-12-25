@@ -14,7 +14,8 @@
     "projectSlots": "プロジェクトのスロット待ち ({{running}}/{{max}} 実行中)",
     "fanout": "ファンアウトの並列上限待ち ({{running}}/{{max}} 実行中)",
     "provider": "{{provider}} の順番待ち ({{running}}/{{max}} 実行中)",
-    "exclusiveCheck": "排他チェック {{check}} の完了待ち",
+    "exclusiveCheck": "セッション #{{seq}} のチェック {{check}} の完了待ち",
+    "exclusiveSelfTest": "セルフテストのチェック {{check}} の完了待ち",
     "rateLimited": "{{provider}} のレート制限中、{{time}} に再試行"
   },
   "health": {

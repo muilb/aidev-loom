@@ -53,7 +53,8 @@
       "project_slots": "プロジェクトのスロット待ち ({{running}}/{{max}})",
       "fanout": "親セッションの並列実行枠待ち ({{running}}/{{max}})",
       "provider": "{{provider}} 待ち ({{running}}/{{max}})",
-      "exclusive_check": "排他チェック「{{check}}」待ち",
+      "exclusive_check": "セッション #{{seq}} のチェック「{{check}}」待ち",
+      "exclusive_self_test": "セルフテストのチェック「{{check}}」待ち",
       "rate_limited": "{{provider}} がレート制限中、{{time}} に再試行",
       "unknown": "理由不明"
     }

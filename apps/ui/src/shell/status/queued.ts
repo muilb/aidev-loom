@@ -71,7 +71,9 @@ export function queueReasonText(t: TFunction<'f16'>, reason: QueueReason | null,
     case 'provider':
       return t('f16:statusBar.queueReason.provider', { provider: reason.provider, running: reason.running, max: reason.max });
     case 'exclusive_check':
-      return t('f16:statusBar.queueReason.exclusive_check', { check: reason.check });
+      return reason.sessionSeq === null
+        ? t('f16:statusBar.queueReason.exclusive_self_test', { check: reason.check })
+        : t('f16:statusBar.queueReason.exclusive_check', { check: reason.check, seq: reason.sessionSeq });
     case 'rate_limited':
       return t('f16:statusBar.queueReason.rate_limited', {
         provider: reason.provider,
