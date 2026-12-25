@@ -191,7 +191,7 @@ describe('engine-host router', () => {
     expect(engine.audit()).toBe('no_safe_storage');
     expect(() => engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user' }))).toThrow(AuditError);
     engine.close();
-    expect(fs.readdirSync(home).sort()).toEqual(['aidev.db', 'logs'].filter((f) => fs.existsSync(path.join(home, f))));
+    expect(fs.readdirSync(home).sort()).toEqual(['aidev.db', 'engine.lock', 'logs'].filter((f) => fs.existsSync(path.join(home, f))));
     expect(fs.existsSync(path.join(home, 'audit-keys.json'))).toBe(false);
 
     const home2 = tempHome();

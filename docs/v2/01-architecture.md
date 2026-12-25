@@ -322,6 +322,7 @@ Chi tiết ở F14 §4.4.
 <AIDEV_HOME>/                      (mặc định: thư mục userData của Electron; đổi được bằng AIDEV_HOME —
                                     khi đó userData = <AIDEV_HOME>/electron, để `Local State` đi cùng khoá)
   aidev.db                         SQLite (WAL): trạng thái + event miền
+  engine.lock                      khoá một engine mỗi thư mục (F16 R22); file rỗng, xoá khi không có engine chạy cũng không sao
   audit-keys.json                  keyring HMAC, từng khoá mã hoá bằng safeStorage (ADR-007);
                                     chép sang user/máy khác thì không kiểm được MAC của dữ liệu cũ
   sessions/<sessionId>/
@@ -443,6 +444,8 @@ Engine:
 
 ### 7.2 Khôi phục sau crash
 Engine khởi động → mọi session `running` có lease của executor cũ → `interrupted` (state `failed`, reason `interrupted`, `resumable = true`). Không tự chạy lại. Người dùng bấm Resume → chạy lại **từ đầu bước đang dở** (bước phải idempotent hoặc khai báo `resumable: false`).
+
+Quy tắc trên chỉ đúng khi engine cũ đã chết, nên mỗi `AIDEV_HOME` chỉ có một engine: engine lấy khoá `engine.lock` trước khi mở DB, không lấy được thì không khởi động (F16 R22).
 
 ## 8. Công nghệ
 

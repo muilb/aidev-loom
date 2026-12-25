@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -112,6 +112,10 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
   - Menu: Mở aidev · Cần bạn (N) · Session mới (`Ctrl+N` khi đã mở) · Thoát.
   - Thông báo OS (F09) vẫn hoạt động khi app ở khay.
 
+- R22. **Một app, một engine mỗi thư mục dữ liệu** (`AIDEV_HOME`): engine khởi động coi mọi session `running` là của engine đã chết (01 §7.2), nên hai engine trên cùng thư mục làm hỏng session của nhau.
+  - Mở exe khi app đã chạy trên cùng `AIDEV_HOME` → lần mở sau thoát ngay, app đang chạy hiện lại cửa sổ chính (kể cả đang ở khay). `AIDEV_HOME` khác nhau vẫn chạy song song.
+  - Engine giữ khoá `engine.lock` từ trước khi mở DB tới khi đóng; engine khác trên cùng thư mục (kể cả CLI) chờ tối đa 5 s rồi báo lỗi `engine_already_running`, không đụng dữ liệu. Tiến trình chết thì hệ điều hành nhả khoá.
+
 ## 5. Giao diện
 ```
 ┌────┬─────────────────────────────┬──────────────────────────────────────────┐
@@ -140,7 +144,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - Bảng phím tắt: `contracts/shortcuts.ts`.
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
 
 - AC-16-01: Mở app lần đầu → màn Sessions, thanh icon có đủ 5 màn trên + Cần bạn + Settings, mỗi icon có tooltip VI/JA.
 - AC-16-02: `Ctrl+1`…`Ctrl+5`, `Ctrl+,`, `Ctrl+Shift+U` mở đúng màn; `F6` đi vòng qua 4 vùng.
@@ -158,6 +162,8 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - AC-16-14: Có 1 session `running` với check đang chạy, Thoát › Thoát ngay → app thoát trong ≤ 10 s, không còn tiến trình con; mở lại → session `failed` reason `interrupted`, `resumable`; banner "1 session bị gián đoạn"; "Chạy tiếp tất cả" chạy lại từ đầu bước đang dở.
 - AC-16-15: Chỉ có session `waiting` → đóng cửa sổ chính thoát app không hỏi (theo R17); mở lại → session vẫn `waiting`, approval còn nguyên.
 - AC-16-16: Giả lập tắt máy (`session-end` của Electron) khi có session `running` → không hiện hộp xác nhận; lần mở sau session là `interrupted`.
+- AC-16-17: App đang chạy (cửa sổ mở hoặc ở khay), mở exe lần nữa với cùng `AIDEV_HOME` → lần mở sau tự thoát, cửa sổ chính của app đang chạy hiện lên; vẫn chỉ có một engine.
+- AC-16-18: Engine thứ hai trên cùng `AIDEV_HOME` → lỗi `engine_already_running`; session `running` và lease của engine đầu không đổi. Engine đầu đóng → mở được.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).
