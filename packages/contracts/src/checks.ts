@@ -4,9 +4,10 @@
 // Chỉ type + schema + hàm thuần.
 import { z } from 'zod';
 import { CommitShaSchema, UntrustedCommandDiffSchema } from './api/trust.ts';
-import type { AbortSignalLike } from './common.ts';
+import { type AbortSignalLike, IdSchema } from './common.ts';
 import { utf8Bytes } from './memory.ts';
 import { FindingSeveritySchema, type CheckRunner } from './step.ts';
+import { StepIdSchema } from './workflow.ts';
 
 // ───────────────────────── `.aidev/checks.yaml` (02 §6.1) ─────────────────────────
 
@@ -160,6 +161,31 @@ export const CheckStepOutputSchema = z.strictObject({
 });
 export type CheckStepOutput = z.infer<typeof CheckStepOutputSchema>;
 
+/**
+ * Payload event `check_result` (F13 R1): một event cho mỗi lần chạy bước `check` có ít nhất một check đã chạy. Chỉ số liệu:
+ * không có `summary`, nội dung finding, đường dẫn file output hay lệnh (F13 R2); bản đủ ở `step_runs.output_json`
+ * của `stepRunId`. 20 check, tên dài nhất, vẫn ≤ 8 KB.
+ */
+export const CheckResultPayloadSchema = z.strictObject({
+  stepRunId: IdSchema,
+  stepId: StepIdSchema,
+  checkedSha: CommitShaSchema,
+  /** Kết quả của bước; lý do trượt ở `step_finished.reason`. */
+  status: z.enum(['passed', 'failed']),
+  results: z
+    .array(
+      z.strictObject({
+        ...CheckRunResultSchema.pick({ name: true, status: true, exitCode: true, durationMs: true, reason: true, cached: true }).shape,
+        flaky: z.boolean(),
+        /** Số finding của check. */
+        findings: z.number().int().nonnegative().max(CHECK_FINDING_LIMITS.maxFindings),
+      }),
+    )
+    .min(1)
+    .max(CHECK_LIMITS.maxPerStep),
+});
+export type CheckResultPayload = z.infer<typeof CheckResultPayloadSchema>;
+
 /** Request của `CheckRunner` (plan F08 §2); tín hiệu huỷ là tham số thứ hai của `CheckRunner.run` (`step.ts`). */
 export interface CheckRunRequest {
   projectId: string;
@@ -308,6 +334,24 @@ export const PolicyStepOutputSchema = z.strictObject({
   overridden: z.boolean(),
 });
 export type PolicyStepOutput = z.infer<typeof PolicyStepOutputSchema>;
+
+/**
+ * Payload event `policy_result` (F13 R1): một event cho mỗi lần bước `policy` kiểm xong diff, ghi lúc có kết quả, trước khi
+ * người quyết định (override ghi `policy_override`, từ chối ghi `approval_decided`). Chỉ số vi phạm và tên quy tắc: `detail` có thể
+ * chứa nội dung file, nên không đưa vào event (F13 R2); bản đủ ở `step_runs.output_json` của `stepRunId`.
+ */
+export const PolicyResultPayloadSchema = z
+  .strictObject({
+    stepRunId: IdSchema,
+    stepId: StepIdSchema,
+    checkedSha: CommitShaSchema,
+    status: z.enum(['passed', 'violations']),
+    violations: z.number().int().nonnegative(),
+    /** Các quy tắc bị vi phạm, không trùng. */
+    rules: z.array(PolicyRuleSchema).max(POLICY_RULES.length),
+  })
+  .refine((p) => (p.status === 'violations') === p.violations > 0 && p.violations > 0 === p.rules.length > 0, { message: 'status_mismatch' });
+export type PolicyResultPayload = z.infer<typeof PolicyResultPayloadSchema>;
 
 /** Một dòng của `git diff --raw -z` + numstat (+ nội dung khi cần) cho bước `policy`. Đường dẫn theo git: `/`, tương đối gốc repo. */
 export interface PolicyDiffEntry {
