@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -142,8 +143,10 @@ describe('T-16-37 — koffi trong gói (Job Object kill cây tiến trình, ADR-
     expect(fs.existsSync(path.join(app, BETTER_SQLITE_REL, 'package.json'))).toBe(true);
     expect(inApp()).toBe(true);
     // Prebuild của nền tảng đang chạy được chép cạnh koffi → nạp được thật (Windows CI: win32-x64, Job Object dùng được).
-    const koffi = fromEngine('koffi') as { load?: unknown; version?: unknown };
-    expect(typeof koffi.load).toBe('function');
+    // Nạp trong process con: Windows khoá `koffi.node` đã nạp tới khi process thoát, nạp ở đây thì không xoá được thư mục tạm.
+    const probe = `const r = require('node:module').createRequire(process.argv[1]); process.stdout.write(typeof r('koffi').load);`;
+    const out = execFileSync(process.execPath, ['-e', probe, path.join(app, 'out', 'engine.mjs')], { encoding: 'utf8' });
+    expect(out).toBe('function');
     fs.rmSync(app, { recursive: true, force: true });
   });
 
