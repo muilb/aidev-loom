@@ -120,7 +120,10 @@ export interface StepContextPorts {
   /** Nhận xét "Yêu cầu sửa" của approval khi chạy lại bước `on_changes` (02 §9, F09 AC-09-02). */
   humanFeedback?: { approvalId: string; comment: string };
   workspace?: WorkspaceHandle;
-  /** Bước `check` dùng dạng `CheckGateway` (`checks.ts`): `run` + `prepare?` đọc `checks.yaml` ở commit cấu hình. */
+  /**
+   * Bước `check` dùng dạng `CheckGateway` (`checks.ts`): `run` + `prepare?` đọc `checks.yaml` ở commit cấu hình; bước
+   * `policy` dùng `CheckGateway.policy` (`PolicyPort`).
+   */
   checks: CheckRunner;
   git: GitGateway;
   human: HumanGateway;
