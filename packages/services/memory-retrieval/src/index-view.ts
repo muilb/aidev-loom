@@ -1,8 +1,9 @@
 // Phần đọc của index memory (F15 R9; T-15-05): ba index `fts`, `paths`, `links` trên một tập version cố định. Mọi điểm chỉ tính từ các
 // version đó: project khác hay version khác trong cùng bảng không làm đổi kết quả (R10).
 import type { IndexHit, IndexQuery, IndexSet, MemoryUnit } from '@aidev/contracts';
-import { countIn, fileIndex, foldText, likePattern, matchExpr, searchTerms } from '@aidev/service-memory-retrieval';
 import type { MemoryIndexDb } from './index-store.ts';
+import { fileIndex } from './glob.ts';
+import { countIn, foldText, likePattern, matchExpr, searchTerms } from './search-text.ts';
 
 /** Tín hiệu của các index: `fts` điểm BM25, `tags` số tag có trong câu hỏi, `paths` số file khớp, `link` / `backlink` số unit nối tới. */
 export const INDEX_SIGNALS = { fts: 'fts', tags: 'tags', paths: 'paths', link: 'link', backlink: 'backlink' } as const;

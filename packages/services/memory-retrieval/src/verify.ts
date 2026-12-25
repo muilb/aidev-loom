@@ -2,7 +2,8 @@
 // là nhãn trên unit, không đổi file memory: `score@1` trừ 2 điểm, `Packer` ghi "cần xác minh" khi chèn. Nhãn không lưu trong index
 // (index theo tree hash của kho, nhãn còn theo code ở base) mà phủ lên lúc chọn. Điều kiện Jev `memory.still_valid` ở Phase 3.
 import type { IndexSet, MemoryLoadRef, MemoryUnit, RetrievalContext, RetrievalStrategy, Selection, UnitLookup } from '@aidev/contracts';
-import { fileIndex, type FileIndex, type RepoFiles, safeLine, Work } from '@aidev/service-memory-retrieval';
+import { fileIndex, type FileIndex, type RepoFiles, Work } from './glob.ts';
+import { safeLine } from './text.ts';
 
 /** Hỏi cho một mục: đổi bao nhiêu từ commit mới nhất trong `shas`, trong phạm vi `globs`. */
 export interface ChangeQuery { shas: readonly string[]; globs: readonly string[] }
