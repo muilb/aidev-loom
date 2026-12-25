@@ -1,7 +1,7 @@
 // `providers.status` (F12 R5, R8; F16 R7) và `isolation.status` (F12 R10). Không tốn token: chỉ `authStatus()` và
 // `listModels()` (có cache). Không bao giờ trả giá trị khoá (AC-12-06): chuỗi tự do của provider qua `redactSecrets`
 // và bỏ mọi giá trị của biến env khai trong `manifest.auth.envKeys`.
-import { ApiFailure, apiError, BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY, REDACTED, redactSecrets, type ApiOutput, type AuthStatus, type ProviderStatus } from '@aidev/contracts';
+import { ApiFailure, apiError, BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY, REDACTED, redactSecrets, type ApiOutput, type AuthStatus, type ProviderStatus, type TreeKillMethod } from '@aidev/contracts';
 import { providerTurns, type KernelServices, type ProviderRegistry } from '@aidev/kernel';
 import { createSettingsStore, providerMaxConcurrent } from '@aidev/service-settings';
 
