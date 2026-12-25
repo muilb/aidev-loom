@@ -1,8 +1,9 @@
 // Lỗi của lượt agent (F06 R5, 02 §5): `transient` thử lại tối đa 2 lần (chờ 10 s, 30 s); `rate_limited` không fail —
 // chờ `retryAfterMs` (không có thì 30 s → 60 s → 120 s…), tổng tối đa 10 phút rồi coi như `quota`; mã khác trả về
 // nguyên để step `failed`. Mỗi lần chạy lại là một lượt riêng (một bản ghi `agent_turns`). Thời gian chờ nằm ngoài
-// lượt nên không tính vào `budget.minutes` / `limits.timeoutMin`.
+// lượt nên không tính vào `budget.minutes` / `limits.timeoutMin`. Hết hạn mức, model không dùng được → dự phòng (R5b).
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
+import { unfinishedBlock } from './handoff.ts';
 
 export const TRANSIENT_BACKOFF_MS = [10_000, 30_000] as const;
 export const RATE_LIMIT_FIRST_MS = 30_000;
@@ -39,15 +40,40 @@ function nextWait(res: Failed, st: RetryState): { waitMs: number } | { final: Fa
   return { waitMs: ms };
 }
 
-/** Chạy một lượt agent kèm thử lại theo F06 R5. Tin người dùng và event bàn giao (R15) chỉ ghi ở lần chạy đầu. */
-export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest): Promise<AgentTurnResult> {
-  const st: RetryState = { transient: 0, rateWaited: 0, rateBackoff: RATE_LIMIT_FIRST_MS };
+const newState = (): RetryState => ({ transient: 0, rateWaited: 0, rateBackoff: RATE_LIMIT_FIRST_MS });
+
+/** File lượt này đã đổi trong worktree; vắng = bước không ghi file. */
+export type LeftFiles = () => Promise<readonly string[]>;
+
+/**
+ * Yêu cầu cho agent dự phòng (F06 R5b), null = không chuyển. Chat không tự chuyển: người dùng đổi agent rồi tiếp tục (F04 R9b). Agent mới
+ * mở phiên mới nên cần đủ đề bài (`freshPrompt`), kèm danh sách file agent trước đã đổi. Khối đó đứng SAU đề bài: slash command phải
+ * đứng đầu message.
+ */
+async function fallbackRequest(ctx: Ctx, req: AgentTurnRequest, res: Failed, left: LeftFiles | undefined): Promise<AgentTurnRequest | null> {
+  if (req.continueSession || (res.code !== 'quota' && res.code !== 'model_unavailable')) return null;
+  if (!(await ctx.agents.fallback?.(req.role, res.code))) return null;
+  const files = (await left?.()) ?? [];
+  const { resumeSessionId: _old, freshPrompt, userText: _shown, handoff: _noted, ...rest } = req;
+  const prompt = freshPrompt ?? req.prompt;
+  return { ...rest, prompt: files.length ? `${prompt}\n\n${unfinishedBlock(files)}` : prompt };
+}
+
+/** Chạy một lượt agent kèm thử lại theo F06 R5 và dự phòng (R5b). Tin người dùng và event bàn giao (R15) chỉ ghi ở lần chạy đầu. */
+export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest, left?: LeftFiles): Promise<AgentTurnResult> {
+  let st = newState();
   let attemptReq = req;
   for (;;) {
     const res = await ctx.agents.run(attemptReq);
     if (res.ok || ctx.signal.aborted) return res;
     const next = nextWait(res, st);
-    if ('final' in next) return next.final;
+    if ('final' in next) {
+      const other = await fallbackRequest(ctx, attemptReq, next.final, left);
+      if (!other || ctx.signal.aborted) return next.final;
+      attemptReq = other;
+      st = newState();
+      continue;
+    }
     if (res.code === 'rate_limited' && res.agent) ctx.agents.noteRateLimited(res.agent, next.waitMs);
     await ctx.sleep(next.waitMs, ctx.signal);
     if (ctx.signal.aborted) return res;

@@ -125,6 +125,11 @@ export interface AgentGateway {
   model?(role: string): Promise<ModelInfo | null>;
   /** Plugin snapshot của session (F06 R2b): null = repo không có gì để chép; không mở được / sai nội dung → ném. */
   plugin?(command?: string): Promise<SessionPlugin | null>;
+  /**
+   * Dự phòng lúc chạy (02 §7.2, F06 R5b): chuyển vai trò sang mục kế tiếp trong chuỗi đã snapshot, ghi `agent_fallback`; lượt sau của
+   * vai trò dùng agent mới. Không bật `onUnavailable: next` hoặc không còn mục dùng được → null.
+   */
+  fallback?(role: string, reason: 'quota' | 'model_unavailable'): Promise<AgentChoice | null>;
   /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
   noteRateLimited(agent: AgentChoice, waitMs: number): void;
 }

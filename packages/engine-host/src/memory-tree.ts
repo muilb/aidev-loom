@@ -7,11 +7,11 @@ import path from 'node:path';
 import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
 import type { Db, MemoryGateway, StepGatewayAt } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
-import { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryBlockStore, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader, type StoredBlock, type WorktreeMemoryFile, createEpisodeSource, createMemoryGateway, createPersonalSource, createReadMeter, createTeamSource, memorySnapshotSlots } from '@aidev/service-memory';
+import { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader, type WorktreeMemoryFile, createEpisodeSource, createPersonalSource, createReadMeter, createTeamSource, memorySnapshotSlots } from '@aidev/service-memory';
 import type { KernelRuntime } from '@aidev/kernel';
 import { createProjectStore } from '@aidev/service-project';
 import { memoryTotals } from '@aidev/service-views';
-import { createMemoryIndexes, createVerifyMarker } from '@aidev/service-memory-retrieval';
+import { createMemoryGateway, createMemoryIndexes, createVerifyMarker, type MemoryBlockStore, type StoredBlock } from '@aidev/service-memory-retrieval';
 import { gitVerify } from './memory-verify.ts';
 import { gitCoreFileSizes } from './memory-core-files.ts';
 

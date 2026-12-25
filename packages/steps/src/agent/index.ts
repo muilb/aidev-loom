@@ -2,7 +2,7 @@
 // ghi transcript). Bước `loop: input` (chat): lượt 1 = prompt đã render, lượt sau = tin nhắn người dùng (F04 R3).
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
-import { runTurnWithRetry } from './errors.ts';
+import { type LeftFiles, runTurnWithRetry } from './errors.ts';
 import { sessionRequest, unfinishedBlock } from './handoff.ts';
 import { memoryBlock } from './memory.ts';
 import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
@@ -88,7 +88,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
   };
   if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema, before);
-  const res = await runTurnWithRetry(ctx, req);
+  const res = await runTurnWithRetry(ctx, req, leftFiles(ctx, before));
   if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
   return passed(ctx, before, res, res.structured);
 }
@@ -122,6 +122,16 @@ export function changedDuringTurn(before: FileStates, after: FileStates): string
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...keys].filter((k) => !(k in before) || !(k in after) || before[k] !== after[k]).sort();
 }
+
+/** File đã đổi từ đầu bước, cho agent dự phòng rà lại (F06 R5b). Không đọc được → rỗng: `passed` đọc lại sau lượt và báo lỗi. */
+const leftFiles = (ctx: StepContext<AgentStepConfig>, before: Baseline | null): LeftFiles | undefined =>
+  before === null ? undefined : async () => {
+    try {
+      return changedDuringTurn(before.files, await fileStates(ctx));
+    } catch {
+      return [];
+    }
+  };
 
 const workspaceFailed = (err: unknown): StepResult<AgentStepOutput> => ({
   status: 'failed', reason: 'workspace_error', findings: [],
@@ -170,7 +180,7 @@ async function runWithSchema(
   if (!validator) return { status: 'failed', reason: 'config_error', findings: [], message: 'output_schema ngoài tập con strict (ADR-003)' };
   let attempt = req;
   for (let i = 0; ; i++) {
-    const res = await runTurnWithRetry(ctx, attempt);
+    const res = await runTurnWithRetry(ctx, attempt, leftFiles(ctx, before));
     if (!res.ok && res.code !== 'schema') {
       const reason = res.code === 'internal' ? 'config_error' : failReason(res.code);
       return { status: 'failed', reason, findings: [], message: res.message };

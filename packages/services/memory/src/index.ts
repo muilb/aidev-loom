@@ -1,10 +1,10 @@
-// @aidev/service-memory — memory dự án (F15): nguồn `team` / `episodes` / `personal`, index, `score@1` / `navigate@1`,
-// `Packer`, đo `memory_usage`, lint, eval; cài đặt interface của ADR-011 (khai ở `contracts`).
+// @aidev/service-memory — memory dự án (F15): nguồn `team` / `episodes` / `personal`, lint, cấu hình, snapshot, đo lần agent đọc,
+// mọi handler `memory.*`; cài đặt interface của ADR-011 (khai ở `contracts`). Index, chiến lược, `Packer`, `select` ở gói truy xuất.
 // Khung do T-15-02 tạo (ADR-013 §2, §4: trần `size-check` theo ADR-016, mức rủi ro 2). Phụ thuộc theo Q1-F15-1 và
 // ADR-018: `@aidev/contracts`, `@aidev/kernel` (API công khai), `@aidev/service-memory-retrieval`, npm `yaml` (`services-dag`).
 import { type ApiParsedInput, resolveMemoryConfig } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
-import { createMemoryIndexes, createVerifyMarker, fail, type MemoryIndexDb, type RepoFiles, type VerifyGit } from '@aidev/service-memory-retrieval';
+import { createMemoryIndexes, createVerifyMarker, fail, type MemoryIndexDb, type RepoFiles, tryRetrieve, type VerifyGit } from '@aidev/service-memory-retrieval';
 import { type BrowseDeps, getMemory, listMemory } from './browse.ts';
 import { configHandler, type CoreFileSizes } from './config-query.ts';
 import { createEpisodeSource } from './episodes.ts';
@@ -12,7 +12,6 @@ import { atConfig, type ConfigCommit, lintHandler, notConfigured } from './lint-
 import { createPersonalSource } from './personal.ts';
 import { MEMORY_CONFIG_FILE, type MemorySnapshotDeps, parseMemoryConfigFile } from './snapshot.ts';
 import { createTeamSource, type MemoryTreeReader, type TeamSource } from './team-source.ts';
-import { tryRetrieve } from './try-retrieve.ts';
 import { createUsageReader, type ProjectMemoryTotals, type UsageReader } from './usage-query.ts';
 
 export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
@@ -20,11 +19,9 @@ export { createEpisodeSource, EPISODE_LIMITS, type MemoryDb } from './episodes.t
 export { lintMemory, lintStore, type MemoryLintReport } from './lint.ts';
 export type { ConfigCommit } from './lint-query.ts';
 export type { CoreFileSizes } from './config-query.ts';
-export { MEMORY_BLOCK_CLOSE, MEMORY_BLOCK_OPEN, memoryPacker, PACKER_LIMITS, type PackedDetail, packMemory } from './packer.ts';
 export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
 export { createReadMeter, type ReadMeterDeps, type WorktreeMemoryFile } from './reads.ts';
-export { createMemoryGateway, type MemoryBlockStore, type MemorySelectDeps, requestFiles, type StoredBlock, unitsHash } from './select.ts';
-export { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, type MemoryProjectRef, type MemorySnapshotConfig, type MemorySnapshotDeps, memorySnapshotSlots, type MemorySnapshotVersions, parseMemoryConfigFile } from './snapshot.ts';
+export { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, type MemoryProjectRef, type MemorySnapshotDeps, memorySnapshotSlots, type MemorySnapshotVersions, parseMemoryConfigFile } from './snapshot.ts';
 export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
 
 /**

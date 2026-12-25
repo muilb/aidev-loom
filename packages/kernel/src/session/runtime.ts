@@ -2,7 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, MemoryUsageTotals, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, MemoryUsageTotals, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
@@ -61,9 +61,10 @@ export interface ResolveSkip {
 /**
  * Kết quả `resolveAgent(role, ctx)` (02 §7.2): mục chọn + lý do bỏ qua các mục trước + phần còn lại của chuỗi. `unscoped`: chạy
  * ở `worktree` mà không ép được phạm vi đọc (nhờ `allowUnscoped`); vào snapshot để UI hiện nhãn cảnh báo (AC-06-18).
+ * `onUnavailable`, `diversity` vào snapshot cho dự phòng lúc chạy (F06 R5b): vắng = `fail`, `model`.
  */
 export type AgentResolution =
-  | { ok: true; ref: AgentRef; skipped: ResolveSkip[]; rest: AgentRef[]; unscoped?: true }
+  | { ok: true; ref: AgentRef; skipped: ResolveSkip[]; rest: AgentRef[]; unscoped?: true; onUnavailable?: 'next'; diversity?: RoleAssignment['diversity'] }
   | { ok: false; skipped: ResolveSkip[] };
 
 export interface AgentResolver {
