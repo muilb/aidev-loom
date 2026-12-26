@@ -2,7 +2,7 @@
 // R18), đọc bản ghi leo thang cho `recordHuman`, ghi state đã che ở `<AIDEV_HOME>/sessions/<id>/decisions/<decisionId>.json`
 // (02 §10.1), đọc lại nguyên văn cho `decisions.get` (T-03-17) và dọn file không có dòng `decisions`. Không ghi bảng `decisions`:
 // việc đó của lõi (INV-16).
-import { closeSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type Answer, DECISION_STATE_CHARS, type DecisionGetOutput, type DecisionRecord, IdSchema } from '@aidev/contracts';
@@ -43,6 +43,15 @@ type StateRead = Pick<DecisionGetOutput, 'state' | 'stateUnavailable'>;
 const unavailable = (why: NonNullable<StateRead['stateUnavailable']>): StateRead => ({ state: null, stateUnavailable: why });
 /** File = JSON `{model, state}`; mỗi ký tự của state tối đa 6 byte khi đã thoát (`\uXXXX`), cộng phần model. */
 const MAX_STATE_FILE_BYTES = DECISION_STATE_CHARS.max * 6 + 4096;
+/** POSIX: không theo symlink, không chặn (FIFO). Windows không có hai cờ này; khi đó dựa vào kiểm handle sau khi mở. */
+const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+/** Đọc đúng `size` byte; file dài thêm sau `fstat` → null (không đọc vô hạn). */
+function readBounded(fd: number, size: number): string | null {
+  const buf = Buffer.alloc(size + 1);
+  let n = 0;
+  for (let r = 1; r > 0 && n < buf.length; n += r) r = readSync(fd, buf, n, buf.length - n, n);
+  return n > size ? null : buf.subarray(0, n).toString('utf8');
+}
 const samePath = (a: string, b: string): boolean => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
 
 /**
@@ -60,10 +69,15 @@ export function readDecisionState(aidevHome: string, { decisionId, sessionId, st
     const st = lstatSync(file, { throwIfNoEntry: false });
     if (!st) return unavailable('missing');
     if (!st.isFile() || !samePath(realpathSync.native(file), file)) return unavailable('unreadable');
-    fd = openSync(file, 'r');
-    const size = fstatSync(fd).size;
-    if (size > MAX_STATE_FILE_BYTES) return unavailable('too_large');
-    const { state } = JSON.parse(readFileSync(fd, 'utf8')) as { state?: unknown };
+    fd = openSync(file, OPEN_FLAGS);
+    // Handle đã mở phải đúng file vừa kiểm (không bị tráo giữa chừng), là file thường và không có liên kết cứng khác.
+    const fst = fstatSync(fd, { bigint: true });
+    const lst = lstatSync(file, { bigint: true });
+    if (!fst.isFile() || fst.dev !== lst.dev || fst.ino !== lst.ino || fst.nlink !== 1n) return unavailable('unreadable');
+    if (fst.size > BigInt(MAX_STATE_FILE_BYTES)) return unavailable('too_large');
+    const text = readBounded(fd, Number(fst.size));
+    if (text === null) return unavailable('too_large');
+    const { state } = JSON.parse(text) as { state?: unknown };
     if (typeof state !== 'string') return unavailable('unreadable');
     return state.length > DECISION_STATE_CHARS.max ? unavailable('too_large') : { state, stateUnavailable: null };
   } catch (e) {

@@ -1,6 +1,7 @@
 // T-03-17 (F03 R11, F14 §6, AC-03-09): `decisions.list` có câu hỏi / xác suất từng phương án / confidence / hasState, và
 // `decisions.get` trả nguyên văn state đã gửi từ file của đúng bản ghi; file mất, hỏng, quá lớn hay không đúng chỗ engine ghi
 // thì `state: null` kèm lý do. Lõi thật (DB đúng migration), handler `service-decisions` thật, `readDecisionState` thật.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type ApiOutput, DEFAULT_DECISIONS_APP_SETTINGS } from '@aidev/contracts';
@@ -132,6 +133,25 @@ describe('decisions.get — state đã gửi (T-03-17, F14 §6)', () => {
     fs.mkdirSync(path.dirname(link.file), { recursive: true });
     fs.symlinkSync(outside, link.file);
     expect(await e.get(link.id)).toMatchObject({ state: null, stateUnavailable: 'unreadable' });
+  });
+
+  it('file state có liên kết cứng khác (trỏ tới file ngoài) → không đọc', async () => {
+    const e = await setup();
+    const outside = path.join(tempHome('aidev outside '), 'x.json');
+    cleanups.push(() => fs.rmSync(path.dirname(outside), { recursive: true, force: true }));
+    fs.writeFileSync(outside, JSON.stringify({ state: 'NGOÀI' }));
+    const link = e.add();
+    fs.mkdirSync(path.dirname(link.file), { recursive: true });
+    fs.linkSync(outside, link.file);
+    expect(await e.get(link.id)).toMatchObject({ state: null, stateUnavailable: 'unreadable' });
+  });
+
+  it.skipIf(process.platform === 'win32')('file state là FIFO → không đọc và không treo', async () => {
+    const e = await setup();
+    const fifo = e.add();
+    fs.mkdirSync(path.dirname(fifo.file), { recursive: true });
+    execFileSync('mkfifo', [fifo.file]);
+    expect(await e.get(fifo.id)).toMatchObject({ state: null, stateUnavailable: 'unreadable' });
   });
 
   it('không có bản ghi → not_found; id không hợp lệ → invalid_input (schema)', async () => {
