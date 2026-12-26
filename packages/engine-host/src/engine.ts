@@ -38,6 +38,7 @@ import { createRouter, type RouterHost, type ServerTransport, sessionTopic } fro
 import { checksWiring } from './checks.ts';
 import { checkOutputPort } from './check-output.ts';
 import { cleanupPort } from './cleanup.ts';
+import { registerDiskUsageHandler } from './disk-usage.ts';
 import { createDecisions } from './decisions.ts';
 import { createEngineRuntime, type EngineGit, treeKillState } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
@@ -127,6 +128,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
   const tree = treeRegistrar(git, dispatch, diagnostics?.home?.root);
+  // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
+  const diskUsage: HandlerRegistrar[] = diagnostics?.home ? [(r) => registerDiskUsageHandler(r, { home: diagnostics.home?.root ?? '', onError, onClose: deps.onClose })] : [];
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
@@ -171,7 +174,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
-    project, settings, agents, diag,
+    project, ...diskUsage, settings, agents, diag,
     tree, catalog, ...workflowTrust, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.

@@ -43,13 +43,13 @@ export {
   GitConfigError,
   adoptSessionWorktree,
   createSessionWorktree,
-  dirSize,
   hasSubmodulesAt,
   lfsAvailable,
   lfsRequiredAt,
   sessionWorktreePath,
 } from './worktree.ts';
 export type { AdoptWorktreeRequest, SessionWorktree, SessionWorktreeRequest } from './worktree.ts';
+export { dirSize, dirUsage, type DirUsage, type DirUsageOptions } from './dir-usage.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { branchName, resolveNamespace, sessionSlug } from './branch.ts';

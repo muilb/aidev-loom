@@ -19,7 +19,7 @@ export { assertTrusted } from './trust-flow.ts';
 export { createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
-export type { CleanupPort } from './cleanup.ts';
+export { type CleanupPort, type SessionWs, sessionWorkspaces } from './cleanup.ts';
 export type { SelfTestPort } from './self-test.ts';
 export type { ProjectGateDeps } from './gate.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
