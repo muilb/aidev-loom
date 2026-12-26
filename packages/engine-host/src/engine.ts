@@ -2,7 +2,7 @@
 // Dùng chung cho utilityProcess (Electron) và headless (aidev-cli / stdio).
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
+import { createGhLoginReader, createRepoInspector, type GhLoginReader, sweepDiffStores } from '@aidev/adapter-git';
 import { MEMORY_DB, acquireEngineLock, openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import type { JevOptions } from '@aidev/decision-jev';
@@ -38,6 +38,7 @@ import { createRouter, type RouterHost, type ServerTransport, sessionTopic } fro
 import { checksWiring } from './checks.ts';
 import { checkOutputPort } from './check-output.ts';
 import { cleanupPort } from './cleanup.ts';
+import { registerDiskUsageHandler } from './disk-usage.ts';
 import { createDecisions } from './decisions.ts';
 import { createEngineRuntime, type EngineGit, treeKillState } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
@@ -63,6 +64,8 @@ export function registerAppHandlers(router: KernelRouter): void {
 export interface RegistrarDeps {
   /** null → command project cần git trả `unsupported` reason `not_configured` (service-project). */
   git: EngineGit | null;
+  /** Login `gh` nhớ chung cho cả engine (T-10-20); vắng → Xem trước không hỏi trước. */
+  ghLogin?: GhLoginReader | undefined;
   /** Dispatch của router (để `SessionPort.cancel` đi qua `session.cancel`); vắng → rename / pin / archive không đăng ký. */
   dispatch?: RouterHost['dispatch'];
   /** Vắng → `workflow.*` trả `unsupported` reason `not_configured`. */
@@ -126,16 +129,18 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       selfTest: deps.selfTest,
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
-  const tree = treeRegistrar(git, dispatch, diagnostics?.home?.root);
+  const homeRoot = diagnostics?.home?.root;
+  const tree = treeRegistrar(git, dispatch, homeRoot);
+  // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
+  const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
   const audit: HandlerRegistrar = (r) => {
     // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
-    const home = diagnostics?.home?.root;
-    const anchors = home ? { anchors: anchorFileReader(path.join(home, ANCHORS_FILE)) } : {};
+    const anchors = homeRoot ? { anchors: anchorFileReader(path.join(homeRoot, ANCHORS_FILE)) } : {};
     // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
-    const exportPorts = { home, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
+    const exportPorts = { home: homeRoot, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
     // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
     // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
@@ -155,7 +160,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
           promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined)),
-          appVersion,
+          appVersion, ghLogin: deps.ghLogin,
         }),
       } : {}),
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
@@ -171,7 +176,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
-    project, settings, agents, diag,
+    project, ...diskUsage, settings, agents, diag,
     tree, catalog, ...workflowTrust, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
@@ -328,7 +333,8 @@ export function startEngine(opts: EngineOptions): Engine {
     const git = opts.git ?? null;
     const systemLocales = opts.systemLanguages;
     const workflow = workflowPorts(opts, db, git, onError);
-    const ports = { git, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
+    const ghLogin = git?.gh ? createGhLoginReader(git.gh) : undefined;
+    const ports = { git, ghLogin, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
     const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, fetch: opts.jevFetch, onError });
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
@@ -336,7 +342,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
     const config = git ? gitConfigReader(git, onError) : undefined;
     // Tiền kiểm workspace (F10 R1, T-10-08): chốt base, namespace, `git lfs`; worktree tạo khi session chạy lần đầu.
-    const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
+    const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, ghLogin }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome, pending: pendingConfigStore(services), onError }) : undefined;
     const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
     const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflow.workflowFiles, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;

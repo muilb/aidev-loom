@@ -7,6 +7,7 @@ import type { AbortSignalLike, Workspace } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
+import { dirSize } from './dir-usage.ts';
 import { commitListing } from './head-diff.ts';
 import { blobSizes, entryAt, readBlobs } from './proven-objects.ts';
 
@@ -57,21 +58,6 @@ export async function lfsAvailable(git: GitClient, repo: string): Promise<boolea
 /** Commit `sha` có `.gitmodules` ở gốc; không đọc được commit → ném. */
 export async function hasSubmodulesAt(git: GitClient, repo: string, sha: string): Promise<boolean> {
   return (await entryAt(git, repo, sha, '.gitmodules')) !== null;
-}
-
-/** Tổng byte các file dưới `dir` (không theo symlink / junction). */
-export async function dirSize(dir: string): Promise<number> {
-  let total = 0;
-  const stack = [dir];
-  while (stack.length > 0) {
-    const cur = stack.pop() as string;
-    for (const e of await fs.readdir(cur, { withFileTypes: true })) {
-      const p = path.join(cur, e.name);
-      if (e.isDirectory()) stack.push(p);
-      else if (e.isFile()) total += (await fs.lstat(p)).size;
-    }
-  }
-  return total;
 }
 
 export interface SessionWorktreeRequest {

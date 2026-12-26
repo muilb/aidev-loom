@@ -108,7 +108,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 16–21; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 16, 17–21; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
 
 - AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
 - AC-03-02: Bấm Huỷ (và xác nhận) khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).

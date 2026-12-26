@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { type DecisionsApiPorts, providerQuestion, registerDecisionsHandlers } from '../src/index.ts';
 
 describe('service-decisions — API (T-14-11)', () => {
-  it('registerDecisionsHandlers đăng ký đúng ba handler, không đẩy event (hành vi: engine-host/test/decisions-wiring.test.ts)', () => {
+  it('registerDecisionsHandlers đăng ký đúng bốn handler, không đẩy event (hành vi: engine-host/test/decisions-wiring.test.ts)', () => {
     const router = { services: {}, handle: vi.fn(), publish: vi.fn() };
     registerDecisionsHandlers(router as unknown as KernelRouter, {} as DecisionsApiPorts);
-    expect(router.handle.mock.calls.map((c) => c[0] as string)).toEqual(['decisions.list', 'decisions.status', 'decision.test']);
+    expect(router.handle.mock.calls.map((c) => c[0] as string)).toEqual(['decisions.list', 'decisions.get', 'decisions.status', 'decision.test']);
     expect(router.publish).not.toHaveBeenCalled();
   });
 

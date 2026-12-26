@@ -50,6 +50,8 @@ export const GROUPS: readonly Group[] = [
     files: /^packages\/services\/decisions\/src\//,
     allow: [
       ...DECISION_DATA, ...READ_DB, `${C}/api/index.ts#ApiOutput`, `${C}/api/index.ts#ApiParsedInput`,
+      // `decisions.get` không có bản ghi → `not_found` (T-03-17).
+      `${C}/api/envelope.ts#ApiFailure`, `${C}/api/envelope.ts#apiError`,
       `${C}/step.ts#StepGatewayAt`, `${C}/step.ts#StepGatewayAt.sessionId`, `${C}/step.ts#StepGatewayAt.stepRunId`, `${C}/step.ts#StepGatewayAt.projectId`,
       `${K}/decider/index.ts#DecisionLedger`, `${K}/decider/index.ts#DecisionLedger.stage`, `${K}/decider/index.ts#DecisionLedger.reserve`,
       `${K}/decider/index.ts#DecisionProviderRegistry`, `${K}/decider/index.ts#DecisionProviderRegistry.get`,
@@ -77,11 +79,11 @@ const SURFACES: Readonly<Record<string, readonly string[]>> = {
   [`${K}/decider/index.ts#DecisionLedger`]: ['stage', 'reserve'],
   'packages/services/decisions/src/gateway.ts#DecisionPorts': ['now', 'providers', 'ledger', 'settings', 'teamDenied', 'memo', 'escalated', 'saveState'],
   'packages/services/decisions/src/human.ts#HumanRecorderPorts': ['now', 'ledger', 'escalated'],
-  'packages/services/decisions/src/handlers.ts#DecisionsApiPorts': ['now', 'settings', 'provider', 'playground', 'signal'],
+  'packages/services/decisions/src/handlers.ts#DecisionsApiPorts': ['now', 'settings', 'provider', 'playground', 'signal', 'readState'],
 };
 
 /** API duy nhất `service-decisions` được đăng ký. */
-const API_NAMES = ['decisions.list', 'decisions.status', 'decision.test'];
+const API_NAMES = ['decisions.list', 'decisions.get', 'decisions.status', 'decision.test'];
 /** Nơi duy nhất gọi `DecisionGateway.ask`: bước `decide` và chỗ gọi `approval.scope_drift` của thẻ duyệt (F14 R13). */
 const ASK = `${C}/decide.ts#DecisionGateway.ask`;
 const ASK_CALLERS = ['packages/steps/src/decide/index.ts', 'packages/steps/src/approval/index.ts'];

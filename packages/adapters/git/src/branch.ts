@@ -1,7 +1,6 @@
 // Tên branch của session (F10 R1): `aidev/<user>/<seq>-<slug>`, namespace của dev, chống trùng local + remote.
 import { BRANCH_LIMITS, BranchUserSchema, slugify } from '@aidev/contracts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient } from './git.ts';
-import { ghLogin, type GhClient } from './gh.ts';
 
 /** Slug tiêu đề session ≤ 40; tiêu đề không còn ký tự nào (ví dụ toàn tiếng Nhật) → id workflow (R1, AC-10-10). */
 export function sessionSlug(title: string, workflowId: string): string {
@@ -14,8 +13,8 @@ export interface NamespaceRequest {
   repo: string;
   /** Giá trị dev đặt ở Projects › Tổng quan (F12 R3c); `null` = tự xác định. */
   configured?: string | null;
-  /** Không có `gh` → bỏ qua bước login `gh`. */
-  gh?: GhClient | null;
+  /** Hỏi login `gh` (`ghLogin`, hoặc `GhLoginReader.read` để khỏi hỏi lại mỗi lần). Máy không có `gh` → bỏ qua bước này. */
+  login?: ((cwd: string) => Promise<string | null>) | null;
 }
 
 /**
@@ -29,7 +28,7 @@ export async function resolveNamespace(git: GitClient, req: NamespaceRequest): P
   };
   const set = pick(req.configured);
   if (set) return { user: set, source: 'setting' };
-  const login = req.gh ? pick(await ghLogin(req.gh, req.repo).catch(() => null)) : null;
+  const login = req.login ? pick(await req.login(req.repo).catch(() => null)) : null;
   if (login) return { user: login, source: 'gh' };
   const email = await git.run(req.repo, ['config', '--get', 'user.email'], { okCodes: [0, 1] });
   const local = pick(email.exitCode === 0 ? (email.stdout.trim().split('@')[0] ?? '') : '');
