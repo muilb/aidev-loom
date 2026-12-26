@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createDefaultGit, RepoMutex } from '@aidev/adapter-git';
+import { createDefaultGit, type GhClient, RepoMutex } from '@aidev/adapter-git';
 import { createProcessRunner } from '@aidev/adapter-process';
 import { type ApiError, type AuditKeyring, type SessionBase, type WorkflowPreview, type WorkflowTrustInfo, workflowTrustFiles, type WorkspacePin } from '@aidev/contracts';
 import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
@@ -51,6 +51,8 @@ interface Ctl {
   run?: Hook;
   /** Đồng hồ của phần gộp fetch 60 s: mỗi lần đồng đội đẩy thì tua đi, để session sau fetch lại. */
   skew: number;
+  /** `gh` giả; vắng = máy không có `gh`. */
+  gh?: GhClient | undefined;
   /** Mọi lệnh git engine đã chạy (bỏ phần `-c` chung), kể cả lệnh của workspace dùng chung. */
   ran?: string[];
 }
@@ -77,14 +79,14 @@ function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: echoScript }));
   const engine = startEngine({
-    aidevHome: home, keyring: RING, providers, git: { ...engineGit(home, hook), gh: null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
+    aidevHome: home, keyring: RING, providers, git: { ...engineGit(home, hook), gh: hook.gh ?? null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
   });
   engines.push(engine);
   return engine;
 }
 
-/** `remote: false`: repo không có remote. `on`: cờ `projectInSessions` (mặc định để engine tự chọn, tức bật; false = tắt). */
-export async function boot(files: Files = FIX, o: { remote?: false; on?: false } = {}) {
+/** `remote: false`: repo không có remote. `on`: cờ `projectInSessions` (mặc định để engine tự chọn, tức bật; false = tắt). `gh`: `gh` giả. */
+export async function boot(files: Files = FIX, o: { remote?: false; on?: false; gh?: GhClient } = {}) {
   const root = tempHome('aidev ps ');
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(repo);
@@ -99,7 +101,7 @@ export async function boot(files: Files = FIX, o: { remote?: false; on?: false }
     git(repo, 'push', '-q', '-u', 'origin', 'main');
   }
   const errors: string[] = [];
-  const hook: Ctl = { skew: 0, ran: [] };
+  const hook: Ctl = { skew: 0, ran: [], gh: o.gh };
   /** Đồng đội đẩy commit lên branch của remote. */
   const push = (changed: Files, branch = 'main') => {
     const other = path.join(root, `b${randomBytes(3).toString('hex')}`);
