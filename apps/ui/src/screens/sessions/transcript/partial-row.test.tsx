@@ -167,7 +167,7 @@ describe('chữ dở (F03 R4c)', () => {
     scrollTo.mockClear();
     s.push(partial(4, 'hai '));
     await waitFor(() => expect(scrollTo).toHaveBeenCalled());
-    expect(scrollTo.mock.calls.every(([o]) => typeof o !== 'object' || o.behavior !== 'smooth')).toBe(true);
+    expect(scrollTo.mock.calls.map((c) => (c[0] as ScrollToOptions | undefined)?.behavior)).not.toContain('smooth');
 
     // Người dùng cuộn lên đọc đoạn cũ → không bị kéo xuống. (Chờ lần cuộn trước của danh sách ảo xong hẳn.)
     await new Promise((r) => setTimeout(r, 100));
