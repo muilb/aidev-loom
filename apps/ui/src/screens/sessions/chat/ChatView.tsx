@@ -15,6 +15,7 @@ import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
 import { Composer } from './Composer.tsx';
 import { needsResume, ResumePrompt } from './ResumePrompt.tsx';
+import { useOutgoing } from './useOutgoing.ts';
 import { RunWorkflowButton } from './RunWorkflowButton.tsx';
 import './chat.css';
 
@@ -23,7 +24,7 @@ export function chatCanSend(s: Pick<SessionDetail, 'state' | 'waitingFor'>): boo
   return s.state === 'waiting' && s.waitingFor === 'input';
 }
 
-function TurnStatus({ session }: { session: SessionDetail }) {
+function TurnStatus({ session, sending }: { session: SessionDetail; sending: boolean }) {
   const { t } = useTranslation('f04');
   const engine = useEngine();
   const [aborting, setAborting] = useState(false);
@@ -43,7 +44,7 @@ function TurnStatus({ session }: { session: SessionDetail }) {
     }
   };
 
-  if (ds !== 'idle' && !answering) return null;
+  if (!answering && (ds !== 'idle' || sending)) return null;
   return (
     <div className="ch-status" role="status">
       <span className={`state-${ds}`}>
@@ -63,6 +64,7 @@ function TurnStatus({ session }: { session: SessionDetail }) {
 }
 
 export function ChatView({ session }: { session: SessionDetail }) {
+  const { outgoing, send } = useOutgoing(session.id);
   return (
     <div className="ch">
       <SessionHeader session={session} extra={
@@ -71,13 +73,13 @@ export function ChatView({ session }: { session: SessionDetail }) {
             <RunWorkflowButton session={session} />
           </>
         } />
-      <TurnStatus session={session} />
+      <TurnStatus session={session} sending={outgoing?.sending === true} />
       <div className="ch-transcript">
-        <ConversationTab sessionId={session.id} />
+        <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
       </div>
       {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
       {needsResume(session) && <ResumePrompt session={session} />}
-      <Composer sessionId={session.id} canSend={chatCanSend(session)} projectId={session.projectId} />
+      <Composer send={send} canSend={chatCanSend(session)} projectId={session.projectId} />
     </div>
   );
 }

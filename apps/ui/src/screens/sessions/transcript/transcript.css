@@ -15,6 +15,11 @@
   overflow-anchor: none;
 }
 
+/* Có dòng "đang làm gì": khung chỉ cao bằng nội dung để dòng đó đứng ngay dưới dòng cuối; nội dung dài thì vẫn cuộn. */
+.tr-tab-live .tr-scroll {
+  flex: 0 1 auto;
+}
+
 .tr-canvas {
   position: relative;
   width: 100%;
@@ -74,6 +79,8 @@
 
 .tr-tool-line {
   display: block;
+  /* Chữ chỉ cho trình đọc màn hình (absolute) đứng sau lệnh dài: cắt trong dòng, không làm khung cuộn ngang. */
+  position: relative;
   width: 100%;
   text-align: left;
   background: none;

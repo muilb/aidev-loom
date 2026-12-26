@@ -10,6 +10,10 @@ export const SIDEBAR_DEFAULT_WIDTH = 280;
 /** F16 R9: tối đa 50 mục lịch sử. */
 export const HISTORY_LIMIT = 50;
 
+/** Id tạm của đối tượng đang tạo (session, `dialogs/new-session/pending.ts`); id thật (ULID) không có dạng này. Không lưu vào `ui.*`. */
+export const PENDING_OBJECT_PREFIX = 'new-';
+export const isPendingObject = (id: string | null | undefined): boolean => id?.startsWith(PENDING_OBJECT_PREFIX) === true;
+
 export interface SidebarState {
   width: number;
   hidden: boolean;
@@ -67,6 +71,8 @@ export interface ShellState {
 export type ShellAction =
   /** Mở màn; `objectId` vắng = giữ đối tượng đang mở của màn đó. */
   | { type: 'navigate'; screen: ScreenId; objectId?: string | null }
+  /** Đối tượng đang tạo có id tạm `from` (`dialogs/new-session/pending.ts`) đã có id thật `to`; `null` = không tạo được. */
+  | { type: 'settlePending'; screen: ScreenId; from: string; to: string | null }
   | { type: 'back' }
   | { type: 'forward' }
   | { type: 'setSidebarWidth'; screen: ScreenId; width: number }
@@ -129,6 +135,19 @@ function pushHistory(history: ShellHistory, loc: ShellLocation): ShellHistory {
   return { entries, index: entries.length - 1 };
 }
 
+/** Đối tượng đang tạo `from` đã có id thật `to`, hoặc không tạo được (`null`): bỏ khỏi lịch sử, đang xem nó thì về vị trí trước đó. */
+function settlePending(state: ShellState, screen: ScreenId, from: string, to: string | null): ShellState {
+  const hit = (e: ShellLocation): boolean => e.screen === screen && e.objectId === from;
+  const { entries, index } = state.history;
+  const move = (objectId: string | null): ShellState => (state.locations[screen] === from ? { ...state, locations: { ...state.locations, [screen]: objectId } } : state);
+  if (to !== null) return { ...move(to), history: { entries: entries.map((e) => (hit(e) ? { ...e, objectId: to } : e)), index } };
+  const before = entries.slice(0, index + 1).filter((e) => !hit(e));
+  const next = move(before.findLast((e) => e.screen === screen)?.objectId ?? null);
+  const cur = before.at(-1) ?? { screen, objectId: null };
+  const history = { entries: [...(before.length > 0 ? before : [cur]), ...entries.slice(index + 1).filter((e) => !hit(e))], index: Math.max(before.length - 1, 0) };
+  return { ...applyLocation(next, cur), history };
+}
+
 function stepHistory(state: ShellState, delta: -1 | 1): ShellState {
   const index = state.history.index + delta;
   const loc = state.history.entries[index];
@@ -145,6 +164,8 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
       const history = pushHistory(state.history, loc);
       return next === state && history === state.history ? state : { ...next, history };
     }
+    case 'settlePending':
+      return settlePending(state, action.screen, action.from, action.to);
     case 'back':
       return stepHistory(state, -1);
     case 'forward':

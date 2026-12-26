@@ -47,6 +47,8 @@ export interface ShellApi {
   /** Mở một màn; `objectId` (session, project…) vắng = giữ đối tượng đang mở của màn đó, `null` = trang trống.
    * `target`: chỗ cần tới trong màn, phần tử đọc bằng `useScreenTarget`; lần điều hướng sau xoá đích chưa đọc. */
   navigate(screen: ScreenId, objectId?: string | null, target?: ScreenTarget): void;
+  /** Đối tượng đang tạo (id tạm `from`) đã có id thật `to`, thay cả trong lịch sử; `null` = không tạo được, đang xem nó thì về vị trí trước đó. */
+  settlePending(screen: ScreenId, from: string, to: string | null): void;
   /** Đích chưa đọc của màn đang mở; object mới cho mỗi lần điều hướng. Màn dùng `useScreenTarget`. */
   readonly target: ScreenTarget | null;
   /** Đánh dấu đích đã đọc. */
