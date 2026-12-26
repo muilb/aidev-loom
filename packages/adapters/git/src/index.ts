@@ -69,6 +69,7 @@ export { uncommittedFiles } from './uncommitted.ts';
 export { commitListing } from './head-diff.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
+export { withRefView } from './ref-view.ts';
 export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 /** Biến xác thực git cần khi push / fetch (F10 R5), chỉ truyền cho lệnh ra mạng: không có biến `GIT_*` chuyển hướng repo. */

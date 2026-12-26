@@ -1,11 +1,15 @@
 // Tab Hội thoại của màn session (F03 R4): nối `useTranscript` (engine) với `TranscriptView` (ảo hoá).
+// Cuối hội thoại: tin vừa gửi mà engine chưa trả về (F04 R4b), rồi dòng "đang làm gì" (R4b, `live/`).
 // Dòng mở lượt đầu tiên của mỗi step run (trong phần đã tải) có dòng Memory (R14, `MemoryLine`).
-import type { Id, TranscriptEntry } from '@aidev/contracts';
+import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LiveStatus } from '../live/LiveStatus.tsx';
+import { liveOf } from '../live/model.ts';
 import { MemoryLine } from './MemoryLine.tsx';
 import { buildRows, type TranscriptRow, type TurnRow } from './model.ts';
 import { TranscriptView } from './TranscriptView.tsx';
+import { type Outgoing, useUnsentRows } from './outgoing.ts';
 import { useTranscript } from './useTranscript.ts';
 import './transcript.css';
 
@@ -28,11 +32,23 @@ export function doneCounts(entries: readonly TranscriptEntry[]): Map<string, num
   return m;
 }
 
-/** `stepRunId`: lọc theo bước chọn ở dải bước (F03 R2). */
-export function ConversationTab({ sessionId, stepRunId }: { sessionId: Id; stepRunId?: Id }) {
+export interface ConversationTabProps {
+  sessionId: Id;
+  /** Lọc theo bước chọn ở dải bước (F03 R2). */
+  stepRunId?: Id;
+  /** Vắng → không có dòng "đang làm gì". */
+  session?: SessionDetail;
+  /** Dải bước (session workflow), để biết bước nào đang chạy. */
+  steps?: readonly StepView[] | undefined;
+  /** Tin chat vừa gửi (F04 R4b). */
+  outgoing?: Outgoing | null;
+}
+
+export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing = null }: ConversationTabProps) {
   const { t } = useTranslation('f03');
   const tr = useTranscript(sessionId, stepRunId);
-  const rows = useMemo(() => buildRows(tr.entries), [tr.entries]);
+  const unsent = useUnsentRows(session, outgoing, tr);
+  const rows = useMemo(() => [...buildRows(tr.entries), ...unsent], [tr.entries, unsent]);
   const firsts = useMemo(() => firstTurnKeys(rows), [rows]);
   const done = useMemo(() => doneCounts(tr.entries), [tr.entries]);
   const turnExtra = useCallback(
@@ -42,8 +58,11 @@ export function ConversationTab({ sessionId, stepRunId }: { sessionId: Id; stepR
   );
 
   if (!tr.loaded) return <p role="status">{t('common:status.loading')}</p>;
+  // Đang lọc theo bước khác bước đang chạy → không có mục của bước đang chạy, chỉ báo tới mức bước.
+  const seen = stepRunId === undefined || steps?.find((s) => s.state === 'running')?.lastStepRunId === stepRunId;
+  const live = session ? liveOf({ session, steps, entries: seen ? tr.entries : null, outgoing: outgoing && { ...outgoing, shown: unsent.length > 0 } }) : null;
   return (
-    <div className="tr-tab">
+    <div className={live ? 'tr-tab tr-tab-live' : 'tr-tab'}>
       {tr.error && (
         <p className="tr-error" role="alert">
           {t('transcript.loadFailed', { code: tr.error.code })}
@@ -61,6 +80,7 @@ export function ConversationTab({ sessionId, stepRunId }: { sessionId: Id; stepR
           turnExtra={turnExtra}
         />
       )}
+      <LiveStatus live={live} />
     </div>
   );
 }

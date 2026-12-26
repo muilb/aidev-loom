@@ -33,6 +33,11 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động".
 - R3. **Thẻ "Cần bạn"** (khi `waiting`): ghim trên cùng; nội dung theo loại approval (F09), approval lấy theo `SessionDetail.pendingApprovalId`. Header có nút "Mở thẻ duyệt" khi có id: cuộn tới thẻ và focus như Ctrl+Shift+N (F16 R13). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
 - R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
+- R4b. **Dòng "đang làm gì"** (Owner báo 2026-12-26: màn hình đứng yên khi chờ): khi session chưa xong, ngay dưới dòng cuối của hội thoại có một dòng gồm tên bước, việc đang làm và đã bao lâu; hội thoại dài thì dòng này ghim ở đáy khung, nên vẫn thấy khi đang xem đoạn cũ. Tab khác và lúc lọc theo bước khác vẫn có dòng này, chi tiết tới mức bước.
+  - Đang làm (có vòng quay): chuẩn bị thư mục làm việc trước bước đầu; agent chuẩn bị / suy nghĩ / chạy công cụ (tên công cụ và đối tượng, công cụ chưa xong gọi sớm nhất); chờ chạy lại sau lỗi tạm thời; check, policy, quyết định, commit, PR đang chạy; chuyển sang bước tiếp theo.
+  - Đang chờ (ký hiệu của R1b, không có vòng quay): chờ bạn trả lời thẻ, chờ session con, xếp hàng, chờ lượt provider / hạn mức / khoá của check (cùng lý do với R1b).
+  - Thời gian tính từ lúc bước bắt đầu, hoặc từ mục transcript gần nhất khi agent đang chạy: số tăng mãi nghĩa là chưa có gì mới từ lúc đó. Trạng thái cuối và `paused` không có dòng này.
+  - Không phải live region (trình đọc màn hình không đọc lại mỗi giây); tắt chuyển động thì vòng quay đứng yên, đồng hồ vẫn chạy.
 - R4c. **Câu trả lời hiện dần** (02 §5 "Chữ dở", §11): trong lúc agent viết, khối chữ đang viết hiện ở cuối lượt, cập nhật tối đa 10 lần/giây; áp dụng cho chat (F04) và mọi bước agent của workflow.
   - Chỉ hiện phần engine đã che secret và đã ổn định; phần đuôi chưa ổn định (có thể là đầu một khoá) chưa hiện. Phần model suy nghĩ không hiện, như trước.
   - Chữ hiện theo từng từ: phần đã ổn định dừng ở khoảng trắng hoặc xuống dòng gần nhất. Chữ không có khoảng trắng (như tiếng Nhật liền một đoạn) chỉ hiện khi gặp khoảng trắng hoặc xuống dòng (Owner chấp nhận 2026-12-26). Khối khoá riêng chỉ hiện (đã che) khi có dòng END hoặc hết lượt.
@@ -55,7 +60,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R10. Chat (F04) dùng cùng màn hình nhưng ẩn dải bước và tab Thay đổi khi không có workspace.
 - R11. **Quyết định (Jev, F14)**:
   - Bước `decide` trong dải bước hiện nhãn kết quả + xác suất (`triage → feature 0.86`).
-  - Bấm vào → thẻ quyết định gồm câu hỏi, thanh xác suất từng phương án, ngưỡng, nguồn (`jev` / `human` / `default` / `memo`), model, độ trễ, nút "Xem state đã gửi".
+  - Bấm vào → thẻ quyết định gồm câu hỏi, thanh xác suất từng phương án, ngưỡng, nguồn (`jev` / `human` / `default` / `memo`), model, độ trễ, nút "Xem state đã gửi" (đọc bằng `decisions.get`, F14 §6; hiện nguyên văn dạng chữ thuần).
   - Quyết định của điểm built-in (review, scope) hiện trong tab Sự kiện cùng dạng thẻ.
   - Header có thêm số lần gọi Jev / trần (ví dụ `Jev 3/50`).
 - R12. **Theo vòng** (02 §2.3, §10.3): dải bước có công tắc "Theo vòng". Bật lên, mỗi vòng là một khối gồm:
@@ -103,7 +108,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 17–21; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 16–21; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
 
 - AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
 - AC-03-02: Bấm Huỷ (và xác nhận) khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
@@ -125,6 +130,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-20: 8 session cùng viết chữ dở → mỗi `session:<id>` nhận ≤ 10 event `text_partial` mỗi giây; mỗi đợt chỉ vẽ lại dòng chữ dở, không vẽ lại các mục transcript khác.
 - AC-03-21: Vùng chữ dở có `aria-busy`, không nằm trong `aria-live`; khối xong → câu trả lời được thông báo đúng một lần; bật `prefers-reduced-motion` → không có animation; markdown dở có khối code chưa đóng → vẽ như khối code, không có HTML thô.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
+- AC-03-16: Session `implement` đang ở bước `code` rồi `test`: dòng "đang làm gì" nói đúng bước đang chạy, việc đang làm và thời gian, kể cả khi đang lọc theo bước `plan` hoặc mở tab khác; tới bước duyệt thì nói đang chờ bạn và không có vòng quay; xong thì mất.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Ô "nhắn thêm cho agent" khi workflow đang chạy: không có ở v1 (chỉ chat có); dùng "Yêu cầu sửa" ở bước duyệt.

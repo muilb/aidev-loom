@@ -19,8 +19,9 @@ export interface RolesPortsDeps {
 /**
  * Vai trò của project (`.aidev/roles.yaml`) ở commit `at`, vắng = commit cấu hình mặc định; null = không có commit cấu hình.
  * Không đọc được git → ném: session và Xem trước không được chạy như thể project không khai vai trò nào.
+ * `flagUncommitted`: đọc working tree (hai lệnh git) để gắn cờ "chưa commit", chỉ danh sách vai trò hiện cờ này.
  */
-export function projectRolesReader(services: Pick<KernelServices, 'db'>, { config: git }: Pick<RolesPortsDeps, 'config'>): Required<RolesPorts>['projectRoles'] {
+export function projectRolesReader(services: Pick<KernelServices, 'db'>, { config: git }: Pick<RolesPortsDeps, 'config'>, flagUncommitted = false): Required<RolesPorts>['projectRoles'] {
   const store = createProjectStore(services.db);
   return async (projectId, at) => {
     const row = store.getActive(projectId);
@@ -30,7 +31,7 @@ export function projectRolesReader(services: Pick<KernelServices, 'db'>, { confi
     if (!doc) return null;
     const issues = new ConfigIssues();
     const items = parseRoles(doc, issues);
-    const pending = (await git.uncommitted(row.path, doc.sha, '.aidev')) ?? [];
+    const pending = flagUncommitted ? ((await git.uncommitted(row.path, doc.sha, '.aidev')) ?? []) : [];
     return { items, errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
   };
 }
@@ -38,7 +39,7 @@ export function projectRolesReader(services: Pick<KernelServices, 'db'>, { confi
 export function rolesPorts(services: Pick<KernelServices, 'db'>, deps: RolesPortsDeps): RolesPorts & Required<Pick<RolesPorts, 'projectRoles'>> {
   const store = createProjectStore(services.db);
   const catalog = deps.workflows ? createWorkflowCatalog({ source: deps.workflows }) : null;
-  const read = projectRolesReader(services, deps);
+  const read = projectRolesReader(services, deps, true);
   return {
     projects: () => store.active().map((p) => ({ id: p.id, name: p.name, overrides: Object.keys(p.meta.settings.agents.roles) })),
     // `roles.list` gộp mọi project: một repo không đọc được chỉ thành lỗi của project đó.

@@ -106,6 +106,8 @@ async function openSession(win: Page, title: string): Promise<void> {
 
 const header = (win: Page) => win.locator('header.sh');
 const chip = (win: Page) => header(win).locator('.sh-chip');
+/** Dòng "đang làm gì" cuối hội thoại (F03 R4b). */
+const live = (win: Page) => win.locator('.sv .lv');
 /** Ký hiệu trên dải bước theo `stepId` (đọc DOM, không đọc màu). */
 const stripSymbols = (win: Page): Promise<Record<string, string>> =>
   win.locator('nav.ss-bar .ss-step').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-step') ?? '', e.querySelector('.ss-symbol')?.textContent?.trim() ?? ''])));
@@ -139,11 +141,15 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
     await openSession(win, 'Phiên C');
     await expect(chip(win)).toHaveText(/^◌\s*Đang xếp hàng · Chờ slot \(2\/2 đang chạy\)$/);
     expect(new Set(Object.values(await expectStrip(win, c)))).toEqual(new Set(['not_started']));
+    // AC-03-16: dòng "đang làm gì" cuối hội thoại, theo bước đang chạy thật của engine.
+    await expect(live(win)).toHaveText(/^◌Chờ slot \(2\/2 đang chạy\)/);
 
     // Check đang chạy: chip `▶`, bước `test` `▶`, bước trước `✓`, `approve-plan` bỏ qua `–`.
     await openSession(win, 'Phiên A');
     await expect(chip(win)).toHaveText(/^▶\s*Đang chạy/);
     expect(await expectStrip(win, a)).toMatchObject({ plan: 'passed', 'approve-plan': 'skipped', code: 'passed', commit: 'passed', test: 'running', approve: 'not_started' });
+    await expect(live(win)).toHaveText(/^Bước testĐang chạy kiểm tra.*\d+:\d{2}$/);
+    await expect(live(win).locator('.lv-spin')).toHaveCount(1);
 
     // Mở cổng: A tới thẻ duyệt (chip `●`), duyệt trên thẻ → policy → push + `gh pr create` giả → `succeeded`.
     r.openGate();
@@ -152,9 +158,11 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
     // B rồi C (C chỉ chạy khi có slot) cũng dừng ở thẻ duyệt trước khi duyệt A: thứ tự trong cây cố định cho ảnh chuẩn.
     for (const id of [b, c]) await expect.poll(async () => (await detail(win, id)).waitingFor, { timeout: 120_000 }).toBe('approval');
     await expect(chip(win)).toHaveText(/^●\s*Đang chờ/);
+    await expect(live(win)).toHaveText(/^●Bước approveĐang chờ bạn trả lời ở thẻ phía trên/);
     await card.getByRole('button', { name: /^Duyệt/ }).click();
     await expect.poll(async () => (await detail(win, a)).state, { timeout: 120_000 }).toBe('succeeded');
     await expect(chip(win)).toHaveText(/^✓\s*Hoàn thành$/);
+    await expect(live(win)).toHaveCount(0);
     const done = await expectStrip(win, a);
     expect(done).toMatchObject({ plan: 'passed', 'approve-plan': 'skipped', code: 'passed', commit: 'passed', test: 'passed', approve: 'passed', policy: 'passed', pr: 'passed' });
 
