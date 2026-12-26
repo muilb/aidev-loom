@@ -26,6 +26,8 @@ async function one(win: Page, label: string, projectId: string, wf: RegExp): Pro
   await win.waitForFunction(() => document.querySelector('.ns-start')?.getAttribute('aria-disabled') === 'false', undefined, { timeout: 90_000, polling: 'raf' });
   const ready = Date.now() - t;
   await win.waitForTimeout(500);
+  const before = fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { k: string; cmd?: string; ms: number }).filter((x) => x.k === 'gh') : [];
+  console.log(`DO|gh trước khi bấm (${label}): ${before.map((x) => `${x.cmd} ${Math.round(x.ms)}`).join(' | ') || 'chưa xong hoặc không gọi'}`);
   fs.rmSync(LOG, { force: true });
   await win.evaluate((text) => {
     const w = window as unknown as W;
