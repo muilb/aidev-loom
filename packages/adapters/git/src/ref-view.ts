@@ -26,7 +26,6 @@ export async function withRefView<T>(fn: () => Promise<T>): Promise<T> {
     return await views.run(view, fn);
   } finally {
     view.open = false;
-    view.reads.clear();
   }
 }
 
