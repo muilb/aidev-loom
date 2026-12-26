@@ -12,6 +12,7 @@ import type { GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, withLockRetry } from './lock.ts';
 import { createPr } from './pr.ts';
+import { readOnce } from './ref-view.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { deleteRemoteBranches, listRemoteBranches, removeWorktree } from './cleanup.ts';
@@ -66,7 +67,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
   const delays = o.lockRetryDelaysMs;
 
   const repoKey = async (dir: string): Promise<string> => {
-    const common = await git.out(dir, ['rev-parse', '--git-common-dir']);
+    const common = await readOnce(git, `common\0${dir}`, () => git.out(dir, ['rev-parse', '--git-common-dir']));
     return pathKey(path.resolve(dir, common));
   };
   /** Nhóm lệnh ghi vào phần dùng chung của repo: giữ mutex của repo suốt nhóm (INV-19). */

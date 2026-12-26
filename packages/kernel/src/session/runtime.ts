@@ -238,6 +238,11 @@ export interface KernelRuntime {
    * (`git check-ignore`). Bỏ trống → không lọc (chỉ bỏ `.git`).
    */
   gitIgnored?(root: string, paths: readonly string[]): Promise<ReadonlySet<string>>;
+  /**
+   * Chạy phần đọc của một lần tạo session trong một phạm vi mà mỗi ref git chỉ đọc một lần (T-10-19, `adapters/git`
+   * `withRefView`). Phạm vi đóng trước khi ghi session. Bỏ trống → chạy thẳng, mỗi bước tự đọc.
+   */
+  refView?<T>(read: () => Promise<T>): Promise<T>;
   /** Cổng tạo session theo project (T-12-18); bỏ trống = không chặn gì ngoài `project_required`. */
   projectGate?: ProjectGate;
   /**

@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings, type TreeKillMethod } from '@aidev/contracts';
-import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex } from '@aidev/adapter-git';
+import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex, withRefView } from '@aidev/adapter-git';
 import { buildChildEnv, createProcessRunner, finishTreeKills, onTreeKillFallback, resolveExecutable, treeKillFallback } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import {
@@ -234,6 +234,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     ...(o.projectGate ? { projectGate: o.projectGate } : {}),
     ...(o.worktrees ? { worktrees: o.worktrees } : {}),
     ...(o.sessionGit ? { sessionGit: o.sessionGit } : {}),
+    refView: withRefView,
     ...(git ? { gitIgnored: (root: string, paths: readonly string[]) => checkIgnored(git.git, root, paths) } : {}),
     close() {
       for (const fn of closers.splice(0).reverse()) {

@@ -1,0 +1,46 @@
+// Đọc mỗi ref một lần trong một lần tạo session (T-10-19). Một lần tạo hỏi cùng một ref hàng chục lần (workflow, cổng project,
+// resolve agent, snapshot), mỗi lần ba process git. Trong `withRefView`, kết quả được nhớ theo (client, thư mục repo, ref) và
+// chỉ dùng cho đúng lần tạo đó: lần tạo khác, repo khác hay việc còn chạy sau khi phạm vi đóng đều đọc lại. Mỗi lệnh đổi ref
+// của engine (`refsMoved`, gọi ở `createGitClient`) làm mọi kết quả đọc trước đó hết dùng, nên không ai nhận sha từ trước khi
+// fetch. Không nhớ lỗi: bước sau đọc lại như chưa có gì.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { GitClient } from './git.ts';
+
+interface RefView {
+  open: boolean;
+  reads: Map<GitClient, Map<string, Promise<unknown>>>;
+}
+
+const views = new AsyncLocalStorage<RefView>();
+/** Tăng sau mỗi lệnh git của engine có thể đổi ref; là một phần của khoá nhớ. */
+let moves = 0;
+
+export function refsMoved(): void {
+  moves++;
+}
+
+/** Chạy `fn` trong một phạm vi đọc mới. `fn` xong (hay ném) thì phạm vi đóng, kể cả với việc `fn` khởi động mà không chờ. */
+export async function withRefView<T>(fn: () => Promise<T>): Promise<T> {
+  const view: RefView = { open: true, reads: new Map() };
+  try {
+    return await views.run(view, fn);
+  } finally {
+    view.open = false;
+    view.reads.clear();
+  }
+}
+
+/** Trong phạm vi đọc: `read` chạy một lần cho mỗi `key` (các lời gọi cùng lúc dùng chung). Ngoài phạm vi: chạy thẳng. */
+export function readOnce<T>(git: GitClient, key: string, read: () => Promise<T>): Promise<T> {
+  const view = views.getStore();
+  if (!view?.open) return read();
+  const reads = view.reads.get(git) ?? new Map<string, Promise<unknown>>();
+  view.reads.set(git, reads);
+  const at = `${moves}\0${key}`;
+  const known = reads.get(at);
+  if (known) return known as Promise<T>;
+  const reading = read();
+  reads.set(at, reading);
+  reading.catch(() => reads.delete(at));
+  return reading;
+}
