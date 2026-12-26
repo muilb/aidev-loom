@@ -268,7 +268,20 @@ export interface AgentRunInput {
    * `Read(<glob>)`, `Edit(<glob>)`. Vắng = chưa nối (lõi Phase 1); khi T-06-28 nối, lõi luôn truyền.
    */
   denyRules?: readonly string[];
+  /**
+   * Chữ dở của câu trả lời (02 §5 "Chữ dở"): provider hiện dần được (Claude) gọi hàm này theo đúng thứ tự stream, chỉ với
+   * khối chữ của câu trả lời (không phần suy nghĩ, không agent con). Chữ THÔ, chưa che: engine che phần ổn định trước khi
+   * đẩy lên UI. Chỉ để hiển thị — không phải `AgentEvent`, không vào transcript. Vắng / provider không hỗ trợ → bỏ qua.
+   */
+  onPartialText?: (p: AgentPartialText) => void;
 }
+
+/**
+ * Tín hiệu chữ dở (02 §5): `delta` nối thêm vào khối đang mở (mở khối mới nếu chưa có); `discard` bỏ khối đang mở (SDK
+ * viết lại từ đầu, ví dụ thử lại lời gọi model). Mọi `AgentEvent` provider phát ra sau đó đóng khối đang mở; provider
+ * không gửi chữ của khối sau trước khi đã phát `text` của khối trước.
+ */
+export type AgentPartialText = { type: 'delta'; text: string } | { type: 'discard' };
 
 /** Giá trị `skills` của bước (F06 R2b): tắt, tất cả, hoặc danh sách tên skill trong plugin snapshot. */
 export type AgentSkills = 'off' | 'all' | readonly string[];
