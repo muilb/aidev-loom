@@ -13,11 +13,13 @@ import type { Id, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation, useShell, useShortcutCommand, type ShellApi } from '../../shell/context.tsx';
+import { isPendingObject } from '../../shell/layout-state.ts';
 import { navigateTarget, openProjectWindowFn, windowNavBridge } from '../../shell/window-bridge.ts';
 import { tabForHealth } from '../projects/model.ts';
 import { ChatsList } from './chats/ChatsList.tsx';
 import { AddProjectDialog } from './tree/AddProjectDialog.tsx';
 import { SessionSidebar } from './tree/SessionSidebar.tsx';
+import { PendingSessionView } from './view/PendingSessionView.tsx';
 import { SessionView } from './view/SessionView.tsx';
 
 // Id lệnh khung (StatusBar / InterruptedBanner của C1); viết lại ở đây để màn không import component của khung.
@@ -58,6 +60,7 @@ interface MainAreaProps {
 
 /** Khung chính: session đang mở, danh sách Chats hoặc trang trống. */
 function MainArea({ sessionId, chatsView, onlyProject, openInWindow, openSession }: MainAreaProps) {
+  if (sessionId !== null && isPendingObject(sessionId)) return <PendingSessionView id={sessionId} />;
   if (sessionId !== null) return <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} />;
   return chatsView ? <ChatsList onOpen={openSession} onlyProject={onlyProject} /> : <EmptyState />;
 }

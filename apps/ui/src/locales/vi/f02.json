@@ -167,5 +167,9 @@
   "version": {
     "label": "Bản sẽ chạy: {{source}}",
     "commit": "commit {{sha}}"
+  },
+  "pending": {
+    "creating": "Đang tạo session…",
+    "project": "App đang kiểm tra project và lấy bản mới nhất của branch base nếu cần. Bạn có thể mở màn khác, session vẫn được tạo."
   }
 }
