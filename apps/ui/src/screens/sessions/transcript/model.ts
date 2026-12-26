@@ -30,7 +30,8 @@ export interface TurnRow {
 }
 
 export type TranscriptRow =
-  | { kind: 'user'; key: string; text: string }
+  /** `unsent`: tin vừa gửi, mục thật của engine chưa tới (F04 R4b). */
+  | { kind: 'user'; key: string; text: string; unsent?: true }
   | TurnRow
   | { kind: 'text'; key: string; text: string }
   | ToolRow

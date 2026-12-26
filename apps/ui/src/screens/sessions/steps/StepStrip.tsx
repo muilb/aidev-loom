@@ -14,7 +14,7 @@ import { visibleName } from '../common/visibleText.ts';
 import { StepDecisions } from '../decisions/DecisionPanels.tsx';
 import { shortProbability } from '../decisions/model.ts';
 import { STEP_STATE_LABEL, STEP_SYMBOL } from './model.ts';
-import { useSessionSteps } from './useSessionSteps.ts';
+import type { useSessionSteps } from './useSessionSteps.ts';
 import './steps.css';
 
 /** Bước đang chọn để lọc tab: step run mới nhất của bước (cập nhật khi bước chạy lần thử mới). */
@@ -25,6 +25,8 @@ export interface StepFilter {
 
 export interface StepStripProps {
   sessionId: Id;
+  /** `session.steps`, đọc ở `SessionView` (dùng chung với dòng "đang làm gì", R4b). */
+  q: ReturnType<typeof useSessionSteps>;
   /** Bước đang chạy và lý do chờ của session: chờ lượt agent → nhãn "Chờ lượt <provider>" trên bước đó (AC-12-24). */
   waiting?: Pick<SessionDetail, 'state' | 'currentStepId' | 'queueReason'>;
   /** `null` = không lọc. */
@@ -37,9 +39,8 @@ function waitOf(w: StepStripProps['waiting'], stepId: string): QueueReason | nul
   return w?.state === 'running' && w.currentStepId === stepId ? w.queueReason : null;
 }
 
-export function StepStrip({ sessionId, waiting, selected, onSelect }: StepStripProps) {
+export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStripProps) {
   const { t } = useTranslation('f03');
-  const q = useSessionSteps(sessionId);
   const cardId = useId();
   const latest = selected === null ? undefined : q.data?.find((s) => s.stepId === selected.stepId)?.lastStepRunId;
   useEffect(() => {
