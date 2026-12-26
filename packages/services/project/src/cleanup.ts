@@ -24,7 +24,7 @@ export interface CleanupPort {
   deleteRemoteBranches(req: { repo: string; user: string; branches: readonly string[]; expectedShas: Readonly<Record<string, string>> }): Promise<RemoteBranchDeleteResult>;
 }
 
-interface SessionWs {
+export interface SessionWs {
   sessionId: string;
   endedAt: number | null;
   resumable: boolean;
@@ -33,7 +33,7 @@ interface SessionWs {
 }
 
 /** Session của project đã có worktree (`workspace_json`), cũ trước. */
-function sessionWorkspaces(services: Pick<KernelServices, 'db'>, projectId: string): SessionWs[] {
+export function sessionWorkspaces(services: Pick<KernelServices, 'db'>, projectId: string): SessionWs[] {
   const rows = services.db
     .prepare(
       `SELECT id, ended_at AS endedAt, resumable, workspace_json AS ws FROM sessions

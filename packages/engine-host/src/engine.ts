@@ -38,6 +38,7 @@ import { createRouter, type RouterHost, type ServerTransport, sessionTopic } fro
 import { checksWiring } from './checks.ts';
 import { checkOutputPort } from './check-output.ts';
 import { cleanupPort } from './cleanup.ts';
+import { registerDiskUsageHandler } from './disk-usage.ts';
 import { createDecisions } from './decisions.ts';
 import { createEngineRuntime, type EngineGit, treeKillState } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
@@ -126,16 +127,18 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       selfTest: deps.selfTest,
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
-  const tree = treeRegistrar(git, dispatch, diagnostics?.home?.root);
+  const homeRoot = diagnostics?.home?.root;
+  const tree = treeRegistrar(git, dispatch, homeRoot);
+  // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
+  const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
   const audit: HandlerRegistrar = (r) => {
     // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
-    const home = diagnostics?.home?.root;
-    const anchors = home ? { anchors: anchorFileReader(path.join(home, ANCHORS_FILE)) } : {};
+    const anchors = homeRoot ? { anchors: anchorFileReader(path.join(homeRoot, ANCHORS_FILE)) } : {};
     // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
-    const exportPorts = { home, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
+    const exportPorts = { home: homeRoot, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
     // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
     // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
@@ -171,7 +174,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
-    project, settings, agents, diag,
+    project, ...diskUsage, settings, agents, diag,
     tree, catalog, ...workflowTrust, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
