@@ -79,6 +79,8 @@
 
 .tr-tool-line {
   display: block;
+  /* Chữ chỉ cho trình đọc màn hình (absolute) đứng sau lệnh dài: cắt trong dòng, không làm khung cuộn ngang. */
+  position: relative;
   width: 100%;
   text-align: left;
   background: none;

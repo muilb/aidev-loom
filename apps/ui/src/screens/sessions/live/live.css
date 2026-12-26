@@ -1,5 +1,5 @@
 /* Dòng "đang làm gì" cuối hội thoại (F03 R4b). Một dòng, cao cố định để khung cuộn không nhảy khi đổi việc. */
-.lv { display: flex; align-items: center; gap: var(--space-2); flex: none; margin: 0; padding: var(--space-2) var(--space-3); color: var(--fg-muted); font-size: 13px; white-space: nowrap; overflow: hidden; }
+.lv { position: relative; display: flex; align-items: center; gap: var(--space-2); flex: none; margin: 0; padding: var(--space-2) var(--space-3); color: var(--fg-muted); font-size: 13px; white-space: nowrap; overflow: hidden; }
 .lv > * { flex: none; }
 .lv-step { color: var(--fg); font-weight: 600; }
 .lv > .lv-tool { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); color: var(--fg); }
