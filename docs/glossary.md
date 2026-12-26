@@ -180,6 +180,12 @@ Quyết định Jev trên màn session (F03 R11; T-03-17). Kết quả, xác su�
 | decision card | thẻ quyết định; "Quyết định của bước triage" | 判断; 「ステップ triage の判断」 | mở khi chọn bước `decide` ở dải bước hoặc bung hàng `decision_*` của tab Sự kiện |
 | no result (decision) | Chưa có kết quả | 結果なし | bản ghi không có nhãn (Jev không chắc, chờ người) |
 | reason (escalated) | Lý do | 理由 | `cause` của bản ghi |
+| question (decision card) | Câu hỏi · <loại> | 質問 · <種類> | câu hỏi đã gửi Jev (`question_json`); loại dùng lại từ Settings › Jev "Thử câu hỏi" (Chọn phương án / Có / không / Chấm mức) |
+| probability of each option | Xác suất từng phương án | 選択肢ごとの確率 | thanh của mọi phương án (F14 §5), như "Thử câu hỏi" |
+| chosen (threshold x) | ✓ đã chọn (ngưỡng x) | ✓ 選択 (しきい値 x) | nhãn được chọn trên thanh xác suất |
+| confidence | Độ tin cậy | 信頼度 | cột `confidence` (`choice`, `score`), như "Thử câu hỏi" |
+| view / hide sent state | Xem state đã gửi / Ẩn state đã gửi | 送信した state を表示 / 送信した state を隠す | nút trên thẻ, đọc `decisions.get`; khối chữ "State đã gửi tới Jev" / 「Jev に送信した state」; T-03-17, **JA: Cần Owner duyệt** |
+| sent state unavailable | không gửi state / file không còn / không đọc được / dài hơn 100 000 ký tự | 送信していません / ファイルがありません / 読み取れません / 100,000 文字を超えています | lý do `stateUnavailable` của `decisions.get` |
 
 Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab Sự kiện. **JA: Cần Owner duyệt.**
 
