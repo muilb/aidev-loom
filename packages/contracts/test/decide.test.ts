@@ -11,6 +11,8 @@ import {
   decideRule,
   DecisionBudgetSchema,
   DecisionEscalatedPayloadSchema,
+  DecisionGetOutputSchema,
+  DecisionListItemSchema,
   DecisionMadePayloadSchema,
   DecisionPointSchema,
   DecisionRecordSchema,
@@ -196,12 +198,13 @@ describe('cài đặt decisions (02 §12, F14 R1–R3, R10)', () => {
 });
 
 describe('API F14 (spec §6)', () => {
-  it('decisions.list / decisions.status là query, decision.test là command', () => {
+  it('decisions.list / decisions.get / decisions.status là query, decision.test là command', () => {
     expect(apiKind('decisions.list')).toBe('query');
     expect(apiKind('decisions.status')).toBe('query');
     expect(apiKind('decision.test')).toBe('command');
     expect(Object.hasOwn(ENGINE_QUERIES, 'decision.test')).toBe(false);
     expect(Object.hasOwn(ENGINE_COMMANDS, 'decisions.list')).toBe(false);
+    expect(Object.hasOwn(ENGINE_COMMANDS, 'decisions.get')).toBe(false);
   });
   it('decisions.list: limit ≤ 500 (INV-11), key lạ bị từ chối', () => {
     const input = apiEndpoint('decisions.list')?.input;
@@ -209,6 +212,43 @@ describe('API F14 (spec §6)', () => {
     expect(input.safeParse({ sessionId: ID, point: 'approval.scope_drift' }).success).toBe(true);
     expect(input.safeParse({ limit: 501 }).success).toBe(false);
     expect(input.safeParse({ foo: 1 }).success).toBe(false);
+  });
+  it('AC-03-09: dòng decisions.list — câu hỏi, xác suất từng phương án, confidence, hasState tuỳ chọn (client cũ không vỡ)', () => {
+    const base = {
+      id: ID, sessionId: ID, stepRunId: ID, point: 'step:triage', label: 'feature', probability: 0.86, threshold: 0.85, source: 'jev', cause: null,
+      model: 'jev-1.14.0', error: null, latencyMs: 412, truncated: false, createdAt: 1,
+    };
+    expect(DecisionListItemSchema.safeParse(base).success).toBe(true);
+    const full = {
+      ...base, question: { type: 'choice', instructions: 'What kind of change?', criteria: { feature: 'Add', bugfix: null, other: null } },
+      probabilities: { feature: 0.86, bugfix: 0.11, other: 0.03 }, confidence: 0.9, hasState: true,
+    };
+    expect(DecisionListItemSchema.safeParse(full).success).toBe(true);
+    expect(DecisionListItemSchema.safeParse({ ...base, question: null, probabilities: null, confidence: null, hasState: false }).success).toBe(true);
+    expect(DecisionListItemSchema.safeParse({ ...full, probabilities: { feature: 1.2 } }).success).toBe(false);
+    expect(DecisionListItemSchema.safeParse({ ...full, question: { type: 'choice', instructions: 'x', options: {} } }).success).toBe(false);
+    // Danh sách không bao giờ kèm nội dung state.
+    expect(DecisionListItemSchema.safeParse({ ...full, state: 'Task: x' }).success).toBe(false);
+  });
+  it('decisions.get: query theo id; state nguyên văn ≤ 100 000 ký tự, hoặc null kèm lý do (không cả hai, không thiếu cả hai)', () => {
+    expect(apiKind('decisions.get')).toBe('query');
+    const ep = apiEndpoint('decisions.get');
+    if (!ep) throw new Error('decisions.get thiếu');
+    expect(ep.input.safeParse({ id: ID }).success).toBe(true);
+    expect(ep.input.safeParse({}).success).toBe(false);
+    expect(ep.input.safeParse({ id: ID, path: 'x' }).success).toBe(false);
+    const base = {
+      id: ID, sessionId: ID, stepRunId: null, point: 'approval.scope_drift', label: 'yes', probability: 0.78, threshold: 0.7, source: 'jev', cause: null,
+      model: 'jev-1.14.0', error: null, latencyMs: 300, truncated: true, createdAt: 1, hasState: true,
+    };
+    expect(ep.output).toBe(DecisionGetOutputSchema);
+    expect(DecisionGetOutputSchema.safeParse({ ...base, state: '### Task\n<b>x</b>\n[đã cắt]', stateUnavailable: null }).success).toBe(true);
+    expect(DecisionGetOutputSchema.safeParse({ ...base, state: 'x'.repeat(100_000), stateUnavailable: null }).success).toBe(true);
+    expect(DecisionGetOutputSchema.safeParse({ ...base, state: 'x'.repeat(100_001), stateUnavailable: null }).success).toBe(false);
+    for (const why of ['not_sent', 'missing', 'unreadable', 'too_large']) expect(DecisionGetOutputSchema.safeParse({ ...base, state: null, stateUnavailable: why }).success).toBe(true);
+    expect(DecisionGetOutputSchema.safeParse({ ...base, state: null, stateUnavailable: null }).success).toBe(false);
+    expect(DecisionGetOutputSchema.safeParse({ ...base, state: 'x', stateUnavailable: 'missing' }).success).toBe(false);
+    expect(DecisionGetOutputSchema.safeParse({ ...base, state: null, stateUnavailable: 'gone' }).success).toBe(false);
   });
   it('decision.test: mặc định model ghim; output answered / error', () => {
     const i = DecisionTestInputSchema.parse({ state: 'x', question: { type: 'noul', instructions: 'Is it docs?' } });

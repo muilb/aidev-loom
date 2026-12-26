@@ -1,4 +1,4 @@
-// API và cài đặt F14 (spec §6, 02 §11, §12; F12 R18–R21): `decisions.list`, `decisions.status`, `decision.test`;
+// API và cài đặt F14 (spec §6, 02 §11, §12; F12 R18–R21): `decisions.list`, `decisions.get`, `decisions.status`, `decision.test`;
 // nhóm `decisions` cấp app (profile, model ghim, timeout, `maxStateChars`) và cấp project (`on|off`, `shadow`).
 import { z } from 'zod';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
@@ -11,6 +11,7 @@ import {
   DecisionSourceSchema,
   DecisionUsageTotalsSchema,
   EscalateCauseSchema,
+  ProviderQuestionSchema,
 } from '../decide.ts';
 import { endpoint, EmptyInputSchema } from './endpoint.ts';
 
@@ -86,7 +87,15 @@ export function effectiveDecisionsMode(s: ProjectDecisionsSettings, teamDenied =
 
 const prob = z.number().min(0).max(1);
 
-/** Một dòng `decisions.list` (state gửi đi không có ở đây; chỉ hash). */
+/**
+ * Một dòng `decisions.list` (F14 §6, F03 R11). Không có nội dung state đã gửi: đọc bằng `decisions.get`. Bốn trường cuối
+ * thêm cho thẻ quyết định (T-03-17), tuỳ chọn để client / engine cũ không vỡ:
+ * - `question`: câu hỏi đã gửi provider (cột `question_json`: đã xáo phương án, có `other`); null khi cột không đọc được;
+ * - `probabilities`: xác suất từng phương án theo `answer_json` (`noul` → `yes` = p, `no` = 1 − p); null khi không có câu trả lời
+ *   của provider (người chọn, mặc định khi tắt Jev, lỗi);
+ * - `confidence`: cột `confidence` (`choice`, `score`);
+ * - `hasState`: có file state đã gửi (`state_path` không null).
+ */
 export const DecisionListItemSchema = z.strictObject({
   id: IdSchema,
   sessionId: IdSchema.nullable(),
@@ -102,8 +111,31 @@ export const DecisionListItemSchema = z.strictObject({
   latencyMs: z.number().int().nonnegative().nullable(),
   truncated: z.boolean(),
   createdAt: TimestampSchema,
+  question: ProviderQuestionSchema.nullable().optional(),
+  probabilities: z.record(z.string().max(255), prob).nullable().optional(),
+  confidence: prob.nullable().optional(),
+  hasState: z.boolean().optional(),
 });
 export type DecisionListItem = z.infer<typeof DecisionListItemSchema>;
+
+export const DecisionGetInputSchema = z.strictObject({ id: IdSchema });
+
+/**
+ * Vì sao `decisions.get` không có state: `not_sent` = không gửi state (người chọn, mặc định, memo, tắt Jev, hết ngân sách);
+ * `missing` = file không còn; `unreadable` = đọc lỗi, hỏng, hoặc không đúng chỗ engine ghi; `too_large` = vượt `DECISION_STATE_CHARS.max`.
+ */
+export const DECISION_STATE_UNAVAILABLE = ['not_sent', 'missing', 'unreadable', 'too_large'] as const;
+
+/**
+ * `decisions.get` (F03 R11 "Xem state đã gửi"): một bản ghi cùng dạng dòng `decisions.list`, kèm `state` = nguyên văn state đã
+ * gửi provider (đã che secret và cắt trước khi gửi, F14 R10; engine không che lại, không sửa). Không đọc được → `state: null`
+ * và `stateUnavailable` nói lý do, không phải lỗi. Không có bản ghi → lỗi `not_found`.
+ */
+export const DecisionGetOutputSchema = DecisionListItemSchema.extend({
+  state: z.string().max(DECISION_STATE_CHARS.max).nullable(),
+  stateUnavailable: z.enum(DECISION_STATE_UNAVAILABLE).nullable(),
+}).refine((d) => (d.state === null) !== (d.stateUnavailable === null), { message: 'state_xor_unavailable', path: ['stateUnavailable'] });
+export type DecisionGetOutput = z.infer<typeof DecisionGetOutputSchema>;
 
 export const DecisionsListInputSchema = z.strictObject({
   sessionId: IdSchema.optional(),
@@ -182,6 +214,7 @@ export type DecisionTestOutput = z.infer<typeof DecisionTestOutputSchema>;
 
 export const decisionQueries = {
   'decisions.list': endpoint(DecisionsListInputSchema, pageSchema(DecisionListItemSchema, 500)),
+  'decisions.get': endpoint(DecisionGetInputSchema, DecisionGetOutputSchema),
   'decisions.status': endpoint(EmptyInputSchema, DecisionsStatusSchema),
 } as const;
 

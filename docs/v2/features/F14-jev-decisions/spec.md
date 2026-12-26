@@ -1,5 +1,5 @@
 # F14 — Quyết định có kiểm soát bằng Jev (decision provider + step `decide`)
-Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
+Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10; §6 thêm `decisions.get` và các trường của dòng `decisions.list` cho thẻ quyết định F03 R11, Owner chốt 2026-12-26 (T-03-17), duyệt khi merge PR)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
 
 ## 1. Mục tiêu
 Tách hai loại việc của AI:
@@ -185,7 +185,8 @@ Thẻ duyệt (F09) thêm một dòng: `Jev: Có thể vượt phạm vi task (0
 ## 6. Dữ liệu và API
 - Bảng `decisions` (02 §10.1); event `decision_made`, `decision_escalated` (F13).
 - Query:
-  - `decisions.list({sessionId?, point?, cursor})`
+  - `decisions.list({sessionId?, point?, cursor})`: mỗi dòng có câu hỏi đã gửi (`question_json`), xác suất từng phương án (`answer_json`), `confidence`, `truncated`, có file state hay không; **không** kèm nội dung state.
+  - `decisions.get({id})`: một bản ghi cùng dạng dòng `decisions.list`, kèm nguyên văn state đã gửi (file `state_path`, đã che secret và cắt trước khi gửi, R10; không che lại, không sửa) cho nút "Xem state đã gửi" (§5, F03 R11). File không còn / đọc lỗi / vượt 100 000 ký tự / không gửi state → `state: null` kèm lý do, không phải lỗi. Engine chỉ đọc đúng file của bản ghi trong thư mục session của mình.
   - `decisions.status()`: provider, profile, model, trạng thái khoá, usage tháng.
 - Command:
   - `decision.test({state, question})` (R21, tốn token).
