@@ -682,7 +682,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
 | query | `settings.get` (kèm `agentDefaults` chỉ đọc + `agentRoleSources: Record<role, 'default' \| 'custom'>`) | F12 |
 | query | `projects.list`, `projects.health({projectId?})` (cả hai kèm `trust.state`), `project.trustInfo({projectId})` | F12 |
-| query | `project.config({projectId})` (cấu hình `.aidev/` đã hợp với bản nhóm), `project.checks({projectId})`, `project.remoteBranches({projectId})` | F08, F10, F12 |
+| query | `project.config({projectId})` (cấu hình `.aidev/` đã hợp với bản nhóm), `project.checks({projectId})`, `project.remoteBranches({projectId})`, `project.diskUsage({projectId, refresh?})` (dung lượng worktree / cache dùng chung, đo nền) | F08, F10, F12 |
 | command | `project.fetch({projectId})`, `project.selfTestChecks`, `project.cleanupWorktrees`, `project.deleteRemoteBranches`, `guard.test` (chạy lệnh guard, không ghi event) | F08, F10, F12 |
 | query | `providers.status()`, `isolation.status()` | F12, F16 |
 | command | `diagnostics.export({targetDir, includeTranscripts?})` → `{path, bytes}` | F12 |
