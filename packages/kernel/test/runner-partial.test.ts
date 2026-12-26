@@ -1,4 +1,4 @@
-// T-04-34 (F03 R4b, 02 §5 "Chữ dở", §11): chữ dở của lượt agent — che phần ổn định, nhịp ≤ 10 lần/s mỗi session, đóng
+// T-04-34 (F03 R4c, 02 §5 "Chữ dở", §11): chữ dở của lượt agent — che phần ổn định, nhịp ≤ 10 lần/s mỗi session, đóng
 // khối đúng lý do trước mục transcript kế tiếp, và KHÔNG ghi vào transcript, `events` (cả chuỗi hash), DB.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,7 +54,7 @@ function shownStates(events: readonly PartialTextEvent[]): string[] {
 describe('kernel/runner — chữ dở: gom, che, đóng khối (đơn vị, timer giả)', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('AC-03-16: khoá bị cắt ở mọi vị trí giữa hai mẩu → mọi chữ đã hiện là phần đầu của bản che cuối; dừng giữa khoá không lộ khoá', () => {
+  it('AC-03-17: khoá bị cắt ở mọi vị trí giữa hai mẩu → mọi chữ đã hiện là phần đầu của bản che cuối; dừng giữa khoá không lộ khoá', () => {
     vi.useFakeTimers();
     for (const full of SAMPLES) {
       const final = redactSecrets(full);
@@ -74,7 +74,7 @@ describe('kernel/runner — chữ dở: gom, che, đóng khối (đơn vị, tim
     }
   });
 
-  it('AC-03-19: 8 session cùng viết → mỗi session ≤ 10 text_partial trong mọi cửa sổ 1 giây; ghép lại đúng phần đã ổn định', () => {
+  it('AC-03-20: 8 session cùng viết → mỗi session ≤ 10 text_partial trong mọi cửa sổ 1 giây; ghép lại đúng phần đã ổn định', () => {
     vi.useFakeTimers();
     const sessions = Array.from({ length: 8 }, () => ({ h: harness(), times: [] as number[] }));
     for (const x of sessions) {
@@ -191,7 +191,7 @@ function stored(): string {
 const sessionPushes = (id: string) => ch.published.filter((p) => p.topic === `session:${id}`).map((p) => p.events as { type: string; reason?: string; text?: string }[]);
 
 describe('kernel/runner — chữ dở qua lượt thật của engine (provider giả)', () => {
-  it('AC-03-17: chữ hiện dần, đóng `final` cùng đợt và ngay trước mục text đầy đủ; chữ dở không có trong transcript, events, chuỗi hash, DB', async () => {
+  it('AC-03-18: chữ hiện dần, đóng `final` cùng đợt và ngay trước mục text đầy đủ; chữ dở không có trong transcript, events, chuỗi hash, DB', async () => {
     ch = chatHarness();
     ch.fake.push(writing([[d('NHAP-BO-7Q1 ')], [{ type: 'discard' }, d('Xin '), d('chào ')], [d('bạn nhé')]], () => reply('Xin chào bạn nhé')));
     const s = await ch.create('chào');
@@ -212,7 +212,7 @@ describe('kernel/runner — chữ dở qua lượt thật của engine (provider
     expect(JSON.stringify(ch.committed)).not.toContain('text_partial');
   });
 
-  it('AC-03-18: Dừng lượt khi khối đang viết → đẩy nốt phần ổn định, đóng `stopped` trước mục dừng; không lưu ở đâu', async () => {
+  it('AC-03-19: Dừng lượt khi khối đang viết → đẩy nốt phần ổn định, đóng `stopped` trước mục dừng; không lưu ở đâu', async () => {
     ch = chatHarness();
     let started = false;
     ch.fake.push(writing([[d('DANG-VIET-4K2 '), d('câu chưa ')]], async function* (input) {
@@ -231,7 +231,7 @@ describe('kernel/runner — chữ dở qua lượt thật của engine (provider
     expect(stored()).not.toContain('DANG-VIET-4K2');
   });
 
-  it('AC-03-18: provider lỗi giữa chừng → `failed`; provider ném lỗi (không có mục transcript) → vẫn đóng `failed`', async () => {
+  it('AC-03-19: provider lỗi giữa chừng → `failed`; provider ném lỗi (không có mục transcript) → vẫn đóng `failed`', async () => {
     ch = chatHarness();
     ch.fake.push(writing([[d('LOI-GIUA-9P3 ')]], () => [err('auth')]));
     ch.fake.push(writing([[d('NEM-LOI-2M8 ')]], () => {

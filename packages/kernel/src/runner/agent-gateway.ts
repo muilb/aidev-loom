@@ -84,7 +84,7 @@ interface TurnRun {
   callTokens: number;
   breach: BudgetBreach | null;
   writer: TranscriptWriter;
-  /** Chữ dở của lượt (F03 R4b): chỉ đẩy lên UI, không ghi ở đâu. */
+  /** Chữ dở của lượt (F03 R4c): chỉ đẩy lên UI, không ghi ở đâu. */
   partial: PartialTextStream;
   /** Đẩy mục transcript; `lead` = event chữ dở đi trước trong cùng đợt push. */
   push(entries: TranscriptEntry[], lead?: PartialTextEvent[]): void;

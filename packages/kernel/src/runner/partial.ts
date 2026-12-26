@@ -1,4 +1,4 @@
-// Chữ dở của một lượt agent (02 §5 "Chữ dở", §11; F03 R4b, T-04-34): gom tín hiệu `onPartialText` của provider, che
+// Chữ dở của một lượt agent (02 §5 "Chữ dở", §11; F03 R4c, T-04-34): gom tín hiệu `onPartialText` của provider, che
 // phần đã ổn định (`redactStablePrefix`) rồi đẩy bản vá `text_partial` lên `session:<id>`, tối đa một lần mỗi
 // `PARTIAL_TEXT_LIMITS.flushMs`. Mỗi session chạy một lượt agent một lúc (bước tuần tự, INV-02), nên nhịp của lượt cũng
 // là nhịp của session (≤ 10 lần/s, NFR-03). Chỉ để hiển thị: KHÔNG ghi transcript, `events`, DB, log hay chuỗi hash.
