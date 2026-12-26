@@ -16,17 +16,34 @@ export interface FakeCleanupSeed {
   workspaceCreated?: { projectId: string; sessionId: string; ts: number; payload: unknown };
   /** `audit.list` ném lỗi mã này. */
   auditFail?: ApiErrorCode;
+  /**
+   * `project.diskUsage` (T-12-32): lần gọi thứ i trả phần tử thứ i (hết thì lặp phần tử cuối); chuỗi = ném lỗi mã đó.
+   * Vắng → không có handler (engine cũ, `unsupported`).
+   */
+  diskUsage?: Array<ApiOutput<'project.diskUsage'> | ApiErrorCode>;
 }
 
 export function createFakeCleanup(seed: FakeCleanupSeed = {}) {
   let worktrees = [...(seed.worktrees ?? [])];
   const branches = [...(seed.branches ?? [])];
+  const usage = seed.diskUsage;
+  let usageCalls = 0;
+  const diskUsage = usage && usage.length > 0
+    ? {
+      'project.diskUsage': (): ApiOutput<'project.diskUsage'> => {
+        const r = usage[Math.min(usageCalls++, usage.length - 1)] as ApiOutput<'project.diskUsage'> | ApiErrorCode;
+        if (typeof r === 'string') throw new ApiFailure(apiError(r, 'fake project.diskUsage'));
+        return r;
+      },
+    }
+    : {};
   return {
     moveBranch(branch: string, sha: string) {
       const b = branches.find((x) => x.branch === branch);
       if (b) b.sha = sha;
     },
     handlers: {
+      ...diskUsage,
       'project.cleanupWorktrees': ({ dryRun }: ApiParsedInput<'project.cleanupWorktrees'>): ApiOutput<'project.cleanupWorktrees'> => {
         const items = worktrees.map((w) => ({ ...w, removed: !dryRun }));
         if (!dryRun) worktrees = [];

@@ -10,7 +10,7 @@ import { createDecisionProviderRegistry, decisionLedger, type HandlerRegistrar, 
 import { createDecisionGateway, type DecisionPorts, humanRecorder, registerDecisionsHandlers } from '@aidev/service-decisions';
 import type { DiagnosticsOptions } from '@aidev/service-diagnostics';
 import { createProjectStore } from '@aidev/service-project';
-import { decisionStore, sweepDecisionStates } from './decision-store.ts';
+import { decisionStore, readDecisionState, sweepDecisionStates } from './decision-store.ts';
 import { addDecisionKeyEnv, decisionsSettingsReader, jevKeyEnv } from './decisions-settings.ts';
 
 /** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
@@ -91,7 +91,7 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
     },
     recorder: humanRecorder(ports),
     register: (router) => registerDecisionsHandlers(router, {
-      now: services.now, settings, provider, signal: closing.signal,
+      now: services.now, settings, provider, signal: closing.signal, readState: (at) => readDecisionState(aidevHome, at),
       playground(model) {
         if (model === 'pinned') return { provider, model: settings().model };
         const latest = jev.build(true);

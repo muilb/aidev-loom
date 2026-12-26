@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ProcessResult, ProcessRunRequest, ProcessRunner } from '@aidev/contracts';
 import { AIDEV_BRANCH_RE, slugify } from '@aidev/contracts';
-import { WorkspaceError, createGhClient, ghLogin, resolveNamespace, sessionSlug, type GhClient } from '../src/index.ts';
+import { WorkspaceError, createGhClient, ghLogin, resolveNamespace, sessionSlug } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp } from './helpers.ts';
 
 const result = (exitCode: number, stdout = ''): ProcessResult => ({
@@ -16,10 +16,8 @@ const result = (exitCode: number, stdout = ''): ProcessResult => ({
   treeKill: 'job-object',
 });
 
-/** `gh` giả trong process: trả login cố định (hoặc chưa đăng nhập → exit 1). */
-const fakeGh = (login: string | null): GhClient => ({
-  run: async () => (login === null ? result(1) : result(0, `${login}\n`)),
-});
+/** Login `gh` giả: tên cố định, hoặc null khi chưa đăng nhập. */
+const as = (login: string | null) => async () => login;
 
 describe('slugify / sessionSlug (F10 R1)', () => {
   it('bỏ dấu tiếng Việt, đ → d, chữ thường, gộp -, bỏ - ở hai đầu, cắt ≤ 40 không để - cuối', () => {
@@ -73,7 +71,7 @@ describe('branchName (F10 R1)', { timeout: 60_000 }, () => {
     const names: string[] = [];
     for (const email of ['a@example.invalid', 'b@example.invalid']) {
       await git.run(repo, ['config', 'user.email', email]);
-      const ns = await resolveNamespace(git, { repo, configured: null, gh: null });
+      const ns = await resolveNamespace(git, { repo, configured: null, login: null });
       names.push(await ws.branchName({ repo, user: ns?.user ?? '', seq: 7, title: 'Thêm cache', workflowId: 'implement' }));
     }
     expect(names).toEqual(['aidev/a/7-them-cache', 'aidev/b/7-them-cache']);
@@ -96,13 +94,15 @@ describe('resolveNamespace (F10 R1)', { timeout: 60_000 }, () => {
     const repo = path.join(tmp(), 'repo namespace');
     await initRepo(git, repo);
     await git.run(repo, ['config', 'user.email', 'Nguyen.Van_An+work@example.invalid']);
-    expect(await resolveNamespace(git, { repo, configured: 'mui', gh: fakeGh('octo') })).toEqual({ user: 'mui', source: 'setting' });
-    expect(await resolveNamespace(git, { repo, configured: null, gh: fakeGh('Mui_LB') })).toEqual({ user: 'mui-lb', source: 'gh' });
-    expect(await resolveNamespace(git, { repo, configured: null, gh: fakeGh(null) })).toEqual({ user: 'nguyen-van-an-work', source: 'email' });
+    expect(await resolveNamespace(git, { repo, configured: 'mui', login: as('octo') })).toEqual({ user: 'mui', source: 'setting' });
+    expect(await resolveNamespace(git, { repo, configured: null, login: as('Mui_LB') })).toEqual({ user: 'mui-lb', source: 'gh' });
+    expect(await resolveNamespace(git, { repo, configured: null, login: as(null) })).toEqual({ user: 'nguyen-van-an-work', source: 'email' });
     await git.run(repo, ['config', 'user.email', 'mot-ten-rat-rat-dai-qua-hai-muoi@example.invalid']);
     expect((await resolveNamespace(git, { repo }))?.user).toBe('mot-ten-rat-rat-dai');
     await git.run(repo, ['config', 'user.email', 'メール@example.invalid']);
-    expect(await resolveNamespace(git, { repo, gh: fakeGh(null) })).toBeNull();
+    expect(await resolveNamespace(git, { repo, login: as(null) })).toBeNull();
+    // Không hỏi được login (process `gh` lỗi) → như chưa đăng nhập.
+    expect(await resolveNamespace(git, { repo, login: () => Promise.reject(new Error('gh')) })).toBeNull();
   });
 
   it('ghLogin: gọi `gh api user --jq .login` bằng đường dẫn tuyệt đối, chưa đăng nhập → null', async () => {

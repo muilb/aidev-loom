@@ -56,10 +56,10 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     expect(updates.at(-1)).toEqual({ projectId: FAKE_PROJECT_IDS.webShop, settings: { sparse: null } });
   });
 
-  it('F12 R3d: dung lượng worktree / cache chưa có API → "chưa có"; chưa có event workspace_created → "chưa ghi nhận"', async () => {
+  it('F12 R3d: engine cũ chưa có project.diskUsage → "chưa có"; chưa có event workspace_created → "chưa ghi nhận"', async () => {
     const env = await setup();
     for (const label of ['Dung lượng worktree của project', 'Dung lượng cache dùng chung']) {
-      expect(screen.getByText(label).nextElementSibling?.textContent).toBe('chưa có');
+      await waitFor(() => expect(screen.getByText(label).nextElementSibling?.textContent).toBe('chưa có'));
     }
     await waitFor(() => expect(screen.getByText('Worktree tạo gần nhất').nextElementSibling?.textContent).toBe('chưa ghi nhận lần tạo nào'));
     expect(env.engine.calls.filter((c) => c.name === 'audit.list').map((c) => c.input)).toEqual([

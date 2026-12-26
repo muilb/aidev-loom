@@ -1,8 +1,10 @@
 // Query / command project qua Engine API (F12 §6). Khoá cache `[tên API, input]`; command xong thì làm mới danh sách.
-import type { ApiInput, CommandName, Project } from '@aidev/contracts';
+import type { ApiErrorCode, ApiInput, CommandName, Project } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError } from '../../engine/transport.ts';
+import { type DiskUsageLoad, type DiskUsageView, diskUsagePollMs, diskUsageView } from './disk-usage-model.ts';
 
 export function useProjects() {
   const engine = useEngine();
@@ -80,4 +82,29 @@ export function useFreshProject(project: Project): Project {
     // Một lần cho mỗi lần đọc sức khoẻ, không lặp theo danh sách.
   }, [q.dataUpdatedAt]);
   return item === undefined ? project : { ...project, health: item.health, trust: item.trust };
+}
+
+/**
+ * Dung lượng worktree và cache dùng chung (F12 R3d, T-12-32): engine trả ngay số đã biết hoặc `measuring`; còn đang đo
+ * thì hỏi lại (`diskUsagePollMs`), component gỡ thì thôi. "Đo lại" gửi `refresh` và đặt kết quả vào cache của query.
+ */
+export function useDiskUsage(projectId: string): { view: DiskUsageView; remeasure: { run: () => void; pending: boolean; errorCode: ApiErrorCode | null } } {
+  const engine = useEngine();
+  const qc = useQueryClient();
+  const key = ['project.diskUsage', { projectId }];
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => engine.call('project.diskUsage', { projectId }),
+    staleTime: 0,
+    refetchInterval: (query) => diskUsagePollMs(query.state.data),
+  });
+  const m = useMutation({
+    mutationFn: () => engine.call('project.diskUsage', { projectId, refresh: true }),
+    onSuccess: (out) => qc.setQueryData(key, out),
+  });
+  const load: DiskUsageLoad = q.isPending ? { status: 'pending' } : q.isError ? { status: 'error', code: toApiError(q.error).code } : { status: 'ok', data: q.data };
+  return {
+    view: diskUsageView(load),
+    remeasure: { run: () => m.mutate(), pending: m.isPending, errorCode: m.isError ? toApiError(m.error).code : null },
+  };
 }

@@ -6,6 +6,7 @@ import { DECISION_INPUT_FIELD } from '@aidev/contracts';
 import { useId, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCode, visibleName } from '../../screens/sessions/common/visibleText.ts';
+import { ProbabilityBar } from '../ProbabilityBar.tsx';
 import type { ApprovalCardInfo } from './ApprovalCard.tsx';
 import { waitingMinutes, type DecisionPayload } from './model.ts';
 import { useSubmitInput } from './useSubmitInput.ts';
@@ -25,9 +26,7 @@ function Probability({ id, p }: { id: string; p: number }) {
   const { t } = useTranslation('f09');
   return (
     <span id={id} className="ap-prob">
-      <span className="ap-prob-bar" aria-hidden="true">
-        <span style={{ inlineSize: `${p * 100}%` }} />
-      </span>
+      <ProbabilityBar p={p} className="ap-prob-bar" />
       {t('decision.probability', { p: p.toFixed(2) })}
     </span>
   );

@@ -11,6 +11,17 @@
 .dc-label { font-weight: 600; }
 .dc-prob { display: flex; align-items: center; gap: var(--space-2); }
 .dc-bar { flex: 0 1 160px; block-size: 8px; border: 1px solid var(--fg-muted); border-radius: 4px; overflow: hidden; }
+.dc-bar { position: relative; }
 .dc-bar > span { display: block; block-size: 100%; background: var(--accent); }
+.dc-bar > .dc-th { position: absolute; inset-block: 0; inline-size: 0; border-inline-start: 2px solid var(--fg); }
 .dc-note { color: var(--fg-muted); margin: var(--space-1) 0 0; }
 .dc-error { color: var(--danger); margin: var(--space-1) 0; }
+.dc-question { margin: 0 0 var(--space-1); }
+.dc-kind { color: var(--fg-muted); font-size: 0.85em; }
+.dc-options { list-style: none; margin: 0 0 var(--space-1); padding: 0; }
+.dc-options > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.dc-opt { flex: 0 0 88px; min-inline-size: 0; overflow-wrap: anywhere; }
+.dc-chosen .dc-opt, .dc-mark { font-weight: 600; }
+.dc-desc { flex-basis: 100%; padding-inline-start: calc(88px + var(--space-2)); color: var(--fg-muted); font-size: 0.85em; }
+.dc-sent { margin-block-start: var(--space-1); }
+.dc-state { max-block-size: 320px; overflow: auto; margin: var(--space-1) 0 0; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 0.85em; }

@@ -293,7 +293,25 @@
     "error": "エラー",
     "empty": "このステップの判断はまだ記録されていません。",
     "missing": "この判断の記録はもうありません。",
-    "loadFailed": "判断を読み込めませんでした（{{code}}）。"
+    "loadFailed": "判断を読み込めませんでした（{{code}}）。",
+    "question": "質問",
+    "probabilities": "選択肢ごとの確率",
+    "chosen": "選択",
+    "thresholdMark": "しきい値 {{value}}",
+    "confidence": "信頼度",
+    "state": {
+      "show": "送信した state を表示",
+      "hide": "送信した state を隠す",
+      "label": "Jev に送信した state",
+      "note": "送信したままの内容です（送信前にシークレットを伏せ、上限で切り詰めています）。見えない文字は ⟨U+XXXX⟩ で表示します。",
+      "loadFailed": "送信した state を読み込めませんでした（{{code}}）。",
+      "unavailable": {
+        "not_sent": "この判断では Jev に state を送信していません。",
+        "missing": "送信した state のファイルがこのコンピューターにありません。",
+        "unreadable": "送信した state のファイルを読み取れませんでした。",
+        "too_large": "送信した state のファイルが 100,000 文字を超えているため表示しません。"
+      }
+    }
   },
   "needYou": {
     "loadFailed": "対応待ちの項目を読み込めませんでした（{{code}}）。",

@@ -293,7 +293,25 @@
     "error": "Lỗi",
     "empty": "Bước này chưa có quyết định nào được ghi.",
     "missing": "Không còn bản ghi quyết định này.",
-    "loadFailed": "Không đọc được quyết định ({{code}})."
+    "loadFailed": "Không đọc được quyết định ({{code}}).",
+    "question": "Câu hỏi",
+    "probabilities": "Xác suất từng phương án",
+    "chosen": "đã chọn",
+    "thresholdMark": "ngưỡng {{value}}",
+    "confidence": "Độ tin cậy",
+    "state": {
+      "show": "Xem state đã gửi",
+      "hide": "Ẩn state đã gửi",
+      "label": "State đã gửi tới Jev",
+      "note": "Nguyên văn như đã gửi: secret đã được che và state đã được cắt trước khi gửi. Ký tự vô hình hiện dạng ⟨U+XXXX⟩.",
+      "loadFailed": "Không đọc được state đã gửi ({{code}}).",
+      "unavailable": {
+        "not_sent": "Lần này không gửi state tới Jev.",
+        "missing": "File state đã gửi không còn trên máy.",
+        "unreadable": "Không đọc được file state đã gửi.",
+        "too_large": "File state đã gửi dài hơn 100 000 ký tự nên không hiện."
+      }
+    }
   },
   "needYou": {
     "loadFailed": "Không tải được việc đang chờ bạn ({{code}}).",

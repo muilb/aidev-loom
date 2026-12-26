@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-03-17: quyết định Jev trên màn session (F03 R11, AC-03-09) trên engine giả.
-import { ApiFailure, BUILTIN_DECISION_POINTS, apiError, type DecisionListItem, type DomainEventView, type Id, type StepView } from '@aidev/contracts';
+import { ApiFailure, BUILTIN_DECISION_POINTS, apiError, type ApiOutput, type DecisionListItem, type DomainEventView, type Id, type StepView } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ import { fakeStep, registerFakeSteps } from '../fake/steps.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { SessionView } from '../view/SessionView.tsx';
-import { decisionRef, fullProbability, shortProbability } from './model.ts';
+import { decisionRef, fullProbability, optionRows, shortProbability } from './model.ts';
 
 beforeAll(() => installFakeLayout());
 afterEach(cleanup);
@@ -32,9 +32,11 @@ interface Opts {
   lng?: 'vi' | 'ja';
   /** Số bản ghi mỗi trang engine trả (nhỏ hơn `limit` xin) để thử lật trang. */
   page?: number;
+  /** Phần `decisions.get` thêm vào bản ghi, theo id; vắng → không gửi state. */
+  states?: Record<string, Pick<ApiOutput<'decisions.get'>, 'state' | 'stateUnavailable'>>;
 }
 
-function setup({ records = [rec(1)], steps = [triage(), fakeStep('code', { run: 2, state: 'running', attempts: 1 })], events, lng = 'vi', page = 500 }: Opts = {}) {
+function setup({ records = [rec(1)], steps = [triage(), fakeStep('code', { run: 2, state: 'running', attempts: 1 })], events, lng = 'vi', page = 500, states = {} }: Opts = {}) {
   const engine = createFakeEngine();
   const store = { records, steps: new Map<Id, StepView[]>([[S.id, steps]]) };
   engine.handle('session.get', () => S);
@@ -46,9 +48,15 @@ function setup({ records = [rec(1)], steps = [triage(), fakeStep('code', { run: 
     const rows = store.records.filter((d) => d.sessionId === sessionId && d.point === point && (cursor === undefined || d.id < cursor)).sort((a, b) => (a.id < b.id ? 1 : -1));
     return { items: rows.slice(0, n), nextCursor: rows.length > n ? (rows[n - 1]?.id ?? null) : null };
   });
+  engine.handle('decisions.get', ({ id }) => {
+    const d = store.records.find((x) => x.id === id);
+    if (!d) throw new ApiFailure(apiError('not_found', 'không có'));
+    return { ...d, ...(states[id] ?? { state: null, stateUnavailable: 'not_sent' }) };
+  });
   const r = renderWithEngine(<SessionView sessionId={S.id} />, { engine, lng });
   const lists = () => engine.calls.filter((c) => c.name === 'decisions.list').map((c) => c.input);
-  return { ...r, engine, store, lists, user: userEvent.setup() };
+  const gets = () => engine.calls.filter((c) => c.name === 'decisions.get').map((c) => c.input);
+  return { ...r, engine, store, lists, gets, user: userEvent.setup() };
 }
 
 const step = async (id: string) => {
@@ -88,6 +96,7 @@ describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
     expect(fields(card)).toEqual({ 'Kết quả': 'feature', 'Xác suất': '0.8637', 'Ngưỡng': '0.855', 'Nguồn': 'Jev', Model: 'jev-1.14.0', 'Độ trễ': '412 ms' });
     expect(card.querySelector<HTMLElement>('.dc-bar > span')?.style.inlineSize).toBe('86.37%');
     expect(card.querySelector('.dc-bar')?.getAttribute('aria-hidden')).toBe('true');
+    expect(card.querySelector('.dc-rows .dc-bar')).not.toBeNull(); // engine cũ, không `probabilities`: thanh ở hàng "Xác suất" như trước
     expect(lists()).toEqual([{ sessionId: S.id, point: 'step:triage', limit: 50 }]);
     expect(b.getAttribute('aria-expanded')).toBe('true');
     expect(b.getAttribute('aria-controls')).toBe(region.id);
@@ -212,6 +221,129 @@ describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
   });
 });
 
+const TRIAGE_Q = { type: 'choice', instructions: 'What kind of change does this task require?', criteria: { bugfix: 'Fixes behaviour', feature: null, docs: null, other: null } } as const;
+const PROBS = { feature: 0.8637, bugfix: 0.11, docs: 0.0163, other: 0.01 };
+const full = (patch: Partial<DecisionListItem> = {}) => rec(1, { probability: 0.8637, threshold: 0.855, question: TRIAGE_Q, probabilities: PROBS, confidence: 0.9, hasState: true, ...patch });
+/** Hàng của thanh xác suất: nhãn, số, dấu chọn, độ rộng thanh, vị trí vạch ngưỡng. */
+const options = (card: HTMLElement) =>
+  [...card.querySelectorAll<HTMLElement>('.dc-options > li')].map((li) => ({
+    label: li.querySelector('.dc-opt')?.textContent, p: li.querySelector('.dc-num')?.textContent, mark: li.querySelector('.dc-mark')?.textContent ?? null,
+    bar: li.querySelector<HTMLElement>('.dc-bar > span')?.style.inlineSize ?? null, th: li.querySelector<HTMLElement>('.dc-th')?.style.insetInlineStart ?? null,
+  }));
+const STATE = '### Task\nsửa <b>README</b> \u202e\n<data>\n+x\n[đã cắt]\n</data>';
+
+async function openCard(o: Opts) {
+  const ctx = setup(o);
+  await ctx.user.click(await step('triage'));
+  await waitFor(() => expect(cards()).toHaveLength(o.records?.length ?? 1));
+  return { ...ctx, card: cards()[0] as HTMLElement };
+}
+
+describe('Câu hỏi, xác suất mọi phương án, state đã gửi (F03 R11, F14 §5, T-03-17)', () => {
+  it('AC-03-09: câu hỏi + loại; thanh của MỌI phương án đúng số bản ghi, cao trước; nhãn chọn có ✓ và ngưỡng; vạch ngưỡng; độ tin cậy', async () => {
+    const { card } = await openCard({ records: [full()] });
+    expect(card.querySelector('.dc-question')?.textContent).toBe('Câu hỏi · Chọn phương án What kind of change does this task require?');
+    expect(within(card).getByRole('list', { name: 'Xác suất từng phương án' })).toBeTruthy();
+    expect(options(card)).toEqual([
+      { label: 'feature', p: '0.8637', mark: '✓ đã chọn (ngưỡng 0.855)', bar: '86.37%', th: '85.5%' },
+      { label: 'bugfix', p: '0.11', mark: null, bar: '11%', th: '85.5%' },
+      { label: 'docs', p: '0.0163', mark: null, bar: '1.63%', th: '85.5%' },
+      { label: 'other', p: '0.01', mark: null, bar: '1%', th: '85.5%' },
+    ]);
+    expect(card.querySelector('[data-option="bugfix"] .dc-desc')?.textContent).toBe('Fixes behaviour');
+    expect(card.querySelector('.dc-options .dc-bar')?.getAttribute('aria-hidden')).toBe('true');
+    expect(fields(card)).toMatchObject({ 'Xác suất': '0.8637', 'Ngưỡng': '0.855', 'Độ tin cậy': '0.9' });
+    // Nhãn được chọn đã có thanh trong danh sách phương án: hàng "Xác suất" chỉ hiện số, không vẽ thanh thứ hai.
+    expect(card.querySelectorAll('.dc-bar')).toHaveLength(4);
+    expect(card.querySelector('.dc-rows .dc-bar')).toBeNull();
+  });
+
+  it('noul → yes / no theo xác suất; phương án Jev không cho xác suất → "—" ở cuối; không ngưỡng → không vạch, dấu chọn không kèm ngưỡng', async () => {
+    const { card } = await openCard({
+      records: [full({ label: 'no', threshold: null, question: { type: 'noul', instructions: 'Is it docs?' }, probabilities: { yes: 0.25, no: 0.75 }, confidence: null })],
+    });
+    expect(options(card).map((o) => [o.label, o.p, o.mark, o.th])).toEqual([['no', '0.75', '✓ đã chọn', null], ['yes', '0.25', null, null]]);
+    expect(fields(card)['Độ tin cậy']).toBeUndefined();
+    expect(optionRows({ question: TRIAGE_Q, probabilities: { docs: 0.7, extra: 0.3 } }).map((o) => [o.label, o.probability])).toEqual([
+      ['docs', 0.7], ['extra', 0.3], ['bugfix', null], ['feature', null], ['other', null],
+    ]);
+    expect(optionRows({ question: TRIAGE_Q, probabilities: null })).toEqual([]);
+    expect(optionRows({ question: { type: 'choice', instructions: 'x', criteria: { constructor: null } }, probabilities: {} })[0]?.probability).toBeNull();
+  });
+
+  it('người chọn (không có xác suất): có câu hỏi, không thanh, không nút; engine cũ (không có trường mới): thẻ như trước', async () => {
+    await openCard({ records: [full({ source: 'human', probabilities: null, confidence: null, hasState: false }), rec(2)] });
+    const [old, card] = cards() as [HTMLElement, HTMLElement]; // mới nhất trước
+    expect(card.querySelector('.dc-question')).toBeTruthy();
+    expect(card.querySelector('.dc-options')).toBeNull();
+    expect(within(card).queryByRole('button')).toBeNull();
+    expect([old.querySelector('.dc-question'), old.querySelector('.dc-options'), within(old).queryByRole('button')]).toEqual([null, null, null]);
+  });
+
+  it('"Xem state đã gửi": chỉ gọi decisions.get khi bấm; chữ thuần nguyên văn (HTML không thành thẻ, ký tự vô hình hiện ra, [đã cắt]); ẩn / hiện lại không đọc lại', async () => {
+    const d = full({ truncated: true });
+    const { card, user, gets } = await openCard({ records: [d], states: { [d.id]: { state: STATE, stateUnavailable: null } } });
+    expect(gets()).toEqual([]);
+    const btn = within(card).getByRole('button', { name: 'Xem state đã gửi' });
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    await user.click(btn);
+    const pre = await within(card).findByLabelText('State đã gửi tới Jev');
+    expect(pre.tagName).toBe('PRE');
+    expect(pre.textContent).toBe('### Task\nsửa <b>README</b> ⟨U+202E⟩\n<data>\n+x\n[đã cắt]\n</data>');
+    expect(pre.querySelector('b, data')).toBeNull();
+    expect(pre.tabIndex).toBe(0);
+    expect(gets()).toEqual([{ id: d.id }]);
+    expect(btn.textContent).toBe('Ẩn state đã gửi');
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(btn.getAttribute('aria-controls')).toBe(pre.parentElement?.id);
+    expect(card.textContent).toContain('State dài hơn giới hạn nên đã bị cắt trước khi gửi.');
+    await user.click(btn);
+    expect(within(card).queryByLabelText('State đã gửi tới Jev')).toBeNull();
+    await user.click(btn);
+    await within(card).findByLabelText('State đã gửi tới Jev');
+    expect(gets()).toHaveLength(1);
+  });
+
+  it.each([
+    ['missing', 'File state đã gửi không còn trên máy.'],
+    ['unreadable', 'Không đọc được file state đã gửi.'],
+    ['too_large', 'File state đã gửi dài hơn 100 000 ký tự nên không hiện.'],
+    ['not_sent', 'Lần này không gửi state tới Jev.'],
+  ] as const)('không đọc được state (%s) → câu báo, không có khối state', async (why, text) => {
+    const d = full();
+    const { card, user } = await openCard({ records: [d], states: { [d.id]: { state: null, stateUnavailable: why } } });
+    await user.click(within(card).getByRole('button', { name: 'Xem state đã gửi' }));
+    expect(await within(card).findByText(text)).toBeTruthy();
+    expect(card.querySelector('pre')).toBeNull();
+  });
+
+  it('decisions.get lỗi → mã lỗi + Thử lại', async () => {
+    const d = full();
+    const { card, user, engine } = await openCard({ records: [d] });
+    engine.handle('decisions.get', () => {
+      throw new ApiFailure(apiError('internal', 'hỏng'));
+    });
+    await user.click(within(card).getByRole('button', { name: 'Xem state đã gửi' }));
+    const alert = await within(card).findByRole('alert');
+    expect(alert.textContent).toContain('Không đọc được state đã gửi (internal).');
+    engine.handle('decisions.get', () => ({ ...d, state: 'ok', stateUnavailable: null }));
+    await user.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect((await within(card).findByLabelText('State đã gửi tới Jev')).textContent).toBe('ok');
+  });
+
+  it('JA: câu hỏi, phương án, nút và khối state', async () => {
+    const d = full();
+    const { card, user } = await openCard({ lng: 'ja', records: [d], states: { [d.id]: { state: 'x', stateUnavailable: null } } });
+    expect(card.querySelector('.dc-question')?.textContent).toBe('質問 · 選択肢 What kind of change does this task require?');
+    expect(within(card).getByRole('list', { name: '選択肢ごとの確率' })).toBeTruthy();
+    expect(options(card)[0]?.mark).toBe('✓ 選択 (しきい値 0.855)');
+    expect(fields(card)['信頼度']).toBe('0.9');
+    await user.click(within(card).getByRole('button', { name: '送信した state を表示' }));
+    expect(await within(card).findByLabelText('Jev に送信した state')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: '送信した state を隠す' })).toBeTruthy();
+  });
+});
+
 describe('Quyết định trong tab Sự kiện (F03 R11, T-03-17)', () => {
   it('AC-03-09: hàng của điểm built-in bung ra → thẻ cùng dạng, tên điểm theo dữ liệu, trên JSON; chỉ đọc khi bung, đọc một lần', async () => {
     const d = rec(1, { point: SCOPE, label: 'yes', probability: 0.78, threshold: 0.7 });
@@ -280,6 +412,11 @@ it('bản dev: session mẫu có bước decide và mở được mọi quyết 
   const id = tree.projects[0]?.roots[0]?.id as Id;
   renderWithEngine(<SessionView sessionId={id} />, { engine });
   const user = userEvent.setup();
+  await user.click(await step('triage'));
+  await waitFor(() => expect(cards()).toHaveLength(1));
+  expect(options(cards()[0] as HTMLElement)).toHaveLength(4);
+  await user.click(within(cards()[0] as HTMLElement).getByRole('button', { name: 'Xem state đã gửi' }));
+  expect((await screen.findByLabelText('State đã gửi tới Jev')).textContent).toContain('### Task');
   await user.click(await step('risk'));
   await waitFor(() => expect(cards()).toHaveLength(2));
   await user.click(await step('risk'));
