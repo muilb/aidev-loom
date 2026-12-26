@@ -1,4 +1,4 @@
-// Chữ dở (02 §5 "Chữ dở", §11; F03 R4b): phần đã ổn định không bao giờ hiện thứ mà bản cuối sẽ che, kể cả khi khoá bị
+// Chữ dở (02 §5 "Chữ dở", §11; F03 R4c): phần đã ổn định không bao giờ hiện thứ mà bản cuối sẽ che, kể cả khi khoá bị
 // cắt giữa hai mẩu chữ; bản vá ghép lại đúng chữ; event topic không phải mục transcript.
 import { describe, expect, it } from 'vitest';
 import {
@@ -59,8 +59,8 @@ function randomTail(next: () => number): string {
   return s;
 }
 
-describe('chữ dở — phần ổn định của bộ che secret (02 §5, F03 R4b)', () => {
-  it('AC-03-16: mọi điểm cắt của câu trả lời mẫu → phần hiện là phần đầu của bản che cuối, không lộ đuôi khoá nào', () => {
+describe('chữ dở — phần ổn định của bộ che secret (02 §5, F03 R4c)', () => {
+  it('AC-03-17: mọi điểm cắt của câu trả lời mẫu → phần hiện là phần đầu của bản che cuối, không lộ đuôi khoá nào', () => {
     for (const full of SAMPLES) {
       const final = redactSecrets(full);
       for (let n = 0; n <= full.length; n++) {
@@ -71,7 +71,7 @@ describe('chữ dở — phần ổn định của bộ che secret (02 §5, F03 
     }
   });
 
-  it('AC-03-16: viết tiếp bằng chữ ngẫu nhiên (khoá, Bearer, gán, khối khoá riêng) → phần đã hiện không bao giờ đổi', () => {
+  it('AC-03-17: viết tiếp bằng chữ ngẫu nhiên (khoá, Bearer, gán, khối khoá riêng) → phần đã hiện không bao giờ đổi', () => {
     const next = rng(20261226);
     for (let round = 0; round < 3000; round++) {
       const raw = randomTail(next) + randomTail(next);
@@ -83,7 +83,7 @@ describe('chữ dở — phần ổn định của bộ che secret (02 §5, F03 
     }
   });
 
-  it('AC-03-16: khoá bị cắt giữa hai mẩu → chưa hiện mẩu nào của khoá cho tới khi khoá trọn và đã được che', () => {
+  it('AC-03-17: khoá bị cắt giữa hai mẩu → chưa hiện mẩu nào của khoá cho tới khi khoá trọn và đã được che', () => {
     const key = KEYS[2] ?? '';
     const head = `token cũ: ${key.slice(0, 6)}`;
     expect(redactStablePrefix(head)).toBe('token cũ:');
@@ -110,7 +110,7 @@ describe('chữ dở — phần ổn định của bộ che secret (02 §5, F03 
 });
 
 describe('chữ dở — bản vá {from, text} (02 §11)', () => {
-  it('AC-03-17: ghép lần lượt các bản vá → đúng phần đã hiện ở mỗi bước, cả khi bản che gộp lại và có emoji', () => {
+  it('AC-03-18: ghép lần lượt các bản vá → đúng phần đã hiện ở mỗi bước, cả khi bản che gộp lại và có emoji', () => {
     const full = SAMPLES.join('\n');
     let sent = '';
     let shown = '';
@@ -135,7 +135,7 @@ describe('chữ dở — bản vá {from, text} (02 §11)', () => {
 describe('chữ dở — event topic `session:<id>` (02 §11)', () => {
   const base = { stepRunId: '01JABCDEFGHJKMNPQRSTVWXYZ0', turn: 1, block: 0 };
 
-  it('AC-03-17: text_partial / text_partial_end hợp lệ; lý do lạ, chữ quá trần, khoá thừa → bị từ chối', () => {
+  it('AC-03-18: text_partial / text_partial_end hợp lệ; lý do lạ, chữ quá trần, khoá thừa → bị từ chối', () => {
     expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, from: 0, text: 'Xin' }).success).toBe(true);
     for (const reason of ['final', 'discarded', 'stopped', 'failed']) {
       expect(SessionTopicEventSchema.safeParse({ type: 'text_partial_end', ...base, reason }).success).toBe(true);
@@ -146,7 +146,7 @@ describe('chữ dở — event topic `session:<id>` (02 §11)', () => {
     expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, from: 0, text: 'x', ts: 1 }).success).toBe(false);
   });
 
-  it('AC-03-17: chữ dở không phải AgentEvent, không phải mục transcript (không ghi được vào transcript)', () => {
+  it('AC-03-18: chữ dở không phải AgentEvent, không phải mục transcript (không ghi được vào transcript)', () => {
     const partial = { type: 'text_partial', ...base, from: 0, text: 'Xin' };
     expect(AgentEventSchema.safeParse(partial).success).toBe(false);
     expect(TranscriptItemSchema.safeParse(partial).success).toBe(false);

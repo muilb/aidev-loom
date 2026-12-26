@@ -25,7 +25,7 @@ export const SessionTopicEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('transcript'), entries: z.array(TranscriptEntrySchema).min(1).max(1000) }),
   z.strictObject({ type: z.literal('event'), event: DomainEventViewSchema }),
   /**
-   * Chữ dở của khối chữ đang viết (02 §11, F03 R4b): bản vá `{from, text}` (`applyPartialTextPatch`) của phần đã che
+   * Chữ dở của khối chữ đang viết (02 §11, F03 R4c): bản vá `{from, text}` (`applyPartialTextPatch`) của phần đã che
    * và đã ổn định. Không ghi transcript / `events` / DB; tải lại màn thì mất. `block` tăng dần trong lượt.
    */
   z.strictObject({

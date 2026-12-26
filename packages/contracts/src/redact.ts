@@ -23,8 +23,9 @@ const SECRET_TOKEN_PATTERNS: readonly RegExp[] = [
  * chứng chỉ không bị che. Phần giữa khoá đứng một mình, không có dòng BEGIN, thì không nhận ra được.
  */
 const PEM_HEAD = '-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----';
+const PEM_TAIL = '-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----';
 const PEM_PATTERNS: readonly RegExp[] = [
-  new RegExp(`${PEM_HEAD}[\\s\\S]{0,20000}?-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----`, 'g'),
+  new RegExp(`${PEM_HEAD}[\\s\\S]{0,20000}?${PEM_TAIL}`, 'g'),
   new RegExp(`${PEM_HEAD}(?:(?:\\\\[rn]|[\\s>|+-])*[A-Za-z0-9+/=]{20,})*`, 'g'),
 ];
 // `Bearer` / `Basic` dính chữ cái phía trước (`nonbasic …`) là văn xuôi, không phải header → chỉ chặn chữ cái.
@@ -45,12 +46,12 @@ export function redactSecrets(text: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Phần đã ổn định của chữ đang viết dở (02 §5 "Chữ dở", F03 R4b): khoá có thể bị cắt giữa hai mẩu chữ, nên chỉ phần
+// Phần đã ổn định của chữ đang viết dở (02 §5 "Chữ dở", F03 R4c): khoá có thể bị cắt giữa hai mẩu chữ, nên chỉ phần
 // mà thêm bao nhiêu chữ phía sau cũng không làm đổi kết quả che mới được đưa ra giao diện.
 
 const PEM_BEGIN = /-----BEGIN/g;
 const PEM_HEAD_AT = new RegExp(PEM_HEAD, 'y');
-const PEM_END = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g;
+const PEM_END = new RegExp(PEM_TAIL, 'g');
 /** Độ dài tối đa của dòng BEGIN khoá riêng: đủ chừng này chữ mà vẫn không khớp thì không phải khoá riêng. */
 const PEM_HEAD_MAX = 80;
 

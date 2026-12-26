@@ -1,5 +1,5 @@
 # F04 — Chat
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R3 mã `session_not_found`, R5 header chỉ có Dừng lượt, AC-04-10 sửa khớp R9, thêm AC-04-12, Owner duyệt 2026-12-10; R2b, R5, R8 chat chỉ ở mục Chats, lưu trữ / đổi tên từ danh sách Chats (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R10 dời sang phase 3 theo Q1-F15-2 của kế hoạch Phase 2, Owner chốt 2026-12-15; §5 câu trả lời hiện dần theo F03 R4b (T-04-34), chờ Owner duyệt khi merge PR)   Phase: 1 (R10: phase 3)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R3 mã `session_not_found`, R5 header chỉ có Dừng lượt, AC-04-10 sửa khớp R9, thêm AC-04-12, Owner duyệt 2026-12-10; R2b, R5, R8 chat chỉ ở mục Chats, lưu trữ / đổi tên từ danh sách Chats (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R10 dời sang phase 3 theo Q1-F15-2 của kế hoạch Phase 2, Owner chốt 2026-12-15; §5 câu trả lời hiện dần theo F03 R4c (T-04-34), chờ Owner duyệt khi merge PR)   Phase: 1 (R10: phase 3)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
 
 ## 1. Mục tiêu
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
@@ -56,7 +56,7 @@ Dùng khung F03 không có dải bước:
 ```
 Giữa hai lượt, dòng trạng thái là `○ rảnh` và không có nút Dừng lượt.
 
-Câu trả lời hiện dần trong lúc agent viết theo F03 R4b (phase 2; chỉ provider gửi chữ dở, hiện là Claude). Dừng lượt giữa câu → phần đã hiện được giữ với nhãn "Bị ngắt — phần này không được lưu"; lượt sau dùng câu trả lời đã lưu (R3), không dùng phần đó.
+Câu trả lời hiện dần trong lúc agent viết theo F03 R4c (phase 2; chỉ provider gửi chữ dở, hiện là Claude). Dừng lượt giữa câu → phần đã hiện được giữ với nhãn "Bị ngắt — phần này không được lưu"; lượt sau dùng câu trả lời đã lưu (R3), không dùng phần đó.
 
 ## 6. Dữ liệu và API
 - Command `session.create({workflowId:'chat', projectId?, request})` (yêu cầu = tin nhắn đầu), `input.submit({sessionId, text})`, `session.cancelTurn`, `chat.setAgent({sessionId, provider, model})` (R6, có hiệu lực từ lượt sau), `session.resume({id, budget})` (R9).
