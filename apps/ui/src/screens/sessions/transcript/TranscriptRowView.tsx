@@ -1,10 +1,11 @@
 // Một dòng transcript (F03 R4): tin nhắn người dùng, mở lượt agent, text markdown, tool call thu gọn / bung,
-// tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lỗi agent. Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
+// tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
 import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
+import { PartialRow } from './PartialRow.tsx';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
 
 const STATUS_MARK: Record<ToolStatus, string> = { pending: '…', ok: '✓', failed: '✗', blocked: '⛔' };
@@ -80,5 +81,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
           {t('transcript.error', { code: row.code })}
         </p>
       );
+    case 'interrupted':
+      return <PartialRow text={row.text} interrupted />;
   }
 });

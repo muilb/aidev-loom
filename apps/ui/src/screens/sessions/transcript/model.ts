@@ -36,7 +36,9 @@ export type TranscriptRow =
   | { kind: 'text'; key: string; text: string }
   | ToolRow
   | { kind: 'compacted'; key: string }
-  | { kind: 'error'; key: string; code: AgentErrorCode };
+  | { kind: 'error'; key: string; code: AgentErrorCode }
+  /** Chữ dở của khối bị ngắt (F03 R4c, `partial.ts`): chỉ ở state của màn, không phải mục transcript. */
+  | { kind: 'interrupted'; key: string; text: string };
 
 /** Độ dài tối đa của tóm tắt input tool trên dòng thu gọn. */
 export const TOOL_TARGET_MAX = 120;

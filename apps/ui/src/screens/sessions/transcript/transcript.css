@@ -177,3 +177,17 @@ p.tr-tool-blocked {
 .tr-mem-detail ul { margin: 0 0 6px; padding-inline-start: 1.2em; }
 .tr-mem-reason-budget { color: var(--warning); }
 .tr-mem-badge { border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; font-size: 0.85em; }
+
+/* Chữ dở của câu trả lời (F03 R4c). Không có chuyển động nào ngoài con trỏ, và con trỏ chỉ nhấp nháy khi không bật
+   `prefers-reduced-motion`; không mờ dần, không cuộn mượt. */
+.tr-partial { padding: var(--space-1) 0; }
+.tr-partial-open .md > :last-child::after { content: '▍' / ''; color: var(--fg-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .tr-partial-open .md > :last-child::after { animation: tr-caret 1s steps(1) infinite; }
+}
+@keyframes tr-caret {
+  50% { opacity: 0; }
+}
+/* Bị ngắt: mờ (màu chữ phụ, viền đứt) + nhãn; không làm mờ dần. */
+.tr-partial-cut { color: var(--fg-muted); border-left: 3px dashed var(--border); padding-left: var(--space-2); }
+.tr-partial-note { margin: var(--space-1) 0 0; font-size: 12px; font-style: italic; }

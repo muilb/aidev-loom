@@ -8,6 +8,9 @@
     "loadFailed": "Không tải được hội thoại ({{code}}).",
     "compacted": "Ngữ cảnh của agent đã được nén.",
     "error": "Lượt agent gặp lỗi ({{code}}).",
+    "partial": {
+      "interrupted": "Bị ngắt — phần này không được lưu"
+    },
     "tool": {
       "unknown": "tool",
       "input": "Đầu vào",

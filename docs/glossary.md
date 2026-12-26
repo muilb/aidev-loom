@@ -32,6 +32,8 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | chat | chat | チャット | Session dùng workflow `chat` (F04) |
 | turn | lượt | ターン | Một lượt hỏi–đáp với agent |
 | stop turn | Dừng lượt | ターンを停止 | Nút ở F04 |
+| partial text | chữ dở | 書きかけの回答 | Câu trả lời đang viết, hiện dần (F03 R4c); chỉ để hiển thị, không lưu |
+| interrupted (partial text) | Bị ngắt — phần này không được lưu | 中断されました — この部分は保存されていません | Nhãn chữ dở của lượt dừng / lỗi giữa chừng (F03 R4c, `f03:transcript.partial.interrupted`); khác trạng thái session "Bị gián đoạn" |
 | project | project | プロジェクト | Thư mục repo đã đăng ký (F12) |
 | needs you | Cần bạn | 要対応 | Màn + badge việc chờ người (F16 R6) |
 | trust (project) | tin cậy | 信頼 | "Tin cậy project" → プロジェクトを信頼する (F12 R2) |
