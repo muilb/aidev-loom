@@ -1,5 +1,5 @@
 // Tab Repo lớn (F12 R3d, F10 R1d, R9): `sparse` (cảnh báo `extensions.worktreeConfig`), dung lượng worktree / cache dùng
-// chung (engine chưa có API → "chưa có"), worktree tạo gần nhất (event `workspace_created` mới nhất của project qua
+// chung (`project.diskUsage`, đo nền, `DiskUsage.tsx`), worktree tạo gần nhất (event `workspace_created` mới nhất của project qua
 // `audit.list`: lúc tạo + `durationMs`), "Dọn worktree" và "Dọn branch trên remote" có xác nhận.
 // Dọn worktree: `dryRun: true` liệt kê → xác nhận (nói rõ file bị ignore cũng mất, review #250) → `dryRun: false`.
 // Dọn branch: chỉ hiện khi mở (gọi `ls-remote` + `gh`); xoá gửi `expectedShas` = sha đã hiện cho dev (#303).
@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useCleanupFormats } from './cleanup-format.ts';
+import { DiskUsageRows } from './DiskUsage.tsx';
 import { useProjectCommand } from './hooks.ts';
 import { BranchCleanup } from './RemoteBranchCleanup.tsx';
 
@@ -63,7 +64,7 @@ function LastWorktree({ projectId }: { projectId: string }) {
   if (q.isPending) return <dd aria-busy="true">{t('projects.largeRepo.loading')}</dd>;
   if (q.isError) {
     const code = toApiError(q.error).code;
-    // Engine cũ chưa có `audit.list` → như hai số liệu chưa có API, không báo lỗi.
+    // Engine cũ chưa có `audit.list` → "chưa có", không báo lỗi.
     if (code === 'unsupported') return <dd>{t('projects.largeRepo.notAvailable')}</dd>;
     return <dd className="pj-error">{t('projects.largeRepo.readError', { code })}</dd>;
   }
@@ -135,15 +136,11 @@ export function LargeRepoTab({ project }: { project: Project }) {
   const [branchesOpen, setBranchesOpen] = useState(false);
   const n = Number(raw);
   const days = Number.isInteger(n) && n >= 1 && n <= CLEANUP_LIMITS.maxDays ? n : null;
-  const na = t('projects.largeRepo.notAvailable');
   return (
     <div className="pj-overview">
       <SparseForm key={project.id} project={project} />
       <dl className="pj-dl">
-        <dt>{t('projects.largeRepo.worktreeSize')}</dt>
-        <dd>{na}</dd>
-        <dt>{t('projects.largeRepo.cacheSize')}</dt>
-        <dd>{na}</dd>
+        <DiskUsageRows key={`du-${project.id}`} projectId={project.id} />
         <dt>{t('projects.largeRepo.lastCreated')}</dt>
         <LastWorktree key={project.id} projectId={project.id} />
       </dl>
