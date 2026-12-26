@@ -449,6 +449,7 @@
       "worktreeCount": "ワークツリー {{count}} 件",
       "measuredAt": "計測日時",
       "remeasure": "再計測",
+      "remeasureError": "再計測できませんでした（コード {{code}}）",
       "days": "終了後の経過日数",
       "daysInvalid": "日数は 1〜{{max}} の整数で入力してください。",
       "worktrees": "ワークツリーの整理",

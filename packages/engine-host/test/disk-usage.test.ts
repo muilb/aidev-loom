@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ApiOutput, AuditKeyring } from '@aidev/contracts';
+import { dirUsage } from '@aidev/adapter-git';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDiskUsage, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -165,6 +166,70 @@ describe('createDiskUsage: trần đo (repo lớn)', () => {
     usage.close();
     await usage.settled(PID);
     expect(usage.query(PID, true)).toMatchObject({ state: 'ready', worktrees: { complete: false } });
+  });
+});
+
+describe('createDiskUsage: lượt đo lỗi không thành vòng đo lại', () => {
+  /** Bộ đo với hàm đo giả: `fail` bật thì ném; đếm số lần gọi. */
+  function failing() {
+    const s = setup();
+    s.addSession(tree(s.home).wt2);
+    const ctl = { fail: true, calls: 0 };
+    const usage = createDiskUsage({
+      services: s.engine.services,
+      home: s.home,
+      onError: () => {},
+      measureDir: async (dir, opts) => {
+        ctl.calls += 1;
+        if (ctl.fail) throw new Error('EIO giả');
+        return dirUsage(dir, opts);
+      },
+    });
+    const settle = async (r = false) => {
+      usage.query(PID, r);
+      await usage.settled(PID);
+      return usage.query(PID);
+    };
+    return { s, ctl, usage, settle };
+  }
+
+  it('chưa có số, đo lỗi → `failed`; hỏi lại ngay vẫn `failed`, không đo thêm', async () => {
+    const { ctl, usage, settle } = failing();
+    expect(await settle()).toEqual({ state: 'failed', measuredAt: null, worktrees: null, cache: null });
+    const calls = ctl.calls;
+    for (let i = 0; i < 5; i++) expect(usage.query(PID).state).toBe('failed');
+    expect(ctl.calls).toBe(calls);
+  });
+
+  it('`refresh` đo lại ngay; lỗi hết hạn (`freshMs`) → tự đo lại', async () => {
+    const { s, ctl, usage, settle } = failing();
+    await settle();
+    const calls = ctl.calls;
+    expect(usage.query(PID, true).state).toBe('measuring');
+    await usage.settled(PID);
+    expect(ctl.calls).toBeGreaterThan(calls);
+    s.setNow(NOW + 4 * MIN);
+    const before = ctl.calls;
+    expect(usage.query(PID).state).toBe('failed');
+    expect(ctl.calls).toBe(before);
+    ctl.fail = false;
+    s.setNow(NOW + 5 * MIN);
+    expect(usage.query(PID).state).toBe('measuring');
+    await usage.settled(PID);
+    expect(usage.query(PID)).toMatchObject({ state: 'ready', measuredAt: NOW + 5 * MIN, worktrees: { bytes: 5000 } });
+  });
+
+  it('có số cũ rồi lần đo sau lỗi → `failed` kèm số cũ, không đo lại tới khi lỗi hết hạn', async () => {
+    const { s, ctl, usage, settle } = failing();
+    ctl.fail = false;
+    expect(await settle()).toMatchObject({ state: 'ready', measuredAt: NOW });
+    ctl.fail = true;
+    s.setNow(NOW + 6 * MIN);
+    expect(await settle()).toMatchObject({ state: 'failed', measuredAt: NOW, worktrees: { bytes: 5000 } });
+    const calls = ctl.calls;
+    s.setNow(NOW + 10 * MIN);
+    expect(usage.query(PID).state).toBe('failed');
+    expect(ctl.calls).toBe(calls);
   });
 });
 

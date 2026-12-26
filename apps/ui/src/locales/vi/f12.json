@@ -449,6 +449,7 @@
       "worktreeCount": "{{count}} worktree",
       "measuredAt": "Đo lúc",
       "remeasure": "Đo lại",
+      "remeasureError": "không đo lại được (mã {{code}})",
       "days": "Session đã kết thúc quá (ngày)",
       "daysInvalid": "Số ngày phải là số nguyên từ 1 đến {{max}}.",
       "worktrees": "Dọn worktree",

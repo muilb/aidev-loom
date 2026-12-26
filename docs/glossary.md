@@ -327,6 +327,7 @@ Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần 
 | remove (worktree) / delete (branch) | Gỡ / Xoá | 削除 | |
 | PR open / merged / closed / none / unknown | PR đang mở / đã merge / đã đóng / không có PR / không rõ PR | PR オープン中 / マージ済み / クローズ済み / PR なし / PR の状態不明 | |
 | not available (yet) | chưa có | 未対応 | số liệu engine chưa có API |
+| re-measure / could not re-measure | Đo lại / không đo lại được | 再計測 / 再計測できませんでした | dung lượng worktree và cache (`project.diskUsage` `refresh`); JA Owner đã duyệt trước (T-12-32) |
 
 Tab Checks của màn Projects (F12 R23, F08 R1b, R7; T-12-31). Chuỗi JA theo duyệt chung của Owner (2026-12-22).
 

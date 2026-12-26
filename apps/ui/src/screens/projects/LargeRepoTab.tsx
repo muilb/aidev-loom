@@ -140,6 +140,7 @@ export function LargeRepoTab({ project }: { project: Project }) {
     <div className="pj-overview">
       <SparseForm key={project.id} project={project} />
       <dl className="pj-dl">
+        {/* Tab không gắn lại khi đổi project: `key` bỏ trạng thái "Đo lại" (đang chạy / lỗi) của project trước. */}
         <DiskUsageRows key={`du-${project.id}`} projectId={project.id} />
         <dt>{t('projects.largeRepo.lastCreated')}</dt>
         <LastWorktree key={project.id} projectId={project.id} />

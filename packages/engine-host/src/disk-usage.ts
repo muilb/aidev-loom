@@ -2,6 +2,8 @@
 // Không làm chậm lúc mở tab: query trả ngay số của lần đo gần nhất (giữ trong bộ nhớ theo project) hoặc `measuring`;
 // chưa có / đã cũ / `refresh` thì bắt đầu một lượt đo nền (mỗi project tối đa một lượt), dùng `dirUsage` của
 // `adapters/git` (cùng hàm đo worktree lúc tạo và lúc dọn) với trần số mục + thời gian chung cho cả lượt.
+// Lượt đo lỗi: trả `failed` (kèm số của lần thành công trước, nếu có, như contracts ghi) và không tự đo lại tới khi lỗi
+// cũ hơn `freshMs`; `refresh` thì đo lại ngay. Nhờ vậy UI hỏi lại không biến thành vòng đo mỗi giây.
 import path from 'node:path';
 import { dirUsage, type DirUsage } from '@aidev/adapter-git';
 import { ApiFailure, apiError, type ApiOutput } from '@aidev/contracts';
@@ -16,7 +18,7 @@ export interface DiskUsageLimits {
   maxEntries: number;
   /** Thời gian tối đa một lượt (ms). */
   maxMs: number;
-  /** Số đo cũ hơn chừng này thì lần gọi sau bắt đầu đo lại (ms). */
+  /** Số đo (hoặc lần lỗi) cũ hơn chừng này thì lần gọi sau bắt đầu đo lại (ms). */
   freshMs: number;
 }
 
@@ -30,11 +32,14 @@ export interface DiskUsageDeps {
   /** Đồng hồ đơn điệu cho trần thời gian; vắng = `performance.now`. */
   clock?: () => number;
   onError?: ((err: unknown) => void) | undefined;
+  /** Hàm đo một cây thư mục; vắng = `dirUsage` của `adapters/git` (test thay để giả lỗi, đếm số lần đo). */
+  measureDir?: typeof dirUsage;
 }
 
 interface Slot {
   last: Pick<Usage, 'measuredAt' | 'worktrees' | 'cache'>;
-  failed: boolean;
+  /** Lúc lượt đo gần nhất lỗi (`services.now`); null = lượt gần nhất thành công / chưa đo. */
+  failedAt: number | null;
   running: Promise<void> | null;
 }
 
@@ -44,6 +49,7 @@ const part = (u: DirUsage): Part => ({ bytes: u.bytes, files: u.files, complete:
 export function createDiskUsage(deps: DiskUsageDeps) {
   const limits = { ...DISK_USAGE_LIMITS, ...deps.limits };
   const clock = deps.clock ?? (() => performance.now());
+  const measureDir = deps.measureDir ?? dirUsage;
   const slots = new Map<string, Slot>();
   const abort = new AbortController();
 
@@ -51,7 +57,7 @@ export function createDiskUsage(deps: DiskUsageDeps) {
     const deadline = clock() + limits.maxMs;
     let left = limits.maxEntries;
     const one = async (dir: string): Promise<DirUsage> => {
-      const u = await dirUsage(dir, { maxEntries: left, deadline, clock, signal: abort.signal });
+      const u = await measureDir(dir, { maxEntries: left, deadline, clock, signal: abort.signal });
       left = Math.max(0, left - u.entries);
       return u;
     };
@@ -73,10 +79,10 @@ export function createDiskUsage(deps: DiskUsageDeps) {
     slot.running = measure(projectId).then(
       (r) => {
         slot.last = { measuredAt: deps.services.now(), ...r };
-        slot.failed = false;
+        slot.failedAt = null;
       },
       (err: unknown) => {
-        slot.failed = true;
+        slot.failedAt = deps.services.now();
         deps.onError?.(err);
       },
     ).finally(() => {
@@ -84,20 +90,25 @@ export function createDiskUsage(deps: DiskUsageDeps) {
     });
   }
 
+  /** Đến lúc đo lại: chưa có số, hoặc lần gần nhất (lỗi nếu lỗi, không thì lần có số) đã cũ hơn `freshMs`. */
+  function due(slot: Slot): boolean {
+    const at = slot.failedAt ?? slot.last.measuredAt;
+    return at === null || deps.services.now() - at >= limits.freshMs;
+  }
+
   return {
-    /** Trả ngay; bắt đầu đo nền khi chưa có số, số đã cũ hoặc `refresh`. Project không có / đã gỡ → `not_found`. */
+    /** Trả ngay; bắt đầu đo nền khi đến hạn (`due`) hoặc `refresh`. Project không có / đã gỡ → `not_found`. */
     query(projectId: string, refresh = false): Usage {
       if (!createProjectStore(deps.services.db).getActive(projectId)) {
         throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
       }
       let slot = slots.get(projectId);
       if (!slot) {
-        slot = { last: { measuredAt: null, worktrees: null, cache: null }, failed: false, running: null };
+        slot = { last: { measuredAt: null, worktrees: null, cache: null }, failedAt: null, running: null };
         slots.set(projectId, slot);
       }
-      const stale = slot.last.measuredAt === null || deps.services.now() - slot.last.measuredAt >= limits.freshMs;
-      if (!slot.running && !abort.signal.aborted && (refresh || stale)) start(projectId, slot);
-      return { state: slot.running ? 'measuring' : slot.failed ? 'failed' : 'ready', ...slot.last };
+      if (!slot.running && !abort.signal.aborted && (refresh || due(slot))) start(projectId, slot);
+      return { state: slot.running ? 'measuring' : slot.failedAt !== null ? 'failed' : 'ready', ...slot.last };
     },
     /** Chờ lượt đang chạy của project (test). */
     settled: (projectId: string): Promise<void> => slots.get(projectId)?.running ?? Promise.resolve(),

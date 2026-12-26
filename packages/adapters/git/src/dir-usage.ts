@@ -13,7 +13,10 @@ export interface DirUsageOptions {
   clock?: () => number;
   /** Huỷ → dừng, `complete: false`. */
   signal?: AbortSignalLike;
-  /** true = lỗi đọc (thư mục / file) ném ra như `dirSize` cũ; false = bỏ mục đó, `complete: false`. */
+  /**
+   * true = lỗi đọc (thư mục / file) và gốc không phải thư mục (vd. file) ném ra như `dirSize` cũ; false = bỏ mục đó,
+   * `complete: false`. Gốc là symlink / junction thì cả hai chế độ đều không đi theo: mọi số 0, `complete: false`.
+   */
   strict?: boolean;
 }
 
@@ -47,7 +50,12 @@ export async function dirUsage(dir: string, opts: DirUsageOptions = {}): Promise
     if (strict) throw err;
     return missing(err) ? out : { ...out, complete: false };
   }
-  if (!root.isDirectory()) return { ...out, complete: false }; // file, symlink, junction: không đo
+  // Liên kết (symlink, junction): không đi theo, không ném, kể cả `strict`, để không đo nhầm cây ngoài.
+  if (root.isSymbolicLink()) return { ...out, complete: false };
+  if (!root.isDirectory()) {
+    if (strict) throw Object.assign(new Error(`Không phải thư mục: ${dir}`), { code: 'ENOTDIR' });
+    return { ...out, complete: false };
+  }
   out.exists = true;
   // Mục biến mất giữa lúc đọc (worktree đang chạy) thì bỏ qua; lỗi khác → số tối thiểu.
   const fail = (err: unknown): void => {
@@ -93,7 +101,10 @@ export async function dirUsage(dir: string, opts: DirUsageOptions = {}): Promise
   return out;
 }
 
-/** Tổng byte các file dưới `dir` (không theo symlink / junction); lỗi đọc → ném (người gọi giữ `null`). */
+/**
+ * Tổng byte các file dưới `dir` (không theo symlink / junction); lỗi đọc hoặc gốc không phải thư mục → ném (người gọi
+ * giữ `null`). Gốc là liên kết → 0, không đi theo.
+ */
 export async function dirSize(dir: string): Promise<number> {
   return (await dirUsage(dir, { strict: true })).bytes;
 }

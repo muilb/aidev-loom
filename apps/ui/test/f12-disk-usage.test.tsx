@@ -79,6 +79,13 @@ describe('Tab Repo lớn: dung lượng (T-12-32, F12 R3d)', () => {
     await waitFor(() => expect(cell(CACHE)?.textContent).toBe('không đọc được (mã internal)'));
   });
 
+  it('"Đo lại" lỗi → hiện mã lỗi, số cũ giữ nguyên', async () => {
+    const env = await setup([READY, 'internal']);
+    await env.user.click(await screen.findByRole('button', { name: 'Đo lại' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(' không đo lại được (mã internal)');
+    expect(cell(CACHE)?.textContent).toBe(fmt('vi-VN', 'byte', 500));
+  });
+
   it('JA: số và nhãn tiếng Nhật', async () => {
     await setup([{ ...READY, worktrees: { bytes: 3 * 1024, files: 40, complete: false, count: 2 } }], 'ja');
     const dt = await screen.findByText('プロジェクトのワークツリーの容量');

@@ -51,6 +51,13 @@ describe('dirUsage (F12 R3d)', () => {
     await expect(dirSize(gone)).rejects.toThrow();
   });
 
+  it('gốc là file: `dirUsage` không ném (`complete: false`); `dirSize` (strict) ném ENOTDIR', async () => {
+    const file = path.join(root(), 'a.txt');
+    write(file, 42);
+    expect(await dirUsage(file)).toEqual({ bytes: 0, files: 0, entries: 0, complete: false, exists: false });
+    await expect(dirSize(file)).rejects.toMatchObject({ code: 'ENOTDIR' });
+  });
+
   it('trần số mục: dừng, các file đã đếm của thư mục dở vẫn được cộng', async () => {
     const d = root();
     for (let i = 0; i < 20; i++) write(path.join(d, `f${i}.txt`), 10);
