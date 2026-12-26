@@ -20,6 +20,7 @@ import { previousRun, stepModel } from './previous.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { toolReporter } from './tool-report.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
+import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
 import { addUsage, cachePercent, sessionBaseline } from './turn-usage.ts';
 import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
@@ -83,7 +84,10 @@ interface TurnRun {
   callTokens: number;
   breach: BudgetBreach | null;
   writer: TranscriptWriter;
-  push(entries: TranscriptEntry[]): void;
+  /** Chữ dở của lượt (F03 R4c): chỉ đẩy lên UI, không ghi ở đâu. */
+  partial: PartialTextStream;
+  /** Đẩy mục transcript; `lead` = event chữ dở đi trước trong cùng đợt push. */
+  push(entries: TranscriptEntry[], lead?: PartialTextEvent[]): void;
 }
 
 /**
@@ -132,11 +136,12 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const startedAt = d.services.now();
   const writer = openTranscript(d.rt.home, d.sessionId, d.stepRun.id, turn);
   const topic = `session:${d.sessionId}` as const;
-  const push = (entries: TranscriptEntry[]) => d.publish(topic, [{ type: 'transcript', entries }]);
+  const push = (entries: TranscriptEntry[], lead: PartialTextEvent[] = []) => d.publish(topic, [...lead, { type: 'transcript', entries }]);
+  const partial = partialTextStream({ stepRunId: d.stepRun.id, turn, publish: (events) => d.publish(topic, events), onError: (err) => d.rt.onError?.(err) });
   const opening = [writer.append({ type: 'turn', agent, ...(runsUnscoped(scope, provider.manifest) ? { unscoped: true as const } : {}) }, startedAt)];
   if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
   push(opening);
-  return { req, agent, provider, scope, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, push };
+  return { req, agent, provider, scope, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, partial, push };
 }
 
 function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInput {
@@ -162,7 +167,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     ...(req.outputSchema ? { outputSchema: req.outputSchema } : {}),
     persistSession: req.continueSession || req.outputSchema !== undefined || req.persistSession === true,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
-    denyRules, signal,
+    denyRules, signal, onPartialText: t.partial.onPartialText,
     ...d.plugin?.input,
   };
 }
@@ -203,7 +208,7 @@ function abortDeadline(signal: AbortSignal, graceMs: number): { promise: Promise
 type EmitDomain = <T extends 'tool_blocked' | 'agent_compacted'>(type: T, p: DomainEventPayloads[T]) => void;
 
 function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomain): void {
-  t.push([t.writer.append(e, d.services.now())]);
+  t.push([t.writer.append(e, d.services.now())], t.partial.closeFor(e));
   if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason, ...(e.guard ? { guard: e.guard } : {}) });
   if (e.type === 'compacted') {
     emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
@@ -231,7 +236,7 @@ async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promis
         void it.return?.(undefined).catch(() => undefined);
         const e: AgentEvent = { type: 'error', code: 'aborted', message: 'provider không dừng kịp sau khi huỷ — engine bỏ lượt', retryable: false };
         events.push(e);
-        t.push([t.writer.append(e, d.services.now())]);
+        t.push([t.writer.append(e, d.services.now())], t.partial.closeFor(e));
         break;
       }
       if (r.done) break;
@@ -247,6 +252,7 @@ async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promis
   } catch (err) {
     events.push({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false });
   } finally {
+    t.partial.finish();
     deadline.dispose();
     d.signal.removeEventListener('abort', onAbort);
   }

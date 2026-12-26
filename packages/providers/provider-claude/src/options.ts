@@ -168,6 +168,8 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     ...(input.outputSchema ? { outputFormat: { type: 'json_schema', schema: input.outputSchema } } : {}),
     ...(input.resumeSessionId ? { resume: input.resumeSessionId } : {}),
     ...(input.persistSession !== undefined ? { persistSession: input.persistSession } : {}),
+    // Chữ dở (02 §5, F06 R6b): `stream_event` chỉ khi engine nghe; không thì SDK không phát, dãy message như cũ.
+    ...(input.onPartialText ? { includePartialMessages: true } : {}),
     env: withClaudeDirs(
       {
         ...pickAgentEnv(ctx.env, [...CLAUDE_AUTH_ENV, ...ctx.envAllow]),

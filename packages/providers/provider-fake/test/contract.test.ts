@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEvent } from '@aidev/contracts';
+import type { AgentEvent, AgentPartialText } from '@aidev/contracts';
 import { providerContract, runTurn, type ContractHarness } from '@aidev/provider-testkit';
-import { createFakeProvider, FAKE_PROFILE_TOOLS, scriptFromTranscript, type FakeStep } from '../src/index.ts';
+import { createFakeProvider, FAKE_PROFILE_TOOLS, partialTextSteps, scriptFromTranscript, type FakeStep } from '../src/index.ts';
 
 const SECRET = ['sk', 'ant', 'api03', 'F'.repeat(28)].join('-');
 
@@ -107,5 +107,17 @@ describe('provider-fake — riêng', () => {
     const p = createFakeProvider({ script: (i) => [{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: i.model } }] });
     const { events } = await runTurn(p, harness.input({ model: 'fake-small' }));
     expect(events.at(-1)).toMatchObject({ type: 'done', finalText: 'fake-small' });
+  });
+
+  it('chữ dở (T-04-34): mẩu gọi onPartialText theo thứ tự, trước bản text đầy đủ; không nghe → dãy event như cũ', async () => {
+    const script: FakeStep[] = [{ kind: 'partial', partial: { type: 'delta', text: 'bỏ' } }, { kind: 'partial', partial: { type: 'discard' } }, ...partialTextSteps(['Xin ', 'chào']), ...scriptFromTranscript(TRANSCRIPT.slice(-2))];
+    const log: (AgentPartialText | AgentEvent)[] = [];
+    const run = createFakeProvider({ script }).run({ ...harness.input(), signal: new AbortController().signal, onPartialText: (p) => log.push(p) });
+    for await (const e of run) log.push(e);
+    expect(log.slice(0, 5)).toEqual([
+      { type: 'delta', text: 'bỏ' }, { type: 'discard' }, { type: 'delta', text: 'Xin ' }, { type: 'delta', text: 'chào' }, { type: 'text', text: 'Xin chào' },
+    ]);
+    const { events } = await runTurn(createFakeProvider({ script }), harness.input());
+    expect(events).toEqual(log.filter((x) => x.type !== 'delta' && x.type !== 'discard'));
   });
 });

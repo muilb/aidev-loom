@@ -17,6 +17,7 @@ import { withFixedEnv } from './fixed-env.ts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
 import { buildClaudeOptions, pluginName, withClaudeDirs, type ClaudeDirs } from './options.ts';
+import { partialRelay } from './partial.ts';
 import { claudeSessionFiles } from './session-files.ts';
 import { turnControl, untilStopped, type TurnControl } from './turn-control.ts';
 
@@ -258,6 +259,7 @@ async function* runClaude(
   const st = newTurnState(input.outputSchema !== undefined);
   // tool_blocked từ hook có thể tới TRƯỚC assistant message chứa tool_call của nó → giữ lại tới khi call đã phát.
   const blockedQueue = new BlockedQueue();
+  const partial = partialRelay(input.onPartialText); // chữ dở (F06 R6b): mọi event đi qua `partial.after`
   let stderr = '';
   let handle: ClaudeQueryHandle | undefined;
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -293,9 +295,10 @@ async function* runClaude(
       const h = query({ prompt: prompt.messages, options });
       handle = h;
       for await (const msg of untilStopped(h, ctl)) {
+        if (partial.take(msg)) continue;
         // `init` → `plugins_loaded` phát trước cả khi plugin snapshot không nạp được: transcript vẫn ghi cái đã nạp.
         const events = mapMessage(msg, st);
-        yield* blockedQueue.after(events);
+        yield* partial.after(blockedQueue.after(events));
         const notLoaded = pluginNotLoaded(msg, input);
         if (notLoaded) {
           st.terminal = agentError('internal', notLoaded);
@@ -320,8 +323,8 @@ async function* runClaude(
       safeClose(handle, ctl.controller);
     }
   }
-  yield* blockedQueue.flush();
-  yield* finalUsageEvents(st);
+  yield* partial.after(blockedQueue.flush());
+  yield* partial.after(finalUsageEvents(st));
   const why = doneBeforeStop ? undefined : ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `claude: hết ${input.limits.timeoutMin} phút` : 'claude: aborted');
   else if (failure !== undefined) yield classified(failure, st);

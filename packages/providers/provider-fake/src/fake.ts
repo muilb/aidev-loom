@@ -5,6 +5,7 @@ import {
   redactSecrets,
   type AgentErrorCode,
   type AgentEvent,
+  type AgentPartialText,
   type AgentProvider,
   type AgentRunInput,
   type AuthStatus,
@@ -15,6 +16,8 @@ import {
 
 export type FakeStep =
   | { kind: 'event'; event: AgentEvent }
+  /** Chữ dở (02 §5 "Chữ dở"): gọi `input.onPartialText` nếu engine nghe; không thì bỏ qua như provider không hỗ trợ. */
+  | { kind: 'partial'; partial: AgentPartialText }
   | { kind: 'delay'; ms: number }
   /** Chờ tới khi bị abort (hoặc hết `limits.timeoutMin`). */
   | { kind: 'hang' }
@@ -52,6 +55,11 @@ export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, '
     auth: { methods: ['env-key'], envKeys: [], loginHintKey: 'provider.fake.loginHint' },
     ...over,
   };
+}
+
+/** Các mẩu chữ dở rồi bản `text` đầy đủ của khối (bản đầy đủ = các mẩu nối lại), như provider hiện dần được. */
+export function partialTextSteps(chunks: readonly string[]): FakeStep[] {
+  return [...chunks.map((text): FakeStep => ({ kind: 'partial', partial: { type: 'delta', text } })), { kind: 'event', event: { type: 'text', text: chunks.join('') } }];
 }
 
 /** Dựng kịch bản phát lại từ một transcript đã ghi (chuỗi AgentEvent). */
@@ -143,6 +151,7 @@ async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): Asy
       if (turn.signal.aborted) break;
       if (step.kind === 'delay') await sleep(step.ms, turn.signal);
       else if (step.kind === 'hang') await sleep(2_147_483_647, turn.signal);
+      else if (step.kind === 'partial') input.onPartialText?.(step.partial);
       else if (step.kind === 'fail') {
         terminal = agentError(step.code ?? classifyErrorText(step.message), step.message, step.retryAfterMs);
         break;
