@@ -50,7 +50,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   - lưu ý kèm chi tiết của validate (`WorkflowPreview.notices`, 02 §3.8): bước có `max_turns` mà provider không áp được (F06 R12), file `.claude/` bị làm sạch khi dựng plugin snapshot (F06 R2b, tối đa 20 tên file + tổng số), `when` so với nhãn `decide` không khai (F14 R17). Tên file và nhãn hiện như dữ liệu.
 
   Chặn (nút Bắt đầu vô hiệu, có lý do): project cần tin cậy lại (F12 R2b), `requires` không thoả, thiếu danh tính git cho workflow có bước ghi file.
-- R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Tạo xong → mở session (F03) và chọn nó trong sidebar. Workflow chạy tự động theo snapshot.
+- R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Bấm là hộp thoại đóng và sang màn Sessions ngay, hiện tiêu đề, yêu cầu và "Đang tạo session"; tạo xong → màn đó thành session (F03), chọn trong sidebar. Người dùng rời đi trong lúc chờ thì không bị kéo lại, session vẫn được tạo. Không tạo được → về vị trí trước đó, hộp thoại mở lại với nội dung đã nhập và lỗi. Mọi lần kiểm khi tạo (R7, 02 §3.9) vẫn xong trước khi session được ghi. Cửa sổ phụ của một session (F16 R12): hộp thoại đóng khi tạo xong. Workflow chạy tự động theo snapshot.
 - R9. **Tiêu đề session** mặc định:
   - dòng đầu của yêu cầu, cắt 60 ký tự;
   - không có yêu cầu → `<tiêu đề workflow> — <tham số chính>`, cắt 60 ký tự. **Tham số chính** = tham số `required` đầu tiên theo thứ tự khai báo; không có → tham số đầu tiên đang có giá trị; giá trị `list` nối bằng ", "; không có tham số nào có giá trị → chỉ tiêu đề workflow.
