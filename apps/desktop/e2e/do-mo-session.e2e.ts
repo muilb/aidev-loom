@@ -87,8 +87,7 @@ test('đo', async () => {
       const dlg = win.getByRole('dialog').filter({ has: win.locator('.ns-start') });
       await dlg.getByRole('combobox').first().selectOption(projectId);
       await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi/ }).check();
-      await dlg.locator('textarea').first().fill('Thêm validate email cho form đăng ký
-Chỉ sửa phần client, giữ nguyên API.');
+      await dlg.locator('textarea').first().fill('Thêm validate email cho form đăng ký\nChỉ sửa phần client, giữ nguyên API.');
       await win.waitForFunction(() => document.querySelector('.ns-start')?.getAttribute('aria-disabled') === 'false', undefined, { timeout: 90_000 });
       await dlg.locator('button.ns-start').click();
       await win.waitForTimeout(700);
