@@ -2,6 +2,11 @@
 // 02 §14.1, F10 R2/R3, 01 §6.2 (L4). Spike S6 — ADR-006.
 import type { BinaryRunRequest } from '@aidev/adapter-process';
 import type { AbortSignalLike, ProcessResult, ProcessRunner, WorkspaceErrorReason } from '@aidev/contracts';
+import { appendFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const logTiming = (o: Record<string, unknown>): void => appendFileSync(join(tmpdir(), 'aidev-timing.jsonl'), `${JSON.stringify({ at: Date.now(), ...o })}\n`);
+
 
 export const LOCAL_TIMEOUT_MS = 120_000;
 export const NETWORK_TIMEOUT_MS = 300_000;
@@ -156,7 +161,9 @@ export function createGitClient(o: GitClientOptions): GitClient {
       ...(opts.stdoutEncoding !== undefined ? { stdoutEncoding: opts.stdoutEncoding } : {}),
       passEnv: envFor(args),
     };
+    const t0 = performance.now();
     const res = await o.runner.run(req);
+    logTiming({ k: 'git', cmd: args.slice(0, 4).join(' ').slice(0, 80), ms: performance.now() - t0 });
     const ok = opts.okCodes ?? [0];
     if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res);
     return res;

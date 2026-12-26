@@ -10,7 +10,16 @@ export class EngineUnavailableError extends Error {
 }
 
 export async function connectEngine(win: Pick<Window, 'aidev'> = window): Promise<EngineTransport> {
-  if (win.aidev) return win.aidev;
+  if (win.aidev) {
+    const real = win.aidev;
+    const log: { name: string; t0: number; t1: number }[] = [];
+    (window as unknown as { __calls: unknown }).__calls = log;
+    return { ...real, call: ((name: never, input: never) => {
+      const e = { name: String(name), t0: performance.now(), t1: -1 };
+      log.push(e);
+      return real.call(name, input).finally(() => { e.t1 = performance.now(); });
+    }) as typeof real.call };
+  }
   if (import.meta.env.DEV) {
     const { createDevEngine } = await import('../dev/fake-engine.ts');
     return createDevEngine();

@@ -1,6 +1,9 @@
 // `session.create` (02 §2, §3.10; F02 §6, F04 §6): chọn workflow ở commit base (`workflow.ts`), `validateSessionInput`, resolve agent,
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
+import { appendFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
   validateSessionInput, type AgentRef, type AgentStep, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
@@ -17,6 +20,7 @@ import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readS
 import type { AgentResolution, KernelRuntime, ResolveSkip } from './runtime.ts';
 import { resolveWorkflow } from './workflow.ts';
 
+const logTiming = (o: Record<string, unknown>): void => appendFileSync(join(tmpdir(), 'aidev-timing.jsonl'), `${JSON.stringify({ at: Date.now(), ...o })}\n`);
 type CreateInput = ApiParsedInput<'session.create'>;
 
 function fail(code: ApiError['code'], message: string, extra: Omit<ApiError, 'code' | 'message'> = {}): never {
@@ -80,10 +84,13 @@ export interface SessionFork {
 export async function createSession(
   services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput, fork?: SessionFork,
 ): Promise<SessionDetail> {
+  let t = performance.now();
+  const lap = (stage: string): void => { const n = performance.now(); logTiming({ k: 'create', stage, ms: n - t }); t = performance.now(); };
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
   const { entry, base, pin, configAt } = await resolveWorkflow(rt, input, projectId, fork?.forkSha);
+  lap('resolveWorkflow');
   const { workflow } = entry;
   const at = configAt === undefined ? {} : { configAt };
   // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
@@ -101,6 +108,7 @@ export async function createSession(
     if (blocked) throw blocked;
   }
 
+  lap('gate.check');
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
   if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });
   // Trần quyết định chốt ở đây (F12 R18): đổi Settings sau đó không ảnh hưởng session. `memoryCalls` không được vượt `calls`.
@@ -108,6 +116,7 @@ export async function createSession(
   const decisions = { calls, memoryCalls: Math.min(DEFAULT_DECISION_BUDGET.memoryCalls, calls) };
   const budget: Budget = { ...sessionBudget(workflow, input.budget, budgetSettings(rt.settings)), decisions };
   const agents = await resolveAgents(rt, workflow, { projectId, ...at });
+  lap('resolveAgents');
 
   const built = await buildSnapshot({
     // Snapshot đọc prompt, ràng buộc, policy ở đúng commit mà cổng đã kiểm (02 §3.9).
@@ -118,6 +127,7 @@ export async function createSession(
     ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),
   });
   if (!built.ok) fail('validation_failed', 'Không đọc được prompt_file của workflow', { fieldErrors: built.fieldErrors });
+  lap('buildSnapshot');
   const { hash } = built.record;
   const now = services.now();
   const id = newId(now);
@@ -145,5 +155,7 @@ export async function createSession(
   });
   const row = readSessionRow(services.db, id);
   if (!row) throw new Error('kernel: session vừa tạo không đọc lại được');
-  return publishSession(publish, row, readSnapshotBrief(services.db, hash));
+  const out = publishSession(publish, row, readSnapshotBrief(services.db, hash));
+  lap('db');
+  return out;
 }
