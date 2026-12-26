@@ -29,6 +29,7 @@ function kit(refs: Record<string, string> = { r1: A }) {
           await ctl.hold?.(args[0] ?? '');
           return { outcome: 'exited', exitCode, stdout, stderr: '', truncated: false, durationMs: 0 } as ProcessResult;
         },
+        runShell: () => Promise.reject(new Error('không dùng')),
       },
     });
   return { git: make(), make, refs, ran, ctl };
