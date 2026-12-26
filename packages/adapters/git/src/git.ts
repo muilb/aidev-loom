@@ -127,7 +127,10 @@ export function pinGit(git: GitClient, workTree: string, gitDir: string, commonD
  */
 export const NETWORK_SUBCOMMANDS: ReadonlySet<string> = new Set(['fetch', 'push', 'ls-remote', 'pull', 'clone', 'submodule', 'lfs', 'worktree', 'checkout']);
 
-/** Lệnh của engine có thể đổi ref: chạy xong (kể cả lỗi, bị dừng) thì `readOnce` không dùng lại ref đã đọc trước đó. */
+/**
+ * Lệnh của engine có thể đổi ref: chạy xong (kể cả lỗi, bị dừng) thì `readOnce` không dùng lại ref đã đọc
+ * trước đó. Engine dùng thêm lệnh git nào đổi ref thì phải thêm lệnh đó vào đây, nếu không session có thể nhận commit cũ.
+ */
 const REF_WRITERS: ReadonlySet<string> = new Set(['fetch', 'push', 'pull', 'commit', 'update-ref', 'worktree', 'checkout', 'branch', 'submodule']);
 
 /** Lệnh con của `git <args>`: đối số đầu không phải option, bỏ qua giá trị của `-c` / `-C` (pinGit dùng dạng `--x=`). */
