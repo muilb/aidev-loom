@@ -29,11 +29,25 @@ export function fakeDecisionEvent(id: number, d: DecisionListItem): DomainEventV
     : fakeEvent(d.sessionId ?? SESSION.id, id, 'decision_made', actor, { decisionId, point, label: label ?? '', probability, threshold, source, model });
 }
 
+/** Câu hỏi đã gửi của bước `triage` (đã xáo phương án, có `other`) và của bước `risk`. */
+const TRIAGE_Q = { type: 'choice', instructions: 'What kind of change does this task require?', criteria: { bugfix: 'Fixes existing behaviour', feature: 'Adds new behaviour', docs: null, other: null } } as const;
+const RISK_Q = { type: 'choice', instructions: 'How risky is this change?', criteria: { 'needs-review': null, safe: null, other: null } } as const;
+const RESOLVED_Q = { type: 'noul', instructions: 'Does the new diff resolve the finding?' } as const;
+
 const OF_SESSION = [
-  fakeDecision(1, { stepRunId: fakeId(1, '01R') }),
-  fakeDecision(2, { stepRunId: fakeId(2, '01R'), point: 'step:risk', label: null, probability: null, threshold: 0.8, cause: 'uncertain', latencyMs: 655, truncated: true }),
-  fakeDecision(3, { stepRunId: fakeId(2, '01R'), point: 'step:risk', label: 'needs-review', probability: null, threshold: null, source: 'human', model: null, latencyMs: null }),
-  fakeDecision(4, { stepRunId: fakeId(3, '01R'), point: 'review.finding_resolved', label: 'yes', probability: 0.9375, threshold: 0.9, latencyMs: 812 }),
+  fakeDecision(1, { stepRunId: fakeId(1, '01R'), question: TRIAGE_Q, probabilities: { feature: 0.86, bugfix: 0.11, docs: 0.02, other: 0.01 }, confidence: 0.9, hasState: true }),
+  fakeDecision(2, {
+    stepRunId: fakeId(2, '01R'), point: 'step:risk', label: null, probability: null, threshold: 0.8, cause: 'uncertain', latencyMs: 655, truncated: true,
+    question: RISK_Q, probabilities: { 'needs-review': 0.55, safe: 0.4, other: 0.05 }, confidence: 0.6, hasState: true,
+  }),
+  fakeDecision(3, {
+    stepRunId: fakeId(2, '01R'), point: 'step:risk', label: 'needs-review', probability: null, threshold: null, source: 'human', model: null, latencyMs: null,
+    question: RISK_Q, probabilities: null, confidence: null, hasState: false,
+  }),
+  fakeDecision(4, {
+    stepRunId: fakeId(3, '01R'), point: 'review.finding_resolved', label: 'yes', probability: 0.9375, threshold: 0.9, latencyMs: 812,
+    question: RESOLVED_Q, probabilities: { yes: 0.9375, no: 0.0625 }, confidence: null, hasState: true,
+  }),
   fakeDecision(5, {
     stepRunId: fakeId(3, '01R'), point: 'review.same_finding', label: 'no', probability: null, threshold: 0.85, source: 'default', cause: 'error', model: null, latencyMs: 9120,
     error: { code: 'rate_limited', status: 429, requestId: 'req_01fake', message: 'Too many requests' },

@@ -8,5 +8,5 @@ export {
   createDecisionGateway, type DecisionMemoKey, type DecisionPorts, type DecisionProjectAt, type DecisionSettings, type MemoHit,
 } from './gateway.ts';
 export { type EscalatedDecision, humanRecorder, type HumanRecorderPorts } from './human.ts';
-export { type DecisionsApiPorts, registerDecisionsHandlers } from './handlers.ts';
+export { type DecisionsApiPorts, type DecisionStateAt, registerDecisionsHandlers } from './handlers.ts';
 export { EVAL_THRESHOLDS, type EvalExample, type EvalOptions, type EvalReport, type EvalThresholdRow, runDecisionEval } from './eval.ts';
