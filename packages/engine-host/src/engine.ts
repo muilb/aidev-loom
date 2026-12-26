@@ -2,7 +2,7 @@
 // Dùng chung cho utilityProcess (Electron) và headless (aidev-cli / stdio).
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
+import { createGhLoginReader, createRepoInspector, type GhLoginReader, sweepDiffStores } from '@aidev/adapter-git';
 import { MEMORY_DB, acquireEngineLock, openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import type { JevOptions } from '@aidev/decision-jev';
@@ -63,6 +63,8 @@ export function registerAppHandlers(router: KernelRouter): void {
 export interface RegistrarDeps {
   /** null → command project cần git trả `unsupported` reason `not_configured` (service-project). */
   git: EngineGit | null;
+  /** Login `gh` nhớ chung cho cả engine (T-10-20); vắng → Xem trước không hỏi trước. */
+  ghLogin?: GhLoginReader | undefined;
   /** Dispatch của router (để `SessionPort.cancel` đi qua `session.cancel`); vắng → rename / pin / archive không đăng ký. */
   dispatch?: RouterHost['dispatch'];
   /** Vắng → `workflow.*` trả `unsupported` reason `not_configured`. */
@@ -155,7 +157,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
           promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined)),
-          appVersion,
+          appVersion, ghLogin: deps.ghLogin,
         }),
       } : {}),
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
@@ -328,7 +330,8 @@ export function startEngine(opts: EngineOptions): Engine {
     const git = opts.git ?? null;
     const systemLocales = opts.systemLanguages;
     const workflow = workflowPorts(opts, db, git, onError);
-    const ports = { git, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
+    const ghLogin = git?.gh ? createGhLoginReader(git.gh) : undefined;
+    const ports = { git, ghLogin, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
     const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, fetch: opts.jevFetch, onError });
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
@@ -336,7 +339,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const appVersion = diagnostics.versions?.['app'] === 'unknown' ? undefined : diagnostics.versions?.['app'];
     const config = git ? gitConfigReader(git, onError) : undefined;
     // Tiền kiểm workspace (F10 R1, T-10-08): chốt base, namespace, `git lfs`; worktree tạo khi session chạy lần đầu.
-    const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null }) : undefined;
+    const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, ghLogin }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome, pending: pendingConfigStore(services), onError }) : undefined;
     const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
     const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflow.workflowFiles, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;

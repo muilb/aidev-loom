@@ -1,7 +1,7 @@
 // Cổng Xem trước của `service-workflow-catalog` (F02 R6, R7; T-02-07): base, cảnh báo `.aidev/` chưa commit / chưa push,
 // ràng buộc nhóm. Chỉ git cục bộ, không fetch (Q2-F02-4): `origin/<base>` của lần fetch gần nhất + `fetchedAt`; session
 // fetch và chốt base thật lúc tạo. Project đọc từ `service-project`, ràng buộc nhóm qua `service-config` (ADR-014 §2).
-import { aidevDiffers, commitOf, type GitClient, uncommittedFiles } from '@aidev/adapter-git';
+import { aidevDiffers, commitOf, type GhLoginReader, type GitClient, uncommittedFiles } from '@aidev/adapter-git';
 import { ApiFailure, apiError, type Db, DEFAULT_PROJECT_DECISIONS_SETTINGS, type PreviewBase } from '@aidev/contracts';
 import { type ConfigGitPort, isBranchName, readTeamConstraints, remoteRef } from '@aidev/service-config';
 import { createProjectStore, type WorkflowFilesPort, workflowTrustGate } from '@aidev/service-project';
@@ -18,6 +18,8 @@ export interface PreviewWiringDeps {
   workflowFiles?: WorkflowFilesPort | undefined;
   /** Nội dung `prompt_file` của `entry` ở một commit, để biết prompt gọi lệnh nào; vắng → chỉ xét `prompt` viết thẳng. */
   promptText?: PreviewPorts['promptText'] | undefined;
+  /** Xem trước một workflow có worktree → hỏi trước login `gh`, để lúc bấm Bắt đầu đã có tên branch (F10 R1). */
+  ghLogin?: Pick<GhLoginReader, 'readAhead'> | undefined;
 }
 
 type Meta = NonNullable<ReturnType<ReturnType<typeof createProjectStore>['getActive']>>;
@@ -80,6 +82,7 @@ export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
       const row = store.getActive(projectId);
       if (!row) return { base: null, warnings: [], teamRestrictions: null };
       const m = row.meta;
+      if (workspace && m.settings.namespace === null) d.ghLogin?.readAhead(row.path);
       let pb = workspace ? await previewBase(d.git, row, base) : null;
       // Commit cấu hình = base đã chọn (02 §3.9); bản nhóm vẫn là `origin/<branch base của project>`.
       const ref = { path: row.path, remote: m.remote, baseBranch: m.baseBranch, lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase };
