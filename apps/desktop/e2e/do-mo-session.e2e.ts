@@ -79,11 +79,23 @@ test('đo', async () => {
   const { app, win } = await launch({ AIDEV_HOME: tmp('aidev do home ') });
   try {
     const projectId = await prepare(win, repo, ['planner', 'implementer', 'assistant', 'reviewer']);
-    for (let i = 1; i <= 4; i++) await one(win, `chat không project ${i}`, '', /Chat/);
-    for (let i = 1; i <= 3; i++) await one(win, `chat có project ${i}`, projectId, /Chat/);
-    for (let i = 1; i <= 4; i++) await one(win, `implement ${i}`, projectId, /^Thực hiện một thay đổi/);
-    await win.waitForTimeout(65_000);
-    await one(win, 'implement 5 (fetch lại)', projectId, /^Thực hiện một thay đổi/);
+    for (const lang of ['vi', 'ja']) {
+      await win.evaluate((l) => (window as unknown as { aidev: { call(n: string, i: unknown): Promise<unknown> } }).aidev.call('settings.update', { general: { language: l } }), lang);
+      await win.reload();
+      await win.waitForTimeout(3000);
+      await win.keyboard.press('Control+N');
+      const dlg = win.getByRole('dialog').filter({ has: win.locator('.ns-start') });
+      await dlg.getByRole('combobox').first().selectOption(projectId);
+      await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi/ }).check();
+      await dlg.locator('textarea').first().fill('Thêm validate email cho form đăng ký
+Chỉ sửa phần client, giữ nguyên API.');
+      await win.waitForFunction(() => document.querySelector('.ns-start')?.getAttribute('aria-disabled') === 'false', undefined, { timeout: 90_000 });
+      await dlg.locator('button.ns-start').click();
+      await win.waitForTimeout(700);
+      const b = (await win.screenshot({ type: 'jpeg', quality: 45 })).toString('base64');
+      for (let i = 0; i < b.length; i += 4000) console.log(`IMG|${lang}|${b.slice(i, i + 4000)}`);
+      await win.waitForTimeout(8000);
+    }
   } finally {
     await app.close();
   }
