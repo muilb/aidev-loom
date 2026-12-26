@@ -8,6 +8,7 @@ export * from './roles.ts';
 export * from './team.ts';
 export * from './agent-text.ts';
 export * from './redact.ts';
+export * from './partial-text.ts';
 export * from './decision.ts';
 export * from './decide.ts';
 export * from './checks.ts';
