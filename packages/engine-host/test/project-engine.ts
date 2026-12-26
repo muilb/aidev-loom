@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createDefaultGit, RepoMutex } from '@aidev/adapter-git';
+import { createProcessRunner } from '@aidev/adapter-process';
 import { type ApiError, type AuditKeyring, type SessionBase, type WorkflowPreview, type WorkflowTrustInfo, workflowTrustFiles, type WorkspacePin } from '@aidev/contracts';
 import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
@@ -50,27 +51,33 @@ interface Ctl {
   run?: Hook;
   /** Đồng hồ của phần gộp fetch 60 s: mỗi lần đồng đội đẩy thì tua đi, để session sau fetch lại. */
   skew: number;
+  /** Mọi lệnh git engine đã chạy (bỏ phần `-c` chung), kể cả lệnh của workspace dùng chung. */
+  ran?: string[];
 }
 
 export function engineGit(home: string, ctl: Ctl) {
   const mutex = new RepoMutex();
-  return { ...createDefaultGit({ mutex, emptyHooksDir: path.join(home, 'hooks'), now: () => Date.now() + ctl.skew }), mutex };
+  const real = createProcessRunner();
+  const runner: typeof real = {
+    ...real,
+    async run(req) {
+      const args = req.args.slice(req.args.indexOf('core.useReplaceRefs=false') + 1);
+      ctl.ran?.push(args.join(' '));
+      await ctl.run?.(args);
+      return real.run(req);
+    },
+  };
+  return { ...createDefaultGit({ runner, mutex, emptyHooksDir: path.join(home, 'hooks'), now: () => Date.now() + ctl.skew }), mutex };
 }
 
 function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[]) {
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
-  const real = engineGit(home, hook);
-  const before = async (args: readonly string[]) => void (await hook.run?.(args));
-  const g = {
-    run: async (...a: Parameters<typeof real.git.run>) => (await before(a[1]), real.git.run(...a)),
-    out: async (...a: Parameters<typeof real.git.out>) => (await before(a[1]), real.git.out(...a)),
-  };
   const workflowsDir = path.join(home, 'wf');
   put(workflowsDir, { 'demo.yaml': flow('demo', 'Gốc'), 'xem.yaml': flow('xem', 'Gốc xem', { none: true }), 'chat.yaml': 'schema: aidev/workflow@1\nid: chat\ntitle: Chat\nsteps:\n  - { id: chat, uses: agent, loop: input, with: { role: assistant, profile: chat, prompt: x } }\n' });
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: echoScript }));
   const engine = startEngine({
-    aidevHome: home, keyring: RING, providers, git: { ...real, git: { ...real.git, ...g }, gh: null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
+    aidevHome: home, keyring: RING, providers, git: { ...engineGit(home, hook), gh: null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
   });
   engines.push(engine);
   return engine;
@@ -92,7 +99,7 @@ export async function boot(files: Files = FIX, o: { remote?: false; on?: false }
     git(repo, 'push', '-q', '-u', 'origin', 'main');
   }
   const errors: string[] = [];
-  const hook: Ctl = { skew: 0 };
+  const hook: Ctl = { skew: 0, ran: [] };
   /** Đồng đội đẩy commit lên branch của remote. */
   const push = (changed: Files, branch = 'main') => {
     const other = path.join(root, `b${randomBytes(3).toString('hex')}`);

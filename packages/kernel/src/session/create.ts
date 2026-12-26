@@ -21,6 +21,10 @@ import type { AgentResolution, KernelRuntime, ResolveSkip } from './runtime.ts';
 import { resolveWorkflow } from './workflow.ts';
 
 const logTiming = (o: Record<string, unknown>): void => appendFileSync(join(tmpdir(), 'aidev-timing.jsonl'), `${JSON.stringify({ at: Date.now(), ...o })}\n`);
+function lapTimer(): (stage: string) => void {
+  let t = performance.now();
+  return (stage) => { const n = performance.now(); logTiming({ k: 'create', stage, ms: n - t }); t = performance.now(); };
+}
 type CreateInput = ApiParsedInput<'session.create'>;
 
 function fail(code: ApiError['code'], message: string, extra: Omit<ApiError, 'code' | 'message'> = {}): never {
@@ -81,11 +85,9 @@ export interface SessionFork {
   forkSha: string;
 }
 
-export async function createSession(
-  services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput, fork?: SessionFork,
-): Promise<SessionDetail> {
-  let t = performance.now();
-  const lap = (stage: string): void => { const n = performance.now(); logTiming({ k: 'create', stage, ms: n - t }); t = performance.now(); };
+/** Phần đọc và kiểm của một lần tạo: chốt workflow, base, agent, dựng snapshot. Chưa ghi session. */
+async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: SessionFork | undefined) {
+  const lap = lapTimer();
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
@@ -128,15 +130,23 @@ export async function createSession(
   });
   if (!built.ok) fail('validation_failed', 'Không đọc được prompt_file của workflow', { fieldErrors: built.fieldErrors });
   lap('buildSnapshot');
-  const { hash } = built.record;
+  return { projectId, workflow, pin, budget, record: built.record, ...checked.value };
+}
+
+export async function createSession(
+  services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput, fork?: SessionFork,
+): Promise<SessionDetail> {
+  const prepare = () => prepareSession(rt, input, fork);
+  const { projectId, workflow, pin, budget, record, request, params } = await (rt.refView ? rt.refView(prepare) : prepare());
+  const { hash } = record;
+  const lap = lapTimer();
   const now = services.now();
   const id = newId(now);
-  const { request, params } = checked.value;
   const title = input.title ?? defaultSessionTitle(workflow, request, params);
 
   services.events.transact((emit) => {
     assertTransition(null, 'queued');
-    insertSnapshot(services.db, built.record, now);
+    insertSnapshot(services.db, record, now);
     const seq = services.db.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM sessions').get<{ n: number }>()?.n ?? 1;
     services.db
       .prepare(

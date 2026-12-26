@@ -51,6 +51,36 @@ describe('kernel/session — session.create (T-04-08)', () => {
     expect(h.published.map((p) => p.topic)).toEqual(['sessions', `session:${s.id}`]);
   });
 
+  it('T-10-19: phần đọc chạy trong một `refView` cho mỗi lần tạo, phần ghi session nằm ngoài; bị chặn thì không ghi gì', async () => {
+    let inside = 0;
+    const seen: string[] = [];
+    let block = false;
+    const gate: ProjectGate = { check: async () => (seen.push(`cổng ${inside}`), block ? new ApiFailure({ code: 'trust_required', message: 'x' }) : null) };
+    const rt = stubRuntime();
+    h = harness();
+    h.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(PROJECT_ID, 'web-shop', 'C:/repo/web-shop');
+    attachRuntime(h.services, {
+      ...rt, projectGate: gate,
+      refView: async (read) => {
+        inside++;
+        try {
+          return await read();
+        } finally {
+          seen.push(`đóng, ${count('SELECT COUNT(*) AS n FROM sessions')} session`);
+          inside--;
+        }
+      },
+    });
+    registerSessionHandlers(h.router);
+    const create = () => h.call('session.create', { workflowId: 'chat', projectId: PROJECT_ID, request: 'a' });
+    await create();
+    await create();
+    expect(seen).toEqual(['cổng 1', 'đóng, 0 session', 'cổng 1', 'đóng, 1 session']);
+    block = true;
+    expect(await failure(create())).toMatchObject({ code: 'trust_required' });
+    expect([inside, count('SELECT COUNT(*) AS n FROM sessions')]).toEqual([0, 2]);
+  });
+
   it('seq tăng dần; cùng workflow + agent dùng chung một snapshot', async () => {
     setup();
     const { session: a } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'chat', request: 'a' });

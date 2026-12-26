@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const logTiming = (o: Record<string, unknown>): void => appendFileSync(join(tmpdir(), 'aidev-timing.jsonl'), `${JSON.stringify({ at: Date.now(), ...o })}\n`);
 
+import { refsMoved } from './ref-view.ts';
 
 export const LOCAL_TIMEOUT_MS = 120_000;
 export const NETWORK_TIMEOUT_MS = 300_000;
@@ -131,6 +132,9 @@ export function pinGit(git: GitClient, workTree: string, gitDir: string, commonD
  */
 export const NETWORK_SUBCOMMANDS: ReadonlySet<string> = new Set(['fetch', 'push', 'ls-remote', 'pull', 'clone', 'submodule', 'lfs', 'worktree', 'checkout']);
 
+/** Lệnh của engine có thể đổi ref: chạy xong (kể cả lỗi, bị dừng) thì `readOnce` không dùng lại ref đã đọc trước đó. */
+const REF_WRITERS: ReadonlySet<string> = new Set(['fetch', 'push', 'pull', 'commit', 'update-ref', 'worktree', 'checkout', 'branch', 'submodule']);
+
 /** Lệnh con của `git <args>`: đối số đầu không phải option, bỏ qua giá trị của `-c` / `-C` (pinGit dùng dạng `--x=`). */
 export function gitSubcommand(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
@@ -162,7 +166,9 @@ export function createGitClient(o: GitClientOptions): GitClient {
       passEnv: envFor(args),
     };
     const t0 = performance.now();
-    const res = await o.runner.run(req);
+    const res = await o.runner.run(req).finally(() => {
+      if (REF_WRITERS.has(gitSubcommand(args) ?? '')) refsMoved();
+    });
     logTiming({ k: 'git', cmd: args.slice(0, 4).join(' ').slice(0, 80), ms: performance.now() - t0 });
     const ok = opts.okCodes ?? [0];
     if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res);
