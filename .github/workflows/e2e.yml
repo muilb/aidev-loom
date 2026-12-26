@@ -92,6 +92,7 @@ jobs:
         run: pnpm --filter @aidev/desktop run e2e
         env:
           CI: 'true'
+          DO_GH_TOKEN: ${{ github.token }}
       - name: Upload ảnh chụp 6 màn VI/JA (AC-16-10) để xem khi demo
         if: always()
         uses: actions/upload-artifact@v4

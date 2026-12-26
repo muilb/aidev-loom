@@ -52,7 +52,11 @@ async function one(win: Page, label: string, projectId: string, wf: RegExp): Pro
   console.log(`DO|${label}|nút sẵn sàng ${ready}|đóng hộp ${r(m.closed - m.click)}|màn session ${r(m.shown - m.click)}|session thật ${r(m.real - m.click)}`);
   console.log(`DO|  UI: ${calls.filter((c) => c.t0 < m.real).map((c) => `${c.name} ${r(c.t0 - m.click)}→${c.t1 < 0 ? '…' : r(c.t1 - m.click)}`).join('; ')}`);
   console.log(`DO|  engine: ${rows.filter((x) => x.k === 'create').map((x) => `${x.stage} ${r(x.ms)}`).join('; ')}; git ${gits.length} lệnh, tổng ${r(gits.reduce((a, x) => a + x.ms, 0))}`);
-  console.log(`DO|  git: ${gits.map((x) => `${x.cmd} ${r(x.ms)}`).join(' | ')}`);
+  const gh = rows.filter((x) => x.k === 'gh') as unknown as { cmd: string; ms: number; code: number }[];
+  console.log(`DO|  gh: ${gh.map((x) => `${x.cmd} ${r(x.ms)} (exit ${x.code})`).join(' | ') || 'không gọi'}`);
+  const at = rows as unknown as { k: string; stage?: string; cmd?: string; ms: number; at: number }[];
+  const t0 = at.length ? Math.min(...at.map((x) => x.at - x.ms)) : 0;
+  console.log(`DO|  trình tự: ${at.slice(0, lastStage + 1).filter((x) => x.k !== 'create').map((x) => `${(x.k === 'gh' ? 'GH ' : '') + (x.cmd ?? '').slice(0, 22)} @${r(x.at - x.ms - t0)}+${r(x.ms)}`).join(' | ')}`);
   await win.waitForTimeout(4000);
 }
 
@@ -76,15 +80,39 @@ test('đo', async () => {
   git(src, 'remote', 'set-url', 'origin', bare);
   git(src, 'fetch', '-q', 'origin');
   const repo = git(src, 'rev-parse', '--show-toplevel').replaceAll('/', path.sep);
-  const { app, win } = await launch({ AIDEV_HOME: tmp('aidev do home ') });
-  try {
-    const projectId = await prepare(win, repo, ['planner', 'implementer', 'assistant', 'reviewer']);
-    for (let i = 1; i <= 4; i++) await one(win, `chat không project ${i}`, '', /Chat/);
-    for (let i = 1; i <= 3; i++) await one(win, `chat có project ${i}`, projectId, /Chat/);
-    for (let i = 1; i <= 4; i++) await one(win, `implement ${i}`, projectId, /^Thực hiện một thay đổi/);
-    await win.waitForTimeout(65_000);
-    await one(win, 'implement 5 (fetch lại)', projectId, /^Thực hiện một thay đổi/);
-  } finally {
-    await app.close();
-  }
+  const session = async (label: string, env: Record<string, string>, n: number, fetchAgain = false) => {
+    const { app, win } = await launch({ AIDEV_HOME: tmp('aidev do home '), ...env });
+    try {
+      const projectId = await prepare(win, repo, ['planner', 'implementer', 'assistant', 'reviewer']);
+      for (let i = 1; i <= n; i++) await one(win, `${label}: implement ${i}`, projectId, /^Thực hiện một thay đổi/);
+      if (!fetchAgain) return;
+      await win.waitForTimeout(65_000);
+      await one(win, `${label}: implement ${n + 1} (fetch lại)`, projectId, /^Thực hiện một thay đổi/);
+    } finally {
+      await app.close();
+    }
+  };
+  // Lần gọi `gh` đầu tiên trên máy nằm ở đây: chưa đăng nhập, không ra mạng.
+  await session('chưa đăng nhập', { GH_CONFIG_DIR: tmp('aidev-gh-config-') }, 3, true);
+  const token = process.env['DO_GH_TOKEN'] ?? '';
+  const raw = (label: string, args: string[], env: Record<string, string>) => {
+    const ms: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const t = performance.now();
+      try {
+        execFileSync('gh', args, { stdio: 'pipe', env: { ...process.env, ...env } });
+      } catch {}
+      ms.push(Math.round(performance.now() - t));
+    }
+    console.log(`DO|gh trực tiếp|${label}|${ms.join(' ')}`);
+  };
+  raw('--version', ['--version'], {});
+  raw('api rate_limit (có mạng)', ['api', 'rate_limit', '--jq', '.rate.limit'], { GH_TOKEN: token });
+  // `gh` thật ra mạng thật và trả một login: token của máy CI không hỏi được `user`, nên shim đổi sang `rate_limit`.
+  const dir = tmp('aidev-gh-');
+  const real = execFileSync('where', ['gh'], { encoding: 'utf8' }).split(/\r?\n/)[0];
+  const shim = path.join(dir, 'gh.cmd');
+  fs.writeFileSync(shim, `@if not "%~1"=="api" exit /b 1\r\n@"${real}" api rate_limit --jq .rate.limit\r\n`);
+  console.log(`DO|shim: ${execFileSync('cmd', ['/d', '/c', shim, 'api', 'user'], { encoding: 'utf8', env: { ...process.env, GH_TOKEN: token } }).trim()}`);
+  await session('đã đăng nhập', { GH_TOKEN: token, AIDEV_E2E_GH: shim, GH_CONFIG_DIR: tmp('aidev-gh-config-') }, 4);
 });
