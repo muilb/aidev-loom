@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R4b, AC-03-16–20 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R4c, AC-03-18–21 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -15,7 +15,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 ## 4. Hành vi
 **Theo phase:**
 - Phase 1 (đủ cho chat F04): R1 (tiêu đề, chip trạng thái, thời gian chạy, Huỷ), R4, R8, R9, R10.
-- Phase 2: R1 đầy đủ, R2, R3, R4b, R5, R6, R7, R11, R14.
+- Phase 2: R1 đầy đủ, R2, R3, R4c, R5, R6, R7, R11, R14.
 - Phase 3 (đi cùng F07): R12, R13.
 
 - R1. **Header**: tiêu đề (sửa được), yêu cầu (một dòng, bấm để bung đầy đủ), workflow + nguồn, project, nhãn mức cô lập, chip trạng thái (+ lý do khi failed), đồng hồ thời gian chạy, thanh budget (token / phút đã dùng so với trần), nút điều khiển theo trạng thái:
@@ -33,8 +33,9 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động".
 - R3. **Thẻ "Cần bạn"** (khi `waiting`): ghim trên cùng; nội dung theo loại approval (F09), approval lấy theo `SessionDetail.pendingApprovalId`. Header có nút "Mở thẻ duyệt" khi có id: cuộn tới thẻ và focus như Ctrl+Shift+N (F16 R13). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
 - R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
-- R4b. **Câu trả lời hiện dần** (02 §5 "Chữ dở", §11): trong lúc agent viết, khối chữ đang viết hiện ở cuối lượt, cập nhật tối đa 10 lần/giây; áp dụng cho chat (F04) và mọi bước agent của workflow.
+- R4c. **Câu trả lời hiện dần** (02 §5 "Chữ dở", §11): trong lúc agent viết, khối chữ đang viết hiện ở cuối lượt, cập nhật tối đa 10 lần/giây; áp dụng cho chat (F04) và mọi bước agent của workflow.
   - Chỉ hiện phần engine đã che secret và đã ổn định; phần đuôi chưa ổn định (có thể là đầu một khoá) chưa hiện. Phần model suy nghĩ không hiện, như trước.
+  - Chữ hiện theo từng từ: phần đã ổn định dừng ở khoảng trắng hoặc xuống dòng gần nhất. Chữ không có khoảng trắng (như tiếng Nhật liền một đoạn) chỉ hiện khi gặp khoảng trắng hoặc xuống dòng (Owner chấp nhận 2026-12-26). Khối khoá riêng chỉ hiện (đã che) khi có dòng END hoặc hết lượt.
   - Markdown dở dang vẽ bằng cùng bộ markdown an toàn của R4 (không HTML thô, AC-03-08); khối code hay bảng chưa đóng được vẽ như đã đóng tạm, không hiện cú pháp thô rồi nhảy hình.
   - Bản đầy đủ tới (`text_partial_end` lý do `final`, rồi mục `text`) thay thế tại chỗ: nội dung không hiện hai lần, vị trí cuộn không nhảy.
   - Tự cuộn theo chữ mới chỉ khi đang ở cuối (như R4); người dùng đã cuộn lên thì không bị kéo xuống.
@@ -42,7 +43,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - `prefers-reduced-motion`: không có hiệu ứng chuyển động (con trỏ nhấp nháy, mờ dần, cuộn mượt); chữ vẫn cập nhật, cuộn nhảy thẳng.
   - Lượt bị dừng hoặc lỗi giữa chừng (`stopped` / `failed`), session rời `running`, hay mất kết nối engine khi khối còn mở → giữ phần đã hiện, làm mờ, nhãn "Bị ngắt — phần này không được lưu". Phần đó mất khi rời màn hay tải lại, vì không được lưu; mục dừng / lỗi của lượt vẫn có trong transcript.
   - Provider không gửi chữ dở (Codex với SDK đang khoá, provider giả không cấu hình) → câu trả lời hiện cả khối một lượt như trước.
-  - Dấu hiệu "đang chờ model trả lời" không thuộc R4b; chữ dở chỉ thêm vào sau dấu hiệu đó, không thay cách hiển thị của nó.
+  - Dấu hiệu "đang chờ model trả lời" thuộc F03 R4b (T-03-30, PR #645 vào int), không thuộc R4c; chữ dở chỉ thêm vào sau dấu hiệu đó, không thay cách hiển thị của nó.
 - R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
 - R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
 - R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang, mới nhất trên cùng (Owner chốt 2026-12-17): trang đầu là các event mới nhất, "Tải thêm" lấy event cũ hơn, event realtime chèn lên đầu.
@@ -118,11 +119,11 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-12: Bấm "Bỏ qua" một finding mà để trống lý do → không lưu được; có lý do → finding `dismissed`, hiện gạch, có nút "Mở lại", và không nằm trong findings đưa cho agent ở vòng sau (khớp `step_run_feedback`). Bấm "Mở lại" → finding `reopened`, vào lại findings của vòng sau.
 - AC-03-13: Lượt agent được đưa 3 mục memory (2 engine, 1 Jev) và agent tự đọc thêm 1 mục → dòng "Memory: 3 mục (2 engine, 1 Jev)"; danh sách có điểm + lý do khớp bản ghi `memory_usage`; mục tự đọc có dấu riêng.
 - AC-03-14: Session đã push branch và có PR → header hiện đúng `aidev/<user>/<seq>-<slug>` (bấm chép đúng chuỗi) và link PR; session `queued` vì hết slot → chip `◌ queued` kèm "Chờ slot (2/2 đang chạy)".
-- AC-03-16: Provider giả gửi chữ dở chứa khoá (mọi mẫu của bộ che secret, khối khoá riêng), khoá bị cắt ở mọi vị trí giữa hai mẩu → không đợt push nào của `session:<id>` chứa phần của khoá mà bản `text` cuối che, kể cả khi lượt bị dừng ngay sau mẩu đầu của khoá.
-- AC-03-17: Lượt có chữ dở rồi bản `text` đầy đủ → chữ hiện dần, bản đầy đủ thay tại chỗ, nội dung chỉ xuất hiện một lần; file transcript JSONL, bảng `events` (cả chuỗi hash) và DB không chứa chữ dở nào; tải lại màn → chỉ còn bản đầy đủ.
-- AC-03-18: Bấm Dừng lượt (hoặc provider giả lỗi) khi khối đang viết → phần đã hiện được giữ, có nhãn "Bị ngắt — phần này không được lưu"; tải lại màn → không còn phần đó, chỉ còn mục dừng / lỗi của lượt.
-- AC-03-19: 8 session cùng viết chữ dở → mỗi `session:<id>` nhận ≤ 10 event `text_partial` mỗi giây; mỗi đợt chỉ vẽ lại dòng chữ dở, không vẽ lại các mục transcript khác.
-- AC-03-20: Vùng chữ dở có `aria-busy`, không nằm trong `aria-live`; khối xong → câu trả lời được thông báo đúng một lần; bật `prefers-reduced-motion` → không có animation; markdown dở có khối code chưa đóng → vẽ như khối code, không có HTML thô.
+- AC-03-17: Provider giả gửi chữ dở chứa khoá (mọi mẫu của bộ che secret, khối khoá riêng), khoá bị cắt ở mọi vị trí giữa hai mẩu → không đợt push nào của `session:<id>` chứa phần của khoá mà bản `text` cuối che, kể cả khi lượt bị dừng ngay sau mẩu đầu của khoá.
+- AC-03-18: Lượt có chữ dở rồi bản `text` đầy đủ → chữ hiện dần, bản đầy đủ thay tại chỗ, nội dung chỉ xuất hiện một lần; file transcript JSONL, bảng `events` (cả chuỗi hash) và DB không chứa chữ dở nào; tải lại màn → chỉ còn bản đầy đủ.
+- AC-03-19: Bấm Dừng lượt (hoặc provider giả lỗi) khi khối đang viết → phần đã hiện được giữ, có nhãn "Bị ngắt — phần này không được lưu"; tải lại màn → không còn phần đó, chỉ còn mục dừng / lỗi của lượt.
+- AC-03-20: 8 session cùng viết chữ dở → mỗi `session:<id>` nhận ≤ 10 event `text_partial` mỗi giây; mỗi đợt chỉ vẽ lại dòng chữ dở, không vẽ lại các mục transcript khác.
+- AC-03-21: Vùng chữ dở có `aria-busy`, không nằm trong `aria-live`; khối xong → câu trả lời được thông báo đúng một lần; bật `prefers-reduced-motion` → không có animation; markdown dở có khối code chưa đóng → vẽ như khối code, không có HTML thô.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
 
 ## 8. Câu hỏi mở

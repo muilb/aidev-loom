@@ -1,4 +1,4 @@
-// Chữ dở của câu trả lời (02 §5 "Chữ dở", §11; F03 R4b): chỉ để hiển thị, không ghi transcript / `events` / DB.
+// Chữ dở của câu trả lời (02 §5 "Chữ dở", §11; F03 R4c): chỉ để hiển thị, không ghi transcript / `events` / DB.
 // Engine đẩy phần đã che và đã ổn định (`redactStablePrefix`) dưới dạng bản vá {from, text}; UI ghép lại bằng
 // `applyPartialTextPatch`. Hàm thuần, engine và UI dùng chung.
 
