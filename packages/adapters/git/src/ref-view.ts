@@ -4,11 +4,11 @@
 // của engine (`refsMoved`, gọi ở `createGitClient`) làm mọi kết quả đọc trước đó hết dùng, nên không ai nhận sha từ trước khi
 // fetch. Không nhớ lỗi: bước sau đọc lại như chưa có gì.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { GitClient } from './git.ts';
 
 interface RefView {
   open: boolean;
-  reads: Map<GitClient, Map<string, Promise<unknown>>>;
+  /** Theo client git (đối tượng), rồi theo khoá. */
+  reads: Map<object, Map<string, Promise<unknown>>>;
 }
 
 const views = new AsyncLocalStorage<RefView>();
@@ -30,8 +30,8 @@ export async function withRefView<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Trong phạm vi đọc: `read` chạy một lần cho mỗi `key` (các lời gọi cùng lúc dùng chung). Ngoài phạm vi: chạy thẳng. */
-export function readOnce<T>(git: GitClient, key: string, read: () => Promise<T>): Promise<T> {
+/** Trong phạm vi đọc: `read` chạy một lần cho mỗi `key` của client `git` (các lời gọi cùng lúc dùng chung). Ngoài phạm vi: chạy thẳng. */
+export function readOnce<T>(git: object, key: string, read: () => Promise<T>): Promise<T> {
   const view = views.getStore();
   if (!view?.open) return read();
   const reads = view.reads.get(git) ?? new Map<string, Promise<unknown>>();
