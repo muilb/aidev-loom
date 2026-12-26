@@ -44,7 +44,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R10. Chat (F04) dùng cùng màn hình nhưng ẩn dải bước và tab Thay đổi khi không có workspace.
 - R11. **Quyết định (Jev, F14)**:
   - Bước `decide` trong dải bước hiện nhãn kết quả + xác suất (`triage → feature 0.86`).
-  - Bấm vào → thẻ quyết định gồm câu hỏi, thanh xác suất từng phương án, ngưỡng, nguồn (`jev` / `human` / `default` / `memo`), model, độ trễ, nút "Xem state đã gửi".
+  - Bấm vào → thẻ quyết định gồm câu hỏi, thanh xác suất từng phương án, ngưỡng, nguồn (`jev` / `human` / `default` / `memo`), model, độ trễ, nút "Xem state đã gửi" (đọc bằng `decisions.get`, F14 §6; hiện nguyên văn dạng chữ thuần).
   - Quyết định của điểm built-in (review, scope) hiện trong tab Sự kiện cùng dạng thẻ.
   - Header có thêm số lần gọi Jev / trần (ví dụ `Jev 3/50`).
 - R12. **Theo vòng** (02 §2.3, §10.3): dải bước có công tắc "Theo vòng". Bật lên, mỗi vòng là một khối gồm:
