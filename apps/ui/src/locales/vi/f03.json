@@ -49,6 +49,28 @@
       "more": "Còn {{count}} bản ghi không hiện (vượt trần 500)."
     }
   },
+  "live": {
+    "at": "Bước {{step}}",
+    "elapsed": "Đã được",
+    "sending": "Đang gửi tin nhắn",
+    "preparing": "Đang chuẩn bị lượt agent",
+    "thinking": "{{agent}} đang suy nghĩ",
+    "tool": "{{agent}} đang chạy công cụ",
+    "retrying": "Gặp lỗi tạm thời, đang chờ để chạy lại",
+    "step": "Đang chạy",
+    "starting": "Đang chuẩn bị thư mục làm việc và bước đầu tiên",
+    "between": "Đang chuyển sang bước tiếp theo",
+    "queued": "Đang xếp hàng chờ chạy",
+    "human": "Đang chờ bạn trả lời ở thẻ phía trên",
+    "children": "Đang chờ session con",
+    "uses": {
+      "check": "Đang chạy kiểm tra",
+      "policy": "Đang kiểm tra policy",
+      "decide": "Đang ra quyết định",
+      "commit": "Đang commit",
+      "pr": "Đang đẩy branch và tạo PR"
+    }
+  },
   "header": {
     "label": "Thông tin session",
     "rename": "Đổi tên",

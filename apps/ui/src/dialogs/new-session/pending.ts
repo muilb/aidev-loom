@@ -21,6 +21,8 @@ export interface PendingSession {
   title: string;
   workflowTitle: string;
   request: string | null;
+  /** Lúc bấm Bắt đầu (epoch ms), để màn chờ hiện đã đợi bao lâu. */
+  startedAt: number;
 }
 
 /** Id tạm của lần mở hộp thoại thứ `n` (mỗi lần mở tạo nền nhiều nhất một session). */
@@ -28,7 +30,7 @@ export const pendingId = (n: number): string => `${PENDING_OBJECT_PREFIX}${n}`;
 
 export function pendingSession(id: string, a: Submitted): PendingSession {
   const title = a.title.trim() || defaultSessionTitle(a.workflow, a.request, a.params);
-  return { id, projectId: a.projectId, title, workflowTitle: a.workflow.title, request: a.request };
+  return { id, projectId: a.projectId, title, workflowTitle: a.workflow.title, request: a.request, startedAt: Date.now() };
 }
 
 /** Theo dõi một lần tạo chạy nền: form gọi `start` rồi bị gỡ, `failed` chạy sau đó. Vắng → hộp thoại mở tới khi tạo xong. */

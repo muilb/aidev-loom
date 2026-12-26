@@ -25,6 +25,9 @@ import { EventsTab } from '../events/EventsTab.tsx';
 import { useSessionEvents } from '../events/useSessionEvents.ts';
 import { StepStrip, type StepFilter } from '../steps/StepStrip.tsx';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
+import { LiveStatus } from '../live/LiveStatus.tsx';
+import { liveOf } from '../live/model.ts';
+import { useSessionSteps } from '../steps/useSessionSteps.ts';
 import { SessionTabs, type SessionTab } from './SessionTabs.tsx';
 import './view.css';
 
@@ -75,6 +78,8 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
   const { tabs, diff, checks } = useTabs(session, filter);
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   const events = useSessionEvents(session.id, active === 'events');
+  const stepsQuery = useSessionSteps(session.id);
+  const steps = stepsQuery.data;
   const needYou = useRef<HTMLDivElement>(null);
   const openFromCard = (target: CardTarget) => {
     // Bỏ lọc theo bước: phần thẻ nhắc tới có thể thuộc bước khác.
@@ -85,7 +90,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
   return (
     <div className="sv">
       <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApprovalCard(needYou.current)} />
-      <StepStrip sessionId={session.id} waiting={session} selected={filter} onSelect={setFilter} />
+      <StepStrip sessionId={session.id} q={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
       <GitConfigFailure session={session} />
       <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} rootRef={needYou} />
       {filter !== null && FILTERED_TABS.has(active) && (
@@ -105,9 +110,11 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
           ) : active === 'events' ? (
             <EventsTab q={events} onOpen={openFromCard} />
           ) : (
-            <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
+            <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} session={session} steps={steps} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
           )}
         </SessionTabs>
+        {/* Tab Hội thoại tự vẽ dòng này ngay dưới dòng cuối; tab khác chỉ biết tới mức bước. */}
+        {active !== 'conversation' && <LiveStatus live={liveOf({ session, steps, entries: null })} />}
       </div>
     </div>
   );

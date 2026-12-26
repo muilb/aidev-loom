@@ -1,0 +1,15 @@
+/* Dòng "đang làm gì" cuối hội thoại (F03 R4b). Một dòng, cao cố định để khung cuộn không nhảy khi đổi việc. */
+.lv { display: flex; align-items: center; gap: var(--space-2); flex: none; margin: 0; padding: var(--space-2) var(--space-3); color: var(--fg-muted); font-size: 13px; white-space: nowrap; overflow: hidden; }
+.lv > * { flex: none; }
+.lv-step { color: var(--fg); font-weight: 600; }
+.lv > .lv-tool { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); color: var(--fg); }
+.lv-time { font-variant-numeric: tabular-nums; }
+.lv[data-kind='human'] { color: var(--fg); }
+/* Vòng quay = app đang làm việc; tắt chuyển động thì còn vòng tròn hở và đồng hồ vẫn chạy. */
+.lv-spin { width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .lv-spin { animation: lv-spin 0.9s linear infinite; }
+}
+@keyframes lv-spin {
+  to { transform: rotate(360deg); }
+}

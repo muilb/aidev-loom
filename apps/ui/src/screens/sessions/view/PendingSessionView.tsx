@@ -2,6 +2,7 @@
 // `SessionView` của session thật; người dùng rời đi trong lúc chờ thì session vẫn được tạo và hiện ở cây.
 import { useTranslation } from 'react-i18next';
 import { usePendingSession } from '../../../dialogs/new-session/index.ts';
+import { ElapsedSince, Spinner } from '../live/parts.tsx';
 import './view.css';
 
 export function PendingSessionView({ id }: { id: string }) {
@@ -12,10 +13,12 @@ export function PendingSessionView({ id }: { id: string }) {
     <div className="sv-pending" aria-busy="true">
       <h2>{p.title}</h2>
       <p className="sv-pending-meta">{p.workflowTitle}</p>
-      <p role="status">
-        {t('pending.creating')}
-        {p.projectId !== null && ` ${t('pending.project')}`}
-      </p>
+      <div className="sv-pending-status">
+        <Spinner />
+        <p role="status">{t('pending.creating')}</p>
+        <ElapsedSince since={p.startedAt} />
+      </div>
+      {p.projectId !== null && <p>{t('pending.project')}</p>}
       {p.request !== null && p.request !== p.title && <p className="sv-pending-request">{p.request}</p>}
     </div>
   );

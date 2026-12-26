@@ -1,5 +1,6 @@
 // Danh sách transcript ảo hoá (F03 R4, AC-03-03: transcript lớn chỉ dựng phần đang nhìn thấy — TanStack Virtual).
-// - Tự cuộn xuống cuối khi có dòng mới, chỉ khi người dùng đang ở cuối.
+// - Tự cuộn xuống cuối khi có dòng mới hoặc khung đổi chiều cao, chỉ khi người dùng đang ở cuối; tin chính họ vừa gửi thì
+//   luôn cuộn tới.
 // - Cuộn gần đầu → tải trang cũ hơn; giữ nguyên vị trí đang đọc khi chèn trang cũ vào đầu.
 // - Nút "Tải tin cũ hơn" cho bàn phím / trình đọc màn hình (NFR-09).
 // Component thuần: nhận dòng đã dựng (`buildRows`), dùng chung cho tab Hội thoại (F03) và khung chat (F04).
@@ -31,13 +32,15 @@ interface Snapshot {
   last: string | undefined;
   scrollHeight: number;
   scrollTop: number;
+  /** Chiều cao khung: dòng "đang làm gì", ô nhập hiện ra làm khung thấp đi. */
+  height: number;
 }
 
 export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label, turnExtra }: TranscriptViewProps) {
   const { t } = useTranslation('f03');
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
-  const prev = useRef<Snapshot>({ first: undefined, last: undefined, scrollHeight: 0, scrollTop: 0 });
+  const prev = useRef<Snapshot>({ first: undefined, last: undefined, scrollHeight: 0, scrollTop: 0, height: 0 });
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -47,19 +50,21 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
     overscan: 6,
   });
 
+  const height = virtualizer.scrollRect?.height ?? 0;
   // Sau mỗi lần đổi dòng: chèn đầu → giữ chỗ đang đọc; thêm cuối khi đang ở cuối → cuộn theo.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const first = rows[0]?.key;
-    const last = rows[rows.length - 1]?.key;
+    const end = rows[rows.length - 1];
+    const last = end?.key;
     const p = prev.current;
     if (el && p.first !== undefined && first !== p.first && rows.some((r) => r.key === p.first)) {
       el.scrollTop = p.scrollTop + (el.scrollHeight - p.scrollHeight);
-    } else if (rows.length > 0 && last !== p.last && atBottom.current) {
+    } else if (last !== p.last ? atBottom.current || (end?.kind === 'user' && end.unsent) : height !== p.height && atBottom.current) {
       virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
     }
-    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0 };
-  }, [rows, virtualizer]);
+    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0, height };
+  }, [rows, virtualizer, height]);
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
