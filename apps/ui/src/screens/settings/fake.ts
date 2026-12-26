@@ -4,6 +4,7 @@ import {
   APP_BUDGET_CAP,
   ApiFailure,
   AppSettingsSchema,
+  applyUiPatch,
   DEFAULT_CHAT_BUDGET,
   DEFAULT_DECISIONS_APP_SETTINGS,
   DEFAULT_RETENTION_SETTINGS,
@@ -50,10 +51,11 @@ export function defaultFakeSettings(language: AppSettings['general']['language']
  */
 export function applySettingsPatch(cur: AppSettings, patch: SettingsPatch): AppSettings {
   const next = structuredClone(cur);
-  for (const group of ['general', 'limits', 'budget', 'security', 'ui'] as const) {
+  for (const group of ['general', 'limits', 'budget', 'security'] as const) {
     const p = patch[group];
     if (p) Object.assign(next[group], p);
   }
+  if (patch.ui) next.ui = applyUiPatch(next.ui, patch.ui);
   if (patch.decisions) next.decisions = { ...DEFAULT_DECISIONS_APP_SETTINGS, ...next.decisions, ...patch.decisions };
   if (patch.retention) next.retention = { ...DEFAULT_RETENTION_SETTINGS, ...next.retention, ...patch.retention };
   const rolePatch = (patch.agents?.roles ?? {}) as Partial<Record<AgentRole, RoleAssignment | null>>;

@@ -57,7 +57,9 @@
       "worktree_invalid": "Thư mục worktree không hợp lệ.",
       "url_not_allowed": "Chỉ mở được link https://.",
       "open_failed": "Hệ điều hành không mở được."
-    }
+    },
+    "projectLabel": "Thao tác với project {{name}}",
+    "openProjectWindow": "Mở project trong cửa sổ mới"
   },
   "dialog": {
     "cancel": "Huỷ bỏ"

@@ -1,7 +1,7 @@
 // Lưu / khôi phục bố cục (F16 §6, R3, R4, R10; AC-16-07): trạng thái khung ↔ nhóm `ui.*` của `settings`.
 // Khung là nơi duy nhất ghi `lastScreen`, `selectedProjectId`, `sidebar` và object `ui.<màn>` (`sessions`, `projects`,
 // `settings`, `workflows`, `memory`, `audit`). `collapsedProjects`, `lastWorkflow` là khoá riêng của màn khác — khung không gửi.
-import { ScreenSchema, SettingsCategorySchema, type Screen, type UiSettings } from '@aidev/contracts';
+import { ScreenSchema, SettingsCategorySchema, type ProjectWindow, type Screen, type UiSettings } from '@aidev/contracts';
 import { SCREEN_IDS, type ScreenId } from '../screens/registry.ts';
 import { clampSidebarWidth, initialShellState, type ShellState, type SidebarState } from './layout-state.ts';
 
@@ -16,19 +16,60 @@ export function fromSettingsScreen(s: Screen): ScreenId {
 
 export type UiPatch = Pick<UiSettings, 'lastScreen' | 'selectedProjectId' | 'sidebar' | 'sessions' | 'projects' | 'settings' | 'workflows' | 'memory' | 'audit'>;
 
-/** Trạng thái khung từ `ui.*` đã lưu. Id đối tượng đã kiểm tồn tại ở `restoreLayout` (R10). */
-export function stateFromSettings(ui: UiSettings): ShellState {
+function sidebarFrom(saved: UiSettings['sidebar']): Partial<Record<ScreenId, SidebarState>> {
   const sidebar: Partial<Record<ScreenId, SidebarState>> = {};
-  for (const [k, v] of Object.entries(ui.sidebar)) {
+  for (const [k, v] of Object.entries(saved)) {
     const parsed = ScreenSchema.safeParse(k);
     if (parsed.success && v) sidebar[fromSettingsScreen(parsed.data)] = { width: clampSidebarWidth(v.width), hidden: v.hidden };
   }
+  return sidebar;
+}
+
+function sidebarPatch(state: ShellState): UiPatch['sidebar'] {
+  const sidebar: UiPatch['sidebar'] = {};
+  for (const id of SCREEN_IDS) {
+    const s = state.sidebar[id];
+    if (s) sidebar[toSettingsScreen(id)] = { width: s.width, hidden: s.hidden };
+  }
+  return sidebar;
+}
+
+/** Vị trí cửa sổ project khung ghi (R25). `open` do desktop ghi, khung không gửi. */
+export type ProjectWindowPatch = Omit<ProjectWindow, 'open'>;
+
+/** Trạng thái khung của cửa sổ project; `saved` vắng (mở lần đầu) → mặc định. */
+export function stateFromProjectWindow(projectId: string, saved: ProjectWindowPatch | undefined, fallback?: ScreenId): ShellState {
+  const locations: ShellState['locations'] = { projects: projectId };
+  if (saved?.sessions?.openSessionId) locations.sessions = saved.sessions.openSessionId;
+  const extras: ShellState['extras'] = {};
+  if (saved?.sessions) extras.sessions = { view: saved.sessions.view };
+  if (saved?.projects) extras.projects = { tab: saved.projects.tab };
+  if (saved?.workflows) extras.workflows = { workflow: saved.workflows.workflow };
+  const screen = saved?.lastScreen ? fromSettingsScreen(saved.lastScreen) : fallback;
+  return initialShellState(screen, { sidebar: sidebarFrom(saved?.sidebar ?? {}), locations, selectedProjectId: projectId, extras });
+}
+
+/** Vị trí cửa sổ project từ trạng thái khung. Màn Settings không mở được ở cửa sổ này (R24). */
+export function projectWindowPatchFromState(state: ShellState): ProjectWindowPatch {
+  const screen = toSettingsScreen(state.active);
+  const openSessionId = state.locations.sessions ?? null;
+  return {
+    ...(screen === 'settings' ? {} : { lastScreen: screen }),
+    sidebar: sidebarPatch(state),
+    sessions: { view: sessionsView(state.extras.sessions?.view, openSessionId), openSessionId },
+    projects: { tab: state.extras.projects?.tab ?? 'overview' },
+    workflows: { workflow: state.extras.workflows?.workflow ?? null },
+  };
+}
+
+/** Trạng thái khung từ `ui.*` đã lưu. Id đối tượng đã kiểm tồn tại ở `restoreLayout` (R10). */
+export function stateFromSettings(ui: UiSettings): ShellState {
   const locations: ShellState['locations'] = {};
   if (ui.sessions.openSessionId) locations.sessions = ui.sessions.openSessionId;
   if (ui.projects.projectId) locations.projects = ui.projects.projectId;
   locations.settings = ui.settings.category;
   const extras = { sessions: { view: ui.sessions.view }, projects: { tab: ui.projects.tab }, workflows: ui.workflows, memory: ui.memory, audit: ui.audit };
-  return initialShellState(fromSettingsScreen(ui.lastScreen), { sidebar, locations, selectedProjectId: ui.selectedProjectId, extras });
+  return initialShellState(fromSettingsScreen(ui.lastScreen), { sidebar: sidebarFrom(ui.sidebar), locations, selectedProjectId: ui.selectedProjectId, extras });
 }
 
 /**
@@ -37,17 +78,12 @@ export function stateFromSettings(ui: UiSettings): ShellState {
  * có session → `session`, không có → `empty`.
  */
 export function uiPatchFromState(state: ShellState): UiPatch {
-  const sidebar: UiPatch['sidebar'] = {};
-  for (const id of SCREEN_IDS) {
-    const s = state.sidebar[id];
-    if (s) sidebar[toSettingsScreen(id)] = { width: s.width, hidden: s.hidden };
-  }
   const openSessionId = state.locations.sessions ?? null;
   const category = SettingsCategorySchema.safeParse(state.locations.settings);
   return {
     lastScreen: toSettingsScreen(state.active),
     selectedProjectId: state.selectedProjectId,
-    sidebar,
+    sidebar: sidebarPatch(state),
     sessions: { view: sessionsView(state.extras.sessions?.view, openSessionId), openSessionId },
     projects: { projectId: state.locations.projects ?? null, tab: state.extras.projects?.tab ?? 'overview' },
     settings: { category: category.success ? category.data : 'general' },

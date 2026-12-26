@@ -4,7 +4,7 @@
 import type { Project } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEngine } from '../../engine/EngineProvider.tsx';
-import { useScreenId, useShell } from '../context.tsx';
+import { useLockedProjectId, useScreenId, useShell } from '../context.tsx';
 import { isProjectScreen } from '../layout-state.ts';
 
 export interface ScreenProject {
@@ -29,7 +29,9 @@ export function useScreenProject(): ScreenProject {
   const projects = useProjectList();
   if (!isProjectScreen(screen)) throw new Error(`useScreenProject(): màn "${screen}" không có project riêng`);
   const present = (id: string | null | undefined) => (id && (projects === undefined || projects.some((p) => p.id === id)) ? id : null);
-  const own = present(shell.state.extras[screen]?.projectId);
+  // Cửa sổ project: luôn là project của cửa sổ (R24), không đọc project riêng của màn.
+  const locked = useLockedProjectId();
+  const own = locked !== null ? null : present(shell.state.extras[screen]?.projectId);
   return {
     projectId: own ?? present(shell.selectedProjectId),
     setProjectId: (projectId) => shell.setExtra({ [screen]: { projectId } }),

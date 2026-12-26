@@ -7,6 +7,13 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 
 export const SETTINGS_KEY = ['settings.get'] as const;
 
+/** Thu / bung chỉ trong cửa sổ này, không lưu (cửa sổ project chỉ có một thư mục, F16 R24, R25). */
+export function useLocalCollapsed(): { collapsed: ReadonlySet<Id>; toggle(projectId: Id): void } {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<Id>>(new Set());
+  const toggle = useCallback((id: Id) => setCollapsed((cur) => new Set(cur.has(id) ? [...cur].filter((x) => x !== id) : [...cur, id])), []);
+  return { collapsed, toggle };
+}
+
 export function useCollapsedProjects(): { collapsed: ReadonlySet<Id>; toggle(projectId: Id): void } {
   const engine = useEngine();
   const qc = useQueryClient();

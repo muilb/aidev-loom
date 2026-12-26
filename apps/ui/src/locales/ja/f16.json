@@ -1,7 +1,8 @@
 {
   "iconBar": {
     "label": "メインナビゲーション",
-    "needsYouBadge": "{{name}}、対応待ち {{count}} 件"
+    "needsYouBadge": "{{name}}、対応待ち {{count}} 件",
+    "mainWindow": "メインウィンドウ"
   },
   "screen": {
     "sessions": "セッション",
@@ -122,5 +123,8 @@
     "more": "さらに読み込む",
     "loadFailed": "対応待ちの一覧を読み込めませんでした（{{code}}）。",
     "retry": "再試行"
+  },
+  "projectWindow": {
+    "invalid": "プロジェクトが指定されていないため、このウィンドウを開けません。ウィンドウを閉じて、セッションツリーから開き直してください。"
   }
 }

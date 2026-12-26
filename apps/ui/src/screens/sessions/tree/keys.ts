@@ -61,7 +61,7 @@ export function treeKey(e: KeyEventLike, rows: readonly TreeRow[], index: number
       return row?.kind === 'session' ? { kind: 'rename', index } : NONE;
     case 'tree.contextMenu':
     case 'tree.contextMenuKey':
-      return row?.kind === 'session' ? { kind: 'menu', index } : NONE;
+      return row?.kind === 'session' || row?.kind === 'project' ? { kind: 'menu', index } : NONE;
     default:
       return NONE;
   }

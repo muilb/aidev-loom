@@ -34,13 +34,18 @@ export interface AidevBridge extends EngineApi {
    */
   window: {
     openSession(sessionId: string): void;
+    /** Mở cửa sổ của một project (F16 R23); đã mở → đưa cửa sổ đó lên trước. */
+    openProject?(projectId: string): void;
     /**
-     * Từ cửa sổ phụ (F16 R7/R8): đưa cửa sổ chính lên trước (kể cả đang ẩn / thu nhỏ); có `target` thì cửa sổ chính
-     * nhận nó qua `onNavigate`. Target sai dạng → main bỏ qua cả lệnh.
+     * Đưa cửa sổ làm việc lên trước (kể cả đang ẩn / thu nhỏ); có `target` thì cửa sổ đó nhận nó qua `onNavigate`. Đích là
+     * cửa sổ riêng của `target.projectId` nếu đang mở và không phải màn Settings, còn lại là cửa sổ chính (F16 R24, R26).
+     * Target sai dạng → main bỏ qua cả lệnh.
      */
     focusMain(target?: NavigateTarget): void;
-    /** Cửa sổ chính nghe điều hướng từ main (target đã kiểm) rồi mở màn / vị trí / đích. Trả hàm huỷ. */
+    /** Cửa sổ chính và cửa sổ project nghe điều hướng từ main (target đã kiểm) rồi mở màn / vị trí / đích. Trả hàm huỷ. */
     onNavigate(cb: (target: NavigateTarget) => void): () => void;
+    /** Cửa sổ khác vừa đổi cài đặt hoặc dữ liệu project (F16 R25). Trả hàm huỷ. */
+    onChanged?(cb: (what: 'settings' | 'projects') => void): () => void;
   };
   /**
    * Mở bằng hệ điều hành (F01 plan §4 Q4, T-01-12; dùng chung với F03 R1c và F10 §5). Main kiểm lại đầu vào. Lỗi trả dạng

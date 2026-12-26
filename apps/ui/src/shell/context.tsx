@@ -32,8 +32,11 @@ export interface ShellApi {
   /**
    * `main`: cửa sổ chính. `session`: cửa sổ phụ "Mở trong cửa sổ mới" (R12) — chỉ khung chính của màn Sessions + thanh
    * trạng thái; không sidebar, không chuyển màn khác, không lưu bố cục. Màn ẩn mục "Mở trong cửa sổ mới" khi ở đây.
+   * `project`: cửa sổ của một project (§4.9) — đủ khung như cửa sổ chính nhưng khoá theo `windowProjectId`.
    */
-  readonly windowKind: 'main' | 'session';
+  readonly windowKind: 'main' | 'session' | 'project';
+  /** Project của cửa sổ: `project` → project bị khoá; `session` → project của session (`null` = chưa biết / không có); `main` → `null`. */
+  readonly windowProjectId: string | null;
   /** Bố cục theo độ rộng cửa sổ (R15). */
   readonly layout: LayoutMode;
   /** Sidebar đang hiện (cạnh khung chính, hoặc lớp phủ đang mở khi cửa sổ hẹp). */
@@ -74,6 +77,12 @@ export function useShell(): ShellApi {
   const api = useContext(ShellContext);
   if (!api) throw new Error('useShell() outside <Shell>');
   return api;
+}
+
+/** Project mà cửa sổ bị khoá theo (F16 R24); `null` = cửa sổ này xem được mọi project. */
+export function useLockedProjectId(): string | null {
+  const { windowKind, windowProjectId } = useShell();
+  return windowKind === 'project' ? windowProjectId : null;
 }
 
 interface ScreenScopeValue {

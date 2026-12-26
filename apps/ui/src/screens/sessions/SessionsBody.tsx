@@ -7,12 +7,13 @@
 // - lệnh khung: `sessions.showRunning` (bấm Slot, F16 R7) → lọc Đang chạy; `sessions.showFailed` (banner gián đoạn,
 //   F16 R20) → lọc Lỗi;
 // - cửa sổ phụ (`windowKind === 'session'`, F16 R12): không sidebar, chỉ vẽ khung session đang mở; không có
-//   "Mở trong cửa sổ mới".
+//   "Mở trong cửa sổ mới";
+// - cửa sổ project (`windowKind === 'project'`, F16 R24): cây và Chats chỉ có project của cửa sổ.
 import type { Id, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScreenSidebar, useScreenExtra, useScreenLocation, useShell, useShortcutCommand } from '../../shell/context.tsx';
-import { navigateTarget, windowNavBridge } from '../../shell/window-bridge.ts';
+import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation, useShell, useShortcutCommand, type ShellApi } from '../../shell/context.tsx';
+import { navigateTarget, openProjectWindowFn, windowNavBridge } from '../../shell/window-bridge.ts';
 import { tabForHealth } from '../projects/model.ts';
 import { ChatsList } from './chats/ChatsList.tsx';
 import { AddProjectDialog } from './tree/AddProjectDialog.tsx';
@@ -27,17 +28,17 @@ interface WindowBridge {
   aidev?: { window?: { openSession?: (sessionId: string) => unknown } };
 }
 
-/** "Mở trong cửa sổ mới" (F01 R8, F03 R1d, F16 R12): chỉ ở cửa sổ chính và khi bridge Electron có `window.openSession`. */
-function openInWindowFn(windowKind: 'main' | 'session'): ((sessionId: Id) => void) | undefined {
-  if (windowKind !== 'main') return undefined;
+/** "Mở trong cửa sổ mới" (F01 R8, F03 R1d, F16 R12): không có ở cửa sổ phụ; cần bridge Electron có `window.openSession`. */
+function openInWindowFn(windowKind: ShellApi['windowKind']): ((sessionId: Id) => void) | undefined {
+  if (windowKind === 'session') return undefined;
   const open = (globalThis as WindowBridge).aidev?.window?.openSession;
   return open ? (id) => void open(id) : undefined;
 }
 
-/** Cửa sổ phụ chỉ của một session (R12): session khác mở ở cửa sổ chính; không có bridge thì mở tại chỗ. */
-function openFromSessionWindow(id: Id, openHere: (id: Id) => void): void {
+/** Cửa sổ phụ chỉ của một session (R12): session khác (cùng project) mở ở cửa sổ làm việc; không có bridge thì mở tại chỗ. */
+function openFromSessionWindow(id: Id, projectId: Id | null, openHere: (id: Id) => void): void {
   const bridge = windowNavBridge();
-  if (bridge) bridge.focusMain(navigateTarget('sessions', id));
+  if (bridge) bridge.focusMain(navigateTarget('sessions', id, undefined, projectId));
   else openHere(id);
 }
 
@@ -47,8 +48,23 @@ function EmptyState() {
   return <p className="ss-empty">{t('screen.empty')}</p>;
 }
 
+interface MainAreaProps {
+  sessionId: Id | null;
+  chatsView: boolean;
+  onlyProject: Id | undefined;
+  openInWindow: ((id: Id) => void) | undefined;
+  openSession(id: Id): void;
+}
+
+/** Khung chính: session đang mở, danh sách Chats hoặc trang trống. */
+function MainArea({ sessionId, chatsView, onlyProject, openInWindow, openSession }: MainAreaProps) {
+  if (sessionId !== null) return <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} />;
+  return chatsView ? <ChatsList onOpen={openSession} onlyProject={onlyProject} /> : <EmptyState />;
+}
+
 export default function SessionsBody() {
   const shell = useShell();
+  const onlyProject = useLockedProjectId() ?? undefined;
   const [sessionId, setSessionId] = useScreenLocation();
   const [extra, setExtra] = useScreenExtra('sessions');
   const chatsView = extra.view === 'chats';
@@ -69,7 +85,7 @@ export default function SessionsBody() {
   };
 
   if (shell.windowKind === 'session') {
-    return sessionId !== null ? <SessionView sessionId={sessionId} onOpenSession={(id) => openFromSessionWindow(id, setSessionId)} /> : <EmptyState />;
+    return sessionId !== null ? <SessionView sessionId={sessionId} onOpenSession={(id) => openFromSessionWindow(id, shell.windowProjectId, setSessionId)} /> : <EmptyState />;
   }
 
   const openInWindow = openInWindowFn(shell.windowKind);
@@ -104,6 +120,8 @@ export default function SessionsBody() {
             shell.setExtra({ projects: { tab: tabForHealth(health) } });
           }}
           onOpenInNewWindow={openInWindow && ((node) => openInWindow(node.id))}
+          onOpenProjectWindow={openProjectWindowFn(shell)}
+          onlyProject={onlyProject}
         />
       </ScreenSidebar>
       {addingProject && (
@@ -116,13 +134,7 @@ export default function SessionsBody() {
           }}
         />
       )}
-      {sessionId !== null ? (
-        <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} />
-      ) : chatsView ? (
-        <ChatsList onOpen={openSession} />
-      ) : (
-        <EmptyState />
-      )}
+      <MainArea sessionId={sessionId} chatsView={chatsView} onlyProject={onlyProject} openInWindow={openInWindow} openSession={openSession} />
     </>
   );
 }

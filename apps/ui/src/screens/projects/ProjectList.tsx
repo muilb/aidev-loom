@@ -9,16 +9,19 @@ export interface ProjectListProps {
   items: readonly Item[];
   selectedId: string | null;
   onSelect(projectId: string, tab?: ProjectTab): void;
-  onAdd(): void;
+  /** Vắng = không có nút thêm (cửa sổ project, F16 R24). */
+  onAdd: (() => void) | undefined;
 }
 
 export function ProjectList({ items, selectedId, onSelect, onAdd }: ProjectListProps) {
   const { t } = useTranslation('f12');
   return (
     <section className="pj-list" aria-label={t('projects.listLabel')}>
-      <button type="button" className="pj-add" onClick={onAdd}>
-        {t('projects.add')}
-      </button>
+      {onAdd && (
+        <button type="button" className="pj-add" onClick={onAdd}>
+          {t('projects.add')}
+        </button>
+      )}
       {items.length === 0 && <p className="pj-hint">{t('projects.empty')}</p>}
       <ul>
         {items.map(({ project: p, running, waiting }) => (

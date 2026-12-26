@@ -155,13 +155,15 @@ function buildTree(services: Pick<KernelServices, 'db'>, input: TreeInput): ApiO
   // Gốc hiện khi chính nó hoặc một con khớp bộ lọc + từ khoá.
   const hit = (r: Row) => matchesFilter(r, input.filter) && matchesQuery(r, q);
   const visible = rows.filter((r) => r.parentId === null && !isChat(r) && (hit(r) || (children.get(r.id) ?? []).some(hit)));
-  const chats = rows.filter((r) => r.parentId === null && isChat(r) && matchesFilter(r, input.filter) && matchesQuery(r, q)).length;
 
   const store = createProjectStore(services.db);
   const active = store.active();
   const activeIds = new Set(active.map((p) => p.id));
   // Session của project đã gỡ (F12 R4) vẫn xem được: nằm cùng nhóm không thuộc project.
   const folderOf = (r: Row) => (r.projectId !== null && activeIds.has(r.projectId) ? r.projectId : null);
+  // Hỏi một thư mục → đếm chat của thư mục đó (mục Chats của cửa sổ project, F16 R24).
+  const inFolder = (r: Row) => input.projectId === undefined || folderOf(r) === input.projectId;
+  const chats = rows.filter((r) => r.parentId === null && isChat(r) && inFolder(r) && matchesFilter(r, input.filter) && matchesQuery(r, q)).length;
   const byFolder = new Map<string | null, Row[]>();
   for (const r of visible) {
     const k = folderOf(r);

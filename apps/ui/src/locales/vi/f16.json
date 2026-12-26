@@ -1,7 +1,8 @@
 {
   "iconBar": {
     "label": "Điều hướng chính",
-    "needsYouBadge": "{{name}}, {{count}} việc đang chờ"
+    "needsYouBadge": "{{name}}, {{count}} việc đang chờ",
+    "mainWindow": "Cửa sổ chính"
   },
   "screen": {
     "sessions": "Sessions",
@@ -122,5 +123,8 @@
     "more": "Tải thêm",
     "loadFailed": "Không tải được danh sách việc chờ bạn ({{code}}).",
     "retry": "Thử lại"
+  },
+  "projectWindow": {
+    "invalid": "Không mở được cửa sổ này vì thiếu project. Đóng cửa sổ rồi mở lại từ cây session."
   }
 }

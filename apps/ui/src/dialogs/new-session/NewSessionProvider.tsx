@@ -42,13 +42,16 @@ export interface NewSessionDialogProviderProps {
   onOpenSecurity?(): void;
   /** Project cần tin cậy (lại) → mở màn tin cậy của project (F02 R7). */
   onOpenTrust?(projectId: string): void;
+  /** Cửa sổ project (F16 R24): project của session mới luôn là project này, không đổi được. */
+  lockedProjectId?: string | undefined;
 }
 
-export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity, onOpenTrust }: NewSessionDialogProviderProps) {
+export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity, onOpenTrust, lockedProjectId }: NewSessionDialogProviderProps) {
   const [state, setState] = useState<{ open: boolean; opts: OpenNewSessionOptions; n: number; draft: Draft }>(() => ({ open: false, opts: {}, n: 0, draft: new Map() }));
   // Form người dùng bỏ dở để mở màn hộp thoại chỉ tới; lần mở thường kế tiếp (không điền sẵn) dựng lại từ đây.
   const parked = useRef<{ opts: OpenNewSessionOptions; draft: Draft } | null>(null);
-  const open = useCallback((opts: OpenNewSessionOptions = {}) => {
+  const open = useCallback((asked: OpenNewSessionOptions = {}) => {
+    const opts = lockedProjectId === undefined ? asked : { ...asked, projectId: lockedProjectId };
     const back = isPrefilled(opts) ? null : parked.current;
     if (back === null) {
       // Ctrl+N khi hộp thoại đang mở: không mở lại (sẽ mất nội dung đang gõ).
@@ -59,7 +62,7 @@ export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity, 
     // Mở cho project khác với lần trước (nút + của thư mục, đổi project đang chọn) → theo project đó, giữ nội dung.
     if (opts.projectId !== back.opts.projectId) back.draft.delete('project');
     setState((s) => ({ open: true, opts: { ...back.opts, ...opts }, n: s.n + 1, draft: back.draft }));
-  }, []);
+  }, [lockedProjectId]);
   const park = () => {
     parked.current = { opts: state.opts, draft: state.draft };
   };
@@ -74,6 +77,7 @@ export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity, 
         open={state.open}
         onOpenChange={(o) => (o ? undefined : close())}
         draft={state.draft}
+        projectLocked={lockedProjectId !== undefined}
         {...(state.opts.projectId === undefined ? {} : { projectId: state.opts.projectId })}
         {...(state.opts.workflowId === undefined ? {} : { workflowId: state.opts.workflowId })}
         {...(state.opts.request === undefined ? {} : { request: state.opts.request })}

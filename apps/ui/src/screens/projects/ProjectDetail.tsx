@@ -4,6 +4,8 @@
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { useShell } from '../../shell/context.tsx';
+import { openProjectWindowFn } from '../../shell/window-bridge.ts';
 import { AgentTab } from './AgentTab.tsx';
 import { ChecksTab } from './ChecksTab.tsx';
 import { useFreshProject } from './hooks.ts';
@@ -47,9 +49,17 @@ export interface ProjectDetailProps {
 export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, onRemoved }: ProjectDetailProps) {
   const { t } = useTranslation('f12');
   const project = useFreshProject(listed);
+  const openWindow = openProjectWindowFn(useShell());
   return (
     <section className="pj-detail" aria-labelledby="pj-detail-title">
       <h2 id="pj-detail-title">{project.name}</h2>
+      {openWindow && (
+        <p>
+          <button type="button" onClick={() => openWindow(project.id)}>
+            {t('projects.openWindow')}
+          </button>
+        </p>
+      )}
       <HealthNotes project={project} />
       <Tabs.Root value={tab} onValueChange={(v) => onTabChange(v as ProjectTab)}>
         <Tabs.List className="pj-tabs" aria-label={t('projects.tabsLabel')}>

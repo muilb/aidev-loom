@@ -2,9 +2,11 @@
 // trạng thái. Không thanh icon, không sidebar, không banner gián đoạn, không lưu bố cục `ui.*` (bố cục là của cửa sổ
 // chính). Kết nối engine là của renderer này; desktop gộp subscribe của mọi cửa sổ vào một kết nối (T-16-02, #54).
 import { Tooltip } from 'radix-ui';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NewSessionDialogProvider } from '../dialogs/new-session/index.ts';
+import { useEngine } from '../engine/EngineProvider.tsx';
 import { ShellContext, type ShellApi } from './context.tsx';
 import { useLayoutMode } from './layout-mode.ts';
 import { initialShellState, shellReducer } from './layout-state.ts';
@@ -21,13 +23,25 @@ export interface SessionWindowProps {
   sessionId: string | null;
 }
 
+/** Project của session, để liên kết sang cửa sổ khác tới đúng cửa sổ project (R26). Chung cache với khung session. */
+function useSessionProject(sessionId: string | null): string | null {
+  const engine = useEngine();
+  const q = useQuery({
+    queryKey: ['session.get', sessionId],
+    queryFn: () => engine.call('session.get', { sessionId: sessionId ?? '' }),
+    enabled: sessionId !== null,
+  });
+  return q.data?.projectId ?? null;
+}
+
 export function SessionWindow({ sessionId }: SessionWindowProps) {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(shellReducer, sessionId, (id) =>
     initialShellState('sessions', { locations: { sessions: id } }),
   );
   const layout = useLayoutMode();
-  const base = useShellApi(state, dispatch, layout, 'session');
+  const projectId = useSessionProject(sessionId);
+  const base = useShellApi(state, dispatch, layout, { kind: 'session', projectId });
   const api = useMemo<ShellApi>(
     () => ({
       ...base,
@@ -35,11 +49,11 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
       // Chỉ màn Sessions sống ở đây; màn khác (phím tắt, liên kết) mở ở cửa sổ chính qua bridge, không có bridge thì bỏ qua.
       navigate: (screen, objectId, target) => {
         if (screen === 'sessions') base.navigate(screen, objectId, target);
-        else windowNavBridge()?.focusMain(navigateTarget(screen, objectId));
+        else windowNavBridge()?.focusMain(navigateTarget(screen, objectId, target, projectId));
       },
       toggleSidebar: () => {},
     }),
-    [base],
+    [base, projectId],
   );
   const rootRef = useRef<HTMLDivElement>(null);
   useGlobalShortcuts(rootRef, api);
@@ -48,11 +62,11 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
   return (
     <ShellContext.Provider value={api}>
       {/* "Chạy lại" (F03 R1) và "Chạy workflow…" (F04 R7) mở hộp thoại Session mới ngay ở đây; session vừa tạo mở ở cửa
-          sổ chính (cửa sổ này chỉ của một session, R12). Ctrl+N vẫn chỉ có ở cửa sổ chính. */}
+          sổ làm việc của project (cửa sổ này chỉ của một session, R12). Ctrl+N vẫn chỉ có ở cửa sổ chính. */}
       <NewSessionDialogProvider
         onCreated={(s) => {
           const bridge = windowNavBridge();
-          if (bridge) bridge.focusMain(navigateTarget('sessions', s.id));
+          if (bridge) bridge.focusMain(navigateTarget('sessions', s.id, undefined, s.projectId));
           else api.navigate('sessions', s.id);
         }}
         onOpenSecurity={() => api.navigate('settings', 'security')}

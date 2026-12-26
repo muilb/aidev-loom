@@ -57,7 +57,9 @@
       "worktree_invalid": "ワークツリーのフォルダーが正しくありません。",
       "url_not_allowed": "https:// のリンクのみ開けます。",
       "open_failed": "OS で開けませんでした。"
-    }
+    },
+    "projectLabel": "プロジェクト {{name}} の操作",
+    "openProjectWindow": "プロジェクトを新しいウィンドウで開く"
   },
   "dialog": {
     "cancel": "やめる"

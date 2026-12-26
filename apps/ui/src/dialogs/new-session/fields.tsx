@@ -12,12 +12,21 @@ export const DIALOG_SCOPES = ['new-session-dialog'] as const;
 /** Id danh sách gợi ý `@` của ô yêu cầu (chỉ có trong `aria-controls` khi đang mở). */
 export const REQUEST_MENTION_ID = 'ns-mention-list';
 
-export function ProjectSelect({ id, value, projects, onChange }: { id: string; value: string | null; projects: readonly Project[]; onChange(id: string | null): void }) {
+export interface ProjectSelectProps {
+  id: string;
+  value: string | null;
+  projects: readonly Project[];
+  /** Cửa sổ project (F16 R24): hiện project nhưng không đổi được. */
+  locked?: boolean | undefined;
+  onChange(id: string | null): void;
+}
+
+export function ProjectSelect({ id, value, projects, locked, onChange }: ProjectSelectProps) {
   const { t } = useTranslation('f02');
   return (
     <div className="ns-row ns-project">
       <label htmlFor={id}>{t('project.label')}</label>
-      <select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}>
+      <select id={id} value={value ?? ''} disabled={locked} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}>
         <option value="">{t('project.none')}</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>

@@ -19,10 +19,16 @@ const PATHS: Record<ScreenId, string> = {
   settings: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
 };
 
-export function ScreenIcon({ screen }: { screen: ScreenId }) {
+/** Cửa sổ có thanh tiêu đề: "Cửa sổ chính" trên thanh icon của cửa sổ project (F16 R27). */
+const MAIN_WINDOW = 'M3 5h18v14H3zM3 9h18';
+
+export const ScreenIcon = ({ screen }: { screen: ScreenId }) => <Icon d={PATHS[screen]} />;
+export const MainWindowIcon = () => <Icon d={MAIN_WINDOW} />;
+
+function Icon({ d }: { d: string }) {
   return (
     <svg className="shell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-      <path d={PATHS[screen]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
