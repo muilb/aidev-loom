@@ -18,6 +18,14 @@ import type * as SafeMarkdownModule from './SafeMarkdown.tsx';
 
 // Đếm số lần vẽ markdown theo nội dung (AC-03-20): bọc bản thật, không đổi cách vẽ.
 const renders = vi.hoisted(() => new Map<string, number>());
+const memoryRenders = vi.hoisted(() => ({ n: 0 }));
+// Dòng Memory dưới lượt (F03 R14) cũng không được vẽ lại theo chữ dở.
+vi.mock('./MemoryLine.tsx', () => ({
+  MemoryLine: () => {
+    memoryRenders.n += 1;
+    return null;
+  },
+}));
 vi.mock('./SafeMarkdown.tsx', async (importOriginal) => {
   const real = await importOriginal<typeof SafeMarkdownModule>();
   const Real = real.SafeMarkdown;
@@ -28,7 +36,10 @@ vi.mock('./SafeMarkdown.tsx', async (importOriginal) => {
 });
 
 beforeAll(() => installFakeLayout());
-beforeEach(() => renders.clear());
+beforeEach(() => {
+  renders.clear();
+  memoryRenders.n = 0;
+});
 afterEach(cleanup);
 
 const css = readFileSync(resolve(fileURLToPath(import.meta.url), '../transcript.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '');
@@ -125,11 +136,14 @@ describe('chữ dở (F03 R4c)', () => {
     s.push(partial(0, 'một '));
     await waitFor(() => expect(open()).not.toBeNull());
     const before = new Map(renders);
+    const memoryBefore = memoryRenders.n;
+    expect(memoryBefore).toBeGreaterThan(0);
     s.push(partial(4, 'hai '));
     s.push(partial(8, 'ba '));
     await waitFor(() => expect(open()?.textContent).toBe('một hai ba'));
     for (const text of ['Xong lượt 1.', 'Trả lời **lượt 1**, xem `src/a1.ts`.']) expect(renders.get(text)).toBe(before.get(text));
     expect(renders.get('một hai ba ')).toBe(1);
+    expect(memoryRenders.n).toBe(memoryBefore);
   });
 
   it('AC-03-21: vùng chữ dở aria-busy, ngoài mọi vùng live; câu trả lời vào vùng log khi xong', async () => {
@@ -142,6 +156,30 @@ describe('chữ dở (F03 R4c)', () => {
     expect(open()?.querySelector('[aria-live]')).toBeNull();
     s.push(end('final'), transcript(entry(2, { type: 'text', text: 'Đã trả lời xong.' })));
     await waitFor(() => expect(log().textContent).toContain('Đã trả lời xong.'));
+  });
+
+  it('tự cuộn theo chữ dở chỉ khi đang ở cuối, nhảy thẳng (không cuộn mượt)', async () => {
+    const scrollTo = vi.spyOn(HTMLElement.prototype, 'scrollTo');
+    const s = setup();
+    await screen.findByText('Xong lượt 1.');
+    s.push(partial(0, 'một '));
+    await waitFor(() => expect(open()).not.toBeNull());
+    scrollTo.mockClear();
+    s.push(partial(4, 'hai '));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+    expect(scrollTo.mock.calls.every(([o]) => typeof o !== 'object' || o.behavior !== 'smooth')).toBe(true);
+
+    // Người dùng cuộn lên đọc đoạn cũ → không bị kéo xuống. (Chờ lần cuộn trước của danh sách ảo xong hẳn.)
+    await new Promise((r) => setTimeout(r, 100));
+    const region = screen.getByRole('region', { name: 'Hội thoại' });
+    Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 5_000 });
+    region.scrollTop = 0;
+    act(() => region.dispatchEvent(new Event('scroll')));
+    scrollTo.mockClear();
+    s.push(partial(8, 'ba '));
+    await waitFor(() => expect(open()?.textContent).toBe('một hai ba'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    scrollTo.mockRestore();
   });
 
   it('AC-03-21: giảm chuyển động → không animation, không transition, không cuộn mượt', () => {
