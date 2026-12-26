@@ -10,7 +10,7 @@ import { cleanupTmp, git, launch, prepare, tmp } from './packaged.ts';
 
 const LOG = path.join(os.tmpdir(), 'aidev-timing.jsonl');
 type Call = { name: string; t0: number; t1: number };
-type W = Window & { __calls: Call[]; __m: { click: number; closed: number; shown: number } };
+type W = Window & { __calls: Call[]; __m: { click: number; closed: number; shown: number; real: number } };
 
 test.describe.configure({ timeout: 900_000 });
 test.afterAll(cleanupTmp);
@@ -30,26 +30,27 @@ async function one(win: Page, label: string, projectId: string, wf: RegExp): Pro
   await win.evaluate((text) => {
     const w = window as unknown as W;
     w.__calls.length = 0;
-    w.__m = { click: 0, closed: 0, shown: 0 };
+    w.__m = { click: 0, closed: 0, shown: 0, real: 0 };
     document.querySelector('.ns-start')?.addEventListener('click', () => (w.__m.click = performance.now()), { capture: true, once: true });
     const tick = () => {
       const m = w.__m;
       const now = performance.now();
       if (m.click && !m.closed && !document.querySelector('.ns-dialog')) m.closed = now;
       if (m.click && !m.shown && [...document.querySelectorAll('.shell-main h2, .shell-main .ch, .shell-main .sv')].some((e) => e.textContent?.includes(text) && (e as HTMLElement).offsetParent !== null)) m.shown = now;
-      if (!m.closed || !m.shown) requestAnimationFrame(tick);
+      if (m.click && !m.real && [...document.querySelectorAll('.shell-main .ch, .shell-main .sv')].some((e) => e.textContent?.includes(text) && (e as HTMLElement).offsetParent !== null)) m.real = now;
+      if (!m.closed || !m.shown || !m.real) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }, title);
   await dlg.locator('button.ns-start').click();
-  await win.waitForFunction(() => (window as unknown as W).__m.shown > 0 && (window as unknown as W).__m.closed > 0, undefined, { timeout: 120_000 });
+  await win.waitForFunction(() => (window as unknown as W).__m.shown > 0 && (window as unknown as W).__m.closed > 0 && (window as unknown as W).__m.real > 0, undefined, { timeout: 120_000 });
   const { m, calls } = await win.evaluate(() => ({ m: (window as unknown as W).__m, calls: [...(window as unknown as W).__calls] }));
   const r = (n: number) => Math.round(n);
   const rows = fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { k: string; stage?: string; cmd?: string; ms: number }) : [];
   const lastStage = rows.findIndex((x) => x.stage === 'db');
   const gits = rows.slice(0, lastStage + 1).filter((x) => x.k === 'git');
-  console.log(`DO|${label}|nút sẵn sàng ${ready}|đóng hộp ${r(m.closed - m.click)}|màn session ${r(m.shown - m.click)}`);
-  console.log(`DO|  UI: ${calls.filter((c) => c.t0 < m.shown).map((c) => `${c.name} ${r(c.t0 - m.click)}→${c.t1 < 0 ? '…' : r(c.t1 - m.click)}`).join('; ')}`);
+  console.log(`DO|${label}|nút sẵn sàng ${ready}|đóng hộp ${r(m.closed - m.click)}|màn session ${r(m.shown - m.click)}|session thật ${r(m.real - m.click)}`);
+  console.log(`DO|  UI: ${calls.filter((c) => c.t0 < m.real).map((c) => `${c.name} ${r(c.t0 - m.click)}→${c.t1 < 0 ? '…' : r(c.t1 - m.click)}`).join('; ')}`);
   console.log(`DO|  engine: ${rows.filter((x) => x.k === 'create').map((x) => `${x.stage} ${r(x.ms)}`).join('; ')}; git ${gits.length} lệnh, tổng ${r(gits.reduce((a, x) => a + x.ms, 0))}`);
   console.log(`DO|  git: ${gits.map((x) => `${x.cmd} ${r(x.ms)}`).join(' | ')}`);
   await win.waitForTimeout(4000);
