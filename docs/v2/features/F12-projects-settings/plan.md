@@ -148,6 +148,15 @@ Cần thêm:
 7. `project.checks`, `project.selfTestChecks` (F08 §6; plan F08 khai báo).
 8. Repo lớn (R3d): dung lượng worktree và cache dùng chung, thời gian tạo worktree gần nhất; dọn worktree, liệt kê và xoá
    branch trên remote (F10 R9). Tên do plan F10 chốt.
+   Dung lượng (T-12-32): query `project.diskUsage({projectId, refresh?})` → `{state: measuring | ready | failed, measuredAt,
+   worktrees: {bytes, files, complete, count} | null, cache: {bytes, files, complete} | null}`. Không làm chậm lúc mở tab:
+   query không chờ đo; engine-host giữ kết quả lần đo gần nhất theo project trong bộ nhớ (mất khi tắt engine), chưa có / quá
+   5 phút / `refresh` thì bắt đầu một lượt đo nền (mỗi project tối đa một lượt) và trả ngay `measuring` kèm số cũ nếu có; UI
+   hiện tab ngay, gọi lại theo chu kỳ khi còn `measuring`, rời tab thì thôi gọi. Lượt đo dùng lại `dirSize` của
+   `adapters/git` (đo worktree khi tạo, T-10-04; đo khi dọn worktree, T-10-13), mở rộng thành bản có trần: tối đa 1 000 000
+   mục và 20 s mỗi lượt, vượt trần hoặc có thư mục không đọc được → `complete: false` (UI ghi "ít nhất"); không theo symlink /
+   junction, gốc đo là symlink thì bỏ. Worktree = `workspace_json` của session thuộc project (như `project.cleanupWorktrees`),
+   cache = `<AIDEV_HOME>/cache/<projectId>/` (F08 R1b). Tắt engine thì huỷ lượt đang chạy.
 9. Dọn dữ liệu (R14b): xem trước theo loại + dọn (F13 R9). Tên do plan F13 chốt.
 10. Danh sách chỉ đọc cho UI: danh sách nhạy cảm built-in (02 §7.3, hiện ở `kernel/guard/sensitive.ts`) và đường dẫn bảo
     vệ mặc định (02 §8): hằng số trong `contracts` hoặc trường của `isolation.status`.
