@@ -124,7 +124,7 @@ describe('cây đọc lại sau lệnh project (F01 Q3, B4)', () => {
     });
     const noop = vi.fn();
     function CreateButton() {
-      const { create } = useCreateSession(noop);
+      const { create } = useCreateSession({ onDone: noop });
       const args = { workflow: FAKE_CHAT_WORKFLOW, projectId: API, request: 'x', params: {}, title: '', lastWorkflow: {}, expected: { source: 'built-in' as const, hash: 'a'.repeat(64) } };
       return (
         <button type="button" onClick={() => create(args)}>
