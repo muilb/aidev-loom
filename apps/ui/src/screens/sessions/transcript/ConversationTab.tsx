@@ -1,5 +1,6 @@
 // Tab Hội thoại của màn session (F03 R4): nối `useTranscript` (engine) với `TranscriptView` (ảo hoá).
-// Cuối hội thoại: tin vừa gửi mà engine chưa trả về (F04 R4b), rồi dòng "đang làm gì" (R4b, `live/`).
+// Cuối hội thoại: tin vừa gửi mà engine chưa trả về (F04 R4b), chữ dở đang viết (R4c, `usePartialText`), rồi dòng
+// "đang làm gì" (R4b, `live/`). Khối chữ dở bị ngắt nằm trong hội thoại, trước dòng dừng / lỗi của lượt (`withInterrupted`).
 // Dòng mở lượt đầu tiên của mỗi step run (trong phần đã tải) có dòng Memory (R14, `MemoryLine`).
 import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
 import { useCallback, useMemo } from 'react';
@@ -8,8 +9,11 @@ import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
 import { MemoryLine } from './MemoryLine.tsx';
 import { buildRows, type TranscriptRow, type TurnRow } from './model.ts';
+import { withInterrupted } from './partial.ts';
+import { PartialRow } from './PartialRow.tsx';
 import { TranscriptView } from './TranscriptView.tsx';
 import { type Outgoing, useUnsentRows } from './outgoing.ts';
+import { usePartialText } from './usePartialText.ts';
 import { useTranscript } from './useTranscript.ts';
 import './transcript.css';
 
@@ -46,10 +50,12 @@ export interface ConversationTabProps {
 
 export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing = null }: ConversationTabProps) {
   const { t } = useTranslation('f03');
-  const tr = useTranscript(sessionId, stepRunId);
+  const { partial, feed } = usePartialText(sessionId, stepRunId, session && session.state === 'running');
+  const tr = useTranscript(sessionId, stepRunId, feed);
   const unsent = useUnsentRows(session, outgoing, tr);
-  const rows = useMemo(() => [...buildRows(tr.entries), ...unsent], [tr.entries, unsent]);
-  const firsts = useMemo(() => firstTurnKeys(rows), [rows]);
+  const engineRows = useMemo(() => buildRows(tr.entries), [tr.entries]);
+  const rows = useMemo(() => [...withInterrupted(engineRows, tr.entries, partial.interrupted), ...unsent], [engineRows, tr.entries, partial.interrupted, unsent]);
+  const firsts = useMemo(() => firstTurnKeys(engineRows), [engineRows]);
   const done = useMemo(() => doneCounts(tr.entries), [tr.entries]);
   const turnExtra = useCallback(
     (row: TurnRow) =>
@@ -68,7 +74,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
           {t('transcript.loadFailed', { code: tr.error.code })}
         </p>
       )}
-      {rows.length === 0 && !tr.error ? (
+      {rows.length === 0 && partial.open === null && !tr.error ? (
         <p className="tr-empty">{t('transcript.empty')}</p>
       ) : (
         <TranscriptView
@@ -78,6 +84,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
           onLoadOlder={tr.loadOlder}
           label={t('transcript.label')}
           turnExtra={turnExtra}
+          tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} />}
         />
       )}
       <LiveStatus live={live} />

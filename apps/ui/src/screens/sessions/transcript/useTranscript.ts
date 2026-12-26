@@ -35,9 +35,15 @@ export function transcriptEntriesOf(events: readonly SessionTopicEvent[]): Trans
 /**
  * `stepRunId` (F03 R2: bấm bước ở dải bước) → chỉ mục của step run đó, cả trang tải và mục push. Nơi gọi dựng lại
  * component (`key`) khi đổi bộ lọc nên trạng thái cũ không lẫn vào.
+ * `onPush`: nhận nguyên mỗi đợt push của `session:<id>` trên cùng lượt nghe (chữ dở, `usePartialText`): một subscribe cho cả
+ * tab, và chữ dở đóng cùng một lần vẽ với mục transcript thay nó.
  */
-export function useTranscript(sessionId: Id, stepRunId?: Id): UseTranscript {
+export function useTranscript(sessionId: Id, stepRunId?: Id, onPush?: (events: readonly SessionTopicEvent[]) => void): UseTranscript {
   const engine = useEngine();
+  const push = useRef(onPush);
+  useEffect(() => {
+    push.current = onPush;
+  });
   const [state, setState] = useState<TranscriptState>(() => initial(sessionId));
   // Chỉ cập nhật khi kết quả thuộc đúng session đang xem.
   const update = useCallback(
@@ -52,6 +58,7 @@ export function useTranscript(sessionId: Id, stepRunId?: Id): UseTranscript {
     busy.current = false;
     let alive = true;
     const unsubscribe = engine.subscribe(`session:${sessionId}`, (events) => {
+      if (alive) push.current?.(events);
       const entries = transcriptEntriesOf(events).filter((e) => stepRunId === undefined || e.stepRunId === stepRunId);
       if (alive && entries.length > 0) update((s) => ({ ...s, entries: appendEntries(s.entries, entries) }));
     });

@@ -3,9 +3,11 @@
 //   luôn cuộn tới.
 // - Cuộn gần đầu → tải trang cũ hơn; giữ nguyên vị trí đang đọc khi chèn trang cũ vào đầu.
 // - Nút "Tải tin cũ hơn" cho bàn phím / trình đọc màn hình (NFR-09).
+// - `tail` (chữ dở đang viết, F03 R4c) đứng sau các dòng, NGOÀI vùng `role="log"` (vùng live ngầm định): trình đọc màn hình
+//   không đọc từng mẩu. Tail đổi khi đang ở cuối → cuộn theo như dòng mới (nhảy thẳng, không cuộn mượt).
 // Component thuần: nhận dòng đã dựng (`buildRows`), dùng chung cho tab Hội thoại (F03) và khung chat (F04).
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TranscriptRow, TurnRow } from './model.ts';
 import { TranscriptRowView } from './TranscriptRowView.tsx';
@@ -24,7 +26,9 @@ export interface TranscriptViewProps {
   /** Nhãn vùng cho trình đọc màn hình (đã dịch). */
   label: string;
   /** Phần gắn dưới dòng mở lượt (dòng Memory, F03 R14); nên ổn định (`useCallback`). */
-  turnExtra?: (row: TurnRow) => ReactNode;
+  turnExtra?: ((row: TurnRow) => ReactNode) | undefined;
+  /** Phần sau dòng cuối, ngoài vùng `log`: chữ dở đang viết (R4c). */
+  tail?: ReactNode;
 }
 
 interface Snapshot {
@@ -34,13 +38,19 @@ interface Snapshot {
   scrollTop: number;
   /** Chiều cao khung: dòng "đang làm gì", ô nhập hiện ra làm khung thấp đi. */
   height: number;
+  tail: ReactNode;
 }
 
-export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label, turnExtra }: TranscriptViewProps) {
+/** Một dòng; memo theo dòng để đợt chữ dở chỉ vẽ lại phần chữ dở, không vẽ lại các dòng khác (AC-03-20). */
+const RowItem = memo(function RowItem({ row, turnExtra }: { row: TranscriptRow; turnExtra: TranscriptViewProps['turnExtra'] }) {
+  return <TranscriptRowView row={row} extra={row.kind === 'turn' ? turnExtra?.(row) : undefined} />;
+});
+
+export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label, turnExtra, tail }: TranscriptViewProps) {
   const { t } = useTranslation('f03');
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
-  const prev = useRef<Snapshot>({ first: undefined, last: undefined, scrollHeight: 0, scrollTop: 0, height: 0 });
+  const prev = useRef<Snapshot>({ first: undefined, last: undefined, scrollHeight: 0, scrollTop: 0, height: 0, tail: undefined });
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -51,7 +61,8 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
   });
 
   const height = virtualizer.scrollRect?.height ?? 0;
-  // Sau mỗi lần đổi dòng: chèn đầu → giữ chỗ đang đọc; thêm cuối khi đang ở cuối → cuộn theo.
+  // Sau mỗi lần đổi dòng: chèn đầu → giữ chỗ đang đọc; thêm cuối (dòng hay chữ dở) khi đang ở cuối → cuộn theo. Dòng cuối
+  // là dòng cuối của danh sách ảo; cuộn tới nó với `align: 'end'` là cuộn hết khung, gồm cả `tail`.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const first = rows[0]?.key;
@@ -60,11 +71,11 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
     const p = prev.current;
     if (el && p.first !== undefined && first !== p.first && rows.some((r) => r.key === p.first)) {
       el.scrollTop = p.scrollTop + (el.scrollHeight - p.scrollHeight);
-    } else if (last !== p.last ? atBottom.current || (end?.kind === 'user' && end.unsent) : height !== p.height && atBottom.current) {
+    } else if (last !== p.last ? atBottom.current || (end?.kind === 'user' && end.unsent) : (height !== p.height || tail !== p.tail) && atBottom.current) {
       virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
     }
-    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0, height };
-  }, [rows, virtualizer, height]);
+    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0, height, tail };
+  }, [rows, virtualizer, height, tail]);
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -76,7 +87,7 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
 
   const items = virtualizer.getVirtualItems();
   return (
-    <div ref={scrollRef} className="tr-scroll" role="log" aria-label={label} tabIndex={0} onScroll={onScroll}>
+    <div ref={scrollRef} className="tr-scroll vscroll" role="region" aria-label={label} tabIndex={0} onScroll={onScroll}>
       {(hasOlder || loadingOlder) && (
         <div className="tr-older">
           {loadingOlder ? (
@@ -88,18 +99,19 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
           )}
         </div>
       )}
-      <div className="tr-canvas" style={{ height: virtualizer.getTotalSize() }}>
+      <div className="tr-canvas" role="log" aria-label={label} style={{ height: virtualizer.getTotalSize() }}>
         <div className="tr-window" style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}>
           {items.map((v) => {
             const row = rows[v.index];
             return row ? (
               <div key={v.key} ref={virtualizer.measureElement} data-index={v.index} className="tr-row">
-                <TranscriptRowView row={row} extra={row.kind === 'turn' ? turnExtra?.(row) : undefined} />
+                <RowItem row={row} turnExtra={turnExtra} />
               </div>
             ) : null;
           })}
         </div>
       </div>
+      {tail}
     </div>
   );
 }
