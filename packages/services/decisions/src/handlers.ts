@@ -1,8 +1,9 @@
-// API của F14 (spec §6, T-14-11): `decisions.list`, `decisions.status`, `decision.test`. Không ghi gì vào DB. Không câu trả lời
-// nào có giá trị khoá: chỉ tên biến môi trường và trạng thái (INV-12).
+// API của F14 (spec §6, T-14-11, T-03-17): `decisions.list`, `decisions.get`, `decisions.status`, `decision.test`. Không ghi gì vào
+// DB. Không câu trả lời nào có giá trị khoá: chỉ tên biến môi trường và trạng thái (INV-12).
 import {
-  type ApiOutput, type ApiParsedInput, type AuthStatus, BUILTIN_DECISION_POINTS, DECISION_POINT_STATS_DAYS, type DecisionListItem,
-  type DecisionProvider, DecisionRecordSchema, type DecisionsAppSettings, type DecisionsStatus, type Db, resolveDecision,
+  ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type AuthStatus, BUILTIN_DECISION_POINTS, DECISION_POINT_STATS_DAYS,
+  type DecisionGetOutput, type DecisionListItem, type DecisionProvider, DecisionRecordSchema, type DecisionsAppSettings,
+  type DecisionsStatus, type Db, ProviderQuestionSchema, resolveDecision,
 } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { checkedAnswer, probabilitiesOf, recordError } from './gateway.ts';
@@ -19,10 +20,25 @@ export interface DecisionsApiPorts {
   playground(model: 'pinned' | 'latest'): { provider: DecisionProvider; model: string };
   /** Huỷ khi engine tắt. */
   signal: AbortSignal;
+  /**
+   * Đọc nguyên văn state đã gửi của một bản ghi (`decisions.get`): chỉ đúng file engine đã ghi cho bản ghi đó. Không ném:
+   * không đọc được thì trả lý do. Chưa nối → coi như không đọc được.
+   */
+  readState?(at: DecisionStateAt): Pick<DecisionGetOutput, 'state' | 'stateUnavailable'>;
 }
 
-type ListRow = Omit<DecisionListItem, 'error' | 'truncated'> & {
+/** Bản ghi cần đọc state: cột `state_path` như đã lưu, kèm id để engine tự dựng lại đường dẫn mong đợi. */
+export interface DecisionStateAt {
+  decisionId: string;
+  sessionId: string | null;
+  statePath: string;
+}
+
+type ListRow = Omit<DecisionListItem, 'error' | 'truncated' | 'question' | 'probabilities' | 'hasState'> & {
   truncated: number;
+  question: string;
+  answer: string | null;
+  statePath: string | null;
   errorCode: NonNullable<DecisionListItem['error']>['code'] | null;
   errorStatus: number | null;
   errorRequestId: string | null;
@@ -31,7 +47,28 @@ type ListRow = Omit<DecisionListItem, 'error' | 'truncated'> & {
 
 const LIST_SQL = `SELECT id, session_id AS sessionId, step_run_id AS stepRunId, point, label, probability, threshold, source, cause, model,
   latency_ms AS latencyMs, truncated, created_at AS createdAt, error_code AS errorCode, error_status AS errorStatus,
-  error_request_id AS errorRequestId, error_message AS errorMessage FROM decisions`;
+  error_request_id AS errorRequestId, error_message AS errorMessage, question_json AS question, answer_json AS answer, confidence,
+  state_path AS statePath FROM decisions`;
+
+/** Cột JSON hỏng / dạng lạ → null: một dòng hỏng không làm hỏng cả trang. */
+function parsed<T>(json: string | null, schema: { safeParse(v: unknown): { data?: T } }): T | null {
+  if (json === null) return null;
+  try {
+    return schema.safeParse(JSON.parse(json)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Dòng DB → item: giá trị như cột, chỉ đổi dạng (AC-03-09: UI không tính lại). */
+function itemOf(row: ListRow): DecisionListItem {
+  const { truncated, errorCode: code, errorStatus: status, errorRequestId: requestId, errorMessage: message, question, answer, statePath, ...r } = row;
+  const a = parsed(answer, DecisionRecordSchema.shape.answer);
+  return {
+    ...r, truncated: truncated === 1, error: code === null ? null : { code, status, requestId, message: message ?? '' },
+    question: parsed(question, ProviderQuestionSchema), probabilities: a === null ? null : probabilitiesOf(a), hasState: statePath !== null,
+  };
+}
 
 /** Mới nhất trước; cursor = id của dòng cuối (ULID tăng theo thời gian). */
 function list(db: Db, input: ApiParsedInput<'decisions.list'>): ApiOutput<'decisions.list'> {
@@ -39,12 +76,18 @@ function list(db: Db, input: ApiParsedInput<'decisions.list'>): ApiOutput<'decis
   const where = filters.length ? ` WHERE ${filters.map(([sql]) => sql).join(' AND ')}` : '';
   const rows = db.prepare(`${LIST_SQL}${where} ORDER BY id DESC LIMIT ?`).all<ListRow>(...filters.map(([, v]) => v), input.limit + 1);
   const page = rows.slice(0, input.limit);
-  return {
-    items: page.map(({ truncated, errorCode: code, errorStatus: status, errorRequestId: requestId, errorMessage: message, ...r }) => ({
-      ...r, truncated: truncated === 1, error: code === null ? null : { code, status, requestId, message: message ?? '' },
-    })),
-    nextCursor: rows.length > input.limit ? (page.at(-1)?.id ?? null) : null,
-  };
+  return { items: page.map(itemOf), nextCursor: rows.length > input.limit ? (page.at(-1)?.id ?? null) : null };
+}
+
+/** `decisions.get` (F03 R11 "Xem state đã gửi"): một bản ghi + nguyên văn state; không có bản ghi → `not_found`. */
+function get(db: Db, ports: DecisionsApiPorts, { id }: ApiParsedInput<'decisions.get'>): DecisionGetOutput {
+  const row = db.prepare(`${LIST_SQL} WHERE id = ?`).get<ListRow>(id);
+  if (!row) throw new ApiFailure(apiError('not_found', `decision ${id} không tồn tại`, { reason: 'decision_not_found' }));
+  const { statePath, sessionId } = row;
+  const read: Pick<DecisionGetOutput, 'state' | 'stateUnavailable'> =
+    statePath === null ? { state: null, stateUnavailable: 'not_sent' }
+    : (ports.readState?.({ decisionId: id, sessionId, statePath }) ?? { state: null, stateUnavailable: 'unreadable' });
+  return { ...itemOf(row), ...read };
 }
 
 // Lượt gọi = có gọi provider (`latency_ms`), trừ lần dừng vì chưa có khoá (`auth` không có HTTP status: chưa gửi request nào).
@@ -99,6 +142,7 @@ async function test(ports: DecisionsApiPorts, input: ApiParsedInput<'decision.te
 export function registerDecisionsHandlers(router: KernelRouter, ports: DecisionsApiPorts): void {
   const { db } = router.services;
   router.handle('decisions.list', (input) => list(db, input));
+  router.handle('decisions.get', (input) => get(db, ports, input));
   router.handle('decisions.status', () => status(db, ports));
   router.handle('decision.test', (input) => test(ports, input));
 }

@@ -173,6 +173,8 @@ describe('engine-host nối Jev (T-14-11)', () => {
     await e.ok('query', 'decisions.status', {});
     await e.ok('command', 'decision.test', { state: 'x', question: QUESTION });
     await e.ok('query', 'decisions.list', {});
+    // T-03-17: "Xem state đã gửi" đọc đúng file engine vừa ghi.
+    expect((await e.ok<ApiOutput<'decisions.get'>>('query', 'decisions.get', { id: row?.['id'] })).state).toContain('sửa README');
     await e.ok('query', 'settings.get', {});
     await e.ok('query', 'session.get', { sessionId: id });
     expect(e.net.calls()).toBe(3);
