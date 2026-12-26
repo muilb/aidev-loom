@@ -1,4 +1,5 @@
 // Đọc bản ghi `decisions` qua `decisions.list` (F14 §6): của một step run `decide`, hoặc đúng bản ghi một event nhắc tới.
+// `decisions.get` (bản ghi kèm state đã gửi) chỉ dùng khi người dùng bấm "Xem state đã gửi".
 import { MAX_PAGE_LIMIT, type DecisionListItem, type Id } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -28,7 +29,10 @@ export function useStepDecisions(sessionId: Id, stepId: string, stepRunId: Id) {
   });
 }
 
-/** Bản ghi của một event; chưa có API đọc theo id nên lật trang tới khi gặp. `null` = không còn. Bản ghi không đổi → đọc một lần. */
+/**
+ * Bản ghi của một event: lật trang `decisions.list` tới khi gặp. Không dùng `decisions.get` vì nó còn đọc file state đã
+ * gửi, chỉ nên gọi khi người dùng bấm xem (`useDecisionState`). `null` = không còn. Bản ghi không đổi → đọc một lần.
+ */
 export function useDecision({ sessionId, decisionId, point }: DecisionRef) {
   const engine = useEngine();
   return useQuery({
@@ -44,4 +48,13 @@ export function useDecision({ sessionId, decisionId, point }: DecisionRef) {
       return null;
     },
   });
+}
+
+/**
+ * Bản ghi kèm state đã gửi Jev (`decisions.get`, đọc file state): chỉ gọi khi người dùng bấm xem. Không đổi sau khi ghi →
+ * đọc một lần (query mặc định không tự làm mới).
+ */
+export function useDecisionState(decisionId: Id) {
+  const engine = useEngine();
+  return useQuery({ queryKey: ['decisions.get', decisionId], queryFn: () => engine.call('decisions.get', { id: decisionId }) });
 }

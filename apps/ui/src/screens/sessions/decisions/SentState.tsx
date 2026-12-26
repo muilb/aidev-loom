@@ -1,18 +1,16 @@
-// "Xem state đã gửi" (F03 R11, F14 §6): bấm mới gọi `decisions.get`, hiện nguyên văn state đã gửi Jev trong khối cuộn, chữ
-// thuần (không render HTML / markdown). Ký tự vô hình hiện dạng ⟨U+XXXX⟩ như diff / transcript; xuống dòng, tab giữ nguyên.
+// "Xem state đã gửi" (F03 R11, F14 §6): bấm mới gọi `decisions.get` (`useDecisionState`), hiện nguyên văn state đã gửi Jev
+// trong khối cuộn, chữ thuần (không render HTML / markdown). Ký tự vô hình hiện dạng ⟨U+XXXX⟩ như diff / transcript; xuống
+// dòng, tab giữ nguyên.
 import type { Id } from '@aidev/contracts';
-import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode } from '../common/visibleText.ts';
+import { useDecisionState } from './useDecisions.ts';
 
 function Body({ decisionId }: { decisionId: Id }) {
   const { t } = useTranslation('f03');
-  const engine = useEngine();
-  // Bản ghi và file state không đổi sau khi ghi: đọc một lần (query mặc định không tự làm mới).
-  const q = useQuery({ queryKey: ['decisions.get', decisionId], queryFn: () => engine.call('decisions.get', { id: decisionId }) });
+  const q = useDecisionState(decisionId);
   if (q.error) {
     return (
       <p className="dc-error" role="alert">

@@ -96,6 +96,7 @@ describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
     expect(fields(card)).toEqual({ 'Kết quả': 'feature', 'Xác suất': '0.8637', 'Ngưỡng': '0.855', 'Nguồn': 'Jev', Model: 'jev-1.14.0', 'Độ trễ': '412 ms' });
     expect(card.querySelector<HTMLElement>('.dc-bar > span')?.style.inlineSize).toBe('86.37%');
     expect(card.querySelector('.dc-bar')?.getAttribute('aria-hidden')).toBe('true');
+    expect(card.querySelector('.dc-rows .dc-bar')).not.toBeNull(); // engine cũ, không `probabilities`: thanh ở hàng "Xác suất" như trước
     expect(lists()).toEqual([{ sessionId: S.id, point: 'step:triage', limit: 50 }]);
     expect(b.getAttribute('aria-expanded')).toBe('true');
     expect(b.getAttribute('aria-controls')).toBe(region.id);
@@ -252,6 +253,9 @@ describe('Câu hỏi, xác suất mọi phương án, state đã gửi (F03 R11,
     expect(card.querySelector('[data-option="bugfix"] .dc-desc')?.textContent).toBe('Fixes behaviour');
     expect(card.querySelector('.dc-options .dc-bar')?.getAttribute('aria-hidden')).toBe('true');
     expect(fields(card)).toMatchObject({ 'Xác suất': '0.8637', 'Ngưỡng': '0.855', 'Độ tin cậy': '0.9' });
+    // Nhãn được chọn đã có thanh trong danh sách phương án: hàng "Xác suất" chỉ hiện số, không vẽ thanh thứ hai.
+    expect(card.querySelectorAll('.dc-bar')).toHaveLength(4);
+    expect(card.querySelector('.dc-rows .dc-bar')).toBeNull();
   });
 
   it('noul → yes / no theo xác suất; phương án Jev không cho xác suất → "—" ở cuối; không ngưỡng → không vạch, dấu chọn không kèm ngưỡng', async () => {

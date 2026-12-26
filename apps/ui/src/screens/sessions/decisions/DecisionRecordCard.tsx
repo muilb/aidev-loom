@@ -1,13 +1,16 @@
 // Thẻ quyết định (F03 R11, F14 §5): một bản ghi `decisions`, chỉ đọc, mọi số đúng như bản ghi (AC-03-09). Dùng chung cho
 // bước `decide` (dải bước) và mọi điểm trong tab Sự kiện; tên điểm lấy theo dữ liệu, thẻ không biết riêng điểm nào.
-// Câu hỏi, thanh xác suất mọi phương án (`DecisionOptions`) và "Xem state đã gửi" (`SentState`, đọc `decisions.get` khi bấm).
+// Câu hỏi (`DecisionQuestion`), thanh xác suất mọi phương án (`DecisionOptions`; khi có thì hàng "Xác suất" chỉ hiện số,
+// không vẽ thanh thứ hai) và "Xem state đã gửi" (`SentState`, đọc `decisions.get` khi bấm).
 // Engine cũ không trả các trường đó → thẻ như trước: chỉ xác suất của nhãn được chọn, không có nút.
 import { BUILTIN_DECISION_POINTS, type DecisionListItem } from '@aidev/contracts';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../common/visibleText.ts';
-import { DecisionOptions, DecisionQuestion } from './DecisionOptions.tsx';
-import { fullProbability } from './model.ts';
+import { ProbabilityBar } from '../../../components/ProbabilityBar.tsx';
+import { DecisionOptions } from './DecisionOptions.tsx';
+import { DecisionQuestion } from './DecisionQuestion.tsx';
+import { fullProbability, optionRows } from './model.ts';
 import { SentState } from './SentState.tsx';
 import './decisions.css';
 
@@ -22,12 +25,11 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-function Probability({ p }: { p: number }) {
+/** Xác suất của nhãn được chọn. `bar = false` khi `DecisionOptions` đã vẽ thanh cho nhãn này: chỉ hiện số. */
+function Probability({ p, bar }: { p: number; bar: boolean }) {
   return (
     <span className="dc-prob">
-      <span className="dc-bar" aria-hidden="true">
-        <span style={{ inlineSize: `${p * 100}%` }} />
-      </span>
+      {bar && <ProbabilityBar p={p} className="dc-bar" />}
       {fullProbability(p)}
     </span>
   );
@@ -53,16 +55,17 @@ export function DecisionRecordCard({ record: d }: { record: DecisionListItem }) 
   const { t } = useTranslation('f03');
   const id = useId();
   const builtin = BUILTIN_DECISION_POINTS.find((p) => p === d.point);
+  const rows = optionRows(d);
   return (
     <section className="dc-card" aria-labelledby={id} data-decision={d.id}>
       <h3 id={id}>
         {builtin === undefined ? <bdi>{d.point.replace(/^step:/, '')}</bdi> : t(`f12:jev.points.name.${builtin}`)} <code>{builtin ?? 'decide'}</code>
       </h3>
       {d.question && <DecisionQuestion question={d.question} />}
-      <DecisionOptions record={d} />
+      <DecisionOptions record={d} rows={rows} />
       <dl className="dc-rows">
         <Row name={t('f12:jev.points.recent.label')}>{d.label === null ? t('decision.noLabel') : <bdi className="dc-label">{visibleName(d.label)}</bdi>}</Row>
-        <Row name={t('f12:jev.points.recent.probability')}>{d.probability === null ? NONE : <Probability p={d.probability} />}</Row>
+        <Row name={t('f12:jev.points.recent.probability')}>{d.probability === null ? NONE : <Probability p={d.probability} bar={rows.length === 0} />}</Row>
         <Row name={t('f12:jev.points.col.threshold')}>{d.threshold === null ? NONE : fullProbability(d.threshold)}</Row>
         {d.confidence !== undefined && d.confidence !== null && <Row name={t('decision.confidence')}>{fullProbability(d.confidence)}</Row>}
         <Row name={t('f12:jev.points.recent.by')}>{t(`f12:jev.points.recent.source.${d.source}`)}</Row>

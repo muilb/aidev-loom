@@ -45,8 +45,13 @@ function questionOptions(q: NonNullable<DecisionListItem['question']>): [string,
 export function optionRows(d: Pick<DecisionListItem, 'question' | 'probabilities'>): OptionRow[] {
   const probs = d.probabilities;
   if (!probs) return [];
+  // `hasOwn`: nhãn trùng tên thuộc tính của Object (`constructor`, …) không được lấy nhầm từ prototype.
+  const probOf = (label: string): number | null => (Object.hasOwn(probs, label) ? (probs[label] ?? null) : null);
   const rows = new Map<string, OptionRow>();
-  for (const [label, description] of d.question ? questionOptions(d.question) : []) rows.set(label, { label, description, probability: Object.hasOwn(probs, label) ? (probs[label] ?? null) : null });
-  for (const [label, p] of Object.entries(probs)) if (!rows.has(label)) rows.set(label, { label, description: null, probability: p });
+  const asked = d.question ? questionOptions(d.question) : [];
+  for (const [label, description] of asked) rows.set(label, { label, description, probability: probOf(label) });
+  for (const [label, p] of Object.entries(probs)) {
+    if (!rows.has(label)) rows.set(label, { label, description: null, probability: p });
+  }
   return [...rows.values()].sort((a, b) => (b.probability ?? -1) - (a.probability ?? -1));
 }
