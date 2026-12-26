@@ -2,4 +2,5 @@
 export { NewSessionDialog, type NewSessionDialogProps } from './NewSessionDialog.tsx';
 export { NewSessionDialogProvider, rerunOptions, useNewSessionDialog, type NewSessionDialogApi, type OpenNewSessionOptions } from './NewSessionProvider.tsx';
 export { CHAT_WORKFLOW_ID } from './model.ts';
+export { usePendingSession, type PendingSession } from './pending.ts';
 export { NewSessionShellBinding } from './ShellBinding.tsx';

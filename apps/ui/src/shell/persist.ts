@@ -3,7 +3,7 @@
 // `settings`, `workflows`, `memory`, `audit`). `collapsedProjects`, `lastWorkflow` là khoá riêng của màn khác — khung không gửi.
 import { ScreenSchema, SettingsCategorySchema, type ProjectWindow, type Screen, type UiSettings } from '@aidev/contracts';
 import { SCREEN_IDS, type ScreenId } from '../screens/registry.ts';
-import { clampSidebarWidth, initialShellState, type ShellState, type SidebarState } from './layout-state.ts';
+import { clampSidebarWidth, initialShellState, isPendingObject, type ShellState, type SidebarState } from './layout-state.ts';
 
 /** UI dùng `needsYou`, contracts dùng `needs-you`; các màn khác trùng tên. */
 export function toSettingsScreen(id: ScreenId): Screen {
@@ -52,7 +52,7 @@ export function stateFromProjectWindow(projectId: string, saved: ProjectWindowPa
 /** Vị trí cửa sổ project từ trạng thái khung. Màn Settings không mở được ở cửa sổ này (R24). */
 export function projectWindowPatchFromState(state: ShellState): ProjectWindowPatch {
   const screen = toSettingsScreen(state.active);
-  const openSessionId = state.locations.sessions ?? null;
+  const openSessionId = openSession(state);
   return {
     ...(screen === 'settings' ? {} : { lastScreen: screen }),
     sidebar: sidebarPatch(state),
@@ -78,7 +78,7 @@ export function stateFromSettings(ui: UiSettings): ShellState {
  * có session → `session`, không có → `empty`.
  */
 export function uiPatchFromState(state: ShellState): UiPatch {
-  const openSessionId = state.locations.sessions ?? null;
+  const openSessionId = openSession(state);
   const category = SettingsCategorySchema.safeParse(state.locations.settings);
   return {
     lastScreen: toSettingsScreen(state.active),
@@ -92,6 +92,12 @@ export function uiPatchFromState(state: ShellState): UiPatch {
     memory: { projectId: state.extras.memory?.projectId ?? null },
     audit: { projectId: state.extras.audit?.projectId ?? null },
   };
+}
+
+/** Session đang mở để lưu; session đang tạo (id tạm) → `null`. */
+function openSession(state: ShellState): string | null {
+  const id = state.locations.sessions ?? null;
+  return isPendingObject(id) ? null : id;
 }
 
 function sessionsView(view: UiSettings['sessions']['view'] | undefined, openSessionId: string | null): UiSettings['sessions']['view'] {

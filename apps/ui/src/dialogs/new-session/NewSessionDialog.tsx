@@ -17,6 +17,7 @@ import { checkBudget, useBudgetDraft } from './budget.ts';
 import { CreateError } from './CreateError.tsx';
 import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRefreshOnFocus, useRequestHistory } from './hooks.ts';
 import { CHAT_WORKFLOW_ID, blockReason, isExplained, isTrustBlock, needsWorkflowTrust, serverBlock, type BlockReason } from './model.ts';
+import type { BackgroundCreate } from './pending.ts';
 import { ParamsForm, rawParams, useParamValues, visibleParamErrors } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../../screens/workflows/trust/WorkflowTrustPanel.tsx';
@@ -39,6 +40,10 @@ export interface NewSessionDialogProps {
   params?: Params;
   /** Kho nội dung đang nhập; vắng → mỗi lần mở một kho mới. */
   draft?: Draft;
+  /** Tạo nền (R8): hộp thoại đóng ngay khi bấm Bắt đầu. Vắng → đóng khi tạo xong. */
+  background?: BackgroundCreate;
+  /** Lỗi của lần tạo nền trước, hiện ngay khi mở. */
+  initialError?: ApiError;
   /** Tạo xong (R8): nơi gọi mở session (F03) và chọn trong sidebar. */
   onCreated?(session: SessionDetail): void;
   /** Lỗi `audit_unavailable` (F12 R12b): nút mở Settings › Bảo mật; hộp thoại đóng trước khi gọi. */
@@ -163,7 +168,7 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typ
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, onCreated, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
   const d = useNewSessionData(projectProp, workflowProp, draft);
   const history = useRequestHistory();
@@ -172,10 +177,14 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
   const [title, setTitle] = useDraftState(draft, 'title', '');
   const [attempted, setAttempted] = useState(false);
   const { t } = useTranslation('f02');
-  const { create, pending, error, clearError } = useCreateSession((session, a) => {
-    if (a.request) history.remember(a.request);
-    onCreated?.(session);
-    onClose();
+  const { create, pending, error, clearError } = useCreateSession({
+    onDone: (session, a) => {
+      if (a.request) history.remember(a.request);
+      onCreated?.(session);
+      if (!background) onClose();
+    },
+    background,
+    initialError,
   });
 
   const wf = d.workflow;
