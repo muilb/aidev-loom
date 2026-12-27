@@ -1,7 +1,7 @@
 // Cổng renderer ↔ engine. Kiểu lấy nguyên từ `@aidev/contracts` (01 §3.1: Engine API chỉ nằm trong contracts);
 // file này KHÔNG khai báo tên lệnh, schema hay topic.
 import {
-  ApiErrorSchema, ApiFailure, apiError, type ApiError, type AuditKeyStatus, type EngineApi, type EngineConnection,
+  ApiErrorSchema, ApiFailure, ENGINE_UNAVAILABLE, apiError, type ApiError, type AuditKeyStatus, type EngineApi, type EngineConnection,
 } from '@aidev/contracts';
 
 /** Renderer nói chuyện với engine qua đúng `EngineApi` (preload desktop, engine giả, hoặc client headless). */
@@ -17,7 +17,8 @@ export interface AidevBridge extends EngineApi {
   dialog: { pickFolder(): Promise<string | null> };
   /**
    * Khoá audit (01 §4, F12 R12b, T-16-12): main xử lý safeStorage. Lỗi tới dạng `{ error: ApiError }`
-   * (`conflict` + `reason: 'audit_state'` khi trạng thái không cho phép; `invalid_input` khi lý do sai dạng).
+   * (`conflict` + `reason: 'audit_state'` khi trạng thái không cho phép; `conflict` + `reason: 'engine_unavailable'` khi
+   * engine không chạy; `invalid_input` khi lý do sai dạng).
    */
   audit: {
     /** Không bao giờ chứa vật liệu khoá. Đọc khi mở app và sau mỗi thao tác (không có topic riêng). */
@@ -132,4 +133,9 @@ export function toApiError(err: unknown): ApiError {
   }
   const message = (err instanceof Error ? err.message : String(err)).slice(0, 4000);
   return apiError('internal', message, { reason: 'client_error' });
+}
+
+/** Lời gọi bị từ chối vì engine không chạy (02 §13 `reason: engine_unavailable`), không phải lỗi của chính thao tác. */
+export function isEngineUnavailable(err: unknown): boolean {
+  return toApiError(err).reason === ENGINE_UNAVAILABLE;
 }

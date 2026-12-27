@@ -5,12 +5,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AuditKeyStatus, AuditKeyring } from '@aidev/contracts';
+import { type AuditKeyStatus, type AuditKeyring, ENGINE_UNAVAILABLE } from '@aidev/contracts';
 import { DESKTOP_KEYRING_FILE, startEngine } from '@aidev/engine-host';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type AuditState, type EngineKeyPort, RESET_REASON_MAX, UNREADABLE_RING, openAuditKeys } from '../src/main/audit.ts';
 import { type Cipher, KEY_FILE, loadKeyring, readKeyFile } from '../src/main/audit-keys.ts';
 import { handleBridge, installBridge } from '../src/main/bridge.ts';
+import type { EngineState } from '../src/main/engine-link.ts';
 import { engineEnv } from '../src/main/engine-env.ts';
 import { readyConnection } from './fake-connection.ts';
 import { IPC } from '../src/shared/ipc.ts';
@@ -50,16 +51,35 @@ function tmpHome(): string {
 /** Engine giả cho bridge audit: ghi lại keyring nhận được, trả trạng thái cấu hình được. */
 function fakeEngine(audit: AuditKeyStatus = 'ok') {
   const got: { keyring: AuditKeyring | null; confirmReset?: string }[] = [];
-  const port: EngineKeyPort & { state: AuditKeyStatus } = {
-    state: audit,
-    audit: () => port.state,
+  let keyStatus = audit;
+  const port: EngineKeyPort & { engineState: EngineState } = {
+    engineState: 'ready',
+    state: () => port.engineState,
+    audit: () => keyStatus,
     async setKeyring(keyring, confirmReset) {
       got.push({ keyring, ...(confirmReset ? { confirmReset } : {}) });
-      port.state = 'ok';
+      keyStatus = 'ok';
       return 'ok';
     },
   };
   return { port, got };
+}
+
+/** Cipher mà lần mã hoá chờ tới khi test cho chạy tiếp (để đổi trạng thái engine giữa chừng). */
+function gatedCipher() {
+  const base = fakeCipher().cipher;
+  let started: () => void = () => undefined;
+  let release: () => void = () => undefined;
+  const entered = new Promise<void>((r) => (started = r));
+  const cipher: Cipher = {
+    ...base,
+    async encryptStringAsync(plain) {
+      started();
+      await new Promise<void>((r) => (release = r));
+      return base.encryptStringAsync(plain);
+    },
+  };
+  return { cipher, entered, release: () => release() };
 }
 
 const noLog = () => {};
@@ -211,6 +231,53 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
     await expect(keys.resetKey('again')).rejects.toMatchObject({ error: { code: 'conflict' } });
   });
 
+  it('F12 R12b: xoay khoá / tạo khoá mới chỉ khi engine sẵn sàng; engine không chạy → engine_unavailable, tệp khoá giữ nguyên', async () => {
+    const home = tmpHome();
+    const keys = await openAuditKeys({ home, cipher: fakeCipher().cipher, log: noLog });
+    const eng = fakeEngine();
+    keys.connect(eng.port);
+    const before = fs.readFileSync(path.join(home, KEY_FILE), 'utf8');
+    const unavailable = { error: { code: 'conflict', reason: ENGINE_UNAVAILABLE } };
+    for (const state of ['starting', 'failed', 'stopped'] as const) {
+      eng.port.engineState = state;
+      await expect(keys.rotateKey()).rejects.toMatchObject(unavailable);
+    }
+    expect(fs.readFileSync(path.join(home, KEY_FILE), 'utf8')).toBe(before);
+    expect(eng.got).toHaveLength(0);
+    expect(keys.state()).toMatchObject({ status: 'ok', keyCount: 1 });
+
+    const lost = tmpHome();
+    await loadKeyring(lost, fakeCipher('u1').cipher);
+    const lostKeys = await openAuditKeys({ home: lost, cipher: fakeCipher('u2').cipher, log: noLog });
+    const lostEng = fakeEngine('active_key_lost');
+    lostEng.port.engineState = 'failed';
+    lostKeys.connect(lostEng.port);
+    const lostBefore = fs.readFileSync(path.join(lost, KEY_FILE), 'utf8');
+    await expect(lostKeys.resetKey('cài lại máy')).rejects.toMatchObject(unavailable);
+    expect(fs.readFileSync(path.join(lost, KEY_FILE), 'utf8')).toBe(lostBefore);
+    expect(fs.readdirSync(lost).filter((f) => f.startsWith(KEY_FILE))).toEqual([KEY_FILE]);
+    // Engine chạy lại → thao tác được như thường.
+    eng.port.engineState = 'ready';
+    await expect(keys.rotateKey()).resolves.toMatchObject({ status: 'ok', keyCount: 2 });
+  });
+
+  it('F12 R12b: engine dừng trong lúc đang chuẩn bị khoá mới → không ghi tệp, engine_unavailable', async () => {
+    const home = tmpHome();
+    await loadKeyring(home, fakeCipher().cipher);
+    const before = fs.readFileSync(path.join(home, KEY_FILE), 'utf8');
+    const gated = gatedCipher();
+    const keys = await openAuditKeys({ home, cipher: gated.cipher, log: noLog });
+    const eng = fakeEngine();
+    keys.connect(eng.port);
+    const rotating = keys.rotateKey();
+    await gated.entered;
+    eng.port.engineState = 'failed';
+    gated.release();
+    await expect(rotating).rejects.toMatchObject({ error: { code: 'conflict', reason: ENGINE_UNAVAILABLE } });
+    expect(fs.readFileSync(path.join(home, KEY_FILE), 'utf8')).toBe(before);
+    expect(eng.got).toHaveLength(0);
+  });
+
   it('T-16-12: engine báo active_key_lost (chuỗi ký bằng khoá không có trong tệp) → state active_key_lost', async () => {
     const keys = await openAuditKeys({ home: tmpHome(), cipher: fakeCipher().cipher, log: noLog });
     keys.connect(fakeEngine('active_key_lost').port);
@@ -296,7 +363,7 @@ describe('T-16-12 — keyring tới engine-host thật: key_rotated / key_reset 
     const keys = await openAuditKeys({ home, cipher: fakeCipher('u1').cipher, log: noLog });
     const engine = startEngine({ aidevHome: home, dbFile: ':memory:', keyring: keys.initialKeyring });
     try {
-      keys.connect({ audit: () => engine.audit(), setKeyring: async (k, r) => engine.setKeyring(k, r) });
+      keys.connect({ state: () => 'ready', audit: () => engine.audit(), setKeyring: async (k, r) => engine.setKeyring(k, r) });
       const k1 = keys.state().activeKeyId;
       const count = () => engine.services.db.prepare('SELECT COUNT(*) AS n FROM events').get<{ n: number }>()?.n;
       expect(count()).toBe(0);
@@ -322,7 +389,7 @@ describe('T-16-12 — keyring tới engine-host thật: key_rotated / key_reset 
     const keys = await openAuditKeys({ home, cipher: fakeCipher('u1').cipher, log: noLog });
     const engine = startEngine({ aidevHome: home, keyring: keys.initialKeyring });
     try {
-      const port: EngineKeyPort = { audit: () => engine.audit(), setKeyring: async (k, r) => engine.setKeyring(k, r) };
+      const port: EngineKeyPort = { state: () => 'ready', audit: () => engine.audit(), setKeyring: async (k, r) => engine.setKeyring(k, r) };
       keys.connect(port);
       expect(engine.audit()).toBe('ok');
       engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user' }));
@@ -340,7 +407,7 @@ describe('T-16-12 — keyring tới engine-host thật: key_rotated / key_reset 
     const lostKeys = await openAuditKeys({ home, cipher: fakeCipher('u2').cipher, log: noLog });
     const engine2 = startEngine({ aidevHome: home, keyring: lostKeys.initialKeyring });
     try {
-      lostKeys.connect({ audit: () => engine2.audit(), setKeyring: async (k, r) => engine2.setKeyring(k, r) });
+      lostKeys.connect({ state: () => 'ready', audit: () => engine2.audit(), setKeyring: async (k, r) => engine2.setKeyring(k, r) });
       expect(engine2.audit()).toBe('active_key_lost');
       expect(lostKeys.state().status).toBe('active_key_lost');
       // AC-12-42: lý do tự do (500 ký tự, có dấu) ghi nguyên văn vào key_reset.reason.

@@ -164,13 +164,15 @@ export async function loadKeyring(
 /**
  * Thêm khoá mới làm active, khoá active cũ được đánh `retiredAt` (giữ lại để verify chuỗi cũ, ADR-007 Quyết định 4).
  * Tệp hỏng (`'unreadable'`) → đổi tên thành `audit-keys.json.unreadable-<ts>` (không xoá, không ghi đè) rồi tạo tệp mới.
- * Trả keyring mới cho engine: khoá cũ giải mã được giữ vật liệu, khoá mất là `null`.
+ * Trả keyring mới cho engine: khoá cũ giải mã được giữ vật liệu, khoá mất là `null`. `beforeWrite` chạy ngay trước khi
+ * đụng tới tệp (sau bước mã hoá bất đồng bộ); ném lỗi → không đổi gì trên đĩa.
  */
 export async function addKey(
   home: string,
   cipher: Cipher,
   current: { file: KeyFile | 'unreadable'; ring: AuditKeyring | null },
   now = new Date(),
+  beforeWrite: () => void = () => undefined,
 ): Promise<{ file: KeyFile; ring: AuditKeyring }> {
   const id = newKeyId(now);
   const key = randomBytes(KEY_BYTES);
@@ -178,6 +180,7 @@ export async function addKey(
   const target = keyFilePath(home);
   let file: KeyFile;
   let oldKeys: AuditKeyring['keys'] = [];
+  beforeWrite();
   if (current.file === 'unreadable') {
     if (fs.existsSync(target)) fs.renameSync(target, `${target}.unreadable-${now.getTime()}`);
     file = { version: 1, activeKeyId: id, keys: [entry] };

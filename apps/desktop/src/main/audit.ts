@@ -5,6 +5,7 @@ import {
   type AuditKeyStatus, type AuditKeyring, ApiFailure, ENGINE_UNAVAILABLE, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError,
 } from '@aidev/contracts';
 import { type Cipher, type KeyFile, type KeyringLoad, addKey, loadKeyring } from './audit-keys.ts';
+import type { EngineState } from './engine-link.ts';
 import type { Log } from './log.ts';
 
 /** Cùng bộ tên với kênh main ⇄ engine (01 §4). */
@@ -20,6 +21,8 @@ export interface AuditState {
 
 /** Phía engine mà bridge audit cần (EngineLink). */
 export interface EngineKeyPort {
+  /** Trạng thái kết nối engine hiện tại: chỉ đổi khoá khi `ready`. */
+  state(): EngineState;
   /** Trạng thái khoá engine báo gần nhất (`null` = chưa `ready`). */
   audit(): AuditKeyStatus | null;
   /** Gửi `MainControl keyring`, resolve với trạng thái engine báo lại. */
@@ -58,6 +61,10 @@ export const UNREADABLE_RING: AuditKeyring = { activeKeyId: 'unreadable', keys: 
 
 function conflict(message: string, reason: string): ApiFailure {
   return new ApiFailure(apiError('conflict', message, { reason }));
+}
+
+function engineUnavailable(): ApiFailure {
+  return conflict('Engine đang không chạy', ENGINE_UNAVAILABLE);
 }
 
 export interface OpenAuditKeysOptions {
@@ -147,13 +154,19 @@ class AuditKeysImpl implements AuditKeys {
     });
   }
 
-  /** Ghi tệp trước, gửi engine sau: crash giữa hai bước chỉ để lại một khoá thừa (ADR-007 Quyết định 4). */
+  /**
+   * Chỉ đổi khoá khi engine sẵn sàng (kiểm cả ngay trước khi ghi tệp). Ghi tệp trước, gửi engine sau: crash giữa hai
+   * bước chỉ để lại một khoá thừa (ADR-007 Quyết định 4).
+   */
   private async replaceKey(confirmReset: string | undefined): Promise<AuditState> {
     const load = this.load;
     const engine = this.engine;
     if (load.status === 'no_safe_storage') throw conflict('safeStorage không khả dụng', 'no_safe_storage');
-    if (!engine) throw conflict('Engine chưa sẵn sàng', ENGINE_UNAVAILABLE);
-    const next = await addKey(this.opts.home, this.opts.cipher, load, this.now());
+    const engineReady = (): boolean => engine?.state() === 'ready';
+    if (!engine || !engineReady()) throw engineUnavailable();
+    const next = await addKey(this.opts.home, this.opts.cipher, load, this.now(), () => {
+      if (!engineReady()) throw engineUnavailable();
+    });
     this.load = { status: 'ok', file: next.file, ring: next.ring, lost: load.lost, created: false, reEncrypted: 0 };
     const audit = await engine.setKeyring(next.ring, confirmReset);
     this.opts.log(confirmReset ? 'audit:reset' : 'audit:rotate', { keyCount: next.file.keys.length, engineAudit: audit });

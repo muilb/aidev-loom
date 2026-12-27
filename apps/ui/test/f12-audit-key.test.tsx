@@ -61,6 +61,43 @@ describe('Settings › Bảo mật › Khoá audit (T-12-13)', () => {
     expect(env.section.getByText('3')).toBeTruthy();
   });
 
+  it('F12 R12b: engine không chạy → Xoay khoá báo "thử lại sau", khoá giữ nguyên; engine chạy lại thì xoay được; JA', async () => {
+    const env = await setup();
+    const before = env.audit.current();
+    env.audit.setEngineUp(false);
+    const rotate = async (confirm: string): Promise<void> => {
+      await env.user.click(env.section.getByRole('button', { name: /Xoay khoá audit|監査キーをローテーション/ }));
+      await env.user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: confirm }));
+    };
+    await rotate('Xoay khoá');
+    expect(await env.section.findByText('Engine đang không chạy, thử lại sau.')).toBeTruthy();
+    expect(env.section.queryByText(/Không thực hiện được/)).toBeNull();
+    expect(env.audit.current()).toEqual(before);
+    await act(() => env.i18n.changeLanguage('ja'));
+    expect(env.section.getByText('エンジンが停止中です。しばらくしてから再試行してください。')).toBeTruthy();
+    await act(() => env.i18n.changeLanguage('vi'));
+    env.audit.setEngineUp(true);
+    await rotate('Xoay khoá');
+    expect(await env.section.findByText('Đã xoay khoá audit.')).toBeTruthy();
+    expect(env.audit.current().keyCount).toBe(2);
+  });
+
+  it('F12 R12b: engine không chạy → hộp "Tạo khoá mới" báo "thử lại sau", giữ hộp và lý do đã nhập', async () => {
+    const env = await setup({ status: 'active_key_lost', keyCount: 2 });
+    env.audit.setEngineUp(false);
+    await env.user.click(await env.section.findByRole('button', { name: 'Tạo khoá mới' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Tạo khoá audit mới?' }));
+    await env.user.type(dialog.getByRole('textbox', { name: /Lý do/ }), 'Cài lại Windows');
+    await env.user.click(dialog.getByRole('button', { name: 'Tạo khoá mới' }));
+    expect(await dialog.findByText('Engine đang không chạy, thử lại sau.')).toBeTruthy();
+    expect(dialog.queryByText(/Không tạo được khoá mới/)).toBeNull();
+    expect(env.audit.resets).toEqual([]);
+    expect(dialog.getByRole('textbox', { name: /Lý do/ })).toHaveProperty('value', 'Cài lại Windows');
+    env.audit.setEngineUp(true);
+    await env.user.click(dialog.getByRole('button', { name: 'Tạo khoá mới' }));
+    await waitFor(() => expect(env.audit.resets).toEqual(['Cài lại Windows']));
+  });
+
   it('F12 R12b: no_safe_storage → chỉ báo lỗi + hướng xử lý, không có nút tạo / xoay khoá; NFR-10 JA', async () => {
     const env = await setup({ status: 'no_safe_storage', keyCount: 0 });
     expect(await env.section.findByText('Không dùng được kho khoá an toàn của hệ điều hành')).toBeTruthy();
