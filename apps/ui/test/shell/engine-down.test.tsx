@@ -50,7 +50,7 @@ describe('T-04-35 — dòng báo engine dừng (F16 R29)', () => {
   it('AC-16-26: hết lượt tự chạy lại → báo lỗi + "Thử lại" gọi main; JA', async () => {
     const { engine } = await renderShellApp('ja');
     act(() => engine.setConnection(GAVE_UP));
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'エンジンを再起動できませんでした。');
+    expect((await screen.findByText('エンジンを再起動できませんでした。')).getAttribute('role')).toBe('alert');
     await userEvent.click(screen.getByRole('button', { name: '再試行' }));
     await waitFor(() => expect(engine.restarts()).toBe(1));
   });
