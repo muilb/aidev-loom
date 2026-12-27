@@ -326,6 +326,12 @@ describe('lý do chờ khoá của check (02 §6.1, F08 R2b, T-08-17)', () => {
     expect(lastNodeReason(a)).toEqual(wait);
     expect(h.engine.detail(a)).toMatchObject({ state: 'running', queueReason: wait });
     expect(h.engine.detail(b)).toMatchObject({ state: 'running', queueReason: { kind: 'provider' } });
+    // T-01-16: cây session hỏi riêng lý do chờ, phải trùng với `session.get`.
+    for (const id of [a, b]) expect(h.engine.queueReason(id)).toEqual(h.engine.detail(id).queueReason);
+    expect(h.engine.queueReason('01JF0000000000000000000000')).toBeNull();
+    // Lý do không hợp với trạng thái `running` thì cả hai đều bỏ.
+    reasons.set(a, { kind: 'slots', running: 2, max: 2 });
+    expect([h.engine.queueReason(a), h.engine.detail(a).queueReason]).toEqual([null, null]);
     reasons.delete(a);
     notify(a);
     for (let i = 0; i < 5; i++) await flush();
@@ -335,5 +341,6 @@ describe('lý do chờ khoá của check (02 §6.1, F08 R2b, T-08-17)', () => {
     log.open.shift()?.();
     await h.settle();
     expect(h.engine.detail(b)).toMatchObject({ state: 'waiting', queueReason: null });
+    expect(h.engine.queueReason(b)).toBeNull();
   });
 });

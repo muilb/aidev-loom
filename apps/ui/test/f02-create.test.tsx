@@ -3,7 +3,7 @@
 // "Chạy lại" (F01 R8), giữ nội dung khi rời hộp thoại để mở màn tin cậy, tạo xong thì mở và chọn session.
 import { ApiFailure, apiError, type Project, type ProjectHealth, type WorkflowSummary } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -164,6 +164,24 @@ describe('Mở với nội dung điền sẵn ("Chạy lại", F01 R8, F03 R1)',
     await env.user.click(start());
     await waitFor(() => expect(env.created()).toHaveLength(1));
     expect(env.created()[0]).toMatchObject({ projectId: WEB, workflowId: 'fix-ticket', request: 'Sửa lỗi', params });
+  });
+
+  it('F02 R8 (T-02-14): hộp thoại chờ tạo xong — bấm hai lần liền gửi một lần; lỗi thì bấm lại được', async () => {
+    const env = setup();
+    await env.open({ projectId: WEB, workflowId: 'chat', request: 'xin chào' });
+    await enabled();
+    env.engine.handle('session.create', () => {
+      throw new ApiFailure(apiError('internal', 'fake'));
+    });
+    const twice = () => act(async () => void (fireEvent.click(start()), fireEvent.click(start())));
+    await twice();
+    await screen.findByRole('alert');
+    expect(env.created()).toHaveLength(1);
+    await enabled();
+    await twice();
+    await waitFor(() => expect(env.created()).toHaveLength(2));
+    await enabled();
+    expect(env.created()).toHaveLength(2);
   });
 
   it('tham số workflow không còn khai báo thì bỏ, vẫn bắt đầu được', async () => {

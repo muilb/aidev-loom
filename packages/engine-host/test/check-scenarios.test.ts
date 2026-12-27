@@ -6,7 +6,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { SessionDetail, SessionNode } from '@aidev/contracts';
+import type { SessionDetail, SessionNode, SessionTree } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentStep, checksYaml, checkStep, commitStep, readLog, scenario, type SessionView, tool } from './check-scenario.ts';
 import { transportPair } from './helpers.ts';
@@ -151,6 +151,10 @@ describe('check — khoá exclusive giữa hai session (T-08-10, F08 R2b)', () =
     await expect.poll(() => reason(waiter), { timeout: 60_000 }).toEqual(waiting);
     expect(await reason(holder)).toBeNull();
     await expect.poll(() => pushed(waiter), { timeout: 10_000 }).toEqual(waiting);
+    // T-01-16: mở app lúc này → lần đọc cây đầu tiên đã có lý do.
+    const tree = await s.call<SessionTree>('query', 'session.tree', {});
+    const nodeReason = (x: SessionView) => tree.projects.flatMap((p) => p.roots).find((r) => r.id === x.id)?.queueReason;
+    expect([nodeReason(waiter), nodeReason(holder)]).toEqual([waiting, null]);
     await s.call('command', 'session.cancel', { sessionId: waiter.id });
     await expect.poll(() => waiter.states('test'), { timeout: 10_000 }).toEqual(['1:cancelled']);
     expect(await reason(waiter)).toBeNull();

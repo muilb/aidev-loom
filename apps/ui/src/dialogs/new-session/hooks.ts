@@ -135,11 +135,16 @@ export interface UseCreateSessionOptions {
   initialError?: ApiError | undefined;
 }
 
-/** `session.create`; xong thì gọi `onDone` ngay, việc nhớ workflow (AC-02-09) chạy sau. Lỗi → `error` (ApiError). */
+/**
+ * `session.create`; xong thì gọi `onDone` ngay, việc nhớ workflow (AC-02-09) chạy sau. Lỗi → `error` (ApiError).
+ * Mỗi form tạo nhiều nhất một session: gọi `create` lần nữa thì bỏ qua, trừ khi lần trước lỗi.
+ */
 export function useCreateSession({ onDone, background, initialError }: UseCreateSessionOptions) {
   const engine = useEngine();
   const qc = useQueryClient();
   const [error, setError] = useState<ApiError | null>(initialError ?? null);
+  // `mutation.isPending` chỉ đổi ở lần vẽ sau, nên không chặn được lần bấm thứ hai trong cùng khung hình (T-02-14).
+  const sent = useRef(false);
   const mutation = useMutation({
     mutationFn: async (a: CreateArgs) => {
       const { session } = await engine.call('session.create', {
@@ -167,6 +172,7 @@ export function useCreateSession({ onDone, background, initialError }: UseCreate
       void rememberWorkflow(engine, qc, a.projectId, session.workflow.id);
     },
     onError: (err) => {
+      sent.current = false;
       const e = toApiError(err);
       setError(e);
       background?.failed(e);
@@ -180,7 +186,12 @@ export function useCreateSession({ onDone, background, initialError }: UseCreate
       if (e.reason === WORKFLOW_CHANGED) void qc.invalidateQueries({ queryKey: ['workflow.list'] });
     },
   });
-  return { create: mutation.mutate, pending: mutation.isPending, error, clearError: () => setError(null) };
+  const create = (a: CreateArgs) => {
+    if (sent.current) return;
+    sent.current = true;
+    mutation.mutate(a);
+  };
+  return { create, pending: mutation.isPending, error, clearError: () => setError(null) };
 }
 
 /** Lịch sử yêu cầu (F02 R11): `prev` / `next` trả nội dung cần đặt vào ô, `undefined` = không đổi. */

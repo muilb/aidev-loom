@@ -1,10 +1,10 @@
 // Bộ máy chạy session của một engine: scheduler + runner + đẩy trạng thái session (02 §11 topic `sessions`,
 // `session:<id>`). Tạo một lần theo `KernelServices` khi runtime đã gắn; module session / runner / recover dùng chung.
-import type { DomainEventView, SessionDetail } from '@aidev/contracts';
+import type { DomainEventView, QueueReason, SessionDetail } from '@aidev/contracts';
 import { createScheduler, type Scheduler } from '../scheduler/index.ts';
 import { pendingApprovalOf, watchApprovals } from '../human/index.ts';
 import type { KernelRouter, KernelServices } from '../services.ts';
-import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, type SessionRow, toDetail } from '../session/repo.ts';
+import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, type SessionRow, toDetail, visibleQueueReason } from '../session/repo.ts';
 import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
 import { switchedAgent } from './agent-fallback.ts';
 import { createRunner, type Runner } from './runner.ts';
@@ -17,6 +17,8 @@ export interface SessionEngine {
   readonly runner: Runner;
   /** `SessionDetail` hiện tại (agent của chat, lý do chờ). Không có → `not_found`. */
   detail(sessionId: string): SessionDetail;
+  /** `queueReason` của `detail`, không đọc phần còn lại (cây hỏi nhiều session một lần). Không có session → null. */
+  queueReason(sessionId: string): QueueReason | null;
   /** Đẩy trạng thái hiện tại của session lên `sessions` + `session:<id>`. */
   refresh(sessionId: string): SessionDetail | null;
   /** Bắt đầu nhận việc: nghe bus, tick lần đầu (sau recover). Gọi một lần. */
@@ -64,13 +66,14 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
   });
   // Lý do chờ: `queued` → scheduler; `running` đang chờ lượt agent → hàng provider / 429 (Owner chọn 2026-12-18), không thì
   // khoá `exclusive` của check (02 §6.1, T-08-17).
+  const waitReason = (row: SessionRow): QueueReason | null =>
+    row.state === 'running' ? (turnWaitReason(services, rt, row.id) ?? rt.stepWaits?.reason(row.id) ?? null) : scheduler.queueReason(row.id);
   // `pausePending` chỉ biết được ở engine chạy session; `pendingApprovalId` cần `ReviewPort` (vắng → field vắng).
   const extras = (row: SessionRow) => {
     const agent = currentAgent(services, row);
-    const queueReason = row.state === 'running' ? (turnWaitReason(services, rt, row.id) ?? rt.stepWaits?.reason(row.id) ?? null) : scheduler.queueReason(row.id);
     const review = rt.review;
     return {
-      queueReason, ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id), manifest: (p: string) => rt.providers.get(p)?.manifest,
+      queueReason: waitReason(row), ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id), manifest: (p: string) => rt.providers.get(p)?.manifest,
       ...(review ? { pendingApprovalId: pendingApprovalOf(services.db, review, row) } : {}),
       ...(rt.memoryUsage ? { memory: rt.memoryUsage(row.id) } : {}),
     };
@@ -88,6 +91,10 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     detail(id) {
       const row = requireSessionRow(services.db, id);
       return toDetail(row, readSnapshotBrief(services.db, row.snapshot), extras(row));
+    },
+    queueReason(id) {
+      const row = readSessionRow(services.db, id);
+      return row ? visibleQueueReason(row.state, waitReason(row)) : null;
     },
     refresh(id) {
       const row = readSessionRow(services.db, id);

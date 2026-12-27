@@ -2,7 +2,7 @@
 // Lọc phía engine; ≤ 50 gốc mỗi thư mục mỗi trang (AC-01-05, INV-11). Chat nằm ở mục Chats (R2), không có trong cây.
 import {
   ApiFailure, apiError, CHAT_WORKFLOW_ID, needsUser, TREE_PAGE_ROOTS,
-  type ApiOutput, type PauseReason, type SessionDetail, type SessionFailReason, type SessionNode, type SessionState, type TreeFilter, type WaitingFor,
+  type ApiOutput, type PauseReason, type QueueReason, type SessionDetail, type SessionFailReason, type SessionNode, type SessionState, type TreeFilter, type WaitingFor,
 } from '@aidev/contracts';
 import { branchOf, failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
@@ -13,7 +13,7 @@ import { registerStepsViewHandlers } from './steps.ts';
 import { registerUsageReportHandlers } from './usage-report.ts';
 import { registerChecksViewHandlers, type CheckOutputPort } from './checks.ts';
 import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
-import { attachPrUrls, attachTreePrUrls, BRANCH_SQL } from './tree-links.ts';
+import { BRANCH_SQL, completeNodes } from './tree-links.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
 interface Row {
@@ -87,7 +87,7 @@ function toNode(r: Row, children: Row[], shown: Row[] = children): SessionNode {
     // Banner "Tiếp tục tất cả" (F16 R20) đọc từ cây, không gọi `session.get` từng session.
     pauseReason: r.pauseReason,
     waitingFor: r.waitingFor,
-    // Lý do chờ do scheduler (luồng A) đẩy qua topic `sessions`; cây đọc từ DB không có nguồn này.
+    // DB không có: điền sau từ module session (`completeNodes`).
     queueReason: null,
     childCount: children.length,
     needsYouDescendant: children.some(needsMe),
@@ -95,7 +95,7 @@ function toNode(r: Row, children: Row[], shown: Row[] = children): SessionNode {
     archived: r.archived === 1,
     updatedAt: r.updatedAt,
     branch: branchOf(r.branch),
-    // Điền sau bằng một truy vấn cho cả trang (`attachPrUrls`, T-01-09).
+    // Điền sau bằng một truy vấn cho cả trang (`completeNodes`, T-01-09).
     prUrl: null,
   };
   return shown.length > 0 ? { ...base, children: shown.map((c) => toNode(c, [])) } : base;
@@ -137,8 +137,10 @@ function page(roots: Row[], cursor: string | undefined): { page: Row[]; nextCurs
 
 type TreeInput = { filter: TreeFilter; query?: string | undefined; projectId?: string | null | undefined; cursor?: string | undefined };
 
-export function sessionTree(services: Pick<KernelServices, 'db'>, input: TreeInput): ApiOutput<'session.tree'> {
-  return attachTreePrUrls(services, buildTree(services, input));
+export function sessionTree(services: Pick<KernelServices, 'db'>, input: TreeInput, sessions?: Pick<SessionPort, 'queueReason'>): ApiOutput<'session.tree'> {
+  const tree = buildTree(services, input);
+  completeNodes(services, [...tree.loose.roots, ...tree.projects.flatMap((p) => p.roots)], sessions?.queueReason);
+  return tree;
 }
 
 function buildTree(services: Pick<KernelServices, 'db'>, input: TreeInput): ApiOutput<'session.tree'> {
@@ -210,6 +212,8 @@ export interface SessionPort {
   detail(sessionId: string): SessionDetail | undefined;
   /** `session.cancel` của luồng A: trả khi session đã ở trạng thái kết thúc. */
   cancel(sessionId: string): Promise<void>;
+  /** Lý do chờ hiện tại, cùng nguồn với `session.get` và topic `sessions`; null = không chờ. */
+  queueReason(sessionId: string): QueueReason | null;
 }
 
 export interface TreeViewDeps {
@@ -223,18 +227,18 @@ export interface TreeViewDeps {
 
 const ACTIVE: readonly SessionState[] = ['queued', 'running', 'waiting', 'paused'];
 
-function upsertEvent(services: Pick<KernelServices, 'db'>, sessionId: string): SessionNode | null {
+function upsertEvent(services: Pick<KernelServices, 'db'>, sessionId: string, sessions: SessionPort): SessionNode | null {
   const r = services.db.prepare(`${ROWS_SQL} WHERE s.id = ?`).get<Row>(sessionId);
   if (!r) return null;
   const kids = services.db.prepare(`${ROWS_SQL} WHERE s.parent_id = ? ORDER BY s.seq`).all<Row>(sessionId);
   const node = toNode(r, kids);
-  attachPrUrls(services, [node]);
+  completeNodes(services, [node], sessions.queueReason);
   return node;
 }
 
 export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDeps = {}): void {
   const { services } = router;
-  router.handle('session.tree', (input) => sessionTree(services, input));
+  router.handle('session.tree', (input) => sessionTree(services, input, deps.sessions));
   // Dải bước màn session (F03 R2, T-03-09): đăng ký cùng read model session, engine-host không phải nối thêm.
   registerStepsViewHandlers(router);
   registerGitConfigFailureHandlers(router);
@@ -261,7 +265,7 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
   const update = (id: string, column: 'title' | 'pinned' | 'archived', value: string | number) => {
     const row = exists(id);
     services.db.tx(() => services.db.prepare(`UPDATE sessions SET ${column} = ? WHERE id = ?`).run(value, id));
-    const node = upsertEvent(services, id);
+    const node = upsertEvent(services, id, p);
     if (node) router.publish('sessions', [{ type: 'session_upsert', projectId: row.projectId, parentId: row.parentId, node }]);
     const session = p.detail(id);
     if (!session) throw new ApiFailure(apiError('not_found', 'Không có session', { reason: 'session_not_found' }));
