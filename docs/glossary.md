@@ -199,6 +199,7 @@ Màn Audit (F13 R5, §5; T-13-15). Cột Loại hiện tên event gốc như tab
 | agent (any role) | Agent (mọi vai trò) | エージェント（すべてのロール） | bộ lọc actor `agent` = mọi `agent:<role>` |
 | only this session | Chỉ session này | このセッションのみ | lọc theo session của dòng |
 | reason (override) | Lý do | 理由 | lý do của `policy_override` |
+| open session at this event | mở session #N tại event này | セッション #N をこのイベントの位置で開く | tên đọc được của nút Loại; T-13-18 |
 | details | Chi tiết | 詳細 | tóm tắt payload, bung ra JSON |
 | load more | Tải thêm | さらに読み込む | trang cũ hơn (INV-11) |
 

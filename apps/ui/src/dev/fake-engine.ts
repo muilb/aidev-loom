@@ -28,7 +28,7 @@ import type { EngineTransport } from '../engine/transport.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
 import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
-import { createFakeAudit } from '../screens/audit/fake.ts';
+import { createFakeAudit, defaultFakeAuditEvents } from '../screens/audit/fake.ts';
 import { createFakeMemory } from '../screens/memory/fake.ts';
 import { createFakeChecks } from '../screens/projects/fake-checks.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
@@ -41,7 +41,7 @@ import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeGuards } from '../screens/settings/fake-guards.ts';
 import { createFakeJev } from '../screens/settings/fake-jev.ts';
 import { createFakeSettings } from '../screens/settings/fake.ts';
-import { DEV_DECISIONS, registerDevSession } from '../screens/sessions/fake/dev-session.ts';
+import { DEV_AUDIT_EVENTS, DEV_DECISIONS, registerDevSession } from '../screens/sessions/fake/dev-session.ts';
 import { FAKE_BUILT_IN_IMPLEMENT, devFakeWorkflows } from '../screens/workflows/fake.ts';
 
 export type FakeHandler<N extends ApiName> = (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>;
@@ -189,7 +189,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeAgents().handlers,
       ...createFakeDiagnostics().handlers,
       ...createFakeUsageReport(),
-      ...createFakeAudit().handlers,
+      ...createFakeAudit([...defaultFakeAuditEvents(), ...DEV_AUDIT_EVENTS]).handlers,
       // F05 R1, R5 (T-05-04, T-05-05): màn Workflows — built-in + project, cặp ghi đè; thay `workflow.list`, `workflow.preview`
       // của hộp thoại Session mới.
       ...devFakeWorkflows().handlers,

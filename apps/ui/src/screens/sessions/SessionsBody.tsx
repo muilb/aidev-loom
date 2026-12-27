@@ -12,7 +12,7 @@
 import type { Id, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation, useShell, useShortcutCommand, type ShellApi } from '../../shell/context.tsx';
+import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation, useShell, useShortcutCommand, type ScreenTarget, type ShellApi } from '../../shell/context.tsx';
 import { isPendingObject } from '../../shell/layout-state.ts';
 import { navigateTarget, openProjectWindowFn, windowNavBridge } from '../../shell/window-bridge.ts';
 import { tabForHealth } from '../projects/model.ts';
@@ -56,12 +56,13 @@ interface MainAreaProps {
   onlyProject: Id | undefined;
   openInWindow: ((id: Id) => void) | undefined;
   openSession(id: Id): void;
+  eventTarget: ScreenTarget | null;
 }
 
 /** Khung chính: session đang mở, danh sách Chats hoặc trang trống. */
-function MainArea({ sessionId, chatsView, onlyProject, openInWindow, openSession }: MainAreaProps) {
+function MainArea({ sessionId, chatsView, onlyProject, openInWindow, openSession, eventTarget }: MainAreaProps) {
   if (sessionId !== null && isPendingObject(sessionId)) return <PendingSessionView id={sessionId} />;
-  if (sessionId !== null) return <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} />;
+  if (sessionId !== null) return <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} eventTarget={eventTarget} />;
   return chatsView ? <ChatsList onOpen={openSession} onlyProject={onlyProject} /> : <EmptyState />;
 }
 
@@ -92,6 +93,7 @@ export default function SessionsBody() {
   }
 
   const openInWindow = openInWindowFn(shell.windowKind);
+  const eventTarget = shell.target?.kind === 'event' ? shell.target : null;
   return (
     <>
       <ScreenSidebar>
@@ -137,7 +139,7 @@ export default function SessionsBody() {
           }}
         />
       )}
-      <MainArea sessionId={sessionId} chatsView={chatsView} onlyProject={onlyProject} openInWindow={openInWindow} openSession={openSession} />
+      <MainArea sessionId={sessionId} chatsView={chatsView} onlyProject={onlyProject} openInWindow={openInWindow} openSession={openSession} eventTarget={eventTarget} />
     </>
   );
 }

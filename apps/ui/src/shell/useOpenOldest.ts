@@ -4,6 +4,7 @@ import type { ApprovalSummary } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../engine/EngineProvider.tsx';
 import type { ShellApi } from './context.tsx';
+import { showSession } from './open-session.ts';
 import { type MainWindowNavigation, navigateTarget, windowNavBridge } from './window-bridge.ts';
 
 type ApprovalRef = Pick<ApprovalSummary, 'id' | 'sessionId' | 'projectId'>;
@@ -25,26 +26,16 @@ export function openApproval(shell: ShellApi, a: ApprovalRef): void {
 }
 
 function showApproval(shell: ShellApi, a: ApprovalRef): void {
-  // Như bấm session trong cây: project của nó thành project đang chọn (R5).
-  if (a.projectId !== null) shell.selectProject(a.projectId);
-  shell.setExtra({ sessions: { view: 'session' } });
-  shell.navigate('sessions', a.sessionId, { kind: 'approval', id: a.id });
+  showSession(shell, { id: a.sessionId, projectId: a.projectId }, { kind: 'approval', id: a.id });
 }
 
 /**
  * Cửa sổ chính / cửa sổ project nhận điều hướng qua main (cửa sổ khác, thông báo OS — R11, R12, R26). Main đã chọn cửa sổ nên
- * luôn mở tại chỗ, không gửi lại. Session mở như bấm trong cây: project của nó thành project đang chọn (R5).
+ * luôn mở tại chỗ, không gửi lại.
  */
 export function openFromMain(shell: ShellApi, { screen, location, target, projectId }: MainWindowNavigation): void {
-  if (screen === 'sessions' && location && target?.kind === 'approval') {
-    showApproval(shell, { id: target.id, sessionId: location, projectId: projectId ?? null });
-    return;
-  }
-  if (screen === 'sessions' && location) {
-    if (projectId) shell.selectProject(projectId);
-    shell.setExtra({ sessions: { view: 'session' } });
-  }
-  shell.navigate(screen, location, target);
+  if (screen === 'sessions' && location) showSession(shell, { id: location, projectId: projectId ?? null }, target);
+  else shell.navigate(screen, location, target);
 }
 
 export function useOpenOldest(shell: ShellApi): void {

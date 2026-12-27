@@ -1,6 +1,6 @@
 // Session mẫu của bản dev (`vite dev`): workflow có hai bước `decide` — một bước Jev tự quyết, một bước Jev không chắc nên
 // người chọn — cùng quyết định của điểm built-in. Event dựng từ chính các bản ghi như lõi làm khi ghi `decisions`.
-import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type DecisionListItem, type DomainEventView, type Id } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type AuditEventView, type DecisionListItem, type DomainEventView, type Id } from '@aidev/contracts';
 import { FAKE_PROJECT_IDS } from '../../projects/fake.ts';
 import { SAMPLE_DECISIONS } from '../../settings/fake-jev.ts';
 import { fakeEvent, registerFakeEvents, type EventsHandlerHost } from './events.ts';
@@ -63,6 +63,15 @@ const STEPS = [
   fakeStep('pr', { uses: 'git.pr' }),
 ];
 
+/** Id event tính chung mọi session (như bảng `events`): đánh số tiếp sau event mẫu của màn Audit (`audit/fake.ts`). */
+const FIRST_EVENT_ID = 11;
+const EVENTS: readonly DomainEventView[] = [
+  fakeEvent(SESSION.id, FIRST_EVENT_ID, 'session_created', 'user', { workflowId: SESSION.workflow.id, title: SESSION.title }),
+  ...OF_SESSION.map((d, i) => fakeDecisionEvent(FIRST_EVENT_ID + 1 + i, d)),
+];
+/** Cùng các event đó ở màn Audit: bấm là tới đúng hàng trong tab Sự kiện (F13 R5). */
+export const DEV_AUDIT_EVENTS: readonly AuditEventView[] = EVENTS.map((e) => ({ ...e, session: { seq: SESSION.seq, title: SESSION.title, projectId: SESSION.projectId } }));
+
 /** Phần của engine giả cần ở đây (không import `dev/fake-engine.ts`: file đó gọi hàm này). */
 interface TreeHandlerHost {
   handle<N extends 'session.tree' | 'session.get'>(name: N, fn: (input: ApiParsedInput<N>) => ApiOutput<N>): void;
@@ -79,5 +88,5 @@ export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHo
   });
   registerFakeTranscript(engine, of(fakeTranscript(SESSION.id, 1)));
   registerFakeSteps(engine, of(STEPS));
-  registerFakeEvents(engine, of([fakeEvent(SESSION.id, 1, 'session_created', 'user', { workflowId: SESSION.workflow.id, title: SESSION.title }), ...OF_SESSION.map((d, i) => fakeDecisionEvent(i + 2, d))]));
+  registerFakeEvents(engine, of([...EVENTS]));
 }
