@@ -80,6 +80,8 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | quit | Thoát | 終了 | |
 | quit now | Thoát ngay | 今すぐ終了 | F16 T-16-10 |
 | interrupted banner | N session bị gián đoạn | N 件のセッションが中断されました | F16 R20 |
+| engine down (banner) | Engine đã dừng — đang chạy lại… | エンジンが停止しました — 再起動しています… | Dòng báo ở khung khi engine thoát giữa chừng (F16 R29); "mất kết nối engine" trong spec |
+| engine restart failed | Không chạy lại được engine. | エンジンを再起動できませんでした。 | F16 R29, kèm nút "Thử lại" / 再試行 |
 | loading | Đang tải… | 読み込み中… | `common:status.loading` |
 | coming in a later phase | Tính năng này có ở phase sau. | この機能は今後のフェーズで提供されます。 | `common:placeholder.laterPhase` |
 

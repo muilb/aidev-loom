@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -112,6 +112,16 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
   - Menu: Mở aidev · Cần bạn (N) · Session mới (`Ctrl+N` khi đã mở) · Thoát.
   - Thông báo OS (F09) vẫn hoạt động khi app ở khay.
 
+### 4.10 Engine dừng giữa chừng
+
+- R29. **Engine thoát hoặc lỗi giữa chừng** (T-04-35, Owner chốt 2026-12-27; 01 §2 ý 2, 02 §11 "Mất kết nối engine"):
+  - Main tự mở lại engine: chờ 1 s / 3 s / 10 s, tối đa 3 lần liên tiếp (tính cả lỗi lúc khởi động); engine chạy đủ 60 s thì bộ đếm về 0.
+  - Trong lúc engine không chạy, **mọi cửa sổ** (chính, project, cửa sổ phụ session) có một dòng báo ở khung: "Engine đã dừng — đang chạy lại…"; hết lượt: "Không chạy lại được engine." kèm nút "Thử lại". Không có thông báo của hệ điều hành. Engine chạy lại → dòng báo tự mất, không báo gì thêm.
+  - Dòng "đang làm gì" của session (F03 R4b) đổi chữ thành engine đã dừng / đang chạy lại, không spinner, không đồng hồ; khối chữ đang viết thành bị ngắt (F03 R4c).
+  - Engine chạy lại → các màn tự đọc lại dữ liệu, push (`sessions`, `slots`, `approvals`, `session:<id>`) tới lại mà không cần mở lại cửa sổ; session `running` cũ thành `failed: interrupted` (F03 R4d).
+  - Lời gọi lúc engine không chạy nhận lỗi `internal` / `engine_unavailable` (02 §13); từng màn hiện lỗi như lỗi `internal` hiện nay, không có cách báo riêng.
+  - Đóng cửa sổ, thoát app (R17, R18) không bị chặn khi engine không chạy; app đang thoát thì không mở lại engine.
+
 ## 5. Giao diện
 ```
 ┌────┬─────────────────────────────┬──────────────────────────────────────────┐
@@ -138,9 +148,10 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - Trạng thái bố cục (màn cuối, độ rộng sidebar, project đang chọn, thư mục thu gọn, vị trí từng màn) lưu bằng `settings.update` với nhóm khoá `ui.*` (schema `.strict()`).
 - Subscribe: `sessions`, `approvals`, `slots`; query `approvals.pending({cursor})`, `providers.status`, `decisions.status`, `isolation.status`, `projects.health({projectId?})` (badge F12 R22).
 - Bảng phím tắt: `contracts/shortcuts.ts`.
+- Kết nối engine (R29): bridge `window.aidev.engine` (`state`, `onState`, `restart`; kiểu `EngineConnection` trong `contracts`, 01 §4).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 26. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
 
 - AC-16-01: Mở app lần đầu → màn Sessions, thanh icon có đủ 5 màn trên + Cần bạn + Settings, mỗi icon có tooltip VI/JA.
 - AC-16-02: `Ctrl+1`…`Ctrl+5`, `Ctrl+,`, `Ctrl+Shift+U` mở đúng màn; `F6` đi vòng qua 4 vùng.
@@ -158,6 +169,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - AC-16-14: Có 1 session `running` với check đang chạy, Thoát › Thoát ngay → app thoát trong ≤ 10 s, không còn tiến trình con; mở lại → session `failed` reason `interrupted`, `resumable`; banner "1 session bị gián đoạn"; "Chạy tiếp tất cả" chạy lại từ đầu bước đang dở.
 - AC-16-15: Chỉ có session `waiting` → đóng cửa sổ chính thoát app không hỏi (theo R17); mở lại → session vẫn `waiting`, approval còn nguyên.
 - AC-16-16: Giả lập tắt máy (`session-end` của Electron) khi có session `running` → không hiện hộp xác nhận; lần mở sau session là `interrupted`.
+- AC-16-26: Giết tiến trình engine khi có chat đang viết → trong ≤ 2 s mọi cửa sổ có dòng báo, khối đang viết thành bị ngắt, lời gọi đang chờ nhận lỗi `engine_unavailable`. Engine chạy lại → dòng báo mất, session `interrupted`, gửi tin chat tiếp được, push `slots` / `session:<id>` tới lại mà không mở lại cửa sổ. Engine chết 4 lần liên tiếp → không mở lại nữa, dòng báo có "Thử lại"; bấm → engine chạy lại. Thoát app lúc engine không chạy → app thoát, không hỏi thêm.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).
