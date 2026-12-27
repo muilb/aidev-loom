@@ -278,8 +278,9 @@ export interface AgentRunInput {
 
 /**
  * Tín hiệu chữ dở (02 §5): `delta` nối thêm vào khối đang mở (mở khối mới nếu chưa có); `discard` bỏ khối đang mở (SDK
- * viết lại từ đầu, ví dụ thử lại lời gọi model). Mọi `AgentEvent` provider phát ra sau đó đóng khối đang mở; provider
- * không gửi chữ của khối sau trước khi đã phát `text` của khối trước.
+ * viết lại từ đầu, ví dụ thử lại lời gọi model). Khối đang mở đóng khi provider phát `text` (bản đầy đủ của khối) hoặc event
+ * kết thúc lượt (`done` / `error`); event khác tới giữa lúc viết không ngắt khối, `delta` sau đó nối tiếp vào khối đó.
+ * Provider không gửi chữ của khối sau trước khi đã phát `text` của khối trước.
  */
 export type AgentPartialText = { type: 'delta'; text: string } | { type: 'discard' };
 
