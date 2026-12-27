@@ -8,11 +8,10 @@
 // nào, dạng nguyên văn, UTF-16, hex hay base64. Test không in khoá: chỉ so tên file / cách mã hoá khi thấy.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { type JevQuestion, fakeJev } from './fake-jev.ts';
 import { call, cleanupTmp, launch, prepare, repoWithRemote, sessionIds, stepStates, tmp } from './packaged.ts';
 import { unzip } from './unzip.ts';
 
@@ -54,44 +53,13 @@ import path from 'node:path';
 fs.writeFileSync(path.join(os.tmpdir(), '${DUMP}'), JSON.stringify(process.env));
 `;
 
-type Seen = { method: string; path: string; authOk: boolean };
-type Question = { type: string; criteria: Record<string, string> | string[] };
-
 /** Trả lời Jev cho một câu hỏi: `choice` chọn `docs` (nếu có) với xác suất 0.97; `noul` 0.05; `score` mức 0. */
-function answer(q: Question): unknown {
+function answer(q: JevQuestion): unknown {
   if (q.type === 'noul') return { type: 'noul', noul: 0.05 };
   const labels = Array.isArray(q.criteria) ? q.criteria.map((_, i) => String(i)) : Object.keys(q.criteria);
   const pick = labels.includes('docs') ? 'docs' : (labels[0] ?? '0');
   const probabilities = Object.fromEntries(labels.map((l) => [l, l === pick ? 0.97 : 0.03 / Math.max(1, labels.length - 1)]));
   return q.type === 'choice' ? { type: 'choice', choice: pick, confidence: 0.97, probabilities } : { type: 'score', score: 0, confidence: 0.97, probabilities };
-}
-
-/** Máy chủ Jev giả: sai / thiếu khoá → 401; ghi method, path và khoá có đúng không (không ghi khoá, state hay câu trả lời). */
-async function fakeJev(): Promise<{ origin: string; seen: Seen[]; close(): void }> {
-  const seen: Seen[] = [];
-  const server = http.createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => {
-      const authOk = req.headers.authorization === `Bearer ${KEY}`;
-      const url = new URL(req.url ?? '/', 'http://x');
-      seen.push({ method: req.method ?? '', path: url.pathname, authOk });
-      const send = (status: number, body: unknown) => {
-        res.writeHead(status, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(body));
-      };
-      if (!authOk) return send(401, { detail: 'Invalid API key' });
-      if (req.method === 'GET' && url.pathname === '/v1/models') return send(200, { data: [{ id: 'jev-latest' }] });
-      if (req.method === 'POST' && url.pathname === '/v1/systemone') {
-        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model: string; questions: Record<string, Question> };
-        const answers = Object.fromEntries(Object.entries(body.questions).map(([k, q]) => [k, answer(q)]));
-        return send(200, { model: body.model, answers, usage: { input_tokens: 21, output_tokens: 3 } });
-      }
-      send(404, { detail: 'not found' });
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() };
 }
 
 /** Các dạng của mỗi khoá có thể nằm trong file: nguyên văn UTF-8 / UTF-16LE, hex, base64. */
@@ -133,7 +101,7 @@ test.describe.configure({ timeout: 240_000 });
 test.afterAll(cleanupTmp);
 
 test('AC-12-17, INV-12: workflow có bước decide với Jev giả + khoá giả → Jev nhận đúng khoá, rẽ đúng nhánh; DB, log, gói chẩn đoán, env process engine sinh ra không có khoá', async () => {
-  const jev = await fakeJev();
+  const jev = await fakeJev({ key: KEY, answer });
   const p = repoWithRemote('aidev jev key ', {
     '.aidev/workflows/phan-loai.yaml': WORKFLOW,
     '.aidev/checks.yaml': 'schema: aidev/checks@1\nchecks:\n  envdump: { run: "node tools/dump-env.mjs", timeout: 60 }\n',

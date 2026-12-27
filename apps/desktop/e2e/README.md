@@ -28,7 +28,16 @@ Giá trị sai (tương đối, thiếu file, YAML lỗi) → engine báo `fatal
   `AIDEV_E2E_JEV_URL` (`http://127.0.0.1:<cổng>`, chỉ loopback): adapter Jev thật gửi request tới đó thay cho host của
   profile. Cũng chỉ đọc khi `__AIDEV_E2E__` bật, tên biến nằm trong `E2E_MARKERS`.
 
+Máy chủ Jev giả ở `fake-jev.ts` (dùng chung với T-03-24): test truyền khoá đúng và hàm trả lời theo câu hỏi.
+
 Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `packaged.ts`.
+
+## Thẻ quyết định và dòng Memory — T-03-24 (`session-decision-memory.e2e.ts`)
+
+- Thẻ quyết định (AC-03-09): workflow của project có hai bước `decide`, Jev giả trả số cố định; giao diện phải hiện đúng số
+  đó, cùng ngưỡng và nguồn của `decisions.list`.
+- Dòng Memory (AC-03-13, phần Phase 2): kho memory trong repo thử, engine chọn 2 mục; agent giả tự mở đọc 1 mục nhờ khoá
+  `reads` của kịch bản `aidev/fake-script@1` (danh sách đường dẫn, mỗi file thành một lần gọi tool `Read`).
 
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 

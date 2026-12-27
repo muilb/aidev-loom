@@ -155,6 +155,13 @@ export async function openProjectTab(win: Page, name: string, tab: string): Prom
   await expect(win.getByRole('tab', { name: tab, selected: true })).toBeVisible();
 }
 
+/** Mở session `title` ở màn Sessions (bấm hàng trong cây), chờ header của nó. */
+export async function openSession(win: Page, title: string): Promise<void> {
+  await win.keyboard.press('Control+1');
+  await win.locator('.shell-sidebar').getByRole('treeitem', { name: new RegExp(title) }).first().click();
+  await expect(win.getByRole('heading', { level: 2, name: title })).toBeVisible();
+}
+
 type Steps = { items: { stepId: string; state: string; attempts: number }[] };
 export const stepItems = async (win: Page, sessionId: string): Promise<Steps['items']> => (await call<Steps>(win, 'session.steps', { sessionId })).items;
 export const stepStates = async (win: Page, sessionId: string): Promise<Record<string, string>> =>
