@@ -1,6 +1,6 @@
 // Màn Audit (F13 R5, §5; T-13-15): thanh lọc + danh sách event theo trang. Project của màn qua `useScreenProject`
 // (F16 AC-16-03, T-16-19): đổi ở đây không đổi project đang chọn. Hàng nút `au-actions` (§5): xác minh chuỗi, xuất JSONL
-// (T-13-16), báo cáo usage thay cho danh sách (T-13-17). Bấm event mở session (T-13-18) làm ở task sau.
+// (T-13-16), báo cáo usage thay cho danh sách (T-13-17). Bấm event → mở session tại event đó (`useOpenEvent`, T-13-18).
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -15,6 +15,7 @@ import { isBusy, useAuditJob } from './audit-jobs.ts';
 import { EMPTY_DRAFT, toAuditFilter, type AuditDraft } from './filter.ts';
 import type { UsageDraft } from './usage-model.ts';
 import { useAuditList } from './useAuditList.ts';
+import { useOpenEvent } from './useOpenEvent.ts';
 import '../sessions/common/controls.css';
 import './audit.css';
 
@@ -33,6 +34,7 @@ function AuditBody() {
   const exportId = useId();
   const res = toAuditFilter(draft, projectId);
   const q = useAuditList(res.ok ? res.filter : null);
+  const openEvent = useOpenEvent();
   return (
     <>
       {!showUsage && <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />}
@@ -61,7 +63,7 @@ function AuditBody() {
       {!showUsage && verify.view.phase !== 'idle' && <VerifyStatus {...verify} back={verifyButton} />}
       {!showUsage && showExport && <ExportPanel id={exportId} filter={res.ok ? res.filter : null} {...exporting} />}
       {showUsage && <UsageReport draft={usageDraft} onChange={setUsageDraft} />}
-      {!showUsage && res.ok && <AuditList q={q} onSession={(s) => setDraft({ ...draft, session: { id: s.id, seq: s.seq, title: s.title } })} />}
+      {!showUsage && res.ok && <AuditList q={q} onOpen={openEvent} onSession={(s) => setDraft({ ...draft, session: { id: s.id, seq: s.seq, title: s.title } })} />}
     </>
   );
 }

@@ -10,6 +10,7 @@ import { CHAT_WORKFLOW_ID, type Id, type SessionDetail } from '@aidev/contracts'
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
+import type { ScreenTarget } from '../../../shell/context.tsx';
 import { ChatView } from '../chat/ChatView.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
@@ -29,6 +30,7 @@ import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
 import { useSessionSteps } from '../steps/useSessionSteps.ts';
 import { SessionTabs, type SessionTab } from './SessionTabs.tsx';
+import { useEventReveal } from './useEventReveal.ts';
 import './view.css';
 
 type TabKey = 'conversation' | 'changes' | 'checks' | 'events';
@@ -65,11 +67,13 @@ type SessionLinks = {
   onOpenInNewWindow?: ((sessionId: Id) => void) | undefined;
   /** Mở session khác từ màn này (session con, R3). */
   onOpenSession?: ((sessionId: Id) => void) | undefined;
+  /** Đích `event` của lần điều hướng này (từ màn Audit, F13 R5). Chat không có tab Sự kiện nên bỏ qua. */
+  eventTarget?: ScreenTarget | null;
 };
 
 const CARD_TAB: Record<CardTarget['kind'], TabKey> = { plan: 'conversation', diff: 'changes', checks: 'checks' };
 
-function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { session: SessionDetail } & SessionLinks) {
+function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventTarget = null }: { session: SessionDetail } & SessionLinks) {
   const { t } = useTranslation('f03');
   const [filter, setFilter] = useState<StepFilter | null>(null);
   const [tab, setTab] = useState<TabKey>('conversation');
@@ -81,10 +85,16 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
   const stepsQuery = useSessionSteps(session.id);
   const steps = stepsQuery.data;
   const needYou = useRef<HTMLDivElement>(null);
+  const { reveal, clear } = useEventReveal(eventTarget, () => setTab('events'));
+  const openTab = (key: TabKey) => {
+    setTab(key);
+    setOpenFile(null);
+    clear();
+  };
   const openFromCard = (target: CardTarget) => {
     // Bỏ lọc theo bước: phần thẻ nhắc tới có thể thuộc bước khác.
     setFilter(null);
-    setTab(CARD_TAB[target.kind]);
+    openTab(CARD_TAB[target.kind]);
     setOpenFile(target.kind === 'diff' && target.file !== undefined ? { path: target.file } : null);
   };
   return (
@@ -102,13 +112,13 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
         </p>
       )}
       <div className="sv-body">
-        <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={(key) => (setOpenFile(null), setTab(key))}>
+        <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={openTab}>
           {active === 'changes' ? (
             <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
           ) : active === 'checks' ? (
             <ChecksTab q={checks} filtered={filter !== null} />
           ) : active === 'events' ? (
-            <EventsTab q={events} onOpen={openFromCard} />
+            <EventsTab q={events} onOpen={openFromCard} reveal={reveal} />
           ) : (
             <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} session={session} steps={steps} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
           )}

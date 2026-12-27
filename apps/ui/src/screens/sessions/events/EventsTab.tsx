@@ -2,7 +2,7 @@
 // payload (bung ra JSON đầy đủ); cũ trước, "Tải thêm" lấy trang sau, event mới nối vào cuối theo thời gian thực.
 // Hàng `approval_decided` bung ra thì hiện lại thẻ duyệt đã quyết định (F09 R8) phía trên JSON; thẻ chỉ đọc khi bung,
 // để trang 200 event không kéo theo một loạt `approval.get` / `session.diff`. Hàng `decision_made` / `decision_escalated`
-// cũng vậy: bung ra thì hiện thẻ quyết định đọc từ bản ghi (F03 R11).
+// cũng vậy: bung ra thì hiện thẻ quyết định đọc từ bản ghi (F03 R11). Mở từ màn Audit (F13 R5): tải tới event đó, bung hàng ra.
 import type { DomainEventView } from '@aidev/contracts';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ import { EventDecision } from '../decisions/DecisionPanels.tsx';
 import { decisionRef } from '../decisions/model.ts';
 import { DecidedApproval } from './DecidedApproval.tsx';
 import { actorLabel, decidedApprovalId, payloadJson, payloadSummary } from './model.ts';
+import { useLoadUntilRevealed, useRevealRow, type EventReveal } from './reveal.ts';
 import './events.css';
 
 type EventsQuery = UseInfiniteQueryResult<readonly DomainEventView[]>;
@@ -24,13 +25,22 @@ function Actor({ e }: { e: DomainEventView }) {
   return a.kind === 'agent' ? <code>{e.actor}</code> : <>{t(`events.actorKind.${a.kind}`)}</>;
 }
 
-function EventRow({ e, fmt, onOpen }: { e: DomainEventView; fmt: Intl.DateTimeFormat; onOpen: OpenTarget | undefined }) {
+interface EventRowProps {
+  e: DomainEventView;
+  fmt: Intl.DateTimeFormat;
+  onOpen: OpenTarget | undefined;
+  /** Hàng này là event cần tới; null với mọi hàng khác. */
+  reveal: EventReveal | null;
+}
+
+function EventRow({ e, fmt, onOpen, reveal }: EventRowProps) {
   const summary = payloadSummary(e.payload);
   const approvalId = decidedApprovalId(e);
   const decision = decisionRef(e);
   const [open, setOpen] = useState(false);
+  const row = useRevealRow(reveal, () => setOpen(true));
   return (
-    <tr className={`ev-row ev-${e.type}`}>
+    <tr ref={row} className={`ev-row ev-${e.type}`} {...(reveal !== null && { tabIndex: -1, 'aria-current': true })}>
       <td className="ev-time">
         <time dateTime={new Date(e.ts).toISOString()}>{fmt.format(e.ts)}</time>
       </td>
@@ -44,7 +54,7 @@ function EventRow({ e, fmt, onOpen }: { e: DomainEventView; fmt: Intl.DateTimeFo
         {summary === '' ? (
           '—'
         ) : (
-          <details onToggle={(ev) => setOpen(ev.currentTarget.open)}>
+          <details open={open} onToggle={(ev) => setOpen(ev.currentTarget.open)}>
             <summary>{summary}</summary>
             {approvalId !== null && open && <DecidedApproval approvalId={approvalId} onOpen={onOpen} />}
             {decision !== null && open && <EventDecision decision={decision} />}
@@ -60,10 +70,13 @@ export interface EventsTabProps {
   q: EventsQuery;
   /** "Xem plan / diff / kiểm tra" trên thẻ đã quyết định → tab tương ứng. */
   onOpen?: OpenTarget | undefined;
+  /** Event cần tới. */
+  reveal?: EventReveal | null;
 }
 
-export function EventsTab({ q, onOpen }: EventsTabProps) {
+export function EventsTab({ q, onOpen, reveal = null }: EventsTabProps) {
   const { t, i18n } = useTranslation('f03');
+  useLoadUntilRevealed(q, reveal);
   const lng = isLanguage(i18n.language) ? i18n.language : 'vi';
   const fmt = new Intl.DateTimeFormat(intlLocale(lng), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const error = q.error ? <p className="ev-error" role="alert">{t('events.loadFailed', { code: toApiError(q.error).code })}</p> : null;
@@ -86,7 +99,7 @@ export function EventsTab({ q, onOpen }: EventsTabProps) {
         </thead>
         <tbody>
           {q.data.map((e) => (
-            <EventRow key={e.id} e={e} fmt={fmt} onOpen={onOpen} />
+            <EventRow key={e.id} e={e} fmt={fmt} onOpen={onOpen} reveal={reveal?.eventId === e.id ? reveal : null} />
           ))}
         </tbody>
       </table>

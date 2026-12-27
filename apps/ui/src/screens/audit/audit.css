@@ -141,6 +141,18 @@
   width: 28em;
 }
 
+/* Loại event bấm được: mở session tại event đó. */
+.au-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .au-only {
   white-space: nowrap;
 }

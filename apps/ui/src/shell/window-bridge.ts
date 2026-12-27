@@ -25,8 +25,8 @@ export function openProjectWindowFn({ windowKind }: Pick<ShellApi, 'windowKind'>
 const valid = (v: string | null | undefined): v is string => typeof v === 'string' && LOCATION_RE.test(v);
 
 /**
- * Đích gửi sang cửa sổ khác; `location` sai dạng → chỉ mở màn. Đích thẻ / project sai dạng thì bỏ riêng phần đó
- * (main từ chối cả lệnh nếu có phần sai). `projectId`: project có cửa sổ riêng đang mở thì main dùng cửa sổ đó (R26).
+ * Đích gửi sang cửa sổ khác; `location` sai dạng → chỉ mở màn. Đích thẻ / project sai dạng, đích `event` (main chưa nhận)
+ * thì bỏ riêng phần đó (main từ chối cả lệnh nếu có phần sai). `projectId`: project có cửa sổ riêng đang mở thì main dùng cửa sổ đó (R26).
  */
 export function navigateTarget(
   screen: ScreenId, location?: string | null, target?: ScreenTarget, projectId?: string | null,
@@ -34,7 +34,7 @@ export function navigateTarget(
   const out: NavigateTarget = { screen };
   if (valid(location)) {
     out.location = location;
-    if (target && valid(target.id)) out.target = { kind: target.kind, id: target.id };
+    if (target && target.kind !== 'event' && valid(target.id)) out.target = { kind: target.kind, id: target.id };
   }
   if (valid(projectId)) out.projectId = projectId;
   return out;

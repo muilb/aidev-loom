@@ -1,14 +1,18 @@
 // Danh sách màn Audit (F13 R5, §5): mỗi dòng một event — giờ, actor, loại, session `#seq` + tiêu đề, lý do của
 // `policy_override` (AC-13-04), tóm tắt payload bung ra JSON. Mới trước; "Tải thêm" lấy trang cũ hơn.
+// Bấm loại event → mở session tại event đó (T-13-18). Dòng `decision_*` bung ra có thẻ quyết định kèm "Xem state đã gửi" (R8).
 // Phần đổi theo lần chạy (giờ trong `<time>`, payload có đường dẫn / sha) đánh `data-volatile` để E2E che khi so ảnh.
 import type { AuditEventView } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { EventDecision } from '../sessions/decisions/DecisionPanels.tsx';
+import { decisionRef } from '../sessions/decisions/model.ts';
 import { actorLabel, payloadJson, payloadSummary } from '../sessions/events/model.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { overrideReason } from './filter.ts';
+import { sessionRef, type SessionRef } from './model.ts';
 import type { useAuditList } from './useAuditList.ts';
 
 /**
@@ -18,7 +22,13 @@ import type { useAuditList } from './useAuditList.ts';
 const SUMMARY_MAX = 40;
 
 type AuditQuery = ReturnType<typeof useAuditList>;
-type SessionRef = NonNullable<AuditEventView['session']> & { id: string };
+
+interface RowActions {
+  /** "Chỉ session này". */
+  onSession(session: SessionRef): void;
+  /** Mở session tại event. */
+  onOpen(session: SessionRef, eventId: number): void;
+}
 
 function Actor({ e }: { e: AuditEventView }) {
   const { t } = useTranslation('f13');
@@ -30,6 +40,7 @@ function Details({ e }: { e: AuditEventView }) {
   const { t } = useTranslation('f13');
   const reason = overrideReason(e.type, e.payload);
   const summary = payloadSummary(e.payload, SUMMARY_MAX);
+  const decision = decisionRef(e);
   // JSON chỉ dựng khi mở: `<pre>` trong `<details>` đóng vẫn có khung layout (Chromium) và lấn ra ngoài cửa sổ (AC-16-10).
   const [open, setOpen] = useState(false);
   return (
@@ -44,6 +55,7 @@ function Details({ e }: { e: AuditEventView }) {
       ) : (
         <details data-volatile onToggle={(ev) => setOpen(ev.currentTarget.open)}>
           <summary>{summary}</summary>
+          {open && decision !== null && <EventDecision decision={decision} />}
           {open && <pre>{payloadJson(e.payload)}</pre>}
         </details>
       )}
@@ -51,9 +63,20 @@ function Details({ e }: { e: AuditEventView }) {
   );
 }
 
-function Row({ e, fmt, onSession }: { e: AuditEventView; fmt: Intl.DateTimeFormat; onSession(s: SessionRef): void }) {
+function EventType({ e, session, onOpen }: { e: AuditEventView; session: SessionRef | null; onOpen: RowActions['onOpen'] }) {
   const { t } = useTranslation('f13');
-  const s = e.session && e.sessionId !== null ? { ...e.session, id: e.sessionId } : null;
+  const type = <code>{e.type}</code>;
+  if (session === null) return type;
+  return (
+    <button type="button" className="au-open" aria-label={t('row.open', { type: e.type, seq: session.seq })} onClick={() => onOpen(session, e.id)}>
+      {type}
+    </button>
+  );
+}
+
+function Row({ e, fmt, onSession, onOpen }: { e: AuditEventView; fmt: Intl.DateTimeFormat } & RowActions) {
+  const { t } = useTranslation('f13');
+  const s = sessionRef(e);
   return (
     <tr className={`au-row au-${e.type}`}>
       <td className="au-time">
@@ -63,7 +86,7 @@ function Row({ e, fmt, onSession }: { e: AuditEventView; fmt: Intl.DateTimeForma
         <Actor e={e} />
       </td>
       <td>
-        <code>{e.type}</code>
+        <EventType e={e} session={s} onOpen={onOpen} />
       </td>
       <td className="au-session">
         {s ? (
@@ -84,7 +107,7 @@ function Row({ e, fmt, onSession }: { e: AuditEventView; fmt: Intl.DateTimeForma
   );
 }
 
-export function AuditList({ q, onSession }: { q: AuditQuery; onSession(s: SessionRef): void }) {
+export function AuditList({ q, ...actions }: { q: AuditQuery } & RowActions) {
   const { t, i18n } = useTranslation('f13');
   const lng = isLanguage(i18n.language) ? i18n.language : 'vi';
   const fmt = new Intl.DateTimeFormat(intlLocale(lng), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -116,7 +139,7 @@ export function AuditList({ q, onSession }: { q: AuditQuery; onSession(s: Sessio
         </thead>
         <tbody>
           {q.data.map((e) => (
-            <Row key={e.id} e={e} fmt={fmt} onSession={onSession} />
+            <Row key={e.id} e={e} fmt={fmt} {...actions} />
           ))}
         </tbody>
       </table>

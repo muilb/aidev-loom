@@ -22,7 +22,8 @@
   "row": {
     "reason": "Lý do:",
     "only": "Chỉ session này",
-    "onlySession": "Chỉ xem event của session #{{seq}}"
+    "onlySession": "Chỉ xem event của session #{{seq}}",
+    "open": "{{type}}: mở session #{{seq}} tại event này"
   },
   "list": {
     "table": "Event audit",
