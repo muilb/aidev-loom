@@ -53,6 +53,7 @@
 2. Engine crash không làm sập cửa sổ; main khởi động lại engine, engine chạy `recover()` (F16 R29):
    - engine thoát hoặc báo `fatal` mà main không yêu cầu dừng → main báo mọi cửa sổ (`window.aidev.engine`, §4), chờ 1 s / 3 s / 10 s rồi mở engine mới; tối đa 3 lần liên tiếp, tính cả `fatal` lúc khởi động. Engine chạy đủ 60 s sau khi sẵn sàng thì bộ đếm về 0;
    - hết lượt → main thôi mở lại, chờ người bấm "Thử lại" (đặt lại bộ đếm);
+   - trước khi mở engine mới, main dừng hẳn tiến trình engine cũ và chờ nó thoát (quá hạn thì buộc dừng): không bao giờ có hai engine cùng chạy; thoát app cũng chờ tiến trình engine thoát;
    - engine mới nhận keyring audit hiện tại (sau `rotateKey` là keyring mới) như lúc khởi động; main đăng ký lại các topic renderer đang nghe **trước khi** báo sẵn sàng (02 §11 "Mất kết nối engine");
    - app đang thoát (F16 R18) → không mở lại.
 3. Cùng một engine chạy headless được (`aidev-cli`) cho test và CI — không cần Electron.
@@ -313,7 +314,7 @@ Chi tiết ở F14 §4.4.
 - Renderer gọi `window.aidev.call(name, input)` / `window.aidev.subscribe(topic, cb)` (preload, `contextBridge`). Input/output đều validate bằng zod ở **cả hai đầu**.
 - **Bridge riêng của desktop** (không qua `EngineApi`, cho việc chỉ process main làm được): `window.aidev.dialog.pickFolder()`, và `window.aidev.audit` cho khoá audit (ADR-007, F12 R12b):
   - `state()` → `{status: 'ok' | 'no_safe_storage' | 'active_key_lost', activeKeyId?, createdAt?, keyCount}`; **không bao giờ** trả vật liệu khoá;
-  - `rotateKey()`, `resetKey(reason)`: main làm việc với `safeStorage` rồi gửi keyring mới cho engine qua kênh điều khiển main ⇄ engine; engine ghi `key_rotated` / `key_reset`.
+  - `rotateKey()`, `resetKey(reason)`: main làm việc với `safeStorage` rồi gửi keyring mới cho engine qua kênh điều khiển main ⇄ engine; engine ghi `key_rotated` / `key_reset`. Chỉ chạy khi engine sẵn sàng; engine không chạy (đang khởi động, đã dừng, đang chạy lại) → lỗi `conflict` + `reason: engine_unavailable`, tệp khoá giữ nguyên, UI báo "Engine đang không chạy, thử lại sau".
   - Trạng thái khoá chỉ đổi lúc khởi động hoặc khi người dùng thao tác, nên UI đọc `state()` khi mở app và sau mỗi thao tác; không có topic riêng.
   - **Một bộ tên duy nhất** `ok | no_safe_storage | active_key_lost` (kiểu `AuditKeyStatus` trong `contracts`) cho cả bridge lẫn kênh điều khiển main ⇄ engine; không có bộ tên nội bộ thứ hai cần ánh xạ. Trường hợp ADR-007 gọi là `unavailable` mang tên `no_safe_storage`.
 - `window.aidev.engine` cho kết nối tới engine (§2 ý 2, F16 R29); engine không tự báo được cái chết của chính nó nên đây không phải topic của `EngineApi`:

@@ -94,6 +94,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | continue all (paused) | Tiếp tục tất cả | すべて再開 | F16 R20 |
 | engine down (banner) | Engine đã dừng — đang chạy lại… | エンジンが停止しました — 再起動しています… | Dòng báo ở khung khi engine thoát giữa chừng (F16 R29); "mất kết nối engine" trong spec |
 | engine restart failed | Không chạy lại được engine. | エンジンを再起動できませんでした。 | F16 R29, kèm nút "Thử lại" / 再試行 |
+| engine not running (retry later) | Engine đang không chạy, thử lại sau. | エンジンが停止中です。しばらくしてから再試行してください。 | Thao tác cần engine (xoay / tạo khoá audit, 01 §4) khi engine chưa sẵn sàng |
 | loading | Đang tải… | 読み込み中… | `common:status.loading` |
 | coming in a later phase | Tính năng này có ở phase sau. | この機能は今後のフェーズで提供されます。 | `common:placeholder.laterPhase` |
 
