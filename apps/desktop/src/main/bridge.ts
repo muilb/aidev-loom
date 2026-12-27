@@ -9,6 +9,7 @@ import {
 import { type BridgeResult, type CallResult, IPC } from '../shared/ipc.ts';
 import type { AuditKeys } from './audit.ts';
 import type { EngineLink } from './engine-link.ts';
+import type { EngineSupervisor } from './engine-supervisor.ts';
 import type { Log } from './log.ts';
 import { isAppUrl } from './renderer-protocol.ts';
 import type { ShellBridge } from './shell-open.ts';
@@ -135,6 +136,10 @@ export interface BridgeOptions {
   audit: Pick<AuditKeys, 'state' | 'rotateKey' | 'resetKey'>;
   /** Mở URL `https:` / thư mục worktree (F01 Q4, T-01-12). */
   shell: ShellBridge;
+  /** Bridge kết nối engine (01 §4, F16 R29): trạng thái, "Thử lại". */
+  connection: Pick<EngineSupervisor, 'connection' | 'onConnection' | 'restart'>;
+  /** Gửi một kênh main → renderer cho MỌI cửa sổ (chính, project, cửa sổ phụ session). */
+  broadcast(channel: string, value: unknown): void;
   log: Log;
 }
 
@@ -148,6 +153,15 @@ export async function handleBridge<T>(fn: () => T | Promise<T>): Promise<BridgeR
 }
 
 type SenderLike = Pick<WebContents, 'id' | 'send' | 'isDestroyed' | 'once' | 'on'>;
+
+/** Kênh invoke trả `BridgeResult`: chỉ nhận từ renderer app; sender lạ → `unsupported` + log, không gọi `fn`. */
+function handleTrusted(opts: BridgeOptions, channel: string, fn: (...args: unknown[]) => unknown): void {
+  opts.ipcMain.handle(channel, (e, ...args: unknown[]) => {
+    if (isTrustedSender(e)) return handleBridge(() => fn(...args));
+    opts.log('bridge:untrusted-sender', { channel });
+    return { ok: false, error: apiError('unsupported', 'Sender không hợp lệ', { reason: 'untrusted_sender' }) } satisfies BridgeResult<never>;
+  });
+}
 
 export function installBridge(opts: BridgeOptions): SubscriptionHub {
   const hub = createSubscriptionHub(
@@ -213,19 +227,13 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
   opts.ipcMain.on(IPC.focusMain, (e, target: unknown) => {
     if (!isTrustedSender(e) || !opts.focusMain(target)) rejected(IPC.focusMain);
   });
-  const untrusted = (channel: string): BridgeResult<never> => {
-    rejected(channel);
-    return { ok: false, error: apiError('unsupported', 'Sender không hợp lệ', { reason: 'untrusted_sender' }) };
-  };
-  opts.ipcMain.handle(IPC.auditState, (e) =>
-    isTrustedSender(e) ? handleBridge(() => opts.audit.state()) : untrusted(IPC.auditState));
-  opts.ipcMain.handle(IPC.auditRotateKey, (e) =>
-    isTrustedSender(e) ? handleBridge(() => opts.audit.rotateKey()) : untrusted(IPC.auditRotateKey));
-  opts.ipcMain.handle(IPC.auditResetKey, (e, reason: unknown) =>
-    isTrustedSender(e) ? handleBridge(() => opts.audit.resetKey(reason)) : untrusted(IPC.auditResetKey));
-  opts.ipcMain.handle(IPC.openExternal, (e, url: unknown) =>
-    isTrustedSender(e) ? handleBridge(() => opts.shell.openExternal(url)) : untrusted(IPC.openExternal));
-  opts.ipcMain.handle(IPC.openSessionFolder, (e, sessionId: unknown) =>
-    isTrustedSender(e) ? handleBridge(() => opts.shell.openSessionFolder(sessionId)) : untrusted(IPC.openSessionFolder));
+  handleTrusted(opts, IPC.auditState, () => opts.audit.state());
+  handleTrusted(opts, IPC.auditRotateKey, () => opts.audit.rotateKey());
+  handleTrusted(opts, IPC.auditResetKey, (reason) => opts.audit.resetKey(reason));
+  handleTrusted(opts, IPC.openExternal, (url) => opts.shell.openExternal(url));
+  handleTrusted(opts, IPC.openSessionFolder, (sessionId) => opts.shell.openSessionFolder(sessionId));
+  handleTrusted(opts, IPC.engineStateGet, () => opts.connection.connection());
+  handleTrusted(opts, IPC.engineRestart, () => opts.connection.restart());
+  opts.connection.onConnection((c) => opts.broadcast(IPC.engineState, c));
   return hub;
 }

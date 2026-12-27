@@ -7,6 +7,7 @@ import type { ScreenId } from '../screens/ids.ts';
 import { PersistedShell } from '../shell/PersistedShell.tsx';
 import { SessionWindow } from '../shell/SessionWindow.tsx';
 import { CrossWindowSync } from './CrossWindowSync.tsx';
+import { EngineRecovery } from './EngineRecovery.tsx';
 import { parseWindowMode, type WindowMode } from './window-mode.ts';
 
 export interface AppProps {
@@ -34,6 +35,7 @@ export function App({ engine, i18n, queryClient, initialScreen, windowMode }: Ap
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
           <CrossWindowSync />
+          <EngineRecovery />
           <WindowContent mode={mode} initialScreen={initialScreen} />
         </I18nextProvider>
       </QueryClientProvider>

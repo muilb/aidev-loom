@@ -1,5 +1,5 @@
 // Cửa sổ phụ "Mở trong cửa sổ mới" (F16 R12, AC-16-11): chỉ khung chính của màn Sessions với một session + thanh
-// trạng thái. Không thanh icon, không sidebar, không banner gián đoạn, không lưu bố cục `ui.*` (bố cục là của cửa sổ
+// trạng thái. Không thanh icon, không sidebar, không banner gián đoạn (dòng báo engine dừng thì có, F16 R29), không lưu bố cục `ui.*` (bố cục là của cửa sổ
 // chính). Kết nối engine là của renderer này; desktop gộp subscribe của mọi cửa sổ vào một kết nối (T-16-02, #54).
 import { Tooltip } from 'radix-ui';
 import { useQuery } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { NewSessionDialogProvider } from '../dialogs/new-session/index.ts';
 import { useEngine } from '../engine/EngineProvider.tsx';
 import { ShellContext, type ShellApi } from './context.tsx';
+import { EngineDownBanner } from './EngineDownBanner.tsx';
 import { useLayoutMode } from './layout-mode.ts';
 import { initialShellState, shellReducer } from './layout-state.ts';
 import { ScreenHost } from './Shell.tsx';
@@ -75,6 +76,7 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
         <Tooltip.Provider delayDuration={400}>
           <div ref={rootRef} className="shell" data-window="session" data-layout={layout} data-sidebar="hidden">
             <main className="shell-main" data-region="main" tabIndex={-1}>
+              <EngineDownBanner />
               <ScreenHost screen="sessions" active sidebarTarget={null} />
             </main>
             <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>

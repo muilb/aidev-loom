@@ -8,6 +8,7 @@ import { installBridge } from './bridge.ts';
 import { e2eCipher, e2eFirstKey, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
 import { type ShellControls, installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
+import { superviseEngine } from './engine-supervisor.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
@@ -42,6 +43,13 @@ async function pickFolder(sender: Electron.WebContents): Promise<string | null> 
   return res.canceled ? null : (res.filePaths[0] ?? null);
 }
 
+/** Kênh main → renderer cho mọi cửa sổ (chính, project, cửa sổ phụ session). */
+function broadcastToWindows(channel: string, value: unknown): void {
+  for (const { webContents } of BrowserWindow.getAllWindows()) {
+    if (!webContents.isDestroyed()) webContents.send(channel, value);
+  }
+}
+
 async function onReady(): Promise<void> {
   log('app:ready', { isPackaged: app.isPackaged, electron: process.versions.electron, e2e: __AIDEV_E2E__ });
   hardenSession(session.defaultSession);
@@ -56,14 +64,19 @@ async function onReady(): Promise<void> {
     log,
     ...(firstKey ? { firstKey } : {}),
   });
-  const engine = startEngine({
-    entry: path.join(OUT_DIR, 'engine.mjs'),
-    aidevHome: home.aidevHome,
-    isPackaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    keyring: auditKeys.initialKeyring,
-    // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
-    appVersion: app.getVersion(),
+  // Engine thoát giữa chừng → main mở engine mới với keyring hiện tại (01 §2 ý 2, F16 R29).
+  const engine = superviseEngine({
+    spawn: () =>
+      startEngine({
+        entry: path.join(OUT_DIR, 'engine.mjs'),
+        aidevHome: home.aidevHome,
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        keyring: auditKeys.currentKeyring(),
+        // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
+        appVersion: app.getVersion(),
+        log,
+      }),
     log,
   });
   auditKeys.connect(engine);
@@ -84,6 +97,8 @@ async function onReady(): Promise<void> {
     // Cửa sổ khác → cửa sổ của project nếu đang mở, không thì cửa sổ chính (F16 R7, R8, R26).
     focusMain: (target) => work.windows.navigate(target),
     onCommand: work.commandDone,
+    connection: engine,
+    broadcast: broadcastToWindows,
     log,
   });
   // Đóng / thoát / khay (F16 R17–R21, T-16-10).

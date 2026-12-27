@@ -7,6 +7,7 @@ import {
 } from '../src/main/bridge.ts';
 import type { EngineState } from '../src/main/engine-link.ts';
 import { IPC } from '../src/shared/ipc.ts';
+import { readyConnection } from './fake-connection.ts';
 
 const A = 'session:01J0000000000000000000000A' as Topic;
 const B = 'session:01J0000000000000000000000B' as Topic;
@@ -231,7 +232,7 @@ describe('T-16-02 — installBridge', () => {
     const log = vi.fn();
     const openSession = vi.fn((id: unknown) => typeof id === 'string');
     const audit = { state: () => ({ status: 'ok' as const, keyCount: 1 }), rotateKey: vi.fn(), resetKey: vi.fn() };
-    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe, state }, pickFolder, audit, openSession, openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() }, log });
+    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe, state }, pickFolder, audit, openSession, openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() }, connection: readyConnection, broadcast: () => undefined, log });
     return { ipc, f, call, pickFolder, openSession, log, hub };
   }
 

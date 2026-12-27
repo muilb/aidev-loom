@@ -50,6 +50,7 @@ type Bridge = {
     openExternal(url: string): Promise<ShellResult>;
     openSessionFolder(sessionId: string): Promise<ShellResult>;
   };
+  engine: { state(): Promise<unknown>; onState(cb: (state: unknown) => void): () => void; restart(): Promise<unknown> };
 };
 type ShellResult = { ok: boolean; error?: { code: string; reason?: string } };
 type AuditState = { status: string; activeKeyId?: string; createdAt?: string; keyCount: number };
@@ -204,9 +205,12 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
   expect(await win.evaluate(() => typeof (globalThis as { ipcRenderer?: unknown }).ipcRenderer)).toBe('undefined');
   const shape = await win.evaluate(() => {
     const a = (window as unknown as BridgeWindow).aidev;
-    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog), window: Object.keys(a.window).sort() };
+    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog), window: Object.keys(a.window).sort(), engine: Object.keys(a.engine).sort() };
   });
-  expect(shape).toEqual({ keys: ['audit', 'call', 'dialog', 'shell', 'subscribe', 'window'], dialog: ['pickFolder'], window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession'] });
+  expect(shape).toEqual({
+    keys: ['audit', 'call', 'dialog', 'engine', 'shell', 'subscribe', 'window'], dialog: ['pickFolder'],
+    window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession'], engine: ['onState', 'restart', 'state'],
+  });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {

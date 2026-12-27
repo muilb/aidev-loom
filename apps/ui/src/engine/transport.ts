@@ -1,6 +1,8 @@
 // Cổng renderer ↔ engine. Kiểu lấy nguyên từ `@aidev/contracts` (01 §3.1: Engine API chỉ nằm trong contracts);
 // file này KHÔNG khai báo tên lệnh, schema hay topic.
-import { ApiErrorSchema, ApiFailure, apiError, type ApiError, type AuditKeyStatus, type EngineApi } from '@aidev/contracts';
+import {
+  ApiErrorSchema, ApiFailure, ENGINE_UNAVAILABLE, apiError, type ApiError, type AuditKeyStatus, type EngineApi, type EngineConnection,
+} from '@aidev/contracts';
 
 /** Renderer nói chuyện với engine qua đúng `EngineApi` (preload desktop, engine giả, hoặc client headless). */
 export type EngineTransport = EngineApi;
@@ -15,7 +17,8 @@ export interface AidevBridge extends EngineApi {
   dialog: { pickFolder(): Promise<string | null> };
   /**
    * Khoá audit (01 §4, F12 R12b, T-16-12): main xử lý safeStorage. Lỗi tới dạng `{ error: ApiError }`
-   * (`conflict` + `reason: 'audit_state'` khi trạng thái không cho phép; `invalid_input` khi lý do sai dạng).
+   * (`conflict` + `reason: 'audit_state'` khi trạng thái không cho phép; `conflict` + `reason: 'engine_unavailable'` khi
+   * engine không chạy; `invalid_input` khi lý do sai dạng).
    */
   audit: {
     /** Không bao giờ chứa vật liệu khoá. Đọc khi mở app và sau mỗi thao tác (không có topic riêng). */
@@ -58,7 +61,31 @@ export interface AidevBridge extends EngineApi {
     /** Thư mục worktree của session; đường dẫn do main suy, renderer chỉ gửi id. */
     openSessionFolder(sessionId: string): Promise<ShellResult>;
   };
+  /** Kết nối tới engine (01 §4, F16 R29, T-04-35): main báo khi engine thoát và khi đã chạy lại. */
+  engine: EngineConnectionBridge;
 }
+
+/**
+ * Bridge kết nối engine (`window.aidev.engine`). Giá trị tới chưa validate (preload không import contracts): đọc bằng
+ * `EngineConnectionSchema`. Engine giả của dev / test cài cùng giao diện để giả lập engine chết.
+ */
+export interface EngineConnectionBridge {
+  state(): Promise<unknown>;
+  onState(cb: (c: unknown) => void): () => void;
+  /** Nút "Thử lại": `false` = engine không ở trạng thái chờ thử lại. */
+  restart(): Promise<unknown>;
+}
+
+/** Bridge kết nối của transport (desktop, engine giả); `null` = không có (client headless): coi như engine luôn chạy. */
+export function connectionBridge(t: EngineTransport): EngineConnectionBridge | null {
+  const b = (t as { engine?: Partial<EngineConnectionBridge> }).engine;
+  return b && typeof b.state === 'function' && typeof b.onState === 'function' && typeof b.restart === 'function'
+    ? (b as EngineConnectionBridge)
+    : null;
+}
+
+/** Trạng thái khi không có bridge kết nối: một engine, luôn chạy. */
+export const ALWAYS_READY: EngineConnection = { state: 'ready', generation: 1 };
 
 export type ShellResult = { ok: true } | { ok: false; error: ApiError };
 
@@ -106,4 +133,9 @@ export function toApiError(err: unknown): ApiError {
   }
   const message = (err instanceof Error ? err.message : String(err)).slice(0, 4000);
   return apiError('internal', message, { reason: 'client_error' });
+}
+
+/** Lời gọi bị từ chối vì engine không chạy (02 §13 `reason: engine_unavailable`), không phải lỗi của chính thao tác. */
+export function isEngineUnavailable(err: unknown): boolean {
+  return toApiError(err).reason === ENGINE_UNAVAILABLE;
 }

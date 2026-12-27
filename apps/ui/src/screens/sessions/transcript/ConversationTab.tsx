@@ -1,10 +1,11 @@
 // Tab Hội thoại của màn session (F03 R4): nối `useTranscript` (engine) với `TranscriptView` (ảo hoá).
 // Cuối hội thoại: tin vừa gửi / còn xếp hàng mà engine chưa trả về (F04 R4b, F03 R4d), chữ dở đang viết (R4c, `usePartialText`), rồi dòng
-// "đang làm gì" (R4b, `live/`). Khối chữ dở bị ngắt nằm trong hội thoại, trước dòng dừng / lỗi của lượt (`withInterrupted`).
+// "đang làm gì" (R4b, `live/`). Engine bị ngắt (F16 R29): khối đang viết thành bị ngắt, dòng "đang làm gì" báo engine đã dừng. Khối chữ dở bị ngắt nằm trong hội thoại, trước dòng dừng / lỗi của lượt (`withInterrupted`).
 // Dòng mở lượt đầu tiên của mỗi step run (trong phần đã tải) có dòng Memory (R14, `MemoryLine`).
 import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useEngineConnection } from '../../../engine/connection.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
 import { MemoryLine } from './MemoryLine.tsx';
@@ -50,7 +51,9 @@ export interface ConversationTabProps {
 
 export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing = null }: ConversationTabProps) {
   const { t } = useTranslation('f03');
-  const { partial, feed, seed } = usePartialText(sessionId, stepRunId, session && session.state === 'running');
+  const { up } = useEngineConnection();
+  // Engine bị ngắt → khối đang mở thành bị ngắt, như session rời `running` (F03 R4c).
+  const { partial, feed, seed } = usePartialText(sessionId, stepRunId, session && session.state === 'running' && up);
   const tr = useTranscript(sessionId, stepRunId, { onPush: feed, onLive: (live) => seed(live.partial) });
   const unsent = useUnsentRows(session, outgoing, tr);
   const engineRows = useMemo(() => buildRows(tr.entries), [tr.entries]);
@@ -66,7 +69,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
   if (!tr.loaded) return <p role="status">{t('common:status.loading')}</p>;
   // Đang lọc theo bước khác bước đang chạy → không có mục của bước đang chạy, chỉ báo tới mức bước.
   const seen = stepRunId === undefined || steps?.find((s) => s.state === 'running')?.lastStepRunId === stepRunId;
-  const live = session ? liveOf({ session, steps, entries: seen ? tr.entries : null, outgoing: outgoingLive(outgoing, unsent) }) : null;
+  const live = session ? liveOf({ session, steps, entries: seen ? tr.entries : null, outgoing: outgoingLive(outgoing, unsent), engineDown: !up }) : null;
   return (
     <div className={live ? 'tr-tab tr-tab-live' : 'tr-tab'}>
       {tr.error && (
