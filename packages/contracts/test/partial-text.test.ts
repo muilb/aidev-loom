@@ -136,18 +136,18 @@ describe('chữ dở — event topic `session:<id>` (02 §11)', () => {
   const base = { stepRunId: '01JABCDEFGHJKMNPQRSTVWXYZ0', turn: 1, block: 0 };
 
   it('AC-03-18: text_partial / text_partial_end hợp lệ; lý do lạ, chữ quá trần, khoá thừa → bị từ chối', () => {
-    expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, from: 0, text: 'Xin' }).success).toBe(true);
+    expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, seq: 1, from: 0, text: 'Xin' }).success).toBe(true);
     for (const reason of ['final', 'discarded', 'stopped', 'failed']) {
       expect(SessionTopicEventSchema.safeParse({ type: 'text_partial_end', ...base, reason }).success).toBe(true);
     }
     expect(SessionTopicEventSchema.safeParse({ type: 'text_partial_end', ...base, reason: 'done' }).success).toBe(false);
     const big = 'x'.repeat(PARTIAL_TEXT_LIMITS.maxChars + 1);
-    expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, from: 0, text: big }).success).toBe(false);
-    expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, from: 0, text: 'x', ts: 1 }).success).toBe(false);
+    expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, seq: 1, from: 0, text: big }).success).toBe(false);
+    expect(SessionTopicEventSchema.safeParse({ type: 'text_partial', ...base, seq: 1, from: 0, text: 'x', ts: 1 }).success).toBe(false);
   });
 
   it('AC-03-18: chữ dở không phải AgentEvent, không phải mục transcript (không ghi được vào transcript)', () => {
-    const partial = { type: 'text_partial', ...base, from: 0, text: 'Xin' };
+    const partial = { type: 'text_partial', ...base, seq: 1, from: 0, text: 'Xin' };
     expect(AgentEventSchema.safeParse(partial).success).toBe(false);
     expect(TranscriptItemSchema.safeParse(partial).success).toBe(false);
     expect(TranscriptItemSchema.safeParse({ type: 'text_partial', text: 'Xin' }).success).toBe(false);
