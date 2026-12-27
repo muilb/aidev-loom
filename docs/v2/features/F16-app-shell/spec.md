@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -146,6 +146,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 
 - R29. **Engine thoát hoặc lỗi giữa chừng** (T-04-35, Owner chốt 2026-12-27; 01 §2 ý 2, 02 §11 "Mất kết nối engine"):
   - Main tự mở lại engine: chờ 1 s / 3 s / 10 s, tối đa 3 lần liên tiếp (tính cả lỗi lúc khởi động); engine chạy đủ 60 s thì bộ đếm về 0.
+  - Tiến trình engine cũ bị buộc dừng mà vẫn không thoát (rất hiếm) → main không mở engine mới, báo như hết lượt. Bấm "Thử lại" → main thử dừng nó lần nữa, thoát được rồi mới mở engine mới.
   - Trong lúc engine không chạy, **mọi cửa sổ** (chính, project, cửa sổ phụ session) có một dòng báo ở khung: "Engine đã dừng — đang chạy lại…"; hết lượt: "Không chạy lại được engine." kèm nút "Thử lại". Không có thông báo của hệ điều hành. Engine chạy lại → dòng báo tự mất, không báo gì thêm.
   - Dòng "đang làm gì" của session (F03 R4b) đổi chữ thành engine đã dừng / đang chạy lại, không spinner, không đồng hồ; khối chữ đang viết thành bị ngắt (F03 R4c).
   - Engine chạy lại → các màn tự đọc lại dữ liệu, push (`sessions`, `slots`, `approvals`, `session:<id>`) tới lại mà không cần mở lại cửa sổ; session `running` cũ thành `failed: interrupted` (F03 R4d).
@@ -211,7 +212,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - AC-16-23: Đổi ngôn ngữ ở cửa sổ chính → cửa sổ project đổi theo trong ≤ 1 s.
 - AC-16-24: Gỡ project có cửa sổ riêng, cửa sổ chính đang ẩn → cửa sổ chính hiện, cửa sổ project đóng, app không thoát.
 - AC-16-25: Ở cửa sổ project, bấm icon Settings khi cửa sổ chính đang ẩn → cửa sổ chính hiện ở màn Settings.
-- AC-16-26: Giết tiến trình engine khi có chat đang viết → trong ≤ 2 s mọi cửa sổ có dòng báo, khối đang viết thành bị ngắt, lời gọi đang chờ nhận lỗi `engine_unavailable`. Engine chạy lại → dòng báo mất, session `interrupted`, gửi tin chat tiếp được, push `slots` / `session:<id>` tới lại mà không mở lại cửa sổ. Engine chết 4 lần liên tiếp → không mở lại nữa, dòng báo có "Thử lại"; bấm → engine chạy lại. Thoát app lúc engine không chạy → app thoát, không hỏi thêm.
+- AC-16-26: Giết tiến trình engine khi có chat đang viết → trong ≤ 2 s mọi cửa sổ có dòng báo, khối đang viết thành bị ngắt, lời gọi đang chờ nhận lỗi `engine_unavailable`. Engine chạy lại → dòng báo mất, session `interrupted`, gửi tin chat tiếp được, push `slots` / `session:<id>` tới lại mà không mở lại cửa sổ. Engine chết 4 lần liên tiếp → không mở lại nữa, dòng báo có "Thử lại"; bấm → engine chạy lại. Tiến trình engine cũ bị buộc dừng mà vẫn sống → không có engine thứ hai, dòng báo có "Thử lại". Thoát app lúc engine không chạy → app thoát, không hỏi thêm.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).

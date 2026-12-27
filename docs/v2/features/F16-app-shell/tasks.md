@@ -54,6 +54,7 @@ trống, không dùng lại).
 | T-16-41 | UI: khung chế độ cửa sổ project (cây, Chats, các màn và Session mới theo một project), lưu vị trí riêng, mục menu ở cây và chi tiết project, làm mới khi cửa sổ khác đổi dữ liệu; chuỗi VI / JA. `chat.list` không lọc theo project nên cửa sổ project đọc tiếp các trang rồi lọc ở UI | AC-16-19, AC-16-20, AC-16-23, AC-16-25 | T-16-39 | Ra Soat | local | 1 | done (#632) |
 | T-16-42 | E2E bản đóng gói cho AC-16-19 … AC-16-25; đo bộ nhớ khi mở 1, 2, 4 cửa sổ project và ghi vào ghi chú task | AC-16-19 … AC-16-25 | T-16-40, T-16-41 | Ra Soat | local | 0 | todo |
 | T-16-43 | Nút Sao chép chạy trên bản đóng gói: main chỉ cấp quyền ghi clipboard (`clipboard-sanitized-write`) cho khung chính của trang `aidev://app`, ở cả handler xin và handler kiểm quyền; đọc clipboard và mọi quyền khác vẫn bị từ chối. E2E ở cửa sổ chính và cửa sổ project | 01 §6.4, AC-01-13 | T-16-40 | dG3 | duet | 2 | done |
+| T-16-44 | Engine cũ không chịu tắt thì không mở engine mới (góp ý review #659): `EngineLink.terminate()` báo tiến trình đã thoát hay chưa, gọi lại được để thử dừng thêm lần nữa; `engine-supervisor.ts` chỉ mở engine mới khi tiến trình cũ đã thoát, không thì thôi tự mở lại và chờ "Thử lại". Thêm test thoát app trong lúc chờ mở lại engine | F16 R29, AC-16-26 | T-04-35 | dK2 | duet | 2 | done |
 
 ### 2. Ghi chú
 

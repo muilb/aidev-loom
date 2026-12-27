@@ -1,8 +1,9 @@
 // Giữ engine chạy suốt đời app (01 §2 ý 2, F16 R29, T-04-35): engine thoát / `fatal` mà main không yêu cầu dừng → báo
 // `EngineConnection` cho mọi cửa sổ, chờ rồi mở engine mới; hết lượt thì chờ người bấm "Thử lại". Cài đúng `EngineLink`
 // nên mọi chỗ đang giữ `engine` không đổi. Topic đã đăng ký được gắn lại lên engine mới ngay khi mở, trước `ready`
-// (02 §11 "Mất kết nối engine"). Mỗi lần mở lại: tiến trình cũ đã thoát hẳn rồi mới mở cái mới, nên không bao giờ có hai
-// engine cùng chạy (cùng DB, cùng khoá audit). Không import electron: `spawn` được tiêm vào (test bằng link giả).
+// (02 §11 "Mất kết nối engine"). Mỗi lần mở lại: tiến trình cũ đã thoát hẳn rồi mới mở cái mới; buộc dừng rồi mà nó vẫn
+// sống thì không mở, chờ "Thử lại". Nên không bao giờ có hai engine cùng chạy (cùng DB, cùng khoá audit). Không import
+// electron: `spawn` được tiêm vào (test bằng link giả).
 import type { ApiInput, ApiName, ApiOutput, AuditKeyring, EngineConnection, Topic, TopicEvent } from '@aidev/contracts';
 import type { EngineEnd, EngineLink } from './engine-link.ts';
 import type { Log } from './log.ts';
@@ -96,7 +97,7 @@ class EngineSupervisorImpl implements EngineSupervisor {
     return this.link.setKeyring(keyring, confirmReset, timeoutMs);
   }
 
-  terminate(): Promise<void> {
+  terminate(): Promise<boolean> {
     return this.link.terminate();
   }
 
@@ -128,18 +129,27 @@ class EngineSupervisorImpl implements EngineSupervisor {
   }
 
   /**
-   * Chờ tiến trình cũ thoát hẳn rồi mới mở engine mới. Fork hỏng (hiếm) → thôi tự mở lại, chờ "Thử lại" thay vì làm
-   * sập main.
+   * Chờ tiến trình cũ thoát hẳn rồi mới mở engine mới. Tiến trình cũ không dừng được, hay fork hỏng (đều hiếm) → thôi tự
+   * mở lại, chờ "Thử lại".
    */
   private async reopen(): Promise<void> {
-    await this.link.terminate();
+    const exited = await this.link.terminate();
     if (this.stopping) return;
+    if (!exited) {
+      this.opts.log('engine:restart-blocked', { generation: this.generation });
+      return this.giveUp();
+    }
     try {
       this.open();
     } catch (err) {
       this.opts.log('engine:spawn-error', { message: err instanceof Error ? err.name : 'unknown' });
-      this.emit({ state: 'down', generation: this.generation, cause: 'exited', restarting: false });
+      this.giveUp();
     }
+  }
+
+  /** Đang `down` và thôi tự mở lại: mọi cửa sổ hiện nút "Thử lại" (F16 R29). */
+  private giveUp(): void {
+    this.emit({ ...this.conn, restarting: false });
   }
 
   private open(): void {
