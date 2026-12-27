@@ -53,7 +53,7 @@
 2. Engine crash không làm sập cửa sổ; main khởi động lại engine, engine chạy `recover()` (F16 R29):
    - engine thoát hoặc báo `fatal` mà main không yêu cầu dừng → main báo mọi cửa sổ (`window.aidev.engine`, §4), chờ 1 s / 3 s / 10 s rồi mở engine mới; tối đa 3 lần liên tiếp, tính cả `fatal` lúc khởi động. Engine chạy đủ 60 s sau khi sẵn sàng thì bộ đếm về 0;
    - hết lượt → main thôi mở lại, chờ người bấm "Thử lại" (đặt lại bộ đếm);
-   - trước khi mở engine mới, main dừng hẳn tiến trình engine cũ và chờ nó thoát (quá hạn thì buộc dừng): không bao giờ có hai engine cùng chạy; thoát app cũng chờ tiến trình engine thoát;
+   - trước khi mở engine mới, main dừng hẳn tiến trình engine cũ và chờ nó thoát (quá hạn thì buộc dừng; vẫn không thoát thì không mở engine mới, chờ "Thử lại" như khi hết lượt): không bao giờ có hai engine cùng chạy; thoát app cũng chờ tiến trình engine thoát;
    - engine mới nhận keyring audit hiện tại (sau `rotateKey` là keyring mới) như lúc khởi động; main đăng ký lại các topic renderer đang nghe **trước khi** báo sẵn sàng (02 §11 "Mất kết nối engine");
    - app đang thoát (F16 R18) → không mở lại.
 3. Cùng một engine chạy headless được (`aidev-cli`) cho test và CI — không cần Electron.

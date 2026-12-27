@@ -27,7 +27,7 @@ function fakeLink(keyring: AuditKeyring | null) {
     }),
     setKeyring: vi.fn(async () => 'ok' as const),
     stop: vi.fn(async () => void ((state = 'stopped'), markClosed('stopped'))),
-    terminate: vi.fn(async () => undefined),
+    terminate: vi.fn(async () => true),
   } as unknown as EngineLink;
   return {
     link, keyring, topics, order,

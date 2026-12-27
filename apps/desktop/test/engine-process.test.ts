@@ -1,4 +1,4 @@
-// T-04-35, 01 §2 ý 2: mở lại engine thì tiến trình cũ phải thoát hẳn trước khi mở tiến trình mới — không bao giờ có hai
+// T-04-35, T-16-44, 01 §2 ý 2: mở lại engine thì tiến trình cũ phải thoát hẳn trước khi mở tiến trình mới — không bao giờ có hai
 // engine cùng chạy. Link thật (`linkEngine`) + supervisor thật trên tiến trình giả (đếm số tiến trình đang sống).
 import { API_VERSION, type EngineStatus } from '@aidev/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,8 @@ interface Behaviour {
   onStart: 'fatal' | 'ready';
   /** `false` = bỏ qua `kill()` thường, chỉ thoát khi bị buộc dừng. */
   obeysKill: boolean;
+  /** `true` = buộc dừng cũng không thoát (treo trong nhân hệ điều hành). */
+  survivesForce?: boolean;
 }
 
 const KILL_EXIT_MS = 50;
@@ -56,6 +58,11 @@ function world(behaviour: () => Behaviour, graceMs = 500) {
       if (this.alive) this.onMessage.forEach((l) => l(msg));
     }
 
+    /** Hệ điều hành buộc dừng (SIGKILL / TerminateProcess). */
+    forced(): void {
+      if (!this.b.survivesForce) this.exitLater(1);
+    }
+
     /** Tiến trình tự chết (crash). */
     crash(): void {
       this.exitLater(0);
@@ -71,7 +78,8 @@ function world(behaviour: () => Behaviour, graceMs = 500) {
   }
 
   const port = (): MainPortLike => ({ postMessage: () => undefined, on: () => undefined, off: () => undefined, start: () => undefined, close: () => undefined });
-  const forceKill = vi.fn((pid: number) => procs.find((p) => p.pid === pid)?.exitLater(1));
+  const forceKill = vi.fn((pid: number) => procs.find((p) => p.pid === pid)?.forced());
+  const events: string[] = [];
   const sup: EngineSupervisor = superviseEngine({
     spawn: () => {
       const p = new FakeProcess(behaviour());
@@ -79,9 +87,9 @@ function world(behaviour: () => Behaviour, graceMs = 500) {
       maxAlive = Math.max(maxAlive, alive().length);
       return linkEngine(p.child, port(), () => undefined, { graceMs, forceKill });
     },
-    log: () => undefined,
+    log: (e) => void events.push(e),
   });
-  return { sup, procs, alive, forceKill, maxAlive: () => maxAlive, last: () => procs.at(-1) as FakeProcess };
+  return { sup, events, procs, alive, forceKill, maxAlive: () => maxAlive, last: () => procs.at(-1) as FakeProcess };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -132,6 +140,56 @@ describe('T-04-35 — mở lại engine: không bao giờ có hai tiến trình 
     await vi.advanceTimersByTimeAsync(1000);
     expect(w.procs).toHaveLength(5);
     expect(w.maxAlive()).toBe(1);
+  });
+
+  it('AC-16-26 (T-16-44): buộc dừng rồi mà tiến trình cũ vẫn sống → không mở engine mới, báo như hết lượt và chờ Thử lại', async () => {
+    const w = world(() => ({ onStart: 'fatal', obeysKill: false, survivesForce: true }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(w.procs).toHaveLength(1);
+    expect(w.sup.connection()).toEqual({ state: 'down', generation: 1, cause: 'fatal', restarting: false });
+    expect(w.events.at(-1)).toBe('engine:restart-blocked');
+
+    // Thử lại khi nó vẫn sống: buộc dừng thêm lần nữa, vẫn không mở engine thứ hai.
+    const forced = w.forceKill.mock.calls.length;
+    expect(w.sup.restart()).toBe(true);
+    expect(w.sup.connection()).toMatchObject({ state: 'down', restarting: true });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(w.forceKill.mock.calls.length).toBe(forced + 1);
+    expect(w.procs).toHaveLength(1);
+    expect(w.sup.connection()).toMatchObject({ state: 'down', restarting: false });
+
+    // Tiến trình cũ cuối cùng cũng thoát → Thử lại mở engine mới.
+    w.last().crash();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.sup.restart()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.procs).toHaveLength(2);
+    expect(w.maxAlive()).toBe(1);
+  });
+
+  it('AC-16-26 (T-16-44): thoát app khi tiến trình cũ không chịu dừng → stop() vẫn xong, app không bị treo', async () => {
+    const w = world(() => ({ onStart: 'fatal', obeysKill: false, survivesForce: true }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    let stopped = false;
+    void w.sup.stop().then(() => (stopped = true));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(stopped).toBe(true);
+    expect(w.sup.connection()).toEqual({ state: 'stopped', generation: 1 });
+    expect(w.procs).toHaveLength(1);
+  });
+
+  it('AC-16-26 (T-16-44): thoát app trong lúc chờ tiến trình cũ thoát để mở lại → không mở engine mới', async () => {
+    // Tiến trình cũ chỉ thoát sau khi buộc dừng (1,5 s); hẹn mở lại đã tới (1 s) nên đang chờ nó thoát.
+    const w = world(() => ({ onStart: 'fatal', obeysKill: false }), 1500);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(w.events).toContain('engine:restart');
+    expect(w.alive()).toHaveLength(1);
+    const stopping = w.sup.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await stopping;
+    expect(w.procs).toHaveLength(1);
+    expect(w.alive()).toEqual([]);
+    expect(w.sup.connection()).toEqual({ state: 'stopped', generation: 1 });
   });
 
   it('thoát app ngay sau fatal → stop() chỉ xong khi tiến trình đã thoát, không mở engine mới', async () => {

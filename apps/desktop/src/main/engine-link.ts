@@ -51,13 +51,14 @@ export interface EngineLink extends EngineApi {
    * Resolve với trạng thái đó; reject khi engine dừng / lỗi hoặc quá `timeoutMs`.
    */
   setKeyring(keyring: AuditKeyring | null, confirmReset?: string, timeoutMs?: number): Promise<AuditKeyStatus>;
-  /** Gửi `shutdown`, chờ `stopped` / thoát tối đa `timeoutMs`, rồi `terminate()`: resolve khi tiến trình đã thoát. */
+  /** Gửi `shutdown`, chờ `stopped` / thoát tối đa `timeoutMs`, rồi `terminate()`; luôn resolve để app thoát được. */
   stop(timeoutMs?: number): Promise<void>;
   /**
-   * Bảo đảm tiến trình engine đã thoát: kill, chờ `exit` tối đa `graceMs`, quá hạn thì buộc dừng. Gọi nhiều lần dùng
-   * chung một lần chờ; tiến trình đã thoát thì resolve ngay. Không bao giờ reject.
+   * Dừng hẳn tiến trình engine: kill, chờ `exit` tối đa `graceMs`, quá hạn thì buộc dừng và chờ thêm `graceMs`.
+   * `true` = tiến trình đã thoát; `false` = buộc dừng rồi mà vẫn sống (gọi lại = thử dừng thêm lần nữa). Gọi trong lúc
+   * đang dừng thì dùng chung một lần chờ. Không bao giờ reject.
    */
-  terminate(): Promise<void>;
+  terminate(): Promise<boolean>;
 }
 
 export interface LinkOptions {
@@ -104,7 +105,7 @@ class EngineLinkImpl implements EngineLink {
   /** Tiến trình đã báo `exit`. */
   private exited = false;
   private readonly exitWaiters: (() => void)[] = [];
-  private termination: Promise<void> | null = null;
+  private termination: Promise<boolean> | null = null;
   private readonly client: EngineClient;
   private readonly child: EngineChildLike;
   private readonly port: MainPortLike;
@@ -189,8 +190,12 @@ class EngineLinkImpl implements EngineLink {
     await this.terminate();
   }
 
-  terminate(): Promise<void> {
-    this.termination ??= this.killAndWait();
+  terminate(): Promise<boolean> {
+    this.termination ??= this.killAndWait().then((exited) => {
+      // Chưa dừng được → lần gọi sau thử lại từ đầu.
+      if (!exited) this.termination = null;
+      return exited;
+    });
     return this.termination;
   }
 
@@ -212,10 +217,10 @@ class EngineLinkImpl implements EngineLink {
     });
   }
 
-  private async killAndWait(): Promise<void> {
-    if (this.exited) return;
+  private async killAndWait(): Promise<boolean> {
+    if (this.exited) return true;
     this.child.kill();
-    if (await this.waitExit()) return;
+    if (await this.waitExit()) return true;
     const pid = this.child.pid;
     this.log('engine:kill-timeout', { graceMs: this.graceMs });
     if (pid !== undefined) {
@@ -225,7 +230,9 @@ class EngineLinkImpl implements EngineLink {
         this.log('engine:force-kill-error', { code: (err as NodeJS.ErrnoException).code ?? 'unknown' });
       }
     }
-    if (!(await this.waitExit())) this.log('engine:still-running', { pid });
+    if (await this.waitExit()) return true;
+    this.log('engine:still-running', { pid });
+    return false;
   }
 
   /** `true` khi tiến trình thoát trong `graceMs`. */
