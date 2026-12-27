@@ -12,7 +12,7 @@ export const PARTIAL_TEXT_LIMITS = {
 
 /** Lý do engine đóng chữ dở của một khối (topic `session:<id>`, event `text_partial_end`). */
 export const PARTIAL_TEXT_END_REASONS = [
-  /** Provider đã phát event tiếp theo của lượt (bản `text` đầy đủ, tool call…): bỏ chữ dở, transcript thay thế. */
+  /** Provider đã phát bản `text` đầy đủ của khối, hoặc lượt xong (`done`): bỏ chữ dở, transcript thay thế. */
   'final',
   /** Provider bỏ phần đang viết (SDK thử lại lời gọi model): bỏ chữ dở, không báo gì. */
   'discarded',
