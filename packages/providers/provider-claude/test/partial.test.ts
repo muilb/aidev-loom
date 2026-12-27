@@ -86,9 +86,29 @@ describe('provider-claude — chữ dở (AC-06-40)', () => {
     expect(partials).toEqual([{ type: 'delta', text: 'chính ' }]);
   });
 
+  it('T-04-37: message của agent con tới giữa lúc viết → không phát event nào, chữ khối chính vẫn liền', async () => {
+    const child = [
+      { type: 'assistant', message: { id: 'c', content: [{ type: 'text', text: 'agent con' }, { type: 'tool_use', id: 't1', name: 'Read', input: {} }], usage: { input_tokens: 5, output_tokens: 5 } } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } },
+    ].map((m) => sub({ ...m, parent_tool_use_id: 'toolu_1' }));
+    const seq = await sequence([blockStart(0), delta(0, 'một '), ...child, delta(0, 'hai'), assistant('m', 'một hai'), result]);
+    expect(seq).toEqual(['+một ', '+hai', '[text: một hai]', '·']);
+  });
+
   it('khối chữ kế tiếp tới trước event text của khối trước → giữ lại, gửi ngay sau event đó', async () => {
     const seq = await sequence([blockStart(0), delta(0, 'một '), blockStart(1), delta(1, 'hai '), delta(1, 'ba'), assistant('m', 'một'), assistant('m', 'hai ba'), result]);
     expect(seq).toEqual(['+một ', '[text: một]', '+hai ba', '[text: hai ba]', '·']);
+  });
+
+  it('T-04-37: bản đầy đủ kèm usage của khối trước tới khi khối sau đang viết → usage không đóng khối sau, chữ khối kế tiếp vẫn chờ', async () => {
+    const withUsage = sub({ type: 'assistant', message: { id: 'm', content: [{ type: 'text', text: 'một' }], usage: { input_tokens: 1, output_tokens: 1 } } });
+    const seq = await sequence([blockStart(0), delta(0, 'một '), blockStart(1), delta(1, 'hai '), withUsage, blockStart(2), delta(2, 'bốn'), assistant('m', 'hai'), assistant('m', 'bốn'), result]);
+    expect(seq).toEqual(['+một ', '[text: một]', '+hai ', '·', '[text: hai]', '+bốn', '[text: bốn]', '·']);
+  });
+
+  it('T-04-37: khối chỉ có khoảng trắng (không có event text) → khối sau được gửi ngay, không giữ lại', async () => {
+    const seq = await sequence([blockStart(0), delta(0, ' \n'), blockStart(1), delta(1, 'hai '), assistant('m', ' \n'), delta(1, 'ba'), assistant('m', 'hai ba'), result]);
+    expect(seq).toEqual(['+ \n', '+hai ', '+ba', '[text: hai ba]', '·']);
   });
 
   it('mapStreamEvent: bỏ delta rỗng, input_json_delta, thinking_delta; message_start khi chưa mở khối → không discard', () => {
