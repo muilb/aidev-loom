@@ -15,6 +15,7 @@ export interface EngineChildLike {
   on(event: 'message', listener: (msg: unknown) => void): unknown;
   on(event: 'exit', listener: (code: number) => void): unknown;
   kill(): unknown;
+  readonly pid?: number | undefined;
 }
 
 /** `MessagePortMain` (tối thiểu) — đầu của main. */
@@ -50,8 +51,26 @@ export interface EngineLink extends EngineApi {
    * Resolve với trạng thái đó; reject khi engine dừng / lỗi hoặc quá `timeoutMs`.
    */
   setKeyring(keyring: AuditKeyring | null, confirmReset?: string, timeoutMs?: number): Promise<AuditKeyStatus>;
-  /** Gửi `shutdown`, chờ `stopped` / thoát tối đa `timeoutMs` rồi kill. */
+  /** Gửi `shutdown`, chờ `stopped` / thoát tối đa `timeoutMs`, rồi `terminate()`: resolve khi tiến trình đã thoát. */
   stop(timeoutMs?: number): Promise<void>;
+  /**
+   * Bảo đảm tiến trình engine đã thoát: kill, chờ `exit` tối đa `graceMs`, quá hạn thì buộc dừng. Gọi nhiều lần dùng
+   * chung một lần chờ; tiến trình đã thoát thì resolve ngay. Không bao giờ reject.
+   */
+  terminate(): Promise<void>;
+}
+
+export interface LinkOptions {
+  /** Chờ `exit` sau mỗi lần kill (ms). */
+  graceMs?: number;
+  /** Buộc dừng khi tiến trình không thoát sau `kill()` (mặc định SIGKILL; Windows: TerminateProcess). */
+  forceKill?: (pid: number) => void;
+}
+
+const DEFAULT_GRACE_MS = 2000;
+
+function sigkill(pid: number): void {
+  process.kill(pid, 'SIGKILL');
 }
 
 function unavailable(): ApiFailure {
@@ -82,15 +101,23 @@ class EngineLinkImpl implements EngineLink {
   /** Lượt `setKeyring` chờ `audit` (FIFO: engine xử lý thông điệp điều khiển theo thứ tự). */
   private readonly auditWaiters: { resolve(s: AuditKeyStatus): void; reject(e: Error): void }[] = [];
   private stopRequested = false;
+  /** Tiến trình đã báo `exit`. */
+  private exited = false;
+  private readonly exitWaiters: (() => void)[] = [];
+  private termination: Promise<void> | null = null;
   private readonly client: EngineClient;
   private readonly child: EngineChildLike;
   private readonly port: MainPortLike;
   private readonly log: Log;
+  private readonly graceMs: number;
+  private readonly forceKill: (pid: number) => void;
 
-  constructor(child: EngineChildLike, port: MainPortLike, log: Log) {
+  constructor(child: EngineChildLike, port: MainPortLike, log: Log, opts: LinkOptions = {}) {
     this.child = child;
     this.port = port;
     this.log = log;
+    this.graceMs = opts.graceMs ?? DEFAULT_GRACE_MS;
+    this.forceKill = opts.forceKill ?? sigkill;
     this.ready = new Promise<EngineReady>((resolve, reject) => (this.settle = { resolve, reject }));
     // Tránh unhandled rejection khi không ai chờ `ready` (lỗi đã ghi log).
     this.ready.catch(() => undefined);
@@ -105,6 +132,8 @@ class EngineLinkImpl implements EngineLink {
     });
     child.on('exit', (code) => {
       log('engine:exit', { code });
+      this.exited = true;
+      for (const w of this.exitWaiters.splice(0)) w();
       // Sau `shutdown`, `exit` có thể tới trước `stopped` (hai kênh khác nhau) — vẫn là dừng gọn.
       const why = new Error(`engine đã thoát (code ${code})`);
       if (this.stopRequested) this.finish('stopped', why, 'stopped');
@@ -153,13 +182,25 @@ class EngineLinkImpl implements EngineLink {
     });
   }
 
-  stop(timeoutMs = 3000): Promise<void> {
-    if (this.down()) return Promise.resolve();
+  async stop(timeoutMs = 3000): Promise<void> {
+    if (!this.down()) await this.requestShutdown(timeoutMs);
+    // Engine đã báo `stopped` → nó tự thoát; chỉ kill khi không thoát trong `graceMs`.
+    if (this.stopRequested && !this.termination) await this.waitExit();
+    await this.terminate();
+  }
+
+  terminate(): Promise<void> {
+    this.termination ??= this.killAndWait();
+    return this.termination;
+  }
+
+  /** `shutdown` → chờ `stopped` / `exit` tối đa `timeoutMs`; quá hạn thì `terminate()`. */
+  private requestShutdown(timeoutMs: number): Promise<void> {
     return new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
         this.log('engine:stop-timeout', { timeoutMs });
-        this.child.kill();
-        this.finish('stopped', new Error('engine bị kill khi dừng'), 'stopped');
+        void this.terminate();
+        this.finish('stopped', new Error('engine không dừng trong hạn'), 'stopped');
       }, timeoutMs);
       this.stopWaiters.push(() => {
         clearTimeout(timer);
@@ -168,6 +209,39 @@ class EngineLinkImpl implements EngineLink {
       if (this.stopRequested) return;
       this.stopRequested = true;
       this.child.postMessage({ type: 'shutdown' });
+    });
+  }
+
+  private async killAndWait(): Promise<void> {
+    if (this.exited) return;
+    this.child.kill();
+    if (await this.waitExit()) return;
+    const pid = this.child.pid;
+    this.log('engine:kill-timeout', { graceMs: this.graceMs });
+    if (pid !== undefined) {
+      try {
+        this.forceKill(pid);
+      } catch (err) {
+        this.log('engine:force-kill-error', { code: (err as NodeJS.ErrnoException).code ?? 'unknown' });
+      }
+    }
+    if (!(await this.waitExit())) this.log('engine:still-running', { pid });
+  }
+
+  /** `true` khi tiến trình thoát trong `graceMs`. */
+  private waitExit(): Promise<boolean> {
+    if (this.exited) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        const i = this.exitWaiters.indexOf(done);
+        if (i >= 0) this.exitWaiters.splice(i, 1);
+        resolve(false);
+      }, this.graceMs);
+      this.exitWaiters.push(done);
     });
   }
 
@@ -184,6 +258,8 @@ class EngineLinkImpl implements EngineLink {
     this.port.close();
     for (const w of this.stopWaiters.splice(0)) w();
     for (const w of this.auditWaiters.splice(0)) w.reject(why);
+    // `fatal`: tiến trình còn sống nhưng không dùng được nữa → dừng hẳn ngay, không để nó chạy song song engine mới.
+    if (end === 'fatal') void this.terminate();
   }
 
   private onStatus(msg: EngineStatus): void {
@@ -212,6 +288,6 @@ class EngineLinkImpl implements EngineLink {
   }
 }
 
-export function linkEngine(child: EngineChildLike, port: MainPortLike, log: Log): EngineLink {
-  return new EngineLinkImpl(child, port, log);
+export function linkEngine(child: EngineChildLike, port: MainPortLike, log: Log, opts?: LinkOptions): EngineLink {
+  return new EngineLinkImpl(child, port, log, opts);
 }

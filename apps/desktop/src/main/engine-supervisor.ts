@@ -1,7 +1,8 @@
 // Giữ engine chạy suốt đời app (01 §2 ý 2, F16 R29, T-04-35): engine thoát / `fatal` mà main không yêu cầu dừng → báo
 // `EngineConnection` cho mọi cửa sổ, chờ rồi mở engine mới; hết lượt thì chờ người bấm "Thử lại". Cài đúng `EngineLink`
 // nên mọi chỗ đang giữ `engine` không đổi. Topic đã đăng ký được gắn lại lên engine mới ngay khi mở, trước `ready`
-// (02 §11 "Mất kết nối engine"). Không import electron: `spawn` được tiêm vào (test bằng link giả).
+// (02 §11 "Mất kết nối engine"). Mỗi lần mở lại: tiến trình cũ đã thoát hẳn rồi mới mở cái mới, nên không bao giờ có hai
+// engine cùng chạy (cùng DB, cùng khoá audit). Không import electron: `spawn` được tiêm vào (test bằng link giả).
 import type { ApiInput, ApiName, ApiOutput, AuditKeyring, EngineConnection, Topic, TopicEvent } from '@aidev/contracts';
 import type { EngineEnd, EngineLink } from './engine-link.ts';
 import type { Log } from './log.ts';
@@ -95,6 +96,10 @@ class EngineSupervisorImpl implements EngineSupervisor {
     return this.link.setKeyring(keyring, confirmReset, timeoutMs);
   }
 
+  terminate(): Promise<void> {
+    return this.link.terminate();
+  }
+
   async stop(timeoutMs?: number): Promise<void> {
     this.stopping = true;
     if (this.timer) clearTimeout(this.timer);
@@ -116,12 +121,19 @@ class EngineSupervisorImpl implements EngineSupervisor {
     if (this.stopping || this.conn.state !== 'down' || this.conn.restarting) return false;
     this.failures = 0;
     this.opts.log('engine:restart', { generation: this.generation + 1, manual: true });
-    this.reopen();
+    // Báo ngay "đang chạy lại" (bấm Thử lại lần nữa không mở thêm engine) trong lúc chờ tiến trình cũ thoát.
+    this.emit({ ...this.conn, restarting: true });
+    void this.reopen();
     return true;
   }
 
-  /** Mở lại; fork hỏng (hiếm) → thôi tự mở lại, chờ "Thử lại" thay vì làm sập main. */
-  private reopen(): void {
+  /**
+   * Chờ tiến trình cũ thoát hẳn rồi mới mở engine mới. Fork hỏng (hiếm) → thôi tự mở lại, chờ "Thử lại" thay vì làm
+   * sập main.
+   */
+  private async reopen(): Promise<void> {
+    await this.link.terminate();
+    if (this.stopping) return;
     try {
       this.open();
     } catch (err) {
@@ -164,7 +176,7 @@ class EngineSupervisorImpl implements EngineSupervisor {
     this.timer = setTimeout(() => {
       this.timer = null;
       this.opts.log('engine:restart', { generation: this.generation + 1, attempt: this.failures });
-      this.reopen();
+      void this.reopen();
     }, delay);
   }
 

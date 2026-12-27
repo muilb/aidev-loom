@@ -27,6 +27,7 @@ function fakeLink(keyring: AuditKeyring | null) {
     }),
     setKeyring: vi.fn(async () => 'ok' as const),
     stop: vi.fn(async () => void ((state = 'stopped'), markClosed('stopped'))),
+    terminate: vi.fn(async () => undefined),
   } as unknown as EngineLink;
   return {
     link, keyring, topics, order,
@@ -120,6 +121,9 @@ describe('T-04-35 — supervisor engine (F16 R29)', () => {
     expect(t.links).toHaveLength(4);
     expect(t.logs.at(-1)?.[0]).toBe('engine:restart-giveup');
     expect(t.sup.restart()).toBe(true);
+    expect(t.sup.connection()).toMatchObject({ state: 'down', restarting: true });
+    await flush();
+    expect(t.links[3]?.link.terminate).toHaveBeenCalled();
     expect(t.links).toHaveLength(5);
     expect(t.sup.connection()).toEqual({ state: 'starting', generation: 5 });
     expect(t.sup.restart()).toBe(false);

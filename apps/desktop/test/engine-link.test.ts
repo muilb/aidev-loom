@@ -186,8 +186,9 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
       const link = linkEngine(proc.child, ports.main, () => {});
       const stopping = link.stop(500);
       await vi.advanceTimersByTimeAsync(600);
-      await stopping;
       expect(proc.child.kill).toHaveBeenCalledOnce();
+      proc.child.exit(1);
+      await stopping;
       expect(link.state()).toBe('stopped');
     } finally {
       vi.useRealTimers();
