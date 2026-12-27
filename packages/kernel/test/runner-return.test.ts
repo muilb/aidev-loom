@@ -226,6 +226,25 @@ describe('T-04-36 — quay lại session đang viết (engine thật, provider g
     expect(JSON.stringify(page)).not.toContain('BI-NGAT-6T1');
     expect(page.items.at(-1)?.item.type).toBe('error');
   });
+
+  it('02 §11: chỉ trang mới nhất có `live`; trang cũ (có `cursor`) không có, kể cả khi đang viết', async () => {
+    ch = chatHarness();
+    ch.fake.push(() => reply('Lượt một xong'));
+    const s = await ch.create('mở chat');
+    await ch.settle();
+    const hold = gate();
+    ch.fake.push(writer([['TRANG-MOI-5K2 ']], 0, hold, 'TRANG-MOI-5K2 xong'));
+    await ch.submit(s.id, 'lượt hai');
+    await until(() => hold.reached);
+    const latest = await ch.call<SessionTranscriptPage>('session.transcript', { sessionId: s.id, limit: 1 });
+    expect(latest.live?.partial?.text).toBe('TRANG-MOI-5K2');
+    expect(latest.nextCursor).not.toBeNull();
+    const older = await ch.call<SessionTranscriptPage>('session.transcript', { sessionId: s.id, limit: 1, cursor: latest.nextCursor });
+    expect(older.items).toHaveLength(1);
+    expect(older).not.toHaveProperty('live');
+    hold.open();
+    await ch.settle();
+  });
 });
 
 describe('T-04-36 — tin chat đang xếp hàng (engine thật, provider giả)', () => {
@@ -289,6 +308,29 @@ describe('T-04-36 — tin chat đang xếp hàng (engine thật, provider giả)
     holding.open();
     await ch.settle();
     expect((await reopen(chat.id)).live?.queuedInput).toBeNull();
+  });
+
+  it('AC-03-23: session không còn `queued` / `running` mà DB vẫn còn `pendingInput` → `queuedInput` null', async () => {
+    ch = chatHarness({ maxParallel: 1 });
+    ch.fake.push(() => reply('Lượt một xong'));
+    const chat = await ch.create('mở chat');
+    await ch.settle();
+    const holding = gate();
+    ch.fake.push(async function* (): AsyncIterable<AgentEvent> {
+      await holding.wait();
+      yield* reply('xong');
+    });
+    await ch.create('giữ slot');
+    await until(() => holding.reached);
+    await ch.submit(chat.id, 'CON-TRONG-DB-2W9');
+    expect((await reopen(chat.id)).live?.queuedInput?.text).toBe('CON-TRONG-DB-2W9');
+    // Step run vẫn `running` và còn `pendingInput` (như lúc engine chết trước khi lượt mở, F03 R4d); chỉ đổi state session.
+    for (const [state, reason] of [['failed', 'interrupted'], ['paused', null], ['cancelled', null], ['succeeded', null]]) {
+      ch.db.prepare('UPDATE sessions SET state = ?, state_reason = ? WHERE id = ?').run(state, reason, chat.id);
+      expect((await reopen(chat.id)).live?.queuedInput, String(state)).toBeNull();
+    }
+    holding.open();
+    await ch.settle();
   });
 });
 
