@@ -51,3 +51,13 @@ export function applyPartialTextPatch(shown: string, patch: PartialTextPatch): s
   if (patch.from > shown.length) return null;
   return shown.slice(0, patch.from) + patch.text;
 }
+
+/**
+ * Bản vá số `seq` so với chữ đang hiện đã gộp tới bản `shownSeq` của cùng khối (0 = chưa có gì; bản hiện tại từ
+ * `session.transcript` mang `seq` của nó, F03 R4d): `apply` = bản kế tiếp, ghép; `stale` = đã nằm trong chữ đang hiện
+ * (bản vá đẩy trước lúc đọc bản hiện tại mà tới sau), bỏ qua; `gap` = thiếu bản giữa, bỏ chữ dở và chờ bản đầy đủ.
+ */
+export function partialPatchOrder(shownSeq: number, seq: number): 'apply' | 'stale' | 'gap' {
+  if (seq <= shownSeq) return 'stale';
+  return seq === shownSeq + 1 ? 'apply' : 'gap';
+}

@@ -33,6 +33,7 @@ export * from './workflow-expr.ts';
 export * from './workflow-validate.ts';
 export * from './api/endpoint.ts';
 export * from './api/session-views.ts';
+export * from './api/session-live.ts';
 export * from './api/session.ts';
 export * from './api/session-run.ts';
 export * from './api/chat.ts';
