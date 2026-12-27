@@ -47,7 +47,7 @@ export function registerRunnerHandlers(router: KernelRouter): void {
   const rt = runtimeOf(router.services);
   if (!engine || !rt) return;
   router.handle('session.get', (input) => engine.detail(input.sessionId));
-  router.handle('session.transcript', (input) => sessionTranscript(router.services, rt.home, input));
+  router.handle('session.transcript', (input) => sessionTranscript(router.services, rt, input));
   router.handle('session.events', (input) => sessionEvents(router.services, input));
   router.handle('input.submit', (input) => submitInput(engine, router.services, input));
   router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));

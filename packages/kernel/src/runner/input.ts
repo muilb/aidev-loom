@@ -5,6 +5,7 @@ import { requireSessionRow } from '../session/repo.ts';
 import { runtimeOf } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';
 import type { SessionEngine } from './engine.ts';
+import { inputQueued } from './live.ts';
 import { readSnapshot } from './snapshot.ts';
 import { chatState, latestStepRun, writeChatState } from './step-runs.ts';
 
@@ -30,5 +31,7 @@ export function submitInput(engine: SessionEngine, services: Parameters<typeof t
     writeChatState(db, sr.id, { ...chatState(sr), pendingInput: input.text });
     transitionIn(services, emit, row.id, 'queued', { actor: 'user', from: ['waiting'], detail: { cause: 'input' } });
   });
+  const rt = runtimeOf(services);
+  if (rt) inputQueued(rt, input.sessionId);
   return { session: engine.detail(input.sessionId) };
 }

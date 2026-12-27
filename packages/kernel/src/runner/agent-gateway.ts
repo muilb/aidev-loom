@@ -21,6 +21,7 @@ import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
 import { toolReporter } from './tool-report.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
+import { liveTurn } from './live.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
 import { addUsage, cachePercent, sessionBaseline } from './turn-usage.ts';
 import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
@@ -351,7 +352,8 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       const t = openTurn(d, req, known, await turnScope(d), lostBefore);
       if ('ok' in t) return t;
       if (req.handoff) emitEvent('agent_handoff', { stepRunId: d.stepRun.id, ...req.handoff });
-      const events = await stream({ ...d, plugin }, t, emitEvent);
+      // Chữ dở và tin vừa mở lượt vào sổ `live` (F03 R4d): client mở lại session đọc được qua `session.transcript`.
+      const events = await liveTurn(d.rt, d.sessionId, t.partial, req.userText !== undefined ? d.stepRun.id : null, () => stream({ ...d, plugin }, t, emitEvent));
       const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
       const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
       record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);

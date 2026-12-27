@@ -50,7 +50,7 @@ const RUN = fakeId(1, '01S');
 const TURN = 2;
 const HISTORY = fakeTurn(CHAT.id, 1);
 
-const partial = (from: number, text: string, stepRunId = RUN): SessionTopicEvent => ({ type: 'text_partial', stepRunId, turn: TURN, block: 0, from, text });
+const partial = (from: number, text: string, stepRunId = RUN, seq = 1): SessionTopicEvent => ({ type: 'text_partial', stepRunId, turn: TURN, block: 0, seq, from, text });
 const end = (reason: PartialTextEndReason): SessionTopicEvent => ({ type: 'text_partial_end', stepRunId: RUN, turn: TURN, block: 0, reason });
 const entry = (n: number, item: TranscriptEntry['item']): TranscriptEntry => ({ id: `${CHAT.id}:t2-${n}`, stepRunId: RUN, turn: TURN, ts: 2_000 + n, item });
 const transcript = (...entries: TranscriptEntry[]): SessionTopicEvent => ({ type: 'transcript', entries: entries as [TranscriptEntry] });
@@ -74,7 +74,7 @@ describe('chữ dở (F03 R4c)', () => {
     s.push(transcript(entry(0, { type: 'user', text: 'Hỏi tiếp' }), entry(1, { type: 'turn', agent: AGENT })));
     s.push(partial(0, 'Câu trả lời '));
     await waitFor(() => expect(open()?.textContent).toBe('Câu trả lời'));
-    s.push(partial(12, 'đang tới '));
+    s.push(partial(12, 'đang tới ', RUN, 2));
     await waitFor(() => expect(open()?.textContent).toBe('Câu trả lời đang tới'));
 
     // Không lúc nào chữ dở và bản đầy đủ cùng có trên màn.
@@ -138,8 +138,8 @@ describe('chữ dở (F03 R4c)', () => {
     const before = new Map(renders);
     const memoryBefore = memoryRenders.n;
     expect(memoryBefore).toBeGreaterThan(0);
-    s.push(partial(4, 'hai '));
-    s.push(partial(8, 'ba '));
+    s.push(partial(4, 'hai ', RUN, 2));
+    s.push(partial(8, 'ba ', RUN, 3));
     await waitFor(() => expect(open()?.textContent).toBe('một hai ba'));
     for (const text of ['Xong lượt 1.', 'Trả lời **lượt 1**, xem `src/a1.ts`.']) expect(renders.get(text)).toBe(before.get(text));
     expect(renders.get('một hai ba ')).toBe(1);
@@ -165,7 +165,7 @@ describe('chữ dở (F03 R4c)', () => {
     s.push(partial(0, 'một '));
     await waitFor(() => expect(open()).not.toBeNull());
     scrollTo.mockClear();
-    s.push(partial(4, 'hai '));
+    s.push(partial(4, 'hai ', RUN, 2));
     await waitFor(() => expect(scrollTo).toHaveBeenCalled());
     expect(scrollTo.mock.calls.map((c) => (c[0] as ScrollToOptions | undefined)?.behavior)).not.toContain('smooth');
 
@@ -176,7 +176,7 @@ describe('chữ dở (F03 R4c)', () => {
     region.scrollTop = 0;
     act(() => region.dispatchEvent(new Event('scroll')));
     scrollTo.mockClear();
-    s.push(partial(8, 'ba '));
+    s.push(partial(8, 'ba ', RUN, 3));
     await waitFor(() => expect(open()?.textContent).toBe('một hai ba'));
     expect(scrollTo).not.toHaveBeenCalled();
     scrollTo.mockRestore();
@@ -198,7 +198,7 @@ describe('chữ dở (F03 R4c)', () => {
     expect(open()?.textContent).not.toContain('```');
     expect(open()?.querySelector('script')).toBeNull();
     expect(open()?.textContent).toContain('<script>');
-    s.push(partial(0, 'Bảng:\n| Tên | Số |\n'));
+    s.push(partial(0, 'Bảng:\n| Tên | Số |\n', RUN, 2));
     await waitFor(() => expect(open()?.querySelectorAll('th')).toHaveLength(2));
     expect(open()?.textContent).not.toContain('|');
   });

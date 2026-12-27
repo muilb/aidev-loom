@@ -2,9 +2,10 @@
 // phần đã ổn định (`redactStablePrefix`) rồi đẩy bản vá `text_partial` lên `session:<id>`, tối đa một lần mỗi
 // `PARTIAL_TEXT_LIMITS.flushMs`. Mỗi session chạy một lượt agent một lúc (bước tuần tự, INV-02), nên nhịp của lượt cũng
 // là nhịp của session (≤ 10 lần/s, NFR-03). Chỉ để hiển thị: KHÔNG ghi transcript, `events`, DB, log hay chuỗi hash.
+// `snapshot()` trả phần ĐÃ đẩy của khối đang mở (F03 R4d, T-04-36) để client mở lại session ghép tiếp; chữ thô không rời hàm.
 import {
   PARTIAL_TEXT_LIMITS, partialTextPatch, redactStablePrefix, type AgentEvent, type AgentPartialText, type PartialTextEndReason,
-  type SessionTopicEvent,
+  type PartialTextSnapshot, type SessionTopicEvent,
 } from '@aidev/contracts';
 
 export type PartialTextEvent = Extract<SessionTopicEvent, { type: 'text_partial' | 'text_partial_end' }>;
@@ -16,6 +17,8 @@ export interface PartialTextStream {
   closeFor(e: AgentEvent): PartialTextEvent[];
   /** Hết lượt: khối còn mở (provider ném lỗi, hết stream không có done / error) đóng bằng `failed`; sau đó bỏ mọi tín hiệu. */
   finish(): void;
+  /** Bản hiện tại của khối đang mở: đúng phần đã đẩy (đã che) và số bản vá; null khi không có khối mở hay chưa đẩy gì. */
+  snapshot(): PartialTextSnapshot | null;
 }
 
 export interface PartialTextOptions {
@@ -38,6 +41,8 @@ export function partialTextStream(o: PartialTextOptions): PartialTextStream {
   /** Chữ thô của khối (chưa che, không bao giờ rời hàm này) và bản đã che đã đẩy. */
   let raw = '';
   let sent = '';
+  /** Số bản vá đã đẩy của khối (02 §11 `seq`): bản kế tiếp mang `seq + 1`. */
+  let seq = 0;
   /** Khối vượt `maxChars`: ngừng nhận thêm, chờ bản đầy đủ. */
   let full = false;
   let finished = false;
@@ -49,7 +54,8 @@ export function partialTextStream(o: PartialTextOptions): PartialTextStream {
     const p = next.length <= PARTIAL_TEXT_LIMITS.maxChars ? partialTextPatch(sent, next) : null;
     if (!p) return [];
     sent = next;
-    return [{ type: 'text_partial', ...head(), ...p }];
+    seq += 1;
+    return [{ type: 'text_partial', ...head(), seq, ...p }];
   };
   const flush = (): void => {
     timer = undefined;
@@ -69,6 +75,7 @@ export function partialTextStream(o: PartialTextOptions): PartialTextStream {
     if (sent !== '') events.push({ type: 'text_partial_end', ...head(), reason });
     open = full = false;
     raw = sent = '';
+    seq = 0;
     block += 1;
     return events;
   };
@@ -102,5 +109,6 @@ export function partialTextStream(o: PartialTextOptions): PartialTextStream {
       finished = true;
       if (events.length) o.publish(events);
     },
+    snapshot: () => (open && sent !== '' ? { ...head(), seq, text: sent } : null),
   };
 }

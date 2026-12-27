@@ -1,69 +1,106 @@
 // T-04-34 (F03 R4c): ghép chữ dở, đóng khối, chỗ đặt khối bị ngắt, đóng tạm markdown dở. Hàm thuần.
+// T-04-36 (F03 R4d): nạp bản hiện tại khi mở lại session, ghép tiếp theo `seq`.
 import type { PartialTextEndReason, TranscriptEntry } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { fakeId } from '../fake/transcript.ts';
 import { buildRows } from './model.ts';
 import { closeOpenMarkdown } from './partial-markdown.ts';
 import {
-  EMPTY_PARTIAL, MAX_INTERRUPTED, interruptOpen, partialEventsOf, reducePartial, withInterrupted, type PartialState, type PartialTextEvent,
+  EMPTY_PARTIAL, MAX_INTERRUPTED, interruptOpen, partialEventsOf, reducePartial, seedPartial, withInterrupted, type PartialState,
+  type PartialTextEvent,
 } from './partial.ts';
 
 const RUN = fakeId(1, '01S');
 const OTHER = fakeId(2, '01S');
-const patch = (from: number, text: string, block = 0, stepRunId = RUN): PartialTextEvent => ({ type: 'text_partial', stepRunId, turn: 1, block, from, text });
+const patch = (seq: number, from: number, text: string, block = 0, stepRunId = RUN): PartialTextEvent => ({ type: 'text_partial', stepRunId, turn: 1, block, seq, from, text });
 const end = (reason: PartialTextEndReason, block = 0): PartialTextEvent => ({ type: 'text_partial_end', stepRunId: RUN, turn: 1, block, reason });
 const run = (...events: PartialTextEvent[]): PartialState => events.reduce(reducePartial, EMPTY_PARTIAL);
 
 describe('reducePartial', () => {
   it('ghép bản vá nối dài và bản vá viết lại từ giữa (phần che gộp lại)', () => {
-    const s = run(patch(0, 'Xin '), patch(4, 'chào '), patch(4, 'bạn '));
-    expect(s.open).toMatchObject({ key: `partial:${RUN}:1:0`, text: 'Xin bạn ', turn: 1, stepRunId: RUN });
+    const s = run(patch(1, 0, 'Xin '), patch(2, 4, 'chào '), patch(3, 4, 'bạn '));
+    expect(s.open).toMatchObject({ key: `partial:${RUN}:1:0`, text: 'Xin bạn ', turn: 1, stepRunId: RUN, seq: 3 });
     expect(s.interrupted).toEqual([]);
   });
 
-  it('bản vá hỏng (mất một bản) → bỏ chữ dở, chờ bản đầy đủ; bản vá sau chỉ ghép được khi viết lại từ đầu', () => {
-    const broken = run(patch(0, 'Xin '), patch(9, 'bạn '));
+  it('mất một bản vá (`seq` nhảy) → bỏ chữ dở, chờ bản đầy đủ; bản vá sau chỉ ghép được khi viết lại từ đầu', () => {
+    const broken = run(patch(1, 0, 'Xin '), patch(3, 4, 'bạn '));
     expect(broken.open).toBeNull();
-    expect(reducePartial(broken, patch(12, 'nữa '))).toBe(broken);
-    expect(reducePartial(broken, patch(0, 'Xin chào ')).open?.text).toBe('Xin chào ');
+    expect(reducePartial(broken, patch(4, 8, 'nữa '))).toBe(broken);
+    expect(reducePartial(broken, patch(5, 0, 'Xin chào ')).open).toMatchObject({ text: 'Xin chào ', seq: 5 });
+  });
+
+  it('`from` vượt chữ đang có dù `seq` liền → bỏ chữ dở', () => {
+    expect(run(patch(1, 0, 'Xin '), patch(2, 9, 'bạn ')).open).toBeNull();
+  });
+
+  it('bản vá đã có (`seq` ≤ số đã ghép) → bỏ qua, chữ không lặp', () => {
+    const s = run(patch(1, 0, 'Xin '), patch(2, 4, 'chào '));
+    expect(reducePartial(s, patch(2, 4, 'chào '))).toBe(s);
+    expect(reducePartial(s, patch(1, 0, 'Xin '))).toBe(s);
   });
 
   it.each(['final', 'discarded'] as const)('đóng `%s` → xoá, không giữ', (reason) => {
-    expect(run(patch(0, 'a '), end(reason))).toEqual(EMPTY_PARTIAL);
+    expect(run(patch(1, 0, 'a '), end(reason))).toEqual(EMPTY_PARTIAL);
   });
 
   it.each(['stopped', 'failed'] as const)('đóng `%s` → giữ phần đã hiện, thành bị ngắt', (reason) => {
-    const s = run(patch(0, 'đang viết '), end(reason));
+    const s = run(patch(1, 0, 'đang viết '), end(reason));
     expect(s.open).toBeNull();
     expect(s.interrupted).toMatchObject([{ key: `partial:${RUN}:1:0`, text: 'đang viết ' }]);
   });
 
   it('đóng khối khác (hoặc khối đã bỏ vì vá hỏng) → không đổi gì', () => {
-    const s = run(patch(0, 'a ', 1));
+    const s = run(patch(1, 0, 'a ', 1));
     expect(reducePartial(s, end('stopped', 0))).toBe(s);
     expect(reducePartial(EMPTY_PARTIAL, end('stopped'))).toBe(EMPTY_PARTIAL);
   });
 
   it('khối mới tới khi khối cũ chưa đóng → khối mới bắt đầu từ chữ rỗng', () => {
-    expect(run(patch(0, 'cũ '), patch(0, 'mới ', 1)).open).toMatchObject({ key: `partial:${RUN}:1:1`, text: 'mới ' });
+    expect(run(patch(1, 0, 'cũ '), patch(1, 0, 'mới ', 1)).open).toMatchObject({ key: `partial:${RUN}:1:1`, text: 'mới ' });
   });
 
   it('session rời running → khối mở thành bị ngắt; không có khối mở thì giữ nguyên state', () => {
-    expect(interruptOpen(run(patch(0, 'x ')))).toMatchObject({ open: null, interrupted: [{ text: 'x ' }] });
+    expect(interruptOpen(run(patch(1, 0, 'x ')))).toMatchObject({ open: null, interrupted: [{ text: 'x ' }] });
     expect(interruptOpen(EMPTY_PARTIAL)).toBe(EMPTY_PARTIAL);
   });
 
   it(`giữ tối đa ${MAX_INTERRUPTED} khối bị ngắt, bỏ khối cũ nhất`, () => {
-    const events = Array.from({ length: MAX_INTERRUPTED + 2 }, (_, i) => [patch(0, `k${i} `, i), end('stopped', i)]).flat();
+    const events = Array.from({ length: MAX_INTERRUPTED + 2 }, (_, i) => [patch(1, 0, `k${i} `, i), end('stopped', i)]).flat();
     const s = run(...events);
     expect(s.interrupted).toHaveLength(MAX_INTERRUPTED);
     expect(s.interrupted[0]?.text).toBe('k2 ');
   });
 
   it('partialEventsOf: chỉ event chữ dở, đúng thứ tự, lọc theo step run', () => {
-    const events = [{ type: 'transcript' as const, entries: [] as unknown as [TranscriptEntry] }, patch(0, 'a '), patch(0, 'b ', 0, OTHER), end('final')];
+    const events = [{ type: 'transcript' as const, entries: [] as unknown as [TranscriptEntry] }, patch(1, 0, 'a '), patch(1, 0, 'b ', 0, OTHER), end('final')];
     expect(partialEventsOf(events).map((e) => e.type)).toEqual(['text_partial', 'text_partial', 'text_partial_end']);
-    expect(partialEventsOf(events, OTHER)).toEqual([patch(0, 'b ', 0, OTHER)]);
+    expect(partialEventsOf(events, OTHER)).toEqual([patch(1, 0, 'b ', 0, OTHER)]);
+  });
+});
+
+describe('seedPartial (F03 R4d, AC-03-22)', () => {
+  const snap = (seq: number, text: string, block = 0, turn = 1) => ({ stepRunId: RUN, turn, block, seq, text });
+
+  it('mở lại giữa lúc đang viết → nạp bản hiện tại; bản vá cũ tới sau bị bỏ, bản kế tiếp ghép tiếp, không lặp', () => {
+    const seeded = seedPartial(EMPTY_PARTIAL, snap(2, 'Xin chào'));
+    expect(seeded.open).toMatchObject({ key: `partial:${RUN}:1:0`, seq: 2, text: 'Xin chào' });
+    const s = [patch(2, 3, ' chào'), patch(3, 8, ' bạn')].reduce(reducePartial, seeded);
+    expect(s.open).toMatchObject({ seq: 3, text: 'Xin chào bạn' });
+  });
+
+  it('bản vá tới trước câu trả lời: cũ hơn bản hiện tại → bản hiện tại thay; đã đi xa hơn (cùng khối hay khối sau) → giữ', () => {
+    expect(seedPartial(run(patch(1, 0, 'Xin ')), snap(2, 'Xin chào')).open).toMatchObject({ seq: 2, text: 'Xin chào' });
+    const further = run(patch(1, 0, 'Xin '), patch(2, 4, 'chào '), patch(3, 9, 'bạn '));
+    expect(seedPartial(further, snap(2, 'Xin chào'))).toBe(further);
+    const next = run(patch(1, 0, 'khối sau ', 1));
+    expect(seedPartial(next, snap(4, 'khối trước'))).toBe(next);
+  });
+
+  it('không có khối đang viết → giữ nguyên; khối bị ngắt không bị đụng', () => {
+    const s = run(patch(1, 0, 'dừng '), end('stopped'));
+    expect(seedPartial(s, null)).toBe(s);
+    expect(seedPartial(s, snap(1, 'khối mới', 1)).interrupted).toEqual(s.interrupted);
   });
 });
 
@@ -75,7 +112,7 @@ describe('withInterrupted', () => {
     entry(3, 1, { type: 'error', code: 'aborted', message: 'dừng', retryable: false }),
     entry(4, 2, { type: 'user', text: 'hỏi tiếp' }),
   ];
-  const block = (turn: number) => ({ key: `partial:${RUN}:${turn}:0`, stepRunId: RUN, turn, text: `dở ${turn}` });
+  const block = (turn: number) => ({ key: `partial:${RUN}:${turn}:0`, stepRunId: RUN, turn, block: 0, seq: 1, text: `dở ${turn}` });
 
   it('khối bị ngắt đứng ngay trước dòng dừng / lỗi của chính lượt đó, kể cả khi đã có lượt sau', () => {
     const rows = withInterrupted(buildRows(entries), entries, [block(1)]);

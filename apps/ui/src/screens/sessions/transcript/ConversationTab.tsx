@@ -1,5 +1,5 @@
 // Tab Hội thoại của màn session (F03 R4): nối `useTranscript` (engine) với `TranscriptView` (ảo hoá).
-// Cuối hội thoại: tin vừa gửi mà engine chưa trả về (F04 R4b), chữ dở đang viết (R4c, `usePartialText`), rồi dòng
+// Cuối hội thoại: tin vừa gửi / còn xếp hàng mà engine chưa trả về (F04 R4b, F03 R4d), chữ dở đang viết (R4c, `usePartialText`), rồi dòng
 // "đang làm gì" (R4b, `live/`). Khối chữ dở bị ngắt nằm trong hội thoại, trước dòng dừng / lỗi của lượt (`withInterrupted`).
 // Dòng mở lượt đầu tiên của mỗi step run (trong phần đã tải) có dòng Memory (R14, `MemoryLine`).
 import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
@@ -12,7 +12,7 @@ import { buildRows, type TranscriptRow, type TurnRow } from './model.ts';
 import { withInterrupted } from './partial.ts';
 import { PartialRow } from './PartialRow.tsx';
 import { TranscriptView } from './TranscriptView.tsx';
-import { type Outgoing, useUnsentRows } from './outgoing.ts';
+import { type Outgoing, outgoingLive, useUnsentRows } from './outgoing.ts';
 import { usePartialText } from './usePartialText.ts';
 import { useTranscript } from './useTranscript.ts';
 import './transcript.css';
@@ -50,8 +50,8 @@ export interface ConversationTabProps {
 
 export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing = null }: ConversationTabProps) {
   const { t } = useTranslation('f03');
-  const { partial, feed } = usePartialText(sessionId, stepRunId, session && session.state === 'running');
-  const tr = useTranscript(sessionId, stepRunId, feed);
+  const { partial, feed, seed } = usePartialText(sessionId, stepRunId, session && session.state === 'running');
+  const tr = useTranscript(sessionId, stepRunId, { onPush: feed, onLive: (live) => seed(live.partial) });
   const unsent = useUnsentRows(session, outgoing, tr);
   const engineRows = useMemo(() => buildRows(tr.entries), [tr.entries]);
   const rows = useMemo(() => [...withInterrupted(engineRows, tr.entries, partial.interrupted), ...unsent], [engineRows, tr.entries, partial.interrupted, unsent]);
@@ -66,7 +66,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
   if (!tr.loaded) return <p role="status">{t('common:status.loading')}</p>;
   // Đang lọc theo bước khác bước đang chạy → không có mục của bước đang chạy, chỉ báo tới mức bước.
   const seen = stepRunId === undefined || steps?.find((s) => s.state === 'running')?.lastStepRunId === stepRunId;
-  const live = session ? liveOf({ session, steps, entries: seen ? tr.entries : null, outgoing: outgoing && { ...outgoing, shown: unsent.length > 0 } }) : null;
+  const live = session ? liveOf({ session, steps, entries: seen ? tr.entries : null, outgoing: outgoingLive(outgoing, unsent) }) : null;
   return (
     <div className={live ? 'tr-tab tr-tab-live' : 'tr-tab'}>
       {tr.error && (
