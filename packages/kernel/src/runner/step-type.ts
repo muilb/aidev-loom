@@ -14,8 +14,8 @@ export interface SessionWorkspace extends WorkspaceHandle {
    */
   fileStates?(): Promise<Readonly<Record<string, string | null>>>;
   /**
-   * File đổi so với commit cuối engine đã ghi nhận (02 §2.5; T-06-56): việc lượt trước để lại mà chưa qua bước commit, kể cả khi agent
-   * đã tự `git commit` rồi mới bị ngắt.
+   * Việc dở (F06 R7; T-06-56, T-06-59): file chưa commit (so với commit cuối engine đã ghi nhận, 02 §2.5) do chính các lần chạy
+   * trước của bước này để lại. File của bước ghi khác không tính; bước không chạy tiếp lần nào → rỗng.
    */
   pendingFiles?(): Promise<readonly string[]>;
 }

@@ -582,7 +582,8 @@ sessions(id PK, seq UNIQUE, project_id FK?, parent_id FK?, workflow_snapshot FK,
 step_runs(id PK, session_id FK, step_id, attempt, iteration, cause, cause_step_run_id FK?, state,
           started_at, ended_at, output_json, reason,   -- output_json.gitConfig + gitConfigError: kết quả so cấu hình git khi bước dừng vì agent đổi cấu hình (F10 R2b, §13; schema contracts GitConfigFailureOutputSchema)
           head_before, head_after,          -- commit trước/sau bước (bước ghi file, git.commit)
-          checked_sha)                      -- commit mà check/review/policy đã xem
+          checked_sha,                      -- commit mà check/review/policy đã xem
+          files_before)                     -- TEXT NULL: mốc trước bước agent `workspace-write`: file chưa commit của worktree ({đường dẫn: băm nội dung | null = đã xoá}); chạy tiếp bước dở so với mốc này để chỉ tính file do chính bước đó đổi (F06 R7); thêm ở migration 007 (Phase 2, T-06-59)
 loop_counters(session_id FK, from_step_id, to_step_id, count, PRIMARY KEY(session_id, from_step_id, to_step_id))
 findings(id PK, session_id FK, fingerprint, file, line, severity, message, source,
          state, first_seen_run FK, last_seen_run FK, resolved_in_run FK?, resolved_by, resolution_note,

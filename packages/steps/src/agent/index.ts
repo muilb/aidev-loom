@@ -109,8 +109,9 @@ async function fileStates(ctx: StepContext<AgentStepConfig>): Promise<FileStates
 }
 
 /**
- * File lần chạy trước để lại khi chưa xong (F06 R7, T-06-56). Chỉ step run mở để chạy tiếp (`resume`, `retry_transient`): `goto` và lần
- * đầu vẫn phải tự đổi file, để vòng sửa không qua nhờ thay đổi của vòng trước.
+ * File các lần chạy trước của bước này để lại khi chưa xong (F06 R7, T-06-56); lõi đã bỏ file của bước ghi khác (T-06-59).
+ * Chỉ step run mở để chạy tiếp (`resume`, `retry_transient`): `goto` và lần đầu vẫn phải tự đổi file, để vòng sửa không qua
+ * nhờ thay đổi của vòng trước.
  */
 async function unfinishedFiles(ctx: StepContext<AgentStepConfig>): Promise<readonly string[]> {
   if (ctx.cause !== 'resume' && ctx.cause !== 'retry_transient') return [];
