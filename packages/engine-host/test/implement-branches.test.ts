@@ -1,6 +1,7 @@
 // T-06-39: agent giả đi mọi nhánh (phần agent) của workflow built-in `implement` — engine thật, git thật, remote bare cục bộ,
 // `gh` giả, provider giả theo bước + lần gọi. Nhánh của decision thuộc F14, không ở đây. Hai biến thể của `implement`
-// (cùng thư mục với prompt thật): `plan` có `output_schema` (nhánh `output_invalid`), `code` có `continue_session`.
+// (cùng thư mục với prompt thật): `plan` có `output_schema` (nhánh `output_invalid`), `code` có `continue_session`; thêm một
+// biến thể có hai bước ghi liền nhau, không commit ở giữa.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -41,7 +42,7 @@ interface Turn { step: string; attempt: number; resume?: string; prompt: string 
 
 const SCHEMA = 'output_schema: { type: object, properties: { ok: { type: boolean } }, required: [ok], additionalProperties: false }';
 
-/** Bản sao `workflows/` của repo + hai biến thể của `implement`; check `unit` chỉ qua khi `ok.txt` đã commit. */
+/** Bản sao `workflows/` của repo + ba biến thể của `implement`; check `unit` chỉ qua khi `ok.txt` đã commit. */
 function world() {
   const root = tempHome('aidev t0639 ');
   const wf = path.join(root, 'wf');
@@ -53,6 +54,7 @@ function world() {
   };
   variant('implement-schema', 'prompt_file: prompts/plan.md }', `prompt_file: prompts/plan.md, ${SCHEMA} }`);
   variant('implement-continue', '      prompt_file: prompts/implement.md\n', '      prompt_file: prompts/implement.md\n      continue_session: true\n');
+  variant('implement-hai-buoc', '  - id: commit\n', '  - id: code2\n    uses: agent\n    with: { role: implementer, profile: workspace-write, prompt: "bước hai" }\n  - id: commit\n');
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'main');
@@ -262,13 +264,13 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(second.of('plan')).toEqual([]);
   });
 
-  /** Đóng engine khi lượt code thứ `n` đang treo rồi mở lại với `code` mới, resume; trả engine mới. */
-  async function crashAt(w: World, first: Run, id: string, n: number, code: () => Plan): Promise<Run> {
-    await expect.poll(() => first.of('code').length, { timeout: 60_000 }).toBe(n);
+  /** Đóng engine khi lượt thứ `n` của `step` đang treo rồi mở lại với `code` mới, resume; trả engine mới. */
+  async function crashAt(w: World, first: Run, id: string, n: number, code: () => Plan, step = 'code'): Promise<Run> {
+    await expect.poll(() => first.of(step).length, { timeout: 60_000 }).toBe(n);
     engines.splice(engines.indexOf(first.engine), 1);
     first.engine.close();
     await new Promise((r) => setTimeout(r, 500));
-    const second = start(w, byCode(code));
+    const second = start(w, (s) => (s === step ? code() : {}));
     expect(await second.settled(id)).toBe('failed:interrupted');
     await second.call('command', 'session.resume', { sessionId: id });
     return second;
@@ -295,6 +297,29 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(await second.settled(id)).toBe('failed:step_failed');
     expect(second.runs(id, 'code')).toEqual(['1:passed', '2:failed:interrupted', '3:failed:no_changes']);
     expect(second.of('code')[0]?.prompt).not.toContain('source="unfinished"');
+  });
+
+  /** `implement-hai-buoc`: `code` xong (chưa commit), engine đóng giữa lượt đầu của `code2`; mở lại, agent không sửa gì thêm. */
+  async function crashSecondWrite(first: Plan) {
+    const w = world();
+    const e = start(w, (step) => (step === 'code' ? OK_FILES : step === 'code2' ? { ...first, hang: true } : {}));
+    const id = await begin(w, e, { workflowId: 'implement-hai-buoc' });
+    return { id, e: await crashAt(w, e, id, 1, () => ({}), 'code2') };
+  }
+
+  it('AC-06-38 (T-06-59): hai bước ghi liền nhau chưa commit, bước sau bị ngắt khi chưa ghi gì → resume mà agent không sửa gì vẫn no_changes', { timeout: T }, async () => {
+    const { id, e } = await crashSecondWrite({});
+    expect(await e.settled(id)).toBe('failed:step_failed');
+    expect(e.runs(id, 'code2')).toEqual(['1:failed:interrupted', '2:failed:no_changes']);
+    expect(e.of('code2')[0]?.prompt).not.toContain('source="unfinished"');
+  });
+
+  it('AC-06-38 (T-06-59): hai bước ghi liền nhau chưa commit, bước sau bị ngắt khi ghi dở → resume chỉ tính file của bước sau', { timeout: T }, async () => {
+    const { id, e } = await crashSecondWrite({ files: { 'hai.txt': 'x\n' } });
+    expect(await e.settled(id)).toBe('waiting');
+    expect(e.of('code2')[0]?.prompt).toContain('<data source="unfinished">\nhai.txt\n</data>');
+    const out = e.engine.services.db.prepare("SELECT output_json AS o FROM step_runs WHERE session_id = ? AND step_id = 'code2' AND attempt = 2").get<{ o: string }>(id)?.o ?? '{}';
+    expect((JSON.parse(out) as { filesChanged: string[] }).filesChanged).toEqual(['hai.txt']);
   });
 
   it('continue_session: check trượt → code tiếp phiên cũ → session_not_found → phiên mới kèm bàn giao → check qua', { timeout: T }, async () => {

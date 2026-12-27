@@ -55,6 +55,8 @@ interface GuardScript {
 function worktrees(o: { head?: string; current?: string; errors?: unknown[]; guard?: GuardScript } = {}) {
   const created: Parameters<SessionWorktreePort['create']>[0][] = [];
   const pinned: string[] = [];
+  /** `fileStates` (mốc file của bước ghi, T-06-59): commit được so. */
+  const states: string[] = [];
   /** Thứ tự gọi chặn cấu hình git: `capture <path> <gitDir>`, `enforce <salt>`. */
   const guard: string[] = [];
   const enforce = [...(o.guard?.enforce ?? [])];
@@ -69,6 +71,7 @@ function worktrees(o: { head?: string; current?: string; errors?: unknown[]; gua
     },
     readHead: (r) => (pinned.push(`head ${r.path} ${r.gitDir}`), Promise.resolve(o.current ?? BASE)),
     changedFiles: (r) => (pinned.push(`changed ${r.path} ${r.gitDir} ${r.baseSha}`), Promise.resolve(['src/a.ts'])),
+    fileStates: (r) => (states.push(r.baseSha), Promise.resolve({ 'src/a.ts': 'h' })),
     captureConfig(r) {
       guard.push(`capture ${r.path} ${r.gitDir}`);
       const e = capture.shift();
@@ -80,7 +83,7 @@ function worktrees(o: { head?: string; current?: string; errors?: unknown[]; gua
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
     },
   };
-  return { port, created, pinned, guard };
+  return { port, created, pinned, states, guard };
 }
 
 let h: ChatHarness | undefined;
@@ -154,13 +157,8 @@ describe('kernel — workspace của session (T-10-08)', () => {
     expect(await w?.head()).toBe(BASE);
     expect(await w?.changedFiles()).toEqual(['src/a.ts']);
     expect(wt?.pinned).toEqual([`head ${WT_PATH} ${GIT_DIR}`, `changed ${WT_PATH} ${GIT_DIR} ${BASE}`]);
-    // T-06-56: việc dở = file đổi so với commit cuối engine đã ghi (02 §2.5); chưa ghi commit nào → so với baseSha.
-    const head = 'c'.repeat(40);
-    c.db.prepare('UPDATE step_runs SET head_after = NULL WHERE session_id = ?').run(s.id);
-    expect(await w?.pendingFiles?.()).toEqual(['src/a.ts']);
-    c.db.prepare('UPDATE step_runs SET head_after = ? WHERE session_id = ?').run(head, s.id);
-    await w?.pendingFiles?.();
-    expect(wt?.pinned.slice(2)).toEqual([`changed ${WT_PATH} ${GIT_DIR} ${BASE}`, `changed ${WT_PATH} ${GIT_DIR} ${head}`]);
+    // T-06-59: lần chạy đầu của bước không có việc dở, dù worktree có file chưa commit (`runner-step-files.test.ts`).
+    expect(await w?.pendingFiles?.()).toEqual([]);
     // Agent chạy trong worktree, không phải thư mục project của dev; ctx.project giữ project thật.
     expect(c.fake.inputs[0]?.cwd).toBe(WT_PATH);
     expect(seen[0]?.project?.path).toBe('C:/repo/web-shop');
@@ -429,7 +427,8 @@ describe('kernel — session.resume giữ worktree, HEAD phải trùng commit cu
   });
 
   it('T-10-08: ảnh chụp cấu hình git còn chờ → resume không chạy git (kể cả đọc HEAD); bước sau so ảnh chụp trước', async () => {
-    const wt = worktrees({ current: OTHER, guard: { enforce: [new Error('git không chạy được')] } });
+    const broken = new Error('git không chạy được');
+    const wt = worktrees({ current: OTHER, guard: { enforce: [broken, broken] } });
     const { h: c } = setup({ wt });
     const s = await create(c);
     await c.settle();
@@ -438,6 +437,8 @@ describe('kernel — session.resume giữ worktree, HEAD phải trùng commit cu
     expect(wt.pinned).toEqual([]);
     await c.settle();
     expect(wt.guard.slice(0, 3)).toEqual([`capture ${WT_PATH} ${GIT_DIR}`, `enforce ${SNAP.salt}`, `enforce ${SNAP.salt}`]);
+    // Mốc file của bước ghi (T-06-59) cũng chạy git: lần chạy lại dừng ở bước so nên không ghi thêm mốc.
+    expect(wt.states).toEqual([BASE]);
   });
 });
 

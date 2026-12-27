@@ -105,21 +105,25 @@ export function closeCancelledRuns(services: KernelServices, sessionId: string |
 }
 
 /**
- * Step run `goto` mà `sr` nối tiếp qua chuỗi `resume` / `retry_transient` (cùng bước, cùng iteration). Step run chạy lại
- * sau khởi động lại hay sau lỗi tạm vẫn nhận feedback của lần goto (02 §3.7, INV-18). Không có → null.
+ * `id` rồi lần lượt các step run mà nó nối tiếp qua `resume` / `retry_transient` (cùng bước, cùng iteration), mới trước.
+ * Tối đa 1 000 lần.
+ */
+export function resumeChain(db: Db, id: string): { id: string; cause: StepRunCause | null }[] {
+  return db.prepare(
+    `WITH RECURSIVE chain(id, cause, up, n) AS (
+       SELECT id, cause, cause_step_run_id, 1 FROM step_runs WHERE id = ?
+       UNION ALL
+       SELECT p.id, p.cause, p.cause_step_run_id, n + 1 FROM chain JOIN step_runs p ON p.id = chain.up
+         WHERE chain.cause IN ('resume', 'retry_transient') AND n < 1000
+     ) SELECT id, cause FROM chain ORDER BY n`,
+  ).all<{ id: string; cause: StepRunCause | null }>(id);
+}
+
+/**
+ * Step run `goto` mà `sr` nối tiếp qua chuỗi `resume` / `retry_transient`. Step run chạy lại sau khởi động lại hay sau lỗi
+ * tạm vẫn nhận feedback của lần goto (02 §3.7, INV-18). Không có → null.
  */
 export function gotoOrigin(db: Db, sr: StepRunRow): string | null {
-  let id = sr.id;
-  let cause = sr.cause;
-  for (let depth = 0; depth < 1000; depth++) {
-    if (cause === 'goto') return id;
-    if (cause !== 'resume' && cause !== 'retry_transient') return null;
-    const up = db.prepare(
-      'SELECT p.id AS id, p.cause AS cause FROM step_runs c JOIN step_runs p ON p.id = c.cause_step_run_id WHERE c.id = ?',
-    ).get<{ id: string; cause: StepRunCause | null }>(id);
-    if (!up) return null;
-    id = up.id;
-    cause = up.cause;
-  }
-  return null;
+  const origin = resumeChain(db, sr.id).at(-1);
+  return origin?.cause === 'goto' ? origin.id : null;
 }

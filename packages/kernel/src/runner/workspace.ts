@@ -78,26 +78,35 @@ export async function ensureWorkspace(
   return signal.aborted ? 'stop' : info;
 }
 
-/**
- * `ctx.workspace` từ `workspace_json`; lệnh git chạy với `gitDir` đã ghim (thiếu → lỗi, không tin file `.git` trong cây). `lastHead` =
- * commit cuối engine đã ghi nhận, null = chưa có (dùng `baseSha`).
- */
-export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo, lastHead: () => string | null): SessionWorkspace {
-  const pinned = () => {
-    if (info.gitDir === undefined) throw new Error('kernel: workspace_json thiếu gitDir');
-    return { path: info.path, gitDir: info.gitDir };
-  };
+/** Đường dẫn → băm nội dung (`null` = đã xoá). */
+export type FileStates = Readonly<Record<string, string | null>>;
+
+/** Worktree với `gitDir` đã ghim; thiếu → lỗi, không tin file `.git` trong cây. */
+function pinned(info: WorkspaceInfo): { path: string; gitDir: string } {
+  if (info.gitDir === undefined) throw new Error('kernel: workspace_json thiếu gitDir');
+  return { path: info.path, gitDir: info.gitDir };
+}
+
+/** File đổi so với commit `baseSha`; port không có `fileStates` → băm rỗng (chỉ so được đường dẫn). */
+async function statesSince(port: SessionWorktreePort, info: WorkspaceInfo, baseSha: string): Promise<FileStates> {
+  const req = { ...pinned(info), baseSha };
+  if (port.fileStates) return port.fileStates(req);
+  return Object.fromEntries((await port.changedFiles(req)).map((f) => [f, '']));
+}
+
+/** File chưa commit: đổi so với `lastHead` = commit cuối engine đã ghi nhận (02 §2.5), null = chưa có (dùng `baseSha`). */
+export const pendingStates = async (port: SessionWorktreePort, info: WorkspaceInfo, lastHead: string | null): Promise<FileStates> =>
+  statesSince(port, info, lastHead ?? info.baseSha);
+
+/** `ctx.workspace` từ `workspace_json`; `pendingFiles` do người gọi dựng (việc dở thuộc về từng bước, `step-files.ts`). */
+export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo, pendingFiles: () => Promise<readonly string[]>): SessionWorkspace {
   return {
     path: info.path,
     branch: info.branch,
     baseSha: info.baseSha,
-    head: () => port.readHead(pinned()),
-    changedFiles: () => port.changedFiles({ ...pinned(), baseSha: info.baseSha }),
-    pendingFiles: async () => port.changedFiles({ ...pinned(), baseSha: lastHead() ?? info.baseSha }),
-    fileStates: async () => {
-      const req = { ...pinned(), baseSha: info.baseSha };
-      if (port.fileStates) return port.fileStates(req);
-      return Object.fromEntries((await port.changedFiles(req)).map((f) => [f, '']));
-    },
+    head: () => port.readHead(pinned(info)),
+    changedFiles: () => port.changedFiles({ ...pinned(info), baseSha: info.baseSha }),
+    pendingFiles,
+    fileStates: () => statesSince(port, info, info.baseSha),
   };
 }
