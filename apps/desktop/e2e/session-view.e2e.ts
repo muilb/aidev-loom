@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { type Hooks, call, cleanupTmp, fakeGh, launch, prepare, repoWithRemote, stepItems, stepStates, tmp, trustWorkflow } from './packaged.ts';
+import { type Hooks, call, cleanupTmp, fakeGh, launch, openSession, prepare, repoWithRemote, stepItems, stepStates, tmp, trustWorkflow } from './packaged.ts';
 import { LANGS, SHOTS_TAG, SHOT_ARGS, setLanguage, shot } from './shots.ts';
 
 const PR_URL = 'https://github.example/o/r/pull/23';
@@ -96,13 +96,6 @@ type Detail = {
 const detail = (win: Page, sessionId: string): Promise<Detail> => call<Detail>(win, 'session.get', { sessionId });
 const create = async (win: Page, projectId: string, title: string, workflowId = 'implement'): Promise<string> =>
   (await call<{ session: { id: string } }>(win, 'session.create', { workflowId, projectId, title, request: `${title}: sửa a.ts` })).session.id;
-
-/** Mở session `title` ở màn Sessions (bấm hàng trong cây), chờ header của nó. */
-async function openSession(win: Page, title: string): Promise<void> {
-  await win.keyboard.press('Control+1');
-  await win.locator('.shell-sidebar').getByRole('treeitem', { name: new RegExp(title) }).first().click();
-  await expect(win.getByRole('heading', { level: 2, name: title })).toBeVisible();
-}
 
 const header = (win: Page) => win.locator('header.sh');
 const chip = (win: Page) => header(win).locator('.sh-chip');
