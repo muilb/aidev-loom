@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import {
   PhaseParseError,
   type PhaseAcs,
@@ -257,5 +258,23 @@ describe('trace-check --phase 2 (chạy lệnh)', () => {
     expect(p2.out).toContain('Phase 2 chưa có test: 1 ID (AC-08-02)');
     write('b.test.ts', testFile(['AC-08-02']));
     expect(run('2')).toMatchObject({ status: 0, out: expect.stringContaining('strict theo Phase ≤ 2') });
+  });
+});
+
+describe('cổng truy vết trong CI', () => {
+  const read = (rel: string): string => fs.readFileSync(path.join(repo, rel), 'utf8');
+
+  it('`pnpm trace` chạy strict từ Phase 2 trở lên', () => {
+    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+    const phase = /^node scripts\/trace-check\.ts --phase (\d+)$/.exec(scripts.trace ?? '')?.[1];
+    expect(Number(phase)).toBeGreaterThanOrEqual(2);
+  });
+
+  it.each(['gates-light', 'gates'])('job %s gọi `pnpm trace`, không bỏ qua khi đỏ', (job) => {
+    const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, { steps: Record<string, unknown>[] }> };
+    const step = ci.jobs[job]?.steps.find((s) => s.run === 'pnpm trace');
+    expect(step).toBeDefined();
+    expect(step).not.toHaveProperty('if');
+    expect(step).not.toHaveProperty('continue-on-error');
   });
 });
