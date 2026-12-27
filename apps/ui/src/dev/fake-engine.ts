@@ -21,10 +21,11 @@ import {
   type ApiName,
   type ApiOutput,
   type ApiParsedInput,
+  type EngineConnection,
   type Topic,
   type TopicEvent,
 } from '@aidev/contracts';
-import type { EngineTransport } from '../engine/transport.ts';
+import type { EngineConnectionBridge, EngineTransport } from '../engine/transport.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession } from '../dialogs/new-session/fake.ts';
 import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
@@ -71,6 +72,29 @@ export interface FakeEngine extends EngineTransport {
   emit<T extends Topic>(topic: T, events: TopicEvent<T>[]): void;
   readonly calls: readonly FakeCall[];
   subscriberCount(topic: Topic): number;
+  /** Kết nối engine giả (như `window.aidev.engine`, F16 R29). */
+  readonly engine: EngineConnectionBridge;
+  /** Giả lập engine chết / chạy lại: báo mọi bên đang nghe `engine.onState`. */
+  setConnection(c: EngineConnection): void;
+  /** Số lần bấm "Thử lại". */
+  restarts(): number;
+}
+
+/** Bridge kết nối giả: bắt đầu ở `ready` lần mở 1. */
+function fakeConnection() {
+  let current: EngineConnection = { state: 'ready', generation: 1 };
+  let restarts = 0;
+  const listeners = new Set<(c: unknown) => void>();
+  const bridge: EngineConnectionBridge = {
+    state: async () => current,
+    onState: (cb) => (listeners.add(cb), () => void listeners.delete(cb)),
+    restart: async () => (restarts++, current.state === 'down' && current.restarting === false),
+  };
+  const set = (c: EngineConnection): void => {
+    current = c;
+    for (const cb of [...listeners]) cb(c);
+  };
+  return { bridge, set, restarts: () => restarts };
 }
 
 type AnyHandler = (input: unknown) => unknown;
@@ -120,9 +144,14 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
     return structuredClone(checked.data) as ApiOutput<N>;
   }
 
+  const connection = fakeConnection();
+
   return {
     calls,
     call,
+    engine: connection.bridge,
+    setConnection: connection.set,
+    restarts: connection.restarts,
     handle(name, handler) {
       handlers.set(name, handler as unknown as AnyHandler);
     },

@@ -9,6 +9,7 @@
 import { CHAT_WORKFLOW_ID, type Id, type SessionDetail } from '@aidev/contracts';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useEngineConnection } from '../../../engine/connection.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { ChatView } from '../chat/ChatView.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
@@ -76,6 +77,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
   // File mở từ thẻ (dòng vi phạm policy, F08 R10); object mới cho mỗi lần bấm. Tự đổi tab thì bỏ.
   const [openFile, setOpenFile] = useState<{ path: string } | null>(null);
   const { tabs, diff, checks } = useTabs(session, filter);
+  const { up } = useEngineConnection();
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   const events = useSessionEvents(session.id, active === 'events');
   const stepsQuery = useSessionSteps(session.id);
@@ -114,7 +116,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession }: { se
           )}
         </SessionTabs>
         {/* Tab Hội thoại tự vẽ dòng này ngay dưới dòng cuối; tab khác chỉ biết tới mức bước. */}
-        {active !== 'conversation' && <LiveStatus live={liveOf({ session, steps, entries: null })} />}
+        {active !== 'conversation' && <LiveStatus live={liveOf({ session, steps, entries: null, engineDown: !up })} />}
       </div>
     </div>
   );

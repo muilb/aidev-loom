@@ -66,6 +66,7 @@
     "queued": "Đang xếp hàng chờ chạy",
     "human": "Đang chờ bạn trả lời ở thẻ phía trên",
     "children": "Đang chờ session con",
+    "engine_down": "Engine đã dừng",
     "uses": {
       "check": "Đang chạy kiểm tra",
       "policy": "Đang kiểm tra policy",
