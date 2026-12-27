@@ -54,4 +54,5 @@ export * from './api/trust.ts';
 export * from './audit.ts';
 export * from './domain-payloads.ts';
 export * from './client.ts';
+export * from './engine-connection.ts';
 export * from './engine-wire.ts';

@@ -1,6 +1,7 @@
 // "Đang làm gì" ở cuối hội thoại (F03 R4b, F04 R5b): suy từ dữ liệu engine đã đẩy — state session, dải bước, transcript.
 // Thuần, không gọi engine. Trạng thái cuối, `paused`, chat rảnh → null (không vẽ).
 // Chờ người / chờ chỗ chạy / chờ hạn mức là `waiting: true`: giao diện không được vẽ như đang chạy.
+// Engine bị ngắt (F16 R29): dòng còn đó nhưng chỉ báo engine đã dừng, không spinner, không đồng hồ.
 import { CHAT_WORKFLOW_ID, RETRYABLE_ERROR_CODES, type AgentChoice, type QueueReason, type SessionDetail, type StepView, type TranscriptEntry } from '@aidev/contracts';
 import { toolTarget } from '../transcript/model.ts';
 
@@ -20,7 +21,9 @@ export type LiveKind =
   | 'between'
   | 'queued'
   | 'human'
-  | 'children';
+  | 'children'
+  /** Engine bị ngắt (thoát / đang chạy lại, F16 R29): việc đang dở không tiến triển. */
+  | 'engine_down';
 
 export interface Live {
   kind: LiveKind;
@@ -42,6 +45,8 @@ export interface LiveInput {
   entries: readonly TranscriptEntry[] | null;
   /** Tin vừa gửi: `sending` tới khi `input.submit` trả lời; `shown` = mục thật chưa tới. */
   outgoing?: { sentAt: number; sending: boolean; shown: boolean } | null | undefined;
+  /** Engine bị ngắt (`useEngineConnection().up === false`). */
+  engineDown?: boolean;
 }
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -74,7 +79,13 @@ function agentPhase(base: Base, mine: readonly TranscriptEntry[], fallback: Agen
   return { ...base, kind: 'thinking', agent, since: Math.max(last.ts, base.since ?? 0) };
 }
 
-export function liveOf({ session, steps, entries, outgoing }: LiveInput): Live | null {
+export function liveOf(input: LiveInput): Live | null {
+  const live = liveOfSession(input);
+  if (live === null || !input.engineDown) return live;
+  return { ...live, kind: 'engine_down', waiting: true, since: null, agent: null, tool: null, reason: null };
+}
+
+function liveOfSession({ session, steps, entries, outgoing }: LiveInput): Live | null {
   const chat = session.workflow.id === CHAT_WORKFLOW_ID;
   const base: Base = { waiting: false, since: session.updatedAt, stepId: null, uses: null, agent: null, tool: null, reason: null };
   if (outgoing?.sending) return { ...base, kind: 'sending', since: outgoing.sentAt };

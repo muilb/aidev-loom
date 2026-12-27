@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from '../src/main/bridge.ts';
 import { type MainWindowLike, focusMainWindow, parseNavigateTarget } from '../src/main/focus-main.ts';
 import { IPC } from '../src/shared/ipc.ts';
+import { readyConnection } from './fake-connection.ts';
 
 const S1 = '01J0000000000000000000000A';
 
@@ -108,6 +109,7 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
       openProject: () => true, onCommand: () => undefined, focusMain,
+      connection: readyConnection, broadcast: () => undefined,
       log,
     });
     const h = ons.get(IPC.focusMain);

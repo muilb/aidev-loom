@@ -91,3 +91,16 @@ describe('liveOf: session có workflow', () => {
     for (const state of ['paused', 'succeeded', 'failed', 'cancelled'] as const) expect(kind({ session: flow({ state }), steps: steps() })).toBeNull();
   });
 });
+
+describe('liveOf: engine bị ngắt (F16 R29, T-04-35)', () => {
+  it('AC-03-24: còn việc dở → engine_down, đang chờ, không đồng hồ, không agent / tool; không có việc dở → vẫn không có dòng', () => {
+    const running = liveOf({ session: chat({ state: 'running' }), entries: entries(TURN, call('a')), engineDown: true });
+    expect(running).toMatchObject({ kind: 'engine_down', waiting: true, since: null, agent: null, tool: null });
+    const step = liveOf({ session: flow({ state: 'running' }), steps: steps(), entries: null, engineDown: true });
+    expect(step).toMatchObject({ kind: 'engine_down', stepId: 'code' });
+    expect(kind({ session: flow({ state: 'queued', queueReason: { kind: 'slots', running: 2, max: 2 } }), engineDown: true })).toBe('engine_down');
+    expect(kind({ session: chat({ state: 'running' }), entries: entries(TURN, DONE), engineDown: true })).toBeNull();
+    expect(kind({ session: chat({ state: 'succeeded' }), engineDown: true })).toBeNull();
+    expect(kind({ session: chat({ state: 'running' }), entries: entries(TURN), engineDown: false })).toBe('thinking');
+  });
+});

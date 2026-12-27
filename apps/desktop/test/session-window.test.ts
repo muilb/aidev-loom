@@ -4,6 +4,7 @@ import { installBridge } from '../src/main/bridge.ts';
 import { type WindowLike, createSessionWindows, sessionWindowUrl } from '../src/main/session-window.ts';
 import { isAppUrl, resolveRendererFile } from '../src/main/renderer-protocol.ts';
 import { IPC } from '../src/shared/ipc.ts';
+import { readyConnection } from './fake-connection.ts';
 
 const S1 = '01J0000000000000000000000A';
 const S2 = '01J0000000000000000000000B';
@@ -77,6 +78,7 @@ describe('T-16-11 — cửa sổ phụ của session (F16 R12)', () => {
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession,
       openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      connection: readyConnection, broadcast: () => undefined,
       log,
     });
     ons.get(IPC.openSession)?.({ sender: { id: 1 }, senderFrame: { url: 'https://evil.example/' } }, S1);

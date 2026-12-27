@@ -1,4 +1,4 @@
-// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, audit, window, shell}` qua contextBridge (F16 plan §2,
+// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, audit, window, shell, engine}` qua contextBridge (F16 plan §2,
 // README Phase 1 §8 Q7). Không lộ ipcRenderer, không import contracts: validate ở main (client của contracts) và engine.
 // Push của mọi cửa sổ đi chung MỘT kết nối main ⇄ engine (NFR-03); preload chỉ gộp lượt nghe trong cửa sổ này.
 import { contextBridge, ipcRenderer } from 'electron';
@@ -91,17 +91,25 @@ const onNavigate = channelListener(IPC.navigate, 'onNavigate');
 /** Cài đặt hoặc project vừa đổi ở cửa sổ khác: `'settings' | 'projects'` (F16 R25). */
 const onChanged = channelListener(IPC.changed, 'onChanged');
 
-/** Bridge khoá audit (01 §4, F12 R12b): main xử lý safeStorage; kết quả không chứa vật liệu khoá. */
-async function auditInvoke(channel: string, ...args: unknown[]): Promise<unknown> {
+/** Invoke một kênh bridge trả `BridgeResult`: lỗi → ném `{ error }` như `call`. */
+async function bridgeInvoke(channel: string, ...args: unknown[]): Promise<unknown> {
   const res = (await ipcRenderer.invoke(channel, ...args)) as CallResult;
   if (res.ok) return res.output;
   throw { error: res.error };
 }
 
+/** Bridge khoá audit (01 §4, F12 R12b): main xử lý safeStorage; kết quả không chứa vật liệu khoá. */
 const audit = Object.freeze({
-  state: () => auditInvoke(IPC.auditState),
-  rotateKey: () => auditInvoke(IPC.auditRotateKey),
-  resetKey: (reason: string) => auditInvoke(IPC.auditResetKey, reason),
+  state: () => bridgeInvoke(IPC.auditState),
+  rotateKey: () => bridgeInvoke(IPC.auditRotateKey),
+  resetKey: (reason: string) => bridgeInvoke(IPC.auditResetKey, reason),
+});
+
+/** Kết nối engine (01 §4, F16 R29): main đẩy `EngineConnection` cho mọi cửa sổ; UI validate bằng schema của contracts. */
+const engine = Object.freeze({
+  state: () => bridgeInvoke(IPC.engineStateGet),
+  onState: channelListener(IPC.engineState, 'onState'),
+  restart: () => bridgeInvoke(IPC.engineRestart),
 });
 
 /** Mở URL / thư mục worktree (F01 Q4, T-01-12). Main kiểm lại đầu vào; kết quả là dữ liệu `BridgeResult<void>`, không ném. */
@@ -119,5 +127,6 @@ contextBridge.exposeInMainWorld(
     audit,
     window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged }),
     shell,
+    engine,
   }),
 );

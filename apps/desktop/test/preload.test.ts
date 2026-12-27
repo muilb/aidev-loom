@@ -8,10 +8,15 @@ const el = vi.hoisted(() => ({
   api: null as {
     subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
     window: { openProject(id: unknown): void; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
+    engine: { state(): Promise<unknown>; onState(cb: (c: unknown) => void): () => void; restart(): Promise<unknown> };
   } | null,
 }));
 vi.mock('electron', () => ({
-  ipcRenderer: { on: (ch: string, l: () => void) => void el.on.set(ch, l), send: (...a: unknown[]) => void el.sent.push(a), invoke: vi.fn() },
+  ipcRenderer: {
+    on: (ch: string, l: () => void) => void el.on.set(ch, l),
+    send: (...a: unknown[]) => void el.sent.push(a),
+    invoke: vi.fn(async (ch: string) => (ch === IPC.engineRestart ? { ok: false, error: { code: 'unsupported', message: 'x' } } : { ok: true, output: { state: 'ready', generation: 1 } })),
+  },
   contextBridge: { exposeInMainWorld: (_name: string, api: never) => void (el.api = api) },
 }));
 
@@ -52,5 +57,23 @@ describe('T-16-40 — cửa sổ project qua preload (F16 R23, R25)', () => {
     off?.();
     el.on.get(IPC.changed)?.({}, 'projects');
     expect(got).toEqual(['settings', { screen: 'audit' }]);
+  });
+});
+
+describe('T-04-35 — kết nối engine qua preload (01 §4, F16 R29)', () => {
+  it('AC-16-26: state / restart đi qua invoke (lỗi → ném { error }); onState nghe kênh riêng, listener lỗi không chặn listener khác', async () => {
+    const e = el.api?.engine;
+    await expect(e?.state()).resolves.toEqual({ state: 'ready', generation: 1 });
+    await expect(e?.restart()).rejects.toEqual({ error: { code: 'unsupported', message: 'x' } });
+    const got: unknown[] = [];
+    e?.onState(() => {
+      throw new Error('hỏng');
+    });
+    const off = e?.onState((c) => got.push(c));
+    const down = { state: 'down', generation: 1, cause: 'exited', restarting: true };
+    el.on.get(IPC.engineState)?.({}, down);
+    off?.();
+    el.on.get(IPC.engineState)?.({}, { state: 'ready', generation: 2 });
+    expect(got).toEqual([down]);
   });
 });

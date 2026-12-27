@@ -4,6 +4,7 @@ import { installBridge } from '../src/main/bridge.ts';
 import { isAppUrl } from '../src/main/renderer-protocol.ts';
 import { type WorkWindow, changedBy, createWorkWindows, projectWindowUrl } from '../src/main/work-windows.ts';
 import { IPC } from '../src/shared/ipc.ts';
+import { readyConnection } from './fake-connection.ts';
 
 const A = '01J0000000000000000000000A';
 const B = '01J0000000000000000000000B';
@@ -253,6 +254,7 @@ describe('T-16-40 — báo cửa sổ khác (F16 R25)', () => {
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession: () => true, openProject, focusMain: () => true, onCommand,
       shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      connection: readyConnection, broadcast: () => undefined,
       log: vi.fn(),
     });
     const from = (url: string) => ({ sender: { id: 7 }, senderFrame: { url } });

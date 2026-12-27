@@ -19,12 +19,18 @@ export function startEngine(opts: StartEngineOptions): EngineLink {
     stdio: 'pipe',
     env: engineEnv(process.env),
   });
-  const { port1, port2 } = new MessageChannelMain();
-  const link = linkEngine(child, port1, opts.log);
-  const text = (b: Buffer): string => redactSecrets(b.toString('utf8').trimEnd()).slice(0, 4000);
-  child.stdout?.on('data', (b: Buffer) => opts.log('engine:stdout', { text: text(b) }));
-  child.stderr?.on('data', (b: Buffer) => opts.log('engine:stderr', { text: text(b) }));
-  child.on('spawn', () => opts.log('engine:spawn', { pid: child.pid, ms: Date.now() - forkedAt }));
-  child.postMessage(engineInit(opts, forkedAt), [port2]);
-  return link;
+  try {
+    const { port1, port2 } = new MessageChannelMain();
+    const link = linkEngine(child, port1, opts.log);
+    const text = (b: Buffer): string => redactSecrets(b.toString('utf8').trimEnd()).slice(0, 4000);
+    child.stdout?.on('data', (b: Buffer) => opts.log('engine:stdout', { text: text(b) }));
+    child.stderr?.on('data', (b: Buffer) => opts.log('engine:stderr', { text: text(b) }));
+    child.on('spawn', () => opts.log('engine:spawn', { pid: child.pid, ms: Date.now() - forkedAt }));
+    child.postMessage(engineInit(opts, forkedAt), [port2]);
+    return link;
+  } catch (err) {
+    // Không gửi được init: tiến trình vừa fork không bao giờ thành engine dùng được → dừng nó, không để sót.
+    child.kill();
+    throw err;
+  }
 }

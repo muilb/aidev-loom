@@ -2,10 +2,12 @@
 // (không poll, không tải lại toàn bộ — AC-03-01), cuộn lên tải trang cũ hơn bằng `nextCursor`.
 // Đổi session → dữ liệu của session cũ bị bỏ ngay, không bao giờ trả về cho session mới (F03 R9, AC-03-04).
 // Trang mới nhất kèm `live` (F03 R4d): chữ đang viết đưa cho `onLive`, tin chưa chạy giữ ở `queued`.
-import type { ApiError, Id, QueuedInput, SessionLive, SessionTopicEvent, TranscriptEntry } from '@aidev/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Engine chạy lại sau khi bị ngắt (F16 R29): đọc lại trang mới nhất, gộp với mục đang có (không lặp), xoá lỗi cũ.
+import type { ApiError, ApiOutput, Id, QueuedInput, SessionLive, SessionTopicEvent, TranscriptEntry } from '@aidev/contracts';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useEngineRecovered } from '../../../engine/connection.tsx';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
-import { toApiError } from '../../../engine/transport.ts';
+import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
 import { appendEntries, prependEntries } from './model.ts';
 
 /** Số mục mỗi trang (≤ `TRANSCRIPT_PAGE_MAX` = 200, AC-03-03). */
@@ -45,6 +47,40 @@ export function transcriptEntriesOf(events: readonly SessionTopicEvent[]): Trans
   return events.flatMap((e) => (e.type === 'transcript' ? e.entries : []));
 }
 
+type Page = ApiOutput<'session.transcript'>;
+
+/** Gộp trang mới nhất vào state. Lần đầu: mục push tới trước trang được giữ. Đọc lại sau khi engine chạy lại: mục đang có giữ nguyên. */
+function withLatest(s: TranscriptState, page: Page, recovered: boolean): TranscriptState {
+  const q = page.live?.queuedInput;
+  const queued = q ? { ...q, after: page.items.at(-1)?.id ?? '' } : null;
+  const fresh = !recovered || s.entries.length === 0;
+  const entries = recovered ? appendEntries(s.entries, page.items) : appendEntries(page.items, s.entries);
+  return { ...s, loaded: true, error: null, olderCursor: fresh ? page.nextCursor : s.olderCursor, entries, queued };
+}
+
+interface LatestRead {
+  engine: EngineTransport;
+  input: { sessionId: Id; stepRunId?: Id };
+  listeners: RefObject<TranscriptListeners>;
+  update(fn: (s: TranscriptState) => TranscriptState): void;
+  alive(): boolean;
+  recovered: boolean;
+}
+
+/** Đọc trang mới nhất (kèm `live`) rồi gộp; lỗi → `error`. */
+function readLatest({ engine, input, listeners, update, alive, recovered }: LatestRead): void {
+  engine.call('session.transcript', { ...input, limit: TRANSCRIPT_PAGE_SIZE }).then(
+    (page) => {
+      if (!alive()) return;
+      if (page.live) listeners.current.onLive?.(page.live);
+      update((s) => withLatest(s, page, recovered));
+    },
+    (err: unknown) => {
+      if (alive()) update((s) => ({ ...s, loaded: true, error: toApiError(err) }));
+    },
+  );
+}
+
 /**
  * `stepRunId` (F03 R2: bấm bước ở dải bước) → chỉ mục của step run đó, cả trang tải và mục push. Nơi gọi dựng lại
  * component (`key`) khi đổi bộ lọc nên trạng thái cũ không lẫn vào.
@@ -75,24 +111,16 @@ export function useTranscript(sessionId: Id, stepRunId?: Id, listen: TranscriptL
       const entries = transcriptEntriesOf(events).filter((e) => stepRunId === undefined || e.stepRunId === stepRunId);
       if (alive && entries.length > 0) update((s) => ({ ...s, entries: appendEntries(s.entries, entries) }));
     });
-    engine.call('session.transcript', { sessionId, ...filter, limit: TRANSCRIPT_PAGE_SIZE }).then(
-      (page) => {
-        if (!alive) return;
-        if (page.live) listeners.current.onLive?.(page.live);
-        const q = page.live?.queuedInput;
-        const queued = q ? { ...q, after: page.items.at(-1)?.id ?? '' } : null;
-        // Push có thể tới trước trang đầu: giữ mục push không có trong trang.
-        update((s) => ({ ...s, loaded: true, olderCursor: page.nextCursor, entries: appendEntries(page.items, s.entries), queued }));
-      },
-      (err: unknown) => {
-        if (alive) update((s) => ({ ...s, loaded: true, error: toApiError(err) }));
-      },
-    );
+    // Push có thể tới trước trang đầu: giữ mục push không có trong trang.
+    readLatest({ engine, input: { sessionId, ...filter }, listeners, update, alive: () => alive, recovered: false });
     return () => {
       alive = false;
       unsubscribe();
     };
   }, [engine, sessionId, stepRunId, update]);
+
+  useEngineRecovered(() =>
+    readLatest({ engine, input: { sessionId, ...filter }, listeners, update, alive: () => true, recovered: true }));
 
   const loadOlder = useCallback(() => {
     const cursor = state.sessionId === sessionId ? state.olderCursor : null;

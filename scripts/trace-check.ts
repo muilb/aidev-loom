@@ -2,8 +2,8 @@
 // - Mọi AC của feature `approved` và mọi INV trong 02 §15 phải có ≥ 1 test có tên chứa ID.
 // - Mọi ID trong tên test phải trỏ tới AC / INV tồn tại.
 // Luôn FAIL khi test trỏ tới ID không tồn tại.
-// `--phase N` (CI chạy `--phase 1`, cổng thoát phase): strict theo phase — AC của các phase ≤ N (dòng "Theo phase"
-//   ở §7 của feature, §4 với F06; AC "một phần" vẫn cần ≥ 1 test; feature không có dòng này mà đầu spec ghi đúng một
+// `--phase N` (cổng thoát phase; CI gọi `pnpm trace`, N đặt ở package.json): strict theo phase — AC của các phase ≤ N
+//   (dòng "Theo phase" ở §7 của feature, §4 với F06; AC "một phần" vẫn cần ≥ 1 test; feature không có dòng này mà đầu spec ghi đúng một
 //   phase thì mọi AC thuộc phase đó) và INV áp dụng (PHASE_INVS, sao từ 03 §2) thiếu test → FAIL; dòng "Theo phase" hoặc
 //   đầu spec không phân tích được, hay trỏ AC không có → FAIL. ID ngoài tập: chỉ BÁO.
 // `--strict`: strict toàn bộ (mọi AC approved + mọi INV) — bật khi mọi feature `done`.
