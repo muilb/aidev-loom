@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBridge } from '../src/main/bridge.ts';
 import { type ShellOpener, createShellBridge, externalUrl } from '../src/main/shell-open.ts';
 import { IPC } from '../src/shared/ipc.ts';
+import { readyConnection } from './fake-connection.ts';
 
 const S1 = '01J0000000000000000000000A';
 const APP = 'aidev://app/index.html';
@@ -35,6 +36,7 @@ function setup(session: { git?: object | null } | ApiFailure = { git: {} }) {
     openSession: () => true,
     openProject: () => true, onCommand: () => undefined, focusMain: () => true,
     shell: createShellBridge({ engine: { call } as never, aidevHome: home, opener }),
+    connection: readyConnection, broadcast: () => undefined,
     log,
   });
   const invoke = (channel: string, arg: unknown, url = APP) =>

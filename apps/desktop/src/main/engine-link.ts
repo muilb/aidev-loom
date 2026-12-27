@@ -4,8 +4,8 @@
 import {
   type ApiInput, type ApiName, type ApiOutput, type AuditKeyStatus, type AuditKeyring, type EngineApi, type EngineClient, type EngineStatus,
   type EngineTransport,
-  EngineStatusSchema, type MainControl, type Topic, type TopicEvent, ApiFailure, apiError, createEngineClient,
-  redactSecrets,
+  EngineStatusSchema, type MainControl, type Topic, type TopicEvent, ApiFailure, ENGINE_UNAVAILABLE, apiError,
+  createEngineClient, redactSecrets,
 } from '@aidev/contracts';
 import type { Log } from './log.ts';
 
@@ -34,9 +34,14 @@ export interface EngineReady {
 
 export type EngineState = 'starting' | 'ready' | 'failed' | 'stopped';
 
+/** Vì sao kết nối đóng: tiến trình thoát, engine báo `fatal`, hay engine báo `stopped` (sau `shutdown`). */
+export type EngineEnd = 'exited' | 'fatal' | 'stopped';
+
 export interface EngineLink extends EngineApi {
   /** Resolve khi engine báo `ready`; reject khi `fatal` hoặc engine thoát trước đó. */
   readonly ready: Promise<EngineReady>;
+  /** Resolve một lần khi kết nối đóng (`failed` / `stopped`), kèm lý do; không bao giờ reject. */
+  readonly closed: Promise<EngineEnd>;
   state(): EngineState;
   /** Trạng thái khoá audit mới nhất (`null` = chưa `ready`). */
   audit(): AuditKeyStatus | null;
@@ -48,8 +53,6 @@ export interface EngineLink extends EngineApi {
   /** Gửi `shutdown`, chờ `stopped` / thoát tối đa `timeoutMs` rồi kill. */
   stop(timeoutMs?: number): Promise<void>;
 }
-
-export const ENGINE_UNAVAILABLE = 'engine_unavailable';
 
 function unavailable(): ApiFailure {
   return new ApiFailure(apiError('internal', 'Engine không chạy', { reason: ENGINE_UNAVAILABLE }));
@@ -70,6 +73,8 @@ function portTransport(port: MainPortLike): EngineTransport {
 
 class EngineLinkImpl implements EngineLink {
   readonly ready: Promise<EngineReady>;
+  readonly closed: Promise<EngineEnd>;
+  private markClosed: (end: EngineEnd) => void = () => undefined;
   private current: EngineState = 'starting';
   private auditState: AuditKeyStatus | null = null;
   private settle: { resolve(r: EngineReady): void; reject(e: Error): void } | null = null;
@@ -89,6 +94,7 @@ class EngineLinkImpl implements EngineLink {
     this.ready = new Promise<EngineReady>((resolve, reject) => (this.settle = { resolve, reject }));
     // Tránh unhandled rejection khi không ai chờ `ready` (lỗi đã ghi log).
     this.ready.catch(() => undefined);
+    this.closed = new Promise<EngineEnd>((resolve) => (this.markClosed = resolve));
     this.client = createEngineClient(portTransport(port), {
       onError: (err) => log('engine:client-error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }),
     });
@@ -100,7 +106,9 @@ class EngineLinkImpl implements EngineLink {
     child.on('exit', (code) => {
       log('engine:exit', { code });
       // Sau `shutdown`, `exit` có thể tới trước `stopped` (hai kênh khác nhau) — vẫn là dừng gọn.
-      this.finish(this.stopRequested ? 'stopped' : 'failed', new Error(`engine đã thoát (code ${code})`));
+      const why = new Error(`engine đã thoát (code ${code})`);
+      if (this.stopRequested) this.finish('stopped', why, 'stopped');
+      else this.finish('failed', why, 'exited');
     });
   }
 
@@ -151,7 +159,7 @@ class EngineLinkImpl implements EngineLink {
       const timer = setTimeout(() => {
         this.log('engine:stop-timeout', { timeoutMs });
         this.child.kill();
-        this.finish('stopped', new Error('engine bị kill khi dừng'));
+        this.finish('stopped', new Error('engine bị kill khi dừng'), 'stopped');
       }, timeoutMs);
       this.stopWaiters.push(() => {
         clearTimeout(timer);
@@ -167,9 +175,10 @@ class EngineLinkImpl implements EngineLink {
     return this.current === 'failed' || this.current === 'stopped';
   }
 
-  private finish(next: 'failed' | 'stopped', why: Error): void {
+  private finish(next: 'failed' | 'stopped', why: Error, end: EngineEnd): void {
     if (this.down()) return;
     this.current = next;
+    this.markClosed(end);
     this.settle?.reject(why);
     this.client.dispose();
     this.port.close();
@@ -193,11 +202,11 @@ class EngineLinkImpl implements EngineLink {
         return;
       case 'fatal':
         this.log('engine:fatal', { code: msg.code, message: redactSecrets(msg.message) });
-        this.finish('failed', new Error(`engine fatal: ${msg.code}`));
+        this.finish('failed', new Error(`engine fatal: ${msg.code}`), 'fatal');
         return;
       case 'stopped':
         this.log('engine:stopped', {});
-        this.finish('stopped', new Error('engine đã dừng'));
+        this.finish('stopped', new Error('engine đã dừng'), 'stopped');
         return;
     }
   }

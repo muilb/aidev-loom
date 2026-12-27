@@ -1,7 +1,9 @@
 // Bridge khoá audit của desktop (01 §4, F12 R12b, ADR-007, T-16-12): `window.aidev.audit.{state, rotateKey, resetKey}`.
 // Main làm việc với safeStorage (audit-keys.ts) rồi gửi keyring mới cho engine qua kênh điều khiển; engine ghi
 // `key_rotated` / `key_reset`. `state()` KHÔNG BAO GIỜ chứa vật liệu khoá (AC-12-36). Không import electron.
-import { type AuditKeyStatus, type AuditKeyring, ApiFailure, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError } from '@aidev/contracts';
+import {
+  type AuditKeyStatus, type AuditKeyring, ApiFailure, ENGINE_UNAVAILABLE, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError,
+} from '@aidev/contracts';
 import { type Cipher, type KeyFile, type KeyringLoad, addKey, loadKeyring } from './audit-keys.ts';
 import type { Log } from './log.ts';
 
@@ -27,6 +29,8 @@ export interface EngineKeyPort {
 export interface AuditKeys {
   /** Keyring gửi kèm `init` (`null` = không có safeStorage, hoặc tệp khoá hỏng). */
   readonly initialKeyring: AuditKeyring | null;
+  /** Keyring cho engine mở lại (01 §2 ý 2): sau `rotateKey` / `resetKey` là keyring mới, không phải `initialKeyring`. */
+  currentKeyring(): AuditKeyring | null;
   connect(engine: EngineKeyPort): void;
   state(): AuditState;
   rotateKey(): Promise<AuditState>;
@@ -99,7 +103,15 @@ class AuditKeysImpl implements AuditKeys {
     this.opts = opts;
     this.load = load;
     this.now = now;
-    this.initialKeyring = load.status === 'no_safe_storage' ? null : (load.ring ?? UNREADABLE_RING);
+    this.initialKeyring = AuditKeysImpl.ringOf(load);
+  }
+
+  private static ringOf(load: KeyringLoad): AuditKeyring | null {
+    return load.status === 'no_safe_storage' ? null : (load.ring ?? UNREADABLE_RING);
+  }
+
+  currentKeyring(): AuditKeyring | null {
+    return AuditKeysImpl.ringOf(this.load);
   }
 
   connect(engine: EngineKeyPort): void {
@@ -140,7 +152,7 @@ class AuditKeysImpl implements AuditKeys {
     const load = this.load;
     const engine = this.engine;
     if (load.status === 'no_safe_storage') throw conflict('safeStorage không khả dụng', 'no_safe_storage');
-    if (!engine) throw conflict('Engine chưa sẵn sàng', 'engine_unavailable');
+    if (!engine) throw conflict('Engine chưa sẵn sàng', ENGINE_UNAVAILABLE);
     const next = await addKey(this.opts.home, this.opts.cipher, load, this.now());
     this.load = { status: 'ok', file: next.file, ring: next.ring, lost: load.lost, created: false, reEncrypted: 0 };
     const audit = await engine.setKeyring(next.ring, confirmReset);

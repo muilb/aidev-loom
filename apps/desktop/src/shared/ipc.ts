@@ -32,6 +32,12 @@ export const IPC = {
   openExternal: 'aidev:shell.openExternal',
   /** invoke(sessionId) → BridgeResult<void>: main tự suy đường dẫn worktree. */
   openSessionFolder: 'aidev:shell.openSessionFolder',
+  /** main → MỌI renderer: `EngineConnection` mỗi lần kết nối engine đổi (01 §4, F16 R29, T-04-35). */
+  engineState: 'aidev:engine.state',
+  /** invoke() → BridgeResult<EngineConnection>. */
+  engineStateGet: 'aidev:engine.stateGet',
+  /** invoke() → BridgeResult<boolean>: nút "Thử lại"; `false` = engine không ở trạng thái chờ thử lại. */
+  engineRestart: 'aidev:engine.restart',
 } as const;
 
 /** Kết quả `call` qua IPC: lỗi đi dạng dữ liệu vì instance `ApiFailure` mất class khi qua IPC / contextBridge. */

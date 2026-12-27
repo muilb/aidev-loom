@@ -12,6 +12,7 @@ import { type AuditState, type EngineKeyPort, RESET_REASON_MAX, UNREADABLE_RING,
 import { type Cipher, KEY_FILE, loadKeyring, readKeyFile } from '../src/main/audit-keys.ts';
 import { handleBridge, installBridge } from '../src/main/bridge.ts';
 import { engineEnv } from '../src/main/engine-env.ts';
+import { readyConnection } from './fake-connection.ts';
 import { IPC } from '../src/shared/ipc.ts';
 
 const KNOWN = 'a1'.repeat(32);
@@ -233,6 +234,7 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
       openSession: () => true,
       openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },
       audit: keys,
+      connection: readyConnection, broadcast: () => undefined,
       log: (e, d) => void logs.push([e, d]),
     });
     const trusted = { sender: { id: 1 }, senderFrame: { url: 'aidev://app/index.html' } };
@@ -267,6 +269,7 @@ describe('T-16-12 — bridge window.aidev.audit (01 §4, F12 R12b)', () => {
       openSession: () => true,
       openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: async () => {}, openSessionFolder: async () => {} },
       audit,
+      connection: readyConnection, broadcast: () => undefined,
       log: noLog,
     });
     const evil = { sender: { id: 2 }, senderFrame: { url: 'https://evil.example/' } };
