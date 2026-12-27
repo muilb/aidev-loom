@@ -1,4 +1,4 @@
-import type { SessionDetail } from '@aidev/contracts';
+import type { QueueReason, SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { newUlid } from '@aidev/service-project';
@@ -297,6 +297,7 @@ describe('service-views/tree — rename / pin / archive (F01 R8)', () => {
     const self = {
       cancelled: [] as string[],
       detail: (id: string) => detailOf(id),
+      queueReason: () => null,
       cancel: async (id: string) => {
         self.cancelled.push(id);
         env.db.prepare("UPDATE sessions SET state = 'cancelled' WHERE id = ?").run(id);
@@ -334,6 +335,50 @@ describe('service-views/tree — rename / pin / archive (F01 R8)', () => {
     expect(rows).toEqual([{ id: running, state: 'cancelled', archived: 1 }, { id: done, state: 'succeeded', archived: 1 }]);
     await env.call('session.archive', { sessionId: done, archived: false });
     expect((await env.call('session.tree', {})).projects.find((x) => x.project.id === P1)?.roots.map((r) => r.id)).toEqual([done]);
+  });
+});
+
+describe('service-views/tree — lý do chờ của node (F01 R6, T-01-16)', () => {
+  const SLOTS: QueueReason = { kind: 'slots', running: 2, max: 2 };
+  const LOCK: QueueReason = { kind: 'exclusive_check', check: 'e2e', sessionSeq: 12 };
+
+  /** `reasons`: id → lý do module session trả; `asked` = các session cây đã hỏi. */
+  function setupReasons() {
+    const reasons = new Map<string, QueueReason>();
+    const asked: string[] = [];
+    setup({ detail: detailOf, cancel: async () => {}, queueReason: (id) => (asked.push(id), reasons.get(id) ?? null) });
+    return { reasons, asked };
+  }
+
+  it('AC-01-11 (engine): đọc cây → gốc `queued` và con `running` đang chờ có lý do; chỉ hỏi session có thể đang chờ', async () => {
+    const { reasons, asked } = setupReasons();
+    const queued = addSession({ project: P1, state: 'queued' });
+    const parent = addSession({ state: 'waiting', waitingFor: 'children' });
+    const child = addSession({ parent, state: 'running' });
+    const busy = addSession({ state: 'running' });
+    for (const state of ['succeeded', 'failed', 'paused', 'cancelled']) addSession({ state });
+    reasons.set(queued, SLOTS).set(child, LOCK);
+    const t = await env.call('session.tree', {});
+    expect(t.projects.flatMap((p) => p.roots)).toMatchObject([{ id: queued, queueReason: SLOTS }]);
+    const loose = (id: string) => t.loose.roots.find((r) => r.id === id);
+    expect(loose(parent)).toMatchObject({ queueReason: null, children: [{ id: child, queueReason: LOCK }] });
+    expect(loose(busy)?.queueReason).toBeNull();
+    expect(new Set(asked)).toEqual(new Set([queued, child, busy]));
+  });
+
+  it('F01 R6, R8: đổi tên / ghim session đang chờ → node đẩy lên topic `sessions` vẫn giữ lý do', async () => {
+    const { reasons } = setupReasons();
+    const id = addSession({ state: 'queued' });
+    reasons.set(id, SLOTS);
+    await env.call('session.rename', { sessionId: id, title: 'Tên mới' });
+    await env.call('session.pin', { sessionId: id, pinned: true });
+    expect(env.published.map((x) => x.events[0])).toMatchObject([{ node: { title: 'Tên mới', queueReason: SLOTS } }, { node: { pinned: true, queueReason: SLOTS } }]);
+  });
+
+  it('chưa nối module session → không có lý do, cây vẫn đọc được', async () => {
+    setup();
+    addSession({ state: 'queued' });
+    expect((await env.call('session.tree', {})).loose.roots).toMatchObject([{ state: 'queued', queueReason: null }]);
   });
 });
 
@@ -405,7 +450,7 @@ describe('service-views/tree — branch / prUrl của node (F01 R8, AC-01-13 eng
   });
 
   it('AC-01-13 (engine): topic sessions do read model đẩy (đổi tên) mang branch / prUrl của node và con', async () => {
-    setup({ detail: (id) => detailOf(id), cancel: () => Promise.resolve() });
+    setup({ detail: (id) => detailOf(id), cancel: () => Promise.resolve(), queueReason: () => null });
     const root = addSession({ project: P1, workflow: 'pr' });
     const child = addSession({ project: P1, parent: root, workflow: 'pr' });
     workspace(root, { branch: 'aidev/dev-a/1-sua-loi' });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-02-13: bấm Bắt đầu là sang màn của session ngay (F02 R8), không chờ `session.create` hay việc nhớ workflow (AC-02-09).
 import { ApiFailure, apiError, type ApiOutput } from '@aidev/contracts';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeNewSession } from '../src/dialogs/new-session/fake.ts';
@@ -31,16 +31,21 @@ async function setup() {
     await screen.findByRole('radio', { name: /Chat/ });
     return box;
   };
-  const submit = async () => {
+  /** Mở hộp thoại, gõ yêu cầu, chờ nút Bắt đầu sẵn sàng. */
+  const fill = async () => {
     const box = await open();
     await user.type(box, 'xin chào{Shift>}{Enter}{/Shift}dòng hai');
-    await waitFor(() => expect(screen.getByRole('button', { name: /Bắt đầu/ }).getAttribute('aria-disabled')).toBe('false'));
-    await user.type(box, '{Enter}');
+    await waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('false'));
+    return box;
+  };
+  const submit = async () => {
+    await user.type(await fill(), '{Enter}');
     await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
   };
-  return { ...env, settings, ns, user, open, submit, waiting };
+  return { ...env, settings, ns, user, open, fill, submit, waiting };
 }
 
+const start = () => screen.getByRole('button', { name: /Bắt đầu/ });
 const creating = () => screen.queryByText(/Đang tạo session/);
 const activeScreen = () => document.querySelector('.shell-iconbar-button[aria-current="page"]')?.getAttribute('data-screen');
 const heading = () => within(document.querySelector('.shell-screen[data-screen="sessions"]') as HTMLElement).findByRole('heading', { level: 2, name: 'xin chào' });
@@ -106,6 +111,24 @@ describe('Bấm Bắt đầu là sang màn session (T-02-13)', () => {
     await act(async () => env.waiting[1]?.answer());
     await heading();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it.each([
+    ['Enter', (box: HTMLElement) => fireEvent.keyDown(box, { key: 'Enter' })],
+    ['Ctrl+Enter', (box: HTMLElement) => fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true })],
+    ['nút Bắt đầu', () => fireEvent.click(start())],
+  ])('F02 R8 (T-02-14): %s hai lần trước khi giao diện kịp vẽ lại → chỉ tạo một session', async (_, press) => {
+    const env = await setup();
+    const box = await env.fill();
+    await act(async () => {
+      press(box);
+      press(box);
+    });
+    await waitFor(() => expect(env.waiting).toHaveLength(1));
+    await act(async () => env.waiting[0]?.answer());
+    await heading();
+    expect(creating()).toBeNull();
+    expect(env.waiting).toHaveLength(1);
   });
 
   it('không tạo được khi đang gõ session khác → giữ hộp thoại đang mở, đóng nó thì mới mở lại nội dung bị lỗi', async () => {
