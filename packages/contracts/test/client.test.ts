@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ApiFailure, type ClientMessage, createEngineClient, type EngineTransport } from '../src/index.ts';
+import {
+  ApiFailure, type ClientMessage, createEngineClient, ENGINE_UNAVAILABLE, type EngineTransport,
+} from '../src/index.ts';
 
 const SID = '01JF0000000000000000000000';
 
@@ -99,7 +101,7 @@ describe('contracts/client — createEngineClient', () => {
     ]);
   });
 
-  it('subscribe bị engine từ chối → onError; transport lỗi khi gửi → call bị từ chối; dispose từ chối call đang chờ', async () => {
+  it('subscribe bị engine từ chối → onError; transport lỗi khi gửi → call bị từ chối; dispose từ chối call đang chờ với engine_unavailable (AC-16-26)', async () => {
     const errors: unknown[] = [];
     const t = fakeTransport();
     const client = createEngineClient(t.transport, { onError: (e) => errors.push(e) });
@@ -108,7 +110,7 @@ describe('contracts/client — createEngineClient', () => {
     expect(errors).toHaveLength(1);
     const p = client.call('ping', {});
     client.dispose();
-    expect((await failureOf(p)).code).toBe('internal');
+    expect(await failureOf(p)).toMatchObject({ code: 'internal', reason: ENGINE_UNAVAILABLE });
     expect(t.attached()).toBe(false);
     const broken = createEngineClient(fakeTransport({ failSend: true }).transport);
     await expect(broken.call('ping', {})).rejects.toThrow('port đóng');

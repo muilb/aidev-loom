@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R4c, AC-03-17–21 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR; R4d, AC-03-22–23 quay lại session đang chạy vẫn thấy chữ đang viết và tin đang xếp hàng, R4c và AC-03-18 sửa cho khớp (T-04-36), chờ Owner duyệt khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R4c, AC-03-17–21 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR; R4d, AC-03-22–23 quay lại session đang chạy vẫn thấy chữ đang viết và tin đang xếp hàng, R4c và AC-03-18 sửa cho khớp (T-04-36), chờ Owner duyệt khi merge PR; R4c, R4d, AC-03-24 engine thoát giữa chừng rồi chạy lại (T-04-35, F16 R29), chờ Owner duyệt khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -41,7 +41,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - Tự cuộn theo chữ mới chỉ khi đang ở cuối (như R4); người dùng đã cuộn lên thì không bị kéo xuống.
   - Trình đọc màn hình: vùng chữ dở có `aria-busy="true"` và không nằm trong vùng `aria-live`, nên không đọc từng mẩu; câu trả lời được thông báo một lần khi khối xong (mục transcript tới).
   - `prefers-reduced-motion`: không có hiệu ứng chuyển động (con trỏ nhấp nháy, mờ dần, cuộn mượt); chữ vẫn cập nhật, cuộn nhảy thẳng.
-  - Lượt bị dừng hoặc lỗi giữa chừng (`stopped` / `failed`), session rời `running`, hay mất kết nối engine khi khối còn mở → giữ phần đã hiện, làm mờ, nhãn "Bị ngắt — phần này không được lưu". Phần đó mất khi rời màn hay tải lại, vì không được lưu; mục dừng / lỗi của lượt vẫn có trong transcript.
+  - Lượt bị dừng hoặc lỗi giữa chừng (`stopped` / `failed`), session rời `running`, hay mất kết nối engine khi khối còn mở (main báo qua `window.aidev.engine`, 01 §4, F16 R29) → giữ phần đã hiện, làm mờ, nhãn "Bị ngắt — phần này không được lưu". Phần đó mất khi rời màn hay tải lại, vì không được lưu; mục dừng / lỗi của lượt vẫn có trong transcript.
   - Khối còn đang viết thì không mất khi rời màn hay tải lại: mở lại thấy ngay phần đã hiện (R4d).
   - Provider không gửi chữ dở (Codex với SDK đang khoá, provider giả không cấu hình) → câu trả lời hiện cả khối một lượt như trước.
   - Dấu hiệu "đang chờ model trả lời" thuộc F03 R4b (T-03-30, PR #645 vào int), không thuộc R4c; chữ dở chỉ thêm vào sau dấu hiệu đó, không thay cách hiển thị của nó.
@@ -49,6 +49,8 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - Khối chữ đang viết (R4c): đúng phần đã hiện trước đó (đã che, đã ổn định), rồi chữ mới nối tiếp đúng chỗ, không đoạn nào lặp hay thiếu. Engine giữ phần này trong bộ nhớ tới khi khối đóng và trả kèm trang mới nhất của transcript (02 §11); không ghi ở đâu. Khối đã bị ngắt (R4c) thì không có: mất khi rời màn hay tải lại.
   - Tin chat đã gửi mà lượt của nó chưa bắt đầu (session đang xếp hàng, chờ lượt provider hay chờ hạn mức; F04): hiện lại đúng một lần ở cuối hội thoại như lúc vừa gửi. Lượt bắt đầu → mục tin nhắn của transcript thay chỗ, không hiện hai lần.
   - Mở cùng session ở hai cửa sổ: mỗi cửa sổ thấy cùng chữ đang viết và cùng tin đang xếp hàng, mỗi thứ một lần.
+  - Engine thoát giữa chừng rồi chạy lại (F16 R29, 02 §11 "Mất kết nối engine"): engine mới không có khối đang viết, nên không có gì để nối tiếp; khối đã bị ngắt (R4c) còn tới khi rời màn. Hội thoại tự đọc lại trang mới nhất, không mục nào lặp; session `running` cũ hiện `interrupted`. Tin chat của session `queued` vẫn hiện lại.
+  - Tin chat của session `running` mà lượt chưa mở lúc engine chết: sau khi engine chạy lại, session là `failed: interrupted`, tin **không** hiện lại trên màn nhưng vẫn lưu trong DB; bấm "Chạy tiếp" (R1, chat: "Tiếp tục chat" F04) thì lượt chạy đúng tin đó (Owner chấp nhận 2026-12-27).
 - R5. **Tab Thay đổi**: diff `base..HEAD` theo file, đánh dấu file thuộc đường dẫn bảo vệ / runner config; tải từng file khi bung.
 - R6. **Tab Kiểm tra**: kết quả mỗi lần chạy check/policy/review: trạng thái, summary, findings (file:line, mức độ), output tail (bung được).
 - R7. **Tab Sự kiện**: event miền của session (chuyển trạng thái, approval, budget…), dạng bảng, phân trang, mới nhất trên cùng (Owner chốt 2026-12-17): trang đầu là các event mới nhất, "Tải thêm" lấy event cũ hơn, event realtime chèn lên đầu.
@@ -108,7 +110,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 17–23; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 17–24; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
 
 - AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
 - AC-03-02: Bấm Huỷ (và xác nhận) khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
@@ -131,6 +133,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-21: Vùng chữ dở có `aria-busy`, không nằm trong `aria-live`; khối xong → câu trả lời được thông báo đúng một lần; bật `prefers-reduced-motion` → không có animation; markdown dở có khối code chưa đóng → vẽ như khối code, không có HTML thô.
 - AC-03-22: Rời session, tải lại màn hay mở thêm cửa sổ thứ hai khi khối đang viết rồi quay lại → thấy ngay phần đã hiện, chữ mới nối tiếp; chữ cuối cùng giống hệt chữ của màn không rời đi, không đoạn nào lặp hay thiếu. Quay lại đúng lúc khối vừa xong → chỉ có bản đầy đủ. Khoá bị cắt giữa hai mẩu ngay lúc quay lại → không thấy phần nào của khoá. Hai session cùng viết → mỗi session chỉ thấy chữ của mình. Phần engine trả lại không có trong transcript, `events`, DB hay log.
 - AC-03-23: Gửi tin chat khi session phải xếp hàng (hết slot hoặc chờ lượt provider), rời màn hay tải lại rồi quay lại → tin hiện đúng một lần ở cuối hội thoại; lượt của tin bắt đầu → mục tin nhắn của transcript thay chỗ, vẫn một dòng. Mở cùng session ở hai cửa sổ → mỗi cửa sổ một dòng.
+- AC-03-24: Engine thoát giữa lượt khi khối đang viết → khối giữ phần đã hiện, mờ, nhãn "Bị ngắt — phần này không được lưu", không còn `aria-busy`, không con trỏ; dòng "đang làm gì" báo engine đã dừng, không đồng hồ. Engine chạy lại → hội thoại tự đọc lại, session hiện `interrupted`, không mục nào lặp, khối bị ngắt còn tới khi rời màn, không có khối đang viết mới. Hai cửa sổ cùng session → cả hai như vậy. Tải lại màn → không còn khối đó.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
 
 ## 8. Câu hỏi mở
