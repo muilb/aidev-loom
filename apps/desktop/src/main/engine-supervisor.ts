@@ -163,7 +163,6 @@ class EngineSupervisorImpl implements EngineSupervisor {
     if (delay === undefined) return this.opts.log('engine:restart-giveup', { generation: this.generation });
     this.timer = setTimeout(() => {
       this.timer = null;
-      if (this.stopping) return;
       this.opts.log('engine:restart', { generation: this.generation + 1, attempt: this.failures });
       this.reopen();
     }, delay);
