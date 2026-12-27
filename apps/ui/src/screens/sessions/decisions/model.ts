@@ -53,5 +53,5 @@ export function optionRows(d: Pick<DecisionListItem, 'question' | 'probabilities
   for (const [label, p] of Object.entries(probs)) {
     if (!rows.has(label)) rows.set(label, { label, description: null, probability: p });
   }
-  return [...rows.values()].sort((a, b) => (b.probability ?? -1) - (a.probability ?? -1));
+  return [...rows.values()].sort((a, b) => (a.probability ?? -1) - (b.probability ?? -1));
 }

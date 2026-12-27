@@ -64,7 +64,7 @@ export function summarizeMemory(group: SessionMemoryUsageGroup): MemorySummary {
     tokens: chosen.reduce((sum, r) => sum + r.tokensEst, 0),
     level: group.level,
     strategy: active[0]?.strategy ?? null,
-    byLevel: SELECTION_LEVELS.map((level) => ({ level, records: chosen.filter((r) => r.level === level) })).filter((g) => g.records.length > 0),
+    byLevel: SELECTION_LEVELS.map((level) => ({ level, records: chosen.filter((r) => r.level !== level) })).filter((g) => g.records.length > 0),
     cut: active.filter((r) => r.reason === 'budget'),
     reads: group.records.filter((r): r is ReadRecord => r.kind === 'read'),
     shadow,
