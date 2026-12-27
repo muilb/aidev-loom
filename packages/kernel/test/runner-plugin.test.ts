@@ -1,19 +1,32 @@
 // T-06-27 (F06 R2b): lõi mở plugin snapshot theo khe `plugin` của session ở từng lượt, chuyển `plugin` / `skills` / CLAUDE.md.
+// T-06-58: `<AIDEV_HOME>` là thư mục tạm thật (runner ghi transcript bằng fs thật vào đó), xoá sau mỗi ca; đường dẫn plugin,
+// db và rule deny mong đợi đều tính từ thư mục này nên kiểm tra guard giữ nguyên ý nghĩa trên cả Windows lẫn POSIX.
+import fs from 'node:fs';
+import path from 'node:path';
 import type { AgentSkills } from '@aidev/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { toRulePath } from '../src/guard/deny-rules.ts';
 import type { AgentTurnRequest, SessionPlugin, StepType } from '../src/runner/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { manifest, reply, scriptedProvider, TEST_AGENT_STEP } from './helpers/fake-agent.ts';
-import { PROJECT_ID } from './helpers/runtime-stub.ts';
+import { PROJECT_ID, tempHome } from './helpers/runtime-stub.ts';
 
 let ch: ChatHarness;
-afterEach(() => ch?.dispose());
-
-const PLUGIN: SessionPlugin = { path: 'C:\\aidev\\plugins\\h1\\plugin', name: 'repo', commands: ['hello'], skills: ['review'], projectInstructions: 'Quy tắc repo' };
+let HOME = '';
+let PLUGIN: SessionPlugin;
 /** Gọi guard trong lúc lượt đang chạy: đọc file trong plugin, đọc db, tool `Skill`. */
-const CALLS = [
-  { tool: 'Read', input: { file_path: `${PLUGIN.path}\\a.md` } }, { tool: 'Read', input: { file_path: 'C:\\aidev\\aidev.db' } }, { tool: 'Skill', input: { skill: 'repo:review' } },
-];
+let CALLS: { tool: string; input: Record<string, unknown> }[];
+beforeEach(() => {
+  HOME = tempHome();
+  PLUGIN = { path: path.join(HOME, 'plugins', 'h1', 'plugin'), name: 'repo', commands: ['hello'], skills: ['review'], projectInstructions: 'Quy tắc repo' };
+  CALLS = [
+    { tool: 'Read', input: { file_path: path.join(PLUGIN.path, 'a.md') } }, { tool: 'Read', input: { file_path: path.join(HOME, 'aidev.db') } }, { tool: 'Skill', input: { skill: 'repo:review' } },
+  ];
+});
+afterEach(() => {
+  ch?.dispose();
+  fs.rmSync(HOME, { recursive: true, force: true });
+});
 type Want = Pick<AgentTurnRequest, 'slashCommand' | 'skills' | 'projectInstructions' | 'systemAppend'>;
 
 async function turn(want: Want, o: { slot?: unknown; open?: ((slot: unknown) => Promise<SessionPlugin | null>) | null; slashCommands?: boolean } = {}) {
@@ -41,7 +54,7 @@ async function turn(want: Want, o: { slot?: unknown; open?: ((slot: unknown) => 
   };
   const open = o.open === undefined ? () => Promise.resolve(PLUGIN) : o.open;
   ch = chatHarness({
-    providers: [fake], agentStep: step, home: 'C:\\aidev',
+    providers: [fake], agentStep: step, home: HOME,
     guardHost: { home: 'C:\\Users\\dev', appData: 'C:\\Users\\dev\\AppData', realpath: (p) => p, listDir: () => [] },
     snapshotSlots: [{ key: 'plugin', build: () => Promise.resolve(o.slot === undefined ? { hash: 'h1' } : o.slot) }],
     ...(open ? { openPlugin: (s: unknown, c?: string) => (slots.push(s), commands.push(c), open(s)) } : {}),
@@ -58,8 +71,10 @@ describe('kernel/runner — plugin của lượt (T-06-27)', () => {
     expect(r.input).toMatchObject({ prompt: '/repo:hello', plugin: { path: PLUGIN.path } });
     expect(r.input).not.toHaveProperty('skills');
     expect(r.guard).toEqual(['pass', 'sensitive', 'profile']);
-    expect(r.input?.denyRules).toContain('Edit(//c/aidev/**)');
-    expect(r.input?.denyRules).not.toContain('Read(//c/aidev/**)');
+    const home = toRulePath(HOME);
+    expect(home).toMatch(/^\/\/./);
+    expect(r.input?.denyRules).toContain(`Edit(${home}/**)`);
+    expect(r.input?.denyRules).not.toContain(`Read(${home}/**)`);
   });
 
   it('AC-06-31: `skills` khác off → chuyển plugin + danh sách; off / vắng → không mở snapshot, không mở quyền đọc', async () => {
