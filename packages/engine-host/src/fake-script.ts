@@ -9,6 +9,7 @@
 //       - files: { a.ts: "…" }    # ghi (tương đối với cwd của lượt; null = xoá) trước khi trả lời
 //         text: "đã sửa"
 //       - text: "sửa lần 2"       # attempt 2; attempt vượt danh sách → dùng phần tử cuối
+//         reads: [".aidev/memory/x.md"]   # agent mở đọc file (tool `Read`, tương đối với cwd) sau khi ghi `files`
 //     review:
 //       structured: { verdict: pass }   # một object = mọi attempt
 //
@@ -25,6 +26,8 @@ export interface FakeScriptTurn {
   text?: string;
   /** Đường dẫn tương đối với cwd → nội dung UTF-8; `null` = xoá file. */
   files?: Record<string, string | null>;
+  /** File agent mở đọc bằng tool `Read` (tương đối với cwd, file phải có); đọc sau khi ghi `files`. */
+  reads?: string[];
   /** `done.structured` (bước có `output_schema`). */
   structured?: unknown;
 }
@@ -45,11 +48,11 @@ export class FakeScriptError extends Error {
   }
 }
 
-const TURN_KEYS = new Set(['text', 'files', 'structured']);
+const TURN_KEYS = new Set(['text', 'files', 'reads', 'structured']);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function parseTurn(raw: unknown, where: string): FakeScriptTurn {
-  if (!isObj(raw)) throw new FakeScriptError(`${where}: cần object {text?, files?, structured?}`);
+  if (!isObj(raw)) throw new FakeScriptError(`${where}: cần object {text?, files?, reads?, structured?}`);
   for (const k of Object.keys(raw)) if (!TURN_KEYS.has(k)) throw new FakeScriptError(`${where}: khoá lạ "${k}"`);
   const turn: FakeScriptTurn = {};
   if (raw['text'] !== undefined) {
@@ -65,11 +68,17 @@ function parseTurn(raw: unknown, where: string): FakeScriptTurn {
     }
     turn.files = files as Record<string, string | null>;
   }
+  if (raw['reads'] !== undefined) {
+    const reads = raw['reads'];
+    if (!Array.isArray(reads)) throw new FakeScriptError(`${where}.reads: cần danh sách đường dẫn`);
+    for (const p of reads) if (typeof p !== 'string' || !safeRelative(p)) throw new FakeScriptError(`${where}.reads: đường dẫn không hợp lệ "${String(p)}"`);
+    turn.reads = reads as string[];
+  }
   if (raw['structured'] !== undefined) turn.structured = raw['structured'];
   return turn;
 }
 
-/** Tương đối, không `..`, không ghi vào `.git`. */
+/** Tương đối, không `..`, không trong `.git`. */
 function safeRelative(p: string): boolean {
   if (p === '' || path.isAbsolute(p) || /^[a-z]:/i.test(p) || p.includes('\u0000')) return false;
   const segs = p.split(/[\\/]/);
@@ -129,11 +138,16 @@ export function runningAgentStep(db: Db, cwd: string): FakeStepRef | null {
   return one ? { stepId: one.stepId, attempt: one.attempt } : null;
 }
 
+function insideCwd(cwd: string, key: 'files' | 'reads', rel: string): string {
+  const file = path.resolve(cwd, rel);
+  const back = path.relative(path.resolve(cwd), file);
+  if (back.startsWith('..') || path.isAbsolute(back)) throw new FakeScriptError(`${key}: "${rel}" ra ngoài cwd`);
+  return file;
+}
+
 function applyFiles(cwd: string, files: Record<string, string | null>): void {
   for (const [rel, content] of Object.entries(files)) {
-    const file = path.resolve(cwd, rel);
-    const back = path.relative(path.resolve(cwd), file);
-    if (back.startsWith('..') || path.isAbsolute(back)) throw new FakeScriptError(`files: "${rel}" ra ngoài cwd`);
+    const file = insideCwd(cwd, 'files', rel);
     if (content === null) fs.rmSync(file, { force: true });
     else {
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -143,6 +157,19 @@ function applyFiles(cwd: string, files: Record<string, string | null>): void {
 }
 
 const ev = (event: AgentEvent) => ({ kind: 'event' as const, event });
+
+/** Độ dài đoạn đầu kết quả tool mà event của provider thật mang theo. */
+const SUMMARY_CHARS = 300;
+
+/** Cặp `tool_call` + `tool_result` của tool `Read`, cùng dạng event của provider thật (đường dẫn tuyệt đối, đoạn đầu nội dung). */
+function readEvents(cwd: string, reads: readonly string[]) {
+  return reads.flatMap((rel, i) => {
+    const file = insideCwd(cwd, 'reads', rel);
+    const id = `fake-read-${i + 1}`;
+    const summary = fs.readFileSync(file, 'utf8').slice(0, SUMMARY_CHARS);
+    return [ev({ type: 'tool_call', id, name: 'Read', input: { file_path: file } }), ev({ type: 'tool_result', id, ok: true, summary })];
+  });
+}
 
 /** Hàm kịch bản cho `createProviders({fakeScript})`; `locate` thường là `runningAgentStep` trên DB của engine. */
 export function fakeScriptRunner(spec: FakeScriptSpec, locate: (cwd: string) => FakeStepRef | null) {
@@ -154,13 +181,16 @@ export function fakeScriptRunner(spec: FakeScriptSpec, locate: (cwd: string) => 
       return [ev({ type: 'error', code: 'internal', message: `fake-script: không có lượt cho ${what}`, retryable: false })];
     }
     const turn = turns[Math.min(at.attempt, turns.length) - 1] ?? {};
+    let tools: ReturnType<typeof readEvents>;
     try {
       if (turn.files) applyFiles(input.cwd, turn.files);
+      tools = readEvents(input.cwd, turn.reads ?? []);
     } catch (err) {
       return [ev({ type: 'error', code: 'internal', message: `fake-script: ${err instanceof Error ? err.message : String(err)}`, retryable: false })];
     }
     const text = turn.text ?? `fake: ${at.stepId} #${at.attempt}`;
     return [
+      ...tools,
       ev({ type: 'text', text }),
       ev({ type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }),
       ev({ type: 'usage', scope: 'session_total', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }),

@@ -42,6 +42,18 @@ describe('fake-script (T-06-36)', () => {
     expect(run(input(cwd)).at(-1)?.event).toMatchObject({ type: 'done', finalText: 'fake: review #3', structured: { verdict: 'pass' } });
   });
 
+  it('T-03-24: reads → cặp tool_call / tool_result của `Read` đứng trước câu trả lời, đọc sau khi ghi files; file không có → lượt lỗi', () => {
+    const cwd = tempHome('aidev fake đọc ');
+    const script = (reads: string) => parseFakeScript(`schema: aidev/fake-script@1\nsteps: { code: { text: xong, files: { "kho/a.md": "${'x'.repeat(400)}" }, reads: [${reads}] } }`);
+    const run = (reads: string) => fakeScriptRunner(script(reads), () => ({ stepId: 'code', attempt: 1 }))(input(cwd)).map((s) => s.event);
+    expect(run('kho/a.md').slice(0, 3)).toEqual([
+      { type: 'tool_call', id: 'fake-read-1', name: 'Read', input: { file_path: path.join(cwd, 'kho', 'a.md') } },
+      { type: 'tool_result', id: 'fake-read-1', ok: true, summary: 'x'.repeat(300) },
+      { type: 'text', text: 'xong' },
+    ]);
+    expect(run('kho/không-có.md')).toEqual([{ type: 'error', code: 'internal', message: expect.stringContaining('không-có.md'), retryable: false }]);
+  });
+
   it('T-06-36: bước không có kịch bản / không xác định được bước → lượt lỗi internal (không đoán câu trả lời)', () => {
     const run = fakeScriptRunner(parseFakeScript(SCRIPT), (cwd) => (cwd === 'x' ? null : { stepId: 'plan', attempt: 1 }));
     expect(run(input('y')).map((s) => s.event)).toEqual([{ type: 'error', code: 'internal', message: expect.stringContaining('bước plan'), retryable: false }]);
@@ -59,6 +71,9 @@ describe('fake-script (T-06-36)', () => {
       ['schema: aidev/fake-script@1\nsteps: { code: { files: { ".git/hooks/pre-push": a } } }', /không hợp lệ/],
       ['schema: aidev/fake-script@1\nsteps: { code: { files: { "C:/x": a } } }', /không hợp lệ/],
       ['schema: aidev/fake-script@1\nsteps: { code: { files: { "a": 1 } } }', /chuỗi hoặc null/],
+      ['schema: aidev/fake-script@1\nsteps: { code: { reads: a.md } }', /reads: cần danh sách/],
+      ['schema: aidev/fake-script@1\nsteps: { code: { reads: ["../x"] } }', /reads: đường dẫn không hợp lệ/],
+      ['schema: aidev/fake-script@1\nsteps: { code: { reads: [1] } }', /reads: đường dẫn không hợp lệ/],
       ['schema: aidev/fake-script@1\nsteps: { code: {} }\nthua: 1', /khoá lạ "thua"/],
       ['schema: [', /YAML lỗi/],
     ];
