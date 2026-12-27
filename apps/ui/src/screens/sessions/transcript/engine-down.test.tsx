@@ -101,6 +101,22 @@ describe('T-04-35 — engine thoát giữa lượt', () => {
     expect(document.querySelector('.tr-partial-open')).toBeNull();
   });
 
+  it('T-04-37: engine chạy lại, lượt cũ chạy tiếp và đánh số khối từ đầu → chữ của nó vẫn hiện dần', async () => {
+    const chat = fakeSession({ chat: true, state: 'running' });
+    const { engine, store } = setup();
+    renderWithEngine(<ConversationTab sessionId={chat.id} session={chat} />, { engine });
+    await ready();
+    act(() => engine.emit(`session:${chat.id}`, [
+      patch(1, 0, 'Khối đã xong'), { type: 'text_partial_end', stepRunId: RUN, turn: 1, block: 0, reason: 'final' }, { type: 'transcript', entries: [entry(1, 'Khối đã xong.')] },
+    ]));
+    await waitFor(() => expect(count('Khối đã xong.')).toBe(1));
+    kill(engine);
+    registerFakeTranscript(engine, store, () => ({ partial: null, queuedInput: null }));
+    act(() => engine.setConnection({ state: 'ready', generation: 2 }));
+    act(() => engine.emit(`session:${chat.id}`, [patch(1, 0, 'Viết lại từ đầu')]));
+    await waitFor(() => expect(document.querySelector('.tr-partial-open')?.textContent).toBe('Viết lại từ đầu'));
+  });
+
   it('AC-03-24: mở session lúc engine đang dừng → lỗi đọc; engine chạy lại → đọc lại, lỗi mất', async () => {
     const chat = fakeSession({ chat: true, state: 'running' });
     const { engine, store } = setup();

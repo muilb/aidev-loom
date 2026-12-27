@@ -51,6 +51,16 @@ function shownStates(events: readonly PartialTextEvent[]): string[] {
   return out;
 }
 
+/** Event không phải bản đầy đủ của khối, không kết thúc lượt: có thể tới khi khối còn đang viết. */
+const PASSING: readonly AgentEvent[] = [
+  { type: 'tool_call', id: 'c1', name: 'Read', input: {} },
+  { type: 'tool_result', id: 'c1', ok: true, summary: 'ok' },
+  { type: 'tool_blocked', id: 'c2', name: 'Bash', rule: 'permission', reason: 'denied' },
+  { type: 'usage', scope: 'call', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+  { type: 'compacted', trigger: 'auto', preTokens: 10 },
+  { type: 'plugins_loaded', plugins: [], skills: ['a'] },
+];
+
 describe('kernel/runner — chữ dở: gom, che, đóng khối (đơn vị, timer giả)', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -119,6 +129,25 @@ describe('kernel/runner — chữ dở: gom, che, đóng khối (đơn vị, tim
     expect(h.flat().map((e) => [e.type, e.block, 'reason' in e ? e.reason : e.text])).toEqual([
       ['text_partial', 0, 'nháp cũ'], ['text_partial_end', 0, 'discarded'], ['text_partial', 1, 'bản mới'],
     ]);
+  });
+
+  it('T-04-37: event khác tới giữa lúc viết, ở mọi vị trí → vẫn một khối, chữ nối tiếp là phần đầu của bản cuối', () => {
+    vi.useFakeTimers();
+    for (const full of SAMPLES) {
+      const final = redactSecrets(full);
+      for (let cut = 1; cut < full.length; cut++) {
+        const h = harness();
+        h.delta(full.slice(0, cut));
+        vi.advanceTimersByTime(FLUSH);
+        for (const e of PASSING) expect(h.s.closeFor(e), e.type).toEqual([]);
+        h.delta(`${full.slice(cut)} `);
+        vi.advanceTimersByTime(FLUSH);
+        expect(new Set(h.flat().map((e) => e.block)), `cắt ở ${cut}`).toEqual(new Set([0]));
+        expect(shownStates(h.flat()).at(-1), `cắt ở ${cut}`).toBe(final);
+        for (const shown of shownStates(h.flat())) expect(final.startsWith(shown), `cắt ở ${cut}: ${shown}`).toBe(true);
+        expect(h.s.closeFor({ type: 'text', text: full })).toEqual([{ type: 'text_partial_end', stepRunId: 'sr1', turn: 1, block: 0, reason: 'final' }]);
+      }
+    }
   });
 
   it('khối chưa hiện gì (chưa có chữ ổn định) → đóng mà không báo; hết lượt còn mở → failed; sau đó bỏ mọi tín hiệu', () => {
@@ -229,6 +258,17 @@ describe('kernel/runner — chữ dở qua lượt thật của engine (provider
     expect(last?.map((e) => e.type)).toEqual(['text_partial', 'text_partial_end', 'transcript']);
     expect(last?.[1]?.reason).toBe('stopped');
     expect(stored()).not.toContain('DANG-VIET-4K2');
+  });
+
+  it('AC-03-19: provider báo usage trước lỗi dừng → khối vẫn đóng `stopped`, phần đã hiện được giữ', async () => {
+    ch = chatHarness();
+    ch.fake.push(writing([[d('đang viết ')]], () => [
+      { type: 'usage', scope: 'call', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, err('aborted'),
+    ]));
+    const s = await ch.create('viết');
+    await ch.settle();
+    const kinds = sessionPushes(s.id).map((p) => p.map((e) => (e.type === 'text_partial_end' ? e.reason : e.type)));
+    expect(kinds.filter((k) => !k.includes('session')).slice(-3)).toEqual([['text_partial'], ['transcript'], ['stopped', 'transcript']]);
   });
 
   it('AC-03-19: provider lỗi giữa chừng → `failed`; provider ném lỗi (không có mục transcript) → vẫn đóng `failed`', async () => {

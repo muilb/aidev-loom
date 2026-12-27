@@ -6,8 +6,9 @@ import type { AgentEvent, AgentPartialText } from '@aidev/contracts';
 
 /**
  * Trạng thái chữ dở của một lượt.
- * - `open`: đã gửi `delta` cho khối đang viết mà provider chưa phát `AgentEvent` nào sau đó (02 §5: event đóng khối).
- * - `held`: chữ của khối chữ kế tiếp tới khi khối trước còn mở; gửi sau event kế tiếp để kernel không nối nhầm vào khối trước.
+ * - `open`: đã gửi `delta` có chữ cho khối đang viết mà provider chưa phát event `text` của khối đó. Khối chỉ có khoảng trắng
+ *   không tính: `mapMessage` không phát `text` cho nó.
+ * - `held`: chữ của khối chữ kế tiếp tới khi khối trước còn mở; gửi sau event `text` của khối trước để kernel không nối nhầm.
  */
 export interface PartialState {
   open: boolean;
@@ -17,6 +18,8 @@ export interface PartialState {
 export function newPartialState(): PartialState {
   return { open: false, held: null };
 }
+
+const hasText = (s: string): boolean => s.trim() !== '';
 
 /**
  * Một `stream_event` → tín hiệu chữ dở. `message_start` mới khi khối còn mở = SDK viết lại (thử lại lời gọi model sau
@@ -40,23 +43,23 @@ export function mapStreamEvent(msg: SDKPartialAssistantMessage, st: PartialState
     st.held += e.delta.text;
     return [];
   }
-  st.open = true;
+  st.open ||= hasText(e.delta.text);
   return [{ type: 'delta', text: e.delta.text }];
 }
 
-/** Provider vừa phát một `AgentEvent`: khối đang mở đã đóng; chữ đã giữ của khối kế tiếp được gửi lúc này. */
+/** Provider vừa phát event `text`: khối đang mở đã đóng; chữ đã giữ của khối kế tiếp được gửi lúc này. */
 export function partialClosed(st: PartialState): AgentPartialText[] {
-  const held = st.held;
+  const held = st.held ?? '';
   st.held = null;
-  st.open = held !== null && held !== '';
-  return st.open ? [{ type: 'delta', text: held ?? '' }] : [];
+  st.open = hasText(held);
+  return held === '' ? [] : [{ type: 'delta', text: held }];
 }
 
 /** Nối trạng thái chữ dở vào vòng lặp của provider. Không có `onPartialText` → không làm gì. */
 export interface PartialRelay {
   /** `stream_event` → chữ dở, trả `true` (message đã xử lý xong); message khác → `false`. */
   take(msg: SDKMessage): boolean;
-  /** Phát `events` qua provider, báo đóng khối sau mỗi event (khi kernel đã nhận event đó). */
+  /** Phát `events` qua provider; sau mỗi event `text` (khi kernel đã nhận) thì khối đang mở đóng. Event khác không ngắt khối. */
   after(events: Iterable<AgentEvent>): Generator<AgentEvent>;
 }
 
@@ -74,7 +77,7 @@ export function partialRelay(emit: ((p: AgentPartialText) => void) | undefined):
     *after(events) {
       for (const e of events) {
         yield e;
-        send(partialClosed(st));
+        if (e.type === 'text') send(partialClosed(st));
       }
     },
   };

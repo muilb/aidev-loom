@@ -13,7 +13,10 @@ export type PartialTextEvent = Extract<SessionTopicEvent, { type: 'text_partial'
 export interface PartialTextStream {
   /** Cho `AgentRunInput.onPartialText`. */
   readonly onPartialText: (p: AgentPartialText) => void;
-  /** Ngay trước mục transcript của `e`: đóng khối đang mở; trả event phải đẩy TRƯỚC mục đó, trong cùng lần `publish`. */
+  /**
+   * Ngay trước mục transcript của `e`: `e` kết thúc khối (`endsBlock`) → đóng khối đang mở, trả event phải đẩy TRƯỚC mục đó,
+   * trong cùng lần `publish`. Event khác tới giữa lúc viết → khối viết tiếp, trả rỗng.
+   */
   closeFor(e: AgentEvent): PartialTextEvent[];
   /** Hết lượt: khối còn mở (provider ném lỗi, hết stream không có done / error) đóng bằng `failed`; sau đó bỏ mọi tín hiệu. */
   finish(): void;
@@ -27,6 +30,11 @@ export interface PartialTextOptions {
   publish(events: PartialTextEvent[]): void;
   /** Lỗi của phần hiển thị không được làm hỏng lượt agent: báo rồi bỏ qua. */
   onError?(err: unknown): void;
+}
+
+/** `e` kết thúc khối đang viết: bản `text` đầy đủ của khối, hoặc event kết thúc lượt. Event khác (tool, usage…) không ngắt khối. */
+function endsBlock(e: AgentEvent): boolean {
+  return e.type === 'text' || e.type === 'done' || e.type === 'error';
 }
 
 /** Event kết thúc lượt → lý do đóng khối (02 §11): dừng / huỷ / budget / timeout là `stopped`, lỗi khác là `failed`. */
@@ -103,7 +111,7 @@ export function partialTextStream(o: PartialTextOptions): PartialTextStream {
         o.onError?.(err);
       }
     },
-    closeFor: (e) => end(endReasonOf(e)),
+    closeFor: (e) => (endsBlock(e) ? end(endReasonOf(e)) : []),
     finish() {
       const events = end('failed');
       finished = true;

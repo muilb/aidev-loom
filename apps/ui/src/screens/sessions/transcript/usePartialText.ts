@@ -4,7 +4,8 @@
 // màn khi khối còn đang viết: `seed` nạp bản hiện tại của engine (F03 R4d); khối bị ngắt thì rời màn hay tải lại là mất.
 import type { Id, PartialTextSnapshot, SessionTopicEvent } from '@aidev/contracts';
 import { useCallback, useEffect, useState } from 'react';
-import { EMPTY_PARTIAL, interruptOpen, partialEventsOf, reducePartial, seedPartial, type PartialState } from './partial.ts';
+import { useEngineRecovered } from '../../../engine/connection.tsx';
+import { EMPTY_PARTIAL, forgetClosed, interruptOpen, partialEventsOf, reducePartial, seedPartial, type PartialState } from './partial.ts';
 
 export interface UsePartialText {
   partial: PartialState;
@@ -43,6 +44,8 @@ export function usePartialText(sessionId: Id, stepRunId: Id | undefined, running
   useEffect(() => {
     if (running === false) setState((s) => (s.partial.open === null ? s : { ...s, partial: interruptOpen(s.partial) }));
   }, [running]);
+
+  useEngineRecovered(() => change(forgetClosed));
 
   return { partial: state.sessionId === sessionId ? state.partial : EMPTY_PARTIAL, feed, seed };
 }

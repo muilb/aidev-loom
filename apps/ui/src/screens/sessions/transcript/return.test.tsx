@@ -62,6 +62,24 @@ describe('T-04-36 — chữ đang viết khi quay lại (F03 R4d)', () => {
     expect(count('Câu trả lời đầy đủ')).toBe(1);
   });
 
+  it('T-04-37: khối xong trong lúc chờ trang đầu (câu trả lời mang bản cũ, tới sau push) → chỉ có bản đầy đủ', async () => {
+    const chat = fakeSession({ chat: true, state: 'running' });
+    const entry: TranscriptEntry = { id: `${RUN}-00001-000002`, stepRunId: RUN, turn: 1, ts: 1, item: { type: 'text', text: 'Đang viết dở, giờ đã xong' } };
+    const { engine } = setup();
+    // Engine đọc lúc khối còn đang viết; câu trả lời tới màn sau các push đẩy sau đó.
+    let answer = (): void => {};
+    engine.handle('session.transcript', () => new Promise((r) => (answer = () => r({ items: [], nextCursor: null, live: partialNow(2, 'Đang viết dở') }))));
+    renderWithEngine(<ConversationTab sessionId={chat.id} session={chat} />, { engine });
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.transcript')).toBe(true));
+    await act(async () => engine.emit(`session:${chat.id}`, [
+      { type: 'text_partial_end', stepRunId: RUN, turn: 1, block: 0, reason: 'final' }, { type: 'transcript', entries: [entry] },
+    ]));
+    await act(async () => answer());
+    await screen.findByText('Đang viết dở, giờ đã xong');
+    expect(document.querySelector('.tr-partial')).toBeNull();
+    expect(count('Đang viết dở')).toBe(1);
+  });
+
   it('AC-03-22: hai session cùng viết → đổi qua lại, mỗi session chỉ thấy chữ của chính nó', async () => {
     const [a, b] = [fakeSession({ chat: true, state: 'running', n: 1 }), fakeSession({ chat: true, state: 'running', n: 2 })];
     const { engine, live } = setup();
