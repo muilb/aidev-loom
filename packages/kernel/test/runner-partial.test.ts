@@ -105,10 +105,10 @@ describe('kernel/runner — chữ dở: gom, che, đóng khối (đơn vị, tim
       vi.advanceTimersByTime(FLUSH);
       h.delta('ba bốn ');
       const closed = h.s.closeFor(e);
-      const tail = reason === 'final' ? [] : [{ type: 'text_partial', stepRunId: 'sr1', turn: 1, block: 0, from: 7, text: ' ba bốn' }];
+      const tail = reason === 'final' ? [] : [{ type: 'text_partial', stepRunId: 'sr1', turn: 1, block: 0, seq: 2, from: 7, text: ' ba bốn' }];
       expect(closed, reason).toEqual([...tail, { type: 'text_partial_end', stepRunId: 'sr1', turn: 1, block: 0, reason }]);
       vi.advanceTimersByTime(FLUSH * 3);
-      expect(h.published).toEqual([[{ type: 'text_partial', stepRunId: 'sr1', turn: 1, block: 0, from: 0, text: 'một hai' }]]);
+      expect(h.published).toEqual([[{ type: 'text_partial', stepRunId: 'sr1', turn: 1, block: 0, seq: 1, from: 0, text: 'một hai' }]]);
     }
     const h = harness();
     h.delta('nháp cũ ');

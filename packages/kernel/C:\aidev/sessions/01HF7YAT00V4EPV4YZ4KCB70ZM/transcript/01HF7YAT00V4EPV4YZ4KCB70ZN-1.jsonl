@@ -1,0 +1,5 @@
+{"ts":1700000000000,"item":{"type":"turn","agent":{"provider":"fake","model":"fake-large"}}}
+{"ts":1700000000000,"item":{"type":"text","text":"ok"}}
+{"ts":1700000000000,"item":{"type":"usage","scope":"call","input":100,"output":10,"cacheRead":0,"cacheWrite":0}}
+{"ts":1700000000000,"item":{"type":"usage","scope":"session_total","input":100,"output":10,"cacheRead":0,"cacheWrite":0}}
+{"ts":1700000000000,"item":{"type":"done","sdkSessionId":"sdk-1","finalText":"ok"}}

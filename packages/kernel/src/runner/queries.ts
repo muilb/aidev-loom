@@ -1,10 +1,12 @@
 // Query xem session (F03 §6, T-03-04): `session.get`, `session.transcript` (trang ≤ 200, mới nhất trước, đọc lùi theo
-// vị trí dòng), `session.events` (event miền của session theo id, tăng dần hoặc mới nhất trước). Không query nào đọc quá 500 bản ghi (INV-11).
-import { ApiFailure, apiError, type ApiParsedInput, type DomainEventView, type TranscriptEntry } from '@aidev/contracts';
+// vị trí dòng; trang mới nhất kèm `live`: chữ đang viết, tin chưa chạy, F03 R4d), `session.events` (event miền của session theo id, tăng dần hoặc mới nhất trước). Không query nào đọc quá 500 bản ghi (INV-11).
+import { ApiFailure, apiError, type ApiParsedInput, type DomainEventView, type SessionTranscriptPage, type TranscriptEntry } from '@aidev/contracts';
 import type { EventRow } from '../events/index.ts';
 import { toView } from '../events/event-log.ts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow } from '../session/repo.ts';
+import type { KernelRuntime } from '../session/runtime.ts';
+import { sessionLive } from './live.ts';
 import { listTurnFiles, readTurn, type TurnFile } from './transcript.ts';
 
 type Page<T> = { items: T[]; nextCursor: string | null };
@@ -25,10 +27,14 @@ function before(f: TurnFile, c: { stepRunId: string; turn: number }): -1 | 0 | 1
   return f.turn === c.turn ? 0 : f.turn < c.turn ? -1 : 1;
 }
 
-export function sessionTranscript(services: KernelServices, home: string, input: ApiParsedInput<'session.transcript'>): Page<TranscriptEntry> {
+/**
+ * Trang mới nhất đọc `live` trong cùng lần xử lý đồng bộ với các mục (02 §11): khối vừa đóng đã có mục `text` trong trang
+ * và không còn trong `live`; tin vừa mở lượt đã có mục `user` và không còn là `queuedInput`.
+ */
+export function sessionTranscript(services: KernelServices, rt: KernelRuntime, input: ApiParsedInput<'session.transcript'>): SessionTranscriptPage {
   const row = requireSessionRow(services.db, input.sessionId);
   const c = input.cursor ? parseEntryCursor(input.cursor) : null;
-  let files = listTurnFiles(home, row.id);
+  let files = listTurnFiles(rt.home, row.id);
   if (input.stepRunId) files = files.filter((f) => f.stepRunId === input.stepRunId);
   const picked: TranscriptEntry[] = [];
   let more = false;
@@ -52,7 +58,8 @@ export function sessionTranscript(services: KernelServices, home: string, input:
     }
   }
   const first = picked[0];
-  return { items: picked, nextCursor: more && first ? first.id : null };
+  const page = { items: picked, nextCursor: more && first ? first.id : null };
+  return c ? page : { ...page, live: sessionLive(services, rt, row, input.stepRunId) };
 }
 
 export function sessionEvents(services: KernelServices, input: ApiParsedInput<'session.events'>): Page<DomainEventView> {
