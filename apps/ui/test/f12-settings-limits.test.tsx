@@ -242,3 +242,64 @@ describe('Settings › Giới hạn › Token đã dùng (T-12-36)', () => {
     expect(await screen.findByRole('columnheader', { name: 'キャッシュ読み取り' })).toBeTruthy();
   });
 });
+
+describe('Settings › Giới hạn: giữ bản nháp (T-12-52, F12 R25)', () => {
+  const nav = (name: string) => screen.findByRole('button', { name });
+  const maxParallel = async () => (await parallel()).getByRole('textbox', { name: 'Số session chạy cùng lúc' });
+  const tokens = async () => within((await budget()).getByRole('group', { name: 'Trần của mỗi session' })).getByRole('textbox', { name: 'Token' });
+
+  it('AC-12-43: sửa hai nhóm rồi qua danh mục khác, qua màn Audit và quay lại → không hỏi, còn dấu "chưa lưu" và đúng nội dung', async () => {
+    const env = await setup();
+    await env.replace(await maxParallel(), '9');
+    await env.replace(await tokens(), '1500000');
+    await env.user.click(await nav('Bảo mật'));
+    expect(screen.queryByRole('form', { name: 'Budget' })).toBeNull();
+    expect(await nav('Giới hạn chưa lưu')).toBeTruthy();
+    await env.user.click(within(screen.getByRole('navigation')).getByRole('button', { name: /^Audit/ }));
+    await env.user.click(within(screen.getByRole('navigation')).getByRole('button', { name: /^Settings/ }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await env.user.click(await nav('Giới hạn chưa lưu'));
+    expect(await maxParallel()).toHaveProperty('value', '9');
+    expect((await maxParallel()).getAttribute('aria-invalid')).toBe('true');
+    expect(await tokens()).toHaveProperty('value', '1500000');
+    expect(env.updates()).toEqual([]);
+  });
+
+  it('F12 R25: gõ lại giá trị đang lưu, hoặc lưu xong → hết dấu "chưa lưu"', async () => {
+    const env = await setup();
+    await env.replace(await maxParallel(), '3');
+    expect(await nav('Giới hạn chưa lưu')).toBeTruthy();
+    await env.replace(await maxParallel(), '2');
+    expect(await nav('Giới hạn')).toBeTruthy();
+    await env.replace(await maxParallel(), '3');
+    await env.user.click(save(await parallel()));
+    expect(await nav('Giới hạn')).toBeTruthy();
+    expect(await maxParallel()).toHaveProperty('value', '3');
+    await env.replace(await tokens(), '1500000');
+    await env.user.click(save(await budget()));
+    expect(await nav('Giới hạn')).toBeTruthy();
+    expect(await tokens()).toHaveProperty('value', '1500000');
+  });
+
+  it('F12 R25: rời danh mục lúc đang lưu → lưu xong bản nháp vẫn được bỏ; lưu lỗi thì còn', async () => {
+    let answer: (ok: boolean) => void = () => undefined;
+    const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'limits' } });
+    const update = settings.handlers['settings.update'];
+    if (!update) throw new Error('engine giả thiếu settings.update');
+    const env = await setup('vi', {
+      ...settings.handlers,
+      'settings.update': async (input) => {
+        if ('limits' in input && !(await new Promise<boolean>((r) => (answer = r)))) throw new Error('hỏng');
+        return update(input);
+      },
+    });
+    for (const [ok, name] of [[false, 'Giới hạn chưa lưu'], [true, 'Giới hạn']] as const) {
+      await env.replace(await maxParallel(), '4');
+      await env.user.click(save(await parallel()));
+      await env.user.click(await nav('Bảo mật'));
+      await act(async () => answer(ok));
+      await env.user.click(await nav(name));
+      expect(await maxParallel()).toHaveProperty('value', '4');
+    }
+  });
+});

@@ -885,6 +885,7 @@
   },
   "settings": {
     "categories": "Danh mục cài đặt",
+    "unsaved": "chưa lưu",
     "category": {
       "general": "Chung",
       "agent": "Agent",
