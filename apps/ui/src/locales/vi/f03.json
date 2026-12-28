@@ -214,6 +214,10 @@
     "events": "Sự kiện"
   },
   "changes": {
+    "total": "{{count}} file",
+    "totalPartial": "(tính trên {{count}} file đầu)",
+    "openAll": "Mở tất cả",
+    "closeAll": "Thu tất cả",
     "listLabel": "File thay đổi so với base",
     "loadFailed": "Không tải được danh sách thay đổi ({{code}}).",
     "fileFailed": "Không tải được nội dung file ({{code}}).",
