@@ -52,10 +52,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sh-spacer {
-  flex: 1;
-}
-
 /* Nút điều khiển xuống dòng cùng nhau, luôn sát mép phải. */
 .sh-actions {
   display: flex;

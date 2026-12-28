@@ -10,6 +10,7 @@ import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText 
 import { formatElapsed, useNow } from '../common/useNow.ts';
 import { ResumeFromButton } from './ResumeDialog.tsx';
 import { GitLine } from './GitLine.tsx';
+import { HeaderMenu } from './HeaderMenu.tsx';
 import { PauseButton, RerunButton, ResumeButton } from './RunButtons.tsx';
 import { BudgetMeters, IsolationLabel, ProjectName, RequestLine } from './SessionFacts.tsx';
 import { StopButton } from './StopButton.tsx';
@@ -70,7 +71,7 @@ export interface SessionHeaderProps {
   session: SessionDetail;
   /** Phần thêm bên phải dòng tiêu đề (chọn provider/model, "Chạy workflow…" của chat — F04). */
   extra?: ReactNode;
-  /** Mở session này trong cửa sổ mới (R1d). Vắng = không mở được (cửa sổ phụ, không có bridge) → không có nút. */
+  /** Mở session này trong cửa sổ mới (R1d). Vắng = không mở được (cửa sổ phụ, không có bridge) → menu "⋯" không có mục này. */
   onOpenInNewWindow?: ((sessionId: string) => void) | undefined;
   /** Đưa tới thẻ duyệt của `pendingApprovalId` (F03 R3). Vắng, hoặc engine không điền id → không có nút. */
   onOpenApproval?: (() => void) | undefined;
@@ -97,13 +98,10 @@ export function SessionHeader({ session, extra, onOpenInNewWindow, onOpenApprova
         {!chat && <IsolationLabel level={session.isolationLevel} />}
         {session.agent && session.agentUnscoped && <UnscopedBadge />}
         {extra}
-        {!chat && onOpenInNewWindow && (
-          <>
-            <span className="sh-spacer" />
-            <button type="button" className="sh-icon-btn" aria-label={t('header.openWindow')} title={t('header.openWindow')} onClick={() => onOpenInNewWindow(session.id)}>
-              <span aria-hidden="true">⧉</span>
-            </button>
-          </>
+        {!chat && (
+          <div className="sh-actions">
+            <HeaderMenu session={session} onOpenInNewWindow={onOpenInNewWindow} />
+          </div>
         )}
       </div>
       {!chat && session.request !== null && session.request.trim() !== '' && <RequestLine request={session.request} />}

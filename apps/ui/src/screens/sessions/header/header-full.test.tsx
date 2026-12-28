@@ -187,16 +187,22 @@ describe('Thông tin (F03 R1, R1d, R11)', () => {
     expect(screen.queryByText(/Jev/)).toBeNull();
   });
 
-  it('F03 R1d: nút Mở trong cửa sổ mới gọi khung với đúng session; khung không hỗ trợ thì không có nút', async () => {
+  it('F03 R1d: "Mở trong cửa sổ mới" nằm trong menu "⋯", gọi khung với đúng session; khung không hỗ trợ thì không có mục', async () => {
     const opened: string[] = [];
     const s = fakeSession();
     setup(s, { onOpen: (id) => opened.push(id) });
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Mở trong cửa sổ mới' }));
+    const user = userEvent.setup();
+    const more = await screen.findByRole('button', { name: 'Thao tác khác' });
+    expect(btn('Mở trong cửa sổ mới')).toBeNull();
+    await user.click(more);
+    await user.click(await screen.findByRole('menuitem', { name: 'Mở trong cửa sổ mới' }));
+    await waitFor(() => expect(document.activeElement).toBe(more));
     expect(opened).toEqual([s.id]);
     cleanup();
     setup(s);
-    await screen.findByRole('banner');
-    expect(btn('Mở trong cửa sổ mới')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác khác' }));
+    expect(await screen.findByRole('menuitem', { name: 'Đổi tên' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Mở trong cửa sổ mới' })).toBeNull();
   });
 });
 
