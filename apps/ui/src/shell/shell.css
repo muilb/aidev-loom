@@ -173,6 +173,8 @@
 /* --- Khung chính --- */
 .shell-main {
   grid-area: main;
+  /* Vùng đo chung (F16 R31): mọi màn đổi bố cục theo bề rộng khung chính bằng `@container main (…)`, không theo cửa sổ. */
+  container: main / inline-size;
   min-width: 0;
   overflow: auto;
   background: var(--bg);

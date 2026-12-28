@@ -5,7 +5,6 @@ import { AlertDialog, Dialog } from 'radix-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../../i18n/keys.ts';
-import '../common/controls.css';
 
 /** Đủ cho hộp thoại: chỉ cần tiêu đề hiện tại (session của cây hoặc mục chat). */
 export interface TitledItem {
