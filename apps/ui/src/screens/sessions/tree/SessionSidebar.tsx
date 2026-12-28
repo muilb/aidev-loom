@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { tKey } from '../../../i18n/keys.ts';
-import '../common/controls.css';
 import { SessionTreeView } from './SessionTreeView.tsx';
 import { useCollapsedProjects, useLocalCollapsed } from './useCollapsedProjects.ts';
 import { useSessionTree } from './useSessionTree.ts';

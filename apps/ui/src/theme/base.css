@@ -13,6 +13,13 @@
   --space-3: 12px;
   --space-4: 16px;
   --icon-bar-width: 48px;
+  /* Bề rộng nội dung (F16 R31, F03 R15). Mốc đổi bố cục đo theo khung chính: `@container main (…)`, xem shell.css. */
+  --w-content: 1000px;
+  --w-prose: 760px;
+  --w-two-col: 1600px;
+  --w-row: 640px;
+  --w-steps: 720px;
+  --w-number: 150px;
 }
 
 *,
