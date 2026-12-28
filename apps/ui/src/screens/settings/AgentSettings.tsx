@@ -1,6 +1,6 @@
 // Settings › Agent (F12 R5–R7; T-12-08): provider từ registry + trạng thái đăng nhập (không tốn token, không hiện
 // giá trị key) + hướng dẫn; chuỗi agent theo vai trò gốc; kết quả resolve thực tế cho một project.
-// Nhãn "mặc định" / "đã sửa" theo `agentRoleSources`; "Về mặc định" → `settings.update({agents:{roles:{<role>:null}}})`
+// Nhãn "mặc định" / "đã sửa" theo `agentRoleSources`; "Điền lại mặc định" rồi Lưu → `settings.update({agents:{roles:{<role>:null}}})`
 // (AC-12-40). Phase 2 (T-12-34): reviewer có `diversity`, vai trò của workflow có `onUnavailable` (R6b; T-12-51); dòng bị chặn bởi `readScope` cấp app;
 // cảnh báo ngay khi chuỗi rỗng / toàn mục không dùng được (AC-12-19); chú thích "project X đang ghi đè" (AC-12-29);
 // đích `provider:<id>` của khung cuộn tới provider (AC-16-05). Vai trò tuỳ chỉnh (R6c; T-12-35): hộp "Thêm vai trò", lồng dưới
@@ -16,6 +16,7 @@ import { ResolveList } from '../projects/ResolveList.tsx';
 import { AddRoleDialog } from './AddRoleDialog.tsx';
 import { customRolesOf } from './custom-role-model.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
+import { assignmentToSave } from './agent-model.ts';
 import { CustomRoleList, customRoleDraftKey } from './CustomRoles.tsx';
 import { useRoleMutations, useUpdateSettings } from './hooks.ts';
 import { OverriddenBy } from './OverriddenBy.tsx';
@@ -63,7 +64,7 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
   function send(role: AgentRole, assignment: RoleAssignment | null) {
     return update.mutateAsync({ agents: { roles: { [role]: assignment } } }).then(() => void qc.invalidateQueries({ queryKey: ['agents.resolve'] }));
   }
-  const save = (role: AgentRole, chain: AgentRef[] | null) => send(role, chain === null ? null : { ...agents.roles[role], chain });
+  const save = (role: AgentRole, chain: AgentRef[] | null) => send(role, assignmentToSave(chain, agents.roles[role], view.agentDefaults.roles[role].chain));
   /** Cách gán vai trò đang dùng (đã sửa, hoặc mặc định built-in). Đổi tuỳ chọn khi đang mặc định → lưu kèm chuỗi mặc định. */
   const assignmentOf = (role: AgentRole) => agents.roles[role] ?? view.agentDefaults.roles[role];
   const saveOptions = (role: AgentRole, patch: ReviewerPatch) => void send(role, { ...assignmentOf(role), ...patch }).catch(() => undefined);
@@ -78,7 +79,7 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
   return (
     <div className="st-form st-wide">
       <h3>{t('agentSettings.providersTitle')}</h3>
-      <ProviderList items={providers.data.items} />
+      <ProviderList items={providers.data.items} readScope={view.security.readScope} />
       <h3>{t('agentSettings.rolesTitle')}</h3>
       {roles.isError && <p className="st-hint">{t('agentSettings.overriddenByError', { code: toApiError(roles.error).code })}</p>}
       {AGENT_ROLES.map((role) => (

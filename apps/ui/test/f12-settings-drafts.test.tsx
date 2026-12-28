@@ -72,7 +72,7 @@ describe('Settings: giữ bản nháp khi đổi danh mục (T-12-52)', () => {
     expect(model(await group('Tester (tester)')).value).toBe('claude-rieng');
   });
 
-  it('F12 R25: model có dấu cách thừa → lưu bản đã cắt và hết bản nháp; bỏ phần đã sửa thì bản nháp cũng mất', async () => {
+  it('F12 R25: model có dấu cách thừa → lưu bản đã cắt và hết bản nháp; điền lại mặc định là bản nháp, Lưu xong thì hết', async () => {
     const env = await open('agent');
     await env.press(await group(IMPL), 'Thêm dòng');
     type(model(await group(IMPL)), ' claude-x ');
@@ -80,7 +80,10 @@ describe('Settings: giữ bản nháp khi đổi danh mục (T-12-52)', () => {
     await waitFor(() => expect(env.marked('Agent')).toBe(false));
     expect(model(await group(IMPL)).value).toBe('claude-x');
     type(model(await group(IMPL)), 'claude-y');
-    await env.press(await group(IMPL), 'Về mặc định');
+    await env.press(await group(IMPL), 'Điền lại mặc định');
+    await env.go('Bảo mật');
+    await env.go('Agent chưa lưu');
+    await env.press(await group(IMPL), 'Lưu');
     await waitFor(() => expect(env.marked('Agent')).toBe(false));
     expect(within(await group(IMPL)).queryByRole('combobox', { name: 'Model dòng 1' })).toBeNull();
   });
