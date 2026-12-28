@@ -97,13 +97,13 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
 export function LimitsSettings({ view }: { view: Pick<SettingsView, 'limits' | 'budget'> }) {
   return (
     <Columns
-      left={<ParallelLimits limits={view.limits} />}
-      right={
+      left={
         <>
-          <BudgetLimits budget={view.budget} />
+          <ParallelLimits limits={view.limits} />
           <TokenUsage />
         </>
       }
+      right={<BudgetLimits budget={view.budget} />}
     />
   );
 }

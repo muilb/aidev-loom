@@ -12,16 +12,21 @@ import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
 
-const FIRST: Record<(typeof SETTINGS_CATEGORIES)[number], [left: string, right: string]> = {
-  general: ['Ngôn ngữ', 'Dọn dữ liệu'],
-  agent: ['Provider', 'Planner (lập kế hoạch)'],
-  jev: ['Kết nối', 'Thử câu hỏi'],
-  limits: ['Chạy song song', 'Budget'],
-  security: ['Mức cô lập', 'Guard'],
+/** Tên thẻ theo thứ tự ở mỗi cột (Owner chốt 2026-12-28, issue #690). */
+const CARDS: Record<(typeof SETTINGS_CATEGORIES)[number], [left: string[], right: string[]]> = {
+  general: [['Ngôn ngữ giao diện', 'Giao diện', 'Cửa sổ và thông báo', 'Khi đóng cửa sổ'], ['Dọn dữ liệu']],
+  agent: [['Implementer (viết code)', 'Reviewer (review)'], ['Planner (lập kế hoạch)', 'Assistant (chat)', 'Vai trò của project', 'Kết quả resolve thực tế']],
+  jev: [['Kết nối', 'Cài đặt'], ['Lượng dùng Jev', 'Thử câu hỏi', 'Điểm quyết định built-in']],
+  limits: [['Chạy song song', 'Token đã dùng trong 24 giờ qua'], ['Budget']],
+  security: [['Phạm vi đọc của agent', 'Guard'], ['Mức cô lập agent', 'Danh sách nhạy cảm (luôn chặn)', 'Đường dẫn bảo vệ mặc định', 'Khoá audit', 'Gói chẩn đoán']],
 };
 
+/** Tên các thẻ nằm ngay trong cột, không tính thẻ lồng bên trong. */
+const cards = (column: Element) =>
+  [...column.children].filter((e) => e.matches('.st-group')).map((e) => e.querySelector('h3, legend')?.textContent ?? '');
+
 describe('Settings: hai cột (T-16-49)', () => {
-  it.each(SETTINGS_CATEGORIES)('AC-16-28 (một phần): nhóm %s có hai cột, cột nào cũng có nội dung, đúng thứ tự đọc', async (category) => {
+  it.each(SETTINGS_CATEGORIES)('AC-16-28 (một phần): nhóm %s có hai cột, đúng thẻ ở mỗi cột và đúng thứ tự', async (category) => {
     const settings = seededSettings({ lastScreen: 'settings', settings: { category } });
     const projects = createFakeProjects();
     await renderInShell({
@@ -38,6 +43,6 @@ describe('Settings: hai cột (T-16-49)', () => {
       expect(found).toHaveLength(2);
       return found;
     });
-    await waitFor(() => columns.forEach((c, i) => expect(c.textContent?.trim().startsWith(FIRST[category][i as 0 | 1])).toBe(true)));
+    await waitFor(() => expect(columns.map(cards)).toEqual(CARDS[category]));
   });
 });

@@ -129,6 +129,7 @@ function Usage({ status }: { status: DecisionsStatus }) {
 }
 
 /** `settings` = cài đặt đang lưu; đổi cài đặt thì kết quả thử cũ bị bỏ (`key`). */
+/** Hai cột của nhóm Jev; `children` là form cài đặt, nằm dưới thẻ kết nối. */
 export function JevStatus({ settings, unsaved, children }: { settings: DecisionsAppSettings; unsaved: boolean; children: ReactNode }) {
   const { t } = useTranslation('f12');
   const id = useId();
@@ -158,12 +159,12 @@ export function JevStatus({ settings, unsaved, children }: { settings: Decisions
             <p className="st-hint">{t('jev.connection.free')}</p>
             <Probe key={JSON.stringify(settings)} disabled={disabled} />
           </section>
-          {q.data && <Usage status={q.data} />}
           {children}
         </>
       }
       right={
         <>
+          {q.data && <Usage status={q.data} />}
           <JevPlayground points={q.data?.points} disabled={disabled} settingsKey={JSON.stringify(settings)} />
           {q.data && <JevPoints points={q.data.points} />}
         </>

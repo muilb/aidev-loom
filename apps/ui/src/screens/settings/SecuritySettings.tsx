@@ -97,6 +97,12 @@ export function SecuritySettings({ security }: { security: AppSettings['security
     <Columns
       left={
         <>
+          <ReadScopeSection value={security.readScope} />
+          <GuardSection guards={security.guards} />
+        </>
+      }
+      right={
+        <>
           {iso.isError ? (
             <p className="st-error" role="alert">
               {t('settings.loadError', { code: toApiError(iso.error).code })}
@@ -104,18 +110,12 @@ export function SecuritySettings({ security }: { security: AppSettings['security
           ) : (
             <IsolationSection level={iso.data.level} fallbackKill={iso.data.treeKill === 'taskkill'} />
           )}
-          <ReadScopeSection value={security.readScope} />
           {iso.isSuccess && (
             <>
               <PatternList kind="sensitive" items={iso.data.sensitive} />
               <PatternList kind="protectedPaths" items={iso.data.protectedPaths} />
             </>
           )}
-        </>
-      }
-      right={
-        <>
-          <GuardSection guards={security.guards} />
           <AuditKeySection />
           <DiagnosticsSection />
         </>
