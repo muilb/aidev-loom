@@ -215,7 +215,6 @@ describe('NewSessionDialog (T-02-03)', () => {
     await env.user.type(requestBox(), 'hỏi');
     expect(await screen.findByText('Không có agent dùng được cho vai trò: assistant.')).toBeTruthy();
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
-    await env.user.click(screen.getByText('Xem trước'));
     expect(screen.getByText(/bỏ qua claude \/ sonnet: chưa đăng nhập/)).toBeTruthy();
     expect(screen.getByText('Mức A — agent có quyền như tài khoản của bạn')).toBeTruthy();
   });

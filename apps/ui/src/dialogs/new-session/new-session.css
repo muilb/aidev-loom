@@ -10,9 +10,13 @@
   top: 8vh;
   left: 50%;
   transform: translateX(-50%);
-  width: min(720px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, calc(100vw - 32px));
   max-height: 84vh;
+  /* Màn tin cậy workflow cuộn cả hộp; form thì chỉ `.ns-body` cuộn, hàng nút đứng yên. */
   overflow: auto;
+  container-type: inline-size;
   padding: var(--space-4);
   background: var(--surface-raised);
   color: var(--fg);
@@ -28,7 +32,31 @@
 .ns-form {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+}
+
+.ns-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  min-height: 0;
+  overflow: auto;
+  /* Chừa chỗ cho viền focus của ô sát mép vùng cuộn. */
+  padding: 4px;
+}
+
+@container (min-width: 800px) {
+  .ns-body {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.ns-col {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .ns-row,
@@ -41,7 +69,6 @@
 .ns-project {
   flex-direction: row;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-2);
 }
 
@@ -127,6 +154,11 @@ section:first-child > .ns-workflow-group {
   content: ' · ';
 }
 
+.ns-preview h3 {
+  margin: 0 0 var(--space-1);
+  font-size: 1em;
+}
+
 .ns-preview dl {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -149,6 +181,11 @@ section:first-child > .ns-workflow-group {
 }
 
 .ns-actions {
+  flex: none;
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--space-3) 4px 4px;
+  border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -200,16 +237,20 @@ section:first-child > .ns-workflow-group {
   gap: var(--space-2);
 }
 
-/* Budget trong Xem trước (R6b): ô token và phút cạnh nhau, lỗi + trần dưới mỗi ô. */
+/* Budget (R6b): ô token và phút cạnh nhau, lỗi + trần dưới mỗi ô. */
 .ns-budget {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
   align-items: flex-start;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
 }
 
 .ns-budget-field input {
-  inline-size: 12ch;
+  inline-size: 15ch;
 }
 
 .ns-budget > .ns-hint,
@@ -218,13 +259,13 @@ section:first-child > .ns-workflow-group {
   margin: 0;
 }
 
-/* Base và cảnh báo không chặn trong Xem trước (R7). */
+/* Base và cảnh báo không chặn (R7). */
 .ns-base {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   align-items: baseline;
-  margin: var(--space-2) 0;
+  margin: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: var(--space-2);
@@ -239,6 +280,10 @@ section:first-child > .ns-workflow-group {
 .ns-warn {
   margin: var(--space-1) 0;
   color: var(--warning);
+}
+
+.ns-col > .ns-warn {
+  margin: 0;
 }
 
 .ns-files {
