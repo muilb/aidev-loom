@@ -31,14 +31,14 @@ export function useFilterSidebar(): FilterSidebarApi {
   };
 }
 
-/** `count` = 0 thì nút chỉ ghi "Bộ lọc". */
-export function FilterButton({ api, count }: { api: FilterSidebarApi; count: number }) {
+/** `count` = 0 thì nút chỉ ghi `label` (mặc định "Bộ lọc"). */
+export function FilterButton({ api, count, label }: { api: FilterSidebarApi; count: number; label?: string | undefined }) {
   const { t } = useTranslation('f13');
   if (!api.needsButton) return null;
   return (
     // Bấm vào khung chính là đóng lớp phủ: chặn ở nút, nếu không thì vừa đóng xong đã mở lại.
     <button type="button" className="sh-btn" aria-expanded={api.shown} onPointerDown={(e) => e.stopPropagation()} onClick={api.toggle}>
-      {count > 0 ? t('filter.openCount', { n: count }) : t('filter.label')}
+      {count > 0 ? t('filter.openCount', { n: count }) : (label ?? t('filter.label'))}
     </button>
   );
 }

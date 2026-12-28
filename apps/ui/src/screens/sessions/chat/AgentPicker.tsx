@@ -1,4 +1,4 @@
-// Chọn provider + model ở header chat (F04 R6, AC-04-07 phần UI). Đổi → `chat.setAgent`, có hiệu lực từ lượt sau
+// Chọn provider + model trong khung ô nhập, cạnh nút Gửi (F04 R6, AC-04-07 phần UI). Đổi → `chat.setAgent`, có hiệu lực từ lượt sau
 // (engine ghi `chat_agent_changed`). Trong lúc engine đổi: hiện agent vừa chọn và "Đang đổi agent…" (`useAgentSwitch`).
 // Mục không chọn được bị khoá và ghi lý do (chưa đăng nhập, `team_restricted`, `read_scope`…; Codex từ Phase 2, T-04-29).
 // Engine từ chối → mục đó khoá theo lý do engine trả về.

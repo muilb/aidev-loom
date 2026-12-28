@@ -1,7 +1,7 @@
 // Tóm tắt payload của event miền cho tab Sự kiện (F03 R7): một dòng `khoá=giá trị` cho cột Tóm tắt, bản đầy đủ (JSON)
 // bung ra khi cần. Payload ≤ 8 KB (F13 R2); việc che bí mật do từng nơi phát event làm,
 // UI hiện nguyên giá trị engine trả; chữ do agent đặt hiện qua `visibleCode`.
-import type { DomainEventView, EventActor, InputValues } from '@aidev/contracts';
+import { APPROVAL_DECISIONS, APPROVAL_KINDS, type DomainEventView, type EventActor, type InputValues } from '@aidev/contracts';
 import { visibleCode } from '../common/visibleText.ts';
 
 const SUMMARY_MAX = 160;
@@ -45,6 +45,24 @@ export function decidedApprovalId(e: Pick<DomainEventView, 'type' | 'payload'>):
   if (e.type !== 'approval_decided' || typeof e.payload !== 'object' || e.payload === null) return null;
   const id: unknown = (e.payload as Record<string, unknown>)['approvalId'];
   return typeof id === 'string' && id !== '' ? id : null;
+}
+
+/** Một thẻ đã quyết định ở cuối tab Sự kiện; `kind` / `decision` lạ hoặc thiếu (bản ghi cũ) → null, dòng thẻ chỉ hiện thời điểm. */
+export interface DecidedCardRef {
+  approvalId: string;
+  ts: number;
+  kind: (typeof APPROVAL_KINDS)[number] | null;
+  decision: (typeof APPROVAL_DECISIONS)[number] | 'submit' | null;
+}
+
+export function decidedCards(events: readonly DomainEventView[]): DecidedCardRef[] {
+  const known = <T extends string>(values: readonly T[], v: unknown): T | null => values.find((x) => x === v) ?? null;
+  return events.flatMap((e) => {
+    const approvalId = decidedApprovalId(e);
+    if (approvalId === null) return [];
+    const p = e.payload as Record<string, unknown>;
+    return [{ approvalId, ts: e.ts, kind: known(APPROVAL_KINDS, p['kind']), decision: known([...APPROVAL_DECISIONS, 'submit'] as const, p['decision']) }];
+  });
 }
 
 /**

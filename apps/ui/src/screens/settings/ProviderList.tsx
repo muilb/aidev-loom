@@ -66,9 +66,15 @@ function ProviderItem({ p, readScope }: { p: ProviderStatus; readScope: ReadScop
   });
   return (
     <li ref={ref} tabIndex={-1} className="st-group" aria-label={name}>
-      <strong>{name}</strong> <span className="st-hint">{t('agentSettings.sdk', { version: p.sdkVersion ?? '—' })}</span>
-      <div>{t('agentSettings.roles', { roles: p.manifest.roles.join(', ') })}</div>
-      <div className={p.auth.state === 'ok' ? 'st-ok' : 'st-error'}>{t(`agentSettings.auth.${p.auth.state}`)}</div>
+      <div className="st-head">
+        <div>
+          <strong>{name}</strong>
+          <div className="st-hint">
+            {t('agentSettings.sdk', { version: p.sdkVersion ?? '—' })} · {t('agentSettings.roles', { roles: p.manifest.roles.join(', ') })}
+          </div>
+        </div>
+        <div className={p.auth.state === 'ok' ? 'st-ok' : 'st-error'}>{t(`agentSettings.auth.${p.auth.state}`)}</div>
+      </div>
       {p.auth.state !== 'ok' && <LoginHelp auth={p.manifest.auth} />}
       {p.auth.state === 'ok' && scopeBlocks(p, readScope) && <p className="st-warn">{t('agentSettings.scopeBlocked')}</p>}
       {p.modelsError !== null && <p className="st-hint">{t('agentSettings.modelsError')}</p>}

@@ -214,6 +214,10 @@
     "events": "Sự kiện"
   },
   "changes": {
+    "total": "{{count}} file",
+    "totalPartial": "(tính trên {{count}} file đầu)",
+    "openAll": "Mở tất cả",
+    "closeAll": "Thu tất cả",
     "listLabel": "File thay đổi so với base",
     "loadFailed": "Không tải được danh sách thay đổi ({{code}}).",
     "fileFailed": "Không tải được nội dung file ({{code}}).",
@@ -274,6 +278,12 @@
     }
   },
   "events": {
+    "cards": "Thẻ đã quyết định",
+    "showCard": "Xem thẻ",
+    "submitted": "Đã trả lời",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép.",
+    "copyFailed": "Không sao chép được.",
     "table": "Sự kiện của session",
     "time": "Thời điểm",
     "type": "Loại",

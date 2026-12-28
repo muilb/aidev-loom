@@ -69,6 +69,24 @@ describe('F13 R5: bộ lọc Audit ở sidebar (T-13-25)', () => {
     expect(document.activeElement).toBe(button('Báo cáo usage'));
   });
 
+  it('F13 R7: các ô chọn của báo cáo ở sidebar; cửa sổ hẹp mở bằng nút "Tuỳ chọn báo cáo", ngày ngược thì khung chính báo khi sidebar ẩn', async () => {
+    const user = await open(1000);
+    await user.click(button('Báo cáo usage'));
+    expect(main().queryByRole('group', { name: 'Tuỳ chọn báo cáo' })).toBeNull();
+    expect(main().queryByRole('button', { name: /^Bộ lọc/ })).toBeNull();
+    await user.click(button('Tuỳ chọn báo cáo'));
+    const options = within(within(sidebar() as HTMLElement).getByRole('group', { name: 'Tuỳ chọn báo cáo' }));
+    expect(document.activeElement).toBe(options.getByRole('combobox', { name: 'Nhóm theo' }));
+    await user.clear(options.getByLabelText('Từ ngày'));
+    await user.type(options.getByLabelText('Từ ngày'), '2026-12-09');
+    await user.clear(options.getByLabelText('đến ngày'));
+    await user.type(options.getByLabelText('đến ngày'), '2026-12-08');
+    expect(options.getByRole('alert')).toBeTruthy();
+    expect(main().queryByRole('alert')).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(main().getByRole('alert').textContent).toBe('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
+  });
+
   it('cửa sổ rộng, sidebar ẩn bằng Ctrl+B: có nút "Bộ lọc", bấm thì sidebar hiện lại và focus vào ô đầu', async () => {
     const user = await open(1280);
     await user.keyboard('{Control>}b{/Control}');

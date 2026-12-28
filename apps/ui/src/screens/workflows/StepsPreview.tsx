@@ -1,5 +1,5 @@
-// Khung xem trước của màn Workflows (F05 R5, AC-05-09; T-05-05), chỉ đọc: bước đánh số, `on_fail.goto` là mũi tên lùi
-// `✕→ <đích>` kèm số lần tối đa, điều kiện `when`, bước tự chèn (`auto`) hiện mờ kèm chữ "tự chèn" (NFR-09).
+// Khung xem trước của màn Workflows (F05 R5, AC-05-09; T-05-05), chỉ đọc: bảng bước (số thứ tự, tên, loại, ghi chú; T-05-16);
+// `on_fail` ghi bằng chữ kèm số lần tối đa, điều kiện `when`, bước tự chèn (`auto`) hiện mờ kèm chữ "tự chèn" (NFR-09).
 // Đọc đúng dòng đang chọn (`source`, kể cả dòng bị che). Màn này không nhập tham số nên không gạch bước theo `skipped` (đó
 // là theo tham số đang nhập, F02 R6): chỉ hiện điều kiện. Tên, loại bước, `when` là chữ của repo: hiện như dữ liệu.
 import type { PreviewOnFail, PreviewStep, WorkflowSummary } from '@aidev/contracts';
@@ -11,44 +11,36 @@ import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 
-/** Nhánh khi bước trượt: ký hiệu cho mắt, câu đầy đủ cho trình đọc màn hình. `stop` là mặc định nên không ghi. */
+/** Nhánh khi bước trượt, ghi bằng chữ. `stop` là mặc định nên không ghi. */
 export function OnFail({ onFail }: { onFail: PreviewOnFail }) {
   const { t } = useTranslation('f05');
   if (onFail === 'stop') return null;
-  if (onFail === 'continue') return <span className="wf-step-note">{t('step.continue')}</span>;
-  const step = visibleName(onFail.goto);
-  return (
-    <span className="wf-step-goto">
-      <span aria-hidden="true">
-        <span className="wf-step-arrow">✕→ {step}</span> <span className="wf-step-note">{t('step.max', { max: onFail.maxAttempts })}</span>
-      </span>
-      <span className="visually-hidden">{t('step.goto', { step, max: onFail.maxAttempts })}</span>
-    </span>
-  );
+  return <span className="wf-step-fail">{onFail === 'continue' ? t('step.continue') : t('step.goto', { step: visibleName(onFail.goto), max: onFail.maxAttempts })}</span>;
 }
 
-function Step({ s }: { s: PreviewStep }) {
+function Step({ s, index }: { s: PreviewStep; index: number }) {
   const { t } = useTranslation('f05');
   return (
-    <li className="wf-step" data-step={s.id} data-auto={s.auto ? 'true' : undefined}>
-      <div className="wf-step-head">
-        <span className="wf-step-name">{visibleName(s.id)}</span>
-        {s.auto && <span className="wf-step-auto">{t('step.auto')}</span>}
-        <OnFail onFail={s.onFail} />
-      </div>
-      <div className="wf-step-note">
+    <tr className="wf-step" data-step={s.id} data-auto={s.auto ? 'true' : undefined}>
+      <td className="wf-step-no">{index}</td>
+      <th scope="row" className="wf-step-name">
+        {visibleName(s.id)}
+      </th>
+      <td className="wf-step-uses">
         <bdi>{visibleName(s.uses)}</bdi>
+      </td>
+      <td className="wf-step-notes">
+        {s.auto && <span className="wf-step-auto">{t('step.auto')}</span>} <OnFail onFail={s.onFail} />
         {s.when !== null && (
-          <>
-            {' · '}
+          <div>
             {t('step.when')}{' '}
             <code>
               <bdi>{visibleName(s.when)}</bdi>
             </code>
-          </>
+          </div>
         )}
-      </div>
-    </li>
+      </td>
+    </tr>
   );
 }
 
@@ -85,11 +77,22 @@ export function StepsPreview({ workflow: { id, source }, projectId }: StepsPrevi
         <p role="status">{t('common:status.loading')}</p>
       ) : (
         <>
-          <ol className="wf-steps" aria-label={t('f02:preview.steps')}>
-            {q.data.steps.map((s) => (
-              <Step key={s.id} s={s} />
-            ))}
-          </ol>
+          <table className="wf-steps" aria-label={t('f02:preview.steps')}>
+            <thead className="visually-hidden">
+              <tr>
+                {(['no', 'name', 'uses', 'notes'] as const).map((c) => (
+                  <th key={c} scope="col">
+                    {t(`step.col.${c}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {q.data.steps.map((s, i) => (
+                <Step key={s.id} s={s} index={i + 1} />
+              ))}
+            </tbody>
+          </table>
           {q.data.steps.some((s) => s.auto) && <p className="wf-hint">{t('preview.autoHint')}</p>}
         </>
       )}

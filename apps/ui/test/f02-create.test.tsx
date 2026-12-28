@@ -77,7 +77,7 @@ describe('Danh sách workflow theo nguồn (F02 R3)', () => {
   it('nhóm built-in → của tôi → project, bỏ nhóm trống; nhãn "ghi đè" ở dòng của project; lọc giữ nhóm', async () => {
     const env = setup({ workflows: [OVERRIDE, MINE, FAKE_CHAT_WORKFLOW] });
     await env.open({ projectId: WEB });
-    const groups = screen.getAllByRole('region').map((g) => [within(g).getByRole('heading').textContent, within(g).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)]);
+    const groups = within(screen.getByRole('group', { name: 'Workflow' })).getAllByRole('region').map((g) => [within(g).getByRole('heading').textContent, within(g).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)]);
     expect(groups).toEqual([
       ['built-in', ['chat']],
       ['của tôi', ['mine']],
@@ -85,7 +85,7 @@ describe('Danh sách workflow theo nguồn (F02 R3)', () => {
     ]);
     expect(within(screen.getByRole('region', { name: 'project' })).getByText('ghi đè')).toBeTruthy();
     await env.user.type(screen.getByRole('searchbox', { name: 'Lọc workflow' }), 'riêng');
-    expect(screen.getAllByRole('region')).toHaveLength(1);
+    expect(within(screen.getByRole('group', { name: 'Workflow' })).getAllByRole('region')).toHaveLength(1);
     expect(screen.getByRole('region', { name: 'của tôi' })).toBeTruthy();
   });
 

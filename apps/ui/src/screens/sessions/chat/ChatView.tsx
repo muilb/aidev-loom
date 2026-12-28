@@ -69,19 +69,14 @@ export function ChatView({ session }: { session: SessionDetail }) {
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
   return (
     <div className="ch">
-      <SessionHeader session={session} extra={
-          <>
-            <AgentPicker session={session} agentSwitch={agentSwitch} />
-            <RunWorkflowButton session={session} />
-          </>
-        } />
+      <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
       <TurnStatus session={session} sending={outgoing?.sending === true} />
       <div className="ch-transcript">
         <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
       </div>
       {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
       {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
-      <Composer send={send} canSend={chatCanSend(session)} projectId={session.projectId} />
+      <Composer send={send} canSend={chatCanSend(session)} projectId={session.projectId} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
     </div>
   );
 }
