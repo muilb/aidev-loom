@@ -11,7 +11,6 @@ import { useNow } from '../sessions/common/useNow.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { formatDeadline, formatDuration } from './format.ts';
 import { usePendingList, type PendingList } from './usePendingList.ts';
-import '../sessions/common/controls.css';
 import './needs-you.css';
 
 /** `unknown`: chưa đọc được danh sách project nên không kết luận là đã gỡ. */
