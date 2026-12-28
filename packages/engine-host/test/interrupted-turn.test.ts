@@ -53,6 +53,8 @@ describe('engine-host — lượt bị ngắt khi engine chết (T-06-60)', () =
     await e.call('command', 'session.resume', { sessionId });
     await until(async () => (await session()).state === 'waiting', 'lượt chạy lại xong');
     expect(db.prepare(TURNS_SQL).all()).toEqual([INTERRUPTED, { ...INTERRUPTED, sdk: 'fake-session', i: 300, o: 20, cr: 0, cw: 0, error: null }]);
+    // Lượt chạy lại có số thứ tự riêng nên không ghi nối vào transcript của lượt bị ngắt.
+    expect(db.prepare('SELECT COUNT(DISTINCT transcript_path) AS files FROM agent_turns').get()).toEqual({ files: 2 });
     expect((await session()).usage).toMatchObject({ turns: 2, inputTokens: 600, outputTokens: 36, cacheReadTokens: 140 });
   }, 60_000);
 });
