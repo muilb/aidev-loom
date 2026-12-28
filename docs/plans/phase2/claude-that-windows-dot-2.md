@@ -8,7 +8,7 @@
 | Mục | Kết quả |
 |---|---|
 | 1. Chữ hiện dần (#650, #651, #656, #665) | **đạt** |
-| 2. Engine bị giết giữa lượt (T-04-35, AC-16-26) | **đạt về hành vi, chưa đạt thời gian ở lần này**; đo lại khi chỉ mở một app: báo sau 24 đến 48 ms (yêu cầu ≤ 2 giây). Chưa kiểm `agent_turns` (chờ #673) |
+| 2. Engine bị giết giữa lượt (T-04-35, AC-16-26) | **đạt về hành vi, chưa đạt thời gian ở lần này**; đo lại khi chỉ mở một app: báo sau 24 đến 48 ms (yêu cầu ≤ 2 giây). `agent_turns` (T-06-60, #673): **đạt** |
 | 3. Chat đổi Codex → Claude (T-04-32) | **chưa kiểm được**: tài khoản Codex hết hạn mức |
 | 4. Lệnh shell của agent (T-06-52, T-06-54) | **đạt** |
 | 5. Memory (T-15-12) | **đạt** |
@@ -57,6 +57,23 @@ Giết đúng tiến trình engine của app thử lúc Claude đang viết. Hai
 
 - Chữ đang viết chuyển thành "Bị ngắt". Trước khi giết và sau khi chạy lại đều chỉ có một engine; engine mới là tiến trình khác.
 - Chat thành `failed` / `interrupted`, chạy tiếp được. "Tiếp tục chat" chạy lại tin dở; sau đó gửi tin mới và nhận được câu trả lời.
+
+#### Lượt bị ngắt trong `agent_turns` (T-06-60, #673)
+
+Bản đóng gói mới từ `int/p2-2a` @ `e03ba2d1`, cùng ngày. Hai kiểu, mỗi kiểu một lần, ngắt lúc Claude đã đọc file xong và đang viết:
+
+| | Chỉ giết engine (chat, lượt 2) | Giết cả app (`implement`, bước `plan`) |
+|---|---|---|
+| Dòng mới cho lượt bị ngắt | 1 | 1 |
+| Token vào / ra, bằng tổng các lần gọi trong transcript | 11 585 / 11 | 12 773 / 5 |
+| `error_code`, chi phí, `sdk_session_id` | `aborted`, trống, trống | `aborted`, trống, trống |
+| `ended_at` | 0,9 giây trước lúc giết | 0,6 giây trước lúc giết (mở lại app sau hơn 8 giây) |
+
+- Token của lượt bị ngắt có trong usage của session và trong báo cáo usage. Có đúng một event `agent_turn` cho lượt đó.
+- Chạy tiếp: thêm một dòng mới và một tệp transcript mới; dòng của lượt bị ngắt không đổi. Tổng của session bằng tổng các dòng.
+- Điều #673 ghi là chưa đo: chạy tiếp chat bị giết thì Claude **không** tự cộng token của lượt bị ngắt. Tổng phiên Claude báo sau đó
+  (12 771 token vào) bằng đúng lượt 1 cộng lượt chạy tiếp (6 770 + 6 001), nên không bị tính hai lần. Đo một lần.
+- Token ra của lượt bị ngắt thấp hơn thật nhiều (11 token, trong khi màn đã hiện hơn 300 ký tự), đúng giới hạn #673 đã nêu.
 
 ### 3. Chat đổi Codex → Claude
 
