@@ -3,6 +3,31 @@
 > Demo cuối phase theo [kế hoạch Phase 2](README.md) §3 và §6. Owner chạy trên máy Windows và quyết đạt hay không; Ra Soat chuẩn bị
 > và ghi kết quả. Đi qua đúng 5 tiêu chí thoát, với Claude, Codex và Jev thật. Dự kiến 20 đến 30 phút, có tốn hạn mức.
 
+## Kết quả demo (Owner, 2026-12-28)
+
+**Owner chốt M3 đạt ngày 2026-12-28** (trong chat với Ra Soat): Phase 2 đạt tiêu chí thoát, phần Codex thử lại sau.
+
+Owner tự chạy từ 16:11 đến 16:22 trên máy Windows, bản đóng gói từ `int/p2-2a` @ `25a759b0`, model mặc định của app, Jev thật
+(`jev-1.14.0`), repo GitHub private dùng riêng cho demo. Ra Soat đối chiếu bằng cách đọc DB và log của app demo, không sửa gì.
+
+| Tiêu chí | Kết quả | Căn cứ |
+|---|---|---|
+| 1. `implement` chạy tới PR | **đạt** | Đủ 8 bước qua lần đầu; Owner duyệt plan và thay đổi; PR thật được tạo, đúng 2 file, có nhãn `aidev`. Xong sau khoảng 2 phút |
+| 2. Chat chọn Claude hoặc Codex | **Claude đạt; Codex chưa kiểm lại** | Đổi `sonnet` → `haiku` → `sonnet` trong một chat, mỗi lượt đúng model và nhớ nội dung trước. Codex dựa vào lần chạy thật ngày 23/12 ([T-06-34](t-06-34-codex-that.md)), trên bản cũ hơn |
+| 3. Mọi INV có test | **đạt** | INV-01 đến INV-21 đều có test; `gates (windows-latest)` xanh trên `25a759b0` |
+| 4. Fake agent và fake decision đi mọi nhánh | **đạt** | Cùng job trên; `e2e` của commit này xanh 63/63 ca |
+| 5. `decide` với Jev thật và nhánh dự phòng | **đạt** cả bốn ca | Bảng dưới |
+
+| Ca của tiêu chí 5 | Nguồn quyết định | Bước đã chạy |
+|---|---|---|
+| Jev tắt | dự phòng (`disabled`) | `do-feature` |
+| Jev bật, yêu cầu sửa tài liệu | Jev, nhãn `docs` | `do-docs` |
+| Jev bật, yêu cầu sửa lỗi | Jev, nhãn `bugfix` | `do-bugfix` |
+| Jev bật nhưng thiếu khoá | dự phòng (`error`) | `do-feature` |
+
+- Không gặp lỗi nào trong buổi demo.
+- **Còn nợ:** thử lại chat với Codex thật trên bản mới, khi Codex dùng được trên máy Owner. Owner chốt M3 không chờ phần này.
+
 ## Kết quả chạy trước (Ra Soat, 2026-12-28)
 
 Bản đóng gói từ `int/p2-2a` @ `953989d4` cộng bản sửa Jev của PR #683, Claude `haiku`, dữ liệu tạm.
