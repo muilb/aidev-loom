@@ -5,7 +5,7 @@ import type { ApprovalView } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderShellApp } from '../../../../test/shell/helpers.tsx';
 import { fakeCheckStep, fakeDecisionPayload, fakeInputPayload, fakePolicyPayload, fakeReviewPayload, registerFakeApproval, registerFakeInput } from '../../../components/approval/fake.ts';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
@@ -21,14 +21,19 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   delete (Element.prototype as { checkVisibility?: unknown }).checkVisibility;
 });
 
-/** Dạng thanh: ô nhập trong thẻ chưa mở thì ẩn, như CSS dưới 1 100 px. */
+/** Dạng thanh: ô nhập trong thẻ chưa mở thì ẩn, như CSS dưới 1 100 px; phần tử ẩn không nhận focus, như trình duyệt. */
 function bar() {
   Element.prototype.checkVisibility = function (this: Element) {
     return !(this.matches('input, textarea, select') && this.closest('.ny-card[data-open="false"]'));
   };
+  const focus = HTMLElement.prototype.focus;
+  vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, o) {
+    if (this.checkVisibility()) focus.call(this, o);
+  });
 }
 
 async function open(payload: ApprovalView['payload']) {
