@@ -25,7 +25,6 @@
 }
 
 .ny-card .ap-body { min-height: 0; overflow: auto; }
-
 .ny-card .ap-form { flex: none; }
 
 /* Thẻ input / quyết định không có .ap-body: cả thẻ cuộn, nút Gửi dính đáy. */
@@ -47,7 +46,6 @@
   }
 
   .ny-toggle { display: none; }
-
   /* Bảng finding / policy vừa cột: đường dẫn xuống dòng, không đẩy nút Bỏ qua ra ngoài. */
   .ny-card .ap-policy :is(td, th) {
     padding-inline: 2px;
