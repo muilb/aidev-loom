@@ -9,11 +9,11 @@ export function AuditNav({ view, onSelect }: { view: AuditView; onSelect(view: A
   const { t } = useTranslation('f13');
   return (
     // Không dùng <nav>: thanh icon của khung là vùng điều hướng duy nhất, như danh mục của Settings.
-    <section className="sh-nav" aria-label={t('nav.label')}>
-      <ul>
+    <section aria-label={t('nav.label')}>
+      <ul className="sh-nav">
         {(['events', 'usage'] as const).map((v) => (
           <li key={v}>
-            <button type="button" aria-current={v === view ? 'page' : undefined} onClick={() => onSelect(v)}>
+            <button type="button" className="sh-nav-item" aria-current={v === view ? 'page' : undefined} onClick={() => onSelect(v)}>
               {t(LABELS[v])}
             </button>
           </li>
