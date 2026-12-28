@@ -24,7 +24,7 @@ async function open(category: 'security' | 'jev', isolation: Partial<ApiOutput<'
     ...createFakeGuards(() => settings.current().security.guards).handlers,
     'isolation.status': (input) => ({ ...agents['isolation.status'](input), ...isolation }),
   });
-  await screen.findByRole('heading', { level: 1, name: 'Settings' });
+  await screen.findByRole('heading', { level: 1, name: category === 'jev' ? 'Jev' : 'Bảo mật' });
   return userEvent.setup();
 }
 const card = (name: string) => screen.findByRole('region', { name }, { timeout: 5000 });
