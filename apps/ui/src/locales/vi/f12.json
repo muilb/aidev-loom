@@ -752,10 +752,12 @@
     },
     "sensitive": {
       "title": "Danh sách nhạy cảm (luôn chặn)",
+      "summary": "Chỉ xem. Tool file của agent không đọc, không sửa được các đường dẫn này; có ngoại lệ, mở để xem.",
       "hint": "Agent không đọc, không sửa được các đường dẫn này bằng tool file, ở mọi phạm vi đọc (trừ provider không chặn được từng lần đọc như Codex). Ngoại lệ: .env.example, .env.sample, .env.template và worktree của chính session. Danh sách có sẵn trong app, chỉ xem, không tắt được."
     },
     "protectedPaths": {
       "title": "Đường dẫn bảo vệ mặc định",
+      "summary": "Chỉ xem. Project thêm được, không bớt được.",
       "hint": "Agent sửa các đường dẫn này thì bước policy báo vi phạm trước khi tạo PR. Chỉ xem; project thêm được trong .aidev/policy.yaml, không bớt được."
     },
     "listMissing": "Engine chưa trả danh sách này nên app không hiện được.",
@@ -848,6 +850,7 @@
       },
       "test": {
         "title": "Thử guard",
+        "summary": "Thử một lần gọi tool qua các tầng kiểm tra.",
         "hint": "Thử một lần gọi tool qua các tầng kiểm tra. App chạy thật lệnh của các guard đang bật và đã lưu trên máy này, không tạo session, không chạy tool. Thời gian của guard giữ chạy không gồm lúc khởi động.",
         "tool": "Tool",
         "input": "Input mẫu (JSON)",
@@ -1059,6 +1062,7 @@
     },
     "test": {
       "title": "Thử câu hỏi",
+      "summary": "Soạn một câu hỏi rồi gửi thật tới Jev. Tốn lượt gọi và token.",
       "hint": "Soạn một câu hỏi như step decide của workflow rồi gửi thật tới Jev để xem Jev trả lời và aidev quyết định thế nào. Tốn lượt gọi và token; không tính vào trần của session, không ghi vào danh sách quyết định.",
       "template": {
         "label": "Mẫu sẵn",
@@ -1156,6 +1160,7 @@
     },
     "points": {
       "title": "Điểm quyết định built-in",
+      "summary": "Những chỗ aidev tự hỏi Jev. Ngưỡng và chế độ cố định trong app.",
       "hint": "Những chỗ aidev tự hỏi Jev. Ngưỡng và chế độ cố định trong app, chỉ đổi qua ADR kèm báo cáo đo. Tỉ lệ tính trên {{days}} ngày gần nhất, mọi project.",
       "col": {
         "point": "Điểm",
@@ -1222,7 +1227,10 @@
       }
     },
     "config": {
-      "title": "Cài đặt"
+      "title": "Cài đặt",
+      "rare": "Các ô ít dùng",
+      "rareValues": "Model {{model}} · chờ {{timeout}} giây · tối đa {{calls}} lần gọi mỗi session",
+      "rareError": "Có ô chưa đúng. Mở phần này để sửa."
     },
     "profile": {
       "label": "Profile endpoint",

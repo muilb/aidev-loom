@@ -204,9 +204,9 @@ describe('màn Memory (T-15-17)', () => {
     await t.user.paste('x'.repeat(101));
     expect((await screen.findByRole('alert')).textContent).toBe('Tối đa 100 ký tự.');
     expect(tag.getAttribute('aria-invalid')).toBe('true');
-    await new Promise((r) => setTimeout(r, 400));
+    // Bộ lọc áp sau khi ngừng gõ (`FILTER_DEBOUNCE_MS`): danh sách biến mất là lúc bộ lọc sai đã áp.
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Mục memory' })).toBeNull(), { timeout: 5000 });
     expect(t.lists()).toHaveLength(before);
-    expect(screen.queryByRole('list', { name: 'Mục memory' })).toBeNull();
   });
 
   it('F15 R55: chi tiết mục — thân, áp dụng cho, tag, liên kết, backlink, nguồn, số lần dùng; bấm liên kết mở mục kia', async () => {

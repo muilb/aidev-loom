@@ -9,6 +9,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { SecurityConfirm } from '../projects/SecurityConfirm.tsx';
 import { JevStatus } from './JevStatus.tsx';
+import { More } from './MoreCard.tsx';
 import { NumberField } from './NumberField.tsx';
 import { useUpdateSettings } from './hooks.ts';
 import { PINNED_MODELS, TIMEOUT_SECONDS, checkJev, isKeyEnvName, keyEnvReason, looksLikeKey, usesOtherKeyEnv, withProfile, type JevDraft, type JevField, type KeyEnvReason } from './jev-model.ts';
@@ -135,6 +136,19 @@ function ProfileField({ saved, form }: { saved: DecisionsAppSettings; form: JevF
   );
 }
 
+/** Tiêu đề của các ô ít dùng: giá trị đang có, hoặc báo có ô sai để người dùng mở ra sửa (ô sai làm nút Lưu tắt). */
+function RareSummary({ draft, saved, invalid }: { draft: JevDraft; saved: DecisionsAppSettings; invalid: ReadonlySet<JevField> }) {
+  const { t } = useTranslation('f12');
+  const value = (key: JevField) => draft[key] ?? savedText(saved, key);
+  const wrong = (['model', 'timeout', 'calls'] as const).some((k) => invalid.has(k));
+  return (
+    <>
+      <strong>{t('jev.config.rare')}</strong>
+      {wrong ? <span className="st-error">{t('jev.config.rareError')}</span> : <span className="st-hint">{t('jev.config.rareValues', { model: value('model'), timeout: value('timeout'), calls: value('calls') })}</span>}
+    </>
+  );
+}
+
 function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormState }) {
   const { t } = useTranslation('f12');
   const id = useId();
@@ -156,30 +170,32 @@ function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormSt
         onChange={(v) => form.setField('keyEnv', v)}
         onPaste={form.pasteKeyEnv}
       />
-      <TextField
-        id={`${id}-model`}
-        label={t('jev.model.label')}
-        value={draft.model ?? saved.model}
-        hint={t('jev.model.hint', { model: PINNED_MODELS[profile] })}
-        error={invalid.has('model') ? t('jev.model.error', { model: PINNED_MODELS[profile] }) : undefined}
-        onChange={(v) => form.setField('model', v)}
-      />
-      <NumberField
-        id={`${id}-timeout`}
-        label={t('jev.timeout.label')}
-        value={draft.timeout ?? savedText(saved, 'timeout')}
-        hint={t('jev.timeout.hint', TIMEOUT_SECONDS)}
-        error={invalid.has('timeout') ? t('limits.parallel.rangeError', TIMEOUT_SECONDS) : undefined}
-        onChange={(v) => form.setField('timeout', v)}
-      />
-      <NumberField
-        id={`${id}-calls`}
-        label={t('jev.calls.label')}
-        value={draft.calls ?? savedText(saved, 'calls')}
-        hint={t('jev.calls.hint', calls)}
-        error={invalid.has('calls') ? t('limits.parallel.rangeError', calls) : undefined}
-        onChange={(v) => form.setField('calls', v)}
-      />
+      <More summary={<RareSummary draft={draft} saved={saved} invalid={invalid} />}>
+        <TextField
+          id={`${id}-model`}
+          label={t('jev.model.label')}
+          value={draft.model ?? saved.model}
+          hint={t('jev.model.hint', { model: PINNED_MODELS[profile] })}
+          error={invalid.has('model') ? t('jev.model.error', { model: PINNED_MODELS[profile] }) : undefined}
+          onChange={(v) => form.setField('model', v)}
+        />
+        <NumberField
+          id={`${id}-timeout`}
+          label={t('jev.timeout.label')}
+          value={draft.timeout ?? savedText(saved, 'timeout')}
+          hint={t('jev.timeout.hint', TIMEOUT_SECONDS)}
+          error={invalid.has('timeout') ? t('limits.parallel.rangeError', TIMEOUT_SECONDS) : undefined}
+          onChange={(v) => form.setField('timeout', v)}
+        />
+        <NumberField
+          id={`${id}-calls`}
+          label={t('jev.calls.label')}
+          value={draft.calls ?? savedText(saved, 'calls')}
+          hint={t('jev.calls.hint', calls)}
+          error={invalid.has('calls') ? t('limits.parallel.rangeError', calls) : undefined}
+          onChange={(v) => form.setField('calls', v)}
+        />
+      </More>
       <div className="st-actions">
         <p className={update.isError ? 'st-error' : 'st-status'} role="status" aria-live="polite">
           {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('settings.saved') : ''}
