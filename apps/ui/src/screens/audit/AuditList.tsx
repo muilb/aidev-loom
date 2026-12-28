@@ -126,7 +126,7 @@ export function AuditList({ q, ...actions }: { q: AuditQuery } & RowActions) {
   return (
     <>
       {!moreFailed && error}
-      <table className="au-table">
+      <table className="au-table au-events">
         <caption className="visually-hidden">{t('list.table')}</caption>
         <thead>
           <tr>

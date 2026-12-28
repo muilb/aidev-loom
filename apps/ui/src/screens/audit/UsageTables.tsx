@@ -151,7 +151,7 @@ export function MemoryTable({ memory: m }: { memory: UsageReport['memory'] }) {
     ['share', fmt.share(m.shareOfBudgetTokens), 'estimate'],
   ] as const;
   return (
-    <section aria-labelledby={id}>
+    <section className="au-usage-memory" aria-labelledby={id}>
       <h3 id={id}>{t('usage.memory.title')}</h3>
       <Table labelId={id} cols={[t('usage.memory.item'), t('usage.memory.value'), t('usage.memory.measure')]}>
         <tbody>

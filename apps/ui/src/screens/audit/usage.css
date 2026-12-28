@@ -52,6 +52,12 @@
   white-space: nowrap;
 }
 
+/* Bề rộng theo hình đã duyệt (Owner chọn 2026-12-28): bảng token và bảng Jev trải hết khung, trình duyệt chia phần thừa cho mọi
+   cột theo nội dung; bảng Memory chỉ có ba cột hẹp nên không giãn hết khung. */
+.au-usage .au-usage-memory {
+  max-width: 700px;
+}
+
 .au-usage-total {
   font-weight: 600;
 }
