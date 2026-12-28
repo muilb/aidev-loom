@@ -25,3 +25,40 @@ describe('CSS của apps/ui', () => {
     expect(stack).toEqual([]);
   });
 });
+
+/** Khối khai báo của đúng một selector, trong hoặc ngoài @container. */
+const rule = (css: string, selector: string) => css.split('}').map((b) => b.split('{')).filter((b) => b.at(-2)?.trim() === selector).map((b) => b.at(-1) ?? '');
+
+describe('T-16-50: nền chung cho mọi màn', () => {
+  it('kiểu chung nạp đúng một lần ở main.tsx, trước App nên CSS của màn ghi đè được', () => {
+    const importers = globSync('**/*.{ts,tsx}', { cwd: SRC }).filter((f) => /import '[^']*controls\.css'/.test(readFileSync(resolve(SRC, f), 'utf8')));
+    expect(importers).toEqual(['main.tsx']);
+    const main = readFileSync(resolve(SRC, 'main.tsx'), 'utf8');
+    const order = ["'./theme/base.css'", "'./theme/controls.css'", "'./app/App.tsx'"].map((x) => main.indexOf(x));
+    expect(order.every((x) => x > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('F16 R31: biến bề rộng đúng số trong spec', () => {
+    const base = read('theme/base.css');
+    const widths = Object.fromEntries([...base.matchAll(/--(w-[a-z-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    expect(widths).toEqual({ 'w-content': '1000px', 'w-prose': '760px', 'w-two-col': '1600px', 'w-row': '640px', 'w-steps': '720px', 'w-number': '150px' });
+  });
+
+  it('F16 R31: khung chính là vùng đo tên `main`; khung hai cột chỉ chia cột từ 1 200 px', () => {
+    expect(rule(read('shell/shell.css'), '.shell-main').join()).toMatch(/container:\s*main \/ inline-size;/);
+    const css = read('theme/controls.css');
+    const [narrow, wide, ...rest] = rule(css, '.sh-two-col');
+    expect(rest).toEqual([]);
+    expect(narrow).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
+    expect(narrow).toMatch(/max-width:\s*var\(--w-two-col\);/);
+    expect(wide).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    expect(css).toMatch(/@container main \(min-width: 1200px\) \{\s*\.sh-two-col \{/);
+  });
+
+  it('nút chính khi tắt giữ màu chữ trên nền nhấn (không bị `.sh-btn:disabled` đổi sang chữ mờ)', () => {
+    const css = read('theme/controls.css');
+    expect(rule(css, '.sh-btn-primary:disabled').join()).toMatch(/color:\s*var\(--accent-fg\);/);
+    expect(css.indexOf('.sh-btn-primary:disabled')).toBeGreaterThan(css.indexOf('.sh-btn:disabled'));
+  });
+});
