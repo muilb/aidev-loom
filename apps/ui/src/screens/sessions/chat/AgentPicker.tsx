@@ -1,30 +1,45 @@
 // Chọn provider + model ở header chat (F04 R6, AC-04-07 phần UI). Đổi → `chat.setAgent`, có hiệu lực từ lượt sau
-// (engine ghi `chat_agent_changed`). Mục không chọn được bị khoá và ghi lý do (chưa đăng nhập, `team_restricted`,
-// `read_scope`…; Codex từ Phase 2, T-04-29). Engine từ chối → mục đó khoá theo lý do engine trả về.
-import { RESOLVE_SKIP_REASONS, type AgentChoice, type ApiError, type ResolveSkipReason, type SessionDetail } from '@aidev/contracts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+// (engine ghi `chat_agent_changed`). Trong lúc engine đổi: hiện agent vừa chọn và "Đang đổi agent…" (`useAgentSwitch`).
+// Mục không chọn được bị khoá và ghi lý do (chưa đăng nhập, `team_restricted`, `read_scope`…; Codex từ Phase 2, T-04-29).
+// Engine từ chối → mục đó khoá theo lý do engine trả về.
+import { RESOLVE_SKIP_REASONS, type ResolveSkipReason, type SessionDetail } from '@aidev/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
-import { toApiError } from '../../../engine/transport.ts';
 import { tKey } from '../../../i18n/keys.ts';
 import { useProjects } from '../../projects/hooks.ts';
 import { useSettings } from '../../settings/hooks.ts';
-import { sessionKey } from '../header/useSessionDetail.ts';
 import { agentOptions, chatLimits, chatResolution, optionValue } from './agentOptions.ts';
+import type { AgentSwitch, AgentSwitchStatus } from './useAgentSwitch.ts';
 
 const REASON: Record<ResolveSkipReason, string> = Object.fromEntries(
   RESOLVE_SKIP_REASONS.map((r) => [r, tKey(`f04:agent.reason.${r}`)]),
 ) as Record<ResolveSkipReason, string>;
 
-export function AgentPicker({ session }: { session: SessionDetail }) {
+/** Kết quả lần đổi gần nhất, cạnh ô chọn. */
+function SwitchHint({ id, status }: { id: string; status: AgentSwitchStatus }) {
+  const { t } = useTranslation('f04');
+  if (status.kind === 'idle') return null;
+  if (status.kind === 'failed') {
+    return (
+      <span id={id} className="ch-error" role="alert">
+        {status.reason ? t('agent.refused', { reason: t(REASON[status.reason]) }) : t('agent.failed', { code: status.error.code })}
+      </span>
+    );
+  }
+  return (
+    <span id={id} className="ch-hint" role="status">
+      {t(status.kind === 'switching' ? 'agent.switching' : 'agent.nextTurn')}
+    </span>
+  );
+}
+
+export function AgentPicker({ session, agentSwitch }: { session: SessionDetail; agentSwitch: AgentSwitch }) {
   const { t } = useTranslation('f04');
   const engine = useEngine();
-  const qc = useQueryClient();
   const hintId = useId();
-  const [error, setError] = useState<ApiError | null>(null);
-  const [changed, setChanged] = useState(false);
-  const [refused, setRefused] = useState<{ ref: AgentChoice; reason: ResolveSkipReason }[]>([]);
+  const { status, refused, change } = agentSwitch;
   const projectId = session.projectId ?? undefined;
   const resolve = useQuery({
     queryKey: ['agents.resolve', projectId ?? null],
@@ -33,33 +48,23 @@ export function AgentPicker({ session }: { session: SessionDetail }) {
   const providers = useQuery({ queryKey: ['providers.status'], queryFn: () => engine.call('providers.status', {}) });
   const limits = useChatLimits(projectId);
   const options = agentOptions(chatResolution(resolve.data?.roles ?? []), providers.data?.items ?? [], session.agent, limits, refused);
-  const value = session.agent ? optionValue(session.agent) : '';
+  const shown = status.kind === 'switching' ? status.to : session.agent;
+  const value = shown ? optionValue(shown) : '';
 
-  const onChange = async (v: string) => {
+  const onChange = (v: string) => {
     const opt = options.find((o) => optionValue(o) === v);
     if (!opt || opt.disabledReason !== null) return;
-    setError(null);
-    try {
-      const out = await engine.call('chat.setAgent', { sessionId: session.id, provider: opt.provider, model: opt.model });
-      qc.setQueryData(sessionKey(session.id), out.session);
-      setChanged(true);
-    } catch (err) {
-      const e = toApiError(err);
-      setError(e);
-      const reason = Object.values(e.agentErrors ?? {}).flat()[0]?.reason;
-      if (reason) setRefused((prev) => [...prev, { ref: { provider: opt.provider, model: opt.model }, reason }]);
-    }
+    change({ provider: opt.provider, model: opt.model });
   };
-  const refusedNow = error ? Object.values(error.agentErrors ?? {}).flat()[0]?.reason : undefined;
 
   return (
     <span className="ch-agent">
       <select
         className="ch-agent-select"
         aria-label={t('agent.label')}
-        aria-describedby={changed || error ? hintId : undefined}
+        aria-describedby={status.kind !== 'idle' ? hintId : undefined}
         value={value}
-        onChange={(e) => void onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
       >
         {value === '' && <option value="">{t('agent.none')}</option>}
         {options.map((o) => (
@@ -70,15 +75,7 @@ export function AgentPicker({ session }: { session: SessionDetail }) {
           </option>
         ))}
       </select>
-      {(changed || error) && (
-        <span id={hintId} className={error ? 'ch-error' : 'ch-hint'} role={error ? 'alert' : 'status'}>
-          {refusedNow
-            ? t('agent.refused', { reason: t(REASON[refusedNow]) })
-            : error
-              ? t('agent.failed', { code: error.code })
-              : t('agent.nextTurn')}
-        </span>
-      )}
+      <SwitchHint id={hintId} status={status} />
     </span>
   );
 }

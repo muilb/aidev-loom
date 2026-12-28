@@ -37,6 +37,8 @@ export type TranscriptRow =
   | ToolRow
   | { kind: 'compacted'; key: string }
   | { kind: 'error'; key: string; code: AgentErrorCode }
+  /** Lượt dừng theo ý người dùng hoặc engine (`aborted`): không phải lỗi. */
+  | { kind: 'stopped'; key: string }
   /** Chữ dở của khối bị ngắt (F03 R4c, `partial.ts`): chỉ ở state của màn, không phải mục transcript. */
   | { kind: 'interrupted'; key: string; text: string };
 
@@ -109,7 +111,7 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
         rows.push({ kind: 'compacted', key: e.id });
         break;
       case 'error':
-        rows.push({ kind: 'error', key: e.id, code: it.code });
+        rows.push(it.code === 'aborted' ? { kind: 'stopped', key: e.id } : { kind: 'error', key: e.id, code: it.code });
         break;
       // `usage` (số liệu budget, hiện ở header) và `done` (trùng text cuối) không có dòng riêng.
       default:

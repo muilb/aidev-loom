@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TRANSCRIPT_PAGE_MAX, type Id, type TranscriptEntry } from '@aidev/contracts';
+import { TRANSCRIPT_PAGE_MAX, type AgentErrorCode, type Id, type TranscriptEntry } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -98,6 +98,14 @@ describe('tab Hội thoại (T-03-02)', () => {
     expect(screen.getByText(/chat không ghi file/)).toBeTruthy();
     expect(screen.getByText('Mình không sửa được file.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Write src\/x\.ts.*bị chặn/ })).toBeTruthy();
+  });
+
+  it('T-04-38: lượt bị dừng (`aborted`) → "Đã dừng lượt.", không phải dòng lỗi; hết giờ và lỗi khác vẫn là dòng lỗi', async () => {
+    const error = (n: number, code: AgentErrorCode) => entry(S1, n, { type: 'error', code, message: 'x', retryable: false });
+    setup(new Map([[S1, [error(1, 'aborted'), error(2, 'timeout'), error(3, 'internal')]]]));
+    expect((await screen.findByText('Đã dừng lượt.')).className).toBe('tr-note');
+    expect([...document.querySelectorAll('.tr-error')].map((e) => e.textContent)).toEqual(['Lượt agent gặp lỗi (timeout).', 'Lượt agent gặp lỗi (internal).']);
+    expect(screen.queryByText(/aborted/)).toBeNull();
   });
 
   it('F03 R4: tool call thu gọn một dòng, bấm (hoặc Enter) để bung input + kết quả', async () => {

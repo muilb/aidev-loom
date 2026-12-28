@@ -16,6 +16,7 @@ import { BudgetPrompt } from './BudgetPrompt.tsx';
 import { Composer } from './Composer.tsx';
 import { needsResume, ResumePrompt } from './ResumePrompt.tsx';
 import { useOutgoing } from './useOutgoing.ts';
+import { useAgentSwitch } from './useAgentSwitch.ts';
 import { RunWorkflowButton } from './RunWorkflowButton.tsx';
 import './chat.css';
 
@@ -64,12 +65,13 @@ function TurnStatus({ session, sending }: { session: SessionDetail; sending: boo
 }
 
 export function ChatView({ session }: { session: SessionDetail }) {
-  const { outgoing, send } = useOutgoing(session.id);
+  const agentSwitch = useAgentSwitch(session.id);
+  const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
   return (
     <div className="ch">
       <SessionHeader session={session} extra={
           <>
-            <AgentPicker session={session} />
+            <AgentPicker session={session} agentSwitch={agentSwitch} />
             <RunWorkflowButton session={session} />
           </>
         } />
@@ -78,7 +80,7 @@ export function ChatView({ session }: { session: SessionDetail }) {
         <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
       </div>
       {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
-      {needsResume(session) && <ResumePrompt session={session} />}
+      {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
       <Composer send={send} canSend={chatCanSend(session)} projectId={session.projectId} />
     </div>
   );
