@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // T-04-34 (F03 R4c, R4d) trên bản đóng gói E2E: câu trả lời hiện dần trong chat, engine thật + provider giả. Kịch bản
 // `partial` (`aidev/fake-script@1`) gửi từng mẩu chữ dở và dừng ở file "cổng" tới khi test mở, nên "đang viết dở" do test điều
-// khiển, không đoán bằng thời gian. Nhịp gom 100 ms, che khoá, đợt vẽ và a11y đã có test đơn vị (kernel `runner-partial`,
+// khiển, không đoán bằng thời gian. Nhịp gom, đợt vẽ và a11y đã có test đơn vị (kernel `runner-partial`,
 // apps/ui `transcript/`); ở đây kiểm cả đường provider → engine → main → trang.
 import fs from 'node:fs';
 import path from 'node:path';
