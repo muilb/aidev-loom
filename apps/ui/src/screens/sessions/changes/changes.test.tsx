@@ -10,6 +10,7 @@ import { fakeSession } from '../fake/sessions.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { SessionView } from '../view/SessionView.tsx';
+import { hunkLineNumbers } from './model.ts';
 
 beforeAll(() => installFakeLayout());
 afterEach(cleanup);
@@ -196,6 +197,62 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     await waitFor(() => expect(document.querySelectorAll('.cg-line')).toHaveLength(2));
     expect(document.querySelectorAll('.cg-line')[1]?.textContent).toBe('+if (isAdmin) {⟨U+202E⟩ } ⟨U+2066⟩// cmt\t⟨U+200B⟩⟨U+E0041⟩⟨U+2028⟩\n');
     expect(diffCalls(engine, evil)).toBe(1);
+  });
+
+  it('F03 R5: đầu tab có tổng file, dòng thêm, dòng xoá; quá 500 file → nói rõ tổng tính trên phần đã liệt kê', async () => {
+    const { user } = setup({ diff: { files: [fakeDiffFile('a.ts', { added: 5, deleted: 2 }), fakeDiffFile('b.ts', { added: 7, deleted: 0 })] } });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (2)' }));
+    expect(document.querySelector('.cg-total')?.textContent).toBe('2 file +12 −2');
+    cleanup();
+    const r2 = setup({ diff: { files: [fakeDiffFile('a.ts', { added: 5, deleted: 2 })], moreFiles: 1200 } });
+    await r2.user.click(await screen.findByRole('tab', { name: 'Thay đổi (1201)' }));
+    expect(document.querySelector('.cg-total')?.textContent).toBe('1201 file +5 −2 (tính trên 1 file đầu)');
+  });
+
+  it('F03 R5: "Mở tất cả" tải từng file, file sau chờ file trước (kể cả file lỗi); "Thu tất cả" giữa chừng → phần còn lại không tải', async () => {
+    const files = ['a.ts', 'b.ts', 'c.ts', 'd.ts'];
+    const { engine, user } = setup({ diff: { files: files.map((f) => fakeDiffFile(f)) } });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (4)' }));
+    const waiting: { file: string; finish: (ok: boolean) => void }[] = [];
+    engine.handle('session.diff', ({ file = '' }) =>
+      new Promise((resolve, reject) => {
+        const body = { file: { hunks: `@@ -1 +1 @@\n+${file}\n`, truncated: false, binary: false } };
+        waiting.push({ file, finish: (ok) => (ok ? resolve(body as never) : reject(new ApiFailure(apiError('internal', 'hỏng')))) });
+      }),
+    );
+    const asked = () => waiting.map((w) => w.file);
+    await user.click(screen.getByRole('button', { name: 'Mở tất cả' }));
+    await waitFor(() => expect(asked()).toEqual(['a.ts']));
+    expect(row('b.ts').getAttribute('aria-expanded')).toBe('false');
+    await act(async () => waiting[0]?.finish(false));
+    await waitFor(() => expect(asked()).toEqual(['a.ts', 'b.ts']));
+    // Tự thu file đang tải: hàng chờ vẫn đi tiếp.
+    await user.click(row('b.ts'));
+    await waitFor(() => expect(asked()).toEqual(['a.ts', 'b.ts', 'c.ts']));
+    await user.click(screen.getByRole('button', { name: 'Thu tất cả' }));
+    await act(async () => waiting[2]?.finish(true));
+    expect(files.map((f) => row(f).getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
+    expect(asked()).toEqual(['a.ts', 'b.ts', 'c.ts']);
+  });
+
+  it('F03 R5: file đang chờ tải biến mất khi danh sách làm mới → "Mở tất cả" vẫn mở tiếp file còn lại', async () => {
+    const { engine, store, user } = setup({ diff: { files: [fakeDiffFile('a.ts'), fakeDiffFile('b.ts')] } });
+    await user.click(await screen.findByRole('tab', { name: 'Thay đổi (2)' }));
+    engine.handle('session.diff', ({ file }) => {
+      if (file === 'a.ts') return new Promise(() => undefined);
+      return (file === undefined ? { files: [fakeDiffFile('b.ts')], moreFiles: 0 } : { file: { hunks: '@@ -1 +1 @@\n+x\n', truncated: false, binary: false } }) as never;
+    });
+    store.clear();
+    await user.click(screen.getByRole('button', { name: 'Mở tất cả' }));
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'agent_turn', actor: 'agent:coder', payload: {} } }]));
+    await screen.findByRole('tab', { name: 'Thay đổi (1)' });
+    await waitFor(() => expect(row('b.ts').getAttribute('aria-expanded')).toBe('true'));
+  });
+
+  it('F03 R5: số dòng cũ / mới theo tiêu đề hunk, nhiều hunk, canh phải; số không nằm trong chữ của diff', () => {
+    expect(hunkLineNumbers(['@@ -9,3 +9,2 @@ fn()', ' a', '-b', '+c', ' d', '\\ No newline at end of file', '@@ -120 +119,2 @@', '--- x', '+++ y'])).toEqual([
+      '        ', '  9   9 ', ' 10     ', '     10 ', ' 11  11 ', '        ', '        ', '120     ', '    119 ',
+    ]);
   });
 
   it('làm mới lỗi tạm thời sau khi đã có danh sách → giữ danh sách cũ, báo lỗi phía trên', async () => {
