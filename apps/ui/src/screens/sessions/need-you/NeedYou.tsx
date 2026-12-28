@@ -3,7 +3,7 @@
 // Cột hay thanh (R3b) do CSS chọn theo bề rộng khung chính, một cây DOM: đổi mốc không dựng lại thẻ.
 // Đích `approval` của lần điều hướng (Ctrl+Shift+N, F16 R13) → focus vào thẻ.
 import type { ApprovalView, Id, SessionDetail } from '@aidev/contracts';
-import { useEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type FocusEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApprovalCard } from '../../../components/approval/ApprovalCard.tsx';
 import type { OpenTarget } from '../../../components/approval/blocks.tsx';
@@ -49,13 +49,10 @@ function Card({ view, onOpen, onExpand }: { view: ApprovalView; onOpen: OpenTarg
   return <p role="status">{t(`needYou.closed.${view.state}`, { title: visibleName(approval.title) })}</p>;
 }
 
-/** Focus vào thẻ trong `root`: thẻ có nút thì vào thẻ (để dùng phím A / C / R), form thì vào ô đầu tiên (đang thu gọn thì mở ra). */
-export function focusApprovalCard(root: HTMLElement | null): void {
+/** Focus vào thẻ trong `root`: thẻ có nút thì vào thẻ (để dùng phím A / C / R), form thì vào ô đầu tiên (đang thu gọn thì `expand`). */
+function focusCard(root: HTMLElement | null, expand: () => void): void {
   const el = root?.querySelector<HTMLElement>('.ap-card[tabindex="0"], .ap-card :is(input, textarea, select)');
-  if (el && isHidden(el)) {
-    root?.querySelector<HTMLElement>('.ny-toggle')?.click();
-    return;
-  }
+  if (el && isHidden(el)) return expand();
   el?.scrollIntoView?.({ block: 'nearest' });
   el?.focus();
 }
@@ -64,7 +61,7 @@ export function focusApprovalCard(root: HTMLElement | null): void {
  * Thẻ + focus khi là đích điều hướng. `open` chỉ có tác dụng ở dạng thanh (R3b). Đang viết ở ô nào của thẻ thì coi như đã mở,
  * để kéo cửa sổ hẹp lại không ẩn mất ô đó.
  */
-function TargetCard({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }) {
+function TargetCard({ view, onOpen, focusRef }: { view: ApprovalView; onOpen: OpenTarget; focusRef: Ref<() => void> | undefined }) {
   const { t } = useTranslation('f03');
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -85,7 +82,9 @@ function TargetCard({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }
   const onFocus = (e: FocusEvent) => {
     if (e.target.matches('input, textarea, select')) setOpen(true);
   };
-  useScreenTarget('approval', view.approval.id, () => focusApprovalCard(ref.current));
+  const focus = () => focusCard(ref.current, expand);
+  useScreenTarget('approval', view.approval.id, focus);
+  useImperativeHandle(focusRef, () => focus);
   return (
     <div ref={ref} className="ny-card" data-open={!pending || open} onFocus={onFocus}>
       <Card view={view} onOpen={onOpen} onExpand={expand} />
@@ -98,7 +97,7 @@ function TargetCard({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }
   );
 }
 
-function PendingApproval({ session, onOpen }: { session: SessionDetail; onOpen: OpenTarget }) {
+function PendingApproval({ session, onOpen, focusRef }: Pick<NeedYouProps, 'session' | 'onOpen' | 'focusRef'>) {
   const { t } = useTranslation('f03');
   const q = usePendingApproval(session);
   const retry = () => void q.refetch();
@@ -106,7 +105,7 @@ function PendingApproval({ session, onOpen }: { session: SessionDetail; onOpen: 
     <>
       {/* Làm mới lỗi khi đã có thẻ: giữ thẻ (và nhận xét đang gõ), báo lỗi phía trên. */}
       {q.error && <LoadFailed error={q.error} onRetry={retry} />}
-      {q.data && <TargetCard key={q.data.approval.id} view={q.data} onOpen={onOpen} />}
+      {q.data && <TargetCard key={q.data.approval.id} view={q.data} onOpen={onOpen} focusRef={focusRef} />}
       {q.data === null && !q.error && (
         <p role="status">
           {t('needYou.none')}{' '}
@@ -156,16 +155,16 @@ export interface NeedYouProps {
   onOpen: OpenTarget;
   /** Mở session con. */
   onOpenSession?: ((id: Id) => void) | undefined;
-  /** Khung thẻ, cho nút "Mở thẻ duyệt" của header (`focusApprovalCard`). */
-  rootRef?: RefObject<HTMLDivElement | null>;
+  /** Hàm đưa focus vào thẻ (mở ra nếu đang thu gọn), cho nút "Mở thẻ duyệt" của header; `null` khi chưa có thẻ. */
+  focusRef?: Ref<() => void> | undefined;
 }
 
 /** Vẽ khi session `waiting`; trạng thái khác → không có gì (thẻ và nhận xét đang gõ bị bỏ). */
-export function NeedYou({ session, onOpen, onOpenSession, rootRef }: NeedYouProps) {
+export function NeedYou({ session, onOpen, onOpenSession, focusRef }: NeedYouProps) {
   if (session.state !== 'waiting' || session.waitingFor === null) return null;
   return (
-    <div className="ny" ref={rootRef}>
-      {session.waitingFor === 'children' ? <Children session={session} onOpenSession={onOpenSession} /> : <PendingApproval session={session} onOpen={onOpen} />}
+    <div className="ny">
+      {session.waitingFor === 'children' ? <Children session={session} onOpenSession={onOpenSession} /> : <PendingApproval session={session} onOpen={onOpen} focusRef={focusRef} />}
     </div>
   );
 }
