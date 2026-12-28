@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR; R30, AC-16-27 mở cửa sổ phóng to (T-16-46), Owner giao 2026-12-28, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -86,6 +86,10 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
 - R15. Cửa sổ tối thiểu 720 × 480.
   - Rộng < 1 100 px: sidebar chuyển thành lớp phủ, mở bằng `Ctrl+B` hoặc icon màn.
   - Rộng < 800 px: thanh trạng thái chỉ hiện Slot, Cần bạn và ⚠.
+- R30. **Mở phóng to**: cửa sổ chính và cửa sổ project (R23) lần nào mở cũng phóng to, kể cả khi mở lại lúc khởi động (R25). Cửa sổ hiện ra đã phóng to, không hiện ở cỡ nhỏ trước.
+  - Bỏ phóng to → 1 280 × 800; màn hình nhỏ hơn thì vừa vùng làm việc.
+  - Đang phóng to mà thu nhỏ hoặc ẩn đi (R17, R27) rồi hiện lại → vẫn phóng to.
+  - Cửa sổ phụ của session (R12) không phóng to, giữ 960 × 720.
 - R16. Điều khiển hoàn toàn bằng bàn phím, có vòng focus thấy rõ; icon có nhãn cho trình đọc màn hình; mọi trạng thái có hình dạng hoặc chữ đi kèm màu (NFR-09). Mọi nhãn qua i18n (NFR-10); nhãn tiếng Nhật dài hơn không làm vỡ bố cục (kiểm bằng ảnh chụp ở cả hai ngôn ngữ).
 
 ### 4.8 Đóng cửa sổ, thoát app
@@ -185,7 +189,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - Kết nối engine (R29): bridge `window.aidev.engine` (`state`, `onState`, `restart`; kiểu `EngineConnection` trong `contracts`, 01 §4).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
 
 - AC-16-01: Mở app lần đầu → màn Sessions, thanh icon có đủ 5 màn trên + Cần bạn + Settings, mỗi icon có tooltip VI/JA.
 - AC-16-02: `Ctrl+1`…`Ctrl+5`, `Ctrl+,`, `Ctrl+Shift+U` mở đúng màn; `F6` đi vòng qua 4 vùng.
@@ -213,6 +217,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - AC-16-24: Gỡ project có cửa sổ riêng, cửa sổ chính đang ẩn → cửa sổ chính hiện, cửa sổ project đóng, app không thoát.
 - AC-16-25: Ở cửa sổ project, bấm icon Settings khi cửa sổ chính đang ẩn → cửa sổ chính hiện ở màn Settings.
 - AC-16-26: Giết tiến trình engine khi có chat đang viết → trong ≤ 2 s mọi cửa sổ có dòng báo, khối đang viết thành bị ngắt, lời gọi đang chờ nhận lỗi `engine_unavailable`. Engine chạy lại → dòng báo mất, session `interrupted`, gửi tin chat tiếp được, push `slots` / `session:<id>` tới lại mà không mở lại cửa sổ. Engine chết 4 lần liên tiếp → không mở lại nữa, dòng báo có "Thử lại"; bấm → engine chạy lại. Tiến trình engine cũ bị buộc dừng mà vẫn sống → không có engine thứ hai, dòng báo có "Thử lại". Thoát app lúc engine không chạy → app thoát, không hỏi thêm.
+- AC-16-27: Mở app, rồi mở project trong cửa sổ mới → cả hai cửa sổ phóng to ngay lần hiện đầu. Thu nhỏ hoặc đóng cửa sổ chính rồi đưa lên lại → vẫn phóng to. Bỏ phóng to → 1 280 × 800, hoặc vừa vùng làm việc nếu màn hình nhỏ hơn. Cửa sổ phụ của session không phóng to.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).
