@@ -2,17 +2,16 @@
 // namespace, một hàng lưu), gỡ project. Tên, đường dẫn và nhãn tin cậy ở đầu trang (`ProjectDetail`). Trạng thái tin cậy (R2, R2b: `untrusted` / `trusted` / `needs_retrust`; chưa tin cậy → "Xem và tin cậy" mở màn tin cậy,
 // AC-12-37; `needs_retrust` → mở sẵn màn tin cậy, R2b); gỡ project khỏi app không xoá repo / worktree.
 import type { Project, TrustState } from '@aidev/contracts';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SaveBar } from '../../components/SaveBar.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
-import { useShell } from '../../shell/context.tsx';
-import { editField, useDraft, useDraftsIn, useDraftStore } from '../../shell/drafts.ts';
-import { useOwnWindowDrafts } from '../../shell/window-bridge.ts';
+import { editField, useDraft } from '../../shell/drafts.ts';
 import { Card, Field } from './Card.tsx';
 import { useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceField, namespaceValid } from './NamespaceField.tsx';
+import { RemoveProject } from './RemoveProject.tsx';
 import { TrustPanel } from './TrustPanel.tsx';
 
 /** Chỉ các ô đã sửa: ô kia đổi ở cửa sổ khác thì Lưu không ghi đè bằng giá trị cũ. */
@@ -145,57 +144,6 @@ function TrustRow({ project }: { project: Project }) {
         </div>
       )}
     </section>
-  );
-}
-
-function RemoveProject({ project, onRemoved }: { project: Project; onRemoved(): void }) {
-  const { t } = useTranslation('f12');
-  const remove = useProjectCommand('project.remove');
-  const [confirming, setConfirming] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const drafts = useDraftStore();
-  const prefix = `projects/${project.id}`;
-  const unsaved = useDraftsIn(prefix) > 0;
-  const { windowKind } = useShell();
-  const unsavedInWindow = useOwnWindowDrafts(project.id, { enabled: confirming, windowKind });
-  const confirm = () =>
-    remove.mutateAsync({ projectId: project.id }).then(
-      () => {
-        drafts.clear(prefix);
-        // Đã qua chỗ khác lúc đang gỡ → không kéo người dùng về.
-        if (box.current) onRemoved();
-      },
-      () => undefined,
-    );
-  if (!confirming)
-    return (
-      <Card
-        title={t('projects.remove.action')}
-        actions={
-          <button type="button" className="sh-btn pj-danger" onClick={() => setConfirming(true)}>
-            {t('projects.remove.action')}
-          </button>
-        }
-      >
-        <p className="sh-hint">{t('projects.remove.hint')}</p>
-      </Card>
-    );
-  return (
-    <div ref={box} className="sh-card pj-confirm" role="group" aria-label={t('projects.remove.action')}>
-      <p>{t('projects.remove.confirm', { name: project.name })}</p>
-      {unsaved && <p className="pj-warn">{t('projects.remove.unsaved')}</p>}
-      {unsavedInWindow && (
-        <p className="pj-warn" role="status">
-          {t('projects.remove.unsavedInWindow')}
-        </p>
-      )}
-      <button type="button" className="sh-btn pj-danger" disabled={remove.isPending} onClick={() => void confirm()}>
-        {t('projects.remove.yes')}
-      </button>
-      <button type="button" className="sh-btn" autoFocus onClick={() => setConfirming(false)}>
-        {t('projects.cancel')}
-      </button>
-    </div>
   );
 }
 
