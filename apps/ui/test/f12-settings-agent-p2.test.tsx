@@ -92,6 +92,33 @@ describe('Settings › Agent Phase 2 (T-12-34)', () => {
     expect(defaults(await reviewer())[0]).toBe('codex / default Dùng được');
   });
 
+  it('AC-12-44: phạm vi đọc chỉ trong worktree → thẻ Codex có dòng lý do, dòng `codex / default` ở reviewer, planner, assistant màu cảnh báo; chưa đăng nhập → màu lỗi', async () => {
+    const rows = async (label: string) => {
+      const boxes = await Promise.all(['Reviewer (review)', 'Planner (lập kế hoạch)', 'Assistant (chat)'].map((name) => screen.findByRole('group', { name }, LAZY)));
+      const badges = boxes.flatMap((b) => within(b).getAllByText(label));
+      expect(badges).toHaveLength(3);
+      for (const b of badges) expect(b.closest('li')?.textContent).toContain('codex / default');
+      return new Set(badges.map((b) => b.className));
+    };
+    const reason = () => within(screen.getByRole('listitem', { name: 'Codex' })).queryByText(/phạm vi đọc đang là "Chỉ trong worktree".*Projects › Bảo mật/);
+    const env = await setup({ providers: [CLAUDE, codex('ok')] });
+    expect(await rows('Bị chặn bởi phạm vi đọc (readScope)')).toEqual(new Set(['st-warn']));
+    expect(reason()?.className).toBe('st-warn');
+    expect(within(screen.getByRole('listitem', { name: 'Claude' })).queryByText(/phạm vi đọc/)).toBeNull();
+    // Đổi ở Settings › Bảo mật: chuỗi giữ nguyên dòng Codex, chỉ đổi trạng thái.
+    await act(async () => {
+      env.settings.handlers['settings.update']({ security: { readScope: 'unrestricted' } });
+      await env.queryClient.invalidateQueries({ queryKey: ['settings.get'] });
+    });
+    await waitFor(() => expect(reason()).toBeNull());
+    expect(defaults(await reviewer())[0]).toBe('codex / default Dùng được');
+    cleanup();
+    await setup({ providers: [CLAUDE, codex('missing')] });
+    // Thẻ provider cũng ghi "Chưa đăng nhập", nên chỉ xét trong ba khung vai trò.
+    expect(await rows('Chưa đăng nhập')).toEqual(new Set(['st-error']));
+    expect(reason()).toBeNull();
+  });
+
   it('AC-12-19 (UI): xoá hết dòng → cảnh báo chuỗi rỗng ngay; chuỗi chỉ còn Codex chưa đăng nhập → cảnh báo không mục nào dùng được, trước khi lưu', async () => {
     const env = await setup();
     const box = await reviewer();

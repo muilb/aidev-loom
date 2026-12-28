@@ -1,6 +1,6 @@
 // Chuỗi agent của một vai trò (F12 R6): danh sách ưu tiên provider + model + effort; thêm, xoá, đổi thứ tự;
 // chỉ liệt kê cặp thoả năng lực vai trò (AC-12-10); model nhập tay được + "Kiểm tra model" (AC-12-33).
-// Nhãn "mặc định" (hiện chuỗi `agentDefaults`) / "đã sửa" + "Về mặc định" (AC-12-40).
+// Nhãn "mặc định" (hiện chuỗi `agentDefaults`) / "đã sửa" + "Điền lại mặc định", "Hoàn tác" (AC-12-40; T-12-53).
 // Dùng chung với Projects › tab Agent (ghi đè theo project, R6b; T-12-29): nơi đó truyền `title`, `text` và `allowed`.
 // Cảnh báo ngay khi chuỗi đang thấy rỗng hoặc không mục nào dùng được (AC-12-19, phía Settings; T-12-34).
 import type { AgentRef, AgentRole, ProviderStatus } from '@aidev/contracts';
@@ -18,8 +18,10 @@ export interface ChainText {
   /** Giải thích và tên của chuỗi đang dùng khi chưa sửa. */
   hint: string;
   list: string;
-  /** Nút bỏ phần đã sửa. */
-  reset: string;
+  /** Nút bỏ phần đã sửa, gửi ngay (vai trò tuỳ chỉnh, ghi đè của project). */
+  reset?: string;
+  /** Thay cho `reset`: chỉ điền chuỗi mặc định vào các dòng, Lưu mới gửi `null`; kèm nút "Hoàn tác" khi có bản nháp. */
+  refill?: string;
   /** Có → chưa sửa thì hiện nút này: chép chuỗi đang dùng vào các dòng để sửa, thay cho "Thêm dòng" từ chuỗi trống. */
   start?: string;
 }
@@ -75,20 +77,35 @@ function useSettingsText(): ChainText {
     set: t('agentSettings.source.custom'),
     hint: t('agentSettings.usingDefault'),
     list: t('agentSettings.defaultChain'),
-    reset: t('agentSettings.useDefault'),
+    refill: t('agentSettings.refillDefault'),
   };
+}
+
+interface ChainDraft {
+  rows: readonly AgentRef[];
+  /** Vừa điền lại mặc định, chưa sửa thêm → Lưu xoá phần đã sửa của vai trò (`null`). */
+  refilled?: boolean;
 }
 
 /** Các dòng đang sửa. Lưu xong (kể cả lưu `null`) → bỏ nháp; lưu lỗi → giữ nguyên các dòng. */
 function useRows({ draftKey, chain, onEdit, onSave }: Pick<RoleChainEditorProps, 'draftKey' | 'chain' | 'onEdit' | 'onSave'>) {
-  const draft = useDraft<readonly AgentRef[]>(draftKey, chain ?? []);
-  const rows = draft.value;
-  const edit = (next: readonly AgentRef[]) => {
+  const draft = useDraft<ChainDraft>(draftKey, { rows: chain ?? [] });
+  const { rows, refilled = false } = draft.value;
+  const change = (next: ChainDraft) => {
     onEdit?.();
     draft.set(next);
   };
-  const save = (next: AgentRef[] | null) => void onSave(next).then(() => draft.saved(rows), () => undefined);
-  return { rows, edit, save };
+  const send = (next: AgentRef[] | null) => void onSave(next).then(() => draft.saved(draft.value), () => undefined);
+  return {
+    rows,
+    dirty: draft.dirty,
+    /** Sửa tiếp sau khi điền lại mặc định là một lần sửa thường. */
+    edit: (next: readonly AgentRef[]) => change({ rows: next }),
+    refill: (defaults: readonly AgentRef[]) => change({ rows: defaults, refilled: true }),
+    undo: () => change({ rows: chain ?? [] }),
+    save: () => send(refilled ? null : rows.map((r) => ({ ...r, model: r.model.trim() }))),
+    reset: () => send(null),
+  };
 }
 
 export function RoleChainEditor({ role, title, text: given, chain, defaultChain, providers, allowed, readScope, children, saving, draftKey, onSave, onEdit }: RoleChainEditorProps) {
@@ -96,7 +113,7 @@ export function RoleChainEditor({ role, title, text: given, chain, defaultChain,
   const settingsText = useSettingsText();
   const text = given ?? settingsText;
   const name = title ?? t(`agentSettings.role.${role}`);
-  const { rows, edit, save } = useRows({ draftKey, chain, onEdit, onSave });
+  const { rows, dirty, edit, refill, undo, save, reset } = useRows({ draftKey, chain, onEdit, onSave });
   const list = useRef<HTMLOListElement>(null);
   const first = firstRow(role, providers, allowed);
   const add = () => first && edit([...rows, first]);
@@ -132,13 +149,23 @@ export function RoleChainEditor({ role, title, text: given, chain, defaultChain,
                 {t('agentSettings.cancel')}
               </button>
             )}
-            <button type="button" className="st-primary" disabled={saving || !valid} onClick={() => save(rows.map((r) => ({ ...r, model: r.model.trim() })))}>
+            <button type="button" className="st-primary" disabled={saving || !valid} onClick={save}>
               {t('agentSettings.save')}
             </button>
           </>
         )}
-        {chain !== null && (
-          <button type="button" disabled={saving} onClick={fromButton(() => save(null))}>
+        {text.refill !== undefined && dirty && (
+          <button type="button" disabled={saving} onClick={fromButton(undo)}>
+            {t('agentSettings.undo')}
+          </button>
+        )}
+        {chain !== null && text.refill !== undefined && (
+          <button type="button" disabled={saving} onClick={() => refill(defaultChain)}>
+            {text.refill}
+          </button>
+        )}
+        {chain !== null && text.reset !== undefined && (
+          <button type="button" disabled={saving} onClick={fromButton(reset)}>
             {text.reset}
           </button>
         )}
