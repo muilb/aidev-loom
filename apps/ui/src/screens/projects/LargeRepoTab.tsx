@@ -72,11 +72,11 @@ function SparseCard({ project }: { project: Project }) {
           }}
         >
           {update.isError ? (
-            <span className="pj-error" role="alert">
+            <span className="pj-error">
               {t('projects.saveError', { code: toApiError(update.error).code })}
             </span>
           ) : update.isSuccess && !draft.dirty ? (
-            <span className="sh-hint" role="status">
+            <span className="sh-hint">
               {t('projects.savedForNew')}
             </span>
           ) : null}
