@@ -59,6 +59,11 @@
   color: var(--warning);
 }
 
+.ap-stale {
+  display: block;
+  color: var(--fg-muted);
+}
+
 .ap-policy {
   border-collapse: collapse;
   width: 100%;

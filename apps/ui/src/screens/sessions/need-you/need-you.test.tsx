@@ -59,8 +59,8 @@ async function setup({ sessions = [A, B], views = [REVIEW_A, REVIEW_B], roots, s
   settings.ui.sessions = { view: 'session', openSessionId: open };
   registerFakeSessions(engine, { chats: 0, loose: roots ?? sessions.map((s, i) => fakeNode(i + 1, { id: s.id, title: s.title, state: s.state, waitingFor: s.waitingFor, workflowId: 'feature' })), projects: [] }, settings);
   registerFakeTranscript(engine, new Map(sessions.map((s) => [s.id, []])));
-  if (steps) registerFakeSteps(engine, new Map(sessions.map((s) => [s.id, fakeImplementSteps()])));
   const decided = registerFakeApproval(engine);
+  if (steps) registerFakeSteps(engine, new Map(sessions.map((s) => [s.id, fakeImplementSteps()])));
   engine.handle('session.get', ({ sessionId }) => {
     const s = byId.get(sessionId);
     if (!s) throw new ApiFailure(apiError('not_found', 'x'));
