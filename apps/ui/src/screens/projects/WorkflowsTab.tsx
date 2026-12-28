@@ -54,7 +54,7 @@ export function WorkflowsTab({ project }: { project: Project }) {
       {catalog.projectError && !reading ? (
         <p className="pj-error" role="alert">
           {t('f05:list.projectFailed', { code: toApiError(catalog.projectError).code })}{' '}
-          <button type="button" onClick={retry}>
+          <button type="button" className="sh-btn" onClick={retry}>
             {t('f05:list.retry')}
           </button>
         </p>

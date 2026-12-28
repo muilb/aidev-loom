@@ -23,6 +23,7 @@
       "teamConfigDiffers": "このマシンの .aidev/ の設定が、origin のチーム版と異なります。"
     },
     "tabsLabel": "プロジェクトの詳細",
+    "tabSelect": "項目",
     "tab": {
       "overview": "概要",
       "checks": "チェック",
@@ -106,7 +107,6 @@
     "overview": {
       "name": "表示名",
       "baseBranch": "既定のベースブランチ",
-      "path": "パス",
       "remote": "リモート",
       "noRemote": "リモート origin がありません",
       "lastFetch": "最終 fetch",
@@ -115,7 +115,12 @@
       "identity": "git の ID",
       "identityMissing": "git の ID がありません — git config user.name / user.email で設定してください。",
       "trust": "信頼",
-      "trustIs": "信頼状態：",
+      "git": "Git",
+      "settings": "設定",
+      "trustHint": {
+        "untrusted": "このマシンで実行されるコマンドを確認し、信頼するとセッションを実行できます。",
+        "needs_retrust": "変更されたコマンドを確認し、もう一度信頼すると実行を続けられます。"
+      },
       "trustState": {
         "untrusted": "未信頼",
         "trusted": "信頼済み",
@@ -127,7 +132,6 @@
     },
     "namespace": {
       "label": "ブランチの名前空間",
-      "save": "名前空間を保存",
       "use": "{{slug}} を使う",
       "invalid": "英小文字、数字、途中のハイフンだけを使い、{{max}} 文字以内で入力してください。",
       "reserved": "Windows のデバイス名のため使用できません。",
@@ -136,6 +140,7 @@
     },
     "remove": {
       "action": "アプリから外す",
+      "hint": "リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
       "confirm": "{{name}} をアプリから外しますか？リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
       "unsaved": "未保存の変更は失われます。",
       "unsavedInWindow": "このプロジェクトの別ウィンドウに未保存の変更があります。外すとそのウィンドウは閉じ、変更は失われます。",
@@ -308,6 +313,7 @@
       "continueOnFail": "失敗しても次のチェックを実行",
       "retryOnFlaky": "不安定な場合は最大 {{count}} 回再実行",
       "exclusive": "グループ {{group}} の他のチェックと同時に実行しない",
+      "cacheTitle": "キャッシュ",
       "sharedCache": "共有キャッシュ（shared_cache）",
       "sharedCacheHint": "環境変数が、プロジェクトのすべてのワークツリーで共有するキャッシュフォルダーを指します。同時実行しても安全なパッケージキャッシュ専用です。node_modules やビルドフォルダーには使わないでください。",
       "noSharedCache": "共有キャッシュは定義されていません。",
@@ -380,9 +386,7 @@
       "enabled": "有効 / 無効",
       "level": "レベル",
       "strategy": "戦略",
-      "strategyValue": "active {{active}} · shadow {{shadow}}",
       "holdout": "ホールドアウト",
-      "holdoutValue": "セッションの {{n}} % をメモリなしで実行",
       "wiki": "wiki ソース",
       "consolidator": "コンソリデーター",
       "phase3": "Phase 3 で対応します。",
@@ -433,7 +437,11 @@
       "configNoCommit": "この端末にはプロジェクトの設定コミットがまだありません。"
     },
     "largeRepo": {
-      "sparse": "スパースのディレクトリ（コーンモード、1 行に 1 つ。空欄 = すべてチェックアウト）",
+      "sparseTitle": "部分チェックアウト",
+      "sparse": "スパースのディレクトリ",
+      "sparseFormat": "コーンモード、1 行に 1 つ。空欄の場合はすべてチェックアウトします。",
+      "usageTitle": "容量",
+      "cleanupTitle": "整理",
       "sparseHint": "エージェントとチェックはチェックアウトしたディレクトリだけを参照します。新しいセッションに適用されます。",
       "worktreeConfigWarn": "スパースを有効にすると、Git がリポジトリ共通の設定に extensions.worktreeConfig=true を書き込みます。非常に古い Git（2.20 未満）や一部の Git ライブラリ（libgit2、古い JGit）では、このリポジトリを開けなくなる場合があります。",
       "worktreeSize": "プロジェクトのワークツリーの容量",

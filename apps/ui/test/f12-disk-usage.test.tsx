@@ -65,6 +65,7 @@ describe('Tab Repo lớn: dung lượng (T-12-32, F12 R3d)', () => {
     const partial: Usage = { ...READY, state: 'measuring', cache: { bytes: 500, files: 1, complete: false } };
     const env = await setup([partial, { ...partial, state: 'failed' }]);
     await waitFor(() => expect(cell(CACHE)?.textContent).toBe(`ít nhất ${fmt('vi-VN', 'byte', 500)} (dừng ở trần đo) (đang đo lại…)`));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Đo lại' }).disabled).toBe(true);
     await waitFor(() => expect(cell(WT)?.textContent).toMatch(/· 2 worktree không đo được$/), { timeout: 3000 });
     await env.user.click(screen.getByRole('button', { name: 'Đo lại' }));
     await waitFor(() => expect(usageCalls(env.engine).at(-1)?.input).toEqual({ projectId: FAKE_PROJECT_IDS.webShop, refresh: true }));

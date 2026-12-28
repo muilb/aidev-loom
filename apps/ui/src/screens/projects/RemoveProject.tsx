@@ -1,0 +1,61 @@
+// Gỡ project khỏi app (F12 R3): không xoá repo / worktree; hỏi lại trước khi gỡ, báo khi còn thay đổi chưa lưu ở cửa sổ này
+// hoặc ở cửa sổ riêng của project (R25).
+import type { Project } from '@aidev/contracts';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useShell } from '../../shell/context.tsx';
+import { useDraftsIn, useDraftStore } from '../../shell/drafts.ts';
+import { useOwnWindowDrafts } from '../../shell/window-bridge.ts';
+import { Card } from './Card.tsx';
+import { useProjectCommand } from './hooks.ts';
+
+export function RemoveProject({ project, onRemoved }: { project: Project; onRemoved(): void }) {
+  const { t } = useTranslation('f12');
+  const remove = useProjectCommand('project.remove');
+  const [confirming, setConfirming] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const drafts = useDraftStore();
+  const prefix = `projects/${project.id}`;
+  const unsaved = useDraftsIn(prefix) > 0;
+  const { windowKind } = useShell();
+  const unsavedInWindow = useOwnWindowDrafts(project.id, { enabled: confirming, windowKind });
+  const confirm = () =>
+    remove.mutateAsync({ projectId: project.id }).then(
+      () => {
+        drafts.clear(prefix);
+        // Đã qua chỗ khác lúc đang gỡ → không kéo người dùng về.
+        if (box.current) onRemoved();
+      },
+      () => undefined,
+    );
+  if (!confirming)
+    return (
+      <Card
+        title={t('projects.remove.action')}
+        actions={
+          <button type="button" className="sh-btn pj-danger" onClick={() => setConfirming(true)}>
+            {t('projects.remove.action')}
+          </button>
+        }
+      >
+        <p className="sh-hint">{t('projects.remove.hint')}</p>
+      </Card>
+    );
+  return (
+    <div ref={box} className="sh-card pj-confirm" role="group" aria-label={t('projects.remove.action')}>
+      <p>{t('projects.remove.confirm', { name: project.name })}</p>
+      {unsaved && <p className="pj-warn">{t('projects.remove.unsaved')}</p>}
+      {unsavedInWindow && (
+        <p className="pj-warn" role="status">
+          {t('projects.remove.unsavedInWindow')}
+        </p>
+      )}
+      <button type="button" className="sh-btn pj-danger" disabled={remove.isPending} onClick={() => void confirm()}>
+        {t('projects.remove.yes')}
+      </button>
+      <button type="button" className="sh-btn" autoFocus onClick={() => setConfirming(false)}>
+        {t('projects.cancel')}
+      </button>
+    </div>
+  );
+}

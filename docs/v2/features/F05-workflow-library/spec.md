@@ -1,5 +1,5 @@
 # F05 — Thư viện và editor workflow
-Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §7 thêm dòng Theo phase theo kế hoạch Phase 2 (G3), chờ Owner duyệt trong PR #147; §6, §7 thêm AC-05-16 đến AC-05-19 (session chạy workflow của project, plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; AC-05-20 (file lệnh của repo mà prompt gọi, plan §11.9), Owner chốt 2026-12-23)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §7 thêm dòng Theo phase theo kế hoạch Phase 2 (G3), chờ Owner duyệt trong PR #147; §6, §7 thêm AC-05-16 đến AC-05-19 (session chạy workflow của project, plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; AC-05-20 (file lệnh của repo mà prompt gọi, plan §11.9), Owner chốt 2026-12-23; R5, §5, AC-05-09 khung xem trước là bảng bước, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
 
 ## 1. Mục tiêu
 Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản, sửa YAML có gợi ý + kiểm tra lỗi tức thì, chạy thử với agent giả.
@@ -22,7 +22,7 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - R2. Built-in và project: **chỉ đọc** trong app. Nút "Nhân bản" → tạo bản user để sửa.
 - R3. Workflow project nằm trong repo (`.aidev/workflows/`), đọc từ commit cấu hình (02 §3.9). App không ghi vào repo; nút "Xuất YAML" lưu file để người dùng tự commit.
 - R4. Editor: Monaco + JSON Schema của `aidev/workflow@1` (gợi ý trường, `uses`, `with` theo `configSchema` của step type, `role` gợi ý từ vai trò gốc + vai trò tuỳ chỉnh đã khai báo, kèm `base`). Lỗi validate 02 §3.8 hiện tại dòng, cập nhật khi gõ (debounce 300 ms).
-- R5. Khung xem trước: danh sách bước, nhánh `on_fail` vẽ mũi tên lùi, bước `when` hiện điều kiện, bước `policy` tự chèn hiện mờ.
+- R5. Khung xem trước là bảng bước: số thứ tự, tên, loại, ghi chú. Nhánh on_fail ghi bằng chữ ("trượt thì quay lại code · tối đa 5 lần"), không vẽ mũi tên. Bước `when` hiện điều kiện, bước `policy` tự chèn hiện mờ.
 - R6. File prompt: workflow tham chiếu `prompt_file: prompts/x.md` (tương đối với thư mục workflow); editor mở được file prompt ở tab bên cạnh.
 - R7. Dry-run: chạy workflow với `provider-fake` (kịch bản: tất cả pass / bước X fail N lần), check giả, không worktree, không token. Hiện trình tự bước sẽ đi qua.
   - Bước `decide` dùng `decision-fake`. Người dùng chọn nhãn cho từng bước `decide`, hoặc "không chắc" để xem nhánh `on_uncertain`.
@@ -34,17 +34,20 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 
 ## 5. Giao diện
 ```
-┌ Workflows ───────────┬ implement-strict (user) ──────────────────────────┐
-│ built-in             │ 1 schema: aidev/workflow@1          │ Xem trước    │
-│  chat                │ 2 id: implement-strict              │ ① plan       │
-│  implement           │ 3 steps:                            │ ② code       │
-│  implement-each      │ 4   - id: lint                      │ ③ commit     │
-│ user                 │ 5     uses: chek  ⚠ step type không │ ④ lint ✕→②   │
-│  implement-strict    │        tồn tại. Gợi ý: check        │ ⑤ test ✕→②   │
-│ project:web-shop     │                                     │ ⑥ approve    │
-│  fix-ticket          │ [Lưu] [Dry-run] [Xuất YAML]          │ ⑦ policy(tự) │
-│                      │                                     │ ⑧ pr         │
-└──────────────────────┴─────────────────────────────────────┴──────────────┘
+┌ Workflows ──────────┬ implement-strict (user) ────────────────────────────────────────────────────────────────┐
+│ built-in            │ 1 schema: aidev/workflow@1   │ Xem trước                                                │
+│  chat               │ 2 id: implement-strict       │ #  Tên      Loại      Ghi chú                            │
+│  implement          │ 3 steps:                     │ 1  plan     agent                                        │
+│  implement-each     │ 4   - id: lint               │ 2  code     agent                                        │
+│ user                │ 5     uses: chek             │ 3  commit   commit                                       │
+│  implement-strict   │   ⚠ step type không tồn tại. │ 4  lint     check     trượt thì quay lại code            │
+│ project:web-shop    │     Gợi ý: check             │                       · tối đa 5 lần                     │
+│  fix-ticket         │                              │ 5  test     check     trượt thì quay lại code            │
+│                     │                              │                       · tối đa 5 lần                     │
+│                     │ [Lưu] [Dry-run]              │ 6  approve  approval                                     │
+│                     │ [Xuất YAML]                  │ 7  policy   policy    tự chèn                            │
+│                     │                              │ 8  pr       pr                                           │
+└─────────────────────┴──────────────────────────────┴──────────────────────────────────────────────────────────┘
 ```
 
 ## 6. Dữ liệu và API
@@ -63,7 +66,7 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - AC-05-06: Validate ở UI và ở engine cho cùng kết quả (dùng chung hàm trong `contracts`).
 - AC-05-07: Workflow project không bị app ghi; "Xuất YAML" tạo file người dùng chọn.
 - AC-05-08: Workflow user trùng `id` với built-in → cả hai dòng có nhãn "ghi đè", kèm cảnh báo (R1).
-- AC-05-09: Xem trước của `implement` hiện mũi tên `test ✕→ code`; bước `policy` tự chèn hiện mờ (R5).
+- AC-05-09: Xem trước của `implement` ghi chữ "trượt thì quay lại code" ở dòng `test`; bước `policy` tự chèn hiện mờ (R5).
 - AC-05-10: `prompt_file` trỏ tới file không tồn tại → lỗi đúng dòng; file có thật → mở được ở tab bên cạnh (R6).
 - AC-05-11: Dry-run có bước `decide`, chọn "không chắc" → trình tự đi theo nhánh `on_uncertain` (R7).
 - AC-05-12: Xoá workflow user → hỏi xác nhận; session đã chạy theo nó vẫn mở được (R9).

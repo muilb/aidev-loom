@@ -25,7 +25,7 @@ function AddFolder({ pickFolder, disabled, onPath }: { pickFolder: PickFolder; d
       }
     };
     return (
-      <button type="button" disabled={disabled || picking} onClick={() => void pick()}>
+      <button type="button" className="sh-btn" disabled={disabled || picking} onClick={() => void pick()}>
         {t('projects.security.allow.add')}
       </button>
     );
@@ -33,8 +33,8 @@ function AddFolder({ pickFolder, disabled, onPath }: { pickFolder: PickFolder; d
   return (
     <form className="pj-row" onSubmit={(e) => (e.preventDefault(), text.trim() && onPath(text.trim()), setText(''))}>
       <label htmlFor={id}>{t('projects.security.allow.path')}</label>
-      <input id={id} type="text" value={text} onChange={(e) => setText(e.target.value)} />
-      <button type="submit" disabled={disabled}>
+      <input id={id} className="sh-input" type="text" value={text} onChange={(e) => setText(e.target.value)} />
+      <button type="submit" className="sh-btn" disabled={disabled}>
         {t('projects.security.allow.add')}
       </button>
     </form>
@@ -57,7 +57,7 @@ export function ReadAllowSection({ project, pickFolder }: { project: Project; pi
   }
 
   return (
-    <section className="pj-group" aria-labelledby={`${id}-title`}>
+    <section className="sh-card" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>{t('projects.security.allow.title')}</h3>
       <p className="pj-hint">{t('projects.security.allow.hint')}</p>
       {dirs.length === 0 ? (
@@ -67,7 +67,7 @@ export function ReadAllowSection({ project, pickFolder }: { project: Project; pi
           {dirs.map((d) => (
             <li key={d}>
               <code>{d}</code>{' '}
-              <button type="button" disabled={update.isPending} aria-label={t('projects.security.allow.removeLabel', { path: d })} onClick={() => save(dirs.filter((x) => x !== d))}>
+              <button type="button" className="sh-btn" disabled={update.isPending} aria-label={t('projects.security.allow.removeLabel', { path: d })} onClick={() => save(dirs.filter((x) => x !== d))}>
                 {t('projects.security.allow.remove')}
               </button>
             </li>

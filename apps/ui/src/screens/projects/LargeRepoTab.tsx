@@ -8,47 +8,81 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { SaveBar } from '../../components/SaveBar.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useDraft } from '../../shell/drafts.ts';
+import { Card, Field } from './Card.tsx';
 import { useCleanupFormats } from './cleanup-format.ts';
-import { DiskUsageRows } from './DiskUsage.tsx';
+import { DiskUsageCard } from './DiskUsage.tsx';
 import { useProjectCommand } from './hooks.ts';
 import { BranchCleanup } from './RemoteBranchCleanup.tsx';
 
 type WorktreeItem = ApiOutput<'project.cleanupWorktrees'>['items'][number];
 
-function SparseForm({ project }: { project: Project }) {
+function SparseCard({ project }: { project: Project }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const update = useProjectCommand('project.update');
   const draft = useDraft(`projects/${project.id}/large-repo/sparse`, (project.settings.sparse ?? []).join('\n'));
   const text = draft.value;
+  // Sửa tiếp thì kết quả lần lưu trước không còn đúng.
+  const clearResult = () => {
+    if (!update.isPending) update.reset();
+  };
   const dirs = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   return (
-    <form
-      className="pj-edit"
-      onSubmit={(e) => {
-        e.preventDefault();
-        update.mutateAsync({ projectId: project.id, settings: { sparse: dirs.length > 0 ? dirs : null } }).then(() => draft.saved(text), () => undefined);
-      }}
-    >
-      <label htmlFor={`${id}-sparse`}>{t('projects.largeRepo.sparse')}</label>
-      <textarea id={`${id}-sparse`} rows={4} value={text} aria-describedby={`${id}-hint`} onChange={(e) => draft.set(e.target.value)} />
-      <p id={`${id}-hint`} className="pj-hint">
-        {t('projects.largeRepo.sparseHint')}
-      </p>
-      {dirs.length > 0 && (
-        <p className="pj-warn" role="note">
-          {t('projects.largeRepo.worktreeConfigWarn')}
-        </p>
-      )}
-      <button type="submit" disabled={update.isPending}>
-        {t('projects.save')}
-      </button>
-      <span className="pj-hint" role="status">
-        {update.isError ? t('projects.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('projects.savedForNew') : ''}
-      </span>
-    </form>
+    <Card title={t('projects.largeRepo.sparseTitle')}>
+      <form
+        className="pj-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (draft.dirty) update.mutateAsync({ projectId: project.id, settings: { sparse: dirs.length > 0 ? dirs : null } }).then(() => draft.saved(text), () => undefined);
+        }}
+      >
+        <Field label={t('projects.largeRepo.sparse')} htmlFor={`${id}-sparse`}>
+          <textarea
+            id={`${id}-sparse`}
+            className="sh-input"
+            rows={4}
+            value={text}
+            aria-describedby={`${id}-format ${id}-hint`}
+            onChange={(e) => {
+              draft.set(e.target.value);
+              clearResult();
+            }}
+          />
+          <p id={`${id}-format`} className="sh-hint">
+            {t('projects.largeRepo.sparseFormat')}
+          </p>
+          <p id={`${id}-hint`} className="sh-hint">
+            {t('projects.largeRepo.sparseHint')}
+          </p>
+          {dirs.length > 0 && (
+            <p className="pj-warn" role="note">
+              {t('projects.largeRepo.worktreeConfigWarn')}
+            </p>
+          )}
+        </Field>
+        <SaveBar
+          changes={Number(draft.dirty)}
+          saving={update.isPending}
+          onUndo={() => {
+            draft.reset();
+            clearResult();
+          }}
+        >
+          {update.isError ? (
+            <span className="pj-error">
+              {t('projects.saveError', { code: toApiError(update.error).code })}
+            </span>
+          ) : update.isSuccess && !draft.dirty ? (
+            <span className="sh-hint">
+              {t('projects.savedForNew')}
+            </span>
+          ) : null}
+        </SaveBar>
+      </form>
+    </Card>
   );
 }
 
@@ -95,12 +129,15 @@ function WorktreeCleanup({ projectId, days }: { projectId: string; days: number 
   );
   return (
     <section aria-label={t('projects.largeRepo.worktrees')}>
-      <h3>{t('projects.largeRepo.worktrees')}</h3>
-      {preview === null ? (
-        <button type="button" disabled={cleanup.isPending} onClick={() => cleanup.mutate({ projectId, olderThanDays: days, dryRun: true }, { onSuccess: (o) => setPreview(o) })}>
-          {t('projects.largeRepo.cleanWorktrees')}
-        </button>
-      ) : preview.items.length === 0 ? (
+      <div className="pj-card-head">
+        <h4>{t('projects.largeRepo.worktrees')}</h4>
+        {preview === null && (
+          <button type="button" className="sh-btn" disabled={cleanup.isPending} onClick={() => cleanup.mutate({ projectId, olderThanDays: days, dryRun: true }, { onSuccess: (o) => setPreview(o) })}>
+            {t('projects.largeRepo.cleanWorktrees')}
+          </button>
+        )}
+      </div>
+      {preview === null ? null : preview.items.length === 0 ? (
         <p role="status">{t('projects.largeRepo.noWorktrees', { days })}</p>
       ) : (
         <div className="pj-confirm" role="group" aria-label={t('projects.largeRepo.confirmWorktrees', { n: preview.items.length })}>
@@ -110,13 +147,13 @@ function WorktreeCleanup({ projectId, days }: { projectId: string; days: number 
           {preview.truncated && <p className="pj-hint">{t('projects.largeRepo.truncated')}</p>}
           <button
             type="button"
-            className="pj-danger"
+            className="sh-btn pj-danger"
             disabled={cleanup.isPending}
             onClick={() => cleanup.mutate({ projectId, olderThanDays: days, dryRun: false }, { onSuccess: () => setPreview(null) })}
           >
             {t('projects.largeRepo.removeYes')}
           </button>
-          <button type="button" autoFocus onClick={() => setPreview(null)}>
+          <button type="button" className="sh-btn" autoFocus onClick={() => setPreview(null)}>
             {t('projects.cancel')}
           </button>
         </div>
@@ -139,44 +176,51 @@ export function LargeRepoTab({ project }: { project: Project }) {
   const n = Number(raw);
   const days = Number.isInteger(n) && n >= 1 && n <= CLEANUP_LIMITS.maxDays ? n : null;
   return (
-    <div className="pj-overview">
-      <SparseForm key={project.id} project={project} />
-      <dl className="pj-dl">
-        {/* Tab không gắn lại khi đổi project: `key` bỏ trạng thái "Đo lại" (đang chạy / lỗi) của project trước. */}
-        <DiskUsageRows key={`du-${project.id}`} projectId={project.id} />
-        <dt>{t('projects.largeRepo.lastCreated')}</dt>
-        <LastWorktree key={project.id} projectId={project.id} />
-      </dl>
-      <label htmlFor={`${id}-days`}>{t('projects.largeRepo.days')}</label>{' '}
-      <input
-        id={`${id}-days`}
-        type="number"
-        min={1}
-        max={CLEANUP_LIMITS.maxDays}
-        value={raw}
-        aria-invalid={days === null}
-        aria-describedby={days === null ? `${id}-days-err` : undefined}
-        onChange={(e) => setRaw(e.target.value)}
-      />
-      {days === null ? (
-        <p id={`${id}-days-err`} className="pj-error">
-          {t('projects.largeRepo.daysInvalid', { max: CLEANUP_LIMITS.maxDays })}
-        </p>
-      ) : (
-        <>
-          <WorktreeCleanup key={`wt-${project.id}-${days}`} projectId={project.id} days={days} />
-          <section aria-label={t('projects.largeRepo.branches')}>
-            <h3>{t('projects.largeRepo.branches')}</h3>
-            {branchesOpen ? (
-              <BranchCleanup key={`br-${project.id}-${days}`} projectId={project.id} days={days} />
-            ) : (
-              <button type="button" onClick={() => setBranchesOpen(true)}>
-                {t('projects.largeRepo.cleanBranches')}
-              </button>
-            )}
-          </section>
-        </>
-      )}
+    <div className="pj-cards">
+      <SparseCard key={project.id} project={project} />
+      {/* Tab không gắn lại khi đổi project: `key` bỏ trạng thái "Đo lại" (đang chạy / lỗi) của project trước. */}
+      <DiskUsageCard key={`du-${project.id}`} projectId={project.id}>
+        <div className="pj-field">
+          <dt>{t('projects.largeRepo.lastCreated')}</dt>
+          <LastWorktree projectId={project.id} />
+        </div>
+      </DiskUsageCard>
+      <Card title={t('projects.largeRepo.cleanupTitle')}>
+        <Field label={t('projects.largeRepo.days')} htmlFor={`${id}-days`}>
+          <input
+            id={`${id}-days`}
+            className="sh-input sh-input-number"
+            type="number"
+            min={1}
+            max={CLEANUP_LIMITS.maxDays}
+            value={raw}
+            aria-invalid={days === null}
+            aria-describedby={days === null ? `${id}-days-err` : undefined}
+            onChange={(e) => setRaw(e.target.value)}
+          />
+          {days === null && (
+            <p id={`${id}-days-err`} className="pj-error">
+              {t('projects.largeRepo.daysInvalid', { max: CLEANUP_LIMITS.maxDays })}
+            </p>
+          )}
+        </Field>
+        {days !== null && (
+          <>
+            <WorktreeCleanup key={`wt-${project.id}-${days}`} projectId={project.id} days={days} />
+            <section aria-label={t('projects.largeRepo.branches')}>
+              <div className="pj-card-head">
+                <h4>{t('projects.largeRepo.branches')}</h4>
+                {!branchesOpen && (
+                  <button type="button" className="sh-btn" onClick={() => setBranchesOpen(true)}>
+                    {t('projects.largeRepo.cleanBranches')}
+                  </button>
+                )}
+              </div>
+              {branchesOpen && <BranchCleanup key={`br-${project.id}-${days}`} projectId={project.id} days={days} />}
+            </section>
+          </>
+        )}
+      </Card>
     </div>
   );
 }
