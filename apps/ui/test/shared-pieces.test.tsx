@@ -52,11 +52,13 @@ describe('SaveBar (T-16-52, F12 R25)', () => {
   });
 
   it('kết quả lưu của nơi dùng đứng thay câu trạng thái; `false` / `null` thì vẫn hiện câu trạng thái', () => {
-    const { again } = show(<SaveBar changes={1} onUndo={none}><p role="alert">Không lưu được</p></SaveBar>);
-    expect(screen.getByRole('alert').textContent).toBe('Không lưu được');
-    expect(screen.queryByText('1 thay đổi chưa lưu')).toBeNull();
+    const { again } = show(<SaveBar changes={1} onUndo={none}><p>Không lưu được</p></SaveBar>);
+    const state = screen.getByRole('status');
+    expect(state.textContent).toBe('Không lưu được');
     again(<SaveBar changes={1} onUndo={none}>{false}</SaveBar>);
-    expect(screen.getByText('1 thay đổi chưa lưu')).toBeTruthy();
+    // Cùng một ô, chỉ đổi chữ: trình đọc màn hình mới đọc.
+    expect(screen.getByRole('status')).toBe(state);
+    expect(state.textContent).toBe('1 thay đổi chưa lưu');
   });
 
   it('NFR-09: bấm "Hoàn tác" hoặc "Lưu" rồi nút tắt thì focus ở lại hàng lưu', async () => {

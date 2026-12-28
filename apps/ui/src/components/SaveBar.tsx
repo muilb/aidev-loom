@@ -1,5 +1,6 @@
 // Hàng lưu ở cuối mỗi thẻ có nút "Lưu" (T-16-52; dùng với bản nháp của F12 R25): "Chưa có thay đổi" hoặc số thay đổi chưa lưu,
-// "Hoàn tác", "Lưu". Kết quả lưu (đang lưu, đã lưu, lỗi) do nơi dùng truyền vào, đứng thay câu trạng thái.
+// "Hoàn tác", "Lưu". Kết quả lưu (đang lưu, đã lưu, lỗi) do nơi dùng truyền vào, đứng thay câu trạng thái; ô này luôn có mặt và
+// mang `role="status"` nên trình đọc màn hình đọc được chữ mới, nơi dùng không tự thêm `role`.
 // Bấm nút xong thì nút tắt (hết thay đổi hoặc đang lưu) nên focus chuyển về hàng này, không rơi ra ngoài trang (NFR-09).
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +14,7 @@ export interface SaveBarProps {
   onUndo(): void;
   /** Vắng thì "Lưu" là nút gửi của `<form>` chứa hàng này. */
   onSave?: (() => void) | undefined;
-  /** Kết quả lưu, tự mang `role` của nó. */
+  /** Kết quả lưu. */
   children?: ReactNode;
 }
 
@@ -23,7 +24,7 @@ export function SaveBar({ changes, saving = false, valid = true, onUndo, onSave,
   const idle = saving || changes === 0;
   return (
     <div ref={bar} className="sh-save-bar" tabIndex={-1}>
-      <div className="sh-save-bar-state">{children || <span className="sh-hint">{t(changes === 0 ? 'saveBar.clean' : 'saveBar.changes', { count: changes })}</span>}</div>
+      <div className="sh-save-bar-state" role="status">{children || <span className="sh-hint">{t(changes === 0 ? 'saveBar.clean' : 'saveBar.changes', { count: changes })}</span>}</div>
       <button
         type="button"
         className="sh-btn"
