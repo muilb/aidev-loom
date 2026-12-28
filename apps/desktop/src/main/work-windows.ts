@@ -68,6 +68,8 @@ export interface WorkWindows<W extends WorkWindow> {
   attachMain(win: W): void;
   /** Mở hoặc đưa lên cửa sổ của project (R23); `false` = id sai dạng. Project không tồn tại → bỏ qua. */
   openProject(projectId: unknown): boolean;
+  /** Số bản nháp ở cửa sổ riêng của project, kể cả khi đang ẩn; không có cửa sổ thì 0 (F12 R25). */
+  draftsOf(projectId: unknown): number;
   /** Lúc khởi động: mở lại các cửa sổ project đang mở khi thoát (R25). */
   restore(): Promise<void>;
   /** Đưa đúng cửa sổ lên rồi điều hướng (R26); `false` = target sai dạng. */
@@ -210,6 +212,12 @@ class WorkWindowsImpl<W extends WorkWindow> {
     if (existing && !existing.isDestroyed()) this.raise(existing);
     else void this.open(id.data).catch(this.deps.onError);
     return true;
+  }
+
+  draftsOf(raw: unknown): number {
+    const id = IdSchema.safeParse(raw);
+    const win = id.success ? this.projects.get(id.data) : undefined;
+    return win && !win.isDestroyed() ? this.deps.drafts(win) : 0;
   }
 
   async restore(): Promise<void> {

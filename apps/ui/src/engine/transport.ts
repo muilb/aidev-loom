@@ -51,6 +51,8 @@ export interface AidevBridge extends EngineApi {
     onChanged?(cb: (what: 'settings' | 'projects') => void): () => void;
     /** Số bản nháp chưa lưu của cửa sổ này; main hỏi trước khi đóng hẳn cửa sổ hoặc thoát app (F12 R25). */
     reportDrafts?(count: number): void;
+    /** Số bản nháp ở cửa sổ riêng của project; không có cửa sổ thì 0. Gỡ project là đóng cửa sổ đó (F12 R25). */
+    projectDrafts?(projectId: string): Promise<number>;
   };
   /**
    * Mở bằng hệ điều hành (F01 plan §4 Q4, T-01-12; dùng chung với F03 R1c và F10 §5). Main kiểm lại đầu vào. Lỗi trả dạng
