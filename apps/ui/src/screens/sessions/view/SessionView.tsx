@@ -19,7 +19,7 @@ import { ChangesTab } from '../changes/ChangesTab.tsx';
 import { ChecksTab } from '../checks/ChecksTab.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
 import { GitConfigFailure } from '../git-config/GitConfigFailure.tsx';
-import { focusApprovalCard, NeedYou } from '../need-you/NeedYou.tsx';
+import { NeedYou } from '../need-you/NeedYou.tsx';
 import type { CardTarget } from '../../../components/approval/blocks.tsx';
 import { diffFileCount } from '../changes/model.ts';
 import { useSessionDiff } from '../changes/useSessionDiff.ts';
@@ -86,7 +86,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
   const events = useSessionEvents(session.id, active === 'events');
   const stepsQuery = useSessionSteps(session.id);
   const steps = stepsQuery.data;
-  const needYou = useRef<HTMLDivElement>(null);
+  const focusApproval = useRef<() => void>(null);
   const { reveal, clear } = useEventReveal(eventTarget, () => setTab('events'));
   const openTab = (key: TabKey) => {
     setTab(key);
@@ -101,11 +101,11 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
   };
   return (
     <div className="sv">
-      <SessionHeader session={session} steps={steps} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApprovalCard(needYou.current)} />
+      <SessionHeader session={session} steps={steps} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApproval.current?.()} />
       <StepStrip sessionId={session.id} q={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
       <GitConfigFailure session={session} />
       <div className="sv-main">
-        <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} rootRef={needYou} />
+        <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} focusRef={focusApproval} />
         <div className="sv-content">
           {filter !== null && FILTERED_TABS.has(active) && (
             <p className="sv-filter" role="status">
