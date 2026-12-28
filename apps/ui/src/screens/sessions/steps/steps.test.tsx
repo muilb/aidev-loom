@@ -56,7 +56,7 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     expect(hidden('policy')).toContain(' policy · tự động');
     expect(step('policy').title).toBe('policy · tự động');
     expect(step('plan').title).toMatch(/^agent\n/);
-    expect(within(strip()).getAllByRole('listitem').slice(-2).map((li) => li.textContent)).toEqual(['bỏ qua:', '–bỏ qua: docs agent']);
+    expect(within(strip()).getAllByRole('listitem').slice(-1).map((li) => li.textContent)).toEqual(['bỏ qua: –bỏ qua: docs agent']);
     expect(step('pr').textContent).toContain('·chưa chạy: pr');
     // Bước bỏ qua: gạch ngang + không bấm được (chưa có step run).
     expect(step('docs').classList.contains('step-skipped')).toBe(true);

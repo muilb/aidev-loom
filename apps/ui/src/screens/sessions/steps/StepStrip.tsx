@@ -59,6 +59,8 @@ export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStr
   const skipped = q.data.filter((s) => s.state === 'skipped');
   const item = (s: StepView) => (
     <li key={s.stepId}>
+      {/* Nhãn đi cùng bước bỏ qua đầu tiên, để khi xuống dòng không bị rớt lại dòng trên. */}
+      {s === skipped[0] && <span className="ss-meta">{t('steps.skippedGroup')} </span>}
       <StepButton step={s} wait={waitOf(waiting, s.stepId)} pressed={s.stepId === selected?.stepId} cardId={cardId} onSelect={onSelect} />
     </li>
   );
@@ -68,7 +70,6 @@ export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStr
       <nav className="ss-bar" aria-label={t('steps.label')}>
         <ol className="ss-list">
           {q.data.filter((s) => s.state !== 'skipped').map(item)}
-          {skipped.length > 0 && <li className="ss-meta">{t('steps.skippedGroup')}</li>}
           {skipped.map(item)}
         </ol>
       </nav>
