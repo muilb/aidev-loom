@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R2 sidebar của Memory, thêm R31, AC-16-28 bề rộng nội dung, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -24,7 +24,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | Sessions (mặc định) | Sessions | Cây session (F01) | Session đang mở (F03), danh sách chat (F04), trang trống có nút "Session mới" |
   | Workflows | Workflows | Danh sách workflow theo nguồn (F05 R1) | Editor + xem trước + dry-run (F05) |
   | Projects | Projects | Danh sách project kèm badge (F12 R22) | Chi tiết project theo tab (F12 R23) |
-  | Memory | Memory | Bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Danh sách mục / đề xuất / thử truy xuất / chất lượng & chi phí (F15) |
+  | Memory | Memory | Danh sách mục, kèm ô tìm và bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Mục đang chọn / đề xuất / thử truy xuất / chất lượng & chi phí (F15) |
   | Audit | Audit | Bộ lọc: project, session, loại event, actor, thời gian (F13 R5) | Event, usage, xác minh chuỗi (F13) |
   | *(dưới cùng)* **Cần bạn** + badge số | Cần bạn | — (ẩn sidebar) | Hàng approval / input / quyết định chờ người, cũ nhất trước (R6) |
   | *(dưới cùng)* Settings | Settings | Danh mục: Chung · Agent · Jev · Giới hạn · Bảo mật | Cài đặt **cấp app** (F12 §4.2–4.5) |
@@ -85,6 +85,18 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
 - R15. Cửa sổ tối thiểu 720 × 480.
   - Rộng < 1 100 px: sidebar chuyển thành lớp phủ, mở bằng `Ctrl+B` hoặc icon màn.
   - Rộng < 800 px: thanh trạng thái chỉ hiện Slot, Cần bạn và ⚠.
+- R31. **Bề rộng nội dung** trong khung chính, để màn hình rộng không bỏ trống mà chữ vẫn dễ đọc:
+
+  | Loại nội dung | Bề rộng | Màn |
+  |---|---|---|
+  | Bảng dữ liệu | Hết khung chính, cột cuối nhận phần rộng thêm | Tab Kiểm tra và Sự kiện (F03), Audit, Báo cáo usage |
+  | Hai cột | Hết khung chính, tối đa 1 600 px rồi căn giữa | Workflows xem trước (bảng bước, chi tiết bước), Memory (nội dung mục, thông tin mục), các nhóm của Settings |
+  | Một cột, căn giữa | Tối đa 1 000 px | Chưa chọn session, Cần bạn; hội thoại theo F03 R15 |
+  | Một cột, sát danh mục | Tối đa 1 000 px, đặt ngay cạnh danh mục tab | Projects |
+
+  - Chỉ chia hai cột khi cả hai cột có nội dung đáng kể. Settings chia hai cột khi khung chính từ 1 200 px (đo như F03 R3b; ở 1 100 px bảng vai trò của nhóm Agent không đủ chỗ), hẹp hơn thì một cột. Mọi nhóm của Settings cùng một mép trái.
+  - Trong cột rộng vẫn giới hạn theo loại: đoạn văn ≤ 760 px; hàng nhãn và điều khiển ≤ 640 px; bảng bước của Workflows ≤ 720 px, phần còn lại cho khung chi tiết; ô nhập số rộng cố định, không giãn theo cột.
+  - Không áp cho tab Thay đổi (diff dùng hết phần còn lại cạnh cột duyệt) và hộp Session mới.
 - R16. Điều khiển hoàn toàn bằng bàn phím, có vòng focus thấy rõ; icon có nhãn cho trình đọc màn hình; mọi trạng thái có hình dạng hoặc chữ đi kèm màu (NFR-09). Mọi nhãn qua i18n (NFR-10); nhãn tiếng Nhật dài hơn không làm vỡ bố cục (kiểm bằng ảnh chụp ở cả hai ngôn ngữ).
 
 ### 4.8 Đóng cửa sổ, thoát app
@@ -103,6 +115,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
     - **Thoát ngay**: engine dừng cả cây tiến trình (≤ 10 s, NFR-05); session đang chạy → `interrupted` (state `failed`, `resumable = true`, 01 §7.2), session `queued` vẫn `queued`.
     - **Huỷ**: không thoát.
   - Session `waiting` / `paused` không có tiến trình nào đang chạy → giữ nguyên qua lần khởi động sau, không cần xử lý.
+  - Còn bản nháp chưa lưu (F12 R25) → hỏi về bản nháp trước. "Ở lại" → không thoát. "Bỏ thay đổi" → đi tiếp theo các quy tắc trên; bấm "Huỷ" ở hộp session → không thoát và bản nháp vẫn còn.
 - R19. **Tắt máy, đăng xuất, khởi động lại Windows**: xử lý như Thoát ngay (R18), không hiện hộp xác nhận. Engine ghi trạng thái trước khi tắt nếu kịp; không kịp thì `recover()` ở lần mở sau làm việc đó (NFR-06).
 - R20. **Mở lại app** khi có session `interrupted` từ lần trước: banner trên khung chính "N session bị gián đoạn khi thoát app — [Chạy tiếp tất cả] [Xem]". Không tự chạy lại (01 §7.2). "Chạy tiếp tất cả" = Chạy tiếp từ bước đang dở của từng session (F03 R1), qua scheduler như bình thường. Session `paused` do R18 hiện trong cùng banner với nút "Tiếp tục tất cả".
   - Banner đếm từ cây session đã tải (`SessionNode.stateReason = interrupted`, `resumable`, F01 §6), không gọi `session.get` từng session. Cây phân trang 50 session gốc mỗi thư mục (F01 R11), nên N có thể thiếu khi session gián đoạn nằm ngoài trang đã tải.
@@ -151,7 +164,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - Kết nối engine (R29): bridge `window.aidev.engine` (`state`, `onState`, `restart`; kiểu `EngineConnection` trong `contracts`, 01 §4).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 26. Phase 3: AC 06. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 26. Phase 3: AC 06, 28 (R31). Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
 
 - AC-16-01: Mở app lần đầu → màn Sessions, thanh icon có đủ 5 màn trên + Cần bạn + Settings, mỗi icon có tooltip VI/JA.
 - AC-16-02: `Ctrl+1`…`Ctrl+5`, `Ctrl+,`, `Ctrl+Shift+U` mở đúng màn; `F6` đi vòng qua 4 vùng.
@@ -170,6 +183,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - AC-16-15: Chỉ có session `waiting` → đóng cửa sổ chính thoát app không hỏi (theo R17); mở lại → session vẫn `waiting`, approval còn nguyên.
 - AC-16-16: Giả lập tắt máy (`session-end` của Electron) khi có session `running` → không hiện hộp xác nhận; lần mở sau session là `interrupted`.
 - AC-16-26: Giết tiến trình engine khi có chat đang viết → trong ≤ 2 s mọi cửa sổ có dòng báo, khối đang viết thành bị ngắt, lời gọi đang chờ nhận lỗi `engine_unavailable`. Engine chạy lại → dòng báo mất, session `interrupted`, gửi tin chat tiếp được, push `slots` / `session:<id>` tới lại mà không mở lại cửa sổ. Engine chết 4 lần liên tiếp → không mở lại nữa, dòng báo có "Thử lại"; bấm → engine chạy lại. Thoát app lúc engine không chạy → app thoát, không hỏi thêm.
+- AC-16-28: Cửa sổ 1 920 × 1 080, mở lần lượt từng màn ở bảng R31 → bề rộng nội dung đúng bảng, không trang nào cuộn ngang; đổi giữa các nhóm của Settings → mép trái nội dung không nhảy. Khung chính 1 200 px → mọi nhóm của Settings hai cột, không nội dung nào tràn khỏi thẻ hay bị che, ở cả hai ngôn ngữ; 1 199 px → một cột, thẻ rộng hết khung. Cửa sổ rộng 2 560 px → màn hai cột rộng 1 600 px, ở giữa khung chính.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).
