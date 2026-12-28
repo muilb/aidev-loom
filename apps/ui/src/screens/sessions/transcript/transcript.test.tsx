@@ -167,7 +167,7 @@ describe('tab Hội thoại (T-03-02)', () => {
 
   // jsdom không có layout: kiểm các quy tắc quyết định bề rộng; số đo trên trình duyệt thật ghi ở PR T-03-33.
   it('AC-03-27: khung ≤ --w-content ở giữa, đoạn văn và tin người dùng cùng mép phải, code và bảng dùng hết khung', () => {
-    const css = readFileSync(resolve(fileURLToPath(import.meta.url), '../transcript.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+    const css = ['../transcript.css', '../../chat/chat.css'].map((f) => readFileSync(resolve(fileURLToPath(import.meta.url), f), 'utf8')).join('\n').replace(/\/\*[^]*?\*\//g, '');
     /** Khai báo của mọi quy tắc có đúng danh sách selector này, bỏ khoảng trắng thừa. */
     const rule = (selector: string) =>
       [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -179,6 +179,10 @@ describe('tab Hội thoại (T-03-02)', () => {
     expect(rule('.tr-user, .md')).toBe('--tr-spare: max(0px, 100cqi - var(--w-prose)); margin-inline-end: var(--tr-spare);');
     expect(rule('.tr-user')).toContain('width: fit-content; margin-inline-start: auto;');
     expect(rule('.md pre, .md table')).toBe('margin-inline-end: calc(-1 * var(--tr-spare));');
+    // Chat: ô nhắn tin và hộp hỏi thẳng hai mép với khung hội thoại.
+    expect(rule('.ch')).toContain('--ch-gutter: max(var(--space-3), (100% - var(--w-content)) / 2);');
+    expect(rule('.ch-composer')).toContain('padding: var(--space-2) var(--ch-gutter);');
+    expect(rule('.ch-budget')).toContain('margin: 0 var(--ch-gutter);');
     expect(rule('.tr-tool-detail pre, .md pre')).toMatch(/overflow: auto;.*white-space: pre;/);
   });
 
