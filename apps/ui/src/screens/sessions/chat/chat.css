@@ -1,5 +1,7 @@
 /* Khung chat (F04 §5). Màu chỉ từ CSS variables. */
 .ch {
+  /* Lề hai bên của khung hội thoại 1 000 px (F03 R15): hộp hỏi và ô nhắn tin thẳng mép với hội thoại phía trên. */
+  --ch-gutter: max(var(--space-3), (100% - var(--w-content)) / 2);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -24,7 +26,7 @@
   align-items: flex-end;
   gap: var(--space-2);
   flex-wrap: wrap;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--ch-gutter);
   border-top: 1px solid var(--border);
 }
 
@@ -94,7 +96,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin: 0 var(--space-3);
+  margin: 0 var(--ch-gutter);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
