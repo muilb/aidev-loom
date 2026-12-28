@@ -216,8 +216,8 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     const waiting: { file: string; finish: (ok: boolean) => void }[] = [];
     engine.handle('session.diff', ({ file = '' }) =>
       new Promise((resolve, reject) => {
-        const body = { file: { hunks: `@@ -1 +1 @@\n+${file}\n`, truncated: false, binary: false } };
-        waiting.push({ file, finish: (ok) => (ok ? resolve(body as never) : reject(new ApiFailure(apiError('internal', 'hỏng')))) });
+        const body = { file: { path: file, hunks: `@@ -1 +1 @@\n+${file}\n`, truncated: false, binary: false } };
+        waiting.push({ file, finish: (ok) => (ok ? resolve(body) : reject(new ApiFailure(apiError('internal', 'hỏng')))) });
       }),
     );
     const asked = () => waiting.map((w) => w.file);
