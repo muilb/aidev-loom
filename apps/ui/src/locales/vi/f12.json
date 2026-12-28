@@ -943,6 +943,7 @@
     "saveError": "Không lưu được (mã {{code}}).",
     "loadError": "Không đọc được cài đặt (mã {{code}}).",
     "general": {
+      "display": "Hiển thị",
       "language": "Ngôn ngữ giao diện",
       "languageName": {
         "vi": "Tiếng Việt",

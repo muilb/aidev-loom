@@ -70,7 +70,7 @@ const VI: MainStrings = {
 };
 
 const JA_KIND: Record<ApprovalKind, string> = {
-  plan: 'プランの承認', changes: '変更の承認', policy_override: 'ポリシーのオーバーライド', input: '質問への回答', decision: '選択肢の決定', memory_proposal: 'メモリーの提案',
+  plan: 'プランの承認', changes: '変更の承認', policy_override: 'ポリシーのオーバーライド', input: '質問への回答', decision: '選択肢の決定', memory_proposal: 'メモリの提案',
 };
 
 const JA: MainStrings = {
