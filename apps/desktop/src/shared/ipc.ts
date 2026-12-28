@@ -18,6 +18,8 @@ export const IPC = {
   openProject: 'aidev:window.openProject',
   /** send(target?): đưa cửa sổ của project trong target, không có thì cửa sổ chính, lên trước rồi điều hướng (F16 R7, R8, R26). */
   focusMain: 'aidev:window.focusMain',
+  /** send(count): số bản nháp chưa lưu của cửa sổ này vừa đổi (F12 R25, T-16-48). */
+  drafts: 'aidev:window.drafts',
   /** main → renderer cửa sổ chính hoặc cửa sổ project: (target `{screen, location?}`). */
   navigate: 'aidev:navigate',
   /** main → renderer: ('settings' | 'projects') vừa đổi ở cửa sổ khác, đọc lại (F16 R25). */

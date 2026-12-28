@@ -19,6 +19,9 @@
 
 /* Bộ lọc ở sidebar (R5): mỗi ô một hàng, nhãn trên ô. */
 .au-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   padding: var(--space-2);
 }
 

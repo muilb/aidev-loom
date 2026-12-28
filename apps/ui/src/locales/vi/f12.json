@@ -137,6 +137,7 @@
     "remove": {
       "action": "Gỡ khỏi app",
       "confirm": "Gỡ {{name}} khỏi app? Repo và worktree không bị xoá; session cũ vẫn xem được.",
+      "unsaved": "Có thay đổi chưa lưu sẽ mất.",
       "yes": "Gỡ"
     },
     "agent": {

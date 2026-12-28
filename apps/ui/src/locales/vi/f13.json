@@ -1,4 +1,8 @@
 {
+  "nav": {
+    "label": "Nội dung màn Audit",
+    "events": "Danh sách event"
+  },
   "filter": {
     "label": "Bộ lọc",
     "openCount": "Bộ lọc ({{n}})",

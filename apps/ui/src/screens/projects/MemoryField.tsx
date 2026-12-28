@@ -2,13 +2,17 @@
 // đè của ô. Ghi bằng merge-patch `project.update({settings: {memory: {<khoá>: giá trị | null}}})`; lỗi `invalid_input` có
 // `fieldErrors` ở `settings.memory.<khoá>` hiện ngay tại ô. Lưu xong `useProjectCommand` làm mới `memory.config`.
 import type { ProjectMemorySettings } from '@aidev/contracts';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
+import { useDraft, useDraftStore } from '../../shell/drafts.ts';
 import { useProjectCommand } from './hooks.ts';
 import { memoryFieldError, type MemoryKey, type MemorySource } from './memory-config-model.ts';
 
-export type SaveMemory<K extends MemoryKey> = (value: NonNullable<ProjectMemorySettings[K]>) => void;
+/** Lỗi lưu hiện ở ô (`MemoryField`); nơi gọi chỉ cần biết để giữ bản nháp. */
+export type SaveMemory<K extends MemoryKey> = (value: NonNullable<ProjectMemorySettings[K]>) => Promise<unknown>;
+/** Khoá bản nháp của một ô (R25). */
+export const memoryDraftKey = (projectId: string, field: MemoryKey) => `projects/${projectId}/memory/${field}`;
 
 interface FieldProps<K extends MemoryKey> {
   projectId: string;
@@ -19,7 +23,7 @@ interface FieldProps<K extends MemoryKey> {
   source: MemorySource;
   /** Bỏ ghi đè thì về giá trị trong `.aidev/memory.yaml` (thay vì mặc định). */
   fromFile: boolean;
-  editor: (save: SaveMemory<K>, pending: boolean) => ReactNode;
+  editor: (save: SaveMemory<K>, pending: boolean, draftKey: string) => ReactNode;
   children?: ReactNode;
 }
 
@@ -27,7 +31,9 @@ export function MemoryField<K extends MemoryKey>({ projectId, field, label, show
   const { t } = useTranslation('f12');
   const id = useId();
   const update = useProjectCommand('project.update');
-  const send = (value: ProjectMemorySettings[K] | null) => update.mutate({ projectId, settings: { memory: { [field]: value } } });
+  const drafts = useDraftStore();
+  const draftKey = memoryDraftKey(projectId, field);
+  const send = (value: ProjectMemorySettings[K] | null) => update.mutateAsync({ projectId, settings: { memory: { [field]: value } } });
   const err = update.isError ? toApiError(update.error) : null;
   const atField = memoryFieldError(err, field);
   return (
@@ -38,9 +44,9 @@ export function MemoryField<K extends MemoryKey>({ projectId, field, label, show
       <span className="pj-mem-value">{shown}</span>
       <span className="pj-hint">{t(`projects.memory.source.${source}`)}</span>
       <div className="pj-edit">
-        {editor((v) => send(v), update.isPending)}
+        {editor((v) => send(v), update.isPending, draftKey)}
         {source === 'local' && (
-          <button type="button" disabled={update.isPending} onClick={() => send(null)}>
+          <button type="button" disabled={update.isPending} onClick={() => void send(null).then(() => drafts.clear(draftKey), () => undefined)}>
             {t(fromFile ? 'projects.memory.resetToFile' : 'projects.memory.resetToDefault')}
           </button>
         )}
@@ -55,27 +61,28 @@ export function MemoryField<K extends MemoryKey>({ projectId, field, label, show
   );
 }
 
-/** Chọn một giá trị rồi bấm Lưu; nháp khởi tạo từ giá trị hiệu lực (ô được dựng lại khi giá trị đọc lại đổi). */
-export function SelectEditor({ value, options, label, format, onSave, pending }: {
+/** Chọn một giá trị rồi bấm Lưu; chưa sửa thì hiện giá trị hiệu lực. */
+export function SelectEditor({ draftKey, value, options, label, format, onSave, pending }: {
+  draftKey: string;
   value: string;
   options: readonly string[];
   label: string;
   format?: (v: string) => string;
-  onSave: (v: string) => void;
+  onSave: (v: string) => Promise<unknown>;
   pending: boolean;
 }) {
   const { t } = useTranslation('f12');
-  const [draft, setDraft] = useState(value);
+  const draft = useDraft(draftKey, value);
   return (
     <>
-      <select aria-label={label} value={draft} onChange={(e) => setDraft(e.target.value)}>
+      <select aria-label={label} value={draft.value} onChange={(e) => draft.set(e.target.value)}>
         {options.map((o) => (
           <option key={o} value={o}>
             {format ? format(o) : o}
           </option>
         ))}
       </select>
-      <button type="button" disabled={pending} onClick={() => onSave(draft)}>
+      <button type="button" disabled={pending} onClick={() => void onSave(draft.value).then(() => draft.saved(draft.value), () => undefined)}>
         {t('projects.save')}
       </button>
     </>

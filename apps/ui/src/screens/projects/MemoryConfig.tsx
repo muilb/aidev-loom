@@ -11,6 +11,7 @@ import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { HoldoutEditor, RetrievalEditor } from './MemoryEditors.tsx';
 import { MemoryField, SelectEditor } from './MemoryField.tsx';
 import { CONSOLIDATE_OPTIONS, coreFileTooLarge, fileHas, memorySource, withCurrent, type MemoryKey } from './memory-config-model.ts';
+import { useDraftStore } from '../../shell/drafts.ts';
 import { useProjectCommand, useProjectConfig } from './hooks.ts';
 import { TeamLocked } from './TeamLocked.tsx';
 
@@ -28,7 +29,6 @@ function Fields({ projectId, cfg, team }: { projectId: string; cfg: MemoryConfig
   const common = (field: MemoryKey) => ({ projectId, source: memorySource(cfg, field), fromFile: fileHas(cfg, field) });
   const onOff = (v: string) => t(v === 'on' ? 'projects.memory.on' : 'projects.memory.off');
   const consolidate = (v: string) => (v === 'off' ? t('projects.memory.consolidateOff') : v);
-  const k = (v: unknown) => JSON.stringify(v);
   return (
     <>
       <MemoryField
@@ -36,8 +36,8 @@ function Fields({ projectId, cfg, team }: { projectId: string; cfg: MemoryConfig
         field="enabled"
         label={t('projects.memory.enabled')}
         shown={onOff(e.enabled ? 'on' : 'off')}
-        editor={(save, pending) => (
-          <SelectEditor key={k(e.enabled)} label={t('projects.memory.enabled')} value={e.enabled ? 'on' : 'off'} options={['on', 'off']} format={onOff} pending={pending} onSave={(v) => save(v === 'on')} />
+        editor={(save, pending, draftKey) => (
+          <SelectEditor draftKey={draftKey} label={t('projects.memory.enabled')} value={e.enabled ? 'on' : 'off'} options={['on', 'off']} format={onOff} pending={pending} onSave={(v) => save(v === 'on')} />
         )}
       />
       <MemoryField
@@ -45,8 +45,8 @@ function Fields({ projectId, cfg, team }: { projectId: string; cfg: MemoryConfig
         field="level"
         label={t('projects.memory.level')}
         shown={e.level}
-        editor={(save, pending) => (
-          <SelectEditor key={e.level} label={t('projects.memory.level')} value={e.level} options={MemoryLevelSchema.options} pending={pending} onSave={(v) => save(MemoryLevelSchema.parse(v))} />
+        editor={(save, pending, draftKey) => (
+          <SelectEditor draftKey={draftKey} label={t('projects.memory.level')} value={e.level} options={MemoryLevelSchema.options} pending={pending} onSave={(v) => save(MemoryLevelSchema.parse(v))} />
         )}
       />
       <MemoryField
@@ -54,15 +54,15 @@ function Fields({ projectId, cfg, team }: { projectId: string; cfg: MemoryConfig
         field="retrieval"
         label={t('projects.memory.strategy')}
         shown={t('projects.memory.strategyValue', { active: e.retrieval.active, shadow: e.retrieval.shadow.join(', ') || '—' })}
-        editor={(save, pending) => <RetrievalEditor key={k(e.retrieval)} value={e.retrieval} pending={pending} onSave={save} />}
+        editor={(save, pending, draftKey) => <RetrievalEditor draftKey={draftKey} value={e.retrieval} pending={pending} onSave={save} />}
       />
       <MemoryField
         {...common('consolidate')}
         field="consolidate"
         label={t('projects.memory.consolidator')}
         shown={consolidate(e.consolidate)}
-        editor={(save, pending) => (
-          <SelectEditor key={e.consolidate} label={t('projects.memory.consolidator')} value={e.consolidate} options={withCurrent(CONSOLIDATE_OPTIONS, e.consolidate)} format={consolidate} pending={pending} onSave={save} />
+        editor={(save, pending, draftKey) => (
+          <SelectEditor draftKey={draftKey} label={t('projects.memory.consolidator')} value={e.consolidate} options={withCurrent(CONSOLIDATE_OPTIONS, e.consolidate)} format={consolidate} pending={pending} onSave={save} />
         )}
       >
         <p className="pj-hint pj-line">{t('projects.memory.consolidatorPhase3')}</p>
@@ -77,7 +77,7 @@ function Fields({ projectId, cfg, team }: { projectId: string; cfg: MemoryConfig
         field="holdout"
         label={t('projects.memory.holdout')}
         shown={t('projects.memory.holdoutValue', { n: e.holdout })}
-        editor={(save, pending) => <HoldoutEditor key={e.holdout} value={e.holdout} pending={pending} onSave={save} />}
+        editor={(save, pending, draftKey) => <HoldoutEditor draftKey={draftKey} value={e.holdout} pending={pending} onSave={save} />}
       >
         <p className="pj-hint pj-line">{t('projects.memory.holdoutPhase2')}</p>
       </MemoryField>
@@ -111,10 +111,11 @@ function CoreFiles({ files }: { files: MemoryConfigOutput['coreFiles'] }) {
 
 function ResetAll({ projectId }: { projectId: string }) {
   const { t } = useTranslation('f12');
+  const drafts = useDraftStore();
   const update = useProjectCommand('project.update');
   return (
     <p className="pj-edit">
-      <button type="button" disabled={update.isPending} onClick={() => update.mutate({ projectId, settings: { memory: null } })}>
+      <button type="button" disabled={update.isPending} onClick={() => void update.mutateAsync({ projectId, settings: { memory: null } }).then(() => drafts.clear(`projects/${projectId}/memory`), () => undefined)}>
         {t('projects.memory.resetAll')}
       </button>
       {update.isError && (

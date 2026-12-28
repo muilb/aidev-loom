@@ -27,6 +27,12 @@ export interface MainStrings {
   /** Ẩn hộp chờ, app vẫn chờ rồi thoát. */
   quitWaitingHide: string;
   cancel: string;
+  /** F12 R25 (T-16-48): hộp hỏi khi bản nháp sắp mất; `n` = số nhóm có thay đổi chưa lưu. */
+  draftsCloseTitle: string;
+  draftsMessage(n: number): string;
+  draftsDetail: string;
+  draftsDiscard: string;
+  draftsStay: string;
   /** F09 R1 (T-16-33): tiêu đề thông báo OS của một việc chờ người; thân là tiêu đề của việc. */
   notifyTitle(kind: ApprovalKind, session: string): string;
 }
@@ -55,6 +61,11 @@ const VI: MainStrings = {
   quitWaitingDetail: 'aidev tự thoát khi xong. Ẩn hộp này thì aidev vẫn chờ rồi thoát; chọn Thoát lần nữa để hiện lại.',
   quitWaitingHide: 'Ẩn',
   cancel: 'Huỷ',
+  draftsCloseTitle: 'Đóng cửa sổ',
+  draftsMessage: (n) => `Có ${n} nhóm cài đặt đang sửa mà chưa lưu.`,
+  draftsDetail: 'Bỏ thay đổi thì nội dung chưa lưu mất hẳn. Ở lại để lưu trước.',
+  draftsDiscard: 'Bỏ thay đổi',
+  draftsStay: 'Ở lại',
   notifyTitle: (kind, session) => `${VI_KIND[kind]} · ${session}`,
 };
 
@@ -80,6 +91,11 @@ const JA: MainStrings = {
   quitWaitingDetail: '完了すると aidev は自動的に終了します。このダイアログを隠しても待機は続きます。もう一度「終了」を選ぶと再表示されます。',
   quitWaitingHide: '隠す',
   cancel: 'キャンセル',
+  draftsCloseTitle: 'ウィンドウを閉じる',
+  draftsMessage: (n) => `未保存の変更がある設定グループが ${n} 件あります。`,
+  draftsDetail: '変更を破棄すると、未保存の内容は元に戻せません。保存する場合は編集に戻ってください。',
+  draftsDiscard: '変更を破棄',
+  draftsStay: '編集に戻る',
   notifyTitle: (kind, session) => `${JA_KIND[kind]} · ${session}`,
 };
 

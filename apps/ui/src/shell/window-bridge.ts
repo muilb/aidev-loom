@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { AidevBridge, NavigateTarget } from '../engine/transport.ts';
 import { isScreenId, type ScreenId } from '../screens/ids.ts';
 import type { ScreenTarget, ShellApi } from './context.tsx';
+import type { DraftStore } from './drafts.ts';
 
 export type WindowNavBridge = Pick<AidevBridge['window'], 'focusMain' | 'onNavigate'>;
 
@@ -20,6 +21,21 @@ export function windowNavBridge(): WindowNavBridge | null {
 export function openProjectWindowFn({ windowKind }: Pick<ShellApi, 'windowKind'>): ((projectId: string) => void) | undefined {
   const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
   return windowKind === 'main' && typeof w?.openProject === 'function' ? (id) => w.openProject?.(id) : undefined;
+}
+
+/** Báo main số bản nháp của cửa sổ này mỗi khi số đổi (F12 R25, F16 R18); không có bridge → không làm gì. */
+export function useReportDrafts(store: DraftStore): void {
+  useEffect(() => {
+    const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
+    if (typeof w?.reportDrafts !== 'function') return undefined;
+    let sent = -1;
+    const send = (): void => {
+      const count = store.count('');
+      if (count !== sent) w.reportDrafts?.((sent = count));
+    };
+    send();
+    return store.subscribe(send);
+  }, [store]);
 }
 
 const valid = (v: string | null | undefined): v is string => typeof v === 'string' && LOCATION_RE.test(v);
