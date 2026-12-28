@@ -83,6 +83,9 @@ async function openAudit(engine: FakeEngine, windowProjectId?: Id) {
 }
 
 const activeScreen = (): ScreenId => screen.getByRole('navigation').querySelector('[aria-current="page"]')?.getAttribute('data-screen') as ScreenId;
+/** Màn Audit chỉ có dòng của event `e` (event cũ không nằm ở trang đầu của Audit). */
+const auditOnly = (engine: FakeEngine, e: DomainEventView | undefined) =>
+  engine.handle('audit.list', () => ({ items: [{ ...(e as DomainEventView), session: { seq: 1, title: S.title, projectId: WEB } }], nextCursor: null }));
 const statusBar = () => screen.getByRole('contentinfo').textContent;
 /** Hàng đang focus trong tab Sự kiện. */
 const focusedRow = () => document.activeElement?.closest<HTMLElement>('table.ev-table > tbody > tr') ?? null;
@@ -113,27 +116,37 @@ describe('Bấm event ở màn Audit (T-13-18)', () => {
     expect(statusBar()).toContain('web-shop');
   });
 
-  it('F13 R5, INV-11: event ở trang sau → tự tải tới trang có nó rồi dừng', async () => {
+  it('F13 R5, INV-11: event cũ nằm xa → tự tải tới trang có nó rồi dừng; event mới tới giữa chừng không làm mất chỗ', async () => {
+    const events = turns(S, 850);
+    const engine = engineWith({ events });
+    auditOnly(engine, events[59]);
+    const user = await openAudit(engine);
+    await press(user, 0);
+    const row = await opened('turn=60');
+    expect(eventReads(engine)).toBe(4); // 200 event một trang, mới nhất trước: trang 4 là event 250 → 51
+    await act(async () => {
+      engine.emit(`session:${S.id}`, [{ type: 'event', event: fakeEvent(S.id, 851, 'pushed', 'system', {}) }]);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(() => expect(document.querySelector('table.ev-table > tbody > tr')?.textContent).toContain('pushed'));
+    expect(focusedRow()).toBe(row);
+    expect(scrolled.mock.calls).toEqual([[row]]);
+    expect(eventReads(engine)).toBe(4);
+  });
+
+  it('F13 R5: event ở trang đầu → không tải thêm trang nào', async () => {
     const engine = engineWith({ events: turns(S, 650) });
     const user = await openAudit(engine);
     await press(user, 40); // mới nhất trước: dòng đầu là event 650
     await opened('turn=610');
-    expect(eventReads(engine)).toBe(4); // 200 event một trang
-  });
-
-  it('F13 R5: event ở trang đầu → không tải thêm trang nào', async () => {
-    const events = turns(S, 650);
-    const engine = engineWith({ events: events });
-    engine.handle('audit.list', () => ({ items: [{ ...(events[9] as DomainEventView), session: { seq: 1, title: S.title, projectId: WEB } }], nextCursor: null }));
-    const user = await openAudit(engine);
-    await press(user, 0);
-    await opened('turn=10');
     expect(eventReads(engine)).toBe(1);
   });
 
   it('F13 R5: trang sau lỗi → báo lỗi, không gọi lặp; bấm "Tải thêm" thì tìm tiếp tới event', async () => {
     let fail = true;
-    const engine = engineWith({ events: turns(S, 450), failPage: () => fail });
+    const events = turns(S, 450);
+    const engine = engineWith({ events, failPage: () => fail });
+    auditOnly(engine, events[9]);
     const user = await openAudit(engine);
     await press(user, 0);
     const tab = await screen.findByRole('tabpanel');
@@ -143,7 +156,7 @@ describe('Bấm event ở màn Audit (T-13-18)', () => {
     expect(eventReads(engine)).toBe(reads);
     fail = false;
     await user.click(within(tab).getByRole('button', { name: 'Tải thêm' }));
-    await opened('turn=450');
+    await opened('turn=10');
   });
 
   it('F13 R5: bấm lại cùng event thì tới lại; tự mở lại session hoặc đổi tab thì không nhảy nữa', async () => {

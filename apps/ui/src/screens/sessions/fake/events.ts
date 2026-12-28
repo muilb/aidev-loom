@@ -1,5 +1,5 @@
-// `session.events` giả (F03 R7): event miền của session, cũ trước, cursor = `id` của event cuối trang (như kernel
-// `sessionEvents`: `id > cursor ORDER BY id`). Không có session → `not_found`.
+// `session.events` giả (F03 R7): event miền của session theo `order`, cursor = `id` của event cuối trang (như kernel
+// `sessionEvents`: `asc` → `id > cursor ORDER BY id`, `desc` → `id < cursor ORDER BY id DESC`). Không có session → `not_found`.
 import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type DomainEventType, type DomainEventView, type Id } from '@aidev/contracts';
 
 /** Phần của engine giả cần ở đây (không import `dev/fake-engine.ts`, như `fake/steps.ts`). */
@@ -28,12 +28,12 @@ export function fakeImplementEvents(sessionId: Id): DomainEventView[] {
 
 /** Trang theo `limit`; cursor phải là số như engine thật (sai → `invalid_input`). */
 export function registerFakeEvents(engine: EventsHandlerHost, store: Map<Id, DomainEventView[]>): void {
-  engine.handle('session.events', ({ sessionId, cursor, limit }) => {
+  engine.handle('session.events', ({ sessionId, cursor, order, limit }) => {
     const all = store.get(sessionId);
     if (all === undefined) throw new ApiFailure(apiError('not_found', `session ${sessionId}`));
     if (cursor !== undefined && !/^\d{1,15}$/.test(cursor)) throw new ApiFailure(apiError('invalid_input', 'cursor không hợp lệ', { fieldErrors: { cursor: 'invalid' } }));
-    const after = cursor === undefined ? 0 : Number(cursor);
-    const rest = all.filter((x) => x.id > after);
+    const sorted = [...all].sort((a, b) => (order === 'desc' ? b.id - a.id : a.id - b.id));
+    const rest = cursor === undefined ? sorted : sorted.filter((x) => (order === 'desc' ? x.id < Number(cursor) : x.id > Number(cursor)));
     const items = rest.slice(0, limit);
     const last = items.at(-1);
     return { items, nextCursor: rest.length > limit && last ? String(last.id) : null };
