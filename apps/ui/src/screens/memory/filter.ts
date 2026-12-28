@@ -22,6 +22,9 @@ export const isTypeChoice = (v: string): v is MemoryDraft['type'] => v === '' ||
 export const isStatusChoice = (v: string): v is MemoryDraft['status'] => v === '' || (MEMORY_STATUSES as readonly string[]).includes(v);
 export const isVerifyChoice = (v: string): v is MemoryDraft['needsVerify'] => v === 'any' || v === 'yes' || v === 'no';
 
+/** Số bộ lọc đang đặt trong nút "Lọc". Không tính tag: ô tag luôn hiện. */
+export const hiddenFilterCount = (d: MemoryDraft): number => [d.type !== '', d.status !== '', d.needsVerify !== 'any', d.path.trim() !== ''].filter(Boolean).length;
+
 export type FilterResult = { ok: true; filter: MemoryListFilter } | { ok: false; tooLong: 'tag' | 'path' };
 
 export function toMemoryFilter(d: MemoryDraft): FilterResult {
