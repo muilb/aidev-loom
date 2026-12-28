@@ -16,8 +16,7 @@
 
 .nq-hint,
 .nq-where,
-.nq-when,
-.nq-kind {
+.nq-when {
   color: var(--fg-muted);
 }
 
@@ -26,55 +25,44 @@
   color: var(--danger);
 }
 
+.nq-count {
+  font-weight: 600;
+}
+
 .nq-list {
   margin: 0 0 var(--space-3);
   padding: 0;
-  border-top: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   list-style: none;
 }
 
-.nq-list > li {
-  border-bottom: 1px solid var(--border);
+.nq-row {
+  position: relative;
+  display: grid;
+  grid-template: 'name when open' auto 'where when open' auto / minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px var(--space-3);
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
-.nq-row {
-  display: grid;
-  grid-template: 'what when' auto 'where when' auto / minmax(0, 1fr) auto;
-  gap: 2px var(--space-4);
-  width: 100%;
-  padding: var(--space-2);
-  border: 0;
-  background: none;
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
+.nq-row + .nq-row {
+  border-top: 1px solid var(--border);
 }
 
 .nq-row:hover {
   background: var(--surface);
 }
 
-.nq-row:focus-visible {
-  outline-offset: -2px;
-}
-
-.nq-what {
-  grid-area: what;
-}
-
-.nq-kind {
-  margin-inline-end: var(--space-1);
-}
-
 .nq-name {
+  grid-area: name;
   font-weight: 600;
 }
 
 .nq-where {
   grid-area: where;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  font-size: 0.9em;
 }
 
 .nq-when {
@@ -84,9 +72,21 @@
   align-items: flex-end;
 }
 
+.nq-open {
+  grid-area: open;
+  justify-self: end;
+}
+
+/* Bấm chỗ nào trên dòng cũng là bấm nút (R6). */
+.nq-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
 @container (max-width: 640px) {
   .nq-row {
-    grid-template: 'what' auto 'where' auto 'when' auto / minmax(0, 1fr);
+    grid-template: 'name name' auto 'where where' auto 'when open' auto / minmax(0, 1fr) auto;
   }
 
   .nq-when {
