@@ -106,7 +106,6 @@
     "overview": {
       "name": "Tên hiển thị",
       "baseBranch": "Branch base mặc định",
-      "path": "Đường dẫn",
       "remote": "Remote",
       "noRemote": "Không có remote origin",
       "lastFetch": "Fetch lần cuối",
@@ -115,7 +114,12 @@
       "identity": "Danh tính git",
       "identityMissing": "Thiếu danh tính git — đặt bằng git config user.name / user.email.",
       "trust": "Tin cậy",
-      "trustIs": "Trạng thái tin cậy:",
+      "git": "Git",
+      "settings": "Cài đặt",
+      "trustHint": {
+        "untrusted": "Xem các lệnh sẽ chạy trên máy rồi tin cậy để chạy được session.",
+        "needs_retrust": "Xem các lệnh đã đổi rồi tin cậy lại để chạy tiếp."
+      },
       "trustState": {
         "untrusted": "Chưa tin cậy",
         "trusted": "Đã tin cậy",
@@ -127,7 +131,6 @@
     },
     "namespace": {
       "label": "Namespace của branch",
-      "save": "Lưu namespace",
       "use": "Dùng {{slug}}",
       "invalid": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang ở giữa, tối đa {{max}} ký tự.",
       "reserved": "Tên này là tên thiết bị của Windows, không dùng được.",
@@ -136,6 +139,7 @@
     },
     "remove": {
       "action": "Gỡ khỏi app",
+      "hint": "Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "confirm": "Gỡ {{name}} khỏi app? Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "unsaved": "Có thay đổi chưa lưu sẽ mất.",
       "yes": "Gỡ"

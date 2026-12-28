@@ -4,6 +4,7 @@
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { useShell } from '../../shell/context.tsx';
 import { openProjectWindowFn } from '../../shell/window-bridge.ts';
@@ -50,17 +51,28 @@ export interface ProjectDetailProps {
 export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, onRemoved }: ProjectDetailProps) {
   const { t } = useTranslation('f12');
   const project = useFreshProject(listed);
+  const trust = project.trust.state;
   const openWindow = openProjectWindowFn(useShell());
   return (
     <section className="pj-detail" aria-labelledby="pj-detail-title">
-      <h2 id="pj-detail-title">{project.name}</h2>
-      {openWindow && (
-        <p>
-          <button type="button" onClick={() => openWindow(project.id)}>
-            {t('projects.openWindow')}
-          </button>
-        </p>
-      )}
+      <ScreenHead
+        id="pj-detail-title"
+        level={2}
+        title={project.name}
+        badge={
+          <span className="sh-badge" data-tone={trust === 'trusted' ? 'ok' : 'warn'}>
+            {t(trust === 'needs_retrust' ? 'projects.health.needsRetrust' : `projects.overview.trustState.${trust}`)}
+          </span>
+        }
+        sub={<code>{project.path}</code>}
+        actions={
+          openWindow && (
+            <button type="button" className="sh-btn" onClick={() => openWindow(project.id)}>
+              {t('projects.openWindow')}
+            </button>
+          )
+        }
+      />
       <HealthNotes project={project} />
       <Tabs.Root value={tab} onValueChange={(v) => onTabChange(v as ProjectTab)}>
         <Tabs.List className="pj-tabs" aria-label={t('projects.tabsLabel')}>
