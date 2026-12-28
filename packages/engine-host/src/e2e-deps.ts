@@ -4,8 +4,9 @@
 // esbuild bỏ cả file này (test bundle-release của apps/desktop kiểm tên biến không có trong engine.mjs phát hành).
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput, Db } from '@aidev/contracts';
+import type { AgentRunInput, Db } from '@aidev/contracts';
 import type { JevOptions } from '@aidev/decision-jev';
+import type { FakeStep } from '@aidev/provider-fake';
 import { type FakeScriptSpec, fakeScriptRunner, parseFakeScript, runningAgentStep } from './fake-script.ts';
 
 /** Đường dẫn tuyệt đối file YAML kịch bản provider giả. */
@@ -68,7 +69,7 @@ export function jevFetchTo(origin: string): JevFetch {
 
 export interface E2eDeps {
   /** Hàm kịch bản cho `createProviders({fakeScript})`: bước / attempt lấy từ DB của engine đang chạy. */
-  fakeScript?: (input: AgentRunInput) => { kind: 'event'; event: AgentEvent }[];
+  fakeScript?: (input: AgentRunInput) => FakeStep[];
   ghPath?: string;
   /** Cho `startEngine({jevFetch})`: Jev theo cài đặt gọi máy chủ giả. */
   jevFetch?: JevFetch;

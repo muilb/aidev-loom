@@ -3,15 +3,19 @@
 // bước không có kịch bản → lượt lỗi; `runningAgentStep` lấy bước + attempt từ step run đang chạy theo cwd.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentRunInput } from '@aidev/contracts';
+import type { AgentEvent, AgentRunInput } from '@aidev/contracts';
 import { openStore } from '@aidev/adapter-store';
 import { describe, expect, it } from 'vitest';
 import { FakeScriptError, fakeScriptRunner, parseFakeScript, runningAgentStep } from '../src/index.ts';
+import type { FakeStep } from '@aidev/provider-fake';
 import { tempHome } from './helpers.ts';
 
 const input = (cwd: string): AgentRunInput => ({
   cwd, prompt: 'p', model: 'fake-large', profile: 'workspace-write', limits: { maxTurns: 5, timeoutMin: 1 }, signal: new AbortController().signal,
 });
+
+/** Event của lượt, bỏ các bước chữ dở. */
+const eventsOf = (steps: readonly FakeStep[]): AgentEvent[] => steps.flatMap((s) => (s.kind === 'event' ? [s.event] : []));
 
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
@@ -29,7 +33,7 @@ describe('fake-script (T-06-36)', () => {
     const cwd = tempHome('aidev fake ');
     let at = { stepId: 'code', attempt: 1 };
     const run = fakeScriptRunner(parseFakeScript(SCRIPT), () => at);
-    const events = (n: number) => run(input(cwd)).map((s) => s.event).slice(0, n);
+    const events = (n: number) => eventsOf(run(input(cwd))).slice(0, n);
     expect(events(1)).toEqual([{ type: 'text', text: 'lần 1' }]);
     expect(fs.readFileSync(path.join(cwd, 'src', 'a.ts'), 'utf8')).toBe('A1');
     expect(fs.existsSync(path.join(cwd, 'b.txt'))).toBe(true);
@@ -39,13 +43,13 @@ describe('fake-script (T-06-36)', () => {
     at = { stepId: 'code', attempt: 5 };
     expect(events(1)).toEqual([{ type: 'text', text: 'lần 2' }]);
     at = { stepId: 'review', attempt: 3 };
-    expect(run(input(cwd)).at(-1)?.event).toMatchObject({ type: 'done', finalText: 'fake: review #3', structured: { verdict: 'pass' } });
+    expect(eventsOf(run(input(cwd))).at(-1)).toMatchObject({ type: 'done', finalText: 'fake: review #3', structured: { verdict: 'pass' } });
   });
 
   it('T-03-24: reads → cặp tool_call / tool_result của `Read` đứng trước câu trả lời, đọc sau khi ghi files; file không có → lượt lỗi', () => {
     const cwd = tempHome('aidev fake đọc ');
     const script = (reads: string) => parseFakeScript(`schema: aidev/fake-script@1\nsteps: { code: { text: xong, files: { "kho/a.md": "${'x'.repeat(400)}" }, reads: [${reads}] } }`);
-    const run = (reads: string) => fakeScriptRunner(script(reads), () => ({ stepId: 'code', attempt: 1 }))(input(cwd)).map((s) => s.event);
+    const run = (reads: string) => eventsOf(fakeScriptRunner(script(reads), () => ({ stepId: 'code', attempt: 1 }))(input(cwd)));
     expect(run('kho/a.md').slice(0, 3)).toEqual([
       { type: 'tool_call', id: 'fake-read-1', name: 'Read', input: { file_path: path.join(cwd, 'kho', 'a.md') } },
       { type: 'tool_result', id: 'fake-read-1', ok: true, summary: 'x'.repeat(300) },
@@ -54,10 +58,30 @@ describe('fake-script (T-06-36)', () => {
     expect(run('kho/không-có.md')).toEqual([{ type: 'error', code: 'internal', message: expect.stringContaining('không-có.md'), retryable: false }]);
   });
 
+  it('T-04-34: partial → các mẩu chữ dở và chỗ chờ file cổng đúng thứ tự, rồi câu trả lời là các mẩu ghép lại; có text thì dùng text', () => {
+    const gate = path.join(tempHome('aidev fake cổng '), 'cổng');
+    const run = (turn: object) =>
+      fakeScriptRunner(parseFakeScript(JSON.stringify({ schema: 'aidev/fake-script@1', steps: { chat: turn } })), () => ({ stepId: 'chat', attempt: 1 }))(input('.'));
+    const partial = ['Phần đầu ', { wait: gate }, 'phần sau.'];
+    const steps = run({ partial });
+    expect(steps.slice(0, 3)).toEqual([
+      { kind: 'partial', partial: { type: 'delta', text: 'Phần đầu ' } },
+      { kind: 'until', ready: expect.any(Function) },
+      { kind: 'partial', partial: { type: 'delta', text: 'phần sau.' } },
+    ]);
+    const ready = () => steps.some((s) => s.kind === 'until' && s.ready());
+    expect(ready()).toBe(false);
+    fs.writeFileSync(gate, '');
+    expect(ready()).toBe(true);
+    expect(eventsOf(steps)[0]).toEqual({ type: 'text', text: 'Phần đầu phần sau.' });
+    expect(eventsOf(steps).at(-1)).toMatchObject({ type: 'done', finalText: 'Phần đầu phần sau.' });
+    expect(eventsOf(run({ partial, text: 'Bản đầy đủ khác.' }))[0]).toEqual({ type: 'text', text: 'Bản đầy đủ khác.' });
+  });
+
   it('T-06-36: bước không có kịch bản / không xác định được bước → lượt lỗi internal (không đoán câu trả lời)', () => {
     const run = fakeScriptRunner(parseFakeScript(SCRIPT), (cwd) => (cwd === 'x' ? null : { stepId: 'plan', attempt: 1 }));
-    expect(run(input('y')).map((s) => s.event)).toEqual([{ type: 'error', code: 'internal', message: expect.stringContaining('bước plan'), retryable: false }]);
-    expect(run(input('x'))[0]?.event).toMatchObject({ type: 'error', code: 'internal', retryable: false });
+    expect(eventsOf(run(input('y')))).toEqual([{ type: 'error', code: 'internal', message: expect.stringContaining('bước plan'), retryable: false }]);
+    expect(eventsOf(run(input('x')))[0]).toMatchObject({ type: 'error', code: 'internal', retryable: false });
   });
 
   it('T-06-36: YAML sai → FakeScriptError có vị trí; files ra ngoài cwd / vào .git / tuyệt đối bị từ chối', () => {
@@ -74,6 +98,10 @@ describe('fake-script (T-06-36)', () => {
       ['schema: aidev/fake-script@1\nsteps: { code: { reads: a.md } }', /reads: cần danh sách/],
       ['schema: aidev/fake-script@1\nsteps: { code: { reads: ["../x"] } }', /reads: đường dẫn không hợp lệ/],
       ['schema: aidev/fake-script@1\nsteps: { code: { reads: [1] } }', /reads: đường dẫn không hợp lệ/],
+      ['schema: aidev/fake-script@1\nsteps: { chat: { partial: "a" } }', /partial: cần danh sách/],
+      ['schema: aidev/fake-script@1\nsteps: { chat: { partial: [1] } }', /partial\[0\]: cần chuỗi hoặc/],
+      ['schema: aidev/fake-script@1\nsteps: { chat: { partial: ["a", { wait: "x" }] } }', /partial\[1\]: cần chuỗi hoặc/],
+      ['schema: aidev/fake-script@1\nsteps: { chat: { partial: [{ wait: "/x", ms: 5 }] } }', /partial\[0\]: cần chuỗi hoặc/],
       ['schema: aidev/fake-script@1\nsteps: { code: {} }\nthua: 1', /khoá lạ "thua"/],
       ['schema: [', /YAML lỗi/],
     ];

@@ -19,6 +19,8 @@ export type FakeStep =
   /** Chữ dở (02 §5 "Chữ dở"): gọi `input.onPartialText` nếu engine nghe; không thì bỏ qua như provider không hỗ trợ. */
   | { kind: 'partial'; partial: AgentPartialText }
   | { kind: 'delay'; ms: number }
+  /** Chờ tới khi `ready()` đúng (test tự mở cổng, không đoán bằng thời gian) hoặc lượt bị dừng. */
+  | { kind: 'until'; ready: () => boolean }
   /** Chờ tới khi bị abort (hoặc hết `limits.timeoutMin`). */
   | { kind: 'hang' }
   /** Lỗi kiểu SDK ném ra: không có `code` thì phân loại theo văn bản. */
@@ -78,6 +80,13 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener('abort', done, { once: true });
   });
+}
+
+/** Nhịp hỏi lại `ready()` của bước `until`. */
+const UNTIL_POLL_MS = 50;
+
+async function waitUntil(ready: () => boolean, signal: AbortSignal): Promise<void> {
+  while (!signal.aborted && !ready()) await sleep(UNTIL_POLL_MS, signal);
 }
 
 /** Che secret ở mọi chỗ có văn bản tự do của event (02 §5). */
@@ -150,6 +159,7 @@ async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): Asy
     for (const step of steps) {
       if (turn.signal.aborted) break;
       if (step.kind === 'delay') await sleep(step.ms, turn.signal);
+      else if (step.kind === 'until') await waitUntil(step.ready, turn.signal);
       else if (step.kind === 'hang') await sleep(2_147_483_647, turn.signal);
       else if (step.kind === 'partial') input.onPartialText?.(step.partial);
       else if (step.kind === 'fail') {

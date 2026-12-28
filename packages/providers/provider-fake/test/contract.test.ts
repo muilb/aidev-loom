@@ -120,4 +120,24 @@ describe('provider-fake — riêng', () => {
     const { events } = await runTurn(createFakeProvider({ script }), harness.input());
     expect(events).toEqual(log.filter((x) => x.type !== 'delta' && x.type !== 'discard'));
   });
+
+  it('until (T-04-34): dừng ở đó tới khi `ready()` đúng; bị dừng trong lúc chờ → lượt kết thúc `aborted`', async () => {
+    let open = false;
+    const script: FakeStep[] = [...partialTextSteps(['Xin ']), { kind: 'until', ready: () => open }, ...scriptFromTranscript(TRANSCRIPT.slice(-2))];
+    const types: string[] = [];
+    for await (const e of createFakeProvider({ script }).run({ ...harness.input(), signal: new AbortController().signal })) {
+      types.push(e.type);
+      if (e.type === 'text') setTimeout(() => { types.push('mở'); open = true; }, 120);
+    }
+    expect(types).toEqual(['text', 'mở', 'usage', 'done']);
+
+    open = false;
+    const ac = new AbortController();
+    const seen: AgentEvent[] = [];
+    for await (const e of createFakeProvider({ script }).run({ ...harness.input(), signal: ac.signal })) {
+      seen.push(e);
+      if (e.type === 'text') setTimeout(() => ac.abort(), 20);
+    }
+    expect(seen.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
+  });
 });
