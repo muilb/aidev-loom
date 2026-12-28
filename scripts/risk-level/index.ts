@@ -18,6 +18,11 @@ export function formatResult(r: RiskResult, format: string): string {
   return [head, stats, ...lines].join('\n');
 }
 
+/** `origin/int/p2-2a` → `int/p2-2a`; ref khác (sha, `HEAD~1`) giữ nguyên. */
+export function targetBranch(base: string): string {
+  return base.replace(/^origin\//, '');
+}
+
 function main(argv: string[]): void {
   const base = argValue(argv, '--base');
   if (!base) {
@@ -29,6 +34,7 @@ function main(argv: string[]): void {
   const result = riskLevel({
     files: readDiff(process.cwd(), base, head),
     ...(title !== undefined ? { title } : {}),
+    target: targetBranch(base),
     coverageDropped: argv.includes('--coverage-dropped'),
     majorFinding: argv.includes('--major-finding'),
   });
