@@ -32,6 +32,11 @@ Máy chủ Jev giả ở `fake-jev.ts` (dùng chung với T-03-24): test truyề
 
 Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `packaged.ts`.
 
+## Nhật ký khi Override policy — AC-13-04 (`audit-policy-override.e2e.ts`)
+
+Agent giả thêm `npm.cmd` nên bước `policy` luôn dừng chờ người. Test Override một session, Từ chối session kia trên thẻ, rồi
+kiểm màn Audit chỉ có đúng lần Override kèm lý do.
+
 ## Thẻ quyết định và dòng Memory — T-03-24 (`session-decision-memory.e2e.ts`)
 
 - Thẻ quyết định (AC-03-09): workflow của project có hai bước `decide`, Jev giả trả số cố định; giao diện phải hiện đúng số
