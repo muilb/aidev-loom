@@ -1,6 +1,7 @@
 // Main của aidev desktop — shell mỏng (01 §2): cửa sổ đã hardening (01 §6.4), engine-host trong utilityProcess nối
 // MessagePort (ADR-001), bridge `window.aidev` (T-16-02), log kỹ thuật JSON. Không chạy workflow, không gọi SDK.
 // Bundle esbuild → out/main.cjs; preload → out/preload.cjs; engine → out/engine.mjs; renderer (static/renderer) → out/renderer/.
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session, shell } from 'electron';
 import { openAuditKeys } from './audit.ts';
@@ -12,9 +13,10 @@ import { superviseEngine } from './engine-supervisor.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
+import { OS_KEY_ARG, OS_KEY_TIMEOUT_MS, ensureOsKey, isOsKeyHelper, runOsKeyHelper } from './os-key.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
 import { createSessionWindows } from './session-window.ts';
-import { claimSingleInstance } from './single-instance.ts';
+import { type SingleInstance, claimSingleInstance } from './single-instance.ts';
 import { createShellBridge } from './shell-open.ts';
 import { createSessionWindow } from './window.ts';
 import { setupWorkWindows } from './work-window-setup.ts';
@@ -32,8 +34,12 @@ app.enableSandbox();
 hardenWebContents(app);
 
 const log = createLog(mainLogFile(home.aidevHome), T0);
-// Đã có app trên thư mục dữ liệu này → lần mở này thoát, app đó hiện cửa sổ (F16 R22, T-16-38).
-const instance = claimSingleInstance(app, log);
+
+/** Mở app với `OS_KEY_ARG` và chờ nó thoát (os-key.ts). Bản dev (`electron .`) cần thêm đường dẫn app. */
+function runKeyHelper(): number | null {
+  const args = app.isPackaged ? [OS_KEY_ARG] : [app.getAppPath(), OS_KEY_ARG];
+  return spawnSync(process.execPath, args, { stdio: 'ignore', windowsHide: true, timeout: OS_KEY_TIMEOUT_MS }).status;
+}
 
 /** `dialog.pickFolder` của bridge (README Phase 1 §8 Q7): hộp thoại hệ thống, gắn vào cửa sổ gọi. */
 async function pickFolder(sender: Electron.WebContents): Promise<string | null> {
@@ -50,7 +56,7 @@ function broadcastToWindows(channel: string, value: unknown): void {
   }
 }
 
-async function onReady(): Promise<void> {
+async function onReady(instance: SingleInstance): Promise<void> {
   log('app:ready', { isPackaged: app.isPackaged, electron: process.versions.electron, e2e: __AIDEV_E2E__ });
   hardenSession(session.defaultSession);
   const rendererRoot = path.join(OUT_DIR, 'renderer');
@@ -131,6 +137,15 @@ async function onReady(): Promise<void> {
   work.start();
 }
 
-if (instance.primary) void app.whenReady().then(onReady);
-app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => log('app:will-quit', {}));
+function start(): void {
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => log('app:will-quit', {}));
+  // Đã có app trên thư mục dữ liệu này → lần mở này thoát, app đó hiện cửa sổ (F16 R22, T-16-38).
+  const instance = claimSingleInstance(app, log);
+  if (!instance.primary) return;
+  ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  void app.whenReady().then(() => onReady(instance));
+}
+
+if (isOsKeyHelper(process.argv)) void runOsKeyHelper(app);
+else start();
