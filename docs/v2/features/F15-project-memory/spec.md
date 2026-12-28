@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -250,7 +250,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R54. Snapshot session (02 §3.10) ghi: phiên bản của từng nguồn (tree hash `.aidev/memory`, mốc episode, sha vault wiki), hash cấu hình memory, chiến lược `active` / `shadow` và phiên bản của chúng, `memoryHoldout`. Mỗi step run ghi danh sách unit đã chọn + lý do (R31) và hash khối. Resume dùng lại đúng khối đó (INV-04), không chọn lại.
 
 ### 4.10 Màn Memory
-- R55. Danh sách mục nhóm + cá nhân + wiki: lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ; mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
+- R55. Danh sách mục nhóm + cá nhân + wiki nằm ở sidebar, khung chính hiện mục đang chọn (F16 R2). Lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ; mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
 - R56. Tab **Đề xuất**: pending / đã ẩn / đã chấp nhận / đã bỏ; mở được session nguồn.
 - R57. **"Thử truy xuất"**: nhập yêu cầu + chọn file + mức → xem kết quả của **từng chiến lược** cạnh nhau (điểm từng tín hiệu, vùng, cấp, token ước lượng) và khối sẽ chèn. Không gọi Jev trừ khi bấm "Hỏi Jev" (có xác nhận, tốn token).
 - R58. Tab **Chất lượng & chi phí**: chỉ số R51, chi phí R49, kết quả lint (R21), chạy eval trên dataset (R50).
