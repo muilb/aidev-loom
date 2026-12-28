@@ -91,11 +91,11 @@ function SettingsCard({ project }: { project: Project }) {
         <NamespaceField text={form.namespace} showError={form.showNamespaceError} onChange={form.editNamespace} />
         <SaveBar changes={form.changes} saving={form.update.isPending} onUndo={form.undo}>
           {form.error && !form.rejected ? (
-            <span className="pj-error" role="alert">
+            <span className="pj-error">
               {t('projects.saveError', { code: form.error.code })}
             </span>
           ) : form.update.isSuccess && form.changes === 0 ? (
-            <span className="sh-hint" role="status">
+            <span className="sh-hint">
               {t('projects.savedForNew')}
             </span>
           ) : null}
