@@ -108,7 +108,7 @@
       "policy_override": "ポリシーのオーバーライド",
       "input": "質問への回答",
       "decision": "選択肢の決定",
-      "memory_proposal": "メモリーの提案"
+      "memory_proposal": "メモリの提案"
     },
     "session": "セッション:",
     "project": "プロジェクト:",

@@ -322,7 +322,7 @@ Tab Ràng buộc nhóm của màn Projects (F12 R2c; T-12-28). **JA: Cần Owner
 |---|---|---|---|
 | rule (column) / source | Quy định / Nguồn | 規定 / 定義元 | cột của bảng ràng buộc |
 | team version / local version / both | Bản nhóm / Bản trên máy / Cả hai | チーム版 / このマシンの版 / 両方 | nguồn của một mục, như bảng guard |
-| memory proposals | Đề xuất memory | メモリーの提案 | `restrict.memory_proposals` |
+| memory proposals | Đề xuất memory | メモリの提案 | `restrict.memory_proposals` |
 
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
@@ -446,6 +446,7 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | Security | Bảo mật | セキュリティ |
 | Language | Ngôn ngữ | 言語 |
 | Vietnamese / Japanese (tên ngôn ngữ) | Tiếng Việt / 日本語 | Tiếng Việt / 日本語 |
+| Display (Settings › General card) | Hiển thị | 表示 |
 | Theme: light / dark / system | Giao diện: Sáng / Tối / Theo hệ thống | テーマ: ライト / ダーク / システム設定に従う |
 | Show labels under icons | Hiện nhãn dưới icon | アイコンの下にラベルを表示 |
 | On window close: minimize to tray / quit app | Khi đóng cửa sổ: thu xuống khay / thoát app | ウィンドウを閉じたとき: 通知領域に格納 / アプリを終了 |

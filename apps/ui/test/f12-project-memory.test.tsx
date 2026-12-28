@@ -34,7 +34,7 @@ async function open({ over = {}, config = {}, lng = 'vi', memory = {}, mem = {} 
   const settings = seededSettings({ lastScreen: 'projects', selectedProjectId: WEB, projects: { projectId: API, tab: 'memory' } }, lng);
   const memoryConfig = createFakeMemoryConfig(projects.list, { [API]: mem }).handlers;
   const env = await renderInShell({ ...projects.handlers, ...settings.handlers, ...createFakeProjectConfig(config).handlers, ...memoryConfig, 'memory.usage': usage, ...over }, lng);
-  const panel = await screen.findByRole('tabpanel', { name: lng === 'vi' ? 'Memory' : 'メモリー' });
+  const panel = await screen.findByRole('tabpanel', { name: lng === 'vi' ? 'Memory' : 'メモリ' });
   const inputs = (name: string) => env.engine.calls.filter((c) => c.name === name).map((c) => c.input);
   return { ...env, panel, user: userEvent.setup(), inputs, ui: () => settings.current().ui };
 }

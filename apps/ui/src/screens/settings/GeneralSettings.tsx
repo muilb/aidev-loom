@@ -62,7 +62,7 @@ export function GeneralSettings({ general, retention }: Pick<AppSettings, 'gener
       left={
         <>
           <section className="st-group" aria-labelledby={`${ids}-look`}>
-            <h3 id={`${ids}-look`}>{t('settings.general.theme')}</h3>
+            <h3 id={`${ids}-look`}>{t('settings.general.display')}</h3>
             <ChoiceRow
               label={t('settings.general.language')}
               value={general.language}

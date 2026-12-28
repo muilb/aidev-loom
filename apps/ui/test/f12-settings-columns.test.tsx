@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 /** Tên thẻ theo thứ tự ở mỗi cột (Owner chốt 2026-12-28, issue #690). */
 const CARDS: Record<Exclude<(typeof SETTINGS_CATEGORIES)[number], 'agent'>, [left: string[], right: string[]]> = {
-  general: [['Giao diện', 'Cửa sổ và thông báo'], ['Dọn dữ liệu']],
+  general: [['Hiển thị', 'Cửa sổ và thông báo'], ['Dọn dữ liệu']],
   jev: [['Kết nối', 'Cài đặt'], ['Lượng dùng Jev', 'Thử câu hỏi', 'Điểm quyết định built-in']],
   limits: [['Chạy song song', 'Token đã dùng trong 24 giờ qua'], ['Budget']],
   security: [['Phạm vi đọc của agent', 'Guard'], ['Mức cô lập agent', 'Danh sách nhạy cảm (luôn chặn)', 'Đường dẫn bảo vệ mặc định', 'Khoá audit', 'Gói chẩn đoán']],

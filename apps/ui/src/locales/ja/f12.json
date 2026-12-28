@@ -28,7 +28,7 @@
       "overview": "概要",
       "checks": "チェック",
       "workflows": "ワークフロー",
-      "memory": "メモリー",
+      "memory": "メモリ",
       "agent": "エージェント",
       "security": "セキュリティ",
       "team": "チームの制約",
@@ -368,7 +368,7 @@
         "providers": "プロバイダー",
         "minReadScope": "読み取り範囲",
         "allowUnscopedProviders": "読み取り範囲を強制できないプロバイダー",
-        "memoryProposals": "メモリーの提案"
+        "memoryProposals": "メモリの提案"
       },
       "value": {
         "requires": "{{range}} が必要です。",
@@ -377,7 +377,7 @@
         "noProvider": "使用できるプロバイダーがありません。2 つの版のリストに共通のプロバイダーがないためです。",
         "minReadScope": "ワークツリー内のみ。これより広く設定できません。",
         "allowUnscopedProviders": "使用できません。",
-        "memoryProposals": "セッションからメモリーを提案しません。既存のメモリーは引き続き読み取ります。"
+        "memoryProposals": "セッションからメモリを提案しません。既存のメモリは引き続き読み取ります。"
       }
     },
     "memory": {
@@ -943,6 +943,7 @@
     "saveError": "保存できませんでした（コード {{code}}）。",
     "loadError": "設定を読み込めませんでした（コード {{code}}）。",
     "general": {
+      "display": "表示",
       "language": "表示言語",
       "languageName": {
         "vi": "Tiếng Việt",
