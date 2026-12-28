@@ -1,8 +1,7 @@
 // Tab Sự kiện của màn session (F03 R7, T-03-20): bảng event miền (`session.events`) — thời điểm, loại, actor, tóm tắt
 // payload (bung ra JSON đầy đủ); mới nhất trên cùng, "Tải thêm" lấy event cũ hơn, event mới chèn lên đầu theo thời gian thực.
-// Hàng `approval_decided` bung ra thì hiện lại thẻ duyệt đã quyết định (F09 R8) phía trên JSON; thẻ chỉ đọc khi bung,
-// để trang 200 event không kéo theo một loạt `approval.get` / `session.diff`. Hàng `decision_made` / `decision_escalated`
-// cũng vậy: bung ra thì hiện thẻ quyết định đọc từ bản ghi (F03 R11). Mở từ màn Audit (F13 R5): tải tới event đó, bung hàng ra.
+// Thẻ duyệt đã quyết định (F09 R8) gom ở cuối tab (T-03-35); hàng `approval_decided` có nút "Xem thẻ" tới đó. Hàng
+// `decision_made` / `decision_escalated` bung ra thì hiện thẻ quyết định đọc từ bản ghi (F03 R11). Mở từ màn Audit (F13 R5): tải tới event đó, bung hàng ra.
 import type { DomainEventView } from '@aidev/contracts';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -12,8 +11,9 @@ import { toApiError } from '../../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
 import { EventDecision } from '../decisions/DecisionPanels.tsx';
 import { decisionRef } from '../decisions/model.ts';
-import { DecidedApproval } from './DecidedApproval.tsx';
-import { actorLabel, decidedApprovalId, payloadJson, payloadSummary } from './model.ts';
+import { CopyJson } from './CopyJson.tsx';
+import { DecidedCards, type ShowCard } from './DecidedCards.tsx';
+import { actorLabel, decidedApprovalId, decidedCards, payloadJson, payloadSummary } from './model.ts';
 import { useLoadUntilRevealed, useRevealRow, type EventReveal } from './reveal.ts';
 import './events.css';
 
@@ -28,12 +28,14 @@ function Actor({ e }: { e: DomainEventView }) {
 interface EventRowProps {
   e: DomainEventView;
   fmt: Intl.DateTimeFormat;
-  onOpen: OpenTarget | undefined;
+  /** "Xem thẻ" ở hàng `approval_decided`. */
+  onShowCard: (card: ShowCard) => void;
   /** Hàng này là event cần tới; null với mọi hàng khác. */
   reveal: EventReveal | null;
 }
 
-function EventRow({ e, fmt, onOpen, reveal }: EventRowProps) {
+function EventRow({ e, fmt, onShowCard, reveal }: EventRowProps) {
+  const { t } = useTranslation('f03');
   const summary = payloadSummary(e.payload);
   const approvalId = decidedApprovalId(e);
   const decision = decisionRef(e);
@@ -56,8 +58,13 @@ function EventRow({ e, fmt, onOpen, reveal }: EventRowProps) {
         ) : (
           <details open={open} onToggle={(ev) => setOpen(ev.currentTarget.open)}>
             <summary>{summary}</summary>
-            {approvalId !== null && open && <DecidedApproval approvalId={approvalId} onOpen={onOpen} />}
+            {approvalId !== null && (
+              <button type="button" className="sh-btn" onClick={() => onShowCard({ approvalId })}>
+                {t('events.showCard')}
+              </button>
+            )}
             {decision !== null && open && <EventDecision decision={decision} />}
+            {open && <CopyJson text={payloadJson(e.payload)} />}
             <pre>{payloadJson(e.payload)}</pre>
           </details>
         )}
@@ -76,6 +83,7 @@ export interface EventsTabProps {
 
 export function EventsTab({ q, onOpen, reveal = null }: EventsTabProps) {
   const { t, i18n } = useTranslation('f03');
+  const [show, setShow] = useState<ShowCard>(null);
   useLoadUntilRevealed(q, reveal);
   const lng = isLanguage(i18n.language) ? i18n.language : 'vi';
   const fmt = new Intl.DateTimeFormat(intlLocale(lng), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -99,7 +107,7 @@ export function EventsTab({ q, onOpen, reveal = null }: EventsTabProps) {
         </thead>
         <tbody>
           {q.data.map((e) => (
-            <EventRow key={e.id} e={e} fmt={fmt} onOpen={onOpen} reveal={reveal?.eventId === e.id ? reveal : null} />
+            <EventRow key={e.id} e={e} fmt={fmt} onShowCard={setShow} reveal={reveal?.eventId === e.id ? reveal : null} />
           ))}
         </tbody>
       </table>
@@ -109,6 +117,7 @@ export function EventsTab({ q, onOpen, reveal = null }: EventsTabProps) {
           {t('events.loadMore')}
         </button>
       )}
+      <DecidedCards cards={decidedCards(q.data)} fmt={fmt} show={show} onOpen={onOpen} />
     </div>
   );
 }
