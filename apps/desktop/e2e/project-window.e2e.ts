@@ -32,7 +32,7 @@ const slots = async (app: ElectronApplication, running: number) => {
 
 async function register(win: Page, name: string): Promise<{ id: string; title: string }> {
   const { repo } = repoWithRemote(`aidev e2e cua so ${name} `, { 'README.md': `# ${name}\n` });
-  await call(win, 'project.register', { path: repo });
+  await call(win, 'project.register', { path: repo, name });
   const { items } = await call<{ items: { project: { id: string; name: string; path: string } }[] }>(win, 'projects.list', {});
   const project = items.map((i) => i.project).find((p) => path.resolve(p.path).toLowerCase() === path.resolve(repo).toLowerCase());
   if (!project) throw new Error('không thấy project vừa thêm');
