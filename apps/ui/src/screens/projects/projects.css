@@ -128,7 +128,7 @@
   gap: var(--space-2) var(--space-4);
 }
 
-.pj-card-head p {
+.pj-card-head :is(p, h4) {
   margin: 0;
 }
 
@@ -154,7 +154,7 @@
   margin: var(--space-1) 0 0;
 }
 
-.pj-field .sh-input {
+.pj-field .sh-input:not(.sh-input-number) {
   width: 100%;
 }
 

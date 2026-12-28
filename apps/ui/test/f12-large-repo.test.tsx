@@ -54,6 +54,19 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     await waitFor(() => expect(env.store.list()[0]?.settings.sparse).toBeNull());
     const updates = env.engine.calls.filter((c) => c.name === 'project.update').map((c) => c.input);
     expect(updates.at(-1)).toEqual({ projectId: FAKE_PROJECT_IDS.webShop, settings: { sparse: null } });
+    expect(await screen.findByText('Đã lưu — áp dụng cho session mới.')).toBeTruthy();
+  });
+
+  it('F12 R25: chưa sửa sparse thì "Lưu", "Hoàn tác" tắt; "Hoàn tác" về danh sách đang lưu, không gọi engine', async () => {
+    const env = await setup();
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Thư mục sparse' });
+    const disabled = () => ['Lưu', 'Hoàn tác'].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled);
+    expect(disabled()).toEqual([true, true]);
+    await env.user.type(box, 'apps/web');
+    expect(disabled()).toEqual([false, false]);
+    await env.user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    expect([box.value, ...disabled()]).toEqual(['', true, true]);
+    expect(env.engine.calls.some((c) => c.name === 'project.update')).toBe(false);
   });
 
   it('F12 R3d: engine cũ chưa có project.diskUsage → "chưa có"; chưa có event workspace_created → "chưa ghi nhận"', async () => {

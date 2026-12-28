@@ -1,6 +1,8 @@
 // Dung lượng worktree của project và cache dùng chung (F12 R3d, T-12-32) qua `project.diskUsage`. Dữ liệu, luật hỏi lại
 // và "Đo lại" ở `useDiskUsage`; đổi kết quả thành mô tả ô ở `diskUsageView` (hàm thuần). Component chỉ vẽ.
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Card } from './Card.tsx';
 import { useCleanupFormats } from './cleanup-format.ts';
 import type { DiskUsageCell } from './disk-usage-model.ts';
 import { useDiskUsage } from './hooks.ts';
@@ -30,33 +32,47 @@ function UsageCell({ cell }: { cell: DiskUsageCell }) {
   }
 }
 
-export function DiskUsageRows({ projectId }: { projectId: string }) {
+/** Thẻ "Dung lượng"; `children` là các hàng thêm ở cuối. */
+export function DiskUsageCard({ projectId, children }: { projectId: string; children: ReactNode }) {
   const { t } = useTranslation('f12');
   const f = useCleanupFormats();
   const { view, remeasure } = useDiskUsage(projectId);
   return (
-    <>
-      <dt>{t('projects.largeRepo.worktreeSize')}</dt>
-      <UsageCell cell={view.worktrees} />
-      <dt>{t('projects.largeRepo.cacheSize')}</dt>
-      <UsageCell cell={view.cache} />
-      {view.measuredAt !== null && (
-        <>
-          <dt>{t('projects.largeRepo.measuredAt')}</dt>
-          <dd>
-            {f.date(view.measuredAt)}{' '}
-            <button type="button" disabled={!view.canRemeasure || remeasure.pending} onClick={remeasure.run}>
-              {t('projects.largeRepo.remeasure')}
-            </button>
-            {remeasure.errorCode !== null && (
-              <span className="pj-error" role="alert">
-                {' '}
-                {t('projects.largeRepo.remeasureError', { code: remeasure.errorCode })}
-              </span>
-            )}
-          </dd>
-        </>
-      )}
-    </>
+    <Card
+      title={t('projects.largeRepo.usageTitle')}
+      actions={
+        view.measuredAt !== null && (
+          <button type="button" className="sh-btn" disabled={!view.canRemeasure || remeasure.pending} onClick={remeasure.run}>
+            {t('projects.largeRepo.remeasure')}
+          </button>
+        )
+      }
+    >
+      <dl className="pj-rows">
+        <div className="pj-field">
+          <dt>{t('projects.largeRepo.worktreeSize')}</dt>
+          <UsageCell cell={view.worktrees} />
+        </div>
+        <div className="pj-field">
+          <dt>{t('projects.largeRepo.cacheSize')}</dt>
+          <UsageCell cell={view.cache} />
+        </div>
+        {view.measuredAt !== null && (
+          <div className="pj-field">
+            <dt>{t('projects.largeRepo.measuredAt')}</dt>
+            <dd>
+              {f.date(view.measuredAt)}
+              {remeasure.errorCode !== null && (
+                <span className="pj-error" role="alert">
+                  {' '}
+                  {t('projects.largeRepo.remeasureError', { code: remeasure.errorCode })}
+                </span>
+              )}
+            </dd>
+          </div>
+        )}
+        {children}
+      </dl>
+    </Card>
   );
 }

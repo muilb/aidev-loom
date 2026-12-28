@@ -312,6 +312,7 @@
       "continueOnFail": "Không đạt vẫn chạy check sau",
       "retryOnFlaky": "Chạy lại tối đa {{count}} lần nếu chập chờn",
       "exclusive": "Không chạy cùng lúc với check khác trong nhóm {{group}}",
+      "cacheTitle": "Cache",
       "sharedCache": "Cache dùng chung (shared_cache)",
       "sharedCacheHint": "Biến môi trường trỏ tới thư mục cache dùng chung giữa mọi worktree của project. Chỉ dành cho cache gói an toàn khi chạy đồng thời, không dùng cho node_modules hay thư mục build.",
       "noSharedCache": "Không khai cache dùng chung.",
@@ -437,7 +438,11 @@
       "configNoCommit": "Chưa có commit cấu hình của project trên máy này."
     },
     "largeRepo": {
-      "sparse": "Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)",
+      "sparseTitle": "Checkout một phần",
+      "sparse": "Thư mục sparse",
+      "sparseFormat": "Cone mode, mỗi dòng một thư mục. Để trống: checkout đủ.",
+      "usageTitle": "Dung lượng",
+      "cleanupTitle": "Dọn dẹp",
       "sparseHint": "Agent và check chỉ thấy các thư mục đã checkout. Áp dụng cho session mới.",
       "worktreeConfigWarn": "Bật sparse làm git ghi extensions.worktreeConfig=true vào config chung của repo. Git rất cũ (< 2.20) hoặc một số thư viện git (libgit2, JGit bản cũ) có thể không mở được repo này nữa.",
       "worktreeSize": "Dung lượng worktree của project",

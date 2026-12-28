@@ -81,7 +81,7 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
               {t('projects.largeRepo.tooManyBranches', { max: CLEANUP_LIMITS.maxDeleteBranches })}
             </p>
           )}
-          <button type="button" disabled={picked.size === 0 || tooMany} onClick={() => setConfirm(items.filter((b) => picked.has(b.branch)).map(({ branch, sha }) => ({ branch, sha })))}>
+          <button type="button" className="sh-btn" disabled={picked.size === 0 || tooMany} onClick={() => setConfirm(items.filter((b) => picked.has(b.branch)).map(({ branch, sha }) => ({ branch, sha })))}>
             {t('projects.largeRepo.deletePicked', { n: picked.size })}
           </button>
         </fieldset>
@@ -89,10 +89,10 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
       {confirm && (
         <div className="pj-confirm" role="group" aria-label={t('projects.largeRepo.confirmBranches', { n: confirm.length })}>
           <p>{t('projects.largeRepo.confirmBranches', { n: confirm.length })}</p>
-          <button type="button" className="pj-danger" disabled={del.isPending} onClick={() => del.mutate(confirm)}>
+          <button type="button" className="sh-btn pj-danger" disabled={del.isPending} onClick={() => del.mutate(confirm)}>
             {t('projects.largeRepo.deleteYes')}
           </button>
-          <button type="button" autoFocus onClick={() => setConfirm(null)}>
+          <button type="button" className="sh-btn" autoFocus onClick={() => setConfirm(null)}>
             {t('projects.cancel')}
           </button>
         </div>
