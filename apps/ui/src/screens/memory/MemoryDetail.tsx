@@ -91,6 +91,7 @@ export function MemoryDetail({ projectId, id, onOpen }: { projectId: string; id:
   }
   if (q.data === undefined) return <p role="status">{t('common:status.loading')}</p>;
   const u = q.data.unit;
+  const body = u.body ?? '';
   return (
     <article className="mm-detail" aria-labelledby="mm-detail-title">
       <h2 id="mm-detail-title">
@@ -107,17 +108,23 @@ export function MemoryDetail({ projectId, id, onOpen }: { projectId: string; id:
           ⚠ {t('row.needsVerify')}: <bdi>{shownText(u.needsVerify.reason)}</bdi>
         </p>
       )}
-      {u.summary !== '' && (
-        <p className="mm-summary">
-          <bdi>{shownText(u.summary)}</bdi>
-        </p>
-      )}
-      {u.body !== undefined && u.body !== '' && (
-        <pre className="mm-body" aria-label={t('detail.body')}>
-          {shownText(u.body)}
-        </pre>
-      )}
-      <Facts u={u} data={q.data} onOpen={onOpen} />
+      <div className="mm-cols">
+        {(u.summary !== '' || body !== '') && (
+          <div className="mm-content">
+            {u.summary !== '' && (
+              <p className="mm-summary">
+                <bdi>{shownText(u.summary)}</bdi>
+              </p>
+            )}
+            {body !== '' && (
+              <pre className="mm-body" aria-label={t('detail.body')}>
+                {shownText(body)}
+              </pre>
+            )}
+          </div>
+        )}
+        <Facts u={u} data={q.data} onOpen={onOpen} />
+      </div>
     </article>
   );
 }

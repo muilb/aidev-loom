@@ -15,7 +15,8 @@ import { useProjects, useResolve } from '../projects/hooks.ts';
 import { ResolveList } from '../projects/ResolveList.tsx';
 import { AddRoleDialog } from './AddRoleDialog.tsx';
 import { customRolesOf } from './custom-role-model.ts';
-import { CustomRoleList } from './CustomRoles.tsx';
+import { useDraftStore } from '../../shell/drafts.ts';
+import { CustomRoleList, customRoleDraftKey } from './CustomRoles.tsx';
 import { useRoleMutations, useUpdateSettings } from './hooks.ts';
 import { OverriddenBy } from './OverriddenBy.tsx';
 import { ProjectRolesView } from './ProjectRolesView.tsx';
@@ -56,15 +57,16 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
   const update = useUpdateSettings();
   const custom = useRoleMutations();
   const qc = useQueryClient();
+  const drafts = useDraftStore();
 
   /** Merge-patch theo vai trò: chỉ gửi vai trò vừa đổi; `null` = về mặc định. Chuỗi đổi → kết quả resolve đổi (R7). */
   function send(role: AgentRole, assignment: RoleAssignment | null) {
-    update.mutate({ agents: { roles: { [role]: assignment } } }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ['agents.resolve'] }) });
+    return update.mutateAsync({ agents: { roles: { [role]: assignment } } }).then(() => void qc.invalidateQueries({ queryKey: ['agents.resolve'] }));
   }
   const save = (role: AgentRole, chain: AgentRef[] | null) => send(role, chain === null ? null : { ...agents.roles[role], chain });
   /** Cách gán vai trò đang dùng (đã sửa, hoặc mặc định built-in). Đổi tuỳ chọn khi đang mặc định → lưu kèm chuỗi mặc định. */
   const assignmentOf = (role: AgentRole) => agents.roles[role] ?? view.agentDefaults.roles[role];
-  const saveOptions = (role: AgentRole, patch: ReviewerPatch) => send(role, { ...assignmentOf(role), ...patch });
+  const saveOptions = (role: AgentRole, patch: ReviewerPatch) => void send(role, { ...assignmentOf(role), ...patch }).catch(() => undefined);
   const items = roles.data?.items ?? [];
   const overriddenBy = (role: AgentRole) => items.find((r) => r.id === role && r.source === 'builtin')?.overriddenBy ?? [];
   /** Chuỗi đang dùng của vai trò gốc: vai trò tuỳ chỉnh không có chuỗi riêng thì dùng chuỗi này (01 §3.3). */
@@ -89,6 +91,7 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
             providers={providers.data.items}
             readScope={view.security.readScope}
             saving={update.isPending}
+            draftKey={`settings/agent/${role}`}
             onSave={(c) => save(role, c)}
           >
             <OverriddenBy projects={overriddenBy(role)} />
@@ -102,8 +105,8 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
             providers={providers.data.items}
             readScope={view.security.readScope}
             saving={custom.save.isPending || custom.remove.isPending}
-            onSave={(def) => custom.save.mutate(def)}
-            onRemove={(id) => custom.remove.mutate(id)}
+            onSave={(def) => custom.save.mutateAsync(def)}
+            onRemove={(id) => void custom.remove.mutateAsync(id).then(() => drafts.clear(customRoleDraftKey(id)), () => undefined)}
           />
         </Fragment>
       ))}
