@@ -5,6 +5,7 @@
 // - R18: còn session chạy → hộp xác nhận 3 nút. Dừng ở ranh giới bước (T-16-25) = `session.pause` cho mọi session, chờ
 //   hết bước đang chạy rồi thoát; trong lúc chờ vẫn Thoát ngay được.
 //   Thoát ngay = engine `shutdown` (engine dừng cây tiến trình, session đang chạy → `interrupted`).
+// - R18, F12 R25 (T-16-48): còn bản nháp chưa lưu → hỏi về bản nháp trước hộp của R18. Khay và tắt máy thì không hỏi.
 // - R19: `session-end` của Windows → như Thoát ngay, KHÔNG hỏi.
 import type { SlotsTopicEvent } from '@aidev/contracts';
 import type { ActiveSession } from './active-sessions.ts';
@@ -27,6 +28,10 @@ export interface LifecycleDeps {
   /** `session.pause({reason: 'app_quit'})`: `running` → `paused` ở ranh giới bước, `queued` → `paused` ngay. */
   pause(sessionId: string): Promise<void>;
   confirmQuit(active: ActiveSessions, titles: string[]): Promise<QuitChoice>;
+  /** Số bản nháp chưa lưu của mọi cửa sổ. */
+  drafts(): number;
+  /** Hộp "Bỏ thay đổi / Ở lại"; `true` = bỏ. */
+  confirmDiscard(count: number): Promise<boolean>;
   /** Hộp "Đang chờ N bước kết thúc…"; `closed` = người dùng ẩn hộp, hoặc hộp đóng vì `signal`. */
   showWaiting(steps: number, signal: AbortSignal): Promise<'quit_now' | 'closed'>;
   /** Ẩn cửa sổ chính, hiện khay; `firstTime` → thông báo OS. */
@@ -134,19 +139,86 @@ function createPauseFlow(deps: Pick<LifecycleDeps, 'activeSessions' | 'pause' | 
   };
 }
 
+interface DraftGate {
+  /** Bắt đầu một lần thoát mới: lời đồng ý của lần trước không còn tính. */
+  reset(): void;
+  /** Có bản nháp chưa được đồng ý bỏ. */
+  pending(): boolean;
+  /** Hỏi nếu cần; `false` = ở lại. */
+  pass(): Promise<boolean>;
+}
+
+/** Hỏi về bản nháp trước khi thoát (F12 R25). Nhớ số đã đồng ý bỏ, để chỉ hỏi lại khi có thêm. */
+function createDraftGate(deps: Pick<LifecycleDeps, 'drafts' | 'confirmDiscard' | 'log'>): DraftGate {
+  let agreed = 0;
+  const pending = (): boolean => deps.drafts() > agreed;
+  return {
+    reset: () => void (agreed = 0),
+    pending,
+    async pass() {
+      if (!pending()) return true;
+      const count = deps.drafts();
+      const discard = await deps.confirmDiscard(count);
+      deps.log('lifecycle:drafts', { count, discard });
+      if (discard) agreed = count;
+      return discard;
+    },
+  };
+}
+
+interface Waiting {
+  /** Luồng đang chờ; `null` = không chờ. */
+  flow(): PauseFlow | null;
+  /** Đã hết chờ, đang hỏi lại về bản nháp. */
+  ending(): boolean;
+  start(): Promise<void>;
+}
+
+/** Giữ luồng "Dừng ở ranh giới bước rồi thoát" từ lúc chọn tới khi thoát, hoặc tới khi "Ở lại" vì bản nháp. */
+function createWaiting(deps: LifecycleDeps, gate: DraftGate, host: Omit<PauseFlowHost, 'quit'> & { quit(reason: string): void }): Waiting {
+  let current: PauseFlow | null = null;
+  let ending = false;
+
+  /** Hết chờ. Trong lúc chờ có thêm bản nháp → hỏi lại; "Ở lại" → thôi thoát, session đã tạm dừng thì vẫn tạm dừng. */
+  async function finish(reason: string): Promise<void> {
+    if (ending) return;
+    if (!gate.pending()) return host.quit(reason);
+    ending = true;
+    current?.end();
+    const discard = await gate.pass().catch(() => false);
+    ending = false;
+    if (discard) host.quit(reason);
+    else current = null;
+  }
+
+  return {
+    flow: () => current,
+    ending: () => ending,
+    start() {
+      const flow = createPauseFlow(deps, {
+        slotsRunning: host.slotsRunning,
+        quitting: () => host.quitting() || current !== flow,
+        quit: (reason) => void (current === flow && finish(reason)),
+      });
+      current = flow;
+      return flow.start();
+    },
+  };
+}
+
 export function createLifecycle(deps: LifecycleDeps): Lifecycle {
   let active: ActiveSessions = { running: 0, queued: 0 };
   let isQuitting = false;
   let deciding: Promise<void> | null = null;
   let asking: Promise<void> | null = null;
-  /** Khác null từ lúc chọn Dừng ở ranh giới bước tới khi thoát. */
-  let waiting: PauseFlow | null = null;
+  const gate = createDraftGate(deps);
+  const waiting = createWaiting(deps, gate, { slotsRunning: () => active.running, quitting: () => isQuitting, quit: quitNow });
   const busy = (): boolean => active.running + active.queued > 0;
 
   function quitNow(reason: string): void {
     if (isQuitting) return;
     isQuitting = true;
-    waiting?.end();
+    waiting.flow()?.end();
     deps.log('lifecycle:quit', { reason, ...active });
     deps.quit();
   }
@@ -157,22 +229,28 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
     deps.log('lifecycle:confirm', { choice, ...active });
     if (choice === 'quit_now') return quitNow('quit_now');
     if (choice === 'cancel') return;
-    waiting = createPauseFlow(deps, { slotsRunning: () => active.running, quitting: () => isQuitting, quit: quitNow });
     await waiting.start();
   }
 
-  async function requestQuit(): Promise<void> {
-    if (isQuitting) return;
+  async function decideQuit(idleReason: string): Promise<void> {
+    gate.reset();
+    if (!(await gate.pass()) || isQuitting) return;
+    if (!busy()) return quitNow(idleReason);
+    await ask();
+  }
+
+  async function requestQuit(idleReason = 'idle'): Promise<void> {
+    if (isQuitting || waiting.ending()) return;
     // Đang chờ hết bước mà bấm Thoát / ✕ lần nữa → hiện lại hộp chờ (có Thoát ngay), không hỏi lại từ đầu.
-    if (waiting) return waiting.openBox();
-    if (!busy()) return quitNow('idle');
-    asking ??= ask().finally(() => (asking = null));
+    const flow = waiting.flow();
+    if (flow) return flow.openBox();
+    asking ??= decideQuit(idleReason).finally(() => (asking = null));
     return asking;
   }
 
   async function decideClose(): Promise<void> {
-    if (waiting) return requestQuit();
-    if (!busy()) return quitNow('window_closed_idle');
+    if (waiting.flow()) return requestQuit();
+    if (!busy()) return requestQuit('window_closed_idle');
     const action = await deps.closeAction().catch(() => 'tray' as const);
     if (action === 'quit') return requestQuit();
     deps.log('lifecycle:tray', { ...active });
@@ -183,7 +261,7 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
     onSlots(events) {
       const last = events[events.length - 1];
       if (last) active = { running: last.running, queued: last.queued };
-      if (last) waiting?.onSlots();
+      if (last && !waiting.ending()) waiting.flow()?.onSlots();
     },
     active: () => active,
     onMainWindowClose() {
@@ -193,15 +271,15 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
         .finally(() => (deciding = null));
       return false;
     },
-    requestQuit,
+    requestQuit: () => requestQuit(),
     onSessionEnd() {
       quitNow('session_end');
     },
     markQuitting() {
       isQuitting = true;
-      waiting?.end();
+      waiting.flow()?.end();
     },
-    waitingSteps: () => (waiting && !isQuitting ? waiting.steps() : null),
+    waitingSteps: () => (isQuitting ? null : (waiting.flow()?.steps() ?? null)),
     quitting: () => isQuitting,
   };
 }

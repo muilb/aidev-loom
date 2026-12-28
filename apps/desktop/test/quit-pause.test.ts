@@ -39,6 +39,8 @@ function setup(initial: Record<string, 'running' | 'queued'>, choice: QuitChoice
         signal.addEventListener('abort', () => r('closed'));
       });
     }),
+    drafts: () => 0,
+    confirmDiscard: vi.fn(async () => true),
     hideToTray: vi.fn(),
     quit: vi.fn(() => void calls.push('quit')),
     log: vi.fn(),

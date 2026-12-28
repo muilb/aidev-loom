@@ -108,7 +108,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
     log,
   });
   // Đóng / thoát / khay (F16 R17–R21, T-16-10).
-  const controls = installShellControls({ engine, hub, windows: work.windows, userData: app.getPath('userData'), log });
+  const controls = installShellControls({ engine, hub, windows: work.windows, drafts: work.drafts, userData: app.getPath('userData'), log });
   instance.onSecond(() => void (controls.lifecycle.quitting() || controls.showWindow()));
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome, controls);
 
