@@ -1,6 +1,8 @@
 // scripts/trace-check — 03 §2.
 // - Mọi AC của feature `approved` và mọi INV trong 02 §15 phải có ≥ 1 test có tên chứa ID.
-// - Mọi ID trong tên test phải trỏ tới AC / INV tồn tại.
+//   Test đang tắt (`.skip`, `.todo`…) không tính; test chạy có điều kiện (`skipIf`, `runIf`) vẫn tính, nhưng ID chỉ có loại này
+//   thì in ⚠. Cách phân loại: `lib/test-ids.ts`.
+// - Mọi ID trong tên test (kể cả test đang tắt) phải trỏ tới AC / INV tồn tại.
 // Luôn FAIL khi test trỏ tới ID không tồn tại.
 // `--phase N` (cổng thoát phase; CI gọi `pnpm trace`, N đặt ở package.json): strict theo phase — AC của các phase ≤ N
 //   (dòng "Theo phase" ở §7 của feature, §4 với F06; AC "một phần" vẫn cần ≥ 1 test; feature không có dòng này mà đầu spec ghi đúng một
@@ -13,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argValue, isTestFile, walk } from './lib/files.ts';
+import { type TestId, readTestIds } from './lib/test-ids.ts';
 import { PHASE_INVS, PhaseParseError, acsUpToPhase, invsForPhase, parseFeaturePhases, singlePhaseOf } from './lib/trace-phase.ts';
 
 export interface SpecIds {
@@ -54,36 +57,33 @@ export function loadSpec(specDir: string): SpecIds {
   return ids;
 }
 
-/** ID xuất hiện trong tên test: it('AC-06-03: …') / test("INV-05 …") / describe(`INV-13 …`). */
-export function testIds(source: string): string[] {
-  const out: string[] = [];
-  const re = /\b(?:it|test|describe)(?:\.\w+)*\s*\(\s*(['"`])((?:(?!\1).)*)\1/g;
-  for (const m of source.matchAll(re)) {
-    for (const id of (m[2] as string).matchAll(/\b(AC-\d{2}-\d{2}|INV-\d{2})\b/g)) out.push(id[1] as string);
-  }
-  return out;
-}
-
 export interface TraceReport {
+  /** ID có ít nhất một test không bị tắt. */
+  covered: Set<string>;
+  /** ID mà mọi test còn bật đều chạy có điều kiện: máy không đủ điều kiện thì không có gì kiểm ID này. */
+  conditionalOnly: string[];
+  /** ID mà mọi test đều đang tắt → các file chứa test đó. */
+  disabled: Map<string, string[]>;
   missingAc: string[];
   missingInv: string[];
   dangling: { id: string; file: string }[];
 }
 
-export function trace(spec: SpecIds, tests: Map<string, string[]>): TraceReport {
-  const covered = new Set<string>();
-  const dangling: TraceReport['dangling'] = [];
-  for (const [file, ids] of tests) {
-    for (const id of ids) {
-      covered.add(id);
-      const known = id.startsWith('AC-') ? spec.allAcs.has(id) : spec.invs.has(id);
-      if (!known) dangling.push({ id, file });
-    }
-  }
+export function trace(spec: SpecIds, tests: Map<string, TestId[]>): TraceReport {
+  const found = [...tests].flatMap(([file, ids]) => ids.map((t) => ({ ...t, file })));
+  const idsIn = (state: TestId['state']): Set<string> => new Set(found.filter((t) => t.state === state).map((t) => t.id));
+  const always = idsIn('on');
+  const conditional = idsIn('conditional');
+  const covered = new Set([...always, ...conditional]);
+  const disabled = new Map<string, string[]>();
+  for (const t of found) if (!covered.has(t.id)) disabled.set(t.id, [...new Set([...(disabled.get(t.id) ?? []), t.file])]);
   return {
+    covered,
+    conditionalOnly: [...conditional].filter((id) => !always.has(id)).sort(),
+    disabled,
     missingAc: [...spec.approvedAcs].filter((a) => !covered.has(a)).sort(),
     missingInv: [...spec.invs].filter((i) => !covered.has(i)).sort(),
-    dangling,
+    dangling: found.filter((t) => !(t.id.startsWith('AC-') ? spec.allAcs : spec.invs).has(t.id)).map(({ id, file }) => ({ id, file })),
   };
 }
 
@@ -135,6 +135,15 @@ function parsePhaseArg(argv: string[]): number | null {
   return Number(v);
 }
 
+function readTests(root: string): Map<string, TestId[]> {
+  const tests = new Map<string, TestId[]>();
+  for (const f of walk(root).filter((x) => isTestFile(x) && /\.(ts|tsx)$/.test(x))) {
+    const ids = readTestIds(fs.readFileSync(path.join(root, f), 'utf8'), f);
+    if (ids.length) tests.set(f, ids);
+  }
+  return tests;
+}
+
 function main(argv: string[]): void {
   const root = process.cwd();
   const strict = argv.includes('--strict');
@@ -145,21 +154,18 @@ function main(argv: string[]): void {
     process.exit(1);
   }
   const spec = loadSpec(specDir);
-  const tests = new Map<string, string[]>();
-  for (const f of walk(root).filter((x) => isTestFile(x) && /\.(ts|tsx)$/.test(x))) {
-    const ids = testIds(fs.readFileSync(path.join(root, f), 'utf8'));
-    if (ids.length) tests.set(f, ids);
-  }
+  const tests = readTests(root);
   const r = trace(spec, tests);
   console.log(`trace-check: ${spec.approvedAcs.size} AC approved, ${spec.invs.size} INV, ${tests.size} file test có ID`);
   for (const d of r.dangling) console.error(`✘ ${d.file}: ${d.id} không tồn tại trong spec`);
+  for (const [id, files] of r.disabled) console.log(`⚠ ${id}: chỉ có test đang tắt, không tính là đã phủ (${files.join(', ')})`);
+  if (r.conditionalOnly.length) console.log(`⚠ Chỉ có test chạy có điều kiện: ${r.conditionalOnly.length} ID (${r.conditionalOnly.join(', ')})`);
   const missing = [...r.missingAc, ...r.missingInv];
-  const covered = new Set([...tests.values()].flat());
   let phaseFail = false;
   if (phase !== null && !strict) {
     const req = phaseRequiredIds(spec, phase);
     for (const e of req.errors) console.error(`✘ ${e}`);
-    const miss = [...req.ids].filter((id) => !covered.has(id)).sort();
+    const miss = [...req.ids].filter((id) => !r.covered.has(id)).sort();
     console.log(`trace-check --phase ${phase}: ${req.ids.size} ID bắt buộc, ${req.ids.size - miss.length} có test`);
     if (miss.length) console.error(`✘ Phase ${phase} chưa có test: ${miss.length} ID (${miss.join(', ')})`);
     const outside = missing.filter((id) => !req.ids.has(id));

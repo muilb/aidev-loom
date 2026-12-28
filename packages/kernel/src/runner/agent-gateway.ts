@@ -10,20 +10,20 @@ import {
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
-import { newId } from '../session/ids.ts';
-import { type Publish, requireSessionRow, ZERO_SESSION_USAGE } from '../session/repo.ts';
+import { type Publish, requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runtime.ts';
 import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { previousRun, stepModel } from './previous.ts';
-import { buildExcerpt, chatTurns, type ContextResetReason } from './excerpt.ts';
+import { buildExcerpt, chatTurns, type ContextResetReason, withoutUnanswered } from './excerpt.ts';
 import { toolReporter } from './tool-report.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { liveTurn } from './live.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
-import { addUsage, cachePercent, sessionBaseline } from './turn-usage.ts';
+import { nextTurn, recordTurn } from './turn-record.ts';
+import { callUsage, sessionBaseline } from './turn-usage.ts';
 import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
 import { switchAgent, turnAgent } from './agent-fallback.ts';
@@ -100,7 +100,7 @@ function chatContext(
 ): { resume: ChatState['sdk']; prompt: string } {
   const resume = lostBefore === null && chat?.sdk && chat.sdk.provider === agent.provider ? chat.sdk : null;
   if (!chat || resume) return { resume, prompt: req.prompt };
-  const excerpt = buildExcerpt(chatTurns(d.rt.home, d.sessionId, d.stepRun.id, lostBefore ?? turn));
+  const excerpt = buildExcerpt(withoutUnanswered(chatTurns(d.rt.home, d.sessionId, d.stepRun.id, lostBefore ?? turn), req.userText ?? req.prompt));
   if (!excerpt) return { resume: null, prompt: req.prompt };
   const reason: ContextResetReason = lostBefore !== null ? 'sdk_session_lost' : chat.sdk ? 'provider_changed' : 'no_sdk_session';
   d.services.events.transact((emit) =>
@@ -126,7 +126,7 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const spent = exhausted(budget, usage0);
   if (spent) return failed('budget_exceeded', breachMessage(spent), agent);
   const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
-  const turn = (db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE step_run_id = ?').get<{ n: number }>(d.stepRun.id)?.n ?? 0) + 1;
+  const turn = nextTurn(db, d.stepRun.id);
   const ctx = chatContext(d, req, chat, agent, turn, lostBefore);
   // Thử lại trong step run (F06 R7), tiếp phiên của lần chạy trước (R15): resume phiên đã biết cùng provider; phiên vừa mất (`lostBefore`) thì không. Không
   // resume được → phiên mới với `freshPrompt` (đủ đề bài).
@@ -273,42 +273,23 @@ function conclude(events: AgentEvent[], baseline: UsageBaseline | undefined, age
     return { usage, result: failed('internal', 'lượt kết thúc mà không có done / error', agent) };
   } catch (err) {
     if (!(err instanceof UsageAccountingError)) throw err;
-    return { usage: turnUsage(events.filter((e) => !(e.type === 'usage' && e.scope === 'session_total'))), result: failed('internal', err.message, agent) };
+    return { usage: callUsage(events), result: failed('internal', err.message, agent) };
   }
 }
 
-/** `agent_turns` + usage session + mốc phiên SDK của chat + event `agent_turn` — một transaction (INV-03). */
+/** Ghi lượt (`turn-record.ts`) cùng mốc phiên SDK của chat trong một transaction (INV-03). */
 function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage, compactions: number): void {
   const { services, stepRun } = d;
-  const db = services.db;
-  const endedAt = services.now();
-  const u = usage.total;
   services.events.transact((emit) => {
-    db.prepare(
-      `INSERT INTO agent_turns (id, step_run_id, provider, model, sdk_session_id, input_tokens, output_tokens, cache_read, cache_write,
-         cost_usd_estimate, compactions, transcript_path, started_at, ended_at, error_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      newId(endedAt), stepRun.id, t.agent.provider, t.agent.model, result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null),
-      u.input, u.output, u.cacheRead, u.cacheWrite, usage.costUsd ?? null, compactions, path.relative(d.rt.home, t.writer.file),
-      t.startedAt, endedAt, result.ok ? null : result.code,
-    );
-    const row = requireSessionRow(db, d.sessionId);
-    const next = addUsage(row.usageJson ? (JSON.parse(row.usageJson) as SessionUsage) : ZERO_SESSION_USAGE, u, usage.costUsd, endedAt - t.startedAt);
-    db.prepare('UPDATE sessions SET usage_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), endedAt, d.sessionId);
-    if (t.req.continueSession && result.ok) {
-      const cur = chatState(readStepRun(db, stepRun.id));
-      writeChatState(db, stepRun.id, { ...cur, sdk: { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline } });
-    }
-    emit({
-      type: 'agent_turn', actor: `agent:${t.req.role}`, sessionId: d.sessionId,
-      payload: {
-        stepRunId: stepRun.id, turn: t.turn, provider: t.agent.provider, model: t.agent.model, ok: result.ok,
-        ...(result.ok ? {} : { errorCode: result.code }),
-        inputTokens: u.input, outputTokens: u.output, cacheReadTokens: u.cacheRead, cacheWriteTokens: u.cacheWrite,
-        cachePercent: cachePercent(u),
-        ...(usage.costUsd !== undefined ? { costUsd: usage.costUsd } : {}),
-      },
+    recordTurn(services, emit, {
+      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.turn, role: t.req.role, agent: t.agent, usage, compactions,
+      sdkSessionId: result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null), transcriptPath: path.relative(d.rt.home, t.writer.file),
+      startedAt: t.startedAt, endedAt: services.now(), errorCode: result.ok ? null : result.code,
     });
+    if (t.req.continueSession && result.ok) {
+      const cur = chatState(readStepRun(services.db, stepRun.id));
+      writeChatState(services.db, stepRun.id, { ...cur, sdk: { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline } });
+    }
   });
 }
 

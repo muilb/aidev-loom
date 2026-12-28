@@ -1,6 +1,7 @@
 // Trích đoạn hội thoại khi phiên SDK của chat không dùng được (F04 R3, R6): ghép tất định từ transcript, KHÔNG gọi
 // model — tối đa 20 lượt gần nhất, mỗi lượt (tin người dùng + câu trả lời cuối của agent) ≤ 2 000 ký tự, tổng
 // ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu; mỗi câu trả lời ghi agent đã viết (T-04-32).
+import { redactSecrets } from '@aidev/contracts';
 import { listTurnFiles, readTurn } from './transcript.ts';
 
 export const EXCERPT_MAX_TURNS = 20;
@@ -37,6 +38,16 @@ export function chatTurns(home: string, sessionId: string, stepRunId: string, be
     }
   }
   return out;
+}
+
+/**
+ * Bỏ các lượt cuối là chính tin `message` đang gửi lại mà chưa có câu trả lời (lượt bị ngắt khi engine chết, T-06-60): tin đó đã
+ * nằm trong prompt. Transcript giữ bản đã che secret nên so với bản đã che.
+ */
+export function withoutUnanswered(turns: readonly ExcerptTurn[], message: string): readonly ExcerptTurn[] {
+  const sent = redactSecrets(message);
+  const last = turns.findLastIndex((t) => t.answer !== '' || t.user !== sent);
+  return turns.slice(0, last + 1);
 }
 
 function cut(s: string, max: number): string {

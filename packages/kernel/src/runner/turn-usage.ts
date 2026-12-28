@@ -1,5 +1,5 @@
 // Usage của lượt agent (02 §5, §14.2): cộng vào session, "cache N %", mốc của phiên SDK tiếp từ step run trước.
-import { budgetTokens, type Db, type SessionUsage, type TurnUsage, type UsageBaseline } from '@aidev/contracts';
+import { type AgentEvent, budgetTokens, type Db, type SessionUsage, turnUsage, type TurnUsage, type UsageBaseline } from '@aidev/contracts';
 
 export function addUsage(u: SessionUsage, t: TurnUsage['total'], costUsd: number | undefined, ms: number): SessionUsage {
   const cost = u.costUsd === undefined && costUsd === undefined ? undefined : (u.costUsd ?? 0) + (costUsd ?? 0);
@@ -14,6 +14,11 @@ export function addUsage(u: SessionUsage, t: TurnUsage['total'], costUsd: number
     cacheWriteTokens: u.cacheWriteTokens + t.cacheWrite,
     ...(cost !== undefined ? { costUsd: cost } : {}),
   };
+}
+
+/** Usage của lượt không dùng được `session_total` (02 §5): tổng các `call`, không có chi phí. */
+export function callUsage(events: readonly AgentEvent[]): TurnUsage {
+  return turnUsage(events.filter((e) => !(e.type === 'usage' && e.scope === 'session_total')));
 }
 
 /** "cache N %" của thẻ lượt (F06 R14): `cacheRead / input` (`input` đã gồm cache, 02 §5); lượt không có input → null. */

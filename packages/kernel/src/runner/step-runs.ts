@@ -91,15 +91,20 @@ export function finishStepRun(
   });
 }
 
+/** Step run còn mở của session đã `cancelled`; `sessionId` null = mọi session. */
+export function openCancelledRuns(db: Db, sessionId: string | null = null): StepRunRow[] {
+  return db
+    .prepare(`SELECT ${COLS} FROM step_runs WHERE state IN ('pending', 'running')
+                AND session_id IN (SELECT id FROM sessions WHERE state = 'cancelled' AND id = COALESCE(?, id)) LIMIT 500`)
+    .all<StepRunRow>(sessionId);
+}
+
 /**
  * Đóng step run còn mở của session đã `cancelled` (F03 R8): runner gọi khi bước dừng hoặc quá hạn, recover gọi cho mọi
  * session (engine tắt trước khi bước dừng). Trả số step run đã đóng.
  */
 export function closeCancelledRuns(services: KernelServices, sessionId: string | null = null): number {
-  const rows = services.db
-    .prepare(`SELECT ${COLS} FROM step_runs WHERE state IN ('pending', 'running')
-                AND session_id IN (SELECT id FROM sessions WHERE state = 'cancelled' AND id = COALESCE(?, id)) LIMIT 500`)
-    .all<StepRunRow>(sessionId);
+  const rows = openCancelledRuns(services.db, sessionId);
   if (rows.length > 0) services.events.transact((emit) => rows.forEach((r) => finishStepRun(services, emit, r, 'cancelled')));
   return rows.length;
 }

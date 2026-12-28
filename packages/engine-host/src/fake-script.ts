@@ -12,18 +12,29 @@
 //         reads: [".aidev/memory/x.md"]   # agent mở đọc file (tool `Read`, tương đối với cwd) sau khi ghi `files`
 //     review:
 //       structured: { verdict: pass }   # một object = mọi attempt
+//     chat:
+//       partial: ["Phần đầu ", { wait: "C:/tạm/cổng" }, "phần sau."]   # chữ hiện dần (02 §5 "Chữ dở"), rồi bản đầy đủ
+//
+// `partial`: chuỗi = một mẩu chữ dở; `wait` = đường dẫn tuyệt đối, dừng ở đó tới khi có file này (test tự mở cổng) hoặc lượt
+// bị dừng. Vắng `text` → câu trả lời đầy đủ là các mẩu ghép lại.
 //
 // Bước / attempt lấy từ step run `running` của session có workspace trùng `cwd` (bộ đếm attempt trong DB, nên `resume`
 // ở tiến trình khác vẫn khớp). Bước không có trong kịch bản → lượt lỗi `internal` (không đoán câu trả lời).
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent, AgentRunInput, Db } from '@aidev/contracts';
+import type { FakeStep } from '@aidev/provider-fake';
 import { parse } from 'yaml';
 
 export const FAKE_SCRIPT_SCHEMA = 'aidev/fake-script@1';
 
+/** Một mẩu chữ dở, hoặc chỗ chờ file cổng (đường dẫn tuyệt đối). */
+export type FakeScriptPartial = string | { wait: string };
+
 export interface FakeScriptTurn {
   text?: string;
+  /** Chữ hiện dần trước câu trả lời đầy đủ. */
+  partial?: FakeScriptPartial[];
   /** Đường dẫn tương đối với cwd → nội dung UTF-8; `null` = xoá file. */
   files?: Record<string, string | null>;
   /** File agent mở đọc bằng tool `Read` (tương đối với cwd, file phải có); đọc sau khi ghi `files`. */
@@ -48,17 +59,27 @@ export class FakeScriptError extends Error {
   }
 }
 
-const TURN_KEYS = new Set(['text', 'files', 'reads', 'structured']);
+const TURN_KEYS = new Set(['text', 'partial', 'files', 'reads', 'structured']);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+function parsePartial(raw: unknown, where: string): FakeScriptPartial[] {
+  if (!Array.isArray(raw)) throw new FakeScriptError(`${where}: cần danh sách mẩu chữ hoặc {wait}`);
+  return raw.map((p: unknown, i) => {
+    if (typeof p === 'string') return p;
+    if (isObj(p) && Object.keys(p).join() === 'wait' && typeof p['wait'] === 'string' && path.isAbsolute(p['wait'])) return { wait: p['wait'] };
+    throw new FakeScriptError(`${where}[${i}]: cần chuỗi hoặc {wait: <đường dẫn tuyệt đối>}`);
+  });
+}
+
 function parseTurn(raw: unknown, where: string): FakeScriptTurn {
-  if (!isObj(raw)) throw new FakeScriptError(`${where}: cần object {text?, files?, reads?, structured?}`);
+  if (!isObj(raw)) throw new FakeScriptError(`${where}: cần object {text?, partial?, files?, reads?, structured?}`);
   for (const k of Object.keys(raw)) if (!TURN_KEYS.has(k)) throw new FakeScriptError(`${where}: khoá lạ "${k}"`);
   const turn: FakeScriptTurn = {};
   if (raw['text'] !== undefined) {
     if (typeof raw['text'] !== 'string') throw new FakeScriptError(`${where}.text: cần chuỗi`);
     turn.text = raw['text'];
   }
+  if (raw['partial'] !== undefined) turn.partial = parsePartial(raw['partial'], `${where}.partial`);
   if (raw['files'] !== undefined) {
     const files = raw['files'];
     if (!isObj(files)) throw new FakeScriptError(`${where}.files: cần object đường dẫn → nội dung`);
@@ -171,9 +192,19 @@ function readEvents(cwd: string, reads: readonly string[]) {
   });
 }
 
+/** Các bước chữ dở của lượt; provider không có ai nghe thì tự bỏ qua mẩu chữ. */
+function partialSteps(partial: readonly FakeScriptPartial[]): FakeStep[] {
+  return partial.map((p) => (typeof p === 'string' ? { kind: 'partial', partial: { type: 'delta', text: p } } : { kind: 'until', ready: () => fs.existsSync(p.wait) }));
+}
+
+/** Câu trả lời đầy đủ: `text`, không có thì các mẩu chữ dở ghép lại, không có nữa thì câu mặc định theo bước. */
+function answerOf(turn: FakeScriptTurn, at: FakeStepRef): string {
+  return turn.text ?? turn.partial?.filter((p) => typeof p === 'string').join('') ?? `fake: ${at.stepId} #${at.attempt}`;
+}
+
 /** Hàm kịch bản cho `createProviders({fakeScript})`; `locate` thường là `runningAgentStep` trên DB của engine. */
 export function fakeScriptRunner(spec: FakeScriptSpec, locate: (cwd: string) => FakeStepRef | null) {
-  return (input: AgentRunInput): { kind: 'event'; event: AgentEvent }[] => {
+  return (input: AgentRunInput): FakeStep[] => {
     const at = locate(input.cwd);
     const turns = at ? spec.steps[at.stepId] : undefined;
     if (!at || !turns) {
@@ -188,9 +219,10 @@ export function fakeScriptRunner(spec: FakeScriptSpec, locate: (cwd: string) => 
     } catch (err) {
       return [ev({ type: 'error', code: 'internal', message: `fake-script: ${err instanceof Error ? err.message : String(err)}`, retryable: false })];
     }
-    const text = turn.text ?? `fake: ${at.stepId} #${at.attempt}`;
+    const text = answerOf(turn, at);
     return [
       ...tools,
+      ...partialSteps(turn.partial ?? []),
       ev({ type: 'text', text }),
       ev({ type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }),
       ev({ type: 'usage', scope: 'session_total', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }),

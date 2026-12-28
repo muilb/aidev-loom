@@ -1,13 +1,16 @@
 // kernel/recover — khôi phục sau crash / tắt máy (NFR-06, 02 §14.1): lúc engine khởi động, session còn `running`
 // (lượt của executor cũ đã chết) → `failed: interrupted`, `resumable`; xoá mọi lease cũ. Bước thường đang chạy →
 // step run `failed: interrupted` (resume mở lần chạy mới); bước hội thoại giữ step run mở (chat tiếp tục khi resume).
-import type { Emit } from '../events/index.ts';
+// Lượt agent đang chạy lúc engine chết được ghi vào `agent_turns` từ transcript (T-06-60), cùng transaction.
+import type { Db } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { runtimeOf } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';
 import { runReviewWrite } from '../runner/findings.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
-import { closeCancelledRuns, finishStepRun, latestStepRun } from '../runner/step-runs.ts';
+import { readLostTurn } from '../runner/lost-turn.ts';
+import { closeCancelledRuns, finishStepRun, latestStepRun, openCancelledRuns, type StepRunRow } from '../runner/step-runs.ts';
+import { recordTurn, type TurnRecord } from '../runner/turn-record.ts';
 
 export interface RecoverResult {
   /** Session `running` đã chuyển `failed: interrupted`. */
@@ -16,12 +19,35 @@ export interface RecoverResult {
   leasesCleared: number;
 }
 
-function interruptStep(services: KernelServices, emit: Emit, id: string, snapshot: string, stepId: string | null): void {
-  if (!stepId) return;
-  const step = readSnapshot(services.db, snapshot).workflow.steps.find((s) => s.id === stepId);
-  const sr = step ? latestStepRun(services.db, id, step.id) : undefined;
-  if (step?.loop === 'input' || sr?.state !== 'running') return;
-  finishStepRun(services, emit, sr, 'failed', { reason: 'interrupted' });
+interface OpenRun {
+  sr: StepRunRow;
+  /** Bước hội thoại: step run mở suốt cuộc chat. */
+  loop: boolean;
+}
+
+function openRun(db: Db, id: string, snapshot: string, stepId: string | null): OpenRun | null {
+  const step = stepId ? readSnapshot(db, snapshot).workflow.steps.find((s) => s.id === stepId) : undefined;
+  const sr = step ? latestStepRun(db, id, step.id) : undefined;
+  return step && sr?.state === 'running' ? { sr, loop: step.loop === 'input' } : null;
+}
+
+/** Lượt bị ngắt của step run. Không đọc được transcript → báo lỗi, bỏ qua: engine vẫn phải khởi động được. */
+function lostTurn(services: KernelServices, sr: StepRunRow): TurnRecord | null {
+  const rt = runtimeOf(services);
+  if (!rt) return null;
+  try {
+    return readLostTurn(services.db, rt.home, sr);
+  } catch (err) {
+    rt.onError?.(err);
+    return null;
+  }
+}
+
+/** Session đã huỷ mà engine tắt trước khi bước dừng (T-03-07): ghi lượt bị ngắt rồi đóng step run. */
+function recoverCancelled(services: KernelServices): void {
+  const lost = openCancelledRuns(services.db).map((sr) => lostTurn(services, sr)).filter((t) => t !== null);
+  if (lost.length > 0) services.events.transact((emit) => lost.forEach((t) => recordTurn(services, emit, t)));
+  closeCancelledRuns(services);
 }
 
 /** Chạy một lần lúc khởi động, TRƯỚC khi scheduler cấp slot. `executorId` = executor mới (lease của nó được giữ). */
@@ -35,13 +61,16 @@ export function recover(services: KernelServices, executorId: string): RecoverRe
   for (const r of rows) {
     const lease = db.prepare('SELECT executor_id AS e FROM leases WHERE session_id = ?').get<{ e: string }>(r.id);
     if (lease?.e === executorId) continue;
+    const open = openRun(db, r.id, r.snapshot, r.stepId);
+    const lost = open ? lostTurn(services, open.sr) : null;
     services.events.transact((emit) => {
-      interruptStep(services, emit, r.id, r.snapshot, r.stepId);
+      if (lost) recordTurn(services, emit, lost);
+      if (open && !open.loop) finishStepRun(services, emit, open.sr, 'failed', { reason: 'interrupted' });
       transitionIn(services, emit, r.id, 'failed', { reason: 'interrupted', resumable: true, from: ['running'], detail: { cause: 'recover' } });
     });
     interrupted.push(r.id);
   }
-  closeCancelledRuns(services); // huỷ xong nhưng engine tắt trước khi bước dừng (T-03-07)
+  recoverCancelled(services);
   db.prepare('DELETE FROM leases WHERE executor_id <> ?').run(executorId);
   return { interrupted, leasesCleared: stale };
 }
