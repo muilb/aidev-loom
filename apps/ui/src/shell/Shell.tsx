@@ -1,11 +1,11 @@
 // Khung ứng dụng (F16 R1): thanh icon (48 px) · sidebar · khung chính · thanh trạng thái.
 // Cách một màn gắn vào khung: xem `context.tsx`. Cửa sổ hẹp (R15): xem `layout-mode.ts`.
-import { Suspense, useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { NewSessionShellBinding } from '../dialogs/new-session/ShellBinding.tsx';
 import { getScreen, type ScreenId } from '../screens/registry.ts';
-import { ScreenScope, ShellContext } from './context.tsx';
+import { ScreenScope, ShellContext, type ShellApi } from './context.tsx';
 import { AuditKeyBanner } from './audit/AuditKeyBanner.tsx';
 import { AuditKeyProvider } from './audit/AuditKeyProvider.tsx';
 import { IconBar } from './IconBar.tsx';
@@ -55,17 +55,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
   const shown = api.sidebarShown;
   const overlay = layout !== 'wide';
   const sidebar = sidebarOf(state, state.active);
-  // Lớp phủ: Esc đóng, bấm ra khung chính đóng.
-  const closeOverlay = (): void => {
-    if (overlay && shown) api.toggleSidebar(true);
-  };
-  const onSidebarKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape' && overlay) {
-      e.stopPropagation();
-      closeOverlay();
-      rootRef.current?.querySelector<HTMLElement>('[data-region-focus]')?.focus();
-    }
-  };
+  const overlayClose = useOverlayClose(api, rootRef);
 
   return (
     <ShellContext.Provider value={api}>
@@ -74,7 +64,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
         {/* Hộp thoại Session mới (F02, luồng D): lệnh `session.new` (Ctrl+N, nút + của sidebar); màn mở bằng `useNewSessionDialog()`. */}
         <NewSessionShellBinding>
           <Tooltip.Provider delayDuration={400}>
-            <div ref={rootRef} className="shell" data-window={api.windowKind} data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'}>
+            <div ref={rootRef} className="shell" data-window={api.windowKind} data-layout={layout} data-sidebar={shown ? 'visible' : 'hidden'} onKeyDown={overlayClose.onKeyDown}>
               <IconBar showLabels={showIconLabels} />
               <aside
                 id={SIDEBAR_ID}
@@ -84,7 +74,6 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
                 tabIndex={-1}
                 hidden={!shown}
                 style={{ width: sidebar.width }}
-                onKeyDown={onSidebarKey}
               >
                 <div className="shell-sidebar-title" aria-hidden="true">
                   {t(active.labelKey)}
@@ -96,7 +85,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
               {shown && !overlay ? (
                 <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
               ) : null}
-              <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={closeOverlay}>
+              <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={overlayClose.onMainPointerDown}>
                 <EngineDownBanner />
                 <AuditKeyBanner />
                 {api.windowKind === 'main' ? <InterruptedBanner /> : null}
@@ -113,6 +102,25 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
       </AuditKeyProvider>
     </ShellContext.Provider>
   );
+}
+
+/**
+ * Lớp phủ (R15): Esc trong sidebar đóng, bấm ra khung chính đóng. Nội dung sidebar gắn bằng portal (`ScreenSidebar`) nên sự
+ * kiện của nó nổi lên theo cây React, qua khung chính chứ không qua sidebar: xét vị trí DOM của phần tử (T-16-51).
+ */
+function useOverlayClose(api: ShellApi, rootRef: RefObject<HTMLElement | null>) {
+  const open = api.layout !== 'wide' && api.sidebarShown;
+  return {
+    onMainPointerDown: (e: PointerEvent<HTMLElement>): void => {
+      if (open && e.currentTarget.contains(e.target as Node)) api.toggleSidebar(true);
+    },
+    onKeyDown: (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || !open || e.defaultPrevented || !(e.target as Element).closest('[data-region="sidebar"]')) return;
+      e.stopPropagation();
+      api.toggleSidebar(true);
+      rootRef.current?.querySelector<HTMLElement>('[data-region-focus]')?.focus();
+    },
+  };
 }
 
 /** Một màn trong khung chính; màn không mở thì ẩn nhưng vẫn sống (R4). */
