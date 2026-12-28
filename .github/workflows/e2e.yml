@@ -76,6 +76,90 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Đóng gói --dir (fuse inspect bật cho Playwright — ADR-008)
         run: pnpm --filter @aidev/desktop run pack:dir:e2e
+      - name: ĐÃ SỬA - test
+        run: pnpm --filter @aidev/desktop exec playwright test -c playwright.config.ts audit-first-run-kill --repeat-each=5 --retries=0
+      - name: ĐÃ SỬA - đo
+        if: always()
+        run: node apps/desktop/scripts/do-lan-dau.mjs
+      - name: ĐÃ SỬA - các test mở app khác
+        if: always()
+        run: pnpm --filter @aidev/desktop exec playwright test -c playwright.config.ts smoke single-instance audit-no-safe
+      - name: CHƯA SỬA - đóng gói với index.ts của nhánh gốc
+        if: always()
+        run: |
+          git fetch --depth 1 origin int/p2-2a
+          git checkout FETCH_HEAD -- apps/desktop/src/main/index.ts
+          pnpm --filter @aidev/desktop run pack:dir:e2e
+      - name: CHƯA SỬA - test (chờ đỏ)
+        if: always()
+        continue-on-error: true
+        run: pnpm --filter @aidev/desktop exec playwright test -c playwright.config.ts audit-first-run-kill --repeat-each=3 --retries=0
+      - name: CHƯA SỬA - đo
+        if: always()
+        run: node apps/desktop/scripts/do-lan-dau.mjs
+
+  nsis:
+        description: Build thêm bản cài NSIS và upload (đo kích thước)
+        type: boolean
+        default: false
+      update_screenshots:
+        description: Sinh lại ảnh chuẩn AC-16-10 (6 màn VI/JA) trên runner này và upload artifact e2e-screenshot-baselines
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Cache binary Electron cho electron-builder (ELECTRON_CACHE) và @electron/get (electron_config_cache),
+  # và công cụ NSIS/winCodeSign của electron-builder (ELECTRON_BUILDER_CACHE).
+  ELECTRON_CACHE: ${{ github.workspace }}\.cache\electron
+  electron_config_cache: ${{ github.workspace }}\.cache\electron
+  ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.cache\electron-builder
+
+jobs:
+  scope:
+    name: scope (e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.scope.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        uses: ./.github/actions/ci-scope
+
+  e2e-packaged:
+    name: e2e packaged (windows-latest)
+    needs: scope
+    # Chạy trừ khi scope nói rõ 'false': scope lỗi thì output rỗng và job vẫn chạy (job bỏ qua được tính là đạt).
+    if: ${{ !cancelled() && needs.scope.outputs.e2e != 'false' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - name: Cache Electron + electron-builder
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/electron
+            .cache/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Đóng gói --dir (fuse inspect bật cho Playwright — ADR-008)
+        run: pnpm --filter @aidev/desktop run pack:dir:e2e
       - name: Sinh lại ảnh chuẩn AC-16-10 (chỉ khi chạy tay với update_screenshots)
         if: github.event_name == 'workflow_dispatch' && inputs.update_screenshots
         run: pnpm --filter @aidev/desktop run e2e:update-screenshots
