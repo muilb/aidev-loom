@@ -2,18 +2,18 @@
 import type { MemoryRetrievalConfig } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDraft } from '../../shell/drafts.ts';
 import { parseHoldout, STRATEGY_OPTIONS, withCurrent } from './memory-config-model.ts';
 
-export function RetrievalEditor({ value, onSave, pending }: { value: MemoryRetrievalConfig; onSave: (v: MemoryRetrievalConfig) => void; pending: boolean }) {
+export function RetrievalEditor({ draftKey, value, onSave, pending }: { draftKey: string; value: MemoryRetrievalConfig; onSave: (v: MemoryRetrievalConfig) => Promise<unknown>; pending: boolean }) {
   const { t } = useTranslation('f12');
-  const [active, setActive] = useState(value.active);
-  const [shadow, setShadow] = useState(value.shadow);
+  const draft = useDraft(draftKey, value);
+  const { active, shadow } = draft.value;
   const all = [...new Set([...withCurrent(STRATEGY_OPTIONS, value.active), ...value.shadow])];
-  const pick = (next: string) => {
-    setActive(next);
-    setShadow((s) => s.filter((x) => x !== next));
-  };
-  const toggle = (id: string, on: boolean) => setShadow((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
+  const pick = (next: string) => draft.set((d) => ({ active: next, shadow: d.shadow.filter((x) => x !== next) }));
+  // Giữ thứ tự đang lưu: bỏ chọn rồi chọn lại thì hết "chưa lưu".
+  const order = [...new Set([...value.shadow, ...all])];
+  const toggle = (id: string, on: boolean) => draft.set((d) => ({ ...d, shadow: order.filter((x) => (x === id ? on : d.shadow.includes(x))) }));
   return (
     <>
       <select aria-label={t('projects.memory.active')} value={active} onChange={(e) => pick(e.target.value)}>
@@ -31,7 +31,7 @@ export function RetrievalEditor({ value, onSave, pending }: { value: MemoryRetri
             <input type="checkbox" checked={shadow.includes(o)} onChange={(e) => toggle(o, e.target.checked)} /> {o}
           </label>
         ))}
-      <button type="button" disabled={pending} onClick={() => onSave({ active, shadow })}>
+      <button type="button" disabled={pending} onClick={() => void onSave(draft.value).then(() => draft.saved(draft.value), () => undefined)}>
         {t('projects.save')}
       </button>
     </>
@@ -39,10 +39,11 @@ export function RetrievalEditor({ value, onSave, pending }: { value: MemoryRetri
 }
 
 /** Holdout: số nguyên; ngoài 0–100 do engine báo theo ô. Bật (> 0) → cảnh báo các session đó không có memory (R52). */
-export function HoldoutEditor({ value, onSave, pending }: { value: number; onSave: (v: number) => void; pending: boolean }) {
+export function HoldoutEditor({ draftKey, value, onSave, pending }: { draftKey: string; value: number; onSave: (v: number) => Promise<unknown>; pending: boolean }) {
   const { t } = useTranslation('f12');
   const id = useId();
-  const [text, setText] = useState(String(value));
+  const draft = useDraft(draftKey, String(value));
+  const text = draft.value;
   const [bad, setBad] = useState(false);
   const n = parseHoldout(text);
   return (
@@ -56,7 +57,7 @@ export function HoldoutEditor({ value, onSave, pending }: { value: number; onSav
         size={4}
         aria-invalid={bad || undefined}
         onChange={(e) => {
-          setText(e.target.value);
+          draft.set(e.target.value);
           setBad(false);
         }}
       />
@@ -65,7 +66,7 @@ export function HoldoutEditor({ value, onSave, pending }: { value: number; onSav
         disabled={pending}
         onClick={() => {
           if (n === null) setBad(true);
-          else onSave(n);
+          else void onSave(n).then(() => draft.saved(text), () => undefined);
         }}
       >
         {t('projects.save')}
