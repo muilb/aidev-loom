@@ -52,6 +52,23 @@
   white-space: nowrap;
 }
 
+/* Khung chính đủ rộng: các cột trước giữ cỡ, cột cuối nhận phần rộng thêm (F16 R31). Cột cuối căn đầu dòng để nội dung nằm
+   cạnh các cột kia, không dạt ra mép phải cách cả nửa màn hình. */
+@container main (min-width: 1000px) {
+  .au-usage .au-usage-table :is(th, td):not(:last-child) {
+    width: 7em;
+  }
+
+  .au-usage .au-usage-table th:first-child {
+    width: 20em;
+  }
+
+  .au-usage .au-usage-table :is(td, thead th:not(:first-child)):last-child {
+    text-align: start;
+    padding-inline-start: var(--space-4);
+  }
+}
+
 .au-usage-total {
   font-weight: 600;
 }

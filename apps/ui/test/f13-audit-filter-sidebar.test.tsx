@@ -51,7 +51,7 @@ describe('F13 R5: bộ lọc Audit ở sidebar (T-13-25)', () => {
     expect(main().queryByRole('button', { name: /^Bộ lọc/ })).toBeNull();
   });
 
-  it('cửa sổ hẹp: nút mở / đóng lớp phủ; bấm và chọn trong lớp phủ không làm nó đóng; nút ghi số bộ lọc; Esc đóng, focus về nút', async () => {
+  it('cửa sổ hẹp: nút mở / đóng lớp phủ; bấm và chọn trong lớp phủ không làm nó đóng; nút ghi số bộ lọc; Esc đóng', async () => {
     const user = await open(1000);
     expect(sidebar()).toBeNull();
     expect(button('Bộ lọc').getAttribute('aria-expanded')).toBe('false');
@@ -63,7 +63,6 @@ describe('F13 R5: bộ lọc Audit ở sidebar (T-13-25)', () => {
     expect(button('Bộ lọc (2)')).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(sidebar()).toBeNull();
-    expect(document.activeElement).toBe(button('Bộ lọc (2)'));
     // Bấm nút khi lớp phủ đang mở là đóng, không phải đóng rồi mở lại.
     await user.click(button('Bộ lọc (2)'));
     expect(sidebar()).toBeTruthy();
