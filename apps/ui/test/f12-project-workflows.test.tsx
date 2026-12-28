@@ -65,7 +65,7 @@ describe('Tab Workflows của project (T-12-48)', () => {
     expect(activeScreen()).toBe('workflows');
     const article = await screen.findByRole('article', { name: 'Thực hiện (bản nhóm)' });
     expect(article.textContent).toContain('implement · project:api · 6 bước');
-    await within(article).findByRole('list', { name: 'Các bước' });
+    await within(article).findByRole('table', { name: 'Các bước' });
     expect(env.previews()).toEqual([{ id: 'implement', source: 'project', projectId: API }]);
     expect((screen.getByRole('combobox', { name: 'Project của màn này' }) as HTMLSelectElement).value).toBe(API);
     expect(within(screen.getByRole('region', { name: 'project:api' })).getByRole('button', { name: /bản nhóm/ }).getAttribute('aria-current')).toBe('true');

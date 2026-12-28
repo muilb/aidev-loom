@@ -32,10 +32,10 @@
     "autoHint": "Bước tự chèn do app thêm khi chạy, không tính vào số bước của workflow."
   },
   "step": {
+    "col": { "no": "Số thứ tự", "name": "Tên", "uses": "Loại", "notes": "Ghi chú" },
     "auto": "tự chèn",
     "when": "Chỉ chạy khi",
-    "max": "tối đa {{max}} lần",
-    "goto": "Trượt thì quay lại bước {{step}}, tối đa {{max}} lần",
+    "goto": "trượt thì quay lại {{step}} · tối đa {{max}} lần",
     "continue": "trượt vẫn chạy tiếp"
   }
 }
