@@ -75,13 +75,13 @@ export function ProjectRules({ config: { guards, files } }: { config: ProjectCon
   const id = useId();
   return (
     <>
-      <section className="pj-group" aria-labelledby={`${id}-guards`}>
+      <section className="sh-card" aria-labelledby={`${id}-guards`}>
         <h3 id={`${id}-guards`}>{t('projects.security.guards.title')}</h3>
         <p className="pj-hint">{t('projects.security.guards.hint', { file: GUARDS_FILE })}</p>
         <Uncommitted files={files} path={GUARDS_FILE} />
         <ProjectGuardList guards={guards} />
       </section>
-      <section className="pj-group" aria-labelledby={`${id}-policy`}>
+      <section className="sh-card" aria-labelledby={`${id}-policy`}>
         <h3 id={`${id}-policy`}>{t('projects.security.policy.title')}</h3>
         <p>{t(`projects.security.policy.${fileState(files, POLICY_FILE) === 'absent' ? 'absent' : 'present'}`, { file: POLICY_FILE })}</p>
         <Uncommitted files={files} path={POLICY_FILE} />
