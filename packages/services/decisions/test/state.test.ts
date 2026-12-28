@@ -2,7 +2,7 @@
 // Dữ liệu dựng tay; không import `providers/*` (luật `services-no-upper`).
 import { REDACTED, type DecisionStatePart } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { buildState, charsPerToken, estimateTokens, STATE_TOKEN_LIMIT, TRUNCATED_MARK } from '../src/index.ts';
+import { buildState, estimateTokens, STATE_TOKEN_LIMIT, TRUNCATED_MARK } from '../src/index.ts';
 
 const ja = (n: number): string => 'あいうえお漢字テスト'.repeat(Math.ceil(n / 10)).slice(0, n);
 const en = (n: number): string => 'The quick brown fox jumps over the lazy dog. '.repeat(Math.ceil(n / 45)).slice(0, n);
@@ -31,24 +31,35 @@ describe('service-decisions — dựng state (T-14-04)', () => {
     expect(s.text).not.toContain('ghp_QQQQ');
   });
 
-  it('hệ số chữ viết: lấy hệ số nhỏ nhất của chữ viết có mặt (EN 3,68 · VI 3,24 · JA 2,14)', () => {
-    expect(charsPerToken('hello world')).toBe(3.68);
-    expect(charsPerToken('sửa lỗi đăng nhập')).toBe(3.24);
-    expect(charsPerToken('hello テスト sửa')).toBe(2.14);
+  it('ước token: EN 3,68 · VI 3,24 ký tự / token; chữ Nhật 0,98, phần còn lại của văn bản có chữ Nhật 2,14', () => {
     expect(estimateTokens('a'.repeat(368))).toBe(100);
+    expect(estimateTokens(`ử${'a'.repeat(323)}`)).toBe(100);
+    expect(estimateTokens(ja(980))).toBe(1000);
+    expect(estimateTokens('、。「」\uff01\uff1f・ー'.repeat(98))).toBe(800);
+    expect(estimateTokens(`${ja(98)}${'a'.repeat(214)}`)).toBe(200);
   });
 
-  it('AC-14-22: JA 70 000 ký tự (≈ 32 700 token) → cắt còn ≤ 28 000 token ước tính, truncated, có dấu [đã cắt]', () => {
+  it('AC-14-22: JA 40 000 ký tự (Jev thật từ chối từ khoảng 33 000) → cắt dù chưa tới 60 000 ký tự', () => {
+    const s = buildState([{ title: 'Task', text: 'ログイン' }, { title: 'Diff', text: ja(40_000), untrusted: true }]);
+    expect(s.truncated).toBe(true);
+    expect(s.text.length).toBeLessThan(28_000);
+    expect(s.text).toContain('### Task\nログイン\n\n');
+  });
+
+  it('AC-14-22: diff tiếng Anh lẫn vài chữ Nhật không bị cắt như văn bản toàn chữ Nhật', () => {
+    expect(buildState([{ title: 'Diff', text: `${en(50_000)}${ja(500)}` }]).truncated).toBe(false);
+  });
+
+  it('AC-14-22: JA 70 000 ký tự (≈ 71 400 token) → cắt còn ≤ 28 000 token ước tính, truncated, có dấu [đã cắt]', () => {
     const raw = ja(70_000);
-    expect(estimateTokens(raw)).toBeGreaterThan(32_000);
+    expect(estimateTokens(raw)).toBeGreaterThan(70_000);
     const s = buildState([{ title: 'Task', text: raw }]);
     expect(s.truncated).toBe(true);
     expect(s.estimatedTokens).toBeLessThanOrEqual(STATE_TOKEN_LIMIT);
-    expect(Math.ceil(s.text.length / 2.14)).toBeLessThanOrEqual(STATE_TOKEN_LIMIT);
     expect(s.text.endsWith(TRUNCATED_MARK)).toBe(true);
-    // cắt theo token chặt hơn 60 000 ký tự
-    expect(s.text.length).toBeLessThan(60_000);
-    expect(s.text.length).toBeGreaterThan(59_000);
+    // cắt theo token chặt hơn 60 000 ký tự, nhưng không cắt thừa
+    expect(s.text.length).toBeLessThan(28_000);
+    expect(s.estimatedTokens).toBeGreaterThan(STATE_TOKEN_LIMIT - 10);
   });
 
   it('AC-14-22: EN 60 000 ký tự → không cắt theo token (≈ 16 300), chỉ theo giới hạn ký tự 60 000', () => {

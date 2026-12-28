@@ -23,6 +23,9 @@ interface Opts {
   shadow?: boolean;
   onUncertain?: unknown;
   threshold?: number;
+  /** Template của `with.state`. */
+  state?: string;
+  request?: string;
 }
 
 const repo = (): string => path.join(fixture('aidev decide ', '', (root) => {
@@ -46,7 +49,7 @@ async function start(o: Opts = {}) {
     steps: [
       {
         id: 'triage', uses: 'decide',
-        with: { state: '{{session.request}}', question: { type: 'choice', instructions: 'Kind?', options: { bugfix: null, feature: null, docs: null } }, threshold: o.threshold ?? 0.8, on_uncertain: o.onUncertain ?? 'human' },
+        with: { state: o.state ?? '{{session.request}}', question: { type: 'choice', instructions: 'Kind?', options: { bugfix: null, feature: null, docs: null } }, threshold: o.threshold ?? 0.8, on_uncertain: o.onUncertain ?? 'human' },
       },
       ...LABELS.map((l) => ({ id: `do-${l}`, uses: 'input', when: `steps.triage.output.label == ${l}`, with: { question: 'x', schema: { a: { type: 'string' } } } })),
     ],
@@ -70,7 +73,7 @@ async function start(o: Opts = {}) {
   };
   const { project } = await ok<{ project: { id: string } }>('project.register', { path: repo() });
   await ok('project.update', { projectId: project.id, settings: { decisions: { mode: o.mode ?? 'on', shadow: o.shadow ?? false } } });
-  const { session } = await ok<{ session: { id: string } }>('session.create', { workflowId: 'triage', projectId: project.id, request: 'sửa README' });
+  const { session } = await ok<{ session: { id: string } }>('session.create', { workflowId: 'triage', projectId: project.id, request: o.request ?? 'sửa README' });
   const { id } = session;
   const until = (state: string) =>
     vi.waitFor(() => expect(db.prepare('SELECT state FROM sessions WHERE id = ?').get(id)).toEqual({ state }), { timeout: 30_000, interval: 20 });
@@ -79,7 +82,7 @@ async function start(o: Opts = {}) {
     /** Bước cuối của `triage`. */
     triage: () => db.prepare(`SELECT state, reason, output_json AS o FROM step_runs WHERE session_id = ? AND step_id = 'triage' ORDER BY rowid DESC LIMIT 1`).get<{ state: string; reason: string | null; o: string }>(id),
     ran: () => db.prepare(`SELECT step_id AS s FROM step_runs WHERE session_id = ? AND state = 'passed' AND step_id <> 'triage'`).all<{ s: string }>(id).map((x) => x.s),
-    rows: () => db.prepare('SELECT id, source, cause, label FROM decisions ORDER BY id').all<{ id: string; source: string; cause: string | null; label: string | null }>(),
+    rows: () => db.prepare('SELECT id, source, cause, label, truncated FROM decisions ORDER BY id').all<{ id: string; truncated: number; source: string; cause: string | null; label: string | null }>(),
     card: () => {
       const a = db.prepare('SELECT id, kind, payload_json AS p FROM approvals').get<{ id: string; kind: string; p: string }>();
       return { id: a?.id ?? '', kind: a?.kind, ...(JSON.parse(a?.p ?? '{}') as { decisionId: string; options: { label: string; probability: number | null }[] }) };
@@ -124,6 +127,14 @@ describe('bước decide trong engine (T-14-08)', () => {
     await e.until('succeeded');
     expect(e.ran()).toEqual(['do-feature']);
     expect(output(e.triage())).toMatchObject({ label: 'feature', probability: null, probabilities: {}, source: 'human' });
+  }, 60_000);
+
+  it('AC-14-22: state dài hơn 64 KiB sau khi điền nội dung → cắt rồi hỏi Jev, bước không config_error (T-14-18)', async () => {
+    const e = await start({ state: '{{session.request}} '.repeat(4), request: 'Sửa lỗi. '.repeat(2200) });
+    await e.until('succeeded');
+    expect(e.rows()).toMatchObject([{ source: 'jev', label: 'docs', truncated: 1 }]);
+    expect(e.ran()).toEqual(['do-docs']);
+    expect(e.errors).toEqual([]);
   }, 60_000);
 
   it('AC-14-03 (step): on_uncertain fail → failed decision_uncertain; default → nhãn mặc định, rẽ theo nhãn đó', async () => {
