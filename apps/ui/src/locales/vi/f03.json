@@ -78,6 +78,7 @@
     }
   },
   "header": {
+    "more": "Thao tác khác",
     "label": "Thông tin session",
     "rename": "Đổi tên",
     "titleInput": "Tiêu đề session",
@@ -94,7 +95,6 @@
     "resumeBusy": "Đang tiếp tục…",
     "rerun": "Chạy lại",
     "resumeFrom": "Chạy tiếp…",
-    "openWindow": "Mở trong cửa sổ mới",
     "workflowSource": "{{title}} ({{source}})",
     "request": "Yêu cầu",
     "tokens": "Token",
@@ -140,6 +140,7 @@
     }
   },
   "steps": {
+    "skippedGroup": "bỏ qua:",
     "label": "Dải bước",
     "loadFailed": "Không tải được dải bước ({{code}}).",
     "auto": "tự động",
