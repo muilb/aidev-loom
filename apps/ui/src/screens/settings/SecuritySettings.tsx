@@ -40,13 +40,15 @@ function PatternList({ kind, items }: { kind: 'sensitive' | 'protectedPaths'; it
   return (
     <MoreCard id={id} title={t(`security.${kind}.title`)} summary={t(`security.${kind}.summary`)} always={items.length === 0 && <p className="st-warn">{t('security.listMissing')}</p>}>
       <p className="st-hint">{t(`security.${kind}.hint`)}</p>
-      <ul className="st-patterns" aria-labelledby={id}>
-        {items.map((p) => (
-          <li key={p}>
-            <code>{p}</code>
-          </li>
-        ))}
-      </ul>
+      {items.length > 0 && (
+        <ul className="st-patterns" aria-labelledby={id}>
+          {items.map((p) => (
+            <li key={p}>
+              <code>{p}</code>
+            </li>
+          ))}
+        </ul>
+      )}
     </MoreCard>
   );
 }
