@@ -885,6 +885,7 @@
   },
   "settings": {
     "categories": "設定カテゴリー",
+    "unsaved": "未保存",
     "category": {
       "general": "一般",
       "agent": "エージェント",
