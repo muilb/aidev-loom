@@ -2,7 +2,8 @@
 // tiến độ, huỷ — F13 R4) là Phase 2 và dùng lại lõi này. Viết lại từ spike S7 (`verify.ts`).
 import { type BreakReason, type Db, GENESIS_HASH, MAX_PAGE_LIMIT } from '@aidev/contracts';
 import { computeHash, computeMac, type EventRow, type Keyring, parsePayload, rotationProof, safeEqualHex } from './chain.ts';
-import type { AuditAnchor } from './event-log.ts';
+/** Neo (id, hash) của `AuditAnchor`; khai riêng để `event-log.ts` dựng được `Verifier` mà không import vòng. */
+type AuditAnchor = { id: number; hash: string };
 
 /** Lý do gãy chuỗi: danh sách ở contracts (`BREAK_REASONS`, T-13-21) để `audit.verify` dùng chung. */
 export type { BreakReason } from '@aidev/contracts';

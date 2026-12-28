@@ -1,15 +1,24 @@
 // Cửa sổ phụ → cửa sổ chính (F16 R7, R8, R12; T-16-11): bấm mục trên thanh trạng thái của cửa sổ phụ đưa cửa sổ chính
 // lên trước và mở đúng nơi. `window.aidev.window.focusMain(target?)` → main focus cửa sổ chính, rồi gửi `aidev:navigate`
 // (target đã kiểm) CHỈ tới renderer của cửa sổ chính; renderer nghe bằng `window.aidev.window.onNavigate(cb)` và gọi
-// `navigate(screen, location)`. Không import electron.
+// `navigate(screen, location, target)` (thông báo OS dùng chung đường này, T-16-33). Không import electron.
+
+/** Chỗ cần tới trong màn (`ScreenTarget` của khung UI): thẻ approval, provider ở Settings › Agent. */
+export interface NavigateCard {
+  kind: 'approval' | 'provider';
+  id: string;
+}
 
 /**
- * Đích điều hướng, khớp `navigate(screen, location?)` của khung UI. `screen` là id màn của
+ * Đích điều hướng, khớp `navigate(screen, location?, target?)` của khung UI. `screen` là id màn của
  * `apps/ui/src/screens/registry.ts`; `location` là chuỗi màn đó hiểu (sessionId, projectId, danh mục Settings…).
+ * `target`: chỗ cần tới trong màn (F16 R11, T-16-33); `projectId`: project của session, để mở như bấm trong cây (R5).
  */
 export interface NavigateTarget {
   screen: string;
   location?: string;
+  target?: NavigateCard;
+  projectId?: string;
 }
 
 const SCREEN_RE = /^[a-z][A-Za-z0-9]{0,31}$/;
@@ -19,11 +28,34 @@ const LOCATION_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export function parseNavigateTarget(raw: unknown): NavigateTarget | undefined | null {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const { screen, location, ...rest } = raw as Record<string, unknown>;
+  const { screen, location, target, projectId, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0 || typeof screen !== 'string' || !SCREEN_RE.test(screen)) return null;
-  if (location === undefined) return { screen };
-  if (typeof location !== 'string' || !LOCATION_RE.test(location)) return null;
-  return { screen, location };
+  const out: NavigateTarget = { screen };
+  if (location !== undefined) {
+    if (!isToken(location)) return null;
+    out.location = location;
+  }
+  if (target !== undefined) {
+    const card = parseCard(target);
+    if (!card) return null;
+    out.target = card;
+  }
+  if (projectId !== undefined) {
+    if (!isToken(projectId)) return null;
+    out.projectId = projectId;
+  }
+  return out;
+}
+
+function isToken(v: unknown): v is string {
+  return typeof v === 'string' && LOCATION_RE.test(v);
+}
+
+function parseCard(raw: unknown): NavigateCard | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const { kind, id, ...rest } = raw as Record<string, unknown>;
+  if (Object.keys(rest).length > 0 || (kind !== 'approval' && kind !== 'provider') || !isToken(id)) return null;
+  return { kind, id };
 }
 
 /** Phần cửa sổ chính mà focusMain cần. */

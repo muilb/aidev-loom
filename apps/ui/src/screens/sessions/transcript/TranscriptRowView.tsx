@@ -1,9 +1,11 @@
 // Một dòng transcript (F03 R4): tin nhắn người dùng, mở lượt agent, text markdown, tool call thu gọn / bung,
-// tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lỗi agent. Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
-import { memo, useId, useState } from 'react';
+// tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lượt đã dừng, lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
+import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
+import { PartialRow } from './PartialRow.tsx';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
 
 const STATUS_MARK: Record<ToolStatus, string> = { pending: '…', ok: '✓', failed: '✗', blocked: '⛔' };
@@ -46,7 +48,8 @@ function ToolCall({ row }: { row: ToolRow }) {
   );
 }
 
-export const TranscriptRowView = memo(function TranscriptRowView({ row }: { row: TranscriptRow }) {
+/** `extra`: phần gắn dưới dòng mở lượt (dòng Memory của tab Hội thoại, F03 R14); khung chat không dùng. */
+export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }: { row: TranscriptRow; extra?: ReactNode }) {
   const { t } = useTranslation('f03');
   switch (row.kind) {
     case 'user':
@@ -58,9 +61,13 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row }: { row:
       );
     case 'turn':
       return (
-        <p className="tr-turn">
-          {t('transcript.turn', { provider: row.agent.provider, model: row.agent.model, turn: row.turn })}
-        </p>
+        <>
+          <p className="tr-turn">
+            {t('transcript.turn', { provider: row.agent.provider, model: row.agent.model, turn: row.turn })}
+            {row.unscoped && <UnscopedBadge />}
+          </p>
+          {extra}
+        </>
       );
     case 'text':
       return <SafeMarkdown text={row.text} />;
@@ -68,11 +75,15 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row }: { row:
       return <ToolCall row={row} />;
     case 'compacted':
       return <p className="tr-note">{t('transcript.compacted')}</p>;
+    case 'stopped':
+      return <p className="tr-note">{t('transcript.stopped')}</p>;
     case 'error':
       return (
         <p className="tr-error">
           {t('transcript.error', { code: row.code })}
         </p>
       );
+    case 'interrupted':
+      return <PartialRow text={row.text} interrupted />;
   }
 });

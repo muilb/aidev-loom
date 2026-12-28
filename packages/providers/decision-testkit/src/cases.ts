@@ -23,8 +23,14 @@ export const CONTRACT_REQUEST: DecisionRequest = {
   },
 };
 
+/**
+ * Chuỗi có trong state của CONTRACT_REQUEST. `422` của Jev chép lại `input` (= request) vào body lỗi; harness phải dựng
+ * body lỗi giống thật như vậy, và message lỗi không bao giờ được chứa chuỗi này (F14 R8, ADR-010).
+ */
+export const STATE_MARKER = 'Ticket #4411';
+
 /** Tình huống HTTP trung lập — mỗi provider tự quy về cơ chế của mình (fixture, kịch bản…). */
-export type HttpCase = 401 | 403 | 400 | 413 | 422 | 429 | 529 | 500 | 'max_tokens';
+export type HttpCase = 401 | 403 | 400 | 413 | 415 | 422 | 429 | 529 | 503 | 500 | 502 | 'max_tokens';
 
 /** 02 §5b / F14 R8: HTTP → DecisionError.code. */
 export const EXPECTED_CODE: Record<HttpCase, DecisionErrorCode> = {
@@ -33,15 +39,37 @@ export const EXPECTED_CODE: Record<HttpCase, DecisionErrorCode> = {
   400: 'invalid',
   413: 'too_large',
   max_tokens: 'too_large',
+  415: 'invalid',
   422: 'invalid',
   429: 'rate_limited',
   529: 'overloaded',
+  503: 'overloaded',
   500: 'transient',
+  502: 'transient',
 };
 
-/** F14 R8, E4: `rate_limited`, `overloaded`, `transient` được thử lại trong provider. */
+export const HTTP_CASES = Object.keys(EXPECTED_CODE).map((k) => (k === 'max_tokens' ? k : Number(k))) as HttpCase[];
+
+/** F14 R8, E4: `rate_limited`, `overloaded`, `transient` được thử lại trong provider (tối đa 2 lần). */
 export function isRetryableCase(c: HttpCase): boolean {
-  return c === 429 || c === 529 || c === 500;
+  const code = EXPECTED_CODE[c];
+  return code === 'rate_limited' || code === 'overloaded' || code === 'transient';
+}
+
+/** F14 R8, NFR-11: timeout tổng của một lần hỏi, GỒM thử lại. */
+export const TOTAL_TIMEOUT_MS = 15_000;
+/** F14 R8, E4: số lần thử lại tối đa. */
+export const MAX_RETRIES = 2;
+/** F14 R8, ADR-010: message lỗi giữ tối đa 200 ký tự (đã che secret). */
+export const MAX_ERROR_MESSAGE = 200;
+
+/**
+ * `request-id` của lỗi (F14 R8). `DecisionError` ở contracts chưa có trường này — khai tạm ở đây (đọc thuộc tính
+ * `requestId` nếu có), chờ PR contracts thêm `DecisionError.requestId`.
+ */
+export function errorRequestId(e: unknown): string | undefined {
+  const id = typeof e === 'object' && e !== null ? (e as { requestId?: unknown }).requestId : undefined;
+  return typeof id === 'string' ? id : undefined;
 }
 
 export interface ResolveCase {

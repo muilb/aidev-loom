@@ -1,0 +1,205 @@
+/* Màn Workflows (F05 R1, §5). Màu chỉ từ CSS variables; nhãn "ghi đè" có chữ + ⚠, không chỉ dựa vào màu (NFR-09). */
+.wf-title {
+  margin: 0 0 var(--space-3);
+}
+
+.wf-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+
+.wf-group h2 {
+  margin: 0 0 var(--space-1);
+  font-size: 0.9em;
+  font-weight: 600;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.wf-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wf-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.wf-item:hover {
+  background: var(--surface);
+}
+
+.wf-item[aria-current='true'] {
+  background: var(--surface-raised);
+  outline: 1px solid var(--accent);
+}
+
+.wf-item[data-shadowed='true'] .wf-item-title {
+  color: var(--fg-muted);
+}
+
+.wf-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wf-badge {
+  font-weight: 400;
+  font-size: 0.85em;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  color: var(--warning);
+}
+
+.wf-item-meta,
+.wf-item-desc,
+.wf-hint {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.wf-item-warn {
+  color: var(--warning);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+/* File bị bỏ qua (02 §3.9b): dòng cảnh báo có ⚠ + chữ; tên file dài xuống dòng, không cắt. */
+.wf-skipped {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.wf-skipped-toggle {
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--warning);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.wf-skipped-toggle:hover {
+  background: var(--surface);
+}
+
+/* Khoảng cách đủ cho vòng focus của nút, không đè lên tên file đầu tiên. */
+.wf-skipped ul {
+  margin-top: var(--space-2);
+  padding-inline: var(--space-2);
+  gap: var(--space-2);
+  font-size: 0.9em;
+}
+
+.wf-skipped-file {
+  display: block;
+}
+
+.wf-skipped-detail {
+  display: block;
+  color: var(--fg-muted);
+}
+
+.wf-error {
+  color: var(--danger);
+}
+
+.wf-main {
+  min-width: 0;
+}
+
+.wf-selected h2 {
+  margin: 0 0 var(--space-1);
+}
+
+/* Khung xem trước (F05 R5). Bước tự chèn "mờ" bằng `--fg-muted` + viền đứt, không dùng opacity: giữ tương phản AA. */
+.wf-preview {
+  margin-top: var(--space-4);
+  max-width: 48rem;
+}
+
+.wf-preview h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1em;
+}
+
+.wf-steps {
+  margin: 0 0 var(--space-2);
+  padding-inline-start: 2.2em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wf-step {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.wf-step::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-step[data-auto='true'] {
+  border-style: dashed;
+  color: var(--fg-muted);
+}
+
+.wf-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.wf-step-name {
+  font-weight: 600;
+}
+
+.wf-step[data-auto='true'] .wf-step-name {
+  font-weight: 400;
+}
+
+.wf-step-auto {
+  font-size: 0.85em;
+  padding: 0 var(--space-1);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.wf-step-arrow {
+  color: var(--danger);
+}
+
+.wf-step-note {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}

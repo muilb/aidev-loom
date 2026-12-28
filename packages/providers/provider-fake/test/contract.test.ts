@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEvent } from '@aidev/contracts';
+import type { AgentEvent, AgentPartialText } from '@aidev/contracts';
 import { providerContract, runTurn, type ContractHarness } from '@aidev/provider-testkit';
-import { createFakeProvider, FAKE_PROFILE_TOOLS, scriptFromTranscript, type FakeStep } from '../src/index.ts';
+import { createFakeProvider, FAKE_PROFILE_TOOLS, partialTextSteps, scriptFromTranscript, type FakeStep } from '../src/index.ts';
 
 const SECRET = ['sk', 'ant', 'api03', 'F'.repeat(28)].join('-');
 
@@ -75,6 +75,11 @@ const harness: ContractHarness = {
     schema: { type: 'object' },
     check: (s) => expect(s).toEqual({ ok: true }),
   }),
+  // provider-fake phát context theo kịch bản (F06 R15): `done.contextTokens` có trong kịch bản thì có ở event.
+  contextUsage: () => ({
+    reported: { provider: fake([{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: 'x', contextTokens: 124_000 } }]), expect: 124_000 },
+    missing: { provider: fake(scriptFromTranscript(TRANSCRIPT)) },
+  }),
 };
 
 describe('provider-fake — contract (provider-testkit)', () => {
@@ -102,5 +107,37 @@ describe('provider-fake — riêng', () => {
     const p = createFakeProvider({ script: (i) => [{ kind: 'event', event: { type: 'done', sdkSessionId: 's', finalText: i.model } }] });
     const { events } = await runTurn(p, harness.input({ model: 'fake-small' }));
     expect(events.at(-1)).toMatchObject({ type: 'done', finalText: 'fake-small' });
+  });
+
+  it('chữ dở (T-04-34): mẩu gọi onPartialText theo thứ tự, trước bản text đầy đủ; không nghe → dãy event như cũ', async () => {
+    const script: FakeStep[] = [{ kind: 'partial', partial: { type: 'delta', text: 'bỏ' } }, { kind: 'partial', partial: { type: 'discard' } }, ...partialTextSteps(['Xin ', 'chào']), ...scriptFromTranscript(TRANSCRIPT.slice(-2))];
+    const log: (AgentPartialText | AgentEvent)[] = [];
+    const run = createFakeProvider({ script }).run({ ...harness.input(), signal: new AbortController().signal, onPartialText: (p) => log.push(p) });
+    for await (const e of run) log.push(e);
+    expect(log.slice(0, 5)).toEqual([
+      { type: 'delta', text: 'bỏ' }, { type: 'discard' }, { type: 'delta', text: 'Xin ' }, { type: 'delta', text: 'chào' }, { type: 'text', text: 'Xin chào' },
+    ]);
+    const { events } = await runTurn(createFakeProvider({ script }), harness.input());
+    expect(events).toEqual(log.filter((x) => x.type !== 'delta' && x.type !== 'discard'));
+  });
+
+  it('until (T-04-34): dừng ở đó tới khi `ready()` đúng; bị dừng trong lúc chờ → lượt kết thúc `aborted`', async () => {
+    let open = false;
+    const script: FakeStep[] = [...partialTextSteps(['Xin ']), { kind: 'until', ready: () => open }, ...scriptFromTranscript(TRANSCRIPT.slice(-2))];
+    const types: string[] = [];
+    for await (const e of createFakeProvider({ script }).run({ ...harness.input(), signal: new AbortController().signal })) {
+      types.push(e.type);
+      if (e.type === 'text') setTimeout(() => { types.push('mở'); open = true; }, 120);
+    }
+    expect(types).toEqual(['text', 'mở', 'usage', 'done']);
+
+    open = false;
+    const ac = new AbortController();
+    const seen: AgentEvent[] = [];
+    for await (const e of createFakeProvider({ script }).run({ ...harness.input(), signal: ac.signal })) {
+      seen.push(e);
+      if (e.type === 'text') setTimeout(() => ac.abort(), 20);
+    }
+    expect(seen.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
   });
 });

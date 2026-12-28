@@ -79,9 +79,10 @@ Không chạm `kernel`, package dịch vụ hay `steps`.
 // apps/ui/src/shell (khung)
 /** Project của màn: vắng phần riêng của màn = project đang chọn; đổi ở màn không gọi selectProject (R5). */
 function useScreenProject(): { projectId: string | null; setProjectId(id: string | null): void; followsSelected: boolean };
-/** Đích tạm khi mở màn (cuộn tới provider, thẻ approval…); đọc một lần, không lưu `ui.*`, không vào lịch sử R9. */
-function useScreenTarget(): ScreenTarget | null;
-type ScreenTarget = { kind: 'provider'; id: string } | { kind: 'approval'; sessionId: string; approvalId: string };
+/** Đích tạm khi mở màn (cuộn tới provider, thẻ approval…); phần tử có `kind` + `id` khớp chạy `run` một lần cho mỗi lần
+ *  điều hướng, kể cả khi gắn muộn; không lưu `ui.*`, không vào lịch sử R9. */
+function useScreenTarget(kind: ScreenTarget['kind'], id: string, run: () => void): void;
+type ScreenTarget = { kind: 'provider' | 'approval'; id: string }; // session của approval là `objectId` của navigate
 // ShellApi.navigate thêm tham số thứ ba `target?: ScreenTarget`.
 
 // apps/desktop/src/main/lifecycle.ts
@@ -176,8 +177,11 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
 5. **AC-16-05, ai sửa Settings › Agent**: F16 làm đích tạm của khung; phần `ProviderList` cuộn tới provider theo đích nằm ở
    `screens/settings` (F12, luồng `U2`, sóng 2b). Đề xuất một task nhỏ trong plan F12; phương án khác: cho `U1` sửa chỗ đó.
 6. **Overlay khi số lớn**: R6 ghi "cùng số". Đề xuất vẽ đúng số tới 99, từ 100 hiện "99+" (icon overlay 16 px).
+   **Owner chốt 2026-12-22:** giữ "99+" theo đề xuất, đã làm ở T-16-21 (#386).
 7. **Chuỗi tiếng Nhật của menu khay** "対応待ち" (Phase 1, `strings.ts`) khác `docs/glossary.md` (要対応, câu hỏi 2 của
    glossary vẫn mở). Đề xuất sửa theo glossary trong T-16-21 khi chạm `strings.ts`.
+   **Owner chốt 2026-12-22:** duyệt toàn bộ chuỗi tiếng Nhật ("tiếng Nhật thì duyệt luôn") → theo đề xuất, mục Cần bạn
+   của menu khay là `要対応 (N)` như glossary (T-16-21); câu hỏi 2 của glossary đóng với 要対応.
 8. **Màn theo project khi chưa có project** (R5 "trang trống có nút Thêm project") áp cho Workflows thì mất danh sách
    built-in của F05 (AC-05-15). Đề xuất ngoại lệ cho Workflows; xem câu hỏi mở 2 của plan F05.
 

@@ -1,8 +1,11 @@
 // Bridge khoá audit của desktop (01 §4, F12 R12b, ADR-007, T-16-12): `window.aidev.audit.{state, rotateKey, resetKey}`.
 // Main làm việc với safeStorage (audit-keys.ts) rồi gửi keyring mới cho engine qua kênh điều khiển; engine ghi
 // `key_rotated` / `key_reset`. `state()` KHÔNG BAO GIỜ chứa vật liệu khoá (AC-12-36). Không import electron.
-import { type AuditKeyStatus, type AuditKeyring, ApiFailure, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError } from '@aidev/contracts';
+import {
+  type AuditKeyStatus, type AuditKeyring, ApiFailure, ENGINE_UNAVAILABLE, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError,
+} from '@aidev/contracts';
 import { type Cipher, type KeyFile, type KeyringLoad, addKey, loadKeyring } from './audit-keys.ts';
+import type { EngineState } from './engine-link.ts';
 import type { Log } from './log.ts';
 
 /** Cùng bộ tên với kênh main ⇄ engine (01 §4). */
@@ -18,6 +21,8 @@ export interface AuditState {
 
 /** Phía engine mà bridge audit cần (EngineLink). */
 export interface EngineKeyPort {
+  /** Trạng thái kết nối engine hiện tại: chỉ đổi khoá khi `ready`. */
+  state(): EngineState;
   /** Trạng thái khoá engine báo gần nhất (`null` = chưa `ready`). */
   audit(): AuditKeyStatus | null;
   /** Gửi `MainControl keyring`, resolve với trạng thái engine báo lại. */
@@ -27,6 +32,8 @@ export interface EngineKeyPort {
 export interface AuditKeys {
   /** Keyring gửi kèm `init` (`null` = không có safeStorage, hoặc tệp khoá hỏng). */
   readonly initialKeyring: AuditKeyring | null;
+  /** Keyring cho engine mở lại (01 §2 ý 2): sau `rotateKey` / `resetKey` là keyring mới, không phải `initialKeyring`. */
+  currentKeyring(): AuditKeyring | null;
   connect(engine: EngineKeyPort): void;
   state(): AuditState;
   rotateKey(): Promise<AuditState>;
@@ -54,6 +61,10 @@ export const UNREADABLE_RING: AuditKeyring = { activeKeyId: 'unreadable', keys: 
 
 function conflict(message: string, reason: string): ApiFailure {
   return new ApiFailure(apiError('conflict', message, { reason }));
+}
+
+function engineUnavailable(): ApiFailure {
+  return conflict('Engine đang không chạy', ENGINE_UNAVAILABLE);
 }
 
 export interface OpenAuditKeysOptions {
@@ -99,7 +110,15 @@ class AuditKeysImpl implements AuditKeys {
     this.opts = opts;
     this.load = load;
     this.now = now;
-    this.initialKeyring = load.status === 'no_safe_storage' ? null : (load.ring ?? UNREADABLE_RING);
+    this.initialKeyring = AuditKeysImpl.ringOf(load);
+  }
+
+  private static ringOf(load: KeyringLoad): AuditKeyring | null {
+    return load.status === 'no_safe_storage' ? null : (load.ring ?? UNREADABLE_RING);
+  }
+
+  currentKeyring(): AuditKeyring | null {
+    return AuditKeysImpl.ringOf(this.load);
   }
 
   connect(engine: EngineKeyPort): void {
@@ -135,13 +154,19 @@ class AuditKeysImpl implements AuditKeys {
     });
   }
 
-  /** Ghi tệp trước, gửi engine sau: crash giữa hai bước chỉ để lại một khoá thừa (ADR-007 Quyết định 4). */
+  /**
+   * Chỉ đổi khoá khi engine sẵn sàng (kiểm cả ngay trước khi ghi tệp). Ghi tệp trước, gửi engine sau: crash giữa hai
+   * bước chỉ để lại một khoá thừa (ADR-007 Quyết định 4).
+   */
   private async replaceKey(confirmReset: string | undefined): Promise<AuditState> {
     const load = this.load;
     const engine = this.engine;
     if (load.status === 'no_safe_storage') throw conflict('safeStorage không khả dụng', 'no_safe_storage');
-    if (!engine) throw conflict('Engine chưa sẵn sàng', 'engine_unavailable');
-    const next = await addKey(this.opts.home, this.opts.cipher, load, this.now());
+    const engineReady = (): boolean => engine?.state() === 'ready';
+    if (!engine || !engineReady()) throw engineUnavailable();
+    const next = await addKey(this.opts.home, this.opts.cipher, load, this.now(), () => {
+      if (!engineReady()) throw engineUnavailable();
+    });
     this.load = { status: 'ok', file: next.file, ring: next.ring, lost: load.lost, created: false, reEncrypted: 0 };
     const audit = await engine.setKeyring(next.ring, confirmReset);
     this.opts.log(confirmReset ? 'audit:reset' : 'audit:rotate', { keyCount: next.file.keys.length, engineAudit: audit });

@@ -67,3 +67,33 @@ Trạng thái: accepted (Owner duyệt 2026-12-09)      Ngày: 2026-12-09
   - Không chạy được trên non-Windows hoặc ARM64 với Job Object: tự rơi về `taskkill`, và v1 chỉ hỗ trợ Windows x64 (NFR-07).
   - Sparse-checkout trong worktree làm git bật `extensions.worktreeConfig=true` trong config **chung** của repo người dùng. Công cụ git cũ hoặc thư viện git khác (bản trước 2.20, một số bản libgit2/JGit) có thể từ chối mở repo đó.
   - `git lfs push` **sau** khi đã push ref thì im lặng không đẩy gì (exit 0). Thứ tự trong adapter là bắt buộc. Cần khôi phục thì dùng `--object-id`.
+
+## Bổ sung 2026-12-25 — cách dự phòng `taskkill` (T-08-19)
+Quyết định 1 không đổi. Phần này ghi cách dự phòng chạy thế nào và còn thiếu gì.
+
+**Vì sao trước đây sót cả cây khi thoát app** (#610, AC-16-14): engine gọi `taskkill` rồi thoát ngay. libuv gắn mọi process con
+trực tiếp của Node vào một job `KILL_ON_JOB_CLOSE`, con cháu của chúng thì được tách ra. Engine thoát thì Windows giết luôn
+`taskkill` vừa gọi và `cmd.exe` gốc của check, còn script và con của nó sống tiếp. Đo trên `windows-latest`, Node 22, mỗi cách
+4 lần, cây `cmd.exe → node → node`:
+
+| Engine làm gì | `cmd.exe` | script + con |
+|---|---|---|
+| gọi `taskkill`, thoát ngay (cách cũ) | chết | **sống 4/4** |
+| thoát ngay, không gọi `taskkill` | chết | **sống 4/4** |
+| gọi `taskkill` dạng `detached`, thoát ngay | chết | **sống 4/4** (gốc đã chết nên không tìm ra cây) |
+| gọi `taskkill`, chờ xong rồi thoát | chết | chết 4/4 |
+
+**Cách sửa:** lúc engine đóng, và ở sự kiện `exit` của process, `finishTreeKills()` kill mọi cây còn lại rồi chờ đồng bộ
+`taskkill` xong, tối đa 2 s (app chờ engine 3 s). Lúc engine đang chạy thì không chờ. Có Job Object thì không có gì để chờ.
+
+**Báo cho người dùng:** engine ghi một dòng log mỗi lần chạy, kèm lý do: `koffi_unavailable` (không nạp được koffi) hoặc
+`job_rejected` (Windows từ chối gán job). Hiện trên giao diện: T-08-21.
+
+**Giới hạn còn lại, chỉ khi đang dùng cách dự phòng:**
+- Cháu đã mất cha không bị giết, vì `taskkill` đi theo PID cha.
+- Lệnh tự kết thúc mà để lại process nền thì process nền đó sống tiếp.
+- Engine crash hoặc bị kill từ ngoài thì chỉ process gốc của cây chết.
+- `taskkill` chạy lâu hơn 2 s lúc thoát thì có thể còn sót; engine ghi log khi gặp.
+
+Muốn hết các giới hạn này thì phải có Job Object mà không qua koffi, tức phương án A4 (PowerShell hoặc helper tự biên dịch).
+Chưa làm: A4 dễ bị phần mềm diệt virus báo nhầm, mà diệt virus lại là nguyên nhân dễ gặp nhất khiến koffi không nạp được.

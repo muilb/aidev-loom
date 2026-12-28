@@ -5,6 +5,7 @@ import {
   redactSecrets,
   type AgentErrorCode,
   type AgentEvent,
+  type AgentPartialText,
   type AgentProvider,
   type AgentRunInput,
   type AuthStatus,
@@ -15,7 +16,11 @@ import {
 
 export type FakeStep =
   | { kind: 'event'; event: AgentEvent }
+  /** Chữ dở (02 §5 "Chữ dở"): gọi `input.onPartialText` nếu engine nghe; không thì bỏ qua như provider không hỗ trợ. */
+  | { kind: 'partial'; partial: AgentPartialText }
   | { kind: 'delay'; ms: number }
+  /** Chờ tới khi `ready()` đúng (test tự mở cổng, không đoán bằng thời gian) hoặc lượt bị dừng. */
+  | { kind: 'until'; ready: () => boolean }
   /** Chờ tới khi bị abort (hoặc hết `limits.timeoutMin`). */
   | { kind: 'hang' }
   /** Lỗi kiểu SDK ném ra: không có `code` thì phân loại theo văn bản. */
@@ -54,6 +59,11 @@ export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, '
   };
 }
 
+/** Các mẩu chữ dở rồi bản `text` đầy đủ của khối (bản đầy đủ = các mẩu nối lại), như provider hiện dần được. */
+export function partialTextSteps(chunks: readonly string[]): FakeStep[] {
+  return [...chunks.map((text): FakeStep => ({ kind: 'partial', partial: { type: 'delta', text } })), { kind: 'event', event: { type: 'text', text: chunks.join('') } }];
+}
+
 /** Dựng kịch bản phát lại từ một transcript đã ghi (chuỗi AgentEvent). */
 export function scriptFromTranscript(events: readonly AgentEvent[]): FakeStep[] {
   return events.map((event) => ({ kind: 'event', event }));
@@ -70,6 +80,13 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener('abort', done, { once: true });
   });
+}
+
+/** Nhịp hỏi lại `ready()` của bước `until`. */
+const UNTIL_POLL_MS = 50;
+
+async function waitUntil(ready: () => boolean, signal: AbortSignal): Promise<void> {
+  while (!signal.aborted && !ready()) await sleep(UNTIL_POLL_MS, signal);
 }
 
 /** Che secret ở mọi chỗ có văn bản tự do của event (02 §5). */
@@ -142,7 +159,9 @@ async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): Asy
     for (const step of steps) {
       if (turn.signal.aborted) break;
       if (step.kind === 'delay') await sleep(step.ms, turn.signal);
+      else if (step.kind === 'until') await waitUntil(step.ready, turn.signal);
       else if (step.kind === 'hang') await sleep(2_147_483_647, turn.signal);
+      else if (step.kind === 'partial') input.onPartialText?.(step.partial);
       else if (step.kind === 'fail') {
         terminal = agentError(step.code ?? classifyErrorText(step.message), step.message, step.retryAfterMs);
         break;
@@ -158,7 +177,7 @@ async function* runScript(steps: readonly FakeStep[], input: AgentRunInput): Asy
           const d = await input.toolGuard({ tool: e.name, input: e.input });
           if (d.decision === 'deny') {
             blocked.add(e.id);
-            yield redactEvent({ type: 'tool_blocked', id: e.id, name: e.name, rule: d.rule, reason: d.reason });
+            yield redactEvent({ type: 'tool_blocked', id: e.id, name: e.name, rule: d.rule, reason: d.reason, ...(d.guard ? { guard: d.guard } : {}) });
           }
         }
       }

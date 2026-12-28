@@ -7,12 +7,20 @@
     "counts": "{{running}} chạy · {{waiting}} chờ",
     "warnIcon": "⚠",
     "badgeAction": "{{name}}: {{issue}} — mở để xử lý",
+    "infoIcon": "ⓘ",
+    "infoAction": "{{name}}: {{info}} — mở để xem",
     "health": {
       "untrusted": "Chưa tin cậy",
       "needsRetrust": "Cần tin cậy lại",
       "requiresUpdate": "Cần cập nhật aidev",
       "fetchStale": "Base có thể cũ",
-      "identityMissing": "Thiếu danh tính git"
+      "identityMissing": "Thiếu danh tính git",
+      "teamConfigDiffers": "Cấu hình khác bản nhóm"
+    },
+    "note": {
+      "requiresUpdate": "Cấu hình nhóm (.aidev/) yêu cầu phiên bản aidev khác bản đang chạy. Chưa tạo được session cho project này tới khi cập nhật aidev.",
+      "fetchStale": "Base có thể cũ: chưa fetch được branch base này hoặc lần fetch gần nhất lỗi. Lệnh và cấu hình đang đọc có thể không phải bản mới nhất của nhóm.",
+      "teamConfigDiffers": "Cấu hình .aidev/ trên máy khác bản nhóm trên origin."
     },
     "tabsLabel": "Chi tiết project",
     "tab": {
@@ -62,11 +70,38 @@
         "check.setup": "check {{name}} (setup):",
         "guard.run": "guard {{name}}:"
       },
+      "source": {
+        "team": "Nguồn: bản nhóm trên origin",
+        "local": "Nguồn: commit cấu hình trên máy này",
+        "both": "Nguồn: bản nhóm trên origin và commit cấu hình trên máy này"
+      },
+      "teamUnreadable": {
+        "team_ref_missing": "Không đọc được bản nhóm trên origin nên có thể thiếu lệnh guard của nhóm. Bấm Fetch lại hoặc đổi branch base rồi xem lại; tới lúc đó chưa tin cậy được.",
+        "team_config_invalid": "Không đọc được .aidev/guards.yaml của bản nhóm trên origin (file hỏng hoặc quá lớn) nên có thể thiếu lệnh guard của nhóm. Sửa file đó trên origin rồi Fetch lại; tới lúc đó chưa tin cậy được."
+      },
       "trust": "Tin cậy project này",
       "later": "Để sau",
       "open": "Xem và tin cậy",
       "close": "Đóng",
-      "conflict": "Lệnh trong .aidev/ vừa đổi — đã tải lại danh sách lệnh mới. Xem lại rồi bấm Tin cậy."
+      "conflict": "Lệnh trong .aidev/ vừa đổi — đã tải lại danh sách lệnh mới. Xem lại rồi bấm Tin cậy.",
+      "configCommit": "Commit cấu hình:",
+      "configCommitUnknown": "không đọc được.",
+      "diff": "Lệnh đã đổi so với lần tin cậy trước",
+      "changed": "Đổi ({{n}})",
+      "added": "Thêm ({{n}})",
+      "removed": "Bỏ ({{n}})",
+      "before": "Lệnh đã tin cậy",
+      "after": "Lệnh mới",
+      "lastCommit": "Commit gần nhất đổi file:",
+      "lastCommitUnknown": "Không đọc được commit và tác giả gần nhất đổi file này.",
+      "diffProblem": {
+        "missing": "Không có dữ liệu so sánh với lần tin cậy trước. Đọc toàn bộ lệnh ở dưới trước khi tin cậy.",
+        "empty": "Tập lệnh khác lần tin cậy trước nhưng không tìm thấy phần đổi. Đọc toàn bộ lệnh ở dưới trước khi tin cậy.",
+        "duplicate": "Có lệnh trùng tên trong cùng một file nên phần so sánh có thể thiếu. Đọc toàn bộ lệnh ở dưới trước khi tin cậy."
+      },
+      "truncated": "Có lệnh quá dài hoặc quá nhiều lệnh nên có thể không hiện đủ. Không tin cậy được project này tới khi rút ngắn lệnh trong .aidev/ (ví dụ chuyển vào file script).",
+      "read": "Tôi đã đọc hết các lệnh trên",
+      "failed": "Không tin cậy được project (mã {{code}})."
     },
     "overview": {
       "name": "Tên hiển thị",
@@ -85,7 +120,19 @@
         "untrusted": "Chưa tin cậy",
         "trusted": "Đã tin cậy",
         "needs_retrust": "Cần tin cậy lại (lệnh đã đổi)"
-      }
+      },
+      "fetching": "Đang fetch…",
+      "fetched": "Đã fetch.",
+      "fetchFailed": "Fetch lỗi. Kiểm tra mạng và quyền truy cập remote."
+    },
+    "namespace": {
+      "label": "Namespace của branch",
+      "save": "Lưu namespace",
+      "use": "Dùng {{slug}}",
+      "invalid": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang ở giữa, tối đa {{max}} ký tự.",
+      "reserved": "Tên này là tên thiết bị của Windows, không dùng được.",
+      "preview": "Branch của session mới bắt đầu bằng {{prefix}}",
+      "auto": "Để trống = tự xác định khi tạo session: login GitHub (gh), không có thì phần trước @ của user.email. App chưa hiện được tên tự xác định."
     },
     "remove": {
       "action": "Gỡ khỏi app",
@@ -94,8 +141,355 @@
     },
     "agent": {
       "intro": "Agent thực tế cho từng vai trò khi tạo session trong project này.",
-      "overrideLater": "Ghi đè chuỗi agent theo project có ở phase sau."
-    }
+      "retry": "Thử lại",
+      "chains": {
+        "title": "Ghi đè chuỗi agent",
+        "hint": "Chuỗi đặt ở đây thay cho chuỗi của app, chỉ trong project này. Áp cho session tạo sau; cài đặt app không đổi.",
+        "customRole": "{{label}} ({{id}})",
+        "none": "Chưa ghi đè",
+        "set": "Project ghi đè",
+        "from": {
+          "app": "Đang dùng chuỗi của app (Cài đặt › Agent).",
+          "role": "Đang dùng chuỗi khai trong định nghĩa của vai trò này.",
+          "base": "Đang dùng chuỗi của vai trò gốc: {{base}}."
+        },
+        "inherited": "Chuỗi đang dùng",
+        "start": "Ghi đè chuỗi này",
+        "reset": "Bỏ ghi đè"
+      },
+      "roles": {
+        "title": "Vai trò của project",
+        "hint": "Khai trong .aidev/roles.yaml ở commit cấu hình. Chỉ xem: muốn đổi thì sửa file đó trong repo.",
+        "empty": "Project này chưa có vai trò riêng.",
+        "col": {
+          "role": "Vai trò",
+          "base": "Vai trò gốc",
+          "chain": "Chuỗi agent"
+        },
+        "tag": {
+          "project": "project",
+          "overrides": "ghi đè"
+        },
+        "baseChain": "Theo vai trò gốc",
+        "errors": "Mục sai trong file, đã bỏ qua:",
+        "error": {
+          "base_changed": "không đổi được vai trò gốc của vai trò đã có ở cài đặt app. Session dùng vai trò này sẽ không tạo được tới khi sửa file.",
+          "unsupported_version": "file cần bản aidev mới hơn nên cả file bị bỏ qua."
+        }
+      },
+      "jev": {
+        "title": "Jev",
+        "intro": "Jev trả lời các câu hỏi quyết định nhỏ của workflow. Khoá và profile đặt ở Cài đặt › Jev.",
+        "enable": "Bật Jev cho project này",
+        "offHint": "Đang tắt: không gửi gì. Nếu bật, dữ liệu đi tới {{host}} ({{profile}}).",
+        "sending": "Đang bật: mô tả task, diff và finding được gửi tới {{host}} ({{profile}}) mỗi khi workflow hỏi Jev.",
+        "hostAt": "Host nhận dữ liệu theo profile ở Cài đặt › Jev.",
+        "shadow": "Chỉ ghi lại câu trả lời (shadow)",
+        "shadowHint": "Vẫn hỏi Jev và vẫn gửi dữ liệu, nhưng mọi quyết định đi theo cách xử lý khi Jev không chắc (on_uncertain) của workflow. Bật có hiệu lực ngay; tắt thì session đã tạo lúc đang bật vẫn chỉ ghi lại.",
+        "suggest": "Gợi ý workflow bằng Jev",
+        "suggestHint": "Trong hộp thoại Session mới, gửi yêu cầu bạn nhập cho Jev để gợi ý workflow. Cần bật Jev.",
+        "suggestNotYet": "Phiên bản này mới lưu lựa chọn, chưa gợi ý.",
+        "teamInvalid": "Không đọc được {{file}} nên không biết nhóm quy định gì.",
+        "hostUnknown": "Không đọc được cài đặt Jev (mã {{code}}) nên không biết dữ liệu sẽ gửi tới đâu.",
+        "cannotEnable": "Chưa bật được Jev; tắt thì vẫn được.",
+        "confirm": {
+          "title": "Bật Jev cho project này?",
+          "body": "Jev là dịch vụ ngoài. Khi bật, workflow của project {{name}} gửi dữ liệu ra khỏi máy này mỗi khi hỏi Jev, kể cả session đang chạy.",
+          "data": "Dữ liệu gửi đi: mô tả task, diff (có code của bạn), finding và nội dung khác mà workflow đưa vào câu hỏi. Secret mà app nhận ra sẽ được che trước khi gửi.",
+          "host": "Host nhận: {{host}} ({{profile}}). Đổi profile ở Cài đặt › Jev thì host nhận đổi theo.",
+          "decides": "Khi Jev đủ chắc, workflow đi tiếp theo câu trả lời của Jev mà không hỏi bạn.",
+          "shadow": "Đang chọn chỉ ghi lại (shadow): dữ liệu vẫn được gửi, nhưng Jev không quyết định gì.",
+          "cost": "Mỗi lần hỏi tốn token của khoá Jev bạn đang dùng.",
+          "cancel": "Giữ tắt",
+          "yes": "Bật Jev"
+        }
+      }
+    },
+    "security": {
+      "lockedScopeIgnored": "Giá trị bạn đã lưu (không giới hạn) không có hiệu lực.",
+      "lockedUnscopedIgnored": "Giá trị bạn đã lưu (bật) không có hiệu lực.",
+      "configError": "Không đọc được cấu hình .aidev/ của project (mã {{code}}) nên không biết nhóm quy định gì. Chưa đổi được phạm vi đọc và cờ provider.",
+      "error": {
+        "team_restricted": "Không lưu được: ràng buộc của nhóm không cho đặt giá trị này.",
+        "team_ref_missing": "Không lưu được: không đọc được bản nhóm trên origin. Fetch lại hoặc đổi branch base ở tab Tổng quan rồi thử lại.",
+        "team_config_invalid": "Không lưu được: không đọc được ràng buộc nhóm trong .aidev/project.yaml. Sửa file đó rồi thử lại."
+      },
+      "scope": {
+        "app": "Theo cài đặt app (đang là: {{value}})",
+        "worktree": "Chỉ trong worktree",
+        "unrestricted": "Không giới hạn",
+        "unknown": "chưa đọc được",
+        "applies": "Nới ra chỉ áp cho session tạo sau; siết lại áp cho mọi session của project từ lượt agent kế tiếp. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
+        "confirmBody": "Áp dụng cho session tạo sau trong project {{name}}. Hậu quả:"
+      },
+      "allow": {
+        "title": "Thư mục được đọc thêm",
+        "hint": "Khi phạm vi đọc là chỉ trong worktree, agent đọc được thêm các thư mục này (chỉ đọc, không ghi). Danh sách nhạy cảm vẫn bị chặn. Chọn thư mục hẹp nhất có thể. Thêm chỉ áp cho session tạo sau; bỏ thì áp ngay từ lượt agent kế tiếp.",
+        "empty": "Chưa có thư mục nào.",
+        "add": "Thêm thư mục…",
+        "path": "Đường dẫn thư mục",
+        "remove": "Bỏ",
+        "removeLabel": "Bỏ {{path}}",
+        "duplicate": "Thư mục này đã có trong danh sách.",
+        "invalid": "Cần đường dẫn tuyệt đối, ví dụ D:\\docs.",
+        "full": "Đã đủ {{max}} thư mục. Bỏ bớt để thêm."
+      },
+      "unscoped": {
+        "title": "Provider không ép được phạm vi đọc",
+        "label": "Cho phép dùng provider không ép được phạm vi đọc (Codex)",
+        "hint": "Mặc định tắt: khi phạm vi đọc là chỉ trong worktree, project không dùng được các provider này.",
+        "applies": "Bật: chỉ áp cho session mới. Tắt: session đang mở cũng bị chặn từ lượt kế tiếp.",
+        "confirm": {
+          "title": "Cho phép provider không ép được phạm vi đọc?",
+          "body": "Áp dụng cho project {{name}}. Hậu quả:",
+          "risk": {
+            "1": "App không chặn được từng lần đọc của provider này (Codex): agent đọc được mọi file mà tài khoản Windows của bạn đọc được, kể cả file trong danh sách nhạy cảm.",
+            "2": "Guard của app và của project không có tác dụng với provider này.",
+            "3": "Nội dung agent đọc được gửi tới provider AI và có thể lọt vào code, commit hoặc PR."
+          },
+          "cancel": "Giữ tắt",
+          "yes": "Cho phép"
+        }
+      },
+      "uncommitted": "Chưa commit.",
+      "uncommittedHint": "{{file}} có thay đổi chưa commit; các thay đổi đó chưa có hiệu lực. Commit vào branch base để áp dụng.",
+      "guards": {
+        "title": "Guard của project",
+        "hint": "Chỉ xem. Khai trong {{file}}; bản ở máy chỉ thêm được guard, không bỏ được guard của nhóm.",
+        "empty": "Không có guard nào đang có hiệu lực.",
+        "col": {
+          "name": "Tên",
+          "tools": "Tool",
+          "run": "Lệnh",
+          "timeout": "Thời gian tối đa",
+          "source": "Nguồn"
+        },
+        "allTools": "Mọi tool",
+        "seconds": "{{n}} giây",
+        "source": {
+          "team": "Bản nhóm",
+          "local": "Bản trên máy",
+          "both": "Cả hai"
+        },
+        "errors": "Có mục sai trong cấu hình guard; các mục này không được dùng:"
+      },
+      "policy": {
+        "title": "Policy của project",
+        "present": "Project có {{file}}.",
+        "absent": "Cấu hình trên máy này không có {{file}}.",
+        "hint": "Chỉ xem. App chưa hiện được nội dung policy của project; mở file trong repo để xem. Đường dẫn bảo vệ mặc định có ở Cài đặt › Bảo mật; project thêm được, không bớt được."
+      }
+    },
+    "workflows": {
+      "intro": "Workflow khai trong {{dir}} của repo, đọc từ commit cấu hình; ở đây chỉ xem. Chọn một workflow để mở màn Workflows với project này.",
+      "emptyHint": "Muốn có workflow riêng: thêm file .yaml vào {{dir}}, commit vào branch base (có remote thì push rồi bấm Fetch lại ở tab Tổng quan)."
+    },
+    "checks": {
+      "intro": "Check khai trong {{file}} của repo, đọc từ commit cấu hình; ở đây chỉ xem. Muốn đổi check thì sửa file đó, commit vào branch base (có remote thì push rồi bấm Fetch lại ở tab Tổng quan).",
+      "configCommit": "Commit cấu hình:",
+      "noCommit": "chưa đọc được",
+      "problem": {
+        "missing": "Repo chưa có {{file}}. Workflow có bước check sẽ không tạo được session tới khi thêm file này.",
+        "invalid": "{{file}} sai định dạng nên app bỏ qua file. Workflow có bước check sẽ không tạo được session tới khi sửa file.",
+        "unsupported_major": "{{file}} dùng phiên bản định dạng mà bản aidev này chưa hỗ trợ nên app bỏ qua file. Workflow có bước check sẽ không tạo được session tới khi cập nhật aidev hoặc sửa file."
+      },
+      "empty": "{{file}} chưa khai check nào.",
+      "tableCaption": "{{count}} check",
+      "col": {
+        "name": "Tên",
+        "command": "Lệnh",
+        "options": "Tuỳ chọn"
+      },
+      "setup": "Chuẩn bị:",
+      "run": "Chạy:",
+      "timeout": "Tối đa {{sec}} giây",
+      "continueOnFail": "Không đạt vẫn chạy check sau",
+      "retryOnFlaky": "Chạy lại tối đa {{count}} lần nếu chập chờn",
+      "exclusive": "Không chạy cùng lúc với check khác trong nhóm {{group}}",
+      "sharedCache": "Cache dùng chung (shared_cache)",
+      "sharedCacheHint": "Biến môi trường trỏ tới thư mục cache dùng chung giữa mọi worktree của project. Chỉ dành cho cache gói an toàn khi chạy đồng thời, không dùng cho node_modules hay thư mục build.",
+      "noSharedCache": "Không khai cache dùng chung.",
+      "cachePath": "<thư mục aidev>/cache/<project>/{{dir}}",
+      "cacheDirs": "Thư mục giữ lại trong worktree (cache_dirs)",
+      "cacheDirsHint": "Giữ lại khi làm sạch worktree trước mỗi lần chạy check.",
+      "noCacheDirs": "Không khai thư mục giữ lại.",
+      "selfTest": "Self-test",
+      "selfTestHint": "Chạy check trên HEAD hiện tại của repo trong một worktree tạm, để kiểm tra cấu hình trước khi giao cho agent. Self-test đọc {{file}} ở HEAD, có thể khác bản ở commit cấu hình. Không đổi gì trong thư mục đang làm việc.",
+      "selfTestAll": "Self-test tất cả",
+      "selfTestOne": "Self-test từng check",
+      "runOne": "Chỉ chạy {{name}}",
+      "running": "Đang chạy self-test…",
+      "selfTestUnavailable": "Bản aidev này chưa chạy được Self-test.",
+      "untrusted": "Lệnh check ở HEAD chưa được tin cậy nên không chạy. Xem và tin cậy lại ở tab Tổng quan.",
+      "openOverview": "Mở tab Tổng quan",
+      "selfTestError": "Self-test không chạy được (mã {{code}}).",
+      "result": "Kết quả self-test",
+      "resultAt": "Kết quả trên HEAD {{sha}}.",
+      "headDiffers": "Commit cấu hình là {{sha}}: session mới vẫn dùng check ở commit cấu hình.",
+      "noResults": "Không có check nào để chạy ở HEAD."
+    },
+    "team": {
+      "locked": "Nhóm quy định.",
+      "lockedFrom": {
+        "team": "Khai trong .aidev/project.yaml của bản nhóm trên origin; muốn đổi thì sửa file đó.",
+        "local": "Khai trong .aidev/project.yaml ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
+        "both": "Khai trong .aidev/project.yaml (bản nhóm và bản trên máy); muốn đổi thì sửa file đó."
+      },
+      "intro": "Ràng buộc đang áp cho project, khai trong {{file}}. Chỉ xem: muốn đổi thì sửa file đó trong repo. Bản trên máy chỉ siết thêm được, không bỏ được ràng buộc của nhóm.",
+      "commit": "Commit bản nhóm đã đọc:",
+      "commitUnknown": "không đọc được.",
+      "noRemote": "không có (project không có remote origin).",
+      "unknownHint": "Không đọc được bản nhóm trên origin nên chưa biết nhóm quy định gì. Bấm Fetch lại hoặc đổi branch base ở tab Tổng quan. Bảng dưới (nếu có) chỉ gồm ràng buộc khai trên máy này.",
+      "empty": "Không có ràng buộc nào đang áp.",
+      "invalidHint": "Nếu {{file}} sai định dạng thì ràng buộc trong đó không hiện ở đây, và app không cho tạo session tới khi sửa file.",
+      "loadError": "Không đọc được cấu hình .aidev/ của project (mã {{code}}) nên không biết nhóm quy định gì.",
+      "unmet": "Bản aidev đang chạy không thoả. Chưa tạo được session cho project này tới khi cập nhật aidev.",
+      "col": {
+        "item": "Mục",
+        "value": "Quy định",
+        "source": "Nguồn"
+      },
+      "source": {
+        "team": "Bản nhóm",
+        "local": "Bản trên máy",
+        "both": "Cả hai"
+      },
+      "item": {
+        "requires": "Phiên bản aidev",
+        "decisions": "Jev",
+        "providers": "Provider",
+        "minReadScope": "Phạm vi đọc",
+        "allowUnscopedProviders": "Provider không ép được phạm vi đọc",
+        "memoryProposals": "Đề xuất memory"
+      },
+      "value": {
+        "requires": "Cần {{range}}.",
+        "decisions": "Không bật được Jev cho project này.",
+        "providers": "Chỉ dùng được: {{list}}.",
+        "noProvider": "Không provider nào được dùng: hai bản khai hai danh sách không có provider chung.",
+        "minReadScope": "Chỉ trong worktree; không đặt rộng hơn được.",
+        "allowUnscopedProviders": "Không cho dùng.",
+        "memoryProposals": "Không đề xuất memory từ session; vẫn đọc memory đã có."
+      }
+    },
+    "memory": {
+      "config": "Cấu hình memory",
+      "configHint": "Ghi đè trên máy này thắng {{file}} ở commit cấu hình; khoá nào cả hai không khai thì theo mặc định. Áp dụng cho session mới.",
+      "enabled": "Bật / tắt",
+      "level": "Mức",
+      "strategy": "Chiến lược",
+      "strategyValue": "active {{active}} · shadow {{shadow}}",
+      "holdout": "Holdout",
+      "holdoutValue": "{{n}} % session chạy không memory",
+      "wiki": "Nguồn wiki",
+      "consolidator": "Consolidator",
+      "phase3": "Có ở Phase 3.",
+      "coreFiles": "Kích thước CLAUDE.md / AGENTS.md",
+      "coreFilesHint": "File lõi nên dưới 8 KB; dài hơn thì nên chuyển bớt sang kho memory (.aidev/memory/).",
+      "notAvailable": "chưa có",
+      "teamUnknown": "Không đọc được ràng buộc nhóm (mã {{code}}).",
+      "cost": "Chi phí memory 30 ngày",
+      "costHint": "Số trên máy này. Phần \"ước lượng\" đếm bằng bộ đếm cục bộ, không phải số provider tính.",
+      "inject": "Khối memory chèn vào bước",
+      "read": "Agent đọc file memory",
+      "consolidate": "Consolidator",
+      "decisions": "Gọi Jev (memory.*)",
+      "tokens": "{{n}} token",
+      "tokensEst": "{{n}} token (ước lượng)",
+      "decisionsValue": "{{calls}} lần, {{n}} token",
+      "breakdown": "Theo mức và chiến lược (token)",
+      "breakdownNotAvailable": "Chưa có số theo mức và chiến lược.",
+      "readError": "không đọc được (mã {{code}})",
+      "open": "Mở màn Memory",
+      "source": {
+        "local": "ghi đè trên máy",
+        "file": "theo .aidev/memory.yaml",
+        "default": "mặc định"
+      },
+      "on": "Bật",
+      "off": "Tắt",
+      "active": "Chiến lược active",
+      "shadow": "shadow:",
+      "consolidateOff": "tắt (off)",
+      "consolidatorPhase3": "Consolidator có ở Phase 3; giá trị được lưu để dùng khi đó.",
+      "consolidatorTeamOff": "Consolidator không chạy dù cấu hình đặt gì.",
+      "holdoutInput": "Holdout (%)",
+      "holdoutNotNumber": "Nhập số nguyên từ 0 đến 100.",
+      "holdoutWarn": "{{n}} % session sẽ chạy không có memory.",
+      "holdoutPhase2": "Phase 2 chỉ lưu giá trị, chưa chạy holdout (F15 R52).",
+      "resetToFile": "Bỏ ghi đè (theo .aidev/memory.yaml)",
+      "resetToDefault": "Bỏ ghi đè (về mặc định)",
+      "resetAll": "Bỏ mọi ghi đè memory trên máy",
+      "invalid": "Giá trị không hợp lệ.",
+      "fileIgnored": "{{file}} bị bỏ qua, đang dùng mặc định ({{issue}}).",
+      "coreFilesNone": "Không có CLAUDE.md / AGENTS.md ở commit cấu hình.",
+      "coreFileNotRegular": "không phải file thường",
+      "coreFileBytes": "{{n}} byte",
+      "coreFileTooLarge": "{{n}} byte, lớn hơn 8 KB",
+      "configUnsupported": "Engine chưa trả cấu hình memory.",
+      "configNotFound": "Không tìm thấy project.",
+      "configNoCommit": "Chưa có commit cấu hình của project trên máy này."
+    },
+    "largeRepo": {
+      "sparse": "Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)",
+      "sparseHint": "Agent và check chỉ thấy các thư mục đã checkout. Áp dụng cho session mới.",
+      "worktreeConfigWarn": "Bật sparse làm git ghi extensions.worktreeConfig=true vào config chung của repo. Git rất cũ (< 2.20) hoặc một số thư viện git (libgit2, JGit bản cũ) có thể không mở được repo này nữa.",
+      "worktreeSize": "Dung lượng worktree của project",
+      "cacheSize": "Dung lượng cache dùng chung",
+      "lastCreated": "Worktree tạo gần nhất",
+      "lastCreatedValue": "{{at}} (tạo mất {{duration}})",
+      "noneRecorded": "chưa ghi nhận lần tạo nào",
+      "loading": "đang đọc…",
+      "readError": "không đọc được (mã {{code}})",
+      "notAvailable": "chưa có",
+      "measuring": "đang đo…",
+      "remeasuring": "(đang đo lại…)",
+      "measureFailed": "không đo được",
+      "atLeast": "ít nhất {{size}} (dừng ở trần đo)",
+      "worktreeCount": "{{count}} worktree",
+      "measuredAt": "Đo lúc",
+      "remeasure": "Đo lại",
+      "remeasureError": "không đo lại được (mã {{code}})",
+      "days": "Session đã kết thúc quá (ngày)",
+      "daysInvalid": "Số ngày phải là số nguyên từ 1 đến {{max}}.",
+      "worktrees": "Dọn worktree",
+      "cleanWorktrees": "Dọn worktree…",
+      "noWorktrees": "Không có worktree nào của session đã kết thúc quá {{days}} ngày.",
+      "confirmWorktrees": "Gỡ {{n}} worktree?",
+      "ignoredWarn": "Toàn bộ thư mục worktree bị xoá, kể cả file bị .gitignore (build, cache). Worktree còn thay đổi chưa commit không bị gỡ. Branch đã push không bị xoá.",
+      "removeYes": "Gỡ worktree",
+      "removed": "đã gỡ",
+      "removeFailed": "gỡ lỗi: {{error}}",
+      "endedAt": "kết thúc {{at}}",
+      "truncated": "Còn mục khác ngoài danh sách này — chạy lại sau khi dọn.",
+      "result": "Kết quả dọn",
+      "branches": "Dọn branch trên remote",
+      "cleanBranches": "Dọn branch trên remote…",
+      "branchesHint": "Chỉ branch {{prefix}}* của bạn có PR đã merge / đóng, hoặc không có PR và session kết thúc quá {{days}} ngày.",
+      "noBranches": "Không có branch nào cần dọn.",
+      "pickBranches": "Chọn branch để xoá",
+      "tooManyBranches": "Chọn tối đa {{max}} branch mỗi lần xoá.",
+      "deletePicked": "Xoá {{n}} branch đã chọn…",
+      "confirmBranches": "Xoá {{n}} branch trên remote? Không hoàn tác được.",
+      "deleteYes": "Xoá trên remote",
+      "deleted": "{{branch}}: đã xoá",
+      "deleteFailed": "{{branch}}: không xoá — {{reason}}",
+      "pr": {
+        "open": "PR đang mở",
+        "merged": "PR đã merge",
+        "closed": "PR đã đóng",
+        "none": "không có PR",
+        "unknown": "không rõ PR"
+      },
+      "deleteError": {
+        "branch_moved": "branch đã có commit mới sau khi liệt kê",
+        "pr_open": "PR đang mở",
+        "pr_unknown": "không đọc được trạng thái PR",
+        "session_active": "session chưa kết thúc",
+        "too_recent": "session kết thúc chưa đủ số ngày"
+      }
+    },
+    "openWindow": "Mở project trong cửa sổ mới"
   },
   "agents": {
     "role": "Vai trò",
@@ -119,7 +513,7 @@
   },
   "provider.claude": "Claude",
   "provider.codex": "Codex",
-  "provider.claude.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY.",
+  "provider.claude.loginHint": "aidev dùng chung đăng nhập với Claude Code trên máy này (thư mục ~/.claude, hoặc thư mục trong biến CLAUDE_CONFIG_DIR nếu bạn có đặt); lịch sử phiên của aidev nằm riêng trong thư mục dữ liệu của aidev. Mở terminal và chạy lệnh dưới đây để đăng nhập Claude Code, hoặc đặt biến môi trường ANTHROPIC_API_KEY, rồi mở lại màn hình này.",
   "provider.codex.loginHint": "Mở terminal và chạy lệnh dưới đây để đăng nhập Codex, hoặc đặt biến môi trường OPENAI_API_KEY.",
   "agentSettings": {
     "providersTitle": "Provider",
@@ -142,6 +536,7 @@
     },
     "usingDefault": "Đang dùng chuỗi mặc định built-in. Thêm dòng để sửa.",
     "emptyChain": "Chuỗi trống — thêm ít nhất một dòng hoặc dùng mặc định.",
+    "chainOf": "Chuỗi agent: {{role}}",
     "provider": "Provider dòng {{n}}",
     "model": "Model dòng {{n}}",
     "effort": "Effort dòng {{n}}",
@@ -155,7 +550,10 @@
       "ok": "Dùng được",
       "not_logged_in": "Chưa đăng nhập",
       "model_not_found": "Model không có trong danh sách",
-      "unknown_provider": "Provider không có"
+      "unknown_provider": "Provider không có",
+      "team_restricted": "Nhóm không cho dùng",
+      "auth_unknown": "Không rõ đăng nhập (vẫn thử)",
+      "read_scope": "Bị chặn bởi phạm vi đọc (readScope)"
     },
     "up": "↑",
     "down": "↓",
@@ -189,9 +587,83 @@
     "source": {
       "default": "Mặc định",
       "custom": "Đã sửa"
+    },
+    "unusableChain": "Không mục nào trong chuỗi dùng được — session cần vai trò này sẽ không tạo được.",
+    "overriddenBy": "{{names}} đang ghi đè chuỗi này (sửa ở Projects › tab Agent của project).",
+    "overriddenByMore": "{{names}} và {{count}} project khác đang ghi đè chuỗi này (sửa ở Projects › tab Agent của project).",
+    "overriddenByError": "Không đọc được project nào đang ghi đè (mã {{code}}).",
+    "reviewer": {
+      "diversity": "Khác biệt với implementer",
+      "diversityValue": {
+        "model": "Khác model (mặc định)",
+        "provider": "Khác provider",
+        "none": "Không yêu cầu"
+      },
+      "noneActive": "Reviewer có thể dùng cùng model với implementer.",
+      "onUnavailable": "Khi model lỗi lúc chạy (không dùng được / hết hạn mức)",
+      "onUnavailableValue": {
+        "fail": "Dừng bước (mặc định)",
+        "next": "Thử mục kế tiếp trong chuỗi"
+      },
+      "noneTitle": "Bỏ yêu cầu khác biệt cho reviewer?",
+      "noneWarning": "Reviewer có thể dùng đúng model đã viết code, nên dễ bỏ sót lỗi của chính model đó. Chỉ áp cho session tạo sau.",
+      "noneConfirm": "Bỏ yêu cầu"
+    },
+    "custom": {
+      "add": "Thêm vai trò",
+      "addTitle": "Thêm vai trò tuỳ chỉnh",
+      "addHint": "Vai trò tuỳ chỉnh dựa trên một vai trò gốc: chỉ đổi chuỗi agent và nhãn, không thêm quyền. Workflow gọi vai trò bằng id.",
+      "id": "Id",
+      "idHint": "Chữ thường, số và dấu \"-\", bắt đầu bằng chữ, 2–31 ký tự. Không đổi được sau khi tạo.",
+      "idError": {
+        "format": "Id sai dạng.",
+        "builtin": "Trùng tên vai trò gốc.",
+        "taken": "Đã có vai trò với id này."
+      },
+      "labelVi": "Nhãn (VI)",
+      "labelJa": "Nhãn (JA)",
+      "labelHint": "Chỉ cần một trong hai ô, mỗi ô tối đa 60 ký tự. Ô trống thì hiện nhãn ở ô kia.",
+      "labelError": "Nhãn không hợp lệ (mã {{code}}).",
+      "editLabel": "Sửa nhãn",
+      "editLabelTitle": "Sửa nhãn vai trò {{name}}",
+      "editLabelHint": "Nhãn hiện theo ngôn ngữ giao diện. Id, vai trò gốc và chuỗi không đổi.",
+      "saveLabel": "Lưu",
+      "description": "Mô tả",
+      "base": "Vai trò gốc",
+      "baseHint": "Vai trò gốc quyết định năng lực và quyền của vai trò. Không đổi được sau khi tạo: muốn đổi thì xoá rồi tạo lại.",
+      "chain": "Chuỗi agent",
+      "chainEmpty": "Bỏ trống = dùng chuỗi của vai trò gốc. Chỉ liệt kê provider / model có năng lực mà vai trò gốc cần.",
+      "chainOwn": "Chỉ liệt kê provider / model có năng lực mà vai trò gốc cần.",
+      "create": "Tạo vai trò",
+      "saveError": "Không lưu được vai trò tuỳ chỉnh (mã {{code}}).",
+      "source": {
+        "base": "Theo vai trò gốc",
+        "own": "Chuỗi riêng"
+      },
+      "usingBase": "Đang dùng chuỗi của {{base}}. Thêm dòng để đặt chuỗi riêng.",
+      "baseChain": "Chuỗi của vai trò gốc",
+      "useBase": "Dùng chuỗi của vai trò gốc",
+      "baseFixed": "Vai trò gốc: {{base}} (không đổi được)",
+      "workflowsUsing": "Dùng trong {{count}} workflow",
+      "nestedUnder": "Vai trò tuỳ chỉnh dựa trên {{base}}",
+      "remove": "Xoá vai trò",
+      "removeTitle": "Xoá vai trò {{name}}?",
+      "removeHint": "Xoá khỏi cài đặt app. Vai trò cùng id trong .aidev/roles.yaml của project vẫn còn.",
+      "removeUnused": "Không workflow nào đang dùng vai trò này.",
+      "removeUsed": "{{count}} workflow đang dùng vai trò này sẽ lỗi validate và không tạo session được:",
+      "workflowsList": "Workflow đang dùng vai trò",
+      "workflowsError": "Không đọc được danh sách workflow (mã {{code}}).",
+      "removeConfirm": "Xoá vai trò",
+      "viewProject": "Xem vai trò của project",
+      "pickProject": "Chọn project"
     }
   },
   "security": {
+    "treeKill": {
+      "title": "Đang dừng tiến trình bằng cách dự phòng",
+      "body": "App không dùng được cách dừng tiến trình chính của Windows (Job Object). Nguyên nhân hay gặp nhất là phần mềm diệt virus chặn file koffi.node của app. Dừng session hoặc thoát app vẫn dừng lệnh đang chạy, nhưng có thể sót tiến trình con mà lệnh đó đã mở.",
+      "fix": "Cách xử lý: xem phần mềm diệt virus có chặn file của app không, cho phép rồi mở lại app. Nếu vẫn còn cảnh báo thì cài lại app. Lý do cụ thể có trong log của app."
+    },
     "isolation": {
       "title": "Mức cô lập agent",
       "level": {
@@ -217,6 +689,156 @@
         "2": "Phạm vi đọc mặc định chỉ worktree, luôn kèm danh sách file nhạy cảm built-in — chặn chắc chắn với tool đọc / ghi file.",
         "3": "Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort); không để bí mật quan trọng ở nơi agent chạy lệnh tới được.",
         "title": "Quy tắc sử dụng"
+      }
+    },
+    "readScope": {
+      "title": "Phạm vi đọc của agent",
+      "value": {
+        "worktree": "Chỉ trong worktree (mặc định)",
+        "unrestricted": "Không giới hạn"
+      },
+      "explain": {
+        "worktree": "Agent chỉ đọc file trong worktree của session (chat: thư mục project).",
+        "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở dưới."
+      },
+      "active": "Phạm vi đọc đang không giới hạn: agent đọc được file ngoài project, kể cả repo khác và tài liệu cá nhân.",
+      "applies": "Áp dụng cho project không đặt phạm vi riêng và không bị ràng buộc nhóm siết. Nới ra chỉ áp cho session tạo sau; siết lại áp cho mọi session từ lượt agent kế tiếp. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
+      "confirm": {
+        "title": "Bỏ giới hạn phạm vi đọc?",
+        "body": "Áp dụng cho session tạo sau, ở mọi project không đặt phạm vi riêng và không bị ràng buộc nhóm siết. Hậu quả:",
+        "risk": {
+          "1": "Agent đọc được file ngoài project: repo khác, tài liệu cá nhân, file cấu hình của app khác.",
+          "2": "Nội dung agent đọc được gửi tới provider AI và có thể lọt vào code, commit hoặc PR.",
+          "3": "File bí mật không nằm trong danh sách nhạy cảm (ví dụ passwords.txt) không còn được chặn.",
+          "4": "Chọn được cả provider không chặn được từng lần đọc (Codex); với provider đó danh sách nhạy cảm cũng không được bảo đảm."
+        },
+        "cancel": "Giữ giới hạn",
+        "yes": "Bỏ giới hạn"
+      }
+    },
+    "sensitive": {
+      "title": "Danh sách nhạy cảm (luôn chặn)",
+      "hint": "Agent không đọc, không sửa được các đường dẫn này bằng tool file, ở mọi phạm vi đọc (trừ provider không chặn được từng lần đọc như Codex). Ngoại lệ: .env.example, .env.sample, .env.template và worktree của chính session. Danh sách có sẵn trong app, chỉ xem, không tắt được."
+    },
+    "protectedPaths": {
+      "title": "Đường dẫn bảo vệ mặc định",
+      "hint": "Agent sửa các đường dẫn này thì bước policy báo vi phạm trước khi tạo PR. Chỉ xem; project thêm được trong .aidev/policy.yaml, không bớt được."
+    },
+    "listMissing": "Engine chưa trả danh sách này nên app không hiện được.",
+    "guards": {
+      "title": "Guard",
+      "intro": "Guard là chương trình của bạn, app chạy trước mỗi lần agent gọi tool để cho qua hoặc chặn. Chạy theo thứ tự dưới đây, guard cấp app chạy trước guard của project. Thay đổi chỉ áp cho session tạo sau.",
+      "limits": "Guard lỗi, hết thời gian hoặc trả sai định dạng thì lần gọi tool bị chặn. Guard không có tác dụng với provider không hỏi được từng lần gọi tool (Codex).",
+      "listLabel": "Guard cấp app theo thứ tự chạy",
+      "empty": "Chưa có guard cấp app nào.",
+      "on": "đang bật",
+      "off": "đang tắt",
+      "allTools": "mọi tool",
+      "summary": "Tool: {{tools}} · Cách chạy: {{mode}} · Tối đa {{timeout}} giây",
+      "add": "Thêm guard",
+      "addTitle": "Thêm guard",
+      "editTitle": "Sửa guard {{name}}",
+      "edit": "Sửa",
+      "editLabel": "Sửa guard {{name}}",
+      "remove": "Xoá",
+      "removeLabel": "Xoá guard {{name}}",
+      "up": "Lên",
+      "upLabel": "Đưa guard {{name}} lên trước",
+      "down": "Xuống",
+      "downLabel": "Đưa guard {{name}} ra sau",
+      "save": "Lưu guard",
+      "cancel": "Huỷ",
+      "full": "Đã có {{max}} guard, không thêm được nữa.",
+      "saved": "Đã lưu — áp dụng cho session tạo sau.",
+      "stale": "Chưa lưu: danh sách guard vừa đổi ở nơi khác. App đã tải lại; xem lại rồi làm lại thay đổi.",
+      "willRun": "Sẽ chạy:",
+      "field": {
+        "name": "Tên",
+        "tools": "Tool áp dụng",
+        "run": "Lệnh (mỗi dòng một tham số)",
+        "mode": "Cách chạy",
+        "timeout": "Thời gian tối đa (giây)"
+      },
+      "hint": {
+        "name": "Chữ thường, số, dấu chấm, gạch dưới, gạch ngang; tối đa 64 ký tự.",
+        "tools": "Ví dụ: Read, Grep, Bash, PowerShell. Để trống = mọi tool.",
+        "run": "Dòng đầu là chương trình. Lệnh không qua shell và chạy trong worktree của session, nên dùng đường dẫn tuyệt đối tới script.",
+        "timeout": "Từ 1 đến {{max}} giây."
+      },
+      "mode": {
+        "persistent": "Giữ chạy (nhanh, nên dùng)",
+        "spawn": "Chạy mới mỗi lần gọi tool (chậm)"
+      },
+      "modeShort": {
+        "persistent": "giữ chạy",
+        "spawn": "chạy mới mỗi lần"
+      },
+      "spawnWarn": "Guard này khởi động một chương trình mới ở mỗi lần gọi tool nên làm agent chậm hẳn. Nên đổi sang cách giữ chạy.",
+      "error": {
+        "name": {
+          "invalid": "Tên không hợp lệ: chỉ chữ thường, số, dấu chấm, gạch dưới, gạch ngang; bắt đầu bằng chữ hoặc số.",
+          "duplicate": "Đã có guard cấp app tên này."
+        },
+        "tools": {
+          "invalid": "Tên tool không hợp lệ: chỉ chữ, số, gạch dưới; bắt đầu bằng chữ."
+        },
+        "run": {
+          "invalid": "Nhập ít nhất một dòng, tối đa 64 dòng, mỗi dòng tối đa 4096 ký tự."
+        },
+        "timeout": {
+          "invalid": "Nhập số nguyên từ 1 đến 10."
+        }
+      },
+      "confirm": {
+        "body": "Áp dụng cho session tạo sau; session đang chạy vẫn dùng guard này.",
+        "risk": "Những gì chỉ guard này chặn sẽ được cho qua.",
+        "cancel": "Giữ guard",
+        "toggle": {
+          "title": "Tắt guard {{name}}?",
+          "undo": "Bật lại được bất cứ lúc nào.",
+          "yes": "Tắt guard"
+        },
+        "remove": {
+          "title": "Xoá guard {{name}}?",
+          "undo": "Cấu hình guard bị xoá khỏi app; file script không bị xoá.",
+          "yes": "Xoá guard"
+        }
+      },
+      "project": {
+        "title": "Guard của project",
+        "pick": "Project để xem và thử",
+        "none": "Không chọn (chỉ guard cấp app)",
+        "hint": "Chỉ xem, khai trong .aidev/guards.yaml. Chỉ chạy khi lệnh đã được tin cậy ở màn Projects.",
+        "spawn": "Guard chạy mới mỗi lần gọi tool, làm agent chậm: {{names}}.",
+        "error": "Không đọc được guard của project (mã {{code}})."
+      },
+      "test": {
+        "title": "Thử guard",
+        "hint": "Thử một lần gọi tool qua các tầng kiểm tra. App chạy thật lệnh của các guard đang bật và đã lưu trên máy này, không tạo session, không chạy tool. Thời gian của guard giữ chạy không gồm lúc khởi động.",
+        "tool": "Tool",
+        "input": "Input mẫu (JSON)",
+        "badInput": "Input phải là một object JSON, ví dụ {\"file_path\": \"src/index.ts\"}.",
+        "run": "Thử guard",
+        "running": "Đang thử…",
+        "failed": "Không thử được (mã {{code}}).",
+        "result": "Kết quả thử guard",
+        "blocked": "Bị chặn.",
+        "passed": "Được cho qua.",
+        "total": "Tổng {{ms}} ms.",
+        "ms": "{{ms}} ms",
+        "reason": "Lý do:",
+        "slow": "Chậm hơn {{ms}} ms: guard này làm chậm mỗi lần agent gọi tool.",
+        "layer": {
+          "profile": "Quyền của bước (profile)",
+          "sensitive": "Danh sách nhạy cảm",
+          "read_scope": "Phạm vi đọc",
+          "guard": "Guard {{name}}"
+        },
+        "decision": {
+          "allow": "cho qua",
+          "deny": "chặn",
+          "skipped": "không chạy"
+        }
       }
     },
     "auditKey": {
@@ -271,6 +893,7 @@
       "security": "Bảo mật"
     },
     "saved": "Đã lưu.",
+    "saving": "Đang lưu…",
     "saveError": "Không lưu được (mã {{code}}).",
     "loadError": "Không đọc được cài đặt (mã {{code}}).",
     "general": {
@@ -294,6 +917,456 @@
         "tray": "Thu xuống khay",
         "quit": "Thoát app"
       }
+    },
+    "cleanup": {
+      "title": "Dọn dữ liệu",
+      "hint": "Transcript của session đã kết thúc quá 7 ngày được nén lại, vẫn xem và xuất được. App tự nén khi rảnh. Session đã ghim và session lỗi còn chạy tiếp được luôn được giữ nguyên. Nhật ký audit không bao giờ bị xoá.",
+      "purge": "Cho phép xoá nội dung transcript cũ",
+      "purgeHint": "App không tự xoá. Nội dung chỉ bị xoá khi bạn bấm \"Dọn ngay\" và xác nhận.",
+      "days": "Xoá khi session đã kết thúc quá (ngày)",
+      "daysHint": "Từ {{min}} đến {{max}} ngày.",
+      "daysInvalid": "Số ngày phải là số nguyên từ {{min}} đến {{max}}.",
+      "saveDays": "Lưu số ngày",
+      "action": "Dọn ngay…",
+      "unsaved": "Lưu số ngày trước khi dọn.",
+      "elsewhere": "Worktree và branch cũ dọn riêng cho từng project, ở Projects › Repo lớn.",
+      "previewTitle": "Dọn dữ liệu cũ?",
+      "previewError": "Không xem trước được (mã {{code}}). Chưa có gì bị dọn.",
+      "measuring": "Đang tính số mục và dung lượng…",
+      "nothing": "Không có gì cần dọn.",
+      "col": {
+        "kind": "Loại",
+        "items": "Số mục",
+        "size": "Dung lượng"
+      },
+      "kind": {
+        "transcript_gzip": "Nén transcript cũ",
+        "transcript_purge": "Xoá nội dung transcript quá {{days}} ngày",
+        "sdk_session": "Xoá file phiên Claude / Codex không còn dùng"
+      },
+      "gzipSize": "Dung lượng của phần nén là cỡ trước khi nén.",
+      "irreversible": "Phần bị xoá không khôi phục được.",
+      "cancel": "Huỷ",
+      "close": "Đóng",
+      "confirm": "Dọn {{n}} mục",
+      "done": {
+        "transcript_gzip": "Đã nén {{n}} tệp transcript ({{size}} trước khi nén).",
+        "transcript_purge": "Đã xoá nội dung {{n}} tệp transcript ({{size}}).",
+        "sdk_session": "Đã xoá file của {{n}} phiên Claude / Codex ({{size}})."
+      },
+      "doneNothing": "Không có mục nào được dọn.",
+      "skipped": "Số mục bỏ qua vì đã thay đổi sau khi xem trước hoặc không xoá được: {{n}}.",
+      "expired": "Bản xem trước đã hết hạn nên chưa dọn gì. Bấm \"Dọn ngay\" để xem lại.",
+      "noKey": "Không dọn được vì app không dùng được khoá audit. Xem Settings › Bảo mật.",
+      "failed": "Không dọn xong được (mã {{code}}). Có thể bấm \"Dọn ngay\" để làm tiếp phần còn lại."
+    }
+  },
+  "jev": {
+    "intro": "Jev trả lời các câu hỏi quyết định nhỏ của workflow. Trang này chỉ đặt cách kết nối; Jev bật hay tắt là theo từng project, mặc định tắt.",
+    "connection": {
+      "title": "Kết nối",
+      "checking": "Đang kiểm tra khoá…",
+      "recheck": "Kiểm tra lại",
+      "free": "Kiểm tra khoá không tốn token.",
+      "loadError": "Không đọc được trạng thái Jev (mã {{code}})."
+    },
+    "key": {
+      "env": "Đọc khoá từ biến môi trường:",
+      "ok": {
+        "title": "Khoá dùng được"
+      },
+      "missing": {
+        "title": "Chưa có khoá",
+        "help": "Trong Windows, mở phần sửa biến môi trường, tạo biến {{name}} với giá trị là khoá Jev, rồi thoát hẳn aidev (kể cả ở khay hệ thống) và mở lại. App không lưu và không hiện khoá."
+      },
+      "invalid": {
+        "title": "Khoá sai",
+        "help": "Máy chủ Jev từ chối khoá trong biến {{name}}. Kiểm tra khoá có đúng với profile đang chọn không, sửa biến, rồi thoát hẳn aidev (kể cả ở khay hệ thống) và mở lại."
+      },
+      "unreachable": {
+        "title": "Không kết nối được",
+        "help": "Chưa kiểm tra được khoá trong biến {{name}}. Kiểm tra mạng, proxy hoặc tường lửa rồi bấm Kiểm tra lại. Máy chủ Jev cũng có thể đang lỗi."
+      }
+    },
+    "probe": {
+      "action": "Gửi câu hỏi thử",
+      "hint": "Gửi một câu hỏi ngắn có sẵn, không chứa dữ liệu của project, để kiểm tra cả đường gọi Jev. Request thật, tốn lượt gọi và token.",
+      "title": "Gửi một câu hỏi thật tới Jev?",
+      "cost": "Tốn ít nhất một lượt gọi (có thể tự thử lại khi máy chủ bận) và một ít token của tài khoản Jev. Lần thử không tính vào trần của session và không có trong bảng lượng dùng.",
+      "confirm": "Gửi",
+      "running": "Đang chờ Jev trả lời…",
+      "ok": "Jev trả lời được: {{model}}, {{ms}} ms, {{tokens}} token vào.",
+      "failed": "Không gửi được (mã {{code}}).",
+      "requestId": "Request id: {{id}}.",
+      "disabled": {
+        "unsaved": "Lưu hoặc hoàn lại thay đổi trước khi thử: lần thử dùng cài đặt đang lưu.",
+        "noKey": "Cần có khoá trước khi thử."
+      },
+      "error": {
+        "auth": "Khoá thiếu hoặc bị từ chối.",
+        "invalid": "Jev từ chối yêu cầu. Kiểm tra model và profile.",
+        "too_large": "Yêu cầu quá lớn.",
+        "rate_limited": "Jev đang giới hạn tốc độ. Thử lại sau.",
+        "overloaded": "Máy chủ Jev đang quá tải. Thử lại sau.",
+        "timeout": "Jev không trả lời trong thời gian chờ.",
+        "transient": "Lỗi mạng hoặc lỗi tạm thời của máy chủ Jev.",
+        "internal": "Lỗi trong aidev khi gọi Jev."
+      }
+    },
+    "usage": {
+      "title": "Lượng dùng Jev",
+      "period": "Kỳ",
+      "usageDay": "Hôm nay",
+      "usageMonth": "Tháng này",
+      "calls": "Lần gọi",
+      "input": "Token vào",
+      "hint": "Tính theo giờ của máy này. Gồm cả lần gọi lỗi."
+    },
+    "test": {
+      "title": "Thử câu hỏi",
+      "hint": "Soạn một câu hỏi như step decide của workflow rồi gửi thật tới Jev để xem Jev trả lời và aidev quyết định thế nào. Tốn lượt gọi và token; không tính vào trần của session, không ghi vào danh sách quyết định.",
+      "template": {
+        "label": "Mẫu sẵn",
+        "custom": "Tự soạn",
+        "hint": "Chọn một điểm built-in để điền đúng câu hỏi aidev gửi ở điểm đó, một state ví dụ và ngưỡng đang áp."
+      },
+      "kind": {
+        "label": "Loại câu hỏi",
+        "noul": "Có / không",
+        "choice": "Chọn phương án",
+        "score": "Chấm mức"
+      },
+      "instructions": {
+        "label": "Câu hỏi"
+      },
+      "criteria": {
+        "label": "Tiêu chí (tuỳ chọn)",
+        "hint": "Mô tả khi nào là có và khi nào là không. Điền cả hai hoặc bỏ trống cả hai.",
+        "yes": "Có khi",
+        "no": "Không khi"
+      },
+      "options": {
+        "label": "Phương án",
+        "hint": "Nhãn chỉ gồm chữ thường không dấu, số, - và _, tối đa 40 ký tự. Mô tả giúp Jev hiểu phương án, có thể bỏ trống.",
+        "name": "Nhãn {{n}}",
+        "description": "Mô tả {{n}}",
+        "remove": "Bỏ phương án {{n}}",
+        "add": "Thêm phương án",
+        "other": "Cho Jev chọn \"other\" khi không phương án nào hợp"
+      },
+      "levels": {
+        "label": "Các mức",
+        "hint": "Mô tả từng mức, từ mức 0. Jev trả về mức và độ tin cậy.",
+        "name": "Mức {{n}}",
+        "add": "Thêm mức",
+        "remove": "Bỏ mức cuối"
+      },
+      "state": {
+        "label": "State gửi kèm",
+        "hint": "Dữ liệu Jev đọc để trả lời, ví dụ mô tả task và diff. aidev che secret và cắt theo giới hạn ký tự trước khi gửi. Không dán dữ liệu không muốn gửi ra ngoài."
+      },
+      "threshold": {
+        "label": "Ngưỡng",
+        "hint": "Từ {{min}} đến {{max}}. Bỏ trống thì dùng ngưỡng mặc định 0,8."
+      },
+      "minConfidence": {
+        "label": "Độ tin cậy tối thiểu",
+        "hint": "Từ 0 đến 1. Bỏ trống thì dùng mặc định 0,5."
+      },
+      "model": {
+        "label": "Model",
+        "pinned": "Model ghim đang lưu",
+        "latest": "jev-latest (bản mới nhất, chỉ dùng được ở đây)"
+      },
+      "send": "Gửi tới Jev",
+      "disabled": {
+        "unsaved": "Lưu hoặc hoàn lại thay đổi trước khi gửi: câu hỏi được gửi bằng cài đặt đang lưu.",
+        "noKey": "Cần có khoá trước khi gửi câu hỏi."
+      },
+      "confirm": {
+        "title": "Gửi câu hỏi này tới Jev?",
+        "cost": "Câu hỏi và state được gửi tới máy chủ Jev theo profile đang lưu. Tốn ít nhất một lượt gọi (có thể tự thử lại khi máy chủ bận) và token theo độ dài state."
+      },
+      "error": {
+        "instructions": "Nhập câu hỏi, tối đa 2000 ký tự.",
+        "criteria": "Điền cả hai tiêu chí hoặc bỏ trống cả hai (mỗi tiêu chí tối đa 2000 ký tự).",
+        "optionsCount": "Cần từ 2 đến {{maxOptions}} phương án.",
+        "optionLabel": "Có nhãn sai mẫu: chỉ chữ thường không dấu, số, - và _, từ 1 đến 40 ký tự.",
+        "optionOther": "Nhãn \"other\" do aidev thêm, không đặt cho phương án.",
+        "optionDuplicate": "Hai phương án trùng nhãn.",
+        "levelsCount": "Cần từ 2 đến {{maxLevels}} mức.",
+        "levelEmpty": "Mô tả mọi mức, mỗi mức tối đa 2000 ký tự.",
+        "state": "Nhập state, tối đa 100 000 ký tự.",
+        "threshold": "Ngưỡng là số từ {{min}} đến {{max}}.",
+        "minConfidence": "Độ tin cậy tối thiểu là số từ 0 đến 1."
+      },
+      "result": {
+        "accept": "Tự quyết: {{label}}",
+        "uncertain": "Không chắc: workflow sẽ đi theo on_uncertain.",
+        "ruleNoul": "Ngưỡng {{value}}: có khi xác suất \"yes\" từ {{value}} trở lên, không khi từ {{lower}} trở xuống.",
+        "ruleChoice": "Ngưỡng {{value}}: chọn phương án có xác suất từ {{value}} trở lên (trừ \"other\").",
+        "ruleScore": "Độ tin cậy tối thiểu {{value}}.",
+        "probabilities": "Xác suất từng phương án",
+        "option": "Phương án",
+        "probability": "Xác suất",
+        "score": "Mức: {{score}}.",
+        "confidence": "Độ tin cậy: {{value}}.",
+        "model": "Model trả lời",
+        "latency": "Độ trễ",
+        "ms": "{{ms}} ms",
+        "tokens": "Token",
+        "tokenCounts": "{{input}} vào, {{output}} ra",
+        "truncated": "State dài hơn giới hạn nên đã bị cắt trước khi gửi."
+      }
+    },
+    "points": {
+      "title": "Điểm quyết định built-in",
+      "hint": "Những chỗ aidev tự hỏi Jev. Ngưỡng và chế độ cố định trong app, chỉ đổi qua ADR kèm báo cáo đo. Tỉ lệ tính trên {{days}} ngày gần nhất, mọi project.",
+      "col": {
+        "point": "Điểm",
+        "threshold": "Ngưỡng",
+        "mode": "Chế độ",
+        "auto": "Tự quyết ({{days}} ngày)",
+        "escalated": "Lên người ({{days}} ngày)",
+        "recent": "Quyết định"
+      },
+      "name": {
+        "approval": {
+          "scope_drift": "Thay đổi vượt phạm vi task"
+        },
+        "review": {
+          "finding_resolved": "Finding đã được sửa chưa",
+          "same_finding": "Hai finding có trùng nhau không"
+        },
+        "workflow": {
+          "route": "Chọn workflow cho yêu cầu"
+        },
+        "memory": {
+          "relevant": "Memory có liên quan đến task không",
+          "worth_keeping": "Có đáng lưu vào memory không",
+          "same": "Có trùng memory đã có không",
+          "conflicts": "Có mâu thuẫn với memory đã có không",
+          "still_valid": "Memory còn đúng không"
+        }
+      },
+      "noThreshold": "Chưa đặt",
+      "mode": {
+        "active": "Đang dùng",
+        "shadow": "Chỉ ghi lại"
+      },
+      "none": "Chưa có",
+      "rate": "{{pct}}% ({{n}} lần)",
+      "recent": {
+        "open": "Xem gần đây",
+        "openFor": "Xem quyết định gần đây: {{name}}",
+        "title": "Quyết định gần đây: {{name}}",
+        "hint": "Tối đa {{n}} quyết định mới nhất, mọi project.",
+        "empty": "Chưa có quyết định nào ở điểm này.",
+        "more": "Chỉ hiện {{n}} quyết định mới nhất.",
+        "loadError": "Không đọc được danh sách quyết định (mã {{code}}).",
+        "close": "Đóng",
+        "time": "Thời điểm",
+        "label": "Kết quả",
+        "probability": "Xác suất",
+        "by": "Nguồn",
+        "model": "Model",
+        "source": {
+          "jev": "Jev",
+          "human": "Người chọn",
+          "default": "Mặc định",
+          "memo": "Nhớ từ lần trước"
+        },
+        "cause": {
+          "uncertain": "không chắc",
+          "error": "lỗi",
+          "timeout": "hết giờ",
+          "disabled": "Jev tắt",
+          "budget": "hết lượt",
+          "shadow": "chỉ ghi lại"
+        }
+      }
+    },
+    "config": {
+      "title": "Cài đặt"
+    },
+    "profile": {
+      "label": "Profile endpoint",
+      "typesafe": "TypeSafe trực tiếp",
+      "aimlapi": "AIML API",
+      "unverified": "AIML API chưa được kiểm với API thật.",
+      "changes": "Sau khi lưu, dữ liệu gửi Jev của mọi project đang bật Jev sẽ đi tới {{profile}}."
+    },
+    "keyEnv": {
+      "label": "Tên biến môi trường chứa khoá",
+      "hint": "Chỉ nhập tên biến, không dán khoá vào đây.",
+      "replaced": "Đây là tên mặc định của TypeSafe. Với AIML API, app đọc biến riêng của AIML API; tên đang dùng hiện ở phần Kết nối sau khi lưu.",
+      "error": {
+        "format": "Tên biến chỉ gồm chữ không dấu, số và dấu _, không bắt đầu bằng số.",
+        "pasted": "Nội dung vừa dán không phải tên biến nên không được đưa vào ô. Không dán khoá vào đây.",
+        "decision_key_env_is_value": "Đây là giá trị khoá, không phải tên biến. App không lưu và đã bỏ nội dung khỏi ô.",
+        "decision_key_env_reserved": "Không dùng được tên biến vừa nhập: biến đó có sẵn trong môi trường của agent hoặc dành riêng cho app. Đặt khoá vào một biến khác."
+      },
+      "confirm": {
+        "title": "Đây có đúng là tên biến môi trường không?",
+        "body": "Nội dung vừa nhập ở ô tên biến có chữ thường hoặc dài hơn thường lệ, trông giống giá trị khoá.",
+        "stored": "App lưu tên biến ở dạng đọc được và hiện nó trên trang này.",
+        "ifKey": "Nếu đó là khoá, hãy bỏ đi. Đặt khoá vào một biến môi trường rồi nhập tên biến đó.",
+        "cancel": "Bỏ nội dung vừa nhập",
+        "yes": "Đúng là tên biến, lưu"
+      }
+    },
+    "model": {
+      "label": "Model ghim",
+      "hint": "Bản mặc định: {{model}}. Nhập tên đầy đủ của bản model.",
+      "error": "Nhập tên bản model đầy đủ, ví dụ {{model}}. Alias như jev-latest không dùng được ở đây."
+    },
+    "timeout": {
+      "label": "Thời gian chờ (giây)",
+      "hint": "Từ {{min}} đến {{max}}, gồm cả các lần tự thử lại. Áp dụng từ lần gọi kế tiếp."
+    },
+    "calls": {
+      "label": "Số lần gọi tối đa mỗi session",
+      "hint": "Từ {{min}} đến {{max}}. Áp dụng cho session tạo sau."
+    }
+  },
+  "limits": {
+    "save": "Lưu",
+    "parallel": {
+      "title": "Chạy song song",
+      "maxParallel": "Số session chạy cùng lúc",
+      "maxPerProject": "Số session có worktree chạy cùng lúc trong một project",
+      "maxConcurrent": "Số lượt agent {{provider}} chạy cùng lúc",
+      "range": "Từ {{min}} đến {{max}}.",
+      "rangeError": "Nhập số nguyên từ {{min}} đến {{max}}.",
+      "stats": "Đang chạy {{running}} · Đang chờ {{waiting}} · Bị giới hạn tốc độ (429) {{limited}} lần trong 24 giờ qua",
+      "providersError": "Không đọc được trạng thái provider (mã {{code}})."
+    },
+    "budget": {
+      "title": "Budget",
+      "section": {
+        "session": "Trần của mỗi session",
+        "chat": "Mặc định của chat",
+        "tree": "Trần của cây session"
+      },
+      "hint": {
+        "session": "Workflow không khai budget thì dùng trần này. Workflow khai cao hơn trần thì phải hạ xuống mới tạo được session.",
+        "chat": "Để trống ô Phút nếu không giới hạn thời gian của chat.",
+        "tree": "Tính chung session cha và mọi session con của bước fanout (fanout có ở phase sau)."
+      },
+      "field": {
+        "tokens": "Token",
+        "turns": "Số lượt agent",
+        "minutes": "Phút"
+      },
+      "cap": "Tối đa {{cap}}.",
+      "error": {
+        "invalid": "Nhập số nguyên dương.",
+        "over": "Vượt trần {{cap}}.",
+        "below": "Không được thấp hơn trần của mỗi session ({{cap}})."
+      },
+      "server": {
+        "budget_over_cap": "{{section}}: vượt trần cho phép.",
+        "tree_below_session": "{{section}}: thấp hơn trần của mỗi session."
+      },
+      "saved": "Đã lưu. Áp dụng cho session mới; session đã tạo giữ budget cũ."
+    },
+    "usage": {
+      "title": "Token đã dùng trong 24 giờ qua",
+      "rule": "Token tính vào budget = input không cache + ghi cache + output + 10% đọc cache.",
+      "provider": "Provider",
+      "input": "Input không cache",
+      "cacheWrite": "Ghi cache",
+      "cacheRead": "Đọc cache",
+      "output": "Output",
+      "budget": "Tính vào budget",
+      "total": "Tổng",
+      "empty": "Không có lượt agent nào trong 24 giờ qua.",
+      "unavailable": "Chưa có số liệu.",
+      "loadError": "Không đọc được số liệu token (mã {{code}})."
+    }
+  },
+  "workflowTrust": {
+    "intro": "Workflow này là dữ liệu của repo: nó quyết định agent làm gì và với quyền nào trên máy bạn. Đọc hết cấu hình, các bước, prompt và file lệnh dưới đây trước khi tin cậy.",
+    "title": "Tin cậy workflow",
+    "commit": "Commit đã đọc:",
+    "settings": "Cấu hình chung",
+    "workspace": {
+      "label": "Workspace",
+      "worktree": "worktree: chạy trong một worktree riêng",
+      "none": "none: không dùng worktree",
+      "unset": "Không khai: dùng worktree riêng nếu có bước profile workspace-write, nếu không thì không dùng"
+    },
+    "request": {
+      "label": "Ô yêu cầu",
+      "required": "bắt buộc nhập",
+      "optional": "không bắt buộc nhập",
+      "none": "không có"
+    },
+    "budget": {
+      "label": "Budget",
+      "unset": "Không khai: theo mặc định của app",
+      "tokens": "{{n}} token",
+      "turns": "{{n}} lượt",
+      "minutes": "{{n}} phút"
+    },
+    "policy": "Policy bổ sung",
+    "params": "Tham số",
+    "param": {
+      "required": "bắt buộc"
+    },
+    "steps": "Các bước",
+    "agent": "Vai trò {{role}}, profile {{profile}}",
+    "timeout": "Thời gian chờ tối đa: {{count}} phút",
+    "loop": {
+      "input": "Lặp: sau mỗi lượt, bước chờ tin nhắn tiếp theo của bạn (loop: input)"
+    },
+    "feedback": {
+      "findings": "Khi quay lại, agent nhận kèm các vấn đề mà bước này tìm ra",
+      "none": "Khi quay lại, agent không nhận các vấn đề mà bước này tìm ra"
+    },
+    "promptFile": "Prompt lấy từ file",
+    "prompts": "File prompt",
+    "commands": "File lệnh mà prompt gọi",
+    "sanitized": "Đây là bản đã làm sạch, đúng chữ sẽ chạy; khác file trong repo.",
+    "truncated": "File quá lớn nên chỉ hiện phần đầu; chưa tin cậy được workflow này.",
+    "hiddenCount": "Có {{count}} ký tự ẩn hoặc ký tự đảo chiều, hiện thành ⟨U+…⟩ có màu.",
+    "fileTrust": {
+      "trusted": "Đã tin cậy",
+      "changed": "Khác bản đã tin cậy",
+      "new": "Chưa tin cậy"
+    },
+    "problem": {
+      "invalid_path": "Đường dẫn khai trong workflow không hợp lệ.",
+      "missing": "Không có file này ở commit đã đọc.",
+      "not_regular_file": "Không phải file thường (ví dụ symlink).",
+      "not_utf8": "File không phải UTF-8.",
+      "total_too_large": "Tổng prompt và file lệnh của workflow quá 256 KB.",
+      "read_failed": "Không đọc được file.",
+      "dynamic_name": "Tên lệnh có template. Hãy viết sẵn tên lệnh trong prompt.",
+      "ambiguous": "Tên lệnh ra nhiều file, hoặc trùng tên một skill.",
+      "dropped": "File lệnh bị bỏ khi làm sạch (tên không an toàn, symlink, frontmatter hỏng hoặc không phải UTF-8)."
+    },
+    "hidden": {
+      "bidi": "Ký tự đổi hướng chữ",
+      "zeroWidth": "Ký tự không độ rộng",
+      "cr": "Ký tự CR đứng riêng (xuống dòng với agent)",
+      "control": "Ký tự điều khiển",
+      "other": "Ký tự định dạng hoặc ký tự vô hình"
+    },
+    "notTrustable": "Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.",
+    "trusted": "Workflow này đã được tin cậy đúng nội dung đang hiện.",
+    "replaces": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới của project này sẽ chạy bản của project thay cho bản {{source}}.",
+    "read": "Tôi đã đọc hết cấu hình, các bước, prompt và file lệnh trên",
+    "trust": "Tin cậy workflow này",
+    "back": "Quay lại",
+    "conflict": "Workflow vừa đổi, đã tải lại bản mới. Xem lại rồi bấm Tin cậy.",
+    "failed": "Không tin cậy được workflow (mã {{code}}).",
+    "entry": {
+      "trusted": "Đã tin cậy đúng nội dung ở commit cấu hình.",
+      "untrusted": "Chưa tin cậy, hoặc đã đổi từ lần tin cậy trước: session chưa chạy được workflow này.",
+      "loadError": "Không đọc được trạng thái tin cậy (mã {{code}}).",
+      "open": "Xem và tin cậy",
+      "review": "Xem nội dung đã tin cậy"
     }
   }
 }

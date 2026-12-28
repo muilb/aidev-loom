@@ -1,6 +1,8 @@
 // Gọi git: execFile qua ProcessRunner (không shell, env allowlist, Job Object), cấu hình an toàn cố định.
 // 02 §14.1, F10 R2/R3, 01 §6.2 (L4). Spike S6 — ADR-006.
+import type { BinaryRunRequest } from '@aidev/adapter-process';
 import type { AbortSignalLike, ProcessResult, ProcessRunner, WorkspaceErrorReason } from '@aidev/contracts';
+import { refsMoved } from './ref-view.ts';
 
 export const LOCAL_TIMEOUT_MS = 120_000;
 export const NETWORK_TIMEOUT_MS = 300_000;
@@ -14,6 +16,15 @@ export class WorkspaceError extends Error {
     this.name = 'WorkspaceError';
     this.reason = reason;
   }
+}
+
+const FULL_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+export const isFullSha = (s: string): boolean => FULL_SHA.test(s);
+
+/** `sha` phải là sha đầy đủ (40 / 64 ký tự hex), để chuỗi bắt đầu bằng `-` hay một ref không thành đối số lạ của git. */
+export function assertFullSha(sha: string, what = 'sha'): void {
+  if (!isFullSha(sha)) throw new WorkspaceError('git_failed', `${what} không phải sha đầy đủ: ${sha}`);
 }
 
 /** Lệnh git trả exit ≠ 0 (hoặc bị kill). */
@@ -37,8 +48,13 @@ export interface GitClientOptions {
   emptyHooksDir: string;
   /** `-c` thêm cho mọi lệnh (vd `protocol.file.allow=always` cho submodule cục bộ trong test). */
   extraConfig?: Readonly<Record<string, string>>;
-  /** Biến env thêm ngoài allowlist (vd biến xác thực git cần thiết khi push — F10 R5). */
+  /** Biến env thêm ngoài allowlist cho **mọi** lệnh (vd `GIT_CONFIG_GLOBAL` trong test). */
   passEnv?: readonly string[];
+  /**
+   * Biến env thêm chỉ cho lệnh có thể ra mạng ({@link NETWORK_SUBCOMMANDS}): biến xác thực git khi push / fetch
+   * (F10 R5). Lệnh cục bộ (status, diff, add, commit…) chạy trên cây agent ghi không nhận các biến này.
+   */
+  networkPassEnv?: readonly string[];
 }
 
 export interface GitRunOptions {
@@ -49,6 +65,10 @@ export interface GitRunOptions {
   maxOutputBytes?: number;
   /** Ghi vào stdin của git rồi đóng (ví dụ `check-ignore --stdin`). */
   stdin?: string;
+  /** stdout nhị phân: mỗi byte một ký tự latin1 (mặc định giải mã UTF-8, mất byte của file không phải UTF-8). */
+  stdoutEncoding?: 'latin1';
+  /** Biến env đặt cho lệnh này (vd `GIT_INDEX_FILE` của index tạm khi `cleanTree` so cây với HEAD). */
+  env?: Readonly<Record<string, string>>;
 }
 
 export interface GitClient {
@@ -59,24 +79,79 @@ export interface GitClient {
 }
 
 /**
- * Tiền tố cấu hình cho mọi lệnh: không tự gc / maintenance (02 §14.1), hook rỗng (L4), không hỏi gì.
+ * Tiền tố cấu hình cho mọi lệnh: không tự gc / maintenance (02 §14.1), hook rỗng (L4), không hỏi gì, không fsmonitor.
  * `-c` truyền xuống process git con (submodule, lfs) qua GIT_CONFIG_PARAMETERS.
  */
 export function safetyConfig(emptyHooksDir: string, extra: Readonly<Record<string, string>> = {}): string[] {
   const pairs: Record<string, string> = {
     'gc.auto': '0',
     'maintenance.auto': 'false',
-    'core.hooksPath': emptyHooksDir,
+    // Không ghi commit-graph sau fetch / gc: git đi hết lịch sử để ghi, và treo khi lịch sử trong kho hỏng.
+    'fetch.writeCommitGraph': 'false',
+    'gc.writeCommitGraph': 'false',
     'credential.interactive': 'false',
     ...extra,
+    // Hai khoá dưới đứng sau `extra` để cấu hình thêm của engine không đè được.
+    'core.hooksPath': emptyHooksDir,
+    // Cây do agent ghi có thể mang config chạy chương trình qua fsmonitor; không bao giờ dùng (T-08-04, review #225).
+    'core.fsmonitor': 'false',
+    // `git replace` (agent chạy được) đổi nội dung mọi lần đọc object: commit bản nhóm đọc ra cây của commit khác, không
+    // còn ràng buộc. Engine luôn đọc object thật (review #261 follow-up).
+    'core.useReplaceRefs': 'false',
   };
   return Object.entries(pairs).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
 }
 
+/**
+ * Client ghim vào gitdir tin được (`--git-dir` / `--work-tree`): bỏ qua file `.git` trong cây, vốn agent sửa được
+ * (trỏ sang gitdir giả có index / HEAD / config của agent). `gitDir` phải lấy từ lúc engine tạo worktree.
+ * `commonDir`: chỉ cho gitdir worktree liên kết (`<common>/worktrees/<tên>`) mà engine tạo → ghim thư mục chung bằng
+ * `GIT_COMMON_DIR=<common>`, không để git đọc file `commondir` mà agent sửa được (review local #225). Bên gọi truyền
+ * tường minh, không suy từ tên thư mục: gitdir submodule có tên kết thúc `worktrees/<tên>` không phải worktree liên kết
+ * (review Duet #225). Git không truyền biến này xuống process git của submodule.
+ */
+export function pinGit(git: GitClient, workTree: string, gitDir: string, commonDir?: string): GitClient {
+  const pre = [`--git-dir=${gitDir}`, `--work-tree=${workTree}`];
+  const common = commonDir === undefined ? undefined : { GIT_COMMON_DIR: commonDir };
+  const withEnv = (opts: GitRunOptions | undefined): GitRunOptions | undefined =>
+    common === undefined ? opts : { ...opts, env: { ...common, ...opts?.env } };
+  return {
+    run: (cwd, args, opts) => git.run(cwd, [...pre, ...args], withEnv(opts)),
+    out: (cwd, args, opts) => git.out(cwd, [...pre, ...args], withEnv(opts)),
+  };
+}
+
+/**
+ * Lệnh git có thể ra mạng: fetch / push / ls-remote trực tiếp; submodule, lfs, worktree add, checkout qua filter LFS
+ * tải object. Lệnh khác không cần biến xác thực.
+ */
+export const NETWORK_SUBCOMMANDS: ReadonlySet<string> = new Set(['fetch', 'push', 'ls-remote', 'pull', 'clone', 'submodule', 'lfs', 'worktree', 'checkout']);
+
+/**
+ * Lệnh của engine có thể đổi ref: chạy xong (kể cả lỗi, bị dừng) thì `readOnce` không dùng lại ref đã đọc
+ * trước đó. Engine dùng thêm lệnh git nào đổi ref thì phải thêm lệnh đó vào đây, nếu không session có thể nhận commit cũ.
+ */
+const REF_WRITERS: ReadonlySet<string> = new Set(['fetch', 'push', 'pull', 'commit', 'update-ref', 'worktree', 'checkout', 'branch', 'submodule']);
+
+/** Lệnh con của `git <args>`: đối số đầu không phải option, bỏ qua giá trị của `-c` / `-C` (pinGit dùng dạng `--x=`). */
+export function gitSubcommand(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (a === '-c' || a === '-C') i++;
+    else if (!a.startsWith('-')) return a;
+  }
+  return undefined;
+}
+
 export function createGitClient(o: GitClientOptions): GitClient {
   const prefix = safetyConfig(o.emptyHooksDir, o.extraConfig);
+  const envFor = (args: readonly string[]): readonly string[] | undefined => {
+    const net = o.networkPassEnv !== undefined && NETWORK_SUBCOMMANDS.has(gitSubcommand(args) ?? '');
+    const all = [...(o.passEnv ?? []), ...(net ? (o.networkPassEnv ?? []) : [])];
+    return all.length > 0 ? all : undefined;
+  };
   const run = async (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> => {
-    const res = await o.runner.run({
+    const req: BinaryRunRequest = {
       command: o.gitPath,
       args: [...prefix, ...args],
       cwd,
@@ -84,7 +159,12 @@ export function createGitClient(o: GitClientOptions): GitClient {
       signal: opts.signal,
       maxOutputBytes: opts.maxOutputBytes,
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
-      passEnv: o.passEnv,
+      ...(opts.env !== undefined ? { setEnv: opts.env } : {}),
+      ...(opts.stdoutEncoding !== undefined ? { stdoutEncoding: opts.stdoutEncoding } : {}),
+      passEnv: envFor(args),
+    };
+    const res = await o.runner.run(req).finally(() => {
+      if (REF_WRITERS.has(gitSubcommand(args) ?? '')) refsMoved();
     });
     const ok = opts.okCodes ?? [0];
     if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res);
@@ -94,4 +174,14 @@ export function createGitClient(o: GitClientOptions): GitClient {
     run,
     out: async (cwd, args, opts) => (await run(cwd, args, opts)).stdout.trim(),
   };
+}
+
+/** Trần output cho lệnh liệt kê file: lớn hơn mặc định của runner, vì mất một dòng là bỏ sót một file. */
+const LIST_BYTES = 256 * 1024 * 1024;
+
+/** Chạy lệnh liệt kê, trả stdout đủ. Output vẫn quá trần (runner chỉ giữ phần cuối) → lỗi, không dùng danh sách thiếu. */
+export async function listAll(git: GitClient, dir: string, args: readonly string[], opts: GitRunOptions): Promise<ProcessResult> {
+  const res = await git.run(dir, args, { ...opts, maxOutputBytes: LIST_BYTES });
+  if (res.truncated) throw new WorkspaceError('git_failed', `git ${args[0] ?? ''} ở ${dir}: danh sách file quá dài, không kiểm được cây`);
+  return res;
 }

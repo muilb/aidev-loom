@@ -3,13 +3,16 @@
  *   0. parse đầu vào tool (thiếu / sai kiểu → deny, fail-closed)
  *   1. tool profile (§7.1)
  *   2. danh sách nhạy cảm built-in
- *   3. readScope (worktree + readAllow) — và ghi chỉ trong worktree (§7.1)
- * Phase 1 chưa có lexer lệnh shell (AC-06-17) và guard script của người dùng (bước 4) → Bash / PowerShell luôn bị
- * chặn (fail-closed) cho tới khi có. Hàm thuần + `realpath` tiêm vào.
+ *   3. readScope (worktree + readAllow) — và ghi chỉ trong worktree (§7.1), trừ `.git` ở gốc worktree
+ * Bash / PowerShell: bước shell gọi port `ShellInspector` (T-06-25, AC-06-17, best-effort) rồi kiểm từng đường dẫn
+ * qua bước 2–3; chưa nối port → luôn chặn (fail-closed). Guard script của người dùng (bước 4): `scripts.ts`.
+ * Hàm thuần + `realpath` tiêm vào.
  */
+import { win32 } from 'node:path';
 import type { ProviderToolProfile } from '@aidev/contracts';
-import { canonicalize, globBase, isWithin, type PathEnv } from './paths.ts';
-import { containsSensitive, matchSensitive, type SensitiveSet } from './sensitive.ts';
+import { canonicalize, globBase, isWithin, pathKey, type PathEnv } from './paths.ts';
+import { containsSensitive, matchSensitive, sensitiveName, type SensitiveSet } from './sensitive.ts';
+import type { ShellInspector } from './shell-port.ts';
 
 export type ReadScope = 'worktree' | 'unrestricted';
 
@@ -26,7 +29,17 @@ export interface ChainConfig {
   readScope: ReadScope;
   readAllow: readonly string[];
   sensitive: SensitiveSet;
+  /** Lexer lệnh shell (adapter); vắng → Bash / PowerShell bị chặn. */
+  shell?: ShellInspector;
+  /** Khoá (đã chuẩn hoá) của thư mục plugin mà lượt đang dùng (T-06-27): chỉ đọc; vắng = không có. */
+  pluginKey?: string;
+  /** Lượt có tool `Skill` (tên skill do provider lọc). */
+  skills?: boolean;
+  /** Lượt có `outputSchema`: Claude Code trả kết quả qua tool nội bộ `StructuredOutput` (không chạm file, shell, mạng). */
+  structuredOutput?: boolean;
 }
+
+export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
 
 export type Layer = 'parse' | 'profile' | 'sensitive' | 'readScope' | 'shell';
 export type Verdict = { decision: 'allow'; paths: string[] } | { decision: 'deny'; layer: Layer; reason: string; path?: string };
@@ -83,39 +96,81 @@ function canonOrRaw(p: string, env: PathEnv): string {
   return c.ok ? c.path : p;
 }
 
+function canonKey(p: string, env: PathEnv): string {
+  const c = canonicalize(p, env);
+  return c.ok ? c.key : pathKey(p);
+}
+
+/** Đọc trong thư mục plugin của lượt: được dù nằm trong `<AIDEV_HOME>`; tên nhạy cảm và mọi lần ghi vẫn qua bước 2, 3. */
+function readsPlugin(key: string, access: Access, cfg: ChainConfig): boolean {
+  return access !== 'write' && cfg.pluginKey !== undefined && isWithin(key, cfg.pluginKey) && sensitiveName(win32.basename(key)) === null;
+}
+
+/** Bước 3: ghi chỉ trong worktree; đọc theo `readScope` (`worktree` = worktree + `readAllow`). */
+function inScope(key: string, access: Access, cfg: ChainConfig, env: PathEnv): boolean {
+  if (access !== 'write' && cfg.readScope === 'unrestricted') return true;
+  return scopeRoots(cfg, access).some((r) => isWithin(key, canonOrRaw(r, env)));
+}
+
 /** Kiểm một đường dẫn qua bước 2 và 3. */
 function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
   if (t.raw.startsWith('\u0000')) return { decision: 'deny', layer: 'parse', reason: t.raw.slice(1) };
   const c = canonicalize(t.raw, t.cwd ? { ...env, cwd: canonOrRaw(t.cwd, env) } : env);
   if (!c.ok) return { decision: 'deny', layer: 'parse', reason: `đường dẫn không chuẩn hoá được (${c.reason}): ${t.raw}`, path: t.raw };
+  if (readsPlugin(c.key, t.access, cfg)) return { decision: 'allow', paths: [c.path] };
   const hit = matchSensitive(c.key, cfg.sensitive);
   if (hit) return { decision: 'deny', layer: 'sensitive', reason: `${c.path} thuộc danh sách nhạy cảm (${hit.label})`, path: c.path };
-  if (t.access === 'search' || (t.access === 'list' && cfg.readScope === 'unrestricted')) {
+  // Liệt kê: ngoài worktree (`readAllow`, `unrestricted`) cũng không được trỏ vào thư mục chứa mục nhạy cảm.
+  const listed = t.access === 'list' && inScope(c.key, t.access, cfg, env) && (cfg.readScope === 'unrestricted' || !isWithin(c.key, canonOrRaw(cfg.worktree, env)));
+  if (t.access === 'search' || listed) {
     const inner = containsSensitive(c.key, cfg.sensitive);
     if (inner) return { decision: 'deny', layer: 'sensitive', reason: `${c.path} chứa mục nhạy cảm (${inner.label}) — thu hẹp path`, path: c.path };
   }
-  const restricted = t.access === 'write' || cfg.readScope === 'worktree';
-  if (restricted && !scopeRoots(cfg, t.access).some((r) => isWithin(c.key, canonOrRaw(r, env)))) {
+  if (!inScope(c.key, t.access, cfg, env)) {
     const what = t.access === 'write' ? 'Ghi' : 'Đọc';
     return { decision: 'deny', layer: 'readScope', reason: `${what} ngoài phạm vi (${c.path}); chỉ được trong ${cfg.worktree}`, path: c.path };
+  }
+  // `.git` của worktree chỉ sang thư mục git của session: đổi nó là lệnh git chạy vào repo khác.
+  if (t.access === 'write' && isWithin(c.key, win32.join(canonKey(cfg.worktree, env), '.git'))) {
+    return { decision: 'deny', layer: 'readScope', reason: `Không được sửa ${c.path}: file này chỉ worktree sang thư mục git của session`, path: c.path };
   }
   return { decision: 'allow', paths: [c.path] };
 }
 
+/** Bước shell (best-effort, AC-06-17): mục tiêu đọc / ghi của lệnh, hoặc deny. */
+function shellTargets(tool: string, input: unknown, cfg: ChainConfig): Target[] | Verdict {
+  const cmd = str(input, 'command');
+  if (cmd === undefined) return { decision: 'deny', layer: 'parse', reason: `${tool}: thiếu command` };
+  if (!cfg.shell) return { decision: 'deny', layer: 'shell', reason: `${tool}: chưa có bộ kiểm lệnh shell (fail-closed)` };
+  const r = cfg.shell.paths(cmd, tool === 'PowerShell' ? 'powershell' : 'bash');
+  if ('unparsable' in r) {
+    return { decision: 'deny', layer: 'shell', reason: `lệnh không phân tích được${r.reason ? ` (${r.reason})` : ''} (kiểm lệnh shell: best-effort)` };
+  }
+  if (cfg.readScope === 'worktree' && r.inlineRead) {
+    return { decision: 'deny', layer: 'shell', reason: 'lệnh thông dịch inline đọc file / chạy lệnh — không cho khi readScope: worktree; viết script trong worktree' };
+  }
+  if (r.inlineSensitive) return { decision: 'deny', layer: 'sensitive', reason: 'lệnh thông dịch inline nhắc tới mục nhạy cảm' };
+  return [
+    ...r.paths.map((raw) => ({ raw, access: 'read' as const })),
+    ...(r.searches ?? []).map((raw) => ({ raw, access: 'search' as const })),
+    ...(r.writes ?? []).map((raw) => ({ raw, access: 'write' as const })),
+  ];
+}
+
 /** Bước 0–3. `env.cwd`: cwd của lần gọi tool. */
 export function evaluateStatic(cfg: ChainConfig, tool: string, input: unknown, env: PathEnv): Verdict {
+  if ((tool === 'Skill' && cfg.skills) || (tool === STRUCTURED_OUTPUT_TOOL && cfg.structuredOutput)) return { decision: 'allow', paths: [] };
   if (!PROFILE_TOOLS[cfg.profile].includes(tool)) {
     return { decision: 'deny', layer: 'profile', reason: `tool ${tool} không thuộc profile ${cfg.profile}` };
   }
-  if (tool === 'Bash' || tool === 'PowerShell') {
-    return { decision: 'deny', layer: 'shell', reason: `${tool}: kiểm lệnh shell chưa có ở Phase 1 (fail-closed)` };
-  }
-  const targets = fileTargets(tool, input, env.cwd);
+  const shell = tool === 'Bash' || tool === 'PowerShell';
+  const targets = shell ? shellTargets(tool, input, cfg) : fileTargets(tool, input, env.cwd);
   if (targets === null) return { decision: 'deny', layer: 'parse', reason: `${tool}: input sai định dạng` };
+  if (!Array.isArray(targets)) return targets;
   const paths: string[] = [];
   for (const t of targets) {
     const v = checkTarget(t, cfg, env);
-    if (v.decision === 'deny') return v;
+    if (v.decision === 'deny') return shell ? { ...v, reason: `${v.reason} (kiểm lệnh shell: best-effort)` } : v;
     paths.push(...v.paths);
   }
   return { decision: 'allow', paths };

@@ -128,10 +128,12 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
   SHA-256 các lockfile đã biết ở gốc worktree (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
   `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`), không thêm trường `lockfiles`. 02 §6.1
   đã ghi theo. T-08-01 không còn chờ câu này.
-- **Q-F08-2** — Diễn giải R11: làm trong bước `policy` (luôn đứng ngay trước `git.pr`). Commit sau `checkedSha` của check
+- **Q-F08-2 (đã chốt)** — Diễn giải R11: làm trong bước `policy` (luôn đứng ngay trước `git.pr`). Commit sau `checkedSha` của check
   cuối mà chỉ gồm commit memory đã duyệt (`memory_commits`) → policy chạy trên HEAD mới; có commit khác → `failed:
   unchecked_commit`. HEAD đổi giữa `policy` và `git.pr` → `git.pr` không push, `failed: workspace_error` (`head_mismatch`,
-  INV-06), không tự chạy lại policy. Owner xác nhận cách hiểu này? T-08-08 chờ câu trả lời.
+  INV-06), không tự chạy lại policy. **Owner chốt 2026-12-24**: giữ cách đang chạy từ #307, sau check chỉ có commit memory đã
+  duyệt thì đi tiếp, có commit khác thì dừng, không tạo PR. Ý cuối (HEAD đổi sau `policy`) là hành vi có sẵn theo INV-06 từ #296,
+  không nằm trong câu Owner trả lời.
 - **Q-F08-3** — Hợp `executables.allow` (T-08-01, PR #169). **Owner chốt 2026-12-16: phương án B**, `allow` hợp qua
   mọi tầng như 02 §8.2 (mặc định ∪ nhóm ∪ commit cấu hình); tầng nào cũng thêm được ngoại lệ, không phải sửa 02. Agent
   không tự nới được: policy đọc từ commit cấu hình, `.aidev/**` nằm trong `protected_paths`, ngoại lệ chỉ vào qua PR có

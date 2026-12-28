@@ -13,21 +13,29 @@ export const PACKAGE_NAME = '@aidev/steps';
 export { AGENT_DEFAULTS, agentStep, failReason, runAgentStep } from './agent/index.ts';
 export type { AgentStepConfig, AgentStepOutput } from './agent/index.ts';
 export { RATE_LIMIT_CAP_MS, RATE_LIMIT_FIRST_MS, runTurnWithRetry, TRANSIENT_BACKOFF_MS } from './agent/errors.ts';
-export { firstMessage, systemAppendFor } from './agent/prompt.ts';
-
-export { PHASE2_SKELETON_OWNERS, skeletonStep, type SkeletonStepId } from './skeleton.ts';
+export { clipBytes, FEEDBACK_MAX_BYTES, feedbackLines, findingLine, firstMessage, systemAppendFor } from './agent/prompt.ts';
+export { checkStep, runCheckStep } from './check/index.ts';
+export { gitCommitStep, runGitCommitStep } from './git-commit/index.ts';
+export { gitPrStep, runGitPrStep } from './git-pr/index.ts';
+export { policyStep, runPolicyStep } from './policy/index.ts';
+export { evaluatePolicy, needsContent, policyGlob } from './policy/rules.ts';
+// F09 (T-09-06): `approval`, `input`.
+export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, type ScopeDiffCapable, type ScopeDiffPort, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
+export { inputStep, runInputStep } from './input/index.ts';
+// F14 (T-14-08).
+export { decideStep, runDecideStep } from './decide/index.ts';
 
 /**
- * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent` đã cài; `check`, `policy`
- * (F08), `approval`, `input` (F09), `git.commit`, `git.pr` (F10), `decide` (F14) là khung rỗng của T-06-09.
+ * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent`, `check` (T-08-05),
+ * `git.commit` (T-10-10), `policy` (T-08-08), `approval`, `input` (T-09-06), `git.pr` (T-10-11), `decide` (T-14-08).
  */
 export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   agentStep as unknown as StepType,
-  checkStep as StepType,
-  policyStep as StepType,
-  approvalStep as StepType,
-  inputStep as StepType,
-  gitCommitStep as StepType,
-  gitPrStep as StepType,
-  decideStep as StepType,
+  checkStep as unknown as StepType,
+  policyStep as unknown as StepType,
+  approvalStep as unknown as StepType,
+  inputStep as unknown as StepType,
+  gitCommitStep as unknown as StepType,
+  gitPrStep as unknown as StepType,
+  decideStep as unknown as StepType,
 ];

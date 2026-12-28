@@ -1,0 +1,11 @@
+/* Nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18). Màu chỉ từ CSS variables; có ký hiệu ⚠ và chữ, không dựa vào màu. */
+.unscoped-badge {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  color: var(--warning);
+  font-size: 0.85em;
+  white-space: nowrap;
+}

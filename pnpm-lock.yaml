@@ -361,21 +361,45 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@aidev/decision-fake':
+        specifier: workspace:*
+        version: link:../providers/decision-fake
+      '@aidev/decision-jev':
+        specifier: workspace:*
+        version: link:../providers/decision-jev
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../kernel
       '@aidev/provider-claude':
         specifier: workspace:*
         version: link:../providers/provider-claude
+      '@aidev/provider-codex':
+        specifier: workspace:*
+        version: link:../providers/provider-codex
       '@aidev/provider-fake':
         specifier: workspace:*
         version: link:../providers/provider-fake
       '@aidev/service-agents':
         specifier: workspace:*
         version: link:../services/agents
+      '@aidev/service-audit':
+        specifier: workspace:*
+        version: link:../services/audit
+      '@aidev/service-config':
+        specifier: workspace:*
+        version: link:../services/config
+      '@aidev/service-decisions':
+        specifier: workspace:*
+        version: link:../services/decisions
       '@aidev/service-diagnostics':
         specifier: workspace:*
         version: link:../services/diagnostics
+      '@aidev/service-memory':
+        specifier: workspace:*
+        version: link:../services/memory
+      '@aidev/service-memory-retrieval':
+        specifier: workspace:*
+        version: link:../services/memory-retrieval
       '@aidev/service-project':
         specifier: workspace:*
         version: link:../services/project
@@ -546,6 +570,27 @@ importers:
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/services/memory:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-memory-retrieval':
+        specifier: workspace:*
+        version: link:../memory-retrieval
+      yaml:
+        specifier: 2.8.1
+        version: 2.8.1
+
+  packages/services/memory-retrieval:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
 
   packages/services/project:
     dependencies:

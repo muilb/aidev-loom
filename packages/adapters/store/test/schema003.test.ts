@@ -2,10 +2,11 @@
 // workspace_json + pause_reason, index Phase 2 (gồm ba index F13).
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  LATEST_SCHEMA_VERSION, SqliteTooOldError, compareVersions, migrate, openDb, openStore, schemaVersion, type Db, type Migration,
+  SqliteTooOldError, compareVersions, migrate, openDb, openStore, schemaVersion, type Db, type Migration,
 } from '../src/index.ts';
 import { migration001 } from '../src/migrations/001_phase1.ts';
 import { migration002 } from '../src/migrations/002_agent_turns_cost.ts';
+import { migration003 } from '../src/migrations/003_phase2.ts';
 import { tempDbPath } from './helpers.ts';
 
 const cleanups: (() => void)[] = [];
@@ -18,7 +19,9 @@ function tempFile(): string {
   cleanups.push(t.cleanup);
   return t.file;
 }
-function open(file: string, migrations?: readonly Migration[]): Db {
+/** Dừng ở version 3 (migration 004 có test riêng, schema004.test.ts). */
+const V3 = [migration001, migration002, migration003];
+function open(file: string, migrations: readonly Migration[] = V3): Db {
   const db = openStore(file, migrations);
   cleanups.push(() => db.close());
   return db;
@@ -125,7 +128,6 @@ function seedV2(db: Db): void {
 describe('migration 003 — bảng Phase 2 (02 §10.1, T-06-08)', () => {
   it('DB rỗng → version 3; đủ bảng, cột đúng 02 §10.1; foreign_keys bật', () => {
     const db = open(tempFile());
-    expect(LATEST_SCHEMA_VERSION).toBe(3);
     expect(schemaVersion(db)).toBe(3);
     expect(userTables(db)).toEqual(Object.keys(COLUMNS).sort());
     for (const [table, cols] of Object.entries(COLUMNS)) {

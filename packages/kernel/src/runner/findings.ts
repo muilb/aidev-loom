@@ -1,0 +1,37 @@
+// Port finding của runner (02 §3.7, §10.3; ADR-014 §2): `service-review` tính chuyển trạng thái finding và trả phần ghi;
+// lõi chạy phần ghi trong transaction kết quả bước (INV-03, INV-18). Engine-host nối (T-06-12); chưa nối → bỏ qua
+// (không tính vòng đời, không có feedback).
+import type { Db, Finding, FindingSource } from '@aidev/contracts';
+import type { Emit } from '../events/index.ts';
+import type { StepRunRow } from './step-runs.ts';
+
+/** Phần ghi do dịch vụ đưa vào, lõi chạy trong transaction của mình; `conflict` → rollback (kiểu chung với F09). */
+export type ReviewWrite = (db: Db, emit: Emit) => 'ok' | 'conflict';
+
+/**
+ * `partial`: bước không chạy đủ phạm vi (huỷ, lỗi môi trường) → không xét `resolved` (02 §10.3).
+ * `{ covered }`: bước chỉ chạy hết các nguồn này (`StepResult.coveredSources`, ví dụ check dừng sớm F08 R2) → chỉ xét
+ * `resolved` cho finding thuộc các nguồn đó.
+ */
+export type FindingScope = 'full' | 'partial' | { readonly covered: readonly FindingSource[] };
+
+export interface FindingsPort {
+  /** Chuyển trạng thái finding sau step run (02 §10.3). */
+  applyFindings(stepRun: StepRunRow, reported: readonly Finding[], scope: FindingScope): ReviewWrite;
+  /** `on_fail.feedback: findings`: ghi `step_run_feedback` cho step run đích từ finding còn mở của step run fail (02 §3.7). */
+  selectFeedback(from: StepRunRow, stepRunId: string): ReviewWrite;
+  /** `ctx.feedback` của step run: mục đã ghi còn `open` / `reopened` (không bao giờ `dismissed`, INV-18). */
+  feedback(stepRunId: string): readonly Finding[];
+}
+
+/** Lỗi khi phần ghi báo `conflict`: ném trong transaction để rollback cả kết quả bước. */
+export class ReviewConflict extends Error {
+  constructor() {
+    super('kernel: phần ghi của service-review báo conflict');
+    this.name = 'ReviewConflict';
+  }
+}
+
+export function runReviewWrite(db: Db, emit: Emit, write: ReviewWrite): void {
+  if (write(db, emit) === 'conflict') throw new ReviewConflict();
+}

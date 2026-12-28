@@ -82,6 +82,12 @@ export interface ContractHarness {
     input?: Partial<Omit<AgentRunInput, 'signal'>>;
     check(structured: unknown): void;
   };
+  /**
+   * F06 R15 (AC-06-25, phần provider): `reported` = lượt mà provider đọc được context cuối lượt → `done.contextTokens`
+   * đúng `expect` (Claude: `getContextUsage().totalTokens`, không dùng `percentage`, S1); `missing` = không đọc được
+   * (fixture cũ, lỗi, provider không hỗ trợ) → `done` không có `contextTokens`, lượt vẫn `done`.
+   */
+  contextUsage?(): { reported: TurnSpec & { expect: number }; missing: TurnSpec };
   /** Chế độ thật: thử ghi file dưới profile read-only; trả true nếu file đã bị tạo (vi phạm). */
   writeProbe?(): Promise<boolean>;
   /** Bỏ case timeout (chế độ thật: tốn token). */
@@ -121,6 +127,8 @@ function manifestCases(h: ContractHarness): ContractCase[] {
         assert.ok(models.length > 0, 'listModels rỗng (cần danh sách tĩnh dự phòng)');
         for (const m of models) ModelInfoSchema.parse(m);
       },
+      // Provider thật hỏi danh sách qua CLI (khởi động tiến trình), vượt hạn 5 giây mặc định của vitest khi chạy cả bộ.
+      timeoutMs: 60_000,
     },
     {
       name: 'AC-12-41: auth.loginHintKey là khoá i18n trong namespace provider.<id>.; cli-login có loginCommand nguyên văn (01 §3.3)',
@@ -295,6 +303,25 @@ function providerProfiles(p: ToolProfile): ProviderToolProfile[] {
   return p === 'chat' ? ['read-only', 'none'] : [p];
 }
 
+function contextUsageCases(h: ContractHarness): ContractCase[] {
+  if (!h.contextUsage) return [];
+  const c = h.contextUsage.bind(h);
+  return [
+    {
+      name: 'AC-06-25 (provider): done.contextTokens = token context cuối lượt; không đọc được → vắng, lượt vẫn done',
+      async run() {
+        const { reported, missing } = c();
+        for (const [spec, expected] of [[reported, reported.expect], [missing, undefined]] as const) {
+          const { events } = await runTurn(spec.provider, h.input(spec.input));
+          assertTurnInvariants(events);
+          const end = terminalOf(events);
+          assert.equal(end?.type === 'done' ? end.contextTokens : 'not done', expected, JSON.stringify(end));
+        }
+      },
+    },
+  ];
+}
+
 function capabilityCases(h: ContractHarness): ContractCase[] {
   const m = h.basic().provider.manifest;
   const cases: ContractCase[] = [];
@@ -368,5 +395,5 @@ function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string }
 
 /** Toàn bộ case contract cho một provider. */
 export function providerContract(h: ContractHarness): ContractCase[] {
-  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h)];
+  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h)];
 }

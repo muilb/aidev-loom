@@ -1,12 +1,13 @@
 // provider-codex qua provider-testkit ở chế độ REPLAY (offline): fixture ghi từ lượt thật (codex-cli 0.174.0,
 // gpt-6-luna, test/fixtures/*.jsonl) + vài event tổng hợp cho nhánh lỗi khó gây ra bằng tài khoản thật.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { AgentRunInput, ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
-import { codexAuthStatus, codexFamily, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
+import { codexAuthStatus, codexFamily, codexModels, codexUsage, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
 import { loadFixture, replayCodex } from './replay-codex.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -162,12 +163,44 @@ describe('provider-codex — riêng', () => {
   it('listModels: từ catalog (`codex debug models`), bỏ model ẩn; lỗi → danh sách tĩnh', async () => {
     const models = await codex([]).provider.listModels();
     expect(models).toEqual([
-      { id: 'gpt-6-luna', family: 'gpt-luna', capabilities: { structuredOutput: true, effort: ['low'], contextTokens: 272_000 }, costTier: 'low' },
+      { id: 'gpt-6-luna', alias: 'default', family: 'gpt-luna', capabilities: { structuredOutput: true, effort: ['low'], contextTokens: 272_000 }, costTier: 'low' },
     ]);
     const broken = createCodexProvider({ catalog: () => Promise.reject(new Error('x')) });
     expect((await broken.listModels()).length).toBeGreaterThan(0);
     expect(codexFamily('gpt-6.2-sol')).toBe('gpt-sol');
     expect(toModelInfo({ slug: 'x', supported_in_api: false })).toBeUndefined();
+  });
+
+  it('01 §3.3: model mặc định của Codex có alias `default`: priority nhỏ nhất trong các model hiện, không có priority thì mục đầu; đúng một model', async () => {
+    const aliases = (...l: Parameters<typeof codexModels>[0][number][]) => codexModels(l).map((m) => [m.id, m.alias]);
+    expect(aliases({ slug: 'an', visibility: 'hide', priority: 0 }, { slug: 'b', priority: 2 }, { slug: 'a', priority: 1 }, { slug: 'c' })).toEqual([['b', undefined], ['a', 'default'], ['c', undefined]]);
+    expect(aliases({ slug: 'a' }, { slug: 'b' })).toEqual([['a', 'default'], ['b', undefined]]);
+    expect(aliases()).toEqual([]);
+    const broken = createCodexProvider({ catalog: () => Promise.reject(new Error('x')) });
+    expect((await broken.listModels()).filter((m) => m.alias === 'default')).toHaveLength(1);
+  });
+
+  it('listModels: đăng nhập sau khi mở app → đọc lại catalog; không đổi trạng thái → dùng cache', async () => {
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex home '));
+    let reads = 0;
+    const provider = createCodexProvider({ env: {}, homeDir, catalog: () => Promise.resolve([{ slug: ++reads === 1 ? 'di-kem' : 'tai-khoan' }]) });
+    const ids = async () => (await provider.listModels()).map((m) => m.id);
+    expect([await ids(), await ids()]).toEqual([['di-kem'], ['di-kem']]);
+    fs.mkdirSync(path.join(homeDir, '.codex'));
+    fs.writeFileSync(path.join(homeDir, '.codex', 'auth.json'), '{}');
+    expect([await ids(), await ids(), reads]).toEqual([['tai-khoan'], ['tai-khoan'], 2]);
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  });
+
+  it('AC-06-24 (T-06-53): cache_write_input_tokens = token GHI cache, nằm trong input, tách khỏi cache đọc', () => {
+    // codex-rs 0.174: lấy nguyên `usage.input_tokens_details.cache_write_tokens` của Responses API; TUI tính
+    // "input khác" = input − cached − cache_write. Lượt cache nguội ghi gần hết input vào cache (Ra Soat, lượt 2 và 4).
+    const u = (input: number, cached: number, write: number) => codexUsage({ input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: write, output_tokens: 8 });
+    expect(u(12_285, 0, 12_282)).toEqual({ input: 12_285, output: 8, cacheRead: 0, cacheWrite: 12_282 });
+    expect(u(15_953, 0, 15_950)).toMatchObject({ cacheRead: 0, cacheWrite: 15_950 });
+    expect(u(100, 40, 60)).toMatchObject({ cacheRead: 40, cacheWrite: 60 }); // ca mẫu trong test của codex-api
+    expect(u(100, 40, 90)).toMatchObject({ cacheRead: 40, cacheWrite: 60 }); // báo vượt → chặn ở input − cacheRead
+    expect(codexUsage({ input_tokens: 10, cached_input_tokens: 2 })).toMatchObject({ cacheWrite: 0 }); // CLI cũ không có trường
   });
 
   it('AC-12-41: authStatus env key, CODEX_HOME/auth.json (chỉ kiểm tồn tại), thiếu — không có câu chữ cứng', () => {

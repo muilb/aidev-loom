@@ -126,7 +126,7 @@ nhanh nhất trong năm lần (#505); runner dừng git vì vượt trần đầ
 ### 4.4 Kiểm tra trước khi push
 
 typecheck các package bị đụng, eslint, vitest file liên quan, `node scripts/size-check.ts`, `node scripts/secret-scan.ts`,
-`node scripts/trace-check.ts --phase 1`, `npx vitest run scripts/test`, và `git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)'` rỗng
+`pnpm trace`, `npx vitest run scripts/test`, và `git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)'` rỗng
 sau mỗi lần gộp (24/12 đã có lần dấu xung đột lọt vào #542, sửa bằng commit sau).
 
 ## 5. Lưu ý kỹ thuật
@@ -136,7 +136,7 @@ sau mỗi lần gộp (24/12 đã có lần dấu xung đột lọt vào #542, s
 - Điểm nhỏ còn để ngỏ từ review: `aidev-clean-index-*` có thể sót khi engine bị dừng giữa chừng (chỉ chứa danh sách file); `verify`
   ở clone nông nên dừng sớm khi gặp commit bị cắt đầu tiên (#527); `patchCovers` dùng `>=` (#537); màn duyệt diff nên hiện ký tự
   điều khiển khác ngoài NUL thành dạng thấy được (#537); UI nên ghi "hiện như văn bản" khi danh sách ghi file là nhị phân (#537).
-- `trace-check --phase 2` (#499): còn 25 AC Phase 2 chưa có test lúc đo, đều đã có task; chuyển CI sang `--phase 2` ở cuối phase.
+- `trace-check --phase 2` (#499): còn 25 AC Phase 2 chưa có test lúc đo, đều đã có task; chuyển CI sang `--phase 2` ở cuối phase. Đã chuyển 2026-12-27 (T-06-42).
 
 ## 6. Một phiên Cloud mới bắt đầu thế nào
 

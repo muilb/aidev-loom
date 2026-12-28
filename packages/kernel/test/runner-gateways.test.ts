@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe('runner — gateway của StepContext (T-06-16)', () => {
-  it('mỗi step run gọi stepGateways với session / step run / project; ctx có đủ checks, git, human, decide, memory, artifacts', async () => {
+  it('mỗi step run gọi stepGateways với session / step run / project; ctx có đủ checks, git, human, memory, artifacts; decide do lõi giữ khe (T-14-15)', async () => {
     const calls: StepGatewayAt[] = [];
     const seen: StepContext[] = [];
     // Mỗi gateway là một object riêng để so danh tính; phương thức không được gọi (bước agent không dùng).
@@ -31,7 +31,8 @@ describe('runner — gateway của StepContext (T-06-16)', () => {
     const ctx = seen[0];
     const stepRunId = ctx?.stepRunId;
     expect(calls).toEqual([{ sessionId: s.id, stepRunId, projectId: PROJECT_ID }]);
-    for (const k of STEP_GATEWAY_KEYS) expect(ctx?.[k]).toBe(gateways[k]);
+    for (const k of STEP_GATEWAY_KEYS.filter((x) => x !== 'decide')) expect(ctx?.[k]).toBe(gateways[k]);
+    expect(ctx?.decide).not.toBe(gateways.decide);
     expect(() => ctx?.human.outcome('t')).toThrow(/human.outcome/);
     expect(ctx?.feedback).toBeUndefined();
     expect(ctx?.humanFeedback).toBeUndefined();

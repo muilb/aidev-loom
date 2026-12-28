@@ -18,13 +18,29 @@ export interface ToolRow {
   blocked: { rule: string; reason: string } | null;
 }
 
+/** Mở một lượt agent; `stepRunId` để tab Hội thoại gắn dòng Memory của step run (F03 R14). */
+export interface TurnRow {
+  kind: 'turn';
+  key: string;
+  agent: AgentChoice;
+  turn: number;
+  stepRunId: string;
+  /** Lượt chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (AC-06-18) → nhãn cảnh báo. */
+  unscoped?: true;
+}
+
 export type TranscriptRow =
-  | { kind: 'user'; key: string; text: string }
-  | { kind: 'turn'; key: string; agent: AgentChoice; turn: number }
+  /** `unsent`: tin vừa gửi, mục thật của engine chưa tới (F04 R4b). */
+  | { kind: 'user'; key: string; text: string; unsent?: true }
+  | TurnRow
   | { kind: 'text'; key: string; text: string }
   | ToolRow
   | { kind: 'compacted'; key: string }
-  | { kind: 'error'; key: string; code: AgentErrorCode };
+  | { kind: 'error'; key: string; code: AgentErrorCode }
+  /** Lượt dừng theo ý người dùng hoặc engine (`aborted`): không phải lỗi. */
+  | { kind: 'stopped'; key: string }
+  /** Chữ dở của khối bị ngắt (F03 R4c, `partial.ts`): chỉ ở state của màn, không phải mục transcript. */
+  | { kind: 'interrupted'; key: string; text: string };
 
 /** Độ dài tối đa của tóm tắt input tool trên dòng thu gọn. */
 export const TOOL_TARGET_MAX = 120;
@@ -70,7 +86,7 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
         rows.push({ kind: 'user', key: e.id, text: it.text });
         break;
       case 'turn':
-        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn });
+        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId, ...(it.unscoped ? { unscoped: true } : {}) });
         break;
       case 'text':
         if (it.text.trim() !== '') rows.push({ kind: 'text', key: e.id, text: it.text });
@@ -95,7 +111,7 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
         rows.push({ kind: 'compacted', key: e.id });
         break;
       case 'error':
-        rows.push({ kind: 'error', key: e.id, code: it.code });
+        rows.push(it.code === 'aborted' ? { kind: 'stopped', key: e.id } : { kind: 'error', key: e.id, code: it.code });
         break;
       // `usage` (số liệu budget, hiện ở header) và `done` (trùng text cuối) không có dòng riêng.
       default:

@@ -33,6 +33,7 @@ export interface ChatState {
 
 export const EMPTY_CHAT: ChatState = { turns: 0, pendingInput: null, agent: null, sdk: null, lastFinalText: null };
 
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const COLS = `id, session_id AS sessionId, step_id AS stepId, attempt, iteration, cause, state, output_json AS outputJson, reason`;
 
 export function readStepRun(db: Db, id: string): StepRunRow | undefined {
@@ -78,11 +79,56 @@ export function finishStepRun(
   services: KernelServices, emit: Emit, row: StepRunRow, state: 'passed' | 'failed' | 'cancelled' | 'skipped',
   o: { reason?: StepRunReason; output?: unknown } = {},
 ): void {
+  // Cột `checked_sha` (INV-06, F08 R3; T-08-05, T-08-08): output có `checkedSha` (bước `check` / `policy`) → ghi cột.
+  const sha = (o.output as { checkedSha?: unknown } | null | undefined)?.checkedSha;
   services.db
-    .prepare(`UPDATE step_runs SET state = ?, reason = ?, ended_at = ?, output_json = COALESCE(?, output_json) WHERE id = ? AND state IN ('pending', 'running')`)
-    .run(state, o.reason ?? null, services.now(), o.output === undefined ? null : JSON.stringify(o.output), row.id);
+    .prepare(`UPDATE step_runs SET state = ?, reason = ?, ended_at = ?, output_json = COALESCE(?, output_json), checked_sha = COALESCE(?, checked_sha)
+               WHERE id = ? AND state IN ('pending', 'running')`)
+    .run(state, o.reason ?? null, services.now(), o.output === undefined ? null : JSON.stringify(o.output), typeof sha === 'string' && SHA.test(sha) ? sha : null, row.id);
   emit({
     type: 'step_finished', actor: 'system', sessionId: row.sessionId,
     payload: { stepRunId: row.id, stepId: row.stepId, state, ...(o.reason ? { reason: o.reason } : {}) },
   });
+}
+
+/** Step run còn mở của session đã `cancelled`; `sessionId` null = mọi session. */
+export function openCancelledRuns(db: Db, sessionId: string | null = null): StepRunRow[] {
+  return db
+    .prepare(`SELECT ${COLS} FROM step_runs WHERE state IN ('pending', 'running')
+                AND session_id IN (SELECT id FROM sessions WHERE state = 'cancelled' AND id = COALESCE(?, id)) LIMIT 500`)
+    .all<StepRunRow>(sessionId);
+}
+
+/**
+ * Đóng step run còn mở của session đã `cancelled` (F03 R8): runner gọi khi bước dừng hoặc quá hạn, recover gọi cho mọi
+ * session (engine tắt trước khi bước dừng). Trả số step run đã đóng.
+ */
+export function closeCancelledRuns(services: KernelServices, sessionId: string | null = null): number {
+  const rows = openCancelledRuns(services.db, sessionId);
+  if (rows.length > 0) services.events.transact((emit) => rows.forEach((r) => finishStepRun(services, emit, r, 'cancelled')));
+  return rows.length;
+}
+
+/**
+ * `id` rồi lần lượt các step run mà nó nối tiếp qua `resume` / `retry_transient` (cùng bước, cùng iteration), mới trước.
+ * Tối đa 1 000 lần.
+ */
+export function resumeChain(db: Db, id: string): { id: string; cause: StepRunCause | null }[] {
+  return db.prepare(
+    `WITH RECURSIVE chain(id, cause, up, n) AS (
+       SELECT id, cause, cause_step_run_id, 1 FROM step_runs WHERE id = ?
+       UNION ALL
+       SELECT p.id, p.cause, p.cause_step_run_id, n + 1 FROM chain JOIN step_runs p ON p.id = chain.up
+         WHERE chain.cause IN ('resume', 'retry_transient') AND n < 1000
+     ) SELECT id, cause FROM chain ORDER BY n`,
+  ).all<{ id: string; cause: StepRunCause | null }>(id);
+}
+
+/**
+ * Step run `goto` mà `sr` nối tiếp qua chuỗi `resume` / `retry_transient`. Step run chạy lại sau khởi động lại hay sau lỗi
+ * tạm vẫn nhận feedback của lần goto (02 §3.7, INV-18). Không có → null.
+ */
+export function gotoOrigin(db: Db, sr: StepRunRow): string | null {
+  const origin = resumeChain(db, sr.id).at(-1);
+  return origin?.cause === 'goto' ? origin.id : null;
 }

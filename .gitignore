@@ -13,3 +13,5 @@ coverage/
 test-results/
 playwright-report/
 .aidev-tmp/
+# Thư mục tên kiểu ổ đĩa Windows (`C:\aidev`…) do test chạy trên Linux tạo ra: lọt vào commit thì checkout Windows lỗi (#656, T-06-58).
+C:*/

@@ -3,22 +3,24 @@
 import { AlertDialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isEngineUnavailable } from '../../engine/transport.ts';
 import { RESET_REASON_MAX, resetReason } from './useAuditKey.ts';
 
 export function ResetKeyDialog({ onReset, onClose }: { onReset(reason: string): Promise<void>; onClose(): void }) {
   const { t } = useTranslation('f16');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** Chữ báo lỗi của lần bấm gần nhất (`null` = chưa lỗi). */
+  const [failed, setFailed] = useState<'auditKey.engineDown' | 'auditKey.dialog.failed' | null>(null);
   const reasonId = useId();
   const reason = resetReason(input);
   const confirm = (): void => {
     if (!reason || busy) return;
     setBusy(true);
-    setFailed(false);
-    onReset(reason).then(onClose, () => {
+    setFailed(null);
+    onReset(reason).then(onClose, (err: unknown) => {
       setBusy(false);
-      setFailed(true);
+      setFailed(isEngineUnavailable(err) ? 'auditKey.engineDown' : 'auditKey.dialog.failed');
     });
   };
   return (
@@ -46,7 +48,7 @@ export function ResetKeyDialog({ onReset, onClose }: { onReset(reason: string): 
           </p>
           {failed ? (
             <p className="shell-dialog-error" role="alert">
-              {t('auditKey.dialog.failed')}
+              {t(failed)}
             </p>
           ) : null}
           <div className="shell-dialog-actions">

@@ -1,15 +1,33 @@
-// Map lỗi HTTP của Jev → DecisionError.code (02 §5b, F14 R8). Thông điệp đã che khoá và
-// KHÔNG chép `input` của 422 (API trả lại nguyên giá trị đầu vào — có thể là state chứa code).
+// Map lỗi HTTP của Jev → DecisionError.code (02 §5b, F14 R8). Lỗi chỉ giữ HTTP status, mã, `request-id` và tối đa
+// 200 ký tự đầu của message đã che secret (ADR-010); KHÔNG chép `input` của 422 (API trả lại nguyên giá trị đầu vào —
+// có thể là state chứa code).
 import { DecisionError } from '@aidev/contracts';
 import type { DecisionErrorCode } from '@aidev/contracts';
 
-const MAX_MESSAGE = 300;
+/** F14 R8, ADR-010: message lỗi tối đa 200 ký tự (sau khi che). */
+export const MAX_ERROR_MESSAGE = 200;
 
-/** Che khoá (nếu biết) và mọi chuỗi dạng `Bearer …`; cắt độ dài. */
+/** Header `request-id` theo profile: TypeSafe ghi thật `x-typesafe-request-id` (S10); hai tên sau cho AIML API (chưa xác nhận). */
+export const REQUEST_ID_HEADERS = ['x-typesafe-request-id', 'x-request-id', 'request-id'] as const;
+
+/**
+ * `DecisionError` + `requestId` (F14 R8). Contracts chưa có `DecisionError.requestId` — khai tạm ở đây, cùng tên thuộc
+ * tính mà `errorRequestId` của decision-testkit đọc; bỏ khi PR contracts thêm trường này.
+ */
+export type JevDecisionError = DecisionError & { requestId?: string };
+
+/** Che khoá (nếu biết) và mọi chuỗi dạng `Bearer …`; cắt còn ≤ 200 ký tự (che TRƯỚC khi cắt: không lọt nửa khoá). */
 export function redact(text: string, key?: string): string {
   let out = key ? text.split(key).join('<redacted>') : text;
   out = out.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer <redacted>');
-  return out.length > MAX_MESSAGE ? `${out.slice(0, MAX_MESSAGE)}…` : out;
+  return out.length > MAX_ERROR_MESSAGE ? `${out.slice(0, MAX_ERROR_MESSAGE - 1)}…` : out;
+}
+
+/** Tạo lỗi đã che + cắt, gắn `requestId` nếu có. */
+export function jevError(code: DecisionErrorCode, message: string, opts: { status?: number; requestId?: string; key?: string } = {}): JevDecisionError {
+  const err: JevDecisionError = new DecisionError(code, redact(message, opts.key), opts.status);
+  if (opts.requestId) err.requestId = opts.requestId.slice(0, 200);
+  return err;
 }
 
 interface DetailObject {
@@ -53,9 +71,17 @@ export function codeForStatus(status: number, errorType: string, message: string
   return 'internal';
 }
 
-export function mapHttpError(status: number, body: unknown, key?: string): DecisionError {
+export function mapHttpError(status: number, body: unknown, key?: string, requestId?: string): JevDecisionError {
   const { errorType, message } = describeErrorBody(body);
   const code = codeForStatus(status, errorType, message);
-  const text = redact([`HTTP ${status}`, errorType, message].filter(Boolean).join(' — '), key);
-  return new DecisionError(code, text, status);
+  return jevError(code, [`HTTP ${status}`, errorType, message].filter(Boolean).join(' — '), { status, requestId, key });
+}
+
+/** Đọc `request-id` từ header của response (null nếu không có). */
+export function requestIdOf(headers: { get(name: string): string | null }): string | undefined {
+  for (const h of REQUEST_ID_HEADERS) {
+    const v = headers.get(h);
+    if (v) return v;
+  }
+  return undefined;
 }

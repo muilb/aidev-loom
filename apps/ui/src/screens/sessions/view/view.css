@@ -1,2 +1,18 @@
 .sv { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .sv-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sv-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border); padding: 0 var(--space-2); }
+.sv-tabs [role='tab'] {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  padding: var(--space-1) var(--space-2);
+}
+.sv-tabs [role='tab'][aria-selected='true'] { color: inherit; border-bottom-color: var(--accent); }
+.sv-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sv-pending { padding: var(--space-3); overflow: auto; }
+.sv-pending h2 { margin: 0; overflow-wrap: anywhere; }
+.sv-pending-meta { color: var(--fg-muted); margin: 0; }
+.sv-pending-status { display: flex; align-items: center; gap: var(--space-2); }
+.sv-pending-request { white-space: pre-wrap; overflow-wrap: anywhere; }

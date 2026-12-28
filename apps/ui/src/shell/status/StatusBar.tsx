@@ -1,15 +1,17 @@
-// Thanh trạng thái Phase 1 (F16 R7, R8): Slot · Provider · Giới hạn tốc độ (khi có) · Jev · Mức cô lập · Project
-// đang chọn. Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
+// Thanh trạng thái (F16 R7, R8): Slot · từng Provider · Giới hạn tốc độ (khi có) · Jev (theo project đang chọn,
+// `jev.ts`) · Mức cô lập · Project đang chọn. Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
 // theo event (không poll). Cửa sổ < 800 px: chỉ Slot, Cần bạn và ⚠ (R15).
 import type { ApprovalsTopicEvent, Project, SlotsTopicEvent } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { ScreenId } from '../../screens/ids.ts';
-import { useShell, type ShellApi } from '../context.tsx';
+import { useShell, type ScreenTarget, type ShellApi } from '../context.tsx';
 import { navigateTarget, windowNavBridge } from '../window-bridge.ts';
 import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
+import { useJevStatus, type JevStatus } from './jev.ts';
 import { SlotItem } from './SlotItem.tsx';
 import { useCoalescedTopic, useNow } from './useCoalescedTopic.ts';
 
@@ -19,9 +21,9 @@ export const CMD_SESSIONS_SHOW_RUNNING = 'sessions.showRunning';
 const keepLatest = (_s: SlotsTopicEvent | null, e: SlotsTopicEvent): SlotsTopicEvent => e;
 const pendingCount = (_s: number, e: ApprovalsTopicEvent): number => e.pending;
 
-function StatusItem({ label, onClick, title, children }: { label?: string; title?: string; onClick(): void; children: ReactNode }) {
+function StatusItem({ label, onClick, title, className = '', children }: { label?: string; title?: string; className?: string; onClick(): void; children: ReactNode }) {
   return (
-    <li className="statusbar-item">
+    <li className={`statusbar-item ${className}`.trimEnd()}>
       <button type="button" className="statusbar-button" aria-label={label} title={title} onClick={onClick}>
         {children}
       </button>
@@ -50,15 +52,59 @@ function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean;
   );
 }
 
+function jevLabel(t: TFunction<'f16'>, jev: JevStatus): string {
+  if (jev.mode === 'shadow') return t('statusBar.jevShadow');
+  if (jev.mode === 'off') return t('statusBar.jevOff');
+  return jev.callsToday === null ? t('statusBar.jevOnNoCount') : t('statusBar.jevOn', { count: jev.callsToday });
+}
+
 /**
- * Mở đúng nơi khi bấm một mục. Cửa sổ phụ (R12) có bridge → đưa cửa sổ chính lên và mở ở đó (`focusMain`), trả `true`;
- * không thì điều hướng trong khung này.
+ * Mở đúng nơi khi bấm một mục. Cửa sổ phụ (R12) có bridge → mở ở cửa sổ làm việc của project (`focusMain`), trả `true`;
+ * không thì điều hướng trong khung này. Bridge chở cả `target` sang cửa sổ chính (T-16-33).
  */
-function openFrom(shell: ShellApi, screen: ScreenId, location?: string): boolean {
+function openFrom(shell: ShellApi, screen: ScreenId, location?: string, target?: ScreenTarget): boolean {
   const bridge = shell.windowKind === 'session' ? windowNavBridge() : null;
-  if (bridge) bridge.focusMain(navigateTarget(screen, location));
-  else shell.navigate(screen, location);
+  if (bridge) bridge.focusMain(navigateTarget(screen, location, target, screen === 'settings' ? null : shell.windowProjectId));
+  else shell.navigate(screen, location, target);
   return bridge !== null;
+}
+
+/**
+ * Mục Jev (R7, T-16-34): project đang chọn ghi đè Jev → Projects › tab Agent của project đó; không thì Settings › Jev.
+ * Cửa sổ phụ chỉ mở được project ở cửa sổ chính (đích điều hướng giữa cửa sổ không chở tab).
+ */
+function JevItem({ project }: { project: Project | undefined }) {
+  const { t } = useTranslation('f16');
+  const shell = useShell();
+  const jev = useJevStatus(project);
+  const open = (): void => {
+    if (!project || !jev.overridden) {
+      openFrom(shell, 'settings', 'jev');
+      return;
+    }
+    if (!openFrom(shell, 'projects', project.id)) shell.setExtra({ projects: { tab: 'agent' } });
+  };
+  const title = jev.teamDenied
+    ? t('statusBar.jevTeamDeniedTitle', { name: project?.name ?? '' })
+    : project && jev.overridden
+      ? t('statusBar.jevProjectTitle', { name: project.name })
+      : t('statusBar.jevTitle');
+  return (
+    <StatusItem title={title} onClick={open}>
+      {jevLabel(t, jev)}
+    </StatusItem>
+  );
+}
+
+/** `Mức A` (R7), kèm ⚠ khi engine đang dừng tiến trình bằng cách dự phòng (F12 R10, T-08-21). Vắng `level` = cửa sổ hẹp, chỉ còn ⚠. */
+function IsolationItem({ level, fallbackKill, onClick }: { level?: 'A' | 'B' | 'C'; fallbackKill: boolean; onClick(): void }) {
+  const { t } = useTranslation('f16');
+  return (
+    <StatusItem title={t(fallbackKill ? 'statusBar.treeKillTitle' : 'statusBar.isolationTitle')} onClick={onClick}>
+      {level ? t('statusBar.isolation', { level }) : null}
+      {fallbackKill ? <WarnMark label={t('statusBar.treeKillWarning')} /> : null}
+    </StatusItem>
+  );
 }
 
 export function StatusBar() {
@@ -79,6 +125,7 @@ export function StatusBar() {
   const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
   const warn = project ? Object.values(project.health).some(Boolean) : false;
 
+  const fallbackKill = isolation.data?.treeKill === 'taskkill';
   const openSettings = (category: string) => () => openFrom(shell, 'settings', category);
   const openProject = (): void => {
     openFrom(shell, 'projects', project ? project.id : undefined);
@@ -100,6 +147,7 @@ export function StatusBar() {
         <StatusItem title={t('statusBar.needsYouTitle')} onClick={() => openFrom(shell, 'needsYou')}>
           {t('statusBar.needsYou', { count: pending })}
         </StatusItem>
+        {fallbackKill ? <IsolationItem fallbackKill onClick={openSettings('security')} /> : null}
         {warn ? (
           <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>
             <WarnMark label={t('statusBar.projectWarning')} />
@@ -112,24 +160,19 @@ export function StatusBar() {
   return (
     <ul className="statusbar-list">
       {slotItem}
-      {providerItems.length > 0 ? (
-        <StatusItem title={t('statusBar.providersTitle')} onClick={openSettings('agent')}>
-          {providerItems.map((p) => t(`statusBar.auth.${p.auth.state}`, { id: p.manifest.id })).join(' · ')}
+      {providerItems.map(({ manifest: { id }, auth }) => (
+        // Đích `provider`: Settings › Agent cuộn tới provider này (AC-16-05; phía màn là T-12-34).
+        <StatusItem key={id} className="statusbar-provider" title={t('statusBar.providersTitle')} onClick={() => openFrom(shell, 'settings', 'agent', { kind: 'provider', id })}>
+          {t(`statusBar.auth.${auth.state}`, { id })}
         </StatusItem>
-      ) : null}
+      ))}
       {limited.length > 0 ? (
         <StatusItem title={t('statusBar.rateLimitTitle')} onClick={openSettings('limits')}>
           {limited.map((r) => t('statusBar.rateLimited', { id: r.provider, seconds: r.seconds })).join(' · ')}
         </StatusItem>
       ) : null}
-      <StatusItem title={t('statusBar.jevTitle')} onClick={openSettings('jev')}>
-        {t('statusBar.jevOff')}
-      </StatusItem>
-      {isolation.data ? (
-        <StatusItem title={t('statusBar.isolationTitle')} onClick={openSettings('security')}>
-          {t('statusBar.isolation', { level: isolation.data.level })}
-        </StatusItem>
-      ) : null}
+      <JevItem project={project} />
+      {isolation.data ? <IsolationItem level={isolation.data.level} fallbackKill={fallbackKill} onClick={openSettings('security')} /> : null}
       <StatusItem title={t('statusBar.projectTitle')} onClick={openProject}>
         {project ? <ProjectLabel project={project} warn={warn} now={now} /> : t('statusBar.noProject')}
       </StatusItem>

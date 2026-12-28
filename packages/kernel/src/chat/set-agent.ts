@@ -7,6 +7,7 @@ import type { SessionEngine } from '../runner/engine.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
 import { chatState, latestStepRun, writeChatState } from '../runner/step-runs.ts';
 import type { KernelServices } from '../services.ts';
+import { scopeRefusal, sessionReadScope } from '../session/read-scope.ts';
 import { requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 
@@ -27,21 +28,26 @@ function chatStep(services: KernelServices, sessionId: string) {
   const role = step.with.role;
   const resolved = snap.agents[role];
   const current: AgentChoice | null = chatState(sr).agent ?? (resolved ? { provider: resolved.ref.provider, model: resolved.ref.model } : null);
-  return { row, step, sr, role, current };
+  return { row, snap, sr, role, current };
 }
 
 export async function setChatAgent(engine: SessionEngine, services: KernelServices, rt: KernelRuntime, input: ApiParsedInput<'chat.setAgent'>) {
-  const { row, role } = chatStep(services, input.sessionId);
+  const { row, snap, role } = chatStep(services, input.sessionId);
   const r = await rt.agents.resolve(role, { projectId: row.projectId, spec: { provider: input.provider, model: input.model } });
   if (!r.ok) fail('validation_failed', 'Agent không dùng được cho chat', { reason: 'agent_unavailable', agentErrors: { [role]: r.skipped } });
   const to: AgentChoice = { provider: r.ref.provider, model: r.ref.model };
+  // Resolve theo cài đặt hiện tại, còn lượt sau theo phạm vi của session (chỉ siết, INV-04): lượt sẽ bị từ chối thì không đổi.
+  const provider = rt.providers.get(to.provider);
+  const refused = provider ? scopeRefusal(await sessionReadScope(rt, snap, row.projectId), provider.manifest) : `chưa có provider ${to.provider}`;
+  if (refused) fail('validation_failed', refused, { reason: 'agent_unavailable', agentErrors: { [role]: [{ ref: to, reason: provider ? 'read_scope' : 'unknown_provider' }] } });
   services.events.transact((emit) => {
     // Đọc lại sau `await` (trạng thái có thể đã đổi trong lúc resolve).
     const { sr, current } = chatStep(services, input.sessionId);
     if (!sr) fail('conflict', 'chat chưa có lượt nào', { reason: 'state' });
     if (current && current.provider === to.provider && current.model === to.model) return;
     writeChatState(services.db, sr.id, { ...chatState(sr), agent: to });
-    emit({ type: 'chat_agent_changed', actor: 'user', sessionId: row.id, payload: { from: current, to } });
+    // `from` có thể null (chưa có agent); schema contracts chưa cho null → ép kiểu, chờ PR contracts (T-13-02, Cần Owner quyết).
+    emit({ type: 'chat_agent_changed', actor: 'user', sessionId: row.id, payload: { from: current as AgentChoice, to } });
   });
   return { session: engine.detail(row.id) };
 }

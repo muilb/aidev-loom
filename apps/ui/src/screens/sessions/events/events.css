@@ -1,0 +1,19 @@
+/* Tab Sự kiện (F03 R7). */
+.ev { overflow: auto; min-height: 0; flex: 1; padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
+.ev-table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+.ev-table th { text-align: start; font-weight: 600; color: var(--fg-muted); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+.ev-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); vertical-align: top; }
+/* Hàng mở từ màn Audit: đánh dấu, và khi cuộn tới còn thấy hàng ngay trước nó. */
+.ev-row { scroll-margin-block: 3em; }
+.ev-row[aria-current] > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.ev-row[aria-current] > td { background: var(--surface-raised); }
+.ev-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-summary { overflow-wrap: anywhere; }
+.ev-summary summary { cursor: pointer; }
+.ev-summary pre { margin: var(--space-1) 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; }
+.ev-note { color: var(--fg-muted); padding: var(--space-2); }
+.ev-error { color: var(--danger); }
+.ev-more { align-self: flex-start; }
+/* Thẻ duyệt đã quyết định trong hàng `approval_decided` (F09 R8). */
+.ev-card { margin: var(--space-1) 0; max-width: 720px; }
+.ev-card-note { color: var(--fg-muted); margin: var(--space-1) 0; }

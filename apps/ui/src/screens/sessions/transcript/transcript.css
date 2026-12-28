@@ -15,6 +15,11 @@
   overflow-anchor: none;
 }
 
+/* Có dòng "đang làm gì": khung chỉ cao bằng nội dung để dòng đó đứng ngay dưới dòng cuối; nội dung dài thì vẫn cuộn. */
+.tr-tab-live .tr-scroll {
+  flex: 0 1 auto;
+}
+
 .tr-canvas {
   position: relative;
   width: 100%;
@@ -74,6 +79,8 @@
 
 .tr-tool-line {
   display: block;
+  /* Chữ chỉ cho trình đọc màn hình (absolute) đứng sau lệnh dài: cắt trong dòng, không làm khung cuộn ngang. */
+  position: relative;
   width: 100%;
   text-align: left;
   background: none;
@@ -161,3 +168,26 @@ p.tr-tool-blocked {
 .md-image-alt {
   color: var(--fg-muted);
 }
+
+/* Dòng Memory dưới lượt agent (F03 R14). */
+.tr-mem { margin: 0 0 var(--space-2); font-size: 0.9em; color: var(--fg-muted); }
+.tr-mem-line { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.tr-mem-shadow { margin: 2px 0 0 1.2em; }
+.tr-mem-detail { margin: 4px 0 0 1.2em; }
+.tr-mem-detail ul { margin: 0 0 6px; padding-inline-start: 1.2em; }
+.tr-mem-reason-budget { color: var(--warning); }
+.tr-mem-badge { border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; font-size: 0.85em; }
+
+/* Chữ dở của câu trả lời (F03 R4c). Không có chuyển động nào ngoài con trỏ, và con trỏ chỉ nhấp nháy khi không bật
+   `prefers-reduced-motion`; không mờ dần, không cuộn mượt. */
+.tr-partial { padding: var(--space-1) 0; }
+.tr-partial-open .md > :last-child::after { content: '▍' / ''; color: var(--fg-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .tr-partial-open .md > :last-child::after { animation: tr-caret 1s steps(1) infinite; }
+}
+@keyframes tr-caret {
+  50% { opacity: 0; }
+}
+/* Bị ngắt: mờ (màu chữ phụ, viền đứt) + nhãn; không làm mờ dần. */
+.tr-partial-cut { color: var(--fg-muted); border-left: 3px dashed var(--border); padding-left: var(--space-2); }
+.tr-partial-note { margin: var(--space-1) 0 0; font-size: 12px; font-style: italic; }

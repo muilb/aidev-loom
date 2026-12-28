@@ -54,9 +54,11 @@ jobs:
         run: pnpm deps
       - name: Kích thước + chỉ số sức khỏe
         run: pnpm size
+      - name: Thư mục rác tên ổ đĩa trong repo (#656, T-16-45)
+        run: pnpm stray
       - name: i18n (vi.json / ja.json)
         run: pnpm i18n
-      - name: Truy vết (trace-check --phase 1, strict theo phase — 03 §2)
+      - name: Truy vết (trace-check, strict theo phase ở `pnpm trace` — 03 §2)
         run: pnpm trace
       - name: Bảo mật — quét secret
         run: pnpm secrets
@@ -67,7 +69,8 @@ jobs:
     # Chạy trừ khi scope nói rõ 'false': scope lỗi thì output rỗng và job vẫn chạy (job bỏ qua được tính là đạt).
     if: ${{ !cancelled() && needs.scope.outputs.gates_windows != 'false' }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    # Bộ unit trên runner Windows mất 20–27 phút, tuỳ máy; hết giờ thì job bị huỷ chứ không có kết quả.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,14 +89,19 @@ jobs:
         run: pnpm deps
       - name: Kích thước + chỉ số sức khỏe
         run: pnpm size
+      # Windows không tạo được tên `C:…` trong repo: test ghi vào đường dẫn cố định thì rác rơi vào gốc ổ đĩa thật.
+      - name: Ghi các mục ở gốc ổ đĩa trước khi chạy test
+        run: pnpm stray --save-roots "${{ runner.temp }}/drive-roots.json"
       - name: Unit + contract (Vitest, coverage kernel ≥ 85 %)
         run: pnpm test:coverage
         env:
           # T-10-14: 3 vòng ở đây, đủ 20 vòng (AC-10-09) trong nightly.yml.
           AIDEV_T1014_REPEAT: '3'
+      - name: Thư mục rác do test để lại ở gốc ổ đĩa (T-16-45)
+        run: pnpm stray --roots "${{ runner.temp }}/drive-roots.json"
       - name: i18n (vi.json / ja.json)
         run: pnpm i18n
-      - name: Truy vết (trace-check --phase 1, strict theo phase — 03 §2)
+      - name: Truy vết (trace-check, strict theo phase ở `pnpm trace` — 03 §2)
         run: pnpm trace
       - name: Bảo mật — quét secret
         run: pnpm secrets

@@ -1,21 +1,25 @@
 // Main của aidev desktop — shell mỏng (01 §2): cửa sổ đã hardening (01 §6.4), engine-host trong utilityProcess nối
 // MessagePort (ADR-001), bridge `window.aidev` (T-16-02), log kỹ thuật JSON. Không chạy workflow, không gọi SDK.
 // Bundle esbuild → out/main.cjs; preload → out/preload.cjs; engine → out/engine.mjs; renderer (static/renderer) → out/renderer/.
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session, shell } from 'electron';
 import { openAuditKeys } from './audit.ts';
 import { installBridge } from './bridge.ts';
-import { e2eCipher, e2eFirstKey, installE2eHooks } from './e2e-hooks.ts';
-import { installShellControls } from './shell-controls.ts';
+import { e2eCipher, e2eFirstKey, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
+import { type ShellControls, installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
+import { superviseEngine } from './engine-supervisor.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { createLog } from './log.ts';
+import { OS_KEY_ARG, OS_KEY_TIMEOUT_MS, ensureOsKey, isOsKeyHelper, runOsKeyHelper } from './os-key.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
-import { IPC } from '../shared/ipc.ts';
-import { focusMainWindow } from './focus-main.ts';
 import { createSessionWindows } from './session-window.ts';
-import { createMainWindow, createSessionWindow } from './window.ts';
+import { type SingleInstance, claimSingleInstance } from './single-instance.ts';
+import { createShellBridge } from './shell-open.ts';
+import { createSessionWindow } from './window.ts';
+import { setupWorkWindows } from './work-window-setup.ts';
 
 const T0 = Date.now();
 const OUT_DIR = __dirname;
@@ -31,6 +35,12 @@ hardenWebContents(app);
 
 const log = createLog(mainLogFile(home.aidevHome), T0);
 
+/** Mở app với `OS_KEY_ARG` và chờ nó thoát (os-key.ts). Bản dev (`electron .`) cần thêm đường dẫn app. */
+function runKeyHelper(): number | null {
+  const args = app.isPackaged ? [OS_KEY_ARG] : [app.getAppPath(), OS_KEY_ARG];
+  return spawnSync(process.execPath, args, { stdio: 'ignore', windowsHide: true, timeout: OS_KEY_TIMEOUT_MS }).status;
+}
+
 /** `dialog.pickFolder` của bridge (README Phase 1 §8 Q7): hộp thoại hệ thống, gắn vào cửa sổ gọi. */
 async function pickFolder(sender: Electron.WebContents): Promise<string | null> {
   const owner = BrowserWindow.fromWebContents(sender);
@@ -39,7 +49,14 @@ async function pickFolder(sender: Electron.WebContents): Promise<string | null> 
   return res.canceled ? null : (res.filePaths[0] ?? null);
 }
 
-async function onReady(): Promise<void> {
+/** Kênh main → renderer cho mọi cửa sổ (chính, project, cửa sổ phụ session). */
+function broadcastToWindows(channel: string, value: unknown): void {
+  for (const { webContents } of BrowserWindow.getAllWindows()) {
+    if (!webContents.isDestroyed()) webContents.send(channel, value);
+  }
+}
+
+async function onReady(instance: SingleInstance): Promise<void> {
   log('app:ready', { isPackaged: app.isPackaged, electron: process.versions.electron, e2e: __AIDEV_E2E__ });
   hardenSession(session.defaultSession);
   const rendererRoot = path.join(OUT_DIR, 'renderer');
@@ -53,33 +70,46 @@ async function onReady(): Promise<void> {
     log,
     ...(firstKey ? { firstKey } : {}),
   });
-  const engine = startEngine({
-    entry: path.join(OUT_DIR, 'engine.mjs'),
-    aidevHome: home.aidevHome,
-    isPackaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    keyring: auditKeys.initialKeyring,
-    // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
-    appVersion: app.getVersion(),
+  // Engine thoát giữa chừng → main mở engine mới với keyring hiện tại (01 §2 ý 2, F16 R29).
+  const engine = superviseEngine({
+    spawn: () =>
+      startEngine({
+        entry: path.join(OUT_DIR, 'engine.mjs'),
+        aidevHome: home.aidevHome,
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        keyring: auditKeys.currentKeyring(),
+        // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
+        appVersion: app.getVersion(),
+        log,
+      }),
     log,
   });
   auditKeys.connect(engine);
   const preload = path.join(OUT_DIR, 'preload.cjs');
   // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
   const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
-  let mainWindow: BrowserWindow | null = null;
+  // Cửa sổ chính và cửa sổ theo project (F16 §4.9, T-16-40).
+  const work = setupWorkWindows({ preload, isPackaged: app.isPackaged, engine, controls: (): ShellControls => controls, log });
   const hub = installBridge({
     ipcMain,
     engine,
     pickFolder,
     audit: auditKeys,
+    // Bản E2E chỉ ghi lại, không mở trình duyệt / Explorer thật.
+    shell: createShellBridge({ engine, aidevHome: home.aidevHome, opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
     openSession: (id) => sessionWindows.open(id),
-    // Cửa sổ phụ → cửa sổ chính + điều hướng (F16 R7/R8).
-    focusMain: (target) => focusMainWindow(mainWindow, target, IPC.navigate),
+    openProject: (id) => work.windows.openProject(id),
+    // Cửa sổ khác → cửa sổ của project nếu đang mở, không thì cửa sổ chính (F16 R7, R8, R26).
+    focusMain: (target) => work.windows.navigate(target),
+    onCommand: work.commandDone,
+    connection: engine,
+    broadcast: broadcastToWindows,
     log,
   });
   // Đóng / thoát / khay (F16 R17–R21, T-16-10).
-  const controls = installShellControls({ engine, hub, mainWindow: () => mainWindow, userData: app.getPath('userData'), log });
+  const controls = installShellControls({ engine, hub, windows: work.windows, userData: app.getPath('userData'), log });
+  instance.onSecond(() => void (controls.lifecycle.quitting() || controls.showWindow()));
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome, controls);
 
   // Đóng engine gọn (neo audit cuối, đóng DB) trước khi thoát.
@@ -104,17 +134,18 @@ async function onReady(): Promise<void> {
     })
     .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
 
-  const win = createMainWindow(preload, app.isPackaged, log);
-  mainWindow = win;
-  // R17: ✕ / Alt+F4 → khay khi còn session chạy; lifecycle tự quyết (async) nên luôn chặn trước khi chưa thoát.
-  win.on('close', (e) => {
-    if (!controls.lifecycle.onMainWindowClose()) e.preventDefault();
-  });
-  // R19: tắt máy / đăng xuất Windows → Thoát ngay, không hỏi.
-  win.on('session-end', () => controls.lifecycle.onSessionEnd());
-  win.on('closed', () => (mainWindow = null));
+  work.start();
 }
 
-void app.whenReady().then(onReady);
-app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => log('app:will-quit', {}));
+function start(): void {
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => log('app:will-quit', {}));
+  // Đã có app trên thư mục dữ liệu này → lần mở này thoát, app đó hiện cửa sổ (F16 R22, T-16-38).
+  const instance = claimSingleInstance(app, log);
+  if (!instance.primary) return;
+  ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  void app.whenReady().then(() => onReady(instance));
+}
+
+if (isOsKeyHelper(process.argv)) void runOsKeyHelper(app);
+else start();

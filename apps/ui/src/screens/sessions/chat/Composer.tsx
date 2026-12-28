@@ -1,25 +1,25 @@
 // Ô nhập chat (F04 R4): `Enter` gửi, `Shift+Enter` xuống dòng — phím lấy từ `contracts/shortcuts.ts` (vùng `composer`).
 // `@` gợi ý đường dẫn file trong project (`project.files`, xem useMention).
-// Gửi = `input.submit`; chỉ gửi được khi chat đang rảnh (`waiting(input)`), lỗi hiện theo mã (không dùng `message`).
+// Chỉ gửi được khi chat đang rảnh (`waiting(input)`). Bấm gửi là ô trống ngay (R4b); lỗi hiện theo mã (không dùng
+// `message`) và nội dung trở lại ô, đứng trước phần người dùng đã gõ thêm.
 import { findShortcut, type ApiError, type Id } from '@aidev/contracts';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { MENTION_LIST_ID, MentionList, mentionOptionId } from './MentionList.tsx';
 import { useMention } from './useMention.ts';
 
 export interface ComposerProps {
-  sessionId: Id;
+  /** Gửi tin; ném lỗi engine khi không gửi được. */
+  send(text: string): Promise<void>;
   /** Chat đang rảnh, nhận tin mới. */
   canSend: boolean;
   /** Project của chat; `null` → không có gợi ý `@` (chat không truy cập file, AC-04-05). */
   projectId?: Id | null;
 }
 
-export function Composer({ sessionId, canSend, projectId = null }: ComposerProps) {
+export function Composer({ send: submit, canSend, projectId = null }: ComposerProps) {
   const { t } = useTranslation('f04');
-  const engine = useEngine();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -32,9 +32,10 @@ export function Composer({ sessionId, canSend, projectId = null }: ComposerProps
     setSending(true);
     setError(null);
     try {
-      await engine.call('input.submit', { sessionId, text });
       setText('');
+      await submit(text);
     } catch (err) {
+      setText((cur) => (cur.trim() === '' ? text : `${text}\n${cur}`));
       setError(toApiError(err));
     } finally {
       setSending(false);

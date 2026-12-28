@@ -23,11 +23,11 @@ describe.runIf(win)('INV-19 song song (AC-10-09)', () => {
             write(wt, { [`f${n}.txt`]: `${n}-${c}` });
             sha = (await ws.commitAll({ worktree: wt, message: `${n}-${c}` })).sha ?? '';
           }
-          await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch: `aidev/s6/p${n}`, lfs: false });
+          await ws.pushChecked({ worktree: wt, remote: 'origin', checkedSha: sha, branch: `aidev/s6/${n}-p`, user: 's6', lfs: false });
           return sha;
         }),
       );
-      for (const [i, sha] of shas.entries()) expect(await git.out(remote, ['rev-parse', `refs/heads/aidev/s6/p${i + 1}`])).toBe(sha);
+      for (const [i, sha] of shas.entries()) expect(await git.out(remote, ['rev-parse', `refs/heads/aidev/s6/${i + 1}-p`])).toBe(sha);
       expect((await git.run(repo, ['fsck', '--no-progress'])).exitCode).toBe(0);
     });
   }

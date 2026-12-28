@@ -7,7 +7,11 @@
     "loadOlder": "以前のメッセージを読み込む",
     "loadFailed": "会話を読み込めませんでした（{{code}}）。",
     "compacted": "エージェントのコンテキストが圧縮されました。",
+    "stopped": "ターンを停止しました。",
     "error": "エージェントのターンでエラーが発生しました（{{code}}）。",
+    "partial": {
+      "interrupted": "中断されました — この部分は保存されていません"
+    },
     "tool": {
       "unknown": "ツール",
       "input": "入力",
@@ -19,6 +23,57 @@
         "failed": "失敗",
         "blocked": "ブロック"
       }
+    },
+    "memory": {
+      "count": "メモリ: {{count}} 件",
+      "tokens": "≈ {{tokens}} トークン",
+      "byReason": {
+        "engine": "エンジン {{count}}",
+        "jev": "Jev {{count}}",
+        "default": "既定 {{count}}"
+      },
+      "readCount": "エージェントが自分で読んだ {{count}} 件",
+      "shadow": "{{strategy}}: +{{added}} / −{{removed}} 件",
+      "score": "スコア {{score}}",
+      "reason": {
+        "engine": "エンジン",
+        "jev": "Jev",
+        "default": "既定",
+        "budget": "上限超過で除外"
+      },
+      "level": {
+        "map": "マップ",
+        "summary": "要約",
+        "full": "全文"
+      },
+      "cut": "トークン上限で除外",
+      "reads": "エージェントが自分で開いて読んだもの",
+      "readMark": "自己読込",
+      "bytes": "{{bytes}} バイト",
+      "more": "表示されていない記録が {{count}} 件あります（上限 500 件超過）。"
+    }
+  },
+  "live": {
+    "at": "ステップ {{step}}",
+    "elapsed": "経過時間",
+    "sending": "メッセージを送信しています",
+    "preparing": "エージェントのターンを準備しています",
+    "thinking": "{{agent}} が考えています",
+    "tool": "{{agent}} がツールを実行しています",
+    "retrying": "一時的なエラーのため、再実行を待っています",
+    "step": "実行しています",
+    "starting": "作業フォルダーと最初のステップを準備しています",
+    "between": "次のステップに移っています",
+    "queued": "実行の順番を待っています",
+    "human": "上のカードであなたの回答を待っています",
+    "children": "子セッションを待っています",
+    "engine_down": "エンジンが停止しました",
+    "uses": {
+      "check": "チェックを実行しています",
+      "policy": "ポリシーを確認しています",
+      "decide": "判断しています",
+      "commit": "コミットしています",
+      "pr": "ブランチをプッシュして PR を作成しています"
     }
   },
   "header": {
@@ -29,13 +84,106 @@
     "elapsed": "実行時間",
     "stop": "キャンセル",
     "stopping": "キャンセル中…",
+    "pause": "一時停止",
+    "pauseBusy": "一時停止を待っています…",
+    "pauseHint": "実行中のステップが終わってから停止します。後で再開できます。",
+    "pausePending": "このステップの後で一時停止",
+    "openApproval": "承認カードを開く",
+    "resume": "再開",
+    "resumeBusy": "再開中…",
+    "resumeFrom": "続きから実行…",
+    "rerun": "再実行",
+    "openWindow": "新しいウィンドウで開く",
+    "workflowSource": "{{title}}（{{source}}）",
+    "request": "依頼内容",
+    "tokens": "トークン",
+    "minutes": "分",
+    "usedOfCap": "{{used}} / {{cap}}",
+    "usedNoCap": "{{used}}（上限なし）",
+    "jev": "Jev {{used}}/{{max}}",
+    "jevHint": "Jev の呼び出し回数と上限",
     "actionFailed": "実行できませんでした（{{code}}）。",
     "stopConfirm": {
       "title": "このセッションをキャンセルしますか？",
       "body": "「{{title}}」の実行中のプロセスは停止し、セッションは再開できなくなります。",
       "cancel": "キャンセルしない",
       "confirm": "セッションをキャンセル"
+    },
+    "git": {
+      "copyBranch": "クリックしてブランチ名をコピー",
+      "copyBranchLabel": "ブランチ {{branch}} をコピー",
+      "copied": "ブランチ名をコピーしました。",
+      "copyFailed": "ブランチ名をコピーできませんでした。",
+      "base": "ベース {{ref}} @ {{sha}}",
+      "stale": "ベースが古い可能性があります",
+      "staleAt": "ベースが古い可能性があります（最終 fetch: {{at}}）",
+      "ahead": "ベースが {{count}} コミット進んでいます",
+      "conflicts": "、競合:",
+      "moreConflicts": "ほか {{count}} ファイル",
+      "openPr": "PR を開く",
+      "prText": "PR:",
+      "compareText": "比較:",
+      "localOnly": "ローカルブランチのみです。リモート（origin）がないため push しておらず、PR はありません。",
+      "pushedNoPr": "ブランチをリモートに push しました:",
+      "pushedAt": "（コミット {{sha}}）。",
+      "noPr": "PR はありません: リモートが GitHub ではないため、PR は作成しません。",
+      "openFolder": "フォルダーを開く",
+      "error": {
+        "no_shell": "デスクトップアプリでのみ開けます。",
+        "no_worktree": "このセッションにはワークツリーがありません。",
+        "worktree_missing": "ワークツリーのフォルダーがありません。",
+        "worktree_invalid": "ワークツリーのフォルダーが正しくありません。",
+        "url_not_allowed": "https:// のリンクのみ開けます。",
+        "open_failed": "OS で開けませんでした。"
+      }
     }
+  },
+  "steps": {
+    "label": "ステップバー",
+    "loadFailed": "ステップを読み込めませんでした（{{code}}）。",
+    "auto": "自動",
+    "attempts": "試行 {{count}} 回目",
+    "loop": "ラウンド {{count}}/{{max}}",
+    "filter": "ステップ {{step}} で絞り込む",
+    "unfilter": "ステップ {{step}} の絞り込みを解除",
+    "filtered": "ステップ {{step}} で絞り込み中。",
+    "clearFilter": "絞り込みを解除",
+    "state": {
+      "not_started": "未実行",
+      "pending": "実行待ち",
+      "running": "実行中",
+      "passed": "成功",
+      "failed": "失敗",
+      "skipped": "スキップ",
+      "cancelled": "キャンセル済み"
+    }
+  },
+  "gitConfig": {
+    "title": "git 設定が原因でステップ {{step}} が停止しました",
+    "changed": "エージェントの実行中に git 設定が変更されたため、ステップを停止しました。",
+    "allRestored": "以下の変更はすべて元に戻しました。",
+    "shownRestored": "表示している変更は元に戻しましたが、一覧はすべてではありません。続ける前に git 設定を確認してください。",
+    "someLeft": "元に戻せなかった変更があります。続ける前に確認してください。",
+    "unchecked": "git 設定を確認できなかったため、ステップを停止しました。以下のエラーに対処してから続けてください。",
+    "kind": {
+      "added": "キーの追加",
+      "changed": "値の変更",
+      "removed": "キーの削除",
+      "file": "ファイルの消失・破損・新規作成",
+      "commondir": "commondir ファイルの変更"
+    },
+    "scopeRepo": "リポジトリの設定",
+    "scopeGlobal": "グローバル設定",
+    "restored": "元に戻しました",
+    "notRestored": "元に戻していません",
+    "newValue": "新しい値:",
+    "valueSecret": "機密情報を含む可能性があるため、値は表示しません。",
+    "valueMissing": "長すぎるため、値は表示しません。",
+    "truncated": "変更が多いため、最初の {{count}} 件だけを表示しています。",
+    "valuesTruncated": "一部の値は省略されているか、表示されていません。",
+    "resume": "続きから実行",
+    "resumeHint": "現在の git 設定を新しい基準として記録します。続けない場合は、停止済みのためこのままで構いません。",
+    "loadFailed": "停止の理由を読み込めませんでした ({{code}})。"
   },
   "failReason": {
     "step_failed": "ステップ失敗",
@@ -53,5 +201,161 @@
   },
   "view": {
     "loadFailed": "セッションを読み込めませんでした（{{code}}）。"
+  },
+  "tabs": {
+    "label": "セッションの内容",
+    "changes": "変更",
+    "changesCount": "変更 ({{count}})",
+    "checks": "チェック",
+    "events": "イベント"
+  },
+  "changes": {
+    "listLabel": "ベースからの変更ファイル",
+    "loadFailed": "変更一覧を読み込めませんでした（{{code}}）。",
+    "fileFailed": "ファイルの内容を読み込めませんでした（{{code}}）。",
+    "empty": "ベースからの変更はまだありません。",
+    "moreFiles": "ほか {{count}} 件のファイル（500 件を超えるため非表示）。",
+    "binary": "バイナリ",
+    "binaryBody": "バイナリファイルのため内容は表示しません。",
+    "noContent": "内容の変更はありません（名前または権限の変更のみ）。",
+    "truncated": "大きいファイルのため先頭のみ表示しています（最大 256 KB）。",
+    "protected": "保護パス",
+    "runnerConfig": "ランナー設定",
+    "status": {
+      "added": "追加",
+      "modified": "変更",
+      "deleted": "削除",
+      "renamed": "名前変更",
+      "copied": "コピー",
+      "type_changed": "種類変更"
+    }
+  },
+  "checks": {
+    "loadFailed": "チェック結果を読み込めませんでした（{{code}}）。",
+    "empty": "チェック / ポリシーの実行はまだありません。",
+    "emptyStep": "このステップにはチェック / ポリシーの結果がありません。",
+    "loadMore": "さらに読み込む",
+    "run": "{{step}} · 試行 {{attempt}}",
+    "checkedSha": "コミット {{sha}}",
+    "noOutput": "結果はまだありません。",
+    "cached": "⟳ キャッシュ",
+    "cachedStatus": "成功（キャッシュの結果を再利用）",
+    "flaky": "フレーキー",
+    "exitCode": "終了コード {{code}}",
+    "findings": "指摘 {{count}} 件",
+    "output": "出力",
+    "outputTail": "出力（末尾のみ）",
+    "overridden": "理由付きでオーバーライド済み。",
+    "noViolations": "違反はありません。",
+    "violations": "ポリシー違反 {{count}} 件",
+    "rule": "ルール",
+    "file": "ファイル",
+    "detail": "詳細",
+    "heuristic": "誤検知の可能性",
+    "status": {
+      "passed": "成功",
+      "failed": "失敗",
+      "env_error": "環境エラー",
+      "cancelled": "キャンセル済み"
+    },
+    "reason": {
+      "timeout": "タイムアウト",
+      "output_limit": "出力が大きすぎます"
+    },
+    "severity": {
+      "critical": "重大",
+      "major": "重要",
+      "minor": "軽微",
+      "info": "情報"
+    }
+  },
+  "events": {
+    "table": "セッションのイベント",
+    "time": "日時",
+    "type": "種類",
+    "actor": "実行者",
+    "summary": "概要",
+    "empty": "イベントはまだありません。",
+    "loadFailed": "イベントを読み込めませんでした（{{code}}）。",
+    "loadMore": "さらに読み込む",
+    "cardFailed": "承認カードを読み込めませんでした（{{code}}）。",
+    "cardMissing": "この承認カードはもうありません。",
+    "actorKind": {
+      "user": "ユーザー",
+      "system": "システム",
+      "check": "チェック"
+    }
+  },
+  "decision": {
+    "stepLabel": "ステップ {{step}} の判断",
+    "open": "ステップ {{step}} の判断を表示して絞り込む",
+    "close": "ステップ {{step}} の判断を閉じて絞り込みを解除",
+    "noLabel": "結果なし",
+    "reason": "理由",
+    "error": "エラー",
+    "empty": "このステップの判断はまだ記録されていません。",
+    "missing": "この判断の記録はもうありません。",
+    "loadFailed": "判断を読み込めませんでした（{{code}}）。",
+    "question": "質問",
+    "probabilities": "選択肢ごとの確率",
+    "chosen": "選択",
+    "thresholdMark": "しきい値 {{value}}",
+    "confidence": "信頼度",
+    "state": {
+      "show": "送信した state を表示",
+      "hide": "送信した state を隠す",
+      "label": "Jev に送信した state",
+      "note": "送信したままの内容です（送信前にシークレットを伏せ、上限で切り詰めています）。見えない文字は ⟨U+XXXX⟩ で表示します。",
+      "loadFailed": "送信した state を読み込めませんでした（{{code}}）。",
+      "unavailable": {
+        "not_sent": "この判断では Jev に state を送信していません。",
+        "missing": "送信した state のファイルがこのコンピューターにありません。",
+        "unreadable": "送信した state のファイルを読み取れませんでした。",
+        "too_large": "送信した state のファイルが 100,000 文字を超えているため表示しません。"
+      }
+    }
+  },
+  "needYou": {
+    "loadFailed": "対応待ちの項目を読み込めませんでした（{{code}}）。",
+    "retry": "再試行",
+    "none": "このセッションの対応待ちの項目が見つかりません。",
+    "unsupported": "「{{title}}」：この種類の承認は、このバージョンではまだ対応していません。",
+    "closed": {
+      "decided": "「{{title}}」は回答済みです。",
+      "expired": "「{{title}}」は期限切れです。",
+      "cancelled": "「{{title}}」はキャンセルされました。"
+    },
+    "children": "子セッション待ち",
+    "noChildren": "子セッションはまだありません。"
+  },
+  "resume": {
+    "title": "セッションを続きから実行",
+    "description": "「{{title}}」を既存のワークツリーで続きから実行します。他のセッションと同じくスロットの空きを待ちます。",
+    "step": "再開するステップ",
+    "current": "中断中のステップ",
+    "stepsLoading": "ステップを読み込み中…",
+    "stepsFailed": "ステップを読み込めませんでした（{{code}}）。",
+    "note": "メモ",
+    "noteHint": "任意。次のエージェントステップのプロンプトに追加されます。",
+    "budget": "予算（増額のみ）",
+    "field": {
+      "tokens": "最大トークン",
+      "turns": "最大ターン数",
+      "minutes": "最大時間（分）"
+    },
+    "cap": "上限: {{cap}}",
+    "unlimited": "無制限のため、ここでは変更できません。",
+    "error": {
+      "not_number": "正の整数を入力してください。",
+      "not_higher": "増額のみ可能です（現在 {{current}}）。",
+      "over_cap": "上限 {{cap}} を超えています。"
+    },
+    "head_moved": "ワークツリーのコミットがエンジンの記録した最後のコミットと異なるため、続きから実行できません。新しいセッションで最初から実行してください。",
+    "workspace_missing": "セッションのワークツリーを読み取れないため、続きから実行できません。新しいセッションで最初から実行してください。",
+    "rerunNew": "最初から実行（新しいセッション）",
+    "failed": "続きから実行できませんでした（{{code}}）。",
+    "cancel": "キャンセル",
+    "submit": "続きから実行",
+    "busy": "送信中…"
   }
 }
