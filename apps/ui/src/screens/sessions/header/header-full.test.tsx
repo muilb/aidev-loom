@@ -10,7 +10,9 @@ import { createDevEngine, createFakeEngine } from '../../../dev/fake-engine.ts';
 import { createQueryClient } from '../../../engine/query-client.ts';
 import { createI18n, type Language } from '../../../i18n/i18n.ts';
 import { FAKE_PROJECT_IDS, fakeProject } from '../../projects/fake.ts';
+import { fakeGit } from '../fake/diff.ts';
 import { fakeSession } from '../fake/sessions.ts';
+import { fakeImplementSteps } from '../fake/steps.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { SessionHeader } from './SessionHeader.tsx';
@@ -141,23 +143,47 @@ describe('Thông tin (F03 R1, R1d, R11)', () => {
     expect(btn('Mở trong cửa sổ mới')).toBeNull();
   });
 
-  it('F03 R1: yêu cầu một dòng, bấm để bung; ký tự vô hình hiện thành mã', async () => {
+  it('F03 R1a: yêu cầu đầy đủ nằm trong "Chi tiết"; ký tự vô hình hiện thành mã; không có yêu cầu → không có mục', async () => {
     setup(fakeSession({ request: 'Dòng 1\nDòng 2\u202e' }));
-    const toggle = await screen.findByRole('button', { name: /Yêu cầu/ });
-    const full = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    const toggle = await screen.findByRole('button', { name: 'Chi tiết' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.textContent).toContain('Dòng 1');
-    expect(full?.hidden).toBe(true);
+    expect(screen.getByRole('banner').textContent).not.toContain('Dòng 1');
     await userEvent.setup().click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(full?.hidden).toBe(false);
-    expect(full?.textContent).toBe('Dòng 1\nDòng 2⟨U+202E⟩');
+    expect(document.getElementById(toggle.getAttribute('aria-controls') ?? '')?.querySelector('.sh-request-full')?.textContent).toBe('Dòng 1\nDòng 2⟨U+202E⟩');
+    cleanup();
+    setup(fakeSession({ request: null }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Chi tiết' }));
+    expect(screen.queryByText('Yêu cầu')).toBeNull();
   });
 
-  it('F03 R1: không có yêu cầu → không có dòng yêu cầu', async () => {
-    setup(fakeSession({ request: null }));
+  it('AC-03-28: không có cảnh báo git → đúng hai dòng; base đã tiến → có dòng thứ ba', async () => {
+    const lines = () => screen.getByRole('banner').querySelectorAll(':scope > *').length;
+    setup(fakeSession({ git: fakeGit({ stale: true }) }));
     await screen.findByRole('banner');
-    expect(btn('Yêu cầu')).toBeNull();
+    expect(lines()).toBe(2);
+    cleanup();
+    setup(fakeSession({ git: fakeGit({ baseStatus: { aheadBy: 2, conflicts: ['a.ts'], moreConflicts: 0 } }) }));
+    await screen.findByText(/Base đã tiến 2 commit/);
+    expect(lines()).toBe(3);
+  });
+
+  it('AC-03-28: chỉ dùng bàn phím mở "Chi tiết" → branch, tiêu đề đầy đủ và step type của từng bước', async () => {
+    const s = fakeSession({ title: 'Tiêu đề rất dài', git: fakeGit({ branch: 'aidev/mui/12-ten-rat-dai' }) });
+    renderWithEngine(<SessionHeader session={s} steps={fakeImplementSteps()} />, { engine: createFakeEngine() });
+    const user = userEvent.setup();
+    const toggle = screen.getByRole('button', { name: 'Chi tiết' });
+    for (let n = 0; n < 20 && document.activeElement !== toggle; n++) await user.tab();
+    await user.keyboard('{Enter}');
+    const box = screen.getByRole('region', { name: 'Chi tiết' });
+    await user.tab();
+    expect(document.activeElement).toBe(box);
+    expect(box.textContent).toContain('Tiêu đề rất dài');
+    expect(within(box).getByText('aidev/mui/12-ten-rat-dai')).toBeTruthy();
+    const steps = within(box).getAllByRole('listitem').map((li) => li.textContent);
+    expect(steps).toHaveLength(7);
+    expect(steps).toContain('test check · trượt');
+    expect(steps).toContain('policy policy · tự động · chưa chạy');
   });
 
   it('F03 R1, R11: thanh token / phút so với trần, Jev n/max; cập nhật theo event', async () => {
@@ -172,6 +198,8 @@ describe('Thông tin (F03 R1, R1d, R11)', () => {
     expect((token.firstElementChild as HTMLElement).style.width).toBe('41%');
     // Chưa chạm trần phút thì không hiện như đã chạm.
     expect(screen.getByRole('progressbar', { name: 'Phút' }).getAttribute('aria-valuetext')).toBe('59 / 60');
+    expect(screen.queryByText('Jev 3/50')).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Chi tiết' }));
     expect(screen.getByText('Jev 3/50')).toBeTruthy();
     push({ usage: { ...s.usage, tokens: 2_500_000, decision: { calls: 4, inputTokens: 0, outputTokens: 0 } } });
     await screen.findByText('Jev 4/50');
@@ -184,6 +212,7 @@ describe('Thông tin (F03 R1, R1d, R11)', () => {
     setup(fakeSession());
     expect(await screen.findByText('0 (không có trần)')).toBeTruthy();
     expect(screen.queryByRole('progressbar', { name: 'Phút' })).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Chi tiết' }));
     expect(screen.queryByText(/Jev/)).toBeNull();
   });
 

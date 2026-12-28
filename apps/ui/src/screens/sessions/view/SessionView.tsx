@@ -101,7 +101,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
   };
   return (
     <div className="sv">
-      <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApproval.current?.()} />
+      <SessionHeader session={session} steps={steps} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApproval.current?.()} />
       <StepStrip sessionId={session.id} q={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
       <GitConfigFailure session={session} />
       <div className="sv-main">
