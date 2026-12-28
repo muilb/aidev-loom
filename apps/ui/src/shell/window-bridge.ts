@@ -1,6 +1,6 @@
 // Điều hướng giữa các cửa sổ (F16 R7/R8/R12, T-16-11; cửa sổ project §4.9, T-16-41) qua bridge preload `window.aidev.window`
 // (#67: `focusMain(target?)`, `onNavigate(cb)`). Không có bridge (vite dev, engine giả) → `null`, khung giữ hành vi cũ.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AidevBridge, NavigateTarget } from '../engine/transport.ts';
 import { isScreenId, type ScreenId } from '../screens/ids.ts';
 import type { ScreenTarget, ShellApi } from './context.tsx';
@@ -36,6 +36,29 @@ export function useReportDrafts(store: DraftStore): void {
     send();
     return store.subscribe(send);
   }, [store]);
+}
+
+/**
+ * Cửa sổ riêng của project còn bản nháp (F12 R25). Hỏi main khi `enabled` và mỗi lần cửa sổ này được focus lại, vì người dùng có
+ * thể qua cửa sổ kia sửa hoặc lưu. Ở chính cửa sổ của project thì không hỏi: kho bản nháp tại chỗ đã biết.
+ */
+export function useOwnWindowDrafts(projectId: string, { enabled, windowKind }: { enabled: boolean; windowKind: ShellApi['windowKind'] }): boolean {
+  const [found, setFound] = useState(false);
+  const active = enabled && windowKind !== 'project';
+  useEffect(() => {
+    const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
+    if (!active || typeof w?.projectDrafts !== 'function') return undefined;
+    let alive = true;
+    const read = (): void => void w.projectDrafts?.(projectId).then((n) => alive && setFound(n > 0), () => undefined);
+    read();
+    window.addEventListener('focus', read);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', read);
+      setFound(false);
+    };
+  }, [projectId, active]);
+  return found;
 }
 
 const valid = (v: string | null | undefined): v is string => typeof v === 'string' && LOCATION_RE.test(v);

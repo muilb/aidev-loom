@@ -128,6 +128,8 @@ export interface BridgeOptions {
   openSession(sessionId: unknown): boolean;
   /** Cửa sổ của project (F16 R23); `false` = id không hợp lệ. */
   openProject(projectId: unknown): boolean;
+  /** Số bản nháp ở cửa sổ riêng của project (F12 R25). */
+  projectDrafts(projectId: unknown): number;
   /** Đưa cửa sổ của project trong target, không có thì cửa sổ chính, lên trước + điều hướng (R26); `false` = target sai dạng. */
   focusMain(target: unknown): boolean;
   /** Lệnh engine của một cửa sổ vừa thành công (R25, R28). */
@@ -227,6 +229,7 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
   opts.ipcMain.on(IPC.focusMain, (e, target: unknown) => {
     if (!isTrustedSender(e) || !opts.focusMain(target)) rejected(IPC.focusMain);
   });
+  handleTrusted(opts, IPC.projectDrafts, (projectId) => opts.projectDrafts(projectId));
   handleTrusted(opts, IPC.auditState, () => opts.audit.state());
   handleTrusted(opts, IPC.auditRotateKey, () => opts.audit.rotateKey());
   handleTrusted(opts, IPC.auditResetKey, (reason) => opts.audit.resetKey(reason));

@@ -1,48 +1,19 @@
-// Chuỗi agent của một vai trò (F12 R6): danh sách ưu tiên provider + model + effort; thêm, xoá, đổi thứ tự;
-// chỉ liệt kê cặp thoả năng lực vai trò (AC-12-10); model nhập tay được + "Kiểm tra model" (AC-12-33).
-// Nhãn "mặc định" (hiện chuỗi `agentDefaults`) / "đã sửa" + "Điền lại mặc định", "Hoàn tác" (AC-12-40; T-12-53).
-// Dùng chung với Projects › tab Agent (ghi đè theo project, R6b; T-12-29): nơi đó truyền `title`, `text` và `allowed`.
-// Cảnh báo ngay khi chuỗi đang thấy rỗng hoặc không mục nào dùng được (AC-12-19, phía Settings; T-12-34).
-import type { AgentRef, AgentRole, ProviderStatus } from '@aidev/contracts';
-import { useRef, type ReactNode } from 'react';
+// Sửa chuỗi agent của một vai trò (F12 R6): thêm, xoá, đổi thứ tự, chọn provider / model / effort. Phần chung (`useChainEditor`,
+// `ChainBody`) dùng ở khung sửa của Settings › Agent (`RolePanel`); `RoleChainEditor` là khung của Projects › tab Agent (ghi đè theo
+// project, R6b; T-12-29). Chỉ liệt kê provider / model thoả năng lực vai trò (AC-12-10); chuỗi rỗng hoặc không dùng được → AC-12-19.
+import type { AgentRef, AgentRole } from '@aidev/contracts';
+import { useRef, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDraft } from '../../shell/drafts.ts';
-import { rowStatus, type ReadScope } from './agent-model.ts';
+import { rowStatus } from './agent-model.ts';
 import { ChainRows, ChainWarning, firstRow, StatusBadge, type StatusSource } from './ChainRows.tsx';
 
-/** Câu chữ của nơi dùng; vắng = Settings › Agent. */
-export interface ChainText {
-  /** Nhãn khi chưa sửa / đã sửa. */
-  none: string;
-  set: string;
-  /** Giải thích và tên của chuỗi đang dùng khi chưa sửa. */
-  hint: string;
-  list: string;
-  /** Nút bỏ phần đã sửa, gửi ngay (vai trò tuỳ chỉnh, ghi đè của project). */
-  reset?: string;
-  /** Thay cho `reset`: chỉ điền chuỗi mặc định vào các dòng, Lưu mới gửi `null`; kèm nút "Hoàn tác" khi có bản nháp. */
-  refill?: string;
-  /** Có → chưa sửa thì hiện nút này: chép chuỗi đang dùng vào các dòng để sửa, thay cho "Thêm dòng" từ chuỗi trống. */
-  start?: string;
-}
-
-export interface RoleChainEditorProps {
-  /** Vai trò gốc quyết định năng lực được chọn; vai trò tuỳ chỉnh truyền `base` và `title`. */
+export interface ChainSource extends StatusSource {
+  /** Vai trò gốc quyết định năng lực được chọn. */
   role: AgentRole;
-  title?: string;
-  text?: ChainText;
-  /** Provider nhóm cho dùng (`restrict.providers`); vắng = không ràng buộc. */
-  allowed?: readonly string[] | undefined;
-  /** Phạm vi đọc đang áp, để hiện "bị chặn bởi `readScope`" (R6); vắng = không xét. */
-  readScope?: ReadScope | undefined;
-  /** Nội dung thêm dưới nhãn nguồn: chú thích "project X đang ghi đè", tuỳ chọn của reviewer (R6b). */
-  children?: ReactNode;
-  /** Chuỗi đã sửa; null = vai trò đang dùng mặc định built-in (`agentRoleSources` = `default`, 01 §3.3). */
+  /** Chuỗi đã sửa; null = đang dùng `defaultChain`. */
   chain: readonly AgentRef[] | null;
-  /** Chuỗi mặc định của vai trò (`agentDefaults`, chỉ đọc). */
   defaultChain: readonly AgentRef[];
-  providers: readonly ProviderStatus[];
-  saving: boolean;
   /** Khoá của các dòng đang sửa trong kho bản nháp (`drafts.ts`, R25). */
   draftKey: string;
   /** Lưu xong thì promise xong và bản nháp được bỏ; lỗi thì từ chối (nơi dùng tự hiện lỗi), các dòng đang sửa còn nguyên. */
@@ -52,7 +23,7 @@ export interface RoleChainEditorProps {
 }
 
 /** Chuỗi đang dùng khi chưa sửa, mỗi mục kèm trạng thái (R6; AC-12-18: Codex chưa đăng nhập trong chuỗi reviewer mặc định). */
-function DefaultChain({ chain, text, providers, allowed, readScope }: { chain: readonly AgentRef[]; text: ChainText } & StatusSource) {
+function DefaultChain({ chain, text, providers, allowed, readScope }: { chain: readonly AgentRef[]; text: { hint: string; list: string } } & StatusSource) {
   return (
     <>
       <p className="st-hint">{text.hint}</p>
@@ -70,17 +41,6 @@ function DefaultChain({ chain, text, providers, allowed, readScope }: { chain: r
   );
 }
 
-function useSettingsText(): ChainText {
-  const { t } = useTranslation('f12');
-  return {
-    none: t('agentSettings.source.default'),
-    set: t('agentSettings.source.custom'),
-    hint: t('agentSettings.usingDefault'),
-    list: t('agentSettings.defaultChain'),
-    refill: t('agentSettings.refillDefault'),
-  };
-}
-
 interface ChainDraft {
   rows: readonly AgentRef[];
   /** Vừa điền lại mặc định, chưa sửa thêm → Lưu xoá phần đã sửa của vai trò (`null`). */
@@ -88,7 +48,7 @@ interface ChainDraft {
 }
 
 /** Các dòng đang sửa. Lưu xong (kể cả lưu `null`) → bỏ nháp; lưu lỗi → giữ nguyên các dòng. */
-function useRows({ draftKey, chain, onEdit, onSave }: Pick<RoleChainEditorProps, 'draftKey' | 'chain' | 'onEdit' | 'onSave'>) {
+function useRows({ draftKey, chain, onEdit, onSave }: Pick<ChainSource, 'draftKey' | 'chain' | 'onEdit' | 'onSave'>) {
   const draft = useDraft<ChainDraft>(draftKey, { rows: chain ?? [] });
   const { rows, refilled = false } = draft.value;
   const change = (next: ChainDraft) => {
@@ -108,22 +68,69 @@ function useRows({ draftKey, chain, onEdit, onSave }: Pick<RoleChainEditorProps,
   };
 }
 
-export function RoleChainEditor({ role, title, text: given, chain, defaultChain, providers, allowed, readScope, children, saving, draftKey, onSave, onEdit }: RoleChainEditorProps) {
-  const { t } = useTranslation('f12');
-  const settingsText = useSettingsText();
-  const text = given ?? settingsText;
-  const name = title ?? t(`agentSettings.role.${role}`);
-  const { rows, dirty, edit, refill, undo, save, reset } = useRows({ draftKey, chain, onEdit, onSave });
+/** Trạng thái và thao tác của một khung sửa chuỗi. */
+export function useChainEditor(source: ChainSource) {
+  const { role, chain, providers, allowed } = source;
+  const rows = useRows(source);
   const list = useRef<HTMLOListElement>(null);
   const first = firstRow(role, providers, allowed);
-  const add = () => first && edit([...rows, first]);
-  const valid = rows.length > 0 && rows.every((r) => r.provider !== '' && r.model.trim() !== '');
-  const untouched = chain === null && rows.length === 0;
-  /** Nút vừa bấm biến mất sau thao tác: giữ focus trong khung của vai trò (NFR-09). */
-  const fromButton = (act: () => void) => () => {
-    list.current?.focus();
-    act();
+  return {
+    ...rows,
+    list,
+    canAdd: first !== null,
+    add: () => first && rows.edit([...rows.rows, first]),
+    valid: rows.rows.length > 0 && rows.rows.every((r) => r.provider !== '' && r.model.trim() !== ''),
+    untouched: chain === null && rows.rows.length === 0,
+    /** Nút vừa bấm biến mất hoặc tắt sau thao tác: giữ focus trong khung của vai trò (NFR-09). */
+    fromButton: (act: () => void) => () => {
+      list.current?.focus();
+      act();
+    },
   };
+}
+
+/** Chuỗi đang dùng (khi chưa sửa), các dòng đang sửa và cảnh báo của chuỗi đang thấy. */
+export function ChainBody({ source, text, label, rows, untouched, list, edit }: { source: ChainSource; text: { hint: string; list: string }; label: string; rows: readonly AgentRef[]; untouched: boolean; list: RefObject<HTMLOListElement | null>; edit(next: readonly AgentRef[]): void }) {
+  const { t } = useTranslation('f12');
+  const { role, defaultChain, providers, allowed, readScope } = source;
+  const status = { providers, allowed, readScope };
+  return (
+    <>
+      {untouched && <DefaultChain chain={defaultChain} text={text} {...status} />}
+      <ChainRows role={role} rows={rows} label={t('agentSettings.chainOf', { role: label })} listRef={list} {...status} onRows={edit} />
+      <ChainWarning rows={untouched ? defaultChain : rows} {...status} />
+    </>
+  );
+}
+
+/** Câu chữ của nơi dùng. */
+export interface ChainText {
+  /** Nhãn khi chưa sửa / đã sửa. */
+  none: string;
+  set: string;
+  /** Giải thích và tên của chuỗi đang dùng khi chưa sửa. */
+  hint: string;
+  list: string;
+  /** Nút bỏ phần đã sửa, gửi ngay. */
+  reset: string;
+  /** Chưa sửa thì hiện nút này: chép chuỗi đang dùng vào các dòng để sửa. */
+  start: string;
+}
+
+export interface RoleChainEditorProps extends ChainSource {
+  role: AgentRole;
+  title?: string;
+  text: ChainText;
+  /** Nội dung thêm dưới nhãn nguồn. */
+  children?: ReactNode;
+  saving: boolean;
+}
+
+export function RoleChainEditor({ title, text, children, saving, ...source }: RoleChainEditorProps) {
+  const { t } = useTranslation('f12');
+  const { chain, defaultChain } = source;
+  const name = title ?? t(`agentSettings.role.${source.role}`);
+  const { rows, edit, save, reset, list, canAdd, add, valid, untouched, fromButton } = useChainEditor(source);
   return (
     <fieldset className="st-group">
       <legend>{name}</legend>
@@ -131,20 +138,18 @@ export function RoleChainEditor({ role, title, text: given, chain, defaultChain,
         <span className={chain === null ? 'st-ok' : 'st-warn'}>{chain === null ? text.none : text.set}</span>
       </p>
       {children}
-      {untouched && <DefaultChain chain={defaultChain} text={text} providers={providers} allowed={allowed} readScope={readScope} />}
-      <ChainRows role={role} rows={rows} label={t('agentSettings.chainOf', { role: name })} listRef={list} providers={providers} allowed={allowed} readScope={readScope} onRows={edit} />
-      <ChainWarning rows={untouched ? defaultChain : rows} providers={providers} allowed={allowed} readScope={readScope} />
+      <ChainBody source={source} text={text} label={name} rows={rows} untouched={untouched} list={list} edit={edit} />
       <div className="st-actions">
-        {untouched && text.start !== undefined && defaultChain.length > 0 ? (
+        {untouched && defaultChain.length > 0 ? (
           <button type="button" onClick={fromButton(() => edit(defaultChain))}>
             {text.start}
           </button>
         ) : (
           <>
-            <button type="button" disabled={!first} onClick={add}>
+            <button type="button" disabled={!canAdd} onClick={add}>
               {t('agentSettings.addRow')}
             </button>
-            {chain === null && text.start !== undefined && (
+            {chain === null && (
               <button type="button" disabled={saving} onClick={fromButton(() => edit([]))}>
                 {t('agentSettings.cancel')}
               </button>
@@ -154,17 +159,7 @@ export function RoleChainEditor({ role, title, text: given, chain, defaultChain,
             </button>
           </>
         )}
-        {text.refill !== undefined && dirty && (
-          <button type="button" disabled={saving} onClick={fromButton(undo)}>
-            {t('agentSettings.undo')}
-          </button>
-        )}
-        {chain !== null && text.refill !== undefined && (
-          <button type="button" disabled={saving} onClick={() => refill(defaultChain)}>
-            {text.refill}
-          </button>
-        )}
-        {chain !== null && text.reset !== undefined && (
+        {chain !== null && (
           <button type="button" disabled={saving} onClick={fromButton(reset)}>
             {text.reset}
           </button>

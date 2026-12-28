@@ -143,6 +143,7 @@
       "hint": "リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
       "confirm": "{{name}} をアプリから外しますか？リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
       "unsaved": "未保存の変更は失われます。",
+      "unsavedInWindow": "このプロジェクトの別ウィンドウに未保存の変更があります。外すとそのウィンドウは閉じ、変更は失われます。",
       "yes": "外す"
     },
     "agent": {
@@ -543,6 +544,38 @@
       "planner": "Planner（計画）",
       "assistant": "Assistant（チャット）"
     },
+    "roleShort": {
+      "implementer": "Implementer",
+      "reviewer": "Reviewer",
+      "planner": "Planner",
+      "assistant": "Assistant"
+    },
+    "roleHint": {
+      "implementer": "コード作成",
+      "reviewer": "レビュー",
+      "planner": "計画",
+      "assistant": "チャット"
+    },
+    "table": {
+      "chain": "エージェントチェーン",
+      "onErrorTitle": "モデルエラー時",
+      "onError": {
+        "fail": "ステップを停止",
+        "next": "次の項目を試行"
+      },
+      "source": "設定",
+      "edit": "編集",
+      "editRole": "{{role}}を編集",
+      "inUse": "使用中",
+      "baseChain": "{{base}} のチェーンを使用",
+      "customHint": "{{id}} · カスタム役割、{{count}} 件のワークフローで使用"
+    },
+    "panel": {
+      "title": "編集：{{role}}",
+      "close": "閉じる",
+      "chainHint": "（最初に使用できる行を使用）",
+      "afterSave": "「保存」を押すと有効になります。"
+    },
     "usingDefault": "組み込みの既定チェーンを使用中です。行を追加すると変更できます。",
     "emptyChain": "チェーンが空です — 1 行以上追加するか、既定を使ってください。",
     "chainOf": "エージェントチェーン：{{role}}",
@@ -573,7 +606,6 @@
     "addRow": "行を追加",
     "save": "保存",
     "refillDefault": "既定値を入力し直す",
-    "undo": "元に戻す",
     "scopeBlocked": "アプリの設定では使用できません。読み取り範囲が「ワークツリー内のみ」ですが、このプロバイダーは読み取り範囲を強制できません。プロジェクトで使用するには、そのプロジェクトの「プロジェクト › セキュリティ」で許可してください。",
     "cancel": "キャンセル",
     "savedForNew": "保存しました — 新しいセッションに適用されます。",
@@ -656,7 +688,6 @@
       "useBase": "基本の役割のチェーンを使う",
       "baseFixed": "基本の役割: {{base}}（変更不可）",
       "workflowsUsing": "{{count}} 件のワークフローで使用",
-      "nestedUnder": "{{base}} をもとにしたカスタム役割",
       "remove": "役割を削除",
       "removeTitle": "役割 {{name}} を削除しますか？",
       "removeHint": "アプリ設定から削除します。プロジェクトの .aidev/roles.yaml にある同じ ID の役割は残ります。",

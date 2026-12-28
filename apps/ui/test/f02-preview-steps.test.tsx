@@ -36,7 +36,6 @@ async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: '
     </EngineProvider>,
   );
   const user = userEvent.setup();
-  await user.click(await screen.findByText(lng === 'vi' ? 'Xem trước' : 'プレビュー'));
   await screen.findByText(lng === 'vi' ? 'Các bước' : 'ステップ');
   return { engine, user, onCreated };
 }

@@ -25,7 +25,18 @@ export function ProjectRolesView({ errors }: { errors: readonly RoleConfigError[
   const nameOf = (pid: string) => visibleName(projects.find((p) => p.project.id === pid)?.project.name ?? pid);
   return (
     <section className="st-group" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`}>{t('projects.agent.roles.title')}</h3>
+      <div className="st-head">
+        <h3 id={`${id}-title`}>{t('projects.agent.roles.title')}</h3>
+        <label htmlFor={`${id}-project`}>{t('agentSettings.custom.viewProject')}</label>{' '}
+        <select id={`${id}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+          <option value="">{t('agentSettings.custom.pickProject')}</option>
+          {projects.map(({ project: p }) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="st-hint">{t('projects.agent.roles.hint')}</p>
       {[...new Set(errors.map((e) => e.projectId))].map((pid) => (
         <div key={pid}>
@@ -33,15 +44,6 @@ export function ProjectRolesView({ errors }: { errors: readonly RoleConfigError[
           <RoleErrors errors={errors.filter((e) => e.projectId === pid)} />
         </div>
       ))}
-      <label htmlFor={`${id}-project`}>{t('agentSettings.custom.viewProject')}</label>{' '}
-      <select id={`${id}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-        <option value="">{t('agentSettings.custom.pickProject')}</option>
-        {projects.map(({ project: p }) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
       {projectId !== '' && <OneProject projectId={projectId} />}
     </section>
   );

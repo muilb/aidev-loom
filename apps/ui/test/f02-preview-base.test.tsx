@@ -7,7 +7,7 @@ import { userEvent } from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../src/dev/fake-engine.ts';
-import { FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession, fakeBase, type FakeNewSessionOptions } from '../src/dialogs/new-session/fake.ts';
+import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession, fakeBase, type FakeNewSessionOptions } from '../src/dialogs/new-session/fake.ts';
 import { NewSessionDialog } from '../src/dialogs/new-session/index.ts';
 import { blockReason, type BlockInput } from '../src/dialogs/new-session/model.ts';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
@@ -56,7 +56,6 @@ async function open(opts: Opts = {}) {
     </EngineProvider>,
   );
   const user = userEvent.setup();
-  await user.click(await screen.findByText('Xem trước'));
   await screen.findByRole('textbox', { name: 'Token' });
   const calls = (name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input as Record<string, unknown>);
   return { engine, user, projects, items, calls, onOpenTrust, onOpenChange };
@@ -102,9 +101,12 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     const err = await screen.findByText('Không có branch local mainx.');
     expect(box.getAttribute('aria-describedby')).toBe(err.id);
     disabled();
-    expect(screen.getByText('Base chưa hợp lệ (xem phần Xem trước).')).toBeTruthy();
+    expect(screen.getByText('Base chưa hợp lệ (xem mục Base).')).toBeTruthy();
     await env.user.clear(box);
     expect(screen.getByText('Nhập tên branch local.')).toBeTruthy();
+    // Dữ liệu còn giữ là của base trước → không hiện budget và các bước như thể của base này.
+    expect(screen.queryByRole('group', { name: 'Budget' })).toBeNull();
+    expect(screen.queryByText('Các bước')).toBeNull();
     disabled();
     await env.user.click(screen.getByRole('radio', { name: 'Mặc định (origin/main)' }));
     expect(await baseBox().findByText('origin/main @ 3f2a1c9')).toBeTruthy();
@@ -112,16 +114,28 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     expect(env.calls('session.create')).toHaveLength(0);
   });
 
-  it('F02 R7: base cũ và `.aidev/` chưa commit → cảnh báo (cả ở dòng đầu phần Xem trước), vẫn bắt đầu được', async () => {
+  it('F02 §5 (T-02-15): cột trái là phần nhập, cột phải là base, budget, Xem trước đã mở sẵn; hàng nút ở ngoài vùng cuộn', async () => {
+    const env = await open({ workflows: [FAKE_CHAT_WORKFLOW, { ...FAKE_FIX_TICKET_WORKFLOW, workspace: 'worktree' }], workflowId: 'fix-ticket' });
+    const [left, right, ...rest] = [...document.querySelectorAll<HTMLElement>('.ns-body > *')];
+    expect(rest).toEqual([]);
+    const controls = [...(left as HTMLElement).querySelectorAll('select, textarea, legend, input[maxlength="200"]')].map((e) => e.closest('fieldset')?.querySelector('legend')?.textContent ?? document.querySelector(`label[for="${e.id}"]`)?.textContent);
+    expect([...new Set(controls)]).toEqual(['Project', expect.stringMatching(/^Yêu cầu/), 'Workflow', 'Tham số', 'Tiêu đề']);
+    expect([...(right as HTMLElement).querySelectorAll('legend, h3')].map((e) => e.textContent)).toEqual(['Base', 'Budget', 'Xem trước']);
+    expect(within(screen.getByRole('region', { name: 'Xem trước' })).getByText('Các bước')).toBeTruthy();
+    expect(document.querySelector('.ns-dialog details')).toBeNull();
+    for (const name of ['Huỷ', /Bắt đầu/]) expect(screen.getByRole('button', { name }).closest('.ns-body')).toBeNull();
+    expect(env.calls('session.create')).toHaveLength(0);
+  });
+
+  it('F02 R7: base cũ và `.aidev/` chưa commit → cảnh báo, vẫn bắt đầu được', async () => {
     await open({ base: (b) => ({ ...fakeBase(b), stale: true, fetchedAt: null }), warnings: ['aidev_uncommitted'] });
-    expect(screen.getByText(/2 cảnh báo/)).toBeTruthy();
     expect(screen.getByText(/^Base có thể cũ/)).toBeTruthy();
     expect(screen.getByText(/^\.aidev\/ có thay đổi chưa commit/)).toBeTruthy();
     expect(baseBox().queryByText(/\(fetch/)).toBeNull();
     await enabled();
   });
 
-  it('T-06-33: lưu ý kèm chi tiết của engine (max_turns, file bị làm sạch, nhãn decide) hiện từng dòng, đếm chung với cảnh báo base, vẫn bắt đầu được', async () => {
+  it('T-06-33: lưu ý kèm chi tiết của engine (max_turns, file bị làm sạch, nhãn decide) hiện từng dòng, vẫn bắt đầu được', async () => {
     const files = Array.from({ length: 20 }, (_, i) => (i === 0 ? '.claude/commands/a\u202e.md' : `.claude/skills/s${i}/SKILL.md`));
     await open({
       warnings: ['aidev_uncommitted'],
@@ -132,7 +146,6 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
         { code: 'pr_without_approval', stepId: 'pr' },
       ],
     });
-    expect(screen.getByText(/5 cảnh báo/)).toBeTruthy();
     const notes = screen.getAllByRole('note').map((n) => n.textContent);
     expect(notes).toEqual([
       expect.stringMatching(/^\.aidev\/ có thay đổi chưa commit/),

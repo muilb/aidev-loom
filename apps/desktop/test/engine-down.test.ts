@@ -55,7 +55,7 @@ describe('T-04-35 — engine thoát giữa chừng', () => {
     const ipc = fakeIpc();
     const windows = [ipc.sender(1), ipc.sender(2)];
     installBridge({
-      ipcMain: ipc.ipcMain as never, engine: sup, pickFolder: vi.fn(), openSession: () => true, openProject: () => true,
+      ipcMain: ipc.ipcMain as never, engine: sup, pickFolder: vi.fn(), openSession: () => true, openProject: () => true, projectDrafts: () => 0,
       focusMain: () => true, onCommand: () => undefined, log: () => undefined,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() }, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
       connection: sup, broadcast: (channel, value) => windows.forEach((w) => w.send(channel, value)),

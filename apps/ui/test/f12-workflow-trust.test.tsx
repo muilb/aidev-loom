@@ -62,7 +62,7 @@ describe('Màn tin cậy workflow hiện đúng thứ sẽ chạy (F12 R2d, plan
     expect(within(steps).getByText('Vai trò coder, profile workspace-write')).toBeTruthy();
     expect(within(steps).getByText('/lint-all kiểm tra trước')).toBeTruthy();
     expect(within(steps).getByText('params.go')).toBeTruthy();
-    expect(within(steps).getByText(/✕→ plan/)).toBeTruthy();
+    expect(within(steps).getByText(/trượt thì quay lại plan/)).toBeTruthy();
     // Cấu hình khác của bước (skills, with của git.pr) cũng hiện, không chỉ prompt.
     expect(steps.textContent).toContain('"skills": "all"');
     expect(steps.textContent).toContain('"draft": true');

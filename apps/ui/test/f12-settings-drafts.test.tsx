@@ -9,7 +9,7 @@ import { createFakeRoles } from '../src/screens/projects/fake-roles.ts';
 import { createFakeProjects } from '../src/screens/projects/fake.ts';
 import { createFakeAgents, fakeProvider } from '../src/screens/settings/fake-agents.ts';
 import { createFakeJev } from '../src/screens/settings/fake-jev.ts';
-import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+import { openRole, renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
 
@@ -48,7 +48,7 @@ async function open(category: AppSettings['ui']['settings']['category'], over: F
     press: (box: HTMLElement, name: string) => user.click(within(box).getByRole('button', { name })),
   };
 }
-const group = (name: string) => screen.findByRole('group', { name });
+const group = openRole;
 const model = (box: HTMLElement, n = 1) => within(box).getByRole<HTMLInputElement>('combobox', { name: `Model dòng ${n}` });
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 
@@ -62,8 +62,8 @@ describe('Settings: giữ bản nháp khi đổi danh mục (T-12-52)', () => {
     expect(env.marked('Agent')).toBe(true);
     await env.go('Agent chưa lưu');
     expect(model(await group(IMPL)).value).toBe('claude-goc');
-    expect(model(await group('Tester (tester)')).value).toBe('claude-rieng');
     expect(screen.queryAllByDisplayValue('claude-goc')).toHaveLength(1);
+    expect(model(await group('Tester (tester)')).value).toBe('claude-rieng');
     await env.press(await group(IMPL), 'Lưu');
     await waitFor(() => expect(env.settings.current().agents.roles.implementer?.chain).toEqual([{ provider: 'claude', model: 'claude-goc' }]));
     expect(env.marked('Agent')).toBe(true);
@@ -135,7 +135,7 @@ describe('Settings: giữ bản nháp khi đổi danh mục (T-12-52)', () => {
 
   it('F12 R25: số ngày xoá transcript còn nguyên và vẫn chặn "Dọn ngay"', async () => {
     const env = await open('general');
-    const section = () => group('Dọn dữ liệu');
+    const section = () => screen.findByRole('group', { name: 'Dọn dữ liệu' });
     await env.user.click(within(await section()).getByRole('checkbox'));
     type(await within(await section()).findByRole('textbox'), '30');
     await env.go('Bảo mật');

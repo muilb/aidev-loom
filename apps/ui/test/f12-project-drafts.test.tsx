@@ -4,7 +4,7 @@
 import type { ApiOutput, ProjectMemorySettings } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createFakeProjectConfig } from '../src/screens/projects/fake-config.ts';
 import { createFakeMemoryConfig } from '../src/screens/projects/fake-memory-config.ts';
@@ -13,7 +13,10 @@ import type { ProjectTab } from '../src/screens/projects/model.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 import { setWindowWidth } from './shell/helpers.tsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const { webShop: WEB } = FAKE_PROJECT_IDS;
 const TOTALS = { injectTokensEst: 0, readTokensEst: 0, consolidateTokens: 0, decisionCalls: 0, decisionTokens: 0 };
@@ -275,5 +278,27 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await env.openProject(/^web-shop/);
     expect(await screen.findByRole('tab', { name: 'Tổng quan' })).toBeTruthy();
     expect(await box('Tên hiển thị')).toHaveProperty('value', 'web-shop');
+  });
+
+  it.each([
+    ['vi', 'Gỡ khỏi app', 'Huỷ', /^Cửa sổ riêng của project này còn thay đổi chưa lưu/],
+    ['ja', 'アプリから外す', 'キャンセル', /^このプロジェクトの別ウィンドウに未保存の変更があります/],
+  ] as const)('F12 R25, T-16-48: cửa sổ riêng của project còn bản nháp → hộp gỡ báo; đọc lại khi quay về cửa sổ này (%s)', async (lng, remove, cancel, warning) => {
+    let count = 0;
+    const projectDrafts = vi.fn(async (_id: string) => count);
+    vi.stubGlobal('aidev', { window: { projectDrafts } });
+    const env = await setup('overview', undefined, lng);
+    await env.user.click(await screen.findByRole('button', { name: remove }));
+    await waitFor(() => expect(projectDrafts.mock.calls).toEqual([[WEB]]));
+    expect(screen.queryByText(warning)).toBeNull();
+    count = 1;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText(warning)).toBeTruthy();
+    count = 0;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
+    await env.user.click(screen.getByRole('button', { name: cancel }));
+    window.dispatchEvent(new Event('focus'));
+    expect(projectDrafts).toHaveBeenCalledTimes(3);
   });
 });

@@ -63,8 +63,7 @@
       "on": "Jev bật",
       "off": "Jev tắt",
       "shadow": "Jev chạy shadow (chỉ ghi lại, không quyết định)"
-    },
-    "notices": "{{n}} cảnh báo"
+    }
   },
   "isolation": {
     "A": "Mức A — agent có quyền như tài khoản của bạn",
@@ -88,8 +87,8 @@
     "needsProject": "Workflow này cần một project.",
     "invalid": "Chưa nhập đủ thông tin.",
     "agentUnresolved": "Không có agent dùng được cho vai trò: {{roles}}.",
-    "budget": "Budget vượt trần hoặc không hợp lệ (xem phần Xem trước).",
-    "base": "Base chưa hợp lệ (xem phần Xem trước).",
+    "budget": "Budget vượt trần hoặc không hợp lệ (xem mục Budget).",
+    "base": "Base chưa hợp lệ (xem mục Base).",
     "untrusted": "Project chưa được tin cậy, chưa chạy được workflow có bước check.",
     "requiresUnmet": "Project cần bản aidev mới hơn. Hãy cập nhật aidev.",
     "identityMissing": "Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.",
