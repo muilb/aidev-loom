@@ -4,6 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDraftStore, DraftContext, editField, useDraft, useDraftsIn, type DraftStore } from '../src/shell/drafts.ts';
+import { useReportDrafts } from '../src/shell/window-bridge.ts';
 
 afterEach(cleanup);
 
@@ -88,5 +89,23 @@ describe('kho bản nháp (T-12-52)', () => {
     const d: Partial<Record<'a' | 'b', string>> = { a: '1' };
     expect(editField(d, 'b', '2', '9')).toEqual({ a: '1', b: '2' });
     expect(editField(d, 'a', '9', '9')).toEqual({});
+  });
+});
+
+describe('báo số bản nháp cho main (T-16-48)', () => {
+  it('gửi số lúc đầu và mỗi khi số đổi, không gửi lại số cũ; gỡ thì thôi; không có bridge thì không lỗi', () => {
+    const store = createDraftStore();
+    renderHook(() => useReportDrafts(store)).unmount();
+    const reportDrafts = vi.fn();
+    vi.stubGlobal('aidev', { window: { reportDrafts } });
+    const h = renderHook(() => useReportDrafts(store));
+    store.set('settings/jev', 1);
+    store.set('settings/jev', 2);
+    store.set('projects/p1/memory/a', 1);
+    store.clear('settings/jev');
+    h.unmount();
+    store.clear('');
+    vi.unstubAllGlobals();
+    expect(reportDrafts.mock.calls.flat()).toEqual([0, 1, 2, 1]);
   });
 });

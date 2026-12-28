@@ -340,7 +340,7 @@ describe('Xuất JSONL (T-13-16)', () => {
     await startExport(t);
     await t.click('Báo cáo usage');
     expect(screen.queryByRole('button', { name: 'Xuất JSONL' })).toBeNull();
-    await t.click('Quay lại danh sách event');
+    await t.click('Danh sách event');
     expect(await screen.findByRole('button', { name: 'Huỷ xuất' })).toBeTruthy();
     const nav = within(screen.getByRole('navigation'));
     await t.user.click(nav.getByRole('button', { name: /^Settings/ }));

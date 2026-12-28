@@ -210,6 +210,46 @@ test('T-16-10 (R17): không còn session running / queued → đóng cửa sổ 
   expect(quitReasons(home)).toEqual(['window_closed_idle']);
 });
 
+test('AC-12-43: còn bản nháp chưa lưu → Thoát thì hỏi; Ở lại → app không thoát, bản nháp còn; Bỏ thay đổi → app thoát', async () => {
+  const home = tmp('aidev life nháp ');
+  const { app, win } = await launchPackaged({ AIDEV_HOME: home });
+  try {
+    await call(win, 'settings.update', { general: { language: 'vi' } });
+    await win.reload();
+    await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+    const answer = (r: number) =>
+      app.evaluate(({ dialog }, response) => {
+        const g = globalThis as unknown as { __boxes?: string[][] };
+        dialog.showMessageBox = (async (...args: unknown[]) => {
+          (g.__boxes ??= []).push((args.at(-1) as { buttons: string[] }).buttons);
+          return { response, checkboxChecked: false };
+        }) as typeof dialog.showMessageBox;
+      }, r);
+    // Bấm icon, không dùng phím: phím gõ trước khi khung dựng xong thì mất.
+    await win.locator('.shell-iconbar-button[data-screen="settings"]').click();
+    await win.getByRole('button', { name: 'Giới hạn' }).click();
+    const field = win.getByLabel('Số session chạy cùng lúc');
+    const typed = (await field.inputValue()) === '2' ? '3' : '2';
+    await field.fill(typed);
+    // Cùng một kênh IPC, đúng thứ tự: `ping` trả lời thì main đã nhận số bản nháp.
+    await call(win, 'ping', {});
+    await answer(1);
+    await app.evaluate(() => (globalThis as unknown as G).__aidevE2E.trayQuit());
+    expect(await app.evaluate(() => (globalThis as unknown as { __boxes?: string[][] }).__boxes)).toEqual([['Bỏ thay đổi', 'Ở lại']]);
+    expect(quitReasons(home)).toEqual([]);
+    await win.keyboard.press('Control+5');
+    await win.keyboard.press('Control+Comma');
+    await expect(field).toHaveValue(typed);
+    await answer(0);
+    const done = exited(app);
+    await app.evaluate(() => void (globalThis as unknown as G).__aidevE2E.trayQuit());
+    await done;
+    expect(quitReasons(home)).toEqual(['idle']);
+  } finally {
+    await app.close().catch(() => undefined);
+  }
+});
+
 // ---- T-16-29: session thật (engine thật + git thật, workflow `implement`, provider giả theo kịch bản) ----
 // Bước đang chạy lúc thoát là check `unit` (bước `test`): script node trong repo đẻ một tiến trình con, ghi
 // "<pid script> <pid con>" ra file rồi chờ tới khi file "cổng" xuất hiện (test mở cổng = bước kết thúc). Provider giả

@@ -151,7 +151,7 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
     // B rồi C (C chỉ chạy khi có slot) cũng dừng ở thẻ duyệt trước khi duyệt A: thứ tự trong cây cố định cho ảnh chuẩn.
     for (const id of [b, c]) await expect.poll(async () => (await detail(win, id)).waitingFor, { timeout: 120_000 }).toBe('approval');
     await expect(chip(win)).toHaveText(/^●\s*Đang chờ/);
-    await expect(live(win)).toHaveText(/^●Bước approveĐang chờ bạn trả lời ở thẻ phía trên/);
+    await expect(live(win)).toHaveText(/^●Bước approveĐang chờ bạn trả lời ở thẻ Cần bạn/);
     await card.getByRole('button', { name: /^Duyệt/ }).click();
     await expect.poll(async () => (await detail(win, a)).state, { timeout: 120_000 }).toBe('succeeded');
     await expect(chip(win)).toHaveText(/^✓\s*Hoàn thành$/);
@@ -169,6 +169,8 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
     await copy.click();
     await expect.soft(header(win).getByRole('status')).toHaveText('Đã chép tên branch.');
     expect.soft(await clipboardText(app)).toBe(branch);
+    // Link PR nằm trong "Chi tiết" (F03 R1a).
+    await header(win).getByRole('button', { name: 'Chi tiết' }).click();
     const prLink = header(win).getByRole('link', { name: 'Mở PR' });
     await expect(prLink).toHaveAttribute('href', PR_URL);
     await prLink.click();
@@ -193,9 +195,11 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
       await call(win, 'project.fetch', { projectId });
       await setLanguage(win, lang);
       await openSession(win, 'Phiên A');
+      await header(win).locator('.sh-details-toggle').click();
       await expect(header(win).locator('.sh-git-pr')).toHaveAttribute('href', PR_URL);
+      await header(win).locator('.sh-details-toggle').click();
       await expect(win.locator('nav.ss-bar .ss-step')).toHaveCount(Object.keys(done).length);
-      await shot(win, lang, 'session-pr', { mask: [win.locator('.ss-meta'), header(win).locator('.sh-git .sh-meta')] });
+      await shot(win, lang, 'session-pr', { mask: [win.locator('.ss-meta')] });
     }
   } finally {
     await app.close();

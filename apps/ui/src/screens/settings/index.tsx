@@ -5,9 +5,9 @@
 import { SETTINGS_CATEGORIES, type AppSettings } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
+import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { ScreenSidebar, useScreenLocation } from '../../shell/context.tsx';
-import { useDraftsIn } from '../../shell/drafts.ts';
 import { AgentSettings } from './AgentSettings.tsx';
 import { GeneralSettings } from './GeneralSettings.tsx';
 import { JevSettings } from './JevSettings.tsx';
@@ -20,18 +20,6 @@ export type SettingsCategory = AppSettings['ui']['settings']['category'];
 
 function isCategory(x: string | null): x is SettingsCategory {
   return x !== null && (SETTINGS_CATEGORIES as readonly string[]).includes(x);
-}
-
-/** Dấu "chưa lưu" cạnh tên danh mục còn bản nháp (R25). */
-function UnsavedMark({ category }: { category: SettingsCategory }) {
-  const { t } = useTranslation('f12');
-  if (useDraftsIn(`settings/${category}`) === 0) return null;
-  return (
-    <>
-      {' '}
-      <span className="sh-nav-note">{t('settings.unsaved')}</span>
-    </>
-  );
 }
 
 export default function SettingsScreen() {
@@ -52,7 +40,7 @@ export default function SettingsScreen() {
                 <li key={c}>
                   <button type="button" className="sh-nav-item" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
                     {t(`settings.category.${c}`)}
-                    <UnsavedMark category={c} />
+                    <UnsavedMark prefix={`settings/${c}`} />
                   </button>
                 </li>
               ))}

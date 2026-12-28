@@ -78,7 +78,8 @@ test('T-06-41, M2: implement từ UI với provider giả → check pass → duy
     await expect.poll(async () => (await call<{ state: string }>(win, 'session.get', { sessionId })).state, { timeout: 120_000 }).toBe('succeeded');
     expect(await stepStates(win, sessionId)).toMatchObject({ approve: 'passed', policy: 'passed', pr: 'passed' });
 
-    // F03 R1c: dòng git của header có link PR; bấm → main định mở đúng URL (bản E2E chỉ ghi lại, không mở trình duyệt).
+    // F03 R1a, R1c: "Chi tiết" của header có link PR; bấm → main định mở đúng URL (bản E2E chỉ ghi lại, không mở trình duyệt).
+    await win.locator('header.sh').getByRole('button', { name: 'Chi tiết' }).click();
     const prLink = win.getByRole('link', { name: 'Mở PR' });
     await expect(prLink).toHaveAttribute('href', PR_URL, { timeout: 30_000 });
     await prLink.click();

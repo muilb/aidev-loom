@@ -8,6 +8,7 @@ import type { ScreenId } from '../screens/ids.ts';
 import { createDraftStore, DraftContext } from '../shell/drafts.ts';
 import { PersistedShell } from '../shell/PersistedShell.tsx';
 import { SessionWindow } from '../shell/SessionWindow.tsx';
+import { useReportDrafts } from '../shell/window-bridge.ts';
 import { CrossWindowSync } from './CrossWindowSync.tsx';
 import { EngineRecovery } from './EngineRecovery.tsx';
 import { parseWindowMode, type WindowMode } from './window-mode.ts';
@@ -32,6 +33,7 @@ function WindowContent({ mode, initialScreen }: { mode: WindowMode; initialScree
 /** Gốc renderer: engine → cache truy vấn → i18n → khung. Test dựng App với engine giả và i18n riêng. */
 export function App({ engine, i18n, queryClient, initialScreen, windowMode }: AppProps) {
   const [drafts] = useState(createDraftStore);
+  useReportDrafts(drafts);
   const mode = windowMode ?? parseWindowMode(globalThis.location.search);
   return (
     <EngineProvider transport={engine}>
