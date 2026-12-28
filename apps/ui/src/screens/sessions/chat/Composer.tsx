@@ -3,7 +3,7 @@
 // Chỉ gửi được khi chat đang rảnh (`waiting(input)`). Bấm gửi là ô trống ngay (R4b); lỗi hiện theo mã (không dùng
 // `message`) và nội dung trở lại ô, đứng trước phần người dùng đã gõ thêm.
 import { findShortcut, type ApiError, type Id } from '@aidev/contracts';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { MENTION_LIST_ID, MentionList, mentionOptionId } from './MentionList.tsx';
@@ -16,9 +16,11 @@ export interface ComposerProps {
   canSend: boolean;
   /** Project của chat; `null` → không có gợi ý `@` (chat không truy cập file, AC-04-05). */
   projectId?: Id | null;
+  /** Ô chọn provider + model, đứng trong khung ô nhập cạnh nút Gửi (R6, §5). */
+  agent?: ReactNode;
 }
 
-export function Composer({ send: submit, canSend, projectId = null }: ComposerProps) {
+export function Composer({ send: submit, canSend, projectId = null, agent }: ComposerProps) {
   const { t } = useTranslation('f04');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -60,26 +62,31 @@ export function Composer({ send: submit, canSend, projectId = null }: ComposerPr
       }}
     >
       <MentionList mention={mention} label={t('mention.label')} />
-      <textarea
-        ref={inputRef}
-        className="ch-input"
-        aria-autocomplete="list"
-        aria-controls={mention.open ? MENTION_LIST_ID : undefined}
-        aria-activedescendant={mention.open ? mentionOptionId(mention.active) : undefined}
-        aria-label={t('composer.label')}
-        placeholder={t('composer.placeholder')}
-        value={text}
-        rows={3}
-        onChange={(e) => {
-          setText(e.target.value);
-          mention.track(e.target.value, e.target.selectionStart);
-        }}
-        onSelect={(e) => mention.track(e.currentTarget.value, e.currentTarget.selectionStart)}
-        onKeyDown={onKeyDown}
-      />
-      <button type="submit" className="ch-send" disabled={!ready}>
-        {t('composer.send')}
-      </button>
+      <div className="ch-box">
+        <textarea
+          ref={inputRef}
+          className="ch-input"
+          aria-autocomplete="list"
+          aria-controls={mention.open ? MENTION_LIST_ID : undefined}
+          aria-activedescendant={mention.open ? mentionOptionId(mention.active) : undefined}
+          aria-label={t('composer.label')}
+          placeholder={t('composer.placeholder')}
+          value={text}
+          rows={3}
+          onChange={(e) => {
+            setText(e.target.value);
+            mention.track(e.target.value, e.target.selectionStart);
+          }}
+          onSelect={(e) => mention.track(e.currentTarget.value, e.currentTarget.selectionStart)}
+          onKeyDown={onKeyDown}
+        />
+        <div className="ch-box-foot">
+          {agent}
+          <button type="submit" className="ch-send" disabled={!ready}>
+            {t('composer.send')}
+          </button>
+        </div>
+      </div>
       {error && (
         <p className="ch-error" role="alert">
           {t('composer.failed', { code: error.code })}

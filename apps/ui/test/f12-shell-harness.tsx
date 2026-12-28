@@ -1,7 +1,7 @@
 // Dựng màn F12 (Projects / Settings) trong khung thật (App → PersistedShell) với engine giả: vị trí ban đầu gieo
 // vào `settings.ui` (khung khôi phục bố cục lúc mở), khung lưu lại `ui.*` khi điều hướng.
 import type { AppSettings } from '@aidev/contracts';
-import { configure, render, screen } from '@testing-library/react';
+import { configure, fireEvent, render, screen } from '@testing-library/react';
 import { App } from '../src/app/App.tsx';
 import { createFakeEngine, type FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createQueryClient } from '../src/engine/query-client.ts';
@@ -31,4 +31,16 @@ export async function renderInShell(handlers: FakeHandlers, lng: 'vi' | 'ja' = '
   render(<App engine={engine} i18n={i18n} queryClient={queryClient} windowMode={{ kind: 'main' }} />);
   await screen.findByRole('navigation');
   return { engine, i18n, queryClient };
+}
+
+const editButton = (name: string) => screen.findByRole('button', { name: (n) => n === `Sửa ${name}` || n === `${name}を編集` }, { timeout: 5000 });
+
+/** Hàng của một vai trò trong bảng ở Settings › Agent (T-12-54). */
+export const roleRow = async (name: string) => (await editButton(name)).closest('tr') as HTMLElement;
+
+/** Khung sửa của một vai trò; chưa mở thì bấm "Sửa" ở hàng của nó. */
+export async function openRole(name: string) {
+  const button = await editButton(name);
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button);
+  return screen.findByRole('group', { name });
 }

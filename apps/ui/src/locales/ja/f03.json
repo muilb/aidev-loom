@@ -214,6 +214,10 @@
     "events": "イベント"
   },
   "changes": {
+    "total": "{{count}} ファイル",
+    "totalPartial": "（先頭 {{count}} ファイルの合計）",
+    "openAll": "すべて開く",
+    "closeAll": "すべて閉じる",
     "listLabel": "ベースからの変更ファイル",
     "loadFailed": "変更一覧を読み込めませんでした（{{code}}）。",
     "fileFailed": "ファイルの内容を読み込めませんでした（{{code}}）。",
@@ -274,6 +278,12 @@
     }
   },
   "events": {
+    "cards": "決定済みのカード",
+    "showCard": "カードを見る",
+    "submitted": "回答済み",
+    "copy": "コピー",
+    "copied": "コピーしました。",
+    "copyFailed": "コピーできませんでした。",
     "table": "セッションのイベント",
     "time": "日時",
     "type": "種類",

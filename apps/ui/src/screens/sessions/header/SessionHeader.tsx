@@ -85,7 +85,7 @@ export interface SessionHeaderProps {
   session: SessionDetail;
   /** Bước của session cho "Chi tiết"; `null` = chưa biết. */
   steps?: readonly StepView[] | null;
-  /** Phần thêm ở dòng hai (chọn provider/model, "Chạy workflow…" của chat — F04). */
+  /** Phần thêm ở dòng hai ("Chạy workflow…" của chat — F04). */
   extra?: ReactNode;
   /** Mở session này trong cửa sổ mới (R1d). Vắng = không mở được (cửa sổ phụ, không có bridge) → menu không có mục này. */
   onOpenInNewWindow?: ((sessionId: string) => void) | undefined;

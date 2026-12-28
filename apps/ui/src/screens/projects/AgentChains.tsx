@@ -45,6 +45,7 @@ function RoleOverride({ project, role, items, providers, allowed }: ChainProps) 
         defaultChain={inherited.chain}
         providers={providers}
         allowed={allowed}
+        readScope={undefined}
         saving={update.isPending}
         draftKey={`projects/${project.id}/agent/${role.id}`}
         onEdit={update.reset}

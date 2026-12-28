@@ -11,7 +11,7 @@ import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fa
 import { definitionOf, labelErrors, labelFieldsOf, labelValid, roleIdProblem, toDefinition, toLabel, usesRole, EMPTY_ROLE_FORM } from '../src/screens/settings/custom-role-model.ts';
 import { createFakeAgents, fakeProvider } from '../src/screens/settings/fake-agents.ts';
 import { FAKE_BUILT_IN_IMPLEMENT } from '../src/screens/workflows/fake.ts';
-import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+import { openRole, renderInShell, roleRow, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
 
@@ -97,8 +97,12 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
     await env.user.click(within(dlg).getByRole('button', { name: 'Tạo vai trò' }));
     await waitFor(() => expect(env.calls('role.save')).toEqual([{ id: 'tester', base: 'implementer', label: { vi: 'Tester' } }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const nested = await screen.findByRole('list', { name: 'Vai trò tuỳ chỉnh dựa trên Implementer (viết code)' });
-    const box = within(nested).getByRole('group', { name: 'Tester (tester)' });
+    const row = await roleRow('Tester (tester)');
+    // Hàng của vai trò tuỳ chỉnh nằm ngay dưới hàng của vai trò gốc.
+    expect(row.previousElementSibling).toBe(await roleRow('Implementer (viết code)'));
+    expect(within(row).getByText('tester · vai trò tuỳ chỉnh, dùng trong 0 workflow')).toBeTruthy();
+    expect(within(row).getByText('Dùng chuỗi của Implementer')).toBeTruthy();
+    const box = await openRole('Tester (tester)');
     expect(within(box).getByText('Theo vai trò gốc')).toBeTruthy();
     expect(within(box).getByText('Vai trò gốc: Implementer (viết code) (không đổi được) · Dùng trong 0 workflow')).toBeTruthy();
     // Chuỗi đang dùng = chuỗi implementer; ô chọn của vai trò không có Codex; không có ô đổi base.
@@ -151,16 +155,16 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
 
   it('F12 R6c: sửa vai trò đã có — chuỗi riêng / về chuỗi của base / onUnavailable, giữ nhãn, mô tả, base', async () => {
     const env = await setup({ roles: [SEC] });
-    const box = await screen.findByRole('group', { name: 'Reviewer bảo mật (security-reviewer)' }, LAZY);
-    expect(within(screen.getByRole('list', { name: 'Vai trò tuỳ chỉnh dựa trên Reviewer (review)' })).getByRole('group')).toBe(box);
+    const box = await openRole('Reviewer bảo mật (security-reviewer)');
+    expect((await roleRow('Reviewer bảo mật (security-reviewer)')).previousElementSibling).toBe(await roleRow('Reviewer (review)'));
     expect(within(box).getByText('Chuỗi riêng')).toBeTruthy();
     expect(within(box).getByText('Soát secret')).toBeTruthy();
     expect(within(box).getByText(/Dùng trong 2 workflow/)).toBeTruthy();
     await env.user.selectOptions(within(box).getByRole('combobox', { name: 'Khi model lỗi lúc chạy (không dùng được / hết hạn mức)' }), 'next');
     await waitFor(() => expect(env.calls('role.save')).toEqual([{ ...SEC, onUnavailable: 'next' }]));
-    await env.user.click(within(await screen.findByRole('group', { name: 'Reviewer bảo mật (security-reviewer)' })).getByRole('button', { name: 'Dùng chuỗi của vai trò gốc' }));
+    await env.user.click(within(await openRole('Reviewer bảo mật (security-reviewer)')).getByRole('button', { name: 'Dùng chuỗi của vai trò gốc' }));
     await waitFor(() => expect(env.settings.current().agents.customRoles).toEqual([{ id: SEC.id, base: 'reviewer', label: SEC.label, description: 'Soát secret', onUnavailable: 'next' }]));
-    expect(within(await screen.findByRole('group', { name: 'Reviewer bảo mật (security-reviewer)' })).getByText('Theo vai trò gốc')).toBeTruthy();
+    expect(within(await openRole('Reviewer bảo mật (security-reviewer)')).getByText('Theo vai trò gốc')).toBeTruthy();
     // Vai trò gốc không đổi: không lần lưu nào đổi base, và lệnh của vai trò gốc không bị gọi.
     expect(env.calls('role.save').every((c) => (c as RoleDefinition).base === 'reviewer')).toBe(true);
     expect(env.calls('settings.update')).toEqual([]);
@@ -168,7 +172,7 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
 
   it('F12 R6c: xoá vai trò đang được workflow dùng → cảnh báo kèm danh sách workflow; huỷ thì không xoá, đồng ý thì `role.remove`', async () => {
     const env = await setup({ roles: [SEC, { id: 'tester', base: 'implementer', label: 'Tester' }] });
-    const box = await screen.findByRole('group', { name: 'Reviewer bảo mật (security-reviewer)' }, LAZY);
+    const box = await openRole('Reviewer bảo mật (security-reviewer)');
     await env.user.click(within(box).getByRole('button', { name: 'Xoá vai trò' }));
     let dlg = await screen.findByRole('alertdialog', { name: 'Xoá vai trò Reviewer bảo mật?' });
     expect(within(dlg).getByText('2 workflow đang dùng vai trò này sẽ lỗi validate và không tạo session được:')).toBeTruthy();
@@ -181,12 +185,12 @@ describe('Settings › Agent › Vai trò tuỳ chỉnh (T-12-35)', () => {
     dlg = await screen.findByRole('alertdialog');
     await env.user.click(within(dlg).getByRole('button', { name: 'Xoá vai trò' }));
     await waitFor(() => expect(env.settings.current().agents.customRoles?.map((r) => r.id)).toEqual(['tester']));
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'Reviewer bảo mật (security-reviewer)' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sửa Reviewer bảo mật (security-reviewer)' })).toBeNull());
     expect(env.calls('role.remove')).toEqual([{ id: 'security-reviewer' }]);
 
     // Vai trò không workflow nào dùng: không đọc workflow, câu "không workflow nào".
     const reads = env.calls('workflow.get').length;
-    await env.user.click(within(screen.getByRole('group', { name: 'Tester (tester)' })).getByRole('button', { name: 'Xoá vai trò' }));
+    await env.user.click(within(await openRole('Tester (tester)')).getByRole('button', { name: 'Xoá vai trò' }));
     expect(within(await screen.findByRole('alertdialog')).getByText('Không workflow nào đang dùng vai trò này.')).toBeTruthy();
     expect(env.calls('workflow.get')).toHaveLength(reads);
   });
@@ -239,7 +243,7 @@ describe('Nhãn VI / JA của vai trò tuỳ chỉnh (T-12-35, Q7 của plan F12
     await env.user.click(create());
     await waitFor(() => expect(env.calls('role.save')).toEqual([{ id: 'tester', base: 'implementer', label: { ja: 'テスター' } }]));
     // Giao diện VI, nhãn chỉ có JA → hiện nhãn JA.
-    expect(await screen.findByRole('group', { name: 'テスター (tester)' })).toBeTruthy();
+    expect(await openRole('テスター (tester)')).toBeTruthy();
 
     dlg = await openAdd(env.user);
     await env.user.type(within(dlg).getByLabelText('Id'), 'qa');
@@ -247,12 +251,12 @@ describe('Nhãn VI / JA của vai trò tuỳ chỉnh (T-12-35, Q7 của plan F12
     await env.user.type(within(dlg).getByLabelText('Nhãn (JA)'), '品質');
     await env.user.click(create());
     await waitFor(() => expect(env.settings.current().agents.customRoles?.[1]).toEqual({ id: 'qa', base: 'implementer', label: { vi: 'Kiểm thử', ja: '品質' } }));
-    expect(await screen.findByRole('group', { name: 'Kiểm thử (qa)' })).toBeTruthy();
+    expect(await openRole('Kiểm thử (qa)')).toBeTruthy();
   });
 
   it('Sửa nhãn vai trò có nhãn chuỗi cũ: chuỗi vào ô VI, ô JA trống; lưu `{vi, ja}` giữ phần khác; cả hai trống → không lưu; lỗi engine hiện đúng ô', async () => {
     const env = await setup({ roles: [SEC] });
-    const box = await screen.findByRole('group', { name: 'Reviewer bảo mật (security-reviewer)' }, LAZY);
+    const box = await openRole('Reviewer bảo mật (security-reviewer)');
     await env.user.click(within(box).getByRole('button', { name: 'Sửa nhãn' }));
     const dlg = await screen.findByRole('dialog', { name: 'Sửa nhãn vai trò Reviewer bảo mật' });
     const vi = within(dlg).getByLabelText<HTMLInputElement>('Nhãn (VI)');
@@ -281,9 +285,9 @@ describe('Nhãn VI / JA của vai trò tuỳ chỉnh (T-12-35, Q7 của plan F12
 
   it('hiện nhãn theo ngôn ngữ giao diện (JA → ô JA, thiếu thì VI; nhãn chuỗi cũ giữ nguyên)', async () => {
     await setup({ lng: 'ja', roles: [{ id: 'tester', base: 'implementer', label: { vi: 'Kiểm thử', ja: 'テスター' } }, { id: 'qa', base: 'implementer', label: { vi: 'Chất lượng' } }, { id: 'old', base: 'implementer', label: 'Cũ' }] });
-    expect(await screen.findByRole('group', { name: 'テスター (tester)' }, LAZY)).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Chất lượng (qa)' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Cũ (old)' })).toBeTruthy();
-    expect(within(screen.getByRole('group', { name: 'テスター (tester)' })).getByRole('button', { name: 'ラベルを編集' })).toBeTruthy();
+    expect(await openRole('テスター (tester)')).toBeTruthy();
+    expect(await openRole('Chất lượng (qa)')).toBeTruthy();
+    expect(await openRole('Cũ (old)')).toBeTruthy();
+    expect(within(await openRole('テスター (tester)')).getByRole('button', { name: 'ラベルを編集' })).toBeTruthy();
   });
 });

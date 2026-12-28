@@ -263,6 +263,20 @@ describe('T-16-48 — đóng cửa sổ project còn bản nháp (F12 R25)', () 
     t.ww.openProject(A);
     expect([win.shown, t.ww.current(), t.made.length]).toEqual([true, win, 1]);
   });
+
+  it('hộp gỡ project hỏi số bản nháp ở cửa sổ riêng: kể cả đang ẩn; không có cửa sổ hoặc id sai dạng → 0', async () => {
+    const t = setup();
+    expect(t.ww.draftsOf(A)).toBe(0);
+    const win = await t.openA();
+    t.drafts.set(win, 2).set(t.main, 5);
+    expect([t.ww.draftsOf(A), t.ww.draftsOf(B), t.ww.draftsOf('../x'), t.ww.draftsOf(undefined)]).toEqual([2, 0, 0, 0]);
+    t.main.close();
+    win.close();
+    t.ww.hideLast();
+    expect([win.shown, t.ww.draftsOf(A)]).toEqual([false, 2]);
+    win.destroy();
+    expect(t.ww.draftsOf(A)).toBe(0);
+  });
 });
 
 describe('T-16-40 — chọn cửa sổ đích (F16 R24, R26)', () => {
@@ -311,7 +325,7 @@ describe('T-16-40 — báo cửa sổ khác (F16 R25)', () => {
       engine: { call, subscribe: () => () => undefined, state: () => 'ready' as const } as never,
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
-      openSession: () => true, openProject, focusMain: () => true, onCommand,
+      openSession: () => true, openProject, projectDrafts: () => 0, focusMain: () => true, onCommand,
       shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
       connection: readyConnection, broadcast: () => undefined,
       log: vi.fn(),

@@ -142,6 +142,7 @@
       "hint": "Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "confirm": "Gỡ {{name}} khỏi app? Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "unsaved": "Có thay đổi chưa lưu sẽ mất.",
+      "unsavedInWindow": "Cửa sổ riêng của project này còn thay đổi chưa lưu. Gỡ thì cửa sổ đó đóng và thay đổi sẽ mất.",
       "yes": "Gỡ"
     },
     "agent": {
@@ -544,6 +545,38 @@
       "planner": "Planner (lập kế hoạch)",
       "assistant": "Assistant (chat)"
     },
+    "roleShort": {
+      "implementer": "Implementer",
+      "reviewer": "Reviewer",
+      "planner": "Planner",
+      "assistant": "Assistant"
+    },
+    "roleHint": {
+      "implementer": "viết code",
+      "reviewer": "review",
+      "planner": "lập kế hoạch",
+      "assistant": "chat"
+    },
+    "table": {
+      "chain": "Chuỗi agent",
+      "onErrorTitle": "Khi model lỗi",
+      "onError": {
+        "fail": "Dừng bước",
+        "next": "Thử mục kế tiếp"
+      },
+      "source": "Cấu hình",
+      "edit": "Sửa",
+      "editRole": "Sửa {{role}}",
+      "inUse": "Đang dùng",
+      "baseChain": "Dùng chuỗi của {{base}}",
+      "customHint": "{{id}} · vai trò tuỳ chỉnh, dùng trong {{count}} workflow"
+    },
+    "panel": {
+      "title": "Sửa: {{role}}",
+      "close": "Đóng",
+      "chainHint": "(dùng dòng đầu tiên chạy được)",
+      "afterSave": "Có hiệu lực sau khi bấm Lưu."
+    },
     "usingDefault": "Đang dùng chuỗi mặc định built-in. Thêm dòng để sửa.",
     "emptyChain": "Chuỗi trống — thêm ít nhất một dòng hoặc dùng mặc định.",
     "chainOf": "Chuỗi agent: {{role}}",
@@ -574,7 +607,6 @@
     "addRow": "Thêm dòng",
     "save": "Lưu",
     "refillDefault": "Điền lại mặc định",
-    "undo": "Hoàn tác",
     "scopeBlocked": "Không dùng được ở cấp app: phạm vi đọc đang là \"Chỉ trong worktree\" mà provider này không ép được phạm vi đọc. Muốn dùng cho một project, cho phép ở Projects › Bảo mật của project đó.",
     "cancel": "Huỷ",
     "savedForNew": "Đã lưu — áp dụng cho session mới.",
@@ -657,7 +689,6 @@
       "useBase": "Dùng chuỗi của vai trò gốc",
       "baseFixed": "Vai trò gốc: {{base}} (không đổi được)",
       "workflowsUsing": "Dùng trong {{count}} workflow",
-      "nestedUnder": "Vai trò tuỳ chỉnh dựa trên {{base}}",
       "remove": "Xoá vai trò",
       "removeTitle": "Xoá vai trò {{name}}?",
       "removeHint": "Xoá khỏi cài đặt app. Vai trò cùng id trong .aidev/roles.yaml của project vẫn còn.",

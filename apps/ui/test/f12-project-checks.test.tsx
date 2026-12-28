@@ -73,7 +73,7 @@ describe('Tab Checks của project (T-12-31)', () => {
     expect(items[1]?.textContent).toContain('không đạt:');
     expect(items[1]?.textContent).toContain('exit 1');
     expect(items[1]?.textContent).toContain('1 test không đạt');
-    expect(within(items[1] as HTMLElement).getByRole('list', { name: '1 finding' }).textContent).toContain('src/cart.test.ts:12');
+    expect(within(items[1] as HTMLElement).getByRole('table', { name: '1 finding' }).textContent).toContain('src/cart.test.ts:12');
   });
 
   it('F08 R7: HEAD trùng commit cấu hình → không báo khác; "Chỉ chạy unit" gửi đúng một tên', async () => {

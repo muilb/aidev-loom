@@ -95,7 +95,9 @@
     "needsMe": "要対応",
     "running": "実行中",
     "failed": "エラー",
-    "archived": "アーカイブ済み"
+    "archived": "アーカイブ済み",
+    "more": "その他の絞り込み",
+    "moreActive": "その他の絞り込み（適用中：{{filter}}）"
   },
   "search": {
     "label": "セッションを検索",

@@ -1,23 +1,14 @@
 // Sidebar màn Sessions (F01 R1, R7, R10, R11): tiêu đề "Sessions" + nút lọc + nút `+`, ô tìm (engine lọc), cây.
 // Màn Sessions (index.tsx) đặt component này vào sidebar của khung (`<ScreenSidebar>`) và truyền hành động điều hướng.
-import { TreeFilterSchema, type Id, type ProjectHealth, type SessionNode, type TreeFilter } from '@aidev/contracts';
-import { ToggleGroup } from 'radix-ui';
+import type { Id, ProjectHealth, SessionNode, TreeFilter } from '@aidev/contracts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
-import { tKey } from '../../../i18n/keys.ts';
+import { SessionFilter } from './SessionFilter.tsx';
 import { SessionTreeView } from './SessionTreeView.tsx';
 import { useCollapsedProjects, useLocalCollapsed } from './useCollapsedProjects.ts';
 import { useSessionTree } from './useSessionTree.ts';
 import { useTreeCommands } from './useTreeCommands.ts';
-
-const FILTER_LABEL: Record<TreeFilter, string> = {
-  all: tKey('f01:filter.all'),
-  needs_me: tKey('f01:filter.needsMe'),
-  running: tKey('f01:filter.running'),
-  failed: tKey('f01:filter.failed'),
-  archived: tKey('f01:filter.archived'),
-};
 
 /** Id ô tìm; khung tìm ô này qua thuộc tính `data-sidebar-search` khi bấm `Ctrl+F` (F16 R13 `sidebar.find`). */
 export const SESSION_SEARCH_ID = 'session-search';
@@ -73,19 +64,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
           <span aria-hidden="true">+</span>
         </button>
       </div>
-      <ToggleGroup.Root
-        type="single"
-        className="ss-filters"
-        aria-label={t('filter.label')}
-        value={filter}
-        onValueChange={(v) => v && setFilter(v as TreeFilter)}
-      >
-        {TreeFilterSchema.options.map((f) => (
-          <ToggleGroup.Item key={f} value={f} className="ss-filter">
-            {t(FILTER_LABEL[f])}
-          </ToggleGroup.Item>
-        ))}
-      </ToggleGroup.Root>
+      <SessionFilter value={filter} onChange={setFilter} />
       <input
         id={SESSION_SEARCH_ID}
         data-sidebar-search
