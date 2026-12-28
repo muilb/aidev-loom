@@ -10,6 +10,7 @@ import {
 import { type BrowserWindow, Menu, type NativeImage, Notification, Tray, app, nativeImage } from 'electron';
 import { listActiveSessions } from './active-sessions.ts';
 import type { SubscriptionHub } from './bridge.ts';
+import type { DraftCounts } from './draft-counts.ts';
 import { type ActiveSessions, type CloseAction, type Lifecycle, type LifecycleDeps, createLifecycle, keyEventsFor } from './lifecycle.ts';
 import type { Log } from './log.ts';
 import { OVERLAY_SIZE, type Overlay, type OverlayState, createOverlay, overlayBitmap } from './overlay.ts';
@@ -28,6 +29,7 @@ export interface ShellControlsOptions {
   hub: SubscriptionHub;
   /** Cửa sổ chính và cửa sổ project (F16 §4.9). */
   windows: Pick<WorkWindows<BrowserWindow>, 'all' | 'current' | 'raise' | 'navigate' | 'hideLast'>;
+  drafts: DraftCounts;
   /** `<userData>`: đánh dấu đã hiện thông báo khay lần đầu. */
   userData: string;
   log: Log;
@@ -272,6 +274,8 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
       await opts.engine.call('session.pause', { sessionId, reason: 'app_quit' });
     },
     confirmQuit: dialogs.confirmQuit,
+    drafts: () => opts.drafts.total(),
+    confirmDiscard: (count) => dialogs.confirmDiscard(opts.windows.current(), count, 'quit'),
     showWaiting: dialogs.showWaiting,
     hideToTray(active) {
       if (!opts.windows.hideLast()) return;
