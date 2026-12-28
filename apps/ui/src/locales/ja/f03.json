@@ -2,6 +2,7 @@
   "transcript": {
     "label": "会話",
     "you": "あなた",
+    "codeBlock": "コードブロック",
     "turn": "{{provider}} · {{model}} · ターン {{turn}}",
     "empty": "まだ内容がありません。",
     "loadOlder": "以前のメッセージを読み込む",
