@@ -69,6 +69,14 @@ describe('Báo cáo usage (T-13-17)', () => {
     expect(t.calls()).toEqual([{ groupBy: 'project', range: { from, to: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - 1 } }]);
   });
 
+  it('F13 R7: thanh so sánh dài theo nhóm lớn nhất; dòng Tổng không có thanh, nhóm 0 token để trống', async () => {
+    const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    await setup({ data: { turns: [turn({ ...zero, input: 4000 }), turn({ ...zero, input: 1000, projectId: API }), turn({ ...zero, projectId: null })] } });
+    const bars = within(await table()).getAllByRole('row').slice(1).map((r) => r.querySelector('.au-usage-bar'));
+    expect(bars.map((b) => (b ? ((b.firstElementChild as HTMLElement | null)?.style.width ?? 'trống') : null))).toEqual([null, '100%', '25%', 'trống']);
+    expect(bars[1]?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('AC-13-14: lượt Claude và Codex → chi phí của Codex là "—", tổng ghi "chưa gồm N lượt không có chi phí"', async () => {
     const codex = { provider: 'codex', costUsd: null };
     const t = await setup({ data: { turns: [turn({ input: 9000 }), turn({ costUsd: 1.25 }), turn(codex), turn(codex), turn(codex)] } });

@@ -95,7 +95,9 @@
     "needsMe": "Cần tôi",
     "running": "Đang chạy",
     "failed": "Lỗi",
-    "archived": "Đã lưu trữ"
+    "archived": "Đã lưu trữ",
+    "more": "Bộ lọc khác",
+    "moreActive": "Bộ lọc khác, đang lọc: {{filter}}"
   },
   "search": {
     "label": "Tìm session",

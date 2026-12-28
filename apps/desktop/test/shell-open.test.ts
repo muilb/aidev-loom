@@ -34,7 +34,7 @@ function setup(session: { git?: object | null } | ApiFailure = { git: {} }) {
     pickFolder: async () => null,
     audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
     openSession: () => true,
-    openProject: () => true, onCommand: () => undefined, focusMain: () => true,
+    openProject: () => true, projectDrafts: () => 0, onCommand: () => undefined, focusMain: () => true,
     shell: createShellBridge({ engine: { call } as never, aidevHome: home, opener }),
     connection: readyConnection, broadcast: () => undefined,
     log,

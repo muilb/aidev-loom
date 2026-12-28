@@ -60,7 +60,8 @@ describe('sidebar: lọc, tìm, Xem thêm (T-01-04)', () => {
       projects: [],
     });
     await screen.findByRole('treeitem', { name: /Sửa lỗi đăng nhập/ });
-    await user.click(screen.getByRole('radio', { name: 'Lỗi' }));
+    await user.click(screen.getByRole('button', { name: 'Bộ lọc khác' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Lỗi' }));
     await waitFor(() => expect(screen.queryByRole('treeitem', { name: /Thêm validate email/ })).toBeNull());
     expect(treeCalls().at(-1)?.input).toMatchObject({ filter: 'failed' });
     await user.click(screen.getByRole('radio', { name: 'Tất cả' }));
@@ -70,6 +71,28 @@ describe('sidebar: lọc, tìm, Xem thêm (T-01-04)', () => {
     expect(treeCalls().at(-1)?.input).toMatchObject({ filter: 'all', query: 'validate' });
     // Gõ liên tục chỉ hỏi engine sau khi ngừng gõ (không mỗi phím một request).
     expect(treeCalls().filter((c) => (c.input as { query?: string }).query !== undefined).length).toBeLessThanOrEqual(2);
+  });
+
+  it('F01 R1, R7: ba mục trên một dòng, "Lỗi" và "Đã lưu trữ" ở nút "⋯"; đang lọc theo mục trong menu thì nút hiện tên mục', async () => {
+    const { treeCalls, user } = setup({ chats: 0, loose: [fakeNode(1, { title: 'Một' })], projects: [] });
+    await screen.findByRole('treeitem', { name: /Một/ });
+    const radios = () => screen.getAllByRole('radio').map((r) => [r.textContent, r.getAttribute('aria-checked')]);
+    expect(radios()).toEqual([['Tất cả', 'true'], ['Cần tôi', 'false'], ['Đang chạy', 'false']]);
+    const more = screen.getByRole('button', { name: 'Bộ lọc khác' });
+    expect(more.textContent).toBe('⋯');
+    await user.click(more);
+    const items = await screen.findAllByRole('menuitemradio');
+    expect(items.map((i) => [i.textContent, i.getAttribute('aria-checked')])).toEqual([['Lỗi', 'false'], ['Đã lưu trữ', 'false']]);
+    await user.click(items[1] as HTMLElement);
+    expect(await screen.findByRole('button', { name: 'Bộ lọc khác, đang lọc: Đã lưu trữ' })).toBe(more);
+    expect(more.textContent).toBe('Đã lưu trữ');
+    expect(more.hasAttribute('data-active')).toBe(true);
+    expect(radios().map((r) => r[1])).toEqual(['false', 'false', 'false']);
+    await waitFor(() => expect(treeCalls().at(-1)?.input).toMatchObject({ filter: 'archived' }));
+    await user.click(screen.getByRole('radio', { name: 'Cần tôi' }));
+    expect(more.textContent).toBe('⋯');
+    expect(more.hasAttribute('data-active')).toBe(false);
+    await waitFor(() => expect(treeCalls().at(-1)?.input).toMatchObject({ filter: 'needs_me' }));
   });
 
   it('AC-01-08: thu gọn thư mục ghi `ui.collapsedProjects`; dựng lại sidebar (khởi động lại) vẫn thu gọn', async () => {

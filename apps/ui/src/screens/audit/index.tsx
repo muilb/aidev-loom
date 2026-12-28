@@ -12,11 +12,11 @@ import { AuditList } from './AuditList.tsx';
 import { AuditNav, type AuditView } from './AuditNav.tsx';
 import { ExportPanel } from './ExportPanel.tsx';
 import { FilterButton, FilterSidebar, useFilterSidebar } from './FilterSidebar.tsx';
+import { RANGE_ERROR, UsageControls, useUsageOptions } from './UsageControls.tsx';
 import { UsageReport } from './UsageReport.tsx';
 import { VerifyStatus } from './VerifyStatus.tsx';
 import { isBusy, useAuditJob } from './audit-jobs.ts';
 import { EMPTY_DRAFT, countFilters, toAuditFilter, type AuditDraft } from './filter.ts';
-import type { UsageDraft } from './usage-model.ts';
 import { useAuditList } from './useAuditList.ts';
 import { useOpenEvent } from './useOpenEvent.ts';
 import './audit.css';
@@ -28,7 +28,7 @@ function AuditBody() {
   const [draft, setDraft] = useState<AuditDraft>(EMPTY_DRAFT);
   const [view, setView] = useState<AuditView>('events');
   const showUsage = view === 'usage';
-  const [usageDraft, setUsageDraft] = useState<UsageDraft | null>(null);
+  const usage = useUsageOptions();
   const verify = useAuditJob('verify');
   const exporting = useAuditJob('export');
   // Màn dựng lại khi đang xuất hoặc đã xuất xong → mở sẵn khung để thấy tiến độ, đường dẫn file.
@@ -37,12 +37,18 @@ function AuditBody() {
   const viewButton = useRef<HTMLButtonElement>(null);
   const exportId = useId();
   const res = toAuditFilter(draft, projectId);
+  const shownRes = showUsage ? usage.res : res;
+  const rangeError = shownRes.ok ? null : shownRes.error;
   const q = useAuditList(res.ok ? res.filter : null);
   const openEvent = useOpenEvent();
   const side = useFilterSidebar();
   const { layout, toggleSidebar } = useShell();
-  const select = (next: AuditView) => {
+  const show = (next: AuditView) => {
+    if (next === 'usage' && !showUsage) usage.opened();
     setView(next);
+  };
+  const select = (next: AuditView) => {
+    show(next);
     if (layout === 'wide') return;
     // Lớp phủ che nội dung vừa chọn: đóng nó, focus về nút cùng việc ở đầu màn (NFR-09).
     viewButton.current?.focus();
@@ -52,12 +58,12 @@ function AuditBody() {
     <>
       <FilterSidebar api={side}>
         <AuditNav view={view} onSelect={select} />
-        {!showUsage && <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />}
+        {showUsage ? <UsageControls options={usage} /> : <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />}
       </FilterSidebar>
       <div className="au-actions">
+        <FilterButton api={side} label={showUsage ? t('usage.options') : undefined} count={showUsage ? 0 : countFilters(draft)} />
         {!showUsage && (
           <>
-            <FilterButton api={side} count={countFilters(draft)} />
             <button
               ref={verifyButton}
               type="button"
@@ -74,20 +80,20 @@ function AuditBody() {
         )}
         {/* Hai mục ở sidebar đang khuất thì đổi bằng nút này. Một nút ở hai chế độ: bấm xong focus không mất (NFR-09). */}
         {side.needsButton && (
-          <button ref={viewButton} type="button" className="sh-btn" onClick={() => setView(showUsage ? 'events' : 'usage')}>
+          <button ref={viewButton} type="button" className="sh-btn" onClick={() => show(showUsage ? 'events' : 'usage')}>
             {t(showUsage ? 'usage.back' : 'usage.open')}
           </button>
         )}
       </div>
       {/* Lỗi khoảng ngày nằm cạnh ô nhập; sidebar ẩn thì báo ở đây, nếu không màn trống mà không rõ lý do. */}
-      {!showUsage && !res.ok && !side.shown && (
+      {!side.shown && rangeError && (
         <p role="alert" className="au-error">
-          {t('filter.rangeInvalid')}
+          {t(RANGE_ERROR[rangeError])}
         </p>
       )}
       {!showUsage && verify.view.phase !== 'idle' && <VerifyStatus {...verify} back={verifyButton} />}
       {!showUsage && showExport && <ExportPanel id={exportId} filter={res.ok ? res.filter : null} {...exporting} />}
-      {showUsage && <UsageReport draft={usageDraft} onChange={setUsageDraft} />}
+      {showUsage && <UsageReport options={usage} />}
       {!showUsage && res.ok && <AuditList q={q} onOpen={openEvent} onSession={(s) => setDraft({ ...draft, session: { id: s.id, seq: s.seq, title: s.title } })} />}
     </>
   );
