@@ -1,5 +1,5 @@
 # F01 — Sidebar session dạng cây
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R8 nhãn Huỷ, §6 `SessionNode` thêm `stateReason`, `resumable`, Owner duyệt 2026-12-10; R2 chat chỉ ở mục Chats, không trong cây project (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R2 dòng gợi ý dưới thư mục project trống, Owner chốt chữ 2026-12-15)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R8 nhãn Huỷ, §6 `SessionNode` thêm `stateReason`, `resumable`, Owner duyệt 2026-12-10; R2 chat chỉ ở mục Chats, không trong cây project (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R2 dòng gợi ý dưới thư mục project trống, Owner chốt chữ 2026-12-15; R1, R7, §5 bộ lọc một dòng, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
 
 ## 1. Mục tiêu
 Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con lồng nhau, biết ngay session nào cần mình. Bố cục theo ảnh tham khảo. Đây là sidebar của màn **Sessions** trong khung ứng dụng (F16).
@@ -13,7 +13,7 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
 - Là người dùng, tôi muốn thấy ngay session nào đang chờ tôi, để không làm chậm agent.
 
 ## 4. Hành vi
-- R1. Thứ tự từ trên xuống: tiêu đề **Sessions** (nút lọc, nút `+`) → mục **Chats** → session không thuộc project (mới nhất trên cùng) → các thư mục project (theo tên) → dòng **"+ Thêm project"** (mở luồng thêm project, F12 R1).
+- R1. Thứ tự từ trên xuống: tiêu đề **Sessions** (nút `+`) → bộ lọc (R7) → mục **Chats** → session không thuộc project (mới nhất trên cùng) → các thư mục project (theo tên) → dòng **"+ Thêm project"** (mở luồng thêm project, F12 R1).
 - R2. Mục **Chats** mở danh sách chat (F04 R8) ở khung chính; không bung trong sidebar.
   - **Chat chỉ có ở mục Chats**, không bao giờ nằm trong cây: kể cả chat gắn project cũng không hiện dưới thư mục
     project hay trong nhóm session không thuộc project. `session.tree` chỉ trả số chat (`chats: count`, §6).
@@ -48,7 +48,7 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
   - Session cha có con đang cần người → cha hiện thêm chấm cam nhỏ ở cuối dòng.
   - `queued`: tooltip hiện **lý do chờ** — hết slot (`maxParallel` / `maxPerProject`), giới hạn `max_parallel` của fanout, chờ lượt provider, chờ check `exclusive`, chờ giới hạn tốc độ 429 (02 §5, §6.1, §14.1).
   - Trình đọc màn hình đọc tên trạng thái, không đọc ký hiệu.
-- R7. Nút lọc: `Tất cả` | `Cần tôi` | `Đang chạy` | `Lỗi` | `Đã lưu trữ`; ô tìm theo tiêu đề / yêu cầu / tên workflow (lọc phía engine, `session.tree({filter})`).
+- R7. Bộ lọc nằm trên một dòng: Tất cả, Cần tôi, Đang chạy; Lỗi và Đã lưu trữ ở nút "⋯". Đang lọc theo mục trong "⋯" thì nút đó hiện tên mục. Ô tìm theo tiêu đề / yêu cầu / tên workflow (lọc phía engine, `session.tree({filter})`).
 - R8. Menu chuột phải: Đổi tên, Ghim, Lưu trữ, Huỷ (khi chạy — `session.cancel`, hộp xác nhận như F03 R8), Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Mở trong cửa sổ mới (F16 R12), Mở thư mục worktree, **Mở PR** (khi đã có PR), **Sao chép tên branch** (`aidev/<user>/…`, F10 R1), Sao chép yêu cầu. Thao tác huỷ/lưu trữ có xác nhận nếu session đang chạy.
 - R9. Session ghim: hiện đầu thư mục của nó.
 - R10. Nút `+`: mở hộp thoại Session mới (F02) với project đang chọn.
@@ -57,7 +57,8 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
 
 ## 5. Giao diện
 ```
-┌ Sessions          [lọc] [+] ┐
+┌ Sessions                [+] ┐
+│ Tất cả  Cần tôi  Đang chạy ⋯│
 │ [Chats]                     │
 │ ○ Hỏi về cấu trúc repo      │
 │ ▾ web-shop        ⚠  ⚙  +   │  ← ⚠: cần tin cậy lại; ⚙ + hiện khi hover

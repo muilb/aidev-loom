@@ -1,5 +1,5 @@
 # F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R6, R6b, R7, §5 hộp hai cột, Xem trước luôn mở, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
 
 ## 1. Mục tiêu
 Tạo session nhanh:
@@ -35,15 +35,15 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
   Form hiện `label`, `help`, `default`. Lỗi hiện tại từng trường.
 - R5. Project: đổi được trong hộp thoại. Workflow có `workspace: worktree` mà không chọn project → nút Bắt đầu bị vô hiệu, có lý do.
-- R6. **Xem trước** (mở rộng được):
+- R6. **Xem trước**. Hộp Session mới có hai cột: trái là project, yêu cầu, workflow, tham số, tiêu đề; phải là base, budget và phần Xem trước, luôn mở. Hộp hẹp thì một cột. Hàng nút Huỷ, Bắt đầu cố định ở chân hộp. Phần Xem trước gồm:
   - danh sách bước sẽ chạy (bước có `when` sai bị gạch);
   - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; mục được chọn chỉ nhờ `allowUnscopedProviders` (`unscoped`, F12 R16) → nhãn cảnh báo "provider này không bị giới hạn đọc" (AC-06-18); vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
   - budget;
   - mức cô lập thực tế (v1: "Mức A — agent có quyền như tài khoản của bạn");
   - Jev bật/tắt cho project;
   - **base**: `origin/main @ 3f2a1c9 (fetch 2 phút trước)`, ràng buộc nhóm đang áp.
-- R6b. **Budget của session**: đặt được ngay trong phần Xem trước (token, thời gian). Mặc định = giá trị của workflow; chỉ được **thấp hơn hoặc bằng** trần app đang đặt trong Settings (F12 R9, 02 §14.2). Budget workflow khai chỉ là mặc định, không phải trần: người dùng đặt cao hơn được, miễn ≤ trần app (Owner chốt 2026-12-21). Nhập cao hơn trần → lỗi tại trường, nút Bắt đầu vô hiệu. Workflow khai cao hơn trần → Xem trước giữ nguyên giá trị workflow khai (không tự cắt xuống trần) và báo vượt trần ngay khi mở; người dùng hạ ô token / phút xuống ≤ trần thì tạo được, còn số lượt không có ô nhập nên phải sửa workflow hoặc trần trong Settings (khớp F12 AC-12-07; Owner chốt 2026-12-21). Giá trị đã chọn ghi vào snapshot.
-- R7. **Base và cấu hình**: mặc định `origin/<branch base>` (F10 R1); tuỳ chọn "base local" (chọn branch local). Cảnh báo không chặn:
+- R6b. **Budget của session**: đặt được ngay trong hộp, ở cột phải (R6) (token, thời gian). Mặc định = giá trị của workflow; chỉ được **thấp hơn hoặc bằng** trần app đang đặt trong Settings (F12 R9, 02 §14.2). Budget workflow khai chỉ là mặc định, không phải trần: người dùng đặt cao hơn được, miễn ≤ trần app (Owner chốt 2026-12-21). Nhập cao hơn trần → lỗi tại trường, nút Bắt đầu vô hiệu. Workflow khai cao hơn trần → Xem trước giữ nguyên giá trị workflow khai (không tự cắt xuống trần) và báo vượt trần ngay khi mở; người dùng hạ ô token / phút xuống ≤ trần thì tạo được, còn số lượt không có ô nhập nên phải sửa workflow hoặc trần trong Settings (khớp F12 AC-12-07; Owner chốt 2026-12-21). Giá trị đã chọn ghi vào snapshot.
+- R7. **Base và cấu hình** (ở cột phải, R6): mặc định `origin/<branch base>` (F10 R1); tuỳ chọn "base local" (chọn branch local). Cảnh báo không chặn:
   - `.aidev/` ở working tree có thay đổi chưa commit hoặc chưa push — session dùng commit cấu hình, không dùng bản đó (02 §3.9);
   - chọn base local mà `.aidev/` khác bản nhóm → nhãn "cấu hình khác bản nhóm" (ràng buộc nhóm vẫn áp);
   - fetch lỗi → "base có thể cũ".
@@ -64,21 +64,23 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
 ## 5. Giao diện
 ```
-┌ Session mới ─────────────────────────────────────── [web-shop ▾] ┐
-│ Yêu cầu                                                          │
-│ ┌──────────────────────────────────────────────────────────────┐ │
-│ │ Thêm validate email cho form đăng ký▌                        │ │
-│ └──────────────────────────────────────────────────────────────┘ │
-│ Workflow  [lọc…]                  Gợi ý: Thực hiện một thay đổi (0.91) │
-│  ○ Chat                     Hỏi đáp, chỉ đọc            built-in │
-│  ● Thực hiện một thay đổi   plan → code → test → PR     built-in │
-│  ○ Một yêu cầu, nhiều đối tượng   fanout                built-in │
-│  ○ Sửa lỗi theo ticket      cần mã ticket               project  │
-│ ▸ Tham số: Duyệt plan trước khi code [ ]                         │
-│ ▸ Xem trước: plan → code → commit → test(≤3) → duyệt → policy → PR│
-│   implementer: claude / opus · budget 2M token, 60 phút · Mức A  │
-│                                    [Huỷ]  [Bắt đầu  Ctrl+Enter]  │
-└──────────────────────────────────────────────────────────────────┘
+┌ Session mới ─────────────────────────────────────┬──────────────────────────────────────┐
+│ Project   [web-shop ▾]                           │ Base    [origin/main ▾]              │
+│ Yêu cầu                                          │   @ 3f2a1c9 · fetch 2 phút trước     │
+│ ┌────────────────────────────────────────────┐   │ Budget  [2M] token  [60] phút        │
+│ │ Thêm validate email cho form đăng ký▌      │   │                                      │
+│ └────────────────────────────────────────────┘   │ Xem trước                            │
+│ Workflow  [lọc…]                                 │ 1 plan                               │
+│ Gợi ý: Thực hiện một thay đổi (0.91)             │ 2 code                               │
+│  ○ Chat                      built-in            │ 3 commit                             │
+│  ● Thực hiện một thay đổi    built-in            │ 4 test (≤3)                          │
+│  ○ Một yêu cầu, nhiều đối tượng  built-in        │ 5 duyệt                              │
+│  ○ Sửa lỗi theo ticket       project             │ 6 policy                             │
+│ Tham số: Duyệt plan trước khi code [ ]           │ 7 PR                                 │
+│ Tiêu đề   [Thêm validate email…]                 │ implementer: claude / opus · Mức A   │
+├──────────────────────────────────────────────────┴──────────────────────────────────────┤
+│                                                            [Huỷ]  [Bắt đầu  Ctrl+Enter] │
+└─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## 6. Dữ liệu và API
@@ -109,5 +111,5 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - AC-02-14: Trần token 2M, đặt budget 1M trong Xem trước → snapshot session có budget 1M; đặt 3M → lỗi tại trường budget, nút Bắt đầu vô hiệu, không tạo session.
 
 ## 8. Câu hỏi mở
-- (Đã chốt khi duyệt) Đặt budget trong hộp thoại: có, trong phần Xem trước, chỉ được thấp hơn hoặc bằng trần (R6b).
+- (Đã chốt khi duyệt) Đặt budget trong hộp thoại: có, ở cột phải (R6), chỉ được thấp hơn hoặc bằng trần (R6b).
 - (Để sau) "Workflow yêu thích" ghim đầu danh sách: xem lại khi số workflow > 10; ghi trong `ideas.md`.

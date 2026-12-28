@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -127,7 +127,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - **Thứ tự thẩm quyền** khi mâu thuẫn: code và test ở commit base > yêu cầu của session > tài liệu spec trong repo > memory nhóm > wiki > memory cá nhân. Prompt chèn (R26) nhắc agent theo thứ tự này.
   - Mâu thuẫn được **ghi lại**, không ghi đè im lặng: dòng `> ⚠️ Mâu thuẫn: … ([[id]] / nguồn)` trong thân, kèm đề xuất `update` / `supersede`.
   - Không chép **trạng thái hiện tại** (ticket đang mở, ai đang làm gì, số liệu thay đổi theo ngày) vào memory; chỉ ghi điều bền: vì sao, ảnh hưởng gì, liên quan tới đâu.
-- R18. Mục sai định dạng → **không** vào index, hiện lỗi ở màn Memory; session không fail vì memory sai.
+- R18. Mục sai định dạng → **không** vào index, hiện lỗi ở màn Memory; session không fail vì memory sai. Lỗi kho hiện thành một dòng có số lỗi và nút "Xem chi tiết".
 - R19. Ngôn ngữ tuỳ nhóm (VI / JA / EN). `tags`, `paths` và liên kết không phụ thuộc ngôn ngữ, là tín hiệu chính để tìm chéo ngôn ngữ ở v1.
 - R20. Kho xem được bằng Obsidian (wiki link `[[id]]`, frontmatter YAML). aidev không tạo hay đòi hỏi `.obsidian/`.
 - R21. **Lint tất định** (`aidev-cli memory lint`, chạy trong `aidev-cli verify` và màn Memory, không tốn token):
@@ -250,7 +250,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R54. Snapshot session (02 §3.10) ghi: phiên bản của từng nguồn (tree hash `.aidev/memory`, mốc episode, sha vault wiki), hash cấu hình memory, chiến lược `active` / `shadow` và phiên bản của chúng, `memoryHoldout`. Mỗi step run ghi danh sách unit đã chọn + lý do (R31) và hash khối. Resume dùng lại đúng khối đó (INV-04), không chọn lại.
 
 ### 4.10 Màn Memory
-- R55. Danh sách mục nhóm + cá nhân + wiki nằm ở sidebar, khung chính hiện mục đang chọn (F16 R2). Lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ; mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
+- R55. Danh sách mục nhóm + cá nhân + wiki nằm ở sidebar, khung chính hiện mục đang chọn (F16 R2). Lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ. Ô tag và nút "Lọc" trên một dòng; các bộ lọc còn lại nằm trong nút "Lọc", nút hiện số bộ lọc đang đặt. Mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
 - R56. Tab **Đề xuất**: pending / đã ẩn / đã chấp nhận / đã bỏ; mở được session nguồn.
 - R57. **"Thử truy xuất"**: nhập yêu cầu + chọn file + mức → xem kết quả của **từng chiến lược** cạnh nhau (điểm từng tín hiệu, vùng, cấp, token ước lượng) và khối sẽ chèn. Không gọi Jev trừ khi bấm "Hỏi Jev" (có xác nhận, tốn token).
 - R58. Tab **Chất lượng & chi phí**: chỉ số R51, chi phí R49, kết quả lint (R21), chạy eval trên dataset (R50).
