@@ -1,4 +1,14 @@
 /* Màn Workflows (F05 R1, §5). Màu chỉ từ CSS variables; nhãn "ghi đè" có chữ + ⚠, không chỉ dựa vào màu (NFR-09). */
+/* F16 R31: hết khung chính, tối đa 1 600 px rồi căn giữa; đoạn văn hẹp hơn để dễ đọc. */
+.wf-screen {
+  max-width: var(--w-two-col);
+  margin-inline: auto;
+}
+
+.wf-main p {
+  max-width: var(--w-prose);
+}
+
 .wf-title {
   margin: 0 0 var(--space-3);
 }
@@ -141,7 +151,6 @@
 /* Khung xem trước (F05 R5). Bước tự chèn "mờ" bằng `--fg-muted` + viền đứt, không dùng opacity: giữ tương phản AA. */
 .wf-preview {
   margin-top: var(--space-4);
-  max-width: 48rem;
 }
 
 .wf-preview h3 {
@@ -150,6 +159,7 @@
 }
 
 .wf-steps {
+  max-width: var(--w-steps);
   margin: 0 0 var(--space-2);
   padding-inline-start: 2.2em;
   display: flex;

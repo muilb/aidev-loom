@@ -70,3 +70,27 @@ describe('T-16-50: nền chung cho mọi màn', () => {
     expect(css.indexOf('.sh-btn-primary:disabled')).toBeGreaterThan(css.indexOf('.sh-btn:disabled'));
   });
 });
+
+describe('T-16-49: bề rộng Cần bạn, Workflows, Memory', () => {
+  const has = (file: string, selector: string, ...props: string[]) => {
+    const body = rule(read(file), selector).join().replace(/\s+/g, ' ');
+    for (const x of props) expect(body).toContain(x);
+  };
+
+  it('AC-16-28 (CSS): Cần bạn một cột 1 000 px, Workflows và Memory 1 600 px, đều căn giữa; không còn bề rộng viết cứng', () => {
+    has('screens/needs-you/needs-you.css', '.nq', 'max-width: var(--w-content);', 'margin-inline: auto;');
+    has('screens/workflows/workflows.css', '.wf-screen', 'max-width: var(--w-two-col);', 'margin-inline: auto;');
+    has('screens/workflows/workflows.css', '.wf-steps', 'max-width: var(--w-steps);');
+    has('screens/workflows/workflows.css', '.wf-main p', 'max-width: var(--w-prose);');
+    has('screens/memory/memory.css', '.mm', 'max-width: var(--w-two-col);', 'margin-inline: auto;');
+    has('screens/memory/memory.css', '.mm-main p', 'max-width: var(--w-prose);');
+    for (const f of ['needs-you/needs-you', 'workflows/workflows', 'memory/memory']) expect(read(`screens/${f}.css`)).not.toMatch(/\bmax-width:\s*\d+(px|rem);/);
+  });
+
+  it('F16 R31: Memory hai cột từ khung chính 900 px, chỉ khi mục có nội dung', () => {
+    const css = read('screens/memory/memory.css').replace(/\s+/g, ' ');
+    const wide = css.slice(css.indexOf('@container main (min-width: 900px)'));
+    expect(wide).toContain('.mm-cols:has(> .mm-content) { grid-template-columns: minmax(0, 1fr) max(300px, 28%); }');
+    expect(rule(read('screens/memory/memory.css'), '.mm-cols').join()).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
+  });
+});
