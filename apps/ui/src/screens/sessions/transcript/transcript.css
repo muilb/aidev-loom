@@ -4,6 +4,7 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
+  container: tr-tab / inline-size;
 }
 
 .tr-scroll {
@@ -18,6 +19,30 @@
 /* Có dòng "đang làm gì": khung chỉ cao bằng nội dung để dòng đó đứng ngay dưới dòng cuối; nội dung dài thì vẫn cuộn. */
 .tr-tab-live .tr-scroll {
   flex: 0 1 auto;
+}
+
+/* Khung hội thoại (F03 R15): tối đa `--w-content`, giữa khung chính, hẹp hơn thì co theo. Vùng cuộn vẫn rộng hết khung
+   chính nên thanh cuộn nằm sát mép. Mỗi phần là một container: `100cqi` ở dưới là bề rộng khung. */
+.tr-scroll > * {
+  max-width: var(--w-content);
+  margin-inline: auto;
+  container-type: inline-size;
+}
+
+/* Đủ chỗ thì chừa thanh cuộn đều hai bên: khung đúng giữa và thẳng hàng với phần nằm ngoài vùng cuộn. */
+@container tr-tab (min-width: 1060px) {
+  .tr-scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+}
+
+/* Dòng "đang làm gì", lỗi tải, chưa có nội dung: cùng khung, tính cả lề hai bên. */
+.tr-tab > :not(.tr-scroll) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--w-content) + 2 * var(--space-3));
+  margin-inline: auto;
+  padding-inline: var(--space-3);
 }
 
 .tr-canvas {
@@ -48,7 +73,16 @@
   color: var(--fg-muted);
 }
 
+/* `--tr-spare`: phần khung thừa bên phải đoạn văn. Đoạn văn và tin người dùng chừa nó ra; code và bảng lấn vào nó. */
+.tr-user,
+.md {
+  --tr-spare: max(0px, 100cqi - var(--w-prose));
+  margin-inline-end: var(--tr-spare);
+}
+
 .tr-user {
+  width: fit-content;
+  margin-inline-start: auto;
   background: var(--surface);
   border-radius: var(--radius);
   padding: var(--space-2) var(--space-3);
@@ -131,10 +165,15 @@ p.tr-tool-blocked {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow-x: auto;
+  overflow: auto;
   max-height: 320px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
+}
+
+/* Lấn hết khung ở mọi mức lồng (kể cả trong danh sách): đoạn văn quanh nó vẫn hẹp. */
+.md pre,
+.md table {
+  margin-inline-end: calc(-1 * var(--tr-spare));
 }
 
 .md {
