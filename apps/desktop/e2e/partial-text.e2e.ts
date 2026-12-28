@@ -138,7 +138,9 @@ test('AC-03-19: Dừng lượt khi khối đang viết → giữ phần đã hi�
 
     await win.reload();
     await openChat(win);
-    await expect(log(win).locator('.tr-error')).toHaveCount(1);
+    // Tự bấm dừng thì không phải lỗi (T-04-38).
+    await expect(log(win).getByText('Đã dừng lượt.')).toHaveCount(1);
+    await expect(log(win).locator('.tr-error')).toHaveCount(0);
     await expect(win.locator('.tr-partial')).toHaveCount(0);
     await expect(win.getByText(PARTS[0].trim())).toHaveCount(0);
   } finally {
