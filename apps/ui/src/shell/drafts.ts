@@ -68,7 +68,7 @@ export function useDraft<T>(key: string, saved: T): Draft<T> {
   const store = useDraftStore();
   const stored = useSyncExternalStore(store.subscribe, () => store.get(key)) as T | undefined;
   const dirty = stored !== undefined && !same(stored, saved);
-  // Sửa về đúng giá trị đã lưu, hoặc giá trị đã lưu đổi thành đúng bản nháp (cửa sổ khác lưu) → hết bản nháp.
+  // Giá trị đã lưu đổi thành đúng bản nháp (cửa sổ khác lưu) → hết bản nháp.
   const stale = stored !== undefined && !dirty;
   useEffect(() => {
     if (stale) store.clear(key);
@@ -78,7 +78,10 @@ export function useDraft<T>(key: string, saved: T): Draft<T> {
     dirty,
     set(next) {
       const current = (store.get(key) as T | undefined) ?? saved;
-      store.set(key, typeof next === 'function' ? (next as (c: T) => T)(current) : next);
+      const value = typeof next === 'function' ? (next as (c: T) => T)(current) : next;
+      // Không để effect ở trên lo: hàm này còn được gọi khi component đã bị gỡ (engine từ chối lưu sau khi rời tab).
+      if (same(value, saved)) store.clear(key);
+      else store.set(key, value);
     },
     reset: () => store.clear(key),
     saved(sent) {

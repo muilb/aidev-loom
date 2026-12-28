@@ -65,6 +65,16 @@ describe('kho bản nháp (T-12-52)', () => {
     expect(store.count('')).toBe(0);
   });
 
+  it('sửa về đúng giá trị đã lưu sau khi component đã bị gỡ → vẫn hết bản nháp', () => {
+    const store = createDraftStore();
+    const h = mount(store, ['a']);
+    act(() => h.result.current.set(['b']));
+    const last = h.result.current;
+    h.unmount();
+    last.set(['a']);
+    expect(store.count('')).toBe(0);
+  });
+
   it('useDraftsIn dựng lại khi số bản nháp dưới tiền tố đổi', () => {
     const store = createDraftStore();
     const h = renderHook(() => useDraftsIn('settings/limits'), within(store));
