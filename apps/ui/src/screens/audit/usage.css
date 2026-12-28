@@ -58,6 +58,38 @@
   max-width: 700px;
 }
 
+/* Thanh so sánh của cột token tính vào budget (R7). Khung hẹp: nằm dưới số, không làm bảng rộng thêm. */
+.au-usage-bar {
+  display: block;
+  height: 4px;
+  margin-top: 2px;
+}
+
+.au-usage-bar > span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+/* Khung rộng: thanh đứng sau số, tiêu đề cột vẫn thẳng với số. */
+@container main (min-width: 1200px) {
+  .au-usage .au-usage-tokens :is(th, td):nth-child(3) {
+    position: relative;
+    padding-inline-end: calc(200px + var(--space-3));
+  }
+
+  .au-usage-bar {
+    position: absolute;
+    inset-block-start: calc(var(--space-1) + 0.35em);
+    inset-inline-end: 0;
+    width: 200px;
+    height: 0.75em;
+    margin: 0;
+  }
+}
+
 .au-usage-total {
   font-weight: 600;
 }
