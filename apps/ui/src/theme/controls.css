@@ -1,0 +1,164 @@
+/* Kiểu dùng chung của mọi màn: nút, nhãn, ô nhập, bảng, dòng lỗi, khung hai cột, hộp thoại. Nạp một lần ở main.tsx, trước CSS
+   của từng màn. Màu chỉ từ CSS variables. */
+.sh-btn {
+  padding: 2px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.sh-btn:disabled {
+  cursor: default;
+  color: var(--fg-muted);
+}
+
+.sh-btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* Nút chính: dùng kèm `.sh-btn`. Tắt thì mờ đi, chữ vẫn là màu trên nền nhấn. */
+.sh-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.sh-btn-primary:disabled {
+  color: var(--accent-fg);
+  opacity: 0.6;
+}
+
+/* Nhãn ngắn cạnh tên. `data-tone` chỉ thêm màu: chữ trong nhãn phải tự nói đủ nghĩa (NFR-09). */
+.sh-badge {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.sh-badge[data-tone='ok'] {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.sh-badge[data-tone='warn'] {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.sh-badge[data-tone='danger'] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Hàng nhãn và điều khiển (R31: tối đa 640 px). */
+.sh-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  max-width: var(--w-row);
+}
+
+/* Ô nhập, ô chọn, ô nhiều dòng. */
+.sh-input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.sh-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* Ô nhập số: dùng kèm `.sh-input`, rộng cố định, không giãn theo cột (R31). */
+.sh-input-number {
+  width: var(--w-number);
+}
+
+/* Bảng dữ liệu: hết khung (R31). Bề rộng từng cột do màn đặt, vì cột nào được xuống dòng thì tuỳ bảng. */
+.sh-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sh-table th,
+.sh-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+/* Dòng lỗi tại ô hoặc dưới nhóm. */
+.sh-error-line {
+  margin: 0;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+/* Khung hai cột (R31): tối đa 1 600 px rồi căn giữa; khung chính dưới 1 200 px thì một cột. */
+.sh-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  max-width: var(--w-two-col);
+  margin-inline: auto;
+}
+
+@container main (min-width: 1200px) {
+  .sh-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dlg-overlay {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+.dlg-content {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 320px;
+  max-width: 480px;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.dlg-title {
+  margin: 0 0 var(--space-2);
+  font-size: 16px;
+}
+
+.dlg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* Hộp thoại nội dung dài (thêm project, F12 R2): rộng hơn, cuộn trong khung. */
+.dlg-wide {
+  top: 10%;
+  width: min(720px, 90vw);
+  max-width: none;
+  max-height: 80vh;
+  overflow: auto;
+}
