@@ -126,6 +126,10 @@ describe('risk-level — 03 §11.2', () => {
     expect(riskLevel({ files: [plan, f('docs/v2/features/F14-x/tasks.md')], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
     // Đổi tên từ ngoài docs/plans vào trong vẫn tính đường dẫn cũ.
     expect(riskLevel({ files: [f('docs/plans/a.md', { status: 'R', oldPath: 'docs/v2/features/F01-x/spec.md' })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    // Chỉ file tài liệu .md: script hay file khác dưới docs/plans vẫn cần mã task.
+    expect(riskLevel({ files: [f('docs/plans/phase2/lane-board.py')], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    expect(riskLevel({ files: [plan, f('docs/plans/phase2/lane-board.py')], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    expect(riskLevel({ files: [f('docs/plans/a.md', { status: 'R', oldPath: 'docs/plans/a.py' })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
     // Các luật tự nâng khác vẫn giữ.
     expect(riskLevel({ files: [f('docs/plans/a.md', { added: 401 })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
     expect(riskLevel({ files: [f('docs/plans/run.cmd', { status: 'A' })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);

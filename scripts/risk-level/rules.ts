@@ -114,10 +114,10 @@ export function escalations(input: RiskInput): Reason[] {
   return out;
 }
 
-const PLANS = /^docs\/plans\//;
+const PLANS = /^docs\/plans\/.+\.md$/;
 
 /**
- * PR chỉ đổi file kế hoạch hoặc biên bản dưới `docs/plans/` và không nhắm `main` thì không cần mã task
+ * PR chỉ đổi file kế hoạch hoặc biên bản (`.md`) dưới `docs/plans/` và không nhắm `main` thì không cần mã task
  * (Owner 2026-12-28, biên bản Phase 2 §6 mục 7). Đặc tả (`docs/v2/`) và PR vào `main` giữ quy tắc cũ.
  */
 function plansOnlyOffMain(input: RiskInput): boolean {
