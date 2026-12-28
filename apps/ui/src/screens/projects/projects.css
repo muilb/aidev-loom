@@ -114,6 +114,60 @@
   overflow-wrap: anywhere;
 }
 
+/* Các thẻ của một tab, và hàng "nhãn | điều khiển" trong thẻ (T-12-56). Hàng tối đa 640 px (F16 R31). */
+.pj-cards {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.pj-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.pj-card-head p {
+  margin: 0;
+}
+
+.pj-rows {
+  margin-bottom: 0;
+}
+
+.pj-field {
+  display: grid;
+  grid-template-columns: minmax(0, 12em) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  max-width: var(--w-row);
+  padding-block: var(--space-2);
+}
+
+.pj-field > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pj-field p {
+  margin: var(--space-1) 0 0;
+}
+
+.pj-field .sh-input {
+  width: 100%;
+}
+
+.pj-field .sh-input + .sh-btn {
+  margin-top: var(--space-1);
+}
+
+@container main (max-width: 480px) {
+  .pj-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .pj-edit,
 .pj-row,
 .pj-confirm {

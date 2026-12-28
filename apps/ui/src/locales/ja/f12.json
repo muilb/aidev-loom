@@ -106,7 +106,6 @@
     "overview": {
       "name": "表示名",
       "baseBranch": "既定のベースブランチ",
-      "path": "パス",
       "remote": "リモート",
       "noRemote": "リモート origin がありません",
       "lastFetch": "最終 fetch",
@@ -115,7 +114,12 @@
       "identity": "git の ID",
       "identityMissing": "git の ID がありません — git config user.name / user.email で設定してください。",
       "trust": "信頼",
-      "trustIs": "信頼状態：",
+      "git": "Git",
+      "settings": "設定",
+      "trustHint": {
+        "untrusted": "このマシンで実行されるコマンドを確認し、信頼するとセッションを実行できます。",
+        "needs_retrust": "変更されたコマンドを確認し、もう一度信頼すると実行を続けられます。"
+      },
       "trustState": {
         "untrusted": "未信頼",
         "trusted": "信頼済み",
@@ -127,7 +131,6 @@
     },
     "namespace": {
       "label": "ブランチの名前空間",
-      "save": "名前空間を保存",
       "use": "{{slug}} を使う",
       "invalid": "英小文字、数字、途中のハイフンだけを使い、{{max}} 文字以内で入力してください。",
       "reserved": "Windows のデバイス名のため使用できません。",
@@ -136,6 +139,7 @@
     },
     "remove": {
       "action": "アプリから外す",
+      "hint": "リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
       "confirm": "{{name}} をアプリから外しますか？リポジトリと worktree は削除されず、過去のセッションも閲覧できます。",
       "unsaved": "未保存の変更は失われます。",
       "unsavedInWindow": "このプロジェクトの別ウィンドウに未保存の変更があります。外すとそのウィンドウは閉じ、変更は失われます。",
