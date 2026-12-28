@@ -15,8 +15,8 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 ## 4. Hành vi
 **Theo phase:**
 - Phase 1 (đủ cho chat F04): R1 (tiêu đề, chip trạng thái, thời gian chạy, Huỷ), R4, R8, R9, R10.
-- Phase 2: R1 đầy đủ, R2, R3, R3b, R4c, R4d, R5, R6, R7, R11, R14, R15.
-- Phase 3 (đi cùng F07): R12, R13.
+- Phase 2: R1 đầy đủ, R2, R3, R4c, R4d, R5, R6, R7, R11, R14.
+- Phase 3: R12, R13 (đi cùng F07); bố cục mới của issue #447: R1a, phần dải bước gọn của R2, R3b, R15.
 
 - R1. **Header**: tiêu đề (sửa được), yêu cầu (một dòng, bấm để bung đầy đủ), workflow + nguồn, project, nhãn mức cô lập, chip trạng thái (+ lý do khi failed), đồng hồ thời gian chạy, thanh budget (token / phút đã dùng so với trần), nút điều khiển theo trạng thái:
   - `running`: Tạm dừng (ở ranh giới bước), Huỷ. Đã bấm Tạm dừng mà bước chưa xong (`SessionDetail.pausePending`, kể cả khi mở lại màn) → nút "Đang tạm dừng…" khoá, chip thêm "Tạm dừng sau bước này".
@@ -39,7 +39,8 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 - R3b. **Vị trí thẻ "Cần bạn"** theo bề rộng khung chính (không tính thanh icon và sidebar), áp cho mọi loại thẻ:
   - **Từ 1 100 px: cột duyệt** rộng 380 px ở bên phải, cạnh các tab. Nội dung thẻ cuộn riêng; dòng lý do (F09 R15), ô nhận xét và các nút luôn thấy ở đáy cột. Đổi tab không làm mất cột.
   - **Hẹp hơn 1 100 px: thanh** nằm giữa dải bước và các tab, gồm tên thẻ, tóm tắt hoặc dòng lý do, các nút và "Mở rộng". Bấm "Mở rộng", "Yêu cầu sửa" hoặc "Từ chối" → thanh bung ra tại chỗ, có đủ nội dung thẻ và ô nhận xét; hai nút sau đưa focus vào ô nhận xét. Thẻ `input` và thẻ quyết định (F09 R3, R11) chỉ có nút "Trả lời…" để mở, không chọn được phương án ngay trên thanh.
-  - Dòng lý do không bị cắt: thiếu chỗ thì xuống dòng.
+  - Thẻ có dòng trạng thái base (F09 R13) → thanh cũng hiện dòng đó mà không phải mở rộng, tách khỏi dòng lý do và không đổi kiểu nút. Không có → không chiếm chỗ.
+  - Dòng lý do và dòng trạng thái base không bị cắt: thiếu chỗ thì xuống dòng.
   - Kéo cửa sổ qua mốc 1 100 px khi đang viết nhận xét → chữ đã viết còn nguyên.
 - R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
 - R4c. **Câu trả lời hiện dần** (02 §5 "Chữ dở", §11): trong lúc agent viết, khối chữ đang viết hiện ở cuối lượt, cập nhật tối đa 10 lần/giây; áp dụng cho chat (F04) và mọi bước agent của workflow.
@@ -113,6 +114,7 @@ Hình minh hoạ các cỡ cửa sổ: issue #447. Sơ đồ dưới là khung c
 Khung chính hẹp hơn 1 100 px, thẻ thành thanh:
 ```
 │ Duyệt thay đổi  ⚠ unit trượt · 2 finding lớn mở  Mở rộng ▾   [Duyệt] [Yêu cầu sửa] [Từ chối] │
+│ Base đã tiến 2 commit · xung đột: src/auth/login.ts                                          │
 │ [Hội thoại] [Thay đổi 12] [Kiểm tra 2] [Sự kiện]                                             │
 ```
 Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
@@ -126,7 +128,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 17–28; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 17–24; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ), 25–28.
 
 - AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
 - AC-03-02: Bấm Huỷ (và xác nhận) khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
@@ -151,7 +153,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-23: Gửi tin chat khi session phải xếp hàng (hết slot hoặc chờ lượt provider), rời màn hay tải lại rồi quay lại → tin hiện đúng một lần ở cuối hội thoại; lượt của tin bắt đầu → mục tin nhắn của transcript thay chỗ, vẫn một dòng. Mở cùng session ở hai cửa sổ → mỗi cửa sổ một dòng.
 - AC-03-24: Engine thoát giữa lượt khi khối đang viết → khối giữ phần đã hiện, mờ, nhãn "Bị ngắt — phần này không được lưu", không còn `aria-busy`, không con trỏ; dòng "đang làm gì" báo engine đã dừng, không đồng hồ. Engine chạy lại → hội thoại tự đọc lại, session hiện `interrupted`, không mục nào lặp, khối bị ngắt còn tới khi rời màn, không có khối đang viết mới. Hai cửa sổ cùng session → cả hai như vậy. Tải lại màn → không còn khối đó.
 - AC-03-25: Session chờ duyệt, khung chính 1 100 px → cột duyệt 380 px bên phải, các nút thấy được mà không phải cuộn trang, kể cả thẻ có nhiều finding; khung chính 1 099 px → thanh nằm trên các tab. Đang viết nhận xét, kéo cửa sổ qua mốc này → chữ còn nguyên.
-- AC-03-26: Ở dạng thanh, bấm "Yêu cầu sửa" → thanh bung ra, focus ở ô nhận xét, chưa có quyết định nào được gửi. Thẻ quyết định ở dạng thanh → không có nút phương án cho tới khi mở.
+- AC-03-26: Ở dạng thanh, bấm "Yêu cầu sửa" → thanh bung ra, focus ở ô nhận xét, chưa có quyết định nào được gửi. Thẻ quyết định ở dạng thanh → không có nút phương án cho tới khi mở. Thẻ duyệt có diff ở dạng thanh, base đã tiến và có xung đột → thanh hiện "Base đã tiến N commit" kèm file xung đột khi chưa mở rộng; không có vấn đề nào khác thì Duyệt vẫn là nút chính.
 - AC-03-27: Khung chính 1 592 px → khung hội thoại 1 000 px ở giữa, đoạn văn ≤ 760 px, mép phải tin người dùng trùng mép phải đoạn văn; cùng bề rộng đó khi có cột duyệt → khung hội thoại vẫn 1 000 px, ở giữa phần bên trái cột, không bị cột che; khung chính 800 px → khung hội thoại co theo, trang không cuộn ngang.
 - AC-03-28: Header không có cảnh báo git → đúng hai dòng; sau bước `git.pr` mà base đã tiến → có dòng thứ ba. Bước bị bỏ qua vẫn có tên, ở cuối dải bước sau nhãn "bỏ qua:"; step type đọc được bằng trình đọc màn hình. Chỉ dùng bàn phím mở "Chi tiết" → thấy branch đầy đủ và step type của từng bước.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).

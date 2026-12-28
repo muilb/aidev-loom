@@ -48,7 +48,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
   - "Mở lại" đưa về `reopened`.
   - Cả hai chỉ qua command UI (INV-10) và ghi event `finding_dismissed` / `finding_reopened` với `actor=user`.
   - Session đang `failed: stuck` có thể resume ngay sau khi bỏ qua.
-- R13. **Trạng thái base** (F10 R5b): thẻ duyệt có `show: [diff]` hiện một dòng khi base đã tiến: "Base đã tiến N commit" và, nếu có, "xung đột: <file>…" (tối đa 5 file, còn lại "và K file khác"). Chỉ để người duyệt biết; không chặn, không đổi nút.
+- R13. **Trạng thái base** (F10 R5b): thẻ duyệt có `show: [diff]` hiện một dòng khi base đã tiến: "Base đã tiến N commit" và, nếu có, "xung đột: <file>…" (tối đa 5 file, còn lại "và K file khác"). Chỉ để người duyệt biết; không chặn, không đổi nút. Thẻ ở dạng thanh cũng hiện dòng này (F03 R3b).
 - R14. **Memory đề xuất** (F15 R37–R38, phase 3): thẻ có `show: [memory]` hiện các đề xuất memory của session.
   - Mỗi đề xuất: Chấp nhận / Sửa / Bỏ, và hành động (mục mới / cập nhật / thay thế / đánh dấu deprecated) — chọn sẵn theo `memory.same` nếu Jev chắc, người đổi được.
   - Đề xuất bị `memory.worth_keeping` ẩn nằm trong dòng "N đề xuất đã ẩn", mở ra được.
@@ -100,7 +100,7 @@ Phím `A`/`C`/`R` chỉ hoạt động khi thẻ đang được focus (tránh du
 - AC-09-16: Check đạt ở commit cũ hơn `headSha` → thẻ không hiện ✓ cho check đó, ghi cả hai commit, Duyệt là nút thường.
 - AC-09-17: Chỉ có cảnh báo của Jev hoặc base đã tiến → Duyệt vẫn là nút chính. Finding `major` bị bỏ qua (R12) → không còn trong lý do; mở lại → có lại.
 
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12, 14–17. Phase 3: AC 13 (cần đề xuất và commit memory của F15, Phase 3; Q-F09-3).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12. Phase 3: AC 13 (cần đề xuất và commit memory của F15, Phase 3; Q-F09-3), 14–17.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Thông báo OS: mặc định bật cho approval (và input của workflow), tắt cho chat (R1).
