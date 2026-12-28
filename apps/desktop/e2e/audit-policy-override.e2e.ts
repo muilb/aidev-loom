@@ -40,8 +40,7 @@ async function violatingSession(win: Page, projectId: string, title: string): Pr
 async function decideOnCard(win: Page, button: 'Override' | 'Từ chối', reason: string): Promise<void> {
   const card = win.getByRole('region', { name: /^Cần bạn · / });
   await expect(card).toContainText('npm.cmd');
-  // Khung chính hẹp hơn 1 100 px: thẻ là thanh, ô lý do ẩn tới khi mở rộng (F03 R3b).
-  const expand = win.getByRole('button', { name: 'Mở rộng', exact: true });
+  const expand = win.getByRole('button', { name: 'Mở rộng', exact: true }); // Khung chính dưới 1 100 px: ô lý do ẩn tới khi mở (F03 R3b).
   if (await expand.isVisible()) await expand.click();
   await card.getByRole('textbox', { name: /^Lý do override/ }).fill(reason);
   await card.getByRole('button', { name: new RegExp(`^${button}`) }).click();
