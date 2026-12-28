@@ -150,6 +150,8 @@ Bản đóng gói từ `int/p2-2a` @ `f1a03518`, cùng ngày; Jev `jev-1.14.0`, 
 
 ## Chưa kiểm
 
+Các mục dưới đây, trừ Codex, đã thử tiếp ở [các ca nhỏ còn sót](windows-ca-nho.md).
+
 - Mục 3 với câu trả lời thật của Codex.
 - AC-16-26: lời gọi đang chờ nhận lỗi `engine_unavailable`; dòng báo ở nhiều cửa sổ; engine chết 4 lần liên tiếp; engine cũ không dừng
   được; thoát app lúc engine không chạy.
