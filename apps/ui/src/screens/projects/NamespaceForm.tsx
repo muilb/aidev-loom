@@ -4,13 +4,15 @@ import { BRANCH_LIMITS, NamespaceSchema, isWindowsReservedName, suggestNamespace
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
+import { useDraft } from '../../shell/drafts.ts';
 import { useProjectCommand } from './hooks.ts';
 
 export function NamespaceForm({ project }: { project: Project }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const update = useProjectCommand('project.update');
-  const [text, setText] = useState(project.settings.namespace ?? '');
+  const draft = useDraft(`projects/${project.id}/overview/namespace`, project.settings.namespace ?? '');
+  const text = draft.value;
   const [tried, setTried] = useState(false);
   const value = text.trim();
   const valid = value === '' || NamespaceSchema.safeParse(value).success;
@@ -20,7 +22,7 @@ export function NamespaceForm({ project }: { project: Project }) {
   const showError = (tried && !valid) || rejected;
 
   function edit(next: string) {
-    setText(next);
+    draft.set(next);
     update.reset();
   }
 
@@ -31,7 +33,7 @@ export function NamespaceForm({ project }: { project: Project }) {
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        if (valid) update.mutate({ projectId: project.id, settings: { namespace: value === '' ? null : value } });
+        if (valid) update.mutateAsync({ projectId: project.id, settings: { namespace: value === '' ? null : value } }).then(() => draft.saved(text), () => undefined);
       }}
     >
       <label htmlFor={`${id}-ns`}>{t('projects.namespace.label')}</label>
