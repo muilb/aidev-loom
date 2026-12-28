@@ -6,7 +6,7 @@ Biên bản đóng Phase 2 theo [kế hoạch Phase 2](README.md) §3 và §6 (L
 Ra Soat ghi ở [demo-checklist](demo-checklist.md) (PR #716).
 
 **Kết quả: năm tiêu chí thoát có căn cứ; tiêu chí 2 còn nợ phần Codex trên bản mới. Owner chốt M3 đạt ngày 2026-12-28
-(theo biên bản demo của Ra Soat). Các câu ở §6 chờ Owner chọn trước khi chốt phạm vi Phase 3.**
+(theo biên bản demo của Ra Soat) và duyệt các quyết định ở §6 cùng ngày, gồm phạm vi Phase 3.**
 
 ## 1. Tiêu chí thoát (kế hoạch §3)
 
@@ -80,13 +80,18 @@ Nhiều PR chỉ có tài liệu bị gắn mức 2 vì tiêu đề không có m
 | T-08-15 | Xem xét: `max_diff_lines` với file nhị phân |
 | T-09-11 | Khối `memory` trên thẻ duyệt (F09 R14) |
 | T-03-32, T-03-33, T-03-34, T-09-18, T-12-52, T-12-53, T-13-25, T-16-48, T-16-49 | Sprint giao diện (12 AC mới của #680), đang làm ở #690 trên nhánh `int/ui-447` |
+| (chưa có task) | Điều phối nhiều người (F17, ADR-019): làm ở đầu Phase 3. Bản nháp nằm trong tài liệu riêng của Owner, chưa đưa lên repo |
 
 Ngoài ra: các AC ghi Phase 3 ở dòng "Theo phase" của từng spec (81 ID chưa có test); F07 (Phase 3), F11 (Phase 4).
 
-## 6. Câu hỏi chờ Owner chọn
+## 6. Quyết định của Owner (2026-12-28)
 
-1. **Gộp `int/p2-2a` vào `main`:** PR gộp cần Owner đồng ý riêng.
-2. **Package chạm hoặc sát trần LOC:** `service-project` ở 1 600 / 1 600 và sáu package khác ≥ 90 % (§2). Theo ADR-014 §4 việc này vào plan kế tiếp: tách package hay nâng trần bằng ADR, và làm ở đầu Phase 3 hay khi có task chạm tới?
-3. **Codex:** thử lại vào lúc nào, và có chặn việc gì của Phase 3 không?
-4. **Phạm vi Phase 3:** chốt danh sách ở §5 (đóng băng phạm vi, 03 §6), gồm cả cách tính sprint giao diện trong ngân sách change request của phase.
-5. **Nhãn mức rủi ro:** PR chỉ có tài liệu mà tiêu đề không có mã task đang bị gắn mức 2. Có muốn đổi quy tắc để những PR này về mức 0 không?
+| # | Việc | Quyết định |
+|---|---|---|
+| 1 | Biên bản demo M3 (#716) | **Merge** vào `int/p2-2a` |
+| 2 | Biên bản này (#729) | **Merge** vào `int/p2-2a` |
+| 3 | Gộp `int/p2-2a` vào `main` (#730) | **Merge** khi CI và e2e chạy lại trên commit int cuối đều xanh |
+| 4 | Bảy package chạm hoặc sát trần LOC (§2) | **Không nâng trần.** Tách package khi có task chạm tới |
+| 5 | Thử lại Codex | Thử lại khi máy Owner đăng nhập được Codex; **không chặn việc nào** |
+| 6 | Phạm vi Phase 3 | **Chốt:** các việc chuyển sang ở §5, sprint giao diện đang làm (#690), và phần điều phối nhiều người (F17, ADR-019) làm ở đầu phase |
+| 7 | Nhãn mức rủi ro | PR chỉ đổi file kế hoạch hoặc biên bản về **mức 0**, không cần hỏi Owner. Đặc tả và PR vào `main` vẫn hỏi Owner. Sửa quy tắc ở một PR riêng |
