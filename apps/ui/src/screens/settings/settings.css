@@ -43,6 +43,12 @@
   color: var(--accent-fg);
 }
 
+/* Danh mục đang mở có nền nhấn: dấu "chưa lưu" lấy màu chữ của nút để vẫn đủ tương phản (NFR-09). */
+.st-nav button[aria-current='page'] .sh-badge {
+  border-color: currentcolor;
+  color: inherit;
+}
+
 .st-content {
   flex: 1;
   min-width: 0;

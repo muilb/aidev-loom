@@ -35,11 +35,15 @@ function ToolCall({ row }: { row: ToolRow }) {
       {open && (
         <div id={detailId} className="tr-tool-detail">
           <p className="tr-label">{t('transcript.tool.input')}</p>
-          <pre>{formatToolInput(row.input)}</pre>
+          <pre tabIndex={0} role="group" aria-label={t('transcript.tool.input')}>
+            {formatToolInput(row.input)}
+          </pre>
           {row.resultSummary !== null && (
             <>
               <p className="tr-label">{t('transcript.tool.result')}</p>
-              <pre>{row.resultSummary}</pre>
+              <pre tabIndex={0} role="group" aria-label={t('transcript.tool.result')}>
+                {row.resultSummary}
+              </pre>
             </>
           )}
         </div>
