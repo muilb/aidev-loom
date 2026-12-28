@@ -3,6 +3,7 @@ import { CONSOLIDATOR_IDS, MEMORY_CORE_WARN_BYTES, RETRIEVAL_STRATEGY_IDS, type 
 
 /** Khoá ghi đè được của memory (`ProjectSettingsV2.memory`). */
 export type MemoryKey = keyof ProjectMemorySettings;
+export const MEMORY_KEYS: readonly MemoryKey[] = ['enabled', 'level', 'retrieval', 'consolidate', 'holdout'];
 
 /** Nguồn của giá trị hiệu lực: ghi đè trên máy ← `.aidev/memory.yaml` ← mặc định (F15 R14). `enabled` không có trong file. */
 export type MemorySource = 'local' | 'file' | 'default';

@@ -175,6 +175,14 @@ export async function openProjectTab(win: Page, name: string, tab: string): Prom
   await win.keyboard.press('Control+3');
   await expect(win.locator('.shell-iconbar-button[data-screen="projects"]')).toHaveAttribute('aria-current', 'page');
   await win.locator('.shell-sidebar').getByText(name, { exact: true }).filter({ visible: true }).first().click();
+  // Cửa sổ dưới 1 100 px: danh mục tab là ô chọn "Mục" (F12 R23).
+  const select = win.locator('.pj-tab-select select');
+  await expect(win.getByRole('tab', { name: tab }).or(select)).toBeVisible();
+  if (await select.isVisible()) {
+    await select.selectOption({ label: tab });
+    await expect(win.locator('.pj-tab-content:visible')).toHaveAccessibleName(tab);
+    return;
+  }
   await win.getByRole('tab', { name: tab }).click();
   await expect(win.getByRole('tab', { name: tab, selected: true })).toBeVisible();
 }

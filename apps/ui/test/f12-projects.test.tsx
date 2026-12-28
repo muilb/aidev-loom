@@ -91,7 +91,8 @@ describe('Projects (T-12-06)', () => {
     expect(await screen.findByText('pnpm test')).toBeTruthy();
     await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
     await waitFor(() => expect(env.store.list().find((p) => p.name === 'later checks')?.trust.state).toBe('trusted'));
-    expect(await within(trustRow).findByText('Đã tin cậy')).toBeTruthy();
+    expect(await screen.findByText('Đã tin cậy')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Tin cậy' })).toBeNull();
     expect(screen.queryByRole('button', { name: /later checks: Chưa tin cậy/ })).toBeNull();
   });
 
@@ -157,14 +158,24 @@ describe('Projects (T-12-06)', () => {
     expect(screen.getByText('claude / claude-opus-5-5')).toBeTruthy();
   });
 
+  it('F12 R23: đầu trang có tên, nhãn tin cậy, đường dẫn; tab Tổng quan chia thẻ Git, Cài đặt, Gỡ khỏi app', async () => {
+    await setup({ projectId: FAKE_PROJECT_IDS.webShop, tab: 'overview' });
+    const head = (await screen.findByRole('heading', { name: 'web-shop', level: 2 })).closest('header') as HTMLElement;
+    expect(within(head).getByText('Đã tin cậy').dataset.tone).toBe('ok');
+    expect(head.querySelector('code')?.textContent).toBe('D:\\repos\\web shop');
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Git', 'Cài đặt', 'Gỡ khỏi app']);
+    expect(panel.getByRole('region', { name: 'Gỡ khỏi app' }).textContent).toContain('Repo và worktree không bị xoá');
+  });
+
   it('NFR-09: đổi tab bằng phím mũi tên; mọi tab đều là tab thật', async () => {
     const env = await setup();
     await screen.findByRole('heading', { name: 'web-shop' });
     screen.getByRole('tab', { name: 'Tổng quan' }).focus();
-    await env.user.keyboard('{ArrowRight}');
+    await env.user.keyboard('{ArrowDown}');
     expect(screen.getByRole('tab', { name: 'Checks' }).getAttribute('aria-selected')).toBe('true');
     // Checks (T-12-31), Workflows (T-12-48), Memory (T-12-33) đều là tab thật: không còn chuỗi giữ chỗ.
-    await env.user.keyboard('{ArrowRight}{ArrowRight}');
+    await env.user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getByRole('tab', { name: 'Memory' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('button', { name: 'Mở màn Memory' })).toBeTruthy();
     expect(screen.queryByText('Tính năng này có ở phase sau.')).toBeNull();

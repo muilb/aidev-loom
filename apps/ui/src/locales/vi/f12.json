@@ -23,6 +23,7 @@
       "teamConfigDiffers": "Cấu hình .aidev/ trên máy khác bản nhóm trên origin."
     },
     "tabsLabel": "Chi tiết project",
+    "tabSelect": "Mục",
     "tab": {
       "overview": "Tổng quan",
       "checks": "Checks",
@@ -106,7 +107,6 @@
     "overview": {
       "name": "Tên hiển thị",
       "baseBranch": "Branch base mặc định",
-      "path": "Đường dẫn",
       "remote": "Remote",
       "noRemote": "Không có remote origin",
       "lastFetch": "Fetch lần cuối",
@@ -115,7 +115,12 @@
       "identity": "Danh tính git",
       "identityMissing": "Thiếu danh tính git — đặt bằng git config user.name / user.email.",
       "trust": "Tin cậy",
-      "trustIs": "Trạng thái tin cậy:",
+      "git": "Git",
+      "settings": "Cài đặt",
+      "trustHint": {
+        "untrusted": "Xem các lệnh sẽ chạy trên máy rồi tin cậy để chạy được session.",
+        "needs_retrust": "Xem các lệnh đã đổi rồi tin cậy lại để chạy tiếp."
+      },
       "trustState": {
         "untrusted": "Chưa tin cậy",
         "trusted": "Đã tin cậy",
@@ -127,7 +132,6 @@
     },
     "namespace": {
       "label": "Namespace của branch",
-      "save": "Lưu namespace",
       "use": "Dùng {{slug}}",
       "invalid": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang ở giữa, tối đa {{max}} ký tự.",
       "reserved": "Tên này là tên thiết bị của Windows, không dùng được.",
@@ -136,6 +140,7 @@
     },
     "remove": {
       "action": "Gỡ khỏi app",
+      "hint": "Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "confirm": "Gỡ {{name}} khỏi app? Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "unsaved": "Có thay đổi chưa lưu sẽ mất.",
       "unsavedInWindow": "Cửa sổ riêng của project này còn thay đổi chưa lưu. Gỡ thì cửa sổ đó đóng và thay đổi sẽ mất.",
@@ -308,6 +313,7 @@
       "continueOnFail": "Không đạt vẫn chạy check sau",
       "retryOnFlaky": "Chạy lại tối đa {{count}} lần nếu chập chờn",
       "exclusive": "Không chạy cùng lúc với check khác trong nhóm {{group}}",
+      "cacheTitle": "Cache",
       "sharedCache": "Cache dùng chung (shared_cache)",
       "sharedCacheHint": "Biến môi trường trỏ tới thư mục cache dùng chung giữa mọi worktree của project. Chỉ dành cho cache gói an toàn khi chạy đồng thời, không dùng cho node_modules hay thư mục build.",
       "noSharedCache": "Không khai cache dùng chung.",
@@ -380,9 +386,7 @@
       "enabled": "Bật / tắt",
       "level": "Mức",
       "strategy": "Chiến lược",
-      "strategyValue": "active {{active}} · shadow {{shadow}}",
       "holdout": "Holdout",
-      "holdoutValue": "{{n}} % session chạy không memory",
       "wiki": "Nguồn wiki",
       "consolidator": "Consolidator",
       "phase3": "Có ở Phase 3.",
@@ -433,7 +437,11 @@
       "configNoCommit": "Chưa có commit cấu hình của project trên máy này."
     },
     "largeRepo": {
-      "sparse": "Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)",
+      "sparseTitle": "Checkout một phần",
+      "sparse": "Thư mục sparse",
+      "sparseFormat": "Cone mode, mỗi dòng một thư mục. Để trống: checkout đủ.",
+      "usageTitle": "Dung lượng",
+      "cleanupTitle": "Dọn dẹp",
       "sparseHint": "Agent và check chỉ thấy các thư mục đã checkout. Áp dụng cho session mới.",
       "worktreeConfigWarn": "Bật sparse làm git ghi extensions.worktreeConfig=true vào config chung của repo. Git rất cũ (< 2.20) hoặc một số thư viện git (libgit2, JGit bản cũ) có thể không mở được repo này nữa.",
       "worktreeSize": "Dung lượng worktree của project",
@@ -752,10 +760,12 @@
     },
     "sensitive": {
       "title": "Danh sách nhạy cảm (luôn chặn)",
+      "summary": "Chỉ xem. Tool file của agent không đọc, không sửa được các đường dẫn này; có ngoại lệ, mở để xem.",
       "hint": "Agent không đọc, không sửa được các đường dẫn này bằng tool file, ở mọi phạm vi đọc (trừ provider không chặn được từng lần đọc như Codex). Ngoại lệ: .env.example, .env.sample, .env.template và worktree của chính session. Danh sách có sẵn trong app, chỉ xem, không tắt được."
     },
     "protectedPaths": {
       "title": "Đường dẫn bảo vệ mặc định",
+      "summary": "Chỉ xem. Project thêm được, không bớt được.",
       "hint": "Agent sửa các đường dẫn này thì bước policy báo vi phạm trước khi tạo PR. Chỉ xem; project thêm được trong .aidev/policy.yaml, không bớt được."
     },
     "listMissing": "Engine chưa trả danh sách này nên app không hiện được.",
@@ -848,6 +858,7 @@
       },
       "test": {
         "title": "Thử guard",
+        "summary": "Thử một lần gọi tool qua các tầng kiểm tra.",
         "hint": "Thử một lần gọi tool qua các tầng kiểm tra. App chạy thật lệnh của các guard đang bật và đã lưu trên máy này, không tạo session, không chạy tool. Thời gian của guard giữ chạy không gồm lúc khởi động.",
         "tool": "Tool",
         "input": "Input mẫu (JSON)",
@@ -1059,6 +1070,7 @@
     },
     "test": {
       "title": "Thử câu hỏi",
+      "summary": "Soạn một câu hỏi rồi gửi thật tới Jev. Tốn lượt gọi và token.",
       "hint": "Soạn một câu hỏi như step decide của workflow rồi gửi thật tới Jev để xem Jev trả lời và aidev quyết định thế nào. Tốn lượt gọi và token; không tính vào trần của session, không ghi vào danh sách quyết định.",
       "template": {
         "label": "Mẫu sẵn",
@@ -1156,6 +1168,7 @@
     },
     "points": {
       "title": "Điểm quyết định built-in",
+      "summary": "Những chỗ aidev tự hỏi Jev. Ngưỡng và chế độ cố định trong app.",
       "hint": "Những chỗ aidev tự hỏi Jev. Ngưỡng và chế độ cố định trong app, chỉ đổi qua ADR kèm báo cáo đo. Tỉ lệ tính trên {{days}} ngày gần nhất, mọi project.",
       "col": {
         "point": "Điểm",
@@ -1222,7 +1235,10 @@
       }
     },
     "config": {
-      "title": "Cài đặt"
+      "title": "Cài đặt",
+      "rare": "Các ô ít dùng",
+      "rareValues": "Model {{model}} · chờ {{timeout}} giây · tối đa {{calls}} lần gọi mỗi session",
+      "rareError": "Có ô chưa đúng. Mở phần này để sửa."
     },
     "profile": {
       "label": "Profile endpoint",

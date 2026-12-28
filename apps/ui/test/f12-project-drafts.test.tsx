@@ -11,6 +11,7 @@ import { createFakeMemoryConfig } from '../src/screens/projects/fake-memory-conf
 import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects } from '../src/screens/projects/fake.ts';
 import type { ProjectTab } from '../src/screens/projects/model.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+import { setWindowWidth } from './shell/helpers.tsx';
 
 afterEach(() => {
   cleanup();
@@ -69,7 +70,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     const env = await setup('memory', undefined, 'vi', { retrieval: { active: 'policy@1', shadow: ['navigate@1', 'thu@1'] } });
     const level = async () => (await memory('Mức')).getByRole('combobox');
     await env.user.selectOptions(await level(), 'lean');
-    await env.user.click((await memory('Mức')).getByRole('button', { name: 'Lưu' }));
+    await env.user.click(saveIn(await level()));
     expect(await screen.findByRole('tab', { name: 'Memory' })).toBeTruthy();
     expect(env.store.list().find((p) => p.id === WEB)?.settings.memory.level).toBe('lean');
 
@@ -94,12 +95,12 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     expect((await memory('Holdout')).getByRole('textbox')).toHaveProperty('value', '0');
   });
 
-  it('F12 R25: tên, namespace, sparse còn qua đổi tab và đổi project; project khác không thấy; lưu từng nhóm thì hết dấu', async () => {
+  it('F12 R25: tên, namespace, sparse còn qua đổi tab và đổi project; project khác không thấy; lưu xong thì hết dấu; tên và namespace lưu chung một nút', async () => {
     const env = await setup('overview');
     await env.replace(await box('Tên hiển thị'), 'shop moi');
     await env.replace(await box('Namespace của branch'), 'lan');
     await env.openTab('Repo lớn');
-    const sparse = () => box('Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)');
+    const sparse = () => box('Thư mục sparse');
     await env.replace(await sparse(), 'apps/web ');
     await env.openProject(/^api/);
     expect(await screen.findByRole('tab', { name: 'Tổng quan' })).toBeTruthy();
@@ -113,11 +114,9 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     expect(await sparse()).toHaveProperty('value', 'apps/web');
     await env.openTab('Tổng quan chưa lưu');
     expect(await box('Namespace của branch')).toHaveProperty('value', 'lan');
-    await env.user.click(saveIn(await box('Namespace của branch')));
-    await waitFor(() => expect(env.store.list().find((p) => p.id === WEB)?.settings.namespace).toBe('lan'));
-    expect(screen.getByRole('tab', { name: 'Tổng quan chưa lưu' })).toBeTruthy();
-    expect(await box('Tên hiển thị')).toHaveProperty('value', 'shop moi');
+    expect(screen.getByText('2 thay đổi chưa lưu')).toBeTruthy();
     await env.user.click(saveIn(await box('Tên hiển thị')));
+    expect(env.updates().at(-1)).toMatchObject({ name: 'shop moi', settings: { namespace: 'lan' } });
     expect(await screen.findByRole('tab', { name: 'Tổng quan' })).toBeTruthy();
     expect(await box('Tên hiển thị')).toHaveProperty('value', 'shop moi');
   });
@@ -147,7 +146,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
       const group = await memory(name);
       if (name === 'Holdout') await env.replace(group.getByRole('textbox'), '7');
       else await env.user.selectOptions(group.getByRole('combobox'), name === 'Mức' ? 'lean' : 'navigate@1');
-      await env.user.click(group.getByRole('button', { name: 'Lưu' }));
+      await env.user.click(saveIn(screen.getByRole('group', { name })));
       await env.openTab('Repo lớn');
       await act(async () => answer(true));
       await env.openTab('Memory');
@@ -161,12 +160,78 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     const web = env.store.list().find((p) => p.id === WEB);
     if (!web) throw new Error('thiếu project');
     web.baseBranch = 'develop';
-    await env.replace(await box('Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)'), 'apps');
-    await env.user.click(saveIn(await box('Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)')));
+    await env.replace(await box('Thư mục sparse'), 'apps');
+    await env.user.click(saveIn(await box('Thư mục sparse')));
     await env.openTab('Tổng quan chưa lưu');
     await waitFor(async () => expect(await box('Branch base mặc định')).toHaveProperty('value', 'develop'));
     await env.user.click(saveIn(await box('Tên hiển thị')));
     expect(env.updates().at(-1)).toEqual({ projectId: WEB, name: 'shop moi', baseBranch: 'develop' });
+  });
+
+  it('F12 R25: "Hoàn tác" bỏ mọi sửa trong thẻ Cài đặt; chưa sửa thì "Lưu" tắt; sửa tiếp thì câu "Đã lưu" mất', async () => {
+    const env = await setup('overview');
+    const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+    const original = (await box('Branch base mặc định') as HTMLInputElement).value;
+    expect([button('Lưu').disabled, button('Hoàn tác').disabled]).toEqual([true, true]);
+    await env.replace(await box('Branch base mặc định'), 'develop');
+    await env.replace(await box('Namespace của branch'), 'KHÔNG HỢP LỆ');
+    await env.user.click(button('Lưu'));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await env.user.click(button('Hoàn tác'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await box('Branch base mặc định')).toHaveProperty('value', original);
+    expect(await box('Namespace của branch')).toHaveProperty('value', '');
+    expect(screen.getByText('Chưa có thay đổi')).toBeTruthy();
+    expect(env.updates()).toEqual([]);
+    // Lỗi namespace chỉ hiện sau khi bấm "Lưu", kể cả sau một lần hoàn tác.
+    await env.replace(await box('Namespace của branch'), 'SAI');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await env.user.click(button('Hoàn tác'));
+    await env.replace(await box('Tên hiển thị'), 'shop moi');
+    await env.user.click(button('Lưu'));
+    expect(await screen.findByText('Đã lưu — áp dụng cho session mới.')).toBeTruthy();
+    await env.user.type(await box('Tên hiển thị'), '2');
+    expect(screen.queryByText('Đã lưu — áp dụng cho session mới.')).toBeNull();
+    expect(screen.getByText('1 thay đổi chưa lưu')).toBeTruthy();
+  });
+
+  it('F12 R25: gõ thêm trong lúc đang lưu → lưu xong vẫn báo còn thay đổi, không báo "Đã lưu"', async () => {
+    let answer: () => void = () => undefined;
+    const env = await setup('overview', (h) => ({
+      'project.update': async (input) => {
+        await new Promise<void>((r) => (answer = r));
+        const update = h['project.update'];
+        if (!update) throw new Error('engine giả thiếu project.update');
+        return update(input);
+      },
+    }));
+    await env.replace(await box('Tên hiển thị'), 'shop moi');
+    await env.user.click(saveIn(await box('Tên hiển thị')));
+    await env.user.type(await box('Tên hiển thị'), '2');
+    await act(async () => answer());
+    await waitFor(() => expect(env.store.list().find((p) => p.id === WEB)?.name).toBe('shop moi'));
+    await waitFor(() => expect(saveIn(screen.getByRole('textbox', { name: 'Tên hiển thị' }))).toHaveProperty('disabled', false));
+    expect(screen.getByText('1 thay đổi chưa lưu')).toBeTruthy();
+    expect(await box('Tên hiển thị')).toHaveProperty('value', 'shop moi2');
+  });
+
+  it('F12 R23, F16 R15: cửa sổ dưới 1 100 px → danh mục thành ô chọn "Mục", tab có bản nháp hiện "chưa lưu" cạnh ô chọn; nội dung đang sửa còn nguyên', async () => {
+    const env = await setup('overview');
+    await env.replace(await box('Tên hiển thị'), 'shop moi');
+    const list = screen.getByRole('tablist', { name: 'Chi tiết project' });
+    expect(list.getAttribute('aria-orientation')).toBe('vertical');
+    expect(within(list).getAllByRole('tab').map((x) => x.textContent)).toEqual(['Tổng quan chưa lưu', 'Checks', 'Workflows', 'Memory', 'Agent', 'Bảo mật', 'Ràng buộc nhóm', 'Repo lớn']);
+    const input = await box('Tên hiển thị');
+    act(() => setWindowWidth(1099));
+    const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Mục' });
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(await box('Tên hiển thị')).toBe(input);
+    expect([select.value, [...select.options].map((o) => o.textContent)]).toEqual(['overview', ['Tổng quan', 'Checks', 'Workflows', 'Memory', 'Agent', 'Bảo mật', 'Ràng buộc nhóm', 'Repo lớn']]);
+    await env.user.selectOptions(select, 'Repo lớn');
+    expect(await screen.findByRole('region', { name: 'Repo lớn' })).toBeTruthy();
+    expect([...(select.parentElement?.querySelectorAll(':scope > span') ?? [])].map((x) => x.textContent)).toEqual(['Tổng quan chưa lưu']);
+    act(() => setWindowWidth(1100));
+    expect((await screen.findByRole('tab', { name: 'Repo lớn' })).getAttribute('aria-selected')).toBe('true');
   });
 
   it('F12 R25: qua project khác lúc đang gỡ → gỡ xong bản nháp mất, không bị kéo khỏi chỗ đang xem', async () => {
@@ -208,6 +273,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     // Thêm lại đúng project đó: không còn bản nháp cũ.
     if (!web) throw new Error('thiếu project');
     env.store.list().push(web);
+    await env.replace(await box('Tên hiển thị'), 'api 2');
     await env.user.click(saveIn(await box('Tên hiển thị')));
     await env.openProject(/^web-shop/);
     expect(await screen.findByRole('tab', { name: 'Tổng quan' })).toBeTruthy();
