@@ -114,7 +114,7 @@ describe('session có workflow (F03 R4b)', () => {
     s.setSteps(AT_TEST);
     await waitFor(() => expect(line()?.textContent).toContain('Bước testĐang chạy kiểm tra'));
     s.push({ state: 'waiting', waitingFor: 'approval', currentStepId: 'approve' });
-    await waitFor(() => expect(line()?.textContent).toContain('Bước approveĐang chờ bạn trả lời ở thẻ phía trên'));
+    await waitFor(() => expect(line()?.textContent).toContain('Bước approveĐang chờ bạn trả lời ở thẻ Cần bạn'));
     expect(line()?.querySelector('.lv-spin')).toBeNull();
     s.push({ state: 'succeeded', waitingFor: null });
     await waitFor(() => expect(line()).toBeNull());

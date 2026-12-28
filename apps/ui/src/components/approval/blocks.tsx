@@ -116,7 +116,7 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings 
   return (
     <>
       {(has('diff') || has('checks')) && (
-        <p className="ap-line">
+        <p className="ap-line ap-summary">
           {has('diff') && <DiffSummary sessionId={sessionId} approvalId={approvalId} />}
           {has('diff') && has('checks') && <span aria-hidden="true"> · </span>}
           {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} headSha={payload.headSha} />}

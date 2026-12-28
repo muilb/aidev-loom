@@ -65,7 +65,7 @@
     "starting": "Đang chuẩn bị thư mục làm việc và bước đầu tiên",
     "between": "Đang chuyển sang bước tiếp theo",
     "queued": "Đang xếp hàng chờ chạy",
-    "human": "Đang chờ bạn trả lời ở thẻ phía trên",
+    "human": "Đang chờ bạn trả lời ở thẻ Cần bạn",
     "children": "Đang chờ session con",
     "engine_down": "Engine đã dừng",
     "uses": {
@@ -316,6 +316,9 @@
     }
   },
   "needYou": {
+    "expand": "Mở rộng",
+    "collapse": "Thu gọn",
+    "answer": "Trả lời…",
     "loadFailed": "Không tải được việc đang chờ bạn ({{code}}).",
     "retry": "Thử lại",
     "none": "Không tìm thấy việc đang chờ của session này.",
