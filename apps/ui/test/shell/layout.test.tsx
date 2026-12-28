@@ -52,6 +52,34 @@ describe('layout-state (F16 R3, R4, R5)', () => {
     expect(shellReducer(s, { type: 'navigate', screen: 'sessions' })).toBe(s);
   });
 
+  it('R9, F02 R8: session đang tạo có id thật → thay ở vị trí đang mở và lịch sử, không chuyển màn', () => {
+    let s = shellReducer(initialShellState('projects'), { type: 'navigate', screen: 'sessions', objectId: 'new-1' });
+    s = shellReducer(s, { type: 'navigate', screen: 'audit' });
+    s = shellReducer(s, { type: 'settlePending', screen: 'sessions', from: 'new-1', to: 'S1' });
+    expect(s.active).toBe('audit');
+    expect(s.locations.sessions).toBe('S1');
+    s = shellReducer(s, { type: 'back' });
+    expect([s.active, s.locations.sessions]).toEqual(['sessions', 'S1']);
+  });
+
+  it('R9, F02 R8: không tạo được → đang xem thì về vị trí trước, bỏ id tạm khỏi lịch sử; đang ở màn khác thì ở yên', () => {
+    let s = shellReducer(initialShellState('sessions'), { type: 'navigate', screen: 'sessions', objectId: 'S0' });
+    s = shellReducer(s, { type: 'navigate', screen: 'projects', objectId: 'P1' });
+    const pending = shellReducer(s, { type: 'navigate', screen: 'sessions', objectId: 'new-1' });
+    const failed = { type: 'settlePending', screen: 'sessions', from: 'new-1', to: null } as const;
+    const seen = shellReducer(pending, failed);
+    expect(seen.active).toBe('projects');
+    expect(seen.locations.sessions).toBe('S0');
+    expect(seen.history).toEqual(s.history);
+    const left = shellReducer(shellReducer(pending, { type: 'navigate', screen: 'audit' }), failed);
+    expect([left.active, left.locations.sessions]).toEqual(['audit', 'S0']);
+    expect(left.history).toEqual({ entries: [...s.history.entries, { screen: 'audit', objectId: null }], index: s.history.entries.length });
+    // Id tạm là vị trí duy nhất → trang trống.
+    const only = shellReducer(initialShellState('sessions', { locations: { sessions: 'new-1' } }), failed);
+    expect(only.history).toEqual({ entries: [{ screen: 'sessions', objectId: null }], index: 0 });
+    expect(only.locations.sessions).toBeNull();
+  });
+
   it('R5: project đang chọn', () => {
     const s = shellReducer(initialShellState(), { type: 'selectProject', projectId: 'P9' });
     expect(s.selectedProjectId).toBe('P9');

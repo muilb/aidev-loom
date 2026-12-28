@@ -7,7 +7,8 @@ import { type EngineInit, type Topic, API_VERSION } from '@aidev/contracts';
 import { type Engine, type ParentPortLike, runUtilityProcess } from '@aidev/engine-host';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSubscriptionHub } from '../src/main/bridge.ts';
-import { ENGINE_UNAVAILABLE, type EngineChildLike, type MainPortLike, linkEngine } from '../src/main/engine-link.ts';
+import { ENGINE_UNAVAILABLE } from '@aidev/contracts';
+import { type EngineChildLike, type MainPortLike, linkEngine } from '../src/main/engine-link.ts';
 
 type PortEvent = { data: unknown };
 
@@ -129,6 +130,7 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     const { link, events } = start({ init: 'bad' });
     await expect(link.ready).rejects.toThrow(/invalid_init/);
     expect(link.state()).toBe('failed');
+    await expect(link.closed).resolves.toBe('fatal');
     await expect(link.call('ping', {})).rejects.toMatchObject({ error: { code: 'internal', reason: ENGINE_UNAVAILABLE } });
     expect(events.some(([e, d]) => e === 'engine:fatal' && d['code'] === 'invalid_init')).toBe(true);
     await expect(link.stop()).resolves.toBeUndefined();
@@ -139,6 +141,7 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     await a.link.ready;
     await a.link.stop();
     expect(a.link.state()).toBe('stopped');
+    await expect(a.link.closed).resolves.toBe('stopped');
     expect(a.events.map(([e]) => e)).toEqual(expect.arrayContaining(['engine:stopped', 'engine:exit']));
     expect(a.engine()).toBeNull();
 
@@ -146,6 +149,7 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     await b.link.ready;
     b.proc.child.exit(3);
     expect(b.link.state()).toBe('failed');
+    await expect(b.link.closed).resolves.toBe('exited');
     await expect(b.link.call('ping', {})).rejects.toMatchObject({ error: { reason: ENGINE_UNAVAILABLE } });
     b.engine()?.close();
   });
@@ -182,8 +186,9 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
       const link = linkEngine(proc.child, ports.main, () => {});
       const stopping = link.stop(500);
       await vi.advanceTimersByTimeAsync(600);
-      await stopping;
       expect(proc.child.kill).toHaveBeenCalledOnce();
+      proc.child.exit(1);
+      await stopping;
       expect(link.state()).toBe('stopped');
     } finally {
       vi.useRealTimers();

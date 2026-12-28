@@ -95,14 +95,15 @@ interface TeamConstraints {
 interface ProjectGate {
   // trust_required (needs_retrust), untrusted + bước check, requires không thoả, loại ràng buộc major không hỗ trợ,
   // thiếu danh tính + bước ghi file (F02 R7) → ApiFailure; null = cho tạo
-  check(projectId: string, workflow: Workflow): ApiFailure | null;
+  // async vì cổng phải đọc git (review #219, Owner chốt 2026-12-18)
+  check(projectId: string, workflow: Workflow): Promise<ApiFailure | null>;
 }
 // lõi, do T-08-12 khai (PR #148), engine-host nối tới `teamConstraints` của service-config (T-12-16)
 interface TeamConstraintsPort { constraints(projectId: string): Promise<TeamConstraints>; }   // vào snapshot (02 §3.10)
 interface RuntimeSettings { /* Phase 1 */ maxParallel(): number; locale(): Locale;
   budgetCaps(): { session: Budget; chat: Budget }; maxConcurrent(provider: string): number; }
 
-// lõi: "Thử guard" (R17), không cần session, không ghi event
+// engine-host (T-12-26, dùng chuỗi guard của lõi): "Thử guard" (R17), không cần session, không ghi event
 function dryRunToolGuard(req: { tool: string; input: unknown; projectId?: string }): Promise<{
   layers: { layer: 'profile' | 'sensitive' | 'read_scope' | `guard:${string}`; decision: 'allow' | 'deny' | 'skipped';
             reason?: string; ms: number }[];
@@ -174,7 +175,7 @@ tính lại ở đây:
 | Snapshot định nghĩa vai trò tuỳ chỉnh | T-12-47 | ~15 |
 | Hàng FIFO theo provider `maxConcurrent`, đếm `waiting` | T-12-24 | ~80 |
 | Budget workflow so với trần đang đặt | T-12-25 | ~15 |
-| `dryRunToolGuard` (dùng lại chuỗi guard, export) | T-12-26 | ~35 |
+| `dryRunToolGuard` (đặt ở `engine-host`, dùng hàm lõi đã export) | T-12-26 | 0 |
 
 Package dịch vụ (ước lượng; trần theo ADR-014, Owner duyệt 2026-12-15): F12 thêm khoảng 180 dòng vào `service-project`
 (T-12-14, T-12-23, `projects.health`; trần 1 600) và khoảng 420 dòng vào `service-config` (T-12-15, T-12-16, T-12-17, phần
@@ -239,8 +240,8 @@ Phase 2 §10; file chung (`index.ts`, `register*.ts`) chỉ thêm dòng export /
   tin cậy lại sang `service-config`.
 - **Q6 (thứ tự UI):** Task U2 ghi phụ thuộc vào task engine (như Phase 1). Có cho U2 bắt đầu trên engine giả ngay khi
   M0 xong (như U1) để chạy song song không? Đề xuất: có, giữ phụ thuộc engine cho bước chuyển draft sang Ready for review.
-- **Q7 (nhãn vai trò):** F12 R6c ghi nhãn VI/JA, 01 §3.3 ghi `label: string`. Đề xuất: `label: {vi, ja}` trong
-  `RoleDefinitionSchema` cho vai trò cấp app; `.aidev/roles.yaml` nhận chuỗi hoặc `{vi, ja}`.
+- **Q7 (nhãn vai trò, đã đóng 24/12):** F12 R6c ghi nhãn VI/JA, 01 §3.3 ghi `label: string`. Chốt: `label: string | {vi?, ja?}` (ít nhất một ô, Owner 24/12: "Chỉ cần một trong hai ô")
+  (`RoleLabelSchema`) cho cả cấp app và `.aidev/roles.yaml`; chuỗi cũ vẫn hợp lệ; hiện qua `roleLabelText` (thiếu `ja` → `vi`).
 - **Q8 (tab Memory, R3b):** Nguồn `wiki` và consolidator thuộc Phase 3 của F15 (R6, ghi vào). Đề xuất: Phase 2 tab Memory
   hiện bật / tắt, mức, chiến lược, holdout, chi phí 30 ngày, cảnh báo `CLAUDE.md` / `AGENTS.md` > 8 KB; hai mục kia ghi
   "có ở Phase 3".

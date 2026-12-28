@@ -23,11 +23,22 @@ describe('Q6 — hằng số build __AIDEV_E2E__', () => {
     expect(text).not.toContain('__AIDEV_E2E__');
   });
 
+  it('Q6, T-06-41: bundle E2E của engine đọc kịch bản provider giả và `gh` giả từ env (test phát hành ở trên không rỗng nghĩa)', async () => {
+    const text = await bundleText('engine', { e2e: true });
+    for (const marker of ['AIDEV_E2E_FAKE_SCRIPT', 'AIDEV_E2E_GH']) expect(text).toContain(marker);
+    expect(text).not.toContain('__AIDEV_E2E__');
+  });
+
   it('ADR-005: engine.mjs là entry engine-host, better-sqlite3 để external (không bundle phần JS của gói)', async () => {
     const text = await bundleText('engine', { e2e: false });
     expect(text).toMatch(/from ["']better-sqlite3["']/);
     expect(text).not.toContain('function Database(filenameGiven');
     expect(text).toContain('process.parentPort');
+  });
+
+  it('T-16-37: koffi KHÔNG bundle — engine.mjs nạp nó lúc chạy từ out/node_modules (build/native.ts stageKoffi)', async () => {
+    const text = await bundleText('engine', { e2e: false });
+    expect(text).toMatch(/createRequire\(import\.meta\.url\)\(["']koffi["']\)/);
   });
 
   it('T-16-02: preload không kéo contracts / zod vào (chỉ chuyển tiếp IPC)', async () => {

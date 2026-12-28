@@ -3,6 +3,7 @@ import type { SDKAssistantMessageError, SDKMessage } from '@anthropic-ai/claude-
 import {
   agentError,
   classifyErrorText,
+  PLUGINS_LOADED_LIMITS,
   redactSecrets,
   type AgentErrorCode,
   type AgentEvent,
@@ -169,6 +170,28 @@ function compacted(m: { trigger: 'manual' | 'auto'; pre_tokens: number; post_tok
   };
 }
 
+/** Ký tự điều khiển và ký tự đảo chiều chữ: tên plugin / skill do tác giả plugin đặt, không để chúng vào transcript. */
+// eslint-disable-next-line no-control-regex -- cố ý tìm ký tự điều khiển để bỏ đi
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const clean = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(UNSAFE_CHARS, '').slice(0, max) : '');
+
+/**
+ * `system/init` → `plugins_loaded` (F06 R2b): plugin (plugin snapshot của session và plugin managed của máy) và skill mà
+ * Claude Code đã nạp, để transcript ghi lại. Cả hai danh sách rỗng → không phát. Danh sách dài hơn trần → cắt, `truncated`.
+ */
+export function pluginsLoaded(m: { plugins?: readonly { name?: unknown; path?: unknown }[]; skills?: readonly unknown[] }): AgentEvent[] {
+  const L = PLUGINS_LOADED_LIMITS;
+  const plugins = (m.plugins ?? []).flatMap((p) => {
+    const name = clean(p?.name, L.name);
+    const dir = clean(p?.path, L.path);
+    return name ? [{ name, ...(dir ? { path: dir } : {}) }] : [];
+  });
+  const skills = (m.skills ?? []).map((x) => clean(x, L.name)).filter((x) => x !== '');
+  if (plugins.length === 0 && skills.length === 0) return [];
+  const truncated = plugins.length > L.plugins || skills.length > L.skills;
+  return [{ type: 'plugins_loaded', plugins: plugins.slice(0, L.plugins), skills: skills.slice(0, L.skills), ...(truncated ? { truncated: true as const } : {}) }];
+}
+
 /** Một message → các event không kết thúc. Event kết thúc được giữ trong `st.terminal`. */
 export function mapMessage(msg: SDKMessage, st: ClaudeTurnState): AgentEvent[] {
   switch (msg.type) {
@@ -186,6 +209,7 @@ export function mapMessage(msg: SDKMessage, st: ClaudeTurnState): AgentEvent[] {
       onResult(msg, st);
       return [];
     case 'system':
+      if (msg.subtype === 'init') return pluginsLoaded(msg);
       if (msg.subtype === 'compact_boundary') return [compacted(msg.compact_metadata)];
       if (msg.subtype === 'api_retry' && msg.error) st.hint = { code: ASSISTANT_ERROR[msg.error] ?? 'transient', text: msg.error };
       if (msg.subtype === 'permission_denied') {

@@ -14,7 +14,8 @@
     "projectSlots": "Chờ slot của project ({{running}}/{{max}} đang chạy)",
     "fanout": "Chờ giới hạn song song của fanout ({{running}}/{{max}} đang chạy)",
     "provider": "Chờ lượt {{provider}} ({{running}}/{{max}} đang chạy)",
-    "exclusiveCheck": "Chờ check độc quyền {{check}}",
+    "exclusiveCheck": "Chờ check {{check}} của session #{{seq}}",
+    "exclusiveSelfTest": "Chờ check {{check}} của lần Self-test",
     "rateLimited": "{{provider}} giới hạn tốc độ, thử lại lúc {{time}}"
   },
   "health": {
@@ -32,7 +33,8 @@
     "childNeedsYou": "Có session con đang cần bạn",
     "projectSettings": "Cài đặt project {{name}}",
     "newSessionIn": "Session mới trong {{name}}",
-    "resumable": "chạy tiếp được"
+    "resumable": "chạy tiếp được",
+    "healthBadge": "{{reasons}}. Mở {{name}} ở màn Projects"
   },
   "actionFailed": "Không thực hiện được ({{code}}).",
   "menu": {
@@ -42,8 +44,22 @@
     "unpin": "Bỏ ghim",
     "archive": "Lưu trữ",
     "stop": "Huỷ",
+    "rerun": "Chạy lại",
     "openWindow": "Mở trong cửa sổ mới",
-    "copyRequest": "Sao chép yêu cầu"
+    "openFolder": "Mở thư mục worktree",
+    "openPr": "Mở PR",
+    "copyBranch": "Sao chép tên branch",
+    "copyRequest": "Sao chép yêu cầu",
+    "error": {
+      "no_shell": "Chỉ mở được trong ứng dụng desktop.",
+      "no_worktree": "Session không có worktree.",
+      "worktree_missing": "Thư mục worktree không còn.",
+      "worktree_invalid": "Thư mục worktree không hợp lệ.",
+      "url_not_allowed": "Chỉ mở được link https://.",
+      "open_failed": "Hệ điều hành không mở được."
+    },
+    "projectLabel": "Thao tác với project {{name}}",
+    "openProjectWindow": "Mở project trong cửa sổ mới"
   },
   "dialog": {
     "cancel": "Huỷ bỏ"

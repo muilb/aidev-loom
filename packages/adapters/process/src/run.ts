@@ -19,6 +19,8 @@ export interface RunSpawnOptions {
   signal?: AbortSignalLike | undefined;
   maxOutputBytes?: number | undefined;
   stdin?: string | undefined;
+  /** `latin1`: mỗi byte stdout thành một ký tự, để đọc output nhị phân; mặc định UTF-8. */
+  stdoutEncoding?: 'latin1' | undefined;
   /** Thư mục chứa file output tạm (mặc định `os.tmpdir()`). */
   tempDir?: string | undefined;
 }
@@ -27,7 +29,7 @@ export interface RunSpawnOptions {
 const NO_TREE = (killer: TreeKiller): ProcessTree => ({ method: killer.method, kill: () => undefined, dispose: () => undefined });
 
 /** Đọc tối đa `max` byte cuối của file. */
-function readTail(file: string, max: number): { text: string; size: number } {
+function readTail(file: string, max: number, encoding: BufferEncoding = 'utf8'): { text: string; size: number } {
   const fd = fs.openSync(file, 'r');
   try {
     const size = fs.fstatSync(fd).size;
@@ -39,7 +41,7 @@ function readTail(file: string, max: number): { text: string; size: number } {
       if (n <= 0) break;
       read += n;
     }
-    return { text: buf.subarray(0, read).toString('utf8'), size };
+    return { text: buf.subarray(0, read).toString(encoding), size };
   } finally {
     fs.closeSync(fd);
   }
@@ -147,7 +149,7 @@ function supervise(child: ChildProcess, tree: ProcessTree, files: Files, o: RunS
       // Job Object: đóng handle = kill hậu duệ còn sót sau khi process gốc đã thoát (02 §6.3: kill cả cây khi xong).
       tree.dispose();
       closeFiles(files);
-      const so = readTail(files.out, max);
+      const so = readTail(files.out, max, o.stdoutEncoding);
       const se = readTail(files.err, max);
       removeDir(files.dir);
       resolve({

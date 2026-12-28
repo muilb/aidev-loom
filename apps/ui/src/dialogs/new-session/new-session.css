@@ -80,11 +80,27 @@
 }
 
 .ns-workflow-list {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.ns-workflow-list ul {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 240px;
-  overflow: auto;
+}
+
+/* Tên nhóm theo nguồn (R3). */
+.ns-workflow-group {
+  margin: var(--space-2) 0 var(--space-1);
+  padding-inline: var(--space-1);
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+section:first-child > .ns-workflow-group {
+  margin-block-start: 0;
 }
 
 .ns-workflow {
@@ -166,4 +182,76 @@
 .ns-dialog :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+.ns-params {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  margin: 0;
+}
+
+.ns-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Budget trong Xem trước (R6b): ô token và phút cạnh nhau, lỗi + trần dưới mỗi ô. */
+.ns-budget {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: flex-start;
+}
+
+.ns-budget-field input {
+  inline-size: 12ch;
+}
+
+.ns-budget > .ns-hint,
+.ns-budget > .ns-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Base và cảnh báo không chặn trong Xem trước (R7). */
+.ns-base {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  margin: var(--space-2) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+}
+
+.ns-base > p {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ns-warn {
+  margin: var(--space-1) 0;
+  color: var(--warning);
+}
+
+.ns-files {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.ns-badge {
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  font-size: 0.9em;
 }

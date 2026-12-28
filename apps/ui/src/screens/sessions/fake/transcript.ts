@@ -1,6 +1,6 @@
 // Dữ liệu giả cho màn Sessions (engine giả, dev + test). Chỉ sinh dữ liệu đúng schema `@aidev/contracts`;
 // handler phân trang theo đúng hợp đồng `session.transcript` (không cursor = trang mới nhất, `nextCursor` = cũ hơn).
-import type { AgentChoice, ApiOutput, ApiParsedInput, Id, TranscriptEntry } from '@aidev/contracts';
+import type { AgentChoice, ApiOutput, ApiParsedInput, Id, SessionLive, TranscriptEntry } from '@aidev/contracts';
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -51,11 +51,16 @@ export interface TranscriptHandlerHost {
   handle(name: 'session.transcript', fn: (input: ApiParsedInput<'session.transcript'>) => ApiOutput<'session.transcript'>): void;
 }
 
-export function registerFakeTranscript(engine: TranscriptHandlerHost, store: Map<Id, TranscriptEntry[]>): void {
-  engine.handle('session.transcript', ({ sessionId, cursor, limit }) => {
-    const all = store.get(sessionId) ?? [];
+/** `live` của trang mới nhất (F03 R4d) theo session; vắng = engine không trả. */
+export type FakeLive = (sessionId: Id) => SessionLive | undefined;
+
+export function registerFakeTranscript(engine: TranscriptHandlerHost, store: Map<Id, TranscriptEntry[]>, liveOf?: FakeLive): void {
+  engine.handle('session.transcript', ({ sessionId, stepRunId, cursor, limit }) => {
+    const all = (store.get(sessionId) ?? []).filter((e) => stepRunId === undefined || e.stepRunId === stepRunId);
     const end = cursor === undefined ? all.length : Number(cursor.slice(2));
     const start = Math.max(0, end - limit);
-    return { items: all.slice(start, end), nextCursor: start > 0 ? `c:${start}` : null };
+    const page = { items: all.slice(start, end), nextCursor: start > 0 ? `c:${start}` : null };
+    const live = cursor === undefined ? liveOf?.(sessionId) : undefined;
+    return live ? { ...page, live } : page;
   });
 }

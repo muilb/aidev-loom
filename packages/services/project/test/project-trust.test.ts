@@ -3,7 +3,7 @@ import { ApiFailure } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
-  assertTrusted, commandsHash, type ConfigReader, type ConfigSnapshot, createProjectService, extractCommands, registerProjectHandlers,
+  assertTrusted, commandsHash, type ConfigGitPort, type ConfigSnapshot, createProjectService, extractCommands, registerProjectHandlers,
 } from '../src/index.ts';
 import { fakeRepo } from './helpers/fake-repo.ts';
 
@@ -15,15 +15,29 @@ afterEach(() => {
 
 const ROOT = path.resolve('D:/repos/web');
 
-/** ConfigReader giả: snapshot theo ref; ghi lại các ref đã đọc. */
+/** Fixture đặt theo tên ngắn (`origin/main`, `main`); code phải hỏi ref đầy đủ (`refs/remotes/origin/main`, `refs/heads/main`).
+ * Hỏi tên ngắn (bị branch / tag local cùng tên che, review #252) → khoá không bao giờ khớp. */
+const keyOf = (ref: string): string =>
+  ref === 'HEAD' ? ref : ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : `short:${ref}`;
+
+/** ConfigGitPort giả: snapshot theo ref; ghi lại các ref đã đọc và các lần hỏi `git log -1`. */
 function fakeConfig() {
   const refs = new Map<string, ConfigSnapshot>();
   const reads: string[] = [];
-  const reader: ConfigReader = {
+  const logs: string[] = [];
+  const reader: ConfigGitPort = {
     async read(_root, ref) {
-      reads.push(ref);
-      return refs.get(ref) ?? null;
+      reads.push(keyOf(ref));
+      return refs.get(keyOf(ref)) ?? null;
     },
+    async lastCommit(_root, sha, file) {
+      logs.push(`${sha.slice(0, 1)}:${file}`);
+      if (file.endsWith('guards.yaml')) return null;
+      return { sha: 'd'.repeat(40), author: 'Mai <mai@example.com>' };
+    },
+    readDoc: async () => null,
+      teamConfigDiffers: async () => false,
+      uncommitted: async () => [],
   };
   const set = (ref: string, sha: string, checks: Record<string, { run?: string; setup?: string }>, guards: unknown[] = []) =>
     refs.set(ref, {
@@ -34,7 +48,7 @@ function fakeConfig() {
         { path: '.aidev/guards.yaml', data: { guards } },
       ],
     });
-  return { reader, refs, reads, set };
+  return { reader, refs, reads, logs, set };
 }
 
 function setup() {
@@ -205,6 +219,61 @@ describe('service-project — project.trustInfo (F12 R2, R2b)', () => {
     expect(reloaded.commandsHash).not.toBe(seen.commandsHash);
   });
 
+  it('AC-12-25 (engine): needs_retrust → trustInfo.diff thêm / đổi / bỏ, mỗi mục kèm file và lastCommit (git log -1 một lần mỗi file)', async () => {
+    const { config } = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    await env.call('project.trust', { projectId: id, configSha: out.trust.configSha, commandsHash: out.trust.commandsHash });
+    expect((await env.call('project.trustInfo', { projectId: id })).diff).toBeUndefined();
+    expect(config.logs).toEqual([]);
+
+    config.set('origin/main', 'b'.repeat(40), { unit: { run: 'pnpm test:all', setup: 'pnpm i' }, lint: { run: 'pnpm lint' } });
+    const info = await env.call('project.trustInfo', { projectId: id });
+    const last = { sha: 'd'.repeat(40), author: 'Mai <mai@example.com>' };
+    expect(info.state).toBe('needs_retrust');
+    expect(info.diff).toEqual({
+      added: [{ kind: 'check.run', name: 'lint', run: 'pnpm lint', file: '.aidev/checks.yaml', lastCommit: last }],
+      changed: [{
+        before: { kind: 'check.run', name: 'unit', run: 'pnpm test', file: '.aidev/checks.yaml' },
+        after: { kind: 'check.run', name: 'unit', run: 'pnpm test:all', file: '.aidev/checks.yaml' },
+        lastCommit: last,
+      }],
+      // Git không trả commit (repo nông) → dùng commit cấu hình, tác giả rỗng.
+      removed: [{ kind: 'guard.run', name: 'no-rm', run: 'node g.js "a b"', file: '.aidev/guards.yaml', lastCommit: { sha: 'b'.repeat(40), author: '' } }],
+    });
+    expect(config.logs.sort()).toEqual(['b:.aidev/checks.yaml', 'b:.aidev/guards.yaml']);
+    // Đọc trustInfo cũng là một lần đọc commit cấu hình → event trust_required đúng một lần.
+    expect(env.events.filter((e) => e.type === 'trust_required')).toHaveLength(1);
+
+    const again = await env.call('project.trust', { projectId: id, configSha: info.configSha, commandsHash: info.commandsHash });
+    expect(again.project.trust.state).toBe('trusted');
+    expect((await env.call('project.trustInfo', { projectId: id })).diff).toBeUndefined();
+  });
+
+  it('INV-21: chưa từng tin cậy (untrusted) đổi lệnh → không phải "tin cậy lại", không event trust_required, không diff', async () => {
+    const { config } = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    config.set('origin/main', 'b'.repeat(40), { lint: { run: 'pnpm lint' } });
+    const info = await env.call('project.trustInfo', { projectId: out.project.id });
+    expect(info).toMatchObject({ state: 'untrusted', configSha: 'b'.repeat(40) });
+    expect(info.diff).toBeUndefined();
+    expect(env.events.filter((e) => e.type === 'trust_required')).toHaveLength(0);
+  });
+
+  it('INV-21: đổi lệnh rồi đổi lại đúng tập đã tin cậy → trusted lại, không cần bấm tin cậy', async () => {
+    const { config, svc } = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    await env.call('project.trust', { projectId: id, configSha: out.trust.configSha, commandsHash: out.trust.commandsHash });
+    const original = config.refs.get('origin/main');
+    config.set('origin/main', 'b'.repeat(40), { unit: { run: 'rm -rf /' } });
+    expect((await svc.refreshTrust(id)).trust.state).toBe('needs_retrust');
+    if (original) config.refs.set('origin/main', { ...original, configSha: 'e'.repeat(40) });
+    expect((await svc.refreshTrust(id)).trust.state).toBe('trusted');
+    expect(() => assertTrusted(env.services, id)).not.toThrow();
+    expect(env.events.filter((e) => e.type === 'trust_required')).toHaveLength(1);
+  });
+
   it('trustInfo: không đọc ref mạng (chỉ ref cục bộ đã fetch); project không có → not_found', async () => {
     const { config, repo } = setup();
     const out = await env.call('project.register', { path: ROOT });
@@ -213,5 +282,23 @@ describe('service-project — project.trustInfo (F12 R2, R2b)', () => {
     expect(config.reads.at(-1)).toBe('origin/main');
     expect(repo.fetches).toHaveLength(fetchesBefore);
     expect(await env.callError('project.trustInfo', { projectId: '01HZZZZZZZZZZZZZZZZZZZZZZZ' })).toMatchObject({ code: 'not_found' });
+  });
+
+  it('đổi base sau khi đã tin cậy: vẫn đọc tập lệnh ở origin/<base mới> (không ở branch local), không thành cần tin cậy lại', async () => {
+    const { config } = setup();
+    config.set('origin/release', 'a'.repeat(40), { unit: { run: 'pnpm test', setup: 'pnpm i' } }, [{ name: 'no-rm', run: ['node', 'g.js', 'a b'] }]);
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    await env.call('project.trust', { projectId: id, configSha: out.trust.configSha, commandsHash: out.trust.commandsHash });
+    const n = env.events.length;
+    await env.call('project.update', { projectId: id, baseBranch: 'release' });
+    const info = await env.call('project.trustInfo', { projectId: id });
+    expect(config.reads.at(-1)).toBe('origin/release');
+    expect(info.state).toBe('trusted');
+    expect(info.commands).toHaveLength(3);
+    expect(env.events.slice(n).map((e) => e.type)).not.toContain('trust_required');
+    const listed = (await env.call('projects.list', {})).items[0]?.project;
+    // Base mới chưa fetch → badge "base có thể cũ"; tin cậy không đổi.
+    expect(listed).toMatchObject({ baseBranch: 'release', trust: { state: 'trusted' }, health: { trustRequired: false, fetchStale: true } });
   });
 });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WorkflowFile, WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { parse } from 'yaml';
+import { builtInPromptFile, type PromptFileSource } from './prompt-files.ts';
 
 export const WORKFLOWS_DIR = 'workflows';
 /** Dấu hiệu gốc repo khi đi ngược thư mục lúc dev. */
@@ -28,13 +29,25 @@ export function builtInWorkflowsDir(o: { isPackaged: boolean; resourcesPath: str
   return findRepoWorkflows([path.dirname(fileURLToPath(import.meta.url)), process.cwd()]);
 }
 
-/** Đọc `*.yaml` / `*.yml` theo thứ tự tên. File YAML lỗi → bỏ qua + `onError` (catalog báo file sai schema). */
-export function yamlWorkflowSource(dir: string, onError: (err: unknown) => void): WorkflowSourcePort {
+/**
+ * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). Rỗng từ T-06-36:
+ * `implement.yaml` hiện lại vì engine nối nguồn `prompt_file` của workflow built-in (`builtInPromptFile`).
+ */
+export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = [];
+
+/**
+ * Đọc `*.yaml` / `*.yml` theo thứ tự tên, trừ file trong `hidden`. File YAML lỗi → bỏ qua + `onError` (catalog báo
+ * file sai schema). `promptFile`: nguồn `prompt_file` của workflow built-in trong cùng thư mục (T-06-36).
+ */
+export function yamlWorkflowSource(
+  dir: string, onError: (err: unknown) => void, hidden: readonly string[] = HIDDEN_BUILTIN_WORKFLOWS,
+): WorkflowSourcePort & PromptFileSource {
   return {
+    promptFile: builtInPromptFile(dir),
     builtIns() {
       let names: string[];
       try {
-        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
+        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n) && !hidden.includes(n)).sort();
       } catch (err) {
         onError(err);
         return [];
@@ -42,7 +55,8 @@ export function yamlWorkflowSource(dir: string, onError: (err: unknown) => void)
       const files: WorkflowFile[] = [];
       for (const name of names) {
         try {
-          files.push({ file: name, data: parse(fs.readFileSync(path.join(dir, name), 'utf8')) as unknown });
+          const text = fs.readFileSync(path.join(dir, name));
+          files.push({ file: name, data: parse(text.toString('utf8')) as unknown, bytes: text.length });
         } catch (err) {
           onError(new Error(`engine-host: workflow ${name} không đọc được: ${err instanceof Error ? err.message : String(err)}`));
         }

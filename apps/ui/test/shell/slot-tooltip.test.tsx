@@ -71,6 +71,7 @@ describe('F16 R7: dữ liệu tooltip Slot', () => {
       { kind: 'fanout', running: 3, max: 3 },
       { kind: 'provider', provider: 'claude', running: 2, max: 2 },
       { kind: 'exclusive_check', check: 'migration', sessionSeq: 12 },
+      { kind: 'exclusive_check', check: 'migration', sessionSeq: null },
       { kind: 'rate_limited', provider: 'claude', retryAt },
       null,
     ] as const;

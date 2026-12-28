@@ -38,20 +38,22 @@ function setup(initial: SessionDetail) {
 }
 
 describe('header session (T-03-01)', () => {
-  it('AC-03-06: chỉ có nút hợp lệ theo trạng thái (Phase 1: Huỷ khi chưa kết thúc; header chat chỉ có Dừng lượt — F04 R5)', () => {
+  it('AC-03-06: chỉ có nút hợp lệ theo trạng thái (R1; header chat chỉ có Dừng lượt — F04 R5)', () => {
     const expected: Record<SessionState, string[]> = {
       queued: ['stop'],
-      running: ['stop'],
+      running: ['pause', 'stop'],
       waiting: ['stop'],
-      paused: ['stop'],
-      succeeded: [],
-      failed: [],
-      cancelled: [],
+      paused: ['resume', 'stop'],
+      succeeded: ['rerun'],
+      failed: ['rerun'],
+      cancelled: ['rerun'],
     };
     for (const state of SESSION_STATES) {
       expect(headerActions(fakeSession({ state })), state).toEqual(expected[state]);
       expect(headerActions(fakeSession({ state, chat: true })), `chat ${state}`).toEqual([]);
     }
+    expect(headerActions(fakeSession({ state: 'failed', resumable: true }))).toEqual(['resumeFrom', 'rerun']);
+    expect(headerActions(fakeSession({ state: 'failed', resumable: true, chat: true }))).toEqual([]);
   });
 
   it('AC-03-06: session kết thúc không hiện nút Huỷ; đang chạy thì có', async () => {
@@ -109,6 +111,13 @@ describe('header session (T-03-01)', () => {
       symbols.add(chip?.querySelector('.state-symbol')?.textContent ?? '');
     }
     expect(symbols.size).toBe(SESSION_STATES.length);
+  });
+
+  it('AC-12-24 (02 §5): session running đang chờ lượt agent → chip kèm "Chờ lượt <provider>"; được lượt → hết lý do', async () => {
+    const { push, container } = setup(fakeSession({ state: 'running', queueReason: { kind: 'provider', provider: 'claude', running: 2, max: 2 } }));
+    expect(await screen.findByText(/Chờ lượt claude \(2\/2 đang chạy\)/)).toBeTruthy();
+    push({ state: 'running', queueReason: null });
+    await waitFor(() => expect(container.querySelector('.sh-chip-reason')).toBeNull());
   });
 
   it('F04 R2b: chat chờ lượt sau hiện ○ rảnh, không phải cần bạn', async () => {

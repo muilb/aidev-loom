@@ -75,7 +75,11 @@ function onItem(item: ThreadItem, completed: boolean, st: CodexTurnState): Agent
   return out;
 }
 
-/** Usage Codex → quy ước contract. `input_tokens` của OpenAI đã GỒM `cached_input_tokens` (đo thật, S9). */
+/**
+ * Usage Codex → quy ước contract. `input_tokens` của OpenAI đã GỒM `cached_input_tokens` (đo thật, S9) và
+ * `cache_write_input_tokens` (T-06-53: codex-rs lấy nguyên `input_tokens_details.cache_write_tokens` của Responses API,
+ * TUI tính phần input khác = input − cached − cache_write). Lượt cache nguội ghi gần hết input vào cache là đúng.
+ */
 export function codexUsage(u: Partial<Record<string, number>> | null | undefined): Usage4 {
   const n = (k: string) => Math.max(0, Math.round(u?.[k] ?? 0));
   const input = n('input_tokens');

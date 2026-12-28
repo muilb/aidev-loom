@@ -1,0 +1,30 @@
+/* Tab Thay đổi (F03 R5). Ký hiệu A / M / D / R và dấu +/− mang nghĩa; màu chỉ bổ trợ (NFR-09). */
+.cg { overflow: auto; min-height: 0; flex: 1; }
+.cg-list { list-style: none; margin: 0; padding: 0; }
+.cg-file { border-bottom: 1px solid var(--border); }
+.cg-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: var(--space-1) var(--space-2);
+}
+.cg-symbol { font-family: var(--font-mono, monospace); font-weight: 600; min-width: 1ch; }
+.cg-path { font-family: var(--font-mono, monospace); overflow-wrap: anywhere; flex: 1; }
+.cg-count { white-space: nowrap; font-size: 0.9em; }
+.cg-add { color: var(--success); }
+.cg-del { color: var(--danger); }
+.cg-tag { font-size: 0.8em; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 4px; white-space: nowrap; }
+.cg-warn { border-color: var(--warning); }
+.cg-body { padding: 0 var(--space-2) var(--space-2); }
+.cg-hunks { margin: 0; overflow-x: auto; font-size: 0.85em; }
+.cg-line.cg-add { background: color-mix(in srgb, var(--success) 12%, transparent); color: inherit; }
+.cg-line.cg-del { background: color-mix(in srgb, var(--danger) 12%, transparent); color: inherit; }
+.cg-line.cg-hunk { color: var(--fg-muted); }
+.cg-note { margin: 0; padding: var(--space-1) var(--space-2); color: var(--fg-muted); }
+.cg-error { margin: 0; padding: var(--space-1) var(--space-2); color: var(--danger); }

@@ -1,0 +1,41 @@
+{
+  "group": {
+    "built-in": "組み込み",
+    "user": "マイ",
+    "project": "プロジェクト:{{name}}",
+    "projectUnknown": "（名前不明）"
+  },
+  "row": {
+    "steps": "{{count}} ステップ",
+    "overridden": "上書き",
+    "overrides": "同じ ID の{{source}}版の代わりに使われます。",
+    "shadowed": "使われません：同じ ID の{{source}}版が優先されます。"
+  },
+  "list": {
+    "loadFailed": "ワークフローの一覧を読み込めません（{{code}}）。",
+    "projectFailed": "プロジェクトのワークフローを読み込めません（{{code}}）。",
+    "projectEmpty": "このプロジェクトには独自のワークフローがありません。",
+    "retry": "再試行"
+  },
+  "skipped": {
+    "title": "{{count}} 件のワークフローファイルがスキップされました",
+    "invalid": "内容が正しくありません。",
+    "unsupported_major": "workflow@{{major}} に対応した aidev が必要です。",
+    "duplicate_id": "プロジェクト内の別のファイルと ID が重複しているため、そちらが使われます。",
+    "too_large": "ファイルサイズが {{kb}} KB を超えています。"
+  },
+  "main": {
+    "pick": "プレビューするワークフローを選択してください"
+  },
+  "preview": {
+    "loadFailed": "ワークフローのプレビューを読み込めません（{{code}}）。",
+    "autoHint": "自動挿入のステップは実行時にアプリが追加するもので、ワークフローのステップ数には含まれません。"
+  },
+  "step": {
+    "auto": "自動挿入",
+    "when": "実行条件",
+    "max": "最大 {{max}} 回",
+    "goto": "失敗した場合はステップ {{step}} に戻ります（最大 {{max}} 回）",
+    "continue": "失敗しても続行"
+  }
+}

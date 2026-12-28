@@ -72,6 +72,16 @@ describe('kernel/runner — guard của lượt chat (T-06-04)', () => {
     expect(blocked()).toEqual([expect.objectContaining({ tool: 'Read', rule: 'sensitive' })]);
   });
 
+  it('T-06-28: lượt luôn mang denyRules sinh từ cùng bảng nhạy cảm với guard (theo home của host)', async () => {
+    ch = chatHarness({ guardHost: host });
+    ch.fake.push(toolTurn([]));
+    await ch.create('a', { projectId: PROJECT_ID });
+    await ch.settle();
+    const rules = ch.fake.inputs[0]?.denyRules ?? [];
+    expect(rules).toEqual(expect.arrayContaining(['Read(//c/Users/dev/.ssh/**)', 'Edit(//c/Users/dev/.ssh/**)', 'Read(~/.ssh/**)', 'Read(**/.env*)', 'Read(**/*.pem)']));
+    expect(rules.some((r) => r.toLowerCase().includes('web-shop'))).toBe(false);
+  });
+
   it('F06 R9b: chat không project → profile none, mọi tool bị chặn', async () => {
     ch = chatHarness({ guardHost: host });
     ch.fake.push(toolTurn([{ tool: 'Read', input: { file_path: 'C:\\repo\\web-shop\\a.ts' } }]));

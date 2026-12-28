@@ -1,6 +1,8 @@
 {
   "iconBar": {
-    "label": "Điều hướng chính"
+    "label": "Điều hướng chính",
+    "needsYouBadge": "{{name}}, {{count}} việc đang chờ",
+    "mainWindow": "Cửa sổ chính"
   },
   "screen": {
     "sessions": "Sessions",
@@ -30,8 +32,15 @@
     "rateLimitTitle": "Provider bị giới hạn tốc độ — mở Settings › Giới hạn",
     "jevOff": "Jev tắt",
     "jevTitle": "Jev — mở Settings › Jev",
+    "jevOn": "Jev bật · {{count}} lần hôm nay",
+    "jevOnNoCount": "Jev bật",
+    "jevShadow": "Jev shadow",
+    "jevProjectTitle": "Jev của {{name}} — mở Projects › {{name}} › tab Agent",
+    "jevTeamDeniedTitle": "Jev tắt vì cấu hình nhóm của {{name}} không cho dùng — mở Projects › {{name}} › tab Agent",
     "isolation": "Mức {{level}}",
     "isolationTitle": "Mức cô lập — mở Settings › Bảo mật",
+    "treeKillWarning": "Dừng tiến trình bằng cách dự phòng",
+    "treeKillTitle": "Đang dừng tiến trình bằng cách dự phòng, có thể sót tiến trình con — mở Settings › Bảo mật",
     "noProject": "Chưa chọn project",
     "neverFetched": "chưa fetch",
     "projectTitle": "Project đang chọn — mở Projects",
@@ -46,17 +55,37 @@
       "project_slots": "chờ slot của project ({{running}}/{{max}})",
       "fanout": "chờ lượt chạy song song của session cha ({{running}}/{{max}})",
       "provider": "chờ {{provider}} ({{running}}/{{max}})",
-      "exclusive_check": "chờ kiểm tra độc quyền \"{{check}}\"",
+      "exclusive_check": "chờ check \"{{check}}\" của session #{{seq}}",
+      "exclusive_self_test": "chờ check \"{{check}}\" của lần Self-test",
       "rate_limited": "{{provider}} bị giới hạn tốc độ, thử lại lúc {{time}}",
       "unknown": "chưa rõ lý do"
     }
   },
+  "screenProject": {
+    "label": "Project của màn này",
+    "follow": "Theo project đang chọn ({{name}})",
+    "followNone": "Theo project đang chọn (chưa chọn)",
+    "empty": "Chưa có project nào. Thêm một project để dùng màn này.",
+    "add": "Thêm project"
+  },
   "interrupted": {
     "message": "{{count}} session bị gián đoạn khi thoát app",
+    "label": "Session dừng khi thoát app",
+    "resumeAll": "Chạy tiếp tất cả",
     "view": "Xem",
+    "pausedMessage": "{{count}} session tạm dừng khi thoát app",
+    "continueAll": "Tiếp tục tất cả",
+    "resumeFailed": "— không chạy tiếp được ({{code}})",
     "dismiss": "Đóng thông báo"
   },
+  "engineDown": {
+    "label": "Kết nối engine",
+    "restarting": "Engine đã dừng — đang chạy lại…",
+    "gaveUp": "Không chạy lại được engine.",
+    "retry": "Thử lại"
+  },
   "auditKey": {
+    "engineDown": "Engine đang không chạy, thử lại sau.",
     "lost": "Không đọc được khoá audit đang dùng — app tạm ngừng ghi lịch sử audit, không tạo hay tiếp tục session được.",
     "noSafeStorage": "Máy này không có kho khoá an toàn của hệ điều hành — app không ghi được lịch sử audit. Đăng nhập Windows bằng tài khoản có hồ sơ người dùng đầy đủ rồi mở lại app.",
     "reset": "Tạo khoá mới",
@@ -70,5 +99,39 @@
       "cancel": "Huỷ",
       "confirm": "Tạo khoá mới"
     }
+  },
+  "needsYou": {
+    "list": "Việc đang chờ bạn, cũ nhất trước",
+    "kind": {
+      "plan": "Duyệt plan",
+      "changes": "Duyệt thay đổi",
+      "policy_override": "Override policy",
+      "input": "Trả lời câu hỏi",
+      "decision": "Chọn phương án",
+      "memory_proposal": "Đề xuất memory"
+    },
+    "session": "Session:",
+    "project": "Project:",
+    "projectState": {
+      "none": "không thuộc project",
+      "removed": "project đã gỡ",
+      "unknown": "—"
+    },
+    "waited": "chờ {{duration}}",
+    "waitedShort": "chờ dưới 1 phút",
+    "deadline": "hạn {{at}} (còn {{duration}})",
+    "deadlineSoon": "hạn {{at}} (còn dưới 1 phút)",
+    "overdue": "quá hạn từ {{at}}",
+    "count": "{{count}} việc cần bạn duyệt hoặc trả lời",
+    "countOf": "Đang hiện {{shown}} việc cũ nhất trong {{total}} việc cần bạn duyệt hoặc trả lời",
+    "countFirst": "Đang hiện {{shown}} việc cũ nhất, còn việc khác",
+    "countHint": "Đếm từng việc, giống số trên icon Cần bạn. Cây session và bộ lọc \"Cần tôi\" tính theo session đang chờ, nên có thể khác số này.",
+    "empty": "Không có việc chờ bạn.",
+    "more": "Tải thêm",
+    "loadFailed": "Không tải được danh sách việc chờ bạn ({{code}}).",
+    "retry": "Thử lại"
+  },
+  "projectWindow": {
+    "invalid": "Không mở được cửa sổ này vì thiếu project. Đóng cửa sổ rồi mở lại từ cây session."
   }
 }

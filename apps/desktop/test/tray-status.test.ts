@@ -32,6 +32,13 @@ describe('T-16-10 — khay (F16 R17)', () => {
     expect(mainStrings('ja').trayTooltip(1, 0)).toBe('aidev — 実行中 1 件 · 待機中 0 件');
   });
 
+  it('AC-16-12 / T-16-21: mục Cần bạn của menu khay cùng tên màn theo glossary (VI Cần bạn, JA 要対応)', () => {
+    expect(mainStrings('vi').trayNeedsYou(0)).toBe('Cần bạn (0)');
+    expect(mainStrings('vi').trayNeedsYou(4)).toBe('Cần bạn (4)');
+    expect(mainStrings('ja').trayNeedsYou(4)).toBe('要対応 (4)');
+    expect(mainStrings('ja-JP').trayNeedsYou(12)).toBe('要対応 (12)');
+  });
+
   it('AC-16-12: cập nhật gộp tối đa 1 lần/giây, lần đổi cuối không bị mất (≤ 1 s)', () => {
     expect(TRAY_REFRESH_MS).toBe(1000);
     const { clock, advance, pending } = fakeClock();

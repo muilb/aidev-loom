@@ -1,10 +1,13 @@
+// T-06-31: vendor Codex trong app.asar.unpacked (ADR-001).
 // T-16-01: `workflows/` ở gốc repo được đóng vào `<resources>/workflows/` — kiểm dùng chung cho smoke bản phát hành và E2E.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { checkPackagedWorkflows } from '../scripts/package-check.ts';
+import { NATIVE_MODULES_REL } from '../build/native.ts';
+import { CODEX_VENDOR_REL } from '../build/vendor.ts';
+import { checkPackagedCodex, checkPackagedKoffi, checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -44,6 +47,85 @@ describe('T-16-01 — workflows trong gói (extraResources)', () => {
     const cfg = parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'build', 'electron-builder.yml'), 'utf8')) as {
       extraResources: { from: string; to: string; filter: string[] }[];
     };
-    expect(cfg.extraResources).toContainEqual({ from: '../../workflows', to: 'workflows', filter: ['**/*.yaml', '**/*.yml', 'README.md'] });
+    expect(cfg.extraResources).toContainEqual({
+      from: '../../workflows', to: 'workflows', filter: ['**/*.yaml', '**/*.yml', 'prompts/**/*.md', 'README.md'],
+    });
+  });
+
+  it('T-06-35: prompts/*.md của repo phải có trong gói và giống byte; .md khác (README) không bắt buộc', () => {
+    const repo = tmp();
+    write(path.join(repo, 'implement.yaml'), 'id: implement\n');
+    write(path.join(repo, 'prompts', 'plan.md'), '# plan\n');
+    write(path.join(repo, 'README.md'), '# x');
+    const res = tmp();
+    write(path.join(res, 'workflows', 'implement.yaml'), 'id: implement\n');
+    expect(checkPackagedWorkflows(repo, res).problems).toEqual(['thiếu prompts/plan.md']);
+    write(path.join(res, 'workflows', 'prompts', 'plan.md'), '# khác\n');
+    expect(checkPackagedWorkflows(repo, res).problems).toEqual(['khác nội dung: prompts/plan.md']);
+    write(path.join(res, 'workflows', 'prompts', 'plan.md'), '# plan\n');
+    expect(checkPackagedWorkflows(repo, res)).toEqual({ ok: true, packaged: ['implement.yaml', 'prompts/plan.md'], problems: [] });
+  });
+
+  it('T-06-35: mọi prompt_file của workflow built-in nằm trong prompts/*.md (đúng bộ lọc đóng gói) và có thật', () => {
+    const dir = path.resolve(import.meta.dirname, '..', '..', '..', 'workflows');
+    const refs: string[] = [];
+    for (const f of fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n))) {
+      const w = parse(fs.readFileSync(path.join(dir, f), 'utf8')) as { steps?: { with?: { prompt_file?: string } }[] };
+      for (const s of w.steps ?? []) if (s.with?.prompt_file !== undefined) refs.push(s.with.prompt_file);
+    }
+    expect(refs.length).toBeGreaterThan(0);
+    for (const r of refs) {
+      expect(r).toMatch(PROMPT_FILE);
+      expect(fs.existsSync(path.join(dir, ...r.split('/')))).toBe(true);
+    }
+  });
+});
+
+describe('T-06-31 — vendor Codex trong gói (app.asar.unpacked)', () => {
+  const SRC = ['bin/codex-code-mode-host.exe', 'bin/codex.exe', 'codex-package.json', 'codex-path/rg.exe', 'codex-resources/runner.exe', 'codex-resources/voice/gst.dll'];
+  function source(): string {
+    const src = tmp();
+    for (const f of SRC) write(path.join(src, f), f);
+    return src;
+  }
+  function packaged(files: readonly string[]): { res: string; dir: string } {
+    const res = tmp();
+    const dir = path.join(res, 'app.asar.unpacked', CODEX_VENDOR_REL);
+    for (const f of files) write(path.join(dir, f), f);
+    return { res, dir };
+  }
+
+  it('T-06-31: đủ file của vendor/<triple> nguồn (trừ voice), cùng kích thước → ok', () => {
+    const { res } = packaged(SRC.filter((f) => !f.includes('/voice/')));
+    expect(checkPackagedCodex(source(), res)).toEqual({ ok: true, packaged: SRC.filter((f) => !f.includes('/voice/')), problems: [] });
+  });
+
+  it('T-06-31: thiếu thư mục / thiếu file / khác kích thước / còn voice → báo lỗi', () => {
+    const src = source();
+    expect(checkPackagedCodex(src, tmp()).ok).toBe(false);
+    const { res, dir } = packaged(['bin/codex.exe', 'codex-package.json', 'codex-resources/runner.exe', 'codex-resources/voice/gst.dll']);
+    write(path.join(dir, 'codex-package.json'), 'khác dài hơn');
+    expect(checkPackagedCodex(src, res).problems).toEqual([
+      'thiếu bin/codex-code-mode-host.exe', 'khác kích thước: codex-package.json', 'thiếu codex-path/rg.exe', 'thiếu codex-path/', 'không được đóng gói: codex-resources/voice',
+    ]);
+  });
+
+  it('T-06-31: nguồn không có codex.exe / codex-path (bố cục SDK đổi khi nâng bản) → báo lỗi dù gói khớp nguồn', () => {
+    const src = tmp();
+    write(path.join(src, 'codex', 'codex.exe'), 'codex/codex.exe');
+    const { res } = packaged(['codex/codex.exe']);
+    expect(checkPackagedCodex(src, res).problems).toEqual(['thiếu bin/codex.exe', 'thiếu codex-path/']);
+  });
+});
+
+describe('T-16-37 — prebuild koffi trong gói (app.asar.unpacked)', () => {
+  it('T-16-37: có win32_x64/koffi.node → ok; thiếu thư mục / thiếu .node → báo lỗi', () => {
+    const res = tmp();
+    expect(checkPackagedKoffi(res)).toHaveLength(1);
+    const dir = path.join(res, 'app.asar.unpacked', NATIVE_MODULES_REL, '@koromix', 'koffi-win32-x64');
+    write(path.join(dir, 'index.js'), 'x');
+    expect(checkPackagedKoffi(res)).toEqual([`thiếu koffi.node trong ${dir}`]);
+    write(path.join(dir, 'win32_x64', 'koffi.node'), 'x');
+    expect(checkPackagedKoffi(res)).toEqual([]);
   });
 });

@@ -3,12 +3,16 @@
 import {
   API_VERSION, type EngineInitParsed, EngineInitSchema, type EngineStatus, MainControlSchema, redactSecrets,
 } from '@aidev/contracts';
+import { e2eDeps } from './e2e-deps.ts';
 import { type Engine, type EngineOptions, startEngine } from './engine.ts';
 import { createProviders } from './providers.ts';
 import { safeMessage } from './router.ts';
 import { defaultEngineGit } from './runtime.ts';
 import { builtInWorkflowsDir } from './workflows.ts';
 import { type ElectronPortLike, electronPortTransport } from './transports.ts';
+
+/** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
+declare const __AIDEV_E2E__: boolean;
 
 /** `process.parentPort` của utilityProcess (kiểu tối thiểu, không phụ thuộc gói electron). */
 export interface ParentPortLike {
@@ -37,12 +41,19 @@ async function runtimeDeps(
   init: EngineInitParsed,
   override: UtilityOptions['engine'],
   onError: (err: unknown) => void,
-): Promise<Pick<EngineOptions, 'providers' | 'git' | 'workflowsDir' | 'systemLanguages' | 'appVersion'>> {
+  current: () => Engine | null,
+): Promise<Pick<EngineOptions, 'providers' | 'git' | 'workflowsDir' | 'systemLanguages' | 'appVersion' | 'jevFetch'>> {
+  // Bản đóng gói E2E (T-06-41, T-12-42): kịch bản provider giả, `gh` giả, máy chủ Jev giả theo env; bản phát hành gấp điều kiện thành `false`.
+  const e2e = typeof __AIDEV_E2E__ === 'undefined' || __AIDEV_E2E__ ? e2eDeps(process.env, () => current()?.services.db ?? null) : undefined;
+  const fakeScript = e2e?.fakeScript;
   // `e2e: true`: provider giả chỉ thật sự có ở bản đóng gói E2E — bản phát hành gấp `__AIDEV_E2E__` thành false.
-  const providers = override?.providers ?? (await createProviders({ e2e: true, resourcesPath: init.resourcesPath, isPackaged: init.isPackaged }));
-  const git = override?.git !== undefined ? override.git : defaultEngineGit(init.aidevHome, onError);
+  const providers =
+    override?.providers ??
+    (await createProviders({ e2e: true, resourcesPath: init.resourcesPath, isPackaged: init.isPackaged, aidevHome: init.aidevHome, ...(fakeScript ? { fakeScript } : {}) }));
+  const git = override?.git !== undefined ? override.git : defaultEngineGit(init.aidevHome, onError, e2e?.ghPath);
   const workflowsDir = override?.workflowsDir !== undefined ? override.workflowsDir : builtInWorkflowsDir(init);
-  return { providers, git, workflowsDir, systemLanguages: init.systemLanguages, ...(init.appVersion ? { appVersion: init.appVersion } : {}) };
+  const jevFetch = e2e?.jevFetch;
+  return { providers, git, workflowsDir, systemLanguages: init.systemLanguages, ...(init.appVersion ? { appVersion: init.appVersion } : {}), ...(jevFetch ? { jevFetch } : {}) };
 }
 
 /** Chạy engine theo giao thức parentPort. Trả về hàm lấy engine hiện tại (test). */
@@ -64,7 +75,7 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
     }
     const { aidevHome, keyring, forkedAt } = parsed.data;
     try {
-      const deps = await runtimeDeps(parsed.data, opts.engine, onError);
+      const deps = await runtimeDeps(parsed.data, opts.engine, onError, () => engine);
       engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, onError });
     } catch (err) {
       return fatal(err);

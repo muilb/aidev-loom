@@ -1,8 +1,8 @@
 // T-04-12: budget session (02 §14.2, INV-09) — kiểm trước lượt và sau `usage`, `budget_exceeded`, `session.resume` tăng budget.
 import type { AgentEvent, AgentRunInput, SessionDetail } from '@aidev/contracts';
-import { ApiFailure } from '@aidev/contracts';
+import { ApiFailure, DEFAULT_DECISION_BUDGET as decisions } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { exhausted, overrun, raiseBudget } from '../src/budget/index.ts';
+import { exhausted, overCap, overrun, raiseBudget } from '../src/budget/index.ts';
 import { chatState, latestStepRun } from '../src/runner/index.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { reply } from './helpers/fake-agent.ts';
@@ -45,13 +45,34 @@ describe('kernel/budget — hàm thuần', () => {
     expect(overrun(b, { tokens: 0, minutes: 9 }, 0, 1.5)).toMatchObject({ field: 'minutes' });
   });
 
-  it('raiseBudget: chỉ tăng, ≤ trần app; không đổi → null; minutes đang không giới hạn không đặt lại được', () => {
+  it('raiseBudget: chỉ tăng, ≤ trần truyền vào; không đổi → null; minutes đang không giới hạn không đặt lại được', () => {
     const cur = { tokens: 300_000, turns: 40, minutes: null };
-    expect(raiseBudget(cur, { tokens: 500_000 })).toEqual({ tokens: 500_000, turns: 40, minutes: null });
-    expect(raiseBudget(cur, { tokens: 300_000 })).toBeNull();
-    expect(() => raiseBudget(cur, { tokens: 100_000 })).toThrow(ApiFailure);
-    expect(() => raiseBudget(cur, { tokens: 3_000_000 })).toThrow(ApiFailure);
-    expect(() => raiseBudget(cur, { minutes: 60 })).toThrow(ApiFailure);
+    const cap = { tokens: 2_000_000, turns: 200, minutes: 240 };
+    expect(raiseBudget(cur, { tokens: 500_000 }, cap)).toEqual({ tokens: 500_000, turns: 40, minutes: null });
+    expect(raiseBudget(cur, { tokens: 300_000 }, cap)).toBeNull();
+    expect(() => raiseBudget(cur, { tokens: 100_000 }, cap)).toThrow(ApiFailure);
+    expect(() => raiseBudget(cur, { tokens: 3_000_000 }, cap)).toThrow(ApiFailure);
+    expect(() => raiseBudget(cur, { minutes: 60 }, cap)).toThrow(ApiFailure);
+  });
+
+  it('F12 R9: raiseBudget theo trần đang đặt — nâng trần thì nhận, đúng bằng trần thì nhận, gửi lại giá trị cũ khi trần đã hạ không phải lỗi', () => {
+    const cur = { tokens: 2_000_000, turns: 40, minutes: 60 };
+    const cap = { tokens: 5_000_000, turns: 100, minutes: 90 };
+    expect(raiseBudget(cur, { tokens: 5_000_000, minutes: 90 }, cap)).toEqual({ tokens: 5_000_000, turns: 40, minutes: 90 });
+    const low = { tokens: 1_000_000, turns: 100, minutes: 90 };
+    expect(raiseBudget(cur, { tokens: 2_000_000, turns: 50 }, low)).toEqual({ tokens: 2_000_000, turns: 50, minutes: 60 });
+    const error = (input: Parameters<typeof raiseBudget>[1]) => {
+      try {
+        raiseBudget(cur, input, low);
+      } catch (e) {
+        return (e as ApiFailure).error;
+      }
+      throw new Error('không ném lỗi');
+    };
+    expect(error({ tokens: 2_000_001 })).toMatchObject({ code: 'validation_failed', reason: 'budget_over_cap', fieldErrors: { 'budget.tokens': 'over_cap' } });
+    expect(error({ turns: 30 })).toMatchObject({ code: 'validation_failed', fieldErrors: { 'budget.turns': 'decrease' } });
+    expect(error({ turns: 30 }).reason).toBeUndefined();
+    expect([overCap(null, 1), overCap(1, null), overCap(1, 1), overCap(2, 1)]).toEqual([false, false, false, true]);
   });
 });
 
@@ -94,7 +115,7 @@ describe('kernel/budget — chat chạm trần (T-04-12)', () => {
     expect(ch.row(s.id)).toMatchObject({ state: 'waiting', waitingFor: 'input' });
     expect(ch.fake.inputs).toHaveLength(1);
     expect(events('budget_changed')).toEqual([
-      expect.objectContaining({ actor: 'user', payload: { from: { tokens: 1000, turns: 40, minutes: null }, to: { tokens: 5000, turns: 40, minutes: null }, reason: 'ask' } }),
+      expect.objectContaining({ actor: 'user', payload: { from: { tokens: 1000, turns: 40, minutes: null, decisions }, to: { tokens: 5000, turns: 40, minutes: null, decisions }, reason: 'ask' } }),
     ]);
     expect(chatState(latestStepRun(ch.db, s.id, 'chat'))).toMatchObject({ turns: 1, pendingInput: null });
     await ch.submit(s.id, 'tiếp');
@@ -122,7 +143,7 @@ describe('kernel/budget — chat chạm trần (T-04-12)', () => {
     expect(ch.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'budget_exceeded', resumable: 1 });
   });
 
-  it('session.resume: session không failed / không resumable → conflict; fromStepId khác bước hiện tại, note → validation_failed (Phase 1)', async () => {
+  it('session.resume: session không failed / không resumable → conflict; fromStepId không có trong workflow → validation_failed', async () => {
     ch = chatHarness();
     const s = await ch.create('a');
     await ch.settle();
@@ -130,7 +151,6 @@ describe('kernel/budget — chat chạm trần (T-04-12)', () => {
     const b = await ch.create('b', { budget: { tokens: 1000 } });
     ch.fake.push(chatty());
     await ch.settle();
-    await expect(resume(b.id, { note: 'x' })).rejects.toMatchObject({ error: { code: 'validation_failed' } });
-    await expect(resume(b.id, { fromStepId: 'other' })).rejects.toMatchObject({ error: { code: 'validation_failed' } });
+    await expect(resume(b.id, { fromStepId: 'other' })).rejects.toMatchObject({ error: { code: 'validation_failed', fieldErrors: { fromStepId: 'unknown_step' } } });
   });
 });

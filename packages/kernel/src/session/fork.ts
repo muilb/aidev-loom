@@ -1,0 +1,74 @@
+// `session.fork` (F10 R8, AC-10-08; 02 §2.4; T-10-12): session mới cùng hoặc khác workflow, `parent_id` = nguồn, base =
+// `pushedSha` của bước `git.pr` passed gần nhất (đã PR), không thì commit cuối engine ghi nhận (`git.commit` passed gần
+// nhất: `sha`, commit rỗng → `head_after`), chưa commit gì → base đã chốt của nguồn. Nguồn phải ở trạng thái cuối. Tạo
+// qua `createSession` (cổng project + tiền kiểm workspace T-10-08 với base = commit nguồn, không fetch; commit cấu hình =
+// commit nguồn, 02 §3.9), nên session mới đi qua scheduler như mọi session.
+import {
+  ApiFailure, CommitShaSchema, TERMINAL_STATES, WorkspacePinSchema, apiError, type ApiParsedInput, type Db, type SessionDetail,
+} from '@aidev/contracts';
+import { readSnapshot } from '../runner/snapshot.ts';
+import type { KernelServices } from '../services.ts';
+import { createSession } from './create.ts';
+import { type Publish, type SessionRow, requireSessionRow } from './repo.ts';
+import type { KernelRuntime } from './runtime.ts';
+
+type ForkInput = ApiParsedInput<'session.fork'>;
+
+interface RunRow {
+  stepId: string;
+  output: string | null;
+  headAfter: string | null;
+}
+
+const sha = (v: unknown): string | null => (CommitShaSchema.safeParse(v).success ? (v as string) : null);
+const field = (json: string | null, key: string): unknown => (json === null ? undefined : (JSON.parse(json) as Record<string, unknown>)[key]);
+
+/** Commit fork của nguồn (F10 R8): `pushedSha` → commit cuối engine ghi nhận → base đã chốt. */
+export function forkBase(db: Db, row: SessionRow, pinBaseSha: string): string {
+  const steps = readSnapshot(db, row.snapshot).workflow.steps;
+  const ids = (uses: string) => new Set(steps.filter((s) => s.uses === uses).map((s) => s.id));
+  const prIds = ids('git.pr');
+  const commitIds = ids('git.commit');
+  const runs = db
+    .prepare(`SELECT step_id AS stepId, output_json AS output, head_after AS headAfter FROM step_runs
+              WHERE session_id = ? AND state = 'passed' ORDER BY id DESC`)
+    .all<RunRow>(row.id);
+  for (const r of runs) {
+    const pushed = prIds.has(r.stepId) ? sha(field(r.output, 'pushedSha')) : null;
+    if (pushed) return pushed;
+  }
+  for (const r of runs) {
+    if (!commitIds.has(r.stepId)) continue;
+    const last = sha(field(r.output, 'sha')) ?? sha(r.headAfter);
+    if (last) return last;
+  }
+  return pinBaseSha;
+}
+
+export async function forkSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: ForkInput): Promise<SessionDetail> {
+  const src = requireSessionRow(services.db, input.sessionId);
+  if (!TERMINAL_STATES.includes(src.state)) {
+    throw new ApiFailure(apiError('conflict', `session ${src.id} chưa kết thúc (đang ${src.state}), chưa fork được`, { reason: 'state' }));
+  }
+  if (src.workspacePinJson === null || src.projectId === null) {
+    throw new ApiFailure(apiError('validation_failed', 'Session nguồn không có worktree, không fork được', { reason: 'fork_needs_worktree' }));
+  }
+  const pin = WorkspacePinSchema.parse(JSON.parse(src.workspacePinJson));
+  const forkSha = forkBase(services.db, src, pin.baseSha);
+  const srcWorkflow = readSnapshot(services.db, src.snapshot).workflow.id;
+  const workflowId = input.workflowId ?? srcWorkflow;
+  const same = workflowId === srcWorkflow;
+  // Cùng workflow: giữ yêu cầu, tham số, tiêu đề; workflow khác: giữ yêu cầu, tham số / tiêu đề theo mặc định của nó.
+  const params = same ? (JSON.parse(src.paramsJson) as Record<string, unknown>) : {};
+  return createSession(
+    services, rt, publish,
+    {
+      workflowId, projectId: src.projectId, params,
+      ...(src.request !== null ? { request: src.request } : {}),
+      ...(same ? { title: src.title } : {}),
+      // Branch base của nguồn: tên branch PR và bản nhóm (02 §3.9) theo đúng base của nguồn.
+      base: { kind: pin.baseRef === pin.baseBranch ? 'local' : 'remote', branch: pin.baseBranch },
+    } as ApiParsedInput<'session.create'>,
+    { parentId: src.id, forkSha },
+  );
+}

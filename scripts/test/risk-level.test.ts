@@ -64,6 +64,8 @@ describe('risk-level — 03 §11.2', () => {
       // ADR-014 §2: bốn package mới (T-06-44).
       'packages/services/decisions/src/a.ts', 'packages/services/audit/src/a.ts', 'packages/services/review/package.json',
       'packages/services/config/src/a.ts',
+      // ADR-018 §4: phần truy xuất memory (T-15-26).
+      'packages/services/memory-retrieval/src/a.ts',
     ]) {
       expect(classifyPath(p, 'M').level, p).toBe(2);
     }

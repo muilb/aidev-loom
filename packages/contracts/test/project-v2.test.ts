@@ -167,6 +167,29 @@ describe('T-12-45 ProjectSettingsV2 và project.update merge-patch', () => {
     expect(ProjectSettingsV2Schema.safeParse(s).success).toBe(true);
   });
 
+  it('F12 R3b: memory mặc định không ghi đè; merge-patch theo khoá, null = bỏ ghi đè, memory: null = bỏ hết', () => {
+    expect(DEFAULT_PROJECT_SETTINGS.memory).toEqual({});
+    let s = applyProjectSettingsPatch(DEFAULT_PROJECT_SETTINGS, { memory: { enabled: false, level: 'deep', holdout: 10 } });
+    expect(s.memory).toEqual({ enabled: false, level: 'deep', holdout: 10 });
+    s = applyProjectSettingsPatch(s, { memory: { level: null, retrieval: { active: 'navigate@1', shadow: [] } } });
+    expect(s.memory).toEqual({ enabled: false, holdout: 10, retrieval: { active: 'navigate@1', shadow: [] } });
+    expect(applyProjectSettingsPatch(s, { workflowSuggest: true }).memory).toEqual(s.memory);
+    expect(applyProjectSettingsPatch(s, { memory: null }).memory).toEqual({});
+    expect(ProjectSettingsV2Schema.safeParse(s).success).toBe(true);
+  });
+
+  it('F12 R3b: settings.memory strict, cùng miền giá trị với .aidev/memory.yaml', () => {
+    const p = (memory: unknown) => ProjectSettingsPatchSchema.safeParse({ memory }).success;
+    expect(p({ consolidate: 'off', holdout: 0 })).toBe(true);
+    expect(p({ level: 'huge' })).toBe(false);
+    expect(p({ holdout: 101 })).toBe(false);
+    expect(p({ holdout: 1.5 })).toBe(false);
+    expect(p({ retrieval: { active: 'score@1', shadow: ['score@1'] } })).toBe(false);
+    expect(p({ wiki: true })).toBe(false);
+    expect(p({ types: ['pitfall'] })).toBe(false);
+    expect(ProjectSettingsV2Schema.shape.memory.safeParse({ enabled: null }).success).toBe(false);
+  });
+
   it('project.update nhận settings; khoá lạ trong settings → lỗi', () => {
     expect(ProjectUpdateInputSchema.safeParse({ projectId: PID, settings: { workflowSuggest: true } }).success).toBe(true);
     expect(ProjectUpdateInputSchema.safeParse({ projectId: PID, settings: { envAllow: ['X'] } }).success).toBe(false);
