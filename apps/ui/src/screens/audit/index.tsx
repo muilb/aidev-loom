@@ -17,7 +17,6 @@ import { EMPTY_DRAFT, countFilters, toAuditFilter, type AuditDraft } from './fil
 import type { UsageDraft } from './usage-model.ts';
 import { useAuditList } from './useAuditList.ts';
 import { useOpenEvent } from './useOpenEvent.ts';
-import '../sessions/common/controls.css';
 import './audit.css';
 
 function AuditBody() {
