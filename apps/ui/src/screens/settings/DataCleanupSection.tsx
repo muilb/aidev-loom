@@ -7,6 +7,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { useDraft, type Draft } from '../../shell/drafts.ts';
 import { JobStatus } from '../audit/JobStatus.tsx';
 import { isBusy, useAuditJob } from '../audit/audit-jobs.ts';
 import '../audit/audit.css';
@@ -20,15 +21,17 @@ import { parseCount } from './limits-model.ts';
 type Purge = RetentionSettings['purgeTranscripts'];
 const { min, max } = PURGE_TRANSCRIPT_DAYS;
 
-/** Bật / tắt lưu ngay; số ngày lưu bằng nút. `draft` ≠ null = số ngày đang gõ chưa lưu (màn ngoài chặn "Dọn ngay"). */
-function RetentionForm({ purge, draft, setDraft }: { purge: Purge; draft: string | null; setDraft(v: string | null): void }) {
+/** Bật / tắt lưu ngay; số ngày lưu bằng nút. `days.value` ≠ null = số ngày đang gõ chưa lưu (màn ngoài chặn "Dọn ngay"); giữ khi đổi danh mục (R25). */
+function RetentionForm({ purge, days: edits }: { purge: Purge; days: Draft<string | null> }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const { count } = useUsageFormats();
   const update = useUpdateSettings();
+  const draft = edits.value;
   const days = draft === null ? purge.days : parseCount(draft);
   const valid = days !== null && days >= min && days <= max;
-  const save = (next: Purge) => update.mutate({ retention: { purgeTranscripts: next } }, { onSuccess: () => setDraft(null) });
+  // Lỗi hiện qua `update.isError`; số đang gõ giữ nguyên.
+  const save = (next: Purge) => void update.mutateAsync({ retention: { purgeTranscripts: next } }).then(() => edits.saved(draft), () => undefined);
   function submit(e: FormEvent) {
     e.preventDefault();
     if (draft !== null && valid && !update.isPending) save({ ...purge, days });
@@ -52,7 +55,7 @@ function RetentionForm({ purge, draft, setDraft }: { purge: Purge; draft: string
             error={valid ? undefined : t('settings.cleanup.daysInvalid', { min: count(min), max: count(max) })}
             onChange={(v) => {
               update.reset();
-              setDraft(v === String(purge.days) ? null : v);
+              edits.set(v === String(purge.days) ? null : v);
             }}
           />
           <button type="submit" disabled={draft === null || !valid || update.isPending}>
@@ -97,12 +100,12 @@ export function DataCleanupSection({ retention }: { retention: RetentionSettings
   const id = useId();
   const engine = useEngine();
   const button = useRef<HTMLButtonElement>(null);
-  const [draft, setDraft] = useState<string | null>(null);
+  const days = useDraft<string | null>('settings/general/purge-days', null);
   const [open, setOpen] = useState(false);
   const preview = useMutation({ mutationFn: () => engine.call('data.cleanupPreview', {}) });
   const { job, view } = useAuditJob('cleanup');
   const busy = isBusy(view);
-  const unsaved = draft !== null;
+  const unsaved = days.value !== null;
 
   function ask() {
     if (busy || unsaved) return;
@@ -120,7 +123,7 @@ export function DataCleanupSection({ retention }: { retention: RetentionSettings
     <fieldset className="st-group">
       <legend>{t('settings.cleanup.title')}</legend>
       <p className="st-hint">{t('settings.cleanup.hint')}</p>
-      <RetentionForm purge={retention.purgeTranscripts} draft={draft} setDraft={setDraft} />
+      <RetentionForm purge={retention.purgeTranscripts} days={days} />
       <div>
         <button ref={button} type="button" className="sh-btn" aria-disabled={busy || unsaved} aria-describedby={unsaved ? `${id}-unsaved` : undefined} onClick={ask}>
           {t('settings.cleanup.action')}
