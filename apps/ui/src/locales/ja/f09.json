@@ -20,6 +20,15 @@
     "conflicts": "競合: {{files}}",
     "moreFiles": "ほか {{count}} ファイル"
   },
+  "concern": {
+    "label": "確認が必要な問題:",
+    "checkFailed": "{{name}} 失敗",
+    "checkStale": "{{name}} は古いコミットの結果",
+    "policy": "ポリシー違反 {{count}} 件",
+    "critical": "未解決の重大な指摘 {{count}} 件",
+    "major": "未解決の重要な指摘 {{count}} 件",
+    "unknown": "チェック結果または指摘を読み込めなかったため、問題の有無を確認できません（{{code}}）。"
+  },
   "policy": {
     "caption": "ポリシー違反",
     "rule": "ルール",
