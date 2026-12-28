@@ -278,6 +278,12 @@
     }
   },
   "events": {
+    "cards": "Thẻ đã quyết định",
+    "showCard": "Xem thẻ",
+    "submitted": "Đã trả lời",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép.",
+    "copyFailed": "Không sao chép được.",
     "table": "Sự kiện của session",
     "time": "Thời điểm",
     "type": "Loại",

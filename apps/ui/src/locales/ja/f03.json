@@ -278,6 +278,12 @@
     }
   },
   "events": {
+    "cards": "決定済みのカード",
+    "showCard": "カードを見る",
+    "submitted": "回答済み",
+    "copy": "コピー",
+    "copied": "コピーしました。",
+    "copyFailed": "コピーできませんでした。",
     "table": "セッションのイベント",
     "time": "日時",
     "type": "種類",

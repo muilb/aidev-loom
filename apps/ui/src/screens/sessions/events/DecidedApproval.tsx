@@ -1,5 +1,5 @@
-// Thẻ approval đã quyết định hiện lại trong tab Sự kiện (F09 R8, F03 R7, T-03-20): hàng `approval_decided` bung ra thì
-// đọc `approval.get` và vẽ đúng thẻ của "Cần bạn" ở dạng chỉ đọc — không nút quyết định, không form, không phím tắt,
+// Thẻ approval đã quyết định hiện lại ở cuối tab Sự kiện (F09 R8, F03 R7, T-03-20): bung một thẻ ra thì đọc
+// `approval.get` và vẽ đúng thẻ của "Cần bạn" ở dạng chỉ đọc — không nút quyết định, không form, không phím tắt,
 // không hộp Bỏ qua finding (components/approval). Approval đã quyết không đổi nữa → không đọc lại khi đã có.
 import { DECISION_INPUT_FIELD, type ApprovalView } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
