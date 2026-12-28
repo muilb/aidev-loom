@@ -8,7 +8,7 @@
 | AC | Kết quả |
 |---|---|
 | AC-16-04: số trên taskbar khớp số Cần bạn | **đạt** |
-| AC-16-05: bấm `codex chưa đăng nhập` | **chưa kiểm được**: máy đang đăng nhập Codex, không đăng xuất |
+| AC-16-05: bấm `codex chưa đăng nhập` | **đạt**, với `CODEX_HOME` trỏ vào thư mục trống |
 | AC-16-13: Thoát › Dừng ở ranh giới bước, session thật | **đạt** |
 | AC-16-14: Thoát ngay khi check đang chạy | **đạt** |
 | AC-16-15: chỉ còn session `waiting` | **đạt** |
@@ -41,8 +41,12 @@ Hai session `implement` có duyệt plan, lần lượt dừng ở `approve-plan
 
 ### AC-16-05
 
-App báo `codex ok`. Theo lời Owner, không đăng xuất Codex để thử. Phần giao diện đã có test với engine giả
-(`apps/ui/test/shell/statusbar.test.tsx`, `f12-settings-agent-p2.test.tsx`).
+Máy đang đăng nhập Codex và không đăng xuất. Theo lời Owner, chạy app thử với `CODEX_HOME` trỏ vào một thư mục trống để app thấy
+Codex chưa đăng nhập. File đăng nhập Codex thật không đổi (so giờ sửa và cỡ file, không đọc nội dung).
+
+- Thanh trạng thái hiện `codex chưa đăng nhập`. Bấm từ màn Workflows → Settings › Agent, focus ở mục Codex, có "Chưa đăng nhập"
+  và lệnh `codex login`.
+- Mục Codex nằm trọn trong khung nhìn ở cả hai cỡ đã thử: 1280×800 và 1120×480 (cỡ thấp phải cuộn).
 
 ### AC-16-13
 
@@ -70,7 +74,6 @@ Hai session chờ duyệt, không có session nào chạy. Đóng cửa sổ ch�
 
 ## Chưa kiểm
 
-- AC-16-05 khi máy chưa đăng nhập Codex.
 - Lệnh Thoát trong menu khay. Lần này đi vào hộp Thoát bằng cách đóng cửa sổ.
 - "Thoát ngay" khi agent Claude đang giữa lượt (lần này đang chạy check).
 
