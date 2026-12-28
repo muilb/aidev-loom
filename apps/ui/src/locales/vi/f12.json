@@ -138,6 +138,7 @@
       "action": "Gỡ khỏi app",
       "confirm": "Gỡ {{name}} khỏi app? Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "unsaved": "Có thay đổi chưa lưu sẽ mất.",
+      "unsavedInWindow": "Cửa sổ riêng của project này còn thay đổi chưa lưu. Gỡ thì cửa sổ đó đóng và thay đổi sẽ mất.",
       "yes": "Gỡ"
     },
     "agent": {

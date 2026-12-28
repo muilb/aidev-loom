@@ -77,7 +77,7 @@ describe('T-16-11 — cửa sổ phụ của session (F16 R12)', () => {
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession,
-      openProject: () => true, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      openProject: () => true, projectDrafts: () => 0, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
       connection: readyConnection, broadcast: () => undefined,
       log,
     });
