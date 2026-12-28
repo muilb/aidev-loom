@@ -69,7 +69,7 @@ describe('Màn Sessions trong khung F16', () => {
     await waitFor(() => expect(tree().queryByRole('treeitem', { name: /Thêm validate email/ })).toBeNull());
     expect(tree().getByRole('treeitem', { name: /Sửa lỗi đăng nhập/ })).toBeTruthy();
     expect(tree().getByRole('treeitem', { name: /Viết test giỏ hàng/ })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Lỗi' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Bộ lọc khác, đang lọc: Lỗi' }).textContent).toBe('Lỗi');
   });
 });
 

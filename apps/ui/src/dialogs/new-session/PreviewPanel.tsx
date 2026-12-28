@@ -1,7 +1,7 @@
 // Xem trước (F02 R6, R6b): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị
 // nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), base và ràng buộc nhóm (R7, `base.tsx`), Jev bật / tắt của project, mức cô lập.
 import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
-import { useEffect, useRef } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../components/UnscopedBadge.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
@@ -55,11 +55,10 @@ export function NoticeLine({ n }: { n: PreviewNotice }) {
 function VersionLine({ w }: { w: NonNullable<WorkflowPreview['workflow']> }) {
   const { t } = useTranslation('f02');
   return (
-    <span className="ns-hint">
-      {' · '}
+    <p className="ns-hint">
       {t('version.label', { source: t(`source.${w.source}`) })}
       {w.source === 'project' && w.configSha !== null && <code title={w.configSha}> {t('version.commit', { sha: w.configSha.slice(0, 12) })}</code>}
-    </span>
+    </p>
   );
 }
 
@@ -83,7 +82,8 @@ function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
   // Trần lượt đã ở mức tối đa của app → Settings không nâng thêm được, chỉ còn cách sửa workflow.
   const turnsCapFixed = preview.budgetCap.turns >= SESSION_BUDGET_HARD_CAP.turns;
   return (
-    <div className="ns-budget">
+    <fieldset className="ns-budget">
+      <legend>{t('preview.budget')}</legend>
       {BUDGET_FIELDS.map((f) => {
         const cap = preview.budgetCap[f];
         const err = errors[f];
@@ -115,7 +115,7 @@ function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
       })}
       <p className="ns-hint">{t('budget.turns', { turns: nf.format(preview.budget.turns) })}</p>
       {errors.turns !== undefined && <p className="ns-error">{t(turnsCapFixed ? 'budget.turnsOverMax' : 'budget.turnsOver', { cap: nf.format(preview.budgetCap.turns) })}</p>}
-    </div>
+    </fieldset>
   );
 }
 
@@ -128,83 +128,80 @@ export interface PreviewPanelProps {
   base: BaseFieldProps | null;
 }
 
+/** Cột phải của hộp thoại (F02 §5, T-02-15): base, budget, Xem trước; luôn mở. Base ở ngoài phần dữ liệu để vẫn sửa được khi Xem trước báo lỗi. */
 export function PreviewPanel({ preview, pending, errorCode, budget, base }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
-  const details = useRef<HTMLDetailsElement>(null);
-  // Budget sai (cả khi workflow khai vượt trần, chưa sửa ô nào) → mở phần này để thấy lỗi; người dùng vẫn đóng lại được.
-  const budgetInvalid = Object.keys(budget.errors).length > 0;
-  useEffect(() => {
-    if (budgetInvalid && details.current) details.current.open = true;
-  }, [budgetInvalid]);
-  const notices = preview ? previewNotices(preview) : [];
-  const engineNotices = preview?.notices ?? [];
-  const count = notices.length + engineNotices.length;
+  const titleId = useId();
+  const shown = base?.error === undefined && errorCode === undefined && !pending ? preview : undefined;
   return (
-    <details ref={details} className="ns-preview">
-      <summary>
-        {t('preview.summary')}
-        {preview?.workflow && <VersionLine w={preview.workflow} />}
-        {count > 0 && <span className="ns-warn"> · {t('preview.notices', { n: count })}</span>}
-      </summary>
+    <div className="ns-col">
       {base && <BaseField {...base} />}
-      {notices.map((n) => (
+      {(preview ? previewNotices(preview) : []).map((n) => (
         <p key={n} className="ns-warn" role="note">
           {t(`notice.${n}`)}
         </p>
       ))}
-      {engineNotices.map((n, i) => (
-        <div key={i} className="ns-warn" role="note">
-          <NoticeLine n={n} />
-        </div>
-      ))}
-      {base?.error !== undefined ? null : errorCode !== undefined ? (
-        <p className="ns-error">{t('error.load', { code: errorCode })}</p>
-      ) : pending || !preview ? (
-        <p role="status">{t('common:status.loading')}</p>
-      ) : (
-        <dl>
-          <dt>{t('preview.steps')}</dt>
+      {shown && <BudgetForm {...budget} preview={shown} />}
+      <section className="ns-preview" aria-labelledby={titleId}>
+        <h3 id={titleId}>{t('preview.summary')}</h3>
+        {preview?.workflow && <VersionLine w={preview.workflow} />}
+        {(preview?.notices ?? []).map((n, i) => (
+          <div key={i} className="ns-warn" role="note">
+            <NoticeLine n={n} />
+          </div>
+        ))}
+        {shown ? (
+          <PreviewDetails preview={shown} />
+        ) : base?.error !== undefined ? null : errorCode !== undefined ? (
+          <p className="ns-error">{t('error.load', { code: errorCode })}</p>
+        ) : (
+          <p role="status">{t('common:status.loading')}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function PreviewDetails({ preview }: { preview: WorkflowPreview }) {
+  const { t } = useTranslation('f02');
+  return (
+    <dl>
+      <dt>{t('preview.steps')}</dt>
+      <dd>
+        <ol className="ns-steps">
+          {preview.steps.map((s) => (
+            <li key={s.id}>
+              {s.skipped ? (
+                <>
+                  <s>{s.id}</s> <span className="visually-hidden">{t('preview.stepSkipped')}</span>
+                </>
+              ) : (
+                s.id
+              )}
+            </li>
+          ))}
+        </ol>
+      </dd>
+      <dt>{t('preview.agents')}</dt>
+      <dd>
+        <ul>
+          {preview.agents.map((a) => (
+            <AgentLine key={a.role} a={a} />
+          ))}
+        </ul>
+      </dd>
+      {preview.teamRestrictions && (
+        <>
+          <dt>{t('team.label')}</dt>
           <dd>
-            <ol className="ns-steps">
-              {preview.steps.map((s) => (
-                <li key={s.id}>
-                  {s.skipped ? (
-                    <>
-                      <s>{s.id}</s> <span className="visually-hidden">{t('preview.stepSkipped')}</span>
-                    </>
-                  ) : (
-                    s.id
-                  )}
-                </li>
-              ))}
-            </ol>
+            <TeamRules restrict={preview.teamRestrictions} />
           </dd>
-          <dt>{t('preview.agents')}</dt>
-          <dd>
-            <ul>
-              {preview.agents.map((a) => (
-                <AgentLine key={a.role} a={a} />
-              ))}
-            </ul>
-          </dd>
-          <dt>{t('preview.budget')}</dt>
-          <dd>
-            <BudgetForm {...budget} preview={preview} />
-          </dd>
-          {preview.teamRestrictions && (
-            <>
-              <dt>{t('team.label')}</dt>
-              <dd>
-                <TeamRules restrict={preview.teamRestrictions} />
-              </dd>
-            </>
-          )}
-          <dt>{t('preview.jev')}</dt>
-          <dd>{t(`preview.jevState.${preview.decisions}`)}</dd>
-          <dt>{t('preview.isolation')}</dt>
-          <dd>{t(`isolation.${preview.isolationLevel}`)}</dd>
-        </dl>
+        </>
       )}
-    </details>
+      <dt>{t('preview.jev')}</dt>
+      <dd>{t(`preview.jevState.${preview.decisions}`)}</dd>
+      <dt>{t('preview.isolation')}</dt>
+      <dd>{t(`isolation.${preview.isolationLevel}`)}</dd>
+    </dl>
   );
 }

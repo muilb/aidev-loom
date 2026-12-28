@@ -6,7 +6,9 @@ import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { useShell } from '../../shell/context.tsx';
 import { editField, useDraft, useDraftsIn, useDraftStore } from '../../shell/drafts.ts';
+import { useOwnWindowDrafts } from '../../shell/window-bridge.ts';
 import { useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceForm } from './NamespaceForm.tsx';
 import { TrustPanel } from './TrustPanel.tsx';
@@ -85,6 +87,8 @@ function RemoveProject({ project, onRemoved }: { project: Project; onRemoved(): 
   const drafts = useDraftStore();
   const prefix = `projects/${project.id}`;
   const unsaved = useDraftsIn(prefix) > 0;
+  const { windowKind } = useShell();
+  const unsavedInWindow = useOwnWindowDrafts(project.id, { enabled: confirming, windowKind });
   const confirm = () =>
     remove.mutateAsync({ projectId: project.id }).then(
       () => {
@@ -104,6 +108,11 @@ function RemoveProject({ project, onRemoved }: { project: Project; onRemoved(): 
     <div ref={box} className="pj-confirm" role="group" aria-label={t('projects.remove.action')}>
       <p>{t('projects.remove.confirm', { name: project.name })}</p>
       {unsaved && <p className="pj-warn">{t('projects.remove.unsaved')}</p>}
+      {unsavedInWindow && (
+        <p className="pj-warn" role="status">
+          {t('projects.remove.unsavedInWindow')}
+        </p>
+      )}
       <button type="button" className="pj-danger" disabled={remove.isPending} onClick={() => void confirm()}>
         {t('projects.remove.yes')}
       </button>

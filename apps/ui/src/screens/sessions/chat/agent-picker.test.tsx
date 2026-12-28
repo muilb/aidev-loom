@@ -62,6 +62,21 @@ function setupProject(providers: ProviderStatus[], settings: Partial<ProjectSett
 const comboName = { name: 'Provider và model của chat' };
 
 describe('chọn provider + model của chat (T-04-21)', () => {
+  it('F04 R6, §5 (T-04-39): ô chọn ở trong khung ô nhập, ngay trước nút Gửi; header không còn ô chọn; đổi agent không gửi tin đang gõ', async () => {
+    const { engine, user } = setup([fakeProvider('claude')]);
+    const select = (await screen.findByRole('combobox', comboName)) as HTMLSelectElement;
+    const input = screen.getByRole('textbox', { name: 'Tin nhắn' });
+    const box = input.parentElement as HTMLElement;
+    expect([...box.querySelectorAll('textarea, select, button')]).toEqual([input, select, screen.getByRole('button', { name: 'Gửi' })]);
+    expect(document.querySelector('header select')).toBeNull();
+    await user.type(input, 'đang gõ dở');
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'claude · opus' })).toBeTruthy());
+    await user.selectOptions(select, 'claude/opus');
+    expect(await screen.findByText('Áp dụng từ lượt sau.')).toBeTruthy();
+    expect(input).toHaveProperty('value', 'đang gõ dở');
+    expect(engine.calls.some((c) => c.name === 'input.submit')).toBe(false);
+  });
+
   it('AC-04-07 (UI): đổi claude/sonnet → claude/opus gọi chat.setAgent, báo áp dụng từ lượt sau', async () => {
     const { engine, user } = setup([fakeProvider('claude')]);
     const select = (await screen.findByRole('combobox', { name: 'Provider và model của chat' })) as HTMLSelectElement;

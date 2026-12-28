@@ -29,7 +29,7 @@ export function RunWorkflowButton({ session }: { session: SessionDetail }) {
   };
 
   return (
-    <button type="button" className="sh-btn" disabled={busy} onClick={() => void run()}>
+    <button type="button" className="sh-btn ch-run" disabled={busy} onClick={() => void run()}>
       {t('runWorkflow')}
     </button>
   );
