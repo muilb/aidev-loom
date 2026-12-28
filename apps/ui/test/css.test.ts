@@ -88,6 +88,16 @@ describe('T-16-52: thẻ, danh mục dọc, hàng lựa chọn', () => {
   });
 });
 
+describe('T-12-54: bảng vai trò và khung sửa ở Settings › Agent', () => {
+  it('F16 R31: khung sửa chỉ sang bên phải khi đang sửa và khung chính từ 1 200 px; hẹp hơn thì xếp một cột', () => {
+    const css = read('screens/settings/settings.css').replace(/\s+/g, ' ');
+    const wide = css.slice(css.indexOf('@container main (min-width: 1200px) { .st-agent[data-editing]'));
+    expect(wide).toMatch(/^@container main \(min-width: 1200px\) \{ \.st-agent\[data-editing\] \{ grid-template-columns: minmax\(0, 2fr\) minmax\(0, 1fr\);/);
+    expect(wide).toContain('.st-agent[data-editing] > .st-panel { grid-area: 1 / 2 / span 3; }');
+    expect(rule(read('screens/settings/settings.css'), '.st-agent').join()).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
+  });
+});
+
 describe('T-16-49: bề rộng Cần bạn, Workflows, Memory', () => {
   const has = (file: string, selector: string, ...props: string[]) => {
     const body = rule(read(file), selector).join().replace(/\s+/g, ' ');
