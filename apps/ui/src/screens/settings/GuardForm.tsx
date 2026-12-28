@@ -4,7 +4,7 @@ import { type AppGuard, GUARD_TIMEOUT_MAX_SEC } from '@aidev/contracts';
 import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCommand } from '../sessions/common/visibleText.ts';
-import { type GuardDraft, type GuardErrors, type GuardField, argvOf, draftOf, parseDraft } from './guard-model.ts';
+import { type GuardDraft, type GuardErrors, type GuardField, argvOf, parseDraft } from './guard-model.ts';
 
 function Field({ id, field, errors, hint, children }: { id: string; field: GuardField; errors: GuardErrors; hint?: string; children: ReactNode }) {
   const { t } = useTranslation('f12');
@@ -28,17 +28,19 @@ export interface GuardFormProps {
   guard: AppGuard | null;
   /** Tên các guard cấp app khác. */
   names: readonly string[];
+  /** Nội dung các ô; nơi gọi giữ để rời danh mục không mất (R25). */
+  fields: GuardDraft;
+  onFields(next: GuardDraft): void;
   saving: boolean;
   onSave(guard: AppGuard): void;
   onCancel(): void;
 }
 
-export function GuardForm({ guard, names, saving, onSave, onCancel }: GuardFormProps) {
+export function GuardForm({ guard, names, fields: draft, onFields, saving, onSave, onCancel }: GuardFormProps) {
   const { t } = useTranslation('f12');
   const id = useId();
-  const [draft, setDraft] = useState<GuardDraft>(() => draftOf(guard));
   const [errors, setErrors] = useState<GuardErrors>({});
-  const set = (p: Partial<GuardDraft>) => setDraft({ ...draft, ...p });
+  const set = (p: Partial<GuardDraft>) => onFields({ ...draft, ...p });
   const argv = argvOf(draft.run, guard);
   const aria = (f: GuardField) => ({ id: `${id}-${f}`, 'aria-invalid': errors[f] !== undefined, 'aria-describedby': errors[f] ? `${id}-${f}-error` : undefined });
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-12-38: Settings › Bảo mật › Guard (F12 R17, AC-12-12) trên engine giả, gắn trong khung thật.
 import { ApiFailure, type AppGuard, GUARDS_MAX, apiError } from '@aidev/contracts';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
@@ -143,6 +143,94 @@ describe('Settings › Bảo mật › Guard: danh sách cấp app (T-12-38)', (
     await t.user.click(t.button('Lưu guard'));
     expect((await t.q.findByRole('alert')).textContent).toContain('internal');
     expect(t.q.getByLabelText<HTMLInputElement>('Tên').value).toBe('khac');
+  });
+});
+
+describe('Settings › Bảo mật › Guard: giữ bản nháp (T-12-52, F12 R25)', () => {
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+  const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+  const nav = (t: Awaited<ReturnType<typeof open>>) => ({
+    go: async (name: string) => t.user.click(await screen.findByRole('button', { name })),
+    marked: () => screen.queryByRole('button', { name: 'Bảo mật chưa lưu' }) !== null,
+    press: (name: string) => t.user.click(screen.getByRole('button', { name })),
+  });
+
+  it('AC-12-43, F12 R25: đang thêm guard mà qua danh mục khác → quay lại form còn mở, đủ các ô; Huỷ thì hết bản nháp', async () => {
+    const t = await open();
+    const n = nav(t);
+    await n.press('Thêm guard');
+    expect(n.marked()).toBe(false);
+    type('Tên', 'g1');
+    type('Lệnh (mỗi dòng một tham số)', 'node\nC:/my guards/g.js');
+    await n.go('Agent');
+    expect(n.marked()).toBe(true);
+    await n.go('Bảo mật chưa lưu');
+    await screen.findByRole('form', { name: 'Thêm guard' });
+    expect(field('Tên').value).toBe('g1');
+    expect(field('Lệnh (mỗi dòng một tham số)').value).toBe('node\nC:/my guards/g.js');
+    // Gõ về như lúc mở: hết dấu, form vẫn mở.
+    type('Tên', '');
+    type('Lệnh (mỗi dòng một tham số)', '');
+    expect(n.marked()).toBe(false);
+    expect(screen.getByRole('form', { name: 'Thêm guard' })).toBeTruthy();
+    type('Tên', 'g2');
+    await n.press('Huỷ');
+    expect(n.marked()).toBe(false);
+    expect(screen.queryByRole('form', { name: 'Thêm guard' })).toBeNull();
+    expect(t.saves()).toEqual([]);
+  });
+
+  it('F12 R17, R25: bản nháp sửa guard nhớ guard lúc mở form → guard đó đã đổi ở cửa sổ khác thì không ghi đè, chữ đang gõ còn nguyên', async () => {
+    const t = await open([guard('a'), guard('b')]);
+    const n = nav(t);
+    await n.press('Sửa guard a');
+    type('Thời gian tối đa (giây)', '7');
+    await n.go('Agent');
+    const elsewhere = [guard('a', { timeout: 9 }), guard('b')];
+    await act(async () => {
+      t.setElsewhere(elsewhere);
+      await t.queryClient.invalidateQueries({ queryKey: ['settings.get'] });
+    });
+    await n.go('Bảo mật chưa lưu');
+    await screen.findByRole('form', { name: 'Sửa guard a' });
+    await n.press('Lưu guard');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(t.now()).toEqual(elsewhere);
+    expect(field('Thời gian tối đa (giây)').value).toBe('7');
+    expect(n.marked()).toBe(true);
+  });
+
+  it('F12 R25: rời danh mục lúc đang lưu → lưu xong hết bản nháp, quay lại form đã đóng; lưu lỗi → bản nháp còn', async () => {
+    let answer: ((error?: ApiFailure) => void) | undefined;
+    const engine: { save?: FakeHandlers['settings.update'] } = {};
+    const t = await open([guard('a')], {
+      'settings.update': async (patch) => {
+        if ('security' in patch) {
+          const error = await new Promise<ApiFailure | undefined>((r) => (answer = r));
+          if (error) throw error;
+        }
+        if (!engine.save) throw new Error('chưa sẵn sàng');
+        return engine.save(patch);
+      },
+    });
+    engine.save = t.settings.handlers['settings.update'];
+    const n = nav(t);
+    for (const error of [new ApiFailure(apiError('internal', 'x')), undefined]) {
+      if (error) {
+        await n.press('Sửa guard a');
+        type('Thời gian tối đa (giây)', '7');
+      }
+      await n.press('Lưu guard');
+      await waitFor(() => expect(answer).toBeTruthy());
+      await n.go('Agent');
+      await act(async () => answer?.(error));
+      answer = undefined;
+      await waitFor(() => expect(n.marked()).toBe(error !== undefined));
+      await n.go(error ? 'Bảo mật chưa lưu' : 'Bảo mật');
+      await screen.findByRole('region', { name: 'Guard' });
+      expect(screen.queryByRole('form', { name: 'Sửa guard a' }) !== null).toBe(error !== undefined);
+    }
+    expect(t.now()).toEqual([guard('a', { timeout: 7 })]);
   });
 });
 

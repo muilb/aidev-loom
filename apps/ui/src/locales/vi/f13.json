@@ -1,6 +1,7 @@
 {
   "filter": {
     "label": "Bộ lọc",
+    "openCount": "Bộ lọc ({{n}})",
     "allProjects": "Mọi project",
     "type": "Loại",
     "actor": "Actor",
