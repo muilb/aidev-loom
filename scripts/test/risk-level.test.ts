@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseModes, parseNameStatus, parseNumstat, parsePatch } from '../risk-level/git-diff.ts';
-import { formatResult } from '../risk-level/index.ts';
+import { formatResult, targetBranch } from '../risk-level/index.ts';
 import { classifyPath, riskLevel, type FileChange } from '../risk-level/rules.ts';
 
 const f = (path: string, extra: Partial<FileChange> = {}): FileChange => ({ path, status: 'M', added: 1, deleted: 0, ...extra });
@@ -115,6 +115,28 @@ describe('risk-level — 03 §11.2', () => {
     expect(riskLevel({ files: [f('docs/a.md')], title: T, coverageDropped: true }).level).toBe(2);
     expect(riskLevel({ files: [f('docs/a.md')], title: T, majorFinding: true }).level).toBe(2);
     expect(riskLevel({ files: [f('docs/a.md')], title: 'fix stuff' }).level).toBe(2);
+  });
+
+  it('PR chỉ đổi kế hoạch / biên bản dưới docs/plans, không vào main: không cần mã task (Owner 2026-12-28)', () => {
+    const plan = f('docs/plans/phase2/phase-review.md');
+    expect(riskLevel({ files: [plan], title: 'Biên bản đóng Phase 2', target: 'int/p2-2a' }).level).toBe(0);
+    expect(riskLevel({ files: [plan, f('docs/plans/phase2/demo-checklist.md', { status: 'A' })], title: 'x', target: 'int/ui-447' }).level).toBe(0);
+    // Vào main, chưa biết nhánh đích, hoặc có file ngoài docs/plans (kể cả đặc tả, tasks.md) → vẫn mức 2.
+    expect(riskLevel({ files: [plan], title: 'x', target: 'main' }).level).toBe(2);
+    expect(riskLevel({ files: [plan], title: 'x' }).level).toBe(2);
+    expect(riskLevel({ files: [plan, f('docs/v2/features/F01-x/spec.md')], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    expect(riskLevel({ files: [plan, f('docs/v2/features/F14-x/tasks.md')], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    // Đổi tên từ ngoài docs/plans vào trong vẫn tính đường dẫn cũ.
+    expect(riskLevel({ files: [f('docs/plans/a.md', { status: 'R', oldPath: 'docs/v2/features/F01-x/spec.md' })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    // Chỉ file tài liệu .md: script hay file khác dưới docs/plans vẫn cần mã task.
+    expect(riskLevel({ files: [f('docs/plans/phase2/lane-board.py')], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    expect(riskLevel({ files: [plan, f('docs/plans/phase2/lane-board.py')], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    expect(riskLevel({ files: [f('docs/plans/a.md', { status: 'R', oldPath: 'docs/plans/a.py' })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    // Các luật tự nâng khác vẫn giữ.
+    expect(riskLevel({ files: [f('docs/plans/a.md', { added: 401 })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    expect(riskLevel({ files: [f('docs/plans/run.cmd', { status: 'A' })], title: 'x', target: 'int/p2-2a' }).level).toBe(2);
+    expect(targetBranch('origin/int/p2-2a')).toBe('int/p2-2a');
+    expect(targetBranch('origin/main')).toBe('main');
   });
 
   it('đổi tên: tính cả đường dẫn cũ', () => {
