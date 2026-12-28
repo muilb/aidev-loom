@@ -263,7 +263,7 @@ describe('trace-check --phase 2 (chạy lệnh)', () => {
     write('b.test.ts', testFile(['AC-08-02'], "it.skipIf(process.platform === 'win32')"));
     const conditional = run('2');
     expect(conditional).toMatchObject({ status: 0, out: expect.stringContaining('Chỉ có test chạy có điều kiện: 1 ID (AC-08-02)') });
-    write('b.test.ts', testFile(['AC-08-02']));
+    write('c.test.ts', testFile(['AC-08-02']));
     const on = run('2');
     expect(on).toMatchObject({ status: 0, out: expect.stringContaining('strict theo Phase ≤ 2') });
     expect(on.out).not.toContain('AC-08-02');
