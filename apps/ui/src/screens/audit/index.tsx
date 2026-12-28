@@ -1,4 +1,4 @@
-// Màn Audit (F13 R5, §5; T-13-15): thanh lọc + danh sách event theo trang. Project của màn qua `useScreenProject`
+// Màn Audit (F13 R5, §5; T-13-15): bộ lọc ở sidebar (T-13-25) + danh sách event theo trang. Project của màn qua `useScreenProject`
 // (F16 AC-16-03, T-16-19): đổi ở đây không đổi project đang chọn. Hàng nút `au-actions` (§5): xác minh chuỗi, xuất JSONL
 // (T-13-16), báo cáo usage thay cho danh sách (T-13-17). Bấm event → mở session tại event đó (`useOpenEvent`, T-13-18).
 import { useId, useRef, useState } from 'react';
@@ -9,10 +9,11 @@ import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts
 import { AuditFilters } from './AuditFilters.tsx';
 import { AuditList } from './AuditList.tsx';
 import { ExportPanel } from './ExportPanel.tsx';
+import { FilterButton, FilterSidebar, useFilterSidebar } from './FilterSidebar.tsx';
 import { UsageReport } from './UsageReport.tsx';
 import { VerifyStatus } from './VerifyStatus.tsx';
 import { isBusy, useAuditJob } from './audit-jobs.ts';
-import { EMPTY_DRAFT, toAuditFilter, type AuditDraft } from './filter.ts';
+import { EMPTY_DRAFT, countFilters, toAuditFilter, type AuditDraft } from './filter.ts';
 import type { UsageDraft } from './usage-model.ts';
 import { useAuditList } from './useAuditList.ts';
 import { useOpenEvent } from './useOpenEvent.ts';
@@ -35,13 +36,19 @@ function AuditBody() {
   const res = toAuditFilter(draft, projectId);
   const q = useAuditList(res.ok ? res.filter : null);
   const openEvent = useOpenEvent();
+  const side = useFilterSidebar();
   return (
     <>
-      {!showUsage && <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />}
+      {!showUsage && (
+        <FilterSidebar api={side}>
+          <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />
+        </FilterSidebar>
+      )}
       {/* Cùng một nút ở hai chế độ: bấm xong focus không mất (NFR-09). */}
       <div className="au-actions">
         {!showUsage && (
           <>
+            <FilterButton api={side} count={countFilters(draft)} />
             <button
               ref={verifyButton}
               type="button"
@@ -60,6 +67,12 @@ function AuditBody() {
           {t(showUsage ? 'usage.back' : 'usage.open')}
         </button>
       </div>
+      {/* Lỗi khoảng ngày nằm cạnh ô nhập; sidebar ẩn thì báo ở đây, nếu không màn trống mà không rõ lý do. */}
+      {!showUsage && !res.ok && !side.shown && (
+        <p role="alert" className="au-error">
+          {t('filter.rangeInvalid')}
+        </p>
+      )}
       {!showUsage && verify.view.phase !== 'idle' && <VerifyStatus {...verify} back={verifyButton} />}
       {!showUsage && showExport && <ExportPanel id={exportId} filter={res.ok ? res.filter : null} {...exporting} />}
       {showUsage && <UsageReport draft={usageDraft} onChange={setUsageDraft} />}
