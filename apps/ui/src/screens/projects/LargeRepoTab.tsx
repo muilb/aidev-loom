@@ -9,6 +9,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { useDraft } from '../../shell/drafts.ts';
 import { useCleanupFormats } from './cleanup-format.ts';
 import { DiskUsageRows } from './DiskUsage.tsx';
 import { useProjectCommand } from './hooks.ts';
@@ -20,18 +21,19 @@ function SparseForm({ project }: { project: Project }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const update = useProjectCommand('project.update');
-  const [text, setText] = useState((project.settings.sparse ?? []).join('\n'));
+  const draft = useDraft(`projects/${project.id}/large-repo/sparse`, (project.settings.sparse ?? []).join('\n'));
+  const text = draft.value;
   const dirs = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   return (
     <form
       className="pj-edit"
       onSubmit={(e) => {
         e.preventDefault();
-        update.mutate({ projectId: project.id, settings: { sparse: dirs.length > 0 ? dirs : null } });
+        update.mutateAsync({ projectId: project.id, settings: { sparse: dirs.length > 0 ? dirs : null } }).then(() => draft.saved(text), () => undefined);
       }}
     >
       <label htmlFor={`${id}-sparse`}>{t('projects.largeRepo.sparse')}</label>
-      <textarea id={`${id}-sparse`} rows={4} value={text} aria-describedby={`${id}-hint`} onChange={(e) => setText(e.target.value)} />
+      <textarea id={`${id}-sparse`} rows={4} value={text} aria-describedby={`${id}-hint`} onChange={(e) => draft.set(e.target.value)} />
       <p id={`${id}-hint`} className="pj-hint">
         {t('projects.largeRepo.sparseHint')}
       </p>
