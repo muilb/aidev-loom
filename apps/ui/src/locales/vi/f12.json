@@ -701,7 +701,7 @@
       },
       "explain": {
         "worktree": "Agent chỉ đọc file trong worktree của session (chat: thư mục project).",
-        "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở dưới."
+        "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở cùng trang."
       },
       "active": "Phạm vi đọc đang không giới hạn: agent đọc được file ngoài project, kể cả repo khác và tài liệu cá nhân.",
       "applies": "Áp dụng cho project không đặt phạm vi riêng và không bị ràng buộc nhóm siết. Nới ra chỉ áp cho session tạo sau; siết lại áp cho mọi session từ lượt agent kế tiếp. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
