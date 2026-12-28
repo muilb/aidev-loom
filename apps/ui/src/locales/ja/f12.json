@@ -311,6 +311,7 @@
       "continueOnFail": "失敗しても次のチェックを実行",
       "retryOnFlaky": "不安定な場合は最大 {{count}} 回再実行",
       "exclusive": "グループ {{group}} の他のチェックと同時に実行しない",
+      "cacheTitle": "キャッシュ",
       "sharedCache": "共有キャッシュ（shared_cache）",
       "sharedCacheHint": "環境変数が、プロジェクトのすべてのワークツリーで共有するキャッシュフォルダーを指します。同時実行しても安全なパッケージキャッシュ専用です。node_modules やビルドフォルダーには使わないでください。",
       "noSharedCache": "共有キャッシュは定義されていません。",
@@ -436,7 +437,11 @@
       "configNoCommit": "この端末にはプロジェクトの設定コミットがまだありません。"
     },
     "largeRepo": {
-      "sparse": "スパースのディレクトリ（コーンモード、1 行に 1 つ。空欄 = すべてチェックアウト）",
+      "sparseTitle": "部分チェックアウト",
+      "sparse": "スパースのディレクトリ",
+      "sparseFormat": "コーンモード、1 行に 1 つ。空欄の場合はすべてチェックアウトします。",
+      "usageTitle": "容量",
+      "cleanupTitle": "整理",
       "sparseHint": "エージェントとチェックはチェックアウトしたディレクトリだけを参照します。新しいセッションに適用されます。",
       "worktreeConfigWarn": "スパースを有効にすると、Git がリポジトリ共通の設定に extensions.worktreeConfig=true を書き込みます。非常に古い Git（2.20 未満）や一部の Git ライブラリ（libgit2、古い JGit）では、このリポジトリを開けなくなる場合があります。",
       "worktreeSize": "プロジェクトのワークツリーの容量",

@@ -96,7 +96,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await env.replace(await box('Tên hiển thị'), 'shop moi');
     await env.replace(await box('Namespace của branch'), 'lan');
     await env.openTab('Repo lớn');
-    const sparse = () => box('Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)');
+    const sparse = () => box('Thư mục sparse');
     await env.replace(await sparse(), 'apps/web ');
     await env.openProject(/^api/);
     expect(await screen.findByRole('tab', { name: 'Tổng quan' })).toBeTruthy();
@@ -156,8 +156,8 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     const web = env.store.list().find((p) => p.id === WEB);
     if (!web) throw new Error('thiếu project');
     web.baseBranch = 'develop';
-    await env.replace(await box('Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)'), 'apps');
-    await env.user.click(saveIn(await box('Thư mục sparse (cone mode, mỗi dòng một thư mục; để trống = checkout đủ)')));
+    await env.replace(await box('Thư mục sparse'), 'apps');
+    await env.user.click(saveIn(await box('Thư mục sparse')));
     await env.openTab('Tổng quan chưa lưu');
     await waitFor(async () => expect(await box('Branch base mặc định')).toHaveProperty('value', 'develop'));
     await env.user.click(saveIn(await box('Tên hiển thị')));

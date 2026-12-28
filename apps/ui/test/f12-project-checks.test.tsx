@@ -51,7 +51,10 @@ describe('Tab Checks của project (T-12-31)', () => {
     expect(within(within(env.panel).getByRole('list', { name: 'Thư mục giữ lại trong worktree (cache_dirs)' })).getByRole('listitem').textContent).toBe('node_modules');
     // Chỉ xem: không có ô nhập; nút duy nhất là Self-test.
     expect(env.panel.querySelectorAll('input, select, textarea')).toHaveLength(0);
-    expect(within(env.panel).getAllByRole('button').map((b) => b.textContent)).toEqual(['Self-test tất cả', 'Chỉ chạy lint', 'Chỉ chạy unit']);
+    expect(within(env.panel).getAllByRole('button').map((b) => b.textContent)).toEqual(['Chỉ chạy lint', 'Chỉ chạy unit', 'Self-test tất cả']);
+    // Self-test đứng đầu tab, trước bảng check (T-12-56).
+    expect(within(env.panel).getAllByRole('heading').map((h) => h.textContent)).toEqual(['2 check', 'Cache']);
+    expect(button(env.panel, 'Self-test tất cả').compareDocumentPosition(within(env.panel).getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(env.reads()).toEqual([{ projectId: WEB }]);
     expect(env.selfTests()).toEqual([]);
   });

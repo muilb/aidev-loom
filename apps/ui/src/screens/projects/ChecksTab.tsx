@@ -5,12 +5,13 @@
 // có ở bản này", không báo lỗi; lệnh ở HEAD chưa tin cậy (`trust_required`) → chỉ tới tab Tổng quan để tin cậy lại.
 import type { ApiOutput, CheckDef, CheckRunResult, Project } from '@aidev/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { CheckRow } from '../sessions/checks/ChecksTab.tsx';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
+import { Card } from './Card.tsx';
 import type { ProjectTab } from './model.ts';
 
 const CHECKS_FILE = '.aidev/checks.yaml';
@@ -63,48 +64,66 @@ function CheckTable({ checks }: { checks: readonly CheckDef[] }) {
   );
 }
 
-function Caches({ data }: { data: ApiOutput<'project.checks'> }) {
-  const { t } = useTranslation('f12');
-  const shared = Object.entries(data.sharedCache);
+function CacheRow({ label, hint, none, items }: { label: string; hint: string; none: string; items: readonly { key: string; node: ReactNode }[] }) {
   return (
-    <>
-      <h3>{t('projects.checks.sharedCache')}</h3>
-      {shared.length === 0 ? (
-        <p>{t('projects.checks.noSharedCache')}</p>
-      ) : (
-        <>
-          <p className="pj-hint">{t('projects.checks.sharedCacheHint')}</p>
-          <ul className="pj-ck-list" aria-label={t('projects.checks.sharedCache')}>
-            {shared.map(([env, dir]) => (
-              <li key={env}>
-                <code>{env}</code> → <code>{t('projects.checks.cachePath', { dir })}</code>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <h3>{t('projects.checks.cacheDirs')}</h3>
-      {data.cacheDirs.length === 0 ? (
-        <p>{t('projects.checks.noCacheDirs')}</p>
-      ) : (
-        <>
-          <p className="pj-hint">{t('projects.checks.cacheDirsHint')}</p>
-          <ul className="pj-ck-list" aria-label={t('projects.checks.cacheDirs')}>
-            {data.cacheDirs.map((d) => (
-              <li key={d}>
-                <code>
-                  <bdi>{visibleName(d)}</bdi>
-                </code>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </>
+    <div className="pj-field">
+      <dt>{label}</dt>
+      <dd>
+        {items.length === 0 ? (
+          none
+        ) : (
+          <>
+            <ul className="pj-ck-list" aria-label={label}>
+              {items.map((x) => (
+                <li key={x.key}>{x.node}</li>
+              ))}
+            </ul>
+            <p className="sh-hint">{hint}</p>
+          </>
+        )}
+      </dd>
+    </div>
   );
 }
 
-function SelfTest({ project, checks, configSha, onTabChange }: { project: Project; checks: readonly CheckDef[]; configSha: string | null; onTabChange(tab: ProjectTab): void }) {
+function CacheCard({ data }: { data: ApiOutput<'project.checks'> }) {
+  const { t } = useTranslation('f12');
+  const shared = Object.entries(data.sharedCache).map(([env, dir]) => ({
+    key: env,
+    node: (
+      <>
+        <code>{env}</code> → <code>{t('projects.checks.cachePath', { dir })}</code>
+      </>
+    ),
+  }));
+  const dirs = data.cacheDirs.map((d) => ({
+    key: d,
+    node: (
+      <code>
+        <bdi>{visibleName(d)}</bdi>
+      </code>
+    ),
+  }));
+  return (
+    <Card title={t('projects.checks.cacheTitle')}>
+      <dl className="pj-rows">
+        <CacheRow label={t('projects.checks.sharedCache')} hint={t('projects.checks.sharedCacheHint')} none={t('projects.checks.noSharedCache')} items={shared} />
+        <CacheRow label={t('projects.checks.cacheDirs')} hint={t('projects.checks.cacheDirsHint')} none={t('projects.checks.noCacheDirs')} items={dirs} />
+      </dl>
+    </Card>
+  );
+}
+
+interface SelfTestCardProps {
+  project: Project;
+  checks: readonly CheckDef[];
+  configSha: string | null;
+  onTabChange(tab: ProjectTab): void;
+  children: ReactNode;
+}
+
+/** Thẻ đầu tab: nút Self-test ở hàng tiêu đề, kết quả ngay dưới, rồi tới `children` (bảng check). */
+function SelfTestCard({ project, checks, configSha, onTabChange, children }: SelfTestCardProps) {
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const status = useRef<HTMLDivElement>(null);
@@ -119,23 +138,26 @@ function SelfTest({ project, checks, configSha, onTabChange }: { project: Projec
   };
   const err = run.isError ? toApiError(run.error) : null;
   return (
-    <>
-      <h3>{t('projects.checks.selfTest')}</h3>
-      <p className="pj-hint">{t('projects.checks.selfTestHint', { file: CHECKS_FILE })}</p>
-      <div className="pj-ck-actions">
-        <button type="button" className="pj-primary" disabled={run.isPending} onClick={() => start()}>
-          {t('projects.checks.selfTestAll')}
-        </button>
-        {checks.length > 1 && (
-          <span className="pj-ck-actions" role="group" aria-label={t('projects.checks.selfTestOne')}>
-            {checks.map((c) => (
-              <button key={c.name} type="button" disabled={run.isPending} onClick={() => start([c.name])}>
-                {t('projects.checks.runOne', { name: c.name })}
-              </button>
-            ))}
-          </span>
-        )}
-      </div>
+    <Card
+      title={checks.length > 0 ? t('projects.checks.tableCaption', { count: checks.length }) : t('projects.checks.selfTest')}
+      actions={
+        <div className="pj-ck-actions">
+          {checks.length > 1 && (
+            <span className="pj-ck-actions" role="group" aria-label={t('projects.checks.selfTestOne')}>
+              {checks.map((c) => (
+                <button key={c.name} type="button" className="sh-btn" disabled={run.isPending} onClick={() => start([c.name])}>
+                  {t('projects.checks.runOne', { name: c.name })}
+                </button>
+              ))}
+            </span>
+          )}
+          <button type="button" className="sh-btn" disabled={run.isPending} onClick={() => start()}>
+            {t('projects.checks.selfTestAll')}
+          </button>
+        </div>
+      }
+    >
+      <p className="sh-hint">{t('projects.checks.selfTestHint', { file: CHECKS_FILE })}</p>
       <div ref={status} tabIndex={-1} aria-live="polite">
         {run.isPending ? (
           <p role="status">{t('projects.checks.running')}</p>
@@ -170,7 +192,8 @@ function SelfTest({ project, checks, configSha, onTabChange }: { project: Projec
           </section>
         ) : null}
       </div>
-    </>
+      {children}
+    </Card>
   );
 }
 
@@ -193,28 +216,29 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
   }
   const data = q.data;
   return (
-    <div className="pj-group">
-      <p className="pj-hint">{t('projects.checks.intro', { file: CHECKS_FILE })}</p>
-      <p>
-        {t('projects.checks.configCommit')} <code>{data.configSha === null ? t('projects.checks.noCommit') : short(data.configSha)}</code>
-      </p>
-      {data.problem !== null && (
-        <div className="pj-warn" role="note">
-          <p>{t(`projects.checks.problem.${data.problem}`, { file: CHECKS_FILE })}</p>
-          {data.message != null && data.message !== '' && (
-            <p>
-              <code>{visibleCode(data.message)}</code>
-            </p>
-          )}
-        </div>
-      )}
-      {data.problem === null && data.checks.length === 0 ? (
-        <p>{t('projects.checks.empty', { file: CHECKS_FILE })}</p>
-      ) : data.checks.length > 0 ? (
-        <CheckTable checks={data.checks} />
-      ) : null}
-      {data.problem === null && <Caches data={data} />}
-      <SelfTest project={project} checks={data.checks} configSha={data.configSha} onTabChange={onTabChange} />
+    <div className="pj-cards">
+      <SelfTestCard project={project} checks={data.checks} configSha={data.configSha} onTabChange={onTabChange}>
+        {data.problem !== null && (
+          <div className="pj-warn" role="note">
+            <p>{t(`projects.checks.problem.${data.problem}`, { file: CHECKS_FILE })}</p>
+            {data.message != null && data.message !== '' && (
+              <p>
+                <code>{visibleCode(data.message)}</code>
+              </p>
+            )}
+          </div>
+        )}
+        {data.problem === null && data.checks.length === 0 ? (
+          <p>{t('projects.checks.empty', { file: CHECKS_FILE })}</p>
+        ) : data.checks.length > 0 ? (
+          <CheckTable checks={data.checks} />
+        ) : null}
+        <p className="sh-hint">{t('projects.checks.intro', { file: CHECKS_FILE })}</p>
+        <p className="sh-hint">
+          {t('projects.checks.configCommit')} <code>{data.configSha === null ? t('projects.checks.noCommit') : short(data.configSha)}</code>
+        </p>
+      </SelfTestCard>
+      {data.problem === null && <CacheCard data={data} />}
     </div>
   );
 }
