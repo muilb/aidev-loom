@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
 import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
-import { loadSpec, parseFeatureSpec, parseInvs, testIds, trace } from '../trace-check.ts';
+import { loadSpec, parseFeatureSpec, parseInvs, trace } from '../trace-check.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-gates-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -140,19 +140,13 @@ describe('trace-check', () => {
     expect(parseFeatureSpec(withNote).acs).toEqual(['AC-06-13', 'AC-01-09']);
   });
 
-  it('lấy ID từ tên test', () => {
-    expect(testIds(`it('AC-01-01: x', () => {}); describe("INV-02 và AC-01-02", () => {}); it.each([1])('y')`)).toEqual([
-      'AC-01-01', 'INV-02', 'AC-01-02',
-    ]);
-  });
-
   it('báo AC/INV thiếu test và ID treo', () => {
     write('spec/features/F01-a/spec.md', spec);
     write('spec/features/F05-b/spec.md', '# F05\nTrạng thái: draft\n- AC-05-01: x\n');
     write('spec/02-framework-spec.md', '| INV-01 | a |\n| INV-02 | b |\n');
     const ids = loadSpec(path.join(tmp, 'spec'));
     expect([...ids.approvedAcs]).toEqual(['AC-01-01', 'AC-01-02']);
-    const r = trace(ids, new Map([['a.test.ts', ['AC-01-01', 'INV-01', 'AC-05-01', 'AC-09-09']]]));
+    const r = trace(ids, new Map([['a.test.ts', ['AC-01-01', 'INV-01', 'AC-05-01', 'AC-09-09'].map((id) => ({ id, state: 'on' as const }))]]));
     expect(r.missingAc).toEqual(['AC-01-02']);
     expect(r.missingInv).toEqual(['INV-02']);
     expect(r.dangling).toEqual([{ id: 'AC-09-09', file: 'a.test.ts' }]);

@@ -244,10 +244,9 @@ describe('trace-check --phase 2 (chạy lệnh)', () => {
     });
     return { status: r.status, out: r.stdout + r.stderr };
   };
-  // Ghép chuỗi để trace-check chạy trên repo này không đọc các tên test giả thành ID đã phủ.
-  const testFile = (ids: string[]): string => ids.map((id) => `${'it'}('${id}: x', () => {});`).join('\n');
+  const testFile = (ids: string[], fn = 'it'): string => ids.map((id) => `${fn}('${id}: x', () => {});`).join('\n');
 
-  it('thiếu test của feature Phase 2 → chỉ báo ở --phase 1, FAIL ở --phase 2; đủ test → xanh', () => {
+  it('thiếu test của feature Phase 2 → chỉ báo ở --phase 1, FAIL ở --phase 2; test đang tắt không tính; đủ test → xanh', () => {
     const invs = invsForPhase(2);
     write('docs/v2/02-framework-spec.md', invs.map((i) => `| ${i} | x |`).join('\n'));
     write('docs/v2/features/F08-x/spec.md', `${head('2')}- AC-08-01: a\n- AC-08-02: b\n`);
@@ -256,8 +255,18 @@ describe('trace-check --phase 2 (chạy lệnh)', () => {
     const p2 = run('2');
     expect(p2.status).toBe(1);
     expect(p2.out).toContain('Phase 2 chưa có test: 1 ID (AC-08-02)');
+    write('b.test.ts', testFile(['AC-08-02'], 'it.skip'));
+    const off = run('2');
+    expect(off.status).toBe(1);
+    expect(off.out).toContain('AC-08-02: chỉ có test đang tắt, không tính là đã phủ (b.test.ts)');
+    expect(off.out).toContain('Phase 2 chưa có test: 1 ID (AC-08-02)');
+    write('b.test.ts', testFile(['AC-08-02'], "it.skipIf(process.platform === 'win32')"));
+    const conditional = run('2');
+    expect(conditional).toMatchObject({ status: 0, out: expect.stringContaining('Chỉ có test chạy có điều kiện: 1 ID (AC-08-02)') });
     write('b.test.ts', testFile(['AC-08-02']));
-    expect(run('2')).toMatchObject({ status: 0, out: expect.stringContaining('strict theo Phase ≤ 2') });
+    const on = run('2');
+    expect(on).toMatchObject({ status: 0, out: expect.stringContaining('strict theo Phase ≤ 2') });
+    expect(on.out).not.toContain('AC-08-02');
   });
 });
 
