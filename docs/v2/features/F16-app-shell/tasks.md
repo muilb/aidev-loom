@@ -52,3 +52,12 @@ trống, không dùng lại).
   T-16-23 (câu 2), T-16-26 (câu 3), T-16-25 (câu 4), T-16-24 (câu 5), T-16-21 (câu 6, 7), T-16-19 (câu 8).
 - Task `U1` chạy trên engine giả ở sóng 2a; task làn 2 chạy với engine thật sau khi các phụ thuộc engine xong (M1 / M2).
 - Phụ thuộc chéo ghi bằng mã task của nhóm engine (PR #148); nếu PR #148 đổi mã, sửa theo.
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt) (thứ tự, component dùng chung) và phần Phase 3 của [plan.md](plan.md). Mỗi task một PR dưới 400 dòng. Luồng và môi trường chưa xếp; chưa làm code cho tới khi demo Phase 2 đạt, `int/p2-2a` đã vào `main` và Owner giao.
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-16-48 | **E2.** Hỏi khi bản nháp sắp mất (F12 R25, R18): renderer đẩy số bản nháp của cửa sổ lên main (preload `window.aidev`, kênh mới ở `shared/ipc.ts`, kiểu ở `AidevBridge`); main giữ theo cửa sổ; `lifecycle.ts` hỏi "Bỏ thay đổi / Ở lại" trước hộp session khi thoát, "Huỷ" ở hộp session giữ bản nháp; đóng hẳn cửa sổ project còn bản nháp → hỏi (`work-windows.ts`); thu xuống khay, ẩn cửa sổ, tắt máy → không hỏi; gỡ project → dòng cảnh báo trong hộp gỡ có sẵn (câu hỏi mở 2 của plan). Windows thật: ghi bước thử vào mô tả PR | AC-12-43 (một phần: thoát app) | T-12-52 | — | — | 2 | todo |
+| T-16-49 | **G.** Bề rộng nội dung (R31): biến `--w-two-col`, `--w-row`, `--w-steps`, `--w-number` ở `theme/base.css`, bỏ `max-width` viết cứng ở Audit, Cần bạn, Settings, Workflows, Memory; Projects 1 000 px sát danh mục; Settings hai cột bằng `@container` từ khung chính 1 200 px, cùng mép trái; chụp lại ảnh chuẩn `phase1-exit` (`vi`, `ja`); E2E ở 1 920, 1 280, 2 560 px và quanh mốc 1 200 px | AC-16-28 | T-13-25, T-03-34, T-12-53, T-16-48 | — | — | 1 | todo |

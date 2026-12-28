@@ -77,3 +77,12 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-12-xx: …`. Lu�
 | T-12-42 | E2E bản đóng gói (remote bare cục bộ, CI `windows-latest`): đồng đội đổi lệnh check → badge, tạo session lỗi, màn tin cậy lại, tin cậy → tạo được; `restrict.decisions: deny` → ô Jev khoá; chạy một workflow có bước `decide` với Jev giả và khoá giả (sau khi có code đọc khoá T-14-03, T-14-11) rồi quét DB, log, gói chẩn đoán, env process agent: không có giá trị khoá | AC-12-25, AC-12-26, AC-12-17 (đủ), INV-21 | M2, T-12-18, T-12-28, T-12-29, T-14-11 | Làn 2 | duet | 1 | todo |
 
 Mã T-12-43 bỏ trống: Jev thật trên máy Owner (AC-12-14, AC-12-16 thật) gộp vào T-14-14 của nhóm engine (PR #148).
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt) (thứ tự, component dùng chung) và phần Phase 3 của [plan.md](plan.md). Mỗi task một PR dưới 400 dòng. Luồng và môi trường chưa xếp; chưa làm code cho tới khi demo Phase 2 đạt, `int/p2-2a` đã vào `main` và Owner giao.
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-12-52 | **E1.** Giữ bản nháp khi đổi tab, đổi project, đổi màn (R25): `draftStore` + `useDraft(key, saved)` + `useDraftsIn(prefix)` ở `apps/ui/src/shell/drafts.ts` (theo cửa sổ, chỉ bộ nhớ); chuyển các nhóm "Lưu" của Projects và Settings sang dùng; tab / nhóm có bản nháp mang dấu "chưa lưu"; Lưu / Hoàn tác xoá bản nháp. Vượt 400 dòng → tách E1a (store + Settings), E1b (Projects) | AC-12-43 (một phần: đổi tab, đổi màn) | — | — | — | 1 | todo |
+| T-12-53 | **F.** Settings › Agent (R5, R6): `RoleChainEditor` "Điền lại mặc định" điền `agentDefaults` vào bản nháp, Lưu mới gửi `settings.update` (`null` khi trùng mặc định), Hoàn tác về chuỗi đã lưu; bảng vai trò hiện trạng thái mọi dòng bằng `rowStatus`, `read_scope` màu cảnh báo, lỗi khác màu lỗi; `ProviderList` thêm dòng lý do khi provider đã đăng nhập bị chặn bởi `readScope`; sửa test AC-12-40 ở `apps/ui/test/f12-settings-agent.test.tsx` | AC-12-44, AC-12-45, AC-12-40 (sửa test) | T-12-52 (nếu đã vào, dùng `useDraft`) | — | — | 1 | todo |

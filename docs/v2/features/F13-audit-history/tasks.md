@@ -50,3 +50,11 @@ giữ như trên.
 | AC-13-12 | T-13-03 (engine), T-13-04 (đo bộ nhớ), T-13-16 (UI) |
 | AC-13-13 | T-13-06 (`audit_exported`), T-13-14 (`budget_changed`) |
 | AC-13-14 | T-13-08 (engine), T-13-17 (UI) |
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt) (thứ tự, component dùng chung) và phần Phase 3 của [plan.md](plan.md). Mỗi task một PR dưới 400 dòng. Luồng và môi trường chưa xếp; chưa làm code cho tới khi demo Phase 2 đạt, `int/p2-2a` đã vào `main` và Owner giao.
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-13-25 | **A.** Bộ lọc Audit ở sidebar (R5): `AuditFilters` vào `ScreenSidebar` của màn Audit, state `AuditDraft` giữ nguyên; sidebar là lớp phủ (`useLayoutMode`, dưới 1 100 px) → đầu màn có nút "Bộ lọc (N)". Sửa test: `test/f13-audit-screen.test.tsx`, `e2e/audit-policy-override.e2e.ts`; ảnh `vi/ja-audit.png` đổi ở T-16-49 | F13 R5 (không có AC riêng) | — | — | — | 1 | todo |
