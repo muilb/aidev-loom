@@ -22,9 +22,11 @@ export interface CustomRoleListProps {
   providers: readonly ProviderStatus[];
   readScope: ReadScope;
   saving: boolean;
-  onSave(def: RoleDefinition): void;
+  onSave(def: RoleDefinition): Promise<unknown>;
   onRemove(id: string): void;
 }
+
+export const customRoleDraftKey = (id: string) => `settings/agent/custom/${id}`;
 
 function useCustomText(base: AgentRole): ChainText {
   const { t } = useTranslation('f12');
@@ -53,6 +55,7 @@ function CustomRole({ role, base, baseChain, providers, readScope, saving, onSav
         providers={providers}
         readScope={readScope}
         saving={saving}
+        draftKey={customRoleDraftKey(role.id)}
         onSave={(chain) => onSave(definitionOf(role, { chain }))}
       >
         {role.description && <p className="st-hint">{visibleName(role.description)}</p>}
@@ -60,7 +63,7 @@ function CustomRole({ role, base, baseChain, providers, readScope, saving, onSav
           {t('agentSettings.custom.baseFixed', { base: t(`agentSettings.role.${base}`) })} · {t('agentSettings.custom.workflowsUsing', { count: role.workflowsUsing })}
         </p>
         <OverriddenBy projects={role.overriddenBy} />
-        <ReviewerOptions assignment={role} showDiversity={base === 'reviewer'} saving={saving} onSave={(patch) => onSave(definitionOf(role, patch))} />
+        <ReviewerOptions assignment={role} showDiversity={base === 'reviewer'} saving={saving} onSave={(patch) => void onSave(definitionOf(role, patch)).catch(() => undefined)} />
         <div className="st-actions">
           <EditRoleLabelDialog role={role} name={name} disabled={saving} />
           <RemoveRoleDialog role={role} name={name} saving={saving} onRemove={() => onRemove(role.id)} />
