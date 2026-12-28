@@ -64,9 +64,22 @@
   text-align: start;
 }
 
+/* Một cột sát trái, dưới hàng tab (F16 R31). */
 .pj-main {
   flex: 1;
   min-width: 0;
+  max-width: var(--w-content);
+}
+
+/* Trong cột vẫn giới hạn theo loại: đoạn văn, hàng nhãn và điều khiển. */
+.pj-main p {
+  max-width: var(--w-prose);
+}
+
+.pj-main .pj-edit,
+.pj-main .pj-row,
+.pj-main .pj-mem-field {
+  max-width: var(--w-row);
 }
 
 .pj-tabs {
